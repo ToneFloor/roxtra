@@ -4,8 +4,8 @@
 // Two layers:
 //  1. calculateItemRisk(): RoValra's per-item score from Roblox resale-data (price + volume points).
 //     The formula, thresholds and constants are kept as they are. Changes: it takes `now` (testable),
-//     reasons are always {text, type}, the RoValra-only (Rolimons) branches are dropped (projected flag and
-//     Value-vs-RAP check, nothing in Roblox's own data feeds them), and RAP / lowest resale price come from
+//     reasons are always {text, type}, the RoValra-only Rolimons branch of calculateItemRisk (projected flag) is applied in
+//     assessTrade() from the Rolimons table (Roxtra fetches Rolimons itself; nothing goes through RoValra's API), and RAP / lowest resale price come from
 //     Roblox (resale-data recentAveragePrice, catalog lowestResalePrice).
 //  2. assessTrade(): Roxtra's own roll-up of item scores into one score for a trade, from the viewer's side.
 import { sidesOf, type TradeDetail } from "./trade";
@@ -192,6 +192,9 @@ export const SERIAL_CAP = 0.3;
 export const UNSCORED_SHARE = 0.5;
 export const UNSCORED_PENALTY = 0.1;
 
+/** Extra, optional knowledge about the items in a trade (from Rolimons). */
+export type TradeFlags = { projected?: (assetId: number) => boolean };
+
 export type TradeRisk = {
   score: number; level: RiskLevel; rank: number;
   /** Plain-language reasons, most important first. */
@@ -209,14 +212,21 @@ const R = (n: number) => `R$ ${Math.round(n).toLocaleString()}`;
  * `items` maps assetId -> its ItemRisk (null/missing = sales history could not be loaded).
  * Robux received is cash: no risk. null when the viewer's side cannot be told.
  */
-export function assessTrade(t: TradeDetail, myId: number | null, items: Map<number, ItemRisk | null>): TradeRisk | null {
+export function assessTrade(t: TradeDetail, myId: number | null, items: Map<number, ItemRisk | null>, flags?: TradeFlags): TradeRisk | null {
   const sides = sidesOf(t, myId);
   if (!sides) return null;
   const recv = sides.theirs.userAssets ?? [];
   let total = 0, weighted = 0, unscoredRap = 0, scored = 0, unscored = 0;
   const contrib: { name: string; rap: number; score: number; bad: string[] }[] = [];
+  const projected: string[] = [];
   for (const a of recv) {
     const rap = typeof a.recentAveragePrice === "number" && a.recentAveragePrice > 0 ? a.recentAveragePrice : 0;
+    if (flags?.projected?.(a.assetId)) {
+      // Rolimons says this item's RAP was pushed up by trades made to inflate it: as RoValra does, the item counts as the worst score.
+      projected.push(a.name || `#${a.assetId}`);
+      if (rap > 0) { scored++; total += rap; weighted += rap; } else { unscored++; }
+      continue;
+    }
     const risk = items.get(a.assetId);
     if (rap <= 0 || !risk || risk.insufficient) { unscored++; unscoredRap += rap; total += rap; continue; }
     scored++; total += rap; weighted += rap * risk.score;
@@ -225,9 +235,10 @@ export function assessTrade(t: TradeDetail, myId: number | null, items: Map<numb
   const avg = total > 0 ? weighted / total : 0;
 
   const reasons: string[] = [];
+  for (const name of projected) reasons.push(`${name} is flagged as projected on Rolimons (its RAP looks pushed up artificially), so its price is not reliable.`);
   const hot = contrib.filter((c) => c.score >= 0.05).sort((x, y) => y.rap * y.score - x.rap * x.score).slice(0, 3);
   for (const c of hot) reasons.push(`${c.name} (${R(c.rap)}, ${Math.round((c.rap / total) * 100)}% of what you receive): ${c.bad.join(" ") || "elevated risk."}`);
-  if (!hot.length && scored) reasons.push("The items you receive have stable prices.");
+  if (!hot.length && scored && !projected.length) reasons.push("The items you receive have stable prices.");
   if (!recv.length) reasons.push("You receive no items, only Robux, so there is no item price risk.");
 
   let score = avg;

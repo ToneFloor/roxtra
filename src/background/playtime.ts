@@ -3,7 +3,13 @@
 // every fact it needs (settings, user id, CSRF token, back-off deadline, totals) lives in chrome.storage.
 // Per wake: at most one users/authenticated call (cached 10 min) and one presence call. Nothing is sent anywhere
 // except to roblox.com with the user's own session; the totals never leave the browser.
-import { loadSettings } from "../shared/settings";
+//
+// This one presence poll is shared: the friend notifications (src/background/notify.ts) register a PresenceHook that
+// adds the watched friends' ids to the SAME request (never a second loop) and receives the answer. When playtime
+// tracking is off but the hook wants friends, the alarm runs for the hook only and the user's own id is not even looked up.
+import { loadSettings, type Settings } from "../shared/settings";
+import { presenceIds } from "../shared/notify";
+import { BACKOFF_MIN, HttpError, LOGGED_OUT_MIN, forgetUserId, getJson, userId } from "./rbx";
 import {
   K_GAMES, K_META, K_MONTH, K_RECENT, addTick, dayKey, expiredMonthKeys, monthKeysBack, monthOf, parsePresence,
   pruneDays, type DayMap, type GameInfo, type Meta, type Session,
@@ -11,45 +17,23 @@ import {
 
 const ALARM = "rx-playtime";
 const SETTINGS_KEY = "roxtra.settings";
-const WHO = "https://users.roblox.com/v1/users/authenticated";
 const PRESENCE = "https://presence.roblox.com/v1/presence/users";
-const S_UID = "rx.pt.uid";     // storage.session: { id, t }
-const S_CSRF = "rx.pt.csrf";   // storage.session: token
-const UID_TTL = 10 * 60_000;
 const MIN_GAP = 45_000;        // ignore a second tick this soon after the last one (duplicate wakes)
-const BACKOFF_MIN = [2, 4, 8, 16, 30];   // minutes, doubling, capped
-const LOGGED_OUT_MIN = 10;
 
-export type TickStatus = "off" | "backoff" | "offline" | "toosoon" | "busy" | "loggedout" | "ratelimited" | "error" | "idle" | "playing";
+export type TickStatus = "off" | "backoff" | "offline" | "toosoon" | "busy" | "loggedout" | "ratelimited" | "error" | "idle" | "playing" | "watching";
 export type TickDeps = { fetch?: typeof fetch; now?: number; online?: boolean };
 
-class HttpError extends Error { constructor(public status: number, public retryAfter = 0) { super("http " + status); } }
-
-async function getJson(f: typeof fetch, url: string, init: RequestInit & { body?: string }): Promise<unknown> {
-  const headers: Record<string, string> = {};
-  if (init.method === "POST") {
-    headers["content-type"] = "application/json";
-    const t = (await chrome.storage.session.get(S_CSRF))[S_CSRF];
-    if (typeof t === "string" && t) headers["x-csrf-token"] = t;
-  }
-  let res = await f(url, { ...init, credentials: "include", headers });
-  const fresh = res.status === 403 ? res.headers.get("x-csrf-token") : null;
-  if (fresh) {
-    await chrome.storage.session.set({ [S_CSRF]: fresh });
-    res = await f(url, { ...init, credentials: "include", headers: { ...headers, "x-csrf-token": fresh } });
-  }
-  if (!res.ok) throw new HttpError(res.status, Number(res.headers.get("retry-after")) || 0);
-  return res.json();
-}
-
-async function userId(f: typeof fetch, now: number): Promise<number> {
-  const got = (await chrome.storage.session.get(S_UID))[S_UID] as { id: number; t: number } | undefined;
-  if (got && got.id > 0 && now - got.t < UID_TTL) return got.id;
-  const j = (await getJson(f, WHO, { method: "GET" })) as { id?: number };
-  if (typeof j?.id !== "number" || j.id <= 0) throw new HttpError(401);
-  await chrome.storage.session.set({ [S_UID]: { id: j.id, t: now } });
-  return j.id;
-}
+/** A second consumer of the presence poll. `ids` = friend ids to add to the request (<= 50; [] = not wanted, e.g. setting off);
+ *  `handle` gets the raw answer after tracking is done (its errors never affect tracking); `keys` = storage keys whose change
+ *  can change `ids` (so the alarm is re-evaluated). */
+export type PresenceHook = {
+  keys: string[];
+  ids(s: Settings): Promise<number[]>;
+  handle(json: unknown, now: number, s: Settings, ids: number[], f: typeof fetch): Promise<void>;
+};
+let hook: PresenceHook | null = null;
+export function setPresenceHook(h: PresenceHook | null) { hook = h; void ensureAlarm(); }
+const hookIds = async (s: Settings): Promise<number[]> => { try { return hook ? await hook.ids(s) : []; } catch { return []; } };
 
 const readMeta = async (): Promise<Meta> => ((await chrome.storage.local.get(K_META))[K_META] as Meta | undefined) ?? {};
 const writeMeta = async (m: Meta, patch: Meta) => { await chrome.storage.local.set({ [K_META]: { ...m, ...patch } }); };
@@ -67,7 +51,9 @@ async function tick(deps: TickDeps): Promise<TickStatus> {
   const now = deps.now ?? Date.now();
   const f = deps.fetch ?? fetch;
   const s = await loadSettings();
-  if (s["playtime.track"] !== true) { await chrome.alarms?.clear(ALARM); return "off"; }
+  const wantSelf = s["playtime.track"] === true;
+  const watch = await hookIds(s);
+  if (!wantSelf && !watch.length) { await chrome.alarms?.clear(ALARM); return "off"; }
   const meta = await readMeta();
   if (meta.backoffUntil && now < meta.backoffUntil) return "backoff";
   const online = deps.online ?? (typeof navigator === "undefined" || navigator.onLine !== false);
@@ -76,16 +62,20 @@ async function tick(deps: TickDeps): Promise<TickStatus> {
   await writeMeta(meta, { lastTick: now }); // claim this minute before any await on the network
   meta.lastTick = now;
 
-  let presence;
+  let presence: Exclude<ReturnType<typeof parsePresence>, null> = { inGame: false };
+  let json: unknown;
   try {
-    const uid = await userId(f, now);
-    const json = await getJson(f, PRESENCE, { method: "POST", body: JSON.stringify({ userIds: [uid] }) });
-    presence = parsePresence(json, uid);
-    if (!presence) throw new HttpError(0); // malformed answer: count nothing, back off a little
+    const uid = wantSelf ? await userId(f, now) : 0; // notifications only: no need to know who we are
+    json = await getJson(f, PRESENCE, { method: "POST", body: JSON.stringify({ userIds: presenceIds(uid, watch) }) });
+    if (wantSelf) {
+      const p = parsePresence(json, uid);
+      if (!p) throw new HttpError(0); // malformed answer: count nothing, back off a little
+      presence = p;
+    } else if (!Array.isArray((json as { userPresences?: unknown })?.userPresences)) throw new HttpError(0);
   } catch (e) {
     const err = e instanceof HttpError ? e : new HttpError(0);
     if (err.status === 401) {
-      await chrome.storage.session.remove(S_UID);
+      await forgetUserId();
       await writeMeta(meta, { backoffUntil: now + LOGGED_OUT_MIN * 60_000, status: "loggedout", statusAt: now });
       return "loggedout";
     }
@@ -97,7 +87,7 @@ async function tick(deps: TickDeps): Promise<TickStatus> {
 
   const today = dayKey(now);
   const patch: Meta = { backoffStep: 0, backoffUntil: 0, lastOk: now, status: presence.inGame ? "playing" : "idle", statusAt: now };
-  if (presence.inGame) {
+  if (wantSelf && presence.inGame) {
     const mk = K_MONTH + monthOf(today);
     const got = await chrome.storage.local.get([mk, K_RECENT, K_GAMES]);
     const next = addTick(
@@ -107,7 +97,8 @@ async function tick(deps: TickDeps): Promise<TickStatus> {
   }
   if (meta.lastPrune !== today) { await pruneStorage(today); patch.lastPrune = today; }
   await writeMeta(meta, patch);
-  return presence.inGame ? "playing" : "idle";
+  if (watch.length && hook) { try { await hook.handle(json, now, s, watch, f); } catch { /* notifications must never break tracking */ } }
+  return !wantSelf ? "watching" : presence.inGame ? "playing" : "idle";
 }
 
 /** Once a day: delete month shards that are fully expired and trim the oldest shard. */
@@ -126,7 +117,8 @@ async function pruneStorage(today: string) {
 /** Create or clear the alarm to match the setting. Cheap and idempotent; runs on every worker wake. */
 export async function ensureAlarm(): Promise<void> {
   if (!chrome.alarms) return;
-  const on = (await loadSettings())["playtime.track"] === true;
+  const s = await loadSettings();
+  const on = s["playtime.track"] === true || (await hookIds(s)).length > 0;
   const has = await chrome.alarms.get(ALARM);
   if (on && !has) chrome.alarms.create(ALARM, { delayInMinutes: 1, periodInMinutes: 1 });
   else if (!on && has) await chrome.alarms.clear(ALARM);
@@ -134,7 +126,7 @@ export async function ensureAlarm(): Promise<void> {
 
 // Listeners are registered synchronously at top level so alarm wake-ups are never missed.
 chrome.alarms?.onAlarm.addListener((a) => { if (a.name === ALARM) void runTick(); });
-chrome.storage.onChanged.addListener((c, area) => { if (area === "local" && c[SETTINGS_KEY]) void ensureAlarm(); });
+chrome.storage.onChanged.addListener((c, area) => { if (area === "local" && (c[SETTINGS_KEY] || hook?.keys.some((k) => k in c))) void ensureAlarm(); });
 chrome.runtime.onInstalled?.addListener(() => void ensureAlarm());
 chrome.runtime.onStartup?.addListener(() => void ensureAlarm());
 chrome.runtime.onMessage.addListener((msg, sender) => {
@@ -142,4 +134,4 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
   if (msg?.type === "rx-open-playtime" && sender.id === chrome.runtime.id) chrome.tabs.create({ url: chrome.runtime.getURL("options/playtime.html") });
 });
 void ensureAlarm();
-(globalThis as { __rxPlaytime?: unknown }).__rxPlaytime = { runTick, ensureAlarm };
+(globalThis as { __rxPlaytime?: unknown }).__rxPlaytime = { runTick, ensureAlarm, setPresenceHook };

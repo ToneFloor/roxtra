@@ -188,5 +188,35 @@ export function regionCss(container: string, items: { sel: string | null; hidden
   return rules.join("\n");
 }
 
+export type KeyedLink = { key: string; base: string; nth: number; hrefs: string[] };
+
+/**
+ * Keys for a list of link hrefs (null = item without a link). Roblox repeats links (profile row +
+ * profile entry, Plus entry + Plus upsell) in mixed absolute/relative form, so each key gets an
+ * occurrence suffix: "/plus", "/plus#2". `hrefs` = every raw href form seen for that base key,
+ * so the CSS matches both "/plus" and "https://www.roblox.com/plus".
+ */
+export function keyLinks(hrefs: (string | null)[]): (KeyedLink | null)[] {
+  const forms = new Map<string, string[]>();
+  const bases = hrefs.map((h) => (h ? keyFromHref(h) : null));
+  bases.forEach((b, i) => {
+    if (!b) return;
+    const f = forms.get(b) ?? [];
+    if (!f.includes(hrefs[i]!)) f.push(hrefs[i]!);
+    forms.set(b, f);
+  });
+  const seen = new Map<string, number>();
+  return bases.map((b) => {
+    if (!b) return null;
+    const nth = (seen.get(b) ?? 0) + 1;
+    seen.set(b, nth);
+    return { key: nth === 1 ? b : `${b}#${nth}`, base: b, nth, hrefs: forms.get(b)! };
+  });
+}
+
+/** CSS selector for the nth <li> of `list` whose direct link matches any of `hrefs` (pure CSS, no DOM tagging). */
+export const linkItemSel = (list: string, k: KeyedLink): string =>
+  `${list} > li:nth-child(${k.nth} of :has(> a:is(${k.hrefs.map((h) => `[href=${cssStr(h)}]`).join(",")})))`;
+
 /** Escape a string for a CSS attribute value in double quotes. */
 export const cssStr = (s: string): string => `"${s.replace(/["\\\n\r]/g, (c) => "\\" + c.charCodeAt(0).toString(16) + " ")}"`;

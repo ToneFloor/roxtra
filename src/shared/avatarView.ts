@@ -1,5 +1,6 @@
 import { h } from "./dom";
 import { thumb, type AvatarAsset, type CatalogItem } from "./api";
+import { classify } from "./outfitMath";
 
 // ── Grouping ────────────────────────────────────────────────────────────────
 const GROUPS: [string, number[]][] = [
@@ -51,17 +52,22 @@ export function bodyColorRow(bodyColors: Record<string, number>): HTMLElement {
     }));
 }
 
+/** Exact colours (v2/v3 avatar APIs: {headColor3: "FFCC99", ...}). */
+export function bodyColorHexRow(colors: Record<string, string>): HTMLElement {
+  const KEYS: [string, string][] = [["headColor3", "Head"], ["torsoColor3", "Torso"], ["rightArmColor3", "R arm"], ["leftArmColor3", "L arm"], ["rightLegColor3", "R leg"], ["leftLegColor3", "L leg"]];
+  return h("div", { class: "rx-colors" }, KEYS.map(([k, label]) => {
+    const hex = /^[0-9a-f]{6}$/i.test(colors[k] ?? "") ? `#${colors[k]}` : "#888";
+    return h("span", { class: "rx-swatch", title: `${label} · ${hex.toUpperCase()}`, style: { background: hex } });
+  }));
+}
+
 // ── Item tile ───────────────────────────────────────────────────────────────
 function priceBadge(d?: CatalogItem): HTMLElement | null {
   if (!d) return null;
-  const limited = d.itemRestrictions?.some((r) => r === "Limited" || r === "LimitedUnique" || r === "Collectible");
-  if (limited) {
-    const rap = d.lowestResalePrice || d.lowestPrice;
-    return h("div", { class: "rx-price rx-limited" }, "Limited", rap ? ` · R$ ${rap.toLocaleString()}` : "");
-  }
-  if (d.priceStatus === "Free" || d.price === 0) return h("div", { class: "rx-price rx-free" }, "Free");
-  if (typeof d.price === "number" && d.price > 0) return h("div", { class: "rx-price" }, `R$ ${d.price.toLocaleString()}`);
-  // In the catalog but no price → no longer for sale (older/retired items return neither price nor status).
+  const c = classify(d); // shared with the cost maths: off-sale rows with price 0 are NOT shown as Free
+  if (c.kind === "limited") return h("div", { class: "rx-price rx-limited" }, "Limited", c.price ? ` · R$ ${c.price.toLocaleString()}` : "");
+  if (c.kind === "free") return h("div", { class: "rx-price rx-free" }, "Free");
+  if (c.kind === "onsale") return h("div", { class: "rx-price" }, `R$ ${c.price!.toLocaleString()}`);
   return h("div", { class: "rx-price rx-off" }, "Off sale");
 }
 

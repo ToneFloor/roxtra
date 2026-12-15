@@ -169,3 +169,9 @@ Note on RoValra `billing`: one `subdomain: 'billing'` ref exists [SRC RoValra]; 
 - Discount: `PriceDiscountDetails` and `discountInformation.discounts[].discountCampaign` may carry the Plus discount, but no source ties them to Plus. Needs owner-side verification with a logged-in account (owner-run, read-only).
 - Changelog-level web changes for 2025-2026 are thin in sources reached. Only the Communities rename and the Plus launch are dated and sourced. Profile redesign and avatar editor are unconfirmed.
 - No source read states current BAT whitelists.
+
+## Live check 2026-12-15 [RUN] (owner's logged-in Chrome, read-only)
+- `POST apis.roblox.com/user-profile-api/v1/user/profiles/get-profiles` body `{userIds:[id], fields:["names.combinedName","hasRobloxSubscription","isVerified"]}` -> 200, `profileDetails[0].hasRobloxSubscription` is a boolean. Owner's account: false.
+- `GET premiumfeatures.roblox.com/v1/users/{id}/validate-membership` -> 200, body `false` for the same account. Consistent with the flag; whether it is true for a Plus subscriber is still UNVERIFIED (no Plus account available).
+- `GET catalog.roblox.com/v1/search/items/details` rows: no `discountInformation` key on any of 10 rows for a non-Plus viewer. Shape of the Plus discount in responses stays UNVERIFIED.
+- Consequence: tier (10% vs 20%) cannot be auto-detected; only "has Plus yes/no". Tier needs a manual setting, or reading `discountInformation` / `PriceDiscountDetails` when Roblox returns them to a Plus viewer.

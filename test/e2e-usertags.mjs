@@ -1,0 +1,107 @@
+// User tag chips on profiles, against REAL public Roblox data, logged out (read-only GETs / public POST lookups only).
+// Real accounts (verified live 2026-12-15, see docs/port/specs/usertags.md):
+//   26542 Guru        member of "Official Group of Roblox" (Team Member)          -> Roblox Staff, Roblox Plus
+//   3991272 Pokediger1 verified + member of "Roblox Video Stars" (Video Star)       -> Video Star, Verified
+//   1 Roblox          verified, not staff, not star                                 -> Verified only
+// Also: category creation through the chip menu and persistence, and a settings toggle. Keep runs few: Roblox rate-limits.
+import { chromium } from "playwright";
+import path from "node:path"; import fs from "node:fs"; import os from "node:os";
+const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
+const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
+const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "rx-tag-")), { channel: "chromium", headless: true, viewport: { width: 1100, height: 900 },
+  args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
+const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${ok ? "" : x}`); };
+const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
+const setSettings = (patch) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, patch);
+const cacheOf = () => sw.evaluate(async () => (await chrome.storage.local.get("roxtra.tags.cache"))["roxtra.tags.cache"] ?? {});
+try {
+  const page = await ctx.newPage(); const errs = [];
+  page.on("pageerror", (e) => { if (!/rbxcdn\.com/.test(e.stack ?? "")) errs.push(e.message); });
+  const chips = () => page.$$eval("#rx-tags .rx-utag[data-tag]", (els) => els.map((e) => e.dataset.tag));
+  const settle = async (want) => { // wait until chips stop changing (lookups are async), max 12 s
+    let last = "", stable = 0;
+    for (let i = 0; i < 48 && stable < 6; i++) { await page.waitForTimeout(250); const c = (await chips()).join(); stable = c === last && c.length >= want ? stable + 1 : 0; last = c; }
+    return chips();
+  };
+  const visit = async (id) => { // roblox.com occasionally times out from this machine: retry the navigation, never the assertions
+    for (let a = 0; ; a++) { try { await page.goto(`https://www.roblox.com/users/${id}/profile`, { waitUntil: "domcontentloaded", timeout: 45000 }); await page.waitForSelector("#rx-tags", { timeout: 25000 }); return; } catch (e) { if (a >= 2) throw e; await page.waitForTimeout(3000); } }
+  };
+
+  // users.roblox.com (account age) times out now and then from this machine; chips that depend on it are retried by revisiting
+  // (the cache keeps what already succeeded), so a network blip is not reported as a feature failure.
+  const visitUntil = async (id, want, pred) => { for (let a = 0; a < 4; a++) { await visit(id); const c = await settle(want); if (await pred(c)) return c; await page.waitForTimeout(4000); } return chips(); };
+
+  // 1. staff account
+  const guru = await visitUntil(26542, 3, (c) => c.includes("veteran"));
+  check("Guru (Official Group of Roblox, Team Member) gets the Roblox Staff chip", guru.includes("staff"), guru.join());
+  check("Guru has no Video Star chip", !guru.includes("star"), guru.join());
+  check("Guru (not verified per Roblox) has no Verified chip", !guru.includes("verified"), guru.join());
+  check("Guru has the veteran chip (account made 2007)", guru.includes("veteran"), guru.join());
+  const col = await page.$eval('#rx-tags [data-tag="staff"]', (e) => getComputedStyle(e).color);
+  check("chip text is white (Roblox's own CSS must not override it)", col === "rgb(255, 255, 255)", col);
+  const staffTip = await page.getAttribute('#rx-tags [data-tag="staff"]', "title");
+  check("staff tooltip names the role and does not claim employment", /Team Member/.test(staffTip ?? "") && /not proof/i.test(staffTip ?? ""), staffTip);
+  const mountOk = await page.evaluate(() => { const r = document.querySelector("#rx-tags"); const u = document.querySelector(".user-profile-header .stylistic-alts-username"); return !!r && r.previousElementSibling === u?.parentElement && !!r.closest(".user-profile-header-info"); });
+  check("chip row sits right under the @username line inside .user-profile-header-info", mountOk);
+  await page.screenshot({ path: path.join(OUT, "tags-profile-staff.png"), clip: { x: 40, y: 380, width: 800, height: 110 } });
+
+  // 2. video star + verified
+  const star = await visitUntil(3991272, 3, async () => !!(await cacheOf())[3991272]?.u);
+  check("Pokediger1 gets Video Star", star.includes("star"), star.join());
+  check("Pokediger1 gets Verified", star.includes("verified"), star.join());
+  check("Pokediger1 is not marked staff", !star.includes("staff"), star.join());
+  const starTip = await page.getAttribute('#rx-tags [data-tag="star"]', "title");
+  check("star tooltip names the Video Stars group role", /Video Star/.test(starTip ?? ""), starTip);
+  await page.screenshot({ path: path.join(OUT, "tags-profile-star.png"), clip: { x: 40, y: 380, width: 800, height: 110 } });
+
+  // 3. verified, neither staff nor star (guards against 'everything is tagged')
+  await visit(1);
+  const rb = await settle(1);
+  check("Roblox account: Verified only (no staff, no star)", rb.includes("verified") && !rb.includes("staff") && !rb.includes("star"), rb.join());
+
+  // 4. chips survive React re-rendering of the header
+  await page.waitForTimeout(3000);
+  check("chips still present 3 s later", (await chips()).includes("verified"));
+
+  // 5. cache stored for a day, not stored for nobody: entries exist for the 3 ids with stamps
+  const cache = await cacheOf();
+  check("cache holds the 3 users with fetch stamps", [26542, 3991272, 1].every((i) => cache[i]?.a && cache[i]?.g), JSON.stringify(Object.keys(cache)));
+  check("cache entry for Guru records staff role", cache[26542]?.s === "Team Member", JSON.stringify(cache[26542]));
+  check("cache entry for Pokediger1 records star role", cache[3991272]?.t === "Video Star", JSON.stringify(cache[3991272]));
+
+  // 6. second visit of a cached user makes no tag lookups of ours. users.roblox.com/v1/users/{id} is ALSO called by Roblox's own page,
+  //    so the baseline (our tags switched off) is measured first and our extra calls must be zero beyond it.
+  const mine = /get-profiles|groups\.roblox\.com\/v2\/users\/\d+\/groups\/roles|users\.roblox\.com\/v1\/users\/\d+$/;
+  const countCalls = async () => { const calls = []; const f = (r) => { if (mine.test(r.url())) calls.push(r.url().replace(/https:\/\/[^/]+/, "")); }; page.on("request", f); await page.goto("https://www.roblox.com/users/3991272/profile", { waitUntil: "domcontentloaded" }); await page.waitForSelector(".user-profile-header .stylistic-alts-username", { timeout: 20000 }); await page.waitForTimeout(3500); page.off("request", f); return calls; };
+  await setSettings({ "tags.profile": false });
+  const base = await countCalls();
+  await setSettings({ "tags.profile": true });
+  const withTags = await countCalls();
+  check("cached player: no tag requests beyond Roblox's own page calls", withTags.length === base.length, `base=${base.join(",")} with=${withTags.join(",")}`);
+  const probe = await page.$("#rx-tags"); check("...and the chips still render from the cache", !!probe && (await chips()).includes("star"));
+
+  // 7. own category via the chip menu, persists across reload
+  await page.click("#rx-tags .rx-utag-btn");
+  await page.waitForSelector(".rx-utag-menu");
+  await page.fill('.rx-utag-menu input[type="text"]', "Favourite creator");
+  await page.click(".rx-utag-menu .rx-add");
+  await page.waitForSelector('#rx-tags [data-tag^="cat:"]');
+  check("new category appears as a chip", (await page.textContent('#rx-tags [data-tag^="cat:"]')) === "Favourite creator");
+  await page.screenshot({ path: path.join(OUT, "tags-profile-category.png"), clip: { x: 40, y: 380, width: 800, height: 110 } });
+  await visit(3991272); await settle(3);
+  check("category chip persists after reload", (await chips()).some((c) => c.startsWith("cat:")));
+  await visit(26542); await settle(3);
+  check("category is not on other players", !(await chips()).some((c) => c.startsWith("cat:")));
+
+  // 8. per-kind toggle
+  await setSettings({ "tags.staff": false });
+  const off = await visitUntil(26542, 2, (c) => c.includes("veteran"));
+  check("tags.staff off hides the staff chip, others stay", !off.includes("staff") && off.includes("veteran"), off.join());
+  await setSettings({ "tags.staff": true, "tags.profile": false });
+  for (let a = 0; ; a++) { try { await page.goto("https://www.roblox.com/users/26542/profile", { waitUntil: "domcontentloaded", timeout: 45000 }); await page.waitForSelector(".user-profile-header", { timeout: 25000 }); break; } catch (e) { if (a >= 2) throw e; await page.waitForTimeout(3000); } }
+  await page.waitForTimeout(1500);
+  check("tags.profile off: no chip row at all", (await page.$("#rx-tags")) === null);
+  check("no page errors", errs.length === 0, errs.join("|"));
+} catch (e) { console.log("FAIL exception:", e.message); results.push(false); }
+finally { await ctx.close(); }
+console.log(results.every(Boolean) ? "\nALL PASS" : "\nSOME FAILED"); process.exit(results.every(Boolean) ? 0 : 1);

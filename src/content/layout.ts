@@ -6,7 +6,7 @@
 import { loadSettings, saveSettings, watchSettings, type Settings } from "../shared/settings";
 import { h, injectStyle, waitFor } from "../shared/dom";
 import {
-  LAYOUT_KEY, addLink, cssStr, emptyList, exportLayout, fromEntries, importLayout, isDefaultList, keyFromHref,
+  LAYOUT_KEY, addLink, cssStr, keyLinks, linkItemSel, emptyList, exportLayout, fromEntries, importLayout, isDefaultList,
   mergeLive, moveItem, normalizeLayout, regionCss, removeLink, safeUrl, toggleHidden,
   type Entry, type LayoutCfg, type ListCfg, type LiveItem, type Region,
 } from "../shared/layout";
@@ -14,53 +14,62 @@ import {
 const B = "body.rbx-body";
 
 // ── Region definitions ─────────────────────────────────────
-// sidebar: verified container exists logged-out (#left-navigation-container, empty); list/item shape is
-//          from Roblox's logged-in markup (ul.left-col-list > li > a.text-nav) and is mock-only here.
-// topbar:  verified logged-out: #header ul.nav.rbx-navbar (desktop + mobile copies) > li > a[href].
-// home:    mock only (logged-in page): #HomeContainer section blocks identified by their heading text.
+// Selectors from docs/port/specs/live-selectors.md (owner's logged-in page, 2026-12-15) + logged-out probe:
+// sidebar: #left-navigation-container nav > ul (already flex column) > li > a[href]; absolute + relative hrefs, duplicates.
+// topbar:  #header ul.rbx-navbar > li > a[href] (desktop + mobile copies; verified logged-out and logged-in).
+// home:    #HomeContainer > div > div.game-home-page-container, sections carry H2 headings (sections mock only).
 type RegionDef = { label: string; list: string; flexColumn: boolean; items: (list: Element) => Element[] };
 const REG: Record<Region, RegionDef> = {
-  sidebar: { label: "Sidebar", list: "#left-navigation-container ul.left-col-list", flexColumn: true,
-    items: (l) => [...l.children].filter((c) => c.tagName === "LI") },
+  sidebar: { label: "Sidebar", list: "#left-navigation-container nav > ul", flexColumn: false,
+    items: (l) => [...l.children].filter((c) => c.tagName === "LI" && !c.hasAttribute("data-rx-custom")) },
   topbar: { label: "Top bar", list: "#header ul.rbx-navbar", flexColumn: false,
-    items: (l) => [...l.children].filter((c) => c.tagName === "LI") },
-  home: { label: "Home", list: "#HomeContainer .game-home-page-container, #HomeContainer [data-testid='home-page-container']", flexColumn: true,
+    items: (l) => [...l.children].filter((c) => c.tagName === "LI" && !c.hasAttribute("data-rx-custom")) },
+  home: { label: "Home", list: "#HomeContainer > div > div.game-home-page-container", flexColumn: true,
     items: (l) => [...l.children].filter((c) => c.querySelector("h2, h3")) },
 };
 
 const norm = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim();
+type Live = LiveItem & { sel: string };
 
-/** Key + CSS selector for one live element. Attribute tagging is the last resort (text-only items). */
-function describe(region: Region, el: Element): (LiveItem & { sel: string }) | null {
-  if (el.hasAttribute("data-rx-custom")) return null;
-  if (region === "home") {
-    const label = norm(el.querySelector("h2, h3")?.textContent).slice(0, 40);
-    if (!label) return null;
-    const key = "text:" + label.toLowerCase();
-    el.setAttribute("data-rx-key", key);
-    return { key, label, sel: `#HomeContainer [data-rx-key=${cssStr(key)}]` };
-  }
-  const label = norm(el.textContent).slice(0, 40) || "(icon)";
-  const a = el.querySelector("a[href]");
-  const href = a?.getAttribute("href");
-  const key = href ? keyFromHref(href) : null;
-  if (href && key) return { key, label, sel: `${REG[region].list} > li:has(a[href=${cssStr(href)}])` };
-  if (el.id) return { key: "#" + el.id, label, sel: `#${CSS.escape(el.id)}` };
-  if (label === "(icon)") return null;
-  const tkey = "text:" + label.toLowerCase();
-  el.setAttribute("data-rx-key", tkey);
-  return { key: tkey, label, sel: `${REG[region].list} > [data-rx-key=${cssStr(tkey)}]` };
-}
-
-function collect(region: Region): (LiveItem & { sel: string })[] {
-  const out: (LiveItem & { sel: string })[] = [];
-  for (const list of document.querySelectorAll(REG[region].list)) {
-    for (const el of REG[region].items(list)) {
-      const d = describe(region, el);
-      if (d && !out.some((o) => o.key === d.key)) out.push(d);
+/**
+ * Key + CSS selector for every item of a region. Links are matched by pure CSS (`:nth-child(n of :has(...))`)
+ * so duplicates ("/plus" twice) stay distinct and Roblox re-renders keep working. Attribute tagging is only
+ * the last resort for items with no link and no id. The sidebar's first row (own profile) is pinned on top.
+ */
+function collect(region: Region): { live: Live[]; pinned: string[] } {
+  const live: Live[] = [];
+  const pinned: string[] = [];
+  const listSel = REG[region].list;
+  for (const list of document.querySelectorAll(listSel)) {
+    const els = REG[region].items(list);
+    if (region === "home") {
+      for (const el of els) {
+        const label = norm(el.querySelector("h2, h3")?.textContent).slice(0, 40);
+        if (!label) continue;
+        const key = "text:" + label.toLowerCase();
+        el.setAttribute("data-rx-key", key);
+        if (!live.some((o) => o.key === key)) live.push({ key, label, sel: `#HomeContainer [data-rx-key=${cssStr(key)}]` });
+      }
+      continue;
     }
+    const keyed = keyLinks(els.map((el) => el.querySelector(":scope > a[href]")?.getAttribute("href") ?? null));
+    els.forEach((el, i) => {
+      const label = norm(el.textContent).slice(0, 40) || "(icon)";
+      const k = keyed[i];
+      let item: Live | null = null;
+      if (k) item = { key: k.key, label, sel: linkItemSel(listSel, k) };
+      else if (el.id) item = { key: "#" + el.id, label, sel: `${listSel} > #${CSS.escape(el.id)}` };
+      else if (label !== "(icon)") {
+        const key = "text:" + label.toLowerCase();
+        el.setAttribute("data-rx-key", key);
+        item = { key, label, sel: `${listSel} > [data-rx-key=${cssStr(key)}]` };
+      }
+      if (!item) return;
+      if (region === "sidebar" && i === 0 && k?.base === "/users/profile") { if (!pinned.includes(item.sel)) pinned.push(item.sel); return; }
+      if (!live.some((o) => o.key === item!.key)) live.push(item);
+    });
   }
-  return out;
+  return { live, pinned };
 }
 
 // ── Applying ───────────────────────────────────────────────
@@ -78,27 +87,27 @@ function applyRegion(region: Region): void {
     for (const link of list.links) {
       const url = safeUrl(link.url);
       if (!url) continue;
-      const a = h("a", { class: sample?.className || "text-nav", href: url }, h("span", { class: "font-header-2 dynamic-ellipsis-item" }, link.label));
+      const a = h("a", { class: sample?.className || "", href: url }, link.label);
       l.append(h("li", { "data-rx-custom": "", "data-rx-key": link.key }, a));
     }
   }
-  const live = collect(region);
+  const { live, pinned } = collect(region);
   const sel = new Map(live.map((i) => [i.key, i.sel]));
   const listSel = REG[region].list;
   const entries = mergeLive(list, live);
   const css = regionCss(listSel, entries.map((e) => ({
-    sel: e.url ? listSel.split(",").map((s) => `${s.trim()} > [data-rx-key=${cssStr(e.key)}]`).join(",") : sel.get(e.key) ?? null,
+    sel: e.url ? `${listSel} > [data-rx-key=${cssStr(e.key)}]` : sel.get(e.key) ?? null,
     hidden: e.hidden,
   })), REG[region].flexColumn);
   // Anything we could not key (or that renders later) goes after the arranged items, not before them.
-  const rest = css ? listSel.split(",").map((s) => `${s.trim()} > *`).join(",") + "{order:999}\n" : "";
+  const rest = css ? `${listSel} > *{order:999}\n` + pinned.map((p) => `${p}{order:0}\n`).join("") : "";
   injectStyle(`roxtra-layout-${region}`, rest + css);
 }
 
 function scheduleRegion(region: Region): void {
   if (document.querySelector(REG[region].list)) { applyRegion(region); return; }
   if (isDefaultList(cfg[region])) { applyRegion(region); return; } // nothing to do, don't wait
-  const first = REG[region].list.split(",").map((s) => `${s.trim()} > *`).join(",");
+  const first = `${REG[region].list} > *`;
   waitFor(first).then((el) => { if (el) applyRegion(region); });
 }
 
@@ -110,8 +119,8 @@ ${B} #header .rbx-navbar>li>a,${B} #header .rbx-navbar .font-header-2,${B} #head
   "retro.corners": `${B} :is(${BTN},.game-card-thumb-container,.thumbnail-2d-container,.card,.rbx-tab,.input-field,.form-control,input,textarea,select,.modal-content,.dropdown-menu,.popover,.navbar-search,.section-content,.game-card-thumb,img.game-card-thumb,.rx-lay-panel,[class*='radius-']){border-radius:0!important}`,
   "retro.flat": `${B} :is(${BTN}){box-shadow:none!important;background-image:none!important;border:1px solid rgba(0,0,0,.35)!important;text-shadow:none!important}`,
   "retro.font": `${B},${B} *:not(i):not([class*='icon']){font-family:Verdana,Tahoma,"Segoe UI",sans-serif!important}`,
-  "retro.compact": `${B} .left-col-list>li{margin-top:0!important;margin-bottom:0!important}
-${B} .left-col-list .text-nav{padding-top:4px!important;padding-bottom:4px!important}
+  "retro.compact": `${B} #left-navigation-container nav>ul{gap:0!important}
+${B} #left-navigation-container nav>ul>li>a{padding-top:3px!important;padding-bottom:3px!important;min-height:0!important}
 ${B} .container-header{margin-bottom:4px!important}
 ${B} .game-carousel,${B} .game-grid{gap:6px!important}
 ${B} #header .rbx-navbar>li>a{padding-left:8px!important;padding-right:8px!important}`,
@@ -154,7 +163,7 @@ function commit(region: Region, list: ListCfg, live: LiveItem[]): Promise<void> 
 }
 
 function renderRegion(region: Region): HTMLElement {
-  const live = collect(region);
+  const { live } = collect(region);
   const list = cfg[region];
   const box = h("div", null);
   if (!live.length) {

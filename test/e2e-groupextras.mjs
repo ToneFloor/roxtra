@@ -97,7 +97,7 @@ try {
   await page.waitForSelector(".rx-gx-check", { timeout: 25000 });
   await page.waitForTimeout(500);
   check("member list not fetched before the click", memberCalls === 0);
-  const writes = []; const onReq = (r) => { if ((/^(DELETE|PUT|PATCH)$/.test(r.method()) || (r.method() === "POST" && /groups\.roblox\.com/.test(r.url()))) && /roblox\.com/.test(r.url())) writes.push(r.method() + " " + r.url()); }; page.on("request", onReq);
+  const writes = []; const onReq = (r) => { if ((/^(DELETE|PUT|PATCH)$/.test(r.method()) || (r.method() === "POST" && /groups\.roblox\.com/.test(r.url()) && !/\/realtime\/token/.test(r.url()))) && /roblox\.com/.test(r.url())) writes.push(r.method() + " " + r.url()); }; page.on("request", onReq);
   await page.click(".rx-gx-check"); await page.selectOption(".rx-gx-modal select", "100"); await page.click(".rx-gx-modal .rx-gx-bar2 button");
   await page.waitForFunction(() => /Scanned/.test(document.querySelector(".rx-gx-modal .rx-gx-msg")?.textContent ?? ""), null, { timeout: 20000 });
   const rows = await page.$$eval(".rx-gx-row", els => els.map(e => ({ uid: e.dataset.uid, score: e.querySelector(".rx-gx-score").textContent, why: e.textContent })));

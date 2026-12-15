@@ -1,0 +1,95 @@
+// Background Rolimons fetcher against an in-memory chrome.* and a fake fetch. No network, no browser.
+import assert from "node:assert/strict";
+import * as esbuild from "esbuild";
+
+const d = {};
+const local = {
+  async get(k) { const keys = typeof k === "string" ? [k] : k; return structuredClone(Object.fromEntries(keys.filter((x) => x in d).map((x) => [x, d[x]]))); },
+  async set(o) { Object.assign(d, structuredClone(o)); },
+};
+let listener = null;
+globalThis.chrome = { storage: { local }, runtime: { id: "me", onMessage: { addListener: (f) => { listener = f; } } } };
+const out = await esbuild.build({ entryPoints: ["src/background/rolimons.ts"], bundle: true, format: "esm", write: false });
+await import("data:text/javascript;base64," + Buffer.from(out.outputFiles[0].text).toString("base64"));
+const { rolimonsRows, reset } = globalThis.__rxRolimons;
+
+const T = 1_700_000_000_000, M = 60_000;
+const table = { success: true, item_count: 2, items: { 1: ["A", "", 100, 200, 200, 2, 2, -1, -1, -1, 1], 2: ["B", "", 50, -1, 50, -1, -1, 1, -1, -1, 1] } };
+let calls = [], behave;
+const fake = async (url, init = {}) => { calls.push({ url: String(url), headers: init.headers ?? {}, cred: init.credentials }); return behave(); };
+const res = (status, body, h = {}) => ({ status, headers: { get: (k) => h[k.toLowerCase()] ?? null }, json: async () => body });
+const run = (ids, now) => rolimonsRows(ids, { fetch: fake, now });
+const wipe = () => { for (const k of Object.keys(d)) delete d[k]; calls = []; reset(); };
+
+// 1. nothing asked (no ids) -> no network, ever
+wipe(); behave = () => res(200, table, { etag: 'W/"1"' });
+assert.deepEqual(await run([], T), { ok: false }); assert.deepEqual(await run(undefined, T), { ok: false }); assert.deepEqual(await run(["x", -1, 1.5], T), { ok: false });
+assert.equal(calls.length, 0, "no ids: no request");
+
+// 2. first ask fetches once, returns only the asked rows, keeps ETag, credentials omitted
+let r = await run([1], T);
+assert.equal(calls.length, 1); assert.equal(calls[0].url, "https://api.rolimons.com/items/v2/itemdetails"); assert.equal(calls[0].cred, "omit");
+assert.deepEqual(calls[0].headers, {}, "no If-None-Match before there is a stored copy");
+assert.deepEqual(Object.keys(r.rows), ["1"]); assert.equal(r.fetchedAt, T); assert.equal(r.stale, false);
+assert.equal(d["rx.rol.meta"].etag, 'W/"1"');
+
+// 3. many asks inside 10 minutes -> still ONE request; ids not in the table are simply absent
+for (let i = 0; i < 20; i++) await run([1, 2, 999], T + i * 20_000);
+assert.equal(calls.length, 1, "20 asks in 6 minutes: still one fetch");
+r = await run([1, 2, 999], T + 6 * M);
+assert.deepEqual(Object.keys(r.rows).sort(), ["1", "2"]);
+
+// 4. concurrent asks share one request
+wipe(); let n = 0; behave = async () => { n++; await new Promise((x) => setTimeout(x, 20)); return res(200, table, { etag: "e" }); };
+await Promise.all([run([1], T), run([2], T), run([1, 2], T)]);
+assert.equal(calls.length, 1, "three simultaneous asks, one request");
+
+// 5. after 10 minutes: conditional request with the stored ETag; 304 serves the cache and refreshes the age
+wipe(); behave = () => res(200, table, { etag: 'W/"1"' }); await run([1], T);
+behave = () => res(304, null);
+r = await run([1], T + 10 * M);
+assert.equal(calls.length, 2); assert.equal(calls[1].headers["If-None-Match"], 'W/"1"');
+assert.deepEqual([r.ok, r.fetchedAt, r.stale, Object.keys(r.rows)], [true, T + 10 * M, false, ["1"]]);
+
+// 6. failure keeps serving the stored copy (stale) and is not retried for 10 minutes
+behave = () => { throw new Error("offline"); };
+r = await run([1], T + 20 * M);
+assert.equal(calls.length, 3);
+assert.deepEqual([r.ok, r.stale, r.fetchedAt, Object.keys(r.rows)], [true, true, T + 10 * M, ["1"]], "old copy served, marked stale, original age kept");
+await run([1], T + 25 * M); assert.equal(calls.length, 3, "no retry inside 10 minutes of a failed attempt");
+behave = () => res(500, null); await run([1], T + 30 * M); assert.equal(calls.length, 4);
+
+// 7. 429 / 403: 30 minute pause, stale copy served, then one attempt
+for (const code of [429, 403]) {
+  wipe(); behave = () => res(200, table, { etag: "e" }); await run([1], T);
+  behave = () => res(code, null);
+  r = await run([1], T + 10 * M); assert.equal(calls.length, 2); assert.equal(r.stale, true);
+  await run([1], T + 25 * M); await run([1], T + 39 * M);
+  assert.equal(calls.length, 2, `${code}: nothing for 30 minutes`);
+  behave = () => res(200, table, { etag: "e2" });
+  r = await run([1], T + 40 * M); assert.equal(calls.length, 3); assert.equal(r.stale, false);
+}
+
+// 8. a worker restart (memory gone) neither refetches nor loses the table
+wipe(); behave = () => res(200, table, { etag: "e" }); await run([1], T); reset();
+r = await run([1, 2], T + M); assert.equal(calls.length, 1); assert.deepEqual(Object.keys(r.rows).sort(), ["1", "2"]);
+
+// 9. first fetch fails and nothing is stored -> ok:false (the panel shows RAP only)
+wipe(); behave = () => res(500, null);
+assert.deepEqual(await run([1], T), { ok: false });
+// a garbage 200 is not stored
+wipe(); behave = () => res(200, { success: false });
+assert.deepEqual(await run([1], T), { ok: false }); assert.equal(d["rx.rol.items"], undefined);
+// 304 with nothing stored (should not happen) is treated as a failure, not as success
+wipe(); behave = () => res(304, null); assert.deepEqual(await run([1], T), { ok: false });
+
+// 10. message handler: only our own extension, only this type
+const reply = [];
+assert.equal(listener({ type: "other" }, { id: "me" }, () => {}), undefined);
+assert.equal(listener({ type: "rx-rolimons", ids: [1] }, { id: "evil" }, () => {}), undefined, "other senders ignored");
+wipe(); behave = () => res(200, table, { etag: "e" });
+globalThis.fetch = fake; // the listener uses the global fetch
+assert.equal(listener({ type: "rx-rolimons", ids: [1] }, { id: "me" }, (x) => reply.push(x)), true);
+await new Promise((x) => setTimeout(x, 50));
+assert.equal(reply[0]?.ok, true);
+console.log("rolimons-bg.test ok");

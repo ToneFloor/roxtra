@@ -1,7 +1,9 @@
 // Mocked-API test: /trades needs login, so the page and the trades API are stubbed.
 // Phases: A) defaults (tabs, lazy fetch, completed P/L, load more) + search/filter, risk score + pills, completed dates, recent items
 //         B) rules ON, dry run  C) live mode + confirmation  D) every trade extra switched off.
+//         E) Rolimons values (default ON): background fetch mocked with context.route on api.rolimons.com.
 // Every non-www roblox.com request is stubbed; anything unstubbed is aborted and fails the run (no live calls).
+// Phases A-D run with trades.rolimons OFF (so their RAP expectations are unchanged) and assert zero Rolimons requests.
 import { chromium } from "playwright";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
@@ -49,6 +51,19 @@ const ROBUX = [{ created: "2026-11-21T15:00:00Z", agent: { id: 32 } }];
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
 const setSettings = (patch) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, patch);
 const setRules = (rules) => sw.evaluate(async (r) => { await chrome.storage.local.set({ "roxtra.tradeRules": { rules: r, audit: [] } }); }, rules);
+const clearSettings = (keys) => sw.evaluate(async (ks) => { const g = await chrome.storage.local.get("roxtra.settings"); const o = g["roxtra.settings"] ?? {}; ks.forEach((k) => delete o[k]); await chrome.storage.local.set({ "roxtra.settings": o }); }, keys);
+// Rolimons mock (the background worker's fetch). Real row shape: 11 values. 1 valued, 2 unvalued (default_value = its RAP), 4 valued, 6 valued + projected.
+const ROL_ROWS = {
+  1: ["Item 1", "I1", 1100, 1500, 1500, 3, 3, -1, -1, -1, 1],
+  2: ["Item 2", "", 900, -1, 900, 2, 2, -1, -1, -1, 1],
+  4: ["Item 4", "", 1000, 1200, 1200, 1, 2, -1, -1, 1, 1],
+  6: ["Item 6", "", 950, 1000, 1000, 1, 0, 1, -1, -1, 1],
+};
+const rolCalls = [];
+await ctx.route("https://api.rolimons.com/**", (r) => {
+  const req = r.request(); rolCalls.push({ url: req.url(), inm: req.headers()["if-none-match"] ?? null, cookie: req.headers()["cookie"] ?? null });
+  r.fulfill({ status: 200, headers: { "content-type": "application/json", etag: 'W/"mock1"' }, body: JSON.stringify({ success: true, item_count: Object.keys(ROL_ROWS).length, items: ROL_ROWS }) });
+});
 const getAuto = () => sw.evaluate(async () => (await chrome.storage.local.get("roxtra.tradeRules"))["roxtra.tradeRules"]);
 
 try {
@@ -92,7 +107,8 @@ try {
   const rowsInfo = () => page.evaluate(() => [...document.querySelectorAll("#rx-trades .rx-t")].map(t => t.querySelector("strong").textContent + "|" + t.querySelector(".rx-chip").className.replace("rx-chip ", "") + "|" + (t.querySelector(".rx-num")?.textContent ?? "")));
   const settled = (n) => page.waitForFunction((n) => { const t = document.querySelectorAll("#rx-trades .rx-t"); return t.length === n && [...t].every((x) => !/Loading/.test(x.querySelector(".rx-chip").textContent)); }, n, { timeout: 8000 });
 
-  // ── Phase A: defaults ──────────────────────────────────────────────────────
+  // ── Phase A: defaults (Rolimons off here, see header) ──────────────────────
+  await setSettings({ "trades.rolimons": false });
   await open();
   check("pill shows, nothing fetched yet", listCalls.length === 0);
   await page.click("#rx-trades .rx-pill");
@@ -220,6 +236,59 @@ try {
   check("after reload the remembered dates are shown, no inbox/Robux request", msgCalls === 0 && robuxCalls === 0 && dl2[0].includes("Completed ") && dl2[1].includes("Completed ") && !/Completed/.test(dl2[2]), dl2.join(" | "));
   check("Find completed dates now only counts the one still missing", /Find completed dates \(1\)/.test(await page.textContent('#rx-trades [data-act="find-dates"]')));
 
+  // ── Phase E: Rolimons values, defaults (setting removed -> default ON, basis Value) ──
+  check("Phase A: zero Rolimons requests while the setting is off", rolCalls.length === 0);
+  await clearSettings(["trades.rolimons", "trades.valueBasis"]);
+  listCalls.length = 0; resaleCalls.length = 0;
+  await open();
+  check("Rolimons: loading the page with the pill closed fetched nothing (lazy)", rolCalls.length === 0);
+  await page.click("#rx-trades .rx-pill"); await settled(3);
+  await page.waitForSelector('#rx-trades [data-rolimons-line][data-state="ok"]', { timeout: 8000 });
+  check("exactly one Rolimons request for the whole page of trades, no cookies, no If-None-Match yet", rolCalls.length === 1 && rolCalls[0].url === "https://api.rolimons.com/items/v2/itemdetails" && rolCalls[0].inm === null && !rolCalls[0].cookie, JSON.stringify(rolCalls));
+  const credit = await page.textContent("#rx-trades [data-rolimons-line]");
+  const creditHref = await page.getAttribute("#rx-trades [data-rolimons-line] a", "href");
+  check("credit line: 'Values from Rolimons, updated just now' linking to rolimons.com", /^Values from Rolimons, updated just now$/.test(credit) && creditHref === "https://www.rolimons.com/", credit + " " + creditHref);
+  const vinfo = await rowsInfo(); console.log("   ", JSON.stringify(vinfo));
+  check("verdicts now on Value: trade 1 flips fair -> loss (-390, -26%)", /Fair Pal\|rx-loss\|-R\$ 390 \(-26%\)/.test(vinfo[0]), vinfo[0]);
+  check("trade 2: I give Item 4 (Value 1200) for an unlisted item at RAP 100 -> -1,100", /sneaky\|rx-loss\|-R\$ 1,100 /.test(vinfo[1]), vinfo[1]);
+  check("trade 3: Item 6 worth Value 1000 vs my unlisted Item 5 at RAP 500 -> +500 win", /gifter\|rx-win\|\+R\$ 500 /.test(vinfo[2]), vinfo[2]);
+  await page.click('#rx-trades .rx-t[data-trade="1"]');
+  const l1 = await page.textContent('#rx-trades .rx-t[data-trade="1"] [data-line="give"]'), l2 = await page.textContent('#rx-trades .rx-t[data-trade="1"] [data-line="get"]');
+  check("per-side totals in RAP and Value (Robux taxed in both): give 1,000 / 1,500, get 1,010 / 1,110", /RAP R\$ 1,000 · Value R\$ 1,500/.test(l1) && /RAP R\$ 1,010 · Value R\$ 1,110/.test(l2) && /after 30% tax/.test(l2), l1 + " | " + l2);
+  const it1 = await page.textContent('#rx-trades .rx-t[data-trade="1"] .rx-item[data-asset="1"]'), it2 = await page.textContent('#rx-trades .rx-t[data-trade="1"] .rx-item[data-asset="2"]');
+  check("item line, valued: RAP, Value, demand and trend", /Item 1/.test(it1) && /RAP R\$ 1,000/.test(it1) && /Value R\$ 1,500/.test(it1) && /Demand: High · Trend: Raising/.test(it1) && /Open on Rolimons/.test(it1), it1);
+  check("item line, unvalued: says so and shows Rolimons' RAP (default_value)", /no Value \(Rolimons RAP R\$ 900\)/.test(it2) && /Demand: Normal · Trend: Stable/.test(it2), it2);
+  check("Open on Rolimons links to the item page in a new tab", (await page.getAttribute('#rx-trades .rx-t[data-trade="1"] .rx-item[data-asset="2"] a', "href")) === "https://www.rolimons.com/item/2" && (await page.getAttribute('#rx-trades .rx-t[data-trade="1"] .rx-item[data-asset="2"] a', "target")) === "_blank");
+  check("verdict basis hint says Value", /use Value/.test(await page.textContent('#rx-trades .rx-t[data-trade="1"] [data-basis]')));
+  check("no projected pill on trade 1 or 2", (await page.$$('#rx-trades .rx-t[data-trade="1"] [data-projected], #rx-trades .rx-t[data-trade="1"] [data-projected-row], #rx-trades .rx-t[data-trade="2"] [data-projected-row]')).length === 0);
+  check("projected row pill on trade 3 (I would receive Item 6)", (await page.$$('#rx-trades .rx-t[data-trade="3"] [data-projected-row]')).length === 1);
+  await page.click('#rx-trades .rx-t[data-trade="3"]');
+  check("projected pill on the Item 6 line", (await page.textContent('#rx-trades .rx-t[data-trade="3"] .rx-item[data-asset="6"] [data-projected]')) === "Projected");
+  await page.waitForSelector('#rx-trades .rx-t[data-trade="3"] [data-riskbox="Insane Risk"]', { timeout: 8000 });
+  const box3 = await page.textContent('#rx-trades .rx-t[data-trade="3"] [data-riskbox]');
+  check("projected feeds the risk reason: Insane Risk with the Rolimons reason (price history alone is stable)", /flagged as projected on Rolimons/.test(box3) && /score 1\.00/.test(box3), box3);
+  check("risk pill on row 3 is Insane Risk", (await page.getAttribute('#rx-trades .rx-t[data-trade="3"] .rx-risk', "data-risk")) === "Insane Risk");
+  await page.screenshot({ path: path.join(OUT, "trades-rolimons.png") });
+  await page.click('#rx-trades [data-tab="Outbound"]'); await settled(1);
+  await page.click('#rx-trades [data-tab="Completed"]'); await settled(3);
+  check("Outbound and Completed tabs asked the worker too, but there was still ONE network fetch", rolCalls.length === 1, String(rolCalls.length));
+  check("Completed header says Value is used", /Rolimons Value/.test(await page.textContent("#rx-trades [data-sum]")));
+  await open(); await page.click("#rx-trades .rx-pill"); await settled(3);
+  await page.waitForSelector('#rx-trades [data-rolimons-line][data-state="ok"]', { timeout: 8000 });
+  check("page reload: served from the cache, still ONE network fetch, verdicts on Value again", rolCalls.length === 1 && /Fair Pal\|rx-loss/.test((await rowsInfo())[0]), String(rolCalls.length));
+  check("credit line after reload: not 'just now' reset by a refetch", /^Values from Rolimons, updated (just now|\d+ min ago)$/.test(await page.textContent("#rx-trades [data-rolimons-line]")));
+  // basis = RAP: verdict back on RAP, Value still shown
+  await setSettings({ "trades.valueBasis": "rap" });
+  await open(); await page.click("#rx-trades .rx-pill"); await settled(3);
+  await page.waitForSelector('#rx-trades [data-rolimons-line][data-state="ok"]', { timeout: 8000 });
+  await page.waitForSelector('#rx-trades .rx-t[data-trade="1"] .rx-chip.rx-fair', { timeout: 8000 });
+  await page.click('#rx-trades .rx-t[data-trade="1"]');
+  check("valueBasis=RAP: trade 1 is fair again (RAP +1%), Value totals still listed, still one fetch", (await page.$$('#rx-trades .rx-t[data-trade="1"] .rx-chip.rx-fair')).length === 1 && /Value R\$ 1,500/.test(await page.textContent('#rx-trades .rx-t[data-trade="1"] [data-line="give"]')) && /use RAP \(your setting\)/.test(await page.textContent('#rx-trades .rx-t[data-trade="1"] [data-basis]')) && rolCalls.length === 1);
+  check("projected warning is independent of the basis", (await page.$$('#rx-trades .rx-t[data-trade="3"] [data-projected-row]')).length === 1);
+  await clearSettings(["trades.valueBasis"]);
+  check("Rolimons phase: nothing but the one mocked request left the sandbox", leaks.length === 0 && rolCalls.length === 1, leaks.join(" "));
+  await setSettings({ "trades.rolimons": false });
+
   // ── Phase B: rules on, dry run ─────────────────────────────────────────────
   await setSettings({ "trades.rules": true, "trades.live": false });
   await setRules({ minGainPct: 0, maxLossPct: null, minRap: null, blockedUserIds: [23], protectedAssetIds: [], maxRobuxDemanded: null });
@@ -283,6 +352,7 @@ try {
   check("extras off: no completed dates, no Find button, no recent items", (await page.$$("#rx-trades [data-dates], #rx-trades [data-act=find-dates], #rx-trades [data-recent]")).length === 0);
   check("extras off: no sales-history, inbox or thumbnail request", resaleCalls.length === resaleBefore && thumbCalls === thumbsBefore && msgCalls === 0);
   await page.screenshot({ path: path.join(OUT, "trades-extras-off.png") });
+  check("with the setting off there was no further Rolimons request, no line, no item pills", rolCalls.length === 1 && (await page.$$("#rx-trades [data-rolimons-line]:not([style*='none']), #rx-trades .rx-item, #rx-trades [data-projected-row]")).length === 0);
   check("every Roblox request outside www was stubbed (nothing left the sandbox)", leaks.length === 0, leaks.join(" "));
   check("no page errors", errs.length === 0, errs.join("|"));
 } catch (e) { console.log("FAIL exception:", e.message); results.push(false); }

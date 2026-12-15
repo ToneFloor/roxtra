@@ -3,6 +3,7 @@ import { chromium } from "playwright";
 import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
+import { installAvatarMocks } from "./fixtures/outfits/mock.mjs";
 
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots");
@@ -21,6 +22,8 @@ try {
   sw ??= await ctx.waitForEvent("serviceworker", { timeout: 15000 }).catch(() => null);
   check("extension loaded (service worker up)", !!sw);
 
+  // avatar.roblox.com answers from recorded real responses (logged out it allows ~1 request/min); the rest is live
+  await installAvatarMocks(ctx, { noMore: true });
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -45,13 +48,13 @@ try {
 
   // outfits tab
   await page.click("#rx-inspector .rx-tab:nth-child(2)");
-  const outfitsLoaded = await page.waitForSelector("#rx-inspector .rx-outfit, #rx-inspector .rx-msg", { timeout: 20000 });
+  const outfitsLoaded = await page.waitForSelector("#rx-inspector .rx-ocard, #rx-inspector .rx-msg", { timeout: 20000 });
   await page.waitForTimeout(2500);
-  const nOutfits = await page.locator("#rx-inspector .rx-outfit").count();
+  const nOutfits = await page.locator("#rx-inspector .rx-ocard").count();
   console.log("    outfits:", nOutfits);
   await page.screenshot({ path: path.join(OUT, "inspector-outfits.png") });
   if (nOutfits) {
-    await page.locator("#rx-inspector .rx-outfit").first().click();
+    await page.locator("#rx-inspector .rx-ocard").first().click();
     await page.waitForSelector("#rx-inspector .rx-tile", { timeout: 20000 });
     check("outfit detail opens", true);
     await page.waitForTimeout(2000);

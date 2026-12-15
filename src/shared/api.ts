@@ -20,10 +20,10 @@ function release() {
 }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-type Opts = { method?: "GET" | "POST"; body?: unknown; ttl?: number; /** false = fail fast on 429 (for tight rate limits) */ retry429?: boolean };
+type Opts = { method?: "GET" | "POST" | "PATCH"; body?: unknown; ttl?: number; /** false = fail fast on 429 (for tight rate limits) */ retry429?: boolean };
 
 export class ApiError extends Error {
-  constructor(public status: number, msg: string, public retryAfter = 0) { super(msg); }
+  constructor(public status: number, msg: string, public retryAfter = 0, public body?: unknown) { super(msg); }
 }
 
 async function doFetch(url: string, o: Opts): Promise<unknown> {
@@ -33,7 +33,7 @@ async function doFetch(url: string, o: Opts): Promise<unknown> {
     try {
       const headers: Record<string, string> = {};
       if (o.body !== undefined) headers["content-type"] = "application/json";
-      if (o.method === "POST" && csrf) headers["x-csrf-token"] = csrf;
+      if (o.method && o.method !== "GET" && csrf) headers["x-csrf-token"] = csrf;
       res = await fetch(url, {
         method: o.method ?? "GET", credentials: "include", headers,
         body: o.body !== undefined ? JSON.stringify(o.body) : undefined,
@@ -50,7 +50,7 @@ async function doFetch(url: string, o: Opts): Promise<unknown> {
       await sleep((ra > 0 ? ra * 1000 : 1500 * 2 ** attempt) + Math.random() * 300);
       continue;
     }
-    if (!res.ok) throw new ApiError(res.status, `${res.status} ${url}`);
+    if (!res.ok) throw new ApiError(res.status, `${res.status} ${url}`, 0, await res.json().catch(() => undefined));
     return res.json();
   }
   throw new ApiError(0, `gave up: ${url}`);
@@ -169,8 +169,20 @@ export const getServers = (placeId: number, order: "Asc" | "Desc", cursor = "") 
   rbx<{ data: Server[]; nextPageCursor: string | null }>(
     `https://games.roblox.com/v1/games/${placeId}/servers/Public?sortOrder=${order}&limit=100&excludeFullGames=false${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
     { ttl: 60_000, retry429: false });
+/** Same endpoint and limit as getServers, but Roblox skips full servers (for "join the fullest server with room" and "random server"). */
+export const getJoinableServers = (placeId: number, order: "Asc" | "Desc", cursor = "") =>
+  rbx<{ data: unknown[]; nextPageCursor: string | null }>(
+    `https://games.roblox.com/v1/games/${placeId}/servers/Public?sortOrder=${order}&limit=100&excludeFullGames=true${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+    { ttl: 60_000, retry429: false });
+/** Logged in only (401 otherwise). Rows have `players` with the friends' names; a different route from Public, so it has its own limit. */
+export const getFriendServers = (placeId: number) =>
+  rbx<{ data: unknown[] }>(`https://games.roblox.com/v1/games/${placeId}/servers/Friend?limit=100`, { ttl: 60_000, retry429: false });
+/** Logged in only. Private servers the user can see on this game (own and shared). */
+export const getGamePrivateServers = (placeId: number, cursor = "") =>
+  rbx<{ data: unknown[]; nextPageCursor?: string | null }>(
+    `https://games.roblox.com/v1/games/${placeId}/private-servers?limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, { ttl: 60_000, retry429: false });
 
-export const getResaleData = (assetId: number) =>
+export const getResaleData =(assetId: number) =>
   rbx<import("./market").ResaleData>(`https://economy.roblox.com/v1/assets/${assetId}/resale-data`, { ttl: 600_000 });
 
 // ── Friends (needs the user's logged-in session) ─────────────────────────────

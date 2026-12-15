@@ -15,27 +15,42 @@ const manifest = (target) => ({
   version: pkg.version,
   description: "Free, fast Roblox website upgrades: see what players are wearing without joining, themes, and speed tweaks.",
   icons: { 16: "icons/16.png", 32: "icons/32.png", 48: "icons/48.png", 128: "icons/128.png" },
-  permissions: ["storage", "webNavigation", "alarms"],
+  permissions: ["storage", "webNavigation", "alarms", "notifications"],
   // playtime: presence/users for the 1-minute poll, games/thumbnails for names and icons on the Playtime page
-  host_permissions: ["https://presence.roblox.com/*", "https://users.roblox.com/*", "https://games.roblox.com/*", "https://thumbnails.roblox.com/*"],
+  host_permissions: ["https://presence.roblox.com/*", "https://users.roblox.com/*", "https://games.roblox.com/*", "https://thumbnails.roblox.com/*", "https://api.rolimons.com/*", "https://trades.roblox.com/*", "https://catalog.roblox.com/*", "https://friends.roblox.com/*"],
   action: { default_title: "Roxtra settings", default_icon: { 16: "icons/16.png", 32: "icons/32.png" } },
   options_ui: { page: "options/options.html", open_in_tab: true },
+  // the 3D viewer is an ES module the content scripts import() on demand (shared/view3dLoader.ts)
+  web_accessible_resources: [{ resources: ["content/view3d.js"], matches: [SITE] }],
   content_scripts: [
     { matches: [SITE], js: ["content/global.js"], run_at: "document_start" },
     { matches: [SITE], js: ["content/peek.js"], run_at: "document_idle" },
+    { matches: [SITE], js: ["content/powersearch.js"], run_at: "document_idle" },
     { matches: [SITE], js: ["content/layout.js"], run_at: "document_start" },
+    { matches: [SITE], js: ["content/streamer.js"], run_at: "document_start" },
     { matches: ["https://www.roblox.com/games/*"], js: ["content/servers.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/games/*"], js: ["content/gameextras.js"], run_at: "document_idle" },
+    { matches: ["https://www.roblox.com/games/*", "https://www.roblox.com/catalog/*", "https://www.roblox.com/bundles/*", "https://www.roblox.com/game-pass/*", "https://www.roblox.com/library/*", "https://www.roblox.com/charts*", "https://www.roblox.com/discover*", "https://www.roblox.com/home*"], js: ["content/buyhelpers.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/games/*"], js: ["content/playtime.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/catalog/*"], js: ["content/item.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/catalog/*", "https://www.roblox.com/bundles/*", "https://www.roblox.com/catalog", "https://www.roblox.com/catalog?*"], js: ["content/itemextras.js"], run_at: "document_idle" },
+    { matches: ["https://www.roblox.com/catalog/*", "https://www.roblox.com/bundles/*", "https://www.roblox.com/catalog", "https://www.roblox.com/catalog?*", "https://www.roblox.com/my/avatar*"], js: ["content/plus.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/users/*/profile*"], js: ["content/profile.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/users/*/profile*"], js: ["content/profileextras.js"], run_at: "document_idle" },
+    { matches: ["https://www.roblox.com/users/*/profile*"], js: ["content/usertags.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/trades*"], js: ["content/trades.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/banned-users/*", "https://www.roblox.com/request-error*"], js: ["content/banned.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/transactions*"], js: ["content/transactions.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/users/friends*", "https://www.roblox.com/users/*/friends*"], js: ["content/friends.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/communities*", "https://www.roblox.com/groups*"], js: ["content/groupextras.js"], run_at: "document_idle" },
+    { matches: ["https://www.roblox.com/users/*/inventory*", "https://www.roblox.com/users/*/favorites*"], js: ["content/inventory.js"], run_at: "document_idle" },
+    { matches: ["https://www.roblox.com/home*"], js: ["content/home.js"], run_at: "document_idle" },
+    { matches: ["https://www.roblox.com/users/*/profile*"], js: ["content/outfit3d.js"], run_at: "document_idle" },
+    { matches: ["https://www.roblox.com/catalog/*"], js: ["content/item3d.js"], run_at: "document_idle" },
+    { matches: ["https://www.roblox.com/charts*", "https://www.roblox.com/discover*"], js: ["content/discover.js"], run_at: "document_idle" },
+    { matches: ["https://www.roblox.com/games/*"], js: ["content/events.js"], run_at: "document_idle" },
+    { matches: ["https://www.roblox.com/my/avatar*"], js: ["content/avatareditor.js"], run_at: "document_idle" },
+    { matches: ["https://www.roblox.com/catalog/*", "https://www.roblox.com/bundles/*"], js: ["content/watch.js"], run_at: "document_idle" },
   ],
   ...(target === "firefox"
     ? { background: { scripts: ["background.js"] }, browser_specific_settings: { gecko: { id: "roxtra@localhost", strict_min_version: "128.0" } } }
@@ -45,20 +60,34 @@ const manifest = (target) => ({
 const entries = {
   "content/global": "src/content/global.ts",
   "content/peek": "src/content/peek.ts",
+  "content/powersearch": "src/content/powersearch.ts",
   "content/layout": "src/content/layout.ts",
+  "content/streamer": "src/content/streamer.ts",
   "content/profile": "src/content/profile.ts",
   "content/profileextras": "src/content/profileextras.ts",
+  "content/usertags": "src/content/usertags.ts",
   "content/servers": "src/content/servers.ts",
   "content/gameextras": "src/content/gameextras.ts",
   "content/item": "src/content/item.ts",
   "content/itemextras": "src/content/itemextras.ts",
+  "content/plus": "src/content/plus.ts",
+  "content/buyhelpers": "src/content/buyhelpers.ts",
   "content/trades": "src/content/trades.ts",
   "content/banned": "src/content/banned.ts",
   "content/transactions": "src/content/transactions.ts",
   "content/friends": "src/content/friends.ts",
   "content/groupextras": "src/content/groupextras.ts",
+  "content/inventory": "src/content/inventory.ts",
+  "content/home": "src/content/home.ts",
+  "content/outfit3d": "src/content/outfit3d.ts",
+  "content/item3d": "src/content/item3d.ts",
+  "content/discover": "src/content/discover.ts",
+  "content/events": "src/content/events.ts",
+  "content/avatareditor": "src/content/avatareditor.ts",
   "options/options": "src/options/options.ts",
   "options/playtime": "src/options/playtime.ts",
+  "options/activity": "src/options/activity.ts",
+  "content/watch": "src/content/watch.ts",
   "content/playtime": "src/content/playtime.ts",
   background: "src/background/background.ts",
 };
@@ -73,11 +102,19 @@ for (const target of targets) {
   fs.copyFileSync("src/options/options.html", path.join(out, "options/options.html"));
   fs.copyFileSync("src/options/options.css", path.join(out, "options/options.css"));
   fs.copyFileSync("src/options/playtime.html", path.join(out, "options/playtime.html"));
+  fs.copyFileSync("src/options/activity.html", path.join(out, "options/activity.html"));
 
   const ctx = await esbuild.context({
     entryPoints: entries, outdir: out, bundle: true, format: "iife", target: "es2022",
     minify: !watch, sourcemap: false, legalComments: "none", logLevel: "info",
   });
   if (watch) await ctx.watch(); else { await ctx.rebuild(); await ctx.dispose(); }
+
+  // 3D viewer: a separate ES module (not an iife) because content scripts load it with import(); see shared/view3dLoader.ts
+  const ctx3d = await esbuild.context({
+    entryPoints: { "content/view3d": "src/content/view3d.ts" }, outdir: out, bundle: true, format: "esm", target: "es2022",
+    minify: !watch, sourcemap: false, legalComments: "none", logLevel: "info",
+  });
+  if (watch) await ctx3d.watch(); else { await ctx3d.rebuild(); await ctx3d.dispose(); }
 }
 console.log(`built: ${targets.join(", ")}`);

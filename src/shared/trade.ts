@@ -10,42 +10,67 @@ export const TAX_PERCENT = 30;
 /** Robux you actually receive from an offered amount (floor, as Roblox does). */
 export const robuxAfterTax = (robux: number) => Math.floor((Math.max(0, robux) * (100 - TAX_PERCENT)) / 100);
 
-export type Side = { items: number; rap: number; unknownRap: number; robux: number; robuxNet: number };
+export type Side = {
+  items: number; rap: number; unknownRap: number; robux: number; robuxNet: number;
+  /** Rolimons-based worth (see rolimons.itemWorth); 0 and unknownValue = items.length when no valueOf was given. */
+  value: number; unknownValue: number;
+};
+/** Worth of one traded item on the Value basis; 0 = nothing known. Supplied by the caller (Rolimons table, RAP fallback). */
+export type ValueOf = (a: TradeAsset) => number;
+export type PriceOpts = { valueOf?: ValueOf | null; basis?: "rap" | "value" };
 
 /** Value of one offer. `receiving` = the viewer receives this offer, so its Robux is taxed. */
-export function sideOf(o: TradeOffer, receiving: boolean): Side {
-  let rap = 0, unknownRap = 0;
+export function sideOf(o: TradeOffer, receiving: boolean, valueOf?: ValueOf | null): Side {
+  let rap = 0, unknownRap = 0, value = 0, unknownValue = 0;
   for (const a of o.userAssets ?? []) {
     if (typeof a.recentAveragePrice === "number" && a.recentAveragePrice > 0) rap += a.recentAveragePrice;
     else unknownRap++;
+    const v = valueOf ? valueOf(a) : 0;
+    if (v > 0) value += v; else unknownValue++;
   }
   const robux = Math.max(0, o.robux ?? 0);
-  return { items: o.userAssets?.length ?? 0, rap, unknownRap, robux, robuxNet: receiving ? robuxAfterTax(robux) : robux };
+  return { items: o.userAssets?.length ?? 0, rap, unknownRap, value, unknownValue, robux, robuxNet: receiving ? robuxAfterTax(robux) : robux };
 }
 
-export const sideTotal = (s: Side) => s.rap + s.robuxNet;
+export const sideTotal = (s: Side, basis: "rap" | "value" = "rap") => (basis === "value" ? s.value : s.rap) + s.robuxNet;
 
 export type Verdict = "win" | "fair" | "loss" | "unknown";
 export type Summary = {
-  give: Side; get: Side; giveTotal: number; getTotal: number; diff: number; diffPct: number | null;
+  give: Side; get: Side;
+  /** Totals on `basis`; diff, diffPct and verdict are computed on these. */
+  giveTotal: number; getTotal: number; diff: number; diffPct: number | null;
   verdict: Verdict; partner: TradeOffer["user"] | null;
+  basis: "rap" | "value";
+  /** Both bases, always (Robux after tax included). Value totals are null when no valueOf was given. */
+  giveRapTotal: number; getRapTotal: number; giveValueTotal: number | null; getValueTotal: number | null;
 };
 
-/** Which offer is "mine": the one whose user id is `myId`; else the first one. */
-export function summarize(t: TradeDetail, myId: number | null, fairBandPct = 5): Summary | null {
+/**
+ * Which offer is "mine": the one whose user id is `myId`; else the first one.
+ * `opts.valueOf` supplies Rolimons-based worth; with it the verdict uses Value unless `opts.basis` is "rap".
+ * Without it (Rolimons off or unreachable) everything is RAP exactly as before.
+ */
+export function summarize(t: TradeDetail, myId: number | null, fairBandPct = 5, opts?: PriceOpts): Summary | null {
   if (!t.offers || t.offers.length < 2) return null;
   let mine = myId != null ? t.offers.findIndex((o) => o.user.id === myId) : 0;
   if (mine < 0) mine = 0;
   const giveO = t.offers[mine], getO = t.offers[mine === 0 ? 1 : 0];
-  const give = sideOf(giveO, false), get = sideOf(getO, true);
-  const giveTotal = sideTotal(give), getTotal = sideTotal(get);
+  const vo = opts?.valueOf ?? null;
+  const basis = vo && opts?.basis !== "rap" ? "value" : "rap";
+  const give = sideOf(giveO, false, vo), get = sideOf(getO, true, vo);
+  const giveTotal = sideTotal(give, basis), getTotal = sideTotal(get, basis);
   const diff = getTotal - giveTotal;
   const diffPct = giveTotal > 0 ? (diff / giveTotal) * 100 : null;
+  const unknown = basis === "value" ? give.unknownValue + get.unknownValue : give.unknownRap + get.unknownRap;
   let verdict: Verdict;
-  if (give.unknownRap + get.unknownRap > 0 && giveTotal + getTotal === 0) verdict = "unknown";
+  if (unknown > 0 && giveTotal + getTotal === 0) verdict = "unknown";
   else if (diffPct === null) verdict = getTotal > 0 ? "win" : "fair";
   else verdict = diffPct > fairBandPct ? "win" : diffPct < -fairBandPct ? "loss" : "fair";
-  return { give, get, giveTotal, getTotal, diff, diffPct, verdict, partner: getO.user };
+  return {
+    give, get, giveTotal, getTotal, diff, diffPct, verdict, partner: getO.user, basis,
+    giveRapTotal: sideTotal(give), getRapTotal: sideTotal(get),
+    giveValueTotal: vo ? sideTotal(give, "value") : null, getValueTotal: vo ? sideTotal(get, "value") : null,
+  };
 }
 
 // ── Completed-trade profit / loss (viewer's perspective) ─────────────────────

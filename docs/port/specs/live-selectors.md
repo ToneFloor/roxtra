@@ -1,0 +1,40 @@
+# Selectors checked on the owner's real logged-in pages
+
+Read-only DOM checks (counts and structure only, no personal data recorded). Date each entry.
+
+## /home, 2026-12-15, dark theme, desktop width
+Present (count): `#HomeContainer` 1, `.react-friends-carousel-container` 1, `.friends-carousel-tile` 4, `a.avatar-card-link[href*='/users/']` 3, `.add-friends-icon-container` 1, `meta[name='user-data'][data-userid]` 1, `body.rbx-body` 1, `#header.rbx-header` 1, `#header ul.rbx-navbar > li > a[href]` 6.
+ABSENT (0): `.friends-carousel-list-container`, `.friends-carousel-display-name`, `ul.left-col-list > li`, `.friend-tile`, `.avatar-card`, `#chat-main`, `#chat-friends`, `#nav-robux-balance`.
+
+Friends carousel real structure (innermost to outermost):
+`div.friends-carousel-tile` (block) < unnamed `div` wrapper (block) < `div.friends-carousel-list-container-not-full` (FLEX: this is the flex container; the class is probably `friends-carousel-list-container` when the row is full, so match `[class^="friends-carousel-list-container"]`) < `div.friends-carousel-container` (flex) < div < `div.react-friends-carousel-container` < `div.friend-carousel-container`.
+Because each tile sits inside an unnamed wrapper div, CSS `order` must be set on the WRAPPER (tile.parentElement), not on the tile.
+Tile markup: `.friends-carousel-tile > div > button#friend-tile-button.options-dropdown > div.flex.flex-col > [ div.avatar.avatar-card-fullbody[data-testid=avatar-card-container] > a.avatar-card-link[href=https://www.roblox.com/users/N/profile] > span.thumbnail-2d-container.avatar-card-image > img ; div.avatar-status ] + a[data-testid=friends-carousel-tile-labels][href=.../users/N/profile] > div.text-title-small > span.text-truncate-end (display name) ]`.
+Display name selector: `[data-testid="friends-carousel-tile-labels"] span.text-truncate-end`. User id: from the `/users/N/profile` href (absolute URL).
+Home body: `#HomeContainer > div > div.game-home-page-container` holds the sections (H2 headings).
+
+Sidebar (new Roblox layout, utility classes, no `left-col-list`):
+`#left-navigation-container > div.left-nav > div > div > div > nav > ul.flex.flex-col.gap-small > li > a[href]`. One `ul`, `display:flex; flex-direction:column` (so CSS `order` on the `li` works). hrefs are ABSOLUTE (`https://www.roblox.com/home`, `/users/profile`, `/plus`, `/my/messages/#!/inbox`, `/users/friends`, `/my/avatar`, `/users/inventory`, `/trades`, `/communities`, `https://blog.roblox.com/`, `/giftcards-us`); the first `li` is the profile row (`a[href="/users/profile"]`, relative) and the last is a Plus upsell (`a[href="/plus"]`, relative). Own-profile links use `/users/profile` with NO numeric id.
+
+Header/streamer: `#nav-robux-amount` 1, `#navbar-robux` 1, `#navigation-robux-container` 1, `#navigation-account-switcher-container` 1, `.age-bracket-label` 1, `.age-bracket-label-username` 1, `#chat-container` 1, `.chat-container` 1, `#left-navigation-container a[href*='/users/'][href*='/profile']` 2 (matches `/users/profile`).
+
+## /my/avatar, 2026-12-15 (default tab, owned items)
+Present: `ul.item-cards-stackable > li.list-item` 23 (3 `.item-cards-stackable` lists), `#horizontal-tabs` 1, `.rbx-tabs-horizontal` 1, `.thumbnail-holder` 1, `[class*='avatar-thumbnail']` 1.
+ABSENT: `.text-robux-tile`, `.item-card-price`, `.restriction-icon`, `#avatar-web-app`, `.avatar-editor`, `canvas`, any `data-testid` under #content.
+Card markup: `li.list-item.item-card.seven-column > div + div.item-card-container.remove-panel > [ div.item-card-link > a.item-card-thumb-container[data-item-name][data-availability-status] > div.item-card-thumb[data-thumbnail-target-id=<assetId>][data-thumbnail-type=Asset] > span.thumbnail-2d-container > img ; div.item-card-caption > a.item-card-name-link > div.item-card-name ]`.
+Owned-item cards carry NO price element, so a with-Plus price has nothing to attach to on this tab. Asset id is `data-thumbnail-target-id`; name is `data-item-name`. Marketplace/shop cards inside the editor (if any tab shows them) were not inspected.
+
+## Logged-in endpoints, 2026-12-15 [RUN] (owner's Chrome, read-only; shapes only)
+All 200 unless noted.
+- `friends/v1/users/{id}/friends` -> `data[{id,name,displayName}]` (no presence, no isBanned, no created in rows).
+- `friends/v1/my/friends/requests?limit=10&sortOrder=Desc` -> `{data[],nextPageCursor,previousPageCursor}` (owner has 0 requests: row shape NOT seen).
+- `friends/v1/users/{id}/friendsWhoPlayed` with header `Roblox-Universe-Id` -> `data[{friendUserId,lastPlayedTimestamp}]`; `lastPlayedTimestamp` can be null.
+- `games/v1/games/{placeId}/servers/Friend?limit=10` -> `{data[],nextPageCursor,previousPageCursor}` (0 rows: row shape NOT seen).
+- `games/v1/games/{placeId}/private-servers?limit=10` -> `{data[],gameJoinRestricted,nextPageCursor,previousPageCursor}` (0 rows).
+- `POST presence/v1/presence/users` -> `userPresences[{userPresenceType,lastLocation,placeId,rootPlaceId,gameId,universeId,userId}]`. No `lastOnline` field any more.
+- `trades/v1/trades/Inbound/count` -> `{count}`. **`trades/v1/trades/Outbound/count` -> 400 "Invalid trade status type."** (only Inbound has a count; use the list for outbound).
+- `economy/v1/users/{id}/currency` -> `{robux}`.
+- `avatar/v1/avatar-inventory?sortOption=recentAdded&pageLimit=10&itemCategories[0].ItemType=1&itemCategories[0].ItemSubType=8` -> `{avatarInventoryItems[{itemId,itemName,itemCategory{itemType,itemSubType},acquisitionTime,availabilityStatus}],nextPageToken}`. `acquisitionTime` present; NO `lastEquipTime` field in this response (the "last equipped" cell may get no data: check with `sortOption=recentEquipped`).
+- `avatar/v2/avatar/avatar` -> assets[{id,name,assetType{id,name},currentVersionId}], bodyColor3s (hex), scales{height,width,head,depth,proportion,bodyType}, playerAvatarType (string), emotes[], defaultShirtApplied, defaultPantsApplied.
+- `badges/v1/universes/{id}/badges` -> rows with statistics{awardedCount,pastDayAwardedCount,winRatePercentage}.
+- Game page DOM logged in: `#game-instances` 1, `#horizontal-tabs` 1, `.game-title-row` 1, `#game-detail-meta-data[data-universe-id]` present, `meta[name=user-data][data-userid]` present.

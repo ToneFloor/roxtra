@@ -1,0 +1,187 @@
+// Streamer mode e2e. Phase A: a mocked www.roblox.com page that uses the real class names/ids (logged-in markup is mock only).
+// Phase B: one live logged-out page (community page) for the selectors that exist there. CSS-only feature: no network besides the live page.
+import { chromium } from "playwright";
+import path from "node:path"; import fs from "node:fs"; import os from "node:os";
+const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
+const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), "rx-streamer-"));
+const ctx = await chromium.launchPersistentContext(profile, { channel: "chromium", headless: true, viewport: { width: 1100, height: 760 },
+  args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
+const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${x}`); };
+const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
+const setSettings = (p) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, p);
+const getSettings = () => sw.evaluate(async () => (await chrome.storage.local.get("roxtra.settings"))["roxtra.settings"] ?? {});
+const avatar = "data:image/svg+xml;utf8," + encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='48' height='48'><rect width='48' height='48' fill='#e0602e'/><circle cx='24' cy='18' r='9' fill='#fff'/></svg>`);
+
+// One element per part, using the class names the CSS targets. `ctl` elements must NEVER be touched.
+const HTML = `<!doctype html><html><head><title>mock</title><style>body{font:16px system-ui;margin:0;padding:12px;background:#fff;color:#111}
+section{border:1px solid #ccc;border-radius:8px;margin:8px 0;padding:8px}h4{margin:0 0 4px;font-size:12px;color:#666}.pills{display:flex;gap:6px}</style></head><body class="rbx-body light-theme">
+<div id="header"><span id="ctl-logo" class="ctl">Roblox (control: never hidden)</span>
+  <div id="navigation-robux-container"><span id="nav-robux-amount">R$ 12,345</span></div>
+  <div id="navigation-account-switcher-container"><span class="age-bracket-label-username">SecretUser123</span></div></div>
+<div id="left-navigation-container"><ul class="left-col-list"><li><a id="side-profile" href="https://www.roblox.com/users/123/profile"><img src="${avatar}" width="24"> SecretDisplayName</a></li>
+  <li><a id="ctl-trade" class="ctl" href="/trades">Trade (control)</a></li></ul></div>
+<section><h4>friends</h4><div class="friends-carousel-tile" id="friend1"><img src="${avatar}" width="48"> BestFriend42</div></section>
+<section><h4>chat</h4><div id="chat-container">hey whats your address</div></section>
+<section><h4>groups</h4><span class="profile-header-details-community-name" id="grp">My Secret Clan</span></section>
+<section><h4>amounts</h4><div id="transactions-web-app"><table id="tx-table"><tr><td>Sold item</td><td>+1,234 R$</td></tr></table></div></section>
+<section><h4>trades</h4><div class="trade-row" id="trow">Trade with BestFriend42</div><div class="trade-list-detail-offer" id="toffer">Dominus Empyreus <span class="robux-line">R$ 5,000</span></div></section>
+<section><h4>servers</h4><span class="server-id-text" id="sid">ID: 5f3c9a-1b2c</span><input id="psl" value="https://www.roblox.com/games/1?privateServerLinkCode=12345"></section>
+<section id="settings-container"><h4>personal</h4><div id="account-field-phone" class="settings-text-field-container"><span class="settings-text-span-visible" id="phone">+1 555 0100</span></div>
+  <div class="settings-text-field-container"><span class="settings-text-span-visible" id="email">me@example.com</span></div><select id="MonthDropdown"><option>March</option></select></section>
+<section><h4>roxtra panels</h4>
+  <div id="rx-spend"><button class="rx-pill" id="spend-pill">Spending</button><div class="rx-panel" id="spend-panel">Spent R$ 9,999 this month</div></div>
+  <div id="rx-trades"><button class="rx-pill">Trade insights</button><div class="rx-panel" id="trades-panel">Net +R$ 400</div></div>
+  <div id="rx-friends"><button class="rx-pill">Friend tools</button><div class="rx-panel" id="friends-panel">Pinned: BestFriend42</div></div>
+  <div id="rx-pd"><h3>Roxtra details</h3><div class="rx-bd" id="pd-body">Friends since 2021, note: owes me 5</div></div>
+  <div class="pills"><span class="rx-playtime-chip" id="chip">Played 412 h</span><button id="rx-gx-friends">3 friends played</button><span class="rx-gx-funds" id="funds">R$ 88,000</span></div></section>
+</body></html>`;
+const URLM = "https://www.roblox.com/streamer-mock";
+await ctx.route(URLM, (r) => r.fulfill({ status: 200, contentType: "text/html", body: HTML }));
+
+// per-part probes: [part, element id, how it is hidden]
+const PROBE = { robux: ["nav-robux-amount", "hide"], ownName: ["side-profile", "blur"], friends: ["friend1", "blur"], chat: ["chat-container", "blur"],
+  groups: ["grp", "blur"], amounts: ["tx-table", "blur"], trades: ["trow", "blur"], servers: ["sid", "blur"], personal: ["phone", "hide"],
+  roxtra: ["spend-panel", "blur"] };
+const EXTRA = [["ownName", "navigation-account-switcher-container", "blur"], ["robux", "navigation-robux-container", "hide"], ["trades", "toffer", "blur"], ["servers", "psl", "blur"],
+  ["personal", "email", "hide"], ["personal", "MonthDropdown", "hide"], ["roxtra", "trades-panel", "blur"], ["roxtra", "friends-panel", "blur"], ["roxtra", "pd-body", "blur"],
+  ["roxtra", "chip", "blur"], ["roxtra", "rx-gx-friends", "blur"], ["friends", "rx-gx-friends", "blur"], ["roxtra", "funds", "blur"], ["robux", "funds", "hide"]];
+const state = (page, id) => page.evaluate((id) => { const c = getComputedStyle(document.getElementById(id)); return { filter: c.filter, vis: c.visibility, sel: c.userSelect, pe: c.pointerEvents }; }, id);
+const hidden = (st) => (/blur\(/.test(st.filter) || st.vis === "hidden");
+const isHidden = async (page, id) => hidden(await state(page, id));
+const styleCount = (page) => page.evaluate(() => document.querySelectorAll("style#roxtra-streamer").length);
+const pillCount = (page) => page.evaluate(() => document.querySelectorAll("#rx-streamer-pill").length);
+const allIds = () => [...new Set([...Object.values(PROBE).map((v) => v[0]), ...EXTRA.map((e) => e[1])])];
+
+try {
+  const page = await ctx.newPage();
+  const errs = []; page.on("pageerror", (e) => errs.push(e.message));
+  // Record when the style tag is inserted relative to <body> and to first contentful paint
+  await page.addInitScript(() => {
+    window.__rx = { styleAt: null, bodyExisted: null, fcp: null };
+    new MutationObserver(() => { if (window.__rx.styleAt === null && document.getElementById("roxtra-streamer")) { window.__rx.styleAt = performance.now(); window.__rx.bodyExisted = !!document.body; } })
+      .observe(document, { childList: true, subtree: true });
+    new PerformanceObserver((l) => { for (const e of l.getEntries()) if (e.name === "first-contentful-paint") window.__rx.fcp = e.startTime; }).observe({ type: "paint", buffered: true });
+  });
+  await page.goto(URLM, { waitUntil: "load" });
+  await page.waitForSelector("#rx-spend");
+  await page.waitForTimeout(400);
+
+  // ── A1. Off by default: nothing injected, nothing blurred ──
+  check("off by default: no style tag, no pill", (await styleCount(page)) === 0 && (await pillCount(page)) === 0);
+  let any = false; for (const id of allIds()) if (await isHidden(page, id)) any = true;
+  check("off by default: no element hidden", !any);
+  const ctl0 = await page.evaluate(() => getComputedStyle(document.getElementById("ctl-trade")).filter);
+  await page.screenshot({ path: path.join(OUT, "streamer-mock-off.png"), fullPage: true });
+
+  // ── A2. Streaming preset: every part hidden, controls untouched, live without reload ──
+  await setSettings({ "streamer.preset": "streaming" });
+  await page.waitForSelector("style#roxtra-streamer", { state: "attached", timeout: 5000 });
+  check("exactly one style tag and one pill", (await styleCount(page)) === 1 && (await pillCount(page)) === 1);
+  for (const [part, [id, mode]] of Object.entries(PROBE)) {
+    const st = await state(page, id);
+    const ok = mode === "blur" ? /blur\(/.test(st.filter) : st.vis === "hidden";
+    check(`streaming hides ${part} (#${id}, ${mode})`, ok && st.sel === "none" && st.pe === "none", JSON.stringify(st));
+  }
+  for (const [part, id, mode] of EXTRA) { const st = await state(page, id); check(`streaming: ${part} #${id}`, mode === "blur" ? /blur\(/.test(st.filter) : st.vis === "hidden", JSON.stringify(st)); }
+  const ctl1 = await state(page, "ctl-trade");
+  check("control elements untouched", ctl1.filter === ctl0 && ctl1.vis === "visible" && ctl1.pe !== "none" && (await state(page, "ctl-logo")).filter === "none");
+  check("Roxtra panel buttons stay visible and clickable", await page.evaluate(() => { const c = getComputedStyle(document.getElementById("spend-pill")); return c.filter === "none" && c.visibility === "visible" && c.pointerEvents !== "none"; }));
+  await page.screenshot({ path: path.join(OUT, "streamer-mock-streaming.png"), fullPage: true });
+  // hover never reveals
+  const box = await (await page.$("#friend1")).boundingBox();
+  await page.mouse.move(box.x + 20, box.y + 10); await page.waitForTimeout(150);
+  check("hovering a blurred friend does not reveal it", await isHidden(page, "friend1"));
+  const pbox = await (await page.$("#nav-robux-amount")).boundingBox().catch(() => null);
+  if (pbox) { await page.mouse.move(pbox.x + 2, pbox.y + 2); await page.waitForTimeout(100); }
+  check("hovering the hidden Robux balance does not reveal it", await isHidden(page, "nav-robux-amount"));
+  check("user-select none: selecting the whole page does not select hidden text", await page.evaluate(() => { document.getSelection().selectAllChildren(document.body); const s = String(document.getSelection()); return !/SecretDisplayName|BestFriend42|12,345|me@example\.com|My Secret Clan/.test(s); }));
+  await page.evaluate(() => document.getSelection().removeAllRanges());
+  await page.mouse.move(5, 5);
+
+  // ── A3. First paint: reload, CSS must be in before <body> exists and before FCP ──
+  await page.reload({ waitUntil: "load" });
+  await page.waitForTimeout(300);
+  const rx = await page.evaluate(() => window.__rx);
+  check("on reload the style tag exists before <body> and before first contentful paint", rx.styleAt !== null && rx.bodyExisted === false && (rx.fcp === null || rx.styleAt < rx.fcp), JSON.stringify(rx));
+  check("still hidden after reload", await isHidden(page, "friend1") && (await pillCount(page)) === 1);
+
+  // ── A4. Recording preset: balance + names + chat only ──
+  await setSettings({ "streamer.preset": "recording" });
+  await page.waitForFunction(() => getComputedStyle(document.getElementById("grp")).filter === "none", null, { timeout: 5000 });
+  const rec = {}; for (const [part, [id]] of Object.entries(PROBE)) rec[part] = await isHidden(page, id);
+  check("recording hides robux, ownName, friends, chat only", JSON.stringify(rec) === JSON.stringify({ robux: true, ownName: true, friends: true, chat: true, groups: false, amounts: false, trades: false, servers: false, personal: false, roxtra: false }), JSON.stringify(rec));
+
+  // ── A5. Custom: only ticked parts ──
+  const off = Object.fromEntries(Object.keys(PROBE).map((p) => [`streamer.p.${p}`, false]));
+  await setSettings({ "streamer.preset": "custom", ...off, "streamer.p.trades": true, "streamer.p.personal": true });
+  await page.waitForFunction(() => getComputedStyle(document.getElementById("trow")).filter !== "none", null, { timeout: 5000 });
+  const cus = {}; for (const [part, [id]] of Object.entries(PROBE)) cus[part] = await isHidden(page, id);
+  check("custom hides only trades + personal", Object.entries(cus).every(([p, v]) => v === (p === "trades" || p === "personal")), JSON.stringify(cus));
+  await setSettings({ "streamer.p.trades": false, "streamer.p.personal": false });
+  await page.waitForFunction(() => document.querySelectorAll("style#roxtra-streamer").length === 0, null, { timeout: 5000 });
+  check("custom with nothing ticked removes the style tag and pill", (await pillCount(page)) === 0);
+
+  // ── A6. Pill turns it off; style tag removed entirely; cache cleared ──
+  await setSettings({ "streamer.preset": "streaming", ...Object.fromEntries(Object.keys(PROBE).map((p) => [`streamer.p.${p}`, true])) });
+  await page.waitForSelector("#rx-streamer-pill", { timeout: 5000 });
+  check("pill text says Streamer mode", (await page.textContent("#rx-streamer-pill")).trim() === "Streamer mode");
+  await page.click("#rx-streamer-pill");
+  await page.waitForFunction(() => !document.getElementById("roxtra-streamer"), null, { timeout: 5000 });
+  check("pill click: preset off in storage", (await getSettings())["streamer.preset"] === "off");
+  check("off: style tag gone, pill gone, nothing hidden", (await styleCount(page)) === 0 && (await pillCount(page)) === 0 && !(await (async () => { for (const id of allIds()) if (await isHidden(page, id)) return true; return false; })()));
+  check("off: localStorage mirror cleared", await page.evaluate(() => localStorage.getItem("rx.streamer.css")) === null);
+  await page.reload({ waitUntil: "load" }); await page.waitForTimeout(300);
+  check("off + reload: still no style tag (nothing stale)", (await styleCount(page)) === 0 && (await pillCount(page)) === 0);
+  await page.screenshot({ path: path.join(OUT, "streamer-mock-off-again.png") });
+
+  // ── A7. Shortcut ──
+  await setSettings({ "streamer.preset": "recording" });
+  await page.waitForSelector("style#roxtra-streamer", { state: "attached" });
+  await page.keyboard.press("Alt+Shift+S");
+  await page.waitForFunction(() => !document.getElementById("roxtra-streamer"), null, { timeout: 5000 });
+  check("Alt+Shift+S turns it off", (await getSettings())["streamer.preset"] === "off");
+  await page.keyboard.press("Alt+Shift+S");
+  await page.waitForSelector("style#roxtra-streamer", { state: "attached", timeout: 5000 });
+  check("Alt+Shift+S again restores the previous preset (recording)", (await getSettings())["streamer.preset"] === "recording");
+  await setSettings({ "streamer.hotkey": false });
+  await page.waitForTimeout(200);
+  await page.keyboard.press("Alt+Shift+S"); await page.waitForTimeout(400);
+  check("shortcut can be switched off", (await getSettings())["streamer.preset"] === "recording");
+  await setSettings({ "streamer.preset": "off", "streamer.hotkey": true });
+  await page.waitForFunction(() => !document.getElementById("roxtra-streamer"));
+
+  // ── A8. No observers / timers in the bundle ──
+  const src = fs.readFileSync(path.join(EXT, "content/streamer.js"), "utf8");
+  check("bundle has no MutationObserver, setInterval, setTimeout, fetch or XHR", !/MutationObserver|setInterval|setTimeout|fetch\(|XMLHttpRequest|IntersectionObserver/.test(src));
+  check("no page errors (mock)", errs.length === 0, errs.join("|"));
+
+  // ── B. Live logged-out community page ──
+  const live = await ctx.newPage(); const lerrs = []; live.on("pageerror", (e) => { if (!/rbxcdn\.com/.test(e.stack || "")) lerrs.push(e.message); });
+  await live.goto("https://www.roblox.com/communities/1/Roblox", { waitUntil: "domcontentloaded" });
+  await live.waitForSelector(".profile-header-details-community-name", { timeout: 25000 });
+  await live.waitForTimeout(1500);
+  check("live: community name visible before", !(await live.evaluate(() => /blur/.test(getComputedStyle(document.querySelector(".profile-header-details-community-name")).filter))));
+  await live.screenshot({ path: path.join(OUT, "streamer-live-before.png") });
+  await setSettings({ "streamer.preset": "streaming" });
+  await live.waitForSelector("style#roxtra-streamer", { state: "attached", timeout: 5000 });
+  const L = await live.evaluate(() => {
+    const g = (s) => { const e = document.querySelector(s); if (!e) return null; const c = getComputedStyle(e); return { filter: c.filter, vis: c.visibility, pe: c.pointerEvents }; };
+    return { name: g(".profile-header-details-community-name"), emblem: g(".profile-header-details-avatar"), robux: g("#navigation-robux-container"), robuxMobile: g("#navigation-robux-mobile-container"),
+      switcher: g("#navigation-account-switcher-container"), header: g("#header"), logo: g("#nav-logo-link"), pill: !!document.getElementById("rx-streamer-pill"), tab: g("#about") };
+  });
+  console.log("    live:", JSON.stringify(L));
+  check("live: community name blurred", /blur\(/.test(L.name?.filter ?? ""));
+  check("live: community emblem blurred", /blur\(/.test(L.emblem?.filter ?? ""));
+  check("live: Robux container hidden (desktop + mobile)", L.robux?.vis === "hidden" && L.robuxMobile?.vis === "hidden");
+  check("live: account switcher blurred", /blur\(/.test(L.switcher?.filter ?? ""));
+  check("live: header, logo and tabs untouched", L.header?.filter === "none" && L.logo?.filter === "none" && L.tab?.filter === "none");
+  check("live: pill shown", L.pill);
+  await live.screenshot({ path: path.join(OUT, "streamer-live-after.png") });
+  check("live: no page errors", lerrs.length === 0, lerrs.join("|"));
+  await setSettings({ "streamer.preset": "off" });
+  await live.waitForFunction(() => !document.getElementById("roxtra-streamer"), null, { timeout: 5000 });
+  check("live: style tag gone when switched off", (await live.evaluate(() => document.querySelectorAll("#roxtra-streamer,#rx-streamer-pill").length)) === 0);
+} catch (e) { console.log("FAIL exception:", e.message); results.push(false); }
+finally { await ctx.close(); try { fs.rmSync(profile, { recursive: true, force: true }); } catch { /* ignore */ } }
+console.log(results.every(Boolean) ? "\nALL PASS" : "\nSOME FAILED"); process.exit(results.every(Boolean) ? 0 : 1);

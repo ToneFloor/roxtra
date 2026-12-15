@@ -11,10 +11,15 @@ const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
 const setSettings = (p) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, p);
 const setLayout = (v) => sw.evaluate(async (v) => chrome.storage.local.set({ "roxtra.layout": v }), v);
 const getLayout = () => sw.evaluate(async () => (await chrome.storage.local.get("roxtra.layout"))["roxtra.layout"]);
-const SIDEBAR = `<div id="navigation" class="rbx-left-col" style="position:fixed;top:60px;left:0;width:180px;background:var(--color-surface-100,#fff);z-index:5;padding:6px">
-<ul class="left-col-list">${[["/home", "Home"], ["/users/123/profile", "Profile"], ["/my/avatar", "Avatar"], ["/users/123/inventory", "Inventory"], ["/trades", "Trade"], ["/communities", "Communities"]]
-  .map(([u, t]) => `<li><a class="dynamic-overflow-container text-nav" href="${u}"><span class="font-header-2 dynamic-ellipsis-item">${t}</span></a></li>`).join("")}
-<li class="rbx-upgrade-now"><span>Get Premium</span></li></ul></div>`;
+// Mirrors the real logged-in sidebar (docs/port/specs/live-selectors.md): utility classes, absolute hrefs,
+// relative profile row first, "/users/profile" and "/plus" each twice. Inline flex = Roblox's computed style.
+const R = "https://www.roblox.com";
+const SIDEBAR = `<div class="left-nav" style="position:fixed;top:60px;left:0;width:180px;background:var(--color-surface-100,#fff);z-index:5;padding:6px"><div><div><div><nav>
+<ul class="flex flex-col gap-small" style="display:flex;flex-direction:column;gap:6px;list-style:none;margin:0;padding:0">${[["/users/profile", "Me"], [R + "/home", "Home"], [R + "/users/profile", "Profile"],
+  [R + "/my/messages/#!/inbox", "Messages"], [R + "/users/friends", "Friends"], [R + "/my/avatar", "Avatar"], [R + "/users/inventory", "Inventory"], [R + "/trades", "Trade"],
+  [R + "/communities", "Communities"], [R + "/plus", "Plus"], ["https://blog.roblox.com/", "Blog"], [R + "/giftcards-us", "Gift Cards"], ["/plus", "Get Plus"]]
+  .map(([u, t]) => `<li><a class="flex items-center gap-small padding-small radius-medium text-body-medium" href="${u}"><span>${t}</span></a></li>`).join("")}
+</ul></nav></div></div></div></div>`;
 try {
   const page = await ctx.newPage();
   await page.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" });
@@ -64,15 +69,20 @@ try {
   check("custom top-bar link shown last", now[now.length - 1] === "Trades", JSON.stringify(now));
 
   // ── Sidebar: stored config incl. a smuggled javascript: link, then mock list appears ──
-  await setLayout({ ...(await getLayout()), sidebar: { order: ["/trades", "/home", "/gone", "custom:1"], hidden: ["/my/avatar"],
+  await setLayout({ ...(await getLayout()), sidebar: { order: ["/trades", "/home", "/gone", "custom:1", "/plus#2"], hidden: ["/my/avatar", "/plus"],
     links: [{ key: "custom:1", label: "Create hub", url: "https://create.roblox.com/" }, { key: "custom:2", label: "XSS", url: "javascript:alert(1)" }] } });
   await setSettings({ "retro.header": true, "retro.corners": true, "retro.font": true });
   await page.waitForTimeout(300);
   await page.evaluate((html) => document.getElementById("left-navigation-container").insertAdjacentHTML("beforeend", html), SIDEBAR);
   await page.waitForFunction(() => (document.getElementById("roxtra-layout-sidebar")?.textContent ?? "") !== "", null, { timeout: 5000 });
-  const side = await page.evaluate(() => [...document.querySelectorAll(".left-col-list > li")].filter((li) => getComputedStyle(li).display !== "none")
+  const side = await page.evaluate(() => [...document.querySelectorAll("#left-navigation-container nav > ul > li")].filter((li) => getComputedStyle(li).display !== "none")
     .sort((a, b) => a.getBoundingClientRect().y - b.getBoundingClientRect().y).map((li) => li.textContent.trim()));
-  check("sidebar order: saved first, new live after, custom link placed", JSON.stringify(side) === JSON.stringify(["Trade", "Home", "Create hub", "Profile", "Inventory", "Communities", "Get Premium"]), JSON.stringify(side));
+  check("sidebar order: profile row pinned, saved first (absolute hrefs matched), 2nd Plus distinct, new live after", JSON.stringify(side) === JSON.stringify(["Me", "Trade", "Home", "Create hub", "Get Plus", "Profile", "Messages", "Friends", "Inventory", "Communities", "Blog", "Gift Cards"]), JSON.stringify(side));
+  const hiddenNow = await page.evaluate(() => [...document.querySelectorAll("#left-navigation-container nav > ul > li")].filter((li) => getComputedStyle(li).display === "none").map((li) => li.textContent.trim()));
+  check("hiding '/plus' hides only the first Plus row and Avatar", JSON.stringify(hiddenNow) === JSON.stringify(["Avatar", "Plus"]), JSON.stringify(hiddenNow));
+  await page.click("#rx-lay .rx-tab:has-text('Sidebar')");
+  const rows = await page.$$eval("#rx-lay .rx-row .rx-lbl", (els) => els.map((e) => e.textContent.trim()));
+  check("editor lists both Profile rows? no: pinned 'Me' row not editable", !rows.includes("Me") && rows.includes("Profile") && rows.filter((r) => /Plus/.test(r)).length === 2, JSON.stringify(rows));
   check("no javascript: href anywhere in the page", await page.evaluate(() => ![...document.querySelectorAll("a[href]")].some((a) => /^\s*javascript:/i.test(a.getAttribute("href")) && a.closest("[data-rx-custom]"))));
   const bg = await headerBg();
   check("retro header blue", bg === "rgb(0, 116, 189)", `${before} -> ${bg}`);

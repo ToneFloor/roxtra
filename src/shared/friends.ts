@@ -22,18 +22,20 @@ export function normalizeRequests(raw: RawRequest[]): FriendRequest[] {
   });
 }
 
-export type RequestSort = "newest" | "oldest" | "name" | "mutual";
+export type RequestSort = "newest" | "oldest" | "name" | "mutual" | "priority";
 const byName = (a: { displayName: string; name: string }, b: { displayName: string; name: string }) =>
   (a.displayName || a.name).toLowerCase().localeCompare((b.displayName || b.name).toLowerCase()) || a.name.toLowerCase().localeCompare(b.name.toLowerCase());
 
-/** Returns a new array; never mutates the input. Ties fall back to newest-first, then id, so order is deterministic. */
-export function sortRequests(list: FriendRequest[], by: RequestSort): FriendRequest[] {
+/** Returns a new array; never mutates the input. Ties fall back to newest-first, then id, so order is deterministic.
+ *  "priority" needs `rank` (lower = earlier, see priorityRank); without it, it behaves like "newest". */
+export function sortRequests(list: FriendRequest[], by: RequestSort, rank?: (id: number) => number): FriendRequest[] {
   const tie = (a: FriendRequest, b: FriendRequest) => b.sentAt - a.sentAt || a.id - b.id;
   const cmp: Record<RequestSort, (a: FriendRequest, b: FriendRequest) => number> = {
     newest: tie,
     oldest: (a, b) => a.sentAt - b.sentAt || a.id - b.id,
     name: (a, b) => byName(a, b) || tie(a, b),
     mutual: (a, b) => b.mutual.length - a.mutual.length || tie(a, b),
+    priority: rank ? (a, b) => rank(a.id) - rank(b.id) || tie(a, b) : tie,
   };
   return [...list].sort(cmp[by]);
 }
@@ -45,6 +47,46 @@ export function filterRequests(list: FriendRequest[], f: RequestFilter): FriendR
   return list.filter((r) =>
     (!q || r.name.toLowerCase().includes(q) || r.displayName.toLowerCase().includes(q)) &&
     r.mutual.length >= min && !(f.hideBanned && r.banned));
+}
+
+// ── Categories by tag (Verified, Staff, Video Star, ... and the user's own categories) ───────────────────────────
+// A TagIndex maps user id -> tag keys ("staff", "star", "verified", "plus", "new", "cat:<id>", ...); see shared/usertags.ts.
+export type TagIndex = Map<number, string[]>;
+/** Order people are surfaced in: staff, then Video Stars, then verified, then Plus; everyone else after. */
+export const PRIORITY_KEYS = ["staff", "star", "verified", "plus"];
+
+/** 0 = most notable. Banned accounts are pushed after everyone else so they never lead the list. */
+export function priorityRank(keys: readonly string[] | undefined): number {
+  if (!keys) return PRIORITY_KEYS.length + 1;
+  if (keys.includes("banned")) return PRIORITY_KEYS.length + 2;
+  const i = PRIORITY_KEYS.findIndex((k) => keys.includes(k));
+  return i < 0 ? PRIORITY_KEYS.length : i;
+}
+
+/** "all" returns the list unchanged; otherwise only people who carry the tag. People not in the index have no tags. */
+export function filterByTag<T extends { id: number }>(list: T[], idx: TagIndex, key: string): T[] {
+  return key === "all" ? list : list.filter((x) => idx.get(x.id)?.includes(key));
+}
+
+/** How many people carry each tag. A person with several tags counts once under each. */
+export function countTags(list: { id: number }[], idx: TagIndex): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const x of list) for (const k of new Set(idx.get(x.id) ?? [])) out[k] = (out[k] ?? 0) + 1;
+  return out;
+}
+
+/** Sections for "group by category": each person appears once, under the first key of `order` they carry, else under "other". Empty sections are omitted. */
+export function groupByTag<T extends { id: number }>(list: T[], idx: TagIndex, order: string[]): { key: string; items: T[] }[] {
+  const buckets = new Map<string, T[]>(order.map((k) => [k, []]));
+  const other: T[] = [];
+  for (const x of list) {
+    const have = idx.get(x.id) ?? [];
+    const k = order.find((o) => have.includes(o));
+    (k ? buckets.get(k)! : other).push(x);
+  }
+  const out = order.map((key) => ({ key, items: buckets.get(key)! })).filter((s) => s.items.length);
+  if (other.length) out.push({ key: "other", items: other });
+  return out;
 }
 
 // ── Friends list, pins ───────────────────────────────────────────────────────

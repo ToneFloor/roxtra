@@ -96,4 +96,15 @@ assert.match(css, /#n li\.a\{order:1\}/);
 assert.match(css, /#n li\.c\{order:3;display:none!important\}/);
 assert.equal(m.cssStr('a"b\\'), '"a\\22 b\\5c "');
 
+// ── duplicates + mixed absolute/relative hrefs (real logged-in sidebar) ──
+const k = m.keyLinks(["/users/profile", "https://www.roblox.com/home", "https://www.roblox.com/users/profile", "https://www.roblox.com/plus", null, "/plus"]);
+assert.deepEqual(k.map((x) => x && x.key), ["/users/profile", "/home", "/users/profile#2", "/plus", null, "/plus#2"]);
+assert.deepEqual(k[3].hrefs, ["https://www.roblox.com/plus", "/plus"]); // both forms, so CSS matches either
+assert.equal(k[5].nth, 2);
+const s = m.linkItemSel("nav > ul", k[5]);
+assert.equal(s, 'nav > ul > li:nth-child(2 of :has(> a:is([href="https://www.roblox.com/plus"],[href="/plus"])))');
+// merge keeps the two Plus rows distinct
+assert.deepEqual(m.mergeLive({ order: ["/plus#2", "/home"], hidden: ["/plus"], links: [] }, k.filter(Boolean).map((x) => ({ key: x.key, label: x.key })))
+  .map((e) => e.key + (e.hidden ? "-" : "")), ["/plus#2", "/home", "/users/profile", "/users/profile#2", "/plus-"]);
+
 console.log("layout: all assertions passed");

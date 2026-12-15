@@ -20,6 +20,10 @@ try {
   const json = (route, body, status = 200, h = {}) => route.fulfill({ status, headers: { ...cors, ...h }, body: JSON.stringify(body) });
   await page.route("https://www.roblox.com/users/friends**", r => r.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>f</title><body style='font:16px sans-serif'><h1>Friends (stub)</h1><p>native page content</p></body>" }));
   await page.route("https://users.roblox.com/v1/users/authenticated", r => json(r, { id: 10, name: "me" }));
+  // tag lookups (see e2e-friendtags.mjs for their own tests): stubbed so this test never touches the real network
+  await page.route(/apis\.roblox\.com\/user-profile-api/, r => r.request().method() === "OPTIONS" ? r.fulfill({ status: 204, headers: pre }) : json(r, { profileDetails: [], errors: [] }));
+  await page.route(/groups\.roblox\.com\//, r => json(r, { data: [] }));
+  await page.route(/profile-insights-api/, r => r.request().method() === "OPTIONS" ? r.fulfill({ status: 204, headers: pre }) : json(r, { userInsights: [] }));
   await page.route(/friends\.roblox\.com\/v1\/users\/10\/friends$/, r => { listCalls++; json(r, { data: friendsNow }); });
   await page.route(/friends\.roblox\.com\/v1\/my\/friends\/requests/, r => { reqCalls++; json(r, { previousPageCursor: null, nextPageCursor: null, data: requests }); });
   await page.route(/friends\.roblox\.com\/v1\/users\/(\d+)\/unfriend/, r => {

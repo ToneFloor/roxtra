@@ -4,6 +4,7 @@ import { loadSettings, watchSettings, type Settings } from "../shared/settings";
 import { h, injectStyle } from "../shared/dom";
 import { getAvatar, getUser, thumb } from "../shared/api";
 import { AVATAR_CSS, bodyColorRow, isShowcaseAsset, itemTile } from "../shared/avatarView";
+import { getOutfitsPage, rateLimitWait } from "../shared/outfitApi";
 
 const USER_HREF = /\/users\/(\d+)(?:\/profile)?(?:[/?#]|$)/;
 const CSS = `${AVATAR_CSS}
@@ -17,14 +18,19 @@ const CSS = `${AVATAR_CSS}
 #rx-peek .rx-who{min-width:0;flex:1}
 #rx-peek .rx-dn{font-weight:700;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #rx-peek .rx-un{opacity:.65;font-size:12px;margin-bottom:5px}
+#rx-peek .rx-chip{color:var(--color-content-default,#444)!important;background:var(--color-surface-300,#e6e6ea)!important;padding:2px 8px!important;font-size:11px!important}
 #rx-peek .rx-meta{display:flex;gap:8px;align-items:center}
 #rx-peek .rx-foot{margin-top:10px;font-size:12px}
 #rx-peek .rx-foot a{color:var(--color-content-link,#335fff)!important;text-decoration:none}
 #rx-peek .rx-msg{padding:14px 4px;text-align:center;opacity:.7}
+#rx-peek .rx-orow{margin-top:10px;border-top:1px solid var(--color-common-heavy-divider,rgba(128,128,128,.25));padding-top:8px}
+#rx-peek .rx-obtn{cursor:pointer;border:0;background:none;color:var(--color-content-link,#335fff);font:600 12px system-ui,sans-serif;padding:0}
+#rx-peek .rx-orow .rx-name{font-size:10px;-webkit-line-clamp:1}
 #rx-peek .rx-skel{height:64px;border-radius:8px;background:var(--color-surface-300,#eee);opacity:.6}
 `;
 
 let enabled = false;
+let showOutfitsRow = true;
 let delay = 350;
 let card: HTMLDivElement | null = null;
 let showTimer = 0;
@@ -65,6 +71,33 @@ function scheduleHide() {
   hideTimer = window.setTimeout(hide, 220);
 }
 
+/** "Outfits" row: nothing is requested until the button is clicked (one list request + batched thumbnails). */
+function outfitsRow(uid: number, onGrow: () => void): HTMLElement {
+  const row = h("div", { class: "rx-orow" });
+  const open = h("button", { class: "rx-obtn", type: "button" }, "Show outfits ▸");
+  open.addEventListener("click", async () => {
+    row.replaceChildren(h("span", { class: "rx-msg" }, "Loading outfits…"));
+    try {
+      const p = await getOutfitsPage(uid);
+      if (!p.data.length) { row.replaceChildren(h("span", { style: { opacity: ".7" } }, "No public outfits.")); return; }
+      row.replaceChildren(
+        h("div", { style: { fontWeight: "600", marginBottom: "6px" } }, `Outfits (${p.data.length}${p.nextToken ? "+" : ""})`),
+        h("div", { class: "rx-grid rx-small" }, p.data.slice(0, 6).map((o) => {
+          const img = h("img", { class: "rx-img", alt: "", decoding: "async" });
+          thumb("users/outfits", o.id).then((u) => u && (img.src = u));
+          return h("a", { class: "rx-tile", href: `https://www.roblox.com/users/${uid}/profile#rx-outfit-${o.id}`, title: o.name },
+            h("div", { class: "rx-imgwrap" }, img), h("div", { class: "rx-name" }, o.name));
+        })),
+        p.data.length > 6 || p.nextToken ? h("div", { class: "rx-foot" }, h("a", { href: `https://www.roblox.com/users/${uid}/profile#rx-inspector` }, "All outfits →")) : "");
+    } catch (e) {
+      row.replaceChildren(h("span", { style: { opacity: ".7" } }, rateLimitWait(e) ? "Roblox is rate-limiting outfit lookups, try again in a minute." : "Couldn't load outfits."));
+    }
+    onGrow();
+  });
+  row.append(open);
+  return row;
+}
+
 async function show(anchor: Element, uid: number) {
   const my = ++token;
   const c = ensureCard();
@@ -73,7 +106,9 @@ async function show(anchor: Element, uid: number) {
   place(anchor);
 
   try {
-    const [avatar, user] = await Promise.all([getAvatar(uid), getUser(uid).catch(() => null)]);
+    // the name is a nicety: never let a slow/rate-limited users API hold the card up for more than a few seconds
+    const nameOrNull = Promise.race([getUser(uid).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 4000))]);
+    const [avatar, user] = await Promise.all([getAvatar(uid), nameOrNull]);
     if (my !== token) return;
     const shown = avatar.assets.filter(isShowcaseAsset);
     const bodyImg = h("img", { class: "rx-body", alt: "", decoding: "async" });
@@ -91,6 +126,7 @@ async function show(anchor: Element, uid: number) {
       h("div", { class: "rx-foot" },
         `${avatar.assets.length} items total · `,
         h("a", { href: `https://www.roblox.com/users/${uid}/profile#rx-inspector` }, "Full inspector →")),
+      showOutfitsRow ? outfitsRow(uid, () => place(anchor)) : "",
     );
     place(anchor);
   } catch {
@@ -137,6 +173,7 @@ function setEnabled(on: boolean) {
 
 function apply(s: Settings) {
   delay = Number(s["peek.delay"]) || 350;
+  showOutfitsRow = s["peek.outfits"] !== false;
   setEnabled(!!s["peek.enabled"]);
 }
 loadSettings().then(apply);

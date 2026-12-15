@@ -1,0 +1,172 @@
+import assert from "node:assert/strict";
+import * as esbuild from "esbuild";
+const out = await esbuild.build({ entryPoints: ["src/shared/servers.ts"], bundle: true, format: "esm", write: false });
+const m = await import("data:text/javascript;base64," + Buffer.from(out.outputFiles[0].text).toString("base64"));
+
+const S = (id, playing, max = 35, fps = 60, ping = 50) => ({ id, playing, max, fps, ping });
+const ids = (l) => l.map((s) => s.id);
+
+// ── normalizing: bad rows must be dropped, nothing may throw ──
+const raw = [
+  { id: "a", playing: 3, maxPlayers: 10, fps: 59.9, ping: 80 },
+  { id: "a", playing: 9, maxPlayers: 10 },                       // duplicate id: first wins
+  { id: "b", playing: 2, maxPlayers: 0 },                         // max 0 would divide by zero
+  { id: "c", playing: -1, maxPlayers: 10 },
+  { id: "d", playing: "4", maxPlayers: 10 },
+  { id: "e/../x", playing: 1, maxPlayers: 10 },                   // would break out of a URL
+  { id: "f", playing: 5, maxPlayers: 10, fps: "fast", ping: NaN }, // junk numbers become null
+  null, 7, { playing: 1, maxPlayers: 2 },
+];
+const norm = m.normalizeServers(raw);
+assert.deepEqual(ids(norm), ["a", "f"]);
+assert.equal(norm[0].playing, 3, "duplicate must not overwrite the first row");
+assert.equal(norm[1].fps, null); assert.equal(norm[1].ping, null);
+assert.deepEqual(m.normalizeServers("nope"), []); assert.deepEqual(m.normalizeServers(undefined), []);
+assert.deepEqual(ids(m.mergeServers([S("a", 1), S("b", 2)], [S("b", 9), S("c", 3)])), ["a", "b", "c"]);
+assert.equal(m.mergeServers([S("a", 1), S("b", 2)], [S("b", 9)]).find((s) => s.id === "b").playing, 9, "newer data replaces older");
+
+// ── health: thresholds, and unknown values never look "good" ──
+assert.equal(m.health(S("x", 1, 10, 60, 40)).level, "good");
+assert.equal(m.health(S("x", 1, 10, 45, 40)).level, "ok");
+assert.equal(m.health(S("x", 1, 10, 60, 300)).level, "poor", "colour is the worse of fps and ping");
+assert.equal(m.health(S("x", 1, 10, 20, 40)).level, "poor");
+assert.equal(m.health({ fps: null, ping: null }).level, "unknown");
+assert.equal(m.health({ fps: null, ping: null }).laggy, false, "no data is not 'laggy'");
+assert.equal(m.health({ fps: 60, ping: null }).level, "good");
+assert.equal(m.health(S("x", 1, 10, 29.9, 40)).laggy, true, "fps under 30 is laggy");
+assert.equal(m.health(S("x", 1, 10, 30, 40)).laggy, false, "exactly 30 fps is not");
+assert.equal(m.health(S("x", 1, 10, 60, 351)).laggy, true, "ping over 350 is laggy");
+assert.equal(m.health(S("x", 1, 10, 60, 350)).laggy, false);
+assert.equal(m.health(S("x", 1, 10, 39, 260)).laggy, true, "two mediocre numbers together are laggy");
+assert.equal(m.health(S("x", 1, 10, 39, 200)).laggy, false);
+assert.equal(m.health(S("x", 1, 10, 55, 120)).level, "good", "boundaries are inclusive");
+assert.ok(m.healthScore(S("x", 1, 10, 60, 0)) > m.healthScore(S("x", 1, 10, 30, 300)));
+assert.equal(m.healthScore({ fps: null, ping: null }), null);
+
+// ── fill states ──
+assert.equal(m.fillState(S("x", 35, 35)), "full");
+assert.equal(m.fillState(S("x", 40, 35)), "full", "over capacity still counts as full");
+assert.equal(m.fillState(S("x", 32, 35)), "almost-full");
+assert.equal(m.fillState(S("x", 31, 35)), "normal");
+assert.equal(m.fillState(S("x", 3, 35)), "near-empty");
+assert.equal(m.fillState(S("x", 4, 35)), "normal");
+assert.equal(m.fillState(S("x", 1, 6)), "near-empty", "tiny servers: 1 player counts");
+assert.equal(m.fillState(S("x", 2, 6)), "normal");
+
+// ── filters ──
+const list = [S("empty", 1), S("small", 6), S("mid", 20), S("lag", 25, 35, 20, 100), S("almost", 33), S("full", 35)];
+const f = (o) => ids(m.filterServers(list, { ...m.NO_FILTERS, ...o }));
+assert.deepEqual(f({}), ["empty", "small", "mid", "lag", "almost", "full"]);
+assert.deepEqual(f({ hideFull: true }), ["empty", "small", "mid", "lag", "almost"]);
+assert.deepEqual(f({ hideNearEmpty: true }), ["small", "mid", "lag", "almost", "full"]);
+assert.deepEqual(f({ hideLaggy: true }), ["empty", "small", "mid", "almost", "full"]);
+assert.deepEqual(f({ min: 6, max: 25 }), ["small", "mid", "lag"], "min and max are inclusive");
+assert.deepEqual(f({ min: 30, max: 10 }), [], "min above max matches nothing, it must not swap or crash");
+assert.deepEqual(f({ friendIds: new Set(["mid", "full"]) }), ["mid", "full"]);
+assert.deepEqual(f({ hideFull: true, hideNearEmpty: true, min: 7 }), ["mid", "lag", "almost"], "filters combine");
+assert.equal(m.parseCount("12"), 12); assert.equal(m.parseCount(" 7 "), 7); assert.equal(m.parseCount(""), null);
+assert.equal(m.parseCount("-3"), null); assert.equal(m.parseCount("1.5"), null); assert.equal(m.parseCount("abc"), null); assert.equal(m.parseCount(undefined), null);
+assert.equal(m.parseCount("0"), 0, "0 is a valid minimum");
+
+// ── sorting ──
+const base = [S("a", 5, 35, 50, 100), S("b", 9, 35, 60, 40), S("c", 2, 35, null, null), S("d", 9, 35, 30, 200)];
+const snap = JSON.stringify(base);
+assert.deepEqual(ids(m.sortServers(base, "fewest")), ["c", "a", "b", "d"], "ties on players break on id");
+assert.deepEqual(ids(m.sortServers(base, "most")), ["b", "d", "a", "c"]);
+assert.deepEqual(ids(m.sortServers(base, "ping")), ["b", "a", "d", "c"], "unknown ping sorts last");
+assert.deepEqual(ids(m.sortServers(base, "fps")), ["b", "a", "d", "c"], "highest fps first, unknown last");
+assert.deepEqual(ids(m.sortServers(base, "health")), ["b", "a", "d", "c"]);
+assert.equal(JSON.stringify(base), snap, "sort must not mutate its input");
+
+// ── pickers ──
+const pool = [S("e", 1), S("s3", 3), S("s3b", 3, 35, 20, 100), S("m", 20), S("f1", 34), S("fx", 35), S("lag", 30, 35, 10, 400)];
+assert.equal(m.pickSmallest(pool).id, "e");
+assert.equal(m.pickSmallest([S("z", 0), S("o", 4)]).id, "o", "an empty (0) entry is dead, skip it");
+assert.equal(m.pickSmallest([S("fx", 35)]), null, "only full servers: nothing to join");
+assert.equal(m.pickSmallest([]), null);
+assert.equal(m.pickEmptiest(pool, 3).id, "s3", "ties between equal counts go to the healthier server");
+assert.equal(m.pickEmptiest(pool, 5).id, "m");
+assert.equal(m.pickEmptiest(pool, 21).id, "lag", "lag server is the only one with 21+ players and room");
+assert.equal(m.pickEmptiest(pool, 35), null, "35 players means full: not joinable");
+assert.equal(m.pickEmptiest(pool, 0).id, "e", "N below 1 is treated as 1");
+assert.equal(m.pickFullestWithRoom(pool).id, "f1");
+assert.equal(m.pickFullestWithRoom(pool, 2).id, "lag", "needing 2 free slots skips the 34/35 server");
+assert.equal(m.pickFullestWithRoom([S("fx", 35)]), null);
+// random: deterministic through the injected rnd, skips full and laggy
+const rpool = [S("a", 5), S("lag", 6, 35, 10, 40), S("full", 35), S("b", 8)];
+assert.equal(m.pickRandom(rpool, () => 0).id, "a");
+assert.equal(m.pickRandom(rpool, () => 0.99).id, "b", "never lands on the full or laggy server while healthy ones exist");
+assert.equal(m.pickRandom(rpool, () => 0.5).id, "b", "a roll that would hit the laggy server in the full list lands on a healthy one");
+assert.equal(m.pickRandom(rpool, () => 1).id, "b", "rnd() = 1 must not index past the end");
+assert.equal(m.pickRandom([S("lag", 6, 35, 10, 40), S("full", 35)], () => 0).id, "lag", "laggy is used only when it is all that is left");
+assert.equal(m.pickRandom([S("full", 35)], () => 0), null);
+
+// ── join links ──
+assert.equal(m.joinUrl(920587237, "7c7cb83e-85cd-4ee3-be0d-6db18a025bd2"), "https://www.roblox.com/games/start?placeId=920587237&gameInstanceId=7c7cb83e-85cd-4ee3-be0d-6db18a025bd2");
+assert.ok(!m.joinUrl(1, "a&b=c").includes("a&b"), "server ids are URL-encoded");
+assert.equal(m.isUuid("7c7cb83e-85cd-4ee3-be0d-6db18a025bd2"), true); assert.equal(m.isUuid("nope"), false);
+
+// ── recent servers ──
+let r = m.normalizeRecent(undefined);
+assert.deepEqual(r, {});
+r = m.addRecent(r, 100, "s1", 1000);
+r = m.addRecent(r, 100, "s2", 2000);
+r = m.addRecent(r, 100, "s1", 3000);
+assert.deepEqual(r["100"], [{ id: "s1", t: 3000 }, { id: "s2", t: 2000 }], "rejoining moves it to the front, no duplicate");
+assert.equal(m.addRecent(r, 0, "s", 1), r, "bad place id changes nothing"); assert.equal(m.addRecent(r, 5, "bad id!", 1), r, "bad server id changes nothing");
+let many = {};
+for (let i = 0; i < 25; i++) many = m.addRecent(many, 7, "x" + i, i);
+assert.equal(many["7"].length, m.RECENT_PER_PLACE); assert.equal(many["7"][0].id, "x24", "newest kept, oldest dropped");
+let places = {};
+for (let i = 1; i <= m.RECENT_PLACES + 5; i++) places = m.addRecent(places, i, "s", i * 10);
+assert.equal(Object.keys(places).length, m.RECENT_PLACES); assert.ok(!places["1"] && places[String(m.RECENT_PLACES + 5)], "oldest place evicted");
+const dirty = m.normalizeRecent({ "100": [{ id: "ok", t: 5 }, { id: "ok", t: 9 }, { id: "bad id", t: 1 }, { id: "nan", t: NaN }, null], "abc": [{ id: "x", t: 1 }], "200": "x" });
+assert.deepEqual(dirty, { "100": [{ id: "ok", t: 5 }] });
+assert.deepEqual(m.removeRecent(r, 100, "s1")["100"], [{ id: "s2", t: 2000 }]);
+assert.equal(m.removeRecent(m.removeRecent(r, 100, "s1"), 100, "s2")["100"], undefined, "empty place is removed");
+assert.deepEqual(m.removeRecent(r, 100), {}); assert.equal(m.removeRecent(r, 999), r);
+const rows = m.recentRows(r["100"], [S("s2", 12)]);
+assert.equal(rows[0].live, null, "a server that is not in the loaded lists gets NO rejoin offer");
+assert.equal(rows[1].live.playing, 12);
+assert.equal(m.agoText(100000, 99000), "just now"); assert.equal(m.agoText(1_000_000, 1_000_000 - 5 * 60_000), "5 min ago");
+assert.equal(m.agoText(10_000_000, 10_000_000 - 3 * 3600_000), "3 h ago"); assert.equal(m.agoText(500_000_000, 0), "5 d ago"); assert.equal(m.agoText(0, 5000), "just now", "clock skew never goes negative");
+
+// ── friends ──
+const fr = m.normalizeFriendServers([
+  { id: "s1", playing: 4, maxPlayers: 12, fps: 60, ping: 50, players: [{ id: 11, name: "ann", displayName: "Ann" }, { id: 12, name: "ben" }, { name: "" }, null] },
+  { id: "s2", playing: 3, maxPlayers: 12, players: [] },        // no friend readable: dropped
+  { id: "s3", playing: 3, maxPlayers: 12 },                      // no players field at all
+  { id: "s4", playing: 3, maxPlayers: 0, players: [{ name: "x" }] }, // invalid server row
+]);
+assert.deepEqual(ids(fr), ["s1"]);
+assert.deepEqual(fr[0].friends, [{ id: 11, name: "Ann" }, { id: 12, name: "ben" }], "display name preferred, username as fallback, unreadable players skipped");
+assert.deepEqual([...m.friendIdSet(fr)], ["s1"]);
+assert.equal(m.friendLabel(["A", "B", "C"]), "A, B, C"); assert.equal(m.friendLabel(["A", "B", "C", "D", "E"]), "A, B, C +2"); assert.equal(m.friendLabel([]), "");
+assert.deepEqual(m.normalizeFriendServers("x"), []);
+
+// ── private servers: pin and hide ──
+const priv = m.normalizePrivateRows([
+  { vipServerId: 111, name: " Fam ", accessCode: "ac-111", owner: { displayName: "Dee", name: "dee" }, playing: 2, maxPlayers: 10 },
+  { vipServerId: "222", owner: { name: "eve" }, playing: 0, maxPlayers: 10 },
+  { vipServerId: 111, name: "dupe" }, { name: "no id" }, { vipServerId: "bad id" }, null,
+]);
+assert.deepEqual(priv.map((p) => p.id), ["111", "222"]);
+assert.equal(priv[0].name, "Fam"); assert.equal(priv[0].owner, "Dee"); assert.equal(priv[0].accessCode, "ac-111");
+assert.equal(priv[1].name, "Private server"); assert.equal(priv[1].owner, "eve"); assert.equal(priv[1].accessCode, null);
+assert.equal(m.privateJoinUrl(5, "ac 1"), "https://www.roblox.com/games/start?placeId=5&accessCode=ac%201");
+let ps = m.normalizePrivate({ pinned: ["a", "a", "bad id"], hidden: ["a", "b"] });
+assert.deepEqual(ps, { pinned: ["a"], hidden: ["b"] }, "an id cannot be pinned and hidden at once; junk dropped");
+ps = m.togglePin(ps, "c"); assert.deepEqual(ps.pinned, ["c", "a"], "newest pin first");
+ps = m.togglePin(ps, "b"); assert.deepEqual(ps, { pinned: ["b", "c", "a"], hidden: [] }, "pinning a hidden server unhides it");
+ps = m.toggleHide(ps, "c"); assert.deepEqual(ps, { pinned: ["b", "a"], hidden: ["c"] }, "hiding a pinned server unpins it");
+ps = m.toggleHide(ps, "c"); assert.deepEqual(ps.hidden, []);
+ps = m.togglePin(ps, "b"); assert.deepEqual(ps.pinned, ["a"]);
+assert.equal(m.togglePin(ps, "bad id"), ps); assert.equal(m.toggleHide(ps, ""), ps);
+const arr = m.arrangePrivate([{ id: "x" }, { id: "a" }, { id: "y" }, { id: "h" }, { id: "b" }], { pinned: ["b", "a"], hidden: ["h"] });
+assert.deepEqual(arr.shown.map((r) => r.id), ["b", "a", "x", "y"], "pinned first in pin order, others keep Roblox order");
+assert.deepEqual(arr.hidden.map((r) => r.id), ["h"]);
+assert.deepEqual(m.arrangePrivate([], { pinned: ["q"], hidden: ["z"] }), { shown: [], hidden: [] }, "ids for servers that are gone are ignored");
+const capped = Array.from({ length: m.PRIVATE_CAP + 20 }, (_, i) => "p" + i).reduce((st, id) => m.togglePin(st, id), { pinned: [], hidden: [] });
+assert.equal(capped.pinned.length, m.PRIVATE_CAP, "pin list is capped");
+
+console.log("servers.test.mjs: ALL PASS");

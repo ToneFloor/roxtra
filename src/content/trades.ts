@@ -8,7 +8,9 @@
 import { loadSettings } from "../shared/settings";
 import { h, injectStyle } from "../shared/dom";
 import { ApiError, declineTrade, getAuthedUserId, getCatalogDetails, getResaleData, getTrade, getTrades, rbx, thumb, type TradeRow } from "../shared/api";
-import { emptyFilter, isFiltering, recentItems, rowMatches, sidesOf, summarize, tally, type FilterSpec, type Summary, type TradeDetail, type Verdict } from "../shared/trade";
+import { emptyFilter, isFiltering, recentItems, rowMatches, sidesOf, summarize, tally, type FilterSpec, type PriceOpts, type Summary, type TradeAsset, type TradeDetail, type Verdict } from "../shared/trade";
+import { ROLIMONS_SITE, creditParts, demandLabel, itemWorth, parseBasis, rolimonsItemLink, trendLabel, type Basis, type RolimonsItem } from "../shared/rolimons";
+import { getRolimons } from "../shared/rolimonsClient";
 import {
   addAudit, auditFor, batchToDecline, emptyRules, evaluateTrade, hasAnyRule, loadAutomation, normalizeRules, saveAutomation,
   type Automation, type Decision,
@@ -63,6 +65,9 @@ const CSS = `
 #rx-trades .rx-recent summary{cursor:pointer;font-weight:600}
 #rx-trades .rx-ritems{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
 #rx-trades .rx-ritem{display:flex;align-items:center;gap:6px;cursor:pointer;border:1px solid var(--color-common-divider,rgba(128,128,128,.35));border-radius:8px;background:var(--color-surface-0,#fff);color:inherit;font:inherit;font-size:12px;padding:3px 8px 3px 3px;max-width:100%}
+#rx-trades .rx-item{margin:2px 0 2px 10px;font-size:12px;display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center}
+#rx-trades .rx-item a{color:var(--color-content-link,#335fff)}
+#rx-trades .rx-proj{font-weight:700;font-size:11px;padding:1px 7px;border-radius:99px;background:#d6453d;color:#fff;white-space:nowrap}
 #rx-trades .rx-ritem img{width:28px;height:28px;border-radius:5px;background:var(--color-surface-300,rgba(128,128,128,.25))}
 #rx-trades .rx-ritem span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:150px}
 `;
@@ -72,7 +77,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const fmtDate = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? "?" : d.toLocaleString([], { dateStyle: "medium", timeStyle: "short" }); };
 
 type TabType = "Inbound" | "Outbound" | "Completed";
-type Cfg = { filter: boolean; risk: boolean; pills: boolean; completedDate: boolean; recentItems: boolean };
+type Cfg = { filter: boolean; risk: boolean; pills: boolean; completedDate: boolean; recentItems: boolean; rolimons: boolean; basis: Basis };
 type RowState = {
   t: TradeRow; tab: TabType; detail: TradeDetail | null; s: Summary | null; dec: Decision | null; risk: TradeRisk | null; riskBusy: boolean;
   /** undefined = not looked up, null = looked up and not found. */
@@ -81,7 +86,27 @@ type RowState = {
 };
 type TabState = { type: TabType; rows: RowState[]; cursor: string | null; started: boolean; busy: boolean; recentOpen: boolean; pane: HTMLElement; head: HTMLElement; extra: HTMLElement; note: HTMLElement; list: HTMLElement; foot: HTMLElement };
 
-let CFG: Cfg = { filter: true, risk: true, pills: true, completedDate: true, recentItems: true };
+let CFG: Cfg = { filter: true, risk: true, pills: true, completedDate: true, recentItems: true, rolimons: true, basis: "value" };
+
+// Rolimons table rows for the assets seen so far (filled by one background request per loaded page of trades).
+const ROL = { items: new Map<number, RolimonsItem>(), at: 0, stale: false, ok: false, failed: false, myId: null as number | null };
+/** Value-basis pricing for summarize(); undefined = RAP only (setting off, or Rolimons not loaded / unreachable). */
+const priceOpts = (): PriceOpts | undefined => CFG.rolimons && ROL.ok
+  ? { valueOf: (a) => itemWorth(ROL.items.get(a.assetId), a.recentAveragePrice).amount, basis: CFG.basis } : undefined;
+const projectedFlag = (id: number) => CFG.rolimons && ROL.ok && ROL.items.get(id)?.projected === true;
+
+function itemLine(a: TradeAsset): HTMLElement {
+  const it = ROL.items.get(a.assetId);
+  const rap = typeof a.recentAveragePrice === "number" && a.recentAveragePrice > 0 ? `RAP ${R(a.recentAveragePrice)}` : "no RAP";
+  const val = !it ? "not on Rolimons" : it.value ? `Value ${R(it.value)}` : `no Value (Rolimons RAP ${R(it.defaultValue)})`;
+  const dt = it ? [demandLabel(it.demand) && `Demand: ${demandLabel(it.demand)}`, trendLabel(it.trend) && `Trend: ${trendLabel(it.trend)}`, it.rare && "Rare", it.hyped && "Hyped"].filter(Boolean).join(" · ") : "";
+  return h("div", { class: "rx-item", "data-asset": String(a.assetId) },
+    h("strong", null, (a.name || `#${a.assetId}`) + (a.serialNumber ? ` #${a.serialNumber}` : "")),
+    h("span", null, `${rap} · ${val}`),
+    it?.projected ? h("span", { class: "rx-proj", "data-projected": "1", title: "Rolimons marks this item as projected: its RAP is being pushed up artificially." }, "Projected") : null,
+    dt ? h("span", { "data-dt": "1" }, dt) : null,
+    h("a", { href: rolimonsItemLink(a.assetId), target: "_blank", rel: "noopener noreferrer", "data-rolimons-link": "1", onclick: (e: Event) => e.stopPropagation() }, "Open on Rolimons"));
+}
 /** Set by openPanel so top-level renderRow can ask for risk scoring when a row is opened. */
 const hooks: { open?: (r: RowState) => void } = {};
 
@@ -95,11 +120,18 @@ function renderRow(r: RowState): HTMLElement {
   const chip = r.failed ? h("span", { class: "rx-chip rx-unknown" }, "Unavailable")
     : !s ? h("span", { class: "rx-chip rx-unknown" }, "Loading…")
     : h("span", { class: `rx-chip rx-${s.verdict}` }, s.verdict === "unknown" ? "No RAP data" : s.verdict === "win" ? "In your favour" : s.verdict === "loss" ? "Lopsided against you" : "Fair");
+  const sides = s && r.detail && s.giveValueTotal !== null ? sidesOf(r.detail, ROL.myId) : null;
+  const tot = (rap: number, value: number | null) => (value === null ? R(rap) : `RAP ${R(rap)} · Value ${R(value)}`);
+  const unknown = s ? (s.basis === "value" ? s.give.unknownValue + s.get.unknownValue : s.give.unknownRap + s.get.unknownRap) : 0;
   const det = s ? [
-    h("div", null, `You give: ${R(s.giveTotal)} (${s.give.items} item${s.give.items === 1 ? "" : "s"}${s.give.robux ? ` + R$ ${s.give.robux.toLocaleString()}` : ""})`),
-    h("div", null, `You get: ${R(s.getTotal)} (${s.get.items} item${s.get.items === 1 ? "" : "s"}${s.get.robux ? ` + R$ ${s.get.robux.toLocaleString()}, ${R(s.get.robuxNet)} after 30% tax` : ""})`),
-    s.give.unknownRap + s.get.unknownRap ? h("div", null, `${s.give.unknownRap + s.get.unknownRap} item(s) have no RAP and count as 0.`) : null,
+    h("div", { "data-line": "give" }, `You give: ${tot(s.giveRapTotal, s.giveValueTotal)} (${s.give.items} item${s.give.items === 1 ? "" : "s"}${s.give.robux ? ` + R$ ${s.give.robux.toLocaleString()}` : ""})`),
+    ...(sides ? sides.mine.userAssets.map(itemLine) : []),
+    h("div", { "data-line": "get" }, `You get: ${tot(s.getRapTotal, s.getValueTotal)} (${s.get.items} item${s.get.items === 1 ? "" : "s"}${s.get.robux ? ` + R$ ${s.get.robux.toLocaleString()}, ${R(s.get.robuxNet)} after 30% tax` : ""})`),
+    ...(sides ? sides.theirs.userAssets.map(itemLine) : []),
+    unknown ? h("div", null, `${unknown} item(s) have no ${s.basis === "value" ? "Value or RAP" : "RAP"} and count as 0.`) : null,
+    s.giveValueTotal !== null ? h("div", { class: "rx-hint", "data-basis": s.basis }, s.basis === "value" ? "Verdict and difference use Value (RAP where an item has no Value)." : "Verdict and difference use RAP (your setting). Value is shown for reference.") : null,
   ] : [h("div", null, r.failed ? "Could not load this trade." : "Loading…")];
+  const projRow = CFG.rolimons && ROL.ok && r.detail && (sidesOf(r.detail, ROL.myId)?.theirs.userAssets ?? []).some((a) => projectedFlag(a.assetId));
   const dec = r.dec;
   const diffCls = !s || !CFG.pills ? "" : ` ${s.diff > 0 ? "rx-up" : s.diff < 0 ? "rx-dn" : "rx-flat"}`;
   const riskBox = CFG.risk && s ? (r.risk
@@ -117,6 +149,7 @@ function renderRow(r: RowState): HTMLElement {
   const el = h("div", { class: "rx-t" + (r.open ? " rx-open" : "") + (r.hidden ? " rx-hide" : ""), "data-trade": String(t.id), onclick: () => { r.open = !r.open; el.classList.toggle("rx-open", r.open); if (r.open) hooks.open?.(r); } },
     h("div", { class: "rx-top" }, h("strong", null, t.user.displayName || t.user.name), chip,
       CFG.pills && r.risk ? riskPill(r.risk) : null,
+      projRow ? h("span", { class: "rx-proj", "data-projected-row": "1", title: "You would receive an item Rolimons marks as projected." }, "Projected item") : null,
       s ? h("span", { class: "rx-num" + diffCls }, sign(s.diff) + (s.diffPct !== null ? ` (${s.diffPct > 0 ? "+" : ""}${s.diffPct.toFixed(0)}%)` : "")) : null),
     sub,
     dec?.decline ? h("div", { class: "rx-would" }, `Would decline: ${dec.reasons.join("; ")}`) : null,
@@ -251,9 +284,42 @@ async function openPanel(panel: HTMLElement, band: number, rulesOn: boolean, liv
     if (!todo.length) return;
     todo.forEach((r) => { r.riskBusy = true; paint(r); });
     await ensureItems(todo.flatMap((r) => receivedIds(r.detail!))).catch(() => {});
-    for (const r of todo) { r.riskBusy = false; r.risk = assessTrade(r.detail!, myId, itemRisk); paint(r); }
+    for (const r of todo) { r.riskBusy = false; r.risk = assessTrade(r.detail!, myId, itemRisk, { projected: projectedFlag }); paint(r); }
   }
   hooks.open = (r) => { if (CFG.risk && r.detail && !r.risk) scoreRows([r]).then(() => refreshExtra(tabs[r.tab])); };
+
+  // ── Rolimons ───────────────────────────────────────────────────────────────
+  const rolLine = h("div", { class: "rx-hint", "data-rolimons-line": "1", style: { display: "none" } });
+  function paintRolLine() {
+    if (!CFG.rolimons || (!ROL.ok && !ROL.failed)) { rolLine.style.display = "none"; return; }
+    rolLine.style.display = "";
+    if (!ROL.ok) { rolLine.dataset.state = "off"; rolLine.replaceChildren("Rolimons values are not available right now, showing RAP only."); return; }
+    const [lead, link, tail] = creditParts(Date.now(), ROL.at, ROL.stale);
+    rolLine.dataset.state = ROL.stale ? "stale" : "ok";
+    rolLine.replaceChildren(lead, h("a", { href: ROLIMONS_SITE, target: "_blank", rel: "noopener noreferrer", style: { color: "var(--color-content-link,#335fff)" } }, link), tail);
+  }
+  /** One background request per page of trades (the worker itself fetches the table at most once per 10 minutes). */
+  async function ensureRolimons(rows: RowState[]) {
+    if (!CFG.rolimons) return;
+    const ids = rows.flatMap((r) => (r.detail?.offers ?? []).flatMap((o) => (o.userAssets ?? []).map((a) => a.assetId)));
+    if (!ids.length) return; // only Robux in these trades: nothing to price, nothing to ask
+    const res = await getRolimons(ids);
+    if (!res) { if (!ROL.ok) ROL.failed = true; paintRolLine(); return; }
+    res.items.forEach((v, k) => ROL.items.set(k, v));
+    ROL.ok = true; ROL.failed = false; ROL.at = res.fetchedAt; ROL.stale = res.stale;
+    const opts = priceOpts();
+    for (const tab of Object.values(tabs)) {
+      for (const r of tab.rows) {
+        if (!r.detail) continue;
+        r.s = summarize(r.detail, myId, band, opts); r.failed = !r.s;
+        if (r.risk) r.risk = assessTrade(r.detail, myId, itemRisk, { projected: projectedFlag }); // pure, no requests
+        paint(r);
+      }
+      if (CFG.filter) applyFilter(tab);
+      refreshHead(tab);
+    }
+    paintRolLine();
+  }
 
   // ── Completed dates ──────────────────────────────────────────────────────
   async function findDates(tab: TabState, status: HTMLElement) {
@@ -329,7 +395,7 @@ async function openPanel(panel: HTMLElement, band: number, rulesOn: boolean, liv
       tab.head.append(h("div", { class: "rx-sum", "data-sum": "1" },
         h("div", null, "Running total ", h("b", { class: `rx-chip ${cls}` }, sign(t.total))),
         h("div", null, `${t.wins} win · ${t.losses} loss · ${t.fair} fair${t.unknown ? ` · ${t.unknown} without RAP` : ""} (${t.count} trade${t.count === 1 ? "" : "s"} loaded)`),
-        h("div", { class: "rx-hint" }, "Uses current RAP, not RAP at the time of the trade. Robux you received count after the 30% tax.")));
+        h("div", { class: "rx-hint" }, (CFG.rolimons && ROL.ok && CFG.basis === "value" ? "Uses current Rolimons Value (RAP where there is no Value), not the prices at the time of the trade." : "Uses current RAP, not RAP at the time of the trade.") + " Robux you received count after the 30% tax.")));
     }
     if (tab.type === "Inbound" && rulesOn) {
       const flagged = tab.rows.filter((r) => r.dec?.decline);
@@ -373,7 +439,7 @@ async function openPanel(panel: HTMLElement, band: number, rulesOn: boolean, liv
     tab.foot.replaceChildren(h("div", { class: "rx-msg" }, tab.started ? "Loading more…" : `Loading ${tab.type.toLowerCase()} trades…`));
     try {
       const first = !tab.started;
-      if (first && myId === null) myId = await getAuthedUserId().catch(() => null);
+      if (first && myId === null) { myId = await getAuthedUserId().catch(() => null); ROL.myId = myId; }
       const page = await getTrades(tab.type, tab.cursor ?? "");
       tab.started = true; tab.cursor = page.nextPageCursor || null;
       const stored: Record<string, CompletedDate> = tab.type === "Completed" && CFG.completedDate ? await loadDates() : {};
@@ -387,7 +453,7 @@ async function openPanel(panel: HTMLElement, band: number, rulesOn: boolean, liv
       const worker = async () => {
         while (i < fresh.length) {
           const r = fresh[i++];
-          try { r.detail = await getTrade(r.t.id); r.s = summarize(r.detail, myId, band); r.failed = !r.s; evalRow(r); } catch { r.failed = true; }
+          try { r.detail = await getTrade(r.t.id); r.s = summarize(r.detail, myId, band, priceOpts()); r.failed = !r.s; evalRow(r); } catch { r.failed = true; }
           paint(r); refreshHead(tab);
         }
       };
@@ -399,6 +465,7 @@ async function openPanel(panel: HTMLElement, band: number, rulesOn: boolean, liv
       if (tab.cursor) tab.foot.append(h("button", { class: "rx-btn rx-sec", "data-act": "more", onclick: () => loadMore(tab) }, "Load more"));
       refreshExtra(tab); updateNote(tab);
       if (spec.minRisk > 0) scoreRows(fresh).then(() => refreshExtra(tab));
+      void ensureRolimons(fresh).catch(() => {});
     } catch (e) {
       tab.foot.replaceChildren(h("div", { class: "rx-msg" }, e instanceof ApiError && (e.status === 401 || e.status === 403) ? "Log in to Roblox to see your trades." : "Could not load trades."),
         h("button", { class: "rx-btn rx-sec", onclick: () => loadMore(tab) }, "Retry"));
@@ -475,14 +542,14 @@ async function openPanel(panel: HTMLElement, band: number, rulesOn: boolean, liv
     else if (spec.minRisk > 0) scoreRows(tabs[name].rows).then(() => refreshExtra(tabs[name]));
   };
   for (const n of names) { const b = h("button", { class: "rx-tab", "data-tab": n, onclick: () => select(n) }, n); buttons.set(n, b); bar.append(b); }
-  panel.append(bar, ...(CFG.filter ? [filterBar] : []), body);
+  panel.append(bar, ...(CFG.filter ? [filterBar] : []), rolLine, body);
   select("Inbound");
 }
 
 loadSettings().then((s) => {
   if (!s["trades.insights"]) return;
   injectStyle("roxtra-trades", CSS);
-  CFG = { filter: !!s["trades.filter"], risk: !!s["trades.risk"], pills: !!s["trades.pills"], completedDate: !!s["trades.completedDate"], recentItems: !!s["trades.recentItems"] };
+  CFG = { filter: !!s["trades.filter"], risk: !!s["trades.risk"], pills: !!s["trades.pills"], completedDate: !!s["trades.completedDate"], recentItems: !!s["trades.recentItems"], rolimons: !!s["trades.rolimons"], basis: parseBasis(s["trades.valueBasis"]) };
   const band = Number(s["trades.fairBand"]);
   const rulesOn = !!s["trades.rules"], liveOn = rulesOn && !!s["trades.live"];
   const root = h("div", { id: "rx-trades" });

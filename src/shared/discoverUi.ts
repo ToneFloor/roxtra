@@ -1,0 +1,224 @@
+// DOM pieces shared by the two discovery bundles (content/discover.ts on Charts/Discover, content/events.ts on game pages):
+// styles, local storage helpers, the "add to playlist" popover and the playlists window. Pure logic lives in ./discover.
+import { h, injectStyle } from "./dom";
+import { rbx } from "./api";
+import * as D from "./discover";
+
+export const CSS = `
+.rx-dc-btn{font:600 13px system-ui,sans-serif;color:var(--color-content-default,#333);background:var(--color-surface-200,#eee);border:1px solid var(--color-common-heavy-divider,rgba(128,128,128,.4));border-radius:999px;padding:5px 12px;cursor:pointer;text-decoration:none!important;display:inline-flex;align-items:center;gap:6px;line-height:1.2}
+.rx-dc-btn:hover{border-color:var(--color-selection-start,#335fff)}
+.rx-dc-btn.on{border-color:var(--color-selection-start,#335fff);color:var(--color-selection-start,#335fff)}
+.rx-dc-btn.primary{background:var(--color-selection-start,#335fff);border-color:transparent;color:#fff}
+.rx-dc-btn.danger{color:#d6453d}
+.rx-dc-btn:disabled{opacity:.5;cursor:default}
+.rx-dc-pop{position:fixed;z-index:100001;width:290px;max-width:92vw;max-height:70vh;overflow:auto;padding:12px;border-radius:12px;background:var(--color-surface-100,#fff);color:var(--color-content-default,#333);border:1px solid var(--color-common-heavy-divider,rgba(128,128,128,.4));box-shadow:0 8px 28px rgba(0,0,0,.3);font:13px system-ui,sans-serif}
+.rx-dc-pop h4,.rx-dc-modal h3{margin:0 0 8px;font-size:15px;font-weight:700;color:var(--color-content-emphasis,inherit)}
+.rx-dc-pop label{display:flex;gap:8px;align-items:center;padding:3px 0;cursor:pointer}
+.rx-dc-pop label span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rx-dc-row{display:flex;gap:6px;margin-top:8px}
+.rx-dc-in{flex:1;min-width:0;font:13px system-ui,sans-serif;padding:5px 8px;border-radius:8px;border:1px solid var(--color-common-heavy-divider,rgba(128,128,128,.4));background:var(--color-surface-200,#fff);color:inherit;box-sizing:border-box}
+.rx-dc-err{color:#d6453d;font-size:12px;margin-top:6px;min-height:0}
+.rx-dc-bg{position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center}
+.rx-dc-modal{width:min(680px,calc(100% - 24px));max-height:84vh;overflow:auto;border-radius:14px;padding:16px;background:var(--color-surface-100,#fff);color:var(--color-content-default,#333);box-shadow:0 10px 40px rgba(0,0,0,.45);font:13px system-ui,sans-serif}
+.rx-dc-top{display:flex;align-items:center;gap:8px;margin-bottom:6px}.rx-dc-top h3{flex:1;margin:0}
+.rx-dc-x{background:none;border:0;color:inherit;opacity:.6;cursor:pointer;font-size:16px;padding:0 4px}.rx-dc-x:hover{opacity:1}
+.rx-dc-chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
+.rx-dc-chips button{font:600 12px system-ui,sans-serif;color:inherit;background:var(--color-surface-200,#eee);border:1px solid var(--color-common-heavy-divider,rgba(128,128,128,.4));border-radius:999px;padding:3px 10px;cursor:pointer}
+.rx-dc-chips button.on{background:var(--color-selection-start,#335fff);color:#fff;border-color:transparent}
+.rx-dc-li{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--color-common-divider,rgba(128,128,128,.2))}
+.rx-dc-li img,.rx-dc-li .ph{width:48px;height:48px;border-radius:8px;object-fit:cover;background:var(--color-surface-300,#ccc);flex:none}
+.rx-dc-li .tx{flex:1;min-width:0}
+.rx-dc-li .tx a{font-weight:700;color:var(--color-content-emphasis,inherit);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rx-dc-li .tx input{width:100%;margin-top:3px}
+.rx-dc-li .ops{display:flex;gap:2px;flex:none}
+.rx-dc-li .ops button{background:none;border:1px solid transparent;border-radius:6px;color:inherit;cursor:pointer;padding:2px 6px;font-size:14px}
+.rx-dc-li .ops button:hover{border-color:var(--color-common-heavy-divider,rgba(128,128,128,.5))}
+.rx-dc-li .ops button:disabled{opacity:.25;cursor:default}
+.rx-dc-msg{padding:14px 0;opacity:.75}
+.rx-dc-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:100002;padding:8px 14px;border-radius:10px;background:var(--color-surface-300,#333);color:var(--color-content-emphasis,#fff);font:600 13px system-ui,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.35)}
+`;
+export const ensureStyle = () => injectStyle("rx-dc-ui", CSS);
+
+// ── local storage (chrome.storage.local) ─────────────────────────────────────
+export async function readKey<T = unknown>(key: string): Promise<T | undefined> {
+  return (await chrome.storage.local.get(key))[key] as T | undefined;
+}
+async function mutate<S>(key: string, fn: (cur: unknown) => S): Promise<S> {
+  const next = fn(await readKey(key));
+  await chrome.storage.local.set({ [key]: next });
+  return next;
+}
+export const loadPlaylists = async () => D.normalizePlaylists(await readKey(D.PLAYLISTS_KEY));
+export const playlistOp = (op: D.PlaylistOp) => mutate(D.PLAYLISTS_KEY, (cur) => D.applyPlaylistOp(cur, op));
+export const loadHidden = async () => D.normalizeHidden(await readKey(D.HIDDEN_KEY));
+export const hiddenOp = (op: D.HiddenOp) => mutate(D.HIDDEN_KEY, (cur) => D.applyHiddenOp(cur, op));
+
+export function downloadText(filename: string, text: string, mime: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: mime }));
+  const a = h("a", { href: url, download: filename, style: { display: "none" } });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+export function toast(text: string) {
+  const el = h("div", { class: "rx-dc-toast", role: "status" }, text);
+  document.body.append(el);
+  setTimeout(() => el.remove(), 3500);
+}
+
+// ── game icons (batched, cached by rbx) ──────────────────────────────────────
+export async function gameIcons(universeIds: number[]): Promise<Map<number, string>> {
+  const out = new Map<number, string>();
+  const ids = [...new Set(universeIds)].filter((n) => n > 0);
+  for (let i = 0; i < ids.length; i += 100) {
+    const chunk = ids.slice(i, i + 100);
+    const r = await rbx<{ data: { targetId: number; state: string; imageUrl: string | null }[] }>(
+      `https://thumbnails.roblox.com/v1/games/icons?universeIds=${chunk.join(",")}&size=150x150&format=Webp&returnPolicy=PlaceHolder`, { ttl: 600_000 })
+      .catch(() => ({ data: [] as { targetId: number; state: string; imageUrl: string | null }[] }));
+    for (const d of r.data) if (d.state === "Completed" && d.imageUrl) out.set(d.targetId, d.imageUrl);
+  }
+  return out;
+}
+
+// ── popover + modal ──────────────────────────────────────────────────────────
+export type GameRef = { universeId: number; rootPlaceId: number; name: string };
+
+export function popAt(anchor: HTMLElement, pop: HTMLElement) {
+  document.body.append(pop);
+  const r = anchor.getBoundingClientRect();
+  const w = pop.offsetWidth, hgt = pop.offsetHeight;
+  pop.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left)) + "px";
+  const below = r.bottom + 6;
+  pop.style.top = (below + hgt > window.innerHeight - 8 ? Math.max(8, r.top - hgt - 6) : below) + "px";
+  const close = () => { pop.remove(); document.removeEventListener("keydown", onKey, true); document.removeEventListener("mousedown", onDown, true); };
+  const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+  const onDown = (e: MouseEvent) => { if (!pop.contains(e.target as Node) && !anchor.contains(e.target as Node)) close(); };
+  document.addEventListener("keydown", onKey, true);
+  setTimeout(() => document.addEventListener("mousedown", onDown, true), 0);
+  return close;
+}
+
+/** Popover under `anchor`: tick playlists to put the experience in or out of them, or make a new one. */
+export async function openAddToPlaylist(anchor: HTMLElement, game: GameRef, onChange?: (state: D.PlaylistState) => void) {
+  document.querySelectorAll(".rx-dc-pop[data-rx-add]").forEach((e) => e.remove());
+  ensureStyle();
+  const body = h("div");
+  const err = h("div", { class: "rx-dc-err", role: "alert" });
+  const pop = h("div", { class: "rx-dc-pop", "data-rx-add": "1", role: "dialog", "aria-label": "Add to playlist" }, h("h4", null, "Add to playlist"), body, err);
+  const close = popAt(anchor, pop);
+  const run = async (op: D.PlaylistOp) => {
+    err.textContent = "";
+    try { const s = await playlistOp(op); draw(s); onChange?.(s); } catch (e) { err.textContent = (e as Error).message || "Could not save."; }
+  };
+  const draw = (s: D.PlaylistState) => {
+    const rows = s.lists.map((l) => {
+      const has = l.items.some((i) => i.universeId === game.universeId);
+      const box = h("input", { type: "checkbox", checked: has ? "" : null, "data-list": l.id });
+      box.checked = has;
+      box.addEventListener("change", () => void run(box.checked
+        ? { type: "add", id: l.id, item: game }
+        : { type: "remove", id: l.id, universeId: game.universeId }));
+      return h("label", null, box, h("span", { title: l.name }, l.name), h("small", null, String(l.items.length)));
+    });
+    const input = h("input", { class: "rx-dc-in", type: "text", maxlength: D.MAX_NAME, placeholder: "New playlist name", "aria-label": "New playlist name" });
+    const make = async () => {
+      const name = input.value.trim();
+      if (!name) { err.textContent = "Give the playlist a name"; return; }
+      err.textContent = "";
+      try {
+        const created = await playlistOp({ type: "create", name });
+        const id = created.lists.find((l) => l.name.toLowerCase() === name.toLowerCase())!.id;
+        const s2 = await playlistOp({ type: "add", id, item: game });
+        draw(s2); onChange?.(s2);
+      } catch (e) { err.textContent = (e as Error).message || "Could not save."; }
+    };
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") void make(); });
+    body.replaceChildren(
+      ...(rows.length ? rows : [h("div", { class: "rx-dc-msg" }, "No playlists yet. Make one below.")]),
+      h("div", { class: "rx-dc-row" }, input, h("button", { class: "rx-dc-btn primary", type: "button", onclick: () => void make() }, "Create")),
+      h("div", { class: "rx-dc-row" }, h("button", { class: "rx-dc-btn", type: "button", onclick: () => { close(); void openPlaylists(); } }, "Open playlists…")));
+  };
+  draw(await loadPlaylists());
+}
+
+function modal(title: string, body: Node, marker = ""): () => void {
+  const close = () => { bg.remove(); document.removeEventListener("keydown", onKey, true); };
+  const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+  const bg = h("div", { class: "rx-dc-bg", "data-rx-m": marker || null, onclick: (e: Event) => { if (e.target === bg) close(); } },
+    h("div", { class: "rx-dc-modal", role: "dialog", "aria-label": title },
+      h("div", { class: "rx-dc-top" }, h("h3", null, title), h("button", { class: "rx-dc-x", type: "button", "aria-label": "Close", onclick: close }, "✕")), body));
+  document.addEventListener("keydown", onKey, true);
+  document.body.append(bg);
+  return close;
+}
+
+/** The playlists window: browse, reorder, add notes, rename, delete, import and export. */
+export async function openPlaylists(selectId?: string) {
+  ensureStyle();
+  document.querySelector(".rx-dc-bg[data-rx-m=pl]")?.remove();
+  const body = h("div");
+  const close = modal("Playlists", body, "pl");
+  let st = await loadPlaylists();
+  let sel = selectId && st.lists.some((l) => l.id === selectId) ? selectId : st.lists[0]?.id ?? "";
+  const err = h("div", { class: "rx-dc-err", role: "alert" });
+  const run = async (op: D.PlaylistOp) => { err.textContent = ""; try { st = await playlistOp(op); draw(); } catch (e) { err.textContent = (e as Error).message || "Could not save."; } };
+
+  const fileIn = h("input", { type: "file", accept: "application/json,.json", style: { display: "none" } });
+  fileIn.addEventListener("change", async () => {
+    const f = fileIn.files?.[0];
+    fileIn.value = "";
+    if (!f) return;
+    try {
+      const text = await f.text();
+      const r = D.importPlaylists(await readKey(D.PLAYLISTS_KEY), text);
+      await chrome.storage.local.set({ [D.PLAYLISTS_KEY]: r.state });
+      st = r.state;
+      if (!sel) sel = st.lists[0]?.id ?? "";
+      draw();
+      toast(`Imported ${r.addedLists} playlist${r.addedLists === 1 ? "" : "s"} and ${r.addedItems} experience${r.addedItems === 1 ? "" : "s"}`);
+    } catch (e) { err.textContent = (e as Error).message || "Import failed."; }
+  });
+
+  function draw() {
+    const list = st.lists.find((l) => l.id === sel) ?? st.lists[0];
+    if (list) sel = list.id; else sel = "";
+    const chips = h("div", { class: "rx-dc-chips" }, st.lists.map((l) =>
+      h("button", { type: "button", class: l.id === sel ? "on" : "", onclick: () => { sel = l.id; draw(); } }, `${l.name} (${l.items.length})`)));
+    const newIn = h("input", { class: "rx-dc-in", type: "text", maxlength: D.MAX_NAME, placeholder: "New playlist name", "aria-label": "New playlist name" });
+    const make = () => { const name = newIn.value.trim(); if (!name) { err.textContent = "Give the playlist a name"; return; } void run({ type: "create", name }).then(() => { sel = st.lists.find((l) => l.name.toLowerCase() === name.toLowerCase())?.id ?? sel; draw(); }); };
+    newIn.addEventListener("keydown", (e) => { if (e.key === "Enter") make(); });
+    const tools = h("div", { class: "rx-dc-row", style: { flexWrap: "wrap" } },
+      newIn, h("button", { class: "rx-dc-btn primary", type: "button", onclick: make }, "New playlist"),
+      h("button", { class: "rx-dc-btn", type: "button", onclick: () => fileIn.click() }, "Import JSON"),
+      h("button", { class: "rx-dc-btn", type: "button", disabled: st.lists.length ? null : "", onclick: () => { downloadText("roxtra-playlists.json", D.exportPlaylists(st), "application/json"); toast("Playlists exported"); } }, "Export JSON"));
+
+    const parts: Node[] = [chips];
+    if (list) {
+      const rename = h("button", { class: "rx-dc-btn", type: "button", onclick: () => { const n = prompt("Rename playlist", list.name); if (n != null) void run({ type: "rename", id: list.id, name: n }); } }, "Rename");
+      const del = h("button", { class: "rx-dc-btn danger", type: "button", onclick: () => { if (confirm(`Delete the playlist "${list.name}" (${list.items.length} experiences)? This cannot be undone.`)) void run({ type: "delete", id: list.id }); } }, "Delete playlist");
+      parts.push(h("div", { class: "rx-dc-row", style: { marginTop: "0" } }, h("strong", { style: { flex: "1", alignSelf: "center" } }, list.name), rename, del));
+      if (!list.items.length) parts.push(h("div", { class: "rx-dc-msg" }, "Empty. Use the + on a Charts card or the Add to playlist button on a game page."));
+      const imgs = new Map<number, HTMLImageElement>();
+      list.items.forEach((it, i) => {
+        const img = h("img", { alt: "", loading: "lazy" });
+        imgs.set(it.universeId, img);
+        const note = h("input", { class: "rx-dc-in", type: "text", maxlength: D.MAX_NOTE, value: it.note, placeholder: "Add a note", "aria-label": `Note for ${it.name}` });
+        note.addEventListener("change", () => void run({ type: "note", id: list.id, universeId: it.universeId, note: note.value }));
+        const b = (label: string, title: string, fn: () => void, disabled = false) => h("button", { type: "button", title, "aria-label": title, disabled: disabled ? "" : null, onclick: fn }, label);
+        parts.push(h("div", { class: "rx-dc-li", "data-u": it.universeId },
+          img,
+          h("div", { class: "tx" }, h("a", { href: `https://www.roblox.com/games/${it.rootPlaceId}`, title: it.name }, it.name || `Experience ${it.universeId}`), note),
+          h("div", { class: "ops" },
+            b("↑", "Move up", () => void run({ type: "move", id: list.id, universeId: it.universeId, to: i - 1 }), i === 0),
+            b("↓", "Move down", () => void run({ type: "move", id: list.id, universeId: it.universeId, to: i + 1 }), i === list.items.length - 1),
+            b("✕", "Remove from playlist", () => void run({ type: "remove", id: list.id, universeId: it.universeId })))));
+      });
+      void gameIcons(list.items.map((i) => i.universeId)).then((m) => { for (const [u, src] of m) imgs.get(u)?.setAttribute("src", src); });
+    } else parts.push(h("div", { class: "rx-dc-msg" }, "No playlists yet. Make one below, or import a file."));
+    body.replaceChildren(...parts, tools, err, fileIn);
+  }
+  draw();
+  return close;
+}

@@ -1,0 +1,222 @@
+// Power Search e2e, logged out, against the real www.roblox.com public pages and public APIs (users, experiences, items,
+// communities). Only read-only requests are made. Section "mock" stubs 429s and local storage. Needs RX_OUT build with powersearch.
+import { chromium } from "playwright";
+import path from "node:path"; import fs from "node:fs"; import os from "node:os";
+const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
+const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
+const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "rx-ps-")), {
+  channel: "chromium", headless: true, viewport: { width: 1280, height: 860 },
+  args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
+await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: "https://www.roblox.com" });
+const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${x}`); };
+const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
+const setSettings = (patch) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, patch);
+const getKey = (k) => sw.evaluate(async (key) => (await chrome.storage.local.get(key))[key], k);
+const setKey = (k, v) => sw.evaluate(async ([key, val]) => { await chrome.storage.local.set({ [key]: val }); }, [k, v]);
+const SRC = (u) => /usernames\/users/.test(u) ? "exact" : /verticalType=user/.test(u) ? "users" : /verticalType=game/.test(u) ? "games" : /search\/items\/details/.test(u) ? "items" : /groups\.roblox\.com\/v1\/groups\/search/.test(u) ? "groups" : null;
+const reqs = []; const writes = [];
+try {
+  const page = await ctx.newPage(); const errs = [];
+  page.on("pageerror", (e) => errs.push(e.message));
+  page.on("request", (r) => {
+    const s = SRC(r.url()); if (s) reqs.push({ s, t: Date.now(), m: r.method(), u: r.url() });
+    if (/roblox\.com/.test(r.url()) && !["GET", "POST", "OPTIONS", "HEAD"].includes(r.method())) writes.push(r.method() + " " + r.url());
+  });
+  const countSince = (from) => reqs.slice(from).reduce((a, r) => (a[r.s] = (a[r.s] ?? 0) + 1, a), {});
+  const shot = (n) => page.screenshot({ path: path.join(OUT, `powersearch-${n}.png`) });
+  const rows = () => page.$$eval("#rx-ps-list [role=option]", (els) => els.map((e) => ({ id: e.id, sel: e.getAttribute("aria-selected"), t: e.querySelector(".rx-ps-t")?.textContent ?? "", s: e.querySelector(".rx-ps-s")?.textContent ?? "", img: !!e.querySelector("img") })));
+  const headers = () => page.$$eval("#rx-ps-list .rx-ps-hd span", (els) => els.map((e) => e.textContent));
+  const waitRows = (fn, ms = 20000) => page.waitForFunction(fn, null, { timeout: ms });
+
+  // ── idle cost ───────────────────────────────────────────────────────────────
+  await page.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" });
+  await page.waitForSelector("#rx-ps-btn", { timeout: 15000 });
+  await page.waitForTimeout(1200);
+  check("header button mounted, right of Roblox's search box", await page.evaluate(() => document.querySelector("#rx-ps-btn")?.previousElementSibling?.classList.contains("navbar-search") === true));
+  check("idle: no dialog, no dialog stylesheet, no search request", await page.locator(".rx-ps-ov").count() === 0 && await page.locator("#rx-ps-css").count() === 0 && reqs.length === 0);
+  check("idle: the button has an accessible name and the shortcut hint", /Power Search/.test(await page.getAttribute("#rx-ps-btn", "aria-label") ?? "") && /Ctrl\+K/.test(await page.getAttribute("#rx-ps-btn", "title") ?? ""));
+
+  // typing in a page input never opens it (plain keys)
+  await page.focus("#navbar-search-input").catch(() => {});
+  await page.keyboard.type("k/>@");
+  check("plain keys typed in Roblox's own search box do not open Power Search", await page.locator(".rx-ps-ov:not([hidden])").count() === 0);
+  await page.fill("#navbar-search-input", "").catch(() => {});
+  await page.evaluate(() => document.activeElement?.blur());
+
+  // ── open, empty state ───────────────────────────────────────────────────────
+  await page.keyboard.press("Control+K");
+  await page.waitForSelector(".rx-ps-ov:not([hidden]) .rx-ps-in", { timeout: 5000 });
+  const dlg = await page.$eval(".rx-ps-box", (e) => ({ role: e.getAttribute("role"), modal: e.getAttribute("aria-modal"), label: e.getAttribute("aria-label") }));
+  check("role=dialog, aria-modal, labelled", dlg.role === "dialog" && dlg.modal === "true" && !!dlg.label);
+  check("input focused, combobox wired to the listbox", await page.evaluate(() => { const i = document.querySelector(".rx-ps-in"); return document.activeElement === i && i.getAttribute("role") === "combobox" && i.getAttribute("aria-controls") === "rx-ps-list" && document.getElementById("rx-ps-list").getAttribute("role") === "listbox"; }));
+  check("opening made no search request", reqs.length === 0);
+  await page.waitForTimeout(300); await shot("0-empty");
+  await page.keyboard.press("Escape");
+  check("Esc closes", await page.locator(".rx-ps-ov:not([hidden])").count() === 0);
+  await page.focus("#navbar-search-input"); await page.keyboard.press("Control+K"); await page.keyboard.press("Escape");
+  check("Esc gives focus back to the box you were in", await page.evaluate(() => document.activeElement?.id === "navbar-search-input"));
+  await page.evaluate(() => document.activeElement?.blur());
+
+  // ── users: exact lookup first, one request per source ───────────────────────
+  await page.keyboard.press("Control+K");
+  let from = reqs.length;
+  await page.keyboard.type("builderman", { delay: 35 });
+  await waitRows(() => ["Users", "Experiences", "Marketplace", "Communities"].every((g) => [...document.querySelectorAll("#rx-ps-list .rx-ps-hd span")].some((e) => e.textContent === g)), 45000);
+  await page.waitForTimeout(1500); // thumbnails
+  let c = countSince(from);
+  check("typing fast sent each source exactly once (debounced)", c.exact === 1 && c.users === 1 && c.games === 1 && c.items === 1 && c.groups === 1, JSON.stringify(c));
+  check("the exact lookup is the only POST", reqs.slice(from).filter((r) => r.m === "POST").length === 1);
+  let r = await rows(), hd = await headers();
+  check("exact user is the first row of the first group (Users)", hd[0] === "Users" && /^builderman/i.test(r[0].t) && /exact match/.test(r[0].s), JSON.stringify(r[0]));
+  check("results grouped: users, experiences, marketplace, communities all present", ["Users", "Experiences", "Marketplace", "Communities"].every((x) => hd.includes(x)), hd.join("|"));
+  check("first row selected, aria-activedescendant points at it", r[0].sel === "true" && await page.getAttribute(".rx-ps-in", "aria-activedescendant") === r[0].id);
+  check("item rows carry creator and price text", r.some((x) => /R\$|Free|Off sale|Limited/.test(x.s)));
+  check("thumbnails painted", r.filter((x) => x.img).length >= 3, `${r.filter((x) => x.img).length}/${r.length}`);
+  await shot("1-builderman");
+
+  // keyboard: arrows, wrap, Tab between groups
+  await page.keyboard.press("ArrowDown"); r = await rows();
+  check("ArrowDown moves the selection and aria-activedescendant", r[1].sel === "true" && r[0].sel === "false" && await page.getAttribute(".rx-ps-in", "aria-activedescendant") === r[1].id);
+  await page.keyboard.press("ArrowUp"); await page.keyboard.press("ArrowUp"); r = await rows();
+  check("ArrowUp from the top wraps to the last row", r.at(-1).sel === "true");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Tab"); r = await rows();
+  const firstOfGroup2 = await page.$$eval("#rx-ps-list [role=group]", (gs) => gs[1].querySelector("[role=option]").id);
+  check("Tab jumps to the first row of the next group", r.find((x) => x.sel === "true")?.id === firstOfGroup2);
+  await page.keyboard.press("Shift+Tab"); r = await rows();
+  check("Shift+Tab goes back to the first group", r[0].sel === "true");
+  check("Tab never leaves the dialog", await page.evaluate(() => document.activeElement === document.querySelector(".rx-ps-in")));
+  await page.keyboard.press("Tab"); await shot("2-second-group");
+
+  // copy id / copy link
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Alt+C");
+  check("Alt+C copies the user id", (await page.evaluate(() => navigator.clipboard.readText())) === "156");
+  check("copy confirmation announced", /Copied id/.test(await page.textContent(".rx-ps-status")));
+  await page.keyboard.press("Alt+L");
+  check("Alt+L copies the full link", (await page.evaluate(() => navigator.clipboard.readText())) === "https://www.roblox.com/users/156/profile");
+
+  // Ctrl+Enter opens in a new tab and leaves the window open
+  const popup = ctx.waitForEvent("page", { timeout: 15000 });
+  await page.keyboard.press("Control+Enter");
+  const tab = await popup; await tab.waitForLoadState("domcontentloaded").catch(() => {});
+  check("Ctrl+Enter opens the user's profile in a new tab", /\/users\/156\/profile/.test(tab.url()), tab.url());
+  check("window stays open after opening a tab", await page.locator(".rx-ps-ov:not([hidden])").count() === 1);
+  await tab.close();
+
+  // Enter opens in the same tab, and the search is remembered
+  await page.bringToFront();
+  await Promise.all([page.waitForURL(/\/users\/156\/profile/, { timeout: 30000 }), page.keyboard.press("Enter")]);
+  check("Enter opens the selected user in this tab", /\/users\/156\/profile/.test(page.url()));
+  const hist = await getKey("roxtra.searchHistory");
+  check("search saved to local history", hist?.[0]?.q === "builderman");
+
+  // ── experiences, items, communities by prefix ───────────────────────────────
+  await page.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" });
+  await page.waitForSelector("#rx-ps-btn", { timeout: 15000 });
+  await page.click("#rx-ps-btn");
+  check("the header button opens it", await page.locator(".rx-ps-ov:not([hidden])").count() === 1);
+  // empty state shows the remembered search
+  await waitRows(() => document.querySelectorAll("#rx-ps-list [role=option]").length >= 1);
+  r = await rows(); check("empty state lists recent searches", (await headers())[0] === "Recent searches" && r[0].t === "builderman");
+  await shot("3-recent");
+  from = reqs.length;
+  await page.keyboard.type("#adopt me", { delay: 30 });
+  await waitRows(() => /Experiences/.test(document.querySelector("#rx-ps-list")?.textContent ?? "") && document.querySelectorAll("#rx-ps-list [role=option]").length >= 3);
+  await page.waitForTimeout(1500);
+  c = countSince(from); r = await rows(); hd = await headers();
+  check("# searches experiences only (one request)", JSON.stringify(c) === '{"games":1}' && hd.length === 1 && hd[0] === "Experiences", JSON.stringify(c) + hd);
+  check("experience rows show players, likes, creator", /playing/.test(r[0].s) && /liked/.test(r[0].s), r[0].s);
+  const mode = await page.textContent(".rx-ps-mode"); check("mode chip shows Experiences", mode === "Experiences");
+  await shot("4-experiences");
+
+  await page.fill(".rx-ps-in", ""); await page.keyboard.type("$dominus", { delay: 30 });
+  from = reqs.length;
+  await waitRows(() => /Marketplace/.test(document.querySelector("#rx-ps-list")?.textContent ?? "") && document.querySelectorAll("#rx-ps-list [role=option]").length >= 3, 40000);
+  await page.waitForTimeout(1200);
+  r = await rows(); hd = await headers();
+  check("$ searches marketplace items", hd[0] === "Marketplace" && r.some((x) => /Dominus/i.test(x.t)), r.slice(0, 3).map((x) => x.t).join("|"));
+  check("item request count for this query is at most one", (countSince(from).items ?? 0) <= 1, JSON.stringify(countSince(from)));
+  await shot("5-items");
+
+  await page.fill(".rx-ps-in", ""); await page.keyboard.type("&pinewood", { delay: 30 });
+  await waitRows(() => /Communities/.test(document.querySelector("#rx-ps-list")?.textContent ?? "") && document.querySelectorAll("#rx-ps-list [role=option]").length >= 2);
+  r = await rows(); check("& searches communities with member counts", /members/.test(r[0].s) && /pinewood/i.test(r[0].t), r[0].t + " | " + r[0].s);
+
+  // ── local: pages, id chooser, link paste ────────────────────────────────────
+  await page.fill(".rx-ps-in", ""); from = reqs.length; await page.keyboard.type(">trad", { delay: 20 });
+  await page.waitForTimeout(600);
+  r = await rows();
+  check("> lists pages and commands, no request", (await headers())[0] === "Pages" && r[0].t === "Trades" && reqs.length === from, r[0]?.t);
+  await page.fill(".rx-ps-in", ""); await page.keyboard.type("156", { delay: 20 });
+  await page.waitForTimeout(500);
+  hd = await headers(); r = await rows();
+  check("a pasted number offers Open by ID first", hd[0] === "Open by ID" && r.slice(0, 5).map((x) => x.t).join("|") === "Open user 156|Open experience 156|Open item 156|Open bundle 156|Open community 156", r.slice(0, 5).map((x) => x.t).join("|"));
+  await page.fill(".rx-ps-in", ""); from = reqs.length; await page.keyboard.insertText("https://www.roblox.com/games/920587237/Adopt-Me");
+  await page.waitForTimeout(700);
+  r = await rows(); check("a pasted roblox.com link needs no request", countSince(from).games === undefined && r[0].t === "Open experience 920587237", r[0]?.t);
+  await shot("6-id");
+
+  // ── quick actions on the page level: no state-changing request anywhere ─────
+  check("no request other than GET/POST/OPTIONS was made", writes.length === 0, writes.join(","));
+  check("no page errors", errs.length === 0, errs.join(" | "));
+
+  // ── mock: 429 handling, history off, bookmarks and recently viewed ──────────
+  await page.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" });
+  await page.waitForSelector("#rx-ps-btn", { timeout: 15000 });
+  await setKey("roxtra.recentItems", { anon: [{ id: 21070012, type: "Asset", name: "Dominus Empyreus", price: 1, at: 5 }] });
+  await setKey("roxtra.gameBookmarks", { version: 1, categories: [], bookmarks: { 10: { universeId: 10, rootPlaceId: 920587237, name: "Adopt Me! (mine)", categoryIds: [], addedAt: 9 } } });
+  let limited = 0;
+  await page.route(/omni-search/, (route) => { limited++; route.fulfill({ status: 429, headers: { "retry-after": "20", "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true" }, body: "{}" }); });
+  await page.keyboard.press("Control+K");
+  await page.keyboard.type("zzqq adopt", { delay: 25 });
+  await page.waitForFunction(() => /rate-limiting/.test(document.querySelector(".rx-ps-status")?.textContent ?? ""), null, { timeout: 15000 });
+  check("429 shows the quiet slow-down note", true);
+  check("the status note is a polite live region", await page.getAttribute(".rx-ps-status", "role") === "status");
+  const before = limited; await page.keyboard.type("x", { delay: 25 }); await page.waitForTimeout(1200);
+  check("after a 429 that source is not asked again during the cool-down (no retry storm)", limited === before && limited === 2, `omni calls ${limited}`);
+  await shot("7-429");
+  await page.unroute(/omni-search/);
+  await page.fill(".rx-ps-in", ""); await page.keyboard.type("adopt", { delay: 25 });
+  await page.waitForTimeout(500);
+  hd = await headers();
+  check("bookmarked experience matches locally even when Roblox search is limited", hd.includes("Bookmarked experiences") && (await rows()).some((x) => /Adopt Me! \(mine\)/.test(x.t)));
+  await page.fill(".rx-ps-in", ""); await page.keyboard.type("domin", { delay: 25 });
+  await page.waitForTimeout(500);
+  check("recently viewed item matches locally", (await headers()).includes("Recently viewed") && (await rows()).some((x) => /Dominus Empyreus/.test(x.t)));
+  await page.keyboard.press("Escape");
+
+  // history: clearable through the command, and off switch stops saving
+  await page.keyboard.press("Control+K"); await page.keyboard.type(">clear", { delay: 20 }); await page.waitForTimeout(400);
+  await page.keyboard.press("Enter"); await page.waitForTimeout(500);
+  check("> clear empties the history", ((await getKey("roxtra.searchHistory")) ?? []).length === 0);
+  await page.keyboard.press("Escape");
+  await setSettings({ "search.history": false }); await page.waitForTimeout(400);
+  await page.keyboard.press("Control+K"); await page.keyboard.type("&nosave", { delay: 20 }); await page.waitForTimeout(300);
+  // use a local page result so no network is needed
+  await page.fill(".rx-ps-in", ">robux"); await page.waitForTimeout(300);
+  await page.evaluate(() => { document.querySelectorAll(".rx-ps-row")[0]; });
+  await page.bringToFront(); // the earlier Ctrl+Enter left its tab in front; browsers block new tabs from a background tab
+  const popup2 = ctx.waitForEvent("page", { timeout: 15000 }); await page.keyboard.press("Control+Enter"); const t2 = await popup2; await t2.close();
+  check("history off: nothing saved", ((await getKey("roxtra.searchHistory")) ?? []).length === 0);
+  await page.keyboard.press("Escape");
+
+  // shortcut setting: disabled / changed
+  await setSettings({ "search.history": true, "search.shortcut": "alt+k" }); await page.waitForTimeout(400);
+  await page.keyboard.press("Control+K"); await page.waitForTimeout(300);
+  check("shortcut changed: Ctrl+K no longer opens it", await page.locator(".rx-ps-ov:not([hidden])").count() === 0);
+  await page.keyboard.press("Alt+K"); await page.waitForTimeout(300);
+  check("shortcut changed: Alt+K opens it", await page.locator(".rx-ps-ov:not([hidden])").count() === 1);
+  await page.keyboard.press("Escape");
+  await setSettings({ "search.shortcut": "off" }); await page.waitForTimeout(400);
+  await page.keyboard.press("Alt+K"); await page.keyboard.press("Control+K"); await page.waitForTimeout(300);
+  check("shortcut off: neither opens it, the button still does", await page.locator(".rx-ps-ov:not([hidden])").count() === 0);
+  await page.click("#rx-ps-btn"); check("button works with shortcut off", await page.locator(".rx-ps-ov:not([hidden])").count() === 1);
+  await page.keyboard.press("Escape");
+  await setSettings({ "search.enabled": false }); await page.waitForTimeout(500);
+  check("feature off: the header button is removed", await page.locator("#rx-ps-btn").count() === 0);
+  await setSettings({ "search.enabled": true, "search.shortcut": "ctrl+k" });
+} catch (e) { console.log("FAIL  exception", e?.message ?? e); results.push(false); }
+await ctx.close();
+console.log(`\n${results.filter(Boolean).length}/${results.length} passed`);
+process.exit(results.every(Boolean) ? 0 : 1);

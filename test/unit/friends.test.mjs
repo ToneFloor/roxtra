@@ -107,4 +107,36 @@ const noSleep = () => { const log = []; return { log, sleep: async (ms) => { log
   assert.deepEqual(seen, [1, 2]); assert.deepEqual(r.skipped, [3]); assert.deepEqual(r.failed.map((f) => f.status), [500, 401]);
 }
 { const r = await m.runBulkUnfriend([], async () => { throw new Error("never"); }); assert.deepEqual(r, { done: [], failed: [], skipped: [] }); }
+// ── categories by tag ──
+{
+  const idx = new Map([[1, ["verified", "mutual"]], [2, ["staff", "verified"]], [3, ["star"]], [4, ["plus", "cat:f"]], [5, ["banned", "staff"]], [6, ["cat:f"]]]);
+  const L = [1, 2, 3, 4, 5, 6, 7].map((id) => ({ id }));
+  const sid = (l) => l.map((x) => x.id);
+  assert.deepEqual(sid(m.filterByTag(L, idx, "verified")), [1, 2]);
+  assert.deepEqual(sid(m.filterByTag(L, idx, "cat:f")), [4, 6]);
+  assert.deepEqual(sid(m.filterByTag(L, idx, "nonsense")), [], "unknown tag matches nobody");
+  assert.equal(m.filterByTag(L, idx, "all"), L, "all returns the list untouched");
+  assert.deepEqual(m.countTags(L, idx), { verified: 2, mutual: 1, staff: 2, star: 1, plus: 1, "cat:f": 2, banned: 1 }, "multi-tag people count under each tag, untagged under none");
+  assert.deepEqual(m.countTags(L, new Map([[1, ["staff", "staff"]]])), { staff: 1 }, "duplicate keys count once");
+  // priority
+  assert.deepEqual([["staff"], ["star"], ["verified"], ["plus"], [], undefined, ["banned"], ["banned", "staff"], ["verified", "staff"]].map(m.priorityRank), [0, 1, 2, 3, 4, 5, 6, 6, 0]);
+  const rq2 = m.normalizeRequests([
+    { id: 1, name: "plain", friendRequest: { sentAt: "2026-01-05T00:00:00Z" } },
+    { id: 2, name: "ver", friendRequest: { sentAt: "2026-01-01T00:00:00Z" } },
+    { id: 3, name: "stf", friendRequest: { sentAt: "2026-01-02T00:00:00Z" } },
+    { id: 4, name: "star", friendRequest: { sentAt: "2026-01-03T00:00:00Z" } },
+    { id: 5, name: "ver2", friendRequest: { sentAt: "2026-01-04T00:00:00Z" } },
+    { id: 6, name: "ban", friendRequest: { sentAt: "2026-01-06T00:00:00Z" } }]);
+  const tg = new Map([[2, ["verified"]], [3, ["staff"]], [4, ["star"]], [5, ["verified"]], [6, ["banned", "verified"]]]);
+  const rank = (id) => m.priorityRank(tg.get(id));
+  assert.deepEqual(sid(m.sortRequests(rq2, "priority", rank)), [3, 4, 5, 2, 1, 6], "staff, star, verified (newest first within), rest, banned last");
+  assert.deepEqual(sid(m.sortRequests(rq2, "priority")), sid(m.sortRequests(rq2, "newest")), "priority without a rank = newest, no crash");
+  assert.deepEqual(sid(m.sortRequests(rq2, "newest")), [6, 1, 5, 4, 3, 2], "existing sorts unchanged");
+  // grouping
+  const g = m.groupByTag(L, idx, ["staff", "star", "verified", "cat:f"]);
+  assert.deepEqual(g.map((s) => [s.key, sid(s.items)]), [["staff", [2, 5]], ["star", [3]], ["verified", [1]], ["cat:f", [4, 6]], ["other", [7]]], "each person once, under the first matching section");
+  assert.equal(g.flatMap((s) => s.items).length, L.length, "nobody lost or duplicated");
+  assert.deepEqual(m.groupByTag([], idx, ["staff"]), []);
+  assert.deepEqual(m.groupByTag(L.slice(6), idx, ["staff"]).map((s) => s.key), ["other"], "empty sections omitted");
+}
 console.log("friends.test ok");
