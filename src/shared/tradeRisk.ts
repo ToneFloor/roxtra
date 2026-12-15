@@ -12,9 +12,6 @@ import { sidesOf, type TradeDetail } from "./trade";
 
 export type RiskLevel = "No Risk" | "Low Risk" | "Medium Risk" | "High Risk" | "Insane Risk";
 export const RISK_LEVELS: RiskLevel[] = ["No Risk", "Low Risk", "Medium Risk", "High Risk", "Insane Risk"];
-export const RISK_COLORS: Record<RiskLevel, string> = {
-  "No Risk": "#00b06f", "Low Risk": "#ffdd15", "Medium Risk": "#ff9100", "High Risk": "#d43f3a", "Insane Risk": "#5a0000",
-};
 export const riskRank = (l: RiskLevel) => RISK_LEVELS.indexOf(l);
 /** Score thresholds (RoValra): >=0.5 insane, >=0.35 high, >=0.15 medium, >=0.05 low. */
 export function levelOf(score: number): RiskLevel {

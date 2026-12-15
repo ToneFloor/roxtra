@@ -53,7 +53,12 @@ async function main() {
   host.append(pill, ov);
 
   const openOv = () => { ov.hidden = false; pill.hidden = true; void show(); };
-  const closeOv = () => { seq++; handle?.destroy(); handle = null; stage.replaceChildren(); note.textContent = ""; ov.hidden = true; pill.hidden = false; };
+  // The overlay fades out through its [hidden] transition (CSS); the viewer is torn down after it, so the fade shows the 3D view and not an empty card. A reopen in between (seq moved on) keeps its own stage.
+  const closeOv = () => {
+    const my = ++seq, old = handle; handle = null;
+    ov.hidden = true; pill.hidden = false;
+    setTimeout(() => { old?.destroy(); if (my === seq) { stage.replaceChildren(); note.textContent = ""; } }, 200);
+  };
   const message = (text: string, retry?: () => void) => {
     handle?.destroy(); handle = null;
     stage.replaceChildren(h("div", { class: "rx-i3d-msg" }, text, retry ? h("button", { class: "rx-i3d-btn", type: "button", onclick: retry }, "Try again") : null));

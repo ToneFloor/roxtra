@@ -297,6 +297,7 @@ try {
   check("confirm box lists the exact change; still no POST", /Who can join me in experiences: Friends . No one/.test(conf) && posts.length === 0, conf);
   await page.screenshot({ path: path.join(OUT, "home-privacy-confirm.png") });
   await page.click("[data-rx=privacy] .rx-hm-confirm button:has-text('Cancel')");
+  await page.waitForSelector(".rx-hm-confirm", { state: "detached", timeout: 3000 }); // the box fades out before it is removed
   check("Cancel sends nothing", posts.length === 0 && (await page.locator(".rx-hm-confirm").count()) === 0);
   await page.click("[data-rx=privacy] .rx-hm-opts button:has-text('No one')");
   await page.click("[data-rx=privacy] .rx-hm-confirm button:has-text('Change my Roblox setting')");

@@ -226,7 +226,8 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
     const count = h("span", { class: k("gc") }, String(gopts.length));
     toggle.append(svg(name, k("gi")), h("span", null, name), count, svg("chev", k("chev")));
     const reset = h("button", { type: "button", class: btnCls("gres"), "aria-label": `Reset the ${name} group to its defaults`, title: "Put every setting in this group back to its default" }, "Reset group") as HTMLButtonElement;
-    const body = h("div", { class: k("gbody"), id: "gb-" + sid });
+    const inner = h("div", { class: k("gin") }); // the one grid item of the body: the open/close animation (grid-template-rows 0fr to 1fr) clips it
+    const body = h("div", { class: k("gbody"), id: "gb-" + sid }, inner);
     const section = h("section", { class: (embedded ? "setting-section " : "") + k("grp"), id: (embedded ? P : "") + sid, "data-group": name }, h("div", { class: k("gh") }, h("h2", { class: embedded ? "text-title-large" : "" }, toggle), reset), body);
     let navA: HTMLAnchorElement | null = null, navCount: HTMLElement | null = null;
     if (nav) {
@@ -236,7 +237,7 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
     const g: Grp = { name, section, toggle, body, count, reset, nav: navA, navCount, rows: [] };
     for (const { opt, depth } of orderGroup(gopts)) {
       const r = buildRow(opt, depth, g);
-      g.rows.push(r); rows.set(opt.id, r); body.append(r.el);
+      g.rows.push(r); rows.set(opt.id, r); inner.append(r.el);
     }
     toggle.addEventListener("click", () => {
       const open = toggle.getAttribute("aria-expanded") !== "true";

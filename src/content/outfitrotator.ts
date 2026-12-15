@@ -6,11 +6,11 @@
 //    and a stopped / never-started rotator has no timer at all;
 //  - it never wears for a different logged-in user than the one who pressed Start.
 import { loadSettings, watchSettings } from "../shared/settingsCore";
-import { h, injectStyle } from "../shared/dom";
-import { viewerId } from "../shared/session";
+import { closeAnimated, h, injectStyle } from "../shared/dom";
+import { freshViewerId, viewerId } from "../shared/session";
 import { planOutfit, wearPlanned } from "../shared/avatarwear";
 import { readRotator, updateRotator, watchRotator } from "../shared/avatarstore";
-import { ROTATOR_CLAIM_WAIT_MS, intervalLabel, isRotationActive, isRotationDue, nextRotationAt, pickNextOutfitId, rotatorDelayMs, type RotatorState } from "../shared/avatareditor";
+import { ROTATOR_CLAIM_WAIT_MS, intervalLabel, isRotationActive, isRotationDue, nextRotationAt, pickNextOutfitId, rotatorAccountCheck, rotatorDelayMs, type RotatorState } from "../shared/avatareditor";
 
 const CSS = `
 #rx-rot{position:fixed;left:16px;bottom:64px;z-index:10001;display:flex;gap:10px;align-items:center;max-width:min(370px,calc(100vw - 32px));padding:7px 8px 7px 14px;border-radius:var(--rx-pill);background:var(--rx-surface-0);color:var(--rx-text);border:1px solid var(--rx-pos);box-shadow:var(--rx-shadow-2);font:600 12px var(--rx-font);animation:rx-pop-in var(--rx-dur-2) var(--rx-ease) both}
@@ -28,7 +28,7 @@ let timer = 0, gen = 0;
 let badge: HTMLElement | null = null;
 
 function paint(s: RotatorState | null) {
-  if (!allowed || !s || !isRotationActive(s)) { badge?.remove(); badge = null; return; }
+  if (!allowed || !s || !isRotationActive(s)) { closeAnimated(badge, { remove: true }); badge = null; return; }
   const next = nextRotationAt(s);
   const text = h("span", { class: "rx-txt", "data-rx": "rot-badge-text", title: `Changes your avatar ${intervalLabel(s.intervalMinutes)}` }, h("b", null, "Outfit rotator running"), ` · next ${next ? clock(next) : "soon"}`,
     s.lastResult === "failed" ? " · last outfit skipped" : s.lastOutfitName ? ` · last: ${s.lastOutfitName}` : "");
@@ -56,7 +56,10 @@ async function rotateIfDue(): Promise<boolean> {
     if (mine.claim !== claim) return false; // another tab won, or Stop wiped it
     const next = isRotationActive(mine) ? pickNextOutfitId(mine) : null;
     const release = (restore: boolean) => updateRotator((o) => (o.claim === claim ? { claim: null, ...(restore ? { lastRotatedAt: cur.lastRotatedAt } : {}) } : {}));
-    if (next === null || !allowed || (await viewerId()) !== mine.userId) { await release(true); return false; }
+    // the account may have been switched since this tab loaded: ask Roblox now. A different account = stop for good, never wear for it
+    const who = next === null || !allowed ? "wait" : rotatorAccountCheck(mine.userId, await freshViewerId());
+    if (who === "stop") { await updateRotator({ enabled: false, claim: null }); return false; }
+    if (next === null || !allowed || who !== "go") { await release(true); return false; }
     let ok = false, name: string | null = null;
     try {
       const plan = await planOutfit(next); // reads only

@@ -207,6 +207,7 @@ try {
   check("clicking Regenerate only opens a confirm (no PATCH yet) that names the server and the consequence", regenCalls === 0 && /Mine|My Hangout/.test(await b.textContent(".rx-gs-confirm")) && /no longer join/.test(await b.textContent(".rx-gs-confirm")));
   await b.screenshot({ path: path.join(OUT, "gs-private-confirm.png") });
   await b.click(".rx-gs-confirm button:has-text('Cancel')");
+  await b.waitForSelector(".rx-gs-confirm", { state: "detached", timeout: 3000 }); // the confirm fades out before it is removed
   check("Cancel sends nothing", regenCalls === 0 && (await b.locator(".rx-gs-confirm").count()) === 0);
   await b.click(".rx-gs-ps[data-vip='501'] button[data-act=regen]");
   await b.click(".rx-gs-confirm button[data-act=regen-yes]");

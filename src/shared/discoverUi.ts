@@ -1,6 +1,6 @@
 // DOM pieces shared by the two discovery bundles (content/discover.ts on Charts/Discover, content/events.ts on game pages):
 // styles, local storage helpers, the "add to playlist" popover and the playlists window. Pure logic lives in ./discover.
-import { h, injectStyle } from "./dom";
+import { h, injectStyle, closeAnimated } from "./dom";
 import { rbx } from "./api";
 import * as D from "./discover";
 import { readMine, writeMine } from "./userData";
@@ -65,7 +65,7 @@ export function downloadText(filename: string, text: string, mime: string) {
 export function toast(text: string) {
   const el = h("div", { class: "rx-dc-toast", role: "status" }, text);
   document.body.append(el);
-  setTimeout(() => el.remove(), 3500);
+  setTimeout(() => closeAnimated(el, { remove: true }), 3500);
 }
 
 // ── game icons (batched, cached by rbx) ──────────────────────────────────────
@@ -92,7 +92,7 @@ export function popAt(anchor: HTMLElement, pop: HTMLElement) {
   pop.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left)) + "px";
   const below = r.bottom + 6;
   pop.style.top = (below + hgt > window.innerHeight - 8 ? Math.max(8, r.top - hgt - 6) : below) + "px";
-  const close = () => { pop.remove(); document.removeEventListener("keydown", onKey, true); document.removeEventListener("mousedown", onDown, true); };
+  const close = () => { closeAnimated(pop, { remove: true }); document.removeEventListener("keydown", onKey, true); document.removeEventListener("mousedown", onDown, true); };
   const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
   const onDown = (e: MouseEvent) => { if (!pop.contains(e.target as Node) && !anchor.contains(e.target as Node)) close(); };
   document.addEventListener("keydown", onKey, true);
@@ -144,7 +144,7 @@ export async function openAddToPlaylist(anchor: HTMLElement, game: GameRef, onCh
 }
 
 function modal(title: string, body: Node, marker = ""): () => void {
-  const close = () => { bg.remove(); document.removeEventListener("keydown", onKey, true); };
+  const close = () => { closeAnimated(bg, { remove: true, backdrop: true }); document.removeEventListener("keydown", onKey, true); };
   const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
   const bg = h("div", { class: "rx-dc-bg", "data-rx-m": marker || null, onclick: (e: Event) => { if (e.target === bg) close(); } },
     h("div", { class: "rx-dc-modal", role: "dialog", "aria-label": title },

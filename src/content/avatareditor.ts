@@ -9,7 +9,7 @@
 // State-changing parts (wear outfit, multi-equip, save / replace outfit, scales and exact colours) exist only when their setting is on,
 // and every one goes through a confirm card that lists exactly what will change and which requests will be sent.
 import { loadSettings } from "../shared/settingsCore";
-import { h, injectStyle } from "../shared/dom";
+import { h, injectStyle, closeAnimated } from "../shared/dom";
 import { getAuthedUserId, getCatalogDetails, getResaleData, rbx, thumb, type CatalogItem } from "../shared/api";
 import { errMsg, runSteps } from "../shared/avatarwear";
 import { readGameOutfits, readRotator, updateRotator, watchRotator, writeGameOutfits } from "../shared/avatarstore";
@@ -199,7 +199,7 @@ function buildConfirm(host: HTMLElement) {
       h("div", { class: "rx-hint" }, "Requests that will be sent, in order:"),
       h("ul", { class: "rx-req" }, ...c.steps.map((s) => h("li", null, `${s.method} ${s.url.replace("https://avatar.roblox.com", "")} (${s.label})`))),
       result, yes, no);
-    no.onclick = () => host.replaceChildren();
+    no.onclick = () => closeAnimated(card, { remove: true });
     yes.onclick = async () => {
       yes.setAttribute("disabled", ""); no.setAttribute("disabled", "");
       result.replaceChildren(h("div", { class: "rx-hint" }, "Sending…"));
@@ -1167,7 +1167,7 @@ loadSettings().then((s) => {
   pill.onclick = () => {
     pill.remove();
     let dispose: (() => void) | null = null;
-    const panel = h("div", { class: "rx-panel", "data-rx": "panel" }, h("h3", null, st.cfg.studio3d ? "Roxtra Avatar Studio" : "Roxtra avatar tools", h("button", { class: "rx-x", title: "Close", onclick: () => { dispose?.(); panel.remove(); root.append(pill); } }, "×")));
+    const panel = h("div", { class: "rx-panel", "data-rx": "panel" }, h("h3", null, st.cfg.studio3d ? "Roxtra Avatar Studio" : "Roxtra avatar tools", h("button", { class: "rx-x", title: "Close", onclick: () => { dispose?.(); closeAnimated(panel, { remove: true, done: () => root.append(pill) }); } }, "×")));
     root.append(panel);
     dispose = openPanel(panel);
   };

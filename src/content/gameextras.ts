@@ -8,7 +8,7 @@
 // Adapted from RoValra (GPL-3.0) content/features/games/about/botDetector.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Adapted from RoValra (GPL-3.0) content/features/games/friendsPlayed.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 import { loadSettings, type Settings } from "../shared/settingsCore";
-import { h, injectStyle, waitFor } from "../shared/dom";
+import { h, injectStyle, waitFor, closeAnimated } from "../shared/dom";
 import { rbx, getServers } from "../shared/api";
 import { viewerId } from "../shared/session";
 import { myKey, readMine, writeMine } from "../shared/userData";
@@ -108,7 +108,7 @@ function addToStrip(strip: HTMLElement, order: number, el: HTMLElement) {
 }
 
 function openModal(title: string, body: Node): () => void {
-  const close = () => { bg.remove(); document.removeEventListener("keydown", onKey); };
+  const close = () => { closeAnimated(bg, { remove: true, backdrop: true }); document.removeEventListener("keydown", onKey); };
   const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
   const x = h("button", { class: "rx-x", "aria-label": "Close", onclick: close }, "✕");
   const bg = h("div", { class: "rx-gx-bg", onmousedown: (e: Event) => { if (e.target === bg) close(); } },
@@ -285,7 +285,7 @@ async function setupBookmarks(strip: HTMLElement, ctx: Ctx) {
   });
 
   let pop: HTMLElement | null = null;
-  const closePop = () => { pop?.remove(); pop = null; document.removeEventListener("mousedown", outside, true); document.removeEventListener("keydown", esc, true); };
+  const closePop = () => { closeAnimated(pop, { remove: true }); pop = null; document.removeEventListener("mousedown", outside, true); document.removeEventListener("keydown", esc, true); };
   const outside = (e: Event) => { if (pop && !pop.contains(e.target as Node) && e.target !== saveBtn) closePop(); };
   const esc = (e: KeyboardEvent) => { if (e.key === "Escape") closePop(); };
 

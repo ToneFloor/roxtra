@@ -5,7 +5,7 @@
 // Lazy and polite: nothing is requested until the button is clicked; the first click loads ONE page (100 items) and later
 // pages only on "Load more" (hard cap MAX_PAGES). Reads only, except the optional per-item "Unfavorite" (setting, default off).
 import { loadSettings } from "../shared/settingsCore";
-import { h, injectStyle, waitFor } from "../shared/dom";
+import { h, injectStyle, waitFor, closeAnimated } from "../shared/dom";
 import { ApiError, getAuthedUserId, getCatalogDetails, rbx, thumb } from "../shared/api";
 import {
   DEFAULT_CATEGORY, canUnfavorite, canViewUrl, categoriesFor, filterRows, itemLink, mergeDetails, normaliseFavorites,
@@ -246,7 +246,7 @@ function openPanel(env: Env) {
 
   // ── shell ──
   const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
-  function close() { gen++; document.removeEventListener("keydown", onKey); root.remove(); }
+  function close() { gen++; document.removeEventListener("keydown", onKey); closeAnimated(root, { remove: true, backdrop: true }); }
   const root = h("div", { id: "rx-inv", onclick: (e: Event) => { if (e.target === root) close(); } },
     h("div", { class: "rx-panel", role: "dialog", "aria-label": "Roxtra inventory" },
       h("h3", null, env.title, h("button", { class: "rx-x", title: "Close (Esc)", onclick: close }, "×")),

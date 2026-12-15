@@ -3,7 +3,7 @@
 // depend on Roblox's own blocked-users markup. Nothing is requested until the user opens the panel; the only state-changing
 // call (unblock-user) happens after an explicit confirm that lists exactly who, one person at a time with a pause and 429 backoff.
 import { loadSettings, watchSettings } from "../shared/settingsCore";
-import { h, injectStyle } from "../shared/dom";
+import { h, injectStyle, closeAnimated } from "../shared/dom";
 import { deferToRoGold } from "../shared/coexist";
 import { getBlockedUsersPage, getUsersByIds, unblockUser } from "../shared/api";
 import { diffAfter, readBlockedList, resolveSelection, runBulkUnblock, type ItemStatus } from "../shared/unblock";
@@ -58,7 +58,7 @@ function open(host: HTMLElement, pill: HTMLElement) {
   let query = "";
   const body = h("div");
   const panel = h("div", { class: "rx-panel" },
-    h("h3", null, "Blocked users", h("button", { class: "rx-x", title: "Close", onclick: () => { if (busy) return; panel.remove(); host.append(pill); } }, "×")), body);
+    h("h3", null, "Blocked users", h("button", { class: "rx-x", title: "Close", onclick: () => { if (busy) return; closeAnimated(panel, { remove: true, done: () => host.append(pill) }); } }, "×")), body);
   host.append(panel);
 
   async function names(ids: number[]): Promise<Map<number, Person>> {

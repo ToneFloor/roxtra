@@ -37,6 +37,13 @@ export function viewerId(o: { trustNoUser?: boolean } = {}): Promise<number | nu
   });
 }
 
+/** Who Roblox says is signed in RIGHT NOW (never the memoised or cached answer; the account may have been switched since this tab loaded).
+ *  null when logged out or the lookup failed. One small request: only used before something acts on the account. */
+export async function freshViewerId(): Promise<number | null> {
+  try { return posId((await rbx<{ id: number }>("https://users.roblox.com/v1/users/authenticated", { fresh: true, retry429: false })).id); }
+  catch { return null; }
+}
+
 /** hasRobloxSubscription for the viewer (true/false); null when logged out or the lookup failed. One lookup per tab session. */
 export function hasPlus(uid?: number | null): Promise<boolean | null> {
   return memo("hasPlus", async () => {

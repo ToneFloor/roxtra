@@ -22,7 +22,7 @@ function release() {
 }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-type Opts = { method?: "GET" | "POST" | "PATCH"; body?: unknown; ttl?: number; /** false = fail fast on 429 (for tight rate limits) */ retry429?: boolean };
+type Opts = { method?: "GET" | "POST" | "PATCH"; body?: unknown; ttl?: number; /** false = fail fast on 429 (for tight rate limits) */ retry429?: boolean; /** true = never answer from the cache and never store the answer (a check that must see the live state) */ fresh?: boolean };
 
 export class ApiError extends Error {
   constructor(public status: number, msg: string, public retryAfter = 0, public body?: unknown) { super(msg); }
@@ -73,14 +73,14 @@ async function doFetch(url: string, o: Opts): Promise<unknown> {
 
 export function rbx<T>(url: string, o: Opts = {}): Promise<T> {
   const key = (o.method ?? "GET") + " " + url + (o.body ? JSON.stringify(o.body) : "");
-  const hit = cache.get(key);
+  const hit = o.fresh ? undefined : cache.get(key);
   if (hit && hit.exp > Date.now()) return Promise.resolve(hit.val as T);
-  const pending = inflight.get(key);
+  const pending = o.fresh ? undefined : inflight.get(key);
   if (pending) return pending as Promise<T>;
   const p = doFetch(url, o)
-    .then((v) => { cache.set(key, { exp: Date.now() + (o.ttl ?? 120_000), val: v }); return v as T; })
-    .finally(() => inflight.delete(key));
-  inflight.set(key, p);
+    .then((v) => { if (!o.fresh) cache.set(key, { exp: Date.now() + (o.ttl ?? 120_000), val: v }); return v as T; })
+    .finally(() => { if (inflight.get(key) === p) inflight.delete(key); });
+  if (!o.fresh) inflight.set(key, p);
   return p;
 }
 

@@ -52,6 +52,7 @@ try {
   check("sort by name ascending is alphabetical", JSON.stringify(names) === JSON.stringify(sortedNames), names.slice(0, 3).join("|"));
   await page.screenshot({ path: path.join(OUT, "groups-hidden.png") });
   await page.keyboard.press("Escape");
+  await page.waitForSelector(".rx-gx-back", { state: "detached", timeout: 3000 }); // the overlay fades out before it is removed
   check("Escape closes the overlay", !(await page.$(".rx-gx-back")));
 
   // ── A2. live: canvas hashing of real headshots works (CORS), then the member check pipeline on a real open group ──

@@ -23,9 +23,9 @@ const manifest = (target) => ({
   action: { default_title: "Roxtra settings", default_icon: { 16: "icons/16.png", 32: "icons/32.png" } },
   options_ui: { page: "options/options.html", open_in_tab: true },
   // the 3D viewer and the Power Search window are ES modules the content scripts import() on demand (shared/view3dLoader.ts, content/powersearch.ts)
-  web_accessible_resources: [{ resources: ["content/view3d.js", "content/powersearch-ui.js", "content/settings-ui.js"], matches: [SITE] }],
+  web_accessible_resources: [{ resources: ["content/view3d.js", "content/powersearch-ui.js", "content/settings-ui.js", "content/robuxconv-ui.js", "content/outfitrotator-ui.js"], matches: [SITE] }],
   content_scripts: [
-    // always-on: core = global + streamer (start), coreidle = peek + Power Search hook (idle); see src/content/core*.ts
+    // always-on: core = global + streamer (start), coreidle = peek + Power Search hook + lazy gate for robuxconv / outfit rotator (idle); see src/content/core*.ts
     { matches: [SITE], js: ["content/core.js"], run_at: "document_start" },
     { matches: [SITE], js: ["content/coreidle.js"], run_at: "document_idle" },
     { matches: [SITE], js: ["content/layout.js"], run_at: "document_start" },
@@ -54,13 +54,10 @@ const manifest = (target) => ({
     { matches: ["https://www.roblox.com/games/*"], js: ["content/events.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/games/*"], js: ["content/gamestore.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/my/avatar*"], js: ["content/avatareditor.js"], run_at: "document_idle" },
-    { matches: [SITE], js: ["content/outfitrotator.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/games/*"], js: ["content/outfitpergame.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/my/account*"], js: ["content/accountsettings.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/my/account*"], js: ["content/unblock.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/catalog/*", "https://www.roblox.com/bundles/*"], js: ["content/watch.js"], run_at: "document_idle" },
-    // Robux-to-money hover tip: every page, because the navbar balance is everywhere; does nothing (no listeners) while money.mode is off
-    { matches: [SITE], js: ["content/robuxconv.js"], run_at: "document_idle" },
   ],
   ...(target === "firefox"
     ? { background: { scripts: ["background.js"] }, browser_specific_settings: { gecko: { id: "roxtra@localhost", strict_min_version: "128.0" } } }
@@ -95,7 +92,6 @@ const entries = {
   "content/events": "src/content/events.ts",
   "content/gamestore": "src/content/gamestore.ts",
   "content/avatareditor": "src/content/avatareditor.ts",
-  "content/outfitrotator": "src/content/outfitrotator.ts",
   "content/outfitpergame": "src/content/outfitpergame.ts",
   "content/accountsettings": "src/content/accountsettings.ts",
   "content/unblock": "src/content/unblock.ts",
@@ -104,7 +100,6 @@ const entries = {
   "options/activity": "src/options/activity.ts",
   "options/accounts": "src/options/accounts.ts",
   "content/watch": "src/content/watch.ts",
-  "content/robuxconv": "src/content/robuxconv.ts",
   "content/playtime": "src/content/playtime.ts",
   background: "src/background/background.ts",
 };
@@ -132,7 +127,7 @@ for (const target of targets) {
 
   // 3D viewer: a separate ES module (not an iife) because content scripts load it with import(); see shared/view3dLoader.ts
   const ctx3d = await esbuild.context({
-    entryPoints: { "content/view3d": "src/content/view3d.ts", "content/powersearch-ui": "src/content/powersearchUi.ts", "content/settings-ui": "src/content/settingsPanel.ts" }, outdir: out, bundle: true, format: "esm", target: "es2022",
+    entryPoints: { "content/view3d": "src/content/view3d.ts", "content/powersearch-ui": "src/content/powersearchUi.ts", "content/settings-ui": "src/content/settingsPanel.ts", "content/robuxconv-ui": "src/content/robuxconv.ts", "content/outfitrotator-ui": "src/content/outfitrotator.ts" }, outdir: out, bundle: true, format: "esm", target: "es2022",
     minify: !watch, sourcemap: false, legalComments: "none", logLevel: "info",
   });
   if (watch) await ctx3d.watch(); else { await ctx3d.rebuild(); await ctx3d.dispose(); }

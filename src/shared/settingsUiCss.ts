@@ -5,7 +5,10 @@ export const EMBED_CSS_ID = "rxs-style";
 export const EMBED_CSS = `
 .rxs{display:block;width:100%;color:var(--rx-text)}
 .rxs *,.rxs *::before,.rxs *::after{box-sizing:border-box}
-.rxs [hidden]{display:none!important}
+.rxs [hidden]:not(.rxs-gbody){display:none!important}
+.rxs-gbody{display:grid;grid-template-rows:1fr;transition:grid-template-rows var(--rx-dur-3) var(--rx-ease),visibility 0s}
+.rxs-gin{min-height:0;overflow:hidden}
+.rxs-gbody[hidden]{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows var(--rx-dur-2) var(--rx-ease-out),visibility 0s linear var(--rx-dur-2)}
 .rxs h2{margin:0}
 .rxs-top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
 .rxs-top p{margin:4px 0 0;opacity:.7}

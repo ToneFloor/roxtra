@@ -29,7 +29,6 @@ const CSS = `
 #rx-pd h3{margin:0;font-size:14px;font-weight:700;color:var(--rx-text-strong)}
 #rx-pd .rx-tg{margin-left:auto;cursor:pointer;border:0;background:none;color:inherit;font-size:16px;line-height:1;opacity:.7;padding:0 4px}
 #rx-pd .rx-bd{margin-top:8px;display:flex;flex-direction:column;gap:8px;}
-#rx-pd.rx-min .rx-bd{display:none}
 #rx-pd .rx-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 #rx-pd .rx-chip{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:99px;background:var(--rx-surface-0);border:1px solid var(--rx-line);font-size:12px;font-weight:600;color:inherit;font-family:inherit;white-space:nowrap}
 #rx-pd button.rx-chip{cursor:pointer}
@@ -154,12 +153,12 @@ async function fill(body: HTMLElement, s: Settings, authed: number | null) {
       if (ins.friendsSince) kids.push(chip("Friends", `${spanLabel(ins.friendsSince, Date.now()) || "today"} (since ${fmtDate(ins.friendsSince)})`));
       if (ins.mutual.length) {
         const list = h("div", { class: "rx-list" }, ins.mutual.slice(0, 40).map((m) => h("a", { href: `/users/${m.id}/profile` }, m.name || `#${m.id}`)));
-        list.hidden = true;
+        const co = h("div", { class: "rx-co rx-shut" }, h("div", { class: "rx-co-in" }, list)); // collapsed by default, animates open
         const btn = h("button", { type: "button", class: "rx-chip", "aria-expanded": "false",
-          onclick: () => { list.hidden = !list.hidden; btn.setAttribute("aria-expanded", String(!list.hidden)); } },
+          onclick: () => { const shut = co.classList.toggle("rx-shut"); btn.setAttribute("aria-expanded", String(!shut)); } },
         `${ins.mutual.length} mutual friend${ins.mutual.length === 1 ? "" : "s"} ▾`);
         kids.push(btn);
-        facts.after(list);
+        facts.after(co);
       }
     }
     if (s["profileExtras.extras"] && ins.ageBand) kids.push(chip("Age", `${ins.ageBand} verified`));
@@ -217,7 +216,7 @@ async function main() {
   const min = !!(await store.get(KEY_MIN))[KEY_MIN];
   const body = h("div", { class: "rx-bd" });
   const tg = h("button", { type: "button", class: "rx-tg", "aria-label": "Collapse or expand", title: "Collapse or expand" }, min ? "▸" : "▾");
-  const card = h("section", { id: "rx-pd", class: min ? "rx-min" : "" }, h("div", { class: "rx-hd" }, h("h3", null, "Roxtra details"), tg), body);
+  const card = h("section", { id: "rx-pd", class: min ? "rx-min" : "" }, h("div", { class: "rx-hd" }, h("h3", null, "Roxtra details"), tg), h("div", { class: "rx-co" }, h("div", { class: "rx-co-in" }, body)));
   tg.addEventListener("click", () => {
     const now = card.classList.toggle("rx-min");
     tg.textContent = now ? "▸" : "▾";

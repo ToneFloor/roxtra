@@ -678,6 +678,14 @@ export function normalizeRotator(raw: unknown): RotatorState {
     lastResult: raw.lastResult === "worn" || raw.lastResult === "failed" ? raw.lastResult : null, claim: typeof raw.claim === "string" ? raw.claim : null,
   };
 }
+/** Right before a rotation wears anything, the rotator's owner is compared with the account Roblox reports RIGHT NOW (not the one the
+ *  tab loaded as: the account can be switched while a tab stays open). "go" = same account; "stop" = a different account is signed in
+ *  (the rotation is switched off, it must never touch another account's avatar); "wait" = the lookup failed, skip this round and keep the state. */
+export function rotatorAccountCheck(ownerId: number, signedIn: number | null): "go" | "stop" | "wait" {
+  if (!(ownerId > 0)) return "stop";
+  if (signedIn === null) return "wait";
+  return signedIn === ownerId ? "go" : "stop";
+}
 /** Running = switched on, for a known user, with enough outfits. Anything else never wears. */
 export const isRotationActive = (s: RotatorState): boolean => s.enabled && s.userId > 0 && s.outfitIds.length >= MIN_ROTATION_OUTFITS;
 export const nextRotationAt = (s: RotatorState): number | null => (isRotationActive(s) ? s.lastRotatedAt + s.intervalMinutes * 60_000 : null);

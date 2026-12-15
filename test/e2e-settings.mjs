@@ -165,6 +165,7 @@ try {
 
   // collapse persists
   await o2.getByRole("button", { name: /^Appearance/ }).click();
+  await o2.locator('.row[data-id="theme.amoled"]').waitFor({ state: "hidden", timeout: 3000 }); // the body animates shut, then turns visibility:hidden
   check("group collapses", await o2.locator('.row[data-id="theme.amoled"]').isHidden() && await o2.getByRole("button", { name: /^Appearance/ }).getAttribute("aria-expanded") === "false");
   await o2.reload(); await o2.waitForSelector("#shell.ready");
   check("collapsed state is remembered", await o2.locator('.row[data-id="theme.amoled"]').isHidden());

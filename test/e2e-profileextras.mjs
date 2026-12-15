@@ -69,8 +69,9 @@ try {
   check("joined date + age (3000d = 8y 2m)", /Joined/.test(facts) && /8y 2m/.test(facts), facts);
   check("age band chip", /Age\s*18\+ verified/.test(facts), facts);
   check("mutual chip count", /2 mutual friends/.test(facts), facts);
-  check("mutual list hidden until click", !(await page.$eval("#rx-pd .rx-list", (e) => e.offsetHeight > 0)));
+  check("mutual list hidden until click", await page.$eval("#rx-pd .rx-list", (e) => { const co = e.closest(".rx-co"); return co.offsetHeight === 0 && getComputedStyle(e).visibility === "hidden"; }));
   await page.click("#rx-pd button.rx-chip");
+  await page.waitForFunction(() => getComputedStyle(document.querySelector("#rx-pd .rx-list a")).visibility === "visible", null, { timeout: 3000 }); // the list slides open
   const mut = await page.$$eval("#rx-pd .rx-list a", (as) => as.map((a) => `${a.textContent}|${a.getAttribute("href")}`));
   check("mutual list shows names + profile links", mut.join(",") === "Amy A|/users/7/profile,bo|/users/8/profile", mut.join(","));
   const tog = await rowText("together"); const tl = await page.$eval("#rx-pd [data-rx=together] a", (a) => a.getAttribute("href"));
@@ -108,7 +109,8 @@ try {
 
   // 3. collapse persists
   await page.click("#rx-pd .rx-tg");
-  check("collapse hides body", await page.$eval("#rx-pd .rx-bd", (e) => getComputedStyle(e).display === "none"));
+  await page.waitForFunction(() => getComputedStyle(document.querySelector("#rx-pd .rx-bd")).visibility === "hidden", null, { timeout: 3000 }); // the body slides shut, then turns visibility:hidden
+  check("collapse hides body", await page.$eval("#rx-pd .rx-bd", (e) => getComputedStyle(e).visibility === "hidden" && e.closest(".rx-co").offsetHeight === 0));
   await page.reload({ waitUntil: "domcontentloaded" }); await page.waitForSelector("#rx-pd");
   check("collapsed state persists", await page.$eval("#rx-pd", (e) => e.classList.contains("rx-min")));
   await page.click("#rx-pd .rx-tg");

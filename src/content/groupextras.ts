@@ -4,7 +4,7 @@
 // the overlays fetch only after a click. Bulk leave is the only state-changing call: default OFF, exact-list confirm, one
 // request at a time with a delay and 429 backoff.
 import { loadSettings, type Settings } from "../shared/settingsCore";
-import { h, injectStyle, waitFor } from "../shared/dom";
+import { h, injectStyle, waitFor, closeAnimated } from "../shared/dom";
 import { deferToRoGold } from "../shared/coexist";
 import { ApiError, getAuthedUserId, rbx } from "../shared/api";
 import { runBulkUnfriend as runSequential } from "../shared/friends";
@@ -131,7 +131,7 @@ async function addRoleAndFunds(gid: number, wantRole: boolean, wantFunds: boolea
 // ── Overlay shell ───────────────────────────────────────────────────────────
 function openOverlay(title: string, body: HTMLElement, onClose?: () => void): () => void {
   const back = h("div", { class: "rx-gx-back" });
-  const close = () => { document.removeEventListener("keydown", onKey); back.remove(); onClose?.(); };
+  const close = () => { document.removeEventListener("keydown", onKey); closeAnimated(back, { remove: true, backdrop: true }); onClose?.(); };
   const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
   document.addEventListener("keydown", onKey);
   back.addEventListener("mousedown", (e) => { if (e.target === back) close(); });

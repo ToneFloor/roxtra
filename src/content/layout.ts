@@ -4,7 +4,7 @@
 // No page-wide observers: one short `waitFor` per region (only when that region is customised),
 // re-applied only when the stored layout or settings change.
 import { loadSettings, saveSettings, watchSettings, type Settings } from "../shared/settingsCore";
-import { h, injectStyle, waitFor } from "../shared/dom";
+import { h, injectStyle, waitFor, closeAnimated } from "../shared/dom";
 import {
   LAYOUT_KEY, addLink, cssStr, keyLinks, linkItemSel, emptyList, exportLayout, fromEntries, importLayout, isDefaultList,
   mergeLive, moveItem, normalizeLayout, regionCss, removeLink, safeUrl, toggleHidden,
@@ -259,7 +259,7 @@ function togglePanel(open: boolean): void {
     root.prepend(panel);
     renderPanel();
   } else if (!open && panel) {
-    panel.remove(); panel = null;
+    closeAnimated(panel, { remove: true }); panel = null;
     (root.querySelector(".rx-lay-btn") as HTMLElement | null)?.focus();
   }
 }

@@ -50,6 +50,18 @@ body.dark-theme{--rx-on-pos:#121215;--rx-on-neg:#121215;--rx-on-warn:#121215;--r
 @keyframes rx-pop-in{from{opacity:0;transform:translateY(6px) scale(.98)}}
 @keyframes rx-toast-in{from{opacity:0;transform:translateX(-50%) translateY(8px)}}
 @media (prefers-reduced-motion:reduce){[id^="rx-"] *,[class*="rx-"]{animation:none!important}}
+/* exit (dom.ts closeAnimated): fade + small slide/scale on the exit easing; the individual translate/scale properties compose with a transform the element already has (centred toasts) */
+.rx-closing{animation:none!important;pointer-events:none!important;opacity:0!important;translate:0 6px!important;scale:.98!important;transition:opacity var(--rx-dur-2,180ms) var(--rx-ease-out,cubic-bezier(.4,0,1,1)),translate var(--rx-dur-2,180ms) var(--rx-ease-out,cubic-bezier(.4,0,1,1)),scale var(--rx-dur-2,180ms) var(--rx-ease-out,cubic-bezier(.4,0,1,1))!important}
+.rx-closing.rx-closing-bd{translate:none!important;scale:none!important}
+/* collapsible (grid-template-rows 0fr to 1fr): <div class="rx-co"><div class="rx-co-in">content</div></div>. Closed = [hidden], .rx-shut, or inside a .rx-min parent. Only this box changes height: build it already closed and nothing animates on load. */
+.rx-co{display:grid;grid-template-rows:1fr;transition:grid-template-rows var(--rx-dur-3) var(--rx-ease),visibility 0s}
+.rx-co>.rx-co-in{min-height:0;overflow:hidden}
+.rx-co[hidden],.rx-co.rx-shut,.rx-min>.rx-co{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows var(--rx-dur-2) var(--rx-ease-out),visibility 0s linear var(--rx-dur-2)}
+/* <details> in ROXTRA panels: the content box slides open and shut where ::details-content is supported (otherwise it just toggles) */
+[id^="rx-"] details{interpolate-size:allow-keywords}
+[id^="rx-"] details::details-content{height:0;overflow:hidden;transition:height var(--rx-dur-3) var(--rx-ease),content-visibility var(--rx-dur-3) allow-discrete}
+[id^="rx-"] details[open]::details-content{height:auto}
+.rx-closing-bd>*{translate:0 8px;scale:.98;transition:translate var(--rx-dur-2,180ms) var(--rx-ease-out,cubic-bezier(.4,0,1,1)),scale var(--rx-dur-2,180ms) var(--rx-ease-out,cubic-bezier(.4,0,1,1))}
 [id^="rx-"] :is(button,a,select,input,textarea,summary,label),:is(button,a,select,input,summary)[class*="rx-"]{transition:background-color var(--rx-dur-1) var(--rx-ease),border-color var(--rx-dur-1) var(--rx-ease),color var(--rx-dur-1) var(--rx-ease),opacity var(--rx-dur-1) var(--rx-ease),box-shadow var(--rx-dur-1) var(--rx-ease),transform var(--rx-dur-1) var(--rx-ease)}
 [id^="rx-"] :is(button,a,select,input,textarea,summary,[tabindex]):focus-visible,:is(button,a,input,select,summary)[class*="rx-"]:focus-visible{outline:2px solid var(--rx-brand);outline-offset:2px}
 `;

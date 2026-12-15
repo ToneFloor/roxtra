@@ -54,7 +54,7 @@ Thresholds: AA 4.5:1 for text, 3:1 for UI graphics; the brand passes 4.5 everywh
 
 Brand vs loss: both red, separated by use. Brand appears only on the logo, the ROXTRA wordmark, focus rings of ROXTRA controls and small badges (Power Search mode badge); it is never a number, a status or a fill behind data. Loss is a darker brick (light) or salmon (dark), only used for text, a muted 10% chip or an outline, and always with a sign, a word ("Lopsided", "Poor") or a minus. Never gradients, never glow; shadows are plain 1-2 layer drop shadows.
 
-Left as data, not accent: BrickColor/skin palette in `avatarView.ts`, trade risk-level colours (`tradeRisk.ts`, yellow to dark red), the retro-header setting in `layout.ts` (a deliberate 2016 look, opt in), user-chosen tag colours. Tag kind colours in `usertags.ts` changed: Verified `#0f766e`, Roblox Plus `#9a4d1c` (this file is outside the styling scope, two values only).
+Left as data, not accent: BrickColor/skin palette in `avatarView.ts`, the retro-header setting in `layout.ts` (a deliberate 2016 look, opt in), user-chosen tag colours. Tag kind colours in `usertags.ts` changed: Verified `#0f766e`, Roblox Plus `#9a4d1c` (this file is outside the styling scope, two values only).
 
 ## 3. Logo
 
@@ -69,15 +69,31 @@ Spec in `theme.ts` (`MOTION`, `--rx-dur-1/2/3` = 120/180/240 ms, `--rx-ease` = `
 | Power Search overlay + box, item/outfit 3D overlays, hover peek card | `hidden` / `.rx-show` toggles animate with `transition: opacity, transform, display allow-discrete` + `@starting-style`: no JS change, exit uses the faster exit easing |
 | Power Search row actions | same (display discrete + opacity) |
 | Trade row detail | height (`interpolate-size`) + opacity + `visibility` delay; closed rows are `visibility:hidden` |
-| Panels, modals, popovers, toasts (trades, friends, spend, avatar editor, inventory, game extras, group extras, playlists) | entry animation only (`rx-pop-in`, `rx-fade-in`, `rx-toast-in`): these nodes are created on click and removed from the DOM by the logic, so an exit animation would need a JS change (not made) |
+| Panels, modals, popovers, toasts, confirm cards (trades, friends, spend, blocked users, avatar editor, inventory, game extras, group extras, playlists, discover, events, layout editor, outfit-per-game prompt, rotator badge) | entry: `rx-pop-in`, `rx-fade-in`, `rx-toast-in`. Exit: `closeAnimated(el, { remove, backdrop, done })` in `dom.ts` adds `.rx-closing` (theme.ts: opacity 0 + `translate:0 6px` + `scale:.98`, `--rx-dur-2` on `--rx-ease-out`; the separate `translate`/`scale` properties compose with an existing `transform`, so centred toasts keep their `translateX(-50%)`), waits for `transitionend` (fallback timer = the measured exit duration + 40 ms), then removes the node (or sets `hidden`). Instant when the measured duration is 0 (`prefers-reduced-motion` zeroes `--rx-dur-*`; `perf.reduceMotion` forces .001 ms) or the node is not rendered. A second call is ignored; `reopen(el)` cancels a pending hide. The node is `pointer-events:none` while it leaves; nothing the caller does next (focus, appending the pill, state) waits for it. Backdrops use `backdrop: true` (the scrim fades, the dialog inside slides). Panel to pill swaps mount the pill in `done` so the two never stack |
 | Buttons, links, selects, inputs, chips, cards | generic hover/focus transition (colour, border, shadow, opacity, transform) from `theme.ts` for any `#rx-*` descendant or `.rx-*` control |
 | Switches, chevrons, dialogs, toast (options + embedded settings) | transform/opacity, dialog + backdrop via `allow-discrete` |
 | Loading | only `rx-spin` / pulse may loop forever |
 
-Not animated on purpose: the profile details collapse (`e2e-profileextras` asserts `display:none` at once; opening would also animate on first render), the options page group collapse (`hidden` must stay instant: `test/e2e-settings.mjs` asserts it and a height transition on load shifted layout, CLS 2.39), list insert/remove, filter hiding, tab content swaps (content is replaced by logic, nothing to transition without JS). Nothing animates on page load.
+Collapsibles: options page and embedded settings groups, the profile details card and its mutual-friends list, Home "Games you develop" use `grid-template-rows` 0fr to 1fr (`.rx-co > .rx-co-in` in theme.ts, `.gbody > .gin` in options.css / settingsUiCss.ts): only the toggled box changes height, nothing above it moves. A collapsed box keeps its `hidden` attribute (or `.rx-shut`) as the state and turns `visibility:hidden` after the exit (so it leaves the tab order and the accessibility tree, and tests wait for it), and boxes that start collapsed are built collapsed, so nothing animates on load (options CLS stays 0.0000; the earlier max-height attempt measured 2.39). `<details>` in ROXTRA panels slide through `::details-content` with `interpolate-size` where supported (Chromium 131+, elsewhere they just toggle).
 
-JS touched: none for behaviour. `dom.ts injectStyle` calls `ensureTheme()`, `shared.ts` gained `theme: { done }`, `global.ts` sets `--rx-accent-on` with the user accent (CSS text only).
+Not animated on purpose: list insert/remove, filter hiding, tab content swaps (content is replaced by logic, nothing to transition without JS). Nothing animates on page load.
 
-## 5. Type and spacing
+JS touched: `dom.ts` gained `closeAnimated` / `reopen` (exit animation helper, see the table above; it cancels a still-attached entry animation first, because a finished `rx-pop-in` with fill `both` would otherwise pin the opacity and the exit would jump instead of fade, caught in the mid-frame proof). The 3D viewers tear down 200 ms after their overlay starts fading. `dom.ts injectStyle` calls `ensureTheme()`, `shared.ts` gained `theme: { done }`, `global.ts` sets `--rx-accent-on` with the user accent (CSS text only).
+
+## 5. Trade risk pill
+
+Muted semantic tones on an opaque base (`--rx-surface-0`, so the contrast does not depend on what sits behind the pill), text in the tone, 1px border in the tone at 35-40%: No Risk neutral (`--rx-text`), Low soft positive (10% gain), Medium soft warning (12%), High soft negative (10%), Insane soft negative (18%, tone border, bold). No saturated fills, no yellow. WCAG contrast of the label on its own pill (computed from the token values, light on #ffffff, dark on #121215; the pill is opaque so every panel surface gives the same number):
+
+| Level | Light | Dark |
+|---|---|---|
+| No Risk (text on surface-0) | 8.43 | 12.99 |
+| Low (`#17703a` / `#4cc274` on 10% mix) | 5.32 | 7.11 |
+| Medium (`#8a5a00` / `#e5a823` on 12% mix) | 5.00 | 7.28 |
+| High (`#a8231b` / `#ff8a80` on 10% mix) | 6.08 | 7.06 |
+| Insane (same tones on 18% mix) | 5.28 | 6.03 |
+
+All >= 4.5:1. `test/e2e-trades.mjs` measures the rendered pill (>= 4.5 and not the old dark red).
+
+## 6. Type and spacing
 
 Roblox's stack through `--rx-font`; text colours from the content tokens; radii 6/8/12 and pill; spacing scale 4/8/12/16/24; no new sizes above the existing 13-17 px panel text.

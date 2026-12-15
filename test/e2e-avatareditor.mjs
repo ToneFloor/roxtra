@@ -13,6 +13,8 @@ const FX = makeAvatarFixture(); // synthetic but realistic 3D-thumbnail fixture 
 // swiftshader gives headless Chromium a WebGL context so the live 3D preview actually draws (same as e2e-view3d.mjs)
 const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "rx-av-")), { channel: "chromium", headless: true, viewport: { width: 1100, height: 1000 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+// the confirm card fades out before it is removed: after Cancel/Close wait until it is gone (never read the next card while the old one is still leaving)
+const cancelC = async (p, sel) => { await p.click(sel); await p.waitForSelector("[data-rx=confirm]", { state: "detached", timeout: 3000 }); };
 const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${ok ? "" : x}`); };
 const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token", "access-control-allow-methods": "GET,POST,PATCH,OPTIONS", "access-control-expose-headers": "x-csrf-token" };
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
@@ -252,7 +254,7 @@ try {
   const c1 = await txt(page, "#rx-av [data-rx=confirm]");
   check("B1 wear: confirm card lists exact changes and the four requests; nothing sent yet", /Take off \(4\)/.test(c1) && /Put on \(1\): Red Fedora/.test(c1) && /R15 to R6/.test(c1) && /set-player-avatar-type/.test(c1) && /set-body-colors/.test(c1) && /set-wearing-assets/.test(c1) && /set-scales/.test(c1) && writes.length === 0, c1);
   await page.screenshot({ path: path.join(OUT, "avatared-confirm-wear.png") });
-  await page.click("#rx-av [data-rx=confirm-no]");
+  await cancelC(page, "#rx-av [data-rx=confirm-no]");
   check("B1 wear: Cancel sends nothing and closes the card", writes.length === 0 && (await page.$$("#rx-av [data-rx=confirm]")).length === 0);
   await page.click("[data-outfit='1'] [data-rx=outfit-wear]"); await page.waitForSelector("#rx-av [data-rx=confirm-yes]");
   check("B1 wear: still nothing sent while the card is open", writes.length === 0);
@@ -264,7 +266,7 @@ try {
   check("B1 wear: items payload = the outfit's three items with type + version id", JSON.stringify(w1[2].body) === JSON.stringify({ assets: [101, 104, 201].map((id) => ({ id, assetType: id === 101 ? { id: 8, name: "Hat" } : id === 104 ? { id: 11, name: "Shirt" } : { id: 8, name: "Hat" }, currentVersionId: id * 10 })) }), JSON.stringify(w1[2].body));
   check("B1 wear: scales payload has all six keys", JSON.stringify(w1[3].body) === JSON.stringify({ height: 0.95, width: 0.9, head: 1, depth: 0.9, proportion: 0.2, bodyType: 0.1 }), JSON.stringify(w1[3].body));
   check("B1 wear: every write carried the CSRF token, native editor redrawn once", writes.every((w) => w.csrf) && (await page.evaluate(() => window.__redraws ?? 0)) === 1);
-  await page.click("#rx-av [data-rx=confirm-no]");
+  await cancelC(page, "#rx-av [data-rx=confirm-no]");
   await tab(page, "summary"); await settle(page, 600);
   check("B1 wear: summary refreshed to the new avatar (R6, 3 items)", /R6/.test(await txt(page, "#rx-av .rx-chips")) && /3 worn items/.test(await txt(page, "#rx-av .rx-chips")));
 
@@ -276,7 +278,7 @@ try {
   await page.fill("#rx-av [data-rx=save-name]", "Roxtra Test"); await page.click("#rx-av [data-rx=save-review]"); await page.waitForSelector("#rx-av [data-rx=confirm]");
   check("B2 save: card names the outfit and its items, nothing sent", /Roxtra Test/.test(await txt(page, "#rx-av [data-rx=confirm]")) && /3 items: Cool Cap, Old Shirt, Red Fedora/.test(await txt(page, "#rx-av [data-rx=confirm]")) && realWrites() === before2);
   await page.click("#rx-av [data-rx=confirm-yes]"); await page.waitForSelector("#rx-av [data-rx=step-ok]"); await settle(page, 800);
-  const cr = lastWrites(1)[0]; await page.click("#rx-av [data-rx=confirm-no]");
+  const cr = lastWrites(1)[0]; await cancelC(page, "#rx-av [data-rx=confirm-no]");
   check("B2 save: exact create payload", cr.method === "POST" && cr.url === "/v3/outfits/create" && JSON.stringify(cr.body) === JSON.stringify({ name: "Roxtra Test", bodyColor3s: { ...HEX, headColor3: "#FF0000" }, assets: [101, 104, 201].map((id) => ({ id, assetType: { id: id === 104 ? 11 : 8, name: id === 104 ? "Shirt" : "Hat" }, ...(id < 200 ? { currentVersionId: id * 10 } : { currentVersionId: id * 10 }) })), scale: { height: 0.95, width: 0.9, head: 1, depth: 0.9, proportion: 0.2, bodyType: 0.1 }, playerAvatarType: "R6", outfitType: 1 }), JSON.stringify(cr.body));
   check("B2 save: outfit list reloaded and shows the new outfit", await page.waitForSelector("[data-outfit='5']", { timeout: 5000 }).then(() => true).catch(() => false));
 
@@ -287,7 +289,7 @@ try {
   check("B3 replace: card says old contents are lost, lists added/removed, nothing sent", /Replace the outfit "Fancy"/.test(c3) && /Removed from the outfit \(2\): Golden Crown/.test(c3) && /Added to the outfit \(3\)/.test(c3) && /old contents/.test(c3) && realWrites() === before3, c3);
   await page.screenshot({ path: path.join(OUT, "avatared-confirm-replace.png") });
   await page.click("#rx-av [data-rx=confirm-yes]"); await page.waitForSelector("#rx-av [data-rx=step-ok]"); await settle(page, 600);
-  const ow = lastWrites(1)[0]; await page.click("#rx-av [data-rx=confirm-no]");
+  const ow = lastWrites(1)[0]; await cancelC(page, "#rx-av [data-rx=confirm-no]");
   check("B3 replace: PATCH /v3/outfits/3 keeps the name, sends the current avatar", ow.method === "PATCH" && ow.url === "/v3/outfits/3" && ow.body.name === "Fancy" && ow.body.assets.map((a) => a.id).join() === "101,104,201" && ow.body.playerAvatarType === "R6" && ow.body.outfitType === 1, JSON.stringify(ow));
 
   // B4 wear plan: put the avatar into a known state first through the mock, then plan
@@ -321,7 +323,7 @@ try {
   check("B4 plan: plan cleared after a successful apply", (await page.$$("[data-rx=plan-add-row]")).length === 0);
 
   // B4b plan: the configurable cap is enforced (set it to 10 here) — 10 worn + 1 more is skipped; a server refusal (invalidAssetIds) is reported
-  await page.click("#rx-av [data-rx=confirm-no]").catch(() => undefined);
+  await cancelC(page, "#rx-av [data-rx=confirm-no]").catch(() => undefined);
   await setSettings({ "avatar.accessoryCap": 10 });
   AV.assets = Array.from({ length: 10 }, (_, i) => asset(700 + i, 8, "Hat", "H" + i));
   await open(page); await openPanel(page); await settle(page, 500); await tab(page, "items");
@@ -335,7 +337,7 @@ try {
   check("B4b plan: swapping one off for the extra makes room (card: take off H0, put on Red Fedora, 10 items)", /Take off \(1\): H0/.test(await txt(page, "[data-rx=confirm]")) && /After this you wear 10 items/.test(await txt(page, "[data-rx=confirm]")) && realWrites() === beforeSwap);
   await page.click("#rx-av [data-rx=confirm-yes]"); await page.waitForSelector("#rx-av [data-rx=step-fail]"); wearMode = "ok";
   check("B4b plan: Roblox refusing an item (invalidAssetIds) is shown as a failure naming it", /did not wear (Red Fedora|H1)/.test(await txt(page, "[data-rx=confirm-result]")), await txt(page, "[data-rx=confirm-result]"));
-  await page.click("#rx-av [data-rx=confirm-no]");
+  await cancelC(page, "#rx-av [data-rx=confirm-no]");
 
   // B5 body
   AV.playerAvatarType = 3; AV.assets = [asset(102, 42, "Face Accessory", "Round Glasses")]; AV.bodyColor3s = { ...HEX }; AV.scales = { height: 1, width: 0.9, head: 1, depth: 0.9, proportion: 0.2, bodyType: 0.1 };
@@ -346,7 +348,7 @@ try {
   const wType = realWrites();
   await page.click("[data-rx=type-R6]"); await page.waitForSelector("#rx-av [data-rx=confirm]");
   check("B5 body: switching to R6 opens a confirm (set-player-avatar-type) and sends nothing yet", /Switch your avatar to R6/.test(await txt(page, "#rx-av [data-rx=confirm]")) && /set-player-avatar-type/.test(await txt(page, "#rx-av [data-rx=confirm]")) && realWrites() === wType);
-  await page.click("#rx-av [data-rx=confirm-no]");
+  await cancelC(page, "#rx-av [data-rx=confirm-no]");
   check("B5 body: cancelling the type switch sends nothing", realWrites() === wType);
   const beforeBody = realWrites();
   await page.fill("[data-rx=scale-height]", "1.2"); await page.click("[data-rx=scales-review]");
@@ -356,7 +358,7 @@ try {
   check("B5 scales: card shows before/after for the two changed scales; nothing sent", /height: 1 to 1.03/.test(c5) && /width: 0.9 to 0.8/.test(c5) && !/head:/.test(c5) && realWrites() === beforeBody, c5);
   await page.screenshot({ path: path.join(OUT, "avatared-body.png") });
   await page.click("[data-rx=confirm-yes]"); await page.waitForSelector("[data-rx=step-ok]"); await settle(page, 600);
-  await page.click("[data-rx=confirm-no]");
+  await cancelC(page, "[data-rx=confirm-no]");
   check("B5 scales: exact set-scales payload with all six keys, depth unchanged", JSON.stringify(lastWrites(1)[0].body) === JSON.stringify({ height: 1.03, width: 0.8, head: 1, depth: 0.9, proportion: 0.2, bodyType: 0.1 }) && lastWrites(1)[0].url === "/v1/avatar/set-scales", JSON.stringify(lastWrites(1)[0]));
   await tab(page, "body"); await settle(page, 400);
   const nb = realWrites();
@@ -395,7 +397,7 @@ try {
   await page.click("[data-rx=roll-apply]"); await page.waitForSelector("#rx-av [data-rx=confirm]");
   check("B6 roller: Apply opens a confirm and sends nothing before it", realWrites() === rBeforeApply && /Wear this rolled look/.test(await txt(page, "#rx-av [data-rx=confirm]")));
   await page.click("#rx-av [data-rx=confirm-yes]"); await page.waitForSelector("#rx-av [data-rx=step-ok]"); await settle(page, 500);
-  const rw = lastWrites(1)[0]; await page.click("#rx-av [data-rx=confirm-no]");
+  const rw = lastWrites(1)[0]; await cancelC(page, "#rx-av [data-rx=confirm-no]");
   const rwIds = rw.body.assets.map((a) => a.id);
   check("B6 roller: exactly ONE set-wearing-assets, keeps the non-slot shirt (104) and both rolled slot winners", rw.url === "/v2/avatar/set-wearing-assets" && rwIds.includes(104) && rwIds.length === 3 && realWrites() === rBeforeApply + 1, JSON.stringify(rwIds));
 
@@ -405,10 +407,10 @@ try {
 
   // ── Phase D: RoGold-derived additions ───────────────────────────────────────
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const rotState = () => sw.evaluate(async () => (await chrome.storage.local.get("roxtra.outfitRotator"))["roxtra.outfitRotator"] ?? null);
-  const setRot = (v) => sw.evaluate(async (x) => { await chrome.storage.local.set({ "roxtra.outfitRotator": x }); }, v);
-  const gameMap = () => sw.evaluate(async () => (await chrome.storage.local.get("roxtra.gameOutfits"))["roxtra.gameOutfits"] ?? null);
-  const setGames = (v) => sw.evaluate(async (x) => { await chrome.storage.local.set({ "roxtra.gameOutfits": x }); }, v);
+  const rotState = () => sw.evaluate(async () => (await chrome.storage.local.get("roxtra.outfitRotator@10"))["roxtra.outfitRotator@10"] ?? null);
+  const setRot = (v) => sw.evaluate(async (x) => { await chrome.storage.local.set({ "roxtra.outfitRotator@10": x }); }, v);
+  const gameMap = () => sw.evaluate(async () => (await chrome.storage.local.get("roxtra.gameOutfits@10"))["roxtra.gameOutfits@10"] ?? null);
+  const setGames = (v) => sw.evaluate(async (x) => { await chrome.storage.local.set({ "roxtra.gameOutfits@10": x }); }, v);
   const LAYERED_AV = () => [asset(102, 42, "Face Accessory", "Round Glasses"), asset(103, 46, "Back Accessory", "Free Cape"),
     asset(106, 65, "Shirt Accessory", "Layered Tee", { meta: { order: 10, version: 1 } }), asset(107, 68, "Sweater Accessory", "Layered Sweater", { meta: { order: 11, version: 1 } }), asset(108, 67, "Jacket Accessory", "Layered Jacket", { meta: { order: 12, version: 1 } })];
   const resetAvatar = () => { AV.playerAvatarType = 3; AV.assets = LAYERED_AV(); AV.bodyColor3s = { ...HEX }; AV.scales = { height: 1, width: 0.9, head: 1, depth: 0.9, proportion: 0.2, bodyType: 0.1 }; };
@@ -470,9 +472,9 @@ try {
   await page.click("[data-rx=plan-review]"); await page.waitForSelector("#rx-av [data-rx=confirm]");
   const cL = await txt(page, "#rx-av [data-rx=confirm]");
   check("D1b layers: confirm states the new layer order (innermost > outermost); still nothing sent", /Layer order, innermost to outermost: Layered Tee > Layered Jacket > Layered Sweater/.test(cL) && realWrites() === wLay, cL);
-  await page.click("#rx-av [data-rx=confirm-no]"); check("D1b layers: Cancel sends nothing", realWrites() === wLay);
+  await cancelC(page, "#rx-av [data-rx=confirm-no]"); check("D1b layers: Cancel sends nothing", realWrites() === wLay);
   await page.click("[data-rx=plan-review]"); await page.waitForSelector("#rx-av [data-rx=confirm-yes]"); await page.click("#rx-av [data-rx=confirm-yes]"); await page.waitForSelector("#rx-av [data-rx=step-ok]"); await settle(page, 500);
-  const lw = lastWrites(1)[0]; await page.click("#rx-av [data-rx=confirm-no]");
+  const lw = lastWrites(1)[0]; await cancelC(page, "#rx-av [data-rx=confirm-no]");
   const meta = (id) => lw.body.assets.find((a) => a.id === id)?.meta;
   check("D1b layers: ONE set-wearing-assets; layered items carry {version, order, puffiness}: tee 10, jacket 11, sweater 12", lw.url === "/v2/avatar/set-wearing-assets" && realWrites() === wLay + 1 && JSON.stringify(meta(106)) === JSON.stringify({ version: 1, order: 10, puffiness: 1 }) && JSON.stringify(meta(108)) === JSON.stringify({ version: 1, order: 11, puffiness: 1 }) && JSON.stringify(meta(107)) === JSON.stringify({ version: 1, order: 12, puffiness: 1 }) && lw.body.assets.find((a) => a.id === 102).meta === undefined, JSON.stringify(lw.body));
 
@@ -497,13 +499,13 @@ try {
   await page.click("[data-rx=emote-review]"); await page.waitForSelector("#rx-av [data-rx=confirm]");
   const cE = await txt(page, "#rx-av [data-rx=confirm]");
   check("D2 emotes: confirm lists the slot changes and the PATCH /v4/avatar request; nothing sent yet", /Slot 1: Wave to empty/.test(cE) && /PATCH \/v4\/avatar/.test(cE) && realWrites() === wE, cE);
-  await page.click("#rx-av [data-rx=confirm-no]"); check("D2 emotes: Cancel sends nothing", realWrites() === wE);
+  await cancelC(page, "#rx-av [data-rx=confirm-no]"); check("D2 emotes: Cancel sends nothing", realWrites() === wE);
   emoteMode = "invalid";
   await page.click("[data-rx=emote-review]"); await page.waitForSelector("#rx-av [data-rx=confirm-yes]"); await page.click("#rx-av [data-rx=confirm-yes]"); await page.waitForSelector("#rx-av [data-rx=step-fail]");
   check("D2 emotes: a refused emote (success:false) is shown as a failure naming the emote", /did not accept/.test(await txt(page, "[data-rx=confirm-result]")), await txt(page, "[data-rx=confirm-result]")); emoteMode = "ok";
-  await page.click("#rx-av [data-rx=confirm-no]");
+  await cancelC(page, "#rx-av [data-rx=confirm-no]");
   await page.click("[data-rx=emote-review]"); await page.waitForSelector("#rx-av [data-rx=confirm-yes]"); await page.click("#rx-av [data-rx=confirm-yes]"); await page.waitForSelector("#rx-av [data-rx=step-ok]"); await settle(page, 600);
-  const ew = lastWrites(1)[0]; await page.click("#rx-av [data-rx=confirm-no]");
+  const ew = lastWrites(1)[0]; await cancelC(page, "#rx-av [data-rx=confirm-no]");
   check("D2 emotes: exact v4 payload: UpdateEmotes with the filled slots 2,3,8 and nothing else", ew.method === "PATCH" && ew.url === "/v4/avatar" && JSON.stringify(ew.body) === JSON.stringify({ updateTypes: ["UpdateEmotes"], avatarDefinition: { updateAvatarConfig: { emoteRequestModels: [{ assetId: 902, position: 2 }, { assetId: 903, position: 3 }, { assetId: 904, position: 8 }] } } }), JSON.stringify(ew));
   await settle(page, 400);
   check("D2 emotes: after applying, the slots follow the new avatar and the draft is clean", (await slotNames()).join() === "Empty,Dance,Skate,Empty,Empty,Empty,Empty,Flip" && (await page.$eval("[data-rx=emote-review]", (e) => e.disabled)), (await slotNames()).join());
@@ -551,6 +553,15 @@ try {
   check("D3b rotator: state records the result (worn, Casual Day, next in line = 2), claim released, interval restarted", afterRot.lastResult === "worn" && afterRot.lastOutfitId === 1 && afterRot.lastOutfitName === "Casual Day" && afterRot.claim === null && Date.now() - afterRot.lastRotatedAt < 60_000 && afterRot.enabled === true, JSON.stringify(afterRot));
   await settle(rp, 400); check("D3b rotator: the badge now reports the last outfit; exactly one rotation happened", /last: Casual Day/.test(await txt(rp, "#rx-rot")) && realWrites() === wClose + 4);
   await rp.close();
+  // The account is switched while the tab stays open: Roblox now answers 11, the rotator belongs to 10 -> it stops itself and wears nothing
+  await seed({ lastRotatedAt: Date.now() - 6 * 60_000, lastOutfitId: 1 }); const wSwitch = realWrites();
+  rp = await newTab(); let whoAsked = 0; // the tab loads as 10 (its first answer, cached for the page), then Roblox answers 11: the account was switched under the open tab
+  await rp.route("https://users.roblox.com/v1/users/authenticated", (r) => json(r, whoAsked++ === 0 ? { id: 10, name: "me" } : { id: 11, name: "someone-else" }));
+  await rp.goto("https://www.roblox.com/my/avatar", { waitUntil: "domcontentloaded" }); await rp.waitForSelector("#rx-rot", { timeout: 15000 });
+  const tSwitch = Date.now(); while ((await rotState()).enabled && Date.now() - tSwitch < 45_000) await sleep(400);
+  await settle(rp, 400);
+  check("D3b rotator: a DIFFERENT account is signed in when the timer fires: the rotation switches itself off and wears nothing", (await rotState()).enabled === false && (await rotState()).claim === null && realWrites() === wSwitch && (await rp.$("#rx-rot")) === null, JSON.stringify(await rotState()));
+  await rp.close();
   // Stop before the timer fires
   await seed({ lastOutfitId: 1, lastRotatedAt: Date.now() - 6 * 60_000 }); const wStop = realWrites();
   rp = await newTab(); await rp.goto("https://www.roblox.com/my/avatar", { waitUntil: "domcontentloaded" }); await rp.waitForSelector("#rx-rot [data-rx=rot-badge-stop]", { timeout: 15000 });
@@ -597,7 +608,7 @@ try {
   check("D4b prompt: Play is HELD and asks 'Wear \"Game Fit\" for this game?' with what would change; the game did not start; nothing was written", /Wear "Game Fit" for this game\?/.test(pr) && /Take off \(1\): Keep Shirt/.test(pr) && /Put on \(2\): Golden Crown \(Hat\), Blue Fedora \(Hat\)/.test(pr) && (await plays(gp)) === 0 && realWrites() === wG, pr);
   check("D4b prompt: the avatar type was only looked up because an R6 slot exists (one game-start-info read for universe 777)", reads.gameStart.join() === "777");
   await shot(gp, "avatared-playprompt");
-  await gp.click("[data-rx=opg-cancel]");
+  await gp.click("[data-rx=opg-cancel]"); await gp.waitForSelector("[data-rx=opg]", { state: "detached", timeout: 3000 }); // the card fades out first
   check("D4b prompt: Cancel closes it; the game does NOT start; nothing written", (await plays(gp)) === 0 && (await gp.$("[data-rx=opg]")) === null && realWrites() === wG);
   await gp.click("#play"); await gp.waitForSelector("[data-rx=opg-skip]"); await gp.click("[data-rx=opg-skip]"); await settle(gp, 300);
   check("D4b prompt: 'Play without changing' starts the game (1 play) and writes nothing", (await plays(gp)) === 1 && realWrites() === wG);
@@ -609,7 +620,7 @@ try {
   gameType = "MorphToR6"; AV.assets = [asset(104, 11, "Shirt", "Keep Shirt")]; AV.playerAvatarType = 3;
   await gp.reload({ waitUntil: "domcontentloaded" }); await settle(gp, 800); await gp.click("#play"); await gp.waitForSelector("[data-rx=opg-wear]");
   check("D4b prompt: a game that forces R6 uses the R6 slot (outfit 1, Casual Day) instead of the default", /Wear "Casual Day" for this game\?/.test(await txt(gp, "[data-rx=opg]")) && (await plays(gp)) === 0, await txt(gp, "[data-rx=opg]")); gameType = "PlayerChoice";
-  await gp.keyboard.press("Escape"); check("D4b prompt: Escape closes the prompt without starting the game", (await gp.$("[data-rx=opg]")) === null && (await plays(gp)) === 0);
+  await gp.keyboard.press("Escape"); await gp.waitForSelector("[data-rx=opg]", { state: "detached", timeout: 3000 }); check("D4b prompt: Escape closes the prompt without starting the game", (await gp.$("[data-rx=opg]")) === null && (await plays(gp)) === 0);
   await gp.goto("https://www.roblox.com/games/999/Other-Game", { waitUntil: "domcontentloaded" }); await settle(gp, 800); const rdOther = reads.details.length; await gp.click("#play"); await settle(gp, 600);
   check("D4b prompt: a game with no assigned outfit starts at once, no prompt, no outfit read", (await plays(gp)) === 1 && (await gp.$("[data-rx=opg]")) === null && reads.details.length === rdOther);
   await setSettings({ "avatar.outfitPerGame": false });

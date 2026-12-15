@@ -6,7 +6,7 @@
 import { loadSettings } from "../shared/settingsCore";
 import { me, readMineMany, writeMine } from "../shared/userData";
 import { G_FRIENDS } from "../shared/userStores";
-import { h, injectStyle } from "../shared/dom";
+import { h, injectStyle, closeAnimated } from "../shared/dom";
 import { deferToRoGold } from "../shared/coexist";
 import { ApiError, getAuthedUserId, getFriendRequests, getFriends, unfriend } from "../shared/api";
 import {
@@ -106,7 +106,7 @@ async function main() {
   const tabBtn = (id: Tab, text: string) =>
     h("button", { class: "rx-tab", "data-tab": id, onclick: () => show(id) }, text);
   const tabs = h("div", { class: "rx-tabs" }, tabBtn("friends", "Friends"), tabBtn("requests", "Requests"), tagsOn && on.custom ? tabBtn("categories", "Categories") : null);
-  panel.append(h("h3", null, "Friend tools", h("button", { class: "rx-x", title: "Close", onclick: () => { panel.remove(); root.append(pill); } }, "×")), tabs, body);
+  panel.append(h("h3", null, "Friend tools", h("button", { class: "rx-x", title: "Close", onclick: () => { closeAnimated(panel, { remove: true, done: () => root.append(pill) }); } }, "×")), tabs, body);
 
   async function open() {
     pill.remove();

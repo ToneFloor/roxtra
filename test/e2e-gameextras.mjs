@@ -146,6 +146,7 @@ try {
   check("friends list: newest first, names + last played", fl.length === 3 && /^Ben/.test(fl[0]) && /^Ann/.test(fl[1]) && /^Cat/.test(fl[2]) && /Last played/.test(fl[0]) && !/Last played/.test(fl[2]), fl.join(" | "));
   await b.screenshot({ path: path.join(OUT, "gx-friends.png") });
   await b.keyboard.press("Escape");
+  await b.waitForSelector(".rx-gx-modal", { state: "detached", timeout: 3000 }); // the modal fades out before it is removed
   check("Esc closes the modal", (await b.locator(".rx-gx-modal").count()) === 0);
   // bot chip (mock: identical headshots)
   await b.waitForSelector("#rx-gx-bots", { timeout: 20000 });

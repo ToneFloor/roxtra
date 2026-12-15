@@ -7,7 +7,7 @@
 // Adapted from RoValra (GPL-3.0) content/features/games/DeveloperProductsSection.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Adapted from RoValra (GPL-3.0) content/features/games/privateserver.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 import { loadSettings, type Settings } from "../shared/settingsCore";
-import { h, injectStyle, waitFor } from "../shared/dom";
+import { h, injectStyle, waitFor, closeAnimated } from "../shared/dom";
 import { rbx, getGamePrivateServers, getTransactions, thumb, ApiError } from "../shared/api";
 import { resolveTier, type ShowFor, type Tier, type TierSetting } from "../shared/plus";
 import { hasPlus, metaViewerId } from "../shared/session";
@@ -299,11 +299,11 @@ function privateSection(ctx: Ctx, uid: number, allowRegen: boolean): HTMLElement
             detailsCache.delete(r.vipServerId);
             const fresh = S.normalizeVipDetails(res) ?? (await vipDetails(r.vipServerId, true));
             if (fresh) detailsCache.set(r.vipServerId, fresh);
-            box.remove(); regen.disabled = false;
+            closeAnimated(box, { remove: true }); regen.disabled = false;
             note.textContent = "New link created. The old one no longer works.";
           } catch (e) { yes.disabled = false; no.disabled = false; box.append(h("div", { class: "rx-gs-msg err", role: "alert" }, errText(e))); }
         } }, "Yes, regenerate");
-        const no = h("button", { class: "rx-gs-btn", type: "button", onclick: () => { box.remove(); regen.disabled = false; } }, "Cancel");
+        const no = h("button", { class: "rx-gs-btn", type: "button", onclick: () => { closeAnimated(box, { remove: true }); regen.disabled = false; } }, "Cancel");
         const box = h("div", { class: "rx-gs-confirm", role: "alertdialog" },
           h("div", null, `Regenerate the invite link of "${r.name}"? Anyone using the old link can no longer join with it, and you will have to share the new one. This changes your Roblox private server.`),
           h("div", { class: "acts" }, yes, no));

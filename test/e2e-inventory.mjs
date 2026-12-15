@@ -274,6 +274,7 @@ try {
   check("mock: Restore clears it from storage", (await getArchive()) === undefined || !(await getArchive())["10"], JSON.stringify(await getArchive()));
   // private (mock) + escape
   await mine.keyboard.press("Escape");
+  await mine.waitForSelector("#rx-inv", { state: "detached", timeout: 3000 }); // the panel fades out before it is removed
   check("mock: Escape closes the panel", (await mine.locator("#rx-inv").count()) === 0);
   const invBefore = invReqs2.length;
   await openPanel("https://www.roblox.com/users/12/inventory/");

@@ -7,6 +7,7 @@ import { loadSettings, watchSettings } from "../shared/settingsCore";
 import { h, injectStyle } from "../shared/dom";
 import { matchesCombo } from "../shared/powersearch";
 import { cfgOf, type Cfg } from "../shared/powersearchCfg";
+import { gateLazy } from "./lazyfeatures";
 
 type Ui = { openSearch(c: Cfg): void; setCfg(c: Cfg): void };
 
@@ -60,5 +61,6 @@ window.addEventListener("keydown", onGlobalKey, true); // the only always-on cos
 loadSettings().then((s) => {
   cfg = cfgOf(s);
   mountButton();
-  watchSettings((n) => { cfg = cfgOf(n); mountButton(); void ui?.then((m) => m.setCfg(cfg)).catch(() => {}); });
+  gateLazy(s); // robuxconv + outfit rotator: loaded only when their setting is on (shares this read and this listener)
+  watchSettings((n) => { cfg = cfgOf(n); mountButton(); gateLazy(n); void ui?.then((m) => m.setCfg(cfg)).catch(() => {}); });
 });

@@ -52,9 +52,10 @@ async function main() {
     h("div", { class: "rx-o3d-head" }, h("strong", null, "3D view"), sub, h("span", { class: "rx-o3d-sp" }), curBtn, viewBtn, closeBtn), stage, note);
 
   const close = () => {
-    seq++; handle?.destroy(); handle = null;
-    stage.replaceChildren(); stage.hidden = true; note.textContent = ""; sub.textContent = "";
+    const my = ++seq, old = handle; handle = null;
+    stage.hidden = true; note.textContent = ""; sub.textContent = ""; // the stage fades out (CSS); the viewer is torn down after the fade, not under it
     viewBtn.hidden = false; curBtn.hidden = true; closeBtn.hidden = true;
+    setTimeout(() => { old?.destroy(); if (my === seq) stage.replaceChildren(); }, 200);
   };
   const fail = (my: number, text: string, retry?: () => void) => {
     if (my !== seq) return;

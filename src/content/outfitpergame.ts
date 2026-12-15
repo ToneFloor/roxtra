@@ -3,12 +3,12 @@
 // the click is held, your avatar and that outfit are READ, and a card asks "Wear <outfit> for this game?" with what would change.
 // Only "Wear it and play" sends the (whitelisted) wear requests; "Play without changing" and Cancel send nothing. Default OFF (Avatar > Outfit per game).
 import { loadSettings } from "../shared/settingsCore";
-import { h, injectStyle } from "../shared/dom";
+import { h, injectStyle, closeAnimated } from "../shared/dom";
 import { rbx } from "../shared/api";
 import { viewerId } from "../shared/session";
 import { planOutfit, wearPlanned, errMsg, type OutfitPlan } from "../shared/avatarwear";
-import { readGameOutfits } from "../shared/avatarstore";
-import { GAME_OUTFITS_KEY, describeDiff, gameStartInfoUrl, normalizeGameOutfits, parseGameStartType, placeIdFromPath, resolveGameOutfit, type GameAvatarType, type GameEntry } from "../shared/avatareditor";
+import { gameOutfitsKey, readGameOutfits } from "../shared/avatarstore";
+import { describeDiff, gameStartInfoUrl, normalizeGameOutfits, parseGameStartType, placeIdFromPath, resolveGameOutfit, type GameAvatarType, type GameEntry } from "../shared/avatareditor";
 
 const CSS = `
 #rx-opg{position:fixed;left:0;right:0;top:18vh;margin:0 auto;z-index:10000;width:min(460px,calc(100vw - 32px));padding:14px 16px;border-radius:var(--rx-r3);background:var(--rx-surface-0);color:var(--rx-text);border:1px solid var(--rx-line-strong);box-shadow:var(--rx-shadow-2);font:13px/1.45 var(--rx-font);animation:rx-pop-in var(--rx-dur-2) var(--rx-ease) both}
@@ -35,7 +35,7 @@ async function gameAvatarType(): Promise<GameAvatarType | null> {
   try { return parseGameStartType(await rbx<unknown>(gameStartInfoUrl(u), { ttl: 600_000, retry429: false })); } catch { return null; }
 }
 
-function close() { card?.remove(); card = null; document.removeEventListener("keydown", onKey, true); }
+function close() { closeAnimated(card, { remove: true }); card = null; document.removeEventListener("keydown", onKey, true); }
 function onKey(e: KeyboardEvent) { if (e.key === "Escape") close(); }
 function show(...kids: (Node | null)[]) {
   if (!card) {
@@ -83,7 +83,8 @@ loadSettings().then(async (s) => {
   if (!placeId || !s["avatar.tools"] || !s["avatar.outfitPerGame"]) return;
   if (!(await viewerId())) return;
   entry = (await readGameOutfits())[String(placeId)];
-  chrome.storage.onChanged.addListener((c, area) => { if (area === "local" && c[GAME_OUTFITS_KEY]) entry = normalizeGameOutfits(c[GAME_OUTFITS_KEY].newValue)[String(placeId)]; });
+  const myKey = await gameOutfitsKey(); // this account's map only: another account's change never reaches this tab
+  chrome.storage.onChanged.addListener((c, area) => { if (area === "local" && myKey && c[myKey]) entry = normalizeGameOutfits(c[myKey].newValue)[String(placeId)]; });
   // capture phase: runs before the page's own Play handler, and only when this game has an assigned outfit
   document.addEventListener("click", (ev) => {
     if (bypass || !entry || card) return;

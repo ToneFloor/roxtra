@@ -7,7 +7,7 @@
 // no notification is raised here.
 // Not changed: Roblox's own Events section and its Notify Me / Join buttons (those change your account; this panel never does).
 import { loadSettings, type Settings } from "../shared/settingsCore";
-import { h, injectStyle, waitFor } from "../shared/dom";
+import { h, injectStyle, waitFor, closeAnimated } from "../shared/dom";
 import { rbx } from "../shared/api";
 import * as D from "../shared/discover";
 import { writeMine } from "../shared/userData";
@@ -72,7 +72,7 @@ async function reminderOp(op: D.ReminderOp) {
 async function renderPanel(panel: HTMLElement, ctx: Ctx) {
   const body = h("div", null, h("div", { class: "rx-dc-msg" }, "Loading events..."));
   panel.replaceChildren(
-    h("div", { class: "hd" }, h("h3", null, "Events"), h("button", { class: "rx-dc-x", type: "button", "aria-label": "Close", onclick: () => panel.remove() }, "✕")), body);
+    h("div", { class: "hd" }, h("h3", null, "Events"), h("button", { class: "rx-dc-x", type: "button", "aria-label": "Close", onclick: () => closeAnimated(panel, { remove: true }) }, "✕")), body);
   let events: D.GameEvent[];
   try { events = await fetchEvents(ctx.universeId); }
   catch { body.replaceChildren(h("div", { class: "rx-dc-msg" }, "Could not load events right now. Try again in a minute.")); return; }
@@ -150,7 +150,7 @@ async function boot() {
     const btn = h("button", { class: "rx-dc-btn", id: "rx-ev-btn", type: "button", title: "Current and upcoming events for this experience" }, "Events");
     btn.addEventListener("click", () => {
       const open = document.getElementById("rx-ev");
-      if (open) { open.remove(); btn.classList.remove("on"); return; }
+      if (open) { closeAnimated(open, { remove: true }); btn.classList.remove("on"); return; }
       const panel = h("div", { id: "rx-ev", role: "region", "aria-label": "Events" });
       bar.after(panel);
       btn.classList.add("on");

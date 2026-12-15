@@ -9,7 +9,7 @@
 // cards are `li.game-card > .game-card-container > a.game-card-link#<universeId>` inside `ul.game-cards` (display:flex).
 // NOT checked logged in: the signed-in /discover page may use other markup; the bar then falls back to a floating one.
 import { loadSettings, type Settings } from "../shared/settingsCore";
-import { h, injectStyle, waitFor } from "../shared/dom";
+import { h, injectStyle, waitFor, closeAnimated } from "../shared/dom";
 import { rbx } from "../shared/api";
 import { viewerId } from "../shared/session";
 import { myKey } from "../shared/userData";
@@ -368,7 +368,7 @@ async function refreshExclusions() {
 }
 
 async function toggleRoulette() {
-  if (rlEl?.isConnected) { rlEl.remove(); return; }
+  if (rlEl?.isConnected) { closeAnimated(rlEl, { remove: true }); return; }
   loadRlFilters();
   buildRoulette();
   bar?.after(rlEl!);
@@ -389,7 +389,7 @@ function buildRoulette() {
   };
   const redo = debounce(() => { seen = new Set(); void pick(true); }, 250);
   rlEl = h("div", { id: "rx-dc-rl", class: "rx-dc-rl", role: "region", "aria-label": "Discovery roulette" },
-    h("div", { class: "hd" }, h("h3", null, "Discovery roulette"), h("button", { class: "rx-dc-x", type: "button", "aria-label": "Close", onclick: () => rlEl?.remove() }, "✕")),
+    h("div", { class: "hd" }, h("h3", null, "Discovery roulette"), h("button", { class: "rx-dc-x", type: "button", "aria-label": "Close", onclick: () => closeAnimated(rlEl, { remove: true }) }, "✕")),
     h("div", { class: "fl" },
       num("rx-rl-min", "Min players", rlFilters.minPlayers, 1e8, (n) => (rlFilters.minPlayers = n)),
       num("rx-rl-max", "Max players", rlFilters.maxPlayers, 1e8, (n) => (rlFilters.maxPlayers = n)),

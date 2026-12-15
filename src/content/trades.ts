@@ -8,7 +8,7 @@
 // The only state-changing calls are declineTrade() (rules batch, also used to cancel an outgoing trade; only after the user confirms a listed batch)
 // and blockUser() (setting trades.blockUser, default OFF; one person per click, after a confirm box).
 import { loadSettings } from "../shared/settingsCore";
-import { h, injectStyle } from "../shared/dom";
+import { h, injectStyle, closeAnimated } from "../shared/dom";
 import { viewerId } from "../shared/session";
 import { ensureMigrated, readMine, writeMine } from "../shared/userData";
 import { G_TRADERULES } from "../shared/userStores";
@@ -21,7 +21,7 @@ import {
   loadAutomation, markEvaluated, normalizeRules, saveAutomation, skippedAudit, timeAgo, wouldOutcome,
   type Automation, type AuditEntry, type Decision, type Direction,
 } from "../shared/tradeRules";
-import { RISK_COLORS, assessTrade, calculateItemRisk, type ItemRisk, type TradeRisk } from "../shared/tradeRisk";
+import { assessTrade, calculateItemRisk, type ItemRisk, type TradeRisk } from "../shared/tradeRisk";
 import {
   MESSAGE_MATCH_WINDOW, capDates, matchMessage, matchRobux, type BalanceTx, type CompletedDate, type InboxMessage,
 } from "../shared/tradeDates";
@@ -46,7 +46,12 @@ const CSS = `
 #rx-trades .rx-num{margin-left:auto;font-variant-numeric:tabular-nums}
 #rx-trades .rx-num.rx-up,#rx-trades .rx-num.rx-dn,#rx-trades .rx-num.rx-flat{font-weight:700;font-size:12px;padding:2px 9px;border-radius:var(--rx-pill)}
 #rx-trades .rx-num.rx-up{background:var(--rx-pos-soft);color:var(--rx-pos)}#rx-trades .rx-num.rx-dn{background:var(--rx-neg-soft);color:var(--rx-neg)}#rx-trades .rx-num.rx-flat{background:var(--rx-surface-3);color:var(--rx-text)}
-#rx-trades .rx-risk{font-weight:700;font-size:12px;padding:2px 9px;border-radius:var(--rx-pill);color:#fff;white-space:nowrap}
+/* risk pill: muted semantic tones on an opaque base (surface-0), so the contrast does not depend on what is under it (numbers in docs/port/DESIGN.md) */
+#rx-trades .rx-risk{font-weight:600;font-size:12px;padding:2px 9px;border-radius:var(--rx-pill);white-space:nowrap;color:var(--rx-text);background:var(--rx-surface-0);border:1px solid var(--rx-line-strong)}
+#rx-trades .rx-risk[data-risk="Low Risk"]{color:var(--rx-pos);background:color-mix(in srgb,var(--rx-pos) 10%,var(--rx-surface-0));border-color:color-mix(in srgb,var(--rx-pos) 35%,transparent)}
+#rx-trades .rx-risk[data-risk="Medium Risk"]{color:var(--rx-warn);background:color-mix(in srgb,var(--rx-warn) 12%,var(--rx-surface-0));border-color:color-mix(in srgb,var(--rx-warn) 40%,transparent)}
+#rx-trades .rx-risk[data-risk="High Risk"]{color:var(--rx-neg);background:color-mix(in srgb,var(--rx-neg) 10%,var(--rx-surface-0));border-color:color-mix(in srgb,var(--rx-neg) 40%,transparent)}
+#rx-trades .rx-risk[data-risk="Insane Risk"]{color:var(--rx-neg);background:color-mix(in srgb,var(--rx-neg) 18%,var(--rx-surface-0));border-color:var(--rx-neg);font-weight:700}
 #rx-trades .rx-riskbox{margin-top:6px;padding:6px 8px;border-radius:var(--rx-r2);background:var(--rx-surface-2)}
 #rx-trades .rx-riskbox ul{margin:4px 0 0;padding-left:16px}
 #rx-trades .rx-sub{margin-top:3px;font-size:12px;opacity:.75}
@@ -121,8 +126,7 @@ function itemLine(a: TradeAsset): HTMLElement {
 const hooks: { open?: (r: RowState) => void; block?: (r: RowState) => void } = {};
 
 function riskPill(risk: TradeRisk): HTMLElement {
-  const c = RISK_COLORS[risk.level];
-  return h("span", { class: "rx-risk", "data-risk": risk.level, title: risk.reasons.join("\n"), style: { background: c, color: risk.level === "Low Risk" ? "#222" : "#fff" } }, risk.level);
+  return h("span", { class: "rx-risk", "data-risk": risk.level, title: risk.reasons.join("\n") }, risk.level);
 }
 
 function renderRow(r: RowState): HTMLElement {
@@ -456,7 +460,7 @@ async function openPanel(panel: HTMLElement, band: number, rulesOn: boolean, liv
       h("strong", null, `${verb === "cancel" ? "Cancel" : "Decline"} these ${ids.length} trade${ids.length === 1 ? "" : "s"}? This cannot be undone.`),
       ...flagged.map((r) => h("div", { class: "rx-log" }, `#${r.t.id} ${dir === "outbound" ? "to" : "from"} ${r.dec!.userName}: ${r.dec!.reasons.join("; ")}`)));
     const go = h("button", { class: "rx-btn rx-danger", "data-act": "confirm-decline" }, `Yes, ${verb} ${ids.length}`);
-    const no = h("button", { class: "rx-btn rx-sec", onclick: () => { box.remove(); } }, "Cancel");
+    const no = h("button", { class: "rx-btn rx-sec", onclick: () => { closeAnimated(box, { remove: true }); } }, "Cancel");
     go.addEventListener("click", async () => {
       go.disabled = true; no.disabled = true;
       let ok = 0, bad = 0, rateHits = 0, left = 0;
@@ -482,7 +486,7 @@ async function openPanel(panel: HTMLElement, band: number, rulesOn: boolean, liv
         await sleep(DECLINE_PACE_MS);
       }
       await persist();
-      box.replaceChildren(h("div", null, `${past} ${ok} trade${ok === 1 ? "" : "s"}${bad ? `, ${bad} failed` : ""}.${left ? ` Roblox is rate limiting, so the other ${left} were left untouched.` : ""}`), h("button", { class: "rx-btn rx-sec", onclick: () => { box.remove(); refreshHead(tab); } }, "OK"));
+      box.replaceChildren(h("div", null, `${past} ${ok} trade${ok === 1 ? "" : "s"}${bad ? `, ${bad} failed` : ""}.${left ? ` Roblox is rate limiting, so the other ${left} were left untouched.` : ""}`), h("button", { class: "rx-btn rx-sec", onclick: () => { closeAnimated(box, { remove: true }); refreshHead(tab); } }, "OK"));
     });
     box.append(go, no);
     tab.dialog.replaceChildren(box);
@@ -495,8 +499,8 @@ async function openPanel(panel: HTMLElement, band: number, rulesOn: boolean, liv
     tab.dialog.replaceChildren(box);
     let already = false;
     try { already = myId != null && !!(await checkBlocked(myId, [u.id])).users?.find((x) => x.userId === u.id)?.isBlocked; } catch { already = false; }
-    const close = h("button", { class: "rx-btn rx-sec", "data-act": "block-cancel", onclick: () => box.remove() }, "Cancel");
-    if (already) { box.replaceChildren(h("div", null, `@${u.name} is already blocked. You can unblock them in your Roblox privacy settings.`), h("button", { class: "rx-btn rx-sec", onclick: () => box.remove() }, "OK")); return; }
+    const close = h("button", { class: "rx-btn rx-sec", "data-act": "block-cancel", onclick: () => closeAnimated(box, { remove: true }) }, "Cancel");
+    if (already) { box.replaceChildren(h("div", null, `@${u.name} is already blocked. You can unblock them in your Roblox privacy settings.`), h("button", { class: "rx-btn rx-sec", onclick: () => closeAnimated(box, { remove: true }) }, "OK")); return; }
     const canDecline = isOpenTrade(r.t.status);
     const alsoDecline = h("input", { type: "checkbox", checked: true, "data-block-decline": "1", style: { width: "auto" } }) as HTMLInputElement;
     const go = h("button", { class: "rx-btn rx-danger", "data-act": "confirm-block" }, "Block");
@@ -505,7 +509,7 @@ async function openPanel(panel: HTMLElement, band: number, rulesOn: boolean, liv
       const logs: AuditEntry[] = [];
       const entry = (outcome: AuditEntry["outcome"], reason: string): AuditEntry => ({ at: new Date().toISOString(), tradeId: r.t.id, userId: u.id, userName: name, mode: "live", outcome, reasons: [reason], direction: "inbound" });
       let msg: string;
-      try { await blockUser(u.id); } catch { box.replaceChildren(h("div", null, "Could not block this user. Try again."), h("button", { class: "rx-btn rx-sec", onclick: () => box.remove() }, "OK")); return; }
+      try { await blockUser(u.id); } catch { box.replaceChildren(h("div", null, "Could not block this user. Try again."), h("button", { class: "rx-btn rx-sec", onclick: () => closeAnimated(box, { remove: true }) }, "OK")); return; }
       logs.push(entry("blocked", "Blocked from the trade panel"));
       msg = `Blocked @${u.name}.`;
       if (canDecline && alsoDecline.checked) {
@@ -513,7 +517,7 @@ async function openPanel(panel: HTMLElement, band: number, rulesOn: boolean, liv
         catch { msg = `Blocked @${u.name}, but the trade could not be declined.`; }
       }
       if (rulesOn) { auto.audit = addAudit(auto.audit, logs.reverse()); await persist(); }
-      box.replaceChildren(h("div", { "data-block-done": "1" }, msg), h("button", { class: "rx-btn rx-sec", onclick: () => { box.remove(); refreshHead(tab); } }, "OK"));
+      box.replaceChildren(h("div", { "data-block-done": "1" }, msg), h("button", { class: "rx-btn rx-sec", onclick: () => { closeAnimated(box, { remove: true }); refreshHead(tab); } }, "OK"));
     });
     box.replaceChildren(h("strong", null, `Block @${u.name}?`),
       h("div", { class: "rx-hint" }, "They will no longer be able to send you trades, message you or join you in experiences. You can unblock them in your Roblox privacy settings."),
@@ -663,7 +667,7 @@ loadSettings().then((s) => {
   const root = h("div", { id: "rx-trades" });
   const pill = h("button", { class: "rx-pill", onclick: () => {
     pill.remove();
-    const panel = h("div", { class: "rx-panel" }, h("h3", null, "Trade insights", h("button", { class: "rx-x", title: "Close", onclick: () => { panel.remove(); root.append(pill); } }, "×")));
+    const panel = h("div", { class: "rx-panel" }, h("h3", null, "Trade insights", h("button", { class: "rx-x", title: "Close", onclick: () => { closeAnimated(panel, { remove: true, done: () => root.append(pill) }); } }, "×")));
     root.append(panel);
     openPanel(panel, band, rulesOn, liveOn);
   } }, "Trade insights");

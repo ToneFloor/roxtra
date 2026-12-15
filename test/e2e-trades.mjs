@@ -158,8 +158,8 @@ try {
   const box1 = await page.textContent('#rx-trades .rx-t[data-trade="1"] [data-riskbox]');
   check("opened trade 1 scored from item sales history: Insane Risk, score 0.60, spike +82%", /Insane Risk \(score 0\.60\)/.test(box1) && /Recent price spike detected \(\+82% vs total history\)/.test(box1) && /Item 2 \(R\$ 800, 100% of what you receive\)/.test(box1), box1);
   check("only the received item (asset 2) was looked up, one catalog batch with the CSRF handshake", resaleCalls.join() === "2" && catalogCalls === 1 && catalogChallenges === 1, `${resaleCalls} ${catalogCalls} ${catalogChallenges}`);
-  const pill1 = await page.$eval('#rx-trades .rx-t[data-trade="1"] .rx-risk', (e) => [e.textContent, getComputedStyle(e).backgroundColor, e.title]);
-  check("risk pill on the row: label, RoValra colour, reason as tooltip", pill1[0] === "Insane Risk" && pill1[1] === "rgb(90, 0, 0)" && /spike/.test(pill1[2]), JSON.stringify(pill1));
+  const pill1 = await page.$eval('#rx-trades .rx-t[data-trade="1"] .rx-risk', (e) => { const cv = document.createElement("canvas").getContext("2d", { willReadFrequently: true }); const r = (c) => { cv.clearRect(0, 0, 1, 1); cv.fillStyle = "#000"; cv.fillStyle = c; cv.fillRect(0, 0, 1, 1); return [...cv.getImageData(0, 0, 1, 1).data].slice(0, 3); }; /* color-mix() computes to color(srgb ...): let the canvas turn any CSS colour into 0-255 */ const L = (c) => { const [R, G, B] = r(c).map((v) => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * R + .7152 * G + .0722 * B; }; const cs = getComputedStyle(e); const a = L(cs.color), b = L(cs.backgroundColor); return [e.textContent, cs.backgroundColor, e.title, (Math.max(a, b) + .05) / (Math.min(a, b) + .05), cs.color]; });
+  check("risk pill on the row: label, muted negative tone (not the old dark red), readable (>= 4.5:1), reason as tooltip", pill1[0] === "Insane Risk" && pill1[1] !== "rgb(90, 0, 0)" && pill1[3] >= 4.5 && /spike/.test(pill1[2]), JSON.stringify(pill1));
   check("only the opened trade has a risk pill", (await page.$$("#rx-trades .rx-risk")).length === 1);
   // Score risk button scores the rest
   check("Score risk offers the 2 unscored trades", /Score risk \(2\)/.test(await page.textContent('#rx-trades [data-act="score-risk"]')));
@@ -353,6 +353,7 @@ try {
   check("confirmation lists exactly trades 2 and 3", /#2 from/.test(confirmText) && /#3 from/.test(confirmText) && !/#1 from/.test(confirmText), confirmText);
   await page.screenshot({ path: path.join(OUT, "trades-confirm.png") });
   await page.click("#rx-trades [data-confirm] .rx-sec");
+  await page.waitForSelector("#rx-trades [data-confirm]", { state: "detached", timeout: 3000 }); // the confirm box fades out before it is removed
   check("Cancel: zero requests", declines.length === 0 && (await page.$$("#rx-trades [data-confirm]")).length === 0);
   await page.click('#rx-trades [data-act="decline-flagged"]');
   await page.click('#rx-trades [data-act="confirm-decline"]');

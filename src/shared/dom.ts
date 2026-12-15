@@ -60,3 +60,51 @@ export function waitFor<T extends Element>(selector: string, timeoutMs = 15000):
     }
   });
 }
+
+const closing = new WeakMap<Element, () => void>(); // element -> cancel() while its exit animation runs
+
+function exitMs(el: Element): number {
+  const cs = getComputedStyle(el);
+  const t = (v: string) => v.split(',').map((x) => (x.trim().endsWith('ms') ? parseFloat(x) : parseFloat(x) * 1000) || 0);
+  const d = t(cs.transitionDuration), dl = t(cs.transitionDelay);
+  let m = 0;
+  for (let i = 0; i < d.length; i++) m = Math.max(m, d[i] + (dl[i % dl.length] || 0));
+  return m;
+}
+
+/** Animated exit for a ROXTRA UI root (panel, modal, popover, toast, card). Adds `rx-closing` (theme.ts: opacity + small
+ *  translate/scale on the exit easing), then removes the element (`remove: true`) or sets `hidden` once the transition ended
+ *  (`transitionend`, or a timeout equal to the measured exit duration). Instant when the exit duration is 0 (the
+ *  prefers-reduced-motion media query zeroes --rx-dur-*, the perf.reduceMotion setting forces ~0 ms on every transition),
+ *  when the element is not rendered, or already detached. Safe to call twice (the second call is ignored). Never blocks:
+ *  the element is pointer-events:none while it leaves, and everything the caller does next runs immediately.
+ *  `backdrop: true` fades the root only and animates its first child (a modal inside its scrim). `done` runs after the exit. */
+export function closeAnimated(el: HTMLElement | null | undefined, opts: { remove?: boolean; backdrop?: boolean; done?: () => void } = {}): void {
+  if (!el || closing.has(el)) return;
+  const finish = () => {
+    closing.delete(el);
+    el.classList.remove('rx-closing', 'rx-closing-bd');
+    if (opts.remove) el.remove(); else el.hidden = true;
+    opts.done?.();
+  };
+  if (!el.isConnected || el.hidden || !el.getClientRects().length) return finish();
+  let t = 0, over = false;
+  const end = () => { if (over) return; over = true; clearTimeout(t); el.removeEventListener('transitionend', onEnd); finish(); };
+  const onEnd = (e: Event) => { if (e.target === el && (e as TransitionEvent).propertyName === 'opacity') end(); };
+  // the entry animation (rx-pop-in, `both`) still pins opacity/transform when it has ended: drop it and flush the style, or the exit's opacity would jump instead of transition
+  for (const a of el.getAnimations()) if ('animationName' in a) a.cancel();
+  void el.offsetWidth;
+  el.classList.add('rx-closing');
+  if (opts.backdrop) el.classList.add('rx-closing-bd');
+  const ms = exitMs(el);
+  if (ms <= 1) return end();
+  closing.set(el, () => { over = true; clearTimeout(t); el.removeEventListener('transitionend', onEnd); closing.delete(el); el.classList.remove('rx-closing', 'rx-closing-bd'); });
+  el.addEventListener('transitionend', onEnd);
+  t = window.setTimeout(end, ms + 40);
+}
+
+/** Show a hidden element again; cancels a pending closeAnimated on it (a quick reopen must not be hidden by the old exit). */
+export function reopen(el: HTMLElement): void {
+  closing.get(el)?.();
+  el.hidden = false;
+}

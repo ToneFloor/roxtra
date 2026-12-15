@@ -1,5 +1,5 @@
 // Small DOM pieces shared by the profile chips (content/usertags.ts) and the friend tools panel (content/friends.ts).
-import { h } from "./dom";
+import { h, closeAnimated } from "./dom";
 import { addCategory, categoriesOf, toggleAssign, type CategoryState, type Tag } from "./usertags";
 import { newCatId } from "./usertagsApi";
 
@@ -47,6 +47,6 @@ export function categoryMenu(anchor: HTMLElement, userId: number, get: () => Cat
   menu.style.left = `${Math.max(8, Math.min(window.scrollX + r.left, window.scrollX + document.documentElement.clientWidth - 270))}px`;
   menu.style.top = `${window.scrollY + r.bottom + 4}px`;
   document.body.append(menu);
-  const off = (e: Event) => { if (!menu.contains(e.target as Node) && e.target !== anchor) { menu.remove(); document.removeEventListener("mousedown", off, true); } };
+  const off = (e: Event) => { if (!menu.contains(e.target as Node) && e.target !== anchor) { closeAnimated(menu, { remove: true }); document.removeEventListener("mousedown", off, true); } };
   document.addEventListener("mousedown", off, true);
 }

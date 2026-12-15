@@ -70,4 +70,17 @@ globalThis.fetch = async (u, i) => { if (first) { first = false; throw new Error
 const [g1, g2] = await Promise.allSettled([G1.rbx("https://catalog.roblox.com/r", { method: "POST", body: {} }), G1.rbx("https://catalog.roblox.com/s", { method: "POST", body: {} })]);
 assert.equal(g1.status, "rejected"); assert.equal(g2.status, "fulfilled");
 globalThis.fetch = realFetch;
+// fresh: true never reads and never stores the cache (the outfit rotator asks who is signed in RIGHT NOW before it wears anything)
+delete globalThis.__roxtraShared;
+const H = await load("src/shared/api.ts", "bundleH");
+const u = "https://users.roblox.com/v1/users/777";
+const before = calls.filter((c) => c === "GET " + u).length;
+await H.rbx(u, { ttl: 600_000 });
+await H.rbx(u, { ttl: 600_000 });
+assert.equal(calls.filter((c) => c === "GET " + u).length - before, 1, "a normal repeat is served from the cache");
+await H.rbx(u, { fresh: true });
+await H.rbx(u, { fresh: true });
+assert.equal(calls.filter((c) => c === "GET " + u).length - before, 3, "each fresh call hits the network, cache or not");
+await H.rbx(u, { ttl: 600_000 });
+assert.equal(calls.filter((c) => c === "GET " + u).length - before, 3, "and a fresh answer did not replace or expire the cached one");
 console.log("shared: ok");

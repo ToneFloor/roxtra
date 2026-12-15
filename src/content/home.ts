@@ -11,7 +11,7 @@
 // lookup, one icon batch, each only when needed), privacy settings load on the first button click, developer games
 // load when the section is opened, and the playtime strip reads local storage only. One small MutationObserver watches the
 // friends row itself (never the page) so tiles Roblox redraws get their labels back.
-import { h, injectStyle, waitFor } from "../shared/dom";
+import { h, injectStyle, waitFor, closeAnimated } from "../shared/dom";
 import { loadSettings, watchSettings, type Settings } from "../shared/settingsCore";
 import { getFriends, rbx } from "../shared/api";
 import { viewerId } from "../shared/session";
@@ -464,7 +464,7 @@ function buildPrivacy(): HTMLElement {
       h("div", null, "This changes your Roblox account:"),
       h("ul", null, plan.map((c) => h("li", null, `${settingTitle(c.key)}: ${privacyLabel(c.from)} → ${privacyLabel(c.to)}`))),
       yes, " ", no);
-    no.addEventListener("click", () => { box.remove(); });
+    no.addEventListener("click", () => { closeAnimated(box, { remove: true }); });
     yes.addEventListener("click", async () => {
       yes.disabled = no.disabled = true;
       try { await apply(plan); box.replaceChildren(note("Saved.")); openKey = null; labels(); }
@@ -495,12 +495,13 @@ function buildDevelop(): HTMLElement {
   const toggle = h("button", { type: "button", class: "rx-hm-btn", "aria-expanded": "false" }, "Show");
   let state: "closed" | "loading" | "done" = "closed";
   let open = false;
-  const el = h("section", { class: "rx-hm-card", "data-rx": "develop" }, h("div", { class: "rx-hm-head" }, h("h3", null, "Games you develop"), toggle), body);
+  const co = h("div", { class: "rx-co" }, h("div", { class: "rx-co-in" }, body)); // slides open/shut (theme.ts)
+  const el = h("section", { class: "rx-hm-card", "data-rx": "develop" }, h("div", { class: "rx-hm-head" }, h("h3", null, "Games you develop"), toggle), co);
   toggle.addEventListener("click", async () => {
     open = !open;
     toggle.textContent = open ? "Hide" : "Show";
     toggle.setAttribute("aria-expanded", String(open));
-    body.hidden = !open;
+    co.hidden = !open;
     if (!open || state !== "closed") return;
     state = "loading";
     body.replaceChildren(h("div", { class: "rx-hm-note rx-hm-muted" }, "Loading..."));
@@ -523,7 +524,7 @@ function buildDevelop(): HTMLElement {
       state = "closed";
     }
   });
-  body.hidden = true; // collapsed by default
+  co.hidden = true; // collapsed by default
   return el;
 }
 

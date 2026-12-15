@@ -3,7 +3,7 @@
 // (hard cap MAX_PAGES), totals and private servers only when their section is opened.
 // Self-contained floating panel: it does not depend on Roblox's own (unknown, changing) page DOM.
 import { loadSettings } from "../shared/settingsCore";
-import { h, injectStyle } from "../shared/dom";
+import { h, injectStyle, closeAnimated } from "../shared/dom";
 import { deferToRoGold } from "../shared/coexist";
 import { pendingSection } from "./unpendingUi";
 import {
@@ -201,7 +201,7 @@ function open(root: HTMLElement, pill: HTMLElement) {
   } }, h("summary", null, "Private-server subscriptions"), psBody);
 
   const panel = h("div", { class: "rx-panel" },
-    h("h3", null, "Spending", h("button", { class: "rx-x", title: "Close", onclick: () => { gen++; panel.remove(); root.append(pill); } }, "×")),
+    h("h3", null, "Spending", h("button", { class: "rx-x", title: "Close", onclick: () => { gen++; closeAnimated(panel, { remove: true, done: () => root.append(pill) }); } }, "×")),
     h("div", { class: "rx-bar" }, typeSel, from, to, search, grainSel),
     tiles, chartBox, itemsBox,
     h("div", { class: "rx-bar", style: { marginTop: "10px" } }, more, csvBtn, info),
