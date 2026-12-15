@@ -1,0 +1,4 @@
+// Toolbar button → open settings. Nothing else runs in the background.
+chrome.action.onClicked.addListener(() => chrome.runtime.openOptionsPage());
+import "./bannedRoute";
+import "./playtime";

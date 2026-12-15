@@ -1,0 +1,22 @@
+{
+  "name": "roxtra",
+  "version": "0.1.0",
+  "description": "Free, fast Roblox website extension",
+  "main": "index.js",
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc -p .",
+    "watch": "node build.mjs chrome --watch"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "devDependencies": {
+    "@types/chrome": "^0.3.10",
+    "esbuild": "^0.28.2",
+    "playwright": "^1.66.0",
+    "typescript": "^7.0.2"
+  },
+  "private": true
+}

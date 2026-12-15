@@ -1,0 +1,110 @@
+import assert from "node:assert/strict";
+import * as esbuild from "esbuild";
+const out = await esbuild.build({ entryPoints: ["src/shared/friends.ts"], bundle: true, format: "esm", write: false });
+const m = await import("data:text/javascript;base64," + Buffer.from(out.outputFiles[0].text).toString("base64"));
+
+const raw = (id, name, sentAt, mutual = [], extra = {}) => ({ id, name, displayName: name.toUpperCase(), mutualFriendsList: mutual, friendRequest: { sentAt }, ...extra });
+const reqs = m.normalizeRequests([
+  raw(1, "carol", "2026-01-03T00:00:00Z", ["a", "b", "c"]),
+  raw(2, "alice", "2026-01-01T00:00:00Z", []),
+  raw(3, "bob", "2026-01-02T00:00:00Z", ["a"], { isBanned: true }),
+  raw(4, "dave", "2026-01-02T00:00:00Z", ["a", "b"]),
+  { id: 5, name: "nodate", mutualFriendsList: "garbage" },
+]);
+const ids = (l) => l.map((r) => r.id);
+
+// normalize: bad mutual list -> [], missing date -> 0, display name fallback
+assert.deepEqual(reqs[4].mutual, []); assert.equal(reqs[4].sentAt, 0); assert.equal(reqs[4].displayName, "nodate");
+assert.equal(reqs[0].mutual.length, 3);
+
+// sort
+assert.deepEqual(ids(m.sortRequests(reqs, "newest")), [1, 3, 4, 2, 5]);      // 3 and 4 tie on date -> lower id first
+assert.deepEqual(ids(m.sortRequests(reqs, "oldest")), [5, 2, 3, 4, 1]);
+assert.deepEqual(ids(m.sortRequests(reqs, "name")), [2, 3, 1, 4, 5]);         // ALICE BOB CAROL DAVE NODATE
+assert.deepEqual(ids(m.sortRequests(reqs, "mutual")), [1, 4, 3, 2, 5]);       // 3,2,1,0,0 ; ties newest-first
+const before = ids(reqs); m.sortRequests(reqs, "name"); assert.deepEqual(ids(reqs), before, "sort must not mutate input");
+
+// filter
+assert.deepEqual(ids(m.filterRequests(reqs, { query: "  AL " })), [2]);       // trims, case-insensitive
+assert.deepEqual(ids(m.filterRequests(reqs, { query: "bob" })), [3]);
+assert.deepEqual(ids(m.filterRequests(reqs, { minMutual: 2 })), [1, 4]);
+assert.deepEqual(ids(m.filterRequests(reqs, { hideBanned: true })), [1, 2, 4, 5]);
+assert.deepEqual(ids(m.filterRequests(reqs, {})), [1, 2, 3, 4, 5]);
+assert.deepEqual(ids(m.filterRequests(reqs, { query: "zzz" })), []);
+
+// friends + pin ordering
+const fr = m.normalizeFriends([{ id: 1, name: "zed" }, { id: 2, name: "amy" }, { id: 3, name: "Bo", displayName: "Bo" }, { id: 2, name: "amy" }, { id: 4, name: "cy" }]);
+assert.equal(fr.length, 4, "duplicate ids dropped");
+let o = m.orderFriends(fr, []);
+assert.deepEqual(o.rest.map((f) => f.id), [2, 3, 4, 1]); assert.deepEqual(o.pinned, []);
+o = m.orderFriends(fr, [1, 4]);
+assert.deepEqual(o.pinned.map((f) => f.id), [1, 4], "pinned keep pin order, not alphabetical");
+assert.deepEqual(o.rest.map((f) => f.id), [2, 3]);
+o = m.orderFriends(fr, [999, 4, 4]);
+assert.deepEqual(o.pinned.map((f) => f.id), [4], "stale + duplicate pins ignored");
+assert.deepEqual(m.togglePin([1, 2], 3), [1, 2, 3]); assert.deepEqual(m.togglePin([1, 2, 3], 2), [1, 3]);
+assert.deepEqual(m.filterFriends(fr, " AM ").map((f) => f.id), [2]);
+
+// diff
+const ref = (id, name = "n" + id) => ({ id, name });
+assert.deepEqual(m.diffFriends([ref(1), ref(2), ref(3)], [{ id: 2 }]).map((f) => f.id), [1, 3]);
+assert.deepEqual(m.diffFriends([ref(1)], [{ id: 1 }, { id: 9 }]), [], "new friends are not 'gone'");
+assert.deepEqual(m.diffFriends([], [{ id: 1 }]), []);
+
+// tracking
+let t = m.updateTracking(m.EMPTY_TRACKING, fr, 100);
+assert.equal(t.snapshot.length, 4); assert.deepEqual(t.gone, [], "first run reports nobody");
+t = m.updateTracking(t, fr.filter((f) => f.id !== 2), 200);
+assert.deepEqual(t.gone, [{ id: 2, name: "amy", at: 200 }]);
+t = m.updateTracking(t, fr.filter((f) => f.id !== 2 && f.id !== 3), 300);
+assert.deepEqual(t.gone.map((g) => g.id), [3, 2], "older entries stay, newest first");
+assert.equal(m.updateTracking(t, fr.filter((f) => f.id !== 2 && f.id !== 3), 400).gone.length, 2, "same list again adds nothing");
+const back = m.updateTracking(t, fr.filter((f) => f.id !== 3), 500);
+assert.deepEqual(back.gone.map((g) => g.id), [3], "re-friended person leaves the gone list");
+assert.strictEqual(m.updateTracking(t, [], 600), t, "empty load while a snapshot exists is ignored");
+assert.deepEqual(m.dismissGone(t, 3).gone.map((g) => g.id), [2]);
+const forgot = m.forgetFriends(t, [1]);
+assert.ok(!forgot.snapshot.some((f) => f.id === 1));
+// intentional unfriend must not show up as "gone" later
+const afterForget = m.updateTracking(m.forgetFriends(m.updateTracking(m.EMPTY_TRACKING, fr, 1), [1]), fr.filter((f) => f.id !== 1), 2);
+assert.deepEqual(afterForget.gone, []);
+assert.equal(m.updateTracking(m.EMPTY_TRACKING, fr, 1, 2).gone.length, 0);
+{ // cap
+  const big = Array.from({ length: 10 }, (_, i) => ({ id: i + 1, name: "n" + i, displayName: "n" + i }));
+  assert.equal(m.updateTracking(m.updateTracking(m.EMPTY_TRACKING, big, 1), [big[0]], 2, 3).gone.length, 3);
+}
+
+// selection resolves to exactly the loaded friends that were selected
+assert.deepEqual(m.resolveSelection(fr, [4, 1, 999]).map((f) => f.id), [1, 4], "unknown ids dropped, list order kept");
+assert.deepEqual(m.resolveSelection(fr, []), []);
+
+// bulk sequencer
+const noSleep = () => { const log = []; return { log, sleep: async (ms) => { log.push(ms); } }; };
+{
+  const { log, sleep } = noSleep(); const called = [];
+  const r = await m.runBulkUnfriend([5, 6, 5, 7], async (id) => { called.push(id); }, { sleep, delayMs: 50 });
+  assert.deepEqual(called, [5, 6, 7], "duplicates removed, order kept, each once");
+  assert.deepEqual(r.done, [5, 6, 7]); assert.deepEqual(log, [50, 50], "delay between calls, none before the first");
+}
+{ // 429 backoff then success
+  const { log, sleep } = noSleep(); let n = 0;
+  const r = await m.runBulkUnfriend([1], async () => { if (n++ < 2) throw { status: 429, retryAfter: 0 }; }, { sleep });
+  assert.deepEqual(r.done, [1]); assert.equal(n, 3); assert.deepEqual(log, [2000, 4000], "exponential backoff");
+}
+{ // retryAfter honoured
+  const { log, sleep } = noSleep(); let n = 0;
+  await m.runBulkUnfriend([1], async () => { if (n++ === 0) throw { status: 429, retryAfter: 7 }; }, { sleep });
+  assert.deepEqual(log, [7000]);
+}
+{ // gives up after maxRetries, continues with next
+  const { sleep } = noSleep(); const seen = [];
+  const r = await m.runBulkUnfriend([1, 2], async (id) => { seen.push(id); if (id === 1) throw { status: 429 }; }, { sleep, maxRetries: 2 });
+  assert.deepEqual(r.failed, [{ id: 1, status: 429 }]); assert.deepEqual(r.done, [2]); assert.deepEqual(seen, [1, 1, 1, 2]);
+}
+{ // 401 aborts the rest, other errors do not
+  const { sleep } = noSleep(); const seen = [];
+  const r = await m.runBulkUnfriend([1, 2, 3], async (id) => { seen.push(id); if (id === 1) throw { status: 500 }; if (id === 2) throw { status: 401 }; }, { sleep });
+  assert.deepEqual(seen, [1, 2]); assert.deepEqual(r.skipped, [3]); assert.deepEqual(r.failed.map((f) => f.status), [500, 401]);
+}
+{ const r = await m.runBulkUnfriend([], async () => { throw new Error("never"); }); assert.deepEqual(r, { done: [], failed: [], skipped: [] }); }
+console.log("friends.test ok");

@@ -1,0 +1,216 @@
+// Minimal, polite Roblox web-API client used from content scripts.
+// Efficiency rules: cache with TTL, dedupe identical in-flight calls, cap concurrency,
+// batch thumbnails, back off on 429. Requests go out with the user's own session cookie.
+
+const MAX_CONCURRENT = 4;
+let active = 0;
+const waiters: Array<() => void> = [];
+let csrf = "";
+
+const cache = new Map<string, { exp: number; val: unknown }>();
+const inflight = new Map<string, Promise<unknown>>();
+
+async function acquire() {
+  if (active >= MAX_CONCURRENT) await new Promise<void>((r) => waiters.push(r));
+  active++;
+}
+function release() {
+  active--;
+  waiters.shift()?.();
+}
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+type Opts = { method?: "GET" | "POST"; body?: unknown; ttl?: number; /** false = fail fast on 429 (for tight rate limits) */ retry429?: boolean };
+
+export class ApiError extends Error {
+  constructor(public status: number, msg: string, public retryAfter = 0) { super(msg); }
+}
+
+async function doFetch(url: string, o: Opts): Promise<unknown> {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    await acquire();
+    let res: Response;
+    try {
+      const headers: Record<string, string> = {};
+      if (o.body !== undefined) headers["content-type"] = "application/json";
+      if (o.method === "POST" && csrf) headers["x-csrf-token"] = csrf;
+      res = await fetch(url, {
+        method: o.method ?? "GET", credentials: "include", headers,
+        body: o.body !== undefined ? JSON.stringify(o.body) : undefined,
+      });
+    } finally { release(); }
+
+    if (res.status === 403 && res.headers.get("x-csrf-token")) {
+      csrf = res.headers.get("x-csrf-token")!; // refresh token and retry
+      continue;
+    }
+    if (res.status === 429) {
+      const ra = Number(res.headers.get("retry-after") || res.headers.get("x-ratelimit-reset"));
+      if (o.retry429 === false) throw new ApiError(429, `rate limited: ${url}`, ra > 0 ? ra : 30);
+      await sleep((ra > 0 ? ra * 1000 : 1500 * 2 ** attempt) + Math.random() * 300);
+      continue;
+    }
+    if (!res.ok) throw new ApiError(res.status, `${res.status} ${url}`);
+    return res.json();
+  }
+  throw new ApiError(0, `gave up: ${url}`);
+}
+
+export function rbx<T>(url: string, o: Opts = {}): Promise<T> {
+  const key = (o.method ?? "GET") + " " + url + (o.body ? JSON.stringify(o.body) : "");
+  const hit = cache.get(key);
+  if (hit && hit.exp > Date.now()) return Promise.resolve(hit.val as T);
+  const pending = inflight.get(key);
+  if (pending) return pending as Promise<T>;
+  const p = doFetch(url, o)
+    .then((v) => { cache.set(key, { exp: Date.now() + (o.ttl ?? 120_000), val: v }); return v as T; })
+    .finally(() => inflight.delete(key));
+  inflight.set(key, p);
+  return p;
+}
+
+// ── Types (only the fields we use) ────────────────────────────────────────────
+export type AvatarAsset = { id: number; name: string; assetType: { id: number; name: string } };
+export type Avatar = {
+  playerAvatarType: "R6" | "R15";
+  bodyColors: Record<string, number>;
+  scales: Record<string, number>;
+  assets: AvatarAsset[];
+};
+export type Outfit = { id: number; name: string; isEditable?: boolean };
+export type OutfitDetails = { id: number; name: string; assets: AvatarAsset[]; bodyColors: Record<string, number>; playerAvatarType: string };
+export type CatalogItem = {
+  id: number; name: string; price?: number; lowestPrice?: number; lowestResalePrice?: number;
+  priceStatus?: string; itemRestrictions?: string[]; creatorName?: string; totalQuantity?: number;
+};
+
+// ── Endpoints ─────────────────────────────────────────────────────────────────
+export const getAvatar = (uid: number) =>
+  rbx<Avatar>(`https://avatar.roblox.com/v1/users/${uid}/avatar`, { ttl: 300_000 });
+
+export const getUser = (uid: number) =>
+  rbx<{ id: number; name: string; displayName: string; hasVerifiedBadge: boolean; created: string }>(
+    `https://users.roblox.com/v1/users/${uid}`, { ttl: 600_000 });
+
+export const getOutfits = (uid: number, page = 1) =>
+  rbx<{ data: Outfit[]; total: number }>(
+    `https://avatar.roblox.com/v1/users/${uid}/outfits?page=${page}&itemsPerPage=50&isEditable=true`, { ttl: 300_000 });
+
+export const getOutfitDetails = (id: number) =>
+  rbx<OutfitDetails>(`https://avatar.roblox.com/v1/outfits/${id}/details`, { ttl: 600_000 });
+
+export async function getCatalogDetails(ids: number[]): Promise<Map<number, CatalogItem>> {
+  const out = new Map<number, CatalogItem>();
+  const uniq = [...new Set(ids)];
+  for (let i = 0; i < uniq.length; i += 120) {
+    const chunk = uniq.slice(i, i + 120);
+    const r = await rbx<{ data: CatalogItem[] }>("https://catalog.roblox.com/v1/catalog/items/details", {
+      method: "POST", body: { items: chunk.map((id) => ({ itemType: "Asset", id })) }, ttl: 300_000,
+    }).catch(() => ({ data: [] as CatalogItem[] }));
+    for (const it of r.data) out.set(it.id, it);
+  }
+  return out;
+}
+
+// ── Batched thumbnails ───────────────────────────────────────────────────────
+type ThumbKind = "assets" | "users/avatar" | "users/outfits";
+const PARAM: Record<ThumbKind, string> = { assets: "assetIds", "users/avatar": "userIds", "users/outfits": "userOutfitIds" };
+const thumbCache = new Map<string, Promise<string | null>>();
+const thumbQueue: Record<ThumbKind, Map<number, (u: string | null) => void>> = {
+  assets: new Map(), "users/avatar": new Map(), "users/outfits": new Map(),
+};
+const thumbTimers: Partial<Record<ThumbKind, number>> = {};
+
+async function flushThumbs(kind: ThumbKind, size: string) {
+  const q = thumbQueue[kind];
+  const batch = [...q.entries()];
+  q.clear();
+  delete thumbTimers[kind];
+  for (let i = 0; i < batch.length; i += 100) {
+    const chunk = batch.slice(i, i + 100);
+    let todo = chunk;
+    for (let attempt = 0; attempt < 4 && todo.length; attempt++) {
+      const ids = todo.map(([id]) => id).join(",");
+      const url = `https://thumbnails.roblox.com/v1/${kind}?${PARAM[kind]}=${ids}&size=${size}&format=Webp`;
+      const r = await rbx<{ data: { targetId: number; state: string; imageUrl: string | null }[] }>(url, { ttl: 0 })
+        .catch(() => ({ data: [] }));
+      const byId = new Map(r.data.map((d) => [d.targetId, d]));
+      const again: typeof todo = [];
+      for (const entry of todo) {
+        const d = byId.get(entry[0]);
+        if (d?.state === "Completed" && d.imageUrl) entry[1](d.imageUrl);
+        else if (d?.state === "Pending" && attempt < 3) again.push(entry); // still rendering
+        else entry[1](null);
+      }
+      todo = again;
+      if (todo.length) await sleep(900);
+    }
+    for (const [, resolve] of todo) resolve(null);
+  }
+}
+
+export function thumb(kind: ThumbKind, id: number, size = "150x150"): Promise<string | null> {
+  const key = `${kind}:${id}:${size}`;
+  let p = thumbCache.get(key);
+  if (!p) {
+    p = new Promise<string | null>((resolve) => {
+      thumbQueue[kind].set(id, resolve);
+      thumbTimers[kind] ??= window.setTimeout(() => flushThumbs(kind, size), 30);
+    });
+    thumbCache.set(key, p);
+  }
+  return p;
+}
+
+// ── Servers ──────────────────────────────────────────────────────────────────
+export type Server = { id: string; maxPlayers: number; playing: number; fps: number; ping: number };
+/** Tight limit (~3 calls/min): never auto-retry, cache for a minute. */
+export const getServers = (placeId: number, order: "Asc" | "Desc", cursor = "") =>
+  rbx<{ data: Server[]; nextPageCursor: string | null }>(
+    `https://games.roblox.com/v1/games/${placeId}/servers/Public?sortOrder=${order}&limit=100&excludeFullGames=false${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+    { ttl: 60_000, retry429: false });
+
+export const getResaleData = (assetId: number) =>
+  rbx<import("./market").ResaleData>(`https://economy.roblox.com/v1/assets/${assetId}/resale-data`, { ttl: 600_000 });
+
+// ── Friends (needs the user's logged-in session) ─────────────────────────────
+/** Inbound friend requests, newest first, one page (<=100). Read-only. */
+export const getFriendRequests = (cursor = "") =>
+  rbx<{ data: import("./friends").RawRequest[]; nextPageCursor: string | null }>(
+    `https://friends.roblox.com/v1/my/friends/requests?limit=100&sortOrder=Desc${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, { ttl: 60_000 });
+/** The full friends list of a user (not paged by Roblox). */
+export const getFriends = (uid: number) =>
+  rbx<{ data: { id: number; name: string; displayName?: string }[] }>(`https://friends.roblox.com/v1/users/${uid}/friends`, { ttl: 60_000 });
+/** STATE-CHANGING. Only call from the confirmed bulk-unfriend flow (see content/friends.ts). Fails fast on 429 so the caller can back off. */
+export const unfriend = (uid: number) =>
+  rbx<unknown>(`https://friends.roblox.com/v1/users/${uid}/unfriend`, { method: "POST", body: {}, ttl: 0, retry429: false });
+
+// ── Trades (read-only; needs the user's logged-in session) ───────────────────
+export type TradeRow = { id: number; user: { id: number; name: string; displayName?: string }; created: string; expiration?: string; status: string };
+export const getAuthedUserId = () =>
+  rbx<{ id: number }>("https://users.roblox.com/v1/users/authenticated", { ttl: 600_000 }).then((u) => u.id);
+export const getTrades = (type: "Inbound" | "Outbound" | "Completed" | "Inactive", cursor = "") =>
+  rbx<{ data: TradeRow[]; nextPageCursor: string | null }>(
+    `https://trades.roblox.com/v1/trades/${type}?limit=25&sortOrder=Desc${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, { ttl: 60_000 });
+export const getTrade = (id: number) =>
+  rbx<import("./trade").TradeDetail>(`https://trades.roblox.com/v1/trades/${id}`, { ttl: 300_000 });
+/** STATE-CHANGING. Only call from an explicit, confirmed user click (see content/trades.ts). */
+export const declineTrade = (id: number) =>
+  rbx<unknown>(`https://trades.roblox.com/v1/trades/${id}/decline`, { method: "POST", body: {}, ttl: 0, retry429: false });
+
+// ── Transactions (read-only GETs; needs the user's logged-in session). See docs/port/specs/transactions.md ──
+export type TxTimeFrame = "Day" | "Week" | "Month" | "Year";
+export const getTransactions = (uid: number, type = "Purchase", cursor = "", limit = 100) =>
+  rbx<{ data: import("./transactions").RawTx[]; nextPageCursor?: string | null }>(
+    `https://apis.roblox.com/transaction-records/v1/users/${uid}/transactions?transactionType=${encodeURIComponent(type)}&limit=${limit}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+    { ttl: 60_000, retry429: false });
+export const getTransactionTotals = (uid: number, timeFrame: TxTimeFrame = "Month", type = "summary") =>
+  rbx<Record<string, number | null>>(
+    `https://apis.roblox.com/transaction-records/v1/users/${uid}/transaction-totals?timeFrame=${timeFrame}&transactionType=${encodeURIComponent(type)}`,
+    { ttl: 120_000, retry429: false });
+export type PrivateServerSub = { privateServerId: number; placeId: number; name: string; universeName?: string; ownerId?: number; priceInRobux?: number | null; expirationDate?: string; willRenew?: boolean; active?: boolean };
+/** tab meaning (0 vs 1) is UNVERIFIED, so the Spending panel asks for both. */
+export const getMyPrivateServers = (tab: 0 | 1, cursor = "") =>
+  rbx<{ data: PrivateServerSub[]; nextPageCursor?: string | null }>(
+    `https://games.roblox.com/v1/private-servers/my-private-servers?privateServersTab=${tab}&itemsPerPage=25${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+    { ttl: 120_000, retry429: false });

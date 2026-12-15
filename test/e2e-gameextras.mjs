@@ -1,0 +1,189 @@
+// Game-page extras. Part A uses the live public page (logged out): subplaces tab, badge sort, bot scan (real avatars).
+// Part B loads the same live page but fakes the signed-in parts (user id meta + mocked API answers): badge dates/ownership,
+// friends who played, bookmarks, and the bot chip (mocked identical headshots). Nothing here touches a real account.
+import { chromium } from "playwright";
+import path from "node:path"; import fs from "node:fs"; import os from "node:os";
+const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
+const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
+const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "rx-gx-")), { channel: "chromium", headless: true, viewport: { width: 1280, height: 1000 },
+  args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
+const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${x}`); };
+const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
+const setSettings = (patch) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, patch);
+const getBm = () => sw.evaluate(async () => (await chrome.storage.local.get("roxtra.gameBookmarks"))["roxtra.gameBookmarks"]);
+const GAME = "https://www.roblox.com/games/920587237/Adopt-Me";
+const SUB = "https://www.roblox.com/games/101395111990323/Trading-Hub-v2";
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
+const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "content-type": "application/json" };
+const pre = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token,roblox-universe-id", "access-control-allow-methods": "GET,POST,OPTIONS" };
+const json = (route, body, status = 200) => route.request().method() === "OPTIONS" ? route.fulfill({ status: 204, headers: pre }) : route.fulfill({ status, headers: cors, body: JSON.stringify(body) });
+const ignorable = (e) => /rbxcdn\.com/.test(e.stack || "");
+try {
+  // ───────────── Part A: live, logged out ─────────────
+  await setSettings({ "games.botDetector": true });
+  const a = await ctx.newPage(); const errsA = [];
+  a.on("pageerror", (e) => { if (!ignorable(e)) errsA.push(e.message); });
+  const calls = { places: 0, badgesU: 0, servers: 0, awarded: 0, friends: 0 };
+  a.on("request", (r) => { const u = r.url();
+    if (/develop\.roblox\.com\/v2\/universes\/\d+\/places/.test(u)) calls.places++;
+    if (/badges\.roblox\.com\/v1\/universes\/\d+\/badges/.test(u)) calls.badgesU++;
+    if (/games\.roblox\.com\/v1\/games\/\d+\/servers\/Public/.test(u)) calls.servers++;
+    if (/awarded-dates/.test(u)) calls.awarded++;
+    if (/friendsWhoPlayed/.test(u)) calls.friends++; });
+  await a.goto(GAME, { waitUntil: "domcontentloaded" });
+  await a.waitForSelector("#tab-rx-subplaces", { timeout: 30000 });
+  await a.waitForSelector("#rx-gx #rx-gx-bm", { timeout: 15000 });
+  check("subplaces tab added next to the native tabs", (await a.locator("#horizontal-tabs > li").count()) === 4);
+  const widths = await a.$$eval("#horizontal-tabs > li", (els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+  check("4 tabs share one row (no wrapping)", new Set(widths).size === 1, widths.join(","));
+  check("bookmark + list buttons in the strip", (await a.textContent("#rx-gx-bm")).includes("Bookmark") && /Bookmarks \(0\)/.test(await a.textContent("#rx-gx-bmlist")));
+  check("logged out: no friends / awarded-dates calls", calls.friends === 0 && calls.awarded === 0, JSON.stringify(calls));
+  check("lazy: no subplaces or badge-universe call before use", calls.places === 0 && calls.badgesU === 0, JSON.stringify(calls));
+
+  // bot scan runs once (setting on) against REAL data and reports through data-rx-bot
+  await a.waitForFunction(() => document.getElementById("rx-gx")?.dataset.rxBot, null, { timeout: 60000 }).catch(() => {});
+  const bot = await a.getAttribute("#rx-gx", "data-rx-bot");
+  const m = /^(none|some|lots|unknown|error):(\d+):(\d+)$/.exec(bot ?? "") ?? [];
+  console.log("    bot scan result:", bot, "servers calls:", calls.servers);
+  check("logged out: Roblox sends no player tokens, so exactly one servers call, no verdict, no chip, no error", m[1] === "unknown" && Number(m[2]) === 0 && calls.servers === 1 && (await a.locator("#rx-gx-bots").count()) === 0, `result=${bot}`);
+
+  // subplaces
+  await a.click("#tab-rx-subplaces a");
+  await a.waitForSelector("#rx-subplaces .rx-gx-card", { timeout: 20000 });
+  check("one places request for the whole list", calls.places === 1, `places=${calls.places}`);
+  const names = await a.$$eval("#rx-subplaces .rx-gx-card .nm", (e) => e.map((x) => x.textContent));
+  const metas = await a.$$eval("#rx-subplaces .rx-gx-card small", (e) => e.map((x) => x.textContent));
+  check("subplaces listed, main place first", names.length >= 3 && /^Main place/.test(metas[0]), `${names.length}: ${names.join(" | ")}`);
+  check("hash set and tab active", (await a.evaluate(() => location.hash)) === "#!/subplaces" && (await a.locator("#tab-rx-subplaces.active").count()) === 1 && (await a.locator("#rx-subplaces.active").count()) === 1);
+  check("native About pane no longer active", (await a.locator("#about.active").count()) === 0);
+  await a.selectOption("#rx-subplaces select >> nth=0", "name"); await a.selectOption("#rx-subplaces select >> nth=1", "asc");
+  const sorted = await a.$$eval("#rx-subplaces .rx-gx-card .nm", (e) => e.map((x) => x.textContent));
+  check("sort by name ascending, client-side (no extra request)", sorted.join("|") === [...names].sort((x, y) => x.localeCompare(y)).join("|") && calls.places === 1, sorted.join("|"));
+  await a.fill("#rx-subplaces input[type=search]", "hub v2");
+  check("search filters", (await a.locator("#rx-subplaces .rx-gx-card").count()) === 1);
+  await a.fill("#rx-subplaces input[type=search]", "");
+  await a.locator("#rx-subplaces").scrollIntoViewIfNeeded();
+  await a.waitForTimeout(1500);
+  await a.screenshot({ path: path.join(OUT, "gx-subplaces.png") });
+  const icons = await a.locator("#rx-subplaces .rx-gx-card img").count();
+  check("place icons loaded", icons >= 1, `icons=${icons}`);
+  // switching to a native tab hands the view back
+  await a.click("#tab-store a");
+  await a.waitForTimeout(400);
+  check("native Store tab works and ours lets go", (await a.locator("#tab-rx-subplaces.active").count()) === 0 && (await a.locator("#rx-subplaces.active").count()) === 0 && (await a.locator("#store.active").count()) === 1);
+  await a.click("#tab-about a");
+  await a.waitForTimeout(400);
+  check("About tab comes back", (await a.locator("#about.active").count()) === 1 && (await a.locator("#rx-subplaces.active").count()) === 0);
+
+  // badge sort
+  await a.locator(".game-badges-list").scrollIntoViewIfNeeded();
+  check("sort menu on the badge list", (await a.locator(".game-badges-list select.rx-bsort").count()) === 1);
+  await a.selectOption(".game-badges-list select.rx-bsort", "mostWon");
+  await a.waitForSelector(".game-badges-list.rx-sorted .rx-sorted-list .badge-row", { timeout: 25000 });
+  await a.waitForTimeout(1200);
+  const won = await a.$$eval(".rx-sorted-list .badge-row", (rows) => rows.map((r) => Number([...r.querySelectorAll(".badge-stats-container li")].find((li) => /Won Ever/.test(li.textContent))?.querySelector(".badge-stats-info")?.textContent.replace(/,/g, ""))));
+  check("badges sorted by most won (descending)", won.length >= 5 && won.every((v, i) => i === 0 || won[i - 1] >= v), won.slice(0, 8).join(","));
+  check("native list hidden while sorted", await a.$eval(".game-badges-list > ul.stack-list:not(.rx-sorted-list)", (e) => getComputedStyle(e).display === "none"));
+  await a.screenshot({ path: path.join(OUT, "gx-badges-sorted.png"), clip: await a.locator(".game-badges-list").boundingBox() });
+  await a.selectOption(".game-badges-list select.rx-bsort", "default");
+  check("default order shows the native list again", await a.$eval(".game-badges-list > ul.stack-list:not(.rx-sorted-list)", (e) => getComputedStyle(e).display !== "none"));
+  await a.evaluate(() => scrollTo(0, 0)); await a.waitForTimeout(300);
+  await a.screenshot({ path: path.join(OUT, "gx-top.png"), clip: { x: 0, y: 150, width: 1280, height: 520 } });
+  check("part A: no page errors", errsA.length === 0, errsA.join("|"));
+
+  // subplace page: notice from page metadata only
+  await setSettings({ "games.botDetector": false });
+  await a.goto(SUB, { waitUntil: "domcontentloaded" });
+  const note = await a.waitForSelector("#rx-gx-subplace", { timeout: 25000 }).catch(() => null);
+  check("subplace page shows the 'open main place' chip", !!note && (await note.getAttribute("href")) === "https://www.roblox.com/games/920587237", note ? await note.getAttribute("href") : "no chip (page may be unavailable logged out)");
+  await a.close();
+
+  // ───────────── Part B: faked sign-in, mocked answers ─────────────
+  await setSettings({ "games.botDetector": true });
+  const b = await ctx.newPage(); const errsB = []; let uniHeader = "";
+  b.on("pageerror", (e) => { if (!ignorable(e)) errsB.push(e.message); });
+  await b.addInitScript(() => { try { localStorage.removeItem("rx.bot.920587237"); } catch {} });
+  await b.addInitScript(() => document.addEventListener("DOMContentLoaded", () => {
+    const m = document.createElement("meta"); m.name = "user-data"; m.dataset.userid = "777"; document.head.append(m);
+  }));
+  let batchCalls = 0, serversB = 0, awardedUrl = "";
+  await b.route(/badges\.roblox\.com\/v1\/users\/777\/badges\/awarded-dates/, (r) => { awardedUrl = r.request().url(); json(r, { data: [{ badgeId: 2124439922, awardedDate: "2023-05-06T10:00:00Z" }] }); });
+  await b.route(/friends\.roblox\.com\/v1\/users\/777\/friendsWhoPlayed/, (r) => { uniHeader = r.request().headers()["roblox-universe-id"] ?? ""; json(r, { data: [
+    { friendUserId: 11, lastPlayedTimestamp: "2026-11-01T00:00:00Z" }, { friendUserId: 12, lastPlayedTimestamp: "2026-12-01T00:00:00Z" }, { friendUserId: 13 }] }); });
+  await b.route(/users\.roblox\.com\/v1\/users$/, (r) => json(r, { data: [{ id: 11, name: "ann", displayName: "Ann" }, { id: 12, name: "ben", displayName: "Ben" }, { id: 13, name: "cat", displayName: "Cat" }] }));
+  await b.route(/thumbnails\.roblox\.com\/v1\/users\/avatar-headshot/, (r) => json(r, { data: [11, 12, 13].map((id) => ({ targetId: id, state: "Completed", imageUrl: `https://tr.rbxcdn.com/mock/head${id}.png` })) }));
+  await b.route(/tr\.rbxcdn\.com\/mock\//, (r) => r.fulfill({ status: 200, headers: { "access-control-allow-origin": "*", "content-type": "image/png" }, body: PNG }));
+  await b.route(/games\.roblox\.com\/v1\/games\/\d+\/servers\/Public/, (r) => { serversB++; json(r, { nextPageCursor: null, data: Array.from({ length: 60 }, (_, i) => ({ id: "s" + i, maxPlayers: 12, playing: 5, fps: 60, ping: 50, playerTokens: Array.from({ length: 5 }, (_, k) => `tok-${i}-${k}`) })) }); });
+  await b.route(/thumbnails\.roblox\.com\/v1\/batch/, (r) => { batchCalls++; if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: pre });
+    const reqs = JSON.parse(r.request().postData()); json(r, { data: reqs.map((q) => ({ requestId: q.requestId, targetId: 0, state: "Completed", imageUrl: "https://tr.rbxcdn.com/mock/bot.png" })) }); });
+  await b.goto(GAME, { waitUntil: "domcontentloaded" });
+  await b.addStyleTag({ content: "#navigation-container{display:none!important}" }); // the faked user-data meta makes Roblox open its signed-in sidebar over the content
+  await b.waitForSelector("#rx-gx #rx-gx-bm", { timeout: 30000 });
+  // badge ownership + date
+  await b.waitForSelector(".game-badges-list .rx-badge-earned", { timeout: 20000 });
+  const rowsState = await b.$$eval(".game-badges-list > ul.stack-list:not(.rx-sorted-list) .badge-row", (rows) => rows.map((r) => ({ id: /badges\/(\d+)/.exec(r.querySelector("a").href)[1], unowned: r.classList.contains("rx-badge-unowned"), line: r.querySelector(".rx-badge-earned")?.textContent ?? "" })));
+  const mine = rowsState.find((r) => r.id === "2124439922");
+  check("owned badge shows earned date, not dimmed", mine && !mine.unowned && /You earned this: .*2023/.test(mine.line), JSON.stringify(mine));
+  check("other badges are dimmed and have no date", rowsState.filter((r) => r.id !== "2124439922").every((r) => r.unowned && !r.line) && rowsState.length >= 2, JSON.stringify(rowsState.map((r) => [r.id, r.unowned])));
+  check("ONE batched awarded-dates request for all listed badges", /badgeIds=[\d,]{20,}/.test(awardedUrl) && awardedUrl.includes("2124439922"), awardedUrl);
+  // sorted list also gets dates
+  await b.selectOption(".game-badges-list select.rx-bsort", "name");
+  await b.waitForSelector(".rx-sorted-list .badge-row", { timeout: 25000 });
+  await b.waitForSelector(".rx-sorted-list .rx-badge-earned", { timeout: 15000 }).catch(() => {});
+  const sortedOwned = await b.$$eval(".rx-sorted-list .badge-row", (rows) => rows.filter((r) => !r.classList.contains("rx-badge-unowned")).length);
+  check("sorted list is decorated too (1 owned)", sortedOwned === 1, `owned=${sortedOwned}`);
+  await b.selectOption(".game-badges-list select.rx-bsort", "default");
+  // friends who played
+  await b.waitForSelector("#rx-gx-friends", { timeout: 15000 });
+  check("friends chip counts 3 and sends the universe header", /3 friends played/.test(await b.textContent("#rx-gx-friends")) && uniHeader === "383310974", `header=${uniHeader}`);
+  await b.click("#rx-gx-friends");
+  await b.waitForSelector(".rx-gx-modal .rx-gx-li", { timeout: 5000 });
+  const fl = await b.$$eval(".rx-gx-modal .rx-gx-li .tx", (e) => e.map((x) => x.textContent));
+  check("friends list: newest first, names + last played", fl.length === 3 && /^Ben/.test(fl[0]) && /^Ann/.test(fl[1]) && /^Cat/.test(fl[2]) && /Last played/.test(fl[0]) && !/Last played/.test(fl[2]), fl.join(" | "));
+  await b.screenshot({ path: path.join(OUT, "gx-friends.png") });
+  await b.keyboard.press("Escape");
+  check("Esc closes the modal", (await b.locator(".rx-gx-modal").count()) === 0);
+  // bot chip (mock: identical headshots)
+  await b.waitForSelector("#rx-gx-bots", { timeout: 20000 });
+  const botTxt = await b.textContent("#rx-gx-bots");
+  check("bot chip: lots, from 250 identical headshots (50 servers x 5), one servers call", /Lots of possible bots \(100%\)/.test(botTxt) && serversB === 1 && /^lots:250:100$/.test(await b.getAttribute("#rx-gx", "data-rx-bot")), `${botTxt} servers=${serversB} batch=${batchCalls} attr=${await b.getAttribute("#rx-gx", "data-rx-bot")}`);
+  await b.waitForTimeout(500);
+  await b.evaluate(() => scrollTo(0, 0));
+  await b.screenshot({ path: path.join(OUT, "gx-strip.png"), clip: { x: 100, y: 430, width: 1100, height: 150 } });
+
+  // bookmarks
+  await b.click("#rx-gx-bm");
+  await b.waitForSelector(".rx-gx-pop");
+  await b.fill(".rx-gx-pop input[type=text]", "Tycoons");
+  await b.click(".rx-gx-pop button:has-text('Add')");
+  await b.waitForFunction(() => document.querySelectorAll(".rx-gx-pop label").length === 2);
+  check("new category appears, checked", await b.$eval(".rx-gx-pop label:nth-of-type(2) input", (i) => i.checked));
+  await b.screenshot({ path: path.join(OUT, "gx-picker.png"), clip: { x: 100, y: 430, width: 700, height: 420 } });
+  await b.uncheck(".rx-gx-pop label:nth-of-type(1) input"); // keep it ONLY in Tycoons
+  await b.click(".rx-gx-pop button.primary");
+  await b.waitForFunction(() => /Bookmarked/.test(document.getElementById("rx-gx-bm").textContent));
+  const st = await getBm();
+  const bk = st.bookmarks["383310974"];
+  check("saved locally with name, root place and category", bk && bk.rootPlaceId === 920587237 && /Adopt Me/.test(bk.name) && bk.categoryIds.length === 1 && st.categories.some((c) => c.name === "Tycoons"), JSON.stringify(bk));
+  check("list button count updated", /Bookmarks \(1\)/.test(await b.textContent("#rx-gx-bmlist")));
+  await b.reload({ waitUntil: "domcontentloaded" });
+  await b.addStyleTag({ content: "#navigation-container{display:none!important}" });
+  await b.waitForFunction(() => /Bookmarked/.test(document.getElementById("rx-gx-bm")?.textContent ?? ""), null, { timeout: 30000 });
+  check("bookmark survives reload", true);
+  await b.click("#rx-gx-bmlist");
+  await b.waitForSelector(".rx-gx-modal .rx-gx-li");
+  await b.waitForTimeout(1200);
+  check("list shows the game linked to its main place", (await b.getAttribute(".rx-gx-modal .rx-gx-li a", "href")) === "https://www.roblox.com/games/920587237");
+  await b.click(".rx-gx-modal .rx-gx-cats button:has-text('Tycoons')");
+  check("category filter keeps it", (await b.locator(".rx-gx-modal .rx-gx-li").count()) === 1);
+  await b.click(".rx-gx-modal .rx-gx-cats button:has-text('Uncategorized')");
+  check("category filter works (not in Uncategorized)", (await b.locator(".rx-gx-modal .rx-gx-li").count()) === 0);
+  await b.click(".rx-gx-modal .rx-gx-cats button:has-text('All')");
+  await b.screenshot({ path: path.join(OUT, "gx-bmlist.png") });
+  await b.click(".rx-gx-modal .rx-gx-li button");
+  await b.waitForFunction(() => document.querySelectorAll(".rx-gx-modal .rx-gx-li").length === 0);
+  check("remove works and storage is empty", Object.keys((await getBm()).bookmarks).length === 0);
+  check("part B: no page errors", errsB.length === 0, errsB.join("|"));
+} catch (e) { console.log("FAIL exception:", e.stack || e.message); results.push(false); }
+finally { await ctx.close(); }
+console.log(results.every(Boolean) ? "\nALL PASS" : "\nSOME FAILED"); process.exit(results.every(Boolean) ? 0 : 1);

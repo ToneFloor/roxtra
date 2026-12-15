@@ -1,0 +1,98 @@
+import assert from "node:assert/strict";
+import * as esbuild from "esbuild";
+const out = await esbuild.build({ entryPoints: ["src/shared/tradeRules.ts"], bundle: true, format: "esm", write: false });
+const m = await import("data:text/javascript;base64," + Buffer.from(out.outputFiles[0].text).toString("base64"));
+
+const me = { id: 10, name: "me" }, them = { id: 20, name: "them", displayName: "Them" };
+const a = (rap, assetId = 1, name = "x") => ({ id: assetId, assetId, name, recentAveragePrice: rap });
+const trade = (mine, theirs, id = 7) => ({ id, offers: [{ user: me, robux: 0, ...mine }, { user: them, robux: 0, ...theirs }] });
+const R = (o) => ({ ...m.emptyRules(), ...o });
+const ev = (t, rules, my = 10) => m.evaluateTrade(t, my, rules);
+
+// no rules -> never declines
+assert.equal(m.hasAnyRule(m.emptyRules()), false);
+assert.equal(ev(trade({ userAssets: [a(1000)] }, { userAssets: [a(1)] }), m.emptyRules()).decline, false);
+
+// min gain: -10% fails a +0 minimum, +5% passes
+const lose10 = trade({ userAssets: [a(1000)] }, { userAssets: [a(900)] });
+const gain5 = trade({ userAssets: [a(1000)] }, { userAssets: [a(1050)] });
+let d = ev(lose10, R({ minGainPct: 0 }));
+assert.equal(d.decline, true); assert.match(d.reasons[0], /-10\.0% is below your minimum of 0\.0%/);
+assert.equal(ev(gain5, R({ minGainPct: 0 })).decline, false);
+assert.equal(ev(gain5, R({ minGainPct: 10 })).decline, true);
+
+// max loss: boundary is inclusive (exactly -10% with limit 10 is kept)
+assert.equal(ev(lose10, R({ maxLossPct: 10 })).decline, false);
+assert.equal(ev(lose10, R({ maxLossPct: 9 })).decline, true);
+
+// gift (I give nothing): percentage rules cannot fire
+const gift = trade({ userAssets: [] }, { userAssets: [a(500)] });
+assert.equal(ev(gift, R({ minGainPct: 50, maxLossPct: 0 })).decline, false);
+
+// min RAP received
+assert.equal(ev(gain5, R({ minRap: 2000 })).decline, true);
+assert.equal(ev(gain5, R({ minRap: 1050 })).decline, false);
+// Robux received is counted after the 30% tax: 1000 R$ is worth 700
+const robuxIn = trade({ userAssets: [a(100)] }, { userAssets: [], robux: 1000 });
+assert.equal(ev(robuxIn, R({ minRap: 700 })).decline, false);
+assert.equal(ev(robuxIn, R({ minRap: 701 })).decline, true);
+
+// blocked user ids
+d = ev(gain5, R({ blockedUserIds: [20] })); assert.equal(d.decline, true); assert.match(d.reasons[0], /blocked/);
+assert.equal(ev(gain5, R({ blockedUserIds: [21] })).decline, false);
+assert.equal(d.userId, 20); assert.equal(d.userName, "Them");
+
+// protected asset ids: only items I would GIVE count (asset on their side is fine)
+const asksMine = trade({ userAssets: [a(1000, 555, "Dominus")] }, { userAssets: [a(2000, 9)] });
+assert.equal(ev(asksMine, R({ protectedAssetIds: [555] })).decline, true);
+const offersMine = trade({ userAssets: [a(1000, 9)] }, { userAssets: [a(2000, 555)] });
+assert.equal(ev(offersMine, R({ protectedAssetIds: [555] })).decline, false);
+
+// max Robux demanded (from me); Robux they add does not count
+const wantsRobux = trade({ userAssets: [a(1000)], robux: 500 }, { userAssets: [a(1000)] });
+assert.equal(ev(wantsRobux, R({ maxRobuxDemanded: 499 })).decline, true);
+assert.equal(ev(wantsRobux, R({ maxRobuxDemanded: 500 })).decline, false);
+assert.equal(ev(trade({ userAssets: [a(1000)] }, { userAssets: [a(1000)], robux: 9999 }), R({ maxRobuxDemanded: 0 })).decline, false);
+
+// several rules -> several reasons
+d = ev(lose10, R({ minGainPct: 0, maxLossPct: 5, blockedUserIds: [20] }));
+assert.equal(d.reasons.length, 3);
+
+// missing RAP: value rules are skipped and noted, never decline; non-value rules still work
+const unk = trade({ userAssets: [a(1000)] }, { userAssets: [a(null)] });
+d = ev(unk, R({ minGainPct: 0, maxLossPct: 0, minRap: 5000 })); assert.equal(d.decline, false); assert.match(d.notes[0], /no RAP/);
+assert.equal(ev(unk, R({ minGainPct: 0, blockedUserIds: [20] })).decline, true);
+
+// safety: if we cannot find the viewer's side, nothing is evaluated
+d = ev(lose10, R({ minGainPct: 0, blockedUserIds: [20] }), null); assert.equal(d.decline, false); assert.equal(d.notes.length, 1);
+assert.equal(ev(lose10, R({ minGainPct: 0 }), 999).decline, false);
+assert.equal(m.evaluateTrade({ id: 1, offers: [] }, 10, R({ minGainPct: 0 })).decline, false);
+// viewer listed second still resolves correctly
+const flipped = { id: 8, offers: [{ user: them, userAssets: [a(900)], robux: 0 }, { user: me, userAssets: [a(1000)], robux: 0 }] };
+d = ev(flipped, R({ minGainPct: 0 })); assert.equal(d.decline, true); assert.equal(d.userId, 20);
+
+// normalize / parse
+assert.deepEqual(m.parseIdList("5, 6;6 0 -3 x 7.5 8"), [5, 6, 8]);
+let n = m.normalizeRules({ minGainPct: "", maxLossPct: "abc", minRap: "-4", maxRobuxDemanded: "250", blockedUserIds: "1,2", protectedAssetIds: [3, "x"] });
+assert.equal(n.minGainPct, null); assert.equal(n.maxLossPct, null); assert.equal(n.minRap, 0); assert.equal(n.maxRobuxDemanded, 250);
+assert.deepEqual(n.blockedUserIds, [1, 2]); assert.deepEqual(n.protectedAssetIds, [3]);
+assert.deepEqual(m.normalizeRules(null), m.emptyRules());
+assert.equal(m.normalizeRules({ maxLossPct: 500 }).maxLossPct, 100);
+
+// batch = exactly the flagged ids, once
+const ds = [{ tradeId: 1, decline: true }, { tradeId: 2, decline: false }, { tradeId: 3, decline: true }, { tradeId: 1, decline: true }];
+assert.deepEqual(m.batchToDecline(ds), [1, 3]);
+assert.deepEqual(m.batchToDecline([]), []);
+
+// audit log: newest first, capped at 200, dry-run duplicates dropped
+const ent = (id, reasons = ["r"], outcome = "would-decline", mode = "dry-run") => ({ at: "t", tradeId: id, userId: 1, userName: "u", mode, outcome, reasons });
+let log = [];
+for (let i = 1; i <= 250; i++) log = m.addAudit(log, [ent(i)]);
+assert.equal(log.length, 200); assert.equal(log[0].tradeId, 250); assert.equal(log[199].tradeId, 51);
+log = m.addAudit(log, [ent(250)]); assert.equal(log.length, 200); assert.equal(log[0].tradeId, 250); assert.equal(log[1].tradeId, 249); // same reasons: not re-added
+log = m.addAudit(log, [ent(250, ["other"])]); assert.equal(log[0].reasons[0], "other");                                          // new reasons: added
+log = m.addAudit([], [ent(1, ["r"], "failed", "live"), ent(1, ["r"], "failed", "live")]); assert.equal(log.length, 2);            // real outcomes always logged
+const dec = ev(lose10, R({ minGainPct: 0 }));
+const ae = m.auditFor(dec, "dry-run", "would-decline", "T"); assert.equal(ae.tradeId, 7); assert.equal(ae.outcome, "would-decline"); assert.equal(ae.at, "T");
+
+console.log("tradeRules.test ok");

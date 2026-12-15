@@ -1,0 +1,86 @@
+// Layout editor + retro touches. Real logged-out roblox.com/charts (one load) for the top bar and header;
+// the logged-in sidebar is a mock injected into Roblox's real #left-navigation-container.
+import { chromium } from "playwright";
+import path from "node:path"; import fs from "node:fs"; import os from "node:os";
+const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
+const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
+const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "rx-prof-")), { channel: "chromium", headless: true, viewport: { width: 1280, height: 820 },
+  args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
+const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${x}`); };
+const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
+const setSettings = (p) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, p);
+const setLayout = (v) => sw.evaluate(async (v) => chrome.storage.local.set({ "roxtra.layout": v }), v);
+const getLayout = () => sw.evaluate(async () => (await chrome.storage.local.get("roxtra.layout"))["roxtra.layout"]);
+const SIDEBAR = `<div id="navigation" class="rbx-left-col" style="position:fixed;top:60px;left:0;width:180px;background:var(--color-surface-100,#fff);z-index:5;padding:6px">
+<ul class="left-col-list">${[["/home", "Home"], ["/users/123/profile", "Profile"], ["/my/avatar", "Avatar"], ["/users/123/inventory", "Inventory"], ["/trades", "Trade"], ["/communities", "Communities"]]
+  .map(([u, t]) => `<li><a class="dynamic-overflow-container text-nav" href="${u}"><span class="font-header-2 dynamic-ellipsis-item">${t}</span></a></li>`).join("")}
+<li class="rbx-upgrade-now"><span>Get Premium</span></li></ul></div>`;
+try {
+  const page = await ctx.newPage();
+  await page.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" });
+  await page.waitForSelector("#header ul.rbx-navbar > li", { timeout: 20000 });
+  await page.waitForSelector("#rx-lay .rx-lay-btn", { timeout: 8000 });
+  const headerBg = () => page.evaluate(() => getComputedStyle(document.querySelector("#header.rbx-header")).backgroundColor);
+  const before = await headerBg();
+  const styles = await page.evaluate(() => ["roxtra-retro", "roxtra-layout-topbar", "roxtra-layout-sidebar"].map((id) => document.getElementById(id)?.textContent ?? ""));
+  check("defaults inject no layout/retro CSS", styles.every((s) => s === ""), JSON.stringify(styles.map((s) => s.length)));
+
+  // Which retro selectors match anything on this real logged-out page (for the report)
+  const matchInfo = await page.evaluate(() => Object.fromEntries(Object.entries({
+    header: "#header.rbx-header", navLinks: "#header .rbx-navbar>li>a", rightNav: "#header .rbx-navbar-right a", buttons: ".btn-primary-md,.btn-secondary-md,.btn-control-md,.btn-cta-md,.btn-growth-md,.foundation-web-button",
+    cards: ".game-card-thumb-container,.thumbnail-2d-container,.card", radiusUtil: "[class*='radius-']", containerHeader: ".container-header", grid: ".game-carousel,.game-grid",
+  }).map(([k, s]) => [k, document.querySelectorAll(s).length])));
+  console.log("    retro selector matches on /charts:", JSON.stringify(matchInfo));
+
+  // ── Top bar via the editor UI (keyboard-friendly buttons) ──
+  const topX = () => page.evaluate(() => [...document.querySelector("#header ul.rbx-navbar").children].filter((li) => getComputedStyle(li).display !== "none")
+    .sort((a, b) => a.getBoundingClientRect().x - b.getBoundingClientRect().x).map((li) => li.textContent.trim()));
+  const orig = await topX();
+  await page.click("#rx-lay .rx-lay-btn");
+  await page.click("#rx-lay .rx-tab:has-text('Top bar')");
+  await page.click("#rx-lay [aria-label='Move Marketplace up']");
+  await page.waitForFunction(() => (document.getElementById("roxtra-layout-topbar")?.textContent ?? "") !== "", null, { timeout: 5000 });
+  let now = await topX();
+  check("Marketplace moved before Charts (visual order)", now[0] === "Marketplace" && now[1] === "Charts", JSON.stringify(orig) + " -> " + JSON.stringify(now));
+  check("focus stays on the moved control", await page.evaluate(() => document.activeElement?.getAttribute("aria-label")) === "Move Marketplace down");
+  await page.uncheck("#rx-lay [aria-label='Show Create']");
+  await page.waitForFunction(() => /display:none/.test(document.getElementById("roxtra-layout-topbar").textContent), null, { timeout: 5000 });
+  now = await topX();
+  check("Create hidden", !now.includes("Create"), JSON.stringify(now));
+  const nodesMoved = await page.evaluate(() => [...document.querySelector("#header ul.rbx-navbar").children].map((li) => li.textContent.trim()).slice(0, 2).join(","));
+  check("Roblox DOM nodes not moved", nodesMoved === "Charts,Marketplace", nodesMoved);
+
+  // javascript: link refused in the UI
+  await page.fill("#rx-lay [aria-label='Link name']", "Evil");
+  await page.fill("#rx-lay [aria-label='Link address']", "javascript:alert(1)");
+  await page.click("#rx-lay button:has-text('Add link')");
+  const err = await page.textContent("#rx-lay .rx-err");
+  check("javascript: link refused with message", /only https/i.test(err) && !(await getLayout()).topbar.links.length, err);
+  await page.fill("#rx-lay [aria-label='Link address']", "/trades");
+  await page.fill("#rx-lay [aria-label='Link name']", "Trades");
+  await page.click("#rx-lay button:has-text('Add link')");
+  await page.waitForSelector("#header ul.rbx-navbar > li[data-rx-custom] a[href='/trades']", { timeout: 5000 });
+  now = await topX();
+  check("custom top-bar link shown last", now[now.length - 1] === "Trades", JSON.stringify(now));
+
+  // ── Sidebar: stored config incl. a smuggled javascript: link, then mock list appears ──
+  await setLayout({ ...(await getLayout()), sidebar: { order: ["/trades", "/home", "/gone", "custom:1"], hidden: ["/my/avatar"],
+    links: [{ key: "custom:1", label: "Create hub", url: "https://create.roblox.com/" }, { key: "custom:2", label: "XSS", url: "javascript:alert(1)" }] } });
+  await setSettings({ "retro.header": true, "retro.corners": true, "retro.font": true });
+  await page.waitForTimeout(300);
+  await page.evaluate((html) => document.getElementById("left-navigation-container").insertAdjacentHTML("beforeend", html), SIDEBAR);
+  await page.waitForFunction(() => (document.getElementById("roxtra-layout-sidebar")?.textContent ?? "") !== "", null, { timeout: 5000 });
+  const side = await page.evaluate(() => [...document.querySelectorAll(".left-col-list > li")].filter((li) => getComputedStyle(li).display !== "none")
+    .sort((a, b) => a.getBoundingClientRect().y - b.getBoundingClientRect().y).map((li) => li.textContent.trim()));
+  check("sidebar order: saved first, new live after, custom link placed", JSON.stringify(side) === JSON.stringify(["Trade", "Home", "Create hub", "Profile", "Inventory", "Communities", "Get Premium"]), JSON.stringify(side));
+  check("no javascript: href anywhere in the page", await page.evaluate(() => ![...document.querySelectorAll("a[href]")].some((a) => /^\s*javascript:/i.test(a.getAttribute("href")) && a.closest("[data-rx-custom]"))));
+  const bg = await headerBg();
+  check("retro header blue", bg === "rgb(0, 116, 189)", `${before} -> ${bg}`);
+  await page.click("#rx-lay .rx-tab:has-text('Sidebar')");
+  await page.screenshot({ path: path.join(OUT, "layout.png") });
+  await setSettings({ "retro.header": false, "retro.corners": false, "retro.font": false });
+  await page.waitForFunction(() => document.getElementById("roxtra-retro").textContent === "", null, { timeout: 5000 });
+  check("retro off restores Roblox header", (await headerBg()) === before, await headerBg());
+} catch (e) { console.log("FAIL exception:", e.message); results.push(false); }
+finally { await ctx.close(); }
+console.log(results.every(Boolean) ? "\nALL PASS" : "\nSOME FAILED"); process.exit(results.every(Boolean) ? 0 : 1);

@@ -1,0 +1,143 @@
+// Hover any link to a player (friends, servers, search, comments…) → floating outfit card.
+// One delegated listener on document; the card element is created lazily and reused.
+import { loadSettings, watchSettings, type Settings } from "../shared/settings";
+import { h, injectStyle } from "../shared/dom";
+import { getAvatar, getUser, thumb } from "../shared/api";
+import { AVATAR_CSS, bodyColorRow, isShowcaseAsset, itemTile } from "../shared/avatarView";
+
+const USER_HREF = /\/users\/(\d+)(?:\/profile)?(?:[/?#]|$)/;
+const CSS = `${AVATAR_CSS}
+#rx-peek{position:fixed;z-index:2147483000;width:344px;max-width:calc(100vw - 16px);box-sizing:border-box;padding:12px;
+ background:var(--color-surface-100,#fff);color:var(--color-content-default,#333);
+ border:1px solid var(--color-common-heavy-divider,rgba(128,128,128,.35));border-radius:14px;
+ box-shadow:0 10px 36px rgba(0,0,0,.28);font:13px/1.35 system-ui,sans-serif;display:none}
+#rx-peek.rx-show{display:block}
+#rx-peek .rx-head{display:flex;gap:10px;align-items:center;margin-bottom:10px}
+#rx-peek .rx-body{width:64px;height:64px;border-radius:10px;background:var(--color-surface-300,#eee);object-fit:cover;flex:none}
+#rx-peek .rx-who{min-width:0;flex:1}
+#rx-peek .rx-dn{font-weight:700;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#rx-peek .rx-un{opacity:.65;font-size:12px;margin-bottom:5px}
+#rx-peek .rx-meta{display:flex;gap:8px;align-items:center}
+#rx-peek .rx-foot{margin-top:10px;font-size:12px}
+#rx-peek .rx-foot a{color:var(--color-content-link,#335fff)!important;text-decoration:none}
+#rx-peek .rx-msg{padding:14px 4px;text-align:center;opacity:.7}
+#rx-peek .rx-skel{height:64px;border-radius:8px;background:var(--color-surface-300,#eee);opacity:.6}
+`;
+
+let enabled = false;
+let delay = 350;
+let card: HTMLDivElement | null = null;
+let showTimer = 0;
+let hideTimer = 0;
+let currentAnchor: Element | null = null;
+let token = 0; // guards against late responses for a previous hover
+
+function ensureCard(): HTMLDivElement {
+  if (card) return card;
+  injectStyle("roxtra-peek", CSS);
+  card = h("div", { id: "rx-peek", role: "dialog", "aria-label": "Avatar preview" });
+  card.addEventListener("mouseenter", () => clearTimeout(hideTimer));
+  card.addEventListener("mouseleave", scheduleHide);
+  document.body.append(card);
+  return card;
+}
+
+function place(anchor: Element) {
+  const c = card!;
+  const r = anchor.getBoundingClientRect();
+  const cw = c.offsetWidth, ch = c.offsetHeight;
+  let left = Math.min(Math.max(8, r.left), window.innerWidth - cw - 8);
+  let top = r.bottom + 8;
+  if (top + ch > window.innerHeight - 8) top = Math.max(8, r.top - ch - 8);
+  c.style.left = `${left}px`;
+  c.style.top = `${top}px`;
+}
+
+function hide() {
+  clearTimeout(showTimer);
+  clearTimeout(hideTimer);
+  card?.classList.remove("rx-show");
+  currentAnchor = null;
+  token++;
+}
+function scheduleHide() {
+  clearTimeout(hideTimer);
+  hideTimer = window.setTimeout(hide, 220);
+}
+
+async function show(anchor: Element, uid: number) {
+  const my = ++token;
+  const c = ensureCard();
+  c.replaceChildren(h("div", { class: "rx-skel" }));
+  c.classList.add("rx-show");
+  place(anchor);
+
+  try {
+    const [avatar, user] = await Promise.all([getAvatar(uid), getUser(uid).catch(() => null)]);
+    if (my !== token) return;
+    const shown = avatar.assets.filter(isShowcaseAsset);
+    const bodyImg = h("img", { class: "rx-body", alt: "", decoding: "async" });
+    thumb("users/avatar", uid, "150x150").then((u) => u && (bodyImg.src = u));
+
+    c.replaceChildren(
+      h("div", { class: "rx-head" }, bodyImg,
+        h("div", { class: "rx-who" },
+          h("div", { class: "rx-dn" }, user?.displayName ?? `User ${uid}`),
+          h("div", { class: "rx-un" }, user ? `@${user.name}` : ""),
+          h("div", { class: "rx-meta" }, h("span", { class: "rx-chip" }, avatar.playerAvatarType), bodyColorRow(avatar.bodyColors)))),
+      shown.length
+        ? h("div", { class: "rx-grid rx-small" }, shown.slice(0, 24).map((a) => itemTile(a, undefined, { compact: true })))
+        : h("div", { class: "rx-msg" }, "Only the default look: no accessories or clothing."),
+      h("div", { class: "rx-foot" },
+        `${avatar.assets.length} items total · `,
+        h("a", { href: `https://www.roblox.com/users/${uid}/profile#rx-inspector` }, "Full inspector →")),
+    );
+    place(anchor);
+  } catch {
+    if (my === token) c.replaceChildren(h("div", { class: "rx-msg" }, "Couldn't load this avatar."));
+  }
+}
+
+function onOver(e: MouseEvent) {
+  const t = e.target as Element | null;
+  const a = t?.closest?.("a[href*='/users/']") as HTMLAnchorElement | null;
+  if (!a || a.closest("#rx-peek")) return;
+  if (a === currentAnchor) { clearTimeout(hideTimer); return; }
+  const m = USER_HREF.exec(a.getAttribute("href") ?? "");
+  if (!m) return;
+  clearTimeout(showTimer);
+  clearTimeout(hideTimer);
+  currentAnchor = a;
+  const uid = Number(m[1]);
+  showTimer = window.setTimeout(() => show(a, uid), delay);
+}
+
+function onOut(e: MouseEvent) {
+  const a = (e.target as Element | null)?.closest?.("a[href*='/users/']");
+  if (!a || a !== currentAnchor) return;
+  const to = e.relatedTarget as Element | null;
+  if (to && (a.contains(to) || to.closest?.("#rx-peek"))) return;
+  clearTimeout(showTimer);
+  scheduleHide();
+}
+
+const onKey = (e: KeyboardEvent) => e.key === "Escape" && hide();
+const onScroll = () => card?.classList.contains("rx-show") && hide();
+
+function setEnabled(on: boolean) {
+  if (on === enabled) return;
+  enabled = on;
+  const fn = on ? "addEventListener" : "removeEventListener";
+  document[fn]("mouseover", onOver as EventListener, { passive: true });
+  document[fn]("mouseout", onOut as EventListener, { passive: true });
+  document[fn]("keydown", onKey as EventListener);
+  window[fn]("scroll", onScroll, { passive: true, capture: false });
+  if (!on) hide();
+}
+
+function apply(s: Settings) {
+  delay = Number(s["peek.delay"]) || 350;
+  setEnabled(!!s["peek.enabled"]);
+}
+loadSettings().then(apply);
+watchSettings(apply);
