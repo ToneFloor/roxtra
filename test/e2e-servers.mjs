@@ -268,7 +268,7 @@ try {
   await b.waitForSelector("#rx-list .rx-row[data-id='a05'] .rx-rg-val", { timeout: 8000 });
   const a05 = await b.textContent("#rx-list .rx-row[data-id='a05'] .rx-rg-val");
   check("one click: exactly ONE processed request, body is {placeId, gameId}", gj.length === 1 && JSON.stringify(gj[0].body) === '{"placeId":920587237,"gameId":"a05"}' && gjHandshakes === 1, JSON.stringify(gj.map((g) => g.body)) + " hs=" + gjHandshakes);
-  check("answer: flag + city + country from the bundled table", a05.includes("\u{1F1FA}\u{1F1F8}") && /Seattle, United States/.test(a05), a05);
+  check("answer: location icon named by the country code (was a flag emoji) + city + country from the bundled table", (await b.getAttribute("#rx-list .rx-row[data-id='a05'] .rx-rg-val [data-icon=location][role=img]", "aria-label")) === "US" && /Seattle, United States/.test(a05), a05);
   check("the same server's row in the friends box shows it too, and the button is gone", /Seattle/.test(await b.textContent("#rx-friends .rx-row[data-id='a05'] .rx-rg-val")) && (await b.locator(".rx-row[data-id='a05'] .rx-rg-btn").count()) === 0);
   await b.selectOption("#rx-sort", "health"); await b.selectOption("#rx-sort", "fewest"); await b.click("#rx-refresh");
   await b.waitForFunction(() => !document.querySelector("#rx-refresh").disabled, null, { timeout: 8000 }).catch(() => {});

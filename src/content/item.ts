@@ -1,4 +1,5 @@
 // Market insights on /catalog/:id (Limited items only; others have no resale data).
+import { itemPanelAnchor } from "../shared/itemanchor";
 import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
 import { getCatalogDetails, getResaleData } from "../shared/api";
@@ -80,8 +81,8 @@ async function mount() {
   injectStyle("roxtra-item", CSS);
   // Roblox hydrates late: #item-average-price exists only after hydration. Mount under the full-width resale block.
   await waitFor("#item-average-price", 12000);
-  const anchor = document.getElementById("asset-resale-data-container");
-  if (anchor) anchor.insertAdjacentElement("afterend", section);
+  const anchor = itemPanelAnchor();
+  if (anchor) anchor.el.insertAdjacentElement(anchor.where, section);
   else ((await waitFor<HTMLElement>("#item-details-container, #item-container", 4000)) ?? document.body).append(section);
 }
 

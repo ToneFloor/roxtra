@@ -12,6 +12,10 @@ export const EMBED_CSS = `
 .rxs h2{margin:0}
 .rxs-top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
 .rxs-top p{margin:4px 0 0;opacity:.7}
+.rxs-brand{display:flex;gap:12px;align-items:center}
+.rxs svg.rxs-logo{width:36px;height:36px}
+.rxs svg.rx-empty-art{width:96px;height:64px}
+.rxs-tile button svg{width:14px;height:14px}
 .rxs-actions,.rxs-presets{display:flex;gap:8px;flex-wrap:wrap}
 .rxs-bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
 .rxs-search{flex:1 1 220px;min-width:0;display:block}

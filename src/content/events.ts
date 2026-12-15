@@ -8,6 +8,7 @@
 // Not changed: Roblox's own Events section and its Notify Me / Join buttons (those change your account; this panel never does).
 import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor, closeAnimated } from "../shared/dom";
+import { icon } from "../shared/icons";
 import { rbx } from "../shared/api";
 import * as D from "../shared/discover";
 import { writeMine } from "../shared/userData";
@@ -72,7 +73,7 @@ async function reminderOp(op: D.ReminderOp) {
 async function renderPanel(panel: HTMLElement, ctx: Ctx) {
   const body = h("div", null, h("div", { class: "rx-dc-msg" }, "Loading events..."));
   panel.replaceChildren(
-    h("div", { class: "hd" }, h("h3", null, "Events"), h("button", { class: "rx-dc-x", type: "button", "aria-label": "Close", onclick: () => closeAnimated(panel, { remove: true }) }, "✕")), body);
+    h("div", { class: "hd" }, h("h3", null, "Events"), h("button", { class: "rx-dc-x", type: "button", "aria-label": "Close", onclick: () => closeAnimated(panel, { remove: true }) }, icon("close", 16))), body);
   let events: D.GameEvent[];
   try { events = await fetchEvents(ctx.universeId); }
   catch { body.replaceChildren(h("div", { class: "rx-dc-msg" }, "Could not load events right now. Try again in a minute.")); return; }

@@ -50,6 +50,10 @@ async function main() {
   const ov = h("div", { class: "rx-i3d-ov", hidden: true }, stage, note,
     h("div", { class: "rx-i3d-top" }, back, h("span", { class: "rx-i3d-seg", role: "group", "aria-label": "Show this item on" }, bMan, bMe)));
   const pill = h("button", { class: "rx-i3d-pill", type: "button", title: "See this item in 3D", onclick: () => openOv() }, "3D");
+  // Roblox now has its own "3D" / "Try On" buttons on many item thumbnails (checked live 2026-12-16): don't show a second
+  // 3D button there. ROXTRA's viewer stays for items where Roblox has none.
+  if (host.querySelector("button.enable-three-dee")) pill.hidden = true;
+  else void waitFor("button.enable-three-dee", 8000).then((b) => { if (b && host.contains(b)) pill.hidden = true; });
   host.append(pill, ov);
 
   const openOv = () => { ov.hidden = false; pill.hidden = true; void show(); };

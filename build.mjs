@@ -14,7 +14,7 @@ const manifest = (target) => ({
   manifest_version: 3,
   name: "Roxtra",
   version: pkg.version,
-  description: "Free, fast Roblox website upgrades: see what players are wearing without joining, themes, and speed tweaks.",
+  description: "ROXTRA: private Roblox website upgrades. Everything stays on this device.",
   icons: { 16: "icons/16.png", 32: "icons/32.png", 48: "icons/48.png", 128: "icons/128.png" },
   // cookies: only for the local account switcher (src/background/accounts.ts), which stays inert until its setting is on
   permissions: ["storage", "webNavigation", "alarms", "notifications", "cookies"],

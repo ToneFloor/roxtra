@@ -157,7 +157,7 @@ try {
   await b.screenshot({ path: path.join(OUT, "gx-strip.png"), clip: { x: 100, y: 430, width: 1100, height: 150 } });
 
   // bookmarks
-  check("account 888's bookmark of this game is not shown to account 777", /☆/.test(await b.textContent("#rx-gx-bm")) && /Bookmarks \(0\)/.test(await b.textContent("#rx-gx-bmlist")), `${await b.textContent("#rx-gx-bm")} | ${await b.textContent("#rx-gx-bmlist")}`);
+  check("account 888's bookmark of this game is not shown to account 777", (await b.locator("#rx-gx-bm [data-icon=bookmark]").count()) === 1 && /^\s*Bookmark$/.test(await b.textContent("#rx-gx-bm")) && /Bookmarks \(0\)/.test(await b.textContent("#rx-gx-bmlist")), `${await b.textContent("#rx-gx-bm")} | ${await b.textContent("#rx-gx-bmlist")}`);
   await b.click("#rx-gx-bm");
   await b.waitForSelector(".rx-gx-pop");
   await b.fill(".rx-gx-pop input[type=text]", "Tycoons");

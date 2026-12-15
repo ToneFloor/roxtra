@@ -173,7 +173,7 @@ try {
   for (const p of ctx.pages()) if (p !== page) await p.close().catch(() => {});
 
   // back to list keeps state
-  await page.click("text=← All outfits");
+  await page.getByRole("button", { name: "All outfits", exact: true }).click();
   await page.waitForSelector("#rx-inspector .rx-ocard", { timeout: 5000 });
   check("back returns to the gallery with item counts now known", await page.evaluate(() => /\d+ items/.test(document.querySelector("#rx-inspector .rx-ometa")?.textContent ?? "")));
 

@@ -3,6 +3,7 @@
 // (except the export file the user asked for) and never shows one: a saved session is just "saved".
 // Saved only on this computer. Nothing is synced or sent anywhere.
 import { h, injectStyle } from "../shared/dom";
+import { icon, emptyArt } from "../shared/icons";
 import { saveSettings } from "../shared/settingsCore";
 import { MIN_PASSPHRASE, SAFETY_NOTE, type Info, type PublicAccount } from "../shared/accounts";
 
@@ -42,7 +43,7 @@ injectStyle("rx-ax-style", `
 .ax-tools button{padding:6px 10px}
 .ax-form{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}
 .ax-note{color:var(--mut);font-size:12.5px;margin-top:8px;line-height:1.45}
-.ax-empty{color:var(--mut);padding:6px 0}
+.ax-empty{color:var(--mut);padding:6px 0;text-align:center}
 .ax-sec details{margin-top:14px;border:1px solid var(--line);border-radius:10px;padding:10px 14px}
 .ax-sec details>summary{cursor:pointer;font-weight:600}
 .ax-sec details[open]>summary{margin-bottom:8px}
@@ -159,12 +160,12 @@ function listSec() {
         h("span", null, `${a.displayName || a.name} (@${a.name})`, " · ", st.locked ? "session saved, locked" : "session saved")),
       h("button", { class: "pri ax-switch", disabled: isNow || undefined, title: locked ? "Unlock first" : "Make this the signed-in account", onclick: () => void doSwitch(a) }, isNow ? "Current" : "Switch"),
       h("div", { class: "ax-tools" }, label, color,
-        h("button", { class: "ax-up", disabled: i === 0 || undefined, "aria-label": `Move ${who(a)} up`, title: "Move up", onclick: () => void act(async () => { await call("move", { id: a.id, dir: -1 }); }, { check: false }) }, "▲"),
-        h("button", { class: "ax-down", disabled: i === st.accounts.length - 1 || undefined, "aria-label": `Move ${who(a)} down`, title: "Move down", onclick: () => void act(async () => { await call("move", { id: a.id, dir: 1 }); }, { check: false }) }, "▼"),
+        h("button", { class: "ax-up", disabled: i === 0 || undefined, "aria-label": `Move ${who(a)} up`, title: "Move up", onclick: () => void act(async () => { await call("move", { id: a.id, dir: -1 }); }, { check: false }) }, icon("chevron-up", 14)),
+        h("button", { class: "ax-down", disabled: i === st.accounts.length - 1 || undefined, "aria-label": `Move ${who(a)} down`, title: "Move down", onclick: () => void act(async () => { await call("move", { id: a.id, dir: 1 }); }, { check: false }) }, icon("chevron-down", 14)),
         h("button", { class: "danger ax-remove", onclick: () => void doRemove(a) }, "Remove")));
   });
   return h("section", { class: "ax-sec", id: "ax-list" }, h("h2", null, `Saved accounts (${st.accounts.length} of ${st.max})`),
-    rows.length ? rows : h("div", { class: "ax-empty" }, "None yet. Sign in to Roblox as one of your accounts, then press \"Save the account I'm signed in as now\"."),
+    rows.length ? rows : h("div", { class: "ax-empty" }, emptyArt("accounts"), "None yet. Sign in to Roblox as one of your accounts, then press \"Save the account I'm signed in as now\"."),
     rows.length ? h("div", { class: "ax-note" }, "Switching sets that account's session in this browser and reloads your Roblox tabs. If you sign out of Roblox using a saved session, that session stops working and you must sign in and save it again.") : null);
 }
 

@@ -3,8 +3,10 @@
 // Read-only: only GETs (plus the CSRF-handshaked catalog details POST that Roblox itself uses for lookups).
 // Lazy: nothing is requested until the strip scrolls into view; the owned-since scan runs only on a click.
 // Recently viewed is stored on this machine only (chrome.storage.local), capped at 30.
+import { itemPanelAnchor } from "../shared/itemanchor";
 import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
+import { icon } from "../shared/icons";
 import { deferToRoGold } from "../shared/coexist";
 import { ApiError, rbx, thumb } from "../shared/api";
 import { viewerId } from "../shared/session";
@@ -108,7 +110,7 @@ function recentSection(uid: number | null, open = false): HTMLElement {
         h("div", { class: "rx-meta" },
           h("a", { href: hrefOf(e), title: e.name }, e.name),
           h("div", null, now !== undefined ? (now === null ? "Off sale" : R(now)) : e.price != null ? R(e.price) : "", chipText ? ` · ${chipText}` : "", ` · ${agoText(new Date(e.at).toISOString())}`)),
-        h("button", { class: "rx-x", title: "Remove from history", onclick: async () => { entries = removeRecent(entries, e.id, e.type); await saveRecent(uid, entries); draw(changes); count(); } }, "×"));
+        h("button", { class: "rx-x", title: "Remove from history", onclick: async () => { entries = removeRecent(entries, e.id, e.type); await saveRecent(uid, entries); draw(changes); count(); } }, icon("close", 14)));
     }));
   };
   const sum = h("summary", null, "Recently viewed");
@@ -251,8 +253,11 @@ async function mountItem(route: { id: number; type: ItemType }, s: Settings) {
   // Roblox hydrates late; #asset-resale-data-container exists once it has. Roxtra's market panel (item.ts) inserts itself
   // right after that container, so mounting after #rx-market (or the container) keeps the order: resale, market, more details.
   const container = await waitFor<HTMLElement>("#asset-resale-data-container", 15000);
-  const anchor = document.getElementById("rx-market") ?? container;
-  if (anchor) anchor.insertAdjacentElement("afterend", strip);
+  // Roblox draws the reseller list (and ROXTRA its market panel) a moment after the container exists; wait briefly so the
+  // strip lands right after the market panel, not below the resellers.
+  const market = document.getElementById("rx-market") ?? (await waitFor<HTMLElement>("#rx-market", 4000));
+  const spot = market ? { el: market as Element, where: "afterend" as const } : container ? itemPanelAnchor() : null;
+  if (spot) spot.el.insertAdjacentElement(spot.where, strip);
   else ((await waitFor<HTMLElement>("#item-details-container, #item-container", 4000)) ?? document.body).append(strip);
 
   const io = new IntersectionObserver((es) => {

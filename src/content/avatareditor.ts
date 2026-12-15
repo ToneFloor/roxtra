@@ -10,6 +10,7 @@
 // and every one goes through a confirm card that lists exactly what will change and which requests will be sent.
 import { loadSettings } from "../shared/settingsCore";
 import { h, injectStyle, closeAnimated } from "../shared/dom";
+import { icon } from "../shared/icons";
 import { getAuthedUserId, getCatalogDetails, getResaleData, rbx, thumb, type CatalogItem } from "../shared/api";
 import { errMsg, runSteps } from "../shared/avatarwear";
 import { readGameOutfits, readRotator, updateRotator, watchRotator, writeGameOutfits } from "../shared/avatarstore";
@@ -565,7 +566,7 @@ function itemsPane(): { el: HTMLElement; render: () => void; destroy: () => void
     tray.style.display = "";
     tray.append(h("span", { class: "rx-hint" }, "Recent:"), ...recent.map((i) => {
       const added = st.plan.add.has(i.id) || st.cur?.assets.some((a) => a.id === i.id && !st.plan.remove.has(a.id));
-      return h("span", { class: "rx-chip", "data-recent": String(i.id), title: `${i.name} · ${i.typeName}`, onclick: () => { if (!added) addToPlan(i); } }, added ? `✓ ${i.name}` : `+ ${i.name}`);
+      return h("span", { class: "rx-chip", "data-recent": String(i.id), title: `${i.name} · ${i.typeName}`, onclick: () => { if (!added) addToPlan(i); } }, added ? [icon("check", 14), ` ${i.name}`] : [icon("plus", 14), ` ${i.name}`]);
     }));
   };
 
@@ -883,7 +884,7 @@ function rollerPane(): { el: HTMLElement; render: () => void; destroy: () => voi
     for (const s of slots) {
       const w = winners.get(s.typeId);
       const locked = locks.has(s.typeId);
-      const lockBtn = h("button", { class: "rx-btn rx-sec", "data-rx": "roll-lock", "data-slot": String(s.typeId), "aria-pressed": String(locked), onclick: () => { if (locked) locks.delete(s.typeId); else if (w) locks.add(s.typeId); render(); } }, locked ? "🔒 Locked" : "Lock");
+      const lockBtn = h("button", { class: "rx-btn rx-sec", "data-rx": "roll-lock", "data-slot": String(s.typeId), "aria-pressed": String(locked), onclick: () => { if (locked) locks.delete(s.typeId); else if (w) locks.add(s.typeId); render(); } }, locked ? [icon("lock", 14), " Locked"] : "Lock");
       parts.push(h("div", { class: "rx-item", "data-roll-slot": String(s.typeId) }, w ? pic("assets", w.id) : h("div", { class: "rx-ph" }),
         h("div", { class: "rx-meta" }, h("b", null, s.typeName), h("div", { class: "rx-hint", "data-rx": "roll-winner" }, w ? w.name : "— not rolled —"), h("div", { class: "rx-hint" }, `${s.pool.length} to choose from`)),
         h("button", { class: "rx-btn rx-sec", "data-rx": "roll-one", "data-slot": String(s.typeId), onclick: () => rerollOne(s) }, "Reroll"), w ? lockBtn : null));
@@ -1167,7 +1168,7 @@ loadSettings().then((s) => {
   pill.onclick = () => {
     pill.remove();
     let dispose: (() => void) | null = null;
-    const panel = h("div", { class: "rx-panel", "data-rx": "panel" }, h("h3", null, st.cfg.studio3d ? "Roxtra Avatar Studio" : "Roxtra avatar tools", h("button", { class: "rx-x", title: "Close", onclick: () => { dispose?.(); closeAnimated(panel, { remove: true, done: () => root.append(pill) }); } }, "×")));
+    const panel = h("div", { class: "rx-panel", "data-rx": "panel" }, h("h3", null, st.cfg.studio3d ? "Roxtra Avatar Studio" : "Roxtra avatar tools", h("button", { class: "rx-x", title: "Close", onclick: () => { dispose?.(); closeAnimated(panel, { remove: true, done: () => root.append(pill) }); } }, icon("close", 18))));
     root.append(panel);
     dispose = openPanel(panel);
   };

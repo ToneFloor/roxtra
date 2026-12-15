@@ -10,6 +10,7 @@
 // NOT checked logged in: the signed-in /discover page may use other markup; the bar then falls back to a floating one.
 import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor, closeAnimated } from "../shared/dom";
+import { icon } from "../shared/icons";
 import { rbx } from "../shared/api";
 import { viewerId } from "../shared/session";
 import { myKey } from "../shared/userData";
@@ -130,12 +131,12 @@ function decorate(li: HTMLElement) {
   const game = gameOf(li);
   if (!container || !game || q(container, ".rx-dc-cardbtn")) return;
   if (S["discover.playlists"]) {
-    const add = h("button", { class: "rx-dc-cardbtn rx-dc-addbtn", type: "button", title: "Add to a playlist", "aria-label": `Add ${game.name} to a playlist` }, "+");
+    const add = h("button", { class: "rx-dc-cardbtn rx-dc-addbtn", type: "button", title: "Add to a playlist", "aria-label": `Add ${game.name} to a playlist` }, icon("plus", 14));
     add.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); void openAddToPlaylist(add, game); });
     container.append(add);
   }
   if (S["discover.hide"]) {
-    const hide = h("button", { class: "rx-dc-cardbtn rx-dc-hidebtn", type: "button", title: "Hide this experience (only on this device)", "aria-label": `Hide ${game.name}` }, "×");
+    const hide = h("button", { class: "rx-dc-cardbtn rx-dc-hidebtn", type: "button", title: "Hide this experience (only on this device)", "aria-label": `Hide ${game.name}` }, icon("close", 14));
     hide.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); void hideGame(game); });
     container.append(hide);
   }
@@ -389,7 +390,7 @@ function buildRoulette() {
   };
   const redo = debounce(() => { seen = new Set(); void pick(true); }, 250);
   rlEl = h("div", { id: "rx-dc-rl", class: "rx-dc-rl", role: "region", "aria-label": "Discovery roulette" },
-    h("div", { class: "hd" }, h("h3", null, "Discovery roulette"), h("button", { class: "rx-dc-x", type: "button", "aria-label": "Close", onclick: () => closeAnimated(rlEl, { remove: true }) }, "✕")),
+    h("div", { class: "hd" }, h("h3", null, "Discovery roulette"), h("button", { class: "rx-dc-x", type: "button", "aria-label": "Close", onclick: () => closeAnimated(rlEl, { remove: true }) }, icon("close", 16))),
     h("div", { class: "fl" },
       num("rx-rl-min", "Min players", rlFilters.minPlayers, 1e8, (n) => (rlFilters.minPlayers = n)),
       num("rx-rl-max", "Max players", rlFilters.maxPlayers, 1e8, (n) => (rlFilters.maxPlayers = n)),

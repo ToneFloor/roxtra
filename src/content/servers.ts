@@ -7,6 +7,7 @@
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-deferred/chunk-210.js (region cell + queue position ~9819-9860, probe ~8190)
 import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
+import { icon } from "../shared/icons";
 import { deferToRoGold } from "../shared/coexist";
 import { ApiError, rbx, getServers, getJoinableServers, getFriendServers, getGamePrivateServers } from "../shared/api";
 import * as S from "../shared/servers";
@@ -117,7 +118,7 @@ function fillRegion(cell: HTMLElement, id: string) {
   const a = book.get(id);
   if (a) {
     const d = S.describeAnswer(a);
-    const kids: (HTMLElement | string)[] = [h("span", { class: "rx-rg-val" + (d.view && !d.view.known ? " rx-unk" : ""), title: d.kind === "region" ? "Approximate: nearest big city of the server's address range" : "" }, (d.flag ? d.flag + " " : "") + d.text)];
+    const kids: (HTMLElement | string)[] = [h("span", { class: "rx-rg-val" + (d.view && !d.view.known ? " rx-unk" : ""), title: d.kind === "region" ? "Approximate: nearest big city of the server's address range" : "" }, d.flag && d.view?.place ? [icon("location", 13, { label: d.view.place.cc.toUpperCase() }), " "] : null, d.text)];
     if (d.kind === "region" && d.queue > 0) kids.push(h("span", { class: "rx-chip info", title: "Roblox put this lookup in its join queue" }, `Queue ${d.queue}`));
     cell.replaceChildren(...kids);
     return;

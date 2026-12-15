@@ -12,6 +12,7 @@
 // load when the section is opened, and the playtime strip reads local storage only. One small MutationObserver watches the
 // friends row itself (never the page) so tiles Roblox redraws get their labels back.
 import { h, injectStyle, waitFor, closeAnimated } from "../shared/dom";
+import { icon } from "../shared/icons";
 import { loadSettings, watchSettings, type Settings } from "../shared/settingsCore";
 import { getFriends, rbx } from "../shared/api";
 import { viewerId } from "../shared/session";
@@ -173,7 +174,7 @@ function applyPin(tile: HTMLElement, id: number) {
   const isPinned = pins.includes(id);
   let btn = tile.querySelector<HTMLButtonElement>(":scope .rx-pin");
   if (!btn) {
-    btn = h("button", { type: "button", class: "rx-pin" }, "★");
+    btn = h("button", { type: "button", class: "rx-pin" }, icon("star-filled", 14));
     btn.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); void flipPin(id); });
     tile.append(btn);
   }

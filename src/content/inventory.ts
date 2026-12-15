@@ -6,6 +6,7 @@
 // pages only on "Load more" (hard cap MAX_PAGES). Reads only, except the optional per-item "Unfavorite" (setting, default off).
 import { loadSettings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor, closeAnimated } from "../shared/dom";
+import { icon, emptyArt } from "../shared/icons";
 import { ApiError, getAuthedUserId, getCatalogDetails, rbx, thumb } from "../shared/api";
 import {
   DEFAULT_CATEGORY, canUnfavorite, canViewUrl, categoriesFor, filterRows, itemLink, mergeDetails, normaliseFavorites,
@@ -182,7 +183,7 @@ function openPanel(env: Env) {
     const t = totals(all);
     const hiddenArch = showArch && !archChk.checked ? all.filter((r) => archived.has(r.assetId)).length : 0;
     msg.style.display = "none"; grid.style.display = ""; banner.style.display = blocked || !banner.textContent ? "none" : "";
-    if (blocked) { msg.textContent = blocked; msg.style.display = ""; grid.style.display = "none"; }
+    if (blocked) { msg.replaceChildren(emptyArt("private"), blocked); msg.style.display = ""; grid.style.display = "none"; }
     else if (!v.length) { msg.textContent = loading ? "Loading…" : status ? status : all.length ? "Nothing matches your search and filters." : "No items here."; msg.style.display = ""; }
     grid.replaceChildren(...v.slice(0, DRAW_MAX).map(card));
     const parts = [`Showing ${v.length} of ${all.length} loaded`];
@@ -249,7 +250,7 @@ function openPanel(env: Env) {
   function close() { gen++; document.removeEventListener("keydown", onKey); closeAnimated(root, { remove: true, backdrop: true }); }
   const root = h("div", { id: "rx-inv", onclick: (e: Event) => { if (e.target === root) close(); } },
     h("div", { class: "rx-panel", role: "dialog", "aria-label": "Roxtra inventory" },
-      h("h3", null, env.title, h("button", { class: "rx-x", title: "Close (Esc)", onclick: close }, "×")),
+      h("h3", null, env.title, h("button", { class: "rx-x", title: "Close (Esc)", onclick: close }, icon("close", 20))),
       controls, banner, scroll,
       h("div", { class: "rx-bar" }, more, retry, csvBtn, info)));
   document.addEventListener("keydown", onKey);

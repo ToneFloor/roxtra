@@ -9,6 +9,7 @@
 // Adapted from RoValra (GPL-3.0) content/features/games/friendsPlayed.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor, closeAnimated } from "../shared/dom";
+import { icon } from "../shared/icons";
 import { rbx, getServers } from "../shared/api";
 import { viewerId } from "../shared/session";
 import { myKey, readMine, writeMine } from "../shared/userData";
@@ -110,7 +111,7 @@ function addToStrip(strip: HTMLElement, order: number, el: HTMLElement) {
 function openModal(title: string, body: Node): () => void {
   const close = () => { closeAnimated(bg, { remove: true, backdrop: true }); document.removeEventListener("keydown", onKey); };
   const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
-  const x = h("button", { class: "rx-x", "aria-label": "Close", onclick: close }, "✕");
+  const x = h("button", { class: "rx-x", "aria-label": "Close", onclick: close }, icon("close", 14));
   const bg = h("div", { class: "rx-gx-bg", onmousedown: (e: Event) => { if (e.target === bg) close(); } },
     h("div", { class: "rx-gx-modal", role: "dialog", "aria-label": title }, h("div", { class: "rx-top" }, h("h3", null, title), x), body));
   document.addEventListener("keydown", onKey);
@@ -274,7 +275,7 @@ async function setupBookmarks(strip: HTMLElement, ctx: Ctx) {
   const listBtn = h("button", { class: "rx-gx-btn", id: "rx-gx-bmlist", title: "Open your bookmarked games" });
   const isSaved = () => !!bm.bookmarks[ctx.universeId];
   const refresh = () => {
-    saveBtn.textContent = isSaved() ? "★ Bookmarked" : "☆ Bookmark";
+    saveBtn.replaceChildren(icon(isSaved() ? "bookmark-filled" : "bookmark", 14), isSaved() ? " Bookmarked" : " Bookmark");
     saveBtn.classList.toggle("on", isSaved());
     saveBtn.setAttribute("aria-pressed", String(isSaved()));
     listBtn.textContent = `Bookmarks (${Object.keys(bm.bookmarks).length})`;
@@ -302,7 +303,7 @@ async function setupBookmarks(strip: HTMLElement, ctx: Ctx) {
         e.preventDefault();
         if (!confirm(`Delete the category "${c.name}"? Games in it move to Uncategorized (they are not removed).`)) return;
         try { await bmApply({ type: "deleteCategory", categoryId: c.id }); selected.delete(c.id); drawCats(); } catch { err.textContent = "Couldn't delete the category."; }
-      } }, "✕"));
+      } }, icon("close", 14)));
       return h("label", null, ...kids);
     }));
     const base = { universeId: ctx.universeId, rootPlaceId: ctx.rootPlaceId, name: ctx.name };

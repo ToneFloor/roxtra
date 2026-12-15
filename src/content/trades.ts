@@ -9,6 +9,7 @@
 // and blockUser() (setting trades.blockUser, default OFF; one person per click, after a confirm box).
 import { loadSettings } from "../shared/settingsCore";
 import { h, injectStyle, closeAnimated } from "../shared/dom";
+import { icon, emptyArt } from "../shared/icons";
 import { viewerId } from "../shared/session";
 import { ensureMigrated, readMine, writeMine } from "../shared/userData";
 import { G_TRADERULES } from "../shared/userStores";
@@ -539,7 +540,7 @@ async function openPanel(panel: HTMLElement, band: number, rulesOn: boolean, liv
       for (const r of fresh) { r.hidden = !visible(r); r.el = renderRow(r); tab.list.append(r.el); }
       tab.rows.push(...fresh);
       tab.foot.replaceChildren();
-      if (!tab.rows.length) tab.foot.append(h("div", { class: "rx-msg" }, `No ${tab.type.toLowerCase()} trades.`));
+      if (!tab.rows.length) tab.foot.append(h("div", { class: "rx-msg" }, emptyArt("trades"), `No ${tab.type.toLowerCase()} trades.`));
       updateNote(tab);
       let i = 0;
       const worker = async () => {
@@ -667,7 +668,7 @@ loadSettings().then((s) => {
   const root = h("div", { id: "rx-trades" });
   const pill = h("button", { class: "rx-pill", onclick: () => {
     pill.remove();
-    const panel = h("div", { class: "rx-panel" }, h("h3", null, "Trade insights", h("button", { class: "rx-x", title: "Close", onclick: () => { closeAnimated(panel, { remove: true, done: () => root.append(pill) }); } }, "×")));
+    const panel = h("div", { class: "rx-panel" }, h("h3", null, "Trade insights", h("button", { class: "rx-x", title: "Close", onclick: () => { closeAnimated(panel, { remove: true, done: () => root.append(pill) }); } }, icon("close", 18))));
     root.append(panel);
     openPanel(panel, band, rulesOn, liveOn);
   } }, "Trade insights");

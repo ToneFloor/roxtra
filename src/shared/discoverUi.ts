@@ -1,6 +1,7 @@
 // DOM pieces shared by the two discovery bundles (content/discover.ts on Charts/Discover, content/events.ts on game pages):
 // styles, local storage helpers, the "add to playlist" popover and the playlists window. Pure logic lives in ./discover.
 import { h, injectStyle, closeAnimated } from "./dom";
+import { icon } from "./icons";
 import { rbx } from "./api";
 import * as D from "./discover";
 import { readMine, writeMine } from "./userData";
@@ -148,7 +149,7 @@ function modal(title: string, body: Node, marker = ""): () => void {
   const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
   const bg = h("div", { class: "rx-dc-bg", "data-rx-m": marker || null, onclick: (e: Event) => { if (e.target === bg) close(); } },
     h("div", { class: "rx-dc-modal", role: "dialog", "aria-label": title },
-      h("div", { class: "rx-dc-top" }, h("h3", null, title), h("button", { class: "rx-dc-x", type: "button", "aria-label": "Close", onclick: close }, "✕")), body));
+      h("div", { class: "rx-dc-top" }, h("h3", null, title), h("button", { class: "rx-dc-x", type: "button", "aria-label": "Close", onclick: close }, icon("close", 16))), body));
   document.addEventListener("keydown", onKey, true);
   document.body.append(bg);
   return close;
@@ -206,14 +207,14 @@ export async function openPlaylists(selectId?: string) {
         imgs.set(it.universeId, img);
         const note = h("input", { class: "rx-dc-in", type: "text", maxlength: D.MAX_NOTE, value: it.note, placeholder: "Add a note", "aria-label": `Note for ${it.name}` });
         note.addEventListener("change", () => void run({ type: "note", id: list.id, universeId: it.universeId, note: note.value }));
-        const b = (label: string, title: string, fn: () => void, disabled = false) => h("button", { type: "button", title, "aria-label": title, disabled: disabled ? "" : null, onclick: fn }, label);
+        const b = (label: Node, title: string, fn: () => void, disabled = false) => h("button", { type: "button", title, "aria-label": title, disabled: disabled ? "" : null, onclick: fn }, label);
         parts.push(h("div", { class: "rx-dc-li", "data-u": it.universeId },
           img,
           h("div", { class: "tx" }, h("a", { href: `https://www.roblox.com/games/${it.rootPlaceId}`, title: it.name }, it.name || `Experience ${it.universeId}`), note),
           h("div", { class: "ops" },
-            b("↑", "Move up", () => void run({ type: "move", id: list.id, universeId: it.universeId, to: i - 1 }), i === 0),
-            b("↓", "Move down", () => void run({ type: "move", id: list.id, universeId: it.universeId, to: i + 1 }), i === list.items.length - 1),
-            b("✕", "Remove from playlist", () => void run({ type: "remove", id: list.id, universeId: it.universeId })))));
+            b(icon("arrow-up", 14), "Move up", () => void run({ type: "move", id: list.id, universeId: it.universeId, to: i - 1 }), i === 0),
+            b(icon("arrow-down", 14), "Move down", () => void run({ type: "move", id: list.id, universeId: it.universeId, to: i + 1 }), i === list.items.length - 1),
+            b(icon("close", 14), "Remove from playlist", () => void run({ type: "remove", id: list.id, universeId: it.universeId })))));
       });
       void gameIcons(list.items.map((i) => i.universeId)).then((m) => { for (const [u, src] of m) imgs.get(u)?.setAttribute("src", src); });
     } else parts.push(h("div", { class: "rx-dc-msg" }, "No playlists yet. Make one below, or import a file."));

@@ -5,6 +5,7 @@
 // Read-only: it navigates and copies, it never changes an account.
 // Per search: at most one request per source, 200 ms debounce, stale requests aborted, per-source cache, 429 respected.
 import { h, injectStyle } from "../shared/dom";
+import { icon, emptyArt } from "../shared/icons";
 import { rbx } from "../shared/api";
 import { metaViewerId } from "../shared/session";
 import { readScoped, writeScoped, type Area } from "../shared/userScope";
@@ -316,7 +317,7 @@ function draw(idx: number) {
     if (!parsed.raw || (parsed.prefix && !parsed.text)) nodes.push(emptyHelp());
     else if (busy) nodes.push(h("div", { class: "rx-ps-msg" }, "Searching…"));
     else if (loginNote) nodes.push(h("div", { class: "rx-ps-msg" }, "Log in to Roblox to search your own experiences."));
-    else nodes.push(h("div", { class: "rx-ps-msg" }, parsed.text.length < P.NETWORK_MIN_LEN ? "Keep typing…" : P.seeAllHref(PREFIX_GROUP[parsed.prefix ?? ""] ?? "games", parsed.text) ? "Nothing found. Press Enter to try Roblox's own search." : "Nothing found."));
+    else nodes.push(h("div", { class: "rx-ps-msg" }, parsed.text.length < P.NETWORK_MIN_LEN ? null : emptyArt("search", 72), parsed.text.length < P.NETWORK_MIN_LEN ? "Keep typing…" : P.seeAllHref(PREFIX_GROUP[parsed.prefix ?? ""] ?? "games", parsed.text) ? "Nothing found. Press Enter to try Roblox's own search." : "Nothing found."));
   } else if (!parsed.raw) nodes.push(emptyHelp(true));
   listEl.replaceChildren(...nodes);
   if (idx >= 0) input.setAttribute("aria-activedescendant", `rx-ps-o-${idx}`); else input.removeAttribute("aria-activedescendant");
@@ -345,7 +346,7 @@ function row(r: P.Result, i: number, active: number): HTMLElement {
   if (url) paintThumb(th, url);
   const acts = P.actionsFor(r).filter((a) => a.id !== "open");
   const title = h("div", { class: "rx-ps-t" }, r.href && !r.run ? h("a", { href: r.href, tabindex: "-1" }, r.title) : r.title,
-    r.badge ? h("span", { class: "rx-ps-vf", title: r.badge, "aria-label": r.badge }, "✔") : null);
+    r.badge ? h("span", { class: "rx-ps-vf", title: r.badge, "aria-label": r.badge }, icon("verified", 14)) : null);
   const el = h("div", { class: "rx-ps-row", role: "option", id: `rx-ps-o-${i}`, "aria-selected": String(i === active) },
     th, h("div", { class: "rx-ps-txt" }, title, r.sub ? h("div", { class: "rx-ps-s" }, r.sub) : null),
     r.kind === "history" ? h("div", { class: "rx-ps-acts" }, h("button", { type: "button", tabindex: "-1", title: "Remove from recent searches", "aria-label": `Remove ${r.title} from recent searches`, onmousedown: (e: Event) => e.preventDefault(), onclick: (e: Event) => { e.stopPropagation(); forget(r.title); } }, "Remove"))
@@ -360,7 +361,7 @@ function row(r: P.Result, i: number, active: number): HTMLElement {
   });
   return el;
 }
-const glyph = (r: P.Result) => (r.kind === "history" ? "↺" : r.kind === "command" ? ">" : r.group === "id" ? "#" : r.kind === "doc" ? "≡" : r.kind === "post" ? "❝" : "↗");
+const glyph = (r: P.Result) => icon(r.kind === "history" ? "history" : r.kind === "command" ? "command" : r.group === "id" ? "hash" : r.kind === "doc" ? "doc" : r.kind === "post" ? "post" : "external", 18);
 
 function forget(q: string) {
   local.history = P.removeHistory(local.history, q);

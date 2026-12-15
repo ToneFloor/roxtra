@@ -5,6 +5,7 @@
 import { namesFor, signedInUser, usersWithData, viewerBar, type Who } from "../shared/userPicker";
 import { nameLabel, scopedKey, type PersonName } from "../shared/userScope";
 import { h, injectStyle } from "../shared/dom";
+import { emptyArt } from "../shared/icons";
 import { loadSettings, saveSettings } from "../shared/settingsCore";
 import {
   K_GAMES, K_META, K_NAMES, K_PREFIX, K_RECENT, OTHER, UNKNOWN, buildGrid, dayKey, dayTotals, formatDuration, mergeMonths,
@@ -54,7 +55,7 @@ injectStyle("rx-pt-style", `
 .pt-game a{color:var(--fg);font-weight:600;text-decoration:none}.pt-game a:hover{color:var(--acc)}
 .pt-bar{height:5px;border-radius:99px;background:var(--line);margin-top:6px;overflow:hidden}.pt-bar i{display:block;height:100%;background:var(--acc)}
 .pt-game .d{font-variant-numeric:tabular-nums;font-weight:600}
-.pt-empty{color:var(--mut);padding:6px 0}
+.pt-empty{color:var(--mut);padding:6px 0;text-align:center}
 .pt-rec{display:grid;grid-template-columns:150px 1fr auto;gap:12px;padding:6px 0;border-top:1px solid var(--line);font-size:13px}
 .pt-rec:first-of-type{border-top:0}.pt-rec .w{color:var(--mut)}
 `);
@@ -153,7 +154,7 @@ function render() {
         h("div", null, rp ? h("a", { href: `https://www.roblox.com/games/${rp}`, target: "_blank", rel: "noreferrer" }, gameName(t.u)) : h("span", { style: { fontWeight: "600" } }, gameName(t.u)),
           h("div", { class: "pt-bar" }, h("i", { style: { width: `${Math.max(2, Math.round((t.minutes / max) * 100))}%` } }))),
         h("div", { class: "d" }, formatDuration(t.minutes)));
-    }) : h("div", { class: "pt-empty" }, "No tracked play in this period yet."));
+    }) : h("div", { class: "pt-empty" }, emptyArt("playtime"), "No tracked play in this period yet."));
 
   const rec = data.recent.slice().reverse().slice(0, 15);
   const recSec = h("section", { class: "pt-sec", id: "pt-recent" }, h("h2", null, "Recent sessions (last 7 days)"),

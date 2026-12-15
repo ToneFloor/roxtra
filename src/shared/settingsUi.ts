@@ -8,36 +8,14 @@ import { PRESET_INFO, HEADLINES, enableChain, presetPatch, type PresetName } fro
 import { blockingParent, haystack, highlightRanges, isActive, isChanged, matches, orderGroup, splitDesc, tokens } from "./optionsearch";
 import { CSS_ID, planImport } from "./settingsImport";
 import { EMBED_CSS, EMBED_CSS_ID } from "./settingsUiCss";
+import { GROUP_ICON, emptyArt, icon, logoMark, type IconName } from "./icons";
 
-// ───────── icons (drawn here, 24x24, stroke only) ─────────
-const ICONS: Record<string, string> = {
-  Avatar: `<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/>`,
-  Games: `<rect x="2" y="7" width="20" height="11" rx="5"/><path d="M7 10.5v4M5 12.5h4"/><circle cx="15.5" cy="11.5" r=".6"/><circle cx="18" cy="14" r=".6"/>`,
-  Items: `<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>`,
-  "Roblox Plus": `<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>`,
-  Trading: `<path d="M4 8h14l-3-3M20 16H6l3 3"/>`,
-  Spending: `<circle cx="12" cy="12" r="9"/><path d="M14.5 9.5c-.5-1-1.5-1.5-2.5-1.5-1.4 0-2.5.8-2.5 2s1 1.7 2.5 2 2.5.8 2.5 2-1.1 2-2.5 2c-1.1 0-2-.5-2.5-1.5M12 6v2M12 16v2"/>`,
-  Friends: `<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><circle cx="17.5" cy="9" r="2.5"/><path d="M18 14.2c2.2.3 3.5 2 3.5 4.3"/>`,
-  Notifications: `<path d="M6 17v-6a6 6 0 1 1 12 0v6l1.5 2h-15L6 17z"/><path d="M10 21h4"/>`,
-  Home: `<path d="M3 11l9-8 9 8M5 10v10h14V10M10 20v-6h4v6"/>`,
-  Groups: `<circle cx="12" cy="7" r="3"/><circle cx="5.5" cy="10" r="2.3"/><circle cx="18.5" cy="10" r="2.3"/><path d="M7 20c0-3 2.2-5 5-5s5 2 5 5M1.5 18c0-2.2 1.7-3.8 4-3.8M22.5 18c0-2.2-1.7-3.8-4-3.8"/>`,
-  Profiles: `<rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="9" cy="11" r="2"/><path d="M6 16.5c.5-1.5 1.7-2.2 3-2.2s2.5.7 3 2.2M14.5 10h4M14.5 13.5h3"/>`,
-  Search: `<circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/>`,
-  Appearance: `<path d="M12 3a9 9 0 1 0 0 18c1.2 0 1.8-.8 1.8-1.7 0-1.4-1.2-1.6-1.2-2.8 0-1 .8-1.7 1.8-1.7H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3z"/><circle cx="8" cy="11" r=".6"/><circle cx="12" cy="7.5" r=".6"/><circle cx="16" cy="10" r=".6"/>`,
-  Layout: `<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M9 11h12"/>`,
-  Performance: `<path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/>`,
-  Cleanup: `<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>`,
-  Privacy: `<path d="M12 3l8 3v6c0 4.5-3.2 8.2-8 9-4.8-.8-8-4.5-8-9V6l8-3z"/><path d="M9 12l2 2 4-4"/>`,
-  Advanced: `<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>`,
-  About: `<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>`,
-  chev: `<path d="M6 9l6 6 6-6"/>`,
-  warn: `<path d="M12 3l10 18H2L12 3z"/><path d="M12 10v5M12 18v.5"/>`,
-  bg: `<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>`,
-};
+// ───────── icons: the shared ROXTRA set (icons.ts), one per group ─────────
 const svg = (name: string, cls = ""): SVGElement => {
-  const t = document.createElement("template");
-  t.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" class="${cls}">${ICONS[name] ?? ICONS.Advanced}</svg>`;
-  return t.content.firstElementChild as SVGElement;
+  const n: IconName = name === "chev" ? "chevron-down" : name === "bg" ? "clock" : name === "warn" ? "warn" : GROUP_ICON[name] ?? "sliders";
+  const e = icon(n, 18, cls ? { cls } : {});
+  e.removeAttribute("width"); e.removeAttribute("height"); e.style.verticalAlign = ""; // sized by the page/embedded CSS, as before
+  return e;
 };
 
 type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
@@ -93,7 +71,7 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
     container.classList.add("rxs");
     container.replaceChildren(
       h("div", { class: "setting-section " + k("top") },
-        h("div", null, h("h2", { class: "text-title-large" }, "ROXTRA settings"), h("p", { class: "text-body-medium" }, "Private build. Everything is stored on this device. These are the same settings as the Roxtra toolbar page.")),
+        h("div", { class: k("brand") }, logoMark(36, k("logo")), h("div", null, h("h2", { class: "text-title-large" }, "ROXTRA settings"), h("p", { class: "text-body-medium" }, "Private build. Everything is stored on this device. These are the same settings as the Roxtra toolbar page."))),
         h("div", { class: k("actions") }, exportBtn, importBtn, reset, file)),
       h("div", { class: "setting-section " + k("bar"), role: "search" },
         h("label", { class: k("search") }, q),
@@ -295,7 +273,7 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
     }
     for (const w of welcomeBtns) {
       const on = cur[w.id] === true;
-      w.btn.textContent = on ? "On ✓" : "Turn on";
+      if (on) w.btn.replaceChildren("On ", icon("check", 14)); else w.btn.textContent = "Turn on";
       w.btn.classList.toggle(k("on"), on); w.btn.disabled = on;
     }
     lastChanged = changed;
@@ -361,7 +339,7 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
     const none = filtering && total === 0;
     emptyEl.hidden = !none;
     if (none) {
-      emptyEl.replaceChildren(
+      emptyEl.replaceChildren(emptyArt("search"),
         h("b", null, toks.length ? `No settings match “${q.trim()}”` : "Nothing has been changed yet"),
         h("p", null, toks.length ? "Try a shorter or different word, like “trade”, “server” or “dark”." : "Every setting is still at its default."),
         h("button", { type: "button", class: btnCls("pri", true), onclick: () => { qEl.value = ""; changedEl.checked = false; filter(); qEl.focus(); } }, toks.length ? "Clear search" : "Show all settings"));

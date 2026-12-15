@@ -7,6 +7,7 @@ import { loadSettings } from "../shared/settingsCore";
 import { me, readMineMany, writeMine } from "../shared/userData";
 import { G_FRIENDS } from "../shared/userStores";
 import { h, injectStyle, closeAnimated } from "../shared/dom";
+import { icon } from "../shared/icons";
 import { deferToRoGold } from "../shared/coexist";
 import { ApiError, getAuthedUserId, getFriendRequests, getFriends, unfriend } from "../shared/api";
 import {
@@ -106,7 +107,7 @@ async function main() {
   const tabBtn = (id: Tab, text: string) =>
     h("button", { class: "rx-tab", "data-tab": id, onclick: () => show(id) }, text);
   const tabs = h("div", { class: "rx-tabs" }, tabBtn("friends", "Friends"), tabBtn("requests", "Requests"), tagsOn && on.custom ? tabBtn("categories", "Categories") : null);
-  panel.append(h("h3", null, "Friend tools", h("button", { class: "rx-x", title: "Close", onclick: () => { closeAnimated(panel, { remove: true, done: () => root.append(pill) }); } }, "×")), tabs, body);
+  panel.append(h("h3", null, "Friend tools", h("button", { class: "rx-x", title: "Close", onclick: () => { closeAnimated(panel, { remove: true, done: () => root.append(pill) }); } }, icon("close", 18))), tabs, body);
 
   async function open() {
     pill.remove();
@@ -301,7 +302,7 @@ async function main() {
       bulkOn ? h("input", { type: "checkbox", class: "rx-sel", checked: selected.has(f.id), onchange: (ev: Event) => { (ev.target as HTMLInputElement).checked ? selected.add(f.id) : selected.delete(f.id); updateBulk(); } }) : null,
       h("div", { class: "rx-who" }, h("a", { href: `/users/${f.id}/profile`, target: "_blank" }, label(f)), tagsOn ? chipRow(f.id) : null),
       tagBtn(f.id),
-      h("button", { class: `rx-pin${pinned ? " rx-on" : ""}`, title: pinned ? "Unpin" : "Pin to top", onclick: async () => { pins = togglePin(pins, f.id); await saveMine(KEY_PINS, pins); redraw(); } }, pinned ? "★" : "☆"));
+      h("button", { class: `rx-pin${pinned ? " rx-on" : ""}`, title: pinned ? "Unpin" : "Pin to top", onclick: async () => { pins = togglePin(pins, f.id); await saveMine(KEY_PINS, pins); redraw(); } }, icon(pinned ? "star-filled" : "star", 16)));
     const redraw = () => {
       const o = orderFriends(friends!, pins);
       const filtered = (l: Friend[]) => filterByTag(filterFriends(l, fq), indexOf(l), view.fkey);

@@ -22,7 +22,7 @@ svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-l
 
 /* header + sticky bar */
 .top{display:flex;gap:14px;align-items:center;max-width:1120px;margin:0 auto;padding:20px 20px 14px}
-.logo{width:40px;height:40px;flex:none;border-radius:10px;background:var(--rx-brand);color:var(--rx-on-brand);display:grid;place-items:center;font-weight:800;font-size:23px;line-height:1}
+.logo{width:44px;height:44px;flex:none;display:block}.logo .lt{fill:var(--rx-brand);stroke:none}.logo .lb{fill:var(--rx-on-brand);stroke:none}
 h1{margin:0;font-size:22px;line-height:1.2}.brand h1{color:var(--rx-brand);font-size:20px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}.sub{margin:0;color:var(--mut)}
 .actions{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
 .link{color:var(--fg);font-weight:600;text-decoration:none;padding:6px 8px;border-radius:var(--rx-r2);transition:background-color var(--rx-dur-1) var(--rx-ease)}

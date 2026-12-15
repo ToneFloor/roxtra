@@ -5,6 +5,7 @@
 // re-applied only when the stored layout or settings change.
 import { loadSettings, saveSettings, watchSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor, closeAnimated } from "../shared/dom";
+import { icon } from "../shared/icons";
 import {
   LAYOUT_KEY, addLink, cssStr, keyLinks, linkItemSel, emptyList, exportLayout, fromEntries, importLayout, isDefaultList,
   mergeLive, moveItem, normalizeLayout, regionCss, removeLink, safeUrl, toggleHidden,
@@ -180,10 +181,10 @@ function renderRegion(region: Region): HTMLElement {
       h("label", { class: "rx-chk", title: "Show" },
         h("input", { type: "checkbox", checked: !e.hidden, "aria-label": `Show ${e.label}`,
           onchange: (ev: Event) => commit(region, toggleHidden({ ...list, order }, e.key, !(ev.target as HTMLInputElement).checked), live) })),
-      h("span", { class: "rx-lbl", title: e.url ?? e.key }, e.label, e.url ? " ↗" : ""),
-      h("button", { class: "rx-sm", type: "button", "aria-label": `Move ${e.label} up`, disabled: i === 0, onclick: () => move(-1) }, "▲"),
-      h("button", { class: "rx-sm", type: "button", "aria-label": `Move ${e.label} down`, disabled: i === entries.length - 1, onclick: () => move(1) }, "▼"),
-      e.url ? h("button", { class: "rx-sm", type: "button", "aria-label": `Remove ${e.label}`, onclick: () => commit(region, removeLink({ ...list, order }, e.key), live) }, "✕") : null,
+      h("span", { class: "rx-lbl", title: e.url ?? e.key }, e.label, e.url ? [" ", icon("external", 12)] : ""),
+      h("button", { class: "rx-sm", type: "button", "aria-label": `Move ${e.label} up`, disabled: i === 0, onclick: () => move(-1) }, icon("chevron-up", 14)),
+      h("button", { class: "rx-sm", type: "button", "aria-label": `Move ${e.label} down`, disabled: i === entries.length - 1, onclick: () => move(1) }, icon("chevron-down", 14)),
+      e.url ? h("button", { class: "rx-sm", type: "button", "aria-label": `Remove ${e.label}`, onclick: () => commit(region, removeLink({ ...list, order }, e.key), live) }, icon("close", 14)) : null,
     ));
   });
   if (region !== "home") {
@@ -238,7 +239,7 @@ function renderPanel(): void {
   const body = tab === "retro" ? renderRetro() : tab === "share" ? renderShare() : renderRegion(tab);
   const focused = document.activeElement?.getAttribute("aria-label");
   panel.replaceChildren(
-    h("h3", null, "Edit layout", h("button", { class: "rx-x", type: "button", "aria-label": "Close", onclick: () => togglePanel(false) }, "×")),
+    h("h3", null, "Edit layout", h("button", { class: "rx-x", type: "button", "aria-label": "Close", onclick: () => togglePanel(false) }, icon("close", 18))),
     h("div", { class: "rx-tabs", role: "tablist" }, tabs.map(([id, name]) =>
       h("button", { class: "rx-tab", type: "button", role: "tab", "aria-selected": String(tab === id), onclick: () => { tab = id; renderPanel(); } }, name))),
     body);
@@ -270,7 +271,7 @@ function syncEditorButton(): void {
   if (root || !document.body) return;
   injectStyle("roxtra-layout-editor", EDITOR_CSS);
   root = h("div", { id: "rx-lay" },
-    h("button", { class: "rx-lay-btn", type: "button", title: "Roxtra: edit layout", onclick: () => togglePanel(!panel) }, "▤ Layout"));
+    h("button", { class: "rx-lay-btn", type: "button", title: "Roxtra: edit layout", onclick: () => togglePanel(!panel) }, icon("layout", 14), " Layout"));
   document.body.append(root);
 }
 

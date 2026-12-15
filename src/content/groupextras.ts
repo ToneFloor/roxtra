@@ -5,6 +5,7 @@
 // request at a time with a delay and 429 backoff.
 import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor, closeAnimated } from "../shared/dom";
+import { icon } from "../shared/icons";
 import { deferToRoGold } from "../shared/coexist";
 import { ApiError, getAuthedUserId, rbx } from "../shared/api";
 import { runBulkUnfriend as runSequential } from "../shared/friends";
@@ -136,7 +137,7 @@ function openOverlay(title: string, body: HTMLElement, onClose?: () => void): ()
   document.addEventListener("keydown", onKey);
   back.addEventListener("mousedown", (e) => { if (e.target === back) close(); });
   back.append(h("div", { class: "rx-gx-modal", role: "dialog", "aria-label": title },
-    h("div", { class: "rx-gx-head" }, h("h3", null, title), h("button", { class: "rx-gx-x", title: "Close", onclick: close }, "×")),
+    h("div", { class: "rx-gx-head" }, h("h3", null, title), h("button", { class: "rx-gx-x", title: "Close", onclick: close }, icon("close", 18))),
     body));
   document.body.append(back);
   return close;

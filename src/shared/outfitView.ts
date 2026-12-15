@@ -2,6 +2,7 @@
 // Lazy by design: the list is one request, thumbnails load (batched) only for cards scrolled into view,
 // and an outfit's details are fetched only when you click it (or run "search inside outfits").
 import { h } from "./dom";
+import { icon, emptyArt } from "./icons";
 import { getAvatar, getCatalogDetails, thumb, type AvatarAsset, type CatalogItem } from "./api";
 import { bodyColorHexRow, bodyColorRow, groupAssets, itemTile } from "./avatarView";
 import {
@@ -79,7 +80,7 @@ function openTabs(urls: string[]) {
   }
 }
 
-const btn = (label: string, onclick: (e: Event) => void, extra = "") =>
+const btn = (label: string | (Node | string)[], onclick: (e: Event) => void, extra = "") =>
   h("button", { class: `rx-btn ${extra}`.trim(), type: "button", onclick }, label);
 
 function errorBox(e: unknown, what: string, retry: () => void): HTMLElement {
@@ -180,7 +181,7 @@ export function buildOutfitsPanel(o: PanelOpts) {
       nextToken = p.nextToken;
       loaded = true;
       label();
-      if (!outfits.length) { listView.replaceChildren(h("div", { class: "rx-msg" }, "No public outfits.")); return; }
+      if (!outfits.length) { listView.replaceChildren(h("div", { class: "rx-msg" }, emptyArt("outfits"), "No public outfits.")); return; }
       drawGrid();
     } catch (e) {
       const box = errorBox(e, "outfits", () => (loaded ? loadPage() : start()));
@@ -195,7 +196,7 @@ export function buildOutfitsPanel(o: PanelOpts) {
     try {
       const p = await getOutfitsPage(o.uid);
       outfits = p.data; nextToken = p.nextToken; loaded = true; label();
-      if (!outfits.length) { listView.replaceChildren(h("div", { class: "rx-msg" }, "No public outfits.")); return; }
+      if (!outfits.length) { listView.replaceChildren(h("div", { class: "rx-msg" }, emptyArt("outfits"), "No public outfits.")); return; }
       toolbar.style.display = "";
       drawGrid();
     } catch (e) {
@@ -208,7 +209,7 @@ export function buildOutfitsPanel(o: PanelOpts) {
   async function showDetail(id: number, nameHint = "") {
     const my = ++detailToken;
     indexCtl.cancelled = true;
-    const back = btn("← All outfits", () => showList());
+    const back = btn([icon("arrow-left", 14), " All outfits"], () => showList());
     root.replaceChildren(h("div", { class: "rx-row" }, back), h("div", { class: "rx-msg" }, `Loading “${nameHint || "outfit"}”…`));
     root.scrollIntoView?.({ block: "nearest" });
     let full: OutfitFull;
