@@ -1,0 +1,359 @@
+// ROXTRA settings inside Roblox: the tab on /my/account and the gear-menu item. ALL MOCK: /my/account and the gear menu need a
+// login, so both pages are mocked (page.route) with markup copied from docs/port/specs/live-selectors.md ("/my/account" and
+// "Gear menu"). Not proven in a real logged-in browser: see the report for the live checklist.
+// Run: RX_OUT=dist-rxsettings node build.mjs chrome && RX_OUT=dist-rxsettings node test/e2e-rxsettings.mjs   (SHOTS=<dir> for screenshots)
+import { chromium } from "playwright";
+import path from "node:path"; import fs from "node:fs"; import os from "node:os";
+
+const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
+const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
+const userDir = fs.mkdtempSync(path.join(os.tmpdir(), "rx-rxs-"));
+const ctx = await chromium.launchPersistentContext(userDir, { channel: "chromium", headless: true, viewport: { width: 1280, height: 1000 },
+  args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
+const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${x}`); };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token", "access-control-allow-methods": "GET,POST,OPTIONS" };
+
+// ───────── the mock Roblox pages ─────────
+const THEME_CSS = `
+body{margin:0;font:14px/1.4 system-ui,sans-serif;background:var(--color-surface-0);color:var(--color-content-default)}
+.dark-theme{--color-surface-0:#121316;--color-surface-100:#1d1f23;--color-surface-200:#24262b;--color-surface-300:#2e3036;--color-content-default:#dcdde1;--color-content-emphasis:#fff;--color-content-link:#6fa3ff;--color-common-divider:#34363c;--color-common-heavy-divider:#5b5e68;--color-system-emphasis:#3f6bff;--color-system-warning:#f0a020;--color-selection-start:#3a4f9a}
+.light-theme{--color-surface-0:#f2f4f5;--color-surface-100:#fff;--color-surface-200:#e7e9ec;--color-surface-300:#dfe2e6;--color-content-default:#393b3d;--color-content-emphasis:#000;--color-content-link:#0b57d0;--color-common-divider:#e3e5e8;--color-common-heavy-divider:#b8bcc2;--color-system-emphasis:#335fff;--color-system-warning:#b86e00;--color-selection-start:#c9d8ff}
+#navbar{height:48px;background:var(--color-surface-100);display:flex;align-items:center;justify-content:flex-end;padding:0 16px}
+#navbar ul{list-style:none;margin:0;padding:0}
+#navbar-settings button{width:40px;height:32px;border:0;border-radius:6px;background:var(--color-surface-300);color:inherit}
+.page-content{max-width:1000px;margin:16px auto;padding:0 16px}
+#settings-container{display:flex;gap:16px;align-items:flex-start}
+.settings-left-navigation{display:flex;gap:16px;align-items:flex-start;width:100%}
+.menu-vertical{list-style:none;margin:0;padding:0;width:200px;flex:none;background:var(--color-surface-100);border-radius:8px}
+.menu-option-content{display:block;padding:10px 14px;color:var(--color-content-default);text-decoration:none;border-left:3px solid transparent}
+.menu-option-content.active{background:var(--color-surface-300);border-left-color:var(--color-system-emphasis);color:var(--color-content-emphasis)}
+.tab-content{flex:1;min-width:0}
+.setting-section{background:var(--color-surface-100);border-radius:8px;padding:16px;margin-bottom:12px}
+.text-title-large{font-size:20px;font-weight:700}.text-body-medium{font-size:14px}.font-caption-header{font-size:14px;font-weight:600}
+.btn-control-md,.btn-primary-md{border:0;border-radius:6px;padding:7px 14px;font:600 14px system-ui;background:var(--color-surface-300);color:var(--color-content-emphasis);cursor:pointer}
+.btn-primary-md{background:var(--color-system-emphasis);color:#fff}
+.form-control{background:var(--color-surface-0);color:var(--color-content-default);border:1px solid var(--color-common-heavy-divider);border-radius:6px;padding:7px 10px;font:14px system-ui}
+.foundation-web-menu{width:240px;background:var(--color-surface-100);border:1px solid var(--color-common-heavy-divider);border-radius:10px;padding:8px}
+.foundation-web-menu-item{display:flex;position:relative;padding:10px 14px;color:var(--color-content-default);text-decoration:none;border:0;background:none;width:100%;font:14px system-ui;border-radius:6px;cursor:pointer}
+.foundation-web-menu-item:hover,.foundation-web-menu-item:focus{background:var(--color-surface-300)}
+.foundation-web-menu-item:focus-visible{outline:2px solid var(--color-system-emphasis)}
+[data-radix-popper-content-wrapper]{position:fixed;top:52px;right:16px;z-index:50}
+`;
+const TABS = [["info", "Account info"], ["security", "Security"], ["privacy", "Privacy"], ["notifications", "Notifications"], ["billing", "Billing"], ["robux", "My Robux"], ["subscriptions", "Subscriptions"], ["parental-controls", "Parental Controls"], ["app-permissions", "App Permissions"], ["browser-preferences", "Browser Preferences"]];
+const ITEM_CLS = "relative clip group/interactable focus-visible:outline-focus disabled:outline-none foundation-web-menu-item flex items-center content-default text-truncate-split focus-visible:hover:outline-none cursor-pointer stroke-none bg-none text-align-x-left width-full text-body-large padding-x-large padding-y-medium gap-x-large radius-medium";
+const LAYER = `<div aria-hidden="true" data-testid="foundation-web-state-layer" class="absolute inset-[0] transition-colors"></div>`;
+const NAVBAR = (odd) => `<div id="navbar"><ul><li id="navbar-settings" class="navbar-icon-item"><button class="btn-navigation-nav-settings-md" aria-label="Settings" aria-haspopup="true" aria-controls="radix-7" data-state="closed"><span id="settings-icon"><span id="nav-settings" class="icon-regular-gear">&#9881;</span></span></button></li></ul></div>
+<script>(() => {
+  const btn = document.querySelector("#navbar-settings button"); const odd = ${JSON.stringify(!!odd)};
+  const item = (tag, label, href) => tag === "a" ? '<a role="menuitem" href="' + href + '" class="${ITEM_CLS}" tabindex="0" data-orientation="vertical" data-radix-collection-item>${LAYER.replace(/"/g, '\\"')}<span>' + label + '</span></a>'
+    : '<button role="menuitem" class="${ITEM_CLS}" tabindex="-1" data-orientation="vertical" data-radix-collection-item>${LAYER.replace(/"/g, '\\"')}<span>' + label + '</span></button>';
+  let wrap = null;
+  const close = () => { wrap?.remove(); wrap = null; btn.setAttribute("data-state", "closed"); };
+  const open = () => setTimeout(() => {   // Radix renders the portal a moment after the click
+    wrap = document.createElement("div"); wrap.setAttribute("data-radix-popper-content-wrapper", "");
+    wrap.innerHTML = '<div id="radix-7" role="dialog" aria-label="Settings" data-state="open" class="foundation-web-portal-zindex"><div role="menu" class="foundation-web-menu bg-surface-100 stroke-standard stroke-default shadow-transient-high radius-large nav-foundation-menu"><div role="group" class="padding-small">'
+      + (odd ? item("a", "Other", "https://www.roblox.com/other") : item("a", "Settings", "https://www.roblox.com/my/account"))
+      + item("a", "Quick Sign In", "https://www.roblox.com/crossdevicelogin/ConfirmCode") + item("a", "Help", "https://www.roblox.com/help") + item("b", "Switch Accounts") + item("b", "Logout") + '</div></div></div>';
+    document.body.append(wrap); btn.setAttribute("data-state", "open");
+    // stand-in for Radix's own roving focus: it only knows the items it rendered
+    const known = [...wrap.querySelectorAll("[role=menuitem]")];
+    wrap.querySelector("[role=menu]").addEventListener("keydown", (e) => {
+      const i = known.indexOf(document.activeElement); window.__radixKeys = (window.__radixKeys || 0) + 1;
+      if (e.key === "ArrowDown") known[(i + 1) % known.length].focus(); else if (e.key === "ArrowUp") known[(i - 1 + known.length) % known.length].focus(); else if (e.key === "Escape") close();
+    });
+    wrap.addEventListener("click", (e) => { const it = e.target.closest("[role=menuitem]"); if (it && known.includes(it)) close(); });
+    known[0].focus();
+  }, 60);
+  btn.addEventListener("click", () => (wrap ? close() : open()));
+})();</script>`;
+const accountHtml = (mode) => `<!doctype html><html><head><meta charset="utf-8"><title>Settings</title><style>${THEME_CSS}</style></head>
+<body class="rbx-body theme-default dark-theme">${NAVBAR(false)}
+<div id="user-account" class="row page-content"><h1>Settings</h1>
+<div id="react-user-account-base"><div id="settings-container"><div class="mobile-navigation-dropdown"></div>
+<div class="settings-left-navigation"><ul class="menu-vertical" role="tablist"></ul><div class="tab-content rbx-tab-content"></div></div></div></div></div>
+<script>(() => {
+  window.__loadMark = 1; window.__nav = []; navigation.addEventListener("navigate", (e) => window.__nav.push(e.destination.url));   // every same-document navigation, whoever makes it
+  const TABS = ${JSON.stringify(TABS)};
+  const known = (t) => TABS.some((x) => x[0] === t), tabOf = () => (/^#!\\/([a-z-]+)/.exec(location.hash) || [])[1] || "";
+  const ul = () => document.querySelector("ul.menu-vertical"), box = () => document.querySelector("div.tab-content.rbx-tab-content:not(#roxtra-panel)");
+  window.__renders = 0;
+  function tabs() { const u = ul(); u.innerHTML = TABS.map(([id, l]) => '<li id="' + id + '" role="tab" class="menu-option"><a class="menu-option-content" href="#!/' + id + '"><span class="font-caption-header">' + l + '</span><span class="rbx-tab-subtitle"></span></a></li>').join(""); window.__renders++; paint(); }
+  function paint() { const cur = known(tabOf()) ? tabOf() : (window.__cur || "info"); window.__cur = cur;
+    ul().querySelectorAll("li:not(#roxtra) a").forEach((a) => { const on = a.getAttribute("href") === "#!/" + cur; a.className = "menu-option-content" + (on ? " active" : ""); if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+    const t = TABS.find((x) => x[0] === cur); box().innerHTML = '<div class="setting-section"><span class="text-title-large">' + t[1] + '</span><div class="form-group settings-text-field-container"><span class="text-body-medium">Roblox owned content for ' + cur + '</span><button class="account-change-settings-button">Change</button></div></div>'; }
+  if (!location.hash) history.replaceState(null, "", "#!/info");
+  if (location.hash && !known(tabOf())) history.replaceState(null, "", "#!/info"); // the REAL router: any unknown hash -> first tab, at load
+  tabs();
+  addEventListener("hashchange", () => {
+    if (!known(tabOf())) setTimeout(() => { location.hash = "#!/info"; }, 15);   // ...and on every hashchange
+    else if (known(tabOf())) paint();
+  });
+  // helpers the test calls to imitate React re-rendering
+  window.__mock = { replaceList() { const old = ul(), n = document.createElement("ul"); n.className = old.className; n.setAttribute("role", "tablist"); old.replaceWith(n); tabs(); }, resetItems() { tabs(); }, repaintAll() { paint(); } };
+})();</script></body></html>`;
+const plainHtml = (odd) => `<!doctype html><html><head><meta charset="utf-8"><title>Terms</title><style>${THEME_CSS}</style></head><body class="rbx-body theme-default light-theme">${NAVBAR(odd)}<main class="page-content"><h1>Some other Roblox page</h1></main></body></html>`;
+
+let pageMode = "real", oddMenu = false;
+const moduleRequests = [];
+const leaks = [];
+ctx.on("request", (r) => { if (/settings-ui\.js/.test(r.url())) moduleRequests.push(r.url()); });
+await ctx.route(/^https:\/\/(?!www\.)[a-z0-9-]+\.(roblox|rbxcdn)\.com\//, (r) => { leaks.push(r.request().url()); r.abort(); });
+await ctx.route("https://www.roblox.com/**", (r) => {
+  const req = r.request(), u = new URL(req.url());
+  if (req.method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors });
+  if (req.resourceType() === "document") {
+    if (u.pathname.startsWith("/my/account")) return r.fulfill({ status: 200, contentType: "text/html", body: accountHtml(pageMode) });
+    return r.fulfill({ status: 200, contentType: "text/html", body: plainHtml(oddMenu) });
+  }
+  return r.fulfill({ status: 200, headers: { ...cors, "content-type": "application/json" }, body: JSON.stringify({ data: [] }) });
+});
+
+let [sw] = ctx.serviceWorkers(); sw ??= await ctx.waitForEvent("serviceworker");
+const id = new URL(sw.url()).host;
+const putS = (p) => sw.evaluate(async (p) => { const g = (await chrome.storage.local.get("roxtra.settings"))["roxtra.settings"] ?? {}; await chrome.storage.local.set({ "roxtra.settings": { ...g, ...p } }); }, p);
+const getS = () => sw.evaluate(async () => (await chrome.storage.local.get("roxtra.settings"))["roxtra.settings"] ?? {});
+await sw.evaluate(async () => { await chrome.storage.local.set({ "roxtra.welcomeSeen": true }); await chrome.storage.local.remove("roxtra.settings"); });
+
+const ACCOUNT = "https://www.roblox.com/my/account";
+const TAB_HTML = '<li id="roxtra" role="tab" class="menu-option"><a class="menu-option-content" href="#!/roxtra"><span class="font-caption-header">ROXTRA</span><span class="rbx-tab-subtitle"></span></a></li>';
+const snapRbx = (p) => p.evaluate(() => [...document.querySelectorAll("ul.menu-vertical li:not(#roxtra) a")].map((a) => a.className + "|" + a.getAttribute("aria-current")).join(";"));
+const state = (p) => p.evaluate(() => {
+  const ul = document.querySelector("ul.menu-vertical"), a = document.querySelector("#roxtra a"), c = document.querySelector("div.tab-content.rbx-tab-content:not(#roxtra-panel)"), pn = document.getElementById("roxtra-panel");
+  return { tabs: document.querySelectorAll("#roxtra").length, last: ul?.lastElementChild?.id, a: a ? a.className + "|" + a.getAttribute("aria-current") : null, rbxActive: [...ul.querySelectorAll("li:not(#roxtra) a")].filter((x) => x.classList.contains("active") || x.hasAttribute("aria-current")).length,
+    contentHidden: c ? getComputedStyle(c).display === "none" : null, contentText: c?.textContent ?? null, panelVisible: pn ? getComputedStyle(pn).display !== "none" : false, panelPrev: pn?.previousElementSibling === c, hash: location.hash, ui: !!pn?.querySelector(".rxs .rxs-row") };
+});
+
+try {
+  // ───────────────────────── /my/account ─────────────────────────
+  const page = await ctx.newPage(); const errs = [];
+  page.on("pageerror", (e) => errs.push(e.message)); page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errs.push(m.text()); });
+  await page.goto(ACCOUNT, { waitUntil: "domcontentloaded" });
+  await page.waitForSelector("#roxtra", { timeout: 8000 });
+  const snap0 = await snapRbx(page);
+  let st = await state(page);
+  check("tab added once, as the LAST item, with Roblox's exact tab markup", st.tabs === 1 && st.last === "roxtra" && (await page.locator("#roxtra").evaluate((e) => e.outerHTML)) === TAB_HTML);
+  check("inactive at load: Roblox content visible, panel hidden, Roblox's own tab still active", st.contentHidden === false && st.panelVisible === false && st.rbxActive === 1 && snap0.includes("menu-option-content active|page"), JSON.stringify(st));
+  check("the lazy settings module is NOT requested until the tab opens", moduleRequests.length === 0 && (await page.locator(".rxs").count()) === 0, moduleRequests.join());
+  const ctRoblox = await page.locator("div.tab-content.rbx-tab-content").first().innerHTML();
+  check("always-loaded part is tiny", fs.statSync(path.join(EXT, "content/accountsettings.js")).size < 0.2 * fs.statSync(path.join(EXT, "content/settings-ui.js")).size && fs.statSync(path.join(EXT, "content/settings-ui.js")).size > 40000, `${fs.statSync(path.join(EXT, "content/accountsettings.js")).size} B vs ${fs.statSync(path.join(EXT, "content/settings-ui.js")).size} B`);
+  await page.screenshot({ path: path.join(OUT, "rxs-account-closed-dark.png") });
+
+  // several hashchanges and clicks never add a second tab
+  await page.evaluate(() => { for (const h of ["#!/security", "#!/info"]) location.hash = h; }); await sleep(450);
+  check("tab still exactly once after route changes", (await state(page)).tabs === 1);
+
+  // ─ activation ─
+  await page.click("#roxtra a"); await page.waitForSelector("#roxtra-panel .rxs .rxs-row", { state: "attached", timeout: 8000 });
+  st = await state(page);
+  check("activation: ROXTRA <a> gets class active + aria-current=page; Roblox's tabs lose both", st.a === "menu-option-content active|page" && st.rbxActive === 0, JSON.stringify(st));
+  check("activation: Roblox content hidden (not removed or emptied), panel shown right after it", st.contentHidden === true && st.contentText.length > 10 && st.panelVisible && st.panelPrev, JSON.stringify(st));
+  check("activation: Roblox content node untouched", (await page.locator("div.tab-content.rbx-tab-content").first().innerHTML()) === ctRoblox);
+  check("the lazy module was requested exactly once, on open", moduleRequests.length === 1, moduleRequests.join());
+  check("embedded UI uses Roblox classes (setting-section, text-title-large, text-body-medium) and the registry rows", await page.evaluate(() => !!document.querySelector("#roxtra-panel .setting-section .text-title-large") && !!document.querySelector("#roxtra-panel .text-body-medium") && document.querySelectorAll("#roxtra-panel .rxs-row").length > 100));
+  // embedded UI: search, group, toggle saves and shows up on the standalone page
+  await page.fill("#rxs-q", "hover"); await sleep(150);
+  const shown = await page.evaluate(() => [...document.querySelectorAll("#roxtra-panel .rxs-row")].filter((r) => r.offsetParent !== null).length);
+  check("embedded search narrows the list and highlights", shown > 0 && shown < 15 && (await page.locator("#roxtra-panel mark").count()) > 0, `visible=${shown}`);
+  const sw1 = page.locator('#roxtra-panel .rxs-row[data-id="peek.enabled"] input');
+  await sw1.evaluate((i) => i.click()); await sleep(300);
+  check("a setting toggled in the embedded UI is saved", (await getS())["peek.enabled"] === false);
+  const opt = await ctx.newPage(); const oerr = []; opt.on("pageerror", (e) => oerr.push(e.message));
+  await opt.goto(`chrome-extension://${id}/options/options.html`); await opt.waitForSelector("#shell.ready");
+  check("...and the standalone options page shows it", (await opt.locator('.row[data-id="peek.enabled"] input').isChecked()) === false);
+  await sw1.evaluate((i) => i.click()); await sleep(300);
+  check("...and changes in the other direction arrive live (embedded -> open options page)", (await opt.locator('.row[data-id="peek.enabled"] input').isChecked()) === true);
+  await opt.locator('.row[data-id="theme.amoled"] input').evaluate((i) => i.click()); await sleep(300);
+  await page.bringToFront();
+  check("...and options page -> embedded UI live", (await page.locator('#roxtra-panel .rxs-row[data-id="theme.amoled"] input').isChecked()) === true);
+  await opt.locator('.row[data-id="theme.amoled"] input').evaluate((i) => i.click());
+  await opt.close();
+  // groups collapse, nesting, badges, presets, export/import/reset
+  await page.fill("#rxs-q", ""); await sleep(150);
+  check("embedded groups start collapsed; opening one shows its rows", await page.evaluate(() => [...document.querySelectorAll("#roxtra-panel .rxs-gbody")].every((b) => b.hidden)) && await (async () => { await page.getByRole("button", { name: /^Appearance/ }).click(); return page.locator('#roxtra-panel .rxs-row[data-id="theme.amoled"]').isVisible(); })());
+  check("embedded nesting + badges: children disabled when parent off, risk and background badges rendered", await (async () => {
+    await page.getByRole("button", { name: /^Avatar/ }).click();
+    await page.locator('#roxtra-panel .rxs-row[data-id="peek.enabled"] input').evaluate((i) => i.click()); await sleep(150);
+    const dis = await page.locator('#roxtra-panel .rxs-row[data-id="peek.delay"] input').isDisabled();
+    await page.locator('#roxtra-panel .rxs-row[data-id="peek.enabled"] input').evaluate((i) => i.click()); await sleep(150);
+    return dis && (await page.locator("#roxtra-panel .rxs-badge.rxs-risk").count()) > 0 && (await page.locator("#roxtra-panel .rxs-badge.rxs-bgd").count()) > 0;
+  })());
+  await page.fill("#rxs-q", "decline flagged"); await sleep(150);
+  check("embedded search shows a child with its parent for context", await page.locator('#roxtra-panel .rxs-row[data-id="trades.live"]').isVisible() && await page.locator('#roxtra-panel .rxs-row[data-id="trades.insights"].rxs-ctx').isVisible());
+  await page.fill("#rxs-q", ""); await sleep(120);
+  await page.click("#rxs-preset-minimal"); await sleep(300);
+  const sMin = await getS();
+  check("preset Minimal works embedded, keeps the in-Roblox switch on, Undo restores", sMin["trades.insights"] === false && sMin["settings.inRoblox"] !== false && await (async () => { await page.locator(".rxs-toast button").click(); await sleep(300); return (await getS())["trades.insights"] !== false; })());
+  await putS({ "peek.delay": 700, "theme.roundness": "round" }); await sleep(250);
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#rxs-export")]);
+  const expPath = path.join(userDir, "exp.json"); await dl.saveAs(expPath);
+  const exported = JSON.parse(fs.readFileSync(expPath, "utf8"));
+  check("embedded export contains the settings", exported["peek.delay"] === 700 && exported["theme.roundness"] === "round");
+  page.on("dialog", (d) => d.accept());
+  await page.click("#rxs-reset"); await sleep(400);
+  check("embedded reset returns to defaults", (await getS())["peek.delay"] === undefined);
+  await page.setInputFiles("#rxs-file", expPath); await page.waitForSelector("#rxs-imp[open]"); await sleep(300);
+  check("embedded import round trip restores them and shows the summary", (await getS())["peek.delay"] === 700 && (await page.locator("#rxs-imp-body").textContent()).includes("settings imported"));
+  await page.click("#rxs-imp-close"); await sleep(100);
+  await page.fill("#rxs-q", ""); await page.getByRole("button", { name: /^Appearance/ }).click().catch(() => {});
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.screenshot({ path: path.join(OUT, "rxs-panel-dark.png") });
+  await page.evaluate(() => { document.body.classList.replace("dark-theme", "light-theme"); }); await sleep(200);
+  await page.screenshot({ path: path.join(OUT, "rxs-panel-light.png") });
+  await page.evaluate(() => { document.body.classList.replace("light-theme", "dark-theme"); });
+
+  // ─ restoration ─
+  await page.click('a[href="#!/privacy"]'); await sleep(450);
+  st = await state(page);
+  check("selecting a Roblox tab restores: ROXTRA inactive, Privacy active+aria-current, content shown, panel hidden", st.a === "menu-option-content|null" && st.rbxActive === 1 && st.contentHidden === false && !st.panelVisible && st.hash === "#!/privacy" && (await page.locator('a[href="#!/privacy"]').getAttribute("aria-current")) === "page" && st.contentText.includes("privacy"), JSON.stringify(st));
+  await page.click("#roxtra a"); await sleep(300);
+  await page.click('a[href="#!/info"]'); await sleep(450);
+  check("restoring to the tab that was active before gives Roblox's exact original attributes", (await snapRbx(page)) === snap0 && (await page.evaluate(() => document.querySelector("div.tab-content.rbx-tab-content:not(#roxtra-panel)").hasAttribute("data-rx-hide"))) === false, await snapRbx(page));
+  check("the panel was reused, not re-requested", moduleRequests.length === 1);
+
+  // ─ Roblox re-renders ─
+  await page.click("#roxtra a"); await sleep(300);
+  await page.evaluate(() => window.__mock.replaceList()); await sleep(350);
+  st = await state(page);
+  check("Roblox replaced the whole tab list: tab re-added once, still active, Roblox's tab stripped again", st.tabs === 1 && st.last === "roxtra" && st.a === "menu-option-content active|page" && st.rbxActive === 0 && st.contentHidden === true, JSON.stringify(st));
+  await page.evaluate(() => window.__mock.resetItems()); await sleep(350);
+  st = await state(page);
+  check("Roblox rebuilt the list items (our <li> dropped): tab re-added once, state kept", st.tabs === 1 && st.last === "roxtra" && st.a === "menu-option-content active|page" && st.rbxActive === 0, JSON.stringify(st));
+  await page.evaluate(() => window.__mock.repaintAll()); await sleep(300);
+  check("React re-asserting its own active tab while ROXTRA is open: stripped again", (await state(page)).rbxActive === 0);
+  await page.click('a[href="#!/security"]'); await sleep(400);
+  await page.evaluate(() => window.__mock.replaceList()); await sleep(350);
+  st = await state(page);
+  check("list replaced while ROXTRA is NOT active: tab re-added inactive, Roblox state untouched", st.tabs === 1 && st.a === "menu-option-content|null" && st.rbxActive === 1 && st.contentHidden === false, JSON.stringify(st));
+  check("no page errors on /my/account", errs.length === 0, errs.join(" | "));
+
+  // ─ keyboard ─
+  await page.focus('a[href="#!/browser-preferences"]'); await page.keyboard.press("Tab");
+  check("keyboard: Tab from Roblox's last tab reaches the ROXTRA tab link", await page.evaluate(() => document.activeElement?.closest("#roxtra") !== null));
+  await page.keyboard.press("Enter"); await sleep(400);
+  check("keyboard: Enter on the ROXTRA tab opens it", (await state(page)).panelVisible && (await state(page)).a === "menu-option-content active|page");
+  await page.focus("#rxs-q"); await page.keyboard.press("Tab"); await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  const focusInside = await page.evaluate(() => !!document.activeElement?.closest("#roxtra-panel"));
+  const toggle = page.getByRole("button", { name: /^Games/ }); await toggle.focus(); const before = await toggle.getAttribute("aria-expanded"); await page.keyboard.press("Enter"); await sleep(100);
+  check("keyboard: Tab order stays inside the panel; Enter toggles a group", focusInside && (await toggle.getAttribute("aria-expanded")) !== before);
+  { const ap = page.getByRole("button", { name: /^Appearance/ }); if ((await ap.getAttribute("aria-expanded")) !== "true") await ap.click(); }
+  const sw = page.getByRole("switch", { name: /^AMOLED black/ }); await sw.focus(); const was = await sw.isChecked(); await page.keyboard.press("Space"); await sleep(250);
+  check("keyboard: Space toggles an embedded switch and saves", (await sw.isChecked()) !== was && (await getS())["theme.amoled"] === !was);
+  await page.keyboard.press("Space"); await sleep(250);
+
+  // ─ deep links: the router rewrites any unknown hash to #!/info, so the link is a query parameter ─
+  const hashNavs = (p) => p.evaluate(() => window.__nav.filter((u) => /#!\/roxtra/.test(u)).length);
+  const deep = await ctx.newPage(); const derr = []; deep.on("pageerror", (e) => derr.push(e.message));
+  await deep.goto(ACCOUNT + "?roxtra=settings", { waitUntil: "domcontentloaded" }); await deep.waitForSelector("#roxtra-panel .rxs .rxs-row", { state: "attached", timeout: 8000 }); await sleep(900);
+  st = await state(deep);
+  check("deep link /my/account?roxtra=settings opens the ROXTRA tab (Info active in Roblox's router)", st.a === "menu-option-content active|page" && st.rbxActive === 0 && st.panelVisible && st.hash === "#!/info", JSON.stringify(st));
+  check("deep link: Roblox's Info content is hidden (not removed) while ROXTRA is active", st.contentHidden === true && st.contentText.includes("info"), JSON.stringify(st));
+  check("deep link: the query parameter is removed again (a reload does not reopen it)", (await deep.evaluate(() => location.search)) === "");
+  const navLog = await deep.evaluate(() => window.__nav);
+  check("no hash ping-pong: our code wrote the hash 0 times (navigations: the mock router's own initial #!/info, then our param removal)", (await hashNavs(deep)) === 0 && navLog.length === 2 && !navLog[1].includes("?roxtra"), JSON.stringify(navLog));
+  await sleep(2500);
+  check("...and nothing further happens over 2.5 s", (await deep.evaluate(() => window.__nav.length)) === 2 && (await state(deep)).panelVisible);
+  await deep.reload({ waitUntil: "domcontentloaded" }); await deep.waitForSelector("#roxtra"); await sleep(700);
+  check("reload after the deep link: ROXTRA not reopened, Info shown", !(await state(deep)).panelVisible && (await state(deep)).rbxActive === 1);
+  // the tab's own click: the router rewrites whatever hash we would have caused; we do not fight it
+  await deep.click('a[href="#!/security"]'); await sleep(400);
+  const nv0 = await deep.evaluate(() => window.__nav.length);
+  await deep.click("#roxtra a"); await sleep(2500);
+  st = await state(deep);
+  check("click on the ROXTRA tab: no hash write at all, stays active, Security content hidden", (await deep.evaluate(() => window.__nav.length)) === nv0 && (await hashNavs(deep)) === 0 && st.a === "menu-option-content active|page" && st.rbxActive === 0 && st.contentHidden === true && st.panelVisible, JSON.stringify(st));
+  // the router rewrites a typed #!/roxtra to #!/info: ROXTRA is still open afterwards, our code does not write back
+  await deep.click('a[href="#!/billing"]'); await sleep(400);
+  const h0 = await deep.evaluate(() => window.__nav.length);
+  await deep.evaluate(() => { location.hash = "#!/roxtra"; }); await sleep(2500);
+  st = await state(deep);
+  const after = await deep.evaluate((h0) => window.__nav.slice(h0), h0);
+  check("typed #!/roxtra: opens, router rewrites it to #!/info, ROXTRA stays open; exactly 2 navigations (typed + router), none from us", st.a === "menu-option-content active|page" && st.rbxActive === 0 && st.contentHidden === true && st.panelVisible && st.hash === "#!/info" && after.length === 2, JSON.stringify({ st, after }));
+  await deep.click('a[href="#!/privacy"]'); await sleep(450);
+  st = await state(deep);
+  check("clicking a Roblox tab restores everything (content shown, panel hidden, Privacy active)", st.a === "menu-option-content|null" && st.rbxActive === 1 && st.contentHidden === false && !st.panelVisible && st.hash === "#!/privacy" && st.contentText.includes("privacy"), JSON.stringify(st));
+  // in-place open (what the gear item does on this page)
+  await deep.evaluate(() => document.dispatchEvent(new CustomEvent("roxtra:open-settings", { cancelable: true })));
+  await sleep(400);
+  check("in-place open event activates the tab without a reload", (await state(deep)).panelVisible && (await deep.evaluate(() => window.__loadMark)) === 1);
+  check("no page errors on the deep-link page", derr.length === 0, derr.join("|"));
+  await deep.close(); pageMode = "real";
+
+  // ─ settings.inRoblox off/on ─
+  await putS({ "settings.inRoblox": false }); await sleep(500);
+  st = await state(page);
+  check("settings.inRoblox off (live): tab and panel gone, Roblox state restored", st.tabs === 0 && !(await page.locator("#roxtra-panel").count()) && st.contentHidden === false && st.rbxActive === 1, JSON.stringify(st));
+  const n0 = moduleRequests.length;
+  await page.reload({ waitUntil: "domcontentloaded" }); await sleep(900);
+  check("settings.inRoblox off: no tab after reload and no module request", (await page.locator("#roxtra").count()) === 0 && moduleRequests.length === n0);
+  await putS({ "settings.inRoblox": true }); await sleep(600);
+  check("settings.inRoblox on again (live): tab comes back", (await state(page)).tabs === 1);
+  await page.close();
+
+  // ───────────────────────── gear menu ─────────────────────────
+  await putS({ "settings.inRoblox": true, "settings.gearItem": true });
+  const g = await ctx.newPage(); const gerr = []; g.on("pageerror", (e) => gerr.push(e.message));
+  await g.goto("https://www.roblox.com/info/terms", { waitUntil: "load" }); await sleep(600);
+  const items = () => g.evaluate(() => [...document.querySelectorAll("#radix-7 [role=menuitem]")].map((e) => e.textContent.trim()));
+  check("gear menu does not exist before the click (nothing inserted, nothing observing)", (await g.locator("#radix-7").count()) === 0);
+  await g.click("#navbar-settings button"); await g.waitForSelector("#radix-7 [data-rx-gear]", { timeout: 4000 });
+  const list = await items();
+  check("gear: item inserted directly after Settings", list[0] === "Settings" && list[1] === "ROXTRA settings" && list[2] === "Quick Sign In" && list.length === 6, list.join("|"));
+  const gi = await g.evaluate(() => { const [s, r] = document.querySelectorAll("#radix-7 [role=menuitem]"); return { href: r.getAttribute("href"), role: r.getAttribute("role"), same: s.className === r.className, layer: !!r.querySelector('[data-testid="foundation-web-state-layer"]'), tag: r.tagName, idDup: r.id, hl: r.hasAttribute("data-highlighted") }; });
+  check("gear item: cloned (same classes, state layer), <a role=menuitem> with the deep link", gi.href === "https://www.roblox.com/my/account?roxtra=settings" && gi.role === "menuitem" && gi.same && gi.layer && gi.tag === "A" && !gi.hl, JSON.stringify(gi));
+  await g.screenshot({ path: path.join(OUT, "rxs-gear-light.png"), clip: { x: 880, y: 0, width: 400, height: 330 } });
+  await g.evaluate(() => { document.body.classList.replace("light-theme", "dark-theme"); }); await sleep(150);
+  await g.screenshot({ path: path.join(OUT, "rxs-gear-dark.png"), clip: { x: 880, y: 0, width: 400, height: 330 } });
+  const focused = () => g.evaluate(() => document.activeElement?.textContent.trim());
+  // keyboard: focus starts on Settings (Radix); arrows must pass through our item, Home/End/wrap, no double move
+  await g.evaluate(() => { window.__radixKeys = 0; document.querySelector("#radix-7 [role=menuitem]").focus(); });
+  await g.keyboard.press("ArrowDown"); const k1 = await focused();
+  await g.keyboard.press("ArrowDown"); const k2 = await focused();
+  await g.keyboard.press("ArrowUp"); await g.keyboard.press("ArrowUp"); const k3 = await focused();
+  await g.keyboard.press("ArrowUp"); const k4 = await focused();
+  await g.keyboard.press("Home"); const k5 = await focused(); await g.keyboard.press("End"); const k6 = await focused();
+  check("gear keyboard: ArrowDown reaches ROXTRA item, then Quick Sign In; ArrowUp back; wraps; Home/End", k1 === "ROXTRA settings" && k2 === "Quick Sign In" && k3 === "Settings" && k4 === "Logout" && k5 === "Settings" && k6 === "Logout", [k1, k2, k3, k4, k5, k6].join("|"));
+  check("gear keyboard: Roblox's own handler did not also move focus", (await g.evaluate(() => window.__radixKeys)) === 0);
+  await g.keyboard.press("Escape").catch(() => {});
+  await sleep(200); check("gear: Escape closes the menu (the DOM node is gone)", (await g.locator("#radix-7").count()) === 0);
+  await g.click("#navbar-settings button"); await g.waitForSelector("#radix-7 [data-rx-gear]", { timeout: 4000 });
+  check("gear: reopening inserts it once (not twice)", (await g.locator("#radix-7 [data-rx-gear]").count()) === 1);
+  // activate with the keyboard from the menu on another page: loads /my/account?roxtra=settings
+  await g.evaluate(() => document.querySelector("#radix-7 [data-rx-gear]").focus());
+  await g.keyboard.press("Enter");
+  await g.waitForSelector("#roxtra-panel .rxs .rxs-row", { state: "attached", timeout: 8000 }); await sleep(600);
+  st = await state(g);
+  check("gear item (keyboard Enter) from another page -> /my/account?roxtra=settings opens the ROXTRA tab", st.a === "menu-option-content active|page" && st.panelVisible && st.rbxActive === 0, JSON.stringify(st));
+  // the same page: ROXTRA closed by choosing a Roblox tab, then the gear item opens it IN PLACE (no reload) and closes the menu
+  await g.click('a[href="#!/security"]'); await sleep(450);
+  check("(setup) ROXTRA closed again", !(await state(g)).panelVisible);
+  await g.evaluate(() => { window.__marker = 42; });
+  await g.click("#navbar-settings button"); await g.waitForSelector("#radix-7 [data-rx-gear]", { timeout: 4000 });
+  await g.click('#radix-7 [data-rx-gear]'); await sleep(600);
+  check("on /my/account the gear item opens ROXTRA in place (no reload), closes the menu, no hash write", (await g.locator("#radix-7").count()) === 0 && (await state(g)).panelVisible && (await g.evaluate(() => window.__marker)) === 42 && (await hashNavs(g)) === 0);
+  // space on the item
+  await g.goto("https://www.roblox.com/info/terms", { waitUntil: "load" });
+  await g.click("#navbar-settings button"); await g.waitForSelector("#radix-7 [data-rx-gear]", { timeout: 4000 });
+  await g.evaluate(() => document.querySelector("#radix-7 [data-rx-gear]").focus());
+  await g.keyboard.press("Space"); await g.waitForSelector("#roxtra-panel .rxs .rxs-row", { state: "attached", timeout: 8000 }); await sleep(500);
+  check("gear keyboard: Space on the item follows the link and opens the tab", (await state(g)).panelVisible);
+
+  // setting off / menu with another shape
+  await g.goto("https://www.roblox.com/info/terms", { waitUntil: "load" }); await sleep(300);
+  await putS({ "settings.gearItem": false }); await sleep(200);
+  await g.click("#navbar-settings button"); await g.waitForSelector("#radix-7", { timeout: 3000 }); await sleep(500);
+  check("settings.gearItem off: menu opens, no Roxtra item", (await g.locator("#radix-7 [data-rx-gear]").count()) === 0 && (await items()).length === 5);
+  await putS({ "settings.gearItem": true, "settings.inRoblox": false }); await sleep(200);
+  await g.click("#navbar-settings button"); await sleep(300); await g.click("#navbar-settings button"); await g.waitForSelector("#radix-7", { timeout: 3000 }); await sleep(500);
+  check("settings.inRoblox off: no gear item either", (await g.locator("#radix-7 [data-rx-gear]").count()) === 0);
+  await putS({ "settings.inRoblox": true });
+  oddMenu = true;
+  await g.goto("https://www.roblox.com/info/terms", { waitUntil: "load" }); await sleep(300);
+  await g.click("#navbar-settings button"); await g.waitForSelector("#radix-7", { timeout: 3000 }); await sleep(600);
+  check("menu without a Settings item: nothing inserted, nothing breaks", (await g.locator("#radix-7 [data-rx-gear]").count()) === 0 && (await items()).length === 5 && gerr.length === 0, gerr.join("|"));
+  oddMenu = false;
+  check("no requests left roblox.com mocks (no real traffic)", leaks.length === 0, leaks.join(" "));
+  check("no errors on the options page", oerr.length === 0, oerr.join("|"));
+} catch (e) { console.log("FAIL exception:", e.stack ?? e.message); results.push(false); }
+finally { await ctx.close(); fs.rmSync(userDir, { recursive: true, force: true }); }
+console.log(results.every(Boolean) ? "\nALL PASS" : "\nSOME FAILED"); process.exit(results.every(Boolean) ? 0 : 1);

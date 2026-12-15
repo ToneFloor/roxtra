@@ -15,17 +15,17 @@ import { downloadText, ensureStyle, loadPlaylists, openAddToPlaylist, openPlayli
 const CSS = `
 #rx-ev-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 10px}
 #rx-ev-bar:empty{display:none}
-#rx-ev{margin:0 0 12px;padding:12px;border-radius:12px;background:var(--color-surface-100,#f5f5f7);border:1px solid var(--color-common-heavy-divider,rgba(128,128,128,.35));font:13px system-ui,sans-serif;color:var(--color-content-default,#333)}
-#rx-ev .hd{display:flex;align-items:center;gap:8px;margin-bottom:6px}#rx-ev .hd h3{flex:1;margin:0;font-size:16px;color:var(--color-content-emphasis,inherit)}
-.rx-ev-row{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--color-common-divider,rgba(128,128,128,.22))}
-.rx-ev-row img,.rx-ev-row .ph{width:128px;height:72px;border-radius:8px;object-fit:cover;background:var(--color-surface-300,#ccc);flex:none}
+#rx-ev{margin:0 0 12px;padding:12px;border-radius:var(--rx-r3);background:var(--rx-surface-1);border:1px solid var(--rx-line-strong);font:13px var(--rx-font);color:var(--rx-text)}
+#rx-ev .hd{display:flex;align-items:center;gap:8px;margin-bottom:6px}#rx-ev .hd h3{flex:1;margin:0;font-size:16px;color:var(--rx-text-strong)}
+.rx-ev-row{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--rx-line)}
+.rx-ev-row img,.rx-ev-row .ph{width:128px;height:72px;border-radius:var(--rx-r2);object-fit:cover;background:var(--rx-surface-3);flex:none}
 .rx-ev-row .tx{flex:1;min-width:0}
-.rx-ev-row h4{margin:0 0 2px;font-size:15px;overflow-wrap:anywhere}.rx-ev-row h4 a{color:var(--color-content-emphasis,inherit)}
+.rx-ev-row h4{margin:0 0 2px;font-size:15px;overflow-wrap:anywhere}.rx-ev-row h4 a{color:var(--rx-text-strong)}
 .rx-ev-row .sub{opacity:.8;overflow-wrap:anywhere}
 .rx-ev-row .when{margin:4px 0;font-variant-numeric:tabular-nums}
 .rx-ev-row .acts{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
 .rx-ev-chip{display:inline-block;font-weight:700;font-size:11px;padding:1px 8px;border-radius:99px;color:#fff;margin-right:6px;vertical-align:middle}
-.rx-ev-chip.live{background:#2e9e4f}.rx-ev-chip.upcoming{background:#6b7280}
+.rx-ev-chip.live{background:var(--rx-pos)}.rx-ev-chip.upcoming{background:var(--rx-text-muted)}
 .rx-ev-going{font-weight:700}
 #rx-ev .foot{margin-top:8px;opacity:.7;font-size:12px}
 `;

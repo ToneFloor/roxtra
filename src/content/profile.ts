@@ -7,16 +7,16 @@ import { assetIdList, itemListText, scaleLabel, summarizeCost } from "../shared/
 import { OUTFIT_CSS, buildOutfitsPanel, copyTo, costChip } from "../shared/outfitView";
 
 const CSS = `${AVATAR_CSS}${OUTFIT_CSS}
-#rx-inspector{margin:28px 0 8px;color:var(--color-content-default,#333)}
+#rx-inspector{margin:28px 0 8px;color:var(--rx-text)}
 #rx-inspector .rx-top{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin-bottom:10px}
-#rx-inspector h2{margin:0;font-size:20px;font-weight:700;color:var(--color-content-emphasis,inherit)}
+#rx-inspector h2{margin:0;font-size:20px;font-weight:700;color:var(--rx-text-strong)}
 #rx-inspector .rx-spacer{flex:1}
-#rx-inspector .rx-btn{cursor:pointer;border:1px solid var(--color-common-heavy-divider,rgba(128,128,128,.4));background:var(--color-surface-200,transparent);
- color:inherit;border-radius:var(--rx-radius,8px);padding:5px 12px;font:600 13px system-ui,sans-serif}
-#rx-inspector .rx-btn:hover{border-color:var(--color-selection-start,#335fff)}
+#rx-inspector .rx-btn{cursor:pointer;border:1px solid var(--rx-line-strong);background:var(--rx-surface-2);
+ color:inherit;border-radius:var(--rx-r3);padding:5px 12px;font:600 13px var(--rx-font)}
+#rx-inspector .rx-btn:hover{border-color:var(--rx-emph)}
 #rx-inspector .rx-tabs{display:flex;gap:6px;margin-bottom:14px}
-#rx-inspector .rx-tab{cursor:pointer;border:0;background:transparent;color:inherit;opacity:.65;padding:6px 12px;border-radius:999px;font:600 14px system-ui,sans-serif}
-#rx-inspector .rx-tab[aria-selected=true]{opacity:1;background:var(--color-surface-300,#e8e8ec)}
+#rx-inspector .rx-tab{cursor:pointer;border:0;background:transparent;color:inherit;opacity:.65;padding:6px 12px;border-radius:999px;font:600 14px var(--rx-font)}
+#rx-inspector .rx-tab[aria-selected=true]{opacity:1;background:var(--rx-surface-3)}
 #rx-inspector h3{font-size:14px;margin:18px 0 8px;opacity:.8}
 #rx-inspector .rx-msg{padding:18px 0;opacity:.7}
 #rx-inspector .rx-btn[disabled]{opacity:.5;cursor:default}

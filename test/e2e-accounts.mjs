@@ -1,0 +1,267 @@
+// Mocked e2e for the local account switcher. MOCK ONLY: no real Roblox account or session is used.
+//  - chrome.cookies is REAL (a throwaway Chromium profile; the jar holds made-up values).
+//  - users/authenticated is mocked: the mock answers by reading the cookie that is in the jar at that moment (like Roblox would).
+//  - thumbnails + rbxcdn headshots are mocked; www.roblox.com pages are a tiny stub with a gear in the top bar.
+//  - EVERY http(s) request goes through one dispatcher; anything it does not know is aborted and fails the run.
+import { chromium } from "playwright";
+import path from "node:path"; import fs from "node:fs"; import os from "node:os";
+const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
+const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "rx-acct-"));
+const ctx = await chromium.launchPersistentContext(path.join(TMP, "profile"), { channel: "chromium", headless: true, viewport: { width: 1100, height: 1100 },
+  args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
+const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${ok ? "" : x}`); };
+
+const PRE = "_|WARNING:-DO-NOT-SHARE-THIS.--Sharing-this-will-allow-someone-to-log-in-as-you-and-to-steal-your-ROBUX-and-items.|_";
+const mk = (tag) => PRE + (tag + "0123456789ABCDEF").repeat(12);
+const CK = { A: mk("ALICEx"), B: mk("BOBBYx"), C: mk("CAROLx"), D: mk("DEADxx"), E: mk("ELSEx0"), F: mk("FRANKx") };
+const MARK = { A: "ALICEx", B: "BOBBYx", C: "CAROLx", D: "DEADxx", E: "ELSEx0", F: "FRANKx" };
+const USERS = { [CK.A]: { id: 101, name: "alice_a", displayName: "Alice" }, [CK.B]: { id: 102, name: "bobby_b", displayName: "Bob" },
+  [CK.C]: { id: 103, name: "carol_c", displayName: "Carol" }, [CK.E]: { id: 107, name: "someone_else", displayName: "Someone Else" }, [CK.F]: { id: 108, name: "frank_f", displayName: "Frank" } };
+const COLORS = { 101: "#d9534f", 102: "#5cb85c", 103: "#f0ad4e", 107: "#999999", 108: "#777777" };
+const NAME = ".ROBLOSECURITY";
+
+// ── network dispatcher ──
+const net = []; const leaks = []; let docLoads = 0; let authCalls = 0; let headCalls = 0;
+const jarValue = async () => (await ctx.cookies("https://www.roblox.com")).find((c) => c.name === NAME)?.value ?? null;
+await ctx.route(/^https?:\/\//, async (route) => {
+  const req = route.request(); const u = new URL(req.url()); net.push(u.host + u.pathname);
+  const json = (b, s = 200) => route.fulfill({ status: s, headers: { "content-type": "application/json", "access-control-allow-origin": "*" }, body: JSON.stringify(b) });
+  if (u.host === "users.roblox.com" && u.pathname === "/v1/users/authenticated") {
+    authCalls++; const who = USERS[await jarValue()];
+    return who ? json(who) : json({ errors: [{ code: 0, message: "Authorization has been denied for this request." }] }, 401);
+  }
+  if (u.host === "thumbnails.roblox.com" && u.pathname === "/v1/users/avatar-headshot") {
+    headCalls++; const id = u.searchParams.get("userIds");
+    return json({ data: [{ targetId: Number(id), state: "Completed", imageUrl: `https://tr.rbxcdn.com/mock${id}/150/150/AvatarHeadshot/Png` }] });
+  }
+  if (u.host === "tr.rbxcdn.com") {
+    const id = /mock(\d+)/.exec(u.pathname)?.[1];
+    return route.fulfill({ status: 200, headers: { "content-type": "image/svg+xml" }, body: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="${COLORS[id] ?? "#888"}"/><circle cx="5" cy="4" r="2.2" fill="#fff"/></svg>` });
+  }
+  if (u.host === "www.roblox.com") {
+    if (req.resourceType() !== "document") return route.fulfill({ status: 204, body: "" });
+    docLoads++; const who = USERS[await jarValue()];
+    const meta = who ? `<meta name="user-data" data-userid="${who.id}" data-name="${who.name}">` : "";
+    return route.fulfill({ status: 200, headers: { "content-type": "text/html" }, body: `<!doctype html><html><head><title>mock roblox</title>${meta}</head><body class="rbx-body dark-theme">
+<div id="header" class="rbx-header" style="display:flex;align-items:center;justify-content:space-between;height:48px;padding:0 16px;background:#232527;color:#ddd;font:14px system-ui">
+<b>ROBLOX (mock)</b><ul class="rbx-navbar-right" style="display:flex;list-style:none;margin:0;padding:0;gap:6px;align-items:center">
+<li id="navbar-robux" class="navbar-icon-item">R$ 0</li><li id="navbar-settings" class="navbar-icon-item"><button aria-label="Settings" aria-haspopup="true" aria-controls="radix-1" data-state="closed" style="width:36px;height:36px">&#9881;</button></li></ul></div>
+<h1 id="me" style="font:20px system-ui;padding:20px">${who ? "signed in as " + who.name : "signed out"}</h1></body></html>` });
+  }
+  leaks.push(req.url()); return route.abort();
+});
+
+let [sw] = ctx.serviceWorkers(); sw ??= await ctx.waitForEvent("serviceworker");
+const EXTID = new URL(sw.url()).host;
+const ACC = `chrome-extension://${EXTID}/options/accounts.html`;
+const store = () => sw.evaluate(async () => (await chrome.storage.local.get("rx.accounts"))["rx.accounts"] ?? null);
+const allLocal = () => sw.evaluate(async () => JSON.stringify(await chrome.storage.local.get(null)));
+const allSession = () => sw.evaluate(async () => JSON.stringify(await chrome.storage.session.get(null)));
+const setSettings = (p) => sw.evaluate(async (x) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...x } }); }, p);
+const setJar = async (v) => { await ctx.clearCookies(); if (v) await ctx.addCookies([{ name: NAME, value: v, domain: ".roblox.com", path: "/", secure: true, httpOnly: true, sameSite: "None" }]); };
+const manifest = JSON.parse(fs.readFileSync(path.join(EXT, "manifest.json"), "utf8"));
+
+try {
+  check("manifest: cookies permission + www.roblox.com host", manifest.permissions.includes("cookies") && manifest.host_permissions.includes("https://www.roblox.com/*"));
+  await setJar(CK.A);
+  const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message));
+  const msgText = () => page.evaluate(() => document.getElementById("ax-msg")?.textContent ?? "");
+  const waitMsg = (t, ms = 15000) => page.waitForFunction((x) => document.getElementById("ax-msg")?.textContent?.includes(x), t, { timeout: ms });
+  const bodyText = () => page.evaluate(() => document.body.innerText + " " + [...document.querySelectorAll("input,textarea")].map((e) => e.value).join(" "));
+  const rows = () => page.$$eval(".ax-row", (r) => r.map((x) => ({ id: x.dataset.id, user: Number(x.dataset.user), text: x.innerText })));
+  const confirmDlg = async (value = "go", word) => { if (word) await page.fill("#ax-word", word); await page.click(`dialog [data-v="${value}"]`); await page.waitForSelector("dialog", { state: "detached" }); };
+
+  // ── 1. off by default: nothing happens ──
+  await page.goto(ACC); await page.waitForSelector("#ax-off");
+  check("default OFF: page offers to turn it on and shows the safety note", (await page.textContent("#ax-safety")).includes("Saved only on this computer. Anyone with access to this browser profile can use these sessions. Never share an export."));
+  const offReply = await page.evaluate(() => chrome.runtime.sendMessage({ type: "rx-acct", op: "saveCurrent" }));
+  check("OFF: the worker refuses operations", offReply.ok === false && /turned off/.test(offReply.error), JSON.stringify(offReply));
+  check("OFF: no network call, jar untouched", authCalls === 0 && (await jarValue()) === CK.A && (await store()) === null);
+  const rb = await ctx.newPage(); await rb.goto("https://www.roblox.com/home"); await rb.waitForTimeout(1200);
+  check("OFF: no launcher button on roblox.com", (await rb.$("#rx-accounts-launcher")) === null);
+  await rb.close();
+  await page.screenshot({ path: path.join(OUT, "acct-1-off.png") });
+  await page.click("#ax-enable"); await page.waitForSelector("#ax-current");
+  check("turned on from the page: signed-in account shown, not saved yet", /Alice \(@alice_a\)/.test(await page.textContent("#ax-cur")) && /Not saved yet/.test(await page.textContent("#ax-cur")));
+
+  // ── 2. save the account I'm signed in as now ──
+  await page.click("#ax-save-cur"); await waitMsg("Saved Alice");
+  let s = await store();
+  check("save current: stored with its session, profile and avatar", s.accounts.length === 1 && s.accounts[0].userId === 101 && s.accounts[0].cookie === CK.A && /rbxcdn\.com/.test(s.accounts[0].avatar), JSON.stringify(s).slice(0, 200));
+  check("save current: the page never shows the cookie", !(await bodyText()).includes(MARK.A));
+  check("save current: row + Saved badge", (await rows()).length === 1 && /Saved/.test(await page.textContent("#ax-current")));
+
+  // ── 3. add by cookie ──
+  await page.click("#ax-adv summary");
+  const a0 = authCalls;
+  await page.fill("#ax-cookie", "hello world"); await page.click("#ax-check"); await waitMsg("no spaces");
+  check("add by cookie: junk is refused before any check (only the page's own state refresh calls Roblox)", authCalls - a0 === 1 && !(await page.$("#ax-preview")), String(authCalls - a0));
+  const authBefore = authCalls;
+  await page.fill("#ax-cookie", CK.D); await page.click("#ax-check"); await waitMsg("did not accept");
+  check("add by cookie: a dead cookie is rejected and the real session is put back", (await jarValue()) === CK.A && authCalls > authBefore && !(await page.$("#ax-preview")));
+  await page.fill("#ax-cookie", ".ROBLOSECURITY=" + CK.B + "; Path=/; HttpOnly"); await page.click("#ax-check"); await page.waitForSelector("#ax-preview");
+  check("add by cookie: shows whose account it is", /Bob \(@bobby_b\)/.test(await page.textContent("#ax-preview")));
+  check("add by cookie: checking it did not change the signed-in session (swap was undone)", (await jarValue()) === CK.A);
+  check("add by cookie: nothing is saved before the confirm, and the pasted value is gone from the page", (await store()).accounts.length === 1 && !(await bodyText()).includes(MARK.B));
+  await page.screenshot({ path: path.join(OUT, "acct-2-preview.png") });
+  await page.click("#ax-confirm-add"); await page.waitForSelector("dialog[open]");
+  const dlgText = await page.textContent("dialog");
+  await page.click('dialog #ax-cancel'); await page.waitForSelector("dialog", { state: "detached" });
+  check("add by cookie: the confirm dialog says to save only your own account; Cancel saves nothing", /Only save an account that is yours/.test(dlgText) && (await store()).accounts.length === 1);
+  await page.click("#ax-confirm-add"); await confirmDlg("yes"); await waitMsg("Saved Bob");
+  s = await store();
+  check("add by cookie: saved after confirm", s.accounts.length === 2 && s.accounts[1].userId === 102 && s.accounts[1].cookie === CK.B);
+  check("add by cookie: never shown after saving", !(await bodyText()).includes(MARK.B) && (await page.inputValue("#ax-cookie")) === "");
+  check("add by cookie: jar still Alice", (await jarValue()) === CK.A);
+  check("no leftover swap marker", !(await allLocal()).includes("rx.accounts.restore"));
+
+  // ── 4. switch: sets the cookie and reloads roblox tabs ──
+  const rbx = await ctx.newPage(); await rbx.goto("https://www.roblox.com/home"); await rbx.waitForSelector("#me");
+  check("(control) roblox tab starts as Alice", /alice_a/.test(await rbx.textContent("#me")));
+  const loads0 = docLoads;
+  await page.click('.ax-row[data-user="102"] .ax-switch'); await waitMsg("Switched to Bob");
+  check("switch: the jar now holds Bob's session", (await jarValue()) === CK.B);
+  await rbx.waitForFunction(() => /bobby_b/.test(document.getElementById("me")?.textContent ?? ""), null, { timeout: 8000 });
+  check("switch: the roblox tab was reloaded and now shows Bob", docLoads > loads0 && /bobby_b/.test(await rbx.textContent("#me")));
+  check("switch: page shows 'Signed in now' on Bob", /Signed in now/.test(await page.textContent('.ax-row[data-user="102"]')) && await page.isDisabled('.ax-row[data-user="102"] .ax-switch'));
+  await page.screenshot({ path: path.join(OUT, "acct-3-list.png"), fullPage: true });
+
+  // ── 5. unsaved current account: offered to save first ──
+  await setJar(CK.C); await page.click("#ax-refresh"); await page.waitForFunction(() => /Carol/.test(document.getElementById("ax-cur")?.textContent ?? ""));
+  check("unsaved current account is flagged", /Not saved yet/.test(await page.textContent("#ax-cur")));
+  await page.click('.ax-row[data-user="101"] .ax-switch'); await page.waitForSelector("dialog[open]");
+  check("switch from an unsaved account asks to save it first", /Save your current account first/.test(await page.textContent("dialog")) && /Carol/.test(await page.textContent("dialog")));
+  await page.bringToFront(); await page.waitForTimeout(800); await page.screenshot({ path: path.join(OUT, "acct-4-savefirst.png") });
+  await page.click('dialog [data-v="save"]'); await waitMsg("Switched to Alice");
+  s = await store();
+  check("save-first: Carol was saved with her session, then the switch happened", s.accounts.some((a) => a.userId === 103 && a.cookie === CK.C) && (await jarValue()) === CK.A);
+
+  // ── 6. a saved session that no longer works never logs you out ──
+  await sw.evaluate(async (x) => {
+    const g = (await chrome.storage.local.get("rx.accounts"))["rx.accounts"];
+    const base = g.accounts[0];
+    g.accounts.push({ ...base, id: "deadacct001", userId: 105, name: "dead_d", displayName: "Dead", label: "", cookie: x.D });
+    g.accounts.push({ ...base, id: "wrongacct01", userId: 106, name: "wrong_w", displayName: "Wrong", label: "", cookie: x.E });
+    await chrome.storage.local.set({ "rx.accounts": g });
+  }, { D: CK.D, E: CK.E });
+  await page.reload(); await page.waitForSelector(".ax-row");
+  await page.click('.ax-row[data-user="105"] .ax-switch'); await waitMsg("no longer valid");
+  check("expired saved session: error shown, the current session is untouched", (await jarValue()) === CK.A && !(await allLocal()).includes("rx.accounts.restore"));
+  await page.click('.ax-row[data-user="106"] .ax-switch'); await waitMsg("different Roblox account");
+  check("saved session that belongs to someone else: refused, current session untouched", (await jarValue()) === CK.A);
+  await page.click('.ax-row[data-user="105"] .ax-remove'); await confirmDlg("rm"); await waitMsg("Removed");
+  await page.click('.ax-row[data-user="106"] .ax-remove'); await confirmDlg("rm"); await waitMsg("Removed");
+
+  // ── 7. rename, recolour, reorder, remove ──
+  await page.fill('.ax-row[data-user="102"] .ax-label', "Alt one"); await page.dispatchEvent('.ax-row[data-user="102"] .ax-label', "change"); await page.waitForFunction(() => /Alt one/.test(document.querySelector('.ax-row[data-user="102"] .ax-who')?.textContent ?? ""));
+  await page.fill('.ax-row[data-user="102"] .ax-color', "#123456"); await page.waitForFunction(async () => (await chrome.storage.local.get("rx.accounts"))["rx.accounts"].accounts.some((a) => a.color === "#123456"));
+  s = await store();
+  check("rename + recolour saved", s.accounts.find((a) => a.userId === 102).label === "Alt one" && s.accounts.find((a) => a.userId === 102).color === "#123456");
+  const order0 = (await rows()).map((r) => r.user);
+  await page.click('.ax-row[data-user="101"] .ax-down'); await page.waitForFunction((o) => document.querySelector(".ax-row")?.dataset.user !== String(o), order0[0]);
+  const order1 = (await rows()).map((r) => r.user);
+  check("reorder: Alice moved down one place", order0.join() === "101,102,103" && order1.join() === "102,101,103", order0.join() + " -> " + order1.join());
+  check("reorder persisted in storage", (await store()).accounts.map((a) => a.userId).join() === "102,101,103");
+  await page.click('.ax-row[data-user="103"] .ax-remove'); await page.waitForSelector("dialog[open]");
+  await page.click("#ax-cancel"); await page.waitForSelector("dialog", { state: "detached" });
+  check("remove: Cancel keeps the account", (await rows()).length === 3);
+  await page.click('.ax-row[data-user="103"] .ax-remove'); await confirmDlg("rm"); await waitMsg("Removed");
+  check("remove: row gone and the stored session is wiped (no trace anywhere in storage)", (await rows()).length === 2 && !(await allLocal()).includes(MARK.C));
+  check("remove: does not sign anyone out", (await jarValue()) === CK.A);
+
+  // ── 8. export / import ──
+  await page.click("#ax-export"); await page.waitForSelector("dialog[open]");
+  check("export: the strong confirm warns about plain text and is disabled until the word is typed", /plain text/.test(await page.textContent("dialog")) && /Keep it secret/.test(await page.textContent("dialog")) && await page.isDisabled('dialog [data-v="go"]'));
+  await page.bringToFront(); await page.waitForTimeout(800); await page.screenshot({ path: path.join(OUT, "acct-5-export-confirm.png") });
+  await page.fill("#ax-word", "EXPOR"); check("export: a wrong word keeps it disabled", await page.isDisabled('dialog [data-v="go"]'));
+  await page.click("#ax-cancel"); await page.waitForSelector("dialog", { state: "detached" });
+  let dl = null; page.once("download", (d) => { dl = d; }); await page.waitForTimeout(500);
+  check("export: Cancel downloads nothing", dl === null);
+  await page.click("#ax-export"); await page.fill("#ax-word", "export");
+  const [download] = await Promise.all([page.waitForEvent("download"), page.click('dialog [data-v="go"]')]);
+  const expPath = path.join(TMP, "roxtra-accounts.json"); await download.saveAs(expPath);
+  const exp = JSON.parse(fs.readFileSync(expPath, "utf8"));
+  check("export: file has both sessions in plain text with a warning", exp.format === "roxtra-accounts" && exp.accounts.length === 2 && exp.accounts.some((a) => a.cookie === CK.A) && exp.accounts.some((a) => a.cookie === CK.B) && /plain text/.test(exp.warning));
+  await waitMsg("Exported 2");
+  const before = (await store()).accounts.map((a) => [a.userId, a.cookie, a.label, a.color]);
+  await page.click("#ax-wipe"); await confirmDlg("go", "ERASE"); await waitMsg("erased");
+  check("erase everything: storage has no accounts and no session", (await store()) === null && !(await allLocal()).includes(MARK.A) && !(await allLocal()).includes(MARK.B) && (await jarValue()) === CK.A);
+  await page.click("#ax-import"); await page.waitForSelector("dialog[open]");
+  check("import: same plain-text warning", /plain text/.test(await page.textContent("dialog")));
+  await page.fill("#ax-word", "IMPORT");
+  const [fc] = await Promise.all([page.waitForEvent("filechooser"), page.click('dialog [data-v="go"]')]);
+  await fc.setFiles(expPath); await waitMsg("Imported 2 new");
+  const after = (await store()).accounts.map((a) => [a.userId, a.cookie, a.label, a.color]);
+  check("export -> erase -> import round trip restores the same accounts, sessions, labels and colours", JSON.stringify(after.sort()) === JSON.stringify(before.sort()), JSON.stringify(after).slice(0, 120));
+  check("imported accounts are marked not checked yet", (await rows()).every((r) => /Not checked yet/.test(r.text)));
+  const bad = path.join(TMP, "bad.json"); fs.writeFileSync(bad, JSON.stringify({ format: "roxtra-accounts", accounts: [{ userId: 9, cookie: "nope" }] }));
+  await page.click("#ax-import"); await page.fill("#ax-word", "IMPORT");
+  const [fc2] = await Promise.all([page.waitForEvent("filechooser"), page.click('dialog [data-v="go"]')]); await fc2.setFiles(bad); await waitMsg("No usable accounts");
+  check("import: a file with no valid session is refused and changes nothing", (await store()).accounts.length === 2);
+  await page.click('.ax-row[data-user="102"] .ax-switch'); await waitMsg("Switched to Bob");
+  check("first switch to an imported account verifies it (badge cleared)", (await jarValue()) === CK.B && !/Not checked yet/.test(await page.textContent('.ax-row[data-user="102"]')));
+  fs.rmSync(expPath); fs.rmSync(bad);
+
+  // ── 9. passphrase lock ──
+  await page.fill("#ax-pass1", "short"); await page.fill("#ax-pass2", "short"); await page.click("#ax-setlock"); await waitMsg("at least 8");
+  await page.fill("#ax-pass1", "correct horse battery"); await page.fill("#ax-pass2", "different one here"); await page.click("#ax-setlock"); await waitMsg("different");
+  check("lock: short or mismatched passphrase refused, still plain", !(await store()).lock && (await store()).accounts.every((a) => a.cookie));
+  await page.fill("#ax-pass1", "correct horse battery"); await page.fill("#ax-pass2", "correct horse battery"); await page.click("#ax-setlock"); await waitMsg("Passphrase set");
+  s = await store();
+  check("lock: every session encrypted, none in plain text anywhere in storage", s.lock && s.accounts.every((a) => a.enc && !a.cookie) && !(await allLocal()).includes(MARK.A) && !(await allLocal()).includes(MARK.B));
+  check("lock: the derived key is only in storage.session, never the passphrase", /rx\.accounts\.key/.test(await allSession()) && !(await allLocal()).includes("correct horse") && !(await allSession()).includes("correct horse"));
+  await page.click("#ax-locknow"); await page.waitForSelector("#ax-locked");
+  check("lock now: page shows Locked", (await page.textContent("#ax-locked")).includes("encrypted") && !(await allSession()).includes("rx.accounts.key"));
+  await page.screenshot({ path: path.join(OUT, "acct-6-locked.png"), fullPage: true });
+  await page.click('.ax-row[data-user="101"] .ax-switch'); await waitMsg("Unlock your accounts first");
+  check("locked: switching is blocked and the jar is unchanged", (await jarValue()) === CK.B);
+  await page.click("#ax-save-cur").catch(() => {});
+  await page.waitForFunction(() => /locked/i.test(document.getElementById("ax-msg")?.textContent ?? ""), null, { timeout: 8000 });
+  check("locked: saving is blocked too", /locked/i.test(await msgText()));
+  await page.fill("#ax-unlock-pass", "correct horse batterY"); await page.click("#ax-unlock"); await waitMsg("Wrong passphrase");
+  check("wrong passphrase: stays locked", !!(await page.$("#ax-locked")) && !(await allSession()).includes("rx.accounts.key"));
+  await page.fill("#ax-unlock-pass", "correct horse battery"); await page.click("#ax-unlock"); await waitMsg("Unlocked");
+  await page.click('.ax-row[data-user="101"] .ax-switch'); await waitMsg("Switched to Alice");
+  check("unlocked: switching works from the encrypted store", (await jarValue()) === CK.A);
+  await page.fill("#ax-old", "correct horse battery"); await page.click("#ax-removelock"); await waitMsg("Passphrase removed");
+  s = await store();
+  check("remove passphrase: sessions are readable again and still correct", !s.lock && s.accounts.find((a) => a.userId === 101).cookie === CK.A && s.accounts.find((a) => a.userId === 102).cookie === CK.B);
+
+  // ── 10. only the extension page may use the worker ──
+  const other = await ctx.newPage(); await other.goto(`chrome-extension://${EXTID}/options/options.html`);
+  const r2 = await other.evaluate(() => chrome.runtime.sendMessage({ type: "rx-acct", op: "exportAll" }));
+  check("any other page (even another extension page) is refused", r2.ok === false && /Not allowed/.test(r2.error), JSON.stringify(r2).slice(0, 100));
+  await other.close();
+
+  // ── 11. launcher on roblox.com ──
+  await page.close();
+  const rb2 = await ctx.newPage(); await rb2.goto("https://www.roblox.com/home"); await rb2.waitForSelector("#rx-accounts-launcher button", { timeout: 10000 });
+  check("launcher: button sits in the top bar before the gear", await rb2.evaluate(() => document.getElementById("rx-accounts-launcher").nextElementSibling?.id === "navbar-settings"));
+  await rb2.screenshot({ path: path.join(OUT, "acct-7-launcher.png"), clip: { x: 600, y: 0, width: 500, height: 70 } });
+  const [opened] = await Promise.all([ctx.waitForEvent("page"), rb2.click("#rx-accounts-launcher button")]);
+  await opened.waitForLoadState(); check("launcher: click opens the Accounts page", opened.url() === ACC, opened.url());
+  await opened.close();
+  await rb2.evaluate(() => document.getElementById("rx-accounts-launcher").querySelector("button").click());
+  await rb2.waitForTimeout(600);
+  check("launcher: a script-made click (isTrusted false) opens nothing", ctx.pages().filter((p) => p.url() === ACC).length === 0);
+  await setSettings({ "accounts.button": false }); await rb2.reload(); await rb2.waitForSelector("#navbar-settings"); await rb2.waitForTimeout(800);
+  check("launcher: hidden when accounts.button is off", (await rb2.$("#rx-accounts-launcher")) === null);
+  await setSettings({ "accounts.button": true, "accounts.enabled": false }); await rb2.reload(); await rb2.waitForSelector("#navbar-settings"); await rb2.waitForTimeout(800);
+  check("launcher: hidden when the switcher is off", (await rb2.$("#rx-accounts-launcher")) === null);
+  await rb2.close();
+
+  // ── 12. network ──
+  const hosts = [...new Set(net.map((n) => n.split("/")[0]))].sort();
+  check("network: only roblox hosts (authenticated check, headshots, the mock page); nothing unknown", leaks.length === 0 && hosts.every((h) => ["users.roblox.com", "thumbnails.roblox.com", "tr.rbxcdn.com", "www.roblox.com"].includes(h)), JSON.stringify(leaks) + hosts.join());
+  console.log(`      requests: authenticated=${authCalls} headshot-lookups=${headCalls} hosts=${hosts.join(", ")}`);
+  check("network: no third-party host was ever requested", !net.some((n) => /rolimons|github|google/.test(n)));
+  check("page had no script errors", errs.length === 0, errs.join(" | "));
+} catch (e) { console.log("FAIL  exception:", e.message); results.push(false); }
+finally {
+  await ctx.close();
+  fs.rmSync(TMP, { recursive: true, force: true });
+}
+const failed = results.filter((x) => !x).length;
+console.log(`\n${results.length - failed}/${results.length} passed`);
+process.exit(failed ? 1 : 0);

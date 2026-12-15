@@ -16,13 +16,14 @@ const manifest = (target) => ({
   version: pkg.version,
   description: "Free, fast Roblox website upgrades: see what players are wearing without joining, themes, and speed tweaks.",
   icons: { 16: "icons/16.png", 32: "icons/32.png", 48: "icons/48.png", 128: "icons/128.png" },
-  permissions: ["storage", "webNavigation", "alarms", "notifications"],
+  // cookies: only for the local account switcher (src/background/accounts.ts), which stays inert until its setting is on
+  permissions: ["storage", "webNavigation", "alarms", "notifications", "cookies"],
   // playtime: presence/users for the 1-minute poll, games/thumbnails for names and icons on the Playtime page
-  host_permissions: ["https://presence.roblox.com/*", "https://users.roblox.com/*", "https://games.roblox.com/*", "https://thumbnails.roblox.com/*", "https://api.rolimons.com/*", "https://trades.roblox.com/*", "https://catalog.roblox.com/*", "https://friends.roblox.com/*"],
+  host_permissions: ["https://presence.roblox.com/*", "https://users.roblox.com/*", "https://games.roblox.com/*", "https://thumbnails.roblox.com/*", "https://api.rolimons.com/*", "https://trades.roblox.com/*", "https://catalog.roblox.com/*", "https://friends.roblox.com/*", "https://devforum.roblox.com/*", "https://www.roblox.com/*"],
   action: { default_title: "Roxtra settings", default_icon: { 16: "icons/16.png", 32: "icons/32.png" } },
   options_ui: { page: "options/options.html", open_in_tab: true },
   // the 3D viewer and the Power Search window are ES modules the content scripts import() on demand (shared/view3dLoader.ts, content/powersearch.ts)
-  web_accessible_resources: [{ resources: ["content/view3d.js", "content/powersearch-ui.js"], matches: [SITE] }],
+  web_accessible_resources: [{ resources: ["content/view3d.js", "content/powersearch-ui.js", "content/settings-ui.js"], matches: [SITE] }],
   content_scripts: [
     // always-on: core = global + streamer (start), coreidle = peek + Power Search hook (idle); see src/content/core*.ts
     { matches: [SITE], js: ["content/core.js"], run_at: "document_start" },
@@ -38,6 +39,8 @@ const manifest = (target) => ({
     { matches: ["https://www.roblox.com/users/*/profile*"], js: ["content/profile.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/users/*/profile*"], js: ["content/profileextras.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/users/*/profile*"], js: ["content/usertags.js"], run_at: "document_idle" },
+    { matches: ["https://www.roblox.com/users/*/profile*"], js: ["content/completion.js"], run_at: "document_idle" },
+    { matches: ["https://www.roblox.com/users/*/profile*"], js: ["content/queuejoin.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/trades*"], js: ["content/trades.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/banned-users/*", "https://www.roblox.com/request-error*"], js: ["content/banned.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/transactions*"], js: ["content/transactions.js"], run_at: "document_idle" },
@@ -51,6 +54,8 @@ const manifest = (target) => ({
     { matches: ["https://www.roblox.com/games/*"], js: ["content/events.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/games/*"], js: ["content/gamestore.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/my/avatar*"], js: ["content/avatareditor.js"], run_at: "document_idle" },
+    { matches: ["https://www.roblox.com/my/account*"], js: ["content/accountsettings.js"], run_at: "document_idle" },
+    { matches: ["https://www.roblox.com/my/account*"], js: ["content/unblock.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/catalog/*", "https://www.roblox.com/bundles/*"], js: ["content/watch.js"], run_at: "document_idle" },
   ],
   ...(target === "firefox"
@@ -65,6 +70,8 @@ const entries = {
   "content/profile": "src/content/profile.ts",
   "content/profileextras": "src/content/profileextras.ts",
   "content/usertags": "src/content/usertags.ts",
+  "content/completion": "src/content/completion.ts",
+  "content/queuejoin": "src/content/queuejoin.ts",
   "content/servers": "src/content/servers.ts",
   "content/gameextras": "src/content/gameextras.ts",
   "content/item": "src/content/item.ts",
@@ -84,9 +91,12 @@ const entries = {
   "content/events": "src/content/events.ts",
   "content/gamestore": "src/content/gamestore.ts",
   "content/avatareditor": "src/content/avatareditor.ts",
+  "content/accountsettings": "src/content/accountsettings.ts",
+  "content/unblock": "src/content/unblock.ts",
   "options/options": "src/options/options.ts",
   "options/playtime": "src/options/playtime.ts",
   "options/activity": "src/options/activity.ts",
+  "options/accounts": "src/options/accounts.ts",
   "content/watch": "src/content/watch.ts",
   "content/playtime": "src/content/playtime.ts",
   background: "src/background/background.ts",
@@ -105,6 +115,7 @@ for (const target of targets) {
   fs.copyFileSync("src/options/options.css", path.join(out, "options/options.css"));
   fs.copyFileSync("src/options/playtime.html", path.join(out, "options/playtime.html"));
   fs.copyFileSync("src/options/activity.html", path.join(out, "options/activity.html"));
+  fs.copyFileSync("src/options/accounts.html", path.join(out, "options/accounts.html"));
 
   const ctx = await esbuild.context({
     entryPoints: entries, outdir: out, bundle: true, format: "iife", target: "es2022",
@@ -114,7 +125,7 @@ for (const target of targets) {
 
   // 3D viewer: a separate ES module (not an iife) because content scripts load it with import(); see shared/view3dLoader.ts
   const ctx3d = await esbuild.context({
-    entryPoints: { "content/view3d": "src/content/view3d.ts", "content/powersearch-ui": "src/content/powersearchUi.ts" }, outdir: out, bundle: true, format: "esm", target: "es2022",
+    entryPoints: { "content/view3d": "src/content/view3d.ts", "content/powersearch-ui": "src/content/powersearchUi.ts", "content/settings-ui": "src/content/settingsPanel.ts" }, outdir: out, bundle: true, format: "esm", target: "es2022",
     minify: !watch, sourcemap: false, legalComments: "none", logLevel: "info",
   });
   if (watch) await ctx3d.watch(); else { await ctx3d.rebuild(); await ctx3d.dispose(); }

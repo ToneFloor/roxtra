@@ -18,13 +18,15 @@ export type Shared = {
   facts: Map<string, Promise<unknown>>;
   // dom.ts waitFor: one observer for all waiters
   waits: { obs: MutationObserver | null; list: Set<{ sel: string; done: (el: Element | null) => void }> };
+  // theme.ts: the ROXTRA token stylesheet is injected once per page
+  theme: { done: boolean };
 };
 
 let local: Shared | undefined;
 
 const fresh = (): Shared => ({
   v: SHARED_VERSION, cache: new Map(), inflight: new Map(), csrf: { token: "", wait: null }, slots: { active: 0, waiters: [] },
-  facts: new Map(), waits: { obs: null, list: new Set() },
+  facts: new Map(), waits: { obs: null, list: new Set() }, theme: { done: false },
 });
 
 export function shared(): Shared {

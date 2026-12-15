@@ -14,10 +14,10 @@ import {
 } from "../shared/plus";
 
 const CSS = `
-#rx-plus{margin:4px 0 10px;padding:6px 10px;border-radius:var(--rx-radius,10px);background:var(--color-surface-100,#f5f5f7);color:var(--color-content-default,#333);font-size:14px;max-width:420px}
-#rx-plus .rx-plus-main{font-weight:700;color:#2e9e4f;font-variant-numeric:tabular-nums}
+#rx-plus{margin:4px 0 10px;padding:6px 10px;border-radius:var(--rx-r3);background:var(--rx-surface-1);color:var(--rx-text);font-size:14px;max-width:420px}
+#rx-plus .rx-plus-main{font-weight:700;color:var(--rx-pos);font-variant-numeric:tabular-nums}
 #rx-plus .rx-plus-sub{font-size:12px;opacity:.7;margin-top:2px}
-.rx-plus-card{font-size:12px;font-weight:600;color:#2e9e4f;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rx-plus-card{font-size:12px;font-weight:600;color:var(--rx-pos);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 `;
 const R = (n: number) => `R$ ${Math.round(n).toLocaleString("en-US")}`;
 // who is looking, and do they have Plus: shared/session.ts (one answer per tab for every bundle)

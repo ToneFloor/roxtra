@@ -9,24 +9,26 @@ import { getOutfitsPage, rateLimitWait } from "../shared/outfitApi";
 const USER_HREF = /\/users\/(\d+)(?:\/profile)?(?:[/?#]|$)/;
 const CSS = `${AVATAR_CSS}
 #rx-peek{position:fixed;z-index:2147483000;width:344px;max-width:calc(100vw - 16px);box-sizing:border-box;padding:12px;
- background:var(--color-surface-100,#fff);color:var(--color-content-default,#333);
- border:1px solid var(--color-common-heavy-divider,rgba(128,128,128,.35));border-radius:14px;
- box-shadow:0 10px 36px rgba(0,0,0,.28);font:13px/1.35 system-ui,sans-serif;display:none}
-#rx-peek.rx-show{display:block}
+ background:var(--rx-surface-1);color:var(--rx-text);
+ border:1px solid var(--rx-line-strong);border-radius:var(--rx-r3);
+ box-shadow:var(--rx-shadow-2);font:13px/1.35 var(--rx-font);display:none;opacity:0;transform:translateY(4px) scale(.98);pointer-events:none;
+ transition:opacity var(--rx-dur-1) var(--rx-ease-out),transform var(--rx-dur-1) var(--rx-ease-out),display var(--rx-dur-1) allow-discrete}
+#rx-peek.rx-show{display:block;opacity:1;transform:none;pointer-events:auto;transition-duration:var(--rx-dur-2);transition-timing-function:var(--rx-ease)}
+@starting-style{#rx-peek.rx-show{opacity:0;transform:translateY(4px) scale(.98)}}
 #rx-peek .rx-head{display:flex;gap:10px;align-items:center;margin-bottom:10px}
-#rx-peek .rx-body{width:64px;height:64px;border-radius:10px;background:var(--color-surface-300,#eee);object-fit:cover;flex:none}
+#rx-peek .rx-body{width:64px;height:64px;border-radius:var(--rx-r2);background:var(--rx-surface-3);object-fit:cover;flex:none}
 #rx-peek .rx-who{min-width:0;flex:1}
 #rx-peek .rx-dn{font-weight:700;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #rx-peek .rx-un{opacity:.65;font-size:12px;margin-bottom:5px}
-#rx-peek .rx-chip{color:var(--color-content-default,#444)!important;background:var(--color-surface-300,#e6e6ea)!important;padding:2px 8px!important;font-size:11px!important}
+#rx-peek .rx-chip{color:var(--rx-text)!important;background:var(--rx-surface-3)!important;padding:2px 8px!important;font-size:11px!important}
 #rx-peek .rx-meta{display:flex;gap:8px;align-items:center}
 #rx-peek .rx-foot{margin-top:10px;font-size:12px}
-#rx-peek .rx-foot a{color:var(--color-content-link,#335fff)!important;text-decoration:none}
+#rx-peek .rx-foot a{color:var(--rx-link)!important;text-decoration:none}
 #rx-peek .rx-msg{padding:14px 4px;text-align:center;opacity:.7}
-#rx-peek .rx-orow{margin-top:10px;border-top:1px solid var(--color-common-heavy-divider,rgba(128,128,128,.25));padding-top:8px}
-#rx-peek .rx-obtn{cursor:pointer;border:0;background:none;color:var(--color-content-link,#335fff);font:600 12px system-ui,sans-serif;padding:0}
+#rx-peek .rx-orow{margin-top:10px;border-top:1px solid var(--rx-line-strong);padding-top:8px}
+#rx-peek .rx-obtn{cursor:pointer;border:0;background:none;color:var(--rx-link);font:600 12px var(--rx-font);padding:0}
 #rx-peek .rx-orow .rx-name{font-size:10px;-webkit-line-clamp:1}
-#rx-peek .rx-skel{height:64px;border-radius:8px;background:var(--color-surface-300,#eee);opacity:.6}
+#rx-peek .rx-skel{height:64px;border-radius:var(--rx-r2);background:var(--rx-surface-3);opacity:.6}
 `;
 
 let enabled = false;

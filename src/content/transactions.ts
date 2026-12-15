@@ -5,6 +5,7 @@
 import { loadSettings } from "../shared/settingsCore";
 import { h, injectStyle } from "../shared/dom";
 import { deferToRoGold } from "../shared/coexist";
+import { pendingSection } from "./unpendingUi";
 import {
   ApiError, getAuthedUserId, getMyPrivateServers, getTransactions, getTransactionTotals,
   type PrivateServerSub, type TxTimeFrame,
@@ -19,29 +20,29 @@ const LIST_ROWS = 100;     // rows drawn in the list
 const CHART_MAX = 60;      // bars drawn
 
 const CSS = `
-#rx-spend{position:fixed;right:16px;bottom:16px;z-index:9999;font:13px system-ui,sans-serif;color:var(--color-content-default,#333)}
-#rx-spend .rx-pill{cursor:pointer;font-weight:700;padding:9px 16px;border-radius:99px;border:0;background:var(--color-selection-start,#335fff);color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.25)}
-#rx-spend .rx-panel{width:min(760px,calc(100vw - 32px));max-height:86vh;overflow:auto;border-radius:var(--rx-radius,12px);background:var(--color-surface-100,#f5f5f7);box-shadow:0 8px 30px rgba(0,0,0,.35);padding:12px}
-#rx-spend h3{margin:0 0 8px;font-size:16px;display:flex;align-items:center;gap:8px;color:var(--color-content-emphasis,inherit)}
-#rx-spend h4{margin:12px 0 4px;font-size:13px;color:var(--color-content-emphasis,inherit)}
+#rx-spend{position:fixed;right:16px;bottom:16px;z-index:9999;font:13px var(--rx-font);color:var(--rx-text)}
+#rx-spend .rx-pill{cursor:pointer;font-weight:700;padding:9px 16px;border-radius:99px;border:0;background:var(--rx-primary);color:var(--rx-on-primary);box-shadow:var(--rx-shadow-2)}
+#rx-spend .rx-panel{width:min(760px,calc(100vw - 32px));max-height:86vh;overflow:auto;border-radius:var(--rx-r3);background:var(--rx-surface-1);box-shadow:var(--rx-shadow-2);padding:12px;border:1px solid var(--rx-line);transform-origin:100% 100%;animation:rx-pop-in var(--rx-dur-2) var(--rx-ease) both}
+#rx-spend h3{margin:0 0 8px;font-size:16px;display:flex;align-items:center;gap:8px;color:var(--rx-text-strong)}
+#rx-spend h4{margin:12px 0 4px;font-size:13px;color:var(--rx-text-strong)}
 #rx-spend .rx-x{margin-left:auto;cursor:pointer;border:0;background:none;color:inherit;font-size:18px}
 #rx-spend .rx-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px}
-#rx-spend input,#rx-spend select{font:inherit;padding:4px 6px;border-radius:6px;border:1px solid var(--color-common-divider,rgba(128,128,128,.4));background:var(--color-surface-0,#fff);color:inherit;min-width:0}
+#rx-spend input,#rx-spend select{font:inherit;padding:4px 6px;border-radius:var(--rx-r1);border:1px solid var(--rx-line);background:var(--rx-surface-0);color:inherit;min-width:0}
 #rx-spend .rx-search{flex:1 1 160px}
-#rx-spend .rx-btn{cursor:pointer;font:inherit;font-weight:600;padding:5px 12px;border-radius:6px;border:0;background:var(--color-selection-start,#335fff);color:#fff}
+#rx-spend .rx-btn{cursor:pointer;font:inherit;font-weight:600;padding:5px 12px;border-radius:var(--rx-r1);border:0;background:var(--rx-primary);color:var(--rx-on-primary)}
 #rx-spend .rx-btn:disabled{opacity:.45;cursor:default}
-#rx-spend .rx-btn.rx-ghost{background:transparent;color:inherit;border:1px solid var(--color-common-divider,rgba(128,128,128,.4))}
+#rx-spend .rx-btn.rx-ghost{background:transparent;color:inherit;border:1px solid var(--rx-line)}
 #rx-spend .rx-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin:6px 0}
-#rx-spend .rx-tile{background:var(--color-surface-200,rgba(128,128,128,.12));border-radius:8px;padding:8px 10px}
+#rx-spend .rx-tile{background:var(--rx-surface-2);border-radius:var(--rx-r2);padding:8px 10px}
 #rx-spend .rx-tile b{display:block;font-size:17px;font-variant-numeric:tabular-nums}
 #rx-spend .rx-tile span{opacity:.7;font-size:11px}
-#rx-spend .rx-out{color:#d6453d}#rx-spend .rx-in{color:#2e9e4f}
+#rx-spend .rx-out{color:var(--rx-neg)}#rx-spend .rx-in{color:var(--rx-pos)}
 #rx-spend svg{width:100%;height:auto;display:block}
 #rx-spend .rx-note,#rx-spend .rx-msg{opacity:.75;font-size:12px;padding:4px 0}
 #rx-spend table{width:100%;border-collapse:collapse;font-size:12px}
-#rx-spend td,#rx-spend th{padding:4px 6px;border-top:1px solid var(--color-common-divider,rgba(128,128,128,.25));text-align:left;vertical-align:top}
+#rx-spend td,#rx-spend th{padding:4px 6px;border-top:1px solid var(--rx-line);text-align:left;vertical-align:top}
 #rx-spend td.rx-n,#rx-spend th.rx-n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-#rx-spend details{margin-top:10px;border-top:1px solid var(--color-common-divider,rgba(128,128,128,.25));padding-top:6px}
+#rx-spend details{margin-top:10px;border-top:1px solid var(--rx-line);padding-top:6px}
 #rx-spend summary{cursor:pointer;font-weight:700}
 #rx-spend .rx-lg{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 4px 0 10px}
 `;
@@ -88,7 +89,7 @@ function chart(series: Bucket[], grain: "day" | "month"): HTMLElement {
   data.forEach((d, i) => {
     const cx = padL + slot * i + slot / 2;
     const tip = `${d.key}: spent ${R(d.spent)}, earned ${R(d.earned)} (${d.count})`;
-    for (const [v, x, fill] of [[d.spent, cx - bw, "#d6453d"], [d.earned, cx, "#2e9e4f"]] as const) {
+    for (const [v, x, fill] of [[d.spent, cx - bw, "var(--rx-neg)"], [d.earned, cx, "var(--rx-pos)"]] as const) {
       if (v <= 0) continue;
       root.append(svg("rect", { x, y: y(v), width: bw, height: H - padB - y(v), fill, rx: 1.5 }, svg("title", {}, tip)));
     }
@@ -132,7 +133,7 @@ function open(root: HTMLElement, pill: HTMLElement) {
     tiles.replaceChildren(tile("Spent", R(g.spent), "rx-out"), tile("Earned", R(g.earned), "rx-in"), tile("Net", sgn(g.net)), tile("Transactions", String(g.count)));
     const series = grain === "day" ? totalsByDay(v) : totalsByMonth(v);
     chartBox.replaceChildren(
-      h("div", { class: "rx-note" }, h("span", { class: "rx-lg", style: { background: "#d6453d", marginLeft: "0" } }), "Spent", h("span", { class: "rx-lg", style: { background: "#2e9e4f" } }), "Earned",
+      h("div", { class: "rx-note" }, h("span", { class: "rx-lg", style: { background: "var(--rx-neg)", marginLeft: "0" } }), "Spent", h("span", { class: "rx-lg", style: { background: "var(--rx-pos)" } }), "Earned",
         series.length > CHART_MAX ? `  (last ${CHART_MAX} of ${series.length})` : ""),
       chart(series, grain));
     const items = totalsByItem(v).slice(0, 8);
@@ -204,7 +205,7 @@ function open(root: HTMLElement, pill: HTMLElement) {
     h("div", { class: "rx-bar" }, typeSel, from, to, search, grainSel),
     tiles, chartBox, itemsBox,
     h("div", { class: "rx-bar", style: { marginTop: "10px" } }, more, csvBtn, info),
-    listBox, totalsDet, psDet);
+    listBox, totalsDet, psDet, pendingSection(async () => (uid ??= await getAuthedUserId())));
   root.append(panel);
   render();
   fetchPage();

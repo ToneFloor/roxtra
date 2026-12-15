@@ -377,4 +377,161 @@ t("Pacer: gaps between requests and a cool-down after 429", () => {
   assert.equal(p.blocked("items"), 0, "a cool-down on one source does not block another");
 });
 
+// ── extra sources: ~ my experiences, / Creator Docs, ? DevForum (ported from RoGold's Power Search tabs) ──
+const D = await load("src/shared/devforum.ts");
+t("new prefixes route to exactly one extra source, text only", () => {
+  assert.deepEqual(P.parseQuery("~obby").network, ["mygames"]);
+  assert.deepEqual(P.parseQuery("/DataStore").network, ["docs"]);
+  assert.deepEqual(P.parseQuery("?datastore limits").network, ["devforum"]);
+  for (const q of ["~", "/", "?", "~a", "/ ", "? x"]) assert.deepEqual(P.parseQuery(q).network, [], `${q}: under 2 characters never reaches the network`);
+  for (const q of ["~obby", "/DataStore", "?crash"]) {
+    const p = P.parseQuery(q);
+    assert.equal(p.username, null, q); assert.ok(!p.local.pages && !p.local.bookmarks && !p.local.history, "no local sources: " + q);
+  }
+  // a number or a link after these prefixes is just words, not an id chooser
+  assert.equal(P.parseQuery("/12345").id, null); assert.deepEqual(P.parseQuery("/12345").network, ["docs"]);
+  assert.equal(P.parseQuery("?https://www.roblox.com/games/920587237/x").id, null);
+  // old prefixes and plain words are untouched
+  assert.deepEqual(P.parseQuery("#adopt me").network, ["games"]);
+  assert.ok(!P.parseQuery("adopt me").network.some((s) => ["mygames", "docs", "devforum"].includes(s)), "plain queries never touch the extra sources");
+  assert.deepEqual(P.parseQuery("~obby").prefix, "~");
+});
+t("per-source switches cover the new sources", () => {
+  const p = P.parseQuery("/x1");
+  assert.deepEqual(P.enabledSources(p, { users: true, games: true, items: true, groups: true, mygames: true, docs: true, devforum: true }), ["docs"]);
+  assert.deepEqual(P.enabledSources(p, { users: true, games: true, items: true, groups: true, mygames: true, docs: false, devforum: true }), []);
+  assert.deepEqual(P.enabledSources(P.parseQuery("?x1"), { devforum: false }), []);
+  assert.deepEqual(P.enabledSources(P.parseQuery("~x1"), { mygames: false }), []);
+  assert.equal(S.OPTIONS.filter((o) => ["search.mygames", "search.docs", "search.devforum"].includes(o.id) && o.parent === "search.enabled" && o.default === true).length, 3);
+});
+
+const NOW = Date.parse("2026-12-15T12:00:00Z");
+t("ago()", () => {
+  assert.equal(P.ago("2026-12-15T11:59:50Z", NOW), "just now");
+  assert.equal(P.ago("2026-12-15T11:30:00Z", NOW), "30 min ago");
+  assert.equal(P.ago("2026-12-15T07:00:00Z", NOW), "5 h ago");
+  assert.equal(P.ago("2026-12-12T12:00:00Z", NOW), "3 d ago");
+  assert.equal(P.ago("2026-09-15T12:00:00Z", NOW), "3 mo ago");
+  assert.equal(P.ago("2024-12-15T12:00:00Z", NOW), "2 y ago");
+  assert.equal(P.ago("garbage", NOW), ""); assert.equal(P.ago("2027-01-01T00:00:00Z", NOW), "just now", "a future date never goes negative");
+});
+
+const uni = (o) => ({ id: 1, name: "Obby", rootPlaceId: 11, privacyType: "Public", creatorType: "User", creatorName: "me", isArchived: false, updated: "2026-12-12T12:00:00Z", ...o });
+t("My experiences: request shape, merge, ranking, archived and broken rows dropped", () => {
+  const u = P.myGamesUrl({ type: "User", id: 42 }, "obby tower");
+  assert.ok(u.startsWith("https://apis.roblox.com/universes/v1/search?CreatorType=User&CreatorTargetId=42&PageSize=20&Search=obby%20tower&"), u);
+  assert.ok(/IsArchived=false/.test(u) && /SortParam=GameCreated&SortOrder=Desc/.test(u));
+  assert.ok(P.myGamesUrl({ type: "Group", id: 7 }, "x").includes("CreatorType=Group&CreatorTargetId=7"));
+  assert.ok(!P.myGamesUrl({ type: "User", id: 1 }, "a&b=c#d").includes("a&b=c#d"), "the typed text is encoded, it cannot add parameters");
+  const mine = { data: [uni({ id: 1, rootPlaceId: 11, name: "Obby Tower", updated: "2026-12-01T00:00:00Z" }), uni({ id: 2, rootPlaceId: 12, name: "Archived Obby", isArchived: true }), uni({ id: 3, rootPlaceId: 0, name: "No place" }), uni({ id: 4, rootPlaceId: 14, name: "obby", privacyType: "Private", updated: "2026-12-14T12:00:00Z" })] };
+  const grp = { data: [uni({ id: 5, rootPlaceId: 15, name: "Team Obby", creatorType: "Group", creatorName: "The Team", updated: "2026-12-15T11:00:00Z" }), uni({ id: 1, rootPlaceId: 11, name: "Obby Tower" })] };
+  const out = P.normalizeMyGames([mine, grp], "obby", NOW);
+  assert.deepEqual(out.map((r) => r.id), [15, 14, 11], "newest first across creators, archived / no start place dropped, duplicates removed");
+  assert.equal(out[0].sub, "The Team · updated 1 h ago"); assert.equal(out[1].sub, "Private · updated 1 d ago");
+  assert.equal(out[2].sub, "updated 3 d ago", "(the newer copy of a duplicate wins) a user's own public experience shows no creator or privacy");
+  assert.deepEqual(out[2].thumb, { type: "game", id: 1 }); assert.equal(out[2].group, "mygames");
+  assert.equal(out[0].manage, "https://create.roblox.com/dashboard/creations/experiences/5/overview");
+  assert.equal(out[1].href, "/games/14/obby");
+  assert.deepEqual(P.actionsFor(out[0]).map((a) => a.id), ["open", "newtab", "copyId", "copyLink", "manage"]);
+  assert.equal(P.actionHref(out[0], "manage"), out[0].manage); assert.equal(P.actionHref(P.normalizeGames({}, "x")[0] ?? { key: "k", kind: "game", group: "games", title: "t", score: 0 }, "manage"), null);
+  // an exact title outranks newer partial matches once grouped
+  const g = P.buildGroups(out);
+  assert.equal(g[0].items[0].id, 14, "the exact title 'obby' leads even though a group experience is newer");
+  assert.deepEqual(P.normalizeMyGames(null, "x"), []); assert.deepEqual(P.normalizeMyGames([{ errors: [] }, "x", null], "x"), []);
+});
+t("My experiences: only communities the viewer owns, at most three", () => {
+  const g = (id, rank) => ({ group: { id, name: `G${id}` }, role: { rank } });
+  const raw = { data: [g(1, 255), g(2, 254), g(3, 255), g(4, 1), g(5, 255), g(6, 255), g(7, 255)] };
+  assert.deepEqual(P.ownedGroups(raw).map((x) => x.id), [1, 3, 5]);
+  assert.deepEqual(P.ownedGroups(raw, 1).map((x) => x.id), [1]);
+  assert.deepEqual(P.ownedGroups({ data: [{ group: { id: -1 }, role: { rank: 255 } }, { role: { rank: 255 } }] }), []);
+  assert.deepEqual(P.ownedGroups(undefined), []);
+});
+
+const doc = (o) => ({ title: "DataStore", displayedSummary: "A `Class.GlobalDataStore` that also supports versioning.\n", documentationContentType: "LuaApi", documentationSubType: "Class", documentationThirdType: "", resultTargetReference: "/reference/engine/classes/DataStore", tags: [], labels: ["Engine API"], ...o });
+t("Creator Docs: request body and normalising", () => {
+  const b = P.docsBody("data store");
+  assert.equal(b.keyword, "data store"); assert.equal(b.pageSize, 10); assert.equal(b.isFuzzyMatch, false); assert.equal(b.locale, "en-US");
+  assert.equal(P.docsBody("x".repeat(300)).keyword.length, 100);
+  const raw = { results: [
+    doc({}),
+    doc({ title: "Open Cloud data stores", documentationContentType: "Article", documentationSubType: "Article", resultTargetReference: "/cloud/guides/data-stores", labels: ["Open Cloud API"], displayedSummary: "Explains how to use Open Cloud." }),
+    doc({ title: "HiddenPage", tags: ["Hidden"] }),
+    doc({ title: "No path", resultTargetReference: "" }),
+    doc({ title: "Not a site path", resultTargetReference: "javascript:alert(1)" }),
+    doc({ title: "Protocol relative", resultTargetReference: "//evil.example/x" }),
+    doc({ title: "OldThing", tags: ["Deprecated"], resultTargetReference: "/reference/engine/classes/Old" }),
+    doc({ title: "DataStore", resultTargetReference: "/reference/engine/classes/DataStore" }),
+    doc({ title: "DataStore.Foo", documentationThirdType: "Property", resultTargetReference: "/reference/engine/classes/DataStore#Foo" }),
+    { title: 5 }, null, "x",
+  ] };
+  const out = P.normalizeDocs(raw, "datastore");
+  assert.deepEqual(out.map((r) => r.title), ["DataStore", "Open Cloud data stores", "OldThing", "DataStore.Foo"], "hidden, path-less, non-site-path and duplicate rows are dropped");
+  assert.equal(out[0].href, "https://create.roblox.com/docs/reference/engine/classes/DataStore");
+  assert.equal(out[0].sub, "Engine API · Class · A GlobalDataStore that also supports versioning.", "markdown cross-references become plain words");
+  assert.equal(out[1].sub, "Open Cloud API · Explains how to use Open Cloud.");
+  assert.ok(/Deprecated/.test(out[2].sub));
+  assert.equal(out[3].sub.startsWith("Engine API · Class Property"), true);
+  assert.ok(out.every((r) => r.href.startsWith("https://create.roblox.com/docs/") && r.group === "docs" && r.kind === "doc"));
+  // ranking: an exact title is first even when Roblox lists it later
+  const late = P.normalizeDocs({ results: [doc({ title: "DataStoreService", resultTargetReference: "/reference/engine/classes/DataStoreService" }), doc({})] }, "DataStore");
+  assert.equal(P.buildGroups(late)[0].items[0].title, "DataStore");
+  assert.deepEqual(P.normalizeDocs({}, "x"), []); assert.deepEqual(P.normalizeDocs(null, "x"), []);
+  assert.equal(P.seeAllHref("docs", "x"), null, "no docs 'see all' page is claimed");
+});
+t("cleanSummary", () => {
+  assert.equal(P.cleanSummary("See [the guide](https://x.test/a) and `Enum.Material.Plastic` or **bold** `Datatype.Vector3`.\nNext line"), "See the guide and Material.Plastic or bold Vector3. Next line");
+  assert.equal(P.cleanSummary("a".repeat(500), 20).length, 20); assert.ok(P.cleanSummary("a".repeat(500), 20).endsWith("…"));
+  assert.equal(P.cleanSummary(""), "");
+});
+
+t("DevForum: the route accepts one query shape and builds one URL", () => {
+  assert.equal(D.devforumUrl("data store"), "https://devforum.roblox.com/search.json?q=data%20store");
+  assert.equal(D.devforumUrl("  a&b=c #bug-reports "), "https://devforum.roblox.com/search.json?q=a%26b%3Dc%20%23bug-reports");
+  for (const ok of ["ab", "data store limits", "datastore #bug-reports", "x".repeat(100)]) assert.ok(D.devforumQueryOk(ok), ok);
+  for (const bad of ["", " ", "a", "  a ", "x".repeat(101), "a\nb", "a\u0000b", 5, null, undefined, { q: "ab" }, ["ab"]]) assert.ok(!D.devforumQueryOk(bad), String(bad));
+  assert.ok(D.devforumUrl("anything").startsWith(D.DEVFORUM_HOST + "/search.json?q="));
+  assert.ok(!/[?&]q=[^&]*[&#]/.test(D.devforumUrl("a&b#c")), "typed characters cannot add parameters or a fragment");
+});
+const topic = (o) => ({ id: 100, title: "DataStore limits", slug: "datastore-limits", category_id: 7, reply_count: 3, last_posted_at: "2026-12-14T12:00:00Z", has_accepted_answer: false, ...o });
+t("DevForum: trimming the Discourse answer", () => {
+  const raw = { topics: [...Array.from({ length: 30 }, (_, i) => topic({ id: 100 + i, title: `T${i}`, extra: "x".repeat(5000) })), { id: 0, title: "bad" }, { id: 5 }], posts: [{ topic_id: 100, blurb: "first", x: 1 }, { topic_id: 100, blurb: "second post of the same topic" }, { topic_id: 999, blurb: "not a listed topic" }, { topic_id: 101, blurb: "b".repeat(1000) }],
+    categories: [{ id: 7, name: "Help and Feedback" }, { id: 8, name: "Unused" }], users: [{ id: 1 }], tags: ["a"] };
+  const t2 = D.trimDevforum(raw);
+  assert.equal(t2.topics.length, D.DEVFORUM_MAX_TOPICS); assert.deepEqual(Object.keys(t2.topics[0]).sort(), ["category_id", "has_accepted_answer", "id", "last_posted_at", "reply_count", "slug", "title"]);
+  assert.deepEqual(t2.posts.map((p) => p.topic_id), [100, 101]); assert.equal(t2.posts[0].blurb, "first"); assert.equal(t2.posts[1].blurb.length, 240);
+  assert.deepEqual(t2.categories, [{ id: 7, name: "Help and Feedback" }]);
+  assert.deepEqual(Object.keys(t2).sort(), ["categories", "posts", "topics"], "users, tags and the rest are not forwarded");
+  // the real search answer has an empty category list: names come from categories.json (sub-categories included)
+  const names = D.categoryNames({ category_list: { categories: [{ id: 7, name: "Help and Feedback", subcategory_list: [{ id: 74, name: "Resources" }, { id: 0, name: "bad" }] }, { id: 9, name: "Bug Reports" }, { id: "x", name: "bad" }] } });
+  assert.deepEqual(names, [{ id: 7, name: "Help and Feedback" }, { id: 74, name: "Resources" }, { id: 9, name: "Bug Reports" }]);
+  assert.deepEqual(D.categoryNames({}), []); assert.deepEqual(D.categoryNames(null), []);
+  const viaNames = D.trimDevforum({ topics: [topic({ id: 1, category_id: 74 })], posts: [], categories: [] }, names);
+  assert.deepEqual(viaNames.categories, [{ id: 74, name: "Resources" }], "only the categories the topics use, from categories.json");
+  assert.equal(P.normalizeDevforum(viaNames, "x", NOW)[0].sub.split(" · ")[0], "Resources");
+  assert.equal(D.trimDevforum({ topics: [topic({ id: 1, category_id: 7 })], categories: [{ id: 7, name: "From search" }] }, names).categories[0].name, "From search", "the search answer's own name wins, one entry per id");
+  assert.equal(P.normalizeDevforum({ topics: [topic({ id: 5, slug: "carry-%E2%80%94-simple" })] }, "x")[0].href, "https://devforum.roblox.com/t/carry-%E2%80%94-simple/5", "percent-encoded slugs (real DevForum titles with dashes) are kept");
+  assert.deepEqual(D.trimDevforum(null), { topics: [], posts: [], categories: [] }); assert.deepEqual(D.trimDevforum({ topics: "x" }).topics, []);
+});
+t("DevForum: normalising and ranking", () => {
+  const reply = D.trimDevforum({
+    topics: [topic({ id: 1, title: "Datastore throttling explained", slug: "datastore-throttling", has_accepted_answer: true, reply_count: 1 }), topic({ id: 2, title: "DataStore", slug: "datastore", category_id: 9, reply_count: 0, last_posted_at: "2026-12-15T11:30:00Z" }), topic({ id: 3, title: "Weird <slug>", slug: "../../x?y" })],
+    posts: [{ topic_id: 1, blurb: "Use `Class.DataStoreService` with **care**." }, { topic_id: 2, blurb: "" }],
+    categories: [{ id: 7, name: "Help and Feedback" }, { id: 9, name: "Bug Reports" }],
+  });
+  const out = P.normalizeDevforum(reply, "datastore", NOW);
+  assert.equal(out.length, 3); assert.ok(out.every((r) => r.group === "devforum" && r.kind === "post" && r.key.startsWith("post:")));
+  assert.equal(out[0].href, "https://devforum.roblox.com/t/datastore-throttling/1");
+  assert.equal(out[0].sub, "Help and Feedback · Solved · 1 reply · 1 d ago — Use DataStoreService with care.");
+  assert.equal(out[1].sub, "Bug Reports · 30 min ago");
+  const echo = P.normalizeDevforum({ topics: [topic({ id: 8, title: "My Tool", slug: "my-tool", category_id: 0, reply_count: 0, last_posted_at: "2026-12-15T11:59:59Z" })], posts: [{ topic_id: 8, blurb: "My Tool is a plugin that does things" }] }, "tool", NOW);
+  assert.equal(echo[0].sub, "just now — is a plugin that does things", "a snippet that starts with the title again does not repeat it");
+  assert.equal(out[2].href, "https://devforum.roblox.com/t/topic/3", "an unexpected slug can never change the link's path");
+  assert.equal(P.buildGroups(out)[0].items[0].title, "DataStore", "the exact title is lifted above Discourse's order");
+  assert.equal(P.seeAllHref("devforum", "data store"), "https://devforum.roblox.com/search?q=data%20store");
+  assert.equal(P.absoluteUrl(out[0].href), out[0].href, "an absolute link is not prefixed with www.roblox.com");
+  assert.deepEqual(P.normalizeDevforum(null, "x"), []); assert.deepEqual(P.normalizeDevforum({ topics: [{ id: "1", title: "x" }] }, "x"), []);
+  assert.deepEqual(P.actionsFor(out[0]).map((a) => a.id), ["open", "newtab", "copyLink"], "a forum post has no id to copy and no Creator Hub page");
+});
+
 console.log(`powersearch: ${n} test groups passed`);

@@ -17,40 +17,40 @@ import { factsOf, loadCache, loadCats, newCatId, resolveFacts, saveCats, type Wa
 import { TAG_CSS, categoryMenu, chip } from "../shared/usertagsUi";
 
 const CSS = `
-#rx-friends{position:fixed;right:16px;bottom:16px;z-index:9999;font:13px system-ui,sans-serif;color:var(--color-content-default,#333)}
+#rx-friends{position:fixed;right:16px;bottom:16px;z-index:9999;font:13px var(--rx-font);color:var(--rx-text)}
 #rx-friends *{box-sizing:border-box}
-#rx-friends .rx-pill{cursor:pointer;font-weight:700;padding:9px 16px;border-radius:99px;border:0;background:var(--color-selection-start,#335fff);color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.25)}
-#rx-friends .rx-panel{width:min(440px,calc(100vw - 32px));max-height:75vh;overflow:auto;border-radius:var(--rx-radius,12px);background:var(--color-surface-100,#f5f5f7);box-shadow:0 8px 30px rgba(0,0,0,.35);padding:12px}
-#rx-friends h3{margin:0 0 8px;font-size:16px;display:flex;align-items:center;gap:8px;color:var(--color-content-emphasis,inherit)}
+#rx-friends .rx-pill{cursor:pointer;font-weight:700;padding:9px 16px;border-radius:99px;border:0;background:var(--rx-primary);color:var(--rx-on-primary);box-shadow:var(--rx-shadow-2)}
+#rx-friends .rx-panel{width:min(440px,calc(100vw - 32px));max-height:75vh;overflow:auto;border-radius:var(--rx-r3);background:var(--rx-surface-1);box-shadow:var(--rx-shadow-2);padding:12px;border:1px solid var(--rx-line);transform-origin:100% 100%;animation:rx-pop-in var(--rx-dur-2) var(--rx-ease) both}
+#rx-friends h3{margin:0 0 8px;font-size:16px;display:flex;align-items:center;gap:8px;color:var(--rx-text-strong)}
 #rx-friends h4{margin:10px 0 4px;font-size:12px;text-transform:uppercase;letter-spacing:.04em;opacity:.7}
 #rx-friends .rx-x{margin-left:auto;cursor:pointer;border:0;background:none;color:inherit;font-size:18px}
 #rx-friends .rx-tabs{display:flex;gap:6px;margin-bottom:8px}
-#rx-friends .rx-tab,#rx-friends .rx-btn{cursor:pointer;border:1px solid var(--color-common-divider,rgba(128,128,128,.4));background:var(--color-surface-200,transparent);color:inherit;border-radius:8px;padding:5px 10px;font:inherit}
-#rx-friends .rx-tab.rx-on{background:var(--color-selection-start,#335fff);border-color:transparent;color:#fff;font-weight:700}
-#rx-friends .rx-btn.rx-danger{background:#d6453d;border-color:transparent;color:#fff;font-weight:700}
+#rx-friends .rx-tab,#rx-friends .rx-btn{cursor:pointer;border:1px solid var(--rx-line);background:var(--rx-surface-2);color:inherit;border-radius:var(--rx-r2);padding:5px 10px;font:inherit}
+#rx-friends .rx-tab.rx-on{background:var(--rx-primary);border-color:transparent;color:var(--rx-on-primary);font-weight:700}
+#rx-friends .rx-btn.rx-danger{background:var(--rx-neg);border-color:transparent;color:var(--rx-on-neg);font-weight:700}
 #rx-friends .rx-btn[disabled]{opacity:.45;cursor:default}
 #rx-friends .rx-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}
-#rx-friends input[type=text],#rx-friends select{font:inherit;padding:4px 8px;border-radius:8px;border:1px solid var(--color-common-divider,rgba(128,128,128,.4));background:var(--color-surface-0,#fff);color:inherit}
+#rx-friends input[type=text],#rx-friends select{font:inherit;padding:4px 8px;border-radius:var(--rx-r2);border:1px solid var(--rx-line);background:var(--rx-surface-0);color:inherit}
 #rx-friends input[type=text]{flex:1;min-width:120px}
-#rx-friends .rx-r{display:flex;align-items:center;gap:8px;border-top:1px solid var(--color-common-divider,rgba(128,128,128,.25));padding:6px 0}
-#rx-friends .rx-r a{color:var(--color-content-link,inherit);font-weight:700;text-decoration:none}
+#rx-friends .rx-r{display:flex;align-items:center;gap:8px;border-top:1px solid var(--rx-line);padding:6px 0}
+#rx-friends .rx-r a{color:var(--rx-link);font-weight:700;text-decoration:none}
 #rx-friends .rx-sub{font-size:12px;opacity:.7}
 #rx-friends .rx-num{margin-left:auto;font-size:12px;text-align:right;white-space:nowrap}
 #rx-friends .rx-pin{cursor:pointer;border:0;background:none;color:inherit;font-size:16px;line-height:1;opacity:.55}
-#rx-friends .rx-pin.rx-on{opacity:1;color:#e6a700}
+#rx-friends .rx-pin.rx-on{opacity:1;color:var(--rx-warn)}
 #rx-friends .rx-msg{padding:8px 0;opacity:.8}
-#rx-friends .rx-gone{border:1px solid #d6453d;border-radius:8px;padding:6px 10px;margin-bottom:8px}
-#rx-friends .rx-confirm{border:2px solid #d6453d;border-radius:8px;padding:10px;margin:6px 0}
+#rx-friends .rx-gone{border:1px solid var(--rx-neg);border-radius:var(--rx-r2);padding:6px 10px;margin-bottom:8px}
+#rx-friends .rx-confirm{border:2px solid var(--rx-neg);border-radius:var(--rx-r2);padding:10px;margin:6px 0}
 #rx-friends .rx-confirm ul{margin:6px 0;padding-left:18px;max-height:30vh;overflow:auto}
 #rx-friends .rx-tags{display:flex;flex-wrap:wrap;gap:3px;margin-top:3px}
 #rx-friends .rx-who{min-width:0;flex:1}
 #rx-friends .rx-catbar{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 6px}
-#rx-friends .rx-cat{cursor:pointer;border:1px solid var(--color-common-divider,rgba(128,128,128,.4));background:var(--color-surface-200,transparent);color:inherit;border-radius:99px;padding:2px 9px;font:inherit;font-size:12px;display:inline-flex;align-items:center;gap:5px}
+#rx-friends .rx-cat{cursor:pointer;border:1px solid var(--rx-line);background:var(--rx-surface-2);color:inherit;border-radius:99px;padding:2px 9px;font:inherit;font-size:12px;display:inline-flex;align-items:center;gap:5px}
 #rx-friends .rx-cat .rx-dot{width:9px;height:9px;border-radius:50%;flex:none}
-#rx-friends .rx-cat.rx-on{background:var(--color-selection-start,#335fff);border-color:transparent;color:#fff;font-weight:700}
+#rx-friends .rx-cat.rx-on{background:var(--rx-primary);border-color:transparent;color:var(--rx-on-primary);font-weight:700}
 #rx-friends .rx-sec{margin:10px 0 2px;font-size:12px;font-weight:700;display:flex;align-items:center;gap:6px}
 #rx-friends .rx-more{width:100%;margin-top:6px}
-#rx-friends .rx-defrow{display:flex;gap:6px;align-items:center;border-top:1px solid var(--color-common-divider,rgba(128,128,128,.25));padding:6px 0}
+#rx-friends .rx-defrow{display:flex;gap:6px;align-items:center;border-top:1px solid var(--rx-line);padding:6px 0}
 #rx-friends .rx-defrow input[type=color]{width:28px;height:26px;padding:0;border:0;background:none}
 #rx-friends .rx-note{font-size:11px;opacity:.65;margin:2px 0 6px}
 `;
@@ -336,8 +336,8 @@ async function main() {
       for (const ids of Object.values(cats.assign)) for (const c of ids) counts.set(c, (counts.get(c) ?? 0) + 1);
       const save = async (n: CategoryState) => { cats = n; await saveCats(n); };
       const name = h("input", { type: "text", placeholder: "New category, e.g. Family", maxlength: 24 });
-      const color = h("input", { type: "color", value: "#2d7dd2" });
-      const add = async () => { const r = addCategory(cats, name.value, color.value, newCatId()); if (!r.id) { name.style.outline = "1px solid #d6453d"; return; } await save(r.state); draw(); };
+      const color = h("input", { type: "color", value: "#59606b" });
+      const add = async () => { const r = addCategory(cats, name.value, color.value, newCatId()); if (!r.id) { name.style.outline = "1px solid var(--rx-neg)"; return; } await save(r.state); draw(); };
       name.addEventListener("keydown", (e) => { if (e.key === "Enter") void add(); });
       body.append(
         h("div", { class: "rx-note" }, "Your own tags. Stored on this device only, never sent anywhere. Give a category to a friend or a request with the Tag button, or on their profile."),

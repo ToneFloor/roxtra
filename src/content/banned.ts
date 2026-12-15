@@ -15,27 +15,27 @@ import {
 } from "../shared/banned";
 
 const CSS = `${AVATAR_CSS}${AVATAR3D_CSS}
-#rx-banned{max-width:970px;margin:0 auto;padding:20px 12px 40px;color:var(--color-content-default,#333);font:14px/1.4 system-ui,sans-serif}
-#rx-banned h1{margin:0;font-size:28px;font-weight:800;color:var(--color-content-emphasis,inherit)}
-#rx-banned h2{margin:0;font-size:20px;font-weight:700;color:var(--color-content-emphasis,inherit)}
-#rx-banned .rx-card{background:var(--color-surface-100,#f5f5f7);border-radius:var(--rx-radius,12px);padding:18px 20px;margin-bottom:16px}
+#rx-banned{max-width:970px;margin:0 auto;padding:20px 12px 40px;color:var(--rx-text);font:14px/1.4 var(--rx-font)}
+#rx-banned h1{margin:0;font-size:28px;font-weight:800;color:var(--rx-text-strong)}
+#rx-banned h2{margin:0;font-size:20px;font-weight:700;color:var(--rx-text-strong)}
+#rx-banned .rx-card{background:var(--rx-surface-1);border-radius:var(--rx-r3);padding:18px 20px;margin-bottom:16px}
 #rx-banned .rx-head{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
-#rx-banned .rx-ph{width:96px;height:96px;border-radius:var(--rx-radius,12px);background:var(--color-surface-300,#e6e6ea);display:flex;align-items:center;justify-content:center;font-size:40px;font-weight:800;opacity:.7}
+#rx-banned .rx-ph{width:96px;height:96px;border-radius:var(--rx-r3);background:var(--rx-surface-3);display:flex;align-items:center;justify-content:center;font-size:40px;font-weight:800;opacity:.7}
 #rx-banned .rx-who{min-width:0;flex:1}
 #rx-banned .rx-sub{opacity:.75;margin-top:2px}
 #rx-banned .rx-tags{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center}
-#rx-banned .rx-banned-tag{display:inline-block;font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;padding:3px 10px;border-radius:999px;background:#d6453d;color:#fff}
+#rx-banned .rx-banned-tag{display:inline-block;font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;padding:3px 10px;border-radius:999px;background:var(--rx-neg);color:var(--rx-on-neg)}
 #rx-banned .rx-desc{margin-top:10px;white-space:pre-wrap;word-break:break-word;opacity:.9}
 #rx-banned .rx-top{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin-bottom:6px}
 #rx-banned .rx-spacer{flex:1}
 #rx-banned .rx-note{font-size:12px;opacity:.7;margin-bottom:12px}
-#rx-banned .rx-btn{cursor:pointer;border:1px solid var(--color-common-heavy-divider,rgba(128,128,128,.4));background:var(--color-surface-200,transparent);color:inherit;border-radius:var(--rx-radius,8px);padding:5px 12px;font:600 13px system-ui,sans-serif}
-#rx-banned .rx-btn:hover{border-color:var(--color-selection-start,#335fff)}
+#rx-banned .rx-btn{cursor:pointer;border:1px solid var(--rx-line-strong);background:var(--rx-surface-2);color:inherit;border-radius:var(--rx-r3);padding:5px 12px;font:600 13px var(--rx-font)}
+#rx-banned .rx-btn:hover{border-color:var(--rx-emph)}
 #rx-banned h3{font-size:14px;margin:18px 0 8px;opacity:.8}
 #rx-banned .rx-msg{padding:14px 0;opacity:.7}
 #rx-banned .rx-games{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:10px}
 #rx-banned .rx-game{display:block;text-decoration:none!important;color:inherit!important;min-width:0}
-#rx-banned .rx-game:hover .rx-imgwrap{outline:2px solid var(--color-selection-start,#335fff)}
+#rx-banned .rx-game:hover .rx-imgwrap{outline:2px solid var(--rx-emph)}
 #rx-banned .rx-visits{font-size:11px;opacity:.7;margin-top:1px}
 `;
 

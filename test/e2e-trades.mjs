@@ -11,7 +11,7 @@ const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, {
 const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "rx-prof-")), { channel: "chromium", headless: true, viewport: { width: 1100, height: 900 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
 const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${x}`); };
-const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token", "access-control-allow-methods": "GET,POST,OPTIONS", "access-control-expose-headers": "x-csrf-token", "content-type": "application/json" };
+const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token", "access-control-allow-methods": "GET,POST,OPTIONS", "access-control-expose-headers": "x-csrf-token,retry-after", "content-type": "application/json" };
 const me = { id: 10, name: "me" };
 const asset = (n, rap) => ({ id: n, assetId: n, name: "Item " + n, recentAveragePrice: rap });
 const other = (id, name, displayName) => ({ id, name, displayName });
@@ -22,6 +22,9 @@ const trades = {
   3: { id: 3, offers: [{ user: me, userAssets: [asset(5, 500)], robux: 0 }, { user: other(23, "gifter"), userAssets: [asset(6, 900)], robux: 0 }] },
   // outbound
   5: mk(5, other(25, "outpal"), [asset(7, 1000)], { items: [asset(8, 1000)] }),
+  // phases F/G only (the lists below serve them only then): outbound that lost value (-700), inbound I would lose Value on but receive a projected item
+  6: mk(6, other(26, "snipe", "Snipe Pal"), [asset(20, 1000)], { items: [asset(21, 300)] }),
+  7: mk(7, other(27, "projguy", "Proj Guy"), [asset(1, 1000)], { items: [asset(6, 900)] }),
   // completed: +500, -300, +20 (fair), then page 2: +200 via taxed Robux
   11: mk(11, other(31, "c1"), [asset(10, 1000)], { items: [asset(11, 1500)] }),
   12: mk(12, other(32, "c2"), [asset(12, 1000)], { items: [asset(13, 700)] }),
@@ -71,6 +74,8 @@ try {
   page.on("pageerror", e => errs.push(e.message));
   const json = (route, body, status = 200, extra = {}) => route.fulfill({ status, headers: { ...cors, ...extra }, body: JSON.stringify(body) });
   const listCalls = []; const declines = []; let csrfChallenges = 0; let accepts = 0;
+  let inIds = [1, 2, 3], outIds = [5]; const rate429Once = new Set(); const declineAttempts = [];
+  const blockPosts = [], blockChecks = []; const alreadyBlocked = new Set([21]);
   const leaks = []; const resaleCalls = []; let catalogCalls = 0, catalogChallenges = 0, msgCalls = 0, robuxCalls = 0, thumbCalls = 0;
   await page.route(/^https:\/\/(?!www\.)[a-z0-9-]+\.(roblox|rbxcdn)\.com\//, r => { leaks.push(r.request().url()); r.abort(); });
   await page.route("https://economy.roblox.com/v1/assets/*/resale-data", r => { const id = Number(/assets\/(\d+)\//.exec(r.request().url())[1]); resaleCalls.push(id); json(r, resale(id)); });
@@ -90,7 +95,7 @@ try {
   await page.route(/trades\.roblox\.com\/v1\/trades\/(Inbound|Outbound|Completed)\?/, r => {
     const u = new URL(r.request().url()); const type = /trades\/(\w+)$/.exec(u.pathname)[1]; const cursor = u.searchParams.get("cursor");
     listCalls.push({ type, cursor, limit: u.searchParams.get("limit") });
-    const ids = type === "Inbound" ? [1, 2, 3] : type === "Outbound" ? [5] : cursor ? [14] : [11, 12, 13];
+    const ids = type === "Inbound" ? inIds : type === "Outbound" ? outIds : cursor ? [14] : [11, 12, 13];
     json(r, { data: ids.map(row), nextPageCursor: type === "Completed" && !cursor ? "c2" : null });
   });
   await page.route(/trades\.roblox\.com\/v1\/trades\/(\d+)$/, r => json(r, trades[/(\d+)$/.exec(r.request().url())[1]]));
@@ -99,8 +104,23 @@ try {
     if (req.method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors });
     if (!req.headers()["x-csrf-token"]) { csrfChallenges++; return json(r, {}, 403, { "x-csrf-token": "tok123" }); }
     const m = /trades\/(\d+)\/(accept|decline)/.exec(req.url());
+    if (m[2] === "decline") declineAttempts.push(Number(m[1]));
+    if (m[2] === "decline" && rate429Once.delete(Number(m[1]))) return json(r, {}, 429, { "retry-after": "1" });
     if (m[2] === "accept") accepts++; else declines.push(Number(m[1]));
     json(r, {});
+  });
+  // Block From Trades (mock only): user-blocking-api on apis.roblox.com
+  await page.route("https://apis.roblox.com/user-blocking-api/**", r => {
+    const req = r.request();
+    if (req.method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors });
+    if (!req.headers()["x-csrf-token"]) return json(r, {}, 403, { "x-csrf-token": "tok123" });
+    if (/batch-check-reciprocal-block/.test(req.url())) {
+      const body = req.postDataJSON(); blockChecks.push(body);
+      return json(r, { users: body.userIds.map((id) => ({ userId: id, isBlocked: alreadyBlocked.has(id), isBlockingViewer: false })) });
+    }
+    const m = /users\/(\d+)\/block-user/.exec(req.url());
+    if (m) { blockPosts.push(Number(m[1])); return json(r, {}); }
+    json(r, {}, 404);
   });
   const open = async () => { await page.goto("https://www.roblox.com/trades", { waitUntil: "domcontentloaded" }); await page.waitForSelector("#rx-trades .rx-pill", { timeout: 8000 }); };
   const texts = (sel) => page.$$eval(sel, (els) => els.map((e) => e.textContent));
@@ -339,6 +359,109 @@ try {
   auto = await getAuto();
   check("audit has live 'declined' for 2 and 3", auto.audit.filter((e) => e.mode === "live" && e.outcome === "declined").map((e) => e.tradeId).sort().join() === "2,3", JSON.stringify(auto.audit.map((e) => [e.tradeId, e.mode, e.outcome])));
   await page.screenshot({ path: path.join(OUT, "trades-live-done.png") });
+
+  // ── Phase F (RoGold port): Robux loss threshold, whitelist, outgoing cancel, judged-once, 429 backoff, audit details, Block ──
+  const pollAuto = async (pred, ms = 8000) => { const end = Date.now() + ms; let a; while (Date.now() < end) { a = await getAuto(); if (pred(a)) return a; await new Promise((r) => setTimeout(r, 150)); } return a; };
+  const rulesBase = { minGainPct: null, maxLossPct: null, minRap: null, blockedUserIds: [], protectedAssetIds: [], maxRobuxDemanded: null };
+  const sw2 = (fn, arg) => sw.evaluate(fn, arg);
+  await setSettings({ "trades.rules": true, "trades.live": true, "trades.rolimons": false, "trades.blockUser": false });
+  await setRules({ ...rulesBase, maxLossRobux: 500, autoCancelOutbound: true });
+  outIds = [5, 6]; declines.length = 0; declineAttempts.length = 0; listCalls.length = 0;
+  await open(); await page.click("#rx-trades .rx-pill"); await settled(3);
+  let wouldF = await page.$$eval("#rx-trades .rx-would", (els) => els.map((e) => e.closest(".rx-t").dataset.trade + ":" + e.textContent));
+  check("F: Robux threshold 500 flags only inbound trade 2 (-R$ 900), not the fair or winning ones", wouldF.length === 1 && /^2:Would decline: Loss R\$ 900 reaches your Robux threshold of R\$ 500/.test(wouldF[0]), JSON.stringify(wouldF));
+  check("F: dry run/live pending: zero decline requests so far", declineAttempts.length === 0);
+  check("F: Block button is absent while trades.blockUser is off", (await page.$$('#rx-trades [data-act="block-user"]')).length === 0);
+  let autoF = await pollAuto((a) => a?.audit?.length >= 1);
+  const e2 = autoF.audit.find((e) => e.tradeId === 2);
+  check("F: audit row has direction, both totals, delta and percent", !!e2 && e2.direction === "inbound" && e2.giveValue === 1000 && e2.receiveValue === 100 && e2.delta === -900 && Math.round(e2.percent) === -90 && e2.outcome === "would-decline", JSON.stringify(e2));
+  check("F: judged-once memory holds the judged inbound ids", [1, 2, 3].every((id) => autoF.evaluated?.includes(id)), JSON.stringify(autoF.evaluated));
+  // outgoing: cancel is only offered once switched on, lists the exact trade, and uses one decline call
+  await page.click('#rx-trades [data-tab="Outbound"]'); await settled(2);
+  const woutF = await page.$$eval("#rx-trades .rx-would", (els) => els.map((e) => e.closest(".rx-t").dataset.trade + ":" + e.textContent));
+  check("F: outgoing trade 6 would be cancelled (not 5)", woutF.length === 1 && /^6:Would cancel: Loss R\$ 700 reaches/.test(woutF[0]), JSON.stringify(woutF));
+  check("F: cancel button visible, nothing sent yet", (await page.$$('#rx-trades [data-act="cancel-flagged"]')).length === 1 && declineAttempts.length === 0);
+  await page.click('#rx-trades [data-act="cancel-flagged"]');
+  const cText = await page.textContent("#rx-trades [data-confirm]");
+  check("F: cancel confirmation lists exactly #6 to snipe pal", /#6 to Snipe Pal/.test(cText) && !/#5/.test(cText) && /Cancel these 1 trade/.test(cText), cText);
+  rate429Once.add(6);
+  const t0F = Date.now();
+  await page.click('#rx-trades [data-act="confirm-decline"]');
+  await page.waitForFunction(() => /Cancelled \d/.test(document.querySelector("#rx-trades [data-confirm]")?.textContent ?? ""), null, { timeout: 15000 });
+  check("F: a 429 was backed off and retried once (>= 1 s wait), then exactly id 6 was declined once", declineAttempts.join() === "6,6" && declines.join() === "6" && Date.now() - t0F >= 900, `${declineAttempts} ${declines} ${Date.now() - t0F}ms`);
+  autoF = await getAuto();
+  const c6 = autoF.audit.find((e) => e.tradeId === 6 && e.mode === "live");
+  check("F: live audit says cancelled, outbound", c6?.outcome === "cancelled" && c6.direction === "outbound", JSON.stringify(c6));
+  // whitelist + judged once
+  await page.click('#rx-trades [data-tab="Rules"]');
+  check("F: Rules tab shows the Robux threshold, mode, whitelist and direction boxes", (await page.$$('#rx-trades input[name="maxLossRobux"], #rx-trades select[name="lossMode"], #rx-trades input[name="whitelist"], #rx-trades input[name="autoCancelOutbound"]')).length === 4 && (await page.inputValue('#rx-trades input[name="maxLossRobux"]')) === "500");
+  const logTxt = await texts("#rx-trades [data-audit]");
+  check("F: audit rows read 'Would decline #2 from Sneaky ... · -R$ 900 (-90.0%)' with an age", logTxt.some((x) => /Would decline #2 from sneaky · -R\$ 900 \(-90\.0%\):.*just now/.test(x)) && logTxt.some((x) => /Cancelled #6 to Snipe Pal/.test(x)), JSON.stringify(logTxt));
+  await page.fill('#rx-trades input[name="whitelist"]', "Sneaky, 999");
+  await page.click('#rx-trades [data-act="save-rules"]');
+  await page.waitForSelector("#rx-trades [data-saved]:not(:empty)");
+  autoF = await getAuto();
+  check("F: whitelist saved split into ids and lower-case names, judged ids cleared then refilled", autoF.rules.whitelistNames.join() === "sneaky" && autoF.rules.whitelistIds.join() === "999" && autoF.rules.maxLossRobux === 500);
+  await page.click('#rx-trades [data-tab="Inbound"]');
+  check("F: whitelisted sneaky is no longer flagged, and says why", (await page.$$("#rx-trades .rx-would")).length === 0 && /whitelist/.test(await page.$eval('#rx-trades .rx-t[data-trade="2"] [data-rule-notes]', (e) => e.textContent)));
+  check("F: still no extra decline requests after editing rules", declineAttempts.length === 2);
+  // judged once: remove the whitelist, wipe the audit but keep the memory, reload -> the trade is not logged again
+  await setRules({ ...rulesBase, maxLossRobux: 500, autoCancelOutbound: true });
+  await sw2(async () => { const k = "roxtra.tradeRules"; const g = (await chrome.storage.local.get(k))[k]; await chrome.storage.local.set({ [k]: { ...g, audit: [], evaluated: [1, 2, 3] } }); });
+  await open(); await page.click("#rx-trades .rx-pill"); await settled(3);
+  await new Promise((r) => setTimeout(r, 600));
+  check("F: still flagged on screen, but already judged -> not written to the log again", (await page.$$("#rx-trades .rx-would")).length === 1 && (await getAuto()).audit.length === 0);
+  // two-step clear
+  await sw2(async () => { const k = "roxtra.tradeRules"; const g = (await chrome.storage.local.get(k))[k]; await chrome.storage.local.set({ [k]: { ...g, audit: [{ at: new Date().toISOString(), tradeId: 77, userId: 1, userName: "x", mode: "dry-run", outcome: "would-decline", reasons: ["r"] }], evaluated: [] } }); });
+  await open(); await page.click("#rx-trades .rx-pill"); await settled(3); await page.click('#rx-trades [data-tab="Rules"]');
+  await page.click('#rx-trades [data-act="clear-log"]');
+  check("F: Clear log asks to confirm first, nothing erased yet", (await page.$$('#rx-trades [data-act="confirm-clear-log"]')).length === 1 && (await page.$$('#rx-trades [data-audit="77"]')).length === 1);
+  await page.click('#rx-trades [data-act="confirm-clear-log"]');
+  check("F: Confirm clear empties the log", (await getAuto()).audit.length === 0 && (await page.$$("#rx-trades [data-audit]")).length === 0);
+  // Block (mock only)
+  await setSettings({ "trades.blockUser": true });
+  await open(); await page.click("#rx-trades .rx-pill"); await settled(3);
+  check("F: Block button shows on inbound rows with the setting on, but sends nothing by itself", (await page.$$('#rx-trades [data-act="block-user"]')).length === 3 && blockPosts.length === 0 && blockChecks.length === 0);
+  await page.click('#rx-trades .rx-t[data-trade="1"]'); await page.click('#rx-trades .rx-t[data-trade="1"] [data-act="block-user"]');
+  await page.waitForSelector("#rx-trades [data-act=\"block-cancel\"], #rx-trades [data-block-box] .rx-sec", { timeout: 8000 });
+  check("F: already-blocked user: read-only check only, says so, no block request", blockChecks.length === 1 && blockChecks[0].requesterUserId === 10 && blockChecks[0].userIds.join() === "21" && blockPosts.length === 0 && /already blocked/.test(await page.textContent("#rx-trades [data-block-box]")));
+  await page.click("#rx-trades [data-block-box] .rx-sec");
+  await page.click('#rx-trades .rx-t[data-trade="2"]'); await page.click('#rx-trades .rx-t[data-trade="2"] [data-act="block-user"]');
+  await page.waitForSelector('#rx-trades [data-act="confirm-block"]', { timeout: 8000 });
+  const bTxt = await page.textContent("#rx-trades [data-block-box]");
+  check("F: confirm box names the user and offers 'Decline this trade too' (ticked)", /Block @sneaky\?/.test(bTxt) && /Decline this trade too/.test(bTxt) && (await page.isChecked("#rx-trades [data-block-decline]")));
+  await page.screenshot({ path: path.join(OUT, "trades-block-confirm.png") });
+  await page.click('#rx-trades [data-act="block-cancel"]');
+  check("F: Cancel on the block box sends nothing", blockPosts.length === 0 && declines.length === 1);
+  await page.click('#rx-trades .rx-t[data-trade="2"] [data-act="block-user"]');
+  await page.waitForSelector('#rx-trades [data-act="confirm-block"]', { timeout: 8000 });
+  await page.click('#rx-trades [data-act="confirm-block"]');
+  await page.waitForSelector("#rx-trades [data-block-done]", { timeout: 8000 });
+  check("F: confirmed: exactly user 22 blocked and trade 2 declined once, row removed", blockPosts.join() === "22" && declines.join() === "6,2" && (await page.$$('#rx-trades .rx-t[data-trade="2"]')).length === 0 && /Blocked @sneaky and declined the trade/.test(await page.textContent("#rx-trades [data-block-done]")), `${blockPosts} ${declines}`);
+  const bAudit = (await getAuto()).audit.filter((e) => e.mode === "live").map((e) => e.outcome + ":" + e.tradeId).sort().join();
+  check("F: block + decline written to the audit log", bAudit === "blocked:2,declined:2", bAudit);
+
+  // ── Phase G (RoGold port): rules on Rolimons Value, projected received items are left alone ──
+  await setSettings({ "trades.blockUser": false, "trades.rolimons": true });
+  await setRules({ ...rulesBase, maxLossRobux: 100, autoCancelOutbound: false });
+  inIds = [1, 2, 3, 7]; outIds = [5]; declineAttempts.length = 0; declines.length = 0;
+  await open(); await page.click("#rx-trades .rx-pill"); await settled(4);
+  await page.waitForSelector('#rx-trades [data-rolimons-line][data-state="ok"]', { timeout: 8000 });
+  await page.waitForSelector("#rx-trades [data-skipped-projected]", { timeout: 8000 });
+  const wouldG = await page.$$eval("#rx-trades .rx-would", (els) => els.map((e) => e.closest(".rx-t").dataset.trade).join());
+  check("G: Value-based rules flag 1 (-390, fair on RAP) and 2 (-1,100); projected trade 7 (-500) is left alone; gift/win 3 untouched", wouldG === "1,2" && (await page.getAttribute("#rx-trades [data-skipped-projected]", "data-skipped-projected")) === "1", wouldG);
+  await page.click('#rx-trades .rx-t[data-trade="7"]');
+  check("G: trade 7 explains why it was left alone", /projected item.*Item 6/.test(await page.$eval('#rx-trades .rx-t[data-trade="7"] [data-rule-notes]', (e) => e.textContent)));
+  const autoG = await pollAuto((a) => a?.audit?.some((e) => e.outcome === "skipped-projected"));
+  check("G: audit has one 'skipped-projected' row for trade 7 and would-decline rows for 1 and 2", autoG.audit.filter((e) => e.outcome === "skipped-projected").map((e) => e.tradeId).join() === "7" && autoG.audit.filter((e) => e.outcome === "would-decline").map((e) => e.tradeId).sort().join() === "1,2", JSON.stringify(autoG.audit.map((e) => e.outcome + ":" + e.tradeId)));
+  await page.screenshot({ path: path.join(OUT, "trades-rules-rolimons.png") });
+  await page.click('#rx-trades [data-tab="Rules"]');
+  await page.uncheck('#rx-trades input[name="skipProjected"]'); await page.click('#rx-trades [data-act="save-rules"]');
+  await page.waitForSelector("#rx-trades [data-saved]:not(:empty)");
+  await page.click('#rx-trades [data-tab="Inbound"]');
+  check("G: with 'leave projected alone' off, trade 7 is flagged too", (await page.$$eval("#rx-trades .rx-would", (els) => els.map((e) => e.closest(".rx-t").dataset.trade).join())) === "1,2,7");
+  check("G/F: no decline request in dry-run phase G, nothing but mocks left the sandbox", declineAttempts.length === 0 && leaks.length === 0, leaks.join(" "));
+  inIds = [1, 2, 3]; outIds = [5]; await setSettings({ "trades.rolimons": false });
 
   // ── Phase D: every trade extra switched off -> the panel is as it was before ─────────
   await setSettings({ "trades.rules": false, "trades.live": false, "trades.filter": false, "trades.risk": false, "trades.pills": false, "trades.completedDate": false, "trades.recentItems": false });

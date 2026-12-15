@@ -22,30 +22,30 @@ import { ensureStyle, gameIcons, hiddenOp, loadHidden, loadPlaylists, openAddToP
 const UNIT = 'li.game-card, div[id="collection-carousel-item"]';
 const DC = "[data-rx-dc]";
 const PAGE_CSS = `
-#rx-dc{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0 12px;font:13px system-ui,sans-serif;color:var(--color-content-default,#333)}
-#rx-dc.rx-float{position:fixed;left:16px;bottom:64px;z-index:9999;margin:0;padding:8px 10px;border-radius:12px;background:var(--color-surface-100,#fff);box-shadow:0 6px 24px rgba(0,0,0,.3);max-width:calc(100vw - 32px)}
+#rx-dc{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0 12px;font:13px var(--rx-font);color:var(--rx-text)}
+#rx-dc.rx-float{position:fixed;left:16px;bottom:64px;z-index:9999;margin:0;padding:8px 10px;border-radius:var(--rx-r3);background:var(--rx-surface-1);box-shadow:var(--rx-shadow-2);max-width:calc(100vw - 32px)}
 #rx-dc .rx-dc-in{flex:none;width:130px;border-radius:999px;padding:5px 12px}
 #rx-dc .rx-dc-in.num{width:122px}
 #rx-dc select.rx-dc-in{width:auto}
 #rx-dc-status{opacity:.7;font-size:12px}
 ${DC}[data-rx-hide="1"],${DC}[data-rx-off="1"]{display:none!important}
 ${DC} .game-card-container,${DC} .sdui-game-tile{position:relative}
-.rx-dc-cardbtn{position:absolute;top:6px;width:26px;height:26px;padding:0;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:#fff;cursor:pointer;font:700 16px/26px system-ui,sans-serif;text-align:center;opacity:0;transition:opacity .12s;z-index:3}
+.rx-dc-cardbtn{position:absolute;top:6px;width:26px;height:26px;padding:0;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:#fff;cursor:pointer;font:700 16px/26px var(--rx-font);text-align:center;opacity:0;transition:opacity var(--rx-dur-1) var(--rx-ease);z-index:3}
 .rx-dc-addbtn{left:6px}.rx-dc-hidebtn{right:6px}
-.rx-dc-cardbtn:hover{background:var(--color-selection-start,#335fff)}
+.rx-dc-cardbtn:hover{background:var(--rx-primary)}
 ${DC}:hover .rx-dc-cardbtn,.rx-dc-cardbtn:focus{opacity:1}
 @media (hover:none){.rx-dc-cardbtn{opacity:.85}}
 .rx-dc-like{display:inline-flex;align-items:center;gap:4px;font-size:12px;opacity:.85;margin-right:6px}
-.rx-dc-rl{margin:0 0 14px;padding:12px;border-radius:12px;background:var(--color-surface-100,#f5f5f7);border:1px solid var(--color-common-heavy-divider,rgba(128,128,128,.35));font:13px system-ui,sans-serif;color:var(--color-content-default,#333)}
-.rx-dc-rl .hd{display:flex;align-items:center;gap:8px;margin-bottom:8px}.rx-dc-rl .hd h3{margin:0;flex:1;font-size:16px;color:var(--color-content-emphasis,inherit)}
+.rx-dc-rl{margin:0 0 14px;padding:12px;border-radius:var(--rx-r3);background:var(--rx-surface-1);border:1px solid var(--rx-line-strong);font:13px var(--rx-font);color:var(--rx-text)}
+.rx-dc-rl .hd{display:flex;align-items:center;gap:8px;margin-bottom:8px}.rx-dc-rl .hd h3{margin:0;flex:1;font-size:16px;color:var(--rx-text-strong)}
 .rx-dc-rl .fl{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
 .rx-dc-rl label{display:inline-flex;gap:6px;align-items:center}
 .rx-dc-rl .rx-dc-in{width:92px;flex:none}
 .rx-dc-rl .note{opacity:.7;font-size:12px;margin-top:6px}
-.rx-dc-rcard{display:flex;gap:14px;align-items:center;margin-top:10px;padding:10px;border-radius:10px;background:var(--color-surface-200,rgba(128,128,128,.12))}
-.rx-dc-rcard img,.rx-dc-rcard .ph{width:110px;height:110px;border-radius:10px;object-fit:cover;background:var(--color-surface-300,#ccc);flex:none}
+.rx-dc-rcard{display:flex;gap:14px;align-items:center;margin-top:10px;padding:10px;border-radius:var(--rx-r2);background:var(--rx-surface-2)}
+.rx-dc-rcard img,.rx-dc-rcard .ph{width:110px;height:110px;border-radius:var(--rx-r2);object-fit:cover;background:var(--rx-surface-3);flex:none}
 .rx-dc-rcard .tx{flex:1;min-width:0}
-.rx-dc-rcard h4{margin:0 0 4px;font-size:18px;color:var(--color-content-emphasis,inherit);overflow-wrap:anywhere}
+.rx-dc-rcard h4{margin:0 0 4px;font-size:18px;color:var(--rx-text-strong);overflow-wrap:anywhere}
 .rx-dc-rcard .meta{opacity:.8;margin-bottom:8px}
 .rx-dc-rcard .acts{display:flex;flex-wrap:wrap;gap:8px}
 `;
@@ -188,7 +188,10 @@ function applyVotes(u: number) {
 
 // ── sort and filter ──────────────────────────────────────────────────────────
 function rowOf(li: HTMLElement): D.CardRow {
-  const ratio = li.dataset.rxR ? Number(li.dataset.rxR) : D.parsePercent(Cards.ratingEl(li)?.textContent);
+  // Sort by the percentage the user can SEE on the card; Roblox's label can lag the live vote count by a point, and a list
+  // that looks out of order (82% above 83%) reads as a bug. Our own computed ratio is only the fallback when no label exists.
+  const shown = D.parsePercent(Cards.ratingEl(li)?.textContent);
+  const ratio = shown ?? (li.dataset.rxR ? Number(li.dataset.rxR) : null);
   return {
     key: Number(li.dataset.rxK), index: Number(li.dataset.rxI ?? 0), ratio,
     name: Cards.name(li),

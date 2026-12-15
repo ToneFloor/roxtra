@@ -28,19 +28,19 @@ export type ViewerHandle = {
 };
 
 const CSS = `
-.rx-v3d{position:relative;overflow:hidden;color:var(--color-content-default,#333);
- background:radial-gradient(ellipse at 50% 38%,var(--color-surface-300,#e6e6ea),var(--color-surface-200,#d9d9de) 75%)}
+.rx-v3d{position:relative;overflow:hidden;color:var(--rx-text);
+ background:var(--rx-surface-3)}
 .rx-v3d canvas{display:block;width:100%;height:100%;cursor:grab;touch-action:none;outline:none}
 .rx-v3d canvas:active{cursor:grabbing}
-.rx-v3d canvas:focus-visible{box-shadow:inset 0 0 0 2px var(--color-selection-start,#335fff)}
+.rx-v3d canvas:focus-visible{box-shadow:inset 0 0 0 2px var(--rx-emph)}
 .rx-v3d .rx-3d-bar{position:absolute;left:10px;right:10px;bottom:10px;display:flex;gap:8px;align-items:center;pointer-events:none}
 .rx-v3d .rx-3d-bar>*{pointer-events:auto}
-.rx-v3d .rx-3d-hint{font:12px system-ui,sans-serif;opacity:.65;flex:1}
-.rx-v3d .rx-3d-msg{position:absolute;inset:0;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;opacity:.8;text-align:center;padding:12px;font:13px system-ui,sans-serif}
-.rx-v3d .rx-v3d-btn{cursor:pointer;border:1px solid var(--color-common-heavy-divider,rgba(128,128,128,.4));background:var(--color-surface-200,rgba(255,255,255,.6));color:inherit;border-radius:var(--rx-radius,8px);padding:4px 11px;font:600 12px system-ui,sans-serif}
-.rx-v3d .rx-v3d-btn:hover:not(:disabled){border-color:var(--color-selection-start,#335fff)}
+.rx-v3d .rx-3d-hint{font:12px var(--rx-font);opacity:.65;flex:1}
+.rx-v3d .rx-3d-msg{position:absolute;inset:0;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;opacity:.8;text-align:center;padding:12px;font:13px var(--rx-font)}
+.rx-v3d .rx-v3d-btn{cursor:pointer;border:1px solid var(--rx-line-strong);background:var(--rx-surface-2);color:inherit;border-radius:var(--rx-r3);padding:4px 11px;font:600 12px var(--rx-font)}
+.rx-v3d .rx-v3d-btn:hover:not(:disabled){border-color:var(--rx-emph)}
 .rx-v3d .rx-v3d-btn:disabled{opacity:.5;cursor:default}
-.rx-v3d .rx-v3d-btn[aria-pressed=true]{border-color:var(--color-selection-start,#335fff)}
+.rx-v3d .rx-v3d-btn[aria-pressed=true]{border-color:var(--rx-emph)}
 `;
 
 // ── Roblox side: render route + CDN ──────────────────────────────────────────

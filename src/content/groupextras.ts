@@ -15,38 +15,38 @@ import {
 } from "../shared/groupextras";
 
 const CSS = `
-.rx-gx-pill{display:inline-flex;align-items:center;gap:4px;border-radius:99px;padding:2px 10px;font-size:12px;font-weight:600;background:var(--color-surface-300,#e3e5e8);color:var(--color-content-default,#333);text-decoration:none}
+.rx-gx-pill{display:inline-flex;align-items:center;gap:4px;border-radius:99px;padding:2px 10px;font-size:12px;font-weight:600;background:var(--rx-surface-3);color:var(--rx-text);text-decoration:none}
 a.rx-gx-pill:hover{filter:brightness(.95)}
-.rx-gx-created{font-size:12px;margin-top:2px;color:var(--color-content-default,#333);opacity:.85}
+.rx-gx-created{font-size:12px;margin-top:2px;color:var(--rx-text);opacity:.85}
 .rx-gx-bar{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-.rx-gx-btn{cursor:pointer;border:1px solid var(--color-common-divider,rgba(128,128,128,.45));background:var(--color-surface-200,transparent);color:var(--color-content-default,inherit);border-radius:8px;padding:6px 12px;font:600 13px system-ui,sans-serif}
-.rx-gx-btn:hover{background:var(--color-surface-300,rgba(128,128,128,.2))}
-.rx-gx-btn.rx-danger{background:#d6453d;border-color:transparent;color:#fff}
+.rx-gx-btn{cursor:pointer;border:1px solid var(--rx-line);background:var(--rx-surface-2);color:var(--rx-text);border-radius:var(--rx-r2);padding:6px 12px;font:600 13px var(--rx-font)}
+.rx-gx-btn:hover{background:var(--rx-surface-3)}
+.rx-gx-btn.rx-danger{background:var(--rx-neg);border-color:transparent;color:var(--rx-on-neg)}
 .rx-gx-btn[disabled]{opacity:.45;cursor:default}
-.rx-gx-back{position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;font:13px system-ui,sans-serif}
-.rx-gx-modal{width:min(900px,calc(100vw - 24px));max-height:88vh;display:flex;flex-direction:column;border-radius:var(--rx-radius,12px);background:var(--color-surface-100,#f5f5f7);color:var(--color-content-default,#333);box-shadow:0 12px 40px rgba(0,0,0,.45)}
+.rx-gx-back{position:fixed;inset:0;z-index:100000;background:var(--rx-scrim);display:flex;align-items:center;justify-content:center;font:13px var(--rx-font);animation:rx-fade-in var(--rx-dur-2) var(--rx-ease) both}
+.rx-gx-modal{width:min(900px,calc(100vw - 24px));max-height:88vh;display:flex;flex-direction:column;border-radius:var(--rx-r3);background:var(--rx-surface-1);color:var(--rx-text);box-shadow:var(--rx-shadow-2);animation:rx-pop-in var(--rx-dur-3) var(--rx-ease) both}
 .rx-gx-modal *{box-sizing:border-box}
-.rx-gx-head{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--color-common-divider,rgba(128,128,128,.3))}
-.rx-gx-head h3{margin:0;font-size:17px;color:var(--color-content-emphasis,inherit)}
+.rx-gx-head{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--rx-line)}
+.rx-gx-head h3{margin:0;font-size:17px;color:var(--rx-text-strong)}
 .rx-gx-x{margin-left:auto;cursor:pointer;border:0;background:none;color:inherit;font-size:22px;line-height:1}
 .rx-gx-body{padding:12px 16px;overflow:auto}
 .rx-gx-bar2{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
-.rx-gx-modal select,.rx-gx-modal input[type=text]{font:inherit;padding:4px 8px;border-radius:8px;border:1px solid var(--color-common-divider,rgba(128,128,128,.4));background:var(--color-surface-0,#fff);color:inherit}
+.rx-gx-modal select,.rx-gx-modal input[type=text]{font:inherit;padding:4px 8px;border-radius:var(--rx-r2);border:1px solid var(--rx-line);background:var(--rx-surface-0);color:inherit}
 .rx-gx-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
-.rx-gx-card{display:block;border-radius:10px;overflow:hidden;background:var(--color-surface-200,#fff);text-decoration:none;color:inherit;border:1px solid var(--color-common-divider,rgba(128,128,128,.25))}
-.rx-gx-card img{width:100%;aspect-ratio:1;object-fit:cover;background:var(--color-surface-300,#ddd);display:block}
+.rx-gx-card{display:block;border-radius:var(--rx-r2);overflow:hidden;background:var(--rx-surface-2);text-decoration:none;color:inherit;border:1px solid var(--rx-line)}
+.rx-gx-card img{width:100%;aspect-ratio:1;object-fit:cover;background:var(--rx-surface-3);display:block}
 .rx-gx-card div{padding:6px 8px}
 .rx-gx-card b{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rx-gx-sub{font-size:12px;opacity:.75}
-.rx-gx-row{display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid var(--color-common-divider,rgba(128,128,128,.25))}
-.rx-gx-row img{width:44px;height:44px;border-radius:50%;background:var(--color-surface-300,#ddd);flex:none}
-.rx-gx-row a{color:var(--color-content-link,inherit);font-weight:700;text-decoration:none}
+.rx-gx-row{display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid var(--rx-line)}
+.rx-gx-row img{width:44px;height:44px;border-radius:50%;background:var(--rx-surface-3);flex:none}
+.rx-gx-row a{color:var(--rx-link);font-weight:700;text-decoration:none}
 .rx-gx-score{margin-left:auto;border-radius:99px;padding:2px 10px;font-weight:700;color:#fff;white-space:nowrap}
 .rx-gx-msg{padding:10px 0;opacity:.85}
-.rx-gx-confirm{border:2px solid #d6453d;border-radius:8px;padding:10px;margin:8px 0}
+.rx-gx-confirm{border:2px solid var(--rx-neg);border-radius:var(--rx-r2);padding:10px;margin:8px 0}
 .rx-gx-confirm ul{margin:6px 0;padding-left:18px;max-height:34vh;overflow:auto}
 #rx-gx-leave{position:fixed;right:16px;bottom:16px;z-index:9999}
-#rx-gx-leave .rx-gx-btn{border-radius:99px;padding:9px 16px;background:var(--color-selection-start,#335fff);border-color:transparent;color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+#rx-gx-leave .rx-gx-btn{border-radius:99px;padding:9px 16px;background:var(--rx-primary);border-color:transparent;color:var(--rx-on-primary);box-shadow:var(--rx-shadow-2)}
 `;
 
 const GROUPS_API = "https://groups.roblox.com/v1";
@@ -316,7 +316,7 @@ function openMemberCheck(gid: number) {
   }
 }
 function flagRow(m: FlaggedMember, img?: string): HTMLElement {
-  const color = m.score >= 85 ? "#e34040" : m.score >= 60 ? "#f58d42" : "#c99a00";
+  const color = m.score >= 85 ? "var(--rx-neg)" : m.score >= 60 ? "var(--rx-warn)" : "var(--rx-warn)";
   const why = [m.nameCount > 1 ? `display name used by ${m.nameCount} members` : "", m.avatarGroup > 1 ? `avatar near-identical to ${m.avatarGroup - 1} other${m.avatarGroup > 2 ? "s" : ""}` : ""].filter(Boolean).join("; ");
   return h("div", { class: "rx-gx-row", "data-uid": m.user.userId },
     h("img", { src: img, alt: "" }),

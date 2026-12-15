@@ -5,4 +5,6 @@ import "./playtime";
 import "./notify";
 import "./outfitTabs";
 import "./openpage";
+import "./devforumRoute";
 import "./rolimons";
+import "./accounts";

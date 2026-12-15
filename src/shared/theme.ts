@@ -1,0 +1,66 @@
+// ROXTRA visual tokens: ONE small set of CSS custom properties for every in-page panel, derived from Roblox's own theme
+// tokens so light/dark follows the user's Roblox theme (`body.light-theme` / `body.dark-theme`) with no JS.
+// Injected once per page (ensureTheme, called by dom.ts injectStyle; the flag lives on the shared global, see shared.ts).
+// Tokens sit on `body` (specificity 0,0,1) so the user's own accent (global.ts sets `--rx-accent` on `body.rbx-body`) still wins.
+// Design notes and the contrast numbers: docs/port/DESIGN.md (checked by test/unit/theme.test.mjs).
+import { shared } from "./shared";
+
+/** Brand red (logo, wordmark, focus ring of ROXTRA actions, small badges). Two tones because no single red passes AA on both themes. */
+export const BRAND = { light: "#c8161d", dark: "#ff6b63", onLight: "#ffffff", onDark: "#121215" } as const;
+/** Semantic tones: text-safe (>= 4.5:1 on every Roblox surface of the theme). gain / loss / warning. */
+export const SEMANTIC = {
+  pos: { light: "#17703a", dark: "#4cc274" },
+  neg: { light: "#a8231b", dark: "#ff8a80" },
+  warn: { light: "#8a5a00", dark: "#e5a823" },
+} as const;
+/** Roblox surfaces the tokens sit on (values measured on the live site, both themes). */
+export const SURFACES = { light: ["#ffffff", "#f7f7f8"], dark: ["#121215", "#191a1f", "#202227", "#272930"] } as const;
+
+/** Motion spec. Durations in ms, easings as CSS. The same values are exposed to CSS as --rx-dur-1/2/3, --rx-ease, --rx-ease-out. */
+export const MOTION = { fast: 120, base: 180, slow: 240, ease: "cubic-bezier(.2,0,0,1)", easeOut: "cubic-bezier(.4,0,1,1)" } as const;
+
+const FONT = `"Builder Sans","Helvetica Neue",Helvetica,Arial,"Segoe UI",sans-serif`;
+
+export const THEME_CSS = `
+body{
+--rx-font:${FONT};
+--rx-surface-0:var(--color-surface-0,#fff);--rx-surface-1:var(--color-surface-100,#f7f7f8);--rx-surface-2:var(--color-surface-200,#fff);--rx-surface-3:color-mix(in srgb,var(--color-content-emphasis,#202227) 7%,var(--color-surface-100,#f7f7f8));/* Roblox surface-300 equals surface-100 in light, so derive a visible inset tone */
+--rx-text:var(--color-content-default,#494d5a);--rx-text-strong:var(--color-content-emphasis,#202227);--rx-text-muted:var(--color-content-muted,#5d6275);
+--rx-line:var(--color-stroke-default,rgba(0,0,0,.12));--rx-line-strong:var(--color-stroke-emphasis,rgba(0,0,0,.2));
+--rx-hover:var(--color-state-hover,rgba(0,0,0,.06));--rx-press:var(--color-state-press,rgba(0,0,0,.1));
+--rx-emph:var(--rx-accent,var(--rx-text-strong));--rx-link:var(--rx-text-strong);
+--rx-primary:var(--rx-accent,var(--color-action-sub-emphasis-background,#202227));--rx-on-primary:var(--rx-accent-on,var(--color-action-sub-emphasis-foreground,#f7f7f8));
+--rx-brand:${BRAND.light};--rx-on-brand:${BRAND.onLight};
+--rx-pos:${SEMANTIC.pos.light};--rx-neg:${SEMANTIC.neg.light};--rx-warn:${SEMANTIC.warn.light};
+--rx-on-pos:#fff;--rx-on-neg:#fff;--rx-on-warn:#fff;
+--rx-pos-soft:color-mix(in srgb,var(--rx-pos) 10%,transparent);--rx-neg-soft:color-mix(in srgb,var(--rx-neg) 10%,transparent);--rx-warn-soft:color-mix(in srgb,var(--rx-warn) 12%,transparent);
+--rx-shadow-1:0 1px 2px rgba(0,0,0,.1);--rx-shadow-2:0 8px 24px rgba(0,0,0,.16);--rx-scrim:var(--color-common-scrim,rgba(10,10,14,.5));
+--rx-r1:6px;--rx-r2:8px;--rx-r3:var(--rx-radius,12px);--rx-pill:999px;
+--rx-s1:4px;--rx-s2:8px;--rx-s3:12px;--rx-s4:16px;--rx-s5:24px;
+--rx-dur-1:${MOTION.fast}ms;--rx-dur-2:${MOTION.base}ms;--rx-dur-3:${MOTION.slow}ms;--rx-ease:${MOTION.ease};--rx-ease-out:${MOTION.easeOut};
+}
+body.dark-theme{--rx-on-pos:#121215;--rx-on-neg:#121215;--rx-on-warn:#121215;--rx-brand:${BRAND.dark};--rx-on-brand:${BRAND.onDark};--rx-pos:${SEMANTIC.pos.dark};--rx-neg:${SEMANTIC.neg.dark};--rx-warn:${SEMANTIC.warn.dark};--rx-shadow-1:0 1px 2px rgba(0,0,0,.5);--rx-shadow-2:0 8px 24px rgba(0,0,0,.55)}
+@media (prefers-color-scheme:dark){body:not(.light-theme):not(.dark-theme){
+--rx-surface-0:#121215;--rx-surface-1:#191a1f;--rx-surface-2:#202227;--rx-surface-3:#272930;--rx-text:#d5d7dd;--rx-text-strong:#f7f7f8;--rx-text-muted:#bcbec8;
+--rx-line:rgba(255,255,255,.12);--rx-line-strong:rgba(255,255,255,.2);--rx-hover:rgba(255,255,255,.08);--rx-press:rgba(255,255,255,.12);
+--rx-primary:#f7f7f8;--rx-on-primary:#202227;--rx-on-pos:#121215;--rx-on-neg:#121215;--rx-on-warn:#121215;--rx-brand:${BRAND.dark};--rx-on-brand:${BRAND.onDark};--rx-pos:${SEMANTIC.pos.dark};--rx-neg:${SEMANTIC.neg.dark};--rx-warn:${SEMANTIC.warn.dark}}}
+@media (prefers-reduced-motion:reduce){body{--rx-dur-1:0ms;--rx-dur-2:0ms;--rx-dur-3:0ms}}
+@keyframes rx-spin{to{transform:rotate(360deg)}}
+@keyframes rx-fade-in{from{opacity:0}}
+@keyframes rx-pop-in{from{opacity:0;transform:translateY(6px) scale(.98)}}
+@keyframes rx-toast-in{from{opacity:0;transform:translateX(-50%) translateY(8px)}}
+@media (prefers-reduced-motion:reduce){[id^="rx-"] *,[class*="rx-"]{animation:none!important}}
+[id^="rx-"] :is(button,a,select,input,textarea,summary,label),:is(button,a,select,input,summary)[class*="rx-"]{transition:background-color var(--rx-dur-1) var(--rx-ease),border-color var(--rx-dur-1) var(--rx-ease),color var(--rx-dur-1) var(--rx-ease),opacity var(--rx-dur-1) var(--rx-ease),box-shadow var(--rx-dur-1) var(--rx-ease),transform var(--rx-dur-1) var(--rx-ease)}
+[id^="rx-"] :is(button,a,select,input,textarea,summary,[tabindex]):focus-visible,:is(button,a,input,select,summary)[class*="rx-"]:focus-visible{outline:2px solid var(--rx-brand);outline-offset:2px}
+`;
+
+/** Inject the tokens once per page. Cheap to call: the first caller of any bundle wins, the rest see the shared flag. */
+export function ensureTheme(): void {
+  const S = shared();
+  const T = (S.theme ??= { done: false }); // older bundles of the same version may lack the field
+  if (T.done && document.getElementById("rx-theme")) return;
+  let el = document.getElementById("rx-theme") as HTMLStyleElement | null;
+  if (!el) { el = document.createElement("style"); el.id = "rx-theme"; (document.head ?? document.documentElement).append(el); }
+  if (el.textContent !== THEME_CSS) el.textContent = THEME_CSS;
+  T.done = true;
+}

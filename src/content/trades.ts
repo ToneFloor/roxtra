@@ -1,19 +1,22 @@
+// Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-1.js (Trade Automation run loop G6/c, audit modal, Trade Automation Audit Log) and src/main-deferred/chunk-265.js:6616-6830 (Block From Trades)
 // Adapted from RoValra (GPL-3.0) content/features/trading/{tradeCompletedDate,tradeSearch,tradefilter,recentTradeItems}.js and content/core/trade/ui/tradePills.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Trade tools on /trades: insights per tab (Inbound / Outbound / Completed profit-loss), search + filter, a risk score and
 // pills per row, completed dates + recent items on the Completed tab, and an optional rules tab with a dry-run auto-decline engine.
 // Everything lives inside this panel and is data-driven (trade list + trade detail APIs); nothing depends on the native /trades DOM.
 // Lazy: no request is made until the panel is opened; each tab fetches only when first opened. Item sales history (risk),
 // the completed-date search and thumbnails only run after a user action (open a trade, Score risk, Find completed dates, open Recent items).
-// The only state-changing call is declineTrade(), and only after the user confirms a listed batch.
+// The only state-changing calls are declineTrade() (rules batch, also used to cancel an outgoing trade; only after the user confirms a listed batch)
+// and blockUser() (setting trades.blockUser, default OFF; one person per click, after a confirm box).
 import { loadSettings } from "../shared/settingsCore";
 import { h, injectStyle } from "../shared/dom";
-import { ApiError, declineTrade, getAuthedUserId, getCatalogDetails, getResaleData, getTrade, getTrades, rbx, thumb, type TradeRow } from "../shared/api";
+import { ApiError, blockUser, checkBlocked, declineTrade, getAuthedUserId, getCatalogDetails, getResaleData, getTrade, getTrades, rbx, thumb, type TradeRow } from "../shared/api";
 import { emptyFilter, isFiltering, recentItems, rowMatches, sidesOf, summarize, tally, type FilterSpec, type PriceOpts, type Summary, type TradeAsset, type TradeDetail, type Verdict } from "../shared/trade";
 import { ROLIMONS_SITE, creditParts, demandLabel, itemWorth, parseBasis, rolimonsItemLink, trendLabel, type Basis, type RolimonsItem } from "../shared/rolimons";
 import { getRolimons } from "../shared/rolimonsClient";
 import {
-  addAudit, auditFor, batchToDecline, emptyRules, evaluateTrade, hasAnyRule, loadAutomation, normalizeRules, saveAutomation,
-  type Automation, type Decision,
+  DECLINE_MAX_RETRIES, DECLINE_PACE_MS, addAudit, auditFor, backoffMs, batchToDecline, doneOutcome, emptyRules, evaluateTrade, hasAnyRule, isOpenTrade,
+  loadAutomation, markEvaluated, normalizeRules, saveAutomation, skippedAudit, timeAgo, wouldOutcome,
+  type Automation, type AuditEntry, type Decision, type Direction,
 } from "../shared/tradeRules";
 import { RISK_COLORS, assessTrade, calculateItemRisk, type ItemRisk, type TradeRisk } from "../shared/tradeRisk";
 import {
@@ -21,54 +24,58 @@ import {
 } from "../shared/tradeDates";
 
 const CSS = `
-#rx-trades{position:fixed;right:16px;bottom:16px;z-index:9999;font:13px system-ui,sans-serif;color:var(--color-content-default,#333)}
-#rx-trades .rx-pill{cursor:pointer;font-weight:700;padding:9px 16px;border-radius:99px;border:0;background:var(--color-selection-start,#335fff);color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.25)}
-#rx-trades .rx-panel{width:min(460px,calc(100vw - 32px));max-height:75vh;overflow:auto;border-radius:var(--rx-radius,12px);background:var(--color-surface-100,#f5f5f7);box-shadow:0 8px 30px rgba(0,0,0,.35);padding:12px}
-#rx-trades h3{margin:0 0 8px;font-size:16px;display:flex;align-items:center;gap:8px;color:var(--color-content-emphasis,inherit)}
+#rx-trades{position:fixed;right:16px;bottom:16px;z-index:9999;font:13px var(--rx-font);color:var(--rx-text)}
+#rx-trades .rx-pill{cursor:pointer;font-weight:700;padding:9px 16px;border-radius:var(--rx-pill);border:0;background:var(--rx-primary);color:var(--rx-on-primary);box-shadow:var(--rx-shadow-2);transition:transform var(--rx-dur-1) var(--rx-ease),box-shadow var(--rx-dur-1) var(--rx-ease)}
+#rx-trades .rx-pill:hover{transform:translateY(-1px)}#rx-trades .rx-pill:active{transform:none}
+#rx-trades .rx-panel{width:min(460px,calc(100vw - 32px));max-height:75vh;overflow:auto;border-radius:var(--rx-r3);background:var(--rx-surface-1);border:1px solid var(--rx-line);box-shadow:var(--rx-shadow-2);padding:12px;transform-origin:100% 100%;animation:rx-pop-in var(--rx-dur-2) var(--rx-ease) both}
+#rx-trades h3{margin:0 0 8px;font-size:16px;display:flex;align-items:center;gap:8px;color:var(--rx-text-strong)}
 #rx-trades .rx-x{margin-left:auto;cursor:pointer;border:0;background:none;color:inherit;font-size:18px}
-#rx-trades .rx-tabs{display:flex;gap:4px;margin-bottom:8px;border-bottom:1px solid var(--color-common-divider,rgba(128,128,128,.25))}
-#rx-trades .rx-tab{cursor:pointer;border:0;background:none;color:inherit;padding:6px 10px;font:inherit;font-weight:600;opacity:.65;border-bottom:2px solid transparent}
-#rx-trades .rx-tab.rx-on{opacity:1;border-bottom-color:var(--color-selection-start,#335fff)}
-#rx-trades .rx-t{border-top:1px solid var(--color-common-divider,rgba(128,128,128,.25));padding:8px 0;cursor:pointer}
+#rx-trades .rx-tabs{display:flex;gap:4px;margin-bottom:8px;border-bottom:1px solid var(--rx-line)}
+#rx-trades .rx-tab{cursor:pointer;border:0;background:none;color:inherit;padding:6px 10px;font:inherit;font-weight:600;opacity:.65;border-bottom:2px solid transparent;transition:opacity var(--rx-dur-1) var(--rx-ease),border-color var(--rx-dur-1) var(--rx-ease)}
+#rx-trades .rx-tab:hover{opacity:1}
+#rx-trades .rx-tab.rx-on{opacity:1;border-bottom-color:var(--rx-emph)}
+#rx-trades .rx-t{border-top:1px solid var(--rx-line);padding:8px 0;cursor:pointer}
 #rx-trades .rx-hide{display:none!important}
+#rx-trades{interpolate-size:allow-keywords}
 #rx-trades .rx-top{display:flex;gap:6px 8px;align-items:center;flex-wrap:wrap}
-#rx-trades .rx-chip{font-weight:700;font-size:12px;padding:2px 9px;border-radius:99px;color:#fff}
-#rx-trades .rx-win{background:#2e9e4f}#rx-trades .rx-fair{background:#6b7280}#rx-trades .rx-loss{background:#d6453d}#rx-trades .rx-unknown{background:#9a7b00}
+#rx-trades .rx-chip{font-weight:700;font-size:12px;padding:2px 9px;border-radius:var(--rx-pill);background:var(--rx-surface-3);color:var(--rx-text)}
+#rx-trades .rx-win{background:var(--rx-pos-soft);color:var(--rx-pos)}#rx-trades .rx-fair{background:var(--rx-surface-3);color:var(--rx-text)}#rx-trades .rx-loss{background:var(--rx-neg-soft);color:var(--rx-neg)}#rx-trades .rx-unknown{background:var(--rx-warn-soft);color:var(--rx-warn)}
 #rx-trades .rx-num{margin-left:auto;font-variant-numeric:tabular-nums}
-#rx-trades .rx-num.rx-up,#rx-trades .rx-num.rx-dn,#rx-trades .rx-num.rx-flat{font-weight:700;font-size:12px;padding:2px 9px;border-radius:99px;color:#fff}
-#rx-trades .rx-num.rx-up{background:#00b06f}#rx-trades .rx-num.rx-dn{background:#d43f3a}#rx-trades .rx-num.rx-flat{background:#6b7280}
-#rx-trades .rx-risk{font-weight:700;font-size:12px;padding:2px 9px;border-radius:99px;color:#fff;white-space:nowrap}
-#rx-trades .rx-riskbox{margin-top:6px;padding:6px 8px;border-radius:8px;background:var(--color-surface-200,rgba(128,128,128,.12))}
+#rx-trades .rx-num.rx-up,#rx-trades .rx-num.rx-dn,#rx-trades .rx-num.rx-flat{font-weight:700;font-size:12px;padding:2px 9px;border-radius:var(--rx-pill)}
+#rx-trades .rx-num.rx-up{background:var(--rx-pos-soft);color:var(--rx-pos)}#rx-trades .rx-num.rx-dn{background:var(--rx-neg-soft);color:var(--rx-neg)}#rx-trades .rx-num.rx-flat{background:var(--rx-surface-3);color:var(--rx-text)}
+#rx-trades .rx-risk{font-weight:700;font-size:12px;padding:2px 9px;border-radius:var(--rx-pill);color:#fff;white-space:nowrap}
+#rx-trades .rx-riskbox{margin-top:6px;padding:6px 8px;border-radius:var(--rx-r2);background:var(--rx-surface-2)}
 #rx-trades .rx-riskbox ul{margin:4px 0 0;padding-left:16px}
 #rx-trades .rx-sub{margin-top:3px;font-size:12px;opacity:.75}
-#rx-trades .rx-det{display:none;margin-top:6px;font-size:12px;line-height:1.5}
-#rx-trades .rx-t.rx-open .rx-det{display:block}
+#rx-trades .rx-det{display:block;height:0;overflow:hidden;opacity:0;visibility:hidden;margin-top:0;font-size:12px;line-height:1.5;transition:height var(--rx-dur-2) var(--rx-ease-out),opacity var(--rx-dur-1) var(--rx-ease-out),margin-top var(--rx-dur-2) var(--rx-ease-out),visibility 0s linear var(--rx-dur-2)}
+#rx-trades .rx-t.rx-open .rx-det{height:auto;opacity:1;visibility:visible;margin-top:6px;transition:height var(--rx-dur-2) var(--rx-ease),opacity var(--rx-dur-2) var(--rx-ease),margin-top var(--rx-dur-2) var(--rx-ease),visibility 0s}
 #rx-trades .rx-msg{padding:10px 0;opacity:.75}
-#rx-trades .rx-sum{padding:8px 10px;margin-bottom:6px;border-radius:8px;background:var(--color-surface-200,rgba(128,128,128,.12));line-height:1.5}
+#rx-trades .rx-sum{padding:8px 10px;margin-bottom:6px;border-radius:var(--rx-r2);background:var(--rx-surface-2);line-height:1.5}
 #rx-trades .rx-sum b{font-variant-numeric:tabular-nums}
-#rx-trades .rx-would{margin-top:4px;font-size:12px;color:#d6453d;font-weight:600}
-#rx-trades .rx-btn{cursor:pointer;border:0;border-radius:8px;padding:7px 12px;font:inherit;font-weight:700;background:var(--color-selection-start,#335fff);color:#fff;margin:4px 6px 4px 0}
-#rx-trades .rx-btn.rx-sec{background:var(--color-surface-300,rgba(128,128,128,.25));color:inherit}
-#rx-trades .rx-btn.rx-danger{background:#d6453d}
+#rx-trades .rx-would{margin-top:4px;font-size:12px;color:var(--rx-neg);font-weight:600}
+#rx-trades .rx-btn{cursor:pointer;border:0;border-radius:var(--rx-r2);padding:7px 12px;font:inherit;font-weight:700;background:var(--rx-primary);color:var(--rx-on-primary);margin:4px 6px 4px 0}
+#rx-trades .rx-btn.rx-sec{background:var(--rx-surface-3);color:var(--rx-text-strong)}
+#rx-trades .rx-btn:hover:not([disabled]){filter:brightness(1.08)}#rx-trades .rx-btn{transition:filter var(--rx-dur-1) var(--rx-ease)}
+#rx-trades .rx-btn.rx-danger{background:var(--rx-neg);color:var(--rx-on-neg)}
 #rx-trades .rx-btn[disabled]{opacity:.5;cursor:default}
 #rx-trades .rx-form{display:grid;grid-template-columns:1fr 110px;gap:6px 8px;align-items:center;margin-bottom:6px}
-#rx-trades .rx-form input{width:100%;box-sizing:border-box;padding:4px 6px;border-radius:6px;border:1px solid var(--color-common-divider,rgba(128,128,128,.4));background:var(--color-surface-0,#fff);color:inherit;font:inherit}
+#rx-trades .rx-form input{width:100%;box-sizing:border-box;padding:4px 6px;border-radius:var(--rx-r1);border:1px solid var(--rx-line);background:var(--rx-surface-0);color:inherit;font:inherit}
 #rx-trades .rx-form .rx-wide{grid-column:1/3}
-#rx-trades .rx-confirm{border:2px solid #d6453d;border-radius:10px;padding:10px;margin:6px 0}
-#rx-trades .rx-log{border-top:1px solid var(--color-common-divider,rgba(128,128,128,.25));padding:5px 0;font-size:12px;line-height:1.45}
+#rx-trades .rx-confirm{border:2px solid var(--rx-neg);border-radius:var(--rx-r2);padding:10px;margin:6px 0}
+#rx-trades .rx-log{border-top:1px solid var(--rx-line);padding:5px 0;font-size:12px;line-height:1.45}
 #rx-trades .rx-hint{font-size:12px;opacity:.7;margin:4px 0}
 #rx-trades .rx-filter{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
-#rx-trades .rx-filter input,#rx-trades .rx-filter select{box-sizing:border-box;padding:5px 7px;border-radius:6px;border:1px solid var(--color-common-divider,rgba(128,128,128,.4));background:var(--color-surface-0,#fff);color:inherit;font:inherit}
+#rx-trades .rx-filter input,#rx-trades .rx-filter select{box-sizing:border-box;padding:5px 7px;border-radius:var(--rx-r1);border:1px solid var(--rx-line);background:var(--rx-surface-0);color:inherit;font:inherit}
 #rx-trades .rx-filter input{flex:1 1 100%;min-width:0}
 #rx-trades .rx-filter select{flex:1 1 40%;min-width:0}
-#rx-trades .rx-recent{margin:6px 0;border-radius:8px;background:var(--color-surface-200,rgba(128,128,128,.12));padding:6px 10px}
+#rx-trades .rx-recent{margin:6px 0;border-radius:var(--rx-r2);background:var(--rx-surface-2);padding:6px 10px}
 #rx-trades .rx-recent summary{cursor:pointer;font-weight:600}
 #rx-trades .rx-ritems{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
-#rx-trades .rx-ritem{display:flex;align-items:center;gap:6px;cursor:pointer;border:1px solid var(--color-common-divider,rgba(128,128,128,.35));border-radius:8px;background:var(--color-surface-0,#fff);color:inherit;font:inherit;font-size:12px;padding:3px 8px 3px 3px;max-width:100%}
+#rx-trades .rx-ritem{display:flex;align-items:center;gap:6px;cursor:pointer;border:1px solid var(--rx-line);border-radius:var(--rx-r2);background:var(--rx-surface-0);color:inherit;font:inherit;font-size:12px;padding:3px 8px 3px 3px;max-width:100%}
 #rx-trades .rx-item{margin:2px 0 2px 10px;font-size:12px;display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center}
-#rx-trades .rx-item a{color:var(--color-content-link,#335fff)}
-#rx-trades .rx-proj{font-weight:700;font-size:11px;padding:1px 7px;border-radius:99px;background:#d6453d;color:#fff;white-space:nowrap}
-#rx-trades .rx-ritem img{width:28px;height:28px;border-radius:5px;background:var(--color-surface-300,rgba(128,128,128,.25))}
+#rx-trades .rx-item a{color:var(--rx-link)}
+#rx-trades .rx-proj{font-weight:700;font-size:11px;padding:1px 7px;border-radius:99px;background:var(--rx-neg);color:var(--rx-on-neg);white-space:nowrap}
+#rx-trades .rx-ritem img{width:28px;height:28px;border-radius:var(--rx-r1);background:var(--rx-surface-3)}
 #rx-trades .rx-ritem span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:150px}
 `;
 const R = (n: number) => `R$ ${Math.round(n).toLocaleString()}`;
@@ -77,16 +84,16 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const fmtDate = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? "?" : d.toLocaleString([], { dateStyle: "medium", timeStyle: "short" }); };
 
 type TabType = "Inbound" | "Outbound" | "Completed";
-type Cfg = { filter: boolean; risk: boolean; pills: boolean; completedDate: boolean; recentItems: boolean; rolimons: boolean; basis: Basis };
+type Cfg = { filter: boolean; risk: boolean; pills: boolean; completedDate: boolean; recentItems: boolean; rolimons: boolean; basis: Basis; blockUser: boolean };
 type RowState = {
   t: TradeRow; tab: TabType; detail: TradeDetail | null; s: Summary | null; dec: Decision | null; risk: TradeRisk | null; riskBusy: boolean;
   /** undefined = not looked up, null = looked up and not found. */
   completed: CompletedDate | null | undefined;
   failed: boolean; open: boolean; hidden: boolean; el: HTMLElement;
 };
-type TabState = { type: TabType; rows: RowState[]; cursor: string | null; started: boolean; busy: boolean; recentOpen: boolean; pane: HTMLElement; head: HTMLElement; extra: HTMLElement; note: HTMLElement; list: HTMLElement; foot: HTMLElement };
+type TabState = { type: TabType; rows: RowState[]; cursor: string | null; started: boolean; busy: boolean; recentOpen: boolean; pane: HTMLElement; head: HTMLElement; /** confirmation boxes (live decline / block); never repainted by refreshHead */ dialog: HTMLElement; extra: HTMLElement; note: HTMLElement; list: HTMLElement; foot: HTMLElement };
 
-let CFG: Cfg = { filter: true, risk: true, pills: true, completedDate: true, recentItems: true, rolimons: true, basis: "value" };
+let CFG: Cfg = { filter: true, risk: true, pills: true, completedDate: true, recentItems: true, rolimons: true, basis: "value", blockUser: false };
 
 // Rolimons table rows for the assets seen so far (filled by one background request per loaded page of trades).
 const ROL = { items: new Map<number, RolimonsItem>(), at: 0, stale: false, ok: false, failed: false, myId: null as number | null };
@@ -108,7 +115,7 @@ function itemLine(a: TradeAsset): HTMLElement {
     h("a", { href: rolimonsItemLink(a.assetId), target: "_blank", rel: "noopener noreferrer", "data-rolimons-link": "1", onclick: (e: Event) => e.stopPropagation() }, "Open on Rolimons"));
 }
 /** Set by openPanel so top-level renderRow can ask for risk scoring when a row is opened. */
-const hooks: { open?: (r: RowState) => void } = {};
+const hooks: { open?: (r: RowState) => void; block?: (r: RowState) => void } = {};
 
 function riskPill(risk: TradeRisk): HTMLElement {
   const c = RISK_COLORS[risk.level];
@@ -152,8 +159,10 @@ function renderRow(r: RowState): HTMLElement {
       projRow ? h("span", { class: "rx-proj", "data-projected-row": "1", title: "You would receive an item Rolimons marks as projected." }, "Projected item") : null,
       s ? h("span", { class: "rx-num" + diffCls }, sign(s.diff) + (s.diffPct !== null ? ` (${s.diffPct > 0 ? "+" : ""}${s.diffPct.toFixed(0)}%)` : "")) : null),
     sub,
-    dec?.decline ? h("div", { class: "rx-would" }, `Would decline: ${dec.reasons.join("; ")}`) : null,
-    h("div", { class: "rx-det" }, det, riskBox, dec?.notes.length ? h("div", null, dec.notes.join(" ")) : null));
+    dec?.decline ? h("div", { class: "rx-would" }, `Would ${dec.direction === "outbound" ? "cancel" : "decline"}: ${dec.reasons.join("; ")}`) : null,
+    h("div", { class: "rx-det" }, det, riskBox, dec?.notes.length ? h("div", { "data-rule-notes": "1" }, dec.notes.join(" ")) : null,
+      CFG.blockUser && r.tab === "Inbound" && s ? h("button", { class: "rx-btn rx-sec", "data-act": "block-user", title: `Block ${t.user.name} on Roblox`,
+        onclick: (e: Event) => { e.stopPropagation(); hooks.block?.(r); } }, `Block ${t.user.displayName || t.user.name}…`) : null));
   return el;
 }
 
@@ -226,13 +235,31 @@ async function openPanel(panel: HTMLElement, band: number, rulesOn: boolean, liv
   let finder: DateFinder | null = null;
 
   const mkTab = (type: TabType): TabState => {
-    const head = h("div"), extra = h("div"), note = h("div"), list = h("div"), foot = h("div");
-    return { type, rows: [], cursor: null, started: false, busy: false, recentOpen: false, head, extra, note, list, foot, pane: h("div", null, head, extra, note, list, foot) };
+    const head = h("div"), dialog = h("div"), extra = h("div"), note = h("div"), list = h("div"), foot = h("div");
+    return { type, rows: [], cursor: null, started: false, busy: false, recentOpen: false, head, dialog, extra, note, list, foot, pane: h("div", null, head, dialog, extra, note, list, foot) };
   };
   const tabs: Record<TabType, TabState> = { Inbound: mkTab("Inbound"), Outbound: mkTab("Outbound"), Completed: mkTab("Completed") };
   let active: TabType | "Rules" = "Inbound";
 
-  const evalRow = (r: RowState) => { r.dec = rulesOn && r.detail && hasAnyRule(auto.rules) ? evaluateTrade(r.detail, myId, auto.rules) : null; };
+  // Rules judge open trades in the Inbound and Outbound lists only (RoGold E6), on Rolimons Value when it is loaded, and skip projected items when it knows them.
+  const evalRow = (r: RowState) => {
+    if (!rulesOn || !r.detail || r.tab === "Completed" || !isOpenTrade(r.t.status) || !hasAnyRule(auto.rules)) { r.dec = null; return; }
+    r.dec = evaluateTrade(r.detail, myId, auto.rules, { direction: r.tab === "Outbound" ? "outbound" : "inbound", price: priceOpts(), projected: CFG.rolimons && ROL.ok ? projectedFlag : undefined });
+  };
+  /** RoGold judges each trade once: log what a dry run would do the first time a trade is judged under the current rules. */
+  async function recordJudged(rows: RowState[]) {
+    if (!rulesOn) return;
+    const entries: AuditEntry[] = []; let ev = auto.evaluated ?? [];
+    for (const r of rows) {
+      const dec = r.dec; if (!dec || ev.includes(dec.tradeId)) continue;
+      if (dec.decline) entries.push(auditFor(dec, "dry-run", wouldOutcome(dec.direction)));
+      else if (dec.skippedProjected) entries.push(skippedAudit(dec));
+      ev = markEvaluated(ev, dec.tradeId);
+    }
+    auto.evaluated = ev;
+    if (entries.length) auto.audit = addAudit(auto.audit, entries);
+    await persist();
+  }
 
   // ── Search + filter ──────────────────────────────────────────────────────
   const visible = (r: RowState) => !CFG.filter || rowMatches({
@@ -296,7 +323,7 @@ async function openPanel(panel: HTMLElement, band: number, rulesOn: boolean, liv
     if (!ROL.ok) { rolLine.dataset.state = "off"; rolLine.replaceChildren("Rolimons values are not available right now, showing RAP only."); return; }
     const [lead, link, tail] = creditParts(Date.now(), ROL.at, ROL.stale);
     rolLine.dataset.state = ROL.stale ? "stale" : "ok";
-    rolLine.replaceChildren(lead, h("a", { href: ROLIMONS_SITE, target: "_blank", rel: "noopener noreferrer", style: { color: "var(--color-content-link,#335fff)" } }, link), tail);
+    rolLine.replaceChildren(lead, h("a", { href: ROLIMONS_SITE, target: "_blank", rel: "noopener noreferrer", style: { color: "var(--rx-link)" } }, link), tail);
   }
   /** One background request per page of trades (the worker itself fetches the table at most once per 10 minutes). */
   async function ensureRolimons(rows: RowState[]) {
@@ -311,7 +338,7 @@ async function openPanel(panel: HTMLElement, band: number, rulesOn: boolean, liv
     for (const tab of Object.values(tabs)) {
       for (const r of tab.rows) {
         if (!r.detail) continue;
-        r.s = summarize(r.detail, myId, band, opts); r.failed = !r.s;
+        r.s = summarize(r.detail, myId, band, opts); r.failed = !r.s; evalRow(r); // rules now see Rolimons Value + projected flags
         if (r.risk) r.risk = assessTrade(r.detail, myId, itemRisk, { projected: projectedFlag }); // pure, no requests
         paint(r);
       }
@@ -397,41 +424,96 @@ async function openPanel(panel: HTMLElement, band: number, rulesOn: boolean, liv
         h("div", null, `${t.wins} win · ${t.losses} loss · ${t.fair} fair${t.unknown ? ` · ${t.unknown} without RAP` : ""} (${t.count} trade${t.count === 1 ? "" : "s"} loaded)`),
         h("div", { class: "rx-hint" }, (CFG.rolimons && ROL.ok && CFG.basis === "value" ? "Uses current Rolimons Value (RAP where there is no Value), not the prices at the time of the trade." : "Uses current RAP, not RAP at the time of the trade.") + " Robux you received count after the 30% tax.")));
     }
-    if (tab.type === "Inbound" && rulesOn) {
+    if ((tab.type === "Inbound" || tab.type === "Outbound") && rulesOn) {
+      const out = tab.type === "Outbound", verb = out ? "cancel" : "decline";
+      if (out ? !auto.rules.autoCancelOutbound : !auto.rules.autoDeclineInbound) {
+        tab.head.append(h("div", { class: "rx-hint", "data-rules-off": tab.type }, `Rules for ${out ? "outgoing" : "incoming"} trades are switched off (Rules tab).`));
+        return;
+      }
       const flagged = tab.rows.filter((r) => r.dec?.decline);
-      tab.head.append(h("div", { class: "rx-hint" }, liveOn ? "Rules: live declines allowed, never automatic." : "Rules: dry run. Nothing is declined."));
-      if (flagged.length) tab.head.append(h("div", { class: "rx-hint" }, `${flagged.length} trade${flagged.length === 1 ? "" : "s"} would be declined.`));
-      if (liveOn && flagged.length) tab.head.append(h("button", { class: "rx-btn rx-danger", "data-act": "decline-flagged", onclick: () => showConfirm(tab) }, `Decline ${flagged.length} flagged trade${flagged.length === 1 ? "" : "s"}…`));
+      const skipped = tab.rows.filter((r) => r.dec?.skippedProjected && !r.dec.decline);
+      tab.head.append(h("div", { class: "rx-hint" }, liveOn ? `Rules: live ${verb}s allowed, never automatic.` : `Rules: dry run. Nothing is ${verb === "cancel" ? "cancelled" : "declined"}.`));
+      if (flagged.length) tab.head.append(h("div", { class: "rx-hint" }, `${flagged.length} trade${flagged.length === 1 ? "" : "s"} would be ${verb === "cancel" ? "cancelled" : "declined"}.`));
+      if (skipped.length) tab.head.append(h("div", { class: "rx-hint", "data-skipped-projected": String(skipped.length) }, `${skipped.length} trade${skipped.length === 1 ? "" : "s"} left alone: a loss rule hit but you would receive a projected item.`));
+      if (liveOn && flagged.length) tab.head.append(h("button", { class: "rx-btn rx-danger", "data-act": out ? "cancel-flagged" : "decline-flagged", onclick: () => showConfirm(tab) }, `${out ? "Cancel" : "Decline"} ${flagged.length} flagged trade${flagged.length === 1 ? "" : "s"}…`));
     }
   }
 
+  /** Live batch, only reached from the click on the flagged button and the confirm button below it: exactly the listed trades, one at a time. */
   function showConfirm(tab: TabState) {
+    const dir: Direction = tab.type === "Outbound" ? "outbound" : "inbound";
+    const verb = dir === "outbound" ? "cancel" : "decline", past = dir === "outbound" ? "Cancelled" : "Declined";
     const flagged = tab.rows.filter((r) => r.dec?.decline);
-    const ids = batchToDecline(flagged.map((r) => r.dec!)); // exactly what the user sees below
+    const ids = batchToDecline(flagged.map((r) => r.dec!), dir); // exactly what the user sees below
     if (!ids.length) return;
     const box = h("div", { class: "rx-confirm", "data-confirm": "1" },
-      h("strong", null, `Decline these ${ids.length} trade${ids.length === 1 ? "" : "s"}? This cannot be undone.`),
-      ...flagged.map((r) => h("div", { class: "rx-log" }, `#${r.t.id} from ${r.dec!.userName}: ${r.dec!.reasons.join("; ")}`)));
-    const go = h("button", { class: "rx-btn rx-danger", "data-act": "confirm-decline" }, `Yes, decline ${ids.length}`);
+      h("strong", null, `${verb === "cancel" ? "Cancel" : "Decline"} these ${ids.length} trade${ids.length === 1 ? "" : "s"}? This cannot be undone.`),
+      ...flagged.map((r) => h("div", { class: "rx-log" }, `#${r.t.id} ${dir === "outbound" ? "to" : "from"} ${r.dec!.userName}: ${r.dec!.reasons.join("; ")}`)));
+    const go = h("button", { class: "rx-btn rx-danger", "data-act": "confirm-decline" }, `Yes, ${verb} ${ids.length}`);
     const no = h("button", { class: "rx-btn rx-sec", onclick: () => { box.remove(); } }, "Cancel");
     go.addEventListener("click", async () => {
       go.disabled = true; no.disabled = true;
-      let ok = 0, bad = 0;
-      for (const id of ids) {
+      let ok = 0, bad = 0, rateHits = 0, left = 0;
+      for (const [i, id] of ids.entries()) {
         const r = tab.rows.find((x) => x.t.id === id)!;
-        try {
-          await declineTrade(id); ok++;
-          auto.audit = addAudit(auto.audit, [auditFor(r.dec!, "live", "declined")]);
+        let err = "", limited = false;
+        for (let attempt = 0; ; attempt++) {
+          try { await declineTrade(id); err = ""; break; }
+          catch (e) {
+            limited = e instanceof ApiError && e.status === 429;
+            if (limited && attempt < DECLINE_MAX_RETRIES) { rateHits++; await sleep(backoffMs(rateHits, (e as ApiError).retryAfter)); continue; }
+            err = e instanceof ApiError ? (limited ? "Roblox is rate limiting this request" : `Roblox answered ${e.status}`) : "The request failed";
+            break;
+          }
+        }
+        if (!err) {
+          ok++; auto.audit = addAudit(auto.audit, [auditFor(r.dec!, "live", doneOutcome(dir))]);
           r.el.remove(); tab.rows = tab.rows.filter((x) => x !== r);
-        } catch { bad++; auto.audit = addAudit(auto.audit, [auditFor(r.dec!, "live", "failed")]); }
-        await sleep(300);
+        } else {
+          bad++; auto.audit = addAudit(auto.audit, [auditFor(r.dec!, "live", "failed", undefined, err)]);
+          if (limited) { left = ids.length - i - 1; break; } // still rate limited after the backoff: stop, leave the rest untouched
+        }
+        await sleep(DECLINE_PACE_MS);
       }
       await persist();
-      box.replaceChildren(h("div", null, `Declined ${ok} trade${ok === 1 ? "" : "s"}${bad ? `, ${bad} failed` : ""}.`), h("button", { class: "rx-btn rx-sec", onclick: () => { box.remove(); refreshHead(tab); } }, "OK"));
+      box.replaceChildren(h("div", null, `${past} ${ok} trade${ok === 1 ? "" : "s"}${bad ? `, ${bad} failed` : ""}.${left ? ` Roblox is rate limiting, so the other ${left} were left untouched.` : ""}`), h("button", { class: "rx-btn rx-sec", onclick: () => { box.remove(); refreshHead(tab); } }, "OK"));
     });
     box.append(go, no);
-    tab.head.append(box);
+    tab.dialog.replaceChildren(box);
   }
+
+  // ── Block from trades (RoGold chunk-265.js R0): off by default, one confirmed click per person, never automatic ──
+  async function startBlock(r: RowState) {
+    const tab = tabs[r.tab], u = r.t.user, name = u.displayName || u.name;
+    const box = h("div", { class: "rx-confirm", "data-block-box": String(u.id) }, h("div", null, `Checking whether ${name} is already blocked…`));
+    tab.dialog.replaceChildren(box);
+    let already = false;
+    try { already = myId != null && !!(await checkBlocked(myId, [u.id])).users?.find((x) => x.userId === u.id)?.isBlocked; } catch { already = false; }
+    const close = h("button", { class: "rx-btn rx-sec", "data-act": "block-cancel", onclick: () => box.remove() }, "Cancel");
+    if (already) { box.replaceChildren(h("div", null, `@${u.name} is already blocked. You can unblock them in your Roblox privacy settings.`), h("button", { class: "rx-btn rx-sec", onclick: () => box.remove() }, "OK")); return; }
+    const canDecline = isOpenTrade(r.t.status);
+    const alsoDecline = h("input", { type: "checkbox", checked: true, "data-block-decline": "1", style: { width: "auto" } }) as HTMLInputElement;
+    const go = h("button", { class: "rx-btn rx-danger", "data-act": "confirm-block" }, "Block");
+    go.addEventListener("click", async () => {
+      go.disabled = true; close.disabled = true;
+      const logs: AuditEntry[] = [];
+      const entry = (outcome: AuditEntry["outcome"], reason: string): AuditEntry => ({ at: new Date().toISOString(), tradeId: r.t.id, userId: u.id, userName: name, mode: "live", outcome, reasons: [reason], direction: "inbound" });
+      let msg: string;
+      try { await blockUser(u.id); } catch { box.replaceChildren(h("div", null, "Could not block this user. Try again."), h("button", { class: "rx-btn rx-sec", onclick: () => box.remove() }, "OK")); return; }
+      logs.push(entry("blocked", "Blocked from the trade panel"));
+      msg = `Blocked @${u.name}.`;
+      if (canDecline && alsoDecline.checked) {
+        try { await declineTrade(r.t.id); msg = `Blocked @${u.name} and declined the trade.`; logs.push(entry("declined", "Declined together with the block")); r.el.remove(); tab.rows = tab.rows.filter((x) => x !== r); }
+        catch { msg = `Blocked @${u.name}, but the trade could not be declined.`; }
+      }
+      if (rulesOn) { auto.audit = addAudit(auto.audit, logs.reverse()); await persist(); }
+      box.replaceChildren(h("div", { "data-block-done": "1" }, msg), h("button", { class: "rx-btn rx-sec", onclick: () => { box.remove(); refreshHead(tab); } }, "OK"));
+    });
+    box.replaceChildren(h("strong", null, `Block @${u.name}?`),
+      h("div", { class: "rx-hint" }, "They will no longer be able to send you trades, message you or join you in experiences. You can unblock them in your Roblox privacy settings."),
+      ...(canDecline ? [h("div", null, h("label", { class: "rx-hint" }, alsoDecline, " Decline this trade too"))] : []), go, close);
+  }
+  hooks.block = (r) => { void startBlock(r); };
 
   async function loadMore(tab: TabState) {
     if (tab.busy) return;
@@ -458,14 +540,12 @@ async function openPanel(panel: HTMLElement, band: number, rulesOn: boolean, liv
         }
       };
       await Promise.all([worker(), worker(), worker()]);
-      if (tab.type === "Inbound" && rulesOn) {
-        const entries = fresh.filter((r) => r.dec?.decline).map((r) => auditFor(r.dec!, "dry-run", "would-decline"));
-        if (entries.length) { auto.audit = addAudit(auto.audit, entries); await persist(); }
-      }
+      // With Rolimons on, judging waits for its values (below) so the log is written once, on the numbers the panel shows.
+      if (rulesOn && !CFG.rolimons) await recordJudged(fresh);
       if (tab.cursor) tab.foot.append(h("button", { class: "rx-btn rx-sec", "data-act": "more", onclick: () => loadMore(tab) }, "Load more"));
       refreshExtra(tab); updateNote(tab);
       if (spec.minRisk > 0) scoreRows(fresh).then(() => refreshExtra(tab));
-      void ensureRolimons(fresh).catch(() => {});
+      void ensureRolimons(fresh).catch(() => {}).then(() => (rulesOn && CFG.rolimons ? recordJudged(fresh) : undefined)).catch(() => {});
     } catch (e) {
       tab.foot.replaceChildren(h("div", { class: "rx-msg" }, e instanceof ApiError && (e.status === 401 || e.status === 403) ? "Log in to Roblox to see your trades." : "Could not load trades."),
         h("button", { class: "rx-btn rx-sec", onclick: () => loadMore(tab) }, "Retry"));
@@ -502,24 +582,46 @@ async function openPanel(panel: HTMLElement, band: number, rulesOn: boolean, liv
       ...f("maxLossPct", "Max loss %", val(r.maxLossPct)),
       ...f("minRap", "Min RAP you receive", val(r.minRap)),
       ...f("maxRobuxDemanded", "Max Robux they ask of you", val(r.maxRobuxDemanded)),
+      ...f("maxLossRobux", "Robux loss threshold (loss of this much or more)", val(r.maxLossRobux)),
+      h("label", null, "Loss limits (% and Robux): flag when"),
+      h("select", { name: "lossMode", style: { width: "100%", padding: "4px 6px" } }, h("option", { value: "either", selected: r.lossMode === "either" }, "Either is crossed"), h("option", { value: "both", selected: r.lossMode === "both" }, "Both are crossed")),
+      h("label", { class: "rx-wide" }, "Whitelist: usernames or ids, comma separated (never judged)"), h("input", { class: "rx-wide", name: "whitelist", value: [...r.whitelistIds, ...r.whitelistNames].join(", "), placeholder: "none" }),
+      h("label", { class: "rx-wide" }, h("input", { type: "checkbox", name: "autoDeclineInbound", checked: r.autoDeclineInbound, style: { width: "auto" } }), " Apply the rules to incoming trades"),
+      h("label", { class: "rx-wide" }, h("input", { type: "checkbox", name: "autoCancelOutbound", checked: r.autoCancelOutbound, style: { width: "auto" } }), " Also check outgoing trades (cancel ones that went bad: sniper protection)"),
+      h("label", { class: "rx-wide" }, h("input", { type: "checkbox", name: "skipProjected", checked: r.skipProjected, style: { width: "auto" } }), " Leave a trade alone when a loss limit is hit but I would receive a projected item (needs Rolimons)"),
       h("label", { class: "rx-wide" }, "Blocked user ids (comma separated)"), h("input", { class: "rx-wide", name: "blockedUserIds", value: r.blockedUserIds.join(", "), placeholder: "none" }),
       h("label", { class: "rx-wide" }, "Protected asset ids (never give these away)"), h("input", { class: "rx-wide", name: "protectedAssetIds", value: r.protectedAssetIds.join(", "), placeholder: "none" }));
     const saved = h("div", { class: "rx-hint", "data-saved": "1" }, msg);
     const save = h("button", { class: "rx-btn", "data-act": "save-rules", onclick: async () => {
-      const raw: Record<string, string> = {};
-      form.querySelectorAll<HTMLInputElement>("input").forEach((i) => { raw[i.name] = i.value; });
+      const raw: Record<string, string | boolean> = {};
+      form.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input,select").forEach((i) => { raw[i.name] = i instanceof HTMLInputElement && i.type === "checkbox" ? i.checked : i.value; });
       auto.rules = normalizeRules(raw);
-      tabs.Inbound.rows.forEach((x) => { evalRow(x); paint(x); });
-      auto.audit = addAudit(auto.audit, tabs.Inbound.rows.filter((x) => x.dec?.decline).map((x) => auditFor(x.dec!, "dry-run", "would-decline")));
-      await persist();
-      refreshHead(tabs.Inbound);
-      renderRules("Saved. Inbound trades re-checked (no new requests).");
+      auto.evaluated = []; // new rules: every trade is judged again (RoGold clears its evaluated ids when its settings change)
+      const loaded = [...tabs.Inbound.rows, ...tabs.Outbound.rows];
+      loaded.forEach((x) => { evalRow(x); paint(x); });
+      await recordJudged(loaded);
+      refreshHead(tabs.Inbound); refreshHead(tabs.Outbound);
+      renderRules("Saved. Loaded trades re-checked (no new requests).");
     } }, "Save rules");
-    const clear = h("button", { class: "rx-btn rx-sec", onclick: async () => { auto.audit = []; await persist(); renderRules(); } }, "Clear log");
-    const log = auto.audit.slice(0, 50).map((e) => h("div", { class: "rx-log", "data-audit": String(e.tradeId) },
-      h("b", null, e.mode === "dry-run" ? "[Dry-run] " : "[Live] "),
-      `${e.outcome === "would-decline" ? "Would decline" : e.outcome === "declined" ? "Declined" : "Decline failed"} #${e.tradeId} from ${e.userName || "?"}: ${e.reasons.join("; ")} `,
-      h("span", { class: "rx-hint" }, new Date(e.at).toLocaleString())));
+    // RoGold's log has a two-step clear ("Clear log", then "Confirm clear").
+    const clear = h("button", { class: "rx-btn rx-sec", "data-act": "clear-log", onclick: () => {
+      const yes = h("button", { class: "rx-btn rx-danger", "data-act": "confirm-clear-log", onclick: async () => { auto.audit = []; auto.evaluated = []; await persist(); renderRules(); } }, "Confirm clear");
+      const no = h("button", { class: "rx-btn rx-sec", onclick: () => renderRules() }, "Cancel");
+      clear.replaceWith(yes, no);
+    } }, "Clear log");
+    const LABEL: Record<string, string> = { "would-decline": "Would decline", "would-cancel": "Would cancel", declined: "Declined", cancelled: "Cancelled", "skipped-projected": "Skipped (projected)", blocked: "Blocked" };
+    const log = auto.audit.slice(0, 50).map((e) => {
+      const out = e.direction === "outbound", at = new Date(e.at).getTime();
+      const label = e.outcome === "failed" ? (out ? "Cancel failed" : "Decline failed") : LABEL[e.outcome] ?? e.outcome;
+      return h("div", { class: "rx-log", "data-audit": String(e.tradeId), "data-outcome": e.outcome },
+        h("b", null, e.mode === "dry-run" ? "[Dry-run] " : "[Live] "),
+        `${label} `, h("a", { href: "/trades", target: "_blank", rel: "noopener", style: { color: "var(--rx-link)" } }, `#${e.tradeId}`),
+        ` ${out ? "to" : "from"} `, e.userId ? h("a", { href: `/users/${e.userId}/profile`, target: "_blank", rel: "noopener", style: { color: "var(--rx-link)" } }, e.userName || "?") : (e.userName || "?"),
+        e.delta != null ? ` · ${sign(e.delta)}${e.percent != null ? ` (${e.percent > 0 ? "+" : ""}${e.percent.toFixed(1)}%)` : ""}` : "",
+        `: ${e.reasons.join("; ")} `,
+        e.error ? h("div", { class: "rx-would", "data-audit-error": "1" }, e.error) : null,
+        h("span", { class: "rx-hint", title: new Date(e.at).toLocaleString() }, Number.isNaN(at) ? "" : timeAgo(at)));
+    });
     rulesPane.replaceChildren(
       h("div", { class: "rx-hint" }, liveOn ? "Live declines are allowed, but only after you confirm a listed batch on the Inbound tab." : "Dry run: trades that break a rule are flagged and logged, never declined."),
       form, save, saved,
@@ -549,7 +651,7 @@ async function openPanel(panel: HTMLElement, band: number, rulesOn: boolean, liv
 loadSettings().then((s) => {
   if (!s["trades.insights"]) return;
   injectStyle("roxtra-trades", CSS);
-  CFG = { filter: !!s["trades.filter"], risk: !!s["trades.risk"], pills: !!s["trades.pills"], completedDate: !!s["trades.completedDate"], recentItems: !!s["trades.recentItems"], rolimons: !!s["trades.rolimons"], basis: parseBasis(s["trades.valueBasis"]) };
+  CFG = { filter: !!s["trades.filter"], risk: !!s["trades.risk"], pills: !!s["trades.pills"], completedDate: !!s["trades.completedDate"], recentItems: !!s["trades.recentItems"], rolimons: !!s["trades.rolimons"], basis: parseBasis(s["trades.valueBasis"]), blockUser: !!s["trades.blockUser"] };
   const band = Number(s["trades.fairBand"]);
   const rulesOn = !!s["trades.rules"], liveOn = rulesOn && !!s["trades.live"];
   const root = h("div", { id: "rx-trades" });

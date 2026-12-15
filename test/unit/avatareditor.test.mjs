@@ -180,4 +180,61 @@ assert.ok(ch.find((g) => g.group === "Accessories").types.some((t) => t.id === 8
 assert.equal(ch.flatMap((g) => g.types).some((t) => t.id === 61), false, "emotes (maxNumber 0) are not offered");
 assert.ok(m.typeChoices(null).length > 3, "fallback list when the live rules are not loaded");
 
+// ── configurable caps (Studio: wear MANY accessories) ──
+assert.equal(m.clampCap(5), 5); assert.equal(m.clampCap(0), 1, "below min -> 1"); assert.equal(m.clampCap(999), 64, "above max -> 64"); assert.equal(m.clampCap("abc"), 20, "junk -> generous default"); assert.equal(m.clampCap(3.9), 3, "floored");
+assert.deepEqual(m.capsFrom(12), { accessories: 12, layered: 12 }); assert.deepEqual(m.capsFrom("x"), { accessories: 20, layered: 20 });
+assert.equal(m.DEFAULT_CAPS.accessories, m.MAX_ACCESSORIES); assert.equal(m.EDITOR_ACCESSORY_CAP, 10);
+assert.match(m.buildPlan(accs(3), [A(500, 42, "x")], new Set(), RULES, { accessories: 3, layered: 3 }).errors[0], /accessory limit reached \(3\)/, "error text shows the configured cap, not a hard-coded 10");
+assert.equal(m.buildPlan(accs(3), [A(500, 42)], new Set(), RULES, { accessories: 3, layered: 3 }).added.length, 0, "cap 3, 3 worn: the 4th is refused");
+assert.equal(m.buildPlan(accs(12), [A(500, 42, "x")], new Set(), RULES, { accessories: 20, layered: 20 }).errors.length, 0, "cap 20: a 13th accessory fits (this is the whole point)");
+assert.equal(m.buildPlan(accs(10), [A(500, 42)], new Set(), RULES).errors.length, 1, "omitting caps keeps the default 10 (11th refused) — guards against a cap regression");
+
+// ── lookToV2 (render-ready avatar for the live 3D preview) ──
+const L2 = { type: "R6", assets: [A(1, 8, "hat", { currentVersionId: 9, meta: { order: 1 } }), A(2, 11, "shirt")], colors: HEX, scales: SC };
+const v2 = m.lookToV2(L2);
+assert.equal(v2.playerAvatarType, "R6"); assert.deepEqual(v2.bodyColor3s, HEX); assert.deepEqual(v2.scales, SC);
+assert.deepEqual(v2.assets[0], { id: 1, assetType: { id: 8, name: "T8" }, currentVersionId: 9, meta: { order: 1 } });
+assert.deepEqual(v2.assets[1], { id: 2, assetType: { id: 11, name: "T11" } }, "no currentVersionId / no meta -> those keys omitted");
+assert.deepEqual(m.lookToV2({ type: null, assets: [], colors: null, scales: null }), { playerAvatarType: "R15", scales: {}, bodyColor3s: {}, assets: [] }, "null type -> R15; null colours/scales -> empty objects");
+
+// ── shareable look code: encode/decode round-trip + failing-case guards ──
+const codeLook = { type: "R6", assets: [A(123, 8), A(456, 41)], colors: HEX, scales: SC };
+const code = m.encodeLook(codeLook);
+assert.ok(code.startsWith("RXA1~"), code);
+const back = m.decodeLook(code);
+assert.equal(back.type, "R6");
+assert.deepEqual(back.assets.map((a) => [a.id, a.assetType.id]), [[123, 8], [456, 41]]);
+assert.deepEqual(back.colors, HEX);
+for (const k of Object.keys(SC)) assert.ok(Math.abs(back.scales[k] - SC[k]) < 1e-6, `scale ${k} round-trips`);
+assert.equal(m.encodeLook(back), code, "decode then re-encode is stable");
+assert.equal(back.assets[0].name, "#123", "names are not stored; a decoded item is a #id placeholder");
+assert.equal(back.assets[1].assetType.name, "Hair Accessory", "type id resolves to a name via the fallback table");
+const back2 = m.decodeLook(m.encodeLook({ type: "R15", assets: [A(7, 8)], colors: null, scales: null }));
+assert.equal(back2.type, "R15"); assert.equal(back2.colors, null); assert.equal(back2.scales, null);
+const b64 = (o) => "RXA1~" + Buffer.from(JSON.stringify(o)).toString("base64url");
+for (const bad of ["", "nope", "RXA1~", "RXA1~!!!", b64("not json but quoted") + "~", b64({ v: 2, a: [] }), b64({ v: 1 }), b64({ v: 1, a: "x" })])
+  assert.equal(m.decodeLook(bad), null, "malformed look code must return null, never throw: " + bad);
+assert.equal(m.decodeLook("RXA1~" + Buffer.from("not json").toString("base64url")), null, "bad JSON -> null");
+const weird = m.decodeLook(b64({ v: 1, t: 0, a: [[5, 8], [5, 8], [-1, 8], ["x", 8]], c: ["zzz", "111111", "222222", "333333", "444444", "555555"], s: null }));
+assert.deepEqual(weird.assets.map((a) => a.id), [5], "duplicate, negative and non-numeric ids dropped");
+assert.equal(weird.colors, null, "one bad hex in the array -> colours dropped entirely, never half a set");
+
+// ── copy helpers ──
+assert.equal(m.assetIdsText({ assets: [A(1, 8), A(2, 11)] }), "1, 2");
+assert.equal(m.itemListText({ assets: [A(9, 8, "Cool Hat")] }), "Cool Hat (T8) #9");
+assert.equal(m.assetIdsText({ assets: [] }), "");
+
+// ── outfit roller (RoGold-derived per-slot roll with locks + no-dup-across-slots) ──
+const slot = (tid, ids) => ({ typeId: tid, typeName: "T" + tid, pool: ids.map((id) => A(id, tid)) });
+const rollSlotsA = [slot(8, [11, 12, 13]), slot(42, [21, 22]), slot(11, [31])];
+assert.deepEqual(m.rollSlots(rollSlotsA, new Map(), () => 0).map((a) => a.id), [11, 21, 31], "rng->0 picks the first item of each slot");
+assert.deepEqual(m.rollSlots([slot(8, [5, 6]), slot(42, [5, 7])], new Map(), () => 0).map((a) => a.id), [5, 7], "id 5 used by slot 8 -> slot 42 picks 7, never a duplicate");
+const rl = m.rollSlots(rollSlotsA, new Map([[8, A(99, 8, "locked")]]), () => 0);
+assert.equal(rl.find((a) => a.assetType.id === 8).id, 99, "a locked slot keeps its winner whatever the rng");
+assert.equal(rl.find((a) => a.assetType.id === 42).id, 21, "unlocked slots still roll");
+assert.equal(m.rollSlots([slot(8, [])], new Map(), () => 0).length, 0, "an empty pool is skipped");
+assert.deepEqual(m.rollSlots([slot(8, [1, 2, 3])], new Map(), () => 0.999).map((a) => a.id), [3], "rng near 1 clamps to the last index (no out-of-range)");
+const rollCur = [A(100, 8, "oldhat"), A(200, 11, "oldshirt"), A(300, 46, "cape")];
+assert.deepEqual(m.applyRoll(rollCur, rollSlotsA, [A(11, 8), A(31, 11)]).map((a) => a.id).sort((a, b) => a - b), [11, 31, 300], "applyRoll replaces the rolled slot types (8,11) and keeps the rest (back accessory 46)");
+
 console.log("avatareditor: all assertions passed");

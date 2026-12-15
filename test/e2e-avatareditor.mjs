@@ -4,10 +4,13 @@
 // Phase C: logged-out / failing avatar API shows a message. Anything not stubbed is aborted and fails the run (nothing reaches Roblox).
 import { chromium } from "playwright";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
+import { makeAvatarFixture } from "./fixtures/avatar3d/fixture.mjs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
+const FX = makeAvatarFixture(); // synthetic but realistic 3D-thumbnail fixture (OBJ/MTL/textures) for the live preview
+// swiftshader gives headless Chromium a WebGL context so the live 3D preview actually draws (same as e2e-view3d.mjs)
 const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "rx-av-")), { channel: "chromium", headless: true, viewport: { width: 1100, height: 1000 },
-  args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
+  args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${ok ? "" : x}`); };
 const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token", "access-control-allow-methods": "GET,POST,PATCH,OPTIONS", "access-control-expose-headers": "x-csrf-token" };
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
@@ -46,8 +49,10 @@ const INV = { // avatar-inventory pages per asset type
 const PAGE1 = [1, 2, 3], PAGE2 = [4];
 
 const writes = []; // every request to a state-changing endpoint, challenges included
-let csrfChallenges = 0, redraws = 0;
-const reads = { avatar: 0, details: [], outfitThumbs: [], inventory: [], outfitLists: 0, catalog: 0, resale: [] };
+let csrfChallenges = 0, redraws = 0, renderCsrf = 0;
+const reads = { avatar: 0, details: [], outfitThumbs: [], inventory: [], outfitLists: 0, catalog: 0, resale: [], render: [] };
+const CDN_FILES = { mockjson: ["application/json", JSON.stringify(FX.manifest)], [FX.manifest.obj]: ["text/plain", FX.obj], [FX.manifest.mtl]: ["text/plain", FX.mtl], ...Object.fromEntries(Object.entries(FX.textures).map(([k, b]) => [k, ["image/png", b]])) };
+const distinctRenders = () => new Set(reads.render).size; // one entry per csrf'd POST; two per definition (Pending, Completed)
 let wearMode = "ok"; // "ok" | "invalid" -> set-wearing-assets answers with invalidAssetIds
 const leaks = []; const errs = [];
 
@@ -61,6 +66,19 @@ const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 
 async function setup(page) {
   await page.route(/^https:\/\/(?!www\.)[a-z0-9-]+\.(roblox|rbxcdn)\.com\//, (r) => { leaks.push(r.request().url()); r.abort(); });
+  // 3D live preview: the render route (CSRF handshake, Pending->Completed) and the CDN model/textures (the fixture)
+  await page.route("https://avatar.roblox.com/v1/avatar/render", (r) => {
+    const req = r.request();
+    if (req.method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors });
+    if (!req.headers()["x-csrf-token"]) { renderCsrf++; return json(r, { errors: [{ code: 0, message: "Token Validation Failed" }] }, 403, { "x-csrf-token": "tok-render" }); }
+    const key = JSON.stringify(req.postDataJSON()); const seen = reads.render.filter((b) => b === key).length; reads.render.push(key);
+    json(r, seen === 0 ? { targetId: 0, state: "Pending" } : { targetId: 0, state: "Completed", imageUrl: "https://t1.rbxcdn.com/mockjson", version: "1" });
+  });
+  await page.route("https://*.rbxcdn.com/*", (r) => {
+    const k = new URL(r.request().url()).pathname.slice(1); const hit = CDN_FILES[k];
+    if (!hit) return r.fulfill({ status: 404, body: "" });
+    r.fulfill({ status: 200, headers: { "access-control-allow-origin": "*", "content-type": hit[0] }, body: hit[1] });
+  });
   await page.route("https://t0.rbxcdn.com/mock.png", (r) => r.fulfill({ status: 200, contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: png }));
   await page.route("https://www.roblox.com/my/avatar**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: PAGE_HTML }));
   await page.route("https://users.roblox.com/v1/users/authenticated", (r) => json(r, { id: 10, name: "me" }));
@@ -124,7 +142,7 @@ try {
 
   // ── Phase A: defaults (read-only) ─────────────────────────────────────────
   await open(page);
-  check("A: nothing is requested before the button is clicked", reads.avatar === 0 && reads.catalog === 0 && reads.outfitLists === 0 && writes.length === 0);
+  check("A: nothing is requested before the button is clicked", reads.avatar === 0 && reads.catalog === 0 && reads.outfitLists === 0 && reads.render.length === 0 && writes.length === 0);
   check("A: native editor card is untouched (no Roxtra price added)", (await page.$$eval(".item-card-container", (e) => e.map((x) => x.innerText.trim()))).join("|") === "Native Card");
   await openPanel(page); await settle(page, 900);
   const chips = await txt(page, "#rx-av .rx-chips");
@@ -140,6 +158,30 @@ try {
   check("A: only the three read-only tabs exist", (await page.$$eval("#rx-av .rx-tab", (e) => e.map((x) => x.dataset.tab))).join() === "summary,outfits,items");
   check("A: native editor was not redrawn", (await page.evaluate(() => window.__redraws ?? 0)) === 0);
   await page.screenshot({ path: path.join(OUT, "avatared-summary.png") });
+
+  // ── Avatar Studio: live 3D preview + copy tools + shareable look code (read-only) ──
+  await page.waitForSelector("#rx-av [data-rx=preview] canvas[data-frames]", { timeout: 20000 });
+  check("A studio: 'Preview only' banner shown by default", (await page.$("#rx-av [data-rx=previewonly]")) !== null);
+  check("A studio: current avatar rendered once via the 3D route (one definition, 2 polls, no writes; CSRF token reused from the shared session)", distinctRenders() === 1 && reads.render.length === 2 && writes.length === 0, `defs=${distinctRenders()} posts=${reads.render.length} csrf=${renderCsrf}`);
+  const rb0 = JSON.parse(reads.render[0]);
+  check("A studio: render body = 3d config, the 6 worn items, hex body colours", rb0.thumbnailConfig.thumbnailType === "3d" && rb0.avatarDefinition.assets.map((a) => a.id).sort((a, b) => a - b).join() === "101,102,103,104,105,106" && rb0.avatarDefinition.bodyColors.headColor === "#F8F8F8", JSON.stringify(rb0.avatarDefinition.bodyColors));
+  check("A studio: canvas drew the fixture's triangles", (await page.$eval("#rx-av [data-rx=preview] canvas", (c) => Number(c.dataset.tris))) === FX.tris);
+  await page.screenshot({ path: path.join(OUT, "avatared-studio-preview.png") });
+  await page.click("#rx-av [data-rx=copy-ids]"); await settle(page, 120);
+  check("A studio: Copy asset ids = the worn ids", (await page.getAttribute("#rx-av [data-rx=copy-ids]", "data-copy")) === "101, 102, 103, 104, 105, 106");
+  await page.click("#rx-av [data-rx=copy-list]"); await settle(page, 120);
+  check("A studio: Copy item list has names and ids", /Cool Cap \(Hat\) #101/.test(await page.getAttribute("#rx-av [data-rx=copy-list]", "data-copy") ?? ""));
+  check("A studio: a look code is offered for the current look", (await page.$eval("#rx-av [data-rx=lookcode-out]", (e) => e.value)).startsWith("RXA1~"));
+  await page.fill("#rx-av [data-rx=lookcode-in]", "not-a-code"); await page.click("#rx-av [data-rx=lookcode-import]");
+  check("A studio: a bad look code is refused, no import banner", /not a valid/i.test(await txt(page, "#rx-av [data-rx=lookcode-status]")) && (await page.$("#rx-av [data-rx=import-banner]")) === null);
+  const importCode = "RXA1~" + Buffer.from(JSON.stringify({ v: 1, t: 0, a: [[201, 8], [202, 8]], c: null, s: null })).toString("base64url");
+  const wBeforeImport = writes.length;
+  await page.fill("#rx-av [data-rx=lookcode-in]", importCode); await page.click("#rx-av [data-rx=lookcode-import]");
+  await page.waitForSelector("#rx-av [data-rx=import-banner]"); await settle(page, 1600);
+  check("A studio: importing a look code PREVIEWS it (banner, 2 items, ids) and writes NOTHING", /2 items/.test(await txt(page, "#rx-av [data-rx=import-banner]")) && /201, 202/.test(await txt(page, "#rx-av [data-rx=import-banner]")) && writes.length === wBeforeImport);
+  check("A studio: importing a different look built a 2nd render definition", distinctRenders() === 2, `defs=${distinctRenders()}`);
+  await page.click("#rx-av [data-rx=lookcode-back]"); await settle(page, 1000);
+  check("A studio: 'Show my avatar' returns from cache (no 3rd render definition)", distinctRenders() === 2, `defs=${distinctRenders()}`);
 
   await tab(page, "outfits"); await page.waitForSelector("#rx-av [data-outfit]"); await settle(page);
   check("A outfits: 3 listed, one batched thumbnail request", (await page.$$("#rx-av [data-outfit]")).length === 3 && reads.outfitThumbs.length === 1 && reads.outfitThumbs[0].join() === "1,2,3", JSON.stringify(reads.outfitThumbs));
@@ -188,7 +230,7 @@ try {
   // ── Phase B: all state-changing settings ON ────────────────────────────────
   await setSettings({ "avatar.wearOutfit": true, "avatar.multiEquip": true, "avatar.saveOutfit": true, "avatar.bodyAdvanced": true });
   await open(page); await openPanel(page); await settle(page, 700);
-  check("B: extra tabs Wear plan and Body exist", (await page.$$eval("#rx-av .rx-tab", (e) => e.map((x) => x.dataset.tab))).join() === "summary,outfits,items,plan,body");
+  check("B: extra tabs Wear plan, Roller and Body exist", (await page.$$eval("#rx-av .rx-tab", (e) => e.map((x) => x.dataset.tab))).join() === "summary,outfits,items,plan,roller,body");
   await tab(page, "outfits"); await page.waitForSelector("#rx-av [data-outfit]");
   check("B: Wear / Replace / Save buttons present", (await page.$$("#rx-av [data-rx=outfit-wear]")).length === 3 && (await page.$$("#rx-av [data-rx=outfit-replace]")).length === 3 && (await page.$$("#rx-av [data-rx=outfit-save]")).length === 1);
 
@@ -242,9 +284,17 @@ try {
   await page.click("[data-item='401'] [data-rx=plan-add]"); await page.click("[data-item='402'] [data-rx=plan-add]");
   await page.selectOption("#rx-av [data-rx=item-category]", "41"); await page.waitForSelector("[data-item='501']"); await page.selectOption("#rx-av [data-rx=item-type]", "41");
   await page.click("[data-item='501'] [data-rx=plan-add]");
-  await tab(page, "plan"); await settle(page, 300);
+  await tab(page, "plan"); await page.waitForSelector("[data-pane=plan] [data-rx=preview] canvas[data-frames]", { timeout: 20000 }); await settle(page, 300);
   const beforePlan = realWrites();
-  check("B4 plan: counts, two Waist accessories flagged as beyond the editor's rule", /Accessories 2\+3|Accessories 5\/10/.test(await txt(page, "[data-rx=limit-acc]")) && /Waist Accessory 2 \(editor 1\)/.test(await txt(page, "[data-rx=beyond]")), await txt(page, "[data-pane=plan]"));
+  check("B4 plan: counts against the configurable cap (default 20), two Waist accessories flagged beyond the editor's per-type rule", /Accessories 5\/20/.test(await txt(page, "[data-rx=limit-acc]")) && /Waist Accessory 2 \(editor 1\)/.test(await txt(page, "[data-rx=beyond]")), await txt(page, "[data-pane=plan]"));
+  // live 3D draft preview: SIX rapid edits in one tick must collapse (debounce) to far fewer renders than edits — never one render per edit
+  const rBefore = distinctRenders();
+  await page.evaluate(() => { for (const id of ["102", "103", "102", "103", "102", "103"]) { const cb = document.querySelector(`[data-rx=plan-remove][data-asset='${id}']`); cb.checked = !cb.checked; cb.dispatchEvent(new Event("change", { bubbles: true })); } });
+  await settle(page, 1800);
+  check("B4 plan: a live draft preview exists and 6 rapid edits coalesce to <=2 renders (debounced, never one-per-edit)", (await page.$("[data-pane=plan] [data-rx=preview] canvas")) !== null && distinctRenders() - rBefore <= 2, `renders +${distinctRenders() - rBefore} for 6 edits`);
+  // 6 toggles (102,103 x3 each) leaves both removed; restore them so the review below sees 102,103,104 worn
+  await page.evaluate(() => { for (const id of ["102", "103"]) { const cb = document.querySelector(`[data-rx=plan-remove][data-asset='${id}']`); if (cb.checked) { cb.checked = false; cb.dispatchEvent(new Event("change", { bubbles: true })); } } });
+  await settle(page, 400);
   await page.check("[data-rx=plan-remove][data-asset='104']"); await settle(page, 200);
   await page.screenshot({ path: path.join(OUT, "avatared-plan.png") });
   await page.click("#rx-av [data-rx=plan-review]"); await page.waitForSelector("#rx-av [data-rx=confirm]");
@@ -257,8 +307,9 @@ try {
   check("B4 plan: hair got the required layer order 13, version 1; others have no meta", pw.body.assets.find((a) => a.id === 501).meta.order === 13 && pw.body.assets.find((a) => a.id === 501).meta.version === 1 && !pw.body.assets.find((a) => a.id === 102).meta, JSON.stringify(pw.body));
   check("B4 plan: plan cleared after a successful apply", (await page.$$("[data-rx=plan-add-row]")).length === 0);
 
-  // B4b plan: limit of 10 accessories skips extras; and a server refusal (invalidAssetIds) is reported
+  // B4b plan: the configurable cap is enforced (set it to 10 here) — 10 worn + 1 more is skipped; a server refusal (invalidAssetIds) is reported
   await page.click("#rx-av [data-rx=confirm-no]").catch(() => undefined);
+  await setSettings({ "avatar.accessoryCap": 10 });
   AV.assets = Array.from({ length: 10 }, (_, i) => asset(700 + i, 8, "Hat", "H" + i));
   await open(page); await openPanel(page); await settle(page, 500); await tab(page, "items");
   await page.selectOption("#rx-av [data-rx=item-category]", "8"); await page.waitForSelector("[data-item='201'] [data-rx=plan-add]"); await page.click("[data-item='201'] [data-rx=plan-add]");
@@ -276,6 +327,14 @@ try {
   // B5 body
   AV.playerAvatarType = 3; AV.assets = [asset(102, 42, "Face Accessory", "Round Glasses")]; AV.bodyColor3s = { ...HEX }; AV.scales = { height: 1, width: 0.9, head: 1, depth: 0.9, proportion: 0.2, bodyType: 0.1 };
   await open(page); await openPanel(page); await settle(page, 500); await tab(page, "body"); await settle(page, 300);
+  // body studio: live preview, R6/R15 toggle, scale sliders
+  await page.waitForSelector("[data-pane=body] [data-rx=preview] canvas[data-frames]", { timeout: 20000 });
+  check("B5 body: live preview + R6/R15 toggle + a slider per editable scale are present, R15 pressed", (await page.$("[data-rx=type-R6]")) !== null && (await page.getAttribute("[data-rx=type-R15]", "aria-pressed")) === "true" && (await page.$$("[data-pane=body] input[type=range]")).length >= 4);
+  const wType = realWrites();
+  await page.click("[data-rx=type-R6]"); await page.waitForSelector("#rx-av [data-rx=confirm]");
+  check("B5 body: switching to R6 opens a confirm (set-player-avatar-type) and sends nothing yet", /Switch your avatar to R6/.test(await txt(page, "#rx-av [data-rx=confirm]")) && /set-player-avatar-type/.test(await txt(page, "#rx-av [data-rx=confirm]")) && realWrites() === wType);
+  await page.click("#rx-av [data-rx=confirm-no]");
+  check("B5 body: cancelling the type switch sends nothing", realWrites() === wType);
   const beforeBody = realWrites();
   await page.fill("[data-rx=scale-height]", "1.2"); await page.click("[data-rx=scales-review]");
   check("B5 scales: out-of-range value is refused (no clamp), no card, nothing sent", /height: 1.2 is outside 0.9 to 1.05/.test(await txt(page, "[data-rx=scales-error]")) && (await page.$$("[data-rx=confirm]")).length === 0 && realWrites() === beforeBody);
@@ -301,9 +360,35 @@ try {
   await page.click("[data-rx=confirm-yes]"); await page.waitForSelector("[data-rx=step-ok]");
   check("B5 colours: 'all parts' sets all six to the hex", Object.values(lastWrites(1)[0].body).every((v) => v === "#123456") && Object.keys(lastWrites(1)[0].body).length === 6);
 
+  // ── B6 Roller (RoGold-derived): spin loaded items per slot, lock, apply — preview-only until confirm ──
+  AV.playerAvatarType = 3; AV.assets = [asset(104, 11, "Shirt", "Keep Shirt")]; AV.bodyColor3s = { ...HEX }; AV.scales = { height: 1, width: 0.9, head: 1, depth: 0.9, proportion: 0.2, bodyType: 0.1 };
+  await setSettings({ "avatar.accessoryCap": 20 });
+  await open(page); await openPanel(page); await settle(page, 500);
+  await tab(page, "items");
+  await page.selectOption("#rx-av [data-rx=item-category]", "8"); await page.waitForSelector("[data-item='201']");
+  await page.selectOption("#rx-av [data-rx=item-category]", "47"); await page.waitForSelector("[data-item='401']");
+  await tab(page, "roller"); await settle(page, 400);
+  check("B6 roller: slots built from the loaded items (Hat + Waist), nothing rolled yet", (await page.$$("[data-roll-slot]")).length === 2 && (await page.$("[data-rx=roller-empty]")) === null);
+  const rBeforeRoll = realWrites();
+  await page.click("[data-rx=roll-all]"); await page.waitForSelector("[data-pane=roller] [data-rx=preview] canvas[data-frames]", { timeout: 20000 }); await settle(page, 400);
+  const win8 = await txt(page, "[data-roll-slot='8'] [data-rx=roll-winner]");
+  check("B6 roller: Roll fills every slot with a winner and renders a 3D preview, writing nothing", win8 !== "— not rolled —" && realWrites() === rBeforeRoll, win8);
+  await page.screenshot({ path: path.join(OUT, "avatared-roller.png") });
+  await page.click("[data-roll-slot='8'] [data-rx=roll-lock]"); await settle(page, 150);
+  let lockedHeld = true;
+  for (let i = 0; i < 4; i++) { await page.click("[data-rx=roll-all]"); await settle(page, 120); if ((await txt(page, "[data-roll-slot='8'] [data-rx=roll-winner]")) !== win8) lockedHeld = false; }
+  check("B6 roller: a locked slot keeps its winner across rerolls", lockedHeld && (await txt(page, "[data-roll-slot='8'] [data-rx=roll-winner]")) === win8, win8);
+  const rBeforeApply = realWrites();
+  await page.click("[data-rx=roll-apply]"); await page.waitForSelector("#rx-av [data-rx=confirm]");
+  check("B6 roller: Apply opens a confirm and sends nothing before it", realWrites() === rBeforeApply && /Wear this rolled look/.test(await txt(page, "#rx-av [data-rx=confirm]")));
+  await page.click("#rx-av [data-rx=confirm-yes]"); await page.waitForSelector("#rx-av [data-rx=step-ok]"); await settle(page, 500);
+  const rw = lastWrites(1)[0]; await page.click("#rx-av [data-rx=confirm-no]");
+  const rwIds = rw.body.assets.map((a) => a.id);
+  check("B6 roller: exactly ONE set-wearing-assets, keeps the non-slot shirt (104) and both rolled slot winners", rw.url === "/v2/avatar/set-wearing-assets" && rwIds.includes(104) && rwIds.length === 3 && realWrites() === rBeforeApply + 1, JSON.stringify(rwIds));
+
   // every write we saw was one of the six allowed endpoints
   check("B: every state-changing request went to the six whitelisted endpoints", writes.every((w) => /^\/(v2\/avatar\/set-wearing-assets|v2\/avatar\/set-body-colors|v1\/avatar\/set-scales|v1\/avatar\/set-player-avatar-type|v3\/outfits\/create|v3\/outfits\/\d+)$/.test(w.url)));
-  check("B: total confirmed writes = 4 (wear) + 1 (save) + 1 (replace) + 1 (plan) + 1 (swap, answered invalid) + 1 (scales) + 2 (colours) = 11", realWrites() === 11, String(realWrites()));
+  check("B: total confirmed writes = 4 (wear) + 1 (save) + 1 (replace) + 1 (plan) + 1 (swap) + 1 (scales) + 2 (colours) + 1 (roller) = 12", realWrites() === 12, String(realWrites()));
 
   // ── Phase C: logged out ────────────────────────────────────────────────────
   AV.__fail = true; const wbefore = writes.length;

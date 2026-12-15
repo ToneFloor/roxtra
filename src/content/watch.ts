@@ -11,10 +11,10 @@ const type: ItemType = m?.[1] === "bundles" ? "Bundle" : "Asset";
 const BOX = "rx-watch";
 
 const CSS = `
-#rx-watch{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0;font-size:13px;color:var(--color-content-default,inherit)}
-#rx-watch button{cursor:pointer;font:600 13px system-ui,sans-serif;color:inherit;background:var(--color-surface-200,#fff);border:1px solid var(--color-common-heavy-divider,rgba(128,128,128,.4));border-radius:8px;padding:5px 12px}
-#rx-watch button.rx-on{background:var(--color-selection-start,#335fff);border-color:transparent;color:#fff}
-#rx-watch input{width:96px;font:inherit;color:inherit;background:var(--color-surface-200,#fff);border:1px solid var(--color-common-heavy-divider,rgba(128,128,128,.4));border-radius:6px;padding:4px 6px}
+#rx-watch{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0;font-size:13px;color:var(--rx-text)}
+#rx-watch button{cursor:pointer;font:600 13px var(--rx-font);color:inherit;background:var(--rx-surface-2);border:1px solid var(--rx-line-strong);border-radius:var(--rx-r2);padding:5px 12px}
+#rx-watch button.rx-on{background:var(--rx-primary);border-color:transparent;color:var(--rx-on-primary)}
+#rx-watch input{width:96px;font:inherit;color:inherit;background:var(--rx-surface-2);border:1px solid var(--rx-line-strong);border-radius:var(--rx-r1);padding:4px 6px}
 #rx-watch .rx-note{opacity:.7}
 `;
 

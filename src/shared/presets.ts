@@ -19,7 +19,7 @@ export const PRESET_INFO: Record<PresetName, { title: string; blurb: string }> =
 /** Switches that the Recommended preset turns on in addition to every switch's normal default. */
 const RECOMMENDED_EXTRA_ON = ["ui.hideUpsells"];
 /** Switches Minimal keeps on (their sub-options keep their normal default). */
-const MINIMAL_ON = ["peek.enabled", "search.enabled", "ui.hideAds", "perf.skipOffscreen"];
+const MINIMAL_ON = ["peek.enabled", "search.enabled", "ui.hideAds", "perf.skipOffscreen", "settings.inRoblox"];
 
 const byId = (opts: Opt[]) => new Map(opts.map((o) => [o.id, o]));
 

@@ -1,4 +1,5 @@
 // Adapted from RoValra (GPL-3.0) content/features/avatar/{advancedTab,filters,bodyColors}.js and features/games/actions/quickOutfits.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
+// Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-deferred/chunk-118.js (outfit-roller UI model: per-slot winner/lock/reroll, ~6952/8190-8274). Only the Roller tab here; it wears only through the existing whitelisted set-wearing-assets confirm.
 // "Roxtra avatar tools" panel on /my/avatar. Self-contained: it does not read or change Roblox's editor grid or its item cards
 // (Roblox Plus prices on those cards are another bundle, plus.ts). The only touch on the page is an optional click on the editor's own
 // "redraw avatar" button after a confirmed change, so the preview matches.
@@ -11,69 +12,113 @@ import { h, injectStyle } from "../shared/dom";
 import { ApiError, getAuthedUserId, getCatalogDetails, getResaleData, rbx, thumb, type CatalogItem } from "../shared/api";
 import { AVATAR_CSS, groupAssets, itemTile } from "../shared/avatarView";
 import { classify } from "../shared/outfitMath";
+import { renderBody, definitionKey, plainNote, type RenderBody } from "../shared/avatar3d";
+import { mountLazy, asAvatar3dError, type ViewerHandle } from "../shared/view3dLoader";
 import {
-  AVATAR_URL, COLOR_KEYS, COLOR_LABEL, EDITABLE_SCALES, FALLBACK_SCALE_RULES, MAX_ACCESSORIES, MAX_LAYERED, RULES_URL, SCALE_KEYS,
-  assertAllowedStep, autoLoadAllowed, buildPlan, checkOutfitName, colorsStep, costOf, createOutfitStep, describeDiff, diffLooks, errorText, filterItems,
-  inventoryUrl, limitedValue, lookFromAvatar, lookFromOutfit, nameOfHex, outfitDetailsUrl, outfitsUrl, overwriteOutfitStep, parseColor,
-  parseWearResult, scalesStep, typeChoices, validateScales, wearOutfitSteps, wearStep,
-  type Colors, type Cost, type Diff, type Look, type OwnedItem, type Rules, type Scales, type Step, type WAsset,
+  AVATAR_URL, COLOR_KEYS, COLOR_LABEL, EDITABLE_SCALES, EDITOR_ACCESSORY_CAP, FALLBACK_SCALE_RULES, MAX_LAYERED, RULES_URL, SCALE_KEYS,
+  assertAllowedStep, assetIdsText, autoLoadAllowed, buildPlan, capsFrom, checkOutfitName, colorsStep, costOf, createOutfitStep, decodeLook, describeDiff,
+  diffLooks, encodeLook, errorText, filterItems, inventoryUrl, itemListText, limitedValue, lookFromAvatar, lookFromOutfit, lookToV2, nameOfHex,
+  outfitDetailsUrl, outfitsUrl, overwriteOutfitStep, parseColor, parseWearResult, rollSlots, applyRoll, scalesStep, typeChoices, typeStep, validateScales,
+  wearOutfitSteps, wearStep, type Caps, type Colors, type Cost, type Diff, type Look, type OwnedItem, type RollSlot, type Rules, type Scales, type Step, type WAsset,
 } from "../shared/avatareditor";
 
 const CSS = `
-#rx-av{position:fixed;right:16px;bottom:16px;z-index:9999;font:13px system-ui,sans-serif;color:var(--color-content-default,#333)}
-#rx-av .rx-pill{cursor:pointer;font-weight:700;padding:9px 16px;border-radius:99px;border:0;background:var(--color-selection-start,#335fff);color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.25)}
-#rx-av .rx-panel{width:min(660px,calc(100vw - 32px));max-height:82vh;overflow:auto;border-radius:var(--rx-radius,12px);background:var(--color-surface-100,#f5f5f7);box-shadow:0 8px 30px rgba(0,0,0,.35);padding:12px}
-#rx-av h3{margin:0 0 8px;font-size:16px;display:flex;align-items:center;gap:8px;color:var(--color-content-emphasis,inherit)}
+#rx-av{position:fixed;right:16px;bottom:16px;z-index:9999;font:13px var(--rx-font);color:var(--rx-text)}
+#rx-av .rx-pill{cursor:pointer;font-weight:700;padding:9px 16px;border-radius:99px;border:0;background:var(--rx-primary);color:var(--rx-on-primary);box-shadow:var(--rx-shadow-2)}
+#rx-av .rx-panel{width:min(660px,calc(100vw - 32px));max-height:82vh;overflow:auto;border-radius:var(--rx-r3);background:var(--rx-surface-1);box-shadow:var(--rx-shadow-2);padding:12px;border:1px solid var(--rx-line);transform-origin:100% 100%;animation:rx-pop-in var(--rx-dur-2) var(--rx-ease) both}
+#rx-av h3{margin:0 0 8px;font-size:16px;display:flex;align-items:center;gap:8px;color:var(--rx-text-strong)}
 #rx-av h4{margin:12px 0 6px;font-size:13px}
 #rx-av .rx-x{margin-left:auto;cursor:pointer;border:0;background:none;color:inherit;font-size:18px}
-#rx-av .rx-tabs{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px;border-bottom:1px solid var(--color-common-divider,rgba(128,128,128,.25))}
+#rx-av .rx-tabs{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px;border-bottom:1px solid var(--rx-line)}
 #rx-av .rx-tab{cursor:pointer;border:0;background:none;color:inherit;padding:6px 10px;font:inherit;font-weight:600;opacity:.65;border-bottom:2px solid transparent}
-#rx-av .rx-tab.rx-on{opacity:1;border-bottom-color:var(--color-selection-start,#335fff)}
-#rx-av .rx-sum{padding:8px 10px;margin-bottom:6px;border-radius:8px;background:var(--color-surface-200,rgba(128,128,128,.12));line-height:1.55}
+#rx-av .rx-tab.rx-on{opacity:1;border-bottom-color:var(--rx-emph)}
+#rx-av .rx-sum{padding:8px 10px;margin-bottom:6px;border-radius:var(--rx-r2);background:var(--rx-surface-2);line-height:1.55}
 #rx-av .rx-chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
 #rx-av .rx-hint{font-size:12px;opacity:.7;margin:4px 0}
-#rx-av .rx-btn{cursor:pointer;border:0;border-radius:8px;padding:6px 11px;font:inherit;font-weight:700;background:var(--color-selection-start,#335fff);color:#fff;margin:3px 6px 3px 0}
-#rx-av .rx-btn.rx-sec{background:var(--color-surface-300,rgba(128,128,128,.25));color:inherit}
-#rx-av .rx-btn.rx-danger{background:#d6453d}
+#rx-av .rx-btn{cursor:pointer;border:0;border-radius:var(--rx-r2);padding:6px 11px;font:inherit;font-weight:700;background:var(--rx-primary);color:var(--rx-on-primary);margin:3px 6px 3px 0}
+#rx-av .rx-btn.rx-sec{background:var(--rx-surface-3);color:inherit}
+#rx-av .rx-btn.rx-danger{background:var(--rx-neg)}
 #rx-av .rx-btn[disabled]{opacity:.5;cursor:default}
-#rx-av input,#rx-av select{box-sizing:border-box;padding:5px 7px;border-radius:6px;border:1px solid var(--color-common-divider,rgba(128,128,128,.4));background:var(--color-surface-0,#fff);color:inherit;font:inherit;min-width:0}
+#rx-av input,#rx-av select{box-sizing:border-box;padding:5px 7px;border-radius:var(--rx-r1);border:1px solid var(--rx-line);background:var(--rx-surface-0);color:inherit;font:inherit;min-width:0}
 #rx-av .rx-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0}
 #rx-av .rx-row input[type=search],#rx-av .rx-row input[type=text]{flex:1 1 140px}
-#rx-av .rx-outfit{display:flex;gap:10px;align-items:flex-start;border-top:1px solid var(--color-common-divider,rgba(128,128,128,.25));padding:8px 0}
-#rx-av .rx-outfit img,#rx-av .rx-outfit .rx-ph{width:64px;height:64px;border-radius:8px;flex:none;background:var(--color-surface-300,rgba(128,128,128,.25))}
+#rx-av .rx-outfit{display:flex;gap:10px;align-items:flex-start;border-top:1px solid var(--rx-line);padding:8px 0}
+#rx-av .rx-outfit img,#rx-av .rx-outfit .rx-ph{width:64px;height:64px;border-radius:var(--rx-r2);flex:none;background:var(--rx-surface-3)}
 #rx-av .rx-oinfo{flex:1;min-width:0}
 #rx-av .rx-oname{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #rx-av .rx-diff{margin:4px 0 0;padding-left:16px;font-size:12px;line-height:1.5}
-#rx-av .rx-item{display:flex;gap:10px;align-items:center;border-top:1px solid var(--color-common-divider,rgba(128,128,128,.25));padding:6px 0}
-#rx-av .rx-item img,#rx-av .rx-item .rx-ph{width:44px;height:44px;border-radius:6px;flex:none;background:var(--color-surface-300,rgba(128,128,128,.25))}
+#rx-av .rx-item{display:flex;gap:10px;align-items:center;border-top:1px solid var(--rx-line);padding:6px 0}
+#rx-av .rx-item img,#rx-av .rx-item .rx-ph{width:44px;height:44px;border-radius:var(--rx-r1);flex:none;background:var(--rx-surface-3)}
 #rx-av .rx-item .rx-meta{flex:1;min-width:0}
-#rx-av .rx-item a{color:var(--color-content-link,#335fff);font-weight:600}
+#rx-av .rx-item a{color:var(--rx-link);font-weight:600}
 #rx-av .rx-colors{display:flex;flex-wrap:wrap;gap:10px}
 #rx-av .rx-cpart{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px}
 #rx-av .rx-cpart .rx-swatch{width:26px;height:26px}
 #rx-av .rx-form{display:grid;grid-template-columns:130px 1fr;gap:6px 8px;align-items:center;margin-bottom:6px}
-#rx-av .rx-confirm{border:2px solid #d6453d;border-radius:10px;padding:10px;margin:6px 0 10px;background:var(--color-surface-0,#fff)}
+#rx-av .rx-confirm{border:2px solid var(--rx-neg);border-radius:var(--rx-r2);padding:10px;margin:6px 0 10px;background:var(--rx-surface-0)}
 #rx-av .rx-confirm ul{margin:4px 0;padding-left:18px;line-height:1.5}
 #rx-av .rx-confirm .rx-req{font-family:ui-monospace,monospace;font-size:11px;opacity:.85}
-#rx-av .rx-err{color:#d6453d;font-weight:600}
-#rx-av .rx-ok{color:#2e9e4f;font-weight:600}
-#rx-av .rx-over{color:#b26a00;font-weight:600}
-#rx-av .rx-full{color:#d6453d}
+#rx-av .rx-err{color:var(--rx-neg);font-weight:600}
+#rx-av .rx-ok{color:var(--rx-pos);font-weight:600}
+#rx-av .rx-over{color:var(--rx-warn);font-weight:600}
+#rx-av .rx-full{color:var(--rx-neg)}
 #rx-av .rx-more{margin-top:8px}
+#rx-av .rx-stage-wrap{position:relative;margin:0 0 10px}
+#rx-av .rx-stage{position:relative;height:300px;border-radius:var(--rx-r2);overflow:hidden;background:var(--rx-surface-2)}
+#rx-av .rx-stage-skel{position:absolute;inset:0;background:var(--rx-surface-3);animation:rx-av-pulse 1.2s var(--rx-ease) infinite alternate}
+#rx-av .rx-stage-badge{position:absolute;top:8px;right:8px;z-index:3;background:var(--rx-surface-0);color:var(--rx-text);border:1px solid var(--rx-line);border-radius:999px;padding:3px 11px;font-size:11px;font-weight:600;box-shadow:var(--rx-shadow-2);display:inline-flex;gap:6px;align-items:center}
+#rx-av .rx-stage-badge[hidden]{display:none}
+#rx-av .rx-stage-badge .rx-spin{width:10px;height:10px;border-radius:50%;border:2px solid var(--rx-line);border-top-color:var(--rx-emph);animation:rx-av-spin .7s linear infinite}
+#rx-av .rx-stage-note{position:absolute;left:10px;right:10px;bottom:10px;z-index:3;font-size:12px;color:var(--rx-text);opacity:.9;text-align:center;pointer-events:none}
+#rx-av .rx-banner{display:flex;gap:8px;align-items:center;font-size:12px;padding:6px 10px;margin:0 0 8px;border-radius:var(--rx-r2);background:var(--rx-surface-2);border:1px solid var(--rx-line)}
+#rx-av .rx-tray{display:flex;gap:6px;overflow-x:auto;padding:2px 0 6px}
+#rx-av .rx-tray .rx-chip{cursor:pointer;white-space:nowrap}
+#rx-av .rx-seg{display:inline-flex;border:1px solid var(--rx-line);border-radius:999px;overflow:hidden}
+#rx-av .rx-seg button{cursor:pointer;border:0;background:transparent;color:inherit;padding:4px 12px;font:inherit;font-weight:600}
+#rx-av .rx-seg button[aria-pressed=true]{background:var(--rx-emph);color:var(--rx-on-primary)}
+#rx-av .rx-slider{display:flex;gap:8px;align-items:center}
+#rx-av .rx-slider input[type=range]{flex:1;min-width:80px}
+#rx-av .rx-slider input[type=text]{width:66px;flex:none}
+#rx-av .rx-code{width:100%;font-family:ui-monospace,monospace;font-size:11px}
+@keyframes rx-av-pulse{from{opacity:.45}to{opacity:1}}
+@keyframes rx-av-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion: reduce){#rx-av .rx-stage-skel,#rx-av .rx-spin{animation:none}}
 ${AVATAR_CSS}
 `;
 
 const R = (n: number) => `R$ ${Math.round(n).toLocaleString()}`;
-type Cfg = { wear: boolean; multi: boolean; save: boolean; body: boolean };
+type Cfg = { wear: boolean; multi: boolean; save: boolean; body: boolean; studio3d: boolean; previewOnly: boolean };
 type St = {
   uid: number; rules: Rules | null; cur: Look | null; details: Map<number, CatalogItem>; rap: Map<number, number>; redraw: () => void;
-  cfg: Cfg; plan: { add: Map<number, WAsset>; remove: Set<number> }; onPlan: () => void; refreshAll: () => Promise<void>; confirm: (c: ConfirmSpec) => void;
+  cfg: Cfg; caps: Caps; plan: { add: Map<number, WAsset>; remove: Set<number> }; onPlan: () => void; refreshAll: () => Promise<void>; confirm: (c: ConfirmSpec) => void;
 };
 const st = {
-  uid: 0, rules: null, cur: null, details: new Map(), rap: new Map(), cfg: { wear: false, multi: false, save: false, body: false },
+  uid: 0, rules: null, cur: null, details: new Map(), rap: new Map(),
+  cfg: { wear: false, multi: false, save: false, body: false, studio3d: true, previewOnly: true }, caps: capsFrom(20),
   plan: { add: new Map(), remove: new Set() }, onPlan: () => {}, refreshAll: async () => {}, confirm: () => {},
   redraw: () => { document.querySelector<HTMLElement>(".redraw-avatar button")?.click(); },
 } as St;
+
+// Recently used items (this visit only): added when an item goes into the wear plan; shown as a quick tray in the Owned items tab.
+const recent: OwnedItem[] = [];
+const RECENT_MAX = 12;
+// Every owned item loaded this visit (any category). The roller spins these, so it never fetches on its own (rate-limit safe).
+const loadedItems: OwnedItem[] = [];
+const rememberLoaded = (i: OwnedItem) => { if (!loadedItems.some((x) => x.id === i.id && x.typeId === i.typeId)) loadedItems.push(i); };
+function pushRecent(i: OwnedItem) {
+  const at = recent.findIndex((x) => x.id === i.id);
+  if (at >= 0) recent.splice(at, 1);
+  recent.unshift(i);
+  if (recent.length > RECENT_MAX) recent.length = RECENT_MAX;
+}
+/** Copy text to the clipboard; the text is also mirrored to the button's data-copy so it is inspectable without clipboard access. */
+async function copyText(btn: HTMLButtonElement, text: string) {
+  btn.dataset.copy = text;
+  const label = btn.textContent;
+  try { await navigator.clipboard.writeText(text); btn.textContent = "Copied"; }
+  catch { btn.textContent = "Press Ctrl+C"; }
+  setTimeout(() => { btn.textContent = label; }, 1400);
+}
 
 // ── data ─────────────────────────────────────────────────────────────────────
 let rulesP: Promise<Rules | null> | null = null;
@@ -152,15 +197,95 @@ function pic(kind: "assets" | "users/outfits", id: number): HTMLElement {
 const typeLabel = (t: string | null) => t ?? "R6/R15 unknown";
 const diffLine = (d: Diff) => d.noop ? "same as your avatar now" : [d.added.length && `+${d.added.length} to put on`, d.removed.length && `-${d.removed.length} to take off`, d.type && `${d.type.from} to ${d.type.to}`, (d.colors.length || d.scales.length) && "body differs"].filter(Boolean).join(" · ");
 
-// ── 1. current avatar summary ────────────────────────────────────────────────
-function summaryPane(): { el: HTMLElement; render: () => void } {
+// ── live 3D preview ──────────────────────────────────────────────────────────
+// Shows a Look in 3D via the shared viewer (POST /v1/avatar/render → CDN model). Updates are DEBOUNCED and DEDUPED by the
+// render definition hash, so rapid edits never spam the rate-limited render route: at most one render is ever in flight, and
+// re-showing a look already built this visit is free (the viewer caches per definition). Instant optimistic UI lives in the
+// item lists; this preview "catches up" after the debounce. Nothing renders until update() is called with a look.
+const PREVIEW_DEBOUNCE = 400;
+type Preview = { el: HTMLElement; update: (look: Look | null) => void; destroy: () => void };
+function preview3d(): Preview {
+  const stage = h("div", { class: "rx-stage", "data-rx": "preview-stage" }, h("div", { class: "rx-stage-skel" }));
+  const badge = h("div", { class: "rx-stage-badge", "data-rx": "preview-status", hidden: true }, h("span", { class: "rx-spin" }), "Updating…") as HTMLElement;
+  const note = h("div", { class: "rx-stage-note", "data-rx": "preview-note" });
+  const el = h("div", { class: "rx-stage-wrap", "data-rx": "preview" }, stage, badge, note);
+  let handle: ViewerHandle | null = null, shownKey = "", seq = 0, timer = 0, pending: Look | null = null, firstDone = false;
+
+  const run = async () => {
+    const look = pending;
+    if (!look || !look.assets) return;
+    let body: RenderBody, key: string;
+    try { body = renderBody(lookToV2(look)); key = definitionKey(body); } catch { return; }
+    if (key === shownKey && handle) { badge.hidden = true; return; } // this exact look is already on screen
+    const my = ++seq;
+    badge.hidden = false; note.textContent = "";
+    try {
+      const hdl = await mountLazy(stage, body);
+      if (my !== seq) { hdl.destroy(); return; } // a newer edit overtook this render
+      handle?.destroy();
+      handle = hdl; shownKey = key; firstDone = true; badge.hidden = true;
+    } catch (e) {
+      if (my !== seq) return;
+      const err = asAvatar3dError(e);
+      badge.hidden = true;
+      if (!handle) { stage.replaceChildren(); note.textContent = plainNote(err.kind, err.retryAfter); } // keep the last good model if we have one
+      else note.textContent = err.kind === "rate" ? plainNote("rate", err.retryAfter) : "";
+    }
+  };
+  const update = (look: Look | null) => {
+    pending = look;
+    if (!look) { clearTimeout(timer); return; }
+    badge.hidden = false;
+    clearTimeout(timer);
+    timer = window.setTimeout(run, firstDone ? PREVIEW_DEBOUNCE : 0);
+  };
+  const destroy = () => { seq++; clearTimeout(timer); handle?.destroy(); handle = null; };
+  return { el, update, destroy };
+}
+
+// ── 1. current avatar summary (+ live 3D preview, copy tools, shareable look code) ──
+function summaryPane(): { el: HTMLElement; render: () => void; destroy: () => void } {
   const el = h("div", { "data-pane": "summary" });
+  const pv = st.cfg.studio3d ? preview3d() : null;
+  let imported: Look | null = null; // a look being previewed from an imported code (never applied)
+
+  const shareSection = (cur: Look): HTMLElement => {
+    const idsBtn = h("button", { class: "rx-btn rx-sec", "data-rx": "copy-ids", onclick: () => copyText(idsBtn, assetIdsText(cur)) }, "Copy asset ids") as HTMLButtonElement;
+    const listBtn = h("button", { class: "rx-btn rx-sec", "data-rx": "copy-list", onclick: () => copyText(listBtn, itemListText(cur)) }, "Copy item list") as HTMLButtonElement;
+    const code = h("input", { class: "rx-code", type: "text", readonly: true, "data-rx": "lookcode-out", value: encodeLook(cur) }) as HTMLInputElement;
+    const codeBtn = h("button", { class: "rx-btn rx-sec", "data-rx": "copy-code", onclick: () => copyText(codeBtn, code.value) }, "Copy look code") as HTMLButtonElement;
+    const inp = h("input", { type: "text", placeholder: "Paste a look code to preview", "data-rx": "lookcode-in" }) as HTMLInputElement;
+    const status = h("span", { class: "rx-hint", "data-rx": "lookcode-status" });
+    const importBtn = h("button", { class: "rx-btn rx-sec", "data-rx": "lookcode-import", onclick: () => {
+      const look = decodeLook(inp.value);
+      if (!look) { status.textContent = "That is not a valid Roxtra look code."; return; }
+      imported = look; status.textContent = ""; render();
+    } }, "Preview look code");
+    return h("div", { class: "rx-sum", "data-rx": "share" },
+      h("div", { class: "rx-row" }, idsBtn, listBtn, codeBtn),
+      h("div", { class: "rx-row" }, code),
+      h("div", { class: "rx-hint" }, "A look code is a local string that encodes a look's items, colours and scales. Importing one only previews it here; it never changes your avatar."),
+      h("div", { class: "rx-row" }, inp, importBtn, status));
+  };
+
   const render = () => {
     const cur = st.cur;
     if (!cur) { el.replaceChildren(h("div", { class: "rx-hint" }, "Loading your avatar…")); return; }
     const cost = costOf(cur.assets, st.details);
     const val = limitedValue(cur.assets, st.details, st.rap);
     const parts: Node[] = [];
+    if (pv) parts.push(pv.el);
+    if (imported) {
+      const back = h("button", { class: "rx-btn rx-sec", "data-rx": "lookcode-back", onclick: () => { imported = null; render(); } }, "Show my avatar");
+      const load = st.cfg.multi ? h("button", { class: "rx-btn", "data-rx": "lookcode-load", onclick: () => {
+        st.plan.add.clear(); st.plan.remove.clear();
+        for (const a of cur.assets) if (!imported!.assets.some((x) => x.id === a.id)) st.plan.remove.add(a.id);
+        for (const a of imported!.assets) if (!cur.assets.some((x) => x.id === a.id)) st.plan.add.set(a.id, a);
+        imported = null; st.onPlan(); render();
+      } }, "Load into Wear plan") : null;
+      parts.push(h("div", { class: "rx-banner", "data-rx": "import-banner" }, h("b", null, "Previewing an imported look"),
+        ` — ${typeLabel(imported.type)}, ${imported.assets.length} item${imported.assets.length === 1 ? "" : "s"} (ids ${assetIdsText(imported) || "none"}). Not applied.`, back, load));
+    }
     parts.push(h("div", { class: "rx-chips" },
       chip(typeLabel(cur.type), "rx-chip-type"), chip(`${cur.assets.length} worn items`),
       h("span", { class: "rx-chip", "data-rx": "cost" }, `Outfit cost ${R(cost.total)}`),
@@ -176,10 +301,12 @@ function summaryPane(): { el: HTMLElement; render: () => void } {
         COLOR_KEYS.map((k) => h("div", { class: "rx-cpart" }, swatch(cur.colors![k], `${COLOR_LABEL[k]} ${cur.colors![k]}`), h("span", null, COLOR_LABEL[k]), h("span", { class: "rx-hint" }, cur.colors![k])))));
     }
     if (cur.scales) parts.push(h("h4", null, "Body scales"), h("div", { class: "rx-sum", "data-rx": "scales" }, SCALE_KEYS.map((k) => `${k} ${Math.round(cur.scales![k] * 100) / 100}`).join(" · ")));
+    parts.push(h("h4", null, "Share and copy"), shareSection(cur));
     el.replaceChildren(...parts);
+    pv?.update(imported ?? cur);
   };
   render();
-  return { el, render };
+  return { el, render, destroy: () => pv?.destroy() };
 }
 
 // ── 2. outfits manager ───────────────────────────────────────────────────────
@@ -309,7 +436,19 @@ function itemsPane(): { el: HTMLElement; render: () => void } {
   const tf = h("select", { "data-rx": "item-type" }) as HTMLSelectElement;
   const list = h("div", { "data-rx": "item-list" }), note = h("div", { class: "rx-hint", "data-rx": "item-note" });
   const more = h("button", { class: "rx-btn rx-sec", "data-rx": "items-more" }, "Load more");
+  const tray = h("div", { class: "rx-tray", "data-rx": "recent-tray" });
   let rulesDone = false;
+
+  const addToPlan = (i: OwnedItem) => { st.plan.add.set(i.id, { id: i.id, name: i.name, assetType: { id: i.typeId, name: i.typeName } }); st.plan.remove.delete(i.id); pushRecent(i); st.onPlan(); draw(); };
+  const drawTray = () => {
+    tray.replaceChildren();
+    if (!st.cfg.multi || !recent.length) { tray.style.display = "none"; return; }
+    tray.style.display = "";
+    tray.append(h("span", { class: "rx-hint" }, "Recent:"), ...recent.map((i) => {
+      const added = st.plan.add.has(i.id) || st.cur?.assets.some((a) => a.id === i.id && !st.plan.remove.has(a.id));
+      return h("span", { class: "rx-chip", "data-recent": String(i.id), title: `${i.name} · ${i.typeName}`, onclick: () => { if (!added) addToPlan(i); } }, added ? `✓ ${i.name}` : `+ ${i.name}`);
+    }));
+  };
 
   const fillSelects = () => {
     const ch = typeChoices(st.rules);
@@ -341,7 +480,8 @@ function itemsPane(): { el: HTMLElement; render: () => void } {
         const id = x.itemId as number;
         if (items.some((i) => i.id === id && i.typeId === typeId)) continue;
         const d = info.get(id); if (d) st.details.set(id, d);
-        items.push({ id, name: d?.name || x.itemName || `#${id}`, typeId, typeName: typeName(typeId), creator: d?.creatorName });
+        const it: OwnedItem = { id, name: d?.name || x.itemName || `#${id}`, typeId, typeName: typeName(typeId), creator: d?.creatorName };
+        items.push(it); rememberLoaded(it);
       }
       c.token = r.nextPageToken || null; c.pages++; c.done = !c.token;
     } catch (e) { note.textContent = `Could not load: ${errMsg(e)}`; c.done = false; }
@@ -358,7 +498,7 @@ function itemsPane(): { el: HTMLElement; render: () => void } {
     const btns: Node[] = [];
     if (st.cfg.multi) {
       const added = st.plan.add.has(i.id) || st.cur?.assets.some((a) => a.id === i.id && !st.plan.remove.has(a.id));
-      btns.push(h("button", { class: "rx-btn rx-sec", "data-rx": "plan-add", ...(added ? { disabled: true } : {}), onclick: () => { st.plan.add.set(i.id, { id: i.id, name: i.name, assetType: { id: i.typeId, name: i.typeName } }); st.plan.remove.delete(i.id); st.onPlan(); draw(); } }, added ? "In plan" : "+ Wear plan"));
+      btns.push(h("button", { class: "rx-btn rx-sec", "data-rx": "plan-add", ...(added ? { disabled: true } : {}), onclick: () => addToPlan(i) }, added ? "In plan" : "+ Wear plan"));
     }
     return h("div", { class: "rx-item", "data-item": String(i.id) }, pic("assets", i.id),
       h("div", { class: "rx-meta" }, h("a", { href: `https://www.roblox.com/catalog/${i.id}`, target: "_blank", rel: "noopener" }, i.name), h("div", { class: "rx-hint" }, [i.typeName, i.creator && `by ${i.creator}`, p].filter(Boolean).join(" · "))), ...btns);
@@ -373,31 +513,35 @@ function itemsPane(): { el: HTMLElement; render: () => void } {
     const c = f.typeId ? cats.get(f.typeId) : undefined;
     more.style.display = c && c.token ? "" : "none";
     if (!f.typeId && [...cats.values()].some((x) => x.token)) note.textContent += " · choose one category in the filter to load more of it";
+    drawTray();
   }
   sel.onchange = () => { const id = Number(sel.value); sel.value = ""; if (id) { loadPage(id, true).then(() => { tf.value = String(id); draw(); }); } };
   more.onclick = () => { const id = Number(tf.value); if (id) loadPage(id, false); };
   q.oninput = draw; cr.oninput = draw; tf.onchange = draw;
-  el.append(h("div", { class: "rx-row" }, sel, tf), h("div", { class: "rx-row" }, q, cr), note, list, h("div", { class: "rx-more" }, more));
+  el.append(h("div", { class: "rx-row" }, sel, tf), h("div", { class: "rx-row" }, q, cr), tray, note, list, h("div", { class: "rx-more" }, more));
   fillSelects(); refreshTypeFilter(); draw();
   return { el, render: () => { if (!rulesDone) { rulesDone = true; ensureRules().then(() => { fillSelects(); draw(); }); } else draw(); } };
 }
 
-// ── 4a. multi-equip plan ─────────────────────────────────────────────────────
-function planPane(): { el: HTMLElement; render: () => void } {
+// ── 4a. multi-equip plan (the headline: equip MANY accessories at once) ──────
+function planPane(): { el: HTMLElement; render: () => void; destroy: () => void } {
   const el = h("div", { "data-pane": "plan" });
+  const pv = st.cfg.studio3d ? preview3d() : null;
+  const capA = () => st.caps.accessories, capL = () => st.caps.layered;
   const render = () => {
     const cur = st.cur;
     if (!cur) { el.replaceChildren(h("div", { class: "rx-hint" }, "Loading your avatar…")); return; }
     const adds = [...st.plan.add.values()];
-    const plan = buildPlan(cur.assets, adds, st.plan.remove, st.rules);
+    const plan = buildPlan(cur.assets, adds, st.plan.remove, st.rules, st.caps);
     const dirty = st.plan.add.size > 0 || st.plan.remove.size > 0;
     const acc = plan.limits.accessories, lay = plan.limits.layered;
-    const parts: Node[] = [
-      h("div", { class: "rx-sum" }, "Roblox's editor swaps an accessory of the same type for a new one. This plan sends your whole worn list in one request instead, so several of the same type can be worn together. ",
-        h("span", { class: acc >= MAX_ACCESSORIES ? "rx-full" : "", "data-rx": "limit-acc" }, `Accessories ${acc}/${MAX_ACCESSORIES}`), " · ",
-        h("span", { class: lay >= MAX_LAYERED ? "rx-full" : "", "data-rx": "limit-lay" }, `Layered clothing ${lay}/${MAX_LAYERED}`),
-        h("div", { class: "rx-hint" }, `The ${MAX_ACCESSORIES} / ${MAX_LAYERED} limits are the ones the web editor code uses; Roblox's API docs list no limit, and the server answers "Failed to wear asset" or lists invalid ids when it refuses.`)),
-    ];
+    const parts: Node[] = [];
+    if (pv) parts.push(pv.el);
+    parts.push(h("div", { class: "rx-sum" }, "Roblox's editor swaps an accessory of the same type for a new one. This plan sends your whole worn list in one request instead, so several of the same type can be worn together. ",
+      h("span", { class: acc >= capA() ? "rx-full" : "", "data-rx": "limit-acc" }, `Accessories ${acc}/${capA()}`), " · ",
+      h("span", { class: lay >= capL() ? "rx-full" : "", "data-rx": "limit-lay" }, `Layered clothing ${lay}/${capL()}`),
+      h("div", { class: "rx-hint" }, `Roxtra's cap is ${capA()} (set it in Roxtra settings → Avatar). Roblox's API docs list no limit; the server answers "Failed to wear asset" or lists invalid ids when it refuses.`)));
+    if (acc > EDITOR_ACCESSORY_CAP) parts.push(h("div", { class: "rx-over", "data-rx": "beyond-editor" }, `${acc} accessories is more than Roblox's own editor allows (${EDITOR_ACCESSORY_CAP}); only the avatar API accepts this.`));
     if (plan.beyondEditor.length) parts.push(h("div", { class: "rx-over", "data-rx": "beyond" }, `Beyond the editor's per-type rule: ${plan.beyondEditor.map((b) => `${b.name} ${b.count} (editor ${b.max})`).join(", ")}`));
     for (const e of plan.errors) parts.push(h("div", { class: "rx-err", "data-rx": "plan-error" }, `Skipped: ${e}`));
     parts.push(h("h4", null, "Worn now (tick to take off)"));
@@ -408,48 +552,93 @@ function planPane(): { el: HTMLElement; render: () => void } {
       return h("label", { class: "rx-row" }, cb, `${a.name} `, h("span", { class: "rx-hint" }, a.assetType.name));
     }));
     parts.push(h("h4", null, `To put on (${adds.length})`));
-    if (!adds.length) parts.push(h("div", { class: "rx-hint" }, "Nothing yet. Add items from the Items tab with + Wear plan."));
+    if (!adds.length) parts.push(h("div", { class: "rx-hint" }, "Nothing yet. Add items from the Owned items tab with + Wear plan, or load a look code / outfit."));
     parts.push(...adds.map((a) => h("div", { class: "rx-row", "data-rx": "plan-add-row" }, `${a.name} `, h("span", { class: "rx-hint" }, a.assetType.name),
       h("button", { class: "rx-btn rx-sec", onclick: () => { st.plan.add.delete(a.id); st.onPlan(); } }, "Remove"))));
     const review = h("button", { class: "rx-btn", "data-rx": "plan-review", ...(dirty ? {} : { disabled: true }) }, "Review and apply…");
     review.onclick = async () => {
       const fresh = await refreshAvatar();
-      const p2 = buildPlan(fresh.assets, [...st.plan.add.values()], st.plan.remove, st.rules);
+      const p2 = buildPlan(fresh.assets, [...st.plan.add.values()], st.plan.remove, st.rules, st.caps);
       const d = diffLooks(fresh, { ...fresh, assets: p2.assets });
       const step = wearStep(p2.assets, `Set worn items (${p2.assets.length})`);
-      st.confirm({ title: "Wear this exact set of items", lines: [...describeDiff(d), `After this you wear ${p2.assets.length} items: accessories ${p2.limits.accessories}/${MAX_ACCESSORIES}, layered clothing ${p2.limits.layered}/${MAX_LAYERED}.`,
+      st.confirm({ title: "Wear this exact set of items", lines: [...describeDiff(d), `After this you wear ${p2.assets.length} items: accessories ${p2.limits.accessories}/${capA()}, layered clothing ${p2.limits.layered}/${capL()}.`,
+        ...(p2.limits.accessories > EDITOR_ACCESSORY_CAP ? [`This is more accessories (${p2.limits.accessories}) than Roblox's own editor allows (${EDITOR_ACCESSORY_CAP}).`] : []),
         ...p2.beyondEditor.map((b) => `More ${b.name} than the editor allows (${b.count}, editor ${b.max}): only the API accepts this.`), ...p2.errors.map((e) => `Not added: ${e}`)],
         steps: [step], confirmLabel: `Wear these ${p2.assets.length} items`, notes: ["Roblox replaces the whole worn list with this one. Items you do not own are refused and listed in the result."],
         nameOf: (id) => [...p2.assets, ...fresh.assets].find((a) => a.id === id)?.name ?? `#${id}`,
         after: async () => { st.plan.add.clear(); st.plan.remove.clear(); } });
     };
-    parts.push(h("div", { class: "rx-row" }, review, dirty ? h("button", { class: "rx-btn rx-sec", onclick: () => { st.plan.add.clear(); st.plan.remove.clear(); st.onPlan(); } }, "Clear plan") : null));
+    parts.push(h("div", { class: "rx-row" }, review, dirty ? h("button", { class: "rx-btn rx-sec", "data-rx": "plan-clear", onclick: () => { st.plan.add.clear(); st.plan.remove.clear(); st.onPlan(); } }, "Clear plan") : null));
     el.replaceChildren(...parts);
+    pv?.update({ ...cur, assets: plan.assets }); // optimistic draft: the list above updated instantly, the 3D catches up
   };
   render();
-  return { el, render };
+  return { el, render, destroy: () => pv?.destroy() };
 }
 
-// ── 4b. body scales and exact colours ────────────────────────────────────────
-function bodyPane(): { el: HTMLElement; render: () => void } {
+// ── 4b. body scales, exact colours, R6/R15 ───────────────────────────────────
+function bodyPane(): { el: HTMLElement; render: () => void; destroy: () => void } {
   const el = h("div", { "data-pane": "body" });
+  const pv = st.cfg.studio3d ? preview3d() : null;
   const scaleIn = new Map<string, HTMLInputElement>(), colorIn = new Map<string, HTMLInputElement>();
   let allIn: HTMLInputElement | null = null;
+  let pendingType: "R6" | "R15" | null = null;
+
+  // best-effort look from the current field values (invalid entries keep the live value), for the live preview
+  const computePending = (cur: Look): Look => {
+    const palette = st.rules?.bodyColorsPalette ?? [];
+    let colors = cur.colors ? { ...cur.colors } : null;
+    if (colors) {
+      const all = allIn?.value.trim();
+      if (all) { const p = parseColor(all, palette); if (p.ok) for (const k of COLOR_KEYS) colors![k] = p.hex; }
+      else for (const k of COLOR_KEYS) { const raw = colorIn.get(k)?.value.trim(); if (!raw) continue; const p = parseColor(raw, palette); if (p.ok) colors![k] = p.hex; }
+    }
+    let scales = cur.scales ? { ...cur.scales } : null;
+    if (scales && scaleIn.size) { const v = validateScales(Object.fromEntries([...scaleIn].map(([k, i]) => [k, i.value])), cur.scales!, st.rules); for (const k of EDITABLE_SCALES) scales![k] = v.scales[k]; }
+    return { ...cur, type: pendingType ?? cur.type, colors, scales };
+  };
+  const refreshPreview = () => { if (pv && st.cur) pv.update(computePending(st.cur)); };
+
   const render = () => {
     const cur = st.cur;
     if (!cur) { el.replaceChildren(h("div", { class: "rx-hint" }, "Loading your avatar…")); return; }
     ensureRules();
     const rules = st.rules?.scales ?? FALLBACK_SCALE_RULES;
-    const parts: Node[] = [h("h4", null, "Body scales")];
+    const parts: Node[] = [];
+    if (pv) parts.push(pv.el);
+
+    // R6 / R15 toggle
+    const curType = cur.type ?? "R15";
+    const shown = pendingType ?? curType;
+    parts.push(h("h4", null, "Avatar type"));
+    const seg = h("div", { class: "rx-seg", role: "group", "aria-label": "Avatar type" });
+    const terr = h("span", { class: "rx-hint", "data-rx": "type-note" });
+    (["R6", "R15"] as const).forEach((t) => {
+      const b = h("button", { type: "button", "data-rx": `type-${t}`, "aria-pressed": String(shown === t), onclick: () => {
+        pendingType = t; refreshPreview(); render();
+        if (t === curType) { terr.textContent = ""; return; }
+        st.confirm({ title: `Switch your avatar to ${t}`, lines: [`Avatar type: ${curType} to ${t}.`], steps: [typeStep(t)], confirmLabel: `Switch to ${t}`,
+          notes: ["R6 has two arms and two legs as single parts; R15 has 15 parts. Some worn items only fit one type.", "This sends only the type change; your items, colours and scales stay as they are."],
+          after: async () => { pendingType = null; } });
+      } }, t);
+      seg.append(b);
+    });
+    parts.push(h("div", { class: "rx-row" }, seg, terr));
+
+    parts.push(h("h4", null, "Body scales"));
     if (!cur.scales) parts.push(h("div", { class: "rx-hint" }, "Your scales could not be loaded."));
     else {
       const form = h("div", { class: "rx-form" });
       scaleIn.clear();
       for (const k of EDITABLE_SCALES) {
-        const r = (st.rules?.scales?.[k] ?? rules[k]) as { min: number; max: number };
-        const inp = h("input", { type: "text", value: String(Math.round(cur.scales[k] * 100) / 100), "data-rx": `scale-${k}`, inputmode: "decimal" }) as HTMLInputElement;
+        const r = (st.rules?.scales?.[k] ?? rules[k]) as { min: number; max: number; increment?: number };
+        const start = String(Math.round(cur.scales[k] * 100) / 100);
+        const inp = h("input", { type: "text", value: start, "data-rx": `scale-${k}`, inputmode: "decimal" }) as HTMLInputElement;
+        const slider = h("input", { type: "range", min: String(r.min), max: String(r.max), step: String(r.increment ?? 0.01), value: start, "data-rx": `slider-${k}`, "aria-label": k }) as HTMLInputElement;
+        slider.oninput = () => { inp.value = slider.value; refreshPreview(); };
+        inp.oninput = () => { const v = Number(inp.value.replace(",", ".")); if (Number.isFinite(v)) slider.value = String(v); refreshPreview(); };
         scaleIn.set(k, inp);
-        form.append(h("label", null, `${k} (${r.min} to ${r.max})`), inp);
+        form.append(h("label", null, `${k} (${r.min}–${r.max})`), h("span", { class: "rx-slider" }, slider, inp));
       }
       form.append(h("label", null, "depth"), h("span", { class: "rx-hint" }, `${Math.round(cur.scales.depth * 100) / 100} (not editable here: Roblox publishes no range for it, so it is sent unchanged)`));
       const go = h("button", { class: "rx-btn", "data-rx": "scales-review" }, "Review scales…");
@@ -475,9 +664,11 @@ function bodyPane(): { el: HTMLElement; render: () => void } {
       const form = h("div", { class: "rx-form" });
       colorIn.clear();
       allIn = h("input", { type: "text", placeholder: "e.g. #FF8800, 194, BrickColor 194", "data-rx": "color-all" }) as HTMLInputElement;
+      allIn.oninput = refreshPreview;
       form.append(h("label", null, "All parts"), allIn);
       for (const k of COLOR_KEYS) {
         const inp = h("input", { type: "text", value: cur.colors[k], "data-rx": `color-${k}` }) as HTMLInputElement;
+        inp.oninput = refreshPreview;
         colorIn.set(k, inp);
         form.append(h("label", null, COLOR_LABEL[k]), h("span", { class: "rx-row" }, swatch(cur.colors[k], cur.colors[k]), inp, h("span", { class: "rx-hint" }, nameOfHex(cur.colors[k], palette) ?? "")));
       }
@@ -507,22 +698,88 @@ function bodyPane(): { el: HTMLElement; render: () => void } {
       parts.push(form, go, err);
     }
     el.replaceChildren(...parts);
+    refreshPreview();
   };
   render();
-  return { el, render };
+  return { el, render, destroy: () => pv?.destroy() };
+}
+
+// ── 4c. outfit roller (RoGold-derived): spin owned items per slot, lock the ones you like ──
+function rollerPane(): { el: HTMLElement; render: () => void; destroy: () => void } {
+  const el = h("div", { "data-pane": "roller" });
+  const pv = st.cfg.studio3d ? preview3d() : null;
+  const winners = new Map<number, WAsset>();
+  const locks = new Set<number>();
+  let rolled = false;
+
+  const slotsOf = (): RollSlot[] => {
+    const by = new Map<number, RollSlot>();
+    for (const i of loadedItems) {
+      let s = by.get(i.typeId);
+      if (!s) { s = { typeId: i.typeId, typeName: i.typeName, pool: [] }; by.set(i.typeId, s); }
+      s.pool.push({ id: i.id, name: i.name, assetType: { id: i.typeId, name: i.typeName } });
+    }
+    return [...by.values()];
+  };
+  const lockedMap = (): Map<number, WAsset> => new Map([...winners].filter(([t]) => locks.has(t)));
+  const rollAll = () => { const w = rollSlots(slotsOf(), lockedMap()); winners.clear(); for (const a of w) winners.set(a.assetType.id, a); rolled = true; render(); };
+  const rerollOne = (s: RollSlot) => {
+    const used = new Set([...winners].filter(([t]) => t !== s.typeId).map(([, w]) => w.id));
+    const pool = s.pool.filter((a) => !used.has(a.id));
+    const from = pool.length ? pool : s.pool;
+    if (from.length) { winners.set(s.typeId, from[Math.floor(Math.random() * from.length)]); render(); }
+  };
+
+  const render = () => {
+    const cur = st.cur;
+    if (!cur) { el.replaceChildren(h("div", { class: "rx-hint" }, "Loading your avatar…")); return; }
+    const slots = slotsOf();
+    const list = () => slots.map((s) => winners.get(s.typeId)).filter((w): w is WAsset => !!w);
+    const rolledSlots = () => slots.filter((s) => winners.has(s.typeId));
+    const parts: Node[] = [];
+    if (pv) parts.push(pv.el);
+    parts.push(h("div", { class: "rx-sum" }, "Spin a random look from the items you've loaded, lock the slots you like, and roll again. Nothing changes your avatar until you Apply.",
+      h("div", { class: "rx-hint" }, `${slots.length} slot${slots.length === 1 ? "" : "s"} from ${loadedItems.length} loaded item${loadedItems.length === 1 ? "" : "s"}. Load more in the Owned items tab for more variety.`)));
+    if (!slots.length) { parts.push(h("div", { class: "rx-hint", "data-rx": "roller-empty" }, "No items loaded yet — open the Owned items tab and load a category or two first.")); el.replaceChildren(...parts); pv?.update(cur); return; }
+    parts.push(h("div", { class: "rx-row" }, h("button", { class: "rx-btn", "data-rx": "roll-all", onclick: rollAll }, rolled ? "Roll again" : "Roll a look")));
+    for (const s of slots) {
+      const w = winners.get(s.typeId);
+      const locked = locks.has(s.typeId);
+      const lockBtn = h("button", { class: "rx-btn rx-sec", "data-rx": "roll-lock", "data-slot": String(s.typeId), "aria-pressed": String(locked), onclick: () => { if (locked) locks.delete(s.typeId); else if (w) locks.add(s.typeId); render(); } }, locked ? "🔒 Locked" : "Lock");
+      parts.push(h("div", { class: "rx-item", "data-roll-slot": String(s.typeId) }, w ? pic("assets", w.id) : h("div", { class: "rx-ph" }),
+        h("div", { class: "rx-meta" }, h("b", null, s.typeName), h("div", { class: "rx-hint", "data-rx": "roll-winner" }, w ? w.name : "— not rolled —"), h("div", { class: "rx-hint" }, `${s.pool.length} to choose from`)),
+        h("button", { class: "rx-btn rx-sec", "data-rx": "roll-one", "data-slot": String(s.typeId), onclick: () => rerollOne(s) }, "Reroll"), w ? lockBtn : null));
+    }
+    const apply = h("button", { class: "rx-btn", "data-rx": "roll-apply", ...(list().length ? {} : { disabled: true }) }, "Apply this look…");
+    apply.onclick = async () => {
+      const fresh = await refreshAvatar();
+      const next = applyRoll(fresh.assets, rolledSlots(), list());
+      const d = diffLooks(fresh, { ...fresh, assets: next });
+      st.confirm({ title: "Wear this rolled look", lines: [...describeDiff(d), `After this you wear ${next.length} items.`],
+        steps: [wearStep(next, `Set worn items (${next.length})`)], confirmLabel: `Wear these ${next.length} items`,
+        notes: ["A random look from your loaded items. Roblox replaces the whole worn list; items it cannot wear are listed in the result."],
+        nameOf: (id) => [...next, ...fresh.assets].find((a) => a.id === id)?.name ?? `#${id}` });
+    };
+    parts.push(h("div", { class: "rx-row" }, apply));
+    el.replaceChildren(...parts);
+    pv?.update(rolled ? { ...cur, assets: applyRoll(cur.assets, rolledSlots(), list()) } : cur);
+  };
+  render();
+  return { el, render, destroy: () => pv?.destroy() };
 }
 
 // ── panel ────────────────────────────────────────────────────────────────────
-function openPanel(panel: HTMLElement) {
+function openPanel(panel: HTMLElement): () => void {
   const confirmHost = h("div", null);
   buildConfirm(confirmHost);
   const body = h("div", null);
   const summary = summaryPane(), outfits = outfitsPane(), items = itemsPane();
-  const plan = st.cfg.multi ? planPane() : null, bodyP = st.cfg.body ? bodyPane() : null;
+  const plan = st.cfg.multi ? planPane() : null, bodyP = st.cfg.body ? bodyPane() : null, roller = st.cfg.multi ? rollerPane() : null;
+  const destroyAll = () => [summary, plan, bodyP, roller].forEach((p) => p && "destroy" in p && p.destroy());
   type Tab = { id: string; label: string; el: HTMLElement; render: () => void };
   const tabs: Tab[] = [
     { id: "summary", label: "My avatar", ...summary }, { id: "outfits", label: "Outfits", ...outfits }, { id: "items", label: "Owned items", ...items },
-    ...(plan ? [{ id: "plan", label: "Wear plan", ...plan }] : []), ...(bodyP ? [{ id: "body", label: "Body", ...bodyP }] : []),
+    ...(plan ? [{ id: "plan", label: "Wear plan", ...plan }] : []), ...(roller ? [{ id: "roller", label: "Roller", ...roller }] : []), ...(bodyP ? [{ id: "body", label: "Body", ...bodyP }] : []),
   ];
   const bar = h("div", { class: "rx-tabs" });
   const buttons = new Map<string, HTMLElement>();
@@ -543,6 +800,7 @@ function openPanel(panel: HTMLElement) {
     if (active === "outfits") outfits.render();
     if (active === "items") items.render();
   };
+  if (st.cfg.previewOnly) panel.append(h("div", { class: "rx-banner", "data-rx": "previewonly" }, h("b", null, "Preview only"), " — nothing changes your real avatar until you press Apply/Wear and confirm."));
   panel.append(bar, confirmHost, body);
   select("summary");
   Promise.all([refreshAvatar(), ensureRules()]).then(async () => {
@@ -550,19 +808,22 @@ function openPanel(panel: HTMLElement) {
     if (active === "outfits") outfits.render();
     await loadRap(st.cur!.assets); summary.render();
   }).catch((e) => body.prepend(h("div", { class: "rx-err" }, `Could not load your avatar: ${errMsg(e)}. Are you logged in?`)));
+  return destroyAll;
 }
 
 loadSettings().then((s) => {
   if (!s["avatar.tools"]) return;
-  st.cfg = { wear: !!s["avatar.wearOutfit"], multi: !!s["avatar.multiEquip"], save: !!s["avatar.saveOutfit"], body: !!s["avatar.bodyAdvanced"] };
+  st.cfg = { wear: !!s["avatar.wearOutfit"], multi: !!s["avatar.multiEquip"], save: !!s["avatar.saveOutfit"], body: !!s["avatar.bodyAdvanced"], studio3d: s["avatar.studio3d"] !== false, previewOnly: s["avatar.previewOnly"] !== false };
+  st.caps = capsFrom(s["avatar.accessoryCap"] ?? 20);
   injectStyle("roxtra-avatareditor", CSS);
   const root = h("div", { id: "rx-av" });
-  const pill = h("button", { class: "rx-pill", "data-rx": "open" }, "Roxtra avatar tools");
+  const pill = h("button", { class: "rx-pill", "data-rx": "open" }, st.cfg.studio3d ? "Roxtra Avatar Studio" : "Roxtra avatar tools");
   pill.onclick = () => {
     pill.remove();
-    const panel = h("div", { class: "rx-panel", "data-rx": "panel" }, h("h3", null, "Roxtra avatar tools", h("button", { class: "rx-x", title: "Close", onclick: () => { panel.remove(); root.append(pill); } }, "×")));
+    let dispose: (() => void) | null = null;
+    const panel = h("div", { class: "rx-panel", "data-rx": "panel" }, h("h3", null, st.cfg.studio3d ? "Roxtra Avatar Studio" : "Roxtra avatar tools", h("button", { class: "rx-x", title: "Close", onclick: () => { dispose?.(); panel.remove(); root.append(pill); } }, "×")));
     root.append(panel);
-    openPanel(panel);
+    dispose = openPanel(panel);
   };
   root.append(pill);
   document.body.append(root);

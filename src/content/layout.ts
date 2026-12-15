@@ -130,22 +130,22 @@ const retroCss = (s: Settings) => Object.keys(RETRO).filter((k) => s[k] === true
 
 // ── Editor (drag-free: up/down buttons, show/hide checkboxes, add link) ──
 const EDITOR_CSS = `
-#rx-lay{position:fixed;left:12px;bottom:12px;z-index:9998;font:13px system-ui,sans-serif;color:var(--color-content-default,#333)}
-#rx-lay .rx-lay-btn{cursor:pointer;font:inherit;font-weight:700;padding:6px 12px;border-radius:99px;border:1px solid var(--color-common-divider,rgba(128,128,128,.35));background:var(--color-surface-100,#fff);color:inherit;opacity:.8;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+#rx-lay{position:fixed;left:12px;bottom:12px;z-index:9998;font:13px var(--rx-font);color:var(--rx-text)}
+#rx-lay .rx-lay-btn{cursor:pointer;font:inherit;font-weight:700;padding:6px 12px;border-radius:99px;border:1px solid var(--rx-line);background:var(--rx-surface-1);color:inherit;opacity:.8;box-shadow:0 2px 8px rgba(0,0,0,.15)}
 #rx-lay .rx-lay-btn:hover,#rx-lay .rx-lay-btn:focus-visible{opacity:1}
-#rx-lay .rx-lay-panel{width:min(380px,calc(100vw - 24px));max-height:78vh;overflow:auto;border-radius:var(--rx-radius,12px);background:var(--color-surface-100,#f5f5f7);box-shadow:0 8px 30px rgba(0,0,0,.35);padding:12px;margin-bottom:8px}
-#rx-lay h3{margin:0 0 8px;font-size:16px;display:flex;align-items:center;color:var(--color-content-emphasis,inherit)}
+#rx-lay .rx-lay-panel{width:min(380px,calc(100vw - 24px));max-height:78vh;overflow:auto;border-radius:var(--rx-r3);background:var(--rx-surface-1);box-shadow:var(--rx-shadow-2);padding:12px;margin-bottom:8px}
+#rx-lay h3{margin:0 0 8px;font-size:16px;display:flex;align-items:center;color:var(--rx-text-strong)}
 #rx-lay .rx-x{margin-left:auto;cursor:pointer;border:0;background:none;color:inherit;font-size:18px}
-#rx-lay .rx-tabs{display:flex;flex-wrap:wrap;gap:2px;margin-bottom:8px;border-bottom:1px solid var(--color-common-divider,rgba(128,128,128,.25))}
+#rx-lay .rx-tabs{display:flex;flex-wrap:wrap;gap:2px;margin-bottom:8px;border-bottom:1px solid var(--rx-line)}
 #rx-lay .rx-tab{cursor:pointer;border:0;background:none;color:inherit;padding:6px 8px;white-space:nowrap;font:inherit;font-weight:600;opacity:.65;border-bottom:2px solid transparent}
-#rx-lay .rx-tab[aria-selected=true]{opacity:1;border-bottom-color:var(--color-selection-start,#335fff)}
-#rx-lay .rx-row{display:flex;align-items:center;gap:6px;padding:4px 0;border-top:1px solid var(--color-common-divider,rgba(128,128,128,.2))}
+#rx-lay .rx-tab[aria-selected=true]{opacity:1;border-bottom-color:var(--rx-emph)}
+#rx-lay .rx-row{display:flex;align-items:center;gap:6px;padding:4px 0;border-top:1px solid var(--rx-line)}
 #rx-lay .rx-row.rx-off .rx-lbl{opacity:.45;text-decoration:line-through}
 #rx-lay .rx-lbl{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#rx-lay .rx-sm{cursor:pointer;font:inherit;min-width:26px;padding:2px 6px;border-radius:6px;border:1px solid var(--color-common-divider,rgba(128,128,128,.35));background:var(--color-surface-200,#eee);color:inherit}
+#rx-lay .rx-sm{cursor:pointer;font:inherit;min-width:26px;padding:2px 6px;border-radius:var(--rx-r1);border:1px solid var(--rx-line);background:var(--rx-surface-2);color:inherit}
 #rx-lay .rx-sm:disabled{opacity:.35;cursor:default}
-#rx-lay input[type=text],#rx-lay textarea{font:inherit;width:100%;box-sizing:border-box;padding:5px 7px;border-radius:6px;border:1px solid var(--color-common-divider,rgba(128,128,128,.35));background:var(--color-surface-0,#fff);color:inherit;margin:3px 0}
-#rx-lay .rx-err{color:#d33;min-height:1em;font-size:12px}
+#rx-lay input[type=text],#rx-lay textarea{font:inherit;width:100%;box-sizing:border-box;padding:5px 7px;border-radius:var(--rx-r1);border:1px solid var(--rx-line);background:var(--rx-surface-0);color:inherit;margin:3px 0}
+#rx-lay .rx-err{color:var(--rx-neg);min-height:1em;font-size:12px}
 #rx-lay .rx-note{font-size:12px;opacity:.75;margin:6px 0}
 #rx-lay .rx-bar{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 #rx-lay label.rx-chk{display:flex;gap:6px;align-items:center;padding:3px 0;cursor:pointer}`;

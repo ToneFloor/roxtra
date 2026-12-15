@@ -10,19 +10,20 @@ import { Avatar3dError, buildItemAvatar, plainNote, previewable, renderBody, typ
 import { mountLazy, type ViewerHandle } from "../shared/view3dLoader";
 
 const CSS = `
-.rx-i3d-pill{position:absolute;left:8px;top:8px;z-index:7;cursor:pointer;border:1px solid var(--color-common-heavy-divider,rgba(128,128,128,.45));background:var(--color-surface-100,rgba(255,255,255,.85));color:var(--color-content-emphasis,#222);border-radius:999px;padding:3px 12px;font:700 12px system-ui,sans-serif;letter-spacing:.03em}
-.rx-i3d-pill:hover{border-color:var(--color-selection-start,#335fff)}
-.rx-i3d-ov{position:absolute;inset:0;z-index:6;overflow:hidden;background:var(--color-surface-100,#f2f2f5)}
-.rx-i3d-ov[hidden]{display:none}
+.rx-i3d-pill{position:absolute;left:8px;top:8px;z-index:7;cursor:pointer;border:1px solid var(--rx-line-strong);background:var(--rx-surface-1);color:var(--rx-text-strong);border-radius:999px;padding:3px 12px;font:700 12px var(--rx-font);letter-spacing:.03em}
+.rx-i3d-pill:hover{border-color:var(--rx-emph)}
+.rx-i3d-ov{position:absolute;inset:0;z-index:6;overflow:hidden;background:var(--rx-surface-1);opacity:1;transition:opacity var(--rx-dur-2) var(--rx-ease),display var(--rx-dur-2) allow-discrete}
+.rx-i3d-ov[hidden]{display:none;opacity:0;transition-duration:var(--rx-dur-1);transition-timing-function:var(--rx-ease-out)}
+@starting-style{.rx-i3d-ov{opacity:0}}
 .rx-i3d-ov .rx-i3d-stage{position:absolute;inset:0}
 .rx-i3d-top{position:absolute;left:8px;right:8px;top:8px;display:flex;gap:8px;align-items:center;justify-content:flex-end;z-index:2;pointer-events:none}
 .rx-i3d-top>*{pointer-events:auto}
-.rx-i3d-seg{display:inline-flex;border:1px solid var(--color-common-heavy-divider,rgba(128,128,128,.45));border-radius:999px;overflow:hidden;background:var(--color-surface-100,rgba(255,255,255,.85))}
-.rx-i3d-seg button{cursor:pointer;border:0;background:transparent;color:var(--color-content-default,#333);padding:3px 11px;font:600 12px system-ui,sans-serif}
-.rx-i3d-seg button[aria-pressed=true]{background:var(--color-selection-start,#335fff);color:#fff}
-.rx-i3d-note{position:absolute;left:10px;right:10px;top:40px;z-index:2;font:12px system-ui,sans-serif;color:var(--color-content-default,#333);opacity:.8;pointer-events:none}
-.rx-i3d-msg{position:absolute;inset:0;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;text-align:center;padding:48px 16px 16px;font:13px system-ui,sans-serif;color:var(--color-content-default,#333);opacity:.85}
-.rx-i3d-btn{cursor:pointer;border:1px solid var(--color-common-heavy-divider,rgba(128,128,128,.45));background:var(--color-surface-200,rgba(255,255,255,.6));color:inherit;border-radius:var(--rx-radius,8px);padding:4px 11px;font:600 12px system-ui,sans-serif}
+.rx-i3d-seg{display:inline-flex;border:1px solid var(--rx-line-strong);border-radius:999px;overflow:hidden;background:var(--rx-surface-1)}
+.rx-i3d-seg button{cursor:pointer;border:0;background:transparent;color:var(--rx-text);padding:3px 11px;font:600 12px var(--rx-font)}
+.rx-i3d-seg button[aria-pressed=true]{background:var(--rx-primary);color:var(--rx-on-primary)}
+.rx-i3d-note{position:absolute;left:10px;right:10px;top:40px;z-index:2;font:12px var(--rx-font);color:var(--rx-text);opacity:.8;pointer-events:none}
+.rx-i3d-msg{position:absolute;inset:0;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;text-align:center;padding:48px 16px 16px;font:13px var(--rx-font);color:var(--rx-text);opacity:.85}
+.rx-i3d-btn{cursor:pointer;border:1px solid var(--rx-line-strong);background:var(--rx-surface-2);color:inherit;border-radius:var(--rx-r3);padding:4px 11px;font:600 12px var(--rx-font)}
 `;
 
 const id = Number(/^\/catalog\/(\d+)/.exec(location.pathname)?.[1]);

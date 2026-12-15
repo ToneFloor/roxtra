@@ -2,3 +2,5 @@
 // used (Power Search loads its window with import() on first open, see powersearch.ts).
 import "./peek";
 import "./powersearch";
+import "./gearmenu"; // gear-menu shortcut to the ROXTRA tab: two delegated listeners, reads settings only when the gear is used
+import "./accountsLauncher"; // top-bar Accounts button (off by default; one settings read when off)

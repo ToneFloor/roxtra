@@ -15,16 +15,18 @@ import { mountLazy, type ViewerHandle } from "../shared/view3dLoader";
 export const OUTFIT_EVENT = "roxtra:view-outfit-3d";
 
 const CSS = `
-#rx-o3d{margin:12px 0;padding:12px 16px;border-radius:var(--rx-radius,12px);background:var(--color-surface-100,#f5f5f7);color:var(--color-content-default,#333);font:14px/1.4 system-ui,sans-serif}
+#rx-o3d{margin:12px 0;padding:12px 16px;border-radius:var(--rx-r3);background:var(--rx-surface-1);color:var(--rx-text);font:14px/1.4 var(--rx-font)}
 #rx-o3d .rx-o3d-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-#rx-o3d strong{font-size:16px;color:var(--color-content-emphasis,inherit)}
+#rx-o3d strong{font-size:16px;color:var(--rx-text-strong)}
 #rx-o3d .rx-o3d-sub{opacity:.7;font-size:13px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #rx-o3d .rx-o3d-sp{flex:1}
-#rx-o3d .rx-o3d-btn{cursor:pointer;border:1px solid var(--color-common-heavy-divider,rgba(128,128,128,.4));background:var(--color-surface-200,transparent);color:inherit;border-radius:var(--rx-radius,8px);padding:5px 12px;font:600 13px system-ui,sans-serif}
-#rx-o3d .rx-o3d-btn:hover{border-color:var(--color-selection-start,#335fff)}
-#rx-o3d .rx-o3d-stage{height:420px;border-radius:var(--rx-radius,12px);margin-top:10px;position:relative;overflow:hidden;
- background:radial-gradient(ellipse at 50% 38%,var(--color-surface-300,#e6e6ea),var(--color-surface-200,#d9d9de) 75%)}
-#rx-o3d .rx-o3d-stage[hidden]{display:none}
+#rx-o3d .rx-o3d-btn{cursor:pointer;border:1px solid var(--rx-line-strong);background:var(--rx-surface-2);color:inherit;border-radius:var(--rx-r3);padding:5px 12px;font:600 13px var(--rx-font)}
+#rx-o3d .rx-o3d-btn:hover{border-color:var(--rx-emph)}
+#rx-o3d .rx-o3d-stage{height:420px;border-radius:var(--rx-r3);margin-top:10px;position:relative;overflow:hidden;
+ background:var(--rx-surface-3)}
+#rx-o3d .rx-o3d-stage{opacity:1;transition:opacity var(--rx-dur-2) var(--rx-ease),display var(--rx-dur-2) allow-discrete}
+#rx-o3d .rx-o3d-stage[hidden]{display:none;opacity:0;transition-duration:var(--rx-dur-1);transition-timing-function:var(--rx-ease-out)}
+@starting-style{#rx-o3d .rx-o3d-stage{opacity:0}}
 #rx-o3d .rx-o3d-note{margin-top:8px;font-size:12px;opacity:.75}
 #rx-o3d .rx-o3d-note:empty{display:none}
 #rx-o3d .rx-o3d-load{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;opacity:.7}

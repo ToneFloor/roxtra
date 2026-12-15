@@ -19,37 +19,37 @@ const DRAW_MAX = 300;     // cards drawn at once (CSV always has every row that 
 const ARCHIVE_KEY = "roxtra.inventory.archive";
 
 const CSS = `
-.rx-inv-open{margin:6px 0 10px;cursor:pointer;font:600 14px system-ui,sans-serif;padding:7px 16px;border-radius:8px;border:0;background:var(--color-selection-start,#335fff);color:#fff}
-.rx-inv-open.rx-inv-float{position:fixed;right:16px;bottom:16px;z-index:9998;border-radius:99px;box-shadow:0 4px 14px rgba(0,0,0,.25)}
-#rx-inv{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.5);font:13px system-ui,sans-serif;color:var(--color-content-default,#333)}
+.rx-inv-open{margin:6px 0 10px;cursor:pointer;font:600 14px var(--rx-font);padding:7px 16px;border-radius:var(--rx-r2);border:0;background:var(--rx-primary);color:var(--rx-on-primary)}
+.rx-inv-open.rx-inv-float{position:fixed;right:16px;bottom:16px;z-index:9998;border-radius:99px;box-shadow:var(--rx-shadow-2)}
+#rx-inv{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;background:var(--rx-scrim);animation:rx-fade-in var(--rx-dur-2) var(--rx-ease) both;font:13px var(--rx-font);color:var(--rx-text)}
 #rx-inv *{box-sizing:border-box}
-#rx-inv .rx-panel{width:min(1040px,calc(100vw - 24px));height:min(900px,calc(100vh - 24px));display:flex;flex-direction:column;border-radius:var(--rx-radius,12px);background:var(--color-surface-100,#f5f5f7);box-shadow:0 8px 30px rgba(0,0,0,.4);padding:12px;gap:8px}
-#rx-inv h3{margin:0;font-size:17px;display:flex;align-items:center;gap:8px;color:var(--color-content-emphasis,inherit)}
+#rx-inv .rx-panel{width:min(1040px,calc(100vw - 24px));height:min(900px,calc(100vh - 24px));display:flex;flex-direction:column;border-radius:var(--rx-r3);background:var(--rx-surface-1);box-shadow:var(--rx-shadow-2);padding:12px;gap:8px;animation:rx-pop-in var(--rx-dur-3) var(--rx-ease) both}
+#rx-inv h3{margin:0;font-size:17px;display:flex;align-items:center;gap:8px;color:var(--rx-text-strong)}
 #rx-inv .rx-x{margin-left:auto;cursor:pointer;border:0;background:none;color:inherit;font-size:22px;line-height:1}
 #rx-inv .rx-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-#rx-inv input[type=search],#rx-inv select{font:inherit;padding:5px 8px;border-radius:6px;border:1px solid var(--color-common-divider,rgba(128,128,128,.4));background:var(--color-surface-0,#fff);color:inherit;min-width:0}
+#rx-inv input[type=search],#rx-inv select{font:inherit;padding:5px 8px;border-radius:var(--rx-r1);border:1px solid var(--rx-line);background:var(--rx-surface-0);color:inherit;min-width:0}
 #rx-inv .rx-search{flex:1 1 160px}
 #rx-inv label.rx-chk{display:flex;align-items:center;gap:4px;cursor:pointer;white-space:nowrap}
-#rx-inv .rx-btn{cursor:pointer;font:inherit;font-weight:600;padding:5px 12px;border-radius:6px;border:0;background:var(--color-selection-start,#335fff);color:#fff}
+#rx-inv .rx-btn{cursor:pointer;font:inherit;font-weight:600;padding:5px 12px;border-radius:var(--rx-r1);border:0;background:var(--rx-primary);color:var(--rx-on-primary)}
 #rx-inv .rx-btn:disabled{opacity:.45;cursor:default}
-#rx-inv .rx-btn.rx-ghost{background:transparent;color:inherit;border:1px solid var(--color-common-divider,rgba(128,128,128,.4))}
-#rx-inv .rx-btn.rx-danger{background:#d6453d}
+#rx-inv .rx-btn.rx-ghost{background:transparent;color:inherit;border:1px solid var(--rx-line)}
+#rx-inv .rx-btn.rx-danger{background:var(--rx-neg)}
 #rx-inv .rx-note{opacity:.8;font-size:12px}
 #rx-inv .rx-scroll{flex:1;overflow:auto;min-height:0}
 #rx-inv .rx-msg{padding:24px 8px;text-align:center;opacity:.85;font-size:14px}
 #rx-inv .rx-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(136px,1fr));gap:10px}
-#rx-inv .rx-card{background:var(--color-surface-200,rgba(128,128,128,.12));border-radius:8px;padding:6px;display:flex;flex-direction:column;gap:2px;position:relative;min-width:0}
+#rx-inv .rx-card{background:var(--rx-surface-2);border-radius:var(--rx-r2);padding:6px;display:flex;flex-direction:column;gap:2px;position:relative;min-width:0}
 #rx-inv .rx-card.rx-arch{opacity:.5}
-#rx-inv .rx-th{width:100%;aspect-ratio:1;border-radius:6px;background:var(--color-surface-300,rgba(128,128,128,.2));object-fit:cover;display:block}
-#rx-inv .rx-lim{position:absolute;top:8px;left:8px;background:#00b06f;color:#fff;font-size:10px;font-weight:700;padding:1px 5px;border-radius:3px}
-#rx-inv .rx-name{font-weight:700;color:var(--color-content-link,inherit);text-decoration:none;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word;min-height:2.6em;line-height:1.3}
+#rx-inv .rx-th{width:100%;aspect-ratio:1;border-radius:var(--rx-r1);background:var(--rx-surface-3);object-fit:cover;display:block}
+#rx-inv .rx-lim{position:absolute;top:8px;left:8px;background:var(--rx-pos);color:var(--rx-on-pos);font-size:10px;font-weight:700;padding:1px 5px;border-radius:3px}
+#rx-inv .rx-name{font-weight:700;color:var(--rx-link);text-decoration:none;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word;min-height:2.6em;line-height:1.3}
 #rx-inv .rx-sub{font-size:12px;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #rx-inv .rx-sub.rx-wrap{white-space:normal}
 #rx-inv .rx-price{font-weight:700;font-variant-numeric:tabular-nums}
 #rx-inv .rx-act{display:flex;gap:4px;margin-top:3px;flex-wrap:wrap}
-#rx-inv .rx-mini{cursor:pointer;font:inherit;font-size:11px;padding:2px 7px;border-radius:5px;border:1px solid var(--color-common-divider,rgba(128,128,128,.5));background:transparent;color:inherit}
-#rx-inv .rx-mini.rx-danger{background:#d6453d;border-color:transparent;color:#fff;font-weight:700}
-#rx-inv .rx-err{color:#d6453d;font-size:11px}
+#rx-inv .rx-mini{cursor:pointer;font:inherit;font-size:11px;padding:2px 7px;border-radius:var(--rx-r1);border:1px solid var(--rx-line);background:transparent;color:inherit}
+#rx-inv .rx-mini.rx-danger{background:var(--rx-neg);border-color:transparent;color:var(--rx-on-neg);font-weight:700}
+#rx-inv .rx-err{color:var(--rx-neg);font-size:11px}
 `;
 
 const R = (n: number) => `R$ ${Math.round(n).toLocaleString()}`;

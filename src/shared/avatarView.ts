@@ -27,7 +27,7 @@ export const isShowcaseAsset = (a: AvatarAsset) =>
 
 // ── Body colours (BrickColor id → hex) ──────────────────────────────────────
 const BRICK: Record<number, string> = {
-  1: "#F2F3F3", 5: "#D7C59A", 9: "#E8BAC8", 18: "#CC8E69", 21: "#C4281C", 23: "#0D69AC", 24: "#F5CD30",
+  1: "#F2F3F3", 5: "#D7C59A", 9: "#E8BAC8", 18: "#CC8E69", 21: "var(--rx-neg)", 23: "#0D69AC", 24: "#F5CD30",
   26: "#1B2A35", 28: "#287F47", 37: "#4B974B", 38: "#A05F35", 101: "#DA867A", 102: "#6E99CA", 104: "#6B327C",
   105: "#E29B40", 106: "#DA8541", 107: "#008F9C", 119: "#A4BD47", 125: "#EAB892", 135: "#74869D", 141: "#27462D",
   151: "#789082", 153: "#957977", 192: "#694028", 194: "#A3A2A5", 199: "#635F62", 208: "#E5E4DF", 217: "#7C5C46",
@@ -85,16 +85,16 @@ export const AVATAR_CSS = `
 .rx-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:10px}
 .rx-grid.rx-small{grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px}
 .rx-tile{display:block;text-decoration:none!important;color:inherit!important;min-width:0}
-.rx-imgwrap{aspect-ratio:1;background:var(--color-surface-300,#f0f0f2);border-radius:var(--rx-radius,8px);overflow:hidden;position:relative}
+.rx-imgwrap{aspect-ratio:1;background:var(--rx-surface-3);border-radius:var(--rx-r3);overflow:hidden;position:relative}
 .rx-img{width:100%;height:100%;object-fit:cover;display:block}
 .rx-name{font-size:12px;line-height:1.25;margin-top:4px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word}
 .rx-compact .rx-name{display:none}
 .rx-price{font-size:11px;opacity:.75;margin-top:1px}
-.rx-limited{opacity:1;color:var(--color-selection-start,#335fff);font-weight:600}
-.rx-free{color:#2e9e4f;opacity:1}
+.rx-limited{opacity:1;color:var(--rx-emph);font-weight:600}
+.rx-free{color:var(--rx-pos);opacity:1}
 .rx-off{opacity:.5}
 .rx-colors{display:flex;gap:5px;align-items:center}
 .rx-swatch{width:18px;height:18px;border-radius:50%;border:1px solid rgba(128,128,128,.5);display:inline-block}
-.rx-chip{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--color-surface-300,#e6e6ea);color:var(--color-content-default,#444)}
-.rx-tile:hover .rx-imgwrap{outline:2px solid var(--color-selection-start,#335fff)}
+.rx-chip{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--rx-surface-3);color:var(--rx-text)}
+.rx-tile:hover .rx-imgwrap{outline:2px solid var(--rx-emph)}
 `;

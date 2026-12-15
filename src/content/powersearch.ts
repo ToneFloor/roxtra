@@ -23,8 +23,9 @@ const open = () => { void loadUi().then((m) => m.openSearch(cfg)).catch(() => {}
 
 const BTN_CSS = `
 .rx-ps-btn{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;margin:0 4px;padding:0;border:0;border-radius:50%;background:transparent;color:inherit;cursor:pointer;vertical-align:middle;float:left}
-.rx-ps-btn:hover{background:var(--color-surface-300,rgba(128,128,128,.2))}
-.rx-ps-btn:focus-visible{outline:2px solid var(--color-selection-start,#335fff);outline-offset:1px}
+.rx-ps-btn{transition:background-color var(--rx-dur-1) var(--rx-ease)}
+.rx-ps-btn:hover{background:var(--rx-hover)}
+.rx-ps-btn:focus-visible{outline:2px solid var(--rx-brand);outline-offset:1px}
 .rx-ps-btn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}`;
 
 const NS = "http://www.w3.org/2000/svg";

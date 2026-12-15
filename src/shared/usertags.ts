@@ -19,8 +19,8 @@ export type TagKind = "staff" | "star" | "verified" | "plus" | "banned" | "new" 
 export const TAG_KINDS: { kind: Exclude<TagKind, "custom">; label: string; color: string; setting: string; desc: string }[] = [
   { kind: "staff", label: "Roblox Staff", color: "#d13438", setting: "tags.staff", desc: "Member of Roblox's official staff group" },
   { kind: "star", label: "Video Star", color: "#c98a00", setting: "tags.star", desc: "Member of the Roblox Video Stars group" },
-  { kind: "verified", label: "Verified", color: "#1f7ae0", setting: "tags.verified", desc: "Has Roblox's verified badge" },
-  { kind: "plus", label: "Roblox Plus", color: "#8f5bd6", setting: "tags.plus", desc: "Has a Roblox Plus subscription" },
+  { kind: "verified", label: "Verified", color: "#0f766e", setting: "tags.verified", desc: "Has Roblox's verified badge" },
+  { kind: "plus", label: "Roblox Plus", color: "#9a4d1c", setting: "tags.plus", desc: "Has a Roblox Plus subscription" },
   { kind: "banned", label: "Banned", color: "#7a1f1f", setting: "tags.banned", desc: "Account is banned" },
   { kind: "new", label: "New account", color: "#1a9e5c", setting: "tags.new", desc: "Account is less than 30 days old" },
   { kind: "veteran", label: "Veteran", color: "#8a6d1d", setting: "tags.veteran", desc: "Account is 10 or more years old" },

@@ -20,21 +20,21 @@ import {
 } from "../shared/buyhelpers";
 
 const CSS = `
-.rx-after{margin-top:6px;width:100%;font-size:13px;line-height:1.4;color:var(--color-content-default,#393b3d)}
+.rx-after{margin-top:6px;width:100%;font-size:13px;line-height:1.4;color:var(--rx-text)}
 .rx-after .rx-after-main{font-weight:600}
-.rx-after.rx-warn .rx-after-main{color:#d32f2f}
-.rx-after .rx-after-plus{font-size:12px;font-weight:600;color:#2e9e4f;margin-top:2px}
+.rx-after.rx-warn .rx-after-main{color:var(--rx-neg)}
+.rx-after .rx-after-plus{font-size:12px;font-weight:600;color:var(--rx-pos);margin-top:2px}
 .rx-paid-host{position:relative}
-.rx-paid{position:absolute;left:6px;bottom:6px;z-index:2;display:inline-flex;align-items:center;gap:3px;padding:2px 7px;border-radius:10px;background:rgba(18,18,20,.82);color:#fff;font-size:12px;font-weight:700;line-height:1.3;pointer-events:none;font-variant-numeric:tabular-nums}
-.rx-card{box-sizing:border-box;max-width:560px;margin:18px auto;padding:14px 16px;border-radius:var(--rx-radius,10px);background:var(--color-surface-100,#f5f5f7);color:var(--color-content-default,#393b3d);text-align:left;font-size:14px;line-height:1.45}
-.rx-card h3{margin:0 0 8px;font-size:15px;font-weight:700;color:var(--color-content-emphasis,#191919)}
+.rx-paid{position:absolute;left:6px;bottom:6px;z-index:2;display:inline-flex;align-items:center;gap:3px;padding:2px 7px;border-radius:var(--rx-r2);background:rgba(18,18,20,.82);color:#fff;font-size:12px;font-weight:700;line-height:1.3;pointer-events:none;font-variant-numeric:tabular-nums}
+.rx-card{box-sizing:border-box;max-width:560px;margin:18px auto;padding:14px 16px;border-radius:var(--rx-r3);background:var(--rx-surface-1);color:var(--rx-text);text-align:left;font-size:14px;line-height:1.45}
+.rx-card h3{margin:0 0 8px;font-size:15px;font-weight:700;color:var(--rx-text-strong)}
 .rx-card .rx-note{margin:0 0 10px;font-size:12.5px;opacity:.75}
 .rx-card .rx-body{display:flex;gap:14px;align-items:flex-start}
-.rx-card img.rx-thumb{width:110px;height:110px;flex:none;border-radius:8px;object-fit:contain;background:var(--color-surface-200,#e3e5e8)}
+.rx-card img.rx-thumb{width:110px;height:110px;flex:none;border-radius:var(--rx-r2);object-fit:contain;background:var(--rx-surface-2)}
 .rx-card dl{margin:0;display:grid;grid-template-columns:max-content 1fr;gap:3px 12px;min-width:0}
 .rx-card dt{opacity:.65}
 .rx-card dd{margin:0;overflow-wrap:anywhere;color:inherit}
-.rx-card a{color:var(--color-content-link,#335fff)}
+.rx-card a{color:var(--rx-link)}
 `;
 
 const LOCALE = /^\/[a-z]{2}(?:-[a-z]{2})?(?=\/|$)/i;

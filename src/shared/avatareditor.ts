@@ -1,9 +1,11 @@
 // Adapted from RoValra (GPL-3.0) content/features/avatar/advanced/assetLogic.js (+ content/core/apis/avatar.js, features/avatar/bodyColors.js, features/games/actions/quickOutfits.js) @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
+// Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-deferred/chunk-118.js (outfit-roller winner/lock/pool model, ~8190-8274). Only the per-slot roll logic below (rollSlots); rewritten onto Roxtra's own types.
 // Pure logic for the "Roxtra avatar tools" panel on /my/avatar. No DOM, no network: unit tested in test/unit/avatareditor.test.mjs.
 // Endpoint shapes: Roblox's published avatar API docs (avatar v1/v2/v3 swagger on docsiteassets.roblox.com) and RoValra's production calls.
 // Every state-changing request the panel can send is built here and checked by assertAllowedStep() before it goes out.
 
 import { classify, costBreakdown, summarizeCost, type ItemKind, type PriceInfo as OutfitPriceInfo } from "./outfitMath";
+import type { V2Avatar } from "./avatar3d"; // type-only: erased at build, no runtime dependency (no import cycle)
 
 // ── Types ────────────────────────────────────────────────────────────────────
 export type Meta = Record<string, unknown>;
@@ -163,9 +165,24 @@ export function describeDiff(d: Diff, verbs = { add: "Put on", remove: "Take off
 export const ACCESSORY_TYPES = [8, 41, 42, 43, 44, 45, 46, 47];
 /** Layered clothing types (roavatar-renderer LayeredAssetTypes minus the special ones and makeup). */
 export const LAYERED_TYPES = [64, 65, 66, 67, 68, 69, 70, 71, 72];
-/** RoValra's MAX_ACCESSORIES / MAX_LAYERED_CLOTHING. These are the only totals found in code; Roblox's API docs state no limit. */
+/** RoValra's MAX_ACCESSORIES / MAX_LAYERED_CLOTHING. These are the totals RoValra's advancedTab.js enforces as a CLIENT cap;
+ * Roblox's API docs state no per-type limit, so Roxtra treats these as the *default, configurable* caps. */
 export const MAX_ACCESSORIES = 10;
 export const MAX_LAYERED = 10;
+/** What Roblox's own web editor allows per accessory slot (advisory only, for the "beyond what Roblox's UI allows" warning). */
+export const EDITOR_ACCESSORY_CAP = 10;
+/** Studio's generous default and the range the setting is clamped to. */
+export const DEFAULT_ACCESSORY_CAP = 20;
+export const CAP_MIN = 1, CAP_MAX = 64;
+export type Caps = { accessories: number; layered: number };
+/** A user-supplied cap, sanitised to a whole number in [CAP_MIN, CAP_MAX]; junk falls back to the generous default. */
+export function clampCap(n: unknown): number {
+  const v = Math.floor(Number(n));
+  return Number.isFinite(v) ? Math.max(CAP_MIN, Math.min(CAP_MAX, v)) : DEFAULT_ACCESSORY_CAP;
+}
+/** Build the pair of caps the plan uses from a single accessory-cap number (layered shares the same cap). */
+export const capsFrom = (accessoryCap: unknown): Caps => { const c = clampCap(accessoryCap); return { accessories: c, layered: c }; };
+export const DEFAULT_CAPS: Caps = { accessories: MAX_ACCESSORIES, layered: MAX_LAYERED };
 /** Default layer order the web editor gives new layered items (RoValra assetLogic via roavatar-renderer). Types listed here REQUIRE meta.order ("7: Required meta is not provided"). */
 export const LAYER_ORDER: Record<number, number> = { 76: 0, 77: 1, 70: 5, 71: 5, 66: 6, 69: 7, 72: 8, 64: 9, 65: 10, 68: 11, 67: 12, 41: 13, 88: 14, 89: 15, 90: 16 };
 export const isLayered = (t: number) => LAYERED_TYPES.includes(t);
@@ -184,14 +201,14 @@ const withOrder = (assets: WAsset[]): WAsset[] =>
 export type AddError = "alreadyWearing" | "notWearable" | "accessoryLimit" | "layeredLimit";
 export type AddResult = { assets: WAsset[]; replaced: WAsset[] } | { error: AddError };
 /** Wear one more item on top of `assets`. Same-type items are swapped only for types that allow one (shirt, pants, hats are accessories and stack). */
-export function addAsset(assets: WAsset[], item: WAsset, rules?: Rules | null): AddResult {
+export function addAsset(assets: WAsset[], item: WAsset, rules?: Rules | null, caps: Caps = DEFAULT_CAPS): AddResult {
   const typeId = item.assetType.id;
   if (assets.some((a) => a.id === item.id)) return { error: "alreadyWearing" };
   const wearable = rules?.wearableAssetTypes?.find((t) => t.id === typeId);
   if (rules?.wearableAssetTypes && (!wearable || wearable.maxNumber === 0)) return { error: "notWearable" };
   const lim = countLimits(assets);
-  if (isLayered(typeId)) { if (lim.layered >= MAX_LAYERED) return { error: "layeredLimit" }; }
-  else if (isAccessory(typeId)) { if (lim.accessories >= MAX_ACCESSORIES) return { error: "accessoryLimit" }; }
+  if (isLayered(typeId)) { if (lim.layered >= caps.layered) return { error: "layeredLimit" }; }
+  else if (isAccessory(typeId)) { if (lim.accessories >= caps.accessories) return { error: "accessoryLimit" }; }
 
   let list = withOrder(assets);
   let replaced: WAsset[] = [];
@@ -212,10 +229,14 @@ export function addAsset(assets: WAsset[], item: WAsset, rules?: Rules | null): 
   return { assets: [next, ...list], replaced };
 }
 
-const ADD_ERROR_TEXT: Record<AddError, string> = {
-  alreadyWearing: "already worn", notWearable: "this type cannot be worn through the avatar API",
-  accessoryLimit: `accessory limit reached (${MAX_ACCESSORIES})`, layeredLimit: `layered clothing limit reached (${MAX_LAYERED})`,
-};
+function addErrorText(kind: AddError, caps: Caps): string {
+  switch (kind) {
+    case "alreadyWearing": return "already worn";
+    case "notWearable": return "this type cannot be worn through the avatar API";
+    case "accessoryLimit": return `accessory limit reached (${caps.accessories})`;
+    case "layeredLimit": return `layered clothing limit reached (${caps.layered})`;
+  }
+}
 export type Plan = {
   assets: WAsset[]; errors: string[]; replaced: WAsset[]; taken: WAsset[]; added: WAsset[];
   limits: { accessories: number; layered: number };
@@ -233,12 +254,12 @@ export function editorOverflow(assets: WAsset[], rules?: Rules | null): Plan["be
   return out;
 }
 /** The worn list after taking off `remove` (ids) and putting on `add`, in order. Items that break a limit are skipped and explained. */
-export function buildPlan(current: WAsset[], add: WAsset[], remove: Set<number>, rules?: Rules | null): Plan {
+export function buildPlan(current: WAsset[], add: WAsset[], remove: Set<number>, rules?: Rules | null, caps: Caps = DEFAULT_CAPS): Plan {
   let assets = withOrder(current.filter((a) => !remove.has(a.id)));
   const errors: string[] = [], replaced: WAsset[] = [], added: WAsset[] = [];
   for (const item of add) {
-    const r = addAsset(assets, item, rules);
-    if ("error" in r) { errors.push(`${item.name}: ${ADD_ERROR_TEXT[r.error]}`); continue; }
+    const r = addAsset(assets, item, rules, caps);
+    if ("error" in r) { errors.push(`${item.name}: ${addErrorText(r.error, caps)}`); continue; }
     assets = r.assets; replaced.push(...r.replaced); added.push(item);
   }
   return { assets, errors, replaced, added, taken: current.filter((a) => remove.has(a.id)), limits: countLimits(assets), beyondEditor: editorOverflow(assets, rules) };
@@ -433,4 +454,102 @@ export function typeChoices(rules?: Rules | null): { group: string; types: Weara
   out.forEach((g) => g.types.forEach((t) => used.add(t.id)));
   out.push({ group: "Other", types: all.filter((t) => !used.has(t.id)) });
   return out.filter((g) => g.types.length);
+}
+const typeNameOf = (id: number): string => FALLBACK_TYPES.find((t) => t.id === id)?.name ?? "Unknown";
+
+// ── Live 3D preview: a Look as a render-ready V2 avatar ──────────────────────
+/** Convert a normalised Look to the V2 avatar shape renderBody() wants (shared/avatar3d.ts). Body colour keys already match. */
+export function lookToV2(look: Look): V2Avatar {
+  return {
+    playerAvatarType: look.type ?? "R15",
+    scales: look.scales ? { ...look.scales } : {},
+    bodyColor3s: look.colors ? { ...look.colors } : {},
+    assets: look.assets.map((a) => ({
+      id: a.id, assetType: { id: a.assetType.id, name: a.assetType.name },
+      ...(a.currentVersionId ? { currentVersionId: a.currentVersionId } : {}),
+      ...(a.meta ? { meta: a.meta } : {}),
+    })),
+  };
+}
+
+// ── Shareable look code (a local string; importing it only PREVIEWS, it never applies) ───────────────
+export const LOOKCODE_PREFIX = "RXA1~";
+type LookPayload = { v: 1; t: 0 | 1; a: [number, number][]; c: string[] | null; s: number[] | null };
+const b64urlEncode = (s: string): string => btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const b64urlDecode = (s: string): string => atob(s.replace(/-/g, "+").replace(/_/g, "/"));
+/** Encode a Look as a compact, versioned, local string. Item names are NOT stored (ids + type ids are): a decoded look shows "#id" until names resolve. */
+export function encodeLook(look: Look): string {
+  const payload: LookPayload = {
+    v: 1, t: look.type === "R6" ? 1 : 0,
+    a: look.assets.map((a) => [a.id, a.assetType.id] as [number, number]),
+    c: look.colors ? COLOR_KEYS.map((k) => look.colors![k].replace("#", "")) : null,
+    s: look.scales ? SCALE_KEYS.map((k) => Math.round(look.scales![k] * 1000) / 1000) : null,
+  };
+  return LOOKCODE_PREFIX + b64urlEncode(JSON.stringify(payload));
+}
+/** Decode a look code back to a Look, or null for anything malformed (wrong prefix, bad base64, bad JSON, wrong version/shape). */
+export function decodeLook(code: string): Look | null {
+  const s = (code ?? "").trim();
+  if (!s.startsWith(LOOKCODE_PREFIX)) return null;
+  let json: string;
+  try { json = b64urlDecode(s.slice(LOOKCODE_PREFIX.length)); } catch { return null; }
+  let p: unknown;
+  try { p = JSON.parse(json); } catch { return null; }
+  if (!isObj(p) || p.v !== 1 || !Array.isArray(p.a)) return null;
+  const seen = new Set<number>();
+  const assets: WAsset[] = [];
+  for (const row of p.a as unknown[]) {
+    if (!Array.isArray(row)) return null;
+    const id = posInt(row[0]);
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    const tid = typeof row[1] === "number" && Number.isSafeInteger(row[1]) ? (row[1] as number) : 0;
+    assets.push({ id, name: `#${id}`, assetType: { id: tid, name: typeNameOf(tid) } });
+  }
+  let colors: Colors | null = null;
+  if (Array.isArray(p.c) && p.c.length === COLOR_KEYS.length) {
+    const out = {} as Colors; let ok = true;
+    COLOR_KEYS.forEach((k, i) => { const hx = normHex((p.c as unknown[])[i]); if (!hx) ok = false; else out[k] = hx; });
+    if (ok) colors = out;
+  }
+  let scales: Scales | null = null;
+  if (Array.isArray(p.s) && p.s.length === SCALE_KEYS.length) {
+    const out = {} as Scales; let ok = true;
+    SCALE_KEYS.forEach((k, i) => { const v = Number((p.s as unknown[])[i]); if (!Number.isFinite(v)) ok = false; else out[k] = v; });
+    if (ok) scales = out;
+  }
+  return { type: (p.t === 1 ? "R6" : "R15") as AvatarType, assets, colors, scales };
+}
+
+// ── Copy helpers (plain text for the clipboard) ──────────────────────────────
+export const assetIdsText = (look: Look): string => look.assets.map((a) => a.id).join(", ");
+export const itemListText = (look: Look): string => look.assets.map((a) => `${a.name} (${a.assetType.name}) #${a.id}`).join("\n");
+
+// ── Outfit roller (RoGold-derived: per-slot winners with locks, no duplicate asset across slots) ──────────
+export type RollSlot = { typeId: number; typeName: string; pool: WAsset[] };
+/**
+ * Pick one winner per slot. A locked slot keeps its current winner; other slots pick a random item from their pool,
+ * preferring items not already used by another slot this roll (so you don't get the same asset twice). Deterministic
+ * when `rng` is injected (unit tests). Mirrors RoGold's roller model (chunk-118 ~8190-8274), on Roxtra's WAsset type.
+ */
+export function rollSlots(slots: RollSlot[], locked: Map<number, WAsset>, rng: () => number = Math.random): WAsset[] {
+  const used = new Set<number>();
+  for (const w of locked.values()) used.add(w.id);
+  const out: WAsset[] = [];
+  for (const s of slots) {
+    const lk = locked.get(s.typeId);
+    if (lk) { out.push(lk); continue; }
+    if (!s.pool.length) continue;
+    const fresh = s.pool.filter((a) => !used.has(a.id));
+    const pool = fresh.length ? fresh : s.pool; // if everything's taken, allow a repeat rather than skip the slot
+    const pick = pool[Math.min(pool.length - 1, Math.max(0, Math.floor(rng() * pool.length)))];
+    used.add(pick.id);
+    out.push(pick);
+  }
+  return out;
+}
+/** The worn list after a roll: everything you wear now whose type is NOT a rolled slot, plus the winners (RoGold's clearAssetTypes + batch). */
+export function applyRoll(current: WAsset[], slots: RollSlot[], winners: WAsset[]): WAsset[] {
+  const slotTypes = new Set(slots.map((s) => s.typeId));
+  return [...current.filter((a) => !slotTypes.has(a.assetType.id)), ...winners];
 }

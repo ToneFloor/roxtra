@@ -29,7 +29,7 @@ export type Opt = {
   keywords?: string;
 };
 
-export const GROUPS = ["Avatar", "Games", "Items", "Roblox Plus", "Trading", "Spending", "Friends", "Notifications", "Home", "Groups", "Profiles", "Search", "Appearance", "Layout", "Performance", "Cleanup", "Privacy", "Advanced"] as const;
+export const GROUPS = ["Avatar", "Games", "Items", "Roblox Plus", "Trading", "Spending", "Friends", "Notifications", "Home", "Groups", "Profiles", "Search", "Appearance", "Layout", "Performance", "Cleanup", "Privacy", "Accounts", "Advanced"] as const;
 
 export const OPTIONS: Opt[] = [
   // ── Avatar ──────────────────────────────────────────────
@@ -69,7 +69,16 @@ export const OPTIONS: Opt[] = [
     desc: "Adds \"Save current look as new outfit\" and \"Replace with current look\" on each outfit. Both ask you to confirm after listing what will be saved or lost. Needs the avatar tools." },
   { id: "avatar.bodyAdvanced", parent: "avatar.tools", risk: "acts-on-account", needs: "login", page: "/my/avatar", group: "Avatar", type: "toggle", default: false,
     label: "Exact body scales and colours",
-    desc: "Adds a Body tab: type exact scale values (within Roblox's allowed ranges) and exact body colours by hex or BrickColor number, per part or for all parts. Confirm shows the before and after. Needs the avatar tools." },
+    desc: "Adds a Body tab: type exact scale values (within Roblox's allowed ranges, with sliders) and exact body colours by hex or BrickColor number, per part or for all parts, plus an R6/R15 toggle. Confirm shows the before and after. Needs the avatar tools." },
+  { id: "avatar.studio3d", parent: "avatar.tools", needs: "login", page: "/my/avatar", keywords: "3d preview model rotate studio render live", group: "Avatar", type: "toggle", default: true,
+    label: "Live 3D preview in the avatar tools (Avatar Studio)",
+    desc: "Shows your look as a 3D model you can turn and zoom, and updates it as you edit (the wear plan, body colours and scales). Roblox builds the model on request and limits how often, so Roxtra waits for edits to settle, builds one model at a time and reuses each look it has already built this visit. Read-only (it only renders). Needs the avatar tools." },
+  { id: "avatar.previewOnly", parent: "avatar.tools", needs: "login", page: "/my/avatar", keywords: "safe apply confirm preview only", group: "Avatar", type: "toggle", default: true,
+    label: "Preview only by default (apply with a button)",
+    desc: "Keep edits as a preview that never touches your real avatar until you press Apply/Wear and confirm. On by default. Needs the avatar tools." },
+  { id: "avatar.accessoryCap", parent: "avatar.tools", page: "/my/avatar", keywords: "many hats accessories limit max multiple", group: "Avatar", type: "range", default: 20, min: 1, max: 64, step: 1,
+    label: "Accessory cap in the wear plan",
+    desc: "How many accessories (and layered-clothing items) the wear plan will stack. Roblox's own editor stops at 10; Roblox's API has no fixed limit, so Roxtra lets you go higher and warns when you pass what the editor allows. The server still refuses anything it cannot actually wear. Needs the avatar tools." },
 
   // ── Games ───────────────────────────────────────────────
   { id: "servers.enabled", page: "/games", keywords: "server list browser ping lag region fps join", group: "Games", type: "toggle", default: true,
@@ -235,10 +244,13 @@ export const OPTIONS: Opt[] = [
     label: "Fair-trade band (%)", desc: "A trade within this percentage either way counts as fair." },
   { id: "trades.rules", parent: "trades.insights", needs: "login", page: "/trades", keywords: "auto decline automatic filter", group: "Trading", type: "toggle", default: false,
     label: "Trade rules (auto-decline, dry run)",
-    desc: "Adds a Rules tab to Trade insights. Inbound trades that break your rules are flagged \"would decline\" and written to an audit log. Nothing is declined unless you also enable live mode and confirm." },
+    desc: "Adds a Rules tab to Trade insights. Inbound trades that break your rules are flagged \"would decline\" and written to an audit log. Rules cover loss limits (% and Robux, either or both), a whitelist, protected items, blocked users, optionally your outgoing trades, and skip projected items. Nothing is declined or cancelled unless you also enable live mode and confirm." },
   { id: "trades.live", parent: "trades.rules", risk: "acts-on-account", needs: "login", page: "/trades", keywords: "auto decline automatic", group: "Trading", type: "toggle", default: false,
     label: "Trade rules: allow live declines",
     desc: "Off = dry run only. On = a \"Decline flagged trades\" button appears; it lists exactly which trades will be declined and only acts after you confirm. Never runs by itself." },
+  { id: "trades.blockUser", parent: "trades.insights", risk: "acts-on-account", needs: "login", page: "/trades", keywords: "block trader stop trade offers", group: "Trading", type: "toggle", default: false,
+    label: "Block button on inbound trades",
+    desc: "Adds a Block button to an opened inbound trade. After you confirm, Roblox blocks that person (no trades, messages or joining you) and, if you leave the box ticked, the trade is declined too. One person per click, never automatic. Unblock in Roblox privacy settings." },
   { id: "trades.filter", parent: "trades.insights", page: "/trades", group: "Trading", type: "toggle", default: true,
     label: "Search and filter trades",
     desc: "A search box and filters in the Trade insights panel: search by player, item name, item id or trade number, and filter by verdict or risk. Works on the trades already loaded; no extra requests." },
@@ -341,6 +353,9 @@ export const OPTIONS: Opt[] = [
   { id: "groups.bulkLeave", risk: "acts-on-account", needs: "login", page: "/communities", keywords: "leave many groups communities cleanup", group: "Groups", type: "toggle", default: false,
     label: "Bulk leave communities",
     desc: "Adds a button on the communities list to leave several communities in one go. Communities you own are never listed. It shows the exact list and only acts after you confirm, one community at a time." },
+  { id: "account.bulkUnblock", risk: "acts-on-account", needs: "login", page: "/my/account", keywords: "unblock many blocked users privacy settings cleanup", group: "Friends", type: "toggle", default: false,
+    label: "Bulk unblock",
+    desc: "On the Privacy tab of Roblox settings, adds a panel that lists the people you have blocked so you can select several and unblock them in one go. It shows the exact list first and only acts after you confirm, one person at a time with a short pause between each. Reading the list needs no click; nothing is unblocked until you confirm." },
 
   // ── Profiles ────────────────────────────────────────────
   { id: "profileExtras.enabled", page: "/profile", group: "Profiles", type: "toggle", default: true,
@@ -360,11 +375,20 @@ export const OPTIONS: Opt[] = [
   { id: "profileExtras.extras", parent: "profileExtras.enabled", group: "Profiles", type: "toggle", default: true,
     label: "Joined date, age band, most-played-together game",
     desc: "Account age from the public profile; verified age band and your most-played game together come from Roblox's own friend insights (logged in, friends only)." },
+  { id: "completion.enabled", needs: "login", page: "/profile", keywords: "badges progress percent finished games achievements", group: "Profiles", type: "toggle", default: true,
+    label: "Game completion on profiles",
+    desc: "A card on a profile with a Start button. It reads the player's badges and each game's badge list, then shows the completion percentage per game and overall. It is heavy (many requests, paced and rate-limit aware), so it only runs when you press Start and has a Cancel button. Results are saved in this browser for a week." },
+  { id: "queueJoin.enabled", needs: "login", page: "/profile", keywords: "join follow wait queue friend game launch", group: "Profiles", type: "toggle", default: false,
+    label: "Queue to join on profiles",
+    desc: "Adds a Queue to join button on other players' profiles. After you click it, Roxtra checks only that player's online status while the tab stays open (up to an hour) and opens Roblox once to join them when they are in an experience you can join. This launches the game, so it is off by default." },
+  { id: "queueJoin.interval", parent: "queueJoin.enabled", page: "/profile", group: "Profiles", type: "range", default: 15, min: 5, max: 60, step: 5,
+    label: "Queue check interval (seconds)",
+    desc: "How often the queued player's status is checked. Slower is gentler on Roblox's rate limits; it automatically waits longer after a failed check." },
 
   // ── Search (src/content/powersearch.ts) ─────────────────
   { id: "search.enabled", keywords: "find quick search command palette", group: "Search", type: "toggle", default: true,
     label: "Power Search",
-    desc: "A fast search window for Roblox: users, experiences, marketplace items, communities, pages and your own recent items, in one box. Prefixes: @ users, # experiences, $ items, & communities, > pages and commands; paste a number or a roblox.com link to open it. Costs nothing until you open it." },
+    desc: "A fast search window for Roblox: users, experiences, marketplace items, communities, pages and your own recent items, in one box. Prefixes: @ users, # experiences, $ items, & communities, > pages and commands, ~ your own experiences, / Creator Docs, ? DevForum; paste a number or a roblox.com link to open it. Costs nothing until you open it." },
   { id: "search.shortcut", parent: "search.enabled", keywords: "keyboard hotkey", group: "Search", type: "select", default: "ctrl+k",
     label: "Power Search shortcut",
     desc: "Works anywhere on Roblox, also while typing in a box. Plain keys never open it, so typing is never taken over.",
@@ -379,6 +403,12 @@ export const OPTIONS: Opt[] = [
     label: "Search marketplace items", desc: "Items and bundles with creator and price. Roblox allows only about 12 of these a minute, so Roxtra spaces them out." },
   { id: "search.groups", parent: "search.enabled", group: "Search", type: "toggle", default: true,
     label: "Search communities", desc: "Communities by name, with member counts." },
+  { id: "search.mygames", parent: "search.enabled", keywords: "my games creator", group: "Search", type: "toggle", default: true,
+    label: "Search my experiences (~)", desc: "Type ~ then a name to find experiences you or a community you own made, with a Creator Hub shortcut. Logged in only. Asked only when you use the ~ prefix." },
+  { id: "search.docs", parent: "search.enabled", keywords: "documentation creator hub api", group: "Search", type: "toggle", default: true,
+    label: "Search Creator Docs (/)", desc: "Type / then a word to search the Roblox Creator Docs (engine API and guides). Your text goes to Roblox's docs search only when you use the / prefix." },
+  { id: "search.devforum", parent: "search.enabled", keywords: "developer forum", group: "Search", type: "toggle", default: true,
+    label: "Search the DevForum (?)", desc: "Type ? then a word to search devforum.roblox.com. Roxtra's background worker makes the request (no cookies sent), only when you use the ? prefix." },
   { id: "search.local", parent: "search.enabled", group: "Search", type: "toggle", default: true,
     label: "Pages, bookmarks and recently viewed",
     desc: "Also search Roblox pages and Roxtra's own pages, your bookmarked experiences and the items you viewed recently. Read from this device only; nothing is requested for them." },
@@ -455,10 +485,24 @@ export const OPTIONS: Opt[] = [
   { id: "notify.quietTo", parent: "notify.quiet", group: "Notifications", type: "range", default: 8, min: 0, max: 23, step: 1,
     label: "Quiet hours end (hour of day)", desc: "...until this hour. Start equal to end means never quiet. 22 to 8 runs overnight." },
 
+  // ── Accounts (src/background/accounts.ts + src/options/accounts.ts; local only, needs the cookies permission) ──
+  { id: "accounts.enabled", risk: "acts-on-account", keywords: "switch account sign in login alt sibling cookie session", group: "Accounts", type: "toggle", default: false,
+    label: "Account switcher (this computer only)",
+    desc: "Lets you save the Roblox accounts you own on this computer and switch between them with one click (Accounts page). Each saved account is a login session kept ONLY in this browser's extension storage: no sync, no server, nothing is sent anywhere except the usual Roblox check of who is signed in. Anyone with access to this browser profile can use those sessions. Never share an export. You can lock them with a passphrase. Off until you turn it on." },
+  { id: "accounts.button", parent: "accounts.enabled", group: "Accounts", type: "toggle", default: true,
+    label: "Accounts button in the top bar",
+    desc: "A small button next to the gear that opens the Accounts page. It only opens that page; it never touches a session." },
+
   // ── Privacy (generated from src/shared/streamer.ts) ─────
   ...streamerOptions(),
 
   // ── Advanced ────────────────────────────────────────────
+  { id: "settings.inRoblox", keywords: "roblox settings page tab account native inside", page: "/my/account", group: "Advanced", type: "toggle", default: true,
+    label: "Roxtra settings inside Roblox",
+    desc: "Adds a ROXTRA tab to Roblox's own Settings page (roblox.com/my/account) with the same settings as this page. Nothing is loaded until you open the tab." },
+  { id: "settings.gearItem", parent: "settings.inRoblox", keywords: "gear menu shortcut top bar", group: "Advanced", type: "toggle", default: true,
+    label: "\"ROXTRA settings\" in the gear menu",
+    desc: "Adds a shortcut right under \"Settings\" in the gear menu at the top of every Roblox page. It opens the ROXTRA tab." },
   { id: "coexist.rogold", keywords: "other extension conflict", group: "Advanced", type: "select", default: "auto",
     label: "When RoGold is also installed",
     desc: "Auto: Roxtra steps aside on features where RoGold's version is equal or better (server list, spending panel, friend tools, banned profiles) so the page never gets two competing panels. Run everything: Roxtra always runs all its features. Chrome/Brave only.",

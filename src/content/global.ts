@@ -24,7 +24,7 @@ ${BODY}.dark-theme,${BODY}.dark-theme #wrap,${BODY}.dark-theme .content,${BODY}.
   if (s["theme.accentOn"] && hexOk(s["theme.accent"])) {
     const a = s["theme.accent"];
     css.push(`
-${BODY}{--rx-accent:${a};--color-system-emphasis:${a};--color-action-emphasis-background:${a};--color-action-emphasis-border:${a};
+${BODY}{--rx-accent:${a};--rx-accent-on:#fff;--color-system-emphasis:${a};--color-action-emphasis-background:${a};--color-action-emphasis-border:${a};
 --color-selection-start:${a};--color-selection-end:${a};--color-content-link:${a}}
 ${BODY} .btn-primary-md,${BODY} .btn-cta-md,${BODY} .btn-growth-md{background-color:${a}!important;border-color:${a}!important}`);
   }

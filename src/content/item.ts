@@ -5,20 +5,20 @@ import { getCatalogDetails, getResaleData } from "../shared/api";
 import { fmtPct, premiumPct, trendPct, windowStats, type Point } from "../shared/market";
 
 const CSS = `
-#rx-market{margin:20px 0;padding:16px;border-radius:var(--rx-radius,12px);background:var(--color-surface-100,#f5f5f7);color:var(--color-content-default,#333)}
-#rx-market h2{margin:0 0 12px;font-size:20px;font-weight:700;color:var(--color-content-emphasis,inherit);display:flex;gap:10px;align-items:center}
+#rx-market{margin:20px 0;padding:16px;border-radius:var(--rx-r3);background:var(--rx-surface-1);color:var(--rx-text)}
+#rx-market h2{margin:0 0 12px;font-size:20px;font-weight:700;color:var(--rx-text-strong);display:flex;gap:10px;align-items:center}
 #rx-market .rx-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:14px}
-#rx-market .rx-card{background:var(--color-surface-200,#fff);border-radius:10px;padding:10px 12px}
+#rx-market .rx-card{background:var(--rx-surface-2);border-radius:var(--rx-r2);padding:10px 12px}
 #rx-market .rx-k{font-size:12px;opacity:.65}#rx-market .rx-v{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
 #rx-market .rx-sub{font-size:12px;opacity:.7}
-#rx-market .rx-up{color:#d6453d}#rx-market .rx-down{color:#2e9e4f}
+#rx-market .rx-up{color:var(--rx-neg)}#rx-market .rx-down{color:var(--rx-pos)}
 #rx-market table{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}
-#rx-market th,#rx-market td{padding:5px 6px;text-align:right;border-top:1px solid var(--color-common-divider,rgba(128,128,128,.2))}
+#rx-market th,#rx-market td{padding:5px 6px;text-align:right;border-top:1px solid var(--rx-line)}
 #rx-market th:first-child,#rx-market td:first-child{text-align:left}
 #rx-market .rx-read{font-size:13px;min-height:18px;margin:4px 0;font-variant-numeric:tabular-nums}
 #rx-market svg{width:100%;height:120px;display:block;cursor:crosshair}
-#rx-market .rx-tag{font-size:12px;font-weight:700;padding:2px 9px;border-radius:99px;background:var(--color-selection-start,#335fff);color:#fff}
-#rx-market .rx-btn{cursor:pointer;margin-left:auto;font:600 12px system-ui,sans-serif;color:inherit;background:var(--color-surface-200,#fff);border:1px solid var(--color-common-heavy-divider,rgba(128,128,128,.4));border-radius:8px;padding:4px 10px}
+#rx-market .rx-tag{font-size:12px;font-weight:700;padding:2px 9px;border-radius:99px;background:var(--rx-primary);color:var(--rx-on-primary)}
+#rx-market .rx-btn{cursor:pointer;margin-left:auto;font:600 12px var(--rx-font);color:inherit;background:var(--rx-surface-2);border:1px solid var(--rx-line-strong);border-radius:var(--rx-r2);padding:4px 10px}
 `;
 const R = (n: number) => `R$ ${Math.round(n).toLocaleString()}`;
 const id = Number(/\/catalog\/(\d+)/.exec(location.pathname)?.[1] ?? 0);
@@ -34,7 +34,7 @@ function chart(prices: Point[], volumes: Point[], readout: HTMLElement): SVGElem
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg"); svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("preserveAspectRatio", "none");
   const mk = (tag: string, a: Record<string, string>) => { const e = document.createElementNS(ns, tag); for (const k in a) e.setAttribute(k, a[k]); return e; };
-  const accent = "var(--color-selection-start,#335fff)";
+  const accent = "var(--rx-emph)";
   svg.append(mk("path", { d: `${line}L${x(pts.length - 1)},${H}L${x(0)},${H}Z`, fill: accent, opacity: "0.12" }),
     mk("path", { d: line, fill: "none", stroke: accent, "stroke-width": "2", "vector-effect": "non-scaling-stroke" }));
   const dot = mk("circle", { r: "4", fill: accent, display: "none" }); svg.append(dot);

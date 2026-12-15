@@ -212,6 +212,18 @@ export const getFriends = (uid: number) =>
 export const unfriend = (uid: number) =>
   rbx<unknown>(`https://friends.roblox.com/v1/users/${uid}/unfriend`, { method: "POST", body: {}, ttl: 0, retry429: false });
 
+// ── Blocked users (settings > privacy). Endpoints from RoGold main-1.js:203081-203098 and chunk-257.js:148-168 ──
+/** Response shape is read tolerantly (see shared/unblock.ts parseBlockedPage). ttl 0: always the live list. */
+export const getBlockedUsersPage = (count = 50, cursor = "") =>
+  rbx<unknown>(`https://apis.roblox.com/user-blocking-api/v1/users/get-blocked-users?count=${count}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, { ttl: 0, retry429: false });
+/** STATE-CHANGING. Only call from the confirmed bulk-unblock flow (see content/unblock.ts). Fails fast on 429 so the caller can back off. */
+export const unblockUser = (uid: number) =>
+  rbx<unknown>(`https://apis.roblox.com/user-blocking-api/v1/users/${uid}/unblock-user`, { method: "POST", ttl: 0, retry429: false });
+/** Display names for ids (<= 200 per call). Read-only POST (lookup). */
+export const getUsersByIds = (ids: number[]) =>
+  rbx<{ data?: { id: number; name: string; displayName?: string }[] }>("https://users.roblox.com/v1/users",
+    { method: "POST", body: { userIds: ids, excludeBannedUsers: false }, ttl: 300_000, retry429: false });
+
 // ── Trades (read-only; needs the user's logged-in session) ───────────────────
 export type TradeRow = { id: number; user: { id: number; name: string; displayName?: string }; created: string; expiration?: string; status: string };
 export const getAuthedUserId = () =>
@@ -224,6 +236,14 @@ export const getTrade = (id: number) =>
 /** STATE-CHANGING. Only call from an explicit, confirmed user click (see content/trades.ts). */
 export const declineTrade = (id: number) =>
   rbx<unknown>(`https://trades.roblox.com/v1/trades/${id}/decline`, { method: "POST", body: {}, ttl: 0, retry429: false });
+// User blocking (endpoints as RoGold's Block From Trades uses them: chunk-265.js:6635-6700, schemas main-1.js:203063-203098).
+/** Read-only check (POST because Roblox takes a body): is any of `ids` blocked by `requester`? */
+export const checkBlocked = (requester: number, ids: number[]) =>
+  rbx<{ users: { userId: number; isBlocked: boolean; isBlockingViewer: boolean }[] }>(
+    "https://apis.roblox.com/user-blocking-api/v1/users/batch-check-reciprocal-block", { method: "POST", body: { userIds: ids, requesterUserId: requester }, ttl: 0, retry429: false });
+/** STATE-CHANGING. Only call from the confirmed Block button in content/trades.ts. */
+export const blockUser = (uid: number) =>
+  rbx<unknown>(`https://apis.roblox.com/user-blocking-api/v1/users/${uid}/block-user`, { method: "POST", body: {}, ttl: 0, retry429: false });
 
 // ── Transactions (read-only GETs; needs the user's logged-in session). See docs/port/specs/transactions.md ──
 export type TxTimeFrame = "Day" | "Week" | "Month" | "Year";
@@ -235,6 +255,9 @@ export const getTransactionTotals = (uid: number, timeFrame: TxTimeFrame = "Mont
   rbx<Record<string, number | null>>(
     `https://apis.roblox.com/transaction-records/v1/users/${uid}/transaction-totals?timeFrame=${timeFrame}&transactionType=${encodeURIComponent(type)}`,
     { ttl: 120_000, retry429: false });
+/** Which transaction types the user has any of: `{ HasSale: true, ... }` (RoGold main-1.js:104922). */
+export const getTransactionTypes = (uid: number) =>
+  rbx<Record<string, boolean>>(`https://apis.roblox.com/transaction-records/v1/users/${uid}/transaction-types`, { ttl: 300_000, retry429: false });
 export type PrivateServerSub = { privateServerId: number; placeId: number; name: string; universeName?: string; ownerId?: number; priceInRobux?: number | null; expirationDate?: string; willRenew?: boolean; active?: boolean };
 /** tab meaning (0 vs 1) is UNVERIFIED, so the Spending panel asks for both. */
 export const getMyPrivateServers = (tab: 0 | 1, cursor = "") =>

@@ -5,15 +5,15 @@ import { newCatId } from "./usertagsApi";
 
 export const TAG_CSS = `
 .rx-utags{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:4px}
-.rx-utag{display:inline-flex;align-items:center;gap:3px;font:700 12px/1 system-ui,sans-serif;padding:4px 9px;border-radius:99px;color:#fff!important;white-space:nowrap;cursor:default;letter-spacing:.01em;text-decoration:none}
-.rx-utag.rx-utag-btn{cursor:pointer;background:transparent!important;color:var(--color-content-default,#555)!important;border:1px dashed var(--color-common-divider,rgba(128,128,128,.6))}
-.rx-utag-menu{position:absolute;z-index:10000;min-width:200px;max-width:260px;padding:8px;border-radius:10px;background:var(--color-surface-100,#fff);color:var(--color-content-default,#333);box-shadow:0 8px 28px rgba(0,0,0,.35);font:13px system-ui,sans-serif}
+.rx-utag{display:inline-flex;align-items:center;gap:3px;font:700 12px/1 var(--rx-font);padding:4px 9px;border-radius:99px;color:#fff!important;white-space:nowrap;cursor:default;letter-spacing:.01em;text-decoration:none}
+.rx-utag.rx-utag-btn{cursor:pointer;background:transparent!important;color:var(--rx-text)!important;border:1px dashed var(--rx-line)}
+.rx-utag-menu{position:absolute;z-index:10000;min-width:200px;max-width:260px;padding:8px;border-radius:var(--rx-r2);background:var(--rx-surface-1);color:var(--rx-text);box-shadow:var(--rx-shadow-2);font:13px var(--rx-font)}
 .rx-utag-menu label{display:flex;align-items:center;gap:6px;padding:3px 0;cursor:pointer}
 .rx-utag-menu .rx-dot{width:10px;height:10px;border-radius:50%;flex:none}
-.rx-utag-menu .rx-new{display:flex;gap:4px;margin-top:6px;border-top:1px solid var(--color-common-divider,rgba(128,128,128,.3));padding-top:6px}
-.rx-utag-menu input[type=text]{flex:1;min-width:0;font:inherit;padding:3px 6px;border-radius:6px;border:1px solid var(--color-common-divider,rgba(128,128,128,.5));background:var(--color-surface-0,#fff);color:inherit}
+.rx-utag-menu .rx-new{display:flex;gap:4px;margin-top:6px;border-top:1px solid var(--rx-line);padding-top:6px}
+.rx-utag-menu input[type=text]{flex:1;min-width:0;font:inherit;padding:3px 6px;border-radius:var(--rx-r1);border:1px solid var(--rx-line);background:var(--rx-surface-0);color:inherit}
 .rx-utag-menu input[type=color]{width:28px;height:26px;padding:0;border:0;background:none}
-.rx-utag-menu button{font:inherit;cursor:pointer;border-radius:6px;border:1px solid var(--color-common-divider,rgba(128,128,128,.5));background:var(--color-surface-200,transparent);color:inherit;padding:2px 8px}
+.rx-utag-menu button{font:inherit;cursor:pointer;border-radius:var(--rx-r1);border:1px solid var(--rx-line);background:var(--rx-surface-2);color:inherit;padding:2px 8px}
 .rx-utag-menu .rx-none{opacity:.7;padding:2px 0}
 `;
 
@@ -29,10 +29,10 @@ export function categoryMenu(anchor: HTMLElement, userId: number, get: () => Cat
     const s = get();
     const have = new Set(categoriesOf(s, userId).map((c) => c.id));
     const name = h("input", { type: "text", placeholder: "New category", maxlength: 24 });
-    const color = h("input", { type: "color", value: "#2d7dd2", title: "Colour" });
+    const color = h("input", { type: "color", value: "#59606b", title: "Colour" });
     const add = () => {
       const r = addCategory(get(), name.value, color.value, newCatId());
-      if (!r.id) { name.style.outline = "1px solid #d6453d"; return; }
+      if (!r.id) { name.style.outline = "1px solid var(--rx-neg)"; return; }
       onChange(toggleAssign(r.state, userId, r.id)); render();
     };
     name.addEventListener("keydown", (e) => { if (e.key === "Enter") add(); });

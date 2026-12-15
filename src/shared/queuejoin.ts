@@ -1,0 +1,114 @@
+// Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-deferred/chunk-276.js (c276:9296-9440 state machine `Hl`, constants `Xi`/`Zi`; UI copy c276:13429-14755)
+// Queue to join: wait until one player is in a joinable public experience, then launch the join ONCE.
+// CHANGED FROM ROGOLD ON PURPOSE: RoGold repeatedly POSTs gamejoin /v1/play-with-user as a join test. Roxtra never sends a
+// join request at all: the only network call is the presence lookup (presence.roblox.com/v1/presence/users, that one user),
+// and the launch is the normal roblox:// deep link. Pure logic only (no DOM, no network): the page code feeds it events.
+
+/** RoGold gave up after one hour (c276 `Zi` = 3,600,000 ms). */
+export const GIVE_UP_MS = 3_600_000;
+/** RoGold ticked every 6 s while sending a join test per tick; Roxtra only reads presence, at a calmer default (user range 5..60 s). */
+export const DEFAULT_POLL_S = 15;
+export const MIN_POLL_S = 5;
+export const MAX_POLL_S = 60;
+export const MAX_BACKOFF_MS = 300_000;
+export const MAX_ERRORS = 5;               // consecutive failed lookups before the queue stops by itself
+
+export type Presence = { type: number; placeId: number | null; gameId: string | null; location: string };
+export type PresenceRes = { ok: true; presence: Presence | null } | { ok: false; status: number };
+
+export type Phase = "idle" | "queued" | "launched" | "gaveup" | "cancelled" | "failed";
+export type Seen = "unknown" | "offline" | "online" | "ingame" | "studio" | "nojoin" | "ratelimited" | "error";
+export type QState = {
+  phase: Phase; startedAt: number; checks: number; seen: Seen; where: string; errors: number;
+  launchedAt: number | null; launchKey: string | null; failStatus: number;
+};
+export type QEvent =
+  | { t: "start"; now: number }
+  | { t: "cancel" }
+  | { t: "tick"; now: number }
+  | { t: "presence"; now: number; res: PresenceRes };
+export type Effect = { kind: "launch"; url: string; placeId: number; gameId: string } | { kind: "giveup" } | null;
+
+export const initial = (): QState => ({ phase: "idle", startedAt: 0, checks: 0, seen: "unknown", where: "", errors: 0, launchedAt: null, launchKey: null, failStatus: 0 });
+
+const ID = /^[0-9A-Fa-f-]{8,64}$/;
+const posInt = (v: unknown): number | null => { const n = typeof v === "string" && /^\d+$/.test(v) ? Number(v) : v; return typeof n === "number" && Number.isSafeInteger(n) && n > 0 ? n : null; };
+
+/** The user's entry from a presence/users answer. null when absent. Types: 0 offline, 1 online, 2 in game, 3 in Studio. */
+export function parsePresence(raw: unknown, userId: number): Presence | null {
+  const rows = (raw as { userPresences?: unknown })?.userPresences;
+  if (!Array.isArray(rows)) return null;
+  for (const r of rows) {
+    const o = r as Record<string, unknown>;
+    if (!o || typeof o !== "object" || Number(o.userId) !== userId) continue;
+    const type = Number(o.userPresenceType);
+    if (!Number.isInteger(type)) return null;
+    const gid = typeof o.gameId === "string" && ID.test(o.gameId) ? o.gameId : null;
+    return { type, placeId: posInt(o.placeId), gameId: gid, location: typeof o.lastLocation === "string" ? o.lastLocation.slice(0, 80) : "" };
+  }
+  return null;
+}
+
+/** Joinable = in an experience (type 2) with BOTH a place id and a server (game) id. Roblox hides those from people who may not follow. */
+export const isJoinable = (p: Presence | null): p is Presence & { placeId: number; gameId: string } => !!p && p.type === 2 && p.placeId !== null && p.gameId !== null;
+
+export const launchUrl = (placeId: number, gameId: string) => `roblox://experiences/start?placeId=${placeId}&gameInstanceId=${encodeURIComponent(gameId)}`;
+
+const seenOf = (p: Presence | null): Seen => (!p ? "unknown" : p.type === 0 ? "offline" : p.type === 3 ? "studio" : p.type === 2 ? "nojoin" : "online");
+
+/** The whole state machine. Pure: returns the next state and at most one effect.
+ *  - `start` is ignored while queued, otherwise it begins a fresh queue (the only way to launch again).
+ *  - presence/tick events are ignored unless phase is "queued", so a late answer after cancel, give-up or launch does nothing.
+ *  - the first joinable presence moves to "launched" and returns exactly one launch effect; nothing after that can return another. */
+export function reduce(s: QState, e: QEvent): [QState, Effect] {
+  if (e.t === "start") {
+    if (s.phase === "queued") return [s, null];
+    return [{ ...initial(), phase: "queued", startedAt: e.now }, null];
+  }
+  if (e.t === "cancel") return s.phase === "queued" ? [{ ...s, phase: "cancelled" }, null] : [s, null];
+  if (s.phase !== "queued") return [s, null];
+  if (e.now - s.startedAt >= GIVE_UP_MS) return [{ ...s, phase: "gaveup" }, { kind: "giveup" }];
+  if (e.t === "tick") return [s, null];
+  const res = e.res;
+  if (!res.ok) {
+    if (res.status === 401 || res.status === 403) return [{ ...s, phase: "failed", seen: "error", failStatus: res.status, checks: s.checks + 1 }, null];
+    const errors = s.errors + 1;
+    if (errors >= MAX_ERRORS) return [{ ...s, phase: "failed", seen: res.status === 429 ? "ratelimited" : "error", failStatus: res.status, errors, checks: s.checks + 1 }, null];
+    return [{ ...s, errors, seen: res.status === 429 ? "ratelimited" : "error", failStatus: res.status, checks: s.checks + 1 }, null];
+  }
+  const p = res.presence;
+  if (isJoinable(p)) {
+    const key = p.gameId;
+    return [{ ...s, phase: "launched", checks: s.checks + 1, errors: 0, seen: "ingame", where: p.location, launchedAt: e.now, launchKey: key },
+      { kind: "launch", url: launchUrl(p.placeId, p.gameId), placeId: p.placeId, gameId: p.gameId }];
+  }
+  return [{ ...s, checks: s.checks + 1, errors: 0, seen: seenOf(p), where: p?.location ?? "" }, null];
+}
+
+/** Delay before the next lookup: the user's interval, doubled per consecutive failure (rate limits back off), capped. */
+export function nextDelayMs(s: QState, pollS: number): number {
+  const base = Math.min(MAX_POLL_S, Math.max(MIN_POLL_S, Math.round(pollS) || DEFAULT_POLL_S)) * 1000;
+  return Math.min(MAX_BACKOFF_MS, base * 2 ** Math.min(s.errors, 6));
+}
+
+export const clampPoll = (v: unknown): number => { const n = Number(v); return Number.isFinite(n) ? Math.min(MAX_POLL_S, Math.max(MIN_POLL_S, Math.round(n))) : DEFAULT_POLL_S; };
+
+/** One line for the card. `name` is the player's display name. */
+export function statusLine(s: QState, name: string): string {
+  switch (s.phase) {
+    case "idle": return "";
+    case "cancelled": return "Left the queue";
+    case "gaveup": return "Left the queue after an hour without a joinable server.";
+    case "launched": return `Joining ${name}...`;
+    case "failed": return s.failStatus === 401 || s.failStatus === 403
+      ? "Roblox refused the status lookup (are you logged in?). The queue stopped."
+      : "Roblox kept failing the status lookup. The queue stopped.";
+    case "queued": {
+      if (s.seen === "ratelimited") return `Roblox is rate limiting the lookup. Waiting longer before the next check. You will join ${name} as soon as they are in an experience you can join.`;
+      if (s.seen === "error") return `Status lookup failed, trying again. You will join ${name} as soon as they are in an experience you can join.`;
+      const state = s.checks === 0 ? "Checking..." : s.seen === "offline" ? `${name} is offline.` : s.seen === "online" ? `${name} is online but not in an experience.`
+        : s.seen === "studio" ? `${name} is in Roblox Studio.` : s.seen === "nojoin" ? `${name} is in an experience you can't join (private or hidden).` : "Checking...";
+      return `${state} You will join ${name} as soon as they are in an experience you can join.`;
+    }
+  }
+}

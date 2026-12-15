@@ -12,10 +12,10 @@ const placeId = Number(/^\/games\/(\d+)/.exec(location.pathname)?.[1] ?? 0);
 
 const CSS = `
 #${CHIP}{display:inline-flex;align-items:center;gap:6px;margin:6px 0 2px;padding:3px 10px;border-radius:999px;
-  font:600 12px/1.6 inherit;color:var(--color-content-emphasis,#1c1d22);background:var(--color-surface-200,rgba(128,128,128,.16));
-  border:1px solid var(--color-divider-default,rgba(128,128,128,.25));cursor:pointer;user-select:none}
-#${CHIP}:hover{border-color:var(--color-system-emphasis,#5b6cff)}
-#${CHIP} i{width:8px;height:8px;border-radius:50%;background:var(--color-system-emphasis,#5b6cff);display:inline-block}`;
+  font:600 12px/1.6 inherit;color:var(--rx-text-strong);background:var(--rx-surface-2);
+  border:1px solid var(--rx-line);cursor:pointer;user-select:none}
+#${CHIP}:hover{border-color:var(--rx-emph)}
+#${CHIP} i{width:8px;height:8px;border-radius:50%;background:var(--rx-primary);display:inline-block}`;
 
 async function build(): Promise<HTMLElement | null> {
   const store = await chrome.storage.local.get([K_GAMES, ...monthKeysBack(dayKey(Date.now()))]);

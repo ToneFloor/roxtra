@@ -1,3 +1,4 @@
+// Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. rogold-deob/src/main-1.js (My Games ~212416, Docs ~218311-218521, DevForum ~217631)
 // Pure logic for Power Search (src/content/powersearch.ts): query parsing, prefix routing, normalising the Roblox
 // responses, ranking, grouping, keyboard intents, history, cache and rate-limit bookkeeping. No DOM, no network.
 // Verified by test/unit/powersearch.test.mjs. Endpoints (checked live logged-out 2026-12-15) and their limits:
@@ -6,6 +7,9 @@
 //   experiences          GET apis.roblox.com/search-api/omni-search?verticalType=game  4/s
 //   items and bundles    GET catalog.roblox.com/v1/search/items/details?Keyword=       12/min, returns names and prices in one call
 //   communities          GET groups.roblox.com/v1/groups/search?keyword=               300/min
+//   my experiences (~)   GET apis.roblox.com/universes/v1/search?CreatorType=User|Group&CreatorTargetId=&Search=   logged in only (401 logged out)
+//   Creator Docs (/)     POST apis.roblox.com/creator-resources-search-api/v1/search/docsite   public, CORS for www.roblox.com (checked 2026-12-15)
+//   DevForum (?)         GET devforum.roblox.com/search.json?q=   public; read through the background worker (shared/devforum.ts)
 import { BOOKMARKS_KEY, listBookmarks, normalizeBookmarks } from "./gameextras";
 import { sanitizeRecent, type Recent } from "./itemextras";
 
@@ -16,11 +20,12 @@ export const HISTORY_KEY = "roxtra.searchHistory";
 export const HISTORY_MAX = 50;
 
 // ── Types ─────────────────────────────────────────────────────────────────────
-export type Source = "exact" | "users" | "games" | "items" | "groups";
-export type Prefix = "@" | "#" | "$" | ">" | "&";
-export type GroupId = "id" | "users" | "games" | "items" | "groups" | "pages" | "bookmarks" | "viewed" | "history";
-export type Kind = "user" | "game" | "item" | "bundle" | "group" | "page" | "viewed" | "bookmark" | "history" | "command";
-export type ActionId = "open" | "newtab" | "copyId" | "copyLink" | "inventory" | "trade";
+export type Source = "exact" | "users" | "games" | "items" | "groups" | "mygames" | "docs" | "devforum";
+/** `~` my experiences, `/` Creator Docs, `?` DevForum: each searches ONE extra source and only when typed. */
+export type Prefix = "@" | "#" | "$" | ">" | "&" | "~" | "/" | "?";
+export type GroupId = "id" | "users" | "games" | "items" | "groups" | "pages" | "bookmarks" | "viewed" | "history" | "mygames" | "docs" | "devforum";
+export type Kind = "user" | "game" | "item" | "bundle" | "group" | "page" | "viewed" | "bookmark" | "history" | "command" | "doc" | "post";
+export type ActionId = "open" | "newtab" | "copyId" | "copyLink" | "inventory" | "trade" | "manage";
 export type Thumb = { type: "headshot" | "game" | "asset" | "bundle" | "group"; id: number };
 /** `run` = something the content script does instead of navigating (open Roxtra settings, clear history...). */
 export type Run = "options" | "playtime" | "clearHistory";
@@ -28,16 +33,19 @@ export type Run = "options" | "playtime" | "clearHistory";
 export type Result = {
   key: string; kind: Kind; group: GroupId; title: string; sub?: string; score: number;
   id?: number; href?: string; thumb?: Thumb; badge?: string; fill?: string; run?: Run; exact?: boolean;
+  /** A second page worth opening (the Creator Hub page of one of your experiences). */
+  manage?: string;
 };
 export type Group = { id: GroupId; label: string; items: Result[] };
 
 export const GROUP_LABEL: Record<GroupId, string> = {
   id: "Open by ID", users: "Users", games: "Experiences", items: "Marketplace", groups: "Communities",
   pages: "Pages", bookmarks: "Bookmarked experiences", viewed: "Recently viewed", history: "Recent searches",
+  mygames: "My experiences", docs: "Creator Docs", devforum: "DevForum",
 };
 /** Tie-break order between groups with the same best score, and the order used for an empty query. */
-const GROUP_BASE: GroupId[] = ["id", "users", "games", "items", "groups", "pages", "bookmarks", "viewed", "history"];
-const GROUP_CAP: Record<GroupId, number> = { id: 5, users: 6, games: 6, items: 6, groups: 4, pages: 5, bookmarks: 3, viewed: 3, history: 8 };
+const GROUP_BASE: GroupId[] = ["id", "users", "games", "items", "groups", "pages", "bookmarks", "viewed", "history", "mygames", "docs", "devforum"];
+const GROUP_CAP: Record<GroupId, number> = { id: 5, users: 6, games: 6, items: 6, groups: 4, pages: 5, bookmarks: 3, viewed: 3, history: 8, mygames: 6, docs: 6, devforum: 6 };
 
 // ── Text helpers ──────────────────────────────────────────────────────────────
 /** Lower-case, accents removed ("Café" -> "cafe"), so matching ignores case and diacritics. */
@@ -95,7 +103,7 @@ export type Parsed = {
   local: { pages: boolean; bookmarks: boolean; viewed: boolean; history: boolean };
 };
 
-const PREFIX_KIND: Record<Prefix, IdKind[]> = { "@": ["user"], "#": ["game"], "$": ["item", "bundle"], "&": ["group"], ">": [] };
+const PREFIX_KIND: Record<Prefix, IdKind[]> = { "@": ["user"], "#": ["game"], "$": ["item", "bundle"], "&": ["group"], ">": [], "~": [], "/": [], "?": [] };
 export const NETWORK_MIN_LEN = 2;
 /** Pasted ids this long are never usernames or names worth searching: skip the network and just offer to open them. */
 const ID_ONLY_LEN = 7;
@@ -130,8 +138,9 @@ export function parseQuery(rawInput: string): Parsed {
     return out;
   }
 
-  const link = parseRobloxLink(text);
-  const digits = /^\d{1,16}$/.test(text) ? posInt(Number(text)) : null;
+  const plain = prefix === "~" || prefix === "/" || prefix === "?"; // pure text searches: a number or a link is just words here
+  const link = plain ? null : parseRobloxLink(text);
+  const digits = !plain && /^\d{1,16}$/.test(text) ? posInt(Number(text)) : null;
   if (link) out.id = { id: link.id, kinds: [link.kind] };
   else if (digits) out.id = { id: digits, kinds: prefix ? PREFIX_KIND[prefix] : ["user", "game", "item", "bundle", "group"] };
   if (out.id && !prefix && text.length >= ID_ONLY_LEN) return out; // an id: no searching, only the chooser
@@ -146,6 +155,9 @@ export function parseQuery(rawInput: string): Parsed {
     case "$": if (nameOk) out.network = ["items"]; out.local.viewed = true; break;
     case "&": if (nameOk) out.network = ["groups"]; break;
     case ">": out.local.pages = true; break;
+    case "~": if (nameOk) out.network = ["mygames"]; break;
+    case "/": if (nameOk) out.network = ["docs"]; break;
+    case "?": if (nameOk) out.network = ["devforum"]; break;
     default:
       if (nameOk) out.network = ["exact", "users", "games", "items", "groups"];
       out.local = { pages: true, bookmarks: true, viewed: true, history: true };
@@ -155,8 +167,8 @@ export function parseQuery(rawInput: string): Parsed {
 }
 
 /** Network sources minus the ones the user switched off. */
-export function enabledSources(p: Parsed, on: Record<"users" | "games" | "items" | "groups", boolean>): Source[] {
-  return p.network.filter((s) => (s === "exact" ? on.users : on[s]));
+export function enabledSources(p: Parsed, on: Partial<Record<"users" | "games" | "items" | "groups" | "mygames" | "docs" | "devforum", boolean>>): Source[] {
+  return p.network.filter((s) => (s === "exact" ? on.users : on[s]) !== false);
 }
 
 // ── Roblox responses -> results ───────────────────────────────────────────────
@@ -254,6 +266,113 @@ export function normalizeGroups(raw: unknown, query: string): Result[] {
       key: `group:${id}`, kind: "group", group: "groups", id, title: name, score: bestScore(query, name),
       sub: num(g.memberCount) ? `${fmtCount(g.memberCount)} members` : "", href: `/communities/${id}/${slug(name)}`,
       thumb: { type: "group", id }, badge: g.hasVerifiedBadge === true ? "Verified" : undefined,
+    });
+  }
+  return dedupe(out);
+}
+
+/** "3 d ago" for an ISO date (empty when it cannot be read). `now` is injectable for tests. */
+export function ago(iso: string, now = Date.now()): string {
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return "";
+  const s = Math.max(0, now - t) / 1000;
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  if (s < 30 * 86400) return `${Math.floor(s / 86400)} d ago`;
+  if (s < 365 * 86400) return `${Math.floor(s / (30 * 86400))} mo ago`;
+  return `${Math.floor(s / (365 * 86400))} y ago`;
+}
+
+/** The universe-search request for one creator (the user, or a community they own). Page size 20, newest first, archived hidden. */
+export function myGamesUrl(creator: { type: "User" | "Group"; id: number }, text: string): string {
+  return `https://apis.roblox.com/universes/v1/search?CreatorType=${creator.type}&CreatorTargetId=${creator.id}&PageSize=20&Search=${encodeURIComponent(text.slice(0, 60))}&SortParam=GameCreated&SortOrder=Desc&IsArchived=false`;
+}
+/** Communities the viewer owns (rank 255) from `groups.roblox.com/v2/users/{id}/groups/roles`, at most `max`: their experiences are "mine" too. */
+export function ownedGroups(raw: unknown, max = 3): { id: number; name: string }[] {
+  return rows((raw as Row | null)?.data).flatMap((e) => {
+    const g = (e.group ?? {}) as Row, role = (e.role ?? {}) as Row;
+    const id = posInt(g.id);
+    return id && role.rank === 255 ? [{ id, name: str(g.name, 60) }] : [];
+  }).slice(0, max);
+}
+
+/**
+ * `apis.roblox.com/universes/v1/search` answers (one per creator: the viewer, then communities they own), merged newest first.
+ * Archived ones and rows without a start place are dropped. Roblox filters by name itself, so the score only lifts exact titles.
+ */
+export function normalizeMyGames(lists: unknown, query: string, now = Date.now()): Result[] {
+  const found: { r: Result; t: number }[] = [];
+  for (const l of Array.isArray(lists) ? lists : []) {
+    for (const g of rows((l as Row | null)?.data)) {
+      const uni = posInt(g.id), place = posInt(g.rootPlaceId), name = str(g.name);
+      if (!uni || !place || !name || g.isArchived === true) continue;
+      const t = Date.parse(str(g.updated, 40));
+      const bits = [g.creatorType === "Group" ? str(g.creatorName, 40) : "", g.privacyType && g.privacyType !== "Public" ? str(g.privacyType, 20) : "", Number.isFinite(t) ? `updated ${ago(str(g.updated, 40), now)}` : ""].filter(Boolean);
+      found.push({
+        t: Number.isFinite(t) ? t : 0,
+        r: { key: `mygame:${place}`, kind: "game", group: "mygames", id: place, title: name, sub: bits.join(" · "), score: bestScore(query, name),
+          href: `/games/${place}/${slug(name)}`, thumb: { type: "game", id: uni }, manage: `https://create.roblox.com/dashboard/creations/experiences/${uni}/overview` },
+      });
+    }
+  }
+  return dedupe(found.sort((a, b) => b.t - a.t).map((x) => x.r));
+}
+
+/** Docs summaries are markdown with `Class.Name` cross-references: show them as plain words, one line. */
+export function cleanSummary(s: string, max = 140): string {
+  const t = s
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/`?\b(?:Class|Enum|Datatype|Library|Global|Function|Property|Method|Event|Callback)\.([A-Za-z_][\w.]*)`?/g, "$1")
+    .replace(/[`*_]{1,2}/g, "")
+    .replace(/\s+/g, " ").trim();
+  return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
+}
+
+export const DOCS_BASE = "https://create.roblox.com/docs";
+/** Body of `POST apis.roblox.com/creator-resources-search-api/v1/search/docsite` (no filters: the Engine and Cloud labels are in each row). */
+export const docsBody = (text: string) => ({
+  keyword: text.slice(0, 100), isFuzzyMatch: false, documentationContentType: "", documentationSubType: "", documentationThirdType: "", tag: "", locale: "en-US", pageSize: 10,
+});
+
+/** `POST .../docsite`: hidden pages and rows without a site path are dropped (as RoGold does); deprecated ones are marked, not hidden. */
+export function normalizeDocs(raw: unknown, query: string): Result[] {
+  const out: Result[] = [];
+  for (const d of rows((raw as Row | null)?.results)) {
+    const title = str(d.title, 120), ref = str(d.resultTargetReference, 300);
+    const tags = Array.isArray(d.tags) ? d.tags.filter((x): x is string => typeof x === "string") : [];
+    if (!title || !/^\/(?!\/)[\w\-./#%]*$/.test(ref) || tags.includes("Hidden")) continue;
+    const labels = Array.isArray(d.labels) ? d.labels.filter((x): x is string => typeof x === "string") : [];
+    const api = str(d.documentationContentType, 20).toLowerCase() === "luaapi";
+    const where = [labels[0] ?? (api ? "Engine API" : "Guide"), api ? [str(d.documentationSubType, 30), str(d.documentationThirdType, 30)].filter(Boolean).join(" ") : ""].filter(Boolean).join(" · ");
+    const sum = cleanSummary(str(d.displayedSummary, 400));
+    out.push({
+      key: `doc:${ref}`, kind: "doc", group: "docs", title, score: bestScore(query, title),
+      sub: [where, tags.includes("Deprecated") ? "Deprecated" : "", sum].filter(Boolean).join(" · "), href: `${DOCS_BASE}${ref}`,
+    });
+  }
+  return dedupe(out);
+}
+
+/** `shared/devforum.ts` reply (or the raw Discourse `search.json`): topics in relevance order with category, solved mark, age and a text snippet. */
+export function normalizeDevforum(raw: unknown, query: string, now = Date.now()): Result[] {
+  const r = (raw ?? {}) as Row;
+  const cat = new Map(rows(r.categories).map((c) => [posInt(c.id), str(c.name, 60)] as const));
+  const blurb = new Map<number, string>();
+  for (const p of rows(r.posts)) { const id = posInt(p.topic_id); if (id && !blurb.has(id)) blurb.set(id, str(p.blurb, 240)); }
+  const out: Result[] = [];
+  for (const t of rows(r.topics)) {
+    const id = posInt(t.id), title = str(t.title, 200), sl = str(t.slug, 300);
+    if (!id || !title) continue;
+    const replies = num(t.reply_count) ? t.reply_count : 0;
+    const bits = [cat.get(posInt(t.category_id)) ?? "", t.has_accepted_answer === true ? "Solved" : "", replies > 0 ? `${fmtCount(replies)} ${replies === 1 ? "reply" : "replies"}` : "", ago(str(t.last_posted_at, 40), now)].filter(Boolean);
+    let snip = cleanSummary(blurb.get(id) ?? "", 400);
+    if (snip.toLowerCase().startsWith(title.toLowerCase())) snip = snip.slice(title.length).trim(); // the first post often starts with the title again
+    snip = snip.length > 110 ? `${snip.slice(0, 109).trimEnd()}…` : snip;
+    out.push({
+      key: `post:${id}`, kind: "post", group: "devforum", title, score: bestScore(query, title),
+      sub: [bits.join(" · "), snip].filter(Boolean).join(" — "),
+      href: `https://devforum.roblox.com/t/${/^[\w%-]{1,300}$/.test(sl) ? sl : "topic"}/${id}`,
     });
   }
   return dedupe(out);
@@ -417,7 +536,7 @@ export function buildGroups(results: Result[], frozen: GroupId[] | null = null, 
 export function seeAllHref(g: GroupId, text: string): string | null {
   const q = encodeURIComponent(text.trim());
   if (!q) return null;
-  return ({ users: `/search/users?keyword=${q}`, games: `/discover?Keyword=${q}`, items: `/catalog?Keyword=${q}`, groups: `/search/communities?keyword=${q}` } as Partial<Record<GroupId, string>>)[g] ?? null;
+  return ({ users: `/search/users?keyword=${q}`, games: `/discover?Keyword=${q}`, items: `/catalog?Keyword=${q}`, groups: `/search/communities?keyword=${q}`, devforum: `https://devforum.roblox.com/search?q=${q}` } as Partial<Record<GroupId, string>>)[g] ?? null;
 }
 export const flatten = (groups: Group[]): Result[] => groups.flatMap((g) => g.items);
 
@@ -496,6 +615,7 @@ export function actionsFor(r: Result): Action[] {
   out.push({ id: "open", label: "Open", key: "Enter" }, { id: "newtab", label: "New tab", key: "Ctrl+Enter" });
   if (r.id && r.group !== "id") out.push({ id: "copyId", label: "Copy id", key: "Alt+C" });
   if (r.href) out.push({ id: "copyLink", label: "Copy link", key: "Alt+L" });
+  if (r.manage) out.push({ id: "manage", label: "Creator Hub" });
   if (r.kind === "user" && r.id) out.push({ id: "inventory", label: "Inventory", key: "Alt+I" }, { id: "trade", label: "Trade", key: "Alt+T" });
   return out;
 }
@@ -503,6 +623,7 @@ export function actionsFor(r: Result): Action[] {
 export function actionHref(r: Result, a: ActionId): string | null {
   if (a === "inventory") return r.kind === "user" && r.id ? `/users/${r.id}/inventory` : null;
   if (a === "trade") return r.kind === "user" && r.id ? `/users/${r.id}/trade` : null;
+  if (a === "manage") return r.manage ?? null;
   return r.href ?? null;
 }
 export const absoluteUrl = (href: string, origin = "https://www.roblox.com"): string => (/^https?:\/\//.test(href) ? href : origin + href);

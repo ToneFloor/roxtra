@@ -124,7 +124,7 @@ try {
     await mp.click(opts.target ?? ".PurchaseButton");
     if (opts.expectNone) { await mp.waitForTimeout(2200); return null; }
     await mp.waitForSelector(".rx-after", { timeout: 9000 }).catch(() => {});
-    return mp.$eval(".rx-after", (e) => ({ text: e.innerText.replace(/\s+/g, " "), warn: e.classList.contains("rx-warn"), color: getComputedStyle(e.querySelector(".rx-after-main")).color })).catch(() => null);
+    return mp.$eval(".rx-after", (e) => ({ text: e.innerText.replace(/\s+/g, " "), warn: e.classList.contains("rx-warn"), color: getComputedStyle(e.querySelector(".rx-after-main")).color, neg: (() => { const p = document.createElement("span"); p.style.color = "var(--rx-neg)"; document.body.append(p); const c = getComputedStyle(p).color; p.remove(); return c; })() })).catch(() => null);
   };
   await setSettings({ "plus.showFor": "member", "plus.tier": "auto" });
 
@@ -138,7 +138,7 @@ try {
   check("MOCK abbreviated heading (1.2K): balance read from economy currency API -> R$ 1,000", r?.text === "Balance after: R$ 1,000" && calls.currency === 1, JSON.stringify(r) + ` calls=${calls.currency}`);
 
   r = await open({ heading: "100", price: "250" });
-  check("MOCK price above balance: red warning with the shortfall", r?.warn === true && r.text === "Not enough Robux: R$ 150 short (balance R$ 100)" && /rgb\(2\d\d, 4\d, 4\d\)|rgb\(211, 47, 47\)/.test(r.color), JSON.stringify(r));
+  check("MOCK price above balance: red warning with the shortfall", r?.warn === true && r.text === "Not enough Robux: R$ 150 short (balance R$ 100)" && r.color === r.neg, JSON.stringify(r));
   await mp.screenshot({ path: path.join(OUT, "buy-dialog-short.png"), clip: { x: 330, y: 100, width: 640, height: 330 } });
 
   r = await open({ heading: "250", price: "250" });
