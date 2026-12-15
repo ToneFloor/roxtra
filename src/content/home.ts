@@ -9,8 +9,9 @@
 // load when the section is opened, and the playtime strip reads local storage only. One small MutationObserver watches the
 // friends row itself (never the page) so tiles Roblox redraws get their labels back.
 import { h, injectStyle, waitFor } from "../shared/dom";
-import { loadSettings, watchSettings, type Settings } from "../shared/settings";
-import { getAuthedUserId, getFriends, rbx } from "../shared/api";
+import { loadSettings, watchSettings, type Settings } from "../shared/settingsCore";
+import { getFriends, rbx } from "../shared/api";
+import { viewerId } from "../shared/session";
 import {
   chunk, compact, groupPlaying, normalizeDevGames, normalizePins, parsePrivacy, pinOrder, planPrivacy, playtimeSummary,
   presenceMap, privacyLabel, selectable, settingTitle, statusLine, togglePinned, userIdFromHref,
@@ -95,16 +96,8 @@ const posId = (v: unknown): number | null => { const n = Number(v); return Numbe
 const httpsOnly = (u: string | undefined | null): string | undefined => (u && /^https:\/\//i.test(u) ? u : undefined);
 const onHome = () => /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?home(?:\/|$)/i.test(location.pathname);
 
-let uidP: Promise<number | null> | undefined;
-/** Signed-in user id: the page's own <meta name="user-data"> first, the API only if the page has no such tag. */
-function userId(): Promise<number | null> {
-  uidP ??= (async () => {
-    const meta = document.querySelector<HTMLElement>('meta[name="user-data"]');
-    if (meta) return posId(meta.dataset.userid);
-    try { return posId(await getAuthedUserId()); } catch { return null; }
-  })();
-  return uidP;
-}
+/** Signed-in user id: shared/session.ts (meta tag first; one API call per tab, shared by every bundle). */
+const userId = viewerId;
 
 function whenVisible(el: Element, fn: () => void): () => void {
   if (!("IntersectionObserver" in window)) { fn(); return () => {}; }

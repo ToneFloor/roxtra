@@ -3,7 +3,7 @@
 // and your own local categories to filter/group both lists. Lazy: nothing is requested until the panel
 // (or a tab inside it) is opened, and tags are looked up only for the people on screen (batched, cached a day).
 // The only state-changing call is unfriend, and only after the confirm step.
-import { loadSettings } from "../shared/settings";
+import { loadSettings } from "../shared/settingsCore";
 import { h, injectStyle } from "../shared/dom";
 import { deferToRoGold } from "../shared/coexist";
 import { ApiError, getAuthedUserId, getFriendRequests, getFriends, unfriend } from "../shared/api";

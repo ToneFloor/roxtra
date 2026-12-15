@@ -1,7 +1,7 @@
 // Playtime page: yearly heatmap, top games, totals, recent sessions, export and delete. Local data only.
 // The only network use is public, logged-out lookups of game names and icons for the games being shown.
 import { h, injectStyle } from "../shared/dom";
-import { loadSettings, saveSettings } from "../shared/settings";
+import { loadSettings, saveSettings } from "../shared/settingsCore";
 import {
   K_GAMES, K_META, K_PREFIX, K_RECENT, OTHER, UNKNOWN, buildGrid, dayKey, dayTotals, formatDuration, mergeMonths,
   monthKeysBack, playedDays, topGames, totalInWindow, type DayMap, type GameInfo, type Meta, type Session,

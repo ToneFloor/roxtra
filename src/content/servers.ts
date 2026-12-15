@@ -4,7 +4,7 @@
 // Adapted from RoValra (GPL-3.0) content/features/games/serverlist/recentservers.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Adapted from RoValra (GPL-3.0) content/features/games/pinPrivateServers.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Adapted from RoValra (GPL-3.0) content/features/games/hidePrivateServers.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
-import { loadSettings, type Settings } from "../shared/settings";
+import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
 import { deferToRoGold } from "../shared/coexist";
 import { ApiError, getServers, getJoinableServers, getFriendServers, getGamePrivateServers } from "../shared/api";

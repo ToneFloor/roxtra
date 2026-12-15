@@ -2,7 +2,7 @@
 // Zero observers, timers or network. One <style> built from the enabled parts (src/shared/streamer.ts), removed
 // entirely when off. A localStorage mirror of the last CSS is applied synchronously, so the page never paints
 // unprotected on a reload; chrome.storage then confirms (or clears) it a few milliseconds later.
-import { loadSettings, saveSettings, watchSettings, type Settings } from "../shared/settings";
+import { loadSettings, saveSettings, watchSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle } from "../shared/dom";
 import { CACHE_KEY, PILL_ID, STYLE_ID, streamerCss, togglePreset } from "../shared/streamer";
 

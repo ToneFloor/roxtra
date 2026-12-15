@@ -8,7 +8,7 @@
 // Checked live logged out on 2026-12-15: /charts (and /discover, which redirects to /charts?device=computer&country=us),
 // cards are `li.game-card > .game-card-container > a.game-card-link#<universeId>` inside `ul.game-cards` (display:flex).
 // NOT checked logged in: the signed-in /discover page may use other markup; the bar then falls back to a floating one.
-import { loadSettings, type Settings } from "../shared/settings";
+import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
 import { rbx } from "../shared/api";
 import * as D from "../shared/discover";

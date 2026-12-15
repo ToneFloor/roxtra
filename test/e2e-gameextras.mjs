@@ -33,7 +33,8 @@ try {
   await a.goto(GAME, { waitUntil: "domcontentloaded" });
   await a.waitForSelector("#tab-rx-subplaces", { timeout: 30000 });
   await a.waitForSelector("#rx-gx #rx-gx-bm", { timeout: 15000 });
-  check("subplaces tab added next to the native tabs", (await a.locator("#horizontal-tabs > li").count()) === 4);
+  // the Store tools bundle (gamestore) adds its own tab too, racing this one: count the native tabs separately
+  check("subplaces tab added next to the native tabs", (await a.locator("#horizontal-tabs > li:not([id^='tab-rx-'])").count()) === 3 && (await a.locator("#horizontal-tabs > li#tab-rx-subplaces").count()) === 1);
   const widths = await a.$$eval("#horizontal-tabs > li", (els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
   check("4 tabs share one row (no wrapping)", new Set(widths).size === 1, widths.join(","));
   check("bookmark + list buttons in the strip", (await a.textContent("#rx-gx-bm")).includes("Bookmark") && /Bookmarks \(0\)/.test(await a.textContent("#rx-gx-bmlist")));

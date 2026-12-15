@@ -6,10 +6,11 @@
 // Adapted from RoValra (GPL-3.0) content/features/games/storeSaleFilter.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Adapted from RoValra (GPL-3.0) content/features/games/DeveloperProductsSection.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Adapted from RoValra (GPL-3.0) content/features/games/privateserver.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
-import { loadSettings, type Settings } from "../shared/settings";
+import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
 import { rbx, getGamePrivateServers, getTransactions, thumb, ApiError } from "../shared/api";
-import { parsePlusFlag, resolveTier, type ShowFor, type Tier, type TierSetting } from "../shared/plus";
+import { resolveTier, type ShowFor, type Tier, type TierSetting } from "../shared/plus";
+import { hasPlus, metaViewerId } from "../shared/session";
 import { positiveId, placeIdFromPath } from "../shared/gameextras";
 import * as S from "../shared/gamestore";
 
@@ -54,7 +55,6 @@ a.rx-gs-card:hover{outline:1px solid var(--color-selection-start,#335fff)}
 
 const R = (n: number) => `R$ ${Math.round(n).toLocaleString("en-US")}`;
 const fmtDate = (ms: number) => new Date(ms).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
-const FLAG_KEY = "rx.plus.flag"; // same sessionStorage key the Plus prices script uses, so the lookup is shared
 
 const placeId = placeIdFromPath(location.pathname) ?? 0;
 type Ctx = { universeId: number; placeId: number; rootPlaceId: number };
@@ -65,23 +65,8 @@ function readCtx(): Ctx | null {
   return { universeId, placeId, rootPlaceId: positiveId(m.dataset.rootPlaceId) ?? placeId };
 }
 
-/** Signed-in user id from the page's own meta tag (no request); null when logged out. */
-function viewerId(): number | null {
-  return positiveId(document.querySelector<HTMLElement>('meta[name="user-data"]')?.dataset.userid);
-}
-
-async function hasPlus(uid: number): Promise<boolean | null> {
-  try {
-    const c = JSON.parse(sessionStorage.getItem(FLAG_KEY) ?? "null") as { uid: number; v: boolean } | null;
-    if (c && c.uid === uid && typeof c.v === "boolean") return c.v;
-  } catch { /* corrupt cache */ }
-  const r = await rbx<unknown>("https://apis.roblox.com/user-profile-api/v1/user/profiles/get-profiles", {
-    method: "POST", body: { userIds: [uid], fields: ["hasRobloxSubscription"] }, ttl: 600_000, retry429: false,
-  }).catch(() => null);
-  const v = parsePlusFlag(r, uid);
-  if (v !== null) { try { sessionStorage.setItem(FLAG_KEY, JSON.stringify({ uid, v })); } catch { /* ignore */ } }
-  return v;
-}
+/** Signed-in user id from the page's own meta tag (no request); null when logged out. hasPlus: shared/session.ts. */
+const viewerId = metaViewerId;
 
 async function resolveViewerTier(s: Settings, uid: number | null): Promise<Tier | null> {
   const setting = (["auto", "off", "10", "20"].includes(String(s["plus.tier"])) ? String(s["plus.tier"]) : "auto") as TierSetting;

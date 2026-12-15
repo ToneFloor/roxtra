@@ -10,7 +10,7 @@
 // MV3 workers sleep, so nothing is kept in memory: state lives in chrome.storage.local (rx.nt.*), the CSRF token and
 // user id in storage.session. State is saved BEFORE a notification is shown, so a worker that dies mid-way can miss
 // an event but can never show it twice. Clicking a notification only opens a normal roblox.com page; nothing joins a game.
-import { loadSettings, type Settings } from "../shared/settings";
+import { loadSettings, type Settings } from "../shared/settingsCore";
 import {
   EMPTY_TRADES, ITEM_GAP, K_EXTRA, K_ISNAP, K_ITEMS, K_LOG, K_META, K_NAMES, K_PINS, K_PRES, K_SEEN, K_TRADES, TRADE_GAP,
   appendLog, cleanWatches, clickUrl, dedupe, diffItem, diffPresence, diffTrades, friendNote, indexDetails, inQuietHours,

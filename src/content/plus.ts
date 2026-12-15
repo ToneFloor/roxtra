@@ -3,12 +3,13 @@
 // Efficiency: the only request is one profile lookup (cached for the tab session) and, for Auto tier on an item page
 // of a Plus viewer, the item's own details GET. Grids use ONE IntersectionObserver and cards are priced as they scroll
 // into view; new cards are found by debounced scroll/click scans, not by a page-wide MutationObserver and not by polling.
-import { loadSettings, type Settings } from "../shared/settings";
+import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
-import { getAuthedUserId, rbx } from "../shared/api";
+import { rbx } from "../shared/api";
+import { hasPlus } from "../shared/session";
 import { parseItemPath, parsePrice, type Details } from "../shared/itemextras";
 import {
-  detectPlusDiscount, looksResale, parsePlusFlag, plusQuote, resolveTier,
+  detectPlusDiscount, looksResale, plusQuote, resolveTier,
   type Detected, type Quote, type ShowFor, type Tier, type TierSetting,
 } from "../shared/plus";
 
@@ -19,31 +20,7 @@ const CSS = `
 .rx-plus-card{font-size:12px;font-weight:600;color:#2e9e4f;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 `;
 const R = (n: number) => `R$ ${Math.round(n).toLocaleString("en-US")}`;
-const FLAG_KEY = "rx.plus.flag";
-
-// ── who is looking, and do they have Plus ────────────────────────────────────
-async function viewerId(): Promise<number | null> {
-  const meta = Number(document.querySelector('meta[name="user-data"]')?.getAttribute("data-userid"));
-  if (meta > 0) return meta;
-  if (document.querySelector("#wrap.logged-out, body.logged-out")) return null;
-  return getAuthedUserId().catch(() => null);
-}
-
-/** hasRobloxSubscription for the viewer (true/false), null when logged out or the lookup failed. Cached per tab session. */
-async function hasPlus(): Promise<boolean | null> {
-  const uid = await viewerId();
-  if (!uid) return null;
-  try {
-    const c = JSON.parse(sessionStorage.getItem(FLAG_KEY) ?? "null") as { uid: number; v: boolean } | null;
-    if (c && c.uid === uid && typeof c.v === "boolean") return c.v;
-  } catch { /* ignore a corrupt cache */ }
-  const r = await rbx<unknown>("https://apis.roblox.com/user-profile-api/v1/user/profiles/get-profiles", {
-    method: "POST", body: { userIds: [uid], fields: ["hasRobloxSubscription"] }, ttl: 600_000, retry429: false,
-  }).catch(() => null);
-  const v = parsePlusFlag(r, uid);
-  if (v !== null) { try { sessionStorage.setItem(FLAG_KEY, JSON.stringify({ uid, v })); } catch { /* storage full or blocked */ } }
-  return v;
-}
+// who is looking, and do they have Plus: shared/session.ts (one answer per tab for every bundle)
 
 // ── item page ────────────────────────────────────────────────────────────────
 // Selectors read from the live logged-out page 2026-12-15: .price-row-container > .price-container-text >

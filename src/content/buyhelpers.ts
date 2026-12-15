@@ -7,10 +7,11 @@
 // Read-only: nothing here clicks, confirms or buys. Efficiency: no page-wide observer and no polling. The dialog is found
 // after a click on a buy button (one bounded wait, then an observer scoped to the dialog); cards use ONE IntersectionObserver
 // with batched requests; the error pages are checked once at load and once more after hydration.
-import { loadSettings, type Settings } from "../shared/settings";
+import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
-import { getAuthedUserId, rbx } from "../shared/api";
-import { looksResale, parsePlusFlag, resolveTier, type ShowFor, type Tier, type TierSetting } from "../shared/plus";
+import { rbx } from "../shared/api";
+import { hasPlus, viewerId } from "../shared/session";
+import { looksResale, resolveTier, type ShowFor, type Tier, type TierSetting } from "../shared/plus";
 import { parseItemPath } from "../shared/itemextras";
 import {
   GAMES_BATCH, R, ago, chunk, describePurchase, dialogPlusQuote, fmtDate, freshPrices, gamePathPlaceId, isMissingPage, looksLikeBuyButton,
@@ -37,30 +38,7 @@ const CSS = `
 `;
 
 const LOCALE = /^\/[a-z]{2}(?:-[a-z]{2})?(?=\/|$)/i;
-const FLAG_KEY = "rx.plus.flag"; // shared with content/plus.ts: same sessionStorage entry, so the profile lookup happens once per tab
-
-// ── who is looking ───────────────────────────────────────────────────────────
-async function viewerId(): Promise<number | null> {
-  const meta = Number(document.querySelector('meta[name="user-data"]')?.getAttribute("data-userid"));
-  if (meta > 0) return meta;
-  if (document.querySelector("#wrap.logged-out, body.logged-out")) return null;
-  return getAuthedUserId().catch(() => null);
-}
-
-async function hasPlus(): Promise<boolean | null> {
-  const uid = await viewerId();
-  if (!uid) return null;
-  try {
-    const c = JSON.parse(sessionStorage.getItem(FLAG_KEY) ?? "null") as { uid: number; v: boolean } | null;
-    if (c && c.uid === uid && typeof c.v === "boolean") return c.v;
-  } catch { /* corrupt cache */ }
-  const r = await rbx<unknown>("https://apis.roblox.com/user-profile-api/v1/user/profiles/get-profiles", {
-    method: "POST", body: { userIds: [uid], fields: ["hasRobloxSubscription"] }, ttl: 600_000, retry429: false,
-  }).catch(() => null);
-  const v = parsePlusFlag(r, uid);
-  if (v !== null) { try { sessionStorage.setItem(FLAG_KEY, JSON.stringify({ uid, v })); } catch { /* storage blocked */ } }
-  return v;
-}
+// who is looking, and do they have Plus: shared/session.ts (one answer per tab for every bundle)
 
 // ═════════════════════════════════════════════════════════════════════════════
 // 1. Balance after purchase

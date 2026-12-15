@@ -48,7 +48,7 @@ try {
     if (failProfiles || ids.length > 200) return json(r, { profileDetails: [], errors: [] });
     json(r, { profileDetails: ids.map((id) => ({ userId: id, names: { combinedName: "x" }, isVerified: verifiedOf(id), hasRobloxSubscription: plusOf(id) })), errors: [] });
   });
-  await page.route(/groups\.roblox\.com\/v2\/users\/(\d+)\/groups\/roles/, (r) => {
+  await page.route(/groups\.roblox\.com\/v[12]\/users\/(\d+)\/groups\/roles/, (r) => {
     const id = Number(/users\/(\d+)\//.exec(r.request().url())[1]); log.roles.push(id);
     const data = [{ group: { id: 127081, name: "Wiki" }, role: { id: 1, name: "Member", rank: 1 } }];
     if (id === 303) data.push({ group: { id: 1200769, name: "Official Group of Roblox" }, role: { id: 2, name: "Intern", rank: 25 } });

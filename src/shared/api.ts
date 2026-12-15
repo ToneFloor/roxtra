@@ -2,21 +2,23 @@
 // Efficiency rules: cache with TTL, dedupe identical in-flight calls, cap concurrency,
 // batch thumbnails, back off on 429. Requests go out with the user's own session cookie.
 
-const MAX_CONCURRENT = 4;
-let active = 0;
-const waiters: Array<() => void> = [];
-let csrf = "";
+// Cache, in-flight map, CSRF token and the 4 concurrency slots are TAB-wide (shared.ts): every content bundle on the
+// page shares them, so two bundles asking for the same URL make one request and only one CSRF handshake is paid.
+import { shared } from "./shared";
 
-const cache = new Map<string, { exp: number; val: unknown }>();
-const inflight = new Map<string, Promise<unknown>>();
+const MAX_CONCURRENT = 4;
+const S = shared();
+const slots = S.slots;
+const cache = S.cache;
+const inflight = S.inflight;
 
 async function acquire() {
-  if (active >= MAX_CONCURRENT) await new Promise<void>((r) => waiters.push(r));
-  active++;
+  if (slots.active >= MAX_CONCURRENT) await new Promise<void>((r) => slots.waiters.push(r));
+  slots.active++;
 }
 function release() {
-  active--;
-  waiters.shift()?.();
+  slots.active--;
+  slots.waiters.shift()?.();
 }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -27,21 +29,34 @@ export class ApiError extends Error {
 }
 
 async function doFetch(url: string, o: Opts): Promise<unknown> {
+  const unsafe = !!o.method && o.method !== "GET";
   for (let attempt = 0; attempt < 4; attempt++) {
+    // No token yet and another POST (any bundle) is already doing the 403 handshake: wait for its token instead of
+    // paying a second handshake. The first tokenless POST of the tab becomes that handshake.
+    if (unsafe && !S.csrf.token && S.csrf.wait) await S.csrf.wait;
+    let handshake: (() => void) | undefined;
+    if (unsafe && !S.csrf.token && !S.csrf.wait) S.csrf.wait = new Promise<void>((r) => { handshake = r; });
     await acquire();
     let res: Response;
     try {
       const headers: Record<string, string> = {};
       if (o.body !== undefined) headers["content-type"] = "application/json";
-      if (o.method && o.method !== "GET" && csrf) headers["x-csrf-token"] = csrf;
+      if (unsafe && S.csrf.token) headers["x-csrf-token"] = S.csrf.token;
       res = await fetch(url, {
         method: o.method ?? "GET", credentials: "include", headers,
         body: o.body !== undefined ? JSON.stringify(o.body) : undefined,
       });
-    } finally { release(); }
+    } finally {
+      release();
+      if (handshake) {
+        const t = handshake; handshake = undefined;
+        // the token (if any) is stored below before waiters run: they resume on a later microtask
+        queueMicrotask(() => { S.csrf.wait = null; t(); });
+      }
+    }
 
     if (res.status === 403 && res.headers.get("x-csrf-token")) {
-      csrf = res.headers.get("x-csrf-token")!; // refresh token and retry
+      S.csrf.token = res.headers.get("x-csrf-token")!; // refresh token (for every bundle) and retry
       continue;
     }
     if (res.status === 429) {

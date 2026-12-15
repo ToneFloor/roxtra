@@ -7,7 +7,7 @@
 // This one presence poll is shared: the friend notifications (src/background/notify.ts) register a PresenceHook that
 // adds the watched friends' ids to the SAME request (never a second loop) and receives the answer. When playtime
 // tracking is off but the hook wants friends, the alarm runs for the hook only and the user's own id is not even looked up.
-import { loadSettings, type Settings } from "../shared/settings";
+import { loadSettings, type Settings } from "../shared/settingsCore";
 import { presenceIds } from "../shared/notify";
 import { BACKOFF_MIN, HttpError, LOGGED_OUT_MIN, forgetUserId, getJson, userId } from "./rbx";
 import {

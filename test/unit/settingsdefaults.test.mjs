@@ -1,0 +1,24 @@
+// The slim runtime defaults (settingsDefaults.ts, shipped in content scripts) must equal the full registry's defaults.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import * as esbuild from "esbuild";
+const bundle = async (f) => (await esbuild.build({ entryPoints: [f], bundle: true, format: "esm", write: false, minify: true })).outputFiles[0].text;
+const load = async (f) => import("data:text/javascript;base64," + Buffer.from(await bundle(f)).toString("base64"));
+const { OPTIONS } = await load("src/shared/settings.ts");
+const { DEFAULTS } = await load("src/shared/settingsCore.ts");
+
+const fromRegistry = Object.fromEntries(OPTIONS.map((o) => [o.id, o.default]));
+assert.deepEqual(DEFAULTS, fromRegistry, "settingsDefaults.ts is stale: run `node scripts/gen-defaults.mjs` (build.mjs does it)");
+assert.equal(Object.keys(DEFAULTS).length, OPTIONS.length, "duplicate option ids");
+// the check can fail: a drifted default is caught
+assert.notDeepEqual({ ...DEFAULTS, "peek.enabled": !DEFAULTS["peek.enabled"] }, fromRegistry);
+
+// guard rail (PERF-AUDIT H): no content script may import the full registry
+for (const f of fs.readdirSync("src/content")) {
+  const src = fs.readFileSync("src/content/" + f, "utf8");
+  assert.ok(!/from "\.\.\/shared\/settings"/.test(src), f + " imports the full settings registry; use ../shared/settingsCore");
+}
+// and the runtime module stays small (labels/descriptions would push it far past this)
+const core = await bundle("src/shared/settingsCore.ts");
+assert.ok(core.length < 8000, "settingsCore bundle is " + core.length + " B");
+console.log("settingsdefaults: ok (" + OPTIONS.length + " options, core " + core.length + " B)");

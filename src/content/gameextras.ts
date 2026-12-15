@@ -7,9 +7,10 @@
 // Adapted from RoValra (GPL-3.0) content/features/games/badgeSort.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Adapted from RoValra (GPL-3.0) content/features/games/about/botDetector.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Adapted from RoValra (GPL-3.0) content/features/games/friendsPlayed.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
-import { loadSettings, type Settings } from "../shared/settings";
+import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
-import { rbx, getAuthedUserId, getServers } from "../shared/api";
+import { rbx, getServers } from "../shared/api";
+import { viewerId } from "../shared/session";
 import * as G from "../shared/gameextras";
 
 const CSS = `
@@ -126,18 +127,8 @@ async function thumbMap(url: string): Promise<Map<number, string>> {
 }
 const img = (src: string | undefined) => (src ? h("img", { src, alt: "", loading: "lazy" }) : h("div", { class: "ph" }));
 
-let uidP: Promise<number | null> | undefined;
-/** Signed-in user id: the page's own <meta name="user-data"> first, the API only if the page has no such tag. */
-function userId(): Promise<number | null> {
-  uidP ??= (async () => {
-    const meta = document.querySelector<HTMLElement>('meta[name="user-data"]');
-    if (meta) return G.positiveId(meta.dataset.userid);
-    try { if (sessionStorage.getItem("rx.noUser") === "1") return null; } catch { /* ignore */ }
-    try { return G.positiveId(await getAuthedUserId()); }
-    catch { try { sessionStorage.setItem("rx.noUser", "1"); } catch { /* ignore */ } return null; }
-  })();
-  return uidP;
-}
+/** Signed-in user id: shared/session.ts (meta tag first; one API call per tab, shared by every bundle). */
+const userId = () => viewerId({ trustNoUser: true });
 
 /** Run `fn` once, when `el` first becomes visible on screen. */
 function whenVisible(el: Element, fn: () => void) {

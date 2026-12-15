@@ -1,6 +1,6 @@
 // Hover any link to a player (friends, servers, search, comments…) → floating outfit card.
 // One delegated listener on document; the card element is created lazily and reused.
-import { loadSettings, watchSettings, type Settings } from "../shared/settings";
+import { loadSettings, watchSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle } from "../shared/dom";
 import { getAvatar, getUser, thumb } from "../shared/api";
 import { AVATAR_CSS, bodyColorRow, isShowcaseAsset, itemTile } from "../shared/avatarView";

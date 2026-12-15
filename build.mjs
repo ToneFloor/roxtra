@@ -3,6 +3,7 @@ import * as esbuild from "esbuild";
 import fs from "node:fs";
 import path from "node:path";
 import { makeIcon } from "./scripts/icons.mjs";
+import { genDefaults } from "./scripts/gen-defaults.mjs";
 
 const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
 const targets = process.argv[2] && !process.argv[2].startsWith("--") && process.argv[2] !== "all" ? [process.argv[2]] : ["chrome", "firefox"];
@@ -20,14 +21,13 @@ const manifest = (target) => ({
   host_permissions: ["https://presence.roblox.com/*", "https://users.roblox.com/*", "https://games.roblox.com/*", "https://thumbnails.roblox.com/*", "https://api.rolimons.com/*", "https://trades.roblox.com/*", "https://catalog.roblox.com/*", "https://friends.roblox.com/*"],
   action: { default_title: "Roxtra settings", default_icon: { 16: "icons/16.png", 32: "icons/32.png" } },
   options_ui: { page: "options/options.html", open_in_tab: true },
-  // the 3D viewer is an ES module the content scripts import() on demand (shared/view3dLoader.ts)
-  web_accessible_resources: [{ resources: ["content/view3d.js"], matches: [SITE] }],
+  // the 3D viewer and the Power Search window are ES modules the content scripts import() on demand (shared/view3dLoader.ts, content/powersearch.ts)
+  web_accessible_resources: [{ resources: ["content/view3d.js", "content/powersearch-ui.js"], matches: [SITE] }],
   content_scripts: [
-    { matches: [SITE], js: ["content/global.js"], run_at: "document_start" },
-    { matches: [SITE], js: ["content/peek.js"], run_at: "document_idle" },
-    { matches: [SITE], js: ["content/powersearch.js"], run_at: "document_idle" },
+    // always-on: core = global + streamer (start), coreidle = peek + Power Search hook (idle); see src/content/core*.ts
+    { matches: [SITE], js: ["content/core.js"], run_at: "document_start" },
+    { matches: [SITE], js: ["content/coreidle.js"], run_at: "document_idle" },
     { matches: [SITE], js: ["content/layout.js"], run_at: "document_start" },
-    { matches: [SITE], js: ["content/streamer.js"], run_at: "document_start" },
     { matches: ["https://www.roblox.com/games/*"], js: ["content/servers.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/games/*"], js: ["content/gameextras.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/games/*", "https://www.roblox.com/catalog/*", "https://www.roblox.com/bundles/*", "https://www.roblox.com/game-pass/*", "https://www.roblox.com/library/*", "https://www.roblox.com/charts*", "https://www.roblox.com/discover*", "https://www.roblox.com/home*"], js: ["content/buyhelpers.js"], run_at: "document_idle" },
@@ -59,11 +59,9 @@ const manifest = (target) => ({
 });
 
 const entries = {
-  "content/global": "src/content/global.ts",
-  "content/peek": "src/content/peek.ts",
-  "content/powersearch": "src/content/powersearch.ts",
+  "content/core": "src/content/core.ts",
+  "content/coreidle": "src/content/coreidle.ts",
   "content/layout": "src/content/layout.ts",
-  "content/streamer": "src/content/streamer.ts",
   "content/profile": "src/content/profile.ts",
   "content/profileextras": "src/content/profileextras.ts",
   "content/usertags": "src/content/usertags.ts",
@@ -94,6 +92,8 @@ const entries = {
   background: "src/background/background.ts",
 };
 
+await genDefaults(); // slim settings defaults, derived from OPTIONS (scripts/gen-defaults.mjs)
+
 for (const target of targets) {
   const out = path.join(process.env.RX_OUT ?? "dist", target);
   fs.rmSync(out, { recursive: true, force: true });
@@ -114,7 +114,7 @@ for (const target of targets) {
 
   // 3D viewer: a separate ES module (not an iife) because content scripts load it with import(); see shared/view3dLoader.ts
   const ctx3d = await esbuild.context({
-    entryPoints: { "content/view3d": "src/content/view3d.ts" }, outdir: out, bundle: true, format: "esm", target: "es2022",
+    entryPoints: { "content/view3d": "src/content/view3d.ts", "content/powersearch-ui": "src/content/powersearchUi.ts" }, outdir: out, bundle: true, format: "esm", target: "es2022",
     minify: !watch, sourcemap: false, legalComments: "none", logLevel: "info",
   });
   if (watch) await ctx3d.watch(); else { await ctx3d.rebuild(); await ctx3d.dispose(); }

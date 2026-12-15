@@ -1,12 +1,13 @@
 // User tag chips under the display name on /users/{id}/profile. Public Roblox data only, one lookup per player per day
 // (cached), nothing is fetched until the header exists. Chips go in their own row inside the header's name column,
 // so a long name or many chips can never push the buttons around.
-import { loadSettings } from "../shared/settings";
+import { loadSettings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
 import { rbx } from "../shared/api";
 import { computeTags, parseHeaderRelation, type CategoryState, type Facts, type TagKind, type TagToggles } from "../shared/usertags";
 import { factsOf, loadCache, loadCats, resolveFacts, saveCats, type Want } from "../shared/usertagsApi";
 import { TAG_CSS, categoryMenu, chip } from "../shared/usertagsUi";
+import { viewerId } from "../shared/session";
 
 const uid = Number(/\/users\/(\d+)\//.exec(location.pathname)?.[1] ?? 0);
 const KINDS: TagKind[] = ["staff", "star", "verified", "plus", "banned", "new", "veteran", "friend", "mutual", "custom"];
@@ -47,8 +48,9 @@ async function main() {
 
   await draw(); // saved categories show immediately
   const jobs: Promise<unknown>[] = [resolveFacts([uid], want, () => { void draw(); })];
-  if (on.friend || on.mutual) {
-    // Logged-in only: Roblox leaves friend status / mutual count empty for visitors, so nothing shows then.
+  if ((on.friend || on.mutual) && (await viewerId()) != null) {
+    // Logged-in only: Roblox leaves friend status / mutual count empty for visitors, so the call is skipped for them
+    // (viewerId is shared/session.ts: the meta tag, or the one per-page answer the other profile bundles also use).
     jobs.push(rbx<{ profiles?: Record<string, { components?: { UserProfileHeader?: unknown } }> }>(
       "https://apis.roblox.com/profile-platform-api/v1/profiles/batch/get",
       { method: "POST", ttl: 300_000, retry429: false, body: { profileType: "User", profileIds: [String(uid)], components: [{ component: "UserProfileHeader" }] } })

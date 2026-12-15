@@ -1,6 +1,6 @@
 // Runs on every www.roblox.com page at document_start so theming applies before first paint.
 // Everything here is pure CSS generated from settings: no observers, no timers, no network.
-import { loadSettings, watchSettings, type Settings } from "../shared/settings";
+import { loadSettings, watchSettings, type Settings } from "../shared/settingsCore";
 import { injectStyle } from "../shared/dom";
 
 const ADS = [".ads-container", ".abp", ".abp-container", ".ad-slot", "[id^='Skyscraper-Abp']", "[id^='Leaderboard-Abp']",

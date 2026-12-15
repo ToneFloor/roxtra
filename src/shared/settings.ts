@@ -467,28 +467,7 @@ export const OPTIONS: Opt[] = [
     label: "Custom CSS", desc: "Applied on every Roblox page. Stays on your machine." },
 ];
 
-export type Settings = Record<string, boolean | string | number>;
-
-export const DEFAULTS: Settings = Object.fromEntries(OPTIONS.map((o) => [o.id, o.default]));
-
-const KEY = "roxtra.settings";
-
-export async function loadSettings(): Promise<Settings> {
-  const got = await chrome.storage.local.get(KEY);
-  return { ...DEFAULTS, ...((got[KEY] as Settings) ?? {}) };
-}
-
-export async function saveSettings(patch: Settings): Promise<void> {
-  const cur = await loadSettings();
-  await chrome.storage.local.set({ [KEY]: { ...cur, ...patch } });
-}
-
-export async function resetSettings(): Promise<void> {
-  await chrome.storage.local.remove(KEY);
-}
-
-export function watchSettings(cb: (s: Settings) => void): void {
-  chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === "local" && changes[KEY]) cb({ ...DEFAULTS, ...(changes[KEY].newValue as Settings) });
-  });
-}
+// Storage functions live in settingsCore.ts (the slim runtime module content scripts and the worker import).
+// Only the options page, presets, search and import code should import this file: it carries every label.
+// DEFAULTS is the generated {id: default} map; test/unit/settingsdefaults.test.mjs checks it equals OPTIONS' defaults.
+export { DEFAULTS, loadSettings, saveSettings, resetSettings, watchSettings, type Settings } from "./settingsCore";

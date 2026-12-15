@@ -4,7 +4,7 @@
 //  2. on /banned-users/<id>/profile (Roblox serves a plain 404 shell there, URL stays): replace the error with
 //     name, joined date, a Banned tag, a mock outfit (3D model rendered by Roblox from the item list when the viewer is logged in, see content/avatar3d.ts; item grid below) and games.
 import { deferToRoGold } from "../shared/coexist";
-import { loadSettings, type Settings } from "../shared/settings";
+import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
 import { getAvatar, getCatalogDetails, getUser, rbx, thumb, type AvatarAsset, type CatalogItem } from "../shared/api";
 import { AVATAR_CSS, bodyColorRow, groupAssets, itemTile } from "../shared/avatarView";

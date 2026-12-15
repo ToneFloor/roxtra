@@ -5,7 +5,7 @@
 // Lazy: no request is made until the panel is opened; each tab fetches only when first opened. Item sales history (risk),
 // the completed-date search and thumbnails only run after a user action (open a trade, Score risk, Find completed dates, open Recent items).
 // The only state-changing call is declineTrade(), and only after the user confirms a listed batch.
-import { loadSettings } from "../shared/settings";
+import { loadSettings } from "../shared/settingsCore";
 import { h, injectStyle } from "../shared/dom";
 import { ApiError, declineTrade, getAuthedUserId, getCatalogDetails, getResaleData, getTrade, getTrades, rbx, thumb, type TradeRow } from "../shared/api";
 import { emptyFilter, isFiltering, recentItems, rowMatches, sidesOf, summarize, tally, type FilterSpec, type PriceOpts, type Summary, type TradeAsset, type TradeDetail, type Verdict } from "../shared/trade";

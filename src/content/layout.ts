@@ -3,7 +3,7 @@
 // keyed on each link's href via :has(). Our custom links are our own <li>s appended to the list.
 // No page-wide observers: one short `waitFor` per region (only when that region is customised),
 // re-applied only when the stored layout or settings change.
-import { loadSettings, saveSettings, watchSettings, type Settings } from "../shared/settings";
+import { loadSettings, saveSettings, watchSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
 import {
   LAYOUT_KEY, addLink, cssStr, keyLinks, linkItemSel, emptyList, exportLayout, fromEntries, importLayout, isDefaultList,

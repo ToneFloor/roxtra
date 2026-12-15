@@ -3,10 +3,11 @@
 // Read-only: only GETs (plus the CSRF-handshaked catalog details POST that Roblox itself uses for lookups).
 // Lazy: nothing is requested until the strip scrolls into view; the owned-since scan runs only on a click.
 // Recently viewed is stored on this machine only (chrome.storage.local), capped at 30.
-import { loadSettings, type Settings } from "../shared/settings";
+import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
 import { deferToRoGold } from "../shared/coexist";
-import { ApiError, getAuthedUserId, rbx, thumb } from "../shared/api";
+import { ApiError, rbx, thumb } from "../shared/api";
+import { viewerId } from "../shared/session";
 import {
   afterFee, agoText, currentPrice, findInInventory, floorStatus, listedPrice, mergeOwned, normalizeBundles,
   parseItemPath, parsePrice, priceChange, priceFloorQuery, pushRecent, removeRecent, sanitizeRecent,
@@ -38,14 +39,7 @@ const CSS = `
 const R = (n: number) => `R$ ${Math.round(n).toLocaleString()}`;
 const RECENT_KEY = "roxtra.recentItems";
 
-// ── viewer ───────────────────────────────────────────────────────────────────
-/** Logged-in user id, or null when logged out. Meta tag first (free); API only if the page does not say logged out. */
-async function viewerId(): Promise<number | null> {
-  const meta = Number(document.querySelector('meta[name="user-data"]')?.getAttribute("data-userid"));
-  if (meta > 0) return meta;
-  if (document.querySelector("#wrap.logged-out, body.logged-out")) return null;
-  return getAuthedUserId().catch(() => null);
-}
+// viewer: shared/session.ts viewerId() (meta tag first; one API call per tab, shared by every bundle)
 
 // ── Roblox calls (all GET) ───────────────────────────────────────────────────
 const getDetails = (id: number, type: ItemType) =>

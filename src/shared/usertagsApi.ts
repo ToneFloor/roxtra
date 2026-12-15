@@ -75,7 +75,7 @@ export async function resolveFacts(ids: number[], want: Want, onStage?: (stage: 
     } else {
       await Promise.all(need.map(async (id) => {
         try {
-          const r = parseGroupRoles(await rbx<unknown>(`https://groups.roblox.com/v2/users/${id}/groups/roles`, { ttl: 60_000 }));
+          const r = parseGroupRoles(await rbx<unknown>(`https://groups.roblox.com/v1/users/${id}/groups/roles?includeLocked=true`, { ttl: 60_000 }));
           if (!r) return;
           const e = slot(cache, id);
           e.g = now; if (r.staff) e.s = r.staff; else delete e.s;

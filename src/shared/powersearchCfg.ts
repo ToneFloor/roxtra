@@ -1,0 +1,10 @@
+// Power Search settings, read by the always-on stub (content/powersearch.ts) and handed to the lazy UI module.
+import type { Settings } from "./settingsCore";
+import { parseCombo, type Combo } from "./powersearch";
+
+export type Cfg = { on: boolean; shortcut: string; combo: Combo | null; button: boolean; sources: Record<"users" | "games" | "items" | "groups", boolean>; local: boolean; history: boolean };
+export const cfgOf = (s: Settings): Cfg => ({
+  on: s["search.enabled"] !== false, shortcut: String(s["search.shortcut"] ?? "ctrl+k"), combo: parseCombo(String(s["search.shortcut"] ?? "ctrl+k")), button: s["search.button"] !== false,
+  sources: { users: s["search.users"] !== false, games: s["search.games"] !== false, items: s["search.items"] !== false, groups: s["search.groups"] !== false },
+  local: s["search.local"] !== false, history: s["search.history"] !== false,
+});

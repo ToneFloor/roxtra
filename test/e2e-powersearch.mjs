@@ -115,7 +115,8 @@ try {
   await page.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" });
   await page.waitForSelector("#rx-ps-btn", { timeout: 15000 });
   await page.click("#rx-ps-btn");
-  check("the header button opens it", await page.locator(".rx-ps-ov:not([hidden])").count() === 1);
+  // the window is a lazily imported module (content/powersearch-ui.js): opening is async on the first click of a page
+  check("the header button opens it", !!(await page.waitForSelector(".rx-ps-ov:not([hidden])", { timeout: 3000 }).catch(() => null)));
   // empty state shows the remembered search
   await waitRows(() => document.querySelectorAll("#rx-ps-list [role=option]").length >= 1);
   r = await rows(); check("empty state lists recent searches", (await headers())[0] === "Recent searches" && r[0].t === "builderman");
@@ -196,7 +197,7 @@ try {
   // use a local page result so no network is needed
   await page.fill(".rx-ps-in", ">robux"); await page.waitForTimeout(300);
   await page.evaluate(() => { document.querySelectorAll(".rx-ps-row")[0]; });
-  await page.bringToFront(); // the earlier Ctrl+Enter left its tab in front; browsers block new tabs from a background tab
+  await page.bringToFront(); await page.waitForTimeout(400); // let the switch settle; the earlier Ctrl+Enter left its tab in front; browsers block new tabs from a background tab
   const popup2 = ctx.waitForEvent("page", { timeout: 15000 }); await page.keyboard.press("Control+Enter"); const t2 = await popup2; await t2.close();
   check("history off: nothing saved", ((await getKey("roxtra.searchHistory")) ?? []).length === 0);
   await page.keyboard.press("Escape");

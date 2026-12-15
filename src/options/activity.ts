@@ -1,7 +1,7 @@
 // Activity page: the local friend activity log (search, delete all), the friends being watched, and the watched items.
 // Local data only. The one network use is the "Choose friends" button, which reads your own friends list when you click it.
 import { h, injectStyle } from "../shared/dom";
-import { loadSettings, type Settings } from "../shared/settings";
+import { loadSettings, type Settings } from "../shared/settingsCore";
 import {
   K_EXTRA, K_ITEMS, K_LOG, K_NAMES, K_PINS, K_PREFIX, MAX_ITEMS, MAX_WATCH_FRIENDS, cleanWatches, mergeNames, nameOf, removeWatch, searchLog, watchList,
   type LogRow, type Names, type Watch,

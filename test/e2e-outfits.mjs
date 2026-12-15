@@ -31,6 +31,15 @@ try {
   ctx.on("page", (p) => p.once("framenavigated", () => { const u = p.url(); if (/^https:\/\/www\.roblox\.com\/catalog\/\d+/.test(u)) { opened.push(u); p.close().catch(() => {}); } }));
 
   const page = await ctx.newPage();
+  // Bundles share one API cache per tab (shared/shared.ts), so outfit3d would reuse the details the indexer already
+  // fetched. To check WHICH outfit the 3D view asks for, empty that tab-wide cache in the extension's world first.
+  const dropSharedCache = async () => {
+    const c = await ctx.newCDPSession(page); const iso = [];
+    c.on("Runtime.executionContextCreated", (e) => { if (e.context.auxData?.type === "isolated" && e.context.name === "Roxtra") iso.push(e.context.id); });
+    await c.send("Runtime.enable");
+    for (const id of iso) await c.send("Runtime.evaluate", { contextId: id, expression: "globalThis.__roxtraShared?.cache.clear()" }).catch(() => {});
+    await c.detach();
+  };
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   let outfitThumbReqs = 0, outfitThumbIds = 0;
@@ -136,6 +145,7 @@ try {
 
   // "View in 3D": fires roxtra:view-outfit-3d; the separate outfit3d content script answers by fetching that outfit's v3 details
   await page.evaluate(() => { window.__o3d = 0; document.addEventListener("roxtra:view-outfit-3d", () => window.__o3d++); });
+  await dropSharedCache();
   const detailsBefore = stats.details;
   await page.locator("#rx-inspector .rx-dhead button", { hasText: "View in 3D" }).click();
   await page.waitForFunction(() => window.__o3d === 1, null, { timeout: 5000 }).catch(() => {});
@@ -167,6 +177,7 @@ try {
   await page.waitForSelector("#rx-inspector .rx-ocard", { timeout: 5000 });
   check("back returns to the gallery with item counts now known", await page.evaluate(() => /\d+ items/.test(document.querySelector("#rx-inspector .rx-ometa")?.textContent ?? "")));
 
+  await dropSharedCache();
   const d2 = stats.details;
   await page.locator("#rx-inspector .rx-cwrap").nth(4).hover(); // card 5 = "2011" (id 24477562)
   await page.locator("#rx-inspector .rx-cwrap .rx-c3d").nth(4).click();

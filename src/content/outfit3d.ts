@@ -8,7 +8,7 @@
 // avatar.roblox.com/v3/outfits/<id>/details, renders it in 3D and scrolls into view. Ignored when the setting is off.
 import { ApiError, rbx } from "../shared/api";
 import { h, injectStyle, waitFor } from "../shared/dom";
-import { loadSettings } from "../shared/settings";
+import { loadSettings } from "../shared/settingsCore";
 import { Avatar3dError, outfitIdFrom, outfitToAvatar, plainNote, renderBody, type OutfitDetails3, type V2Avatar } from "../shared/avatar3d";
 import { mountLazy, type ViewerHandle } from "../shared/view3dLoader";
 

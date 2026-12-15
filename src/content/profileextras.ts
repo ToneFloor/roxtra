@@ -9,9 +9,10 @@
 // Adapted from RoValra (GPL-3.0) content/features/profile/socialLinks.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Adapted from RoValra (GPL-3.0) content/features/profile/header/creatorStats.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Adapted from RoValra (GPL-3.0) content/features/profile/header/lastplayed.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
-import { loadSettings, type Settings } from "../shared/settings";
+import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
-import { getAuthedUserId, getUser, rbx } from "../shared/api";
+import { getUser, rbx } from "../shared/api";
+import { viewerId } from "../shared/session";
 import {
   STRATEGY, aggregateGames, compact, insightsBody, normalizeNote, normalizeNotes, ownedCommunities, parseInsights,
   parseSocialLinks, spanLabel, withNote, MAX_NOTE, EMPTY_INSIGHTS,
@@ -181,7 +182,8 @@ async function fill(body: HTMLElement, s: Settings, authed: number | null) {
       h("a", { class: "rx-chip", href: l.url, target: "_blank", rel: "noopener noreferrer nofollow", title: l.url }, `${l.label}: ${l.text === l.label ? "open" : l.text}`)));
   }).catch(() => {}));
 
-  if (s["profileExtras.creator"]) jobs.push(creatorStats().then(({ games, comm }) => {
+  // creator stats fan out over several pages of games: start them when the browser is idle, after the page's own work
+  if (s["profileExtras.creator"]) jobs.push(idle().then(creatorStats).then(({ games, comm }) => {
     const kids: Node[] = [];
     if (games.count > 0) {
       kids.push(chip("", `${compact(games.playing)} playing now`),
@@ -194,6 +196,8 @@ async function fill(body: HTMLElement, s: Settings, authed: number | null) {
 
   await Promise.allSettled(jobs);
 }
+
+const idle = () => new Promise<void>((r) => (typeof requestIdleCallback === "function" ? requestIdleCallback(() => r(), { timeout: 2000 }) : setTimeout(r, 200)));
 
 function whenVisible(el: Element, cb: () => void) {
   if (typeof IntersectionObserver !== "function") { cb(); return; }
@@ -231,7 +235,7 @@ async function main() {
   }
 
   whenVisible(card, async () => {
-    const authed = await getAuthedUserId().catch(() => null);
+    const authed = await viewerId(); // shared/session.ts: meta tag first, else one call per page for every bundle
     await fill(body, s, authed);
     if (!body.childElementCount || [...body.children].every((c) => (c as HTMLElement).hidden)) card.remove(); // nothing to show
   });

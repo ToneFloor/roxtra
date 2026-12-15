@@ -9,7 +9,7 @@
 // Technique: `filter: blur()` for names/avatars/panels, `visibility: hidden` for short text that blur can leak
 // (digits, e-mail, phone), plus `user-select: none` and `pointer-events: none` (so hover tooltips, `title`
 // popups and clicks never reveal anything). There is deliberately NO :hover rule that reveals.
-import type { Settings } from "./settings";
+import type { Settings } from "./settingsCore";
 import { partKey, type PartId } from "./streamerParts";
 export { partKey, type PartId } from "./streamerParts";
 

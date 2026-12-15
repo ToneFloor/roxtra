@@ -1,7 +1,7 @@
 // "Watch this item" on catalog and bundle pages (Item notifier, setting `notify.items`, default OFF).
 // This bundle only edits the local watch list (rx.nt.items); the background worker does the polling, one batched
 // request per 10 minutes for all watched items. Nothing is requested from Roblox by this page script.
-import { loadSettings, watchSettings } from "../shared/settings";
+import { loadSettings, watchSettings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
 import { K_ITEMS, MAX_ITEMS, addWatch, cleanWatches, removeWatch, type ItemType, type Watch } from "../shared/notify";
 

@@ -1,5 +1,5 @@
 // Market insights on /catalog/:id (Limited items only; others have no resale data).
-import { loadSettings, type Settings } from "../shared/settings";
+import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
 import { getCatalogDetails, getResaleData } from "../shared/api";
 import { fmtPct, premiumPct, trendPct, windowStats, type Point } from "../shared/market";

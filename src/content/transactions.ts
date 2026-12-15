@@ -2,7 +2,7 @@
 // Lazy: nothing is requested until the user opens the panel (100 rows). More rows only on "Load more"
 // (hard cap MAX_PAGES), totals and private servers only when their section is opened.
 // Self-contained floating panel: it does not depend on Roblox's own (unknown, changing) page DOM.
-import { loadSettings } from "../shared/settings";
+import { loadSettings } from "../shared/settingsCore";
 import { h, injectStyle } from "../shared/dom";
 import { deferToRoGold } from "../shared/coexist";
 import {

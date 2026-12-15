@@ -1,5 +1,5 @@
 // Avatar Inspector: shown on /users/:id/profile under Roblox's own "Currently Wearing" row.
-import { loadSettings, watchSettings, type Settings } from "../shared/settings";
+import { loadSettings, watchSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
 import { getAvatar, getCatalogDetails, type AvatarAsset, type CatalogItem } from "../shared/api";
 import { AVATAR_CSS, bodyColorRow, groupAssets, itemTile } from "../shared/avatarView";

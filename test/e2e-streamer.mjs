@@ -152,7 +152,7 @@ try {
   await page.waitForFunction(() => !document.getElementById("roxtra-streamer"));
 
   // ── A8. No observers / timers in the bundle ──
-  const src = fs.readFileSync(path.join(EXT, "content/streamer.js"), "utf8");
+  const src = fs.readFileSync(path.join(EXT, "content/core.js"), "utf8"); // streamer is merged with global (build.mjs)
   check("bundle has no MutationObserver, setInterval, setTimeout, fetch or XHR", !/MutationObserver|setInterval|setTimeout|fetch\(|XMLHttpRequest|IntersectionObserver/.test(src));
   check("no page errors (mock)", errs.length === 0, errs.join("|"));
 

@@ -4,7 +4,7 @@
 // page) and everything else lives in a self-contained overlay, so it does not depend on Roblox's grid markup.
 // Lazy and polite: nothing is requested until the button is clicked; the first click loads ONE page (100 items) and later
 // pages only on "Load more" (hard cap MAX_PAGES). Reads only, except the optional per-item "Unfavorite" (setting, default off).
-import { loadSettings } from "../shared/settings";
+import { loadSettings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
 import { ApiError, getAuthedUserId, getCatalogDetails, rbx, thumb } from "../shared/api";
 import {

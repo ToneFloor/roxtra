@@ -1,7 +1,7 @@
 // "Played X h" chip on /games/<placeId> pages, from local data only (no network at all).
 // Reads the totals written by the background tracker; shows nothing when there is nothing to show.
 import { h, injectStyle, waitFor } from "../shared/dom";
-import { loadSettings, watchSettings } from "../shared/settings";
+import { loadSettings, watchSettings } from "../shared/settingsCore";
 import {
   K_GAMES, dayKey, formatDuration, formatHours, mergeMonths, monthKeysBack, totalInWindow, universeForPlace,
   type GameInfo,

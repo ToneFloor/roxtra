@@ -3,7 +3,7 @@
 // member check) and on the communities list (bulk leave). Everything is lazy: the pills do a handful of cached requests,
 // the overlays fetch only after a click. Bulk leave is the only state-changing call: default OFF, exact-list confirm, one
 // request at a time with a delay and 429 backoff.
-import { loadSettings, type Settings } from "../shared/settings";
+import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
 import { deferToRoGold } from "../shared/coexist";
 import { ApiError, getAuthedUserId, rbx } from "../shared/api";

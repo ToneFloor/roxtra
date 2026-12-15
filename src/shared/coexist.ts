@@ -3,7 +3,7 @@
 // Detection: RoGold lists pwamanifest.webmanifest as a web-accessible resource for roblox.com pages, so a content
 // script can fetch it from RoGold's fixed Chrome-store extension id. No extra permission, no data leaves the browser.
 // Firefox gives each extension a random per-install id, so detection is simply "not found" there.
-import type { Settings } from "./settings";
+import type { Settings } from "./settingsCore";
 
 const ROGOLD_ID = "mafcicncghogpdpaieifglifaagndbni";
 const CACHE = "rx.hasRoGold";

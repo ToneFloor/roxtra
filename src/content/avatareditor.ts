@@ -6,7 +6,7 @@
 // outfit details load 10 at a time on a click; owned items load one page per click (never more than 2 pages on their own).
 // State-changing parts (wear outfit, multi-equip, save / replace outfit, scales and exact colours) exist only when their setting is on,
 // and every one goes through a confirm card that lists exactly what will change and which requests will be sent.
-import { loadSettings } from "../shared/settings";
+import { loadSettings } from "../shared/settingsCore";
 import { h, injectStyle } from "../shared/dom";
 import { ApiError, getAuthedUserId, getCatalogDetails, getResaleData, rbx, thumb, type CatalogItem } from "../shared/api";
 import { AVATAR_CSS, groupAssets, itemTile } from "../shared/avatarView";

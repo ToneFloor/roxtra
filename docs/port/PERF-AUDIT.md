@@ -187,3 +187,46 @@ H. Guard rails to keep it from regressing: a unit test that fails if `OPTIONS` d
 - No synchronous `chrome.storage` use; `localStorage` and `sessionStorage` reads are tiny and one-shot (streamer.ts:46, gameextras bot cache, buyhelpers paid cache).
 - Features fetch lazily where it counts: Servers (IntersectionObserver on a hidden tab), Events (on click), 3D viewers (on click), Power Search (on open), Rolimons (only when asked, 10 min floor), Plus prices (only for Plus members). `buyhelpers` restricted-game and hidden-item probes only fire when the page is already an error page.
 - The service worker does nothing at default settings.
+
+## After refactor (2026-12-15, same day)
+
+Steps done: F3 settings split, F2 tab-wide shared state + session facts, F4 one shared `waitFor` observer, F5 partial (Power Search UI lazy, always-on bundles merged 5 to 3, no empty `<style>` nodes), F1 profile diet. Not done: page-group merging (plan D), shared `onVisible` helper (plan C), F6 single settings read, F7 coexist via worker, F8 outfit3d disconnect, worker `onChanged` wake-ups.
+
+What changed (behaviour, settings ids, defaults and storage keys unchanged):
+- `src/shared/settingsCore.ts` (defaults + load/save/watch) is what content scripts and the worker import; `settings.ts` (labels, descriptions) only reaches the options page. `settingsDefaults.ts` is GENERATED from `OPTIONS` by `scripts/gen-defaults.mjs`, which `build.mjs` runs first; `test/unit/settingsdefaults.test.mjs` fails on drift, on any content script importing `settings.ts`, and if `settingsCore` passes 8 KB.
+- `src/shared/shared.ts`: `globalThis.__roxtraShared` (versioned) in the extension's isolated world holds the `rbx()` cache, in-flight map, CSRF token (+ a handshake lock so concurrent first POSTs pay one 403), the 4 concurrency slots, session facts and the `waitFor` registry. Page scripts cannot see it. `src/shared/session.ts` has `viewerId()`, `metaViewerId()`, `hasPlus()`; the 5 copied viewer-id and 3 copied hasPlus functions are gone (plus, buyhelpers, itemextras, gameextras, home, gamestore, item3d, powersearch, profileextras). `test/unit/shared.test.mjs` bundles api.ts several times (as separate content scripts are) and checks one request, one handshake, one session answer.
+- `waitFor` keeps its signature; all callers in all bundles share one `MutationObserver`, disconnected when the last waiter resolves or times out.
+- Power Search: `content/powersearch.ts` is now only the key listener + button; the window is `content/powersearch-ui.js` (web_accessible, `import()` on first open, same pattern and notes as `view3dLoader.ts`). Always-on: `core.js` (global + streamer, start), `coreidle.js` (peek + Power Search hook, idle), `layout.js` unchanged. `injectStyle("", ...)` no longer creates empty nodes.
+- Profile: viewer id via session (no `users/authenticated` when the page answers it), usertags uses the same `groups/v1/.../roles?includeLocked=true` URL as the profile card (one request), friend/mutual `profiles/batch/get` skipped for logged-out visitors (it returns nothing for them), creator stats start on `requestIdleCallback` (same rows appear, after the page's own work).
+
+Bytes per page type (minified content scripts, chrome build; "before" is the tree as committed this morning incl. gamestore, the registry had grown to about 45 KB per copy):
+
+| page | scripts before | bytes before | scripts after | bytes after | change |
+|---|---|---|---|---|---|
+| other | 5 | 315,978 | 3 | 51,667 | -84% |
+| community | 6 | 388,393 | 4 | 79,707 | -79% |
+| trades | 6 | 408,158 | 4 | 99,332 | -76% |
+| transactions | 6 | 381,829 | 4 | 72,994 | -81% |
+| catalog | 7 | 438,500 | 5 | 86,119 | -80% |
+| my/avatar | 7 | 469,095 | 5 | 116,240 | -75% |
+| charts | 7 | 474,449 | 5 | 121,751 | -74% |
+| home | 7 | 463,400 | 5 | 111,066 | -76% |
+| profile | 9 | 575,498 | 7 | 135,018 | -77% |
+| item | 11 | 678,466 | 9 | 149,271 | -78% |
+| game | 11 | 748,233 | 9 | 218,742 | -71% |
+
+All content scripts 2,010,238 to 684,157 B; background 69,482 to 24,388 B; options page 69,581 to 72,829 B (carries both the registry and the generated map); Power Search UI 34 KB is fetched only when opened.
+
+Runtime (same `measure2.mjs` method plus an isolated-world probe, `scratchpad/perf/measure3.mjs`, 3 loads per page, logged out, medians; "ext requests" counts chrome-extension-initiated requests in the first 10 s incl. the coexist probe on both sides):
+
+| page | ext requests before | after | DCL ext before / after (ms) | load ext before / after (ms) | heap MB before / after |
+|---|---|---|---|---|---|
+| charts | 2 | 2 | 2857 / 2700 | 2914 / 2751 | 62.1 / 62.0 |
+| profile | 13 | 9 | 3285 / 2956 | 3540 / 3174 | 60.1 / 60.1 |
+| game | 2 | 1 | 2945 / 2776 | 3016 / 2831 | 51.5 / 51.5 |
+| item | 6 | 6 | 3112 / 2926 | 3202 / 3002 | 61.0 / 60.9 |
+| catalog | 0 | 0 | 3098 / 2827 | 3230 / 2925 | 65.6 / 65.5 |
+
+- Profile now: `get-profiles`, `users/156`, `games/v2/users/156/games`, `profiles/get`, `groups/v1 roles`, `avatar`, `items/details` 403 + 200 (the only handshake of the tab), `thumbnails/assets`. Every call once (`test/e2e-profile-requests.mjs`, budget 9). Game: the logged-out `users/authenticated` 401 is gone. Item: unchanged count (its calls are distinct endpoints; one handshake).
+- Document-wide `waitFor` observers: before, one per pending call per bundle (static count: game 9 to 11, item 5 to 6, profile 4, charts/home 1 to 3). After: at most 1 per page; probe at 1 s / 3 s / 11 s shows 1 live observer serving 1 to 3 waiters, 0 by 11 s on every page. The scoped observers in F8 are unchanged and not in this count.
+- DCL/load: the "after" loads ran about an hour after the "before" loads and are even below the old no-extension baseline (charts 2773, profile 3190), so the drop is mostly network/time-of-day drift. Honest reading: not separable from noise; no regression. Heap: unchanged within 0.1 MB (the registry copies were not the heap driver).

@@ -1,3 +1,5 @@
+import { shared } from "./shared";
+
 type Child = Node | string | number | null | undefined | false;
 type Attrs = Record<string, unknown> | null;
 
@@ -22,9 +24,11 @@ export function h<K extends keyof HTMLElementTagNameMap>(
   return el;
 }
 
-export function injectStyle(id: string, css: string): HTMLStyleElement {
+/** Create or update `<style id>`. Empty CSS never creates a node (an existing one is emptied). */
+export function injectStyle(id: string, css: string): HTMLStyleElement | null {
   let el = document.getElementById(id) as HTMLStyleElement | null;
   if (!el) {
+    if (!css) return null;
     el = document.createElement("style");
     el.id = id;
     (document.head ?? document.documentElement).append(el);
@@ -33,16 +37,24 @@ export function injectStyle(id: string, css: string): HTMLStyleElement {
   return el;
 }
 
-/** Resolve when `selector` exists. One short-lived observer, disconnected on success or timeout. */
+/** Resolve when `selector` exists (null after `timeoutMs`). Every waiter of every Roxtra bundle on the page shares ONE
+ *  document observer (shared.ts), which disconnects as soon as no waiters remain. */
 export function waitFor<T extends Element>(selector: string, timeoutMs = 15000): Promise<T | null> {
   const found = document.querySelector<T>(selector);
   if (found) return Promise.resolve(found);
+  const W = shared().waits;
   return new Promise((resolve) => {
-    const obs = new MutationObserver(() => {
-      const el = document.querySelector<T>(selector);
-      if (el) { obs.disconnect(); clearTimeout(t); resolve(el); }
-    });
-    const t = setTimeout(() => { obs.disconnect(); resolve(null); }, timeoutMs);
-    obs.observe(document.documentElement, { childList: true, subtree: true });
+    const w = {
+      sel: selector,
+      done: (el: Element | null) => { clearTimeout(t); W.list.delete(w); if (!W.list.size) { W.obs?.disconnect(); W.obs = null; } resolve(el as T | null); },
+    };
+    const t = setTimeout(() => w.done(null), timeoutMs);
+    W.list.add(w);
+    if (!W.obs) {
+      W.obs = new MutationObserver(() => {
+        for (const x of [...W.list]) { const el = document.querySelector(x.sel); if (el) x.done(el); }
+      });
+      W.obs.observe(document.documentElement, { childList: true, subtree: true });
+    }
   });
 }

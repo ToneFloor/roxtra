@@ -3,8 +3,9 @@
 // Everything is on click: no render request is made until the pill is pressed, results are cached per avatar definition
 // for the visit (in the shared viewer module), and Roblox's 429 on the render route shows a countdown with a Try again button.
 import { ApiError, rbx } from "../shared/api";
+import { viewerId } from "../shared/session";
 import { h, injectStyle, waitFor } from "../shared/dom";
-import { loadSettings } from "../shared/settings";
+import { loadSettings } from "../shared/settingsCore";
 import { Avatar3dError, buildItemAvatar, plainNote, previewable, renderBody, type V2Avatar } from "../shared/avatar3d";
 import { mountLazy, type ViewerHandle } from "../shared/view3dLoader";
 
@@ -67,8 +68,9 @@ async function main() {
     return it?.itemType === "Asset" && it.assetType ? (assetType = it.assetType) : null;
   }
   async function myAvatar(): Promise<V2Avatar> {
-    const me = await rbx<{ id: number }>("https://users.roblox.com/v1/users/authenticated", { ttl: 600_000 });
-    return rbx<V2Avatar>(`https://avatar.roblox.com/v2/avatar/users/${me.id}/avatar`, { ttl: 300_000, retry429: false });
+    const me = await viewerId(); // shared/session.ts: meta tag, else one users/authenticated per tab
+    if (!me) throw new ApiError(401, "not logged in");
+    return rbx<V2Avatar>(`https://avatar.roblox.com/v2/avatar/users/${me}/avatar`, { ttl: 300_000, retry429: false });
   }
 
   async function show() {

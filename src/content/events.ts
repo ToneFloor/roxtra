@@ -6,7 +6,7 @@
 // Add to calendar = a generated .ics download (UTC times). Reminders are a local list only (key D.REMINDERS_KEY);
 // no notification is raised here.
 // Not changed: Roblox's own Events section and its Notify Me / Join buttons (those change your account; this panel never does).
-import { loadSettings, type Settings } from "../shared/settings";
+import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
 import { rbx } from "../shared/api";
 import * as D from "../shared/discover";
