@@ -19,7 +19,8 @@ export const EMBED_CSS = `
 .rxs-actions,.rxs-presets{display:flex;gap:8px;flex-wrap:wrap}
 .rxs-bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
 .rxs-search{flex:1 1 220px;min-width:0;display:block}
-.rxs-search input{width:100%}
+.rxs-search input{width:100%;max-width:100%;box-sizing:border-box;height:40px;margin:0}
+.rxs-chk{white-space:nowrap;flex:0 0 auto}
 .rxs-chk{display:flex;gap:6px;align-items:center;cursor:pointer}
 .rxs-status{opacity:.7}
 .rxs-grp .rxs-gh{display:flex;align-items:center;gap:8px;justify-content:space-between}
