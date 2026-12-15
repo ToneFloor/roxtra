@@ -169,9 +169,12 @@ void main(){
  vec3 amb=mix(vec3(.46,.42,.40),vec3(.74,.78,.86),W.y*.5+.5);
  float key=max(dot(N,normalize(vec3(-.45,.62,.75))),0.);
  float fill=max(dot(N,normalize(vec3(.85,.12,.35))),0.);
+ // a textured part is Roblox's baked composite (clothing over body colour): use it as is, like Roblox's own viewer;
+ // only untextured parts take the material colour (Kd) and vertex colour.
  float rim=pow(1.-max(dot(N,V),0.),3.);
  vec3 light=amb+vec3(1.,.96,.9)*key*.62+vec3(.5,.58,.8)*fill*.2+vec3(rim*.1);
- vec3 c=min(b.rgb*kd*vcol*light*.94,vec3(1.));
+ vec3 base=useTex>.5?b.rgb:kd*vcol;
+ vec3 c=min(base*light*.94,vec3(1.));
  gl_FragColor=vec4(c*a,a);}`;
 const BVS = `attribute vec2 q;uniform mat4 proj;uniform mat4 view;uniform vec3 ctr;uniform vec2 rad;varying vec2 vq;
 void main(){vq=q;gl_Position=proj*view*vec4(ctr.x+q.x*rad.x,ctr.y,ctr.z+q.y*rad.y,1.);}`;
