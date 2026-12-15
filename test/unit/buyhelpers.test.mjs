@@ -77,6 +77,11 @@ assert.deepEqual(m.chunk([1, 2], 0), []);
 assert.equal(m.universeIdOfCard("5569032992", null), 5569032992);
 assert.equal(m.universeIdOfCard("", "https://www.roblox.com/games/1/x?page=gamesPage&placeId=1&universeId=77&position=0"), 77);
 assert.equal(m.universeIdOfCard(null, "https://www.roblox.com/games/1/x?universeId=88"), 88);
+// logged-in SDUI tile: absolute href, no id attribute, placeId listed BEFORE universeId
+assert.equal(m.universeIdOfCard(null, "https://www.roblox.com/games/16116270224/Dandys-World?appliedFilters=x&placeId=16116270224&universeId=5569032992&position=0&sortPos=1&isAd=false"), 5569032992);
+assert.equal(m.universeIdOfCard("", "https://www.roblox.com/games/1/x?placeId=1&universeId=42"), 42);
+assert.equal(m.universeIdOfCard("999", "https://www.roblox.com/games/1/x?universeId=42"), 42);   // the link's universeId wins over a stray id attribute
+assert.equal(m.universeIdOfCard(null, "https://www.roblox.com/games/1/x?placeId=777"), null);
 assert.equal(m.universeIdOfCard("abc", "https://www.roblox.com/games/1/x?placeId=1"), null);   // a place id is NOT a universe id
 assert.equal(m.universeIdOfCard(null, "https://www.roblox.com/games/1/x?notuniverseId=9"), null);
 const rows = { data: [{ id: 1, price: null }, { id: 2, price: 0 }, { id: 3, price: 799 }, { id: 4, price: 200.9 }, { id: 5, price: -4 }, { id: 6 }, { id: 7, price: "50" }, { id: 8, price: 1 }] };

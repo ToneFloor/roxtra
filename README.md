@@ -1,6 +1,6 @@
 # Roxtra (working name)
 
-A free, open, fast Roblox website extension. No paywall, no accounts, no telemetry, no remote code.
+A private, fast Roblox website extension for personal use. Not for distribution. No paywall, no accounts, no telemetry, no remote code.
 Written from scratch against Roblox's public web APIs (inspired by the feature sets of BTRoblox, RoSeal, RoGold and RoValra, but none of their code is used).
 
 ## Features (v0.1)

@@ -38,3 +38,14 @@ All 200 unless noted.
 - `avatar/v2/avatar/avatar` -> assets[{id,name,assetType{id,name},currentVersionId}], bodyColor3s (hex), scales{height,width,head,depth,proportion,bodyType}, playerAvatarType (string), emotes[], defaultShirtApplied, defaultPantsApplied.
 - `badges/v1/universes/{id}/badges` -> rows with statistics{awardedCount,pastDayAwardedCount,winRatePercentage}.
 - Game page DOM logged in: `#game-instances` 1, `#horizontal-tabs` 1, `.game-title-row` 1, `#game-detail-meta-data[data-universe-id]` present, `meta[name=user-data][data-userid]` present.
+
+## /users/<id>/profile (someone else's), 2026-12-15, logged in
+Present: `.profile-currently-wearing` 1, `.user-profile-header` 1, `.profile-header-overlay` 1 (one unnamed div child), `.profile-content` 1, `#user-profile-header-contextual-menu-button` 2, `.age-bracket-label` 1, `.thumbnail-holder` 1. Other profile classes seen: `profile-platform-container`, `profile-avatar-left`, `user-profile-header-info`, `user-profile-header-details-avatar-container`, `profile-carousel`, `profile-item-card`, `profile-favorite-experiences`, `profile-communities`.
+ABSENT: `h1.user-name-container`, `.profile-header-details`, `.profile-header-names`, `.profile-about`, `.profile-statistics`, `#horizontal-tabs`, `.rbx-tabs-horizontal`, `.profile-tabs`, `#profile-header-container`, `.profile-container`.
+
+## /charts, 2026-12-15, LOGGED IN: different markup from logged-out
+Logged in, chart cards are "SDUI" tiles; NONE of `li.game-card`, `a.game-card-link`, `.game-card-name`, `.vote-percentage-label`, `.playing-counts-label`, `.game-card-container` exist (all 0). `.games-list-header` exists (1, contains an h1).
+Structure: `div#collection-carousel-item` (id repeated on every item, 494 of them) > `div.height-full` > `div.sdui-game-tile` (115; also `.sdui-game-tile-wrapper` 115) > `a.sdui-game-tile-primary[href]` + footer.
+The link: `href="https://www.roblox.com/games/<placeId>/<Name>?...&placeId=<placeId>&universeId=<universeId>&position=..&sortPos=..&isAd=.."` (absolute; query carries BOTH `placeId` and `universeId`: read them with `new URL(a.href).searchParams`). Inside the link: `div[data-testid="sdui-tile-image-container"] > span.thumbnail-2d-container > img`, then the name in `div[data-sdui-text="true"].text-title-medium`.
+Footer: `.sdui-game-tile-footer-row` / `.sdui-game-tile-footer` with `[data-testid="tile-footer-left"]` (thumb-up icon `span.icon-filled-thumb-up` + `span[data-sdui-text]` like "93%") and `[data-testid="tile-footer-right"]` (`span.icon-filled-person-play` + `span[data-sdui-text]` like "12.3K").
+Code that handles chart/home cards must support BOTH the logged-out `li.game-card` markup and this logged-in SDUI markup.

@@ -58,6 +58,17 @@ export function universeIdFromCard(id: string | null | undefined, href: string |
   const m = /[?&]universeId=(\d+)/.exec(href ?? "");
   return positiveId(m?.[1]);
 }
+/** universeId and placeId of a chart card link. Logged-in (SDUI) cards carry both in the query string (`...?placeId=1&universeId=2`); the path `/games/<placeId>/` is the fallback for placeId. */
+export function idsFromHref(href: string | null | undefined): { universeId: number | null; placeId: number | null } {
+  let u: URL | null = null;
+  try { u = new URL(href ?? "", "https://www.roblox.com"); } catch { /* not a URL */ }
+  return {
+    universeId: positiveId(u?.searchParams.get("universeId")),
+    placeId: positiveId(u?.searchParams.get("placeId")) ?? positiveId(/\/games\/(\d+)/.exec(u?.pathname ?? "")?.[1]),
+  };
+}
+/** "93%" -> 93; anything else -> null. */
+export const parsePercent = (t: string | null | undefined): number | null => { const m = /^\s*(\d{1,3})\s*%/.exec(t ?? ""); return m ? Math.min(100, Number(m[1])) : null; };
 export const placeIdFromHref = (href: string | null | undefined): number | null => positiveId(/\/games\/(\d+)/.exec(href ?? "")?.[1]);
 
 // ── Chart cards: client-side sort and filter ─────────────────────────────────

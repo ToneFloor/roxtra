@@ -1,0 +1,225 @@
+# Roxtra security and safety review
+
+Date: 2026-12-15. Scope: `src/**` and `build.mjs` as they stand on disk (static review, no build, no browser).
+Method: grep for every dangerous sink and every message, event and request path, then a read of each hit.
+Severity is for this threat model: a private extension running with the owner's logged-in Roblox session.
+
+**Overall: no Critical or High findings.** No `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`,
+`eval` or `new Function` anywhere in `src/`. All attacker text (names, item, group and trade-partner names, Rolimons
+rows, notification text) reaches the DOM as text nodes through `h()`. Every `href` built from remote data has a fixed
+`https://www.roblox.com/...` or `/...` prefix plus a numeric id, or goes through a checked helper.
+
+An important limit on threat (b): a hostile script running on www.roblox.com already has the user's full session.
+It can call trades, friends, groups and avatar endpoints directly, with its own CSRF handshake. Driving Roxtra's
+buttons gives it no Roblox power it lacks. So findings of that kind are Low. The exceptions are anything that
+changes Roxtra's own state, or that reaches extension-only capabilities such as tabs and storage.
+
+---
+
+## Medium
+
+### M1. Settings import silently accepts custom CSS and switches on account-changing features
+`src/options/options.ts:71-78`. The import keeps any key whose JS type matches the default. That covers
+`adv.customCss` (a string), `trades.live`, `groups.bulkLeave`, `inventory.unfavorite`, `home.privacy` and
+`avatar.wearOutfit` (booleans). Select-type values are not checked against their allowed choices.
+- **Exploit.** Someone shares a "nice theme" `roxtra-settings.json`, and the user imports it. Two things happen:
+  1. Its `adv.customCss` is injected into every roblox.com page (`src/content/global.ts:60-61`). It can:
+     - restyle Roxtra's own confirm dialogs, for example swap or hide the Cancel and "Yes, decline / unfriend /
+       leave" buttons with `order` or `display:none`, so the user misclicks into an irreversible action;
+     - hide Roblox's own trade or purchase warnings;
+     - load `background:url(https://attacker/...)` on page-specific selectors. That tracks which pages, items and
+       profiles the user opens. Attribute-selector exfiltration of page data would also be possible, but whether
+       it works depends on Roblox's CSP `img-src` (**unconfirmed**).
+  2. The same file quietly switches on live trade declines and the bulk tools.
+- **Fix.**
+  - Never import `adv.customCss` or any state-changing toggle. Keep the user's current values for these keys:
+    `trades.live`, `friends.bulkUnfriend`, `groups.bulkLeave`, `inventory.unfavorite`, `home.privacy`,
+    `avatar.wearOutfit`, `avatar.multiEquip`, `avatar.saveOutfit`, `avatar.bodyAdvanced` and every `notify.*`.
+    Alternatively, show them in an "also import these?" list that is unticked by default.
+  - Validate select values against `o.options`.
+  - Clamp numbers such as `layout.width`.
+  - Give the Custom CSS box itself a short warning: "CSS from others can hide or move buttons."
+
+### M2. Bulk unfriend is ON by default
+`src/shared/settings.ts:246` has `friends.bulkUnfriend` with `default: true`. AGENT-BRIEF rule 2 says features that
+act on the account ship OFF. Every other account-changing toggle is `default: false`: `trades.live` (211),
+`inventory.unfavorite` (124), `home.privacy` (290), `groups.bulkLeave` (313) and `avatar.*` (49-58).
+- **Exploit.** No outside attacker is needed. A sibling using the PC, or a misclick sequence, can remove friends
+  without anyone having opted in. Combined with L1, a page script can also drive the flow (see L1 for the limit).
+- **Fix.** Set `default: false`.
+
+---
+
+## Low
+
+### L1. No `isTrusted` check on any confirm button or Roxtra-state toggle
+`isTrusted` appears nowhere in `src/`. Every confirm is an in-page DOM button that a page script can `.click()`:
+- `src/content/trades.ts:417` (confirm-decline)
+- `src/content/friends.ts:366` (confirm unfriend)
+- `src/content/groupextras.ts:417` (leave)
+- `src/content/home.ts:313` (privacy change)
+- `src/content/avatareditor.ts:103-106` (the step runner behind `st.confirm`)
+- the per-item unfavorite confirm in `src/content/inventory.ts`
+- the streamer-mode pill, `src/content/streamer.ts:25-27`
+
+- **Exploit.** As noted at the top, a hostile roblox.com script gains no new Roblox power here. What it does gain
+  is persistent changes to Roxtra's own state. Example: it clicks `#<PILL_ID>`, which calls `saveSettings`, and
+  streamer mode stays off for every later page while the user is live.
+- **Fix.** Add one helper in `dom.ts`, `trusted(fn)`, which runs `(e) => { if (e.isTrusted) fn(e); }`. Use it for:
+  - every confirm "Yes" button and every button that calls `saveSettings` from a content script;
+  - the `onchange` handlers that build the selection sets.
+
+### L2. 3D viewer fetches any URL handed to it (no host allow-list)
+In `src/shared/avatar3d.ts:55-60`, `hashUrl` passes through any string that starts with `http://` or `https://`. It is
+used for the render `imageUrl`, the OBJ, the MTL and every texture: `src/content/view3d.ts:51-65`, `:93` and `:104`.
+- **Exploit.** All current sources are Roblox responses: the avatar render, then CDN JSON. If Roblox ever returned an
+  attacker-influenced URL, or a future caller passed a URL `source`, the content script would fetch an arbitrary host.
+  That leaks the user's IP and timing; credentials are omitted. The data is parsed as text or an image only, so there
+  is no code execution.
+- **Fix.** In `hashUrl`:
+  - accept a full URL only if `protocol === "https:"` and the host matches `/^[a-z0-9-]+\.rbxcdn\.com$/`;
+  - otherwise require the hash to match `/^[A-Za-z0-9]{16,64}$/` (check the real hash format) and throw if it does not.
+
+### L3. The page can force Roxtra features off through sessionStorage
+In `src/shared/coexist.ts:13-24`, the "RoGold installed" answer is cached in the page's own `sessionStorage`
+(`rx.hasRoGold`), which page scripts can write.
+- **Exploit.** A page script sets `sessionStorage["rx.hasRoGold"]="1"`. With `coexist.rogold = "auto"`, Roxtra then
+  silently disables these features for the tab:
+  - banned-profile redirect (`banned.ts:163,166`)
+  - friends tools (`friends.ts:70`)
+  - groups (`groupextras.ts:453`)
+  - item extras (`itemextras.ts:244`)
+  - servers (`servers.ts:413`)
+  - transactions (`transactions.ts:215`)
+
+  The impact is nuisance only.
+- **Fix.** Keep the cache in a module variable (one probe per page is cheap), or in `chrome.storage.session` after
+  calling `setAccessLevel`.
+
+### L4. Any page script can trigger 3D renders through `roxtra:view-outfit-3d`
+At `src/content/outfit3d.ts:96`, the listener is on `window`, in the capture phase. `outfitIdFrom`
+(`avatar3d.ts:359-363`) validates the id properly. A primitive `detail` (number or string) crosses from the page
+world, so this is reachable.
+- **Exploit.** A page script fires the event in a loop with different ids. Each event costs:
+  - a GET of the outfit details;
+  - a POST to `avatar.roblox.com/v1/avatar/render` with the user's cookies.
+
+  This burns the user's render and outfit rate limits, so Roxtra's other 3D views fail with "rate limited". Nothing
+  changes on the account. The render chain serialises requests, which limits the damage.
+- **Fix.** Content scripts from this extension in the same frame share one isolated world. Instead of a DOM event, have
+  `outfit3d.ts` expose `globalThis.__rxOutfit3d = (id) => show(...)` in that isolated world. Page scripts cannot reach
+  it. Have `outfitView.ts:19-20` call that function.
+
+### L5. `web_accessible_resources` lets roblox.com detect Roxtra
+At `build.mjs:24`, `content/view3d.js` is exposed to `https://www.roblox.com/*` without `use_dynamic_url`.
+- **Exploit.** Roblox, or any script on its pages, can `fetch("chrome-extension://<id>/content/view3d.js")` to detect
+  that Roxtra is installed. An unpacked extension has a stable id per install path. The script can also `import()` the
+  module into the page world, which is harmless there because `chrome.*` is absent and it gains no privileges.
+- **Fix.** Add `use_dynamic_url: true` to that entry, then test once that `import(chrome.runtime.getURL(...))` still
+  loads in Chrome (**unconfirmed**; Firefox ignores the flag). Scope is already limited to roblox.com, which is good.
+
+### L6. The open-tabs message has no rate limit
+`src/background/outfitTabs.ts:5-9` checks the sender id and strictly validates URLs
+(`^https://www.roblox.com/catalog/\d{1,20}$`, max 25), which is good. But nothing limits how many messages arrive.
+- **Exploit.** Only possible from a compromised content script (a renderer exploit): it can loop messages and open
+  hundreds of background tabs. That is a denial of service, not a data risk.
+- **Fix.** Accept at most one batch per 5 s per tab, and require `sender.tab?.url` to start with
+  `https://www.roblox.com/`.
+
+### L7. `h()` would turn future mistakes into XSS
+At `src/shared/dom.ts:14-15`, a non-function `on*` value falls through to `setAttribute("onclick", "<string>")`. There
+is also no scheme check on `href` or `src`. I verified that no current caller passes a string `on*` and that every
+dynamic `href` is safe:
+- fixed-prefix templates with numeric ids;
+- `safeUrl` (`layout.ts:27-41`: https and *.roblox.com only, or `/path` but not `//`);
+- social links (`profileextras.ts:108-111`: http and https only);
+- `roblox://` join links built from a regex-checked job id (`home.ts:84-86`).
+
+- **Fix (hardening).** In `h()`:
+  - ignore `on*` keys whose value is not a function;
+  - for `href`, `src`, `action` and `formaction`, drop values whose scheme, after trim and lower-case, is not `https:`,
+    `http:`, `blob:`, `roblox:`, `#` or `/`.
+
+### L8. CSRF token is attached to any URL `rbx()` is given
+At `src/shared/api.ts:36`, the token goes to whatever URL is passed. Today every caller passes a roblox.com constant,
+so this is **not exploitable now**.
+- **Fix.** Attach `x-csrf-token` only when `new URL(url).hostname` ends with `.roblox.com`.
+
+### L9. Minor items
+- **`webNavigation` permission** (`build.mjs:18`). It shows the "read your browsing history" install warning, although
+  the listener is filtered to `www.roblox.com` profile URLs (`bannedRoute.ts:9-16`). It is acceptable for a private
+  build; note it if the extension is ever published.
+- **Social-link chips** (`profileextras.ts:181`). The visible text comes from the profile owner (`target`, 40 chars),
+  so it can claim to be one site while linking to another. `rel="noopener noreferrer nofollow"` and the URL in `title`
+  are good. Consider showing `new URL(url).hostname` in the chip.
+- **`eventUrl(id)`** (`discover.ts:476`). It does not encode the API-supplied id, but the host is fixed, so at worst a
+  path change on roblox.com. Use `encodeURIComponent(id)`.
+- **`cssStr`** (`layout.ts:222`). It escapes `" \ \n \r` but not `\f`. Its input comes from Roblox's own nav DOM, so
+  this is not reachable by attackers. Add `\f` for completeness.
+- **CSV guard** (`transactions.ts:152`). It prefixes `= + - @ \t \r` with `'`. That is the standard OWASP set and is
+  correct. Leading spaces are not stripped. Excel does not evaluate " =..." so no action is needed.
+
+---
+
+## Checked and found fine
+
+- **Message handlers.** All use `chrome.runtime.onMessage`. There is no `onMessageExternal` and no
+  `externally_connectable`, so web pages cannot message the worker.
+  - Four handlers check `sender.id === chrome.runtime.id`: `rolimons.ts:69`, `openpage.ts:4`, `outfitTabs.ts:6` and
+    `playtime.ts:134`.
+  - `openpage` takes a page name, never a URL.
+  - `rolimons` accepts only positive integers, at most 400. It returns rows only and never fetches without ids.
+  - `bannedRoute` (`:18-26`) is keyed to `sender.tab.id` and is one-shot.
+- **No `window.addEventListener("message")` / `postMessage`** anywhere.
+- **Notification clicks.** `clickUrl` (`shared/notify.ts:352-364`) rebuilds a fixed roblox.com URL from regex-checked
+  digits; the notification id is never used as a URL. Notification text is plain text from `cleanName`.
+- **Data egress.** Every network host is a `*.roblox.com` API, `*.rbxcdn.com`, or `api.rolimons.com`. Rolimons is
+  fetched from the worker with `credentials: "omit"`, at most once per 10 min, with backoff. The `github.com` hits in
+  `src/` are attribution comments only.
+- **Host permissions** (`build.mjs:20`). Eight specific Roblox API hosts plus Rolimons. There is no `<all_urls>`,
+  `tabs`, `scripting`, `cookies` or `webRequest` permission, and each host is used by the worker or an extension page.
+- **Background CSRF and user id** live in `chrome.storage.session`. Content scripts cannot read that storage by default,
+  and no `setAccessLevel` call widens it.
+- **Account-changing requests:**
+  - decline: `api.ts:210`
+  - unfriend: `api.ts:197`
+  - leave group: `groupextras.ts:361`
+  - unfavorite: `inventory.ts:84`
+  - privacy: `home.ts:324`
+  - avatar steps: `avatareditor.ts:103`
+
+  Each one:
+  - is reached only from an explicit confirm that lists exactly what will change;
+  - runs one at a time with delays and no 429 retry storm;
+  - builds its URL from integers (`unfavoriteUrl` uses `int()` checks);
+  - sits behind a toggle that defaults OFF, except M2.
+
+  Owned communities are excluded from bulk leave.
+- **Imports.**
+  - Layout import (`layout.ts:168-174`) runs through `normalizeLayout` and `safeUrl`.
+  - Playlists import (`discover.ts:337-360`) runs through `normalizePlaylists`, with caps.
+  - Friend-tag colours run through `cleanColor`, which requires `#rrggbb`.
+  - The accent colour runs through `hexOk` (`global.ts:12`).
+- **CSS built from data.** Layout selectors use `CSS.escape` and `cssStr`. The streamer CSS is built from constants
+  only. User colours are assigned through `el.style`, not through CSS text.
+- **ICS export** (`discover.ts:437-475`). It escapes text properly and strips CR/LF from the URL, so attackers cannot
+  inject properties or alarms.
+- **Open-tab and redirect helpers.**
+  - `outfitTabs` uses a strict catalog regex.
+  - `servers.ts:120-123` goes only to `joinUrl`, which uses `encodeURIComponent`.
+  - `banned.ts:57` redirects to a path built from an integer id.
+- **Coexist probe.** It is a single `fetch` of one fixed `chrome-extension://` URL with a 1.5 s timeout. It sends
+  nothing and receives only an ok/not-ok answer. The weak spot is the page-writable cache (L3).
+- **Dynamic `import()`.** It is the extension's own fixed path only (`view3dLoader.ts:17`). No string from the page or
+  from remote data reaches it.
+
+## Done well
+- There is not a single HTML-string sink in the code base: `h()`, `textContent` and `replaceChildren` are used
+  everywhere.
+- Background handlers check the sender, take names instead of URLs, and validate ids with regexes. URLs are rebuilt
+  rather than trusted.
+- Account-changing features are opt-in, have an exact-list confirm, are sequential and rate-aware, and have a single
+  code path each, commented `STATE-CHANGING`.
+- Permissions are minimal, and the only non-Roblox host is fetched without credentials and on a strict budget.
+- The CSV formula guard, ICS escaping, `safeUrl`, `cleanColor`, `hexOk` and `outfitIdFrom` are all small, pure and
+  testable.

@@ -14,7 +14,13 @@ import { rbx } from "../shared/api";
 import * as D from "../shared/discover";
 import { ensureStyle, gameIcons, hiddenOp, loadHidden, loadPlaylists, openAddToPlaylist, openPlaylists, popAt, readKey, type GameRef } from "../shared/discoverUi";
 
-const CARD = "li.game-card";
+// Two card markups (checked live 2026-12-15, see docs/port/specs/live-selectors.md):
+//  logged out: li.game-card > .game-card-container > a.game-card-link#<universeId>      (ul.game-cards is display:flex)
+//  logged in:  div#collection-carousel-item > .height-full > div.sdui-game-tile > a.sdui-game-tile-primary[href with ?placeId=&universeId=] + footer
+//              (the id "collection-carousel-item" repeats on every item: only ever reached with a selector, never getElementById)
+// One small adapter (Cards below) answers every question about a card, so nothing else knows which markup it is.
+const UNIT = 'li.game-card, div[id="collection-carousel-item"]';
+const DC = "[data-rx-dc]";
 const PAGE_CSS = `
 #rx-dc{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0 12px;font:13px system-ui,sans-serif;color:var(--color-content-default,#333)}
 #rx-dc.rx-float{position:fixed;left:16px;bottom:64px;z-index:9999;margin:0;padding:8px 10px;border-radius:12px;background:var(--color-surface-100,#fff);box-shadow:0 6px 24px rgba(0,0,0,.3);max-width:calc(100vw - 32px)}
@@ -22,12 +28,12 @@ const PAGE_CSS = `
 #rx-dc .rx-dc-in.num{width:122px}
 #rx-dc select.rx-dc-in{width:auto}
 #rx-dc-status{opacity:.7;font-size:12px}
-${CARD}[data-rx-hide="1"],${CARD}[data-rx-off="1"]{display:none!important}
-${CARD}[data-rx-dc] .game-card-container{position:relative}
+${DC}[data-rx-hide="1"],${DC}[data-rx-off="1"]{display:none!important}
+${DC} .game-card-container,${DC} .sdui-game-tile{position:relative}
 .rx-dc-cardbtn{position:absolute;top:6px;width:26px;height:26px;padding:0;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:#fff;cursor:pointer;font:700 16px/26px system-ui,sans-serif;text-align:center;opacity:0;transition:opacity .12s;z-index:3}
 .rx-dc-addbtn{left:6px}.rx-dc-hidebtn{right:6px}
 .rx-dc-cardbtn:hover{background:var(--color-selection-start,#335fff)}
-${CARD}:hover .rx-dc-cardbtn,.rx-dc-cardbtn:focus{opacity:1}
+${DC}:hover .rx-dc-cardbtn,.rx-dc-cardbtn:focus{opacity:1}
 @media (hover:none){.rx-dc-cardbtn{opacity:.85}}
 .rx-dc-like{display:inline-flex;align-items:center;gap:4px;font-size:12px;opacity:.85;margin-right:6px}
 .rx-dc-rl{margin:0 0 14px;padding:12px;border-radius:12px;background:var(--color-surface-100,#f5f5f7);border:1px solid var(--color-common-heavy-divider,rgba(128,128,128,.35));font:13px system-ui,sans-serif;color:var(--color-content-default,#333)}
@@ -59,21 +65,40 @@ let statusEl: HTMLElement | null = null;
 const q = <T extends Element>(el: ParentNode, sel: string) => el.querySelector<T>(sel);
 const viewActive = () => viewState.sort !== "default" || D.isCardFiltering(viewState.filter);
 
-// ── cards ────────────────────────────────────────────────────────────────────
+// ── cards (the adapter) ──────────────────────────────────────────────────────
+const isClassic = (u: Element) => u.matches("li.game-card");
+const Cards = {
+  link: (u: HTMLElement) => q<HTMLAnchorElement>(u, isClassic(u) ? "a.game-card-link" : "a.sdui-game-tile-primary"),
+  /** universe id, place id */
+  ids(u: HTMLElement) {
+    const a = Cards.link(u);
+    if (!a) return { universeId: null, placeId: null };
+    const f = D.idsFromHref(a.href);
+    return { universeId: isClassic(u) ? D.universeIdFromCard(a.id, a.href) : f.universeId, placeId: f.placeId };
+  },
+  nameEl: (u: HTMLElement) => q<HTMLElement>(u, isClassic(u) ? ".game-card-name" : 'div[data-sdui-text].text-title-medium'),
+  ratingEl: (u: HTMLElement) => q<HTMLElement>(u, isClassic(u) ? ".vote-percentage-label" : '[data-testid="tile-footer-left"] span[data-sdui-text]'),
+  playersEl: (u: HTMLElement) => q<HTMLElement>(u, isClassic(u) ? ".playing-counts-label" : '[data-testid="tile-footer-right"] span[data-sdui-text]'),
+  /** where the +/x buttons go: a sibling of the link, never inside it (a click there would open the game) */
+  host: (u: HTMLElement) => q<HTMLElement>(u, isClassic(u) ? ".game-card-container" : ".sdui-game-tile"),
+  /** where a rating chip goes when the card has no rating of its own */
+  infoEl: (u: HTMLElement) => q<HTMLElement>(u, isClassic(u) ? ".game-card-info" : '[data-testid="tile-footer-left"]'),
+  name: (u: HTMLElement) => { const e = Cards.nameEl(u); return (isClassic(u) ? e?.getAttribute("title") : null) || e?.textContent?.trim() || ""; },
+  all: (sel = "") => [...document.querySelectorAll<HTMLElement>(sel ? `${DC}${sel}` : DC)],
+};
 function gameOf(li: HTMLElement): GameRef | null {
-  const a = q<HTMLAnchorElement>(li, "a.game-card-link");
   const universeId = Number(li.dataset.rxU);
-  const rootPlaceId = D.placeIdFromHref(a?.href);
-  if (!a || !universeId || !rootPlaceId) return null;
-  return { universeId, rootPlaceId, name: q<HTMLElement>(li, ".game-card-name")?.getAttribute("title") || q<HTMLElement>(li, ".game-card-name")?.textContent || "" };
+  const rootPlaceId = Cards.ids(li).placeId;
+  if (!universeId || !rootPlaceId) return null;
+  return { universeId, rootPlaceId, name: Cards.name(li) };
 }
 
 function scan() {
   scanTimer = 0;
   ensureBar();
-  for (const li of document.querySelectorAll<HTMLElement>(`${CARD}:not([data-rx-dc])`)) {
-    const a = q<HTMLAnchorElement>(li, "a.game-card-link");
-    const u = a ? D.universeIdFromCard(a.id, a.href) : null;
+  for (const li of document.querySelectorAll<HTMLElement>(UNIT)) {
+    if (li.dataset.rxDc) continue;
+    const u = Cards.ids(li).universeId;
     if (!u) continue;
     li.dataset.rxDc = "1";
     li.dataset.rxU = String(u);
@@ -98,7 +123,7 @@ const io = new IntersectionObserver((entries) => {
 }, { rootMargin: "400px" });
 
 function decorate(li: HTMLElement) {
-  const container = q<HTMLElement>(li, ".game-card-container");
+  const container = Cards.host(li);
   const game = gameOf(li);
   if (!container || !game || q(container, ".rx-dc-cardbtn")) return;
   if (S["discover.playlists"]) {
@@ -121,7 +146,7 @@ async function hideGame(g: GameRef) {
 }
 function syncHidden(st: D.HiddenState) {
   hidden = new Set(Object.keys(st.items).map(Number));
-  for (const li of document.querySelectorAll<HTMLElement>(`${CARD}[data-rx-u]`)) {
+  for (const li of Cards.all("[data-rx-u]")) {
     if (S["discover.hide"] && hidden.has(Number(li.dataset.rxU))) li.dataset.rxHide = "1"; else delete li.dataset.rxHide;
   }
   updateHiddenBtn();
@@ -152,39 +177,45 @@ function applyVotes(u: number) {
   const exact = D.likeExact(v.up, v.down), pct = D.likePercent(v.up, v.down);
   if (exact == null || pct == null) return;
   const tip = `${exact} liked (${v.up.toLocaleString()} up, ${v.down.toLocaleString()} down)`;
-  for (const li of document.querySelectorAll<HTMLElement>(`${CARD}[data-rx-u="${u}"]`)) {
+  for (const li of Cards.all(`[data-rx-u="${u}"]`)) {
     li.dataset.rxR = String(pct);
-    const lab = q<HTMLElement>(li, ".vote-percentage-label");
+    const lab = Cards.ratingEl(li);
     if (lab) { lab.title = tip; continue; }
-    const info = q<HTMLElement>(li, ".game-card-info");
+    const info = Cards.infoEl(li);
     if (info && !q(info, ".rx-dc-like")) info.prepend(h("span", { class: "rx-dc-like", title: tip }, `${pct}%`));
   }
 }
 
 // ── sort and filter ──────────────────────────────────────────────────────────
 function rowOf(li: HTMLElement): D.CardRow {
-  const label = q<HTMLElement>(li, ".vote-percentage-label")?.textContent ?? "";
-  const ratio = li.dataset.rxR ? Number(li.dataset.rxR) : /^\s*(\d{1,3})%/.test(label) ? Number(/^\s*(\d{1,3})%/.exec(label)![1]) : null;
+  const ratio = li.dataset.rxR ? Number(li.dataset.rxR) : D.parsePercent(Cards.ratingEl(li)?.textContent);
   return {
     key: Number(li.dataset.rxK), index: Number(li.dataset.rxI ?? 0), ratio,
-    name: q<HTMLElement>(li, ".game-card-name")?.textContent ?? "",
-    players: D.parseCount(q<HTMLElement>(li, ".playing-counts-label")?.textContent),
+    name: Cards.name(li),
+    players: D.parseCount(Cards.playersEl(li)?.textContent),
   };
 }
+/** CSS `order` only works on a flex or grid parent. Checked per container; a container that is neither keeps Roblox's order (it can still be filtered). */
+const canOrder = (p: Element) => /^(inline-)?(flex|grid)$/.test(getComputedStyle(p).display);
+let unsortable = 0;
 function applyView() {
   const groups = new Map<Element, HTMLElement[]>();
-  for (const li of document.querySelectorAll<HTMLElement>(`${CARD}[data-rx-dc]`)) {
+  for (const li of Cards.all()) {
     if (!li.parentElement) continue;
     const g = groups.get(li.parentElement) ?? [];
     g.push(li);
     groups.set(li.parentElement, g);
   }
   const active = viewActive();
-  for (const lis of groups.values()) {
+  unsortable = 0;
+  for (const [parent, lis] of groups) {
     const rows = lis.map(rowOf);
     const byKey = new Map(lis.map((li) => [Number(li.dataset.rxK), li]));
     if (!active) { for (const li of lis) { li.style.removeProperty("order"); delete li.dataset.rxOff; } continue; }
-    D.orderCards(rows, viewState.sort, viewState.dir).forEach((k, i) => { byKey.get(k)!.style.order = String(i); });
+    if (viewState.sort !== "default" && !canOrder(parent)) unsortable++;
+    const order = viewState.sort !== "default" && !canOrder(parent) ? null : D.orderCards(rows, viewState.sort, viewState.dir);
+    if (order) order.forEach((k, i) => { byKey.get(k)!.style.order = String(i); });
+    else for (const li of lis) li.style.removeProperty("order");
     for (const r of rows) {
       const li = byKey.get(r.key)!;
       if (D.cardMatches(r, viewState.filter)) delete li.dataset.rxOff; else li.dataset.rxOff = "1";
@@ -194,11 +225,12 @@ function applyView() {
 }
 function updateStatus() {
   if (!statusEl) return;
-  const all = [...document.querySelectorAll<HTMLElement>(`${CARD}[data-rx-dc]`)];
+  const all = Cards.all();
   const nHide = new Set(all.filter((l) => l.dataset.rxHide === "1").map((l) => l.dataset.rxU)).size, nOff = all.filter((l) => l.dataset.rxOff === "1" && l.dataset.rxHide !== "1").length;
   const parts: string[] = [];
   if (nOff) parts.push(`${nOff} card${nOff === 1 ? "" : "s"} filtered out`);
   if (nHide) parts.push(`${nHide} hidden`);
+  if (unsortable && viewState.sort !== "default") parts.push(`${unsortable} row${unsortable === 1 ? "" : "s"} cannot be re-ordered`);
   statusEl.textContent = parts.join(", ");
 }
 
@@ -254,7 +286,7 @@ function ensureBar() {
   if (bar.isConnected) return;
   const anchor = q<HTMLElement>(document, ".games-list-header");
   if (anchor) { bar.classList.remove("rx-float"); anchor.after(bar); }
-  else if (document.querySelector(CARD)) { /* unknown markup: float rather than guess a spot */ bar.classList.add("rx-float"); document.body.append(bar); }
+  else if (document.querySelector(UNIT)) { /* unknown markup: float rather than guess a spot */ bar.classList.add("rx-float"); document.body.append(bar); }
   const rl = document.getElementById("rx-dc-rl");
   if (rl && bar.isConnected && !rl.isConnected) bar.after(rl);
 }
@@ -307,7 +339,7 @@ async function fetchPage(): Promise<boolean> {
 /** Fallback when the API is unreachable: what the page itself shows (no genre; rating from the card's label). */
 function poolFromCards(): D.Candidate[] {
   const out: D.Candidate[] = [];
-  for (const li of document.querySelectorAll<HTMLElement>(`${CARD}[data-rx-u]`)) {
+  for (const li of Cards.all("[data-rx-u]")) {
     const g = gameOf(li);
     if (!g) continue;
     const r = rowOf(li);
@@ -406,7 +438,7 @@ loadSettings().then(async (s) => {
   ensureStyle();
   injectStyle("rx-dc-page", PAGE_CSS);
   if (s["discover.hide"]) hidden = new Set(Object.keys((await loadHidden()).items).map(Number));
-  await waitFor(CARD, 20000);
+  await waitFor(`li.game-card, a.sdui-game-tile-primary`, 20000);
   scan();
   for (const t of [1500, 4000]) setTimeout(scan, t); // Roblox fills the page in stages; two cheap catch-up scans, then events only
   document.addEventListener("scroll", schedule, { passive: true, capture: true });

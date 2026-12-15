@@ -1,0 +1,59 @@
+// Cleaning a settings file before it is imported. Pure (no DOM, no chrome.*), unit-tested in test/unit/settingsimport.test.mjs.
+// A file from someone else must never switch on anything that acts on the account or runs in the background,
+// and never changes Custom CSS by itself (CSS can hide or move buttons, including Roxtra's confirm buttons).
+import type { Opt, Settings } from "./settings";
+
+/** The one option that holds CSS from the file; it is returned separately and applied only after an explicit click. */
+export const CSS_ID = "adv.customCss";
+
+/** Keep only known ids whose value has the right type (and, for selects, ranges and colours, a valid value). */
+export function sanitizeImport(opts: Opt[], data: unknown): Settings {
+  const clean: Settings = {};
+  if (!data || typeof data !== "object" || Array.isArray(data)) return clean;
+  const d = data as Record<string, unknown>;
+  for (const o of opts) {
+    if (!Object.prototype.hasOwnProperty.call(d, o.id)) continue;
+    const v = d[o.id];
+    if (typeof v !== typeof o.default) continue;
+    if (o.type === "select" && o.choices && !o.choices.some((c) => c.value === v)) continue;
+    if (o.type === "range" && (!Number.isFinite(v as number) || (o.min != null && (v as number) < o.min) || (o.max != null && (v as number) > o.max))) continue;
+    if (o.type === "color" && !/^#[0-9a-f]{6}$/i.test(String(v))) continue;
+    if (o.type === "textarea" && String(v).length > 100_000) continue;
+    clean[o.id] = v as boolean | string | number;
+  }
+  return clean;
+}
+
+export type ImportPlan = {
+  /** Values to save now. Risky options appear here only with their default (off). */
+  apply: Settings;
+  /** Risky options the file tried to turn on: forced to their default. */
+  blocked: { id: string; label: string; risk: "acts-on-account" | "background" }[];
+  /** Custom CSS from the file, to show in a preview. Null when the file has none or it equals what is set now. */
+  css: string | null;
+  /** How many settings were applied (not counting blocked ones and the CSS). */
+  imported: number;
+  /** How many keys in the file were unknown or had a wrong type or value. */
+  ignored: number;
+};
+
+export function planImport(opts: Opt[], data: unknown, current: Settings): ImportPlan {
+  const clean = sanitizeImport(opts, data);
+  const apply: Settings = {};
+  const blocked: ImportPlan["blocked"] = [];
+  let css: string | null = null;
+  let imported = 0;
+  for (const o of opts) {
+    if (!(o.id in clean)) continue;
+    const v = clean[o.id];
+    if (o.id === CSS_ID) { if (typeof v === "string" && v.trim() && v !== current[CSS_ID]) css = v; continue; }
+    if (o.risk) {
+      apply[o.id] = o.default;
+      if (v !== o.default) blocked.push({ id: o.id, label: o.label, risk: o.risk });
+      continue;
+    }
+    apply[o.id] = v; imported++;
+  }
+  const keys = data && typeof data === "object" && !Array.isArray(data) ? Object.keys(data as object).length : 0;
+  return { apply, blocked, css, imported, ignored: Math.max(0, keys - Object.keys(clean).length) };
+}

@@ -241,6 +241,24 @@ try {
   check("MOCK charts: setting off -> no lookup, no badge", reqs.length === 0 && (await mp.locator(".rx-paid").count()) === 0);
   await setSettings({ "games.paidPrice": true });
 
+  // B2b logged-in SDUI tiles (markup from docs/port/specs/live-selectors.md: no a.game-card-link at all)
+  const tileHtml = (i) => `<div id="collection-carousel-item" style="height:240px"><div class="height-full"><div class="sdui-game-tile sdui-game-tile-wrapper" style="width:170px"><a class="sdui-game-tile-primary" href="https://www.roblox.com/games/${9000 + i}/g${i}?appliedFilters=x&placeId=${9000 + i}&universeId=${universe(i)}&position=${i}&sortPos=1&isAd=false" style="display:block"><div data-testid="sdui-tile-image-container" style="width:150px;height:150px;background:#cdd"><span class="thumbnail-2d-container"><img alt="" width="150" height="150" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></span></div><div data-sdui-text="true" class="text-title-medium">Game ${i}</div></a><div class="sdui-game-tile-footer-row"><div class="sdui-game-tile-footer"><span data-testid="tile-footer-left">93%</span> <span data-testid="tile-footer-right">1.2K</span></div></div></div></div></div>`;
+  await mp.route("https://www.roblox.com/charts", (r) => html(r, `<!doctype html><html><head><title>Charts</title></head><body class="light-theme"><div style="display:grid;grid-template-columns:repeat(8,175px)">${Array.from({ length: 160 }, (_, i) => tileHtml(i)).join("")}</div></body></html>`));
+  await mp.evaluate(() => sessionStorage.clear()); reqs.length = 0; playReqs.length = 0;
+  await mp.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" });
+  await mp.waitForSelector(".rx-paid", { timeout: 15000 }); await mp.waitForTimeout(700);
+  const sd = await mp.$$eval(".sdui-game-tile-primary", (a) => a.map((x) => ({ u: new URL(x.href).searchParams.get("universeId"), t: x.querySelector(".rx-paid")?.textContent ?? null, inLink: !!x.querySelector('[data-testid="sdui-tile-image-container"] .rx-paid') })).filter((x) => x.t));
+  check("MOCK SDUI tiles (logged in): badge on the paid tiles in view, price read from the universeId in the link, badge inside the image box", sd.length > 0 && sd.every((b) => b.inLink && b.t === `R$ ${paidPrice(Number(b.u) - 1000)}`), JSON.stringify(sd));
+  const asked = reqs.flat();
+  check("MOCK SDUI tiles: lazy (not all 160), one request <= 50 ids, ids are universe ids not place ids", asked.length > 0 && asked.length < 60 && reqs.every((q) => q.length <= 50) && asked.every((x) => x >= 1000 && x < 1160), `asked=${asked.length}`);
+  const lay = await mp.evaluate(() => { const t = [...document.querySelectorAll(".sdui-game-tile")]; const paid = t.find((x) => x.querySelector(".rx-paid")), free = t.find((x) => !x.querySelector(".rx-paid")); const a = paid.querySelector("a"); const b = paid.querySelector(".rx-paid").getBoundingClientRect(); const top = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return { hp: paid.getBoundingClientRect().height, hf: free.getBoundingClientRect().height, wp: paid.getBoundingClientRect().width, wf: free.getBoundingClientRect().width, clickGoesToLink: !!top && (top === a || a.contains(top)), badgeInsideTile: paid.contains(paid.querySelector(".rx-paid")), foot: !!paid.querySelector(".sdui-game-tile-footer-row") }; });
+  check("MOCK SDUI tiles: tile size unchanged by the badge, footer intact, a click on the badge reaches the link", lay.hp === lay.hf && lay.wp === lay.wf && lay.clickGoesToLink && lay.badgeInsideTile && lay.foot, JSON.stringify(lay));
+  await mp.screenshot({ path: path.join(OUT, "buy-sdui-mock.png"), clip: { x: 0, y: 0, width: 1280, height: 520 } });
+  await mp.evaluate((id) => document.querySelector(`a.sdui-game-tile-primary[href*="universeId=${id}&"]`).scrollIntoView({ block: "center" }), universe(OWNED));
+  await mp.waitForTimeout(1500);
+  check("MOCK SDUI tiles: an already-playable paid tile gets no badge", (await mp.locator(`a.sdui-game-tile-primary[href*="universeId=${universe(OWNED)}&"] .rx-paid`).count()) === 0 && playReqs.flat().includes(universe(OWNED)));
+  await mp.evaluate(() => sessionStorage.clear());
+
   // B3 hidden items
   const errHtml = `<!doctype html><html><head><title>Roblox</title></head><body class="light-theme"><div id="content"><div class="request-error-page-content" style="text-align:center;padding:40px 0"><div class="default-error-page section-content"><h3>Something went wrong</h3><p>404 | Page Not found</p><button>Back</button> <button>Home</button></div></div></div></body></html>`;
   const itemCalls = { econ: 0, thumb: 0, resale: 0, bundle: 0 }; let thumbMode = "ok"; let thumbPending = 0;

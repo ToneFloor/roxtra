@@ -8,11 +8,12 @@ import type { Settings } from "./settings";
 const ROGOLD_ID = "mafcicncghogpdpaieifglifaagndbni";
 const CACHE = "rx.hasRoGold";
 
-async function probe(): Promise<boolean> {
-  try {
-    const hit = sessionStorage.getItem(CACHE);
-    if (hit !== null) return hit === "1";
-  } catch { /* storage blocked: just probe */ }
+// The answer is cached in this script's own memory, never read back from page storage: a page script could otherwise
+// write the key and switch Roxtra features off. (It is still written there as a diagnostic the tests read.)
+let cached: Promise<boolean> | null = null;
+function probe(): Promise<boolean> { return (cached ??= probeOnce()); }
+
+async function probeOnce(): Promise<boolean> {
   let found = false;
   try {
     const ctl = new AbortController();

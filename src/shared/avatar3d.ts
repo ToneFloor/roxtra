@@ -51,9 +51,19 @@ export function renderBody(av: V2Avatar) {
 }
 export type RenderBody = ReturnType<typeof renderBody>;
 
-/** Roblox CDN URL for a content hash: t{n}.rbxcdn.com where n = (31 XOR each char code) mod 8. Full URLs pass through. */
+/**
+ * Roblox CDN URL for a content hash: t{n}.rbxcdn.com where n = (31 XOR each char code) mod 8.
+ * A full URL is accepted only when it is https on a *.rbxcdn.com host; anything else throws, so the viewer can never
+ * be pointed at another host by a response or a caller.
+ */
 export function hashUrl(hash: string): string {
-  if (/^https?:\/\//.test(hash)) return hash;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(hash) || hash.startsWith("//")) {
+    let u: URL;
+    try { u = new URL(hash); } catch { throw new Error("3D: bad model URL"); }
+    if (u.protocol !== "https:" || !/^[a-z0-9-]+\.rbxcdn\.com$/i.test(u.hostname)) throw new Error("3D: model URL is not on the Roblox CDN");
+    return u.href;
+  }
+  if (!/^[A-Za-z0-9_-]{4,160}$/.test(hash)) throw new Error("3D: bad model hash");
   let n = 31;
   for (let i = 0; i < hash.length; i++) n ^= hash.charCodeAt(i);
   return `https://t${n % 8}.rbxcdn.com/${hash}`;

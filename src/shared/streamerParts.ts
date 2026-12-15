@@ -38,7 +38,7 @@ export function streamerOptions(): Opt[] {
       desc: "Blurs or hides personal details on Roblox pages while you stream, record or share your screen. Pure CSS: it runs before the page paints, costs nothing, and hovering never reveals anything. While it is on, a red \"Streamer mode\" button sits at the bottom of the page; click it to switch off. Streaming hides everything below; Recording gameplay hides balance, your name, friends and chat; Custom hides exactly the parts ticked below.",
       choices: [{ value: "off", label: "Off" }, { value: "streaming", label: "Streaming (hide everything)" },
         { value: "recording", label: "Recording gameplay (balance, names, chat)" }, { value: "custom", label: "Custom (choose below)" }] },
-    ...PART_META.map((p): Opt => ({ id: partKey(p.id), group: "Privacy", type: "toggle", default: true,
+    ...PART_META.map((p): Opt => ({ id: partKey(p.id), group: "Privacy", type: "toggle", default: true, parent: "streamer.preset", parentValue: "custom",
       label: `Custom: ${p.label}`, desc: p.desc + " Used only when Streamer mode is set to Custom." })),
     { id: "streamer.hotkey", group: "Privacy", type: "toggle", default: true, label: "Shortcut Alt+Shift+S",
       desc: "Switches Streamer mode on (your last preset, or Streaming) and off from any Roblox page." },

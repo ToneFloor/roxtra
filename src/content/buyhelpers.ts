@@ -190,7 +190,10 @@ function initBuy(s: Settings): void {
 // ═════════════════════════════════════════════════════════════════════════════
 // `a.game-card-link` with the universe id as its id attribute: verified on the live logged-out /charts (2026-12-15).
 // /home and /discover (logged in) use the same card markup in RoValra; unverified logged in.
-const CARD_SEL = "a.game-card-link";
+// Logged in, /charts uses SDUI tiles instead: `div.sdui-game-tile > a.sdui-game-tile-primary` (absolute href with universeId=...), image in
+// `[data-testid="sdui-tile-image-container"]` (source: docs/port/specs/live-selectors.md, owner's live check 2026-12-15; not reproducible logged out).
+const CARD_SEL = "a.game-card-link, a.sdui-game-tile-primary";
+const TILE_IMG_SEL = '.game-card-thumb-container, [data-testid="sdui-tile-image-container"]';
 const PAID_KEY = "rx.paid.v1";
 const PAID_TTL = 10 * 60_000;
 
@@ -214,10 +217,11 @@ function initPaid(): void {
   const badge = (link: HTMLElement, price: number) => {
     link.querySelector(".rx-paid")?.remove();
     if (price <= 0) return;
-    const card = link.closest(".game-card-container, li") ?? link;
+    const card = link.closest(".game-card-container, .sdui-game-tile, li") ?? link;
     if (/\bRobux\b|R\$/.test(card.textContent ?? "")) return; // Roblox already shows a price on this card
-    const host = link.querySelector<HTMLElement>(".game-card-thumb-container") ?? link;
-    host.classList.add("rx-paid-host");
+    // The badge goes inside the image box (inside the link, pointer-events none, so clicks still open the game) and takes no layout space.
+    const host = link.querySelector<HTMLElement>(TILE_IMG_SEL) ?? link;
+    if (getComputedStyle(host).position === "static") host.classList.add("rx-paid-host");
     host.append(h("span", { class: "rx-paid", title: `Paid access: ${price.toLocaleString("en-US")} Robux` }, R(price)));
   };
 
@@ -255,7 +259,7 @@ function initPaid(): void {
       if (!e.isIntersecting) continue;
       io.unobserve(e.target);
       const link = e.target as HTMLElement;
-      const id = universeIdOfCard(link.id, link.getAttribute("href"));
+      const id = universeIdOfCard(link.id, (link as HTMLAnchorElement).href || link.getAttribute("href"));
       if (!id) continue;
       const hit = known.get(id);
       if (hit) { badge(link, hit.price); continue; }

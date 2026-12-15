@@ -87,11 +87,14 @@ export function looksLikeBuyButton(text: string): boolean {
 // ── 2. paid-access price on game cards ───────────────────────────────────────
 export const GAMES_BATCH = 50; // games.roblox.com/v1/games rejects more than 50 universe ids (verified live 2026-12-15, error code 9)
 
-/** The universe id of a game card: the link's id attribute, else `universeId=` in its href. */
+/**
+ * The universe id of a game card. Both markups carry it in the link's `universeId` query parameter (logged-in SDUI tiles
+ * `a.sdui-game-tile-primary` have no id attribute); the logged-out `a.game-card-link` also has it as its id attribute.
+ */
 export function universeIdOfCard(idAttr: string | null | undefined, href: string | null | undefined): number | null {
-  if (idAttr && /^\d{1,15}$/.test(idAttr)) return Number(idAttr);
   const m = /[?&]universeId=(\d{1,15})(?:&|$|#)/.exec(href ?? "");
-  return m ? Number(m[1]) : null;
+  if (m) return Number(m[1]);
+  return idAttr && /^\d{1,15}$/.test(idAttr) ? Number(idAttr) : null;
 }
 
 /** `GET games.roblox.com/v1/games?universeIds=` -> universe id -> price, only rows with a positive whole-Robux `price`. */

@@ -3,25 +3,45 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>Roxtra settings</title>
 <link rel="stylesheet" href="options.css">
 </head>
 <body>
-<header>
-  <div class="logo">R</div>
-  <div><h1>Roxtra</h1><p class="sub">Free, open and fast. Everything is stored on this device.</p></div>
+<a class="skip" href="#root">Skip to settings</a>
+<header class="top">
+  <div class="logo" aria-hidden="true">R</div>
+  <div class="brand"><h1>Roxtra</h1><p class="sub">Private build. Everything is stored on this device.</p></div>
   <div class="actions">
-    <a id="playtime-link" href="playtime.html" style="align-self:center;color:var(--acc);font-weight:600;text-decoration:none;padding:0 6px">Playtime</a>
-    <a id="activity-link" href="activity.html" style="align-self:center;color:var(--acc);font-weight:600;text-decoration:none;padding:0 6px">Activity</a>
-    <button id="export">Export</button>
-    <button id="import">Import</button>
-    <button id="reset" class="danger">Reset</button>
+    <a id="playtime-link" class="link" href="playtime.html">Playtime</a>
+    <a id="activity-link" class="link" href="activity.html">Activity</a>
+    <button id="export" type="button" title="Save all your settings to a file">Export</button>
+    <button id="import" type="button" title="Load settings from a file you exported before">Import</button>
+    <button id="reset" type="button" class="danger" title="Put every setting back to how it came">Reset</button>
     <input id="file" type="file" accept="application/json" hidden>
   </div>
 </header>
-<nav id="nav"></nav>
-<main id="root"></main>
-<div id="toast" role="status"></div>
+<div class="bar" role="search">
+  <div class="bar-in">
+    <label class="search">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/></svg>
+      <input id="q" type="search" placeholder="Search all settings" aria-label="Search settings" autocomplete="off" spellcheck="false">
+      <kbd aria-hidden="true">/</kbd>
+    </label>
+    <label class="chk"><input id="changed" type="checkbox"><span>Only show changed</span></label>
+    <div class="presets" role="group" aria-label="Presets">
+      <button id="preset-recommended" type="button" class="pri" title="Everyday features on. Anything that acts on your account or runs in the background stays off.">Recommended setup</button>
+      <button id="preset-minimal" type="button" title="Only hover previews, Power Search, no ads and faster pages.">Minimal</button>
+    </div>
+    <span id="status" role="status" aria-live="polite"></span>
+  </div>
+</div>
+<div class="shell" id="shell">
+  <nav id="nav" aria-label="Setting groups"></nav>
+  <main id="root" tabindex="-1"></main>
+</div>
+<dialog id="imp" aria-labelledby="imp-title"><form method="dialog"><h2 id="imp-title">Import finished</h2><div id="imp-body"></div><div class="dlg-actions"><button id="imp-css" type="button" class="pri" hidden>Apply this custom CSS</button><button id="imp-close" class="pri" autofocus value="close">Close</button></div></form></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
 <script src="options.js"></script>
 </body>
 </html>

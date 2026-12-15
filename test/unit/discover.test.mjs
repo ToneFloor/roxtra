@@ -291,3 +291,16 @@ assert.deepEqual(m.normalizeReminders({ items: { a: { id: "a" }, 5: { id: "5", s
 assert.equal(m.REMINDERS_KEY, "roxtra.eventReminders");
 
 console.log("discover.test: all assertions passed");
+
+// ── logged-in (SDUI) card links ──
+const sdui = "https://www.roblox.com/games/16116270224/Dandys-World?appliedFilters=x&placeId=16116270224&universeId=5569032992&position=0&sortPos=1&isAd=false";
+assert.deepEqual(m.idsFromHref(sdui), { universeId: 5569032992, placeId: 16116270224 });
+assert.deepEqual(m.idsFromHref("https://www.roblox.com/games/77/Name?universeId=5"), { universeId: 5, placeId: 77 }, "placeId falls back to the path");
+assert.deepEqual(m.idsFromHref("/games/77/Name"), { universeId: null, placeId: 77 });
+assert.deepEqual(m.idsFromHref("https://www.roblox.com/games/77/Name?placeId=88&universeId=abc"), { universeId: null, placeId: 88 }, "query wins, bad universe rejected");
+assert.deepEqual(m.idsFromHref(null), { universeId: null, placeId: null });
+assert.equal(m.parsePercent("93%"), 93);
+assert.equal(m.parsePercent(" 7 %"), 7);
+assert.equal(m.parsePercent("12.3K"), null);
+assert.equal(m.parsePercent(""), null);
+console.log("discover.test (sdui ids): ok");

@@ -151,3 +151,13 @@ assert.ok(m.fitDistance(tall, tallMax, FOV, 0) > 0 && Number.isFinite(m.fitDista
 assert.match(m.plainNote("login"), /^Log in to Roblox/); assert.match(m.plainNote("rate", 12), /12 s/); assert.match(m.failNote("rate", 0), /30 s/);
 assert.equal(new m.Avatar3dError("rate", "x", 7).retryAfter, 7);
 console.log("avatar3d unit: ALL PASS");
+
+// hashUrl host allow-list (security review L2)
+{
+  assert.equal(m.hashUrl("https://t7.rbxcdn.com/abc"), "https://t7.rbxcdn.com/abc");
+  for (const bad of ["https://evil.example/x.obj", "http://t7.rbxcdn.com/abc", "https://rbxcdn.com.evil.example/a", "//evil.example/a", "javascript:alert(1)", "data:text/plain,hi", "a b", "../../x", ""]) {
+    assert.throws(() => m.hashUrl(bad), undefined, "must reject " + bad);
+  }
+  assert.match(m.hashUrl("0123456789abcdef0123456789abcdef"), /^https:\/\/t[0-7]\.rbxcdn\.com\/0123456789abcdef0123456789abcdef$/);
+}
+console.log("avatar3d hashUrl allow-list ok");
