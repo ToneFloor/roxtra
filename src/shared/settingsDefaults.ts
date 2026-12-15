@@ -86,6 +86,7 @@ export const DEFAULTS: Record<string, boolean | string | number> = {
  "friends.tools": true,
  "friends.bulkUnfriend": false,
  "friends.unfriendNotice": true,
+ "friends.revealBanned": true,
  "tags.profile": true,
  "tags.panel": true,
  "tags.staff": true,

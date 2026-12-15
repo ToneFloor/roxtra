@@ -90,15 +90,16 @@ export function groupByTag<T extends { id: number }>(list: T[], idx: TagIndex, o
 }
 
 // ── Friends list, pins ───────────────────────────────────────────────────────
-export type Friend = { id: number; name: string; displayName: string };
+/** `flagged`: the row itself says the account is banned or deleted (Roblox's older rows had isBanned / isDeleted; the current ones may not: UNVERIFIED). */
+export type Friend = { id: number; name: string; displayName: string; flagged?: boolean };
 
-export function normalizeFriends(raw: { id: number; name: string; displayName?: string }[]): Friend[] {
+export function normalizeFriends(raw: { id: number; name: string; displayName?: string; isBanned?: boolean; isDeleted?: boolean }[]): Friend[] {
   const seen = new Set<number>();
   const out: Friend[] = [];
   for (const f of raw) {
     if (!f || typeof f.id !== "number" || seen.has(f.id)) continue;
     seen.add(f.id);
-    out.push({ id: f.id, name: f.name ?? "", displayName: f.displayName || f.name || "" });
+    out.push({ id: f.id, name: f.name ?? "", displayName: f.displayName || f.name || "", ...(f.isBanned === true || f.isDeleted === true ? { flagged: true } : {}) });
   }
   return out;
 }

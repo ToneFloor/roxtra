@@ -10,6 +10,11 @@ import { h, injectStyle, closeAnimated } from "../shared/dom";
 import { icon } from "../shared/icons";
 import { deferToRoGold } from "../shared/coexist";
 import { ApiError, getAuthedUserId, getFriendRequests, getFriends, unfriend } from "../shared/api";
+import { waitFor } from "../shared/dom";
+import { looksDeleted, profileId } from "../shared/reveal";
+import { lookupIdentities, revealImage } from "../shared/revealApi";
+import { startReveal } from "../shared/revealRun";
+import { REVEAL_CSS, listRoot } from "../shared/revealDom";
 import {
   EMPTY_TRACKING, PRIORITY_KEYS, countTags, dismissGone, filterByTag, filterFriends, filterRequests, forgetFriends, groupByTag,
   normalizeFriends, normalizeRequests, orderFriends, priorityRank, resolveSelection, runBulkUnfriend, sortRequests, togglePin, updateTracking,
@@ -56,19 +61,44 @@ const CSS = `
 #rx-friends .rx-defrow{display:flex;gap:6px;align-items:center;border-top:1px solid var(--rx-line);padding:6px 0}
 #rx-friends .rx-defrow input[type=color]{width:28px;height:26px;padding:0;border:0;background:none}
 #rx-friends .rx-note{font-size:11px;opacity:.65;margin:2px 0 6px}
+#rx-friends img.rx-rv-av{width:32px;height:32px;border-radius:50%;flex:none;object-fit:cover;background:var(--rx-surface-3)}
+#rx-friends .rx-rv-chip{margin-left:6px;vertical-align:middle}
+${REVEAL_CSS}
 `;
 
 const KEY_PINS = "roxtra.friends.pins";
 const KEY_TRACK = "roxtra.friends.track";
 // Pins and the unfriend-notice tracking are per Roblox account (key@<user id>, see userStores.ts): nothing is read or saved while logged out.
 const saveMine = (k: string, v: unknown) => writeMine(k, v).catch(() => false);
-const label = (f: { name: string; displayName?: string }) => (f.displayName && f.displayName !== f.name ? `${f.displayName} (@${f.name})` : `@${f.name}`);
+// Roblox's friends list can come without usernames (name ""): then only the display name is shown, never an empty "(@)".
+const label = (f: { name: string; displayName?: string }) => (!f.name ? (f.displayName || "Unknown user") : f.displayName && f.displayName !== f.name ? `${f.displayName} (@${f.name})` : `@${f.name}`);
 const KINDS: TagKind[] = ["staff", "star", "verified", "plus", "banned", "new", "veteran", "friend", "mutual", "custom"];
 const nz = <T,>(...a: (T | null)[]): T[] => a.filter((x): x is T => x !== null);
 const PAGE = 60; // friends drawn at a time (tags are looked up only for the rows drawn)
 
+/** The native friends list (Roblox's own page, not the ROXTRA panel): banned friends get their real name + picture. UNVERIFIED markup (a deleted friend
+ *  could not be inspected logged in): detection is generic (placeholder picture / "Account Deleted" label inside a card that links to /users/<id>/profile). */
+async function revealNative() {
+  const scope = await waitFor<HTMLElement>("#content", 15000);
+  if (!scope) return;
+  const first = await waitFor<HTMLElement>('#content a[href*="/users/"][href*="/profile"]', 20000);
+  if (!first) return;
+  const make = () => {
+    const a = [...scope.querySelectorAll<HTMLElement>('a[href*="/users/"]')].find((x) => profileId(x.getAttribute("href")) !== null) ?? first;
+    const root = listRoot(a, scope);
+    return { root, run: startReveal(root) };
+  };
+  let cur = make();
+  // a tab switch (Friends / Following / Followers) swaps the list: after a click in the page look again, and re-attach when the list element is gone
+  scope.addEventListener("click", () => {
+    window.setTimeout(() => { if (!cur.root.isConnected) { cur.run.stop(); cur = make(); } else cur.run.rescan(); }, 700);
+  }, { passive: true });
+}
+
 async function main() {
   const s = await loadSettings();
+  const revealOn = s["friends.revealBanned"] !== false;
+  if (revealOn) void revealNative();
   if (!s["friends.tools"]) return;
   if (await deferToRoGold(s)) return;
   const bulkOn = !!s["friends.bulkUnfriend"], noticeOn = !!s["friends.unfriendNotice"];
@@ -94,6 +124,33 @@ async function main() {
   let note = "";                                // e.g. "Staff / Video Star lookup failed"
   const view = { fkey: "all", rkey: "all", group: false, limit: PAGE };
   const reqExtra = new Map<number, FriendRequest>();
+  // banned friends found in the list (real name + chip + rebuilt picture); see revealFriends
+  const bannedIds = new Set<number>();
+  const pics = new Map<number, string>();
+  const picIo = typeof IntersectionObserver === "function"
+    ? new IntersectionObserver((es) => {
+      for (const e of es) {
+        if (!e.isIntersecting) continue;
+        picIo?.unobserve(e.target);
+        const id = Number((e.target as HTMLElement).dataset.id);
+        void revealImage(id).then((u) => { if (!u) return; pics.set(id, u); body.querySelectorAll<HTMLImageElement>(`img.rx-rv-av[data-id="${id}"]`).forEach((i) => { i.src = u; }); });
+      }
+    })
+    : null;
+  const picFor = (id: number): HTMLElement => {
+    const img = h("img", { class: "rx-rv-av", alt: "", "data-id": id });
+    const u = pics.get(id);
+    if (u) img.src = u; else picIo?.observe(img);
+    return img;
+  };
+  /** Friends whose row has no usable name: one users batch; those Roblox knows get their real name, a Banned chip and a picture (only while on screen, one render at a time). */
+  async function revealFriends(list: Friend[]) {
+    const cand = list.filter(looksDeleted);
+    if (!cand.length) return; // nothing to ask: no request at all
+    const r = await lookupIdentities(cand.map((f) => f.id));
+    for (const f of cand) { const v = r.found.get(f.id); if (v) { f.name = v.name; f.displayName = v.displayName; bannedIds.add(f.id); } }
+    if (bannedIds.size && tab === "friends" && friends === list) drawFriends?.();
+  }
 
   const root = h("div", { id: "rx-friends" });
   const pill = h("button", { class: "rx-pill", onclick: open }, "Friend tools");
@@ -274,6 +331,7 @@ async function main() {
       myId ??= await getAuthedUserId();
       const r = await getFriends(myId);
       friends = normalizeFriends(r.data ?? []);
+      if (revealOn) void revealFriends(friends);
       if (noticeOn) { tracking = updateTracking(tracking, friends, Date.now()); await saveMine(KEY_TRACK, tracking); }
       if (tab === "friends") renderFriends();
     } catch (e) { msg.textContent = failMsg(e, "your friends"); }
@@ -300,7 +358,8 @@ async function main() {
     const updateBulk = () => { bulkBtn.disabled = selected.size === 0; bulkBtn.textContent = `Unfriend selected (${selected.size})`; };
     const rowEl = (f: Friend, pinned: boolean) => h("div", { class: "rx-r rx-fr", "data-id": f.id },
       bulkOn ? h("input", { type: "checkbox", class: "rx-sel", checked: selected.has(f.id), onchange: (ev: Event) => { (ev.target as HTMLInputElement).checked ? selected.add(f.id) : selected.delete(f.id); updateBulk(); } }) : null,
-      h("div", { class: "rx-who" }, h("a", { href: `/users/${f.id}/profile`, target: "_blank" }, label(f)), tagsOn ? chipRow(f.id) : null),
+      bannedIds.has(f.id) ? picFor(f.id) : null,
+      h("div", { class: "rx-who" }, h("a", { href: `/users/${f.id}/profile`, target: "_blank" }, label(f), bannedIds.has(f.id) ? h("span", { class: "rx-rv-chip", title: "Roblox shows this account as deleted; it is banned" }, "Banned") : null), tagsOn ? chipRow(f.id) : null),
       tagBtn(f.id),
       h("button", { class: `rx-pin${pinned ? " rx-on" : ""}`, title: pinned ? "Unpin" : "Pin to top", onclick: async () => { pins = togglePin(pins, f.id); await saveMine(KEY_PINS, pins); redraw(); } }, icon(pinned ? "star-filled" : "star", 16)));
     const redraw = () => {

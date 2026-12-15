@@ -1,0 +1,240 @@
+// E2E for "show banned friends' real names and avatars" (setting friends.revealBanned). MOCK ONLY: no logged-in Roblox page was used.
+// The Home page mirrors the REAL logged-in tile markup (docs/port/specs/live-selectors.md "/home", checked live 2026-12-16): label text "Account Deleted",
+// the blocked placeholder picture (https://tr.rbxcdn.com/180DAY-87249609dae614261c1058785f217b72/150/150/UnapprovedImage/...) and both anchors to
+// /users/<id>/profile. The native Friends page markup for a deleted friend is NOT verified (could not be loaded logged in): it uses a generic classic
+// avatar-card list. Every Roblox host is stubbed; anything not stubbed is aborted and counted.
+import { chromium } from "playwright";
+import path from "node:path"; import fs from "node:fs"; import os from "node:os";
+const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
+const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
+const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "rx-reveal-")), { channel: "chromium", headless: true, viewport: { width: 1100, height: 700 },
+  args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
+const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${x}`); };
+const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "content-type": "application/json" };
+const pre = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token", "access-control-allow-methods": "GET,POST,OPTIONS" };
+const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
+const setSettings = (p) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, p);
+const json = (route, body, status = 200) => route.fulfill({ status, headers: cors, body: JSON.stringify(body) });
+const api = (re, fn) => ctx.route(re, (r) => (r.request().method() === "OPTIONS" ? r.fulfill({ status: 204, headers: pre }) : fn(r)));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const PLACEHOLDER = "https://tr.rbxcdn.com/180DAY-87249609dae614261c1058785f217b72/150/150/UnapprovedImage/Webp/noFilter";
+const BANNED = { 6: ["qa", "QA Dn"], 17: ["test", "Test Dn"], 18: ["admin_old", "Admin Old"] };
+const SVG = (c, t = "") => `<svg xmlns="http://www.w3.org/2000/svg" width="150" height="150"><rect width="150" height="150" fill="${c}"/><text x="75" y="85" font-size="28" text-anchor="middle" fill="#fff">${t}</text></svg>`;
+const NORMAL = Array.from({ length: 17 }, (_, i) => [i === 0 ? 101 : i === 1 ? 102 : 200 + i, ["Zed Z", "Amy"][i] ?? `Pal ${i}`]);
+
+// Mirrors the real logged-in markup; the ONLY differences between a normal and a deleted tile are the label text and the picture src.
+const tile = (id, dn, src) => `<div><div class="friends-carousel-tile"><div><button id="friend-tile-button" class="options-dropdown" type="button"><div class="flex flex-col"><div class="avatar avatar-card-fullbody" data-testid="avatar-card-container"><a class="avatar-card-link" href="https://www.roblox.com/users/${id}/profile"><span class="thumbnail-2d-container avatar-card-image"><img src="${src}" alt=""></span></a><div class="avatar-status"></div></div><a data-testid="friends-carousel-tile-labels" href="https://www.roblox.com/users/${id}/profile"><div class="text-title-small"><span class="text-truncate-end">${dn}</span></div></a></div></button></div></div></div>`;
+const normalTile = ([id, dn]) => tile(id, dn, `https://mock.invalid/head${id % 5}.svg`);
+const deletedTile = (id) => tile(id, "Account Deleted", PLACEHOLDER);
+const ADD = `<div><div class="friends-carousel-tile"><div><div class="flex flex-col"><div class="add-friends-icon-container">+</div><a data-testid="friends-carousel-tile-labels" href="/users/friends"><div class="text-title-small"><span class="text-truncate-end">Add Friends</span></div></a></div></div></div></div>`;
+const rowHtml = (banned) => ADD + normalTile(NORMAL[0]) + (banned ? deletedTile(6) + deletedTile(17) : "") + normalTile(NORMAL[1]) + NORMAL.slice(2).map(normalTile).join("") + (banned ? deletedTile(18) : "");
+const HOME = (banned) => `<!doctype html><html><head><meta charset="utf-8"><title>Home (mock)</title><meta name="user-data" data-userid="10" data-name="me">
+<style>body{margin:0;font:14px/1.4 Gotham,Arial,sans-serif;background:#f2f4f5;color:#393b3d}body.dark-theme{background:#191b1d;color:#e8e8e8}body.dark-theme{--color-surface-0:#121215;--color-surface-100:#191a1f;--color-surface-200:#202227;--color-content-default:#d5d7dd;--color-content-emphasis:#f7f7f8;--color-content-muted:#bcbec8;--color-stroke-default:rgba(255,255,255,.12);--color-stroke-emphasis:rgba(255,255,255,.2);--color-action-sub-emphasis-background:#f7f7f8;--color-action-sub-emphasis-foreground:#202227}#HomeContainer{max-width:760px;margin:0 auto;padding:12px}
+.section-title{font-size:20px;font-weight:700;margin:14px 0 8px}
+.friends-carousel-container{display:flex}.friends-carousel-list-container-not-full{display:flex;gap:12px;overflow-x:auto;padding:4px;flex:1}
+.friends-carousel-tile{flex:0 0 auto;width:90px;text-align:center}.avatar-card-image img{width:90px;height:90px;border-radius:50%;display:block;background:#bbb}
+.flex{display:flex}.flex-col{flex-direction:column}button.options-dropdown{all:unset;cursor:pointer;display:block}.text-title-small{font-weight:600;margin-top:4px}.text-truncate-end{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}a{color:inherit;text-decoration:none}
+.add-friends-icon-container{width:90px;height:90px;border-radius:50%;background:#d0d3d6;display:flex;align-items:center;justify-content:center;font-size:30px}</style></head>
+<body class="rbx-body light-theme"><div id="HomeContainer"><div><div class="game-home-page-container"><div class="friend-carousel-container"><div><div class="react-friends-carousel-container"><h2 class="section-title">Friends (${NORMAL.length + (banned ? 3 : 0)})</h2><div class="friends-carousel-container"><div class="friends-carousel-list-container-not-full" id="list">${rowHtml(banned)}</div></div></div></div></div></div></div></div></body></html>`;
+
+// Native Friends page: GENERIC classic avatar-card list (UNVERIFIED for a deleted friend) + #content
+const card = (id, dn, src) => `<li class="list-item avatar-card"><div class="avatar-card-container"><div class="avatar-container"><a class="avatar-card-link" href="https://www.roblox.com/users/${id}/profile"><span class="thumbnail-2d-container avatar-card-image"><img src="${src}" alt=""></span></a></div><div class="avatar-card-caption"><span><a class="avatar-name text-overflow" href="https://www.roblox.com/users/${id}/profile">${dn}</a></span></div></div></li>`;
+const FRIENDS_PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>Friends (mock)</title><meta name="user-data" data-userid="10" data-name="me"><style>body{margin:0;font:14px Arial;background:#f2f4f5;color:#393b3d}body.dark-theme{background:#191b1d;color:#e8e8e8}body.dark-theme{--color-surface-0:#121215;--color-surface-100:#191a1f;--color-surface-200:#202227;--color-content-default:#d5d7dd;--color-content-emphasis:#f7f7f8;--color-content-muted:#bcbec8;--color-stroke-default:rgba(255,255,255,.12);--color-stroke-emphasis:rgba(255,255,255,.2);--color-action-sub-emphasis-background:#f7f7f8;--color-action-sub-emphasis-foreground:#202227}#content{max-width:760px;margin:0 auto;padding:12px}ul.hlist{display:flex;flex-wrap:wrap;gap:14px;list-style:none;padding:0}li.avatar-card{width:110px;text-align:center}.avatar-card-image img{width:100px;height:100px;border-radius:50%;background:#bbb;display:block;margin:0 auto}a{color:inherit;text-decoration:none}</style></head>
+<body class="rbx-body light-theme"><div id="content"><h1>Friends</h1><ul class="hlist" id="flist">${card(101, "Zed Z", "https://mock.invalid/head1.svg")}${card(6, "Account Deleted", PLACEHOLDER)}${card(17, "Account Deleted", PLACEHOLDER)}${card(102, "Amy", "https://mock.invalid/head2.svg")}</ul></div></body></html>`;
+
+// ── counters ──
+let usersPosts = [], avatarGets = [], renderPosts = [], inflight = 0, maxInflight = 0, thumbCalls = 0, unexpected = [], friendsListCalls = 0, userGets = [];
+let homeBanned = true;
+const renderTry = {};
+try {
+  await ctx.route(/(roblox\.com|rbxcdn\.com)/, (r) => { unexpected.push(r.request().method() + " " + r.request().url()); r.abort(); });
+  await ctx.route("https://www.roblox.com/home*", (r) => r.fulfill({ status: 200, contentType: "text/html", body: HOME(homeBanned) }));
+  await ctx.route("https://www.roblox.com/users/friends*", (r) => r.fulfill({ status: 200, contentType: "text/html", body: FRIENDS_PAGE }));
+  await ctx.route(/mock\.invalid\/head\d\.svg/, (r) => r.fulfill({ status: 200, contentType: "image/svg+xml", body: SVG(["#e57373", "#64b5f6", "#81c784", "#ffb74d", "#ba68c8"][Number(/head(\d)/.exec(r.request().url())[1])]) }));
+  await ctx.route(/tr\.rbxcdn\.com\/180DAY-87249609/, (r) => r.fulfill({ status: 200, contentType: "image/svg+xml", body: SVG("#8a8d91", "?") }));
+  await ctx.route(/tr\.rbxcdn\.com\/rv(\d+)\//, (r) => r.fulfill({ status: 200, contentType: "image/svg+xml", body: SVG(({ 6: "#2e7d32", 17: "#1565c0", 18: "#6a1b9a" })[/rv(\d+)\//.exec(r.request().url())[1]] ?? "#000", /rv(\d+)\//.exec(r.request().url())[1]) }));
+  await api(/friends\.roblox\.com\/v1\/users\/10\/friends$/, (r) => { friendsListCalls++; json(r, { data: [{ id: 101, name: "", displayName: "Zed Z" }, { id: 6, name: "", displayName: "" }, { id: 17, name: "", displayName: "Account Deleted" }, { id: 102, name: "", displayName: "Amy" }] }); });
+  await api(/presence\.roblox\.com\/v1\/presence\/users$/, (r) => json(r, { userPresences: [] }));
+  await api(/users\.roblox\.com\/v1\/users\/authenticated$/, (r) => json(r, { id: 10, name: "me" }));
+  await api(/users\.roblox\.com\/v1\/users$/, (r) => {
+    const b = JSON.parse(r.request().postData()); usersPosts.push(b);
+    json(r, { data: b.userIds.filter((i) => BANNED[i] && b.excludeBannedUsers === false).map((i) => ({ hasVerifiedBadge: false, id: i, name: BANNED[i][0], displayName: BANNED[i][1] })) });
+  });
+  await api(/users\.roblox\.com\/v1\/users\/(\d+)$/, (r) => { const id = Number(/users\/(\d+)$/.exec(r.request().url())[1]); userGets.push(id); json(r, { id, name: BANNED[id]?.[0] ?? "x", displayName: BANNED[id]?.[1] ?? "X", isBanned: !!BANNED[id], created: "2015-01-01T00:00:00Z", hasVerifiedBadge: false }); });
+  await api(/avatar\.roblox\.com\/v2\/avatar\/users\/(\d+)\/avatar$/, (r) => {
+    const id = Number(/users\/(\d+)\/avatar/.exec(r.request().url())[1]); avatarGets.push(id);
+    json(r, { scales: { height: 1, width: 1, head: 1, depth: 1, proportion: 0, bodyType: 0 }, playerAvatarType: "R15", bodyColor3s: { headColor3: "F2F3F3", torsoColor3: "635F62", rightArmColor3: "F2F3F3", leftArmColor3: "F2F3F3", rightLegColor3: "6E99CA", leftLegColor3: "6E99CA" }, assets: [{ id: 9000 + id, name: "Hat", assetType: { id: 8, name: "Hat" }, currentVersionId: 1 }] });
+  });
+  await api(/avatar\.roblox\.com\/v1\/users\/\d+\/avatar$/, (r) => json(r, { playerAvatarType: "R15", bodyColors: {}, scales: {}, assets: [] }));
+  await api(/avatar\.roblox\.com\/v1\/avatar\/render$/, async (r) => {
+    const b = JSON.parse(r.request().postData()); const uid = b.avatarDefinition.assets[0].id - 9000;
+    renderPosts.push({ uid, cfg: b.thumbnailConfig, at: Date.now() });
+    inflight++; maxInflight = Math.max(maxInflight, inflight);
+    await sleep(250);
+    renderTry[uid] = (renderTry[uid] ?? 0) + 1;
+    inflight--;
+    json(r, renderTry[uid] === 1 ? { targetId: 0, state: "Pending" } : { targetId: 0, state: "Completed", imageUrl: `https://tr.rbxcdn.com/rv${uid}/420/420/Avatar/Png` });
+  });
+  await api(/thumbnails\.roblox\.com\//, (r) => { thumbCalls++; json(r, { data: [] }); });
+  await api(/apis\.roblox\.com\/user-profile-api|profile-insights-api|groups\.roblox\.com/, (r) => json(r, {}));
+
+  const page = await ctx.newPage(); const errs = [];
+  page.on("pageerror", (e) => errs.push(e.message)); page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|ERR_FAILED/.test(m.text())) errs.push("console: " + m.text()); });
+  const tileSnap = (id) => page.$eval(`.friends-carousel-tile:has(a[href$="/users/${id}/profile"])`, (t) => ({
+    label: t.querySelector("[data-testid=friends-carousel-tile-labels] span.text-truncate-end").textContent,
+    src: t.querySelector("img").getAttribute("src"), chip: t.querySelector(".rx-rv-chip")?.textContent ?? null, user: t.querySelector(".rx-rv-user")?.textContent ?? null,
+    mark: t.getAttribute("data-rx-rv"), cls: t.querySelector("img").className, nMeta: t.querySelectorAll(".rx-rv-meta").length,
+    href: [...t.querySelectorAll("a")].map((a) => a.getAttribute("href")) }));
+
+  // ════════ 1. Home: two deleted tiles on screen + one far off screen, normal tiles around them ════════
+  const normalBefore = {};
+  await page.goto("https://www.roblox.com/home", { waitUntil: "domcontentloaded" });
+  await page.waitForSelector(".rx-rv-meta", { timeout: 15000 });
+  await page.waitForFunction(() => document.querySelectorAll(".rx-rv-meta").length === 3, null, { timeout: 8000 });
+  for (const id of [101, 102, 202]) normalBefore[id] = await tileSnap(id);
+  check("one users batch for all three banned ids (excludeBannedUsers:false)", usersPosts.length === 1 && JSON.stringify(usersPosts[0]) === JSON.stringify({ userIds: [6, 17, 18], excludeBannedUsers: false }), JSON.stringify(usersPosts));
+  const t6 = await tileSnap(6), t17 = await tileSnap(17);
+  check("labels replaced with the real display name; Banned chip; @username under it", t6.label === "QA Dn" && t6.chip === "Banned" && t6.user === "@qa" && t17.label === "Test Dn" && t17.chip === "Banned" && t17.user === "@test", JSON.stringify([t6, t17]));
+  check("tile links unchanged (both anchors still /users/<id>/profile)", t6.href.length === 2 && t6.href.every((h) => h === "https://www.roblox.com/users/6/profile"), t6.href.join(","));
+  check("exactly one meta block per tile", t6.nMeta === 1 && t17.nMeta === 1);
+  await page.waitForFunction(() => [...document.querySelectorAll(".friends-carousel-tile img")].filter((i) => /rbxcdn\.com\/rv/.test(i.getAttribute("src"))).length === 2, null, { timeout: 15000 });
+  const s6 = await tileSnap(6), s17 = await tileSnap(17), s18 = await tileSnap(18);
+  check("on-screen pictures swapped to the rendered avatars (size/shape untouched)", s6.src === "https://tr.rbxcdn.com/rv6/420/420/Avatar/Png" && s17.src === "https://tr.rbxcdn.com/rv17/420/420/Avatar/Png" && /rx-rv-img/.test(s6.cls), JSON.stringify([s6.src, s17.src]));
+  const sz = await page.$eval(`.friends-carousel-tile:has(a[href$="/users/6/profile"]) img`, (i) => [i.getBoundingClientRect().width, i.getBoundingClientRect().height, getComputedStyle(i).borderRadius]);
+  check("picture box is still 90x90 and round", sz[0] === 90 && sz[1] === 90 && sz[2] === "50%", sz.join(","));
+  check("off-screen deleted tile: name revealed but picture NOT rendered yet (placeholder kept, no render, no avatar request)", s18.label === "Admin Old" && s18.src === PLACEHOLDER && !renderPosts.some((p) => p.uid === 18) && !avatarGets.includes(18), JSON.stringify(s18));
+  check("renders are serialized: never more than one in flight", maxInflight === 1, `max=${maxInflight}`);
+  check("renders use the 2D config and poll Pending -> Completed (2 POSTs per picture)", renderPosts.every((p) => p.cfg.thumbnailType === "2d" && p.cfg.thumbnailId === 1 && p.cfg.size === "420x420") && renderPosts.filter((p) => p.uid === 6).length === 2 && renderPosts.filter((p) => p.uid === 17).length === 2, JSON.stringify(renderPosts.map((p) => p.uid + ":" + p.cfg.thumbnailType)));
+  const gap = renderPosts.find((p, i) => i > 0 && p.uid === renderPosts[0].uid)?.at - renderPosts[0].at;
+  check("poll gap is about 1.5 s", gap >= 1400 && gap < 2600, `${gap} ms`);
+  const order = renderPosts.map((p) => p.uid).join(",");
+  check("the second picture starts only after the first finished (6,6,17,17)", order === "6,6,17,17", order);
+  check("normal tiles untouched (no marker, no meta, picture and label as served)", Object.entries(normalBefore).every(([id, b]) => b.chip === null && b.mark === null && b.nMeta === 0 && !/rx-rv-img/.test(b.cls) && b.src.startsWith("https://mock.invalid/head") && !["QA Dn", "Test Dn"].includes(b.label)), JSON.stringify(normalBefore));
+  check("normal tile labels as served", normalBefore[101].label === "Zed Z" && normalBefore[102].label === "Amy");
+
+  // light screenshot of the row
+  const shot = async (name) => { const el = await page.$(".react-friends-carousel-container"); await el.screenshot({ path: path.join(OUT, name) }); };
+  await page.evaluate(() => { document.getElementById("list").scrollLeft = 0; });
+  await shot("reveal-home-light.png");
+  await page.evaluate(() => { document.body.className = "rbx-body dark-theme"; });
+  await page.waitForTimeout(500); // theme transitions
+  await shot("reveal-home-dark.png");
+  await page.evaluate(() => { document.body.className = "rbx-body light-theme"; });
+
+  // scroll the off-screen tile into view: its picture is rendered then (and only then)
+  await page.evaluate(() => { document.getElementById("list").scrollLeft = 99999; });
+  await page.waitForFunction(() => /rbxcdn\.com\/rv18/.test(document.querySelector('.friends-carousel-tile:has(a[href$="/users/18/profile"]) img').getAttribute("src")), null, { timeout: 15000 });
+  check("scrolled into view: that picture is now rendered (2 POSTs), still one at a time", renderPosts.filter((p) => p.uid === 18).length === 2 && maxInflight === 1 && usersPosts.length === 1);
+
+  // ── Roblox re-renders the whole row (React): fresh nodes, placeholder + "Account Deleted" again ──
+  const before = { users: usersPosts.length, av: avatarGets.length, rn: renderPosts.length };
+  await page.evaluate((html) => { document.getElementById("list").innerHTML = html; }, rowHtml(true));
+  await page.waitForFunction(() => document.querySelectorAll(".rx-rv-meta").length === 3 && [...document.querySelectorAll(".friends-carousel-tile img")].filter((i) => /rbxcdn\.com\/rv/.test(i.getAttribute("src"))).length >= 1, null, { timeout: 8000 });
+  await page.evaluate(() => { document.getElementById("list").scrollLeft = 0; });
+  await page.waitForFunction(() => [...document.querySelectorAll(".friends-carousel-tile img")].filter((i) => /rbxcdn\.com\/rv/.test(i.getAttribute("src"))).length === 3, null, { timeout: 8000 });
+  const r6 = await tileSnap(6);
+  check("after Roblox redrew the whole row: names + pictures back from memory", r6.label === "QA Dn" && r6.src.includes("/rv6/") && r6.chip === "Banned", JSON.stringify(r6));
+  check("...with no new users / avatar / render request", usersPosts.length === before.users && avatarGets.length === before.av && renderPosts.length === before.rn, `users ${usersPosts.length} av ${avatarGets.length} rn ${renderPosts.length}`);
+  // React resets only the text and the picture of one tile (same nodes)
+  await page.evaluate(() => { const t = document.querySelector('.friends-carousel-tile:has(a[href$="/users/17/profile"])'); t.querySelector("span.text-truncate-end").firstChild.data = "Account Deleted"; t.querySelector("img").setAttribute("src", "https://tr.rbxcdn.com/180DAY-87249609dae614261c1058785f217b72/150/150/UnapprovedImage/Webp/noFilter"); });
+  await page.waitForFunction(() => document.querySelector('.friends-carousel-tile:has(a[href$="/users/17/profile"]) span.text-truncate-end').textContent === "Test Dn" && /rv17/.test(document.querySelector('.friends-carousel-tile:has(a[href$="/users/17/profile"]) img').getAttribute("src")), null, { timeout: 8000 });
+  check("a tile whose text/picture React reset in place is painted again, one meta block", (await tileSnap(17)).nMeta === 1 && usersPosts.length === before.users && renderPosts.length === before.rn);
+
+  // ════════ 2. Hover peek on a deleted tile ════════
+  const rn0 = renderPosts.length, av0 = avatarGets.length;
+  await page.hover('.friends-carousel-tile:has(a[href$="/users/6/profile"]) a.avatar-card-link');
+  await page.waitForSelector("#rx-peek.rx-show .rx-dn", { timeout: 10000 });
+  await page.waitForFunction(() => document.querySelector("#rx-peek .rx-body")?.getAttribute("src")?.includes("rv6"), null, { timeout: 8000 });
+  const pk = await page.evaluate(() => ({ dn: document.querySelector("#rx-peek .rx-dn").textContent, un: document.querySelector("#rx-peek .rx-un").textContent, chip: document.querySelector("#rx-peek .rx-rv-chip")?.textContent, src: document.querySelector("#rx-peek .rx-body").getAttribute("src") }));
+  check("peek on a deleted friend: real name, @username, Banned chip, rendered avatar", pk.dn === "QA Dn" && pk.un === "@qa" && pk.chip === "Banned" && pk.src === "https://tr.rbxcdn.com/rv6/420/420/Avatar/Png", JSON.stringify(pk));
+  check("peek reused the cached picture (no new render) and never asked the blocked thumbnail API", renderPosts.length === rn0 && thumbCalls === 0 && avatarGets.length === av0, `thumb ${thumbCalls}`);
+  await page.screenshot({ path: path.join(OUT, "reveal-peek.png"), clip: { x: 0, y: 0, width: 1100, height: 520 } });
+  await page.mouse.move(5, 650); await page.waitForTimeout(500);
+
+  // ════════ 3. Reload: pictures come from the per-account cache, names from one new users lookup ════════
+  const stored = await sw.evaluate(async () => (await chrome.storage.local.get(null)));
+  const keys = Object.keys(stored).filter((k) => k.startsWith("roxtra.reveal.img"));
+  check("picture cache is per account (roxtra.reveal.img@10) holding the three ids; no unscoped key", keys.join() === "roxtra.reveal.img@10" && Object.keys(stored["roxtra.reveal.img@10"]).sort().join() === "17,18,6", keys.join());
+  const e6 = stored["roxtra.reveal.img@10"]["6"];
+  check("entry = avatar definition hash + https CDN url + time", /^[0-9a-f]{16}$/.test(e6.k) && e6.u === "https://tr.rbxcdn.com/rv6/420/420/Avatar/Png" && Math.abs(e6.t - Date.now()) < 120000);
+  const sess = await page.evaluate(() => sessionStorage.getItem("rx.reveal.img"));
+  check("and a per-tab session copy", sess && Object.keys(JSON.parse(sess)).length === 3);
+  const mark = { users: usersPosts.length, av: avatarGets.length, rn: renderPosts.length };
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => document.querySelectorAll(".rx-rv-meta").length === 3 && [...document.querySelectorAll(".friends-carousel-tile img")].filter((i) => /rbxcdn\.com\/rv/.test(i.getAttribute("src"))).length === 2, null, { timeout: 10000 });
+  check("reload: one more users batch (a page view), zero avatar definition fetches, zero renders", usersPosts.length === mark.users + 1 && avatarGets.length === mark.av && renderPosts.length === mark.rn, `users +${usersPosts.length - mark.users}, av +${avatarGets.length - mark.av}, render +${renderPosts.length - mark.rn}`);
+
+  // ════════ 4. Setting OFF: the page is left exactly as Roblox serves it, nothing requested ════════
+  await setSettings({ "friends.revealBanned": false });
+  const m2 = { users: usersPosts.length, av: avatarGets.length, rn: renderPosts.length };
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForSelector(".rx-home-tile", { timeout: 10000 }); await page.waitForTimeout(1200);
+  const off = await tileSnap(6);
+  check("setting off: label and picture untouched, no chip", off.label === "Account Deleted" && off.src === PLACEHOLDER && off.chip === null && off.mark === null, JSON.stringify(off));
+  check("setting off: zero users / avatar / render requests", usersPosts.length === m2.users && avatarGets.length === m2.av && renderPosts.length === m2.rn);
+  // turning it back on while the page is open (live setting change)
+  await setSettings({ "friends.revealBanned": true });
+  await page.waitForFunction(() => document.querySelectorAll(".rx-rv-meta").length === 3, null, { timeout: 10000 });
+  check("turning it on again takes effect without a reload", (await tileSnap(6)).label === "QA Dn");
+  await setSettings({ "friends.revealBanned": false });
+  await page.waitForFunction(() => document.querySelectorAll(".rx-rv-meta").length === 0, null, { timeout: 10000 });
+  const back = await tileSnap(6);
+  check("turning it off restores the original label and picture", back.label === "Account Deleted" && back.src === PLACEHOLDER && back.mark === null, JSON.stringify(back));
+  await setSettings({ "friends.revealBanned": true });
+
+  // ════════ 5. No banned friend on the page: zero extra requests ════════
+  homeBanned = false;
+  const m3 = { users: usersPosts.length, av: avatarGets.length, rn: renderPosts.length, th: thumbCalls };
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForSelector(".rx-home-tile", { timeout: 10000 }); await page.waitForTimeout(1500);
+  check("only normal tiles: no users lookup, no avatar, no render", usersPosts.length === m3.users && avatarGets.length === m3.av && renderPosts.length === m3.rn && (await page.locator(".rx-rv-meta").count()) === 0);
+  homeBanned = true;
+
+  // ── only the reveal is on (every other Home feature off): it still works and leaves the row alone ──
+  await setSettings({ "home.usernames": false, "home.status": false, "home.pins": false, "home.playing": false, "home.privacy": false, "home.develop": false, "home.playtime": false, "home.continueAccurate": false, "home.continuePrivate": false });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => document.querySelectorAll(".rx-rv-meta").length === 3, null, { timeout: 10000 });
+  const decor = await page.$$eval(".rx-home-tile,.rx-pin,.rx-home-meta,#rx-home", (e) => e.map((n) => n.className || n.id));
+  check("reveal alone: names revealed, but no Home decoration (no tile classes, pin buttons, panel)", decor.length === 0 && (await tileSnap(6)).label === "QA Dn", JSON.stringify(decor.slice(0, 5)));
+  await setSettings({ "home.usernames": true, "home.status": true, "home.pins": true, "home.playing": true, "home.develop": true, "home.playtime": true });
+
+  // ════════ 6. Native Friends page (generic markup, UNVERIFIED) + the ROXTRA friend tools panel ════════
+  await sw.evaluate(async () => { const k = "roxtra.reveal.img@10"; await chrome.storage.local.remove(k); });
+  await page.evaluate(() => sessionStorage.removeItem("rx.reveal.img"));
+  await setSettings({ "tags.panel": false });
+  const m4 = { users: usersPosts.length, rn: renderPosts.length, fl: friendsListCalls };
+  await page.goto("https://www.roblox.com/users/friends", { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => document.querySelectorAll("#flist .rx-rv-meta").length === 2, null, { timeout: 10000 });
+  const nat = await page.$$eval("#flist li", (ls) => ls.map((l) => ({ label: l.querySelector("a.avatar-name").textContent, src: l.querySelector("img").getAttribute("src"), chip: l.querySelector(".rx-rv-chip")?.textContent ?? null, user: l.querySelector(".rx-rv-user")?.textContent ?? null })));
+  check("native list: both deleted cards show the real name + chip + @username; normal cards untouched", nat[1].label === "QA Dn" && nat[1].chip === "Banned" && nat[1].user === "@qa" && nat[2].label === "Test Dn" && nat[0].label === "Zed Z" && nat[0].chip === null && nat[3].label === "Amy" && nat[0].src.startsWith("https://mock.invalid"), JSON.stringify(nat));
+  await page.waitForFunction(() => [...document.querySelectorAll("#flist img")].filter((i) => /rbxcdn\.com\/rv/.test(i.getAttribute("src"))).length === 2, null, { timeout: 20000 });
+  check("native list: pictures rendered (cache cleared, so this was a real serialized render) with at most one in flight", maxInflight === 1 && renderPosts.length > m4.rn);
+  check("native list: one users batch for the page", usersPosts.length === m4.users + 1 && JSON.stringify(usersPosts.at(-1).userIds) === "[6,17]");
+  await page.screenshot({ path: path.join(OUT, "reveal-friends-light.png"), clip: { x: 0, y: 0, width: 1100, height: 330 } });
+  await page.evaluate(() => { document.body.className = "rbx-body dark-theme"; });
+  await page.waitForTimeout(500); // theme transitions
+  await page.screenshot({ path: path.join(OUT, "reveal-friends-dark.png"), clip: { x: 0, y: 0, width: 1100, height: 330 } });
+  await page.evaluate(() => { document.body.className = "rbx-body light-theme"; });
+  // the panel (its own list): rows with no usable name are asked about, in the SAME batch body so the tab-wide cache answers it
+  await page.waitForSelector("#rx-friends .rx-pill", { timeout: 8000 });
+  await page.click("#rx-friends .rx-pill");
+  await page.waitForFunction(() => document.querySelectorAll("#rx-friends .rx-fr .rx-rv-chip").length === 2, null, { timeout: 10000 });
+  const rows = await page.$$eval("#rx-friends .rx-fr", (rs) => rs.map((r) => ({ id: r.dataset.id, text: r.querySelector(".rx-who a").textContent, chip: !!r.querySelector(".rx-rv-chip"), av: r.querySelector("img.rx-rv-av")?.getAttribute("src") ?? null })));
+  const byId = Object.fromEntries(rows.map((r) => [r.id, r]));
+  check("panel: banned friends get real name (@username), Banned chip, avatar", byId[6].text.startsWith("QA Dn (@qa)") && byId[6].chip && byId[17].text.startsWith("Test Dn (@test)") && byId[17].chip, JSON.stringify(rows));
+  await page.waitForFunction(() => [...document.querySelectorAll("#rx-friends img.rx-rv-av")].filter((i) => /rbxcdn\.com\/rv/.test(i.getAttribute("src") ?? "")).length === 2, null, { timeout: 15000 });
+  check("panel: normal friends untouched, no '(@)' for an empty username", byId[101].text === "Zed Z" && !byId[101].chip && byId[101].av === null && byId[102].text === "Amy");
+  check("panel + page together: still ONE users batch for [6,17] (deduped tab-wide)", usersPosts.length === m4.users + 1, `calls ${usersPosts.length - m4.users}`);
+  await page.screenshot({ path: path.join(OUT, "reveal-panel-light.png") });
+  await page.evaluate(() => { document.body.className = "rbx-body dark-theme"; });
+  await page.waitForTimeout(500); // theme transitions
+  await page.screenshot({ path: path.join(OUT, "reveal-panel-dark.png") });
+
+  check("nothing unexpected requested from Roblox (anything not stubbed is aborted and listed)", unexpected.length === 0, unexpected.join(" | "));
+  check("no page errors", errs.length === 0, errs.join(" | "));
+} catch (e) { console.log("FAIL  threw", e); results.push(false); }
+finally { await ctx.close(); }
+const bad = results.filter((x) => !x).length;
+console.log(`\n${results.length - bad}/${results.length} passed`);
+process.exit(bad ? 1 : 0);

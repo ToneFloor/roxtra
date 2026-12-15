@@ -6,6 +6,9 @@ import { icon } from "../shared/icons";
 import { getAvatar, getUser, thumb } from "../shared/api";
 import { AVATAR_CSS, bodyColorRow, isShowcaseAsset, itemTile } from "../shared/avatarView";
 import { getOutfitsPage, rateLimitWait } from "../shared/outfitApi";
+import { isBannedUser } from "../shared/banned";
+import { BANNED_CHIP } from "../shared/reveal";
+import { revealImage } from "../shared/revealApi";
 
 const USER_HREF = /\/users\/(\d+)(?:\/profile)?(?:[/?#]|$)/;
 const CSS = `${AVATAR_CSS}
@@ -30,10 +33,12 @@ const CSS = `${AVATAR_CSS}
 #rx-peek .rx-obtn{cursor:pointer;border:0;background:none;color:var(--rx-link);font:600 12px var(--rx-font);padding:0}
 #rx-peek .rx-orow .rx-name{font-size:10px;-webkit-line-clamp:1}
 #rx-peek .rx-skel{height:64px;border-radius:var(--rx-r2);background:var(--rx-surface-3);opacity:.6}
+#rx-peek .rx-rv-chip{display:inline-block;font-size:10px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;padding:2px 8px;border-radius:999px;background:var(--rx-neg);color:var(--rx-on-neg)}
 `;
 
 let enabled = false;
 let showOutfitsRow = true;
+let revealBanned = true; // setting friends.revealBanned: a banned player's blocked picture is rebuilt (one render at a time, cached; shared/revealApi.ts)
 let delay = 350;
 let card: HTMLDivElement | null = null;
 let showTimer = 0;
@@ -115,14 +120,17 @@ async function show(anchor: Element, uid: number) {
     if (my !== token) return;
     const shown = avatar.assets.filter(isShowcaseAsset);
     const bodyImg = h("img", { class: "rx-body", alt: "", decoding: "async" });
-    thumb("users/avatar", uid, "150x150").then((u) => u && (bodyImg.src = u));
+    // A banned player's own picture is blocked: rebuild it from their avatar instead (only when the users lookup said isBanned; otherwise the normal thumbnail).
+    const banned = revealBanned && isBannedUser(user);
+    if (banned) void revealImage(uid).then((u) => { if (u && my === token) bodyImg.src = u; });
+    else thumb("users/avatar", uid, "150x150").then((u) => u && (bodyImg.src = u));
 
     c.replaceChildren(
       h("div", { class: "rx-head" }, bodyImg,
         h("div", { class: "rx-who" },
           h("div", { class: "rx-dn" }, user?.displayName ?? `User ${uid}`),
           h("div", { class: "rx-un" }, user ? `@${user.name}` : ""),
-          h("div", { class: "rx-meta" }, h("span", { class: "rx-chip" }, avatar.playerAvatarType), bodyColorRow(avatar.bodyColors)))),
+          h("div", { class: "rx-meta" }, banned ? h("span", { class: "rx-rv-chip", title: "Roblox shows this account as deleted; it is banned" }, BANNED_CHIP) : null, h("span", { class: "rx-chip" }, avatar.playerAvatarType), bodyColorRow(avatar.bodyColors)))),
       shown.length
         ? h("div", { class: "rx-grid rx-small" }, shown.slice(0, 24).map((a) => itemTile(a, undefined, { compact: true })))
         : h("div", { class: "rx-msg" }, "Only the default look: no accessories or clothing."),
@@ -177,6 +185,7 @@ function setEnabled(on: boolean) {
 function apply(s: Settings) {
   delay = Number(s["peek.delay"]) || 350;
   showOutfitsRow = s["peek.outfits"] !== false;
+  revealBanned = s["friends.revealBanned"] !== false;
   setEnabled(!!s["peek.enabled"]);
 }
 loadSettings().then(apply);

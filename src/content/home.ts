@@ -22,6 +22,7 @@ import {
   privateCandidates, sameContinue, selectable, settingTitle, statusLine, subNamesByUser, subplaceIds, tileIds, togglePinned, userIdFromHref,
   type CGame, type Change, type FriendRef, type PlayingGroup, type Presence, type PrivacyKey, type PrivacySetting,
 } from "../shared/home";
+import { startReveal } from "../shared/revealRun";
 import { dayKey, formatDuration, mergeMonths, migratePlaytime, monthKeysBack } from "../shared/playtime";
 import { ensureMigrated, readMineMany } from "../shared/userData";
 import { G_FRIENDS } from "../shared/userStores";
@@ -224,7 +225,8 @@ function decorate(tile: HTMLElement, ctx: Ctx, s: Settings, force: boolean) {
   if (!meta) return;
   // inside the tile button's flex column, right after the name link, so it lays out with the name and never wraps the click target
   const labels = tile.querySelector(LABELS);
-  if (labels?.parentElement) labels.after(meta); else tile.append(meta);
+  const after = tile.querySelector(".rx-rv-meta") ?? labels; // a banned friend's real name + chip (reveal) stays directly under the name
+  if (after?.parentElement) after.after(meta); else tile.append(meta);
 }
 
 // ── data (one friends list + presence batches; only when the row is in view or Refresh is clicked) ───────────────
@@ -558,7 +560,7 @@ async function buildPlaytime(): Promise<HTMLElement | null> {
 }
 
 // ── mount ────────────────────────────────────────────────────────────────────
-const keyOf = (s: Settings) => JSON.stringify(Object.entries(s).filter(([k]) => k.startsWith("home.")));
+const keyOf = (s: Settings) => JSON.stringify(Object.entries(s).filter(([k]) => k.startsWith("home.") || k === "friends.revealBanned"));
 
 async function mount(s: Settings) {
   unmount();
@@ -567,7 +569,8 @@ async function mount(s: Settings) {
   const wantRow = s["home.usernames"] === true || s["home.status"] === true || s["home.pins"] === true || s["home.rows"] !== "1";
   const wantContinue = s["home.continueAccurate"] === true || s["home.continuePrivate"] === true;
   const wantHost = s["home.playing"] === true || s["home.privacy"] === true || s["home.develop"] === true || s["home.playtime"] === true;
-  if (!wantRow && !wantHost && !wantContinue) return;
+  const wantReveal = s["friends.revealBanned"] !== false; // banned friends' real names + pictures (shared/revealRun.ts)
+  if (!wantRow && !wantHost && !wantContinue && !wantReveal) return;
   injectStyle(STYLE_ID, CSS);
 
   const home = await waitFor<HTMLElement>(HOME, 20000);
@@ -575,6 +578,10 @@ async function mount(s: Settings) {
   if (wantContinue) void startContinue(my, s, home);
   const carousel = await waitFor<HTMLElement>(CAROUSEL, 12000);
   if (my !== gen) return;
+
+  // banned friends: DOM check only until a tile reads "Account Deleted" / shows the blocked picture; then one users batch (see revealRun.ts)
+  if (carousel && wantReveal) undo.push(startReveal(carousel).stop);
+  if (!wantRow && !wantHost && !wantContinue) return; // only the banned-friends reveal is on: leave the row and tiles alone
 
   const ctx: Ctx = { friends: new Map(), presence: new Map(), subs: new Map(), loaded: false, at: Date.now() };
   const subOn = s["home.subplace"] === true;
