@@ -223,9 +223,9 @@ export function pickRandom<T extends { universeId: number }>(list: T[], seen: Se
 /** Bookmarked universe ids from the stored bookmark state (read-only use of gameextras' normaliser). */
 export const bookmarkedIds = (stored: unknown): Set<number> => new Set(Object.keys(normalizeBookmarks(stored).bookmarks).map(Number));
 /** Universe ids with any tracked playtime, from the `rx.pt.m.*` month shards in storage (read-only). The folded OTHER / UNKNOWN buckets are not games. */
-export function playedIds(store: Record<string, unknown>): Set<number> {
+export function playedIds(store: Record<string, unknown>, userId?: unknown): Set<number> {
   const out = new Set<number>();
-  for (const row of Object.values(mergeMonths(store))) {
+  for (const row of Object.values(mergeMonths(store, userId))) {
     for (const [u, minutes] of Object.entries(row)) {
       if (u === OTHER || u === UNKNOWN || !(minutes > 0)) continue;
       const id = positiveId(u);
@@ -234,8 +234,9 @@ export function playedIds(store: Record<string, unknown>): Set<number> {
   }
   return out;
 }
-/** Storage keys to read for playedIds(). */
-export const playtimeKeys = (now = Date.now()): string[] => monthKeysBack(dayKey(now));
+/** Storage keys to read for playedIds(): the signed-in account's own month shards (playtime is stored per account); [] when no
+ *  account is known. Without `userId` the legacy unscoped keys (kept for old callers). */
+export const playtimeKeys = (now = Date.now(), userId?: unknown): string[] => monthKeysBack(dayKey(now), undefined, userId);
 
 // ── Playlists (local) ────────────────────────────────────────────────────────
 export type PlaylistItem = { universeId: number; rootPlaceId: number; name: string; note: string; addedAt: number };

@@ -11,6 +11,9 @@
 import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
 import { rbx } from "../shared/api";
+import { viewerId } from "../shared/session";
+import { myKey } from "../shared/userData";
+import { migratePlaytime } from "../shared/playtime";
 import * as D from "../shared/discover";
 import { ensureStyle, gameIcons, hiddenOp, loadHidden, loadPlaylists, openAddToPlaylist, openPlaylists, popAt, readKey, type GameRef } from "../shared/discoverUi";
 
@@ -180,7 +183,13 @@ function applyVotes(u: number) {
   for (const li of Cards.all(`[data-rx-u="${u}"]`)) {
     li.dataset.rxR = String(pct);
     const lab = Cards.ratingEl(li);
-    if (lab) { lab.title = tip; continue; }
+    if (lab) {
+      lab.title = tip;
+      // Roblox's own label can lag the live vote count; show the live value so the order we sort by matches what is shown.
+      const shown = D.parsePercent(lab.textContent);
+      if (shown != null && shown !== pct) lab.textContent = lab.textContent!.replace(/\d{1,3}\s*%/, `${pct}%`);
+      continue;
+    }
     const info = Cards.infoEl(li);
     if (info && !q(info, ".rx-dc-like")) info.prepend(h("span", { class: "rx-dc-like", title: tip }, `${pct}%`));
   }
@@ -188,10 +197,9 @@ function applyVotes(u: number) {
 
 // ── sort and filter ──────────────────────────────────────────────────────────
 function rowOf(li: HTMLElement): D.CardRow {
-  // Sort by the percentage the user can SEE on the card; Roblox's label can lag the live vote count by a point, and a list
-  // that looks out of order (82% above 83%) reads as a bug. Our own computed ratio is only the fallback when no label exists.
-  const shown = D.parsePercent(Cards.ratingEl(li)?.textContent);
-  const ratio = shown ?? (li.dataset.rxR ? Number(li.dataset.rxR) : null);
+  // Exact live votes first (Roblox's label can be stale); applyVotes rewrites a stale label to the live value, so the
+  // order shown and the percentages shown always agree. The label is only the fallback before votes arrive.
+  const ratio = li.dataset.rxR ? Number(li.dataset.rxR) : D.parsePercent(Cards.ratingEl(li)?.textContent);
   return {
     key: Number(li.dataset.rxK), index: Number(li.dataset.rxI ?? 0), ratio,
     name: Cards.name(li),
@@ -353,8 +361,10 @@ function poolFromCards(): D.Candidate[] {
   return unique;
 }
 async function refreshExclusions() {
-  const [bm, pt] = await Promise.all([readKey(D.BOOKMARKS_KEY), chrome.storage.local.get(D.playtimeKeys())]);
-  ex = { bookmarked: D.bookmarkedIds(bm), played: D.playedIds(pt), hidden };
+  const uid = await viewerId(); // playtime is stored per account: only the signed-in account's games count as "played" (none when logged out)
+  if (uid) await migratePlaytime(chrome.storage.local, uid, Date.now()).catch(() => false); // old unscoped data goes to this account once
+  const [bm, pt] = await Promise.all([readKey(D.BOOKMARKS_KEY), chrome.storage.local.get(D.playtimeKeys(Date.now(), uid))]);
+  ex = { bookmarked: D.bookmarkedIds(bm), played: D.playedIds(pt, uid), hidden };
 }
 
 async function toggleRoulette() {
@@ -446,9 +456,10 @@ loadSettings().then(async (s) => {
   for (const t of [1500, 4000]) setTimeout(scan, t); // Roblox fills the page in stages; two cheap catch-up scans, then events only
   document.addEventListener("scroll", schedule, { passive: true, capture: true });
   document.addEventListener("click", schedule, { passive: true, capture: true });
+  const [hiddenKey, listsKey] = await Promise.all([myKey(D.HIDDEN_KEY), myKey(D.PLAYLISTS_KEY)]); // this account's keys only (null while logged out)
   chrome.storage.onChanged.addListener((c, area) => {
     if (area !== "local") return;
-    if (c[D.HIDDEN_KEY]) syncHidden(D.normalizeHidden(c[D.HIDDEN_KEY].newValue));
-    if (c[D.PLAYLISTS_KEY]) void updatePlBtn();
+    if (hiddenKey && c[hiddenKey]) syncHidden(D.normalizeHidden(c[hiddenKey].newValue));
+    if (listsKey && c[listsKey]) void updatePlBtn();
   });
 });

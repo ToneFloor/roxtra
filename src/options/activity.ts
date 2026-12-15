@@ -1,11 +1,16 @@
 // Activity page: the local friend activity log (search, delete all), the friends being watched, and the watched items.
-// Local data only. The one network use is the "Choose friends" button, which reads your own friends list when you click it.
+// Local data only. The log, the watched friends and the watched items are stored per Roblox account: the bar at the top says
+// whose they are and lets you look at another saved account's. Network use: who is signed in (one call), public names of the
+// other accounts, and the "Choose friends" button, which reads the signed-in account's friends list when you click it.
 import { h, injectStyle } from "../shared/dom";
 import { loadSettings, type Settings } from "../shared/settingsCore";
 import {
-  K_EXTRA, K_ITEMS, K_LOG, K_NAMES, K_PINS, K_PREFIX, MAX_ITEMS, MAX_WATCH_FRIENDS, cleanWatches, mergeNames, nameOf, removeWatch, searchLog, watchList,
+  K_EXTRA, K_ITEMS, K_LOG, K_NAMES, K_PINS, K_PREFIX, MAX_ITEMS, MAX_WATCH_FRIENDS, cleanWatches, mergeNames, migrateNotify, nameOf, removeWatch, searchLog, watchList,
   type LogRow, type Names, type Watch,
 } from "../shared/notify";
+import { namesFor, signedInUser, usersWithData, viewerBar, type Who } from "../shared/userPicker";
+import { baseOf, nameLabel, readScoped, removeScoped, writeScoped, type PersonName } from "../shared/userScope";
+import { G_FRIENDS, migrateGroup } from "../shared/userStores";
 
 type Data = { log: LogRow[]; names: Names; pins: number[]; chosen: number[]; items: Watch[]; s: Settings };
 
@@ -16,6 +21,12 @@ const toast = (m: string) => { toastEl.textContent = m; toastEl.classList.add("o
 
 let data: Data = { log: [], names: {}, pins: [], chosen: [], items: [], s: {} };
 let query = "";
+let me: Who | null = null;          // the account signed in to Roblox in this browser (null = logged out)
+let viewing: number | null = null;  // whose data the page shows
+let pickedByUser = false;           // the user chose an account: stop following the signed-in one
+let users: number[] = [];
+let people: Record<string, PersonName> = {};
+const area = () => chrome.storage.local;
 let picker: { id: number; n: string; u: string }[] | null = null; // friends list, only after the button was clicked
 let pickerQuery = "";
 let pickerMsg = "";
@@ -41,11 +52,21 @@ injectStyle("rx-act-style", `
 `);
 
 // ── loading ──────────────────────────────────────────────────────────────────
+/** Who is signed in, which accounts have data, and whose data to show (follows the signed-in account until the user picks one). */
+async function loadPeople() {
+  me = await signedInUser();
+  if (me) { await migrateNotify(area(), me.id); await migrateGroup(area(), G_FRIENDS, me.id); } // legacy unscoped data goes to the signed-in account, once
+  users = await usersWithData(area(), [K_PREFIX], me?.id ?? null);
+  if (!pickedByUser || viewing === null || !users.includes(viewing)) viewing = me?.id ?? users[0] ?? null;
+  people = await namesFor(area(), users, me);
+}
+
 async function load() {
-  const got = await chrome.storage.local.get([K_LOG, K_NAMES, K_PINS, K_EXTRA, K_ITEMS]);
+  const [mine, shared] = await Promise.all([readScoped(area(), viewing, [K_LOG, K_EXTRA, K_ITEMS, K_PINS]), area().get([K_NAMES])]); // pins are per account too
   const ids = (v: unknown) => watchList(v, [], false, 1000);
+  const got = mine ?? {};
   data = {
-    log: Array.isArray(got[K_LOG]) ? (got[K_LOG] as LogRow[]) : [], names: (got[K_NAMES] as Names) ?? {},
+    log: Array.isArray(got[K_LOG]) ? (got[K_LOG] as LogRow[]) : [], names: (shared[K_NAMES] as Names) ?? {},
     pins: ids(got[K_PINS]), chosen: ids(got[K_EXTRA]), items: cleanWatches(got[K_ITEMS]), s: await loadSettings(),
   };
 }
@@ -72,7 +93,7 @@ function watchedFriendsSec() {
   const all = watchList(data.chosen, data.pins, usePins);
   const rows = all.map((id) => h("div", { class: "ac-fr", "data-id": id },
     h("span", null, nameOf(data.names, id).n, h("span", { class: "tag" }, chosen.has(id) ? "chosen" : "pinned")),
-    chosen.has(id) ? h("button", { class: "ac-unchoose", onclick: async () => { await chrome.storage.local.set({ [K_EXTRA]: data.chosen.filter((x) => x !== id) }); toast("Removed"); } }, "Stop watching") : null));
+    chosen.has(id) ? h("button", { class: "ac-unchoose", onclick: async () => { await writeScoped(area(), viewing, { [K_EXTRA]: data.chosen.filter((x) => x !== id) }); toast("Removed"); } }, "Stop watching") : null));
 
   let pick: HTMLElement | null = null;
   if (picker) {
@@ -84,13 +105,14 @@ function watchedFriendsSec() {
         : h("button", { class: "ac-choose", onclick: async () => {
           if (all.length >= MAX_WATCH_FRIENDS) { toast(`At most ${MAX_WATCH_FRIENDS} friends`); return; }
           const names = mergeNames(data.names, { data: [{ id: f.id, name: f.u, displayName: f.n }] });
-          await chrome.storage.local.set({ [K_EXTRA]: [...data.chosen, f.id], [K_NAMES]: names }); toast("Watching");
+          if (!(await writeScoped(area(), viewing, { [K_EXTRA]: [...data.chosen, f.id] }))) return;
+          await area().set({ [K_NAMES]: names }); toast("Watching");
         } }, "Watch"))));
   }
   return h("section", { class: "ac-sec", id: "ac-friends" }, h("h2", null, `Watched friends (${all.length} of ${MAX_WATCH_FRIENDS})`),
     all.length ? rows : h("div", { class: "ac-empty" }, "Nobody yet. Pin friends in the Friends tools, or choose some below."),
     h("div", { class: "ac-top", style: { marginTop: "10px" } },
-      h("button", { id: "ac-choose", onclick: () => void loadPicker() }, picker ? "Reload my friends" : "Choose friends"),
+      h("button", { id: "ac-choose", disabled: !canEdit() || undefined, title: canEdit() ? undefined : "Sign in to Roblox as this account to choose from its friends list", onclick: () => void loadPicker() }, picker ? "Reload my friends" : "Choose friends"),
       picker ? h("input", { type: "search", id: "ac-pq", placeholder: "Search my friends", value: pickerQuery, oninput: (e: Event) => { pickerQuery = (e.target as HTMLInputElement).value; renderAll(true); } }) : null),
     pickerMsg ? h("div", { class: "ac-note", id: "ac-pmsg" }, pickerMsg) : null, pick);
 }
@@ -116,9 +138,9 @@ function itemsSec() {
       h("label", { class: "ac-note" }, "at or below R$ ", input),
       h("button", { class: "ac-save", onclick: async () => {
         const v = input.value.trim() === "" ? null : Math.floor(Number(input.value));
-        await chrome.storage.local.set({ [K_ITEMS]: data.items.map((x) => (x.id === w.id && x.type === w.type ? { ...x, target: v !== null && Number.isFinite(v) && v >= 0 ? v : null } : x)) }); toast("Saved");
+        await writeScoped(area(), viewing, { [K_ITEMS]: data.items.map((x) => (x.id === w.id && x.type === w.type ? { ...x, target: v !== null && Number.isFinite(v) && v >= 0 ? v : null } : x)) }); toast("Saved");
       } }, "Save"),
-      h("button", { class: "ac-remove", onclick: async () => { await chrome.storage.local.set({ [K_ITEMS]: removeWatch(data.items, w.id, w.type) }); toast("Removed"); } }, "Remove"));
+      h("button", { class: "ac-remove", onclick: async () => { await writeScoped(area(), viewing, { [K_ITEMS]: removeWatch(data.items, w.id, w.type) }); toast("Removed"); } }, "Remove"));
   });
   return h("section", { class: "ac-sec", id: "ac-items" }, h("h2", null, `Watched items (${data.items.length} of ${MAX_ITEMS})`),
     rows.length ? rows : h("div", { class: "ac-empty" }, "No items yet. Open an item page and press Watch this item (needs Item notifier on in the settings)."),
@@ -129,24 +151,30 @@ function itemsSec() {
 function renderAll(keepFocus = false) {
   const active = keepFocus ? (document.activeElement as HTMLInputElement | null) : null;
   const id = active?.id, pos = active?.selectionStart ?? null;
-  root.replaceChildren(stateSec(), logSec(), watchedFriendsSec(), itemsSec());
+  const bar = viewerBar({ signedIn: me?.id ?? null, viewing, ids: users, names: people, what: "activity", onPick: (id) => { viewing = id; pickedByUser = true; picker = null; pickerMsg = ""; void load().then(() => renderAll()); } });
+  root.replaceChildren(bar, stateSec(), logSec(), watchedFriendsSec(), itemsSec());
   if (id) { const el = document.getElementById(id) as HTMLInputElement | null; if (el) { el.focus(); if (pos !== null) el.setSelectionRange(pos, pos); } }
 }
 
 // ── actions ──────────────────────────────────────────────────────────────────
 async function deleteAll() {
-  if (!confirm("Delete the whole friend activity log on this device? This cannot be undone.")) return;
-  await chrome.storage.local.remove(K_LOG);
+  if (viewing === null) return;
+  if (!confirm(`Delete the whole friend activity log of ${nameLabel(viewing, people)} on this device? Other accounts are not touched. This cannot be undone.`)) return;
+  await removeScoped(area(), viewing, [K_LOG]);
   await load(); renderAll(); toast("Deleted");
 }
 
+/** Choosing friends needs the friends list of the account the data belongs to, which is the signed-in one. */
+const canEdit = () => viewing !== null && viewing === me?.id;
+
 /** One click = two read-only requests with your own session: who you are, then your friends list. */
 async function loadPicker() {
+  if (!canEdit()) return;
   pickerMsg = "Loading your friends...";
   renderAll();
   try {
     const who = await (await fetch("https://users.roblox.com/v1/users/authenticated", { credentials: "include" })).json() as { id?: number };
-    if (typeof who?.id !== "number") throw new Error("not logged in");
+    if (typeof who?.id !== "number" || who.id !== viewing) throw new Error("not logged in");
     const res = await fetch(`https://friends.roblox.com/v1/users/${who.id}/friends`, { credentials: "include" });
     if (!res.ok) throw new Error("http " + res.status);
     const j = await res.json() as { data?: { id: number; name: string; displayName?: string }[] };
@@ -161,9 +189,16 @@ async function loadPicker() {
 
 let refreshT = 0;
 chrome.storage.onChanged.addListener((ch, area) => {
-  if (area !== "local" || !Object.keys(ch).some((k) => k.startsWith(K_PREFIX) || k === K_PINS || k === "roxtra.settings")) return;
+  if (area !== "local" || !Object.keys(ch).some((k) => k.startsWith(K_PREFIX) || baseOf(k) === K_PINS || k === "roxtra.settings")) return;
   clearTimeout(refreshT);
   refreshT = window.setTimeout(() => void load().then(() => renderAll(true)), 250);
 });
+// the account may have been switched in another tab: look again when this tab is shown (at most once a minute, one request)
+let lastLook = Date.now();
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible" || Date.now() - lastLook < 60_000) return;
+  lastLook = Date.now();
+  void loadPeople().then(load).then(() => renderAll());
+});
 
-void load().then(() => renderAll());
+void loadPeople().then(load).then(() => renderAll());

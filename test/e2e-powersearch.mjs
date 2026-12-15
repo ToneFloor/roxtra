@@ -11,12 +11,17 @@ await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: "htt
 const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${x}`); };
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
 const setSettings = (patch) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, patch);
-const getKey = (k) => sw.evaluate(async (key) => (await chrome.storage.local.get(key))[key], k);
-const setKey = (k, v) => sw.evaluate(async ([key, val]) => { await chrome.storage.local.set({ [key]: val }); }, [k, v]);
+// Search history and bookmarks are per Roblox account (key@<id>), recently viewed items one object keyed by id. The page is the public logged-out
+// /charts with a stand-in <meta name="user-data" data-userid="10"> (added below); account 77 shares the browser with data that must never show.
+const ME = 10, OTHER = 77;
+const getKey = (k, who = ME) => sw.evaluate(async (key) => (await chrome.storage.local.get(key))[key], `${k}@${who}`);
+const setKey = (k, v, who = ME) => sw.evaluate(async ([key, val]) => { await chrome.storage.local.set({ [key]: val }); }, [`${k}@${who}`, v]);
+const setRaw = (k, v) => sw.evaluate(async ([key, val]) => { await chrome.storage.local.set({ [key]: val }); }, [k, v]);
 const SRC = (u) => /usernames\/users/.test(u) ? "exact" : /verticalType=user/.test(u) ? "users" : /verticalType=game/.test(u) ? "games" : /search\/items\/details/.test(u) ? "items" : /groups\.roblox\.com\/v1\/groups\/search/.test(u) ? "groups" : null;
 const reqs = []; const writes = [];
 try {
   const page = await ctx.newPage(); const errs = [];
+  await page.addInitScript(() => document.addEventListener("DOMContentLoaded", () => { const m = document.createElement("meta"); m.setAttribute("name", "user-data"); m.dataset.userid = "10"; document.head.append(m); }));
   page.on("pageerror", (e) => errs.push(e.message));
   page.on("request", (r) => {
     const s = SRC(r.url()); if (s) reqs.push({ s, t: Date.now(), m: r.method(), u: r.url() });
@@ -165,8 +170,10 @@ try {
   // ── mock: 429 handling, history off, bookmarks and recently viewed ──────────
   await page.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" });
   await page.waitForSelector("#rx-ps-btn", { timeout: 15000 });
-  await setKey("roxtra.recentItems", { anon: [{ id: 21070012, type: "Asset", name: "Dominus Empyreus", price: 1, at: 5 }] });
+  await setRaw("roxtra.recentItems", { 10: [{ id: 21070012, type: "Asset", name: "Dominus Empyreus", price: 1, at: 5 }], 77: [{ id: 21070013, type: "Asset", name: "ZzSecret Item 77", price: 1, at: 6 }], anon: [{ id: 21070014, type: "Asset", name: "ZzSecret Anon Item", price: 1, at: 7 }] });
   await setKey("roxtra.gameBookmarks", { version: 1, categories: [], bookmarks: { 10: { universeId: 10, rootPlaceId: 920587237, name: "Adopt Me! (mine)", categoryIds: [], addedAt: 9 } } });
+  await setKey("roxtra.gameBookmarks", { version: 1, categories: [], bookmarks: { 11: { universeId: 11, rootPlaceId: 920587238, name: "ZzSecret Game 77", categoryIds: [], addedAt: 9 } } }, OTHER);
+  await setKey("roxtra.searchHistory", [{ q: "zzsecret history 77", at: Date.now() }], OTHER);
   let limited = 0;
   await page.route(/omni-search/, (route) => { limited++; route.fulfill({ status: 429, headers: { "retry-after": "20", "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true" }, body: "{}" }); });
   await page.keyboard.press("Control+K");
@@ -185,12 +192,15 @@ try {
   await page.fill(".rx-ps-in", ""); await page.keyboard.type("domin", { delay: 25 });
   await page.waitForTimeout(500);
   check("recently viewed item matches locally", (await headers()).includes("Recently viewed") && (await rows()).some((x) => /Dominus Empyreus/.test(x.t)));
+  await page.fill(".rx-ps-in", ""); await page.keyboard.type("zzsecret", { delay: 25 });
+  await page.waitForTimeout(700);
+  check("account 77's bookmark, recently viewed item and search, and the old anonymous entry, never match here", !(await rows()).some((x) => /zzsecret (item|game|anon|history)/i.test(x.t)) && !(await headers()).includes("Recently viewed"), JSON.stringify((await rows()).map((x) => x.t)));
   await page.keyboard.press("Escape");
 
   // history: clearable through the command, and off switch stops saving
   await page.keyboard.press("Control+K"); await page.keyboard.type(">clear", { delay: 20 }); await page.waitForTimeout(400);
   await page.keyboard.press("Enter"); await page.waitForTimeout(500);
-  check("> clear empties the history", ((await getKey("roxtra.searchHistory")) ?? []).length === 0);
+  check("> clear empties the history (account 10's only)", ((await getKey("roxtra.searchHistory")) ?? []).length === 0 && (await getKey("roxtra.searchHistory", OTHER))?.[0]?.q === "zzsecret history 77");
   await page.keyboard.press("Escape");
   await setSettings({ "search.history": false }); await page.waitForTimeout(400);
   await page.keyboard.press("Control+K"); await page.keyboard.type("&nosave", { delay: 20 }); await page.waitForTimeout(300);
@@ -198,9 +208,9 @@ try {
   await page.fill(".rx-ps-in", ">robux"); await page.waitForTimeout(300);
   await page.evaluate(() => { document.querySelectorAll(".rx-ps-row")[0]; });
   await page.bringToFront(); await page.waitForTimeout(400); // let the switch settle; the earlier Ctrl+Enter left its tab in front; browsers block new tabs from a background tab
-  const popup2 = ctx.waitForEvent("page", { timeout: 15000 }); await page.keyboard.press("Control+Enter"); const t2 = await popup2; await t2.close();
+  await Promise.all([page.waitForURL((u) => !/\/charts/.test(u.pathname), { timeout: 30000 }), page.keyboard.press("Enter")]); // same-tab open (a new tab is not needed to reach remember())
   check("history off: nothing saved", ((await getKey("roxtra.searchHistory")) ?? []).length === 0);
-  await page.keyboard.press("Escape");
+  await page.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" }); await page.waitForSelector("#rx-ps-btn", { timeout: 15000 });
 
   // shortcut setting: disabled / changed
   await setSettings({ "search.history": true, "search.shortcut": "alt+k" }); await page.waitForTimeout(400);

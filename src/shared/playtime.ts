@@ -3,7 +3,11 @@
 //   rx.pt.m.YYYY-MM  DayMap   { "YYYY-MM-DD": { "<universeId>": minutes } }   daily totals, kept 400 days
 //   rx.pt.recent     Session[] contiguous runs in one game, kept 7 days (this replaces per-minute rows)
 //   rx.pt.games      Record<universeId, GameInfo>   which places belong to a universe (chip lookup, names)
-//   rx.pt.meta       Meta     polling bookkeeping (nothing is kept in service-worker memory)
+//   rx.pt.meta       Meta     polling bookkeeping (nothing is kept in service-worker memory)         GLOBAL
+//   rx.pt.names      game names (public data)                                                       GLOBAL
+// The first three are PER ROBLOX ACCOUNT: the real key carries the user id ("rx.pt.recent@42", "rx.pt.m.2026-12@42"), see
+// src/shared/userScope.ts. Old unscoped keys are moved to the signed-in user once (migratePlaytime).
+import { baseOf, keysOfUser, migrateUnscoped, scopedKey, validUserId, type Area } from "./userScope";
 // All day keys are LOCAL calendar dates, and key arithmetic is done on UTC so daylight-saving never shifts a day.
 
 export type DayMap = Record<string, Record<string, number>>;
@@ -28,6 +32,7 @@ export const K_RECENT = "rx.pt.recent";
 export const K_GAMES = "rx.pt.games";
 export const K_META = "rx.pt.meta";
 export const K_PREFIX = "rx.pt.";
+export const K_NAMES = "rx.pt.names";
 
 // ── Dates ────────────────────────────────────────────────────────────────────
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -46,19 +51,35 @@ export const daysBetween = (a: string, b: string) => Math.round((utcOf(b) - utcO
 export const weekday = (day: string) => new Date(utcOf(day)).getUTCDay(); // 0 = Sunday
 export const isDayKey = (s: unknown): s is string => typeof s === "string" && DAY_RE.test(s);
 
-/** Storage keys of every month that can hold data inside the retention window, newest first. */
-export function monthKeysBack(today: string, days = KEEP_DAYS): string[] {
+export const PT_GROUP = "pt";
+/** Base keys that hold ONE account's playtime (the month shards come from monthKeysBack). */
+export const PT_USER_BASES = [K_RECENT, K_GAMES];
+
+/** Storage keys of every month that can hold data inside the retention window, newest first. With `userId` the keys are that
+ *  account's own (scoped); without it they are the legacy unscoped keys (only the migration and old readers use those). */
+export function monthKeysBack(today: string, days = KEEP_DAYS, userId?: unknown): string[] {
   const out: string[] = [];
   const first = monthOf(addDays(today, -(days - 1)));
   let [y, m] = monthOf(today).split("-").map(Number);
   for (;;) {
     const k = `${y}-${pad(m)}`;
-    out.push(K_MONTH + k);
+    out.push(userId === undefined ? K_MONTH + k : (scopedKey(K_MONTH + k, userId) ?? ""));
     if (k <= first) break;
     if (--m === 0) { m = 12; y--; }
   }
-  return out;
+  return userId === undefined ? out : out.filter(Boolean);
 }
+
+/** Every storage key one account's playtime view needs: its month shards, sessions and game index. [] for an unknown user. */
+export const playtimeKeys = (today: string, userId: unknown): string[] =>
+  validUserId(userId) === null ? [] : [...monthKeysBack(today, KEEP_DAYS, userId), ...PT_USER_BASES.map((b) => scopedKey(b, userId)!)];
+
+/** Moves legacy unscoped playtime keys to the signed-in user (once). Safe to call from the worker, the page and the chip. */
+export const migratePlaytime = (area: Area, userId: unknown, now: number): Promise<boolean> =>
+  migrateUnscoped(area, PT_GROUP, userId, [...PT_USER_BASES, ...monthKeysBack(dayKey(now))], now);
+
+/** Storage keys (of `all`) that hold this account's playtime, shards and sessions alike. Never another account's. */
+export const playtimeKeysOfUser = (all: string[], userId: unknown): string[] => keysOfUser(all, userId, [K_PREFIX]).filter((k) => baseOf(k) !== K_NAMES);
 
 // ── Presence parsing ─────────────────────────────────────────────────────────
 const posInt = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
@@ -130,14 +151,17 @@ export function pruneDays(days: DayMap, today: string, keep = KEEP_DAYS): DayMap
 /** Which stored month keys are wholly outside the retention window (safe to delete). */
 export function expiredMonthKeys(keys: string[], today: string, keep = KEEP_DAYS): string[] {
   const oldestMonth = monthOf(addDays(today, -(keep - 1)));
-  return keys.filter((k) => k.startsWith(K_MONTH) && k.slice(K_MONTH.length) < oldestMonth);
+  return keys.filter((k) => { const b = baseOf(k); return b.startsWith(K_MONTH) && b.slice(K_MONTH.length) < oldestMonth; });
 }
 
 // ── Merging the month shards ─────────────────────────────────────────────────
-export function mergeMonths(shards: Record<string, unknown>): DayMap {
+/** With `userId` only that account's shards are merged (another account's, or an unscoped legacy shard, is ignored). */
+export function mergeMonths(shards: Record<string, unknown>, userId?: unknown): DayMap {
   const out: DayMap = {};
+  const want = userId === undefined ? undefined : validUserId(userId);
   for (const [k, v] of Object.entries(shards)) {
     if (!k.startsWith(K_MONTH) || !v || typeof v !== "object") continue;
+    if (want !== undefined && (want === null || keysOfUser([k], want, [K_MONTH]).length === 0)) continue;
     for (const [d, row] of Object.entries(v as DayMap)) if (isDayKey(d) && row && typeof row === "object") out[d] = row;
   }
   return out;

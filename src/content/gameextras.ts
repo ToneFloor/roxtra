@@ -11,6 +11,7 @@ import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
 import { rbx, getServers } from "../shared/api";
 import { viewerId } from "../shared/session";
+import { myKey, readMine, writeMine } from "../shared/userData";
 import * as G from "../shared/gameextras";
 
 const CSS = `
@@ -254,19 +255,20 @@ function subplaceNotice(strip: HTMLElement, ctx: Ctx) {
 // ── 2. Bookmarks (local only: chrome.storage.local, no sync, no background) ─────
 let bm = G.normalizeBookmarks();
 const bmListeners = new Set<() => void>();
+// Per Roblox account: the real key is roxtra.gameBookmarks@<user id> (userData.ts); logged out reads nothing and saves nothing.
 async function bmLoad() {
-  const got = await chrome.storage.local.get(G.BOOKMARKS_KEY);
-  bm = G.normalizeBookmarks(got[G.BOOKMARKS_KEY]);
+  bm = G.normalizeBookmarks(await readMine(G.BOOKMARKS_KEY));
 }
 async function bmApply(op: G.BookmarkOp) {
-  const got = await chrome.storage.local.get(G.BOOKMARKS_KEY);
-  const next = G.applyBookmarkOp(got[G.BOOKMARKS_KEY], op);
-  await chrome.storage.local.set({ [G.BOOKMARKS_KEY]: next });
+  const next = G.applyBookmarkOp(await readMine(G.BOOKMARKS_KEY), op);
+  if (!(await writeMine(G.BOOKMARKS_KEY, next))) throw new Error("not signed in");
   bm = next;
   bmListeners.forEach((f) => f());
 }
 
 async function setupBookmarks(strip: HTMLElement, ctx: Ctx) {
+  const myKeyNow = await myKey(G.BOOKMARKS_KEY);
+  if (!myKeyNow) return; // logged out: bookmarks belong to an account, so there is nothing to show
   await bmLoad();
   const saveBtn = h("button", { class: "rx-gx-btn", id: "rx-gx-bm", "aria-haspopup": "dialog" });
   const listBtn = h("button", { class: "rx-gx-btn", id: "rx-gx-bmlist", title: "Open your bookmarked games" });
@@ -279,7 +281,7 @@ async function setupBookmarks(strip: HTMLElement, ctx: Ctx) {
   };
   bmListeners.add(refresh); refresh();
   chrome.storage.onChanged.addListener((c, area) => {
-    if (area === "local" && c[G.BOOKMARKS_KEY]) { bm = G.normalizeBookmarks(c[G.BOOKMARKS_KEY].newValue); bmListeners.forEach((f) => f()); }
+    if (area === "local" && c[myKeyNow]) { bm = G.normalizeBookmarks(c[myKeyNow].newValue); bmListeners.forEach((f) => f()); }
   });
 
   let pop: HTMLElement | null = null;

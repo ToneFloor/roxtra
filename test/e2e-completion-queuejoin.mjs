@@ -27,8 +27,13 @@ const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.t
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
 const setSettings = (patch) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, patch);
-const readCache = () => sw.evaluate(async () => (await chrome.storage.local.get("roxtra.completion.v1"))["roxtra.completion.v1"] ?? null);
-const clear = () => sw.evaluate(() => chrome.storage.local.remove("roxtra.completion.v1"));
+// Saved completion results are per Roblox account (roxtra.completion.v1@<viewer id>). Parts B and C are signed in as 10 through a stand-in
+// <meta name="user-data"> (the pages themselves stay public/stubbed); Part A is genuinely logged out and must store nothing for anyone.
+const readCache = (who = 10) => sw.evaluate(async (k) => (await chrome.storage.local.get(k))[k] ?? null, `roxtra.completion.v1@${who}`);
+const allCacheKeys = () => sw.evaluate(async () => Object.keys(await chrome.storage.local.get(null)).filter((k) => k.startsWith("roxtra.completion")));
+const clear = () => sw.evaluate(() => chrome.storage.local.remove("roxtra.completion.v1@10"));
+const signIn = (page) => page.addInitScript(() => document.addEventListener("DOMContentLoaded", () => { const m = document.createElement("meta"); m.setAttribute("name", "user-data"); m.dataset.userid = "10"; document.head.append(m);
+  const st = document.createElement("style"); st.textContent = "#navigation-container{display:none!important}"; document.head.append(st); }));
 const json = (route, body, status = 200, h = {}) => route.fulfill({ status, headers: { ...cors, ...h }, body: JSON.stringify(body) });
 
 try {
@@ -51,7 +56,7 @@ try {
     const msg = await page.textContent("#rx-gc [data-rx=msg]");
     check("A: real Roblox refuses -> clear message", /did not let Roxtra read this badge list/.test(msg), msg);
     check("A: exactly ONE request after Start (no retry hammering)", mine.length === 1 && /users\/156\/badges\?limit=100/.test(mine[0]), mine.join(" | "));
-    check("A: Start is clickable again, run panel hidden, nothing saved", !(await page.$eval("#rx-gc [data-rx=start]", (e) => e.disabled)) && await page.$eval("#rx-gc [data-rx=run]", (e) => e.hidden) && (await readCache()) === null);
+    check("A: Start is clickable again, run panel hidden, nothing saved", !(await page.$eval("#rx-gc [data-rx=start]", (e) => e.disabled)) && await page.$eval("#rx-gc [data-rx=run]", (e) => e.hidden) && (await allCacheKeys()).length === 0 && (await readCache()) === null);
     await page.locator("#rx-gc").screenshot({ path: path.join(OUT, "completion-A2-refused.png") });
     check("A: no page errors", errs.length === 0, errs.join(";"));
     await page.close();
@@ -63,6 +68,9 @@ try {
     page.on("pageerror", (e) => errs.push(e.message));
     page.on("request", (r) => { if (/badges\.roblox\.com|multiget-place|universes\/v1/.test(r.url())) mine.push(r.url()); });
     let userCalls = 0;
+    await signIn(page);
+    // account 77 already walked this very profile: account 10 must not see it (the card would say Refresh and show 77's games)
+    await sw.evaluate(async () => { await chrome.storage.local.set({ "roxtra.completion.v1@77": { 156: { ts: Date.now(), games: [{ placeId: 4242, universeId: 1, name: "Secret77 game", ownedCount: 1, total: 5, owned: 1, attTotal: 5, attOwned: 1 }], badgesFetched: 1, capped: false } } }); });
     await page.route(/badges\.roblox\.com\/v1\/users\/156\/badges\?/, (r) => {
       userCalls++;
       const rows = [...ownedBig.map((id) => userBadgeRow(id, P_BIG, "Big game")), userBadgeRow(B_ONE, P_ONE, "One-badge game")];
@@ -70,6 +78,8 @@ try {
     });
     await page.goto("https://www.roblox.com/users/156/profile", { waitUntil: "domcontentloaded" });
     await page.waitForSelector("#rx-gc [data-rx=start]", { timeout: 20000 });
+    await page.waitForTimeout(600);
+    check("B: account 77's saved result for this profile is not shown to account 10 (Start, not Refresh; no results)", (await page.textContent("#rx-gc [data-rx=start]")) === "Start" && (await page.locator("#rx-gc [data-rx=games] li").count()) === 0 && !/Secret77/.test(await page.textContent("#rx-gc")));
     await page.click("#rx-gc [data-rx=start]");
     const sawBar = await page.waitForFunction(() => { const r = document.querySelector("#rx-gc [data-rx=run]"); return r && !r.hidden; }, null, { timeout: 5000 }).then(() => true, () => false);
     await page.waitForSelector("#rx-gc [data-rx=overall]", { timeout: 60000 });
@@ -85,7 +95,7 @@ try {
     const ovWant = pct(expBig.attOwned, expBig.att);
     check("B: overall = badge-weighted figure", ovWant !== null && ov.includes(ovWant.toFixed(1)) , `${ov} (want ${ovWant})`);
     const cache = await readCache();
-    check("B: result saved for user 156 with both games", !!cache?.["156"] && cache["156"].games.length === 2, JSON.stringify(cache)?.slice(0, 200));
+    check("B: result saved for user 156 with both games, under account 10's key; account 77's entry untouched; nothing unscoped", !!cache?.["156"] && cache["156"].games.length === 2 && (await readCache(77))?.["156"]?.games?.[0]?.placeId === 4242 && !(await allCacheKeys()).includes("roxtra.completion.v1"), JSON.stringify(cache)?.slice(0, 200));
     check("B: request count is small and bounded", mine.length <= 8 && userCalls === 1, `${mine.length} requests: ${mine.map((u) => u.replace(/^https:\/\//, "").slice(0, 60)).join(" | ")}`);
     check("B: multiget (login only) was tried once, not retried", mine.filter((u) => /multiget-place/.test(u)).length === 1);
     await page.locator("#rx-gc").scrollIntoViewIfNeeded();
@@ -108,7 +118,7 @@ try {
   // ───────────── Part C: cancel (stubbed page, slow mocked lists) ─────────────
   {
     await clear();
-    const page = await ctx.newPage(); let uni = 0, atCancel = -1;
+    const page = await ctx.newPage(); let uni = 0, atCancel = -1; await signIn(page);
     const stub = "<!doctype html><title>p</title><body style='font:16px sans-serif'><div id='wrap'><div class='profile-header-overlay'><div style='height:60px;background:#456'>stub header</div></div></div></body>";
     await page.route(/^https:\/\/www\.roblox\.com\/users\/77\/profile/, (r) => r.fulfill({ status: 200, contentType: "text/html", body: stub }));
     await page.route(/badges\.roblox\.com\/v1\/users\/77\/badges\?/, (r) => json(r, { nextPageCursor: null, data: Array.from({ length: 12 }, (_, i) => userBadgeRow(1000 + i, 5000 + i, "G" + i)) }));

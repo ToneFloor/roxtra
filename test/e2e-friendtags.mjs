@@ -74,9 +74,13 @@ try {
   const open = async () => { await page.goto("https://www.roblox.com/users/friends", { waitUntil: "domcontentloaded" }); await page.waitForSelector("#rx-friends .rx-pill", { timeout: 8000 }); await page.click("#rx-friends .rx-pill"); };
   const reqNames = () => page.$$eval("#rx-friends .rx-req a", (els) => els.map((e) => e.textContent));
   const rowChips = (sel) => page.$$eval(`${sel} .rx-tags .rx-utag`, (els) => els.map((e) => e.dataset.tag));
-  const cleanAll = () => clearStore(["roxtra.tags.cache", "roxtra.tags.roster", "roxtra.tags.cats", "roxtra.friends.pins", "roxtra.friends.track"]);
+  // The signed-in mock user is 10. Categories / pins / tracking are per account (key@<id>); account 77 has data of its own that must never show up.
+  const cleanAll = () => clearStore(["roxtra.tags.cache", "roxtra.tags.roster", "roxtra.tags.cats", "roxtra.friends.pins", "roxtra.friends.track",
+    "roxtra.tags.cats@10", "roxtra.friends.pins@10", "roxtra.friends.track@10", "roxtra.tags.cats@77", "roxtra.friends.pins@77"]);
+  const OTHER_CATS = { defs: [{ id: "c77", name: "Secret77", color: "#ff0000" }], assign: { 303: ["c77"], 1001: ["c77"] } };
+  const seedOther = () => sw.evaluate(async (c) => { await chrome.storage.local.set({ "roxtra.tags.cats@77": c, "roxtra.friends.pins@77": [1002, 1003] }); }, OTHER_CATS);
   const reset = () => { log.profile.length = 0; log.roles.length = 0; log.staffPages = log.starPages = log.insights = log.csrfBounce = 0; };
-  await cleanAll();
+  await cleanAll(); await seedOther();
 
   // 1. lazy: nothing about tags is requested before the panel opens
   await page.goto("https://www.roblox.com/users/friends", { waitUntil: "domcontentloaded" });
@@ -126,7 +130,8 @@ try {
   check("Family filter shows count 1", /Family 1/.test(await page.textContent(famBtn)));
   await page.click(famBtn);
   check("filter by Family", (await reqNames()).join() === "plain", (await reqNames()).join());
-  check("categories persisted to storage", (await getStore("roxtra.tags.cats"))?.defs?.[0]?.name === "Family");
+  check("categories persisted under this account's key", (await getStore("roxtra.tags.cats@10"))?.defs?.[0]?.name === "Family");
+  check("account 77's category is never shown or used here (only Family exists, 303 untagged by it)", (await page.locator('#rx-friends .rx-cat[data-key^="cat:"]').count()) === 1 && !/Secret77/.test(await page.textContent("#rx-friends")) && (await getStore("roxtra.tags.cats@77"))?.defs?.length === 1 && (await getStore("roxtra.tags.cats@77")).defs[0].name === "Secret77" && (await getStore("roxtra.tags.cats@77")).assign[303]?.[0] === "c77" && (await getStore("roxtra.tags.cats")) === null, `${await page.locator('#rx-friends .rx-cat[data-key^="cat:"]').count()} ${/Secret77/.test(await page.textContent("#rx-friends"))} ${JSON.stringify(await getStore("roxtra.tags.cats@77"))}`);
 
   // 4. categories tab: rename, recolour, delete needs a second click
   await page.click('#rx-friends .rx-tab[data-tab="categories"]');
@@ -134,17 +139,17 @@ try {
   check("categories tab lists Family with its count", /1/.test(await page.textContent("#rx-friends .rx-defrow")));
   await page.fill('#rx-friends .rx-defrow input[type="text"]', "Cousins"); await page.dispatchEvent('#rx-friends .rx-defrow input[type="text"]', "change");
   await page.waitForTimeout(200);
-  check("rename persisted", (await getStore("roxtra.tags.cats"))?.defs?.[0]?.name === "Cousins");
+  check("rename persisted", (await getStore("roxtra.tags.cats@10"))?.defs?.[0]?.name === "Cousins");
   await page.screenshot({ path: path.join(OUT, "friendtags-categories.png") });
   await page.click("#rx-friends .rx-delcat");
-  check("delete asks first (nothing removed yet)", (await getStore("roxtra.tags.cats"))?.defs?.length === 1);
+  check("delete asks first (nothing removed yet)", (await getStore("roxtra.tags.cats@10"))?.defs?.length === 1);
   await page.click("#rx-friends .rx-delcat");
   await page.waitForTimeout(200);
-  const after = await getStore("roxtra.tags.cats");
+  const after = await getStore("roxtra.tags.cats@10");
   check("confirmed delete removes the category and its assignments", after.defs.length === 0 && Object.keys(after.assign).length === 0, JSON.stringify(after));
 
   // 5. friends tab with 130 friends: only the first 60 rows get tags, roster path, then check-all on filter
-  reset(); await cleanAll();
+  reset(); await cleanAll(); await seedOther();
   await open();
   await page.waitForSelector("#rx-friends .rx-fr");
   await page.waitForFunction(() => document.querySelector('#rx-friends .rx-fr[data-id="1005"] .rx-utag[data-tag="staff"]'), null, { timeout: 10000 });

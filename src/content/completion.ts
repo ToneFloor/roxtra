@@ -6,6 +6,7 @@
 import { loadSettings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
 import { ApiError, rbx } from "../shared/api";
+import { readMine, writeMine } from "../shared/userData";
 import {
   Refused, cacheStale, cacheUsable, fmtPct, gameProgress, normalizeCache, overall, putCache, sortGames, walkCompletion,
   type CacheEntry, type Deps, type Filter, type Progress, type SortKey, type UniBadge, type UserBadge,
@@ -40,7 +41,6 @@ const CSS = `
 `;
 
 const KEY = "roxtra.completion.v1";
-const store = chrome.storage.local;
 const uid = Number(/\/users\/(\d+)\//.exec(location.pathname)?.[1] ?? 0);
 const SHOWN = 25;
 const fmtDate = (ms: number) => new Date(ms).toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -92,8 +92,10 @@ function makeDeps(): Deps {
 }
 
 // ── cache ──
-const readCache = async () => normalizeCache((await store.get(KEY))[KEY]);
-const writeCache = async (e: CacheEntry) => { await store.set({ [KEY]: putCache(await readCache(), uid, e) }); };
+// Saved results are per Roblox account (roxtra.completion.v1@<viewer id>; inside, one entry per profile that account walked).
+// Logged out: nothing is read and nothing is saved (the walk itself still works, it just is not remembered).
+const readCache = async () => normalizeCache(await readMine(KEY));
+const writeCache = async (e: CacheEntry) => { await writeMine(KEY, putCache(await readCache(), uid, e)); };
 
 // ── progress (RoGold's phase weights: badges 15, places 30, totals 40..95, done 100) ──
 const progressPercent = (p: Progress): number =>

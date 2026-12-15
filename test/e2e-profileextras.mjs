@@ -12,7 +12,8 @@ const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-
 const pre = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token", "access-control-allow-methods": "GET,POST,OPTIONS" };
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
 const setSettings = (patch) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, patch);
-const getNotes = () => sw.evaluate(async () => (await chrome.storage.local.get("roxtra.profile.notes"))["roxtra.profile.notes"] ?? null);
+// Notes are per Roblox account (roxtra.profile.notes@<viewer id>). The mock viewer is 10; account 77 shares the browser and has its own note about user 42.
+const getNotes = (who = 10) => sw.evaluate(async (k) => (await chrome.storage.local.get(k))[k] ?? null, `roxtra.profile.notes@${who}`);
 const clearStore = (keys) => sw.evaluate((k) => chrome.storage.local.remove(k), keys);
 
 const DAY = 86_400_000, now = Date.now();
@@ -85,12 +86,14 @@ try {
   await page.locator("#rx-pd").screenshot({ path: path.join(OUT, "profileextras-card.png") });
 
   // 2. notes: add, persist, reload, other user untouched, clear
-  check("note row shows placeholder", /Add a private note/.test(await rowText("note")));
+  await sw.evaluate(async () => { await chrome.storage.local.set({ "roxtra.profile.notes@77": { 42: "secret note by 77" } }); });
+  await page.reload({ waitUntil: "domcontentloaded" }); await page.waitForSelector("#rx-pd .rx-note");
+  check("note row shows placeholder (account 77's note about the same user is not shown)", /Add a private note/.test(await rowText("note")) && !/secret note by 77/.test(await page.$eval("#rx-pd", (e) => e.textContent)));
   await page.click("#rx-pd .rx-note"); await page.fill("#rx-pd textarea", "  met in Obby Fun  "); await page.keyboard.press("Control+Enter");
   await page.waitForFunction(() => /met in Obby Fun/.test(document.querySelector("#rx-pd .rx-note")?.textContent ?? ""));
   let notes = await getNotes();
   check("note stored trimmed under id 42", notes?.["42"] === "met in Obby Fun", JSON.stringify(notes));
-  await sw.evaluate(async () => { const g = (await chrome.storage.local.get("roxtra.profile.notes"))["roxtra.profile.notes"]; await chrome.storage.local.set({ "roxtra.profile.notes": { ...g, 43: "other user" } }); });
+  await sw.evaluate(async () => { const g = (await chrome.storage.local.get("roxtra.profile.notes@10"))["roxtra.profile.notes@10"]; await chrome.storage.local.set({ "roxtra.profile.notes@10": { ...g, 43: "other user" } }); });
   await page.reload({ waitUntil: "domcontentloaded" }); await page.waitForSelector("#rx-pd .rx-note");
   check("note persists after reload", /met in Obby Fun/.test(await rowText("note")));
   await page.click("#rx-pd .rx-note"); await page.fill("#rx-pd textarea", "x".repeat(400)); await page.keyboard.press("Escape");
@@ -101,6 +104,7 @@ try {
   check("empty note deletes only this user's note", notes?.["42"] === undefined && notes?.["43"] === "other user", JSON.stringify(notes));
   const html = await page.$eval("#rx-pd", (e) => e.innerHTML);
   check("note text is text, not HTML", !/<img|<script/.test(html));
+  check("account 77's notes are untouched and no unscoped key was written", (await getNotes(77))?.["42"] === "secret note by 77" && !(await sw.evaluate(async () => "roxtra.profile.notes" in (await chrome.storage.local.get("roxtra.profile.notes")))));
 
   // 3. collapse persists
   await page.click("#rx-pd .rx-tg");
@@ -122,6 +126,7 @@ try {
   await page.goto("https://www.roblox.com/users/42/profile", { waitUntil: "domcontentloaded" });
   await page.waitForSelector("#rx-pd [data-rx=creator]:not([hidden])", { timeout: 10000 });
   check("logged out: no insights call, no friends chips", calls.insights === b2 && !/mutual|Friends\s/.test(await rowText("facts")));
+  check("logged out: no note row (notes belong to an account)", !(await page.$("#rx-pd [data-rx=note]")));
   check("logged out: joined + creator rows present", /Joined/.test(await rowText("facts")) && /playing now/.test(await rowText("creator")));
 
   // 6. settings off

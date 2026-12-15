@@ -1,6 +1,6 @@
 # Server region: investigation and a decision for the owner
 
-Status (2026-12-15): **region is NOT built in Roxtra.** Nothing in the extension calls `gamejoin.roblox.com`. This file records how RoValra and RoGold get a region, why Roxtra did not copy that, and what would be needed if the owner decides to.
+Status (2026-12-16): **built as option B** after the owner's approval (2026-12-16): a per-row "Show region" button (and an optional "Show regions for visible servers" run, max 10 per click, one at a time, 1.5 s apart, visible Stop). Sections 1 to 5 below are the original research (written 2026-12-15, when nothing called `gamejoin.roblox.com`); section 6 records what was built and the sources of the bundled city table.
 
 Tags: [OBS] observed by Roxtra's own tests, [SRC] read in the pinned reference clones (RoValra @284a706, RoGold 2.1.2), UNVERIFIED = not seen.
 
@@ -48,3 +48,26 @@ It is a POST that changes server-side state, which breaks the project rule again
 - **A (current): no region.** Zero account risk. Ping/fps/health hints only.
 - **B: opt-in per-server "Show region"** with a bundled, hand-built id/IP table, default OFF, one click = one join probe, cached. Needs the owner's explicit acceptance of section 3 and a signed-in test pass done by the owner.
 - **C: not recommended:** bulk or automatic probing like RoGold's 5-at-a-time loop, or any external geo service.
+
+## 6. What was built (2026-12-16) and the city table: sources
+Code: `src/shared/regions.ts` (table + lookup), `src/shared/servers.ts` (probe body, join-script parsing, answer book, batch picking), `src/content/servers.ts` (UI), setting `servers.region` (logged in only, default on, the button is the only trigger). Tests: `test/unit/servers.test.mjs`, `test/e2e-servers.mjs` (mock only for gamejoin; the live logged-out run proves the button stays hidden).
+
+Request (copied from RoGold's list probe, chunk-210.js ~8190): `POST https://gamejoin.roblox.com/v1/join-game-instance`, JSON `{placeId, gameId}` (no gameJoinAttemptId, as in that probe), cookie + CSRF via `api.ts`. Read: `status`, `message`, `queuePosition`, `joinScript.DataCenterId`, `joinScript.MachineAddress` (and `UdmuxEndpoints[0].Address` as a second address for the lookup). RoGold: status 22 = queued, 12 = private/reserved. The ticket and the address are never stored; the session cache holds only status, message, data-centre id, queue position and the resolved city.
+Rules enforced in code and tests: no request without a click; one request per server id per tab session (sessionStorage, survives a page reload; two clicks at once share one request); 429 or a network failure is not remembered (so the next click may retry after the cool-down), any answer Roblox itself gives is; 401/403 are not remembered; the run skips full servers (Roblox may queue the account for them) but a click on a full server's own button is allowed and shows the queue position; nothing is ever launched.
+
+### City table: sources (checked 2026-12-15 / 2026-12-16)
+Bundled table: **34 entries, all IPv4 /24 prefixes; 0 DataCenterId entries.** Anything else shows "Unknown (data centre <id>)".
+- **A (all 34 entries):** GoodNameOnly, "[Roblox Server Region] A list of Roblox IP ranges and its location ...", DevForum, posted 2024-07-30: https://devforum.roblox.com/t/roblox-server-region-a-list-of-roblox-ip-ranges-and-its-location-so-you-dont-need-to-use-outdatedbrokenexpensive-apis/3094401 (read through the forum JSON, `/t/3094401.json`). The author states he rounded each range to the nearest big city, that since late 2022 servers share a few IPs per region, that free geo-IP services therefore label many ranges wrongly, and that "Dallas" labels are not really Dallas. The UI tooltip says the city is approximate.
+- **B (corroboration, not used on its own):** TheShowCaseMaker / GoodNameOnly, "All ROBLOX server IPs and ranges", DevForum, 2022-05-23 (updated 2022-08-09): https://devforum.roblox.com/t/all-roblox-server-ips-and-ranges/1802411. Marked "comically outdated"; its geo-IP labels differ from A for nine ranges (128.116.21, .22, .30, .31, .32, .33, .48, .53, .55). A is the author's own updated version and explains the difference, so A wins; those nine entries are therefore the least certain. B agrees with A on 128.116.51 (Sydney) and 209.206.42/43 (San Jose).
+- **C (context only, no entries):** "All ROBLOX server locations", DevForum, 2022-04-13 (city list without ranges): https://devforum.roblox.com/t/all-roblox-server-locations/1753936; Roblox AS22697 announced prefixes (no locations): https://bgp.he.net/AS22697 ; CAIDA hostname geolocation for roblox.net (network hostnames, not game servers): https://www.caida.org/~mjl/rnc/geo/202402-geo/roblox.net.html.
+- **Left out on purpose:** 128.116.95.0/24 (A calls it Dallas, but A's own text says Dallas labels are unreliable).
+- **DataCenterId -> place:** searched 2026-12-15 (DevForum threads on server region, RoValra/RoGold references, general web). No public source ties Roblox's numeric DataCenterId to a place; RoValra and RoGold both fetch that table from their own backends (not allowed here). The table is empty until someone documents one here with a link.
+- Entries by place (A): Seattle 1, Los Angeles 3, Chicago 2, Atlanta 2, Miami 2, Ashburn 2, New York 1, London 2, Amsterdam 1, Paris 2, Frankfurt 3, Warsaw 2, Mumbai 1, Tokyo 2, Singapore 2, Sydney 1, Hong Kong 2 (A marks it "Decommissioned?"), San Jose 3 = 34.
+Not proven: whether Roblox's `MachineAddress` sits in these prefixes (A talks about server IP ranges; the community list was built from game and traceroute data); real signed-in behaviour of the request (mock only). If an address is outside the table the row says Unknown, which is the safe failure.
+
+## Live check 2026-12-16 [RUN] (owner's logged-in Chrome, owner-approved, 2 requests total, no game launched)
+`POST gamejoin.roblox.com/v1/join-game-instance` from a www.roblox.com page with the session cookie + CSRF:
+- body `{placeId, gameId}` (RoGold's exact body) -> HTTP 200, `status: 12`, `message: "Unable to join Game 311"`, `joinScript: null`, `queuePosition: 0`.
+- body `{placeId, gameId, isTeleport:false, gameJoinAttemptId:<uuid>}` -> same: status 12, no joinScript.
+Both on public, non-full Adopt Me servers. Top-level keys returned: jobId, status, statusData, joinScriptUrl, authenticationUrl, message, joinScript, joinTicket, queuePosition (+1 redacted).
+Conclusion: from a browser page, Roblox currently refuses to hand out the join script, so DataCenterId / MachineAddress are not obtainable this way (the browser no longer looks like a game client). RoGold's region feature is therefore also not working from the web today, or it needs something not visible in its code. Region by this route is NOT feasible; the feature must show Roblox's refusal message and stay hidden by default.

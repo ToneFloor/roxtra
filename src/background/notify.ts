@@ -7,24 +7,28 @@
 //  - Trades + items: one alarm ("rx-notify", every 5 minutes). Trades: one cheap count call per wake (two with the
 //    outbound count), the lists only when a count moved (or every 6th wake as a safety net). Items: ONE batched
 //    catalog-details call per 10 minutes for all watched items (at most 20).
+// Everything about people (baselines, the log, watch lists, trade state) is stored PER ROBLOX ACCOUNT: the keys carry the
+// signed-in user id (src/shared/userScope.ts), so switching accounts never mixes histories. The id comes from the same cached
+// users/authenticated lookup the playtime poll uses; with no known id nothing per-user is read or written.
 // MV3 workers sleep, so nothing is kept in memory: state lives in chrome.storage.local (rx.nt.*), the CSRF token and
 // user id in storage.session. State is saved BEFORE a notification is shown, so a worker that dies mid-way can miss
 // an event but can never show it twice. Clicking a notification only opens a normal roblox.com page; nothing joins a game.
 import { loadSettings, type Settings } from "../shared/settingsCore";
+import { G_FRIENDS, migrateGroup } from "../shared/userStores";
 import {
-  EMPTY_TRADES, ITEM_GAP, K_EXTRA, K_ISNAP, K_ITEMS, K_LOG, K_META, K_NAMES, K_PINS, K_PRES, K_SEEN, K_TRADES, TRADE_GAP,
-  appendLog, cleanWatches, clickUrl, dedupe, diffItem, diffPresence, diffTrades, friendNote, indexDetails, inQuietHours,
+  EMPTY_TRADES, ITEM_GAP, K_EXTRA, K_ISNAP, K_ITEMS, K_LOG, K_META, K_NAMES, K_PINS, K_PRES, K_SEEN, K_SEEN_I, K_SEEN_T, K_TRADES, TRADE_GAP,
+  migrateNotify, appendLog, cleanWatches, clickUrl, dedupe, diffItem, diffPresence, diffTrades, friendNote, indexDetails, inQuietHours,
   isDue, itemKey, itemNote, itemsBody, limitNotes, logRowsFor, mergeNames, needsReconcile, newTradeEvent, parseCount, parsePending,
   resolvedEvent, snapOf, tradeNote, watchList,
   type FriendEvent, type ItemEvent, type ItemSnap, type LogRow, type Names, type Note, type Pending, type PresSnap, type Seen, type TradeEvent, type TradeState,
 } from "../shared/notify";
-import { BACKOFF_MIN, HttpError, LOGGED_OUT_MIN, getJson } from "./rbx";
+import { K_LAST_USER, baseOf, lastUser, rememberUser, scopedKey, seenUsers } from "../shared/userScope";
+import { BACKOFF_MIN, HttpError, LOGGED_OUT_MIN, getJson, userId } from "./rbx";
 import { setPresenceHook, type PresenceHook } from "./playtime";
 
 const ALARM = "rx-notify";
 const SETTINGS_KEY = "roxtra.settings";
-const K_SEEN_T = K_SEEN + ".t";
-const K_SEEN_I = K_SEEN + ".i";
+const S_UID_KEY = "rx.pt.uid"; // storage.session key the id cache in ./rbx uses
 const TRADES = "https://trades.roblox.com/v1/trades";
 const CATALOG = "https://catalog.roblox.com/v1/catalog/items/details";
 const USERS = "https://users.roblox.com/v1/users";
@@ -37,6 +41,11 @@ export type NotifyDeps = { fetch?: typeof fetch; now?: number; online?: boolean 
 
 const get = async <T>(key: string, fallback: T): Promise<T> => ((await chrome.storage.local.get(key))[key] as T | undefined) ?? fallback;
 const set = (o: Record<string, unknown>) => chrome.storage.local.set(o);
+/** The account's own key for a base name. `uid` always comes from a real lookup (> 0), so this is never null in practice. */
+const sk = (base: string, uid: number): string => scopedKey(base, uid) ?? `${base}@0`;
+/** Read / write helpers for one account's values, addressed by BASE name. */
+const getU = <T>(base: string, uid: number, fallback: T): Promise<T> => get<T>(sk(base, uid), fallback);
+const setU = (uid: number, o: Record<string, unknown>) => set(Object.fromEntries(Object.entries(o).map(([b, v]) => [sk(b, uid), v])));
 
 /** Shown notifications. Logging happens elsewhere, so quiet hours or a missing permission only silence the pop-up. */
 async function show(notes: Note[], s: Settings, now: number): Promise<number> {
@@ -55,18 +64,21 @@ async function show(notes: Note[], s: Settings, now: number): Promise<number> {
 // ── Friends (rides on the playtime presence poll) ────────────────────────────
 const friendHook: PresenceHook = {
   keys: [K_PINS, K_EXTRA],
-  async ids(s) {
+  wants: (s) => s["notify.friends"] === true,
+  async ids(s, uid) {
     if (s["notify.friends"] !== true) return [];
-    const got = await chrome.storage.local.get([K_PINS, K_EXTRA]);
-    return watchList(got[K_EXTRA], got[K_PINS], s["notify.friendsPinned"] !== false);
+    await migrateNotify(chrome.storage.local, uid);
+    await migrateGroup(chrome.storage.local, G_FRIENDS, uid); // pins are per account too (the Friends / Home scripts write them)
+    const got = await chrome.storage.local.get([sk(K_PINS, uid), sk(K_EXTRA, uid)]);
+    return watchList(got[sk(K_EXTRA, uid)], got[sk(K_PINS, uid)], s["notify.friendsPinned"] !== false);
   },
-  async handle(json, now, s, ids, f) {
-    const got = await chrome.storage.local.get([K_PRES, K_SEEN, K_NAMES, K_LOG]);
-    const { next, events } = diffPresence((got[K_PRES] as PresSnap) ?? {}, json, ids, { online: s["notify.friendEvents"] === "both" });
-    await set({ [K_PRES]: next }); // baseline first: a crash below can drop an event but never repeat one
+  async handle(json, now, s, ids, f, uid) {
+    const got = await chrome.storage.local.get([sk(K_PRES, uid), sk(K_SEEN, uid), K_NAMES, sk(K_LOG, uid)]);
+    const { next, events } = diffPresence((got[sk(K_PRES, uid)] as PresSnap) ?? {}, json, ids, { online: s["notify.friendEvents"] === "both" });
+    await setU(uid, { [K_PRES]: next }); // baseline first: a crash below can drop an event but never repeat one
     if (!events.length) return;
-    const d = dedupe<FriendEvent>(events, (got[K_SEEN] as Seen) ?? {}, now);
-    await set({ [K_SEEN]: d.seen });
+    const d = dedupe<FriendEvent>(events, (got[sk(K_SEEN, uid)] as Seen) ?? {}, now);
+    await setU(uid, { [K_SEEN]: d.seen });
     if (!d.fresh.length) return;
 
     let names = (got[K_NAMES] as Names) ?? {};
@@ -75,15 +87,15 @@ const friendHook: PresenceHook = {
       try { names = mergeNames(names, await getJson(f, USERS, { method: "POST", body: JSON.stringify({ userIds: missing, excludeBannedUsers: false }) })); } catch { /* ids stay as "User 123" */ }
     }
     const rows: LogRow[] = logRowsFor(d.fresh, names, now);
-    await set({ [K_NAMES]: names, [K_LOG]: appendLog(got[K_LOG], rows, now) });
+    await set({ [K_NAMES]: names, [sk(K_LOG, uid)]: appendLog(got[sk(K_LOG, uid)], rows, now) });
     await show(d.fresh.map((e) => friendNote(e, names, now)), s, now);
   },
 };
 setPresenceHook(friendHook);
 
 // ── Trades ───────────────────────────────────────────────────────────────────
-async function tradesStep(f: typeof fetch, now: number, s: Settings): Promise<void> {
-  const st: TradeState = { ...EMPTY_TRADES, ...(await get<Partial<TradeState>>(K_TRADES, {})) };
+async function tradesStep(f: typeof fetch, now: number, s: Settings, uid: number): Promise<void> {
+  const st: TradeState = { ...EMPTY_TRADES, ...(await getU<Partial<TradeState>>(K_TRADES, uid, {})) };
   const inc = parseCount(await getJson(f, `${TRADES}/Inbound/count`, { method: "GET" }));
   if (inc === null) throw new HttpError(0);
   // Roblox has no Outbound count: GET /v1/trades/Outbound/count answers 400 "Invalid trade status type." (checked live
@@ -104,8 +116,8 @@ async function tradesStep(f: typeof fetch, now: number, s: Settings): Promise<vo
     if (ev) events.push(ev);
   }
   const carry = gone.slice(MAX_RESOLVE); // not looked at yet: stay pending and force another pass next wake
-  const d = dedupe<TradeEvent>(events, await get<Seen>(K_SEEN_T, {}), now);
-  await set({
+  const d = dedupe<TradeEvent>(events, await getU<Seen>(K_SEEN_T, uid, {}), now);
+  await setU(uid, {
     [K_TRADES]: { ready: true, inCount: carry.length ? -1 : inc, outCount: st.outCount, pending: [...current, ...carry].slice(0, 100), wake } satisfies TradeState,
     [K_SEEN_T]: d.seen,
   });
@@ -113,13 +125,13 @@ async function tradesStep(f: typeof fetch, now: number, s: Settings): Promise<vo
 }
 
 // ── Watched items ────────────────────────────────────────────────────────────
-async function itemsStep(f: typeof fetch, now: number, s: Settings): Promise<void> {
-  const watches = cleanWatches(await get<unknown>(K_ITEMS, []));
+async function itemsStep(f: typeof fetch, now: number, s: Settings, uid: number): Promise<void> {
+  const watches = cleanWatches(await getU<unknown>(K_ITEMS, uid, []));
   if (!watches.length) return;
   const json = await getJson(f, CATALOG, { method: "POST", body: JSON.stringify(itemsBody(watches)) });
   if (!Array.isArray((json as { data?: unknown })?.data)) throw new HttpError(0);
   const idx = indexDetails(json);
-  const prev = await get<Record<string, ItemSnap>>(K_ISNAP, {});
+  const prev = await getU<Record<string, ItemSnap>>(K_ISNAP, uid, {});
   const next: Record<string, ItemSnap> = {};
   const events: ItemEvent[] = [];
   for (const w of watches) {
@@ -129,8 +141,8 @@ async function itemsStep(f: typeof fetch, now: number, s: Settings): Promise<voi
     events.push(...diffItem(w, prev[k], cur));
     next[k] = cur;
   }
-  const d = dedupe<ItemEvent>(events, await get<Seen>(K_SEEN_I, {}), now);
-  await set({ [K_ISNAP]: next, [K_SEEN_I]: d.seen });
+  const d = dedupe<ItemEvent>(events, await getU<Seen>(K_SEEN_I, uid, {}), now);
+  await setU(uid, { [K_ISNAP]: next, [K_SEEN_I]: d.seen });
   await show(d.fresh.map((e) => itemNote(e, now)), s, now);
 }
 
@@ -154,15 +166,20 @@ async function notifyTick(deps: NotifyDeps): Promise<NotifyStatus> {
   if (meta.backoffUntil && now < meta.backoffUntil) return "backoff";
   const online = deps.online ?? (typeof navigator === "undefined" || navigator.onLine !== false);
   if (!online) return "offline";
+  const hint = await lastUser(chrome.storage.local); // who the last wake was for; the real id is looked up below
   const doTrades = trades && isDue(meta.lastTrades, now, TRADE_GAP);
-  const doItems = items && isDue(meta.lastItems, now, ITEM_GAP) && cleanWatches(await get<unknown>(K_ITEMS, [])).length > 0;
+  // an empty watch list needs no wake. With an unknown account that is found out after the id lookup (itemsStep returns early).
+  const doItems = items && isDue(meta.lastItems, now, ITEM_GAP) && (!hint || cleanWatches(await getU<unknown>(K_ITEMS, hint, [])).length > 0);
   if (!doTrades && !doItems) return "toosoon";
   const claimed: NotifyMeta = { ...meta, ...(doTrades ? { lastTrades: now } : {}), ...(doItems ? { lastItems: now } : {}) };
   await set({ [K_META]: claimed }); // claim these windows before any network call
 
   try {
-    if (doTrades) await tradesStep(f, now, s);
-    if (doItems) await itemsStep(f, now, s);
+    const uid = await userId(f, now); // cached 10 minutes; a 401 here is the "logged out" pause below
+    await rememberUser(chrome.storage.local, uid);
+    await migrateNotify(chrome.storage.local, uid, now);
+    if (doTrades) await tradesStep(f, now, s, uid);
+    if (doItems) await itemsStep(f, now, s, uid);
   } catch (e) {
     const err = e instanceof HttpError ? e : new HttpError(0);
     if (err.status === 401) {
@@ -178,15 +195,18 @@ async function notifyTick(deps: NotifyDeps): Promise<NotifyStatus> {
   return "ok";
 }
 
-/** A feature that is switched off forgets its baseline, so turning it on later starts fresh instead of announcing what happened while it was off. */
+/** A feature that is switched off forgets its baseline (for every account the worker has seen), so turning it on later starts fresh
+ *  instead of announcing what happened while it was off. */
 async function dropStale(s: Settings): Promise<void> {
   const dead: string[] = [];
   if (s["notify.friends"] !== true) dead.push(K_PRES);
   if (s["notify.trades"] !== true) dead.push(K_TRADES);
   if (s["notify.items"] !== true) dead.push(K_ISNAP);
   if (!dead.length) return;
-  const have = await chrome.storage.local.get(dead);
-  const present = dead.filter((k) => k in have);
+  const keys = (await seenUsers(chrome.storage.local)).flatMap((u) => dead.map((b) => sk(b, u)));
+  if (!keys.length) return;
+  const have = await chrome.storage.local.get(keys);
+  const present = keys.filter((k) => k in have);
   if (present.length) await chrome.storage.local.remove(present);
 }
 
@@ -195,7 +215,8 @@ export async function ensureNotifyAlarm(): Promise<void> {
   const s = await loadSettings();
   await dropStale(s);
   if (!chrome.alarms) return;
-  const on = s["notify.trades"] === true || (s["notify.items"] === true && cleanWatches(await get<unknown>(K_ITEMS, [])).length > 0);
+  const hint = await lastUser(chrome.storage.local); // no network here; an unknown account polls once to find out
+  const on = s["notify.trades"] === true || (s["notify.items"] === true && (!hint || cleanWatches(await getU<unknown>(K_ITEMS, hint, [])).length > 0));
   const has = await chrome.alarms.get(ALARM);
   if (on && !has) chrome.alarms.create(ALARM, { delayInMinutes: 1, periodInMinutes: 5 });
   else if (!on && has) await chrome.alarms.clear(ALARM);
@@ -203,7 +224,11 @@ export async function ensureNotifyAlarm(): Promise<void> {
 
 // Listeners are registered synchronously at top level so wake-ups are never missed.
 chrome.alarms?.onAlarm.addListener((a) => { if (a.name === ALARM) void runNotifyTick(); });
-chrome.storage.onChanged.addListener((c, area) => { if (area === "local" && (c[SETTINGS_KEY] || c[K_ITEMS])) void ensureNotifyAlarm(); });
+chrome.storage.onChanged.addListener((c, area) => {
+  if (area === "local" && (c[SETTINGS_KEY] || Object.keys(c).some((k) => baseOf(k) === K_ITEMS))) void ensureNotifyAlarm();
+  // the account switcher (or a 401) dropped the cached user id: forget the "last account" hint and re-evaluate for whoever is signed in now
+  if (area === "session" && c[S_UID_KEY] && c[S_UID_KEY].newValue === undefined) void chrome.storage.local.remove(K_LAST_USER).then(() => ensureNotifyAlarm());
+});
 chrome.runtime.onInstalled?.addListener(() => void ensureNotifyAlarm());
 chrome.runtime.onStartup?.addListener(() => void ensureNotifyAlarm());
 chrome.notifications?.onClicked?.addListener((id) => {

@@ -1,5 +1,6 @@
 // Adapted from RoValra (GPL-3.0) content/features/avatar/advanced/assetLogic.js (+ content/core/apis/avatar.js, features/avatar/bodyColors.js, features/games/actions/quickOutfits.js) @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-deferred/chunk-118.js (outfit-roller winner/lock/pool model, ~8190-8274). Only the per-slot roll logic below (rollSlots); rewritten onto Roxtra's own types.
+// Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-1.js (chunk-5: outfit rotator rules 201296-201584; GameOutfitAssignments 127046-127177; v4 avatar PATCH shape + layered meta 31192-31385, 32282-32578), src/main-deferred/chunk-97.js (emote slots 1-8 ~6525-6551, layered move ~6198-6248). Sections "Emote slots", "Layered clothing order", "Outfit rotator", "Outfit per game" below.
 // Pure logic for the "Roxtra avatar tools" panel on /my/avatar. No DOM, no network: unit tested in test/unit/avatareditor.test.mjs.
 // Endpoint shapes: Roblox's published avatar API docs (avatar v1/v2/v3 swagger on docsiteassets.roblox.com) and RoValra's production calls.
 // Every state-changing request the panel can send is built here and checked by assertAllowedStep() before it goes out.
@@ -330,8 +331,9 @@ const ALLOWED: [Step["method"], RegExp][] = [
   ["POST", /^https:\/\/avatar\.roblox\.com\/v1\/avatar\/set-player-avatar-type$/],
   ["POST", /^https:\/\/avatar\.roblox\.com\/v3\/outfits\/create$/],
   ["PATCH", /^https:\/\/avatar\.roblox\.com\/v3\/outfits\/[1-9]\d{0,15}$/],
+  ["PATCH", /^https:\/\/avatar\.roblox\.com\/v4\/avatar$/], // emote slots only (emoteStep): RoGold's UpdateEmotes call
 ];
-/** Throws unless the step is one of the six requests above. Called right before every write. */
+/** Throws unless the step is one of the seven requests above. Called right before every write. */
 export function assertAllowedStep(s: Step): Step {
   if (!ALLOWED.some(([m, re]) => m === s.method && re.test(s.url))) throw new Error(`blocked request: ${s.method} ${s.url}`);
   return s;
@@ -553,3 +555,213 @@ export function applyRoll(current: WAsset[], slots: RollSlot[], winners: WAsset[
   const slotTypes = new Set(slots.map((s) => s.typeId));
   return [...current.filter((a) => !slotTypes.has(a.assetType.id)), ...winners];
 }
+
+// ── Drag-to-add: would this item go into the plan? (used while an item is dragged over a drop zone) ──
+export type DropVerdict = { ok: true } | { ok: false; reason: string };
+/** Whether `item` can be added on top of the plan (worn list, minus `remove`, plus `planAdd`). Same rules as the "+ Wear plan" button. */
+export function dropVerdict(cur: WAsset[], planAdd: WAsset[], remove: Set<number>, item: WAsset, rules?: Rules | null, caps: Caps = DEFAULT_CAPS): DropVerdict {
+  const base = buildPlan(cur, planAdd.filter((a) => a.id !== item.id), remove, rules, caps).assets;
+  if (planAdd.some((a) => a.id === item.id)) return { ok: false, reason: `${item.name} is already in your plan` };
+  const r = addAsset(base, item, rules, caps);
+  return "error" in r ? { ok: false, reason: `${item.name}: ${addErrorText(r.error, caps)}` } : { ok: true };
+}
+
+// ── Emote slots (RoGold chunk-97 ~6525-6551: 8 slots, assigning replaces that slot; saved by its v4 PATCH, "UpdateEmotes") ──
+export const EMOTE_SLOTS = 8;
+export const EMOTE_ASSET_TYPE = 61; // "Emote Animation" in avatar-inventory (RoGold: ItemSubType EmoteAnimation)
+export type Emote = { assetId: number; name: string };
+/** Index 0 is slot 1. null = empty slot. */
+export type EmoteSlots = (Emote | null)[];
+export const emptyEmoteSlots = (): EmoteSlots => Array.from({ length: EMOTE_SLOTS }, () => null);
+export const validEmoteSlot = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= EMOTE_SLOTS;
+/** `emotes` from GET avatar v2 (`[{assetId, assetName, position}]`). Bad rows and duplicate positions are dropped, never thrown on. */
+export function emotesFromAvatar(raw: unknown): EmoteSlots {
+  const out = emptyEmoteSlots();
+  const rows = isObj(raw) && Array.isArray(raw.emotes) ? raw.emotes : [];
+  for (const r of rows) {
+    if (!isObj(r)) continue;
+    const id = posInt(r.assetId ?? r.id), pos = r.position;
+    if (!id || !validEmoteSlot(pos) || out[pos - 1]) continue;
+    out[pos - 1] = { assetId: id, name: typeof r.assetName === "string" && r.assetName ? r.assetName : typeof r.name === "string" && r.name ? r.name : `#${id}` };
+  }
+  return out;
+}
+/** Put `emote` in `slot` (1-8), or empty the slot with null. An emote already in another slot MOVES (never sits in two slots). Returns a new array. */
+export function setEmoteSlot(slots: EmoteSlots, slot: number, emote: Emote | null): EmoteSlots {
+  if (!validEmoteSlot(slot)) throw new Error(`bad emote slot: ${slot}`);
+  const next = slots.map((s, i) => (emote && s && s.assetId === emote.assetId && i !== slot - 1 ? null : s));
+  next[slot - 1] = emote ? { assetId: emote.assetId, name: emote.name } : null;
+  return next;
+}
+export type EmoteChange = { slot: number; from: Emote | null; to: Emote | null };
+export function diffEmotes(cur: EmoteSlots, next: EmoteSlots): EmoteChange[] {
+  const out: EmoteChange[] = [];
+  for (let i = 0; i < EMOTE_SLOTS; i++) if ((cur[i]?.assetId ?? 0) !== (next[i]?.assetId ?? 0)) out.push({ slot: i + 1, from: cur[i] ?? null, to: next[i] ?? null });
+  return out;
+}
+export const describeEmoteChanges = (ch: EmoteChange[]): string[] =>
+  ch.length ? ch.map((c) => `Slot ${c.slot}: ${c.from ? c.from.name : "empty"} to ${c.to ? c.to.name : "empty"}`) : ["Nothing would change."];
+/**
+ * The whole emote bar in ONE request: PATCH /v4/avatar with updateTypes ["UpdateEmotes"] and the filled slots (position + assetId).
+ * RoGold sends exactly this shape (main-1.js 32552-32576). Slots you leave empty are simply not listed, which empties them.
+ */
+export function emoteStep(slots: EmoteSlots): Step {
+  const emoteRequestModels = slots.flatMap((s, i) => (s ? [{ assetId: s.assetId, position: i + 1 }] : []));
+  return { label: `Set emote slots (${emoteRequestModels.length} filled)`, method: "PATCH", url: `${AV}/v4/avatar`, body: { updateTypes: ["UpdateEmotes"], avatarDefinition: { updateAvatarConfig: { emoteRequestModels } } } };
+}
+/** v4 PATCH answers {success, invalidAssets, validation:{invalidEmotes:[{assetId,position,error}]}}; RoGold only accepts success === true. */
+export function parseEmoteResult(res: unknown): { ok: boolean; invalid: number[] } {
+  const r = isObj(res) ? res : {};
+  const v = isObj(r.validation) ? r.validation : {};
+  const invalid = [...(Array.isArray(v.invalidEmotes) ? v.invalidEmotes : []), ...(Array.isArray(r.invalidAssets) ? r.invalidAssets : [])]
+    .map((x) => (isObj(x) ? x.assetId ?? x.id : null)).filter((n): n is number => typeof n === "number");
+  return { ok: r.success === true && invalid.length === 0, invalid };
+}
+
+// ── Layered clothing order (RoGold chunk-97 ~6198-6248 moves one step; meta shape main-1.js 31192-31228: order + puffiness + version) ──
+const orderOf = (a: WAsset): number => (typeof a.meta?.order === "number" ? a.meta.order : LAYER_ORDER[a.assetType.id] ?? 0);
+/** Layered items from the innermost layer (lowest meta.order) to the outermost; equal orders keep their list order. */
+export function layerSequence(assets: WAsset[]): WAsset[] {
+  return assets.map((a, i) => ({ a, i })).filter(({ a }) => isLayered(a.assetType.id)).sort((x, y) => orderOf(x.a) - orderOf(y.a) || x.i - y.i).map(({ a }) => a);
+}
+/** id -> order for every layered item, innermost first (what the plan remembers after a move). */
+export const layerOrders = (assets: WAsset[]): Map<number, number> => new Map(layerSequence(assets).map((a) => [a.id, orderOf(a)]));
+/** Layered items with these orders set (id -> order); every other item is returned untouched. */
+export function applyOrders(assets: WAsset[], orders: Map<number, number>): WAsset[] {
+  return assets.map((a) => (isLayered(a.assetType.id) && orders.has(a.id) ? { ...a, meta: { ...a.meta, order: orders.get(a.id) } } : a));
+}
+/**
+ * Move one layered item a step outward ("out" = drawn over the others, higher order) or inward. Returns the new list, or null at either end.
+ * The orders handed out stay strictly increasing along the new sequence (a tie between neighbours is broken, never kept), so the swap always takes effect.
+ */
+export function moveLayered(assets: WAsset[], id: number, dir: "out" | "in"): WAsset[] | null {
+  const seq = layerSequence(assets);
+  const j = seq.findIndex((a) => a.id === id);
+  const k = j + (dir === "out" ? 1 : -1);
+  if (j < 0 || k < 0 || k >= seq.length) return null;
+  const base = seq.map(orderOf);
+  const next = [...seq]; [next[j], next[k]] = [next[k], next[j]];
+  const orders = new Map<number, number>();
+  let prev = -Infinity;
+  next.forEach((a, i) => { const o = Math.max(base[i], prev + 1); orders.set(a.id, o); prev = o; });
+  return applyOrders(assets, orders);
+}
+/** Layered items carry the full meta Roblox expects with an order: {order, puffiness (kept, else 1), version (kept, else 1)}. */
+export function applyLayerMeta(assets: WAsset[]): WAsset[] {
+  return assets.map((a) => (!isLayered(a.assetType.id) ? a : { ...a, meta: { ...a.meta, order: orderOf(a), puffiness: typeof a.meta?.puffiness === "number" ? a.meta.puffiness : 1, version: typeof a.meta?.version === "number" ? a.meta.version : 1 } }));
+}
+/** One set-wearing-assets with the whole worn list and the layered items' meta.order (sent through wearingPayload: {version, order, puffiness}). */
+export const layerOrderStep = (assets: WAsset[]): Step => wearStep(applyLayerMeta(assets), `Set layer order (${layerSequence(assets).length} layered)`);
+
+// ── Outfit rotator (RoGold main-1.js 201296-201584 Sw/chunk-5; runner 143867-143923) ──
+export const ROTATOR_KEY = "roxtra.outfitRotator";
+export const ROTATION_INTERVALS = [5, 10, 15, 30, 60, 120, 180, 360, 720, 1440]; // minutes (RoGold `to`)
+export const DEFAULT_INTERVAL = 60, MAX_INTERVAL = 1440;
+export const MIN_ROTATION_OUTFITS = 2, MAX_ROTATION_OUTFITS = 100; // RoGold Hi / ro
+export const ROTATOR_MIN_DELAY_MS = 20_000, ROTATOR_JITTER_MS = 5_000; // RoGold Mw / Ow: never rotate the second a page opens, and spread tabs apart
+export const ROTATOR_CLAIM_WAIT_MS = 1_500; // RoGold X3: after claiming, wait, re-read, and only the tab whose claim survived wears
+export const ROTATOR_CLAIM_STALE_MS = 60_000; // RoGold eG: a claim older than this is a crashed tab and may be taken over
+export type RotatorState = {
+  enabled: boolean; userId: number; outfitIds: number[]; intervalMinutes: number;
+  lastRotatedAt: number; lastOutfitId: number | null; lastOutfitName: string | null; lastResult: "worn" | "failed" | null; claim: string | null;
+};
+export const DEFAULT_ROTATOR: RotatorState = { enabled: false, userId: 0, outfitIds: [], intervalMinutes: DEFAULT_INTERVAL, lastRotatedAt: 0, lastOutfitId: null, lastOutfitName: null, lastResult: null, claim: null };
+/** The smallest allowed interval that is at least `n`; junk falls back to an hour, anything above a day to a day. */
+export const clampInterval = (n: unknown): number => (typeof n !== "number" || !Number.isFinite(n) ? DEFAULT_INTERVAL : ROTATION_INTERVALS.find((v) => v >= n) ?? MAX_INTERVAL);
+export function normalizeRotator(raw: unknown): RotatorState {
+  if (!isObj(raw)) return { ...DEFAULT_ROTATOR, outfitIds: [] };
+  const ids = Array.isArray(raw.outfitIds) ? [...new Set(raw.outfitIds.map(posInt).filter((n): n is number => !!n))].slice(0, MAX_ROTATION_OUTFITS) : [];
+  return {
+    enabled: raw.enabled === true, userId: posInt(raw.userId) ?? 0, outfitIds: ids, intervalMinutes: clampInterval(raw.intervalMinutes),
+    lastRotatedAt: typeof raw.lastRotatedAt === "number" && Number.isFinite(raw.lastRotatedAt) ? raw.lastRotatedAt : 0,
+    lastOutfitId: posInt(raw.lastOutfitId), lastOutfitName: typeof raw.lastOutfitName === "string" ? raw.lastOutfitName : null,
+    lastResult: raw.lastResult === "worn" || raw.lastResult === "failed" ? raw.lastResult : null, claim: typeof raw.claim === "string" ? raw.claim : null,
+  };
+}
+/** Running = switched on, for a known user, with enough outfits. Anything else never wears. */
+export const isRotationActive = (s: RotatorState): boolean => s.enabled && s.userId > 0 && s.outfitIds.length >= MIN_ROTATION_OUTFITS;
+export const nextRotationAt = (s: RotatorState): number | null => (isRotationActive(s) ? s.lastRotatedAt + s.intervalMinutes * 60_000 : null);
+/** Round-robin: the outfit after the last one worn (the first when none was worn or it left the list). */
+export function pickNextOutfitId(s: RotatorState): number | null {
+  if (!s.outfitIds.length) return null;
+  const at = s.lastOutfitId === null ? -1 : s.outfitIds.indexOf(s.lastOutfitId);
+  return s.outfitIds[(at + 1) % s.outfitIds.length] ?? null;
+}
+/** Due when running, the interval has passed, and nobody else holds a fresh claim. */
+export function isRotationDue(s: RotatorState, now: number): boolean {
+  const at = nextRotationAt(s);
+  return at !== null && !(now < at) && (!s.claim || !(now - s.lastRotatedAt < ROTATOR_CLAIM_STALE_MS));
+}
+/** How long this tab should wait before checking again, or null when nothing is running (then no timer exists at all). */
+export function rotatorDelayMs(s: RotatorState, now: number, rand: number = Math.random()): number | null {
+  const at = nextRotationAt(s);
+  return at === null ? null : Math.min(Math.max(at - now, ROTATOR_MIN_DELAY_MS) + rand * ROTATOR_JITTER_MS, 2_147_483_647);
+}
+export const intervalLabel = (m: number): string => (m === 60 ? "every hour" : m === 1440 ? "every day" : m > 60 ? `every ${m / 60} hours` : `every ${m} minutes`);
+/** Pick or drop one outfit; switching off automatically when fewer than the minimum are left. Never more than the maximum. */
+export function toggleRotationOutfit(s: RotatorState, id: number): { outfitIds: number[]; enabled: boolean } {
+  const ids = s.outfitIds.includes(id) ? s.outfitIds.filter((x) => x !== id) : [...s.outfitIds, id].slice(0, MAX_ROTATION_OUTFITS);
+  return { outfitIds: ids, enabled: s.enabled && ids.length >= MIN_ROTATION_OUTFITS };
+}
+/** The plain-language confirm for Start: it names the interval, the outfits, the first change, and how to stop. */
+export function rotatorConfirmLines(intervalMinutes: number, names: string[], now: number): string[] {
+  const first = new Date(now + intervalMinutes * 60_000);
+  return [
+    `This will change your Roblox avatar ${intervalLabel(intervalMinutes)} (every ${intervalMinutes} minutes), wearing your chosen outfits one after another: ${names.join(", ")}.`,
+    `The first change is at ${first.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}. Nothing changes right now.`,
+    "It only runs while a Roblox tab is open and logged in as you. Stop it any time from the Outfit rotator tab or the badge on any Roblox page.",
+  ];
+}
+
+// ── Outfit per game (RoGold main-1.js 127046-127177 `GameOutfitAssignments`: placeId -> {default, R6, R15} -> outfit id) ──
+export const GAME_OUTFITS_KEY = "roxtra.gameOutfits";
+export type GameSlot = "default" | "R6" | "R15";
+export const GAME_SLOTS: GameSlot[] = ["default", "R6", "R15"];
+export type GameEntry = Partial<Record<GameSlot, number>>;
+export type GameOutfits = Record<string, GameEntry>;
+function normEntry(e: unknown): GameEntry {
+  const single = posInt(e);
+  if (single) return { default: single }; // the older "one outfit id per game" form
+  const out: GameEntry = {};
+  if (isObj(e)) for (const s of GAME_SLOTS) { const id = posInt(e[s]); if (id) out[s] = id; }
+  return out;
+}
+export function normalizeGameOutfits(raw: unknown): GameOutfits {
+  const out: GameOutfits = {};
+  if (isObj(raw)) for (const [k, v] of Object.entries(raw)) { const e = normEntry(v); if (/^[1-9]\d{0,15}$/.test(k) && Object.keys(e).length) out[k] = e; }
+  return out;
+}
+/** Set (or with undefined clear) one slot of one game. A game with no slots left is removed. Returns a new object. */
+export function setGameOutfit(map: GameOutfits, placeId: number, slot: GameSlot, outfitId: number | undefined): GameOutfits {
+  if (!Number.isSafeInteger(placeId) || placeId <= 0) throw new Error(`bad place id: ${placeId}`);
+  const entry = { ...normEntry(map[String(placeId)]) };
+  if (outfitId === undefined) delete entry[slot];
+  else if (!posInt(outfitId)) throw new Error(`bad outfit id: ${outfitId}`);
+  else entry[slot] = outfitId;
+  const out = { ...map };
+  if (Object.keys(entry).length) out[String(placeId)] = entry; else delete out[String(placeId)];
+  return out;
+}
+export type GameAvatarType = "R6" | "R15" | "PlayerChoice";
+/** The outfit for this game: R6/R15 games prefer their own slot and fall back to the default; player-choice or unknown uses the default. */
+export function resolveGameOutfit(entry: GameEntry | undefined, gameType: GameAvatarType | null): number | null {
+  if (!entry) return null;
+  return (gameType === "R6" || gameType === "R15" ? entry[gameType] : undefined) ?? entry.default ?? null;
+}
+/** A game link or a bare place id -> place id. Anything else (other sites, other paths, 0) -> null. */
+export function parsePlaceId(text: string): number | null {
+  const t = (text ?? "").trim();
+  const m = /^\d{1,15}$/.test(t) ? t : /^https?:\/\/(?:www\.)?roblox\.com\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?games\/(\d{1,15})(?:[/?#]|$)/i.exec(t)?.[1];
+  return m && Number(m) > 0 ? Number(m) : null;
+}
+export const placeIdFromPath = (pathname: string): number | null => { const m = /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?games\/(\d{1,15})(?:\/|$)/i.exec(pathname); return m && Number(m[1]) > 0 ? Number(m[1]) : null; };
+export const gameStartInfoUrl = (universeId: number): string => {
+  if (!Number.isSafeInteger(universeId) || universeId <= 0) throw new Error(`bad universe id: ${universeId}`);
+  return `${AV}/v1/game-start-info?universeId=${universeId}`;
+};
+/** avatar game-start-info: gameAvatarType "MorphToR6" | "MorphToR15" | anything else (player choice). null when unreadable. */
+export function parseGameStartType(raw: unknown): GameAvatarType | null {
+  if (!isObj(raw) || typeof raw.gameAvatarType !== "string") return null;
+  return raw.gameAvatarType === "MorphToR6" ? "R6" : raw.gameAvatarType === "MorphToR15" ? "R15" : "PlayerChoice";
+}
+export const outfitNameOf = (raw: unknown): string | null => (isObj(raw) && typeof raw.name === "string" && raw.name.trim() ? raw.name.trim() : null);

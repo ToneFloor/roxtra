@@ -169,4 +169,84 @@ assert.deepEqual(m.arrangePrivate([], { pinned: ["q"], hidden: ["z"] }), { shown
 const capped = Array.from({ length: m.PRIVATE_CAP + 20 }, (_, i) => "p" + i).reduce((st, id) => m.togglePin(st, id), { pinned: [], hidden: [] });
 assert.equal(capped.pinned.length, m.PRIVATE_CAP, "pin list is capped");
 
+// ── Show region: join-script parsing (shapes from RoGold's schema, main-1.js:56983-57052), lookup, caching, once-per-server ──
+assert.deepEqual(m.joinProbeBody(920587237, "abc"), { placeId: 920587237, gameId: "abc" }, "body is exactly placeId + gameId, as RoGold sends it");
+const ready = { jobId: "j", status: 2, message: "", joinScript: { DataCenterId: 17, MachineAddress: "128.116.115.40", UdmuxEndpoints: [{ Address: "128.116.5.9", Port: 1 }], ClientTicket: "SECRET", SessionId: "{}" }, queuePosition: 0 };
+const pi = m.parseJoinInfo(ready);
+assert.deepEqual([pi.status, pi.dataCenterId, pi.address, pi.udmuxAddress, pi.queuePosition], [2, 17, "128.116.115.40", "128.116.5.9", 0]);
+assert.deepEqual(m.parseJoinInfo({ ...ready, joinScript: JSON.stringify(ready.joinScript) }).dataCenterId, 17, "joinScript as a JSON string is read too");
+assert.deepEqual(m.parseJoinInfo({ status: 22, joinScript: null, queuePosition: 7, message: "queued" }), { status: 22, message: "queued", dataCenterId: null, address: null, udmuxAddress: null, queuePosition: 7 });
+for (const bad of [null, undefined, 5, "x", [], { joinScript: "{broken" }, { joinScript: { DataCenterId: "17", MachineAddress: "<script>", UdmuxEndpoints: "no" }, queuePosition: -3, status: "2" }]) {
+  const p = m.parseJoinInfo(bad);
+  assert.equal(p.dataCenterId, null); assert.equal(p.address, null); assert.equal(p.queuePosition, 0); assert.equal(p.status, null, "junk never throws and never becomes data");
+}
+const ans = m.answerFromJoin(pi);
+assert.equal(JSON.stringify(ans).includes("SECRET"), false, "the join ticket is never kept");
+assert.equal(JSON.stringify(ans).includes("128.116.115.40"), false, "the server address is not kept, only the city it resolved to");
+assert.equal(ans.place.city, "Seattle");
+let d = m.describeAnswer(ans);
+assert.equal(d.kind, "region"); assert.equal(d.text, "Seattle, United States"); assert.equal(d.flag, "\u{1F1FA}\u{1F1F8}");
+d = m.describeAnswer(m.answerFromJoin(m.parseJoinInfo({ status: 2, joinScript: { DataCenterId: 99, MachineAddress: "10.1.2.3" } })));
+assert.equal(d.text, "Unknown (data centre 99)", "an unmapped server is Unknown, never guessed"); assert.equal(d.flag, "");
+d = m.describeAnswer(m.answerFromJoin(m.parseJoinInfo({ status: 22, queuePosition: 4 })));
+assert.deepEqual([d.kind, d.queue], ["queue", 4]); assert.match(d.text, /position 4/);
+assert.equal(m.describeAnswer(m.answerFromJoin(m.parseJoinInfo({ status: 12, message: "Private" }))).kind, "private");
+assert.equal(m.describeAnswer(m.answerFromJoin(m.parseJoinInfo({ status: 6, message: "Game is full" }))).text, "Roblox says: Game is full", "other answers show what Roblox says");
+assert.match(m.describeAnswer(m.answerFromJoin(m.parseJoinInfo({}))).text, /no location/);
+assert.equal(m.joinErrorText(400, { errors: [{ message: "Bad thing" }] }), "Roblox says: Bad thing");
+assert.match(m.joinErrorText(401, undefined), /signed in/);
+
+// batch picking: skips full + answered + duplicates, honours the cap of 10
+const batchRows = [S("f", 35), S("a", 3), S("a", 3), S("b", 4), ...Array.from({ length: 20 }, (_, i) => S("r" + i, 5))];
+assert.deepEqual(m.pickRegionBatch(batchRows, (id) => id === "b"), ["a", "r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8"], "10 max, no full, no answered, no duplicate");
+assert.equal(m.pickRegionBatch(batchRows, () => false, 3).length, 3);
+assert.deepEqual(m.pickRegionBatch([S("f", 35)], () => false), []);
+
+// answer book: ONE request per server, concurrent clicks share it, 429 and network failures are not remembered, Roblox's own answers are
+const mem = () => { let o = {}; return { load: () => o, save: (x) => { o = JSON.parse(JSON.stringify(x)); } }; };
+{
+  const st = mem(); const book = new m.RegionBook(st); let calls = 0;
+  const ok = () => { calls++; return Promise.resolve(ready); };
+  const [r1, r2] = await Promise.all([book.ask("s1", ok), book.ask("s1", ok)]);
+  assert.equal(calls, 1, "two clicks at once = one request"); assert.equal(r1.ok && r2.ok, true);
+  const r3 = await book.ask("s1", ok); assert.equal(calls, 1, "answered server is never asked again"); assert.equal(r3.cached, true);
+  await book.ask("s2", ok); assert.equal(calls, 2);
+  const again = new m.RegionBook(st); // a reload of the page: same tab storage
+  assert.equal(again.has("s1"), true); await again.ask("s1", ok); assert.equal(calls, 2, "survives a reload through the store");
+  assert.equal(again.get("s1").place.city, "Seattle");
+  assert.equal(JSON.stringify(st.load()).includes("SECRET"), false);
+  // failures
+  const e429 = () => { calls++; return Promise.reject({ status: 429, retryAfter: 12 }); };
+  const x = await book.ask("s3", e429); assert.deepEqual([x.ok, x.reason, x.retryAfter], [false, "rate-limit", 12]); assert.equal(book.has("s3"), false, "a 429 is not remembered");
+  const n0 = calls; await book.ask("s3", e429); assert.equal(calls, n0 + 1, "after a 429 the next click may try again");
+  const net = await book.ask("s4", () => Promise.reject(new TypeError("Failed to fetch"))); assert.equal(net.reason, "failed"); assert.equal(book.has("s4"), false);
+  const auth = await book.ask("s5", () => Promise.reject({ status: 403 })); assert.equal(auth.ok, false); assert.equal(book.has("s5"), false, "401/403 are not remembered");
+  const bad = await book.ask("s6", () => Promise.reject({ status: 400, body: { errors: [{ message: "Nope" }] } }));
+  assert.equal(bad.ok, true); assert.equal(m.describeAnswer(bad.answer).text, "Roblox says: Nope"); assert.equal(book.has("s6"), true, "Roblox's own error answer is kept (once per server)");
+  const un = await book.ask("bad id!", ok); assert.equal(un.ok, false, "ids that are not server ids are never sent");
+  const cap = new m.RegionBook(null); for (let i = 0; i < m.REGION_STORE_CAP + 5; i++) await cap.ask("c" + i, () => Promise.resolve({})); assert.equal(cap.size, m.REGION_STORE_CAP, "book is capped");
+  assert.equal(new m.RegionBook({ load: () => { throw new Error("boom"); }, save() {} }).size, 0, "a broken store starts empty");
+}
+
+// ── regions.ts: bundled city table ──
+const rg = await import("data:text/javascript;base64," + Buffer.from((await esbuild.build({ entryPoints: ["src/shared/regions.ts"], bundle: true, format: "esm", write: false })).outputFiles[0].text).toString("base64"));
+const lk = (dc, ip) => rg.lookupRegion(dc, ip);
+assert.equal(lk(1, "128.116.115.200").label, "Seattle, United States");
+assert.equal(lk(1, "128.116.5.3").label, "Frankfurt, Germany");
+assert.equal(lk(1, "128.116.120.1").label, "Tokyo, Japan");
+assert.equal(lk(1, "209.206.43.9").label, "San Jose, United States");
+assert.equal(lk(1, "128.116.51.77").flag, "\u{1F1E6}\u{1F1FA}");
+assert.equal(lk(1, "128.116.115.200").known, true);
+assert.equal(lk(42, "128.116.200.1").label, "Unknown (data centre 42)", "unmapped prefix -> Unknown with the id");
+assert.equal(lk(42, "128.116.115.200.1").known, false, "not an IPv4 address");
+assert.equal(lk(42, "128.116.256.1").known, false);
+assert.equal(lk(null, null).label, "Unknown");
+assert.equal(lk(7, "128.116.95.1").known, false, "128.116.95 (Dallas) was deliberately left out");
+assert.equal(lk(5, undefined).label, "Unknown (data centre 5)");
+assert.equal(rg.DATACENTER_TABLE.size, 0, "no sourced DataCenterId mapping exists; the table stays empty until one is documented");
+assert.equal(rg.PREFIX_TABLE.size, 34, "table size is documented in docs/port/specs/server-region.md");
+for (const [k, pl] of rg.PREFIX_TABLE) { assert.match(k, /^(128\.116|209\.206)\.\d{1,3}$/); assert.ok(pl.city && pl.country && /^[A-Z]{2}$/.test(pl.cc)); }
+assert.equal(rg.flagEmoji("us"), "\u{1F1FA}\u{1F1F8}"); assert.equal(rg.flagEmoji("USA"), ""); assert.equal(rg.flagEmoji(""), "");
+assert.equal(rg.prefix24("128.116.9.255"), "128.116.9"); assert.equal(rg.prefix24("::1"), null); assert.equal(rg.prefix24(5), null);
+
 console.log("servers.test.mjs: ALL PASS");

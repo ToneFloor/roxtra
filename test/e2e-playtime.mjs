@@ -1,6 +1,7 @@
 // Headless e2e for playtime. MOCK ONLY for the tracker (mocked presence responses injected through the worker's
 // exported runTick); never polls Roblox for real (the profile has no Roblox session and tracking is switched off
-// before the first real alarm could fire). One live public game page is loaded for the chip.
+// before the first real alarm could fire). The game page for the chip is a mock too (playtime is per Roblox account, so the chip
+// needs a signed-in id, which the page's own user-data meta tag provides); the id lookups of the options pages are mocked.
 import { chromium } from "playwright";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
@@ -14,6 +15,12 @@ const keyOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDat
 try {
   let [sw] = ctx.serviceWorkers(); sw ??= await ctx.waitForEvent("serviceworker");
   const id = new URL(sw.url()).host;
+  // the account bar asks who is signed in (users/authenticated) and reads public names of other accounts: both mocked, nothing real
+  let authId = 42;
+  const cors = { "access-control-allow-origin": `chrome-extension://${id}`, "access-control-allow-credentials": "true" };
+  const PEOPLE = { 42: { name: "alice42", displayName: "Alice" }, 7: { name: "bob7", displayName: "Bob" } };
+  await ctx.route("https://users.roblox.com/v1/users/authenticated", (r) => (authId ? r.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify({ id: authId, ...PEOPLE[authId] }) }) : r.fulfill({ status: 401, contentType: "application/json", headers: cors, body: "{}" })));
+  await ctx.route(/^https:\/\/users\.roblox\.com\/v1\/users\/\d+$/, (r) => { const n = Number(r.request().url().split("/").pop()); r.fulfill({ status: PEOPLE[n] ? 200 : 404, contentType: "application/json", headers: cors, body: JSON.stringify({ id: n, ...(PEOPLE[n] ?? {}) }) }); });
   const manifest = JSON.parse(fs.readFileSync(path.join(EXT, "manifest.json"), "utf8"));
   check("manifest has alarms + presence/users host permissions", manifest.permissions.includes("alarms") && manifest.host_permissions.includes("https://presence.roblox.com/*") && manifest.host_permissions.includes("https://users.roblox.com/*"));
 
@@ -40,11 +47,12 @@ try {
     for (let i = 0; i < 3; i++) st.push(await self.__rxPlaytime.runTick({ fetch: f, now: t0 + i * 60_000 }));
     const all = await chrome.storage.local.get(null);
     const shard = Object.entries(all).find(([k]) => k.startsWith("rx.pt.m."));
-    return { st, calls: calls.length, shard, recent: all["rx.pt.recent"], real: calls.every((u) => /users|presence/.test(u)) };
+    return { st, calls: calls.length, shard, recent: all["rx.pt.recent@42"], keys: Object.keys(all).filter((k) => k.startsWith("rx.pt.")), real: calls.every((u) => /users|presence/.test(u)) };
   });
   const day = Object.keys(agg.shard[1])[0];
   check("3 mocked in-game ticks -> 3 minutes in the real chrome.storage", JSON.stringify(agg.st) === '["playing","playing","playing"]' && agg.shard[1][day]["99"] === 3, JSON.stringify(agg));
   check("one recent session of 3 min", agg.recent.length === 1 && agg.recent[0].n === 3);
+  check("the tracker stored the minutes under the signed-in account (user 42), not an unscoped key", agg.shard[0].endsWith("@42") && !agg.keys.some((k) => /^rx\.pt\.(recent|games|m\.[\d-]+)$/.test(k)), agg.keys.join());
   await sw.evaluate(() => chrome.storage.local.set({ "roxtra.settings": { "playtime.track": false } }));
   await new Promise((r) => setTimeout(r, 600));
   check("turning tracking off clears the alarm", (await alarmsNow()).length === 0);
@@ -62,15 +70,18 @@ try {
     for (const u of U) if (rnd() < 0.5) row[u] = Math.floor(5 + rnd() * (u === "383310974" ? 200 : 90));
     if (!Object.keys(row).length) continue;
     const t = Object.values(row).reduce((a, b) => a + b, 0);
-    (shards["rx.pt.m." + keyOf(d).slice(0, 7)] ??= {})[keyOf(d)] = row;
+    (shards["rx.pt.m." + keyOf(d).slice(0, 7) + "@42"] ??= {})[keyOf(d)] = row;
     sum365 += t; if (i < 30) sum30 += t; if (i < 7) sum7 += t; if (i === 0) todayMin += t;
   }
   const nowMs = Date.now();
   await sw.evaluate(async ({ shards, nowMs }) => {
     await chrome.storage.local.set({
       ...shards,
-      "rx.pt.recent": [{ u: "383310974", rp: 920587237, p: 920587237, s: nowMs - 3600_000, e: nowMs - 600_000, n: 50 }],
-      "rx.pt.games": { 383310974: { rp: 920587237, p: [920587237], t: nowMs }, 1111: { rp: 1, p: [1], t: nowMs }, 2222: { rp: 2, p: [2], t: nowMs }, 3333: { rp: 3, p: [3], t: nowMs } },
+      "rx.pt.recent@42": [{ u: "383310974", rp: 920587237, p: 920587237, s: nowMs - 3600_000, e: nowMs - 600_000, n: 50 }],
+      // a second saved account with different, smaller data (and a game user 42 never played)
+      [`rx.pt.m.${new Date(nowMs).getFullYear()}-${String(new Date(nowMs).getMonth() + 1).padStart(2, "0")}@7`]: { [new Date(nowMs).toLocaleDateString("sv")]: { 5555: 17 } },
+      "rx.pt.recent@7": [{ u: "5555", rp: 5, p: 5, s: nowMs - 7200_000, e: nowMs - 6000_000, n: 17 }, { u: "5555", rp: 5, p: 5, s: nowMs - 900_000, e: nowMs - 800_000, n: 2 }],
+      "rx.pt.games@42": { 383310974: { rp: 920587237, p: [920587237], t: nowMs }, 1111: { rp: 1, p: [1], t: nowMs }, 2222: { rp: 2, p: [2], t: nowMs }, 3333: { rp: 3, p: [3], t: nowMs } },
       "rx.pt.meta": { status: "idle", statusAt: nowMs },
     });
   }, { shards, nowMs });
@@ -106,6 +117,22 @@ try {
   check("status says tracking is off", (await pg.locator("#pt-status b").textContent()) === "Tracking is off");
   await pg.screenshot({ path: path.join(OUT, "playtime-page.png"), fullPage: true });
 
+  // ── whose data: the account bar and the switch scenario (two accounts, separate data) ──
+  check("account bar names the signed-in account and lists both accounts with data", (await pg.locator("#vu-select option").allTextContents()).join("|") === "Bob (@bob7)|Alice (@alice42) (signed in now)", (await pg.locator("#vu-select option").allTextContents()).join("|"));
+  check("it shows the signed-in account's data by default", (await pg.locator("#vu-select").inputValue()) === "42" && (await pg.locator("#vu-other").count()) === 0);
+  await pg.locator("#vu-select").selectOption("7"); await pg.waitForFunction(() => document.querySelector(".pt-stat b")?.textContent === "17m");
+  const stats7 = await pg.locator(".pt-stat b").allTextContents();
+  check("picking account 7 shows ONLY account 7's data (17 min today, nothing of account 42)", stats7[0] === "17m" && stats7[3] === "17m" && stats7[4] === "1", stats7.join());
+  check("account 7's recent sessions are its own (2)", (await pg.locator(".pt-rec").count()) === 2 && /Game 5555/.test(await pg.locator(".pt-rec").first().textContent()));
+  check("the page says it is not the signed-in account", (await pg.locator("#vu-other").count()) === 1);
+  await pg.screenshot({ path: path.join(OUT, "playtime-account-7.png"), fullPage: true });
+  await pg.locator("#vu-select").selectOption("42"); await pg.waitForFunction((t) => document.querySelector(".pt-stat b")?.textContent === t, fmt(todayMin));
+  check("switching back restores account 42's totals untouched", (await pg.locator(".pt-stat b").allTextContents())[3] === fmt(sum365));
+  // logged out: the bar says so, and the signed-in account's data is not shown as if it were someone else's
+  authId = null; const lo = await ctx.newPage(); await lo.goto(`chrome-extension://${id}/options/playtime.html`); await lo.waitForSelector("#vu-bar");
+  check("logged out: the bar explains nothing is recorded now", /Not signed in to Roblox/.test(await lo.locator(".vu-note").textContent()), await lo.locator(".vu-note").textContent());
+  await lo.close(); authId = 42;
+
   // toggle tracking from the page
   await pg.locator("#pt-toggle").click(); await pg.waitForTimeout(500);
   check("page toggle turns tracking on", (await pg.locator("#pt-status b").textContent()) === "Tracking is on" && (await alarmsNow()).length === 1);
@@ -121,6 +148,10 @@ try {
   const gp = await ctx.newPage(); const gerrs = [];
   gp.on("pageerror", (e) => { if (!/rbxcdn\.com/.test(e.stack ?? "")) gerrs.push(e.message); });
   await sw.evaluate(() => chrome.storage.local.set({ "roxtra.settings": { "playtime.chip": true } }));
+  // the chip needs a signed-in id, which a logged-out live page cannot give: the game page is a MOCK (synthetic html with the
+  // page's own user-data meta tag and the title row the chip attaches to), so nothing is requested from Roblox at all
+  let chipMode = "user42";
+  await ctx.route("https://www.roblox.com/games/920587237*", (r) => r.fulfill({ status: 200, contentType: "text/html", body: `<!doctype html><html><head><meta name="user-data" data-userid="${chipMode === "user7" ? 7 : chipMode === "user42" ? 42 : 0}"></head><body><div class="game-title-container"><div class="game-title-row"><h1>Game</h1></div></div><div id="game-detail-meta-data" data-universe-id="383310974"></div></body></html>` }));
   await gp.goto("https://www.roblox.com/games/920587237", { waitUntil: "domcontentloaded" });
   const chip = await gp.waitForSelector("#rx-playtime-chip", { timeout: 25000 }).catch(() => null);
   const adopt = Object.values(shards).flatMap((m) => Object.values(m)).reduce((a, r) => a + (r["383310974"] ?? 0), 0);
@@ -139,13 +170,26 @@ try {
     await gp.waitForTimeout(800);
     check("turning the chip off removes it live", (await gp.locator("#rx-playtime-chip").count()) === 0);
   }
+  // the same game page for account 7 (who never played it): no chip, and no total of account 42 leaks in
+  chipMode = "user7"; await sw.evaluate(() => chrome.storage.local.set({ "roxtra.settings": { "playtime.chip": true } }));
+  await gp.goto("https://www.roblox.com/games/920587237", { waitUntil: "domcontentloaded" }); await gp.waitForSelector(".game-title-row"); await gp.waitForTimeout(1500);
+  check("chip for another account: none (that account has no minutes in this game)", (await gp.locator("#rx-playtime-chip").count()) === 0);
   check("no page errors on the game page", gerrs.length === 0, gerrs.join("|"));
+
+  // deleting account 7's data must not touch account 42
+  pg.once("dialog", (d) => d.accept());
+  await pg.locator("#vu-select").selectOption("7"); await pg.waitForFunction(() => document.querySelector(".pt-stat b")?.textContent === "17m");
+  await pg.locator("#pt-delete").click(); await pg.waitForTimeout(700);
+  const afterDel7 = await sw.evaluate(async () => Object.keys(await chrome.storage.local.get(null)).filter((k) => k.startsWith("rx.pt.")).sort());
+  check("Delete (viewing account 7) removes only account 7's keys", !afterDel7.some((k) => k.endsWith("@7")) && afterDel7.filter((k) => k.endsWith("@42")).length >= 12 && afterDel7.includes("rx.pt.names"), afterDel7.join(","));
+  await pg.locator("#vu-select").selectOption("42"); await pg.waitForFunction((t) => document.querySelector(".pt-stat b")?.textContent === t, fmt(todayMin));
+
 
   // ── delete all ──
   pg.on("dialog", (d) => d.accept());
   await pg.locator("#pt-delete").click(); await pg.waitForTimeout(700);
   const left = await sw.evaluate(async () => Object.keys(await chrome.storage.local.get(null)).filter((k) => k.startsWith("rx.pt.")));
-  check("Delete all data removes every rx.pt.* key", left.length === 0, left.join(","));
+  check("Delete removes every rx.pt.* key of the viewed account (the shared game-name cache and tracker status stay)", left.every((k) => !k.endsWith("@42")), left.join(","));
   check("page shows empty state after delete", (await pg.locator(".pt-game").count()) === 0 && (await pg.locator(".pt-empty").count()) >= 1);
   check("settings survive Delete all", await sw.evaluate(async () => !!(await chrome.storage.local.get("roxtra.settings"))["roxtra.settings"]));
   check("no page errors on the Playtime page", errs.length === 0, errs.join("|"));

@@ -2,6 +2,7 @@
 // from this list, so adding a feature = adding an entry here + reading it in a script.
 
 import { streamerOptions } from "./streamerParts";
+import { FX, CURRENCY_NAMES } from "./robuxconv";
 
 export type Choice = { value: string; label: string };
 export type Opt = {
@@ -79,6 +80,15 @@ export const OPTIONS: Opt[] = [
   { id: "avatar.accessoryCap", parent: "avatar.tools", page: "/my/avatar", keywords: "many hats accessories limit max multiple", group: "Avatar", type: "range", default: 20, min: 1, max: 64, step: 1,
     label: "Accessory cap in the wear plan",
     desc: "How many accessories (and layered-clothing items) the wear plan will stack. Roblox's own editor stops at 10; Roblox's API has no fixed limit, so Roxtra lets you go higher and warns when you pass what the editor allows. The server still refuses anything it cannot actually wear. Needs the avatar tools." },
+  { id: "avatar.emotes", parent: "avatar.tools", risk: "acts-on-account", needs: "login", page: "/my/avatar", keywords: "emote slots dance wheel", group: "Avatar", type: "toggle", default: false,
+    label: "Emote slots in the avatar tools",
+    desc: "Adds an Emotes tab: your 8 emote slots, assign any emote you own (by button or drag) or clear a slot. Edits are a draft; one confirm lists the slot changes before the whole emote bar is sent. Needs the avatar tools." },
+  { id: "avatar.rotator", parent: "avatar.tools", risk: "acts-on-account", needs: "login", page: "/my/avatar", keywords: "outfit rotator switch change automatically timer cycle", group: "Avatar", type: "toggle", default: false,
+    label: "Outfit rotator",
+    desc: "Adds an Outfit rotator tab. Pick two or more outfits and how often; after you press Start and confirm, your avatar changes to the next outfit on that timer, only while a Roblox tab is open. A badge on every Roblox page shows it is running and has a Stop button. Nothing runs until you press Start. Needs the avatar tools." },
+  { id: "avatar.outfitPerGame", parent: "avatar.tools", risk: "acts-on-account", needs: "login", page: "/games", keywords: "outfit per game assign wear play switch clothes", group: "Avatar", type: "toggle", default: false,
+    label: "Outfit per game",
+    desc: "Adds a Game outfits tab to assign one of your outfits to a game. On that game's page, pressing Play first asks \"Wear this outfit for this game?\"; your avatar only changes if you say yes, and Play carries on either way. Needs the avatar tools." },
 
   // ── Games ───────────────────────────────────────────────
   { id: "servers.enabled", page: "/games", keywords: "server list browser ping lag region fps join", group: "Games", type: "toggle", default: true,
@@ -99,6 +109,9 @@ export const OPTIONS: Opt[] = [
   { id: "servers.private", parent: "servers.enabled", needs: "login", page: "/games", keywords: "vip private server", group: "Games", type: "toggle", default: true,
     label: "Private servers: pin and hide",
     desc: "Logged in only. A Private servers button in the server browser lists the private servers you can see on this game, with Pin (keeps it on top) and Hide. Stored on this device only; nothing changes on your Roblox account. Roblox's own private-server list is not altered." },
+  { id: "servers.region", parent: "servers.enabled", needs: "login", page: "/games", keywords: "region location datacenter city country queue", group: "Games", type: "toggle", default: false,
+    label: "Server region (Show region button)",
+    desc: "Off by default: as of 2026-12-16 Roblox refuses to share server locations with a web browser, so this usually shows Roblox's refusal. Logged in only. Adds a Show region button on each server row. Only when you click it, Roxtra sends Roblox the same join-info request the Play button starts with, to read which data centre the server is in; it never launches the game, asks at most once per server per tab session, and never runs by itself. The city comes from a small list bundled in Roxtra and may be approximate or Unknown. Full servers show their queue position if Roblox gives one." },
 
   { id: "playtime.track", risk: "background", needs: "login", keywords: "time played hours tracker stats", group: "Games", type: "toggle", default: false,
     label: "Track my playtime (local, background)",
@@ -279,6 +292,15 @@ export const OPTIONS: Opt[] = [
     label: "Spending panel on /transactions",
     desc: "A floating panel with spend totals, a per-day or per-month chart, date and search filters, top items, private-server subscriptions and CSV download. Loads 100 transactions when opened and more only when you click Load more. Read-only." },
 
+  { id: "money.mode", keywords: "robux real money dollars euro price cost devex worth currency convert", group: "Spending", type: "select", default: "off",
+    label: "Show what Robux are worth in real money (hover)",
+    desc: "Hover a Robux price on an item, bundle, game pass or catalog card, or your Robux balance, and a small tip shows what that many Robux are worth. Nothing on the page changes and nothing is looked up except, in DevEx mode while logged in, Roblox's current Developer Exchange rate (one request). Buy and Premium use fixed package-price rates; DevEx is what a creator is paid when cashing Robux out, not what a buyer pays. Off by default so pages stay quiet.",
+    choices: [{ value: "off", label: "Off" }, { value: "buy", label: "Cost to buy these Robux" }, { value: "premium", label: "Cost to buy with the Premium bonus" }, { value: "devex", label: "DevEx cash-out value (creators)" }] },
+  { id: "money.currency", parent: "money.mode", parentValue: ["buy", "premium", "devex"], keywords: "dollar euro pound yen peso", group: "Spending", type: "select", default: "USD",
+    label: "Currency for those prices",
+    desc: "Rates are in US dollars; other currencies use a fixed exchange table from September 2025 that does not update, so expect them to be off by a few percent or more.",
+    choices: Object.keys(FX).map((c) => ({ value: c, label: `${c} - ${CURRENCY_NAMES[c]}` })) },
+
   // ── Friends ─────────────────────────────────────────────
   { id: "friends.tools", needs: "login", page: "/friends", keywords: "requests sort pin", group: "Friends", type: "toggle", default: true,
     label: "Friend tools on the Friends page",
@@ -333,6 +355,15 @@ export const OPTIONS: Opt[] = [
   { id: "home.develop", page: "/home", group: "Home", type: "toggle", default: true,
     label: "Games you develop",
     desc: "A collapsed row of your own public experiences with icon and visits. Loads only when you open it." },
+  { id: "home.subplace", needs: "login", page: "/home", keywords: "subplace place presence friends", group: "Home", type: "toggle", default: true,
+    label: "Name the subplace a friend is in",
+    desc: "When a friend is in a subplace of an experience (not its main place), their Home tile and the who's-playing panel also show that place's name. One batched name lookup, only when a friend is in a subplace, cached for 10 minutes." },
+  { id: "home.continueAccurate", needs: "login", page: "/home", keywords: "continue recent played order", group: "Home", type: "toggle", default: true,
+    label: "Accurate Continue row",
+    desc: "Puts the Home Continue row in the order you last played, using Roblox's own recently-visited list (one request, made when the row scrolls into view). Roblox's tiles are only reordered; nothing is removed except what no longer fits the row." },
+  { id: "home.continuePrivate", needs: "login", page: "/home", keywords: "continue private test games", group: "Home", type: "toggle", default: true,
+    label: "Private games in Continue",
+    desc: "Adds private experiences you played in the last 30 days (such as your test games) to the Continue row. Found from the local Playtime log, so Playtime tracking must be on; one Roblox lookup, made when the row scrolls into view." },
   { id: "home.playtime", page: "/home", group: "Home", type: "toggle", default: true,
     label: "Playtime summary strip",
     desc: "Today, 7-day and 30-day play time and your top games, from the local Playtime log. Shown only after Playtime tracking (Games settings) has recorded something; the data never leaves this device." },

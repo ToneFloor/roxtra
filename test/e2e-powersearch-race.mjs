@@ -10,12 +10,12 @@ const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.t
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
 const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${x}`); };
 const CORS = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "content-type": "application/json" };
-const html = "<!doctype html><html><head></head><body><div id='right-navigation-header'><div class='navbar-search'><input id='navbar-search-input'></div></div><main style='height:1500px'>stub</main></body></html>";
+const html = "<!doctype html><html><head><meta name='user-data' data-userid='10'></head><body><div id='right-navigation-header'><div class='navbar-search'><input id='navbar-search-input'></div></div><main style='height:1500px'>stub</main></body></html>";
 const games = (tag) => ({ searchResults: [{ contentGroupType: "Game", contents: [1, 2, 3, 4].map((i) => ({ contentType: "Game", rootPlaceId: 100 + i, universeId: 200 + i, name: `${tag} ${i}`, playerCount: 5, totalUpVotes: 9, totalDownVotes: 1, creatorName: "c" })) }] });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 try {
   const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
-  await sw.evaluate(() => chrome.storage.local.set({ "roxtra.searchHistory": [{ q: "builderman", at: Date.now() }] }));
+  await sw.evaluate(() => chrome.storage.local.set({ "roxtra.searchHistory@10": [{ q: "builderman", at: Date.now() }] }));
   await ctx.route(/www\.roblox\.com\/charts/, (r) => r.fulfill({ status: 200, contentType: "text/html", body: html }));
   await ctx.route(/thumbnails\.roblox\.com/, (r) => r.fulfill({ status: 200, headers: CORS, body: '{"data":[]}' }));
   let delays = {}; const asked = [];

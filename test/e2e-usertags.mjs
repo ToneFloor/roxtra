@@ -4,6 +4,9 @@
 //   3991272 Pokediger1 verified + member of "Roblox Video Stars" (Video Star)       -> Video Star, Verified
 //   1 Roblox          verified, not staff, not star                                 -> Verified only
 // Also: category creation through the chip menu and persistence, and a settings toggle. Keep runs few: Roblox rate-limits.
+// Own categories are per Roblox account (roxtra.tags.cats@<viewer id>): logged out there is no "+ Category" button and nothing is saved.
+// For the logged-in half a stand-in <meta name="user-data" data-userid="10"> is added to the page (only while sessionStorage.rxTestUser is set);
+// that is the only thing that makes the extension see "account 10": the page itself stays a logged-out public page, and account 77 has its own data.
 import { chromium } from "playwright";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
@@ -13,6 +16,11 @@ const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.t
 const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${ok ? "" : x}`); };
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
 const setSettings = (patch) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, patch);
+await ctx.addInitScript(() => {
+  let id = null; try { id = sessionStorage.getItem("rxTestUser"); } catch { /* blocked */ }
+  if (id) document.addEventListener("DOMContentLoaded", () => { const m = document.createElement("meta"); m.setAttribute("name", "user-data"); m.dataset.userid = id; document.head.append(m); });
+});
+const getStore = (k) => sw.evaluate(async (key) => (await chrome.storage.local.get(key))[key] ?? null, k);
 const cacheOf = () => sw.evaluate(async () => (await chrome.storage.local.get("roxtra.tags.cache"))["roxtra.tags.cache"] ?? {});
 try {
   const page = await ctx.newPage(); const errs = [];
@@ -80,7 +88,15 @@ try {
   check("cached player: no tag requests beyond Roblox's own page calls", withTags.length === base.length, `base=${base.join(",")} with=${withTags.join(",")}`);
   const probe = await page.$("#rx-tags"); check("...and the chips still render from the cache", !!probe && (await chips()).includes("star"));
 
-  // 7. own category via the chip menu, persists across reload
+  // 7a. logged out: categories belong to an account, so there is no button and nothing is stored
+  check("logged out: no '+ Category' button", (await page.locator("#rx-tags .rx-utag-btn").count()) === 0);
+  check("logged out: no categories key at all", (await sw.evaluate(async () => Object.keys(await chrome.storage.local.get(null)).filter((k) => k.startsWith("roxtra.tags.cats")))).length === 0);
+
+  // 7. as account 10 (stand-in meta tag): own category via the chip menu, persists across reload; account 77's category is never shown
+  await sw.evaluate(async () => { await chrome.storage.local.set({ "roxtra.tags.cats@77": { defs: [{ id: "c77", name: "Secret77", color: "#ff0000" }], assign: { 3991272: ["c77"] } } }); });
+  await page.evaluate(() => sessionStorage.setItem("rxTestUser", "10"));
+  await visit(3991272); await settle(3);
+  check("account 10 does not see account 77's category on the same player", !(await chips()).some((c) => c.startsWith("cat:")) && !/Secret77/.test(await page.textContent("#rx-tags")), (await chips()).join());
   await page.click("#rx-tags .rx-utag-btn");
   await page.waitForSelector(".rx-utag-menu");
   await page.fill('.rx-utag-menu input[type="text"]', "Favourite creator");
@@ -92,6 +108,9 @@ try {
   check("category chip persists after reload", (await chips()).some((c) => c.startsWith("cat:")));
   await visit(26542); await settle(3);
   check("category is not on other players", !(await chips()).some((c) => c.startsWith("cat:")));
+  const mineCats = await getStore("roxtra.tags.cats@10"), theirCats = await getStore("roxtra.tags.cats@77"), stray = await getStore("roxtra.tags.cats");
+  check("saved under account 10's key; account 77's untouched; no unscoped key", mineCats?.defs?.length === 1 && mineCats.defs[0].name === "Favourite creator" && theirCats?.defs?.length === 1 && theirCats.defs[0].name === "Secret77" && stray === null, JSON.stringify([mineCats, theirCats, stray]));
+  await page.evaluate(() => sessionStorage.removeItem("rxTestUser"));
 
   // 8. per-kind toggle
   await setSettings({ "tags.staff": false });

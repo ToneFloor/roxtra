@@ -3,15 +3,19 @@
 // shows whatever events come out. Every function is a pure diff so it can be unit tested (test/unit/notify.test.mjs).
 //
 // Storage keys (all chrome.storage.local, prefix rx.nt. so "Delete all" on the Playtime page never touches them):
-//   rx.nt.pres    PresSnap       last seen presence per watched friend (baseline for diffs)
-//   rx.nt.log     LogRow[]       friend activity log (<= 500 rows, <= 30 days)
-//   rx.nt.seen    Seen           dedupe memory: event key -> time it was first raised
-//   rx.nt.names   Names          friend id -> display name / username (so a notification can say who)
-//   rx.nt.friends number[]       extra friends chosen on the Activity page (pins come from roxtra.friends.pins)
-//   rx.nt.trades  TradeState     pending trades we know about
-//   rx.nt.items   Watch[]        watched catalog items (<= 20)
-//   rx.nt.isnap   Record<key, ItemSnap>   last seen price snapshot per watched item
-//   rx.nt.meta    NotifyMeta     polling bookkeeping (nothing lives in service-worker memory)
+//   rx.nt.pres    PresSnap       last seen presence per watched friend (baseline for diffs)           PER ACCOUNT
+//   rx.nt.log     LogRow[]       friend activity log (<= 500 rows, <= 30 days)                          PER ACCOUNT
+//   rx.nt.seen(.t/.i) Seen       dedupe memory: event key -> time it was first raised                   PER ACCOUNT
+//   rx.nt.friends number[]       extra friends chosen on the Activity page (pins: roxtra.friends.pins@<id>, same account)  PER ACCOUNT
+//   rx.nt.trades  TradeState     pending trades we know about                                            PER ACCOUNT
+//   rx.nt.items   Watch[]        watched catalog items (<= 20)                                           PER ACCOUNT
+//   rx.nt.isnap   Record<key, ItemSnap>   last seen price snapshot per watched item                      PER ACCOUNT
+//   rx.nt.names   Names          friend id -> display name / username (public data, a cache)            GLOBAL
+//   rx.nt.meta    NotifyMeta     polling bookkeeping (nothing lives in service-worker memory)           GLOBAL
+// "PER ACCOUNT" keys really carry the Roblox user id ("rx.nt.log@42", src/shared/userScope.ts); the constants below are the BASE
+// names. Old unscoped keys are moved to the signed-in account once (migrateNotify). The pins key is still shared by all accounts
+// (it is written by the Friends and Home scripts) and is read here as is.
+import { migrateUnscoped, type Area } from "./userScope";
 
 export const K_PREFIX = "rx.nt.";
 export const K_PRES = "rx.nt.pres";
@@ -23,7 +27,14 @@ export const K_TRADES = "rx.nt.trades";
 export const K_ITEMS = "rx.nt.items";
 export const K_ISNAP = "rx.nt.isnap";
 export const K_META = "rx.nt.meta";
-/** Pinned friends are kept by the Friends tools (src/content/friends.ts and home.ts) under this key; we only read it. */
+export const K_SEEN_T = K_SEEN + ".t";
+export const K_SEEN_I = K_SEEN + ".i";
+/** Base keys that hold ONE account's notification state. */
+export const NT_USER_BASES = [K_PRES, K_LOG, K_SEEN, K_SEEN_T, K_SEEN_I, K_EXTRA, K_TRADES, K_ITEMS, K_ISNAP];
+export const NT_GROUP = "nt";
+/** Moves legacy unscoped notification keys to the signed-in account (once). Safe from the worker, a page and a content script. */
+export const migrateNotify = (area: Area, userId: unknown, now = Date.now()): Promise<boolean> => migrateUnscoped(area, NT_GROUP, userId, NT_USER_BASES, now);
+/** Pinned friends are kept by the Friends tools (src/content/friends.ts and home.ts) under this base key, per account (K_PINS@<user id>); we only read it. */
 export const K_PINS = "roxtra.friends.pins";
 
 export const MAX_WATCH_FRIENDS = 50;

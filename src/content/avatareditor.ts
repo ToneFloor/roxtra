@@ -1,5 +1,6 @@
 // Adapted from RoValra (GPL-3.0) content/features/avatar/{advancedTab,filters,bodyColors}.js and features/games/actions/quickOutfits.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-deferred/chunk-118.js (outfit-roller UI model: per-slot winner/lock/reroll, ~6952/8190-8274). Only the Roller tab here; it wears only through the existing whitelisted set-wearing-assets confirm.
+// Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-deferred/chunk-97.js (emote slot grid and layered move, ~6198-6551) and chunk-118.js (outfit rotator tab 10864-11767, outfit-per-game assignment list 11767-12166). The Emotes, Outfit rotator and Game outfits tabs here; drag-to-add is Roxtra's own.
 // "Roxtra avatar tools" panel on /my/avatar. Self-contained: it does not read or change Roblox's editor grid or its item cards
 // (Roblox Plus prices on those cards are another bundle, plus.ts). The only touch on the page is an optional click on the editor's own
 // "redraw avatar" button after a confirmed change, so the preview matches.
@@ -9,17 +10,21 @@
 // and every one goes through a confirm card that lists exactly what will change and which requests will be sent.
 import { loadSettings } from "../shared/settingsCore";
 import { h, injectStyle } from "../shared/dom";
-import { ApiError, getAuthedUserId, getCatalogDetails, getResaleData, rbx, thumb, type CatalogItem } from "../shared/api";
+import { getAuthedUserId, getCatalogDetails, getResaleData, rbx, thumb, type CatalogItem } from "../shared/api";
+import { errMsg, runSteps } from "../shared/avatarwear";
+import { readGameOutfits, readRotator, updateRotator, watchRotator, writeGameOutfits } from "../shared/avatarstore";
 import { AVATAR_CSS, groupAssets, itemTile } from "../shared/avatarView";
 import { classify } from "../shared/outfitMath";
 import { renderBody, definitionKey, plainNote, type RenderBody } from "../shared/avatar3d";
 import { mountLazy, asAvatar3dError, type ViewerHandle } from "../shared/view3dLoader";
 import {
-  AVATAR_URL, COLOR_KEYS, COLOR_LABEL, EDITABLE_SCALES, EDITOR_ACCESSORY_CAP, FALLBACK_SCALE_RULES, MAX_LAYERED, RULES_URL, SCALE_KEYS,
-  assertAllowedStep, assetIdsText, autoLoadAllowed, buildPlan, capsFrom, checkOutfitName, colorsStep, costOf, createOutfitStep, decodeLook, describeDiff,
-  diffLooks, encodeLook, errorText, filterItems, inventoryUrl, itemListText, limitedValue, lookFromAvatar, lookFromOutfit, lookToV2, nameOfHex,
-  outfitDetailsUrl, outfitsUrl, overwriteOutfitStep, parseColor, parseWearResult, rollSlots, applyRoll, scalesStep, typeChoices, typeStep, validateScales,
-  wearOutfitSteps, wearStep, type Caps, type Colors, type Cost, type Diff, type Look, type OwnedItem, type RollSlot, type Rules, type Scales, type Step, type WAsset,
+  AVATAR_URL, COLOR_KEYS, COLOR_LABEL, EDITABLE_SCALES, EDITOR_ACCESSORY_CAP, EMOTE_ASSET_TYPE, EMOTE_SLOTS, FALLBACK_SCALE_RULES, GAME_SLOTS, MAX_ROTATION_OUTFITS, MIN_ROTATION_OUTFITS, ROTATION_INTERVALS, RULES_URL, SCALE_KEYS,
+  applyLayerMeta, applyOrders, applyRoll, assetIdsText, autoLoadAllowed, buildPlan, capsFrom, checkOutfitName, colorsStep, costOf, createOutfitStep, decodeLook, describeDiff,
+  describeEmoteChanges, diffEmotes, diffLooks, dropVerdict, emoteStep, emotesFromAvatar, encodeLook, filterItems, intervalLabel, inventoryUrl, isRotationActive, itemListText, layerOrders, layerSequence,
+  limitedValue, lookFromAvatar, lookFromOutfit, lookToV2, moveLayered, nameOfHex, nextRotationAt, outfitDetailsUrl, outfitsUrl, overwriteOutfitStep, parseColor, parsePlaceId,
+  rollSlots, rotatorConfirmLines, scalesStep, setEmoteSlot, setGameOutfit, toggleRotationOutfit, typeChoices, typeStep, validateScales, wearOutfitSteps, wearStep,
+  type Caps, type Colors, type Cost, type Diff, type DropVerdict, type Emote, type EmoteSlots, type GameOutfits, type GameSlot, type Look, type OwnedItem, type RollSlot, type Rules, type RotatorState,
+  type Scales, type Step, type WAsset,
 } from "../shared/avatareditor";
 
 const CSS = `
@@ -80,6 +85,44 @@ const CSS = `
 #rx-av .rx-slider input[type=range]{flex:1;min-width:80px}
 #rx-av .rx-slider input[type=text]{width:66px;flex:none}
 #rx-av .rx-code{width:100%;font-family:ui-monospace,monospace;font-size:11px}
+#rx-av .rx-compact .rx-stage{height:200px}
+#rx-av .rx-dropstrip{position:relative;border:2px dashed var(--rx-line-strong);border-radius:var(--rx-r2);padding:8px 10px;margin:0 0 8px;background:var(--rx-surface-0);transition:border-color var(--rx-dur-2) var(--rx-ease),background-color var(--rx-dur-2) var(--rx-ease)}
+#rx-av .rx-dropstrip b{color:var(--rx-text-strong)}
+#rx-av .rx-grip{cursor:grab;flex:none;opacity:.55;padding:0 2px;letter-spacing:-2px;touch-action:none;font-weight:700}
+#rx-av .rx-draggable{cursor:grab;user-select:none;-webkit-user-select:none}
+#rx-av .rx-draggable.rx-dragging{opacity:.4}
+#rx-av.rx-dnd [data-drop]{border-color:var(--rx-emph)}
+#rx-av.rx-dnd .rx-stage-wrap[data-drop]{outline:2px dashed var(--rx-emph);outline-offset:-2px;border-radius:var(--rx-r2)}
+#rx-av [data-drop=ok]{background:var(--rx-pos-soft);border-color:var(--rx-pos);outline-color:var(--rx-pos)}
+#rx-av [data-drop=no]{background:var(--rx-neg-soft);border-color:var(--rx-neg);outline-color:var(--rx-neg)}
+#rx-av [data-drop][data-drop-msg]::after{content:attr(data-drop-msg);position:absolute;top:-10px;right:10px;max-width:70%;z-index:4;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px;font-weight:700;padding:3px 8px;border-radius:var(--rx-r1);background:var(--rx-surface-0);color:var(--rx-text-strong);border:1px solid var(--rx-line);pointer-events:none}
+#rx-av .rx-stage-wrap[data-drop][data-drop-msg]::after{top:auto;bottom:8px;right:auto;left:50%;transform:translateX(-50%)}
+#rx-av .rx-landed{animation:rx-av-land var(--rx-dur-3) var(--rx-ease)}
+#rx-av .rx-chip-new{animation:rx-av-land var(--rx-dur-3) var(--rx-ease)}
+.rx-ghost{position:fixed;left:0;top:0;z-index:2147483000;pointer-events:none;display:flex;gap:8px;align-items:center;max-width:280px;padding:6px 10px;border-radius:var(--rx-r2);background:var(--rx-surface-0);color:var(--rx-text-strong);border:1px solid var(--rx-emph);box-shadow:var(--rx-shadow-2);font:600 13px var(--rx-font);will-change:transform,opacity}
+.rx-ghost img{width:36px;height:36px;border-radius:var(--rx-r1);flex:none;background:var(--rx-surface-3)}
+.rx-ghost span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#rx-av .rx-emotes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:6px 0 10px}
+#rx-av .rx-slot{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 6px;border:2px solid var(--rx-line);border-radius:var(--rx-r2);background:var(--rx-surface-0);text-align:center;font-size:12px;min-width:0}
+#rx-av .rx-slot[aria-pressed=true]{border-color:var(--rx-emph)}
+#rx-av .rx-slot .rx-sn{font-weight:700;color:var(--rx-text-strong)}
+#rx-av .rx-slot img,#rx-av .rx-slot .rx-ph{width:56px;height:56px;border-radius:var(--rx-r1);background:var(--rx-surface-3)}
+#rx-av .rx-slot .rx-en{width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#rx-av .rx-slot .rx-btn{margin:0;padding:3px 8px;font-size:11px}
+#rx-av .rx-layer{display:flex;gap:8px;align-items:center;border-top:1px solid var(--rx-line);padding:4px 0}
+#rx-av .rx-layer .rx-btn{margin:0;padding:3px 9px}
+#rx-av .rx-rot-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin:6px 0}
+#rx-av .rx-rot-tile{cursor:pointer;display:flex;flex-direction:column;gap:4px;align-items:center;padding:6px;border:2px solid var(--rx-line);border-radius:var(--rx-r2);background:var(--rx-surface-0);color:inherit;font:inherit;font-size:12px;min-width:0}
+#rx-av .rx-rot-tile[aria-pressed=true]{border-color:var(--rx-emph);background:var(--rx-surface-2)}
+#rx-av .rx-rot-tile img,#rx-av .rx-rot-tile .rx-ph{width:64px;height:64px;border-radius:var(--rx-r1);background:var(--rx-surface-3)}
+#rx-av .rx-rot-tile .rx-on-name{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#rx-av .rx-rot-status{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 10px;border-radius:var(--rx-r2);background:var(--rx-surface-2);border:1px solid var(--rx-line);margin:6px 0}
+#rx-av .rx-rot-status[data-running=true]{border-color:var(--rx-pos);background:var(--rx-pos-soft)}
+#rx-av .rx-gamerow{display:grid;grid-template-columns:minmax(120px,1.2fr) repeat(3,minmax(90px,1fr)) auto;gap:6px;align-items:end;border-top:1px solid var(--rx-line);padding:8px 0}
+#rx-av .rx-gamerow label{display:flex;flex-direction:column;gap:2px;font-size:11px;opacity:.85}
+#rx-av .rx-gamerow .rx-gname{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#rx-av .rx-gamerow .rx-gname a{color:var(--rx-link)}
+@keyframes rx-av-land{0%{transform:scale(1)}40%{transform:scale(1.04)}100%{transform:scale(1)}}
 @keyframes rx-av-pulse{from{opacity:.45}to{opacity:1}}
 @keyframes rx-av-spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion: reduce){#rx-av .rx-stage-skel,#rx-av .rx-spin{animation:none}}
@@ -87,15 +130,15 @@ ${AVATAR_CSS}
 `;
 
 const R = (n: number) => `R$ ${Math.round(n).toLocaleString()}`;
-type Cfg = { wear: boolean; multi: boolean; save: boolean; body: boolean; studio3d: boolean; previewOnly: boolean };
+type Cfg = { wear: boolean; multi: boolean; save: boolean; body: boolean; studio3d: boolean; previewOnly: boolean; emotes: boolean; rotator: boolean; gameOutfits: boolean };
 type St = {
-  uid: number; rules: Rules | null; cur: Look | null; details: Map<number, CatalogItem>; rap: Map<number, number>; redraw: () => void;
-  cfg: Cfg; caps: Caps; plan: { add: Map<number, WAsset>; remove: Set<number> }; onPlan: () => void; refreshAll: () => Promise<void>; confirm: (c: ConfirmSpec) => void;
+  uid: number; rules: Rules | null; cur: Look | null; emotes: EmoteSlots | null; details: Map<number, CatalogItem>; rap: Map<number, number>; redraw: () => void;
+  cfg: Cfg; caps: Caps; plan: { add: Map<number, WAsset>; remove: Set<number>; orders: Map<number, number> }; onPlan: () => void; refreshAll: () => Promise<void>; confirm: (c: ConfirmSpec) => void;
 };
 const st = {
-  uid: 0, rules: null, cur: null, details: new Map(), rap: new Map(),
-  cfg: { wear: false, multi: false, save: false, body: false, studio3d: true, previewOnly: true }, caps: capsFrom(20),
-  plan: { add: new Map(), remove: new Set() }, onPlan: () => {}, refreshAll: async () => {}, confirm: () => {},
+  uid: 0, rules: null, cur: null, emotes: null, details: new Map(), rap: new Map(),
+  cfg: { wear: false, multi: false, save: false, body: false, studio3d: true, previewOnly: true, emotes: false, rotator: false, gameOutfits: false }, caps: capsFrom(20),
+  plan: { add: new Map(), remove: new Set(), orders: new Map() }, onPlan: () => {}, refreshAll: async () => {}, confirm: () => {},
   redraw: () => { document.querySelector<HTMLElement>(".redraw-avatar button")?.click(); },
 } as St;
 
@@ -128,8 +171,10 @@ async function addDetails(ids: number[]) {
   if (!need.length) return;
   for (const [id, d] of await getCatalogDetails(need)) st.details.set(id, d);
 }
+const clearPlan = () => { st.plan.add.clear(); st.plan.remove.clear(); st.plan.orders.clear(); };
 async function refreshAvatar(): Promise<Look> {
-  st.cur = lookFromAvatar(await rbx<unknown>(AVATAR_URL, { ttl: 0 }));
+  const raw = await rbx<unknown>(AVATAR_URL, { ttl: 0 });
+  st.cur = lookFromAvatar(raw); st.emotes = emotesFromAvatar(raw);
   await addDetails(st.cur.assets.map((a) => a.id));
   return st.cur;
 }
@@ -138,26 +183,9 @@ async function loadRap(assets: WAsset[]) {
   const ids = assets.filter((a) => { const r = st.details.get(a.id)?.itemRestrictions; return r?.some((x) => x === "Limited" || x === "LimitedUnique") && !st.rap.has(a.id); }).slice(0, 12).map((a) => a.id);
   await Promise.all(ids.map((id) => getResaleData(id).then((d) => { if (d.recentAveragePrice) st.rap.set(id, d.recentAveragePrice); }).catch(() => undefined)));
 }
-const errMsg = (e: unknown) => (e instanceof ApiError ? errorText(e.body, e.status === 429 ? "Rate limited by Roblox, try again in a minute." : e.message) : e instanceof Error ? e.message : String(e));
 
 // ── confirm card (the only way a state-changing request can leave this file) ─
 type ConfirmSpec = { title: string; lines: string[]; notes?: string[]; steps: Step[]; confirmLabel: string; nameOf?: (id: number) => string; after?: () => Promise<void> };
-async function runSteps(steps: Step[], nameOf: (id: number) => string): Promise<{ ok: boolean; report: { ok: boolean; text: string }[] }> {
-  const report: { ok: boolean; text: string }[] = [];
-  let ok = true;
-  for (const s of steps) {
-    assertAllowedStep(s);
-    try {
-      const res = await rbx<unknown>(s.url, { method: s.method, body: s.body, ttl: 0, retry429: false });
-      if (s.url.endsWith("/set-wearing-assets")) {
-        const w = parseWearResult(res);
-        if (!w.ok) { ok = false; report.push({ ok: false, text: `${s.label}: Roblox did not wear ${w.invalid.map(nameOf).join(", ") || "some items"} (not owned, off sale or not wearable).` }); continue; }
-      }
-      report.push({ ok: true, text: `${s.label}: done` });
-    } catch (e) { ok = false; report.push({ ok: false, text: `${s.label}: failed, ${errMsg(e)}` }); break; }
-  }
-  return { ok, report };
-}
 function buildConfirm(host: HTMLElement) {
   st.confirm = (c: ConfirmSpec) => {
     const yes = h("button", { class: "rx-btn rx-danger", "data-rx": "confirm-yes" }, c.confirmLabel);
@@ -196,6 +224,75 @@ function pic(kind: "assets" | "users/outfits", id: number): HTMLElement {
 }
 const typeLabel = (t: string | null) => t ?? "R6/R15 unknown";
 const diffLine = (d: Diff) => d.noop ? "same as your avatar now" : [d.added.length && `+${d.added.length} to put on`, d.removed.length && `-${d.removed.length} to take off`, d.type && `${d.type.from} to ${d.type.to}`, (d.colors.length || d.scales.length) && "body differs"].filter(Boolean).join(" · ");
+
+// ── drag and drop (pointer events; the buttons next to each row stay as the keyboard way to do the same thing) ──
+// A row becomes a drag source: press and move more than a few pixels and a ghost follows the pointer. Zones under the pointer light up green or
+// red (with the reason) while it is over them; releasing on a green zone lands the item with a short fly-in, anywhere else the ghost glides back.
+// Mouse and pen drag from anywhere on the row; touch drags only from the grip so the list still scrolls. Escape cancels.
+type Zone = { el: HTMLElement; verdict: () => DropVerdict; drop: () => void };
+const DRAG_START_PX = 6;
+function dragSource(row: HTMLElement, o: { label: string; img?: () => string | null; zones: () => Zone[]; onReject: (msg: string) => void }) {
+  row.classList.add("rx-draggable");
+  row.addEventListener("dragstart", (e) => e.preventDefault()); // the thumbnail <img> and links would start the browser's own drag (and cancel the pointer events)
+  row.addEventListener("pointerdown", (e: PointerEvent) => {
+    const t = e.target as HTMLElement;
+    if (e.button !== 0 || !e.isPrimary || t.closest("a,button,input,select,textarea")) return;
+    if (e.pointerType === "touch" && !t.closest(".rx-grip")) return;
+    const sx = e.clientX, sy = e.clientY, box = row.getBoundingClientRect();
+    const root = row.closest<HTMLElement>("#rx-av");
+    let ghost: HTMLElement | null = null, hot: Zone | null = null, hotV: DropVerdict | null = null, zones: Zone[] = [];
+    const at = (x: number, y: number, scale = 1) => { ghost!.style.transform = `translate(${x}px,${y}px) scale(${scale})`; };
+    const setHot = (z: Zone | null) => {
+      if (z === hot) return;
+      hot = z; hotV = z ? z.verdict() : null;
+      for (const q of zones) { if (q === z) { q.el.dataset.drop = hotV!.ok ? "ok" : "no"; q.el.dataset.dropMsg = hotV!.ok ? "Drop to add" : hotV!.reason; } else { q.el.dataset.drop = "idle"; delete q.el.dataset.dropMsg; } }
+    };
+    const begin = () => {
+      zones = o.zones();
+      const src = o.img?.();
+      ghost = h("div", { class: "rx-ghost", "data-rx": "drag-ghost" }, src ? h("img", { src, alt: "" }) : null, h("span", null, o.label)) as HTMLElement;
+      document.body.append(ghost);
+      root?.classList.add("rx-dnd"); row.classList.add("rx-dragging");
+      for (const z of zones) z.el.dataset.drop = "idle";
+    };
+    const hit = (x: number, y: number): Zone | null => zones.find((z) => { const r = z.el.getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; }) ?? null;
+    const move = (ev: PointerEvent) => {
+      if (!ghost) { if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < DRAG_START_PX) return; begin(); }
+      at(ev.clientX - (sx - box.left) + 8, ev.clientY - (sy - box.top) + 8);
+      setHot(hit(ev.clientX, ev.clientY));
+    };
+    const fly = (x: number, y: number, scale: number) => {
+      const g = ghost!;
+      g.style.transition = "transform var(--rx-dur-3) var(--rx-ease), opacity var(--rx-dur-3) var(--rx-ease)";
+      void g.offsetWidth;
+      at(x, y, scale); g.style.opacity = "0";
+      const ms = parseFloat(getComputedStyle(g).transitionDuration) * 1000 || 0; // 0 under prefers-reduced-motion
+      if (ms > 0) setTimeout(() => g.remove(), ms + 60); else g.remove();
+    };
+    const end = (ev: PointerEvent | null) => {
+      window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", cancel); window.removeEventListener("keydown", key, true);
+      if (!ghost) return; // never moved far enough: it was a plain click
+      const swallow = (c: Event) => { c.stopPropagation(); c.preventDefault(); };
+      window.addEventListener("click", swallow, { capture: true, once: true }); setTimeout(() => window.removeEventListener("click", swallow, true), 0);
+      const z = ev ? hot : null, v = z ? hotV : null;
+      root?.classList.remove("rx-dnd"); row.classList.remove("rx-dragging");
+      for (const q of zones) { delete q.el.dataset.drop; delete q.el.dataset.dropMsg; }
+      if (z && v?.ok) {
+        const r = z.el.getBoundingClientRect(), g = ghost.getBoundingClientRect();
+        fly(r.left + r.width / 2 - g.width * 0.15, r.top + r.height / 2 - g.height * 0.15, 0.3);
+        z.drop();
+        z.el.classList.add("rx-landed"); setTimeout(() => z.el.classList.remove("rx-landed"), 400);
+      } else {
+        if (z && v && !v.ok) o.onReject(v.reason);
+        fly(box.left, box.top, 1);
+      }
+    };
+    const up = (ev: PointerEvent) => end(ev);
+    const cancel = () => end(null);
+    const key = (ev: KeyboardEvent) => { if (ev.key === "Escape") { ev.stopPropagation(); end(null); } };
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", cancel); window.addEventListener("keydown", key, true);
+  });
+}
 
 // ── live 3D preview ──────────────────────────────────────────────────────────
 // Shows a Look in 3D via the shared viewer (POST /v1/avatar/render → CDN model). Updates are DEBOUNCED and DEDUPED by the
@@ -278,7 +375,7 @@ function summaryPane(): { el: HTMLElement; render: () => void; destroy: () => vo
     if (imported) {
       const back = h("button", { class: "rx-btn rx-sec", "data-rx": "lookcode-back", onclick: () => { imported = null; render(); } }, "Show my avatar");
       const load = st.cfg.multi ? h("button", { class: "rx-btn", "data-rx": "lookcode-load", onclick: () => {
-        st.plan.add.clear(); st.plan.remove.clear();
+        clearPlan();
         for (const a of cur.assets) if (!imported!.assets.some((x) => x.id === a.id)) st.plan.remove.add(a.id);
         for (const a of imported!.assets) if (!cur.assets.some((x) => x.id === a.id)) st.plan.add.set(a.id, a);
         imported = null; st.onPlan(); render();
@@ -426,7 +523,7 @@ function outfitsPane(): { el: HTMLElement; render: () => void; reload: () => voi
 
 // ── 3. owned items search ────────────────────────────────────────────────────
 type CatState = { token: string | null; pages: number; autoPages: number; loading: boolean; done: boolean };
-function itemsPane(): { el: HTMLElement; render: () => void } {
+function itemsPane(): { el: HTMLElement; render: () => void; destroy: () => void } {
   const items: OwnedItem[] = [];
   const cats = new Map<number, CatState>();
   const el = h("div", { "data-pane": "items" });
@@ -439,7 +536,29 @@ function itemsPane(): { el: HTMLElement; render: () => void } {
   const tray = h("div", { class: "rx-tray", "data-rx": "recent-tray" });
   let rulesDone = false;
 
-  const addToPlan = (i: OwnedItem) => { st.plan.add.set(i.id, { id: i.id, name: i.name, assetType: { id: i.typeId, name: i.typeName } }); st.plan.remove.delete(i.id); pushRecent(i); st.onPlan(); draw(); };
+  // drag-to-add: the 3D preview and the plan strip are the drop zones (only with the wear plan on); the "+ Wear plan" button does the same by keyboard
+  const pv = st.cfg.multi && st.cfg.studio3d ? preview3d() : null;
+  pv?.el.classList.add("rx-compact");
+  const strip = st.cfg.multi ? h("div", { class: "rx-dropstrip", "data-rx": "plan-strip" }) : null;
+  const dropStatus = h("div", { class: "rx-hint", role: "status", "aria-live": "polite", "data-rx": "drop-status" });
+  let justAdded = 0;
+  const asW = (i: OwnedItem): WAsset => ({ id: i.id, name: i.name, assetType: { id: i.typeId, name: i.typeName } });
+  const verdictFor = (i: OwnedItem): DropVerdict => (st.cur ? dropVerdict(st.cur.assets, [...st.plan.add.values()], st.plan.remove, asW(i), st.rules, st.caps) : { ok: false, reason: "Your avatar is still loading" });
+  const zonesFor = (i: OwnedItem): Zone[] => [...(pv ? [pv.el] : []), ...(strip ? [strip] : [])].map((zel) => ({ el: zel, verdict: () => verdictFor(i), drop: () => { dropStatus.textContent = ""; addToPlan(i); } }));
+  const drawStrip = () => {
+    if (!strip) return;
+    const adds = [...st.plan.add.values()];
+    strip.replaceChildren(h("b", null, "Wear plan"), ` ${adds.length || st.plan.remove.size ? `(${adds.length} to put on, ${st.plan.remove.size} to take off) ` : "is empty "}`,
+      h("span", { class: "rx-hint" }, "Drag an owned item onto the 3D preview or here, or press + Wear plan. Review and apply on the Wear plan tab."),
+      ...(adds.length ? [h("div", { class: "rx-chips" }, adds.map((a) => h("span", { class: `rx-chip${a.id === justAdded ? " rx-chip-new" : ""}`, "data-rx": "plan-chip", "data-asset": String(a.id) }, a.name)))] : []));
+    justAdded = 0;
+  };
+  const paintPlan = () => {
+    if (!pv || !st.cur) return;
+    pv.update({ ...st.cur, assets: applyOrders(buildPlan(st.cur.assets, [...st.plan.add.values()], st.plan.remove, st.rules, st.caps).assets, st.plan.orders) });
+  };
+
+  const addToPlan = (i: OwnedItem) => { st.plan.add.set(i.id, asW(i)); st.plan.remove.delete(i.id); pushRecent(i); justAdded = i.id; st.onPlan(); draw(); };
   const drawTray = () => {
     tray.replaceChildren();
     if (!st.cfg.multi || !recent.length) { tray.style.display = "none"; return; }
@@ -500,8 +619,13 @@ function itemsPane(): { el: HTMLElement; render: () => void } {
       const added = st.plan.add.has(i.id) || st.cur?.assets.some((a) => a.id === i.id && !st.plan.remove.has(a.id));
       btns.push(h("button", { class: "rx-btn rx-sec", "data-rx": "plan-add", ...(added ? { disabled: true } : {}), onclick: () => addToPlan(i) }, added ? "In plan" : "+ Wear plan"));
     }
-    return h("div", { class: "rx-item", "data-item": String(i.id) }, pic("assets", i.id),
+    const rowEl = h("div", { class: "rx-item", "data-item": String(i.id) }, pic("assets", i.id),
       h("div", { class: "rx-meta" }, h("a", { href: `https://www.roblox.com/catalog/${i.id}`, target: "_blank", rel: "noopener" }, i.name), h("div", { class: "rx-hint" }, [i.typeName, i.creator && `by ${i.creator}`, p].filter(Boolean).join(" · "))), ...btns);
+    if (st.cfg.multi && !(st.plan.add.has(i.id) || st.cur?.assets.some((a) => a.id === i.id && !st.plan.remove.has(a.id)))) {
+      rowEl.prepend(h("span", { class: "rx-grip", "aria-hidden": "true", title: "Drag onto the 3D preview or the wear plan" }, "\u22EE\u22EE"));
+      dragSource(rowEl, { label: i.name, img: () => rowEl.querySelector("img")?.getAttribute("src") ?? null, zones: () => zonesFor(i), onReject: (m) => { dropStatus.textContent = m; dropStatus.className = "rx-err"; } });
+    }
+    return rowEl;
   };
   function draw() {
     const f = { q: q.value, typeId: Number(tf.value) || 0, creator: cr.value };
@@ -513,14 +637,14 @@ function itemsPane(): { el: HTMLElement; render: () => void } {
     const c = f.typeId ? cats.get(f.typeId) : undefined;
     more.style.display = c && c.token ? "" : "none";
     if (!f.typeId && [...cats.values()].some((x) => x.token)) note.textContent += " · choose one category in the filter to load more of it";
-    drawTray();
+    drawTray(); drawStrip();
   }
   sel.onchange = () => { const id = Number(sel.value); sel.value = ""; if (id) { loadPage(id, true).then(() => { tf.value = String(id); draw(); }); } };
   more.onclick = () => { const id = Number(tf.value); if (id) loadPage(id, false); };
   q.oninput = draw; cr.oninput = draw; tf.onchange = draw;
-  el.append(h("div", { class: "rx-row" }, sel, tf), h("div", { class: "rx-row" }, q, cr), tray, note, list, h("div", { class: "rx-more" }, more));
+  el.append(...(pv ? [pv.el] : []), ...(strip ? [strip, dropStatus] : []), h("div", { class: "rx-row" }, sel, tf), h("div", { class: "rx-row" }, q, cr), tray, note, list, h("div", { class: "rx-more" }, more));
   fillSelects(); refreshTypeFilter(); draw();
-  return { el, render: () => { if (!rulesDone) { rulesDone = true; ensureRules().then(() => { fillSelects(); draw(); }); } else draw(); } };
+  return { el, destroy: () => pv?.destroy(), render: () => { paintPlan(); if (!rulesDone) { rulesDone = true; ensureRules().then(() => { fillSelects(); draw(); }); } else draw(); } };
 }
 
 // ── 4a. multi-equip plan (the headline: equip MANY accessories at once) ──────
@@ -533,7 +657,8 @@ function planPane(): { el: HTMLElement; render: () => void; destroy: () => void 
     if (!cur) { el.replaceChildren(h("div", { class: "rx-hint" }, "Loading your avatar…")); return; }
     const adds = [...st.plan.add.values()];
     const plan = buildPlan(cur.assets, adds, st.plan.remove, st.rules, st.caps);
-    const dirty = st.plan.add.size > 0 || st.plan.remove.size > 0;
+    const ordered = applyOrders(plan.assets, st.plan.orders); // the plan with any layer-order moves applied
+    const dirty = st.plan.add.size > 0 || st.plan.remove.size > 0 || st.plan.orders.size > 0;
     const acc = plan.limits.accessories, lay = plan.limits.layered;
     const parts: Node[] = [];
     if (pv) parts.push(pv.el);
@@ -555,22 +680,35 @@ function planPane(): { el: HTMLElement; render: () => void; destroy: () => void 
     if (!adds.length) parts.push(h("div", { class: "rx-hint" }, "Nothing yet. Add items from the Owned items tab with + Wear plan, or load a look code / outfit."));
     parts.push(...adds.map((a) => h("div", { class: "rx-row", "data-rx": "plan-add-row" }, `${a.name} `, h("span", { class: "rx-hint" }, a.assetType.name),
       h("button", { class: "rx-btn rx-sec", onclick: () => { st.plan.add.delete(a.id); st.onPlan(); } }, "Remove"))));
+    // Layered clothing order: outermost first, one step at a time (RoGold's move up/down). Sent as meta.order in the same set-wearing-assets.
+    const layers = layerSequence(ordered).reverse();
+    if (layers.length >= 2) {
+      parts.push(h("h4", null, `Layered clothing order (${layers.length})`), h("div", { class: "rx-hint" }, "Top is the outermost layer, drawn over the ones below it. Moves are part of the plan: nothing is sent until you review and apply."));
+      layers.forEach((a, i) => {
+        const move = (dir: "out" | "in") => { const moved = moveLayered(ordered, a.id, dir); if (!moved) return; st.plan.orders.clear(); for (const [id, o] of layerOrders(moved)) st.plan.orders.set(id, o); st.onPlan(); };
+        parts.push(h("div", { class: "rx-layer", "data-rx": "layer-row", "data-asset": String(a.id) }, h("span", { class: "rx-hint" }, `#${layers.length - i}`), h("span", { style: { flex: "1", minWidth: "0" } }, `${a.name} `, h("span", { class: "rx-hint" }, a.assetType.name)),
+          h("button", { class: "rx-btn rx-sec", "data-rx": "layer-out", "aria-label": `Move ${a.name} outward`, ...(i === 0 ? { disabled: true } : {}), onclick: () => move("out") }, "Outward"),
+          h("button", { class: "rx-btn rx-sec", "data-rx": "layer-in", "aria-label": `Move ${a.name} inward`, ...(i === layers.length - 1 ? { disabled: true } : {}), onclick: () => move("in") }, "Inward")));
+      });
+    }
     const review = h("button", { class: "rx-btn", "data-rx": "plan-review", ...(dirty ? {} : { disabled: true }) }, "Review and apply…");
     review.onclick = async () => {
       const fresh = await refreshAvatar();
       const p2 = buildPlan(fresh.assets, [...st.plan.add.values()], st.plan.remove, st.rules, st.caps);
-      const d = diffLooks(fresh, { ...fresh, assets: p2.assets });
-      const step = wearStep(p2.assets, `Set worn items (${p2.assets.length})`);
-      st.confirm({ title: "Wear this exact set of items", lines: [...describeDiff(d), `After this you wear ${p2.assets.length} items: accessories ${p2.limits.accessories}/${capA()}, layered clothing ${p2.limits.layered}/${capL()}.`,
+      const fin = applyOrders(p2.assets, st.plan.orders);
+      const reordered = st.plan.orders.size > 0 && layerSequence(fin).length >= 2;
+      const d = diffLooks(fresh, { ...fresh, assets: fin });
+      const step = wearStep(reordered ? applyLayerMeta(fin) : fin, `Set worn items (${fin.length})${reordered ? " with layer order" : ""}`);
+      st.confirm({ title: "Wear this exact set of items", lines: [...describeDiff(d), ...(reordered ? [`Layer order, innermost to outermost: ${layerSequence(fin).map((a) => a.name).join(" > ")}`] : []), `After this you wear ${p2.assets.length} items: accessories ${p2.limits.accessories}/${capA()}, layered clothing ${p2.limits.layered}/${capL()}.`,
         ...(p2.limits.accessories > EDITOR_ACCESSORY_CAP ? [`This is more accessories (${p2.limits.accessories}) than Roblox's own editor allows (${EDITOR_ACCESSORY_CAP}).`] : []),
         ...p2.beyondEditor.map((b) => `More ${b.name} than the editor allows (${b.count}, editor ${b.max}): only the API accepts this.`), ...p2.errors.map((e) => `Not added: ${e}`)],
         steps: [step], confirmLabel: `Wear these ${p2.assets.length} items`, notes: ["Roblox replaces the whole worn list with this one. Items you do not own are refused and listed in the result."],
         nameOf: (id) => [...p2.assets, ...fresh.assets].find((a) => a.id === id)?.name ?? `#${id}`,
-        after: async () => { st.plan.add.clear(); st.plan.remove.clear(); } });
+        after: async () => { clearPlan(); } });
     };
-    parts.push(h("div", { class: "rx-row" }, review, dirty ? h("button", { class: "rx-btn rx-sec", "data-rx": "plan-clear", onclick: () => { st.plan.add.clear(); st.plan.remove.clear(); st.onPlan(); } }, "Clear plan") : null));
+    parts.push(h("div", { class: "rx-row" }, review, dirty ? h("button", { class: "rx-btn rx-sec", "data-rx": "plan-clear", onclick: () => { clearPlan(); st.onPlan(); } }, "Clear plan") : null));
     el.replaceChildren(...parts);
-    pv?.update({ ...cur, assets: plan.assets }); // optimistic draft: the list above updated instantly, the 3D catches up
+    pv?.update({ ...cur, assets: ordered }); // optimistic draft: the list above updated instantly, the 3D catches up
   };
   render();
   return { el, render, destroy: () => pv?.destroy() };
@@ -768,6 +906,209 @@ function rollerPane(): { el: HTMLElement; render: () => void; destroy: () => voi
   return { el, render, destroy: () => pv?.destroy() };
 }
 
+// ── your outfits, shared by the rotator and game-outfit tabs: first page when a tab opens, more on a click ──
+const own = { rows: [] as { id: number; name: string }[], token: null as string | null, started: false, busy: false, error: "" };
+async function loadOwnOutfits(): Promise<void> {
+  if (own.busy) return;
+  own.busy = true; own.started = true;
+  try {
+    const uid = st.uid || (st.uid = await getAuthedUserId());
+    const r = await rbx<{ data?: { id: number; name: string }[]; paginationToken?: string }>(outfitsUrl(uid, own.token), { ttl: 0, retry429: false });
+    for (const o of r.data ?? []) if (Number.isSafeInteger(o.id) && !own.rows.some((x) => x.id === o.id)) own.rows.push({ id: o.id, name: String(o.name ?? `Outfit ${o.id}`) });
+    own.token = r.paginationToken || null; own.error = "";
+  } catch (e) { own.error = `Could not load outfits: ${errMsg(e)}`; }
+  finally { own.busy = false; }
+}
+const outfitName = (id: number) => own.rows.find((o) => o.id === id)?.name ?? `Outfit #${id}`;
+const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+
+// ── 4d. emote slots (RoGold-derived: 8 slots, assign from your owned emotes, clear; one confirmed request) ──
+function emotesPane(): { el: HTMLElement; render: () => void } {
+  const el = h("div", { "data-pane": "emotes" });
+  const owned: Emote[] = [];
+  let draft: EmoteSlots | null = null, sel = 1, token: string | null = null, started = false, busy = false, note = "", resync = true;
+  const slotEls = new Map<number, HTMLElement>();
+
+  const load = async () => {
+    if (busy) return;
+    busy = true; started = true; render();
+    try {
+      const r = await rbx<{ avatarInventoryItems?: { itemId?: number; itemName?: string }[]; nextPageToken?: string }>(inventoryUrl(EMOTE_ASSET_TYPE, token), { ttl: 60_000, retry429: false });
+      for (const x of r.avatarInventoryItems ?? []) { const id = x.itemId; if (Number.isSafeInteger(id) && (id as number) > 0 && !owned.some((o) => o.assetId === id)) owned.push({ assetId: id as number, name: x.itemName || `#${id}` }); }
+      token = r.nextPageToken || null; note = "";
+    } catch (e) { note = `Could not load your emotes: ${errMsg(e)}`; }
+    busy = false; render();
+  };
+  const assign = (slot: number, e: Emote | null) => {
+    if (!draft) return;
+    draft = setEmoteSlot(draft, slot, e);
+    if (e) { const empty = draft.findIndex((s) => !s); sel = empty >= 0 ? empty + 1 : slot; } else sel = slot;
+    render();
+  };
+  function render() {
+    const cur = st.emotes;
+    if (!st.cur || !cur) { el.replaceChildren(h("div", { class: "rx-hint" }, "Loading your avatar…")); return; }
+    if (resync || !draft) { draft = cur.map((s) => (s ? { ...s } : null)); resync = false; }
+    if (!started) load();
+    const d = draft!;
+    const changes = diffEmotes(cur, d);
+    const parts: Node[] = [h("div", { class: "rx-sum" }, "Your emote bar has 8 slots. Pick a slot, then press Put in slot on one of your emotes below (or drag the emote onto a slot). Changes stay a draft until you review and apply.")];
+    slotEls.clear();
+    const grid = h("div", { class: "rx-emotes", "data-rx": "emote-slots" });
+    for (let n = 1; n <= EMOTE_SLOTS; n++) {
+      const e = d[n - 1];
+      const clear = h("button", { class: "rx-btn rx-sec", "data-rx": "emote-clear", ...(e ? {} : { disabled: true }), onclick: (ev: Event) => { ev.stopPropagation(); assign(n, null); } }, "Clear");
+      const tile = h("div", { class: "rx-slot", role: "button", tabindex: "0", "data-slot": String(n), "aria-pressed": String(sel === n), "aria-label": `Emote slot ${n}${e ? `: ${e.name}` : ", empty"}`,
+        onclick: () => { sel = n; render(); }, onkeydown: (ev: KeyboardEvent) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); sel = n; render(); } } },
+      h("span", { class: "rx-sn" }, `Slot ${n}`), e ? pic("assets", e.assetId) : h("div", { class: "rx-ph" }), h("span", { class: "rx-en", "data-rx": "emote-name" }, e ? e.name : "Empty"), clear);
+      slotEls.set(n, tile); grid.append(tile);
+    }
+    parts.push(grid);
+    parts.push(h("div", { class: "rx-hint", "data-rx": "emote-changes" }, changes.length ? `Draft changes: ${describeEmoteChanges(changes).join(" · ")}` : "No changes yet."));
+    const review = h("button", { class: "rx-btn", "data-rx": "emote-review", ...(changes.length ? {} : { disabled: true }) }, "Review and apply…");
+    review.onclick = async () => {
+      try { await refreshAvatar(); } catch (e) { note = `Could not read your avatar: ${errMsg(e)}`; render(); return; }
+      const ch = diffEmotes(st.emotes!, draft!);
+      if (!ch.length) { note = "Nothing differs from your avatar now."; render(); return; }
+      const names = (id: number) => draft!.find((s) => s?.assetId === id)?.name ?? owned.find((o) => o.assetId === id)?.name ?? `#${id}`;
+      st.confirm({ title: "Change emote slots", lines: describeEmoteChanges(ch), steps: [emoteStep(draft!)], confirmLabel: "Apply emote slots", nameOf: names,
+        notes: ["Sends the whole emote bar in one request. Emotes you do not own are refused and listed in the result."], after: async () => { resync = true; } });
+    };
+    parts.push(h("div", { class: "rx-row" }, review, h("button", { class: "rx-btn rx-sec", "data-rx": "emote-reset", ...(changes.length ? {} : { disabled: true }), onclick: () => { resync = true; render(); } }, "Reset draft")));
+    if (note) parts.push(h("div", { class: "rx-hint", "data-rx": "emote-note" }, note));
+    parts.push(h("h4", null, `Your emotes${owned.length ? ` (${owned.length} loaded)` : ""}`));
+    if (started && !busy && !owned.length && !note) parts.push(h("div", { class: "rx-hint" }, "No emotes found on your account."));
+    for (const e of owned) {
+      const inSlot = d.findIndex((s) => s?.assetId === e.assetId) + 1;
+      const row = h("div", { class: "rx-item", "data-emote": String(e.assetId) }, h("span", { class: "rx-grip", "aria-hidden": "true", title: "Drag onto a slot" }, "\u22EE\u22EE"), pic("assets", e.assetId),
+        h("div", { class: "rx-meta" }, h("a", { href: `https://www.roblox.com/catalog/${e.assetId}`, target: "_blank", rel: "noopener" }, e.name), h("div", { class: "rx-hint" }, inSlot ? `In slot ${inSlot}` : "Not on your bar")),
+        h("button", { class: "rx-btn rx-sec", "data-rx": "emote-assign", ...(inSlot === sel ? { disabled: true } : {}), onclick: () => assign(sel, e) }, inSlot === sel ? `In slot ${sel}` : `Put in slot ${sel}`));
+      dragSource(row, { label: e.name, img: () => row.querySelector("img")?.getAttribute("src") ?? null, onReject: (m) => { note = m; render(); },
+        zones: () => [...slotEls].map(([n, zel]) => ({ el: zel, verdict: (): DropVerdict => (draft?.[n - 1]?.assetId === e.assetId ? { ok: false, reason: `Already in slot ${n}` } : { ok: true }), drop: () => assign(n, e) })) });
+      parts.push(row);
+    }
+    if (token) parts.push(h("div", { class: "rx-more" }, h("button", { class: "rx-btn rx-sec", "data-rx": "emotes-more", ...(busy ? { disabled: true } : {}), onclick: load }, busy ? "Loading…" : "Load more emotes")));
+    el.replaceChildren(...parts);
+  }
+  return { el, render };
+}
+
+// ── 4e. outfit rotator (RoGold-derived rules): STATE-CHANGING, off until Start + confirm; the runner is content/outfitrotator.ts ──
+function rotatorPane(): { el: HTMLElement; render: () => void; destroy: () => void } {
+  const el = h("div", { "data-pane": "rotator" });
+  let state: RotatorState | null = null, confirming = false, picked: number[] = [], interval = 60, note = "";
+  const adopt = (s: RotatorState) => { state = s; if (s.enabled || !confirming) { picked = [...s.outfitIds]; interval = s.intervalMinutes; } };
+  const stopWatch = watchRotator((s) => { adopt(s); render(); });
+  readRotator().then((s) => { adopt(s); render(); });
+  const persist = () => { updateRotator({ outfitIds: picked, intervalMinutes: interval }).catch(() => undefined); }; // a selection only: enabled stays off, nothing is worn
+
+  function render() {
+    if (!state) { el.replaceChildren(h("div", { class: "rx-hint" }, "Loading…")); return; }
+    if (!own.started) loadOwnOutfits().then(render);
+    const running = isRotationActive(state);
+    const parts: Node[] = [h("div", { class: "rx-sum" }, "Changes your avatar to the next of your chosen outfits on a timer. It is off until you press Start and confirm, it only runs while a Roblox tab is open, and you can stop it here or from the badge on any Roblox page.")];
+    const next = nextRotationAt(state);
+    const stopBtn = h("button", { class: "rx-btn rx-danger", "data-rx": "rot-stop", onclick: () => { updateRotator({ enabled: false, claim: null }).catch(() => undefined); } }, "Stop");
+    parts.push(h("div", { class: "rx-rot-status", "data-rx": "rot-status", "data-running": String(running) },
+      h("b", null, running ? "Running" : "Stopped"),
+      h("span", null, running ? `${intervalLabel(state.intervalMinutes)} · next change ${next ? clock(next) : "soon"}${state.lastOutfitName ? ` · last: ${state.lastOutfitName}${state.lastResult === "failed" ? " (failed)" : ""}` : state.lastResult === "failed" ? " · the last outfit could not be worn and was skipped" : ""}` : "Nothing changes your avatar."),
+      ...(running ? [stopBtn] : [])));
+    const sel = h("select", { "data-rx": "rot-interval", "aria-label": "How often to change outfit", ...(running ? { disabled: true } : {}) }, ROTATION_INTERVALS.map((m) => h("option", { value: String(m), ...(m === interval ? { selected: true } : {}) }, intervalLabel(m)))) as HTMLSelectElement;
+    sel.onchange = () => { interval = Number(sel.value); persist(); };
+    parts.push(h("div", { class: "rx-row" }, h("label", null, "Change outfit "), sel, h("span", { class: "rx-hint", "data-rx": "rot-count" }, `${picked.length} chosen (pick ${MIN_ROTATION_OUTFITS} to ${MAX_ROTATION_OUTFITS})`)));
+    if (own.error) parts.push(h("div", { class: "rx-err" }, own.error));
+    const tiles = own.rows.map((o) => {
+      const on = picked.includes(o.id);
+      const b = h("button", { type: "button", class: "rx-rot-tile", "data-rot-outfit": String(o.id), "aria-pressed": String(on), title: o.name, ...(running ? { disabled: true } : {}), onclick: () => { picked = toggleRotationOutfit({ ...state!, outfitIds: picked, enabled: false }, o.id).outfitIds; persist(); render(); } },
+        pic("users/outfits", o.id), h("span", { class: "rx-on-name" }, `${on ? "\u2713 " : ""}${o.name}`));
+      return b;
+    });
+    parts.push(h("div", { class: "rx-rot-tiles", "data-rx": "rot-tiles" }, tiles));
+    if (!own.rows.length && own.started && !own.busy && !own.error) parts.push(h("div", { class: "rx-hint" }, "Save two or more outfits to rotate between them."));
+    if (own.token) parts.push(h("button", { class: "rx-btn rx-sec", "data-rx": "rot-more", ...(own.busy ? { disabled: true } : {}), onclick: () => loadOwnOutfits().then(render) }, "Load more outfits"));
+    if (!running) {
+      const start = h("button", { class: "rx-btn", "data-rx": "rot-start", ...(picked.length >= MIN_ROTATION_OUTFITS && !confirming ? {} : { disabled: true }), onclick: () => { confirming = true; render(); } }, "Start rotating…");
+      parts.push(h("div", { class: "rx-row" }, start, picked.length < MIN_ROTATION_OUTFITS ? h("span", { class: "rx-hint" }, "Pick two or more outfits to start.") : null));
+    }
+    if (confirming && !running) {
+      const yes = h("button", { class: "rx-btn rx-danger", "data-rx": "rot-confirm-yes" }, "Start rotating");
+      const no = h("button", { class: "rx-btn rx-sec", "data-rx": "rot-confirm-no", onclick: () => { confirming = false; render(); } }, "Cancel");
+      yes.onclick = async () => {
+        yes.setAttribute("disabled", "");
+        try {
+          const uid = st.uid || (st.uid = await getAuthedUserId());
+          adopt(await updateRotator({ enabled: true, userId: uid, outfitIds: picked, intervalMinutes: interval, lastRotatedAt: Date.now(), lastOutfitId: null, lastOutfitName: null, lastResult: null, claim: null }));
+          confirming = false; note = "";
+        } catch (e) { note = `Could not start: ${errMsg(e)}`; yes.removeAttribute("disabled"); }
+        render();
+      };
+      parts.push(h("div", { class: "rx-confirm", "data-rx": "rot-confirm" }, h("b", null, "Start the outfit rotator?"),
+        h("ul", null, rotatorConfirmLines(interval, picked.map(outfitName), Date.now()).map((l) => h("li", null, l))), yes, no));
+    }
+    if (note) parts.push(h("div", { class: "rx-err" }, note));
+    el.replaceChildren(...parts);
+  }
+  return { el, render, destroy: stopWatch };
+}
+
+// ── 4f. outfit per game (RoGold-derived map placeId -> outfit): the prompt on the game page is content/outfitpergame.ts ──
+const SLOT_LABEL: Record<GameSlot, string> = { default: "Default outfit", R6: "R6 games", R15: "R15 games" };
+function gamesPane(): { el: HTMLElement; render: () => void } {
+  const el = h("div", { "data-pane": "games" });
+  let map: GameOutfits | null = null, pending = 0, note = "";
+  const names = new Map<number, string>();
+  const loadNames = async () => {
+    const ids = [...Object.keys(map ?? {}).map(Number), ...(pending ? [pending] : [])].filter((id) => !names.has(id)).slice(0, 50);
+    if (!ids.length) return;
+    try {
+      const r = await rbx<{ placeId?: number; name?: string }[]>(`https://games.roblox.com/v1/games/multiget-place-details?${ids.map((i) => `placeIds=${i}`).join("&")}`, { ttl: 600_000, retry429: false });
+      for (const g of Array.isArray(r) ? r : []) if (typeof g.placeId === "number" && g.name) names.set(g.placeId, g.name);
+      for (const id of ids) if (!names.has(id)) names.set(id, `Game ${id}`); // never ask twice
+    } catch { for (const id of ids) names.set(id, `Game ${id}`); }
+    render();
+  };
+  const reload = () => readGameOutfits().then((m) => { map = m; render(); loadNames(); });
+  const save = (placeId: number, slot: GameSlot, outfit: number | undefined) =>
+    writeGameOutfits((cur) => setGameOutfit(cur, placeId, slot, outfit)).then((m) => { map = m; if (pending === placeId && m[String(placeId)]) pending = 0; render(); }).catch((e) => { note = `Could not save: ${errMsg(e)}`; render(); });
+
+  function render() {
+    if (!map) { el.replaceChildren(h("div", { class: "rx-hint" }, "Loading…")); return; }
+    if (!own.started) loadOwnOutfits().then(render);
+    const parts: Node[] = [h("div", { class: "rx-sum" }, "Pick an outfit for a game. When you press Play on that game's page, Roxtra asks \"Wear <outfit> for this game?\" and only changes your avatar if you say yes. Assignments live in this browser. R6 and R15 only matter for games that force one type; other games use the default.")];
+    const input = h("input", { type: "text", placeholder: "Game link or place id", "data-rx": "game-input" }) as HTMLInputElement;
+    const add = h("button", { class: "rx-btn rx-sec", "data-rx": "game-add" }, "Add game");
+    add.onclick = () => {
+      const id = parsePlaceId(input.value);
+      if (!id) { note = "That is not a Roblox game link or place id."; render(); return; }
+      note = map![String(id)] ? "That game is already in the list." : ""; pending = map![String(id)] ? 0 : id; render(); loadNames();
+    };
+    parts.push(h("div", { class: "rx-row" }, input, add));
+    if (note) parts.push(h("div", { class: "rx-err", "data-rx": "game-note" }, note));
+    const ids = [...Object.keys(map).map(Number), ...(pending && !map[String(pending)] ? [pending] : [])];
+    if (!ids.length) parts.push(h("div", { class: "rx-hint" }, "No game outfits assigned yet."));
+    for (const placeId of ids) {
+      const entry = map[String(placeId)] ?? {};
+      const row = h("div", { class: "rx-gamerow", "data-game": String(placeId) },
+        h("div", { class: "rx-gname", title: `Place ${placeId}` }, h("a", { href: `https://www.roblox.com/games/${placeId}`, target: "_blank", rel: "noopener" }, names.get(placeId) ?? `Game ${placeId}`), h("div", { class: "rx-hint" }, `place ${placeId}`)),
+        ...GAME_SLOTS.map((slot) => {
+          const cur = entry[slot];
+          const opts = [h("option", { value: "" }, "— none —"), ...own.rows.map((o) => h("option", { value: String(o.id), ...(o.id === cur ? { selected: true } : {}) }, o.name)),
+            ...(cur && !own.rows.some((o) => o.id === cur) ? [h("option", { value: String(cur), selected: true }, `Outfit #${cur}`)] : [])];
+          const s = h("select", { "data-rx": `game-${slot}`, "aria-label": `${SLOT_LABEL[slot]} for place ${placeId}` }, opts) as HTMLSelectElement;
+          s.onchange = () => { save(placeId, slot, s.value ? Number(s.value) : undefined); };
+          return h("label", null, SLOT_LABEL[slot], s);
+        }),
+        h("button", { class: "rx-btn rx-sec", "data-rx": "game-remove", onclick: async () => { pending = pending === placeId ? 0 : pending; for (const slot of GAME_SLOTS) if (entry[slot]) await save(placeId, slot, undefined); render(); } }, "Remove"));
+      parts.push(row);
+    }
+    if (own.error) parts.push(h("div", { class: "rx-err" }, own.error));
+    if (own.token) parts.push(h("button", { class: "rx-btn rx-sec", "data-rx": "game-more-outfits", onclick: () => loadOwnOutfits().then(render) }, "Load more outfits"));
+    el.replaceChildren(...parts);
+  }
+  reload();
+  return { el, render };
+}
+
 // ── panel ────────────────────────────────────────────────────────────────────
 function openPanel(panel: HTMLElement): () => void {
   const confirmHost = h("div", null);
@@ -775,11 +1116,13 @@ function openPanel(panel: HTMLElement): () => void {
   const body = h("div", null);
   const summary = summaryPane(), outfits = outfitsPane(), items = itemsPane();
   const plan = st.cfg.multi ? planPane() : null, bodyP = st.cfg.body ? bodyPane() : null, roller = st.cfg.multi ? rollerPane() : null;
-  const destroyAll = () => [summary, plan, bodyP, roller].forEach((p) => p && "destroy" in p && p.destroy());
+  const emotes = st.cfg.emotes ? emotesPane() : null, rotator = st.cfg.rotator ? rotatorPane() : null, games = st.cfg.gameOutfits ? gamesPane() : null;
+  const destroyAll = () => [summary, items, plan, bodyP, roller, rotator].forEach((p) => p && "destroy" in p && p.destroy());
   type Tab = { id: string; label: string; el: HTMLElement; render: () => void };
   const tabs: Tab[] = [
     { id: "summary", label: "My avatar", ...summary }, { id: "outfits", label: "Outfits", ...outfits }, { id: "items", label: "Owned items", ...items },
     ...(plan ? [{ id: "plan", label: "Wear plan", ...plan }] : []), ...(roller ? [{ id: "roller", label: "Roller", ...roller }] : []), ...(bodyP ? [{ id: "body", label: "Body", ...bodyP }] : []),
+    ...(emotes ? [{ id: "emotes", label: "Emotes", ...emotes }] : []), ...(rotator ? [{ id: "rotator", label: "Outfit rotator", ...rotator }] : []), ...(games ? [{ id: "games", label: "Game outfits", ...games }] : []),
   ];
   const bar = h("div", { class: "rx-tabs" });
   const buttons = new Map<string, HTMLElement>();
@@ -799,6 +1142,7 @@ function openPanel(panel: HTMLElement): () => void {
     summary.render(); plan?.render(); bodyP?.render();
     if (active === "outfits") outfits.render();
     if (active === "items") items.render();
+    if (active === "emotes") emotes?.render();
   };
   if (st.cfg.previewOnly) panel.append(h("div", { class: "rx-banner", "data-rx": "previewonly" }, h("b", null, "Preview only"), " — nothing changes your real avatar until you press Apply/Wear and confirm."));
   panel.append(bar, confirmHost, body);
@@ -806,6 +1150,7 @@ function openPanel(panel: HTMLElement): () => void {
   Promise.all([refreshAvatar(), ensureRules()]).then(async () => {
     summary.render(); plan?.render(); bodyP?.render();
     if (active === "outfits") outfits.render();
+    if (active === "emotes") emotes?.render();
     await loadRap(st.cur!.assets); summary.render();
   }).catch((e) => body.prepend(h("div", { class: "rx-err" }, `Could not load your avatar: ${errMsg(e)}. Are you logged in?`)));
   return destroyAll;
@@ -813,7 +1158,8 @@ function openPanel(panel: HTMLElement): () => void {
 
 loadSettings().then((s) => {
   if (!s["avatar.tools"]) return;
-  st.cfg = { wear: !!s["avatar.wearOutfit"], multi: !!s["avatar.multiEquip"], save: !!s["avatar.saveOutfit"], body: !!s["avatar.bodyAdvanced"], studio3d: s["avatar.studio3d"] !== false, previewOnly: s["avatar.previewOnly"] !== false };
+  st.cfg = { wear: !!s["avatar.wearOutfit"], multi: !!s["avatar.multiEquip"], save: !!s["avatar.saveOutfit"], body: !!s["avatar.bodyAdvanced"], studio3d: s["avatar.studio3d"] !== false, previewOnly: s["avatar.previewOnly"] !== false,
+    emotes: !!s["avatar.emotes"], rotator: !!s["avatar.rotator"], gameOutfits: !!s["avatar.outfitPerGame"] };
   st.caps = capsFrom(s["avatar.accessoryCap"] ?? 20);
   injectStyle("roxtra-avatareditor", CSS);
   const root = h("div", { id: "rx-av" });

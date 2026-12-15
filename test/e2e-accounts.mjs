@@ -31,6 +31,10 @@ await ctx.route(/^https?:\/\//, async (route) => {
     authCalls++; const who = USERS[await jarValue()];
     return who ? json(who) : json({ errors: [{ code: 0, message: "Authorization has been denied for this request." }] }, 401);
   }
+  const pub = /^\/v1\/users\/(\d+)$/.exec(u.pathname); // public profile (the Playtime page reads names of the other saved accounts)
+  if (u.host === "users.roblox.com" && pub) { const who = Object.values(USERS).find((x) => x.id === Number(pub[1])); return who ? json(who) : json({}, 404); }
+  if (u.host === "games.roblox.com" && u.pathname === "/v1/games") return json({ data: [] });
+  if (u.host === "thumbnails.roblox.com" && u.pathname === "/v1/games/icons") return json({ data: [] });
   if (u.host === "thumbnails.roblox.com" && u.pathname === "/v1/users/avatar-headshot") {
     headCalls++; const id = u.searchParams.get("userIds");
     return json({ data: [{ targetId: Number(id), state: "Completed", imageUrl: `https://tr.rbxcdn.com/mock${id}/150/150/AvatarHeadshot/Png` }] });
@@ -126,6 +130,40 @@ try {
   check("switch: the roblox tab was reloaded and now shows Bob", docLoads > loads0 && /bobby_b/.test(await rbx.textContent("#me")));
   check("switch: page shows 'Signed in now' on Bob", /Signed in now/.test(await page.textContent('.ax-row[data-user="102"]')) && await page.isDisabled('.ax-row[data-user="102"] .ax-switch'));
   await page.screenshot({ path: path.join(OUT, "acct-3-list.png"), fullPage: true });
+
+  // ── 4b. per-account local data: playtime follows whoever is signed in, and the two never mix ──
+  // The worker's own tracker runs with an injected presence answer; the user id comes from the REAL (mocked-server) users/authenticated
+  // call, which answers by the cookie in the jar, exactly as after a switch. Alarms are switched off again right away.
+  const tickAs = (offMin, universe) => sw.evaluate(async ({ offMin, universe }) => {
+    const J = (o, st = 200, h = {}) => new Response(JSON.stringify(o), { status: st, headers: h });
+    const f = async (url, init = {}) => {
+      if (!String(url).includes("presence.roblox.com")) return fetch(url, init);
+      if (!init.headers?.["x-csrf-token"]) return J({}, 403, { "x-csrf-token": "T" });
+      return J({ userPresences: JSON.parse(init.body).userIds.map((id) => ({ userId: id, userPresenceType: 2, placeId: universe, rootPlaceId: universe, universeId: universe })) });
+    };
+    const g = (await chrome.storage.local.get("roxtra.settings"))["roxtra.settings"] ?? {};
+    await chrome.storage.local.set({ "roxtra.settings": { ...g, "playtime.track": true } });
+    const st = await self.__rxPlaytime.runTick({ fetch: f, now: Date.now() + offMin * 60_000 });
+    await chrome.storage.local.set({ "roxtra.settings": { ...g, "playtime.track": false } }); await chrome.alarms.clearAll();
+    return st;
+  }, { offMin, universe });
+  const ptKeys = () => sw.evaluate(async () => { const a = await chrome.storage.local.get(null); return Object.fromEntries(Object.entries(a).filter(([k]) => /^rx\.pt\.(m\.|recent|games)/.test(k))); });
+  const minutesOf = (all, uid) => Object.entries(all).filter(([k]) => k.startsWith("rx.pt.m.") && k.endsWith("@" + uid)).flatMap(([, v]) => Object.values(v)).reduce((m, row) => { for (const [g, n] of Object.entries(row)) m[g] = (m[g] ?? 0) + n; return m; }, {});
+  check("(control) playtime tick as Bob lands under Bob's id", (await tickAs(0, 11)) === "playing" && JSON.stringify(minutesOf(await ptKeys(), 102)) === '{"11":1}');
+  await page.click('.ax-row[data-user="101"] .ax-switch'); await waitMsg("Switched to Alice");
+  check("the jar now holds Alice's session", (await jarValue()) === CK.A);
+  check("after the switch the next tick is Alice's: her own key, her own game", (await tickAs(2, 22)) === "playing" && JSON.stringify(minutesOf(await ptKeys(), 101)) === '{"22":1}', JSON.stringify(await ptKeys()));
+  const ptAll = await ptKeys();
+  check("Bob's minutes did not change and none of Alice's game is in Bob's data (and the reverse)", JSON.stringify(minutesOf(ptAll, 102)) === '{"11":1}' && !("11" in minutesOf(ptAll, 101)) && !("22" in minutesOf(ptAll, 102)), JSON.stringify(ptAll));
+  check("no unscoped playtime key exists", !Object.keys(ptAll).some((k) => /^rx\.pt\.(m\.[\d-]+|recent|games)$/.test(k)), Object.keys(ptAll).join());
+  const pt = await ctx.newPage(); await pt.goto(`chrome-extension://${EXTID}/options/playtime.html`); await pt.waitForSelector("#vu-select");
+  await pt.waitForFunction(() => document.querySelectorAll("#vu-select option").length === 2);
+  check("Playtime page: bar lists Alice (signed in now) and Bob, and shows Alice's 1m", (await pt.locator("#vu-select option").allTextContents()).join("|") === "Alice (@alice_a) (signed in now)|Bob (@bobby_b)" && (await pt.locator(".pt-stat b").nth(3).textContent()) === "1m", (await pt.locator("#vu-select option").allTextContents()).join("|"));
+  check("Playtime page: Alice sees Game 22, not Bob's Game 11", /Game 22/.test(await pt.locator("#pt-top").textContent()) && !/Game 11/.test(await pt.locator("#pt-top").textContent()));
+  await pt.locator("#vu-select").selectOption("102"); await pt.waitForFunction(() => /Game 11/.test(document.getElementById("pt-top")?.textContent ?? ""));
+  check("picking Bob shows Bob's data only, flagged as not the signed-in account", !/Game 22/.test(await pt.locator("#pt-top").textContent()) && (await pt.locator("#vu-other").count()) === 1);
+  await pt.screenshot({ path: path.join(OUT, "acct-3b-playtime-bob.png"), fullPage: true });
+  await pt.close();
 
   // ── 5. unsaved current account: offered to save first ──
   await setJar(CK.C); await page.click("#ax-refresh"); await page.waitForFunction(() => /Carol/.test(document.getElementById("ax-cur")?.textContent ?? ""));
@@ -253,7 +291,7 @@ try {
 
   // ── 12. network ──
   const hosts = [...new Set(net.map((n) => n.split("/")[0]))].sort();
-  check("network: only roblox hosts (authenticated check, headshots, the mock page); nothing unknown", leaks.length === 0 && hosts.every((h) => ["users.roblox.com", "thumbnails.roblox.com", "tr.rbxcdn.com", "www.roblox.com"].includes(h)), JSON.stringify(leaks) + hosts.join());
+  check("network: only roblox hosts (authenticated check, headshots, the mock page); nothing unknown", leaks.length === 0 && hosts.every((h) => ["users.roblox.com", "thumbnails.roblox.com", "tr.rbxcdn.com", "www.roblox.com", "games.roblox.com"].includes(h)), JSON.stringify(leaks) + hosts.join());
   console.log(`      requests: authenticated=${authCalls} headshot-lookups=${headCalls} hosts=${hosts.join(", ")}`);
   check("network: no third-party host was ever requested", !net.some((n) => /rolimons|github|google/.test(n)));
   check("page had no script errors", errs.length === 0, errs.join(" | "));

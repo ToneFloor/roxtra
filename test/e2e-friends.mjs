@@ -35,6 +35,8 @@ try {
     unfriendOk.push(id); json(r, {});
   });
   await setSettings({ "friends.bulkUnfriend": true });   // acts on the account: default OFF, so the test opts in
+  // Pins and the unfriend-notice tracking are per account (key@<id>). The signed-in mock user is 10; account 77 shares this browser and has its own pins.
+  await sw.evaluate(async () => { await chrome.storage.local.set({ "roxtra.friends.pins@77": [102, 103], "roxtra.friends.track@77": { snapshot: [{ id: 9999, name: "ghost77" }], gone: [{ id: 9998, name: "ghost77gone", at: 1 }] } }); });
   const names = () => page.$$eval("#rx-friends .rx-fr a", els => els.map(e => e.textContent));
   const open = async () => { await page.goto("https://www.roblox.com/users/friends", { waitUntil: "domcontentloaded" }); await page.waitForSelector("#rx-friends .rx-pill", { timeout: 8000 }); await page.click("#rx-friends .rx-pill"); };
 
@@ -52,12 +54,14 @@ try {
   check("pinned first, in pin order", (await names()).slice(0, 2).join(",") === "@zed,@cy", (await names()).join(","));
   await open(); await page.waitForSelector("#rx-friends .rx-fr");
   check("pins persist after reload", (await names()).slice(0, 2).join(",") === "@zed,@cy", (await names()).join(","));
+  const pinStore = await sw.evaluate(async () => chrome.storage.local.get(["roxtra.friends.pins", "roxtra.friends.pins@10", "roxtra.friends.pins@77"]));
+  check("pins saved under this account only; account 77's pins (amy, bo) never applied or changed; no unscoped key", JSON.stringify(pinStore["roxtra.friends.pins@10"]) === "[101,104]" && JSON.stringify(pinStore["roxtra.friends.pins@77"]) === "[102,103]" && !("roxtra.friends.pins" in pinStore), JSON.stringify(pinStore));
 
   // 3. unfriend notice: amy disappears between two loads
   friendsNow = all.filter(f => f.id !== 102);
   await open(); await page.waitForSelector("#rx-friends .rx-gone");
   const gone = await page.textContent("#rx-friends .rx-gone");
-  check("'no longer friends' names amy", /No longer friends/.test(gone) && /amy/.test(gone), gone);
+  check("'no longer friends' names amy (and not account 77's ghost)", /No longer friends/.test(gone) && /amy/.test(gone) && !/ghost77/.test(gone), gone);
   check("amy not in list", !(await names()).some(n => /amy/.test(n)));
   await open(); await page.waitForSelector("#rx-friends .rx-gone");
   check("notice persists on next open", /amy/.test(await page.textContent("#rx-friends .rx-gone")));

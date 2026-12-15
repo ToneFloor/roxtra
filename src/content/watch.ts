@@ -1,9 +1,13 @@
 // "Watch this item" on catalog and bundle pages (Item notifier, setting `notify.items`, default OFF).
-// This bundle only edits the local watch list (rx.nt.items); the background worker does the polling, one batched
-// request per 10 minutes for all watched items. Nothing is requested from Roblox by this page script.
+// This bundle only edits the local watch list (rx.nt.items, stored per Roblox account: the key carries the signed-in user id);
+// the background worker does the polling, one batched request per 10 minutes for all watched items. Nothing is requested
+// from Roblox by this page script (the viewer id comes from the page's own meta tag when it has one, else one cached call).
+// Logged out: there is no account to attach a watch list to, so the button is not shown.
 import { loadSettings, watchSettings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
-import { K_ITEMS, MAX_ITEMS, addWatch, cleanWatches, removeWatch, type ItemType, type Watch } from "../shared/notify";
+import { K_ITEMS, MAX_ITEMS, addWatch, cleanWatches, migrateNotify, removeWatch, type ItemType, type Watch } from "../shared/notify";
+import { viewerId } from "../shared/session";
+import { readScoped, writeScoped } from "../shared/userScope";
 
 const m = /^\/(catalog|bundles)\/(\d+)/.exec(location.pathname);
 const id = m ? Number(m[2]) : 0;
@@ -18,8 +22,9 @@ const CSS = `
 #rx-watch .rx-note{opacity:.7}
 `;
 
-const read = async (): Promise<Watch[]> => cleanWatches((await chrome.storage.local.get(K_ITEMS))[K_ITEMS]);
-const write = (list: Watch[]) => chrome.storage.local.set({ [K_ITEMS]: list });
+let uid: number | null = null;
+const read = async (): Promise<Watch[]> => cleanWatches((await readScoped(chrome.storage.local, uid, [K_ITEMS]))?.[K_ITEMS]);
+const write = async (list: Watch[]) => { await writeScoped(chrome.storage.local, uid, { [K_ITEMS]: list }); };
 const itemName = () => (document.querySelector(".item-details-name-row h1, .item-name-container h1, h1")?.textContent ?? "").trim() || document.title.replace(/\s*-\s*Roblox.*$/i, "").trim();
 
 async function draw(box: HTMLElement) {
@@ -50,6 +55,10 @@ async function draw(box: HTMLElement) {
 }
 
 async function mount() {
+  if (document.getElementById(BOX)) return;
+  uid = await viewerId();
+  if (!uid) return; // logged out: no account, nothing to save per account
+  await migrateNotify(chrome.storage.local, uid);
   if (document.getElementById(BOX)) return;
   injectStyle("rx-watch-style", CSS);
   const title = await waitFor<HTMLElement>(".item-details-name-row, .item-name-container, h1", 15000);

@@ -46,15 +46,34 @@ try {
   await page.waitForSelector("#rx-more .rx-bund a", { timeout: 25000 });
   const link = await page.$eval("#rx-more .rx-bund a", (a) => ({ href: a.getAttribute("href"), text: a.textContent }));
   check("bundles: Korblox Deathspeaker Hood lists bundle 192 with a link", /^\/bundles\/192\//.test(link.href) && /Korblox Deathspeaker/.test(link.text), JSON.stringify(link));
-  await page.locator("#rx-more summary").click();
-  await page.waitForSelector("#rx-more .rx-rec", { timeout: 15000 });
-  const recs = await page.$$eval("#rx-more .rx-rec a", (as) => as.map((a) => a.textContent));
-  check("recently viewed lists both items, newest first", recs.length === 2 && /Korblox/.test(recs[0]) && /Baseball/.test(recs[1]), JSON.stringify(recs));
-  await page.waitForTimeout(2500); await strip(page).screenshot({ path: path.join(OUT, "itemextras-bundles-recent.png") });
-  await page.locator("#rx-more .rx-x").first().click();
-  check("remove button drops an entry from the list and from storage", (await page.locator("#rx-more .rx-rec").count()) === 1 && Object.values(await getRecent())[0].length === 1);
-  await page.locator("#rx-more .rx-btn", { hasText: "Clear history" }).click();
-  check("clear history empties storage", Object.values(await getRecent())[0].length === 0);
+  // recently viewed is per account: logged out there is no section and nothing is stored (no "anon" entry any more)
+  check("logged out: no recently viewed section on item pages", (await page.locator("#rx-more summary").count()) === 0);
+  check("logged out: nothing stored for recently viewed (no anon entry)", (await getRecent()) === undefined);
+  // signed in as 10 through a stand-in <meta name="user-data"> on a second page (the pages stay public; login-only calls just fail quietly).
+  // Account 77 and an old "anon" entry sit in the same object: they must never be listed, changed or removed.
+  await setRecent({ 77: [{ id: 9001, type: "Asset", name: "Secret77 Hat", price: 1, at: 5 }], anon: [{ id: 9002, type: "Asset", name: "Old Anon Hat", price: 1, at: 6 }] });
+  const pr = await ctx.newPage();
+  pr.on("pageerror", e => { if (!/rbxcdn\.com/.test(e.stack || "")) errs.push(e.message); });
+  await pr.addInitScript(() => document.addEventListener("DOMContentLoaded", () => { const m = document.createElement("meta"); m.setAttribute("name", "user-data"); m.dataset.userid = "10"; document.head.append(m);
+    const st = document.createElement("style"); st.textContent = "#navigation-container{display:none!important}"; document.head.append(st); }));
+  await pr.goto("https://www.roblox.com/catalog/1028606/Red-Baseball-Cap", { waitUntil: "domcontentloaded" });
+  await reveal(pr); await pr.waitForSelector("#rx-more summary", { timeout: 25000 });
+  for (let i = 0; i < 40 && !((await getRecent())?.["10"]?.length >= 1); i++) await pr.waitForTimeout(250);
+  await pr.goto("https://www.roblox.com/catalog/139610147/Korblox-Deathspeaker-Hood", { waitUntil: "domcontentloaded" });
+  await reveal(pr);
+  await pr.locator("#rx-more summary").click();
+  await pr.waitForSelector("#rx-more .rx-rec", { timeout: 15000 });
+  const recs = await pr.$$eval("#rx-more .rx-rec a", (as) => as.map((a) => a.textContent));
+  check("recently viewed lists both items, newest first (not account 77's or the old anon entry)", recs.length === 2 && /Korblox/.test(recs[0]) && /Baseball/.test(recs[1]), JSON.stringify(recs));
+  await pr.waitForTimeout(2500); await strip(pr).screenshot({ path: path.join(OUT, "itemextras-bundles-recent.png") });
+  await pr.locator("#rx-more .rx-x").first().click();
+  check("remove button drops an entry from the list and from storage", (await pr.locator("#rx-more .rx-rec").count()) === 1 && (await getRecent())["10"].length === 1);
+  await pr.locator("#rx-more .rx-btn", { hasText: "Clear history" }).click();
+  const after = await getRecent();
+  check("clear history empties account 10's storage only (77 and anon untouched)", after["10"].length === 0 && after["77"]?.[0]?.name === "Secret77 Hat" && after.anon?.[0]?.name === "Old Anon Hat", JSON.stringify(after));
+  await pr.goto("https://www.roblox.com/catalog", { waitUntil: "domcontentloaded" });
+  check("catalog landing page shows the recently viewed section (signed in)", await pr.waitForSelector("#rx-more summary", { timeout: 20000 }).then(() => true).catch(() => false));
+  await pr.close();
 
   // bundle page
   await page.goto("https://www.roblox.com/bundles/192/Korblox-Deathspeaker", { waitUntil: "domcontentloaded" });
@@ -64,8 +83,8 @@ try {
 
   // catalog landing (selector .catalog-results is from RoValra, unverified logged in)
   await page.goto("https://www.roblox.com/catalog", { waitUntil: "domcontentloaded" });
-  const landing = await page.waitForSelector("#rx-more summary", { timeout: 20000 }).then(() => true).catch(() => false);
-  check("catalog landing page shows the recently viewed section", landing);
+  await page.waitForTimeout(4000);
+  check("catalog landing page (logged out): no recently viewed section", (await page.locator("#rx-more").count()) === 0);
 
   // setting off -> nothing mounted
   await setSettings({ "items.extras": false });

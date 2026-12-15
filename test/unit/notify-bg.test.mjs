@@ -67,28 +67,31 @@ const roblox = (extra) => (url, init) => {
 };
 const tick = (now, extra = {}) => runTick({ fetch: mockFetch, now, ...extra });
 const ntick = (now, extra = {}) => runNotifyTick({ fetch: mockFetch, now, ...extra });
-const logRows = () => local.d["rx.nt.log"] ?? [];
+const logRows = () => local.d["rx.nt.log@42"] ?? [];
 
 // ───────────────────────── 1. default OFF: nothing happens ─────────────────────────
 reset(); behave = roblox();
 assert.equal(await tick(at(0)), "off"); assert.equal(await ntick(at(0)), "off"); assert.equal(calls.length, 0, "no network with everything off");
 await ensureAlarm(); await ensureNotifyAlarm(); assert.equal(alarms.size, 0, "no alarms with everything off");
 await settings({ "notify.friends": true }); await ensureAlarm();
-assert.equal(alarms.size, 0, "friend notifications on but nobody to watch: no alarm");
-assert.equal(await tick(at(0)), "off"); assert.equal(calls.length, 0, "...and no request");
+assert.equal(alarms.size, 1, "friend notifications on and the account unknown yet: one poll to find out who is signed in");
+assert.equal(await tick(at(0)), "off"); assert.deepEqual(calls.map((c) => c.url), ["https://users.roblox.com/v1/users/authenticated"], "...only the cached id lookup, no presence request");
+assert.equal(alarms.size, 0, "nobody to watch for that account: the alarm is cleared again");
+calls = []; await ensureAlarm(); assert.equal(alarms.size, 0, "and it stays off now that the account is known (no request)"); assert.equal(calls.length, 0);
 
 // ───────────────────────── 2. friends only (playtime OFF): one presence call, no own-id lookup ─────────────────────────
 reset(); behave = roblox();
-local.d["roxtra.friends.pins"] = [10, 11]; local.d["rx.nt.friends"] = [12];
+local.d["roxtra.friends.pins"] = [10, 11]; local.d["rx.nt.friends@42"] = [12];
 await settings({ "notify.friends": true });
 await ensureAlarm();
 assert.deepEqual(alarms.get("rx-playtime"), { name: "rx-playtime", delayInMinutes: 1, periodInMinutes: 1 }, "the playtime alarm runs for notifications too");
 pres = [P(10, 0), P(11, 0), P(12, 1)];
 assert.equal(await tick(at(0)), "watching");
 assert.deepEqual(presenceCalls().map((c) => c.body), [{ userIds: [12, 10, 11] }, { userIds: [12, 10, 11] }], "chosen then pinned, one request (plus the CSRF retry)");
-assert.ok(!calls.some((c) => c.url.includes("authenticated")), "playtime off: our own id is never looked up");
+assert.equal(calls.filter((c) => c.url.includes("authenticated")).length, 1, "the friends list is per account, so who we are is looked up once (cached 10 min)");
+assert.ok(presenceCalls().every((c) => !c.body.userIds.includes(42)), "but with playtime off our own id is not part of the presence request");
 assert.equal(shown.length, 0, "first poll is a baseline: no notification"); assert.equal(logRows().length, 0);
-assert.equal(local.d["rx.pt.m.2026-12"], undefined, "nothing is counted as playtime");
+assert.equal(local.d["rx.pt.m.2026-12@42"], undefined, "nothing is counted as playtime");
 calls = [];
 pres = [P(10, 2, 321), P(11, 0), P(12, 1)];
 assert.equal(await tick(at(1)), "watching");
@@ -110,12 +113,26 @@ pres = [P(10, 2, 321), P(11, 0), P(12, 0)]; await tick(at(4));
 pres = [P(10, 2, 321), P(11, 0), P(12, 1)]; await tick(at(5));
 assert.equal(shown.length, 2); assert.equal(shown[1].message, "Is online"); assert.equal(shown[1].title, "Friend 12");
 // turning the setting off forgets the baseline so re-enabling does not announce old news
-await settings({}); await ensureNotifyAlarm(); assert.ok(!("rx.nt.pres" in local.d), "baseline dropped when switched off");
+await settings({}); await ensureNotifyAlarm(); assert.ok(!("rx.nt.pres@42" in local.d), "baseline dropped when switched off");
 assert.equal(await tick(at(6)), "off", "off again: alarm is cleared"); assert.equal(alarms.has("rx-playtime"), false);
+
+// pins are per account too: only the signed-in account's pins are watched, another account's are never read
+reset(); behave = roblox();
+local.d["roxtra.friends.pins@42"] = [10]; local.d["roxtra.friends.pins@7"] = [99]; local.d["rx.nt.friends@42"] = [12];
+await settings({ "notify.friends": true }); await ensureAlarm();
+pres = [P(10, 0), P(12, 0)];
+assert.equal(await tick(at(0)), "watching");
+assert.deepEqual(presenceCalls()[0].body, { userIds: [12, 10] }, "account 42 watches its own pin (10), not account 7's pin (99)");
+reset(); behave = roblox();
+local.d["roxtra.friends.pins@7"] = [99]; local.d["rx.nt.friends@42"] = [12];
+await settings({ "notify.friends": true }); await ensureAlarm();
+pres = [P(12, 0)];
+assert.equal(await tick(at(0)), "watching");
+assert.deepEqual(presenceCalls()[0].body, { userIds: [12] }, "with no pins of its own, 42 does not inherit account 7's pins");
 
 // ───────────────────────── 3. playtime ON + friends ON share ONE request ─────────────────────────
 reset(); behave = roblox();
-local.d["rx.nt.friends"] = [12]; local.d["roxtra.friends.pins"] = [10];
+local.d["rx.nt.friends@42"] = [12]; local.d["roxtra.friends.pins"] = [10];
 await settings({ "playtime.track": true, "notify.friends": true });
 pres = [P(42, 2, 5, { universeId: 99 }), P(10, 0), P(12, 0)];
 assert.equal(await tick(at(0)), "playing");
@@ -124,7 +141,7 @@ assert.equal(calls.filter((c) => c.url.includes("authenticated")).length, 1);
 calls = []; pres = [P(42, 2, 5, { universeId: 99 }), P(10, 2, 800), P(12, 0)];
 assert.equal(await tick(at(1)), "playing");
 assert.equal(presenceCalls().length, 1, "still one presence request per minute with both features on");
-assert.equal(local.d["rx.pt.m.2026-12"]["2026-12-15"]["99"], 2, "playtime keeps counting");
+assert.equal(local.d["rx.pt.m.2026-12@42"]["2026-12-15"]["99"], 2, "playtime keeps counting");
 assert.equal(shown.length, 1, "and the friend event fired from the same answer");
 // a friend list of 80 is cut to 50 (+ own id)
 reset(); behave = roblox();
@@ -132,7 +149,7 @@ local.d["roxtra.friends.pins"] = Array.from({ length: 80 }, (_, i) => 100 + i);
 await settings({ "playtime.track": true, "notify.friends": true }); pres = [P(42, 0)];
 await tick(at(0)); assert.equal(presenceCalls().at(-1).body.userIds.length, 51, "own id + 50 friends, never more");
 // pins excluded when the option is off
-reset(); behave = roblox(); local.d["roxtra.friends.pins"] = [10]; local.d["rx.nt.friends"] = [12];
+reset(); behave = roblox(); local.d["roxtra.friends.pins"] = [10]; local.d["rx.nt.friends@42"] = [12];
 await settings({ "notify.friends": true, "notify.friendsPinned": false }); pres = [];
 await tick(at(0)); assert.deepEqual(presenceCalls().at(-1).body, { userIds: [12] });
 // playtime on, friends off: exactly the old request
@@ -141,42 +158,42 @@ await tick(at(0)); assert.deepEqual(presenceCalls().at(-1).body, { userIds: [42]
 
 // ───────────────────────── 4. quiet hours, missing permission, refused pop-ups ─────────────────────────
 const friendRun = async (cfg) => {
-  reset(); behave = roblox(); local.d["rx.nt.friends"] = [12]; await settings({ "notify.friends": true, ...cfg });
+  reset(); behave = roblox(); local.d["rx.nt.friends@42"] = [12]; await settings({ "notify.friends": true, ...cfg });
   pres = [P(12, 0)]; await tick(at(0)); pres = [P(12, 2, 77)]; return tick(at(1));
 };
 await friendRun({ "notify.quiet": true, "notify.quietFrom": 13, "notify.quietTo": 15 });
 assert.equal(shown.length, 0, "no pop-up during quiet hours"); assert.equal(logRows().length, 1, "but the log still records it");
 await friendRun({ "notify.quiet": true, "notify.quietFrom": 15, "notify.quietTo": 17 }); assert.equal(shown.length, 1, "outside the quiet window it shows");
 await friendRun({ "notify.quiet": false, "notify.quietFrom": 13, "notify.quietTo": 15 }); assert.equal(shown.length, 1, "quiet hours off: shown");
-reset(); behave = roblox(); local.d["rx.nt.friends"] = [12]; await settings({ "notify.friends": true });
+reset(); behave = roblox(); local.d["rx.nt.friends@42"] = [12]; await settings({ "notify.friends": true });
 delete globalThis.chrome.notifications; pres = [P(12, 0)]; await tick(at(0)); pres = [P(12, 2, 77)];
 assert.equal(await tick(at(1)), "watching", "no notifications API: tracking carries on"); assert.equal(logRows().length, 1, "and the event is still logged");
 globalThis.chrome.notifications = notifications; notifications.fail = true; pres = [P(12, 0)]; await tick(at(2)); pres = [P(12, 2, 78)];
 assert.equal(await tick(at(3)), "watching", "a refused pop-up never breaks the poll"); assert.equal(logRows().length, 2);
 notifications.fail = false;
 // name lookup failing: still notified, "User N"
-reset(); behave = roblox((url) => (url.endsWith("/v1/users") ? json({}, 500) : null)); local.d["rx.nt.friends"] = [12]; await settings({ "notify.friends": true });
+reset(); behave = roblox((url) => (url.endsWith("/v1/users") ? json({}, 500) : null)); local.d["rx.nt.friends@42"] = [12]; await settings({ "notify.friends": true });
 pres = [P(12, 0)]; await tick(at(0)); pres = [P(12, 2, 77)]; assert.equal(await tick(at(1)), "watching"); assert.equal(shown[0].title, "User 12");
 // an event is raised at most once even if the same minute is polled twice (duplicate wake)
-reset(); behave = roblox(); local.d["rx.nt.friends"] = [12]; await settings({ "notify.friends": true });
+reset(); behave = roblox(); local.d["rx.nt.friends@42"] = [12]; await settings({ "notify.friends": true });
 pres = [P(12, 0)]; await tick(at(0)); pres = [P(12, 2, 77)]; await tick(at(1)); assert.equal(await tick(at(1, 10)), "toosoon"); await tick(at(2)); assert.equal(shown.length, 1);
 // the same friend flapping out and back into the same game inside 5 minutes is announced once, and again after
 pres = [P(12, 0)]; await tick(at(3)); pres = [P(12, 2, 77)]; await tick(at(4)); assert.equal(shown.length, 1, "flapping: no second pop-up");
 pres = [P(12, 0)]; await tick(at(9)); pres = [P(12, 2, 77)]; await tick(at(10)); assert.equal(shown.length, 2, "announced again after the 5 minute window");
 // the log is capped at 500 rows and 30 days
-reset(); behave = roblox(); local.d["rx.nt.friends"] = [12]; await settings({ "notify.friends": true });
-local.d["rx.nt.log"] = Array.from({ length: 500 }, (_, i) => ({ t: at(0) - 1000 + i, id: 1, n: "old" + i, u: "", k: "game", g: "", rp: 0 }));
+reset(); behave = roblox(); local.d["rx.nt.friends@42"] = [12]; await settings({ "notify.friends": true });
+local.d["rx.nt.log@42"] = Array.from({ length: 500 }, (_, i) => ({ t: at(0) - 1000 + i, id: 1, n: "old" + i, u: "", k: "game", g: "", rp: 0 }));
 pres = [P(12, 0)]; await tick(at(0)); pres = [P(12, 2, 77)]; await tick(at(1));
 assert.equal(logRows().length, 500); assert.equal(logRows().at(-1).id, 12); assert.equal(logRows()[0].n, "old1", "oldest row evicted");
 // presence failures still use the shared back-off (429 with Retry-After) and raise nothing
-reset(); behave = roblox(); local.d["rx.nt.friends"] = [12]; await settings({ "notify.friends": true });
+reset(); behave = roblox(); local.d["rx.nt.friends@42"] = [12]; await settings({ "notify.friends": true });
 behave = (url, init) => (url.includes("presence") ? json({}, 429, { "retry-after": "600" }) : roblox()(url, init));
 assert.equal(await tick(at(0)), "ratelimited"); calls = []; assert.equal(await tick(at(5)), "backoff"); assert.equal(calls.length, 0);
 // a hook that throws never breaks playtime tracking
-reset(); behave = roblox(); await settings({ "playtime.track": true, "notify.friends": true }); local.d["rx.nt.friends"] = [12];
+reset(); behave = roblox(); await settings({ "playtime.track": true, "notify.friends": true }); local.d["rx.nt.friends@42"] = [12];
 pres = [P(42, 2, 5, { universeId: 99 }), P(12, 0)]; await tick(at(0));
-local.set({ "rx.nt.pres": "garbage" }); pres = [P(42, 2, 5, { universeId: 99 }), P(12, 2, 9)];
-assert.equal(await tick(at(1)), "playing"); assert.equal(local.d["rx.pt.m.2026-12"]["2026-12-15"]["99"], 2, "minutes still counted");
+local.set({ "rx.nt.pres@42": "garbage" }); pres = [P(42, 2, 5, { universeId: 99 }), P(12, 2, 9)];
+assert.equal(await tick(at(1)), "playing"); assert.equal(local.d["rx.pt.m.2026-12@42"]["2026-12-15"]["99"], 2, "minutes still counted");
 
 // ───────────────────────── 5. trades ─────────────────────────
 const tradeWorld = { inbound: [], outbound: [], status: {}, fail: null };
@@ -196,14 +213,15 @@ tradeWorld.inbound = [trade(1, "Ann")]; tradeWorld.outbound = [trade(2, "Ben")];
 await settings({ "notify.trades": true }); await ensureNotifyAlarm();
 assert.deepEqual(alarms.get("rx-notify"), { name: "rx-notify", delayInMinutes: 1, periodInMinutes: 5 }, "5-minute alarm");
 assert.equal(await ntick(at(0)), "ok");
-assert.deepEqual(calls.map((c) => c.url.replace("https://trades.roblox.com/v1/trades", "")).sort(), ["/Inbound/count", "/Inbound?limit=25&sortOrder=Desc", "/Outbound?limit=25&sortOrder=Desc"], "first wake: inbound count + both lists (Roblox has no outbound count)");
+assert.deepEqual(calls.filter((c) => c.url.includes("trades.roblox.com")).map((c) => c.url.replace("https://trades.roblox.com/v1/trades", "")).sort(), ["/Inbound/count", "/Inbound?limit=25&sortOrder=Desc", "/Outbound?limit=25&sortOrder=Desc"], "first wake: inbound count + both lists (Roblox has no outbound count)");
 assert.ok(calls.every((c) => c.method === "GET" && c.cred === "include"), "read-only GETs with the user's own session");
+const tradeCalls = () => calls.filter((c) => c.url.includes("trades.roblox.com"));
 assert.equal(shown.length, 0, "baseline: existing trades are not announced");
 calls = []; assert.equal(await ntick(at(2)), "toosoon"); assert.equal(calls.length, 0, "inside 5 minutes: no request");
-assert.equal(await ntick(at(5)), "ok"); assert.equal(calls.length, 2, "nothing changed: inbound count + outbound list only"); assert.equal(shown.length, 0);
+assert.equal(await ntick(at(5)), "ok"); assert.equal(tradeCalls().length, 2, "nothing changed: inbound count + outbound list only"); assert.equal(shown.length, 0);
 // a new inbound trade
 tradeWorld.inbound = [trade(3, "Cy"), trade(1, "Ann")]; calls = [];
-assert.equal(await ntick(at(10)), "ok"); assert.equal(calls.length, 3, "count moved: inbound count + both lists");
+assert.equal(await ntick(at(10)), "ok"); assert.equal(tradeCalls().length, 3, "count moved: inbound count + both lists");
 assert.equal(shown.length, 1); assert.deepEqual([shown[0].title, shown[0].message], ["New trade", "Cy sent you a trade"]);
 clickFn(shown[0].id); assert.equal(created.at(-1).url, "https://www.roblox.com/trades");
 assert.equal(await ntick(at(15)), "ok"); assert.equal(shown.length, 1, "same trade is never announced twice");
@@ -238,7 +256,7 @@ assert.equal(await ntick(at(0)), "error"); assert.equal(shown.length, 0);
 reset(); behave = roblox((url) => (url.endsWith("/Outbound/count") ? json({}, 400) : tradesApi(url))); tradeWorld.inbound = [trade(1, "Ann")]; tradeWorld.outbound = []; await settings({ "notify.trades": true });
 assert.equal(await ntick(at(0)), "ok"); tradeWorld.inbound = [trade(7, "Gus"), trade(1, "Ann")]; assert.equal(await ntick(at(5)), "ok"); assert.equal(shown.length, 1, "inbound trades still announced");
 // turning trades off forgets the baseline: trades that arrived meanwhile are not announced later
-await settings({}); await ensureNotifyAlarm(); assert.ok(!("rx.nt.trades" in local.d) && !alarms.has("rx-notify"));
+await settings({}); await ensureNotifyAlarm(); assert.ok(!("rx.nt.trades@42" in local.d) && !alarms.has("rx-notify"));
 tradeWorld.inbound = [trade(8, "Hal"), trade(7, "Gus")]; await settings({ "notify.trades": true }); await ntick(at(30)); assert.equal(shown.length, 1, "re-enabled: baseline again");
 
 // ───────────────────────── 6. watched items ─────────────────────────
@@ -251,7 +269,7 @@ const catalogApi = (url, init) => {
   return json({ data: want.map((i) => ({ id: i.id, itemType: i.itemType, name: "Item " + i.id, ...itemWorld.rows[i.id] })).filter((r) => itemWorld.rows[r.id]) });
 };
 reset(); behave = roblox(catalogApi);
-local.d["rx.nt.items"] = [W(1), W(2, 50)]; itemWorld.rows = { 1: { price: 100 }, 2: { price: 80 } };
+local.d["rx.nt.items@42"] = [W(1), W(2, 50)]; itemWorld.rows = { 1: { price: 100 }, 2: { price: 80 } };
 await settings({ "notify.items": true }); await ensureNotifyAlarm();
 assert.equal(alarms.get("rx-notify")?.periodInMinutes, 5, "items use the same 5-minute alarm");
 assert.equal(await ntick(at(0)), "ok");
@@ -278,24 +296,83 @@ itemWorld.rows = { 2: { price: 45 } }; await ntick(at(20, 0, 15)); itemWorld.row
 await settings({ "notify.items": true, "notify.quiet": true, "notify.quietFrom": 15, "notify.quietTo": 17 });
 itemWorld.rows = { 1: { price: 100, lowestResalePrice: 450 }, 2: { price: 45 } }; await ntick(at(40, 0, 15)); assert.equal(shown.length, 5, "quiet hours");
 // the watch list must hold items to be polled; with none, the alarm goes away and nothing is requested
-reset(); behave = roblox(catalogApi); await settings({ "notify.items": true }); await ensureNotifyAlarm(); assert.equal(alarms.size, 0, "items on but nothing watched: no alarm");
+reset(); behave = roblox(catalogApi); local.d["rx.us.last"] = 42; await settings({ "notify.items": true }); await ensureNotifyAlarm(); assert.equal(alarms.size, 0, "items on but nothing watched (account known): no alarm");
 calls = []; assert.equal(await ntick(at(0)), "toosoon"); assert.equal(calls.length, 0);
+// account not known yet (fresh worker): one cached id lookup finds out, still no catalog request, and the alarm goes away
+reset(); behave = roblox(catalogApi); await settings({ "notify.items": true }); await ensureNotifyAlarm(); assert.equal(alarms.size, 1, "account unknown: one wake to find out");
+calls = []; assert.equal(await ntick(at(0)), "ok"); assert.deepEqual(calls.map((c) => c.url), ["https://users.roblox.com/v1/users/authenticated"], "no catalog request for an empty list");
+await ensureNotifyAlarm(); assert.equal(alarms.size, 0, "now known to be empty: no alarm");
 // the post needs a CSRF handshake like every Roblox POST, done once
-reset(); behave = roblox(catalogApi); local.d["rx.nt.items"] = [W(1)]; itemWorld.rows = { 1: { price: 100 } }; await settings({ "notify.items": true });
+reset(); behave = roblox(catalogApi); local.d["rx.nt.items@42"] = [W(1)]; itemWorld.rows = { 1: { price: 100 } }; await settings({ "notify.items": true });
 await ntick(at(0)); assert.equal(catCalls().length, 2, "403 handshake then retry"); calls = []; await ntick(at(10)); assert.equal(catCalls().length, 1, "token cached");
 // items and trades together share the alarm; each keeps its own gap
-reset(); behave = roblox((u, i) => tradesApi(u) ?? catalogApi(u, i)); tradeWorld.inbound = []; tradeWorld.outbound = []; tradeWorld.fail = null; local.d["rx.nt.items"] = [W(1)]; itemWorld.rows = { 1: { price: 100 } };
+reset(); behave = roblox((u, i) => tradesApi(u) ?? catalogApi(u, i)); tradeWorld.inbound = []; tradeWorld.outbound = []; tradeWorld.fail = null; local.d["rx.nt.items@42"] = [W(1)]; itemWorld.rows = { 1: { price: 100 } };
 await settings({ "notify.items": true, "notify.trades": true });
 await ntick(at(0)); calls = []; await ntick(at(5)); assert.ok(!calls.some((c) => c.url.includes("catalog")) && calls.length === 2, "5 min: trades only (2 count calls)");
 calls = []; await ntick(at(10)); assert.equal(catCalls().length, 1, "10 min: items too");
 // 429 on items backs off both
-reset(); behave = roblox((u, i) => (u.includes("catalog") ? json({}, 429, { "retry-after": "900" }) : tradesApi(u))); local.d["rx.nt.items"] = [W(1)]; await settings({ "notify.items": true, "notify.trades": true });
+reset(); behave = roblox((u, i) => (u.includes("catalog") ? json({}, 429, { "retry-after": "900" }) : tradesApi(u))); local.d["rx.nt.items@42"] = [W(1)]; await settings({ "notify.items": true, "notify.trades": true });
 assert.equal(await ntick(at(0)), "ratelimited"); calls = []; assert.equal(await ntick(at(12)), "backoff"); assert.equal(calls.length, 0);
 // malformed catalog answer: error + back-off, snapshots untouched
-reset(); behave = roblox((u, i) => (u.includes("catalog") ? json({ nope: 1 }) : null)); local.d["rx.nt.items"] = [W(1)]; local.d["rx.nt.isnap"] = { "Asset:1": { price: 5, resale: null, onSale: true } }; await settings({ "notify.items": true });
-assert.equal(await ntick(at(0)), "error"); assert.deepEqual(local.d["rx.nt.isnap"], { "Asset:1": { price: 5, resale: null, onSale: true } });
+reset(); behave = roblox((u, i) => (u.includes("catalog") ? json({ nope: 1 }) : null)); local.d["rx.nt.items@42"] = [W(1)]; local.d["rx.nt.isnap@42"] = { "Asset:1": { price: 5, resale: null, onSale: true } }; await settings({ "notify.items": true });
+assert.equal(await ntick(at(0)), "error"); assert.deepEqual(local.d["rx.nt.isnap@42"], { "Asset:1": { price: 5, resale: null, onSale: true } });
 // turning items off forgets snapshots
-await settings({}); await ensureNotifyAlarm(); assert.ok(!("rx.nt.isnap" in local.d));
+await settings({}); await ensureNotifyAlarm(); assert.ok(!("rx.nt.isnap@42" in local.d));
+
+// ───────────────────────── 8. per-account storage: switching accounts never mixes two people's data ─────────────────────────
+const asUser = (id, extra) => roblox((url, init) => (url.includes("users.roblox.com/v1/users/authenticated") ? json({ id }) : extra ? extra(url, init) : null));
+const switchTo = async (id, extra) => { await session.remove("rx.pt.uid"); behave = asUser(id, extra); };
+
+// friends: each account has its own chosen list, baseline, dedupe memory and log
+reset(); behave = asUser(42);
+local.d["rx.nt.friends@42"] = [12]; local.d["rx.nt.friends@7"] = [13];
+await settings({ "notify.friends": true });
+pres = [P(12, 0), P(13, 0)]; await tick(at(0));
+assert.deepEqual(presenceCalls().at(-1).body, { userIds: [12] }, "user 42 watches only 42's friends");
+pres = [P(12, 2, 77), P(13, 2, 88)]; await tick(at(1));
+assert.deepEqual(logRows().map((r) => r.id), [12], "user 42's log holds only the friend 42 watches");
+await switchTo(7);
+pres = [P(12, 2, 77), P(13, 0)]; assert.equal(await tick(at(2)), "watching");
+assert.deepEqual(presenceCalls().at(-1).body, { userIds: [13] }, "after the switch the poll is for user 7's friends");
+assert.ok(!("rx.nt.pres@7" in local.d && "12" in local.d["rx.nt.pres@7"]), "user 7's baseline holds no friend of user 42");
+pres = [P(13, 2, 99)]; await tick(at(3));
+assert.deepEqual(local.d["rx.nt.log@7"].map((r) => r.id), [13], "user 7's log has its own row only");
+assert.deepEqual(logRows().map((r) => r.id), [12], "user 42's log is unchanged by user 7's activity");
+assert.ok(Object.keys(local.d["rx.nt.seen@42"]).every((k) => k.includes(":12:")) && Object.keys(local.d["rx.nt.seen@7"]).every((k) => k.includes(":13:")), "dedupe memory is per account");
+assert.ok(!Object.keys(local.d).some((k) => /^rx\.nt\.(pres|log|seen|friends|trades|items|isnap)(\.[ti])?$/.test(k)), "nothing is stored under an unscoped key");
+
+// trades: user 7 never sees (or announces) user 42's pending trades, and the baselines stay apart
+reset(); behave = asUser(42, tradesApi); tradeWorld.inbound = [trade(1, "Ann")]; tradeWorld.outbound = []; tradeWorld.status = {}; tradeWorld.fail = null;
+await settings({ "notify.trades": true });
+await ntick(at(0)); assert.deepEqual(local.d["rx.nt.trades@42"].pending.map((p) => p.id), [1]);
+await switchTo(7, tradesApi); tradeWorld.inbound = [trade(5, "Zed")];
+await ntick(at(10)); assert.equal(shown.length, 0, "user 7's first poll is a baseline: no announcement, and 42's trade 1 is not reported as gone");
+assert.deepEqual(local.d["rx.nt.trades@7"].pending.map((p) => p.id), [5]); assert.deepEqual(local.d["rx.nt.trades@42"].pending.map((p) => p.id), [1], "user 42's state is untouched");
+await switchTo(42, tradesApi); tradeWorld.inbound = [trade(1, "Ann")];
+await ntick(at(20)); assert.equal(shown.length, 0, "back as user 42: nothing is new, nothing is gone");
+
+// items: the watch list belongs to the account
+reset(); behave = asUser(42, (u, i) => catalogApi(u, i)); local.d["rx.nt.items@42"] = [W(1)]; itemWorld.rows = { 1: { price: 100 } };
+await settings({ "notify.items": true }); await ntick(at(0)); assert.deepEqual(catCalls().at(-1).body, { items: [{ itemType: "Asset", id: 1 }] });
+await switchTo(7, catalogApi); calls = []; await ntick(at(10));
+assert.equal(catCalls().length, 0, "user 7 watches nothing: no catalog request for user 42's item");
+assert.deepEqual(local.d["rx.nt.items@42"].map((w) => w.id), [1], "user 42's list is untouched");
+
+// migration: the legacy unscoped data goes to the account that is signed in at the first poll, never to a later account
+reset(); behave = asUser(42);
+local.d["rx.nt.friends"] = [12]; local.d["rx.nt.log"] = [{ t: at(0) - 1000, id: 12, n: "Old", u: "", k: "game", g: "", rp: 0 }]; local.d["rx.nt.items"] = [W(9)]; local.d["rx.nt.trades"] = { ready: true, inCount: 1, outCount: -1, pending: [], wake: 0 };
+await settings({ "notify.friends": true }); pres = [P(12, 0)];
+await tick(at(0));
+assert.deepEqual(local.d["rx.nt.friends@42"], [12]); assert.equal(local.d["rx.nt.log@42"].length, 1); assert.deepEqual(local.d["rx.nt.items@42"].map((w) => w.id), [9]); assert.equal(local.d["rx.nt.trades@42"].ready, true);
+assert.ok(!["rx.nt.friends", "rx.nt.log", "rx.nt.items", "rx.nt.trades"].some((k) => k in local.d), "unscoped keys are gone");
+await switchTo(7); pres = [P(12, 0)]; await tick(at(2));
+assert.ok(!local.d["rx.nt.friends@7"] && !local.d["rx.nt.log@7"] && !local.d["rx.nt.items@7"], "user 7 inherits nothing");
+await tick(at(4)); assert.deepEqual(local.d["rx.nt.friends@42"], [12], "running again does not move or duplicate anything");
+
+// logged out: nothing per-user is written
+reset(); behave = () => json({}, 401); local.d["rx.nt.friends"] = [12]; await settings({ "notify.friends": true, "notify.trades": true, "playtime.track": true });
+await tick(at(0)); await ntick(at(0));
+assert.ok(!Object.keys(local.d).some((k) => /@\d+$/.test(k)), "no per-account key exists while logged out"); assert.deepEqual(local.d["rx.nt.friends"], [12], "legacy data stays put until an account is known");
 
 // ───────────────────────── 7. isolation from the Playtime page's "Delete all" ─────────────────────────
 for (const k of Object.keys(local.d)) if (k.startsWith("rx.nt.")) assert.ok(!k.startsWith("rx.pt."), "notification keys never share the playtime prefix");

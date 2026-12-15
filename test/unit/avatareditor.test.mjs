@@ -237,4 +237,139 @@ assert.deepEqual(m.rollSlots([slot(8, [1, 2, 3])], new Map(), () => 0.999).map((
 const rollCur = [A(100, 8, "oldhat"), A(200, 11, "oldshirt"), A(300, 46, "cape")];
 assert.deepEqual(m.applyRoll(rollCur, rollSlotsA, [A(11, 8), A(31, 11)]).map((a) => a.id).sort((a, b) => a - b), [11, 31, 300], "applyRoll replaces the rolled slot types (8,11) and keeps the rest (back accessory 46)");
 
+
+// ── drag-to-add verdict (the same rules as the + Wear plan button) ──
+{
+  const worn = [A(1, 8, "Worn Hat"), A(2, 11, "Shirt")];
+  assert.deepEqual(m.dropVerdict(worn, [], new Set(), A(3, 8, "New Hat"), RULES), { ok: true });
+  assert.match(m.dropVerdict(worn, [], new Set(), A(1, 8, "Worn Hat"), RULES).reason, /already worn/, "an item you already wear cannot be dropped");
+  assert.match(m.dropVerdict(worn, [A(3, 8, "New Hat")], new Set(), A(3, 8, "New Hat"), RULES).reason, /already in your plan/, "dropping twice is refused");
+  assert.deepEqual(m.dropVerdict(worn, [], new Set([1]), A(1, 8, "Worn Hat"), RULES), { ok: true }, "an item queued for take-off may be put back");
+  const full = Array.from({ length: 10 }, (_, i) => A(500 + i, 8, "H" + i));
+  assert.match(m.dropVerdict(full, [], new Set(), A(600, 8, "Eleventh"), RULES, { accessories: 10, layered: 10 }).reason, /accessory limit reached \(10\)/, "over the cap the drop is refused with the reason");
+  assert.deepEqual(m.dropVerdict(full, [], new Set([500]), A(600, 8, "Eleventh"), RULES, { accessories: 10, layered: 10 }), { ok: true }, "taking one off makes room");
+}
+
+// ── emote slots ──
+{
+  const e = (id, name = "E" + id) => ({ assetId: id, name });
+  const cur = m.emotesFromAvatar({ emotes: [{ assetId: 11, assetName: "Wave", position: 1 }, { assetId: 12, assetName: "Dance", position: 3 }, { assetId: 13, position: 3 }, { assetId: 14, position: 9 }, { assetId: -1, position: 2 }, "x", null] });
+  assert.equal(cur.length, 8, "always 8 slots");
+  assert.deepEqual(cur.map((s) => s?.assetId ?? 0), [11, 0, 12, 0, 0, 0, 0, 0], "slot 1 and 3 filled; a second row for slot 3, slot 9, a negative id and junk are dropped");
+  assert.equal(cur[0].name, "Wave"); assert.equal(m.emotesFromAvatar(null).every((s) => s === null), true);
+  const a = m.setEmoteSlot(cur, 2, e(12, "Dance"));
+  assert.deepEqual(a.map((s) => s?.assetId ?? 0), [11, 12, 0, 0, 0, 0, 0, 0], "an emote already on the bar MOVES (never sits in two slots)");
+  assert.deepEqual(cur.map((s) => s?.assetId ?? 0), [11, 0, 12, 0, 0, 0, 0, 0], "the input array is not mutated");
+  assert.equal(m.setEmoteSlot(a, 1, null)[0], null, "null clears the slot");
+  assert.throws(() => m.setEmoteSlot(cur, 0, e(1)), /bad emote slot/); assert.throws(() => m.setEmoteSlot(cur, 9, e(1)), /bad emote slot/); assert.throws(() => m.setEmoteSlot(cur, 1.5, e(1)), /bad emote slot/);
+  assert.deepEqual(m.diffEmotes(cur, a).map((c) => c.slot), [2, 3], "moving Dance from 3 to 2 changes exactly slots 2 and 3");
+  assert.deepEqual(m.diffEmotes(cur, cur), []);
+  assert.deepEqual(m.describeEmoteChanges(m.diffEmotes(cur, a)), ["Slot 2: empty to Dance", "Slot 3: Dance to empty"]);
+  const st = m.emoteStep(a);
+  assert.equal(st.method, "PATCH"); assert.equal(st.url, "https://avatar.roblox.com/v4/avatar");
+  assert.deepEqual(st.body, { updateTypes: ["UpdateEmotes"], avatarDefinition: { updateAvatarConfig: { emoteRequestModels: [{ assetId: 11, position: 1 }, { assetId: 12, position: 2 }] } } }, "exact v4 emote payload: filled slots only, 1-based positions");
+  assert.deepEqual(m.emoteStep(m.emptyEmoteSlots()).body.avatarDefinition.updateAvatarConfig.emoteRequestModels, [], "an all-empty bar is sent as an empty list (clears every slot)");
+  assert.doesNotThrow(() => m.assertAllowedStep(st));
+  for (const bad of [{ method: "POST", url: "https://avatar.roblox.com/v4/avatar" }, { method: "PATCH", url: "https://avatar.roblox.com/v4/avatar/users/1" }, { method: "PATCH", url: "https://avatar.roblox.com/v4/outfits/5" }, { method: "PATCH", url: "https://avatar.roblox.com/v4/avatar?x=1" }, { method: "PATCH", url: "https://avatar.roblox.com.evil.com/v4/avatar" }])
+    assert.throws(() => m.assertAllowedStep({ label: "x", body: {}, ...bad }), /blocked request/, bad.method + " " + bad.url);
+  assert.deepEqual(m.parseEmoteResult({ success: true, invalidAssets: [], validation: { invalidEmotes: [] } }), { ok: true, invalid: [] });
+  assert.deepEqual(m.parseEmoteResult({ success: true, validation: { invalidEmotes: [{ assetId: 12, position: 2, error: "no" }] } }), { ok: false, invalid: [12] }, "success:true with a refused emote is still a failure");
+  assert.equal(m.parseEmoteResult({}).ok, false, "no success flag is not success (RoGold requires success === true)");
+  assert.equal(m.parseEmoteResult(null).ok, false);
+}
+
+// ── layered clothing order ──
+{
+  const L = (id, type, order, extra = {}) => A(id, type, "L" + id, { meta: { order, version: 1, ...extra } });
+  const worn = [A(1, 8, "hat"), L(10, 65, 10), L(11, 68, 11), L(12, 67, 12)]; // shirt-acc 10, sweater 11, jacket 12
+  assert.deepEqual(m.layerSequence(worn).map((a) => a.id), [10, 11, 12], "inner to outer by meta.order; non-layered items are not in the sequence");
+  const out = m.moveLayered(worn, 10, "out");
+  assert.deepEqual(m.layerSequence(out).map((a) => a.id), [11, 10, 12], "moving the innermost item outward swaps it with its neighbour");
+  assert.deepEqual([...m.layerOrders(out)], [[11, 10], [10, 11], [12, 12]], "the neighbours trade their order values");
+  assert.equal(out.find((a) => a.id === 1).meta, undefined, "non-layered items are untouched");
+  assert.equal(m.moveLayered(worn, 12, "out"), null, "the outermost item cannot go further out"); assert.equal(m.moveLayered(worn, 10, "in"), null, "nor the innermost further in");
+  assert.equal(m.moveLayered(worn, 999, "in"), null); assert.equal(m.moveLayered(worn, 1, "out"), null, "a hat is not layered clothing");
+  assert.deepEqual(m.layerSequence(m.moveLayered(m.moveLayered(worn, 10, "out"), 10, "out")).map((a) => a.id), [11, 12, 10], "two moves go two steps");
+  // a tie (two items with the same order) must still swap; a plain value swap would do nothing here
+  const tie = [L(20, 65, 5), L(21, 68, 5), L(22, 67, 6)];
+  const tied = m.moveLayered(tie, 20, "out");
+  assert.deepEqual(m.layerSequence(tied).map((a) => a.id), [21, 20, 22], "equal orders are broken so the move takes effect");
+  const ords = [...m.layerOrders(tied).values()]; assert.deepEqual(ords, [...ords].sort((a, b) => a - b)); assert.equal(new Set(ords).size, ords.length, "orders stay strictly increasing and unique");
+  // items without meta use the type default order (LAYER_ORDER) and still sort
+  assert.deepEqual(m.layerSequence([A(30, 67), A(31, 66), A(32, 70)]).map((a) => a.id), [32, 31, 30], "defaults: shoes 5, pants 6, jacket 12");
+  // payload: set-wearing-assets with order + puffiness + version on layered items only
+  const step = m.layerOrderStep(out);
+  assert.equal(step.url, "https://avatar.roblox.com/v2/avatar/set-wearing-assets"); assert.doesNotThrow(() => m.assertAllowedStep(step));
+  const body = step.body.assets;
+  assert.deepEqual(body.find((a) => a.id === 10), { id: 10, assetType: { id: 65, name: "T65" }, meta: { version: 1, order: 11, puffiness: 1 } }, "meta.order is the new order, puffiness defaults to 1, version kept");
+  assert.deepEqual(body.find((a) => a.id === 11).meta, { version: 1, order: 10, puffiness: 1 });
+  assert.equal(body.find((a) => a.id === 1).meta, undefined, "the hat carries no layered meta");
+  assert.equal(m.layerOrderStep([L(40, 65, 3, { puffiness: 0.5 })]).body.assets[0].meta.puffiness, 0.5, "an existing puffiness is kept, not reset to 1");
+  assert.deepEqual(m.applyOrders(worn, new Map([[12, 1], [999, 5]])).find((a) => a.id === 12).meta, { order: 1, version: 1 }, "applyOrders sets known layered ids and ignores unknown ones");
+}
+
+// ── outfit rotator (RoGold rules) ──
+{
+  const S = (o = {}) => m.normalizeRotator({ enabled: true, userId: 7, outfitIds: [1, 2, 3], intervalMinutes: 30, lastRotatedAt: 1_000_000, ...o });
+  assert.deepEqual(m.ROTATION_INTERVALS, [5, 10, 15, 30, 60, 120, 180, 360, 720, 1440]);
+  assert.equal(m.clampInterval(4), 5); assert.equal(m.clampInterval(31), 60, "rounds UP to an allowed value"); assert.equal(m.clampInterval(99999), 1440); assert.equal(m.clampInterval("x"), 60); assert.equal(m.clampInterval(NaN), 60); assert.equal(m.clampInterval(1440), 1440);
+  assert.equal(m.MIN_ROTATION_OUTFITS, 2); assert.equal(m.MAX_ROTATION_OUTFITS, 100);
+  const big = m.normalizeRotator({ enabled: true, userId: 1, outfitIds: Array.from({ length: 150 }, (_, i) => i + 1) });
+  assert.equal(big.outfitIds.length, 100, "never more than 100 outfits");
+  assert.deepEqual(m.normalizeRotator({ outfitIds: [3, 3, -1, 0, "x", 4, 2.5] }).outfitIds, [3, 4], "duplicates, non-positive and junk ids dropped");
+  assert.deepEqual(m.normalizeRotator("garbage"), m.DEFAULT_ROTATOR); assert.equal(m.normalizeRotator({ enabled: "yes" }).enabled, false, "only a real true turns it on");
+  // active = enabled + known user + at least 2 outfits
+  assert.equal(m.isRotationActive(S()), true);
+  assert.equal(m.isRotationActive(S({ enabled: false })), false); assert.equal(m.isRotationActive(S({ outfitIds: [1] })), false, "one outfit is not a rotation"); assert.equal(m.isRotationActive(S({ userId: 0 })), false);
+  assert.equal(m.nextRotationAt(S()), 1_000_000 + 30 * 60_000); assert.equal(m.nextRotationAt(S({ enabled: false })), null);
+  // round robin
+  assert.equal(m.pickNextOutfitId(S({ lastOutfitId: null })), 1, "starts with the first"); assert.equal(m.pickNextOutfitId(S({ lastOutfitId: 1 })), 2);
+  assert.equal(m.pickNextOutfitId(S({ lastOutfitId: 3 })), 1, "wraps around"); assert.equal(m.pickNextOutfitId(S({ lastOutfitId: 99 })), 1, "a last outfit no longer in the list restarts at the first");
+  assert.equal(m.pickNextOutfitId(S({ outfitIds: [] })), null);
+  // due / scheduling
+  const at = 1_000_000 + 30 * 60_000;
+  assert.equal(m.isRotationDue(S(), at - 1), false, "not before the interval is up"); assert.equal(m.isRotationDue(S(), at), true); assert.equal(m.isRotationDue(S(), at + 5e6), true);
+  assert.equal(m.isRotationDue(S({ enabled: false }), at + 5e6), false, "STOPPED never rotates, however overdue");
+  assert.equal(m.isRotationDue(S({ outfitIds: [1] }), at + 5e6), false);
+  assert.equal(m.isRotationDue(S({ claim: "abc", lastRotatedAt: at - 10_000 }), at), false, "another tab holds a fresh claim");
+  assert.equal(m.isRotationDue(S({ claim: "abc", lastRotatedAt: at - 10_000, intervalMinutes: 5 }), at), false, "a claim younger than 60 s blocks a second rotation");
+  assert.equal(m.isRotationDue(S({ claim: "abc", lastRotatedAt: 1_000_000 }), at), true, "a stale claim (crashed tab) can be taken over");
+  assert.equal(m.rotatorDelayMs(S({ enabled: false }), 5), null, "stopped = NO timer at all");
+  assert.equal(m.rotatorDelayMs(S({ outfitIds: [1] }), 5), null);
+  assert.equal(m.rotatorDelayMs(S(), at - 600_000, 0), 600_000, "waits until due");
+  assert.equal(m.rotatorDelayMs(S(), at + 99, 0), 20_000, "overdue still waits the 20 s floor (never fires the second a page opens)");
+  assert.equal(m.rotatorDelayMs(S(), at + 99, 1), 25_000, "plus up to 5 s of jitter");
+  assert.equal(m.rotatorDelayMs(S({ intervalMinutes: 1440, lastRotatedAt: 9e15 }), 0, 0), 2_147_483_647, "capped to the largest setTimeout delay");
+  // picking outfits
+  assert.deepEqual(m.toggleRotationOutfit(S({ outfitIds: [1, 2] }), 3), { outfitIds: [1, 2, 3], enabled: true });
+  assert.deepEqual(m.toggleRotationOutfit(S({ outfitIds: [1, 2] }), 2), { outfitIds: [1], enabled: false }, "dropping below two outfits switches it off");
+  assert.equal(m.toggleRotationOutfit(S({ outfitIds: Array.from({ length: 100 }, (_, i) => i + 1) }), 500).outfitIds.length, 100, "the 101st outfit is not added");
+  // the confirm names the interval, the outfits and that it changes the avatar
+  const lines = m.rotatorConfirmLines(30, ["Casual", "Fancy"], Date.UTC(2026, 0, 1, 12, 0)).join(" | ");
+  assert.match(lines, /change your Roblox avatar every 30 minutes/); assert.match(lines, /Casual, Fancy/); assert.match(lines, /Nothing changes right now/); assert.match(lines, /Stop it any time/);
+  assert.equal(m.intervalLabel(60), "every hour"); assert.equal(m.intervalLabel(1440), "every day"); assert.equal(m.intervalLabel(180), "every 3 hours"); assert.equal(m.intervalLabel(15), "every 15 minutes");
+}
+
+// ── outfit per game ──
+{
+  const map = m.normalizeGameOutfits({ 123: 77, 456: { default: 5, R6: 6, bad: 9 }, abc: 1, 0: 3, 789: { R15: -2 }, 55: "x" });
+  assert.deepEqual(map, { 123: { default: 77 }, 456: { default: 5, R6: 6 } }, "legacy single id -> default; bad keys, ids and empty games dropped");
+  assert.deepEqual(m.normalizeGameOutfits(null), {});
+  const a = m.setGameOutfit({}, 100, "default", 7);
+  assert.deepEqual(a, { 100: { default: 7 } });
+  const b = m.setGameOutfit(a, 100, "R15", 9); assert.deepEqual(b, { 100: { default: 7, R15: 9 } }); assert.deepEqual(a, { 100: { default: 7 } }, "the input map is not mutated");
+  assert.deepEqual(m.setGameOutfit(b, 100, "default", undefined), { 100: { R15: 9 } });
+  assert.deepEqual(m.setGameOutfit(m.setGameOutfit(b, 100, "default", undefined), 100, "R15", undefined), {}, "a game with no outfit left is removed");
+  assert.throws(() => m.setGameOutfit({}, 0, "default", 1), /bad place id/); assert.throws(() => m.setGameOutfit({}, 5, "default", -3), /bad outfit id/);
+  const e = { default: 1, R6: 6 };
+  assert.equal(m.resolveGameOutfit(e, "R6"), 6, "an R6 game uses the R6 slot"); assert.equal(m.resolveGameOutfit(e, "R15"), 1, "no R15 slot: the default"); assert.equal(m.resolveGameOutfit(e, "PlayerChoice"), 1); assert.equal(m.resolveGameOutfit(e, null), 1, "unreadable avatar type: the default");
+  assert.equal(m.resolveGameOutfit({ R6: 6 }, null), null, "no default and no matching slot: no outfit, so no prompt"); assert.equal(m.resolveGameOutfit(undefined, "R6"), null);
+  assert.equal(m.parsePlaceId("https://www.roblox.com/games/920587237/Adopt-Me"), 920587237); assert.equal(m.parsePlaceId("  12345 "), 12345); assert.equal(m.parsePlaceId("https://www.roblox.com/de/games/55?x=1"), 55);
+  for (const bad of ["", "0", "abc", "https://evil.com/games/123", "https://www.roblox.com/users/123/profile", "https://www.roblox.com.evil.com/games/1", "12 34"]) assert.equal(m.parsePlaceId(bad), null, bad);
+  assert.equal(m.placeIdFromPath("/games/606849621/Jailbreak"), 606849621); assert.equal(m.placeIdFromPath("/es/games/5"), 5); assert.equal(m.placeIdFromPath("/catalog/5"), null); assert.equal(m.placeIdFromPath("/games/0/x"), null); assert.equal(m.placeIdFromPath("/games"), null);
+  assert.equal(m.parseGameStartType({ gameAvatarType: "MorphToR6" }), "R6"); assert.equal(m.parseGameStartType({ gameAvatarType: "MorphToR15" }), "R15"); assert.equal(m.parseGameStartType({ gameAvatarType: "PlayerChoice" }), "PlayerChoice"); assert.equal(m.parseGameStartType({}), null); assert.equal(m.parseGameStartType(null), null);
+  assert.equal(m.gameStartInfoUrl(9), "https://avatar.roblox.com/v1/game-start-info?universeId=9"); assert.throws(() => m.gameStartInfoUrl(0)); assert.throws(() => m.gameStartInfoUrl(1.2));
+  assert.equal(m.outfitNameOf({ name: "  Fancy " }), "Fancy"); assert.equal(m.outfitNameOf({ name: "  " }), null); assert.equal(m.outfitNameOf(null), null);
+}
+
 console.log("avatareditor: all assertions passed");

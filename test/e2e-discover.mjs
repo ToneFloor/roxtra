@@ -2,6 +2,8 @@
 //   Part A  /charts : bar, lazy requests, like-ratio tooltip, sort + filter, hide, roulette (filters / bookmarks / played / hidden), playlists
 //   Part B  /games/<id> : Events panel (going counts, local times), .ics download, local reminder, add to playlist
 // Nothing here changes a Roblox account; all state is the extension's own chrome.storage.local.
+// The pages are public logged-out pages, but every page gets a stand-in <meta name="user-data" data-userid="10"> so the extension sees "account 10":
+// hidden games, playlists, bookmarks, reminders and playtime are per account (key@<id>). Account 77 shares the browser; its data must never apply.
 import { chromium } from "playwright";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
@@ -10,14 +12,17 @@ const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.t
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
 const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${x}`); };
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
-const get = (k) => sw.evaluate(async (key) => (await chrome.storage.local.get(key))[key], k);
-const put = (o) => sw.evaluate(async (v) => { await chrome.storage.local.set(v); }, o);
-const del = (k) => sw.evaluate(async (key) => { await chrome.storage.local.remove(key); }, k);
+const ME = 10, OTHER = 77;
+const get = (k, who = ME) => sw.evaluate(async (key) => (await chrome.storage.local.get(key))[key], `${k}@${who}`);
+const put = (o, who = ME) => sw.evaluate(async (v) => { await chrome.storage.local.set(v); }, Object.fromEntries(Object.entries(o).map(([k, v]) => [`${k}@${who}`, v])));
+const del = (k, who = ME) => sw.evaluate(async (key) => { await chrome.storage.local.remove(key); }, `${k}@${who}`);
 const ignorable = (e) => /rbxcdn\.com/.test(e.stack || "");
 const parseCount = (t) => { const m = /^([\d.,]+)\s*([KMB])?/i.exec(t.trim()); if (!m) return null; return Math.round(Number(m[1].replace(/,/g, "")) * ({ K: 1e3, M: 1e6, B: 1e9 }[(m[2] || "").toUpperCase()] || 1)); };
 const errs = [];
 const go = async (p, url) => { for (let i = 0; ; i++) { try { return await p.goto(url, { waitUntil: "domcontentloaded", timeout: 30000 }); } catch (e) { if (i >= 4) throw e; await new Promise((r) => setTimeout(r, 8000)); } } }; // the network here drops the odd connection
-const newPage = async () => { const p = await ctx.newPage(); p.on("pageerror", (e) => { if (!ignorable(e)) errs.push(e.message); }); p.on("dialog", (d) => d.accept()); return p; };
+const newPage = async () => { const p = await ctx.newPage();
+  await p.addInitScript(() => document.addEventListener("DOMContentLoaded", () => { const m = document.createElement("meta"); m.setAttribute("name", "user-data"); m.dataset.userid = "10"; document.head.append(m);
+    const st = document.createElement("style"); st.textContent = "#navigation-container{display:none!important}"; document.head.append(st); })); p.on("pageerror", (e) => { if (!ignorable(e)) errs.push(e.message); }); p.on("dialog", (d) => d.accept()); return p; };
 try {
   // ───────────── Part A: /charts ─────────────
   const a = await newPage();
@@ -147,6 +152,7 @@ try {
   // skip bookmarked: bookmark all but the last
   const bmState = { version: 1, categories: [{ id: "uncategorized", name: "Uncategorized" }], bookmarks: Object.fromEntries(ids.slice(0, -1).map((u) => [u, { universeId: Number(u), rootPlaceId: 1, name: "x", categoryIds: ["uncategorized"], addedAt: 1 }])) };
   await put({ "roxtra.gameBookmarks": bmState });
+  await put({ "roxtra.gameBookmarks": { version: 1, categories: [], bookmarks: { [ids[ids.length - 1]]: { universeId: Number(ids[ids.length - 1]), rootPlaceId: 1, name: "x77", categoryIds: [], addedAt: 1 } } } }, OTHER); // account 77 bookmarked the one that must stay offered
   await a.uncheck("#rx-rl-bm"); await a.waitForTimeout(900);
   check("skip-bookmarked OFF: bookmarked experiences are still offered", Number(/^(\d+) of/.exec(await note())?.[1]) === matches, await note());
   await a.check("#rx-rl-bm"); await a.waitForTimeout(900);
@@ -154,24 +160,29 @@ try {
   check("skip-bookmarked ON: only the un-bookmarked one is left", /^1 of/.test(await note()) && (await card()).u === only, await note());
   let others = 0; for (let i = 0; i < 5; i++) { if ((await reroll()).u !== only) others++; }
   check("5 rerolls never show a bookmarked experience", others === 0);
-  await put({ "roxtra.gameBookmarks": { version: 1, categories: [], bookmarks: {} } });
-  // skip played (needs the playtime store): mark the first N-1 as played
+  await put({ "roxtra.gameBookmarks": { version: 1, categories: [], bookmarks: {} } }); await del("roxtra.gameBookmarks", OTHER);
+  // skip played (needs the playtime store; per account: key rx.pt.m.YYYY-MM@<id>). Account 10 played all but the last experience; account 77 played
+  // the LAST one: if the other account's minutes counted, skip-played ON would leave nothing.
   const month = new Date().toISOString().slice(0, 7); const day = new Date().toISOString().slice(0, 10);
+  const only0 = ids[ids.length - 1];
   await put({ [`rx.pt.m.${month}`]: { [day]: Object.fromEntries(ids.slice(0, -1).map((u) => [u, 30])) } });
+  await put({ [`rx.pt.m.${month}`]: { [day]: { [only0]: 99 } } }, OTHER);
   await a.uncheck("#rx-rl-played"); await a.waitForTimeout(900);
   const offN = Number(/^(\d+) of/.exec(await note())?.[1]);
   await a.check("#rx-rl-played"); await a.waitForTimeout(900);
-  check("skip-played ON leaves only the one with no playtime; OFF offers all", offN === matches && /^1 of/.test(await note()) && (await card()).u === only, `off=${offN} on=${await note()}`);
+  const onN = /^1 of/.test(await note());
+  check("skip-played ON leaves only the experience account 10 has not played (account 77's minutes do not count); OFF offers all", offN === matches && onN && (await card()).u === only0, `off=${offN} on=${await note()}`);
   check("note warns that playtime tracking is off", /Playtime tracking is off/.test(await note()));
-  await del(`rx.pt.m.${month}`);
+  await del(`rx.pt.m.${month}`); await del(`rx.pt.m.${month}`, OTHER);
   // skip hidden: hide all but the last (via the store; the page picks it up through storage.onChanged)
   await put({ "roxtra.hiddenGames": { version: 1, items: Object.fromEntries(ids.slice(0, -1).map((u) => [u, { universeId: Number(u), name: "x", at: 1 }])) } });
+  await put({ "roxtra.hiddenGames": { version: 1, items: { [ids[ids.length - 1]]: { universeId: Number(ids[ids.length - 1]), name: "x77", at: 1 } } } }, OTHER); // account 77 hid the last one: not hidden for account 10
   await a.waitForTimeout(400);
   await a.uncheck("#rx-rl-hid"); await a.waitForTimeout(900);
   const offH = Number(/^(\d+) of/.exec(await note())?.[1]);
   await a.check("#rx-rl-hid"); await a.waitForTimeout(900);
   check("skip-hidden ON leaves only the visible one; OFF offers all", offH === matches && /^1 of/.test(await note()) && (await card()).u === only, `off=${offH} on=${await note()}`);
-  await del("roxtra.hiddenGames");
+  await del("roxtra.hiddenGames"); await del("roxtra.hiddenGames", OTHER);
   await a.fill("#rx-rl-min", "99999999"); await a.waitForTimeout(900);
   check("impossible filters say so instead of picking", /Nothing matches/.test((await a.textContent("#rx-rl-out")) ?? "") && (await a.locator(".rx-dc-rcard").count()) === 0);
   await a.fill("#rx-rl-min", ""); await a.waitForTimeout(900);
@@ -239,13 +250,19 @@ try {
   // ───────────── Part B: game page events ─────────────
   const b = await newPage();
   const calls2 = { events: 0, counters: 0 };
-  b.on("request", (r) => { const u = r.url(); if (/virtual-events\/v1\/universes\/\d+\/virtual-events\?fromUtc=[^&]*$/.test(u)) calls2.events++; /* Roxtra: no urlLocale, no extra params; Roblox own call and this test own fetch differ */ if (/rsvps\/counters/.test(u)) calls2.counters++; });
+  // Count only requests started by ROXTRA's own code (CDP initiator stack in a chrome-extension:// script): Roblox's page
+  // sometimes makes the same events call itself, which must not count as ours.
+  const cdp2 = await b.context().newCDPSession(b); await cdp2.send("Network.enable");
+  const fromExt = (e) => JSON.stringify(e.initiator?.stack ?? {}).includes("chrome-extension://");
+  cdp2.on("Network.requestWillBeSent", (e) => { if (e.initiator?.type === "preflight" || !fromExt(e)) return; const u = e.request.url; if (/virtual-events\/v1\/universes\/\d+\/virtual-events\?/.test(u)) calls2.events++; if (/rsvps\/counters/.test(u)) calls2.counters++; });
   await go(b, "https://www.roblox.com/games/16116270224/Dandys-World");
   await b.waitForSelector("#rx-ev-bar #rx-ev-btn", { timeout: 40000 });
   await b.waitForTimeout(2500);
   check("bar with Events, Add to playlist and Playlists buttons", (await b.locator("#rx-ev-bar button").count()) === 3);
   check("lazy: no events request before the click", calls2.events === 0 && calls2.counters === 0, JSON.stringify(calls2));
   const apiEvents = await b.evaluate(async () => (await (await fetch(`https://apis.roblox.com/virtual-events/v1/universes/5569032992/virtual-events?fromUtc=${encodeURIComponent(new Date().toISOString())}&test=1`)).json()).data);
+  // account 77 already set a reminder on EVERY listed event; account 10 must see none of them (a leak would turn the click below into a "remove")
+  await put({ "roxtra.eventReminders": { version: 1, items: Object.fromEntries(apiEvents.map((e) => [e.id, { id: e.id, universeId: 5569032992, placeId: 1, title: "x77", startMs: Date.parse(e.eventTime.startUtc), endMs: null, leadMin: 15, addedAt: 1 }])) } }, OTHER);
   await b.click("#rx-ev-btn");
   await b.waitForSelector("#rx-ev .rx-ev-row", { timeout: 20000 });
   const rows = await b.locator("#rx-ev .rx-ev-row").count();
@@ -283,6 +300,7 @@ try {
     await b.click(`#rx-ev [data-event="${up.id}"] [data-remind]`);
     await b.waitForFunction((id) => /Reminder saved/.test(document.querySelector(`#rx-ev [data-event="${id}"] [data-remind]`)?.textContent ?? ""), up.id);
     const rem = await get("roxtra.eventReminders");
+    check("reminders of account 77 are untouched and nothing is stored unscoped", Object.keys((await get("roxtra.eventReminders", OTHER))?.items ?? {}).length === apiEvents.length && (await sw.evaluate(async () => "roxtra.eventReminders" in (await chrome.storage.local.get("roxtra.eventReminders")))) === false);
     check("Remind me stores the event with remindAt = start - 15 min", rem?.items?.[up.id]?.remindAtMs === Date.parse(upEv.eventTime.startUtc) - 15 * 60000 && rem.items[up.id].leadMin === 15, JSON.stringify(rem?.items?.[up.id]));
     await b.screenshot({ path: path.join(OUT, "dc-events-remind.png") });
     await b.click(`#rx-ev [data-event="${up.id}"] [data-remind]`);

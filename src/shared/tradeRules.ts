@@ -3,6 +3,7 @@
 // chrome.storage when called). Verified by test/unit/tradeRules.test.mjs.
 // Nothing here talks to Roblox: it only decides, the caller acts (and only on a user click).
 import { summarize, type PriceOpts, type TradeDetail } from "./trade";
+import { readScoped, writeScoped, type Area } from "./userScope";
 
 export type Rules = {
   /** Decline when the gain is below this % (0 = never accept a loss). null = rule off. */
@@ -276,11 +277,15 @@ const KEY = "roxtra.tradeRules";
 /** `evaluated` = trade ids already judged under the current rules (cleared whenever the rules are saved). */
 export type Automation = { rules: Rules; audit: AuditEntry[]; evaluated?: number[] };
 
-export async function loadAutomation(): Promise<Automation> {
-  const got = (await chrome.storage.local.get(KEY))[KEY] as { rules?: unknown; audit?: unknown; evaluated?: unknown } | undefined;
+// Rules, audit log and evaluated ids belong to ONE Roblox account (key roxtra.tradeRules@<user id>). `userId` unknown (logged out):
+// nothing is read (empty rules) and nothing is saved. The caller runs migrateGroup(G_TRADERULES) first (src/shared/userData.ts).
+export const AUTOMATION_KEY = KEY;
+const area = () => chrome.storage.local as unknown as Area;
+export async function loadAutomation(userId: unknown): Promise<Automation> {
+  const got = (await readScoped(area(), userId, [KEY]))?.[KEY] as { rules?: unknown; audit?: unknown; evaluated?: unknown } | undefined;
   const ev = Array.isArray(got?.evaluated) ? (got!.evaluated as unknown[]).filter((n): n is number => typeof n === "number" && Number.isFinite(n)).slice(-EVALUATED_CAP) : [];
   return { rules: normalizeRules(got?.rules), audit: Array.isArray(got?.audit) ? (got!.audit as AuditEntry[]).slice(0, AUDIT_CAP) : [], evaluated: ev };
 }
-export async function saveAutomation(a: Automation): Promise<void> {
-  await chrome.storage.local.set({ [KEY]: { rules: normalizeRules(a.rules), audit: a.audit.slice(0, AUDIT_CAP), evaluated: (a.evaluated ?? []).slice(-EVALUATED_CAP) } });
+export async function saveAutomation(userId: unknown, a: Automation): Promise<boolean> {
+  return writeScoped(area(), userId, { [KEY]: { rules: normalizeRules(a.rules), audit: a.audit.slice(0, AUDIT_CAP), evaluated: (a.evaluated ?? []).slice(-EVALUATED_CAP) } });
 }

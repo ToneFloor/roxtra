@@ -7,6 +7,9 @@
 import { h, injectStyle } from "../shared/dom";
 import { rbx } from "../shared/api";
 import { metaViewerId } from "../shared/session";
+import { readScoped, writeScoped, type Area } from "../shared/userScope";
+import { ensureMigrated } from "../shared/userData";
+import { G_BOOKMARKS, G_SEARCH } from "../shared/userStores";
 import * as P from "../shared/powersearch";
 import { DEVFORUM_MSG } from "../shared/devforum";
 
@@ -237,15 +240,21 @@ function paintThumb(el: HTMLElement, url: string) {
 }
 
 // ── storage (read when the window opens) ──────────────────────────────────────
+// Bookmarks and search history are per Roblox account (key@<user id>); recently viewed items are one object keyed by user id.
+// The account is the page's own meta tag (no request): when it is unknown (logged out) nothing per-user is read or saved.
 async function loadLocal() {
   try {
-    const got = await chrome.storage.local.get([P.BOOKMARKS_KEY, P.RECENT_ITEMS_KEY, P.HISTORY_KEY]);
-    local.bookmarks = got[P.BOOKMARKS_KEY];
-    local.viewed = (got[P.RECENT_ITEMS_KEY] as Record<string, unknown> | undefined)?.[String(viewerId() ?? "anon")];
-    local.history = P.sanitizeHistory(got[P.HISTORY_KEY]);
+    const uid = viewerId();
+    if (uid === null) return;
+    await ensureMigrated(G_BOOKMARKS, uid); await ensureMigrated(G_SEARCH, uid);
+    const mine = (await readScoped(chrome.storage.local as unknown as Area, uid, [P.BOOKMARKS_KEY, P.HISTORY_KEY])) ?? {};
+    const recent = (await chrome.storage.local.get(P.RECENT_ITEMS_KEY))[P.RECENT_ITEMS_KEY] as Record<string, unknown> | undefined;
+    local.bookmarks = mine[P.BOOKMARKS_KEY];
+    local.viewed = recent?.[String(uid)];
+    local.history = P.sanitizeHistory(mine[P.HISTORY_KEY]);
   } catch { /* storage unavailable: network results still work */ }
 }
-const saveHistory = () => chrome.storage.local.set({ [P.HISTORY_KEY]: local.history }).catch(() => {});
+const saveHistory = () => { const uid = viewerId(); if (uid !== null) void writeScoped(chrome.storage.local as unknown as Area, uid, { [P.HISTORY_KEY]: local.history }).catch(() => {}); };
 function remember(q: string) {
   if (!cfg.history) return;
   local.history = P.pushHistory(local.history, q);

@@ -142,6 +142,9 @@ assert.deepEqual([...m.bookmarkedIds(undefined)], []);
 const store = { "rx.pt.m.2026-12": { "2026-12-01": { "10": 5, "-1": 90, "0": 3, "11": 0 }, "2026-12-02": { "12": 1 } }, "rx.pt.m.2026-11": { "2026-11-30": { "13": 20 } }, "rx.other": { x: 1 } };
 assert.deepEqual([...m.playedIds(store)].sort((a, b) => a - b), [10, 12, 13], "folded OTHER / UNKNOWN / zero-minute rows are not games");
 assert.ok(m.playtimeKeys(Date.UTC(2026, 11, 15)).includes("rx.pt.m.2026-12"));
+assert.ok(m.playtimeKeys(Date.UTC(2026, 11, 15), 42).every((k) => k.endsWith("@42")) && m.playtimeKeys(Date.UTC(2026, 11, 15), 42).includes("rx.pt.m.2026-12@42"), "per-account keys");
+assert.deepEqual(m.playtimeKeys(Date.UTC(2026, 11, 15), null), [], "no account: nothing is read");
+assert.deepEqual([...m.playedIds({ "rx.pt.m.2026-12@42": { "2026-12-15": { 5: 3 } }, "rx.pt.m.2026-12@7": { "2026-12-15": { 9: 3 } } }, 42)], [5], "only the signed-in account's played games");
 
 // ── playlists ──
 let pl = m.applyPlaylistOp(undefined, { type: "create", name: "  Chill  ", id: "a" }, 1);

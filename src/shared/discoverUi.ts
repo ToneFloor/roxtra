@@ -3,6 +3,7 @@
 import { h, injectStyle } from "./dom";
 import { rbx } from "./api";
 import * as D from "./discover";
+import { readMine, writeMine } from "./userData";
 
 export const CSS = `
 .rx-dc-btn{font:600 13px var(--rx-font);color:var(--rx-text);background:var(--rx-surface-2);border:1px solid var(--rx-line-strong);border-radius:999px;padding:5px 12px;cursor:pointer;text-decoration:none!important;display:inline-flex;align-items:center;gap:6px;line-height:1.2}
@@ -39,13 +40,12 @@ export const CSS = `
 `;
 export const ensureStyle = () => injectStyle("rx-dc-ui", CSS);
 
-// ── local storage (chrome.storage.local) ─────────────────────────────────────
-export async function readKey<T = unknown>(key: string): Promise<T | undefined> {
-  return (await chrome.storage.local.get(key))[key] as T | undefined;
-}
-async function mutate<S>(key: string, fn: (cur: unknown) => S): Promise<S> {
-  const next = fn(await readKey(key));
-  await chrome.storage.local.set({ [key]: next });
+// ── local storage (chrome.storage.local, per Roblox account: key@<user id>, see userData.ts) ──
+// Logged out: reads give undefined and writes throw "Log in to Roblox..." (every caller already catches), nothing is stored.
+export const readKey = <T = unknown>(base: string): Promise<T | undefined> => readMine<T>(base);
+async function mutate<S>(base: string, fn: (cur: unknown) => S): Promise<S> {
+  const next = fn(await readMine(base));
+  if (!(await writeMine(base, next))) throw new Error("Log in to Roblox to save this.");
   return next;
 }
 export const loadPlaylists = async () => D.normalizePlaylists(await readKey(D.PLAYLISTS_KEY));
@@ -173,7 +173,7 @@ export async function openPlaylists(selectId?: string) {
     try {
       const text = await f.text();
       const r = D.importPlaylists(await readKey(D.PLAYLISTS_KEY), text);
-      await chrome.storage.local.set({ [D.PLAYLISTS_KEY]: r.state });
+      if (!(await writeMine(D.PLAYLISTS_KEY, r.state))) throw new Error("Log in to Roblox to save this.");
       st = r.state;
       if (!sel) sel = st.lists[0]?.id ?? "";
       draw();

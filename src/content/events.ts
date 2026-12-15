@@ -10,6 +10,7 @@ import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
 import { rbx } from "../shared/api";
 import * as D from "../shared/discover";
+import { writeMine } from "../shared/userData";
 import { downloadText, ensureStyle, loadPlaylists, openAddToPlaylist, openPlaylists, readKey, toast, type GameRef } from "../shared/discoverUi";
 
 const CSS = `
@@ -63,8 +64,8 @@ const fileName = (s: string) => (s.toLowerCase().replace(/[^a-z0-9]+/g, "-").rep
 
 async function reminderState() { return D.normalizeReminders(await readKey(D.REMINDERS_KEY)); }
 async function reminderOp(op: D.ReminderOp) {
-  const next = D.applyReminderOp(await readKey(D.REMINDERS_KEY), op);
-  await chrome.storage.local.set({ [D.REMINDERS_KEY]: next });
+  const next = D.applyReminderOp(await readKey(D.REMINDERS_KEY), op); // per account (key@<user id>); logged out: nothing saved
+  if (!(await writeMine(D.REMINDERS_KEY, next))) throw new Error("not signed in");
   return next;
 }
 

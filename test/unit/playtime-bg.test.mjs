@@ -31,7 +31,7 @@ const { runTick, ensureAlarm } = globalThis.__rxPlaytime;
 
 const setTrack = (on) => local.set({ "roxtra.settings": { "playtime.track": on } });
 const at = (min, sec = 0) => new Date(2026, 11, 15, 10, min, sec).getTime();
-const monthKey = "rx.pt.m.2026-12";
+const monthKey = "rx.pt.m.2026-12@42"; // playtime is stored per Roblox account: the key carries the user id
 const minutes = () => Object.values(local.d[monthKey]?.["2026-12-15"] ?? {}).reduce((a, b) => a + b, 0);
 
 // mock Roblox: behaviour set per test
@@ -75,8 +75,8 @@ assert.equal(await run(at(1)), "playing"); assert.equal(await run(at(2)), "playi
 assert.equal(minutes(), 3);
 assert.equal(calls.filter((c) => c.url.includes("users.roblox.com")).length, 0, "user id is cached across wakes");
 assert.equal(calls.filter((c) => c.url.includes("presence.roblox.com")).length, 2, "CSRF token is cached across wakes (1 call per tick)");
-assert.equal(local.d["rx.pt.recent"].length, 1); assert.equal(local.d["rx.pt.recent"][0].n, 3);
-assert.deepEqual(local.d["rx.pt.games"]["99"].p, [11]); assert.equal(local.d["rx.pt.games"]["99"].rp, 10);
+assert.equal(local.d["rx.pt.recent@42"].length, 1); assert.equal(local.d["rx.pt.recent@42"][0].n, 3);
+assert.deepEqual(local.d["rx.pt.games@42"]["99"].p, [11]); assert.equal(local.d["rx.pt.games@42"]["99"].rp, 10);
 assert.equal(local.d["rx.pt.meta"].status, "playing");
 
 // 4. not in a game / Studio / website: polled, nothing counted
@@ -127,12 +127,59 @@ assert.equal(await run(at(0)), "error"); assert.equal(minutes(), 0);
 reset(); await setTrack(true); behave = happy(inGame());
 const lateDay = new Date(2026, 11, 31, 23, 59).getTime(), nextDay = new Date(2027, 0, 1, 0, 0, 30).getTime() + 60_000;
 await runTick({ fetch: mockFetch, now: lateDay }); await runTick({ fetch: mockFetch, now: nextDay });
-assert.equal(local.d["rx.pt.m.2026-12"]["2026-12-31"]["99"], 1); assert.equal(local.d["rx.pt.m.2027-01"]["2027-01-01"]["99"], 1);
+assert.equal(local.d["rx.pt.m.2026-12@42"]["2026-12-31"]["99"], 1); assert.equal(local.d["rx.pt.m.2027-01@42"]["2027-01-01"]["99"], 1);
 
-// 11. daily prune removes expired month shards (once per day)
+// 11. daily prune removes expired month shards of EVERY account (once per day), recent shards stay
 reset(); await setTrack(true); behave = happy(inGame());
-local.d["rx.pt.m.2024-01"] = { "2024-01-05": { 1: 5 } }; local.d["rx.pt.m.2026-11"] = { "2026-11-05": { 1: 5 } };
+local.d["rx.pt.m.2024-01@42"] = { "2024-01-05": { 1: 5 } }; local.d["rx.pt.m.2024-01@7"] = { "2024-01-05": { 1: 5 } }; local.d["rx.pt.m.2026-11@42"] = { "2026-11-05": { 1: 5 } };
+local.d["rx.pt.m.2026-11@7"] = { "2026-11-05": { 1: 5 } };
 await run(at(0));
-assert.ok(!("rx.pt.m.2024-01" in local.d), "month older than 400 days deleted"); assert.ok("rx.pt.m.2026-11" in local.d, "recent month kept");
+assert.ok(!("rx.pt.m.2024-01@42" in local.d) && !("rx.pt.m.2024-01@7" in local.d), "month older than 400 days deleted for every account");
+assert.ok("rx.pt.m.2026-11@42" in local.d && "rx.pt.m.2026-11@7" in local.d, "recent month kept for every account");
+
+// 12. per-account storage: a switch keeps two people's playtime apart ─────────────────────────────────────────
+reset(); await setTrack(true);
+const as = (id, presence) => (url, init) => {
+  if (url.includes("users.roblox.com")) return json({ id });
+  if (!init.headers["x-csrf-token"]) return json({}, 403, { "x-csrf-token": "TOK" });
+  return json(presence);
+};
+behave = as(42, inGame({ userId: 42, universeId: 99 }));
+await run(at(0)); await run(at(1));
+// switch account: the account switcher drops the cached id (forgetUserId) and the next poll is for user 7
+await session.remove("rx.pt.uid");
+behave = as(7, { userPresences: [{ userId: 7, userPresenceType: 2, placeId: 21, rootPlaceId: 20, universeId: 555 }] });
+assert.equal(await run(at(2)), "playing");
+await run(at(3));
+const sum = (k, day = "2026-12-15") => Object.values(local.d[k]?.[day] ?? {}).reduce((a, b) => a + b, 0);
+assert.equal(sum("rx.pt.m.2026-12@42"), 2, "user 42 keeps their 2 minutes"); assert.equal(sum("rx.pt.m.2026-12@7"), 2, "user 7 has their own 2");
+assert.deepEqual(Object.keys(local.d["rx.pt.m.2026-12@42"]["2026-12-15"]), ["99"], "no game of user 7 in user 42's totals");
+assert.deepEqual(Object.keys(local.d["rx.pt.m.2026-12@7"]["2026-12-15"]), ["555"], "no game of user 42 in user 7's totals");
+assert.equal(local.d["rx.pt.recent@42"].length, 1); assert.equal(local.d["rx.pt.recent@7"].length, 1);
+assert.deepEqual(Object.keys(local.d["rx.pt.games@42"]), ["99"]); assert.deepEqual(Object.keys(local.d["rx.pt.games@7"]), ["555"]);
+assert.ok(!Object.keys(local.d).some((k) => /^rx\.pt\.(m\.[\d-]+|recent|games)$/.test(k)), "nothing is ever written under an unscoped key");
+assert.equal(local.d["rx.us.last"], 7, "the worker remembers who it saw last");
+// guard: this check FAILS if tracking wrote without the account (the pre-fix behaviour)
+
+// 13. migration: legacy unscoped data goes to the account signed in at the first tick, never to a second account
+reset(); await setTrack(true);
+local.d["rx.pt.m.2026-12"] = { "2026-12-10": { 77: 30 } }; local.d["rx.pt.recent"] = [{ u: "77", rp: 1, p: 1, s: at(0) - 5e5, e: at(0) - 4e5, n: 3 }]; local.d["rx.pt.games"] = { 77: { rp: 1, p: [1], t: 1 } };
+behave = as(42, inGame({ userId: 42, universeId: 99 }));
+await run(at(0));
+assert.deepEqual(local.d["rx.pt.m.2026-12@42"]["2026-12-10"], { 77: 30 }, "legacy minutes now belong to user 42");
+assert.ok(!("rx.pt.m.2026-12" in local.d) && !("rx.pt.recent" in local.d) && !("rx.pt.games" in local.d), "unscoped keys are gone after the move");
+assert.equal(local.d["rx.pt.recent@42"].length, 2); assert.ok("77" in local.d["rx.pt.games@42"]);
+const snap = JSON.stringify(local.d["rx.pt.m.2026-12@42"]);
+await session.remove("rx.pt.uid"); behave = as(7, { userPresences: [{ userId: 7, userPresenceType: 2, placeId: 21, rootPlaceId: 20, universeId: 555 }] });
+await run(at(2));
+assert.equal(JSON.stringify(local.d["rx.pt.m.2026-12@42"]), snap, "user 42's data is untouched by user 7");
+assert.ok(!("2026-12-10" in (local.d["rx.pt.m.2026-12@7"] ?? {})), "user 7 did NOT inherit the legacy data");
+// running the tick again does not move or duplicate anything (idempotent)
+await run(at(3)); assert.equal(local.d["rx.pt.recent@42"].length, 2);
+
+// 14. logged out: no per-user key is written at all
+reset(); await setTrack(true); behave = () => json({}, 401);
+await run(at(0));
+assert.ok(!Object.keys(local.d).some((k) => k.startsWith("rx.pt.m.") || k.startsWith("rx.pt.recent") || k.startsWith("rx.pt.games")), "logged out writes no playtime");
 
 console.log("playtime-bg.test.mjs: all assertions passed");

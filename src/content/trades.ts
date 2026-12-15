@@ -9,6 +9,9 @@
 // and blockUser() (setting trades.blockUser, default OFF; one person per click, after a confirm box).
 import { loadSettings } from "../shared/settingsCore";
 import { h, injectStyle } from "../shared/dom";
+import { viewerId } from "../shared/session";
+import { ensureMigrated, readMine, writeMine } from "../shared/userData";
+import { G_TRADERULES } from "../shared/userStores";
 import { ApiError, blockUser, checkBlocked, declineTrade, getAuthedUserId, getCatalogDetails, getResaleData, getTrade, getTrades, rbx, thumb, type TradeRow } from "../shared/api";
 import { emptyFilter, isFiltering, recentItems, rowMatches, sidesOf, summarize, tally, type FilterSpec, type PriceOpts, type Summary, type TradeAsset, type TradeDetail, type Verdict } from "../shared/trade";
 import { ROLIMONS_SITE, creditParts, demandLabel, itemWorth, parseBasis, rolimonsItemLink, trendLabel, type Basis, type RolimonsItem } from "../shared/rolimons";
@@ -170,11 +173,13 @@ function renderRow(r: RowState): HTMLElement {
 const DATES_KEY = "roxtra.tradeDates";
 const MAX_MESSAGE_PAGES = 50, MESSAGE_PAGE_BATCH = 5, MAX_ROBUX_PAGES = 10;
 let storedDates: Promise<Record<string, CompletedDate>> | null = null;
-const loadDates = () => (storedDates ??= chrome.storage.local.get(DATES_KEY).then((g) => (g[DATES_KEY] as Record<string, CompletedDate>) ?? {}).catch(() => ({})));
+// The cache is per Roblox account (roxtra.tradeDates@<user id>): another account on this browser never sees these dates.
+// Logged out: nothing is read and nothing is saved.
+const loadDates = () => (storedDates ??= readMine<Record<string, CompletedDate>>(DATES_KEY).then((d) => d ?? {}).catch(() => ({})));
 async function saveDates(add: Record<string, CompletedDate>) {
   const all = capDates({ ...(await loadDates()), ...add });
   storedDates = Promise.resolve(all);
-  await chrome.storage.local.set({ [DATES_KEY]: all }).catch(() => {});
+  await writeMine(DATES_KEY, all).catch(() => false);
 }
 
 class DateFinder {
@@ -227,8 +232,9 @@ function paintOne(r: RowState) { const n = renderRow(r); r.el.replaceWith(n); r.
 async function openPanel(panel: HTMLElement, band: number, rulesOn: boolean, liveOn: boolean) {
   let myId: number | null = null;
   let auto: Automation = { rules: emptyRules(), audit: [] };
-  if (rulesOn) auto = await loadAutomation().catch(() => auto);
-  const persist = () => saveAutomation(auto).catch(() => {});
+  const me = await viewerId().catch(() => null); // rules, audit log and dates are stored per signed-in account (shared/session.ts)
+  if (rulesOn) { await ensureMigrated(G_TRADERULES, me); auto = await loadAutomation(me).catch(() => auto); }
+  const persist = () => saveAutomation(me, auto).catch(() => false);
   let spec: FilterSpec = emptyFilter();
   const itemRisk = new Map<number, ItemRisk | null>();
   const pendingItems = new Map<number, Promise<void>>();

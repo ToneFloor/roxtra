@@ -13,6 +13,7 @@ import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
 import { getUser, rbx } from "../shared/api";
 import { viewerId } from "../shared/session";
+import { readMine, writeMine } from "../shared/userData";
 import {
   STRATEGY, aggregateGames, compact, insightsBody, normalizeNote, normalizeNotes, ownedCommunities, parseInsights,
   parseSocialLinks, spanLabel, withNote, MAX_NOTE, EMPTY_INSIGHTS,
@@ -88,10 +89,12 @@ async function creatorStats(): Promise<{ games: ReturnType<typeof aggregateGames
 }
 
 // ── notes storage ───────────────────────────────────────────────────────────────────────────────
-const readNotes = async (): Promise<NotesMap> => normalizeNotes((await store.get(KEY_NOTES))[KEY_NOTES]);
+// Notes are per Roblox account (roxtra.profile.notes@<your user id>, see userData.ts): your notes are never shown to another
+// account on this browser. Logged out: no note box, nothing read, nothing saved.
+const readNotes = async (): Promise<NotesMap> => normalizeNotes(await readMine(KEY_NOTES));
 const writeNote = async (note: string): Promise<string> => {
   const next = withNote(await readNotes(), uid, note);   // re-read right before writing so other tabs' notes survive
-  await store.set({ [KEY_NOTES]: next });
+  if (!(await writeMine(KEY_NOTES, next))) throw new Error("not signed in");
   return next[String(uid)] ?? "";
 };
 
@@ -141,7 +144,7 @@ async function fill(body: HTMLElement, s: Settings, authed: number | null) {
 
   const facts = row("facts"), together = row("together"), creator = row("creator"), social = row("social");
 
-  if (s["profileExtras.notes"] && !own) body.append(noteRow((await readNotes())[String(uid)] ?? ""));
+  if (s["profileExtras.notes"] && !own && authed != null) body.append(noteRow((await readNotes())[String(uid)] ?? ""));
 
   const wantInsights = authed != null && !own && (s["profileExtras.friends"] || s["profileExtras.extras"]);
   if (wantInsights) jobs.push((async () => {

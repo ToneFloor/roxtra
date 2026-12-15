@@ -1,8 +1,9 @@
+// Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-deferred/chunk-153.js:296-345 (subplace rule J, 10 min / 1000-entry name cache) + src/main-1.js:195217-195384 (accurate Continue: EM/c6/rw merge, RecentlyVisited sort, private-game filter)
 // Pure helpers for the Home page upgrades (src/content/home.ts). No DOM, no network, no chrome.*: unit tested.
 // Adapted from RoValra (GPL-3.0) content/features/home/friendsCarouselRedesign.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Adapted from RoValra (GPL-3.0) content/features/navigation/privacyToggles/{joinStatus,onlineStatus}.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Adapted from RoValra (GPL-3.0) content/features/sitewide/pinnedFriends.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
-import { dayTotals, topGames, totalInWindow, type DayMap } from "./playtime";
+import { addDays, dayTotals, topGames, totalInWindow, type DayMap } from "./playtime";
 
 const posInt = (v: unknown): number => { const n = Number(v); return Number.isSafeInteger(n) && n > 0 ? n : 0; };
 export const chunk = <T>(a: T[], n: number): T[][] => { const out: T[][] = []; for (let i = 0; i < a.length; i += n) out.push(a.slice(i, i + n)); return out; };
@@ -67,9 +68,12 @@ export function formatLastOnline(iso: unknown, now: number): string {
 }
 
 /** The status line shown under a friend: kind drives the colour, text is plain text (never HTML). */
-export function statusLine(p: Presence | undefined, now: number): { kind: Kind | "unknown"; text: string } {
+export function statusLine(p: Presence | undefined, now: number, sub = ""): { kind: Kind | "unknown"; text: string } {
   if (!p) return { kind: "unknown", text: "" };
-  if (p.kind === "ingame") return { kind: "ingame", text: p.location ? `Playing ${p.location}` : "In a game" };
+  if (p.kind === "ingame") {
+    const where = subplaceLabel(p.location, sub);
+    return { kind: "ingame", text: p.location ? `Playing ${p.location}${where ? ` · ${where}` : ""}` : where ? `Playing ${where}` : "In a game" };
+  }
   if (p.kind === "studio") return { kind: "studio", text: p.location ? `In Studio: ${p.location}` : "In Studio" };
   if (p.kind === "online") return { kind: "online", text: "Online" };
   const ago = formatLastOnline(p.lastOnline, now);
@@ -86,17 +90,76 @@ export function joinLink(p: Presence): string | null {
   return `roblox://experiences/start?placeId=${p.placeId}&gameInstanceId=${p.gameId.toLowerCase()}`;
 }
 
+// ── Subplace presence (a friend inside a subplace of an experience) ──────────────
+/** The subplace place id a friend is in: in a game, and the place they are in differs from the experience's root place. 0 otherwise. */
+export function subplaceId(p: Presence | undefined): number {
+  return p && p.kind === "ingame" && p.placeId > 0 && p.rootPlaceId > 0 && p.placeId !== p.rootPlaceId ? p.placeId : 0;
+}
+/** Distinct subplace ids of everyone in `presence`, ascending. [] means no lookup is needed at all. */
+export function subplaceIds(presence: Map<number, Presence>): number[] {
+  const s = new Set<number>();
+  for (const p of presence.values()) { const id = subplaceId(p); if (id) s.add(id); }
+  return [...s].sort((a, b) => a - b);
+}
+/** `games.roblox.com/v1/games/multiget-place-details` rows -> place id => name. Bad rows are dropped; the others survive. */
+export function parsePlaceNames(raw: unknown): Map<number, string> {
+  const m = new Map<number, string>();
+  for (const r of Array.isArray(raw) ? raw : []) {
+    const id = posInt(r?.placeId), name = str(r?.name).trim();
+    if (id && name) m.set(id, name);
+  }
+  return m;
+}
+/** What to add after the game name: "" when the subplace has no name or only repeats the game name. */
+export function subplaceLabel(location: string, sub: string): string {
+  const s = sub.trim();
+  return !s || s.toLowerCase() === location.trim().toLowerCase() ? "" : s;
+}
+
+export const PLACE_TTL = 600_000; // RoGold keeps a place name for 10 minutes
+export const PLACE_MAX = 1000;    // ...and at most 1000 of them
+/** Place-name cache (10 min, 1000 entries, oldest dropped first). A place Roblox returned no name for is remembered as "" for the same time, so it is not asked again. */
+export class PlaceNames {
+  private m = new Map<number, { n: string; t: number }>();
+  /** undefined = unknown or stale; "" = asked, no name. */
+  get(id: number, now: number): string | undefined {
+    const e = this.m.get(id);
+    return e && now - e.t < PLACE_TTL ? e.n : undefined;
+  }
+  /** The ids that still need a request (unique, positive, not fresh in the cache), in the order given. */
+  missing(ids: number[], now: number): number[] {
+    const out: number[] = [];
+    for (const id of ids) if (posInt(id) && !out.includes(id) && this.get(id, now) === undefined) out.push(id);
+    return out;
+  }
+  /** Store one answer: every id in `asked` gets an entry (its name, or "" when `found` has none). */
+  put(asked: number[], found: Map<number, string>, now: number): void {
+    for (const id of asked) {
+      this.m.delete(id);
+      this.m.set(id, { n: found.get(id) ?? "", t: now });
+    }
+    while (this.m.size > PLACE_MAX) this.m.delete(this.m.keys().next().value as number);
+  }
+  get size() { return this.m.size; }
+}
+/** user id => subplace name, for every friend in a named subplace (from the cache only: no request). */
+export function subNamesByUser(presence: Map<number, Presence>, cache: PlaceNames, now: number): Map<number, string> {
+  const out = new Map<number, string>();
+  for (const [uid, p] of presence) { const id = subplaceId(p), n = id ? cache.get(id, now) : undefined; if (n) out.set(uid, n); }
+  return out;
+}
+
 export type FriendRef = { id: number; name: string; displayName: string };
 export type PlayingGroup = {
   key: string; name: string; placeId: number; gameUrl: string | null;
-  friends: { id: number; name: string; displayName: string; join: string | null; location: string }[];
+  friends: { id: number; name: string; displayName: string; join: string | null; location: string; sub: string }[];
 };
 
 /**
  * Friends who are in a game, grouped by game (universe id; else root place; else place; else the game name),
  * biggest group first, then by name. Studio, online and offline friends never appear. Sorted inside a group by display name.
  */
-export function groupPlaying(friends: FriendRef[], presence: Map<number, Presence>): PlayingGroup[] {
+export function groupPlaying(friends: FriendRef[], presence: Map<number, Presence>, subs?: Map<number, string>): PlayingGroup[] {
   const groups = new Map<string, PlayingGroup>();
   for (const f of friends) {
     const p = presence.get(f.id);
@@ -108,7 +171,7 @@ export function groupPlaying(friends: FriendRef[], presence: Map<number, Presenc
       g = { key, name: p.location || "A game", placeId: root, gameUrl: root ? `/games/${root}` : null, friends: [] };
       groups.set(key, g);
     } else if (g.name === "A game" && p.location) g.name = p.location;
-    g.friends.push({ id: f.id, name: f.name, displayName: f.displayName || f.name, join: joinLink(p), location: p.location });
+    g.friends.push({ id: f.id, name: f.name, displayName: f.displayName || f.name, join: joinLink(p), location: p.location, sub: subplaceLabel(p.location, subs?.get(f.id) ?? "") });
   }
   const out = [...groups.values()];
   for (const g of out) g.friends.sort((a, b) => a.displayName.localeCompare(b.displayName, "en", { sensitivity: "base" }) || a.id - b.id);
@@ -228,4 +291,105 @@ export function compact(n: number): string {
   const units: [number, string][] = [[1e9, "B"], [1e6, "M"], [1e3, "K"]];
   for (const [u, s] of units) if (n >= u) { const v = Math.floor((n / u) * 10) / 10; return `${v % 1 === 0 ? v.toFixed(0) : v.toFixed(1)}${s}`; }
   return String(n);
+}
+
+// ── Accurate Continue + private games in Continue ────────────────────────────
+// "Accurate" (RoGold "Accurate Continue") means: Roblox's own "RecentlyVisited" sort, read from
+// GET apis.roblox.com/search-landing-page-api/v1?sessionId=<uuid> (sorts[].sortId === "RecentlyVisited", games[]), is the order
+// of what you really played last; the Home "Continue" row is rebuilt in that order (its own tile where it has one, a tile for
+// the rest), then the Continue tiles that sort lacks, cut to the length the row had. "Private games" adds private
+// experiences played in the last 30 days (not in the row already), placed by the day they were last played.
+export type CGame = { universeId: number; placeId: number; name: string };
+
+/** Pick the RecentlyVisited sort out of the search-landing-page response. null = no usable sort (the row is left alone). */
+export function parseRecentlyVisited(raw: unknown): CGame[] | null {
+  const sorts = (raw as { sorts?: unknown })?.sorts;
+  const s = (Array.isArray(sorts) ? sorts : []).find((x) => (x as { sortId?: unknown })?.sortId === "RecentlyVisited") as { games?: unknown } | undefined;
+  if (!s || !Array.isArray(s.games)) return null;
+  const seen = new Set<number>(), out: CGame[] = [];
+  for (const g of s.games) {
+    const universeId = posInt(g?.universeId), placeId = posInt(g?.rootPlaceId) || posInt(g?.placeId);
+    if (!universeId || !placeId || seen.has(universeId)) continue; // RoGold drops rows without both ids
+    seen.add(universeId);
+    out.push({ universeId, placeId, name: str(g?.name).trim() });
+  }
+  return out.length ? out : null;
+}
+
+/** The last day (local YYYY-MM-DD) each game was played inside the last `days` days, from the local Playtime log. Untracked buckets are skipped. */
+export function lastPlayedDays(days: DayMap, today: string, window = 30): Map<number, string> {
+  const from = addDays(today, -window), out = new Map<number, string>();
+  for (const [d, row] of Object.entries(days)) {
+    if (d < from || d > today || !row || typeof row !== "object") continue;
+    for (const [u, m] of Object.entries(row)) {
+      const id = posInt(Number(u));
+      if (id && m > 0 && (out.get(id) ?? "") < d) out.set(id, d);
+    }
+  }
+  return out;
+}
+/** Games worth asking Roblox about: played recently, not already shown, newest day first (then id), at most `max`. */
+export function privateCandidates(last: Map<number, string>, exclude: Set<number>, max = 40): number[] {
+  return [...last].filter(([u]) => !exclude.has(u)).sort((a, b) => (a[1] < b[1] ? 1 : a[1] > b[1] ? -1 : a[0] - b[0])).slice(0, max).map(([u]) => u);
+}
+/** `develop.roblox.com/v1/universes/multiget` rows -> only the experiences whose privacyType is exactly "Private" (RoGold's test). */
+export function parsePrivateUniverses(raw: unknown, order: number[] = []): CGame[] {
+  const rows = (raw as { data?: unknown })?.data;
+  const out: CGame[] = [];
+  for (const r of Array.isArray(rows) ? rows : []) {
+    const universeId = posInt(r?.id), placeId = posInt(r?.rootPlaceId), name = str(r?.name).trim();
+    if (r?.privacyType === "Private" && universeId && placeId && name && !out.some((g) => g.universeId === universeId)) out.push({ universeId, placeId, name });
+  }
+  const rank = (g: CGame) => { const i = order.indexOf(g.universeId); return i < 0 ? order.length : i; };
+  return out.sort((a, b) => rank(a) - rank(b)); // keep the caller's (most recently played first) order, whatever order Roblox answers in
+}
+
+/** Insert `priv` (not already in `t`) into `t` by last-played day: a private game goes before the first entry that was last played on a strictly earlier day; entries without a known day are never jumped over; leftovers go last. */
+function interleave<T extends CGame>(t: T[], priv: CGame[], day: Map<number, string>): (T | CGame)[] {
+  const have = new Set(t.map((g) => g.universeId));
+  const add = priv.filter((g) => !have.has(g.universeId));
+  if (!add.length) return t;
+  const out: (T | CGame)[] = [];
+  let o = 0;
+  for (const g of t) {
+    const c = day.get(g.universeId);
+    while (c && o < add.length) {
+      const d = day.get(add[o].universeId);
+      if (!d || d <= c) break;
+      out.push(add[o++]);
+    }
+    out.push(g);
+  }
+  return out.concat(add.slice(o));
+}
+/** `list` first (each entry is the row's own object when the row has that game), then the row's remaining entries; cut to `cap`. */
+function lay<T extends CGame>(row: T[], list: CGame[], cap: number): (T | CGame)[] {
+  const mine = new Map(row.filter((g) => g.universeId > 0).map((g) => [g.universeId, g]));
+  const seen = new Set<number>(), out: (T | CGame)[] = [];
+  for (const g of list) { if (seen.has(g.universeId)) continue; seen.add(g.universeId); out.push(mine.get(g.universeId) ?? g); }
+  for (const g of row) if (g.universeId <= 0 || !seen.has(g.universeId)) { seen.add(g.universeId); out.push(g); }
+  return out.slice(0, cap);
+}
+/**
+ * The new Continue row. `row` = tiles on screen in their order; `recent` = RecentlyVisited (null = setting off or unavailable);
+ * `priv` = private games (null = off or none). The result is never longer than the row (30 when the row is empty) and every
+ * row entry keeps its object identity, so the caller can tell its own tile from a game it has to build.
+ */
+export function mergeContinue<T extends CGame>(row: T[], recent: CGame[] | null, priv: CGame[] | null, day: Map<number, string>): (T | CGame)[] {
+  const cap = row.length > 0 ? row.length : 30;
+  if (recent?.length) return lay(row, priv?.length ? interleave(recent, priv, day) : recent, cap);
+  if (priv?.length) return interleave(row, priv, day).slice(0, cap);
+  return row;
+}
+/** True when the merge changes nothing (same entries, same order): then the page is not touched. */
+export const sameContinue = (a: CGame[], b: CGame[]): boolean => a.length === b.length && a.every((g, i) => g === b[i]);
+
+/** Universe and place id of an SDUI tile link (`...?placeId=1&universeId=2`; the /games/<placeId>/ path is the fallback for placeId). 0 = unknown. */
+export function tileIds(href: string): { universeId: number; placeId: number } {
+  let u: URL;
+  try { u = new URL(href, "https://www.roblox.com"); } catch { return { universeId: 0, placeId: 0 }; }
+  return {
+    universeId: posInt(u.searchParams.get("universeId")),
+    placeId: posInt(u.searchParams.get("placeId")) || posInt(/\/games\/(\d+)(?:\/|$)/.exec(u.pathname)?.[1]),
+  };
 }

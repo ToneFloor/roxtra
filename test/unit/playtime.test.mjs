@@ -146,4 +146,19 @@ assert.equal(m.formatDuration(750), "12h 30m"); assert.equal(m.formatDuration(-4
 assert.equal(m.formatHours(45), "45 min"); assert.equal(m.formatHours(90), "1.5 h"); assert.equal(m.formatHours(720), "12 h");
 assert.equal(m.formatHours(60 * 130 + 20), "130 h");
 
+// ── per-account keys ──
+assert.deepEqual(m.monthKeysBack("2026-12-15", 50, 42), ["rx.pt.m.2026-12@42", "rx.pt.m.2026-11@42", "rx.pt.m.2026-10@42"], "scoped month keys carry the user id");
+assert.deepEqual(m.monthKeysBack("2026-12-15", 50, null), [], "an unknown user gets no keys at all (never the unscoped ones)");
+assert.deepEqual(m.playtimeKeys("2026-12-15", 42).slice(-2), ["rx.pt.recent@42", "rx.pt.games@42"]); assert.deepEqual(m.playtimeKeys("2026-12-15", null), []);
+assert.ok(m.playtimeKeys("2026-12-15", 42).every((k) => k.endsWith("@42")), "every key of a view is that user's");
+const shards = { "rx.pt.m.2026-12@42": { "2026-12-15": { 1: 2 } }, "rx.pt.m.2026-12@7": { "2026-12-15": { 9: 50 } }, "rx.pt.m.2026-11": { "2026-11-02": { 5: 5 } } };
+assert.deepEqual(m.mergeMonths(shards, 42), { "2026-12-15": { 1: 2 } }, "only user 42's shard is merged: not user 7's, not the legacy unscoped one");
+assert.deepEqual(m.mergeMonths(shards, 7), { "2026-12-15": { 9: 50 } });
+assert.deepEqual(m.mergeMonths(shards, null), {}, "unknown user: nothing");
+assert.equal(m.totalInWindow(m.mergeMonths(shards, 42), "2026-12-15", 7), 2, "failing-case guard: user 7's 50 minutes would make this 52 if scoping broke");
+assert.deepEqual(m.expiredMonthKeys(["rx.pt.m.2025-10@42", "rx.pt.m.2025-10@7", "rx.pt.m.2025-10", "rx.pt.m.2026-12@42", "rx.pt.meta"], "2026-12-15"), ["rx.pt.m.2025-10@42", "rx.pt.m.2025-10@7", "rx.pt.m.2025-10"], "expiry sees through the user suffix");
+const all = ["rx.pt.m.2026-12@42", "rx.pt.recent@42", "rx.pt.games@42", "rx.pt.m.2026-12@7", "rx.pt.recent@7", "rx.pt.meta", "rx.pt.names", "rx.pt.recent"];
+assert.deepEqual(m.playtimeKeysOfUser(all, 42), ["rx.pt.m.2026-12@42", "rx.pt.recent@42", "rx.pt.games@42"], "delete-my-data touches only that account (not meta, names, another account or legacy keys)");
+assert.deepEqual(m.playtimeKeysOfUser(all, undefined), []);
+
 console.log("playtime.test.mjs: all assertions passed");

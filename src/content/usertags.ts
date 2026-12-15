@@ -31,16 +31,17 @@ async function main() {
     groups: !!(on.staff || on.star),
     account: on.new || on.veteran || on.banned ? "single" : false,
   };
-  let cats: CategoryState = on.custom ? await loadCats() : { defs: [], assign: {} };
+  const viewer = await viewerId(); // categories belong to the signed-in account; logged out: none shown, none saved
+  let cats: CategoryState = on.custom && viewer ? await loadCats(viewer) : { defs: [], assign: {} };
   let relation: Pick<Facts, "friend" | "mutual"> = {};
 
   const draw = async () => {
     const f: Facts = { ...factsOf(await loadCache(), uid), ...relation };
     const tags = computeTags(f, { now: Date.now(), on, cats });
     const kids: HTMLElement[] = tags.map(chip);
-    if (on.custom) {
+    if (on.custom && viewer) {
       const btn = h("span", { class: "rx-utag rx-utag-btn", title: "Put this player in one of your own categories (Family, Best friend...). Stored on this device only.", role: "button", tabindex: "0",
-        onclick: () => categoryMenu(btn, uid, () => cats, (n) => { cats = n; void saveCats(n); void draw(); }) }, "+ Category");
+        onclick: () => categoryMenu(btn, uid, () => cats, (n) => { cats = n; void saveCats(viewer, n); void draw(); }) }, "+ Category");
       kids.push(btn);
     }
     row.replaceChildren(...kids);

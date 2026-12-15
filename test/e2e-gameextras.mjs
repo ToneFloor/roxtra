@@ -10,7 +10,8 @@ const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.t
 const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${x}`); };
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
 const setSettings = (patch) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, patch);
-const getBm = () => sw.evaluate(async () => (await chrome.storage.local.get("roxtra.gameBookmarks"))["roxtra.gameBookmarks"]);
+// Bookmarks are per Roblox account: key roxtra.gameBookmarks@<user id>. Part B is signed in as the faked user 777; account 888 shares the browser and has its own.
+const getBm = (who = 777) => sw.evaluate(async (k) => (await chrome.storage.local.get(k))[k], `roxtra.gameBookmarks@${who}`);
 const GAME = "https://www.roblox.com/games/920587237/Adopt-Me";
 const SUB = "https://www.roblox.com/games/101395111990323/Trading-Hub-v2";
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
@@ -32,12 +33,11 @@ try {
     if (/friendsWhoPlayed/.test(u)) calls.friends++; });
   await a.goto(GAME, { waitUntil: "domcontentloaded" });
   await a.waitForSelector("#tab-rx-subplaces", { timeout: 30000 });
-  await a.waitForSelector("#rx-gx #rx-gx-bm", { timeout: 15000 });
+  await a.waitForSelector("#rx-gx", { state: "attached", timeout: 15000 });
   // the Store tools bundle (gamestore) adds its own tab too, racing this one: count the native tabs separately
   check("subplaces tab added next to the native tabs", (await a.locator("#horizontal-tabs > li:not([id^='tab-rx-'])").count()) === 3 && (await a.locator("#horizontal-tabs > li#tab-rx-subplaces").count()) === 1);
   const widths = await a.$$eval("#horizontal-tabs > li", (els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
   check("4 tabs share one row (no wrapping)", new Set(widths).size === 1, widths.join(","));
-  check("bookmark + list buttons in the strip", (await a.textContent("#rx-gx-bm")).includes("Bookmark") && /Bookmarks \(0\)/.test(await a.textContent("#rx-gx-bmlist")));
   check("logged out: no friends / awarded-dates calls", calls.friends === 0 && calls.awarded === 0, JSON.stringify(calls));
   check("lazy: no subplaces or badge-universe call before use", calls.places === 0 && calls.badgesU === 0, JSON.stringify(calls));
 
@@ -97,6 +97,7 @@ try {
   await a.goto(SUB, { waitUntil: "domcontentloaded" });
   const note = await a.waitForSelector("#rx-gx-subplace", { timeout: 25000 }).catch(() => null);
   check("subplace page shows the 'open main place' chip", !!note && (await note.getAttribute("href")) === "https://www.roblox.com/games/920587237", note ? await note.getAttribute("href") : "no chip (page may be unavailable logged out)");
+  check("logged out: no bookmark buttons (bookmarks belong to an account) and nothing stored for anyone", (await a.locator("#rx-gx-bm, #rx-gx-bmlist").count()) === 0 && (await sw.evaluate(async () => Object.keys(await chrome.storage.local.get(null)).filter((k) => k.startsWith("roxtra.gameBookmarks")))).length === 0);
   await a.close();
 
   // ───────────── Part B: faked sign-in, mocked answers ─────────────
@@ -117,6 +118,8 @@ try {
   await b.route(/games\.roblox\.com\/v1\/games\/\d+\/servers\/Public/, (r) => { serversB++; json(r, { nextPageCursor: null, data: Array.from({ length: 60 }, (_, i) => ({ id: "s" + i, maxPlayers: 12, playing: 5, fps: 60, ping: 50, playerTokens: Array.from({ length: 5 }, (_, k) => `tok-${i}-${k}`) })) }); });
   await b.route(/thumbnails\.roblox\.com\/v1\/batch/, (r) => { batchCalls++; if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: pre });
     const reqs = JSON.parse(r.request().postData()); json(r, { data: reqs.map((q) => ({ requestId: q.requestId, targetId: 0, state: "Completed", imageUrl: "https://tr.rbxcdn.com/mock/bot.png" })) }); });
+  // account 888 bookmarked this very game; account 777 (signed in below) must not see it, change it, or inherit it
+  await sw.evaluate(async () => { await chrome.storage.local.set({ "roxtra.gameBookmarks@888": { version: 1, categories: [], bookmarks: { 383310974: { universeId: 383310974, rootPlaceId: 920587237, name: "Adopt Me! (888)", categoryIds: [], addedAt: 1 } } } }); });
   await b.goto(GAME, { waitUntil: "domcontentloaded" });
   await b.addStyleTag({ content: "#navigation-container{display:none!important}" }); // the faked user-data meta makes Roblox open its signed-in sidebar over the content
   await b.waitForSelector("#rx-gx #rx-gx-bm", { timeout: 30000 });
@@ -153,6 +156,7 @@ try {
   await b.screenshot({ path: path.join(OUT, "gx-strip.png"), clip: { x: 100, y: 430, width: 1100, height: 150 } });
 
   // bookmarks
+  check("account 888's bookmark of this game is not shown to account 777", /☆/.test(await b.textContent("#rx-gx-bm")) && /Bookmarks \(0\)/.test(await b.textContent("#rx-gx-bmlist")), `${await b.textContent("#rx-gx-bm")} | ${await b.textContent("#rx-gx-bmlist")}`);
   await b.click("#rx-gx-bm");
   await b.waitForSelector(".rx-gx-pop");
   await b.fill(".rx-gx-pop input[type=text]", "Tycoons");
@@ -184,6 +188,8 @@ try {
   await b.click(".rx-gx-modal .rx-gx-li button");
   await b.waitForFunction(() => document.querySelectorAll(".rx-gx-modal .rx-gx-li").length === 0);
   check("remove works and storage is empty", Object.keys((await getBm()).bookmarks).length === 0);
+  const other = await getBm(888), strays = await sw.evaluate(async () => "roxtra.gameBookmarks" in (await chrome.storage.local.get("roxtra.gameBookmarks")));
+  check("account 888's bookmark is untouched and no unscoped key was written", other?.bookmarks?.[383310974]?.name === "Adopt Me! (888)" && !strays, JSON.stringify(other));
   check("part B: no page errors", errsB.length === 0, errsB.join("|"));
 } catch (e) { console.log("FAIL exception:", e.stack || e.message); results.push(false); }
 finally { await ctx.close(); }

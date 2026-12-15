@@ -72,13 +72,17 @@ async function scanInventory(sort: "recentAdded" | "recentEquipped", assetId: nu
 }
 
 // ── recently viewed storage ──────────────────────────────────────────────────
+// One object { "<viewer id>": Recent[] }: each account only ever reads and writes its own entry. Logged out (no id): nothing is
+// read and nothing is written (older versions kept an "anon" entry; it is never read or touched any more).
 async function loadRecent(uid: number | null): Promise<Recent[]> {
+  if (!uid) return [];
   const got = await chrome.storage.local.get(RECENT_KEY);
-  return sanitizeRecent((got[RECENT_KEY] as Record<string, unknown> | undefined)?.[String(uid ?? "anon")]);
+  return sanitizeRecent((got[RECENT_KEY] as Record<string, unknown> | undefined)?.[String(uid)]);
 }
 async function saveRecent(uid: number | null, list: Recent[]): Promise<void> {
+  if (!uid) return;
   const got = await chrome.storage.local.get(RECENT_KEY);
-  await chrome.storage.local.set({ [RECENT_KEY]: { ...((got[RECENT_KEY] as object) ?? {}), [String(uid ?? "anon")]: list } });
+  await chrome.storage.local.set({ [RECENT_KEY]: { ...((got[RECENT_KEY] as object) ?? {}), [String(uid)]: list } });
 }
 
 const slug = (s: string) => encodeURIComponent(s.replace(/[^\w]+/g, "-").replace(/^-|-$/g, "") || "item");
@@ -241,7 +245,7 @@ async function mountItem(route: { id: number; type: ItemType }, s: Settings) {
 
   const cells = h("div", { class: "rx-cells" });
   const strip = h("section", { id: "rx-more" }, h("h2", null, "More details"), cells);
-  if (s["items.recent"]) strip.append(recentSection(uid));
+  if (s["items.recent"] && uid) strip.append(recentSection(uid)); // logged out: no history is kept, so no section
   injectStyle("roxtra-itemextras", CSS);
 
   // Roblox hydrates late; #asset-resale-data-container exists once it has. Roxtra's market panel (item.ts) inserts itself
@@ -261,6 +265,7 @@ async function mountItem(route: { id: number; type: ItemType }, s: Settings) {
 
 async function mountLanding(s: Settings) {
   const uid = await viewerId();
+  if (!uid) return; // logged out: no history is kept for anyone, so no section
   const anchor = await waitFor<HTMLElement>(".catalog-results, #catalog-container", 10000);
   if (!anchor) return;
   injectStyle("roxtra-itemextras", CSS);

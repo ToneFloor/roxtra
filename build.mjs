@@ -54,9 +54,13 @@ const manifest = (target) => ({
     { matches: ["https://www.roblox.com/games/*"], js: ["content/events.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/games/*"], js: ["content/gamestore.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/my/avatar*"], js: ["content/avatareditor.js"], run_at: "document_idle" },
+    { matches: [SITE], js: ["content/outfitrotator.js"], run_at: "document_idle" },
+    { matches: ["https://www.roblox.com/games/*"], js: ["content/outfitpergame.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/my/account*"], js: ["content/accountsettings.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/my/account*"], js: ["content/unblock.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/catalog/*", "https://www.roblox.com/bundles/*"], js: ["content/watch.js"], run_at: "document_idle" },
+    // Robux-to-money hover tip: every page, because the navbar balance is everywhere; does nothing (no listeners) while money.mode is off
+    { matches: [SITE], js: ["content/robuxconv.js"], run_at: "document_idle" },
   ],
   ...(target === "firefox"
     ? { background: { scripts: ["background.js"] }, browser_specific_settings: { gecko: { id: "roxtra@localhost", strict_min_version: "128.0" } } }
@@ -91,6 +95,8 @@ const entries = {
   "content/events": "src/content/events.ts",
   "content/gamestore": "src/content/gamestore.ts",
   "content/avatareditor": "src/content/avatareditor.ts",
+  "content/outfitrotator": "src/content/outfitrotator.ts",
+  "content/outfitpergame": "src/content/outfitpergame.ts",
   "content/accountsettings": "src/content/accountsettings.ts",
   "content/unblock": "src/content/unblock.ts",
   "options/options": "src/options/options.ts",
@@ -98,6 +104,7 @@ const entries = {
   "options/activity": "src/options/activity.ts",
   "options/accounts": "src/options/accounts.ts",
   "content/watch": "src/content/watch.ts",
+  "content/robuxconv": "src/content/robuxconv.ts",
   "content/playtime": "src/content/playtime.ts",
   background: "src/background/background.ts",
 };

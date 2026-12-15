@@ -1,13 +1,16 @@
 // Playtime page: yearly heatmap, top games, totals, recent sessions, export and delete. Local data only.
-// The only network use is public, logged-out lookups of game names and icons for the games being shown.
+// Playtime is stored per Roblox account: the bar at the top says whose data this is and lets you look at another account's.
+// Network use: public, logged-out lookups of game names and icons, and (for the account bar) who is signed in plus public
+// names of the other accounts that have data on this computer.
+import { namesFor, signedInUser, usersWithData, viewerBar, type Who } from "../shared/userPicker";
+import { nameLabel, scopedKey, type PersonName } from "../shared/userScope";
 import { h, injectStyle } from "../shared/dom";
 import { loadSettings, saveSettings } from "../shared/settingsCore";
 import {
-  K_GAMES, K_META, K_PREFIX, K_RECENT, OTHER, UNKNOWN, buildGrid, dayKey, dayTotals, formatDuration, mergeMonths,
-  monthKeysBack, playedDays, topGames, totalInWindow, type DayMap, type GameInfo, type Meta, type Session,
+  K_GAMES, K_META, K_NAMES, K_PREFIX, K_RECENT, OTHER, UNKNOWN, buildGrid, dayKey, dayTotals, formatDuration, mergeMonths,
+  migratePlaytime, playedDays, playtimeKeys, playtimeKeysOfUser, topGames, totalInWindow, type DayMap, type GameInfo, type Meta, type Session,
 } from "../shared/playtime";
 
-const K_NAMES = K_PREFIX + "names";
 type Name = { n: string; rp: number };
 type Data = { days: DayMap; recent: Session[]; games: Record<string, GameInfo>; meta: Meta; names: Record<string, Name>; track: boolean };
 
@@ -17,6 +20,11 @@ let toastT = 0;
 const toast = (m: string) => { toastEl.textContent = m; toastEl.classList.add("on"); clearTimeout(toastT); toastT = window.setTimeout(() => toastEl.classList.remove("on"), 1600); };
 
 let data: Data = { days: {}, recent: [], games: {}, meta: {}, names: {}, track: false };
+let me: Who | null = null;            // the account signed in to Roblox in this browser (null = logged out)
+let viewing: number | null = null;    // whose data the page shows
+let pickedByUser = false;             // the user chose an account: stop following the signed-in one
+let users: number[] = [];
+let people: Record<string, PersonName> = {};
 let range = 30;
 const icons = new Map<string, string>(); // universeId -> url (memory only)
 const tried = new Set<string>();         // ids already looked up this page load (no retry loops)
@@ -52,13 +60,21 @@ injectStyle("rx-pt-style", `
 `);
 
 // ── loading ──────────────────────────────────────────────────────────────────
+/** Who is signed in, which accounts have data, and whose data to show (follows the signed-in account until the user picks one). */
+async function loadPeople() {
+  me = await signedInUser();
+  if (me) await migratePlaytime(chrome.storage.local, me.id, Date.now()); // legacy unscoped data goes to the signed-in account, once
+  users = await usersWithData(chrome.storage.local, [K_PREFIX], me?.id ?? null);
+  if (!pickedByUser || viewing === null || !users.includes(viewing)) viewing = me?.id ?? users[0] ?? null;
+  people = await namesFor(chrome.storage.local, users, me);
+}
+
 async function load() {
   const today = dayKey(Date.now());
-  const keys = [...monthKeysBack(today), K_RECENT, K_GAMES, K_META, K_NAMES];
-  const got = await chrome.storage.local.get(keys);
+  const got = await chrome.storage.local.get([...playtimeKeys(today, viewing), K_META, K_NAMES]); // viewing null -> only the global ones
   const s = await loadSettings();
   data = {
-    days: mergeMonths(got), recent: (got[K_RECENT] as Session[]) ?? [], games: (got[K_GAMES] as Record<string, GameInfo>) ?? {},
+    days: mergeMonths(got, viewing), recent: (got[scopedKey(K_RECENT, viewing) ?? ""] as Session[]) ?? [], games: (got[scopedKey(K_GAMES, viewing) ?? ""] as Record<string, GameInfo>) ?? {},
     meta: (got[K_META] as Meta) ?? {}, names: (got[K_NAMES] as Record<string, Name>) ?? {}, track: s["playtime.track"] === true,
   };
 }
@@ -145,21 +161,24 @@ function render() {
       h("span", { class: "w" }, new Date(s.s).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })),
       h("span", null, gameName(s.u)), h("b", null, formatDuration(s.n)))) : h("div", { class: "pt-empty" }, "Nothing recorded in the last 7 days."));
 
-  root.replaceChildren(status, stats, heat, topSec, recSec);
+  const bar = viewerBar({ signedIn: me?.id ?? null, viewing, ids: users, names: people, what: "playtime", onPick: (id) => { viewing = id; pickedByUser = true; void load().then(render); } });
+  root.replaceChildren(bar, status, stats, heat, topSec, recSec);
 }
 
 // ── buttons ──────────────────────────────────────────────────────────────────
 document.getElementById("pt-export")!.addEventListener("click", () => {
-  const blob = { format: "roxtra-playtime", version: 1, exportedAt: new Date().toISOString(), days: data.days, recent: data.recent, games: data.games, names: data.names };
+  const blob = { format: "roxtra-playtime", version: 1, exportedAt: new Date().toISOString(), userId: viewing, days: data.days, recent: data.recent, games: data.games, names: data.names };
   const url = URL.createObjectURL(new Blob([JSON.stringify(blob, null, 2)], { type: "application/json" }));
   h("a", { href: url, download: "roxtra-playtime.json" }).click();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
   toast("Exported");
 });
+document.getElementById("pt-delete")!.textContent = "Delete this account's data";
 document.getElementById("pt-delete")!.addEventListener("click", async () => {
-  if (!confirm("Delete ALL tracked playtime on this device? This cannot be undone.")) return;
+  if (viewing === null) { toast("No account selected"); return; }
+  if (!confirm(`Delete ALL tracked playtime of ${nameLabel(viewing, people)} on this device? Other accounts are not touched. This cannot be undone.`)) return;
   const all = await chrome.storage.local.get(null);
-  await chrome.storage.local.remove(Object.keys(all).filter((k) => k.startsWith(K_PREFIX)));
+  await chrome.storage.local.remove(playtimeKeysOfUser(Object.keys(all), viewing));
   await load(); render(); toast("Deleted");
 });
 
@@ -169,5 +188,12 @@ chrome.storage.onChanged.addListener((ch, area) => {
   clearTimeout(refreshT);
   refreshT = window.setTimeout(() => void load().then(render), 300);
 });
+// the account may have been switched in another tab: look again when this tab is shown (at most once a minute, one request)
+let lastLook = Date.now();
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible" || Date.now() - lastLook < 60_000) return;
+  lastLook = Date.now();
+  void loadPeople().then(load).then(render);
+});
 
-void load().then(render);
+void loadPeople().then(load).then(render);

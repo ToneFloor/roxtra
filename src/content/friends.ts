@@ -4,6 +4,8 @@
 // (or a tab inside it) is opened, and tags are looked up only for the people on screen (batched, cached a day).
 // The only state-changing call is unfriend, and only after the confirm step.
 import { loadSettings } from "../shared/settingsCore";
+import { me, readMineMany, writeMine } from "../shared/userData";
+import { G_FRIENDS } from "../shared/userStores";
 import { h, injectStyle } from "../shared/dom";
 import { deferToRoGold } from "../shared/coexist";
 import { ApiError, getAuthedUserId, getFriendRequests, getFriends, unfriend } from "../shared/api";
@@ -57,8 +59,8 @@ const CSS = `
 
 const KEY_PINS = "roxtra.friends.pins";
 const KEY_TRACK = "roxtra.friends.track";
-const store = chrome.storage.local;
-const getStored = async <T,>(k: string, fallback: T): Promise<T> => ((await store.get(k))[k] as T | undefined) ?? fallback;
+// Pins and the unfriend-notice tracking are per Roblox account (key@<user id>, see userStores.ts): nothing is read or saved while logged out.
+const saveMine = (k: string, v: unknown) => writeMine(k, v).catch(() => false);
 const label = (f: { name: string; displayName?: string }) => (f.displayName && f.displayName !== f.name ? `${f.displayName} (@${f.name})` : `@${f.name}`);
 const KINDS: TagKind[] = ["staff", "star", "verified", "plus", "banned", "new", "veteran", "friend", "mutual", "custom"];
 const nz = <T,>(...a: (T | null)[]): T[] => a.filter((x): x is T => x !== null);
@@ -109,8 +111,10 @@ async function main() {
   async function open() {
     pill.remove();
     root.append(panel);
-    [pins, tracking] = await Promise.all([getStored<number[]>(KEY_PINS, []), getStored<Tracking>(KEY_TRACK, EMPTY_TRACKING)]);
-    if (tagsOn) [cache, cats] = await Promise.all([loadCache(), on.custom ? loadCats() : Promise.resolve(cats)]);
+    const mine = await readMineMany(G_FRIENDS, [KEY_PINS, KEY_TRACK]);
+    pins = (mine[KEY_PINS] as number[] | undefined) ?? [];
+    tracking = (mine[KEY_TRACK] as Tracking | undefined) ?? EMPTY_TRACKING;
+    if (tagsOn) [cache, cats] = await Promise.all([loadCache(), on.custom ? loadCats(await me()) : Promise.resolve(cats)]);
     show(location.hash.includes("friend-requests") ? "requests" : "friends");
   }
 
@@ -187,7 +191,7 @@ async function main() {
 
   const chipRow = (id: number) => h("div", { class: "rx-tags", "data-id": id }, ...(tagsOn ? tagsFor(id).map(chip) : []));
   const tagBtn = (id: number) => tagsOn && on.custom
-    ? h("button", { class: "rx-btn rx-tagbtn", title: "Put in one of your categories", onclick: (ev: Event) => categoryMenu(ev.currentTarget as HTMLElement, id, () => cats, (n) => { cats = n; void saveCats(n); afterCatChange(); }) }, "Tag")
+    ? h("button", { class: "rx-btn rx-tagbtn", title: "Put in one of your categories", onclick: (ev: Event) => categoryMenu(ev.currentTarget as HTMLElement, id, () => cats, (n) => { cats = n; void me().then((u) => saveCats(u, n)); afterCatChange(); }) }, "Tag")
     : null;
   function afterCatChange() { refreshChips(); if (view.group || view.fkey !== "all" || view.rkey !== "all") (tab === "requests" ? drawRequests : drawFriends)?.(); }
   let drawRequests: (() => void) | null = null, drawFriends: (() => void) | null = null;
@@ -269,7 +273,7 @@ async function main() {
       myId ??= await getAuthedUserId();
       const r = await getFriends(myId);
       friends = normalizeFriends(r.data ?? []);
-      if (noticeOn) { tracking = updateTracking(tracking, friends, Date.now()); await store.set({ [KEY_TRACK]: tracking }); }
+      if (noticeOn) { tracking = updateTracking(tracking, friends, Date.now()); await saveMine(KEY_TRACK, tracking); }
       if (tab === "friends") renderFriends();
     } catch (e) { msg.textContent = failMsg(e, "your friends"); }
   }
@@ -281,7 +285,7 @@ async function main() {
       ...tracking.gone.map((g) => h("div", { class: "rx-r rx-goneitem" },
         h("a", { href: `/users/${g.id}/profile`, target: "_blank" }, g.name),
         h("span", { class: "rx-num" }, new Date(g.at).toLocaleDateString()),
-        h("button", { class: "rx-btn", title: "Dismiss", onclick: async () => { tracking = dismissGone(tracking, g.id); await store.set({ [KEY_TRACK]: tracking }); if (friends) renderFriends(); else body.replaceChildren(); } }, "Dismiss"))));
+        h("button", { class: "rx-btn", title: "Dismiss", onclick: async () => { tracking = dismissGone(tracking, g.id); await saveMine(KEY_TRACK, tracking); if (friends) renderFriends(); else body.replaceChildren(); } }, "Dismiss"))));
   }
   function renderFriendsShell(msg: HTMLElement) { const g = goneBox(); if (g) body.insertBefore(g, msg); }
 
@@ -297,7 +301,7 @@ async function main() {
       bulkOn ? h("input", { type: "checkbox", class: "rx-sel", checked: selected.has(f.id), onchange: (ev: Event) => { (ev.target as HTMLInputElement).checked ? selected.add(f.id) : selected.delete(f.id); updateBulk(); } }) : null,
       h("div", { class: "rx-who" }, h("a", { href: `/users/${f.id}/profile`, target: "_blank" }, label(f)), tagsOn ? chipRow(f.id) : null),
       tagBtn(f.id),
-      h("button", { class: `rx-pin${pinned ? " rx-on" : ""}`, title: pinned ? "Unpin" : "Pin to top", onclick: async () => { pins = togglePin(pins, f.id); await store.set({ [KEY_PINS]: pins }); redraw(); } }, pinned ? "★" : "☆"));
+      h("button", { class: `rx-pin${pinned ? " rx-on" : ""}`, title: pinned ? "Unpin" : "Pin to top", onclick: async () => { pins = togglePin(pins, f.id); await saveMine(KEY_PINS, pins); redraw(); } }, pinned ? "★" : "☆"));
     const redraw = () => {
       const o = orderFriends(friends!, pins);
       const filtered = (l: Friend[]) => filterByTag(filterFriends(l, fq), indexOf(l), view.fkey);
@@ -334,7 +338,7 @@ async function main() {
       body.replaceChildren();
       const counts = new Map<string, number>();
       for (const ids of Object.values(cats.assign)) for (const c of ids) counts.set(c, (counts.get(c) ?? 0) + 1);
-      const save = async (n: CategoryState) => { cats = n; await saveCats(n); };
+      const save = async (n: CategoryState) => { cats = n; await saveCats(await me(), n); };
       const name = h("input", { type: "text", placeholder: "New category, e.g. Family", maxlength: 24 });
       const color = h("input", { type: "color", value: "#59606b" });
       const add = async () => { const r = addCategory(cats, name.value, color.value, newCatId()); if (!r.id) { name.style.outline = "1px solid var(--rx-neg)"; return; } await save(r.state); draw(); };
@@ -377,7 +381,7 @@ async function main() {
     friends = (friends ?? []).filter((f) => !gone.has(f.id));
     res.done.forEach((id) => selected.delete(id));
     tracking = forgetFriends(tracking, res.done);
-    if (noticeOn) await store.set({ [KEY_TRACK]: tracking });
+    if (noticeOn) await saveMine(KEY_TRACK, tracking);
     renderFriends();
     body.prepend(h("div", { class: "rx-msg rx-result" },
       `Removed ${res.done.length}.` + (res.failed.length ? ` Failed: ${res.failed.length}.` : "") + (res.skipped.length ? ` Skipped: ${res.skipped.length} (stopped).` : "")));

@@ -53,7 +53,7 @@ const ROBUX = [{ created: "2026-11-21T15:00:00Z", agent: { id: 32 } }];
 
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
 const setSettings = (patch) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, patch);
-const setRules = (rules) => sw.evaluate(async (r) => { await chrome.storage.local.set({ "roxtra.tradeRules": { rules: r, audit: [] } }); }, rules);
+const setRules = (rules) => sw.evaluate(async (r) => { await chrome.storage.local.set({ "roxtra.tradeRules@10": { rules: r, audit: [] } }); }, rules);
 const clearSettings = (keys) => sw.evaluate(async (ks) => { const g = await chrome.storage.local.get("roxtra.settings"); const o = g["roxtra.settings"] ?? {}; ks.forEach((k) => delete o[k]); await chrome.storage.local.set({ "roxtra.settings": o }); }, keys);
 // Rolimons mock (the background worker's fetch). Real row shape: 11 values. 1 valued, 2 unvalued (default_value = its RAP), 4 valued, 6 valued + projected.
 const ROL_ROWS = {
@@ -67,7 +67,7 @@ await ctx.route("https://api.rolimons.com/**", (r) => {
   const req = r.request(); rolCalls.push({ url: req.url(), inm: req.headers()["if-none-match"] ?? null, cookie: req.headers()["cookie"] ?? null });
   r.fulfill({ status: 200, headers: { "content-type": "application/json", etag: 'W/"mock1"' }, body: JSON.stringify({ success: true, item_count: Object.keys(ROL_ROWS).length, items: ROL_ROWS }) });
 });
-const getAuto = () => sw.evaluate(async () => (await chrome.storage.local.get("roxtra.tradeRules"))["roxtra.tradeRules"]);
+const getAuto = () => sw.evaluate(async () => (await chrome.storage.local.get("roxtra.tradeRules@10"))["roxtra.tradeRules@10"]);
 
 try {
   const page = await ctx.newPage(); const errs = [];
@@ -92,6 +92,11 @@ try {
   await page.route("https://t0.rbxcdn.com/mock.png", r => r.fulfill({ status: 200, contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64") }));
   await page.route("https://www.roblox.com/trades**", r => r.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>t</title><body style='font:16px sans-serif'><h1>Trades (stub)</h1></body>" }));
   await page.route("https://users.roblox.com/v1/users/authenticated", r => json(r, me));
+  // Rules, audit log and completed-date cache are per Roblox account (key@<id>). The mock viewer is 10; account 77 shares the browser and has its own
+  // (a date for trade 13 that nobody found for account 10, and an audit row for trade 999): none of it may show up or change.
+  await sw.evaluate(async () => { await chrome.storage.local.set({
+    "roxtra.tradeDates@77": { 13: { completed: "2026-11-22T00:00:00.000Z" } },
+    "roxtra.tradeRules@77": { rules: { minGainPct: 99 }, audit: [{ at: "2026-12-01T00:00:00.000Z", tradeId: 999, userId: 5, userName: "x77", mode: "dry-run", outcome: "would-decline", reasons: ["r77"] }], evaluated: [999] } }); });
   await page.route(/trades\.roblox\.com\/v1\/trades\/(Inbound|Outbound|Completed)\?/, r => {
     const u = new URL(r.request().url()); const type = /trades\/(\w+)$/.exec(u.pathname)[1]; const cursor = u.searchParams.get("cursor");
     listCalls.push({ type, cursor, limit: u.searchParams.get("limit") });
@@ -240,7 +245,7 @@ try {
   check("c4 (page 2): message found, I sent it", dl[3].startsWith("Sent ") && dl[3].endsWith("Completed " + await fmt("2026-11-23T11:00:00Z")), dl[3]);
   check("2 inbox pages and 1 Robux page read for all four (cached across rows)", msgCalls === 2 && robuxCalls === 1, `${msgCalls} ${robuxCalls}`);
   check("status says 3 of 4 found", /Found 3 of 4/.test(await page.textContent("#rx-trades [data-dates-status]")), await page.textContent("#rx-trades [data-dates-status]"));
-  let dstore = await sw.evaluate(async () => (await chrome.storage.local.get("roxtra.tradeDates"))["roxtra.tradeDates"]);
+  let dstore = await sw.evaluate(async () => (await chrome.storage.local.get("roxtra.tradeDates@10"))["roxtra.tradeDates@10"]);
   check("found dates remembered on this device (11, 12, 14; not the missing one)", Object.keys(dstore ?? {}).sort().join() === "11,12,14", JSON.stringify(dstore));
   await page.screenshot({ path: path.join(OUT, "trades-dates.png") });
   // search also works on the Completed tab, by item
@@ -407,12 +412,12 @@ try {
   check("F: still no extra decline requests after editing rules", declineAttempts.length === 2);
   // judged once: remove the whitelist, wipe the audit but keep the memory, reload -> the trade is not logged again
   await setRules({ ...rulesBase, maxLossRobux: 500, autoCancelOutbound: true });
-  await sw2(async () => { const k = "roxtra.tradeRules"; const g = (await chrome.storage.local.get(k))[k]; await chrome.storage.local.set({ [k]: { ...g, audit: [], evaluated: [1, 2, 3] } }); });
+  await sw2(async () => { const k = "roxtra.tradeRules@10"; const g = (await chrome.storage.local.get(k))[k]; await chrome.storage.local.set({ [k]: { ...g, audit: [], evaluated: [1, 2, 3] } }); });
   await open(); await page.click("#rx-trades .rx-pill"); await settled(3);
   await new Promise((r) => setTimeout(r, 600));
   check("F: still flagged on screen, but already judged -> not written to the log again", (await page.$$("#rx-trades .rx-would")).length === 1 && (await getAuto()).audit.length === 0);
   // two-step clear
-  await sw2(async () => { const k = "roxtra.tradeRules"; const g = (await chrome.storage.local.get(k))[k]; await chrome.storage.local.set({ [k]: { ...g, audit: [{ at: new Date().toISOString(), tradeId: 77, userId: 1, userName: "x", mode: "dry-run", outcome: "would-decline", reasons: ["r"] }], evaluated: [] } }); });
+  await sw2(async () => { const k = "roxtra.tradeRules@10"; const g = (await chrome.storage.local.get(k))[k]; await chrome.storage.local.set({ [k]: { ...g, audit: [{ at: new Date().toISOString(), tradeId: 77, userId: 1, userName: "x", mode: "dry-run", outcome: "would-decline", reasons: ["r"] }], evaluated: [] } }); });
   await open(); await page.click("#rx-trades .rx-pill"); await settled(3); await page.click('#rx-trades [data-tab="Rules"]');
   await page.click('#rx-trades [data-act="clear-log"]');
   check("F: Clear log asks to confirm first, nothing erased yet", (await page.$$('#rx-trades [data-act="confirm-clear-log"]')).length === 1 && (await page.$$('#rx-trades [data-audit="77"]')).length === 1);
@@ -477,6 +482,8 @@ try {
   await page.screenshot({ path: path.join(OUT, "trades-extras-off.png") });
   check("with the setting off there was no further Rolimons request, no line, no item pills", rolCalls.length === 1 && (await page.$$("#rx-trades [data-rolimons-line]:not([style*='none']), #rx-trades .rx-item, #rx-trades [data-projected-row]")).length === 0);
   check("every Roblox request outside www was stubbed (nothing left the sandbox)", leaks.length === 0, leaks.join(" "));
+  const o77 = await sw.evaluate(async () => { const g = await chrome.storage.local.get(null); return { dates: g["roxtra.tradeDates@77"], rules: g["roxtra.tradeRules@77"], unscoped: ["roxtra.tradeDates", "roxtra.tradeRules"].filter((k) => k in g) }; });
+  check("account 77's dates, rules and audit log are untouched; nothing stored unscoped; account 10's log never has trade 999", o77.dates?.[13]?.completed === "2026-11-22T00:00:00.000Z" && o77.rules?.audit?.length === 1 && o77.rules.audit[0].tradeId === 999 && o77.unscoped.length === 0 && !JSON.stringify((await getAuto())?.audit ?? []).includes("999"), JSON.stringify(o77));
   check("no page errors", errs.length === 0, errs.join("|"));
 } catch (e) { console.log("FAIL exception:", e.message); results.push(false); }
 finally { await ctx.close(); }

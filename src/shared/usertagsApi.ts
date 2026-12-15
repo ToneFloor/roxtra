@@ -1,6 +1,9 @@
 // Fetch + cache layer for the user tags. Lazy (only for the ids it is asked about), batched (get-profiles takes many ids),
 // cached per user for a day in chrome.storage.local with a size cap. All reads are public Roblox data; nothing is written to Roblox.
 import { rbx } from "./api";
+import { ensureMigrated } from "./userData";
+import { G_CATS } from "./userStores";
+import { readScoped, writeScoped, type Area } from "./userScope";
 import { insightsBody, parseInsights, STRATEGY } from "./profileextras";
 import {
   CACHE_MAX, PROFILE_BATCH, ROSTER_BREAKEVEN, STAFF_GROUP_ID, VIDEO_STAR_GROUP_ID,
@@ -11,6 +14,7 @@ import {
 const KEY_CACHE = "roxtra.tags.cache";
 const KEY_ROSTER = "roxtra.tags.roster";
 const store = chrome.storage.local;
+const scopedArea = store as unknown as Area;
 
 let mem: Cache | null = null;
 let saveTimer: number | undefined;
@@ -143,8 +147,15 @@ async function fetchRoster(groupId: number): Promise<Record<string, string> | nu
   return null; // more pages than expected: treat as unreliable
 }
 
-// ── Your own categories (local only) ─────────────────────────────────────────────────────────────────────────────
+// ── Your own categories (local only, per Roblox account: key@<viewer id>) ───────────────────────────────────────────
+// `viewer` is the signed-in account (shared/session.ts). Unknown (logged out): nothing is read and nothing is saved.
 const KEY_CATS = "roxtra.tags.cats";
-export const loadCats = async (): Promise<CategoryState> => normalizeCats((await store.get(KEY_CATS))[KEY_CATS]);
-export const saveCats = (s: CategoryState) => store.set({ [KEY_CATS]: s });
+export const loadCats = async (viewer: number | null): Promise<CategoryState> => {
+  await ensureMigrated(G_CATS, viewer);
+  return normalizeCats((await readScoped(scopedArea, viewer, [KEY_CATS]))?.[KEY_CATS]);
+};
+export const saveCats = async (viewer: number | null, s: CategoryState): Promise<boolean> => {
+  await ensureMigrated(G_CATS, viewer);
+  return writeScoped(scopedArea, viewer, { [KEY_CATS]: s });
+};
 export const newCatId = () => "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);

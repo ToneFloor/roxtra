@@ -19,7 +19,7 @@ const joinedId = (u) => new URL(u).searchParams.get("gameInstanceId");
 try {
   // ───────────── Part A: live, logged out ─────────────
   const page = await ctx.newPage(); const errs = []; page.on("pageerror", e => { if (!ignorable(e)) errs.push(e.message); });
-  let apiCalls = 0, friendCalls = 0, startUrl = ""; page.on("request", r => { const u = r.url(); if (/games\.roblox\.com\/v1\/games\/\d+\/servers\/Public/.test(u)) apiCalls++; if (/servers\/Friend|private-servers/.test(u)) friendCalls++; });
+  let apiCalls = 0, friendCalls = 0, startUrl = "", joinCallsA = 0; page.on("request", r => { if (/gamejoin\.roblox\.com/.test(r.url())) joinCallsA++; }); page.on("request", r => { const u = r.url(); if (/games\.roblox\.com\/v1\/games\/\d+\/servers\/Public/.test(u)) apiCalls++; if (/servers\/Friend|private-servers/.test(u)) friendCalls++; });
   await page.route(/roblox\.com\/games\/start/, (r) => { startUrl = r.request().url(); r.fulfill({ status: 204 }); });
   await page.goto(GAME, { waitUntil: "domcontentloaded" });
   await page.waitForSelector("#rx-servers", { state: "attached", timeout: 20000 });
@@ -41,6 +41,7 @@ try {
     console.log("   ", JSON.stringify(first));
     check("join link uses games/start deep link", /games\/start\?placeId=920587237&gameInstanceId=[0-9a-f-]{36}/.test(first.join ?? ""));
     check("health chips are drawn on live rows", (await page.locator("#rx-servers .rx-chips .rx-chip").count()) > 0);
+    check("logged out: NO Show region button, no region bar, zero gamejoin requests (live)", (await page.locator(".rx-rg-btn, #rx-region-bar, #rx-rg-all").count()) === 0 && joinCallsA === 0, `joinCalls=${joinCallsA}`);
     await page.selectOption("#rx-sort", "ping"); // client-side: must not call the API
     await page.waitForTimeout(300);
     const pings = await page.$$eval("#rx-servers .rx-ping", els => els.map(e => parseInt(e.textContent)).filter(Number.isFinite));
@@ -72,14 +73,15 @@ try {
     await page.waitForTimeout(600);
     const picked = joinable.find((j) => j.id === (startUrl ? joinedId(startUrl) : ""));
     check("Join smallest opens the games/start link of a server with the fewest players, with zero new requests", !!picked && picked.n === minN && apiCalls === 1, `url=${startUrl} min=${minN} picked=${picked?.n} calls=${apiCalls}`);
-    const rec = await store("roxtra.servers.recent");
-    check("the joined server is remembered locally", rec?.[PLACE]?.[0]?.id === joinedId(startUrl), JSON.stringify(rec));
+    const keysA = await sw.evaluate(async () => Object.keys(await chrome.storage.local.get(null)).filter((k) => k.startsWith("roxtra.servers.")));
+    check("logged out: the join is NOT remembered (recent servers are per account, there is none) - nothing stored for anyone", keysA.length === 0, keysA.join());
   } else check("rate-limit message shown instead of silent failure", limited > 0);
   check("no page errors (part A)", errs.length === 0, errs.join("|"));
   await page.close();
-  await clearStore("roxtra.servers.recent");
 
   // ───────────── Part B: faked sign-in + mocked answers ─────────────
+  // "servers.region" is OFF by default now (settings.ts), but Part B tests the region buttons: switch it on for this run.
+  await sw.evaluate(async () => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), "servers.region": true } }); });
   const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "content-type": "application/json" };
   const mk = (id, playing, fps = 60, ping = 60, max = 35) => ({ id, maxPlayers: max, playing, fps, ping, playerTokens: [], players: [] });
   const asc1 = Array.from({ length: 20 }, (_, i) => mk("a" + String(i).padStart(2, "0"), i + 1, 60, 40 + ((i * 17) % 120)));
@@ -115,13 +117,34 @@ try {
   await b.route(/games\.roblox\.com\/v1\/games\/\d+\/servers\/Friend/, (r) => { friendN++; r.fulfill({ status: 200, headers: cors, body: JSON.stringify({ data: friendRows }) }); });
   await b.route(/games\.roblox\.com\/v1\/games\/\d+\/private-servers/, (r) => { privN++; r.fulfill({ status: 200, headers: cors, body: JSON.stringify({ nextPageCursor: null, data: priv }) }); });
   await b.route(/roblox\.com\/games\/start/, (r) => { starts.push(r.request().url()); r.fulfill({ status: 204 }); });
+  // gamejoin mock: like Roblox, a POST without a CSRF token gets 403 + token first; only token-carrying posts count as processed
+  const gj = []; let gjHandshakes = 0; const gjFail = new Set(); const gjOnce429 = new Set();
+  const gjAnswer = {
+    a05: { status: 2, joinScript: { DataCenterId: 17, MachineAddress: "128.116.115.40", UdmuxEndpoints: [{ Address: "128.116.115.41", Port: 53 }], ClientTicket: "TICKET-MUST-NOT-LEAK" }, queuePosition: 0 },
+    a06: { status: 2, joinScript: { DataCenterId: 99, MachineAddress: "10.9.8.7" }, queuePosition: 0 },
+    a09: { status: 22, message: "", joinScript: null, queuePosition: 5 },
+    a10: { status: 12, message: "This is a reserved server", joinScript: null, queuePosition: 0 },
+    a11: { status: 6, message: "Game is full", joinScript: null, queuePosition: 0 },
+  };
+  await b.route(/gamejoin\.roblox\.com\/v1\/join-game-instance/, (r) => {
+    const q = r.request(); const pre = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token", "access-control-allow-methods": "POST,OPTIONS", "access-control-expose-headers": "x-csrf-token,retry-after" };
+    if (q.method() === "OPTIONS") return r.fulfill({ status: 204, headers: pre });
+    if (!q.headers()["x-csrf-token"]) { gjHandshakes++; return r.fulfill({ status: 403, headers: { ...pre, "x-csrf-token": "tok-1", "content-type": "application/json" }, body: "{}" }); }
+    const body = JSON.parse(q.postData() ?? "{}"); gj.push({ body, hdr: q.headers() });
+    if (gjOnce429.delete(body.gameId)) return r.fulfill({ status: 429, headers: { ...pre, "retry-after": "3" }, body: "{}" });
+    const base = gjAnswer[body.gameId] ?? { status: 2, joinScript: { DataCenterId: 5, MachineAddress: "128.116.5.9" }, queuePosition: 0 };
+    r.fulfill({ status: 200, headers: { ...pre, "content-type": "application/json" }, body: JSON.stringify({ jobId: body.gameId, message: "", ...base }) });
+  });
   const lastStart = () => starts[starts.length - 1] ?? "";
   const msg = () => b.textContent("#rx-quick .rx-qmsg");
   const ids = (sel = "#rx-list .rx-row") => b.$$eval(sel, (rs) => rs.map((r) => r.dataset.id));
 
   // seed history: one server that will be in the loaded list, one that will not
   const now = Date.now();
-  await setStore("roxtra.servers.recent", { [PLACE]: [{ id: "gone-server", t: now - 5 * 60_000 }, { id: "a09", t: now - 20 * 60_000 }] });
+  await setStore("roxtra.servers.recent@777", { [PLACE]: [{ id: "gone-server", t: now - 5 * 60_000 }, { id: "a09", t: now - 20 * 60_000 }] });
+  // account 888 shares this browser: it joined a07 recently and pinned/hid private servers 101 and 103. None of that may show for 777.
+  await setStore("roxtra.servers.recent@888", { [PLACE]: [{ id: "a07", t: now - 60_000 }] });
+  await setStore("roxtra.servers.private@888", { pinned: ["101"], hidden: ["103"] });
   await b.goto(GAME, { waitUntil: "domcontentloaded" });
   await b.addStyleTag({ content: "#navigation-container{display:none!important}" });
   await b.waitForSelector("#rx-quick", { timeout: 30000 });
@@ -173,6 +196,7 @@ try {
   const rl = await b.$$eval("#rx-recent .rx-line", (ls) => ls.map((l) => ({ id: l.dataset.id, rejoin: l.querySelector("a.rx-go")?.getAttribute("href") ?? null, text: l.textContent })));
   check("recent: server still in the loaded list gets a Rejoin link with live count", rl.find((l) => l.id === "a09")?.rejoin?.includes("gameInstanceId=a09") && /10 \/ 35 now/.test(rl.find((l) => l.id === "a09").text), JSON.stringify(rl));
   check("recent: server that is not loaded gets NO rejoin link", rl.find((l) => l.id === "gone-server")?.rejoin === null && /not in the loaded servers/.test(rl.find((l) => l.id === "gone-server").text));
+  check("recent: only account 777's two servers (account 888's a07 is not listed)", rl.length === 2 && !rl.some((l) => l.id === "a07"), JSON.stringify(rl.map((l) => l.id)));
   check("recent: shows how long ago", /Joined 5 min ago/.test(rl.find((l) => l.id === "gone-server").text));
 
   // quick actions
@@ -204,12 +228,12 @@ try {
   await b.click("#rx-q-full"); await b.waitForTimeout(500);
   check("second Join fullest: answered from memory", pub.length === mid + 1 && joinedId(lastStart()) === "o01");
   check("quick bar status says what it did", /Joining a 34 \/ 35 server/.test(await msg()), await msg());
-  const rec = await store("roxtra.servers.recent");
+  const rec = await store("roxtra.servers.recent@777");
   const recIds = (rec?.[PLACE] ?? []).map((e) => e.id);
   check("every quick join was recorded (newest first, deduped, capped)", recIds[0] === "o01" && recIds.includes("b04") && recIds.length === new Set(recIds).size && recIds.length <= 15, recIds.join());
   // a plain click on a row's Join link goes through the same path
   await b.click('#rx-list .rx-row[data-id="a12"] a.rx-join'); await b.waitForTimeout(400);
-  check("row Join click opens the link and records it", joinedId(lastStart()) === "a12" && (await store("roxtra.servers.recent"))[PLACE][0].id === "a12");
+  check("row Join click opens the link and records it", joinedId(lastStart()) === "a12" && (await store("roxtra.servers.recent@777"))[PLACE][0].id === "a12");
 
   // rate limit: the shared cooldown locks every button, nothing is sent while it runs
   mode429 = true;
@@ -232,6 +256,69 @@ try {
   check("hide full leaves only the servers with room, fullest first (34, 34, 33)", (await ids()).join() === "o00,o01,o02", (await ids()).join());
   await b.uncheck("#rx-hide-full"); await b.selectOption("#rx-sort", "fewest");
 
+  // ── server region: click only, once per server, cached ──
+  const startsBefore = starts.length;
+  const rgTip = "Asks Roblox for this server's location; does not launch the game";
+  const nBtns = await b.locator("#rx-list .rx-rg-btn").count();
+  check("signed in: every row has a Show region button, none asked yet (zero gamejoin requests so far)", nBtns === 34 && gj.length === 0 && gjHandshakes === 0, `btns=${nBtns} gj=${gj.length}`);
+  check("button tooltip says what it does", (await b.getAttribute("#rx-list .rx-row[data-id='a05'] .rx-rg-btn", "title")) === rgTip);
+  await b.selectOption("#rx-sort", "ping"); await b.selectOption("#rx-sort", "fewest"); await b.fill("#rx-min", "2"); await b.fill("#rx-min", "");
+  check("sorting and filtering ask nothing", gj.length === 0);
+  await b.click("#rx-list .rx-row[data-id='a05'] .rx-rg-btn");
+  await b.waitForSelector("#rx-list .rx-row[data-id='a05'] .rx-rg-val", { timeout: 8000 });
+  const a05 = await b.textContent("#rx-list .rx-row[data-id='a05'] .rx-rg-val");
+  check("one click: exactly ONE processed request, body is {placeId, gameId}", gj.length === 1 && JSON.stringify(gj[0].body) === '{"placeId":920587237,"gameId":"a05"}' && gjHandshakes === 1, JSON.stringify(gj.map((g) => g.body)) + " hs=" + gjHandshakes);
+  check("answer: flag + city + country from the bundled table", a05.includes("\u{1F1FA}\u{1F1F8}") && /Seattle, United States/.test(a05), a05);
+  check("the same server's row in the friends box shows it too, and the button is gone", /Seattle/.test(await b.textContent("#rx-friends .rx-row[data-id='a05'] .rx-rg-val")) && (await b.locator(".rx-row[data-id='a05'] .rx-rg-btn").count()) === 0);
+  await b.selectOption("#rx-sort", "health"); await b.selectOption("#rx-sort", "fewest"); await b.click("#rx-refresh");
+  await b.waitForFunction(() => !document.querySelector("#rx-refresh").disabled, null, { timeout: 8000 }).catch(() => {});
+  check("re-render + Refresh keep the answer and ask nothing more", gj.length === 1 && /Seattle/.test(await b.textContent("#rx-list .rx-row[data-id='a05'] .rx-rg-val")), `gj=${gj.length}`);
+  check("only the clicked row changed", (await b.locator("#rx-list .rx-rg-val").count()) === 1 && (await b.locator("#rx-list .rx-rg-btn").count()) === (await b.locator("#rx-list .rx-row").count()) - 1);
+  await b.click("#rx-more"); await b.waitForSelector("#rx-list .rx-row[data-id='b00']", { timeout: 8000 });
+  check("Load more adds page 2; its rows have buttons, a05 keeps its answer, still one gamejoin request", gj.length === 1 && (await b.locator("#rx-list .rx-row").count()) === 34 && /Seattle/.test(await b.textContent("#rx-list .rx-row[data-id='a05'] .rx-rg-val")));
+  for (const id of ["a06", "a09", "a10", "a11"]) await b.click(`#rx-list .rx-row[data-id='${id}'] .rx-rg-btn`);
+  await b.waitForFunction(() => document.querySelectorAll("#rx-list .rx-rg-val").length === 5, null, { timeout: 8000 });
+  const rgText = async (id) => (await b.textContent(`#rx-list .rx-row[data-id='${id}'] .rx-rg-val`)).trim();
+  check("unmapped data centre -> Unknown (data centre 99), nothing guessed", (await rgText("a06")) === "Unknown (data centre 99)", await rgText("a06"));
+  check("queue position is shown (status 22)", /position 5/.test(await rgText("a09")), await rgText("a09"));
+  check("private/reserved answer shows Roblox's message", /reserved server/.test(await rgText("a10")), await rgText("a10"));
+  check("non-joinable answer shows what Roblox says", (await rgText("a11")) === "Roblox says: Game is full", await rgText("a11"));
+  check("5 clicks = exactly 5 processed requests, each for the clicked server, never an unclicked one", gj.length === 5 && gj.map((g) => g.body.gameId).sort().join() === "a05,a06,a09,a10,a11" && gjHandshakes === 1, gj.map((g) => g.body.gameId).join());
+  check("the join ticket never reaches the page text or storage", !(await b.evaluate(() => document.body.innerText + JSON.stringify(sessionStorage) + JSON.stringify(localStorage))).includes("TICKET-MUST-NOT-LEAK"));
+  // 429: cool-down message, everything region-related disabled, nothing sent while it runs
+  gjOnce429.add("b00");
+  await b.click("#rx-list .rx-row[data-id='b00'] .rx-rg-btn");
+  await b.waitForSelector("#rx-region-bar .rx-rgmsg:has-text('Try again')", { timeout: 6000 });
+  const afterRl = gj.length;
+  check("429: cool-down message, buttons and Show regions disabled", /Roblox limits region lookups/.test(await b.textContent("#rx-region-bar .rx-rgmsg")) && (await b.locator("#rx-rg-all").isDisabled()) && (await b.locator("#rx-list .rx-rg-btn:not(:disabled)").count()) === 0, await b.textContent("#rx-region-bar .rx-rgmsg"));
+  await b.locator("#rx-servers").screenshot({ path: path.join(OUT, "servers-b-region-cooldown.png") });
+  await b.waitForFunction(() => !document.querySelector("#rx-rg-all").disabled, null, { timeout: 8000 });
+  check("cool-down ends by itself, with no request sent while it ran", gj.length === afterRl && (await b.locator("#rx-list .rx-rg-btn:not(:disabled)").count()) > 0);
+  await b.click("#rx-list .rx-row[data-id='b00'] .rx-rg-btn");
+  await b.waitForSelector("#rx-list .rx-row[data-id='b00'] .rx-rg-val", { timeout: 6000 });
+  check("after the cool-down b00 can be asked again (the 429 was not remembered)", /Frankfurt, Germany/.test(await rgText("b00")) && gj.length === afterRl + 1);
+  // batch: capped at 10 per click, one at a time with a pause, visible Stop
+  const base0 = gj.length; const t0 = Date.now();
+  await b.click("#rx-rg-all");
+  await b.waitForFunction(() => document.querySelector("#rx-rg-stop")?.style.display !== "none", null, { timeout: 4000 });
+  check("while a run is going the Stop button is visible and Show regions is disabled", await b.locator("#rx-rg-all").isDisabled());
+  await b.waitForFunction((n) => document.querySelectorAll("#rx-list .rx-rg-val").length >= n, 6 + 3, { timeout: 15000 });
+  const seen2 = gj.length - base0; const spent = Date.now() - t0;
+  check("asks one at a time with a pause (3 answers need at least ~3 s)", spent >= 2800, `${seen2} requests in ${spent} ms`);
+  await b.click("#rx-rg-stop");
+  await b.waitForFunction(() => /Stopped after/.test(document.querySelector("#rx-region-bar .rx-rgmsg").textContent), null, { timeout: 6000 });
+  const atStop = gj.length; await b.waitForTimeout(2600);
+  check("Stop ends the run at once: no further request", gj.length === atStop && atStop - base0 < 10, `before=${base0} atStop=${atStop}`);
+  await b.click("#rx-rg-all");
+  await b.waitForFunction(() => /Done:/.test(document.querySelector("#rx-region-bar .rx-rgmsg").textContent), null, { timeout: 30000 });
+  const done = gj.length - atStop;
+  check("a second run asks the remaining servers, at most 10 per click, none twice (b00 twice: its 429 and the retry)", done === 10 && gj.every((g, i) => g.body.gameId === "b00" || gj.findIndex((x) => x.body.gameId === g.body.gameId) === i), `run2=${done} total=${gj.length}`);
+  check("every batch request was for a not-full, not-yet-answered server (no duplicates in the log)", gj.every((g) => /^(a|b)\d\d$/.test(g.body.gameId)));
+  await b.evaluate(() => scrollTo(0, 0));
+  await b.locator("#rx-servers").screenshot({ path: path.join(OUT, "servers-b-region.png"), timeout: 15000 });
+  check("nothing was launched or joined by any region click or batch", starts.length === startsBefore, `starts ${startsBefore} -> ${starts.length}`);
+  const gjFinal = gj.length;
+
   // private servers: pin + hide, stored locally
   await b.click("#rx-priv-btn");
   await b.waitForSelector("#rx-private .rx-line", { timeout: 8000 });
@@ -241,7 +328,7 @@ try {
   check("Pin moves Charlie to the top and marks it", (await b.$$eval("#rx-private .rx-line", (ls) => ls.map((l) => l.dataset.pid))).join() === "103,101,102" && (await b.locator('#rx-private .rx-line[data-pid="103"] .rx-chip').count()) === 1);
   await b.click('#rx-private .rx-line[data-pid="102"] .rx-hide');
   check("Hide removes Bravo from the list and offers to show it again", (await b.locator("#rx-private .rx-line").count()) === 2 && /1 hidden: show/.test(await b.textContent("#rx-show-hidden")));
-  const ps = await store("roxtra.servers.private");
+  const ps = await store("roxtra.servers.private@777");
   check("pin/hide are stored locally as ids", JSON.stringify(ps?.pinned) === '["103"]' && JSON.stringify(ps?.hidden) === '["102"]', JSON.stringify(ps));
   await b.screenshot({ path: path.join(OUT, "servers-b-full.png"), clip: { x: 0, y: 100, width: 1280, height: 900 } });
   await b.locator("#rx-servers").screenshot({ path: path.join(OUT, "servers-b-panel.png") });
@@ -254,10 +341,14 @@ try {
   check("pin and hide survive a reload", (await b.$$eval("#rx-private .rx-line", (ls) => ls.map((l) => l.dataset.pid))).join() === "103,101" && /1 hidden/.test(await b.textContent("#rx-show-hidden")));
   await b.click("#rx-show-hidden");
   await b.click('#rx-private .rx-line[data-pid="102"] .rx-hide');
-  check("Unhide brings Bravo back", (await b.locator("#rx-private .rx-line").count()) === 3 && (await store("roxtra.servers.private")).hidden.length === 0);
+  check("Unhide brings Bravo back", (await b.locator("#rx-private .rx-line").count()) === 3 && (await store("roxtra.servers.private@777")).hidden.length === 0);
   await b.waitForSelector("#rx-recent", { timeout: 5000 });
   await b.click("#rx-recent-clear");
-  check("Clear forgets the recent servers of this game", (await b.locator("#rx-recent").count()) === 0 && !(await store("roxtra.servers.recent"))?.[PLACE]);
+  check("Clear forgets the recent servers of this game", (await b.locator("#rx-recent").count()) === 0 && !(await store("roxtra.servers.recent@777"))?.[PLACE]);
+  const other888 = [await store("roxtra.servers.recent@888"), await store("roxtra.servers.private@888")], unscoped = await sw.evaluate(async () => Object.keys(await chrome.storage.local.get(["roxtra.servers.recent", "roxtra.servers.private"])));
+  check("account 888's recent/pin/hide data is untouched and nothing was stored unscoped", other888[0]?.[PLACE]?.[0]?.id === "a07" && other888[1]?.pinned?.[0] === "101" && other888[1]?.hidden?.[0] === "103" && unscoped.length === 0, JSON.stringify([other888, unscoped]));
+  await b.waitForSelector("#rx-list .rx-row[data-id='a05']", { timeout: 15000 }).catch(() => {});
+  check("reload of the page: answers come back from the tab's session storage, ZERO new gamejoin requests", gj.length === gjFinal && /Seattle/.test((await b.textContent("#rx-list .rx-row[data-id='a05'] .rx-rg-val").catch(() => "")) ?? "") && (await b.locator("#rx-list .rx-row[data-id='a05'] .rx-rg-btn").count()) === 0, `gj=${gj.length} final=${gjFinal}`);
   check("no page errors (part B)", errsB.length === 0, errsB.join("|"));
 } catch (e) { console.log("FAIL exception:", e.message); results.push(false); }
 finally { await ctx.close(); }

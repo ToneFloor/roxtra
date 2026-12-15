@@ -1,3 +1,4 @@
+// Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-deferred/chunk-153.js:296-345 (subplace presence name) + chunk-244.js:7070-7100 and src/main-1.js:195217-195384 (Accurate Continue / Private Games in Continue)
 // Home page upgrades on /home (logged in). Friends row: @usernames, status text, layout, pins; a "who's playing what" panel;
 // quick privacy buttons (STATE-CHANGING, default OFF, click + confirm); "Games you develop"; a local playtime strip.
 // Adapted from RoValra (GPL-3.0) content/features/home/friendsCarouselRedesign.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
@@ -5,7 +6,9 @@
 // Adapted from RoValra (GPL-3.0) content/features/navigation/privacyToggles/{joinStatus,onlineStatus}.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 //
 // Efficiency: nothing is requested before the friends row scrolls into view (one friends list + presence batches of 100,
-// once; the Refresh button is the only way to ask again), privacy settings load on the first button click, developer games
+// once; the Refresh button is the only way to ask again; subplace names add ONE batched place lookup, and only when a friend is
+// in a subplace), the Continue row is only touched once it scrolls into view (one recently-visited request, one private-game
+// lookup, one icon batch, each only when needed), privacy settings load on the first button click, developer games
 // load when the section is opened, and the playtime strip reads local storage only. One small MutationObserver watches the
 // friends row itself (never the page) so tiles Roblox redraws get their labels back.
 import { h, injectStyle, waitFor } from "../shared/dom";
@@ -13,11 +16,15 @@ import { loadSettings, watchSettings, type Settings } from "../shared/settingsCo
 import { getFriends, rbx } from "../shared/api";
 import { viewerId } from "../shared/session";
 import {
-  chunk, compact, groupPlaying, normalizeDevGames, normalizePins, parsePrivacy, pinOrder, planPrivacy, playtimeSummary,
-  presenceMap, privacyLabel, selectable, settingTitle, statusLine, togglePinned, userIdFromHref,
-  type Change, type FriendRef, type PlayingGroup, type Presence, type PrivacyKey, type PrivacySetting,
+  chunk, compact, groupPlaying, lastPlayedDays, mergeContinue, normalizeDevGames, normalizePins, parsePlaceNames, parsePrivacy,
+  parsePrivateUniverses, parseRecentlyVisited, pinOrder, planPrivacy, PlaceNames, playtimeSummary, presenceMap, privacyLabel,
+  privateCandidates, sameContinue, selectable, settingTitle, statusLine, subNamesByUser, subplaceIds, tileIds, togglePinned, userIdFromHref,
+  type CGame, type Change, type FriendRef, type PlayingGroup, type Presence, type PrivacyKey, type PrivacySetting,
 } from "../shared/home";
-import { dayKey, formatDuration, mergeMonths, monthKeysBack } from "../shared/playtime";
+import { dayKey, formatDuration, mergeMonths, migratePlaytime, monthKeysBack } from "../shared/playtime";
+import { ensureMigrated, readMineMany } from "../shared/userData";
+import { G_FRIENDS } from "../shared/userStores";
+import { scopedKey } from "../shared/userScope";
 
 // Selectors copied from RoValra (unverified logged-in; see the report for the file each came from).
 const HOME = "#HomeContainer";
@@ -29,12 +36,25 @@ const NAME = `${LABELS} span.text-truncate-end`;
 const TILE = ".friends-carousel-tile";
 const PROFILE_LINK = 'a.avatar-card-link[href*="/users/"], a[href*="/users/"][href*="/profile"]';
 
-const KEY_PINS = "roxtra.friends.pins"; // shared with the Friends page tools
+const KEY_PINS = "roxtra.friends.pins"; // shared with the Friends page tools; stored per account (KEY_PINS@<user id>), see userStores.ts
 const STYLE_ID = "rx-home-style";
 const HOST_ID = "rx-home";
 const PRESENCE_URL = "https://presence.roblox.com/v1/presence/users";
 const SETTINGS_URL = "https://apis.roblox.com/user-settings-api/v1/user-settings";
 const MAX_FRIENDS = 400;
+const PLACES_URL = "https://games.roblox.com/v1/games/multiget-place-details";
+const PLACES_PER_CALL = 50; // not verified against Roblox's limit; completion.ts uses the same size
+// Continue row (logged-in SDUI markup, live-selectors.md "/charts LOGGED IN": #collection-carousel-item > .height-full > .sdui-game-tile > a.sdui-game-tile-primary)
+const LANDING_URL = "https://apis.roblox.com/search-landing-page-api/v1";
+const UNIVERSES_URL = "https://develop.roblox.com/v1/universes/multiget";
+const ICONS_URL = "https://thumbnails.roblox.com/v1/games/icons";
+const GAMES_BOX = ".game-home-page-container";
+const GTILE = ".sdui-game-tile";
+const GLINK = "a.sdui-game-tile-primary";
+const GNAME = '[data-sdui-text="true"].text-title-medium';
+const GITEM = '[id="collection-carousel-item"]';
+const SESSION = typeof crypto?.randomUUID === "function" ? crypto.randomUUID() : "00000000-0000-4000-8000-000000000000"; // one per tab: identical URL, so rbx() dedupes and caches it
+const placeNames = new PlaceNames(); // per tab: 10 min, 1000 entries
 
 const CSS = `
 #${HOST_ID}{display:flex;flex-direction:column;gap:10px;margin:10px 0;color:var(--rx-text);font-size:13px}
@@ -57,6 +77,7 @@ const CSS = `
 #${HOST_ID} .rx-hm-f .rx-hm-n{flex:1;min-width:0;line-height:1.25}
 #${HOST_ID} .rx-hm-f .rx-hm-n a{display:block;color:var(--rx-text-strong);font-weight:600;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #${HOST_ID} .rx-hm-f .rx-hm-n span{display:block;opacity:.7;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#${HOST_ID} .rx-hm-f .rx-hm-n span.rx-hm-sub{opacity:1;color:var(--rx-pos)}
 #${HOST_ID} a.rx-join{flex:none;background:var(--rx-pos);color:var(--rx-on-pos);border-radius:var(--rx-r1);padding:4px 12px;font-weight:700;font-size:12px;text-decoration:none}
 #${HOST_ID} a.rx-join:hover{background:var(--rx-pos)}
 #${HOST_ID} .rx-hm-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
@@ -81,6 +102,8 @@ const CSS = `
 .rx-home-meta .rx-hm-user{opacity:.7}
 .rx-home-meta .rx-hm-status{font-weight:600;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .rx-add-tile{order:-1000}
+.rx-cont-hide{display:none!important}
+.rx-cont-nofoot .sdui-game-tile-footer-row{visibility:hidden}
 .rx-home-meta .rx-s-ingame{color:var(--rx-pos)}
 .rx-home-meta .rx-s-studio{color:var(--rx-warn)}
 .rx-home-meta .rx-s-online{color:var(--rx-emph)}
@@ -107,7 +130,7 @@ function whenVisible(el: Element, fn: () => void): () => void {
 }
 
 // ── state of the current mount ───────────────────────────────────────────────
-type Ctx = { friends: Map<number, FriendRef>; presence: Map<number, Presence>; loaded: boolean; at: number };
+type Ctx = { friends: Map<number, FriendRef>; presence: Map<number, Presence>; subs: Map<number, string>; loaded: boolean; at: number };
 let gen = 0;
 let undo: (() => void)[] = [];
 let pins: number[] = [];
@@ -120,7 +143,8 @@ function unmount() {
   gen++;
   for (const f of undo.splice(0)) { try { f(); } catch { /* ignore */ } }
   document.getElementById(HOST_ID)?.remove();
-  document.querySelectorAll(".rx-home-meta,.rx-pin").forEach((n) => n.remove());
+  document.querySelectorAll(".rx-home-meta,.rx-pin,[data-rx-cont]").forEach((n) => n.remove());
+  document.querySelectorAll(".rx-cont-hide").forEach((n) => n.classList.remove("rx-cont-hide"));
   document.querySelectorAll<HTMLElement>(".rx-home-tile").forEach((t) => t.classList.remove("rx-home-tile"));
   for (const n of ordered) n.style.removeProperty("order");
   ordered.clear();
@@ -135,11 +159,11 @@ function tileId(tile: Element): number | null {
   return a ? userIdFromHref(a.getAttribute("href") ?? "") : null;
 }
 /** Roblox wraps each tile in an unnamed div that is the real flex item, so CSS `order` goes on that wrapper (found by walking up to the first node whose parent is flex/grid); never on a node that wraps several tiles. */
-function orderTarget(tile: HTMLElement): HTMLElement | null {
+function orderTarget(tile: HTMLElement, sel = TILE): HTMLElement | null {
   let node: HTMLElement = tile;
   for (let depth = 0; node.parentElement && depth < 4; depth++) {
     const d = getComputedStyle(node.parentElement).display;
-    if (d.includes("flex") || d.includes("grid")) return node.querySelectorAll(TILE).length > 1 ? null : node;
+    if (d.includes("flex") || d.includes("grid")) return node.querySelectorAll(sel).length > 1 ? null : node;
     node = node.parentElement;
   }
   return null;
@@ -162,9 +186,13 @@ function applyPin(tile: HTMLElement, id: number) {
 }
 
 async function flipPin(id: number) {
-  const got = await chrome.storage.local.get(KEY_PINS); // re-read: the Friends page tools may have changed it
-  pins = togglePinned(normalizePins(got[KEY_PINS]), id);
-  await chrome.storage.local.set({ [KEY_PINS]: pins });
+  const uid = await userId();
+  const k = scopedKey(KEY_PINS, uid);
+  if (!k) return; // logged out: pins belong to an account, nothing is saved
+  await ensureMigrated(G_FRIENDS, uid);
+  const got = await chrome.storage.local.get(k); // re-read: the Friends page tools may have changed it
+  pins = togglePinned(normalizePins(got[k]), id);
+  await chrome.storage.local.set({ [k]: pins });
   document.querySelectorAll<HTMLElement>(`${CAROUSEL} ${TILE}`).forEach((t) => { const i = tileId(t); if (i) applyPin(t, i); });
 }
 
@@ -173,7 +201,7 @@ function buildMeta(id: number, ctx: Ctx, s: Settings): HTMLElement | null {
   const kids: (Node | null)[] = [];
   if (s["home.usernames"] === true && f?.name) kids.push(h("div", { class: "rx-hm-user", title: `@${f.name}` }, `@${f.name}`));
   if (s["home.status"] === true) {
-    const st = statusLine(ctx.presence.get(id), ctx.at);
+    const st = statusLine(ctx.presence.get(id), ctx.at, ctx.subs.get(id) ?? "");
     if (st.text) kids.push(h("div", { class: `rx-hm-status rx-s-${st.kind}`, title: st.text }, st.text));
   }
   return kids.length ? h("div", { class: "rx-home-meta", "data-rx-uid": id }, ...kids) : null;
@@ -199,7 +227,21 @@ function decorate(tile: HTMLElement, ctx: Ctx, s: Settings, force: boolean) {
 }
 
 // ── data (one friends list + presence batches; only when the row is in view or Refresh is clicked) ───────────────
-async function loadData(ctx: Ctx): Promise<void> {
+/** Names of the subplaces friends are in: ONE batched lookup of only the ids not fresh in the 10 minute cache, none at all when nobody is in a subplace. A failed lookup is simply not cached (the next Refresh asks again). */
+async function loadSubplaces(ctx: Ctx, on: boolean): Promise<void> {
+  ctx.subs = new Map();
+  if (!on) return;
+  const need = placeNames.missing(subplaceIds(ctx.presence), Date.now());
+  await Promise.all(chunk(need, PLACES_PER_CALL).map(async (ids) => {
+    try {
+      const r = await rbx<unknown>(`${PLACES_URL}?${ids.map((i) => `placeIds=${i}`).join("&")}`, { ttl: 60_000, retry429: false });
+      placeNames.put(ids, parsePlaceNames(r), Date.now());
+    } catch { /* names are a nicety: keep the plain status */ }
+  }));
+  ctx.subs = subNamesByUser(ctx.presence, placeNames, Date.now());
+}
+
+async function loadData(ctx: Ctx, subplace: boolean): Promise<void> {
   const uid = await userId();
   let friends: FriendRef[] = [];
   if (uid) {
@@ -217,6 +259,7 @@ async function loadData(ctx: Ctx): Promise<void> {
     rbx<unknown>(PRESENCE_URL, { method: "POST", body: { userIds: ids }, ttl: 20_000, retry429: false }).catch(() => null)));
   ctx.friends = new Map(friends.map((f) => [f.id, f]));
   ctx.presence = presenceMap(replies);
+  await loadSubplaces(ctx, subplace);
   ctx.at = Date.now();
   ctx.loaded = true;
 }
@@ -232,7 +275,8 @@ function playingBody(groups: PlayingGroup[]): Node[] {
     g.gameUrl ? h("a", { href: g.gameUrl }, g.name) : h("a", { href: "#", onclick: (e: Event) => e.preventDefault() }, g.name),
     h("div", { class: "rx-hm-friends" }, g.friends.map((f) => h("div", { class: "rx-hm-f" },
       avatarFor(f.id, f.displayName),
-      h("div", { class: "rx-hm-n" }, h("a", { href: `/users/${f.id}/profile` }, f.displayName), f.name && h("span", null, `@${f.name}`)),
+      h("div", { class: "rx-hm-n" }, h("a", { href: `/users/${f.id}/profile` }, f.displayName), f.name && h("span", null, `@${f.name}`),
+        f.sub && h("span", { class: "rx-hm-sub", "data-rx-sub": "1", title: `In the place "${f.sub}"` }, `In ${f.sub}`)),
       f.join ? h("a", { class: "rx-join", href: f.join, title: "Open the Roblox app on this friend's server" }, "Join")
         : h("span", { class: "rx-hm-muted", title: "This friend's server is private or Roblox did not share it" }, "No join info"))))));
 }
@@ -245,13 +289,131 @@ function buildPlaying(ctx: Ctx, refresh: () => Promise<void>): { el: HTMLElement
   const el = h("section", { class: "rx-hm-card", "data-rx": "playing", hidden: true },
     h("div", { class: "rx-hm-head" }, h("h3", null, "Friends playing now", count), btn), body);
   const update = () => {
-    const groups = groupPlaying([...ctx.friends.values()], ctx.presence);
+    const groups = groupPlaying([...ctx.friends.values()], ctx.presence, ctx.subs);
     const n = groups.reduce((a, g) => a + g.friends.length, 0);
     count.textContent = n ? `${n} in ${groups.length} game${groups.length === 1 ? "" : "s"}` : "";
     body.replaceChildren(...playingBody(groups));
     el.hidden = false;
   };
   return { el, update };
+}
+
+// ── Continue row (accurate order + private games) ────────────────────────────
+type RowGame = CGame & { wrap: HTMLElement };
+
+/** The Continue section: the H2 "Continue" inside the Home sections container and its SDUI tiles, or null while the row is not on the page. */
+function findContinue(): { head: HTMLElement; tiles: HTMLElement[] } | null {
+  const box = document.querySelector(`${HOME} ${GAMES_BOX}`);
+  if (!box) return null;
+  for (const head of box.querySelectorAll<HTMLElement>("h2")) {
+    if (!/^continue$/i.test(head.textContent?.trim() ?? "")) continue;
+    for (let a = head.parentElement; a && a !== box; a = a.parentElement) { // the smallest wrapper that holds this heading alone
+      if (a.querySelectorAll("h2").length !== 1) break;
+      const t = a.querySelectorAll<HTMLElement>(GTILE);
+      if (t.length) return { head, tiles: [...t] };
+    }
+    for (let n: Element = head; n !== box && n.parentElement; n = n.parentElement) { // flat layout: siblings up to the next heading
+      const t: HTMLElement[] = [];
+      for (let sib = n.nextElementSibling; sib && !sib.matches("h2") && !sib.querySelector("h2"); sib = sib.nextElementSibling) {
+        if (sib.matches(GTILE)) t.push(sib as HTMLElement); else t.push(...sib.querySelectorAll<HTMLElement>(GTILE));
+      }
+      if (t.length) return { head, tiles: t };
+    }
+  }
+  return null;
+}
+
+/** Waits (bounded, one observer on the Home sections box only, gone as soon as the row shows or after 20 s) for the Continue row. */
+function waitContinue(my: number, home: HTMLElement): Promise<ReturnType<typeof findContinue>> {
+  const now = findContinue();
+  if (now) return Promise.resolve(now);
+  return new Promise((resolve) => {
+    let t: number | undefined;
+    const end = (v: ReturnType<typeof findContinue>) => { mo.disconnect(); clearTimeout(t); clearTimeout(cap); resolve(v); };
+    const mo = new MutationObserver(() => { clearTimeout(t); t = window.setTimeout(() => { const f = findContinue(); if (f || my !== gen) end(f); }, 250); });
+    const cap = window.setTimeout(() => end(null), 20_000);
+    mo.observe(home, { childList: true, subtree: true });
+    undo.push(() => end(null));
+  });
+}
+
+function rowGames(tiles: HTMLElement[]): RowGame[] | null {
+  const out: RowGame[] = [];
+  for (const tile of tiles) {
+    const link = tile.querySelector<HTMLAnchorElement>(GLINK);
+    const base = tile.closest<HTMLElement>(GITEM) ?? tile;
+    const wrap = link ? orderTarget(base, GTILE) : null;
+    if (!link || !wrap) return null; // a layout we cannot reorder (no flex/grid parent): leave the row alone
+    const { universeId, placeId } = tileIds(link.getAttribute("href") ?? "");
+    out.push({ universeId, placeId, name: tile.querySelector(GNAME)?.textContent?.trim() ?? "", wrap });
+  }
+  return out.length && out.every((g) => g.wrap.parentElement === out[0].wrap.parentElement) ? out : null;
+}
+
+function buildContinueTile(tpl: HTMLElement, g: CGame, icon: string | undefined, isPrivate: boolean): HTMLElement {
+  const c = tpl.cloneNode(true) as HTMLElement; // React keeps its handlers off the nodes, so the copy is a plain link
+  c.removeAttribute("style"); c.classList.remove("rx-cont-hide");
+  c.setAttribute("data-rx-cont", String(g.universeId));
+  const a = c.querySelector<HTMLAnchorElement>(GLINK);
+  if (a) { a.href = `https://www.roblox.com/games/${g.placeId}?placeId=${g.placeId}&universeId=${g.universeId}`; if (isPrivate) a.title = "Private experience"; }
+  const name = c.querySelector(GNAME);
+  if (name) name.textContent = g.name || "Experience";
+  const img = c.querySelector<HTMLImageElement>("img");
+  if (img) { img.removeAttribute("srcset"); if (icon) img.src = icon; else img.removeAttribute("src"); img.alt = ""; }
+  c.classList.add("rx-cont-nofoot"); // like/player counts are not known for these, keep the tile height
+  c.querySelectorAll('[data-sdui-text="true"]').forEach((n) => { if (n !== name) n.textContent = ""; });
+  return c;
+}
+
+async function runContinue(my: number, s: Settings, found: NonNullable<ReturnType<typeof findContinue>>): Promise<void> {
+  const row = rowGames(found.tiles);
+  if (!row) return;
+  const accurate = s["home.continueAccurate"] === true, wantPriv = s["home.continuePrivate"] === true;
+  const today = dayKey(Date.now());
+  const uid = wantPriv ? await userId() : null; // playtime is stored per account: only the signed-in account's own days count
+  if (uid) await migratePlaytime(chrome.storage.local, uid, Date.now()).catch(() => false);
+  const [recent, days] = await Promise.all([
+    accurate ? rbx<unknown>(`${LANDING_URL}?sessionId=${SESSION}`, { ttl: 300_000, retry429: false }).then(parseRecentlyVisited, () => null) : null,
+    wantPriv && uid ? chrome.storage.local.get(monthKeysBack(today, 31, uid)).then((st) => mergeMonths(st, uid), () => ({})) : null,
+  ]);
+  if (my !== gen) return;
+  const last = days ? lastPlayedDays(days, today) : new Map<number, string>();
+  let priv: CGame[] | null = null;
+  if (wantPriv && last.size) {
+    const shown = new Set([...row, ...(recent ?? [])].map((g) => g.universeId));
+    const cand = privateCandidates(last, shown);
+    if (cand.length) {
+      priv = await rbx<unknown>(`${UNIVERSES_URL}?${cand.map((u) => `ids=${u}`).join("&")}`, { ttl: 300_000, retry429: false })
+        .then((r) => parsePrivateUniverses(r, cand), () => null);
+      if (my !== gen) return;
+    }
+  }
+  const merged = mergeContinue(row, recent, priv, last);
+  if (sameContinue(row, merged)) return;
+  const privIds = new Set((priv ?? []).map((g) => g.universeId));
+  const extra = merged.filter((g) => !("wrap" in g));
+  const icons = new Map<number, string>();
+  if (extra.length) {
+    const ic = await rbx<{ data: { targetId: number; state: string; imageUrl: string | null }[] }>(
+      `${ICONS_URL}?universeIds=${extra.map((g) => g.universeId).join(",")}&returnPolicy=PlaceHolder&size=150x150&format=Webp&isCircular=false`, { ttl: 300_000 }).catch(() => ({ data: [] }));
+    for (const d of ic.data) if (d.state === "Completed" && httpsOnly(d.imageUrl)) icons.set(d.targetId, d.imageUrl!);
+    if (my !== gen) return;
+  }
+  const kept = new Set<HTMLElement>();
+  let after = row[row.length - 1].wrap;
+  merged.forEach((g, i) => {
+    let wrap = "wrap" in g ? (g as RowGame).wrap : null;
+    if (!wrap) { wrap = buildContinueTile(row[0].wrap, g, icons.get(g.universeId), privIds.has(g.universeId)); after.after(wrap); after = wrap; }
+    wrap.style.order = String(i);
+    ordered.add(wrap); kept.add(wrap);
+  });
+  for (const g of row) if (!kept.has(g.wrap)) g.wrap.classList.add("rx-cont-hide"); // pushed out of the row's length, like RoGold
+}
+
+async function startContinue(my: number, s: Settings, home: HTMLElement): Promise<void> {
+  const found = await waitContinue(my, home);
+  if (!found || my !== gen) return;
+  undo.push(whenVisible(found.head, () => { void runContinue(my, s, found).catch(() => {}); }));
 }
 
 // ── quick privacy (STATE-CHANGING) ───────────────────────────────────────────
@@ -367,9 +529,12 @@ function buildDevelop(): HTMLElement {
 
 // ── playtime strip (local data) ──────────────────────────────────────────────
 async function buildPlaytime(): Promise<HTMLElement | null> {
+  const uid = await userId();
+  if (!uid) return null; // logged out: there is no account whose playtime this could be
+  await migratePlaytime(chrome.storage.local, uid, Date.now()).catch(() => false);
   const today = dayKey(Date.now());
-  const store = await chrome.storage.local.get(monthKeysBack(today)); // read-only
-  const sum = playtimeSummary(mergeMonths(store), today);
+  const store = await chrome.storage.local.get(monthKeysBack(today, undefined, uid)); // read-only, this account's shards only
+  const sum = playtimeSummary(mergeMonths(store, uid), today);
   if (!sum) return null;
   const topEl = h("span", { class: "rx-hm-muted" });
   const strip = h("section", { class: "rx-hm-card", "data-rx": "playtime" }, h("div", { class: "rx-hm-pt" },
@@ -398,24 +563,26 @@ async function mount(s: Settings) {
   const my = gen;
   if (!onHome()) return;
   const wantRow = s["home.usernames"] === true || s["home.status"] === true || s["home.pins"] === true || s["home.rows"] !== "1";
+  const wantContinue = s["home.continueAccurate"] === true || s["home.continuePrivate"] === true;
   const wantHost = s["home.playing"] === true || s["home.privacy"] === true || s["home.develop"] === true || s["home.playtime"] === true;
-  if (!wantRow && !wantHost) return;
+  if (!wantRow && !wantHost && !wantContinue) return;
   injectStyle(STYLE_ID, CSS);
 
   const home = await waitFor<HTMLElement>(HOME, 20000);
   if (!home || my !== gen) return;
+  if (wantContinue) void startContinue(my, s, home);
   const carousel = await waitFor<HTMLElement>(CAROUSEL, 12000);
   if (my !== gen) return;
 
-  const ctx: Ctx = { friends: new Map(), presence: new Map(), loaded: false, at: Date.now() };
+  const ctx: Ctx = { friends: new Map(), presence: new Map(), subs: new Map(), loaded: false, at: Date.now() };
+  const subOn = s["home.subplace"] === true;
   const ctxHost = { playing: null as null | { el: HTMLElement; update: () => void } };
 
   // layout + pins need no network
   const list = carousel?.querySelector<HTMLElement>(LIST) ?? null;
   if (list && (s["home.rows"] === "2" || s["home.rows"] === "wrap")) list.classList.add(s["home.rows"] === "2" ? "rx-rows-2" : "rx-rows-wrap");
   if (s["home.pins"] === true) {
-    const got = await chrome.storage.local.get(KEY_PINS);
-    pins = normalizePins(got[KEY_PINS]);
+    pins = normalizePins((await readMineMany(G_FRIENDS, [KEY_PINS]))[KEY_PINS]); // [] while logged out
     if (my !== gen) return;
   }
   const tiles = () => (carousel ? [...carousel.querySelectorAll<HTMLElement>(TILE)] : []);
@@ -437,7 +604,7 @@ async function mount(s: Settings) {
     const section = carousel?.closest(".friend-carousel-container") ?? carousel;
     if (section) section.insertAdjacentElement("afterend", host); else (home.querySelector(".game-home-page-container") ?? home).prepend(host);
     if (s["home.privacy"] === true) host.append(buildPrivacy());
-    const refresh = async () => { await loadData(ctx); if (my !== gen) return; decorateAll(true); ctxHost.playing?.update(); };
+    const refresh = async () => { await loadData(ctx, subOn); if (my !== gen) return; decorateAll(true); ctxHost.playing?.update(); };
     if (s["home.playing"] === true) { ctxHost.playing = buildPlaying(ctx, refresh); host.append(ctxHost.playing.el); }
     if (s["home.playtime"] === true) void buildPlaytime().then((el) => { if (el && my === gen && host) host.insertBefore(el, host.querySelector('[data-rx="develop"]')); }).catch(() => {});
     if (s["home.develop"] === true) host.append(buildDevelop());
@@ -448,7 +615,7 @@ async function mount(s: Settings) {
   const anchor = carousel ?? host;
   if (needData && anchor) {
     undo.push(whenVisible(anchor, () => {
-      void loadData(ctx).then(() => { if (my !== gen) return; decorateAll(true); ctxHost.playing?.update(); }).catch(() => {});
+      void loadData(ctx, subOn).then(() => { if (my !== gen) return; decorateAll(true); ctxHost.playing?.update(); }).catch(() => {});
     }));
   }
 }
@@ -459,9 +626,10 @@ async function boot() {
   await mount(s);
   if (!pinListener) {
     pinListener = true;
+    const pinKey = scopedKey(KEY_PINS, await userId()); // only this account's pins matter (null while logged out)
     chrome.storage.onChanged.addListener((changes, area) => {
-      if (area !== "local" || !changes[KEY_PINS]) return;
-      pins = normalizePins(changes[KEY_PINS].newValue);
+      if (area !== "local" || !pinKey || !changes[pinKey]) return;
+      pins = normalizePins(changes[pinKey].newValue);
       document.querySelectorAll<HTMLElement>(`${CAROUSEL} ${TILE}.rx-home-tile`).forEach((t) => { const i = tileId(t); if (i && t.querySelector(".rx-pin")) applyPin(t, i); });
     });
   }

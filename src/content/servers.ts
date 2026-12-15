@@ -4,11 +4,13 @@
 // Adapted from RoValra (GPL-3.0) content/features/games/serverlist/recentservers.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Adapted from RoValra (GPL-3.0) content/features/games/pinPrivateServers.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Adapted from RoValra (GPL-3.0) content/features/games/hidePrivateServers.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
+// Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-deferred/chunk-210.js (region cell + queue position ~9819-9860, probe ~8190)
 import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
 import { deferToRoGold } from "../shared/coexist";
-import { ApiError, getServers, getJoinableServers, getFriendServers, getGamePrivateServers } from "../shared/api";
+import { ApiError, rbx, getServers, getJoinableServers, getFriendServers, getGamePrivateServers } from "../shared/api";
 import * as S from "../shared/servers";
+import { readMine, writeMine } from "../shared/userData";
 
 const CSS = `
 #rx-servers{margin:0 0 18px;padding:14px;border-radius:var(--rx-r3);background:var(--rx-surface-1);color:var(--rx-text)}
@@ -51,6 +53,13 @@ const CSS = `
 #rx-quick #rx-q-random{grid-column:1/-1}
 #rx-quick .rx-qmsg{grid-column:1/-1;font-size:12px;opacity:.8;min-height:14px}
 #rx-quick label{font-size:12px;display:flex;gap:5px;align-items:center;white-space:nowrap}
+#rx-servers .rx-region{margin-top:4px;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-size:12px;min-height:22px}
+#rx-servers .rx-region button{font-size:12px;padding:2px 8px}
+#rx-servers .rx-rg-val{font-weight:600;animation:rx-fade-in var(--rx-dur-2) var(--rx-ease) both}
+#rx-servers .rx-rg-val.rx-unk{font-weight:500;opacity:.8}
+#rx-servers .rx-rg-note{opacity:.75}
+#rx-servers .rx-rgbar{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin:0 0 8px;font-size:12px}
+#rx-servers .rx-rgbar .rx-rgmsg{opacity:.8;min-height:16px}
 @media (max-width:560px){#rx-servers .rx-row{grid-template-columns:64px 1fr auto}#rx-servers .rx-fps,#rx-servers .rx-ping,#rx-servers .rx-chips{display:none}}
 `;
 
@@ -66,7 +75,7 @@ function blank(): List { return { servers: [], cursor: null, loaded: false, at: 
 let friendServers: S.FriendServer[] = [];
 let blockedUntil = 0;
 let busy = false;
-let opts = { recent: true, health: true, friends: true, privates: true };
+let opts = { recent: true, health: true, friends: true, privates: true, region: true };
 const listeners = new Set<() => void>(); // full re-render (data or busy state changed)
 const ticks = new Set<() => void>(); // cheap once-a-second update while Roblox's cooldown runs
 const notify = () => listeners.forEach((f) => f());
@@ -84,6 +93,77 @@ function block(sec: number) {
 }
 const cooldownLeft = () => Math.max(0, Math.ceil((blockedUntil - Date.now()) / 1000));
 const coolMsg = () => `Roblox limits server lookups. Try again in ${cooldownLeft()}s.`;
+
+// ── server region (a click = ONE gamejoin join-info request for ONE server; see shared/servers.ts) ────────
+const regionStore: S.RegionStore = {
+  load: () => { try { return JSON.parse(sessionStorage.getItem(S.REGION_KEY) ?? "{}"); } catch { return {}; } },
+  save: (all) => { sessionStorage.setItem(S.REGION_KEY, JSON.stringify(all)); }, // per tab: a reload of the page does not ask again
+};
+const book = new S.RegionBook(regionStore);
+const asking = new Set<string>();
+let regionBlockedUntil = 0, regionTick = 0, regionNote = "";
+let regionBatch: { stop: boolean; wake: () => void } | null = null;
+let shownRows: S.Srv[] = [];
+const regionLeft = () => Math.max(0, Math.ceil((regionBlockedUntil - Date.now()) / 1000));
+const regionCool = () => `Roblox limits region lookups. Try again in ${regionLeft()}s.`;
+const REGION_TIP = "Asks Roblox for this server's location; does not launch the game";
+const regionListeners = new Set<() => void>(); // bar text / button state
+function paintRegion(id?: string) {
+  const sel = id ? `.rx-region[data-rid="${window.CSS.escape(id)}"]` : ".rx-region";
+  document.querySelectorAll<HTMLElement>(`#rx-servers ${sel}`).forEach((c) => fillRegion(c, c.dataset.rid ?? ""));
+  regionListeners.forEach((f) => f());
+}
+function fillRegion(cell: HTMLElement, id: string) {
+  const a = book.get(id);
+  if (a) {
+    const d = S.describeAnswer(a);
+    const kids: (HTMLElement | string)[] = [h("span", { class: "rx-rg-val" + (d.view && !d.view.known ? " rx-unk" : ""), title: d.kind === "region" ? "Approximate: nearest big city of the server's address range" : "" }, (d.flag ? d.flag + " " : "") + d.text)];
+    if (d.kind === "region" && d.queue > 0) kids.push(h("span", { class: "rx-chip info", title: "Roblox put this lookup in its join queue" }, `Queue ${d.queue}`));
+    cell.replaceChildren(...kids);
+    return;
+  }
+  const wait = asking.has(id);
+  cell.replaceChildren(h("button", { type: "button", class: "rx-rg-btn", title: REGION_TIP, disabled: wait || regionLeft() > 0, onclick: () => void askRegion(id) }, wait ? "Asking Roblox…" : "Show region"));
+}
+const regionCell = (id: string): HTMLElement | null => {
+  if (!opts.region || !loggedIn()) return null;
+  const c = h("div", { class: "rx-region", "data-rid": id });
+  fillRegion(c, id);
+  return c;
+};
+function startRegionCool(sec: number) {
+  regionBlockedUntil = Date.now() + Math.max(1, sec) * 1000;
+  clearInterval(regionTick);
+  regionTick = window.setInterval(() => { if (regionLeft() <= 0) { clearInterval(regionTick); paintRegion(); } else regionListeners.forEach((f) => f()); }, 1000);
+  paintRegion();
+}
+/** One click, one request. Returns null when nothing was sent (cached, in flight, or cooling down). */
+async function askRegion(id: string): Promise<S.AskResult | null> {
+  if (book.has(id) || asking.has(id) || regionLeft() > 0) return null;
+  regionNote = ""; asking.add(id); paintRegion(id);
+  const r = await book.ask(id, () => rbx<unknown>(S.JOIN_URL, { method: "POST", body: S.joinProbeBody(placeId, id), ttl: 0, retry429: false }));
+  asking.delete(id);
+  if (!r.ok) { if (r.reason === "rate-limit") startRegionCool(r.retryAfter); else regionNote = r.text; }
+  paintRegion(id);
+  return r;
+}
+async function runRegionBatch() {
+  if (regionBatch) return;
+  const ids = S.pickRegionBatch(shownRows, (id) => book.has(id));
+  if (!ids.length) { regionNote = "Nothing to ask: every shown server is full or already answered."; paintRegion(); return; }
+  const batch = { stop: false, wake: () => {} }; regionBatch = batch; regionNote = "";
+  let done = 0;
+  for (const id of ids) {
+    if (batch.stop) break;
+    regionNote = `Asking Roblox, ${done + 1} of ${ids.length}…`; paintRegion();
+    const r = await askRegion(id);
+    if (r && !r.ok) break; // rate limit or failure: stop the run
+    done++;
+    if (done < ids.length && !batch.stop) await new Promise<void>((res) => { const t = window.setTimeout(res, S.REGION_BATCH_PAUSE_MS); batch.wake = () => { clearTimeout(t); res(); }; });
+  }
+  regionNote = batch.stop ? `Stopped after ${done} of ${ids.length}.` : regionLeft() > 0 ? "" : done === ids.length ? `Done: ${done} server${done === 1 ? "" : "s"} asked.` : regionNote;
+  regionBatch = null; paintRegion();
+}
 
 /** ONE request to the public list. Throws ApiError; a 429 also starts the shared cooldown. */
 async function fetchList(kind: Kind, fresh: boolean): Promise<void> {
@@ -112,8 +192,7 @@ async function loadFriends(): Promise<void> {
 async function rememberJoin(serverId: string) {
   if (!opts.recent) return;
   try {
-    const got = await chrome.storage.local.get(S.RECENT_KEY);
-    await chrome.storage.local.set({ [S.RECENT_KEY]: S.addRecent(S.normalizeRecent(got[S.RECENT_KEY]), placeId, serverId, Date.now()) });
+    await writeMine(S.RECENT_KEY, S.addRecent(S.normalizeRecent(await readMine(S.RECENT_KEY)), placeId, serverId, Date.now())); // logged out: not saved
   } catch { /* storage unavailable: joining still works */ }
 }
 /** A click joins: remember the server, then open Roblox's normal join link. Never called without a click. */
@@ -257,11 +336,22 @@ function mount(host: HTMLElement) {
   const numIn = (id: string, ph: string, key: "min" | "max") => h("input", { id, class: "rx-num", type: "text", inputmode: "numeric", placeholder: ph, "aria-label": `${ph} players`, value: p[key],
     oninput: (e: Event) => { p[key] = (e.target as HTMLInputElement).value.trim(); save(); render(); } });
   const privBtn = h("button", { id: "rx-priv-btn", type: "button", onclick: () => void togglePrivate() }, "Private servers");
+  const rgMsg = h("span", { class: "rx-rgmsg", "aria-live": "polite" });
+  const rgBtn = h("button", { id: "rx-rg-all", type: "button", title: `Asks Roblox for the location of up to ${S.REGION_BATCH_CAP} shown servers, one at a time, with a pause. ${REGION_TIP}.`, onclick: () => void runRegionBatch() }, "Show regions for visible servers");
+  const rgStop = h("button", { id: "rx-rg-stop", type: "button", class: "rx-on", onclick: () => { if (regionBatch) { regionBatch.stop = true; regionBatch.wake(); } } }, "Stop");
+  const syncRegionBar = () => {
+    rgBtn.disabled = !!regionBatch || regionLeft() > 0 || !shownRows.length;
+    rgStop.style.display = regionBatch ? "" : "none";
+    rgMsg.textContent = regionLeft() > 0 ? regionCool() : regionNote;
+  };
+  regionListeners.add(syncRegionBar);
+  const rgBar = opts.region && loggedIn() ? h("div", { class: "rx-rgbar", id: "rx-region-bar" }, rgBtn, rgStop, rgMsg) : null;
+  syncRegionBar();
   const filters = h("div", { class: "rx-filters" }, full.el, ...(opts.health ? [empty.el, laggy.el] : []),
     h("label", null, "Players", numIn("rx-min", "Min", "min"), "to", numIn("rx-max", "Max", "max")), fonly.el);
   const root = h("section", { id: "rx-servers" },
     h("div", { class: "rx-bar" }, h("h3", null, "Server browser"), h("span", { class: "rx-sp" }), sortSel, ...(opts.privates && loggedIn() ? [privBtn] : []), refresh),
-    filters, status, friendBox, recentBox, privBox, list, h("div", { style: { marginTop: "8px" } }, more));
+    filters, ...(rgBar ? [rgBar] : []), status, friendBox, recentBox, privBox, list, h("div", { style: { marginTop: "8px" } }, more));
 
   const filtersNow = (): S.Filters => ({
     hideFull: p.hideFull, hideNearEmpty: opts.health && p.hideNearEmpty, hideLaggy: opts.health && p.hideLaggy,
@@ -288,7 +378,8 @@ function mount(host: HTMLElement) {
     return h("div", { class: "rx-row" + (fnames?.length ? " rx-friend" : ""), "data-id": s.id },
       h("span", { class: "rx-count" }, `${s.playing} / ${s.max}`),
       h("div", null, h("div", { class: "rx-meter" }, h("i", { style: { width: `${pct}%` } })),
-        fnames?.length ? h("span", { class: "rx-fr" }, `Friends: ${S.friendLabel(fnames)}`) : null),
+        fnames?.length ? h("span", { class: "rx-fr" }, `Friends: ${S.friendLabel(fnames)}`) : null,
+        regionCell(s.id)),
       h("span", { class: "rx-ping " + cls(hl.ping) }, s.ping != null ? `${Math.round(s.ping)} ms` : "-"),
       h("span", { class: "rx-fps " + cls(hl.fps) }, s.fps != null ? `${Math.round(s.fps)} fps` : "-"),
       h("span", { class: "rx-chips" }, chips),
@@ -316,9 +407,8 @@ function mount(host: HTMLElement) {
   }
   async function forget(serverId?: string) {
     try {
-      const got = await chrome.storage.local.get(S.RECENT_KEY);
-      recent = S.removeRecent(S.normalizeRecent(got[S.RECENT_KEY]), placeId, serverId);
-      await chrome.storage.local.set({ [S.RECENT_KEY]: recent });
+      recent = S.removeRecent(S.normalizeRecent(await readMine(S.RECENT_KEY)), placeId, serverId);
+      await writeMine(S.RECENT_KEY, recent);
     } catch { /* ignore */ }
     renderRecent();
   }
@@ -328,6 +418,7 @@ function mount(host: HTMLElement) {
     const v = S.sortServers(S.filterServers(source(), filtersNow()), p.sort);
     const loaded = source().length;
     list.replaceChildren(...v.slice(0, 200).map((s) => row(s)));
+    shownRows = v.slice(0, 200);
     const f = filtersNow();
     let hint = "";
     if (loaded && !v.length) {
@@ -340,6 +431,7 @@ function mount(host: HTMLElement) {
     more.style.display = lists[k].cursor ? "" : "none";
     lockButtons();
     renderFriends(); renderRecent(); renderPrivate();
+    regionListeners.forEach((f) => f());
   }
   const lockButtons = () => { refresh.disabled = more.disabled = busy || cooldownLeft() > 0; };
   listeners.add(render);
@@ -364,8 +456,7 @@ function mount(host: HTMLElement) {
     privBtn.classList.toggle("rx-on", priv.open);
     if (priv.open && !priv.loaded) {
       try {
-        const got = await chrome.storage.local.get(S.PRIVATE_KEY);
-        priv.state = S.normalizePrivate(got[S.PRIVATE_KEY]);
+        priv.state = S.normalizePrivate(await readMine(S.PRIVATE_KEY));
         priv.rows = S.normalizePrivateRows((await getGamePrivateServers(placeId)).data);
         priv.loaded = true;
       } catch (e) {
@@ -377,7 +468,7 @@ function mount(host: HTMLElement) {
   }
   async function saveState(next: S.PrivateState) {
     priv.state = next;
-    try { await chrome.storage.local.set({ [S.PRIVATE_KEY]: next }); } catch { /* ignore */ }
+    try { await writeMine(S.PRIVATE_KEY, next); } catch { /* ignore */ }
     renderPrivate();
   }
   function renderPrivate() {
@@ -400,7 +491,7 @@ function mount(host: HTMLElement) {
 
   host.prepend(root);
   full.i.checked = p.hideFull; empty.i.checked = p.hideNearEmpty; laggy.i.checked = p.hideLaggy; fonly.i.checked = p.friendsOnly;
-  chrome.storage.local.get(S.RECENT_KEY).then((g) => { recent = S.normalizeRecent(g[S.RECENT_KEY]); render(); }).catch(() => {});
+  readMine(S.RECENT_KEY).then((r) => { recent = S.normalizeRecent(r); render(); }).catch(() => {}); // this account's recent servers (none while logged out)
   // Fetch only once the panel is actually on screen (the Servers tab is hidden until clicked).
   const io = new IntersectionObserver((entries) => {
     if (entries.some((e) => e.isIntersecting)) { io.disconnect(); void load(true); }
@@ -411,7 +502,7 @@ function mount(host: HTMLElement) {
 loadSettings().then(async (s: Settings) => {
   if (!s["servers.enabled"] || !placeId) return;
   if (await deferToRoGold(s)) return;
-  opts = { recent: !!s["servers.recent"], health: !!s["servers.health"], friends: !!s["servers.friends"], privates: !!s["servers.private"] };
+  opts = { recent: !!s["servers.recent"], health: !!s["servers.health"], friends: !!s["servers.friends"], privates: !!s["servers.private"], region: !!s["servers.region"] };
   if (s["servers.quick"]) {
     void waitFor<HTMLElement>("#game-details-play-button-container", 15000).then((el) => { if (el) mountQuick(el); });
   }

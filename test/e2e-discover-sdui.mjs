@@ -12,9 +12,12 @@ const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.t
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
 const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${x}`); };
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
-const get = (k) => sw.evaluate(async (key) => (await chrome.storage.local.get(key))[key], k);
-const put = (o) => sw.evaluate(async (v) => { await chrome.storage.local.set(v); }, o);
-const del = (k) => sw.evaluate(async (key) => { await chrome.storage.local.remove(key); }, k);
+// Hidden games / playlists / bookmarks are per Roblox account (key@<id>). The mock page is signed in as user 10 (meta tag below);
+// account 77 shares the browser and has its own hidden game, which must never apply here.
+const ME = 10, OTHER = 77;
+const get = (k) => sw.evaluate(async (key) => (await chrome.storage.local.get(key))[key], `${k}@${ME}`);
+const put = (o) => sw.evaluate(async (v) => { await chrome.storage.local.set(v); }, Object.fromEntries(Object.entries(o).map(([k, v]) => [`${k}@${ME}`, v])));
+const del = (k) => sw.evaluate(async (key) => { await chrome.storage.local.remove(key); }, `${k}@${ME}`);
 
 const G = [ // universeId, placeId, name, rating label, players label
   [1001, 111, "Alpha", "93%", "12.3K"], [1002, 222, "Beta", "80%", "950"], [1003, 333, "Gamma", "70%", "1.2M"], [1004, 444, "Delta", "99%", "45K"],
@@ -25,7 +28,7 @@ const tile = (u, p, name, rate, players, pos) => `<div id="collection-carousel-i
 <div data-sdui-text="true" class="text-title-medium">${name}</div></a>
 <div class="sdui-game-tile-footer-row"><div class="sdui-game-tile-footer"><div data-testid="tile-footer-left"><span class="icon-filled-thumb-up"></span><span data-sdui-text="true">${rate}</span></div><div data-testid="tile-footer-right"><span class="icon-filled-person-play"></span><span data-sdui-text="true">${players}</span></div></div></div>
 </div></div></div>`;
-const HTML = `<!doctype html><html><head><meta charset="utf-8"><title>Charts</title><style>
+const HTML = `<!doctype html><html><head><meta charset="utf-8"><meta name="user-data" data-userid="10" data-name="me"><title>Charts</title><style>
 body{font-family:system-ui;margin:0}.ci{width:150px;flex:none}.flex{display:flex;gap:12px}.sdui-game-tile{width:150px}.sdui-game-tile img{background:#ccc;display:block}
 .text-title-medium{font-weight:700}.row2{width:1000px}.row2 .ci{display:inline-block;vertical-align:top}</style></head><body><div id="content">
 <div class="games-list-header"><h1>Charts</h1></div>
@@ -49,6 +52,7 @@ const errs = [];
 const a = await ctx.newPage(); a.on("pageerror", (e) => errs.push(e.message)); a.on("dialog", (d) => d.accept());
 const names = (sel) => a.$$eval(`${sel} #collection-carousel-item`, (els) => els.filter((e) => getComputedStyle(e).display !== "none").map((e) => ({ n: e.querySelector(".text-title-medium").textContent, x: e.getBoundingClientRect().x })).sort((p, q) => p.x - q.x).map((o) => o.n));
 try {
+  await sw.evaluate(async () => { await chrome.storage.local.set({ "roxtra.hiddenGames@77": { version: 1, items: { 1002: { universeId: 1002, name: "Beta", at: 1 } } }, "roxtra.playlists@77": { version: 1, lists: [{ id: "l77", name: "Secret77", items: [] }] } }); });
   await a.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" });
   await a.waitForSelector("#rx-dc", { timeout: 20000 });
   check("bar mounts after the header on the SDUI page", await a.evaluate(() => document.querySelector(".games-list-header").nextElementSibling.id === "rx-dc"));
@@ -147,6 +151,8 @@ try {
   await a.screenshot({ path: path.join(OUT, "sdui-addpop.png") });
   await a.keyboard.press("Escape");
   await del("roxtra.playlists"); await del("roxtra.hiddenGames");
+  const strayKeys = await sw.evaluate(async () => { const g = await chrome.storage.local.get(null); return { hid77: g["roxtra.hiddenGames@77"]?.items?.[1002]?.name, pl77: g["roxtra.playlists@77"]?.lists?.[0]?.name, unscoped: ["roxtra.hiddenGames", "roxtra.playlists", "roxtra.gameBookmarks"].filter((k) => k in g) }; });
+  check("account 77's hidden game and playlist are untouched; nothing was written unscoped", strayKeys.hid77 === "Beta" && strayKeys.pl77 === "Secret77" && strayKeys.unscoped.length === 0, JSON.stringify(strayKeys));
   check("no page errors", errs.length === 0, errs.join(" | ").slice(0, 300));
 } finally { await ctx.close(); }
 const bad = results.filter((x) => !x).length;

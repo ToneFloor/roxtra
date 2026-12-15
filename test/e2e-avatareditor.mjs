@@ -2,6 +2,8 @@
 // Phase A: default settings = read-only: summary, outfits (batched thumbs, details 10 at a time, diff), owned-item search (one page per click, auto cap).
 // Phase B: all four state-changing settings ON: every action must send nothing before Confirm, and the exact payloads after it.
 // Phase C: logged-out / failing avatar API shows a message. Anything not stubbed is aborted and fails the run (nothing reaches Roblox).
+// Phase D (RoGold-derived additions, settings avatar.emotes / avatar.rotator / avatar.outfitPerGame): drag-to-add, layered order, emote slots,
+// outfit rotator (timers: ~2 minutes of real waiting), outfit per game on a mocked game page. Every state-changing action: nothing before Confirm, exact payload after.
 import { chromium } from "playwright";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 import { makeAvatarFixture } from "./fixtures/avatar3d/fixture.mjs";
@@ -23,6 +25,7 @@ const AV = {
   playerAvatarType: 3, bodyColor3s: { ...HEX }, scales: { height: 1, width: 0.9, head: 1, depth: 0.9, proportion: 0.2, bodyType: 0.1 },
   assets: [asset(101, 8, "Hat", "Cool Cap"), asset(102, 42, "Face Accessory", "Round Glasses"), asset(103, 46, "Back Accessory", "Free Cape"), asset(104, 11, "Shirt", "Old Shirt"),
     asset(105, 8, "Hat", "Golden Crown"), asset(106, 65, "Shirt Accessory", "Layered Tee", { meta: { order: 10, version: 1 } })],
+  emotes: [{ assetId: 901, assetName: "Wave", position: 1 }, { assetId: 902, assetName: "Dance", position: 2 }],
 };
 const CAT = { // catalog details
   101: { price: 100, creatorName: "Roblox" }, 102: { price: 50, creatorName: "Bob" }, 103: { price: 0, priceStatus: "Free", creatorName: "Roblox" }, 104: {},
@@ -31,7 +34,7 @@ const CAT = { // catalog details
   301: { price: 30, creatorName: "Roblox" }, 302: { price: 40, creatorName: "Roblox" }, 303: { price: 50, creatorName: "Roblox" }, 304: { price: 55, creatorName: "Roblox" }, 305: { price: 5, creatorName: "Roblox" },
   401: { price: 70, creatorName: "Roblox" }, 402: { price: 75, creatorName: "Roblox" }, 501: { price: 15, creatorName: "Roblox" }, 502: { price: 25, creatorName: "Roblox" }, 503: { price: 35, creatorName: "Roblox" },
 };
-const NAMES = { 201: "Red Fedora", 202: "Blue Fedora", 203: "Fedora Wings Zed", 204: "Plain Hat", 301: "Glasses B", 302: "Glasses C", 303: "Glasses D", 304: "Glasses E", 305: "Glasses F", 401: "Waist Belt", 402: "Waist Chain", 501: "Hair A", 502: "Hair B", 503: "Hair C" };
+const NAMES = { 901: "Wave", 902: "Dance", 903: "Skate", 904: "Flip", 201: "Red Fedora", 202: "Blue Fedora", 203: "Fedora Wings Zed", 204: "Plain Hat", 301: "Glasses B", 302: "Glasses C", 303: "Glasses D", 304: "Glasses E", 305: "Glasses F", 401: "Waist Belt", 402: "Waist Chain", 501: "Hair A", 502: "Hair B", 503: "Hair C" };
 const OUTFITS = {
   1: { id: 1, name: "Casual Day", playerAvatarType: "R6", assets: [asset(101, 8, "Hat", "Cool Cap"), asset(104, 11, "Shirt", "Old Shirt"), asset(201, 8, "Hat", "Red Fedora")], bodyColor3s: { ...HEX, headColor3: "#FF0000" }, scale: { height: 0.95, width: 0.9, head: 1, depth: 0.9, proportion: 0.2, bodyType: 0.1 } },
   2: { id: 2, name: "Same As Now", playerAvatarType: "R15", assets: AV.assets.map((a) => ({ ...a })), bodyColor3s: { ...HEX }, scale: { ...AV.scales } },
@@ -44,16 +47,18 @@ const RULES = {
   bodyColorsPalette: [{ brickColorId: 194, hexColor: "#A3A2A5", name: "Medium stone grey" }, { brickColorId: 1004, hexColor: "#FF0000", name: "Really red" }],
 };
 const INV = { // avatar-inventory pages per asset type
-  8: [[201, 202], [204]], 42: [[301, 302], [303, 304], [305]], 47: [[401, 402]], 41: [[501, 502, 503]], 46: [[203]],
+  8: [[201, 202], [204]], 42: [[301, 302], [303, 304], [305]], 47: [[401, 402]], 41: [[501, 502, 503]], 46: [[203]], 61: [[901, 902, 903], [904]],
 };
 const PAGE1 = [1, 2, 3], PAGE2 = [4];
 
 const writes = []; // every request to a state-changing endpoint, challenges included
 let csrfChallenges = 0, redraws = 0, renderCsrf = 0;
-const reads = { avatar: 0, details: [], outfitThumbs: [], inventory: [], outfitLists: 0, catalog: 0, resale: [], render: [] };
+const reads = { avatar: 0, details: [], outfitThumbs: [], inventory: [], outfitLists: 0, catalog: 0, resale: [], render: [], gameStart: [], placeDetails: [] };
 const CDN_FILES = { mockjson: ["application/json", JSON.stringify(FX.manifest)], [FX.manifest.obj]: ["text/plain", FX.obj], [FX.manifest.mtl]: ["text/plain", FX.mtl], ...Object.fromEntries(Object.entries(FX.textures).map(([k, b]) => [k, ["image/png", b]])) };
 const distinctRenders = () => new Set(reads.render).size; // one entry per csrf'd POST; two per definition (Pending, Completed)
 let wearMode = "ok"; // "ok" | "invalid" -> set-wearing-assets answers with invalidAssetIds
+let emoteMode = "ok", gameType = "PlayerChoice"; // emoteMode "invalid": the v4 emote PATCH refuses; gameType: what game-start-info says
+const PLACE_NAMES = { 1818: "Classic Game", 2020: "Second Game" };
 const leaks = []; const errs = [];
 
 const PAGE_HTML = `<!doctype html><title>Avatar</title><body style="font:16px sans-serif">
@@ -123,6 +128,14 @@ async function setup(page) {
   write("https://avatar.roblox.com/v1/avatar/set-scales", (b, r) => { AV.scales = b; json(r, { success: true }); });
   write("https://avatar.roblox.com/v1/avatar/set-player-avatar-type", (b, r) => { AV.playerAvatarType = b.playerAvatarType; json(r, { success: true }); });
   write("https://avatar.roblox.com/v3/outfits/create", (b, r) => { OUTFITS[5] = { id: 5, name: b.name, playerAvatarType: b.playerAvatarType, assets: b.assets, bodyColor3s: b.bodyColor3s, scale: b.scale }; PAGE1.push(5); json(r, {}); });
+  write("https://avatar.roblox.com/v4/avatar", (b, r) => {
+    const em = b.avatarDefinition?.updateAvatarConfig?.emoteRequestModels ?? [];
+    if (emoteMode === "invalid") return json(r, { success: false, invalidAssets: [], validation: { invalidEmotes: [{ assetId: em[0]?.assetId ?? 0, position: em[0]?.position ?? 1, error: "Not owned" }] } });
+    AV.emotes = em.map((x) => ({ assetId: x.assetId, assetName: NAMES[x.assetId] ?? "Emote " + x.assetId, position: x.position }));
+    json(r, { success: true, invalidAssets: [], validation: { invalidEmotes: [] } });
+  });
+  await page.route(/avatar\.roblox\.com\/v1\/game-start-info/, (r) => { reads.gameStart.push(new URL(r.request().url()).searchParams.get("universeId")); json(r, { gameAvatarType: gameType }); });
+  await page.route(/games\.roblox\.com\/v1\/games\/multiget-place-details/, (r) => { const ids = new URL(r.request().url()).searchParams.getAll("placeIds").map(Number); reads.placeDetails.push(ids); json(r, ids.map((id) => ({ placeId: id, name: PLACE_NAMES[id] ?? "Place " + id, universeId: 777 }))); });
   write(/avatar\.roblox\.com\/v3\/outfits\/\d+$/, (b, r, rec) => { const id = Number(rec.url.split("/").pop()); OUTFITS[id] = { ...OUTFITS[id], ...b, bodyColor3s: b.bodyColor3s, scale: b.scale }; json(r, {}); });
 }
 const open = async (page) => { await page.goto("https://www.roblox.com/my/avatar", { waitUntil: "domcontentloaded" }); await page.waitForSelector("#rx-av [data-rx=open]", { timeout: 15000 }); };
@@ -389,6 +402,223 @@ try {
   // every write we saw was one of the six allowed endpoints
   check("B: every state-changing request went to the six whitelisted endpoints", writes.every((w) => /^\/(v2\/avatar\/set-wearing-assets|v2\/avatar\/set-body-colors|v1\/avatar\/set-scales|v1\/avatar\/set-player-avatar-type|v3\/outfits\/create|v3\/outfits\/\d+)$/.test(w.url)));
   check("B: total confirmed writes = 4 (wear) + 1 (save) + 1 (replace) + 1 (plan) + 1 (swap) + 1 (scales) + 2 (colours) + 1 (roller) = 12", realWrites() === 12, String(realWrites()));
+
+  // ── Phase D: RoGold-derived additions ───────────────────────────────────────
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const rotState = () => sw.evaluate(async () => (await chrome.storage.local.get("roxtra.outfitRotator"))["roxtra.outfitRotator"] ?? null);
+  const setRot = (v) => sw.evaluate(async (x) => { await chrome.storage.local.set({ "roxtra.outfitRotator": x }); }, v);
+  const gameMap = () => sw.evaluate(async () => (await chrome.storage.local.get("roxtra.gameOutfits"))["roxtra.gameOutfits"] ?? null);
+  const setGames = (v) => sw.evaluate(async (x) => { await chrome.storage.local.set({ "roxtra.gameOutfits": x }); }, v);
+  const LAYERED_AV = () => [asset(102, 42, "Face Accessory", "Round Glasses"), asset(103, 46, "Back Accessory", "Free Cape"),
+    asset(106, 65, "Shirt Accessory", "Layered Tee", { meta: { order: 10, version: 1 } }), asset(107, 68, "Sweater Accessory", "Layered Sweater", { meta: { order: 11, version: 1 } }), asset(108, 67, "Jacket Accessory", "Layered Jacket", { meta: { order: 12, version: 1 } })];
+  const resetAvatar = () => { AV.playerAvatarType = 3; AV.assets = LAYERED_AV(); AV.bodyColor3s = { ...HEX }; AV.scales = { height: 1, width: 0.9, head: 1, depth: 0.9, proportion: 0.2, bodyType: 0.1 }; };
+  RULES.wearableAssetTypes.push({ id: 67, name: "Jacket Accessory", maxNumber: 1 }, { id: 68, name: "Sweater Accessory", maxNumber: 1 });
+  const dark = (pg, on) => pg.emulateMedia({ colorScheme: on ? "dark" : "light" });
+  const shot = async (pg, name) => { await dark(pg, false); await settle(pg, 350); await pg.screenshot({ path: path.join(OUT, `${name}-light.png`) }); await dark(pg, true); await settle(pg, 350); await pg.screenshot({ path: path.join(OUT, `${name}-dark.png`) }); await dark(pg, false); await settle(pg, 350); }; // the 350 ms lets the colour transitions finish, or the shot catches them half-way
+  const drag = async (pg, from, to, { drop = true, shotName = null } = {}) => {
+    const a = await (await pg.$(from)).boundingBox(), b = await (await pg.$(to)).boundingBox();
+    await pg.mouse.move(a.x + 40, a.y + a.height / 2); await pg.mouse.down();
+    await pg.mouse.move(a.x + 60, a.y + a.height / 2 + 14, { steps: 3 });
+    await pg.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 10 });
+    if (shotName) { await settle(pg, 150); await shot(pg, shotName); }
+    if (drop) await pg.mouse.up(); else { await pg.keyboard.press("Escape"); await pg.mouse.up(); }
+  };
+  await setSettings({ "avatar.emotes": true, "avatar.rotator": true, "avatar.outfitPerGame": true, "avatar.accessoryCap": 2 });
+
+  // D1 drag-to-add: refused over the cap (reason shown, nothing added), accepted under it, keyboard button still works
+  resetAvatar();
+  await open(page); await openPanel(page); await settle(page, 500); await tab(page, "items");
+  await page.selectOption("#rx-av [data-rx=item-category]", "47"); await page.waitForSelector("[data-item='401'] .rx-grip");
+  check("D1 drag: rows have a drag grip AND the keyboard '+ Wear plan' button; plan strip + preview are the drop zones", (await page.$$("[data-item] .rx-grip")).length === 2 && (await page.$$("[data-item] [data-rx=plan-add]")).length === 2 && (await page.$("[data-pane=items] [data-rx=plan-strip]")) !== null && (await page.$("[data-pane=items] [data-rx=preview]")) !== null);
+  const wD = realWrites();
+  await drag(page, "[data-item='401']", "[data-pane=items] [data-rx=plan-strip]", { drop: false });
+  check("D1 drag: Escape mid-drag cancels (nothing added, ghost removed)", (await page.$$("[data-rx=plan-chip]")).length === 0 && await page.waitForFunction(() => !document.querySelector(".rx-ghost"), null, { timeout: 2000 }).then(() => true).catch(() => false));
+  await drag(page, "[data-item='401']", "[data-pane=items] [data-rx=plan-strip]");
+  await settle(page, 600);
+  check("D1 drag: dropping over the accessory cap (2) is refused with the reason; the plan stays empty", /accessory limit reached \(2\)/.test(await txt(page, "[data-rx=drop-status]")) && (await page.$$("[data-rx=plan-chip]")).length === 0, await txt(page, "[data-rx=drop-status]"));
+  await drag(page, "[data-item='401']", "#rx-av h3");
+  await settle(page, 600);
+  check("D1 drag: dropping outside any zone adds nothing and the ghost glides away", (await page.$$("[data-rx=plan-chip]")).length === 0 && (await page.$(".rx-ghost")) === null);
+  await setSettings({ "avatar.accessoryCap": 20 });
+  await open(page); await openPanel(page); await settle(page, 500); await tab(page, "items");
+  await page.selectOption("#rx-av [data-rx=item-category]", "47"); await page.waitForSelector("[data-item='401'] .rx-grip"); await page.waitForSelector("[data-pane=items] [data-rx=preview] canvas[data-frames]", { timeout: 20000 });
+  // pointer path onto the plan strip, with the in-flight screenshots (cancelled with Escape)
+  await drag(page, "[data-item='401']", "[data-pane=items] [data-rx=plan-strip]", { drop: false, shotName: "avatared-drag-inflight" });
+  { const a = await (await page.$("[data-item='401']")).boundingBox(), b = await (await page.$("[data-pane=items] [data-rx=plan-strip]")).boundingBox();
+    await page.mouse.move(a.x + 40, a.y + a.height / 2); await page.mouse.down(); await page.mouse.move(a.x + 70, a.y + a.height / 2 + 12, { steps: 3 }); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 8 });
+    check("D1 drag: while over the strip it is marked as an OK drop and a ghost follows the pointer", (await page.getAttribute("[data-rx=plan-strip]", "data-drop")) === "ok" && (await page.$(".rx-ghost")) !== null);
+    await page.mouse.up();
+    check("D1 drag: on release the ghost flies in (still present just after the drop), the chip appears at once", (await page.$(".rx-ghost")) !== null && (await page.$("[data-rx=plan-chip][data-asset='401']")) !== null);
+    await page.waitForFunction(() => !document.querySelector(".rx-ghost"), null, { timeout: 2000 });
+    check("D1 drag: the drop animation finishes and cleans up (no ghost left)", (await page.$(".rx-ghost")) === null); }
+  await drag(page, "[data-item='402']", "[data-pane=items] [data-rx=preview]"); await settle(page, 400);
+  check("D1 drag: dropping on the 3D preview adds to the same plan; the row now shows 'In plan' and has no grip", (await page.$("[data-rx=plan-chip][data-asset='402']")) !== null && /In plan/.test(await txt(page, "[data-item='402']")) && (await page.$("[data-item='402'] .rx-grip")) === null);
+  check("D1 drag: the keyboard button adds too (category 41, + Wear plan)", await (async () => { await page.selectOption("#rx-av [data-rx=item-category]", "41"); await page.waitForSelector("[data-item='501'] [data-rx=plan-add]"); await page.click("[data-item='501'] [data-rx=plan-add]"); return (await page.$("[data-rx=plan-chip][data-asset='501']")) !== null; })());
+  check("D1 drag: all of it wrote NOTHING", realWrites() === wD);
+  await tab(page, "plan"); await settle(page, 400);
+  check("D1 drag: the Wear plan tab lists the 3 dropped/added items to put on", (await page.$$("[data-pane=plan] [data-rx=plan-add-row]")).length === 3);
+
+  // D1b layered clothing order: outermost first; one step; payload carries meta.order + puffiness + version; nothing before confirm
+  await page.click("[data-rx=plan-clear]");
+  const layerRows = () => page.$$eval("[data-rx=layer-row]", (e) => e.map((x) => x.dataset.asset));
+  check("D1b layers: 3 layered items listed outermost first (108 jacket, 107 sweater, 106 tee)", (await layerRows()).join() === "108,107,106", (await layerRows()).join());
+  check("D1b layers: the outermost can't go further out, the innermost not further in", (await page.$eval("[data-rx=layer-row][data-asset='108'] [data-rx=layer-out]", (e) => e.disabled)) && (await page.$eval("[data-rx=layer-row][data-asset='106'] [data-rx=layer-in]", (e) => e.disabled)));
+  const wLay = realWrites();
+  await page.click("[data-rx=layer-row][data-asset='108'] [data-rx=layer-in]"); await settle(page, 200);
+  check("D1b layers: moving the jacket inward re-sorts the list (107, 108, 106) and sends nothing", (await layerRows()).join() === "107,108,106" && realWrites() === wLay, (await layerRows()).join());
+  await page.evaluate(() => { const p = document.querySelector("#rx-av .rx-panel"); p.scrollTop = p.scrollHeight; }); await shot(page, "avatared-layers");
+  await page.click("[data-rx=plan-review]"); await page.waitForSelector("#rx-av [data-rx=confirm]");
+  const cL = await txt(page, "#rx-av [data-rx=confirm]");
+  check("D1b layers: confirm states the new layer order (innermost > outermost); still nothing sent", /Layer order, innermost to outermost: Layered Tee > Layered Jacket > Layered Sweater/.test(cL) && realWrites() === wLay, cL);
+  await page.click("#rx-av [data-rx=confirm-no]"); check("D1b layers: Cancel sends nothing", realWrites() === wLay);
+  await page.click("[data-rx=plan-review]"); await page.waitForSelector("#rx-av [data-rx=confirm-yes]"); await page.click("#rx-av [data-rx=confirm-yes]"); await page.waitForSelector("#rx-av [data-rx=step-ok]"); await settle(page, 500);
+  const lw = lastWrites(1)[0]; await page.click("#rx-av [data-rx=confirm-no]");
+  const meta = (id) => lw.body.assets.find((a) => a.id === id)?.meta;
+  check("D1b layers: ONE set-wearing-assets; layered items carry {version, order, puffiness}: tee 10, jacket 11, sweater 12", lw.url === "/v2/avatar/set-wearing-assets" && realWrites() === wLay + 1 && JSON.stringify(meta(106)) === JSON.stringify({ version: 1, order: 10, puffiness: 1 }) && JSON.stringify(meta(108)) === JSON.stringify({ version: 1, order: 11, puffiness: 1 }) && JSON.stringify(meta(107)) === JSON.stringify({ version: 1, order: 12, puffiness: 1 }) && lw.body.assets.find((a) => a.id === 102).meta === undefined, JSON.stringify(lw.body));
+
+  // D2 emote slots
+  resetAvatar(); AV.emotes = [{ assetId: 901, assetName: "Wave", position: 1 }, { assetId: 902, assetName: "Dance", position: 2 }];
+  await open(page); await openPanel(page); await settle(page, 500); await tab(page, "emotes"); await page.waitForSelector("[data-emote='901']"); await settle(page, 500);
+  const slotNames = () => page.$$eval("[data-rx=emote-slots] .rx-slot", (e) => e.map((x) => x.querySelector("[data-rx=emote-name]").textContent));
+  check("D2 emotes: 8 slots from your avatar (Wave, Dance, 6 empty); 3 owned emotes on the first page, one inventory request (type 61)", (await slotNames()).join() === "Wave,Dance,Empty,Empty,Empty,Empty,Empty,Empty" && (await page.$$("[data-emote]")).length === 3 && reads.inventory.filter((r) => r.type === 61).length === 1, (await slotNames()).join());
+  const wE = realWrites();
+  await page.click("[data-slot='3']"); await page.click("[data-emote='903'] [data-rx=emote-assign]");
+  check("D2 emotes: pick slot 3 + Put in slot assigns Skate to slot 3 (draft only)", (await slotNames())[2] === "Skate" && realWrites() === wE);
+  await page.click("[data-rx=emotes-more]"); await page.waitForSelector("[data-emote='904']"); await settle(page, 300);
+  check("D2 emotes: Load more fetches page 2 on the click only", reads.inventory.filter((r) => r.type === 61).length === 2 && (await page.$$("[data-emote]")).length === 4);
+  { const a = await (await page.$("[data-emote='904']")).boundingBox(), b = await (await page.$("[data-slot='8']")).boundingBox();
+    await page.mouse.move(a.x + 40, a.y + a.height / 2); await page.mouse.down(); await page.mouse.move(a.x + 60, a.y + a.height / 2 + 10, { steps: 3 }); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 12 });
+    check("D2 emotes: dragging an emote over a slot marks it as an OK drop", (await page.getAttribute("[data-slot='8']", "data-drop")) === "ok");
+    await page.mouse.up(); await settle(page, 400); }
+  check("D2 emotes: dropping Flip on slot 8 fills it", (await slotNames())[7] === "Flip");
+  await page.click("[data-slot='1'] [data-rx=emote-clear]");
+  check("D2 emotes: Clear empties slot 1; the draft summary lists the three changes; nothing sent", (await slotNames())[0] === "Empty" && /Slot 1: Wave to empty/.test(await txt(page, "[data-rx=emote-changes]")) && /Slot 3: empty to Skate/.test(await txt(page, "[data-rx=emote-changes]")) && /Slot 8: empty to Flip/.test(await txt(page, "[data-rx=emote-changes]")) && realWrites() === wE);
+  await page.mouse.move(5, 5); await settle(page, 300); await shot(page, "avatared-emotes");
+  await page.click("[data-rx=emote-review]"); await page.waitForSelector("#rx-av [data-rx=confirm]");
+  const cE = await txt(page, "#rx-av [data-rx=confirm]");
+  check("D2 emotes: confirm lists the slot changes and the PATCH /v4/avatar request; nothing sent yet", /Slot 1: Wave to empty/.test(cE) && /PATCH \/v4\/avatar/.test(cE) && realWrites() === wE, cE);
+  await page.click("#rx-av [data-rx=confirm-no]"); check("D2 emotes: Cancel sends nothing", realWrites() === wE);
+  emoteMode = "invalid";
+  await page.click("[data-rx=emote-review]"); await page.waitForSelector("#rx-av [data-rx=confirm-yes]"); await page.click("#rx-av [data-rx=confirm-yes]"); await page.waitForSelector("#rx-av [data-rx=step-fail]");
+  check("D2 emotes: a refused emote (success:false) is shown as a failure naming the emote", /did not accept/.test(await txt(page, "[data-rx=confirm-result]")), await txt(page, "[data-rx=confirm-result]")); emoteMode = "ok";
+  await page.click("#rx-av [data-rx=confirm-no]");
+  await page.click("[data-rx=emote-review]"); await page.waitForSelector("#rx-av [data-rx=confirm-yes]"); await page.click("#rx-av [data-rx=confirm-yes]"); await page.waitForSelector("#rx-av [data-rx=step-ok]"); await settle(page, 600);
+  const ew = lastWrites(1)[0]; await page.click("#rx-av [data-rx=confirm-no]");
+  check("D2 emotes: exact v4 payload: UpdateEmotes with the filled slots 2,3,8 and nothing else", ew.method === "PATCH" && ew.url === "/v4/avatar" && JSON.stringify(ew.body) === JSON.stringify({ updateTypes: ["UpdateEmotes"], avatarDefinition: { updateAvatarConfig: { emoteRequestModels: [{ assetId: 902, position: 2 }, { assetId: 903, position: 3 }, { assetId: 904, position: 8 }] } } }), JSON.stringify(ew));
+  await settle(page, 400);
+  check("D2 emotes: after applying, the slots follow the new avatar and the draft is clean", (await slotNames()).join() === "Empty,Dance,Skate,Empty,Empty,Empty,Empty,Flip" && (await page.$eval("[data-rx=emote-review]", (e) => e.disabled)), (await slotNames()).join());
+
+  // D3 outfit rotator: UI + confirm
+  resetAvatar();
+  await setRot(null);
+  await open(page); await openPanel(page); await settle(page, 400); await tab(page, "rotator"); await page.waitForSelector("[data-rot-outfit='1']"); await settle(page, 300);
+  check("D3 rotator: starts STOPPED, nothing running, no badge, Start disabled until 2 outfits are picked", /Stopped/.test(await txt(page, "[data-rx=rot-status]")) && (await page.$("#rx-rot")) === null && (await page.$eval("[data-rx=rot-start]", (e) => e.disabled)) && (await rotState())?.enabled !== true);
+  await page.click("[data-rot-outfit='1']"); check("D3 rotator: one outfit is not enough", (await page.$eval("[data-rx=rot-start]", (e) => e.disabled)));
+  await page.click("[data-rot-outfit='2']"); await page.selectOption("[data-rx=rot-interval]", "5"); await settle(page, 300);
+  check("D3 rotator: two outfits + interval enable Start; the selection is saved but the rotator is still off", !(await page.$eval("[data-rx=rot-start]", (e) => e.disabled)) && /2 chosen/.test(await txt(page, "[data-rx=rot-count]")) && (await rotState())?.enabled === false && (await rotState())?.outfitIds.join() === "1,2" && (await rotState())?.intervalMinutes === 5, JSON.stringify(await rotState()));
+  const wR = realWrites();
+  await page.click("[data-rx=rot-start]"); await page.waitForSelector("[data-rx=rot-confirm]");
+  const cR = await txt(page, "[data-rx=rot-confirm]");
+  check("D3 rotator: Start opens a confirm that says it will change your avatar every 5 minutes, names the outfits, the first change time and how to stop", /change your Roblox avatar every 5 minutes/.test(cR) && /Casual Day, Same As Now/.test(cR) && /Nothing changes right now/.test(cR) && /Stop it any time/.test(cR), cR);
+  check("D3 rotator: while the confirm is open nothing is enabled and nothing is written", (await rotState())?.enabled === false && realWrites() === wR);
+  await shot(page, "avatared-rotator-confirm");
+  await page.click("[data-rx=rot-confirm-no]"); check("D3 rotator: Cancel leaves it off", (await rotState())?.enabled === false && (await page.$("#rx-rot")) === null);
+  await page.click("[data-rx=rot-start]"); await page.waitForSelector("[data-rx=rot-confirm-yes]"); const tStart = Date.now(); await page.click("[data-rx=rot-confirm-yes]"); await page.waitForSelector("#rx-rot[data-rx=rot-badge]");
+  const rs = await rotState();
+  check("D3 rotator: confirmed Start saves {enabled, user 10, outfits 1,2, 5 min, first change one interval from now} and writes NOTHING now", rs.enabled === true && rs.userId === 10 && rs.outfitIds.join() === "1,2" && rs.intervalMinutes === 5 && Math.abs(rs.lastRotatedAt - tStart) < 5000 && rs.lastOutfitId === null && realWrites() === wR, JSON.stringify(rs));
+  check("D3 rotator: a visible running badge with a Stop button is on the page, and the tab shows Running", /Outfit rotator running/.test(await txt(page, "#rx-rot")) && (await page.$("#rx-rot [data-rx=rot-badge-stop]")) !== null && /Running/.test(await txt(page, "[data-rx=rot-status]")));
+  await shot(page, "avatared-rotator-running");
+  await page.click("#rx-rot [data-rx=rot-badge-stop]"); await settle(page, 500);
+  check("D3 rotator: Stop on the badge turns it off (state, badge, tab status)", (await rotState())?.enabled === false && (await page.$("#rx-rot")) === null && /Stopped/.test(await txt(page, "[data-rx=rot-status]")));
+
+  // D3b the timers: tab closed -> nothing; tab open and due -> exactly one outfit worn; Stop before it fires -> nothing
+  await page.goto("about:blank");
+  const seed = (extra = {}) => setRot({ enabled: true, userId: 10, outfitIds: [1, 2], intervalMinutes: 5, lastRotatedAt: Date.now() - 6 * 60_000, lastOutfitId: null, lastOutfitName: null, lastResult: null, claim: null, ...extra });
+  const newTab = async () => { const p = await ctx.newPage(); p.on("pageerror", (e) => { if (/outfitrotator|outfitpergame|avatarwear|avatarstore|avatareditor/.test(e.stack || "")) errs.push(e.message); }); await setup(p); return p; };
+  AV.assets = [asset(104, 11, "Shirt", "Keep Shirt")];
+  const wClose = realWrites(); const seeded = Date.now() - 6 * 60_000; await seed({ lastRotatedAt: seeded });
+  let rp = await newTab(); await rp.goto("https://www.roblox.com/my/avatar", { waitUntil: "domcontentloaded" }); await rp.waitForSelector("#rx-rot", { timeout: 15000 });
+  check("D3b rotator: an overdue, running rotator shows its badge (timer armed) but does NOT wear the moment the page opens", realWrites() === wClose);
+  await rp.close();
+  console.log("  ... waiting 28 s with no Roblox tab open (the runner's longest wait is 25 s)"); await sleep(28_000);
+  check("D3b rotator: the Roblox tab was CLOSED before the timer fired: nothing was worn, state untouched (it only runs while a Roblox tab is open)", realWrites() === wClose && (await rotState()).lastRotatedAt === seeded && (await rotState()).claim === null, JSON.stringify(await rotState()));
+  rp = await newTab(); await rp.goto("https://www.roblox.com/my/avatar", { waitUntil: "domcontentloaded" }); await rp.waitForSelector("#rx-rot", { timeout: 15000 });
+  const tOpen = Date.now(); while (realWrites() === wClose && Date.now() - tOpen < 45_000) await sleep(400);
+  await sleep(2500);
+  const rotW = writes.filter((w) => w.csrf).slice(wClose);
+  check("D3b rotator: tab open + due: after the 20-25 s wait it wears the FIRST chosen outfit (1, Casual Day) with the exact four requests", rotW.map((w) => w.url).join() === "/v1/avatar/set-player-avatar-type,/v2/avatar/set-body-colors,/v2/avatar/set-wearing-assets,/v1/avatar/set-scales" && JSON.stringify(rotW[0].body) === JSON.stringify({ playerAvatarType: 1 }) && rotW[2].body.assets.map((a) => a.id).join() === "101,104,201" && Date.now() - tOpen >= 19_000, rotW.map((w) => w.url).join() + ` after ${Date.now() - tOpen} ms`);
+  const afterRot = await rotState();
+  check("D3b rotator: state records the result (worn, Casual Day, next in line = 2), claim released, interval restarted", afterRot.lastResult === "worn" && afterRot.lastOutfitId === 1 && afterRot.lastOutfitName === "Casual Day" && afterRot.claim === null && Date.now() - afterRot.lastRotatedAt < 60_000 && afterRot.enabled === true, JSON.stringify(afterRot));
+  await settle(rp, 400); check("D3b rotator: the badge now reports the last outfit; exactly one rotation happened", /last: Casual Day/.test(await txt(rp, "#rx-rot")) && realWrites() === wClose + 4);
+  await rp.close();
+  // Stop before the timer fires
+  await seed({ lastOutfitId: 1, lastRotatedAt: Date.now() - 6 * 60_000 }); const wStop = realWrites();
+  rp = await newTab(); await rp.goto("https://www.roblox.com/my/avatar", { waitUntil: "domcontentloaded" }); await rp.waitForSelector("#rx-rot [data-rx=rot-badge-stop]", { timeout: 15000 });
+  await rp.click("#rx-rot [data-rx=rot-badge-stop]"); await settle(rp, 300);
+  check("D3b rotator: Stop pressed on the badge before the timer fires: badge gone, state off", (await rotState()).enabled === false && (await rp.$("#rx-rot")) === null);
+  await setRot({ ...(await rotState()), enabled: false, lastRotatedAt: Date.now() - 6 * 60_000 }); // still overdue, still stopped
+  console.log("  ... waiting 28 s with the tab open and the rotator stopped"); await sleep(28_000);
+  check("D3b rotator: after Stop nothing is ever worn, even with the tab open and the state overdue", realWrites() === wStop && (await rotState()).enabled === false);
+  await rp.close(); await setRot(null);
+  await setSettings({ "avatar.rotator": false });
+
+  // D4 outfit per game: assign in the Studio, then the Play prompt on the (mocked) game page
+  OUTFITS[6] = { id: 6, name: "Game Fit", playerAvatarType: "R15", assets: [asset(105, 8, "Hat", "Golden Crown"), asset(202, 8, "Hat", "Blue Fedora")], bodyColor3s: { ...HEX }, scale: { height: 1, width: 0.9, head: 1, depth: 0.9, proportion: 0.2, bodyType: 0.1 } }; PAGE1.push(6);
+  const J = (v) => JSON.stringify(v, (k, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.localeCompare(b))) : x)); // chrome.storage returns keys in its own order
+  await setGames(null);
+  await open(page); await openPanel(page); await settle(page, 400); await tab(page, "games"); await page.waitForSelector("[data-rx=game-input]"); await settle(page, 300);
+  check("D4 games: empty list at first; the game-outfit map in storage is empty", /No game outfits assigned/.test(await txt(page, "[data-pane=games]")) && (await gameMap()) === null);
+  await page.fill("[data-rx=game-input]", "https://evil.example.com/games/123"); await page.click("[data-rx=game-add]");
+  check("D4 games: a link that is not a Roblox game is refused", /not a Roblox game link/.test(await txt(page, "[data-rx=game-note]")) && (await page.$$("[data-game]")).length === 0);
+  await page.fill("[data-rx=game-input]", "https://www.roblox.com/games/1818/Classic-Game"); await page.click("[data-rx=game-add]"); await page.waitForSelector("[data-game='1818']"); await settle(page, 400);
+  check("D4 games: a game link adds a row named from multiget-place-details (one batched request)", /Classic Game/.test(await txt(page, "[data-game='1818']")) && reads.placeDetails.length >= 1 && reads.placeDetails.flat().includes(1818));
+  check("D4 games: adding a row alone saves nothing (an assignment exists only once an outfit is picked)", (await gameMap()) === null);
+  await page.selectOption("[data-game='1818'] [data-rx=game-default]", "6"); await settle(page, 300);
+  await page.selectOption("[data-game='1818'] [data-rx=game-R6]", "1"); await settle(page, 300);
+  check("D4 games: picking outfits saves {1818: {default: 6, R6: 1}} in this browser", J(await gameMap()) === J({ 1818: { default: 6, R6: 1 } }), J(await gameMap()));
+  await page.fill("[data-rx=game-input]", "2020"); await page.click("[data-rx=game-add]"); await page.waitForSelector("[data-game='2020']"); await page.selectOption("[data-game='2020'] [data-rx=game-default]", "2"); await settle(page, 300);
+  check("D4 games: a second game by place id", J(await gameMap()) === J({ 1818: { default: 6, R6: 1 }, 2020: { default: 2 } }), J(await gameMap()));
+  await page.click("[data-game='2020'] [data-rx=game-remove]"); await settle(page, 500);
+  check("D4 games: Remove clears that game only", J(await gameMap()) === J({ 1818: { default: 6, R6: 1 } }) && (await page.$("[data-game='2020']")) === null, JSON.stringify(await gameMap()));
+  await shot(page, "avatared-games");
+  await page.goto("about:blank");
+
+  // D4b the prompt on the game page
+  const GAME_HTML = (pid) => `<!doctype html><title>Game</title><body style="font:16px sans-serif"><meta name="user-data" data-userid="10"><div id="game-detail-meta-data" data-universe-id="777"></div><div id="game-details-play-button-container"><button class="btn-common-play-game-lg" id="play" onclick="window.__plays=(window.__plays||0)+1">Play</button></div><p>Game ${pid}</p></body>`;
+  const gameTab = async () => { const p = await newTab(); await p.route(/^https:\/\/www\.roblox\.com\/games\//, (r) => r.fulfill({ status: 200, contentType: "text/html", body: GAME_HTML(new URL(r.request().url()).pathname.split("/")[2]) })); return p; };
+  await setSettings({ "avatar.outfitPerGame": true });
+  AV.playerAvatarType = 3; AV.assets = [asset(104, 11, "Shirt", "Keep Shirt")]; AV.bodyColor3s = { ...HEX }; AV.scales = { height: 1, width: 0.9, head: 1, depth: 0.9, proportion: 0.2, bodyType: 0.1 };
+  const plays = (p) => p.evaluate(() => window.__plays ?? 0);
+  const leakMark = leaks.length;
+  let gp = await gameTab(); await gp.goto("https://www.roblox.com/games/1818/Classic-Game", { waitUntil: "domcontentloaded" }); await settle(gp, 800);
+  const wG = realWrites();
+  await gp.click("#play"); await gp.waitForSelector("[data-rx=opg] [data-rx=opg-wear]"); await settle(gp, 400);
+  const pr = await txt(gp, "[data-rx=opg]");
+  check("D4b prompt: Play is HELD and asks 'Wear \"Game Fit\" for this game?' with what would change; the game did not start; nothing was written", /Wear "Game Fit" for this game\?/.test(pr) && /Take off \(1\): Keep Shirt/.test(pr) && /Put on \(2\): Golden Crown \(Hat\), Blue Fedora \(Hat\)/.test(pr) && (await plays(gp)) === 0 && realWrites() === wG, pr);
+  check("D4b prompt: the avatar type was only looked up because an R6 slot exists (one game-start-info read for universe 777)", reads.gameStart.join() === "777");
+  await shot(gp, "avatared-playprompt");
+  await gp.click("[data-rx=opg-cancel]");
+  check("D4b prompt: Cancel closes it; the game does NOT start; nothing written", (await plays(gp)) === 0 && (await gp.$("[data-rx=opg]")) === null && realWrites() === wG);
+  await gp.click("#play"); await gp.waitForSelector("[data-rx=opg-skip]"); await gp.click("[data-rx=opg-skip]"); await settle(gp, 300);
+  check("D4b prompt: 'Play without changing' starts the game (1 play) and writes nothing", (await plays(gp)) === 1 && realWrites() === wG);
+  await gp.click("#play"); await gp.waitForSelector("[data-rx=opg-wear]"); await gp.click("[data-rx=opg-wear]"); await gp.waitForFunction(() => (window.__plays ?? 0) === 2, null, { timeout: 8000 }); await settle(gp, 300);
+  const gw = writes.filter((w) => w.csrf).slice(wG);
+  check("D4b prompt: 'Wear it and play' sends exactly the outfit's requests (colours, items, scales: avatar already R15), then the game starts", gw.map((w) => w.url).join() === "/v2/avatar/set-body-colors,/v2/avatar/set-wearing-assets,/v1/avatar/set-scales" && gw[1].body.assets.map((a) => a.id).join() === "105,202" && (await plays(gp)) === 2, gw.map((w) => w.url).join());
+  await gp.click("#play"); await settle(gp, 800);
+  check("D4b prompt: already wearing that outfit: no prompt, the game just starts", (await plays(gp)) === 3 && (await gp.$("[data-rx=opg]")) === null && realWrites() === wG + 3);
+  gameType = "MorphToR6"; AV.assets = [asset(104, 11, "Shirt", "Keep Shirt")]; AV.playerAvatarType = 3;
+  await gp.reload({ waitUntil: "domcontentloaded" }); await settle(gp, 800); await gp.click("#play"); await gp.waitForSelector("[data-rx=opg-wear]");
+  check("D4b prompt: a game that forces R6 uses the R6 slot (outfit 1, Casual Day) instead of the default", /Wear "Casual Day" for this game\?/.test(await txt(gp, "[data-rx=opg]")) && (await plays(gp)) === 0, await txt(gp, "[data-rx=opg]")); gameType = "PlayerChoice";
+  await gp.keyboard.press("Escape"); check("D4b prompt: Escape closes the prompt without starting the game", (await gp.$("[data-rx=opg]")) === null && (await plays(gp)) === 0);
+  await gp.goto("https://www.roblox.com/games/999/Other-Game", { waitUntil: "domcontentloaded" }); await settle(gp, 800); const rdOther = reads.details.length; await gp.click("#play"); await settle(gp, 600);
+  check("D4b prompt: a game with no assigned outfit starts at once, no prompt, no outfit read", (await plays(gp)) === 1 && (await gp.$("[data-rx=opg]")) === null && reads.details.length === rdOther);
+  await setSettings({ "avatar.outfitPerGame": false });
+  await gp.goto("https://www.roblox.com/games/1818/Classic-Game", { waitUntil: "domcontentloaded" }); await settle(gp, 800); await gp.click("#play"); await settle(gp, 500);
+  check("D4b prompt: with the setting OFF the Play button is untouched (starts at once)", (await plays(gp)) === 1 && (await gp.$("[data-rx=opg]")) === null);
+  await gp.close(); await setGames(null);
+  leaks.splice(leakMark); // the other game-page bundles (servers, gameextras, ...) probe their own APIs on this mocked game page; not this feature's
+  await setSettings({ "avatar.emotes": false, "avatar.rotator": false, "avatar.outfitPerGame": false, "avatar.accessoryCap": 20 });
+  check("D: every state-changing request in phase D went to the whitelisted endpoints (the six + the v4 emote PATCH)", writes.every((w) => /^\/(v2\/avatar\/set-wearing-assets|v2\/avatar\/set-body-colors|v1\/avatar\/set-scales|v1\/avatar\/set-player-avatar-type|v3\/outfits\/create|v3\/outfits\/\d+|v4\/avatar)$/.test(w.url)));
 
   // ── Phase C: logged out ────────────────────────────────────────────────────
   AV.__fail = true; const wbefore = writes.length;
