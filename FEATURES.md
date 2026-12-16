@@ -2,7 +2,7 @@
 
 Private Roblox website extension (Chrome, Brave, Edge; Firefox build untested).
 Everything is saved on this computer. Nothing goes to a ROXTRA server, because there isn't one.
-Every feature can be turned on or off in **Settings → ROXTRA** inside Roblox (gear menu → ROXTRA settings). Alt+Shift+S turns Streamer mode on and off; it does not open settings.
+Every feature can be turned on or off in **Settings → ROXTRA** inside Roblox (gear menu → ROXTRA settings). The ROXTRA button in the browser toolbar opens a small panel with Streamer mode and on/off switches for the page you are on. A new install opens the settings page once, with a welcome card. Alt+Shift+S turns Streamer mode on and off; it does not open settings.
 
 Status key: ✅ built and passing its tests (most also checked on the real site) · 🔧 built but not finished
 
@@ -107,6 +107,7 @@ Status key: ✅ built and passing its tests (most also checked on the real site)
 
 ## Look and speed
 - ✅ Follows Roblox's light and dark mode; AMOLED black; accent colour; corner roundness; font; page width
+- ✅ One header style for every ROXTRA section (server browser, profile cards, Home cards), with a button that opens that feature's settings; no ROXTRA text below 12px
 - ✅ Retro options: Verdana font, classic top bar, square corners, flat buttons
 - ✅ "Edit layout" button: hide or reorder sidebar and top-bar links, add your own; Hide chat; Retro tighter spacing
 - ✅ Custom CSS; reduce animations
