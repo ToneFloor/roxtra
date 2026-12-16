@@ -15,52 +15,38 @@ import * as S from "../shared/servers";
 import { readMine, writeMine } from "../shared/userData";
 
 const CSS = `
-#rx-servers{margin:0 0 18px;padding:14px;border-radius:var(--rx-r3);background:var(--rx-surface-1);color:var(--rx-text)}
-#rx-servers .rx-sec-head{margin-bottom:10px}
-#rx-servers h4{margin:12px 0 4px;font-size:14px;font-weight:700;display:flex;align-items:center;gap:8px;color:var(--rx-text-strong)}
-#rx-servers select,#rx-servers button,#rx-quick button{font:600 13px var(--rx-font);color:inherit;background:var(--rx-surface-2);border:1px solid var(--rx-line-strong);border-radius:var(--rx-r2);padding:5px 10px;cursor:pointer}
-#rx-servers button:hover:not(:disabled),#rx-quick button:hover:not(:disabled){border-color:var(--rx-emph)}
+#game-instances:has(#rx-servers) #rbx-public-running-games,#game-instances:has(#rx-servers)>.section-content-off{display:none}
+#rx-servers{margin:0 0 12px;color:var(--rx-text)}
+#rx-servers .rx-sec-head{margin:0 9px 6px;min-height:0}
+#rx-servers .rx-sec-head>h2{font-size:18px}
+#rx-servers .rx-bar{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin:0 9px;font-size:13px}
+#rx-servers .rx-bar label{display:flex;gap:5px;align-items:center;cursor:pointer}
+#rx-servers .rx-sec-head select,#rx-servers .rx-sec-head button:not(.rx-sec-icon),#rx-servers .rx-bar button,#rx-servers .rx-region button,#rx-quick button{font:600 13px var(--rx-font);color:inherit;background:var(--rx-surface-2);border:1px solid var(--rx-line-strong);border-radius:var(--rx-r2);padding:4px 10px;cursor:pointer}
+#rx-servers .rx-sec-head button:hover:not(:disabled),#rx-servers .rx-bar button:hover:not(:disabled),#rx-servers .rx-region button:hover:not(:disabled),#rx-quick button:hover:not(:disabled){border-color:var(--rx-emph)}
 #rx-servers button:disabled,#rx-quick button:disabled{opacity:.5;cursor:default}
 #rx-servers button.rx-on{border-color:var(--rx-emph);color:var(--rx-emph)}
-#rx-servers button.rx-link{border:0;background:none;padding:0 4px;font-weight:600;opacity:.75;text-decoration:underline}
-#rx-servers label{font-size:13px;display:flex;gap:5px;align-items:center;cursor:pointer}
+#rx-servers button.rx-link{border:0;background:none;padding:0;font:600 12px var(--rx-font);color:inherit;opacity:.75;text-decoration:underline;cursor:pointer}
 #rx-servers input.rx-num,#rx-quick input.rx-num{width:54px;font:13px var(--rx-font);padding:4px 6px;border-radius:var(--rx-r2);border:1px solid var(--rx-line-strong);background:var(--rx-surface-2);color:inherit}
-#rx-servers .rx-filters{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin:-2px 0 8px}
-#rx-servers .rx-row{display:grid;grid-template-columns:78px 1fr 64px 64px 220px 74px;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--rx-line);font-size:13px}
-#rx-servers .rx-row.rx-friend{background:var(--rx-hover)}
-#rx-servers .rx-count{font-weight:700;font-variant-numeric:tabular-nums}
-#rx-servers .rx-meter{height:6px;border-radius:3px;background:var(--rx-surface-3);overflow:hidden}
-#rx-servers .rx-meter i{display:block;height:100%;background:var(--rx-primary)}
-#rx-servers .rx-fr{display:block;margin-top:4px;font-size:12px;font-weight:600;color:var(--rx-emph)}
-#rx-servers .rx-ping,#rx-servers .rx-fps{font-variant-numeric:tabular-nums}
-#rx-servers .rx-good{color:var(--rx-pos)}#rx-servers .rx-mid{color:var(--rx-warn)}#rx-servers .rx-bad{color:var(--rx-neg)}
-#rx-servers .rx-chips{display:flex;flex-wrap:wrap;gap:4px}
-#rx-servers .rx-chip{font-size:12px;font-weight:700;line-height:1;padding:3px 7px;border-radius:999px;border:1px solid transparent;white-space:nowrap}
+#rx-servers h3{margin:12px 9px 0;font-size:16px;font-weight:700;display:flex;align-items:center;gap:8px;color:var(--rx-text-strong)}
+#rx-servers .rx-msg{margin:6px 9px 0;font-size:13px;opacity:.75;min-height:18px}
+#rx-servers .rx-note{margin:0 9px;font-size:12px;opacity:.6}
+#rx-servers .server-meta-icons{gap:4px;margin:2px 0 6px}
+#rx-servers .rx-chip{font-size:12px;font-weight:700;line-height:1;padding:3px 6px;border-radius:999px;border:1px solid transparent;white-space:nowrap;font-variant-numeric:tabular-nums}
 #rx-servers .rx-chip.good{background:color-mix(in srgb,var(--rx-pos) 16%,transparent);color:var(--rx-pos);border-color:color-mix(in srgb,var(--rx-pos) 50%,transparent)}
 #rx-servers .rx-chip.ok{background:color-mix(in srgb,var(--rx-warn) 16%,transparent);color:var(--rx-warn);border-color:color-mix(in srgb,var(--rx-warn) 50%,transparent)}
 #rx-servers .rx-chip.poor,#rx-servers .rx-chip.warn{background:color-mix(in srgb,var(--rx-neg) 16%,transparent);color:var(--rx-neg);border-color:color-mix(in srgb,var(--rx-neg) 55%,transparent)}
-#rx-servers .rx-chip.info{background:var(--rx-surface-3);color:inherit;opacity:.85}
-#rx-servers a.rx-join,#rx-servers a.rx-go{background:var(--rx-primary);color:var(--rx-on-primary)!important;text-decoration:none;border-radius:var(--rx-r2);padding:5px 14px;font-weight:700;text-align:center}
-#rx-servers a.rx-go.alt{background:var(--rx-surface-3);color:inherit!important}
-#rx-servers .rx-msg{padding:6px 0 10px;opacity:.75}
-#rx-servers .rx-sub{margin:10px 0 4px;padding:8px 10px;border-radius:var(--rx-r2);background:var(--rx-surface-2)}
-#rx-servers .rx-sub .rx-row{border-top:0;padding:5px 0}
-#rx-servers .rx-line{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;padding:5px 0;font-size:13px}
-#rx-servers .rx-line b{font-weight:700}
-#rx-servers .rx-line.rx-pinned{font-weight:600}
-#rx-servers .rx-dim{opacity:.6}
+#rx-servers .rx-chip.info{background:var(--rx-surface-3);color:inherit}
+#rx-servers .rx-fr{margin:0 0 6px;font-weight:600;color:var(--rx-emph)}
+#rx-servers .rx-acts{display:flex;gap:10px;margin-top:6px}
+#rx-servers .rx-region{margin:0 0 6px;display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;font-size:12px;min-height:22px}
+#rx-servers .rx-region button{font-size:12px;padding:2px 8px}
+#rx-servers .rx-rg-val{font-weight:600;animation:rx-fade-in var(--rx-dur-2) var(--rx-ease) both}
+#rx-servers .rx-rg-val.rx-unk{font-weight:500;opacity:.8}
+#rx-servers .rx-rgmsg{opacity:.8}
 #rx-quick{display:grid;grid-template-columns:1fr 1fr;gap:6px;align-items:center;margin:8px 0 0}
 #rx-quick #rx-q-random{grid-column:1/-1}
 #rx-quick .rx-qmsg{grid-column:1/-1;font-size:12px;opacity:.8;min-height:14px}
 #rx-quick label{font-size:12px;display:flex;gap:5px;align-items:center;white-space:nowrap}
-#rx-servers .rx-region{margin-top:4px;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-size:12px;min-height:22px}
-#rx-servers .rx-region button{font-size:12px;padding:2px 8px}
-#rx-servers .rx-rg-val{font-weight:600;animation:rx-fade-in var(--rx-dur-2) var(--rx-ease) both}
-#rx-servers .rx-rg-val.rx-unk{font-weight:500;opacity:.8}
-#rx-servers .rx-rg-note{opacity:.75}
-#rx-servers .rx-rgbar{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin:0 0 8px;font-size:12px}
-#rx-servers .rx-rgbar .rx-rgmsg{opacity:.8;min-height:16px}
-@media (max-width:560px){#rx-servers .rx-row{grid-template-columns:64px 1fr auto}#rx-servers .rx-fps,#rx-servers .rx-ping,#rx-servers .rx-chips{display:none}}
 `;
 
 const placeId = Number(/\/games\/(\d+)/.exec(location.pathname)?.[1] ?? 0);
@@ -172,6 +158,7 @@ async function fetchList(kind: Kind, fresh: boolean): Promise<void> {
   try {
     const r = kind === "Open" ? await getJoinableServers(placeId, "Desc", cursor) : await getServers(placeId, kind, cursor);
     const rows = S.normalizeServers(r.data);
+    keepTokens(r.data);
     L.servers = cursor ? S.mergeServers(L.servers, rows) : rows;
     L.cursor = r.nextPageCursor ?? null; L.loaded = true; L.at = Date.now();
   } catch (e) {
@@ -183,7 +170,7 @@ async function fetchList(kind: Kind, fresh: boolean): Promise<void> {
 
 async function loadFriends(): Promise<void> {
   if (!opts.friends || !loggedIn()) return;
-  try { friendServers = S.normalizeFriendServers((await getFriendServers(placeId)).data); }
+  try { const d = (await getFriendServers(placeId)).data; friendServers = S.normalizeFriendServers(d); keepTokens(d); }
   catch { friendServers = []; } // logged out (401), limited or changed: just no friend marks
   notify();
 }
@@ -254,7 +241,7 @@ async function quickJoin(kind: Quick, n: number, say: (m: string) => void) {
       }
     }
     if (!p.pick) {
-      say(kind === "emptiest" ? `No loaded server has ${n}+ players with room. Open the server browser and press Load more.`
+      say(kind === "emptiest" ? `No loaded server has ${n}+ players with room. Press again to look further.`
         : kind === "random" || kind === "fullest" ? "Roblox lists no server with room right now." : "No server with room found.");
       return;
     }
@@ -291,6 +278,39 @@ function mountQuick(anchor: HTMLElement) {
   anchor.after(bar);
 }
 
+// ── server cards: Roblox's own card markup and classes (ServerList.js / ServerList.css), so they look like its list ──
+const PAGE = 24; // cards shown before "Load More": whole rows at 4, 3 or 2 cards per row
+const tokens = new Map<string, string[]>(); // server id -> first 5 player tokens (for the headshots)
+const heads = new Map<string, string>(); // player token -> headshot url ("" = asked, none)
+function keepTokens(raw: unknown) {
+  for (const o of Array.isArray(raw) ? raw : []) {
+    const t = (o as { id?: unknown; playerTokens?: unknown })?.playerTokens;
+    if (typeof o?.id === "string" && Array.isArray(t)) tokens.set(o.id, t.filter((x): x is string => typeof x === "string").slice(0, 5));
+  }
+}
+/** Headshots of the cards on screen: one batch request per 100 new tokens, like Roblox's own list. */
+async function loadHeads(ids: string[]) {
+  const need = [...new Set(ids.flatMap((id) => tokens.get(id) ?? []))].filter((t) => !heads.has(t));
+  need.forEach((t) => heads.set(t, ""));
+  for (let i = 0; i < need.length; i += 100) {
+    try {
+      const r = await rbx<{ data: { requestId: string; imageUrl: string | null }[] }>("https://thumbnails.roblox.com/v1/batch",
+        { method: "POST", body: need.slice(i, i + 100).map((t) => ({ requestId: t, token: t, type: "AvatarHeadShot", size: "150x150", format: "Webp" })), ttl: 0 });
+      for (const d of r.data ?? []) if (d.imageUrl) heads.set(d.requestId, d.imageUrl);
+    } catch { /* no faces: the card still works */ }
+  }
+  document.querySelectorAll<HTMLImageElement>("#rx-servers img[data-tok]").forEach((img) => { const u = heads.get(img.dataset.tok!); if (u && !img.src) img.src = u; });
+}
+const face = (tok: string) => h("span", { class: "avatar avatar-headshot-md player-avatar" },
+  h("span", { class: "thumbnail-2d-container avatar-card-image" }, h("img", { "data-tok": tok, src: heads.get(tok) || null, alt: "" })));
+const gauge = (n: number, max: number) => h("div", { class: "server-player-count-gauge border" }, h("div", { class: "gauge-inner-bar border", style: { width: `${Math.min(100, Math.round((n / max) * 100))}%` } }));
+const cardShell = (attrs: Record<string, string>, faces: (HTMLElement | null)[], details: (Node | string | null)[]) =>
+  h("li", { ...attrs, class: `rbx-public-game-server-item col-md-3 col-sm-4 col-xs-6 ${attrs.class ?? ""}` },
+    h("div", { class: "card-item card-item-public-server" },
+      h("div", { class: "player-thumbnails-container" }, faces),
+      h("div", { class: "rbx-public-game-server-details game-server-details" }, details)));
+const cardList = (id: string, cards: HTMLElement[]) => h("ul", { id, class: "card-list rbx-public-game-server-item-container" }, cards);
+
 // ── panel ────────────────────────────────────────────────────────────────────────────────────────────
 type Prefs = { sort: S.SortKey; hideFull: boolean; hideNearEmpty: boolean; hideLaggy: boolean; min: string; max: string; friendsOnly: boolean };
 const DEFAULT_PREFS: Prefs = { sort: "fewest", hideFull: false, hideNearEmpty: false, hideLaggy: false, min: "", max: "", friendsOnly: false };
@@ -303,41 +323,44 @@ function loadPrefs(): Prefs {
 }
 
 function mount(host: HTMLElement) {
-  injectStyle("roxtra-servers", CSS);
   const p = loadPrefs();
   let note = "";
+  let shown = PAGE;
   let recent: S.RecentState = {};
   let priv: { rows: S.PrivRow[]; state: S.PrivateState; loaded: boolean; open: boolean; showHidden: boolean } = { rows: [], state: { pinned: [], hidden: [] }, loaded: false, open: false, showHidden: false };
 
   const save = () => { try { localStorage.setItem(PREFS_KEY, JSON.stringify(p)); } catch { /* ignore */ } };
-  const list = h("div", { id: "rx-list" });
-  const status = h("div", { class: "rx-msg" });
+  const list = cardList("rx-list", []);
+  const status = h("div", { class: "rx-msg", "aria-live": "polite" });
   const friendBox = h("div", { id: "rx-friends-box" });
   const recentBox = h("div", { id: "rx-recent-box" });
   const privBox = h("div", { id: "rx-priv-box" });
   const refresh = h("button", { id: "rx-refresh", type: "button", onclick: () => void load(true) }, "Refresh");
-  const more = h("button", { id: "rx-more", type: "button", onclick: () => void load(false) }, "Load more");
+  const more = h("button", { id: "rx-more", type: "button", class: "btn-control-md btn-full-width rbx-running-games-load-more", onclick: () => {
+    if (filtered().length > shown) { shown += PAGE; render(); } else void load(false);
+  } }, "Load More");
   const orderKind = (): Kind => (p.sort === "most" ? "Desc" : p.sort === "fewest" ? "Asc" : lists.Desc.loaded && !lists.Asc.loaded ? "Desc" : "Asc");
+  const changed = () => { save(); shown = PAGE; render(); };
 
   const sortSel = h("select", { id: "rx-sort", "aria-label": "Sort servers", onchange: () => {
-    p.sort = sortSel.value as S.SortKey; save();
+    p.sort = sortSel.value as S.SortKey; save(); shown = PAGE;
     // fewest/most are Roblox's own orders (one request, cached 60 s); ping, fps and health sort the pages already loaded
     const own = p.sort === "fewest" || p.sort === "most";
     if (own && !fresh(orderKind())) void load(true); else render();
   } },
     [["fewest", "Fewest players"], ["most", "Most players"], ["ping", "Best ping"], ["fps", "Best fps"], ["health", "Best health"]].map(([v, l]) => h("option", { value: v, selected: v === p.sort }, l)));
   const cb = (id: string, label: string, key: "hideFull" | "hideNearEmpty" | "hideLaggy" | "friendsOnly", title = "") => {
-    const i = h("input", { id, type: "checkbox", checked: p[key], onchange: () => { p[key] = i.checked; save(); render(); } });
+    const i = h("input", { id, type: "checkbox", checked: p[key], onchange: () => { p[key] = i.checked; changed(); } });
     return { i, el: h("label", { title }, i, label) };
   };
   const full = cb("rx-hide-full", "Hide full", "hideFull"), empty = cb("rx-hide-empty", "Hide near-empty", "hideNearEmpty", "10% of capacity or fewer players"),
     laggy = cb("rx-hide-laggy", "Hide laggy", "hideLaggy", "Server fps or ping is bad"), fonly = cb("rx-friends-only", "Friends only", "friendsOnly");
   fonly.el.style.display = "none";
   const numIn = (id: string, ph: string, key: "min" | "max") => h("input", { id, class: "rx-num", type: "text", inputmode: "numeric", placeholder: ph, "aria-label": `${ph} players`, value: p[key],
-    oninput: (e: Event) => { p[key] = (e.target as HTMLInputElement).value.trim(); save(); render(); } });
+    oninput: (e: Event) => { p[key] = (e.target as HTMLInputElement).value.trim(); changed(); } });
   const privBtn = h("button", { id: "rx-priv-btn", type: "button", onclick: () => void togglePrivate() }, "Private servers");
   const rgMsg = h("span", { class: "rx-rgmsg", "aria-live": "polite" });
-  const rgBtn = h("button", { id: "rx-rg-all", type: "button", title: `Asks Roblox for the location of up to ${S.REGION_BATCH_CAP} shown servers, one at a time, with a pause. ${REGION_TIP}.`, onclick: () => void runRegionBatch() }, "Show regions for visible servers");
+  const rgBtn = h("button", { id: "rx-rg-all", type: "button", title: `Asks Roblox for the location of up to ${S.REGION_BATCH_CAP} shown servers, one at a time, with a pause. ${REGION_TIP}.`, onclick: () => void runRegionBatch() }, "Show regions");
   const rgStop = h("button", { id: "rx-rg-stop", type: "button", class: "rx-on", onclick: () => { if (regionBatch) { regionBatch.stop = true; regionBatch.wake(); } } }, "Stop");
   const syncRegionBar = () => {
     rgBtn.disabled = !!regionBatch || regionLeft() > 0 || !shownRows.length;
@@ -345,13 +368,13 @@ function mount(host: HTMLElement) {
     rgMsg.textContent = regionLeft() > 0 ? regionCool() : regionNote;
   };
   regionListeners.add(syncRegionBar);
-  const rgBar = opts.region && loggedIn() ? h("div", { class: "rx-rgbar", id: "rx-region-bar" }, rgBtn, rgStop, rgMsg) : null;
+  const rgBar = opts.region && loggedIn() ? h("span", { class: "rx-rgbar", id: "rx-region-bar", style: { display: "contents" } }, rgBtn, rgStop, rgMsg) : null;
   syncRegionBar();
-  const filters = h("div", { class: "rx-filters" }, full.el, ...(opts.health ? [empty.el, laggy.el] : []),
-    h("label", null, "Players", numIn("rx-min", "Min", "min"), "to", numIn("rx-max", "Max", "max")), fonly.el);
-  const root = h("section", { id: "rx-servers" },
-    sectionHead("Server browser", "Server browser", [sortSel, opts.privates && loggedIn() && privBtn, refresh]),
-    filters, ...(rgBar ? [rgBar] : []), status, friendBox, recentBox, privBox, list, h("div", { style: { marginTop: "8px" } }, more));
+  const bar = h("div", { class: "rx-bar" }, full.el, ...(opts.health ? [empty.el, laggy.el] : []),
+    h("label", null, "Players", numIn("rx-min", "Min", "min"), "to", numIn("rx-max", "Max", "max")), fonly.el, rgBar);
+  const root = h("section", { id: "rx-servers", class: "stack server-list-section" },
+    sectionHead("Servers", "Server browser", [sortSel, opts.privates && loggedIn() && privBtn, refresh]),
+    bar, status, privBox, friendBox, recentBox, list, h("div", { class: "rbx-public-running-games-footer" }, more));
 
   const filtersNow = (): S.Filters => ({
     hideFull: p.hideFull, hideNearEmpty: opts.health && p.hideNearEmpty, hideLaggy: opts.health && p.hideLaggy,
@@ -360,50 +383,54 @@ function mount(host: HTMLElement) {
   /** fewest = Roblox's ascending pages; most = descending pages (+ any "with room" pages); other sorts use everything loaded */
   const source = (): S.Srv[] =>
     p.sort === "fewest" ? lists.Asc.servers : p.sort === "most" ? S.mergeServers(lists.Desc.servers, lists.Open.servers) : poolAll();
+  const filtered = () => S.sortServers(S.filterServers(source(), filtersNow()), p.sort);
   let fmap = new Map<string, string[]>();
 
-  function row(s: S.Srv, friends?: string[]): HTMLElement {
-    const pct = Math.min(100, Math.round((s.playing / s.max) * 100));
+  /** One server as Roblox's square card, with ROXTRA's ping, fps and health badges, friends and region on it. */
+  function card(s: S.Srv, o: { friends?: string[]; cls?: string; top?: string; join?: string; tail?: HTMLElement | null } = {}): HTMLElement {
     const hl = S.health(s);
-    const cls = (l: S.Level) => (l === "good" ? "rx-good" : l === "ok" ? "rx-mid" : l === "poor" ? "rx-bad" : "");
-    const fill = S.fillState(s);
-    const chips: HTMLElement[] = [];
+    const toks = tokens.get(s.id) ?? [];
+    const badges: HTMLElement[] = [];
     if (opts.health) {
-      if (hl.level !== "unknown") chips.push(h("span", { class: `rx-chip ${hl.level}`, title: `fps ${s.fps != null ? Math.round(s.fps) : "?"} (60 is perfect), ping ${s.ping != null ? Math.round(s.ping) : "?"} ms. Colour = the worse of the two. Hint only.` }, hl.level === "good" ? "Good" : hl.level === "ok" ? "OK" : "Poor"));
-      if (hl.laggy) chips.push(h("span", { class: "rx-chip warn", title: `Laggy: server fps under ${S.FPS_LAGGY}, ping over ${S.PING_LAGGY} ms, or both weak (fps under ${S.FPS_OK} and ping over ${S.PING_OK} ms).` }, "Laggy"));
-      if (fill === "almost-full") chips.push(h("span", { class: "rx-chip info", title: "90% full or more" }, "Almost full"));
-      if (fill === "near-empty") chips.push(h("span", { class: "rx-chip info", title: "10% of capacity or fewer players: may close soon" }, "Near empty"));
+      if (hl.laggy) badges.push(h("span", { class: "rx-chip warn", title: `Laggy: server fps under ${S.FPS_LAGGY}, ping over ${S.PING_LAGGY} ms, or both weak (fps under ${S.FPS_OK} and ping over ${S.PING_OK} ms).` }, "Laggy"));
+      else if (hl.level !== "unknown") badges.push(h("span", { class: `rx-chip ${hl.level}`, title: "Health: the worse of fps (60 is perfect) and ping. Hint only." }, hl.level === "good" ? "Good" : hl.level === "ok" ? "OK" : "Poor"));
     }
-    const fnames = friends ?? fmap.get(s.id);
-    return h("div", { class: "rx-row" + (fnames?.length ? " rx-friend" : ""), "data-id": s.id },
-      h("span", { class: "rx-count" }, `${s.playing} / ${s.max}`),
-      h("div", null, h("div", { class: "rx-meter" }, h("i", { style: { width: `${pct}%` } })),
-        fnames?.length ? h("span", { class: "rx-fr" }, `Friends: ${S.friendLabel(fnames)}`) : null,
-        regionCell(s.id)),
-      h("span", { class: "rx-ping " + cls(hl.ping) }, s.ping != null ? `${Math.round(s.ping)} ms` : "-"),
-      h("span", { class: "rx-fps " + cls(hl.fps) }, s.fps != null ? `${Math.round(s.fps)} fps` : "-"),
-      h("span", { class: "rx-chips" }, chips),
-      S.isFull(s) ? h("span", { style: { opacity: ".6" } }, "Full") : joinLink(s));
+    if (s.ping != null) badges.push(h("span", { class: "rx-chip info rx-ping", title: "Server ping" }, `${Math.round(s.ping)} ms`));
+    if (s.fps != null) badges.push(h("span", { class: "rx-chip info rx-fps", title: "Server fps (60 is perfect)" }, `${Math.round(s.fps)} fps`));
+    const fnames = o.friends ?? fmap.get(s.id);
+    return cardShell({ "data-id": s.id, class: "rx-row" + (fnames?.length ? " rx-friend" : "") + (o.cls ? " " + o.cls : "") },
+      [...toks.map(face), s.playing > toks.length ? h("span", { class: "avatar avatar-headshot-md player-avatar hidden-players-placeholder" }, `+${s.playing - toks.length}`) : null],
+      [o.top ? h("div", { class: "text-info xsmall" }, o.top) : null,
+        h("div", { class: "text-info rbx-game-status rbx-public-game-server-status text-overflow rx-count" }, `${s.playing} of ${s.max} people max`),
+        gauge(s.playing, s.max),
+        badges.length ? h("div", { class: "server-meta-icons rx-chips" }, badges) : null,
+        fnames?.length ? h("div", { class: "text-info xsmall rx-fr" }, `Friends: ${S.friendLabel(fnames)}`) : null,
+        regionCell(s.id),
+        h("span", null, S.isFull(s) ? h("button", { type: "button", class: "btn-full-width btn-control-xs game-server-join-btn", disabled: true }, "Full")
+          : Object.assign(joinLink(s, `btn-full-width btn-control-xs rbx-public-game-server-join game-server-join-btn ${o.join ? "rx-go" : "rx-join"}`, o.join), { ariaLabel: `${o.join ?? "Join"} server with ${s.playing} of ${s.max} players` })),
+        h("div", { class: "server-id-text text-info xsmall" }, `ID: ${s.id.substring(9, 18)}`),
+        o.tail ?? null]);
   }
 
   function renderFriends() {
     if (!friendServers.length) { friendBox.replaceChildren(); fonly.el.style.display = "none"; return; }
     fonly.el.style.display = "";
-    const rows = friendServers.slice(0, 10).map((f) => row(f, f.friends.map((x) => x.name)));
-    friendBox.replaceChildren(h("div", { class: "rx-sub", id: "rx-friends" }, h("h4", null, `Friends' servers (${friendServers.length})`), ...rows));
+    friendBox.replaceChildren(h("h3", null, `Friends' servers (${friendServers.length})`),
+      cardList("rx-friends", friendServers.slice(0, 8).map((f) => card(f, { friends: f.friends.map((x) => x.name) }))));
   }
 
   function renderRecent() {
     const entries = opts.recent ? recent[String(placeId)] ?? [] : [];
     if (!entries.length) { recentBox.replaceChildren(); return; }
     const now = Date.now();
-    const lines = S.recentRows(entries, poolAll()).slice(0, 8).map((r) => h("div", { class: "rx-line", "data-id": r.id },
-      h("span", null, `Joined ${S.agoText(now, r.t)}`), h("span", { class: "rx-dim" }, `server ${r.id.slice(0, 8)}`),
-      r.live ? [h("b", null, `${r.live.playing} / ${r.live.max} now`), S.isFull(r.live) ? h("span", { class: "rx-dim" }, "full right now") : joinLink(r.live, "rx-go", "Rejoin")]
-        : h("span", { class: "rx-dim", title: "Roxtra only offers Rejoin while the server is in the lists it has loaded" }, "not in the loaded servers"),
-      h("button", { class: "rx-link", type: "button", "aria-label": "Forget this server", onclick: () => void forget(r.id) }, "forget")));
-    recentBox.replaceChildren(h("div", { class: "rx-sub", id: "rx-recent" },
-      h("h4", null, "Recent servers", h("button", { class: "rx-link", type: "button", id: "rx-recent-clear", onclick: () => void forget() }, "clear")), ...lines));
+    const forgetBtn = (id: string) => h("div", { class: "rx-acts" }, h("button", { class: "rx-link", type: "button", "aria-label": "Forget this server", onclick: () => void forget(id) }, "Forget"));
+    const cards = S.recentRows(entries, poolAll()).slice(0, 4).map((r) => r.live
+      ? card(r.live, { cls: "rx-line", top: `Joined ${S.agoText(now, r.t)}`, join: "Rejoin", tail: forgetBtn(r.id) })
+      : cardShell({ "data-id": r.id, class: "rx-line" }, [], [h("div", { class: "text-info xsmall" }, `Joined ${S.agoText(now, r.t)}`),
+          h("div", { class: "text-info rbx-game-status", title: "Roxtra only offers Rejoin while the server is in the lists it has loaded" }, "Not in the loaded servers"),
+          h("div", { class: "server-id-text text-info xsmall" }, `ID: ${r.id.substring(9, 18)}`), forgetBtn(r.id)]));
+    recentBox.replaceChildren(h("h3", null, "Recent servers", h("button", { class: "rx-link", type: "button", id: "rx-recent-clear", onclick: () => void forget() }, "Clear")),
+      cardList("rx-recent", cards));
   }
   async function forget(serverId?: string) {
     try {
@@ -415,10 +442,10 @@ function mount(host: HTMLElement) {
 
   function render() {
     fmap = new Map(friendServers.map((f) => [f.id, f.friends.map((x) => x.name)]));
-    const v = S.sortServers(S.filterServers(source(), filtersNow()), p.sort);
+    const v = filtered();
     const loaded = source().length;
-    list.replaceChildren(...v.slice(0, 200).map((s) => row(s)));
-    shownRows = v.slice(0, 200);
+    shownRows = v.slice(0, shown);
+    list.replaceChildren(...shownRows.map((s) => card(s)));
     const f = filtersNow();
     let hint = "";
     if (loaded && !v.length) {
@@ -426,12 +453,12 @@ function mount(host: HTMLElement) {
         : source().every(S.isFull) && p.hideFull ? "Every loaded server is full. Try Join fullest (it asks Roblox for servers with room)."
         : "No loaded server matches the filters.";
     }
-    status.textContent = cooldownLeft() > 0 ? coolMsg() : note || hint || (loaded ? `${v.length} shown · ${loaded} loaded` : "");
-    const k = orderKind();
-    more.style.display = lists[k].cursor ? "" : "none";
+    status.textContent = cooldownLeft() > 0 ? coolMsg() : note || hint || (loaded ? `${Math.min(shown, v.length)} of ${v.length} shown · ${loaded} loaded` : "");
+    more.style.display = v.length > shown || lists[orderKind()].cursor ? "" : "none";
     lockButtons();
     renderFriends(); renderRecent(); renderPrivate();
     regionListeners.forEach((f) => f());
+    void loadHeads([...shownRows, ...friendServers.slice(0, 8)].map((s) => s.id));
   }
   const lockButtons = () => { refresh.disabled = more.disabled = busy || cooldownLeft() > 0; };
   listeners.add(render);
@@ -439,7 +466,8 @@ function mount(host: HTMLElement) {
 
   async function load(isFresh: boolean) {
     if (busy) return;
-    busy = true; note = ""; notify();
+    busy = true; note = ""; if (isFresh) shown = PAGE; else shown += PAGE;
+    notify();
     status.textContent = "Loading servers…";
     try {
       const k = orderKind();
@@ -473,23 +501,28 @@ function mount(host: HTMLElement) {
   }
   function renderPrivate() {
     if (!priv.open || !priv.loaded) { privBox.replaceChildren(); return; }
-    const { shown, hidden } = S.arrangePrivate(priv.rows, priv.state);
-    const line = (r: S.PrivRow, isHidden: boolean) => h("div", { class: "rx-line" + (priv.state.pinned.includes(r.id) ? " rx-pinned" : ""), "data-pid": r.id },
-      priv.state.pinned.includes(r.id) ? h("span", { class: "rx-chip info" }, "Pinned") : null,
-      h("b", null, r.name), r.owner ? h("span", { class: "rx-dim" }, `by ${r.owner}`) : null,
-      h("span", null, r.max ? `${r.playing} / ${r.max}` : `${r.playing} playing`),
-      r.accessCode && !isHidden ? h("a", { class: "rx-go", href: S.privateJoinUrl(placeId, r.accessCode), title: "Opens Roblox's join link for this private server" }, "Join") : null,
-      isHidden ? null : h("button", { type: "button", class: "rx-pin", onclick: () => void saveState(S.togglePin(priv.state, r.id)) }, priv.state.pinned.includes(r.id) ? "Unpin" : "Pin"),
-      h("button", { type: "button", class: "rx-hide", onclick: () => void saveState(S.toggleHide(priv.state, r.id)) }, isHidden ? "Unhide" : "Hide"));
-    privBox.replaceChildren(h("div", { class: "rx-sub", id: "rx-private" },
-      h("h4", null, `Private servers (${shown.length})`,
-        hidden.length ? h("button", { class: "rx-link", type: "button", id: "rx-show-hidden", onclick: () => { priv.showHidden = !priv.showHidden; renderPrivate(); } }, priv.showHidden ? "hide the hidden" : `${hidden.length} hidden: show`) : null),
-      ...(shown.length ? shown.map((r) => line(r, false)) : [h("div", { class: "rx-msg" }, priv.rows.length ? "Everything is hidden." : "No private servers listed for you on this game.")]),
-      ...(priv.showHidden ? hidden.map((r) => line(r, true)) : []),
-      h("div", { class: "rx-dim", style: { fontSize: "12px", marginTop: "4px" } }, "Pin and Hide are stored on this device only. Roblox's own list is not changed.")));
+    const { shown: vis, hidden } = S.arrangePrivate(priv.rows, priv.state);
+    const pc = (r: S.PrivRow, isHidden: boolean) => {
+      const pinned = priv.state.pinned.includes(r.id);
+      return cardShell({ "data-pid": r.id, class: "rx-line" + (pinned ? " rx-pinned" : "") }, [], [
+        h("div", { class: "section-header" }, h("span", { class: "font-bold" }, r.name)),
+        r.owner ? h("div", { class: "text-info xsmall" }, `by ${r.owner}`) : null,
+        h("div", { class: "text-info rbx-game-status" }, r.max ? `${r.playing} of ${r.max} people max` : `${r.playing} playing`),
+        r.max ? gauge(r.playing, r.max) : null,
+        pinned ? h("div", { class: "server-meta-icons" }, h("span", { class: "rx-chip info" }, "Pinned")) : null,
+        r.accessCode && !isHidden ? h("span", null, h("a", { class: "btn-full-width btn-control-xs rbx-private-game-server-join game-server-join-btn rx-go", href: S.privateJoinUrl(placeId, r.accessCode), title: "Opens Roblox's join link for this private server" }, "Join")) : null,
+        h("div", { class: "rx-acts" },
+          isHidden ? null : h("button", { type: "button", class: "rx-link rx-pin", onclick: () => void saveState(S.togglePin(priv.state, r.id)) }, pinned ? "Unpin" : "Pin"),
+          h("button", { type: "button", class: "rx-link rx-hide", onclick: () => void saveState(S.toggleHide(priv.state, r.id)) }, isHidden ? "Unhide" : "Hide"))]);
+    };
+    privBox.replaceChildren(h("h3", null, `Private servers (${vis.length})`,
+      hidden.length ? h("button", { class: "rx-link", type: "button", id: "rx-show-hidden", onclick: () => { priv.showHidden = !priv.showHidden; renderPrivate(); } }, priv.showHidden ? "Hide the hidden" : `${hidden.length} hidden: show`) : null),
+      vis.length || priv.showHidden ? cardList("rx-private", [...vis.map((r) => pc(r, false)), ...(priv.showHidden ? hidden.map((r) => pc(r, true)) : [])])
+        : h("div", { class: "rx-msg", id: "rx-private" }, priv.rows.length ? "Everything is hidden." : "No private servers listed for you on this game."),
+      h("div", { class: "rx-note" }, "Pin and Hide are stored on this device only. Roblox's own list is not changed."));
   }
 
-  host.prepend(root);
+  host.append(root); // where Roblox's own public list sits; CSS hides that list while this one is here
   full.i.checked = p.hideFull; empty.i.checked = p.hideNearEmpty; laggy.i.checked = p.hideLaggy; fonly.i.checked = p.friendsOnly;
   readMine(S.RECENT_KEY).then((r) => { recent = S.normalizeRecent(r); render(); }).catch(() => {}); // this account's recent servers (none while logged out)
   // Fetch only once the panel is actually on screen (the Servers tab is hidden until clicked).
@@ -500,12 +533,14 @@ function mount(host: HTMLElement) {
 }
 
 loadSettings().then(async (s: Settings) => {
-  if (!s["servers.enabled"] || !placeId) return;
+  if (!(s["servers.enabled"] || s["servers.quick"]) || !placeId) return;
   if (await deferToRoGold(s)) return;
+  injectStyle("roxtra-servers", CSS); // quick join bar and panel share it
   opts = { recent: !!s["servers.recent"], health: !!s["servers.health"], friends: !!s["servers.friends"], privates: !!s["servers.private"], region: !!s["servers.region"] };
   if (s["servers.quick"]) {
     void waitFor<HTMLElement>("#game-details-play-button-container", 15000).then((el) => { if (el) mountQuick(el); });
   }
+  if (!s["servers.enabled"]) return; // Roblox's own server list stays untouched
   const host = await waitFor<HTMLElement>("#game-instances", 15000);
   if (host) mount(host);
 });

@@ -16,12 +16,19 @@ const clearStore = (keys) => sw.evaluate(async (k) => { await chrome.storage.loc
 const GAME = "https://www.roblox.com/games/920587237/Adopt-Me", PLACE = "920587237";
 const ignorable = (e) => /rbxcdn\.com/.test(e.stack || "");
 const joinedId = (u) => new URL(u).searchParams.get("gameInstanceId");
+// Roblox blocks a PC for ~10 min after too many page loads: the game page is loaded live ONCE, later loads replay its HTML.
+// RX_GAME_HTML=<file> keeps that copy between runs (read if it exists, written otherwise).
+const HTML_FILE = process.env.RX_GAME_HTML;
+let gameHtml = HTML_FILE && fs.existsSync(HTML_FILE) ? fs.readFileSync(HTML_FILE, "utf8") : "";
+const replay = (p) => p.route((u) => u.href === GAME, (r) => gameHtml ? r.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: gameHtml }) : r.continue());
 try {
-  // ───────────── Part A: live, logged out ─────────────
+  // ───────────── Part A: default settings, logged out (live server list) ─────────────
   const page = await ctx.newPage(); const errs = []; page.on("pageerror", e => { if (!ignorable(e)) errs.push(e.message); });
+  await replay(page);
   let apiCalls = 0, friendCalls = 0, startUrl = "", joinCallsA = 0; page.on("request", r => { if (/gamejoin\.roblox\.com/.test(r.url())) joinCallsA++; }); page.on("request", r => { const u = r.url(); if (/games\.roblox\.com\/v1\/games\/\d+\/servers\/Public/.test(u)) apiCalls++; if (/servers\/Friend|private-servers/.test(u)) friendCalls++; });
   await page.route(/roblox\.com\/games\/start/, (r) => { startUrl = r.request().url(); r.fulfill({ status: 204 }); });
-  await page.goto(GAME, { waitUntil: "domcontentloaded" });
+  const resp0 = await page.goto(GAME, { waitUntil: "domcontentloaded" });
+  if (!gameHtml) { gameHtml = await resp0.text(); if (HTML_FILE) fs.writeFileSync(HTML_FILE, gameHtml); }
   await page.waitForSelector("#rx-servers", { state: "attached", timeout: 20000 });
   await page.waitForTimeout(2500);
   check("panel mounted but NOT fetching before tab is opened", apiCalls === 0, `calls=${apiCalls}`);
@@ -37,6 +44,13 @@ try {
   console.log("    rows:", rows, "rateLimited:", limited, "apiCalls:", apiCalls);
   if (rows) {
     check("server rows render", rows > 0);
+    // breaks if the panel goes back to rows / its own markup: every server must be Roblox's square card with the badges inside it
+    const cards = await page.evaluate(() => ({ cards: document.querySelectorAll("#rx-list.card-list > li.rbx-public-game-server-item > .card-item.card-item-public-server").length,
+      rows: document.querySelectorAll("#rx-list .rx-row").length, badges: document.querySelectorAll("#rx-list .card-item .rx-chips .rx-chip").length, loose: document.querySelectorAll("#rx-servers .rx-chip:not(.card-item .rx-chip)").length }));
+    check("every server is a Roblox card (li.rbx-public-game-server-item > .card-item), badges sit inside the cards", cards.cards > 0 && cards.cards === cards.rows && cards.badges > 0 && cards.loose === 0, JSON.stringify(cards));
+    // breaks if the :has() hide rule goes or the panel mounts outside #game-instances: Roblox's own public list would show twice
+    const nat = await page.evaluate(() => [...document.querySelectorAll("#game-instances #rbx-public-running-games, #game-instances > .section-content-off")].map((e) => getComputedStyle(e).display));
+    check("Roblox's own public list (or its 'no running experiences' line) is hidden while ours is there", nat.length > 0 && nat.every((d) => d === "none") && await page.evaluate(() => document.getElementById("rx-servers")?.parentElement?.id === "game-instances"), JSON.stringify(nat));
     const first = await page.evaluate(() => ({ count: document.querySelector("#rx-servers .rx-count").textContent, join: document.querySelector("#rx-servers a.rx-join")?.getAttribute("href") }));
     console.log("   ", JSON.stringify(first));
     check("join link uses games/start deep link", /games\/start\?placeId=920587237&gameInstanceId=[0-9a-f-]{36}/.test(first.join ?? ""));
@@ -51,21 +65,24 @@ try {
     check("sort by fps is descending, no extra API call", fps.length > 0 && fps.every((p, i) => i === 0 || fps[i - 1] >= p) && apiCalls === 1, `calls=${apiCalls}`);
     await page.selectOption("#rx-sort", "fewest");
     await page.check("#rx-hide-full");
-    const none = await page.$$eval("#rx-servers .rx-count", els => els.filter(e => { const [a, b] = e.textContent.split("/").map(Number); return a >= b; }).length);
+    const none = await page.$$eval("#rx-servers .rx-count", els => els.filter(e => { const [a, b] = e.textContent.match(/\d+/g).map(Number); return a >= b; }).length);
     check("hide full removes full servers", none === 0);
     await page.uncheck("#rx-hide-full");
-    const counts = await page.$$eval("#rx-servers .rx-count", els => els.map(e => e.textContent.split("/").map(Number)[0]));
-    const mid = counts.length ? [...counts].sort((a, b) => a - b)[Math.floor(counts.length / 2)] : 0;
+    const counts = await page.$$eval("#rx-servers .rx-count", els => els.map(e => parseInt(e.textContent)));
+    const mid = [...new Set(counts)].sort((a, b) => a - b)[1] ?? 0; // second distinct count, so some cards fall below it
     await page.fill("#rx-min", String(mid));
-    const kept = await page.$$eval("#rx-servers .rx-count", els => els.map(e => e.textContent.split("/").map(Number)[0]));
-    check("min players filter keeps only servers at or above it (client side)", kept.length === counts.filter((c) => c >= mid).length && kept.every((c) => c >= mid) && apiCalls === 1, `min=${mid} kept=${kept.length}/${counts.length} calls=${apiCalls}`);
+    const kept = await page.$$eval("#rx-servers .rx-count", els => els.map(e => parseInt(e.textContent)));
+    if (!mid) console.log("SKIP  min players filter (live page has one player count only; Part B covers min/max)");
+    else check("min players filter hides the cards below it (client side)", counts.some((c) => c < mid) && kept.length > 0 && kept.every((c) => c >= mid) && apiCalls === 1, `min=${mid} kept=${kept.length}/${counts.length} calls=${apiCalls}`);
     await page.fill("#rx-min", ""); await page.fill("#rx-max", "abc"); // junk is ignored, not an error
     check("junk in max is ignored", (await page.locator("#rx-servers .rx-row").count()) === counts.length);
     await page.fill("#rx-max", "");
     await page.locator("#rx-servers").scrollIntoViewIfNeeded();
     await page.screenshot({ path: path.join(OUT, "servers.png") });
     // Join smallest: answered from the loaded Ascending page, so it makes NO new request, and picks a server with the fewest players
-    const joinable = await page.$$eval("#rx-servers .rx-row", (rs) => rs.map((r) => ({ id: r.dataset.id, n: Number(r.querySelector(".rx-count").textContent.split("/")[0]), full: !r.querySelector("a.rx-join") })));
+    // show every loaded card first (Load More reveals loaded ones without a request), since quick join picks from all of them
+    for (let i = 0; i < 6; i++) { const m = /(\d+) of (\d+) shown/.exec(await page.textContent("#rx-servers .rx-msg")); if (!m || +m[1] >= +m[2]) break; await page.click("#rx-more"); }
+    const joinable = await page.$$eval("#rx-servers .rx-row", (rs) => rs.map((r) => ({ id: r.dataset.id, n: parseInt(r.querySelector(".rx-count").textContent), full: !r.querySelector("a.rx-join") })));
     const minN = Math.min(...joinable.filter((j) => !j.full && j.n >= 1).map((j) => j.n));
     await page.evaluate(() => scrollTo(0, 0));
     await page.click("#rx-q-small");
@@ -100,7 +117,7 @@ try {
     { vipServerId: 102, name: "Bravo", accessCode: "11111111-aaaa-bbbb-cccc-000000000002", owner: { id: 2, name: "own2" }, playing: 0, maxPlayers: 10 },
     { vipServerId: 103, name: "Charlie", accessCode: "11111111-aaaa-bbbb-cccc-000000000003", owner: { id: 3, name: "own3" }, playing: 4, maxPlayers: 10 },
   ];
-  const b = await ctx.newPage(); const errsB = [];
+  const b = await ctx.newPage(); const errsB = []; await replay(b);
   b.on("pageerror", (e) => { if (!ignorable(e)) errsB.push(e.message); });
   await b.addInitScript(() => document.addEventListener("DOMContentLoaded", () => {
     const m = document.createElement("meta"); m.name = "user-data"; m.dataset.userid = "777"; document.head.append(m);
@@ -155,6 +172,7 @@ try {
   await b.waitForSelector("#rx-friends .rx-row", { timeout: 10000 });
   check("opening the tab: ONE public request (ascending) and ONE friends request", pub.length === 1 && /sortOrder=Asc/.test(pub[0]) && friendN === 1, `${pub.join(" ")} friends=${friendN}`);
   check("list shows the first Ascending page, fewest players first", (await ids()).slice(0, 3).join() === "a00,a01,a02" && (await ids()).length === 20);
+  check("friends' servers are Roblox cards too", (await b.locator("#rx-friends.card-list > li.rbx-public-game-server-item .card-item").count()) === 2);
 
   // friends
   const fl = await b.$$eval("#rx-friends .rx-row", (rs) => rs.map((r) => [r.dataset.id, r.querySelector(".rx-fr")?.textContent]));
@@ -166,15 +184,17 @@ try {
   await b.uncheck("#rx-friends-only");
 
   // health + filters (client side)
-  const chipText = async (id) => b.$$eval(`#rx-list .rx-row[data-id="${id}"] .rx-chip`, (cs) => cs.map((c) => c.textContent));
-  check("fps 25 -> Laggy chip + Poor", (await chipText("a01")).join() === "Poor,Laggy,Near empty", (await chipText("a01")).join());
+  const chipText = async (id) => b.$$eval(`#rx-list .rx-row[data-id="${id}"] .card-item .rx-chip:not(.info)`, (cs) => cs.map((c) => c.textContent));
+  const badges = await b.$$eval('#rx-list .rx-row[data-id="a01"] .card-item .rx-chip', (cs) => cs.map((c) => c.textContent));
+  check("a card carries its health, ping and fps badges", badges.join() === "Laggy,120 ms,25 fps", badges.join());
+  check("fps 25 -> Laggy", (await chipText("a01")).join() === "Laggy", (await chipText("a01")).join());
   check("fps 38 + ping 280 -> Laggy", (await chipText("a04")).includes("Laggy"));
   check("ping 300 alone is Poor but not Laggy", (await chipText("a03")).join() === "Poor", (await chipText("a03")).join());
   check("healthy server: Good, no warning", (await chipText("a08")).join() === "Good", (await chipText("a08")).join());
   check("ping 142 with fps 60: OK (amber), not Good", (await chipText("a06")).join() === "OK", (await chipText("a06")).join());
-  check("near-empty chip on a 1-player server, none on a 4+ one", (await chipText("a00")).includes("Near empty") && !(await chipText("a03")).includes("Near empty"), `${await chipText("a00")}`);
   await b.check("#rx-hide-laggy");
-  check("hide laggy removes exactly a01 and a04", (await ids()).length === 18 && !(await ids()).includes("a01") && !(await ids()).includes("a04"));
+  // breaks if filters stop hiding cards: the cards for a01 and a04 must be gone from the grid
+  check("hide laggy removes exactly the a01 and a04 cards", (await ids()).length === 18 && !(await ids()).includes("a01") && !(await ids()).includes("a04"));
   await b.uncheck("#rx-hide-laggy");
   await b.check("#rx-hide-empty");
   check("hide near-empty removes players <= 3 (a00,a01,a02)", (await ids())[0] === "a03" && (await ids()).length === 17);
@@ -184,7 +204,11 @@ try {
   await b.fill("#rx-min", "30"); await b.fill("#rx-max", "10");
   check("min above max: nothing listed and the status says why", (await ids()).length === 0 && /Min is above max/.test(await b.textContent("#rx-servers .rx-msg")));
   await b.fill("#rx-min", ""); await b.fill("#rx-max", "");
+  const fewestOrder = (await ids()).join();
   await b.selectOption("#rx-sort", "ping");
+  // breaks if a sort stops reordering the cards (same order as fewest players)
+  const pingIds = (await ids()).join();
+  check("sort by ping reorders the cards", pingIds !== fewestOrder, `${fewestOrder} -> ${pingIds}`);
   const pingOrder = await b.$$eval("#rx-list .rx-ping", (e) => e.map((x) => parseInt(x.textContent)));
   check("sort by ping, client side", pingOrder.every((p, i) => i === 0 || pingOrder[i - 1] <= p) && pub.length === 1, `reqs=${pub.length}`);
   await b.selectOption("#rx-sort", "health");
@@ -194,8 +218,8 @@ try {
 
   // recent servers: seeded + live
   const rl = await b.$$eval("#rx-recent .rx-line", (ls) => ls.map((l) => ({ id: l.dataset.id, rejoin: l.querySelector("a.rx-go")?.getAttribute("href") ?? null, text: l.textContent })));
-  check("recent: server still in the loaded list gets a Rejoin link with live count", rl.find((l) => l.id === "a09")?.rejoin?.includes("gameInstanceId=a09") && /10 \/ 35 now/.test(rl.find((l) => l.id === "a09").text), JSON.stringify(rl));
-  check("recent: server that is not loaded gets NO rejoin link", rl.find((l) => l.id === "gone-server")?.rejoin === null && /not in the loaded servers/.test(rl.find((l) => l.id === "gone-server").text));
+  check("recent: server still in the loaded list gets a Rejoin link with live count", rl.find((l) => l.id === "a09")?.rejoin?.includes("gameInstanceId=a09") && /10 of 35 people max/.test(rl.find((l) => l.id === "a09").text), JSON.stringify(rl));
+  check("recent: server that is not loaded gets NO rejoin link", rl.find((l) => l.id === "gone-server")?.rejoin === null && /not in the loaded servers/i.test(rl.find((l) => l.id === "gone-server").text));
   check("recent: only account 777's two servers (account 888's a07 is not listed)", rl.length === 2 && !rl.some((l) => l.id === "a07"), JSON.stringify(rl.map((l) => l.id)));
   check("recent: shows how long ago", /Joined 5 min ago/.test(rl.find((l) => l.id === "gone-server").text));
 
@@ -219,7 +243,8 @@ try {
   await b.click("#rx-q-empty"); await b.waitForFunction(() => /25 \/ 35/.test(document.querySelector("#rx-quick .rx-qmsg").textContent), null, { timeout: 5000 }); await b.waitForTimeout(300);
   check("emptiest 25+ is not on page 1: exactly ONE more request (page 2), picks b04 (25)", pub.length === before + 1 && /cursor=p2/.test(pub[pub.length - 1]) && joinedId(lastStart()) === "b04", `${pub[pub.length - 1]} -> ${lastStart()}`);
   const mid = pub.length;
-  check("page 2 is merged into the list: 34 servers, near-full ones carry the Almost full chip", (await ids()).length === 34 && (await chipText("b12")).includes("Almost full") && !(await chipText("b00")).includes("Almost full"), `${(await ids()).length} ${await chipText("b12")}`);
+  const shownOf = async () => Number(/of (\d+) shown/.exec(await b.textContent("#rx-servers .rx-msg"))?.[1] ?? -1);
+  check("page 2 is merged into the list: 34 servers, the first 24 as cards", (await shownOf()) === 34 && (await ids()).length === 24, `${await shownOf()} ${(await ids()).length}`);
   await b.fill("#rx-quick input.rx-num", "40");
   await b.click("#rx-q-empty"); await b.waitForTimeout(600);
   check("emptiest 40+: nobody has that many, says so, no further request (no more pages)", pub.length === mid && /No loaded server has 40\+/.test(await msg()), await msg());
@@ -251,7 +276,7 @@ try {
   check("cooldown ends and the buttons come back", (await b.locator("#rx-quick button:disabled").count()) === 0);
   await b.selectOption("#rx-sort", "fewest"); await b.selectOption("#rx-sort", "most");
   await b.waitForFunction(() => document.querySelectorAll("#rx-list .rx-row").length > 5, null, { timeout: 8000 });
-  check("Most players: the Descending page is fetched once; 30 full servers plus the 3 with room fetched earlier", (await b.locator("#rx-list .rx-row").count()) === 33 && pub.length === beforeRl + 2, `rows=${await b.locator("#rx-list .rx-row").count()} reqs=${pub.length - beforeRl}`);
+  check("Most players: the Descending page is fetched once; 30 full servers plus the 3 with room fetched earlier", (await shownOf()) === 33 && pub.length === beforeRl + 2, `servers=${await shownOf()} reqs=${pub.length - beforeRl}`);
   await b.check("#rx-hide-full");
   check("hide full leaves only the servers with room, fullest first (34, 34, 33)", (await ids()).join() === "o00,o01,o02", (await ids()).join());
   await b.uncheck("#rx-hide-full"); await b.selectOption("#rx-sort", "fewest");
@@ -260,7 +285,7 @@ try {
   const startsBefore = starts.length;
   const rgTip = "Asks Roblox for this server's location; does not launch the game";
   const nBtns = await b.locator("#rx-list .rx-rg-btn").count();
-  check("signed in: every row has a Show region button, none asked yet (zero gamejoin requests so far)", nBtns === 34 && gj.length === 0 && gjHandshakes === 0, `btns=${nBtns} gj=${gj.length}`);
+  check("signed in: every card has a Show region button, none asked yet (zero gamejoin requests so far)", nBtns === 24 && gj.length === 0 && gjHandshakes === 0, `btns=${nBtns} gj=${gj.length}`);
   check("button tooltip says what it does", (await b.getAttribute("#rx-list .rx-row[data-id='a05'] .rx-rg-btn", "title")) === rgTip);
   await b.selectOption("#rx-sort", "ping"); await b.selectOption("#rx-sort", "fewest"); await b.fill("#rx-min", "2"); await b.fill("#rx-min", "");
   check("sorting and filtering ask nothing", gj.length === 0);

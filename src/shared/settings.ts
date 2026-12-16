@@ -91,7 +91,7 @@ export const OPTIONS: Opt[] = [
   { id: "servers.enabled", page: "/games", keywords: "server list browser ping lag region fps join", group: "Games", type: "toggle", default: true,
     label: "Server browser on game pages",
     desc: "Sort by fewest/most players, ping, fps or health, hide full / near-empty / laggy servers, min and max players, one-click join. Loads only when you open the Servers tab. Roblox allows only 3 server lookups per minute, so everything else is sorted and filtered on the servers already loaded." },
-  { id: "servers.quick", parent: "servers.enabled", page: "/games", keywords: "join random smallest emptiest fullest", group: "Games", type: "toggle", default: true,
+  { id: "servers.quick", page: "/games", keywords: "join random smallest emptiest fullest", group: "Games", type: "toggle", default: true,
     label: "Quick join buttons next to Play",
     desc: "Random server, Join smallest, Join emptiest with at least N players, Join fullest with room. Nothing joins by itself: you click, Roxtra picks from the servers it has loaded (one server lookup if it has none yet) and opens Roblox's normal join link." },
   { id: "servers.health", parent: "servers.enabled", page: "/games", group: "Games", type: "toggle", default: true,
