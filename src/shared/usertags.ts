@@ -13,14 +13,13 @@ export const STAFF_GROUP_ID = 1200769;
 /** "Roblox Video Stars": roles Video Star / Admin / Owner, 642 members. */
 export const VIDEO_STAR_GROUP_ID = 4199740;
 
-export type TagKind = "staff" | "star" | "verified" | "plus" | "banned" | "new" | "veteran" | "friend" | "mutual" | "custom";
+export type TagKind = "staff" | "star" | "verified" | "banned" | "new" | "veteran" | "friend" | "mutual" | "custom";
 
 /** One row per built-in tag type: the order here is the order chips are drawn in, and `setting` is the registry id of its toggle. */
 export const TAG_KINDS: { kind: Exclude<TagKind, "custom">; label: string; color: string; setting: string; desc: string }[] = [
   { kind: "staff", label: "Roblox Staff", color: "#d13438", setting: "tags.staff", desc: "Member of Roblox's official staff group" },
   { kind: "star", label: "Video Star", color: "#c98a00", setting: "tags.star", desc: "Member of the Roblox Video Stars group" },
   { kind: "verified", label: "Verified", color: "#0f766e", setting: "tags.verified", desc: "Has Roblox's verified badge" },
-  { kind: "plus", label: "Roblox Plus", color: "#9a4d1c", setting: "tags.plus", desc: "Has a Roblox Plus subscription" },
   { kind: "banned", label: "Banned", color: "#7a1f1f", setting: "tags.banned", desc: "Account is banned" },
   { kind: "new", label: "New account", color: "#1a9e5c", setting: "tags.new", desc: "Account is less than 30 days old" },
   { kind: "veteran", label: "Veteran", color: "#8a6d1d", setting: "tags.veteran", desc: "Account is 10 or more years old" },
@@ -36,7 +35,7 @@ const DAY = 86_400_000;
 /** What is known about one user. `undefined` = not looked up (no tag); `null` role = looked up and not a member. */
 export type Facts = {
   id: number;
-  verified?: boolean; plus?: boolean; banned?: boolean;
+  verified?: boolean; banned?: boolean;
   staffRole?: string | null; starRole?: string | null;
   created?: number;            // ms epoch
   friend?: boolean; mutual?: number;
@@ -63,7 +62,6 @@ export function computeTags(f: Facts, o: { now: number; on?: TagToggles; cats?: 
   if (typeof f.starRole === "string")
     add("star", `Member of the Roblox Video Stars group (role: ${f.starRole}), Roblox's program for video creators.`);
   if (f.verified === true) add("verified", "Has the verified badge Roblox gives to notable accounts.");
-  if (f.plus === true) add("plus", "Has an active Roblox Plus subscription.");
   if (f.banned === true) add("banned", "Roblox has banned this account.");
   const age = accountAgeDays(f.created, o.now);
   if (age !== null && age < NEW_ACCOUNT_DAYS) add("new", `Account created ${Math.floor(age) <= 0 ? "today" : `${Math.floor(age)} day${Math.floor(age) === 1 ? "" : "s"} ago`}.`);
@@ -80,14 +78,14 @@ const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.i
 const posInt = (v: unknown): number | null => (typeof v === "number" && Number.isSafeInteger(v) && v > 0 ? v : null);
 
 /** apis.roblox.com/user-profile-api/v1/user/profiles/get-profiles. Users missing from the reply are NOT in the map (Roblox silently returns [] when a batch is too big). */
-export function parseProfiles(resp: unknown): Map<number, { verified: boolean; plus: boolean }> {
-  const out = new Map<number, { verified: boolean; plus: boolean }>();
+export function parseProfiles(resp: unknown): Map<number, { verified: boolean }> {
+  const out = new Map<number, { verified: boolean }>();
   if (!isObj(resp) || !Array.isArray(resp.profileDetails)) return out;
   for (const p of resp.profileDetails) {
     if (!isObj(p)) continue;
     const id = posInt(p.userId);
     if (id === null || typeof p.isVerified !== "boolean") continue;
-    out.set(id, { verified: p.isVerified, plus: p.hasRobloxSubscription === true });
+    out.set(id, { verified: p.isVerified });
   }
   return out;
 }
@@ -143,7 +141,7 @@ export function parseHeaderRelation(h: unknown): { friend: boolean | null; mutua
 // ── Per-user cache entry (kept for a day in chrome.storage.local, size capped) ────────────────────────────────────
 /** Compact on purpose (stored for thousands of users). a/g/u = when each group of fields was fetched. */
 export type Entry = {
-  a?: number; v?: 0 | 1; p?: 0 | 1;             // get-profiles: verified, plus
+  a?: number; v?: 0 | 1;                     // get-profiles: verified
   g?: number; s?: string; t?: string;            // groups: staff role, star role (absent role = not a member)
   u?: number; c?: number; b?: 0 | 1;             // users api / insights: created, banned
 };
@@ -156,7 +154,7 @@ export const fresh = (stamp: number | undefined, now: number, ttl = TTL_MS) => t
 export function factsFromEntry(id: number, e: Entry | undefined, now: number, ttl = TTL_MS): Facts {
   const f: Facts = { id };
   if (!e) return f;
-  if (fresh(e.a, now, ttl)) { f.verified = e.v === 1; f.plus = e.p === 1; }
+  if (fresh(e.a, now, ttl)) { f.verified = e.v === 1; }
   if (fresh(e.g, now, ttl)) { f.staffRole = e.s ?? null; f.starRole = e.t ?? null; }
   if (fresh(e.u, now, ttl)) { if (typeof e.c === "number") f.created = e.c; if (e.b !== undefined) f.banned = e.b === 1; }
   return f;

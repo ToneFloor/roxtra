@@ -2,7 +2,7 @@
 //   - "Joined" and "Friends for" are pills in Roblox's stats row (next to Friends / Followers / Following);
 //   - last online, mutual friends, verified age, most-played-together game, creator stats and the private note are sections
 //     at the end of Roblox's About dialog, the one the "more" button under the bio opens.
-// Efficiency: the pills cost two cached requests; everything else is requested only once that dialog is opened.
+// Efficiency: the pills cost three cached requests (joined, friends since, Rolimons value via the background worker); everything else is requested only once that dialog is opened.
 // Notes never leave chrome.storage.local.
 // Adapted from RoValra (GPL-3.0) content/features/profile/friends/friendsSince.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Adapted from RoValra (GPL-3.0) content/features/profile/friends/mutualFriends.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
@@ -13,6 +13,8 @@ import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
 import { getUser, rbx } from "../shared/api";
 import { viewerId } from "../shared/session";
+import { rolimonsPlayerLink } from "../shared/rolimons";
+import { getRolimonsPlayer } from "../shared/rolimonsClient";
 import { readMine, writeMine } from "../shared/userData";
 import { formatLastOnline, presenceMap, statusLine } from "../shared/home";
 import {
@@ -129,8 +131,9 @@ async function statPills(s: Settings, friend: boolean) {
     const row = document.querySelector(ROW_LINK)?.parentElement;
     if (row && pills.some((p) => p.parentElement !== row)) row.append(...pills);
   };
-  const add = (key: string, text: string, title: string) => {
-    pills.push(h("span", { class: `${PILL} rx-stat`, "data-rx": key, title }, h("span", { class: "padding-y-xsmall text-no-wrap text-truncate-end" }, text)));
+  const add = (key: string, text: string, title: string, href?: string) => {
+    const inner = h("span", { class: "padding-y-xsmall text-no-wrap text-truncate-end" }, text);
+    pills.push(href ? h("a", { class: `${PILL} rx-stat`, "data-rx": key, title, href, target: "_blank", rel: "noopener noreferrer" }, inner) : h("span", { class: `${PILL} rx-stat`, "data-rx": key, title }, inner));
     pills.sort((a, b) => Number(b.dataset.rx === "joined") - Number(a.dataset.rx === "joined")); // same order whichever answer lands first
     place();
   };
@@ -144,6 +147,12 @@ async function statPills(s: Settings, friend: boolean) {
     if (!Number.isFinite(ms)) return;
     add("joined", `Joined ${new Date(ms).toLocaleDateString(undefined, { year: "numeric", month: "short" })}`, `${fmtDate(ms)} (${spanLabel(ms, Date.now()) || "today"})`);
   }).catch(() => {});
+  // Rolimons value (one cached request per profile view, hidden when Rolimons has nothing) and a link to their graph
+  if (s["profile.rolimons"]) void getRolimonsPlayer(uid).then((p) => {
+    if (!p) return;
+    const n = (v: number) => v.toLocaleString();
+    add("rolimons", `Rolimons value ${n(p.value || p.rap)}${p.value && p.rap ? ` · RAP ${n(p.rap)}` : ""}`, `Rolimons: value ${n(p.value)}, RAP ${n(p.rap)}. Opens their Rolimons page with the graph.`, rolimonsPlayerLink(uid));
+  });
   if (s["profileExtras.friends"] && friend) void friendInfo().then(({ friendsSince: ms }) => {
     if (!ms) return;
     const span = spanLabel(ms, Date.now());

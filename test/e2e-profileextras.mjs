@@ -16,6 +16,15 @@ const setSettings = (patch) => sw.evaluate(async (p) => { const g = await chrome
 const getNotes = (who = 10) => sw.evaluate(async (k) => (await chrome.storage.local.get(k))[k] ?? null, `roxtra.profile.notes@${who}`);
 
 const DAY = 86_400_000, now = Date.now();
+// Rolimons player lookup: the background worker asks api.rolimons.com; answered here from a recorded response (fixtures/rolimons-player.json).
+const rolPlayer = JSON.parse(fs.readFileSync("test/fixtures/rolimons-player.json", "utf8"));
+const rol = { calls: [], mode: "ok" };
+await ctx.route("https://api.rolimons.com/**", (r) => {
+  rol.calls.push(new URL(r.request().url()).pathname);
+  const h = { "access-control-allow-origin": "*", "content-type": "application/json" };
+  if (rol.mode === "fail") return r.fulfill({ status: 500, headers: h, body: "{}" });
+  r.fulfill({ status: 200, headers: h, body: JSON.stringify(rol.mode === "private" ? { ...rolPlayer, privacy_enabled: true, value: 0, rap: 0 } : rolPlayer) });
+});
 const insightsResp = { userInsights: [{ targetUser: "42", profileInsights: [
   { insightCase: 1, mutualFriendInsight: { mutualFriends: { 7: { username: "amy", displayName: "Amy A" }, 8: { username: "bo" } } } },
   { insightCase: 4, friendshipAgeInsight: { friendsSinceDateTime: { seconds: Math.floor((now - 400 * DAY) / 1000) } } },
@@ -26,6 +35,7 @@ let authed = 10; const calls = { insights: 0, userGames: 0, universes: 0, groups
 const state = { csrfSeen: 0 };
 
 try {
+  await setSettings({ "profile.rolimons": false }); // its pill has its own section below; the pill counts in the sections before it are Joined / Friends only
   const page = await ctx.newPage(); const errs = [];
   page.on("pageerror", (e) => errs.push(e.message));
   const json = (route, body, status = 200, h = {}) => route.fulfill({ status, headers: { ...cors, ...h }, body: JSON.stringify(body) });
@@ -108,6 +118,26 @@ try {
     await load(); await about(); await slot("creator");
     check(`${who}: only Joined and creator stats, no insights call`, (await pills()).length === 1 && !(await visible("note")) && !(await visible("mutual")) && !(await visible("online")) && calls.insights === before, JSON.stringify(await pills()));
   }
+
+  // 5b. Rolimons pill: one cached request per player, a link to their Rolimons page, hidden when there is nothing to show
+  authed = 10;
+  await setSettings({ "profile.rolimons": true, "profileExtras.extras": false, "profileExtras.friends": false, "profile.wearing": false, "profile.inventory": false, "tags.profile": false });
+  const go = (id) => page.goto(`https://www.roblox.com/users/${id}/profile`, { waitUntil: "domcontentloaded" });
+  await go(42); await page.waitForSelector('.rx-stat[data-rx="rolimons"]', { timeout: 10000 });
+  const rp = await page.$eval('.rx-stat[data-rx="rolimons"]', (e) => ({ t: e.textContent, href: e.getAttribute("href"), tag: e.tagName, last: e === e.parentElement.lastElementChild, title: e.title }));
+  check("Rolimons pill: value and RAP, a link to their Rolimons page", rp.t === "Rolimons value 1,356,466,797 · RAP 432,413,636" && rp.href === "https://www.rolimons.com/player/42" && rp.tag === "A" && /graph/.test(rp.title), JSON.stringify(rp));
+  check("it sits in Roblox's stats row, in the same pill style", await page.$eval('.rx-stat[data-rx="rolimons"]', (e) => e.parentElement.contains(document.querySelector(".user-profile-header a.radius-circle")) && e.className.includes("radius-circle")));
+  check("one request for the profile view", rol.calls.length === 1 && rol.calls[0] === "/players/v1/playerinfo/42", rol.calls.join());
+  await page.locator(".user-profile-header").screenshot({ path: path.join(OUT, "profile-rolimons.png") });
+  await go(42); await page.waitForSelector('.rx-stat[data-rx="rolimons"]', { timeout: 10000 });
+  check("opening the profile again uses the cached answer: no second request", rol.calls.length === 1, rol.calls.join());
+  rol.mode = "private"; await go(43); await page.waitForTimeout(1200);
+  check("private inventory / no value: no pill", rol.calls.length === 2 && !(await page.$(".rx-stat")), rol.calls.join());
+  rol.mode = "fail"; await go(44); await page.waitForTimeout(1200);
+  check("Rolimons fails: no pill, nothing else breaks", rol.calls.length === 3 && !(await page.$(".rx-stat")) && errs.length === 0, rol.calls.join());
+  await setSettings({ "profile.rolimons": false }); rol.mode = "ok"; const r0 = rol.calls.length; await go(45); await page.waitForTimeout(1200);
+  check("setting off: no pill, no request", rol.calls.length === r0 && !(await page.$(".rx-stat")));
+  await setSettings({ "profileExtras.extras": true, "profileExtras.friends": true, "profile.wearing": true, "profile.inventory": true, "tags.profile": true });
 
   // 6. settings off
   authed = 10; await setSettings({ "profileExtras.creator": false, "profileExtras.notes": false, "profileExtras.friends": false });

@@ -35,7 +35,7 @@ const slot = (c: Cache, id: number): Entry => (c[id] ??= {});
 export const factsOf = (cache: Cache, id: number, now = Date.now()): Facts => factsFromEntry(id, cache[id], now);
 
 export type Want = {
-  profile?: boolean;                        // verified + Plus (one batched request per 100 users)
+  profile?: boolean;                        // verified (one batched request per 100 users)
   groups?: boolean;                         // staff + Video Star
   account?: "single" | "insights" | false;  // created + banned: users/{id} (one user) or logged-in insights (batched)
 };
@@ -53,10 +53,10 @@ export async function resolveFacts(ids: number[], want: Want, onStage?: (stage: 
     for (const part of chunk(need, PROFILE_BATCH)) {
       try {
         const r = await rbx<unknown>("https://apis.roblox.com/user-profile-api/v1/user/profiles/get-profiles", {
-          method: "POST", ttl: 60_000, body: { userIds: part, fields: ["isVerified", "hasRobloxSubscription"] },
+          method: "POST", ttl: 60_000, body: { userIds: part, fields: ["isVerified"] },
         });
         const got = parseProfiles(r);
-        for (const [id, p] of got) Object.assign(slot(cache, id), { a: now, v: p.verified ? 1 : 0, p: p.plus ? 1 : 0 });
+        for (const [id, p] of got) Object.assign(slot(cache, id), { a: now, v: p.verified ? 1 : 0 });
         if (!got.size) info.failed.push("profile");
       } catch { info.failed.push("profile"); }
       scheduleSave(); onStage?.("profile");

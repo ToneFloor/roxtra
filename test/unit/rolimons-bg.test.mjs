@@ -92,4 +92,24 @@ globalThis.fetch = fake; // the listener uses the global fetch
 assert.equal(listener({ type: "rx-rolimons", ids: [1] }, { id: "me" }, (x) => reply.push(x)), true);
 await new Promise((x) => setTimeout(x, 50));
 assert.equal(reply[0]?.ok, true);
+// 11. one player (profile pill): cached 10 min incl. misses, no cookies, a 429 pauses everything, bad ids never reach the network
+{
+  const { rolimonsPlayer } = globalThis.__rxRolimons;
+  const player = { success: true, name: "x", value: 500, rap: 300, privacy_enabled: false, terminated: false };
+  const runP = (id, now) => rolimonsPlayer(id, { fetch: fake, now });
+  wipe(); behave = () => res(200, player);
+  assert.deepEqual(await runP(42, T), { value: 500, rap: 300 });
+  assert.equal(calls.length, 1); assert.match(calls[0].url, /\/players\/v1\/playerinfo\/42$/); assert.equal(calls[0].cred, "omit");
+  assert.deepEqual(await runP(42, T + 5 * M), { value: 500, rap: 300 }); assert.equal(calls.length, 1, "within 10 minutes: cached");
+  await runP(42, T + 11 * M); assert.equal(calls.length, 2, "after 10 minutes: asks again");
+  assert.equal(await runP("x", T), null); assert.equal(await runP(-1, T), null); assert.equal(calls.length, 2, "bad ids: no request");
+  wipe(); behave = () => res(200, { ...player, privacy_enabled: true });
+  assert.equal(await runP(7, T), null); assert.equal(await runP(7, T + M), null); assert.equal(calls.length, 1, "a miss is cached too");
+  wipe(); behave = () => res(500, {});
+  assert.equal(await runP(8, T), null); assert.equal(calls.length, 1);
+  wipe(); behave = () => res(429, {}, { "retry-after": "60" });
+  assert.equal(await runP(9, T), null); assert.equal(await runP(10, T + 20 * M), null); assert.equal(calls.length, 1, "429: nothing for 30 minutes, for every player and the item table");
+  behave = () => res(200, player); assert.deepEqual(await runP(10, T + 31 * M), { value: 500, rap: 300 });
+  assert.equal(calls.length, 2);
+}
 console.log("rolimons-bg.test ok");

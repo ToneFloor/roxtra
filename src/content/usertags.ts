@@ -22,7 +22,7 @@ const FC_PROFILE_CSS = `
 #rx-tags .rx-fc-ptin{box-sizing:border-box;height:calc(1em + 8px);width:150px;margin:0;padding:0 9px;border-radius:99px;border:1px solid var(--rx-line-strong);background:var(--rx-surface-0);color:var(--rx-text-strong);font:400 12px var(--rx-font)}`;
 
 const uid = Number(/\/users\/(\d+)\//.exec(location.pathname)?.[1] ?? 0);
-const KINDS: TagKind[] = ["staff", "star", "verified", "plus", "banned", "new", "veteran", "friend", "mutual", "custom"];
+const KINDS: TagKind[] = ["staff", "star", "verified", "banned", "new", "veteran", "friend", "mutual", "custom"];
 
 async function main() {
   const s = await loadSettings();
@@ -39,7 +39,7 @@ async function main() {
   anchor.after(row);
 
   const want: Want = {
-    profile: !!(on.verified || on.plus),
+    profile: !!on.verified,
     groups: !!(on.staff || on.star),
     account: on.new || on.veteran || on.banned ? "single" : false,
   };

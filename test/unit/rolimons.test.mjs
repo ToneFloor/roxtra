@@ -119,4 +119,15 @@ assert.equal(risk.level, "Insane Risk");
 risk = k.assessTrade(trade([a(5, 500)], [a(6, 100), a(9, 9900)]), 10, new Map([[6, flat.get(6)], [9, { ...flat.get(6) }]]), { projected: (id) => id === 6 });
 assert.equal(risk.level, "No Risk", "R$ 100 of R$ 10,000 barely moves the score (0.01)");
 assert.match(risk.reasons[0], /Item 6 is flagged as projected/, "but it is still listed");
+// ── one player (recorded response in test/fixtures/rolimons-player.json) ──
+import fs from "node:fs";
+const rec = JSON.parse(fs.readFileSync("test/fixtures/rolimons-player.json", "utf8"));
+assert.deepEqual(r.parseRolimonsPlayer(rec), { value: 1356466797, rap: 432413636 });
+assert.equal(r.parseRolimonsPlayer({ ...rec, privacy_enabled: true }), null, "private inventory: nothing to show");
+assert.equal(r.parseRolimonsPlayer({ ...rec, terminated: true }), null);
+assert.equal(r.parseRolimonsPlayer({ ...rec, success: false }), null);
+assert.equal(r.parseRolimonsPlayer({ ...rec, value: 0, rap: 0 }), null, "no limiteds: hidden");
+assert.deepEqual(r.parseRolimonsPlayer({ success: true, value: "5", rap: 7 }), { value: 0, rap: 7 }, "a string value is not trusted");
+assert.equal(r.parseRolimonsPlayer(null), null);
+assert.equal(r.rolimonsPlayerLink(42), "https://www.rolimons.com/player/42");
 console.log("rolimons.test ok");

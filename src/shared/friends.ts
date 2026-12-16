@@ -60,10 +60,10 @@ export function filterRequests(list: FriendRequest[], f: RequestFilter): FriendR
 }
 
 // ── Categories by tag (Verified, Staff, Video Star, ... and the user's own categories) ───────────────────────────
-// A TagIndex maps user id -> tag keys ("staff", "star", "verified", "plus", "new", "cat:<id>", ...); see shared/usertags.ts.
+// A TagIndex maps user id -> tag keys ("staff", "star", "verified", "new", "cat:<id>", ...); see shared/usertags.ts.
 export type TagIndex = Map<number, string[]>;
-/** Order people are surfaced in: staff, then Video Stars, then verified, then Plus; everyone else after. */
-export const PRIORITY_KEYS = ["staff", "star", "verified", "plus"];
+/** Order people are surfaced in: staff, then Video Stars, then verified; everyone else after. */
+export const PRIORITY_KEYS = ["staff", "star", "verified"];
 
 /** 0 = most notable. Banned accounts are pushed after everyone else so they never lead the list. */
 export function priorityRank(keys: readonly string[] | undefined): number {

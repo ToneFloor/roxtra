@@ -47,7 +47,7 @@ const CSS = `
 ${REVEAL_CSS}
 `;
 
-const KINDS: TagKind[] = ["staff", "star", "verified", "plus", "banned", "new", "veteran", "friend", "mutual", "custom"];
+const KINDS: TagKind[] = ["staff", "star", "verified", "banned", "new", "veteran", "friend", "mutual", "custom"];
 const nz = <T,>(...a: (T | null)[]): T[] => a.filter((x): x is T => x !== null);
 const onRequestsTab = () => location.hash.includes("friend-requests");
 const onOwnFriendsPage = () => /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?users\/friends(?:\/|$)/i.test(location.pathname);
@@ -152,7 +152,7 @@ async function main() {
 
 function startPanel(s: Record<string, unknown>) {
   const on: TagToggles = Object.fromEntries(KINDS.map((k) => [k, s[`tags.${k}`] !== false]));
-  const want: Want = { profile: !!(on.verified || on.plus), groups: !!(on.staff || on.star), account: on.new || on.veteran ? "insights" : false };
+  const want: Want = { profile: !!on.verified, groups: !!(on.staff || on.star), account: on.new || on.veteran ? "insights" : false };
   const needsLookup = want.profile || want.groups || want.account;
   injectStyle("roxtra-tags", TAG_CSS);
 

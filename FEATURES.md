@@ -12,7 +12,8 @@ Status key: ✅ built and passing its tests (most also checked on the real site)
 - ✅ Friends row layout: one row, two rows, or all rows
 - ✅ Game bookmarks, recently viewed items and recent servers
 - ✅ Hide ads (also the Marketplace ads in the notifications tray) and Premium, verification, phone-number and desktop-app banners; stop game-page videos from playing by themselves
-- ✅ "Games you develop"; a playtime strip from your tracked hours
+- ✅ A playtime strip from your tracked hours
+- ✅ Home order: friends, Continue and Favorites first, Roblox's Event banner hidden (CSS only)
 - ✅ Player counts on Home game tiles that show none; a friend's game name opens that game's page (tested with stand-in pages; needs a check on the real Home page)
 
 ## Friends
@@ -25,9 +26,10 @@ Status key: ✅ built and passing its tests (most also checked on the real site)
 - ✅ Organise friends: pins, Best friends, your own categories, titles and filters
 
 ## Profiles
-- ✅ Tags: Verified, Roblox Staff, Video Star, Veteran, New account, Banned, Friend, Roblox Plus, mutual friends, plus your own coloured tags
+- ✅ Tags: Verified, Roblox Staff, Video Star, Veteran, New account, Banned, Friend, mutual friends, plus your own coloured tags
 - ✅ Banned profiles show their public details, avatar and 3D view
-- ✅ Compact Currently Wearing on profiles (tabs, prices, total cost)
+- ✅ Compact Currently Wearing on profiles (category tabs, one scrolling row with arrows, prices, total cost); Friends above Communities; Communities arrow centred on the thumbnails
+- ✅ Rolimons value (and RAP) pill on profiles, linking to the player's Rolimons page
 - ✅ Outfits on profiles; joined date, age band and most-played-together game
 - ✅ Social links (Discord, YouTube, Twitch and more) shown on profiles
 - ✅ Private notes on any user; hover preview on players

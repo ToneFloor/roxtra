@@ -31,7 +31,7 @@ const reqs = [
 ].map((r) => ({ id: r.id, name: r.name, displayName: r.name, hasVerifiedBadge: !!r.verified, isBanned: !!r.banned, mutualFriendsList: r.mutual, friendRequest: { sentAt: r.sentAt } }));
 const created = (id) => (id === 305 ? now - 3 * DAY : id === 301 ? now - 12 * 365.25 * DAY : now - 3 * 365.25 * DAY);
 const log = { profile: [], roles: [], staffPages: 0, starPages: 0, insights: 0, csrfBounce: 0 };
-const verifiedOf = (id) => id % 10 === 0, plusOf = (id) => id === 304;
+const verifiedOf = (id) => id % 10 === 0;
 let failProfiles = false;
 
 try {
@@ -47,7 +47,7 @@ try {
     const ids = JSON.parse(r.request().postData()).userIds; log.profile.push(ids);
     // Real Roblox answers 200 + [] when a batch is too big: mimic that, so oversized batches would show up as missing tags
     if (failProfiles || ids.length > 200) return json(r, { profileDetails: [], errors: [] });
-    json(r, { profileDetails: ids.map((id) => ({ userId: id, names: { combinedName: "x" }, isVerified: verifiedOf(id), hasRobloxSubscription: plusOf(id) })), errors: [] });
+    json(r, { profileDetails: ids.map((id) => ({ userId: id, names: { combinedName: "x" }, isVerified: verifiedOf(id) })), errors: [] });
   });
   await page.route(/groups\.roblox\.com\/v[12]\/users\/(\d+)\/groups\/roles/, (r) => {
     const id = Number(/users\/(\d+)\//.exec(r.request().url())[1]); log.roles.push(id);
@@ -97,7 +97,6 @@ try {
   await page.waitForTimeout(500);
   check("staff chip on 303 (per-user group lookup, 6 users < roster break-even)", (await rowChips('.rx-req:has([data-id="303"])')).includes("staff"), (await rowChips('.rx-req:has([data-id="303"])')).join());
   check("Video Star chip on 304", (await rowChips('.rx-req:has([data-id="304"])')).includes("star"));
-  check("Plus chip on 304", (await rowChips('.rx-req:has([data-id="304"])')).includes("plus"));
   check("verified chip on 302 (from the request itself)", (await rowChips('.rx-req:has([data-id="302"])')).includes("verified"));
   check("banned chip on 306", (await rowChips('.rx-req:has([data-id="306"])')).includes("banned"));
   check("New account chip on 305 (insights, CSRF handshake)", (await rowChips('.rx-req:has([data-id="305"])')).includes("new") && log.csrfBounce === 1, `bounce=${log.csrfBounce} chips=${(await rowChips('.rx-req:has([data-id="305"])')).join()}`);
@@ -137,8 +136,8 @@ try {
   // 6. oversized-batch guard: reload with a cold cache and a 'silent empty' Roblox: nothing tagged, no false tags, message shown
   await cleanAll(); reset(); failProfiles = true;
   await open(); await page.waitForSelector("#rx-friends .rx-req"); await page.waitForTimeout(1500);
-  const none = await page.$$eval("#rx-friends .rx-req .rx-utag[data-tag='plus']", (e) => e.length);
-  check("silent-empty reply from Roblox: no Plus chips invented", none === 0);
+  const none = await page.$$eval("#rx-friends .rx-req .rx-utag[data-tag='verified']", (e) => e.length);
+  check("silent-empty reply from Roblox: no verified chips invented", none === 0);
   check("...and the user is told some lookups failed", /failed/i.test(await page.textContent("#rx-friends .rx-note")), await page.textContent("#rx-friends .rx-note"));
   failProfiles = false;
 

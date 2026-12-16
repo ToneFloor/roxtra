@@ -6,8 +6,8 @@
 //  - any failure serves the stored copy; a 429 or 403 pauses all fetching for 30 minutes.
 // MV3 workers sleep, so everything lives in chrome.storage.local: a small meta record and the table itself.
 import {
-  ROLIMONS_URL, classifyRolStatus, emptyRolMeta, isRolimonsTable, planRolFetch, rolMetaAfter,
-  type RolMeta, type RolOutcome,
+  ROLIMONS_BACKOFF_MS, ROLIMONS_PLAYER_URL, ROLIMONS_TTL_MS, ROLIMONS_URL, classifyRolStatus, emptyRolMeta, isRolimonsTable, parseRolimonsPlayer, planRolFetch, rolMetaAfter,
+  type RolimonsPlayer, type RolMeta, type RolOutcome,
 } from "../shared/rolimons";
 
 const K_META = "rx.rol.meta";
@@ -65,9 +65,36 @@ export async function rolimonsRows(ids: unknown, deps: RolDeps = {}): Promise<Ro
   return { ok: true, rows, fetchedAt: meta.fetchedAt, stale: meta.failed };
 }
 
+// One player's value for the profile pill: one request per player per 10 minutes (misses and failures count too), none while the shared back-off runs.
+const K_PLAYERS = "rx.rol.players";
+type Seen = Record<string, { at: number; p: RolimonsPlayer | null }>;
+export async function rolimonsPlayer(id: unknown, deps: RolDeps = {}): Promise<RolimonsPlayer | null> {
+  if (!Number.isInteger(id) || (id as number) <= 0) return null;
+  const now = deps.now ?? Date.now(), key = String(id);
+  const seen = ((await chrome.storage.local.get(K_PLAYERS))[K_PLAYERS] ?? {}) as Seen;
+  const hit = seen[key];
+  if (hit && now - hit.at >= 0 && now - hit.at < ROLIMONS_TTL_MS) return hit.p;
+  const meta = await readMeta();
+  if (now < meta.backoffUntil) return null;
+  let p: RolimonsPlayer | null = null;
+  try {
+    const res = await (deps.fetch ?? fetch)(ROLIMONS_PLAYER_URL + id, { credentials: "omit" });
+    const o = classifyRolStatus(res.status, null, Number(res.headers.get("retry-after")) || 0);
+    if (o.kind === "blocked") { await writeMeta({ ...meta, backoffUntil: now + Math.max(ROLIMONS_BACKOFF_MS, (o.retryAfterSec ?? 0) * 1000) }); return null; }
+    if (o.kind === "ok") p = parseRolimonsPlayer(await res.json());
+  } catch { /* no data: the pill stays hidden */ }
+  const kept = Object.entries(seen).sort((a, b) => b[1].at - a[1].at).slice(0, 29);
+  await chrome.storage.local.set({ [K_PLAYERS]: { ...Object.fromEntries(kept), [key]: { at: now, p } } });
+  return p;
+}
+
 chrome.runtime.onMessage.addListener((msg, sender, respond) => {
+  if (msg?.type === "rx-rolimons-player" && sender.id === chrome.runtime.id) {
+    rolimonsPlayer(msg.id).then((p) => respond({ ok: true, player: p }), () => respond({ ok: false }));
+    return true;
+  }
   if (msg?.type !== "rx-rolimons" || sender.id !== chrome.runtime.id) return;
   rolimonsRows(msg.ids).then(respond, () => respond({ ok: false }));
   return true; // async response
 });
-(globalThis as { __rxRolimons?: unknown }).__rxRolimons = { rolimonsRows, reset: () => { mem = null; inflight = null; } };
+(globalThis as { __rxRolimons?: unknown }).__rxRolimons = { rolimonsRows, rolimonsPlayer, reset: () => { mem = null; inflight = null; } };

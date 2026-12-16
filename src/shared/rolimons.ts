@@ -132,3 +132,16 @@ export function rolMetaAfter(m: RolMeta, now: number, o: RolOutcome): RolMeta {
     default: return { ...m, lastAttempt: now, failed: true };
   }
 }
+
+// ── One player (profile pill) ────────────────────────────────────────────────
+// GET https://api.rolimons.com/players/v1/playerinfo/<userId> -> { success, name, value, rap, rank, privacy_enabled, terminated, ... } (recorded in test/fixtures/rolimons-player.json)
+export const ROLIMONS_PLAYER_URL = "https://api.rolimons.com/players/v1/playerinfo/";
+export const rolimonsPlayerLink = (userId: number) => `https://www.rolimons.com/player/${userId}`;
+export type RolimonsPlayer = { value: number; rap: number };
+/** null = nothing worth showing: failed, private inventory, terminated, or no limiteds at all. */
+export function parseRolimonsPlayer(json: unknown): RolimonsPlayer | null {
+  const j = json as { success?: unknown; value?: unknown; rap?: unknown; privacy_enabled?: unknown; terminated?: unknown } | null;
+  if (!j || j.success !== true || j.privacy_enabled === true || j.terminated === true) return null;
+  const value = pos(j.value), rap = pos(j.rap);
+  return value > 0 || rap > 0 ? { value, rap } : null;
+}

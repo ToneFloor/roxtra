@@ -12,9 +12,9 @@ assert.equal(m.STAFF_GROUP_ID, 1200769); assert.equal(m.VIDEO_STAR_GROUP_ID, 419
 
 // ── computeTags ──
 assert.deepEqual(tags({}), [], "nothing known = no tags (unknown is not 'false')");
-assert.deepEqual(kinds(tags({ verified: true, plus: true, staffRole: "Team Member", starRole: "Video Star", banned: true })),
-  ["staff", "star", "verified", "plus", "banned"], "fixed display order");
-assert.deepEqual(kinds(tags({ verified: false, plus: false, staffRole: null, starRole: null, banned: false })), [], "known-false gives no tag");
+assert.deepEqual(kinds(tags({ verified: true, staffRole: "Team Member", starRole: "Video Star", banned: true })),
+  ["staff", "star", "verified", "banned"], "fixed display order");
+assert.deepEqual(kinds(tags({ verified: false, staffRole: null, starRole: null, banned: false })), [], "known-false gives no tag");
 assert.match(tags({ staffRole: "Intern" })[0].tooltip, /Intern/, "tooltip names the role");
 assert.match(tags({ staffRole: "Intern" })[0].tooltip, /not proof/i, "staff tooltip does not overclaim");
 assert.equal(tags({ staffRole: "" })[0]?.kind, "staff", "empty role name is still a member (only null/undefined means no)");
@@ -35,20 +35,20 @@ assert.equal(tags({ mutual: 3 })[0].label, "3 mutual"); assert.deepEqual(kinds(t
 assert.match(tags({ mutual: 1 })[0].tooltip, /1 friend\./); assert.match(tags({ mutual: 2 })[0].tooltip, /2 friends\./);
 assert.deepEqual(kinds(tags({ friend: true })), ["friend"]); assert.deepEqual(kinds(tags({ friend: false })), []);
 // toggles
-assert.deepEqual(kinds(tags({ verified: true, plus: true }, { on: { verified: false } })), ["plus"], "toggle off removes only that tag");
+assert.deepEqual(kinds(tags({ verified: true, banned: true }, { on: { verified: false } })), ["banned"], "toggle off removes only that tag");
 assert.deepEqual(kinds(tags({ verified: true }, { on: {} })), ["verified"], "missing toggle = on");
 assert.deepEqual(kinds(tags({ staffRole: "Core" }, { on: { staff: false } })), []);
 
 // ── parseProfiles ──
 const prof = m.parseProfiles({ profileDetails: [
-  { userId: 1, isVerified: true, hasRobloxSubscription: false },
-  { userId: 156, isVerified: true, hasRobloxSubscription: true },
-  { userId: 26542, isVerified: false },                      // flag missing -> plus false
+  { userId: 1, isVerified: true },
+  { userId: 156, isVerified: true },
+  { userId: 26542, isVerified: false },                      // flag missing -> skipped
   { userId: "9", isVerified: true },                          // bad id type
   { userId: 7 },                                              // no verified info: unknown, not false
   null, "x"] });
 assert.deepEqual([...prof.keys()], [1, 156, 26542]);
-assert.deepEqual(prof.get(156), { verified: true, plus: true }); assert.deepEqual(prof.get(26542), { verified: false, plus: false });
+assert.deepEqual(prof.get(156), { verified: true }); assert.deepEqual(prof.get(26542), { verified: false });
 assert.equal(m.parseProfiles({ profileDetails: [] }).size, 0, "Roblox's silent empty answer for oversized batches = nothing known");
 assert.equal(m.parseProfiles(null).size, 0); assert.equal(m.parseProfiles({ profileDetails: 5 }).size, 0);
 assert.equal(m.PROFILE_BATCH <= 200, true, "batch must stay under Roblox's real limit (200; above it the reply is silently empty)");
@@ -90,7 +90,7 @@ const H = 3_600_000;
 assert.equal(m.fresh(NOW - 23 * H, NOW), true); assert.equal(m.fresh(NOW - 24 * H, NOW), false, "a day is the limit"); assert.equal(m.fresh(undefined, NOW), false);
 assert.equal(m.fresh(NOW + 10 * 60_000, NOW), false, "a stamp from the future (clock change) is not trusted");
 const e = { a: NOW - H, v: 1, p: 0, g: NOW - H, s: "Intern", u: NOW - H, c: NOW - 3 * DAY, b: 0 };
-assert.deepEqual(m.factsFromEntry(7, e, NOW), { id: 7, verified: true, plus: false, staffRole: "Intern", starRole: null, created: NOW - 3 * DAY, banned: false });
+assert.deepEqual(m.factsFromEntry(7, e, NOW), { id: 7, verified: true, staffRole: "Intern", starRole: null, created: NOW - 3 * DAY, banned: false });
 assert.deepEqual(m.factsFromEntry(7, { ...e, a: NOW - 25 * H }, NOW).verified, undefined, "expired profile fields become unknown again");
 assert.equal("staffRole" in m.factsFromEntry(7, { a: NOW - H, v: 0, p: 0 }, NOW), false, "groups never fetched = staff unknown");
 assert.deepEqual(m.factsFromEntry(7, undefined, NOW), { id: 7 });

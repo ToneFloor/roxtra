@@ -1,4 +1,4 @@
-// The profile page's layout: section order, Currently Wearing (tabs, two rows, prices, cost) and the collapsed Inventory.
+// The profile page's layout: section order (Friends before Communities), arrow centring, Currently Wearing (tabs, one scrolling row, prices, cost) and the collapsed Inventory.
 // Stand-in page (fixtures/profile.mjs), every Roblox API stubbed. Outfits: e2e-outfits.mjs. Pills and About dialog: e2e-profileextras.mjs.
 import { chromium } from "playwright";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
@@ -39,22 +39,29 @@ try {
   for (let i = 0; i < 50 && !ctx.pages().some((p) => p.url().startsWith("chrome-extension:")); i++) await new Promise((r) => setTimeout(r, 100));
   const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message));
   const open = async (ready = "#rx-wear") => { inv.length = 0; await page.goto("about:blank"); await page.goto("https://www.roblox.com/users/42/profile", { waitUntil: "domcontentloaded" }); await page.waitForSelector(ready, { timeout: 15000 }); };
-  const shown = () => page.$$eval("#rx-wear .item-card", (cs) => cs.filter((c) => !c.hidden).length);
+  const shown = () => page.$$eval("#rx-wear .item-card", (cs) => cs.length);
 
   // Currently Wearing
   await open(); await page.waitForSelector("#rx-pinv"); await page.waitForSelector("#rx-wear .rx-wr-cost", { timeout: 10000 });
+  await page.waitForTimeout(500); await page.screenshot({ path: path.join(OUT, "profile-top.png"), fullPage: true });
   const order = await page.$$eval(".profile-content>*", (es) => es.map((e) => [e.id || e.className, e.getBoundingClientRect().top]).sort((a, b) => a[1] - b[1]).map((e) => e[0].replace("profile-", "")));
-  check("section order", order.join() === "currently-wearing,communities,favorite-experiences,carousel,rx-pinv", order.join());
+  check("section order", order.join() === "currently-wearing,react-friends-carousel-container,communities,favorite-experiences,carousel,rx-pinv", order.join());
   check("Roblox's own carousel is hidden, not removed", await page.$eval(".profile-currently-wearing>.profile-carousel", (e) => getComputedStyle(e).display === "none"));
   const tabs = await page.$$eval("#rx-wear .rx-cats button", (bs) => bs.map((b) => b.textContent));
   check("tabs: only categories in use, layered clothes under Clothing", tabs.join() === "All,Accessories,Clothing,Body", tabs.join());
-  const cols = await page.$eval("#rx-wear .rx-wr-grid", (g) => getComputedStyle(g).gridTemplateColumns.split(" ").length);
-  check("two rows at most", await shown() === cols * 2 && cols * 2 < 20, `${await shown()} / ${cols}`);
-  await page.click("#rx-wear .rx-wr-all"); check("Show all shows every item", await shown() === 20);
-  await page.click("#rx-wear .rx-wr-all"); check("Show less folds back to two rows", await shown() === cols * 2);
+  const vis = (sel) => page.$eval(sel, (e) => !e.hidden && getComputedStyle(e).display !== "none");
+  check("one row: every item on the same line, wider than the box", await page.$$eval("#rx-wear .item-card", (cs) => new Set(cs.map((c) => c.offsetTop)).size === 1 && cs.length === 20) && await page.$eval("#rx-wear .rx-wr-row", (r) => r.scrollWidth > r.clientWidth));
+  check("at the start: right arrow only", !(await vis("#rx-wear .rx-prev")) && await vis("#rx-wear .rx-next"));
+  await page.click("#rx-wear .rx-next"); await page.waitForFunction(() => document.querySelector("#rx-wear .rx-wr-row").scrollLeft > 100);
+  check("after one click: both arrows", await vis("#rx-wear .rx-prev") && await vis("#rx-wear .rx-next"));
+  const mid = (sel) => page.$eval(sel, (e) => { const b = e.getBoundingClientRect(); return b.top + b.height / 2; });
+  check("Currently Wearing arrow is centred on the thumbnails", Math.abs(await mid("#rx-wear .rx-next") - await mid("#rx-wear .thumbnail-2d-container")) < 2, `${await mid("#rx-wear .rx-next")} vs ${await mid("#rx-wear .thumbnail-2d-container")}`);
+  await page.$eval("#rx-wear .rx-wr-row", (r) => { r.style.scrollBehavior = "auto"; r.scrollLeft = 1e6; }); await page.waitForTimeout(150);
+  check("at the end: left arrow only", await vis("#rx-wear .rx-prev") && !(await vis("#rx-wear .rx-next")));
+  check("Communities arrow is centred on the thumbnails, not on the whole card", Math.abs(await mid(".profile-communities .scroll-arrow") - await mid(".profile-communities .thumbnail-2d-container")) < 2);
   check("prices and total", await page.$eval("#rx-wear", (e) => [...e.querySelectorAll(".item-card-price")].slice(0, 5).map((x) => x.textContent.trim()).includes("Free") && e.querySelector(".rx-wr-cost").textContent.includes("R$ 180")), await page.$$eval("#rx-wear .item-card-price", (es) => es.map((e) => e.textContent).join()));
   await page.locator("#rx-wear .rx-cats button", { hasText: "Clothing" }).click();
-  check("a tab shows its own items only", await shown() === 2 && await page.$eval("#rx-wear .rx-wr-all", (b) => b.hidden));
+  check("a tab shows its own items only; two items fit, so no arrows", await shown() === 2 && !(await vis("#rx-wear .rx-prev")) && !(await vis("#rx-wear .rx-next")));
 
   // Inventory
   await page.waitForTimeout(600);

@@ -127,7 +127,7 @@ const noSleep = () => { const log = []; return { log, sleep: async (ms) => { log
   assert.deepEqual(m.countTags(L, idx), { verified: 2, mutual: 1, staff: 2, star: 1, plus: 1, "cat:f": 2, banned: 1 }, "multi-tag people count under each tag, untagged under none");
   assert.deepEqual(m.countTags(L, new Map([[1, ["staff", "staff"]]])), { staff: 1 }, "duplicate keys count once");
   // priority
-  assert.deepEqual([["staff"], ["star"], ["verified"], ["plus"], [], undefined, ["banned"], ["banned", "staff"], ["verified", "staff"]].map(m.priorityRank), [0, 1, 2, 3, 4, 5, 6, 6, 0]);
+  assert.deepEqual([["staff"], ["star"], ["verified"], [], undefined, ["banned"], ["banned", "staff"], ["verified", "staff"]].map(m.priorityRank), [0, 1, 2, 3, 4, 5, 5, 0]);
   const rq2 = m.normalizeRequests([
     { id: 1, name: "plain", friendRequest: { sentAt: "2026-01-05T00:00:00Z" } },
     { id: 2, name: "ver", friendRequest: { sentAt: "2026-01-01T00:00:00Z" } },
