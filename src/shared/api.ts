@@ -226,8 +226,11 @@ export const getFriends = (uid: number) =>
 export const unfriend = (uid: number) =>
   rbx<unknown>(`https://friends.roblox.com/v1/users/${uid}/unfriend`, { method: "POST", body: {}, ttl: 0, retry429: false });
 
-/** STATE-CHANGING. Withdraws a friend request YOU sent. UNVERIFIED (Guess): the same unfriend call is what removes a pending outgoing request; it was not
- *  checked against the live site. Only call it from the confirmed "Cancel request" button (content/friendactions.ts). */
+/** Live relationship between you and `uid` (ttl 0: never a cached answer). Read by cancelIfPending (shared/friendactions.ts) right before a cancel. */
+export const getFriendStatus = (me: number, uid: number) =>
+  rbx<unknown>(`https://friends.roblox.com/v1/users/${me}/friends/statuses?userIds=${uid}`, { ttl: 0, retry429: false });
+/** STATE-CHANGING. Withdraws a friend request YOU sent. UNVERIFIED (Guess): the same unfriend call removes a pending outgoing request.
+ *  On an accepted request it would REMOVE A FRIEND, so call it only through cancelIfPending (content/friendactions.ts does). */
 export const cancelFriendRequest = (uid: number) => unfriend(uid);
 
 // ── Blocked users (settings > privacy). Endpoints from RoGold main-1.js:203081-203098 and chunk-257.js:148-168 ──

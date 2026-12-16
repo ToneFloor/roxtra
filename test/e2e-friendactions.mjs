@@ -14,7 +14,7 @@ const pre = { "access-control-allow-origin": "https://www.roblox.com", "access-c
 const PROFILE = (kind) => `<!doctype html><html><head><meta charset="utf-8"><title>Profile (mock)</title><meta name="user-data" data-userid="10" data-name="me"><style>body{margin:0;font:16px Arial,sans-serif}.user-profile-header{max-width:800px;margin:24px auto;padding:16px}button{font:inherit;margin-right:8px;padding:6px 12px}</style></head>
 <body class="rbx-body light-theme"><div class="user-profile-header"><h1>Amy A</h1><div class="actions">${kind === "friend" ? `<button id="menu">Friends</button><ul><li><button id="unf" class="menu-item">Unfriend</button></li></ul>` : `<button id="pending" disabled>Pending</button>`}</div></div>
 <script>window.unfClicks = 0; document.getElementById("unf")?.addEventListener("click", () => { window.unfClicks++; });</script></body></html>`;
-const posts = [];
+const posts = []; let status = "RequestSent"; const statusCalls = [];
 try {
   const page = await ctx.newPage(); const errs = [];
   page.on("pageerror", (e) => errs.push(e.message));
@@ -23,6 +23,7 @@ try {
     if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: pre });
     posts.push(Number(/users\/(\d+)\//.exec(r.request().url())[1])); r.fulfill({ status: 200, headers: cors, body: "{}" });
   });
+  await page.route(/friends\.roblox\.com\/v1\/users\/10\/friends\/statuses/, (r) => { if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: pre }); statusCalls.push(r.request().url()); r.fulfill({ status: 200, headers: cors, body: JSON.stringify({ data: [{ id: 103, status }] }) }); });
   await page.route(/www\.roblox\.com\/users\/102\/profile/, (r) => r.fulfill({ status: 200, contentType: "text/html", body: PROFILE("friend") }));
   await page.route(/www\.roblox\.com\/users\/103\/profile/, (r) => r.fulfill({ status: 200, contentType: "text/html", body: PROFILE("pending") }));
   await setSettings({ "friends.cancelRequest": true });   // acts on the account: default OFF, so the test opts in
@@ -70,7 +71,15 @@ try {
   await page.click(".rx-cancelreq"); await page.waitForSelector("#rx-confirm");
   await page.click("#rx-confirm .rx-cf-yes");
   await page.waitForFunction(() => /cancelled/i.test(document.querySelector(".rx-cancelreq")?.textContent ?? ""));
-  check("Yes: one POST to unfriend for that user, only", posts.join() === "103", posts.join());
+  check("Yes: the live status was asked first, then one POST to unfriend for that user, only", statusCalls.length === 1 && posts.join() === "103", posts.join());
+  // they accepted while the page still says Pending: the status says Friends -> NO unfriend call (BREAKS if the status check is dropped: an existing friend would be removed)
+  status = "Friends"; posts.length = 0;
+  await page.goto("about:blank"); await page.goto("https://www.roblox.com/users/103/profile", { waitUntil: "domcontentloaded" });
+  await page.waitForSelector(".rx-cancelreq", { timeout: 8000 });
+  await page.click(".rx-cancelreq"); await page.waitForSelector("#rx-confirm"); await page.click("#rx-confirm .rx-cf-yes");
+  await page.waitForFunction(() => /already answered/i.test(document.querySelector(".rx-cancelreq")?.textContent ?? ""));
+  check("status Friends: zero unfriend calls, the button says they already answered", posts.length === 0, posts.join());
+  status = "RequestSent";
   await setSettings({ "friends.cancelRequest": false });
   await page.goto("https://www.roblox.com/users/103/profile", { waitUntil: "domcontentloaded" }); await page.waitForTimeout(1000);
   check("friends.cancelRequest off: no button", (await page.$(".rx-cancelreq")) === null);

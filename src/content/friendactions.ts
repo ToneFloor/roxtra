@@ -5,12 +5,12 @@
 // Roblox's profile markup was not seen with these buttons on screen (UNVERIFIED), so both look at what a button SAYS ("Unfriend", "Pending")
 // instead of at class names. Nothing is requested until you click, and nothing here changes the account without the dialog.
 import { loadSettings } from "../shared/settingsCore";
-import { ApiError, cancelFriendRequest } from "../shared/api";
+import { ApiError, cancelFriendRequest, getFriendStatus } from "../shared/api";
 import { confirmDialog } from "../shared/confirm";
 import { h, injectStyle, waitFor } from "../shared/dom";
 import { profileId } from "../shared/reveal";
 import { viewerId } from "../shared/session";
-import { isCancelLabel, isUnfriendLabel, normalizeLabel } from "../shared/friendactions";
+import { cancelIfPending, isCancelLabel, isUnfriendLabel, normalizeLabel } from "../shared/friendactions";
 
 const CSS = `
 .rx-cancelreq{display:inline-flex;align-items:center;min-height:32px;margin:0 0 0 8px;padding:0 14px;border:0;border-radius:var(--rx-r2);background:transparent;color:var(--rx-text-strong);box-shadow:inset 0 0 0 1px var(--rx-line);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
@@ -32,7 +32,7 @@ async function main() {
   const me = await viewerId();
   if (!me || me === uid) return; // logged out, or your own profile: no friend buttons there
   if (s["friends.confirmUnfriend"] !== false) holdUnfriend();
-  if (s["friends.cancelRequest"] !== false) void watchPending(uid);
+  if (s["friends.cancelRequest"] !== false) void watchPending(uid, me);
 }
 
 // ── 1. confirm before Unfriend ───────────────────────────────────────────────
@@ -51,7 +51,7 @@ function holdUnfriend() {
 }
 
 // ── 2. cancel a request you sent ─────────────────────────────────────────────
-async function watchPending(uid: number) {
+async function watchPending(uid: number, me: number) {
   injectStyle("rx-friendactions", CSS);
   const header = await waitFor<HTMLElement>(".user-profile-header, .profile-header-overlay", 20000);
   if (!header) return;
@@ -74,7 +74,9 @@ async function watchPending(uid: number) {
       if (!ok) return;
       busy = true; btn.disabled = true; btn.textContent = "Cancelling…";
       try {
-        await cancelFriendRequest(uid);
+        // the page may be stale (they could have accepted): the live status decides, and only a still-pending request is withdrawn
+        const r = await cancelIfPending(uid, () => getFriendStatus(me, uid), () => cancelFriendRequest(uid));
+        if (r === "answered") { btn.textContent = "They already answered. Reload the page."; return; }
         btn.textContent = "Request cancelled. Reload to see Add friend.";
       } catch (err) {
         btn.disabled = false;

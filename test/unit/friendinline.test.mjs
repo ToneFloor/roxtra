@@ -123,4 +123,22 @@ const T = await load("src/shared/usertags.ts");
   // the games page still uses the same function the Communities check will move to later
   assert.ok(!/function scoreBots|function aHash|function hashDistance/.test(fs.readFileSync("src/shared/gameextras.ts", "utf8")), "the heuristic lives in bots.ts only");
 }
+// ── Cancel request: never unfriends someone who already accepted ──
+{
+  const st = (status) => ({ data: [{ id: 7, status }] });
+  assert.equal(A.isRequestSent(st("RequestSent"), 7), true);
+  for (const s of ["Friends", "NotFriends", "RequestReceived", "Unknown", undefined]) assert.equal(A.isRequestSent(st(s), 7), false, String(s));
+  assert.equal(A.isRequestSent({ data: [{ id: 8, status: "RequestSent" }] }, 7), false, "a row for somebody else does not count");
+  assert.equal(A.isRequestSent({ data: [] }, 7), false); assert.equal(A.isRequestSent(null, 7), false); assert.equal(A.isRequestSent({ error: 1 }, 7), false);
+  const run = async (status) => { let sends = 0; const r = await A.cancelIfPending(7, typeof status === "function" ? status : async () => status, async () => { sends++; }); return { r, sends }; };
+  // BREAKS if the live status check is dropped: they accepted while the page still said Pending -> status Friends -> must send ZERO unfriend calls
+  assert.deepEqual(await run(st("Friends")), { r: "answered", sends: 0 });
+  assert.deepEqual(await run(st("NotFriends")), { r: "answered", sends: 0 });
+  assert.deepEqual(await run(st("RequestReceived")), { r: "answered", sends: 0 });
+  assert.deepEqual(await run(async () => { throw new Error("500"); }), { r: "answered", sends: 0 }, "status check failed: nothing is sent");
+  assert.deepEqual(await run({}), { r: "answered", sends: 0 }, "odd answer: nothing is sent");
+  assert.deepEqual(await run(st("RequestSent")), { r: "sent", sends: 1 }, "a still-pending request is withdrawn exactly once");
+  const src = fs.readFileSync("src/content/friendactions.ts", "utf8");
+  assert.ok(/cancelIfPending\(/.test(src) && !/await cancelFriendRequest\(/.test(src), "the button goes through the guard, never straight to the unfriend call");
+}
 console.log("friendinline.test ok");
