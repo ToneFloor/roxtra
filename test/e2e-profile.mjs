@@ -2,7 +2,7 @@
 // Stand-in page (fixtures/profile.mjs), every Roblox API stubbed. Outfits: e2e-outfits.mjs. Pills and About dialog: e2e-profileextras.mjs.
 import { chromium } from "playwright";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
-import { routeProfiles } from "./fixtures/profile.mjs";
+import { routeProfiles, fixtureOpts } from "./fixtures/profile.mjs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
 const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "rx-prof-")), { channel: "chromium", headless: true, viewport: { width: 1280, height: 1000 },
@@ -14,12 +14,14 @@ const PX = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAA
 
 const TYPES = { 8: "Hat", 11: "Shirt", 64: "T-Shirt Accessory", 27: "Torso" };
 const worn = Array.from({ length: 20 }, (_, i) => { const id = i === 0 ? 11 : i === 1 ? 64 : i === 2 ? 27 : 8; return { id: 1000 + i, name: `Item ${i}`, assetType: { id, name: TYPES[id] } }; });
-const inv = []; let avatarFails = false, canView = () => [{ canView: true }];
+const inv = []; const fr = { calls: 0, heads: [], n: 12 }; let avatarFails = false, canView = () => [{ canView: true }];
 await routeProfiles(ctx);
 await ctx.route(/^https:\/\/[a-z]+\.roblox\.com\/(?!users\/\d+\/profile)/, (r) => {
   const u = new URL(r.request().url());
   if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors });
   if (u.hostname.startsWith("inventory.")) inv.push(u.pathname + u.search);
+  if (/\/v1\/users\/\d+\/friends$/.test(u.pathname)) { fr.calls++; return json(r, { data: Array.from({ length: fr.n }, (_, i) => ({ id: 500 + i, name: `friend${i}`, displayName: `Friend ${i}` })) }); }
+  if (/avatar-headshot/.test(u.pathname)) fr.heads.push(u.searchParams.get("userIds"));
   if (/can-view-inventory/.test(u.pathname)) return json(r, ...canView());
   if (/\/v2\/users\/\d+\/inventory/.test(u.pathname)) {
     const p2 = u.searchParams.get("cursor") === "P2", n = p2 ? 3 : 25;
@@ -28,7 +30,7 @@ await ctx.route(/^https:\/\/[a-z]+\.roblox\.com\/(?!users\/\d+\/profile)/, (r) =
   if (/\/v1\/users\/\d+\/avatar$/.test(u.pathname)) return avatarFails ? json(r, {}, 500) : json(r, { assets: worn, bodyColors: {}, scales: {}, playerAvatarType: "R15" });
   if (/\/avatar\/users\/\d+\/outfits/.test(u.pathname)) return json(r, { data: [{ id: 5, name: "Fit", isEditable: true, outfitType: "Avatar" }], paginationToken: "" });
   if (/catalog\/items\/details/.test(u.pathname)) return json(r, { data: (r.request().postDataJSON()?.items ?? []).map((i) => ({ id: i.id, itemType: "Asset", name: "x", price: i.id === 1003 ? 0 : 10, priceStatus: i.id === 1003 ? "Free" : undefined, isOffSale: false })) });
-  if (u.hostname.startsWith("thumbnails.")) return json(r, { data: (u.searchParams.get("assetIds") ?? u.searchParams.get("userOutfitIds") ?? "").split(",").filter(Boolean).map((id) => ({ targetId: Number(id), state: "Completed", imageUrl: PX })) });
+  if (u.hostname.startsWith("thumbnails.")) return json(r, { data: (u.searchParams.get("assetIds") ?? u.searchParams.get("userOutfitIds") ?? u.searchParams.get("userIds") ?? "").split(",").filter(Boolean).map((id) => ({ targetId: Number(id), state: "Completed", imageUrl: PX })) });
   return json(r, {}, 404);
 });
 
@@ -49,7 +51,7 @@ try {
   check("Roblox's own carousel is hidden, not removed", await page.$eval(".profile-currently-wearing>.profile-carousel", (e) => getComputedStyle(e).display === "none"));
   const tabs = await page.$$eval("#rx-wear .rx-cats button", (bs) => bs.map((b) => b.textContent));
   check("tabs: only categories in use, layered clothes under Clothing", tabs.join() === "All,Accessories,Clothing,Body", tabs.join());
-  const vis = (sel) => page.$eval(sel, (e) => !e.hidden && getComputedStyle(e).display !== "none");
+  const vis = (sel) => page.$eval(sel, (e) => e.offsetWidth > 0); // really on screen, not just the hidden attribute
   check("one row: every item on the same line, wider than the box", await page.$$eval("#rx-wear .item-card", (cs) => new Set(cs.map((c) => c.offsetTop)).size === 1 && cs.length === 20) && await page.$eval("#rx-wear .rx-wr-row", (r) => r.scrollWidth > r.clientWidth));
   check("at the start: right arrow only", !(await vis("#rx-wear .rx-prev")) && await vis("#rx-wear .rx-next"));
   await page.click("#rx-wear .rx-next"); await page.waitForFunction(() => document.querySelector("#rx-wear .rx-wr-row").scrollLeft > 100);
@@ -62,6 +64,28 @@ try {
   check("prices and total", await page.$eval("#rx-wear", (e) => [...e.querySelectorAll(".item-card-price")].slice(0, 5).map((x) => x.textContent.trim()).includes("Free") && e.querySelector(".rx-wr-cost").textContent.includes("R$ 180")), await page.$$eval("#rx-wear .item-card-price", (es) => es.map((e) => e.textContent).join()));
   await page.locator("#rx-wear .rx-cats button", { hasText: "Clothing" }).click();
   check("a tab shows its own items only; two items fit, so no arrows", await shown() === 2 && !(await vis("#rx-wear .rx-prev")) && !(await vis("#rx-wear .rx-next")));
+
+  // Friends: Roblox's own section when it has one (we add nothing), else one row of ours between Currently Wearing and Communities
+  check("Roblox's own Friends section shown: no row of ours, no friends request", !(await page.$("#rx-friends")) && fr.calls === 0, String(fr.calls));
+  fixtureOpts.friends = false; await open("#rx-friends"); await page.waitForSelector("#rx-friends .rx-fr-tile", { timeout: 15000 }); await page.waitForTimeout(500);
+  await page.screenshot({ path: path.join(OUT, "profile-friends-row.png"), fullPage: true });
+  const ord2 = await page.$$eval(".profile-content>*", (es) => es.filter((e) => e.offsetHeight > 0).map((e) => [e.id || e.className, e.getBoundingClientRect().top]).sort((a, b) => a[1] - b[1]).map((e) => e[0].replace("profile-", "")));
+  check("no Roblox Friends section: ours sits between Currently Wearing and Communities", ord2.slice(0, 3).join() === "currently-wearing,rx-friends,communities", ord2.join());
+  check("12 friends, names under round pictures, one friends request, one headshot batch", await page.$$eval("#rx-friends .rx-fr-tile", (t) => t.length === 12 && t[0].textContent === "Friend 0" && getComputedStyle(t[0].querySelector("img")).borderRadius.includes("50%")) && fr.calls === 1 && fr.heads.length === 1, `${fr.calls} ${fr.heads.length}`);
+  check("header counts them and links to the friends page", await page.$eval("#rx-friends .rx-wr-head", (e) => e.textContent === "Friends(12)" && e.querySelector("a").getAttribute("href").endsWith("/users/42/friends")));
+  const fmid = (sel) => page.$eval(sel, (e) => { const b = e.getBoundingClientRect(); return b.top + b.height / 2; });
+  check("arrows: right only at the start, centred on the pictures", !(await vis("#rx-friends .rx-prev")) && await vis("#rx-friends .rx-next") && Math.abs(await fmid("#rx-friends .rx-next") - await fmid("#rx-friends .rx-fr-tile img")) < 2);
+  await page.click("#rx-friends .rx-next"); await page.waitForFunction(() => document.querySelector("#rx-friends .rx-wr-row").scrollLeft > 100);
+  check("an arrow click scrolls and shows the left arrow", await vis("#rx-friends .rx-prev"));
+  // Roblox's section arrives late (lazy load): ours hides, never two lists
+  await page.evaluate(() => { const d = document.createElement("div"); d.className = "react-friends-carousel-container"; d.textContent = "Friends (Roblox)"; document.querySelector(".profile-content").append(d); });
+  await page.waitForTimeout(200);
+  check("Roblox's section shows up later: ours is hidden", await page.$eval("#rx-friends", (e) => getComputedStyle(e).display === "none"));
+  fr.n = 0; await open(".profile-content"); await page.waitForTimeout(7500);
+  check("no friends: no row", !(await page.$("#rx-friends")));
+  await setSettings({ "profile.friendsRow": false }); fr.n = 12; const c0 = fr.calls; await open(".profile-content"); await page.waitForTimeout(7500);
+  check("setting off: no row, no request", !(await page.$("#rx-friends")) && fr.calls === c0);
+  await setSettings({ "profile.friendsRow": true }); fixtureOpts.friends = true; await open();
 
   // Inventory
   await page.waitForTimeout(600);

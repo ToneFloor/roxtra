@@ -8,11 +8,12 @@ const communities = `<div class="profile-communities" style="margin-bottom:24px"
 <div class="scroll-arrow next" role="button" tabindex="0" style="position:absolute;inset-block:calc((100% - 40px)/2);right:-20px;width:40px;height:40px;border-radius:50%;background:#202227;color:#fff;display:flex;align-items:center;justify-content:center;opacity:.9;z-index:5">&rsaquo;</div></div></div></div></div>`;
 const friends = `<div class="react-friends-carousel-container" style="margin-bottom:24px"><div class="container-header people-list-header"><a class="items-center inline-flex" href="#"><h2 class="content-emphasis text-heading-small padding-none inline-block">Friends<span class="friends-count">(9)</span></h2></a></div>
 <div style="display:flex;gap:16px">${Array.from({ length: 9 }, (_, i) => `<div style="width:92px;text-align:center"><span style="display:block;width:90px;height:90px;border-radius:50%;background:#c9ccd3"></span>Friend ${i}</div>`).join("")}</div></div>`;
-export const PROFILE_HTML = `<!doctype html><title>profile</title><style>.radius-circle{display:inline-flex;align-items:center;height:32px;padding:0 12px;border-radius:99px;background:#e3e5e8;color:#202227;font:600 14px sans-serif;text-decoration:none}</style><body class="rbx-body light-theme" style="font:16px sans-serif;margin:0"><div class="profile-platform-container" style="width:970px;margin:auto">
+export const fixtureOpts = { friends: true }; // false: Roblox shows no Friends section on this profile (seen live 2026-12-16)
+const profileHtml = () => `<!doctype html><title>profile</title><style>.radius-circle{display:inline-flex;align-items:center;height:32px;padding:0 12px;border-radius:99px;background:#e3e5e8;color:#202227;font:600 14px sans-serif;text-decoration:none}</style><body class="rbx-body light-theme" style="font:16px sans-serif;margin:0"><div class="profile-platform-container" style="width:970px;margin:auto">
 <div class="profile-header-overlay"><div class="user-profile-header"><h1>Target</h1>
 <div class="flex flex-nowrap" style="display:flex;gap:8px">${["28 Friends", "0 Followers", "0 Following"].map((t) => `<a class="radius-circle" href="#">${t}</a>`).join("")}</div>
 <p>No bio yet</p><button class="more-btn" type="button">more</button></div></div>
-<div class="profile-content">${section("profile-currently-wearing", "Currently Wearing")}${section("profile-favorite-experiences", "Favorites")}${section("profile-carousel", "Badges")}${communities}${friends}</div></div>
+<div class="profile-content">${section("profile-currently-wearing", "Currently Wearing")}${section("profile-favorite-experiences", "Favorites")}${section("profile-carousel", "Badges")}${communities}${fixtureOpts.friends ? friends : ""}</div></div>
 <script>
 document.querySelector(".more-btn").onclick = () => {
   const d = document.createElement("div"); d.className = "foundation-web-dialog-content"; d.style.cssText = "position:fixed;top:60px;left:200px;width:480px;background:#fff;padding:24px;z-index:9";
@@ -20,4 +21,4 @@ document.querySelector(".more-btn").onclick = () => {
   document.body.append(d); d.querySelector("#close").onclick = () => d.remove();
 };
 </script></body>`;
-export const routeProfiles = (target) => target.route(/^https:\/\/www\.roblox\.com\/users\/\d+\/profile/, (r) => r.fulfill({ contentType: "text/html", body: PROFILE_HTML }));
+export const routeProfiles = (target) => target.route(/^https:\/\/www\.roblox\.com\/users\/\d+\/profile/, (r) => r.fulfill({ contentType: "text/html", body: profileHtml() }));

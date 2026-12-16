@@ -140,8 +140,8 @@ export async function getCatalogDetails(ids: number[]): Promise<Map<number, Cata
 }
 
 // ── Batched thumbnails ───────────────────────────────────────────────────────
-type ThumbKind = "assets" | "users/avatar" | "users/outfits";
-const PARAM: Record<ThumbKind, string> = { assets: "assetIds", "users/avatar": "userIds", "users/outfits": "userOutfitIds" };
+type ThumbKind = "assets" | "users/avatar" | "users/avatar-headshot" | "users/outfits";
+const PARAM: Record<ThumbKind, string> = { assets: "assetIds", "users/avatar": "userIds", "users/avatar-headshot": "userIds", "users/outfits": "userOutfitIds" };
 const thumbCache = new Map<string, Promise<string | null>>();
 type ThumbBatch = Map<number, (u: string | null) => void>;
 const thumbQueue = new Map<string, ThumbBatch>(); // by kind and size: one request has one size

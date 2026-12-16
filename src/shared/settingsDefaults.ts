@@ -140,6 +140,7 @@ export const DEFAULTS: Record<string, boolean | string | number> = {
  "profileExtras.creator": true,
  "profileExtras.extras": true,
  "profile.rolimons": true,
+ "profile.friendsRow": true,
  "queueJoin.enabled": false,
  "queueJoin.interval": 15,
  "profile.inventory": true,
