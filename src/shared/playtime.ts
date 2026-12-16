@@ -269,3 +269,19 @@ export function formatHours(minutes: number): string {
   const h = m / 60;
   return h < 100 ? `${Number(h.toFixed(1))} h` : `${Math.round(h)} h`;
 }
+
+// ── Roblox's own 7-day screen time per game ──────────────────────────────────
+/** `GET apis.roblox.com/parental-controls-api/v1/parental-controls/get-top-weekly-screentime-by-universe` (no parameters). Shape as read from
+ *  the answer: { universeWeeklyScreentimes: [{ universeId, weeklyMinutes }] }. Roblox lists only the account's top games, so a game that is
+ *  not in the list is "unknown", not "zero": this returns null for it, and for any answer that does not look like that. */
+export const WEEKLY_SCREENTIME_URL = "https://apis.roblox.com/parental-controls-api/v1/parental-controls/get-top-weekly-screentime-by-universe";
+export function weeklyMinutesFor(resp: unknown, universeId: unknown): number | null {
+  const list = (resp as { universeWeeklyScreentimes?: unknown } | null)?.universeWeeklyScreentimes;
+  const want = Number(universeId);
+  if (!Array.isArray(list) || !Number.isInteger(want) || want <= 0) return null;
+  for (const r of list as { universeId?: unknown; weeklyMinutes?: unknown }[]) {
+    if (Number(r?.universeId) !== want) continue;
+    return typeof r.weeklyMinutes === "number" && Number.isFinite(r.weeklyMinutes) && r.weeklyMinutes >= 0 ? r.weeklyMinutes : null;
+  }
+  return null;
+}

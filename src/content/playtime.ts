@@ -1,11 +1,12 @@
-// "Played X h" chip on /games/<placeId> pages, from local data only (no network at all).
-// Reads the totals written by the background tracker; shows nothing when there is nothing to show.
+// "Played X h" chip on /games/<placeId> pages. Preferred source: Roblox's own 7-day screen time for this experience (one request, works with
+// tracking off). Fallback: the totals written by the background tracker on this device. Shows nothing when neither has anything.
 // Playtime is per Roblox account: the chip reads only the signed-in account's own keys (and nothing when logged out).
 import { h, injectStyle, waitFor } from "../shared/dom";
 import { loadSettings, watchSettings } from "../shared/settingsCore";
 import { viewerId } from "../shared/session";
+import { rbx } from "../shared/api";
 import {
-  K_GAMES, dayKey, formatDuration, formatHours, mergeMonths, migratePlaytime, playtimeKeys, totalInWindow, universeForPlace,
+  K_GAMES, WEEKLY_SCREENTIME_URL, dayKey, formatDuration, formatHours, mergeMonths, migratePlaytime, playtimeKeys, totalInWindow, universeForPlace, weeklyMinutesFor,
   type GameInfo,
 } from "../shared/playtime";
 import { scopedKey } from "../shared/userScope";
@@ -20,27 +21,35 @@ const CSS = `
 #${CHIP}:hover{border-color:var(--rx-emph)}
 #${CHIP} i{width:8px;height:8px;border-radius:50%;background:var(--rx-primary);display:inline-block}`;
 
-async function build(): Promise<HTMLElement | null> {
-  const uid = await viewerId();
-  if (!uid) return null; // logged out: there is no account whose playtime this could be
+/** What the tracker on this device knows about the game (null when tracking never recorded anything for it). */
+async function local(uid: number, universe: string | null): Promise<{ total: number; w7: number; w30: number } | null> {
   await migratePlaytime(chrome.storage.local, uid, Date.now());
   const store = await chrome.storage.local.get(playtimeKeys(dayKey(Date.now()), uid));
   const days = mergeMonths(store, uid);
   if (!Object.keys(days).length) return null;
-  let u = universeForPlace((store[scopedKey(K_GAMES, uid) ?? ""] as Record<string, GameInfo>) ?? {}, placeId);
-  if (!u) {
-    // a place we have not recorded: the page itself tells us its universe
-    const meta = await waitFor<HTMLElement>("#game-detail-meta-data", 8000);
-    u = meta?.getAttribute("data-universe-id") ?? null;
-  }
+  const u = universe ?? universeForPlace((store[scopedKey(K_GAMES, uid) ?? ""] as Record<string, GameInfo>) ?? {}, placeId);
   if (!u) return null;
   const today = dayKey(Date.now());
   const total = totalInWindow(days, today, 400, u);
-  if (total <= 0) return null;
-  const chip = h("a", { id: CHIP, class: CHIP, role: "button", title: `Last 7 days: ${formatDuration(totalInWindow(days, today, 7, u))}, last 30 days: ${formatDuration(totalInWindow(days, today, 30, u))}, tracked total: ${formatDuration(total)}. Click to open your Playtime page.`,
+  return total > 0 ? { total, w7: totalInWindow(days, today, 7, u), w30: totalInWindow(days, today, 30, u) } : null;
+}
+
+async function build(): Promise<HTMLElement | null> {
+  const uid = await viewerId();
+  if (!uid) return null; // logged out: there is no account whose playtime this could be
+  // the universe: from what the tracker recorded for this place, else from the page itself
+  const gk = scopedKey(K_GAMES, uid) ?? "";
+  const recorded = universeForPlace(((await chrome.storage.local.get(gk))[gk] as Record<string, GameInfo>) ?? {}, placeId);
+  const universe = recorded ?? (await waitFor<HTMLElement>("#game-detail-meta-data", 8000))?.getAttribute("data-universe-id") ?? null;
+  // Roblox's own 7-day screen time first: it needs no tracking and no background timer. A game outside Roblox's top list (or any failure) falls back to the tracker.
+  const roblox = universe ? weeklyMinutesFor(await rbx<unknown>(WEEKLY_SCREENTIME_URL, { ttl: 600_000, retry429: false }).catch(() => null), universe) : null;
+  const mine = await local(uid, universe);
+  if (roblox === null && !mine) return null;
+  const tracked = mine ? `Tracked on this device: last 7 days ${formatDuration(mine.w7)}, last 30 days ${formatDuration(mine.w30)}, total ${formatDuration(mine.total)}. ` : "";
+  const title = roblox !== null ? `Roblox's own screen time for the last 7 days. ${tracked}Click to open your Playtime page.` : `${tracked}Click to open your Playtime page.`;
+  return h("a", { id: CHIP, class: CHIP, role: "button", title, "data-source": roblox !== null ? "roblox" : "tracker",
     onclick: () => { void chrome.runtime.sendMessage({ type: "rx-open-playtime" }); } },
-    h("i"), `Played ${formatHours(total)}`);
-  return chip;
+    h("i"), roblox !== null ? `Played ${formatHours(roblox)} this week` : `Played ${formatHours(mine!.total)}`);
 }
 
 async function mount() {

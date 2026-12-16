@@ -149,9 +149,12 @@ try {
   gp.on("pageerror", (e) => { if (!/rbxcdn\.com/.test(e.stack ?? "")) gerrs.push(e.message); });
   await sw.evaluate(() => chrome.storage.local.set({ "roxtra.settings": { "playtime.chip": true } }));
   // the chip needs a signed-in id, which a logged-out live page cannot give: the game page is a MOCK (synthetic html with the
-  // page's own user-data meta tag and the title row the chip attaches to), so nothing is requested from Roblox at all
+  // page's own user-data meta tag and the title row the chip attaches to), and the screen-time answer is mocked, so nothing reaches Roblox
   let chipMode = "user42";
   await ctx.route("https://www.roblox.com/games/920587237*", (r) => r.fulfill({ status: 200, contentType: "text/html", body: `<!doctype html><html><head><meta name="user-data" data-userid="${chipMode === "user7" ? 7 : chipMode === "user42" ? 42 : 0}"></head><body><div class="game-title-container"><div class="game-title-row"><h1>Game</h1></div></div><div id="game-detail-meta-data" data-universe-id="383310974"></div></body></html>` }));
+  // Roblox's own 7-day screen time (mocked): first an answer without this game (the tracker is used), later one with it (Roblox's number wins)
+  let weekly = { universeWeeklyScreentimes: [{ universeId: 111, weeklyMinutes: 30 }] }, weeklyN = 0;
+  await ctx.route(/get-top-weekly-screentime-by-universe/, (r) => { weeklyN++; r.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "*" }, body: JSON.stringify(weekly) }); });
   await gp.goto("https://www.roblox.com/games/920587237", { waitUntil: "domcontentloaded" });
   const chip = await gp.waitForSelector("#rx-playtime-chip", { timeout: 25000 }).catch(() => null);
   const adopt = Object.values(shards).flatMap((m) => Object.values(m)).reduce((a, r) => a + (r["383310974"] ?? 0), 0);
@@ -171,8 +174,14 @@ try {
     await gp.waitForTimeout(800);
     check("turning the chip off removes it live", (await gp.locator("#rx-playtime-chip").count()) === 0);
   }
+  // Roblox lists this game in its 7-day screen time: its number is shown instead of the tracked total, and the source says so
+  weekly = { universeWeeklyScreentimes: [{ universeId: 383310974, weeklyMinutes: 95 }] }; chipMode = "user42";
+  await sw.evaluate(() => chrome.storage.local.set({ "roxtra.settings": { "playtime.chip": true } }));
+  await gp.goto("https://www.roblox.com/games/920587237", { waitUntil: "domcontentloaded" });
+  await gp.waitForSelector("#rx-playtime-chip", { timeout: 25000 });
+  check("chip prefers Roblox's 7-day screen time when it has the game", (await gp.textContent("#rx-playtime-chip")).trim() === "Played 1.6 h this week" && (await gp.getAttribute("#rx-playtime-chip", "data-source")) === "roblox" && weeklyN >= 2, `${await gp.textContent("#rx-playtime-chip")} calls=${weeklyN}`);
   // the same game page for account 7 (who never played it): no chip, and no total of account 42 leaks in
-  chipMode = "user7"; await sw.evaluate(() => chrome.storage.local.set({ "roxtra.settings": { "playtime.chip": true } }));
+  weekly = { universeWeeklyScreentimes: [] }; chipMode = "user7"; await sw.evaluate(() => chrome.storage.local.set({ "roxtra.settings": { "playtime.chip": true } }));
   await gp.goto("https://www.roblox.com/games/920587237", { waitUntil: "domcontentloaded" }); await gp.waitForSelector(".game-title-row"); await gp.waitForTimeout(1500);
   check("chip for another account: none (that account has no minutes in this game)", (await gp.locator("#rx-playtime-chip").count()) === 0);
   check("no page errors on the game page", gerrs.length === 0, gerrs.join("|"));

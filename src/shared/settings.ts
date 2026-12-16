@@ -115,7 +115,7 @@ export const OPTIONS: Opt[] = [
     desc: "Checks once a minute whether you are in a Roblox game and adds the minutes to a log on this device (daily totals for 400 days). Nothing is uploaded. Needs you to be logged in to Roblox in this browser. See the Playtime page for the heatmap and top games." },
   { id: "playtime.chip", keywords: "hours played time", group: "Games", type: "toggle", default: true,
     label: "\"Played X h\" on game pages",
-    desc: "A small chip by the game title with your tracked time in that game. Uses local data only; hidden when you have none." },
+    desc: "A small chip by the game title with how long you played that game in the last 7 days, taken from Roblox's own screen time (one request, no tracking needed). If Roblox has no figure for the game, it shows your tracked total from this device instead; hidden when there is neither." },
 
   // ── Items ───────────────────────────────────────────────
   { id: "items.extras", page: "/catalog", group: "Items", type: "toggle", default: true,

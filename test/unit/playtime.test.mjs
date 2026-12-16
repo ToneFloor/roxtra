@@ -161,4 +161,17 @@ const all = ["rx.pt.m.2026-12@42", "rx.pt.recent@42", "rx.pt.games@42", "rx.pt.m
 assert.deepEqual(m.playtimeKeysOfUser(all, 42), ["rx.pt.m.2026-12@42", "rx.pt.recent@42", "rx.pt.games@42"], "delete-my-data touches only that account (not meta, names, another account or legacy keys)");
 assert.deepEqual(m.playtimeKeysOfUser(all, undefined), []);
 
+// ── Roblox's own 7-day screen time ──
+{
+  const resp = { universeWeeklyScreentimes: [{ universeId: 111, weeklyMinutes: 95 }, { universeId: 222, weeklyMinutes: 0 }, { universeId: 333, weeklyMinutes: "x" }] };
+  assert.equal(m.weeklyMinutesFor(resp, 111), 95);
+  assert.equal(m.weeklyMinutesFor(resp, "111"), 95, "universe ids from the page are strings");
+  assert.equal(m.weeklyMinutesFor(resp, 222), 0, "an entry with 0 minutes is a real zero");
+  assert.equal(m.weeklyMinutesFor(resp, 999), null, "a game outside Roblox's top list is unknown, not zero (the tracker is used instead)");
+  assert.equal(m.weeklyMinutesFor(resp, 333), null, "a bad number is unknown");
+  for (const bad of [null, undefined, {}, [], "x", { universeWeeklyScreentimes: {} }]) assert.equal(m.weeklyMinutesFor(bad, 111), null);
+  assert.equal(m.weeklyMinutesFor(resp, 0), null); assert.equal(m.weeklyMinutesFor(resp, "abc"), null);
+  assert.match(m.WEEKLY_SCREENTIME_URL, /^https:\/\/apis\.roblox\.com\/parental-controls-api\/v1\/parental-controls\/get-top-weekly-screentime-by-universe$/);
+}
+
 console.log("playtime.test.mjs: all assertions passed");
