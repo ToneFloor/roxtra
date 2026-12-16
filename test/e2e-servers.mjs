@@ -384,6 +384,11 @@ try {
   check("Pin moves Charlie to the top and marks it", (await b.$$eval("#rx-private .rx-line", (ls) => ls.map((l) => l.dataset.pid))).join() === "103,101,102" && (await b.locator('#rx-private .rx-line[data-pid="103"] .rx-chip').count()) === 1);
   await b.click('#rx-private .rx-line[data-pid="102"] .rx-hide');
   check("Hide removes Bravo from the list and offers to show it again", (await b.locator("#rx-private .rx-line").count()) === 2 && /1 hidden: show/.test(await b.textContent("#rx-show-hidden")));
+  // Copy link on a public server card: the same address Join opens, copied on click only, nothing launched
+  const startsBeforeShare = starts.length;
+  await b.click("#rx-list .rx-row[data-id='a05'] .rx-share");
+  await b.waitForFunction(() => /Copied/.test(document.querySelector("#rx-list .rx-row[data-id='a05'] .rx-share")?.textContent ?? ""), null, { timeout: 5000 });
+  check("Copy link copies the server's start link and launches nothing", (await b.evaluate(() => navigator.clipboard.readText())) === `https://www.roblox.com/games/start?placeId=${PLACE}&gameInstanceId=a05` && starts.length === startsBeforeShare);
   // one block: my own server shows its renewal date and Copy invite link; Regenerate is off until servers.psRegen is on; the others get none of it
   await b.waitForSelector('#rx-private .rx-line[data-pid="101"] .rx-renew', { timeout: 8000 });
   check("own server: renewal line from the subscription, no details asked for the others", /Renews .*2027 for R\$ 100/.test(await b.textContent('#rx-private .rx-line[data-pid="101"] .rx-renew')) && vipAsked.every((id) => id === 101) && (await b.locator('#rx-private .rx-line[data-pid="103"] .rx-renew, #rx-private .rx-line[data-pid="103"] .rx-copy').count()) === 0, JSON.stringify(vipAsked));

@@ -213,6 +213,14 @@ async function go(serverId: string, url = S.joinUrl(placeId, serverId)) {
   await rememberJoin(serverId);
   location.href = url;
 }
+/** "Copy link": the same https://www.roblox.com/games/start?... address the Join button opens, so whoever gets it lands in this very server. Copies on click only. */
+function shareButton(serverId: string): HTMLButtonElement {
+  const b = h("button", { type: "button", class: "rx-link rx-share", title: "Copy a link that opens this exact server", onclick: async () => {
+    try { await navigator.clipboard.writeText(S.joinUrl(placeId, serverId)); b.textContent = "Copied"; } catch { b.textContent = "Copy failed"; }
+    setTimeout(() => { b.textContent = "Copy link"; }, 1800);
+  } }, "Copy link");
+  return b;
+}
 function joinLink(s: { id: string }, cls = "rx-join", label = "Join"): HTMLAnchorElement {
   return h("a", { class: cls, href: S.joinUrl(placeId, s.id), onclick: (e: MouseEvent) => {
     if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; // let new-tab clicks through
@@ -451,6 +459,7 @@ function mount(host: HTMLElement) {
         h("span", null, S.isFull(s) ? h("button", { type: "button", class: "btn-full-width btn-control-xs game-server-join-btn", disabled: true }, "Full")
           : Object.assign(joinLink(s, `btn-full-width btn-control-xs rbx-public-game-server-join game-server-join-btn ${o.join ? "rx-go" : "rx-join"}`, o.join), { ariaLabel: `${o.join ?? "Join"} server with ${s.playing} of ${s.max} players` })),
         h("div", { class: "server-id-text text-info xsmall" }, `ID: ${s.id.substring(9, 18)}`),
+        h("div", { class: "rx-acts" }, shareButton(s.id)),
         o.tail ?? null]);
   }
 
