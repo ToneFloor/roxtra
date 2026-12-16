@@ -13,7 +13,8 @@ const CSS = `#${ID}{position:fixed;inset:0;z-index:1050;display:grid;place-items
 #${ID} .rx-as-x{position:absolute;top:16px;right:16px;display:grid;place-items:center;width:40px;height:40px;padding:0;border:0;border-radius:50%;background:none;color:inherit;cursor:pointer}
 #${ID} .rx-as-x:hover{background:var(--color-state-hover,var(--rx-hover))}
 #${ID} .rx-as-x:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
-#${ID} iframe{display:block;width:100%;height:180px;max-height:calc(100dvh - 110px);border:0;border-radius:0 0 var(--radius-large,12px) var(--radius-large,12px);color-scheme:normal;pointer-events:auto!important}`;
+#${ID} iframe{display:block;width:100%;height:180px;max-height:calc(100dvh - 110px);border:0;border-radius:0 0 var(--radius-large,12px) var(--radius-large,12px);color-scheme:normal}
+#${ID}#${ID} iframe{pointer-events:auto!important}`; // the id twice: it must beat Streamer mode's blur rule (shared/streamer.ts)
 
 let on = false;
 let unmount: (() => void) | null = null;
@@ -47,6 +48,8 @@ function take(e: Event) {
   }, 30);
 }
 
+const tell = async (open: boolean) => { try { await chrome.runtime.sendMessage({ type: "rx-acct-window", open }); } catch { /* the page inside says what is wrong */ } };
+
 function mount(back: HTMLElement | null) {
   injectStyle(ID + "-style", CSS);
   const src = chrome.runtime.getURL("options/switcher.html");
@@ -64,16 +67,19 @@ function mount(back: HTMLElement | null) {
     if (e.data.close === true) unmount?.();
     else if (Number.isFinite(e.data.h)) frame.style.height = Math.min(2000, Math.max(40, e.data.h)) + "px";
   }, opt);
+  addEventListener("pagehide", () => unmount?.(), opt); // coming back with the Back button must not show a window the worker forgot
   const scroll = document.documentElement.style.overflow;
   document.documentElement.style.overflow = "hidden";
   unmount = () => {
     unmount = null; off.abort(); document.documentElement.style.overflow = scroll;
     closeAnimated(box, { remove: true, backdrop: true }); back?.focus();
+    void tell(false);
   };
   document.body.append(box);
   // the page inside must match this card whatever theme is on, so follow the card's real text color
   const rgb = getComputedStyle(box.firstElementChild!).color.match(/[\d.]+/g)!.slice(0, 3).map(Number);
-  frame.src = src + "?t=" + (rgb[0] + rgb[1] + rgb[2] > 384 ? "dark" : "light");
+  // the worker answers the page inside only in a tab where this script said the window is open
+  void tell(true).then(() => { frame.src = src + "?t=" + (rgb[0] + rgb[1] + rgb[2] > 384 ? "dark" : "light"); });
 }
 
 const set = (s: Record<string, unknown>) => { on = s["accounts.enabled"] === true; if (!on) unmount?.(); };

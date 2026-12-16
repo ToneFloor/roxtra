@@ -11,22 +11,27 @@ const mem = () => { const d = {}; return { d,
 const local = mem(), session = mem();
 const COOKIE = "_|WARNING:-DO-NOT-SHARE-THIS.--Sharing-this-will-allow-someone-to-log-in-as-you-and-to-steal-your-ROBUX-and-items.|_" + "A1b2".repeat(60);
 let live = { name: ".ROBLOSECURITY", value: COOKIE, domain: ".roblox.com", path: "/", sameSite: "no_restriction" };
-let handler; let cookieListener; const moved = [];
+let handler; let cookieListener, onCommit, onTabGone; let sets = 0; const moved = [];
 globalThis.chrome = {
   storage: { local, session, onChanged: { addListener() {} } },
   runtime: { id: "x", getURL: (p) => "chrome-extension://x" + (p.startsWith("/") ? p : "/" + p), onMessage: { addListener(f) { handler = f; } } },
-  cookies: { get: async () => live, set: async (c) => { live = { ...live, value: c.value }; return live; }, remove: async () => { live = null; }, onChanged: { addListener(f) { cookieListener = f; } } },
-  tabs: { query: async () => [], create: async () => {}, reload: async () => {}, update: async (id, p) => { moved.push([id, p.url]); } },
+  cookies: { get: async () => live, set: async (c) => { sets++; live = { ...live, value: c.value }; return live; }, remove: async () => { live = null; }, onChanged: { addListener(f) { cookieListener = f; } } },
+  tabs: { query: async () => [], create: async () => {}, reload: async () => {}, update: async (id, p) => { moved.push([id, p.url]); }, onRemoved: { addListener(f) { onTabGone = f; } } },
+  webNavigation: { onCommitted: { addListener(f) { onCommit = f; } } },
 };
-globalThis.fetch = async (url) => new Response(JSON.stringify(String(url).includes("authenticated") ? { id: 5, name: "me", displayName: "Me" } : { data: [{ imageUrl: "https://tr.rbxcdn.com/a/150/150/AvatarHeadshot/Png" }] }), { status: 200 });
+let auth = () => ({ id: 5, name: "me", displayName: "Me" }); // who Roblox says is signed in: a user, or a whole Response
+globalThis.fetch = async (url) => { const who = String(url).includes("authenticated") && auth(); return who instanceof Response ? who : new Response(JSON.stringify(who || { data: [{ imageUrl: "https://tr.rbxcdn.com/a/150/150/AvatarHeadshot/Png" }] }), { status: 200 }); };
 
 const out = await esbuild.build({ entryPoints: ["src/background/accounts.ts"], bundle: true, format: "esm", write: false });
-await import("data:text/javascript;base64," + Buffer.from(out.outputFiles[0].text).toString("base64"));
+const startWorker = (n) => import("data:text/javascript;base64," + Buffer.from(out.outputFiles[0].text + "\n//" + n).toString("base64"));
+await startWorker(1);
 const ask = (sender, op, extra = {}) => new Promise((res) => handler({ type: "rx-acct", op, ...extra }, { id: "x", ...sender }, res));
 const RBX = { id: 3, url: "https://www.roblox.com/home" };
 const PAGE = { url: "chrome-extension://x/options/accounts.html", frameId: 0 };          // the full Accounts page
 const FRAME = { url: "chrome-extension://x/options/switcher.html?t=dark", frameId: 7, tab: RBX }; // the Switch Accounts window on roblox.com
 const send = (op, extra) => ask(PAGE, op, extra);
+const CS = { url: RBX.url, frameId: 0, tab: RBX }; // ROXTRA's content script in that tab
+const say = (sender, open) => new Promise((res) => { if (handler({ type: "rx-acct-window", open }, { id: "x", ...sender }, res) !== true) res("ignored"); });
 await local.set({ "roxtra.settings": { "accounts.enabled": true } });
 
 // 1. no passphrase: nothing is saved, nothing is written
@@ -58,6 +63,7 @@ const ops = /const OPS[^{]*\{([^}]*)\}/.exec(fs.readFileSync("src/background/acc
 assert.ok(ops.includes("changeLock") && ops.includes("wipe") && ops.length > 10, "command list read from the source");
 const lockedStore = structuredClone(local.d["rx.accounts"]), keys = structuredClone(session.d), jar = structuredClone(live);
 const file = JSON.stringify({ format: "roxtra-accounts", accounts: [{ userId: 8, name: "n", displayName: "N", cookie: COOKIE }] });
+await say(CS, true);
 for (const op of ops) {
   local.d["rx.accounts"] = structuredClone(lockedStore); Object.assign(session.d, structuredClone(keys)); live = structuredClone(jar);
   const pass = "correct horse battery";
@@ -65,7 +71,7 @@ for (const op of ops) {
   assert.equal(JSON.stringify(local.d).includes("A1b2A1b2"), false, `${op} left a session in plain text`);
 }
 moved.length = 0;
-local.d["rx.accounts"] = structuredClone(lockedStore); Object.assign(session.d, structuredClone(keys)); live = structuredClone(jar);
+local.d["rx.accounts"] = structuredClone(lockedStore); Object.assign(session.d, structuredClone(keys)); live = structuredClone(jar); await say(CS, true);
 
 // 3c. who may ask. Fails if the sender check lets a content script, web page or wrongly placed extension page through.
 const FRAME_OPS = ["state", "switch", "unlock", "saveCurrent", "addAnother"];
@@ -101,6 +107,53 @@ r = await ask(FRAME, "addAnother"); assert.equal(r.ok, true, r.error);
 assert.equal(live, null); assert.equal(local.d["rx.accounts"].accounts[0].userId, 5, "the account that was signed in is saved");
 assert.deepEqual(moved, [[3, "https://www.roblox.com/login"]]);
 live = structuredClone(jar);
+
+// 3e. A switch checks who is signed in NOW. Fails if it trusts the page's older list: the page was drawn before another tab signed in.
+const val = (tag) => COOKIE.replace(/A1b2/g, tag), as = (tag) => ({ ...structuredClone(jar), value: val(tag) });
+const PEOPLE = { A1b2: { id: 5, name: "me", displayName: "Me" }, B0b2: { id: 20, name: "bob", displayName: "Bob" }, Fr4k: { id: 30, name: "frank", displayName: "Frank" } };
+const byJar = () => Object.entries(PEOPLE).find(([t]) => live?.value === val(t))?.[1] ?? new Response("{}", { status: 401 });
+local.d["rx.accounts"] = structuredClone(lockedStore); await say(CS, true); auth = byJar;
+live = as("B0b2"); r = await send("saveCurrent"); assert.equal(r.ok, true, r.error);
+const bob = r.account.id;
+for (const [where, sender] of [["window", FRAME], ["Accounts page", PAGE]]) {
+  const tryBob = async (extra) => { sets = 0; return ask(sender, "switch", { id: bob, ...extra }); };
+  const refused = async (why, code, extra) => {
+    const was = JSON.stringify([local.d, live]); r = await tryBob(extra);
+    assert.equal(r.code, code, `${where}, ${why}`); assert.equal(sets, 0, `${where}, ${why}: the cookie was touched`); assert.equal(JSON.stringify([local.d, live]), was, `${where}, ${why}: something changed`);
+  };
+  live = as("Fr4k"); await refused("Frank is not saved", "unsaved");
+  assert.deepEqual(r.current, { userId: 30, name: "frank", displayName: "Frank" }, "the page is told who to ask about"); assert.equal(JSON.stringify(r).includes("Fr4kFr4k"), false);
+  await refused("force must be exactly true", "unsaved", { force: "yes" });
+  for (const [why, code, answer] of [
+    ["offline", "error", () => { throw new TypeError("Failed to fetch"); }], ["too many requests", "rate", () => new Response("{}", { status: 429 })],
+    ["Roblox is down", "net", () => new Response("{}", { status: 503 })], ["403 does not mean signed out", "unsaved", () => new Response("{}", { status: 403 })],
+    ["an answer without a user", "unsaved", () => new Response("{}", { status: 200 })],
+  ]) { auth = answer; await refused(why, code); }
+  live = as("A1b2"); let n = 0; auth = () => { if (n++) return byJar(); const was = byJar(); live = as("Fr4k"); return was; }; // Frank signs in during the check
+  r = await tryBob(); assert.equal(r.code, "changed", where); assert.equal(sets, 0); assert.equal(live.value, val("Fr4k"));
+  auth = byJar;
+  r = await tryBob({ force: true }); assert.equal(r.ok, true, r.error); assert.equal(live.value, val("B0b2"), `${where}: "Switch without saving" works`);
+  live = as("A1b2"); r = await tryBob(); assert.equal(r.ok, true, r.error); assert.equal(live.value, val("B0b2"), `${where}: leaving a saved account needs no question`);
+  live = null; r = await tryBob(); assert.equal(r.ok, true, r.error); assert.equal(live.value, val("B0b2"), `${where}: signed out, nothing to lose`);
+  live = as("DEAD"); r = await tryBob(); assert.equal(r.ok, true, r.error); assert.equal(live.value, val("B0b2"), `${where}: an expired session is nothing to lose`);
+}
+
+// 3f. The window is answered only in a tab where our launcher opened it. Fails if a page script that frames switcher.html gets an answer.
+const FRAME4 = { ...FRAME, tab: { ...RBX, id: 4 } };
+const shut = async (why, sender = FRAME) => { for (const op of FRAME_OPS) { live = as("A1b2"); r = await ask(sender, op, { id: bob, pass: "correct horse battery" }); assert.deepEqual(r, { ok: false, code: "sender", error: "Not allowed.", current: null }, `${op}: ${why}`); assert.equal(live.value, val("A1b2")); } };
+const opened = async (why) => assert.equal((await ask(FRAME, "state")).ok, true, why);
+await say(CS, false); await shut("never opened, or closed again");
+for (const [why, sender] of [["the framed page itself", FRAME], ["a frame inside the tab", { ...CS, frameId: 7 }], ["another site", { url: "https://evil.example/", frameId: 0, tab: RBX }],
+  ["a look-alike host", { url: "https://www.roblox.com.evil.example/", frameId: 0, tab: RBX }], ["no tab", { url: RBX.url, frameId: 0 }]]) { assert.equal(await say(sender, true), "ignored", why); await shut(why); }
+assert.equal(handler({ type: "rx-acct-window", open: true }, { ...CS, id: "other-extension" }, () => assert.fail("answered another extension")), undefined); await shut("another extension");
+await say(CS, true); await opened("opened by the launcher"); await shut("open in tab 3 says nothing about tab 4", FRAME4);
+await say({ ...CS, tab: { ...RBX, id: 4 } }, true); assert.equal((await ask(FRAME4, "state")).ok, true); await say({ ...CS, tab: { ...RBX, id: 4 } }, false);
+await opened("closing it in tab 4 leaves tab 3 alone"); await shut("closed in tab 4", FRAME4);
+onCommit({ tabId: 3, frameId: 7 }); await opened("a frame that loads is not a navigation of the tab");
+await startWorker(2); await opened("the worker slept and started again");
+onCommit({ tabId: 3, frameId: 0 }); await shut("the tab went to another page");
+await say(CS, true); onTabGone(3); await shut("the tab was closed");
+auth = () => PEOPLE.A1b2; live = structuredClone(jar);
 
 await send("wipe"); r = await send("importAll", { text: file });
 assert.equal(r.code, "needpass", "after an erase, an import needs a passphrase first");

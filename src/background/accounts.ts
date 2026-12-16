@@ -24,7 +24,7 @@ const WHO = "https://users.roblox.com/v1/users/authenticated";
 const headshotUrl = (id: number) => `https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=${id}&size=150x150&format=Png&isCircular=false`;
 const PENDING_MS = 5 * 60_000;
 
-class AcctError extends Error { constructor(public code: string, message: string) { super(message); } }
+class AcctError extends Error { constructor(public code: string, message: string, public current: Cur = null) { super(message); } }
 
 // one operation at a time: a check temporarily swaps the live cookie, so two must never interleave
 let tail: Promise<unknown> = Promise.resolve();
@@ -84,13 +84,16 @@ async function recover() {
 }
 
 // ── Roblox calls (the only network use) ──────────────────────────────────────
-async function whoAmI(): Promise<Info | null> {
+/** Who the live cookie belongs to; null = nobody. `sure`: an answer that does not settle it throws "unsaved" instead of null. */
+async function whoAmI(sure = false): Promise<Info | null> {
+  const unknown = () => { if (sure) throw new AcctError("unsaved", "Roxtra could not tell which account is signed in, so nothing was changed."); return null; };
   const res = await fetch(WHO, { credentials: "include", cache: "no-store", headers: { accept: "application/json" } });
-  if (res.status === 401 || res.status === 403) return null;
+  if (res.status === 401) return null;
+  if (res.status === 403) return unknown(); // not proof of being signed out: a moderated account can get this too
   if (res.status === 429) throw new AcctError("rate", "Roblox says too many requests. Wait a minute and try again.");
   if (!res.ok) throw new AcctError("net", `Roblox answered ${res.status}. Try again in a moment.`);
   const j = (await res.json()) as { id?: unknown; name?: unknown; displayName?: unknown };
-  if (typeof j?.id !== "number" || !Number.isSafeInteger(j.id) || j.id <= 0 || typeof j.name !== "string") return null;
+  if (typeof j?.id !== "number" || !Number.isSafeInteger(j.id) || j.id <= 0 || typeof j.name !== "string") return unknown();
   return { userId: j.id, name: j.name, displayName: typeof j.displayName === "string" ? j.displayName : j.name };
 }
 async function headshot(id: number): Promise<string> {
@@ -172,12 +175,26 @@ async function confirmAdd() {
 }
 const cancelPending = async () => { await chrome.storage.session.remove(K_PENDING); return {}; };
 
-/** Switch = put that account's session in as the live cookie, then reload Roblox tabs. Restores the old session if it does not work. */
-async function switchTo(m: { id?: unknown }) {
+/** Throws unless replacing the live cookie loses nothing: signed out, or signed in as a saved account. Asked here and not by the
+ *  page, because the page may have been open since before a sign-in in another tab. */
+async function nothingToLose(store: Store): Promise<void> {
+  const live = await getLive();
+  if (!live) return;
+  const who = await whoAmI(true); // offline or a Roblox error throws: nothing is changed
+  if (who && !store.accounts.some((x) => x.userId === who.userId)) {
+    throw new AcctError("unsaved", `You are signed in as ${who.displayName} (@${who.name}) and that account is not saved, so nothing was changed.`, { userId: who.userId, name: who.name, displayName: who.displayName });
+  }
+  if ((await getLive())?.value !== live.value) throw new AcctError("changed", "The signed-in account changed just now, so nothing was changed. Try again.");
+}
+
+/** Switch = put that account's session in as the live cookie, then reload Roblox tabs. Restores the old session if it does not work.
+ *  `force` comes only from the "Switch without saving" button. */
+async function switchTo(m: { id?: unknown; force?: unknown }) {
   const store = await readStore(); const key = await keyFor(store);
   const a = store.accounts.find((x) => x.id === m.id);
   if (!a) throw new AcctError("missing", "That account is not saved any more.");
   const secret = await secretOf(a, key);
+  if (m.force !== true) await nothingToLose(store);
   const who = await tryCookie(secret.reveal(), true, a.userId);
   if (!who) throw new AcctError("expired", "That saved session is no longer valid (it expired, or you signed out of Roblox with it). Your current session was not changed. Sign in to that account normally, then save it again.");
   if (who.userId !== a.userId) throw new AcctError("mismatch", "That saved session belongs to a different Roblox account, so nothing was changed.");
@@ -296,6 +313,14 @@ function allowed(sender: chrome.runtime.MessageSender, op: unknown): boolean {
     return u.pathname === SWITCHER_PATH && framed && SWITCHER_OPS.has(op as string) && !!sender.tab?.url?.startsWith(WWW);
   } catch { return false; }
 }
+/** The tab has the window open: set when the launcher (a content script) opened it after a real click, so a page script that
+ *  frames the switcher by itself gets nothing. In storage.session, one key per tab: the worker may sleep while the window is open.
+ *  shortcut: while the user has the window open, a hostile script on that page can still frame a second one; bind the frame too if that ever matters. */
+const winKey = (tabId: number) => "rx.accounts.window." + tabId;
+const forgetWindow = (tabId: number) => chrome.storage.session.remove(winKey(tabId));
+chrome.webNavigation.onCommitted.addListener((d) => { if (d.frameId === 0) void forgetWindow(d.tabId); }, { url: [{ hostEquals: "www.roblox.com" }] });
+chrome.tabs.onRemoved.addListener((id) => void forgetWindow(id));
+
 async function openPage() {
   const s = await loadSettings();
   if (s["accounts.enabled"] !== true) return;
@@ -309,14 +334,24 @@ const messageOf = (e: unknown): string => (e instanceof AcctError ? e.message : 
 chrome.runtime.onMessage.addListener((msg, sender, send) => {
   if (!msg || sender.id !== chrome.runtime.id) return;
   if (msg.type === "rx-acct-open") { void openPage(); return; } // "Manage accounts" in the Switch Accounts window: opens OUR page, nothing else
+  if (msg.type === "rx-acct-window") {
+    const tab = sender.tab?.id;
+    if (tab == null || sender.frameId !== 0 || !sender.url?.startsWith(WWW)) return;
+    (msg.open === true ? chrome.storage.session.set({ [winKey(tab)]: true }) : forgetWindow(tab)).then(() => send({}), () => send({}));
+    return true;
+  }
   if (msg.type !== "rx-acct") return;
   if (!allowed(sender, msg.op)) { send({ ok: false, code: "sender", error: "Not allowed." }); return; }
   const op = typeof msg.op === "string" && Object.prototype.hasOwnProperty.call(OPS, msg.op) ? OPS[msg.op] : null;
   if (!op) { send({ ok: false, code: "bad", error: "Unknown request." }); return; }
   serial(async () => {
+    if (sender.frameId) { // framed, so it is the window: allowed() lets no other frame through
+      const k = winKey(sender.tab!.id!);
+      if ((await chrome.storage.session.get(k))[k] !== true) throw new AcctError("sender", "Not allowed.");
+    }
     if (msg.op !== "state" && (await loadSettings())["accounts.enabled"] !== true) throw new AcctError("off", "The account switcher is turned off in Roxtra settings.");
     return op(msg, sender);
-  }).then((r) => send({ ok: true, ...r }), (e) => send({ ok: false, code: e instanceof AcctError ? e.code : "error", error: messageOf(e) }));
+  }).then((r) => send({ ok: true, ...r }), (e) => send({ ok: false, code: e instanceof AcctError ? e.code : "error", error: messageOf(e), current: e instanceof AcctError ? e.current : null }));
   return true;
 });
 

@@ -60,10 +60,10 @@ dialog.ax-dlg input[type=text]{width:100%;background:var(--field);color:var(--fg
 
 // ── talking to the worker ────────────────────────────────────────────────────
 async function call<T = Record<string, unknown>>(op: string, extra: Record<string, unknown> = {}): Promise<T & { ok: true }> {
-  let r: { ok?: boolean; error?: string } | undefined;
+  let r: { ok?: boolean; error?: string; code?: string } | undefined;
   try { r = await chrome.runtime.sendMessage({ type: "rx-acct", op, ...extra }); } catch { r = undefined; }
   if (!r) throw new Error("The extension did not answer. Reload the extension and try again.");
-  if (!r.ok) throw new Error(r.error ?? "That did not work.");
+  if (!r.ok) throw Object.assign(new Error(r.error ?? "That did not work."), { code: r.code });
   return r as T & { ok: true };
 }
 async function refresh(check = true) {
@@ -169,25 +169,30 @@ function listSec() {
     rows.length ? h("div", { class: "ax-note" }, "Switching sets that account's session in this browser and reloads your Roblox tabs. If you sign out of Roblox using a saved session, that session stops working and you must sign in and save it again.") : null);
 }
 
-async function doSwitch(a: PublicAccount) {
+/** `refused`: the worker found an unsaved account signed in that this page did not know about, so ask (again). */
+async function doSwitch(a: PublicAccount, refused = false) {
   if (st.locked && !st.unlocked) { note = { text: "Unlock your accounts first.", kind: "err" }; draw(); document.getElementById("ax-unlock-pass")?.focus(); return; }
   const c = st.current;
   const unsaved = !!c && !st.accounts.some((x) => x.userId === c.userId);
-  let saveFirst = false;
-  if (unsaved && c) {
+  let saveFirst = false, force = false;
+  if (unsaved || refused) {
     const v = await ask({
       title: "Save your current account first?",
-      body: [`You are signed in as ${who(c)} and that account is not saved here. If you switch now, you may not be able to get back to it without its password.`],
-      buttons: [{ label: "Save it, then switch", value: "save", kind: "pri" }, { label: "Switch without saving", value: "go" }],
+      body: [c ? `You are signed in as ${who(c)} and that account is not saved here. If you switch now, you may not be able to get back to it without its password.`
+        : "Roxtra could not tell which account is signed in. If you switch now, you may not be able to get back to it without its password."],
+      buttons: [...(c ? [{ label: "Save it, then switch", value: "save", kind: "pri" } as const] : []), { label: "Switch without saving", value: "go" }],
     });
     if (!v) return;
-    saveFirst = v === "save";
+    saveFirst = v === "save"; force = v === "go";
   }
+  let again = false;
   await act(async () => {
     if (saveFirst) await call("saveCurrent");
-    const r = await call<{ displayName: string; name: string; reloaded: number }>("switch", { id: a.id });
+    const r = await call<{ displayName: string; name: string; reloaded: number }>("switch", { id: a.id, force }).catch((e) => { if (e.code !== "unsaved") throw e; again = true; });
+    if (!r) return;
     return `Switched to ${who(r)}. ${r.reloaded ? "Your Roblox tabs were reloaded." : "Opened Roblox."}`;
   });
+  if (again) await doSwitch(a, true); // act() has just refreshed who is signed in
 }
 
 async function doRemove(a: PublicAccount) {

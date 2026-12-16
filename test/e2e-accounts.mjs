@@ -38,13 +38,13 @@ const GEAR_JS = `(() => { window.__native = 0; const q = new URLSearchParams(loc
   btn.addEventListener("click", () => (wrap ? close() : open())); })();`;
 
 // ── network dispatcher ──
-const net = []; const leaks = []; let docLoads = 0; let authCalls = 0; let headCalls = 0;
+let authDown = false; const net = []; const leaks = []; let docLoads = 0; let authCalls = 0; let headCalls = 0;
 const jarValue = async () => (await ctx.cookies("https://www.roblox.com")).find((c) => c.name === NAME)?.value ?? null;
 await ctx.route(/^https?:\/\//, async (route) => {
   const req = route.request(); const u = new URL(req.url()); net.push(u.host + u.pathname);
   const json = (b, s = 200) => route.fulfill({ status: s, headers: { "content-type": "application/json", "access-control-allow-origin": "*" }, body: JSON.stringify(b) });
   if (u.host === "users.roblox.com" && u.pathname === "/v1/users/authenticated") {
-    authCalls++; const who = USERS[await jarValue()];
+    authCalls++; if (authDown) return json({}, 503); const who = USERS[await jarValue()];
     return who ? json(who) : json({ errors: [{ code: 0, message: "Authorization has been denied for this request." }] }, 401);
   }
   const pub = /^\/v1\/users\/(\d+)$/.exec(u.pathname); // public profile (the Playtime page reads names of the other saved accounts)
@@ -372,7 +372,57 @@ try {
   check("unsaved current account: asks before leaving it", (await jarValue()) === CK.F);
   await Promise.all([rb2.waitForEvent("load"), win.getByText("Save and switch").click()]);
   check("Save and switch: saved (encrypted), then switched", (await store()).accounts.some((a) => a.userId === 108 && a.enc && !a.cookie) && (await jarValue()) === CK.A);
-  await rb2.waitForTimeout(700); await openWin();
+
+  // The list was drawn before another tab signed in. Fails if the switch trusts it: Someone Else's only session would be overwritten.
+  check("(setup) Someone Else is not saved", !(await store()).accounts.some((a) => a.userId === 107));
+  await go(); await openWin(); await setJar(CK.E); authDown = true; await win.locator('[data-user="102"]').click(); await win.locator("[role=alert]").waitFor();
+  check("stale window, Roblox does not answer: says so, session untouched", /503/.test(await win.locator("[role=alert]").innerText()) && (await jarValue()) === CK.E);
+  authDown = false; await win.locator('[data-user="102"]').click(); await win.getByText("Someone Else (@someone_else) is not saved").waitFor();
+  check("stale window, signed in as someone unsaved in another tab: asks about that account, session untouched", (await jarValue()) === CK.E);
+  await win.getByRole("button", { name: "Back" }).click(); check("Back shows who is signed in now", /Someone Else/.test(await win.locator("li").first().innerText()));
+  await win.locator('[data-user="102"]').click(); await Promise.all([rb2.waitForEvent("load"), win.getByText("Switch without saving").click()]);
+  check("Switch without saving goes ahead", (await jarValue()) === CK.B);
+  const acc = await ctx.newPage(); await acc.goto(ACC); const aliceSwitch = acc.locator('.ax-row[data-user="101"] .ax-switch'); await aliceSwitch.waitFor(); await setJar(CK.E);
+  await aliceSwitch.click(); await acc.locator("dialog").getByText("Someone Else").waitFor(); check("stale Accounts page: asks too, session untouched", (await jarValue()) === CK.E);
+  await acc.click('dialog [data-v="go"]'); await acc.waitForFunction(() => /Switched to Alice/.test(document.getElementById("ax-msg")?.textContent ?? ""));
+  check("Accounts page: Switch without saving goes ahead", (await jarValue()) === CK.A); await acc.close();
+
+  // Streamer mode blurs the window. Fails if its blur rule also takes the clicks away.
+  await setSettings({ "streamer.preset": "streaming" }); await go(); await openWin();
+  check("Streamer mode: the names in the window are blurred", /blur/.test(await rb2.evaluate((w) => getComputedStyle(document.querySelector(w + " iframe")).filter, WIN)));
+  await Promise.all([rb2.waitForEvent("load"), win.locator('[data-user="102"]').click({ timeout: 5000 })]);
+  check("Streamer mode: a click still switches", (await jarValue()) === CK.B);
+  await sw.evaluate(() => chrome.storage.session.remove("rx.accounts.key")); await go(); await openWin();
+  await win.locator("#pass").click({ timeout: 5000 }); await rb2.keyboard.type("correct horse battery"); await win.getByText("Unlock", { exact: true }).click({ timeout: 5000 }); await win.locator('[data-user="101"]').waitFor();
+  check("Streamer mode: the passphrase box and its button work", true);
+  await setSettings({ "streamer.preset": "off" }); await setJar(CK.A);
+
+  // A script in the page frames the switcher, nearly invisible. Fails if it learns anything, or if the user's click in it does anything.
+  const hostile = async (p = rb2) => {
+    await p.evaluate((x) => { window.__h = []; addEventListener("message", (e) => { if (e.data?.rxAcct) window.__h.push(e.data.h); }); document.getElementById("bad")?.remove();
+      const f = document.createElement("iframe"); f.id = "bad"; f.src = x + "?t=dark"; f.style.cssText = "position:fixed;left:0;top:100px;width:400px;height:400px;opacity:.01;z-index:99999"; document.body.append(f); }, SWP);
+    const b = p.frameLocator("#bad"); await b.locator("[role=alert]").waitFor(); await p.waitForTimeout(200);
+    for (let y = 110; y < 480; y += 30) await p.mouse.click(100, y);
+    await p.waitForTimeout(300);
+    const r = { text: await b.locator("body").innerText(), buttons: await b.locator("button,input").count(), h: await p.evaluate(() => window.__h.at(-1)) /* the last one: the fixed "Loading" text may or may not be measured first */, jar: await jarValue() };
+    await p.evaluate(() => document.getElementById("bad").remove()); return r;
+  };
+  const blank = (r) => !/Alice|Bob|Frank|@/.test(r.text) && r.buttons === 0 && r.jar === CK.A;
+  await go(); const h1 = await hostile(); check("framed by a page script: no names, no buttons, a click does nothing", blank(h1), JSON.stringify({ ...h1, jar: h1.jar === CK.A }));
+  const keep = await store(); await sw.evaluate(async (s) => chrome.storage.local.set({ "rx.accounts": { ...s, accounts: s.accounts.slice(0, 1) } }), keep);
+  const h2 = await hostile(); await sw.evaluate((s) => chrome.storage.local.set({ "rx.accounts": s }), keep);
+  check("framed by a page script: the height it posts is the same for any number of accounts", h1.h === h2.h && h1.h > 0, h1.h + " / " + h2.h);
+  await openWin(); const tab2 = await ctx.newPage(); await tab2.goto(HOME);
+  check("open in one tab: a script in another tab still gets nothing", blank(await hostile(tab2))); await tab2.close();
+  await rb2.bringToFront(); await win.locator("#manage").focus(); await rb2.keyboard.press("Escape"); await gone();
+  check("after the window is closed: nothing again", blank(await hostile()));
+  await openWin(); await go(); check("after the page is left with the window open: nothing again", blank(await hostile()));
+  await openWin(); await setSettings({ "accounts.enabled": false }); await gone(); await setSettings({ "accounts.enabled": true }); await rb2.waitForTimeout(300);
+  check("after the setting went off and on: nothing again", blank(await hostile()));
+  await openWin(); await rb2.goto("https://evil.example/"); await rb2.goBack(); await rb2.waitForTimeout(500);
+  check("coming back with the Back button: no dead window left, and it opens again", (await rb2.$(WIN)) === null); await openWin(); await win.locator('[data-user="102"]').waitFor();
+
+  await go(); await openWin();
   const [mng] = await Promise.all([ctx.waitForEvent("page"), win.locator("#manage").click()]);
   await mng.waitForLoadState(); check("Manage accounts opens the full Accounts page", mng.url() === ACC, mng.url()); await mng.close(); await gone();
   await openWin(); await Promise.all([rb2.waitForURL("https://www.roblox.com/login"), win.locator("#add").click()]);

@@ -55,7 +55,7 @@ addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
 
 async function call<T>(op: string, extra: object = {}): Promise<T> {
   const r = await chrome.runtime.sendMessage({ type: "rx-acct", op, ...extra });
-  if (!r?.ok) throw new Error(r?.error ?? "ROXTRA did not answer. Reload the page and try again.");
+  if (!r?.ok) throw Object.assign(new Error(r?.error ?? "ROXTRA did not answer. Reload the page and try again."), { code: r?.code, current: r?.current });
   return r as T;
 }
 
@@ -73,11 +73,14 @@ function show(...kids: (Node | null)[]) {
   home();
 }
 
+/** The worker does not know this window (no real click opened it): show nothing about the accounts, at a height that says nothing. */
+const refused = (e: unknown) => (e as { code?: string }).code === "sender" && (show(error("Close this window and open it again from the gear menu.")), true);
+
 /** Runs one action with every control disabled. A switch or a sign-in reloads the page, so only a failure (or `then`) redraws. */
 async function run(btn: HTMLElement | null, fn: () => Promise<unknown>, then?: () => unknown) {
   btn?.setAttribute("aria-busy", "true");
   for (const b of root.querySelectorAll<HTMLButtonElement | HTMLInputElement>("button,input")) b.disabled = true;
-  try { await fn(); await then?.(); } catch (e) { draw((e as Error).message); }
+  try { await fn(); await then?.(); } catch (e) { if (!refused(e)) draw((e as Error).message); }
 }
 
 function check(): SVGSVGElement {
@@ -89,14 +92,23 @@ function check(): SVGSVGElement {
 }
 const face = (w: Who, avatar?: string) => [avatar ? h("img", { class: "pic", src: avatar, alt: "" }) : h("span", { class: "pic" }), h("span", { class: "who" }, h("b", null, label(w)), h("span", null, "@" + w.name))];
 
-const switchTo = (btn: HTMLElement | null, id: string, save = false) => run(btn, async () => { if (save) await call("saveCurrent"); await call("switch", { id }); });
+/** The worker checks who is signed in right now. "unsaved" = not who this list shows any more, so ask about that account. */
+const switchTo = (btn: HTMLElement | null, a: PublicAccount, how: "save" | "force" | "" = "") => run(btn, async () => {
+  if (how === "save") await call("saveCurrent");
+  try { await call("switch", { id: a.id, force: how === "force" }); } catch (e) {
+    const { code, current } = e as { code?: string; current?: Who | null };
+    if (code !== "unsaved") throw e;
+    st.current = current ?? null; askSave(st.current, a);
+  }
+});
 
 /** The signed-in account is not saved: leaving it can lose it, so ask first (same question as the Accounts page). */
-function askSave(cur: Who, a: PublicAccount) {
+function askSave(cur: Who | null, a: PublicAccount) {
   show(
-    h("p", null, `${label(cur)} (@${cur.name}) is not saved. If you switch now, you need its password to get back in.`),
-    h("button", { class: "btn pri", type: "button", onclick: (e: Event) => void switchTo(e.currentTarget as HTMLElement, a.id, true) }, "Save and switch"),
-    h("button", { class: "btn", type: "button", onclick: (e: Event) => void switchTo(e.currentTarget as HTMLElement, a.id) }, "Switch without saving"),
+    h("p", null, cur ? `${label(cur)} (@${cur.name}) is not saved. If you switch now, you need its password to get back in.`
+      : "ROXTRA could not tell which account is signed in. If you switch now, you may need its password to get back in."),
+    cur && h("button", { class: "btn pri", type: "button", onclick: (e: Event) => void switchTo(e.currentTarget as HTMLElement, a, "save") }, "Save and switch"),
+    h("button", { class: "btn", type: "button", onclick: (e: Event) => void switchTo(e.currentTarget as HTMLElement, a, "force") }, "Switch without saving"),
     h("button", { class: "link", type: "button", onclick: () => draw() }, "Back"));
 }
 
@@ -114,10 +126,10 @@ function draw(err = "") {
     saved ? null : h("button", { class: "btn small", type: "button", id: "save", "aria-label": `Save ${label(cur)}`, onclick: (e: Event) => void run(e.currentTarget as HTMLElement, () => call("saveCurrent"), load) }, "Save"),
     h("span", { role: "img", "aria-label": "Signed in now", style: "display:flex" }, check())));
   const rest = st.accounts.filter((a) => a !== saved).map((a) => h("li", null,
-    h("button", { class: "row", type: "button", "data-user": a.userId, "aria-label": `Switch to ${label(a)}, @${a.name}`, onclick: (e: Event) => { if (cur && !saved) askSave(cur, a); else void switchTo(e.currentTarget as HTMLElement, a.id); } }, face(a, a.avatar))));
+    h("button", { class: "row", type: "button", "data-user": a.userId, "aria-label": `Switch to ${label(a)}, @${a.name}`, onclick: (e: Event) => { if (cur && !saved) askSave(cur, a); else void switchTo(e.currentTarget as HTMLElement, a); } }, face(a, a.avatar))));
   show(bad, now || rest.length ? h("ul", null, now, rest) : h("p", null, "No accounts saved yet."),
     h("button", { class: "btn", type: "button", id: "add", onclick: (e: Event) => void run(e.currentTarget as HTMLElement, () => call("addAnother")) }, "Add an account"), manage());
 }
 
 async function load() { st = await call<State>("state"); draw(); }
-load().catch((e) => show(error((e as Error).message), manage()));
+load().catch((e) => { if (!refused(e)) show(error((e as Error).message), manage()); });
