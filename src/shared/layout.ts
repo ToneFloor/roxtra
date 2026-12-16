@@ -14,6 +14,8 @@ export type LiveItem = { key: string; label: string };
 export type Entry = { key: string; label: string; hidden: boolean; url?: string };
 
 export const LAYOUT_KEY = "roxtra.layout";
+/** Event the gear-menu "Layout" item sends: the layout part opens (or closes) the editor. */
+export const LAYOUT_EVENT = "roxtra:toggle-layout";
 export const REGIONS: Region[] = ["sidebar", "topbar", "home"];
 const MAX_ITEMS = 60;
 const MAX_LINKS = 12;

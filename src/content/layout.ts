@@ -6,9 +6,8 @@
 // re-applied only when the stored layout or settings change.
 import { loadSettings, watchSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
-import { icon } from "../shared/icons";
 import {
-  LAYOUT_KEY, cssStr, keyLinks, linkItemSel, isDefaultList, mergeLive, normalizeLayout, regionCss, safeUrl,
+  LAYOUT_EVENT, LAYOUT_KEY, cssStr, keyLinks, linkItemSel, isDefaultList, mergeLive, normalizeLayout, regionCss, safeUrl,
   type LayoutCfg, type LiveItem, type Region,
 } from "../shared/layout";
 
@@ -127,11 +126,9 @@ ${B} #header .rbx-navbar>li>a{padding-left:8px!important;padding-right:8px!impor
 
 const retroCss = (s: Settings) => Object.keys(RETRO).filter((k) => s[k] === true).map((k) => RETRO[k]).join("\n");
 
-// ── "Layout" button. The editor panel is content/layout-ui.js (layoutEditor.ts), imported on the first click ──
-const BTN_CSS = `
-#rx-lay{position:fixed;left:12px;bottom:12px;z-index:9998;font:13px var(--rx-font);color:var(--rx-text)}
-#rx-lay .rx-lay-btn{cursor:pointer;font:inherit;font-weight:700;padding:6px 12px;border-radius:99px;border:1px solid var(--rx-line);background:var(--rx-surface-1);color:inherit;opacity:.8;box-shadow:0 2px 8px rgba(0,0,0,.15)}
-#rx-lay .rx-lay-btn:hover,#rx-lay .rx-lay-btn:focus-visible{opacity:1}`;
+// ── Layout editor. Opened from the "Layout" item of Roblox's gear menu (content/gearmenu.ts sends LAYOUT_EVENT); the panel is content/layout-ui.js (layoutEditor.ts), imported on the first open ──
+const ROOT_CSS = `
+#rx-lay{position:fixed;left:12px;bottom:12px;z-index:9998;font:13px var(--rx-font);color:var(--rx-text)}`;
 
 /** What the lazy editor reads from this part (live getters: the editor outlives layout and settings changes). */
 export type EditorHost = {
@@ -154,16 +151,25 @@ function loadEditor(): Promise<Editor | null> {
 }
 const withEditor = (fn: (e: Editor) => void) => { if (editor) void editor.then((e) => e && fn(e)); }; // only once it was opened
 
-function syncEditorButton(): void {
-  const want = settings?.["layout.editor"] !== false;
-  if (!want) { root?.remove(); root = null; return; }
-  if (root || !document.body) return;
-  injectStyle("roxtra-layout-editor", BTN_CSS);
-  root = h("div", { id: "rx-lay" },
-    h("button", { class: "rx-lay-btn", type: "button", title: "Roxtra: edit layout",
-      onclick: () => void loadEditor().then((e) => e?.toggle(!e.isOpen())) }, icon("layout", 14), " Layout"));
-  document.body.append(root);
+/** The panel's holder exists only while the editor is wanted and opened. */
+function ensureRoot(): HTMLElement | null {
+  if (settings?.["layout.editor"] === false || !document.body) return null;
+  if (!root) {
+    injectStyle("roxtra-layout-editor", ROOT_CSS);
+    root = h("div", { id: "rx-lay" });
+    document.body.append(root);
+  }
+  return root;
 }
+function syncEditorRoot(): void {
+  if (settings?.["layout.editor"] !== false) return;
+  withEditor((e) => e.toggle(false));
+  root?.remove(); root = null;
+}
+document.addEventListener(LAYOUT_EVENT, () => {
+  if (!ensureRoot()) return;
+  void loadEditor().then((e) => e?.toggle(!e.isOpen()));
+});
 
 // ── Boot ───────────────────────────────────────────────────
 // Home sections exist only on /home (also /de/home, /pt-br/home): elsewhere a customised Home must not wait 15 s for them.
@@ -176,7 +182,7 @@ Promise.all([chrome.storage.local.get(LAYOUT_KEY), loadSettings()]).then(([got, 
   settings = s;
   cfg = normalizeLayout(got[LAYOUT_KEY]);
   injectStyle("roxtra-retro", retroCss(s));
-  const ready = () => { applyAll(); syncEditorButton(); };
+  const ready = () => applyAll();
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", ready, { once: true });
   else ready();
 });
@@ -191,6 +197,6 @@ chrome.storage.onChanged.addListener((changes, area) => {
 watchSettings((s) => {
   settings = s;
   injectStyle("roxtra-retro", retroCss(s));
-  if (document.readyState !== "loading") syncEditorButton();
+  syncEditorRoot();
   withEditor((e) => { if (e.retroTab()) e.render(); });
 });

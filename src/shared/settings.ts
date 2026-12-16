@@ -533,8 +533,8 @@ export const OPTIONS: Opt[] = [
 
   // ── Layout ──────────────────────────────────────────────
   { id: "layout.editor", keywords: "sidebar links reorder hide menu", group: "Layout", type: "toggle", default: true,
-    label: "\"Edit layout\" button",
-    desc: "A small button at the bottom-left of Roblox pages. Reorder or hide sidebar and top-bar links, add your own roblox.com links, reorder Home sections. Your layout is kept even if you turn the button off." },
+    label: "\"Layout\" editor in the gear menu",
+    desc: "Adds Layout to the menu Roblox opens with its gear icon. Reorder or hide sidebar and top-bar links, add your own roblox.com links, reorder Home sections. Your layout is kept even if you turn this off." },
   { id: "retro.header", keywords: "old classic blue", group: "Layout", type: "toggle", default: false,
     label: "Retro: classic blue top bar", desc: "The old-school solid blue Roblox header." },
   { id: "retro.flat", group: "Layout", type: "toggle", default: false,

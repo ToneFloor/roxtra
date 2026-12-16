@@ -132,7 +132,9 @@ try {
   await openList();
   await page.waitForSelector(".rx-gx-pend.groups-list-item", { timeout: 8000 });
   const pend = await page.$$eval(".rx-gx-pend", els => els.map(e => e.textContent.trim()));
-  check("pending section: heading + one row naming the community, marked as pending", pend.length === 2 && pend[0] === "Pending requests" && /Waiting Club/.test(pend[1]) && /Request pending/.test(pend[1]), pend.join("|"));
+  check("pending section: heading + one row naming the community, marked as pending", pend.length === 2 && pend[0] === "Pending requests" && /Waiting Club/.test(pend[1]) && !/Request pending/.test(pend[1]), pend.join("|"));
+  const sep = await page.$eval(".rx-gx-pend.groups-list-heading", e => { const c = getComputedStyle(e); return [c.marginTop, c.borderTopWidth, c.borderTopStyle, c.paddingTop].join(" "); });
+  check("pending section is set apart from the list above (16px gap, 1px rule, 12px padding)", sep === "16px 1px solid 12px", sep);
   check("pending row links to the community", (await page.getAttribute(".rx-gx-pend.groups-list-item", "href")) === "/communities/555/");
   check("pending needs one call", pendingCalls === 1, String(pendingCalls));
   check("pending section is the last thing in the list", await page.$$eval(".groups-list-items-container > *", els => els.slice(-2).every(e => e.classList.contains("rx-gx-pend"))));
@@ -158,6 +160,10 @@ try {
   await page.dragAndDrop(href(103), ".rx-gx-folder");
   await page.waitForFunction(() => document.querySelector(".rx-gx-folder .rx-gx-count")?.textContent === "1", null, { timeout: 4000 });
   check("dragging a community onto the folder puts it inside (indented, listed right after the folder)", await page.$eval(href(103), e => e.dataset.rxFold !== undefined));
+  const lefts = await page.evaluate((m, o) => [document.querySelector(m).getBoundingClientRect().left, document.querySelector(o).getBoundingClientRect().left, getComputedStyle(document.querySelector(m)).borderLeftWidth], href(103), href(101));
+  check("folder member row sits visibly further right (>= 12px) than a loose row, with a 2px line on its left", lefts[0] - lefts[1] >= 12 && lefts[2] === "2px", lefts.join(" "));
+  const xBox = await page.$eval(".rx-gx-x2", e => { const r = e.getBoundingClientRect(); return [r.width, r.height]; });
+  check("folder delete x has a real target (>= 24px wide and tall)", xBox[0] >= 24 && xBox[1] >= 24, xBox.join("x"));
   const order1 = await page.$$eval(".groups-list-sidebar .groups-list-items-container > *:not(.rx-gx-add)", els => els.sort((a, b) => Number(a.style.order) - Number(b.style.order)).map(e => e.classList.contains("rx-gx-folder") ? "F" : Number(/communities\/(\d+)/.exec(e.getAttribute("href"))[1])));
   check("folder row, then its community, then the rest in Roblox's order", JSON.stringify(order1) === JSON.stringify([101, 102, 104, 105, 106, "F", 103]) || JSON.stringify(order1) === JSON.stringify(["F", 103, 101, 102, 104, 105, 106]), JSON.stringify(order1));
   // reorder: 106 dropped on the upper half of 101 goes right before it

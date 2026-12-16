@@ -142,7 +142,6 @@ export function createEditor(host: EditorHost): Editor {
       render();
     } else if (!open && panel) {
       closeAnimated(panel, { remove: true }); panel = null;
-      (root.querySelector(".rx-lay-btn") as HTMLElement | null)?.focus();
     }
   }
 

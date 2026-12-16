@@ -80,9 +80,9 @@ export function summarizeCost(assets: CostAsset[], details: Map<number, PriceInf
 const fmt = (n: number) => n.toLocaleString("en-US");
 export const formatRobux = (n: number) => `R$ ${fmt(n)}`;
 
-/** "R$ 1,234", "R$ 1,234+" when something could not be priced, or "No price found" when nothing could be priced. */
+/** "R$ 1,234", "R$ 1,234+" when something could not be priced, or "" when nothing could be priced (callers show no price then; Roblox shows no such text). */
 export const costLabel = (s: CostSummary) =>
-  s.total === 0 && !s.exact ? "No price found" : formatRobux(s.total) + (s.exact ? "" : "+");
+  s.total === 0 && !s.exact ? "" : formatRobux(s.total) + (s.exact ? "" : "+");
 
 /** Human breakdown, e.g. "4 on sale (R$ 120) · 2 Limited at resale (R$ 2,400) · 1 free · 3 off sale". */
 export function costBreakdown(s: CostSummary): string {

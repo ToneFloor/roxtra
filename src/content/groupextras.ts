@@ -56,11 +56,13 @@ const CSS = `
 .rx-gx-folder .rx-gx-chev{flex:none;width:0;height:0;border:5px solid transparent;border-right-width:0;border-left-color:currentColor;margin:0 8px 0 4px;transition:transform var(--rx-dur-1) var(--rx-ease)}
 .rx-gx-folder[data-open] .rx-gx-chev{transform:rotate(90deg)}
 .rx-gx-folder .rx-gx-count{margin:0 6px}
-.rx-gx-x2{visibility:hidden;border:0;background:none;color:inherit;cursor:pointer;font-size:18px;line-height:1;padding:0 4px;opacity:.7}
+.rx-gx-x2{visibility:hidden;border:0;background:none;color:inherit;cursor:pointer;font-size:18px;line-height:1;padding:4px 8px;opacity:.7}
 .rx-gx-folder:hover .rx-gx-x2{visibility:visible}
 .rx-gx-add .rx-gx-fname{flex:1;font-size:13px}
 .rx-gx-edit{width:100%;font:inherit;padding:2px 6px;border-radius:var(--rx-r2);border:1px solid var(--rx-line);background:var(--rx-surface-0);color:inherit}
-[data-rx-fold]{padding-left:30px!important}
+/* members: the row itself (the .groups-list-item anchor) is moved with a margin, which no padding utility of Roblox's can undo; the line shows membership at a glance */
+.groups-list-item[data-rx-fold]{margin-left:18px!important;border-left:2px solid var(--rx-line)}
+.rx-gx-pend.groups-list-heading{margin-top:16px;border-top:1px solid var(--rx-line);padding-top:12px}
 [data-rx-drop=before]{box-shadow:inset 0 2px 0 var(--rx-primary)}
 [data-rx-drop=after]{box-shadow:inset 0 -2px 0 var(--rx-primary)}
 [data-rx-drop=into]{box-shadow:inset 0 0 0 2px var(--rx-primary)}
@@ -499,7 +501,7 @@ async function listExtras(s: Settings) {
     const head = h("div", { class: "groups-list-heading rx-gx-pend", "data-rx-row": "1", style: { order: String(n++) } }, "Pending requests");
     listEl.append(head, ...pending.map((p) => h("a", { class: "groups-list-item rx-gx-pend", "data-rx-row": "1", href: `/communities/${p.id}/`, style: { order: String(n++) } },
       h("span", { class: "groups-list-item-thumbnail" }),
-      h("div", { class: "group-list-item-info" }, p.name, h("div", { class: "content-muted" }, "Request pending")))));
+      h("div", { class: "group-list-item-info" }, p.name))));
   };
 
   // ── folders ──

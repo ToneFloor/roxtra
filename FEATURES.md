@@ -140,7 +140,7 @@ Status key: ✅ built and passing its tests (most also checked on the real site)
 - ✅ Follows Roblox's light and dark mode; AMOLED black; accent colour; corner roundness; font; page width
 - ✅ One header style for every ROXTRA section (server browser, profile cards, Home cards), with a button that opens that feature's settings; no ROXTRA text below 12px
 - ✅ Retro options: classic top bar, flat buttons, tighter spacing (off by default)
-- ✅ "Edit layout" button: hide or reorder sidebar and top-bar links, add your own; Hide chat
+- ✅ "Layout" item in the gear menu: hide or reorder sidebar and top-bar links, add your own; Hide chat
 - ✅ Custom CSS; reduce animations
 - ✅ Speed: one "Skip drawing off-screen parts" switch (long page sections are not drawn until you scroll near them), one shared page watcher, cached requests
 

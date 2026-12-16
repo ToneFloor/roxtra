@@ -24,7 +24,18 @@ try {
   const page = await ctx.newPage();
   await page.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" });
   await page.waitForSelector("#header ul.rbx-navbar > li", { timeout: 20000 });
-  await page.waitForSelector("#rx-lay .rx-lay-btn", { timeout: 8000 });
+  // Logged out there is no gear menu: a stand-in with Roblox's shape (button#navbar-settings + a Radix-style menu that exists only while open)
+  await page.evaluate(() => {
+    const nav = document.createElement("div"); nav.id = "navbar-settings"; nav.style.cssText = "position:fixed;right:8px;top:70px;z-index:9000";
+    const btn = document.createElement("button"); btn.setAttribute("aria-controls", "radix-9"); btn.setAttribute("data-state", "closed"); btn.textContent = "\u2699"; nav.append(btn); document.body.append(nav);
+    let w = null;
+    btn.addEventListener("click", () => { if (w) { w.remove(); w = null; btn.setAttribute("data-state", "closed"); return; }
+      setTimeout(() => { w = document.createElement("div"); w.style.cssText = "position:fixed;right:8px;top:100px;z-index:9000;background:#fff";
+        w.innerHTML = '<div id="radix-9" role="dialog"><div role="menu"><a role="menuitem" href="https://www.roblox.com/my/account"><span>Settings</span></a><a role="menuitem" href="https://www.roblox.com/help"><span>Help</span></a></div></div>';
+        document.body.append(w); btn.setAttribute("data-state", "open"); }, 40); });
+  });
+  const openEditor = async () => { await page.click("#navbar-settings button"); await page.click("#radix-9 [data-rx-gear-layout]"); await page.waitForSelector("#rx-lay .rx-lay-panel", { timeout: 8000 }); };
+  check("no floating Layout pill on the page", (await page.locator(".rx-lay-btn").count()) === 0 && (await page.locator("#rx-lay").count()) === 0);
   const headerBg = () => page.evaluate(() => getComputedStyle(document.querySelector("#header.rbx-header")).backgroundColor);
   const before = await headerBg();
   const styles = await page.evaluate(() => ["roxtra-retro", "roxtra-layout-topbar", "roxtra-layout-sidebar"].map((id) => document.getElementById(id)?.textContent ?? ""));
@@ -41,7 +52,9 @@ try {
   const topX = () => page.evaluate(() => [...document.querySelector("#header ul.rbx-navbar").children].filter((li) => getComputedStyle(li).display !== "none")
     .sort((a, b) => a.getBoundingClientRect().x - b.getBoundingClientRect().x).map((li) => li.textContent.trim()));
   const orig = await topX();
-  await page.click("#rx-lay .rx-lay-btn");
+  await openEditor();
+  const items = await page.$$eval("#radix-9 [role=menuitem]", (a) => a.map((x) => x.textContent.trim()));
+  check("gear menu: Layout item right after Settings, Help still after it", JSON.stringify(items) === JSON.stringify(["Settings", "Layout", "Help"]), JSON.stringify(items));
   await page.click("#rx-lay .rx-tab:has-text('Top bar')");
   await page.click("#rx-lay [aria-label='Move Marketplace up']");
   await page.waitForFunction(() => (document.getElementById("roxtra-layout-topbar")?.textContent ?? "") !== "", null, { timeout: 5000 });
@@ -92,6 +105,11 @@ try {
   await setSettings({ "retro.header": false, "theme.roundness": "default", "theme.font": "default" });
   await page.waitForFunction(() => document.getElementById("roxtra-retro").textContent === "", null, { timeout: 5000 });
   check("retro off restores Roblox header", (await headerBg()) === before, await headerBg());
+  // layout.editor off: no gear item, and the open panel's holder goes away
+  await setSettings({ "layout.editor": false });
+  await page.waitForFunction(() => !document.getElementById("rx-lay"), null, { timeout: 5000 });
+  await page.click("#navbar-settings button"); await page.waitForSelector("#radix-9", { timeout: 3000 }); await page.waitForTimeout(400);
+  check("layout.editor off: no Layout gear item, no panel", (await page.locator("#radix-9 [data-rx-gear-layout]").count()) === 0 && (await page.locator("#radix-9 [role=menuitem]").count()) === 2);
 } catch (e) { console.log("FAIL exception:", e.message); results.push(false); }
 finally { await ctx.close(); }
 console.log(results.every(Boolean) ? "\nALL PASS" : "\nSOME FAILED"); process.exit(results.every(Boolean) ? 0 : 1);

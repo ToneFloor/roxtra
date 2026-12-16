@@ -7,10 +7,12 @@ import { waitFor } from "../shared/dom";
 import { loadSettings } from "../shared/settingsCore";
 import { OPEN_EVENT, TAB_URL, nextMenuIndex } from "../shared/accountTab";
 import { CREATOR_EVENT, CREATOR_URL } from "../shared/creator";
+import { LAYOUT_EVENT } from "../shared/layout";
 
 const TRIGGER = "#navbar-settings button";
 const MARK = "data-rx-gear";
 const MARK_CREATOR = "data-rx-gear-creator"; // own marker: the settings item keeps the only data-rx-gear
+const MARK_LAYOUT = "data-rx-gear-layout";
 const ACCOUNT_PATH = /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?my\/account\/*$/i;
 let busy = false;
 
@@ -21,23 +23,23 @@ async function onOpen(btn: HTMLElement) {
   busy = true;
   try {
     const s = await loadSettings(); // read when the gear is used, never at page load
-    const want = { settings: s["settings.inRoblox"] === true && s["settings.gearItem"] === true, creator: s["creator.enabled"] === true && s["creator.gearItem"] === true };
-    if (!want.settings && !want.creator) return;
+    const want = { settings: s["settings.inRoblox"] === true && s["settings.gearItem"] === true, creator: s["creator.enabled"] === true && s["creator.gearItem"] === true, layout: s["layout.editor"] !== false };
+    if (!want.settings && !want.creator && !want.layout) return;
     let dlg = await waitFor<HTMLElement>("#" + CSS.escape(id), 1500);
     if (!dlg) { const id2 = btn.getAttribute("aria-controls"); dlg = id2 && id2 !== id ? document.getElementById(id2) : null; }
     if (dlg) insert(dlg, btn, want);
   } finally { busy = false; }
 }
 
-function insert(dlg: HTMLElement, btn: HTMLElement, want: { settings: boolean; creator: boolean }) {
+function insert(dlg: HTMLElement, btn: HTMLElement, want: { settings: boolean; creator: boolean; layout: boolean }) {
   const menu = dlg.querySelector<HTMLElement>("[role=menu]");
-  if (!menu || menu.querySelector(`[${MARK}],[${MARK_CREATOR}]`)) return;
+  if (!menu || menu.querySelector(`[${MARK}],[${MARK_CREATOR}],[${MARK_LAYOUT}]`)) return;
   const settings = [...menu.querySelectorAll<HTMLAnchorElement>("a[role=menuitem]")].find((a) => {
     try { const u = new URL(a.href, location.href); return ACCOUNT_PATH.test(u.pathname) && !u.hash; } catch { return false; }
   });
   if (!settings) return;
   const ours: HTMLAnchorElement[] = [];
-  const add = (label: string, url: string, event: string, mark: string) => {
+  const add = (label: string, url: string | null, event: string, mark: string) => { // url null = no page: the item only sends the event
     const item = settings.cloneNode(true) as HTMLAnchorElement;
     const texts: Text[] = [];
     for (const w = document.createTreeWalker(item, NodeFilter.SHOW_TEXT); w.nextNode();) if (w.currentNode.nodeValue?.trim()) texts.push(w.currentNode as Text);
@@ -45,9 +47,10 @@ function insert(dlg: HTMLElement, btn: HTMLElement, want: { settings: boolean; c
     texts[0].nodeValue = label;
     for (const t of texts.slice(1)) t.nodeValue = "";
     for (const a of ["id", "data-state", "data-highlighted", "aria-labelledby"]) item.removeAttribute(a);
-    item.href = url;
+    if (url) item.href = url; else item.href = "#";
     item.setAttribute(mark, "1");
     item.addEventListener("click", (e) => {
+      if (!url) { e.preventDefault(); document.dispatchEvent(new CustomEvent(event)); setTimeout(() => { if (btn.getAttribute("data-state") === "open") btn.click(); }, 0); return; }
       // already on /my/account: open in place (the page's script cancels the event); anywhere else the link loads the page
       if (ACCOUNT_PATH.test(location.pathname) && !document.dispatchEvent(new CustomEvent(event, { cancelable: true }))) e.preventDefault();
       setTimeout(() => { if (btn.getAttribute("data-state") === "open") btn.click(); }, 0); // an in-place open leaves the menu open otherwise
@@ -57,6 +60,7 @@ function insert(dlg: HTMLElement, btn: HTMLElement, want: { settings: boolean; c
   };
   if (want.settings) add("ROXTRA settings", TAB_URL, OPEN_EVENT, MARK);
   if (want.creator) add("Creator dashboard", CREATOR_URL, CREATOR_EVENT, MARK_CREATOR);
+  if (want.layout) add("Layout", null, LAYOUT_EVENT, MARK_LAYOUT);
   if (!ours.length) return;
   // Radix only knows the items it rendered, so arrow keys over a list that includes ours are handled here
   menu.addEventListener("keydown", (e) => {

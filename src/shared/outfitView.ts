@@ -292,7 +292,7 @@ export function buildOutfitsPanel(o: PanelOpts) {
         prices = d;
         const s = summarizeCost(assets, d);
         costBox.replaceChildren(
-          h("div", { class: "rx-big" }, costLabel(s)),
+          costLabel(s) ? h("div", { class: "rx-big" }, costLabel(s)) : "",
           h("div", { class: "rx-sub" }, costBreakdown(s)),
           h("div", { class: "rx-sub" }, "Limited items are counted at their lowest resale price; body parts are not counted."));
         itemsBox.replaceChildren(wrapGroups(d));

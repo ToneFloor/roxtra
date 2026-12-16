@@ -74,7 +74,7 @@ assert.match(m.costBreakdown(s), /1 Limited with no listing/);
 // nothing priceable: never "R$ 0" (that would read as free)
 s = m.summarizeCost([A(3), A(99)], det);
 assert.equal(s.total, 0);
-assert.equal(m.costLabel(s), "No price found");
+assert.equal(m.costLabel(s), "", "nothing priced: no label at all (not \"R$ 0\", not a message)");
 assert.equal(m.costLabel(m.summarizeCost([A(2)], det)), "R$ 0", "a genuinely free outfit is R$ 0");
 
 // empty

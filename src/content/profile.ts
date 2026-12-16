@@ -109,7 +109,8 @@ function build(assets: AvatarAsset[], s: Settings): HTMLElement {
     for (const [a, c] of cards) c.querySelector(".item-card-price")!.replaceChildren(...priceLine(d.get(a.id)));
     if (!d.size || !s["outfits.cost"]) return;
     const sum = summarizeCost(assets, d);
-    head.append(h("span", { class: "rx-wr-cost", title: costBreakdown(sum) }, costLabel(sum)));
+    const label = costLabel(sum);
+    if (label) head.append(h("span", { class: "rx-wr-cost", title: costBreakdown(sum) }, label));
   });
   return h("section", { id: "rx-wear" }, head, tabs.size > 2 ? h("div", { class: "rx-cats", role: "group", "aria-label": "Item category" }, btns) : "", sc.el);
 }
