@@ -257,12 +257,12 @@ console.log("discover.test (sdui ids): ok");
   assert.equal(m.normalizePlaylists(stored).lists[0].items.length, 250);
   assert.equal(m.normalizePlaylists(stored).bookmarksMigrated, true);
   // a game removed from Bookmarks after the move must not come back from the old key (it is still passed in by a reader that has not seen the removal yet)
-  const ids = (pl, old) => new Set(m.bookmarkItems(pl, old).map((i) => i.universeId));
+  const idsOf = (pl, old) => new Set(m.bookmarkItems(pl, old).map((i) => i.universeId));
   const removed = m.applyPlaylistOp(stored, { type: "remove", id: "bookmarks", universeId: 7 });
-  assert.ok(!ids(removed, legacy).has(7), "removed stays removed");
-  assert.equal(ids(removed, legacy).size, 249);
+  assert.ok(!idsOf(removed, legacy).has(7), "removed stays removed");
+  assert.equal(idsOf(removed, legacy).size, 249);
   // and before the move is written, readers (Power Search, Surprise me) already see old + new once each
-  assert.equal(ids(mine, legacy).size, 250);
+  assert.equal(idsOf(mine, legacy).size, 250);
   assert.deepEqual(m.bookmarkItems(undefined, legacy).slice(0, 2).map((i) => i.universeId), [250, 249], "newest first for Power Search");
 
   // nothing saved at all: the built-in list is there, empty, and the marker is set
