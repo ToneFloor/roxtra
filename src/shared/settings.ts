@@ -495,7 +495,7 @@ export const OPTIONS: Opt[] = [
     label: "Reduce animations", desc: "Turns off transitions and animations. Noticeably snappier on low-end machines." },
   { id: "perf.skipOffscreen", keywords: "faster speed lag slow computer", group: "Performance", type: "toggle", default: true,
     label: "Skip drawing off-screen parts",
-    desc: "Uses content-visibility so the browser doesn't lay out or paint long sections and images until you scroll near them. Faster, smoother scrolling on long pages." },
+    desc: "Uses content-visibility so the browser doesn't lay out or paint long sections of a page until you scroll near them. Faster, smoother scrolling on long pages." },
 
   // ── Cleanup ─────────────────────────────────────────────
   { id: "ui.hideAds", keywords: "advertisement banner remove block", group: "Cleanup", type: "toggle", default: true, label: "Hide ads", desc: "Removes the advertisement banners and boxes Roblox shows on pages, and the Marketplace ads in the notifications tray." },

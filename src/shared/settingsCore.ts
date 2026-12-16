@@ -30,17 +30,17 @@ export function saveSettings(patch: Settings): Promise<void> {
 const OLD_RISKY_DEFAULTS: Settings = { "friends.bulkUnfriend": true };
 // Switches that were merged into another option. A saved `true` on the old id must keep its look: it becomes the new option's value, then the old
 // id is deleted (so this is safe to run on every worker start). Add a line when an option is folded into another; cut ids need nothing here.
-export const MERGED_INTO: Record<string, [id: string, value: boolean | string | number]> = {
+export const MERGED_INTO: Record<string, [id: string, value: boolean | string | number] | null> = {
   "retro.corners": ["theme.roundness", "square"],   // Retro: square corners -> Corner roundness "Square"
   "retro.font": ["theme.font", "verdana"],          // Retro: Verdana font -> Font "Verdana (classic)"
-  "perf.lowPowerThumbs": ["perf.skipOffscreen", true], // Skip off-screen images -> the one "Skip drawing off-screen parts"
+  "perf.lowPowerThumbs": null, // Skip off-screen images: dropped (the image rule collapsed images sized by their own pixels); nothing carries over
 };
 /** Rewrite old merged ids inside a saved-settings object (in place). True when it changed anything. */
 export function foldMerged(stored: Settings): boolean {
   let changed = false;
-  for (const [old, [id, value]] of Object.entries(MERGED_INTO)) {
+  for (const [old, to] of Object.entries(MERGED_INTO)) {
     if (!(old in stored)) continue;
-    if (stored[old] === true) stored[id] = value;
+    if (to && stored[old] === true) stored[to[0]] = to[1];
     delete stored[old];
     changed = true;
   }

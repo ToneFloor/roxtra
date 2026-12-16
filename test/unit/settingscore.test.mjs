@@ -55,15 +55,15 @@ d[KEY] = {};
 await Promise.all([m.saveSettings({ a: 1 }), m.saveSettings({ b: 2 })]);
 assert.deepEqual(d[KEY], { a: 1, b: 2 });
 
-// Merged switches (retro.corners / retro.font -> theme selects, perf.lowPowerThumbs -> perf.skipOffscreen): a user who had the old switch
-// ON keeps that look. Fails if migrateSettings stops mapping them (the user silently loses square corners / Verdana / off-screen skipping),
+// Merged switches (retro.corners / retro.font -> theme selects): a user who had the old switch ON keeps that look. perf.lowPowerThumbs is just dropped
+// (its image rule is gone), and must NOT switch perf.skipOffscreen on for someone who turned that off. Fails if migrateSettings stops mapping them (the user silently loses square corners / Verdana / off-screen skipping),
 // if the old id is left behind, or if an unrelated saved choice is touched.
 for (const k of Object.keys(d)) delete d[k];
 d[KEY] = { "retro.corners": true, "retro.font": true, "perf.lowPowerThumbs": true, "perf.skipOffscreen": false, "retro.flat": true, "theme.amoled": true };
 await m.migrateSettings();
-assert.deepEqual(d[KEY], { "theme.roundness": "square", "theme.font": "verdana", "perf.skipOffscreen": true, "retro.flat": true, "theme.amoled": true });
+assert.deepEqual(d[KEY], { "theme.roundness": "square", "theme.font": "verdana", "perf.skipOffscreen": false, "retro.flat": true, "theme.amoled": true });
 let l = await m.loadSettings();
-assert.equal(l["theme.roundness"], "square"); assert.equal(l["theme.font"], "verdana"); assert.equal(l["perf.skipOffscreen"], true);
+assert.equal(l["theme.roundness"], "square"); assert.equal(l["theme.font"], "verdana"); assert.equal(l["perf.skipOffscreen"], false);
 // the old switch was explicitly OFF: it is dropped and the new option keeps the user's own value
 d[KEY] = { "retro.corners": false, "retro.font": false, "perf.lowPowerThumbs": false, "theme.roundness": "round", "theme.font": "mono", "perf.skipOffscreen": false };
 await m.migrateSettings();
@@ -78,6 +78,6 @@ assert.deepEqual(d[KEY], { "theme.roundness": "square" });
 // the same fold for an imported settings file
 const o = { "retro.corners": true, "retro.font": true, "perf.lowPowerThumbs": true };
 assert.equal(m.foldMerged(o), true);
-assert.deepEqual(o, { "theme.roundness": "square", "theme.font": "verdana", "perf.skipOffscreen": true });
+assert.deepEqual(o, { "theme.roundness": "square", "theme.font": "verdana" });
 assert.equal(m.foldMerged(o), false);
 console.log("settingscore ok");

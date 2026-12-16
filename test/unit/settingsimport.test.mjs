@@ -52,6 +52,6 @@ const fake = [{ id: "r", group: "G", label: "R", type: "toggle", default: true, 
 assert.equal(I.planImport(fake, { r: true }, {}).apply.r, true, "only the default-false invariant keeps this off: the invariant test above guards it");
 // a file exported before the merges keeps its look: fails if sanitizeImport drops retro.corners / retro.font / perf.lowPowerThumbs instead of folding them
 assert.deepEqual(I.sanitizeImport(OPTIONS, { "retro.corners": true, "retro.font": true, "perf.lowPowerThumbs": true }),
-  { "theme.roundness": "square", "theme.font": "verdana", "perf.skipOffscreen": true });
+  { "theme.roundness": "square", "theme.font": "verdana" });
 assert.deepEqual(I.sanitizeImport(OPTIONS, { "retro.corners": false }), {});
 console.log("settingsimport.test.mjs ok");

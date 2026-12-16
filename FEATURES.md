@@ -108,7 +108,7 @@ Status key: ✅ built and passing its tests (most also checked on the real site)
 - ✅ Look: Corner roundness (incl. Square) and Font (incl. Verdana classic) in Appearance; Retro options: classic top bar, flat buttons, tighter spacing
 - ✅ "Edit layout" button: hide or reorder sidebar and top-bar links, add your own; Hide chat; Retro tighter spacing
 - ✅ Custom CSS; reduce animations
-- ✅ Speed: one "Skip drawing off-screen parts" switch (sections and images are not drawn until you scroll near them), one shared page watcher, cached requests
+- ✅ Speed: one "Skip drawing off-screen parts" switch (long page sections are not drawn until you scroll near them), one shared page watcher, cached requests
 
 ## Not done or not possible
 - The 40% method: waiting for your go.
