@@ -122,9 +122,9 @@ try {
   check("switch has a visible focus ring", await o2.evaluate(() => { const i = document.querySelector('[data-id="peek.enabled"] input'); const t = i.nextElementSibling; return getComputedStyle(t).outlineStyle !== "none" && i.matches(":focus-visible"); }));
   await o2.keyboard.press("Space"); await o2.waitForTimeout(150);
   check("toggling the parent back on re-enables the child", await o2.locator('.row[data-id="peek.delay"] input').isEnabled() && (await getS())["peek.enabled"] === true);
-  await o2.locator('.row[data-id="profile.inspector"] input').evaluate((i) => i.click()); await o2.waitForTimeout(100);
+  await o2.locator('.row[data-id="profile.wearing"] input').evaluate((i) => i.click()); await o2.waitForTimeout(100);
   check("grandchild disabled when grandparent off", await o2.locator('.row[data-id="outfits.cost"] input').isDisabled() && await o2.locator('.row[data-id="profile.prices"] input').isDisabled());
-  await o2.locator('.row[data-id="profile.inspector"] input').evaluate((i) => i.click());
+  await o2.locator('.row[data-id="profile.wearing"] input').evaluate((i) => i.click());
   check("select-valued parent: Streamer custom parts disabled unless preset is Custom", await o2.locator('.row[data-id="streamer.p.robux"] input').isDisabled());
   await o2.locator('.row[data-id="streamer.preset"] select').selectOption("custom"); await o2.waitForTimeout(100);
   check("...and enabled after choosing Custom", await o2.locator('.row[data-id="streamer.p.robux"] input').isEnabled());

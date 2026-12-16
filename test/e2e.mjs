@@ -4,6 +4,7 @@ import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
 import { installAvatarMocks } from "./fixtures/outfits/mock.mjs";
+import { routeProfiles } from "./fixtures/profile.mjs";
 
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots");
@@ -28,38 +29,9 @@ try {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
 
-  // 1) Profile inspector
+  // 1) Profile page: see e2e-profile.mjs and e2e-outfits.mjs. A stand-in here, it only has to host the peek link.
+  await routeProfiles(page);
   await page.goto("https://www.roblox.com/users/156/profile", { waitUntil: "domcontentloaded", timeout: 45000 });
-  const insp = await page.waitForSelector("#rx-inspector .rx-tile", { timeout: 30000 }).catch(() => null);
-  check("inspector rendered tiles", !!insp);
-  await page.waitForTimeout(3500); // thumbnails + prices
-  const info = await page.evaluate(() => ({
-    tiles: document.querySelectorAll("#rx-inspector .rx-tile").length,
-    withImg: [...document.querySelectorAll("#rx-inspector .rx-img")].filter((i) => i.src).length,
-    prices: document.querySelectorAll("#rx-inspector .rx-price").length,
-    groups: [...document.querySelectorAll("#rx-inspector h3")].map((e) => e.textContent),
-    after: document.getElementById("rx-inspector")?.previousElementSibling?.className,
-  }));
-  console.log("   ", JSON.stringify(info));
-  check("tiles have thumbnails", info.withImg > 0 && info.withImg >= info.tiles * 0.8, `${info.withImg}/${info.tiles}`);
-  check("price badges loaded", info.prices > 0, String(info.prices));
-  await page.locator("#rx-inspector").scrollIntoViewIfNeeded();
-  await page.screenshot({ path: path.join(OUT, "inspector-wearing.png") });
-
-  // outfits tab
-  await page.click("#rx-inspector .rx-tab:nth-child(2)");
-  const outfitsLoaded = await page.waitForSelector("#rx-inspector .rx-ocard, #rx-inspector .rx-msg", { timeout: 20000 });
-  await page.waitForTimeout(2500);
-  const nOutfits = await page.locator("#rx-inspector .rx-ocard").count();
-  console.log("    outfits:", nOutfits);
-  await page.screenshot({ path: path.join(OUT, "inspector-outfits.png") });
-  if (nOutfits) {
-    await page.locator("#rx-inspector .rx-ocard").first().click();
-    await page.waitForSelector("#rx-inspector .rx-tile", { timeout: 20000 });
-    check("outfit detail opens", true);
-    await page.waitForTimeout(2000);
-    await page.screenshot({ path: path.join(OUT, "inspector-outfit-detail.png") });
-  }
 
   // 2) Hover peek: inject a user link (works on any page) and hover it
   await page.evaluate(() => {

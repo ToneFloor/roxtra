@@ -33,7 +33,7 @@ section{border:1px solid #ccc;border-radius:8px;margin:8px 0;padding:8px}h4{marg
   <div id="rx-spend"><button class="rx-pill" id="spend-pill">Spending</button><div class="rx-panel" id="spend-panel">Spent R$ 9,999 this month</div></div>
   <div id="rx-trades"><button class="rx-pill">Trade insights</button><div class="rx-panel" id="trades-panel">Net +R$ 400</div></div>
   <div id="rx-friends"><button class="rx-pill">Friend tools</button><div class="rx-panel" id="friends-panel">Pinned: BestFriend42</div></div>
-  <div id="rx-pd"><h3>Roxtra details</h3><div class="rx-bd" id="pd-body">Friends since 2021, note: owes me 5</div></div>
+  <span class="rx-stat" id="stat">Friends for 5y</span><div id="rx-about"><div id="note">note: owes me 5</div></div>
   <div class="pills"><span class="rx-playtime-chip" id="chip">Played 412 h</span><button id="rx-gx-friends">3 friends played</button><span class="rx-gx-funds" id="funds">R$ 88,000</span></div></section>
 </body></html>`;
 const URLM = "https://www.roblox.com/streamer-mock";
@@ -44,7 +44,7 @@ const PROBE = { robux: ["nav-robux-amount", "hide"], ownName: ["side-profile", "
   groups: ["grp", "blur"], amounts: ["tx-table", "blur"], trades: ["trow", "blur"], servers: ["sid", "blur"], personal: ["phone", "hide"],
   roxtra: ["spend-panel", "blur"] };
 const EXTRA = [["ownName", "navigation-account-switcher-container", "blur"], ["robux", "navigation-robux-container", "hide"], ["trades", "toffer", "blur"], ["servers", "psl", "blur"],
-  ["personal", "email", "hide"], ["personal", "MonthDropdown", "hide"], ["roxtra", "trades-panel", "blur"], ["roxtra", "friends-panel", "blur"], ["roxtra", "pd-body", "blur"],
+  ["personal", "email", "hide"], ["personal", "MonthDropdown", "hide"], ["roxtra", "trades-panel", "blur"], ["roxtra", "friends-panel", "blur"], ["roxtra", "stat", "blur"], ["roxtra", "rx-about", "blur"],
   ["roxtra", "chip", "blur"], ["roxtra", "rx-gx-friends", "blur"], ["friends", "rx-gx-friends", "blur"], ["roxtra", "funds", "blur"], ["robux", "funds", "hide"]];
 const state = (page, id) => page.evaluate((id) => { const c = getComputedStyle(document.getElementById(id)); return { filter: c.filter, vis: c.visibility, sel: c.userSelect, pe: c.pointerEvents }; }, id);
 const hidden = (st) => (/blur\(/.test(st.filter) || st.vis === "hidden");

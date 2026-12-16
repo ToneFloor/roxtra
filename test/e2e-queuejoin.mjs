@@ -44,7 +44,7 @@ try {
     await page.waitForTimeout(1500);
     check("D: setting default OFF: no Queue card, no presence call", !(await page.$("#rx-qj")) && presence === 0);
 
-    await setSettings({ "queueJoin.enabled": true, "queueJoin.interval": 5, "profileExtras.enabled": false, "tags.profile": false, "profile.inspector": false, "banned.profile": false, "peek.enabled": false });
+    await setSettings({ "queueJoin.enabled": true, "queueJoin.interval": 5, "profileExtras.enabled": false, "tags.profile": false, "profile.wearing": false, "banned.profile": false, "peek.enabled": false });
     await page.goto("https://www.roblox.com/users/42/profile", { waitUntil: "domcontentloaded" });
     await page.waitForSelector("#rx-qj [data-rx=toggle]", { timeout: 10000 });
     await page.waitForTimeout(1200);

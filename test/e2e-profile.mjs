@@ -1,0 +1,89 @@
+// The profile page's layout: section order, Currently Wearing (tabs, two rows, prices, cost) and the collapsed Inventory.
+// Stand-in page (fixtures/profile.mjs), every Roblox API stubbed. Outfits: e2e-outfits.mjs. Pills and About dialog: e2e-profileextras.mjs.
+import { chromium } from "playwright";
+import path from "node:path"; import fs from "node:fs"; import os from "node:os";
+import { routeProfiles } from "./fixtures/profile.mjs";
+const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
+const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
+const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "rx-prof-")), { channel: "chromium", headless: true, viewport: { width: 1280, height: 1000 },
+  args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
+const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${ok ? "" : x}`); };
+const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token", "access-control-allow-methods": "GET,POST,OPTIONS" };
+const json = (r, body, status = 200) => r.fulfill({ status, contentType: "application/json", headers: cors, body: JSON.stringify(body) });
+const PX = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+
+const TYPES = { 8: "Hat", 11: "Shirt", 64: "T-Shirt Accessory", 27: "Torso" };
+const worn = Array.from({ length: 20 }, (_, i) => { const id = i === 0 ? 11 : i === 1 ? 64 : i === 2 ? 27 : 8; return { id: 1000 + i, name: `Item ${i}`, assetType: { id, name: TYPES[id] } }; });
+const inv = []; let avatarFails = false, canView = () => [{ canView: true }];
+await routeProfiles(ctx);
+await ctx.route(/^https:\/\/[a-z]+\.roblox\.com\/(?!users\/\d+\/profile)/, (r) => {
+  const u = new URL(r.request().url());
+  if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors });
+  if (u.hostname.startsWith("inventory.")) inv.push(u.pathname + u.search);
+  if (/can-view-inventory/.test(u.pathname)) return json(r, ...canView());
+  if (/\/v2\/users\/\d+\/inventory/.test(u.pathname)) {
+    const p2 = u.searchParams.get("cursor") === "P2", n = p2 ? 3 : 25;
+    return json(r, { nextPageCursor: p2 ? null : "P2", data: Array.from({ length: n }, (_, i) => ({ assetId: (p2 ? 900 : 100) + i, name: `Owned ${i}`, assetType: "Hat" })) });
+  }
+  if (/\/v1\/users\/\d+\/avatar$/.test(u.pathname)) return avatarFails ? json(r, {}, 500) : json(r, { assets: worn, bodyColors: {}, scales: {}, playerAvatarType: "R15" });
+  if (/\/avatar\/users\/\d+\/outfits/.test(u.pathname)) return json(r, { data: [{ id: 5, name: "Fit", isEditable: true, outfitType: "Avatar" }], paginationToken: "" });
+  if (/catalog\/items\/details/.test(u.pathname)) return json(r, { data: (r.request().postDataJSON()?.items ?? []).map((i) => ({ id: i.id, itemType: "Asset", name: "x", price: i.id === 1003 ? 0 : 10, priceStatus: i.id === 1003 ? "Free" : undefined, isOffSale: false })) });
+  if (u.hostname.startsWith("thumbnails.")) return json(r, { data: (u.searchParams.get("assetIds") ?? u.searchParams.get("userOutfitIds") ?? "").split(",").filter(Boolean).map((id) => ({ targetId: Number(id), state: "Completed", imageUrl: PX })) });
+  return json(r, {}, 404);
+});
+
+try {
+  const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
+  const setSettings = (p) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, p);
+  // the welcome tab takes over a blank tab: let it open first
+  for (let i = 0; i < 50 && !ctx.pages().some((p) => p.url().startsWith("chrome-extension:")); i++) await new Promise((r) => setTimeout(r, 100));
+  const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message));
+  const open = async (ready = "#rx-wear") => { inv.length = 0; await page.goto("about:blank"); await page.goto("https://www.roblox.com/users/42/profile", { waitUntil: "domcontentloaded" }); await page.waitForSelector(ready, { timeout: 15000 }); };
+  const shown = () => page.$$eval("#rx-wear .item-card", (cs) => cs.filter((c) => !c.hidden).length);
+
+  // Currently Wearing
+  await open(); await page.waitForSelector("#rx-pinv"); await page.waitForSelector("#rx-wear .rx-wr-cost", { timeout: 10000 });
+  const order = await page.$$eval(".profile-content>*", (es) => es.map((e) => [e.id || e.className, e.getBoundingClientRect().top]).sort((a, b) => a[1] - b[1]).map((e) => e[0].replace("profile-", "")));
+  check("section order", order.join() === "currently-wearing,communities,favorite-experiences,carousel,rx-pinv", order.join());
+  check("Roblox's own carousel is hidden, not removed", await page.$eval(".profile-currently-wearing>.profile-carousel", (e) => getComputedStyle(e).display === "none"));
+  const tabs = await page.$$eval("#rx-wear .rx-cats button", (bs) => bs.map((b) => b.textContent));
+  check("tabs: only categories in use, layered clothes under Clothing", tabs.join() === "All,Accessories,Clothing,Body", tabs.join());
+  const cols = await page.$eval("#rx-wear .rx-wr-grid", (g) => getComputedStyle(g).gridTemplateColumns.split(" ").length);
+  check("two rows at most", await shown() === cols * 2 && cols * 2 < 20, `${await shown()} / ${cols}`);
+  await page.click("#rx-wear .rx-wr-all"); check("Show all shows every item", await shown() === 20);
+  await page.click("#rx-wear .rx-wr-all"); check("Show less folds back to two rows", await shown() === cols * 2);
+  check("prices and total", await page.$eval("#rx-wear", (e) => [...e.querySelectorAll(".item-card-price")].slice(0, 5).map((x) => x.textContent.trim()).includes("Free") && e.querySelector(".rx-wr-cost").textContent.includes("R$ 180")), await page.$$eval("#rx-wear .item-card-price", (es) => es.map((e) => e.textContent).join()));
+  await page.locator("#rx-wear .rx-cats button", { hasText: "Clothing" }).click();
+  check("a tab shows its own items only", await shown() === 2 && await page.$eval("#rx-wear .rx-wr-all", (b) => b.hidden));
+
+  // Inventory
+  await page.waitForTimeout(600);
+  check("Inventory starts collapsed and requests nothing", inv.length === 0 && await page.$eval("#rx-pinv", (e) => e.offsetHeight < 60 && e.querySelector(".rx-pi-tg").getAttribute("aria-expanded") === "false"), JSON.stringify(inv));
+  await page.click("#rx-pinv h2"); await page.waitForSelector("#rx-pinv .rx-pi-card", { timeout: 10000 });
+  check("a click on the header opens it: 25 cards, page 1", await page.$eval("#rx-pinv", (e) => e.querySelectorAll(".rx-pi-card").length === 25 && e.querySelector(".rx-pi-pager").textContent === "Page 1"));
+  await page.waitForTimeout(400); await page.locator("#rx-pinv").screenshot({ path: path.join(OUT, "profile-inventory.png") });
+  await page.locator("#rx-pinv .rx-pi-foot button", { hasText: "Next" }).click();
+  await page.waitForFunction(() => document.querySelector("#rx-pinv .rx-pi-pager").textContent === "Page 2" && document.querySelectorAll("#rx-pinv .rx-pi-card").length === 3, null, { timeout: 10000 });
+  await page.locator("#rx-pinv .rx-cats button", { hasText: "Gear" }).click();
+  await page.waitForFunction(() => document.querySelector("#rx-pinv .rx-pi-pager").textContent === "Page 1" && document.querySelector('#rx-pinv .rx-cats button[aria-pressed="true"]').textContent === "Gear", null, { timeout: 10000 });
+  check("paging works and a category switch goes back to page 1", true);
+  // a rate-limited "can I view this" check must not read as "private"
+  canView = () => [{}, 429]; await open("#rx-pinv"); await page.locator("#rx-pinv").scrollIntoViewIfNeeded();
+  check("stays open on the next page load, and a 429 is not 'private'", !!(await page.waitForSelector("#rx-pinv .rx-pi-card", { timeout: 10000 }).catch(() => null)));
+  canView = () => [{ canView: false }]; await open("#rx-pinv"); await page.locator("#rx-pinv").scrollIntoViewIfNeeded();
+  await page.waitForFunction(() => /private/.test(document.querySelector("#rx-pinv .rx-pi-grid").textContent), null, { timeout: 10000 });
+  await page.locator("#rx-pinv .rx-cats button", { hasText: "Outfits" }).click();
+  check("private inventory: the Outfits tab still works", !!(await page.waitForSelector("#rx-pinv .rx-ocard", { timeout: 10000 }).catch(() => null)));
+  await page.click("#rx-pinv .rx-pi-tg"); await page.waitForTimeout(300); await open("#rx-pinv"); await page.waitForTimeout(600);
+  check("closed again: remembered, nothing requested", inv.length === 0 && await page.$eval("#rx-pinv", (e) => e.classList.contains("rx-min")));
+
+  // fallbacks and switches
+  avatarFails = true; await open("#rx-pinv"); await page.waitForTimeout(1500);
+  check("avatar request fails: Roblox's own section stays", !(await page.$("#rx-wear")) && await page.$eval(".profile-currently-wearing>.profile-carousel", (e) => e.offsetHeight > 0));
+  avatarFails = false; await setSettings({ "profile.wearing": false, "profile.inventory": false }); await open(".profile-content"); await page.waitForTimeout(1500);
+  check("settings off: neither section", !(await page.$("#rx-wear, #rx-pinv")));
+  check("no page errors", errs.length === 0, errs.join("|"));
+} catch (e) { console.log("FAIL  exception", e); results.push(false); }
+await ctx.close();
+const pass = results.filter(Boolean).length; console.log(`\n${pass}/${results.length} passed`);
+process.exit(pass === results.length ? 0 : 1);

@@ -45,7 +45,7 @@ try {
       note: document.querySelector("#rx-banned-outfit .rx-note")?.textContent,
       view3d: !!document.querySelector("#rx-banned-outfit .rx-3d"),
       games: [...document.querySelectorAll("#rx-banned .rx-game")].map((g) => g.title + "|" + g.getAttribute("href") + "|" + g.querySelector(".rx-visits")?.textContent + "|img:" + !!g.querySelector("img")?.src),
-      inspector: !!document.querySelector("#rx-inspector"),
+      wearing: !!document.querySelector("#rx-wear"),
       title: document.title,
     }));
     console.log("   ", JSON.stringify(d));
@@ -57,7 +57,7 @@ try {
     check("REAL: body colour swatches (6)", d.swatches === 6);
     check("REAL logged-out: 3D needs login -> one-line note, viewer removed, grid kept", /^Log in to Roblox to see this avatar in 3D/.test(d.note ?? "") && !d.view3d && d.tiles === 21, d.note);
     check("REAL: games grid has the public game", d.games.length === 1 && /roblox boombox test/.test(d.games[0]) && /\/games\/7080954857\|801 visits/.test(d.games[0]), d.games.join(";"));
-    check("REAL: profile inspector did not mount", !d.inspector);
+    check("REAL: the profile's Currently Wearing did not mount", !d.wearing);
     check("REAL: no page errors", noRbx(errs).length === 0, noRbx(errs).join("|"));
     await page.screenshot({ path: path.join(OUT, "banned-real.png"), fullPage: true });
     await page.close();

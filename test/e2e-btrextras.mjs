@@ -1,6 +1,6 @@
 // BTRoblox-style extras (src/content/btrextras.ts, explorer.ts, robuxprecise.ts, copyhelper.ts, background/contextmenu.ts, home.ts presence links).
 // Phase A: live roblox.com, logged out (public APIs only): item Updated row + File row + Explorer/Content window + Download,
-//          bundle page untouched, compact badge stats, profile inventory, settings off, catalog without ticks.
+//          bundle page untouched, compact badge stats, settings off, catalog without ticks.
 // Phase B: logged-in parts MOCKED: injected <meta name="user-data">, stubbed is-owned / versions / Home APIs, a stand-in Home page.
 import { chromium } from "playwright";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
@@ -78,37 +78,15 @@ try {
   check("big award counts get separators", stats.some((s) => s.some(([t]) => /^\d{1,3}(,\d{3})+$/.test(t))), JSON.stringify(stats));
   await page.locator(".badge-row").first().screenshot({ path: path.join(OUT, "btr-badges.png") });
 
-  // a rate-limited "can I view this" check must not read as "private" (the cards below only load if it does not)
-  await page.route(/can-view-inventory/, (r) => r.fulfill({ status: 429, headers: { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true" }, contentType: "application/json", body: "{}" }));
-  await page.goto("https://www.roblox.com/users/156/profile", { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("#rx-pinv", { timeout: 30000 });
-  await page.locator("#rx-pinv").scrollIntoViewIfNeeded();
-  await page.waitForSelector("#rx-pinv .rx-pi-card", { timeout: 20000 });
-  const inv = await page.evaluate(() => { const s = document.getElementById("rx-pinv"); return { parent: s.parentElement.className, w: Math.round(s.getBoundingClientRect().width), cards: s.querySelectorAll(".rx-pi-card").length, page: s.querySelector(".rx-pi-pager").textContent, next: !s.querySelectorAll(".rx-pi-foot button")[1].disabled }; });
-  check("profile inventory: under .profile-content, full width, 25 cards, page 1 with Next", /profile-content/.test(inv.parent) && inv.w > 600 && inv.cards === 25 && inv.page === "Page 1" && inv.next, JSON.stringify(inv));
-  await page.locator("#rx-pinv .rx-pi-foot button", { hasText: "Next" }).click();
-  await page.waitForFunction(() => document.querySelector("#rx-pinv .rx-pi-pager").textContent === "Page 2", null, { timeout: 15000 });
-  check("Next loads page 2", true);
-  await page.locator("#rx-pinv .rx-pi-cats button", { hasText: "Gear" }).click();
-  await page.waitForFunction(() => document.querySelector("#rx-pinv .rx-pi-pager").textContent === "Page 1" && document.querySelector('#rx-pinv .rx-pi-cats button[aria-pressed="true"]').textContent === "Gear", null, { timeout: 15000 });
-  check("category switch resets to page 1", true);
-  await page.addStyleTag({ content: "#header,#navigation-container,#left-navigation-container{visibility:hidden!important}" }); // screenshot only: the sticky top bar would cover the section head
-  await page.waitForTimeout(1500); await page.locator("#rx-pinv").screenshot({ path: path.join(OUT, "btr-profile-inventory.png") });
-  const gridGeo = await page.$$eval("#rx-pinv .rx-pi-card", (cs) => { const r = cs.map((c) => c.getBoundingClientRect()); for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) if (r[i].left < r[j].right - 1 && r[j].left < r[i].right - 1 && r[i].top < r[j].bottom - 1 && r[j].top < r[i].bottom - 1) return false; return true; });
-  check("inventory cards never overlap", gridGeo);
-
   await page.goto("https://www.roblox.com/catalog?Category=11&Subcategory=19", { waitUntil: "domcontentloaded" });
   await page.waitForSelector(".catalog-item-container", { timeout: 25000 }); await page.waitForTimeout(3000);
   check("catalog logged out: no owned ticks", (await page.locator(".rx-own").count()) === 0);
 
-  await setSettings({ "item.assetTools": false, "item.updatedSales": false, "games.compactBadges": false, "profile.inventory": false });
+  await setSettings({ "item.assetTools": false, "item.updatedSales": false, "games.compactBadges": false });
   await page.goto("https://www.roblox.com/catalog/1028606/Red-Baseball-Cap", { waitUntil: "domcontentloaded" });
   await page.waitForSelector("#item-details .item-info-row-container", { timeout: 25000 }); await page.waitForTimeout(3500);
   check("settings off: no rows on the item page", (await page.locator("[data-rx-row]").count()) === 0);
-  await page.goto("https://www.roblox.com/users/156/profile", { waitUntil: "domcontentloaded" });
-  await page.waitForSelector(".profile-content", { timeout: 25000 }); await page.waitForTimeout(3000);
-  check("settings off: no profile inventory", (await page.locator("#rx-pinv").count()) === 0);
-  await setSettings({ "item.assetTools": true, "item.updatedSales": true, "games.compactBadges": true, "profile.inventory": true });
+  await setSettings({ "item.assetTools": true, "item.updatedSales": true, "games.compactBadges": true });
 
   // ── Phase B: mocked logged in ─────────────────────────────────────────────
   const pb = await ctx.newPage(); watchErrs(pb);
