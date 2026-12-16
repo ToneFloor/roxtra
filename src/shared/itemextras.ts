@@ -317,19 +317,20 @@ export function parseGames(json: unknown, order: number[]): { id: number; name: 
 
 // ── Friends who own this ─────────────────────────────────────────────────────
 export const FRIEND_CHECK_CAP = 100; // is-owned calls per item page, at most
-export type FriendOwners = { owners: { id: number; name: string }[]; checked: number; total: number };
+export type FriendOwners = { owners: { id: number; name: string }[]; checked: number; total: number; stopped?: boolean };
 /** The friends to ask about: the first `cap` (Roblox lists the most recently active first). */
 export const pickFriends = <T>(friends: T[], cap = FRIEND_CHECK_CAP): T[] => friends.slice(0, cap);
-/** "3 friends own this" / "1 friend owns this". null when none do. */
-export function friendsOwnText(n: number): string | null {
-  return n <= 0 ? null : n === 1 ? "1 friend owns this" : `${n.toLocaleString("en-US")} friends own this`;
+/** "3 friends own this" / "1 friend owns this" / "No friend owns this". */
+export function friendsOwnText(n: number): string {
+  return n <= 0 ? "No friend owns this" : n === 1 ? "1 friend owns this" : `${n.toLocaleString("en-US")} friends own this`;
 }
-/** Small line under the count: up to three names, then how many friends could be checked. */
+/** Small line under the count: up to three names, then how many friends could be checked (and a note when Roblox slowed the check down). */
 export function friendsOwnSub(f: FriendOwners): string {
   const names = f.owners.slice(0, 3).map((o) => o.name).join(", ");
   const more = f.owners.length > 3 ? ` and ${f.owners.length - 3} more` : "";
-  const partial = f.checked < f.total ? ` Checked ${f.checked} of ${f.total} friends (private inventories cannot be seen).` : "";
-  return `${names}${more}.${partial}`.trim();
+  const partial = f.checked < f.total ? `Checked ${f.checked} of ${f.total} friends (private inventories cannot be seen).` : "";
+  const slow = f.stopped ? "Roblox asked us to slow down, so the rest were not checked." : "";
+  return [names ? `${names}${more}.` : "", partial, slow].filter(Boolean).join(" ");
 }
 
 /** Tab cache for the friend lookups: one entry per item key, per account, each valid for 10 minutes from its own lookup. */

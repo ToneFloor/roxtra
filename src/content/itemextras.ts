@@ -219,13 +219,17 @@ function ownedCell(d: Details, id: number, type: ItemType, showLastEquipped: boo
 const FRIENDS_KEY = "rx.itm.friends";
 const OWNER_BATCH = 8;
 
-/** Which of your friends own this item: their inventories are asked one by one (Roblox has no batch for it), at most FRIEND_CHECK_CAP
- *  of them, 8 at a time, and the answer is kept for this tab for 10 minutes. A rate limit (429) stops the asking and is not cached. */
+const friendsRaw = () => { try { return sessionStorage.getItem(FRIENDS_KEY); } catch { return null; } };
+/** The answer kept for this tab (10 minutes), or null. Reading it sends nothing. */
+const cachedFriends = (uid: number, id: number, type: ItemType) => readFriendsCache(friendsRaw(), uid, itemKey({ id, type }), Date.now());
+
+/** Which of your friends own this item. Runs ONLY from the click on "Check which friends own this": their inventories are asked one by
+ *  one (Roblox has no batch for it), at most FRIEND_CHECK_CAP of them, 8 at a time. The answer is kept for this tab for 10 minutes.
+ *  A rate limit (429) stops the asking, is reported, and is not cached. */
 async function friendsOwn(uid: number, id: number, type: ItemType): Promise<FriendOwners | null> {
   const key = itemKey({ id, type });
-  let raw: string | null = null;
-  try { raw = sessionStorage.getItem(FRIENDS_KEY); } catch { /* storage blocked */ }
-  const hit = readFriendsCache(raw, uid, key, Date.now());
+  const raw = friendsRaw();
+  const hit = cachedFriends(uid, id, type);
   if (hit) return hit;
   const all = (await getFriends(uid).catch(() => null))?.data ?? [];
   if (!all.length) return null;
@@ -244,7 +248,7 @@ async function friendsOwn(uid: number, id: number, type: ItemType): Promise<Frie
   }
   const order = new Map(list.map((f, i) => [f.id, i]));
   owners.sort((x, y) => (order.get(x.id) ?? 0) - (order.get(y.id) ?? 0)); // the friends list order, not whichever answer came first
-  const res: FriendOwners = { owners, checked, total: all.length };
+  const res: FriendOwners = { owners, checked, total: all.length, ...(limited ? { stopped: true } : {}) };
   if (!limited) { try { sessionStorage.setItem(FRIENDS_KEY, writeFriendsCache(raw, uid, key, res, Date.now())); } catch { /* storage full or blocked */ } }
   return res;
 }
@@ -260,6 +264,27 @@ async function soldIn(d: Details): Promise<{ id: number; name: string; placeId: 
   if (!ids.length) return [];
   const g = await rbx<unknown>(`https://games.roblox.com/v1/games?universeIds=${ids.join(",")}`, { ttl: 600_000, retry429: false }).catch(() => null);
   return parseGames(g, ids);
+}
+
+/** Friends cell: the cached answer when there is one, else a small link that runs the lookup on click (nothing is requested before). */
+function friendsCell(uid: number, id: number, type: ItemType): HTMLElement {
+  const v = h("div", { class: "rx-v" });
+  const sub = h("div", { class: "rx-sub", role: "status" });
+  const show = (f: FriendOwners) => { v.textContent = friendsOwnText(f.owners.length); sub.textContent = friendsOwnSub(f); };
+  const hit = cachedFriends(uid, id, type);
+  if (hit) show(hit);
+  else {
+    const link = h("a", { class: "text-link", href: "#", role: "button", title: "Asks Roblox about up to 100 of your friends, a few at a time" }, "Check which friends own this");
+    link.addEventListener("click", async (e) => {
+      e.preventDefault();
+      if (link.dataset.busy) return;
+      link.dataset.busy = "1"; link.textContent = "Checking…";
+      const f = await friendsOwn(uid, id, type).catch(() => null);
+      if (f) { link.remove(); show(f); } else { link.textContent = "Could not check. Try again"; delete link.dataset.busy; }
+    });
+    v.append(link);
+  }
+  return h("div", { class: "rx-cell" }, h("div", { class: "rx-k" }, "Friends"), v, sub);
 }
 
 function timerCell(t: NonNullable<ReturnType<typeof saleTimer>>): HTMLElement {
@@ -308,12 +333,7 @@ async function fill(row: HTMLElement, cells: HTMLElement, strip: HTMLElement, id
       cells.prepend(cell("Price floor", R(f.priceFloor), line || "lowest price Roblox lets creators set", st ? `rx-${st.status}` : ""));
     })());
   }
-  if (s["items.friendsOwn"] && uid) {
-    tasks.push(friendsOwn(uid, id, type).then((f) => {
-      const t = f ? friendsOwnText(f.owners.length) : null;
-      if (f && t) cells.append(cell("Friends", t, friendsOwnSub(f)));
-    }).catch(() => {}));
-  }
+  if (s["items.friendsOwn"] && uid) cells.append(friendsCell(uid, id, type));
   if (s["items.soldIn"] && !rg) {
     tasks.push(soldIn(d).then((games) => {
       if (!games.length) return;

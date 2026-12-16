@@ -173,11 +173,13 @@ assert.deepEqual(m.soldInUniverses(null), []);
 assert.deepEqual(m.parseGames({ data: [{ id: 6, name: "B", rootPlaceId: 60 }, { id: 5, name: "A", rootPlaceId: 50 }, { id: 9, name: "", rootPlaceId: 90 }] }, [5, 6, 9, 11]),
   [{ id: 5, name: "A", placeId: 50 }, { id: 6, name: "B", placeId: 60 }], "asked order; rows without a name or page are dropped");
 
-assert.equal(m.friendsOwnText(0), null);
+assert.equal(m.friendsOwnText(0), "No friend owns this", "a finished check with no owners still answers");
 assert.equal(m.friendsOwnText(1), "1 friend owns this");
 assert.equal(m.friendsOwnText(1234), "1,234 friends own this");
 assert.equal(m.friendsOwnSub({ owners: [{ id: 1, name: "A" }, { id: 2, name: "B" }], checked: 10, total: 10 }), "A, B.");
 assert.equal(m.friendsOwnSub({ owners: [1, 2, 3, 4, 5].map((i) => ({ id: i, name: "n" + i })), checked: 100, total: 143 }), "n1, n2, n3 and 2 more. Checked 100 of 143 friends (private inventories cannot be seen).");
+assert.equal(m.friendsOwnSub({ owners: [], checked: 40, total: 40 }), "", "no names, all checked: nothing to add");
+assert.equal(m.friendsOwnSub({ owners: [{ id: 1, name: "A" }], checked: 8, total: 143, stopped: true }), "A. Checked 8 of 143 friends (private inventories cannot be seen). Roblox asked us to slow down, so the rest were not checked.");
 assert.equal(m.pickFriends(Array.from({ length: 250 }, (_, i) => i)).length, 100);
 const fo = { owners: [{ id: 1, name: "A" }], checked: 3, total: 4 };
 const fraw = m.writeFriendsCache(null, 10, "Asset:1", fo, 1000);

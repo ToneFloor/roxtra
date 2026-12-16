@@ -167,7 +167,8 @@ try {
   const posts = [];
   await page.route("https://economy.roblox.com/v1/assets/1028606/resale-data", (r) => r.request().method() === "OPTIONS" ? r.fulfill({ status: 204, headers: cors }) : json(r, { recentAveragePrice: 200, priceDataPoints: [], volumeDataPoints: [] }));
   await page.route("https://friends.roblox.com/v1/users/10/friends", (r) => r.request().method() === "OPTIONS" ? r.fulfill({ status: 204, headers: cors }) : json(r, { data: [{ id: 21, name: "ann", displayName: "Ann" }, { id: 22, name: "bob", displayName: "Bob" }, { id: 23, name: "cy", displayName: "Cy" }] }));
-  await page.route(/inventory\.roblox\.com\/v1\/users\/2\d\/items\/Asset\/1028606\/is-owned/, (r) => r.request().method() === "OPTIONS" ? r.fulfill({ status: 204, headers: cors }) : json(r, !/users\/23\//.test(r.request().url())));
+  let friendCalls = 0;
+  await page.route(/inventory\.roblox\.com\/v1\/users\/2\d\/items\/Asset\/1028606\/is-owned/, (r) => { if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors }); friendCalls++; return json(r, !/users\/23\//.test(r.request().url())); });
   await page.route("https://games.roblox.com/v1/games**", (r) => r.request().method() === "OPTIONS" ? r.fulfill({ status: 204, headers: cors }) : json(r, { data: [{ id: 55, name: "Hat Hub", rootPlaceId: 555 }] }));
   await page.route("https://avatar.roblox.com/**", (r) => {
     const u = r.request().url(), m = r.request().method();
@@ -178,13 +179,22 @@ try {
   });
   await page.goto("https://www.roblox.com/catalog/1028606/Red-Baseball-Cap", { waitUntil: "domcontentloaded" });
   await reveal(page);
+  await page.waitForSelector('#rx-more .rx-cell:has-text("Check which friends own this")', { timeout: 25000 });
+  await page.waitForTimeout(2500);
+  check("friends: a link is shown and NOTHING was asked about friends before the click", friendCalls === 0 && (await page.locator('#rx-more a.text-link:has-text("Check which friends own this")').count()) === 1, String(friendCalls));
+  await page.locator('#rx-more a.text-link:has-text("Check which friends own this")').evaluate((a) => a.click());
   await page.waitForSelector('#rx-more .rx-cell:has-text("2 friends own this")', { timeout: 25000 });
   txt = await page.$eval("#rx-more .rx-cell", (cs) => cs.map((c) => c.innerText.replace(/\s+/g, " ")));
   check("sale timer: 'Leaves sale in 2d 1h' with the exact date underneath", txt.some((c) => /^Leaves sale in 2d 1h/.test(c)), JSON.stringify(txt));
   check("owned price: R$ 100 shown on an item you own", txt.some((c) => /^Price \(you own this\) R\$ 100/.test(c)));
   check("RAP tip: RAP 200, lowest resale 100 -> about R$ 190, labelled an estimate", txt.some((c) => /R\$ 190 \(about\)/.test(c) && /estimate/i.test(c)), JSON.stringify(txt.filter((c) => /RAP/.test(c))));
-  check("friends: 2 of 3 friends own it, names listed, nobody asked about twice", txt.some((c) => /2 friends own this Ann, Bob\./.test(c)));
+  check("friends: after the click, 2 of 3 friends own it, names listed, one request per friend", txt.some((c) => /2 friends own this Ann, Bob\./.test(c)) && friendCalls === 3, String(friendCalls));
   check("sold in: link to the game's page", (await page.locator('#rx-more .rx-sold a[href^="/games/555/"]').count()) === 1);
+  // the answer is cached for 10 minutes in this tab: a reload shows it with no click and no new friend requests
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await reveal(page);
+  await page.waitForSelector('#rx-more .rx-cell:has-text("2 friends own this")', { timeout: 25000 });
+  check("friends: cached answer shown on reload without a click, no new requests", friendCalls === 3 && (await page.locator('#rx-more a.text-link:has-text("Check which friends")').count()) === 0, String(friendCalls));
   const wear = page.locator('#rx-more [data-rx-row="wear"] [data-rx="wear-btn"]');
   await wear.waitFor({ timeout: 15000 });
   check("Wear button shown on an owned, wearable item; nothing posted yet", (await wear.textContent()) === "Wear" && posts.length === 0);

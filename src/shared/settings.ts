@@ -132,7 +132,7 @@ export const OPTIONS: Opt[] = [
     desc: "On Limiteds: what RAP could become if you bought at the lowest resale price. An estimate only, because Roblox does not publish how RAP moves." },
   { id: "items.friendsOwn", parent: "items.extras", needs: "login", page: "/catalog", keywords: "friends own have item social", group: "Items", type: "toggle", default: true,
     label: "Friends who own this",
-    desc: "\"3 friends own this\" with their names. Roblox has no single call for it, so Roxtra asks about up to 100 friends' inventories, eight at a time, only when the block scrolls into view, and keeps the answer for 10 minutes in this tab. Friends with a private inventory cannot be counted. Logged in only." },
+    desc: "\A \"Check which friends own this\" link in the Details row. Nothing is requested until you click it. Roblox has no single call for it, so the click asks about up to 100 friends' inventories, eight at a time, stops if Roblox rate-limits, and keeps the answer for 10 minutes in this tab (shown again without a click). Friends with a private inventory cannot be counted. Logged in only." },
   { id: "items.soldIn", parent: "items.extras", page: "/catalog", keywords: "experiences games sold in buy in game", group: "Items", type: "toggle", default: true,
     label: "Also sold in these games",
     desc: "Lists the experiences where the item can be bought, with links. One or two requests, and only when Roblox names any." },
