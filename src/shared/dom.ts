@@ -1,5 +1,4 @@
 import { shared } from "./shared";
-import { ensureTheme } from "./theme";
 
 type Child = Node | string | number | null | undefined | false;
 type Attrs = Record<string, unknown> | null;
@@ -30,7 +29,6 @@ export function injectStyle(id: string, css: string): HTMLStyleElement | null {
   let el = document.getElementById(id) as HTMLStyleElement | null;
   if (!el) {
     if (!css) return null;
-    ensureTheme(); // ROXTRA tokens (theme.ts), once per page, before the first feature stylesheet
     el = document.createElement("style");
     el.id = id;
     (document.head ?? document.documentElement).append(el);

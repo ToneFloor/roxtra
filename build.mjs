@@ -8,6 +8,10 @@ import { genDefaults } from "./scripts/gen-defaults.mjs";
 // the server-region lookup's one network rule (src/shared/regionRule.ts): bundled once, written to rules/region.json, listed in the manifest
 const { REGION_RULE, REGION_RULESET } = await import("data:text/javascript;base64," + Buffer.from((await esbuild.build({ entryPoints: ["src/shared/regionRule.ts"], bundle: true, format: "esm", write: false })).outputFiles[0].text).toString("base64"));
 
+// ROXTRA theme tokens (src/shared/theme.ts): written once to content/theme.css, injected by the manifest with core (every page),
+// linked by the extension pages that draw ROXTRA UI. Feature bundles keep only class names and var(--rx-*) references.
+const { THEME_CSS } = await import("data:text/javascript;base64," + Buffer.from((await esbuild.build({ entryPoints: ["src/shared/theme.ts"], bundle: true, format: "esm", write: false })).outputFiles[0].text).toString("base64"));
+
 const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
 const targets = process.argv[2] && !process.argv[2].startsWith("--") && process.argv[2] !== "all" ? [process.argv[2]] : ["chrome", "firefox"];
 const watch = process.argv.includes("--watch");
@@ -40,7 +44,7 @@ const manifest = (target) => ({
     { resources: ["options/switcher.html"], matches: ["https://www.roblox.com/*"] }], // the Switch Accounts window, framed on roblox.com only; accounts.html is never web-accessible
   content_scripts: [
     // always-on: core = global + streamer (start), coreidle = peek + Power Search hook + lazy gate for robuxconv / outfit rotator (idle); see src/content/core*.ts
-    { matches: [SITE], js: ["content/core.js"], run_at: "document_start" },
+    { matches: [SITE], js: ["content/core.js"], css: ["content/theme.css"], run_at: "document_start" },
     { matches: [SITE], js: ["content/coreidle.js"], run_at: "document_idle" },
     { matches: [SITE], js: ["content/layout.js"], run_at: "document_start" },
     { matches: ["https://www.roblox.com/games/*"], js: ["content/servers.js"], run_at: "document_idle" },
@@ -142,6 +146,8 @@ for (const target of targets) {
   fs.copyFileSync("src/options/activity.html", path.join(out, "options/activity.html"));
   fs.copyFileSync("src/options/accounts.html", path.join(out, "options/accounts.html"));
   fs.copyFileSync("src/options/switcher.html", path.join(out, "options/switcher.html"));
+  fs.mkdirSync(path.join(out, "content"), { recursive: true });
+  fs.writeFileSync(path.join(out, "content/theme.css"), THEME_CSS.trim() + "\n");
 
   const ctx = await esbuild.context({
     entryPoints: entries, outdir: out, bundle: true, format: "iife", target: "es2022",

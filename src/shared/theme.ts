@@ -1,9 +1,9 @@
 // ROXTRA visual tokens: ONE small set of CSS custom properties for every in-page panel, derived from Roblox's own theme
 // tokens so light/dark follows the user's Roblox theme (`body.light-theme` / `body.dark-theme`) with no JS.
-// Injected once per page (ensureTheme, called by dom.ts injectStyle; the flag lives on the shared global, see shared.ts).
+// Shipped once as content/theme.css (build.mjs): the manifest injects it with core on every roblox.com page, and the extension pages
+// that draw ROXTRA UI link it. No bundle imports this file at run time.
 // Tokens sit on `body` (specificity 0,0,1) so the user's own accent (global.ts sets `--rx-accent` on `body.rbx-body`) still wins.
 // Design notes and the contrast numbers: docs/port/DESIGN.md (checked by test/unit/theme.test.mjs).
-import { shared } from "./shared";
 
 /** Brand red (logo, wordmark, focus ring of ROXTRA actions, small badges). Two tones because no single red passes AA on both themes. */
 export const BRAND = { light: "#c8161d", dark: "#ff6b63", onLight: "#ffffff", onDark: "#121215" } as const;
@@ -79,13 +79,3 @@ body.dark-theme{--rx-on-pos:#121215;--rx-on-neg:#121215;--rx-on-warn:#121215;--r
 [id^="rx-"] :is(button,a,select,input,textarea,summary,[tabindex]):focus-visible,:is(button,a,input,select,summary)[class*="rx-"]:focus-visible{outline:2px solid var(--rx-brand);outline-offset:2px}
 `;
 
-/** Inject the tokens once per page. Cheap to call: the first caller of any bundle wins, the rest see the shared flag. */
-export function ensureTheme(): void {
-  const S = shared();
-  const T = (S.theme ??= { done: false }); // older bundles of the same version may lack the field
-  if (T.done && document.getElementById("rx-theme")) return;
-  let el = document.getElementById("rx-theme") as HTMLStyleElement | null;
-  if (!el) { el = document.createElement("style"); el.id = "rx-theme"; (document.head ?? document.documentElement).append(el); }
-  if (el.textContent !== THEME_CSS) el.textContent = THEME_CSS;
-  T.done = true;
-}
