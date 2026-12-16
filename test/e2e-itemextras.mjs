@@ -193,7 +193,8 @@ try {
     if (/avatar-rules/.test(u)) return json(r, { wearableAssetTypes: [{ id: 8, name: "Hat", maxNumber: 10 }] });
     return json(r, { playerAvatarType: "R15", assets: [{ id: 5, name: "Old Hat", assetType: { id: 8, name: "Hat" } }] });
   });
-  await page.goto("https://www.roblox.com/catalog/1028606/Red-Baseball-Cap", { waitUntil: "domcontentloaded" });
+  // a reload, not a new visit: the item details (kept 5 min) and the resale data (10 min) are served to the next page load of the tab, and this phase changed both mocks
+  await page.reload({ waitUntil: "domcontentloaded" });
   await reveal(page);
   await page.waitForSelector('#rx-more .rx-cell:has-text("Check which friends own this")', { timeout: 25000 });
   await page.waitForTimeout(2500);
