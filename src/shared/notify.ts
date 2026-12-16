@@ -16,6 +16,7 @@
 // names. Old unscoped keys are moved to the signed-in account once (migrateNotify). The pins key is still shared by all accounts
 // (it is written by the Friends and Home scripts) and is read here as is.
 import { migrateUnscoped, type Area } from "./userScope";
+import type { Reminder, ReminderState } from "./discover";
 
 export const K_PREFIX = "rx.nt.";
 export const K_PRES = "rx.nt.pres";
@@ -347,6 +348,25 @@ export function itemNote(e: ItemEvent, now: number): Note {
     : e.kind === "drop" ? `Price dropped to ${R(e.price)}${e.was !== null ? ` (was ${R(e.was)})` : ""}`
     : `New lowest resale: ${R(e.price)}${e.was !== null ? ` (was ${R(e.was)})` : ""}`;
   return { id: `${ID}${path}:${e.id}:${now}`, title: e.name, message };
+}
+
+// ── Event reminders (saved by the Events panel per account, shared/discover.ts) ──
+export const REMINDER_ALARM = "rx-rem:";
+/** One alarm per reminder still ahead: name `rx-rem:<user id>:<event id>`, fires at `remindAtMs`.
+ *  shortcut: a reminder added inside its lead window (remind time already past) gets no alarm; firing those would need a "fired" list so a resync cannot repeat them. */
+export function reminderAlarms(uid: number, s: ReminderState, now: number): [string, number][] {
+  return Object.values(s.items).filter((r) => r.remindAtMs > now).map((r) => [`${REMINDER_ALARM}${uid}:${r.id}`, r.remindAtMs]);
+}
+export function parseReminderAlarm(name: string): { uid: number; id: string } | null {
+  const m = /^rx-rem:(\d{1,15}):(\d{1,20})$/.exec(name);
+  return m ? { uid: Number(m[1]), id: m[2] } : null;
+}
+/** Clicking opens the game (the "g" click target). An event that already ended says nothing. */
+export function reminderNote(r: Reminder, now: number): Note | null {
+  if ((r.endMs ?? r.startMs + 3600_000) <= now) return null;
+  const mins = Math.round((r.startMs - now) / 60_000);
+  const title = mins >= 1 ? `${r.title} starts in ${mins} min` : `${r.title} is starting`;
+  return { id: `${ID}g:${r.placeId}:e${r.id}`, title, message: "Your Roxtra event reminder. Click to open the game." };
 }
 
 /** At most `max` notifications at once: the rest collapse into one "+N more" line (its id has no click target). */

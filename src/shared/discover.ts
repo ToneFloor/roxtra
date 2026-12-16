@@ -487,7 +487,7 @@ export function buildIcs(events: IcsEvent[], opts: { now?: number; alarmMin?: nu
 }
 export const eventUrl = (id: string) => `https://www.roblox.com/events/${id}`;
 
-// ── Event reminders (store only) ─────────────────────────────────────────────
+// ── Event reminders (saved here; background/notify.ts alerts) ────────────────
 export type Reminder = { id: string; universeId: number; placeId: number; title: string; startMs: number; endMs: number | null; leadMin: number; remindAtMs: number; addedAt: number };
 export type ReminderState = { version: 1; items: Record<string, Reminder> };
 export const MAX_REMINDERS = 200;

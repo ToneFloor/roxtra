@@ -3,8 +3,8 @@
 // Lazy: nothing is requested until you click Events. Then one request lists the experience's current and upcoming events
 // (apis.roblox.com/virtual-events/v1/universes/{id}/virtual-events?fromUtc=...) and one small request per event gets its "going"
 // count (.../virtual-events/{id}/rsvps/counters). Both work logged out (checked live 2026-12-15).
-// Add to calendar = a generated .ics download (UTC times). Reminders are a local list only (key D.REMINDERS_KEY);
-// no notification is raised here.
+// Add to calendar = a generated .ics download (UTC times). Reminders are saved per account (key D.REMINDERS_KEY); the
+// background worker (background/notify.ts) keeps one alarm per reminder and shows the notification.
 // Not changed: Roblox's own Events section and its Notify Me / Join buttons (those change your account; this panel never does).
 import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor, closeAnimated } from "../shared/dom";

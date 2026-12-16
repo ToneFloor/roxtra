@@ -16,12 +16,13 @@
 import { loadSettings, type Settings } from "../shared/settingsCore";
 import { G_FRIENDS, migrateGroup } from "../shared/userStores";
 import {
-  EMPTY_TRADES, ITEM_GAP, K_EXTRA, K_ISNAP, K_ITEMS, K_LOG, K_META, K_NAMES, K_PINS, K_PRES, K_SEEN, K_SEEN_I, K_SEEN_T, K_TRADES, TRADE_GAP,
+  EMPTY_TRADES, ITEM_GAP, K_EXTRA, K_ISNAP, K_ITEMS, K_LOG, K_META, K_NAMES, K_PINS, K_PRES, K_SEEN, K_SEEN_I, K_SEEN_T, K_TRADES, REMINDER_ALARM, TRADE_GAP,
   migrateNotify, appendLog, cleanWatches, clickUrl, dedupe, diffItem, diffPresence, diffTrades, friendNote, indexDetails, inQuietHours,
   isDue, itemKey, itemNote, itemsBody, limitNotes, logRowsFor, mergeNames, needsReconcile, newTradeEvent, parseCount, parsePending,
-  resolvedEvent, snapOf, tradeNote, watchList,
+  parseReminderAlarm, reminderAlarms, reminderNote, resolvedEvent, snapOf, tradeNote, watchList,
   type FriendEvent, type ItemEvent, type ItemSnap, type LogRow, type Names, type Note, type Pending, type PresSnap, type Seen, type TradeEvent, type TradeState,
 } from "../shared/notify";
+import { REMINDERS_KEY, normalizeReminders } from "../shared/discover";
 import { K_LAST_USER, baseOf, lastUser, rememberUser, scopedKey, seenUsers } from "../shared/userScope";
 import { BACKOFF_MIN, HttpError, LOGGED_OUT_MIN, getJson, userId } from "./rbx";
 import { setPresenceHook, type PresenceHook } from "./playtime";
@@ -222,19 +223,39 @@ export async function ensureNotifyAlarm(): Promise<void> {
   else if (!on && has) await chrome.alarms.clear(ALARM);
 }
 
+// ── Event reminders: one alarm per reminder the user set (Events panel), so nothing runs unless one exists ──
+export async function syncReminderAlarms(now = Date.now()): Promise<void> {
+  if (!chrome.alarms) return;
+  const users = await seenUsers(chrome.storage.local);
+  const got = await chrome.storage.local.get(users.map((u) => sk(REMINDERS_KEY, u)));
+  const want = new Map(users.flatMap((u) => reminderAlarms(u, normalizeReminders(got[sk(REMINDERS_KEY, u)]), now)));
+  const have = (await chrome.alarms.getAll()).filter((a) => a.name.startsWith(REMINDER_ALARM));
+  for (const a of have) if (Math.abs((want.get(a.name) ?? -1) - a.scheduledTime) > 1000) await chrome.alarms.clear(a.name);
+  const keep = new Set(have.filter((a) => Math.abs((want.get(a.name) ?? -1) - a.scheduledTime) <= 1000).map((a) => a.name));
+  for (const [name, when] of want) if (!keep.has(name)) await chrome.alarms.create(name, { when });
+}
+async function fireReminder(name: string, now = Date.now()): Promise<void> {
+  const p = parseReminderAlarm(name);
+  if (!p) return;
+  const r = normalizeReminders((await chrome.storage.local.get(sk(REMINDERS_KEY, p.uid)))[sk(REMINDERS_KEY, p.uid)]).items[p.id];
+  const note = r && reminderNote(r, now);
+  if (note) await show([note], await loadSettings(), now);
+}
+
 // Listeners are registered synchronously at top level so wake-ups are never missed.
-chrome.alarms?.onAlarm.addListener((a) => { if (a.name === ALARM) void runNotifyTick(); });
+chrome.alarms?.onAlarm.addListener((a) => { if (a.name === ALARM) void runNotifyTick(); else if (a.name.startsWith(REMINDER_ALARM)) void fireReminder(a.name); });
 chrome.storage.onChanged.addListener((c, area) => {
   if (area === "local" && (c[SETTINGS_KEY] || Object.keys(c).some((k) => baseOf(k) === K_ITEMS))) void ensureNotifyAlarm();
+  if (area === "local" && Object.keys(c).some((k) => baseOf(k) === REMINDERS_KEY)) void syncReminderAlarms();
   // the account switcher (or a 401) dropped the cached user id: forget the "last account" hint and re-evaluate for whoever is signed in now
   if (area === "session" && c[S_UID_KEY] && c[S_UID_KEY].newValue === undefined) void chrome.storage.local.remove(K_LAST_USER).then(() => ensureNotifyAlarm());
 });
-chrome.runtime.onInstalled?.addListener(() => void ensureNotifyAlarm());
-chrome.runtime.onStartup?.addListener(() => void ensureNotifyAlarm());
+chrome.runtime.onInstalled?.addListener(() => { void ensureNotifyAlarm(); void syncReminderAlarms(); });
+chrome.runtime.onStartup?.addListener(() => { void ensureNotifyAlarm(); void syncReminderAlarms(); });
 chrome.notifications?.onClicked?.addListener((id) => {
   const url = clickUrl(id);
   if (url) chrome.tabs.create({ url });
   void chrome.notifications.clear(id);
 });
 void ensureNotifyAlarm();
-(globalThis as { __rxNotify?: unknown }).__rxNotify = { runNotifyTick, ensureNotifyAlarm, friendHook };
+(globalThis as { __rxNotify?: unknown }).__rxNotify = { runNotifyTick, ensureNotifyAlarm, friendHook, syncReminderAlarms };

@@ -35,7 +35,7 @@ Status key: ✅ built and passing its tests (most also checked on the real site)
 
 ## Games
 - ✅ Server browser: friends marked, server health chips, server IDs and join links, recent servers
-- ✅ Subplaces tab, events list (a reminder is only saved to a local list; ROXTRA never alerts you about it), sortable badges with earned dates, dim badges you don't own
+- ✅ Subplaces tab, events list with reminders (a browser notification before the event starts, quiet hours apply), sortable badges with earned dates, dim badges you don't own
 - ✅ Store tab with a sale filter for passes and developer products; the total you've spent in that game
 - ✅ Bot warning, creator stats, quick-join buttons next to Play
 - ✅ Hidden or private games show their public details
