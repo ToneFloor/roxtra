@@ -4,8 +4,8 @@ import { loadSettings, watchSettings, type Settings } from "../shared/settingsCo
 import { h, injectStyle } from "../shared/dom";
 import { icon } from "../shared/icons";
 import { getAvatar, getUser, thumb } from "../shared/api";
+import { buildOutfitsPanel } from "../shared/outfitView";
 import { AVATAR_CSS, bodyColorRow, isShowcaseAsset, itemTile } from "../shared/avatarView";
-import { getOutfitsPage, rateLimitWait } from "../shared/outfitApi";
 import { isBannedUser } from "../shared/banned";
 import { BANNED_CHIP } from "../shared/reveal";
 import { revealImage } from "../shared/revealApi";
@@ -32,6 +32,8 @@ const CSS = `${AVATAR_CSS}
 #rx-peek .rx-orow{margin-top:10px;border-top:1px solid var(--rx-line-strong);padding-top:8px}
 #rx-peek .rx-obtn{cursor:pointer;border:0;background:none;color:var(--rx-link);font:600 12px var(--rx-font);padding:0}
 #rx-peek .rx-orow .rx-name{font-size:12px;-webkit-line-clamp:1}
+#rx-peek .rx-btn{cursor:pointer;border:1px solid var(--rx-line-strong);background:var(--rx-surface-2);color:inherit;border-radius:var(--rx-r3);padding:3px 10px;font:600 12px var(--rx-font)}
+#rx-peek .rx-oerr{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
 #rx-peek .rx-skel{height:64px;border-radius:var(--rx-r2);background:var(--rx-surface-3);opacity:.6}
 #rx-peek .rx-rv-chip{display:inline-block;font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;padding:2px 8px;border-radius:999px;background:var(--rx-neg);color:var(--rx-on-neg)}
 `;
@@ -79,27 +81,15 @@ function scheduleHide() {
   hideTimer = window.setTimeout(hide, 220);
 }
 
-/** "Outfits" row: nothing is requested until the button is clicked (one list request + batched thumbnails). */
+/** "Outfits" row: nothing is requested until the button is clicked. The list itself is the shared panel (shared/outfitView.ts), compact. */
 function outfitsRow(uid: number, onGrow: () => void): HTMLElement {
   const row = h("div", { class: "rx-orow" });
   const open = h("button", { class: "rx-obtn", type: "button" }, "Show outfits ▸");
-  open.addEventListener("click", async () => {
-    row.replaceChildren(h("span", { class: "rx-msg" }, "Loading outfits…"));
-    try {
-      const p = await getOutfitsPage(uid);
-      if (!p.data.length) { row.replaceChildren(h("span", { style: { opacity: ".7" } }, "No public outfits.")); return; }
-      row.replaceChildren(
-        h("div", { style: { fontWeight: "600", marginBottom: "6px" } }, `Outfits (${p.data.length}${p.nextToken ? "+" : ""})`),
-        h("div", { class: "rx-grid rx-small" }, p.data.slice(0, 6).map((o) => {
-          const img = h("img", { class: "rx-img", alt: "", decoding: "async" });
-          thumb("users/outfits", o.id).then((u) => u && (img.src = u));
-          return h("a", { class: "rx-tile", href: `https://www.roblox.com/users/${uid}/profile#rx-outfit-${o.id}`, title: o.name },
-            h("div", { class: "rx-imgwrap" }, img), h("div", { class: "rx-name" }, o.name));
-        })),
-        p.data.length > 6 || p.nextToken ? h("div", { class: "rx-foot" }, h("a", { href: `https://www.roblox.com/users/${uid}/profile#rx-outfits` }, "All outfits ", icon("arrow-right", 12))) : "");
-    } catch (e) {
-      row.replaceChildren(h("span", { style: { opacity: ".7" } }, rateLimitWait(e) ? "Roblox is rate-limiting outfit lookups, try again in a minute." : "Couldn't load outfits."));
-    }
+  open.addEventListener("click", () => {
+    const title = h("div", { style: { fontWeight: "600", marginBottom: "6px" } }, "Outfits");
+    const panel = buildOutfitsPanel({ uid, showPrices: () => false, compact: true, onLabel: (t) => { title.textContent = t; onGrow(); } });
+    row.replaceChildren(title, panel.el);
+    panel.ensureLoaded();
     onGrow();
   });
   row.append(open);

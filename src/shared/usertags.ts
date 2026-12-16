@@ -13,7 +13,7 @@ export const STAFF_GROUP_ID = 1200769;
 /** "Roblox Video Stars": roles Video Star / Admin / Owner, 642 members. */
 export const VIDEO_STAR_GROUP_ID = 4199740;
 
-export type TagKind = "staff" | "star" | "verified" | "banned" | "new" | "veteran" | "friend" | "mutual" | "custom";
+export type TagKind = "staff" | "star" | "verified" | "banned" | "new" | "veteran" | "mutual" | "custom";
 
 /** One row per built-in tag type: the order here is the order chips are drawn in, and `setting` is the registry id of its toggle. */
 export const TAG_KINDS: { kind: Exclude<TagKind, "custom">; label: string; color: string; setting: string; desc: string }[] = [
@@ -23,7 +23,6 @@ export const TAG_KINDS: { kind: Exclude<TagKind, "custom">; label: string; color
   { kind: "banned", label: "Banned", color: "#7a1f1f", setting: "tags.banned", desc: "Account is banned" },
   { kind: "new", label: "New account", color: "#1a9e5c", setting: "tags.new", desc: "Account is less than 30 days old" },
   { kind: "veteran", label: "Veteran", color: "#8a6d1d", setting: "tags.veteran", desc: "Account is 10 or more years old" },
-  { kind: "friend", label: "Friend", color: "#14908f", setting: "tags.friend", desc: "You are friends" },
   { kind: "mutual", label: "Mutuals", color: "#59606b", setting: "tags.mutual", desc: "Number of friends you share" },
 ];
 
@@ -66,7 +65,6 @@ export function computeTags(f: Facts, o: { now: number; on?: TagToggles; cats?: 
   const age = accountAgeDays(f.created, o.now);
   if (age !== null && age < NEW_ACCOUNT_DAYS) add("new", `Account created ${Math.floor(age) <= 0 ? "today" : `${Math.floor(age)} day${Math.floor(age) === 1 ? "" : "s"} ago`}.`);
   if (age !== null && age >= VETERAN_YEARS * 365.25) add("veteran", `Account is ${Math.floor(age / 365.25)} years old.`);
-  if (f.friend === true) add("friend", "You are friends with this player.");
   if (typeof f.mutual === "number" && f.mutual > 0) add("mutual", `You share ${f.mutual} friend${f.mutual === 1 ? "" : "s"}.`, `${f.mutual} mutual`);
   if (on("custom") && o.cats) for (const c of categoriesOf(o.cats, f.id)) out.push({ key: `cat:${c.id}`, kind: "custom", label: c.name, color: c.color, tooltip: `Your category: ${c.name}` });
   return out;

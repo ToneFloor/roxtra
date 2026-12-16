@@ -74,6 +74,15 @@ try {
   await page.waitForTimeout(200); check("pills come back when React redraws the row", (await pills()).length === 2);
 
   // 2. the About dialog
+  // R2a (C7): the creator stats (games pages, universe details, group roles) wait until our block is on screen. Push it far below the fold first.
+  const far = await page.addStyleTag({ content: "#rx-about{margin-top:6000px!important}" });
+  await page.click(".more-btn"); await page.waitForSelector("#rx-about", { state: "attached", timeout: 10000 });
+  await page.waitForTimeout(1000);
+  check("creator stats: zero requests while the About block is off screen", calls.userGames === 0 && calls.universes === 0 && calls.groups === 0 && !(await visible("creator")), JSON.stringify(calls));
+  await page.evaluate(() => document.getElementById("rx-about")?.scrollIntoView());
+  await slot("creator");
+  check("creator stats: loaded once the block scrolls into view", calls.userGames === 1 && calls.groups === 1, JSON.stringify(calls));
+  await far.evaluate((e) => e.remove()); await page.click("#close");
   await about(); for (const k of ["online", "mutual", "age", "together", "creator", "note"]) await slot(k);
   check("last online", /Last online.*3 hours? ago/i.test(await rowText("online")) || /3h ago/.test(await rowText("online")), await rowText("online"));
   const mut = await page.$$eval("#rx-about .rx-list a", (as) => as.map((a) => `${a.textContent}|${a.getAttribute("href")}`));

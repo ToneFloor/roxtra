@@ -87,7 +87,11 @@ export type PanelOpts = {
   showPrices: () => boolean;
   /** called when the list size becomes known, e.g. "Outfits (12+)" */
   onLabel: (text: string) => void;
+  /** Small hover-card version (content/peek.ts): no toolbar, first 6 outfits as links to the profile's full view, no big empty art. */
+  compact?: boolean;
 };
+
+const COMPACT_MAX = 6;
 
 export function buildOutfitsPanel(o: PanelOpts) {
   const root = h("div", { class: "rx-outfits" });
@@ -119,10 +123,18 @@ export function buildOutfitsPanel(o: PanelOpts) {
   let debounce = 0;
   search.addEventListener("input", () => { clearTimeout(debounce); debounce = window.setTimeout(() => { query = search.value; drawGrid(); }, 150); });
   const toolbar = h("div", { class: "rx-otools" }, search, indexBtn, hint);
-  const listView = h("div", null, toolbar, grid, moreWrap);
+  if (o.compact) grid.className = "rx-grid rx-small";
+  const listView = h("div", null, ...(o.compact ? [] : [toolbar]), grid, moreWrap);
+  const emptyBox = () => h("div", { class: "rx-msg" }, o.compact ? "" : emptyArt("outfits"), "No public outfits.");
 
   function card(of: OutfitRef): HTMLElement {
     const img = h("img", { class: "rx-img", alt: "", decoding: "async" });
+    if (o.compact) {
+      const a = h("a", { class: "rx-tile", "data-id": of.id, title: of.name, href: `https://www.roblox.com/users/${o.uid}/profile#rx-outfit-${of.id}` },
+        h("div", { class: "rx-imgwrap" }, img), h("div", { class: "rx-name" }, of.name));
+      if (io) io.observe(a); else thumb("users/outfits", of.id).then((u) => u && (img.src = u));
+      return a;
+    }
     const full = knownOutfits.get(of.id);
     const c = h("button", { class: "rx-ocard", type: "button", "data-id": of.id, title: of.name, onclick: () => showDetail(of.id, of.name) },
       h("div", { class: "rx-imgwrap" }, img), h("div", { class: "rx-name" }, of.name),
@@ -133,6 +145,12 @@ export function buildOutfitsPanel(o: PanelOpts) {
 
   function drawGrid() {
     const items = new Map([...knownOutfits].map(([id, f]) => [id, f.assets]));
+    if (o.compact) {
+      grid.replaceChildren(...outfits.slice(0, COMPACT_MAX).map(card));
+      moreWrap.replaceChildren(outfits.length > COMPACT_MAX || nextToken
+        ? h("div", { class: "rx-foot" }, h("a", { href: `https://www.roblox.com/users/${o.uid}/profile#rx-outfits` }, "All outfits ", icon("arrow-right", 12))) : "");
+      return;
+    }
     const shown = filterOutfits(outfits, query, items);
     grid.replaceChildren(...shown.map(card));
     if (query.trim()) {
@@ -166,7 +184,7 @@ export function buildOutfitsPanel(o: PanelOpts) {
       nextToken = p.nextToken;
       loaded = true;
       label();
-      if (!outfits.length) { listView.replaceChildren(h("div", { class: "rx-msg" }, emptyArt("outfits"), "No public outfits.")); return; }
+      if (!outfits.length) { listView.replaceChildren(emptyBox()); return; }
       drawGrid();
     } catch (e) {
       const box = errorBox(e, "outfits", () => (loaded ? loadPage() : start()));
@@ -175,13 +193,13 @@ export function buildOutfitsPanel(o: PanelOpts) {
   }
 
   async function start() {
-    listView.replaceChildren(toolbar, grid, moreWrap); // (the list view may have been replaced by a message before)
+    listView.replaceChildren(...(o.compact ? [] : [toolbar]), grid, moreWrap); // (the list view may have been replaced by a message before)
     toolbar.style.display = "none";
     grid.replaceChildren(h("div", { class: "rx-msg" }, "Loading outfits…"));
     try {
       const p = await getOutfitsPage(o.uid);
       outfits = p.data; nextToken = p.nextToken; loaded = true; label();
-      if (!outfits.length) { listView.replaceChildren(h("div", { class: "rx-msg" }, emptyArt("outfits"), "No public outfits.")); return; }
+      if (!outfits.length) { listView.replaceChildren(emptyBox()); return; }
       toolbar.style.display = "";
       drawGrid();
     } catch (e) {

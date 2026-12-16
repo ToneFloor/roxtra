@@ -47,7 +47,7 @@ const CSS = `
 ${REVEAL_CSS}
 `;
 
-const KINDS: TagKind[] = ["staff", "star", "verified", "banned", "new", "veteran", "friend", "mutual", "custom"];
+const KINDS: TagKind[] = ["staff", "star", "verified", "banned", "new", "veteran", "mutual", "custom"];
 const nz = <T,>(...a: (T | null)[]): T[] => a.filter((x): x is T => x !== null);
 const onRequestsTab = () => location.hash.includes("friend-requests");
 const onOwnFriendsPage = () => /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?users\/friends(?:\/|$)/i.test(location.pathname);

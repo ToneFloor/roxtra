@@ -1,8 +1,9 @@
 // User tag chips on profiles, against REAL public Roblox data, logged out (read-only GETs / public POST lookups only).
 // Real accounts (verified live 2026-12-15, see docs/port/specs/usertags.md):
-//   26542 Guru        member of "Official Group of Roblox" (Team Member)          -> Roblox Staff, Roblox Plus
-//   3991272 Pokediger1 verified + member of "Roblox Video Stars" (Video Star)       -> Video Star, Verified
-//   1 Roblox          verified, not staff, not star                                 -> Verified only
+//   26542 Guru        member of "Official Group of Roblox" (Team Member)          -> Roblox Staff only
+//   3991272 Pokediger1 verified + member of "Roblox Video Stars" (Video Star)       -> Video Star only
+//   1 Roblox          verified, not staff, not star                                 -> no chip
+// Profiles show only Staff, Video Star, Banned and your own categories. Verified, Friend, New account, Veteran and mutual chips are gone from profiles (R2a, B5).
 // Also: category creation through the chip menu and persistence, and a settings toggle. Keep runs few: Roblox rate-limits.
 // Own categories are per Roblox account (roxtra.tags.cats@<viewer id>): logged out there is no "+ Category" button and nothing is saved.
 // For the logged-in half a stand-in <meta name="user-data" data-userid="10"> is added to the page (only while sessionStorage.rxTestUser is set);
@@ -40,11 +41,10 @@ try {
   const visitUntil = async (id, want, pred) => { for (let a = 0; a < 4; a++) { await visit(id); const c = await settle(want); if (await pred(c)) return c; await page.waitForTimeout(4000); } return chips(); };
 
   // 1. staff account
-  const guru = await visitUntil(26542, 3, (c) => c.includes("veteran"));
+  const guru = await visitUntil(26542, 1, (c) => c.includes("staff"));
   check("Guru (Official Group of Roblox, Team Member) gets the Roblox Staff chip", guru.includes("staff"), guru.join());
   check("Guru has no Video Star chip", !guru.includes("star"), guru.join());
-  check("Guru (not verified per Roblox) has no Verified chip", !guru.includes("verified"), guru.join());
-  check("Guru has the veteran chip (account made 2007)", guru.includes("veteran"), guru.join());
+  check("Guru (account made 2007) has no Veteran / New / Friend / mutual / Verified chip on a profile", guru.join() === "staff", guru.join());
   // Tags are soft-tinted (tag colour mixed into the text, translucent fill): check ROXTRA's colour is the one applied
   // (Roblox's own CSS must not override it) and that the text stays readable on the real page background.
   const tagInfo = await page.$eval('#rx-tags [data-tag="staff"]', (e) => {
@@ -62,32 +62,33 @@ try {
   await page.screenshot({ path: path.join(OUT, "tags-profile-staff.png"), clip: { x: 40, y: 380, width: 800, height: 110 } });
 
   // 2. video star + verified
-  const star = await visitUntil(3991272, 3, async () => !!(await cacheOf())[3991272]?.u);
+  const star = await visitUntil(3991272, 1, (c) => c.includes("star"));
   check("Pokediger1 gets Video Star", star.includes("star"), star.join());
-  check("Pokediger1 gets Verified", star.includes("verified"), star.join());
+  check("Pokediger1 is verified but gets no Verified chip (Roblox shows its own badge)", !star.includes("verified") && star.join() === "star", star.join());
   check("Pokediger1 is not marked staff", !star.includes("staff"), star.join());
   const starTip = await page.getAttribute('#rx-tags [data-tag="star"]', "title");
   check("star tooltip names the Video Stars group role", /Video Star/.test(starTip ?? ""), starTip);
   await page.screenshot({ path: path.join(OUT, "tags-profile-star.png"), clip: { x: 40, y: 380, width: 800, height: 110 } });
 
-  // 3. verified, neither staff nor star (guards against 'everything is tagged')
-  await visit(1);
-  const rb = await settle(1);
-  check("Roblox account: Verified only (no staff, no star)", rb.includes("verified") && !rb.includes("staff") && !rb.includes("star"), rb.join());
-
   // 4. chips survive React re-rendering of the header
   await page.waitForTimeout(3000);
-  check("chips still present 3 s later", (await chips()).includes("verified"));
+  check("chips still present 3 s later", (await chips()).includes("star"));
+
+  // 3. verified, neither staff nor star (guards against 'everything is tagged')
+  await visit(1);
+  await page.waitForTimeout(3000);
+  const rb = await chips();
+  check("Roblox account: no chip at all (verified is not a profile chip; not staff, not star)", rb.length === 0, rb.join());
 
   // 5. cache stored for a day, not stored for nobody: entries exist for the 3 ids with stamps
   const cache = await cacheOf();
-  check("cache holds the 3 users with fetch stamps", [26542, 3991272, 1].every((i) => cache[i]?.a && cache[i]?.g), JSON.stringify(Object.keys(cache)));
+  check("cache holds the 3 users with a group-lookup stamp, and no profile (verified) lookup was made", [26542, 3991272, 1].every((i) => cache[i]?.g && !cache[i]?.a), JSON.stringify(Object.keys(cache)));
   check("cache entry for Guru records staff role", cache[26542]?.s === "Team Member", JSON.stringify(cache[26542]));
   check("cache entry for Pokediger1 records star role", cache[3991272]?.t === "Video Star", JSON.stringify(cache[3991272]));
 
   // 6. second visit of a cached user makes no tag lookups of ours. users.roblox.com/v1/users/{id} is ALSO called by Roblox's own page,
   //    so the baseline (our tags switched off) is measured first and our extra calls must be zero beyond it.
-  const mine = /get-profiles|groups\.roblox\.com\/v2\/users\/\d+\/groups\/roles|users\.roblox\.com\/v1\/users\/\d+$/;
+  const mine = /groups\.roblox\.com\/v2\/users\/\d+\/groups\/roles|users\.roblox\.com\/v1\/users\/\d+$/;
   const countCalls = async () => { const calls = []; const f = (r) => { if (mine.test(r.url())) calls.push(r.url().replace(/https:\/\/[^/]+/, "")); }; page.on("request", f); await page.goto("https://www.roblox.com/users/3991272/profile", { waitUntil: "domcontentloaded" }); await page.waitForSelector(".user-profile-header .stylistic-alts-username", { timeout: 20000 }); await page.waitForTimeout(3500); page.off("request", f); return calls; };
   await setSettings({ "tags.profile": false });
   const base = await countCalls();
@@ -122,8 +123,12 @@ try {
 
   // 8. per-kind toggle
   await setSettings({ "tags.staff": false });
-  const off = await visitUntil(26542, 2, (c) => c.includes("veteran"));
-  check("tags.staff off hides the staff chip, others stay", !off.includes("staff") && off.includes("veteran"), off.join());
+  await visit(26542); await page.waitForTimeout(3000);
+  const off = await chips();
+  check("tags.staff off hides the staff chip", !off.includes("staff"), off.join());
+  await setSettings({ "tags.staff": true, "tags.veteran": true, "tags.verified": true, "tags.mutual": true, "tags.new": true });
+  await visit(3991272); await page.waitForTimeout(3000);
+  check("tags.verified / veteran / new / mutual on: still no such chip on a profile", (await chips()).join() === "star", (await chips()).join());
   await setSettings({ "tags.staff": true, "tags.profile": false });
   for (let a = 0; ; a++) { try { await page.goto("https://www.roblox.com/users/26542/profile", { waitUntil: "domcontentloaded", timeout: 45000 }); await page.waitForSelector(".user-profile-header", { timeout: 25000 }); break; } catch (e) { if (a >= 2) throw e; await page.waitForTimeout(3000); } }
   await page.waitForTimeout(1500);

@@ -33,7 +33,8 @@ assert.equal(m.accountAgeDays(undefined, NOW), null);
 // mutual / friend
 assert.equal(tags({ mutual: 3 })[0].label, "3 mutual"); assert.deepEqual(kinds(tags({ mutual: 0 })), []);
 assert.match(tags({ mutual: 1 })[0].tooltip, /1 friend\./); assert.match(tags({ mutual: 2 })[0].tooltip, /2 friends\./);
-assert.deepEqual(kinds(tags({ friend: true })), ["friend"]); assert.deepEqual(kinds(tags({ friend: false })), []);
+// B5: "You are friends" is no tag any more (Roblox's own button says it). The friend flag only decides the Best friend / Title buttons on a profile.
+assert.deepEqual(kinds(tags({ friend: true })), [], "friend fact makes no chip"); assert.ok(!m.TAG_KINDS.some((t) => t.kind === "friend" || t.setting === "tags.friend"));
 // toggles
 assert.deepEqual(kinds(tags({ verified: true, banned: true }, { on: { verified: false } })), ["banned"], "toggle off removes only that tag");
 assert.deepEqual(kinds(tags({ verified: true }, { on: {} })), ["verified"], "missing toggle = on");

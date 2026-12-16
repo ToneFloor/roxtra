@@ -120,6 +120,13 @@ function noteRow(initial: string): HTMLElement {
   return host;
 }
 
+/** Runs cb once, when el first scrolls into view (the dialog's section is not on screen yet, or the dialog is closed: no request). Without IntersectionObserver: on idle. */
+function whenVisible(el: Element, cb: () => void) {
+  if (typeof IntersectionObserver !== "function") { setTimeout(cb, 200); return; }
+  const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); cb(); } });
+  io.observe(el);
+}
+
 const once = <T>(f: () => Promise<T>) => { let p: Promise<T> | undefined; return () => (p ??= f()); };
 const friendInfo = once(() => insights(STRATEGY.TC));
 
@@ -194,12 +201,13 @@ function aboutSections(s: Settings, authed: number | null): HTMLElement {
     if (game) together(h("a", { href: `/games/${game.rootPlaceId}/-` }, game.name));
   }).catch(() => {});
 
-  if (s["profileExtras.creator"]) void creatorStats().then(({ games, comm }) => {
+  // Up to 4 pages of games + 4 batches of details + 1 group call: only once this block is on screen, never when the dialog is just opened above it.
+  if (s["profileExtras.creator"]) whenVisible(root, () => void creatorStats().then(({ games, comm }) => {
     const parts: string[] = [];
     if (games.count > 0) parts.push(`${compact(games.playing)} playing now`, `${compact(games.visits)} visits`, `${games.count}${games.capped ? "+" : ""} experience${games.count === 1 ? "" : "s"}`);
     if (comm.count > 0) parts.push(`owns ${comm.count} communit${comm.count === 1 ? "y" : "ies"} (${compact(comm.members)} members)`);
     if (parts.length) creator(parts.join(" · "));
-  }).catch(() => {});
+  }).catch(() => {}));
 
   if (s["profileExtras.notes"] && other) void readNotes().then((n) => note(noteRow(n[String(uid)] ?? "")));
   return root;

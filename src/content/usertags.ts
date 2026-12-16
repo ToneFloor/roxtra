@@ -22,12 +22,15 @@ const FC_PROFILE_CSS = `
 #rx-tags .rx-fc-ptin{box-sizing:border-box;height:calc(1em + 8px);width:150px;margin:0;padding:0 9px;border-radius:99px;border:1px solid var(--rx-line-strong);background:var(--rx-surface-0);color:var(--rx-text-strong);font:400 12px var(--rx-font)}`;
 
 const uid = Number(/\/users\/(\d+)\//.exec(location.pathname)?.[1] ?? 0);
-const KINDS: TagKind[] = ["staff", "star", "verified", "banned", "new", "veteran", "friend", "mutual", "custom"];
+// On a profile only these chips show: Roblox already has the Verified badge and the Friends button, and the profileExtras pills
+// show joined date and mutual friends. Verified / New / Veteran / mutual stay in the friend requests panel (content/friends.ts).
+const KINDS: TagKind[] = ["staff", "star", "banned", "custom"];
+const OFF: TagKind[] = ["verified", "new", "veteran", "mutual"]; // computeTags treats a missing toggle as on: say off
 
 async function main() {
   const s = await loadSettings();
   if (!s["tags.profile"] || !uid) return;
-  const on: TagToggles = Object.fromEntries(KINDS.map((k) => [k, s[`tags.${k}`] !== false]));
+  const on: TagToggles = { ...Object.fromEntries(OFF.map((k) => [k, false])), ...Object.fromEntries(KINDS.map((k) => [k, s[`tags.${k}`] !== false])) };
   // The profile header is rendered by React after load. Its stable bits: .user-profile-header-info, and the
   // "@username" line (.stylistic-alts-username) right under the display name.
   const handle = await waitFor<HTMLElement>(".user-profile-header .stylistic-alts-username", 15_000);
@@ -39,9 +42,9 @@ async function main() {
   anchor.after(row);
 
   const want: Want = {
-    profile: !!on.verified,
+    profile: false,
     groups: !!(on.staff || on.star),
-    account: on.new || on.veteran || on.banned ? "single" : false,
+    account: on.banned ? "single" : false,
   };
   const viewer = await viewerId(); // categories belong to the signed-in account; logged out: none shown, none saved
   const fcOn = s["friends.categorize"] !== false && !!viewer && viewer !== uid, titlesOn = s["friends.titles"] !== false;
@@ -93,8 +96,8 @@ async function main() {
 
   await draw(); // saved categories show immediately
   const jobs: Promise<unknown>[] = [resolveFacts([uid], want, () => { void draw(); })];
-  if ((on.friend || on.mutual || fcOn) && (await viewerId()) != null) {
-    // Logged-in only: Roblox leaves friend status / mutual count empty for visitors, so the call is skipped for them
+  if (fcOn && (await viewerId()) != null) {
+    // Friend status decides whether the Best friend / Title buttons show. Logged-in only: Roblox leaves it empty for visitors, so the call is skipped for them
     // (viewerId is shared/session.ts: the meta tag, or the one per-page answer the other profile bundles also use).
     jobs.push(rbx<{ profiles?: Record<string, { components?: { UserProfileHeader?: unknown } }> }>(
       "https://apis.roblox.com/profile-platform-api/v1/profiles/batch/get",

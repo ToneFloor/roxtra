@@ -111,7 +111,6 @@ export const DEFAULTS: Record<string, boolean | string | number> = {
  "tags.banned": true,
  "tags.new": true,
  "tags.veteran": true,
- "tags.friend": true,
  "tags.mutual": true,
  "tags.custom": true,
  "home.usernames": true,
