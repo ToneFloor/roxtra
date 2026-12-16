@@ -52,8 +52,9 @@ function chart(prices: Point[], volumes: Point[], readout: HTMLElement): SVGElem
 }
 
 async function mount() {
-  const [resale, cat] = await Promise.all([getResaleData(id).catch(() => null), getCatalogDetails([id])]);
-  if (!resale?.priceDataPoints?.length) return; // not a Limited
+  const resale = await getResaleData(id).catch(() => null);
+  if (!resale?.priceDataPoints?.length) return; // not a Limited: no details call (it is a POST with its own CSRF handshake)
+  const cat = await getCatalogDetails([id]);
   const d = cat.get(id);
   const rap = resale.recentAveragePrice ?? 0;
   const lowest = d?.lowestResalePrice || d?.lowestPrice || 0;
