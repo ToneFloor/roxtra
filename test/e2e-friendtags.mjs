@@ -72,7 +72,8 @@ try {
     json(r, { userInsights: ids.map((id) => ({ targetUser: String(id), profileInsights: [{ insightCase: 6, accountCreationDateInsight: { accountCreatedDateTime: { seconds: Math.floor(created(id) / 1000) } } }] })) });
   });
 
-  const open = async () => { await page.goto("https://www.roblox.com/users/friends#!/friend-requests", { waitUntil: "domcontentloaded" }); await page.waitForSelector("#rx-friends .rx-pill", { timeout: 8000 }); await page.click("#rx-friends .rx-pill"); };
+  // a visit = a fresh page load: the same URL again would be a same-document navigation (no new content script run, and the pill is already gone)
+  const open = async () => { await page.goto("about:blank"); await page.goto("https://www.roblox.com/users/friends#!/friend-requests", { waitUntil: "domcontentloaded" }); await page.waitForSelector("#rx-friends .rx-pill", { timeout: 8000 }); await page.click("#rx-friends .rx-pill"); };
   const reqNames = () => page.$$eval("#rx-friends .rx-req a", (els) => els.map((e) => e.textContent));
   const rowChips = (sel) => page.$$eval(`${sel} .rx-tags .rx-utag`, (els) => els.map((e) => e.dataset.tag));
   // The signed-in mock user is 10. Categories / pins / tracking are per account (key@<id>); account 77 has data of its own that must never show up.

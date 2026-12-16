@@ -49,7 +49,9 @@ try {
   await setSettings({ "friends.bulkUnfriend": true });   // acts on the account: default OFF, so the test opts in
   // Pins and the unfriend-notice tracking are per account (key@<id>). The signed-in mock user is 10; account 77 shares this browser and has its own data.
   await sw.evaluate(async () => { await chrome.storage.local.set({ "roxtra.friends.pins@77": [102, 103], "roxtra.friends.pins@10": [101, 104], "roxtra.friends.track@77": { snapshot: [{ id: 9999, name: "ghost77" }], gone: [{ id: 9998, name: "ghost77gone", at: 1 }] } }); });
-  const open = async (hash = "#!/friends") => { await page.goto("https://www.roblox.com/users/friends" + hash, { waitUntil: "domcontentloaded" }); await page.waitForSelector("#rx-fc-bar", { timeout: 10000 }); await page.waitForTimeout(300); };
+  // a visit = a fresh page load: going from this URL to the same URL (or only another #hash) is a same-document navigation and would not run the content scripts again
+  const fresh = async (url) => { await page.goto("about:blank"); await page.goto(url, { waitUntil: "domcontentloaded" }); };
+  const open = async (hash = "#!/friends") => { await fresh("https://www.roblox.com/users/friends" + hash); await page.waitForSelector("#rx-fc-bar", { timeout: 10000 }); await page.waitForTimeout(300); };
   const visibleIds = () => page.$$eval("ul.avatar-cards > li", (l) => l.filter((x) => !x.classList.contains("rx-fc-hide")).map((x) => x.id));
 
   // 1. the floating panel is gone from the Friends tab; no separate window to open
@@ -107,7 +109,7 @@ try {
 
   // 5. requests tab: sent dates on Roblox's cards + the slim panel (sort + filter)
   reqCalls = 0;
-  await page.goto("https://www.roblox.com/users/friends#!/friend-requests", { waitUntil: "domcontentloaded" });
+  await fresh("https://www.roblox.com/users/friends#!/friend-requests");
   await page.waitForSelector("#rx-friends .rx-pill", { timeout: 8000 });
   await page.waitForSelector(".rx-rq-sent", { timeout: 8000 });
   const sent = await page.$$eval("li.avatar-card", (ls) => Object.fromEntries(ls.map((l) => [l.id, l.querySelector(".rx-rq-sent")?.textContent ?? null])));
