@@ -57,6 +57,14 @@ body.dark-theme{--rx-on-pos:#121215;--rx-on-neg:#121215;--rx-on-warn:#121215;--r
 .rx-co{display:grid;grid-template-rows:1fr;transition:grid-template-rows var(--rx-dur-3) var(--rx-ease),visibility 0s}
 .rx-co>.rx-co-in{min-height:0;overflow:hidden}
 .rx-co[hidden],.rx-co.rx-shut,.rx-min>.rx-co{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows var(--rx-dur-2) var(--rx-ease-out),visibility 0s linear var(--rx-dur-2)}
+/* Section header (shared/sectionHead.ts), one for every ROXTRA section in a Roblox page: Roblox's own section title
+   (20px/700, measured on the profile's container-header h2), the ROXTRA mark, actions right, a quiet settings button. */
+.rx-sec-head{display:flex;align-items:center;gap:var(--rx-s2);flex-wrap:wrap;min-height:32px;margin:0 0 var(--rx-s3)}
+.rx-sec-head>h2{margin:0;font:700 20px/1.2 var(--rx-font);color:var(--rx-text-strong);letter-spacing:0;text-transform:none}
+.rx-sec-sp{flex:1 1 auto}
+/* !important: section stylesheets style every button under their id (#rx-servers button ...), which must not reach this one */
+.rx-sec-head>.rx-sec-icon{display:inline-grid!important;place-items:center;flex:none;width:32px!important;height:32px!important;padding:0!important;border:0!important;border-radius:var(--rx-r2)!important;background:none!important;color:var(--rx-text-muted)!important;cursor:pointer}
+.rx-sec-head>.rx-sec-icon:hover{background:var(--rx-hover)!important;color:var(--rx-text-strong)!important}
 /* Tags, chips and pills: one geometry everywhere. Sentence case, normal weight, no letter-spacing (the shouty
    uppercase style read as machine-made). line-height 1 + flex centring puts the letters exactly mid-tag: Builder Sans
    has the same space above its capitals as below its baseline (measured live 2026-12-16: 5px/5px in an 18px tag, was

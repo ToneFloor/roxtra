@@ -13,6 +13,7 @@
 // friends row itself (never the page) so tiles Roblox redraws get their labels back.
 import { h, injectStyle, waitFor, closeAnimated } from "../shared/dom";
 import { icon } from "../shared/icons";
+import { sectionHead } from "../shared/sectionHead";
 import { loadSettings, watchSettings, type Settings } from "../shared/settingsCore";
 import { getFriends, rbx } from "../shared/api";
 import { viewerId } from "../shared/session";
@@ -64,9 +65,8 @@ const placeNames = new PlaceNames(); // per tab: 10 min, 1000 entries
 const CSS = `
 #${HOST_ID}{display:flex;flex-direction:column;gap:10px;margin:10px 0;color:var(--rx-text);font-size:13px}
 #${HOST_ID} *{box-sizing:border-box}
-#${HOST_ID} .rx-hm-card{border:1px solid var(--rx-line);border-radius:var(--rx-r2);background:var(--rx-surface-1);padding:10px 12px}
-#${HOST_ID} .rx-hm-head{display:flex;align-items:center;gap:8px}
-#${HOST_ID} .rx-hm-head h3{margin:0;font-size:15px;font-weight:700;color:var(--rx-text-strong);flex:1}
+#${HOST_ID} .rx-hm-card{border:1px solid var(--rx-line);border-radius:var(--rx-r3);background:var(--rx-surface-1);padding:12px 16px}
+#${HOST_ID} .rx-hm-card>.rx-sec-head{margin:0}
 #${HOST_ID} .rx-hm-count{font-weight:400;opacity:.7;margin-left:6px;font-size:12px}
 #${HOST_ID} button.rx-hm-btn{cursor:pointer;border:1px solid var(--rx-line);border-radius:var(--rx-r1);background:var(--rx-surface-2);color:inherit;font:inherit;font-size:12px;padding:4px 10px}
 #${HOST_ID} button.rx-hm-btn:hover{border-color:var(--rx-emph)}
@@ -325,7 +325,7 @@ function buildPlaying(ctx: Ctx, refresh: () => Promise<void>): { el: HTMLElement
   const btn = h("button", { type: "button", class: "rx-hm-btn" }, "Refresh");
   btn.addEventListener("click", async () => { btn.disabled = true; btn.textContent = "Refreshing..."; await refresh().catch(() => {}); btn.disabled = false; btn.textContent = "Refresh"; });
   const el = h("section", { class: "rx-hm-card", "data-rx": "playing", hidden: true },
-    h("div", { class: "rx-hm-head" }, h("h3", null, "Friends playing now", count), btn), body);
+    sectionHead(["Friends playing now", count], "Who's playing what", [btn]), body);
   const update = () => {
     const groups = groupPlaying([...ctx.friends.values()], ctx.presence, ctx.subs);
     const n = groups.reduce((a, g) => a + g.friends.length, 0);
@@ -524,7 +524,7 @@ function buildPrivacy(): HTMLElement {
     btns.set(key, b);
     bar.append(b);
   }
-  return h("section", { class: "rx-hm-card", "data-rx": "privacy" }, h("div", { class: "rx-hm-head" }, h("h3", null, "Quick privacy"), bar), panel);
+  return h("section", { class: "rx-hm-card", "data-rx": "privacy" }, sectionHead("Quick privacy", "Quick privacy", [bar]), panel);
 }
 
 // ── games you develop ────────────────────────────────────────────────────────
@@ -534,7 +534,7 @@ function buildDevelop(): HTMLElement {
   let state: "closed" | "loading" | "done" = "closed";
   let open = false;
   const co = h("div", { class: "rx-co" }, h("div", { class: "rx-co-in" }, body)); // slides open/shut (theme.ts)
-  const el = h("section", { class: "rx-hm-card", "data-rx": "develop" }, h("div", { class: "rx-hm-head" }, h("h3", null, "Games you develop"), toggle), co);
+  const el = h("section", { class: "rx-hm-card", "data-rx": "develop" }, sectionHead("Games you develop", "Games you develop", [toggle]), co);
   toggle.addEventListener("click", async () => {
     open = !open;
     toggle.textContent = open ? "Hide" : "Show";

@@ -40,7 +40,7 @@ const WELCOME_KEY = "roxtra.welcomeSeen";
  * Embedded: `container` is an empty element on roblox.com that the UI fills.
  * Resolves once the groups are built and the saved values are shown.
  */
-export async function mountSettingsUi(container: HTMLElement, opts: { embedded: boolean }): Promise<SettingsUi> {
+export async function mountSettingsUi(container: HTMLElement, opts: { embedded: boolean; q?: string }): Promise<SettingsUi> {
   const embedded = opts.embedded;
   const P = embedded ? "rxs-" : "";
   /** Class names: "row stack" -> "rxs-row rxs-stack" when embedded. */
@@ -482,6 +482,7 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
   if (nav) nav.append(...groups.map((g) => g.nav!), h("a", { class: "nv sep", href: "#about", onclick: (e: Event) => { e.preventDefault(); about.scrollIntoView({ block: "start", behavior: reduceMotion() ? "auto" : "smooth" }); } }, svg("About"), h("span", { class: "nm" }, "About")));
   syncAll();
   (C.shell ?? container).classList.add("ready");
+  if (opts.q) { qEl.value = opts.q; filter(); }
 
   if (!embedded) {
     const hash = decodeURIComponent(location.hash.slice(1));

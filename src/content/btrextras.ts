@@ -12,6 +12,7 @@
 import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
 import { icon } from "../shared/icons";
+import { sectionHead } from "../shared/sectionHead";
 import { ApiError, rbx, thumb } from "../shared/api";
 import { viewerId } from "../shared/session";
 import { assetFileMessage, fetchAssetBytes, isXmlModel, saveBytes } from "../shared/assetfile";
@@ -32,8 +33,6 @@ const CSS = `
 .rx-bx-ver{display:flex;align-items:center;gap:8px;padding:4px 8px;border-radius:var(--rx-r1);background:var(--rx-surface-2);font-size:13px}
 .rx-bx-ver span{flex:1;color:var(--rx-text-muted)}.rx-bx-ver b{color:var(--rx-text-strong);min-width:42px}
 #rx-pinv{margin-top:24px}
-#rx-pinv .rx-pi-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
-#rx-pinv h2{margin:0;flex:1}
 #rx-pinv .rx-pi-cats{display:flex;flex-wrap:wrap;gap:6px}
 #rx-pinv .rx-pi-cats button{height:30px;padding:0 12px;border-radius:var(--rx-pill);border:1px solid var(--rx-line);background:var(--rx-surface-1);color:var(--rx-text);font:600 13px/1 var(--rx-font);cursor:pointer}
 #rx-pinv .rx-pi-cats button:hover{border-color:var(--rx-line-strong)}
@@ -296,7 +295,7 @@ async function profileInventory(uid: number): Promise<void> {
   const nxt = h("button", { type: "button", class: "rx-bx-btn", disabled: true, "aria-label": "Next page" }, "Next", icon("arrow-right", 14)) as HTMLButtonElement;
   const catBtns = INV_CATEGORIES.map((c) => h("button", { type: "button", "aria-pressed": String(c === cat), onclick: () => { if (busy || c === cat) return; cat = c; catBtns.forEach((b, i) => b.setAttribute("aria-pressed", String(INV_CATEGORIES[i] === cat))); cursors.length = 1; page = 0; void show(); } }, c.label));
   const sec = h("div", { id: "rx-pinv", class: "section" },
-    h("div", { class: "rx-pi-head container-header" }, h("h2", null, "Inventory"), h("div", { class: "rx-pi-cats", role: "group", "aria-label": "Inventory category" }, catBtns)),
+    sectionHead("Inventory", "Inventory on profiles", [h("div", { class: "rx-pi-cats", role: "group", "aria-label": "Inventory category" }, catBtns)]),
     grid, h("div", { class: "rx-pi-foot" }, prev, pager, nxt));
   host.append(sec);
   const msg = (t: string) => grid.replaceChildren(h("div", { class: "rx-pi-msg" }, t));

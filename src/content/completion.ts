@@ -5,6 +5,7 @@
 // Roblox endpoints only: badges v1 (user list, universe lists), games multiget-place-details, universes v1 place lookup.
 import { loadSettings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
+import { sectionHead } from "../shared/sectionHead";
 import { ApiError, rbx } from "../shared/api";
 import { readMine, writeMine } from "../shared/userData";
 import {
@@ -13,17 +14,15 @@ import {
 } from "../shared/completion";
 
 const CSS = `
-#rx-gc{margin:12px 0;padding:10px 14px;border-radius:var(--rx-r3);background:var(--rx-surface-1);color:var(--rx-text);font:13px/1.4 var(--rx-font)}
+#rx-gc{margin:12px 0;padding:12px 16px;border-radius:var(--rx-r3);background:var(--rx-surface-1);color:var(--rx-text);font:13px/1.4 var(--rx-font)}
 #rx-gc.rx-float{position:fixed;left:16px;bottom:64px;z-index:9998;width:min(360px,calc(100vw - 32px));box-shadow:var(--rx-shadow-2);margin:0}
 #rx-gc *{box-sizing:border-box}
 #rx-gc [hidden]{display:none!important}
-#rx-gc .rx-hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-#rx-gc h3{margin:0;font-size:14px;font-weight:700;color:var(--rx-text-strong)}
+#rx-gc .rx-sec-head{margin:0 0 4px}
 #rx-gc .rx-sub{font-size:12px;opacity:.7}
 #rx-gc .rx-btn{cursor:pointer;border:1px solid var(--rx-line);background:var(--rx-surface-0);color:inherit;border-radius:var(--rx-r2);padding:4px 12px;font:600 12px var(--rx-font)}
 #rx-gc .rx-btn:hover:not(:disabled){border-color:var(--rx-emph)}
 #rx-gc .rx-btn:disabled{opacity:.5;cursor:default}
-#rx-gc .rx-hd .rx-btn{margin-left:auto}
 #rx-gc .rx-run{margin-top:8px;display:flex;flex-direction:column;gap:6px}
 #rx-gc .rx-bar{height:8px;border-radius:99px;background:var(--rx-surface-0);border:1px solid var(--rx-line);overflow:hidden}
 #rx-gc .rx-bar>i{display:block;height:100%;width:0;background:var(--rx-emph);transition:width var(--rx-dur-2) var(--rx-ease)}
@@ -126,7 +125,7 @@ function main() {
     const run = h("div", { class: "rx-run", "data-rx": "run", hidden: true }, bar, h("div", { class: "rx-row" }, status, cancel));
     const msg = h("div", { class: "rx-msg", "data-rx": "msg", role: "status", hidden: true });
     const results = h("div", { "data-rx": "results" });
-    const card = h("section", { id: "rx-gc" }, h("div", { class: "rx-hd" }, h("h3", null, "Game completion"), sub, start), run, msg, results);
+    const card = h("section", { id: "rx-gc" }, sectionHead("Game completion", "Game completion", [start]), sub, run, msg, results);
 
     const say = (text: string) => { msg.textContent = text; msg.hidden = !text; };
 

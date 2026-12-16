@@ -11,6 +11,8 @@
 // Adapted from RoValra (GPL-3.0) content/features/profile/header/lastplayed.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
+import { icon } from "../shared/icons";
+import { sectionHead } from "../shared/sectionHead";
 import { getUser, rbx } from "../shared/api";
 import { viewerId } from "../shared/session";
 import { readMine, writeMine } from "../shared/userData";
@@ -21,13 +23,12 @@ import {
 } from "../shared/profileextras";
 
 const CSS = `
-#rx-pd{margin:12px 0;padding:10px 14px;border-radius:var(--rx-r3);background:var(--rx-surface-1);color:var(--rx-text);font:13px/1.4 var(--rx-font)}
+#rx-pd{margin:12px 0;padding:12px 16px;border-radius:var(--rx-r3);background:var(--rx-surface-1);color:var(--rx-text);font:13px/1.4 var(--rx-font)}
 #rx-pd.rx-float{position:fixed;left:16px;bottom:64px;z-index:9998;width:min(340px,calc(100vw - 32px));box-shadow:var(--rx-shadow-2);margin:0}
 #rx-pd *{box-sizing:border-box}
 #rx-pd [hidden]{display:none!important}
-#rx-pd .rx-hd{display:flex;align-items:center;gap:8px}
-#rx-pd h3{margin:0;font-size:14px;font-weight:700;color:var(--rx-text-strong)}
-#rx-pd .rx-tg{margin-left:auto;cursor:pointer;border:0;background:none;color:inherit;font-size:16px;line-height:1;opacity:.7;padding:0 4px}
+#rx-pd .rx-sec-head{margin:0}
+#rx-pd.rx-min .rx-tg svg{transform:rotate(-90deg)}
 #rx-pd .rx-bd{margin-top:8px;display:flex;flex-direction:column;gap:8px;}
 #rx-pd .rx-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 #rx-pd .rx-chip{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:99px;background:var(--rx-surface-0);border:1px solid var(--rx-line);font-size:12px;font-weight:600;color:inherit;font-family:inherit;white-space:nowrap}
@@ -215,11 +216,11 @@ async function main() {
 
   const min = !!(await store.get(KEY_MIN))[KEY_MIN];
   const body = h("div", { class: "rx-bd" });
-  const tg = h("button", { type: "button", class: "rx-tg", "aria-label": "Collapse or expand", title: "Collapse or expand" }, min ? "▸" : "▾");
-  const card = h("section", { id: "rx-pd", class: min ? "rx-min" : "" }, h("div", { class: "rx-hd" }, h("h3", null, "Roxtra details"), tg), h("div", { class: "rx-co" }, h("div", { class: "rx-co-in" }, body)));
+  const tg = h("button", { type: "button", class: "rx-sec-icon rx-tg", "aria-label": "Collapse or expand", title: "Collapse or expand", "aria-expanded": String(!min) }, icon("chevron-down", 16));
+  const card = h("section", { id: "rx-pd", class: min ? "rx-min" : "" }, sectionHead("Roxtra details", "Roxtra details", [tg]), h("div", { class: "rx-co" }, h("div", { class: "rx-co-in" }, body)));
   tg.addEventListener("click", () => {
     const now = card.classList.toggle("rx-min");
-    tg.textContent = now ? "▸" : "▾";
+    tg.setAttribute("aria-expanded", String(!now));
     void store.set({ [KEY_MIN]: now });
   });
 

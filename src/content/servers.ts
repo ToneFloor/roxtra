@@ -8,6 +8,7 @@
 import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
 import { icon } from "../shared/icons";
+import { sectionHead } from "../shared/sectionHead";
 import { deferToRoGold } from "../shared/coexist";
 import { ApiError, rbx, getServers, getJoinableServers, getFriendServers, getGamePrivateServers } from "../shared/api";
 import * as S from "../shared/servers";
@@ -15,10 +16,8 @@ import { readMine, writeMine } from "../shared/userData";
 
 const CSS = `
 #rx-servers{margin:0 0 18px;padding:14px;border-radius:var(--rx-r3);background:var(--rx-surface-1);color:var(--rx-text)}
-#rx-servers .rx-bar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:10px}
-#rx-servers h3{margin:0;font-size:17px;font-weight:700;color:var(--rx-text-strong)}
+#rx-servers .rx-sec-head{margin-bottom:10px}
 #rx-servers h4{margin:12px 0 4px;font-size:14px;font-weight:700;display:flex;align-items:center;gap:8px;color:var(--rx-text-strong)}
-#rx-servers .rx-sp{flex:1}
 #rx-servers select,#rx-servers button,#rx-quick button{font:600 13px var(--rx-font);color:inherit;background:var(--rx-surface-2);border:1px solid var(--rx-line-strong);border-radius:var(--rx-r2);padding:5px 10px;cursor:pointer}
 #rx-servers button:hover:not(:disabled),#rx-quick button:hover:not(:disabled){border-color:var(--rx-emph)}
 #rx-servers button:disabled,#rx-quick button:disabled{opacity:.5;cursor:default}
@@ -351,7 +350,7 @@ function mount(host: HTMLElement) {
   const filters = h("div", { class: "rx-filters" }, full.el, ...(opts.health ? [empty.el, laggy.el] : []),
     h("label", null, "Players", numIn("rx-min", "Min", "min"), "to", numIn("rx-max", "Max", "max")), fonly.el);
   const root = h("section", { id: "rx-servers" },
-    h("div", { class: "rx-bar" }, h("h3", null, "Server browser"), h("span", { class: "rx-sp" }), sortSel, ...(opts.privates && loggedIn() ? [privBtn] : []), refresh),
+    sectionHead("Server browser", "Server browser", [sortSel, opts.privates && loggedIn() && privBtn, refresh]),
     filters, ...(rgBar ? [rgBar] : []), status, friendBox, recentBox, privBox, list, h("div", { style: { marginTop: "8px" } }, more));
 
   const filtersNow = (): S.Filters => ({
