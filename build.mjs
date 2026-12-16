@@ -57,8 +57,10 @@ const manifest = (target) => ({
     { matches: ["https://www.roblox.com/users/*/profile*"], js: ["content/profileextras.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/users/*/profile*"], js: ["content/usertags.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/users/*/profile*"], js: ["content/queuejoin.js"], run_at: "document_idle" },
-    // BTRoblox-style extras: compact badge stats, profile inventory, Home player counts (src/content/btrextras.ts; the catalog and item parts live in itemextras.ts)
-    { matches: ["https://www.roblox.com/games/*", "https://www.roblox.com/users/*/profile*", "https://www.roblox.com/home*"], js: ["content/btrextras.js"], run_at: "document_idle" },
+    // BTRoblox-style extras, one part per page: compact badge stats, profile inventory, Home player counts (src/content/btr*.ts; the catalog and item parts live in itemextras.ts)
+    { matches: ["https://www.roblox.com/games/*"], js: ["content/btrbadges.js"], run_at: "document_idle" },
+    { matches: ["https://www.roblox.com/users/*/profile*"], js: ["content/btrprofile.js"], run_at: "document_idle" },
+    { matches: ["https://www.roblox.com/home*"], js: ["content/btrhome.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/trades*"], js: ["content/trades.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/banned-users/*", "https://www.roblox.com/request-error*"], js: ["content/banned.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/transactions*"], js: ["content/transactions.js"], run_at: "document_idle" },
@@ -122,7 +124,9 @@ const entries = {
   "options/switcher": "src/options/switcher.ts",
   "content/watch": "src/content/watch.ts",
   "content/playtime": "src/content/playtime.ts",
-  "content/btrextras": "src/content/btrextras.ts",
+  "content/btrbadges": "src/content/btrBadges.ts",
+  "content/btrprofile": "src/content/btrProfile.ts",
+  "content/btrhome": "src/content/btrHome.ts",
   background: "src/background/background.ts",
 };
 

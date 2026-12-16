@@ -1,4 +1,4 @@
-// BTRoblox-style extras (src/content/itemextras.ts + shared/itemcards.ts + shared/itemfile.ts for the catalog cards and the item page, src/content/btrextras.ts for the rest, explorer.ts, robuxconv.ts (exact balance tip), copyhelper.ts, background/contextmenu.ts, home.ts presence links).
+// BTRoblox-style extras (src/content/itemextras.ts + shared/itemcards.ts + shared/itemfile.ts for the catalog cards and the item page, src/content/btrBadges.ts, btrProfile.ts and btrHome.ts for the rest, explorer.ts, robuxconv.ts (exact balance tip), copyhelper.ts, background/contextmenu.ts, home.ts presence links).
 // Phase A: live roblox.com, logged out (public APIs only): item Updated row + File row + Explorer/Content window + Download,
 //          bundle page untouched, compact badge stats, settings off, catalog without ticks.
 // Phase B: logged-in parts MOCKED: injected <meta name="user-data">, stubbed is-owned / versions / Home APIs, a stand-in Home page.
