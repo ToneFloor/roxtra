@@ -3,7 +3,7 @@
 import { rbx } from "./api";
 import { ensureMigrated } from "./userData";
 import { G_CATS } from "./userStores";
-import { readScoped, writeScoped, type Area } from "./userScope";
+import { readScoped, scopedKey, writeScoped, type Area } from "./userScope";
 import { insightsBody, parseInsights, STRATEGY } from "./profileextras";
 import {
   CACHE_MAX, PROFILE_BATCH, ROSTER_BREAKEVEN, STAFF_GROUP_ID, VIDEO_STAR_GROUP_ID,
@@ -158,4 +158,13 @@ export const saveCats = async (viewer: number | null, s: CategoryState): Promise
   await ensureMigrated(G_CATS, viewer);
   return writeScoped(scopedArea, viewer, { [KEY_CATS]: s });
 };
+/** Read-modify-write of the categories store (fresh read right before the write, so another tab's change is not lost). Returns the
+ *  saved state, or null when nothing was saved (logged out). */
+export const updateCats = async (viewer: number | null, fn: (s: CategoryState) => CategoryState): Promise<CategoryState | null> => {
+  if (!viewer) return null;
+  const next = fn(await loadCats(viewer));
+  return (await saveCats(viewer, next)) ? next : null;
+};
+/** The storage key of the categories store for one account (storage.onChanged listeners). */
+export const catsKey = (viewer: number | null): string | null => scopedKey(KEY_CATS, viewer);
 export const newCatId = () => "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);

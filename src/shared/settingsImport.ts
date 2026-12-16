@@ -5,6 +5,8 @@ import type { Opt, Settings } from "./settings";
 
 /** The one option that holds CSS from the file; it is returned separately and applied only after an explicit click. */
 export const CSS_ID = "adv.customCss";
+/** Mirrors friendcat.ts FRIEND_DATA_KEY (kept literal so this file stays import-free; test/unit/friendcat.test.mjs checks they match). */
+export const FRIEND_DATA_KEY = "roxtra.friendData";
 
 /** Keep only known ids whose value has the right type (and, for selects, ranges and colours, a valid value). */
 export function sanitizeImport(opts: Opt[], data: unknown): Settings {
@@ -54,6 +56,7 @@ export function planImport(opts: Opt[], data: unknown, current: Settings): Impor
     }
     apply[o.id] = v; imported++;
   }
-  const keys = data && typeof data === "object" && !Array.isArray(data) ? Object.keys(data as object).length : 0;
+  // the friend data section (friendcat.ts FRIEND_DATA_KEY) is not a setting: it is merged separately, so it is not counted as skipped
+  const keys = data && typeof data === "object" && !Array.isArray(data) ? Object.keys(data as object).filter((k) => k !== FRIEND_DATA_KEY).length : 0;
   return { apply, blocked, css, imported, ignored: Math.max(0, keys - Object.keys(clean).length) };
 }

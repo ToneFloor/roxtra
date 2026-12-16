@@ -14,6 +14,7 @@ const rr = (x: number, y: number, w: number, hh: number, r: number) =>
 
 const STAR = "M12 3.6l2.6 5.2 5.8.9-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.9z";
 const BOOKMARK = "M7 3.5h10a1 1 0 0 1 1 1v16l-6-4-6 4v-16a1 1 0 0 1 1-1z";
+const HEART = "M12 20s-7.5-4.4-7.5-10A4.25 4.25 0 0 1 12 7.3 4.25 4.25 0 0 1 19.5 10c0 5.6-7.5 10-7.5 10z";
 
 /** 24x24 line icons. Each entry is one or more path `d` strings. */
 export const ICONS = {
@@ -33,6 +34,9 @@ export const ICONS = {
   "star-filled": [STAR],
   bookmark: [BOOKMARK],
   "bookmark-filled": [BOOKMARK],
+  heart: [HEART],
+  "heart-filled": [HEART],
+  tag: ["M3.5 12.3V4.5a1 1 0 0 1 1-1h7.8l8.2 8.2a1.4 1.4 0 0 1 0 2l-6.6 6.6a1.4 1.4 0 0 1-2 0z", c(8.2, 8.2, 1.4)],
   lock: [rr(5, 11, 14, 10, 2), "M8 11V8a4 4 0 0 1 8 0v3M12 15v2"],
   history: ["M4 12a8 8 0 1 0 2.35-5.65L4 8.7", "M4 4.5v4.2h4.2", "M12 8v4l3 2"],
   layout: [rr(3, 4, 18, 16, 2), "M9 4v16M9 11h12"],
@@ -66,7 +70,7 @@ export const ICONS = {
   clock: [c(12, 12, 9), "M12 7v5l3 2"],
 } as const;
 export type IconName = keyof typeof ICONS;
-const FILLED: ReadonlySet<string> = new Set(["star-filled", "bookmark-filled"]);
+const FILLED: ReadonlySet<string> = new Set(["star-filled", "bookmark-filled", "heart-filled"]);
 
 /** Settings group -> icon (sidebar, group headers, About). */
 export const GROUP_ICON: Record<string, IconName> = {

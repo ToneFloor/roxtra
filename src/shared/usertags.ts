@@ -181,55 +181,101 @@ export const ROSTER_BREAKEVEN = 40;
 export type Roster = { t: number; staff: Record<string, string>; star: Record<string, string> };
 export const rosterFresh = (r: Roster | null | undefined, now: number): r is Roster => !!r && fresh(r.t, now);
 
-// ── Your own categories (Family, Best friend, ...). Local only. ──────────────────────────────────────────────────
+// ── Your own categories (Family, Duo...). Local only, per account (usertagsApi loadCats/saveCats). ────────────────
+// The same store also holds the built-in "Best friend" category (assignments under the reserved id BEST_ID, never a def, so it can
+// not be renamed, recoloured or deleted and is never drawn as a coloured tag) and each friend's short Title (`titles`, plain text).
 export type Category = { id: string; name: string; color: string };
-export type CategoryState = { defs: Category[]; assign: Record<string, string[]> };
+export type CategoryState = { defs: Category[]; assign: Record<string, string[]>; titles?: Record<string, string> };
 export const EMPTY_CATS: CategoryState = { defs: [], assign: {} };
 export const MAX_CATS = 30, MAX_CAT_NAME = 24;
-const cleanColor = (v: unknown) => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : DEFAULT_CATEGORY_COLOR);
+/** Reserved assignment id of the built-in Best friend category. */
+export const BEST_ID = "best";
+export const BEST_LABEL = "Best friend";
+/** A custom category with this name (the old panel suggested "Best friend") is the built-in one: folded into it on load, refused as a new name. */
+export const isBestName = (n: string): boolean => /^best\s*friends?$/i.test(n.trim());
+export const TITLE_MAX = 24, MAX_TITLES = 3000;
+/** Curated category colours: mid tones that read on both Roblox themes (tags mix them at 16% fill and 62% text, see usertagsUi TAG_CSS). */
+export const CAT_PALETTE = ["#59606b", "#3d7fd9", "#14908f", "#2e9e4f", "#8a6d1d", "#c46a1b", "#c2410c", "#be3455", "#9b4dca", "#6366f1"] as const;
+export const isHexColor = (v: unknown): v is string => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v);
+const cleanColor = (v: unknown) => (isHexColor(v) ? v.toLowerCase() : DEFAULT_CATEGORY_COLOR);
 const cleanName = (v: unknown) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, MAX_CAT_NAME) : "");
+// control characters, zero-width and bidi overrides (they could reorder or hide text around the title)
+const INVISIBLE = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g;
+/** A friend's Title: plain text, invisible/bidi characters removed, spaces collapsed, trimmed, at most 24 characters (never splits an emoji). */
+export function cleanTitle(v: unknown): string {
+  if (typeof v !== "string") return "";
+  return [...v.replace(/\s+/g, " ").replace(INVISIBLE, "").replace(/ {2,}/g, " ").trim()].slice(0, TITLE_MAX).join("").trim();
+}
 
-/** Reads whatever was stored and returns a clean state (bad rows dropped, assignments to deleted categories dropped). */
+/** Reads whatever was stored and returns a clean state (bad rows dropped, assignments to deleted categories dropped). A custom "Best friend"
+ *  category from before the built-in one is folded into it. `titles` is present only when there is at least one. */
 export function normalizeCats(raw: unknown): CategoryState {
   if (!isObj(raw)) return { defs: [], assign: {} };
   const defs: Category[] = [];
   const ids = new Set<string>();
+  const asBest = new Set<string>();
   for (const d of Array.isArray(raw.defs) ? raw.defs : []) {
-    if (!isObj(d) || typeof d.id !== "string" || !/^[\w-]{1,40}$/.test(d.id) || ids.has(d.id)) continue;
+    if (!isObj(d) || typeof d.id !== "string" || !/^[\w-]{1,40}$/.test(d.id) || d.id === BEST_ID || ids.has(d.id)) continue;
     const name = cleanName(d.name);
-    if (!name || defs.length >= MAX_CATS) continue;
+    if (!name) continue;
+    if (isBestName(name)) { asBest.add(d.id); continue; }
+    if (defs.length >= MAX_CATS) continue;
     ids.add(d.id); defs.push({ id: d.id, name, color: cleanColor(d.color) });
   }
   const assign: Record<string, string[]> = {};
   if (isObj(raw.assign)) for (const [uid, list] of Object.entries(raw.assign)) {
-    if (!/^\d+$/.test(uid) || !Array.isArray(list)) continue;
-    const keep = [...new Set(list.filter((c): c is string => typeof c === "string" && ids.has(c)))];
+    if (!/^[1-9]\d{0,14}$/.test(uid) || !Array.isArray(list)) continue;
+    const keep = [...new Set(list.filter((c): c is string => typeof c === "string" && (ids.has(c) || c === BEST_ID || asBest.has(c))).map((c) => (asBest.has(c) ? BEST_ID : c)))];
     if (keep.length) assign[uid] = keep;
   }
-  return { defs, assign };
+  const out: CategoryState = { defs, assign };
+  if (isObj(raw.titles)) {
+    const titles: Record<string, string> = {};
+    let n = 0;
+    for (const [uid, t] of Object.entries(raw.titles)) {
+      if (n >= MAX_TITLES || !/^[1-9]\d{0,14}$/.test(uid)) continue;
+      const c = cleanTitle(t);
+      if (c) { titles[uid] = c; n++; }
+    }
+    if (n) out.titles = titles;
+  }
+  return out;
 }
 
 export function addCategory(s: CategoryState, name: string, color: string, newId: string): { state: CategoryState; id: string | null } {
   const n = cleanName(name);
-  if (!n || s.defs.length >= MAX_CATS || s.defs.some((d) => d.name.toLowerCase() === n.toLowerCase())) return { state: s, id: null };
-  return { state: { defs: [...s.defs, { id: newId, name: n, color: cleanColor(color) }], assign: s.assign }, id: newId };
+  if (!n || isBestName(n) || newId === BEST_ID || s.defs.length >= MAX_CATS || s.defs.some((d) => d.name.toLowerCase() === n.toLowerCase())) return { state: s, id: null };
+  return { state: { ...s, defs: [...s.defs, { id: newId, name: n, color: cleanColor(color) }] }, id: newId };
 }
 export function editCategory(s: CategoryState, id: string, patch: { name?: string; color?: string }): CategoryState {
   return { ...s, defs: s.defs.map((d) => {
     if (d.id !== id) return d;
     const n = patch.name === undefined ? d.name : cleanName(patch.name);
-    const clash = n && s.defs.some((o) => o.id !== id && o.name.toLowerCase() === n.toLowerCase());
+    const clash = n && (isBestName(n) || s.defs.some((o) => o.id !== id && o.name.toLowerCase() === n.toLowerCase()));
     return { id, name: n && !clash ? n : d.name, color: patch.color === undefined ? d.color : cleanColor(patch.color) };
   }) };
 }
 export function deleteCategory(s: CategoryState, id: string): CategoryState {
+  if (id === BEST_ID) return s;
   const assign: Record<string, string[]> = {};
   for (const [u, l] of Object.entries(s.assign)) { const k = l.filter((c) => c !== id); if (k.length) assign[u] = k; }
-  return { defs: s.defs.filter((d) => d.id !== id), assign };
+  return { ...s, defs: s.defs.filter((d) => d.id !== id), assign };
 }
-/** Adds the category to the user, or removes it if they already have it. Unknown category ids are ignored. */
+export const isBest = (s: CategoryState, userId: number): boolean => (s.assign[userId] ?? []).includes(BEST_ID);
+export const titleOf = (s: CategoryState, userId: number): string => s.titles?.[userId] ?? "";
+/** Sets (or, with an empty/blank text, removes) a friend's Title. The text is cleaned with cleanTitle. Never mutates `s`. */
+export function setTitle(s: CategoryState, userId: number, text: unknown): CategoryState {
+  if (!Number.isSafeInteger(userId) || userId <= 0) return s;
+  const t = cleanTitle(text);
+  const titles = { ...(s.titles ?? {}) };
+  if (t) titles[userId] = t; else delete titles[userId];
+  const out: CategoryState = { ...s, titles };
+  if (!Object.keys(titles).length) delete out.titles;
+  return out;
+}
+/** Adds the category to the user, or removes it if they already have it. Unknown category ids are ignored; BEST_ID is the built-in Best friend. */
 export function toggleAssign(s: CategoryState, userId: number, catId: string): CategoryState {
-  if (!s.defs.some((d) => d.id === catId) || !Number.isSafeInteger(userId) || userId <= 0) return s;
+  if ((catId !== BEST_ID && !s.defs.some((d) => d.id === catId)) || !Number.isSafeInteger(userId) || userId <= 0) return s;
   const cur = s.assign[userId] ?? [];
   const next = cur.includes(catId) ? cur.filter((c) => c !== catId) : [...cur, catId];
   const assign = { ...s.assign };

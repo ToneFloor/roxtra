@@ -7,6 +7,7 @@ import { h, injectStyle } from "./dom";
 import { PRESET_INFO, HEADLINES, enableChain, presetPatch, type PresetName } from "./presets";
 import { blockingParent, haystack, highlightRanges, isActive, isChanged, matches, orderGroup, splitDesc, tokens } from "./optionsearch";
 import { CSS_ID, planImport } from "./settingsImport";
+import { FRIEND_DATA_KEY, collectFriendData, mergeFriendData } from "./friendcat";
 import { EMBED_CSS, EMBED_CSS_ID } from "./settingsUiCss";
 import { GROUP_ICON, emptyArt, icon, logoMark, type IconName } from "./icons";
 
@@ -408,8 +409,10 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
     if (!confirm("Reset all Roxtra settings to defaults?")) return;
     await queue; await resetSettings(); cur = { ...DEFAULTS }; syncAll(); filter(); toast("All settings reset");
   });
-  listen(C.exportBtn, "click", () => {
-    const url = URL.createObjectURL(new Blob([JSON.stringify(cur, null, 2)], { type: "application/json" }));
+  listen(C.exportBtn, "click", async () => {
+    // friend data (pins, Best friends, Titles, categories) of every account on this device rides along under one key; see friendcat.ts
+    const fd = collectFriendData(await chrome.storage.local.get(null).catch(() => ({})));
+    const url = URL.createObjectURL(new Blob([JSON.stringify(fd ? { ...cur, [FRIEND_DATA_KEY]: fd } : cur, null, 2)], { type: "application/json" }));
     const a = h("a", { href: url, download: "roxtra-settings.json" }); a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
   listen(C.importBtn, "click", () => file.click());
@@ -430,6 +433,16 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
     commit(plan.apply);
     pendingCss = plan.css;
     const body: (HTMLElement | null)[] = [h("p", null, `${plan.imported} setting${plan.imported === 1 ? "" : "s"} imported.` + (plan.ignored ? ` ${plan.ignored} entr${plan.ignored === 1 ? "y was" : "ies were"} skipped because ${plan.ignored === 1 ? "it was" : "they were"} unknown or not valid.` : ""))];
+    const fd = (data as Record<string, unknown>)[FRIEND_DATA_KEY];
+    if (fd !== undefined) {
+      let note = "The friend data in this file was not valid and was skipped.";
+      try {
+        const m = mergeFriendData(await chrome.storage.local.get(null), fd); // merged, never replaced: nothing already here is lost
+        if (Object.keys(m.set).length) await chrome.storage.local.set(m.set);
+        note = m.accounts ? `Friend pins, Best friends, titles and categories merged for ${m.accounts} account${m.accounts === 1 ? "" : "s"}.` : fd && typeof fd === "object" ? "Friend data: nothing new to add." : note;
+      } catch { note = "The friend data in this file could not be saved."; }
+      body.push(h("p", null, note));
+    }
     if (plan.blocked.length) body.push(h("p", null, `These ${plan.blocked.length} were not turned on because they act on your account or run in the background:`),
       h("ul", null, plan.blocked.map((b) => h("li", null, b.label))), h("p", null, "Turn them on yourself if you want them."));
     if (plan.css) body.push(h("div", { class: k("css-box") },

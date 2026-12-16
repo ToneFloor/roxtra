@@ -4,7 +4,7 @@
 // (or a tab inside it) is opened, and tags are looked up only for the people on screen (batched, cached a day).
 // The only state-changing call is unfriend, and only after the confirm step.
 import { loadSettings } from "../shared/settingsCore";
-import { me, readMineMany, writeMine } from "../shared/userData";
+import { me, myKey, readMineMany, writeMine } from "../shared/userData";
 import { G_FRIENDS } from "../shared/userStores";
 import { h, injectStyle, closeAnimated } from "../shared/dom";
 import { icon } from "../shared/icons";
@@ -15,12 +15,13 @@ import { looksDeleted, profileId } from "../shared/reveal";
 import { lookupIdentities, revealImage } from "../shared/revealApi";
 import { startReveal } from "../shared/revealRun";
 import { REVEAL_CSS, listRoot } from "../shared/revealDom";
+import { startCategorize } from "../shared/friendcatUi";
 import {
   EMPTY_TRACKING, PRIORITY_KEYS, countTags, dismissGone, filterByTag, filterFriends, filterRequests, forgetFriends, groupByTag,
   normalizeFriends, normalizeRequests, orderFriends, priorityRank, resolveSelection, runBulkUnfriend, sortRequests, togglePin, updateTracking,
   type Friend, type FriendRequest, type RequestSort, type TagIndex, type Tracking,
 } from "../shared/friends";
-import { TAG_KINDS, computeTags, deleteCategory, editCategory, addCategory, type Cache, type CategoryState, type Facts, type Tag, type TagKind, type TagToggles } from "../shared/usertags";
+import { TAG_KINDS, computeTags, deleteCategory, editCategory, addCategory, normalizeCats, type Cache, type CategoryState, type Facts, type Tag, type TagKind, type TagToggles } from "../shared/usertags";
 import { factsOf, loadCache, loadCats, newCatId, resolveFacts, saveCats, type Want } from "../shared/usertagsApi";
 import { TAG_CSS, categoryMenu, chip } from "../shared/usertagsUi";
 
@@ -76,29 +77,38 @@ const KINDS: TagKind[] = ["staff", "star", "verified", "plus", "banned", "new", 
 const nz = <T,>(...a: (T | null)[]): T[] => a.filter((x): x is T => x !== null);
 const PAGE = 60; // friends drawn at a time (tags are looked up only for the rows drawn)
 
-/** The native friends list (Roblox's own page, not the ROXTRA panel): banned friends get their real name + picture. UNVERIFIED markup (a deleted friend
- *  could not be inspected logged in): detection is generic (placeholder picture / "Account Deleted" label inside a card that links to /users/<id>/profile). */
+/** The native friends list (Roblox's own page, not the ROXTRA panel): banned friends get their real name + picture. The real grid
+ *  (live-selectors.md "/users/friends", logged in 2026-12-16) is `ul.hlist.avatar-cards > li#<id>.avatar-card`, and a banned card there has no
+ *  link at all, so the grid itself is the root; other layouts fall back to the generic card search around the first profile link. */
+const GRID = "ul.hlist.avatar-cards";
 async function revealNative() {
   const scope = await waitFor<HTMLElement>("#content", 15000);
   if (!scope) return;
-  const first = await waitFor<HTMLElement>('#content a[href*="/users/"][href*="/profile"]', 20000);
+  const first = await waitFor<HTMLElement>(`#content ${GRID}, #content a[href*="/users/"][href*="/profile"]`, 20000);
   if (!first) return;
   const make = () => {
-    const a = [...scope.querySelectorAll<HTMLElement>('a[href*="/users/"]')].find((x) => profileId(x.getAttribute("href")) !== null) ?? first;
+    const grid = scope.querySelector<HTMLElement>(GRID);
+    if (grid) return { root: grid as Element, run: startReveal(grid) };
+    const a = [...scope.querySelectorAll<HTMLElement>('a[href*="/users/"]')].find((x) => profileId(x.getAttribute("href")) !== null) ?? (first.matches("a") ? first : null);
+    if (!a) return { root: scope as Element, run: startReveal(scope) };
     const root = listRoot(a, scope);
     return { root, run: startReveal(root) };
   };
   let cur = make();
   // a tab switch (Friends / Following / Followers) swaps the list: after a click in the page look again, and re-attach when the list element is gone
-  scope.addEventListener("click", () => {
-    window.setTimeout(() => { if (!cur.root.isConnected) { cur.run.stop(); cur = make(); } else cur.run.rescan(); }, 700);
-  }, { passive: true });
+  const recheck = () => {
+    window.setTimeout(() => { if (!cur.root.isConnected || (cur.root === scope && scope.querySelector(GRID))) { cur.run.stop(); cur = make(); } else cur.run.rescan(); }, 700);
+  };
+  scope.addEventListener("click", recheck, { passive: true });
+  window.addEventListener("hashchange", recheck);
 }
 
 async function main() {
   const s = await loadSettings();
   const revealOn = s["friends.revealBanned"] !== false;
   if (revealOn) void revealNative();
+  // pins, Best friend, Titles and categories on Roblox's own grid (your own friends page only, not someone else's /users/<id>/friends)
+  if (s["friends.categorize"] !== false && /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?users\/friends(?:\/|$)/i.test(location.pathname)) void startCategorize(s);
   if (!s["friends.tools"]) return;
   if (await deferToRoGold(s)) return;
   const bulkOn = !!s["friends.bulkUnfriend"], noticeOn = !!s["friends.unfriendNotice"];
@@ -124,6 +134,12 @@ async function main() {
   let note = "";                                // e.g. "Staff / Video Star lookup failed"
   const view = { fkey: "all", rkey: "all", group: false, limit: PAGE };
   const reqExtra = new Map<number, FriendRequest>();
+  // the card popover on Roblox's grid, Home and profiles write the same stores: keep this panel's copies current so a save here never undoes them
+  void Promise.all([myKey(KEY_PINS), myKey("roxtra.tags.cats")]).then(([pk, ck]) => chrome.storage.onChanged.addListener((ch, area) => {
+    if (area !== "local") return;
+    if (pk && ch[pk]) pins = Array.isArray(ch[pk].newValue) ? (ch[pk].newValue as number[]) : [];
+    if (ck && ch[ck]) { cats = normalizeCats(ch[ck].newValue); if (body.isConnected) refreshChips(); }
+  }));
   // banned friends found in the list (real name + chip + rebuilt picture); see revealFriends
   const bannedIds = new Set<number>();
   const pics = new Map<number, string>();

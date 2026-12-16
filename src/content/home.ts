@@ -27,6 +27,8 @@ import { dayKey, formatDuration, mergeMonths, migratePlaytime, monthKeysBack } f
 import { ensureMigrated, readMineMany } from "../shared/userData";
 import { G_FRIENDS } from "../shared/userStores";
 import { scopedKey } from "../shared/userScope";
+import { isBest, normalizeCats, titleOf, type CategoryState } from "../shared/usertags";
+import { catsKey, loadCats } from "../shared/usertagsApi";
 
 // Selectors copied from RoValra (unverified logged-in; see the report for the file each came from).
 const HOME = "#HomeContainer";
@@ -113,6 +115,9 @@ const CSS = `
 .rx-home-tile .rx-pin{position:absolute;top:0;right:0;z-index:3;width:22px;height:22px;line-height:20px;padding:0;border:0;border-radius:50%;cursor:pointer;font-size:14px;background:var(--rx-surface-3);color:var(--rx-text-strong);opacity:0;transition:opacity var(--rx-dur-1) var(--rx-ease)}
 .rx-home-tile:hover .rx-pin,.rx-home-tile .rx-pin:focus-visible,.rx-home-tile .rx-pin.rx-on{opacity:1}
 .rx-home-tile .rx-pin.rx-on{color:var(--rx-warn)}
+.rx-hm-fc{position:relative}
+.rx-hm-best{position:absolute;top:0;left:0;z-index:3;width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;background:var(--rx-surface-3);color:var(--rx-neg);pointer-events:none}
+.rx-hm-title{max-width:92px;margin:1px auto 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;font-size:11px;line-height:1.25;color:var(--rx-text-muted)}
 .rx-rows-2{display:grid!important;grid-auto-flow:column!important;grid-template-rows:repeat(2,auto)!important;grid-auto-columns:max-content!important;overflow-x:auto!important;height:auto!important;max-height:none!important;row-gap:14px!important}
 .rx-rows-wrap{display:flex!important;flex-wrap:wrap!important;overflow:visible!important;height:auto!important;max-height:none!important;transform:none!important;gap:14px 6px!important}`;
 
@@ -145,7 +150,9 @@ function unmount() {
   gen++;
   for (const f of undo.splice(0)) { try { f(); } catch { /* ignore */ } }
   document.getElementById(HOST_ID)?.remove();
-  document.querySelectorAll(".rx-home-meta,.rx-pin,[data-rx-cont]").forEach((n) => n.remove());
+  document.querySelectorAll(".rx-home-meta,.rx-pin,[data-rx-cont],.rx-hm-best,.rx-hm-title").forEach((n) => n.remove());
+  document.querySelectorAll(".rx-hm-fc").forEach((n) => n.classList.remove("rx-hm-fc"));
+  fc = null; redecorateFc = null;
   document.querySelectorAll(".rx-cont-hide").forEach((n) => n.classList.remove("rx-cont-hide"));
   document.querySelectorAll<HTMLElement>(".rx-home-tile").forEach((t) => t.classList.remove("rx-home-tile"));
   for (const n of ordered) n.style.removeProperty("order");
@@ -198,6 +205,25 @@ async function flipPin(id: number) {
   document.querySelectorAll<HTMLElement>(`${CAROUSEL} ${TILE}`).forEach((t) => { const i = tileId(t); if (i) applyPin(t, i); });
 }
 
+/** Friend categorizing (friends.categorize / friends.titles): a heart on Best friends and the Title under the name. Data: the per-account
+ *  categories store shared with the Friends page and profiles (no request). Idempotent; adds nothing to a tile that has neither. */
+let fc: { cats: CategoryState; titles: boolean } | null = null;
+function decorateFc(tile: HTMLElement) {
+  const id = tileId(tile);
+  if (!id) return;
+  const best = !!fc && isBest(fc.cats, id), t = fc?.titles ? titleOf(fc.cats, id) : "";
+  const heart = tile.querySelector<HTMLElement>(":scope > .rx-hm-best");
+  if (best && !heart) { tile.classList.add("rx-hm-fc"); tile.append(h("span", { class: "rx-hm-best", role: "img", "aria-label": "Best friend", title: "Best friend" }, icon("heart-filled", 12))); }
+  else if (!best && heart) { heart.remove(); tile.classList.remove("rx-hm-fc"); }
+  let te = tile.querySelector<HTMLElement>(".rx-hm-title");
+  if (!t) { te?.remove(); return; }
+  if (!te) te = h("div", { class: "rx-hm-title" });
+  if (te.textContent !== t) { te.textContent = t; te.title = t; }
+  const labels = tile.querySelector(LABELS);
+  if (labels?.parentElement) { if (labels.nextElementSibling !== te) labels.after(te); } else if (!te.isConnected) tile.append(te);
+}
+let redecorateFc: (() => void) | null = null;
+
 function buildMeta(id: number, ctx: Ctx, s: Settings): HTMLElement | null {
   const f = ctx.friends.get(id);
   const kids: (Node | null)[] = [];
@@ -225,7 +251,7 @@ function decorate(tile: HTMLElement, ctx: Ctx, s: Settings, force: boolean) {
   if (!meta) return;
   // inside the tile button's flex column, right after the name link, so it lays out with the name and never wraps the click target
   const labels = tile.querySelector(LABELS);
-  const after = tile.querySelector(".rx-rv-meta") ?? labels; // a banned friend's real name + chip (reveal) stays directly under the name
+  const after = tile.querySelector(".rx-rv-meta") ?? tile.querySelector(".rx-hm-title") ?? labels; // name, Title, a banned friend's chip (reveal), then this
   if (after?.parentElement) after.after(meta); else tile.append(meta);
 }
 
@@ -560,7 +586,7 @@ async function buildPlaytime(): Promise<HTMLElement | null> {
 }
 
 // ── mount ────────────────────────────────────────────────────────────────────
-const keyOf = (s: Settings) => JSON.stringify(Object.entries(s).filter(([k]) => k.startsWith("home.") || k === "friends.revealBanned"));
+const keyOf = (s: Settings) => JSON.stringify(Object.entries(s).filter(([k]) => k.startsWith("home.") || k === "friends.revealBanned" || k === "friends.categorize" || k === "friends.titles"));
 
 async function mount(s: Settings) {
   unmount();
@@ -570,7 +596,8 @@ async function mount(s: Settings) {
   const wantContinue = s["home.continueAccurate"] === true || s["home.continuePrivate"] === true;
   const wantHost = s["home.playing"] === true || s["home.privacy"] === true || s["home.develop"] === true || s["home.playtime"] === true;
   const wantReveal = s["friends.revealBanned"] !== false; // banned friends' real names + pictures (shared/revealRun.ts)
-  if (!wantRow && !wantHost && !wantContinue && !wantReveal) return;
+  const wantFc = s["friends.categorize"] !== false;      // Best friend heart + Title on tiles (shared with the Friends page)
+  if (!wantRow && !wantHost && !wantContinue && !wantReveal && !wantFc) return;
   injectStyle(STYLE_ID, CSS);
 
   const home = await waitFor<HTMLElement>(HOME, 20000);
@@ -581,7 +608,13 @@ async function mount(s: Settings) {
 
   // banned friends: DOM check only until a tile reads "Account Deleted" / shows the blocked picture; then one users batch (see revealRun.ts)
   if (carousel && wantReveal) undo.push(startReveal(carousel).stop);
-  if (!wantRow && !wantHost && !wantContinue) return; // only the banned-friends reveal is on: leave the row and tiles alone
+  const base = wantRow || wantHost || wantContinue;
+  if (wantFc && carousel) {
+    const uid = await userId();
+    if (my !== gen) return;
+    if (uid) { const cats = await loadCats(uid); if (my !== gen) return; fc = { cats, titles: s["friends.titles"] !== false }; }
+  }
+  if (!base && !fc) return; // only the banned-friends reveal is on: leave the row and tiles alone
 
   const ctx: Ctx = { friends: new Map(), presence: new Map(), subs: new Map(), loaded: false, at: Date.now() };
   const subOn = s["home.subplace"] === true;
@@ -595,16 +628,18 @@ async function mount(s: Settings) {
     if (my !== gen) return;
   }
   const tiles = () => (carousel ? [...carousel.querySelectorAll<HTMLElement>(TILE)] : []);
-  const decorateAll = (force = false) => tiles().forEach((t) => decorate(t, ctx, s, force));
+  const decorateAll = (force = false) => tiles().forEach((t) => { if (base) decorate(t, ctx, s, force); if (fc) decorateFc(t); });
   decorateAll();
+  redecorateFc = () => { if (my === gen && fc) tiles().forEach(decorateFc); };
 
   // one small observer on the friends row only: tiles Roblox redraws get their labels back (debounced, cached data, no network)
-  if (carousel && wantRow) {
+  if (carousel && (wantRow || fc)) {
     let t: number | undefined;
     const mo = new MutationObserver(() => { clearTimeout(t); t = window.setTimeout(() => decorateAll(), 300); });
     mo.observe(carousel, { childList: true, subtree: true });
     undo.push(() => { mo.disconnect(); clearTimeout(t); });
   }
+  if (!base) return;
 
   // host panels
   let host: HTMLElement | null = null;
@@ -635,8 +670,11 @@ async function boot() {
   await mount(s);
   if (!pinListener) {
     pinListener = true;
-    const pinKey = scopedKey(KEY_PINS, await userId()); // only this account's pins matter (null while logged out)
+    const uid = await userId();
+    const pinKey = scopedKey(KEY_PINS, uid); // only this account's pins matter (null while logged out)
+    const ck = catsKey(uid);                 // Best friend / Titles changed on the Friends page or a profile
     chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === "local" && ck && changes[ck] && fc) { fc.cats = normalizeCats(changes[ck].newValue); redecorateFc?.(); }
       if (area !== "local" || !pinKey || !changes[pinKey]) return;
       pins = normalizePins(changes[pinKey].newValue);
       document.querySelectorAll<HTMLElement>(`${CAROUSEL} ${TILE}.rx-home-tile`).forEach((t) => { const i = tileId(t); if (i && t.querySelector(".rx-pin")) applyPin(t, i); });

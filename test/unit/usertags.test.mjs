@@ -112,13 +112,13 @@ let r = m.addCategory(cs, "  Family  ", "#FF0000", "c1"); assert.equal(r.id, "c1
 assert.deepEqual(cs.defs, [{ id: "c1", name: "Family", color: "#ff0000" }], "trimmed, colour lower-cased");
 assert.equal(m.addCategory(cs, "family", "#000000", "c2").id, null, "duplicate name (any case) refused");
 assert.equal(m.addCategory(cs, "   ", "#000000", "c3").id, null, "blank refused");
-assert.equal(m.addCategory(cs, "Best friend", "red", "c4").state.defs[1].color, m.DEFAULT_CATEGORY_COLOR, "bad colour falls back");
+assert.equal(m.addCategory(cs, "Close friend", "red", "c4").state.defs[1].color, m.DEFAULT_CATEGORY_COLOR, "bad colour falls back");
 assert.equal(m.addCategory(cs, "x".repeat(60), "#000000", "c5").state.defs[1].name.length, m.MAX_CAT_NAME);
-cs = m.addCategory(cs, "Best friend", "#00ff00", "c6").state;
+cs = m.addCategory(cs, "Close friend", "#00ff00", "c6").state;
 cs = m.toggleAssign(cs, 42, "c1"); cs = m.toggleAssign(cs, 42, "c6");
-assert.deepEqual(m.categoriesOf(cs, 42).map((c) => c.name), ["Family", "Best friend"]);
+assert.deepEqual(m.categoriesOf(cs, 42).map((c) => c.name), ["Family", "Close friend"]);
 assert.deepEqual(m.categoriesOf(cs, 43), []);
-assert.deepEqual(m.computeTags({ id: 42 }, { now: NOW, cats: cs }).map((t) => [t.key, t.kind, t.label, t.color]), [["cat:c1", "custom", "Family", "#ff0000"], ["cat:c6", "custom", "Best friend", "#00ff00"]]);
+assert.deepEqual(m.computeTags({ id: 42 }, { now: NOW, cats: cs }).map((t) => [t.key, t.kind, t.label, t.color]), [["cat:c1", "custom", "Family", "#ff0000"], ["cat:c6", "custom", "Close friend", "#00ff00"]]);
 assert.deepEqual(m.computeTags({ id: 42 }, { now: NOW, cats: cs, on: { custom: false } }), [], "custom toggle");
 assert.strictEqual(m.toggleAssign(cs, 42, "nope"), cs, "unknown category ignored");
 assert.strictEqual(m.toggleAssign(cs, -5, "c1"), cs, "bad user id ignored");
@@ -126,8 +126,8 @@ const t2 = m.toggleAssign(cs, 42, "c1"); assert.deepEqual(t2.assign[42], ["c6"],
 assert.equal(42 in m.toggleAssign(t2, 42, "c6").assign, false, "empty list removes the user entry");
 assert.deepEqual(cs.assign[42], ["c1", "c6"], "input not mutated");
 cs = m.editCategory(cs, "c1", { name: "Relatives", color: "#123456" });
-assert.deepEqual(m.categoriesOf(cs, 42).map((c) => c.name), ["Relatives", "Best friend"], "rename keeps assignments");
-assert.equal(m.editCategory(cs, "c1", { name: "best friend" }).defs[0].name, "Relatives", "rename onto an existing name refused");
+assert.deepEqual(m.categoriesOf(cs, 42).map((c) => c.name), ["Relatives", "Close friend"], "rename keeps assignments");
+assert.equal(m.editCategory(cs, "c1", { name: "close friend" }).defs[0].name, "Relatives", "rename onto an existing name refused");
 assert.equal(m.editCategory(cs, "c1", { name: "  " }).defs[0].name, "Relatives", "blank rename ignored");
 const del = m.deleteCategory(cs, "c1"); assert.deepEqual(del.defs.map((d) => d.id), ["c6"]); assert.deepEqual(del.assign[42], ["c6"], "delete strips the category from users");
 assert.equal(42 in m.deleteCategory(del, "c6").assign, false);
