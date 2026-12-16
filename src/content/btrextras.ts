@@ -209,7 +209,7 @@ async function homePlayerCounts(): Promise<void> {
 void loadSettings().then((s) => {
   const game = /^\/games\/\d{1,20}(?:\/|$)/i.test(path);
   const prof = /^\/users\/(\d{1,20})\/profile/i.exec(path);
-  if (game) { if (s["games.compactBadges"] === true) void compactBadges(); }
+  if (game) { if (s["games.badges"] !== false && s["games.compactBadges"] === true) void compactBadges(); }
   else if (prof) { if (s["profile.inventory"] === true) void profileInventory(Number(prof[1]), s); }
   else if (/^\/home\/?$/i.test(path)) { if (s["home.playerCounts"] === true) void homePlayerCounts(); }
 });

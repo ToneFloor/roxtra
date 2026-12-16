@@ -60,6 +60,7 @@ button.rx-gx-line,a.rx-gx-line{cursor:pointer}button.rx-gx-line:hover,a.rx-gx-li
 .game-badges-list .rx-bmore{margin:10px 0;text-align:center}
 .rx-badge-line{font-size:12px;margin-top:3px;opacity:.85}
 .rx-badge-line b{font-weight:700}
+.rx-badge-progress{margin:2px 0 6px;font-size:14px;color:var(--rx-text-muted)}
 .rx-badge-unowned .badge-image,.rx-badge-unowned .badge-data-container{opacity:.45}
 .rx-badge-unowned .badge-image:hover,.rx-badge-unowned .badge-data-container:hover{opacity:.9}
 `;
@@ -289,12 +290,22 @@ async function setupBadges(s: Settings, ctx: Ctx) {
   if (!found) return;
   const box: HTMLElement = found;
 
+  const idOf = (r: HTMLElement) => G.badgeIdFromHref(r.querySelector<HTMLAnchorElement>('a[href*="/badges/"]')?.href ?? "");
+  // "You have 12 of 40": counted from the ownership data the earned-date / dimming code fetched (no request of its own)
+  const progress = () => {
+    const ids = [...box.querySelectorAll<HTMLElement>(".stack-row.badge-row")].map(idOf).filter((x): x is number => !!x);
+    const more = [...box.querySelectorAll<HTMLButtonElement>("button")].some((b) => /more/i.test(b.textContent ?? "") && b.offsetParent !== null);
+    const text = G.badgeProgress(awarded, ids, !more);
+    let el = box.querySelector<HTMLElement>(".rx-badge-progress");
+    if (!text) { el?.remove(); return; }
+    if (!el) { el = h("div", { class: "rx-badge-progress", role: "status" }); (box.querySelector(".container-header") ?? box).after(el); }
+    el.textContent = text;
+  };
   const decorate = async () => {
     const rows = [...box.querySelectorAll<HTMLElement>(".stack-row.badge-row")].filter((r) => !r.dataset.rxDec);
     if (!rows.length || (!s["games.badgeDate"] && !s["games.badgeOwnership"])) return;
     const uid = await userId();
     if (!uid) return;
-    const idOf = (r: HTMLElement) => G.badgeIdFromHref(r.querySelector<HTMLAnchorElement>('a[href*="/badges/"]')?.href ?? "");
     await fetchAwarded(uid, [...new Set(rows.map(idOf).filter((x): x is number => !!x))]);
     for (const r of rows) {
       const id = idOf(r);
@@ -307,6 +318,7 @@ async function setupBadges(s: Settings, ctx: Ctx) {
         r.querySelector(".badge-data-container")?.append(h("div", { class: "rx-badge-line rx-badge-earned", title: new Date(date).toLocaleString() }, "You earned this: ", h("b", null, fmtDate(date))));
       }
     }
+    progress();
   };
   // Roblox appends rows when "show more" is used: decorate those too (one observer on this list only, debounced)
   let t = 0;
@@ -487,7 +499,9 @@ function setupFriendsPlayed(strip: HTMLElement, ctx: Ctx) {
 }
 
 // ── boot ──────────────────────────────────────────────────────────────────────
-loadSettings().then(async (s) => {
+loadSettings().then(async (s0) => {
+  // "Badge extras" (games.badges) is the parent of the badge sort, earned date and dimming switches: off means all three are off
+  const s: Settings = s0["games.badges"] === false ? { ...s0, "games.badgeSort": false, "games.badgeDate": false, "games.badgeOwnership": false } : s0;
   if (!placeId) return;
   const any = ["games.subplaces", "games.badgeSort", "games.badgeDate", "games.badgeOwnership", "games.botDetector", "games.friendsPlayed", "discover.playlists"].some((k) => s[k]);
   if (!any) return;

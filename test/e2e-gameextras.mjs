@@ -161,6 +161,7 @@ try {
   const botTxt = await b.textContent("#rx-gx-bots");
   check("bot chip: lots, from 250 identical headshots (50 servers x 5), one servers call", /Lots of possible bots \(100%\)/.test(botTxt) && serversB === 1 && /^lots:250:100$/.test(await b.getAttribute("#rx-gx", "data-rx-bot")), `${botTxt} servers=${serversB} batch=${batchCalls} attr=${await b.getAttribute("#rx-gx", "data-rx-bot")}`);
   await b.waitForTimeout(500);
+  check("badge progress line from the same ownership data: one badge owned", /^You have 1 of (the )?\d+ badges/.test((await b.textContent(".rx-badge-progress")) ?? ""), await b.textContent(".rx-badge-progress").catch(() => "none"));
   await b.evaluate(() => scrollTo(0, 0));
   await b.screenshot({ path: path.join(OUT, "gx-strip.png"), clip: { x: 100, y: 430, width: 1100, height: 150 } });
 

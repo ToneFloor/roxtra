@@ -184,6 +184,18 @@ export const sortBadges = (list: BadgeInfo[], sort: BadgeSort): BadgeInfo[] =>
  * `badges.roblox.com/v1/users/{uid}/badges/awarded-dates?badgeIds=...` -> badgeId -> ISO date.
  * Returns null when the body is not the expected shape (so callers do NOT mark anything as "not owned").
  */
+/**
+ * The "You have 12 of 40" line above the badge list. `known` = badge id -> earned date (null = confirmed not earned) for every badge
+ * on the page so far (the data the earned-date / dimming features already fetched; nothing extra is requested). `complete` = the
+ * page has no "Show more" left, so the list on screen is every badge. Until then the line says how many of those SHOWN you have,
+ * never a total it does not know. null when there is nothing to say.
+ */
+export function badgeProgress(known: ReadonlyMap<number, string | null>, ids: readonly number[], complete: boolean): string | null {
+  const seen = [...new Set(ids)].filter((id) => known.has(id));
+  if (!seen.length) return null;
+  const have = seen.filter((id) => known.get(id) !== null).length;
+  return complete ? `You have ${have} of ${seen.length} badges` : `You have ${have} of the ${seen.length} badges shown`;
+}
 export function parseAwardedDates(resp: unknown): Map<number, string> | null {
   const data = (resp as { data?: unknown } | null)?.data;
   if (!Array.isArray(data)) return null;

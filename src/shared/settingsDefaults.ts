@@ -60,6 +60,7 @@ export const DEFAULTS: Record<string, boolean | string | number> = {
  "plus.tier": "auto",
  "plus.showFor": "member",
  "games.subplaces": true,
+ "games.badges": true,
  "games.badgeSort": true,
  "games.badgeDate": true,
  "games.badgeOwnership": true,
