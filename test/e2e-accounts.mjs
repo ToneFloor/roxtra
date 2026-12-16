@@ -245,10 +245,15 @@ try {
   check("first switch to an imported account verifies it (badge cleared)", (await jarValue()) === CK.B && !/Not checked yet/.test(await page.textContent('.ax-row[data-user="102"]')));
   fs.rmSync(expPath); fs.rmSync(bad);
 
-  // ── 9. passphrase lock (start from plain text: remove the passphrase, then set it again) ──
-  await page.fill("#ax-old", "correct horse battery"); await page.click("#ax-removelock"); await waitMsg("Passphrase removed");
+  // ── 9. passphrase lock (start from plain-text entries, as an old version saved them) ──
+  await sw.evaluate(async (byUser) => {
+    const g = (await chrome.storage.local.get("rx.accounts"))["rx.accounts"];
+    g.accounts = g.accounts.map(({ enc, ...a }) => ({ ...a, cookie: byUser[a.userId] })); delete g.lock;
+    await chrome.storage.local.set({ "rx.accounts": g }); await chrome.storage.session.remove("rx.accounts.key");
+  }, { 101: CK.A, 102: CK.B });
+  await page.reload(); await page.waitForSelector("#ax-setlock");
   await page.click("#ax-save-cur"); await waitMsg("Set a passphrase first");
-  check("plain again: existing entries are kept, new saves are refused", !(await store()).lock && (await store()).accounts.length === 2);
+  check("old plain-text entries: existing entries are kept, new saves are refused", !(await store()).lock && (await store()).accounts.length === 2);
   await page.fill("#ax-pass1", "short"); await page.fill("#ax-pass2", "short"); await page.click("#ax-setlock"); await waitMsg("at least 8");
   await page.fill("#ax-pass1", "correct horse battery"); await page.fill("#ax-pass2", "different one here"); await page.click("#ax-setlock"); await waitMsg("different");
   check("lock: short or mismatched passphrase refused, still plain", !(await store()).lock && (await store()).accounts.every((a) => a.cookie));
@@ -269,9 +274,7 @@ try {
   await page.fill("#ax-unlock-pass", "correct horse battery"); await page.click("#ax-unlock"); await waitMsg("Unlocked");
   await page.click('.ax-row[data-user="101"] .ax-switch'); await waitMsg("Switched to Alice");
   check("unlocked: switching works from the encrypted store", (await jarValue()) === CK.A);
-  await page.fill("#ax-old", "correct horse battery"); await page.click("#ax-removelock"); await waitMsg("Passphrase removed");
-  s = await store();
-  check("remove passphrase: sessions are readable again and still correct", !s.lock && s.accounts.find((a) => a.userId === 101).cookie === CK.A && s.accounts.find((a) => a.userId === 102).cookie === CK.B);
+  check("no button to remove the passphrase", (await page.$("#ax-removelock")) === null);
 
   // ── 10. only the extension page may use the worker ──
   const other = await ctx.newPage(); await other.goto(`chrome-extension://${EXTID}/options/options.html`);

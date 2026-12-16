@@ -230,15 +230,6 @@ async function changeLock(m: { old?: unknown; pass?: unknown }) {
   await chrome.storage.session.set({ [K_KEY]: key });
   return {};
 }
-async function removeLock(m: { pass?: unknown }) {
-  const store = await readStore();
-  if (!store.lock) throw new AcctError("bad", "No passphrase is set.");
-  const k = typeof m.pass === "string" ? await unlockKey(store.lock, m.pass) : null;
-  if (!k) throw new AcctError("wrong", "Wrong passphrase.");
-  await writeStore(unlockedStore(store, await openAccounts(store, k)));
-  await chrome.storage.session.remove(K_KEY);
-  return {};
-}
 async function unlock(m: { pass?: unknown }) {
   const store = await readStore();
   if (!store.lock) return {};
@@ -277,7 +268,7 @@ async function importAll(m: { text?: unknown }) {
 }
 
 const OPS: Record<string, (m: any) => Promise<object>> = {
-  state, saveCurrent, preview, confirmAdd, cancelPending, switch: switchTo, patch, move, remove, setLock, changeLock, removeLock, unlock, lockNow, wipe, exportAll, importAll,
+  state, saveCurrent, preview, confirmAdd, cancelPending, switch: switchTo, patch, move, remove, setLock, changeLock, unlock, lockNow, wipe, exportAll, importAll,
 };
 
 // ── message plumbing ─────────────────────────────────────────────────────────

@@ -1,6 +1,7 @@
 // Audit fix 5: the account worker must never save a login in plain text, and setting a passphrase must encrypt entries saved before.
 // Fails if seal()/saveCurrent stop requiring a lock (the first save then succeeds with a plain `cookie` instead of error "needpass").
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import * as esbuild from "esbuild";
 
 const mem = () => { const d = {}; return { d,
@@ -47,6 +48,22 @@ assert.equal(r.ok, true, r.error);
 const saved = local.d["rx.accounts"].accounts.find((a) => a.userId === 5);
 assert.ok(saved.enc && !saved.cookie);
 
+// 3b. no command may bring plain text back. Every name in the worker's own command list is sent, so a new one is covered too.
+// Fails if a command writes unlockedStore() to storage again (the old removeLock did).
+const ops = /const OPS[^{]*\{([^}]*)\}/.exec(fs.readFileSync("src/background/accounts.ts", "utf8"))[1].split(",").map((s) => s.trim().split(":")[0]).filter(Boolean);
+assert.ok(ops.includes("changeLock") && ops.includes("wipe") && ops.length > 10, "command list read from the source");
+const lockedStore = structuredClone(local.d["rx.accounts"]), keys = structuredClone(session.d), jar = structuredClone(live);
+const file = JSON.stringify({ format: "roxtra-accounts", accounts: [{ userId: 8, name: "n", displayName: "N", cookie: COOKIE }] });
+for (const op of ops) {
+  local.d["rx.accounts"] = structuredClone(lockedStore); Object.assign(session.d, structuredClone(keys)); live = structuredClone(jar);
+  const pass = "correct horse battery";
+  await send(op, { pass, old: pass, id: "abcdef12", dir: 1, label: "x", cookie: COOKIE, text: file, check: false });
+  assert.equal(JSON.stringify(local.d).includes("A1b2A1b2"), false, `${op} left a session in plain text`);
+}
+await send("wipe"); r = await send("importAll", { text: file });
+assert.equal(r.code, "needpass", "after an erase, an import needs a passphrase first");
+assert.equal(JSON.stringify(local.d).includes("A1b2A1b2"), false);
+
 // 4. sign-in change drops the cached user id (audit fix 6)
 await session.set({ "rx.pt.uid": { id: 1, t: Date.now() } });
 cookieListener({ cookie: { name: "other" } });
@@ -54,4 +71,9 @@ assert.ok("rx.pt.uid" in session.d, "other cookies do not clear it");
 cookieListener({ cookie: { name: ".ROBLOSECURITY" } });
 await new Promise((r) => setTimeout(r, 5));
 assert.equal("rx.pt.uid" in session.d, false, "session cookie change clears the cached user id");
+// after a browser restart only the stored hint is left; it must go too. Fails if forgetUserId clears session storage only.
+local.d["rx.us.last"] = 1;
+cookieListener({ cookie: { name: ".ROBLOSECURITY" } });
+await new Promise((r) => setTimeout(r, 5));
+assert.equal("rx.us.last" in local.d, false, "session cookie change clears the last-account hint");
 console.log("accounts-bg ok");

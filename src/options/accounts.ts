@@ -261,8 +261,7 @@ function lockSec() {
     h("div", { class: "ax-form" },
       st.unlocked ? h("button", { id: "ax-locknow", onclick: () => void act(async () => { await call("lockNow"); return "Locked."; }) }, "Lock now") : null),
     h("div", { class: "ax-form" }, old, n1,
-      h("button", { id: "ax-change", onclick: () => void act(async () => { await call("changeLock", { old: old.value, pass: n1.value }); return "Passphrase changed."; }) }, "Change passphrase"),
-      h("button", { id: "ax-removelock", class: "danger", onclick: () => void act(async () => { await call("removeLock", { pass: old.value }); return "Passphrase removed. Sessions are stored without encryption again."; }) }, "Remove passphrase (uses the current one)")));
+      h("button", { id: "ax-change", onclick: () => void act(async () => { await call("changeLock", { old: old.value, pass: n1.value }); return "Passphrase changed."; }) }, "Change passphrase")));
 }
 
 // ── backup ───────────────────────────────────────────────────────────────────
