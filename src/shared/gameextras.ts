@@ -229,3 +229,14 @@ export function normalizeFriendsPlayed(resp: unknown): FriendPlayed[] {
   }
   return out.sort((a, b) => b.ms - a.ms || a.id - b.id);
 }
+
+// ── avatar type note above Play ──────────────────────────────────────────────
+/**
+ * "This game uses R6, so your R15 avatar will change while you play." `game` = what avatar.roblox.com/v1/game-start-info says the
+ * experience forces (R6, R15 or PlayerChoice), `mine` = the viewer's own avatar type. Only when the game forces a type that differs
+ * from the player's; null otherwise (player choice, same type, or either one unknown).
+ */
+export function avatarTypeNote(game: string | null, mine: string | null): string | null {
+  if ((game !== "R6" && game !== "R15") || (mine !== "R6" && mine !== "R15") || game === mine) return null;
+  return `This game uses ${game}, so your ${mine} avatar will change while you play.`;
+}

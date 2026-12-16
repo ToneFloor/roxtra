@@ -144,4 +144,11 @@ assert.deepEqual(m.normalizeFriendsPlayed(null), []); assert.deepEqual(m.normali
   assert.equal(m.badgeProgress(new Map(), [], true), null);
 }
 
+// ── avatar type note ──
+assert.equal(m.avatarTypeNote("R6", "R15"), "This game uses R6, so your R15 avatar will change while you play.");
+assert.equal(m.avatarTypeNote("R15", "R6"), "This game uses R15, so your R6 avatar will change while you play.");
+assert.equal(m.avatarTypeNote("R6", "R6"), null, "same type: nothing to say");
+assert.equal(m.avatarTypeNote("PlayerChoice", "R15"), null, "player choice: nothing to say");
+assert.equal(m.avatarTypeNote(null, "R15"), null); assert.equal(m.avatarTypeNote("R6", null), null); assert.equal(m.avatarTypeNote("MorphToR6", "R15"), null, "only the parsed R6/R15 values count");
+
 console.log("gameextras: all assertions passed");

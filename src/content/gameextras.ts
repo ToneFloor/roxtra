@@ -10,7 +10,8 @@
 import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor, closeAnimated } from "../shared/dom";
 import { icon } from "../shared/icons";
-import { rbx, getServers } from "../shared/api";
+import { rbx, getServers, getAvatar } from "../shared/api";
+import { gameStartInfoUrl, parseGameStartType } from "../shared/avatareditor";
 import { viewerId } from "../shared/session";
 import { myKey, readMine, writeMine } from "../shared/userData";
 import * as G from "../shared/gameextras";
@@ -60,6 +61,7 @@ button.rx-gx-line,a.rx-gx-line{cursor:pointer}button.rx-gx-line:hover,a.rx-gx-li
 .game-badges-list .rx-bmore{margin:10px 0;text-align:center}
 .rx-badge-line{font-size:12px;margin-top:3px;opacity:.85}
 .rx-badge-line b{font-weight:700}
+.rx-gx-avnote{margin:0 0 8px;font:400 13px/1.4 var(--rx-font);color:var(--rx-text-muted)}
 .rx-badge-progress{margin:2px 0 6px;font-size:14px;color:var(--rx-text-muted)}
 .rx-badge-unowned .badge-image,.rx-badge-unowned .badge-data-container{opacity:.45}
 .rx-badge-unowned .badge-image:hover,.rx-badge-unowned .badge-data-container:hover{opacity:.9}
@@ -269,6 +271,21 @@ async function setupPlaylist(favs: HTMLElement, ctx: Ctx) {
   const game = { universeId: ctx.universeId, rootPlaceId: ctx.rootPlaceId, name: ctx.name };
   btn.addEventListener("click", () => void openAddToPlaylist(btn, game));
   addToStrip(favs, 20, btn);
+}
+
+// ── 2b. Avatar type note above Play ───────────────────────────────────────────
+// Two cached reads (game-start-info is the one Outfit per game already uses, your avatar is cached by api.ts), only when logged in.
+async function setupAvatarNote(ctx: Ctx) {
+  const uid = await userId();
+  if (!uid) return;
+  const [info, mine] = await Promise.all([
+    rbx<unknown>(gameStartInfoUrl(ctx.universeId), { ttl: 600_000, retry429: false }).catch(() => null),
+    getAvatar(uid).catch(() => null),
+  ]);
+  const text = G.avatarTypeNote(parseGameStartType(info), mine?.playerAvatarType ?? null);
+  const play = text ? await waitFor<HTMLElement>("#game-details-play-button-container", 15000) : null;
+  if (!text || !play?.parentElement || document.getElementById("rx-gx-avnote")) return;
+  play.before(h("div", { class: "rx-gx-avnote", id: "rx-gx-avnote", role: "note" }, text));
 }
 
 // ── 3. Badges: sort, earned date, ownership ───────────────────────────────────
@@ -503,7 +520,7 @@ loadSettings().then(async (s0) => {
   // "Badge extras" (games.badges) is the parent of the badge sort, earned date and dimming switches: off means all three are off
   const s: Settings = s0["games.badges"] === false ? { ...s0, "games.badgeSort": false, "games.badgeDate": false, "games.badgeOwnership": false } : s0;
   if (!placeId) return;
-  const any = ["games.subplaces", "games.badgeSort", "games.badgeDate", "games.badgeOwnership", "games.botDetector", "games.friendsPlayed", "discover.playlists"].some((k) => s[k]);
+  const any = ["games.subplaces", "games.badgeSort", "games.badgeDate", "games.badgeOwnership", "games.botDetector", "games.friendsPlayed", "games.avatarNote", "discover.playlists"].some((k) => s[k]);
   if (!any) return;
   injectStyle("roxtra-gameextras", CSS);
   const meta = await waitFor("#game-detail-meta-data", 20000);
@@ -512,6 +529,7 @@ loadSettings().then(async (s0) => {
   if (!ctx) return;
 
   if (s["games.subplaces"]) void setupSubplaces(ctx);
+  if (s["games.avatarNote"]) void setupAvatarNote(ctx);
   if (s["games.badgeSort"] || s["games.badgeDate"] || s["games.badgeOwnership"]) void setupBadges(s, ctx);
   if (s["discover.playlists"]) void getFavs().then((favs) => {
     if (!favs) return;
