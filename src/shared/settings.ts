@@ -410,8 +410,6 @@ export const OPTIONS: Opt[] = [
     label: "Total place visits on community pages", desc: "Adds a pill with the combined visits of the community's public games (up to 500 games)." },
   { id: "groups.fundsPill", needs: "login", page: "/communities", group: "Groups", type: "toggle", default: true,
     label: "Community funds pill", desc: "If your role lets you see the community's Robux, shows the balance as a pill. Read-only." },
-  { id: "groups.viewerRole", page: "/communities", group: "Groups", type: "toggle", default: true,
-    label: "Show my role on community pages", desc: "A pill with your role in the community you are looking at." },
   { id: "groups.hiddenGames", page: "/communities", group: "Groups", type: "toggle", default: true,
     label: "Hidden games button", desc: "Lists a community's games that are not in its public games list, with sorting. Loads only when you click it." },
   { id: "groups.memberCheck", page: "/communities", keywords: "bots scan members", group: "Groups", type: "toggle", default: true,

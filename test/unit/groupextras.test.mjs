@@ -42,10 +42,7 @@ assert.deepEqual(ids("players"), [3, 1, 4, 2]);
 const before = all.map((g) => g.id); m.sortGames(all, st, "name"); assert.deepEqual(all.map((g) => g.id), before, "sort must not mutate");
 assert.equal(m.likeRatio({ up: 1, down: 2 }), 33); assert.equal(m.likeRatio(undefined), 0);
 
-// viewer role / funds
-assert.deepEqual(m.viewerRole({ userRole: { role: { name: "Admin", rank: 250 } } }), { name: "Admin", rank: 250 });
-assert.equal(m.viewerRole({ userRole: { role: { name: "Guest", rank: 0 } } }), null);   // guest rank = not a member
-assert.equal(m.viewerRole({ userRole: null }), null); assert.equal(m.viewerRole(null), null);
+// funds
 assert.equal(m.canSeeFunds({ permissions: { groupEconomyPermissions: { spendGroupFunds: true } } }), true);
 assert.equal(m.canSeeFunds({ permissions: { groupEconomyPermissions: { viewGroupPayouts: true } } }), true);
 assert.equal(m.canSeeFunds({ permissions: { groupEconomyPermissions: { spendGroupFunds: false, viewGroupPayouts: false } } }), false);

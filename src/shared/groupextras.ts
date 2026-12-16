@@ -54,16 +54,10 @@ export function sortGames(games: GroupGame[], stats: Map<number, GameStats>, sor
   });
 }
 
-// ── Viewer role and funds ────────────────────────────────────────────────────
+// ── Funds ────────────────────────────────────────────────────
 export type Membership = {
-  userRole?: { role?: { name?: string; rank?: number } } | null;
   permissions?: { groupEconomyPermissions?: { spendGroupFunds?: boolean; viewGroupPayouts?: boolean } } | null;
 };
-/** The viewer's role in the group, or null when they are not a member / logged out. */
-export function viewerRole(m: Membership | null | undefined): { name: string; rank: number } | null {
-  const r = m?.userRole?.role;
-  return r && typeof r.name === "string" && r.name && typeof r.rank === "number" && r.rank > 0 ? { name: r.name, rank: r.rank } : null;
-}
 /** Roblox only shows funds to members with the spend or payout-view permission. */
 export const canSeeFunds = (m: Membership | null | undefined) =>
   !!(m?.permissions?.groupEconomyPermissions?.spendGroupFunds || m?.permissions?.groupEconomyPermissions?.viewGroupPayouts);

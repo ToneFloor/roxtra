@@ -123,7 +123,6 @@ export const DEFAULTS: Record<string, boolean | string | number> = {
  "groups.createdDate": true,
  "groups.placeVisits": true,
  "groups.fundsPill": true,
- "groups.viewerRole": true,
  "groups.hiddenGames": true,
  "groups.memberCheck": true,
  "groups.bulkLeave": false,

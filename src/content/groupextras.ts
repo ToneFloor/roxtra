@@ -1,5 +1,5 @@
 // Adapted from RoValra (GPL-3.0) features/groups/{createDate,placevisits,groupFundsPill,hiddenGroupGames,Antibots,bulkLeave}.js and features/profile/grouprole.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
-// Group tools on /communities/<id> and /groups/<id> pages (created date, place visits, funds pill, your role, hidden games,
+// Group tools on /communities/<id> and /groups/<id> pages (created date, place visits, funds pill, hidden games,
 // member check) and on the communities list (bulk leave). Everything is lazy: the pills do a handful of cached requests,
 // the overlays fetch only after a click. Bulk leave is the only state-changing call: default OFF, exact-list confirm, one
 // request at a time with a delay and 429 backoff.
@@ -11,15 +11,13 @@ import { ApiError, getAuthedUserId, rbx } from "../shared/api";
 import { runBulkUnfriend as runSequential } from "../shared/friends";
 import {
   baseRoleIds, canSeeFunds, dHash, fmtDate, groupIdFromPath, hiddenOnly, isGroupListPath, leaveCandidates, likeRatio,
-  resolveLeave, scoreMembers, similarClusters, sortGames, totalVisits, viewerRole,
+  resolveLeave, scoreMembers, similarClusters, sortGames, totalVisits,
   type FlaggedMember, type GameSort, type GameStats, type GroupGame, type GroupMember, type LeaveCandidate, type Membership, type RoleRow,
 } from "../shared/groupextras";
 
 const CSS = `
-.rx-gx-pill{display:inline-flex;align-items:center;gap:4px;border-radius:99px;padding:2px 10px;font-size:12px;font-weight:600;background:var(--rx-surface-3);color:var(--rx-text);text-decoration:none}
-a.rx-gx-pill:hover{filter:brightness(.95)}
-.rx-gx-created{font-size:12px;margin-top:2px;color:var(--rx-text);opacity:.85}
-.rx-gx-bar{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.rx-gx-pill{border:0;color:inherit;text-decoration:none}
+.profile-insights-container:has(.rx-gx-pill){flex-wrap:wrap}
 .rx-gx-btn{cursor:pointer;border:1px solid var(--rx-line);background:var(--rx-surface-2);color:var(--rx-text);border-radius:var(--rx-r2);padding:6px 12px;font:600 13px var(--rx-font)}
 .rx-gx-btn:hover{background:var(--rx-surface-3)}
 .rx-gx-btn.rx-danger{background:var(--rx-neg);border-color:transparent;color:var(--rx-on-neg)}
@@ -53,7 +51,9 @@ a.rx-gx-pill:hover{filter:brightness(.95)}
 const GROUPS_API = "https://groups.roblox.com/v1";
 const GAMES_API = "https://games.roblox.com";
 const THUMBS = "https://thumbnails.roblox.com/v1";
+// Roblox's own insight-pill classes, so Roxtra's pills look and hover like "Members" and "Developer Rank".
 const PILL = "flex items-center bg-surface-300 radius-circle text-caption-medium padding-x-medium padding-y-xsmall rx-gx-pill";
+const PILL_BTN = `${PILL} cursor-pointer profile-insight-pill-button`;
 const idsParam = (xs: number[]) => xs.join(",");
 const chunk = <T,>(xs: T[], n: number) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
 
@@ -84,7 +84,7 @@ const getMembership = (gid: number) =>
 
 // ── Pills on the group header ─────────────────────────────────────────────────
 function pill(text: string, title?: string, href?: string, cls = ""): HTMLElement {
-  return h(href ? "a" : "span", { class: `${PILL} ${cls}`.trim(), title, href }, text);
+  return h(href ? "a" : "span", { class: `${href ? PILL_BTN : PILL} ${cls}`.trim(), title, href }, text);
 }
 
 async function addCreated(gid: number) {
@@ -92,7 +92,7 @@ async function addCreated(gid: number) {
   if (!owner || groupIdFromPath(location.pathname) !== gid || document.querySelector(".rx-gx-created")) return;
   const date = fmtDate(await getCreated(gid).catch(() => undefined));
   if (!date || document.querySelector(".rx-gx-created")) return;
-  owner.insertAdjacentElement("afterend", h("div", { class: "rx-gx-created text-caption-medium" }, `Created ${date}`));
+  owner.insertAdjacentElement("afterend", h("div", { class: "rx-gx-created text-caption-medium content-muted" }, `Created ${date}`));
 }
 
 const insightsBox = () => document.querySelector<HTMLElement>(".profile-insights-container") ?? waitFor<HTMLElement>(".profile-insights-container", 5000);
@@ -110,19 +110,14 @@ async function addVisits(gid: number) {
   } catch { /* rate limited or blocked: no pill */ }
 }
 
-async function addRoleAndFunds(gid: number, wantRole: boolean, wantFunds: boolean) {
+async function addFunds(gid: number) {
   const m = await getMembership(gid).catch(() => null);
-  if (!m || groupIdFromPath(location.pathname) !== gid) return;
-  const role = wantRole ? viewerRole(m) : null;
-  let box = await insightsBox();   // Roblox re-renders this row once membership loads, so look it up again instead of keeping the old element
-  if (!box) return;
-  if (role && !document.querySelector(".rx-gx-role")) box.append(pill(`Your role: ${role.name}`, `Rank ${role.rank}`, undefined, "rx-gx-role"));
-  if (!wantFunds || !canSeeFunds(m) || document.querySelector(".rx-gx-funds")) return;
+  if (!m || groupIdFromPath(location.pathname) !== gid || !canSeeFunds(m) || document.querySelector(".rx-gx-funds")) return;
   const [cur, vis] = await Promise.all([
     rbx<{ robux?: number }>(`https://economy.roblox.com/v1/groups/${gid}/currency`, { ttl: 60_000 }).catch(() => null),
     rbx<{ areGroupFundsVisible?: boolean }>(`${GROUPS_API}/groups/${gid}/settings`, { ttl: 120_000 }).catch(() => null),
   ]);
-  box = await insightsBox();
+  const box = await insightsBox();   // Roblox re-renders this row once membership loads, so look it up now instead of keeping an old element
   if (!cur || !Number.isFinite(cur.robux) || !box || document.querySelector(".rx-gx-funds")) return;
   const isPublic = typeof vis?.areGroupFundsVisible === "boolean" ? vis.areGroupFundsVisible : null;
   const tip = isPublic === true ? "Community funds (visible to all members)" : isPublic === false ? "Community funds (hidden from regular members, you can see them through your role)" : "Community funds (you can see them through your role)";
@@ -328,25 +323,23 @@ function flagRow(m: FlaggedMember, img?: string): HTMLElement {
 // ── Group page entry ────────────────────────────────────────────────────────────
 function groupPage(gid: number, s: Settings, rogold: boolean) {
   injectStyle("roxtra-groupextras", CSS);
-  const wantVisits = !!s["groups.placeVisits"] && !rogold, wantRole = !!s["groups.viewerRole"], wantFunds = !!s["groups.fundsPill"] && !rogold;
+  const wantVisits = !!s["groups.placeVisits"] && !rogold, wantFunds = !!s["groups.fundsPill"] && !rogold;
   const wantHidden = !!s["groups.hiddenGames"], wantCheck = !!s["groups.memberCheck"];
 
-  async function ensureBar() {
-    const header = await waitFor<HTMLElement>(".group-profile-header");
-    if (!header || header.querySelector(".rx-gx-bar")) return;
-    const bar = h("div", { class: "rx-gx-bar" });
-    if (wantHidden) bar.append(h("button", { class: "rx-gx-btn rx-gx-hidden", onclick: () => openHiddenGames(gid) }, "Hidden games"));
-    if (wantCheck) bar.append(h("button", { class: "rx-gx-btn rx-gx-check", onclick: () => openMemberCheck(gid) }, "Check members"));
-    const desc = header.querySelector(".description-container");
-    if (desc) desc.after(bar); else header.append(bar);
+  // The two actions sit at the end of Roblox's pill row, as pill buttons like its own "Members" button.
+  async function ensureButtons() {
+    const box = await insightsBox();
+    if (!box || groupIdFromPath(location.pathname) !== gid) return;
+    if (wantHidden && !box.querySelector(".rx-gx-hidden")) box.append(h("button", { type: "button", class: `${PILL_BTN} rx-gx-hidden`, title: "Games of this community that are not in its public list", onclick: () => openHiddenGames(gid) }, "Hidden games"));
+    if (wantCheck && !box.querySelector(".rx-gx-check")) box.append(h("button", { type: "button", class: `${PILL_BTN} rx-gx-check`, title: "Scan the newest members for likely bots (read-only)", onclick: () => openMemberCheck(gid) }, "Check members"));
   }
   // Every step is idempotent (checks for its own element, data comes from the request cache).
   const paint = () => {
     if (groupIdFromPath(location.pathname) !== gid) return;
     if (s["groups.createdDate"] && !rogold) void addCreated(gid);
     if (wantVisits) void addVisits(gid);
-    if (wantRole || wantFunds) void addRoleAndFunds(gid, wantRole, wantFunds);
-    if (wantHidden || wantCheck) void ensureBar();
+    if (wantFunds) void addFunds(gid);
+    if (wantHidden || wantCheck) void ensureButtons();
   };
   paint();
   // Roblox's page re-renders parts of the header as its own data arrives and can drop foreign nodes. Instead of a

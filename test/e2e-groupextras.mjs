@@ -1,7 +1,8 @@
-// Group tools. Part A runs on PUBLIC logged-out roblox.com community pages (read-only GETs, a handful of calls).
-// Part B stubs the logged-in endpoints (membership, funds, leave) so nothing real is touched. Never run against a logged-in profile.
+// Group tools on a stand-in community page (test/fixtures/community.mjs) with every Roblox API stubbed: no live page load,
+// no live call (Roblox rate-limits this PC). Part A: logged-out pills, hidden games, layout. Part B: member check, funds, bulk leave.
 import { chromium } from "playwright";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
+import { routeCommunities, listOverlapsHeader } from "./fixtures/community.mjs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
 const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "rx-gx-")), { channel: "chromium", headless: true, viewport: { width: 1200, height: 1000 },
@@ -18,61 +19,40 @@ try {
   const page = await ctx.newPage(); const errs = [];
   page.on("pageerror", e => { if (!ignorable(e.stack ?? e.message)) errs.push(e.message); });
 
-  // ── A1. live public page, logged out: created date, visits, hidden games ──────────────
-  await page.goto(`${ORIGIN}/groups/1200769/Roblox`, { waitUntil: "domcontentloaded" });   // old /groups/ shape; Roblox redirects to /communities/
+  // Everything runs on the stand-in community page; any request not stubbed below is aborted (no live roblox.com load).
+  await ctx.route("**/*", r => r.abort());
+  await routeCommunities(ctx);
+  // ── A1. stubbed APIs: created date, visits, hidden games, and the Communities list beside (not over) the header ──
+  const game = (id, name, visits) => ({ id, name, placeVisits: visits, rootPlace: { id: id * 10 } });
+  const pub = [game(1, "Zulu Obby", 1000), game(2, "alpha Tycoon", 234), game(3, "Mid Sim", 5)];
+  const hid = [game(4, "Secret B", 7), game(5, "secret a", 0), game(6, "Hidden C", 9)];
+  await ctx.route(/groups\.roblox\.com\/v2\/groups\?groupIds=1200769/, r => json(r, { data: [{ id: 1200769, created: "2014-10-31T12:00:00Z" }] }));
+  await ctx.route(/games\.roblox\.com\/v2\/groups\/1200769\/gamesV2/, r => json(r, { data: /accessFilter=2/.test(r.request().url()) ? pub : [...hid.slice(0, 2), ...pub, hid[2]], nextPageCursor: null }));
+  await page.goto(`${ORIGIN}/communities/1200769/Roblox`, { waitUntil: "domcontentloaded" });
   await page.waitForSelector(".rx-gx-created", { timeout: 25000 });
-  check("URL redirects to /communities/ and the script still runs", /\/communities\/1200769/.test(page.url()), page.url());
+  check("Communities list sits beside the group header, not on top of it", !(await listOverlapsHeader(page)));
   const created = await page.textContent(".rx-gx-created");
-  check("created date matches the Roblox API (Oct 31, 2014)", created.trim() === "Created Oct 31, 2014", created);
+  check("created date from the API (Oct 31, 2014)", created.trim() === "Created Oct 31, 2014", created);
   await page.waitForSelector(".rx-gx-visits", { timeout: 25000 });
   const visitsText = await page.textContent(".rx-gx-visits");
-  const apiVisits = await page.evaluate(async () => {   // independent count straight from the API
-    let sum = 0, cur = "";
-    for (;;) { const r = await (await fetch(`https://games.roblox.com/v2/groups/1200769/gamesV2?accessFilter=2&limit=50&sortOrder=Desc${cur ? "&cursor=" + encodeURIComponent(cur) : ""}`)).json(); sum += r.data.reduce((n, g) => n + (g.placeVisits || 0), 0); if (!r.nextPageCursor) return sum; cur = r.nextPageCursor; }
-  });
-  check("visits pill equals the independently summed API total", visitsText.replace(/[^\d]/g, "") === String(apiVisits), `${visitsText} vs ${apiVisits}`);
-  check("no role / funds pill when logged out", !(await page.$(".rx-gx-role")) && !(await page.$(".rx-gx-funds")));
-  check("pills sit inside the insights container", !!(await page.$(".profile-insights-container .rx-gx-visits")));
+  check("visits pill sums the public games", visitsText === "1,239 Place Visits", visitsText);
+  check("no funds pill when logged out", !(await page.$(".rx-gx-funds")));
+  check("pills and buttons sit inside Roblox's pill row", !!(await page.$(".profile-insights-container .rx-gx-visits")) && !!(await page.$(".profile-insights-container .rx-gx-hidden")) && !!(await page.$(".profile-insights-container .rx-gx-check")));
   await page.screenshot({ path: path.join(OUT, "groups-header.png") });
 
   await page.click(".rx-gx-hidden");
   await page.waitForSelector(".rx-gx-card", { timeout: 30000 });
   const hiddenInfo = await page.textContent(".rx-gx-modal .rx-gx-sub");
-  const liveHidden = await page.evaluate(async () => {
-    const all = async (f) => { const out = []; let cur = ""; for (;;) { const r = await (await fetch(`https://games.roblox.com/v2/groups/1200769/gamesV2?accessFilter=${f}&limit=50&sortOrder=Desc${cur ? "&cursor=" + encodeURIComponent(cur) : ""}`)).json(); out.push(...r.data); if (!r.nextPageCursor) return out; cur = r.nextPageCursor; } };
-    const [a, p] = await Promise.all([all(1), all(2)]); const ps = new Set(p.map(g => g.id)); return a.filter(g => !ps.has(g.id)).length;
-  });
-  check("hidden-games count equals independent all minus public", hiddenInfo.startsWith(`${liveHidden} hidden games`) && liveHidden > 0, `${hiddenInfo} | independent ${liveHidden}`);
-  const cards = await page.$$eval(".rx-gx-modal .rx-gx-card b", els => els.length);
-  check("cards shown (first page, max 48)", cards === Math.min(48, liveHidden), String(cards));
+  check("hidden-games count = all minus public", hiddenInfo.startsWith("3 hidden games"), hiddenInfo);
+  check("cards shown", (await page.$$eval(".rx-gx-modal .rx-gx-card b", els => els.length)) === 3);
   await page.selectOption(".rx-gx-modal select >> nth=0", "name"); await page.selectOption(".rx-gx-modal select >> nth=1", "asc");
-  await page.waitForTimeout(1500);
+  await page.waitForTimeout(500);
   const names = await page.$$eval(".rx-gx-modal .rx-gx-card b", els => els.map(e => e.textContent));
-  const sortedNames = [...names].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
-  check("sort by name ascending is alphabetical", JSON.stringify(names) === JSON.stringify(sortedNames), names.slice(0, 3).join("|"));
+  check("sort by name ascending is alphabetical, case-insensitive", JSON.stringify(names) === JSON.stringify(["Hidden C", "secret a", "Secret B"]), names.join("|"));
   await page.screenshot({ path: path.join(OUT, "groups-hidden.png") });
   await page.keyboard.press("Escape");
   await page.waitForSelector(".rx-gx-back", { state: "detached", timeout: 3000 }); // the overlay fades out before it is removed
   check("Escape closes the overlay", !(await page.$(".rx-gx-back")));
-
-  // ── A2. live: canvas hashing of real headshots works (CORS), then the member check pipeline on a real open group ──
-  const canvasOk = await page.evaluate(async () => {
-    const j = await (await fetch("https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=1,2&size=48x48&format=Png")).json();
-    const url = j.data.find(d => d.imageUrl)?.imageUrl; if (!url) return "no-url";
-    return await new Promise(res => { const i = new Image(); i.crossOrigin = "anonymous"; i.onload = () => { try { const c = document.createElement("canvas"); c.width = 9; c.height = 8; const x = c.getContext("2d"); x.drawImage(i, 0, 0, 9, 8); x.getImageData(0, 0, 9, 8); res("ok"); } catch (e) { res("tainted: " + e.message); } }; i.onerror = () => res("load error"); i.src = url; });
-  });
-  check("real headshots are readable for hashing (CORS)", canvasOk === "ok", canvasOk);
-  await page.goto(`${ORIGIN}/communities/2794513/x`, { waitUntil: "domcontentloaded" });
-  await page.waitForSelector(".rx-gx-check", { timeout: 25000 });
-  await page.click(".rx-gx-check");
-  await page.selectOption(".rx-gx-modal select", "100");
-  await page.click(".rx-gx-modal .rx-gx-bar2 button");
-  await page.waitForFunction(() => /Scanned|Could not|rate limiting/.test(document.querySelector(".rx-gx-modal .rx-gx-msg")?.textContent ?? ""), null, { timeout: 60000 });
-  const scanMsg = await page.textContent(".rx-gx-modal .rx-gx-msg");
-  check("live member scan completes", /^Scanned 100 newest members/.test(scanMsg), scanMsg);
-  console.log("   live flagged rows:", await page.$$eval(".rx-gx-row", e => e.length));
-  await page.screenshot({ path: path.join(OUT, "groups-members-live.png") });
-  await page.keyboard.press("Escape");
 
   // ── B1. mocked: member check finds a clearly seeded bot ring ──────────────────────────────────
   const svg = (inner) => `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48">${inner}</svg>`;
@@ -110,33 +90,31 @@ try {
   await page.screenshot({ path: path.join(OUT, "groups-members-mock.png") });
   await page.keyboard.press("Escape");
 
-  // ── B2. mocked: viewer role + funds pill on a real page ───────────────────────────────────────────
+  // ── B2. mocked: funds pill ───────────────────────────────────────────
   let membership = { userRole: { role: { name: "Admin", rank: 250 } }, permissions: { groupEconomyPermissions: { spendGroupFunds: true, viewGroupPayouts: false } } };
   let fundsCalls = 0;
-  // Only the extension's own calls (no urlLocale param) get the stub; Roblox's own page calls stay real so its React app does not crash on an incomplete body.
-  const own = (r) => !/urlLocale/.test(r.request().url());
-  await page.route(/groups\.roblox\.com\/v1\/groups\/1200769\/membership/, r => own(r) ? json(r, membership) : r.continue());
+  await page.route(/groups\.roblox\.com\/v1\/groups\/1200769\/membership/, r => json(r, membership));
   await page.route(/economy\.roblox\.com\/v1\/groups\/1200769\/currency/, r => { fundsCalls++; json(r, { robux: 12345 }); });
-  await page.route(/groups\.roblox\.com\/v1\/groups\/1200769\/settings/, r => own(r) ? json(r, { areGroupFundsVisible: false }) : r.continue());
+  await page.route(/groups\.roblox\.com\/v1\/groups\/1200769\/settings/, r => json(r, { areGroupFundsVisible: false }));
   await page.goto(`${ORIGIN}/communities/1200769/x`, { waitUntil: "domcontentloaded" });
   await page.waitForSelector(".rx-gx-funds", { timeout: 25000 });
-  check("role pill shows viewer's role", (await page.textContent(".rx-gx-role")) === "Your role: Admin");
+  check("no role pill (Roblox shows the rank itself)", !(await page.$(".rx-gx-role")));
   const funds = await page.textContent(".rx-gx-funds");
   check("funds pill shows balance, marked private", funds === "R$ 12,345 (private)", funds);
   check("funds pill links to the revenue page", (await page.getAttribute(".rx-gx-funds", "href")) === "/communities/configure?id=1200769#!/revenue/summary");
   await page.screenshot({ path: path.join(OUT, "groups-role-funds.png") });
-  // member without funds permission: role yes, funds no and no currency call
+  // member without funds permission: no funds pill and no currency call
   membership = { userRole: { role: { name: "Member", rank: 1 } }, permissions: { groupEconomyPermissions: { spendGroupFunds: false, viewGroupPayouts: false } } };
   fundsCalls = 0;
   await page.goto(`${ORIGIN}/communities/1200769/x`, { waitUntil: "domcontentloaded" });
-  await page.waitForSelector(".rx-gx-role", { timeout: 25000 }); await page.waitForTimeout(1200);
+  await page.waitForSelector(".rx-gx-visits", { timeout: 25000 }); await page.waitForTimeout(1200);
   check("no funds pill and no currency request without permission", !(await page.$(".rx-gx-funds")) && fundsCalls === 0);
   // settings off -> nothing injected
-  await setSettings({ "groups.viewerRole": false, "groups.fundsPill": false, "groups.createdDate": false, "groups.placeVisits": false, "groups.hiddenGames": false, "groups.memberCheck": false });
+  await setSettings({ "groups.fundsPill": false, "groups.createdDate": false, "groups.placeVisits": false, "groups.hiddenGames": false, "groups.memberCheck": false });
   await page.goto(`${ORIGIN}/communities/1200769/x`, { waitUntil: "domcontentloaded" });
   await page.waitForSelector(".profile-insights-container", { timeout: 25000 }); await page.waitForTimeout(1500);
-  check("all toggles off -> no Roxtra group UI", !(await page.$(".rx-gx-role, .rx-gx-funds, .rx-gx-created, .rx-gx-visits, .rx-gx-bar")));
-  await setSettings({ "groups.viewerRole": true, "groups.fundsPill": true, "groups.createdDate": true, "groups.placeVisits": true, "groups.hiddenGames": true, "groups.memberCheck": true });
+  check("all toggles off -> no Roxtra group UI", !(await page.$(".rx-gx-funds, .rx-gx-created, .rx-gx-visits, .rx-gx-hidden, .rx-gx-check")));
+  await setSettings({ "groups.fundsPill": true, "groups.createdDate": true, "groups.placeVisits": true, "groups.hiddenGames": true, "groups.memberCheck": true });
 
   // ── B3. mocked: bulk leave ──────────────────────────────────────────────────────────────────────
   const stub = "<!doctype html><title>c</title><body style='font:16px sans-serif'><h1>My communities (stub)</h1></body>";
