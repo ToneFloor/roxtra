@@ -210,7 +210,7 @@ async function switchTo(m: { id?: unknown; force?: unknown }) {
  *  the saved session stays valid) and opens the sign-in page in that tab. If saving fails nothing is removed. */
 async function addAnother(_m: unknown, sender: chrome.runtime.MessageSender) {
   const store = await readStore(); needPass(store); await keyFor(store);
-  if ((await getLive()) && (await whoAmI())) await saveCurrent();
+  if ((await getLive()) && (await whoAmI(true))) await saveCurrent();
   await removeLive();
   await chrome.tabs.update(sender.tab!.id!, { url: WWW + "login" });
   return {};

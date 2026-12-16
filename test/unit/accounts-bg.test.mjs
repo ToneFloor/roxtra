@@ -129,6 +129,10 @@ for (const [where, sender] of [["window", FRAME], ["Accounts page", PAGE]]) {
     ["Roblox is down", "net", () => new Response("{}", { status: 503 })], ["403 does not mean signed out", "unsaved", () => new Response("{}", { status: 403 })],
     ["an answer without a user", "unsaved", () => new Response("{}", { status: 200 })],
   ]) { auth = answer; await refused(why, code); }
+  if (sender === FRAME) { // "Add an account" signs out, so it needs the same sure answer
+    live = as("Fr4k"); auth = () => new Response("{}", { status: 403 }); r = await ask(FRAME, "addAnother");
+    assert.equal(r.code, "unsaved"); assert.equal(live?.value, val("Fr4k"), "still signed in when Roblox answers 403");
+  }
   live = as("A1b2"); let n = 0; auth = () => { if (n++) return byJar(); const was = byJar(); live = as("Fr4k"); return was; }; // Frank signs in during the check
   r = await tryBob(); assert.equal(r.code, "changed", where); assert.equal(sets, 0); assert.equal(live.value, val("Fr4k"));
   auth = byJar;
