@@ -33,7 +33,7 @@ try {
     return chips();
   };
   const visit = async (id) => { // roblox.com occasionally times out from this machine: retry the navigation, never the assertions
-    for (let a = 0; ; a++) { try { await page.goto(`https://www.roblox.com/users/${id}/profile`, { waitUntil: "domcontentloaded", timeout: 45000 }); await page.waitForSelector("#rx-tags", { timeout: 25000 }); return; } catch (e) { if (a >= 2) throw e; await page.waitForTimeout(3000); } }
+    for (let a = 0; ; a++) { try { await page.goto(`https://www.roblox.com/users/${id}/profile`, { waitUntil: "domcontentloaded", timeout: 45000 }); await page.waitForSelector("#rx-tags", { state: "attached", timeout: 25000 }); return; } catch (e) { if (a >= 2) throw e; await page.waitForTimeout(3000); } }
   };
 
   // users.roblox.com (account age) times out now and then from this machine; chips that depend on it are retried by revisiting

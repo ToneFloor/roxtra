@@ -120,7 +120,7 @@ function noteRow(initial: string): HTMLElement {
   return host;
 }
 
-/** Runs cb once, when el first scrolls into view (the dialog's section is not on screen yet, or the dialog is closed: no request). Without IntersectionObserver: on idle. */
+/** Runs cb once, when el is first on screen (a hidden or display:none element never is: no request). Without IntersectionObserver: shortly after. */
 function whenVisible(el: Element, cb: () => void) {
   if (typeof IntersectionObserver !== "function") { setTimeout(cb, 200); return; }
   const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); cb(); } });
@@ -168,7 +168,7 @@ async function statPills(s: Settings, friend: boolean) {
 }
 
 /** Our sections for the About dialog. All slots exist from the start (hidden), so the order never depends on which answer comes first. */
-function aboutSections(s: Settings, authed: number | null): HTMLElement {
+function aboutSections(s: Settings, authed: number | null, host: Element): HTMLElement {
   const other = authed != null && authed !== uid;
   const root = h("div", { id: "rx-about", class: "gap-xxlarge flex flex-col" });
   const slot = (key: string, title: string) => {
@@ -201,8 +201,8 @@ function aboutSections(s: Settings, authed: number | null): HTMLElement {
     if (game) together(h("a", { href: `/games/${game.rootPlaceId}/-` }, game.name));
   }).catch(() => {});
 
-  // Up to 4 pages of games + 4 batches of details + 1 group call: only once this block is on screen, never when the dialog is just opened above it.
-  if (s["profileExtras.creator"]) whenVisible(root, () => void creatorStats().then(({ games, comm }) => {
+  // Up to 4 pages of games + 4 batches of details + 1 group call: only once the dialog is on screen. (Not `root`: it is display:none until a section has text, so it never intersects.)
+  if (s["profileExtras.creator"]) whenVisible(host, () => void creatorStats().then(({ games, comm }) => {
     const parts: string[] = [];
     if (games.count > 0) parts.push(`${compact(games.playing)} playing now`, `${compact(games.visits)} visits`, `${games.count}${games.capped ? "+" : ""} experience${games.count === 1 ? "" : "s"}`);
     if (comm.count > 0) parts.push(`owns ${comm.count} communit${comm.count === 1 ? "y" : "ies"} (${compact(comm.members)} members)`);
@@ -223,7 +223,7 @@ async function main() {
   document.addEventListener("click", async (e) => {
     if (!(e.target as Element | null)?.closest?.(".profile-platform-container .more-btn")) return;
     const [head, authed] = await Promise.all([waitFor(DIALOG_HEAD, 5000), viewerId()]);
-    if (head?.isConnected && !document.getElementById("rx-about")) head.parentElement?.parentElement?.append(aboutSections(s, authed));
+    if (head?.isConnected && !document.getElementById("rx-about")) { const host = head.parentElement?.parentElement; if (host) host.append(aboutSections(s, authed, host)); }
   }, true);
 
   const authed = await viewerId(); // shared/session.ts: meta tag first, else one call per page for every bundle
