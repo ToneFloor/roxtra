@@ -3,6 +3,8 @@
 // routes. Most of it is off until its setting is on.
 import { migrateSettings } from "../shared/settingsCore";
 void migrateSettings();
+// First install only: open the settings page, which greets new users with the welcome card (presets and the six headline features)
+chrome.runtime.onInstalled.addListener((d) => { if (d.reason === "install") void chrome.runtime.openOptionsPage(); });
 import "./bannedRoute";
 import "./playtime";
 import "./notify";

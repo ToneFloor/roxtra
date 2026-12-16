@@ -373,8 +373,9 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
     const wid = P + "welcome";
     return h("section", { class: (embedded ? "setting-section " : "") + k("welcome"), id: wid, "aria-labelledby": wid + "-h" },
       h("h2", { id: wid + "-h", class: embedded ? "text-title-large" : "" }, "Welcome to Roxtra"),
-      h("p", { class: embedded ? "text-body-medium" : "" }, "Six things most people want. Turn on the ones you like; you can change everything below at any time."),
+      h("p", { class: embedded ? "text-body-medium" : "" }, "Six things most people want. Turn on the ones you like; you can change everything below at any time. Everything stays on this computer: there is no Roxtra server."),
       h("div", { class: k("wgrid") }, tiles),
+      h("p", { class: k("wnote") + (embedded ? " text-body-medium" : "") }, "Good to know: Ctrl+K opens Power Search on any Roblox page, Alt+Shift+S turns Streamer mode on or off, and the Roxtra button in your browser's toolbar has the switches for the page you are on."),
       h("div", { class: k("wact") },
         h("button", { type: "button", class: btnCls("pri", true), onclick: () => applyPreset("recommended") }, "Use the Recommended setup"),
         h("button", { type: "button", class: embedded ? btnCls("btn") : "", onclick: dismissWelcome }, "Got it, hide this"),

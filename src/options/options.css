@@ -64,6 +64,7 @@ nav#nav{position:sticky;top:78px;max-height:calc(100vh - 92px);overflow:auto;dis
 /* welcome */
 .welcome{background:var(--card);border:1px solid var(--line);border-radius:var(--rx-r3);padding:18px 20px;margin-bottom:6px;box-shadow:var(--shadow)}
 .welcome h2{margin:0 0 2px;font-size:18px}.welcome>p{margin:0 0 14px;color:var(--mut)}
+.welcome>p.wnote{margin:14px 0 0;font-size:13px}
 .wgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
 .tile{border:1px solid var(--line);border-radius:var(--rx-r3);padding:12px 14px;display:flex;flex-direction:column;gap:6px;background:var(--bg)}
 .tile b{font-size:14px}.tile span{color:var(--mut);font-size:13px;flex:1}
