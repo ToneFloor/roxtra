@@ -11,7 +11,6 @@
 import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor, watchList } from "../shared/dom";
 import { icon } from "../shared/icons";
-import { deferToRoGold } from "../shared/coexist";
 import { ApiError, getFriends, getResaleData, rbx, thumb } from "../shared/api";
 import { viewerId } from "../shared/session";
 import { blockRow, injectBlockStyle, removeRow, BLOCK_ID } from "../shared/itemblock";
@@ -307,7 +306,7 @@ async function rapCell(d: Details, id: number): Promise<HTMLElement | null> {
 }
 
 // ── details row ──────────────────────────────────────────────────────────────
-async function fill(row: HTMLElement, cells: HTMLElement, strip: HTMLElement, id: number, type: ItemType, uid: number | null, s: Settings, rg: boolean) {
+async function fill(row: HTMLElement, cells: HTMLElement, strip: HTMLElement, id: number, type: ItemType, uid: number | null, s: Settings) {
   const d = await getDetails(id, type).catch(() => null);
   if (!d) return;
   if (s["items.recent"]) void recorded.then(() => updateRecentPrice(uid, id, type, currentPrice(d))).catch(() => {});
@@ -316,12 +315,12 @@ async function fill(row: HTMLElement, cells: HTMLElement, strip: HTMLElement, id
     const p = ownedPrice(d);
     if (p !== null) cells.append(cell("Price (you own this)", p === 0 ? "Free" : R(p), "Roblox hides the price on items you own"));
   }
-  if (s["items.fee"] && !rg) cells.append(...feeCells(d));
-  if (uid && d.owned && s["items.owned"]) cells.append(ownedCell(d, id, type, !rg));
+  if (s["items.fee"]) cells.append(...feeCells(d));
+  if (uid && d.owned && s["items.owned"]) cells.append(ownedCell(d, id, type, true));
 
   const tasks: Promise<void>[] = [];
-  if (s["items.rapAfter"] && !rg && type === "Asset") tasks.push(rapCell(d, id).then((c) => { if (c) cells.append(c); }).catch(() => {}));
-  if (s["items.priceFloor"] && !rg && uid) {
+  if (s["items.rapAfter"] && type === "Asset") tasks.push(rapCell(d, id).then((c) => { if (c) cells.append(c); }).catch(() => {}));
+  if (s["items.priceFloor"] && uid) {
     tasks.push((async () => {
       const q = priceFloorQuery(d, type === "Bundle");
       if (!q) return;
@@ -334,14 +333,14 @@ async function fill(row: HTMLElement, cells: HTMLElement, strip: HTMLElement, id
     })());
   }
   if (s["items.friendsOwn"] && uid) cells.append(friendsCell(uid, id, type));
-  if (s["items.soldIn"] && !rg) {
+  if (s["items.soldIn"]) {
     tasks.push(soldIn(d).then((games) => {
       if (!games.length) return;
       strip.append(h("div", { class: "rx-row rx-sold" }, h("div", { class: "rx-k" }, "Also sold in these games"),
         games.map((g) => h("a", { href: `/games/${g.placeId}/${slug(g.name)}`, title: g.name }, g.name))));
     }).catch(() => {}));
   }
-  if (s["items.bundles"] && !rg && type === "Asset") {
+  if (s["items.bundles"] && type === "Asset") {
     tasks.push((async () => {
       const b: BundleRef[] = normalizeBundles(await getBundlesOf(id).catch(() => null));
       if (!b.length) return;
@@ -366,7 +365,6 @@ async function fill(row: HTMLElement, cells: HTMLElement, strip: HTMLElement, id
 
 async function mountItem(route: { id: number; type: ItemType }, s: Settings) {
   const { id, type } = route;
-  const rg = await deferToRoGold(s);
   const uid = await viewerId();
   if (s["items.recent"]) { recorded = recordView(uid, id, type).catch(() => {}); }
 
@@ -383,7 +381,7 @@ async function mountItem(route: { id: number; type: ItemType }, s: Settings) {
   const io = new IntersectionObserver((es) => {
     if (!es.some((e) => e.isIntersecting)) return;
     io.disconnect();
-    void fill(body.parentElement!, cells, strip, id, type, uid, s, rg).catch(() => {});
+    void fill(body.parentElement!, cells, strip, id, type, uid, s).catch(() => {});
   }, { rootMargin: "300px" });
   io.observe(body);
 }

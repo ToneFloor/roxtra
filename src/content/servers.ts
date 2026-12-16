@@ -9,7 +9,6 @@ import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
 import { icon } from "../shared/icons";
 import { sectionHead } from "../shared/sectionHead";
-import { deferToRoGold } from "../shared/coexist";
 import { ApiError, rbx, getServers, getJoinableServers, getFriendServers, getGamePrivateServers } from "../shared/api";
 import * as S from "../shared/servers";
 import { readMine, writeMine } from "../shared/userData";
@@ -696,7 +695,6 @@ function mount(host: HTMLElement) {
 
 loadSettings().then(async (s: Settings) => {
   if (!(s["servers.enabled"] || s["servers.quick"]) || !placeId) return;
-  if (await deferToRoGold(s)) return;
   injectStyle("roxtra-servers", CSS); // quick join bar and panel share it
   opts = { recent: !!s["servers.recent"], health: !!s["servers.health"], friends: !!s["servers.friends"], privates: !!s["servers.private"], region: !!s["servers.region"], psRegen: s["servers.psRegen"] === true, regionAuto: s["servers.regionAuto"] !== false };
   if (s["servers.quick"]) {

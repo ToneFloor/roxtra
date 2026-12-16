@@ -6,7 +6,6 @@
 import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor, closeAnimated } from "../shared/dom";
 import { icon } from "../shared/icons";
-import { deferToRoGold } from "../shared/coexist";
 import { ApiError, getAuthedUserId, rbx } from "../shared/api";
 import { runBulkUnfriend as runSequential } from "../shared/friends";
 import {
@@ -434,8 +433,7 @@ async function main() {
   const s = await loadSettings();
   const gid = groupIdFromPath(location.pathname);
   if (gid) {
-    // RoGold shows the created date, place visits and funds too; step aside on those three only.
-    groupPage(gid, s, await deferToRoGold(s));
+    groupPage(gid, s, false);
   } else if (isGroupListPath(location.pathname) && s["groups.bulkLeave"]) {
     listPage();
   }

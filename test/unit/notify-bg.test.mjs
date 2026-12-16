@@ -381,32 +381,6 @@ assert.ok(!Object.keys(local.d).some((k) => /@\d+$/.test(k)), "no per-account ke
 // ───────────────────────── 7. isolation from the Playtime page's "Delete all" ─────────────────────────
 for (const k of Object.keys(local.d)) if (k.startsWith("rx.nt.")) assert.ok(!k.startsWith("rx.pt."), "notification keys never share the playtime prefix");
 
-// ── event reminders: the Events panel saves them per account; each one gets an alarm and fires a notification ──
-{
-  reset(); await settings({});
-  const { syncReminderAlarms } = globalThis.__rxNotify;
-  const now = Date.now(), H = 3600_000;
-  const rem = (id, startMs, leadMin = 15) => ({ id, universeId: 9, placeId: 777, title: "Winter Hunt", startMs, endMs: null, leadMin, remindAtMs: startMs - leadMin * 60_000, addedAt: now });
-  await local.set({ "rx.us.users": [42], "roxtra.eventReminders@42": { version: 1, items: { "5": rem("5", now + 2 * H), "6": rem("6", now + 5 * 60_000) } } });
-  for (const k of [...alarms.keys()]) if (k.startsWith("rx-rem:")) alarms.delete(k);
-  await syncReminderAlarms(now);
-  const remAlarms = [...alarms.values()].filter((a) => a.name.startsWith("rx-rem:"));
-  assert.deepEqual(remAlarms.map((a) => [a.name, a.when]), [["rx-rem:42:5", now + 2 * H - 15 * 60_000]], "one alarm per reminder still ahead, at start minus lead (the 5-minute one is already inside its window)");
-  await syncReminderAlarms(now);
-  assert.equal([...alarms.keys()].filter((k) => k.startsWith("rx-rem:")).length, 1, "resync keeps, never duplicates");
-  // the alarm fires: a notification that opens the game
-  for (const fn of alarmFns) fn({ name: "rx-rem:42:5" });
-  for (let i = 0; i < 20 && !shown.length; i++) await new Promise((r) => setTimeout(r, 5));
-  assert.equal(shown.length, 1, "the reminder alarm shows one notification");
-  assert.match(shown[0].title, /^Winter Hunt (starts in \d+ min|is starting)$/);
-  clickFn(shown[0].id);
-  assert.equal(created.at(-1)?.url, "https://www.roblox.com/games/777", "clicking it opens the game");
-  // removed reminder: its alarm goes
-  await local.set({ "roxtra.eventReminders@42": { version: 1, items: {} } });
-  await syncReminderAlarms(now);
-  assert.equal([...alarms.keys()].filter((k) => k.startsWith("rx-rem:")).length, 0, "a removed reminder clears its alarm");
-}
-
 // ───────────────────────── last seen: written by the SAME presence call, no extra request ─────────────────────────
 {
   reset(); behave = roblox();

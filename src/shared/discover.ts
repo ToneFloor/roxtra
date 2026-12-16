@@ -2,14 +2,14 @@
 // Pure logic for the discovery tools (src/content/discover.ts, src/shared/discoverUi.ts).
 // No DOM, no network, no chrome.*: unit tested in test/unit/discover.test.mjs.
 // Parts: card parsing + like ratio, chart card sort/filter,
-// local playlists (with JSON import/export), the local "hide" list, virtual events + the .ics builder, event reminders.
+// local playlists (with JSON import/export), the local "hide" list, virtual events + the .ics builder.
 // Roblox shapes were checked live (logged out) on 2026-12-15: games.roblox.com/v1/games/votes and apis.roblox.com/virtual-events/v1/universes/{id}/virtual-events.
 import { BOOKMARKS_KEY, DEFAULT_CATEGORY_ID, normalizeBookmarks, positiveId } from "./gameextras";
 
 export { BOOKMARKS_KEY, positiveId };
 export const HIDDEN_KEY = "roxtra.hiddenGames";
 export const PLAYLISTS_KEY = "roxtra.playlists";
-/** Event reminders: written here by the event panel, read by whatever raises the notification. Shape: ReminderState. */
+/** Event reminders were cut; the key stays only so the per-account migration group (userStores.ts) still knows the old data. */
 export const REMINDERS_KEY = "roxtra.eventReminders";
 
 const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
@@ -548,50 +548,3 @@ export function buildIcs(events: IcsEvent[], opts: { now?: number; alarmMin?: nu
   return lines.flatMap(icsFold).join("\r\n") + "\r\n";
 }
 export const eventUrl = (id: string) => `https://www.roblox.com/events/${id}`;
-
-// ── Event reminders (saved here; background/notify.ts alerts) ────────────────
-export type Reminder = { id: string; universeId: number; placeId: number; title: string; startMs: number; endMs: number | null; leadMin: number; remindAtMs: number; addedAt: number };
-export type ReminderState = { version: 1; items: Record<string, Reminder> };
-export const MAX_REMINDERS = 200;
-export type ReminderOp =
-  | { type: "add"; event: Pick<GameEvent, "id" | "universeId" | "placeId" | "title" | "startMs" | "endMs">; leadMin: number }
-  | { type: "remove"; id: string }
-  | { type: "prune" };
-export const LEAD_CHOICES = [5, 15, 30, 60];
-const clampLead = (n: unknown) => Math.min(1440, Math.max(1, Math.floor(num(n)) || 15));
-
-export function normalizeReminders(v?: unknown): ReminderState {
-  const out: ReminderState = { version: 1, items: {} };
-  const items = isObj(v) && isObj(v.items) ? Object.values(v.items) : [];
-  for (const r of items) {
-    if (!isObj(r) || Object.keys(out.items).length >= MAX_REMINDERS) continue;
-    const id = typeof r.id === "string" && /^\d+$/.test(r.id) ? r.id : "";
-    const startMs = num(r.startMs);
-    if (!id || startMs <= 0) continue;
-    const leadMin = clampLead(r.leadMin);
-    out.items[id] = {
-      id, universeId: positiveId(r.universeId) ?? 0, placeId: positiveId(r.placeId) ?? 0, title: str(r.title, 200) || "Event",
-      startMs, endMs: num(r.endMs) > startMs ? num(r.endMs) : null, leadMin, remindAtMs: startMs - leadMin * 60_000, addedAt: Math.max(0, num(r.addedAt)),
-    };
-  }
-  return out;
-}
-/** `remindAtMs` is always recomputed from the start time and lead, so the notifier can trust it. */
-export function applyReminderOp(value: unknown, op: ReminderOp, now = Date.now()): ReminderState {
-  const s = normalizeReminders(value);
-  if (op?.type === "remove") { delete s.items[op.id]; return s; }
-  if (op?.type === "prune") {
-    for (const r of Object.values(s.items)) if ((r.endMs ?? r.startMs + 3600_000) <= now) delete s.items[r.id];
-    return s;
-  }
-  if (op?.type !== "add") throw new Error("Invalid reminder operation");
-  const e = op.event;
-  if (!/^\d+$/.test(String(e?.id)) || !(e.startMs > 0)) throw new Error("Invalid event");
-  if (!s.items[e.id] && Object.keys(s.items).length >= MAX_REMINDERS) throw new Error("Reminder list is full");
-  const leadMin = clampLead(op.leadMin);
-  s.items[e.id] = {
-    id: e.id, universeId: e.universeId, placeId: e.placeId, title: str(e.title, 200) || "Event", startMs: e.startMs,
-    endMs: e.endMs != null && e.endMs > e.startMs ? e.endMs : null, leadMin, remindAtMs: e.startMs - leadMin * 60_000, addedAt: s.items[e.id]?.addedAt ?? now,
-  };
-  return s;
-}

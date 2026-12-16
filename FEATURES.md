@@ -10,7 +10,7 @@ Status key: ✅ built and passing its tests (most also checked on the real site)
 - ✅ Banned friends show their real name, @username and avatar instead of "Account Deleted", with a small "Banned" tag
 - ✅ An accurate Continue row that can include private games
 - ✅ Friends row layout: one row, two rows, or all rows
-- ✅ Game bookmarks, recently viewed items and recent servers
+- ✅ The built-in Bookmarks playlist (saved games), recently viewed items and recent servers
 - ✅ Hide ads (also the Marketplace ads in the notifications tray) and Premium, verification, phone-number and desktop-app banners; stop game-page videos from playing by themselves
 - ✅ A playtime strip from your tracked hours
 - ✅ Home order: friends, Continue and Favorites first, Roblox's Event banner hidden (CSS only)

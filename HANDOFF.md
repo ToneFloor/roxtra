@@ -26,7 +26,6 @@ Load in a real browser: `chrome://extensions` → Developer mode → Load unpack
 
 ## Known limits
 - Firefox: built, never tested.
-- Event reminders are only saved to a local list; nothing alerts. RoValra is not detected (only RoGold, `coexist.ts`).
 - The account-check restore marker holds the previous session in plain text for a moment (crash recovery needs it).
 - Logged-in features (trades, privacy, account switcher, notifications) were checked from code and stand-in pages, not on a real session.
 

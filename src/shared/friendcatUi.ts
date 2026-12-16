@@ -12,7 +12,6 @@ import { closeAnimated, h, injectStyle, waitFor } from "./dom";
 import { icon } from "./icons";
 import { getFriends, rbx, unfriend } from "./api";
 import { confirmDialog } from "./confirm";
-import { deferToRoGold } from "./coexist";
 import { EMPTY_TRACKING, dismissGone, forgetFriends, normalizeFriends, resolveSelection, runBulkUnfriend, updateTracking, type Tracking } from "./friends";
 import { K_LASTSEEN, cleanLastSeen as cleanSeen, lastSeenText, type LastSeen } from "./notify";
 import { viewerId } from "./session";
@@ -152,8 +151,7 @@ export async function startCategorize(s: Settings): Promise<void> {
   injectStyle("rx-fc-style", FC_CSS);
   const st: St = { viewer, pins: [], cats: EMPTY_CATS, presence: null, trusted: null, key: "all", sort: "pinned", titles: s["friends.titles"] !== false, lastSeen: {}, seenOn: s["friends.lastSeen"] !== false };
   // Bulk unfriend and the "no longer friends" notice live on this grid now (they used to be tabs of the floating panel). Same stores, same confirm.
-  const rogold = (bulkWanted(s) || noticeWanted(s)) ? await deferToRoGold(s) : false;
-  const bulkOn = bulkWanted(s) && !rogold, noticeOn = noticeWanted(s) && !rogold;
+  const bulkOn = bulkWanted(s), noticeOn = noticeWanted(s);
   try { const v = JSON.parse(sessionStorage.getItem(VIEW_KEY) ?? "null"); if (v) { st.key = v.key; st.sort = SORTS.some((x) => x.key === v.sort) ? v.sort : "pinned"; } } catch { /* no view saved */ }
   const lsk = scopedKey(K_LASTSEEN, viewer);
   const [mine, cats, seenGot] = await Promise.all([readMineMany(G_FRIENDS, [KEY_PINS, KEY_TRACK]), loadCats(viewer), st.seenOn && lsk ? chrome.storage.local.get(lsk) : Promise.resolve({} as Record<string, unknown>)]);

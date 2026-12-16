@@ -186,25 +186,6 @@ const evil = m.buildIcs([{ id: "1", title: "x\r\nEND:VEVENT\r\nBEGIN:VEVENT", st
 assert.equal(evil.split("\r\n").filter((l) => l === "BEGIN:VEVENT").length, 1, "an injected newline cannot add a fake event");
 assert.equal(m.buildIcs([], { now: NOW }).includes("VEVENT"), false);
 
-// ── reminders ──
-const ev = { id: "300", universeId: 9, placeId: 90, title: "Upcoming", startMs: NOW + 3 * 86400_000, endMs: NOW + 4 * 86400_000 };
-let rem = m.applyReminderOp(undefined, { type: "add", event: ev, leadMin: 15 }, NOW);
-assert.equal(rem.items["300"].remindAtMs, ev.startMs - 15 * 60_000);
-assert.equal(rem.items["300"].leadMin, 15);
-rem = m.applyReminderOp(rem, { type: "add", event: ev, leadMin: 60 }, NOW + 5);
-assert.equal(rem.items["300"].remindAtMs, ev.startMs - 60 * 60_000, "re-adding recomputes remindAt");
-assert.equal(rem.items["300"].addedAt, NOW, "addedAt is kept");
-assert.equal(m.applyReminderOp(rem, { type: "add", event: ev, leadMin: -4 }, NOW).items["300"].leadMin, 1, "lead is clamped to at least 1 minute");
-assert.equal(m.applyReminderOp(rem, { type: "add", event: ev, leadMin: 0 }, NOW).items["300"].leadMin, 15, "no lead = default 15");
-assert.throws(() => m.applyReminderOp(rem, { type: "add", event: { ...ev, id: "x" }, leadMin: 5 }));
-assert.throws(() => m.applyReminderOp(rem, { type: "add", event: { ...ev, startMs: 0 }, leadMin: 5 }));
-rem = m.applyReminderOp(rem, { type: "add", event: { ...ev, id: "301", startMs: NOW - 5 * 3600_000, endMs: NOW - 4 * 3600_000 }, leadMin: 5 }, NOW);
-assert.equal(Object.keys(rem.items).length, 2);
-rem = m.applyReminderOp(rem, { type: "prune" }, NOW);
-assert.deepEqual(Object.keys(rem.items), ["300"], "prune drops ended events only");
-rem = m.applyReminderOp(rem, { type: "remove", id: "300" });
-assert.deepEqual(rem.items, {});
-assert.deepEqual(m.normalizeReminders({ items: { a: { id: "a" }, 5: { id: "5", startMs: 1000, leadMin: 15 } } }).items["5"].remindAtMs, 1000 - 15 * 60_000);
 assert.equal(m.REMINDERS_KEY, "roxtra.eventReminders");
 
 console.log("discover.test: all assertions passed");
