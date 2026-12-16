@@ -3,7 +3,8 @@
 // after an account switch in the same tab the other account's answers are never read. The CSRF token is kept the same way.
 // Capped at MAX_ENTRIES entries / MAX_BYTES characters, oldest out. A tiny index (`rx.c.idx`) tracks order and size, so no scan is needed.
 
-export const MIN_TTL = 60_000;
+// 5 minutes: shorter-lived answers (friends 60 s, requests, trades, transactions) are things the owner changes and expects to see on the next page.
+export const MIN_TTL = 300_000;
 export const MAX_ENTRIES = 200;
 export const MAX_BYTES = 1_000_000;
 const MAX_ONE = 100_000; // one answer bigger than this is not worth mirroring

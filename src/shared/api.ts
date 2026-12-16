@@ -23,7 +23,7 @@ function release() {
 }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-type Opts = { method?: "GET" | "POST" | "PATCH" | "DELETE"; body?: unknown; ttl?: number; /** false = fail fast on 429 (for tight rate limits) */ retry429?: boolean; /** true = never answer from the cache and never store the answer (a check that must see the live state) */ fresh?: boolean; /** extra request headers (part of the cache key) */ headers?: Record<string, string> };
+type Opts = { method?: "GET" | "POST" | "PATCH" | "DELETE"; body?: unknown; /** false = never kept in the sessionStorage mirror (state the user changes and expects to see on the next page) */ mirror?: boolean; ttl?: number; /** false = fail fast on 429 (for tight rate limits) */ retry429?: boolean; /** true = never answer from the cache and never store the answer (a check that must see the live state) */ fresh?: boolean; /** extra request headers (part of the cache key) */ headers?: Record<string, string> };
 
 export class ApiError extends Error {
   constructor(public status: number, msg: string, public retryAfter = 0, public body?: unknown) { super(msg); }
@@ -87,7 +87,7 @@ export function rbx<T>(url: string, o: Opts = {}): Promise<T> {
   if (pending) return pending as Promise<T>;
   const ttl = o.ttl ?? 120_000;
   // Long-lived GETs also survive a page load (sessionStorage, keyed by the signed-in viewer: see rcache.ts)
-  const viewer = !o.fresh && !o.method && !o.body && ttl >= MIN_TTL ? metaUid() : null;
+  const viewer = !o.fresh && o.mirror !== false && !o.method && !o.body && ttl >= MIN_TTL ? metaUid() : null;
   if (viewer) {
     const old = persistGet(viewer, url);
     if (old) { cache.set(key, old); return Promise.resolve(old.val as T); }
@@ -124,7 +124,7 @@ export type CatalogItem = {
 
 // ── Endpoints ─────────────────────────────────────────────────────────────────
 export const getAvatar = (uid: number) =>
-  rbx<Avatar>(`https://avatar.roblox.com/v1/users/${uid}/avatar`, { ttl: 300_000 });
+  rbx<Avatar>(`https://avatar.roblox.com/v1/users/${uid}/avatar`, { ttl: 300_000, mirror: false });
 
 export const getUser = (uid: number) =>
   rbx<{ id: number; name: string; displayName: string; hasVerifiedBadge: boolean; created: string }>(
@@ -132,7 +132,7 @@ export const getUser = (uid: number) =>
 
 export const getOutfits = (uid: number, page = 1) =>
   rbx<{ data: Outfit[]; total: number }>(
-    `https://avatar.roblox.com/v1/users/${uid}/outfits?page=${page}&itemsPerPage=50&isEditable=true`, { ttl: 300_000 });
+    `https://avatar.roblox.com/v1/users/${uid}/outfits?page=${page}&itemsPerPage=50&isEditable=true`, { ttl: 300_000, mirror: false });
 
 export const getOutfitDetails = (id: number) =>
   rbx<OutfitDetails>(`https://avatar.roblox.com/v1/outfits/${id}/details`, { ttl: 600_000 });
@@ -266,7 +266,7 @@ export const getTrades = (type: "Inbound" | "Outbound" | "Completed" | "Inactive
   rbx<{ data: TradeRow[]; nextPageCursor: string | null }>(
     `https://trades.roblox.com/v1/trades/${type}?limit=25&sortOrder=Desc${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, { ttl: 60_000 });
 export const getTrade = (id: number) =>
-  rbx<import("./trade").TradeDetail>(`https://trades.roblox.com/v1/trades/${id}`, { ttl: 300_000 });
+  rbx<import("./trade").TradeDetail>(`https://trades.roblox.com/v1/trades/${id}`, { ttl: 300_000, mirror: false });
 /** STATE-CHANGING. Only call from an explicit, confirmed user click (see content/trades.ts). */
 export const declineTrade = (id: number) =>
   rbx<unknown>(`https://trades.roblox.com/v1/trades/${id}/decline`, { method: "POST", body: {}, ttl: 0, retry429: false });

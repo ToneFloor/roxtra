@@ -47,19 +47,28 @@ assert.ok(mine(1).some((k) => k.endsWith(".https://x.roblox.com/me")) && mine(2)
 // ── what is NOT stored ──
 reply = () => json({ n: 1 });
 m = await reload();
-await m.rbx("https://x.roblox.com/short", { ttl: 30_000 });      // under a minute
+await m.rbx("https://x.roblox.com/short", { ttl: 120_000 });     // under 5 minutes
+await m.rbx("https://x.roblox.com/optout", { ...LONG, mirror: false });
 await m.rbx("https://x.roblox.com/live", { ...LONG, fresh: true }); // must see live state
 await m.rbx("https://x.roblox.com/post", { ...LONG, method: "POST", body: { a: 1 } });
-assert.deepEqual(mine(1).filter((k) => /short|live|post/.test(k)), [], "short ttl, fresh and writes stay out of storage");
+assert.deepEqual(mine(1).filter((k) => /short|live|post|optout/.test(k)), [], "short ttl, mirror:false, fresh and writes stay out of storage");
 viewer = null; m = await reload(); await m.rbx("https://x.roblox.com/anon", LONG);
 assert.deepEqual([...ss.keys()].filter((k) => k.includes("anon")), [], "no viewer (logged out): nothing is stored");
 viewer = 1;
 
+// ── own state ── Fails if the friends list is served from an earlier page: a friend removed on Roblox would not show as "No longer friends".
+{ let who = 1; reply = () => json({ data: [{ id: who }] });
+  m = await reload(); assert.deepEqual((await m.getFriends(5)).data, [{ id: 1 }]);
+  who = 2; m = await reload(); assert.deepEqual((await m.getFriends(5)).data, [{ id: 2 }], "second page load asks again (60 s list)");
+  for (const [name, fn] of [["avatar", () => m.getAvatar(5)], ["outfits", () => m.getOutfits(5)], ["trade", () => m.getTrade(9)]]) {
+    reply = () => json({ v: 1 }); m = await reload(); await fn(); const n = calls.length; reply = () => json({ v: 2 }); m = await reload(); await fn();
+    assert.equal(calls.length, n + 1, `${name} is never mirrored`); } }
+
 // ── expiry ── Fails if a stored answer is served after its ttl.
 { const real = Date.now; reply = () => json({ v: "old" });
-  m = await reload(); await m.rbx("https://x.roblox.com/ttl", { ttl: 100_000 });
-  Date.now = () => real() + 101_000; reply = () => json({ v: "new" });
-  m = await reload(); assert.deepEqual(await m.rbx("https://x.roblox.com/ttl", { ttl: 100_000 }), { v: "new" }, "expired: asked again");
+  m = await reload(); await m.rbx("https://x.roblox.com/ttl", { ttl: 400_000 });
+  Date.now = () => real() + 401_000; reply = () => json({ v: "new" });
+  m = await reload(); assert.deepEqual(await m.rbx("https://x.roblox.com/ttl", { ttl: 400_000 }), { v: "new" }, "expired: asked again");
   Date.now = real; }
 
 // ── caps ── Fails if the cache grows without a limit (sessionStorage is about 5 MB for the whole tab).
