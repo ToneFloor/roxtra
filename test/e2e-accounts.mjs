@@ -89,10 +89,13 @@ try {
   await page.click("#ax-enable"); await page.waitForSelector("#ax-current");
   check("turned on from the page: signed-in account shown, not saved yet", /Alice \(@alice_a\)/.test(await page.textContent("#ax-cur")) && /Not saved yet/.test(await page.textContent("#ax-cur")));
 
-  // ── 2. save the account I'm signed in as now ──
+  // ── 2. save the account I'm signed in as now (a passphrase is required first: no login is ever stored in plain text) ──
+  await page.click("#ax-save-cur"); await waitMsg("Set a passphrase first");
+  check("no passphrase: saving is refused and nothing is stored", (await store()) === null);
+  await page.fill("#ax-pass1", "correct horse battery"); await page.fill("#ax-pass2", "correct horse battery"); await page.click("#ax-setlock"); await waitMsg("Passphrase set");
   await page.click("#ax-save-cur"); await waitMsg("Saved Alice");
   let s = await store();
-  check("save current: stored with its session, profile and avatar", s.accounts.length === 1 && s.accounts[0].userId === 101 && s.accounts[0].cookie === CK.A && /rbxcdn\.com/.test(s.accounts[0].avatar), JSON.stringify(s).slice(0, 200));
+  check("save current: stored with its session, profile and avatar", s.accounts.length === 1 && s.accounts[0].userId === 101 && s.accounts[0].enc && !s.accounts[0].cookie && !(await allLocal()).includes(MARK.A) && /rbxcdn\.com/.test(s.accounts[0].avatar), JSON.stringify(s).slice(0, 200));
   check("save current: the page never shows the cookie", !(await bodyText()).includes(MARK.A));
   check("save current: row + Saved badge", (await rows()).length === 1 && /Saved/.test(await page.textContent("#ax-current")));
 
@@ -115,7 +118,7 @@ try {
   check("add by cookie: the confirm dialog says to save only your own account; Cancel saves nothing", /Only save an account that is yours/.test(dlgText) && (await store()).accounts.length === 1);
   await page.click("#ax-confirm-add"); await confirmDlg("yes"); await waitMsg("Saved Bob");
   s = await store();
-  check("add by cookie: saved after confirm", s.accounts.length === 2 && s.accounts[1].userId === 102 && s.accounts[1].cookie === CK.B);
+  check("add by cookie: saved after confirm", s.accounts.length === 2 && s.accounts[1].userId === 102 && s.accounts[1].enc && !s.accounts[1].cookie);
   check("add by cookie: never shown after saving", !(await bodyText()).includes(MARK.B) && (await page.inputValue("#ax-cookie")) === "");
   check("add by cookie: jar still Alice", (await jarValue()) === CK.A);
   check("no leftover swap marker", !(await allLocal()).includes("rx.accounts.restore"));
@@ -173,12 +176,12 @@ try {
   await page.bringToFront(); await page.waitForTimeout(800); await page.screenshot({ path: path.join(OUT, "acct-4-savefirst.png") });
   await page.click('dialog [data-v="save"]'); await waitMsg("Switched to Alice");
   s = await store();
-  check("save-first: Carol was saved with her session, then the switch happened", s.accounts.some((a) => a.userId === 103 && a.cookie === CK.C) && (await jarValue()) === CK.A);
+  check("save-first: Carol was saved with her session, then the switch happened", s.accounts.some((a) => a.userId === 103 && a.enc) && (await jarValue()) === CK.A);
 
   // ── 6. a saved session that no longer works never logs you out ──
   await sw.evaluate(async (x) => {
     const g = (await chrome.storage.local.get("rx.accounts"))["rx.accounts"];
-    const base = g.accounts[0];
+    const { enc: _e, ...base } = g.accounts[0]; // plain-text stand-ins (older entries): keep working after the lock rule
     g.accounts.push({ ...base, id: "deadacct001", userId: 105, name: "dead_d", displayName: "Dead", label: "", cookie: x.D });
     g.accounts.push({ ...base, id: "wrongacct01", userId: 106, name: "wrong_w", displayName: "Wrong", label: "", cookie: x.E });
     await chrome.storage.local.set({ "rx.accounts": g });
@@ -225,6 +228,7 @@ try {
   const before = (await store()).accounts.map((a) => [a.userId, a.cookie, a.label, a.color]);
   await page.click("#ax-wipe"); await confirmDlg("go", "ERASE"); await waitMsg("erased");
   check("erase everything: storage has no accounts and no session", (await store()) === null && !(await allLocal()).includes(MARK.A) && !(await allLocal()).includes(MARK.B) && (await jarValue()) === CK.A);
+  await page.fill("#ax-pass1", "correct horse battery"); await page.fill("#ax-pass2", "correct horse battery"); await page.click("#ax-setlock"); await waitMsg("Passphrase set");
   await page.click("#ax-import"); await page.waitForSelector("dialog[open]");
   check("import: same plain-text warning", /plain text/.test(await page.textContent("dialog")));
   await page.fill("#ax-word", "IMPORT");
@@ -241,7 +245,10 @@ try {
   check("first switch to an imported account verifies it (badge cleared)", (await jarValue()) === CK.B && !/Not checked yet/.test(await page.textContent('.ax-row[data-user="102"]')));
   fs.rmSync(expPath); fs.rmSync(bad);
 
-  // ── 9. passphrase lock ──
+  // ── 9. passphrase lock (start from plain text: remove the passphrase, then set it again) ──
+  await page.fill("#ax-old", "correct horse battery"); await page.click("#ax-removelock"); await waitMsg("Passphrase removed");
+  await page.click("#ax-save-cur"); await waitMsg("Set a passphrase first");
+  check("plain again: existing entries are kept, new saves are refused", !(await store()).lock && (await store()).accounts.length === 2);
   await page.fill("#ax-pass1", "short"); await page.fill("#ax-pass2", "short"); await page.click("#ax-setlock"); await waitMsg("at least 8");
   await page.fill("#ax-pass1", "correct horse battery"); await page.fill("#ax-pass2", "different one here"); await page.click("#ax-setlock"); await waitMsg("different");
   check("lock: short or mismatched passphrase refused, still plain", !(await store()).lock && (await store()).accounts.every((a) => a.cookie));
