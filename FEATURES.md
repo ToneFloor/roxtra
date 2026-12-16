@@ -16,7 +16,7 @@ Status key: ✅ built and passing its tests (most also checked on the real site)
 - ✅ Player counts on Home game tiles that show none; a friend's game name opens that game's page (tested with stand-in pages; needs a check on the real Home page)
 
 ## Friends
-- ✅ @username under names; status text (game, Studio, last online); names the subplace a friend is in
+- ✅ On Home only: @username under names; status text (game, Studio, last online); names the subplace a friend is in
 - ✅ Bulk unfriend, plus a list of who unfriended you
 - ✅ Friends since and mutual friends; friends who played a game
 - ✅ Friend activity notifications (comes online, starts a game), with quiet hours
@@ -34,7 +34,7 @@ Status key: ✅ built and passing its tests (most also checked on the real site)
 - 🔧 ROXTRA profile style: a banner (your own Roblox decal or image) and an accent colour that other ROXTRA users see on your profile. "Style my profile" makes a short code you paste into your About yourself; no server, ROXTRA never edits your profile. Passes tests on a mock profile; not yet checked on the real profile page.
 
 ## Games
-- ✅ Server browser: friends marked, server health chips, server IDs and join links, recent servers
+- ✅ Server browser: friends marked, server health chips, a Join link on every server that has room, recent servers with the start of their ID
 - ✅ Subplaces tab, events list with reminders (a browser notification before the event starts, quiet hours apply), sortable badges with earned dates, dim badges you don't own
 - ✅ Store tab with a sale filter for passes and developer products; the total you've spent in that game
 - ✅ Bot warning, creator stats, quick-join buttons next to Play
@@ -49,14 +49,14 @@ Status key: ✅ built and passing its tests (most also checked on the real site)
 - ✅ Local playlists: save games into your own lists
 
 ## Avatar
-- ✅ ROXTRA avatar tools: wear several accessories (wear plan), exact body scales and colours, emote slots
+- ✅ ROXTRA avatar tools: wear several accessories (wear plan), layered clothing order, exact body scales and colours, emote slots, look codes you can copy and paste
 - ✅ Live 3D preview; save or overwrite outfits
 - ✅ Outfit roller tab in the avatar tools: roll an outfit slot by slot, and lock the slots you like
 - ✅ Outfit rotator and outfit per game
 - ✅ 3D preview button on item pages, now with correct textures
 
 ## Items and inventory
-- ✅ Market insights on Limiteds: price chart, RAP, Rolimons value, last price, rarity
+- ✅ Market insights on Limiteds: one-year price chart, RAP, lowest listing against RAP, 14-day trend, sales per day, and low, high and average over 30, 90 and 365 days
 - ✅ Price floor, and the Robux you keep after Roblox's 30% fee; details of hidden or moderated items
 - ✅ Item notifier: alerts on price drops and sales for items you watch, with a log on the Activity page
 - ✅ Unfavourite from the favourites grid (asks first)
@@ -75,7 +75,7 @@ Status key: ✅ built and passing its tests (most also checked on the real site)
 ## Money
 - ✅ What your Robux are worth in real money (on hover); balance after a purchase
 - ✅ Roblox Plus prices and discount (auto or manual tier)
-- ✅ Spending panel on Transactions; DevEx value for creators
+- ✅ Spending panel on Transactions: chart, filters, CSV download, private-server subscriptions, and an estimate of your pending Robux; DevEx value for creators
 - ✅ Exact Robux balance when you hover the rounded number in the top bar
 
 ## Creator
@@ -111,7 +111,7 @@ Status key: ✅ built and passing its tests (most also checked on the real site)
 - ✅ Retro options: Verdana font, classic top bar, square corners, flat buttons
 - ✅ "Edit layout" button: hide or reorder sidebar and top-bar links, add your own; Hide chat; Retro tighter spacing
 - ✅ Custom CSS; reduce animations
-- ✅ Speed: lazy image decoding, skipping off-screen sections, one shared page watcher, cached requests
+- ✅ Speed: off-screen images and sections are not drawn until you scroll near them, one shared page watcher, cached requests
 - ✅ Steps aside automatically when RoGold already does the same thing (RoValra is not detected)
 
 ## Not done or not possible
