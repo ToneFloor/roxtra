@@ -461,13 +461,21 @@ try {
   await b.addStyleTag({ content: "#navigation-container{display:none!important}" });
   await b.click('a[href="#game-instances"]');
   await b.waitForSelector("#rx-list .rx-row", { timeout: 20000 });
-  // one request per 1.5 s, capped at 12 per page (the 12th answer, a11, is also the third in a row without a location: the run stops there)
-  await b.waitForFunction(() => /automatic lookups stopped/.test(document.querySelector("#rx-region-bar .rx-rgmsg")?.textContent ?? ""), null, { timeout: 25000 }).catch(() => {});
-  await b.waitForTimeout(3500);
+  // one request per 1.5 s, only for cards on screen (about 6 fit in this window: 2 friends' servers and the first public ones), at most 12 per page.
+  // Wait until the lookups go quiet (no new request for 3.5 s), then judge.
+  const quiet = async () => { for (let i = 0; i < 12; i++) { const n = gj.length; await b.waitForTimeout(3500); if (gj.length === n) return; } };
+  await quiet();
   const autoNew = gj.slice(seenBefore);
-  check("auto: on-screen servers were asked by themselves, one at a time, at most 12 for the page, then no more", autoNew.length >= 8 && autoNew.length <= 12, `new=${autoNew.length} ids=${autoNew.map((g) => g.body.gameId).join()}`);
-  // a09, a10 and a11 answer without a location; if the run got that far (how many cards fit on screen depends on the window), it must have stopped and said so
+  const onScreen = await b.evaluate(() => [...document.querySelectorAll("#rx-servers .rx-region")].filter((c) => { const r = c.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; }).map((c) => c.dataset.rid));
+  const lastId = await b.evaluate(() => [...document.querySelectorAll("#rx-list .rx-row")].at(-1)?.dataset.id);
+  check("auto: on-screen servers were asked by themselves, at most 12 for the page, then no more", autoNew.length >= 3 && autoNew.length <= 12, `new=${autoNew.length} ids=${autoNew.map((g) => g.body.gameId).join()} onScreen=${onScreen.join()}`);
+  check("auto: lazy - every lookup was for a card that is on screen, and the last card of the list (far below) was not asked", autoNew.every((g) => onScreen.includes(g.body.gameId)) && !autoNew.some((g) => g.body.gameId === lastId), `last=${lastId}`);
+  // a09, a10 and a11 answer without a location; if the run got that far it must have stopped and said so
   check("auto: three answers in a row without a location stop the automatic lookups and say so", !autoNew.some((g) => g.body.gameId === "a11") || /automatic lookups stopped/.test((await b.textContent("#rx-region-bar .rx-rgmsg").catch(() => "")) ?? ""));
+  const beforeScroll = gj.length;
+  await b.evaluate(() => scrollBy(0, 700));
+  await quiet();
+  check("auto: scrolling more cards into view asks about them too (and only them)", gj.length > beforeScroll || /automatic lookups stopped/.test((await b.textContent("#rx-region-bar .rx-rgmsg").catch(() => "")) ?? ""), `before=${beforeScroll} after=${gj.length}`);
   check("auto: every lookup went to the tagged URL, none was for a full or an already answered server, none twice", autoNew.every((g) => g.url.endsWith("?rxdc=1")) && new Set(autoNew.map((g) => g.body.gameId)).size === autoNew.length, autoNew.map((g) => g.body.gameId).join());
   check("auto: nothing was launched", starts.length === startsBeforeAuto);
   await b.waitForSelector("#rx-closest", { timeout: 5000 });

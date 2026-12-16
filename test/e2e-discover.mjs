@@ -141,7 +141,8 @@ try {
     await a.keyboard.press("Escape");
   }
 
-  // playlists from cards
+  // playlists from cards. The built-in Bookmarks list is first in every popup and may or may not be stored yet: always address a list by NAME, never by position.
+  const named = async (name) => ((await get("roxtra.playlists"))?.lists ?? []).find((l) => l.name === name);
   const cards = a.locator("li.game-card[data-rx-dc]");
   await cards.nth(0).hover();
   await cards.nth(0).locator(".rx-dc-addbtn").click();
@@ -149,7 +150,7 @@ try {
   await a.fill(".rx-dc-pop[data-rx-add] input[type=text]", "Weekend");
   await a.press(".rx-dc-pop[data-rx-add] input[type=text]", "Enter");
   await a.waitForSelector(".rx-dc-pop[data-rx-add] input[type=checkbox]:checked");
-  check("add popover: new playlist created and the experience put in it", (await get("roxtra.playlists"))?.lists?.[0]?.items?.length === 1);
+  check("add popover: new playlist created and the experience put in it", (await named("Weekend"))?.items?.length === 1);
   await a.screenshot({ path: path.join(OUT, "dc-addpop.png") });
   await a.keyboard.press("Escape");
   await a.mouse.move(5, 5);
@@ -158,13 +159,15 @@ try {
   await second.hover();
   await second.locator(".rx-dc-addbtn").click();
   await a.waitForSelector(".rx-dc-pop[data-rx-add] input[type=checkbox]");
-  await a.check(".rx-dc-pop[data-rx-add] input[type=checkbox]");
+  await a.check('.rx-dc-pop[data-rx-add] label:has(span[title="Weekend"]) input[type=checkbox]');
   await a.waitForTimeout(400);
   let st = await get("roxtra.playlists");
-  check("second card added to the same playlist", st.lists[0].items.length === 2 && st.lists[0].items[0].universeId === Number(u1), JSON.stringify(st.lists[0].items.map((i) => i.name)));
+  let wk = st.lists.find((l) => l.name === "Weekend");
+  check("second card added to the same playlist", wk.items.length === 2 && wk.items[0].universeId === Number(u1), JSON.stringify(wk.items.map((i) => i.name)));
   await a.keyboard.press("Escape");
   check("Playlists button counts them", (await a.textContent("#rx-dc-playlists")) === "Playlists (1)");
   await a.click("#rx-dc-playlists");
+  await a.click('.rx-dc-modal .rx-dc-chips button:has-text("Weekend")'); // the window opens on the built-in Bookmarks list
   await a.waitForSelector(".rx-dc-modal .rx-dc-li");
   check("overlay lists both experiences", (await a.locator(".rx-dc-modal .rx-dc-li").count()) === 2);
   await a.waitForFunction(() => document.querySelectorAll(".rx-dc-modal .rx-dc-li img[src]").length === 2, null, { timeout: 15000 });
@@ -174,24 +177,25 @@ try {
   await a.waitForTimeout(300);
   await a.click(".rx-dc-modal .rx-dc-li >> nth=0 >> button[title='Move down']");
   await a.waitForTimeout(300);
-  st = await get("roxtra.playlists");
-  check("note saved and move-down reorders the list", st.lists[0].items[1].universeId === Number(u1) && st.lists[0].items[1].note === "try this one", st.lists[0].items.map((i) => i.note).join("|"));
+  wk = (await get("roxtra.playlists")).lists.find((l) => l.name === "Weekend");
+  check("note saved and move-down reorders the list", wk.items[1].universeId === Number(u1) && wk.items[1].note === "try this one", wk.items.map((i) => i.note).join("|"));
   await a.screenshot({ path: path.join(OUT, "dc-playlists.png") });
   const [dl] = await Promise.all([a.waitForEvent("download"), a.click("text=Export JSON")]);
   const file = path.join(os.tmpdir(), "rx-dc-export.json"); await dl.saveAs(file);
   const exp = JSON.parse(fs.readFileSync(file, "utf8"));
-  check("export downloads roxtra-playlists.json with the lists", dl.suggestedFilename() === "roxtra-playlists.json" && exp.kind === "playlists" && exp.lists[0].name === "Weekend" && exp.lists[0].items.length === 2);
+  check("export downloads roxtra-playlists.json with the lists", dl.suggestedFilename() === "roxtra-playlists.json" && exp.kind === "playlists" && exp.lists.find((l) => l.name === "Weekend")?.items.length === 2);
   await a.click("text=Delete playlist");
   await a.waitForTimeout(400);
-  check("delete playlist (after confirm) empties the store", (await get("roxtra.playlists")).lists.length === 0);
+  check("delete playlist (after confirm) removes it from the store", !(await get("roxtra.playlists")).lists.some((l) => l.name === "Weekend"));
   await a.setInputFiles(".rx-dc-modal input[type=file]", file);
+  await a.click('.rx-dc-modal .rx-dc-chips button:has-text("Weekend")');
   await a.waitForSelector(".rx-dc-modal .rx-dc-li");
-  st = await get("roxtra.playlists");
-  check("import restores the playlist with its notes and order", st.lists.length === 1 && st.lists[0].items.length === 2 && st.lists[0].items[1].note === "try this one");
+  wk = (await get("roxtra.playlists")).lists.find((l) => l.name === "Weekend");
+  check("import restores the playlist with its notes and order", wk?.items.length === 2 && wk.items[1].note === "try this one");
   fs.writeFileSync(file, "{nope");
   await a.setInputFiles(".rx-dc-modal input[type=file]", file);
   await a.waitForSelector(".rx-dc-modal .rx-dc-err:not(:empty)");
-  check("importing a bad file shows an error and keeps the data", /not a JSON/.test(await a.textContent(".rx-dc-modal .rx-dc-err")) && (await get("roxtra.playlists")).lists.length === 1);
+  check("importing a bad file shows an error and keeps the data", /not a JSON/.test(await a.textContent(".rx-dc-modal .rx-dc-err")) && (await get("roxtra.playlists")).lists.filter((l) => l.name === "Weekend").length === 1);
   await a.keyboard.press("Escape");
   await del("roxtra.playlists");
   check("no page errors on Charts", errs.length === 0, errs.join(" | ").slice(0, 300));
@@ -224,7 +228,8 @@ try {
   await b.press(".rx-dc-pop[data-rx-add] input[type=text]", "Enter");
   await b.waitForSelector(".rx-dc-pop[data-rx-add] input[type=checkbox]:checked");
   st = await get("roxtra.playlists");
-  check("game page add: stored with universe and root place", st.lists[0].items[0].universeId === 383310974 && st.lists[0].items[0].rootPlaceId === 920587237, JSON.stringify(st.lists[0].items[0]));
+  const gp = st.lists.find((l) => l.name === "From game page")?.items?.[0];
+  check("game page add: stored with universe and root place", gp?.universeId === 383310974 && gp.rootPlaceId === 920587237, JSON.stringify(gp));
   await b.screenshot({ path: path.join(OUT, "dc-game-add.png") });
   await b.keyboard.press("Escape");
   await del("roxtra.playlists");

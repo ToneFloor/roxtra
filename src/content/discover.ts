@@ -272,7 +272,8 @@ let plBtn: HTMLButtonElement | null = null;
 const debounce = (fn: () => void, ms: number) => { let t = 0; return () => { clearTimeout(t); t = window.setTimeout(fn, ms); }; };
 
 function updateHiddenBtn() { if (hiddenBtn) hiddenBtn.textContent = `Hidden (${hidden.size})`; }
-async function updatePlBtn() { if (plBtn) plBtn.textContent = `Playlists (${(await loadPlaylists()).lists.length})`; }
+// the built-in Bookmarks list counts only once it holds something (an account with no playlists says 0, not 1)
+async function updatePlBtn() { if (plBtn) plBtn.textContent = `Playlists (${(await loadPlaylists()).lists.filter((l) => l.id !== D.BOOKMARKS_LIST_ID || l.items.length).length})`; }
 
 function buildBar(): HTMLElement {
   const el = h("div", { id: "rx-dc", role: "toolbar", "aria-label": "Roxtra discovery tools" });
