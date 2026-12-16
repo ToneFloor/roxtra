@@ -35,8 +35,13 @@ try {
   await reveal(page);
   await cellsIn(page);
   await page.waitForSelector("#rx-market .rx-card", { timeout: 25000 });
-  const order = await page.evaluate(() => { const m = document.getElementById("rx-more"); return { stack: m.parentElement?.id, next: m.nextElementSibling?.id, prev: m.parentElement?.previousElementSibling?.id, width: Math.round(m.getBoundingClientRect().width), rows: [...m.querySelectorAll(":scope > .rx-ib-row")].map((r) => r.dataset.rxRow), head: m.querySelector("h2")?.textContent }; });
-  check("one ROXTRA block in the item stack, full width, market chart right below it, stack under Roblox's price chart", order.stack === "rx-item-stack" && order.next === "rx-market" && order.prev === "asset-resale-data-container" && order.width > 700 && order.head === "ROXTRA", JSON.stringify(order));
+  // the block mounts at once and moves under Roblox's price chart when the chart is drawn; the File row needs Roblox's info rows and one
+  // more request. Both come later than the first cell, so wait for them before judging the order.
+  await page.waitForFunction(() => { const s = document.getElementById("rx-item-stack"), c = document.getElementById("asset-resale-data-container"); return !!s && !!c && (c.nextElementSibling === s || c.contains(s)); }, null, { timeout: 30000 })
+    .catch(async () => console.log("   stack never reached the price chart:", JSON.stringify(await page.evaluate(() => { const s = document.getElementById("rx-item-stack"); return { parent: s?.parentElement?.id || s?.parentElement?.className, prev: s?.previousElementSibling?.id || s?.previousElementSibling?.className, container: !!document.getElementById("asset-resale-data-container") }; }))));
+  await page.waitForSelector('#rx-more [data-rx-row="file"]', { timeout: 30000 }).catch(() => {});
+  const order = await page.evaluate(() => { const m = document.getElementById("rx-more"); return { stack: m.parentElement?.id, next: m.nextElementSibling?.id, prev: m.parentElement?.previousElementSibling?.id, inChart: !!document.getElementById("asset-resale-data-container")?.contains(m), width: Math.round(m.getBoundingClientRect().width), rows: [...m.querySelectorAll(":scope > .rx-ib-row")].map((r) => r.dataset.rxRow), head: m.querySelector("h2")?.textContent }; });
+  check("one ROXTRA block in the item stack, full width, market chart right below it, stack right after Roblox's price chart (or just before its reseller list)", order.stack === "rx-item-stack" && order.next === "rx-market" && (order.prev === "asset-resale-data-container" || order.inChart) && order.width > 700 && order.head === "ROXTRA", JSON.stringify(order));
   check("block rows come in order: details, file (logged out: no wear, no history)", order.rows[0] === "details" && order.rows.includes("file") && !order.rows.includes("wear") && !order.rows.includes("history"), JSON.stringify(order.rows));
   const cells = await page.$$eval("#rx-more .rx-cell", (cs) => cs.map((c) => c.innerText.replace(/\s+/g, " ")));
   console.log("   ", JSON.stringify(cells));

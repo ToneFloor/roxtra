@@ -145,8 +145,9 @@ function recentSection(uid: number | null, open = false): HTMLElement {
 }
 
 async function recordView(uid: number | null, id: number, type: ItemType): Promise<void> {
-  // The item title lives in .item-details-name-row (plain "h1" can match another heading before hydration).
-  const h1 = await waitFor<HTMLElement>(".item-details-name-row h1, .item-name-container h1", 15000);
+  // The item title lives in .item-details-name-row (plain "h1" can match another heading before hydration). Bundle pages may not use
+  // that markup at all, so the wait is short and the page title is the fallback: the list must not stay empty for 15 s after a visit.
+  const h1 = await waitFor<HTMLElement>(".item-details-name-row h1, .item-name-container h1", 4000);
   const name = (h1?.textContent || document.title.replace(/\s*-\s*Roblox.*$/i, "")).trim();
   if (!name) return;
   const list = await loadRecent(uid);
