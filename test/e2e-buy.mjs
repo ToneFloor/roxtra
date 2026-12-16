@@ -77,6 +77,7 @@ try {
   const hasImg = await page.$("#rx-hidden img.rx-thumb");
   check("live hidden item: thumbnail shown (state Completed)", !!hasImg);
   await page.locator("#rx-hidden").scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(OUT, "buy-live-hidden.png") });
+  await setSettings({ "item.updatedSales": false, "item.assetTools": false }); // those rows read the same address on purpose; this check is about the hidden-item card
   itemReqs.length = 0;
   await page.goto("https://www.roblox.com/catalog/1028606", { waitUntil: "domcontentloaded" });
   await page.waitForSelector(".price-row-container, #item-container", { timeout: 30000 }); await page.waitForTimeout(3500);
@@ -189,7 +190,7 @@ try {
 
   // B2 card lookups on a synthetic /charts: laziness, 50-id batches, owned, cache, failure
   const universe = (i) => 1000 + i; const paidPrice = (i) => (i % 7 === 0 ? 100 + i : null); const OWNED = 14;
-  const cardHtml = (i) => `<li class="list-item game-card game-tile" style="height:230px"><div class="game-card-container" data-testid="game-tile"><a class="game-card-link" id="${universe(i)}" href="https://www.roblox.com/games/${9000 + i}/g${i}?universeId=${universe(i)}"><div class="game-card-thumb-container" style="width:150px;height:150px;background:#ccd"><span class="thumbnail-2d-container game-card-thumb"></span></div><div class="game-card-name">Game ${i}</div></a></div></li>`;
+  const cardHtml = (i) => `<li class="list-item game-card game-tile" style="height:230px"><div class="game-card-container" data-testid="game-tile"><a class="game-card-link" id="${universe(i)}" href="https://www.roblox.com/games/${9000 + i}/g${i}?universeId=${universe(i)}"><div class="game-card-thumb-container" style="width:150px;height:150px;background:#ccd"><span class="thumbnail-2d-container game-card-thumb"></span></div><div class="game-card-name">${i === 7 ? "Robux Tycoon" : `Game ${i}`}</div></a></div></li>`;
   await mp.route("https://www.roblox.com/charts", (r) => html(r, `<!doctype html><html><head><title>Charts</title></head><body class="light-theme"><ul class="hlist games game-cards game-tile-list" style="list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(8,170px)">${Array.from({ length: 160 }, (_, i) => cardHtml(i)).join("")}</ul></body></html>`));
   const reqs = []; const playReqs = []; let failNext = false;
   await mp.route(/games\.roblox\.com\/v1\/games\?universeIds=/, (r) => {
@@ -212,6 +213,7 @@ try {
   check("MOCK charts: only cards near the viewport are looked up (not all 160)", asked1.length > 0 && asked1.length < 60, `asked=${asked1.length} in ${reqs.length} request(s)`);
   const badges1 = await mp.$$eval(".game-card-link", (a) => a.map((x) => ({ id: Number(x.id), t: x.querySelector(".rx-paid")?.textContent ?? null })).filter((x) => x.t));
   check("MOCK charts: badge = 'R$ price' on exactly the paid cards in view (0 and 7 here), none elsewhere", badges1.length > 0 && badges1.every((b) => b.t === `R$ ${paidPrice(b.id - 1000)}` ), JSON.stringify(badges1));
+  check("MOCK charts: a paid game with 'Robux' in its name still gets its badge", badges1.some((b) => b.id === universe(7)));
   check("MOCK charts: playability checked only for the paid ids", playReqs.flat().every((id) => paidPrice(id - 1000) !== null) && playReqs.length >= 1);
   await mp.screenshot({ path: path.join(OUT, "buy-charts-mock.png"), clip: { x: 0, y: 0, width: 1280, height: 520 } });
   // scroll to the owned card (paid but playable) and further

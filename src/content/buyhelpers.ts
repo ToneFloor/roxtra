@@ -171,6 +171,7 @@ function initBuy(s: Settings): void {
 // Logged in, /charts uses SDUI tiles instead: `div.sdui-game-tile > a.sdui-game-tile-primary` (absolute href with universeId=...), image in
 // `[data-testid="sdui-tile-image-container"]` (source: docs/port/specs/live-selectors.md, owner's live check 2026-12-15; not reproducible logged out).
 const CARD_SEL = "a.game-card-link, a.sdui-game-tile-primary";
+const TILE_NAME_SEL = ".game-card-name, [data-sdui-text].text-title-medium";
 const TILE_IMG_SEL = '.game-card-thumb-container, [data-testid="sdui-tile-image-container"]';
 const PAID_KEY = "rx.paid.v1";
 const PAID_TTL = 10 * 60_000;
@@ -195,7 +196,8 @@ function initPaid(): void {
   const badge = (link: HTMLElement, price: number) => {
     link.querySelector(".rx-paid")?.remove();
     if (price <= 0) return;
-    const card = link.closest(".game-card-container, .sdui-game-tile, li") ?? link;
+    const card = (link.closest(".game-card-container, .sdui-game-tile, li") ?? link).cloneNode(true) as Element;
+    card.querySelectorAll(TILE_NAME_SEL).forEach((n) => n.remove()); // a game can have "Robux" in its name
     if (/\bRobux\b|R\$/.test(card.textContent ?? "")) return; // Roblox already shows a price on this card
     // The badge goes inside the image box (inside the link, pointer-events none, so clicks still open the game) and takes no layout space.
     const host = link.querySelector<HTMLElement>(TILE_IMG_SEL) ?? link;
