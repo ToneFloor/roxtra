@@ -9,6 +9,8 @@ const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
 const targets = process.argv[2] && !process.argv[2].startsWith("--") && process.argv[2] !== "all" ? [process.argv[2]] : ["chrome", "firefox"];
 const watch = process.argv.includes("--watch");
 const SITE = "https://www.roblox.com/*";
+// Roblox sometimes prefixes the path with a language (/de/games/1, /pt-br/home). Add a "/*/<path>" twin of every page match; scripts re-check the path.
+const withLocale = (cs) => ({ ...cs, matches: cs.matches.flatMap((m) => (m === SITE ? [m] : [m, m.replace("https://www.roblox.com/", "https://www.roblox.com/*/")])) });
 
 const manifest = (target) => ({
   manifest_version: 3,
@@ -64,7 +66,7 @@ const manifest = (target) => ({
     // Creator dashboard hook (tiny; the dashboard is content/creator-ui.js, imported on open)
     { matches: ["https://www.roblox.com/my/account*"], js: ["content/creator.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/catalog/*", "https://www.roblox.com/bundles/*"], js: ["content/watch.js"], run_at: "document_idle" },
-  ],
+  ].map(withLocale),
   ...(target === "firefox"
     ? { background: { scripts: ["background.js"] }, browser_specific_settings: { gecko: { id: "roxtra@localhost", strict_min_version: "128.0" } } }
     : { background: { service_worker: "background.js" } }),
