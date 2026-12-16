@@ -26,7 +26,7 @@ const CSS = `
 .rx-i3d-btn{cursor:pointer;border:1px solid var(--rx-line-strong);background:var(--rx-surface-2);color:inherit;border-radius:var(--rx-r3);padding:4px 11px;font:600 12px var(--rx-font)}
 `;
 
-const id = Number(/^\/catalog\/(\d+)/.exec(location.pathname)?.[1]);
+const id = Number(/^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?catalog\/(\d+)/i.exec(location.pathname)?.[1]);
 type Mode = "mannequin" | "me";
 type CatItem = { id: number; name?: string; itemType?: string; assetType?: number };
 

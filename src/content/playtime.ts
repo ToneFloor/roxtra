@@ -11,7 +11,7 @@ import {
 import { scopedKey } from "../shared/userScope";
 
 const CHIP = "rx-playtime-chip";
-const placeId = Number(/^\/games\/(\d+)/.exec(location.pathname)?.[1] ?? 0);
+const placeId = Number(/^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?games\/(\d+)/i.exec(location.pathname)?.[1] ?? 0);
 
 const CSS = `
 #${CHIP}{display:inline-flex;align-items:center;gap:6px;margin:6px 0 2px;padding:3px 10px;border-radius:999px;

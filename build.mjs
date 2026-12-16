@@ -9,8 +9,13 @@ const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
 const targets = process.argv[2] && !process.argv[2].startsWith("--") && process.argv[2] !== "all" ? [process.argv[2]] : ["chrome", "firefox"];
 const watch = process.argv.includes("--watch");
 const SITE = "https://www.roblox.com/*";
-// Roblox sometimes prefixes the path with a language (/de/games/1, /pt-br/home). Add a "/*/<path>" twin of every page match; scripts re-check the path.
-const withLocale = (cs) => ({ ...cs, matches: cs.matches.flatMap((m) => (m === SITE ? [m] : [m, m.replace("https://www.roblox.com/", "https://www.roblox.com/*/")])) });
+// Roblox sometimes prefixes the path with a language (/de/games/1, /pt-br/home). A match pattern has no one-character wildcard, so its
+// "/*/<path>" twin also covers deeper pages; include_globs ("?" = one character) keeps only the plain path and the language forms.
+const withLocale = (cs) => {
+  if (cs.matches.includes(SITE)) return cs;
+  const under = (dir) => cs.matches.map((m) => m.replace("https://www.roblox.com/", `https://www.roblox.com/${dir}/`));
+  return { ...cs, matches: [...cs.matches, ...under("*")], include_globs: [...cs.matches, ...under("??"), ...under("??-??")] };
+};
 
 const manifest = (target) => ({
   manifest_version: 3,

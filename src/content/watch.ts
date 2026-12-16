@@ -9,7 +9,7 @@ import { K_ITEMS, MAX_ITEMS, addWatch, cleanWatches, migrateNotify, removeWatch,
 import { viewerId } from "../shared/session";
 import { readScoped, writeScoped } from "../shared/userScope";
 
-const m = /^\/(catalog|bundles)\/(\d+)/.exec(location.pathname);
+const m = /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(catalog|bundles)\/(\d+)/i.exec(location.pathname);
 const id = m ? Number(m[2]) : 0;
 const type: ItemType = m?.[1] === "bundles" ? "Bundle" : "Asset";
 const BOX = "rx-watch";

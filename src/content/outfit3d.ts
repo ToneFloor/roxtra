@@ -32,7 +32,7 @@ const CSS = `
 #rx-o3d .rx-o3d-load{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;opacity:.7}
 `;
 
-const uid = Number(/^\/users\/(\d+)\/profile/.exec(location.pathname)?.[1]);
+const uid = Number(/^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?users\/(\d+)\/profile/i.exec(location.pathname)?.[1]);
 type Target = { kind: "current" } | { kind: "outfit"; id: string };
 
 async function main() {

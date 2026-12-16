@@ -11,6 +11,7 @@ import { CREATOR_EVENT, CREATOR_URL } from "../shared/creator";
 const TRIGGER = "#navbar-settings button";
 const MARK = "data-rx-gear";
 const MARK_CREATOR = "data-rx-gear-creator"; // own marker: the settings item keeps the only data-rx-gear
+const ACCOUNT_PATH = /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?my\/account\/*$/i;
 let busy = false;
 
 async function onOpen(btn: HTMLElement) {
@@ -32,7 +33,7 @@ function insert(dlg: HTMLElement, btn: HTMLElement, want: { settings: boolean; c
   const menu = dlg.querySelector<HTMLElement>("[role=menu]");
   if (!menu || menu.querySelector(`[${MARK}],[${MARK_CREATOR}]`)) return;
   const settings = [...menu.querySelectorAll<HTMLAnchorElement>("a[role=menuitem]")].find((a) => {
-    try { const u = new URL(a.href, location.href); return u.pathname.replace(/\/+$/, "") === "/my/account" && !u.hash; } catch { return false; }
+    try { const u = new URL(a.href, location.href); return ACCOUNT_PATH.test(u.pathname) && !u.hash; } catch { return false; }
   });
   if (!settings) return;
   const ours: HTMLAnchorElement[] = [];
@@ -48,7 +49,7 @@ function insert(dlg: HTMLElement, btn: HTMLElement, want: { settings: boolean; c
     item.setAttribute(mark, "1");
     item.addEventListener("click", (e) => {
       // already on /my/account: open in place (the page's script cancels the event); anywhere else the link loads the page
-      if (location.pathname.replace(/\/+$/, "") === "/my/account" && !document.dispatchEvent(new CustomEvent(event, { cancelable: true }))) e.preventDefault();
+      if (ACCOUNT_PATH.test(location.pathname) && !document.dispatchEvent(new CustomEvent(event, { cancelable: true }))) e.preventDefault();
       setTimeout(() => { if (btn.getAttribute("data-state") === "open") btn.click(); }, 0); // an in-place open leaves the menu open otherwise
     });
     (ours[ours.length - 1] ?? settings).after(item);

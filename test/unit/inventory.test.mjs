@@ -13,6 +13,8 @@ assert.equal(m.parsePath("/users/12/profile"), null);
 assert.equal(m.parsePath("/users/12/inventoryx"), null, "must be a whole path segment");
 assert.equal(m.parsePath("/users/0/inventory"), null, "id 0 is not a user");
 assert.equal(m.parsePath("/x/users/3/inventory"), null);
+assert.deepEqual(m.parsePath("/de/users/3/inventory"), { uid: 3, mode: "inventory" }, "language prefix"); // fails if the path check drops the prefix
+assert.deepEqual(m.parsePath("/pt-br/users/3/favorites"), { uid: 3, mode: "favorites" });
 
 // ── urls ──
 assert.equal(m.inventoryUrl(3, 8), "https://inventory.roblox.com/v2/users/3/inventory/8?limit=100&sortOrder=Desc");

@@ -40,10 +40,10 @@ export const DEFAULT_CATEGORY: Record<Mode, number> = { inventory: 0, favorites:
 export type Mode = "inventory" | "favorites";
 /** /users/{id}/inventory... or /users/{id}/favorites... only. Anything else (friends, profile, a non-numeric id) is null. */
 export function parsePath(pathname: string): { uid: number; mode: Mode } | null {
-  const m = /^\/users\/(\d{1,15})\/(inventory|favorites)(?:\/|$)/.exec(pathname);
+  const m = /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?users\/(\d{1,15})\/(inventory|favorites)(?:\/|$)/i.exec(pathname);
   if (!m) return null;
   const uid = Number(m[1]);
-  return Number.isSafeInteger(uid) && uid > 0 ? { uid, mode: m[2] as Mode } : null;
+  return Number.isSafeInteger(uid) && uid > 0 ? { uid, mode: m[2].toLowerCase() as Mode } : null;
 }
 
 // ── URLs (ids are validated so a bad value can never reshape the path) ──────
