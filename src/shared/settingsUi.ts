@@ -478,7 +478,8 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
   // groups the registry uses but GROUPS forgot are still shown
   for (const name of new Set(OPTIONS.map((o) => o.group))) if (!groups.some((g) => g.name === name)) { const g = buildGroup(name); if (g) groups.push(g); }
   const about = buildAbout();
-  if (!seen[WELCOME_KEY]) { welcomeEl = buildWelcome(); root.append(welcomeEl); }
+  // opened from a section's settings button (?q=): the search result comes first, not the welcome card
+  if (!seen[WELCOME_KEY] && !opts.q) { welcomeEl = buildWelcome(); root.append(welcomeEl); }
   root.append(...groups.map((g) => g.section), emptyEl, about);
   if (nav) nav.append(...groups.map((g) => g.nav!), h("a", { class: "nv sep", href: "#about", onclick: (e: Event) => { e.preventDefault(); about.scrollIntoView({ block: "start", behavior: reduceMotion() ? "auto" : "smooth" }); } }, svg("About"), h("span", { class: "nm" }, "About")));
   syncAll();

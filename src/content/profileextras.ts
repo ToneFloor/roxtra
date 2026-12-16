@@ -217,7 +217,7 @@ async function main() {
   const min = !!(await store.get(KEY_MIN))[KEY_MIN];
   const body = h("div", { class: "rx-bd" });
   const tg = h("button", { type: "button", class: "rx-sec-icon rx-tg", "aria-label": "Collapse or expand", title: "Collapse or expand", "aria-expanded": String(!min) }, icon("chevron-down", 16));
-  const card = h("section", { id: "rx-pd", class: min ? "rx-min" : "" }, sectionHead("Roxtra details", "Roxtra details", [tg]), h("div", { class: "rx-co" }, h("div", { class: "rx-co-in" }, body)));
+  const card = h("section", { id: "rx-pd", class: min ? "rx-min" : "" }, sectionHead("Roxtra details", "Roxtra details card", [tg]), h("div", { class: "rx-co" }, h("div", { class: "rx-co-in" }, body)));
   tg.addEventListener("click", () => {
     const now = card.classList.toggle("rx-min");
     tg.setAttribute("aria-expanded", String(!now));
