@@ -212,6 +212,7 @@ async function addAnother(_m: unknown, sender: chrome.runtime.MessageSender) {
   const store = await readStore(); needPass(store); await keyFor(store);
   if ((await getLive()) && (await whoAmI(true))) await saveCurrent();
   await removeLive();
+  await forgetUserId().catch(() => undefined); // signed out here: playtime/notifications must not keep the old account's id or hint
   await chrome.tabs.update(sender.tab!.id!, { url: WWW + "login" });
   return {};
 }
@@ -338,6 +339,8 @@ const anyWindow = async (): Promise<boolean> => {
 // one check at a time, in order, so an older "no window" answer can never land after a newer "open"
 let watchQ: Promise<void> = Promise.resolve();
 const syncWatch = (): Promise<void> => (watchQ = watchQ.then(async () => watchWindows(await anyWindow())).catch(() => undefined));
+// shortcut: Firefox event pages may not wake for listeners added after startup (here, when a window opens), so a navigation while the
+// page sleeps can leave the flag set until the window closes. Not fixed: the owner uses Vivaldi (Chromium), where this works.
 // Registered synchronously at every worker start, so the navigation or tab close that woke the worker is delivered; dropped
 // again right away when no window is open (removing a listener also stops the browser from waking the worker for it).
 watchWindows(true);

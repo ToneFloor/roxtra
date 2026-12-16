@@ -11,13 +11,13 @@
 // Playtime is stored PER ROBLOX ACCOUNT (keys carry the user id, src/shared/userScope.ts); with no known user nothing is written.
 import { loadSettings, type Settings } from "../shared/settingsCore";
 import { presenceIds } from "../shared/notify";
-import { BACKOFF_MIN, HttpError, LOGGED_OUT_MIN, forgetUserId, getJson, onForget, userId } from "./rbx";
+import { BACKOFF_MIN, HttpError, LOGGED_OUT_MIN, forgetUserId, getJson, knownUser, onForget, rememberLogin, userId } from "./rbx";
 import { onPing } from "../shared/workerPing";
 import {
   K_GAMES, K_META, K_MONTH, K_RECENT, addTick, dayKey, expiredMonthKeys, migratePlaytime, monthKeysBack, monthOf, parsePresence,
   pruneDays, type DayMap, type GameInfo, type Meta, type Session,
 } from "../shared/playtime";
-import { baseOf, lastUser, rememberUser, scopedKey } from "../shared/userScope";
+import { baseOf, scopedKey } from "../shared/userScope";
 
 const ALARM = "rx-playtime";
 const SETTINGS_KEY = "roxtra.settings";
@@ -60,7 +60,7 @@ async function tick(deps: TickDeps): Promise<TickStatus> {
   const s = await loadSettings();
   const wantSelf = s["playtime.track"] === true;
   const wantFriends = hookWants(s);
-  const hint = (await lastUser(chrome.storage.local)) ?? 0; // who the last poll was for; only decides whether a poll is worth making
+  const hint = (await knownUser()) ?? 0; // who the last poll was for, if that login is still the live one; only decides whether a poll is worth making
   let watch = wantFriends && hint ? await hookIds(s, hint) : [];
   // nothing to do: tracking off and (friends off, or we know whose friends and there are none to watch)
   if (!wantSelf && !(wantFriends && (!hint || watch.length))) { await chrome.alarms?.clear(ALARM); return "off"; }
@@ -77,7 +77,7 @@ async function tick(deps: TickDeps): Promise<TickStatus> {
   let uid = 0;
   try {
     uid = await userId(f, now); // every stored fact below belongs to this account
-    await rememberUser(chrome.storage.local, uid);
+    await rememberLogin(uid);
     if (wantFriends && uid !== hint) watch = await hookIds(s, uid); // the signed-in account changed since the last poll
     if (!wantSelf && !watch.length) { await chrome.alarms?.clear(ALARM); return "off"; }
     json = await getJson(f, PRESENCE, { method: "POST", body: JSON.stringify({ userIds: presenceIds(wantSelf ? uid : 0, watch) }) });
@@ -156,7 +156,7 @@ export async function ensureAlarm(): Promise<void> {
   if (!chrome.alarms) return;
   const s = await loadSettings();
   // no network here: the last account the worker saw decides whether friends are worth polling (a cold start polls once to learn it)
-  const hint = (await lastUser(chrome.storage.local)) ?? 0;
+  const hint = (await knownUser()) ?? 0; // another login since then = unknown: poll once to find out
   const on = s["playtime.track"] === true || (hookWants(s) && (!hint || (await hookIds(s, hint)).length > 0));
   const has = await chrome.alarms.get(ALARM);
   if (on && !has) chrome.alarms.create(ALARM, { delayInMinutes: 1, periodInMinutes: 1 });

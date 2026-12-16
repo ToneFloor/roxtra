@@ -22,9 +22,9 @@ import {
   resolvedEvent, snapOf, tradeNote, watchList,
   type FriendEvent, type ItemEvent, type ItemSnap, type LogRow, type Names, type Note, type Pending, type PresSnap, type Seen, type TradeEvent, type TradeState,
 } from "../shared/notify";
-import { lastUser, rememberUser, scopedKey, seenUsers } from "../shared/userScope";
+import { scopedKey, seenUsers } from "../shared/userScope";
 import { onPing } from "../shared/workerPing";
-import { BACKOFF_MIN, HttpError, LOGGED_OUT_MIN, getJson, onForget, userId } from "./rbx";
+import { BACKOFF_MIN, HttpError, LOGGED_OUT_MIN, getJson, knownUser, onForget, rememberLogin, userId } from "./rbx";
 import { setPresenceHook, type PresenceHook } from "./playtime";
 
 const ALARM = "rx-notify";
@@ -169,7 +169,7 @@ async function notifyTick(deps: NotifyDeps): Promise<NotifyStatus> {
   if (meta.backoffUntil && now < meta.backoffUntil) return "backoff";
   const online = deps.online ?? (typeof navigator === "undefined" || navigator.onLine !== false);
   if (!online) return "offline";
-  const hint = await lastUser(chrome.storage.local); // who the last wake was for; the real id is looked up below
+  const hint = await knownUser(); // who the last wake was for, if that login is still the live one; the real id is looked up below
   const doTrades = trades && isDue(meta.lastTrades, now, TRADE_GAP);
   // an empty watch list needs no wake. With an unknown account that is found out after the id lookup (itemsStep returns early).
   const doItems = items && isDue(meta.lastItems, now, ITEM_GAP) && (!hint || cleanWatches(await getU<unknown>(K_ITEMS, hint, [])).length > 0);
@@ -179,7 +179,7 @@ async function notifyTick(deps: NotifyDeps): Promise<NotifyStatus> {
 
   try {
     const uid = await userId(f, now); // cached 10 minutes; a 401 here is the "logged out" pause below
-    await rememberUser(chrome.storage.local, uid);
+    await rememberLogin(uid);
     await migrateNotify(chrome.storage.local, uid, now);
     if (doTrades) await tradesStep(f, now, s, uid);
     if (doItems) await itemsStep(f, now, s, uid);
@@ -195,6 +195,7 @@ async function notifyTick(deps: NotifyDeps): Promise<NotifyStatus> {
     return err.status === 429 ? "ratelimited" : "error";
   }
   await set({ [K_META]: { ...claimed, backoffStep: 0, backoffUntil: 0, status: "ok", statusAt: now } });
+  if (!hint) await ensureNotifyAlarm(); // the account was unknown: now it is, so an empty watch list stops the alarm
   return "ok";
 }
 
@@ -219,7 +220,7 @@ export async function ensureNotifyAlarm(): Promise<void> {
   const s = await loadSettings();
   await dropStale(s);
   if (!chrome.alarms) return;
-  const hint = await lastUser(chrome.storage.local); // no network here; an unknown account polls once to find out
+  const hint = await knownUser(); // no network here; an unknown account (or another login since) polls once to find out
   const on = s["notify.trades"] === true || (s["notify.items"] === true && (!hint || cleanWatches(await getU<unknown>(K_ITEMS, hint, [])).length > 0));
   const has = await chrome.alarms.get(ALARM);
   if (on && !has) chrome.alarms.create(ALARM, { delayInMinutes: 1, periodInMinutes: 5 });

@@ -108,7 +108,9 @@ local.d["rx.accounts"] = { ...structuredClone(lockedStore), accounts: [] };
 const key = session.d["rx.accounts.key"]; delete session.d["rx.accounts.key"];
 r = await ask(FRAME, "addAnother"); assert.equal(r.code, "locked"); assert.ok(live, "still signed in while locked");
 session.d["rx.accounts.key"] = key;
+local.d["rx.us.last"] = 5; // playtime/notifications last saw this account
 r = await ask(FRAME, "addAnother"); assert.equal(r.ok, true, r.error);
+assert.equal("rx.us.last" in local.d, false, "signing out for another account drops the last-account hint (fails without forgetUserId in addAnother)");
 assert.equal(live, null); assert.equal(local.d["rx.accounts"].accounts[0].userId, 5, "the account that was signed in is saved");
 assert.deepEqual(moved, [[3, "https://www.roblox.com/login"]]);
 live = structuredClone(jar);

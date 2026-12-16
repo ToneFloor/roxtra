@@ -412,4 +412,24 @@ for (const k of Object.keys(local.d)) if (k.startsWith("rx.nt.")) assert.ok(!k.s
   assert.deepEqual(local.d["rx.nt.lastSeen@42"], { "12": at(1) }, "with notifications off nothing is written or read");
 }
 
+// Account switch with NO cookie event (review bug): account A (42) has items and friends on but watches nothing, so both alarms are off.
+// The browser now holds B's login (signed in on roblox.com, or "Add another"), and B adds a watch: the alarms must come on.
+// Fails if the alarm gates trust rx.us.last alone: it still says A, A's lists are empty, so B's alarms would stay off for good.
+{
+  reset(); let jar = "login-A"; globalThis.chrome.cookies = { get: async () => (jar ? { value: jar } : null) };
+  const ping = (keys) => { for (const f of onMsg) f({ type: "rx-changed", keys }, { id: "x" }); };
+  const settle = () => new Promise((r) => setTimeout(r, 10));
+  await settings({ "notify.items": true, "notify.friends": true });
+  behave = asUser(42); await ntick(at(0)); await globalThis.__rxPlaytime.ensureAlarm(); await settle();
+  assert.equal(local.d["rx.us.last"], 42); assert.equal(alarms.size, 0, "A: nothing watched, no alarms");
+  jar = "login-B"; // the switch: no event reaches the worker
+  local.d["rx.nt.items@7"] = [W(1)]; ping(["rx.nt.items"]); await settle();
+  assert.ok(alarms.has("rx-notify"), "B watches an item: the item alarm is on");
+  local.d["roxtra.friends.pins@7"] = [10]; ping(["roxtra.friends.pins"]); await settle();
+  assert.ok(alarms.has("rx-playtime"), "B pins a friend: the presence alarm is on");
+  behave = asUser(7, catalogApi); await ntick(at(30)); await settle();
+  assert.equal(local.d["rx.us.last"], 7, "the next poll learns B"); assert.ok(catCalls().length > 0, "and checks B's watched item");
+  delete globalThis.chrome.cookies;
+}
+
 console.log("notify-bg.test.mjs: all assertions passed");
