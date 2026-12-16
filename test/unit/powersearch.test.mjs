@@ -193,9 +193,9 @@ t("recently viewed + bookmarks read the real storage shapes", () => {
   assert.equal(P.matchViewed(recent, "")[1].sub, "Off sale");
   assert.deepEqual(P.matchViewed("garbage", "x"), []);
   const bm = { version: 1, categories: [], bookmarks: { 10: { universeId: 10, rootPlaceId: 99, name: "Brookhaven RP", categoryIds: [], addedAt: 5 }, 11: { universeId: 11, rootPlaceId: 0, name: "bad", addedAt: 1 } } };
-  const b = P.matchBookmarks(bm, "brook");
+  const b = P.matchBookmarks(undefined, bm, "brook");
   assert.deepEqual([b.length, b[0].id, b[0].href, b[0].thumb.id], [1, 99, "/games/99/Brookhaven-RP", 10]);
-  assert.deepEqual(P.matchBookmarks(undefined, "x"), []);
+  assert.deepEqual(P.matchBookmarks(undefined, undefined, "x"), []);
 });
 t("storage keys match the features that write them", () => {
   assert.equal(P.RECENT_ITEMS_KEY, "roxtra.recentItems");

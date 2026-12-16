@@ -4,7 +4,8 @@ import { h, injectStyle, closeAnimated } from "./dom";
 import { icon } from "./icons";
 import { rbx } from "./api";
 import * as D from "./discover";
-import { readMine, writeMine } from "./userData";
+import { readMine, writeMine, removeMine } from "./userData";
+import { normalizeBookmarks } from "./gameextras";
 
 export const CSS = `
 .rx-dc-btn{font:600 13px var(--rx-font);color:var(--rx-text);background:var(--rx-surface-2);border:1px solid var(--rx-line-strong);border-radius:999px;padding:5px 12px;cursor:pointer;text-decoration:none!important;display:inline-flex;align-items:center;gap:6px;line-height:1.2}
@@ -62,8 +63,23 @@ async function mutate<S>(base: string, fn: (cur: unknown) => S): Promise<S> {
   if (!(await writeMine(base, next))) throw new Error("Log in to Roblox to save this.");
   return next;
 }
-export const loadPlaylists = async () => D.normalizePlaylists(await readKey(D.PLAYLISTS_KEY));
-export const playlistOp = (op: D.PlaylistOp) => mutate(D.PLAYLISTS_KEY, (cur) => D.applyPlaylistOp(cur, op));
+
+/** Moves the old Bookmark button's data into the built-in Bookmarks playlist, once per page, before anything reads or changes playlists.
+ *  Order matters: write the playlists (with their marker), read them back, and only when every old bookmark is there remove the old key.
+ *  Any failure leaves the old key in place and the next page tries again. Logged out: nothing happens. */
+let migrating: Promise<void> | null = null;
+export function ensureBookmarksMigrated(): Promise<void> {
+  return (migrating ??= (async () => {
+    const [pl, old] = await Promise.all([readMine(D.PLAYLISTS_KEY), readMine(D.BOOKMARKS_KEY)]);
+    const r = D.migrateBookmarks(pl, old);
+    if (!r.changed || !(await writeMine(D.PLAYLISTS_KEY, r.state))) return;
+    const back = D.normalizePlaylists(await readMine(D.PLAYLISTS_KEY));
+    const have = new Set(D.withBookmarksList(back).lists[0].items.map((i) => i.universeId));
+    if (back.bookmarksMigrated && Object.keys(normalizeBookmarks(old).bookmarks).every((id) => have.has(Number(id)))) await removeMine(D.BOOKMARKS_KEY);
+  })().catch(() => { migrating = null; }));
+}
+export const loadPlaylists = async () => { await ensureBookmarksMigrated(); return D.withBookmarksList(D.normalizePlaylists(await readKey(D.PLAYLISTS_KEY))); };
+export const playlistOp = async (op: D.PlaylistOp) => { await ensureBookmarksMigrated(); return mutate(D.PLAYLISTS_KEY, (cur) => D.applyPlaylistOp(cur, op)); };
 export const loadHidden = async () => D.normalizeHidden(await readKey(D.HIDDEN_KEY));
 export const hiddenOp = (op: D.HiddenOp) => mutate(D.HIDDEN_KEY, (cur) => D.applyHiddenOp(cur, op));
 
@@ -206,6 +222,7 @@ export async function openPlaylists(selectId?: string) {
     if (!f) return;
     try {
       const text = await f.text();
+      await ensureBookmarksMigrated();
       const r = D.importPlaylists(await readKey(D.PLAYLISTS_KEY), text);
       if (!(await writeMine(D.PLAYLISTS_KEY, r.state))) throw new Error("Log in to Roblox to save this.");
       st = r.state;
@@ -232,7 +249,7 @@ export async function openPlaylists(selectId?: string) {
     if (list) {
       const rename = h("button", { class: "rx-dc-btn", type: "button", onclick: () => { const n = prompt("Rename playlist", list.name); if (n != null) void run({ type: "rename", id: list.id, name: n }); } }, "Rename");
       const del = h("button", { class: "rx-dc-btn danger", type: "button", onclick: () => { if (confirm(`Delete the playlist "${list.name}" (${list.items.length} experiences)? This cannot be undone.`)) void run({ type: "delete", id: list.id }); } }, "Delete playlist");
-      parts.push(h("div", { class: "rx-dc-row", style: { marginTop: "0" } }, h("strong", { style: { flex: "1", alignSelf: "center" } }, list.name), rename, del));
+      parts.push(h("div", { class: "rx-dc-row", style: { marginTop: "0" } }, h("strong", { style: { flex: "1", alignSelf: "center" } }, list.name), ...(list.id === D.BOOKMARKS_LIST_ID ? [] : [rename, del])));
       if (!list.items.length) parts.push(h("div", { class: "rx-dc-msg" }, "Empty. Use the + on a Charts card or the Add to playlist button on a game page."));
       const imgs = new Map<number, HTMLImageElement>();
       list.items.forEach((it, i) => {

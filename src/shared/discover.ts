@@ -4,9 +4,9 @@
 // Parts: card parsing + like ratio, chart card sort/filter,
 // local playlists (with JSON import/export), the local "hide" list, virtual events + the .ics builder, event reminders.
 // Roblox shapes were checked live (logged out) on 2026-12-15: games.roblox.com/v1/games/votes and apis.roblox.com/virtual-events/v1/universes/{id}/virtual-events.
-import { positiveId } from "./gameextras";
+import { BOOKMARKS_KEY, DEFAULT_CATEGORY_ID, normalizeBookmarks, positiveId } from "./gameextras";
 
-export { positiveId };
+export { BOOKMARKS_KEY, positiveId };
 export const HIDDEN_KEY = "roxtra.hiddenGames";
 export const PLAYLISTS_KEY = "roxtra.playlists";
 /** Event reminders: written here by the event panel, read by whatever raises the notification. Shape: ReminderState. */
@@ -133,8 +133,15 @@ export const hiddenIds = (v: unknown): Set<number> => new Set(Object.keys(normal
 // ── Playlists (local) ────────────────────────────────────────────────────────
 export type PlaylistItem = { universeId: number; rootPlaceId: number; name: string; note: string; addedAt: number };
 export type Playlist = { id: string; name: string; createdAt: number; items: PlaylistItem[] };
-export type PlaylistState = { version: 1; lists: Playlist[] };
+/** `bookmarksMigrated` is written in the same save as the migrated lists (see migrateBookmarks): the marker and the data can never disagree. */
+export type PlaylistState = { version: 1; lists: Playlist[]; bookmarksMigrated?: true };
 export const MAX_LISTS = 50, MAX_ITEMS = 200, MAX_NAME = 60, MAX_NOTE = 300;
+/** The built-in "Bookmarks" playlist (the old Bookmark button, merged in). It cannot be renamed or deleted, is not counted in MAX_LISTS,
+ *  and holds up to MAX_BOOKMARKS games because the old bookmark list had no cap and nothing may be dropped by the move. */
+export const BOOKMARKS_LIST_ID = "bookmarks";
+export const BOOKMARKS_LIST_NAME = "Bookmarks";
+export const MAX_BOOKMARKS = 2000;
+const itemCap = (id: string) => (id === BOOKMARKS_LIST_ID ? MAX_BOOKMARKS : MAX_ITEMS);
 export type PlaylistOp =
   | { type: "create"; name: string; id?: string }
   | { type: "rename"; id: string; name: string }
@@ -156,20 +163,24 @@ function normalizeItem(e: unknown): PlaylistItem | null {
 /** Anything stored (or nothing) -> valid state: bad items dropped, duplicate item ids and list ids collapsed, caps enforced. */
 export function normalizePlaylists(v?: unknown): PlaylistState {
   const out: PlaylistState = { version: 1, lists: [] };
+  if (isObj(v) && v.bookmarksMigrated === true) out.bookmarksMigrated = true;
   const raw = isObj(v) && Array.isArray(v.lists) ? v.lists : Array.isArray(v) ? v : [];
   const ids = new Set<string>();
+  let counted = 0; // lists other than the built-in one
   for (const l of raw) {
-    if (!isObj(l) || out.lists.length >= MAX_LISTS) continue;
+    if (!isObj(l)) continue;
     const name = str(l.name, MAX_NAME);
     if (!name) continue;
     let id = str(l.id, 80);
     if (!id || ids.has(id)) id = newId();
+    if (id !== BOOKMARKS_LIST_ID && counted >= MAX_LISTS) continue;
+    if (id !== BOOKMARKS_LIST_ID) counted++;
     ids.add(id);
     const seen = new Set<number>();
     const items: PlaylistItem[] = [];
     for (const e of Array.isArray(l.items) ? l.items : []) {
       const it = normalizeItem(e);
-      if (!it || seen.has(it.universeId) || items.length >= MAX_ITEMS) continue;
+      if (!it || seen.has(it.universeId) || items.length >= itemCap(id)) continue;
       seen.add(it.universeId);
       items.push(it);
     }
@@ -182,10 +193,11 @@ export function normalizePlaylists(v?: unknown): PlaylistState {
 export function applyPlaylistOp(value: unknown, op: PlaylistOp, now = Date.now()): PlaylistState {
   const s = normalizePlaylists(value);
   if (!op || typeof op !== "object") throw new Error("Invalid playlist operation");
+  if ((op as { id?: unknown }).id === BOOKMARKS_LIST_ID) withBookmarksList(s, now); // the built-in list exists from the first time it is used
   if (op.type === "create") {
     const name = str(op.name, MAX_NAME);
     if (!name) throw new Error("Give the playlist a name");
-    if (s.lists.length >= MAX_LISTS) throw new Error(`At most ${MAX_LISTS} playlists`);
+    if (s.lists.filter((l) => l.id !== BOOKMARKS_LIST_ID).length >= MAX_LISTS) throw new Error(`At most ${MAX_LISTS} playlists`);
     if (s.lists.some((l) => l.name.toLowerCase() === name.toLowerCase())) throw new Error("A playlist with that name exists");
     const id = op.id && !s.lists.some((l) => l.id === op.id) ? op.id : newId();
     s.lists.push({ id, name, createdAt: now, items: [] });
@@ -195,18 +207,21 @@ export function applyPlaylistOp(value: unknown, op: PlaylistOp, now = Date.now()
   if (!list) throw new Error("That playlist no longer exists");
   switch (op.type) {
     case "rename": {
+      if (list.id === BOOKMARKS_LIST_ID) throw new Error("The Bookmarks playlist cannot be renamed");
       const name = str(op.name, MAX_NAME);
       if (!name) throw new Error("Give the playlist a name");
       if (s.lists.some((l) => l !== list && l.name.toLowerCase() === name.toLowerCase())) throw new Error("A playlist with that name exists");
       list.name = name;
       return s;
     }
-    case "delete": s.lists = s.lists.filter((l) => l !== list); return s;
+    case "delete":
+      if (list.id === BOOKMARKS_LIST_ID) throw new Error("The Bookmarks playlist cannot be deleted");
+      s.lists = s.lists.filter((l) => l !== list); return s;
     case "add": {
       const universeId = positiveId(op.item?.universeId), rootPlaceId = positiveId(op.item?.rootPlaceId);
       if (!universeId || !rootPlaceId) throw new Error("Invalid experience");
       if (list.items.some((i) => i.universeId === universeId)) return s;
-      if (list.items.length >= MAX_ITEMS) throw new Error(`At most ${MAX_ITEMS} experiences per playlist`);
+      if (list.items.length >= itemCap(list.id)) throw new Error(`At most ${itemCap(list.id)} experiences per playlist`);
       list.items.push({ universeId, rootPlaceId, name: str(op.item.name, 120), note: "", addedAt: now });
       return s;
     }
@@ -229,6 +244,61 @@ export function applyPlaylistOp(value: unknown, op: PlaylistOp, now = Date.now()
   }
 }
 
+/** The state with the built-in Bookmarks list present and first. A user list already called "Bookmarks" becomes the built-in one (its items stay). Mutates and returns `s`. */
+export function withBookmarksList(s: PlaylistState, now = 0): PlaylistState {
+  let i = s.lists.findIndex((l) => l.id === BOOKMARKS_LIST_ID);
+  if (i < 0) i = s.lists.findIndex((l) => l.name.toLowerCase() === BOOKMARKS_LIST_NAME.toLowerCase());
+  if (i < 0) { s.lists.unshift({ id: BOOKMARKS_LIST_ID, name: BOOKMARKS_LIST_NAME, createdAt: now, items: [] }); return s; }
+  const [l] = s.lists.splice(i, 1);
+  l.id = BOOKMARKS_LIST_ID; l.name = BOOKMARKS_LIST_NAME;
+  s.lists.unshift(l);
+  return s;
+}
+
+/**
+ * The one-time move of the old Bookmark button's data (key roxtra.gameBookmarks, `legacy`) into the playlists (`playlists`).
+ * Every bookmarked game goes into the built-in "Bookmarks" list, oldest first so the order is kept. A game already in the list
+ * stays once (its note wins). Each old category that holds games becomes a playlist of the same name, so nothing the old
+ * categories said is lost. `changed` is true when the result must be written; the marker `bookmarksMigrated` is part of that
+ * same write, so a second run is a no-op and a game removed from Bookmarks later never comes back from the old key.
+ * Pure. Readers that must not write (Power Search, Surprise me) use bookmarkItems(), which runs this in memory.
+ */
+export function migrateBookmarks(playlists: unknown, legacy: unknown, now = Date.now()): { state: PlaylistState; changed: boolean } {
+  const s = normalizePlaylists(playlists);
+  const done = s.bookmarksMigrated === true;
+  withBookmarksList(s, now);
+  if (done) return { state: s, changed: false };
+  const old = normalizeBookmarks(legacy);
+  const entries = Object.values(old.bookmarks).sort((a, b) => a.addedAt - b.addedAt || a.universeId - b.universeId);
+  const put = (list: Playlist, b: { universeId: number; rootPlaceId: number; name: string; addedAt: number }) => {
+    if (list.items.some((i) => i.universeId === b.universeId) || list.items.length >= itemCap(list.id)) return;
+    list.items.push({ universeId: b.universeId, rootPlaceId: b.rootPlaceId, name: b.name, note: "", addedAt: b.addedAt });
+  };
+  const main = s.lists[0];
+  for (const b of entries) put(main, b);
+  for (const c of old.categories) {
+    if (c.id === DEFAULT_CATEGORY_ID) continue;
+    const name = str(c.name, MAX_NAME);
+    const members = entries.filter((b) => b.categoryIds.includes(c.id));
+    if (!name || !members.length) continue;
+    let list = s.lists.find((l) => l.name.toLowerCase() === name.toLowerCase());
+    if (!list) {
+      if (s.lists.filter((l) => l.id !== BOOKMARKS_LIST_ID).length >= MAX_LISTS) continue;
+      list = { id: newId(), name, createdAt: now, items: [] };
+      s.lists.push(list);
+    }
+    for (const b of members) put(list, b);
+  }
+  s.bookmarksMigrated = true;
+  return { state: s, changed: true };
+}
+
+/** The games in the built-in Bookmarks list, newest first, for readers that only look (Power Search, Surprise me). Includes the old key's games until the move has been written. */
+export function bookmarkItems(playlists: unknown, legacy: unknown): PlaylistItem[] {
+  const main = migrateBookmarks(playlists, legacy).state.lists[0];
+  return [...main.items].sort((a, b) => b.addedAt - a.addedAt || a.universeId - b.universeId);
+}
+
 export const playlistsWith = (state: PlaylistState, universeId: number): Playlist[] => state.lists.filter((l) => l.items.some((i) => i.universeId === universeId));
 
 export function exportPlaylists(state: PlaylistState, now = Date.now()): string {
@@ -248,13 +318,13 @@ export function importPlaylists(current: unknown, text: string): { state: Playli
   for (const inc of incoming.lists) {
     let target = state.lists.find((l) => l.id === inc.id) ?? state.lists.find((l) => l.name.toLowerCase() === inc.name.toLowerCase());
     if (!target) {
-      if (state.lists.length >= MAX_LISTS) continue;
+      if (state.lists.filter((l) => l.id !== BOOKMARKS_LIST_ID).length >= MAX_LISTS) continue;
       target = { id: state.lists.some((l) => l.id === inc.id) ? newId() : inc.id, name: inc.name, createdAt: inc.createdAt, items: [] };
       state.lists.push(target);
       addedLists++;
     }
     for (const it of inc.items) {
-      if (target.items.length >= MAX_ITEMS) break;
+      if (target.items.length >= itemCap(target.id)) break;
       if (target.items.some((i) => i.universeId === it.universeId)) continue;
       target.items.push(it);
       addedItems++;

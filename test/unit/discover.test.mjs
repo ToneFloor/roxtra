@@ -221,3 +221,68 @@ assert.equal(m.parsePercent(" 7 %"), 7);
 assert.equal(m.parsePercent("12.3K"), null);
 assert.equal(m.parsePercent(""), null);
 console.log("discover.test (sdui ids): ok");
+
+// ── old bookmarks -> built-in "Bookmarks" playlist (DATA MOVE: a game lost or doubled here is the break these tests catch) ──
+{
+  const legacyGame = (u, extra = {}) => ({ universeId: u, rootPlaceId: u * 10, name: `G${u}`, categoryIds: ["uncategorized"], addedAt: u, ...extra });
+  const bigMap = {};
+  for (let u = 1; u <= 250; u++) bigMap[u] = legacyGame(u); // more than the 200 a normal playlist holds: none may be dropped
+  bigMap[3] = legacyGame(3, { categoryIds: ["c1"] });
+  bigMap[4] = legacyGame(4, { categoryIds: ["c1", "c2"] });
+  const legacy = { version: 1, categories: [{ id: "uncategorized", name: "Uncategorized" }, { id: "c1", name: "Obby" }, { id: "c2", name: "Empty-ish" }, { id: "c3", name: "Nobody" }], bookmarks: bigMap };
+  const mine = { version: 1, lists: [{ id: "x", name: "Obby", createdAt: 1, items: [{ universeId: 3, rootPlaceId: 30, name: "G3", note: "my note", addedAt: 1 }, { universeId: 999, rootPlaceId: 1, name: "other", note: "", addedAt: 1 }] }] };
+
+  const r = m.migrateBookmarks(mine, legacy, 5000);
+  const main = r.state.lists[0];
+  assert.equal(main.id, "bookmarks"); assert.equal(main.name, "Bookmarks");
+  assert.equal(r.changed, true); assert.equal(r.state.bookmarksMigrated, true);
+  const ids = main.items.map((i) => i.universeId);
+  assert.equal(ids.length, 250, "every old bookmark is in Bookmarks (250 > the 200 cap of a normal playlist)");
+  assert.equal(new Set(ids).size, 250, "and none twice");
+  assert.deepEqual(ids.slice(0, 3), [1, 2, 3], "oldest first, so the saved order is kept");
+  assert.equal(main.items.find((i) => i.universeId === 7).name, "G7");
+  const obby = r.state.lists.find((l) => l.name === "Obby");
+  assert.equal(r.state.lists.filter((l) => l.name === "Obby").length, 1, "a category with the name of an existing playlist joins it, no second playlist");
+  assert.deepEqual(obby.items.map((i) => i.universeId).sort((a, b) => a - b), [3, 4, 999], "the existing playlist keeps its game, gains the category's, and game 3 is not doubled");
+  assert.equal(obby.items.find((i) => i.universeId === 3).note, "my note", "an existing entry and its note win");
+  assert.equal(r.state.lists.find((l) => l.name === "Empty-ish").items.length, 1, "a category becomes a playlist");
+  assert.ok(!r.state.lists.some((l) => l.name === "Nobody" || l.name === "Uncategorized"), "no playlist for an empty or the default category");
+
+  // run again (a second tab, a retry after a failed read-back): same data, no write needed
+  const again = m.migrateBookmarks(r.state, legacy, 9000);
+  assert.equal(again.changed, false);
+  assert.deepEqual(again.state, r.state);
+  // the stored copy survives a trip through JSON and normalisation (what chrome.storage does)
+  const stored = JSON.parse(JSON.stringify(r.state));
+  assert.equal(m.normalizePlaylists(stored).lists[0].items.length, 250);
+  assert.equal(m.normalizePlaylists(stored).bookmarksMigrated, true);
+  // a game removed from Bookmarks after the move must not come back from the old key (it is still passed in by a reader that has not seen the removal yet)
+  const ids = (pl, old) => new Set(m.bookmarkItems(pl, old).map((i) => i.universeId));
+  const removed = m.applyPlaylistOp(stored, { type: "remove", id: "bookmarks", universeId: 7 });
+  assert.ok(!ids(removed, legacy).has(7), "removed stays removed");
+  assert.equal(ids(removed, legacy).size, 249);
+  // and before the move is written, readers (Power Search, Surprise me) already see old + new once each
+  assert.equal(ids(mine, legacy).size, 250);
+  assert.deepEqual(m.bookmarkItems(undefined, legacy).slice(0, 2).map((i) => i.universeId), [250, 249], "newest first for Power Search");
+
+  // nothing saved at all: the built-in list is there, empty, and the marker is set
+  const none = m.migrateBookmarks(undefined, undefined, 1);
+  assert.deepEqual([none.state.lists.map((l) => l.id), none.state.lists[0].items.length, none.changed], [["bookmarks"], 0, true]);
+  // logged-out/garbage input never throws
+  assert.doesNotThrow(() => m.migrateBookmarks("junk", 42));
+  // a user list already named "Bookmarks" is adopted (its games stay), not duplicated
+  const adopted = m.migrateBookmarks({ lists: [{ id: "u1", name: "bookmarks", items: [{ universeId: 5, rootPlaceId: 50 }] }] }, { bookmarks: { 6: legacyGame(6) } });
+  assert.deepEqual([adopted.state.lists.length, adopted.state.lists[0].id, adopted.state.lists[0].items.map((i) => i.universeId).sort()], [1, "bookmarks", [5, 6]]);
+
+  // the built-in list: first use creates it, it cannot be renamed or deleted, and it does not use up the 50-list limit
+  const first = m.applyPlaylistOp(undefined, { type: "add", id: "bookmarks", item: { universeId: 9, rootPlaceId: 90, name: "Nine" } }, 3);
+  assert.deepEqual([first.lists[0].id, first.lists[0].items.length], ["bookmarks", 1]);
+  assert.throws(() => m.applyPlaylistOp(first, { type: "delete", id: "bookmarks" }), /cannot be deleted/);
+  assert.throws(() => m.applyPlaylistOp(first, { type: "rename", id: "bookmarks", name: "Mine" }), /cannot be renamed/);
+  let full = first;
+  for (let i = 0; i < 50; i++) full = m.applyPlaylistOp(full, { type: "create", name: `L${i}` });
+  assert.equal(full.lists.length, 51, "50 own lists plus the built-in one");
+  assert.equal(m.normalizePlaylists(full).lists.length, 51, "normalising keeps all of them");
+  assert.throws(() => m.applyPlaylistOp(full, { type: "create", name: "one more" }), /At most 50/);
+  assert.equal(m.exportPlaylists(first).includes('"bookmarks"'), true);
+}

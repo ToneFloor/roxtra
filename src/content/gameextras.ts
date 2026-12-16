@@ -1,4 +1,4 @@
-// Game-page extras on /games/*: Subplaces tab, local bookmarks, badge sort / earned date / ownership,
+// Game-page extras on /games/*: Subplaces tab, the Playlist button, badge sort / earned date / ownership,
 // bot detector chip, friends who played. Everything is lazy: nothing is fetched until its UI is used or on screen.
 // Adapted from RoValra (GPL-3.0) content/features/games/tab/Subplaces.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Adapted from RoValra (GPL-3.0) content/features/games/gameBookmarks.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
@@ -14,7 +14,7 @@ import { rbx, getServers } from "../shared/api";
 import { viewerId } from "../shared/session";
 import { myKey, readMine, writeMine } from "../shared/userData";
 import * as G from "../shared/gameextras";
-import { ensureStyle, openAddToPlaylist, popAt } from "../shared/discoverUi";
+import { ensureStyle, openAddToPlaylist } from "../shared/discoverUi";
 
 const CSS = `
 #rx-gx{display:flex;flex-direction:column;align-items:flex-start;gap:2px;margin:4px 0 0}
@@ -26,27 +26,18 @@ button.rx-gx-line,a.rx-gx-line{cursor:pointer}button.rx-gx-line:hover,a.rx-gx-li
 #rx-gx-favs{display:contents}.favorite-follow-vote-share:has(#rx-gx-favs>button){row-gap:8px}.favorite-follow-vote-share:has(#rx-gx-favs>button)>.voting-panel{flex-basis:100%}
 .rx-gx-fav{display:flex;flex-direction:column;align-items:center;padding:0;background:none;border:0;color:inherit;font:400 12px var(--rx-font);cursor:pointer}
 .rx-gx-fav svg{width:28px;height:28px;margin:0 0 4px;stroke-width:1.6;color:var(--rx-text-muted)}
-#rx-gx-bm{min-width:66px}
 .rx-gx-fav:hover svg{color:var(--rx-emph)}.rx-gx-fav.on svg{color:var(--rx-emph)}
 .rx-gx-fav:focus-visible{outline:2px solid var(--rx-emph);outline-offset:2px;border-radius:var(--rx-r1)}
-.rx-gx-pop{position:fixed;z-index:100001;width:300px;max-width:92vw;padding:12px;border-radius:var(--rx-r3);background:var(--rx-surface-1);color:var(--rx-text);border:1px solid var(--rx-line-strong);box-shadow:var(--rx-shadow-2);transform-origin:0 0;animation:rx-pop-in var(--rx-dur-2) var(--rx-ease) both}
-.rx-gx-pop h4,.rx-gx-modal h3{margin:0 0 8px;font-size:16px;font-weight:700;color:var(--rx-text-strong)}
-.rx-gx-pop label{display:flex;gap:8px;align-items:center;padding:3px 0;font-size:13px;cursor:pointer}
-.rx-gx-pop label span{flex:1}
-.rx-gx-pop .rx-x,.rx-gx-modal .rx-x{background:none;border:0;color:inherit;opacity:.6;cursor:pointer;font-size:16px;padding:0 4px}
-.rx-gx-pop .rx-x:hover{opacity:1;color:var(--rx-neg)}
-.rx-gx-pop .rx-row2{display:flex;gap:6px;margin-top:8px}
-.rx-gx-pop input[type=text],.rx-gx-sub input[type=search]{flex:1;min-width:0;font:13px var(--rx-font);padding:5px 8px;border-radius:var(--rx-r2);border:1px solid var(--rx-line-strong);background:var(--rx-surface-2);color:inherit}
+.rx-gx-sub input[type=search]{flex:1;min-width:0;font:13px var(--rx-font);padding:5px 8px;border-radius:var(--rx-r2);border:1px solid var(--rx-line-strong);background:var(--rx-surface-2);color:inherit}
 .rx-gx-act{font:600 13px var(--rx-font);color:inherit;background:var(--rx-surface-2);border:1px solid var(--rx-line-strong);border-radius:var(--rx-r2);padding:5px 12px;cursor:pointer}
 .rx-gx-act.primary{background:var(--rx-primary);border-color:transparent;color:var(--rx-on-primary)}
 .rx-gx-act.danger{color:var(--rx-neg)}
 .rx-gx-act:disabled{opacity:.5;cursor:default}
 .rx-gx-bg{position:fixed;inset:0;z-index:100000;background:var(--rx-scrim);display:flex;align-items:center;justify-content:center;animation:rx-fade-in var(--rx-dur-2) var(--rx-ease) both}
 .rx-gx-modal{width:min(600px,calc(100% - 24px));max-height:82vh;overflow:auto;border-radius:var(--rx-r3);padding:16px;background:var(--rx-surface-1);color:var(--rx-text);box-shadow:var(--rx-shadow-2);animation:rx-pop-in var(--rx-dur-3) var(--rx-ease) both}
+.rx-gx-modal h3{margin:0 0 8px;font-size:16px;font-weight:700;color:var(--rx-text-strong)}
+.rx-gx-modal .rx-x{background:none;border:0;color:inherit;opacity:.6;cursor:pointer;font-size:16px;padding:0 4px}
 .rx-gx-modal .rx-top{display:flex;align-items:center;gap:8px}.rx-gx-modal .rx-top h3{flex:1;margin:0}
-.rx-gx-cats{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
-.rx-gx-cats button{font:600 12px var(--rx-font);color:inherit;background:var(--rx-surface-2);border:1px solid var(--rx-line-strong);border-radius:999px;padding:3px 10px;cursor:pointer}
-.rx-gx-cats button.on{background:var(--rx-primary);color:var(--rx-on-primary);border-color:transparent}
 .rx-gx-li{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--rx-line)}
 .rx-gx-li img,.rx-gx-li .ph{width:48px;height:48px;border-radius:var(--rx-r2);object-fit:cover;background:var(--rx-surface-3);flex:none}
 .rx-gx-li .tx{flex:1;min-width:0}.rx-gx-li .tx a{font-weight:700;color:var(--rx-text-strong);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -267,125 +258,16 @@ function subplaceNotice(strip: HTMLElement, ctx: Ctx) {
     title: "This page is a subplace (not the main place) of the experience." }, "Subplace of this experience · Open the main place"));
 }
 
-// ── 2. Bookmarks (local only: chrome.storage.local, no sync, no background) ─────
-let bm = G.normalizeBookmarks();
-const bmListeners = new Set<() => void>();
-// Per Roblox account: the real key is roxtra.gameBookmarks@<user id> (userData.ts); logged out reads nothing and saves nothing.
-async function bmLoad() {
-  bm = G.normalizeBookmarks(await readMine(G.BOOKMARKS_KEY));
-}
-async function bmApply(op: G.BookmarkOp) {
-  const next = G.applyBookmarkOp(await readMine(G.BOOKMARKS_KEY), op);
-  if (!(await writeMine(G.BOOKMARKS_KEY, next))) throw new Error("not signed in");
-  bm = next;
-  bmListeners.forEach((f) => f());
-}
-
-async function setupBookmarks(favs: HTMLElement, ctx: Ctx, listLink: boolean) {
-  const myKeyNow = await myKey(G.BOOKMARKS_KEY);
-  if (!myKeyNow) return; // logged out: bookmarks belong to an account, so there is nothing to show
-  await bmLoad();
-  const saveBtn = favBtn("rx-gx-bm");
-  saveBtn.setAttribute("aria-haspopup", "dialog");
-  saveBtn.setAttribute("aria-expanded", "false");
-  const isSaved = () => !!bm.bookmarks[ctx.universeId];
-  const refresh = () => {
-    saveBtn.replaceChildren(icon(isSaved() ? "bookmark-filled" : "bookmark", 28), h("span", null, isSaved() ? "Bookmarked" : "Bookmark"));
-    saveBtn.classList.toggle("on", isSaved());
-    saveBtn.setAttribute("aria-pressed", String(isSaved()));
-  };
-  bmListeners.add(refresh); refresh();
-  chrome.storage.onChanged.addListener((c, area) => {
-    if (area === "local" && c[myKeyNow]) { bm = G.normalizeBookmarks(c[myKeyNow].newValue); bmListeners.forEach((f) => f()); }
-  });
-
-  let closePop: (() => void) | null = null;
-
-  function openPicker() {
-    const selected = new Set(bm.bookmarks[ctx.universeId]?.categoryIds ?? [G.DEFAULT_CATEGORY_ID]);
-    const err = h("div", { class: "rx-gx-msg", role: "alert", style: { padding: "4px 0", color: "var(--rx-neg)" } });
-    const cats = h("div");
-    const newName = h("input", { type: "text", maxlength: "60", placeholder: "New category", "aria-label": "New category name" });
-    const drawCats = () => cats.replaceChildren(...bm.categories.map((c) => {
-      const cb = h("input", { type: "checkbox", checked: selected.has(c.id), onchange: () => (cb.checked ? selected.add(c.id) : selected.delete(c.id)) });
-      const kids: (Node | string)[] = [cb, h("span", null, c.id === G.DEFAULT_CATEGORY_ID ? "Uncategorized" : c.name)];
-      if (c.id !== G.DEFAULT_CATEGORY_ID) kids.push(h("button", { class: "rx-x", type: "button", title: `Delete category "${c.name}"`, "aria-label": `Delete category ${c.name}`, onclick: async (e: Event) => {
-        e.preventDefault();
-        if (!confirm(`Delete the category "${c.name}"? Games in it move to Uncategorized (they are not removed).`)) return;
-        try { await bmApply({ type: "deleteCategory", categoryId: c.id }); selected.delete(c.id); drawCats(); } catch { err.textContent = "Couldn't delete the category."; }
-      } }, icon("close", 14)));
-      return h("label", null, ...kids);
-    }));
-    const base = { universeId: ctx.universeId, rootPlaceId: ctx.rootPlaceId, name: ctx.name };
-    const run = async (op: G.BookmarkOp, close = true) => { try { await bmApply(op); if (close) closePop?.(); else drawCats(); } catch { err.textContent = "Couldn't save the bookmark."; } };
-    drawCats();
-    const addCat = h("button", { class: "rx-gx-act", type: "button", onclick: () => {
-      const name = newName.value.trim();
-      if (!name) return;
-      run({ type: "save", ...base, categoryIds: [...selected], newCategory: name }, false).then(() => {
-        const made = bm.categories.find((c) => c.name.toLowerCase() === name.toLowerCase());
-        if (made) selected.add(made.id);
-        newName.value = ""; drawCats();
-      });
-    } }, "Add");
-    const pop = h("div", { class: "rx-gx-pop", role: "dialog", "aria-label": "Bookmark this game" },
-      h("h4", null, "Bookmark this game"), cats, h("div", { class: "rx-row2" }, newName, addCat), err,
-      h("div", { class: "rx-row2" },
-        h("button", { class: "rx-gx-act primary", onclick: () => void run({ type: "save", ...base, categoryIds: [...selected] }) }, "Save"),
-        isSaved() ? h("button", { class: "rx-gx-act danger", onclick: () => void run({ type: "remove", universeId: ctx.universeId }) }, "Remove") : null,
-        h("button", { class: "rx-gx-act", onclick: () => closePop?.() }, "Cancel"),
-        listLink ? h("button", { class: "rx-gx-act", onclick: () => { closePop?.(); openBookmarkList(ctx); } }, "All bookmarks") : null));
-    closePop = popAt(saveBtn, pop, { onClose: () => { closePop = null; saveBtn.setAttribute("aria-expanded", "false"); } });
-    saveBtn.setAttribute("aria-expanded", "true");
-    pop.querySelector<HTMLElement>("button.primary")?.focus();
-  }
-  saveBtn.addEventListener("click", () => (closePop ? closePop() : openPicker()));
-  addToStrip(favs, 10, saveBtn);
-}
-
-// ── 2b. Playlists (the list itself lives in discoverUi, shared with Charts) ────
-async function setupPlaylist(favs: HTMLElement, ctx: Ctx, withBookmarks: boolean) {
+// ── 2. Playlists (the list itself lives in discoverUi, shared with Charts). "Bookmarks" is its built-in first playlist. ────
+async function setupPlaylist(favs: HTMLElement, ctx: Ctx) {
   if (!(await myKey(G.BOOKMARKS_KEY))) return; // logged out: playlists belong to an account
   const btn = favBtn("rx-gx-pl");
   btn.setAttribute("aria-haspopup", "dialog");
   btn.setAttribute("aria-expanded", "false");
   btn.append(icon("list-plus", 28), h("span", null, "Playlist"));
   const game = { universeId: ctx.universeId, rootPlaceId: ctx.rootPlaceId, name: ctx.name };
-  // the bookmarks list opens from here (or from the bookmark popover when playlists are off)
-  btn.addEventListener("click", () => void openAddToPlaylist(btn, game, undefined, withBookmarks ? [{ label: "All bookmarks", run: () => openBookmarkList(ctx) }] : []));
+  btn.addEventListener("click", () => void openAddToPlaylist(btn, game));
   addToStrip(favs, 20, btn);
-}
-
-function openBookmarkList(ctx: Ctx) {
-  let cat: string | null = null;
-  const body = h("div");
-  const names = new Map<number, string>();
-  const icons = new Map<number, string>();
-  const draw = () => {
-    const items = G.listBookmarks(bm, cat);
-    const chips = h("div", { class: "rx-gx-cats" }, [{ id: null as string | null, name: "All" }, ...bm.categories].map((c) =>
-      h("button", { class: c.id === cat ? "on" : "", onclick: () => { cat = c.id; draw(); } }, c.id === G.DEFAULT_CATEGORY_ID ? "Uncategorized" : c.name)));
-    const rows = items.map((b) => {
-      const label = (b.name || names.get(b.universeId) || `Game ${b.universeId}`);
-      const cn = b.categoryIds.map((id) => bm.categories.find((c) => c.id === id)?.name).filter((n) => n && n !== "Uncategorized").join(", ");
-      return h("div", { class: "rx-gx-li", "data-universe": b.universeId },
-        img(icons.get(b.universeId)),
-        h("div", { class: "tx" }, h("a", { href: `https://www.roblox.com/games/${b.rootPlaceId}` }, label),
-          h("small", null, [b.universeId === ctx.universeId ? "This game" : "", cn, b.addedAt ? `Saved ${fmtDate(new Date(b.addedAt).toISOString())}` : ""].filter(Boolean).join(" · "))),
-        h("button", { class: "rx-gx-act danger", onclick: async () => { await bmApply({ type: "remove", universeId: b.universeId }).catch(() => {}); draw(); } }, "Remove"));
-    });
-    body.replaceChildren(chips, ...(rows.length ? rows : [h("div", { class: "rx-gx-msg" }, Object.keys(bm.bookmarks).length ? "Nothing in this category." : "No bookmarks yet. Use “Bookmark” on a game page.")]));
-  };
-  draw();
-  openModal("Bookmarked games", body);
-  // fill in icons (and names saved before names were stored) with one request each, only for what is listed
-  const ids = Object.keys(bm.bookmarks).map(Number).slice(0, 100);
-  if (!ids.length) return;
-  void thumbMap(`https://thumbnails.roblox.com/v1/games/icons?universeIds=${ids.join(",")}&size=150x150&format=Webp&isCircular=false`).then((m) => { m.forEach((v, k) => icons.set(k, v)); draw(); });
-  if (ids.some((id) => !bm.bookmarks[id].name)) {
-    void rbx<{ data?: { id: number; name: string }[] }>(`https://games.roblox.com/v1/games?universeIds=${ids.join(",")}`, { ttl: 300_000 })
-      .then((r) => { for (const g of r.data ?? []) names.set(g.id, g.name); draw(); }).catch(() => {});
-  }
 }
 
 // ── 3. Badges: sort, earned date, ownership ───────────────────────────────────
@@ -607,7 +489,7 @@ function setupFriendsPlayed(strip: HTMLElement, ctx: Ctx) {
 // ── boot ──────────────────────────────────────────────────────────────────────
 loadSettings().then(async (s) => {
   if (!placeId) return;
-  const any = ["games.subplaces", "games.bookmarks", "games.badgeSort", "games.badgeDate", "games.badgeOwnership", "games.botDetector", "games.friendsPlayed", "discover.playlists"].some((k) => s[k]);
+  const any = ["games.subplaces", "games.badgeSort", "games.badgeDate", "games.badgeOwnership", "games.botDetector", "games.friendsPlayed", "discover.playlists"].some((k) => s[k]);
   if (!any) return;
   injectStyle("roxtra-gameextras", CSS);
   const meta = await waitFor("#game-detail-meta-data", 20000);
@@ -617,10 +499,10 @@ loadSettings().then(async (s) => {
 
   if (s["games.subplaces"]) void setupSubplaces(ctx);
   if (s["games.badgeSort"] || s["games.badgeDate"] || s["games.badgeOwnership"]) void setupBadges(s, ctx);
-  if (s["games.bookmarks"] || s["discover.playlists"]) void getFavs().then((favs) => {
+  if (s["discover.playlists"]) void getFavs().then((favs) => {
     if (!favs) return;
-    if (s["games.bookmarks"]) void setupBookmarks(favs, ctx, !s["discover.playlists"]);
-    if (s["discover.playlists"]) { ensureStyle(); void setupPlaylist(favs, ctx, !!s["games.bookmarks"]); }
+    ensureStyle();
+    void setupPlaylist(favs, ctx);
   });
   if (s["games.subplaces"] || s["games.botDetector"] || s["games.friendsPlayed"]) {
     const strip = await getStrip();

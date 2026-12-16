@@ -3,7 +3,7 @@
 // and nothing per-user is written: reads give undefined, writes return false.
 // The one-time migration of the old unscoped keys runs lazily, once per family per page, before the first read or write.
 import { viewerId } from "./session";
-import { scopedKey, readScoped, writeScoped, type Area } from "./userScope";
+import { scopedKey, readScoped, writeScoped, removeScoped, type Area } from "./userScope";
 import { groupOf, migrateGroup, type Group } from "./userStores";
 
 const migrations = new Map<string, Promise<unknown>>();
@@ -45,4 +45,9 @@ export async function writeMine(base: string, value: unknown): Promise<boolean> 
   const g = groupOf(base);
   if (g) await ensureMigrated(g, uid);
   return writeScoped(area(), uid, { [base]: value });
+}
+
+/** Removes the signed-in account's value of `base`. False (and nothing removed) when logged out. */
+export async function removeMine(base: string): Promise<boolean> {
+  return removeScoped(area(), await me(), [base]);
 }

@@ -10,10 +10,11 @@
 //   my experiences (~)   GET apis.roblox.com/universes/v1/search?CreatorType=User|Group&CreatorTargetId=&Search=   logged in only (401 logged out)
 //   Creator Docs (/)     POST apis.roblox.com/creator-resources-search-api/v1/search/docsite   public, CORS for www.roblox.com (checked 2026-12-15)
 //   DevForum (?)         GET devforum.roblox.com/search.json?q=   public; read through the background worker (shared/devforum.ts)
-import { BOOKMARKS_KEY, listBookmarks, normalizeBookmarks } from "./gameextras";
+import { BOOKMARKS_KEY } from "./gameextras";
+import { PLAYLISTS_KEY, bookmarkItems } from "./discover";
 import { sanitizeRecent, type Recent } from "./itemextras";
 
-export { BOOKMARKS_KEY };
+export { BOOKMARKS_KEY, PLAYLISTS_KEY };
 /** Where "Recently viewed items" are kept (written by src/content/itemextras.ts; the unit test checks both stay equal). Read-only here. */
 export const RECENT_ITEMS_KEY = "roxtra.recentItems";
 export const HISTORY_KEY = "roxtra.searchHistory";
@@ -435,8 +436,9 @@ export function matchViewed(raw: unknown, query: string): Result[] {
   });
 }
 
-export function matchBookmarks(raw: unknown, query: string): Result[] {
-  const list = listBookmarks(normalizeBookmarks(raw), null);
+/** `playlists` = the stored roxtra.playlists, `legacy` = the old roxtra.gameBookmarks (still read until the move into the Bookmarks playlist has been written). */
+export function matchBookmarks(playlists: unknown, legacy: unknown, query: string): Result[] {
+  const list = bookmarkItems(playlists, legacy);
   return list.flatMap((b, i) => {
     const name = b.name || `Experience ${b.rootPlaceId}`;
     const s = query.trim() ? matchScore(query, name, true) : 40 - i / 100;

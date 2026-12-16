@@ -10,7 +10,7 @@ import { rbx } from "../shared/api";
 import { metaViewerId } from "../shared/session";
 import { readScoped, writeScoped, type Area } from "../shared/userScope";
 import { ensureMigrated } from "../shared/userData";
-import { G_BOOKMARKS, G_SEARCH } from "../shared/userStores";
+import { G_BOOKMARKS, G_DISCOVER, G_SEARCH } from "../shared/userStores";
 import * as P from "../shared/powersearch";
 import { DEVFORUM_MSG } from "../shared/devforum";
 
@@ -94,7 +94,7 @@ const pool = new Map<P.Source, P.Result[]>();
 const srcState = new Map<P.Source, "wait" | "load" | "done" | "error">();
 let limitedNote = false;
 let loginNote = false;   // "~" while logged out
-let local = { bookmarks: undefined as unknown, viewed: undefined as unknown, history: [] as P.HistoryEntry[] };
+let local = { bookmarks: undefined as unknown, legacyBookmarks: undefined as unknown, viewed: undefined as unknown, history: [] as P.HistoryEntry[] };
 
 const SOURCES: P.Source[] = ["exact", "users", "games", "items", "groups", "mygames", "docs", "devforum"];
 const caches = Object.fromEntries(SOURCES.map((s) => [s, new P.TtlCache<P.Result[]>(5 * 60_000, 60)])) as Record<P.Source, P.TtlCache<P.Result[]>>;
@@ -247,10 +247,11 @@ async function loadLocal() {
   try {
     const uid = viewerId();
     if (uid === null) return;
-    await ensureMigrated(G_BOOKMARKS, uid); await ensureMigrated(G_SEARCH, uid);
-    const mine = (await readScoped(chrome.storage.local as unknown as Area, uid, [P.BOOKMARKS_KEY, P.HISTORY_KEY])) ?? {};
+    await ensureMigrated(G_BOOKMARKS, uid); await ensureMigrated(G_DISCOVER, uid); await ensureMigrated(G_SEARCH, uid);
+    const mine = (await readScoped(chrome.storage.local as unknown as Area, uid, [P.BOOKMARKS_KEY, P.PLAYLISTS_KEY, P.HISTORY_KEY])) ?? {};
     const recent = (await chrome.storage.local.get(P.RECENT_ITEMS_KEY))[P.RECENT_ITEMS_KEY] as Record<string, unknown> | undefined;
-    local.bookmarks = mine[P.BOOKMARKS_KEY];
+    local.bookmarks = mine[P.PLAYLISTS_KEY];
+    local.legacyBookmarks = mine[P.BOOKMARKS_KEY];
     local.viewed = recent?.[String(uid)];
     local.history = P.sanitizeHistory(mine[P.HISTORY_KEY]);
   } catch { /* storage unavailable: network results still work */ }
@@ -270,7 +271,7 @@ function compose(): P.Result[] {
   const t = parsed.text;
   if (cfg.local) {
     if (parsed.local.pages) out.push(...P.matchPages(t, viewerId(), parsed.prefix === ">" && !t));
-    if (parsed.local.bookmarks) out.push(...P.matchBookmarks(local.bookmarks, t));
+    if (parsed.local.bookmarks) out.push(...P.matchBookmarks(local.bookmarks, local.legacyBookmarks, t));
     if (parsed.local.viewed) out.push(...P.matchViewed(local.viewed, t));
   }
   if (cfg.history && parsed.local.history) out.push(...P.historyResults(local.history, t));
