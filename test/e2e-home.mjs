@@ -59,7 +59,7 @@ ${ADD}${FR.map(tileHtml).join("")}</div></div></div></div></div>
 <div class="reco-section"><h2 class="section-title">Recommended</h2><div class="cont-scroller" id="reco-row">${RECO.map((g, i) => sduiTile(g, i)).join("")}</div></div>
 </div></div></div><script>document.addEventListener('click',e=>{const b=e.target.closest('#friend-tile-button');if(b){b.dataset.clicks=String(+(b.dataset.clicks||0)+1)}})</script></body></html>`;
 
-let friendsCalls = 0, presenceCalls = 0, settingsGet = 0, devCalls = 0, placeCalls = 0, landingCalls = 0, univCalls = 0, contIconCalls = 0; const placeIds = []; let univIds = [], contIcons = [], rootOnly = false, landingBad = false; const posts = []; let unexpected = [];
+let friendsCalls = 0, presenceCalls = 0, settingsGet = 0, placeCalls = 0, landingCalls = 0, univCalls = 0, contIconCalls = 0; const placeIds = []; let univIds = [], contIcons = [], rootOnly = false, landingBad = false; const posts = []; let unexpected = [];
 let online = "AllUsers", joinNow = "Friends", failPost = false;
 const optsOf = (vals) => vals.map((v) => ({ option: { optionValue: v } }));
 const json = (route, body, status = 200) => route.fulfill({ status, headers: cors, body: JSON.stringify(body) });
@@ -84,10 +84,6 @@ try {
     if (failPost) return json(r, {}, 400);
     if (b.whoCanJoinMeInExperiences) joinNow = b.whoCanJoinMeInExperiences; if (b.whoCanSeeMyOnlineStatus) online = b.whoCanSeeMyOnlineStatus; json(r, {});
   });
-  await api(/games\.roblox\.com\/v2\/users\/10\/games/, (r) => { devCalls++; json(r, { data: [
-    { id: 7001, name: "Space Tycoon", rootPlace: { id: 8001 }, placeVisits: 1_250_000, updated: iso(2 * DAY) },
-    { id: 7002, name: "Obby <i>Madness</i>", rootPlace: { id: 8002 }, placeVisits: 3400, updated: iso(30 * DAY) },
-    { id: 7003, name: "Old Test", rootPlace: { id: 8003 }, placeVisits: 12, updated: iso(500 * DAY) }], nextPageCursor: null }); });
   await api(/thumbnails\.roblox\.com\/v1\/games\/icons/, (r) => {
     const ids = new URL(r.request().url()).searchParams.get("universeIds").split(",").map(Number);
     if (ids.some((i) => i < 7000 || i > 7003)) { contIconCalls++; contIcons = ids; } // the Continue row's icon batch
@@ -136,10 +132,10 @@ try {
 
   // ── defaults + laziness ──
   check("default OFF: no privacy panel", (await page.locator("#rx-home [data-rx=privacy]").count()) === 0);
-  check("default ON: develop (collapsed), playtime strip present", (await page.locator("#rx-home [data-rx=develop]").count()) === 1 && (await page.locator("#rx-home [data-rx=playtime]").count()) === 1);
+  check("default ON: playtime strip present, no develop section", (await page.locator("#rx-home [data-rx=develop]").count()) === 0 && (await page.locator("#rx-home [data-rx=playtime]").count()) === 1);
   await page.waitForTimeout(700);
   check("friends row below the fold: no friends/presence request yet", friendsCalls === 0 && presenceCalls === 0, `friends=${friendsCalls} presence=${presenceCalls}`);
-  check("no privacy or develop request before a click", settingsGet === 0 && devCalls === 0);
+  check("no privacy request before a click", settingsGet === 0);
   check("tiles untouched before data (no labels yet)", (await page.locator(".rx-home-meta").count()) === 0);
   await page.evaluate(() => document.querySelector(".react-friends-carousel-container").scrollIntoView());
   await page.waitForSelector(".rx-home-meta", { timeout: 8000 });
@@ -265,16 +261,6 @@ try {
   await page.waitForFunction(() => document.querySelectorAll("#cont-row [data-rx-cont]").length === 3, null, { timeout: 5000 });
   check("on again: same result, no new requests (cached)", landingCalls === 1 && univCalls === 1 && JSON.stringify(await contOrder()) === JSON.stringify(["Gamma", "Obby Lab", "Test Place", "Alpha", "Sevens <b>x</b>"]), `landing=${landingCalls} univ=${univCalls}`);
 
-  // ── Games you develop (collapsed by default, loads on open) ──
-  check("develop collapsed and empty", await page.evaluate(() => document.querySelector("[data-rx=develop] > div:last-child").hidden) && devCalls === 0);
-  await page.click("[data-rx=develop] button");
-  await page.waitForSelector("[data-rx=develop] .rx-hm-dev a", { timeout: 6000 });
-  const dev = await page.$$eval("[data-rx=develop] .rx-hm-dev a", (as) => as.map((a) => [a.getAttribute("href"), a.querySelector(".rx-t").textContent, a.querySelector(".rx-v").textContent, !!a.querySelector("img")]));
-  check("3 games newest first with visits, links to /games/<place>", JSON.stringify(dev.map((x) => x.slice(0, 3))) === JSON.stringify([["/games/8001", "Space Tycoon", "1.2M visits"], ["/games/8002", "Obby <i>Madness</i>", "3.4K visits"], ["/games/8003", "Old Test", "12 visits"]]), JSON.stringify(dev));
-  check("icons where Roblox has them, placeholder where pending; one request", dev[0][3] && dev[1][3] && !dev[2][3] && devCalls === 1);
-  await page.click("[data-rx=develop] button"); await page.click("[data-rx=develop] button");
-  check("reopening does not re-request", devCalls === 1);
-
   // ── Quick privacy: OFF by default; ON = mock only, click + confirm ──
   await setSettings({ "home.privacy": true });
   await page.waitForSelector("[data-rx=privacy]", { timeout: 5000 });
@@ -358,7 +344,7 @@ try {
   await setSettings({ "home.continuePrivate": true });
 
   // ── switching everything off removes all of it ──
-  await setSettings({ "home.usernames": false, "home.status": false, "home.pins": false, "home.privacy": false, "home.develop": false, "home.playtime": false, "home.continueAccurate": false, "home.continuePrivate": false });
+  await setSettings({ "home.usernames": false, "home.status": false, "home.pins": false, "home.privacy": false, "home.playtime": false, "home.continueAccurate": false, "home.continuePrivate": false });
   await page.waitForFunction(() => !document.getElementById("rx-home"), null, { timeout: 5000 });
   check("all off: panel, labels, pin buttons, classes gone", (await page.locator(".rx-home-meta,.rx-pin,.rx-home-tile,.rx-rows-2,.rx-rows-wrap").count()) === 0 && (await page.evaluate(() => [...document.querySelectorAll("[style]")].every((e) => !e.style.order))));
 

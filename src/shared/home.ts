@@ -234,27 +234,6 @@ export function playtimeSummary(days: DayMap, today: string, topN = 3): Playtime
   };
 }
 
-// ── Games you develop ────────────────────────────────────────────────────────
-export type DevGame = { universeId: number; placeId: number; name: string; visits: number; updated: string };
-/** `games.roblox.com/v2/users/{id}/games` rows -> clean list (newest update first; bad rows and duplicate ids dropped). */
-export function normalizeDevGames(rows: unknown): DevGame[] {
-  const seen = new Set<number>(), out: DevGame[] = [];
-  for (const r of Array.isArray(rows) ? rows : []) {
-    const universeId = posInt(r?.id);
-    const name = str(r?.name).trim();
-    if (!universeId || !name || seen.has(universeId)) continue;
-    seen.add(universeId);
-    out.push({ universeId, placeId: posInt(r?.rootPlace?.id), name, visits: Math.max(0, Number(r?.placeVisits) || 0), updated: str(r?.updated) });
-  }
-  return out.sort((a, b) => (Date.parse(b.updated) || 0) - (Date.parse(a.updated) || 0) || a.universeId - b.universeId);
-}
-export function compact(n: number): string {
-  if (n < 1000) return String(Math.floor(n));
-  const units: [number, string][] = [[1e9, "B"], [1e6, "M"], [1e3, "K"]];
-  for (const [u, s] of units) if (n >= u) { const v = Math.floor((n / u) * 10) / 10; return `${v % 1 === 0 ? v.toFixed(0) : v.toFixed(1)}${s}`; }
-  return String(n);
-}
-
 // ── Accurate Continue + private games in Continue ────────────────────────────
 // "Accurate" (RoGold "Accurate Continue") means: Roblox's own "RecentlyVisited" sort, read from
 // GET apis.roblox.com/search-landing-page-api/v1?sessionId=<uuid> (sorts[].sortId === "RecentlyVisited", games[]), is the order

@@ -124,22 +124,6 @@ assert.equal(m.playtimeSummary({ "2026-12-15": {} }, "2026-12-15"), null);
 assert.equal(m.playtimeSummary({ "2020-01-01": { 1: 50 } }, "2026-12-15"), null, "data older than the window -> hidden");
 assert.equal(m.playtimeSummary(days, "2026-12-15", 1).top.length, 1);
 
-// ── developer games ──
-const dev = m.normalizeDevGames([
-  { id: 1, name: " Old ", rootPlace: { id: 11 }, placeVisits: 1500, updated: "2024-01-01T00:00:00Z" },
-  { id: 2, name: "New", rootPlace: { id: 22 }, placeVisits: 2_500_000, updated: "2026-06-01T00:00:00Z" },
-  { id: 2, name: "Dupe", rootPlace: { id: 22 }, updated: "2026-07-01T00:00:00Z" },
-  { id: 0, name: "Bad id" }, { id: 3, name: "" }, null, "x",
-]);
-assert.deepEqual(dev.map((d) => d.name), ["New", "Old"], "newest update first, duplicates and bad rows dropped");
-assert.equal(dev[1].placeId, 11);
-assert.deepEqual(m.normalizeDevGames("nope"), []);
-assert.equal(m.compact(999), "999");
-assert.equal(m.compact(1500), "1.5K");
-assert.equal(m.compact(1000), "1K");
-assert.equal(m.compact(2_500_000), "2.5M");
-assert.equal(m.compact(999_999), "999.9K", "never rounds up to 1000K");
-assert.equal(m.compact(3_000_000_000), "3B");
 assert.deepEqual(m.chunk([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]]);
 
 { // ── J10/J11 (own scope: short names) ──

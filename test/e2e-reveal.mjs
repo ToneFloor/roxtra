@@ -192,12 +192,12 @@ try {
   homeBanned = true;
 
   // ── only the reveal is on (every other Home feature off): it still works and leaves the row alone ──
-  await setSettings({ "home.usernames": false, "home.status": false, "home.pins": false, "home.privacy": false, "home.develop": false, "home.playtime": false, "home.continueAccurate": false, "home.continuePrivate": false });
+  await setSettings({ "home.usernames": false, "home.status": false, "home.pins": false, "home.privacy": false, "home.playtime": false, "home.continueAccurate": false, "home.continuePrivate": false });
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => document.querySelectorAll(".rx-rv-meta").length === 3, null, { timeout: 10000 });
   const decor = await page.$$eval(".rx-home-tile,.rx-pin,.rx-home-meta,#rx-home", (e) => e.map((n) => n.className || n.id));
   check("reveal alone: names revealed, but no Home decoration (no tile classes, pin buttons, panel)", decor.length === 0 && (await tileSnap(6)).label === "QA Dn", JSON.stringify(decor.slice(0, 5)));
-  await setSettings({ "home.usernames": true, "home.status": true, "home.pins": true, "home.develop": true, "home.playtime": true });
+  await setSettings({ "home.usernames": true, "home.status": true, "home.pins": true, "home.playtime": true });
 
   // ════════ 6. Native Friends page (generic markup, UNVERIFIED) ════════
   await sw.evaluate(async () => { const k = "roxtra.reveal.img@10"; await chrome.storage.local.remove(k); });

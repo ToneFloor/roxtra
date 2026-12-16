@@ -1,6 +1,6 @@
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-deferred/chunk-153.js:296-345 (subplace presence name) + chunk-244.js:7070-7100 and src/main-1.js:195217-195384 (Accurate Continue / Private Games in Continue)
 // Home page upgrades on /home (logged in). Friends row: @usernames, status text, layout, pins;
-// quick privacy buttons (STATE-CHANGING, default OFF, click + confirm); "Games you develop"; a local playtime strip.
+// quick privacy buttons (STATE-CHANGING, default OFF, click + confirm); a local playtime strip; section order (CSS only).
 // Adapted from RoValra (GPL-3.0) content/features/home/friendsCarouselRedesign.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Adapted from RoValra (GPL-3.0) content/features/sitewide/{friendUsernames,pinnedFriends}.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Adapted from RoValra (GPL-3.0) content/features/navigation/privacyToggles/{joinStatus,onlineStatus}.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
@@ -8,8 +8,8 @@
 // Efficiency: nothing is requested before the friends row scrolls into view (one friends list + presence batches of 100,
 // once; the Refresh button is the only way to ask again; subplace names add ONE batched place lookup, and only when a friend is
 // in a subplace), the Continue row is only touched once it scrolls into view (one recently-visited request, one private-game
-// lookup, one icon batch, each only when needed), privacy settings load on the first button click, developer games
-// load when the section is opened, and the playtime strip reads local storage only. One small MutationObserver watches the
+// lookup, one icon batch, each only when needed), privacy settings load on the first button click,
+// and the playtime strip reads local storage only. One small MutationObserver watches the
 // friends row itself (never the page) so tiles Roblox redraws get their labels back.
 import { h, injectStyle, waitFor, closeAnimated } from "../shared/dom";
 import { icon } from "../shared/icons";
@@ -18,7 +18,7 @@ import { loadSettings, watchSettings, type Settings } from "../shared/settingsCo
 import { getFriends, rbx } from "../shared/api";
 import { viewerId } from "../shared/session";
 import {
-  chunk, compact, lastPlayedDays, mergeContinue, normalizeDevGames, normalizePins, parsePlaceNames, parsePrivacy,
+  chunk, lastPlayedDays, mergeContinue, normalizePins, parsePlaceNames, parsePrivacy,
   parsePrivateUniverses, parseRecentlyVisited, pinOrder, planPrivacy, PlaceNames, playtimeSummary, presenceMap, privacyLabel,
   privateCandidates, sameContinue, selectable, settingTitle, statusLine, subNamesByUser, subplaceIds, tileIds, togglePinned, userIdFromHref,
   type CGame, type Change, type FriendRef, type Presence, type PrivacyKey, type PrivacySetting,
@@ -82,12 +82,6 @@ const CSS = `
 #${HOST_ID} .rx-hm-note.rx-bad{color:var(--rx-neg)}
 #${HOST_ID} .rx-hm-pt{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center}
 #${HOST_ID} .rx-hm-pt b{color:var(--rx-text-strong)}
-#${HOST_ID} .rx-hm-dev{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin-top:10px}
-#${HOST_ID} .rx-hm-dev a{display:block;text-decoration:none;color:inherit;border-radius:var(--rx-r2);overflow:hidden;background:var(--rx-surface-2)}
-#${HOST_ID} .rx-hm-dev img,#${HOST_ID} .rx-hm-dev .rx-hm-ph{width:100%;aspect-ratio:1;object-fit:cover;display:block;background:var(--rx-surface-3)}
-#${HOST_ID} .rx-hm-dev span{display:block;padding:4px 8px}
-#${HOST_ID} .rx-hm-dev .rx-t{font-weight:600;color:var(--rx-text-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#${HOST_ID} .rx-hm-dev .rx-v{font-size:12px;color:var(--rx-text-muted);padding-top:0}
 .rx-home-tile{position:relative}
 .rx-home-meta{margin-top:2px;max-width:92px;text-align:center;line-height:1.25;font-size:12px}
 .rx-home-meta>div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -480,45 +474,6 @@ function buildPrivacy(): HTMLElement {
   return h("section", { class: "rx-hm-card", "data-rx": "privacy" }, sectionHead("Quick privacy", "Quick privacy", [bar]), panel);
 }
 
-// ── games you develop ────────────────────────────────────────────────────────
-function buildDevelop(): HTMLElement {
-  const body = h("div");
-  const toggle = h("button", { type: "button", class: "rx-hm-btn", "aria-expanded": "false" }, "Show");
-  let state: "closed" | "loading" | "done" = "closed";
-  let open = false;
-  const co = h("div", { class: "rx-co" }, h("div", { class: "rx-co-in" }, body)); // slides open/shut (theme.ts)
-  const el = h("section", { class: "rx-hm-card", "data-rx": "develop" }, sectionHead("Games you develop", "Games you develop", [toggle]), co);
-  toggle.addEventListener("click", async () => {
-    open = !open;
-    toggle.textContent = open ? "Hide" : "Show";
-    toggle.setAttribute("aria-expanded", String(open));
-    co.hidden = !open;
-    if (!open || state !== "closed") return;
-    state = "loading";
-    body.replaceChildren(h("div", { class: "rx-hm-note rx-hm-muted" }, "Loading..."));
-    try {
-      const uid = await userId();
-      if (!uid) throw new Error("no user");
-      const r = await rbx<{ data: unknown[] }>(`https://games.roblox.com/v2/users/${uid}/games?accessFilter=2&limit=50&sortOrder=Desc`, { ttl: 120_000 });
-      const games = normalizeDevGames(r.data);
-      if (!games.length) { body.replaceChildren(h("div", { class: "rx-hm-note rx-hm-muted" }, "No public experiences of yours were found.")); state = "done"; return; }
-      const icons = new Map<number, string>();
-      const ic = await rbx<{ data: { targetId: number; state: string; imageUrl: string | null }[] }>(
-        `https://thumbnails.roblox.com/v1/games/icons?universeIds=${games.map((g) => g.universeId).join(",")}&returnPolicy=PlaceHolder&size=150x150&format=Webp&isCircular=false`, { ttl: 300_000 }).catch(() => ({ data: [] }));
-      for (const d of ic.data) if (d.state === "Completed" && httpsOnly(d.imageUrl)) icons.set(d.targetId, d.imageUrl!);
-      body.replaceChildren(h("div", { class: "rx-hm-dev" }, games.map((g) => h("a", { href: g.placeId ? `/games/${g.placeId}` : "#", title: g.name },
-        icons.has(g.universeId) ? h("img", { src: icons.get(g.universeId), alt: "", loading: "lazy" }) : h("div", { class: "rx-hm-ph" }),
-        h("span", { class: "rx-t" }, g.name), h("span", { class: "rx-v" }, `${compact(g.visits)} visits`)))));
-      state = "done";
-    } catch {
-      body.replaceChildren(h("div", { class: "rx-hm-note rx-bad" }, "Could not load your experiences."));
-      state = "closed";
-    }
-  });
-  co.hidden = true; // collapsed by default
-  return el;
-}
-
 // ── playtime strip (local data) ──────────────────────────────────────────────
 async function buildPlaytime(): Promise<HTMLElement | null> {
   const uid = await userId();
@@ -556,7 +511,7 @@ async function mount(s: Settings) {
   if (!onHome()) return;
   const wantRow = s["home.usernames"] === true || s["home.status"] === true || s["home.pins"] === true || s["home.rows"] !== "1";
   const wantContinue = s["home.continueAccurate"] === true || s["home.continuePrivate"] === true;
-  const wantHost = s["home.privacy"] === true || s["home.develop"] === true || s["home.playtime"] === true;
+  const wantHost = s["home.privacy"] === true || s["home.playtime"] === true;
   const wantReveal = s["friends.revealBanned"] !== false; // banned friends' real names + pictures (shared/revealRun.ts)
   const wantFc = s["friends.categorize"] !== false;      // Best friend heart + Title on tiles (shared with the Friends page)
   if (!wantRow && !wantHost && !wantContinue && !wantReveal && !wantFc) return;
@@ -609,8 +564,7 @@ async function mount(s: Settings) {
     const section = carousel?.closest(".friend-carousel-container") ?? carousel;
     if (section) section.insertAdjacentElement("afterend", host); else (home.querySelector(".game-home-page-container") ?? home).prepend(host);
     if (s["home.privacy"] === true) host.append(buildPrivacy());
-    if (s["home.playtime"] === true) void buildPlaytime().then((el) => { if (el && my === gen && host) host.insertBefore(el, host.querySelector('[data-rx="develop"]')); }).catch(() => {});
-    if (s["home.develop"] === true) host.append(buildDevelop());
+    if (s["home.playtime"] === true) void buildPlaytime().then((el) => { if (el && my === gen && host) host.append(el); }).catch(() => {});
   }
 
   // data: once, when the friends row is in view
@@ -625,6 +579,7 @@ async function mount(s: Settings) {
 async function boot() {
   const s = await loadSettings();
   lastKey = keyOf(s);
+  applyOrder(s);
   await mount(s);
   if (!pinListener) {
     pinListener = true;
@@ -640,5 +595,19 @@ async function boot() {
   }
 }
 
+// Section order and the Event banner: CSS only, so Roblox's re-renders keep it. Roblox's sections are siblings under one wrapper
+// (the one that holds the friends row), which becomes a flex column; the sort rows are told apart by their header link.
+const ORDER_ID = "rx-home-order";
+const SEC = ">.game-sort-carousel-wrapper";
+const sortHas = (name: string) => `${SEC}:has([data-testid="section-header-title-subtitle-container"]:is([href*="/charts/v2/${name}"],[aria-label="${name}"]))`;
+function applyOrder(s: Settings) {
+  if (!onHome()) return;
+  const P = ".game-home-page-container :has(>.friend-carousel-container)";
+  injectStyle(ORDER_ID, [
+    s["home.order"] !== false && `${P}{display:flex;flex-direction:column}${P}>*{order:3}${P}>.friend-carousel-container,${P}>#${HOST_ID}{order:0}${P}${sortHas("Continue")}{order:1}${P}${sortHas("Favorites")}{order:2}`,
+    s["home.hideEvent"] !== false && `${P}>.sdui-feed-item-container:has([data-testid="hero-unit"]){display:none}`,
+  ].filter(Boolean).join("\n"));
+}
+
 void boot();
-watchSettings((s) => { const k = keyOf(s); if (k !== lastKey) { lastKey = k; void mount(s); } });
+watchSettings((s) => { applyOrder(s); const k = keyOf(s); if (k !== lastKey) { lastKey = k; void mount(s); } });
