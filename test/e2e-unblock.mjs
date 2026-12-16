@@ -63,7 +63,10 @@ try {
   await page.screenshot({ path: path.join(OUT, "unblock-1-list.png") });
 
   // 4. search + select 3 (one gets a 429 first, one always fails)
-  await page.fill("#rx-unblock input[type=text]", "amy");
+  // typed key by key, not filled: guards against the search box losing focus or the caret after each letter
+  await page.click("#rx-unblock input[type=text]"); await page.keyboard.type("ay"); await page.keyboard.press("ArrowLeft"); await page.keyboard.type("m");
+  const typed = await page.$eval("#rx-unblock input[type=text]", (e) => ({ v: e.value, caret: e.selectionStart, focus: document.activeElement === e }));
+  check("search keeps focus and caret while typing", typed.v === "amy" && typed.caret === 2 && typed.focus, JSON.stringify(typed));
   check("search narrows", (await page.locator("#rx-unblock .rx-sel").count()) === 1);
   await page.fill("#rx-unblock input[type=text]", "");
   for (const id of [901, 902, FAIL_ID]) await page.check(`#rx-unblock .rx-r[data-id="${id}"] .rx-sel`);

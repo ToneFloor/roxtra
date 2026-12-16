@@ -12,7 +12,7 @@ Object.defineProperty(globalThis, "sessionStorage", { configurable: true, value:
 let reply; const urls = [];
 globalThis.fetch = async (url, init) => { urls.push(String(url)); return reply(String(url), init); };
 const json = (v) => new Response(JSON.stringify(v));
-const within = (p, ms = 2000) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("never settled")), ms).unref())]);
+const within = (p, ms = 2000) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("never settled")), ms))]);
 const m = await load("src/shared/api.ts");
 
 // ── writes ── Fails if a broken answer to a write is reported as a success ({}) again.

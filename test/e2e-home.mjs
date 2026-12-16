@@ -235,6 +235,13 @@ try {
   check("back to one row removes our layout class", (await rowsOf()) === 1);
   check("settings changes caused no extra friends/presence/place requests (cached)", friendsCalls === 1 && presenceCalls === 1 && placeCalls === 1, `friends=${friendsCalls} presence=${presenceCalls} places=${placeCalls}`);
 
+  // the game name in a friend's status: only the middle button may open it (guards: a right-click navigating away)
+  const glink = page.locator(".friends-carousel-tile:has(a[href$='/users/101/profile']) .rx-hm-glink");
+  await glink.waitFor({ timeout: 5000 });
+  const homeUrl = page.url(), tabsBefore = ctx.pages().length;
+  await glink.click({ button: "right" }); await page.waitForTimeout(700);
+  check("right-click on a friend's game stays on Home", page.url() === homeUrl && ctx.pages().length === tabsBefore, page.url());
+
   // ── Continue row: accurate order + private games (mock of the logged-in SDUI markup) ──
   await page.evaluate(() => document.querySelectorAll("#cont-row .ci,#reco-row .ci").forEach((e, i) => { e.__orig = i + 1; })); // expandos are not copied by cloneNode: tells our own clones from Roblox's tiles
   const contOrder = (id = "cont-row") => page.$$eval(`#${id} .ci`, (cs) => cs.filter((c) => getComputedStyle(c).display !== "none").sort((a, b) => a.getBoundingClientRect().x - b.getBoundingClientRect().x).map((c) => c.querySelector(".text-title-medium").textContent));

@@ -37,7 +37,7 @@ async function build(): Promise<HTMLElement | null> {
   const today = dayKey(Date.now());
   const total = totalInWindow(days, today, 400, u);
   if (total <= 0) return null;
-  const chip = h("a", { id: CHIP, role: "button", title: `Last 7 days: ${formatDuration(totalInWindow(days, today, 7, u))}, last 30 days: ${formatDuration(totalInWindow(days, today, 30, u))}, tracked total: ${formatDuration(total)}. Click to open your Playtime page.`,
+  const chip = h("a", { id: CHIP, class: CHIP, role: "button", title: `Last 7 days: ${formatDuration(totalInWindow(days, today, 7, u))}, last 30 days: ${formatDuration(totalInWindow(days, today, 30, u))}, tracked total: ${formatDuration(total)}. Click to open your Playtime page.`,
     onclick: () => { void chrome.runtime.sendMessage({ type: "rx-open-playtime" }); } },
     h("i"), `Played ${formatHours(total)}`);
   return chip;

@@ -238,7 +238,7 @@ function buildMeta(id: number, ctx: Ctx, s: Settings): HTMLElement | null {
       // the tile is Roblox's <button>, so a real <a> would be invalid inside it: a link-like span that opens the game page (never joins)
       const go = (e: Event) => { e.preventDefault(); e.stopPropagation(); if ((e as MouseEvent).button === 1 || (e as MouseEvent).ctrlKey || (e as MouseEvent).metaKey) window.open(href, "_blank", "noopener"); else location.assign(href); };
       kids.push(h("div", { class: `rx-hm-status rx-s-${st.kind}`, title: `${st.text}: open the game page` },
-        h("span", { class: "rx-hm-glink", role: "link", "data-href": href, onclick: go, onauxclick: go, onmousedown: (e: Event) => e.stopPropagation(), onpointerdown: (e: Event) => e.stopPropagation() }, st.text)));
+        h("span", { class: "rx-hm-glink", role: "link", "data-href": href, onclick: go, onauxclick: (e: Event) => { if ((e as MouseEvent).button === 1) go(e); }, onmousedown: (e: Event) => e.stopPropagation(), onpointerdown: (e: Event) => e.stopPropagation() }, st.text)));
     } else if (st.text) kids.push(h("div", { class: `rx-hm-status rx-s-${st.kind}`, title: st.text }, st.text));
   }
   return kids.length ? h("div", { class: "rx-home-meta", "data-rx-uid": id }, ...kids) : null;

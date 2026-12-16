@@ -78,6 +78,8 @@ try {
   check("big award counts get separators", stats.some((s) => s.some(([t]) => /^\d{1,3}(,\d{3})+$/.test(t))), JSON.stringify(stats));
   await page.locator(".badge-row").first().screenshot({ path: path.join(OUT, "btr-badges.png") });
 
+  // a rate-limited "can I view this" check must not read as "private" (the cards below only load if it does not)
+  await page.route(/can-view-inventory/, (r) => r.fulfill({ status: 429, headers: { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true" }, contentType: "application/json", body: "{}" }));
   await page.goto("https://www.roblox.com/users/156/profile", { waitUntil: "domcontentloaded" });
   await page.waitForSelector("#rx-pinv", { timeout: 30000 });
   await page.locator("#rx-pinv").scrollIntoViewIfNeeded();

@@ -317,12 +317,12 @@ function openMemberCheck(gid: number) {
   }
 }
 function flagRow(m: FlaggedMember, img?: string): HTMLElement {
-  const color = m.score >= 85 ? "var(--rx-neg)" : m.score >= 60 ? "var(--rx-warn)" : "var(--rx-warn)";
+  const style = m.score >= 85 ? { background: "var(--rx-neg)" } : m.score >= 60 ? { background: "var(--rx-warn)" } : { background: "var(--rx-surface-3)", color: "var(--rx-text)" };
   const why = [m.nameCount > 1 ? `display name used by ${m.nameCount} members` : "", m.avatarGroup > 1 ? `avatar near-identical to ${m.avatarGroup - 1} other${m.avatarGroup > 2 ? "s" : ""}` : ""].filter(Boolean).join("; ");
   return h("div", { class: "rx-gx-row", "data-uid": m.user.userId },
     h("img", { src: img, alt: "" }),
     h("div", null, h("a", { href: `/users/${m.user.userId}/profile`, target: "_blank", rel: "noopener" }, m.user.displayName), h("div", { class: "rx-gx-sub" }, `@${m.user.username} · ${why}`)),
-    h("span", { class: "rx-gx-score", style: { background: color }, title: "Suspicion score, 0-100" }, `Score ${m.score}`));
+    h("span", { class: "rx-gx-score", style, title: "Suspicion score, 0-100" }, `Score ${m.score}`));
 }
 
 // ── Group page entry ────────────────────────────────────────────────────────────

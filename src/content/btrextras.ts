@@ -328,7 +328,7 @@ async function profileInventory(uid: number): Promise<void> {
     if (!es.some((e) => e.isIntersecting)) return;
     io.disconnect();
     const can = await rbx<{ canView?: boolean }>(`https://inventory.roblox.com/v1/users/${uid}/can-view-inventory`, { ttl: 300_000, retry429: false }).catch(() => null);
-    if (can?.canView !== true) { privateNow(); return; }
+    if (can?.canView === false) { privateNow(); return; } // a failed check is not "private": show() reports its own errors
     void show();
   }, { rootMargin: "200px 0px" });
   io.observe(sec);

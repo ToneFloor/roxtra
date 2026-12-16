@@ -55,7 +55,10 @@ try {
   check("only GET requests to roblox.com", nonGet.length === 0, nonGet.join("|"));
   await page.evaluate(() => document.querySelector("#rx-spend details:last-of-type").scrollIntoView());
   await page.screenshot({ path: path.join(OUT, "pending-1.png") });
-  // closing and reopening: a fresh run (cache dropped), still read-only
+  // closing and reopening a finished estimate keeps it (guards: it was thrown away and read again)
+  const doneReqs = reqs.length, sum = "#rx-spend summary:has-text('Pending Robux')";
+  await page.click(sum); await page.waitForTimeout(400); await page.click(sum); await page.waitForTimeout(800);
+  check("reopening shows the finished estimate with no new request", reqs.length === doneReqs && /R\$ 1,157/.test(await page.textContent("#rx-spend details:has(summary:has-text('Pending Robux'))")), `${doneReqs} -> ${reqs.length}`);
   check("no page errors", errs.length === 0, errs.join("|"));
 } catch (e) { console.log("FAIL exception:", e.message); results.push(false); }
 finally { await ctx.close(); }

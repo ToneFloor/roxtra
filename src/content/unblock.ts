@@ -100,7 +100,13 @@ function open(host: HTMLElement, pill: HTMLElement) {
     all.checked = shown.length > 0 && shown.every((p) => selected.has(p.id));
     all.addEventListener("change", () => { for (const p of shown) all.checked ? selected.add(p.id) : selected.delete(p.id); renderList(); });
     const search = h("input", { type: "text", placeholder: `Search ${list.length} blocked`, value: query, "aria-label": "Search blocked users",
-      oninput: () => { query = search.value; renderList(); search.focus(); search.setSelectionRange(search.value.length, search.value.length); } }) as HTMLInputElement;
+      oninput: () => {
+        query = search.value;
+        const caret = search.selectionStart;
+        renderList(); // builds a new input: focus that one, this one is gone
+        const now = body.querySelector<HTMLInputElement>('input[type="text"]');
+        now?.focus(); now?.setSelectionRange(caret, caret);
+      } }) as HTMLInputElement;
     body.replaceChildren(
       h("div", { class: "rx-bar" }, search, go),
       h("div", { class: "rx-bar" }, h("label", null, all, " Select all shown"), h("span", { class: "rx-note rx-count" }, `${list.length} blocked${loadedAll ? "" : " (list may be incomplete)"}`)),

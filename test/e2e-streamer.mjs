@@ -17,7 +17,7 @@ const avatar = "data:image/svg+xml;utf8," + encodeURIComponent(`<svg xmlns='http
 const HTML = `<!doctype html><html><head><title>mock</title><style>body{font:16px system-ui;margin:0;padding:12px;background:#fff;color:#111}
 section{border:1px solid #ccc;border-radius:8px;margin:8px 0;padding:8px}h4{margin:0 0 4px;font-size:12px;color:#666}.pills{display:flex;gap:6px}</style></head><body class="rbx-body light-theme">
 <div id="header"><span id="ctl-logo" class="ctl">Roblox (control: never hidden)</span>
-  <div id="navigation-robux-container"><span id="nav-robux-amount">R$ 12,345</span></div>
+  <div id="navigation-robux-container"><span id="nav-robux-amount">R$ 12,345</span></div><span id="nav-funds-balance">R$ 12,345</span>
   <div id="navigation-account-switcher-container"><span class="age-bracket-label-username">SecretUser123</span></div></div>
 <div id="left-navigation-container"><ul class="left-col-list"><li><a id="side-profile" href="https://www.roblox.com/users/123/profile"><img src="${avatar}" width="24"> SecretDisplayName</a></li>
   <li><a id="ctl-trade" class="ctl" href="/trades">Trade (control)</a></li></ul></div>
@@ -88,6 +88,7 @@ try {
   check("control elements untouched", ctl1.filter === ctl0 && ctl1.vis === "visible" && ctl1.pe !== "none" && (await state(page, "ctl-logo")).filter === "none");
   check("Roxtra panel buttons stay visible and clickable", await page.evaluate(() => { const c = getComputedStyle(document.getElementById("spend-pill")); return c.filter === "none" && c.visibility === "visible" && c.pointerEvents !== "none"; }));
   await page.screenshot({ path: path.join(OUT, "streamer-mock-streaming.png"), fullPage: true });
+  check("the second balance in the top bar is hidden too", await isHidden(page, "nav-funds-balance"));
   // hover never reveals
   const box = await (await page.$("#friend1")).boundingBox();
   await page.mouse.move(box.x + 20, box.y + 10); await page.waitForTimeout(150);

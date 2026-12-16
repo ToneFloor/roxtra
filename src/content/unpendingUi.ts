@@ -26,6 +26,7 @@ export function pendingSection(getUid: () => Promise<number>): HTMLElement {
       });
     } catch { res = { status: "failed" }; }
     if (ctl !== my || my.signal.aborted) return;
+    ctl = null; // finished: closing the section now keeps the result
     show(res);
   }
 

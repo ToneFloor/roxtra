@@ -164,6 +164,7 @@ try {
     await gp.screenshot({ path: path.join(OUT, "playtime-chip.png"), clip: { x: 0, y: 0, width: 1280, height: 500 } });
     const [np] = await Promise.all([ctx.waitForEvent("page"), chip.click()]);
     await np.waitForLoadState("domcontentloaded");
+    check("chip has the class that streamer mode blurs", (await gp.locator("#rx-playtime-chip.rx-playtime-chip").count()) === 1);
     check("clicking the chip opens the Playtime page", np.url().endsWith("/options/playtime.html"), np.url());
     await np.close();
     await sw.evaluate(async () => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...g["roxtra.settings"], "playtime.chip": false } }); });
