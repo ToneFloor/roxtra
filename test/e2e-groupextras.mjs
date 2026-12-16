@@ -136,7 +136,7 @@ try {
   check("pending row links to the community", (await page.getAttribute(".rx-gx-pend.groups-list-item", "href")) === "/communities/555/");
   check("pending needs one call", pendingCalls === 1, String(pendingCalls));
   check("pending section is the last thing in the list", await page.$$eval(".groups-list-items-container > *", els => els.slice(-2).every(e => e.classList.contains("rx-gx-pend"))));
-  check("folders OFF: no folder row, list not turned into a flex column, rows untouched", !(await page.$(".rx-gx-folder, .rx-gx-add, [data-rx-flex]")) && (await page.$$eval(".groups-list-item:not([data-rx-row])", e => e.every(x => !x.style.order && !x.draggable))));
+  check("folders OFF: no folder row, list not turned into a flex column, rows untouched", !(await page.$(".rx-gx-folder, .rx-gx-add, [data-rx-flex]")) && (await page.$$eval(".groups-list-item:not([data-rx-row])", e => e.every(x => !x.style.order && !x.hasAttribute("draggable") && !x.style.display))));
   check("Communities list still sits beside the header with the pending rows in it", !(await listOverlapsHeader(page)));
   await page.screenshot({ path: path.join(OUT, "groups-pending.png") });
   pendingRows = [];

@@ -490,7 +490,7 @@ async function listExtras(s: Settings) {
 
   // ── pending join requests: one call, drawn only when there is at least one ──
   if (wantPending) {
-    void rbx<unknown>("https://groups.roblox.com/v1/user/groups/pending", { ttl: 120_000 }).then(parsePending, () => []).then((p) => { pending = p; apply(); });
+    void rbx<unknown>("https://groups.roblox.com/v1/user/groups/pending", { ttl: 120_000, mirror: false }).then(parsePending, () => []).then((p) => { pending = p; apply(); });
   }
   const drawPending = (listEl: HTMLElement) => {
     listEl.querySelectorAll(".rx-gx-pend").forEach((n) => n.remove());
