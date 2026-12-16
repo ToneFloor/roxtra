@@ -10,7 +10,7 @@ import {
 export const errMsg = (e: unknown): string =>
   e instanceof ApiError ? errorText(e.body, e.status === 429 ? "Rate limited by Roblox, try again in a minute." : e.message) : e instanceof Error ? e.message : String(e);
 
-/** Send the steps in order; stop at the first failure. set-wearing-assets and the v4 emote PATCH can answer 200 and still refuse items, so their bodies are read. */
+/** Send the steps in order; stop at the first request that fails. Refused items are only reported: the next step still runs. set-wearing-assets and the v4 emote PATCH can answer 200 and still refuse items, so their bodies are read. */
 export async function runSteps(steps: Step[], nameOf: (id: number) => string): Promise<{ ok: boolean; report: { ok: boolean; text: string }[] }> {
   const report: { ok: boolean; text: string }[] = [];
   let ok = true;

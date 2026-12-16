@@ -74,9 +74,6 @@ export const OPTIONS: Opt[] = [
   { id: "avatar.studio3d", parent: "avatar.tools", needs: "login", page: "/my/avatar", keywords: "3d preview model rotate studio render live", group: "Avatar", type: "toggle", default: true,
     label: "Live 3D preview in the avatar tools (Avatar Studio)",
     desc: "Shows your look as a 3D model you can turn and zoom, and updates it as you edit (the wear plan, body colours and scales). Roblox builds the model on request and limits how often, so Roxtra waits for edits to settle, builds one model at a time and reuses each look it has already built this visit. Read-only (it only renders). Needs the avatar tools." },
-  { id: "avatar.previewOnly", parent: "avatar.tools", needs: "login", page: "/my/avatar", keywords: "safe apply confirm preview only", group: "Avatar", type: "toggle", default: true,
-    label: "Preview only by default (apply with a button)",
-    desc: "Keep edits as a preview that never touches your real avatar until you press Apply/Wear and confirm. On by default. Needs the avatar tools." },
   { id: "avatar.accessoryCap", parent: "avatar.tools", page: "/my/avatar", keywords: "many hats accessories limit max multiple", group: "Avatar", type: "range", default: 20, min: 1, max: 64, step: 1,
     label: "Accessory cap in the wear plan",
     desc: "How many accessories (and layered-clothing items) the wear plan will stack. Roblox's own editor stops at 10; Roblox's API has no fixed limit, so Roxtra lets you go higher and warns when you pass what the editor allows. The server still refuses anything it cannot actually wear. Needs the avatar tools." },
@@ -539,7 +536,7 @@ export const OPTIONS: Opt[] = [
     label: "Skip rendering off-screen sections",
     desc: "Uses content-visibility so the browser doesn't lay out or paint parts of long pages until you scroll to them." },
   { id: "perf.lowPowerThumbs", keywords: "faster speed images laptop battery", group: "Performance", type: "toggle", default: false,
-    label: "Lazy-decode images", desc: "Decodes images asynchronously so scrolling stays smooth." },
+    label: "Skip drawing off-screen images", desc: "Images are only drawn when they come near the screen, so long pages scroll smoother." },
 
   // ── Cleanup ─────────────────────────────────────────────
   { id: "ui.hideAds", keywords: "advertisement banner remove block", group: "Cleanup", type: "toggle", default: true, label: "Hide ads", desc: "Removes the advertisement banners and boxes Roblox shows on pages." },

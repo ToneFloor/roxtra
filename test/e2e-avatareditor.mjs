@@ -176,7 +176,7 @@ try {
 
   // ── Avatar Studio: live 3D preview + copy tools + shareable look code (read-only) ──
   await page.waitForSelector("#rx-av [data-rx=preview] canvas[data-frames]", { timeout: 20000 });
-  check("A studio: 'Preview only' banner shown by default", (await page.$("#rx-av [data-rx=previewonly]")) !== null);
+  check("A studio: 'Preview only' banner always shown", (await page.$("#rx-av [data-rx=previewonly]")) !== null);
   check("A studio: current avatar rendered once via the 3D route (one definition, 2 polls, no writes; CSRF token reused from the shared session)", distinctRenders() === 1 && reads.render.length === 2 && writes.length === 0, `defs=${distinctRenders()} posts=${reads.render.length} csrf=${renderCsrf}`);
   const rb0 = JSON.parse(reads.render[0]);
   check("A studio: render body = 3d config, the 6 worn items, hex body colours", rb0.thumbnailConfig.thumbnailType === "3d" && rb0.avatarDefinition.assets.map((a) => a.id).sort((a, b) => a - b).join() === "101,102,103,104,105,106" && rb0.avatarDefinition.bodyColors.headColor === "#F8F8F8", JSON.stringify(rb0.avatarDefinition.bodyColors));
@@ -249,10 +249,17 @@ try {
   await tab(page, "outfits"); await page.waitForSelector("#rx-av [data-outfit]");
   check("B: Wear / Replace / Save buttons present", (await page.$$("#rx-av [data-rx=outfit-wear]")).length === 3 && (await page.$$("#rx-av [data-rx=outfit-replace]")).length === 3 && (await page.$$("#rx-av [data-rx=outfit-save]")).length === 1);
 
+  // a button whose avatar read fails must say so (guards: a dead button with no message)
+  AV.__fail = true; await page.click("[data-outfit='1'] [data-rx=outfit-wear]");
+  await page.waitForFunction(() => /Could not load your avatar/.test(document.querySelector("#rx-av [data-rx=read-error]")?.textContent ?? ""), null, { timeout: 8000 }).catch(() => {});
+  check("B: Wear with a failing avatar API shows why, no confirm card", /Could not load your avatar/.test(await txt(page, "#rx-av [data-rx=read-error]")) && (await page.$$("#rx-av [data-rx=confirm]")).length === 0);
+  AV.__fail = false;
+
   // B1 wear outfit 1: cancel, then confirm
   await page.click("[data-outfit='1'] [data-rx=outfit-wear]"); await page.waitForSelector("#rx-av [data-rx=confirm]");
   const c1 = await txt(page, "#rx-av [data-rx=confirm]");
   check("B1 wear: confirm card lists exact changes and the four requests; nothing sent yet", /Take off \(4\)/.test(c1) && /Put on \(1\): Red Fedora/.test(c1) && /R15 to R6/.test(c1) && /set-player-avatar-type/.test(c1) && /set-body-colors/.test(c1) && /set-wearing-assets/.test(c1) && /set-scales/.test(c1) && writes.length === 0, c1);
+  check("B1 wear: the read error is gone once the read works", (await txt(page, "#rx-av [data-rx=read-error]")) === "");
   await page.screenshot({ path: path.join(OUT, "avatared-confirm-wear.png") });
   await cancelC(page, "#rx-av [data-rx=confirm-no]");
   check("B1 wear: Cancel sends nothing and closes the card", writes.length === 0 && (await page.$$("#rx-av [data-rx=confirm]")).length === 0);

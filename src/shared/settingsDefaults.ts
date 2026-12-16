@@ -15,7 +15,6 @@ export const DEFAULTS: Record<string, boolean | string | number> = {
  "avatar.saveOutfit": false,
  "avatar.bodyAdvanced": false,
  "avatar.studio3d": true,
- "avatar.previewOnly": true,
  "avatar.accessoryCap": 20,
  "avatar.emotes": false,
  "avatar.rotator": false,

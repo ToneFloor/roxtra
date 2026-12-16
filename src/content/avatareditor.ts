@@ -131,15 +131,15 @@ ${AVATAR_CSS}
 `;
 
 const R = (n: number) => `R$ ${Math.round(n).toLocaleString()}`;
-type Cfg = { wear: boolean; multi: boolean; save: boolean; body: boolean; studio3d: boolean; previewOnly: boolean; emotes: boolean; rotator: boolean; gameOutfits: boolean };
+type Cfg = { wear: boolean; multi: boolean; save: boolean; body: boolean; studio3d: boolean; emotes: boolean; rotator: boolean; gameOutfits: boolean };
 type St = {
   uid: number; rules: Rules | null; cur: Look | null; emotes: EmoteSlots | null; details: Map<number, CatalogItem>; rap: Map<number, number>; redraw: () => void;
-  cfg: Cfg; caps: Caps; plan: { add: Map<number, WAsset>; remove: Set<number>; orders: Map<number, number> }; onPlan: () => void; refreshAll: () => Promise<void>; confirm: (c: ConfirmSpec) => void;
+  cfg: Cfg; caps: Caps; plan: { add: Map<number, WAsset>; remove: Set<number>; orders: Map<number, number> }; onPlan: () => void; refreshAll: () => Promise<void>; confirm: (c: ConfirmSpec) => void; readError: (text: string) => void;
 };
 const st = {
   uid: 0, rules: null, cur: null, emotes: null, details: new Map(), rap: new Map(),
-  cfg: { wear: false, multi: false, save: false, body: false, studio3d: true, previewOnly: true, emotes: false, rotator: false, gameOutfits: false }, caps: capsFrom(20),
-  plan: { add: new Map(), remove: new Set(), orders: new Map() }, onPlan: () => {}, refreshAll: async () => {}, confirm: () => {},
+  cfg: { wear: false, multi: false, save: false, body: false, studio3d: true, emotes: false, rotator: false, gameOutfits: false }, caps: capsFrom(20),
+  plan: { add: new Map(), remove: new Set(), orders: new Map() }, onPlan: () => {}, refreshAll: async () => {}, confirm: () => {}, readError: () => {},
   redraw: () => { document.querySelector<HTMLElement>(".redraw-avatar button")?.click(); },
 } as St;
 
@@ -173,11 +173,15 @@ async function addDetails(ids: number[]) {
   for (const [id, d] of await getCatalogDetails(need)) st.details.set(id, d);
 }
 const clearPlan = () => { st.plan.add.clear(); st.plan.remove.clear(); st.plan.orders.clear(); };
-async function refreshAvatar(): Promise<Look> {
-  const raw = await rbx<unknown>(AVATAR_URL, { ttl: 0 });
-  st.cur = lookFromAvatar(raw); st.emotes = emotesFromAvatar(raw);
-  await addDetails(st.cur.assets.map((a) => a.id));
-  return st.cur;
+/** Null = it failed and already said why in the panel; the caller just stops. */
+async function refreshAvatar(): Promise<Look | null> {
+  try {
+    const raw = await rbx<unknown>(AVATAR_URL, { ttl: 0 });
+    st.cur = lookFromAvatar(raw); st.emotes = emotesFromAvatar(raw);
+    await addDetails(st.cur.assets.map((a) => a.id));
+    st.readError("");
+    return st.cur;
+  } catch (e) { st.readError(`Could not load your avatar: ${errMsg(e)}. Are you logged in?`); return null; }
 }
 /** RAP for the worn classic Limiteds (resale-data, at most 12 calls). Collectibles have no RAP here and fall back to their cheapest listing. */
 async function loadRap(assets: WAsset[]) {
@@ -428,13 +432,13 @@ function outfitsPane(): { el: HTMLElement; render: () => void; reload: () => voi
   };
   const finish = async (batch: OutRow[]) => {
     await addDetails(batch.flatMap((r) => r.look?.assets.map((a) => a.id) ?? []));
-    if (!st.cur) await refreshAvatar().catch(() => undefined);
+    if (!st.cur) await refreshAvatar();
     for (const r of batch) if (r.look) { r.cost = costOf(r.look.assets, st.details); if (st.cur) r.diff = diffLooks(st.cur, r.look); }
   };
   const loadDetails = async (batch: OutRow[]) => { await Promise.all(batch.map(detail)); await finish(batch); draw(); };
 
   const wear = async (r: OutRow) => {
-    await refreshAvatar();
+    if (!await refreshAvatar()) return;
     await loadDetails([r]);
     if (!r.look || !st.cur) { note.textContent = `Could not load "${r.name}".`; return; }
     const steps = wearOutfitSteps(st.cur, r.look);
@@ -444,7 +448,7 @@ function outfitsPane(): { el: HTMLElement; render: () => void; reload: () => voi
       nameOf: (id) => r.look?.assets.find((a) => a.id === id)?.name ?? `#${id}` });
   };
   const replace = async (r: OutRow) => {
-    await refreshAvatar();
+    if (!await refreshAvatar()) return;
     await loadDetails([r]);
     if (!r.look || !st.cur) { note.textContent = `Could not load "${r.name}".`; return; }
     const d = diffLooks(r.look, st.cur); // outfit as it is now -> your avatar as it is now
@@ -500,7 +504,7 @@ function outfitsPane(): { el: HTMLElement; render: () => void; reload: () => voi
   const toolbar: Node[] = [q, detailsBtn];
   if (st.cfg.save) {
     toolbar.push(h("button", { class: "rx-btn rx-sec", "data-rx": "outfit-save", onclick: async () => {
-      await refreshAvatar();
+      if (!await refreshAvatar()) return;
       const cur = st.cur!;
       const name = h("input", { type: "text", placeholder: "Outfit name", value: "Roxtra look", "data-rx": "save-name", maxlength: "100" }) as HTMLInputElement;
       const go = h("button", { class: "rx-btn", "data-rx": "save-review" }, "Review…");
@@ -695,6 +699,7 @@ function planPane(): { el: HTMLElement; render: () => void; destroy: () => void 
     const review = h("button", { class: "rx-btn", "data-rx": "plan-review", ...(dirty ? {} : { disabled: true }) }, "Review and apply…");
     review.onclick = async () => {
       const fresh = await refreshAvatar();
+      if (!fresh) return;
       const p2 = buildPlan(fresh.assets, [...st.plan.add.values()], st.plan.remove, st.rules, st.caps);
       const fin = applyOrders(p2.assets, st.plan.orders);
       const reordered = st.plan.orders.size > 0 && layerSequence(fin).length >= 2;
@@ -787,6 +792,7 @@ function bodyPane(): { el: HTMLElement; render: () => void; destroy: () => void 
         err.replaceChildren(...v.errors.map((e) => h("div", null, e)));
         if (!v.ok) return;
         const fresh = await refreshAvatar();
+        if (!fresh) return;
         const base = fresh.scales ?? cur.scales!;
         const next: Scales = { ...base, ...Object.fromEntries(EDITABLE_SCALES.map((k) => [k, v.scales[k]])) } as Scales;
         const d = diffLooks({ ...fresh, scales: base }, { ...fresh, scales: next });
@@ -829,6 +835,7 @@ function bodyPane(): { el: HTMLElement; render: () => void; destroy: () => void 
         err.replaceChildren(...errors.map((e) => h("div", null, e)));
         if (errors.length) return;
         const fresh = await refreshAvatar();
+        if (!fresh) return;
         const base = fresh.colors ?? cur.colors!;
         const d = diffLooks({ ...fresh, colors: base }, { ...fresh, colors: next });
         if (!d.colors.length) { err.replaceChildren(h("div", null, "No colour differs from your avatar now.")); return; }
@@ -892,6 +899,7 @@ function rollerPane(): { el: HTMLElement; render: () => void; destroy: () => voi
     const apply = h("button", { class: "rx-btn", "data-rx": "roll-apply", ...(list().length ? {} : { disabled: true }) }, "Apply this look…");
     apply.onclick = async () => {
       const fresh = await refreshAvatar();
+      if (!fresh) return;
       const next = applyRoll(fresh.assets, rolledSlots(), list());
       const d = diffLooks(fresh, { ...fresh, assets: next });
       st.confirm({ title: "Wear this rolled look", lines: [...describeDiff(d), `After this you wear ${next.length} items.`],
@@ -968,7 +976,7 @@ function emotesPane(): { el: HTMLElement; render: () => void } {
     parts.push(h("div", { class: "rx-hint", "data-rx": "emote-changes" }, changes.length ? `Draft changes: ${describeEmoteChanges(changes).join(" · ")}` : "No changes yet."));
     const review = h("button", { class: "rx-btn", "data-rx": "emote-review", ...(changes.length ? {} : { disabled: true }) }, "Review and apply…");
     review.onclick = async () => {
-      try { await refreshAvatar(); } catch (e) { note = `Could not read your avatar: ${errMsg(e)}`; render(); return; }
+      if (!await refreshAvatar()) return;
       const ch = diffEmotes(st.emotes!, draft!);
       if (!ch.length) { note = "Nothing differs from your avatar now."; render(); return; }
       const names = (id: number) => draft!.find((s) => s?.assetId === id)?.name ?? owned.find((o) => o.assetId === id)?.name ?? `#${id}`;
@@ -1114,6 +1122,8 @@ function gamesPane(): { el: HTMLElement; render: () => void } {
 function openPanel(panel: HTMLElement): () => void {
   const confirmHost = h("div", null);
   buildConfirm(confirmHost);
+  const readErr = h("div", { class: "rx-err", role: "alert", "data-rx": "read-error" });
+  st.readError = (text) => { readErr.textContent = text; if (text) readErr.scrollIntoView({ block: "nearest" }); };
   const body = h("div", null);
   const summary = summaryPane(), outfits = outfitsPane(), items = itemsPane();
   const plan = st.cfg.multi ? planPane() : null, bodyP = st.cfg.body ? bodyPane() : null, roller = st.cfg.multi ? rollerPane() : null;
@@ -1138,28 +1148,29 @@ function openPanel(panel: HTMLElement): () => void {
   for (const t of tabs) { const b = h("button", { class: "rx-tab", "data-tab": t.id, onclick: () => select(t.id) }, t.label); buttons.set(t.id, b); bar.append(b); }
   st.onPlan = () => { plan?.render(); if (active === "items") items.render(); };
   st.refreshAll = async () => {
-    await refreshAvatar();
+    if (!await refreshAvatar()) return;
     loadRap(st.cur!.assets).then(() => summary.render());
     summary.render(); plan?.render(); bodyP?.render();
     if (active === "outfits") outfits.render();
     if (active === "items") items.render();
     if (active === "emotes") emotes?.render();
   };
-  if (st.cfg.previewOnly) panel.append(h("div", { class: "rx-banner", "data-rx": "previewonly" }, h("b", null, "Preview only"), " — nothing changes your real avatar until you press Apply/Wear and confirm."));
-  panel.append(bar, confirmHost, body);
+  panel.append(h("div", { class: "rx-banner", "data-rx": "previewonly" }, h("b", null, "Preview only"), " — nothing changes your real avatar until you press Apply/Wear and confirm."));
+  panel.append(bar, readErr, confirmHost, body);
   select("summary");
-  Promise.all([refreshAvatar(), ensureRules()]).then(async () => {
+  Promise.all([refreshAvatar(), ensureRules()]).then(async ([look]) => {
+    if (!look) return;
     summary.render(); plan?.render(); bodyP?.render();
     if (active === "outfits") outfits.render();
     if (active === "emotes") emotes?.render();
     await loadRap(st.cur!.assets); summary.render();
-  }).catch((e) => body.prepend(h("div", { class: "rx-err" }, `Could not load your avatar: ${errMsg(e)}. Are you logged in?`)));
+  });
   return destroyAll;
 }
 
 loadSettings().then((s) => {
   if (!s["avatar.tools"]) return;
-  st.cfg = { wear: !!s["avatar.wearOutfit"], multi: !!s["avatar.multiEquip"], save: !!s["avatar.saveOutfit"], body: !!s["avatar.bodyAdvanced"], studio3d: s["avatar.studio3d"] !== false, previewOnly: s["avatar.previewOnly"] !== false,
+  st.cfg = { wear: !!s["avatar.wearOutfit"], multi: !!s["avatar.multiEquip"], save: !!s["avatar.saveOutfit"], body: !!s["avatar.bodyAdvanced"], studio3d: s["avatar.studio3d"] !== false,
     emotes: !!s["avatar.emotes"], rotator: !!s["avatar.rotator"], gameOutfits: !!s["avatar.outfitPerGame"] };
   st.caps = capsFrom(s["avatar.accessoryCap"] ?? 20);
   injectStyle("roxtra-avatareditor", CSS);
