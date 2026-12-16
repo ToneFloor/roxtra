@@ -36,6 +36,8 @@ export async function userId(f: typeof fetch, now: number): Promise<number> {
 }
 
 export const forgetUserId = () => chrome.storage.session.remove(S_UID);
+// A sign-out/in on roblox.com changes the session cookie: drop the cached id so the new account's data is not compared to the old one's.
+chrome.cookies?.onChanged.addListener(({ cookie }) => { if (cookie.name === ".ROBLOSECURITY") void forgetUserId(); });
 
 export const BACKOFF_MIN = [2, 4, 8, 16, 30];   // minutes, doubling, capped
 export const LOGGED_OUT_MIN = 10;
