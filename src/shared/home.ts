@@ -80,16 +80,6 @@ export function statusLine(p: Presence | undefined, now: number, sub = ""): { ki
   return { kind: "offline", text: ago ? `Last online ${ago}` : "Offline" };
 }
 
-const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/**
- * Deep link into the Roblox app for this friend's own server, or null when Roblox does not expose it
- * (privacy "who can join me", or no game id). A link only: nothing is opened until the person clicks it.
- */
-export function joinLink(p: Presence): string | null {
-  if (p.kind !== "ingame" || !p.placeId || !JOB_ID.test(p.gameId)) return null;
-  return `roblox://experiences/start?placeId=${p.placeId}&gameInstanceId=${p.gameId.toLowerCase()}`;
-}
-
 // ── Subplace presence (a friend inside a subplace of an experience) ──────────────
 /** The subplace place id a friend is in: in a game, and the place they are in differs from the experience's root place. 0 otherwise. */
 export function subplaceId(p: Presence | undefined): number {
@@ -150,34 +140,6 @@ export function subNamesByUser(presence: Map<number, Presence>, cache: PlaceName
 }
 
 export type FriendRef = { id: number; name: string; displayName: string };
-export type PlayingGroup = {
-  key: string; name: string; placeId: number; gameUrl: string | null;
-  friends: { id: number; name: string; displayName: string; join: string | null; location: string; sub: string }[];
-};
-
-/**
- * Friends who are in a game, grouped by game (universe id; else root place; else place; else the game name),
- * biggest group first, then by name. Studio, online and offline friends never appear. Sorted inside a group by display name.
- */
-export function groupPlaying(friends: FriendRef[], presence: Map<number, Presence>, subs?: Map<number, string>): PlayingGroup[] {
-  const groups = new Map<string, PlayingGroup>();
-  for (const f of friends) {
-    const p = presence.get(f.id);
-    if (!p || p.kind !== "ingame") continue;
-    const root = p.rootPlaceId || p.placeId;
-    const key = p.universeId ? `u${p.universeId}` : root ? `p${root}` : `n${p.location.toLowerCase()}`;
-    let g = groups.get(key);
-    if (!g) {
-      g = { key, name: p.location || "A game", placeId: root, gameUrl: root ? `/games/${root}` : null, friends: [] };
-      groups.set(key, g);
-    } else if (g.name === "A game" && p.location) g.name = p.location;
-    g.friends.push({ id: f.id, name: f.name, displayName: f.displayName || f.name, join: joinLink(p), location: p.location, sub: subplaceLabel(p.location, subs?.get(f.id) ?? "") });
-  }
-  const out = [...groups.values()];
-  for (const g of out) g.friends.sort((a, b) => a.displayName.localeCompare(b.displayName, "en", { sensitivity: "base" }) || a.id - b.id);
-  return out.sort((a, b) => b.friends.length - a.friends.length || a.name.localeCompare(b.name, "en", { sensitivity: "base" }) || a.key.localeCompare(b.key));
-}
-
 // ── Pinned friends (same storage as the Friends page tools: number[] of user ids, oldest pin first) ───────────────
 export const normalizePins = (v: unknown): number[] => {
   const out: number[] = [];

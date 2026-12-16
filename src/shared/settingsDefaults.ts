@@ -113,7 +113,6 @@ export const DEFAULTS: Record<string, boolean | string | number> = {
  "home.status": true,
  "home.rows": "1",
  "home.pins": true,
- "home.playing": true,
  "home.privacy": false,
  "home.develop": true,
  "home.subplace": true,

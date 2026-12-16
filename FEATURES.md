@@ -12,7 +12,7 @@ Status key: ✅ built and passing its tests (most also checked on the real site)
 - ✅ Friends row layout: one row, two rows, or all rows
 - ✅ Game bookmarks, recently viewed items and recent servers
 - ✅ Hide ads and Premium or verification banners
-- ✅ "Who's playing what" (friends grouped by game, with Join) and "Games you develop"; a playtime strip from your tracked hours
+- ✅ "Games you develop"; a playtime strip from your tracked hours
 - ✅ Player counts on Home game tiles that show none; a friend's game name opens that game's page (tested with stand-in pages; needs a check on the real Home page)
 
 ## Friends

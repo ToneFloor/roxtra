@@ -57,51 +57,6 @@ assert.deepEqual(m.statusLine(m.normalizePresence(raw({ userPresenceType: 0, las
 assert.deepEqual(m.statusLine(m.normalizePresence(raw({ userPresenceType: 0, lastOnline: "0001-01-01T00:00:00Z" })), NOW), { kind: "offline", text: "Offline" }, "unknown last-online falls back to plain Offline");
 assert.deepEqual(m.statusLine(undefined, NOW), { kind: "unknown", text: "" });
 
-// ── join link: only when Roblox exposes the server ──
-const JOB = "8e1b3a4c-1111-4222-8333-944455556666";
-assert.equal(m.joinLink(m.normalizePresence(raw())), `roblox://experiences/start?placeId=11&gameInstanceId=${JOB}`);
-assert.equal(m.joinLink(m.normalizePresence(raw({ gameId: null }))), null, "no server id -> no join link");
-assert.equal(m.joinLink(m.normalizePresence(raw({ gameId: "" }))), null);
-assert.equal(m.joinLink(m.normalizePresence(raw({ placeId: null }))), null, "no place id -> no join link");
-assert.equal(m.joinLink(m.normalizePresence(raw({ gameId: "x&placeId=1" }))), null, "a malformed server id never reaches the URL");
-assert.equal(m.joinLink(m.normalizePresence(raw({ gameId: JOB + "&evil=1" }))), null);
-assert.equal(m.joinLink(m.normalizePresence(raw({ userPresenceType: 3 }))), null, "Studio is not joinable");
-assert.equal(m.joinLink(m.normalizePresence(raw({ userPresenceType: 1 }))), null);
-assert.equal(m.joinLink(m.normalizePresence(raw({ gameId: JOB.toUpperCase() }))), `roblox://experiences/start?placeId=11&gameInstanceId=${JOB}`, "uppercase ids are lower-cased");
-
-// ── who's playing what: grouping ──
-const F = (id, name, dn) => ({ id, name, displayName: dn ?? name });
-const friends = [F(1, "zed"), F(2, "amy", "Amy"), F(3, "bo"), F(4, "cy"), F(5, "dee"), F(6, "eve"), F(7, "fay"), F(8, "gus")];
-const P = (userId, o) => [userId, m.normalizePresence(raw({ userId, ...o }))];
-const presence = new Map([
-  P(1, { universeId: 99, placeId: 11, rootPlaceId: 10, lastLocation: "Adopt Me!" }),
-  P(2, { universeId: 99, placeId: 12, rootPlaceId: 10, lastLocation: "Adopt Me!", gameId: null }), // same game, hidden server
-  P(3, { universeId: 55, placeId: 21, rootPlaceId: 20, lastLocation: "Blox" }),
-  P(4, { userPresenceType: 3, universeId: 55, lastLocation: "Blox" }), // Studio: must NOT count as playing
-  P(5, { userPresenceType: 1 }),
-  P(6, { userPresenceType: 0 }),
-  P(7, { universeId: 55, placeId: 22, rootPlaceId: 20, lastLocation: "Blox" }),
-  // friend 8 has no presence row at all
-]);
-const g = m.groupPlaying(friends, presence);
-assert.equal(g.length, 2, "two games");
-assert.deepEqual(g.map((x) => [x.name, x.friends.length]), [["Adopt Me!", 2], ["Blox", 2]].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])), "bigger group first, tie by name");
-const adopt = g.find((x) => x.name === "Adopt Me!");
-assert.deepEqual(adopt.friends.map((f) => f.id), [2, 1], "sorted by display name (Amy before zed)");
-assert.equal(adopt.gameUrl, "/games/10", "links the root place");
-assert.equal(adopt.friends.find((f) => f.id === 2).join, null, "friend with a hidden server gets no Join");
-assert.ok(adopt.friends.find((f) => f.id === 1).join.startsWith("roblox://experiences/start?placeId=11&gameInstanceId="));
-const blox = g.find((x) => x.name === "Blox");
-assert.deepEqual(blox.friends.map((f) => f.id).sort(), [3, 7], "Studio friend 4 excluded");
-assert.equal(g.reduce((a, x) => a + x.friends.length, 0), 4, "online, offline, studio and unknown friends are never listed as playing");
-assert.deepEqual(m.groupPlaying(friends, new Map()), [], "no presence -> no groups");
-// grouping falls back when Roblox hides the universe
-const hidden = m.groupPlaying([F(1, "a"), F(2, "b")], new Map([P(1, { universeId: null, placeId: 7, rootPlaceId: 7 }), P(2, { universeId: null, placeId: 7, rootPlaceId: 7 })]));
-assert.equal(hidden.length, 1, "same root place groups together without a universe id");
-const noIds = m.groupPlaying([F(1, "a"), F(2, "b")], new Map([P(1, { universeId: null, placeId: null, rootPlaceId: null, gameId: null, lastLocation: "Mystery" }), P(2, { universeId: null, placeId: null, rootPlaceId: null, gameId: null, lastLocation: "mystery" })]));
-assert.equal(noIds.length, 1, "falls back to the game name");
-assert.equal(noIds[0].gameUrl, null, "no place id -> no link to invent");
-
 // ── user id from a tile link ──
 assert.equal(m.userIdFromHref("https://www.roblox.com/users/12345/profile"), 12345);
 assert.equal(m.userIdFromHref("/users/9/profile?x=1"), 9);
@@ -226,10 +181,6 @@ assert.equal(big.get(1, 2), undefined, "oldest entries are the ones dropped");
 assert.equal(big.get(1005, 2), "");
 const subs = m.subNamesByUser(pm, c, 2000);
 assert.deepEqual([...subs], [[1, "Nursery"], [2, "Nursery"]], "friends in a named subplace only (place 5 has no name)");
-const grp = m.groupPlaying([{ id: 1, name: "a", displayName: "A" }, { id: 2, name: "b", displayName: "B" }], pm, subs);
-assert.equal(grp.length, 1);
-assert.deepEqual(grp[0].friends.map((f) => f.sub), ["Nursery", "Nursery"]);
-assert.deepEqual(m.groupPlaying([{ id: 1, name: "a", displayName: "A" }], pm)[0].friends[0].sub, "", "no names: empty label");
 
 // ── J11 accurate Continue ──
 const ls = (games) => ({ sorts: [{ sortId: "Other", games: [{ universeId: 9, rootPlaceId: 90 }] }, { sortId: "RecentlyVisited", topic: "Continue", games }] });

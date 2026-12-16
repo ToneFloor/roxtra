@@ -143,7 +143,6 @@ try {
   check("tiles untouched before data (no labels yet)", (await page.locator(".rx-home-meta").count()) === 0);
   await page.evaluate(() => document.querySelector(".react-friends-carousel-container").scrollIntoView());
   await page.waitForSelector(".rx-home-meta", { timeout: 8000 });
-  await page.waitForSelector("#rx-home [data-rx=playing]:not([hidden])", { timeout: 8000 });
   check("scrolled into view: exactly 1 friends request and 1 presence batch", friendsCalls === 1 && presenceCalls === 1, `friends=${friendsCalls} presence=${presenceCalls}`);
 
   // ── friends row labels ──
@@ -173,18 +172,6 @@ try {
   check("pin buttons are outside the tile button (no nested buttons)", await page.evaluate(() => [...document.querySelectorAll(".rx-pin")].every((b) => !b.closest("button#friend-tile-button"))));
   check("panel sits in the Home sections container, after the friends section", await page.evaluate(() => { const h = document.getElementById("rx-home"); return !!h.closest("#HomeContainer > div > div.game-home-page-container") && h.previousElementSibling?.matches(".friend-carousel-container"); }));
 
-  // ── who's playing what ──
-  const pl = await page.$$eval("[data-rx=playing] .rx-hm-group", (gs) => gs.map((g) => ({ game: g.querySelector(":scope > a").textContent, href: g.querySelector(":scope > a").getAttribute("href"),
-    friends: [...g.querySelectorAll(".rx-hm-f")].map((f) => ({ n: f.querySelector(".rx-hm-n a").textContent, join: f.querySelector("a.rx-join")?.getAttribute("href") ?? null, noJoin: !!f.querySelector("span.rx-hm-muted") })) })));
-  check("two game groups, 2 friends each", pl.length === 2 && pl.every((g) => g.friends.length === 2), JSON.stringify(pl.map((g) => [g.game, g.friends.length])));
-  const adopt = pl.find((g) => g.game === "Adopt Me!"), blox = pl.find((g) => g.game.startsWith("Blox"));
-  check("group links the root place game page", adopt?.href === "/games/10" && blox?.href === "/games/20");
-  check("Join deep link carries place and server id", adopt?.friends.find((f) => f.n === "Zed Z")?.join === `roblox://experiences/start?placeId=11&gameInstanceId=${JOB1}`, adopt?.friends.find((f) => f.n === "Zed Z")?.join);
-  check("friend with a hidden server has NO Join button", adopt?.friends.find((f) => f.n === "Amy")?.join === null && adopt?.friends.find((f) => f.n === "Amy")?.noJoin === true);
-  check("studio/online/offline friends are not listed as playing", !JSON.stringify(pl).includes("Cy") && !JSON.stringify(pl).includes("Dee"));
-  check("game name with markup is text in the panel", (await page.locator("[data-rx=playing] b, [data-rx=playing] i").count()) === 0);
-  const subsP = await page.$$eval("[data-rx=playing] .rx-hm-f", (fs) => Object.fromEntries(fs.map((f) => [f.querySelector(".rx-hm-n a").textContent, f.querySelector(".rx-hm-sub")?.textContent ?? null])));
-  check("panel shows the subplace under each friend that has a named one", subsP["Zed Z"] === "In Nursery" && subsP["Bo"] === "In Sea <i>One</i>" && subsP["Amy"] === null && subsP["Gus"] === null, JSON.stringify(subsP));
   await page.screenshot({ path: path.join(OUT, "home-default.png"), fullPage: false });
 
   // ── playtime strip ──
@@ -364,14 +351,14 @@ try {
   await p2.reload({ waitUntil: "domcontentloaded" });
   await p2.waitForSelector("#rx-home", { timeout: 15000 });
   await p2.evaluate(() => document.querySelector(".react-friends-carousel-container").scrollIntoView());
-  await p2.waitForSelector("#rx-home [data-rx=playing]:not([hidden])", { timeout: 8000 });
+  await p2.waitForSelector(".rx-home-meta .rx-hm-status", { timeout: 8000 });
   const st2 = await p2.$$eval(".rx-home-meta .rx-hm-status", (n) => n.map((x) => x.textContent).filter((t) => /^Playing/.test(t)));
   check("nobody in a subplace: no place-name request at all, plain status text, no sub line", placeCalls === placesBefore && st2.length === 4 && st2.every((t) => !t.includes("\u00b7")) && (await p2.locator(".rx-hm-sub").count()) === 0, `places ${placesBefore}->${placeCalls} ${JSON.stringify(st2)}`);
   await p2.close();
   await setSettings({ "home.continuePrivate": true });
 
   // ── switching everything off removes all of it ──
-  await setSettings({ "home.usernames": false, "home.status": false, "home.pins": false, "home.playing": false, "home.privacy": false, "home.develop": false, "home.playtime": false, "home.continueAccurate": false, "home.continuePrivate": false });
+  await setSettings({ "home.usernames": false, "home.status": false, "home.pins": false, "home.privacy": false, "home.develop": false, "home.playtime": false, "home.continueAccurate": false, "home.continuePrivate": false });
   await page.waitForFunction(() => !document.getElementById("rx-home"), null, { timeout: 5000 });
   check("all off: panel, labels, pin buttons, classes gone", (await page.locator(".rx-home-meta,.rx-pin,.rx-home-tile,.rx-rows-2,.rx-rows-wrap").count()) === 0 && (await page.evaluate(() => [...document.querySelectorAll("[style]")].every((e) => !e.style.order))));
 

@@ -1,5 +1,5 @@
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-deferred/chunk-153.js:296-345 (subplace presence name) + chunk-244.js:7070-7100 and src/main-1.js:195217-195384 (Accurate Continue / Private Games in Continue)
-// Home page upgrades on /home (logged in). Friends row: @usernames, status text, layout, pins; a "who's playing what" panel;
+// Home page upgrades on /home (logged in). Friends row: @usernames, status text, layout, pins;
 // quick privacy buttons (STATE-CHANGING, default OFF, click + confirm); "Games you develop"; a local playtime strip.
 // Adapted from RoValra (GPL-3.0) content/features/home/friendsCarouselRedesign.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Adapted from RoValra (GPL-3.0) content/features/sitewide/{friendUsernames,pinnedFriends}.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
@@ -18,10 +18,10 @@ import { loadSettings, watchSettings, type Settings } from "../shared/settingsCo
 import { getFriends, rbx } from "../shared/api";
 import { viewerId } from "../shared/session";
 import {
-  chunk, compact, groupPlaying, lastPlayedDays, mergeContinue, normalizeDevGames, normalizePins, parsePlaceNames, parsePrivacy,
+  chunk, compact, lastPlayedDays, mergeContinue, normalizeDevGames, normalizePins, parsePlaceNames, parsePrivacy,
   parsePrivateUniverses, parseRecentlyVisited, pinOrder, planPrivacy, PlaceNames, playtimeSummary, presenceMap, privacyLabel,
   privateCandidates, sameContinue, selectable, settingTitle, statusLine, subNamesByUser, subplaceIds, tileIds, togglePinned, userIdFromHref,
-  type CGame, type Change, type FriendRef, type PlayingGroup, type Presence, type PrivacyKey, type PrivacySetting,
+  type CGame, type Change, type FriendRef, type Presence, type PrivacyKey, type PrivacySetting,
 } from "../shared/home";
 import { startReveal } from "../shared/revealRun";
 import { presenceHref } from "../shared/btrextras";
@@ -67,24 +67,11 @@ const CSS = `
 #${HOST_ID} *{box-sizing:border-box}
 #${HOST_ID} .rx-hm-card{border:1px solid var(--rx-line);border-radius:var(--rx-r3);background:var(--rx-surface-1);padding:12px 16px}
 #${HOST_ID} .rx-hm-card>.rx-sec-head{margin:0}
-#${HOST_ID} .rx-hm-count{font-weight:400;color:var(--rx-text-muted);margin-left:6px;font-size:12px}
 #${HOST_ID} button.rx-hm-btn{cursor:pointer;border:1px solid var(--rx-line);border-radius:var(--rx-r1);background:var(--rx-surface-2);color:inherit;font:inherit;font-size:12px;padding:4px 10px}
 #${HOST_ID} button.rx-hm-btn:hover{border-color:var(--rx-emph)}
 #${HOST_ID} button.rx-hm-btn[disabled]{opacity:.5;cursor:default}
 #${HOST_ID} button.rx-hm-danger{background:var(--rx-primary);border-color:transparent;color:var(--rx-on-primary)}
 #${HOST_ID} .rx-hm-muted{opacity:.7}
-#${HOST_ID} .rx-hm-group{margin-top:10px}
-#${HOST_ID} .rx-hm-group>a{font-weight:700;color:var(--rx-text-strong);text-decoration:none}
-#${HOST_ID} .rx-hm-group>a:hover{text-decoration:underline}
-#${HOST_ID} .rx-hm-friends{display:flex;flex-wrap:wrap;gap:6px 10px;margin-top:6px}
-#${HOST_ID} .rx-hm-f{display:flex;align-items:center;gap:8px;min-width:230px;max-width:300px;flex:1 1 230px;padding:5px 8px;border-radius:var(--rx-r2);background:var(--rx-surface-2)}
-#${HOST_ID} .rx-hm-f img,#${HOST_ID} .rx-hm-f .rx-hm-ph{width:34px;height:34px;border-radius:50%;object-fit:cover;flex:none;background:var(--rx-surface-3);display:flex;align-items:center;justify-content:center;font-weight:700}
-#${HOST_ID} .rx-hm-f .rx-hm-n{flex:1;min-width:0;line-height:1.25}
-#${HOST_ID} .rx-hm-f .rx-hm-n a{display:block;color:var(--rx-text-strong);font-weight:600;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#${HOST_ID} .rx-hm-f .rx-hm-n span{display:block;color:var(--rx-text-muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#${HOST_ID} .rx-hm-f .rx-hm-n span.rx-hm-sub{opacity:1;color:var(--rx-pos)}
-#${HOST_ID} a.rx-join{flex:none;background:var(--rx-pos);color:var(--rx-on-pos);border-radius:var(--rx-r1);padding:4px 12px;font-weight:700;font-size:12px;text-decoration:none}
-#${HOST_ID} a.rx-join:hover{background:var(--rx-pos)}
 #${HOST_ID} .rx-hm-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 #${HOST_ID} .rx-hm-opts{display:flex;flex-direction:column;gap:4px;margin-top:8px}
 #${HOST_ID} .rx-hm-opts button{text-align:left}
@@ -300,40 +287,6 @@ async function loadData(ctx: Ctx, subplace: boolean): Promise<void> {
   await loadSubplaces(ctx, subplace);
   ctx.at = Date.now();
   ctx.loaded = true;
-}
-
-// ── "who's playing what" ─────────────────────────────────────────────────────
-function avatarFor(id: number, name: string): HTMLElement {
-  const src = httpsOnly(document.querySelector<HTMLElement>(`${CAROUSEL} ${TILE} a[href*="/users/${id}/"] img`)?.getAttribute("src"));
-  return src ? h("img", { src, alt: "", loading: "lazy" }) : h("div", { class: "rx-hm-ph" }, (name[0] ?? "?").toUpperCase());
-}
-function playingBody(groups: PlayingGroup[]): Node[] {
-  if (!groups.length) return [h("div", { class: "rx-hm-muted rx-hm-note" }, "No friends are in a game right now.")];
-  return groups.map((g) => h("div", { class: "rx-hm-group" },
-    g.gameUrl ? h("a", { href: g.gameUrl }, g.name) : h("a", { href: "#", onclick: (e: Event) => e.preventDefault() }, g.name),
-    h("div", { class: "rx-hm-friends" }, g.friends.map((f) => h("div", { class: "rx-hm-f" },
-      avatarFor(f.id, f.displayName),
-      h("div", { class: "rx-hm-n" }, h("a", { href: `/users/${f.id}/profile` }, f.displayName), f.name && h("span", null, `@${f.name}`),
-        f.sub && h("span", { class: "rx-hm-sub", "data-rx-sub": "1", title: `In the place "${f.sub}"` }, `In ${f.sub}`)),
-      f.join ? h("a", { class: "rx-join", href: f.join, title: "Open the Roblox app on this friend's server" }, "Join")
-        : h("span", { class: "rx-hm-muted", title: "This friend's server is private or Roblox did not share it" }, "No join info"))))));
-}
-
-function buildPlaying(ctx: Ctx, refresh: () => Promise<void>): { el: HTMLElement; update: () => void } {
-  const count = h("span", { class: "rx-hm-count" });
-  const body = h("div");
-  const btn = h("button", { type: "button", class: "rx-hm-btn" }, "Refresh");
-  btn.addEventListener("click", async () => { btn.disabled = true; btn.textContent = "Refreshing..."; await refresh().catch(() => {}); btn.disabled = false; btn.textContent = "Refresh"; });
-  const el = h("section", { class: "rx-hm-card", "data-rx": "playing", hidden: true },
-    sectionHead(["Friends playing now", count], "Who's playing what", [btn]), body);
-  const update = () => {
-    const groups = groupPlaying([...ctx.friends.values()], ctx.presence, ctx.subs);
-    const n = groups.reduce((a, g) => a + g.friends.length, 0);
-    count.textContent = n ? `${n} in ${groups.length} game${groups.length === 1 ? "" : "s"}` : "";
-    body.replaceChildren(...playingBody(groups));
-    el.hidden = false;
-  };
-  return { el, update };
 }
 
 // ── Continue row (accurate order + private games) ────────────────────────────
@@ -603,7 +556,7 @@ async function mount(s: Settings) {
   if (!onHome()) return;
   const wantRow = s["home.usernames"] === true || s["home.status"] === true || s["home.pins"] === true || s["home.rows"] !== "1";
   const wantContinue = s["home.continueAccurate"] === true || s["home.continuePrivate"] === true;
-  const wantHost = s["home.playing"] === true || s["home.privacy"] === true || s["home.develop"] === true || s["home.playtime"] === true;
+  const wantHost = s["home.privacy"] === true || s["home.develop"] === true || s["home.playtime"] === true;
   const wantReveal = s["friends.revealBanned"] !== false; // banned friends' real names + pictures (shared/revealRun.ts)
   const wantFc = s["friends.categorize"] !== false;      // Best friend heart + Title on tiles (shared with the Friends page)
   if (!wantRow && !wantHost && !wantContinue && !wantReveal && !wantFc) return;
@@ -627,7 +580,6 @@ async function mount(s: Settings) {
 
   const ctx: Ctx = { friends: new Map(), presence: new Map(), subs: new Map(), loaded: false, at: Date.now() };
   const subOn = s["home.subplace"] === true;
-  const ctxHost = { playing: null as null | { el: HTMLElement; update: () => void } };
 
   // layout + pins need no network
   const list = carousel?.querySelector<HTMLElement>(LIST) ?? null;
@@ -657,18 +609,15 @@ async function mount(s: Settings) {
     const section = carousel?.closest(".friend-carousel-container") ?? carousel;
     if (section) section.insertAdjacentElement("afterend", host); else (home.querySelector(".game-home-page-container") ?? home).prepend(host);
     if (s["home.privacy"] === true) host.append(buildPrivacy());
-    const refresh = async () => { await loadData(ctx, subOn); if (my !== gen) return; decorateAll(true); ctxHost.playing?.update(); };
-    if (s["home.playing"] === true) { ctxHost.playing = buildPlaying(ctx, refresh); host.append(ctxHost.playing.el); }
     if (s["home.playtime"] === true) void buildPlaytime().then((el) => { if (el && my === gen && host) host.insertBefore(el, host.querySelector('[data-rx="develop"]')); }).catch(() => {});
     if (s["home.develop"] === true) host.append(buildDevelop());
   }
 
-  // data: once, when the friends row (or the panel when there is no row) is in view
-  const needData = s["home.usernames"] === true || s["home.status"] === true || s["home.playing"] === true;
-  const anchor = carousel ?? host;
-  if (needData && anchor) {
-    undo.push(whenVisible(anchor, () => {
-      void loadData(ctx, subOn).then(() => { if (my !== gen) return; decorateAll(true); ctxHost.playing?.update(); }).catch(() => {});
+  // data: once, when the friends row is in view
+  const needData = s["home.usernames"] === true || s["home.status"] === true;
+  if (needData && carousel) {
+    undo.push(whenVisible(carousel, () => {
+      void loadData(ctx, subOn).then(() => { if (my !== gen) return; decorateAll(true); }).catch(() => {});
     }));
   }
 }
