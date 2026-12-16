@@ -85,32 +85,32 @@ function open(host: HTMLElement, pill: HTMLElement) {
 
   function renderList() {
     if (!list.length) { body.replaceChildren(h("div", { class: "rx-msg rx-empty" }, "You have not blocked anyone.")); return; }
-    const q = query.trim().toLowerCase();
-    const shown = q ? list.filter((p) => label(p).toLowerCase().includes(q) || String(p.id) === q) : list;
+    let shown: Person[] = [];
     const go = h("button", { class: "rx-btn rx-danger rx-bulk", disabled: true, onclick: () => confirmView() }, "Unblock selected");
     const upd = () => { go.disabled = selected.size === 0; go.textContent = `Unblock selected (${selected.size})`; };
     const all = h("input", { type: "checkbox", class: "rx-all", "aria-label": "Select all shown" }) as HTMLInputElement;
-    const rows = h("div", { class: "rx-list" }, ...shown.map((p) => {
-      const cb = h("input", { type: "checkbox", class: "rx-sel", "aria-label": `Select ${label(p)}` }) as HTMLInputElement;
-      cb.checked = selected.has(p.id);
-      cb.addEventListener("change", () => { cb.checked ? selected.add(p.id) : selected.delete(p.id); all.checked = shown.every((x) => selected.has(x.id)); upd(); });
-      return h("div", { class: "rx-r", "data-id": p.id }, cb, h("div", { class: "rx-who" }, h("a", { href: `/users/${p.id}/profile`, target: "_blank" }, label(p))));
-    }));
-    all.checked = shown.length > 0 && shown.every((p) => selected.has(p.id));
-    all.addEventListener("change", () => { for (const p of shown) all.checked ? selected.add(p.id) : selected.delete(p.id); renderList(); });
+    const area = h("div"); // typing in the search box replaces only this: the search input itself stays (and keeps focus)
+    const fill = () => {
+      const q = query.trim().toLowerCase();
+      shown = q ? list.filter((p) => label(p).toLowerCase().includes(q) || String(p.id) === q) : list;
+      const rows = h("div", { class: "rx-list" }, ...shown.map((p) => {
+        const cb = h("input", { type: "checkbox", class: "rx-sel", "aria-label": `Select ${label(p)}` }) as HTMLInputElement;
+        cb.checked = selected.has(p.id);
+        cb.addEventListener("change", () => { cb.checked ? selected.add(p.id) : selected.delete(p.id); all.checked = shown.every((x) => selected.has(x.id)); upd(); });
+        return h("div", { class: "rx-r", "data-id": p.id }, cb, h("div", { class: "rx-who" }, h("a", { href: `/users/${p.id}/profile`, target: "_blank" }, label(p))));
+      }));
+      all.checked = shown.length > 0 && shown.every((p) => selected.has(p.id));
+      area.replaceChildren(shown.length ? rows : h("div", { class: "rx-msg" }, "No matches."));
+    };
+    all.addEventListener("change", () => { for (const p of shown) all.checked ? selected.add(p.id) : selected.delete(p.id); fill(); upd(); });
     const search = h("input", { type: "text", placeholder: `Search ${list.length} blocked`, value: query, "aria-label": "Search blocked users",
-      oninput: () => {
-        query = search.value;
-        const caret = search.selectionStart;
-        renderList(); // builds a new input: focus that one, this one is gone
-        const now = body.querySelector<HTMLInputElement>('input[type="text"]');
-        now?.focus(); now?.setSelectionRange(caret, caret);
-      } }) as HTMLInputElement;
+      oninput: () => { query = search.value; fill(); } }) as HTMLInputElement;
+    fill();
     body.replaceChildren(
       h("div", { class: "rx-bar" }, search, go),
       h("div", { class: "rx-bar" }, h("label", null, all, " Select all shown"), h("span", { class: "rx-note rx-count" }, `${list.length} blocked${loadedAll ? "" : " (list may be incomplete)"}`)),
       h("div", { class: "rx-note" }, "Only people you pick are unblocked, and only after you confirm."),
-      shown.length ? rows : h("div", { class: "rx-msg" }, "No matches."));
+      area);
     upd();
   }
 

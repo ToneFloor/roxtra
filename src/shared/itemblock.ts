@@ -21,20 +21,29 @@ const CSS = `
 
 export const injectBlockStyle = () => injectStyle("rx-ib-style", CSS);
 
-/** The stack under the price chart. Waits for Roblox to draw the chart block first, so the stack never lands below the resellers. */
+/** The stack under the price chart. It mounts at once (the details container is the fallback) and moves under the chart block when
+ *  Roblox draws it, so items with no resale data (most of them) never wait for a container that will not come. */
 export async function itemStack(): Promise<HTMLElement | null> {
   const have = () => document.getElementById(STACK_ID);
   if (have()) return have();
-  const container = await waitFor<HTMLElement>("#asset-resale-data-container", 15000);
-  // Roblox draws the reseller list a moment after the container exists (limited items only): give it a short wait
-  if (container) await waitFor("#item-average-price", 2500);
-  const anchor = container ? itemPanelAnchor() : null;
+  const anchor = itemPanelAnchor();
   const fallback = anchor ? null : ((await waitFor<HTMLElement>("#item-details-container, #item-container", 4000)) ?? document.body);
   if (have()) return have(); // another script finished while this one waited
   injectBlockStyle();
   const stack = h("div", { id: STACK_ID });
   if (anchor) anchor.el.insertAdjacentElement(anchor.where, stack); else fallback!.append(stack);
+  void moveUnderChart(stack);
   return stack;
+}
+
+/** Limited items only: Roblox draws #asset-resale-data-container (and, a moment later, the reseller list) after the page. Once it is there, put the stack right under the chart block. */
+async function moveUnderChart(stack: HTMLElement): Promise<void> {
+  if (!(await waitFor("#asset-resale-data-container", 15000))) return;
+  await waitFor("#item-average-price", 2500);
+  const a = itemPanelAnchor();
+  if (!a || !stack.isConnected) return;
+  const at = a.where === "afterend" ? a.el.nextElementSibling : a.el.previousElementSibling;
+  if (at !== stack) a.el.insertAdjacentElement(a.where, stack);
 }
 
 /** One panel (the market chart) in the stack, in its place. */

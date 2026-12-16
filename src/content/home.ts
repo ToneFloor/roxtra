@@ -48,6 +48,7 @@ const HOST_ID = "rx-home";
 const PRESENCE_URL = "https://presence.roblox.com/v1/presence/users";
 const SETTINGS_URL = "https://apis.roblox.com/user-settings-api/v1/user-settings";
 const MAX_FRIENDS = 400;
+const FIRST_PRESENCE = 50; // when the row has no tiles to read yet
 const PLACES_URL = "https://games.roblox.com/v1/games/multiget-place-details";
 const PLACES_PER_CALL = 50; // not verified against Roblox's limit
 // Continue row (logged-in SDUI markup, live-selectors.md "/charts LOGGED IN": #collection-carousel-item > .height-full > .sdui-game-tile > a.sdui-game-tile-primary)
@@ -121,7 +122,7 @@ function whenVisible(el: Element, fn: () => void): () => void {
 }
 
 // ── state of the current mount ───────────────────────────────────────────────
-type Ctx = { friends: Map<number, FriendRef>; presence: Map<number, Presence>; subs: Map<number, string>; loaded: boolean; at: number };
+type Ctx = { friends: Map<number, FriendRef>; presence: Map<number, Presence>; subs: Map<number, string>; loaded: boolean; at: number; asked: Set<number> };
 let gen = 0;
 let undo: (() => void)[] = [];
 let pins: number[] = [];
@@ -152,11 +153,17 @@ function tileId(tile: Element): number | null {
   return a ? userIdFromHref(a.getAttribute("href") ?? "") : null;
 }
 /** Roblox wraps each tile in an unnamed div that is the real flex item, so CSS `order` goes on that wrapper (found by walking up to the first node whose parent is flex/grid); never on a node that wraps several tiles. */
+const flexParents = new WeakSet<Element>(); // containers already seen to be flex/grid: every later tile of the row finds its wrapper by structure, with no style read
 function orderTarget(tile: HTMLElement, sel = TILE): HTMLElement | null {
   let node: HTMLElement = tile;
-  for (let depth = 0; node.parentElement && depth < 4; depth++) {
+  for (let depth = 0; node.parentElement && depth < 4; depth++) { // pass 1: no style reads
+    if (flexParents.has(node.parentElement)) return node.querySelectorAll(sel).length > 1 ? null : node;
+    node = node.parentElement;
+  }
+  node = tile;
+  for (let depth = 0; node.parentElement && depth < 4; depth++) { // pass 2: the first tile of a container reads its parents' display once
     const d = getComputedStyle(node.parentElement).display;
-    if (d.includes("flex") || d.includes("grid")) return node.querySelectorAll(sel).length > 1 ? null : node;
+    if (d.includes("flex") || d.includes("grid")) { flexParents.add(node.parentElement); return node.querySelectorAll(sel).length > 1 ? null : node; }
     node = node.parentElement;
   }
   return null;
@@ -274,13 +281,24 @@ async function loadData(ctx: Ctx, subplace: boolean): Promise<void> {
     });
   }
   friends = friends.slice(0, MAX_FRIENDS);
-  const replies = await Promise.all(chunk(friends.map((f) => f.id), 100).map((ids) =>
-    rbx<unknown>(PRESENCE_URL, { method: "POST", body: { userIds: ids }, ttl: 20_000, retry429: false }).catch(() => null)));
   ctx.friends = new Map(friends.map((f) => [f.id, f]));
-  ctx.presence = presenceMap(replies);
-  await loadSubplaces(ctx, subplace);
+  // Presence only for the friends the row shows (about 20-50 tiles, not all 400); tiles that scroll in later are asked for in askMore().
+  const shown = [...document.querySelectorAll<HTMLElement>(`${CAROUSEL} ${TILE}`)].flatMap((t) => { const id = tileId(t); return id ? [id] : []; });
+  await askPresence(ctx, shown.length ? shown : friends.slice(0, FIRST_PRESENCE).map((f) => f.id), subplace);
   ctx.at = Date.now();
   ctx.loaded = true;
+}
+
+/** Presence (and subplace names) for the ids not asked yet. Ids are marked asked first, so one id is never sent twice. */
+async function askPresence(ctx: Ctx, ids: number[], subplace: boolean): Promise<boolean> {
+  const fresh = [...new Set(ids)].filter((i) => !ctx.asked.has(i)).slice(0, MAX_FRIENDS);
+  if (!fresh.length) return false;
+  for (const i of fresh) ctx.asked.add(i);
+  const replies = await Promise.all(chunk(fresh, 100).map((c) =>
+    rbx<unknown>(PRESENCE_URL, { method: "POST", body: { userIds: c }, ttl: 20_000, retry429: false }).catch(() => null)));
+  for (const [id, p] of presenceMap(replies)) ctx.presence.set(id, p);
+  await loadSubplaces(ctx, subplace);
+  return true;
 }
 
 // ── Continue row (accurate order + private games) ────────────────────────────
@@ -533,8 +551,9 @@ async function mount(s: Settings) {
   }
   if (!base && !fc) return; // only the banned-friends reveal is on: leave the row and tiles alone
 
-  const ctx: Ctx = { friends: new Map(), presence: new Map(), subs: new Map(), loaded: false, at: Date.now() };
+  const ctx: Ctx = { friends: new Map(), presence: new Map(), subs: new Map(), loaded: false, at: Date.now(), asked: new Set() };
   const subOn = s["home.subplace"] === true;
+  const needData = s["home.usernames"] === true || s["home.status"] === true;
 
   // layout + pins need no network
   const list = carousel?.querySelector<HTMLElement>(LIST) ?? null;
@@ -548,10 +567,19 @@ async function mount(s: Settings) {
   decorateAll();
   redecorateFc = () => { if (my === gen && fc) tiles().forEach(decorateFc); };
 
+  const askMore = () => {
+    if (!ctx.loaded || !needData) return;
+    void askPresence(ctx, tiles().flatMap((x) => { const i = tileId(x); return i ? [i] : []; }), subOn).then((asked) => { if (asked && my === gen) decorateAll(true); }).catch(() => {});
+  };
+
   // one small observer on the friends row only: tiles Roblox redraws get their labels back (debounced, cached data, no network)
   if (carousel && (wantRow || fc)) {
     let t: number | undefined;
-    const mo = new MutationObserver(() => { clearTimeout(t); t = window.setTimeout(() => decorateAll(), 300); });
+    const mo = new MutationObserver(() => { clearTimeout(t); t = window.setTimeout(() => {
+      decorateAll();
+      // friends that scrolled or loaded into the row after the first lookup: ask for just those
+      askMore();
+    }, 300); });
     mo.observe(carousel, { childList: true, subtree: true });
     undo.push(() => { mo.disconnect(); clearTimeout(t); });
   }
@@ -568,10 +596,9 @@ async function mount(s: Settings) {
   }
 
   // data: once, when the friends row is in view
-  const needData = s["home.usernames"] === true || s["home.status"] === true;
   if (needData && carousel) {
     undo.push(whenVisible(carousel, () => {
-      void loadData(ctx, subOn).then(() => { if (my !== gen) return; decorateAll(true); }).catch(() => {});
+      void loadData(ctx, subOn).then(() => { if (my !== gen) return; decorateAll(true); askMore(); }).catch(() => {});
     }));
   }
 }

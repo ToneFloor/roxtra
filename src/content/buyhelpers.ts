@@ -24,7 +24,8 @@ const CSS = `
 .rx-after .rx-after-main{font-weight:600}
 .rx-after.rx-warn .rx-after-main{color:var(--rx-neg)}
 .rx-after .rx-after-plus{font-size:12px;font-weight:600;color:var(--rx-pos);margin-top:2px}
-.rx-paid-host{position:relative}
+/* zero specificity: a host that Roblox already positions keeps its own position; a static one becomes the anchor for the badge */
+:where(.rx-paid-host){position:relative}
 .rx-paid{position:absolute;left:6px;bottom:6px;z-index:2;display:inline-flex;align-items:center;gap:3px;padding:2px 7px;border-radius:var(--rx-r2);background:rgba(18,18,20,.82);color:#fff;font-size:12px;font-weight:700;line-height:1.3;pointer-events:none;font-variant-numeric:tabular-nums}
 .rx-card{box-sizing:border-box;max-width:560px;margin:18px auto;padding:14px 16px;border-radius:var(--rx-r3);background:var(--rx-surface-1);color:var(--rx-text);text-align:left;font-size:14px;line-height:1.45}
 .rx-card h3{margin:0 0 8px;font-size:16px;font-weight:700;color:var(--rx-text-strong)}
@@ -196,12 +197,13 @@ function initPaid(): void {
   const badge = (link: HTMLElement, price: number) => {
     link.querySelector(".rx-paid")?.remove();
     if (price <= 0) return;
-    const card = (link.closest(".game-card-container, .sdui-game-tile, li") ?? link).cloneNode(true) as Element;
-    card.querySelectorAll(TILE_NAME_SEL).forEach((n) => n.remove()); // a game can have "Robux" in its name
-    if (/\bRobux\b|R\$/.test(card.textContent ?? "")) return; // Roblox already shows a price on this card
+    const card = link.closest(".game-card-container, .sdui-game-tile, li") ?? link;
+    let text = card.textContent ?? "";
+    for (const n of card.querySelectorAll(TILE_NAME_SEL)) text = text.replace(n.textContent ?? "", ""); // a game can have "Robux" in its name
+    if (/\bRobux\b|R\$/.test(text)) return; // Roblox already shows a price on this card
     // The badge goes inside the image box (inside the link, pointer-events none, so clicks still open the game) and takes no layout space.
     const host = link.querySelector<HTMLElement>(TILE_IMG_SEL) ?? link;
-    if (getComputedStyle(host).position === "static") host.classList.add("rx-paid-host");
+    host.classList.add("rx-paid-host");
     host.append(h("span", { class: "rx-paid", title: `Paid access: ${price.toLocaleString("en-US")} Robux` }, R(price)));
   };
 

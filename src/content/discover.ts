@@ -185,17 +185,19 @@ async function flushVotes() {
     const chunk = ids.slice(i, i + 100);
     const r = await rbx<{ data?: { id: number; upVotes: number; downVotes: number }[] }>(
       `https://games.roblox.com/v1/games/votes?universeIds=${chunk.join(",")}`, { ttl: 600_000, retry429: false }).catch(() => null);
-    for (const d of r?.data ?? []) { votes.set(d.id, { up: d.upVotes, down: d.downVotes }); applyVotes(d.id); }
+    const byU = new Map<number, HTMLElement[]>(); // one document query for the whole batch, not one per game
+    for (const li of Cards.all("[data-rx-u]")) { const k = Number(li.dataset.rxU); (byU.get(k) ?? byU.set(k, []).get(k)!).push(li); }
+    for (const d of r?.data ?? []) { votes.set(d.id, { up: d.upVotes, down: d.downVotes }); applyVotes(d.id, byU.get(d.id) ?? []); }
   }
   if (viewActive() && viewState.sort === "rating") applyView();
 }
-function applyVotes(u: number) {
+function applyVotes(u: number, cards: HTMLElement[] = Cards.all(`[data-rx-u="${u}"]`)) {
   const v = votes.get(u);
   if (!v) return;
   const exact = D.likeExact(v.up, v.down), pct = D.likePercent(v.up, v.down);
   if (exact == null || pct == null) return;
   const tip = `${exact} liked (${v.up.toLocaleString()} up, ${v.down.toLocaleString()} down)`;
-  for (const li of Cards.all(`[data-rx-u="${u}"]`)) {
+  for (const li of cards) {
     li.dataset.rxR = String(pct);
     const lab = Cards.ratingEl(li);
     if (lab) {
@@ -234,12 +236,16 @@ function applyView() {
   }
   const active = viewActive();
   unsortable = 0;
+  // every layout read first, then the writes: no forced layout between groups
+  const orderable = new Map<Element, boolean>();
+  if (active && viewState.sort !== "default") for (const parent of groups.keys()) orderable.set(parent, canOrder(parent));
   for (const [parent, lis] of groups) {
     const rows = lis.map(rowOf);
     const byKey = new Map(lis.map((li) => [Number(li.dataset.rxK), li]));
     if (!active) { for (const li of lis) { li.style.removeProperty("order"); delete li.dataset.rxOff; } continue; }
-    if (viewState.sort !== "default" && !canOrder(parent)) unsortable++;
-    const order = viewState.sort !== "default" && !canOrder(parent) ? null : D.orderCards(rows, viewState.sort, viewState.dir);
+    const cannot = viewState.sort !== "default" && orderable.get(parent) === false;
+    if (cannot) unsortable++;
+    const order = cannot ? null : D.orderCards(rows, viewState.sort, viewState.dir);
     if (order) order.forEach((k, i) => { byKey.get(k)!.style.order = String(i); });
     else for (const li of lis) li.style.removeProperty("order");
     for (const r of rows) {

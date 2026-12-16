@@ -5,6 +5,7 @@
 import { ApiError, rbx } from "../shared/api";
 import { viewerId } from "../shared/session";
 import { h, injectStyle, waitFor } from "../shared/dom";
+import { waitIn } from "../shared/waitin";
 import { loadSettings } from "../shared/settingsCore";
 import { Avatar3dError, buildItemAvatar, plainNote, previewable, renderBody, type V2Avatar } from "../shared/avatar3d";
 import { mountLazy, type ViewerHandle } from "../shared/view3dLoader";
@@ -53,7 +54,7 @@ async function main() {
   // Roblox now has its own "3D" / "Try On" buttons on many item thumbnails (checked live 2026-12-16): don't show a second
   // 3D button there. ROXTRA's viewer stays for items where Roblox has none.
   if (host.querySelector("button.enable-three-dee")) pill.hidden = true;
-  else void waitFor("button.enable-three-dee", 8000).then((b) => { if (b && host.contains(b)) pill.hidden = true; });
+  else void waitIn<HTMLElement>(host, "button.enable-three-dee", 6000).then((b) => { if (b) pill.hidden = true; });
   host.append(pill, ov);
 
   const openOv = () => { ov.hidden = false; pill.hidden = true; void show(); };

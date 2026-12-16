@@ -28,6 +28,7 @@ import {
 import { catsKey, loadCats, newCatId, updateCats } from "./usertagsApi";
 import { TAG_CSS, chip } from "./usertagsUi";
 import { SORTS, cleanPins, countAll, isOnline, needsPresence, parseTrusted, plan, validKey, type Card, type FilterKey, type PresenceKind, type SortKey } from "./friendcat";
+const justifyByClass = new Map<string, string>(); // caption class list -> the tags row alignment that matches its text-align
 import type { Settings } from "./settingsCore";
 
 const KEY_PINS = "roxtra.friends.pins";
@@ -349,8 +350,14 @@ export async function startCategorize(s: Settings): Promise<void> {
       else if (!after && !tags.isConnected) (li.querySelector(".avatar-card-caption") ?? li).append(tags);
       // line the tags up like Roblox's own caption text (left or centred), measured once per rebuilt row
       if (!tags.style.justifyContent && tags.parentElement) {
-        const ta = getComputedStyle(tags.parentElement).textAlign;
-        tags.style.justifyContent = /center/.test(ta) ? "center" : /right|end/.test(ta) ? "flex-end" : "flex-start";
+        const cls = tags.parentElement.className; // every card's caption has the same classes, so the style is read once per kind of parent, not once per card
+        let j = justifyByClass.get(cls);
+        if (!j) {
+          const ta = getComputedStyle(tags.parentElement).textAlign;
+          j = /center/.test(ta) ? "center" : /right|end/.test(ta) ? "flex-end" : "flex-start";
+          justifyByClass.set(cls, j);
+        }
+        tags.style.justifyContent = j;
       }
     }
 

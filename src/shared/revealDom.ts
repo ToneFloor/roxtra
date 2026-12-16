@@ -20,6 +20,8 @@ export type Found = { id: number; card: HTMLElement; imgs: HTMLImageElement[]; l
 const LINK = 'a[href*="/users/"]:not(.rx-rv-link)';
 const KNOWN_CARD = ".friends-carousel-tile, .list-item, li.avatar-card, div.avatar-card, .friend-tile";
 const FCARD = "li.avatar-card[id]";
+const LEAF_TAGS = "span, div, p, a, b, i, em, strong, small, label, li, h1, h2, h3, h4, h5, h6"; // the elements a name or label can sit in (no "every element" walk)
+const DELETED_TEXT = /account\s+deleted/i; // one textContent read tells a card with no such label (almost all of them) from one that may have it
 const NAME_SEL = '[data-testid="friends-carousel-tile-labels"] span.text-truncate-end';
 const MARK = "data-rx-rv";            // on the card: the user id we revealed there
 const ORIG_TEXT = "data-rx-rv-orig";   // on a label: its original text
@@ -63,7 +65,7 @@ function nameLeaf(card: HTMLElement): HTMLElement | null {
   if (home) return home;
   for (const a of card.querySelectorAll<HTMLElement>(LINK)) {
     if (profileId(a.getAttribute("href")) === null || a.querySelector("img")) continue;
-    const leaf = [...a.querySelectorAll<HTMLElement>("*")].find(isLeaf) ?? (isLeaf(a) ? a : null);
+    const leaf = [...a.querySelectorAll<HTMLElement>(LEAF_TAGS)].find(isLeaf) ?? (isLeaf(a) ? a : null);
     if (leaf) return leaf;
   }
   return null;
@@ -86,7 +88,7 @@ export function findDeleted(root: Element): Found[] {
     if (card.matches(FCARD) && !card.querySelector(LINK)) { const f = findFcard(card, id); if (f) out.push(f); continue; }
     const imgs = [...card.querySelectorAll<HTMLImageElement>("img")];
     const hashImgs = imgs.filter((i) => isPlaceholderSrc(i.getAttribute("src")));
-    const labelLeaves = [...card.querySelectorAll<HTMLElement>("*")].filter((el) => isLeaf(el) && isDeletedLabel(el.textContent));
+    const labelLeaves = DELETED_TEXT.test(card.textContent ?? "") ? [...card.querySelectorAll<HTMLElement>(LEAF_TAGS)].filter((el) => isLeaf(el) && isDeletedLabel(el.textContent)) : [];
     const named = nameLeaf(card);
     const labelHit = labelLeaves.length > 0, hashHit = hashImgs.length > 0;
     const ours = card.getAttribute(MARK) === String(id);

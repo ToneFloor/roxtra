@@ -59,7 +59,7 @@ ${ADD}${FR.map(tileHtml).join("")}</div></div></div></div></div>
 <div class="reco-section"><h2 class="section-title">Recommended</h2><div class="cont-scroller" id="reco-row">${RECO.map((g, i) => sduiTile(g, i)).join("")}</div></div>
 </div></div></div><script>document.addEventListener('click',e=>{const b=e.target.closest('#friend-tile-button');if(b){b.dataset.clicks=String(+(b.dataset.clicks||0)+1)}})</script></body></html>`;
 
-let friendsCalls = 0, presenceCalls = 0, settingsGet = 0, placeCalls = 0, landingCalls = 0, univCalls = 0, contIconCalls = 0; const placeIds = []; let univIds = [], contIcons = [], rootOnly = false, landingBad = false; const posts = []; let unexpected = [];
+const askedIds = []; let friendsCalls = 0, presenceCalls = 0, settingsGet = 0, placeCalls = 0, landingCalls = 0, univCalls = 0, contIconCalls = 0; const placeIds = []; let univIds = [], contIcons = [], rootOnly = false, landingBad = false; const posts = []; let unexpected = [];
 let online = "AllUsers", joinNow = "Friends", failPost = false;
 const optsOf = (vals) => vals.map((v) => ({ option: { optionValue: v } }));
 const json = (route, body, status = 200) => route.fulfill({ status, headers: cors, body: JSON.stringify(body) });
@@ -69,10 +69,11 @@ try {
   await ctx.route("https://www.roblox.com/home*", (r) => r.fulfill({ status: 200, contentType: "text/html", body: HOME }));
   await ctx.route(/mock\.invalid\/head\d\.svg/, (r) => r.fulfill({ status: 200, contentType: "image/svg+xml", body: SVG(["#e57373", "#64b5f6", "#81c784", "#ffb74d", "#ba68c8"][Number(/head(\d)/.exec(r.request().url())[1])]) }));
   await ctx.route(/mock\.invalid\/icon\d+\.svg/, (r) => r.fulfill({ status: 200, contentType: "image/svg+xml", body: SVG("#5c6bc0") }));
-  await api(/friends\.roblox\.com\/v1\/users\/10\/friends$/, (r) => { friendsCalls++; json(r, { data: FR.map(([id, name, displayName]) => ({ id, name, displayName })) }); });
+  await api(/friends\.roblox\.com\/v1\/users\/10\/friends$/, (r) => { friendsCalls++; json(r, { data: [...FR, [998, "ghost", "Ghost", null]].map(([id, name, displayName]) => ({ id, name, displayName })) }); }); // 998 has no tile on the row
   await api(/presence\.roblox\.com\/v1\/presence\/users$/, (r) => {
     presenceCalls++;
     const ids = JSON.parse(r.request().postData()).userIds;
+    askedIds.push(...ids);
     json(r, { userPresences: FR.filter(([id, , , p]) => p && ids.includes(id)).map(([id, , , p]) => ({
       userId: id, userPresenceType: p.t, lastLocation: p.loc ?? "", placeId: p.pl ?? null, rootPlaceId: rootOnly && p.pl ? p.pl : p.rp ?? null, gameId: p.gid ?? null, universeId: p.u ?? null, lastOnline: p.last ?? iso(MIN) })) });
   });
@@ -140,6 +141,7 @@ try {
   await page.evaluate(() => document.querySelector(".react-friends-carousel-container").scrollIntoView());
   await page.waitForSelector(".rx-home-meta", { timeout: 8000 });
   check("scrolled into view: exactly 1 friends request and 1 presence batch", friendsCalls === 1 && presenceCalls === 1, `friends=${friendsCalls} presence=${presenceCalls}`);
+  check("presence is asked only for the friends the row shows (not the whole friends list)", askedIds.length > 0 && !askedIds.includes(998) && askedIds.every((i) => FR.some(([id]) => id === i)), JSON.stringify(askedIds));
 
   // ── friends row labels ──
   const meta = await page.$$eval(".friends-carousel-tile", (ts) => Object.fromEntries(ts.map((t) => [t.querySelector("[data-testid=friends-carousel-tile-labels] span.text-truncate-end").textContent, [...t.querySelectorAll(".rx-home-meta > div")].map((n) => n.textContent)])));

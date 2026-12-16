@@ -5,6 +5,7 @@
 // into view; new cards are found by debounced scroll/click scans, not by a page-wide MutationObserver and not by polling.
 import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
+import { waitIn } from "../shared/waitin";
 import { rbx } from "../shared/api";
 import { hasPlus } from "../shared/session";
 import { parseItemPath, parsePrice, type Details } from "../shared/itemextras";
@@ -26,10 +27,13 @@ const R = (n: number) => `R$ ${Math.round(n).toLocaleString("en-US")}`;
 // Selectors read from the live logged-out page 2026-12-15: .price-row-container > .price-container-text >
 // .item-info-row-container > .price-info > .item-price-value > .text-robux-lg (Buy / Add to cart are siblings in .price-info). Limited items label the row "Best Price"
 // and say "See More Resellers" (a resale price, which Plus does not discount).
-const PRICE_SEL = ".price-row-container .item-price-value .text-robux-lg";
 
 async function itemPage(item: { id: number; type: "Asset" | "Bundle" }, setting: TierSetting, showFor: ShowFor, plus: boolean | null): Promise<void> {
-  const priceEl = await waitFor<HTMLElement>(PRICE_SEL, 20000);
+  // The price row is drawn with the page; the number inside it a moment later. Off-sale items never get a number, so once the row is
+  // there only that row is watched, and only briefly, instead of the whole page for 20 s.
+  const row = await waitFor<HTMLElement>(".price-row-container", 20000);
+  if (!row) return;
+  const priceEl = await waitIn<HTMLElement>(row, ".item-price-value .text-robux-lg", 4000);
   if (!priceEl) return; // off sale or not hydrated: nothing to discount
   const price = parsePrice(priceEl.textContent ?? "");
   const block = priceEl.closest<HTMLElement>(".price-row-container");

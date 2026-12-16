@@ -9,6 +9,7 @@
 // Adapted from RoValra (GPL-3.0) content/features/games/friendsPlayed.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor, closeAnimated } from "../shared/dom";
+import { waitIn } from "../shared/waitin";
 import { icon } from "../shared/icons";
 import { rbx, getServers, getAvatar } from "../shared/api";
 import { gameStartInfoUrl, parseGameStartType } from "../shared/avatareditor";
@@ -332,9 +333,9 @@ async function fetchAwarded(uid: number, ids: number[]) {
 }
 
 async function setupBadges(s: Settings, ctx: Ctx) {
-  const first = await waitFor(".game-badges-list .stack-row.badge-row", 20000);
-  const found = first?.closest<HTMLElement>(".game-badges-list");
-  if (!found) return;
+  // The list container first (shorter wait), then the first row inside it only: a game with no badges never draws rows, and that wait must not watch the whole page.
+  const found = await waitFor<HTMLElement>(".game-badges-list", 10000);
+  if (!found || !(await waitIn(found, ".stack-row.badge-row", 5000))) return;
   const box: HTMLElement = found;
 
   const idOf = (r: HTMLElement) => G.badgeIdFromHref(r.querySelector<HTMLAnchorElement>('a[href*="/badges/"]')?.href ?? "");
@@ -368,10 +369,13 @@ async function setupBadges(s: Settings, ctx: Ctx) {
     progress();
   };
   // Roblox appends rows when "show more" is used: decorate those too (one observer on this list only, debounced)
-  let t = 0;
-  const mo = new MutationObserver(() => { clearTimeout(t); t = window.setTimeout(() => void decorate(), 250); });
-  mo.observe(box, { childList: true, subtree: true });
-  void decorate();
+  // Only the earned-date and dimming switches use it; with just the sort on there is nothing to decorate, so nothing to watch.
+  if (s["games.badgeDate"] || s["games.badgeOwnership"]) {
+    let t = 0;
+    const mo = new MutationObserver(() => { clearTimeout(t); t = window.setTimeout(() => void decorate(), 250); });
+    mo.observe(box, { childList: true, subtree: true });
+    void decorate();
+  }
 
   if (!s["games.badgeSort"]) return;
   const header = box.querySelector<HTMLElement>(".container-header");
@@ -520,9 +524,8 @@ function setupFriendsPlayed(strip: HTMLElement, ctx: Ctx) {
     if (!uid) return;
     let rows: G.FriendPlayed[];
     try {
-      const res = await fetch(`https://friends.roblox.com/v1/users/${uid}/friendsWhoPlayed`, { credentials: "include", headers: { "Roblox-Universe-Id": String(ctx.universeId) } });
-      if (!res.ok) return;
-      rows = G.normalizeFriendsPlayed(await res.json());
+      // Through rbx(): cached, deduped, 15 s timeout, shares the 4 request slots. The universe goes in the header (and the cache key).
+      rows = G.normalizeFriendsPlayed(await rbx<unknown>(`https://friends.roblox.com/v1/users/${uid}/friendsWhoPlayed`, { ttl: 300_000, retry429: false, headers: { "Roblox-Universe-Id": String(ctx.universeId) } }));
     } catch { return; }
     if (!rows.length) return;
     const n = `${rows.length} friend${rows.length === 1 ? "" : "s"}`;

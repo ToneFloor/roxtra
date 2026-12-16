@@ -22,7 +22,7 @@ function release() {
 }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-type Opts = { method?: "GET" | "POST" | "PATCH" | "DELETE"; body?: unknown; ttl?: number; /** false = fail fast on 429 (for tight rate limits) */ retry429?: boolean; /** true = never answer from the cache and never store the answer (a check that must see the live state) */ fresh?: boolean };
+type Opts = { method?: "GET" | "POST" | "PATCH" | "DELETE"; body?: unknown; ttl?: number; /** false = fail fast on 429 (for tight rate limits) */ retry429?: boolean; /** true = never answer from the cache and never store the answer (a check that must see the live state) */ fresh?: boolean; /** extra request headers (part of the cache key) */ headers?: Record<string, string> };
 
 export class ApiError extends Error {
   constructor(public status: number, msg: string, public retryAfter = 0, public body?: unknown) { super(msg); }
@@ -39,7 +39,7 @@ async function doFetch(url: string, o: Opts): Promise<unknown> {
     await acquire();
     let res: Response;
     try {
-      const headers: Record<string, string> = {};
+      const headers: Record<string, string> = { ...o.headers };
       if (o.body !== undefined) headers["content-type"] = "application/json";
       if (unsafe && S.csrf.token) headers["x-csrf-token"] = S.csrf.token;
       res = await fetch(url, {
@@ -76,7 +76,7 @@ async function doFetch(url: string, o: Opts): Promise<unknown> {
 
 const CACHE_MAX = 500;
 export function rbx<T>(url: string, o: Opts = {}): Promise<T> {
-  const key = (o.method ?? "GET") + " " + url + (o.body ? JSON.stringify(o.body) : "");
+  const key = (o.method ?? "GET") + " " + url + (o.body ? JSON.stringify(o.body) : "") + (o.headers ? JSON.stringify(o.headers) : "");
   const hit = o.fresh ? undefined : cache.get(key);
   if (hit && hit.exp > Date.now()) return Promise.resolve(hit.val as T);
   if (hit) cache.delete(key); // expired
