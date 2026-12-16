@@ -291,7 +291,7 @@ try {
   await page.close();
 
   // ───────────────────────── gear menu ─────────────────────────
-  await putS({ "settings.inRoblox": true, "settings.gearItem": true });
+  await putS({ "settings.inRoblox": true, "settings.gearItem": true, "creator.gearItem": false }); // the Creator item is checked in test/e2e-creator.mjs
   const g = await ctx.newPage(); const gerr = []; g.on("pageerror", (e) => gerr.push(e.message));
   await g.goto("https://www.roblox.com/info/terms", { waitUntil: "load" }); await sleep(600);
   const items = () => g.evaluate(() => [...document.querySelectorAll("#radix-7 [role=menuitem]")].map((e) => e.textContent.trim()));

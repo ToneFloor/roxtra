@@ -405,6 +405,7 @@ export const PAGES: PageDef[] = [
   { id: "create", title: "Create (Creator Hub)", href: "https://create.roblox.com/dashboard/creations", keywords: ["develop", "studio", "my creations", "publish"] },
   { id: "rx-options", title: "Roxtra settings", run: "options", keywords: ["extension", "options", "preferences", "power search", "shortcut"], sub: "Roxtra" },
   { id: "rx-playtime", title: "Roxtra playtime", run: "playtime", keywords: ["extension", "hours", "heatmap", "time played"], sub: "Roxtra" },
+  { id: "rx-creator", title: "Creator dashboard", href: "/my/account?roxtra=creator", keywords: ["developer", "my games", "experiences", "visits", "revenue", "community funds", "devex", "analytics"], sub: "Roxtra" },
   { id: "rx-clear", title: "Clear recent searches", run: "clearHistory", keywords: ["history", "forget", "delete", "remove"], sub: "Command" },
 ];
 

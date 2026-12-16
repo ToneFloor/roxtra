@@ -8,3 +8,4 @@ import "./openpage";
 import "./devforumRoute";
 import "./rolimons";
 import "./accounts";
+import "./contextmenu";

@@ -1,4 +1,4 @@
-// "ROXTRA settings" item in the top-bar gear menu, right after Roblox's "Settings" item. The menu is a Radix popover that
+// "ROXTRA settings" (and "Creator dashboard", creator.gearItem) items in the top-bar gear menu, right after Roblox's "Settings" item. The menu is a Radix popover that
 // exists in the DOM only while open, so there is nothing to observe: two delegated listeners on the gear button (click,
 // and the keys that open a button menu) start one short wait for the menu element (the shared waitFor, bounded), then the
 // Settings item is cloned so classes, hover layer and focus styling match. Folded into the always-on coreidle bundle.
@@ -6,9 +6,11 @@
 import { waitFor } from "../shared/dom";
 import { loadSettings } from "../shared/settingsCore";
 import { OPEN_EVENT, TAB_URL, nextMenuIndex } from "../shared/accountTab";
+import { CREATOR_EVENT, CREATOR_URL } from "../shared/creator";
 
 const TRIGGER = "#navbar-settings button";
 const MARK = "data-rx-gear";
+const MARK_CREATOR = "data-rx-gear-creator"; // own marker: the settings item keeps the only data-rx-gear
 let busy = false;
 
 async function onOpen(btn: HTMLElement) {
@@ -18,40 +20,48 @@ async function onOpen(btn: HTMLElement) {
   busy = true;
   try {
     const s = await loadSettings(); // read when the gear is used, never at page load
-    if (s["settings.inRoblox"] !== true || s["settings.gearItem"] !== true) return;
+    const want = { settings: s["settings.inRoblox"] === true && s["settings.gearItem"] === true, creator: s["creator.enabled"] === true && s["creator.gearItem"] === true };
+    if (!want.settings && !want.creator) return;
     let dlg = await waitFor<HTMLElement>("#" + CSS.escape(id), 1500);
     if (!dlg) { const id2 = btn.getAttribute("aria-controls"); dlg = id2 && id2 !== id ? document.getElementById(id2) : null; }
-    if (dlg) insert(dlg, btn);
+    if (dlg) insert(dlg, btn, want);
   } finally { busy = false; }
 }
 
-function insert(dlg: HTMLElement, btn: HTMLElement) {
+function insert(dlg: HTMLElement, btn: HTMLElement, want: { settings: boolean; creator: boolean }) {
   const menu = dlg.querySelector<HTMLElement>("[role=menu]");
-  if (!menu || menu.querySelector(`[${MARK}]`)) return;
+  if (!menu || menu.querySelector(`[${MARK}],[${MARK_CREATOR}]`)) return;
   const settings = [...menu.querySelectorAll<HTMLAnchorElement>("a[role=menuitem]")].find((a) => {
     try { const u = new URL(a.href, location.href); return u.pathname.replace(/\/+$/, "") === "/my/account" && !u.hash; } catch { return false; }
   });
   if (!settings) return;
-  const item = settings.cloneNode(true) as HTMLAnchorElement;
-  const texts: Text[] = [];
-  for (const w = document.createTreeWalker(item, NodeFilter.SHOW_TEXT); w.nextNode();) if (w.currentNode.nodeValue?.trim()) texts.push(w.currentNode as Text);
-  if (!texts.length) return;
-  texts[0].nodeValue = "ROXTRA settings";
-  for (const t of texts.slice(1)) t.nodeValue = "";
-  for (const a of ["id", "data-state", "data-highlighted", "aria-labelledby"]) item.removeAttribute(a);
-  item.href = TAB_URL;
-  item.setAttribute(MARK, "1");
-  item.addEventListener("click", (e) => {
-    // already on /my/account: open the tab in place (the page's script cancels the event); anywhere else the link loads the page
-    if (location.pathname.replace(/\/+$/, "") === "/my/account" && !document.dispatchEvent(new CustomEvent(OPEN_EVENT, { cancelable: true }))) e.preventDefault();
-    setTimeout(() => { if (btn.getAttribute("data-state") === "open") btn.click(); }, 0); // an in-place open leaves the menu open otherwise
-  });
-  settings.after(item);
+  const ours: HTMLAnchorElement[] = [];
+  const add = (label: string, url: string, event: string, mark: string) => {
+    const item = settings.cloneNode(true) as HTMLAnchorElement;
+    const texts: Text[] = [];
+    for (const w = document.createTreeWalker(item, NodeFilter.SHOW_TEXT); w.nextNode();) if (w.currentNode.nodeValue?.trim()) texts.push(w.currentNode as Text);
+    if (!texts.length) return;
+    texts[0].nodeValue = label;
+    for (const t of texts.slice(1)) t.nodeValue = "";
+    for (const a of ["id", "data-state", "data-highlighted", "aria-labelledby"]) item.removeAttribute(a);
+    item.href = url;
+    item.setAttribute(mark, "1");
+    item.addEventListener("click", (e) => {
+      // already on /my/account: open in place (the page's script cancels the event); anywhere else the link loads the page
+      if (location.pathname.replace(/\/+$/, "") === "/my/account" && !document.dispatchEvent(new CustomEvent(event, { cancelable: true }))) e.preventDefault();
+      setTimeout(() => { if (btn.getAttribute("data-state") === "open") btn.click(); }, 0); // an in-place open leaves the menu open otherwise
+    });
+    (ours[ours.length - 1] ?? settings).after(item);
+    ours.push(item);
+  };
+  if (want.settings) add("ROXTRA settings", TAB_URL, OPEN_EVENT, MARK);
+  if (want.creator) add("Creator dashboard", CREATOR_URL, CREATOR_EVENT, MARK_CREATOR);
+  if (!ours.length) return;
   // Radix only knows the items it rendered, so arrow keys over a list that includes ours are handled here
   menu.addEventListener("keydown", (e) => {
     const items = [...menu.querySelectorAll<HTMLElement>("[role=menuitem]")];
     const cur = items.findIndex((x) => x === document.activeElement || x.contains(document.activeElement));
-    if (e.key === " " && cur >= 0 && items[cur] === item) { e.preventDefault(); e.stopPropagation(); item.click(); return; }
+    if (e.key === " " && cur >= 0 && ours.includes(items[cur] as HTMLAnchorElement)) { e.preventDefault(); e.stopPropagation(); items[cur].click(); return; }
     const next = nextMenuIndex(items.length, cur, e.key);
     if (next == null) return;
     e.preventDefault(); e.stopPropagation();

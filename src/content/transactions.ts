@@ -2,7 +2,10 @@
 // Lazy: nothing is requested until the user opens the panel (100 rows). More rows only on "Load more"
 // (hard cap MAX_PAGES), totals and private servers only when their section is opened.
 // Self-contained floating panel: it does not depend on Roblox's own (unknown, changing) page DOM.
-import { loadSettings } from "../shared/settingsCore";
+import { loadSettings, type Settings } from "../shared/settingsCore";
+import { groupFinanceView } from "../shared/creatorFinance";
+import { myGroups } from "../shared/creatorApi";
+import { currencyOk } from "../shared/robuxconv";
 import { h, injectStyle, closeAnimated } from "../shared/dom";
 import { icon } from "../shared/icons";
 import { deferToRoGold } from "../shared/coexist";
@@ -107,7 +110,7 @@ function download(name: string, csv: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-function open(root: HTMLElement, pill: HTMLElement) {
+function open(root: HTMLElement, pill: HTMLElement, s: Settings) {
   let uid: number | null = null, raw: RawTx[] = [], rows: Tx[] = [], cursor: string | null = null, pages = 0;
   let type = "Purchase", grain: "day" | "month" = "day", gen = 0, loading = false, status = "", timer = 0;
 
@@ -206,10 +209,31 @@ function open(root: HTMLElement, pill: HTMLElement) {
     h("div", { class: "rx-bar" }, typeSel, from, to, search, grainSel),
     tiles, chartBox, itemsBox,
     h("div", { class: "rx-bar", style: { marginTop: "10px" } }, more, csvBtn, info),
-    listBox, totalsDet, psDet, pendingSection(async () => (uid ??= await getAuthedUserId())));
+    listBox, totalsDet, psDet, s["transactions.groupTab"] ? groupSection(s, async () => (uid ??= await getAuthedUserId())) : null, pendingSection(async () => (uid ??= await getAuthedUserId())));
   root.append(panel);
   render();
   fetchPage();
+}
+
+// ── Community revenue (creator dashboard money view, transactions.groupTab): communities you own, loaded when opened ──
+function groupSection(s: Settings, getUid: () => Promise<number>): HTMLElement {
+  const money = { code: currencyOk(s["money.currency"]) ? (s["money.currency"] as string) : "USD" };
+  const body = h("div", { class: "rx-msg" }, "Open to load.");
+  let loaded = false;
+  const det: HTMLDetailsElement = h("details", { class: "rx-grp", ontoggle: async () => {
+    if (!det.open || loaded) return; loaded = true; body.className = "rx-msg"; body.textContent = "Loading…";
+    try {
+      const owned = (await myGroups(await getUid())).filter((g) => g.owned);
+      if (!owned.length) { body.textContent = "You do not own a community."; return; }
+      const view = h("div");
+      const show = (gid: number) => view.replaceChildren(groupFinanceView(gid, money, () => view.replaceChildren(h("div", { class: "rx-msg" }, "Roblox does not show this community's money to your account."))));
+      const pick = select(owned.map((g) => [String(g.id), g.name]), String(owned[0].id), () => show(Number(pick.value)));
+      pick.setAttribute("aria-label", "Community");
+      body.className = ""; body.replaceChildren(h("div", { class: "rx-bar", style: { marginTop: "6px" } }, pick), view);
+      show(owned[0].id);
+    } catch (e) { loaded = false; body.className = "rx-msg"; body.textContent = errText(e); }
+  } }, h("summary", null, "Community revenue"), body);
+  return det;
 }
 
 loadSettings().then(async (s) => {
@@ -217,7 +241,7 @@ loadSettings().then(async (s) => {
   if (await deferToRoGold(s)) return;
   injectStyle("roxtra-spend", CSS);
   const root = h("div", { id: "rx-spend" });
-  const pill: HTMLButtonElement = h("button", { class: "rx-pill", onclick: () => { pill.remove(); open(root, pill); } }, "Spending");
+  const pill: HTMLButtonElement = h("button", { class: "rx-pill", onclick: () => { pill.remove(); open(root, pill, s); } }, "Spending");
   root.append(pill);
   document.body.append(root);
 });

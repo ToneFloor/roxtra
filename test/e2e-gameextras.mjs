@@ -27,7 +27,8 @@ try {
   const calls = { places: 0, badgesU: 0, servers: 0, awarded: 0, friends: 0 };
   a.on("request", (r) => { const u = r.url();
     if (/develop\.roblox\.com\/v2\/universes\/\d+\/places/.test(u)) calls.places++;
-    if (/badges\.roblox\.com\/v1\/universes\/\d+\/badges/.test(u)) calls.badgesU++;
+    // Roblox's own page now fetches this list itself (with languageCode/urlLocale, checked 2026-12-15); count only ROXTRA's call
+    if (/badges\.roblox\.com\/v1\/universes\/\d+\/badges/.test(u) && !/languageCode=/.test(u)) calls.badgesU++;
     if (/games\.roblox\.com\/v1\/games\/\d+\/servers\/Public/.test(u)) calls.servers++;
     if (/awarded-dates/.test(u)) calls.awarded++;
     if (/friendsWhoPlayed/.test(u)) calls.friends++; });

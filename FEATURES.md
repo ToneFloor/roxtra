@@ -12,13 +12,14 @@ Status key: ✅ built and passing its tests (most also checked on the real site)
 - ✅ Friends row layout: one row, two rows, or all rows
 - ✅ Game bookmarks, recently viewed items and recent servers
 - ✅ Hide ads and Premium or verification banners
+- ✅ Player counts on Home game tiles that show none; a friend's game name opens that game's page (tested with stand-in pages; needs a check on the real Home page)
 
 ## Friends
 - ✅ @username under names; status text (game, Studio, last online); names the subplace a friend is in
 - ✅ Bulk unfriend, plus a list of who unfriended you
 - ✅ Friends since and mutual friends; friends who played a game
 - ✅ Friend activity notifications (comes online, starts a game), with quiet hours
-- 🔧 Organise friends: pins, Best friends, your own categories, titles and filters. This is built and passes tests, but it isn't showing on the real Friends page yet. Fixing it now.
+- ✅ Organise friends: pins, Best friends, your own categories, titles and filters
 
 ## Profiles
 - ✅ Tags: Verified, Roblox Staff, Video Star, Veteran, New account, Banned, Friend, Roblox Plus, mutual friends, plus your own coloured tags
@@ -27,6 +28,8 @@ Status key: ✅ built and passing its tests (most also checked on the real site)
 - ✅ Outfits on profiles; game completion; joined date, age band and most-played-together game
 - ✅ Private notes on any user; hover preview on players
 - ✅ Queue to join when a friend's server is full
+- ✅ Inventory section on profiles (accessories, clothing, heads and body, emotes, gear, places, creations; 25 per page; private inventories say so)
+- 🔧 ROXTRA profile style: a banner (your own Roblox decal or image) and an accent colour that other ROXTRA users see on your profile. "Style my profile" makes a short code you paste into your About yourself; no server, ROXTRA never edits your profile. Passes tests on a mock profile; not yet checked on the real profile page.
 
 ## Games
 - ✅ Server browser: friends marked, server health chips, server IDs and join links, recent servers
@@ -35,6 +38,7 @@ Status key: ✅ built and passing its tests (most also checked on the real site)
 - ✅ Bot warning, creator stats, quick-join buttons next to Play
 - ✅ Hidden or private games show their public details
 - ✅ Private servers: pin, hide, and make a new invite link
+- ✅ Compact badge stats: rarity as a plain percentage, award counts with separators
 
 ## Discover and Charts
 - ✅ Sort and filter chart cards, exact like ratio, price on paid games
@@ -50,6 +54,9 @@ Status key: ✅ built and passing its tests (most also checked on the real site)
 - ✅ Market insights on Limiteds: price chart, RAP, Rolimons value, last price, rarity
 - ✅ Bundles an item comes in; owned since and last equipped
 - ✅ ROXTRA inventory and favourites panel with archive
+- ✅ "Owned" tick on marketplace cards of items you own (tested with stand-in answers; needs a logged-in check)
+- ✅ Item pages: Updated date and sales under Roblox's Created row; a File row with Download (.rbxm), Content (the images and meshes an item uses) and Explorer (what is inside the file, as a tree)
+- ✅ Version list with Save on items you created (needs a check on your own item)
 
 ## Trades
 - ✅ Rolimons values, a fair-trade band, a risk score and colour pills on trade rows
@@ -61,6 +68,14 @@ Status key: ✅ built and passing its tests (most also checked on the real site)
 - ✅ What your Robux are worth in real money (on hover); balance after a purchase
 - ✅ Roblox Plus prices and discount (auto or manual tier)
 - ✅ Spending panel on Transactions; DevEx value for creators
+- ✅ Exact Robux balance when you hover the rounded number in the top bar
+
+## Creator
+- ✅ Creator dashboard (gear menu → "Creator dashboard", Power Search, or `/my/account?roxtra=creator`): every experience you and your communities own with icon, playing now, visits, favourites, likes and like ratio, created and updated dates and a Creator Hub link; totals, sorting, filter and CSV download. Built and tested with stand-in data; needs a check on a real creator account
+- ✅ Your Robux totals per day, week, month or year, creator income and what it is worth at the DevEx rate
+- ✅ Community money where your role may see it: funds, pending Robux, revenue summary and recent transactions (hidden quietly when Roblox says no)
+- ✅ Community revenue section in the Spending panel
+- Read-only, nothing loads until you open it, and numbers are kept for 5 minutes
 
 ## Communities
 - ✅ Bulk leave; your role, created date, total visits and funds
@@ -68,6 +83,7 @@ Status key: ✅ built and passing its tests (most also checked on the real site)
 
 ## Search and shortcuts
 - ✅ Power Search (Ctrl+K): users, games, items, communities, Creator Docs, DevForum and your own games
+- ✅ Right-click any Roblox link (game, item, player, community, badge, pass): Copy ID or Copy clean link
 
 ## Accounts
 - ✅ Account switcher that works on this computer only and is saved here
@@ -89,3 +105,4 @@ Status key: ✅ built and passing its tests (most also checked on the real site)
 - Server region: Roblox blocks that request from browsers, so it's off by default.
 - Firefox: built but untested.
 - Roblox Plus tier: Roblox doesn't tell the site which tier you have, so it's set by hand or assumed.
+- BTRoblox features still missing (small chat button, hide friend activity on tiles, bulk remove from inventory, and a few others): see docs/port/specs/btroblox-gap.md for why.

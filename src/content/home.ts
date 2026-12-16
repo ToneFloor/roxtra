@@ -23,6 +23,7 @@ import {
   type CGame, type Change, type FriendRef, type PlayingGroup, type Presence, type PrivacyKey, type PrivacySetting,
 } from "../shared/home";
 import { startReveal } from "../shared/revealRun";
+import { presenceHref } from "../shared/btrextras";
 import { dayKey, formatDuration, mergeMonths, migratePlaytime, monthKeysBack } from "../shared/playtime";
 import { ensureMigrated, readMineMany } from "../shared/userData";
 import { G_FRIENDS } from "../shared/userStores";
@@ -105,6 +106,8 @@ const CSS = `
 .rx-home-meta>div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rx-home-meta .rx-hm-user{opacity:.7}
 .rx-home-meta .rx-hm-status{font-weight:600;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.rx-home-meta .rx-hm-glink{cursor:pointer;text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 40%,transparent);text-underline-offset:2px}
+.rx-home-meta .rx-hm-glink:hover{text-decoration-color:currentColor}
 .rx-add-tile{order:-1000}
 .rx-cont-hide{display:none!important}
 .rx-cont-nofoot .sdui-game-tile-footer-row{visibility:hidden}
@@ -230,7 +233,13 @@ function buildMeta(id: number, ctx: Ctx, s: Settings): HTMLElement | null {
   if (s["home.usernames"] === true && f?.name) kids.push(h("div", { class: "rx-hm-user", title: `@${f.name}` }, `@${f.name}`));
   if (s["home.status"] === true) {
     const st = statusLine(ctx.presence.get(id), ctx.at, ctx.subs.get(id) ?? "");
-    if (st.text) kids.push(h("div", { class: `rx-hm-status rx-s-${st.kind}`, title: st.text }, st.text));
+    const href = s["home.presenceLinks"] === true ? presenceHref(ctx.presence.get(id)) : null;
+    if (st.text && href) {
+      // the tile is Roblox's <button>, so a real <a> would be invalid inside it: a link-like span that opens the game page (never joins)
+      const go = (e: Event) => { e.preventDefault(); e.stopPropagation(); if ((e as MouseEvent).button === 1 || (e as MouseEvent).ctrlKey || (e as MouseEvent).metaKey) window.open(href, "_blank", "noopener"); else location.assign(href); };
+      kids.push(h("div", { class: `rx-hm-status rx-s-${st.kind}`, title: `${st.text}: open the game page` },
+        h("span", { class: "rx-hm-glink", role: "link", "data-href": href, onclick: go, onauxclick: go, onmousedown: (e: Event) => e.stopPropagation(), onpointerdown: (e: Event) => e.stopPropagation() }, st.text)));
+    } else if (st.text) kids.push(h("div", { class: `rx-hm-status rx-s-${st.kind}`, title: st.text }, st.text));
   }
   return kids.length ? h("div", { class: "rx-home-meta", "data-rx-uid": id }, ...kids) : null;
 }

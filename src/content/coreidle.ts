@@ -4,3 +4,4 @@ import "./peek";
 import "./powersearch";
 import "./gearmenu"; // gear-menu shortcut to the ROXTRA tab: two delegated listeners, reads settings only when the gear is used
 import "./accountsLauncher"; // top-bar Accounts button (off by default; one settings read when off)
+import "./copyhelper"; // clipboard end of the right-click Copy ID menu: one message listener, nothing else

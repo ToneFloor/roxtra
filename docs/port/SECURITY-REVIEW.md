@@ -213,6 +213,34 @@ so this is **not exploitable now**.
 - **Dynamic `import()`.** It is the extension's own fixed path only (`view3dLoader.ts:17`). No string from the page or
   from remote data reaches it.
 
+## Profile style (added 2026-12-16)
+
+`src/shared/profilestyle.ts` (pure, `test/unit/profilestyle.test.mjs`), `src/content/profilestyle.ts` (`test/e2e-profilestyle.mjs`).
+A player puts `[rx1 b=<asset id base 36> c=<6 hex> f=line|ring|none]` in their public About; other ROXTRA users see a
+banner and accent. The attacker is the profile owner: they control the description text, and the asset they point at.
+- **Data in, strictly parsed.** Values may only be `[a-z0-9]`, single spaces, at most 64 characters, `b` a safe
+  integer 1..1e13, `c` exactly 6 hex digits, `f` from a fixed list. One bad token, a repeated key or a missing `b`/`c`
+  and the whole code is ignored. No quote, `<`, `:`, `/`, `(`, `;`, `#` or URL can reach any sink. Unknown keys are ignored.
+- **The image URL never comes from the description.** Only an asset id does. The URL comes from
+  `thumbnails.roblox.com/v1/assets` (GET), only for state `Completed` (moderated `Blocked` images are never shown), and
+  only if it is `https:` on `*.rbxcdn.com` with no port or credentials (`safeCdnUrl`; also refuses quotes, parentheses,
+  backslashes and spaces). So the viewer's IP and timing only ever go to Roblox. Roblox moderates and re-encodes every
+  upload (animated GIFs come back static), so payload tricks in the picture are stripped before we see it.
+- **Rendering.** An `<img>` built with `h()`, `src` assigned after the check, `referrerpolicy=no-referrer`,
+  `loading=lazy`, `decoding=async`, `alt=""`. The bytes are never fetched into JS, no SVG, no HTML strings, no CSS
+  `url()`. The colour goes through `el.style.setProperty("--rx-ps-accent", "#" + hex)` after `isHex6`, never CSS text.
+  The banner sits in its own box above Roblox's header (fixed height, `contain:strict`), so it cannot cover Roblox's
+  buttons or spoof Roblox UI beyond a picture in a clearly separate strip.
+- **Hiding the code** edits only text nodes (`node.data`), never textareas/inputs/contenteditable, and only when a
+  valid code was found, under the profile container, for 30 s.
+- **No writes.** The editor only copies the code to the clipboard. There is no POST/PATCH to the description or
+  anywhere else (the e2e test asserts no non-GET request to users/thumbnails). Asset ids pasted by the owner are
+  accepted as digits, `rbxassetid://N` or `*.roblox.com` links only.
+- **Cost.** The description comes from `users.roblox.com/v1/users/<id>`, the same cached URL the details card uses
+  (shared tab cache, so no extra call when that card is on). One thumbnails GET only when a banner code is present.
+- **Residual.** A profile owner can choose an unpleasant but Roblox-approved picture; the `profile.styles` setting
+  turns every style off. A viewer learns nothing new about the owner and the owner learns nothing about viewers.
+
 ## Done well
 - There is not a single HTML-string sink in the code base: `h()`, `textContent` and `replaceChildren` are used
   everywhere.

@@ -1,0 +1,211 @@
+// BTRoblox-style extras (src/content/btrextras.ts, explorer.ts, robuxprecise.ts, copyhelper.ts, background/contextmenu.ts, home.ts presence links).
+// Phase A: live roblox.com, logged out (public APIs only): item Updated row + File row + Explorer/Content window + Download,
+//          bundle page untouched, compact badge stats, profile inventory, settings off, catalog without ticks.
+// Phase B: logged-in parts MOCKED: injected <meta name="user-data">, stubbed is-owned / versions / Home APIs, a stand-in Home page.
+import { chromium } from "playwright";
+import path from "node:path"; import fs from "node:fs"; import os from "node:os";
+const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
+const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
+const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "rx-btr-")), { channel: "chromium", headless: true, viewport: { width: 1280, height: 1000 }, acceptDownloads: true, locale: "en-US",
+  args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
+const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${x}`); };
+const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token", "access-control-allow-methods": "GET,POST,OPTIONS", "content-type": "application/json" };
+const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
+const setSettings = (p) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, p);
+const json = (route, body, status = 200) => route.fulfill({ status, headers: cors, body: JSON.stringify(body) });
+const errs = [];
+const watchErrs = (p) => p.on("pageerror", (e) => { if (!/rbxcdn\.com/.test(e.stack || "")) errs.push(e.message); });
+try {
+  const page = await ctx.newPage(); watchErrs(page);
+
+  // ── Phase A: live, logged out ─────────────────────────────────────────────
+  await page.goto("https://www.roblox.com/catalog/1028606/Red-Baseball-Cap", { waitUntil: "domcontentloaded" });
+  await page.waitForSelector('[data-rx-row="files"]', { timeout: 30000 });
+  const rows = await page.$$eval("#item-details .item-info-row-container", (rs) => rs.map((r) => (r.dataset.rxRow ? "rx:" + r.dataset.rxRow : r.querySelector(".row-label")?.textContent.trim())));
+  check("Updated row sits right after Roblox's Created row, File row after it", rows.indexOf("rx:updated") === rows.indexOf("Created") + 1 && rows.indexOf("rx:files") === rows.indexOf("rx:updated") + 1, JSON.stringify(rows));
+  const upd = await page.$eval('[data-rx-row="updated"]', (r) => ({ t: r.innerText.replace(/\s+/g, " "), title: r.lastElementChild.title, cls: r.className }));
+  check("Updated shows Nov 16, 2016 with an exact-time tooltip, in Roblox's row classes", /Updated Nov 16, 2016/.test(upd.t) && /2016/.test(upd.title) && /item-info-row-container/.test(upd.cls), JSON.stringify(upd));
+  check("no Sales row when Roblox reports 0 sales", (await page.locator('[data-rx-row="sales"]').count()) === 0);
+  const btns = await page.$$eval('[data-rx-row="files"] button', (bs) => bs.map((b) => b.textContent.trim()));
+  check("File row: Download, Content, Explorer (no Versions logged out)", JSON.stringify(btns) === JSON.stringify(["Download", "Content", "Explorer"]), JSON.stringify(btns));
+  const createdTitle = await page.$eval("#item-details .item-info-row-container:not([data-rx-row])", () => [...document.querySelectorAll("#item-details .item-info-row-container")].find((r) => r.querySelector(".row-label")?.textContent.trim() === "Created")?.querySelector(".row-label + *")?.title ?? "");
+  check("Roblox's Created value gets the exact time as a tooltip (text unchanged)", /2007/.test(createdTitle), createdTitle);
+  // overlap: the File row stays inside the details column and does not cover the next row
+  const geo = await page.evaluate(() => { const f = document.querySelector('[data-rx-row="files"]').getBoundingClientRect(), n = document.querySelector('[data-rx-row="files"]').nextElementSibling?.getBoundingClientRect(), s = document.querySelector("#item-details").getBoundingClientRect(); return { inside: f.left >= s.left - 1 && f.right <= s.right + 1, noOverlap: !n || n.top >= f.bottom - 1 }; });
+  check("File row inside the details column, nothing overlapping", geo.inside && geo.noOverlap, JSON.stringify(geo));
+  await page.locator('[data-rx-row="updated"]').evaluate((e) => e.scrollIntoView({ block: "center" }));
+  await page.waitForTimeout(600);
+  await page.locator("#item-details").screenshot({ path: path.join(OUT, "btr-item-rows.png") });
+
+  const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 20000 }), page.locator('[data-rx-row="files"] button', { hasText: "Download" }).click()]);
+  check("Download saves Red Baseball Cap.rbxmx (XML file)", dl.suggestedFilename() === "Red Baseball Cap.rbxmx", dl.suggestedFilename());
+  const dpath = await dl.path(); const head = fs.readFileSync(dpath).subarray(0, 8).toString();
+  check("downloaded bytes are the model file", head === "<roblox ", head);
+
+  await page.locator('[data-rx-row="files"] button', { hasText: "Explorer" }).click();
+  await page.waitForSelector(".rx-ex .rx-ex-row", { timeout: 20000 });
+  const tree = await page.$$eval(".rx-ex .rx-ex-row .rx-ex-nm", (ns) => ns.map((n) => n.textContent));
+  check("Explorer tree: RedBaseballCap > Handle > Mesh, HatAttachment", tree[0] === "RedBaseballCap" && tree.includes("Handle") && tree.includes("Mesh") && tree.includes("HatAttachment"), JSON.stringify(tree));
+  await page.locator(".rx-ex .rx-ex-row", { hasText: "Mesh" }).click();
+  const props = await page.$eval(".rx-ex-props", (e) => e.innerText.replace(/\s+/g, " "));
+  check("selecting Mesh shows MeshId / TextureId as asset links", /MeshId 1028604/.test(props) && /TextureId 1028605/.test(props), props);
+  const foot = await page.$eval(".rx-ex-foot", (e) => e.innerText.replace(/\s+/g, " "));
+  check("footer: 4 instances, XML file", /4 instances · XML file/.test(foot), foot);
+  await page.waitForTimeout(400); await page.locator(".rx-ex").screenshot({ path: path.join(OUT, "btr-explorer.png") });
+  await page.locator(".rx-ex-tabs button", { hasText: "Content" }).click();
+  await page.waitForSelector(".rx-ex-ci", { timeout: 5000 });
+  check("Content tab lists the mesh and the texture", (await page.locator(".rx-ex-ci").count()) === 2);
+  await page.waitForTimeout(1200); await page.locator(".rx-ex").screenshot({ path: path.join(OUT, "btr-content.png") });
+  // centred in the visible area (the backdrop is the viewport minus Roblox's scrollbar)
+  const modalGeo = await page.evaluate(() => { const r = document.querySelector(".rx-ex").getBoundingClientRect(); return { cx: Math.round(r.left + r.width / 2), w: document.querySelector(".rx-ex-bg").getBoundingClientRect().width, top: r.top, bottom: r.bottom, h: innerHeight }; });
+  check("window centred and fully on screen", Math.abs(modalGeo.cx - modalGeo.w / 2) <= 2 && modalGeo.top >= 0 && modalGeo.bottom <= modalGeo.h, JSON.stringify(modalGeo));
+  await page.keyboard.press("Escape");
+  await page.waitForSelector(".rx-ex-bg", { state: "detached", timeout: 3000 });
+  check("Escape closes the window", true);
+
+  await page.goto("https://www.roblox.com/bundles/192/Korblox-Deathspeaker", { waitUntil: "domcontentloaded" });
+  await page.waitForSelector("#item-details .item-info-row-container", { timeout: 25000 });
+  await page.waitForTimeout(3500);
+  check("bundle page: no ROXTRA rows", (await page.locator("[data-rx-row]").count()) === 0);
+
+  await page.goto("https://www.roblox.com/games/920587237/Adopt-Me", { waitUntil: "domcontentloaded" });
+  await page.waitForTimeout(5000);
+  await page.evaluate(() => window.scrollTo(0, 3000));
+  await page.waitForSelector(".badge-stats-info[data-rx-cb]", { timeout: 25000 });
+  const stats = await page.$$eval(".badge-row", (rs) => rs.slice(0, 3).map((r) => [...r.querySelectorAll(".badge-stats-info")].map((e) => [e.textContent, e.title])));
+  const rare = stats.map((s) => s[0]);
+  check("rarity shows only the percent, the word moves to the tooltip", rare.every(([t, ti]) => /^\d+(\.\d+)?%$/.test(t) && /\(\d/.test(ti)), JSON.stringify(rare));
+  check("big award counts get separators", stats.some((s) => s.some(([t]) => /^\d{1,3}(,\d{3})+$/.test(t))), JSON.stringify(stats));
+  await page.locator(".badge-row").first().screenshot({ path: path.join(OUT, "btr-badges.png") });
+
+  await page.goto("https://www.roblox.com/users/156/profile", { waitUntil: "domcontentloaded" });
+  await page.waitForSelector("#rx-pinv", { timeout: 30000 });
+  await page.locator("#rx-pinv").scrollIntoViewIfNeeded();
+  await page.waitForSelector("#rx-pinv .rx-pi-card", { timeout: 20000 });
+  const inv = await page.evaluate(() => { const s = document.getElementById("rx-pinv"); return { parent: s.parentElement.className, w: Math.round(s.getBoundingClientRect().width), cards: s.querySelectorAll(".rx-pi-card").length, page: s.querySelector(".rx-pi-pager").textContent, next: !s.querySelectorAll(".rx-pi-foot button")[1].disabled }; });
+  check("profile inventory: under .profile-content, full width, 25 cards, page 1 with Next", /profile-content/.test(inv.parent) && inv.w > 600 && inv.cards === 25 && inv.page === "Page 1" && inv.next, JSON.stringify(inv));
+  await page.locator("#rx-pinv .rx-pi-foot button", { hasText: "Next" }).click();
+  await page.waitForFunction(() => document.querySelector("#rx-pinv .rx-pi-pager").textContent === "Page 2", null, { timeout: 15000 });
+  check("Next loads page 2", true);
+  await page.locator("#rx-pinv .rx-pi-cats button", { hasText: "Gear" }).click();
+  await page.waitForFunction(() => document.querySelector("#rx-pinv .rx-pi-pager").textContent === "Page 1" && document.querySelector('#rx-pinv .rx-pi-cats button[aria-pressed="true"]').textContent === "Gear", null, { timeout: 15000 });
+  check("category switch resets to page 1", true);
+  await page.addStyleTag({ content: "#header,#navigation-container,#left-navigation-container{visibility:hidden!important}" }); // screenshot only: the sticky top bar would cover the section head
+  await page.waitForTimeout(1500); await page.locator("#rx-pinv").screenshot({ path: path.join(OUT, "btr-profile-inventory.png") });
+  const gridGeo = await page.$$eval("#rx-pinv .rx-pi-card", (cs) => { const r = cs.map((c) => c.getBoundingClientRect()); for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) if (r[i].left < r[j].right - 1 && r[j].left < r[i].right - 1 && r[i].top < r[j].bottom - 1 && r[j].top < r[i].bottom - 1) return false; return true; });
+  check("inventory cards never overlap", gridGeo);
+
+  await page.goto("https://www.roblox.com/catalog?Category=11&Subcategory=19", { waitUntil: "domcontentloaded" });
+  await page.waitForSelector(".catalog-item-container", { timeout: 25000 }); await page.waitForTimeout(3000);
+  check("catalog logged out: no owned ticks", (await page.locator(".rx-own").count()) === 0);
+
+  await setSettings({ "item.assetTools": false, "item.updatedSales": false, "games.compactBadges": false, "profile.inventory": false });
+  await page.goto("https://www.roblox.com/catalog/1028606/Red-Baseball-Cap", { waitUntil: "domcontentloaded" });
+  await page.waitForSelector("#item-details .item-info-row-container", { timeout: 25000 }); await page.waitForTimeout(3500);
+  check("settings off: no rows on the item page", (await page.locator("[data-rx-row]").count()) === 0);
+  await page.goto("https://www.roblox.com/users/156/profile", { waitUntil: "domcontentloaded" });
+  await page.waitForSelector(".profile-content", { timeout: 25000 }); await page.waitForTimeout(3000);
+  check("settings off: no profile inventory", (await page.locator("#rx-pinv").count()) === 0);
+  await setSettings({ "item.assetTools": true, "item.updatedSales": true, "games.compactBadges": true, "profile.inventory": true });
+
+  // ── Phase B: mocked logged in ─────────────────────────────────────────────
+  const pb = await ctx.newPage(); watchErrs(pb);
+  await pb.addInitScript(() => {
+    const add = () => { if (!document.head || document.querySelector('meta[name="user-data"]')) return !!document.head; const m = document.createElement("meta"); m.name = "user-data"; m.setAttribute("data-userid", "10"); document.head.append(m); return true; };
+    if (!add()) { const o = new MutationObserver(() => { if (add()) o.disconnect(); }); o.observe(document, { childList: true, subtree: true }); }
+  });
+  const owned = []; let isOwnedCalls = 0;
+  await pb.route(/inventory\.roblox\.com\/v1\/users\/10\/items\/(Asset|Bundle)\/(\d+)\/is-owned/, (r) => {
+    isOwnedCalls++; const id = Number(/\/(\d+)\/is-owned/.exec(r.request().url())[1]); const v = id % 2 === 0; if (v) owned.push(id); return json(r, v);
+  });
+  await pb.goto("https://www.roblox.com/catalog?Category=11&Subcategory=19", { waitUntil: "domcontentloaded" });
+  await pb.evaluate(() => document.querySelectorAll(".foundation-web-dialog-overlay").forEach((e) => e.remove()));
+  await pb.waitForSelector(".rx-own", { timeout: 25000 }).catch(() => {});
+  await pb.waitForTimeout(2500);
+  const marked = await pb.$$eval(".catalog-item-container", (cs) => cs.filter((c) => c.querySelector(".rx-own")).map((c) => Number(c.dataset.rxKey.split(":")[1])));
+  check("owned tick on cards Roblox says you own (even ids in this mock), never on others", marked.length > 0 && marked.every((id) => id % 2 === 0) && owned.every((id) => marked.includes(id)), `${marked.length} marked, ${owned.length} owned`);
+  check("is-owned only for cards near the screen, within the 60 per page budget", isOwnedCalls > 0 && isOwnedCalls <= 60, String(isOwnedCalls));
+  const badge = await pb.evaluate(() => { const o = document.querySelector(".rx-own"); const r = o.getBoundingClientRect(), t = o.parentElement.getBoundingClientRect(); return { inside: r.left >= t.left && r.right <= t.right && r.top >= t.top, text: o.textContent }; });
+  check("tick sits inside the thumbnail's top-right corner", badge.inside && badge.text === "Owned", JSON.stringify(badge));
+  await pb.addStyleTag({ content: "#header,#navigation-container,#left-navigation-container,.left-nav,.foundation-web-dialog-overlay{visibility:hidden!important}" }); // screenshot only: Roblox's login dialog and the stand-in sidebar cover the cards
+  await pb.locator(".catalog-item-container:has(.rx-own)").first().screenshot({ path: path.join(OUT, "btr-owned-card.png") });
+  const before = isOwnedCalls;
+  await pb.reload({ waitUntil: "domcontentloaded" });
+  await pb.waitForSelector(".rx-own", { timeout: 25000 }).catch(() => {});
+  await pb.waitForTimeout(2000);
+  check("reload: answers come from the tab cache (no new is-owned calls for the same cards)", isOwnedCalls - before <= 2 && (await pb.locator(".rx-own").count()) > 0, String(isOwnedCalls - before));
+
+  // versions (creator = the signed-in user in this mock)
+  let verCalls = 0;
+  await pb.route(/economy\.roblox\.com\/v2\/assets\/1028606\/details/, async (r) => { const res = await r.fetch(); const j = await res.json(); j.Creator = { ...j.Creator, Id: 10, CreatorTargetId: 10, CreatorType: "User" }; return json(r, j); });
+  await pb.route(/develop\.roblox\.com\/v1\/assets\/1028606\/saved-versions/, (r) => { verCalls++; return json(r, { data: [{ assetVersionNumber: 1, created: "2007-05-30T07:25:25Z" }, { assetVersionNumber: 2, created: "2016-11-16T20:10:01Z", isPublished: true }], nextPageCursor: null }); });
+  await pb.goto("https://www.roblox.com/catalog/1028606/Red-Baseball-Cap", { waitUntil: "domcontentloaded" });
+  await pb.waitForSelector('[data-rx-row="files"] button:has-text("Versions")', { timeout: 30000 });
+  check("Versions button only on your own item, nothing loaded before the click", verCalls === 0);
+  await pb.evaluate(() => document.querySelectorAll(".foundation-web-dialog-overlay").forEach((e) => e.remove()));
+  await pb.locator('[data-rx-row="files"] button', { hasText: "Versions" }).evaluate((b) => b.click());
+  await pb.waitForSelector(".rx-bx-ver", { timeout: 10000 });
+  const vers = await pb.$$eval(".rx-bx-ver b", (bs) => bs.map((b) => b.textContent));
+  check("versions listed newest first with a Save button each", JSON.stringify(vers) === '["v2","v1"]' && (await pb.locator(".rx-bx-ver button").count()) === 2, JSON.stringify(vers));
+  check("no Load more without a next page", !(await pb.locator('[data-rx-row="files"] button', { hasText: "Load more" }).isVisible()));
+  await pb.locator('[data-rx-row="files"]').screenshot({ path: path.join(OUT, "btr-versions.png") });
+  await pb.locator('[data-rx-row="files"] button', { hasText: "Versions" }).evaluate((b) => b.click());
+  await pb.waitForTimeout(300);
+  check("Versions button toggles the list shut again (no second request)", !(await pb.locator(".rx-bx-vers").isVisible()) && verCalls === 1);
+
+  // stand-in Home page: player counts, presence link, exact Robux tooltip
+  const tile = (u, p, name, players) => `<div id="collection-carousel-item"><div class="height-full"><div class="sdui-game-tile"><a class="sdui-game-tile-primary" href="https://www.roblox.com/games/${p}/${name}?placeId=${p}&amp;universeId=${u}"><div data-testid="sdui-tile-image-container" style="width:150px;height:150px;background:#ccc;border-radius:8px"></div><div data-sdui-text="true" class="text-title-medium">${name}</div></a><div class="sdui-game-tile-footer-row"><div class="sdui-game-tile-footer" style="display:flex;gap:8px"><div data-testid="tile-footer-left"><span data-sdui-text="true">90%</span></div>${players ? `<div data-testid="tile-footer-right"><span data-sdui-text="true">${players}</span></div>` : ""}</div></div></div></div></div>`;
+  const HOME = `<!doctype html><html><head><meta charset="utf-8"><title>Home (mock)</title><meta name="user-data" data-userid="10"></head><body class="rbx-body light-theme" style="font:14px Arial;margin:0">
+<div id="header"><span id="navbar-robux"><span id="nav-robux-amount">12K+</span></span></div>
+<div id="HomeContainer"><div><div class="game-home-page-container">
+<div class="friend-carousel-container"><div class="react-friends-carousel-container"><div class="friends-carousel-container"><div class="friends-carousel-list-container-not-full" style="display:flex;gap:12px">
+<div><div class="friends-carousel-tile" style="width:110px"><div><button id="friend-tile-button" class="options-dropdown" type="button"><div class="flex flex-col"><div class="avatar avatar-card-fullbody"><a class="avatar-card-link" href="https://www.roblox.com/users/101/profile"><span class="thumbnail-2d-container avatar-card-image"></span></a></div><a data-testid="friends-carousel-tile-labels" href="https://www.roblox.com/users/101/profile"><div class="text-title-small"><span class="text-truncate-end">Zed</span></div></a></div></button></div></div></div>
+</div></div></div></div>
+<h2>Recommended</h2><div style="display:flex;gap:12px">${tile(77, 700, "NoCount", "")}${tile(88, 800, "HasCount", "5K")}</div>
+</div></div></div></body></html>`;
+  let gamesCalls = [], currencyCalls = 0;
+  await pb.route("https://www.roblox.com/home*", (r) => r.fulfill({ status: 200, contentType: "text/html", body: HOME }));
+  await pb.route("https://www.roblox.com/games/10*", (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>game 10</title><p>game page</p>" }));
+  await pb.route(/friends\.roblox\.com\/v1\/users\/10\/friends$/, (r) => json(r, { data: [{ id: 101, name: "zed", displayName: "Zed" }] }));
+  await pb.route(/presence\.roblox\.com\/v1\/presence\/users$/, (r) => r.request().method() === "OPTIONS" ? r.fulfill({ status: 204, headers: cors }) : json(r, { userPresences: [{ userId: 101, userPresenceType: 2, lastLocation: "Adopt Me!", placeId: 11, rootPlaceId: 10, universeId: 99, gameId: null }] }));
+  await pb.route(/games\.roblox\.com\/v1\/games\?universeIds=/, (r) => { gamesCalls.push(new URL(r.request().url()).searchParams.get("universeIds")); return json(r, { data: [{ id: 77, playing: 4213 }, { id: 88, playing: 5000 }] }); });
+  await pb.route(/economy\.roblox\.com\/v1\/users\/10\/currency/, (r) => { currencyCalls++; return json(r, { robux: 12345 }); });
+  await pb.goto("https://www.roblox.com/home", { waitUntil: "domcontentloaded" });
+  await pb.waitForSelector(".rx-pc", { timeout: 20000 });
+  const pcs = await pb.$$eval(".sdui-game-tile", (ts) => ts.map((t) => t.querySelector(".rx-pc")?.textContent ?? null));
+  check("player count added only to the tile that had none (4.2K playing)", pcs[0] === "4.2K playing" && pcs[1] === null, JSON.stringify(pcs));
+  check("one batched games request for the tile without a count (the other call is the paid-price lookup of buyhelpers)", gamesCalls.filter((c) => c === "77").length === 1, JSON.stringify(gamesCalls));
+  await pb.locator(".sdui-game-tile").first().screenshot({ path: path.join(OUT, "btr-home-count.png") });
+  check("exact Robux: nothing requested before a hover", currencyCalls === 0);
+  await pb.hover("#nav-robux-amount");
+  await pb.waitForFunction(() => document.getElementById("navbar-robux")?.title === "R$ 12,345", null, { timeout: 8000 }).catch(() => {});
+  check("hovering the balance shows the exact Robux as a tooltip", (await pb.$eval("#navbar-robux", (e) => e.title)) === "R$ 12,345" && currencyCalls === 1);
+  await pb.waitForSelector(".rx-hm-glink", { timeout: 15000 });
+  const gl = await pb.$eval(".rx-hm-glink", (e) => ({ t: e.textContent, href: e.dataset.href }));
+  check("friend in a game: status text links to the root place page", gl.href === "https://www.roblox.com/games/10" && /Adopt Me/.test(gl.t), JSON.stringify(gl));
+  await pb.locator(".friends-carousel-tile").first().screenshot({ path: path.join(OUT, "btr-home-presence.png") });
+  await Promise.all([pb.waitForURL(/\/games\/10/, { timeout: 8000 }), pb.locator(".rx-hm-glink").click()]);
+  check("clicking it opens the game page (no join)", /\/games\/10$/.test(pb.url()), pb.url());
+
+  // right-click menu: the items exist (contextMenus.update fails for unknown ids) and the copy path works
+  const menuOk = await sw.evaluate(async () => { try { await chrome.contextMenus.update("rx-copy-id", {}); await chrome.contextMenus.update("rx-copy-page-id", {}); return true; } catch { return false; } });
+  check("right-click items registered", menuOk);
+  await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: "https://www.roblox.com" });
+  await pb.goto("https://www.roblox.com/home", { waitUntil: "domcontentloaded" });
+  await pb.waitForTimeout(1500);
+  await pb.bringToFront(); await pb.click("body");
+  await sw.evaluate(async () => { const [t] = await chrome.tabs.query({ url: "https://www.roblox.com/home*" }); await chrome.tabs.sendMessage(t.id, { type: "rx-copy", text: "920587237", what: "ID" }); });
+  await pb.waitForSelector("#rx-copied", { timeout: 5000 });
+  const toast = await pb.$eval("#rx-copied", (e) => e.textContent);
+  const clip = await pb.evaluate(() => navigator.clipboard.readText()).catch(() => "");
+  check("copy message: clipboard holds the id and a toast confirms", clip === "920587237" && /ID copied: 920587237/.test(toast), `${clip} | ${toast}`);
+  await setSettings({ "ui.contextMenu": false });
+  await pb.waitForTimeout(800);
+  const gone = await sw.evaluate(async () => { try { await chrome.contextMenus.update("rx-copy-id", {}); return false; } catch { return true; } });
+  check("setting off removes the right-click items", gone);
+  await setSettings({ "ui.contextMenu": true });
+
+  check("no page errors", errs.length === 0, errs.join(" | "));
+} catch (e) { console.log("FAIL exception:", e.message); results.push(false); }
+finally { await ctx.close(); }
+console.log(results.every(Boolean) ? "\nALL PASS" : "\nSOME FAILED"); process.exit(results.every(Boolean) ? 0 : 1);

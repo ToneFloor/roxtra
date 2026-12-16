@@ -6,6 +6,7 @@
 // with the settings that hook already loaded and re-uses its one change listener). Each module reads and watches the
 // settings itself once loaded, so turning a feature off later still tears its listeners down.
 import type { Settings } from "../shared/settingsCore";
+import { setRobuxExact } from "./robuxprecise"; // tiny: one passive listener once on, one request on the first hover
 
 const loaded = new Set<string>();
 function load(file: string): void {
@@ -19,4 +20,6 @@ export function gateLazy(s: Settings): void {
   const money = s["money.mode"];
   if (typeof money === "string" && money !== "off") load("content/robuxconv-ui.js");
   if (s["avatar.tools"] && s["avatar.rotator"]) load("content/outfitrotator-ui.js");
+  // the money tip (robuxconv) already shows its own box on the balance: never stack a second tooltip on it
+  setRobuxExact(s["ui.robuxExact"] === true && (typeof money !== "string" || money === "off"));
 }
