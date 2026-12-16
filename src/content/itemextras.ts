@@ -144,11 +144,27 @@ function recentSection(uid: number | null, open = false): HTMLElement {
   return det;
 }
 
+/** The item's name as soon as ANY source has it: the title heading (.item-details-name-row, drawn after hydration; plain "h1" can match another
+ *  heading before that) or the page title ("Name - Roblox", set when the page is drawn). Bundle pages may not use the same markup, so waiting
+ *  for the heading alone could take the whole timeout. "" when neither shows up in time. */
+function pageName(ms: number): Promise<string> {
+  return new Promise((resolve) => {
+    const t0 = Date.now();
+    let done = false;
+    const finish = (n: string) => { if (!done && n) { done = true; resolve(n); } };
+    void waitFor<HTMLElement>(".item-details-name-row h1, .item-name-container h1", ms).then((h1) => finish((h1?.textContent ?? "").trim()));
+    const tick = () => {
+      if (done) return;
+      const n = document.title.replace(/\s*-\s*Roblox.*$/i, "").trim();
+      if (n && !/^roblox$/i.test(n)) return finish(n);
+      if (Date.now() - t0 < ms) setTimeout(tick, 250); else if (!done) { done = true; resolve(""); }
+    };
+    tick();
+  });
+}
+
 async function recordView(uid: number | null, id: number, type: ItemType): Promise<void> {
-  // The item title lives in .item-details-name-row (plain "h1" can match another heading before hydration). Bundle pages may not use
-  // that markup at all, so the wait is short and the page title is the fallback: the list must not stay empty for 15 s after a visit.
-  const h1 = await waitFor<HTMLElement>(".item-details-name-row h1, .item-name-container h1", 4000);
-  const name = (h1?.textContent || document.title.replace(/\s*-\s*Roblox.*$/i, "")).trim();
+  const name = await pageName(15000);
   if (!name) return;
   const list = await loadRecent(uid);
   const prev = list.find((e) => e.id === id && e.type === type);

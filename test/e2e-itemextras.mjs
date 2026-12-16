@@ -167,7 +167,8 @@ try {
   // at the floor, and cap of 30
   floor = 100;
   await setRecent({ 10: Array.from({ length: 30 }, (_, i) => ({ id: 1000 + i, type: "Asset", name: "Seed " + i, price: 1, at: 1000 + i })) });
-  await page.goto("https://www.roblox.com/catalog/1028606/Red-Baseball-Cap", { waitUntil: "domcontentloaded" });
+  // a reload, not a new visit: long-lived answers (the price floor is kept 10 min) are served to the next page load of the tab, a reload asks again
+  await page.reload({ waitUntil: "domcontentloaded" });
   await reveal(page);
   await page.waitForSelector("#rx-more >> text=Sells at the floor", { timeout: 20000 });
   check("price == floor says 'Sells at the floor'", true);
