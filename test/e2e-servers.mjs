@@ -174,6 +174,8 @@ try {
     const base = gjAnswer[body.gameId] ?? { status: 2, joinScript: { DataCenterId: 5, MachineAddress: "128.116.5.9" }, queuePosition: 0 };
     r.fulfill({ status: 200, headers: { ...pre, "content-type": "application/json" }, body: JSON.stringify({ jobId: body.gameId, message: "", ...base }) });
   });
+  // Copy link / Copy invite link write to the clipboard; the checks read it back, which Chromium only allows once this is granted
+  await b.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: "https://www.roblox.com" });
   const lastStart = () => starts[starts.length - 1] ?? "";
   const msg = () => b.textContent("#rx-quick .rx-qmsg");
   const ids = (sel = "#rx-list .rx-row") => b.$$eval(sel, (rs) => rs.map((r) => r.dataset.id));

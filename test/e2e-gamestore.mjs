@@ -149,10 +149,17 @@ try {
   // developer product dates: nothing asked until the button is clicked, then one details request per product listed
   const detailCalls = []; b.on("request", (r) => { if (/developer-products\/v1\/developer-products\/\d+\/details/.test(r.url())) detailCalls.push(r.url()); });
   await b.route(/apis\.roblox\.com\/developer-products\/v1\/developer-products\/\d+\/details/, (r) => json(r, { created: "2023-12-03T10:00:00Z", updated: "2024-01-05T00:00:00Z" }));
+  // the dates button belongs to the developer products list, which only exists after "Load developer products" (lazy, one click)
+  await b.route(/apis\.roblox\.com\/developer-products\/v2\/universes\/383310974\/developerproducts/, (r) => json(r, { developerProducts: [
+    { ProductId: 9001, Name: "100 Coins", DisplayName: "100 Coins", IsForSale: true, PriceInRobux: 50, UserBasePriceInRobux: 50, IconImageAssetId: 55 },
+    { ProductId: 9002, Name: "Boost", DisplayName: "Boost", IsForSale: true, PriceInRobux: 25, UserBasePriceInRobux: 25, IconImageAssetId: 55 }], nextPageCursor: null }));
+  check("no dates button before the products are loaded", (await b.locator("#rx-store button[data-act=dates]").count()) === 0 && detailCalls.length === 0);
+  await b.click("#rx-store button:has-text('Load developer products')");
+  await b.waitForSelector("#rx-store button[data-act=dates]", { timeout: 15000 });
   check("no product details requested before the dates button", detailCalls.length === 0);
   await b.click("#rx-store button[data-act=dates]");
   await b.waitForSelector("#rx-store .rx-gs-dates:not(:has-text('Loading'))", { timeout: 15000 });
-  check("product cards show Created and Updated dates after the click", /Created .*2023 · Updated .*2024/.test(await b.textContent("#rx-store .rx-gs-dates")) && detailCalls.length >= 1, await b.textContent("#rx-store .rx-gs-dates"));
+  check("product cards show Created and Updated dates after the click", /Created .*2023 · Updated .*2024/.test(await b.textContent("#rx-store .rx-gs-dates")) && detailCalls.length === 2, `${detailCalls.length} detail requests; ${await b.textContent("#rx-store .rx-gs-dates")}`);
 
   // total spent
   check("no transaction request before the click", txPages === 0);
