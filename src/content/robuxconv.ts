@@ -150,6 +150,7 @@ function apply(s: Settings): void {
   const c = s["money.currency"];
   code = currencyOk(c) ? c : "USD";
   hide();
+  tip?.remove(); tip = null; // a setting change drops the tip element too (it is rebuilt on the next hover); prices show nothing once money mode is off
   if ((mode !== "off" || exact) && !attached) {
     attached = true;
     document.addEventListener("mouseover", onOver, true);
@@ -164,7 +165,6 @@ function apply(s: Settings): void {
     document.removeEventListener("mouseover", onOver, true);
     document.removeEventListener("mouseout", onOut, true);
     document.removeEventListener("scroll", hide, true);
-    tip?.remove(); tip = null;
   }
 }
 

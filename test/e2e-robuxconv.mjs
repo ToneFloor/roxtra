@@ -41,6 +41,8 @@ try {
   await page.waitForSelector(".text-robux-lg", { timeout: 30000 });
   await page.waitForTimeout(800);
   const before = await page.$eval(priceBlock, (e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(","); });
+  // record every element added from here on, so a failure of the check below names what was added (the tip, or the page itself)
+  await page.evaluate(() => { window.__rxAdded = []; new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) window.__rxAdded.push(`${n.tagName.toLowerCase()}${n.id ? "#" + n.id : ""}${n.className && typeof n.className === "string" ? "." + n.className.trim().split(/\s+/)[0] : ""}${n.querySelectorAll ? "+" + n.querySelectorAll("*").length : ""}`); }).observe(document, { childList: true, subtree: true }); });
   const domBefore = await page.evaluate(() => document.querySelectorAll("*").length);
   await page.hover(".text-robux-lg"); await page.waitForSelector(`${TIP}.rx-on`, { timeout: 5000 }).catch(() => {});
   let t = await tipText(page);
@@ -49,7 +51,7 @@ try {
   check("live item page: the price block does not move or resize", before === after, `${before} -> ${after}`);
   const domAfter = await page.evaluate(() => document.querySelectorAll("*").length);
   const tipKids = await page.$$eval(`${TIP}, ${TIP} *`, (e) => e.length);
-  check("live item page: hover adds only the tip (tip + its lines) and one style element", domAfter - domBefore <= tipKids + 1, `+${domAfter - domBefore}, tip has ${tipKids}`);
+  check("live item page: hover adds only the tip (tip + its lines) and one style element", domAfter - domBefore <= tipKids + 1, `+${domAfter - domBefore}, tip has ${tipKids}; added: ${(await page.evaluate(() => window.__rxAdded)).slice(0, 12).join(" ")}`);
   const priceText = await page.$eval(".text-robux-lg", (e) => e.textContent);
   check("live item page: the page's own price text is unchanged", priceText.trim() === "100", priceText);
   const box = await page.$eval(TIP, (e) => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, pe: getComputedStyle(e).pointerEvents }; });
