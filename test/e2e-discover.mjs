@@ -118,13 +118,15 @@ try {
 
   // block list (keyword + creator rules kept next to the hidden games; same key)
   const nm = await first.evaluate((l) => l.querySelector(".game-card-name")?.getAttribute("title") ?? "");
-  const blockWord = nm.split(/\s+/).find((w) => w.replace(/\W/g, "").length >= 4)?.toLowerCase().replace(/\W/g, "");
+  // the first run of 4+ letters or digits: always a plain substring of the name, even for "Blox-Fruits" or "Pokémon" (stripping punctuation could build a word the name does not contain)
+  const blockWord = nm.toLowerCase().match(/[a-z0-9]{4,}/)?.[0];
   if (blockWord) {
     await a.click("#rx-dc-hidden");
     check("Block list opens from the Hidden menu", (await a.locator("#rx-dc-blocklist").count()) === 1);
     await a.click("#rx-dc-blocklist");
     await a.fill("#rx-bl-kw", blockWord); await a.press("#rx-bl-kw", "Enter");
-    await a.waitForFunction((u) => [...document.querySelectorAll(`li.game-card[data-rx-u="${u}"]`)].every((l) => getComputedStyle(l).display === "none"), hid, { timeout: 5000 });
+    const kwHid = await a.waitForFunction((u) => [...document.querySelectorAll(`li.game-card[data-rx-u="${u}"]`)].every((l) => getComputedStyle(l).display === "none"), hid, { timeout: 5000 }).then(() => true, () => false);
+    check("the card whose name gave the keyword is hidden", kwHid, `word="${blockWord}" name="${nm}" stored=${JSON.stringify((await get("roxtra.hiddenGames"))?.keywords)} hideFlags=${await a.evaluate((u) => [...document.querySelectorAll(`li.game-card[data-rx-u="${u}"]`)].map((l) => l.dataset.rxHide ?? "-").join(","), hid)}`);
     check("a blocked keyword hides every card with it in the name, and is stored as a lower-case word", (await get("roxtra.hiddenGames"))?.keywords?.includes(blockWord));
     await a.fill("#rx-bl-cr", "https://evil.example/users/1/profile"); await a.press("#rx-bl-cr", "Enter");
     check("a creator that is not a roblox.com link or a plain name is refused with a message", /Paste a profile/.test((await a.textContent(".rx-dc-modal .rx-dc-err")) ?? ""));

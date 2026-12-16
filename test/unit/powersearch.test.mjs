@@ -196,6 +196,11 @@ t("recently viewed + bookmarks read the real storage shapes", () => {
   const b = P.matchBookmarks(undefined, bm, "brook");
   assert.deepEqual([b.length, b[0].id, b[0].href, b[0].thumb.id], [1, 99, "/games/99/Brookhaven-RP", 10]);
   assert.deepEqual(P.matchBookmarks(undefined, undefined, "x"), []);
+  // after the move: the built-in Bookmarks playlist is the source; a game removed from it must not come back from a leftover old key
+  const pl = { version: 1, bookmarksMigrated: true, lists: [{ id: "bookmarks", name: "Bookmarks", createdAt: 1, items: [{ universeId: 10, rootPlaceId: 99, name: "Brookhaven RP", note: "", addedAt: 5 }] }, { id: "x", name: "Other", createdAt: 2, items: [{ universeId: 12, rootPlaceId: 77, name: "Brookline", note: "", addedAt: 6 }] }] };
+  assert.deepEqual(P.matchBookmarks(pl, undefined, "brook").map((r) => r.id), [99], "only the Bookmarks list counts, not other playlists");
+  assert.equal(P.matchBookmarks({ ...pl, lists: [{ ...pl.lists[0], items: [] }] }, bm, "brook").length, 0, "migrated + removed stays removed");
+  assert.equal(P.matchBookmarks({ version: 1, lists: [] }, bm, "brook").length, 1, "not yet moved: the old key is still read");
 });
 t("storage keys match the features that write them", () => {
   assert.equal(P.RECENT_ITEMS_KEY, "roxtra.recentItems");

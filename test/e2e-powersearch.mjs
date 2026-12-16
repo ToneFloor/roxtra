@@ -171,8 +171,12 @@ try {
   await page.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" });
   await page.waitForSelector("#rx-ps-btn", { timeout: 15000 });
   await setRaw("roxtra.recentItems", { 10: [{ id: 21070012, type: "Asset", name: "Dominus Empyreus", price: 1, at: 5 }], 77: [{ id: 21070013, type: "Asset", name: "ZzSecret Item 77", price: 1, at: 6 }], anon: [{ id: 21070014, type: "Asset", name: "ZzSecret Anon Item", price: 1, at: 7 }] });
-  await setKey("roxtra.gameBookmarks", { version: 1, categories: [], bookmarks: { 10: { universeId: 10, rootPlaceId: 920587237, name: "Adopt Me! (mine)", categoryIds: [], addedAt: 9 } } });
-  await setKey("roxtra.gameBookmarks", { version: 1, categories: [], bookmarks: { 11: { universeId: 11, rootPlaceId: 920587238, name: "ZzSecret Game 77", categoryIds: [], addedAt: 9 } } }, OTHER);
+  // Bookmarks live in the built-in "Bookmarks" playlist (roxtra.playlists). The Charts page above has already run the one-time move of the old
+  // roxtra.gameBookmarks key (and set its marker), so a late old-format key is correctly ignored: seed the new format, like a migrated account.
+  // The unmigrated old-key path (read in memory until the move is written) is covered by test/unit/powersearch.test.mjs.
+  const bm = (u, place, name) => ({ version: 1, bookmarksMigrated: true, lists: [{ id: "bookmarks", name: "Bookmarks", createdAt: 1, items: [{ universeId: u, rootPlaceId: place, name, note: "", addedAt: 9 }] }] });
+  await setKey("roxtra.playlists", bm(10, 920587237, "Adopt Me! (mine)"));
+  await setKey("roxtra.playlists", bm(11, 920587238, "ZzSecret Game 77"), OTHER);
   await setKey("roxtra.searchHistory", [{ q: "zzsecret history 77", at: Date.now() }], OTHER);
   let limited = 0;
   await page.route(/omni-search/, (route) => { limited++; route.fulfill({ status: 429, headers: { "retry-after": "20", "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true" }, body: "{}" }); });
