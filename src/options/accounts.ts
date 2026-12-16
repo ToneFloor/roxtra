@@ -157,7 +157,7 @@ function listSec() {
       h("span", { class: "ax-dot", style: { background: a.color } }),
       h("img", { class: "ax-av", src: a.avatar || null, alt: "", referrerpolicy: "no-referrer", width: 44, height: 44 }),
       h("div", { class: "ax-who" }, h("b", null, a.label || a.displayName || a.name, isNow ? h("span", { class: "ax-badge now" }, "Signed in now") : null, a.unverified ? h("span", { class: "ax-badge", title: "Imported. It is checked with Roblox the first time you switch to it." }, "Not checked yet") : null),
-        h("span", null, `${a.displayName || a.name} (@${a.name})`, " · ", st.locked ? "session saved, locked" : "session saved")),
+        h("span", null, `${a.displayName || a.name} (@${a.name})`, " · ", st.locked ? "session saved, locked" : "session saved, NOT encrypted")),
       h("button", { class: "pri ax-switch", disabled: isNow || undefined, title: locked ? "Unlock first" : "Make this the signed-in account", onclick: () => void doSwitch(a) }, isNow ? "Current" : "Switch"),
       h("div", { class: "ax-tools" }, label, color,
         h("button", { class: "ax-up", disabled: i === 0 || undefined, "aria-label": `Move ${who(a)} up`, title: "Move up", onclick: () => void act(async () => { await call("move", { id: a.id, dir: -1 }); }, { check: false }) }, icon("chevron-up", 14)),
@@ -246,8 +246,9 @@ function lockSec() {
   const mk = (id: string, label: string) => h("input", { type: "password", id, autocomplete: "new-password", "aria-label": label, placeholder: label });
   if (!st.locked) {
     const p1 = mk("ax-pass1", "New passphrase"), p2 = mk("ax-pass2", "Repeat it");
-    return h("section", { class: "ax-sec", id: "ax-lock" }, h("h2", null, "Passphrase lock (recommended)"),
-      h("p", null, "Right now your saved sessions are stored in this browser profile without a passphrase. Set one and they are encrypted at rest (AES-256-GCM, key from your passphrase with PBKDF2). You unlock once per browser session, and switching needs it."),
+    return h("section", { class: "ax-sec", id: "ax-lock" }, h("h2", null, "Set a passphrase (required to save accounts)"),
+      st.accounts.length ? h("div", { class: "ax-warn" }, h("b", null, "Your saved logins are not encrypted"), "They sit in this browser profile in plain text. Set a passphrase now and they are all encrypted; none are deleted.") : null,
+      h("p", null, "Roxtra will not save a login without a passphrase. Once set, sessions are encrypted at rest (AES-256-GCM, key from your passphrase with PBKDF2). You unlock once per browser session, and switching needs it."),
       h("div", { class: "ax-form" }, p1, p2, h("button", { id: "ax-setlock", onclick: () => {
         if (p1.value !== p2.value) { note = { text: "The two passphrases are different.", kind: "err" }; draw(); return; }
         void act(async () => { await call("setLock", { pass: p1.value }); return "Passphrase set. Your saved sessions are now encrypted."; });
@@ -319,7 +320,8 @@ function draw() {
   else if (!st.enabled) parts.push(turnOnSec());
   else {
     if (st.locked && !st.unlocked) parts.push(lockedSec());
-    parts.push(currentSec(), listSec(), addSec(), lockSec(), backupSec());
+    if (!st.locked) parts.push(lockSec()); // no passphrase yet: this comes first, saving is blocked until it is set
+    parts.push(currentSec(), listSec(), addSec(), ...(st.locked ? [lockSec()] : []), backupSec());
   }
   root.replaceChildren(...parts.filter((x): x is Node => !!x));
   if (keep) document.getElementById(keep)?.focus();

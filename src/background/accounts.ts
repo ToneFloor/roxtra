@@ -43,12 +43,15 @@ async function keyFor(store: Store): Promise<string> {
 async function secretOf(a: Account, key: string): Promise<Secret> {
   return new Secret(a.enc ? await decryptText(key, a.enc, a.id) : (a.cookie ?? ""));
 }
-/** Builds the stored record for a verified session: encrypted when a passphrase is set. Same user id keeps the old local id. */
+/** No new session is ever saved in plain text: a passphrase comes first (setLock also encrypts any entries saved before this rule). */
+const needPass = (store: Store) => { if (!store.lock) throw new AcctError("needpass", "Set a passphrase first (Passphrase lock, below). Saved logins are never stored without one."); };
+/** Builds the stored record for a verified session, encrypted with the passphrase key. Same user id keeps the old local id. */
 async function seal(store: Store, info: Info, cookie: string, key: string, extra: Partial<Account> = {}): Promise<Account> {
+  needPass(store);
   const old = store.accounts.find((a) => a.userId === info.userId);
   const base = makeAccount(info, {}, store.accounts.length);
   const acct: Account = { ...base, id: old?.id ?? newId(), ...extra };
-  if (store.lock) acct.enc = await encryptText(key, cookie, acct.id); else acct.cookie = cookie;
+  acct.enc = await encryptText(key, cookie, acct.id);
   return acct;
 }
 
@@ -131,7 +134,7 @@ async function state(m: { check?: boolean }) {
 
 /** "Save the account I'm signed in as now": the cookie comes from the browser, its owner from Roblox. */
 async function saveCurrent() {
-  const store = await readStore(); const key = await keyFor(store);
+  const store = await readStore(); needPass(store); const key = await keyFor(store);
   const live = await getLive();
   if (!live) throw new AcctError("signedout", "You are not signed in to Roblox in this browser.");
   const who = await whoAmI();
@@ -147,7 +150,7 @@ async function saveCurrent() {
 
 /** Add by cookie, step 1: check it (throwaway swap) and show whose it is. Nothing is saved until confirmAdd. */
 async function preview(m: { cookie?: unknown }) {
-  const store = await readStore(); await keyFor(store);
+  const store = await readStore(); needPass(store); await keyFor(store);
   const c = checkCookie(m.cookie);
   if (!c.ok) throw new AcctError("format", c.why);
   const who = await tryCookie(c.value, false);
