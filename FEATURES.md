@@ -44,7 +44,7 @@ Status key: ✅ built and passing its tests (most also checked on the real site)
 
 ## Discover and Charts
 - ✅ Sort and filter chart cards, exact like ratio, price on paid games
-- ✅ Hide games you don't want; "Surprise me" roulette
+- ✅ Hide games you don't want
 - ✅ Local playlists: save games into your own lists
 
 ## Avatar

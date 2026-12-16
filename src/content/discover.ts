@@ -1,22 +1,19 @@
-// Discovery tools on /charts* and /discover*: Surprise me (roulette), local playlists, sort/filter of the cards already on the page,
+// Discovery tools on /charts* and /discover*: local playlists, sort/filter of the cards already on the page,
 // a local "hide" list, and the exact like ratio on cards. Everything is lazy and local:
 //  - cards are noticed by event-driven scans (load, scroll, click; debounced), never by a page-wide MutationObserver or a timer loop;
 //  - each card is decorated (buttons, votes request) only when ONE IntersectionObserver says it is near the screen;
 //  - votes go out in batches of up to 100 universes (games.roblox.com/v1/games/votes), cached 10 minutes;
-//  - Roblox's lists for the roulette (apis.roblox.com/explore-api/v1/get-sorts) are fetched only when you click Surprise me.
 // Sorting uses CSS `order` and filtering a class, so Roblox's own list elements are never moved or removed.
 // Checked live logged out on 2026-12-15: /charts (and /discover, which redirects to /charts?device=computer&country=us),
 // cards are `li.game-card > .game-card-container > a.game-card-link#<universeId>` inside `ul.game-cards` (display:flex).
 // NOT checked logged in: the signed-in /discover page may use other markup; the bar then falls back to a floating one.
 import { loadSettings, type Settings } from "../shared/settingsCore";
-import { h, injectStyle, waitFor, closeAnimated } from "../shared/dom";
+import { h, injectStyle, waitFor } from "../shared/dom";
 import { icon } from "../shared/icons";
 import { rbx } from "../shared/api";
-import { viewerId } from "../shared/session";
 import { myKey } from "../shared/userData";
-import { migratePlaytime } from "../shared/playtime";
 import * as D from "../shared/discover";
-import { ensureStyle, gameIcons, hiddenOp, loadHidden, loadPlaylists, openAddToPlaylist, openPlaylists, popAt, readKey, type GameRef } from "../shared/discoverUi";
+import { ensureStyle, hiddenOp, loadHidden, loadPlaylists, openAddToPlaylist, openPlaylists, popAt, type GameRef } from "../shared/discoverUi";
 
 // Two card markups (checked live 2026-12-15, see docs/port/specs/live-selectors.md):
 //  logged out: li.game-card > .game-card-container > a.game-card-link#<universeId>      (ul.game-cards is display:flex)
@@ -40,18 +37,6 @@ ${DC} .game-card-container,${DC} .sdui-game-tile{position:relative}
 ${DC}:hover .rx-dc-cardbtn,.rx-dc-cardbtn:focus{opacity:1}
 @media (hover:none){.rx-dc-cardbtn{opacity:.85}}
 .rx-dc-like{display:inline-flex;align-items:center;gap:4px;font-size:12px;opacity:.85;margin-right:6px}
-.rx-dc-rl{margin:0 0 14px;padding:12px;border-radius:var(--rx-r3);background:var(--rx-surface-1);border:1px solid var(--rx-line-strong);font:13px var(--rx-font);color:var(--rx-text)}
-.rx-dc-rl .hd{display:flex;align-items:center;gap:8px;margin-bottom:8px}.rx-dc-rl .hd h3{margin:0;flex:1;font-size:16px;color:var(--rx-text-strong)}
-.rx-dc-rl .fl{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
-.rx-dc-rl label{display:inline-flex;gap:6px;align-items:center}
-.rx-dc-rl .rx-dc-in{width:92px;flex:none}
-.rx-dc-rl .note{color:var(--rx-text-muted);font-size:12px;margin-top:6px}
-.rx-dc-rcard{display:flex;gap:14px;align-items:center;margin-top:10px;padding:10px;border-radius:var(--rx-r2);background:var(--rx-surface-2)}
-.rx-dc-rcard img,.rx-dc-rcard .ph{width:110px;height:110px;border-radius:var(--rx-r2);object-fit:cover;background:var(--rx-surface-3);flex:none}
-.rx-dc-rcard .tx{flex:1;min-width:0}
-.rx-dc-rcard h4{margin:0 0 4px;font-size:18px;color:var(--rx-text-strong);overflow-wrap:anywhere}
-.rx-dc-rcard .meta{opacity:.8;margin-bottom:8px}
-.rx-dc-rcard .acts{display:flex;flex-wrap:wrap;gap:8px}
 `;
 
 let S: Settings = {};
@@ -256,7 +241,6 @@ async function updatePlBtn() { if (plBtn) plBtn.textContent = `Playlists (${(awa
 
 function buildBar(): HTMLElement {
   const el = h("div", { id: "rx-dc", role: "toolbar", "aria-label": "Roxtra discovery tools" });
-  if (S["discover.roulette"]) el.append(h("button", { class: "rx-dc-btn primary", id: "rx-dc-surprise", type: "button", title: "Pick a random experience from Roblox's lists", onclick: () => void toggleRoulette() }, "Surprise me"));
   if (S["discover.playlists"]) {
     plBtn = h("button", { class: "rx-dc-btn", id: "rx-dc-playlists", type: "button", title: "Your local playlists", onclick: () => void openPlaylists() }, "Playlists");
     el.append(plBtn);
@@ -299,8 +283,6 @@ function ensureBar() {
   const anchor = q<HTMLElement>(document, ".games-list-header");
   if (anchor) { bar.classList.remove("rx-float"); anchor.after(bar); }
   else if (document.querySelector(UNIT)) { /* unknown markup: float rather than guess a spot */ bar.classList.add("rx-float"); document.body.append(bar); }
-  const rl = document.getElementById("rx-dc-rl");
-  if (rl && bar.isConnected && !rl.isConnected) bar.after(rl);
 }
 
 async function openHidden() {
@@ -321,133 +303,10 @@ async function openHidden() {
   popAt(hiddenBtn, pop);
 }
 
-// ── roulette ─────────────────────────────────────────────────────────────────
-const RL_KEY = "rx.dc.roulette";
-let rlEl: HTMLElement | null = null;
-let rlFilters = D.defaultRouletteFilters();
-let pool: D.Candidate[] = [];
-let token = "";
-let pages = 0;
-let poolDone = false;
-let seen = new Set<number>();
-let ex: D.Exclusions = { bookmarked: new Set(), played: new Set(), hidden: new Set() };
-const sessionId = crypto.randomUUID();
-let pickNo = 0;
-
-function loadRlFilters() { try { rlFilters = D.normalizeRouletteFilters(JSON.parse(localStorage.getItem(RL_KEY) ?? "null")); } catch { rlFilters = D.defaultRouletteFilters(); } }
-const saveRlFilters = () => { try { localStorage.setItem(RL_KEY, JSON.stringify(rlFilters)); } catch { /* ignore */ } };
-
-/** One page of Roblox's sorts. The first page is what the Charts page shows (about 500 experiences); each next page adds more. */
-async function fetchPage(): Promise<boolean> {
-  const url = `https://apis.roblox.com/explore-api/v1/get-sorts?urlLocale=en_us&sessionId=${sessionId}${token ? `&sortsPageToken=${encodeURIComponent(token)}` : ""}`;
-  const json = await rbx<unknown>(url, { ttl: 300_000, retry429: false }).catch(() => null);
-  if (!json) return false;
-  pages++;
-  token = D.nextSortsToken(json);
-  D.mergePool(pool, D.candidatesFromSorts(json));
-  if (!token) poolDone = true;
-  return true;
-}
-/** Fallback when the API is unreachable: what the page itself shows (no genre; rating from the card's label). */
-function poolFromCards(): D.Candidate[] {
-  const out: D.Candidate[] = [];
-  for (const li of Cards.all("[data-rx-u]")) {
-    const g = gameOf(li);
-    if (!g) continue;
-    const r = rowOf(li);
-    out.push({ universeId: g.universeId, rootPlaceId: g.rootPlaceId, name: g.name, players: r.players ?? 0, up: r.ratio ?? 0, down: r.ratio == null ? 0 : 100 - r.ratio, genre: "" });
-  }
-  const unique: D.Candidate[] = [];
-  D.mergePool(unique, out);
-  return unique;
-}
-async function refreshExclusions() {
-  const uid = await viewerId(); // playtime is stored per account: only the signed-in account's games count as "played" (none when logged out)
-  if (uid) await migratePlaytime(chrome.storage.local, uid, Date.now()).catch(() => false); // old unscoped data goes to this account once
-  const [bm, pt] = await Promise.all([readKey(D.BOOKMARKS_KEY), chrome.storage.local.get(D.playtimeKeys(Date.now(), uid))]);
-  ex = { bookmarked: D.bookmarkedIds(bm), played: D.playedIds(pt, uid), hidden };
-}
-
-async function toggleRoulette() {
-  if (rlEl?.isConnected) { closeAnimated(rlEl, { remove: true }); return; }
-  loadRlFilters();
-  buildRoulette();
-  bar?.after(rlEl!);
-  await pick(true);
-}
-
-function buildRoulette() {
-  const num = (id: string, label: string, val: number, max: number, set: (n: number) => void) => {
-    const inp = h("input", { class: "rx-dc-in", id, type: "number", min: "0", max: String(max), value: val ? String(val) : "", placeholder: "any", "aria-label": label });
-    inp.addEventListener("input", () => { set(Math.min(max, Math.max(0, Math.floor(Number(inp.value) || 0)))); saveRlFilters(); redo(); });
-    return h("label", null, label, inp);
-  };
-  const chk = (id: string, label: string, val: boolean, set: (b: boolean) => void) => {
-    const inp = h("input", { type: "checkbox", id });
-    inp.checked = val;
-    inp.addEventListener("change", () => { set(inp.checked); saveRlFilters(); redo(); });
-    return h("label", null, inp, label);
-  };
-  const redo = debounce(() => { seen = new Set(); void pick(true); }, 250);
-  rlEl = h("div", { id: "rx-dc-rl", class: "rx-dc-rl", role: "region", "aria-label": "Discovery roulette" },
-    h("div", { class: "hd" }, h("h3", null, "Discovery roulette"), h("button", { class: "rx-dc-x", type: "button", "aria-label": "Close", onclick: () => closeAnimated(rlEl, { remove: true }) }, icon("close", 16))),
-    h("div", { class: "fl" },
-      num("rx-rl-min", "Min players", rlFilters.minPlayers, 1e8, (n) => (rlFilters.minPlayers = n)),
-      num("rx-rl-max", "Max players", rlFilters.maxPlayers, 1e8, (n) => (rlFilters.maxPlayers = n)),
-      num("rx-rl-rate", "Min rating %", rlFilters.minRating, 100, (n) => (rlFilters.minRating = n)),
-      chk("rx-rl-bm", "Skip bookmarked", rlFilters.skipBookmarked, (b) => (rlFilters.skipBookmarked = b)),
-      chk("rx-rl-played", "Skip already played", rlFilters.skipPlayed, (b) => (rlFilters.skipPlayed = b)),
-      chk("rx-rl-hid", "Skip hidden", rlFilters.skipHidden, (b) => (rlFilters.skipHidden = b))),
-    h("div", { class: "note", id: "rx-rl-note" }),
-    h("div", { id: "rx-rl-out" }));
-}
-
-/** Pick (and show) a random experience that passes the filters. Loads more of Roblox's lists, at most 3 pages in all, when few match. */
-async function pick(first = false) {
-  const out = document.getElementById("rx-rl-out"), note = document.getElementById("rx-rl-note");
-  if (!out || !note) return;
-  const mine = ++pickNo;
-  if (first && !pool.length) {
-    out.replaceChildren(h("div", { class: "rx-dc-msg" }, "Loading Roblox's lists..."));
-    const ok = await fetchPage();
-    if (!ok) { pool = poolFromCards(); poolDone = true; }
-  }
-  await refreshExclusions();
-  let list = D.filterPool(pool, rlFilters, ex);
-  while (list.length < 12 && !poolDone && pages < 3) {
-    if (!(await fetchPage())) { poolDone = true; break; }
-    list = D.filterPool(pool, rlFilters, ex);
-  }
-  if (mine !== pickNo) return; // a newer pick started
-  const tracking = S["playtime.track"] === true;
-  note.textContent = `${list.length} of ${pool.length} loaded experiences match.` + (rlFilters.skipPlayed && !tracking ? " Playtime tracking is off, so nothing counts as already played." : "") + (!poolDone ? " Reroll or loosen the filters to load more." : "");
-  const r = D.pickRandom(list, seen);
-  if (!r) { out.replaceChildren(h("div", { class: "rx-dc-msg" }, pool.length ? "Nothing matches these filters. Loosen them." : "Could not load Roblox's lists. Try again later.")); return; }
-  seen.add(r.pick.universeId);
-  showPick(out, r.pick);
-}
-
-function showPick(out: HTMLElement, c: D.Candidate) {
-  const pct = D.likePercent(c.up, c.down);
-  const img = h("img", { alt: "", width: 110, height: 110 });
-  const game: GameRef = { universeId: c.universeId, rootPlaceId: c.rootPlaceId, name: c.name };
-  const addBtn = h("button", { class: "rx-dc-btn", type: "button", onclick: () => void openAddToPlaylist(addBtn, game) }, "Add to playlist");
-  const meta = [`${D.formatCount(c.players)} playing`, pct == null ? "no votes yet" : `${pct}% liked`, c.genre || null].filter(Boolean).join("  ·  ");
-  out.replaceChildren(h("div", { class: "rx-dc-rcard", "data-u": c.universeId },
-    h("div", { class: "ph" }, img),
-    h("div", { class: "tx" },
-      h("h4", null, c.name), h("div", { class: "meta" }, meta),
-      h("div", { class: "acts" },
-        h("button", { class: "rx-dc-btn primary", id: "rx-rl-reroll", type: "button", onclick: () => void pick() }, "Reroll"),
-        h("a", { class: "rx-dc-btn", id: "rx-rl-open", href: `https://www.roblox.com/games/${c.rootPlaceId}`, title: "Opens the game page. Nothing joins automatically." }, "Open"),
-        S["discover.playlists"] ? addBtn : null))));
-  void gameIcons([c.universeId]).then((m) => { const src = m.get(c.universeId); if (src) { img.src = src; img.parentElement?.classList.remove("ph"); } });
-}
-
 // ── boot ─────────────────────────────────────────────────────────────────────
 loadSettings().then(async (s) => {
   S = s;
-  const any = ["discover.roulette", "discover.playlists", "discover.chartTools", "discover.hide", "discover.likeRatio"].some((k) => s[k]);
+  const any = ["discover.playlists", "discover.chartTools", "discover.hide", "discover.likeRatio"].some((k) => s[k]);
   if (!any) return;
   ensureStyle();
   injectStyle("rx-dc-page", PAGE_CSS);

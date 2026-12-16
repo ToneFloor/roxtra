@@ -1,5 +1,5 @@
 // Discovery tools. Everything runs against the LIVE public pages, logged out (no account, no mocks):
-//   Part A  /charts : bar, lazy requests, like-ratio tooltip, sort + filter, hide, roulette (filters / bookmarks / played / hidden), playlists
+//   Part A  /charts : bar, lazy requests, like-ratio tooltip, sort + filter, hide, playlists
 //   Part B  /games/<id> : the removed Event reminders section stays gone, Playlist button.
 //           Its events are mocked (one live, one upcoming), only to prove nothing asks for them. RX_GAME_HTML=<file> replays a saved copy of the page instead of loading it.
 // Nothing here changes a Roblox account; all state is the extension's own chrome.storage.local.
@@ -38,9 +38,9 @@ try {
   check("/discover (logged out) lands on /charts and the bar mounts", /\/charts\?/.test(a.url()), a.url());
   check("bar sits right after the Charts header", await a.evaluate(() => document.querySelector(".games-list-header")?.nextElementSibling?.id === "rx-dc"));
   const btns = await a.$$eval("#rx-dc button, #rx-dc select, #rx-dc input", (e) => e.map((x) => x.id));
-  check("bar has roulette, playlists, sort, direction, filters, hidden", ["rx-dc-surprise", "rx-dc-playlists", "rx-dc-sort", "rx-dc-dir", "rx-dc-name", "rx-dc-minp", "rx-dc-minr", "rx-dc-hidden"].every((i) => btns.includes(i)), btns.join(","));
+  check("bar has playlists, sort, direction, filters, hidden, and no Surprise me button (roulette was cut)", !btns.includes("rx-dc-surprise") && ["rx-dc-playlists", "rx-dc-sort", "rx-dc-dir", "rx-dc-name", "rx-dc-minp", "rx-dc-minr", "rx-dc-hidden"].every((i) => btns.includes(i)), btns.join(","));
   await a.waitForTimeout(2500);
-  check("lazy: the roulette's own get-sorts call is NOT made before the click", calls.ownSorts === 0, JSON.stringify(calls));
+  check("no get-sorts call from ROXTRA any more (roulette cut)", calls.ownSorts === 0, JSON.stringify(calls));
   check("votes were fetched in batches (<=100 ids each), far fewer calls than cards", calls.votes >= 1 && calls.votes < 20 && calls.voteIds >= 5, `calls=${calls.votes} ids=${calls.voteIds}`);
   const total = await a.locator("li.game-card[data-rx-dc]").count();
   const decorated = await a.locator("li.game-card .rx-dc-hidebtn").count();
@@ -115,82 +115,6 @@ try {
   await a.waitForFunction((u) => [...document.querySelectorAll(`li.game-card[data-rx-u="${u}"]`)].every((l) => getComputedStyle(l).display !== "none"), hid, { timeout: 5000 });
   check("Unhide brings it back and empties the stored list", Object.keys((await get("roxtra.hiddenGames"))?.items ?? {}).length === 0);
   await a.keyboard.press("Escape");
-
-  // roulette
-  await a.click("#rx-dc-surprise");
-  await a.waitForSelector("#rx-dc-rl .rx-dc-rcard", { timeout: 30000 });
-  check("roulette loads Roblox's lists once, on click", calls.ownSorts === 1, JSON.stringify(calls));
-  const card = async () => a.evaluate(() => { const c = document.querySelector("#rx-dc-rl .rx-dc-rcard"); return c ? { u: c.dataset.u, name: c.querySelector("h4").textContent, meta: c.querySelector(".meta").textContent, href: c.querySelector("#rx-rl-open")?.getAttribute("href"), img: c.querySelector("img")?.getAttribute("src") ?? "" } : null; });
-  const note = async () => (await a.textContent("#rx-rl-note")) ?? "";
-  const reroll = async () => { const before = (await card()).u; await a.click("#rx-rl-reroll"); await a.waitForFunction((b) => document.querySelector("#rx-dc-rl .rx-dc-rcard")?.dataset.u !== b, before, { timeout: 8000 }).catch(() => {}); return card(); };
-  let c0 = await card();
-  check("preview shows name, players, rating, genre", !!c0.name && /playing/.test(c0.meta) && /(% liked|no votes)/.test(c0.meta) && c0.meta.split("·").length === 3, c0.meta);
-  check("Open is a plain link to the game page (never auto-joins)", /^https:\/\/www\.roblox\.com\/games\/\d+$/.test(c0.href), c0.href);
-  await a.waitForFunction(() => /rbxcdn/.test(document.querySelector("#rx-dc-rl .rx-dc-rcard img")?.getAttribute("src") ?? ""), null, { timeout: 15000 });
-  check("icon loaded", true);
-  await a.screenshot({ path: path.join(OUT, "dc-roulette.png") });
-  const seenIds = new Set([c0.u]);
-  for (let i = 0; i < 6; i++) seenIds.add((await reroll()).u);
-  check("reroll gives different experiences (no repeat until all were shown)", seenIds.size === 7, [...seenIds].join(","));
-  // min/max players: every pick must stay inside the range
-  await a.fill("#rx-rl-min", "20000"); await a.fill("#rx-rl-max", "200000");
-  await a.waitForFunction(() => /^\d+ of \d+/.test(document.querySelector("#rx-rl-note")?.textContent ?? ""), null, { timeout: 8000 });
-  await a.waitForTimeout(900);
-  let bad = 0, n = 0;
-  for (let i = 0; i < 8; i++) { const c = await card(); const p = parseCount(c.meta.split("playing")[0]); n++; if (!(p >= 19950 && p <= 205000)) bad++; await reroll(); }
-  check("8 picks with 20K..200K players all stay inside the range", bad === 0 && n === 8, `bad=${bad} note=${await note()}`);
-  // narrow to a handful so every match can be enumerated
-  await a.fill("#rx-rl-min", "150000"); await a.fill("#rx-rl-max", "");
-  await a.waitForTimeout(900);
-  let matches = Number(/^(\d+) of/.exec(await note())?.[1]);
-  let minP = 150000;
-  while ((matches > 6 || matches < 3) && minP < 3_000_000 && minP > 1000) { minP = matches > 6 ? Math.round(minP * 1.5) : Math.round(minP / 1.5); await a.fill("#rx-rl-min", String(minP)); await a.waitForTimeout(900); matches = Number(/^(\d+) of/.exec(await note())?.[1]); }
-  check("found a filter with 3..6 matches to enumerate", matches >= 3 && matches <= 6, `min=${minP} matches=${matches}`);
-  const all = new Set([(await card()).u]);
-  for (let i = 0; i < matches - 1; i++) all.add((await reroll()).u);
-  check("rerolling N times shows all N matches exactly once", all.size === matches, [...all].join(","));
-  const ids = [...all];
-  // skip bookmarked: bookmark all but the last
-  const bmState = { version: 1, categories: [{ id: "uncategorized", name: "Uncategorized" }], bookmarks: Object.fromEntries(ids.slice(0, -1).map((u) => [u, { universeId: Number(u), rootPlaceId: 1, name: "x", categoryIds: ["uncategorized"], addedAt: 1 }])) };
-  await put({ "roxtra.gameBookmarks": bmState });
-  await put({ "roxtra.gameBookmarks": { version: 1, categories: [], bookmarks: { [ids[ids.length - 1]]: { universeId: Number(ids[ids.length - 1]), rootPlaceId: 1, name: "x77", categoryIds: [], addedAt: 1 } } } }, OTHER); // account 77 bookmarked the one that must stay offered
-  await a.uncheck("#rx-rl-bm"); await a.waitForTimeout(900);
-  check("skip-bookmarked OFF: bookmarked experiences are still offered", Number(/^(\d+) of/.exec(await note())?.[1]) === matches, await note());
-  await a.check("#rx-rl-bm"); await a.waitForTimeout(900);
-  const only = ids[ids.length - 1];
-  check("skip-bookmarked ON: only the un-bookmarked one is left", /^1 of/.test(await note()) && (await card()).u === only, await note());
-  let others = 0; for (let i = 0; i < 5; i++) { if ((await reroll()).u !== only) others++; }
-  check("5 rerolls never show a bookmarked experience", others === 0);
-  await put({ "roxtra.gameBookmarks": { version: 1, categories: [], bookmarks: {} } }); await del("roxtra.gameBookmarks", OTHER);
-  // skip played (needs the playtime store; per account: key rx.pt.m.YYYY-MM@<id>). Account 10 played all but the last experience; account 77 played
-  // the LAST one: if the other account's minutes counted, skip-played ON would leave nothing.
-  const month = new Date().toISOString().slice(0, 7); const day = new Date().toISOString().slice(0, 10);
-  const only0 = ids[ids.length - 1];
-  await put({ [`rx.pt.m.${month}`]: { [day]: Object.fromEntries(ids.slice(0, -1).map((u) => [u, 30])) } });
-  await put({ [`rx.pt.m.${month}`]: { [day]: { [only0]: 99 } } }, OTHER);
-  await a.uncheck("#rx-rl-played"); await a.waitForTimeout(900);
-  const offN = Number(/^(\d+) of/.exec(await note())?.[1]);
-  await a.check("#rx-rl-played"); await a.waitForTimeout(900);
-  const onN = /^1 of/.test(await note());
-  check("skip-played ON leaves only the experience account 10 has not played (account 77's minutes do not count); OFF offers all", offN === matches && onN && (await card()).u === only0, `off=${offN} on=${await note()}`);
-  check("note warns that playtime tracking is off", /Playtime tracking is off/.test(await note()));
-  await del(`rx.pt.m.${month}`); await del(`rx.pt.m.${month}`, OTHER);
-  // skip hidden: hide all but the last (via the store; the page picks it up through storage.onChanged)
-  await put({ "roxtra.hiddenGames": { version: 1, items: Object.fromEntries(ids.slice(0, -1).map((u) => [u, { universeId: Number(u), name: "x", at: 1 }])) } });
-  await put({ "roxtra.hiddenGames": { version: 1, items: { [ids[ids.length - 1]]: { universeId: Number(ids[ids.length - 1]), name: "x77", at: 1 } } } }, OTHER); // account 77 hid the last one: not hidden for account 10
-  await a.waitForTimeout(400);
-  await a.uncheck("#rx-rl-hid"); await a.waitForTimeout(900);
-  const offH = Number(/^(\d+) of/.exec(await note())?.[1]);
-  await a.check("#rx-rl-hid"); await a.waitForTimeout(900);
-  check("skip-hidden ON leaves only the visible one; OFF offers all", offH === matches && /^1 of/.test(await note()) && (await card()).u === only, `off=${offH} on=${await note()}`);
-  await del("roxtra.hiddenGames"); await del("roxtra.hiddenGames", OTHER);
-  await a.fill("#rx-rl-min", "99999999"); await a.waitForTimeout(900);
-  check("impossible filters say so instead of picking", /Nothing matches/.test((await a.textContent("#rx-rl-out")) ?? "") && (await a.locator(".rx-dc-rcard").count()) === 0);
-  await a.fill("#rx-rl-min", ""); await a.waitForTimeout(900);
-  check("only one Roblox lists request per page was needed (cached pool)", calls.ownSorts <= 3, JSON.stringify(calls));
-  // persisted filters
-  check("roulette filters are remembered", await a.evaluate(() => JSON.parse(localStorage.getItem("rx.dc.roulette")).skipPlayed === true));
-  await a.click("#rx-dc-surprise"); // close
 
   // playlists from cards
   const cards = a.locator("li.game-card[data-rx-dc]");

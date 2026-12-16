@@ -12,10 +12,6 @@ assert.equal(m.parseCount("904.1K"), 904100);
 assert.equal(m.parseCount("89%"), null);
 assert.equal(m.parseCount(""), null);
 assert.equal(m.parseCount(null), null);
-assert.equal(m.formatCount(79721), "79.7K");
-assert.equal(m.formatCount(1_500_000), "1.5M");
-assert.equal(m.formatCount(950), "950");
-assert.equal(m.formatCount(2000), "2K");
 // like ratio rounds DOWN (Roblox: 99.6% shows 99%); 0 votes = unknown
 assert.equal(m.likePercent(1907329, 226300), 89);
 assert.equal(m.likePercent(996, 4), 99); // would be 100 if rounded
@@ -63,88 +59,6 @@ assert.deepEqual([...m.hiddenIds(hid)], [6]);
 assert.throws(() => m.applyHiddenOp(hid, { type: "hide", universeId: -3 }));
 assert.deepEqual([...m.hiddenIds(m.applyHiddenOp(hid, { type: "clear" }))], []);
 assert.deepEqual([...m.hiddenIds("garbage")], []);
-
-// ── roulette: candidates ──
-const sorts = {
-  sorts: [
-    { contentType: "Filters", games: undefined },
-    { contentType: "Games", games: [
-      { universeId: 1, rootPlaceId: 11, name: "One", playerCount: 100, totalUpVotes: 90, totalDownVotes: 10, genreL1: "Survival" },
-      { universeId: 2, rootPlaceId: 22, name: "Two", playerCount: 5000, totalUpVotes: 50, totalDownVotes: 50, genreL1: "Obby" },
-      { universeId: 3, rootPlaceId: 33, name: "Ad", playerCount: 9, isSponsored: true },
-      { universeId: 0, rootPlaceId: 44, name: "NoId" },
-      { universeId: 4, name: "NoPlace" },
-    ] },
-    { contentType: "Games", games: [
-      { universeId: 2, rootPlaceId: 22, name: "Two again", playerCount: 1 }, // duplicate: first copy wins
-      { universeId: 5, rootPlaceId: 55, name: "Five", playerCount: 20000, totalUpVotes: 0, totalDownVotes: 0 },
-      { universeId: 6, rootPlaceId: 66, name: "Six", playerCount: 300, totalUpVotes: 3, totalDownVotes: 1 },
-    ] },
-  ],
-  nextSortsPageToken: "tok",
-};
-const pool = m.candidatesFromSorts(sorts);
-assert.deepEqual(pool.map((c) => c.universeId), [1, 2, 5, 6]);
-assert.equal(pool[1].name, "Two");
-assert.equal(pool[0].genre, "Survival");
-assert.deepEqual(m.candidatesFromSorts(null), []);
-assert.deepEqual(m.candidatesFromSorts({ sorts: "x" }), []);
-assert.equal(m.nextSortsToken(sorts), "tok");
-assert.equal(m.nextSortsToken({}), "");
-const p2 = [...pool];
-assert.equal(m.mergePool(p2, [{ ...pool[0] }, { ...pool[0], universeId: 9 }]), 1);
-assert.equal(p2.length, 5);
-
-// ── roulette: filters (a pick must never come from outside them) ──
-const ex = { bookmarked: new Set([1]), played: new Set([6]), hidden: new Set([2]) };
-const all = { ...m.defaultRouletteFilters(), skipBookmarked: false, skipPlayed: false, skipHidden: false };
-const ids = (fl) => m.filterPool(pool, fl, ex).map((c) => c.universeId);
-assert.deepEqual(ids(all), [1, 2, 5, 6]);
-assert.deepEqual(ids({ ...all, minPlayers: 200 }), [2, 5, 6]);
-assert.deepEqual(ids({ ...all, maxPlayers: 1000 }), [1, 6]);
-assert.deepEqual(ids({ ...all, minPlayers: 200, maxPlayers: 6000 }), [2, 6]);
-assert.deepEqual(ids({ ...all, minRating: 60 }), [1, 6], "no votes (5) and 50% (2) fail a 60% minimum");
-assert.deepEqual(ids({ ...all, skipBookmarked: true }), [2, 5, 6]);
-assert.deepEqual(ids({ ...all, skipPlayed: true }), [1, 2, 5]);
-assert.deepEqual(ids({ ...all, skipHidden: true }), [1, 5, 6]);
-assert.deepEqual(ids(m.defaultRouletteFilters()), [5], "defaults skip bookmarked + played + hidden");
-assert.deepEqual(ids({ ...all, minPlayers: 99999 }), []);
-assert.deepEqual(m.normalizeRouletteFilters({ minPlayers: -5, maxPlayers: "x", minRating: 500, skipPlayed: "yes" }), { minPlayers: 0, maxPlayers: 0, minRating: 100, skipBookmarked: true, skipPlayed: true, skipHidden: true });
-
-// ── roulette: random pick ──
-let r = m.pickRandom([], new Set(), () => 0.5);
-assert.equal(r, null);
-const list = m.filterPool(pool, { ...all, minPlayers: 200 }, ex); // 2, 5, 6
-assert.equal(m.pickRandom(list, new Set(), () => 0).pick.universeId, 2);
-assert.equal(m.pickRandom(list, new Set(), () => 0.999999).pick.universeId, 6);
-assert.equal(m.pickRandom(list, new Set(), () => 1).pick.universeId, 6, "rand()=1 cannot index past the end");
-assert.equal(m.pickRandom(list, new Set([2, 6]), () => 0).pick.universeId, 5, "already shown ids are skipped");
-r = m.pickRandom(list, new Set([2, 5, 6]), () => 0);
-assert.equal(r.recycled, true, "everything shown: start over instead of failing");
-// 300 random picks with a real RNG never leave the filtered list (fails if filters are ignored)
-const allowed = new Set(m.filterPool(pool, { ...all, minPlayers: 200, maxPlayers: 6000, skipHidden: true }, ex).map((c) => c.universeId));
-const fl = m.filterPool(pool, { ...all, minPlayers: 200, maxPlayers: 6000, skipHidden: true }, ex);
-const got = new Set();
-for (let i = 0; i < 300; i++) got.add(m.pickRandom(fl, new Set()).pick.universeId);
-assert.deepEqual([...got].sort(), [6], "only 6 is within 200..6000, not hidden");
-assert.ok([...got].every((id) => allowed.has(id)));
-// the reroll sequence covers the whole list once before repeating
-const seen = new Set(); const order = [];
-for (let i = 0; i < 3; i++) { const x = m.pickRandom(list, seen).pick; seen.add(x.universeId); order.push(x.universeId); }
-assert.deepEqual(order.sort(), [2, 5, 6]);
-
-// ── bookmark / playtime stores (read-only) ──
-assert.equal(m.BOOKMARKS_KEY, "roxtra.gameBookmarks");
-assert.equal(m.K_MONTH, "rx.pt.m.");
-const bm = { version: 1, categories: [], bookmarks: { 7: { universeId: 7, rootPlaceId: 70, name: "x", categoryIds: [], addedAt: 1 }, 8: { universeId: 0, rootPlaceId: 80 } } };
-assert.deepEqual([...m.bookmarkedIds(bm)], [7]);
-assert.deepEqual([...m.bookmarkedIds(undefined)], []);
-const store = { "rx.pt.m.2026-12": { "2026-12-01": { "10": 5, "-1": 90, "0": 3, "11": 0 }, "2026-12-02": { "12": 1 } }, "rx.pt.m.2026-11": { "2026-11-30": { "13": 20 } }, "rx.other": { x: 1 } };
-assert.deepEqual([...m.playedIds(store)].sort((a, b) => a - b), [10, 12, 13], "folded OTHER / UNKNOWN / zero-minute rows are not games");
-assert.ok(m.playtimeKeys(Date.UTC(2026, 11, 15)).includes("rx.pt.m.2026-12"));
-assert.ok(m.playtimeKeys(Date.UTC(2026, 11, 15), 42).every((k) => k.endsWith("@42")) && m.playtimeKeys(Date.UTC(2026, 11, 15), 42).includes("rx.pt.m.2026-12@42"), "per-account keys");
-assert.deepEqual(m.playtimeKeys(Date.UTC(2026, 11, 15), null), [], "no account: nothing is read");
-assert.deepEqual([...m.playedIds({ "rx.pt.m.2026-12@42": { "2026-12-15": { 5: 3 } }, "rx.pt.m.2026-12@7": { "2026-12-15": { 9: 3 } } }, 42)], [5], "only the signed-in account's played games");
 
 // ── playlists ──
 let pl = m.applyPlaylistOp(undefined, { type: "create", name: "  Chill  ", id: "a" }, 1);

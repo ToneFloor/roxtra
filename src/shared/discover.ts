@@ -1,14 +1,12 @@
 // Adapted from RoValra (GPL-3.0) content/features/games/about/events.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
-// Pure logic for the discovery tools (src/content/discover.ts, src/content/events.ts, src/shared/discoverUi.ts).
+// Pure logic for the discovery tools (src/content/discover.ts, src/shared/discoverUi.ts).
 // No DOM, no network, no chrome.*: unit tested in test/unit/discover.test.mjs.
-// Parts: card parsing + like ratio, chart card sort/filter, the roulette (candidates, filters, random pick),
+// Parts: card parsing + like ratio, chart card sort/filter,
 // local playlists (with JSON import/export), the local "hide" list, virtual events + the .ics builder, event reminders.
-// Roblox shapes were checked live (logged out) on 2026-12-15: apis.roblox.com/explore-api/v1/get-sorts,
-// games.roblox.com/v1/games/votes and apis.roblox.com/virtual-events/v1/universes/{id}/virtual-events.
-import { BOOKMARKS_KEY, normalizeBookmarks, positiveId } from "./gameextras";
-import { K_MONTH, OTHER, UNKNOWN, dayKey, mergeMonths, monthKeysBack } from "./playtime";
+// Roblox shapes were checked live (logged out) on 2026-12-15: games.roblox.com/v1/games/votes and apis.roblox.com/virtual-events/v1/universes/{id}/virtual-events.
+import { positiveId } from "./gameextras";
 
-export { BOOKMARKS_KEY, K_MONTH, positiveId };
+export { positiveId };
 export const HIDDEN_KEY = "roxtra.hiddenGames";
 export const PLAYLISTS_KEY = "roxtra.playlists";
 /** Event reminders: written here by the event panel, read by whatever raises the notification. Shape: ReminderState. */
@@ -27,16 +25,6 @@ export function parseCount(text: string | null | undefined): number | null {
   if (!Number.isFinite(n)) return null;
   const mult = { K: 1e3, M: 1e6, B: 1e9 }[(m[2] ?? "").toUpperCase() as "K" | "M" | "B"] ?? 1;
   return Math.round(n * mult);
-}
-
-/** Compact players label like Roblox's own (79.7K). */
-export function formatCount(n: number): string {
-  if (!Number.isFinite(n) || n < 0) return "0";
-  const fix = (v: number) => v.toFixed(1).replace(/\.0$/, "");
-  if (n < 1000) return String(Math.round(n));
-  if (n < 1e6) return fix(n / 1e3) + "K";
-  if (n < 1e9) return fix(n / 1e6) + "M";
-  return fix(n / 1e9) + "B";
 }
 
 /** Like ratio as Roblox shows it: the share of up votes, rounded DOWN (checked on 100 live cards: floor matched 100, round 55). null without votes. */
@@ -141,102 +129,6 @@ export function applyHiddenOp(value: unknown, op: HiddenOp, now = Date.now()): H
   return s;
 }
 export const hiddenIds = (v: unknown): Set<number> => new Set(Object.keys(normalizeHidden(v).items).map(Number));
-
-// ── Roulette ─────────────────────────────────────────────────────────────────
-export type Candidate = {
-  universeId: number; rootPlaceId: number; name: string; players: number; up: number; down: number; genre: string;
-};
-/** Rows of `explore-api/v1/get-sorts` (`sorts[].games[]`) -> unique candidates. Ads, rows without ids and duplicates are dropped. */
-export function candidatesFromSorts(json: unknown): Candidate[] {
-  const sorts = isObj(json) && Array.isArray(json.sorts) ? json.sorts : [];
-  const seen = new Set<number>();
-  const out: Candidate[] = [];
-  for (const s of sorts) {
-    const games = isObj(s) && Array.isArray(s.games) ? s.games : [];
-    for (const g of games) {
-      if (!isObj(g) || g.isSponsored === true) continue;
-      const universeId = positiveId(g.universeId), rootPlaceId = positiveId(g.rootPlaceId);
-      if (!universeId || !rootPlaceId || seen.has(universeId)) continue;
-      seen.add(universeId);
-      out.push({
-        universeId, rootPlaceId, name: str(g.name, 120) || `Experience ${universeId}`,
-        players: Math.max(0, Math.floor(num(g.playerCount))), up: Math.max(0, num(g.totalUpVotes)), down: Math.max(0, num(g.totalDownVotes)),
-        genre: str(g.genreL1, 40),
-      });
-    }
-  }
-  return out;
-}
-export const nextSortsToken = (json: unknown): string => (isObj(json) && typeof json.nextSortsPageToken === "string" ? json.nextSortsPageToken : "");
-/** Merge new candidates into a pool, keeping the first copy of each universe. Returns how many were new. */
-export function mergePool(pool: Candidate[], more: Candidate[]): number {
-  const have = new Set(pool.map((c) => c.universeId));
-  let added = 0;
-  for (const c of more) if (!have.has(c.universeId)) { have.add(c.universeId); pool.push(c); added++; }
-  return added;
-}
-
-export type RouletteFilters = {
-  minPlayers: number; maxPlayers: number; /** 0 = no maximum */ minRating: number;
-  skipBookmarked: boolean; skipPlayed: boolean; skipHidden: boolean;
-};
-export const defaultRouletteFilters = (): RouletteFilters => ({ minPlayers: 0, maxPlayers: 0, minRating: 0, skipBookmarked: true, skipPlayed: true, skipHidden: true });
-export function normalizeRouletteFilters(v?: unknown): RouletteFilters {
-  const d = defaultRouletteFilters();
-  if (!isObj(v)) return d;
-  const n = (x: unknown, max: number) => Math.min(max, Math.max(0, Math.floor(num(x))));
-  return {
-    minPlayers: n(v.minPlayers, 1e8), maxPlayers: n(v.maxPlayers, 1e8), minRating: n(v.minRating, 100),
-    skipBookmarked: typeof v.skipBookmarked === "boolean" ? v.skipBookmarked : d.skipBookmarked,
-    skipPlayed: typeof v.skipPlayed === "boolean" ? v.skipPlayed : d.skipPlayed,
-    skipHidden: typeof v.skipHidden === "boolean" ? v.skipHidden : d.skipHidden,
-  };
-}
-export type Exclusions = { bookmarked: Set<number>; played: Set<number>; hidden: Set<number> };
-
-/** Candidates that pass every filter. A game with no votes has no rating, so a minimum rating excludes it. */
-export function filterPool(pool: Candidate[], f: RouletteFilters, ex: Exclusions): Candidate[] {
-  return pool.filter((c) => {
-    if (c.players < f.minPlayers) return false;
-    if (f.maxPlayers > 0 && c.players > f.maxPlayers) return false;
-    if (f.minRating > 0) { const r = likePercent(c.up, c.down); if (r == null || r < f.minRating) return false; }
-    if (f.skipBookmarked && ex.bookmarked.has(c.universeId)) return false;
-    if (f.skipPlayed && ex.played.has(c.universeId)) return false;
-    if (f.skipHidden && ex.hidden.has(c.universeId)) return false;
-    return true;
-  });
-}
-
-/**
- * Random pick that avoids ids already shown (`seen`) until every candidate was shown, then starts over.
- * `rand` is injectable (returns [0,1)). Returns null only for an empty list.
- */
-export function pickRandom<T extends { universeId: number }>(list: T[], seen: Set<number> = new Set(), rand: () => number = Math.random): { pick: T; recycled: boolean } | null {
-  if (!list.length) return null;
-  let from = list.filter((c) => !seen.has(c.universeId));
-  const recycled = from.length === 0;
-  if (recycled) from = list;
-  const i = Math.min(from.length - 1, Math.max(0, Math.floor(rand() * from.length)));
-  return { pick: from[i], recycled };
-}
-
-/** Bookmarked universe ids from the stored bookmark state (read-only use of gameextras' normaliser). */
-export const bookmarkedIds = (stored: unknown): Set<number> => new Set(Object.keys(normalizeBookmarks(stored).bookmarks).map(Number));
-/** Universe ids with any tracked playtime, from the `rx.pt.m.*` month shards in storage (read-only). The folded OTHER / UNKNOWN buckets are not games. */
-export function playedIds(store: Record<string, unknown>, userId?: unknown): Set<number> {
-  const out = new Set<number>();
-  for (const row of Object.values(mergeMonths(store, userId))) {
-    for (const [u, minutes] of Object.entries(row)) {
-      if (u === OTHER || u === UNKNOWN || !(minutes > 0)) continue;
-      const id = positiveId(u);
-      if (id) out.add(id);
-    }
-  }
-  return out;
-}
-/** Storage keys to read for playedIds(): the signed-in account's own month shards (playtime is stored per account); [] when no
- *  account is known. Without `userId` the legacy unscoped keys (kept for old callers). */
-export const playtimeKeys = (now = Date.now(), userId?: unknown): string[] => monthKeysBack(dayKey(now), undefined, userId);
 
 // ── Playlists (local) ────────────────────────────────────────────────────────
 export type PlaylistItem = { universeId: number; rootPlaceId: number; name: string; note: string; addedAt: number };

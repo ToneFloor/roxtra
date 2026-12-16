@@ -58,7 +58,6 @@ export const DEFAULTS: Record<string, boolean | string | number> = {
  "games.botDetector": false,
  "games.friendsPlayed": true,
  "games.compactBadges": true,
- "discover.roulette": true,
  "discover.playlists": true,
  "discover.chartTools": true,
  "discover.hide": true,

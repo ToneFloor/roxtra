@@ -45,7 +45,7 @@ await ctx.route(/.*/, (r) => { const u = r.request().url(); if (/^https:\/\/www\
 await ctx.route(/games\.roblox\.com\/v1\/games\/votes/, (r) => { const ids = /universeIds=([\d,]+)/.exec(r.request().url())[1].split(",").map(Number); calls.votes.push(ids);
   const v = { 1001: [950, 50], 1002: [600, 400], 1003: [990, 10], 1004: [700, 300] };
   for (const id of ids) v[id] ??= [0, 0]; json(r, { data: ids.map((id) => ({ id, upVotes: v[id][0], downVotes: v[id][1] })) }); });
-await ctx.route(/explore-api\/v1\/get-sorts/, (r) => { calls.sorts++; json(r, { error: "mock down" }, 500); }); // roulette must fall back to the cards on the page
+await ctx.route(/explore-api\/v1\/get-sorts/, (r) => { calls.sorts++; json(r, { error: "mock down" }, 500); }); // nothing may ask for it any more
 await ctx.route(/thumbnails\.roblox\.com\/v1\/games\/icons/, (r) => json(r, { data: [] }));
 
 const errs = [];
@@ -119,25 +119,7 @@ try {
   await a.waitForFunction(() => document.querySelectorAll("#collection-carousel-item[data-rx-dc]").length === 7);
   check("still hidden after reload", (await names("#c1")).join() === "Beta,Gamma,Delta");
 
-  // roulette: Roblox's list is down (mock 500), so it must use the tiles on the page
-  await a.click("#rx-dc-surprise");
-  await a.waitForSelector("#rx-dc-rl .rx-dc-rcard", { timeout: 15000 });
-  check("roulette fell back to the page's SDUI tiles", calls.sorts >= 1 && /^3 of 4 loaded/.test(await a.textContent("#rx-rl-note")), await a.textContent("#rx-rl-note"));
-  const pick = async () => a.evaluate(() => { const c = document.querySelector("#rx-dc-rl .rx-dc-rcard"); return c ? { u: c.dataset.u, name: c.querySelector("h4").textContent, meta: c.querySelector(".meta").textContent, href: c.querySelector("#rx-rl-open").getAttribute("href") } : null; });
-  const seen = new Map();
-  for (let i = 0; i < 3; i++) { const c = await pick(); seen.set(c.u, c); if (i < 2) await a.click("#rx-rl-reroll"); await a.waitForTimeout(150); }
-  check("3 rerolls show exactly the 3 visible experiences (hidden Alpha excluded), with players and Open link from placeId", [...seen.keys()].sort().join() === "1002,1003,1004" && seen.get("1003").href === "https://www.roblox.com/games/333" && /1\.2M playing/.test(seen.get("1003").meta), JSON.stringify([...seen.values()]).slice(0, 300));
-  await a.uncheck("#rx-rl-hid"); await a.waitForTimeout(500);
-  check("skip-hidden OFF brings Alpha into the pool", /4 of 4/.test(await a.textContent("#rx-rl-note")));
-  await a.check("#rx-rl-hid"); await a.fill("#rx-rl-min", "10000"); await a.waitForTimeout(500);
-  const p2 = new Set(); for (let i = 0; i < 2; i++) { p2.add((await pick()).u); await a.click("#rx-rl-reroll"); await a.waitForTimeout(150); }
-  check("min players 10000 keeps only Gamma and Delta (45K, 1.2M)", [...p2].sort().join() === "1003,1004", [...p2].join());
-  await put({ "roxtra.gameBookmarks": { version: 1, categories: [], bookmarks: { 1003: { universeId: 1003, rootPlaceId: 333, name: "Gamma", categoryIds: [], addedAt: 1 } } } });
-  await a.fill("#rx-rl-min", "10001"); await a.waitForTimeout(500);
-  check("skip-bookmarked excludes Gamma: only Delta left", /^1 of/.test(await a.textContent("#rx-rl-note")) && (await pick()).u === "1004", await a.textContent("#rx-rl-note"));
-  await del("roxtra.gameBookmarks");
-  await a.screenshot({ path: path.join(OUT, "sdui-roulette.png") });
-  await a.click("#rx-dc-surprise");
+  check("no Surprise me button and no get-sorts call (roulette was cut)", (await a.locator("#rx-dc-surprise").count()) === 0 && calls.sorts === 0, JSON.stringify(calls.sorts));
 
   // playlists from an SDUI tile
   const t2 = a.locator('#c1 #collection-carousel-item[data-rx-u="1002"]');
