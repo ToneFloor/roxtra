@@ -177,23 +177,23 @@ type StatusError = { status?: number; retryAfter?: number };
 
 /**
  * Unfriends one at a time. Waits `delayMs` between calls, backs off on 429 (honouring retryAfter seconds when given,
- * else exponential) up to `maxRetries` times per id, and aborts the remainder on 401 (logged out).
+ * else exponential) up to `maxRetries` times per id, and aborts the remainder on 401 (logged out) or once `stopped` says so.
  * `act` and `sleep` are injected so this is testable without a network.
  */
 export async function runBulkUnfriend(
   ids: number[],
   act: (id: number) => Promise<unknown>,
-  o: { delayMs?: number; maxRetries?: number; sleep?: (ms: number) => Promise<void>; onProgress?: (done: number, total: number) => void } = {},
+  o: { delayMs?: number; maxRetries?: number; sleep?: (ms: number) => Promise<void>; onProgress?: (done: number, total: number) => void; stopped?: () => boolean } = {},
 ): Promise<BulkResult> {
   const delayMs = o.delayMs ?? 600, maxRetries = o.maxRetries ?? 4;
   const sleep = o.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const res: BulkResult = { done: [], failed: [], skipped: [] };
   let aborted = false, first = true, n = 0;
   for (const id of [...new Set(ids)]) {
-    if (aborted) { res.skipped.push(id); continue; }
-    if (!first) await sleep(delayMs);
+    if (!aborted && !first) await sleep(delayMs);
     first = false;
     for (let attempt = 0; ; attempt++) {
+      if (aborted || o.stopped?.()) { aborted = true; res.skipped.push(id); break; } // also after a 429 wait
       try { await act(id); res.done.push(id); break; }
       catch (e) {
         const st = (e as StatusError)?.status ?? 0;
@@ -207,7 +207,7 @@ export async function runBulkUnfriend(
         break;
       }
     }
-    o.onProgress?.(++n, new Set(ids).size);
+    if (!aborted) o.onProgress?.(++n, new Set(ids).size);
   }
   return res;
 }

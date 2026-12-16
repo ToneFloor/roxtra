@@ -423,6 +423,7 @@ function listPage() {
       const res = await runSequential(who.map((c) => c.id), (id) => leaveGroup(id, uid), {
         delayMs: 1500, maxRetries: 4,
         onProgress: (n, total) => { if (alive) prog.textContent = `Leaving ${n}/${total}…`; },
+        stopped: () => !alive,
       });
       busy = false;
       if (!alive) return;

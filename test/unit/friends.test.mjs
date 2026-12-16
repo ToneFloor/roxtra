@@ -106,6 +106,14 @@ const noSleep = () => { const log = []; return { log, sleep: async (ms) => { log
   const r = await m.runBulkUnfriend([1, 2, 3], async (id) => { seen.push(id); if (id === 1) throw { status: 500 }; if (id === 2) throw { status: 401 }; }, { sleep });
   assert.deepEqual(seen, [1, 2]); assert.deepEqual(r.skipped, [3]); assert.deepEqual(r.failed.map((f) => f.status), [500, 401]);
 }
+{ // closing the panel stops the run, between two people and during a 429 wait. Fails if `stopped` is ignored or checked only once per id.
+  const { sleep } = noSleep(); const seen = []; let closed = false;
+  const r = await m.runBulkUnfriend([1, 2, 3], async (id) => { seen.push(id); closed = true; }, { sleep, stopped: () => closed });
+  assert.deepEqual(seen, [1]); assert.deepEqual(r, { done: [1], failed: [], skipped: [2, 3] });
+  let tries = 0; closed = false;
+  const r2 = await m.runBulkUnfriend([1, 2], async () => { tries++; throw { status: 429 }; }, { sleep: async () => { closed = true; }, stopped: () => closed });
+  assert.equal(tries, 1); assert.deepEqual(r2, { done: [], failed: [], skipped: [1, 2] });
+}
 { const r = await m.runBulkUnfriend([], async () => { throw new Error("never"); }); assert.deepEqual(r, { done: [], failed: [], skipped: [] }); }
 // ── categories by tag ──
 {

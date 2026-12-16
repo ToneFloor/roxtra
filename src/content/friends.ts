@@ -177,10 +177,11 @@ async function main() {
   const body = h("div", null);
   type Tab = "requests" | "friends" | "categories";
   let tab: Tab = "friends";
+  let closes = 0; // a bulk run started before a close must stop, even if the panel is open again by its next step
   const tabBtn = (id: Tab, text: string) =>
     h("button", { class: "rx-tab", "data-tab": id, onclick: () => show(id) }, text);
   const tabs = h("div", { class: "rx-tabs" }, tabBtn("friends", "Friends"), tabBtn("requests", "Requests"), tagsOn && on.custom ? tabBtn("categories", "Categories") : null);
-  panel.append(h("h3", null, "Friend tools", h("button", { class: "rx-x", title: "Close", onclick: () => { closeAnimated(panel, { remove: true, done: () => root.append(pill) }); } }, icon("close", 18))), tabs, body);
+  panel.append(h("h3", null, "Friend tools", h("button", { class: "rx-x", title: "Close", onclick: () => { closes++; closeAnimated(panel, { remove: true, done: () => root.append(pill) }); } }, icon("close", 18))), tabs, body);
 
   async function open() {
     pill.remove();
@@ -450,8 +451,10 @@ async function main() {
   async function run(who: Friend[]) {
     const status = h("div", { class: "rx-msg rx-progress" }, `Unfriending 0/${who.length}…`);
     body.replaceChildren(status);
+    const opened = closes;
     const res = await runBulkUnfriend(who.map((f) => f.id), (id) => unfriend(id), {
       onProgress: (d, t) => { status.textContent = `Unfriending ${d}/${t}…`; },
+      stopped: () => closes !== opened,
     });
     const gone = new Set(res.done);
     friends = (friends ?? []).filter((f) => !gone.has(f.id));

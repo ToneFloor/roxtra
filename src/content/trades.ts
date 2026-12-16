@@ -457,6 +457,7 @@ async function openPanel(panel: HTMLElement, band: number, rulesOn: boolean, liv
     const flagged = tab.rows.filter((r) => r.dec?.decline);
     const ids = batchToDecline(flagged.map((r) => r.dec!), dir); // exactly what the user sees below
     if (!ids.length) return;
+    const batch = flagged.map((r) => r.dec!).filter((d) => ids.includes(d.tradeId)); // kept as confirmed: saving rules or a refresh replaces the rows during the run
     const box = h("div", { class: "rx-confirm", "data-confirm": "1" },
       h("strong", null, `${verb === "cancel" ? "Cancel" : "Decline"} these ${ids.length} trade${ids.length === 1 ? "" : "s"}? This cannot be undone.`),
       ...flagged.map((r) => h("div", { class: "rx-log" }, `#${r.t.id} ${dir === "outbound" ? "to" : "from"} ${r.dec!.userName}: ${r.dec!.reasons.join("; ")}`)));
@@ -465,23 +466,24 @@ async function openPanel(panel: HTMLElement, band: number, rulesOn: boolean, liv
     go.addEventListener("click", async () => {
       go.disabled = true; no.disabled = true;
       let ok = 0, bad = 0, rateHits = 0, left = 0;
-      for (const [i, id] of ids.entries()) {
-        const r = tab.rows.find((x) => x.t.id === id)!;
+      for (const [i, dec] of batch.entries()) {
+        if (!panel.isConnected) break; // closed: the rest is left untouched
+        const id = dec.tradeId;
         let err = "", limited = false;
         for (let attempt = 0; ; attempt++) {
           try { await declineTrade(id); err = ""; break; }
           catch (e) {
             limited = e instanceof ApiError && e.status === 429;
-            if (limited && attempt < DECLINE_MAX_RETRIES) { rateHits++; await sleep(backoffMs(rateHits, (e as ApiError).retryAfter)); continue; }
+            if (limited && attempt < DECLINE_MAX_RETRIES) { rateHits++; await sleep(backoffMs(rateHits, (e as ApiError).retryAfter)); if (panel.isConnected) continue; }
             err = e instanceof ApiError ? (limited ? "Roblox is rate limiting this request" : `Roblox answered ${e.status}`) : "The request failed";
             break;
           }
         }
         if (!err) {
-          ok++; auto.audit = addAudit(auto.audit, [auditFor(r.dec!, "live", doneOutcome(dir))]);
-          r.el.remove(); tab.rows = tab.rows.filter((x) => x !== r);
+          ok++; auto.audit = addAudit(auto.audit, [auditFor(dec, "live", doneOutcome(dir))]);
+          tab.rows.find((x) => x.t.id === id)?.el.remove(); tab.rows = tab.rows.filter((x) => x.t.id !== id);
         } else {
-          bad++; auto.audit = addAudit(auto.audit, [auditFor(r.dec!, "live", "failed", undefined, err)]);
+          bad++; auto.audit = addAudit(auto.audit, [auditFor(dec, "live", "failed", undefined, err)]);
           if (limited) { left = ids.length - i - 1; break; } // still rate limited after the backoff: stop, leave the rest untouched
         }
         await sleep(DECLINE_PACE_MS);
