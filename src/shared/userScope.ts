@@ -11,6 +11,8 @@
 //  - Global-on-purpose stores (settings, layout, account list, Rolimons cache, public name caches) simply do not use this.
 // Pure logic plus thin wrappers over a storage-area-like object, so everything runs against an in-memory fake in tests.
 
+import { pingWorker } from "./workerPing";
+
 export type Area = {
   get(keys: string | string[] | null): Promise<Record<string, unknown>>;
   set(items: Record<string, unknown>): Promise<void>;
@@ -108,12 +110,14 @@ export async function writeScoped(area: Area, userId: unknown, values: Record<st
   const o: Record<string, unknown> = {};
   for (const [b, v] of Object.entries(values)) o[scopedKey(b, id)!] = v;
   await area.set(o);
+  pingWorker(Object.keys(values)); // watch lists and pins decide the worker's alarms (src/shared/workerPing.ts)
   return true;
 }
 export async function removeScoped(area: Area, userId: unknown, bases: string[]): Promise<boolean> {
   const id = validUserId(userId);
   if (id === null) return false;
   await area.remove(bases.map((b) => scopedKey(b, id)!));
+  pingWorker(bases);
   return true;
 }
 

@@ -27,7 +27,7 @@ try {
   // ── alarm registration via the service worker ──
   const alarmsNow = () => sw.evaluate(async () => (await chrome.alarms.getAll()).map((a) => ({ n: a.name, p: a.periodInMinutes })));
   check("default OFF: no alarm registered", (await alarmsNow()).length === 0);
-  await sw.evaluate(() => chrome.storage.local.set({ "roxtra.settings": { "playtime.track": true } }));
+  await sw.evaluate(async () => { await chrome.storage.local.set({ "roxtra.settings": { "playtime.track": true } }); self.__rxPing?.(["roxtra.settings"]); }); // a real save messages the worker
   await new Promise((r) => setTimeout(r, 600));
   const a1 = await alarmsNow();
   check("turning tracking on registers a 1-minute alarm", a1.length === 1 && a1[0].n === "rx-playtime" && a1[0].p === 1, JSON.stringify(a1));
@@ -53,7 +53,7 @@ try {
   check("3 mocked in-game ticks -> 3 minutes in the real chrome.storage", JSON.stringify(agg.st) === '["playing","playing","playing"]' && agg.shard[1][day]["99"] === 3, JSON.stringify(agg));
   check("one recent session of 3 min", agg.recent.length === 1 && agg.recent[0].n === 3);
   check("the tracker stored the minutes under the signed-in account (user 42), not an unscoped key", agg.shard[0].endsWith("@42") && !agg.keys.some((k) => /^rx\.pt\.(recent|games|m\.[\d-]+)$/.test(k)), agg.keys.join());
-  await sw.evaluate(() => chrome.storage.local.set({ "roxtra.settings": { "playtime.track": false } }));
+  await sw.evaluate(async () => { await chrome.storage.local.set({ "roxtra.settings": { "playtime.track": false } }); self.__rxPing?.(["roxtra.settings"]); });
   await new Promise((r) => setTimeout(r, 600));
   check("turning tracking off clears the alarm", (await alarmsNow()).length === 0);
 

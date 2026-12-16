@@ -11,12 +11,13 @@
 // Playtime is stored PER ROBLOX ACCOUNT (keys carry the user id, src/shared/userScope.ts); with no known user nothing is written.
 import { loadSettings, type Settings } from "../shared/settingsCore";
 import { presenceIds } from "../shared/notify";
-import { BACKOFF_MIN, HttpError, LOGGED_OUT_MIN, forgetUserId, getJson, userId } from "./rbx";
+import { BACKOFF_MIN, HttpError, LOGGED_OUT_MIN, forgetUserId, getJson, onForget, userId } from "./rbx";
+import { onPing } from "../shared/workerPing";
 import {
   K_GAMES, K_META, K_MONTH, K_RECENT, addTick, dayKey, expiredMonthKeys, migratePlaytime, monthKeysBack, monthOf, parsePresence,
   pruneDays, type DayMap, type GameInfo, type Meta, type Session,
 } from "../shared/playtime";
-import { K_LAST_USER, baseOf, lastUser, rememberUser, scopedKey } from "../shared/userScope";
+import { baseOf, lastUser, rememberUser, scopedKey } from "../shared/userScope";
 
 const ALARM = "rx-playtime";
 const SETTINGS_KEY = "roxtra.settings";
@@ -28,8 +29,8 @@ export type TickDeps = { fetch?: typeof fetch; now?: number; online?: boolean };
 
 /** A second consumer of the presence poll. `wants(s)` = the feature is switched on (cheap, no storage); `ids` = friend ids of ONE
  *  account to add to the request (<= 50; [] = nobody to watch); `handle` gets the raw answer after tracking is done, with the
- *  account it belongs to (its errors never affect tracking); `keys` = storage keys whose change can change `ids` (so the alarm
- *  is re-evaluated; scoped keys match by their base name). */
+ *  account it belongs to (its errors never affect tracking); `keys` = base keys whose change can change `ids` (their writers
+ *  message the worker, src/shared/workerPing.ts, and the alarm is re-evaluated). */
 export type PresenceHook = {
   keys: string[];
   wants(s: Settings): boolean;
@@ -37,7 +38,7 @@ export type PresenceHook = {
   handle(json: unknown, now: number, s: Settings, ids: number[], f: typeof fetch, uid: number): Promise<void>;
 };
 let hook: PresenceHook | null = null;
-export function setPresenceHook(h: PresenceHook | null) { hook = h; void ensureAlarm(); }
+export function setPresenceHook(h: PresenceHook | null) { hook = h; } // set at import; the alarm is decided at install/startup and on change
 const hookWants = (s: Settings): boolean => { try { return !!hook && hook.wants(s); } catch { return false; } };
 const hookIds = async (s: Settings, uid: number): Promise<number[]> => { try { return hook && uid > 0 ? await hook.ids(s, uid) : []; } catch { return []; } };
 
@@ -100,7 +101,9 @@ async function tick(deps: TickDeps): Promise<TickStatus> {
 
   const today = dayKey(now);
   const patch: Meta = { backoffStep: 0, backoffUntil: 0, lastOk: now, status: presence.inGame ? "playing" : "idle", statusAt: now };
-  if (wantSelf) await migratePlaytime(chrome.storage.local, uid, now); // legacy unscoped data goes to this account, once
+  // month shard keys are tracked in meta (pruneStorage never reads all of storage); undefined = scan key names at the next prune
+  let shards = meta.shards;
+  if (wantSelf && (await migratePlaytime(chrome.storage.local, uid, now))) shards = undefined; // legacy data moved to this account, once: new shard keys
   if (wantSelf && presence.inGame) {
     const mk = scopedKey(K_MONTH + monthOf(today), uid), kr = scopedKey(K_RECENT, uid), kg = scopedKey(K_GAMES, uid);
     if (mk && kr && kg) {
@@ -109,27 +112,43 @@ async function tick(deps: TickDeps): Promise<TickStatus> {
         { month: (got[mk] as DayMap) ?? {}, recent: (got[kr] as Session[]) ?? [], games: (got[kg] as Record<string, GameInfo>) ?? {} },
         { u: presence.u, p: presence.p, rp: presence.rp }, now);
       await chrome.storage.local.set({ [mk]: next.month, [kr]: next.recent, [kg]: next.games });
+      if (shards && !shards.includes(mk)) shards = [...shards, mk];
     }
   }
-  if (meta.lastPrune !== today) { await pruneStorage(today); patch.lastPrune = today; }
+  if (meta.lastPrune !== today || !shards || meta.shardScan !== monthOf(today)) {
+    const r = await pruneStorage(today, meta.shardScan === monthOf(today) ? shards : undefined);
+    shards = r.shards; patch.shardScan = r.scanned ? monthOf(today) : meta.shardScan; patch.lastPrune = today;
+  }
+  patch.shards = shards;
   await writeMeta(meta, patch);
   if (watch.length && hook) { try { await hook.handle(json, now, s, watch, f, uid); } catch { /* notifications must never break tracking */ } }
   return !wantSelf ? "watching" : presence.inGame ? "playing" : "idle";
 }
 
-/** Once a day: delete month shards (of every saved account) that are fully expired and trim each account's oldest shard. */
-async function pruneStorage(today: string) {
-  const all = await chrome.storage.local.get(null);
-  const dead = expiredMonthKeys(Object.keys(all), today);
+/** Month shard keys (every account, legacy unscoped ones too) by key NAME. Chrome 130+ lists names only; elsewhere this reads
+ *  every value, so it runs once a month, not daily (the Rolimons table, tag caches and inventory archive live in the same storage). */
+async function scanShardKeys(): Promise<string[]> {
+  const area = chrome.storage.local as typeof chrome.storage.local & { getKeys?: () => Promise<string[]> };
+  const names = typeof area.getKeys === "function" ? await area.getKeys() : Object.keys(await area.get(null));
+  return names.filter((k) => baseOf(k).startsWith(K_MONTH));
+}
+
+/** Once a day: delete month shards (of every saved account) that are fully expired and trim each account's oldest shard.
+ *  `known` = the tracked shard keys (meta.shards); without it the key names are scanned. Returns the shard keys still stored. */
+export async function pruneStorage(today: string, known?: string[]): Promise<{ shards: string[]; scanned: boolean }> {
+  const keys = known ?? (await scanShardKeys());
+  const dead = expiredMonthKeys(keys, today);
   if (dead.length) await chrome.storage.local.remove(dead);
   const oldest = monthKeysBack(today).pop()!;
-  for (const key of Object.keys(all)) {
-    if (baseOf(key) !== oldest) continue;
-    const shard = all[key] as DayMap | undefined;
+  const trim = keys.filter((k) => baseOf(k) === oldest);
+  const got = trim.length ? await chrome.storage.local.get(trim) : {};
+  for (const key of trim) {
+    const shard = got[key] as DayMap | undefined;
     if (!shard) continue;
     const kept = pruneDays(shard, today);
     if (kept !== shard) await chrome.storage.local.set({ [key]: kept });
   }
+  return { shards: [...new Set(keys.filter((k) => !dead.includes(k)))], scanned: !known };
 }
 
 /** Create or clear the alarm to match the setting. Cheap and idempotent; runs on every worker wake. */
@@ -146,15 +165,16 @@ export async function ensureAlarm(): Promise<void> {
 
 // Listeners are registered synchronously at top level so alarm wake-ups are never missed.
 chrome.alarms?.onAlarm.addListener((a) => { if (a.name === ALARM) void runTick(); });
-chrome.storage.onChanged.addListener((c, area) => { if (area === "local" && (c[SETTINGS_KEY] || Object.keys(c).some((k) => hook?.keys.includes(baseOf(k))))) void ensureAlarm(); });
+// Settings and the friend lists: their writers message the worker (no storage.onChanged: that woke it for every write from any tab).
+onPing((keys) => { if (keys.includes(SETTINGS_KEY) || keys.some((k) => hook?.keys.includes(k))) void ensureAlarm(); });
 // forgetUserId (./rbx) drops the "last account" hint when the session changes or a 401 says we are logged out: re-evaluate,
 // so the next poll learns who is signed in now.
-chrome.storage.onChanged.addListener((c, area) => { if (area === "local" && c[K_LAST_USER] && c[K_LAST_USER].newValue === undefined) void ensureAlarm(); });
+onForget(() => void ensureAlarm());
 chrome.runtime.onInstalled?.addListener(() => void ensureAlarm());
 chrome.runtime.onStartup?.addListener(() => void ensureAlarm());
 chrome.runtime.onMessage.addListener((msg, sender) => {
   // the game-page chip asks us to open the Playtime page (a web page cannot open extension pages itself)
   if (msg?.type === "rx-open-playtime" && sender.id === chrome.runtime.id) chrome.tabs.create({ url: chrome.runtime.getURL("options/playtime.html") });
 });
-void ensureAlarm();
-(globalThis as { __rxPlaytime?: unknown }).__rxPlaytime = { runTick, ensureAlarm, setPresenceHook };
+// No top-level ensureAlarm(): alarms persist while the worker sleeps, so a cold wake does no storage work here.
+(globalThis as { __rxPlaytime?: unknown }).__rxPlaytime = { runTick, ensureAlarm, setPresenceHook, pruneStorage };

@@ -10,6 +10,7 @@ import { CSS_ID, planImport } from "./settingsImport";
 import { FRIEND_DATA_KEY, collectFriendData, mergeFriendData } from "./friendcat";
 import { EMBED_CSS, EMBED_CSS_ID } from "./settingsUiCss";
 import { GROUP_ICON, emptyArt, icon, logoMark, type IconName } from "./icons";
+import { pingWorker } from "./workerPing";
 
 // ───────── icons: the shared ROXTRA set (icons.ts), one per group ─────────
 const svg = (name: string, cls = ""): SVGElement => {
@@ -438,7 +439,7 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
       let note = "The friend data in this file was not valid and was skipped.";
       try {
         const m = mergeFriendData(await chrome.storage.local.get(null), fd); // merged, never replaced: nothing already here is lost
-        if (Object.keys(m.set).length) await chrome.storage.local.set(m.set);
+        if (Object.keys(m.set).length) { await chrome.storage.local.set(m.set); pingWorker(Object.keys(m.set)); } // pins feed friend notifications
         note = m.accounts ? `Friend pins, Best friends, titles and categories merged for ${m.accounts} account${m.accounts === 1 ? "" : "s"}.` : fd && typeof fd === "object" ? "Friend data: nothing new to add." : note;
       } catch { note = "The friend data in this file could not be saved."; }
       body.push(h("p", null, note));

@@ -22,8 +22,9 @@ import {
   resolvedEvent, snapOf, tradeNote, watchList,
   type FriendEvent, type ItemEvent, type ItemSnap, type LogRow, type Names, type Note, type Pending, type PresSnap, type Seen, type TradeEvent, type TradeState,
 } from "../shared/notify";
-import { K_LAST_USER, baseOf, lastUser, rememberUser, scopedKey, seenUsers } from "../shared/userScope";
-import { BACKOFF_MIN, HttpError, LOGGED_OUT_MIN, getJson, userId } from "./rbx";
+import { lastUser, rememberUser, scopedKey, seenUsers } from "../shared/userScope";
+import { onPing } from "../shared/workerPing";
+import { BACKOFF_MIN, HttpError, LOGGED_OUT_MIN, getJson, onForget, userId } from "./rbx";
 import { setPresenceHook, type PresenceHook } from "./playtime";
 
 const ALARM = "rx-notify";
@@ -212,7 +213,8 @@ async function dropStale(s: Settings): Promise<void> {
   if (present.length) await chrome.storage.local.remove(present);
 }
 
-/** Create or clear the 5-minute alarm to match the settings. Cheap and idempotent; runs on every worker wake. */
+/** Create or clear the 5-minute alarm to match the settings. Cheap and idempotent; runs at install/startup, after a settings or
+ *  watch-list change (message from the writer) and when the account changes. */
 export async function ensureNotifyAlarm(): Promise<void> {
   const s = await loadSettings();
   await dropStale(s);
@@ -226,11 +228,11 @@ export async function ensureNotifyAlarm(): Promise<void> {
 
 // Listeners are registered synchronously at top level so wake-ups are never missed.
 chrome.alarms?.onAlarm.addListener((a) => { if (a.name === ALARM) void runNotifyTick(); });
-chrome.storage.onChanged.addListener((c, area) => {
-  if (area === "local" && (c[SETTINGS_KEY] || Object.keys(c).some((k) => baseOf(k) === K_ITEMS))) void ensureNotifyAlarm();
-  // forgetUserId (./rbx) dropped the "last account" hint: re-evaluate for whoever is signed in now
-  if (area === "local" && c[K_LAST_USER] && c[K_LAST_USER].newValue === undefined) void ensureNotifyAlarm();
-});
+// Settings and watched items: their writers message the worker (src/shared/workerPing.ts). No storage.onChanged here:
+// Chrome cannot filter it, so it woke the worker for every storage write from any tab.
+onPing((keys) => { if (keys.includes(SETTINGS_KEY) || keys.includes(K_ITEMS)) void ensureNotifyAlarm(); });
+// forgetUserId (./rbx) dropped the "last account" hint: re-evaluate for whoever is signed in now
+onForget(() => void ensureNotifyAlarm());
 chrome.runtime.onInstalled?.addListener(() => { void ensureNotifyAlarm(); });
 chrome.runtime.onStartup?.addListener(() => { void ensureNotifyAlarm(); });
 chrome.notifications?.onClicked?.addListener((id) => {
@@ -238,5 +240,5 @@ chrome.notifications?.onClicked?.addListener((id) => {
   if (url) chrome.tabs.create({ url });
   void chrome.notifications.clear(id);
 });
-void ensureNotifyAlarm();
+// No top-level ensureNotifyAlarm(): alarms persist while the worker sleeps, so a cold wake does no storage work here.
 (globalThis as { __rxNotify?: unknown }).__rxNotify = { runNotifyTick, ensureNotifyAlarm, friendHook };

@@ -3,6 +3,7 @@
 // DEFAULTS is generated from OPTIONS (scripts/gen-defaults.mjs, run by build.mjs); a unit test checks they match.
 import { DEFAULTS } from "./settingsDefaults";
 import { shared } from "./shared";
+import { pingWorker } from "./workerPing";
 
 export { DEFAULTS };
 export type Settings = Record<string, boolean | string | number>;
@@ -34,7 +35,7 @@ function listen(): boolean {
 
 export function loadSettings(): Promise<Settings> {
   // Kept only in page contexts (content scripts, options page). The background worker has no document, restarts often and reads rarely: it always reads.
-  if (!listen() || typeof document === "undefined") return read();
+  if (typeof document === "undefined" || !listen()) return read(); // document first: listen() in the worker would add a storage.onChanged wake (PF3)
   if (!S.read) {
     const p = S.read = read();
     p.catch(() => { if (S.read === p) S.read = null; }); // a failed read is not kept
@@ -56,7 +57,7 @@ export function saveSettings(patch: Settings): Promise<void> {
     const got = await chrome.storage.local.get(KEY);
     await chrome.storage.local.set({ [KEY]: { ...((got[KEY] as Settings) ?? {}), ...patch } });
     S.read = null;
-  });
+  }).then(() => pingWorker([KEY])); // the worker re-checks its alarms and menus (it no longer watches storage)
 }
 
 // Once per key (background worker start): saves made before the fix above froze every default. Drop stored values that equal a
@@ -98,7 +99,7 @@ export function migrateSettings(risky: Settings = OLD_RISKY_DEFAULTS): Promise<v
 }
 
 export function resetSettings(): Promise<void> {
-  return locked(async () => { await chrome.storage.local.remove(KEY); S.read = null; });
+  return locked(async () => { await chrome.storage.local.remove(KEY); S.read = null; }).then(() => pingWorker([KEY]));
 }
 
 export function watchSettings(cb: (s: Settings) => void): void {

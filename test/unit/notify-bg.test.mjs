@@ -19,7 +19,7 @@ const mem = () => {
 };
 const local = mem(), session = mem();
 const alarms = new Map(); const alarmFns = [];
-const noop = { addListener() {} }, changed = [];
+const noop = { addListener() {} }, onMsg = [];
 const shown = []; let clickFn = null; let cleared = [];
 const created = [];
 const notifications = {
@@ -28,10 +28,10 @@ const notifications = {
   onClicked: { addListener(fn) { clickFn = fn; } },
 };
 globalThis.chrome = {
-  storage: { local, session, onChanged: { addListener(f) { changed.push(f); } } },
+  storage: { local, session }, // no storage.onChanged on purpose: writers message the worker instead
   alarms: { get: async (n) => alarms.get(n), getAll: async () => [...alarms.values()], create: (n, i) => alarms.set(n, { name: n, ...i, ...(i.when != null ? { scheduledTime: i.when } : {}) }), clear: async (n) => alarms.delete(n),
     onAlarm: { addListener(fn) { alarmFns.push(fn); } } },
-  runtime: { id: "x", onInstalled: noop, onStartup: noop, onMessage: noop, getURL: (p) => "chrome-extension://x/" + p },
+  runtime: { id: "x", onInstalled: noop, onStartup: noop, onMessage: { addListener(f) { onMsg.push(f); } }, getURL: (p) => "chrome-extension://x/" + p },
   tabs: { create: (o) => created.push(o) },
   notifications,
 };
@@ -303,9 +303,15 @@ calls = []; assert.equal(await ntick(at(0)), "toosoon"); assert.equal(calls.leng
 reset(); behave = roblox(catalogApi); await settings({ "notify.items": true }); await ensureNotifyAlarm(); assert.equal(alarms.size, 1, "account unknown: one wake to find out");
 calls = []; assert.equal(await ntick(at(0)), "ok"); assert.deepEqual(calls.map((c) => c.url), ["https://users.roblox.com/v1/users/authenticated"], "no catalog request for an empty list");
 await ensureNotifyAlarm(); assert.equal(alarms.size, 0, "now known to be empty: no alarm");
-// the hint is dropped (another account signed in, maybe after a browser restart): the alarm comes back. Fails if the listener waits for the session key.
-reset(); await settings({ "notify.items": true }); for (const f of changed) f({ "rx.us.last": { oldValue: 42 } }, "local");
-await new Promise((r) => setTimeout(r, 5)); assert.ok(alarms.has("rx-notify"), "re-evaluated when the hint goes");
+// the account is forgotten (another account signed in, maybe after a browser restart): the alarm comes back. Fails if forgetUserId stops telling notify.
+reset(); await settings({ "notify.items": true }); local.d["rx.us.last"] = 42; await ensureNotifyAlarm(); assert.equal(alarms.size, 0);
+await globalThis.__rxRbx.forgetUserId();
+await new Promise((r) => setTimeout(r, 5)); assert.ok(alarms.has("rx-notify"), "re-evaluated when the account is forgotten");
+// the first watched item: the writer (writeScoped) messages the worker and the alarm starts. Fails if a watch-list write no longer reaches it.
+reset(); await settings({ "notify.items": true }); local.d["rx.us.last"] = 42; await ensureNotifyAlarm(); assert.equal(alarms.size, 0);
+local.d["rx.nt.items@42"] = [W(1)];
+for (const f of onMsg) f({ type: "rx-changed", keys: ["rx.nt.items"] }, { id: "x" });
+await new Promise((r) => setTimeout(r, 5)); assert.ok(alarms.has("rx-notify"), "watch list changed: alarm created");
 // the post needs a CSRF handshake like every Roblox POST, done once
 reset(); behave = roblox(catalogApi); local.d["rx.nt.items@42"] = [W(1)]; itemWorld.rows = { 1: { price: 100 } }; await settings({ "notify.items": true });
 await ntick(at(0)); assert.equal(catCalls().length, 2, "403 handshake then retry"); calls = []; await ntick(at(10)); assert.equal(catCalls().length, 1, "token cached");

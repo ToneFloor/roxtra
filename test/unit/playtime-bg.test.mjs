@@ -17,11 +17,13 @@ const mem = () => {
 };
 const local = mem(), session = mem();
 const alarms = new Map();
-const noop = { addListener() {} }, changed = [];
+const noop = { addListener() {} }, onMsg = [];
+const gets = []; const realGet = local.get; local.get = (k) => { gets.push(k); return realGet(k); }; // which keys the worker reads
 globalThis.chrome = {
-  storage: { local, session, onChanged: { addListener(f) { changed.push(f); } } },
+  // no storage.onChanged on purpose: the worker must not listen to it (it woke on every storage write from any tab)
+  storage: { local, session },
   alarms: { get: async (n) => alarms.get(n), create: (n, i) => alarms.set(n, { name: n, ...i }), clear: async (n) => alarms.delete(n), onAlarm: noop },
-  runtime: { id: "x", onInstalled: noop, onStartup: noop, onMessage: noop, getURL: (p) => p },
+  runtime: { id: "x", onInstalled: noop, onStartup: noop, onMessage: { addListener(f) { onMsg.push(f); } }, getURL: (p) => p },
   tabs: { create() {} },
 };
 
@@ -182,12 +184,39 @@ reset(); await setTrack(true); behave = () => json({}, 401);
 await run(at(0));
 assert.ok(!Object.keys(local.d).some((k) => k.startsWith("rx.pt.m.") || k.startsWith("rx.pt.recent") || k.startsWith("rx.pt.games")), "logged out writes no playtime");
 
-// 15. the "last account" hint is dropped (another account signed in, maybe after a browser restart): the alarm is decided again.
-// Fails if the listener waits for the session key, which is already gone after a restart.
+// 15. the account is forgotten (another account signed in, or logged out): the alarm is decided again.
+// Fails if forgetUserId no longer tells playtime (it used to be a storage.onChanged listener on the hint).
+reset(); await setTrack(true); local.d["rx.us.last"] = 42;
+await globalThis.__rxRbx.forgetUserId();
+await new Promise((r) => setTimeout(r, 5)); assert.equal(alarms.size, 1, "re-evaluated when the account is forgotten");
+
+// 16. a settings save messages the worker (src/shared/workerPing.ts): the alarm follows. Other keys and other senders do nothing.
 reset(); await setTrack(true);
-for (const f of changed) f({ "rx.us.last": { oldValue: 42 } }, "local");
-await new Promise((r) => setTimeout(r, 5)); assert.equal(alarms.size, 1, "re-evaluated when the hint goes");
-alarms.clear(); for (const f of changed) f({ "rx.us.last": { oldValue: 42, newValue: 7 } }, "local");
-await new Promise((r) => setTimeout(r, 5)); assert.equal(alarms.size, 0, "a changed hint alone does nothing");
+const ping = (keys, id = "x") => { for (const f of onMsg) f({ type: "rx-changed", keys }, { id }); };
+ping(["roxtra.settings"], "another-extension"); ping(["rx.search.recent"]);
+await new Promise((r) => setTimeout(r, 5)); assert.equal(alarms.size, 0, "ignored: another extension, or a key the worker does not use");
+ping(["roxtra.settings"]); await new Promise((r) => setTimeout(r, 5)); assert.equal(alarms.size, 1, "settings saved: alarm created");
+
+// 17. the daily prune works from the shard keys tracked in meta, never from all of storage.
+// Fails if pruneStorage drops a shard it should keep (from storage, or from the tracked list, so it would never be pruned again).
+reset(); await setTrack(true); behave = happy(inGame());
+local.d["rx.rol.items"] = { big: "Rolimons table" };
+local.d["rx.pt.m.2024-01@42"] = { "2024-01-05": { 1: 5 } }; local.d["rx.pt.m.2026-11@7"] = { "2026-11-05": { 1: 5 } };
+local.d["rx.pt.m.2025-11@7"] = { "2025-11-01": { 1: 5 }, "2025-11-20": { 1: 5 } }; // the oldest kept month: day 1 is past 400 days, day 20 is not
+await run(at(0)); // first prune after the update: one scan of key names
+const tracked = () => [...local.d["rx.pt.meta"].shards].sort();
+assert.deepEqual(tracked(), ["rx.pt.m.2025-11@7", "rx.pt.m.2026-11@7", "rx.pt.m.2026-12@42"], "kept shards (and the one just written) are tracked, the expired one is not");
+assert.ok(!("rx.pt.m.2024-01@42" in local.d), "expired shard deleted");
+assert.deepEqual(Object.keys(local.d["rx.pt.m.2025-11@7"]), ["2025-11-20"], "the oldest month is trimmed to 400 days, not deleted");
+gets.length = 0;
+const dayAfter = new Date(2026, 11, 16, 10, 0).getTime();
+await run(dayAfter); // next day: prune again, from meta only
+assert.ok(!gets.some((k) => k == null), "no read of all of storage after the first scan");
+assert.ok(!gets.some((k) => [].concat(k).includes("rx.rol.items")), "the Rolimons table is never read");
+assert.ok("rx.pt.m.2026-11@7" in local.d && "rx.pt.m.2026-12@42" in local.d && "rx.pt.m.2025-11@7" in local.d, "kept shards still stored");
+assert.deepEqual(tracked(), ["rx.pt.m.2025-11@7", "rx.pt.m.2026-11@7", "rx.pt.m.2026-12@42"], "and still tracked");
+const { pruneStorage } = globalThis.__rxPlaytime;
+const r = await pruneStorage("2026-12-16", ["rx.pt.m.2026-11@7", "rx.pt.m.2024-01@7"]);
+assert.deepEqual(r.shards, ["rx.pt.m.2026-11@7"], "pruneStorage returns every kept key, drops only expired ones");
 
 console.log("playtime-bg.test.mjs: all assertions passed");

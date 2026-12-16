@@ -17,6 +17,8 @@ export type Tick = { u: string; p: number; rp: number };
 export type Meta = {
   lastTick?: number; lastOk?: number; backoffUntil?: number; backoffStep?: number;
   lastPrune?: string; status?: string; statusAt?: number;
+  /** Month shard keys the worker knows (every account); undefined = not known yet. shardScan = the month their names were last scanned. */
+  shards?: string[]; shardScan?: string;
 };
 
 export const KEEP_DAYS = 400;

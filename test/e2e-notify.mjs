@@ -14,7 +14,8 @@ try {
   let [sw] = ctx.serviceWorkers(); sw ??= await ctx.waitForEvent("serviceworker");
   const id = new URL(sw.url()).host;
   const manifest = JSON.parse(fs.readFileSync(path.join(EXT, "manifest.json"), "utf8"));
-  const cfg = (o) => sw.evaluate((o) => chrome.storage.local.set({ "roxtra.settings": o }), o);
+  const cfg = (o) => sw.evaluate(async (o) => { await chrome.storage.local.set({ "roxtra.settings": o }); self.__rxPing?.(["roxtra.settings"]); }, o); // a real save messages the worker
+  const changed = (keys) => sw.evaluate((k) => self.__rxPing?.(k), keys); // what writeScoped / the Home pins send after a write
   const alarmsNow = () => sw.evaluate(async () => (await chrome.alarms.getAll()).map((a) => ({ n: a.name, p: a.periodInMinutes })));
   const settle = () => new Promise((r) => setTimeout(r, 700));
   // the background worker has polled before and knows which account is signed in (alarms decide from that hint, with no request)
@@ -42,14 +43,14 @@ try {
   check("turned off -> alarm cleared", (await alarmsNow()).length === 0);
   await cfg({ "notify.items": true }); await settle();
   check("item notifier on but nothing watched -> no alarm", (await alarmsNow()).length === 0);
-  await sw.evaluate(() => chrome.storage.local.set({ "rx.nt.items@1": [{ id: 5, type: "Asset", name: "Hat", target: null, added: 1 }] })); await settle();
+  await sw.evaluate(() => chrome.storage.local.set({ "rx.nt.items@1": [{ id: 5, type: "Asset", name: "Hat", target: null, added: 1 }] })); await changed(["rx.nt.items"]); await settle();
   a = await alarmsNow();
   check("a watched item starts the alarm", a.length === 1 && a[0].n === "rx-notify", JSON.stringify(a));
-  await sw.evaluate(() => chrome.storage.local.remove("rx.nt.items@1")); await settle();
+  await sw.evaluate(() => chrome.storage.local.remove("rx.nt.items@1")); await changed(["rx.nt.items"]); await settle();
   check("removing the last watched item stops it", (await alarmsNow()).length === 0);
   await cfg({ "notify.friends": true }); await settle();
   check("friends on but nobody watched -> no alarm", (await alarmsNow()).length === 0);
-  await sw.evaluate(() => chrome.storage.local.set({ "roxtra.friends.pins@1": [10, 11] })); await settle();
+  await sw.evaluate(() => chrome.storage.local.set({ "roxtra.friends.pins@1": [10, 11] })); await changed(["roxtra.friends.pins"]); await settle();
   a = await alarmsNow();
   check("pinning a friend starts the shared 1-minute presence alarm (no second one)", a.length === 1 && a[0].n === "rx-playtime" && a[0].p === 1, JSON.stringify(a));
   await cfg({ "notify.friends": true, "notify.trades": true }); await settle();
@@ -82,7 +83,7 @@ try {
   check("worker: friend event written to the local log with name and game as plain text", run.log?.length === 1 && run.log[0].n === "Alice" && run.log[0].g === "Classic <Crossroads>" && run.log[0].k === "game", JSON.stringify(run.log));
   console.log("   note: real browser notification ids shown:", run.shown.length, run.shown[0] ?? "");
   check("worker: a real chrome notification was created", run.shown.length === 1 && run.shown[0].startsWith("rxn:g:1818:10:"), run.shown.join());
-  await cfg({}); await sw.evaluate(() => chrome.storage.local.remove(["roxtra.friends.pins@1"])); await settle();
+  await cfg({}); await sw.evaluate(() => chrome.storage.local.remove(["roxtra.friends.pins@1"])); await changed(["roxtra.friends.pins"]); await settle();
   check("everything off again: no alarms", (await alarmsNow()).length === 0);
 
   // ── Activity page ──

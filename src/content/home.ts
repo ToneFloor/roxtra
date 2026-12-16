@@ -31,6 +31,7 @@ import { G_FRIENDS } from "../shared/userStores";
 import { scopedKey } from "../shared/userScope";
 import { isBest, normalizeCats, titleOf, type CategoryState } from "../shared/usertags";
 import { catsKey, loadCats } from "../shared/usertagsApi";
+import { pingWorker } from "../shared/workerPing";
 
 // Selectors copied from RoValra (unverified logged-in; see the report for the file each came from).
 const HOME = "#HomeContainer";
@@ -193,6 +194,7 @@ async function flipPin(id: number) {
   const got = await chrome.storage.local.get(k); // re-read: the Friends page tools may have changed it
   pins = togglePinned(normalizePins(got[k]), id);
   await chrome.storage.local.set({ [k]: pins });
+  pingWorker([k]); // friend notifications watch pinned friends
   document.querySelectorAll<HTMLElement>(`${CAROUSEL} ${TILE}`).forEach((t) => { const i = tileId(t); if (i) applyPin(t, i); });
 }
 
