@@ -132,7 +132,8 @@ try {
   await a.fill(".rx-dc-pop[data-rx-add] input[type=text]", "SDUI list"); await a.press(".rx-dc-pop[data-rx-add] input[type=text]", "Enter");
   await a.waitForSelector(".rx-dc-pop[data-rx-add] input[type=checkbox]:checked");
   const pl = await get("roxtra.playlists");
-  check("add-to-playlist stores universe, placeId (as root place) and name from the tile", pl?.lists?.[0]?.items?.[0]?.universeId === 1002 && pl.lists[0].items[0].rootPlaceId === 222 && pl.lists[0].items[0].name === "Beta", JSON.stringify(pl?.lists?.[0]?.items?.[0]));
+  const sduiItem = pl?.lists?.find((l) => l.name === "SDUI list")?.items?.[0]; // the built-in Bookmarks list is stored first (made by the one-time move), so never index lists[0]
+  check("add-to-playlist stores universe, placeId (as root place) and name from the tile", sduiItem?.universeId === 1002 && sduiItem.rootPlaceId === 222 && sduiItem.name === "Beta", JSON.stringify(pl?.lists?.map((l) => [l.id, l.name, l.items.length])));
   await a.screenshot({ path: path.join(OUT, "sdui-addpop.png") });
   await a.check('.rx-dc-pop[data-rx-add] input[data-list="bookmarks"]'); // the built-in list: made on first use, the tile goes in it
   await a.waitForFunction(() => document.querySelector('.rx-dc-pop[data-rx-add] input[data-list="bookmarks"]')?.checked);
