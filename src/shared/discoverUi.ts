@@ -40,6 +40,8 @@ export const CSS = `
 .rx-dc-x{background:none;border:0;color:inherit;opacity:.6;cursor:pointer;font-size:16px;padding:0 4px}.rx-dc-x:hover{opacity:1}
 .rx-dc-chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
 .rx-dc-chips button{font:600 12px var(--rx-font);color:inherit;background:var(--rx-surface-2);border:1px solid var(--rx-line-strong);border-radius:999px;padding:3px 10px;cursor:pointer}
+.rx-dc-chips .rx-dc-chip{display:inline-flex;align-items:center;gap:4px}
+.rx-dc-hd{margin:10px 0 2px;font-weight:600}
 .rx-dc-chips button.on{background:var(--rx-primary);color:var(--rx-on-primary);border-color:transparent}
 .rx-dc-li{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--rx-line)}
 .rx-dc-li img,.rx-dc-li .ph{width:48px;height:48px;border-radius:var(--rx-r2);object-fit:cover;background:var(--rx-surface-3);flex:none}
@@ -272,4 +274,34 @@ export async function openPlaylists(selectId?: string) {
   }
   draw();
   return close;
+}
+
+/** The block list window: keywords and creators that hide experiences (Charts, Search) and items (Catalog) on this device. Opened from the Hidden menu on Charts and from the Catalog. */
+export async function openBlockList(onChange?: (state: D.HiddenState) => void) {
+  ensureStyle();
+  document.querySelector(".rx-dc-bg[data-rx-m=block]")?.remove();
+  const body = h("div");
+  modal("Block list", body, "block");
+  let st = await loadHidden();
+  const err = h("div", { class: "rx-dc-err", role: "alert" });
+  const run = async (op: D.HiddenOp) => { err.textContent = ""; try { st = await hiddenOp(op); onChange?.(st); draw(); } catch (e) { err.textContent = (e as Error).message || "Could not save."; } };
+  const adder = (id: string, placeholder: string, label: string, make: (v: string) => D.HiddenOp) => {
+    const input = h("input", { class: "rx-dc-in", id, type: "text", maxlength: "200", placeholder, "aria-label": label });
+    const go = () => { const v = input.value.trim(); if (!v) return; input.value = ""; void run(make(v)); };
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+    return h("div", { class: "rx-dc-row" }, input, h("button", { class: "rx-dc-btn primary", type: "button", onclick: go }, "Add"));
+  };
+  const chip = (text: string, title: string, remove: () => void) => h("button", { class: "rx-dc-chip", type: "button", title: `Remove ${title}`, "aria-label": `Remove ${title}`, onclick: remove }, text, " ", icon("close", 12));
+  function draw() {
+    body.replaceChildren(
+      h("div", { class: "rx-dc-msg" }, "Hides matching experiences on Charts and Search, and matching items in the Catalog. Stored on this device only; Roblox is not told."),
+      h("div", { class: "rx-dc-hd" }, "Keywords (matched anywhere in the name)"),
+      adder("rx-bl-kw", "Add a keyword", "Keyword to block", (v) => ({ type: "blockKeyword", keyword: v })),
+      h("div", { class: "rx-dc-chips", id: "rx-bl-kws" }, st.keywords.map((k) => chip(k, k, () => void run({ type: "unblockKeyword", keyword: k })))),
+      h("div", { class: "rx-dc-hd" }, "Creators (a profile or community link, or the exact name)"),
+      adder("rx-bl-cr", "Paste a link or type a name", "Creator to block", (v) => ({ type: "blockCreator", text: v })),
+      h("div", { class: "rx-dc-chips", id: "rx-bl-crs" }, st.creators.map((c) => chip(c.name || `${c.type === "Group" ? "Community" : "User"} ${c.id}`, c.name || String(c.id), () => void run({ type: "unblockCreator", key: D.creatorKey(c) })))),
+      err);
+  }
+  draw();
 }

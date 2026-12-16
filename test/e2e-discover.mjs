@@ -116,6 +116,29 @@ try {
   check("Unhide brings it back and empties the stored list", Object.keys((await get("roxtra.hiddenGames"))?.items ?? {}).length === 0);
   await a.keyboard.press("Escape");
 
+  // block list (keyword + creator rules kept next to the hidden games; same key)
+  const nm = await first.evaluate((l) => l.querySelector(".game-card-name")?.getAttribute("title") ?? "");
+  const blockWord = nm.split(/\s+/).find((w) => w.replace(/\W/g, "").length >= 4)?.toLowerCase().replace(/\W/g, "");
+  if (blockWord) {
+    await a.click("#rx-dc-hidden");
+    check("Block list opens from the Hidden menu", (await a.locator("#rx-dc-blocklist").count()) === 1);
+    await a.click("#rx-dc-blocklist");
+    await a.fill("#rx-bl-kw", blockWord); await a.press("#rx-bl-kw", "Enter");
+    await a.waitForFunction((u) => [...document.querySelectorAll(`li.game-card[data-rx-u="${u}"]`)].every((l) => getComputedStyle(l).display === "none"), hid, { timeout: 5000 });
+    check("a blocked keyword hides every card with it in the name, and is stored as a lower-case word", (await get("roxtra.hiddenGames"))?.keywords?.includes(blockWord));
+    await a.fill("#rx-bl-cr", "https://evil.example/users/1/profile"); await a.press("#rx-bl-cr", "Enter");
+    check("a creator that is not a roblox.com link or a plain name is refused with a message", /Paste a profile/.test((await a.textContent(".rx-dc-modal .rx-dc-err")) ?? ""));
+    await a.fill("#rx-bl-cr", "https://www.roblox.com/users/156/profile"); await a.press("#rx-bl-cr", "Enter");
+    await a.waitForSelector("#rx-bl-crs .rx-dc-chip");
+    check("a creator link is stored by id", (await get("roxtra.hiddenGames"))?.creators?.some((c) => c.id === 156 && c.type === "User"));
+    await a.screenshot({ path: path.join(OUT, "dc-blocklist.png") });
+    await a.click(`#rx-bl-kws .rx-dc-chip[aria-label="Remove ${blockWord}"]`);
+    await a.waitForFunction((u) => [...document.querySelectorAll(`li.game-card[data-rx-u="${u}"]`)].every((l) => getComputedStyle(l).display !== "none"), hid, { timeout: 5000 });
+    check("removing the keyword brings the cards back", !(await get("roxtra.hiddenGames"))?.keywords?.includes(blockWord));
+    await a.click('#rx-bl-crs .rx-dc-chip');
+    await a.keyboard.press("Escape");
+  }
+
   // playlists from cards
   const cards = a.locator("li.game-card[data-rx-dc]");
   await cards.nth(0).hover();

@@ -102,12 +102,43 @@ export function cardMatches(r: CardRow, f: CardFilter): boolean {
 }
 
 // ── Hidden experiences (local "hide from recommendations") ───────────────────
-export type HiddenState = { version: 1; items: Record<string, { universeId: number; name: string; at: number }> };
-export type HiddenOp = { type: "hide"; universeId: number; name?: string } | { type: "unhide"; universeId: number } | { type: "clear" };
-export const MAX_HIDDEN = 2000;
+// ── Hide list + block rules (one store, key roxtra.hiddenGames) ───────────────
+/** A creator to block. `id`/`type` are known when the rule came from a profile or community link; a typed name matches by exact name (any case). */
+export type BlockCreator = { id: number | null; type: "User" | "Group" | null; name: string };
+export type HiddenState = {
+  version: 1; items: Record<string, { universeId: number; name: string; at: number }>;
+  /** Lower-case words: an experience or item whose name contains one is hidden. */
+  keywords: string[]; creators: BlockCreator[];
+};
+export type BlockRules = Pick<HiddenState, "keywords" | "creators">;
+export type HiddenOp =
+  | { type: "hide"; universeId: number; name?: string } | { type: "unhide"; universeId: number } | { type: "clear" }
+  | { type: "blockKeyword"; keyword: string } | { type: "unblockKeyword"; keyword: string }
+  | { type: "blockCreator"; text: string } | { type: "unblockCreator"; key: string };
+export const MAX_HIDDEN = 2000, MAX_KEYWORDS = 100, MAX_CREATORS = 100, MAX_KEYWORD = 40;
+
+export const cleanKeyword = (v: unknown): string => str(v, MAX_KEYWORD).toLowerCase().replace(/\s+/g, " ");
+export const creatorKey = (c: BlockCreator): string => (c.id ? `${c.type ?? "User"}:${c.id}` : `n:${c.name.toLowerCase()}`);
+/** A profile / community link (/users/123/profile, /communities/123/..., /groups/123/...) gives an id; anything else is taken as an exact name. */
+export function parseCreatorInput(text: string): BlockCreator | null {
+  const t = String(text ?? "").trim();
+  if (!t) return null;
+  const link = /^https?:\/\/(?:www\.)?roblox\.com\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(users|communities|groups)\/(\d{1,15})(?:[/?#]|$)/i.exec(t);
+  if (link) return { id: Number(link[2]), type: link[1].toLowerCase() === "users" ? "User" : "Group", name: "" };
+  if (/^https?:\/\//i.test(t) || t.length > 60) return null;
+  const name = t.replace(/^@/, "").trim();
+  return name.length >= 3 ? { id: null, type: null, name } : null;
+}
+function cleanCreator(c: unknown): BlockCreator | null {
+  if (!isObj(c)) return null;
+  const id = positiveId(c.id), name = str(c.name, 60);
+  const type = c.type === "Group" ? "Group" : c.type === "User" ? "User" : null;
+  if (id) return { id, type: type ?? "User", name };
+  return name.length >= 3 ? { id: null, type: null, name } : null;
+}
 
 export function normalizeHidden(v?: unknown): HiddenState {
-  const out: HiddenState = { version: 1, items: {} };
+  const out: HiddenState = { version: 1, items: {}, keywords: [], creators: [] };
   const items = isObj(v) && isObj(v.items) ? Object.values(v.items) : [];
   for (const e of items) {
     if (!isObj(e)) continue;
@@ -115,18 +146,87 @@ export function normalizeHidden(v?: unknown): HiddenState {
     if (!universeId || Object.keys(out.items).length >= MAX_HIDDEN) continue;
     out.items[universeId] = { universeId, name: str(e.name, 120), at: num(e.at) };
   }
+  for (const k of isObj(v) && Array.isArray(v.keywords) ? v.keywords : []) {
+    const w = cleanKeyword(k);
+    if (w.length >= 2 && !out.keywords.includes(w) && out.keywords.length < MAX_KEYWORDS) out.keywords.push(w);
+  }
+  const seen = new Set<string>();
+  for (const c of isObj(v) && Array.isArray(v.creators) ? v.creators : []) {
+    const cc = cleanCreator(c);
+    if (cc && !seen.has(creatorKey(cc)) && out.creators.length < MAX_CREATORS) { seen.add(creatorKey(cc)); out.creators.push(cc); }
+  }
   return out;
 }
 export function applyHiddenOp(value: unknown, op: HiddenOp, now = Date.now()): HiddenState {
   const s = normalizeHidden(value);
-  if (op?.type === "clear") return { version: 1, items: {} };
-  if (op?.type !== "hide" && op?.type !== "unhide") throw new Error("Invalid hide operation");
+  switch (op?.type) {
+    case "clear": s.items = {}; return s; // "Unhide all" never touches the block rules
+    case "blockKeyword": {
+      const w = cleanKeyword(op.keyword);
+      if (w.length < 2) throw new Error("A keyword needs at least 2 characters");
+      if (!s.keywords.includes(w)) { if (s.keywords.length >= MAX_KEYWORDS) throw new Error(`At most ${MAX_KEYWORDS} keywords`); s.keywords.push(w); }
+      return s;
+    }
+    case "unblockKeyword": s.keywords = s.keywords.filter((k) => k !== cleanKeyword(op.keyword)); return s;
+    case "blockCreator": {
+      const c = parseCreatorInput(op.text);
+      if (!c) throw new Error("Paste a profile or community link, or type the exact name (3 letters or more)");
+      if (!s.creators.some((x) => creatorKey(x) === creatorKey(c))) { if (s.creators.length >= MAX_CREATORS) throw new Error(`At most ${MAX_CREATORS} creators`); s.creators.push(c); }
+      return s;
+    }
+    case "unblockCreator": s.creators = s.creators.filter((c) => creatorKey(c) !== op.key); return s;
+    case "hide": case "unhide": break;
+    default: throw new Error("Invalid hide operation");
+  }
   const universeId = positiveId(op.universeId);
   if (!universeId) throw new Error("Invalid universe");
   if (op.type === "unhide") { delete s.items[universeId]; return s; }
   if (!s.items[universeId] && Object.keys(s.items).length >= MAX_HIDDEN) throw new Error("Hidden list is full");
   s.items[universeId] = { universeId, name: str(op.name, 120), at: s.items[universeId]?.at ?? now };
   return s;
+}
+export const hasRules = (r: Partial<BlockRules> | null | undefined): boolean => !!r && ((r.keywords?.length ?? 0) > 0 || (r.creators?.length ?? 0) > 0);
+export const keywordBlocked = (r: Pick<BlockRules, "keywords">, name: string): string | null => {
+  const t = String(name ?? "").toLowerCase();
+  return r.keywords.find((k) => t.includes(k)) ?? null;
+};
+/** `by` = who made it, as far as the page or API says: an id (with type) and/or a name. A rule with an id needs the id (and type, when both are known) to match; a name rule matches the exact name in any case. */
+export function creatorBlocked(r: Pick<BlockRules, "creators">, by: { id?: number | null; type?: string | null; name?: string | null }): BlockCreator | null {
+  const name = (by.name ?? "").trim().toLowerCase();
+  for (const c of r.creators) {
+    if (c.id) { if (by.id === c.id && (!by.type || !c.type || by.type === c.type)) return c; continue; }
+    if (name && name === c.name.toLowerCase()) return c;
+  }
+  return null;
+}
+export type Maker = { id: number; type: string; name: string };
+/** `games/v1/games?universeIds=` -> universe id -> creator {id, type: "User"|"Group", name}. Rows without a creator id are left out. */
+export function gameMakers(resp: unknown): Map<number, Maker> {
+  const out = new Map<number, Maker>();
+  for (const d of isObj(resp) && Array.isArray(resp.data) ? resp.data : []) {
+    const c = isObj(d) && isObj(d.creator) ? d.creator : null, u = isObj(d) ? positiveId(d.id) : null, id = c ? positiveId(c.id) : null;
+    if (u && c && id) out.set(u, { id, type: c.type === "Group" ? "Group" : "User", name: str(c.name, 80) });
+  }
+  return out;
+}
+/** `catalog/v1/catalog/items/details` -> "Asset:123" / "Bundle:45" -> creator. `creatorType` is "User" / "Group" (or 1 / 2 in some answers). */
+export function catalogMakers(resp: unknown): Map<string, Maker> {
+  const out = new Map<string, Maker>();
+  for (const d of isObj(resp) && Array.isArray(resp.data) ? resp.data : []) {
+    if (!isObj(d)) continue;
+    const id = positiveId(d.id), who = positiveId(d.creatorTargetId);
+    if (!id || !who) continue;
+    const t = d.creatorType;
+    out.set(`${d.itemType === "Bundle" ? "Bundle" : "Asset"}:${id}`, { id: who, type: t === "Group" || t === 2 ? "Group" : "User", name: str(d.creatorName, 80) });
+  }
+  return out;
+}
+/** Why a card is blocked ("keyword: x" / "creator: y"), or null. Pure: the caller supplies the creator when it knows it. */
+export function blockReason(r: BlockRules, card: { name: string; creator?: { id?: number | null; type?: string | null; name?: string | null } | null }): string | null {
+  const k = keywordBlocked(r, card.name);
+  if (k) return `keyword: ${k}`;
+  const c = card.creator ? creatorBlocked(r, card.creator) : null;
+  return c ? `creator: ${c.name || c.id}` : null;
 }
 export const hiddenIds = (v: unknown): Set<number> => new Set(Object.keys(normalizeHidden(v).items).map(Number));
 

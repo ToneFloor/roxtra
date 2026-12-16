@@ -13,7 +13,7 @@ import { icon } from "../shared/icons";
 import { rbx } from "../shared/api";
 import { myKey } from "../shared/userData";
 import * as D from "../shared/discover";
-import { ensureStyle, hiddenOp, loadHidden, loadPlaylists, openAddToPlaylist, openPlaylists, popAt, type GameRef } from "../shared/discoverUi";
+import { ensureStyle, hiddenOp, loadHidden, loadPlaylists, openAddToPlaylist, openBlockList, openPlaylists, popAt, type GameRef } from "../shared/discoverUi";
 
 // Two card markups (checked live 2026-12-15, see docs/port/specs/live-selectors.md):
 //  logged out: li.game-card > .game-card-container > a.game-card-link#<universeId>      (ul.game-cards is display:flex)
@@ -41,6 +41,11 @@ ${DC}:hover .rx-dc-cardbtn,.rx-dc-cardbtn:focus{opacity:1}
 
 let S: Settings = {};
 let hidden = new Set<number>();
+let rules: D.BlockRules = { keywords: [], creators: [] };
+/** who made each universe (from games.roblox.com/v1/games): asked only while creator rules exist */
+const makers = new Map<number, D.Maker>();
+const makerQueue = new Set<number>();
+let makerTimer = 0;
 let seq = 0;
 const idxOf = new WeakMap<Element, number>();
 const votes = new Map<number, { up: number; down: number }>();
@@ -94,7 +99,8 @@ function scan() {
     li.dataset.rxK = String(++seq);
     const p = li.parentElement;
     if (p) { const n = idxOf.get(p) ?? 0; idxOf.set(p, n + 1); li.dataset.rxI = String(n); }
-    if (S["discover.hide"] && hidden.has(u)) li.dataset.rxHide = "1";
+    refreshHide(li);
+    wantMaker(u);
     io.observe(li);
   }
   if (viewActive()) applyView();
@@ -125,7 +131,31 @@ function decorate(li: HTMLElement) {
     hide.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); void hideGame(game); });
     container.append(hide);
   }
+  refreshHide(li); // the name can arrive after the first scan
   if (S["discover.likeRatio"]) wantVotes(game.universeId);
+}
+
+// ── hide: single games plus the block rules (keywords by name, creators by who made it) ──
+function refreshHide(li: HTMLElement) {
+  const u = Number(li.dataset.rxU);
+  const hit = S["discover.hide"] && (hidden.has(u) || (D.hasRules(rules) && !!D.blockReason(rules, { name: Cards.name(li), creator: makers.get(u) ?? null })));
+  if (hit) li.dataset.rxHide = "1"; else delete li.dataset.rxHide;
+}
+function wantMaker(u: number) {
+  if (!S["discover.hide"] || !rules.creators.length || makers.has(u)) return;
+  makerQueue.add(u);
+  makerTimer ||= window.setTimeout(flushMakers, 250);
+}
+async function flushMakers() {
+  makerTimer = 0;
+  const ids = [...makerQueue];
+  makerQueue.clear();
+  for (let i = 0; i < ids.length; i += 50) {
+    const r = await rbx<unknown>(`https://games.roblox.com/v1/games?universeIds=${ids.slice(i, i + 50).join(",")}`, { ttl: 600_000, retry429: false }).catch(() => null);
+    for (const [u, m] of D.gameMakers(r)) makers.set(u, m);
+  }
+  for (const li of Cards.all("[data-rx-u]")) refreshHide(li);
+  updateStatus();
 }
 
 async function hideGame(g: GameRef) {
@@ -135,9 +165,8 @@ async function hideGame(g: GameRef) {
 }
 function syncHidden(st: D.HiddenState) {
   hidden = new Set(Object.keys(st.items).map(Number));
-  for (const li of Cards.all("[data-rx-u]")) {
-    if (S["discover.hide"] && hidden.has(Number(li.dataset.rxU))) li.dataset.rxHide = "1"; else delete li.dataset.rxHide;
-  }
+  rules = { keywords: st.keywords, creators: st.creators };
+  for (const li of Cards.all("[data-rx-u]")) { refreshHide(li); wantMaker(Number(li.dataset.rxU)); }
   updateHiddenBtn();
   updateStatus();
 }
@@ -297,7 +326,10 @@ async function openHidden() {
       h("label", null, h("span", { title: it.name }, it.name || `Experience ${it.universeId}`),
         h("button", { class: "rx-dc-btn", type: "button", onclick: async () => { const n = await hiddenOp({ type: "unhide", universeId: it.universeId }); syncHidden(n); draw(n); } }, "Unhide")))
       : [h("div", { class: "rx-dc-msg" }, "Nothing hidden.")]),
-      ...(items.length ? [h("div", { class: "rx-dc-row" }, h("button", { class: "rx-dc-btn danger", type: "button", onclick: async () => { const n = await hiddenOp({ type: "clear" }); syncHidden(n); draw(n); } }, "Unhide all"))] : []));
+      h("div", { class: "rx-dc-row" },
+        h("button", { class: "rx-dc-btn", id: "rx-dc-blocklist", type: "button", onclick: () => { document.querySelectorAll(".rx-dc-pop[data-rx-hid]").forEach((e) => e.remove()); void openBlockList(syncHidden); } },
+          `Block list (${rules.keywords.length + rules.creators.length})`),
+        items.length ? h("button", { class: "rx-dc-btn danger", type: "button", onclick: async () => { const n = await hiddenOp({ type: "clear" }); syncHidden(n); draw(n); } }, "Unhide all") : null));
   };
   draw(st);
   popAt(hiddenBtn, pop);
@@ -310,7 +342,7 @@ loadSettings().then(async (s) => {
   if (!any) return;
   ensureStyle();
   injectStyle("rx-dc-page", PAGE_CSS);
-  if (s["discover.hide"]) hidden = new Set(Object.keys((await loadHidden()).items).map(Number));
+  if (s["discover.hide"]) { const st = await loadHidden(); hidden = new Set(Object.keys(st.items).map(Number)); rules = { keywords: st.keywords, creators: st.creators }; }
   await waitFor(`li.game-card, a.sdui-game-tile-primary`, 20000);
   scan();
   for (const t of [1500, 4000]) setTimeout(scan, t); // Roblox fills the page in stages; two cheap catch-up scans, then events only

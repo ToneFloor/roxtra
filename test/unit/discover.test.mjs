@@ -286,3 +286,44 @@ console.log("discover.test (sdui ids): ok");
   assert.throws(() => m.applyPlaylistOp(full, { type: "create", name: "one more" }), /At most 50/);
   assert.equal(m.exportPlaylists(first).includes('"bookmarks"'), true);
 }
+
+// ── block rules: keywords and creators on the hide list (key roxtra.hiddenGames) ──
+{
+  let st = m.applyHiddenOp(undefined, { type: "hide", universeId: 5, name: "Five" }, 100);
+  st = m.applyHiddenOp(st, { type: "blockKeyword", keyword: "  Obby  Tower " });
+  st = m.applyHiddenOp(st, { type: "blockKeyword", keyword: "obby tower" });
+  assert.deepEqual(st.keywords, ["obby tower"], "keywords are lower-cased, trimmed and kept once");
+  assert.throws(() => m.applyHiddenOp(st, { type: "blockKeyword", keyword: "a" }), /at least 2/);
+  st = m.applyHiddenOp(st, { type: "blockCreator", text: "https://www.roblox.com/users/156/profile" });
+  st = m.applyHiddenOp(st, { type: "blockCreator", text: "https://www.roblox.com/communities/1200769/Roblox#!/about" });
+  st = m.applyHiddenOp(st, { type: "blockCreator", text: "@BadDev" });
+  st = m.applyHiddenOp(st, { type: "blockCreator", text: "baddev" });
+  assert.deepEqual(st.creators, [{ id: 156, type: "User", name: "" }, { id: 1200769, type: "Group", name: "" }, { id: null, type: null, name: "BadDev" }], "a link gives an id, a name is kept; the same name twice (any case) once");
+  for (const bad of ["", "ab", "https://evil.example/users/1/profile", "x".repeat(80)]) assert.throws(() => m.applyHiddenOp(st, { type: "blockCreator", text: bad }), /Paste a profile/, bad);
+  // DATA: "Unhide all" must not delete the rules, and everything survives storage (fails if clear or normalize drops keywords/creators)
+  const cleared = m.applyHiddenOp(st, { type: "clear" });
+  assert.deepEqual([[...m.hiddenIds(cleared)], cleared.keywords, cleared.creators.length], [[], ["obby tower"], 3]);
+  const stored = m.normalizeHidden(JSON.parse(JSON.stringify(st)));
+  assert.deepEqual([stored.keywords, stored.creators, Object.keys(stored.items)], [st.keywords, st.creators, ["5"]]);
+  assert.deepEqual(m.normalizeHidden({ items: { 7: { universeId: 7, name: "x", at: 1 } } }).keywords, [], "an old stored value with no rules still loads");
+  assert.deepEqual(m.normalizeHidden({ keywords: ["ok", "x", 5, "ok"], creators: [{ id: 0, name: "ab" }, { id: 9, type: "Group" }, null] }).creators, [{ id: 9, type: "Group", name: "" }], "junk dropped");
+  st = m.applyHiddenOp(st, { type: "unblockKeyword", keyword: "OBBY TOWER" }); assert.deepEqual(st.keywords, []);
+  st = m.applyHiddenOp(st, { type: "unblockCreator", key: m.creatorKey({ id: 156, type: "User", name: "" }) }); assert.equal(st.creators.length, 2);
+  assert.throws(() => m.applyHiddenOp(st, { type: "nonsense" }), /Invalid hide/);
+
+  const rules = { keywords: ["obby"], creators: [{ id: 156, type: "User", name: "" }, { id: null, type: null, name: "BadDev" }] };
+  assert.equal(m.blockReason(rules, { name: "Mega OBBY Tower" }), "keyword: obby", "keyword matches anywhere, any case");
+  assert.equal(m.blockReason(rules, { name: "Tycoon", creator: { id: 156, type: "User", name: "Roblox" } }), "creator: 156", "a link rule matches by id");
+  assert.equal(m.blockReason(rules, { name: "Tycoon", creator: { id: 156, type: "Group", name: "Other" } }), null, "same id but a community, not the user: no match");
+  assert.equal(m.blockReason(rules, { name: "Tycoon", creator: { id: 7, type: "User", name: "baddev" } }), "creator: BadDev", "a name rule matches the exact name in any case");
+  assert.equal(m.blockReason(rules, { name: "Tycoon", creator: { id: 7, type: "User", name: "baddev2" } }), null, "not a substring match for creators");
+  assert.equal(m.blockReason(rules, { name: "Tycoon" }), null, "creator unknown yet: only keywords can match");
+  assert.equal(m.blockReason({ keywords: [], creators: [] }, { name: "Obby" }), null);
+  assert.equal(m.hasRules(rules), true); assert.equal(m.hasRules(m.normalizeHidden()), false); assert.equal(m.hasRules(null), false);
+
+  const gm = m.gameMakers({ data: [{ id: 1, creator: { id: 156, type: "User", name: "Roblox" } }, { id: 2, creator: { id: 9, type: "Group", name: "G" } }, { id: 3 }, { id: 4, creator: { id: 0 } }, null] });
+  assert.deepEqual([...gm.entries()], [[1, { id: 156, type: "User", name: "Roblox" }], [2, { id: 9, type: "Group", name: "G" }]]);
+  const cm = m.catalogMakers({ data: [{ id: 10, itemType: "Asset", creatorTargetId: 156, creatorType: "User", creatorName: "Roblox" }, { id: 11, itemType: "Bundle", creatorTargetId: 9, creatorType: 2, creatorName: "G" }, { id: 12 }] });
+  assert.deepEqual([...cm.keys()], ["Asset:10", "Bundle:11"]); assert.equal(cm.get("Bundle:11").type, "Group");
+  assert.deepEqual(m.catalogMakers("x").size, 0);
+}
