@@ -28,7 +28,7 @@ const CSS = `${AVATAR_CSS}${AVATAR3D_CSS}
 #rx-banned .rx-desc{margin-top:10px;white-space:pre-wrap;word-break:break-word;opacity:.9}
 #rx-banned .rx-top{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin-bottom:6px}
 #rx-banned .rx-spacer{flex:1}
-#rx-banned .rx-note{font-size:12px;opacity:.7;margin-bottom:12px}
+#rx-banned .rx-note{font-size:12px;color:var(--rx-text-muted);margin-bottom:12px}
 #rx-banned .rx-btn{cursor:pointer;border:1px solid var(--rx-line-strong);background:var(--rx-surface-2);color:inherit;border-radius:var(--rx-r3);padding:5px 12px;font:600 13px var(--rx-font)}
 #rx-banned .rx-btn:hover{border-color:var(--rx-emph)}
 #rx-banned h3{font-size:14px;margin:18px 0 8px;opacity:.8}
@@ -36,7 +36,7 @@ const CSS = `${AVATAR_CSS}${AVATAR3D_CSS}
 #rx-banned .rx-games{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:10px}
 #rx-banned .rx-game{display:block;text-decoration:none!important;color:inherit!important;min-width:0}
 #rx-banned .rx-game:hover .rx-imgwrap{outline:2px solid var(--rx-emph)}
-#rx-banned .rx-visits{font-size:11px;opacity:.7;margin-top:1px}
+#rx-banned .rx-visits{font-size:12px;color:var(--rx-text-muted);margin-top:1px}
 `;
 
 const sendVisitQuery = (): Promise<VisitRecord | null> =>

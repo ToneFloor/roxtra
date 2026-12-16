@@ -67,7 +67,7 @@ const CSS = `
 #${HOST_ID} *{box-sizing:border-box}
 #${HOST_ID} .rx-hm-card{border:1px solid var(--rx-line);border-radius:var(--rx-r3);background:var(--rx-surface-1);padding:12px 16px}
 #${HOST_ID} .rx-hm-card>.rx-sec-head{margin:0}
-#${HOST_ID} .rx-hm-count{font-weight:400;opacity:.7;margin-left:6px;font-size:12px}
+#${HOST_ID} .rx-hm-count{font-weight:400;color:var(--rx-text-muted);margin-left:6px;font-size:12px}
 #${HOST_ID} button.rx-hm-btn{cursor:pointer;border:1px solid var(--rx-line);border-radius:var(--rx-r1);background:var(--rx-surface-2);color:inherit;font:inherit;font-size:12px;padding:4px 10px}
 #${HOST_ID} button.rx-hm-btn:hover{border-color:var(--rx-emph)}
 #${HOST_ID} button.rx-hm-btn[disabled]{opacity:.5;cursor:default}
@@ -81,7 +81,7 @@ const CSS = `
 #${HOST_ID} .rx-hm-f img,#${HOST_ID} .rx-hm-f .rx-hm-ph{width:34px;height:34px;border-radius:50%;object-fit:cover;flex:none;background:var(--rx-surface-3);display:flex;align-items:center;justify-content:center;font-weight:700}
 #${HOST_ID} .rx-hm-f .rx-hm-n{flex:1;min-width:0;line-height:1.25}
 #${HOST_ID} .rx-hm-f .rx-hm-n a{display:block;color:var(--rx-text-strong);font-weight:600;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#${HOST_ID} .rx-hm-f .rx-hm-n span{display:block;opacity:.7;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#${HOST_ID} .rx-hm-f .rx-hm-n span{display:block;color:var(--rx-text-muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #${HOST_ID} .rx-hm-f .rx-hm-n span.rx-hm-sub{opacity:1;color:var(--rx-pos)}
 #${HOST_ID} a.rx-join{flex:none;background:var(--rx-pos);color:var(--rx-on-pos);border-radius:var(--rx-r1);padding:4px 12px;font-weight:700;font-size:12px;text-decoration:none}
 #${HOST_ID} a.rx-join:hover{background:var(--rx-pos)}
@@ -100,9 +100,9 @@ const CSS = `
 #${HOST_ID} .rx-hm-dev img,#${HOST_ID} .rx-hm-dev .rx-hm-ph{width:100%;aspect-ratio:1;object-fit:cover;display:block;background:var(--rx-surface-3)}
 #${HOST_ID} .rx-hm-dev span{display:block;padding:4px 8px}
 #${HOST_ID} .rx-hm-dev .rx-t{font-weight:600;color:var(--rx-text-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#${HOST_ID} .rx-hm-dev .rx-v{font-size:11px;opacity:.7;padding-top:0}
+#${HOST_ID} .rx-hm-dev .rx-v{font-size:12px;color:var(--rx-text-muted);padding-top:0}
 .rx-home-tile{position:relative}
-.rx-home-meta{margin-top:2px;max-width:92px;text-align:center;line-height:1.25;font-size:11px}
+.rx-home-meta{margin-top:2px;max-width:92px;text-align:center;line-height:1.25;font-size:12px}
 .rx-home-meta>div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rx-home-meta .rx-hm-user{opacity:.7}
 .rx-home-meta .rx-hm-status{font-weight:600;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
@@ -120,7 +120,7 @@ const CSS = `
 .rx-home-tile .rx-pin.rx-on{color:var(--rx-warn)}
 .rx-hm-fc{position:relative}
 .rx-hm-best{position:absolute;top:0;left:0;z-index:3;width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;background:var(--rx-surface-3);color:var(--rx-neg);pointer-events:none}
-.rx-hm-title{max-width:92px;margin:1px auto 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;font-size:11px;line-height:1.25;color:var(--rx-text-muted)}
+.rx-hm-title{max-width:92px;margin:1px auto 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;font-size:12px;line-height:1.25;color:var(--rx-text-muted)}
 .rx-rows-2{display:grid!important;grid-auto-flow:column!important;grid-template-rows:repeat(2,auto)!important;grid-auto-columns:max-content!important;overflow-x:auto!important;height:auto!important;max-height:none!important;row-gap:14px!important}
 .rx-rows-wrap{display:flex!important;flex-wrap:wrap!important;overflow:visible!important;height:auto!important;max-height:none!important;transform:none!important;gap:14px 6px!important}`;
 

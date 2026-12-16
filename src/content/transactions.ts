@@ -38,11 +38,11 @@ const CSS = `
 #rx-spend .rx-btn.rx-ghost{background:transparent;color:inherit;border:1px solid var(--rx-line)}
 #rx-spend .rx-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin:6px 0}
 #rx-spend .rx-tile{background:var(--rx-surface-2);border-radius:var(--rx-r2);padding:8px 10px}
-#rx-spend .rx-tile b{display:block;font-size:17px;font-variant-numeric:tabular-nums}
-#rx-spend .rx-tile span{opacity:.7;font-size:11px}
+#rx-spend .rx-tile b{display:block;font-size:16px;font-variant-numeric:tabular-nums}
+#rx-spend .rx-tile span{color:var(--rx-text-muted);font-size:12px}
 #rx-spend .rx-out{color:var(--rx-neg)}#rx-spend .rx-in{color:var(--rx-pos)}
 #rx-spend svg{width:100%;height:auto;display:block}
-#rx-spend .rx-note,#rx-spend .rx-msg{opacity:.75;font-size:12px;padding:4px 0}
+#rx-spend .rx-note,#rx-spend .rx-msg{color:var(--rx-text-muted);font-size:12px;padding:4px 0}
 #rx-spend table{width:100%;border-collapse:collapse;font-size:12px}
 #rx-spend td,#rx-spend th{padding:4px 6px;border-top:1px solid var(--rx-line);text-align:left;vertical-align:top}
 #rx-spend td.rx-n,#rx-spend th.rx-n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}

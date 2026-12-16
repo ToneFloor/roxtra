@@ -24,10 +24,10 @@ export const OUTFIT_CSS = `
 .rx-otools{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin-bottom:12px}
 .rx-search{flex:1;min-width:180px;max-width:340px;box-sizing:border-box;padding:6px 10px;border-radius:var(--rx-r3);
  border:1px solid var(--rx-line-strong);background:var(--rx-surface-1);color:inherit;font:13px var(--rx-font)}
-.rx-hint{font-size:12px;opacity:.65}
+.rx-hint{font-size:12px;color:var(--rx-text-muted)}
 .rx-ocard{cursor:pointer;background:none;border:0;padding:0;text-align:left;color:inherit;font:inherit;min-width:0}
 .rx-ocard:hover .rx-imgwrap,.rx-ocard:focus-visible .rx-imgwrap{outline:2px solid var(--rx-emph)}
-.rx-ometa{font-size:11px;opacity:.65;margin-top:1px;min-height:13px}
+.rx-ometa{font-size:12px;color:var(--rx-text-muted);margin-top:1px;min-height:13px}
 .rx-more{display:block;margin:14px auto 0}
 .rx-dhead{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start;margin-bottom:6px}
 .rx-render{width:210px;flex:none}
@@ -37,16 +37,16 @@ export const OUTFIT_CSS = `
 .rx-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .rx-costbox{border:1px solid var(--rx-line-strong);border-radius:var(--rx-r3);padding:9px 12px;background:var(--rx-surface-2)}
 .rx-costbox .rx-big{font-size:20px;font-weight:700}
-.rx-costbox .rx-sub{font-size:12px;opacity:.75;margin-top:3px;line-height:1.35}
+.rx-costbox .rx-sub{font-size:12px;color:var(--rx-text-muted);margin-top:3px;line-height:1.35}
 .rx-cmp{margin:12px 0;padding:10px 12px;border-radius:var(--rx-r3);background:var(--rx-surface-2)}
 .rx-cmp h4{margin:8px 0 6px;font-size:13px}
 .rx-note{font-size:12px;padding:8px 0}
 .rx-oerr{padding:14px 0;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
 .rx-costchip{cursor:help}
 /* usertagsUi.ts ships a global white .rx-chip (!important): re-assert ours, scoped by id */
-#rx-inspector .rx-chip{color:var(--rx-text)!important;background:var(--rx-surface-3)!important;border:0!important;padding:2px 8px!important;font-size:11px!important}
+#rx-inspector .rx-chip{color:var(--rx-text)!important;background:var(--rx-surface-3)!important;border:0!important;padding:2px 8px!important;font-size:12px!important}
 .rx-cwrap{position:relative;min-width:0}
-.rx-c3d{position:absolute;top:6px;right:6px;cursor:pointer;border:0;border-radius:999px;padding:2px 8px;font:700 11px var(--rx-font);background:rgba(0,0,0,.6);color:#fff;opacity:0;transition:opacity var(--rx-dur-1) var(--rx-ease)}
+.rx-c3d{position:absolute;top:6px;right:6px;cursor:pointer;border:0;border-radius:999px;padding:2px 8px;font:700 12px var(--rx-font);background:rgba(0,0,0,.6);color:#fff;opacity:0;transition:opacity var(--rx-dur-1) var(--rx-ease)}
 .rx-cwrap:hover .rx-c3d,.rx-c3d:focus-visible{opacity:1}
 `;
 

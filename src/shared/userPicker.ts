@@ -54,8 +54,8 @@ injectStyle("rx-vu-style", `
 .vu-bar{background:var(--card);border:1px solid var(--line);border-radius:14px;margin-top:16px;padding:12px 18px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .vu-bar label{font-weight:600}
 .vu-bar select{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font:inherit;min-width:220px}
-.vu-bar .vu-note{color:var(--mut);font-size:12.5px;flex:1 1 260px}
-.vu-bar .vu-other{border:1px solid var(--acc);color:var(--acc);border-radius:99px;font-size:11.5px;font-weight:600;padding:0 8px}
+.vu-bar .vu-note{color:var(--mut);font-size:12px;flex:1 1 260px}
+.vu-bar .vu-other{border:1px solid var(--acc);color:var(--acc);border-radius:99px;font-size:12px;font-weight:600;padding:0 8px}
 `);
 
 export type BarOpts = {

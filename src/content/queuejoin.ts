@@ -16,7 +16,7 @@ const CSS = `
 #rx-qj [hidden]{display:none!important}
 #rx-qj .rx-hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 #rx-qj h3{margin:0;font-size:14px;font-weight:700;color:var(--rx-text-strong)}
-#rx-qj .rx-sub{font-size:12px;opacity:.7}
+#rx-qj .rx-sub{font-size:12px;color:var(--rx-text-muted)}
 #rx-qj .rx-btn{cursor:pointer;border:1px solid var(--rx-line);background:var(--rx-surface-0);color:inherit;border-radius:var(--rx-r2);padding:4px 12px;font:600 12px var(--rx-font);margin-left:auto}
 #rx-qj .rx-btn:hover{border-color:var(--rx-emph)}
 #rx-qj .rx-btn[aria-pressed=true]{border-color:var(--rx-emph)}

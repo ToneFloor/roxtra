@@ -10,8 +10,8 @@ const CSS = `
 #rx-market h2{margin:0 0 12px;font-size:20px;font-weight:700;color:var(--rx-text-strong);display:flex;gap:10px;align-items:center}
 #rx-market .rx-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:14px}
 #rx-market .rx-card{background:var(--rx-surface-2);border-radius:var(--rx-r2);padding:10px 12px}
-#rx-market .rx-k{font-size:12px;opacity:.65}#rx-market .rx-v{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
-#rx-market .rx-sub{font-size:12px;opacity:.7}
+#rx-market .rx-k{font-size:12px;color:var(--rx-text-muted)}#rx-market .rx-v{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
+#rx-market .rx-sub{font-size:12px;color:var(--rx-text-muted)}
 #rx-market .rx-up{color:var(--rx-neg)}#rx-market .rx-down{color:var(--rx-pos)}
 #rx-market table{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}
 #rx-market th,#rx-market td{padding:5px 6px;text-align:right;border-top:1px solid var(--rx-line)}

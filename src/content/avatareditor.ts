@@ -40,7 +40,7 @@ const CSS = `
 #rx-av .rx-tab.rx-on{opacity:1;border-bottom-color:var(--rx-emph)}
 #rx-av .rx-sum{padding:8px 10px;margin-bottom:6px;border-radius:var(--rx-r2);background:var(--rx-surface-2);line-height:1.55}
 #rx-av .rx-chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
-#rx-av .rx-hint{font-size:12px;opacity:.7;margin:4px 0}
+#rx-av .rx-hint{font-size:12px;color:var(--rx-text-muted);margin:4px 0}
 #rx-av .rx-btn{cursor:pointer;border:0;border-radius:var(--rx-r2);padding:6px 11px;font:inherit;font-weight:700;background:var(--rx-primary);color:var(--rx-on-primary);margin:3px 6px 3px 0}
 #rx-av .rx-btn.rx-sec{background:var(--rx-surface-3);color:inherit}
 #rx-av .rx-btn.rx-danger{background:var(--rx-neg)}
@@ -58,12 +58,12 @@ const CSS = `
 #rx-av .rx-item .rx-meta{flex:1;min-width:0}
 #rx-av .rx-item a{color:var(--rx-link);font-weight:600}
 #rx-av .rx-colors{display:flex;flex-wrap:wrap;gap:10px}
-#rx-av .rx-cpart{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px}
+#rx-av .rx-cpart{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px}
 #rx-av .rx-cpart .rx-swatch{width:26px;height:26px}
 #rx-av .rx-form{display:grid;grid-template-columns:130px 1fr;gap:6px 8px;align-items:center;margin-bottom:6px}
 #rx-av .rx-confirm{border:2px solid var(--rx-neg);border-radius:var(--rx-r2);padding:10px;margin:6px 0 10px;background:var(--rx-surface-0)}
 #rx-av .rx-confirm ul{margin:4px 0;padding-left:18px;line-height:1.5}
-#rx-av .rx-confirm .rx-req{font-family:ui-monospace,monospace;font-size:11px;opacity:.85}
+#rx-av .rx-confirm .rx-req{font-family:ui-monospace,monospace;font-size:12px;opacity:.85}
 #rx-av .rx-err{color:var(--rx-neg);font-weight:600}
 #rx-av .rx-ok{color:var(--rx-pos);font-weight:600}
 #rx-av .rx-over{color:var(--rx-warn);font-weight:600}
@@ -72,7 +72,7 @@ const CSS = `
 #rx-av .rx-stage-wrap{position:relative;margin:0 0 10px}
 #rx-av .rx-stage{position:relative;height:300px;border-radius:var(--rx-r2);overflow:hidden;background:var(--rx-surface-2)}
 #rx-av .rx-stage-skel{position:absolute;inset:0;background:var(--rx-surface-3);animation:rx-av-pulse 1.2s var(--rx-ease) infinite alternate}
-#rx-av .rx-stage-badge{position:absolute;top:8px;right:8px;z-index:3;background:var(--rx-surface-0);color:var(--rx-text);border:1px solid var(--rx-line);border-radius:999px;padding:3px 11px;font-size:11px;font-weight:600;box-shadow:var(--rx-shadow-2);display:inline-flex;gap:6px;align-items:center}
+#rx-av .rx-stage-badge{position:absolute;top:8px;right:8px;z-index:3;background:var(--rx-surface-0);color:var(--rx-text);border:1px solid var(--rx-line);border-radius:999px;padding:3px 11px;font-size:12px;font-weight:600;box-shadow:var(--rx-shadow-2);display:inline-flex;gap:6px;align-items:center}
 #rx-av .rx-stage-badge[hidden]{display:none}
 #rx-av .rx-stage-badge .rx-spin{width:10px;height:10px;border-radius:50%;border:2px solid var(--rx-line);border-top-color:var(--rx-emph);animation:rx-av-spin .7s linear infinite}
 #rx-av .rx-stage-note{position:absolute;left:10px;right:10px;bottom:10px;z-index:3;font-size:12px;color:var(--rx-text);opacity:.9;text-align:center;pointer-events:none}
@@ -85,7 +85,7 @@ const CSS = `
 #rx-av .rx-slider{display:flex;gap:8px;align-items:center}
 #rx-av .rx-slider input[type=range]{flex:1;min-width:80px}
 #rx-av .rx-slider input[type=text]{width:66px;flex:none}
-#rx-av .rx-code{width:100%;font-family:ui-monospace,monospace;font-size:11px}
+#rx-av .rx-code{width:100%;font-family:ui-monospace,monospace;font-size:12px}
 #rx-av .rx-compact .rx-stage{height:200px}
 #rx-av .rx-dropstrip{position:relative;border:2px dashed var(--rx-line-strong);border-radius:var(--rx-r2);padding:8px 10px;margin:0 0 8px;background:var(--rx-surface-0);transition:border-color var(--rx-dur-2) var(--rx-ease),background-color var(--rx-dur-2) var(--rx-ease)}
 #rx-av .rx-dropstrip b{color:var(--rx-text-strong)}
@@ -109,7 +109,7 @@ const CSS = `
 #rx-av .rx-slot .rx-sn{font-weight:700;color:var(--rx-text-strong)}
 #rx-av .rx-slot img,#rx-av .rx-slot .rx-ph{width:56px;height:56px;border-radius:var(--rx-r1);background:var(--rx-surface-3)}
 #rx-av .rx-slot .rx-en{width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#rx-av .rx-slot .rx-btn{margin:0;padding:3px 8px;font-size:11px}
+#rx-av .rx-slot .rx-btn{margin:0;padding:3px 8px;font-size:12px}
 #rx-av .rx-layer{display:flex;gap:8px;align-items:center;border-top:1px solid var(--rx-line);padding:4px 0}
 #rx-av .rx-layer .rx-btn{margin:0;padding:3px 9px}
 #rx-av .rx-rot-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin:6px 0}
@@ -120,7 +120,7 @@ const CSS = `
 #rx-av .rx-rot-status{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 10px;border-radius:var(--rx-r2);background:var(--rx-surface-2);border:1px solid var(--rx-line);margin:6px 0}
 #rx-av .rx-rot-status[data-running=true]{border-color:var(--rx-pos);background:var(--rx-pos-soft)}
 #rx-av .rx-gamerow{display:grid;grid-template-columns:minmax(120px,1.2fr) repeat(3,minmax(90px,1fr)) auto;gap:6px;align-items:end;border-top:1px solid var(--rx-line);padding:8px 0}
-#rx-av .rx-gamerow label{display:flex;flex-direction:column;gap:2px;font-size:11px;opacity:.85}
+#rx-av .rx-gamerow label{display:flex;flex-direction:column;gap:2px;font-size:12px;opacity:.85}
 #rx-av .rx-gamerow .rx-gname{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #rx-av .rx-gamerow .rx-gname a{color:var(--rx-link)}
 @keyframes rx-av-land{0%{transform:scale(1)}40%{transform:scale(1.04)}100%{transform:scale(1)}}

@@ -27,8 +27,8 @@ const CSS = `
 .rx-paid-host{position:relative}
 .rx-paid{position:absolute;left:6px;bottom:6px;z-index:2;display:inline-flex;align-items:center;gap:3px;padding:2px 7px;border-radius:var(--rx-r2);background:rgba(18,18,20,.82);color:#fff;font-size:12px;font-weight:700;line-height:1.3;pointer-events:none;font-variant-numeric:tabular-nums}
 .rx-card{box-sizing:border-box;max-width:560px;margin:18px auto;padding:14px 16px;border-radius:var(--rx-r3);background:var(--rx-surface-1);color:var(--rx-text);text-align:left;font-size:14px;line-height:1.45}
-.rx-card h3{margin:0 0 8px;font-size:15px;font-weight:700;color:var(--rx-text-strong)}
-.rx-card .rx-note{margin:0 0 10px;font-size:12.5px;opacity:.75}
+.rx-card h3{margin:0 0 8px;font-size:16px;font-weight:700;color:var(--rx-text-strong)}
+.rx-card .rx-note{margin:0 0 10px;font-size:12px;color:var(--rx-text-muted)}
 .rx-card .rx-body{display:flex;gap:14px;align-items:flex-start}
 .rx-card img.rx-thumb{width:110px;height:110px;flex:none;border-radius:var(--rx-r2);object-fit:contain;background:var(--rx-surface-2)}
 .rx-card dl{margin:0;display:grid;grid-template-columns:max-content 1fr;gap:3px 12px;min-width:0}

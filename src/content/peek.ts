@@ -22,18 +22,18 @@ const CSS = `${AVATAR_CSS}
 #rx-peek .rx-head{display:flex;gap:10px;align-items:center;margin-bottom:10px}
 #rx-peek .rx-body{width:64px;height:64px;border-radius:var(--rx-r2);background:var(--rx-surface-3);object-fit:cover;flex:none}
 #rx-peek .rx-who{min-width:0;flex:1}
-#rx-peek .rx-dn{font-weight:700;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#rx-peek .rx-un{opacity:.65;font-size:12px;margin-bottom:5px}
-#rx-peek .rx-chip{color:var(--rx-text)!important;background:var(--rx-surface-3)!important;padding:2px 8px!important;font-size:11px!important}
+#rx-peek .rx-dn{font-weight:700;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#rx-peek .rx-un{color:var(--rx-text-muted);font-size:12px;margin-bottom:5px}
+#rx-peek .rx-chip{color:var(--rx-text)!important;background:var(--rx-surface-3)!important;padding:2px 8px!important;font-size:12px!important}
 #rx-peek .rx-meta{display:flex;gap:8px;align-items:center}
 #rx-peek .rx-foot{margin-top:10px;font-size:12px}
 #rx-peek .rx-foot a{color:var(--rx-link)!important;text-decoration:none}
 #rx-peek .rx-msg{padding:14px 4px;text-align:center;opacity:.7}
 #rx-peek .rx-orow{margin-top:10px;border-top:1px solid var(--rx-line-strong);padding-top:8px}
 #rx-peek .rx-obtn{cursor:pointer;border:0;background:none;color:var(--rx-link);font:600 12px var(--rx-font);padding:0}
-#rx-peek .rx-orow .rx-name{font-size:10px;-webkit-line-clamp:1}
+#rx-peek .rx-orow .rx-name{font-size:12px;-webkit-line-clamp:1}
 #rx-peek .rx-skel{height:64px;border-radius:var(--rx-r2);background:var(--rx-surface-3);opacity:.6}
-#rx-peek .rx-rv-chip{display:inline-block;font-size:10px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;padding:2px 8px;border-radius:999px;background:var(--rx-neg);color:var(--rx-on-neg)}
+#rx-peek .rx-rv-chip{display:inline-block;font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;padding:2px 8px;border-radius:999px;background:var(--rx-neg);color:var(--rx-on-neg)}
 `;
 
 let enabled = false;

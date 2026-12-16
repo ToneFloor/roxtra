@@ -35,7 +35,7 @@ const CSS = `
 #rx-servers .rx-ping,#rx-servers .rx-fps{font-variant-numeric:tabular-nums}
 #rx-servers .rx-good{color:var(--rx-pos)}#rx-servers .rx-mid{color:var(--rx-warn)}#rx-servers .rx-bad{color:var(--rx-neg)}
 #rx-servers .rx-chips{display:flex;flex-wrap:wrap;gap:4px}
-#rx-servers .rx-chip{font-size:11px;font-weight:700;line-height:1;padding:3px 7px;border-radius:999px;border:1px solid transparent;white-space:nowrap}
+#rx-servers .rx-chip{font-size:12px;font-weight:700;line-height:1;padding:3px 7px;border-radius:999px;border:1px solid transparent;white-space:nowrap}
 #rx-servers .rx-chip.good{background:color-mix(in srgb,var(--rx-pos) 16%,transparent);color:var(--rx-pos);border-color:color-mix(in srgb,var(--rx-pos) 50%,transparent)}
 #rx-servers .rx-chip.ok{background:color-mix(in srgb,var(--rx-warn) 16%,transparent);color:var(--rx-warn);border-color:color-mix(in srgb,var(--rx-warn) 50%,transparent)}
 #rx-servers .rx-chip.poor,#rx-servers .rx-chip.warn{background:color-mix(in srgb,var(--rx-neg) 16%,transparent);color:var(--rx-neg);border-color:color-mix(in srgb,var(--rx-neg) 55%,transparent)}

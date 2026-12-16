@@ -26,7 +26,7 @@ export const EMBED_CSS = `
 .rxs-grp .rxs-gh{display:flex;align-items:center;gap:8px;justify-content:space-between}
 .rxs-gh h2{flex:1;min-width:0}
 .rxs-gtoggle{display:flex;align-items:center;gap:8px;width:100%;padding:8px 0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
-.rxs-gtoggle .rxs-gc{margin-left:auto;opacity:.7;font-size:12px}
+.rxs-gtoggle .rxs-gc{margin-left:auto;color:var(--rx-text-muted);font-size:12px}
 .rxs-gtoggle .rxs-chev{transition:transform var(--rx-dur-2) var(--rx-ease)}
 .rxs-gtoggle[aria-expanded="false"] .rxs-chev{transform:rotate(-90deg)}
 .rxs button:focus-visible,.rxs a:focus-visible,.rxs select:focus-visible,.rxs textarea:focus-visible{outline:2px solid var(--rx-brand);outline-offset:2px}
@@ -41,7 +41,7 @@ export const EMBED_CSS = `
 .rxs-ltop{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}
 .rxs-lbl{font-weight:700}
 .rxs-short,.rxs-meta,.rxs-more p{margin:2px 0 0;opacity:.8}
-.rxs-meta{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;opacity:.65}
+.rxs-meta{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--rx-text-muted)}
 .rxs-more summary{cursor:pointer;margin-top:4px;color:var(--rx-text-strong);text-decoration:underline;text-underline-offset:3px}
 .rxs-ctl{flex:none;max-width:48%}
 .rxs-stack>.rxs-ctl{max-width:none}

@@ -34,14 +34,14 @@ const CSS = `
 #rx-pd .rx-chip{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:99px;background:var(--rx-surface-0);border:1px solid var(--rx-line);font-size:12px;font-weight:600;color:inherit;font-family:inherit;white-space:nowrap}
 #rx-pd button.rx-chip{cursor:pointer}
 #rx-pd button.rx-chip:hover{border-color:var(--rx-emph)}
-#rx-pd .rx-lbl{font-size:11px;text-transform:uppercase;letter-spacing:.04em;opacity:.65;margin-right:2px}
+#rx-pd .rx-lbl{font-size:12px;color:var(--rx-text-muted);margin-right:2px}
 #rx-pd a{color:var(--rx-link);text-decoration:none;font-weight:600}
 #rx-pd a:hover{text-decoration:underline}
 #rx-pd .rx-list{display:flex;flex-wrap:wrap;gap:4px 10px;max-height:110px;overflow:auto;font-size:12px;width:100%}
 #rx-pd .rx-note{width:100%;text-align:left;cursor:text;border:1px dashed var(--rx-line);background:transparent;color:inherit;border-radius:var(--rx-r2);padding:6px 8px;font:inherit;white-space:pre-wrap;word-break:break-word}
 #rx-pd .rx-note.rx-empty{opacity:.6}
 #rx-pd textarea{width:100%;resize:vertical;min-height:44px;font:inherit;padding:6px 8px;border-radius:var(--rx-r2);border:1px solid var(--rx-emph);background:var(--rx-surface-0);color:inherit}
-#rx-pd .rx-hint{font-size:11px;opacity:.6}
+#rx-pd .rx-hint{font-size:12px;color:var(--rx-text-muted)}
 `;
 
 const KEY_NOTES = "roxtra.profile.notes";

@@ -14,7 +14,7 @@ export const CSS = `
 .rx-dc-btn.danger{color:var(--rx-neg)}
 .rx-dc-btn:disabled{opacity:.5;cursor:default}
 .rx-dc-pop{position:fixed;z-index:100001;width:290px;max-width:92vw;max-height:70vh;overflow:auto;padding:12px;border-radius:var(--rx-r3);background:var(--rx-surface-1);color:var(--rx-text);border:1px solid var(--rx-line-strong);box-shadow:var(--rx-shadow-2);font:13px var(--rx-font);transform-origin:0 0;animation:rx-pop-in var(--rx-dur-2) var(--rx-ease) both}
-.rx-dc-pop h4,.rx-dc-modal h3{margin:0 0 8px;font-size:15px;font-weight:700;color:var(--rx-text-strong)}
+.rx-dc-pop h4,.rx-dc-modal h3{margin:0 0 8px;font-size:16px;font-weight:700;color:var(--rx-text-strong)}
 .rx-dc-pop label{display:flex;gap:8px;align-items:center;padding:3px 0;cursor:pointer}
 .rx-dc-pop label span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rx-dc-row{display:flex;gap:6px;margin-top:8px}

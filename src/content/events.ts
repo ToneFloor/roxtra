@@ -22,14 +22,14 @@ const CSS = `
 .rx-ev-row{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--rx-line)}
 .rx-ev-row img,.rx-ev-row .ph{width:128px;height:72px;border-radius:var(--rx-r2);object-fit:cover;background:var(--rx-surface-3);flex:none}
 .rx-ev-row .tx{flex:1;min-width:0}
-.rx-ev-row h4{margin:0 0 2px;font-size:15px;overflow-wrap:anywhere}.rx-ev-row h4 a{color:var(--rx-text-strong)}
+.rx-ev-row h4{margin:0 0 2px;font-size:16px;overflow-wrap:anywhere}.rx-ev-row h4 a{color:var(--rx-text-strong)}
 .rx-ev-row .sub{opacity:.8;overflow-wrap:anywhere}
 .rx-ev-row .when{margin:4px 0;font-variant-numeric:tabular-nums}
 .rx-ev-row .acts{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
-.rx-ev-chip{display:inline-block;font-weight:700;font-size:11px;padding:1px 8px;border-radius:99px;color:#fff;margin-right:6px;vertical-align:middle}
+.rx-ev-chip{display:inline-block;font-weight:700;font-size:12px;padding:1px 8px;border-radius:99px;color:#fff;margin-right:6px;vertical-align:middle}
 .rx-ev-chip.live{background:var(--rx-pos)}.rx-ev-chip.upcoming{background:var(--rx-text-muted)}
 .rx-ev-going{font-weight:700}
-#rx-ev .foot{margin-top:8px;opacity:.7;font-size:12px}
+#rx-ev .foot{margin-top:8px;color:var(--rx-text-muted);font-size:12px}
 `;
 
 type Ctx = GameRef;

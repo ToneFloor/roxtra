@@ -24,7 +24,7 @@ import {
 const CSS = `
 :is(.rx-bx-btn,.rx-bx-vers,.rx-pi-foot,.rx-pc)[hidden]{display:none!important}
 .rx-own-host{position:relative}
-.rx-own{position:absolute;top:6px;right:6px;z-index:2;display:inline-flex;align-items:center;gap:3px;height:20px;padding:0 7px;border-radius:var(--rx-pill);background:var(--rx-surface-0);color:var(--rx-pos);border:1px solid color-mix(in srgb,var(--rx-pos) 40%,transparent);box-shadow:var(--rx-shadow-1);font:600 11px/1 var(--rx-font);pointer-events:none;animation:rx-fade-in var(--rx-dur-2) var(--rx-ease) both}
+.rx-own{position:absolute;top:6px;right:6px;z-index:2;display:inline-flex;align-items:center;gap:3px;height:20px;padding:0 7px;border-radius:var(--rx-pill);background:var(--rx-surface-0);color:var(--rx-pos);border:1px solid color-mix(in srgb,var(--rx-pos) 40%,transparent);box-shadow:var(--rx-shadow-1);font:600 12px/1 var(--rx-font);pointer-events:none;animation:rx-fade-in var(--rx-dur-2) var(--rx-ease) both}
 .rx-bx-files{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .rx-bx-btn{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;border-radius:var(--rx-r2);border:1px solid var(--rx-line-strong);background:var(--rx-surface-0);color:var(--rx-text-strong);font:600 12px/1 var(--rx-font);cursor:pointer}
 .rx-bx-btn:hover{background:var(--rx-hover)}.rx-bx-btn:disabled{opacity:.55;cursor:default}

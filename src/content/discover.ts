@@ -31,7 +31,7 @@ const PAGE_CSS = `
 #rx-dc .rx-dc-in{flex:none;width:130px;border-radius:999px;padding:5px 12px}
 #rx-dc .rx-dc-in.num{width:122px}
 #rx-dc select.rx-dc-in{width:auto}
-#rx-dc-status{opacity:.7;font-size:12px}
+#rx-dc-status{color:var(--rx-text-muted);font-size:12px}
 ${DC}[data-rx-hide="1"],${DC}[data-rx-off="1"]{display:none!important}
 ${DC} .game-card-container,${DC} .sdui-game-tile{position:relative}
 .rx-dc-cardbtn{position:absolute;top:6px;width:26px;height:26px;padding:0;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:#fff;cursor:pointer;font:700 16px/26px var(--rx-font);text-align:center;opacity:0;transition:opacity var(--rx-dur-1) var(--rx-ease);z-index:3}
@@ -45,7 +45,7 @@ ${DC}:hover .rx-dc-cardbtn,.rx-dc-cardbtn:focus{opacity:1}
 .rx-dc-rl .fl{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
 .rx-dc-rl label{display:inline-flex;gap:6px;align-items:center}
 .rx-dc-rl .rx-dc-in{width:92px;flex:none}
-.rx-dc-rl .note{opacity:.7;font-size:12px;margin-top:6px}
+.rx-dc-rl .note{color:var(--rx-text-muted);font-size:12px;margin-top:6px}
 .rx-dc-rcard{display:flex;gap:14px;align-items:center;margin-top:10px;padding:10px;border-radius:var(--rx-r2);background:var(--rx-surface-2)}
 .rx-dc-rcard img,.rx-dc-rcard .ph{width:110px;height:110px;border-radius:var(--rx-r2);object-fit:cover;background:var(--rx-surface-3);flex:none}
 .rx-dc-rcard .tx{flex:1;min-width:0}

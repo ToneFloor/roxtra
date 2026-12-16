@@ -31,7 +31,7 @@ const CSS = `
 #rx-friends .rx-pill{cursor:pointer;font-weight:700;padding:9px 16px;border-radius:99px;border:0;background:var(--rx-primary);color:var(--rx-on-primary);box-shadow:var(--rx-shadow-2)}
 #rx-friends .rx-panel{width:min(440px,calc(100vw - 32px));max-height:75vh;overflow:auto;border-radius:var(--rx-r3);background:var(--rx-surface-1);box-shadow:var(--rx-shadow-2);padding:12px;border:1px solid var(--rx-line);transform-origin:100% 100%;animation:rx-pop-in var(--rx-dur-2) var(--rx-ease) both}
 #rx-friends h3{margin:0 0 8px;font-size:16px;display:flex;align-items:center;gap:8px;color:var(--rx-text-strong)}
-#rx-friends h4{margin:10px 0 4px;font-size:12px;text-transform:uppercase;letter-spacing:.04em;opacity:.7}
+#rx-friends h4{margin:10px 0 4px;font-size:12px;color:var(--rx-text-muted)}
 #rx-friends .rx-x{margin-left:auto;cursor:pointer;border:0;background:none;color:inherit;font-size:18px}
 #rx-friends .rx-tabs{display:flex;gap:6px;margin-bottom:8px}
 #rx-friends .rx-tab,#rx-friends .rx-btn{cursor:pointer;border:1px solid var(--rx-line);background:var(--rx-surface-2);color:inherit;border-radius:var(--rx-r2);padding:5px 10px;font:inherit}
@@ -43,7 +43,7 @@ const CSS = `
 #rx-friends input[type=text]{flex:1;min-width:120px}
 #rx-friends .rx-r{display:flex;align-items:center;gap:8px;border-top:1px solid var(--rx-line);padding:6px 0}
 #rx-friends .rx-r a{color:var(--rx-link);font-weight:700;text-decoration:none}
-#rx-friends .rx-sub{font-size:12px;opacity:.7}
+#rx-friends .rx-sub{font-size:12px;color:var(--rx-text-muted)}
 #rx-friends .rx-num{margin-left:auto;font-size:12px;text-align:right;white-space:nowrap}
 #rx-friends .rx-pin{cursor:pointer;border:0;background:none;color:inherit;font-size:16px;line-height:1;opacity:.55}
 #rx-friends .rx-pin.rx-on{opacity:1;color:var(--rx-warn)}
@@ -61,7 +61,7 @@ const CSS = `
 #rx-friends .rx-more{width:100%;margin-top:6px}
 #rx-friends .rx-defrow{display:flex;gap:6px;align-items:center;border-top:1px solid var(--rx-line);padding:6px 0}
 #rx-friends .rx-defrow input[type=color]{width:28px;height:26px;padding:0;border:0;background:none}
-#rx-friends .rx-note{font-size:11px;opacity:.65;margin:2px 0 6px}
+#rx-friends .rx-note{font-size:12px;color:var(--rx-text-muted);margin:2px 0 6px}
 #rx-friends img.rx-rv-av{width:32px;height:32px;border-radius:50%;flex:none;object-fit:cover;background:var(--rx-surface-3)}
 #rx-friends .rx-rv-chip{margin-left:6px;vertical-align:middle}
 ${REVEAL_CSS}

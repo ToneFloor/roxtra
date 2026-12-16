@@ -19,7 +19,7 @@ const CSS = `
 #rx-gc *{box-sizing:border-box}
 #rx-gc [hidden]{display:none!important}
 #rx-gc .rx-sec-head{margin:0 0 4px}
-#rx-gc .rx-sub{font-size:12px;opacity:.7}
+#rx-gc .rx-sub{font-size:12px;color:var(--rx-text-muted)}
 #rx-gc .rx-btn{cursor:pointer;border:1px solid var(--rx-line);background:var(--rx-surface-0);color:inherit;border-radius:var(--rx-r2);padding:4px 12px;font:600 12px var(--rx-font)}
 #rx-gc .rx-btn:hover:not(:disabled){border-color:var(--rx-emph)}
 #rx-gc .rx-btn:disabled{opacity:.5;cursor:default}
@@ -28,7 +28,7 @@ const CSS = `
 #rx-gc .rx-bar>i{display:block;height:100%;width:0;background:var(--rx-emph);transition:width var(--rx-dur-2) var(--rx-ease)}
 #rx-gc .rx-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 #rx-gc .rx-msg{margin-top:8px;padding:6px 10px;border-radius:var(--rx-r2);border:1px solid var(--rx-line);background:var(--rx-surface-0);font-size:12px}
-#rx-gc .rx-total{margin-top:8px;font-weight:700;font-size:15px;color:var(--rx-text-strong)}
+#rx-gc .rx-total{margin-top:8px;font-weight:700;font-size:16px;color:var(--rx-text-strong)}
 #rx-gc select{font:12px var(--rx-font);color:inherit;background:var(--rx-surface-0);border:1px solid var(--rx-line);border-radius:var(--rx-r2);padding:3px 6px}
 #rx-gc .rx-list{margin:8px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;max-height:340px;overflow:auto}
 #rx-gc .rx-g{display:grid;grid-template-columns:1fr auto;gap:2px 10px}
@@ -36,7 +36,7 @@ const CSS = `
 #rx-gc .rx-g a:hover{text-decoration:underline}
 #rx-gc .rx-g .rx-n{font-size:12px;opacity:.8;white-space:nowrap}
 #rx-gc .rx-g .rx-bar{grid-column:1/-1;height:6px}
-#rx-gc .rx-hint{font-size:11px;opacity:.6;margin-top:6px}
+#rx-gc .rx-hint{font-size:12px;color:var(--rx-text-muted);margin-top:6px}
 `;
 
 const KEY = "roxtra.completion.v1";

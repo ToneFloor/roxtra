@@ -17,9 +17,9 @@ const TIP_ID = "rx-robuxconv-tip";
 const CSS = `
 #${TIP_ID}{position:fixed;z-index:2147483000;left:0;top:0;max-width:300px;box-sizing:border-box;padding:var(--rx-s2) var(--rx-s3);border-radius:var(--rx-r2);background:var(--rx-surface-2);color:var(--rx-text);border:1px solid var(--rx-line-strong);box-shadow:var(--rx-shadow-2);font:13px/1.4 var(--rx-font);pointer-events:none;opacity:0;transform:translateY(4px);transition:opacity var(--rx-dur-1) var(--rx-ease),transform var(--rx-dur-1) var(--rx-ease)}
 #${TIP_ID}.rx-on{opacity:1;transform:none}
-#${TIP_ID} .rx-rc-main{font-size:15px;font-weight:700;color:var(--rx-text-strong);font-variant-numeric:tabular-nums}
+#${TIP_ID} .rx-rc-main{font-size:16px;font-weight:700;color:var(--rx-text-strong);font-variant-numeric:tabular-nums}
 #${TIP_ID} .rx-rc-sub{margin-top:2px;font-size:12px;color:var(--rx-text)}
-#${TIP_ID} .rx-rc-note{margin-top:4px;font-size:11.5px;color:var(--rx-text-muted)}
+#${TIP_ID} .rx-rc-note{margin-top:4px;font-size:12px;color:var(--rx-text-muted)}
 `;
 
 let mode: Mode = "off";

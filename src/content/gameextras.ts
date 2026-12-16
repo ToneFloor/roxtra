@@ -30,7 +30,7 @@ const CSS = `
 .rx-gx-pop h4,.rx-gx-modal h3{margin:0 0 8px;font-size:16px;font-weight:700;color:var(--rx-text-strong)}
 .rx-gx-pop label{display:flex;gap:8px;align-items:center;padding:3px 0;font-size:13px;cursor:pointer}
 .rx-gx-pop label span{flex:1}
-.rx-gx-pop .rx-x,.rx-gx-modal .rx-x{background:none;border:0;color:inherit;opacity:.6;cursor:pointer;font-size:15px;padding:0 4px}
+.rx-gx-pop .rx-x,.rx-gx-modal .rx-x{background:none;border:0;color:inherit;opacity:.6;cursor:pointer;font-size:16px;padding:0 4px}
 .rx-gx-pop .rx-x:hover{opacity:1;color:var(--rx-neg)}
 .rx-gx-pop .rx-row2{display:flex;gap:6px;margin-top:8px}
 .rx-gx-pop input[type=text],.rx-gx-sub input[type=search]{flex:1;min-width:0;font:13px var(--rx-font);padding:5px 8px;border-radius:var(--rx-r2);border:1px solid var(--rx-line-strong);background:var(--rx-surface-2);color:inherit}
@@ -47,7 +47,7 @@ const CSS = `
 .rx-gx-li{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--rx-line)}
 .rx-gx-li img,.rx-gx-li .ph{width:48px;height:48px;border-radius:var(--rx-r2);object-fit:cover;background:var(--rx-surface-3);flex:none}
 .rx-gx-li .tx{flex:1;min-width:0}.rx-gx-li .tx a{font-weight:700;color:var(--rx-text-strong);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.rx-gx-li .tx small,.rx-gx-msg{opacity:.7;font-size:12px}
+.rx-gx-li .tx small,.rx-gx-msg{color:var(--rx-text-muted);font-size:12px}
 .rx-gx-msg{padding:14px 0;font-size:13px}
 .rx-gx-sub{padding:6px 0}
 .rx-gx-sub .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
@@ -57,7 +57,7 @@ const CSS = `
 .rx-gx-card{transition:box-shadow var(--rx-dur-1) var(--rx-ease)}.rx-gx-card:hover{box-shadow:inset 0 0 0 1px var(--rx-emph)}
 .rx-gx-card img,.rx-gx-card .ph{width:60px;height:60px;border-radius:var(--rx-r2);object-fit:cover;background:var(--rx-surface-3);flex:none}
 .rx-gx-card .nm{font-weight:700;color:var(--rx-text-strong);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word}
-.rx-gx-card small{display:block;opacity:.7;font-size:12px;margin-top:2px}
+.rx-gx-card small{display:block;color:var(--rx-text-muted);font-size:12px;margin-top:2px}
 .rx-gx-more{text-align:center;margin-top:12px}
 .game-badges-list .container-header.rx-hdr{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .game-badges-list .rx-bsort{font:600 13px var(--rx-font);color:inherit;background:var(--rx-surface-2);border:1px solid var(--rx-line-strong);border-radius:var(--rx-r2);padding:4px 8px}

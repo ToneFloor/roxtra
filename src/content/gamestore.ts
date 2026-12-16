@@ -18,7 +18,7 @@ const CSS = `
 #rx-store{padding:6px 0}
 .rx-gs h3{margin:30px 0 6px;font-size:20px;font-weight:700;color:var(--rx-text-strong)}
 .rx-gs h3:first-child{margin-top:4px}
-.rx-gs .rx-gs-sub{font-size:12px;opacity:.7;margin:0 0 8px}
+.rx-gs .rx-gs-sub{font-size:12px;color:var(--rx-text-muted);margin:0 0 8px}
 .rx-gs .rx-gs-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
 .rx-gs input[type=search],.rx-gs select{font:13px var(--rx-font);color:inherit;background:var(--rx-surface-2);border:1px solid var(--rx-line-strong);border-radius:var(--rx-r2);padding:5px 8px}
 .rx-gs input[type=search]{min-width:200px}
@@ -32,9 +32,9 @@ a.rx-gs-card{transition:box-shadow var(--rx-dur-1) var(--rx-ease)}a.rx-gs-card:h
 .rx-gs-card .ico{width:60px;height:60px;border-radius:var(--rx-r2);object-fit:cover;background:var(--rx-surface-3);flex:none}
 .rx-gs-card .nm{font-weight:700;color:var(--rx-text-strong);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word}
 .rx-gs-card .pr{font-variant-numeric:tabular-nums;margin-top:2px;font-size:14px}
-.rx-gs-card .pr s{opacity:.55;margin-right:4px;font-size:12px}
+.rx-gs-card .pr s{color:var(--rx-text-muted);margin-right:4px;font-size:12px}
 .rx-gs-card .pl{font-size:12px;font-weight:600;color:var(--rx-pos);font-variant-numeric:tabular-nums}
-.rx-gs-chip{display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;margin:3px 4px 0 0;border-radius:999px;border:1px solid var(--rx-line-strong)}
+.rx-gs-chip{display:inline-block;font-size:12px;font-weight:600;padding:1px 7px;margin:3px 4px 0 0;border-radius:999px;border:1px solid var(--rx-line-strong)}
 .rx-gs-chip.own{color:var(--rx-pos);border-color:var(--rx-pos)}
 .rx-gs-card .pr.off{opacity:.65}
 .rx-gs-chip.sale{color:var(--rx-warn);border-color:var(--rx-warn)}
@@ -47,7 +47,7 @@ a.rx-gs-card{transition:box-shadow var(--rx-dur-1) var(--rx-ease)}a.rx-gs-card:h
 .rx-gs-items li{display:flex;justify-content:space-between;gap:10px;padding:2px 0;border-top:1px solid var(--rx-line-strong)}
 .rx-gs-ps{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:var(--rx-r3);background:var(--rx-surface-2);margin:6px 0}
 .rx-gs-ps .nm{font-weight:700}
-.rx-gs-ps small{display:block;opacity:.75;font-size:12px;margin-top:2px}
+.rx-gs-ps small{display:block;color:var(--rx-text-muted);font-size:12px;margin-top:2px}
 .rx-gs-ps .acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .rx-gs-confirm{flex-basis:100%;padding:8px 10px;border-radius:var(--rx-r2);border:1px solid var(--rx-neg);font-size:13px}
 .rx-gs-confirm .acts{margin-top:6px}

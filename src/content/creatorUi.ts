@@ -65,7 +65,7 @@ const CSS = `
 #${ID} .rx-cr-game img,#${ID} .rx-cr-game .rx-cr-ph{width:36px;height:36px;border-radius:var(--rx-r1);flex:none;background:var(--rx-surface-3);object-fit:cover}
 #${ID} .rx-cr-game a{color:var(--rx-text-strong);font-weight:600;text-decoration:none;overflow:hidden;text-overflow:ellipsis}
 #${ID} .rx-cr-game a:hover{text-decoration:underline}
-#${ID} .rx-cr-priv{font-size:11px;font-weight:600;color:var(--rx-text-muted);border:1px solid var(--rx-line);border-radius:var(--rx-pill);padding:0 6px;flex:none}
+#${ID} .rx-cr-priv{font-size:12px;font-weight:600;color:var(--rx-text-muted);border:1px solid var(--rx-line);border-radius:var(--rx-pill);padding:0 6px;flex:none}
 #${ID} .rx-cr-ratio{display:inline-flex;align-items:center;gap:8px;justify-content:flex-end}
 #${ID} .rx-cr-meter{width:56px;height:6px;border-radius:3px;background:var(--rx-neg-soft);overflow:hidden;flex:none}
 #${ID} .rx-cr-meter i{display:block;height:100%;background:var(--rx-pos);border-radius:3px}

@@ -12,9 +12,9 @@ import { describeDiff, gameStartInfoUrl, normalizeGameOutfits, parseGameStartTyp
 
 const CSS = `
 #rx-opg{position:fixed;left:0;right:0;top:18vh;margin:0 auto;z-index:10000;width:min(460px,calc(100vw - 32px));padding:14px 16px;border-radius:var(--rx-r3);background:var(--rx-surface-0);color:var(--rx-text);border:1px solid var(--rx-line-strong);box-shadow:var(--rx-shadow-2);font:13px/1.45 var(--rx-font);animation:rx-pop-in var(--rx-dur-2) var(--rx-ease) both}
-#rx-opg h3{margin:0 0 6px;font-size:15px;color:var(--rx-text-strong)}
+#rx-opg h3{margin:0 0 6px;font-size:16px;color:var(--rx-text-strong)}
 #rx-opg ul{margin:6px 0;padding-left:18px}
-#rx-opg .rx-hint{font-size:12px;opacity:.75;margin:4px 0}
+#rx-opg .rx-hint{font-size:12px;color:var(--rx-text-muted);margin:4px 0}
 #rx-opg .rx-err{color:var(--rx-neg);font-weight:600;margin:4px 0}
 #rx-opg .rx-ok{color:var(--rx-pos);font-weight:600;margin:4px 0}
 #rx-opg .rx-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}

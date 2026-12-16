@@ -25,7 +25,7 @@ const CSS = `
 #rx-inv{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;background:var(--rx-scrim);animation:rx-fade-in var(--rx-dur-2) var(--rx-ease) both;font:13px var(--rx-font);color:var(--rx-text)}
 #rx-inv *{box-sizing:border-box}
 #rx-inv .rx-panel{width:min(1040px,calc(100vw - 24px));height:min(900px,calc(100vh - 24px));display:flex;flex-direction:column;border-radius:var(--rx-r3);background:var(--rx-surface-1);box-shadow:var(--rx-shadow-2);padding:12px;gap:8px;animation:rx-pop-in var(--rx-dur-3) var(--rx-ease) both}
-#rx-inv h3{margin:0;font-size:17px;display:flex;align-items:center;gap:8px;color:var(--rx-text-strong)}
+#rx-inv h3{margin:0;font-size:16px;display:flex;align-items:center;gap:8px;color:var(--rx-text-strong)}
 #rx-inv .rx-x{margin-left:auto;cursor:pointer;border:0;background:none;color:inherit;font-size:22px;line-height:1}
 #rx-inv .rx-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 #rx-inv input[type=search],#rx-inv select{font:inherit;padding:5px 8px;border-radius:var(--rx-r1);border:1px solid var(--rx-line);background:var(--rx-surface-0);color:inherit;min-width:0}
@@ -42,15 +42,15 @@ const CSS = `
 #rx-inv .rx-card{background:var(--rx-surface-2);border-radius:var(--rx-r2);padding:6px;display:flex;flex-direction:column;gap:2px;position:relative;min-width:0}
 #rx-inv .rx-card.rx-arch{opacity:.5}
 #rx-inv .rx-th{width:100%;aspect-ratio:1;border-radius:var(--rx-r1);background:var(--rx-surface-3);object-fit:cover;display:block}
-#rx-inv .rx-lim{position:absolute;top:8px;left:8px;background:var(--rx-pos);color:var(--rx-on-pos);font-size:10px;font-weight:700;padding:1px 5px;border-radius:3px}
+#rx-inv .rx-lim{position:absolute;top:8px;left:8px;background:var(--rx-pos);color:var(--rx-on-pos);font-size:12px;font-weight:700;padding:1px 5px;border-radius:3px}
 #rx-inv .rx-name{font-weight:700;color:var(--rx-link);text-decoration:none;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word;min-height:2.6em;line-height:1.3}
 #rx-inv .rx-sub{font-size:12px;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #rx-inv .rx-sub.rx-wrap{white-space:normal}
 #rx-inv .rx-price{font-weight:700;font-variant-numeric:tabular-nums}
 #rx-inv .rx-act{display:flex;gap:4px;margin-top:3px;flex-wrap:wrap}
-#rx-inv .rx-mini{cursor:pointer;font:inherit;font-size:11px;padding:2px 7px;border-radius:var(--rx-r1);border:1px solid var(--rx-line);background:transparent;color:inherit}
+#rx-inv .rx-mini{cursor:pointer;font:inherit;font-size:12px;padding:2px 7px;border-radius:var(--rx-r1);border:1px solid var(--rx-line);background:transparent;color:inherit}
 #rx-inv .rx-mini.rx-danger{background:var(--rx-neg);border-color:transparent;color:var(--rx-on-neg);font-weight:700}
-#rx-inv .rx-err{color:var(--rx-neg);font-size:11px}
+#rx-inv .rx-err{color:var(--rx-neg);font-size:12px}
 `;
 
 const R = (n: number) => `R$ ${Math.round(n).toLocaleString()}`;

@@ -21,8 +21,8 @@ const CSS = `
 #rx-more h2{margin:0 0 8px;font-size:16px;font-weight:700;color:var(--rx-text-strong)}
 #rx-more .rx-cells{display:flex;flex-wrap:wrap;gap:8px}
 #rx-more .rx-cell{background:var(--rx-surface-2);border-radius:var(--rx-r2);padding:8px 12px;min-width:150px;max-width:280px;flex:1 1 170px}
-#rx-more .rx-k{font-size:12px;opacity:.65}#rx-more .rx-v{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
-#rx-more .rx-sub{font-size:12px;opacity:.75;margin-top:2px}
+#rx-more .rx-k{font-size:12px;color:var(--rx-text-muted)}#rx-more .rx-v{font-size:16px;font-weight:700;font-variant-numeric:tabular-nums}
+#rx-more .rx-sub{font-size:12px;color:var(--rx-text-muted);margin-top:2px}
 #rx-more .rx-at{color:var(--rx-pos)}#rx-more .rx-above{color:var(--rx-neg)}#rx-more .rx-below{color:var(--rx-warn)}
 #rx-more .rx-row{margin-top:8px}
 #rx-more input{width:110px;font:inherit;padding:3px 6px;border-radius:var(--rx-r1);border:1px solid var(--rx-line-strong);background:var(--rx-surface-0);color:inherit}

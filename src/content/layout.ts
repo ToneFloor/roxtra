@@ -147,7 +147,7 @@ const EDITOR_CSS = `
 #rx-lay .rx-sm:disabled{opacity:.35;cursor:default}
 #rx-lay input[type=text],#rx-lay textarea{font:inherit;width:100%;box-sizing:border-box;padding:5px 7px;border-radius:var(--rx-r1);border:1px solid var(--rx-line);background:var(--rx-surface-0);color:inherit;margin:3px 0}
 #rx-lay .rx-err{color:var(--rx-neg);min-height:1em;font-size:12px}
-#rx-lay .rx-note{font-size:12px;opacity:.75;margin:6px 0}
+#rx-lay .rx-note{font-size:12px;color:var(--rx-text-muted);margin:6px 0}
 #rx-lay .rx-bar{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 #rx-lay label.rx-chk{display:flex;gap:6px;align-items:center;padding:3px 0;cursor:pointer}`;
 

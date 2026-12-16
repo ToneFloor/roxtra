@@ -55,7 +55,7 @@ const CSS = `
 #rx-trades .rx-risk[data-risk="Insane Risk"]{color:var(--rx-neg);background:color-mix(in srgb,var(--rx-neg) 18%,var(--rx-surface-0));border-color:var(--rx-neg);font-weight:700}
 #rx-trades .rx-riskbox{margin-top:6px;padding:6px 8px;border-radius:var(--rx-r2);background:var(--rx-surface-2)}
 #rx-trades .rx-riskbox ul{margin:4px 0 0;padding-left:16px}
-#rx-trades .rx-sub{margin-top:3px;font-size:12px;opacity:.75}
+#rx-trades .rx-sub{margin-top:3px;font-size:12px;color:var(--rx-text-muted)}
 #rx-trades .rx-det{display:block;height:0;overflow:hidden;opacity:0;visibility:hidden;margin-top:0;font-size:12px;line-height:1.5;transition:height var(--rx-dur-2) var(--rx-ease-out),opacity var(--rx-dur-1) var(--rx-ease-out),margin-top var(--rx-dur-2) var(--rx-ease-out),visibility 0s linear var(--rx-dur-2)}
 #rx-trades .rx-t.rx-open .rx-det{height:auto;opacity:1;visibility:visible;margin-top:6px;transition:height var(--rx-dur-2) var(--rx-ease),opacity var(--rx-dur-2) var(--rx-ease),margin-top var(--rx-dur-2) var(--rx-ease),visibility 0s}
 #rx-trades .rx-msg{padding:10px 0;opacity:.75}
@@ -72,7 +72,7 @@ const CSS = `
 #rx-trades .rx-form .rx-wide{grid-column:1/3}
 #rx-trades .rx-confirm{border:2px solid var(--rx-neg);border-radius:var(--rx-r2);padding:10px;margin:6px 0}
 #rx-trades .rx-log{border-top:1px solid var(--rx-line);padding:5px 0;font-size:12px;line-height:1.45}
-#rx-trades .rx-hint{font-size:12px;opacity:.7;margin:4px 0}
+#rx-trades .rx-hint{font-size:12px;color:var(--rx-text-muted);margin:4px 0}
 #rx-trades .rx-filter{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
 #rx-trades .rx-filter input,#rx-trades .rx-filter select{box-sizing:border-box;padding:5px 7px;border-radius:var(--rx-r1);border:1px solid var(--rx-line);background:var(--rx-surface-0);color:inherit;font:inherit}
 #rx-trades .rx-filter input{flex:1 1 100%;min-width:0}
@@ -83,7 +83,7 @@ const CSS = `
 #rx-trades .rx-ritem{display:flex;align-items:center;gap:6px;cursor:pointer;border:1px solid var(--rx-line);border-radius:var(--rx-r2);background:var(--rx-surface-0);color:inherit;font:inherit;font-size:12px;padding:3px 8px 3px 3px;max-width:100%}
 #rx-trades .rx-item{margin:2px 0 2px 10px;font-size:12px;display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center}
 #rx-trades .rx-item a{color:var(--rx-link)}
-#rx-trades .rx-proj{font-weight:700;font-size:11px;padding:1px 7px;border-radius:99px;background:var(--rx-neg);color:var(--rx-on-neg);white-space:nowrap}
+#rx-trades .rx-proj{font-weight:700;font-size:12px;padding:1px 7px;border-radius:99px;background:var(--rx-neg);color:var(--rx-on-neg);white-space:nowrap}
 #rx-trades .rx-ritem img{width:28px;height:28px;border-radius:var(--rx-r1);background:var(--rx-surface-3)}
 #rx-trades .rx-ritem span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:150px}
 `;

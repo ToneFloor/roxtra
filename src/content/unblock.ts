@@ -29,7 +29,7 @@ const CSS = `
 #rx-unblock .rx-st.rx-done{color:var(--rx-pos);opacity:1}
 #rx-unblock .rx-st.rx-failed{color:var(--rx-neg);opacity:1}
 #rx-unblock .rx-msg{padding:8px 0;opacity:.8}
-#rx-unblock .rx-note{font-size:11px;opacity:.65;margin:2px 0 6px}
+#rx-unblock .rx-note{font-size:12px;color:var(--rx-text-muted);margin:2px 0 6px}
 #rx-unblock .rx-confirm{border:2px solid var(--rx-neg);border-radius:var(--rx-r2);padding:10px;margin:6px 0}
 #rx-unblock .rx-confirm ul{margin:6px 0;padding-left:18px;max-height:30vh;overflow:auto}
 `;

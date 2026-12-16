@@ -46,7 +46,7 @@ li:hover .rx-fc-btn,li:focus-within .rx-fc-btn,.rx-fc-btn[aria-expanded="true"]{
 .rx-fc-mark.rx-fc-heart{color:var(--rx-neg)}
 .rx-fc-title{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:inherit;font-size:12px;font-weight:400;line-height:16px;color:var(--rx-text-muted)}
 .rx-fc-tags{display:flex;flex-wrap:wrap;gap:4px;max-width:100%;margin-top:6px}
-.rx-fc-tags .rx-utag{margin:0;font-size:11px;padding:0 8px;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.rx-fc-tags .rx-utag{margin:0;font-size:12px;padding:0 8px;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .rx-fc-tags .rx-utag.rx-fc-more{--tg:#59606b}
 
 #rx-fc-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:4px 0 14px;font:14px/1.3 var(--rx-font);color:var(--rx-text)}

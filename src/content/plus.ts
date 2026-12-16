@@ -16,7 +16,7 @@ import {
 const CSS = `
 #rx-plus{margin:4px 0 10px;padding:6px 10px;border-radius:var(--rx-r3);background:var(--rx-surface-1);color:var(--rx-text);font-size:14px;max-width:420px}
 #rx-plus .rx-plus-main{font-weight:700;color:var(--rx-pos);font-variant-numeric:tabular-nums}
-#rx-plus .rx-plus-sub{font-size:12px;opacity:.7;margin-top:2px}
+#rx-plus .rx-plus-sub{font-size:12px;color:var(--rx-text-muted);margin-top:2px}
 .rx-plus-card{font-size:12px;font-weight:600;color:var(--rx-pos);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 `;
 const R = (n: number) => `R$ ${Math.round(n).toLocaleString("en-US")}`;

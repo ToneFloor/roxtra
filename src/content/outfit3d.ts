@@ -27,7 +27,7 @@ const CSS = `
 #rx-o3d .rx-o3d-stage{opacity:1;transition:opacity var(--rx-dur-2) var(--rx-ease),display var(--rx-dur-2) allow-discrete}
 #rx-o3d .rx-o3d-stage[hidden]{display:none;opacity:0;transition-duration:var(--rx-dur-1);transition-timing-function:var(--rx-ease-out)}
 @starting-style{#rx-o3d .rx-o3d-stage{opacity:0}}
-#rx-o3d .rx-o3d-note{margin-top:8px;font-size:12px;opacity:.75}
+#rx-o3d .rx-o3d-note{margin-top:8px;font-size:12px;color:var(--rx-text-muted)}
 #rx-o3d .rx-o3d-note:empty{display:none}
 #rx-o3d .rx-o3d-load{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;opacity:.7}
 `;
