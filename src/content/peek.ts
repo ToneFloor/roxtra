@@ -178,5 +178,5 @@ function apply(s: Settings) {
   revealBanned = s["friends.revealBanned"] !== false;
   setEnabled(!!s["peek.enabled"]);
 }
-loadSettings().then(apply);
+export const ready = loadSettings().then(apply); // peekGate.ts replays the first hover once this resolves (this file is content/peek-ui.js, imported on that hover)
 watchSettings(apply);

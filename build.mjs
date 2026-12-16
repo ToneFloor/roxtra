@@ -40,13 +40,12 @@ const manifest = (target) => ({
   action: { default_title: "Roxtra", default_popup: "options/popup.html", default_icon: { 16: "icons/16.png", 32: "icons/32.png" } },
   options_ui: { page: "options/options.html", open_in_tab: true },
   // the 3D viewer and the Power Search window are ES modules the content scripts import() on demand (shared/view3dLoader.ts, content/powersearch.ts)
-  web_accessible_resources: [{ resources: ["content/view3d.js", "content/powersearch-ui.js", "content/settings-ui.js", "content/robuxconv-ui.js", "content/outfitrotator-ui.js", "content/creator-ui.js", "content/explorer-ui.js"], matches: [SITE] },
+  web_accessible_resources: [{ resources: ["content/view3d.js", "content/powersearch-ui.js", "content/settings-ui.js", "content/robuxconv-ui.js", "content/outfitrotator-ui.js", "content/creator-ui.js", "content/explorer-ui.js", "content/layout-ui.js", "content/accounts-ui.js", "content/peek-ui.js"], matches: [SITE] },
     { resources: ["options/switcher.html"], matches: ["https://www.roblox.com/*"] }], // the Switch Accounts window, framed on roblox.com only; accounts.html is never web-accessible
   content_scripts: [
-    // always-on: core = global + streamer (start), coreidle = peek + Power Search hook + lazy gate for robuxconv / outfit rotator (idle); see src/content/core*.ts
+    // always-on: core = global + streamer + layout (start), coreidle = peek gate + Power Search hook + lazy gate for robuxconv / outfit rotator (idle); see src/content/core*.ts
     { matches: [SITE], js: ["content/core.js"], css: ["content/theme.css"], run_at: "document_start" },
     { matches: [SITE], js: ["content/coreidle.js"], run_at: "document_idle" },
-    { matches: [SITE], js: ["content/layout.js"], run_at: "document_start" },
     { matches: ["https://www.roblox.com/games/*"], js: ["content/servers.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/games/*"], js: ["content/gameextras.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/games/*", "https://www.roblox.com/catalog/*", "https://www.roblox.com/bundles/*", "https://www.roblox.com/game-pass/*", "https://www.roblox.com/library/*", "https://www.roblox.com/charts*", "https://www.roblox.com/discover*", "https://www.roblox.com/home*"], js: ["content/buyhelpers.js"], run_at: "document_idle" },
@@ -88,7 +87,6 @@ const manifest = (target) => ({
 const entries = {
   "content/core": "src/content/core.ts",
   "content/coreidle": "src/content/coreidle.ts",
-  "content/layout": "src/content/layout.ts",
   "content/profile": "src/content/profile.ts",
   "content/profileextras": "src/content/profileextras.ts",
   "content/usertags": "src/content/usertags.ts",
@@ -157,7 +155,7 @@ for (const target of targets) {
 
   // 3D viewer: a separate ES module (not an iife) because content scripts load it with import(); see shared/view3dLoader.ts
   const ctx3d = await esbuild.context({
-    entryPoints: { "content/view3d": "src/content/view3d.ts", "content/powersearch-ui": "src/content/powersearchUi.ts", "content/settings-ui": "src/content/settingsPanel.ts", "content/robuxconv-ui": "src/content/robuxconv.ts", "content/outfitrotator-ui": "src/content/outfitrotator.ts", "content/creator-ui": "src/content/creatorUi.ts", "content/explorer-ui": "src/content/explorer.ts" }, outdir: out, bundle: true, format: "esm", target: "es2022",
+    entryPoints: { "content/view3d": "src/content/view3d.ts", "content/powersearch-ui": "src/content/powersearchUi.ts", "content/settings-ui": "src/content/settingsPanel.ts", "content/robuxconv-ui": "src/content/robuxconv.ts", "content/outfitrotator-ui": "src/content/outfitrotator.ts", "content/creator-ui": "src/content/creatorUi.ts", "content/explorer-ui": "src/content/explorer.ts", "content/layout-ui": "src/content/layoutEditor.ts", "content/accounts-ui": "src/content/accountsWindow.ts", "content/peek-ui": "src/content/peek.ts" }, outdir: out, bundle: true, format: "esm", target: "es2022",
     minify: !watch, sourcemap: false, legalComments: "none", logLevel: "info",
   });
   if (watch) await ctx3d.watch(); else { await ctx3d.rebuild(); await ctx3d.dispose(); }

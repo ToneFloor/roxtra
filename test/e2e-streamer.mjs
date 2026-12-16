@@ -1,6 +1,7 @@
 // Streamer mode e2e. Phase A: a mocked www.roblox.com page that uses the real class names/ids (logged-in markup is mock only).
 // Phase B: one live logged-out page (community page) for the selectors that exist there. CSS-only feature: no network besides the live page.
 import { chromium } from "playwright";
+import * as esbuild from "esbuild";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -153,7 +154,8 @@ try {
   await page.waitForFunction(() => !document.getElementById("roxtra-streamer"));
 
   // ── A8. No observers / timers in the bundle ──
-  const src = fs.readFileSync(path.join(EXT, "content/core.js"), "utf8"); // streamer is merged with global (build.mjs)
+  // global + streamer alone (core.js also carries the layout apply step, which may wait for a customised region)
+  const src = (await esbuild.build({ stdin: { contents: 'import "./src/content/global"; import "./src/content/streamer";', resolveDir: process.cwd(), loader: "ts" }, bundle: true, write: false, minify: true, format: "iife" })).outputFiles[0].text;
   check("bundle has no MutationObserver, setInterval, setTimeout, fetch or XHR", !/MutationObserver|setInterval|setTimeout|fetch\(|XMLHttpRequest|IntersectionObserver/.test(src));
   check("no page errors (mock)", errs.length === 0, errs.join("|"));
 
