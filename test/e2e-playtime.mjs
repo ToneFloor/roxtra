@@ -177,6 +177,8 @@ try {
   // Roblox lists this game in its 7-day screen time: its number is shown instead of the tracked total, and the source says so
   weekly = { universeWeeklyScreentimes: [{ universeId: 383310974, weeklyMinutes: 95 }] }; chipMode = "user42";
   await sw.evaluate(() => chrome.storage.local.set({ "roxtra.settings": { "playtime.chip": true } }));
+  // Roblox's 7-day answer is kept for the tab (10 min, also across page loads: the sessionStorage mirror), so the answer from the earlier load would be reused: start from an empty tab store
+  await gp.evaluate(() => sessionStorage.clear());
   await gp.goto("https://www.roblox.com/games/920587237", { waitUntil: "domcontentloaded" });
   await gp.waitForSelector("#rx-playtime-chip", { timeout: 25000 });
   check("chip prefers Roblox's 7-day screen time when it has the game", (await gp.textContent("#rx-playtime-chip")).trim() === "Played 1.6 h this week" && (await gp.getAttribute("#rx-playtime-chip", "data-source")) === "roblox" && weeklyN >= 2, `${await gp.textContent("#rx-playtime-chip")} calls=${weeklyN}`);

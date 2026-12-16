@@ -467,9 +467,10 @@ try {
   await quiet();
   const autoNew = gj.slice(seenBefore);
   const onScreen = await b.evaluate(() => [...document.querySelectorAll("#rx-servers .rx-region")].filter((c) => { const r = c.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; }).map((c) => c.dataset.rid));
-  const lastId = await b.evaluate(() => [...document.querySelectorAll("#rx-list .rx-row")].at(-1)?.dataset.id);
+  // the page may scroll or re-flow while answers fill in, so "on screen at the end" is not the same set as "on screen when asked": judge by the far end of the list instead
+  const far = await b.evaluate(() => [...document.querySelectorAll("#rx-list .rx-row")].slice(-6).map((r) => r.dataset.id));
   check("auto: on-screen servers were asked by themselves, at most 12 for the page, then no more", autoNew.length >= 3 && autoNew.length <= 12, `new=${autoNew.length} ids=${autoNew.map((g) => g.body.gameId).join()} onScreen=${onScreen.join()}`);
-  check("auto: lazy - every lookup was for a card that is on screen, and the last card of the list (far below) was not asked", autoNew.every((g) => onScreen.includes(g.body.gameId)) && !autoNew.some((g) => g.body.gameId === lastId), `last=${lastId}`);
+  check("auto: lazy - far fewer lookups than cards, and none for the last six cards of the list (far below the window)", autoNew.length < 12 && far.length === 6 && !autoNew.some((g) => far.includes(g.body.gameId)), `far=${far.join()} asked=${autoNew.map((g) => g.body.gameId).join()}`);
   // a09, a10 and a11 answer without a location; if the run got that far it must have stopped and said so
   check("auto: three answers in a row without a location stop the automatic lookups and say so", !autoNew.some((g) => g.body.gameId === "a11") || /automatic lookups stopped/.test((await b.textContent("#rx-region-bar .rx-rgmsg").catch(() => "")) ?? ""));
   const beforeScroll = gj.length;
