@@ -1,0 +1,41 @@
+// Toolbar quick panel: Streamer mode, the Power Search shortcut, and on/off switches for the features of the Roblox page in
+// the current tab (the settings whose `page` matches its path). Writes go through saveSettings, like the options page.
+import { OPTIONS } from "../shared/settings";
+import { loadSettings, saveSettings } from "../shared/settingsCore";
+import { togglePreset } from "../shared/streamer";
+import { h } from "../shared/dom";
+
+/** Settings `page` values ("/games", "/profile", "/my/avatar") are path segments; a locale prefix (/de/) does not matter. */
+export function pageOptions(url: string) {
+  let path: string;
+  try { const u = new URL(url); if (u.hostname !== "www.roblox.com") return []; path = u.pathname.toLowerCase().replace(/\/+$/, "") + "/"; }
+  catch { return []; }
+  return OPTIONS.filter((o) => o.type === "toggle" && !o.parent && o.page && path.includes(o.page.toLowerCase() + "/"));
+}
+
+async function main() {
+  const [s, [tab]] = await Promise.all([loadSettings(), chrome.tabs.query({ active: true, currentWindow: true })]);
+  const st = document.getElementById("streamer") as HTMLInputElement;
+  st.checked = s["streamer.preset"] !== "off";
+  st.addEventListener("change", async () => {
+    const cur = await loadSettings();
+    const next = togglePreset(cur["streamer.preset"], cur["streamer.last"]);
+    await saveSettings({ "streamer.preset": next, ...(cur["streamer.preset"] !== "off" ? { "streamer.last": cur["streamer.preset"] } : {}) });
+    st.checked = next !== "off";
+  });
+
+  const here = document.getElementById("here")!;
+  const reload = document.getElementById("reload") as HTMLButtonElement;
+  const opts = tab?.url ? pageOptions(tab.url) : [];
+  if (!opts.length) here.append(h("p", { class: "sub" }, tab?.url?.startsWith("https://www.roblox.com/") ? "No page features here. All settings has the rest." : "Open a Roblox page to see its features here."));
+  for (const o of opts) {
+    const id = "o-" + o.id.replace(/\W/g, "-");
+    const i = h("input", { type: "checkbox", role: "switch", "aria-labelledby": id }) as HTMLInputElement;
+    i.checked = s[o.id] === true;
+    i.addEventListener("change", async () => { await saveSettings({ [o.id]: i.checked }); reload.hidden = false; });
+    here.append(h("div", { class: "pr" }, h("span", { id }, o.label), h("label", { class: "sw" }, i, h("i"))));
+  }
+  reload.addEventListener("click", () => { if (tab?.id != null) void chrome.tabs.reload(tab.id); window.close(); });
+  document.getElementById("all")!.addEventListener("click", () => { void chrome.runtime.openOptionsPage(); window.close(); });
+}
+void main();

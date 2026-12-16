@@ -23,7 +23,7 @@ const manifest = (target) => ({
   permissions: ["storage", "webNavigation", "alarms", "notifications", "cookies", "contextMenus", "clipboardWrite"],
   // playtime: presence/users for the 1-minute poll, games/thumbnails for names and icons on the Playtime page
   host_permissions: ["https://presence.roblox.com/*", "https://users.roblox.com/*", "https://games.roblox.com/*", "https://thumbnails.roblox.com/*", "https://api.rolimons.com/*", "https://trades.roblox.com/*", "https://catalog.roblox.com/*", "https://friends.roblox.com/*", "https://devforum.roblox.com/*", "https://www.roblox.com/*"],
-  action: { default_title: "Roxtra settings", default_icon: { 16: "icons/16.png", 32: "icons/32.png" } },
+  action: { default_title: "Roxtra", default_popup: "options/popup.html", default_icon: { 16: "icons/16.png", 32: "icons/32.png" } },
   options_ui: { page: "options/options.html", open_in_tab: true },
   // the 3D viewer and the Power Search window are ES modules the content scripts import() on demand (shared/view3dLoader.ts, content/powersearch.ts)
   web_accessible_resources: [{ resources: ["content/view3d.js", "content/powersearch-ui.js", "content/settings-ui.js", "content/robuxconv-ui.js", "content/outfitrotator-ui.js", "content/creator-ui.js", "content/explorer-ui.js"], matches: [SITE] }],
@@ -106,6 +106,7 @@ const entries = {
   "content/unblock": "src/content/unblock.ts",
   "content/creator": "src/content/creator.ts",
   "options/options": "src/options/options.ts",
+  "options/popup": "src/options/popup.ts",
   "options/playtime": "src/options/playtime.ts",
   "options/activity": "src/options/activity.ts",
   "options/accounts": "src/options/accounts.ts",
@@ -125,6 +126,7 @@ for (const target of targets) {
   fs.writeFileSync(path.join(out, "manifest.json"), JSON.stringify(manifest(target), null, 2));
   for (const s of [16, 32, 48, 128]) fs.writeFileSync(path.join(out, "icons", `${s}.png`), makeIcon(s));
   fs.copyFileSync("src/options/options.html", path.join(out, "options/options.html"));
+  fs.copyFileSync("src/options/popup.html", path.join(out, "options/popup.html"));
   fs.copyFileSync("src/options/options.css", path.join(out, "options/options.css"));
   fs.copyFileSync("src/options/playtime.html", path.join(out, "options/playtime.html"));
   fs.copyFileSync("src/options/activity.html", path.join(out, "options/activity.html"));
