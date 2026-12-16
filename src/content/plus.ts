@@ -42,7 +42,7 @@ async function itemPage(item: { id: number; type: "Asset" | "Bundle" }, setting:
 
   let detected: Detected | null = null;
   if (setting === "auto" && plus === true && !resale) {
-    const d = await rbx<Details>(`https://catalog.roblox.com/v1/catalog/items/${item.id}/details?itemType=${item.type}`, { ttl: 300_000, retry429: false }).catch(() => null);
+    const d = await rbx<Details>(`https://catalog.roblox.com/v1/catalog/items/${item.id}/details?itemType=${item.type}`, { ttl: 300_000, retry429: false, mirror: false } /* a sale can start or end between two page loads: never from an earlier page */).catch(() => null);
     detected = detectPlusDiscount(d, price);
   }
   const tier = resolveTier({ setting, hasPlus: plus, showFor, detected });
