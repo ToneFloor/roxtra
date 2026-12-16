@@ -22,7 +22,7 @@ function release() {
 }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-type Opts = { method?: "GET" | "POST" | "PATCH"; body?: unknown; ttl?: number; /** false = fail fast on 429 (for tight rate limits) */ retry429?: boolean; /** true = never answer from the cache and never store the answer (a check that must see the live state) */ fresh?: boolean };
+type Opts = { method?: "GET" | "POST" | "PATCH" | "DELETE"; body?: unknown; ttl?: number; /** false = fail fast on 429 (for tight rate limits) */ retry429?: boolean; /** true = never answer from the cache and never store the answer (a check that must see the live state) */ fresh?: boolean };
 
 export class ApiError extends Error {
   constructor(public status: number, msg: string, public retryAfter = 0, public body?: unknown) { super(msg); }
@@ -45,6 +45,7 @@ async function doFetch(url: string, o: Opts): Promise<unknown> {
       res = await fetch(url, {
         method: o.method ?? "GET", credentials: "include", headers,
         body: o.body !== undefined ? JSON.stringify(o.body) : undefined,
+        signal: AbortSignal.timeout(15_000), // a hung request must not hold one of the 4 slots forever
       });
     } finally {
       release();
@@ -66,19 +67,28 @@ async function doFetch(url: string, o: Opts): Promise<unknown> {
       continue;
     }
     if (!res.ok) throw new ApiError(res.status, `${res.status} ${url}`, 0, await res.json().catch(() => undefined));
-    return res.json();
+    return unsafe ? res.json().catch(() => ({})) : res.json(); // writes may answer with an empty body
   }
   throw new ApiError(0, `gave up: ${url}`);
 }
 
+const CACHE_MAX = 500;
 export function rbx<T>(url: string, o: Opts = {}): Promise<T> {
   const key = (o.method ?? "GET") + " " + url + (o.body ? JSON.stringify(o.body) : "");
   const hit = o.fresh ? undefined : cache.get(key);
   if (hit && hit.exp > Date.now()) return Promise.resolve(hit.val as T);
+  if (hit) cache.delete(key); // expired
   const pending = o.fresh ? undefined : inflight.get(key);
   if (pending) return pending as Promise<T>;
   const p = doFetch(url, o)
-    .then((v) => { if (!o.fresh) cache.set(key, { exp: Date.now() + (o.ttl ?? 120_000), val: v }); return v as T; })
+    .then((v) => {
+      const ttl = o.ttl ?? 120_000;
+      if (!o.fresh && ttl > 0) { // ttl 0 = never reused, so never stored
+        cache.set(key, { exp: Date.now() + ttl, val: v });
+        if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value!); // oldest first (Map keeps insertion order)
+      }
+      return v as T;
+    })
     .finally(() => { if (inflight.get(key) === p) inflight.delete(key); });
   if (!o.fresh) inflight.set(key, p);
   return p;

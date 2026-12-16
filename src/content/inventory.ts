@@ -83,14 +83,8 @@ async function saveArchive(uid: number, list: number[]) {
 
 /** STATE-CHANGING (DELETE). Only called from the per-item confirm button, and only when the setting is on. */
 async function unfavorite(uid: number, assetId: number): Promise<void> {
-  let token = "";
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const res = await fetch(unfavoriteUrl(uid, assetId), { method: "DELETE", credentials: "include", headers: token ? { "x-csrf-token": token } : {} });
-    if (res.status === 403 && !token && res.headers.get("x-csrf-token")) { token = res.headers.get("x-csrf-token")!; continue; }
-    if (res.ok || res.status === 409) return; // 409 = already not a favorite
-    throw new ApiError(res.status, `unfavorite ${res.status}`, Number(res.headers.get("retry-after")) || 0);
-  }
-  throw new ApiError(403, "unfavorite: csrf");
+  try { await rbx<unknown>(unfavoriteUrl(uid, assetId), { method: "DELETE", ttl: 0, retry429: false }); }
+  catch (e) { if (!(e instanceof ApiError && e.status === 409)) throw e; } // 409 = already not a favorite
 }
 
 type Env = { uid: number; mode: Mode; title: string; archiveOn: boolean; unfavOn: boolean };

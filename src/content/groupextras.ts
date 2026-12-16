@@ -355,18 +355,8 @@ function groupPage(gid: number, s: Settings, rogold: boolean) {
 }
 
 // ── Bulk leave (STATE-CHANGING, default off) ──────────────────────────────────
-let csrf = "";
 /** DELETE /v1/groups/{id}/users/{me}. Throws ApiError (with retryAfter on 429) so the sequential runner can back off. */
-async function leaveGroup(gid: number, uid: number): Promise<void> {
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const res = await fetch(`${GROUPS_API}/groups/${gid}/users/${uid}`, { method: "DELETE", credentials: "include", headers: csrf ? { "x-csrf-token": csrf } : {} });
-    if (res.status === 403 && res.headers.get("x-csrf-token")) { csrf = res.headers.get("x-csrf-token")!; continue; }
-    if (res.ok) return;
-    const ra = Number(res.headers.get("retry-after"));
-    throw new ApiError(res.status, `leave ${gid}: ${res.status}`, ra > 0 ? ra : 0);
-  }
-  throw new ApiError(403, `leave ${gid}: csrf`);
-}
+const leaveGroup = (gid: number, uid: number) => rbx<unknown>(`${GROUPS_API}/groups/${gid}/users/${uid}`, { method: "DELETE", ttl: 0, retry429: false }).then(() => undefined);
 
 function listPage() {
   injectStyle("roxtra-groupextras", CSS);
