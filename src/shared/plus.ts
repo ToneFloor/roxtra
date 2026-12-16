@@ -123,6 +123,10 @@ export function resolveTier(o: { setting: TierSetting; hasPlus: boolean | null; 
   return { pct: ASSUMED_PCT, assumed: true, source: "assumed", member, label: ASSUMED_LABEL };
 }
 
+/** Does the answer depend on whether the viewer has Plus? Not when a manual tier (10 or 20) is set and "always" is chosen: the line then shows for everyone
+ *  at that tier, so the subscription lookup (which can be a live request) is not worth waiting for. */
+export const needsPlusLookup = (setting: TierSetting, showFor: ShowFor): boolean => !(showFor === "always" && (setting === "10" || setting === "20"));
+
 export type Quote = { plus: number; save: number; pct: number; /** Roblox already shows this price discounted. */ applied: boolean };
 
 /** With-Plus price and savings for one displayed price, or null when Plus does not apply. */

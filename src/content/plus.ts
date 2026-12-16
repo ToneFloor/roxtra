@@ -10,7 +10,7 @@ import { rbx } from "../shared/api";
 import { hasPlus } from "../shared/session";
 import { parseItemPath, parsePrice, type Details } from "../shared/itemextras";
 import {
-  detectPlusDiscount, looksResale, plusQuote, resolveTier,
+  detectPlusDiscount, looksResale, needsPlusLookup, plusQuote, resolveTier,
   type Detected, type Quote, type ShowFor, type Tier, type TierSetting,
 } from "../shared/plus";
 
@@ -116,7 +116,8 @@ function grid(tier: Tier): void {
   const setting = (["auto", "off", "10", "20"].includes(String(s["plus.tier"])) ? String(s["plus.tier"]) : "auto") as TierSetting;
   const showFor: ShowFor = s["plus.showFor"] === "always" ? "always" : "member";
   if (setting === "off") return;
-  const plus = await hasPlus();
+  // A fixed tier with "always" does not depend on Plus: no wait. (With no user-data meta, hasPlus() asks Roblox who is signed in, which can be slow or throttled.)
+  const plus = needsPlusLookup(setting, showFor) ? await hasPlus() : null;
   if (plus !== true && showFor !== "always") return; // no Plus: nothing to show, nothing else is fetched or watched
   injectStyle("rx-plus-css", CSS);
 

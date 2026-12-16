@@ -95,4 +95,13 @@ assert.deepEqual(m.plusQuote({ price: 1000000, tier: T({ setting: "20", hasPlus:
 const t20 = T({ setting: "auto", hasPlus: true, detected: { pct: 20, original: 100, alreadyApplied: true } });
 assert.deepEqual(m.plusQuote({ price: 80, tier: t20, detected: { pct: 20, original: 100, alreadyApplied: true } }), { plus: 80, save: 20, pct: 20, applied: true });
 assert.deepEqual(m.plusQuote({ price: 80, tier: t10, detected: { pct: 20, original: 100, alreadyApplied: true } }), { plus: 80, save: 20, pct: 20, applied: true }); // manual tier does not re-discount either
+// ── no subscription lookup when it cannot change the answer ── Fails if "always + a fixed tier" waits for hasPlus() again (the e2e line showed nothing within 6 s when that lookup was slow),
+// or if the lookup is skipped where the answer does depend on Plus (member-only, or auto).
+for (const setting of ["10", "20"]) {
+  assert.equal(m.needsPlusLookup(setting, "always"), false);
+  const [a, b, c] = [true, false, null].map((hasPlus) => m.resolveTier({ setting, hasPlus, showFor: "always" }));
+  for (const t of [b, c]) assert.deepEqual({ ...t, member: 0 }, { ...a, member: 0 }, "the tier does not depend on Plus here");
+  assert.equal(m.needsPlusLookup(setting, "member"), true);
+}
+assert.equal(m.needsPlusLookup("auto", "always"), true); assert.equal(m.needsPlusLookup("auto", "member"), true);
 console.log("plus unit tests: PASS");
