@@ -14,12 +14,22 @@ const results = []; const check = (n, ok, x = "") => { results.push(ok); console
 const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token", "access-control-allow-methods": "GET,POST,OPTIONS", "access-control-expose-headers": "x-csrf-token", "content-type": "application/json" };
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
 const setSettings = (patch) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, patch);
-const errs = [];
+const errs = [], ignored = [];
+// An error counts when it comes from ROXTRA (extension url in the stack) or from a synthetic page (no Roblox scripts there, so it can only be ours).
+// A stackless error on a LIVE Roblox page is Roblox's own (it rejects promises with undefined); it is printed, not counted.
+const noteErr = (pg, e) => {
+  const stack = String(e.stack || ""), url = pg.url();
+  if (/rbxcdn\.com/.test(stack)) return;
+  const rec = `${e.name || "Error"}: ${e.message === undefined ? "(no message)" : e.message} @ ${url}${stack ? "\n" + stack.split("\n").slice(0, 4).join("\n") : " (no stack)"}`;
+  const ours = /chrome-extension:\/\//.test(stack) || /\/Synthetic$|\/my\/avatar$/.test(url);
+  (ours ? errs : ignored).push(rec);
+  console.log(`   page error (${ours ? "COUNTED" : "ignored: live Roblox page, not ROXTRA"}): ${rec}`);
+};
 const n = (s) => Number(s.replace(/,/g, ""));
 const floor = (p, pct) => Math.floor(p * (100 - pct) / 100); // independent of src/shared/plus.ts
 try {
   const page = await ctx.newPage();
-  page.on("pageerror", e => { if (!/rbxcdn\.com/.test(e.stack || "")) errs.push(e.message); });
+  page.on("pageerror", e => noteErr(page, e));
 
   // ── Phase A: live, logged out ───────────────────────────────────────────────
   await setSettings({ "plus.showFor": "always", "plus.tier": "auto" });
@@ -93,7 +103,7 @@ try {
   let flag = true; let discount = null; let detailsPrice = 17000;
   const json = (route, body, status = 200) => route.fulfill({ status, headers: cors, body: JSON.stringify(body) });
   const mp = await ctx.newPage();
-  mp.on("pageerror", e => { if (!/rbxcdn\.com/.test(e.stack || "")) errs.push(e.message); });
+  mp.on("pageerror", e => noteErr(mp, e));
   await mp.addInitScript(() => {
     const add = () => { if (!document.head) return false; const m = document.createElement("meta"); m.name = "user-data"; m.setAttribute("data-userid", "10"); document.head.append(m); return true; };
     if (!add()) { const o = new MutationObserver(() => { if (add()) o.disconnect(); }); o.observe(document, { childList: true, subtree: true }); }
@@ -161,7 +171,7 @@ try {
 
   // no stray extra lines
   check("exactly one Plus line per priced card (no duplicates)", (await mp.$$eval(".item-card-container", (cs) => cs.every((c) => c.querySelectorAll(".rx-plus-card").length <= 1))));
-  check("no page errors", errs.length === 0, errs.join("|"));
+  check("no page errors", errs.length === 0, errs.join(" | ") + (ignored.length ? `  (${ignored.length} ignored from live Roblox pages)` : ""));
 } catch (e) { console.log("FAIL exception:", e.message); results.push(false); try { const pg = ctx.pages().at(-1); console.log("   url:", pg.url(), "title:", await pg.title()); await pg.screenshot({ path: path.join(OUT, "plus-failure.png") }); } catch {} }
 finally { await ctx.close(); }
 console.log(results.every(Boolean) ? "\nALL PASS" : "\nSOME FAILED"); process.exit(results.every(Boolean) ? 0 : 1);
