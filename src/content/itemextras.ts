@@ -1,24 +1,31 @@
 // Adapted from RoValra (GPL-3.0) content/features/catalog/{pricefloor,ownedSince,lastEquipped,recentlyViewed}.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
-// "More details" strip on item pages (/catalog/:id, /bundles/:id), mounted under Roxtra's market panel.
-// Read-only: only GETs (plus the CSRF-handshaked catalog details POST that Roblox itself uses for lookups).
-// Lazy: nothing is requested until the strip scrolls into view; the owned-since scan runs only on a click.
+// Everything ROXTRA adds to the item pages (/catalog/:id, /bundles/:id) and the catalog list (/catalog), one bundle:
+//   item page   ONE ROXTRA block under the price (shared/itemblock.ts): Details (fee, price floor, sale timer, price you own it at,
+//               RAP after a purchase, friends who own it, other games that sell it, bundles, owned since), Avatar (Wear / Take off),
+//               File (Download, Content, Explorer, Versions), Watch (content/watch.ts), History (recently viewed).
+//               Plus Updated / Sales rows inside Roblox's own info list.
+//   catalog     Owned tick, "12 left" and "Hide owned" on the cards (shared/itemcards.ts).
+// Read-only except Wear / Take off, which only sends after you press the button on its confirm card (shared/itemwear.ts).
+// Lazy: nothing is requested until the block scrolls into view; the owned-since scan runs only on a click.
 // Recently viewed is stored on this machine only (chrome.storage.local), capped at 30.
-import { itemPanelAnchor } from "../shared/itemanchor";
 import { loadSettings, type Settings } from "../shared/settingsCore";
-import { h, injectStyle, waitFor } from "../shared/dom";
+import { h, injectStyle, waitFor, watchList } from "../shared/dom";
 import { icon } from "../shared/icons";
 import { deferToRoGold } from "../shared/coexist";
-import { ApiError, rbx, thumb } from "../shared/api";
+import { ApiError, getFriends, getResaleData, rbx, thumb } from "../shared/api";
 import { viewerId } from "../shared/session";
+import { blockRow, injectBlockStyle, removeRow, BLOCK_ID } from "../shared/itemblock";
+import { FILE_CSS, dateText, filesRow, fullDate } from "../shared/itemfile";
+import { catalogCards } from "../shared/itemcards";
+import { wearControl } from "../shared/itemwear";
 import {
-  afterFee, agoText, currentPrice, findInInventory, floorStatus, listedPrice, mergeOwned, normalizeBundles,
-  parseItemPath, parsePrice, priceChange, priceFloorQuery, pushRecent, removeRecent, sanitizeRecent,
-  type BundleRef, type Details, type InvItem, type ItemType, type OwnedInfo, type Recent,
+  afterFee, agoText, assetFacts, currentPrice, findInInventory, floorStatus, friendsOwnSub, friendsOwnText, itemKey, listedPrice, mergeOwned,
+  normalizeBundles, ownedPrice, parseGames, parseItemPath, parsePrice, pickFriends, priceChange, priceFloorQuery, pushRecent, rapAfter,
+  readFriendsCache, removeRecent, saleTimer, sanitizeRecent, soldInUniverses, wasUpdated, writeFriendsCache, isLimitedItem,
+  type BundleRef, type Details, type FriendOwners, type InvItem, type ItemType, type OwnedInfo, type Recent,
 } from "../shared/itemextras";
 
 const CSS = `
-#rx-more{margin:16px 0;padding:12px 16px;border-radius:var(--rx-r3);background:var(--rx-surface-1);color:var(--rx-text);font-size:13px}
-#rx-more h2{margin:0 0 8px;font-size:16px;font-weight:700;color:var(--rx-text-strong)}
 #rx-more .rx-cells{display:flex;flex-wrap:wrap;gap:8px}
 #rx-more .rx-cell{background:var(--rx-surface-2);border-radius:var(--rx-r2);padding:8px 12px;min-width:150px;max-width:280px;flex:1 1 170px}
 #rx-more .rx-k{font-size:12px;color:var(--rx-text-muted)}#rx-more .rx-v{font-size:16px;font-weight:700;font-variant-numeric:tabular-nums}
@@ -27,7 +34,9 @@ const CSS = `
 #rx-more .rx-row{margin-top:8px}
 #rx-more input{width:110px;font:inherit;padding:3px 6px;border-radius:var(--rx-r1);border:1px solid var(--rx-line-strong);background:var(--rx-surface-0);color:inherit}
 #rx-more .rx-btn{cursor:pointer;font:600 12px var(--rx-font);color:inherit;background:var(--rx-surface-0);border:1px solid var(--rx-line-strong);border-radius:var(--rx-r2);padding:4px 10px}
-#rx-more .rx-bund a{display:inline-block;margin:2px 8px 2px 0;padding:2px 9px;border-radius:99px;background:var(--rx-surface-2);color:var(--rx-link);text-decoration:none;font-weight:600}
+#rx-more .rx-bund,#rx-more .rx-sold{display:flex;flex-wrap:wrap;gap:2px 0;align-items:center}
+#rx-more .rx-bund .rx-k,#rx-more .rx-sold .rx-k{margin-right:8px}
+#rx-more .rx-bund a,#rx-more .rx-sold a{display:inline-block;margin:2px 8px 2px 0;padding:2px 9px;border-radius:99px;background:var(--rx-surface-2);color:var(--rx-link);text-decoration:none;font-weight:600}
 #rx-more details{margin-top:8px}#rx-more summary{cursor:pointer;font-weight:700}
 #rx-more .rx-list{margin-top:6px;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px}
 #rx-more .rx-rec{display:flex;gap:8px;align-items:center;background:var(--rx-surface-2);border-radius:var(--rx-r2);padding:5px 8px}
@@ -35,7 +44,6 @@ const CSS = `
 #rx-more .rx-rec a{color:var(--rx-link);font-weight:600;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
 #rx-more .rx-rec .rx-meta{min-width:0;flex:1;font-size:12px}
 #rx-more .rx-x{cursor:pointer;border:0;background:none;color:inherit;opacity:.6;font-size:16px}
-#rx-more.rx-solo{margin:12px 0}
 `;
 
 const R = (n: number) => `R$ ${Math.round(n).toLocaleString()}`;
@@ -207,14 +215,87 @@ function ownedCell(d: Details, id: number, type: ItemType, showLastEquipped: boo
   return h("div", { class: "rx-cell" }, h("div", { class: "rx-k" }, "You own this"), h("div", null, btn), out);
 }
 
-async function fill(strip: HTMLElement, cells: HTMLElement, id: number, type: ItemType, uid: number | null, s: Settings, rg: boolean) {
+// ── new cells ────────────────────────────────────────────────────────────────
+const FRIENDS_KEY = "rx.itm.friends";
+const OWNER_BATCH = 8;
+
+/** Which of your friends own this item: their inventories are asked one by one (Roblox has no batch for it), at most FRIEND_CHECK_CAP
+ *  of them, 8 at a time, and the answer is kept for this tab for 10 minutes. A rate limit (429) stops the asking and is not cached. */
+async function friendsOwn(uid: number, id: number, type: ItemType): Promise<FriendOwners | null> {
+  const key = itemKey({ id, type });
+  let raw: string | null = null;
+  try { raw = sessionStorage.getItem(FRIENDS_KEY); } catch { /* storage blocked */ }
+  const hit = readFriendsCache(raw, uid, key, Date.now());
+  if (hit) return hit;
+  const all = (await getFriends(uid).catch(() => null))?.data ?? [];
+  if (!all.length) return null;
+  const list = pickFriends(all);
+  const owners: FriendOwners["owners"] = [];
+  let checked = 0, limited = false;
+  for (let i = 0; i < list.length && !limited; i += OWNER_BATCH) {
+    await Promise.all(list.slice(i, i + OWNER_BATCH).map(async (f) => {
+      try {
+        const v = await rbx<unknown>(`https://inventory.roblox.com/v1/users/${f.id}/items/${type}/${id}/is-owned`, { ttl: 600_000, retry429: false });
+        if (typeof v !== "boolean") return;
+        checked++;
+        if (v) owners.push({ id: f.id, name: f.displayName || f.name });
+      } catch (e) { if (e instanceof ApiError && e.status === 429) limited = true; /* 403 etc.: a hidden inventory, not counted */ }
+    }));
+  }
+  const order = new Map(list.map((f, i) => [f.id, i]));
+  owners.sort((x, y) => (order.get(x.id) ?? 0) - (order.get(y.id) ?? 0)); // the friends list order, not whichever answer came first
+  const res: FriendOwners = { owners, checked, total: all.length };
+  if (!limited) { try { sessionStorage.setItem(FRIENDS_KEY, writeFriendsCache(raw, uid, key, res, Date.now())); } catch { /* storage full or blocked */ } }
+  return res;
+}
+
+/** Games that sell this item. The catalog details usually say; else the marketplace-items record of the collectible does. */
+async function soldIn(d: Details): Promise<{ id: number; name: string; placeId: number }[]> {
+  let ids = soldInUniverses(d);
+  if (!ids.length && d.collectibleItemId) {
+    const r = await rbx<unknown>("https://apis.roblox.com/marketplace-items/v1/items/details", { method: "POST", body: { itemIds: [d.collectibleItemId] }, ttl: 600_000, retry429: false }).catch(() => null);
+    const first = Array.isArray(r) ? r[0] : (r as { data?: unknown[] } | null)?.data?.[0];
+    ids = soldInUniverses(first as Parameters<typeof soldInUniverses>[0]);
+  }
+  if (!ids.length) return [];
+  const g = await rbx<unknown>(`https://games.roblox.com/v1/games?universeIds=${ids.join(",")}`, { ttl: 600_000, retry429: false }).catch(() => null);
+  return parseGames(g, ids);
+}
+
+function timerCell(t: NonNullable<ReturnType<typeof saleTimer>>): HTMLElement {
+  const c = cell("Leaves sale in", t.text, new Date(t.at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }));
+  c.title = "Roblox hides the end of a limited-time sale; this is its exact time";
+  return c;
+}
+
+async function rapCell(d: Details, id: number): Promise<HTMLElement | null> {
+  if (!isLimitedItem(d)) return null;
+  const price = d.lowestResalePrice;
+  if (typeof price !== "number" || price <= 0) return null;
+  const resale = await getResaleData(id).catch(() => null);
+  const rap = resale?.recentAveragePrice ?? 0;
+  const after = rapAfter(rap, price);
+  if (after === null) return null;
+  const c = cell("RAP if you buy at the lowest resale", `${R(after)} (about)`, `Now ${R(rap)}; lowest resale ${R(price)}. An estimate: Roblox does not publish how RAP moves.`);
+  c.title = "Estimate: assumes RAP moves a tenth of the way towards each sale price";
+  return c;
+}
+
+// ── details row ──────────────────────────────────────────────────────────────
+async function fill(row: HTMLElement, cells: HTMLElement, strip: HTMLElement, id: number, type: ItemType, uid: number | null, s: Settings, rg: boolean) {
   const d = await getDetails(id, type).catch(() => null);
   if (!d) return;
   if (s["items.recent"]) void recorded.then(() => updateRecentPrice(uid, id, type, currentPrice(d))).catch(() => {});
+  if (s["items.saleTimer"]) { const t = saleTimer(d); if (t) cells.append(timerCell(t)); }
+  if (uid && d.owned && s["items.ownedPrice"]) {
+    const p = ownedPrice(d);
+    if (p !== null) cells.append(cell("Price (you own this)", p === 0 ? "Free" : R(p), "Roblox hides the price on items you own"));
+  }
   if (s["items.fee"] && !rg) cells.append(...feeCells(d));
   if (uid && d.owned && s["items.owned"]) cells.append(ownedCell(d, id, type, !rg));
 
   const tasks: Promise<void>[] = [];
+  if (s["items.rapAfter"] && !rg && type === "Asset") tasks.push(rapCell(d, id).then((c) => { if (c) cells.append(c); }).catch(() => {}));
   if (s["items.priceFloor"] && !rg && uid) {
     tasks.push((async () => {
       const q = priceFloorQuery(d, type === "Bundle");
@@ -227,16 +308,40 @@ async function fill(strip: HTMLElement, cells: HTMLElement, id: number, type: It
       cells.prepend(cell("Price floor", R(f.priceFloor), line || "lowest price Roblox lets creators set", st ? `rx-${st.status}` : ""));
     })());
   }
+  if (s["items.friendsOwn"] && uid) {
+    tasks.push(friendsOwn(uid, id, type).then((f) => {
+      const t = f ? friendsOwnText(f.owners.length) : null;
+      if (f && t) cells.append(cell("Friends", t, friendsOwnSub(f)));
+    }).catch(() => {}));
+  }
+  if (s["items.soldIn"] && !rg) {
+    tasks.push(soldIn(d).then((games) => {
+      if (!games.length) return;
+      strip.append(h("div", { class: "rx-row rx-sold" }, h("div", { class: "rx-k" }, "Also sold in these games"),
+        games.map((g) => h("a", { href: `/games/${g.placeId}/${slug(g.name)}`, title: g.name }, g.name))));
+    }).catch(() => {}));
+  }
   if (s["items.bundles"] && !rg && type === "Asset") {
     tasks.push((async () => {
       const b: BundleRef[] = normalizeBundles(await getBundlesOf(id).catch(() => null));
       if (!b.length) return;
-      strip.insertBefore(h("div", { class: "rx-row rx-bund" }, h("div", { class: "rx-k" }, `Comes in ${b.length} bundle${b.length === 1 ? "" : "s"}`),
-        b.map((x) => h("a", { href: `/bundles/${x.id}/${slug(x.name)}`, title: `${x.count} items${x.price !== null ? ` · ${R(x.price)}` : ""}` }, `${x.name}${x.price !== null ? ` · ${R(x.price)}` : ""}`))), strip.querySelector("details"));
+      strip.append(h("div", { class: "rx-row rx-bund" }, h("div", { class: "rx-k" }, `Comes in ${b.length} bundle${b.length === 1 ? "" : "s"}`),
+        b.map((x) => h("a", { href: `/bundles/${x.id}/${slug(x.name)}`, title: `${x.count} items${x.price !== null ? ` · ${R(x.price)}` : ""}` }, `${x.name}${x.price !== null ? ` · ${R(x.price)}` : ""}`))));
     })());
+  }
+  // Wear / Take off: only on assets you own, in its own row
+  if (s["items.wear"] && uid && d.owned && type === "Asset" && d.assetType) {
+    tasks.push((async () => {
+      const name = (d.name ?? document.querySelector(".item-details-name-row h1")?.textContent ?? "").trim() || `Item ${id}`;
+      const ctl = await wearControl({ id, name, assetTypeId: d.assetType! });
+      if (!ctl) return;
+      const body = await blockRow("wear", "Avatar", 20);
+      body?.replaceChildren(ctl);
+    })().catch(() => {}));
   }
   await Promise.all(tasks);
   if (!cells.childElementCount) cells.remove();
+  if (!row.querySelector(".rx-cells, .rx-row")) removeRow("details");
 }
 
 async function mountItem(route: { id: number; type: ItemType }, s: Settings) {
@@ -245,27 +350,87 @@ async function mountItem(route: { id: number; type: ItemType }, s: Settings) {
   const uid = await viewerId();
   if (s["items.recent"]) { recorded = recordView(uid, id, type).catch(() => {}); }
 
+  injectBlockStyle();
+  injectStyle("roxtra-itemextras", CSS + FILE_CSS);
+  // One row per job, all inside the same ROXTRA block (it sits under Roblox's price chart; the market chart goes below it).
+  const body = await blockRow("details", "Details", 10);
+  if (!body) return;
   const cells = h("div", { class: "rx-cells" });
-  const strip = h("section", { id: "rx-more" }, h("h2", null, "More details"), cells);
-  if (s["items.recent"] && uid) strip.append(recentSection(uid)); // logged out: no history is kept, so no section
-  injectStyle("roxtra-itemextras", CSS);
-
-  // Roblox hydrates late; #asset-resale-data-container exists once it has. Roxtra's market panel (item.ts) inserts itself
-  // right after that container, so mounting after #rx-market (or the container) keeps the order: resale, market, more details.
-  const container = await waitFor<HTMLElement>("#asset-resale-data-container", 15000);
-  // Roblox draws the reseller list (and ROXTRA its market panel) a moment after the container exists; wait briefly so the
-  // strip lands right after the market panel, not below the resellers.
-  const market = document.getElementById("rx-market") ?? (await waitFor<HTMLElement>("#rx-market", 4000));
-  const spot = market ? { el: market as Element, where: "afterend" as const } : container ? itemPanelAnchor() : null;
-  if (spot) spot.el.insertAdjacentElement(spot.where, strip);
-  else ((await waitFor<HTMLElement>("#item-details-container, #item-container", 4000)) ?? document.body).append(strip);
+  const strip = h("div", { class: "rx-strip" }, cells);
+  body.append(strip);
+  if (s["items.recent"] && uid) { const hist = await blockRow("history", "History", 50); hist?.append(recentSection(uid)); } // logged out: no history is kept, so no row
 
   const io = new IntersectionObserver((es) => {
     if (!es.some((e) => e.isIntersecting)) return;
     io.disconnect();
-    void fill(strip, cells, id, type, uid, s, rg).catch(() => {});
+    void fill(body.parentElement!, cells, strip, id, type, uid, s, rg).catch(() => {});
   }, { rootMargin: "300px" });
-  io.observe(strip);
+  io.observe(body);
+}
+
+// ── Updated / Sales rows (inside Roblox's own info list) and the File row ────
+type Econ = ReturnType<typeof assetFacts> & { creatorId: number; creatorType: string };
+const ROWS = "#item-details .item-info-row-container";
+const posInt = (v: unknown) => { const n = Number(v); return Number.isSafeInteger(n) && n > 0 ? n : 0; };
+
+/** A native-looking info row (same classes as Roblox's own "Created" row). */
+function infoRow(label: string, content: Node | string, key: string): HTMLElement {
+  return h("div", { class: "clearfix item-info-row-container", "data-rx-row": key },
+    h("div", { class: "font-header-1 text-subheader text-label text-overflow row-label" }, label),
+    typeof content === "string" ? h("span", { class: "font-body text" }, content) : h("div", { class: "row-content" }, content));
+}
+
+/** Insert our rows after Roblox's Created row (or before Description), and put them back if Roblox redraws the section for a while. */
+function placeRows(rows: HTMLElement[]) {
+  const put = () => {
+    const all = [...document.querySelectorAll<HTMLElement>(ROWS)].filter((r) => !r.dataset.rxRow);
+    if (!all.length) return;
+    const created = all.find((r) => /^\s*Created\s*$/i.test(r.querySelector(".row-label")?.textContent ?? ""));
+    const desc = all.find((r) => r.classList.contains("toggle-target"));
+    let after: Element | null = created ?? (desc ? desc.previousElementSibling : all[all.length - 1]);
+    for (const row of rows) { if (after && after.nextElementSibling !== row) after.after(row); after = row; }
+  };
+  put();
+  const sec = document.querySelector("#item-details");
+  if (!sec) return;
+  const mo = watchList(sec, () => { if (rows.some((r) => !r.isConnected)) put(); }, 100);
+  setTimeout(() => mo.disconnect(), 20000);
+}
+
+async function itemFacts(s: Settings, id: number, type: ItemType): Promise<void> {
+  const wantRows = s["item.updatedSales"] === true && type === "Asset";
+  const wantFiles = s["item.assetTools"] === true && type === "Asset";
+  if (!wantRows && !wantFiles) return;
+  const first = await waitFor(ROWS, 25000);
+  if (!first) return;
+  injectStyle("roxtra-itemextras", CSS + FILE_CSS);
+  const econ = await rbx<Record<string, unknown>>(`https://economy.roblox.com/v2/assets/${id}/details`, { ttl: 300_000, retry429: false })
+    .then((j): Econ => { const c = (j?.Creator ?? {}) as Record<string, unknown>; return { ...assetFacts(j), creatorId: posInt(c.CreatorTargetId ?? c.Id), creatorType: String(c.CreatorType ?? "") }; })
+    .catch(() => null);
+  if (wantRows && econ) {
+    const rows: HTMLElement[] = [];
+    const created = [...document.querySelectorAll<HTMLElement>(ROWS)].find((r) => /^\s*Created\s*$/i.test(r.querySelector(".row-label")?.textContent ?? ""));
+    const cv = created?.querySelector<HTMLElement>(".row-label + *");
+    if (cv && econ.created && !cv.title) cv.title = fullDate(econ.created); // exact time on hover; the text stays Roblox's
+    if (wasUpdated(econ.created, econ.updated)) { const r = infoRow("Updated", dateText(econ.updated!), "updated"); (r.lastElementChild as HTMLElement).title = fullDate(econ.updated!); rows.push(r); }
+    if (econ.sales) rows.push(infoRow("Sales", econ.sales.toLocaleString(), "sales"));
+    if (rows.length) placeRows(rows);
+  }
+  if (wantFiles && econ?.typeId) {
+    const name = (document.querySelector(".item-details-name-row h1")?.textContent ?? "").trim() || `asset-${id}`;
+    let versionsFor: number | null = null;
+    if (s["item.versions"] === true && econ.creatorId) {
+      const uid = await viewerId();
+      if (uid && econ.creatorType === "User" && econ.creatorId === uid) versionsFor = id;
+      else if (uid && econ.creatorType === "Group") {
+        const roles = await rbx<{ data?: { group?: { id?: number }; role?: { rank?: number } }[] }>(`https://groups.roblox.com/v1/users/${uid}/groups/roles?includeLocked=true`, { ttl: 600_000, retry429: false }).catch(() => null);
+        if (roles?.data?.some((g) => g.group?.id === econ.creatorId && (g.role?.rank ?? 0) >= 254)) versionsFor = id; // owner and admin ranks
+      }
+    }
+    injectBlockStyle();
+    const body = await blockRow("file", "File", 30);
+    body?.append(filesRow(id, name, econ.typeId, versionsFor));
+  }
 }
 
 async function mountLanding(s: Settings) {
@@ -273,14 +438,21 @@ async function mountLanding(s: Settings) {
   if (!uid) return; // logged out: no history is kept for anyone, so no section
   const anchor = await waitFor<HTMLElement>(".catalog-results, #catalog-container", 10000);
   if (!anchor) return;
+  injectBlockStyle();
   injectStyle("roxtra-itemextras", CSS);
-  const sec = h("section", { id: "rx-more", class: "rx-solo" }, recentSection(uid));
+  const sec = h("section", { id: BLOCK_ID, class: "rx-solo" }, recentSection(uid));
   anchor.insertAdjacentElement("beforebegin", sec);
 }
 
 loadSettings().then((s) => {
-  if (!s["items.extras"]) return;
   const route = parseItemPath(location.pathname);
-  if (route) void mountItem(route, s);
-  else if (s["items.recent"] && /^(?:\/[a-z]{2}(?:-[a-z]{2})?)?\/catalog\/?$/i.test(location.pathname)) void mountLanding(s);
+  if (route) {
+    void itemFacts(s, route.id, route.type); // Updated / Sales rows and the File row have their own switches
+    if (s["items.extras"]) void mountItem(route, s);
+  } else if (/^(?:\/[a-z]{2}(?:-[a-z]{2})?)?\/catalog\/?$/i.test(location.pathname)) {
+    if (s["catalog.ownedMarker"] === true || s["catalog.leftCount"] === true) {
+      void catalogCards({ owned: s["catalog.ownedMarker"] === true, hideOwned: s["catalog.hideOwned"] === true, left: s["catalog.leftCount"] === true });
+    }
+    if (s["items.extras"] && s["items.recent"]) void mountLanding(s);
+  }
 });

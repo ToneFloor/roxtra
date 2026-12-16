@@ -1,10 +1,12 @@
-// "Watch this item" on catalog and bundle pages (Item notifier, setting `notify.items`, default OFF).
+// "Watch this item" on catalog and bundle pages (Item notifier, setting `notify.items`, default OFF). It is the Watch row of the
+// ROXTRA item block (shared/itemblock.ts).
 // This bundle only edits the local watch list (rx.nt.items, stored per Roblox account: the key carries the signed-in user id);
 // the background worker does the polling, one batched request per 10 minutes for all watched items. Nothing is requested
 // from Roblox by this page script (the viewer id comes from the page's own meta tag when it has one, else one cached call).
 // Logged out: there is no account to attach a watch list to, so the button is not shown.
 import { loadSettings, watchSettings } from "../shared/settingsCore";
-import { h, injectStyle, waitFor } from "../shared/dom";
+import { h, injectStyle } from "../shared/dom";
+import { blockRow, injectBlockStyle, removeRow } from "../shared/itemblock";
 import { K_ITEMS, MAX_ITEMS, addWatch, cleanWatches, migrateNotify, removeWatch, type ItemType, type Watch } from "../shared/notify";
 import { viewerId } from "../shared/session";
 import { readScoped, writeScoped } from "../shared/userScope";
@@ -15,7 +17,7 @@ const type: ItemType = m?.[1] === "bundles" ? "Bundle" : "Asset";
 const BOX = "rx-watch";
 
 const CSS = `
-#rx-watch{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0;font-size:13px;color:var(--rx-text)}
+#rx-watch{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px;color:var(--rx-text)}
 #rx-watch button{cursor:pointer;font:600 13px var(--rx-font);color:inherit;background:var(--rx-surface-2);border:1px solid var(--rx-line-strong);border-radius:var(--rx-r2);padding:5px 12px}
 #rx-watch button.rx-on{background:var(--rx-primary);border-color:transparent;color:var(--rx-on-primary)}
 #rx-watch input{width:96px;font:inherit;color:inherit;background:var(--rx-surface-2);border:1px solid var(--rx-line-strong);border-radius:var(--rx-r1);padding:4px 6px}
@@ -61,14 +63,15 @@ async function mount() {
   await migrateNotify(chrome.storage.local, uid);
   if (document.getElementById(BOX)) return;
   injectStyle("rx-watch-style", CSS);
-  const title = await waitFor<HTMLElement>(".item-details-name-row, .item-name-container, h1", 15000);
-  if (!title || document.getElementById(BOX)) return;
+  injectBlockStyle();
+  const body = await blockRow("watch", "Watch", 40);
+  if (!body || document.getElementById(BOX)) return;
   const box = h("div", { id: BOX });
-  title.insertAdjacentElement("afterend", box);
+  body.append(box);
   await draw(box);
 }
 
-function unmount() { document.getElementById(BOX)?.remove(); }
+function unmount() { removeRow("watch"); }
 
 if (id) {
   loadSettings().then((s) => { if (s["notify.items"] === true) void mount(); });

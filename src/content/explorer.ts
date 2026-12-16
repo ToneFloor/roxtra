@@ -7,7 +7,7 @@ import { icon } from "../shared/icons";
 import { thumb } from "../shared/api";
 import { assetFileMessage, fetchAssetBytes, isXmlModel, saveBytes } from "../shared/assetfile";
 import { contentRefs, parseModel, RbxmError, type RModel, type RNode } from "../shared/rbxm";
-import { fileName } from "../shared/btrextras";
+import { fileName } from "../shared/itemextras";
 
 const CSS = `
 .rx-ex-bg{position:fixed;inset:0;z-index:10050;background:var(--rx-scrim);display:flex;align-items:center;justify-content:center;animation:rx-fade-in var(--rx-dur-2) var(--rx-ease) both}

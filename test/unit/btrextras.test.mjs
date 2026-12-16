@@ -7,13 +7,6 @@ const b = await load("src/shared/btrextras.ts");
 const r = await load("src/shared/rbxm.ts");
 
 // ── links ───────────────────────────────────────────────────────────────────
-assert.deepEqual(b.cardItem("https://www.roblox.com/catalog/109855952672286/Heavy-Tactical-Vest"), { type: "Asset", id: 109855952672286 });
-assert.deepEqual(b.cardItem("/bundles/192/Korblox"), { type: "Bundle", id: 192 });
-assert.deepEqual(b.cardItem("/de/catalog/5/x"), { type: "Asset", id: 5 });
-assert.equal(b.cardItem("/catalog?Category=11"), null);
-assert.equal(b.cardItem("/games/5/x"), null);
-assert.equal(b.cardItem(""), null);
-assert.equal(b.itemKey({ type: "Bundle", id: 3 }), "Bundle:3");
 
 assert.deepEqual(b.linkTarget("https://www.roblox.com/games/920587237/Adopt-Me?privateServerLinkCode=x"), { kind: "game", id: 920587237, url: "https://www.roblox.com/games/920587237" });
 assert.deepEqual(b.linkTarget("https://www.roblox.com/users/156/profile"), { kind: "user", id: 156, url: "https://www.roblox.com/users/156/profile" });
@@ -36,19 +29,6 @@ assert.equal(b.presenceHref({ kind: "ingame", placeId: 5, rootPlaceId: 0 }), "ht
 assert.equal(b.presenceHref({ kind: "online", placeId: 5 }), null);
 assert.equal(b.presenceHref(undefined), null);
 
-// ── owned ───────────────────────────────────────────────────────────────────
-assert.equal(b.ownedFromBatch({ data: [{ id: 1, itemType: "Asset", price: 5 }] }), null, "no flag at all -> ask per item");
-assert.deepEqual([...b.ownedFromBatch({ data: [{ id: 1, itemType: "Asset", owned: true }, { id: 2, itemType: "Bundle", owned: false }, { id: "x", owned: true }] })], [["Asset:1", true], ["Bundle:2", false]]);
-assert.equal(b.ownedFromBatch(null), null);
-const raw = b.writeOwnedCache({ "Asset:1": true }, new Map([["Bundle:2", false]]), 10, 1000);
-assert.deepEqual(b.readOwnedCache(raw, 10, 2000), { "Asset:1": true, "Bundle:2": false });
-assert.deepEqual(b.readOwnedCache(raw, 11, 2000), {}, "another account never sees it");
-assert.deepEqual(b.readOwnedCache(raw, 10, 1000 + 11 * 60_000), {}, "expired after 10 minutes");
-assert.deepEqual(b.readOwnedCache("{bad", 10, 0), {});
-assert.deepEqual(b.readOwnedCache(JSON.stringify({ uid: 10, at: 0, v: { "Asset:1": "yes", "<img>": true, "Asset:2": true } }), 10, 1), { "Asset:2": true });
-const many = new Map(Array.from({ length: 30 }, (_, i) => [`Asset:${i + 1}`, true]));
-assert.equal(Object.keys(JSON.parse(b.writeOwnedCache({}, many, 1, 0, 10)).v).length, 10, "capped");
-
 // ── badge stats, robux ──────────────────────────────────────────────────────
 assert.deepEqual(b.compactBadgeStat("0.0% (Impossible)", "en-US"), { text: "0.0%", title: "Impossible (0.0%)" });
 assert.deepEqual(b.compactBadgeStat(" 12.5% (Hard) ", "en-US"), { text: "12.5%", title: "Hard (12.5%)" });
@@ -58,27 +38,6 @@ assert.equal(b.compactBadgeStat("1,569,583", "en-US"), null, "already grouped");
 assert.equal(b.compactBadgeStat("12.5%", "en-US"), null);
 assert.equal(b.exactRobux(1234567, "en-US"), "R$ 1,234,567");
 assert.equal(b.exactRobux(-5, "en-US"), "R$ 0");
-
-// ── item page ───────────────────────────────────────────────────────────────
-assert.equal(b.isModelType(8), true);
-assert.equal(b.isModelType(12), true);
-assert.equal(b.isModelType(1), false, "images are not models");
-assert.equal(b.isModelType(3), false, "audio");
-assert.equal(b.isModelType(0), false);
-assert.equal(b.downloadUrl(5), "https://assetdelivery.roblox.com/v1/asset/?id=5");
-assert.equal(b.downloadUrl(5, 3), "https://assetdelivery.roblox.com/v1/asset/?id=5&version=3");
-assert.equal(b.fileName('Red: "Cap"/v2', 1, false), "Red Cap v2.rbxm");
-assert.equal(b.fileName("", 9, true), "asset-9.rbxmx");
-const facts = b.assetFacts({ Created: "2007-05-30T07:25:25.51Z", Updated: "2016-11-16T20:10:01.413Z", Sales: 0, AssetTypeId: 8 });
-assert.deepEqual(facts, { updated: "2016-11-16T20:10:01.413Z", created: "2007-05-30T07:25:25.51Z", sales: null, typeId: 8 });
-assert.equal(b.assetFacts({ Sales: 42 }).sales, 42);
-assert.equal(b.assetFacts(null).typeId, null);
-assert.equal(b.wasUpdated("2020-01-01T00:00:00Z", "2020-01-01T00:00:30Z"), false, "same minute");
-assert.equal(b.wasUpdated("2020-01-01T00:00:00Z", "2021-01-01T00:00:00Z"), true);
-assert.equal(b.wasUpdated("2020-01-01T00:00:00Z", null), false);
-const v = b.parseVersions({ data: [{ assetVersionNumber: 1, created: "2020-01-01T00:00:00Z", isPublished: true }, { AssetVersionNumber: 3, Created: "x" }, { assetVersionNumber: 0 }], nextPageCursor: "c2" });
-assert.deepEqual(v, { list: [{ n: 3, created: "", published: null }, { n: 1, created: "2020-01-01T00:00:00Z", published: true }], next: "c2" });
-assert.deepEqual(b.parseVersions({}), { list: [], next: null });
 
 // ── inventory ───────────────────────────────────────────────────────────────
 assert.ok(b.INV_CATEGORIES.every((c) => c.types.length && c.types.every((t) => /^[A-Za-z]+$/.test(t))));

@@ -108,3 +108,12 @@ export function reopen(el: HTMLElement): void {
   closing.get(el)?.();
   el.hidden = false;
 }
+
+/** Run `fn` (debounced) whenever `root`'s subtree changes. Scoped to one list, never the page. */
+export function watchList(root: Element, fn: () => void, ms = 200): MutationObserver {
+  let t = 0;
+  const mo = new MutationObserver(() => { clearTimeout(t); t = window.setTimeout(fn, ms); });
+  mo.observe(root, { childList: true, subtree: true });
+  return mo;
+}
+

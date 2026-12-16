@@ -1,5 +1,6 @@
-// Market insights on /catalog/:id (Limited items only; others have no resale data).
-import { itemPanelAnchor } from "../shared/itemanchor";
+// Market chart on /catalog/:id (Limited items only; others have no resale data). Sits below the ROXTRA block (shared/itemblock.ts).
+import { ORDER_MARKET } from "../shared/itemanchor";
+import { addPanel } from "../shared/itemblock";
 import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
 import { getCatalogDetails, getResaleData } from "../shared/api";
@@ -79,11 +80,7 @@ async function mount() {
     readout, chart(resale.priceDataPoints, resale.volumeDataPoints, readout));
 
   injectStyle("roxtra-item", CSS);
-  // Roblox hydrates late: #item-average-price exists only after hydration. Mount under the full-width resale block.
-  await waitFor("#item-average-price", 12000);
-  const anchor = itemPanelAnchor();
-  if (anchor) anchor.el.insertAdjacentElement(anchor.where, section);
-  else ((await waitFor<HTMLElement>("#item-details-container, #item-container", 4000)) ?? document.body).append(section);
+  await addPanel(section, ORDER_MARKET); // the shared stack waits for Roblox to draw the chart block, then orders this under the ROXTRA block
 }
 
 loadSettings().then((s: Settings) => { if (s["item.insights"] && id) waitFor("#item-details-container, #item-container", 15000).then((el) => el && mount()); });

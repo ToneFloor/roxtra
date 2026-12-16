@@ -49,8 +49,8 @@ const manifest = (target) => ({
     { matches: ["https://www.roblox.com/users/*/profile*"], js: ["content/profileextras.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/users/*/profile*"], js: ["content/usertags.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/users/*/profile*"], js: ["content/queuejoin.js"], run_at: "document_idle" },
-    // BTRoblox-style extras: owned ticks (catalog list), item File/Updated/Sales rows, compact badge stats, profile inventory, Home player counts (src/content/btrextras.ts)
-    { matches: ["https://www.roblox.com/catalog", "https://www.roblox.com/catalog?*", "https://www.roblox.com/catalog/*", "https://www.roblox.com/bundles/*", "https://www.roblox.com/games/*", "https://www.roblox.com/users/*/profile*", "https://www.roblox.com/home*"], js: ["content/btrextras.js"], run_at: "document_idle" },
+    // BTRoblox-style extras: compact badge stats, profile inventory, Home player counts (src/content/btrextras.ts; the catalog and item parts live in itemextras.ts)
+    { matches: ["https://www.roblox.com/games/*", "https://www.roblox.com/users/*/profile*", "https://www.roblox.com/home*"], js: ["content/btrextras.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/trades*"], js: ["content/trades.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/banned-users/*", "https://www.roblox.com/request-error*"], js: ["content/banned.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/transactions*"], js: ["content/transactions.js"], run_at: "document_idle" },

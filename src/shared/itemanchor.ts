@@ -16,3 +16,16 @@ export function itemPanelAnchor(doc: Document = document): ItemAnchor | null {
   }
   return { el: container, where: "afterend" };
 }
+
+// ── Order inside the ROXTRA item stack ───────────────────────────────────────
+// The item page gets one stack under Roblox's price chart. Three content scripts fill it (itemextras: the ROXTRA block, watch: the
+// Watch row, item: the market chart) and each can finish first, so every piece carries an order number and goes in where it belongs.
+export const ORDER_BLOCK = 1, ORDER_MARKET = 2;
+type Ordered = { getAttribute(name: string): string | null; setAttribute(name: string, value: string): void };
+export type OrderParent = { children: ArrayLike<Ordered>; insertBefore(node: never, ref: never | null): unknown };
+/** Put `el` into `parent` before the first child with a higher order (after equal ones). Works for the stack and for the rows of the block. */
+export function placeOrdered(parent: OrderParent, el: Ordered, order: number): void {
+  el.setAttribute("data-rx-order", String(order));
+  const next = Array.from(parent.children).find((k) => k !== el && Number(k.getAttribute("data-rx-order") ?? 0) > order) ?? null;
+  parent.insertBefore(el as never, next as never);
+}
