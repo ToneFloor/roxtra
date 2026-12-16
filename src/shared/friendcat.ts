@@ -9,24 +9,26 @@ import { parseScoped, validUserId } from "./userScope";
 export type PresenceKind = "ingame" | "studio" | "online" | "offline";
 /** One card of Roblox's grid as the logic sees it. `idx` = its position in Roblox's own order. */
 export type Card = { id: number; name: string; idx: number; banned: boolean };
-export type FilterKey = "all" | "pinned" | "best" | "online" | "ingame" | "banned" | `cat:${string}`;
+export type FilterKey = "all" | "pinned" | "best" | "online" | "ingame" | "trusted" | "banned" | `cat:${string}`;
 export type SortKey = "pinned" | "name" | "recent";
 export const SORTS: { key: SortKey; label: string }[] = [
   { key: "pinned", label: "Pinned first" }, { key: "name", label: "Name" }, { key: "recent", label: "Recently online" },
 ];
-export type Data = { pins: number[]; cats: CategoryState; presence: Map<number, PresenceKind> | null };
+/** `trusted`: ids of your Trusted friends once loaded (null = not asked yet, never a guess). */
+export type Data = { pins: number[]; cats: CategoryState; presence: Map<number, PresenceKind> | null; trusted?: Set<number> | null };
 
 /** Filters and sorts that need presence (one batched presence call the first time one of them is used). */
 export const needsPresence = (key: FilterKey, sort: SortKey): boolean => key === "online" || key === "ingame" || sort === "recent";
 
 /** A stored or clicked key that still makes sense: a category that was deleted falls back to "all". */
 export function validKey(key: string, cats: CategoryState): FilterKey {
-  if (["all", "pinned", "best", "online", "ingame", "banned"].includes(key)) return key as FilterKey;
+  if (["all", "pinned", "best", "online", "ingame", "trusted", "banned"].includes(key)) return key as FilterKey;
   if (key.startsWith("cat:") && cats.defs.some((d) => `cat:${d.id}` === key)) return key as FilterKey;
   return "all";
 }
 
 const online = (p: PresenceKind | undefined) => p === "online" || p === "ingame" || p === "studio";
+export const isOnline = online;
 /** Does this card pass the filter? Presence filters pass nobody until presence is known (never a guess). */
 export function matches(c: Card, key: FilterKey, d: Data): boolean {
   switch (key) {
@@ -36,6 +38,7 @@ export function matches(c: Card, key: FilterKey, d: Data): boolean {
     case "banned": return c.banned;
     case "online": return online(d.presence?.get(c.id));
     case "ingame": return d.presence?.get(c.id) === "ingame";
+    case "trusted": return !!d.trusted?.has(c.id);
     default: return (d.cats.assign[c.id] ?? []).includes(key.slice(4));
   }
 }
@@ -44,6 +47,7 @@ export function matches(c: Card, key: FilterKey, d: Data): boolean {
 export function countAll(cards: Card[], d: Data): Partial<Record<FilterKey, number>> {
   const keys: FilterKey[] = ["all", "pinned", "best", "banned", ...d.cats.defs.map((c) => `cat:${c.id}` as FilterKey)];
   if (d.presence) keys.push("online", "ingame");
+  if (d.trusted) keys.push("trusted");
   const out: Partial<Record<FilterKey, number>> = {};
   for (const k of keys) out[k] = cards.filter((c) => matches(c, k, d)).length;
   return out;
@@ -67,6 +71,21 @@ export function plan(cards: Card[], d: Data, key: FilterKey, sort: SortKey): { o
   list.forEach((c, i) => order.set(c.id, i));
   const hidden = new Set(cards.filter((c) => !matches(c, key, d)).map((c) => c.id));
   return { order, hidden };
+}
+
+// ── Trusted friends ──────────────────────────────────────────────────────────
+/** Ids out of a Trusted-friends answer. Read tolerantly: `{data:[{id|userId|targetId}]}` or a bare array of ids/rows. Null = the answer
+ *  is not a list at all (so the filter says "could not load" instead of showing an empty, wrong result). */
+export function parseTrusted(json: unknown): Set<number> | null {
+  const list = Array.isArray(json) ? json : (json as { data?: unknown } | null)?.data;
+  if (!Array.isArray(list)) return null;
+  const out = new Set<number>();
+  for (const r of list) {
+    const v = typeof r === "number" ? r : (r as { id?: unknown; userId?: unknown; targetId?: unknown } | null)?.id ?? (r as { userId?: unknown } | null)?.userId ?? (r as { targetId?: unknown } | null)?.targetId;
+    const id = validUserId(typeof v === "number" ? v : NaN);
+    if (id) out.add(id);
+  }
+  return out;
 }
 
 // ── Pins (same rules as the Home row and the friend tools) ───────────────────

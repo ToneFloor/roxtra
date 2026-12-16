@@ -22,7 +22,7 @@ const S = await load("src/shared/userStores.ts");
 // ── the family list matches the constants the feature modules really use (a drifted string would silently skip the migration) ──
 const constOf = (file, name) => { const m = new RegExp(`${name}\\s*=\\s*"([^"]+)"`).exec(fs.readFileSync(file, "utf8")); assert.ok(m, `${name} in ${file}`); return m[1]; };
 const expected = {
-  fr: [constOf("src/content/friends.ts", "KEY_PINS"), constOf("src/content/friends.ts", "KEY_TRACK")],
+  fr: [constOf("src/shared/friendcatUi.ts", "KEY_PINS"), constOf("src/shared/friendcatUi.ts", "KEY_TRACK")],
   bm: [constOf("src/shared/gameextras.ts", "BOOKMARKS_KEY")],
   dc: [constOf("src/shared/discover.ts", "HIDDEN_KEY"), constOf("src/shared/discover.ts", "PLAYLISTS_KEY")],
   ev: [constOf("src/shared/discover.ts", "REMINDERS_KEY")],

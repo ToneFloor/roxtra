@@ -10,7 +10,11 @@
 //    time one of them is used, for the cards on the page.
 import { closeAnimated, h, injectStyle, waitFor } from "./dom";
 import { icon } from "./icons";
-import { rbx } from "./api";
+import { getFriends, rbx, unfriend } from "./api";
+import { confirmDialog } from "./confirm";
+import { deferToRoGold } from "./coexist";
+import { EMPTY_TRACKING, dismissGone, forgetFriends, normalizeFriends, resolveSelection, runBulkUnfriend, updateTracking, type Tracking } from "./friends";
+import { K_LASTSEEN, cleanLastSeen as cleanSeen, lastSeenText, type LastSeen } from "./notify";
 import { viewerId } from "./session";
 import { readMineMany, writeMine } from "./userData";
 import { G_FRIENDS } from "./userStores";
@@ -23,10 +27,14 @@ import {
 } from "./usertags";
 import { catsKey, loadCats, newCatId, updateCats } from "./usertagsApi";
 import { TAG_CSS, chip } from "./usertagsUi";
-import { SORTS, cleanPins, countAll, needsPresence, plan, validKey, type Card, type FilterKey, type PresenceKind, type SortKey } from "./friendcat";
+import { SORTS, cleanPins, countAll, isOnline, needsPresence, parseTrusted, plan, validKey, type Card, type FilterKey, type PresenceKind, type SortKey } from "./friendcat";
 import type { Settings } from "./settingsCore";
 
 const KEY_PINS = "roxtra.friends.pins";
+const KEY_TRACK = "roxtra.friends.track";
+// Trusted friends. UNVERIFIED (Guess): Roblox's own endpoint for the Trusted list was not checked against the live site. The answer is read
+// tolerantly (parseTrusted); when the call fails or is not a list the Trusted chip says so and nothing is filtered.
+const TRUSTED_URL = (uid: number) => `https://friends.roblox.com/v1/users/${uid}/trusted-friends`;
 const GRID = "ul.hlist.avatar-cards";
 const PRESENCE_URL = "https://presence.roblox.com/v1/presence/users";
 const VIEW_KEY = "rx.fc.view"; // sessionStorage: the filter + sort chosen in this tab
@@ -45,6 +53,9 @@ li:hover .rx-fc-btn,li:focus-within .rx-fc-btn,.rx-fc-btn[aria-expanded="true"]{
 .rx-fc-mark.rx-fc-star{color:var(--rx-warn)}
 .rx-fc-mark.rx-fc-heart{color:var(--rx-neg)}
 .rx-fc-title{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:inherit;font-size:12px;font-weight:400;line-height:16px;color:var(--rx-text-muted)}
+.rx-fc-seen{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;line-height:16px;color:var(--rx-text-muted)}
+.rx-fc-sel{position:absolute;left:6px;bottom:6px;z-index:3;width:22px;height:22px;margin:0;accent-color:var(--rx-neg);cursor:pointer}
+ul.rx-fc-selmode li.avatar-card{cursor:pointer}
 .rx-fc-tags{display:flex;flex-wrap:wrap;gap:4px;max-width:100%;margin-top:6px}
 .rx-fc-tags .rx-utag{margin:0;font-size:12px;padding:0 8px;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .rx-fc-tags .rx-utag.rx-fc-more{--tg:#59606b}
@@ -60,6 +71,17 @@ li:hover .rx-fc-btn,li:focus-within .rx-fc-btn,.rx-fc-btn[aria-expanded="true"]{
 #rx-fc-bar .rx-dot{width:8px;height:8px;border-radius:50%;flex:none}
 #rx-fc-bar .rx-fc-sortl{display:inline-flex;align-items:center;gap:8px;margin-left:auto;font-size:13px;color:var(--rx-text-muted)}
 #rx-fc-bar select{height:30px;padding:0 8px;margin:0;border-radius:var(--rx-r2);border:1px solid var(--rx-line);background:var(--rx-surface-0);color:var(--rx-text-strong);font:inherit;font-size:13px;cursor:pointer}
+#rx-fc-bar .rx-fc-gone{flex-basis:100%;padding:10px 12px;border-radius:var(--rx-r2);box-shadow:inset 0 0 0 1px var(--rx-neg);font-size:13px}
+#rx-fc-bar .rx-fc-gone[hidden]{display:none}
+#rx-fc-bar .rx-fc-gone .rx-fc-gone-row{display:flex;align-items:center;gap:8px;min-height:28px}
+#rx-fc-bar .rx-fc-gone a{color:var(--rx-link);font-weight:600;text-decoration:none}
+#rx-fc-bar .rx-fc-gone .rx-fc-gone-at{margin-left:auto;color:var(--rx-text-muted)}
+#rx-fc-bar .rx-fc-bulk{display:flex;flex-wrap:wrap;align-items:center;gap:8px;flex-basis:100%}
+#rx-fc-bar .rx-fc-bulk button,#rx-fc-bar .rx-fc-gone button{min-height:30px;padding:0 12px;margin:0;border:0;border-radius:var(--rx-r2);background:var(--rx-surface-2);color:var(--rx-text-strong);box-shadow:inset 0 0 0 1px var(--rx-line);font:inherit;font-size:13px;cursor:pointer}
+#rx-fc-bar .rx-fc-bulk button[aria-pressed="true"]{background:var(--rx-primary);color:var(--rx-on-primary);box-shadow:none}
+#rx-fc-bar .rx-fc-bulk .rx-fc-go{background:var(--rx-neg);color:var(--rx-on-neg);box-shadow:none;font-weight:600}
+#rx-fc-bar .rx-fc-bulk button[disabled]{opacity:.45;cursor:default}
+#rx-fc-bar .rx-fc-bulk-msg{font-size:13px;color:var(--rx-text-muted)}
 #rx-fc-bar .rx-fc-empty{flex-basis:100%;margin:4px 0 0;font-size:13px;color:var(--rx-text-muted)}
 #rx-fc-bar .rx-fc-empty[hidden]{display:none}
 
@@ -113,19 +135,34 @@ const nameOf = (li: HTMLElement): string => nameEl(li)?.textContent?.trim() || `
 const isBannedCard = (li: HTMLElement): boolean =>
   li.hasAttribute("data-rx-rv") || !!li.querySelector(".avatar-card-container.disabled, .icon-blocked, [data-rx-rv-unclass]")
   || [...li.querySelectorAll("img")].some((i) => isPlaceholderSrc(i.getAttribute("src")));
+const bulkWanted = (s: Settings): boolean => !!s["friends.bulkUnfriend"];
+const noticeWanted = (s: Settings): boolean => !!s["friends.unfriendNotice"];
 const onFriendsTab = (): boolean => { const x = location.hash; return x === "" || x === "#" || /^#!\/friends(?:[/?]|$)/i.test(x); };
 
-type St = { viewer: number; pins: number[]; cats: CategoryState; presence: Map<number, PresenceKind> | null; key: FilterKey; sort: SortKey; titles: boolean };
+type St = {
+  viewer: number; pins: number[]; cats: CategoryState; presence: Map<number, PresenceKind> | null; trusted: Set<number> | null; key: FilterKey; sort: SortKey; titles: boolean;
+  lastSeen: LastSeen; seenOn: boolean;
+};
 
 export async function startCategorize(s: Settings): Promise<void> {
   const viewer = await viewerId();
   if (!viewer) return; // per account: logged out there is nothing to show and nothing is saved
   injectStyle("roxtra-tags", TAG_CSS);
   injectStyle("rx-fc-style", FC_CSS);
-  const st: St = { viewer, pins: [], cats: EMPTY_CATS, presence: null, key: "all", sort: "pinned", titles: s["friends.titles"] !== false };
+  const st: St = { viewer, pins: [], cats: EMPTY_CATS, presence: null, trusted: null, key: "all", sort: "pinned", titles: s["friends.titles"] !== false, lastSeen: {}, seenOn: s["friends.lastSeen"] !== false };
+  // Bulk unfriend and the "no longer friends" notice live on this grid now (they used to be tabs of the floating panel). Same stores, same confirm.
+  const rogold = (bulkWanted(s) || noticeWanted(s)) ? await deferToRoGold(s) : false;
+  const bulkOn = bulkWanted(s) && !rogold, noticeOn = noticeWanted(s) && !rogold;
   try { const v = JSON.parse(sessionStorage.getItem(VIEW_KEY) ?? "null"); if (v) { st.key = v.key; st.sort = SORTS.some((x) => x.key === v.sort) ? v.sort : "pinned"; } } catch { /* no view saved */ }
-  const [mine, cats] = await Promise.all([readMineMany(G_FRIENDS, [KEY_PINS]), loadCats(viewer)]);
+  const lsk = scopedKey(K_LASTSEEN, viewer);
+  const [mine, cats, seenGot] = await Promise.all([readMineMany(G_FRIENDS, [KEY_PINS, KEY_TRACK]), loadCats(viewer), st.seenOn && lsk ? chrome.storage.local.get(lsk) : Promise.resolve({} as Record<string, unknown>)]);
   st.pins = cleanPins(mine[KEY_PINS]); st.cats = cats; st.key = validKey(st.key, st.cats);
+  let tracking: Tracking = (mine[KEY_TRACK] as Tracking | undefined) ?? EMPTY_TRACKING;
+  if (lsk) st.lastSeen = cleanSeen(seenGot[lsk]);
+  const bulk = { on: false, sel: new Set<number>(), busy: 0, removed: new Set<number>(), msg: "" };
+  let friendsList: ReturnType<typeof normalizeFriends> | null = null;
+  const cardNames = new Map<number, string>();
+  let note = ""; // one line under the bar (Trusted could not load...)
   const saveView = () => { try { sessionStorage.setItem(VIEW_KEY, JSON.stringify({ key: st.key, sort: st.sort })); } catch { /* storage blocked */ } };
 
   // other tabs, the Home row and profiles write the same stores: follow them (no request)
@@ -133,6 +170,7 @@ export async function startCategorize(s: Settings): Promise<void> {
   chrome.storage.onChanged.addListener((ch, area) => {
     if (area !== "local") return;
     if (pk && ch[pk]) st.pins = cleanPins(ch[pk].newValue);
+    if (lsk && ch[lsk]) { st.lastSeen = cleanSeen(ch[lsk].newValue); schedule(); }
     if (ck && ch[ck]) void loadCats(viewer).then((c) => { st.cats = c; schedule(); refreshPop(); });
     if ((pk && ch[pk]) || (ck && ch[ck])) { schedule(); refreshPop(); }
   });
@@ -150,12 +188,19 @@ export async function startCategorize(s: Settings): Promise<void> {
     st.presence = next;
   }
 
+  /** Trusted friends: one call, the first time the Trusted filter is used. False when it could not be read (nothing is filtered then). */
+  async function ensureTrusted(): Promise<boolean> {
+    if (st.trusted) return true;
+    try { st.trusted = parseTrusted(await rbx<unknown>(TRUSTED_URL(st.viewer), { ttl: 60_000, retry429: false })); } catch { st.trusted = null; }
+    return !!st.trusted;
+  }
+
   // ── grid: attach / detach / apply ──
-  let cur: { ul: HTMLElement; mo: MutationObserver; bar: HTMLElement; flexed: boolean } | null = null;
+  let cur: { ul: HTMLElement; mo: MutationObserver; bar: HTMLElement; flexed: boolean; onPick: (e: MouseEvent) => void } | null = null;
   let attempt = 0, frame = 0;
   const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; apply(); }); };
   const mine_ = (n: Node) => n.nodeType === 1 && [...(n as Element).classList].some((c) => c.startsWith("rx-"));
-  const ours = (r: MutationRecord) => (r.target instanceof Element && !!r.target.closest(".rx-fc-tags,.rx-fc-marks,.rx-fc-title,.rx-fc-btn,.rx-rv-meta"))
+  const ours = (r: MutationRecord) => (r.target instanceof Element && !!r.target.closest(".rx-fc-tags,.rx-fc-marks,.rx-fc-title,.rx-fc-seen,.rx-fc-sel,.rx-fc-btn,.rx-rv-meta"))
     || [...r.addedNodes, ...r.removedNodes].every(mine_);
 
   async function route() {
@@ -176,25 +221,41 @@ export async function startCategorize(s: Settings): Promise<void> {
     ul.before(bar);
     const mo = new MutationObserver((recs) => { if (!recs.every(ours)) schedule(); });
     mo.observe(ul, { childList: true, subtree: true });
-    cur = { ul, mo, bar, flexed };
+    // while "Select friends" is on, a click on a card ticks it instead of opening the profile
+    const onPick = (e: MouseEvent) => {
+      const tg = e.target as Element | null;
+      const li = bulk.on ? tg?.closest<HTMLElement>("li.avatar-card") : null;
+      if (!li || tg?.closest(".rx-fc-btn,.rx-fc-sel")) return;
+      const id = cardId(li);
+      if (!id) return;
+      e.preventDefault(); e.stopPropagation();
+      if (bulk.sel.has(id)) bulk.sel.delete(id); else bulk.sel.add(id);
+      apply();
+    };
+    ul.addEventListener("click", onPick, true);
+    cur = { ul, mo, bar, flexed, onPick };
     apply();
+    void loadTracking();
   }
 
   function detach() {
     attempt++;
     closePop(false);
     if (!cur) return;
-    const { ul, mo, bar } = cur;
+    const { ul, mo, bar, onPick } = cur;
+    ul.removeEventListener("click", onPick, true);
     cur = null;
     mo.disconnect();
     bar.remove();
     ul.classList.remove("rx-fc-grid");
     ul.querySelectorAll<HTMLElement>(":scope > li").forEach((li) => { li.style.removeProperty("order"); li.classList.remove("rx-fc-hide"); });
-    ul.querySelectorAll(".rx-fc-btn,.rx-fc-marks,.rx-fc-title,.rx-fc-tags").forEach((n) => n.remove());
+    ul.classList.remove("rx-fc-selmode");
+    bulk.on = false; bulk.sel.clear();
+    ul.querySelectorAll(".rx-fc-btn,.rx-fc-marks,.rx-fc-title,.rx-fc-seen,.rx-fc-sel,.rx-fc-tags").forEach((n) => n.remove());
     ul.querySelectorAll(".rx-fc-av").forEach((n) => n.classList.remove("rx-fc-av"));
   }
 
-  const data = () => ({ pins: st.pins, cats: st.cats, presence: st.presence });
+  const data = () => ({ pins: st.pins, cats: st.cats, presence: st.presence, trusted: st.trusted });
 
   function apply() {
     if (!cur) return;
@@ -206,19 +267,22 @@ export async function startCategorize(s: Settings): Promise<void> {
       const id = cardId(li);
       if (!id || byId.has(id)) return;
       byId.set(id, li);
+      cardNames.set(id, nameOf(li));
       cards.push({ id, name: nameOf(li), idx, banned: isBannedCard(li) });
       decorate(li, id);
     });
     st.key = validKey(st.key, st.cats);
+    if (st.key === "trusted" && !st.trusted) st.key = "all"; // a Trusted view restored from this tab's memory waits for its one call
     if (needsPresence(st.key, st.sort) && cards.some((c) => !asked.has(c.id))) void ensurePresence(cards.map((c) => c.id)).then(schedule);
     const p = plan(cards, data(), st.key, st.sort);
     for (const [id, li] of byId) {
       const o = String(p.order.get(id) ?? 0);
       if (li.style.order !== o) li.style.order = o;
-      const hide = p.hidden.has(id);
+      const hide = p.hidden.has(id) || bulk.removed.has(id);
       if (li.classList.contains("rx-fc-hide") !== hide) li.classList.toggle("rx-fc-hide", hide);
     }
-    updateBar(cards, cards.length - p.hidden.size);
+    updateBar(cards, cards.filter((c) => !p.hidden.has(c.id) && !bulk.removed.has(c.id)).length);
+    updateBulk();
   }
 
   // ── one card ──
@@ -289,6 +353,37 @@ export async function startCategorize(s: Settings): Promise<void> {
         tags.style.justifyContent = /center/.test(ta) ? "center" : /right|end/.test(ta) ? "flex-end" : "flex-start";
       }
     }
+
+    // "Seen 3 h ago": recorded by the Notifications presence check for watched friends (pinned ones too); shown unless they are online right now
+    let se = li.querySelector<HTMLElement>(".rx-fc-seen");
+    const txt = st.seenOn && !(st.presence && isOnline(st.presence.get(id))) ? lastSeenText(st.lastSeen[String(id)], Date.now()) : "";
+    if (!txt) se?.remove();
+    else {
+      if (!se) se = h("div", { class: "rx-fc-seen" });
+      if (se.textContent !== txt) { se.textContent = txt; se.title = "From the last time the Notifications check saw them online"; }
+      const after: Element | null = li.querySelector(".rx-fc-title") ?? (() => {
+        const n = li.querySelector<HTMLElement>(".avatar-name-container") ?? li.querySelector<HTMLElement>(".avatar-name:not(.rx-rv-link)") ?? nameEl(li);
+        return n?.nextElementSibling?.matches("a.rx-rv-link") ? n.nextElementSibling : n;
+      })();
+      if (after && after.nextElementSibling !== se) after.after(se);
+      else if (!after && !se.isConnected) (li.querySelector(".avatar-card-caption") ?? li).append(se);
+    }
+
+    // bulk unfriend: a checkbox on the card while "Select friends" is on
+    let cb = av.querySelector<HTMLInputElement>(":scope > .rx-fc-sel");
+    if (!bulk.on) cb?.remove();
+    else {
+      if (!cb) {
+        cb = h("input", { type: "checkbox", class: "rx-fc-sel" });
+        const c = cb;
+        c.addEventListener("click", (e) => e.stopPropagation());
+        c.addEventListener("change", () => { const n = Number(c.dataset.id); if (c.checked) bulk.sel.add(n); else bulk.sel.delete(n); updateBulk(); });
+        av.append(c);
+      }
+      if (cb.dataset.id !== String(id)) cb.dataset.id = String(id);
+      cb.setAttribute("aria-label", `Select ${name}`);
+      if (cb.checked !== bulk.sel.has(id)) cb.checked = bulk.sel.has(id);
+    }
   }
 
   // ── filter + sort bar ──
@@ -300,7 +395,86 @@ export async function startCategorize(s: Settings): Promise<void> {
     barSort = h("select", { class: "rx-fc-sort", "aria-label": "Sort friends" }, ...SORTS.map((x) => h("option", { value: x.key, selected: st.sort === x.key }, x.label)));
     barSort.addEventListener("change", () => { void choose(st.key, barSort.value as SortKey); });
     barEmpty = h("div", { class: "rx-fc-empty", role: "status", hidden: true });
-    return h("div", { id: "rx-fc-bar" }, barChips, h("label", { class: "rx-fc-sortl" }, "Sort", barSort), barEmpty);
+    barGone = h("div", { class: "rx-fc-gone", hidden: true, role: "status" });
+    barBulk = h("div", { class: "rx-fc-bulk", hidden: true });
+    if (bulkOn) {
+      selBtn = h("button", { type: "button", class: "rx-fc-selbtn", "aria-pressed": "false", onclick: () => toggleBulk() }, "Select friends to remove");
+      goBtn = h("button", { type: "button", class: "rx-fc-go", disabled: true, onclick: () => void confirmBulk() }, "Unfriend selected");
+      clrBtn = h("button", { type: "button", class: "rx-fc-clear", onclick: () => { bulk.sel.clear(); apply(); } }, "Clear");
+      bulkMsg = h("span", { class: "rx-fc-bulk-msg", role: "status" });
+      barBulk.append(selBtn, goBtn, clrBtn, bulkMsg);
+      barBulk.hidden = false;
+    }
+    return h("div", { id: "rx-fc-bar" }, barGone, barChips, h("label", { class: "rx-fc-sortl" }, "Sort", barSort), barBulk, barEmpty);
+  }
+
+  // ── "no longer friends": the saved list from your last visits, shown above the bar ──
+  let barGone: HTMLElement, barBulk: HTMLElement, selBtn: HTMLButtonElement, goBtn: HTMLButtonElement, clrBtn: HTMLButtonElement, bulkMsg: HTMLElement;
+  let trackLoaded = false;
+  const saveTracking = () => writeMine(KEY_TRACK, tracking).catch(() => false);
+  function renderGone() {
+    if (!barGone) return;
+    if (!noticeOn || !tracking.gone.length) { barGone.hidden = true; barGone.replaceChildren(); return; }
+    barGone.hidden = false;
+    barGone.replaceChildren(h("strong", null, "No longer friends"), ...tracking.gone.map((g) => h("div", { class: "rx-fc-gone-row" },
+      h("a", { href: `/users/${g.id}/profile`, target: "_blank" }, g.name || `User ${g.id}`),
+      h("span", { class: "rx-fc-gone-at" }, new Date(g.at).toLocaleDateString()),
+      h("button", { type: "button", title: "Dismiss", onclick: async () => { tracking = dismissGone(tracking, g.id); await saveTracking(); renderGone(); } }, "Dismiss"))));
+  }
+  /** One friends-list request per page visit (the same call the old panel made when opened); compares it with the saved snapshot. */
+  async function loadTracking() {
+    if (!noticeOn && !bulkOn) return;
+    renderGone();
+    if (trackLoaded) return;
+    trackLoaded = true;
+    try {
+      friendsList = normalizeFriends((await getFriends(st.viewer)).data ?? []);
+      if (noticeOn) { tracking = updateTracking(tracking, friendsList, Date.now()); await saveTracking(); renderGone(); }
+    } catch { trackLoaded = false; /* try again on the next visit to the tab */ }
+  }
+
+  // ── bulk unfriend: select cards, confirm exactly who, then one at a time (runBulkUnfriend: spaced calls, 429 back-off, stops on 401) ──
+  function toggleBulk() {
+    bulk.on = !bulk.on;
+    if (!bulk.on) bulk.sel.clear();
+    bulk.msg = "";
+    cur?.ul.classList.toggle("rx-fc-selmode", bulk.on);
+    apply();
+  }
+  function updateBulk() {
+    if (!bulkOn || !selBtn) return;
+    selBtn.setAttribute("aria-pressed", String(bulk.on));
+    selBtn.textContent = bulk.on ? "Done selecting" : "Select friends to remove";
+    goBtn.hidden = clrBtn.hidden = !bulk.on;
+    goBtn.disabled = bulk.sel.size === 0 || bulk.busy > 0;
+    goBtn.textContent = bulk.sel.size ? `Unfriend selected (${bulk.sel.size})` : "Unfriend selected";
+    if (bulkMsg.textContent !== bulk.msg) bulkMsg.textContent = bulk.msg;
+  }
+  async function confirmBulk() {
+    if (!bulk.sel.size || bulk.busy) return;
+    try { friendsList ??= normalizeFriends((await getFriends(st.viewer)).data ?? []); } catch { bulk.msg = "Could not load your friends list. Try again."; updateBulk(); return; }
+    const who = resolveSelection(friendsList, bulk.sel); // only people who really are on your friends list, in list order
+    if (!who.length) { bulk.msg = "Nobody selected is on your friends list."; updateBulk(); return; }
+    const nameFor = (f: { id: number; name: string; displayName: string }) => cardNames.get(f.id) ?? (f.displayName && f.displayName !== f.name ? `${f.displayName} (@${f.name})` : f.displayName || f.name || `User ${f.id}`);
+    const ok = await confirmDialog({
+      title: `Remove ${who.length} friend${who.length === 1 ? "" : "s"}?`, confirm: `Yes, unfriend ${who.length}`, danger: true,
+      body: [`This cannot be undone from here. You would have to send a new friend request to each person.`, h("ul", null, ...who.map((f) => h("li", null, nameFor(f))))],
+    });
+    if (!ok) return;
+    bulk.busy++;
+    bulk.msg = `Unfriending 0/${who.length}…`; updateBulk();
+    const res = await runBulkUnfriend(who.map((f) => f.id), (id) => unfriend(id), {
+      onProgress: (d, n) => { bulk.msg = `Unfriending ${d}/${n}…`; updateBulk(); },
+      stopped: () => !cur,   // leaving the Friends tab stops the run
+    });
+    bulk.busy = Math.max(0, bulk.busy - 1);
+    const gone = new Set(res.done);
+    friendsList = friendsList.filter((f) => !gone.has(f.id));
+    res.done.forEach((id) => { bulk.sel.delete(id); bulk.removed.add(id); });
+    tracking = forgetFriends(tracking, res.done);
+    if (noticeOn) await saveTracking();
+    bulk.msg = `Removed ${res.done.length}.` + (res.failed.length ? ` Failed: ${res.failed.length}.` : "") + (res.skipped.length ? ` Skipped: ${res.skipped.length} (stopped).` : "") + (res.done.length ? " Reload the page to refresh Roblox's list." : "");
+    renderGone(); apply();
   }
 
   /** Switches filter/sort. A presence filter or sort waits for its one presence call, so the grid never flashes empty. */
@@ -312,6 +486,13 @@ export async function startCategorize(s: Settings): Promise<void> {
         await ensurePresence(ids);
         btn?.removeAttribute("aria-busy"); barSort.disabled = false;
       }
+    }
+    note = "";
+    if (key === "trusted" && !st.trusted) {
+      btn?.setAttribute("aria-busy", "true");
+      const ok = await ensureTrusted();
+      btn?.removeAttribute("aria-busy");
+      if (!ok) { note = "Could not load your Trusted friends from Roblox."; key = st.key === "trusted" ? "all" : st.key; }
     }
     st.key = key; st.sort = sort; saveView();
     if (barSort.value !== sort) barSort.value = sort;
@@ -325,6 +506,7 @@ export async function startCategorize(s: Settings): Promise<void> {
       { key: "pinned", label: "Pinned", ic: "star", show: true },
       { key: "best", label: "Best friends", ic: "heart", show: true },
       ...st.cats.defs.map((d) => ({ key: `cat:${d.id}` as FilterKey, label: d.name, dot: d.color, show: true })),
+      { key: "trusted", label: "Trusted", show: true },
       { key: "online", label: "Online", show: true },
       { key: "ingame", label: "In game", show: true },
       { key: "banned", label: "Banned", show: !!n.banned || st.key === "banned" },
@@ -343,7 +525,7 @@ export async function startCategorize(s: Settings): Promise<void> {
       }));
       if (had) barChips.querySelector<HTMLElement>(`[data-key="${CSS.escape(had)}"]`)?.focus();
     }
-    const msg = cards.length && !shown ? (st.key === "online" || st.key === "ingame") && !st.presence ? "Checking who is online…" : "No friends on this page match this filter." : "";
+    const msg = note ? note : cards.length && !shown ? (st.key === "online" || st.key === "ingame") && !st.presence ? "Checking who is online…" : "No friends on this page match this filter." : "";
     if (barEmpty.textContent !== msg) barEmpty.textContent = msg;
     barEmpty.hidden = !msg;
   }

@@ -1,4 +1,5 @@
-// Mocked-API test for tags + categories in the friend tools. Every Roblox call is stubbed: nothing real is touched.
+// Mocked-API test for tags + categories in the friend REQUESTS panel (the floating panel only has the Requests view now: its Friends and Categories
+// tabs and `tags.panel` were removed in WP3; pins and categories are edited on Roblox's own grid, see e2e-friendcat.mjs). Every Roblox call is stubbed: nothing real is touched.
 // (The real-data signals are proven separately in test/e2e-usertags.mjs.)
 import { chromium } from "playwright";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
@@ -71,7 +72,7 @@ try {
     json(r, { userInsights: ids.map((id) => ({ targetUser: String(id), profileInsights: [{ insightCase: 6, accountCreationDateInsight: { accountCreatedDateTime: { seconds: Math.floor(created(id) / 1000) } } }] })) });
   });
 
-  const open = async () => { await page.goto("https://www.roblox.com/users/friends", { waitUntil: "domcontentloaded" }); await page.waitForSelector("#rx-friends .rx-pill", { timeout: 8000 }); await page.click("#rx-friends .rx-pill"); };
+  const open = async () => { await page.goto("https://www.roblox.com/users/friends#!/friend-requests", { waitUntil: "domcontentloaded" }); await page.waitForSelector("#rx-friends .rx-pill", { timeout: 8000 }); await page.click("#rx-friends .rx-pill"); };
   const reqNames = () => page.$$eval("#rx-friends .rx-req a", (els) => els.map((e) => e.textContent));
   const rowChips = (sel) => page.$$eval(`${sel} .rx-tags .rx-utag`, (els) => els.map((e) => e.dataset.tag));
   // The signed-in mock user is 10. Categories / pins / tracking are per account (key@<id>); account 77 has data of its own that must never show up.
@@ -83,13 +84,15 @@ try {
   await cleanAll(); await seedOther();
 
   // 1. lazy: nothing about tags is requested before the panel opens
-  await page.goto("https://www.roblox.com/users/friends", { waitUntil: "domcontentloaded" });
+  await page.goto("https://www.roblox.com/users/friends#!/friend-requests", { waitUntil: "domcontentloaded" });
   await page.waitForSelector("#rx-friends .rx-pill"); await page.waitForTimeout(600);
+  check("the panel pill is only for the Requests tab (hidden on the Friends tab)", await page.evaluate(() => { location.hash = "#!/friends"; return new Promise((r) => setTimeout(() => r(document.getElementById("rx-friends").hidden), 200)); }));
+  await page.evaluate(() => { location.hash = "#!/friend-requests"; }); await page.waitForTimeout(200);
   check("no tag request before opening the panel", !log.profile.length && !log.roles.length && !log.staffPages && !log.insights);
 
   // 2. requests: chips, sort, filter, group
-  await page.goto("https://www.roblox.com/users/friends#!/friend-requests", { waitUntil: "domcontentloaded" });   // opens the panel on the Requests tab
-  await page.waitForSelector("#rx-friends .rx-pill"); await page.click("#rx-friends .rx-pill"); await page.waitForSelector("#rx-friends .rx-req");
+  await open(); await page.waitForSelector("#rx-friends .rx-req");
+  check("the panel has no Friends / Categories tabs any more", (await page.$$("#rx-friends .rx-tab")).length === 0 && (await page.$$("#rx-friends .rx-pin")).length === 0 && (await page.$$("#rx-friends .rx-group")).length === 0);
   await page.waitForFunction(() => document.querySelectorAll('#rx-friends [data-id="303"] .rx-utag[data-tag="staff"]').length > 0, null, { timeout: 8000 }).catch(() => {});
   await page.waitForTimeout(500);
   check("staff chip on 303 (per-user group lookup, 6 users < roster break-even)", (await rowChips('.rx-req:has([data-id="303"])')).includes("staff"), (await rowChips('.rx-req:has([data-id="303"])')).join());
@@ -108,15 +111,10 @@ try {
   check("Notable-first sort: staff, star, verified, then rest newest-first, banned last", (await reqNames()).join() === "staffy,starry,verifiedguy,plain,newbie,banverified", (await reqNames()).join());
   await page.screenshot({ path: path.join(OUT, "friendtags-requests.png") });
   await page.click('#rx-friends .rx-cat[data-key="verified"]');
-  check("filter Verified", (await reqNames()).join() === "verifiedguy,banverified" || (await reqNames()).join() === "verifiedguy,banverified", (await reqNames()).join());
+  check("filter Verified", (await reqNames()).join() === "verifiedguy,banverified", (await reqNames()).join());
   await page.click('#rx-friends .rx-cat[data-key="staff"]');
   check("filter Staff", (await reqNames()).join() === "staffy", (await reqNames()).join());
   await page.click('#rx-friends .rx-cat[data-key="all"]');
-  await page.check("#rx-friends .rx-group");
-  const secs = await page.$$eval("#rx-friends .rx-sec", (e) => e.map((x) => x.textContent));
-  check("group by category: sections in priority order, nobody duplicated", secs.join("|").startsWith("Roblox Staff (1)|Video Star (1)|Verified (2)") && (await reqNames()).length === 6, secs.join("|"));
-  await page.screenshot({ path: path.join(OUT, "friendtags-requests-grouped.png") });
-  await page.uncheck("#rx-friends .rx-group");
 
   // 3. own categories: Tag button on a request, filter by it, counts, persistence
   await page.click('.rx-req:has([data-id="301"]) .rx-tagbtn');
@@ -133,62 +131,21 @@ try {
   check("categories persisted under this account's key", (await getStore("roxtra.tags.cats@10"))?.defs?.[0]?.name === "Family");
   check("account 77's category is never shown or used here (only Family exists, 303 untagged by it)", (await page.locator('#rx-friends .rx-cat[data-key^="cat:"]').count()) === 1 && !/Secret77/.test(await page.textContent("#rx-friends")) && (await getStore("roxtra.tags.cats@77"))?.defs?.length === 1 && (await getStore("roxtra.tags.cats@77")).defs[0].name === "Secret77" && (await getStore("roxtra.tags.cats@77")).assign[303]?.[0] === "c77" && (await getStore("roxtra.tags.cats")) === null, `${await page.locator('#rx-friends .rx-cat[data-key^="cat:"]').count()} ${/Secret77/.test(await page.textContent("#rx-friends"))} ${JSON.stringify(await getStore("roxtra.tags.cats@77"))}`);
 
-  // 4. categories tab: rename, recolour, delete needs a second click
-  await page.click('#rx-friends .rx-tab[data-tab="categories"]');
-  await page.waitForSelector("#rx-friends .rx-defrow");
-  check("categories tab lists Family with its count", /1/.test(await page.textContent("#rx-friends .rx-defrow")));
-  await page.fill('#rx-friends .rx-defrow input[type="text"]', "Cousins"); await page.dispatchEvent('#rx-friends .rx-defrow input[type="text"]', "change");
-  await page.waitForTimeout(200);
-  check("rename persisted", (await getStore("roxtra.tags.cats@10"))?.defs?.[0]?.name === "Cousins");
-  await page.screenshot({ path: path.join(OUT, "friendtags-categories.png") });
-  await page.click("#rx-friends .rx-delcat");
-  check("delete asks first (nothing removed yet)", (await getStore("roxtra.tags.cats@10"))?.defs?.length === 1);
-  await page.click("#rx-friends .rx-delcat");
-  await page.waitForTimeout(200);
-  const after = await getStore("roxtra.tags.cats@10");
-  check("confirmed delete removes the category and its assignments", after.defs.length === 0 && Object.keys(after.assign).length === 0, JSON.stringify(after));
-
-  // 5. friends tab with 130 friends: only the first 60 rows get tags, roster path, then check-all on filter
-  reset(); await cleanAll(); await seedOther();
-  await open();
-  await page.waitForSelector("#rx-friends .rx-fr");
-  await page.waitForFunction(() => document.querySelector('#rx-friends .rx-fr[data-id="1005"] .rx-utag[data-tag="staff"]'), null, { timeout: 10000 });
-  check("60 rows drawn, 'show more' button offers the other 70", (await page.$$("#rx-friends .rx-fr")).length === 60 && /70 left/.test(await page.textContent("#rx-friends .rx-more")));
-  check("first draw: ONE get-profiles call carrying exactly the 60 visible ids", log.profile.length === 1 && log.profile[0].length === 60 && log.profile[0].every((i) => i >= 1001 && i <= 1060), JSON.stringify(log.profile.map((b) => b.length)));
-  check("60 users > break-even: roster used (2 staff pages + 1 star page), zero per-user role calls", log.staffPages === 2 && log.starPages === 1 && log.roles.length === 0, `staff=${log.staffPages} star=${log.starPages} roles=${log.roles.length}`);
-  check("1005 is staff; Guest-rank row 1001 is NOT staff", (await rowChips('.rx-fr[data-id="1005"]')).includes("staff") && !(await rowChips('.rx-fr[data-id="1001"]')).includes("staff"));
-  check("1010 is Video Star and Verified", (await rowChips('.rx-fr[data-id="1010"]')).includes("star") && (await rowChips('.rx-fr[data-id="1010"]')).includes("verified"));
-  check("1077 (staff, not yet drawn) is not queried yet", !log.profile.flat().includes(1077));
-  const fcounts = await page.$$eval("#rx-friends .rx-catbar .rx-cat", (b) => Object.fromEntries(b.map((x) => [x.dataset.key, x.textContent.trim()])));
-  check("counts are honest about partial checking", /Tags known for 60 of 130/.test(await page.textContent("#rx-friends .rx-note")) && /Staff 1/.test(fcounts.staff), JSON.stringify(fcounts));
-  await page.screenshot({ path: path.join(OUT, "friendtags-friends.png") });
-  await page.click('#rx-friends .rx-cat[data-key="staff"]');
-  await page.waitForFunction(() => document.querySelectorAll("#rx-friends .rx-fr").length === 3, null, { timeout: 10000 });
-  const staffNames = await page.$$eval("#rx-friends .rx-fr a", (e) => e.map((x) => x.textContent));
-  check("Staff filter checked everyone and lists exactly the 3 roster staff (1005, 1077, 1120)", staffNames.join() === "@f1005,@f1077,@f1120", staffNames.join());
-  check("remaining 70 fetched in one batch (<=100), roster NOT refetched", log.profile.length === 2 && log.profile[1].length === 70 && log.staffPages === 2 && log.starPages === 1, JSON.stringify(log.profile.map((b) => b.length)) + ` staff=${log.staffPages}`);
-  await page.screenshot({ path: path.join(OUT, "friendtags-friends-staff.png") });
-  await page.click('#rx-friends .rx-cat[data-key="star"]');
-  await page.waitForFunction(() => document.querySelectorAll("#rx-friends .rx-fr").length === 2);
-  check("Video Star filter lists 1010 and 1100", (await page.$$eval("#rx-friends .rx-fr a", (e) => e.map((x) => x.textContent))).join() === "@f1010,@f1100");
-  await page.click('#rx-friends .rx-cat[data-key="all"]');
-  check("All again: back to first page of friends", (await page.$$("#rx-friends .rx-fr")).length === 60);
+  // 4. rename / recolour / delete of categories lives in the Organize popover on Roblox's grid (e2e-friendcat.mjs); the store is the same one
+  check("the same per-account store still holds the category made from a request", (await getStore("roxtra.tags.cats@10"))?.defs?.[0]?.name === "Family");
 
   // 6. oversized-batch guard: reload with a cold cache and a 'silent empty' Roblox: nothing tagged, no false tags, message shown
   await cleanAll(); reset(); failProfiles = true;
-  await open(); await page.waitForSelector("#rx-friends .rx-fr"); await page.waitForTimeout(1500);
-  const none = await page.$$eval("#rx-friends .rx-fr .rx-utag[data-tag='verified'], #rx-friends .rx-fr .rx-utag[data-tag='plus']", (e) => e.length);
-  check("silent-empty reply from Roblox: no verified/plus chips invented", none === 0);
+  await open(); await page.waitForSelector("#rx-friends .rx-req"); await page.waitForTimeout(1500);
+  const none = await page.$$eval("#rx-friends .rx-req .rx-utag[data-tag='plus']", (e) => e.length);
+  check("silent-empty reply from Roblox: no Plus chips invented", none === 0);
   check("...and the user is told some lookups failed", /failed/i.test(await page.textContent("#rx-friends .rx-note")), await page.textContent("#rx-friends .rx-note"));
   failProfiles = false;
 
-  // 7. panel toggle off: no chips, no tag requests
+  // 7. staff + star toggles off: no group lookups
   await cleanAll(); reset();
-  await setSettings({ "tags.panel": false });
-  await open(); await page.waitForSelector("#rx-friends .rx-fr"); await page.waitForTimeout(800);
-  check("tags.panel off: no chips, no catbar, no requests", (await page.$$("#rx-friends .rx-utag")).length === 0 && (await page.$$("#rx-friends .rx-catbar")).length === 0 && !log.profile.length && !log.roles.length && !log.staffPages);
-  await setSettings({ "tags.panel": true, "tags.staff": false, "tags.star": false });
-  await open(); await page.waitForSelector("#rx-friends .rx-fr"); await page.waitForTimeout(1500);
+  await setSettings({ "tags.staff": false, "tags.star": false });
+  await open(); await page.waitForSelector("#rx-friends .rx-req"); await page.waitForTimeout(1500);
   check("staff+star toggles off: no group lookups at all (no per-user, no roster)", !log.roles.length && !log.staffPages && !log.starPages);
   check("no page errors", errs.length === 0, errs.join("|"));
 } catch (e) { console.log("FAIL exception:", e.message); results.push(false); }

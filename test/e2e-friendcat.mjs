@@ -72,6 +72,8 @@ try {
     const type = { 101: 2, 102: 1, 104: 3 };
     json(r, { userPresences: b.userIds.map((id) => ({ userId: id, userPresenceType: type[id] ?? 0, lastLocation: type[id] === 2 ? "Obby" : "", placeId: null, rootPlaceId: null, gameId: null, universeId: null })) });
   });
+  let trustedCalls = 0;
+  await api(/friends\.roblox\.com\/v1\/users\/10\/trusted-friends$/, (r) => { track(r); trustedCalls++; json(r, { data: [{ id: 102 }, { id: 103 }] }); });
   await api(/friends\.roblox\.com\/v1\/users\/10\/friends$/, (r) => { track(r); json(r, { data: [{ id: 101, name: "zed", displayName: "Zed Z" }, { id: 102, name: "amy", displayName: "Amy A" }, { id: 103, name: "bo", displayName: "bo" }, { id: 104, name: "cy", displayName: "Cy" }] }); });
   await api(/users\.roblox\.com\/v1\/users$/, (r) => { track(r); const b = JSON.parse(r.request().postData()); usersPosts.push(b.userIds); json(r, { data: b.userIds.filter((i) => BANNED[i]).map((i) => ({ id: i, name: BANNED[i][0], displayName: BANNED[i][1], hasVerifiedBadge: false })) }); });
   await api(/users\.roblox\.com\/v1\/users\/(\d+)$/, (r) => { track(r); const id = Number(/users\/(\d+)$/.exec(r.request().url())[1]); json(r, { id, name: "x", displayName: "X", isBanned: false, created: "2016-01-01T00:00:00Z" }); });
@@ -122,7 +124,7 @@ try {
   await page.waitForSelector("#rx-fc-bar .rx-fc-f", { timeout: 8000 });
   const barPos = await page.evaluate(() => document.getElementById("rx-fc-bar").nextElementSibling?.matches("ul.hlist.avatar-cards"));
   check("filter/sort bar sits right above Roblox's grid", barPos);
-  check("chips: All 6, Pinned 0, Best friends 0, Online, In game, Banned 2 (account 77's category and pins not shown)", JSON.stringify(await chips()) === JSON.stringify(["All 6*", "Pinned 0", "Best friends 0", "Online", "In game", "Banned 2"]), JSON.stringify(await chips()));
+  check("chips: All 6, Pinned 0, Best friends 0, Trusted, Online, In game, Banned 2 (account 77's category and pins not shown)", JSON.stringify(await chips()) === JSON.stringify(["All 6*", "Pinned 0", "Best friends 0", "Trusted", "Online", "In game", "Banned 2"]), JSON.stringify(await chips()));
   let g = await grid();
   check("every card has exactly one Organize button; nothing of account 77 (no star/heart/title/tag)", g.every((c) => c.btn === 1 && !c.star && !c.heart && c.title === null && !c.tags.length), JSON.stringify(g));
   check("no request for categorizing so far (no presence)", presenceCalls.length === 0, JSON.stringify(presenceCalls));
@@ -223,7 +225,7 @@ try {
 
   // ════════ 5. Filters + sort ════════
   const pick = async (label) => { await page.click(`#rx-fc-bar .rx-fc-f:has(.rx-fc-fl:text-is("${label}"))`); await sleep(120); };
-  check("chip counts follow the data", JSON.stringify(await chips()) === JSON.stringify(["All 6*", "Pinned 2", "Best friends 1", "Duo 2", "School 1", "Online", "In game", "Banned 2"]), JSON.stringify(await chips()));
+  check("chip counts follow the data", JSON.stringify(await chips()) === JSON.stringify(["All 6*", "Pinned 2", "Best friends 1", "Duo 2", "School 1", "Trusted", "Online", "In game", "Banned 2"]), JSON.stringify(await chips()));
   check("default sort: pinned first in pin order (Amy, Cy), then Roblox's order", (await visible()).join() === "102,104,101,6,103,17", (await visible()).join());
   await pick("Pinned"); check("Pinned filter", (await visible()).join() === "102,104", (await visible()).join());
   await pick("Best friends"); check("Best friends filter", (await visible()).join() === "102", (await visible()).join());
@@ -240,6 +242,13 @@ try {
   check("Online: exactly ONE batched presence call for the ids on the page", presenceCalls.length === 1 && JSON.stringify([...presenceCalls[0]].sort((a, b) => a - b)) === "[6,17,101,102,103,104]", JSON.stringify(presenceCalls));
   check("Online filter (in game, Studio, online)", (await visible()).join() === "102,104,101", (await visible()).join());
   await pick("In game"); check("In game filter", (await visible()).join() === "101", (await visible()).join());
+  // Trusted friends (WP3): one call the first time the chip is used, then a plain filter. The endpoint is a Guess (see TRUSTED_URL in friendcatUi.ts), mocked here.
+  check("no Trusted request before the chip is used", trustedCalls === 0);
+  await pick("Trusted"); await page.waitForFunction(() => document.querySelector('#rx-fc-bar .rx-fc-f[aria-pressed="true"] .rx-fc-fl')?.textContent === "Trusted");
+  check("Trusted filter: ONE call, exactly the trusted friends", trustedCalls === 1 && (await visible()).join() === "102,103", trustedCalls + " " + (await visible()).join());
+  check("Trusted chip now carries its count", (await chips()).some((c) => c.startsWith("Trusted 2")), JSON.stringify(await chips()));
+  await pick("All"); await pick("Trusted");
+  check("Trusted again: no second call (answer kept)", trustedCalls === 1);
   await pick("All"); await page.selectOption("#rx-fc-bar select", "recent");
   check("Recently online: in game, Studio, online, then offline in Roblox's order", (await visible()).join() === "101,104,102,6,103,17", (await visible()).join());
   check("...no second presence call", presenceCalls.length === 1);

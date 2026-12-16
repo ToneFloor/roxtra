@@ -17,7 +17,9 @@ Status key: ✅ built and passing its tests (most also checked on the real site)
 
 ## Friends
 - ✅ On Home only: @username under names; status text (game, Studio, last online); names the subplace a friend is in
-- ✅ Bulk unfriend, plus a list of who unfriended you
+- ✅ On your Friends page, above Roblox's own list: Select friends to remove (confirmed bulk unfriend), a list of who unfriended you, a Trusted friends filter, "Seen 3 h ago" for friends you watch (written during the existing presence check)
+- ✅ On Roblox's Requests tab: "Sent 3 days ago" under each request and a small sort/filter panel (needs a check on the real Requests tab)
+- ✅ On a profile: a Yes / No box before Unfriend; an optional Cancel request button next to Pending (both match on button text, tested with stand-in pages only)
 - ✅ Friends since and mutual friends; friends who played a game
 - ✅ Friend activity notifications (comes online, starts a game), with quiet hours
 - ✅ Organise friends: pins, Best friends, your own categories, titles and filters

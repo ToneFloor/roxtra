@@ -199,10 +199,9 @@ try {
   check("reveal alone: names revealed, but no Home decoration (no tile classes, pin buttons, panel)", decor.length === 0 && (await tileSnap(6)).label === "QA Dn", JSON.stringify(decor.slice(0, 5)));
   await setSettings({ "home.usernames": true, "home.status": true, "home.pins": true, "home.develop": true, "home.playtime": true });
 
-  // ════════ 6. Native Friends page (generic markup, UNVERIFIED) + the ROXTRA friend tools panel ════════
+  // ════════ 6. Native Friends page (generic markup, UNVERIFIED) ════════
   await sw.evaluate(async () => { const k = "roxtra.reveal.img@10"; await chrome.storage.local.remove(k); });
   await page.evaluate(() => sessionStorage.removeItem("rx.reveal.img"));
-  await setSettings({ "tags.panel": false });
   const m4 = { users: usersPosts.length, rn: renderPosts.length, fl: friendsListCalls };
   await page.goto("https://www.roblox.com/users/friends", { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => document.querySelectorAll("#flist .rx-rv-meta").length === 2, null, { timeout: 10000 });
@@ -216,20 +215,7 @@ try {
   await page.waitForTimeout(500); // theme transitions
   await page.screenshot({ path: path.join(OUT, "reveal-friends-dark.png"), clip: { x: 0, y: 0, width: 1100, height: 330 } });
   await page.evaluate(() => { document.body.className = "rbx-body light-theme"; });
-  // the panel (its own list): rows with no usable name are asked about, in the SAME batch body so the tab-wide cache answers it
-  await page.waitForSelector("#rx-friends .rx-pill", { timeout: 8000 });
-  await page.click("#rx-friends .rx-pill");
-  await page.waitForFunction(() => document.querySelectorAll("#rx-friends .rx-fr .rx-rv-chip").length === 2, null, { timeout: 10000 });
-  const rows = await page.$$eval("#rx-friends .rx-fr", (rs) => rs.map((r) => ({ id: r.dataset.id, text: r.querySelector(".rx-who a").textContent, chip: !!r.querySelector(".rx-rv-chip"), av: r.querySelector("img.rx-rv-av")?.getAttribute("src") ?? null })));
-  const byId = Object.fromEntries(rows.map((r) => [r.id, r]));
-  check("panel: banned friends get real name (@username), Banned chip, avatar", byId[6].text.startsWith("QA Dn (@qa)") && byId[6].chip && byId[17].text.startsWith("Test Dn (@test)") && byId[17].chip, JSON.stringify(rows));
-  await page.waitForFunction(() => [...document.querySelectorAll("#rx-friends img.rx-rv-av")].filter((i) => /rbxcdn\.com\/rv/.test(i.getAttribute("src") ?? "")).length === 2, null, { timeout: 15000 });
-  check("panel: normal friends untouched, no '(@)' for an empty username", byId[101].text === "Zed Z" && !byId[101].chip && byId[101].av === null && byId[102].text === "Amy");
-  check("panel + page together: still ONE users batch for [6,17] (deduped tab-wide)", usersPosts.length === m4.users + 1, `calls ${usersPosts.length - m4.users}`);
-  await page.screenshot({ path: path.join(OUT, "reveal-panel-light.png") });
-  await page.evaluate(() => { document.body.className = "rbx-body dark-theme"; });
-  await page.waitForTimeout(500); // theme transitions
-  await page.screenshot({ path: path.join(OUT, "reveal-panel-dark.png") });
+  // (the floating panel no longer lists friends: WP3 removed its Friends tab, so there is no second list to reveal here)
 
   check("nothing unexpected requested from Roblox (anything not stubbed is aborted and listed)", unexpected.length === 0, unexpected.join(" | "));
   check("no page errors", errs.length === 0, errs.join(" | "));

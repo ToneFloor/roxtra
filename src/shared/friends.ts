@@ -22,6 +22,16 @@ export function normalizeRequests(raw: RawRequest[]): FriendRequest[] {
   });
 }
 
+/** "Sent today" / "Sent 3 days ago" / "Sent 14 Mar 2026" for a request; empty when Roblox gave no date. */
+export function requestSentText(sentAt: number, now: number): string {
+  if (!sentAt || !Number.isFinite(sentAt) || sentAt > now + 60_000) return "";
+  const days = Math.floor((now - sentAt) / 86_400_000);
+  if (days < 1) return "Sent today";
+  if (days === 1) return "Sent yesterday";
+  if (days < 30) return `Sent ${days} days ago`;
+  return `Sent ${new Date(sentAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}`;
+}
+
 export type RequestSort = "newest" | "oldest" | "name" | "mutual" | "priority";
 const byName = (a: { displayName: string; name: string }, b: { displayName: string; name: string }) =>
   (a.displayName || a.name).toLowerCase().localeCompare((b.displayName || b.name).toLowerCase()) || a.name.toLowerCase().localeCompare(b.name.toLowerCase());
