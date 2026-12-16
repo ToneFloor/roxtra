@@ -15,6 +15,11 @@ const getRecent = () => sw.evaluate(async () => (await chrome.storage.local.get(
 const setRecent = (v) => sw.evaluate(async (x) => { await chrome.storage.local.set({ "roxtra.recentItems": x }); }, v);
 const strip = (page) => page.locator("#rx-more");
 // on a timeout, say what the page did have: the block needs #asset-resale-data-container (or the details container) to mount under
+// waits for the cells of the ROXTRA block; on a timeout prints what the block held, so the next run shows what was there
+const cellsIn = async (page, timeout = 25000) => {
+  try { await page.waitForSelector("#rx-more .rx-cell", { timeout }); }
+  catch (e) { console.log("   no cells on", page.url(), "#rx-more html:", JSON.stringify(await page.evaluate(() => (document.getElementById("rx-more")?.innerHTML ?? "(no #rx-more)").slice(0, 400)).catch(() => "page gone"))); throw e; }
+};
 const reveal = async (page) => {
   try { await page.waitForSelector("#rx-more", { timeout: 30000 }); }
   catch (e) { console.log("   reveal failed on", page.url(), JSON.stringify(await page.evaluate(() => Object.fromEntries(["#rx-more", "#rx-item-stack", "#asset-resale-data-container", "#item-details-container", "#item-container"].map((s) => [s, document.querySelectorAll(s).length])))).catch(() => "page gone")); throw e; }
@@ -28,7 +33,7 @@ try {
   // ── Phase A: live, logged out ───────────────────────────────────────────────
   await page.goto("https://www.roblox.com/catalog/1028606/Red-Baseball-Cap", { waitUntil: "domcontentloaded" });
   await reveal(page);
-  await page.waitForSelector("#rx-more .rx-cell", { timeout: 25000 });
+  await cellsIn(page);
   await page.waitForSelector("#rx-market .rx-card", { timeout: 25000 });
   const order = await page.evaluate(() => { const m = document.getElementById("rx-more"); return { stack: m.parentElement?.id, next: m.nextElementSibling?.id, prev: m.parentElement?.previousElementSibling?.id, width: Math.round(m.getBoundingClientRect().width), rows: [...m.querySelectorAll(":scope > .rx-ib-row")].map((r) => r.dataset.rxRow), head: m.querySelector("h2")?.textContent }; });
   check("one ROXTRA block in the item stack, full width, market chart right below it, stack under Roblox's price chart", order.stack === "rx-item-stack" && order.next === "rx-market" && order.prev === "asset-resale-data-container" && order.width > 700 && order.head === "ROXTRA", JSON.stringify(order));
@@ -84,7 +89,7 @@ try {
   // bundle page
   await page.goto("https://www.roblox.com/bundles/192/Korblox-Deathspeaker", { waitUntil: "domcontentloaded" });
   await reveal(page);
-  await page.waitForSelector("#rx-more .rx-cell", { timeout: 25000 });
+  await cellsIn(page);
   check("bundle page: strip + fee box, no 'comes in' row", (await page.locator("#rx-more .rx-bund").count()) === 0 && (await page.locator("#rx-more input").count()) === 1);
 
   // catalog landing (selector .catalog-results is from RoValra, unverified logged in)
@@ -128,7 +133,7 @@ try {
 
   await page.goto("https://www.roblox.com/catalog/1028606/Red-Baseball-Cap", { waitUntil: "domcontentloaded" });
   await reveal(page);
-  await page.waitForSelector("#rx-more .rx-cell", { timeout: 25000 });
+  await cellsIn(page);
   await page.waitForSelector("#rx-more >> text=Price floor", { timeout: 15000 });
   let txt = await page.$$eval("#rx-more .rx-cell", (cs) => cs.map((c) => c.innerText.replace(/\s+/g, " ")));
   const pf = txt.find((c) => c.startsWith("Price floor"));
@@ -189,7 +194,7 @@ try {
   check("friends: a link is shown and NOTHING was asked about friends before the click", friendCalls === 0 && (await page.locator('#rx-more a.text-link:has-text("Check which friends own this")').count()) === 1, String(friendCalls));
   await page.locator('#rx-more a.text-link:has-text("Check which friends own this")').evaluate((a) => a.click());
   await page.waitForSelector('#rx-more .rx-cell:has-text("2 friends own this")', { timeout: 25000 });
-  txt = await page.$eval("#rx-more .rx-cell", (cs) => cs.map((c) => c.innerText.replace(/\s+/g, " ")));
+  txt = await page.$$eval("#rx-more .rx-cell", (cs) => cs.map((c) => c.innerText.replace(/\s+/g, " ")));
   check("sale timer: 'Leaves sale in 2d 1h' with the exact date underneath", txt.some((c) => /^Leaves sale in 2d 1h/.test(c)), JSON.stringify(txt));
   check("owned price: R$ 100 shown on an item you own", txt.some((c) => /^Price \(you own this\) R\$ 100/.test(c)));
   check("RAP tip: RAP 200, lowest resale 100 -> about R$ 190, labelled an estimate", txt.some((c) => /R\$ 190 \(about\)/.test(c) && /estimate/i.test(c)), JSON.stringify(txt.filter((c) => /RAP/.test(c))));
@@ -224,7 +229,7 @@ try {
   check("button now says Take off", (await wear.textContent()) === "Take off");
   await setSettings({ "items.wear": false });
   await page.goto("https://www.roblox.com/catalog/1028606/Red-Baseball-Cap", { waitUntil: "domcontentloaded" });
-  await reveal(page); await page.waitForSelector("#rx-more .rx-cell", { timeout: 25000 }); await page.waitForTimeout(2500);
+  await reveal(page); await cellsIn(page); await page.waitForTimeout(2500);
   check("items.wear off: no Avatar row", (await page.locator('#rx-more [data-rx-row="wear"]').count()) === 0);
   check("no page errors", errs.length === 0, errs.join("|"));
 } catch (e) { console.log("FAIL exception:", e.message); results.push(false); }

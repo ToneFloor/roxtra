@@ -22,7 +22,8 @@ const CSS = `
 export const injectBlockStyle = () => injectStyle("rx-ib-style", CSS);
 
 /** The stack under the price chart. It mounts at once (the details container is the fallback) and moves under the chart block when
- *  Roblox draws it, so items with no resale data (most of them) never wait for a container that will not come. */
+ *  Roblox draws it, so items with no resale data (most of them) never wait for a container that will not come.
+ *  Roblox's page script can redraw the part of the page the stack was put in (hydration) and drop it: keepAlive puts it back. */
 export async function itemStack(): Promise<HTMLElement | null> {
   const have = () => document.getElementById(STACK_ID);
   if (have()) return have();
@@ -33,7 +34,25 @@ export async function itemStack(): Promise<HTMLElement | null> {
   const stack = h("div", { id: STACK_ID });
   if (anchor) anchor.el.insertAdjacentElement(anchor.where, stack); else fallback!.append(stack);
   void moveUnderChart(stack);
+  keepAlive(stack);
   return stack;
+}
+
+/** Where the stack goes right now: under the chart block when Roblox has drawn it, else in the details container, else the page. */
+function place(stack: HTMLElement): void {
+  const a = itemPanelAnchor();
+  if (a) { a.el.insertAdjacentElement(a.where, stack); return; }
+  (document.querySelector<HTMLElement>("#item-details-container, #item-container") ?? document.body).append(stack);
+}
+/** Check a few times in the first 20 seconds that the stack is still in the page; if Roblox's redraw dropped it, put it back
+ *  (its blocks and rows are children of the stack, so they come back with it). Nothing watches the page after that. */
+function keepAlive(stack: HTMLElement): void {
+  let n = 0;
+  const tick = () => {
+    if (!stack.isConnected) place(stack);
+    if (++n < 10) setTimeout(tick, n < 4 ? 700 : 2500);
+  };
+  setTimeout(tick, 500);
 }
 
 /** Limited items only: Roblox draws #asset-resale-data-container (and, a moment later, the reseller list) after the page. Once it is there, put the stack right under the chart block. */
@@ -41,9 +60,9 @@ async function moveUnderChart(stack: HTMLElement): Promise<void> {
   if (!(await waitFor("#asset-resale-data-container", 15000))) return;
   await waitFor("#item-average-price", 2500);
   const a = itemPanelAnchor();
-  if (!a || !stack.isConnected) return;
+  if (!a) return;
   const at = a.where === "afterend" ? a.el.nextElementSibling : a.el.previousElementSibling;
-  if (at !== stack) a.el.insertAdjacentElement(a.where, stack);
+  if (!stack.isConnected || at !== stack) a.el.insertAdjacentElement(a.where, stack); // also puts back a stack that Roblox's redraw dropped
 }
 
 /** One panel (the market chart) in the stack, in its place. */

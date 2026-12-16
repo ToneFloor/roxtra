@@ -308,7 +308,7 @@ async function rapCell(d: Details, id: number): Promise<HTMLElement | null> {
 // ── details row ──────────────────────────────────────────────────────────────
 async function fill(row: HTMLElement, cells: HTMLElement, strip: HTMLElement, id: number, type: ItemType, uid: number | null, s: Settings) {
   const d = await getDetails(id, type).catch(() => null);
-  if (!d) return;
+  if (!d) { removeRow("details"); return; } // Roblox would not answer: no empty Details row left behind
   if (s["items.recent"]) void recorded.then(() => updateRecentPrice(uid, id, type, currentPrice(d))).catch(() => {});
   if (s["items.saleTimer"]) { const t = saleTimer(d); if (t) cells.append(timerCell(t)); }
   if (uid && d.owned && s["items.ownedPrice"]) {
