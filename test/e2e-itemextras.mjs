@@ -14,7 +14,12 @@ const setSettings = (patch) => sw.evaluate(async (p) => { const g = await chrome
 const getRecent = () => sw.evaluate(async () => (await chrome.storage.local.get("roxtra.recentItems"))["roxtra.recentItems"]);
 const setRecent = (v) => sw.evaluate(async (x) => { await chrome.storage.local.set({ "roxtra.recentItems": x }); }, v);
 const strip = (page) => page.locator("#rx-more");
-const reveal = async (page) => { await page.waitForSelector("#rx-more", { timeout: 30000 }); await page.locator("#rx-more").scrollIntoViewIfNeeded(); };
+// on a timeout, say what the page did have: the block needs #asset-resale-data-container (or the details container) to mount under
+const reveal = async (page) => {
+  try { await page.waitForSelector("#rx-more", { timeout: 30000 }); }
+  catch (e) { console.log("   reveal failed on", page.url(), JSON.stringify(await page.evaluate(() => Object.fromEntries(["#rx-more", "#rx-item-stack", "#asset-resale-data-container", "#item-details-container", "#item-container"].map((s) => [s, document.querySelectorAll(s).length])))).catch(() => "page gone")); throw e; }
+  await page.locator("#rx-more").scrollIntoViewIfNeeded();
+};
 const errs = [];
 try {
   const page = await ctx.newPage();
@@ -35,9 +40,9 @@ try {
   const n = (s) => Number(s.replace(/,/g, ""));
   check("fee cell: receive = floor(70% of the listed resale price), fee adds back", !!mm && n(mm[1]) === Math.floor(n(mm[3]) * 0.7) && n(mm[1]) + n(mm[2]) === n(mm[3]), resale);
   await page.fill("#rx-more input", "1,584");
-  check("calculator: 1,584 -> R$ 1,108", (await page.textContent("#rx-more .rx-cell:last-child .rx-v")).includes("1,108"));
+  check("calculator: 1,584 -> R$ 1,108", (await page.textContent("#rx-more .rx-calc .rx-v")).includes("1,108"));
   await page.fill("#rx-more input", "1");
-  check("calculator: 1 -> R$ 0 (floors, not rounds)", /R\$ 0\b/.test(await page.textContent("#rx-more .rx-cell:last-child .rx-v")));
+  check("calculator: 1 -> R$ 0 (floors, not rounds)", /R\$ 0\b/.test(await page.textContent("#rx-more .rx-calc .rx-v")));
   check("logged out: no price floor, no owned button", !cells.some((c) => c.startsWith("Price floor")) && (await page.locator("#rx-more .rx-btn", { hasText: "When did I get it" }).count()) === 0);
   await page.waitForTimeout(1500); await strip(page).screenshot({ path: path.join(OUT, "itemextras-limited.png") });
 

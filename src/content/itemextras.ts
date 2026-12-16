@@ -182,7 +182,7 @@ function feeCells(d: Details): HTMLElement[] {
     const p = parsePrice(input.value);
     res.textContent = p === null ? "-" : `${R(afterFee(p).receive)}`;
   });
-  out.push(h("div", { class: "rx-cell" }, h("div", { class: "rx-k" }, "If you sell at"), h("div", null, input, " → ", res), h("div", { class: "rx-sub" }, "Robux you keep after the 30% fee")));
+  out.push(h("div", { class: "rx-cell rx-calc" }, h("div", { class: "rx-k" }, "If you sell at"), h("div", null, input, " → ", res), h("div", { class: "rx-sub" }, "Robux you keep after the 30% fee")));
   return out;
 }
 

@@ -123,18 +123,18 @@ try {
   });
   await pb.reload({ waitUntil: "domcontentloaded" });
   await pb.waitForSelector(".rx-left", { timeout: 25000 }).catch(() => {});
-  const lefts = await pb.$eval(".catalog-item-container", (cs) => cs.filter((c) => c.querySelector(".rx-left")).map((c) => [Number(c.dataset.rxKey.split(":")[1]), c.querySelector(".rx-left").textContent]));
+  const lefts = await pb.$$eval(".catalog-item-container", (cs) => cs.filter((c) => c.querySelector(".rx-left")).map((c) => [Number(c.dataset.rxKey.split(":")[1]), c.querySelector(".rx-left").textContent]));
   check('"12 left" only on limited cards that report a stock', lefts.length > 0 && lefts.every(([id, t]) => id % 4 === 0 && t === "12 left"), JSON.stringify(lefts.slice(0, 3)));
   check("Hide owned switch sits above the results, off until pressed", (await pb.locator("#rx-hide-owned").count()) === 1 && (await pb.locator("#rx-hide-owned").getAttribute("aria-pressed")) === "false");
-  const shownBefore = await pb.$eval(".catalog-item-container", (cs) => cs.filter((c) => c.offsetParent !== null && c.querySelector(".rx-own")).length);
+  const shownBefore = await pb.$$eval(".catalog-item-container", (cs) => cs.filter((c) => c.offsetParent !== null && c.querySelector(".rx-own")).length);
   await pb.locator("#rx-hide-owned").evaluate((b) => b.click());
-  const shownAfter = await pb.$eval(".catalog-item-container", (cs) => cs.filter((c) => c.offsetParent !== null && c.querySelector(".rx-own")).length);
-  check("pressing Hide owned hides every card with the Owned tick, others stay", shownBefore > 0 && shownAfter === 0 && (await pb.$eval(".catalog-item-container", (cs) => cs.filter((c) => c.offsetParent !== null).length)) > 0, `${shownBefore} -> ${shownAfter}`);
+  const shownAfter = await pb.$$eval(".catalog-item-container", (cs) => cs.filter((c) => c.offsetParent !== null && c.querySelector(".rx-own")).length);
+  check("pressing Hide owned hides every card with the Owned tick, others stay", shownBefore > 0 && shownAfter === 0 && (await pb.$$eval(".catalog-item-container", (cs) => cs.filter((c) => c.offsetParent !== null).length)) > 0, `${shownBefore} -> ${shownAfter}`);
   await pb.reload({ waitUntil: "domcontentloaded" });
   await pb.waitForSelector("#rx-hide-owned", { timeout: 25000 });
   check("the choice is remembered after a reload", (await pb.locator("#rx-hide-owned").getAttribute("aria-pressed")) === "true");
   await pb.locator("#rx-hide-owned").evaluate((b) => b.click());
-  check("pressing again shows them again", (await pb.$eval(".catalog-item-container", (cs) => cs.filter((c) => c.offsetParent !== null && c.querySelector(".rx-own")).length)) > 0);
+  check("pressing again shows them again", (await pb.$$eval(".catalog-item-container", (cs) => cs.filter((c) => c.offsetParent !== null && c.querySelector(".rx-own")).length)) > 0);
   await pb.unroute("https://catalog.roblox.com/v1/catalog/items/details");
 
   // versions (creator = the signed-in user in this mock)

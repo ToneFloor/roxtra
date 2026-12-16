@@ -174,7 +174,7 @@ try {
   // ── "Watch this item" content hook on a mocked item page ──
   await sw.evaluate(() => chrome.storage.local.clear());
   let pageUser = 1; // the page's own user-data meta tag says who is signed in (0 = logged out)
-  const html = (t) => `<!doctype html><html><head><title>${t} - Roblox</title><meta name="user-data" data-userid="${pageUser}"></head><body><div class="content"><div class="item-details-name-row"><h1>${t}</h1></div><div id="item-details-container">price area</div></div></body></html>`;
+  const html = (t) => `<!doctype html><html><head><title>${t} - Roblox</title><meta name="user-data" data-userid="${pageUser}"></head><body><div class="content"><div class="item-details-name-row"><h1>${t}</h1></div><div id="item-details-container">price area</div><div id="asset-resale-data-container"></div></div></body></html>`;
   await ctx.route("https://www.roblox.com/catalog/424242/*", (r) => r.fulfill({ status: 200, contentType: "text/html", body: html("Test Hat") }));
   await ctx.route("https://www.roblox.com/bundles/777/*", (r) => r.fulfill({ status: 200, contentType: "text/html", body: html("Test Bundle") }));
   const ip = await ctx.newPage(); const ierrs = []; ip.on("pageerror", (e) => ierrs.push(e.message));
@@ -183,7 +183,8 @@ try {
   await cfg({ "notify.items": true });
   await ip.waitForSelector("#rx-watch-btn");
   check("turning the setting on adds the button live", (await ip.locator("#rx-watch-btn").textContent()) === "Watch this item");
-  check("button sits right under the title row", await ip.evaluate(() => document.querySelector(".item-details-name-row").nextElementSibling?.id === "rx-watch"));
+  // WP2 (docs/port/FEATURE-AUDIT.md B9): Watch is the Watch row of the one ROXTRA block under the price, not a box under the title
+  check("button is the Watch row of the ROXTRA block, under the price area and not between the title and the price", await ip.evaluate(() => { const w = document.getElementById("rx-watch"), row = w?.closest('#rx-more [data-rx-row="watch"]'); const t = document.querySelector(".item-details-name-row"); return !!row && row.querySelector(".rx-ib-label")?.textContent === "Watch" && t.nextElementSibling?.id !== "rx-watch" && !!(document.getElementById("item-details-container").compareDocumentPosition(w) & Node.DOCUMENT_POSITION_FOLLOWING); }));
   await ip.locator("#rx-watch-btn").click(); await ip.waitForSelector("#rx-watch-save");
   const w1 = await sw.evaluate(async () => (await chrome.storage.local.get("rx.nt.items@1"))["rx.nt.items@1"]);
   check("watching stores id, type, name (from the page) and no target", w1.length === 1 && w1[0].id === 424242 && w1[0].type === "Asset" && w1[0].name === "Test Hat" && w1[0].target === null, JSON.stringify(w1));
