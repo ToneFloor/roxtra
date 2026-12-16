@@ -3,8 +3,9 @@
 // The only network use is the user's own `users/authenticated` check (and the headshot lookup) against roblox.com.
 //
 // Safety rules enforced here:
-//  - Every operation except opening the page is accepted ONLY from Roxtra's own accounts page (sender.url check);
-//    web pages and content scripts cannot reach it. The Roblox-page launcher can only ask to OPEN that page.
+//  - Every operation except opening the page is accepted ONLY from Roxtra's own pages (sender.url check); web pages and
+//    content scripts cannot reach it. The Accounts page may do everything. The "Switch Accounts" window on roblox.com
+//    (options/switcher.html in an iframe) may only do SWITCHER_OPS: no erase, export, import, remove or passphrase change.
 //  - Nothing happens unless the `accounts.enabled` setting is on (default off).
 //  - A session cookie is SENSITIVE: it is only held in a Secret, never put in a message back to the page, never logged.
 //    The exceptions are exportAll (the user asked for the file) and the pending add-by-cookie (storage.session, 5 minutes).
@@ -188,6 +189,16 @@ async function switchTo(m: { id?: unknown }) {
   return { reloaded: tabs.length, userId: who.userId, name: who.name, displayName: who.displayName };
 }
 
+/** "Add an account" in the Switch Accounts window: saves who is signed in, signs this browser out locally (Roblox is not told, so
+ *  the saved session stays valid) and opens the sign-in page in that tab. If saving fails nothing is removed. */
+async function addAnother(_m: unknown, sender: chrome.runtime.MessageSender) {
+  const store = await readStore(); needPass(store); await keyFor(store);
+  if ((await getLive()) && (await whoAmI())) await saveCurrent();
+  await removeLive();
+  await chrome.tabs.update(sender.tab!.id!, { url: WWW + "login" });
+  return {};
+}
+
 // manage (labels and order are not secret, so these work while locked)
 async function patch(m: { id?: unknown; label?: unknown; color?: unknown }) {
   const store = await readStore();
@@ -267,16 +278,22 @@ async function importAll(m: { text?: unknown }) {
   return { added, updated, skipped, accounts: redactAll(store) };
 }
 
-const OPS: Record<string, (m: any) => Promise<object>> = {
-  state, saveCurrent, preview, confirmAdd, cancelPending, switch: switchTo, patch, move, remove, setLock, changeLock, unlock, lockNow, wipe, exportAll, importAll,
+const OPS: Record<string, (m: any, sender: chrome.runtime.MessageSender) => Promise<object>> = {
+  state, saveCurrent, preview, confirmAdd, cancelPending, switch: switchTo, patch, move, remove, setLock, changeLock, unlock, lockNow, wipe, exportAll, importAll, addAnother,
 };
 
 // ── message plumbing ─────────────────────────────────────────────────────────
 const PAGE_PATH = "/options/accounts.html";
-function fromAccountsPage(sender: chrome.runtime.MessageSender): boolean {
+const SWITCHER_PATH = "/options/switcher.html"; // the only account page roblox.com can frame (web_accessible_resources in build.mjs)
+const SWITCHER_OPS = new Set(["state", "switch", "unlock", "saveCurrent", "addAnother"]);
+/** Who may ask for `op`: the Accounts page as a whole tab, or the switcher window framed in a www.roblox.com tab. Nobody else. */
+function allowed(sender: chrome.runtime.MessageSender, op: unknown): boolean {
   try {
     const u = new URL(sender.url ?? "");
-    return u.origin === new URL(chrome.runtime.getURL("/")).origin && u.pathname === PAGE_PATH && (sender.frameId ?? 0) === 0;
+    if (u.origin !== new URL(chrome.runtime.getURL("/")).origin) return false;
+    const framed = (sender.frameId ?? 0) !== 0;
+    if (u.pathname === PAGE_PATH) return !framed && op !== "addAnother";
+    return u.pathname === SWITCHER_PATH && framed && SWITCHER_OPS.has(op as string) && !!sender.tab?.url?.startsWith(WWW);
   } catch { return false; }
 }
 async function openPage() {
@@ -291,14 +308,14 @@ const messageOf = (e: unknown): string => (e instanceof AcctError ? e.message : 
 
 chrome.runtime.onMessage.addListener((msg, sender, send) => {
   if (!msg || sender.id !== chrome.runtime.id) return;
-  if (msg.type === "rx-acct-open") { void openPage(); return; } // the launcher button on roblox.com: opens OUR page, nothing else
+  if (msg.type === "rx-acct-open") { void openPage(); return; } // "Manage accounts" in the Switch Accounts window: opens OUR page, nothing else
   if (msg.type !== "rx-acct") return;
-  if (!fromAccountsPage(sender)) { send({ ok: false, code: "sender", error: "Not allowed." }); return; }
+  if (!allowed(sender, msg.op)) { send({ ok: false, code: "sender", error: "Not allowed." }); return; }
   const op = typeof msg.op === "string" && Object.prototype.hasOwnProperty.call(OPS, msg.op) ? OPS[msg.op] : null;
   if (!op) { send({ ok: false, code: "bad", error: "Unknown request." }); return; }
   serial(async () => {
     if (msg.op !== "state" && (await loadSettings())["accounts.enabled"] !== true) throw new AcctError("off", "The account switcher is turned off in Roxtra settings.");
-    return op(msg);
+    return op(msg, sender);
   }).then((r) => send({ ok: true, ...r }), (e) => send({ ok: false, code: e instanceof AcctError ? e.code : "error", error: messageOf(e) }));
   return true;
 });

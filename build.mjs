@@ -31,7 +31,8 @@ const manifest = (target) => ({
   action: { default_title: "Roxtra", default_popup: "options/popup.html", default_icon: { 16: "icons/16.png", 32: "icons/32.png" } },
   options_ui: { page: "options/options.html", open_in_tab: true },
   // the 3D viewer and the Power Search window are ES modules the content scripts import() on demand (shared/view3dLoader.ts, content/powersearch.ts)
-  web_accessible_resources: [{ resources: ["content/view3d.js", "content/powersearch-ui.js", "content/settings-ui.js", "content/robuxconv-ui.js", "content/outfitrotator-ui.js", "content/creator-ui.js", "content/explorer-ui.js"], matches: [SITE] }],
+  web_accessible_resources: [{ resources: ["content/view3d.js", "content/powersearch-ui.js", "content/settings-ui.js", "content/robuxconv-ui.js", "content/outfitrotator-ui.js", "content/creator-ui.js", "content/explorer-ui.js"], matches: [SITE] },
+    { resources: ["options/switcher.html"], matches: ["https://www.roblox.com/*"] }], // the Switch Accounts window, framed on roblox.com only; accounts.html is never web-accessible
   content_scripts: [
     // always-on: core = global + streamer (start), coreidle = peek + Power Search hook + lazy gate for robuxconv / outfit rotator (idle); see src/content/core*.ts
     { matches: [SITE], js: ["content/core.js"], run_at: "document_start" },
@@ -111,6 +112,7 @@ const entries = {
   "options/playtime": "src/options/playtime.ts",
   "options/activity": "src/options/activity.ts",
   "options/accounts": "src/options/accounts.ts",
+  "options/switcher": "src/options/switcher.ts",
   "content/watch": "src/content/watch.ts",
   "content/playtime": "src/content/playtime.ts",
   "content/btrextras": "src/content/btrextras.ts",
@@ -132,6 +134,7 @@ for (const target of targets) {
   fs.copyFileSync("src/options/playtime.html", path.join(out, "options/playtime.html"));
   fs.copyFileSync("src/options/activity.html", path.join(out, "options/activity.html"));
   fs.copyFileSync("src/options/accounts.html", path.join(out, "options/accounts.html"));
+  fs.copyFileSync("src/options/switcher.html", path.join(out, "options/switcher.html"));
 
   const ctx = await esbuild.context({
     entryPoints: entries, outdir: out, bundle: true, format: "iife", target: "es2022",

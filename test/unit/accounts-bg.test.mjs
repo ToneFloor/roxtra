@@ -11,18 +11,22 @@ const mem = () => { const d = {}; return { d,
 const local = mem(), session = mem();
 const COOKIE = "_|WARNING:-DO-NOT-SHARE-THIS.--Sharing-this-will-allow-someone-to-log-in-as-you-and-to-steal-your-ROBUX-and-items.|_" + "A1b2".repeat(60);
 let live = { name: ".ROBLOSECURITY", value: COOKIE, domain: ".roblox.com", path: "/", sameSite: "no_restriction" };
-let handler; let cookieListener;
+let handler; let cookieListener; const moved = [];
 globalThis.chrome = {
   storage: { local, session, onChanged: { addListener() {} } },
   runtime: { id: "x", getURL: (p) => "chrome-extension://x" + (p.startsWith("/") ? p : "/" + p), onMessage: { addListener(f) { handler = f; } } },
   cookies: { get: async () => live, set: async (c) => { live = { ...live, value: c.value }; return live; }, remove: async () => { live = null; }, onChanged: { addListener(f) { cookieListener = f; } } },
-  tabs: { query: async () => [], create: async () => {}, reload: async () => {} },
+  tabs: { query: async () => [], create: async () => {}, reload: async () => {}, update: async (id, p) => { moved.push([id, p.url]); } },
 };
 globalThis.fetch = async (url) => new Response(JSON.stringify(String(url).includes("authenticated") ? { id: 5, name: "me", displayName: "Me" } : { data: [{ imageUrl: "https://tr.rbxcdn.com/a/150/150/AvatarHeadshot/Png" }] }), { status: 200 });
 
 const out = await esbuild.build({ entryPoints: ["src/background/accounts.ts"], bundle: true, format: "esm", write: false });
 await import("data:text/javascript;base64," + Buffer.from(out.outputFiles[0].text).toString("base64"));
-const send = (op, extra = {}) => new Promise((res) => handler({ type: "rx-acct", op, ...extra }, { id: "x", url: "chrome-extension://x/options/accounts.html", frameId: 0 }, res));
+const ask = (sender, op, extra = {}) => new Promise((res) => handler({ type: "rx-acct", op, ...extra }, { id: "x", ...sender }, res));
+const RBX = { id: 3, url: "https://www.roblox.com/home" };
+const PAGE = { url: "chrome-extension://x/options/accounts.html", frameId: 0 };          // the full Accounts page
+const FRAME = { url: "chrome-extension://x/options/switcher.html?t=dark", frameId: 7, tab: RBX }; // the Switch Accounts window on roblox.com
+const send = (op, extra) => ask(PAGE, op, extra);
 await local.set({ "roxtra.settings": { "accounts.enabled": true } });
 
 // 1. no passphrase: nothing is saved, nothing is written
@@ -57,9 +61,47 @@ const file = JSON.stringify({ format: "roxtra-accounts", accounts: [{ userId: 8,
 for (const op of ops) {
   local.d["rx.accounts"] = structuredClone(lockedStore); Object.assign(session.d, structuredClone(keys)); live = structuredClone(jar);
   const pass = "correct horse battery";
-  await send(op, { pass, old: pass, id: "abcdef12", dir: 1, label: "x", cookie: COOKIE, text: file, check: false });
+  await ask(op === "addAnother" ? FRAME : PAGE, op, { pass, old: pass, id: "abcdef12", dir: 1, label: "x", cookie: COOKIE, text: file, check: false });
   assert.equal(JSON.stringify(local.d).includes("A1b2A1b2"), false, `${op} left a session in plain text`);
 }
+moved.length = 0;
+local.d["rx.accounts"] = structuredClone(lockedStore); Object.assign(session.d, structuredClone(keys)); live = structuredClone(jar);
+
+// 3c. who may ask. Fails if the sender check lets a content script, web page or wrongly placed extension page through.
+const FRAME_OPS = ["state", "switch", "unlock", "saveCurrent", "addAnother"];
+const before = JSON.stringify([local.d, session.d, live]);
+for (const [why, sender] of [
+  ["content script / page on roblox.com", { url: "https://www.roblox.com/home", frameId: 0, tab: RBX }],
+  ["content script in a roblox.com iframe", { url: "https://www.roblox.com/options/switcher.html", frameId: 7, tab: RBX }],
+  ["look-alike origin", { url: "https://x/options/switcher.html", frameId: 7, tab: RBX }],
+  ["no url", { url: undefined, frameId: 0 }],
+  ["another extension page", { url: "chrome-extension://x/options/options.html", frameId: 0 }],
+  ["Accounts page inside a frame", { ...PAGE, frameId: 7, tab: RBX }],
+  ["switcher as a whole tab", { ...FRAME, frameId: 0 }],
+  ["switcher framed on another site", { ...FRAME, tab: { id: 3, url: "https://evil.example/" } }],
+  ["switcher framed on a look-alike host", { ...FRAME, tab: { id: 3, url: "https://www.roblox.com.evil.example/" } }],
+  ["switcher with no tab url", { ...FRAME, tab: { id: 3 } }],
+]) for (const op of ops) assert.equal((await ask(sender, op, { id: "abcdef12" })).code, "sender", `${op} must be refused: ${why}`);
+// Fails if the window on roblox.com gains an operation it does not need (erase, export, import, remove, passphrase).
+for (const op of ops.filter((x) => !FRAME_OPS.includes(x))) assert.equal((await ask(FRAME, op, { id: "abcdef12" })).code, "sender", `${op} must be refused in the window`);
+assert.equal((await send("addAnother")).code, "sender", "the sign-in shortcut belongs to the window only");
+assert.equal(JSON.stringify([local.d, session.d, live]), before, "refused requests change nothing");
+assert.equal(handler({ type: "rx-acct", op: "switch" }, { ...FRAME, id: "other-extension" }, () => assert.fail("answered another extension")), undefined);
+r = await ask(FRAME, "state"); assert.equal(r.ok, true); assert.equal(JSON.stringify(r).includes("A1b2A1b2"), false, "the window never receives a session");
+
+// 3d. "Add an account". Fails if it signs out before the current account is safely saved, or forgets to save it.
+const full = structuredClone(lockedStore); full.accounts = Array.from({ length: 12 }, (_, i) => ({ ...full.accounts[0], id: `full000${i.toString(16)}`, userId: 900 + i }));
+local.d["rx.accounts"] = full;
+r = await ask(FRAME, "addAnother"); assert.equal(r.code, "full"); assert.ok(live, "still signed in when saving failed"); assert.equal(moved.length, 0);
+local.d["rx.accounts"] = { ...structuredClone(lockedStore), accounts: [] };
+const key = session.d["rx.accounts.key"]; delete session.d["rx.accounts.key"];
+r = await ask(FRAME, "addAnother"); assert.equal(r.code, "locked"); assert.ok(live, "still signed in while locked");
+session.d["rx.accounts.key"] = key;
+r = await ask(FRAME, "addAnother"); assert.equal(r.ok, true, r.error);
+assert.equal(live, null); assert.equal(local.d["rx.accounts"].accounts[0].userId, 5, "the account that was signed in is saved");
+assert.deepEqual(moved, [[3, "https://www.roblox.com/login"]]);
+live = structuredClone(jar);
+
 await send("wipe"); r = await send("importAll", { text: file });
 assert.equal(r.code, "needpass", "after an erase, an import needs a passphrase first");
 assert.equal(JSON.stringify(local.d).includes("A1b2A1b2"), false);

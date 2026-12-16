@@ -46,6 +46,7 @@ export const PARTS: Part[] = [
     blur: [
       "#left-navigation-container a[href*='/users/'][href*='/profile']",              // sidebar profile entry, unverified logged in
       "#navigation-account-switcher-container",                                        // live (empty logged out)
+      "#rx-acct-switcher iframe",                                                      // ours: the same list (still clickable, see accountsLauncher.ts)
       ".age-bracket-label-username", ".age-bracket-label",                             // RoValra header selectors
       "h1.user-name-container",                                                        // RoGold Home greeting
     ] },

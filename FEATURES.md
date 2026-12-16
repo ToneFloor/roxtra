@@ -97,7 +97,7 @@ Status key: ✅ built and passing its tests (most also checked on the real site)
 ## Accounts
 - ✅ Account switcher that works on this computer only and is saved here
 - ✅ Optional paste-a-cookie switcher
-- ✅ Accounts button in the top bar
+- ✅ Roblox's own "Switch Accounts" opens the ROXTRA switcher when it is on
 - ✅ Saved logins need a passphrase and are encrypted with it; ROXTRA refuses to save one without it
 
 ## Privacy and streaming

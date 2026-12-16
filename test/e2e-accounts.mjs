@@ -21,6 +21,22 @@ const USERS = { [CK.A]: { id: 101, name: "alice_a", displayName: "Alice" }, [CK.
 const COLORS = { 101: "#d9534f", 102: "#5cb85c", 103: "#f0ad4e", 107: "#999999", 108: "#777777" };
 const NAME = ".ROBLOSECURITY";
 
+// Stand-in for Roblox's gear menu (shape: live-selectors.md "Gear menu"). Like Radix, it turns Enter/Space and a press that slides onto an
+// item into a click() of its own. `__native` counts how often Roblox's own switcher would have opened.
+const GEAR_JS = `(() => { window.__native = 0; const q = new URLSearchParams(location.search), btn = document.querySelector("#navbar-settings button"); let wrap = null, down = null;
+  if (q.has("light")) document.body.className = "rbx-body light-theme"; if (q.has("fr")) document.documentElement.lang = "fr";
+  const close = () => { wrap.remove(); wrap = null; btn.setAttribute("data-state", "closed"); setTimeout(() => btn.focus()); };
+  const open = () => { wrap = document.createElement("div"); wrap.setAttribute("data-radix-popper-content-wrapper", ""); wrap.style.cssText = "position:fixed;top:52px;right:16px;z-index:50;background:#232527;padding:8px";
+    const b = (id, t) => '<button role="menuitem" tabindex="-1" id="' + id + '" style="display:block;width:180px;padding:10px"><div aria-hidden="true"></div><span>' + t + "</span></button>";
+    wrap.innerHTML = '<div id="radix-1" role="dialog" aria-label="Settings" data-state="open"><div role="menu"><div role="group"><a role="menuitem" href="https://www.roblox.com/my/account" style="display:block;padding:10px">Settings</a>' + b("sw", q.has("fr") ? "Changer de compte" : "Switch Accounts") + b("lo", "Logout") + "</div></div></div>";
+    for (const it of wrap.querySelectorAll("button")) {
+      it.addEventListener("pointerdown", () => { down = it; }); it.addEventListener("pointerup", () => { if (down !== it) it.click(); });
+      it.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); it.click(); } });
+      it.addEventListener("click", () => { if (it.id === "sw") window.__native++; close(); });
+    }
+    document.body.append(wrap); btn.setAttribute("data-state", "open"); };
+  btn.addEventListener("click", () => (wrap ? close() : open())); })();`;
+
 // ── network dispatcher ──
 const net = []; const leaks = []; let docLoads = 0; let authCalls = 0; let headCalls = 0;
 const jarValue = async () => (await ctx.cookies("https://www.roblox.com")).find((c) => c.name === NAME)?.value ?? null;
@@ -47,12 +63,14 @@ await ctx.route(/^https?:\/\//, async (route) => {
     if (req.resourceType() !== "document") return route.fulfill({ status: 204, body: "" });
     docLoads++; const who = USERS[await jarValue()];
     const meta = who ? `<meta name="user-data" data-userid="${who.id}" data-name="${who.name}">` : "";
-    return route.fulfill({ status: 200, headers: { "content-type": "text/html" }, body: `<!doctype html><html><head><title>mock roblox</title>${meta}</head><body class="rbx-body dark-theme">
+    return route.fulfill({ status: 200, headers: { "content-type": "text/html" }, body: `<!doctype html><html><head><title>mock roblox</title><style>.dark-theme{--color-surface-0:#121215;--color-surface-100:#191a1f;--color-surface-200:#202227;--color-content-emphasis:#f7f7f8;--color-content-default:#d5d7dd;--color-content-muted:#bcbec8;background:#121215;color:#d5d7dd}</style>${meta}</head><body class="rbx-body dark-theme">
 <div id="header" class="rbx-header" style="display:flex;align-items:center;justify-content:space-between;height:48px;padding:0 16px;background:#232527;color:#ddd;font:14px system-ui">
 <b>ROBLOX (mock)</b><ul class="rbx-navbar-right" style="display:flex;list-style:none;margin:0;padding:0;gap:6px;align-items:center">
 <li id="navbar-robux" class="navbar-icon-item">R$ 0</li><li id="navbar-settings" class="navbar-icon-item"><button aria-label="Settings" aria-haspopup="true" aria-controls="radix-1" data-state="closed" style="width:36px;height:36px">&#9881;</button></li></ul></div>
-<h1 id="me" style="font:20px system-ui;padding:20px">${who ? "signed in as " + who.name : "signed out"}</h1></body></html>` });
+<h1 id="me" style="font:20px system-ui;padding:20px">${who ? "signed in as " + who.name : "signed out"}</h1><script>${GEAR_JS}</script></body></html>` });
   }
+  if (u.host === "cdn.foundation.roblox.com") return route.fulfill({ status: 404, body: "" }); // Roblox's font: the window falls back to the system one
+  if (u.host === "evil.example") return route.fulfill({ status: 200, headers: { "content-type": "text/html" }, body: "<!doctype html><title>not roblox</title>" });
   leaks.push(req.url()); return route.abort();
 });
 
@@ -77,13 +95,15 @@ try {
   const confirmDlg = async (value = "go", word) => { if (word) await page.fill("#ax-word", word); await page.click(`dialog [data-v="${value}"]`); await page.waitForSelector("dialog", { state: "detached" }); };
 
   // ── 1. off by default: nothing happens ──
-  await page.goto(ACC); await page.waitForSelector("#ax-off");
+  await page.goto(ACC).catch(() => page.goto(ACC)); await page.waitForSelector("#ax-off"); // the first-run tab can take over this one
   check("default OFF: page offers to turn it on and shows the safety note", (await page.textContent("#ax-safety")).includes("Saved only on this computer. Anyone with access to this browser profile can use these sessions. Never share an export."));
   const offReply = await page.evaluate(() => chrome.runtime.sendMessage({ type: "rx-acct", op: "saveCurrent" }));
   check("OFF: the worker refuses operations", offReply.ok === false && /turned off/.test(offReply.error), JSON.stringify(offReply));
   check("OFF: no network call, jar untouched", authCalls === 0 && (await jarValue()) === CK.A && (await store()) === null);
   const rb = await ctx.newPage(); await rb.goto("https://www.roblox.com/home"); await rb.waitForTimeout(1200);
-  check("OFF: no launcher button on roblox.com", (await rb.$("#rx-accounts-launcher")) === null);
+  // Fails if the takeover ignores the setting.
+  await rb.click("#navbar-settings button"); await rb.click("#sw"); await rb.waitForTimeout(400);
+  check("OFF: Roblox's own Switch Accounts runs as before, no ROXTRA window", (await rb.evaluate(() => window.__native)) === 1 && (await rb.$("#rx-acct-switcher")) === null);
   await rb.close();
   await page.screenshot({ path: path.join(OUT, "acct-1-off.png") });
   await page.click("#ax-enable"); await page.waitForSelector("#ax-current");
@@ -282,26 +302,105 @@ try {
   check("any other page (even another extension page) is refused", r2.ok === false && /Not allowed/.test(r2.error), JSON.stringify(r2).slice(0, 100));
   await other.close();
 
-  // ── 11. launcher on roblox.com ──
+  // ── 11. Roblox's own "Switch Accounts" opens ROXTRA's window ──
   await page.close();
-  const rb2 = await ctx.newPage(); await rb2.goto("https://www.roblox.com/home"); await rb2.waitForSelector("#rx-accounts-launcher button", { timeout: 10000 });
-  check("launcher: button sits in the top bar before the gear", await rb2.evaluate(() => document.getElementById("rx-accounts-launcher").nextElementSibling?.id === "navbar-settings"));
-  await rb2.screenshot({ path: path.join(OUT, "acct-7-launcher.png"), clip: { x: 600, y: 0, width: 500, height: 70 } });
-  const [opened] = await Promise.all([ctx.waitForEvent("page"), rb2.click("#rx-accounts-launcher button")]);
-  await opened.waitForLoadState(); check("launcher: click opens the Accounts page", opened.url() === ACC, opened.url());
-  await opened.close();
-  await rb2.evaluate(() => document.getElementById("rx-accounts-launcher").querySelector("button").click());
-  await rb2.waitForTimeout(600);
-  check("launcher: a script-made click (isTrusted false) opens nothing", ctx.pages().filter((p) => p.url() === ACC).length === 0);
-  await setSettings({ "accounts.button": false }); await rb2.reload(); await rb2.waitForSelector("#navbar-settings"); await rb2.waitForTimeout(800);
-  check("launcher: hidden when accounts.button is off", (await rb2.$("#rx-accounts-launcher")) === null);
-  await setSettings({ "accounts.button": true, "accounts.enabled": false }); await rb2.reload(); await rb2.waitForSelector("#navbar-settings"); await rb2.waitForTimeout(800);
-  check("launcher: hidden when the switcher is off", (await rb2.$("#rx-accounts-launcher")) === null);
+  const WIN = "#rx-acct-switcher", HOME = "https://www.roblox.com/home", SWP = `chrome-extension://${EXTID}/options/switcher.html`;
+  const rb2 = await ctx.newPage(); rb2.on("pageerror", (e) => errs.push(e.message));
+  const win = rb2.frameLocator(WIN + " iframe");
+  const native = () => rb2.evaluate(() => window.__native);
+  const gone = () => rb2.waitForSelector(WIN, { state: "detached" });
+  const gear = async () => { await rb2.click("#navbar-settings button"); await rb2.waitForSelector("#sw"); };
+  const openWin = async () => { await gear(); await rb2.click("#sw"); await win.locator("#manage").waitFor(); };
+  const go = async (q = "") => { await rb2.goto(HOME + q); await rb2.waitForTimeout(700); };
+  const shot = async (name) => { await rb2.mouse.move(5, 5); await rb2.waitForTimeout(400); await rb2.screenshot({ path: path.join(OUT, name + ".png") }); };
+  await rb2.setViewportSize({ width: 1000, height: 640 });
+  await go(); await openWin();
+  check("click: ROXTRA's window opens, Roblox's own handler never runs, the gear menu closes", (await native()) === 0 && (await rb2.$("#sw")) === null);
+  check("no people icon in the top bar any more", (await rb2.$("#rx-accounts-launcher")) === null);
+  const list = await win.locator("li").allInnerTexts();
+  check("window: current account first and marked, the other one switchable", /Alice\s+@alice_a/.test(list[0]) && /Bob\s+@bobby_b/.test(list[1]) && (await win.locator("li").first().locator('[aria-current="true"]').count()) === 1, JSON.stringify(list));
+  await shot("switcher-dark");
+
+  // Fails if account operations become reachable from a content script (here: ROXTRA's own, in the roblox.com page).
+  const cdp = await ctx.newCDPSession(rb2); const worlds = [];
+  cdp.on("Runtime.executionContextCreated", ({ context: c }) => { if (c.origin === `chrome-extension://${EXTID}` && c.auxData?.type === "isolated") worlds.push(c.id); });
+  await cdp.send("Runtime.enable");
+  const bobId = (await store()).accounts.find((a) => a.userId === 102).id;
+  const fromCS = async (op) => (await cdp.send("Runtime.evaluate", { contextId: worlds[0], awaitPromise: true, returnByValue: true, expression: `chrome.runtime.sendMessage({ type: "rx-acct", op: "${op}", id: "${bobId}" })` })).result.value;
+  const cs = [await fromCS("switch"), await fromCS("state"), await fromCS("exportAll")];
+  check("a content script asking to switch, list or export is refused, jar unchanged", worlds.length > 0 && cs.every((r) => r?.code === "sender") && (await jarValue()) === CK.A, JSON.stringify(cs));
+  const fr = rb2.frames().find((f) => f.url().startsWith(SWP));
+  const inWin = await fr.evaluate(() => Promise.all(["exportAll", "wipe", "remove", "setLock", "importAll"].map((op) => chrome.runtime.sendMessage({ type: "rx-acct", op }))));
+  check("even the window itself cannot export, erase, remove, import or change the passphrase", inWin.every((r) => r.code === "sender"), JSON.stringify(inWin));
+  await rb2.evaluate(() => window.postMessage({ rxAcct: 1, close: true }, "*")); await rb2.waitForTimeout(200);
+  check("a message from the page itself does not control the window", !!(await rb2.$(WIN)));
+
+  // keyboard and focus
+  await rb2.waitForFunction(() => document.activeElement?.tagName === "IFRAME");
+  await win.locator("#manage").waitFor();
+  check("the list opens with no button focused (a held Enter cannot switch accounts)", (await fr.evaluate(() => document.hasFocus() && document.activeElement.id)) === "root", await fr.evaluate(() => document.hasFocus() + " " + document.activeElement.tagName));
+  for (let i = 0; i < 8; i++) await rb2.keyboard.press("Tab");
+  check("Tab stays inside the window", await rb2.evaluate((w) => !!document.activeElement?.closest(w), WIN));
+  await win.locator("#manage").focus(); await rb2.keyboard.press("Escape"); await gone();
+  check("Esc inside the list closes it and focus returns to the gear", await rb2.evaluate(() => document.activeElement === document.querySelector("#navbar-settings button")));
+  await gear(); await rb2.focus("#sw"); await rb2.keyboard.press("Enter"); await win.locator("#manage").waitFor();
+  check("Enter on the item opens ours, not Roblox's", (await native()) === 0);
+  await rb2.click(WIN + " .rx-as-x"); await gone();
+  await gear(); const from = await rb2.locator("#lo").boundingBox(), to = await rb2.locator("#sw").boundingBox();
+  await rb2.mouse.move(from.x + 20, from.y + 8); await rb2.mouse.down(); await rb2.mouse.move(to.x + 20, to.y + 8); await rb2.mouse.up(); await win.locator("#manage").waitFor();
+  check("press, slide onto the item, release: ours too", (await native()) === 0);
+  await rb2.mouse.click(10, 300); await gone();
+  await gear(); await rb2.evaluate(() => document.getElementById("sw").click()); await rb2.waitForTimeout(400);
+  check("a script-made click (isTrusted false) never opens ROXTRA's window", (await rb2.$(WIN)) === null && (await native()) === 1);
+
+  // locked
+  await sw.evaluate(() => chrome.storage.session.remove("rx.accounts.key"));
+  await openWin();
+  check("locked: passphrase field in the window, no names listed", (await win.locator("#pass").count()) === 1 && !/Alice|Bob/.test(await win.locator("#root").innerText()));
+  await shot("switcher-locked");
+  await win.locator("#pass").fill("wrong passphrase"); await rb2.keyboard.press("Enter"); await win.locator("[role=alert]").waitFor();
+  check("locked: a wrong passphrase says so and stays locked", /Wrong passphrase/.test(await win.locator("[role=alert]").innerText()) && !(await allSession()).includes("rx.accounts.key"));
+  await shot("switcher-locked-wrong");
+  await win.locator("#pass").fill("correct horse battery"); await rb2.keyboard.press("Enter"); await win.locator('[data-user="102"]').waitFor();
+  check("locked: the right passphrase shows the list", true);
+
+  // switch, unsaved account, add, manage
+  await Promise.all([rb2.waitForEvent("load"), win.locator('[data-user="102"]').click()]);
+  check("switch: session changed and the Roblox page reloaded as Bob", (await jarValue()) === CK.B && /bobby_b/.test(await rb2.textContent("#me")));
+  await setJar(CK.F); await go(); await openWin(); await win.locator('[data-user="101"]').click();
+  await win.getByText("Frank (@frank_f) is not saved").waitFor(); await shot("switcher-unsaved");
+  check("unsaved current account: asks before leaving it", (await jarValue()) === CK.F);
+  await Promise.all([rb2.waitForEvent("load"), win.getByText("Save and switch").click()]);
+  check("Save and switch: saved (encrypted), then switched", (await store()).accounts.some((a) => a.userId === 108 && a.enc && !a.cookie) && (await jarValue()) === CK.A);
+  await rb2.waitForTimeout(700); await openWin();
+  const [mng] = await Promise.all([ctx.waitForEvent("page"), win.locator("#manage").click()]);
+  await mng.waitForLoadState(); check("Manage accounts opens the full Accounts page", mng.url() === ACC, mng.url()); await mng.close(); await gone();
+  await openWin(); await Promise.all([rb2.waitForURL("https://www.roblox.com/login"), win.locator("#add").click()]);
+  check("Add an account: signed out on this computer only, sign-in page open, Alice still saved", (await jarValue()) === null && (await store()).accounts.some((a) => a.userId === 101));
+  await setJar(CK.A);
+
+  // other looks and languages
+  await go("?light"); await openWin(); await shot("switcher-light");
+  await rb2.setViewportSize({ width: 360, height: 640 }); await shot("switcher-narrow"); await rb2.setViewportSize({ width: 1000, height: 640 });
+  await go("?fr"); await openWin();
+  check("other languages: the button before Logout is taken over", (await native()) === 0);
+
+  // Fails if turning the setting off needs a reload, or leaves the takeover on.
+  await setSettings({ "accounts.enabled": false }); await gone(); await gear(); await rb2.click("#sw"); await rb2.waitForTimeout(400);
+  check("turned off while the page is open: Roblox's own switcher is back at once", (await native()) === 1 && (await rb2.$(WIN)) === null);
+  await setSettings({ "accounts.enabled": true });
+
+  // Fails if switcher.html is offered to more sites, or the full Accounts page becomes frameable.
+  const war = manifest.web_accessible_resources.filter((w) => w.resources.some((x) => /options|\*|html/.test(x)));
+  check("manifest: only switcher.html is framable, on www.roblox.com only", JSON.stringify(war) === JSON.stringify([{ resources: ["options/switcher.html"], matches: ["https://www.roblox.com/*"] }]), JSON.stringify(war));
+  const framed = async (site, src) => { await rb2.goto(site); await rb2.evaluate((x) => { const f = document.createElement("iframe"); f.src = x; document.body.append(f); }, src); await rb2.waitForTimeout(700); return rb2.frames().some((f) => f.url().startsWith(src)); };
+  const fram = [await framed(HOME, SWP), await framed("https://evil.example/", SWP), await framed(HOME, ACC)];
+  check("browser: roblox.com can frame the switcher; another site cannot; nobody can frame the Accounts page", fram.join() === "true,false,false", fram.join());
   await rb2.close();
 
   // ── 12. network ──
   const hosts = [...new Set(net.map((n) => n.split("/")[0]))].sort();
-  check("network: only roblox hosts (authenticated check, headshots, the mock page); nothing unknown", leaks.length === 0 && hosts.every((h) => ["users.roblox.com", "thumbnails.roblox.com", "tr.rbxcdn.com", "www.roblox.com", "games.roblox.com"].includes(h)), JSON.stringify(leaks) + hosts.join());
+  check("network: only roblox hosts (authenticated check, headshots, font, the mock page) and the test's own evil.example; nothing unknown", leaks.length === 0 && hosts.every((h) => ["users.roblox.com", "thumbnails.roblox.com", "tr.rbxcdn.com", "www.roblox.com", "games.roblox.com", "cdn.foundation.roblox.com", "evil.example"].includes(h)), JSON.stringify(leaks) + hosts.join());
   console.log(`      requests: authenticated=${authCalls} headshot-lookups=${headCalls} hosts=${hosts.join(", ")}`);
   check("network: no third-party host was ever requested", !net.some((n) => /rolimons|github|google/.test(n)));
   check("page had no script errors", errs.length === 0, errs.join(" | "));

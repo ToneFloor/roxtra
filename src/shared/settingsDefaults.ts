@@ -179,7 +179,6 @@ export const DEFAULTS: Record<string, boolean | string | number> = {
  "notify.quietFrom": 22,
  "notify.quietTo": 8,
  "accounts.enabled": false,
- "accounts.button": true,
  "streamer.preset": "off",
  "streamer.p.robux": true,
  "streamer.p.ownName": true,

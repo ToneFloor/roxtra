@@ -563,10 +563,7 @@ export const OPTIONS: Opt[] = [
   // ── Accounts (src/background/accounts.ts + src/options/accounts.ts; local only, needs the cookies permission) ──
   { id: "accounts.enabled", risk: "acts-on-account", keywords: "switch account sign in login alt sibling cookie session", group: "Accounts", type: "toggle", default: false,
     label: "Account switcher (this computer only)",
-    desc: "Lets you save the Roblox accounts you own on this computer and switch between them with one click (Accounts page). Each saved account is a login session kept ONLY in this browser's extension storage: no sync, no server, nothing is sent anywhere except the usual Roblox check of who is signed in. Anyone with access to this browser profile can use those sessions. Never share an export. You can lock them with a passphrase. Off until you turn it on." },
-  { id: "accounts.button", parent: "accounts.enabled", group: "Accounts", type: "toggle", default: true,
-    label: "Accounts button in the top bar",
-    desc: "A small button next to the gear that opens the Accounts page. It only opens that page; it never touches a session." },
+    desc: "Lets you save the Roblox accounts you own on this computer and switch between them with one click. Roblox's own Switch Accounts in the gear menu then opens this list instead of Roblox's. Each saved account is a login session kept ONLY in this browser's extension storage: no sync, no server, nothing is sent anywhere except the usual Roblox check of who is signed in. Anyone with access to this browser profile can use those sessions. Never share an export. You can lock them with a passphrase. Off until you turn it on." },
 
   // ── Privacy (generated from src/shared/streamer.ts) ─────
   ...streamerOptions(),
