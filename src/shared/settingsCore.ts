@@ -2,13 +2,46 @@
 // never settings.ts, so the labels/descriptions/keywords (about 45 KB) stay out of every bundle.
 // DEFAULTS is generated from OPTIONS (scripts/gen-defaults.mjs, run by build.mjs); a unit test checks they match.
 import { DEFAULTS } from "./settingsDefaults";
+import { shared } from "./shared";
 
 export { DEFAULTS };
 export type Settings = Record<string, boolean | string | number>;
 
 const KEY = "roxtra.settings";
 
-export async function loadSettings(): Promise<Settings> {
+// One storage read per tab and ONE storage.onChanged listener for the tab (state lives on shared(), so every bundle uses the same).
+// The saved settings are read once and kept; the listener keeps that copy current and tells the watchers. Writers in this file drop the
+// copy when they finish, so a load right after a save never sees the old values.
+const S = shared().settings;
+type Changes = Record<string, { oldValue?: unknown; newValue?: unknown }>;
+
+/** True when the tab-wide listener is on (it is not where `chrome.storage.onChanged` is missing: then nothing is kept, every load reads). */
+function listen(): boolean {
+  if (S.listening) return true;
+  const ev = chrome.storage?.onChanged;
+  if (!ev) return false;
+  ev.addListener((changes: Changes, area: string) => {
+    if (area !== "local") return;
+    if (changes[KEY]) {
+      const next: Settings = { ...DEFAULTS, ...((changes[KEY].newValue as Settings) ?? {}) };
+      S.read = Promise.resolve(next);
+      for (const cb of [...S.subs]) { try { cb({ ...next }); } catch { /* one watcher must not stop the others */ } }
+    }
+    for (const cb of [...S.others]) { try { cb(changes); } catch { /* same */ } }
+  });
+  return S.listening = true;
+}
+
+export function loadSettings(): Promise<Settings> {
+  // Kept only in page contexts (content scripts, options page). The background worker has no document, restarts often and reads rarely: it always reads.
+  if (!listen() || typeof document === "undefined") return read();
+  if (!S.read) {
+    const p = S.read = read();
+    p.catch(() => { if (S.read === p) S.read = null; }); // a failed read is not kept
+  }
+  return S.read.then((s) => ({ ...s })); // a copy: a caller may change what it got
+}
+async function read(): Promise<Settings> {
   const got = await chrome.storage.local.get(KEY);
   return { ...DEFAULTS, ...((got[KEY] as Settings) ?? {}) };
 }
@@ -22,6 +55,7 @@ export function saveSettings(patch: Settings): Promise<void> {
     // merge into what is stored, never into DEFAULTS: otherwise every default gets frozen into storage on the first save
     const got = await chrome.storage.local.get(KEY);
     await chrome.storage.local.set({ [KEY]: { ...((got[KEY] as Settings) ?? {}), ...patch } });
+    S.read = null;
   });
 }
 
@@ -59,15 +93,23 @@ export function migrateSettings(risky: Settings = OLD_RISKY_DEFAULTS): Promise<v
     const folded = foldMerged(stored);
     if (!todo.length && !folded) return;
     await chrome.storage.local.set({ ...(drop.length || folded ? { [KEY]: stored } : {}), ...(todo.length ? { [MIGRATED]: [...done, ...todo] } : {}) });
+    S.read = null;
   });
 }
 
 export function resetSettings(): Promise<void> {
-  return locked(() => chrome.storage.local.remove(KEY));
+  return locked(async () => { await chrome.storage.local.remove(KEY); S.read = null; });
 }
 
 export function watchSettings(cb: (s: Settings) => void): void {
-  chrome.storage.onChanged.addListener((changes, area) => {
+  if (!listen()) chrome.storage.onChanged.addListener((changes, area) => { // no shared listener possible: keep the old direct one (and its error)
     if (area === "local" && changes[KEY]) cb({ ...DEFAULTS, ...(changes[KEY].newValue as Settings) });
   });
+  else S.subs.add(cb);
+}
+
+/** Any other `storage.local` change (not only the settings): runs on the tab's one shared listener instead of adding another. */
+export function onLocalChanged(cb: (changes: Changes) => void): void {
+  if (listen()) S.others.add(cb);
+  else chrome.storage.onChanged.addListener((changes: Changes, area: string) => { if (area === "local") cb(changes); });
 }
