@@ -203,14 +203,22 @@ try {
   const wear = page.locator('#rx-more [data-rx-row="wear"] [data-rx="wear-btn"]');
   await wear.waitFor({ timeout: 15000 });
   check("Wear button shown on an owned, wearable item; nothing posted yet", (await wear.textContent()) === "Wear" && posts.length === 0);
+  // a page script's .click() must not wear anything or even open the card; only a real click does
   await wear.evaluate((b) => b.click());
+  await page.waitForTimeout(800);
+  check("a script's click on Wear opens nothing and posts nothing", (await page.locator('[data-rx="wear-lines"]').count()) === 0 && posts.length === 0);
+  await page.evaluate(() => document.querySelectorAll(".foundation-web-dialog-overlay").forEach((e) => e.remove()));
+  await wear.click();
   await page.waitForSelector('[data-rx="wear-lines"]', { timeout: 10000 });
   const lines = await page.textContent('[data-rx="wear-lines"]');
   check("confirm card lists what changes and still nothing is posted", /Put on \(1\): Red Baseball Cap/.test(lines) && posts.length === 0, lines);
-  await page.locator('[data-rx="wear-cancel"]').evaluate((b) => b.click());
-  check("Cancel sends nothing", posts.length === 0);
-  await wear.evaluate((b) => b.click());
   await page.locator('[data-rx="wear-go"]').evaluate((b) => b.click());
+  await page.waitForTimeout(800);
+  check("a script's click on the card's Wear it posts nothing", posts.length === 0 && (await page.locator('[data-rx="wear-go"]').count()) === 1);
+  await page.locator('[data-rx="wear-cancel"]').click();
+  check("Cancel sends nothing", posts.length === 0);
+  await wear.click();
+  await page.locator('[data-rx="wear-go"]').click();
   await page.waitForFunction(() => /done/i.test(document.querySelector('[data-rx="wear-status"]')?.textContent ?? ""), null, { timeout: 10000 });
   check("Wear it sends exactly one set-wearing-assets with the old hat and the new one", posts.length === 1 && /set-wearing-assets/.test(posts[0][0]) && /1028606/.test(posts[0][1]) && /"id":5/.test(posts[0][1]), JSON.stringify(posts));
   check("button now says Take off", (await wear.textContent()) === "Take off");

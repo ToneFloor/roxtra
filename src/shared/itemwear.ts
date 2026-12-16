@@ -1,6 +1,8 @@
 // "Wear" / "Take off" on an item page you own. It goes through the same confirmed path as the Avatar Studio (shared/avatareditor.ts +
 // shared/avatarwear.ts): your avatar is read fresh, the new worn list is planned with Roblox's own wearing rules, a card lists exactly
 // what changes and which request is sent, and only the button on that card sends it (assertAllowedStep still checks every request).
+// Both buttons that lead to a change (Wear / Take off, and the one on the card) act only on a real click (isTrusted), like shared/confirm.ts:
+// a page script that calls .click() on them cannot change the avatar.
 import { h, injectStyle, closeAnimated } from "./dom";
 import { rbx } from "./api";
 import { runSteps, errMsg } from "./avatarwear";
@@ -52,7 +54,7 @@ function show(...kids: (Node | null)[]) {
   }
   card.replaceChildren(...(kids.filter(Boolean) as Node[]));
 }
-const btn = (label: string, rx: string, on: () => void, cls = "") => h("button", { type: "button", class: cls, "data-rx": rx, onclick: on }, label) as HTMLButtonElement;
+const btn = (label: string, rx: string, on: (e: Event) => void, cls = "") => h("button", { type: "button", class: cls, "data-rx": rx, onclick: on }, label) as HTMLButtonElement;
 
 /** Builds the Wear / Take off button. Null when this kind of item cannot be worn through the avatar API or the avatar cannot be read. */
 export async function wearControl(t: WearTarget, caps: Caps = DEFAULT_CAPS): Promise<HTMLElement | null> {
@@ -66,7 +68,8 @@ export async function wearControl(t: WearTarget, caps: Caps = DEFAULT_CAPS): Pro
   let worn = isWorn(lookFromAvatar(avatar), t.id);
   const status = h("span", { class: "rx-hint", role: "status" });
   const main = h("button", { type: "button", class: "rx-wear-btn", "data-rx": "wear-btn", title: "Opens a card that shows exactly what would change before anything is sent" }, worn ? "Take off" : "Wear") as HTMLButtonElement;
-  main.addEventListener("click", async () => {
+  main.addEventListener("click", async (e) => {
+    if (!e.isTrusted) return;
     main.disabled = true; status.textContent = "";
     try {
       const cur = lookFromAvatar(await rbx<unknown>(AVATAR_URL, { ttl: 0, retry429: false })); // fresh: never plan on a stale list
@@ -77,7 +80,8 @@ export async function wearControl(t: WearTarget, caps: Caps = DEFAULT_CAPS): Pro
       if ("error" in p) { status.textContent = p.error; return; }
       const step = wearStep(p.assets, wear ? `Wear ${t.name}` : `Take off ${t.name}`);
       const result = h("div", { class: "rx-hint", "data-rx": "wear-status", role: "status" }, "Nothing changes unless you press the button below.");
-      const go = btn(wear ? "Wear it" : "Take it off", "wear-go", async () => {
+      const go = btn(wear ? "Wear it" : "Take it off", "wear-go", async (e) => {
+        if (!e.isTrusted) return;
         go.setAttribute("disabled", ""); cancel.setAttribute("disabled", "");
         result.textContent = "Changing your avatar…";
         const r = await runSteps([step], (id) => (id === t.id ? t.name : `#${id}`));
