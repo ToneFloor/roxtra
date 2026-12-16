@@ -63,7 +63,7 @@ export const DEFAULTS: Record<string, boolean | string | number> = {
  "discover.chartTools": true,
  "discover.hide": true,
  "discover.likeRatio": true,
- "events.panel": true,
+ "events.panel": false,
  "events.reminders": true,
  "events.reminderLead": "15",
  "store.passes": true,

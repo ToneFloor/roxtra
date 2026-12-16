@@ -1,6 +1,6 @@
 // Adapted from RoValra (GPL-3.0) content/features/games/about/events.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Event reminders on game pages (/games/*): a plain section in the About tab, under Description. Roblox already shows the event cards
-// (picture, Join, Notify Me) at the top of About, so this only adds what they lack: going counts, calendar files and local reminders.
+// (picture, Join, Notify Me) at the top of About, so this only adds what they lack: going counts, calendar files and local reminders (off by default).
 // Nothing is requested until Description scrolls near the screen, and nothing is shown when there are no events or the lookup fails.
 // One request lists the current and upcoming events (apis.roblox.com/virtual-events/v1/universes/{id}/virtual-events?fromUtc=...) and
 // one small request per event gets its "going" count (.../virtual-events/{id}/rsvps/counters). Both work logged out (checked live 2026-12-15).

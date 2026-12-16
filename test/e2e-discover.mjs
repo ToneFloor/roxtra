@@ -266,6 +266,11 @@ try {
   await b.setViewportSize({ width: 1280, height: 420 }); // Description is below the fold
   await go(b, GAME);
   await b.waitForSelector("#rx-gx-pl", { timeout: 40000 });
+  await b.locator(".game-description-container").scrollIntoViewIfNeeded(); await b.waitForTimeout(2500);
+  check("off by default: no Event reminders section, no request", (await b.locator("#rx-ev").count()) === 0 && calls2.events === 0, JSON.stringify(calls2));
+  await sw.evaluate(async () => { const k = "roxtra.settings", g = await chrome.storage.local.get(k); await chrome.storage.local.set({ [k]: { ...(g[k] ?? {}), "events.panel": true } }); });
+  await go(b, GAME);
+  await b.waitForSelector("#rx-gx-pl", { timeout: 40000 });
   await b.waitForTimeout(2500);
   check("no events button, and no events request before About is reached", (await b.locator("#rx-ev-bar, #rx-ev-btn, #rx-ev").count()) === 0 && calls2.events === 0 && calls2.counters === 0, JSON.stringify(calls2));
   await b.setViewportSize({ width: 1280, height: 1000 });
