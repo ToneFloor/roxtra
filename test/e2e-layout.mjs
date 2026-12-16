@@ -34,7 +34,10 @@ try {
         w.innerHTML = '<div id="radix-9" role="dialog"><div role="menu"><a role="menuitem" href="https://www.roblox.com/my/account"><span>Settings</span></a><a role="menuitem" href="https://www.roblox.com/help"><span>Help</span></a></div></div>';
         document.body.append(w); btn.setAttribute("data-state", "open"); }, 40); });
   });
-  const openEditor = async () => { await page.click("#navbar-settings button"); await page.click("#radix-9 [data-rx-gear-layout]"); await page.waitForSelector("#rx-lay .rx-lay-panel", { timeout: 8000 }); };
+  const menuItems = () => page.$$eval("#radix-9 [role=menuitem]", (a) => a.map((x) => x.textContent.trim()));
+  let gearItems = [];
+  const openEditor = async () => { await page.click("#navbar-settings button"); await page.waitForSelector("#radix-9 [data-rx-gear-layout]", { timeout: 4000 }); gearItems = await menuItems();
+    await page.click("#radix-9 [data-rx-gear-layout]"); await page.waitForSelector("#rx-lay .rx-lay-panel", { timeout: 8000 }); };
   check("no floating Layout pill on the page", (await page.locator(".rx-lay-btn").count()) === 0 && (await page.locator("#rx-lay").count()) === 0);
   const headerBg = () => page.evaluate(() => getComputedStyle(document.querySelector("#header.rbx-header")).backgroundColor);
   const before = await headerBg();
@@ -53,8 +56,7 @@ try {
     .sort((a, b) => a.getBoundingClientRect().x - b.getBoundingClientRect().x).map((li) => li.textContent.trim()));
   const orig = await topX();
   await openEditor();
-  const items = await page.$$eval("#radix-9 [role=menuitem]", (a) => a.map((x) => x.textContent.trim()));
-  check("gear menu: Layout item right after Settings, Help still after it", JSON.stringify(items) === JSON.stringify(["Settings", "Layout", "Help"]), JSON.stringify(items));
+  check("gear menu: Layout item is present and after Settings (real menu has more items)", gearItems.includes("Settings") && gearItems.includes("Layout") && gearItems.indexOf("Layout") > gearItems.indexOf("Settings"), JSON.stringify(gearItems));
   await page.click("#rx-lay .rx-tab:has-text('Top bar')");
   await page.click("#rx-lay [aria-label='Move Marketplace up']");
   await page.waitForFunction(() => (document.getElementById("roxtra-layout-topbar")?.textContent ?? "") !== "", null, { timeout: 5000 });
@@ -108,8 +110,10 @@ try {
   // layout.editor off: no gear item, and the open panel's holder goes away
   await setSettings({ "layout.editor": false });
   await page.waitForFunction(() => !document.getElementById("rx-lay"), null, { timeout: 5000 });
-  await page.click("#navbar-settings button"); await page.waitForSelector("#radix-9", { timeout: 3000 }); await page.waitForTimeout(400);
-  check("layout.editor off: no Layout gear item, no panel", (await page.locator("#radix-9 [data-rx-gear-layout]").count()) === 0 && (await page.locator("#radix-9 [role=menuitem]").count()) === 2);
+  await page.waitForTimeout(300);
+  await page.click("#navbar-settings button"); await page.waitForSelector("#radix-9 [role=menuitem]", { timeout: 3000 }); await page.waitForTimeout(600);
+  const offItems = await menuItems();
+  check("layout.editor off: no Layout gear item (Settings still there), no panel", offItems.includes("Settings") && !offItems.includes("Layout") && (await page.locator("#rx-lay").count()) === 0, JSON.stringify(offItems));
 } catch (e) { console.log("FAIL exception:", e.message); results.push(false); }
 finally { await ctx.close(); }
 console.log(results.every(Boolean) ? "\nALL PASS" : "\nSOME FAILED"); process.exit(results.every(Boolean) ? 0 : 1);

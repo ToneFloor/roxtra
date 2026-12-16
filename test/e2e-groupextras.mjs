@@ -160,7 +160,7 @@ try {
   await page.dragAndDrop(href(103), ".rx-gx-folder");
   await page.waitForFunction(() => document.querySelector(".rx-gx-folder .rx-gx-count")?.textContent === "1", null, { timeout: 4000 });
   check("dragging a community onto the folder puts it inside (indented, listed right after the folder)", await page.$eval(href(103), e => e.dataset.rxFold !== undefined));
-  const lefts = await page.evaluate((m, o) => [document.querySelector(m).getBoundingClientRect().left, document.querySelector(o).getBoundingClientRect().left, getComputedStyle(document.querySelector(m)).borderLeftWidth], href(103), href(101));
+  const lefts = await page.evaluate(({ m, o }) => [document.querySelector(m).getBoundingClientRect().left, document.querySelector(o).getBoundingClientRect().left, getComputedStyle(document.querySelector(m)).borderLeftWidth], { m: href(103), o: href(101) });
   check("folder member row sits visibly further right (>= 12px) than a loose row, with a 2px line on its left", lefts[0] - lefts[1] >= 12 && lefts[2] === "2px", lefts.join(" "));
   const xBox = await page.$eval(".rx-gx-x2", e => { const r = e.getBoundingClientRect(); return [r.width, r.height]; });
   check("folder delete x has a real target (>= 24px wide and tall)", xBox[0] >= 24 && xBox[1] >= 24, xBox.join("x"));
