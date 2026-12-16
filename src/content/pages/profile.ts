@@ -1,0 +1,10 @@
+// /users/N/profile: every profile feature in ONE content script (document_idle). Import order = the old manifest order.
+// Off by default: Queue join, imported only when its setting is on.
+import "../profile";
+import "../profileextras";
+import "../usertags";
+import "../btrProfile";
+import "../friendactions";
+import { lazyWhen } from "./lazy";
+
+lazyWhen("content/queuejoin-ui.js", (s) => !!s["queueJoin.enabled"]);

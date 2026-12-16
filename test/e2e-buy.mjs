@@ -20,7 +20,7 @@ const num = (s) => Number(String(s).replace(/[^\d]/g, ""));
 
 try {
   const page = await ctx.newPage();
-  page.on("pageerror", (e) => { if (/buyhelpers/.test(e.stack || "")) errs.push(e.message); });
+  page.on("pageerror", (e) => { if (/buyhelpers|page-(game|item|bundle|home|discover)/.test(e.stack || "")) errs.push(e.message); });
 
   // ── Phase A: live, logged out ───────────────────────────────────────────────
   // A1 paid-access badge on the live charts page. The expected prices come from an independent fetch of the same public API.
@@ -97,7 +97,7 @@ try {
   // ── Phase B: MOCK ONLY ──────────────────────────────────────────────────────
   const leaks = [];
   const mp = await ctx.newPage();
-  mp.on("pageerror", (e) => { if (/buyhelpers/.test(e.stack || "")) errs.push(e.message); });
+  mp.on("pageerror", (e) => { if (/buyhelpers|page-(game|item|bundle|home|discover)/.test(e.stack || "")) errs.push(e.message); });
   mp.on("console", (m) => { if (m.type() === "error" && /Uncaught|buyhelpers|rx-/.test(m.text() + (m.location().url || ""))) console.log("   [page console.error]", m.text().slice(0, 200)); });
   await mp.addInitScript(() => {
     const add = () => { if (!document.head) return false; const m = document.createElement("meta"); m.name = "user-data"; m.setAttribute("data-userid", "10"); document.head.append(m); return true; };

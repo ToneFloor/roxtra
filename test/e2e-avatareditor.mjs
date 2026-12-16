@@ -543,7 +543,7 @@ try {
   // D3b the timers: tab closed -> nothing; tab open and due -> exactly one outfit worn; Stop before it fires -> nothing
   await page.goto("about:blank");
   const seed = (extra = {}) => setRot({ enabled: true, userId: 10, outfitIds: [1, 2], intervalMinutes: 5, lastRotatedAt: Date.now() - 6 * 60_000, lastOutfitId: null, lastOutfitName: null, lastResult: null, claim: null, ...extra });
-  const newTab = async () => { const p = await ctx.newPage(); p.on("pageerror", (e) => { if (/outfitrotator|outfitpergame|avatarwear|avatarstore|avatareditor/.test(e.stack || "")) errs.push(e.message); }); await setup(p); return p; };
+  const newTab = async () => { const p = await ctx.newPage(); p.on("pageerror", (e) => { if (/outfitrotator|outfitpergame|avatarwear|avatarstore|avatareditor|page-avatar|page-game/.test(e.stack || "")) errs.push(e.message); }); await setup(p); return p; };
   AV.assets = [asset(104, 11, "Shirt", "Keep Shirt")];
   const wClose = realWrites(); const seeded = Date.now() - 6 * 60_000; await seed({ lastRotatedAt: seeded });
   let rp = await newTab(); await rp.goto("https://www.roblox.com/my/avatar", { waitUntil: "domcontentloaded" }); await rp.waitForSelector("#rx-rot", { timeout: 15000 });

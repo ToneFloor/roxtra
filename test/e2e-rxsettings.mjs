@@ -3,6 +3,7 @@
 // "Gear menu"). Not proven in a real logged-in browser: see the report for the live checklist.
 // Run: RX_OUT=dist-rxsettings node build.mjs chrome && RX_OUT=dist-rxsettings node test/e2e-rxsettings.mjs   (SHOTS=<dir> for screenshots)
 import { chromium } from "playwright";
+import * as esbuild from "esbuild";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
@@ -136,7 +137,9 @@ try {
   check("inactive at load: Roblox content visible, panel hidden, Roblox's own tab still active", st.contentHidden === false && st.panelVisible === false && st.rbxActive === 1 && snap0.includes("menu-option-content active|page"), JSON.stringify(st));
   check("the lazy settings module is NOT requested until the tab opens", moduleRequests.length === 0 && (await page.locator(".rxs").count()) === 0, moduleRequests.join());
   const ctRoblox = await page.locator("div.tab-content.rbx-tab-content").first().innerHTML();
-  check("always-loaded part is tiny", fs.statSync(path.join(EXT, "content/accountsettings.js")).size < 0.2 * fs.statSync(path.join(EXT, "content/settings-ui.js")).size && fs.statSync(path.join(EXT, "content/settings-ui.js")).size > 40000, `${fs.statSync(path.join(EXT, "content/accountsettings.js")).size} B vs ${fs.statSync(path.join(EXT, "content/settings-ui.js")).size} B`);
+  // the hook now ships inside content/page-account.js (build.mjs page groups), so size it on its own
+  const hookB = (await esbuild.build({ entryPoints: ["src/content/accountsettings.ts"], bundle: true, write: false, minify: true, format: "iife" })).outputFiles[0].text.length;
+  check("always-loaded part is tiny", hookB < 0.2 * fs.statSync(path.join(EXT, "content/settings-ui.js")).size && fs.statSync(path.join(EXT, "content/settings-ui.js")).size > 40000, `${hookB} B vs ${fs.statSync(path.join(EXT, "content/settings-ui.js")).size} B`);
   await page.screenshot({ path: path.join(OUT, "rxs-account-closed-dark.png") });
 
   // several hashchanges and clicks never add a second tab

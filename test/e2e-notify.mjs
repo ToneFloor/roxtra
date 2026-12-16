@@ -25,12 +25,12 @@ try {
   // ── manifest ──
   check("manifest: notifications + alarms permissions", manifest.permissions.includes("notifications") && manifest.permissions.includes("alarms"), manifest.permissions.join(","));
   check("manifest: trades/catalog/friends hosts added", ["trades", "catalog", "friends"].every((h) => manifest.host_permissions.includes(`https://${h}.roblox.com/*`)));
-  // breaks if watch.js loads on other pages, or stops loading on /de/... links (Chrome needs a match AND an include glob)
-  const wcs = manifest.content_scripts.filter((c) => c.js.includes("content/watch.js"));
+  // breaks if the watch (content/watch-ui.js, imported by the item and bundle page bundles) loads on other pages, or stops loading on /de/... links (Chrome needs a match AND an include glob)
+  const wcs = manifest.content_scripts.filter((c) => c.js.includes("content/page-item.js") || c.js.includes("content/page-bundle.js"));
   const globHit = (list, u) => !list || list.some((g) => new RegExp(`^${g.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".")}$`).test(u));
   const watchOn = (p) => wcs.some((c) => [c.matches, c.include_globs].every((l) => globHit(l, `https://www.roblox.com${p}`)));
   const yes = ["/catalog/1/x", "/bundles/1/x", "/de/catalog/1/x", "/pt-br/bundles/1/x"], no = ["/home", "/games/1/x", "/de/games/1/x", "/users/1/catalog/2"];
-  check("manifest: watch bundle only on catalog and bundles pages, with or without a language prefix", wcs.length === 1 && yes.every(watchOn) && !no.some(watchOn), [...yes, ...no].map((p) => `${p}=${watchOn(p)}`).join(" "));
+  check("manifest: watch bundle only on catalog and bundles pages, with or without a language prefix", wcs.length === 2 && yes.every(watchOn) && !no.some(watchOn), [...yes, ...no].map((p) => `${p}=${watchOn(p)}`).join(" "));
   check("notifications API exists in the worker", await sw.evaluate(() => typeof chrome.notifications?.create === "function"));
 
   // ── alarm registration ──

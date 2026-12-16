@@ -14,7 +14,7 @@ assert.equal(Object.keys(DEFAULTS).length, OPTIONS.length, "duplicate option ids
 assert.notDeepEqual({ ...DEFAULTS, "peek.enabled": !DEFAULTS["peek.enabled"] }, fromRegistry);
 
 // guard rail (PERF-AUDIT H): no content script may import the full registry
-for (const f of fs.readdirSync("src/content")) {
+for (const f of fs.readdirSync("src/content", { recursive: true }).filter((f) => String(f).endsWith(".ts"))) { // pages/*.ts too
   const src = fs.readFileSync("src/content/" + f, "utf8");
   assert.ok(!/from "\.\.\/shared\/settings"/.test(src), f + " imports the full settings registry; use ../shared/settingsCore");
 }
