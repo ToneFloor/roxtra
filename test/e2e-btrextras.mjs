@@ -133,8 +133,10 @@ try {
   await pb.reload({ waitUntil: "domcontentloaded" });
   await pb.waitForSelector("#rx-hide-owned", { timeout: 25000 });
   check("the choice is remembered after a reload", (await pb.locator("#rx-hide-owned").getAttribute("aria-pressed")) === "true");
+  // after a reload the ticks come back a moment later (the answers are asked again, they are hidden while the switch is on): wait for them, then press
+  await pb.waitForSelector(".rx-own", { state: "attached", timeout: 25000 });
   await pb.locator("#rx-hide-owned").evaluate((b) => b.click());
-  check("pressing again shows them again", (await pb.$$eval(".catalog-item-container", (cs) => cs.filter((c) => c.offsetParent !== null && c.querySelector(".rx-own")).length)) > 0);
+  check("pressing again shows them again", await pb.waitForFunction(() => [...document.querySelectorAll(".catalog-item-container")].some((c) => c.offsetParent !== null && c.querySelector(".rx-own")), null, { timeout: 5000 }).then(() => true).catch(() => false) && (await pb.locator("#rx-hide-owned").getAttribute("aria-pressed")) === "false");
   await pb.unroute("https://catalog.roblox.com/v1/catalog/items/details");
 
   // versions (creator = the signed-in user in this mock)
