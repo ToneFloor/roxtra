@@ -4,8 +4,10 @@ import { h, injectStyle, closeAnimated } from "./dom";
 import { icon } from "./icons";
 import { rbx } from "./api";
 import * as D from "./discover";
-import { readMine, writeMine, removeMine } from "./userData";
-import { normalizeBookmarks } from "./gameextras";
+import { readMine, writeMine, me, ensureMigrated } from "./userData";
+import { G_BOOKMARKS, G_DISCOVER } from "./userStores";
+import type { Area } from "./userScope";
+import { moveBookmarks } from "./bookmarkMove";
 
 export const CSS = `
 .rx-dc-btn{font:600 13px var(--rx-font);color:var(--rx-text);background:var(--rx-surface-2);border:1px solid var(--rx-line-strong);border-radius:999px;padding:5px 12px;cursor:pointer;text-decoration:none!important;display:inline-flex;align-items:center;gap:6px;line-height:1.2}
@@ -72,12 +74,9 @@ async function mutate<S>(base: string, fn: (cur: unknown) => S): Promise<S> {
 let migrating: Promise<void> | null = null;
 export function ensureBookmarksMigrated(): Promise<void> {
   return (migrating ??= (async () => {
-    const [pl, old] = await Promise.all([readMine(D.PLAYLISTS_KEY), readMine(D.BOOKMARKS_KEY)]);
-    const r = D.migrateBookmarks(pl, old);
-    if (!r.changed || !(await writeMine(D.PLAYLISTS_KEY, r.state))) return;
-    const back = D.normalizePlaylists(await readMine(D.PLAYLISTS_KEY));
-    const have = new Set(D.withBookmarksList(back).lists[0].items.map((i) => i.universeId));
-    if (back.bookmarksMigrated && Object.keys(normalizeBookmarks(old).bookmarks).every((id) => have.has(Number(id)))) await removeMine(D.BOOKMARKS_KEY);
+    const uid = await me();
+    await Promise.all([ensureMigrated(G_DISCOVER, uid), ensureMigrated(G_BOOKMARKS, uid)]); // the old unscoped keys first, like every read here
+    await moveBookmarks(chrome.storage.local as unknown as Area, uid); // see shared/bookmarkMove.ts: one joint read, no empty write
   })().catch(() => { migrating = null; }));
 }
 export const loadPlaylists = async () => { await ensureBookmarksMigrated(); return D.withBookmarksList(D.normalizePlaylists(await readKey(D.PLAYLISTS_KEY))); };
