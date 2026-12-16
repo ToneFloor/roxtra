@@ -240,3 +240,25 @@ export function avatarTypeNote(game: string | null, mine: string | null): string
   if ((game !== "R6" && game !== "R15") || (mine !== "R6" && mine !== "R15") || game === mine) return null;
   return `This game uses ${game}, so your ${mine} avatar will change while you play.`;
 }
+
+// ── exact numbers on hover over Roblox's rounded game stats ──────────────────
+export type StatTips = { active: string | null; favorites: string | null; visits: string | null; votes: string | null; up: string | null; down: string | null };
+const exactNum = (v: unknown, fmt: (n: number) => string): string | null => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? fmt(Math.floor(v)) : null);
+/**
+ * Tooltip texts from `games.roblox.com/v1/games?universeIds=` (`game` = the whole answer: data[0] has playing, visits, favoritedCount)
+ * and `.../games/votes?universeIds=` (`votes`: data[0] has upVotes, downVotes). Anything missing stays null so that stat gets no tooltip.
+ * The up/down percentage is rounded DOWN to one decimal, like Roblox's own like bar never rounds a 99.96% up to 100%.
+ */
+export function statTips(game: unknown, votes: unknown, fmt: (n: number) => string = (n) => n.toLocaleString("en-US")): StatTips {
+  const g = ((game as { data?: unknown[] } | null)?.data?.[0] ?? null) as Record<string, unknown> | null;
+  const v = ((votes as { data?: unknown[] } | null)?.data?.[0] ?? null) as Record<string, unknown> | null;
+  const visits = exactNum(g?.visits, fmt), fav = exactNum(g?.favoritedCount, fmt), active = exactNum(g?.playing, fmt);
+  const up = exactNum(v?.upVotes, fmt), down = exactNum(v?.downVotes, fmt);
+  const u = typeof v?.upVotes === "number" ? v.upVotes : 0, d = typeof v?.downVotes === "number" ? v.downVotes : 0;
+  const pct = u + d > 0 ? `${(Math.floor((u * 1000) / (u + d)) / 10).toFixed(1)}%` : null;
+  return {
+    active: active && `${active} playing now`, favorites: fav && `${fav} favorites`, visits: visits && `${visits} visits`,
+    up: up && `${up} likes`, down: down && `${down} dislikes`,
+    votes: up && down ? `${up} likes · ${down} dislikes${pct ? ` · ${pct} liked` : ""}` : null,
+  };
+}

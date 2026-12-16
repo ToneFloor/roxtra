@@ -61,6 +61,7 @@ export const DEFAULTS: Record<string, boolean | string | number> = {
  "plus.showFor": "member",
  "games.subplaces": true,
  "games.avatarNote": true,
+ "games.statTips": true,
  "games.badges": true,
  "games.badgeSort": true,
  "games.badgeDate": true,

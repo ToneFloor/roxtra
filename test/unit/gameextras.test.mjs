@@ -151,4 +151,13 @@ assert.equal(m.avatarTypeNote("R6", "R6"), null, "same type: nothing to say");
 assert.equal(m.avatarTypeNote("PlayerChoice", "R15"), null, "player choice: nothing to say");
 assert.equal(m.avatarTypeNote(null, "R15"), null); assert.equal(m.avatarTypeNote("R6", null), null); assert.equal(m.avatarTypeNote("MorphToR6", "R15"), null, "only the parsed R6/R15 values count");
 
+// ── exact stat tooltips ──
+{
+  const t = m.statTips({ data: [{ playing: 1234, visits: 12345678901, favoritedCount: 4500 }] }, { data: [{ upVotes: 9996, downVotes: 4 }] });
+  assert.deepEqual(t, { active: "1,234 playing now", favorites: "4,500 favorites", visits: "12,345,678,901 visits", up: "9,996 likes", down: "4 dislikes", votes: "9,996 likes · 4 dislikes · 99.9% liked" }, "99.96% is shown as 99.9%, never rounded up to 100");
+  assert.deepEqual(m.statTips(null, undefined), { active: null, favorites: null, visits: null, up: null, down: null, votes: null }, "no answer: no tooltips");
+  assert.equal(m.statTips({ data: [{ visits: "x", favoritedCount: -1 }] }, { data: [{ upVotes: 0, downVotes: 0 }] }).visits, null, "bad numbers are skipped");
+  assert.equal(m.statTips({}, { data: [{ upVotes: 0, downVotes: 0 }] }).votes, "0 likes · 0 dislikes", "no votes yet: no percentage");
+}
+
 console.log("gameextras: all assertions passed");

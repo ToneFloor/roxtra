@@ -288,6 +288,36 @@ async function setupAvatarNote(ctx: Ctx) {
   play.before(h("div", { class: "rx-gx-avnote", id: "rx-gx-avnote", role: "note" }, text));
 }
 
+// ── 2c. Exact numbers on hover (visits, favorites, active, likes) ──────────────
+// Roblox shows 12.3M / 4.5K. The exact numbers come from two small reads (game details, votes), made the first time the mouse or
+// keyboard reaches the stats or the vote bar, then written into title="" tooltips. Nothing is fetched for a page nobody hovers.
+function setupStatTips(ctx: Ctx) {
+  let loaded: Promise<void> | null = null;
+  const apply = (tips: G.StatTips) => {
+    for (const stat of document.querySelectorAll<HTMLElement>(".game-stat")) {
+      const label = stat.querySelector(".text-label")?.textContent?.trim().toLowerCase() ?? "";
+      const tip = /^(active|playing)/.test(label) ? tips.active : /^favorites?/.test(label) ? tips.favorites : /^visits?/.test(label) ? tips.visits : null;
+      if (tip) stat.title = tip;
+    }
+    const panel = document.querySelector<HTMLElement>(".voting-panel");
+    if (!panel || !tips.votes) return;
+    panel.title = tips.votes;
+    for (const [sel, tip] of [[".count-left", tips.up], [".count-right", tips.down]] as const) { const el = panel.querySelector<HTMLElement>(sel); if (el && tip) el.title = tip; }
+  };
+  const load = () => (loaded ??= (async () => {
+    const [game, votes] = await Promise.all([
+      rbx<unknown>(`https://games.roblox.com/v1/games?universeIds=${ctx.universeId}`, { ttl: 300_000, retry429: false }).catch(() => null),
+      rbx<unknown>(`https://games.roblox.com/v1/games/votes?universeIds=${ctx.universeId}`, { ttl: 300_000, retry429: false }).catch(() => null),
+    ]);
+    apply(G.statTips(game, votes));
+  })());
+  void Promise.all([waitFor(".game-stat", 20000), waitFor(".voting-panel", 20000)]).then(() => {
+    for (const el of document.querySelectorAll<HTMLElement>(".game-stat, .voting-panel")) {
+      for (const ev of ["pointerenter", "focusin"] as const) el.addEventListener(ev, () => void load(), { once: true });
+    }
+  });
+}
+
 // ── 3. Badges: sort, earned date, ownership ───────────────────────────────────
 const awarded = new Map<number, string | null>(); // badgeId -> date, null = confirmed not owned
 async function fetchAwarded(uid: number, ids: number[]) {
@@ -520,7 +550,7 @@ loadSettings().then(async (s0) => {
   // "Badge extras" (games.badges) is the parent of the badge sort, earned date and dimming switches: off means all three are off
   const s: Settings = s0["games.badges"] === false ? { ...s0, "games.badgeSort": false, "games.badgeDate": false, "games.badgeOwnership": false } : s0;
   if (!placeId) return;
-  const any = ["games.subplaces", "games.badgeSort", "games.badgeDate", "games.badgeOwnership", "games.botDetector", "games.friendsPlayed", "games.avatarNote", "discover.playlists"].some((k) => s[k]);
+  const any = ["games.subplaces", "games.badgeSort", "games.badgeDate", "games.badgeOwnership", "games.botDetector", "games.friendsPlayed", "games.avatarNote", "games.statTips", "discover.playlists"].some((k) => s[k]);
   if (!any) return;
   injectStyle("roxtra-gameextras", CSS);
   const meta = await waitFor("#game-detail-meta-data", 20000);
@@ -530,6 +560,7 @@ loadSettings().then(async (s0) => {
 
   if (s["games.subplaces"]) void setupSubplaces(ctx);
   if (s["games.avatarNote"]) void setupAvatarNote(ctx);
+  if (s["games.statTips"]) setupStatTips(ctx);
   if (s["games.badgeSort"] || s["games.badgeDate"] || s["games.badgeOwnership"]) void setupBadges(s, ctx);
   if (s["discover.playlists"]) void getFavs().then((favs) => {
     if (!favs) return;
