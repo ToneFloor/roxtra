@@ -25,8 +25,9 @@ try {
   await reveal(page);
   await page.waitForSelector("#rx-more .rx-cell", { timeout: 25000 });
   await page.waitForSelector("#rx-market .rx-card", { timeout: 25000 });
-  const order = await page.evaluate(() => { const m = document.getElementById("rx-more"); return { prev: m.previousElementSibling?.id, width: Math.round(m.getBoundingClientRect().width) }; });
-  check("strip mounts right after the market panel, full width", order.prev === "rx-market" && order.width > 700, JSON.stringify(order));
+  const order = await page.evaluate(() => { const m = document.getElementById("rx-more"); return { stack: m.parentElement?.id, next: m.nextElementSibling?.id, prev: m.parentElement?.previousElementSibling?.id, width: Math.round(m.getBoundingClientRect().width), rows: [...m.querySelectorAll(":scope > .rx-ib-row")].map((r) => r.dataset.rxRow), head: m.querySelector("h2")?.textContent }; });
+  check("one ROXTRA block in the item stack, full width, market chart right below it, stack under Roblox's price chart", order.stack === "rx-item-stack" && order.next === "rx-market" && order.prev === "asset-resale-data-container" && order.width > 700 && order.head === "ROXTRA", JSON.stringify(order));
+  check("block rows come in order: details, file (logged out: no wear, no history)", order.rows[0] === "details" && order.rows.includes("file") && !order.rows.includes("wear") && !order.rows.includes("history"), JSON.stringify(order.rows));
   const cells = await page.$$eval("#rx-more .rx-cell", (cs) => cs.map((c) => c.innerText.replace(/\s+/g, " ")));
   console.log("   ", JSON.stringify(cells));
   const resale = cells.find((c) => c.startsWith("You receive (lowest resale)"));
@@ -91,7 +92,7 @@ try {
   await page.goto("https://www.roblox.com/catalog/1028606/Red-Baseball-Cap", { waitUntil: "domcontentloaded" });
   await page.waitForSelector("#asset-resale-data-container", { state: "attached", timeout: 25000 });
   await page.waitForTimeout(2500);
-  check("items.extras off: no strip", (await page.locator("#rx-more").count()) === 0);
+  check("items.extras off: no Details row (the File row has its own switch)", (await page.locator('#rx-more [data-rx-row="details"]').count()) === 0);
   await setSettings({ "items.extras": true });
 
   // ── Phase B: mocked logged-in ───────────────────────────────────────────────
@@ -158,6 +159,50 @@ try {
   await page.waitForTimeout(800);
   const capped = (await getRecent())["10"];
   check("history capped at 30 with the new item first and the oldest dropped", capped.length === 30 && capped[0].id === 1028606 && capped[1].id === 1000 && !capped.some((e) => e.id === 1029), `${capped.length} ${capped[0].id}`);
+
+  // ── Phase C (WP2): sale timer, owned price, RAP tip, friends who own it, sold-in games, Wear / Take off ─────────
+  await setSettings({ "items.wear": true });
+  const inTwoDays = new Date(Date.now() + 2 * 86400_000 + 3600_000).toISOString();
+  details = { ...details, offSaleDeadline: inTwoDays, itemRestrictions: ["Collectible"], lowestResalePrice: 100, saleLocation: { saleLocationType: "ExperiencesDevApiOnly", universeIds: [55] } };
+  const posts = [];
+  await page.route("https://economy.roblox.com/v1/assets/1028606/resale-data", (r) => r.request().method() === "OPTIONS" ? r.fulfill({ status: 204, headers: cors }) : json(r, { recentAveragePrice: 200, priceDataPoints: [], volumeDataPoints: [] }));
+  await page.route("https://friends.roblox.com/v1/users/10/friends", (r) => r.request().method() === "OPTIONS" ? r.fulfill({ status: 204, headers: cors }) : json(r, { data: [{ id: 21, name: "ann", displayName: "Ann" }, { id: 22, name: "bob", displayName: "Bob" }, { id: 23, name: "cy", displayName: "Cy" }] }));
+  await page.route(/inventory\.roblox\.com\/v1\/users\/2\d\/items\/Asset\/1028606\/is-owned/, (r) => r.request().method() === "OPTIONS" ? r.fulfill({ status: 204, headers: cors }) : json(r, !/users\/23\//.test(r.request().url())));
+  await page.route("https://games.roblox.com/v1/games**", (r) => r.request().method() === "OPTIONS" ? r.fulfill({ status: 204, headers: cors }) : json(r, { data: [{ id: 55, name: "Hat Hub", rootPlaceId: 555 }] }));
+  await page.route("https://avatar.roblox.com/**", (r) => {
+    const u = r.request().url(), m = r.request().method();
+    if (m === "OPTIONS") return r.fulfill({ status: 204, headers: cors });
+    if (m === "POST") { posts.push([u, r.request().postData()]); return json(r, { success: true }); }
+    if (/avatar-rules/.test(u)) return json(r, { wearableAssetTypes: [{ id: 8, name: "Hat", maxNumber: 10 }] });
+    return json(r, { playerAvatarType: "R15", assets: [{ id: 5, name: "Old Hat", assetType: { id: 8, name: "Hat" } }] });
+  });
+  await page.goto("https://www.roblox.com/catalog/1028606/Red-Baseball-Cap", { waitUntil: "domcontentloaded" });
+  await reveal(page);
+  await page.waitForSelector('#rx-more .rx-cell:has-text("2 friends own this")', { timeout: 25000 });
+  txt = await page.$eval("#rx-more .rx-cell", (cs) => cs.map((c) => c.innerText.replace(/\s+/g, " ")));
+  check("sale timer: 'Leaves sale in 2d 1h' with the exact date underneath", txt.some((c) => /^Leaves sale in 2d 1h/.test(c)), JSON.stringify(txt));
+  check("owned price: R$ 100 shown on an item you own", txt.some((c) => /^Price \(you own this\) R\$ 100/.test(c)));
+  check("RAP tip: RAP 200, lowest resale 100 -> about R$ 190, labelled an estimate", txt.some((c) => /R\$ 190 \(about\)/.test(c) && /estimate/i.test(c)), JSON.stringify(txt.filter((c) => /RAP/.test(c))));
+  check("friends: 2 of 3 friends own it, names listed, nobody asked about twice", txt.some((c) => /2 friends own this Ann, Bob\./.test(c)));
+  check("sold in: link to the game's page", (await page.locator('#rx-more .rx-sold a[href^="/games/555/"]').count()) === 1);
+  const wear = page.locator('#rx-more [data-rx-row="wear"] [data-rx="wear-btn"]');
+  await wear.waitFor({ timeout: 15000 });
+  check("Wear button shown on an owned, wearable item; nothing posted yet", (await wear.textContent()) === "Wear" && posts.length === 0);
+  await wear.evaluate((b) => b.click());
+  await page.waitForSelector('[data-rx="wear-lines"]', { timeout: 10000 });
+  const lines = await page.textContent('[data-rx="wear-lines"]');
+  check("confirm card lists what changes and still nothing is posted", /Put on \(1\): Red Baseball Cap/.test(lines) && posts.length === 0, lines);
+  await page.locator('[data-rx="wear-cancel"]').evaluate((b) => b.click());
+  check("Cancel sends nothing", posts.length === 0);
+  await wear.evaluate((b) => b.click());
+  await page.locator('[data-rx="wear-go"]').evaluate((b) => b.click());
+  await page.waitForFunction(() => /done/i.test(document.querySelector('[data-rx="wear-status"]')?.textContent ?? ""), null, { timeout: 10000 });
+  check("Wear it sends exactly one set-wearing-assets with the old hat and the new one", posts.length === 1 && /set-wearing-assets/.test(posts[0][0]) && /1028606/.test(posts[0][1]) && /"id":5/.test(posts[0][1]), JSON.stringify(posts));
+  check("button now says Take off", (await wear.textContent()) === "Take off");
+  await setSettings({ "items.wear": false });
+  await page.goto("https://www.roblox.com/catalog/1028606/Red-Baseball-Cap", { waitUntil: "domcontentloaded" });
+  await reveal(page); await page.waitForSelector("#rx-more .rx-cell", { timeout: 25000 }); await page.waitForTimeout(2500);
+  check("items.wear off: no Avatar row", (await page.locator('#rx-more [data-rx-row="wear"]').count()) === 0);
   check("no page errors", errs.length === 0, errs.join("|"));
 } catch (e) { console.log("FAIL exception:", e.message); results.push(false); }
 finally { await ctx.close(); }

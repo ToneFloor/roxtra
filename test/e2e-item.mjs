@@ -17,8 +17,8 @@ try {
   }));
   console.log("   ", JSON.stringify(info));
   check("cards + 3-range table render", info.cards.length >= 4 && info.rows === 3);
-  const w = await page.evaluate(() => { const m = document.getElementById("rx-market"); return { panel: Math.round(m.getBoundingClientRect().width), prev: m.previousElementSibling?.id }; });
-  check("panel mounts full-width under the resale block", w.prev === "asset-resale-data-container" && w.panel > 700, JSON.stringify(w));
+  const w = await page.evaluate(() => { const m = document.getElementById("rx-market"); return { panel: Math.round(m.getBoundingClientRect().width), stack: m.parentElement?.id, prev: m.previousElementSibling?.id }; });
+  check("market chart mounts full-width in the item stack, below the ROXTRA block (or first, when that block is off)", w.stack === "rx-item-stack" && (w.prev === "rx-more" || w.prev == null) && w.panel > 700, JSON.stringify(w));
   check("RAP card has a real number", /R\$ [\d,]+/.test(info.cards[0]));
   await page.locator("#rx-market").scrollIntoViewIfNeeded();
   const box = await page.locator("#rx-market svg").boundingBox();

@@ -1,4 +1,4 @@
-// BTRoblox-style extras (src/content/btrextras.ts, explorer.ts, robuxconv.ts (exact balance tip), copyhelper.ts, background/contextmenu.ts, home.ts presence links).
+// BTRoblox-style extras (src/content/itemextras.ts + shared/itemcards.ts + shared/itemfile.ts for the catalog cards and the item page, src/content/btrextras.ts for the rest, explorer.ts, robuxconv.ts (exact balance tip), copyhelper.ts, background/contextmenu.ts, home.ts presence links).
 // Phase A: live roblox.com, logged out (public APIs only): item Updated row + File row + Explorer/Content window + Download,
 //          bundle page untouched, compact badge stats, settings off, catalog without ticks.
 // Phase B: logged-in parts MOCKED: injected <meta name="user-data">, stubbed is-owned / versions / Home APIs, a stand-in Home page.
@@ -20,29 +20,29 @@ try {
 
   // ── Phase A: live, logged out ─────────────────────────────────────────────
   await page.goto("https://www.roblox.com/catalog/1028606/Red-Baseball-Cap", { waitUntil: "domcontentloaded" });
-  await page.waitForSelector('[data-rx-row="files"]', { timeout: 30000 });
+  await page.waitForSelector('#rx-more [data-rx-row="file"]', { timeout: 30000 });
   const rows = await page.$$eval("#item-details .item-info-row-container", (rs) => rs.map((r) => (r.dataset.rxRow ? "rx:" + r.dataset.rxRow : r.querySelector(".row-label")?.textContent.trim())));
-  check("Updated row sits right after Roblox's Created row, File row after it", rows.indexOf("rx:updated") === rows.indexOf("Created") + 1 && rows.indexOf("rx:files") === rows.indexOf("rx:updated") + 1, JSON.stringify(rows));
+  check("Updated row sits right after Roblox's Created row; the File row is in the ROXTRA block, not in this list", rows.indexOf("rx:updated") === rows.indexOf("Created") + 1 && !rows.includes("rx:files"), JSON.stringify(rows));
   const upd = await page.$eval('[data-rx-row="updated"]', (r) => ({ t: r.innerText.replace(/\s+/g, " "), title: r.lastElementChild.title, cls: r.className }));
   check("Updated shows Nov 16, 2016 with an exact-time tooltip, in Roblox's row classes", /Updated Nov 16, 2016/.test(upd.t) && /2016/.test(upd.title) && /item-info-row-container/.test(upd.cls), JSON.stringify(upd));
   check("no Sales row when Roblox reports 0 sales", (await page.locator('[data-rx-row="sales"]').count()) === 0);
-  const btns = await page.$$eval('[data-rx-row="files"] button', (bs) => bs.map((b) => b.textContent.trim()));
+  const btns = await page.$$eval('#rx-more [data-rx-row="file"] button', (bs) => bs.map((b) => b.textContent.trim()));
   check("File row: Download, Content, Explorer (no Versions logged out)", JSON.stringify(btns) === JSON.stringify(["Download", "Content", "Explorer"]), JSON.stringify(btns));
   const createdTitle = await page.$eval("#item-details .item-info-row-container:not([data-rx-row])", () => [...document.querySelectorAll("#item-details .item-info-row-container")].find((r) => r.querySelector(".row-label")?.textContent.trim() === "Created")?.querySelector(".row-label + *")?.title ?? "");
   check("Roblox's Created value gets the exact time as a tooltip (text unchanged)", /2007/.test(createdTitle), createdTitle);
-  // overlap: the File row stays inside the details column and does not cover the next row
-  const geo = await page.evaluate(() => { const f = document.querySelector('[data-rx-row="files"]').getBoundingClientRect(), n = document.querySelector('[data-rx-row="files"]').nextElementSibling?.getBoundingClientRect(), s = document.querySelector("#item-details").getBoundingClientRect(); return { inside: f.left >= s.left - 1 && f.right <= s.right + 1, noOverlap: !n || n.top >= f.bottom - 1 }; });
-  check("File row inside the details column, nothing overlapping", geo.inside && geo.noOverlap, JSON.stringify(geo));
+  // overlap: the File row stays inside the ROXTRA block (full width, under the price chart) and does not cover the next row
+  const geo = await page.evaluate(() => { const f = document.querySelector('#rx-more [data-rx-row="file"]').getBoundingClientRect(), n = document.querySelector('#rx-more [data-rx-row="file"]').nextElementSibling?.getBoundingClientRect(), s = document.querySelector("#rx-more").getBoundingClientRect(); return { inside: f.left >= s.left - 1 && f.right <= s.right + 1, noOverlap: !n || n.top >= f.bottom - 1 }; });
+  check("File row inside the ROXTRA block, nothing overlapping", geo.inside && geo.noOverlap, JSON.stringify(geo));
   await page.locator('[data-rx-row="updated"]').evaluate((e) => e.scrollIntoView({ block: "center" }));
   await page.waitForTimeout(600);
   await page.locator("#item-details").screenshot({ path: path.join(OUT, "btr-item-rows.png") });
 
-  const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 20000 }), page.locator('[data-rx-row="files"] button', { hasText: "Download" }).click()]);
+  const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 20000 }), page.locator('#rx-more [data-rx-row="file"] button', { hasText: "Download" }).click()]);
   check("Download saves Red Baseball Cap.rbxmx (XML file)", dl.suggestedFilename() === "Red Baseball Cap.rbxmx", dl.suggestedFilename());
   const dpath = await dl.path(); const head = fs.readFileSync(dpath).subarray(0, 8).toString();
   check("downloaded bytes are the model file", head === "<roblox ", head);
 
-  await page.locator('[data-rx-row="files"] button', { hasText: "Explorer" }).click();
+  await page.locator('#rx-more [data-rx-row="file"] button', { hasText: "Explorer" }).click();
   await page.waitForSelector(".rx-ex .rx-ex-row", { timeout: 20000 });
   const tree = await page.$$eval(".rx-ex .rx-ex-row .rx-ex-nm", (ns) => ns.map((n) => n.textContent));
   check("Explorer tree: RedBaseballCap > Handle > Mesh, HatAttachment", tree[0] === "RedBaseballCap" && tree.includes("Handle") && tree.includes("Mesh") && tree.includes("HatAttachment"), JSON.stringify(tree));
@@ -66,7 +66,7 @@ try {
   await page.goto("https://www.roblox.com/bundles/192/Korblox-Deathspeaker", { waitUntil: "domcontentloaded" });
   await page.waitForSelector("#item-details .item-info-row-container", { timeout: 25000 });
   await page.waitForTimeout(3500);
-  check("bundle page: no ROXTRA rows", (await page.locator("[data-rx-row]").count()) === 0);
+  check("bundle page: no Updated / Sales / File rows", (await page.locator("#item-details [data-rx-row], #rx-more [data-rx-row=file]").count()) === 0);
 
   await page.goto("https://www.roblox.com/games/920587237/Adopt-Me", { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(5000);
@@ -85,7 +85,7 @@ try {
   await setSettings({ "item.assetTools": false, "item.updatedSales": false, "games.compactBadges": false });
   await page.goto("https://www.roblox.com/catalog/1028606/Red-Baseball-Cap", { waitUntil: "domcontentloaded" });
   await page.waitForSelector("#item-details .item-info-row-container", { timeout: 25000 }); await page.waitForTimeout(3500);
-  check("settings off: no rows on the item page", (await page.locator("[data-rx-row]").count()) === 0);
+  check("settings off: no Updated / Sales / File rows on the item page", (await page.locator("#item-details [data-rx-row], #rx-more [data-rx-row=file]").count()) === 0);
   await setSettings({ "item.assetTools": true, "item.updatedSales": true, "games.compactBadges": true });
 
   // ── Phase B: mocked logged in ─────────────────────────────────────────────
@@ -115,21 +115,43 @@ try {
   await pb.waitForTimeout(2000);
   check("reload: answers come from the tab cache (no new is-owned calls for the same cards)", isOwnedCalls - before <= 2 && (await pb.locator(".rx-own").count()) > 0, String(isOwnedCalls - before));
 
+  // "12 left" and "Hide owned": the mocked batch answers owned (even ids) and a stock for limited items (ids divisible by 4)
+  await pb.route("https://catalog.roblox.com/v1/catalog/items/details", (r) => {
+    if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors });
+    const items = JSON.parse(r.request().postData() ?? "{}").items ?? [];
+    return json(r, { data: items.map((i) => ({ id: i.id, itemType: i.itemType, owned: i.id % 2 === 0, ...(i.id % 4 === 0 ? { itemRestrictions: ["Collectible"], unitsAvailableForConsumption: 12, totalQuantity: 500 } : {}) })) });
+  });
+  await pb.reload({ waitUntil: "domcontentloaded" });
+  await pb.waitForSelector(".rx-left", { timeout: 25000 }).catch(() => {});
+  const lefts = await pb.$eval(".catalog-item-container", (cs) => cs.filter((c) => c.querySelector(".rx-left")).map((c) => [Number(c.dataset.rxKey.split(":")[1]), c.querySelector(".rx-left").textContent]));
+  check('"12 left" only on limited cards that report a stock', lefts.length > 0 && lefts.every(([id, t]) => id % 4 === 0 && t === "12 left"), JSON.stringify(lefts.slice(0, 3)));
+  check("Hide owned switch sits above the results, off until pressed", (await pb.locator("#rx-hide-owned").count()) === 1 && (await pb.locator("#rx-hide-owned").getAttribute("aria-pressed")) === "false");
+  const shownBefore = await pb.$eval(".catalog-item-container", (cs) => cs.filter((c) => c.offsetParent !== null && c.querySelector(".rx-own")).length);
+  await pb.locator("#rx-hide-owned").evaluate((b) => b.click());
+  const shownAfter = await pb.$eval(".catalog-item-container", (cs) => cs.filter((c) => c.offsetParent !== null && c.querySelector(".rx-own")).length);
+  check("pressing Hide owned hides every card with the Owned tick, others stay", shownBefore > 0 && shownAfter === 0 && (await pb.$eval(".catalog-item-container", (cs) => cs.filter((c) => c.offsetParent !== null).length)) > 0, `${shownBefore} -> ${shownAfter}`);
+  await pb.reload({ waitUntil: "domcontentloaded" });
+  await pb.waitForSelector("#rx-hide-owned", { timeout: 25000 });
+  check("the choice is remembered after a reload", (await pb.locator("#rx-hide-owned").getAttribute("aria-pressed")) === "true");
+  await pb.locator("#rx-hide-owned").evaluate((b) => b.click());
+  check("pressing again shows them again", (await pb.$eval(".catalog-item-container", (cs) => cs.filter((c) => c.offsetParent !== null && c.querySelector(".rx-own")).length)) > 0);
+  await pb.unroute("https://catalog.roblox.com/v1/catalog/items/details");
+
   // versions (creator = the signed-in user in this mock)
   let verCalls = 0;
   await pb.route(/economy\.roblox\.com\/v2\/assets\/1028606\/details/, async (r) => { const res = await r.fetch(); const j = await res.json(); j.Creator = { ...j.Creator, Id: 10, CreatorTargetId: 10, CreatorType: "User" }; return json(r, j); });
   await pb.route(/develop\.roblox\.com\/v1\/assets\/1028606\/saved-versions/, (r) => { verCalls++; return json(r, { data: [{ assetVersionNumber: 1, created: "2007-05-30T07:25:25Z" }, { assetVersionNumber: 2, created: "2016-11-16T20:10:01Z", isPublished: true }], nextPageCursor: null }); });
   await pb.goto("https://www.roblox.com/catalog/1028606/Red-Baseball-Cap", { waitUntil: "domcontentloaded" });
-  await pb.waitForSelector('[data-rx-row="files"] button:has-text("Versions")', { timeout: 30000 });
+  await pb.waitForSelector('#rx-more [data-rx-row="file"] button:has-text("Versions")', { timeout: 30000 });
   check("Versions button only on your own item, nothing loaded before the click", verCalls === 0);
   await pb.evaluate(() => document.querySelectorAll(".foundation-web-dialog-overlay").forEach((e) => e.remove()));
-  await pb.locator('[data-rx-row="files"] button', { hasText: "Versions" }).evaluate((b) => b.click());
+  await pb.locator('#rx-more [data-rx-row="file"] button', { hasText: "Versions" }).evaluate((b) => b.click());
   await pb.waitForSelector(".rx-bx-ver", { timeout: 10000 });
   const vers = await pb.$$eval(".rx-bx-ver b", (bs) => bs.map((b) => b.textContent));
   check("versions listed newest first with a Save button each", JSON.stringify(vers) === '["v2","v1"]' && (await pb.locator(".rx-bx-ver button").count()) === 2, JSON.stringify(vers));
-  check("no Load more without a next page", !(await pb.locator('[data-rx-row="files"] button', { hasText: "Load more" }).isVisible()));
-  await pb.locator('[data-rx-row="files"]').screenshot({ path: path.join(OUT, "btr-versions.png") });
-  await pb.locator('[data-rx-row="files"] button', { hasText: "Versions" }).evaluate((b) => b.click());
+  check("no Load more without a next page", !(await pb.locator('#rx-more [data-rx-row="file"] button', { hasText: "Load more" }).isVisible()));
+  await pb.locator('#rx-more [data-rx-row="file"]').screenshot({ path: path.join(OUT, "btr-versions.png") });
+  await pb.locator('#rx-more [data-rx-row="file"] button', { hasText: "Versions" }).evaluate((b) => b.click());
   await pb.waitForTimeout(300);
   check("Versions button toggles the list shut again (no second request)", !(await pb.locator(".rx-bx-vers").isVisible()) && verCalls === 1);
 
