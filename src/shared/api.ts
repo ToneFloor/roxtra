@@ -13,7 +13,7 @@ const cache = S.cache;
 const inflight = S.inflight;
 
 async function acquire() {
-  if (slots.active >= MAX_CONCURRENT) await new Promise<void>((r) => slots.waiters.push(r));
+  while (slots.active >= MAX_CONCURRENT) await new Promise<void>((r) => slots.waiters.push(r));
   slots.active++;
 }
 function release() {
@@ -67,7 +67,9 @@ async function doFetch(url: string, o: Opts): Promise<unknown> {
       continue;
     }
     if (!res.ok) throw new ApiError(res.status, `${res.status} ${url}`, 0, await res.json().catch(() => undefined));
-    return unsafe ? res.json().catch(() => ({})) : res.json(); // writes may answer with an empty body
+    if (!unsafe) return res.json();
+    const text = await res.text();
+    return text.trim() ? JSON.parse(text) : {}; // writes may answer with an empty body; a timeout or bad JSON must still fail
   }
   throw new ApiError(0, `gave up: ${url}`);
 }
@@ -132,7 +134,7 @@ export async function getCatalogDetails(ids: number[]): Promise<Map<number, Cata
     const r = await rbx<{ data: CatalogItem[] }>("https://catalog.roblox.com/v1/catalog/items/details", {
       method: "POST", body: { items: chunk.map((id) => ({ itemType: "Asset", id })) }, ttl: 300_000,
     }).catch(() => ({ data: [] as CatalogItem[] }));
-    for (const it of r.data) out.set(it.id, it);
+    for (const it of r.data ?? []) out.set(it.id, it);
   }
   return out;
 }
@@ -141,16 +143,11 @@ export async function getCatalogDetails(ids: number[]): Promise<Map<number, Cata
 type ThumbKind = "assets" | "users/avatar" | "users/outfits";
 const PARAM: Record<ThumbKind, string> = { assets: "assetIds", "users/avatar": "userIds", "users/outfits": "userOutfitIds" };
 const thumbCache = new Map<string, Promise<string | null>>();
-const thumbQueue: Record<ThumbKind, Map<number, (u: string | null) => void>> = {
-  assets: new Map(), "users/avatar": new Map(), "users/outfits": new Map(),
-};
-const thumbTimers: Partial<Record<ThumbKind, number>> = {};
+type ThumbBatch = Map<number, (u: string | null) => void>;
+const thumbQueue = new Map<string, ThumbBatch>(); // by kind and size: one request has one size
 
-async function flushThumbs(kind: ThumbKind, size: string) {
-  const q = thumbQueue[kind];
+async function flushThumbs(kind: ThumbKind, size: string, q: ThumbBatch) {
   const batch = [...q.entries()];
-  q.clear();
-  delete thumbTimers[kind];
   for (let i = 0; i < batch.length; i += 100) {
     const chunk = batch.slice(i, i + 100);
     let todo = chunk;
@@ -179,10 +176,17 @@ export function thumb(kind: ThumbKind, id: number, size = "150x150"): Promise<st
   let p = thumbCache.get(key);
   if (!p) {
     p = new Promise<string | null>((resolve) => {
-      thumbQueue[kind].set(id, resolve);
-      thumbTimers[kind] ??= window.setTimeout(() => flushThumbs(kind, size), 30);
+      const qKey = `${kind}:${size}`;
+      let q = thumbQueue.get(qKey);
+      if (!q) {
+        const fresh: ThumbBatch = q = new Map();
+        thumbQueue.set(qKey, fresh);
+        setTimeout(() => { thumbQueue.delete(qKey); void flushThumbs(kind, size, fresh); }, 30);
+      }
+      q.set(id, resolve);
     });
     thumbCache.set(key, p);
+    void p.then((u) => { if (u === null) thumbCache.delete(key); }); // failed: the next caller may try again
   }
   return p;
 }

@@ -119,16 +119,22 @@ export async function resolveFacts(ids: number[], want: Want, onStage?: (stage: 
 }
 
 // ── Group rosters: ~38 requests once a day, cheaper than one request per user for big lists ──────────────────────
+// A failed read is remembered for an hour in this tab (reloads included): retrying costs up to 120 requests.
+const ROSTER_FAIL = "roxtra.tags.rosterFail", ROSTER_RETRY_MS = 3_600_000;
+const rosterFailedAt = () => { try { return Number(sessionStorage.getItem(ROSTER_FAIL)) || 0; } catch { return 0; } };
 let rosterP: Promise<Roster | null> | null = null;
 function getRoster(now: number): Promise<Roster | null> {
   return (rosterP ??= (async () => {
     try {
       const saved = (await store.get(KEY_ROSTER))[KEY_ROSTER] as Roster | undefined;
       if (rosterFresh(saved, now)) return saved;
+      if (now - rosterFailedAt() < ROSTER_RETRY_MS) return null;
+      sessionStorage.setItem(ROSTER_FAIL, String(now)); // set first, so leaving the page mid-read counts too
       const [staff, star] = [await fetchRoster(STAFF_GROUP_ID), await fetchRoster(VIDEO_STAR_GROUP_ID)];
       if (!staff || !star) return null;           // never store a half-read roster: that would hide people for a day
       const r: Roster = { t: now, staff, star };
       await store.set({ [KEY_ROSTER]: r });
+      sessionStorage.removeItem(ROSTER_FAIL);
       return r;
     } catch { return null; }
   })().finally(() => { setTimeout(() => { rosterP = null; }, 5000); }));
