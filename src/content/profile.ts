@@ -15,8 +15,8 @@ const CSS = `${AVATAR_CSS}${OUTFIT_CSS}
  color:inherit;border-radius:var(--rx-r3);padding:5px 12px;font:600 13px var(--rx-font)}
 #rx-inspector .rx-btn:hover{border-color:var(--rx-emph)}
 #rx-inspector .rx-tabs{display:flex;gap:6px;margin-bottom:14px}
-#rx-inspector .rx-tab{cursor:pointer;border:0;background:transparent;color:inherit;opacity:.65;padding:6px 12px;border-radius:999px;font:600 14px var(--rx-font)}
-#rx-inspector .rx-tab[aria-selected=true]{opacity:1;background:var(--rx-surface-3)}
+#rx-inspector .rx-tab{cursor:pointer;border:0;background:transparent;color:var(--rx-text-muted);padding:6px 12px;border-radius:999px;font:600 14px var(--rx-font)}
+#rx-inspector .rx-tab[aria-selected=true]{color:var(--rx-text-strong);background:var(--rx-surface-3)}
 #rx-inspector h3{font-size:14px;margin:18px 0 8px;opacity:.8}
 #rx-inspector .rx-msg{padding:18px 0;opacity:.7}
 #rx-inspector .rx-btn[disabled]{opacity:.5;cursor:default}

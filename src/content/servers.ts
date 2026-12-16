@@ -26,7 +26,7 @@ const CSS = `
 #rx-servers label{font-size:13px;display:flex;gap:5px;align-items:center;cursor:pointer}
 #rx-servers input.rx-num,#rx-quick input.rx-num{width:54px;font:13px var(--rx-font);padding:4px 6px;border-radius:var(--rx-r2);border:1px solid var(--rx-line-strong);background:var(--rx-surface-2);color:inherit}
 #rx-servers .rx-filters{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin:-2px 0 8px}
-#rx-servers .rx-row{display:grid;grid-template-columns:78px 1fr 64px 64px 170px 74px;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--rx-line);font-size:13px}
+#rx-servers .rx-row{display:grid;grid-template-columns:78px 1fr 64px 64px 220px 74px;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--rx-line);font-size:13px}
 #rx-servers .rx-row.rx-friend{background:var(--rx-hover)}
 #rx-servers .rx-count{font-weight:700;font-variant-numeric:tabular-nums}
 #rx-servers .rx-meter{height:6px;border-radius:3px;background:var(--rx-surface-3);overflow:hidden}

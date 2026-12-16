@@ -111,15 +111,20 @@ export const LOGO = {
   bricks: [[27, 15], [21, 27], [33, 27], [15, 39], [27, 39], [39, 39]] as [number, number][],
   brick: 10,
 } as const;
+/** Below 48 px: the upright variant of src/assets/logo-16.svg (every edge on a 4-unit grid, so small sizes stay sharp). */
+export const LOGO_SMALL = { r: 14, bricks: [[24, 8], [16, 24], [32, 24], [8, 40], [24, 40], [40, 40]] as [number, number][], brick: 12 } as const;
 
 /** The mark as inline SVG: tile in --rx-brand, bricks in --rx-on-brand (so it follows the light/dark brand tones). */
 export function logoMark(size = 32, cls = ""): SVGSVGElement {
   const s = el("svg", { viewBox: "0 0 64 64", width: String(size), height: String(size), role: "img", "aria-label": "Roxtra", focusable: "false" });
   if (cls) s.setAttribute("class", cls);
   s.style.flex = "none";
-  const t = LOGO.tile;
-  s.append(el("rect", { x: String(t.x), y: String(t.y), width: String(t.w), height: String(t.h), rx: String(t.r), transform: `rotate(${t.rotate} 32 32)`, style: "fill:var(--rx-brand,#c8161d);stroke:none" }));
-  for (const [x, y] of LOGO.bricks) s.append(el("rect", { x: String(x), y: String(y), width: String(LOGO.brick), height: String(LOGO.brick), style: "fill:var(--rx-on-brand,#fff);stroke:none" }));
+  const small = size < 48, t = LOGO.tile;
+  s.append(small
+    ? el("rect", { x: "0", y: "0", width: "64", height: "64", rx: String(LOGO_SMALL.r), style: "fill:var(--rx-brand,#c8161d);stroke:none" })
+    : el("rect", { x: String(t.x), y: String(t.y), width: String(t.w), height: String(t.h), rx: String(t.r), transform: `rotate(${t.rotate} 32 32)`, style: "fill:var(--rx-brand,#c8161d);stroke:none" }));
+  const b = small ? LOGO_SMALL : LOGO;
+  for (const [x, y] of b.bricks) s.append(el("rect", { x: String(x), y: String(y), width: String(b.brick), height: String(b.brick), style: "fill:var(--rx-on-brand,#fff);stroke:none" }));
   return s;
 }
 

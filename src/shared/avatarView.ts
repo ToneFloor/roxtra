@@ -92,7 +92,6 @@ export const AVATAR_CSS = `
 .rx-price{font-size:12px;color:var(--rx-text-muted);margin-top:1px}
 .rx-limited{opacity:1;color:var(--rx-emph);font-weight:600}
 .rx-free{color:var(--rx-pos);opacity:1}
-.rx-off{opacity:.5}
 .rx-colors{display:flex;gap:5px;align-items:center}
 .rx-swatch{width:18px;height:18px;border-radius:50%;border:1px solid rgba(128,128,128,.5);display:inline-block}
 .rx-chip{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--rx-surface-3);color:var(--rx-text)}

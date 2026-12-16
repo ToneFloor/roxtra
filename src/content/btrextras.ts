@@ -294,9 +294,10 @@ async function profileInventory(uid: number): Promise<void> {
   const prev = h("button", { type: "button", class: "rx-bx-btn", disabled: true, "aria-label": "Previous page" }, icon("arrow-left", 14), "Previous") as HTMLButtonElement;
   const nxt = h("button", { type: "button", class: "rx-bx-btn", disabled: true, "aria-label": "Next page" }, "Next", icon("arrow-right", 14)) as HTMLButtonElement;
   const catBtns = INV_CATEGORIES.map((c) => h("button", { type: "button", "aria-pressed": String(c === cat), onclick: () => { if (busy || c === cat) return; cat = c; catBtns.forEach((b, i) => b.setAttribute("aria-pressed", String(INV_CATEGORIES[i] === cat))); cursors.length = 1; page = 0; void show(); } }, c.label));
-  const sec = h("div", { id: "rx-pinv", class: "section" },
-    sectionHead("Inventory", "Inventory on profiles", [h("div", { class: "rx-pi-cats", role: "group", "aria-label": "Inventory category" }, catBtns)]),
-    grid, h("div", { class: "rx-pi-foot" }, prev, pager, nxt));
+  const cats = h("div", { class: "rx-pi-cats", role: "group", "aria-label": "Inventory category" }, catBtns);
+  const foot = h("div", { class: "rx-pi-foot" }, prev, pager, nxt);
+  const sec = h("div", { id: "rx-pinv", class: "section" }, sectionHead("Inventory", "Inventory on profiles", [cats]), grid, foot);
+  const privateNow = () => { msg("This inventory is private."); cats.remove(); foot.remove(); }; // nothing to browse: no dead tabs or pager
   host.append(sec);
   const msg = (t: string) => grid.replaceChildren(h("div", { class: "rx-pi-msg" }, t));
   const hrefFor = (r: { id: number; type: string }) => r.type === "Place" ? `https://www.roblox.com/games/${r.id}` : /^(Model|Decal|Audio|MeshPart|Plugin|Animation|Video)$/.test(r.type) ? `https://create.roblox.com/store/asset/${r.id}` : `https://www.roblox.com/catalog/${r.id}`;
@@ -307,7 +308,7 @@ async function profileInventory(uid: number): Promise<void> {
     const types = cat.types.join(",");
     const r = await rbx<unknown>(`https://inventory.roblox.com/v2/users/${uid}/inventory?assetTypes=${types}&limit=${PAGE}&sortOrder=Desc${cursors[page] ? `&cursor=${encodeURIComponent(cursors[page])}` : ""}`, { ttl: 120_000, retry429: false }).catch((e) => e as Error);
     busy = false;
-    if (r instanceof Error) { msg(r instanceof ApiError && r.status === 403 ? "This inventory is private." : "Couldn't load the inventory. Try again in a moment."); return; }
+    if (r instanceof Error) { if (r instanceof ApiError && r.status === 403) privateNow(); else msg("Couldn't load the inventory. Try again in a moment."); return; }
     const { rows, next: n } = parseInventory(r);
     next = n;
     pager.textContent = `Page ${page + 1}`;
@@ -327,7 +328,7 @@ async function profileInventory(uid: number): Promise<void> {
     if (!es.some((e) => e.isIntersecting)) return;
     io.disconnect();
     const can = await rbx<{ canView?: boolean }>(`https://inventory.roblox.com/v1/users/${uid}/can-view-inventory`, { ttl: 300_000, retry429: false }).catch(() => null);
-    if (can?.canView !== true) { msg("This inventory is private."); catBtns.forEach((b) => (b.disabled = true)); pager.textContent = ""; return; }
+    if (can?.canView !== true) { privateNow(); return; }
     void show();
   }, { rootMargin: "200px 0px" });
   io.observe(sec);
