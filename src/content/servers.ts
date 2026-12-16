@@ -301,8 +301,10 @@ async function loadHeads(ids: string[]) {
   }
   document.querySelectorAll<HTMLImageElement>("#rx-servers img[data-tok]").forEach((img) => { const u = heads.get(img.dataset.tok!); if (u && !img.src) img.src = u; });
 }
-const face = (tok: string) => h("span", { class: "avatar avatar-headshot-md player-avatar" },
+// Grey circle under the image: covers loading and failed lookups.
+const face = (tok: string) => h("span", { class: "avatar avatar-headshot-md player-avatar hidden-players-placeholder" },
   h("span", { class: "thumbnail-2d-container avatar-card-image" }, h("img", { "data-tok": tok, src: heads.get(tok) || null, alt: "" })));
+const greyHead = (text = "") => h("span", { class: "avatar avatar-headshot-md player-avatar hidden-players-placeholder" }, text);
 const gauge = (n: number, max: number) => h("div", { class: "server-player-count-gauge border" }, h("div", { class: "gauge-inner-bar border", style: { width: `${Math.min(100, Math.round((n / max) * 100))}%` } }));
 const cardShell = (attrs: Record<string, string>, faces: (HTMLElement | null)[], details: (Node | string | null)[]) =>
   h("li", { ...attrs, class: `rbx-public-game-server-item col-md-3 col-sm-4 col-xs-6 ${attrs.class ?? ""}` },
@@ -399,7 +401,8 @@ function mount(host: HTMLElement) {
     if (s.fps != null) badges.push(h("span", { class: "rx-chip info rx-fps", title: "Server fps (60 is perfect)" }, `${Math.round(s.fps)} fps`));
     const fnames = o.friends ?? fmap.get(s.id);
     return cardShell({ "data-id": s.id, class: "rx-row" + (fnames?.length ? " rx-friend" : "") + (o.cls ? " " + o.cls : "") },
-      [...toks.map(face), s.playing > toks.length ? h("span", { class: "avatar avatar-headshot-md player-avatar hidden-players-placeholder" }, `+${s.playing - toks.length}`) : null],
+      // Roblox's card: 5 heads, then "+N". No token (logged out) = a plain grey circle.
+      [...Array.from({ length: Math.min(s.playing, 5) }, (_, i) => toks[i] ? face(toks[i]) : greyHead()), s.playing > 5 ? greyHead(`+${s.playing - 5}`) : null],
       [o.top ? h("div", { class: "text-info xsmall" }, o.top) : null,
         h("div", { class: "text-info rbx-game-status rbx-public-game-server-status text-overflow rx-count" }, `${s.playing} of ${s.max} people max`),
         gauge(s.playing, s.max),
@@ -426,7 +429,7 @@ function mount(host: HTMLElement) {
     const forgetBtn = (id: string) => h("div", { class: "rx-acts" }, h("button", { class: "rx-link", type: "button", "aria-label": "Forget this server", onclick: () => void forget(id) }, "Forget"));
     const cards = S.recentRows(entries, poolAll()).slice(0, 4).map((r) => r.live
       ? card(r.live, { cls: "rx-line", top: `Joined ${S.agoText(now, r.t)}`, join: "Rejoin", tail: forgetBtn(r.id) })
-      : cardShell({ "data-id": r.id, class: "rx-line" }, [], [h("div", { class: "text-info xsmall" }, `Joined ${S.agoText(now, r.t)}`),
+      : cardShell({ "data-id": r.id, class: "rx-line" }, [greyHead()], [h("div", { class: "text-info xsmall" }, `Joined ${S.agoText(now, r.t)}`),
           h("div", { class: "text-info rbx-game-status", title: "Roxtra only offers Rejoin while the server is in the lists it has loaded" }, "Not in the loaded servers"),
           h("div", { class: "server-id-text text-info xsmall" }, `ID: ${r.id.substring(9, 18)}`), forgetBtn(r.id)]));
     recentBox.replaceChildren(h("h3", null, "Recent servers", h("button", { class: "rx-link", type: "button", id: "rx-recent-clear", onclick: () => void forget() }, "Clear")),
@@ -504,7 +507,7 @@ function mount(host: HTMLElement) {
     const { shown: vis, hidden } = S.arrangePrivate(priv.rows, priv.state);
     const pc = (r: S.PrivRow, isHidden: boolean) => {
       const pinned = priv.state.pinned.includes(r.id);
-      return cardShell({ "data-pid": r.id, class: "rx-line" + (pinned ? " rx-pinned" : "") }, [], [
+      return cardShell({ "data-pid": r.id, class: "rx-line" + (pinned ? " rx-pinned" : "") }, [greyHead()], [
         h("div", { class: "section-header" }, h("span", { class: "font-bold" }, r.name)),
         r.owner ? h("div", { class: "text-info xsmall" }, `by ${r.owner}`) : null,
         h("div", { class: "text-info rbx-game-status" }, r.max ? `${r.playing} of ${r.max} people max` : `${r.playing} playing`),

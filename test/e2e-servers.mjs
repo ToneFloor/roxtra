@@ -109,7 +109,7 @@ try {
   const desc = Array.from({ length: 30 }, (_, i) => mk("d" + String(i).padStart(2, "0"), 35, 60, 70));       // all full
   const open = [mk("o00", 34, 15, 380), mk("o01", 34, 60, 50), mk("o02", 33, 60, 60)];                      // tie at 34: the healthy one must win
   const friendRows = [
-    { ...mk("a05", 6), players: [{ id: 11, name: "ann", displayName: "Ann" }, { id: 12, name: "ben" }] },
+    { ...mk("a05", 6), playerTokens: ["t1", "t2", "t3", "t4", "t5"], players: [{ id: 11, name: "ann", displayName: "Ann" }, { id: 12, name: "ben" }] },
     { ...mk("f-offpage", 3, 60, 90, 12), players: [{ id: 13, name: "cat" }] },
   ];
   const priv = [
@@ -133,6 +133,9 @@ try {
   });
   await b.route(/games\.roblox\.com\/v1\/games\/\d+\/servers\/Friend/, (r) => { friendN++; r.fulfill({ status: 200, headers: cors, body: JSON.stringify({ data: friendRows }) }); });
   await b.route(/games\.roblox\.com\/v1\/games\/\d+\/private-servers/, (r) => { privN++; r.fulfill({ status: 200, headers: cors, body: JSON.stringify({ nextPageCursor: null, data: priv }) }); });
+  const face = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="red"/></svg>');
+  let thumbBatches = [];
+  await b.route(/thumbnails\.roblox\.com\/v1\/batch/, (r) => { const q = r.request().postDataJSON(); thumbBatches.push(q.length); r.fulfill({ status: 200, headers: cors, body: JSON.stringify({ data: q.map((x) => ({ requestId: x.requestId, state: "Completed", imageUrl: face })) }) }); });
   await b.route(/roblox\.com\/games\/start/, (r) => { starts.push(r.request().url()); r.fulfill({ status: 204 }); });
   // gamejoin mock: like Roblox, a POST without a CSRF token gets 403 + token first; only token-carrying posts count as processed
   const gj = []; let gjHandshakes = 0; const gjFail = new Set(); const gjOnce429 = new Set();
@@ -185,6 +188,14 @@ try {
 
   // health + filters (client side)
   const chipText = async (id) => b.$$eval(`#rx-list .rx-row[data-id="${id}"] .card-item .rx-chip:not(.info)`, (cs) => cs.map((c) => c.textContent));
+  // Headshots: break = tokens not looked up, or the answer never reaches the card's <img> (only "+N" / grey circles left).
+  await b.waitForFunction(() => document.querySelectorAll('#rx-list .rx-row[data-id="a05"] img[data-tok]').length === 5 && [...document.querySelectorAll('#rx-list .rx-row[data-id="a05"] img[data-tok]')].every((i) => i.complete && i.naturalWidth > 0), null, { timeout: 8000 }).catch(() => {});
+  const a05f = await b.$eval('#rx-list .rx-row[data-id="a05"] .player-thumbnails-container', (c) => ({ imgs: [...c.querySelectorAll("img")].filter((i) => i.naturalWidth > 0).length, plus: c.textContent.trim() }));
+  check("a card with players shows 5 headshot images, then +N for the rest", a05f.imgs === 5 && a05f.plus === "+1", JSON.stringify(a05f));
+  check("headshots come in batches of 100 or fewer", thumbBatches.length > 0 && thumbBatches.every((n) => n <= 100), JSON.stringify(thumbBatches));
+  // Break = no tokens (logged out) leaves an empty top area instead of grey circles.
+  const a01f = await b.$eval('#rx-list .rx-row[data-id="a01"] .player-thumbnails-container', (c) => ({ circles: c.querySelectorAll(".hidden-players-placeholder").length, imgs: c.querySelectorAll("img").length }));
+  check("a card without tokens shows one grey circle per player (2), no images", a01f.circles === 2 && a01f.imgs === 0, JSON.stringify(a01f));
   const badges = await b.$$eval('#rx-list .rx-row[data-id="a01"] .card-item .rx-chip', (cs) => cs.map((c) => c.textContent));
   check("a card carries its health, ping and fps badges", badges.join() === "Laggy,120 ms,25 fps", badges.join());
   check("fps 25 -> Laggy", (await chipText("a01")).join() === "Laggy", (await chipText("a01")).join());
