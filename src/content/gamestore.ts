@@ -38,6 +38,7 @@ a.rx-gs-card{transition:box-shadow var(--rx-dur-1) var(--rx-ease)}a.rx-gs-card:h
 .rx-gs-chip.own{color:var(--rx-pos);border-color:var(--rx-pos)}
 .rx-gs-card .pr.off{opacity:.65}
 .rx-gs-chip.sale{color:var(--rx-warn);border-color:var(--rx-warn)}
+.rx-gs-dates{margin-top:3px;font-size:12px;color:var(--rx-text-muted)}
 .rx-gs-msg{padding:10px 0;font-size:13px;opacity:.75}
 .rx-gs-msg.err{color:var(--rx-neg);opacity:1}
 .rx-gs-more{text-align:center;margin:10px 0}
@@ -94,7 +95,7 @@ async function fetchProductsPage(universeId: number, cursor: string): Promise<{ 
 const errText = (e: unknown) => e instanceof ApiError ? (e.status === 429 ? "Roblox is rate limiting this request. Try again in a minute." : e.status === 401 || e.status === 403 ? "Roblox says you are not allowed to read this (are you signed in?)." : `Roblox returned an error (${e.status}).`) : "Could not reach Roblox.";
 
 // ── the item list (used for passes and for developer products) ───────────────
-type ListOpts = { title: string; sub: string; items: S.StoreItem[]; tier: Tier | null; saleFilter: boolean; loggedIn: boolean; defaultMode: S.SaleMode; link: boolean; loadMore?: () => Promise<{ items: S.StoreItem[]; done: boolean }> };
+type ListOpts = { dates?: boolean; title: string; sub: string; items: S.StoreItem[]; tier: Tier | null; saleFilter: boolean; loggedIn: boolean; defaultMode: S.SaleMode; link: boolean; loadMore?: () => Promise<{ items: S.StoreItem[]; done: boolean }> };
 const PAGE = 24;
 
 function itemList(o: ListOpts): HTMLElement {
@@ -114,6 +115,20 @@ function itemList(o: ListOpts): HTMLElement {
     h("input", { type: "search", placeholder: `Search ${o.title.toLowerCase()}`, "aria-label": `Search ${o.title.toLowerCase()}`, oninput: (e: Event) => { term = (e.target as HTMLInputElement).value; reset(); } }),
     sel("Sort", [["default", "Roblox order"], ["priceAsc", "Price: low to high"], ["priceDesc", "Price: high to low"], ["nameAsc", "Name: A to Z"], ["nameDesc", "Name: Z to A"]], sort, (v) => { sort = v as S.StoreSort; reset(); }),
     o.saleFilter ? sel("Sale filter", modes.map((m) => [m, modeLabel[m]] as [string, string]), mode, (v) => { mode = v as S.SaleMode; reset(); }) : null);
+  // developer products: "Show created and updated dates" asks Roblox for the details of each product listed, only after the click
+  const dates = new Map<number, { created: number | null; updated: number | null } | null>();
+  let datesOn = false;
+  const fillDates = async (it: S.StoreItem, el: HTMLElement) => {
+    const line = h("div", { class: "rx-gs-dates" }, "Loading dates…");
+    (el.lastElementChild ?? el).append(line);
+    if (!dates.has(it.id)) dates.set(it.id, S.normalizeProductDates(await rbx<unknown>(`https://apis.roblox.com/developer-products/v1/developer-products/${it.id}/details`, { ttl: 600_000, retry429: false }).catch(() => null)));
+    const d = dates.get(it.id);
+    line.textContent = d ? [d.created !== null ? `Created ${fmtDate(d.created)}` : "", d.updated !== null ? `Updated ${fmtDate(d.updated)}` : ""].filter(Boolean).join(" · ") : "Dates unavailable";
+  };
+  const datesBtn = o.dates ? h("button", { class: "rx-gs-btn", type: "button", "data-act": "dates", onclick: () => {
+    datesOn = true; datesBtn!.disabled = true; datesBtn!.textContent = "Dates shown";
+    for (const el of grid.querySelectorAll<HTMLElement>(".rx-gs-card")) { const it = items.find((x) => String(x.id) === el.dataset.id); if (it) void fillDates(it, el); }
+  } }, "Show created and updated dates") : null;
   let loadMoreBtn: HTMLButtonElement | null = null;
   if (o.loadMore) {
     loadMoreBtn = h("button", { class: "rx-gs-btn", type: "button", onclick: async () => {
@@ -127,7 +142,7 @@ function itemList(o: ListOpts): HTMLElement {
       loadMoreBtn!.disabled = false;
     } }, "Load more from Roblox");
   }
-  const root = h("section", { class: "rx-gs-list" }, h("h3", null, o.title), counts, bar, grid, empty, moreWrap, loadErr, loadMoreBtn ? h("div", { class: "rx-gs-more" }, loadMoreBtn) : null);
+  const root = h("section", { class: "rx-gs-list" }, h("h3", null, o.title), counts, bar, datesBtn ? h("div", { class: "rx-gs-bar" }, datesBtn) : null, grid, empty, moreWrap, loadErr, loadMoreBtn ? h("div", { class: "rx-gs-more" }, loadMoreBtn) : null);
 
   function reset() {
     view = S.sortItems(S.filterItems(items, mode, term), sort);
@@ -141,7 +156,7 @@ function itemList(o: ListOpts): HTMLElement {
     const slice = view.slice(shown, shown + PAGE);
     shown += slice.length;
     moreWrap.style.display = shown < view.length ? "" : "none";
-    for (const it of slice) grid.append(card(it, o));
+    for (const it of slice) { const el = card(it, o); grid.append(el); if (datesOn) void fillDates(it, el); }
   }
   reset();
   return root;
@@ -181,7 +196,7 @@ function productsSection(ctx: Ctx, tier: Tier | null, saleFilter: boolean, logge
         cursor = r.next; pages++;
         return { items: r.items, done: !cursor || pages >= MAX_PRODUCT_PAGES };
       };
-      host.replaceChildren(itemList({ title: "Developer products", sub: "", items: first.items, tier, saleFilter, loggedIn, defaultMode: "onSale", link: false, loadMore: cursor ? loadMore : undefined }));
+      host.replaceChildren(itemList({ title: "Developer products", sub: "", items: first.items, tier, saleFilter, loggedIn, defaultMode: "onSale", link: false, dates: true, loadMore: cursor ? loadMore : undefined }));
     } catch (e) {
       go.disabled = false; go.textContent = "Load developer products";
       host.append(h("div", { class: "rx-gs-msg err", role: "alert" }, errText(e)));

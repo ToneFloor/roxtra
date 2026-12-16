@@ -91,6 +91,18 @@ export function normalizeProducts(raw: unknown): StoreItem[] {
   return out;
 }
 
+/**
+ * `GET apis.roblox.com/developer-products/v1/developer-products/{id}/details`: the fields `created` and `updated` (ISO dates).
+ * null when the answer is not an object or has neither date; one missing date stays null.
+ */
+export function normalizeProductDates(raw: unknown): { created: number | null; updated: number | null } | null {
+  const r = rec(raw);
+  if (!r) return null;
+  const ms = (v: unknown): number | null => { const t = typeof v === "string" ? Date.parse(v) : NaN; return Number.isFinite(t) ? t : null; };
+  const created = ms(r.created), updated = ms(r.updated);
+  return created === null && updated === null ? null : { created, updated };
+}
+
 /** Merge a later page into the list, dropping ids already present. */
 export function mergeItems(base: readonly StoreItem[], more: readonly StoreItem[]): StoreItem[] {
   const seen = new Set(base.map((i) => i.id));

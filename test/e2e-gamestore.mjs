@@ -146,6 +146,14 @@ try {
   check("the three sections exist logged in", JSON.stringify(await b.$$eval("#rx-store .rx-gs h3", (e) => e.map((x) => x.textContent))) === JSON.stringify(["Game passes", "Developer products", "Your spending here"]));
   await b.screenshot({ path: path.join(OUT, "gs-loggedin-passes.png"), clip: { x: 90, y: 380, width: 1100, height: 650 } });
 
+  // developer product dates: nothing asked until the button is clicked, then one details request per product listed
+  const detailCalls = []; b.on("request", (r) => { if (/developer-products\/v1\/developer-products\/\d+\/details/.test(r.url())) detailCalls.push(r.url()); });
+  await b.route(/apis\.roblox\.com\/developer-products\/v1\/developer-products\/\d+\/details/, (r) => json(r, { created: "2023-12-03T10:00:00Z", updated: "2024-01-05T00:00:00Z" }));
+  check("no product details requested before the dates button", detailCalls.length === 0);
+  await b.click("#rx-store button[data-act=dates]");
+  await b.waitForSelector("#rx-store .rx-gs-dates:not(:has-text('Loading'))", { timeout: 15000 });
+  check("product cards show Created and Updated dates after the click", /Created .*2023 · Updated .*2024/.test(await b.textContent("#rx-store .rx-gs-dates")) && detailCalls.length >= 1, await b.textContent("#rx-store .rx-gs-dates"));
+
   // total spent
   check("no transaction request before the click", txPages === 0);
   await b.click("button:has-text('Total I spent in this game')");

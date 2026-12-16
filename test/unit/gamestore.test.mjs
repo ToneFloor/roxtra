@@ -123,4 +123,9 @@ assert.equal(m.rowInGame(tx({ details: { place: { universeId: 555, placeId: 9205
 assert.equal(m.rowInGame(tx({ details: {} }), ctx), false);
 
 
+// ── developer product dates (details endpoint: created / updated) ──
+assert.deepEqual(m.normalizeProductDates({ created: "2023-12-03T10:00:00Z", updated: "2024-01-05T00:00:00.123Z", name: "x" }), { created: Date.parse("2023-12-03T10:00:00Z"), updated: Date.parse("2024-01-05T00:00:00.123Z") });
+assert.deepEqual(m.normalizeProductDates({ created: "2023-12-03T10:00:00Z" }), { created: Date.parse("2023-12-03T10:00:00Z"), updated: null }, "one date is enough");
+for (const bad of [null, undefined, [], "x", {}, { created: "nope", updated: 5 }]) assert.equal(m.normalizeProductDates(bad), null);
+
 console.log("gamestore unit tests passed");
