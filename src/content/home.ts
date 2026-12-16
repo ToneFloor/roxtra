@@ -49,7 +49,7 @@ const PRESENCE_URL = "https://presence.roblox.com/v1/presence/users";
 const SETTINGS_URL = "https://apis.roblox.com/user-settings-api/v1/user-settings";
 const MAX_FRIENDS = 400;
 const PLACES_URL = "https://games.roblox.com/v1/games/multiget-place-details";
-const PLACES_PER_CALL = 50; // not verified against Roblox's limit; completion.ts uses the same size
+const PLACES_PER_CALL = 50; // not verified against Roblox's limit
 // Continue row (logged-in SDUI markup, live-selectors.md "/charts LOGGED IN": #collection-carousel-item > .height-full > .sdui-game-tile > a.sdui-game-tile-primary)
 const LANDING_URL = "https://apis.roblox.com/search-landing-page-api/v1";
 const UNIVERSES_URL = "https://develop.roblox.com/v1/universes/multiget";

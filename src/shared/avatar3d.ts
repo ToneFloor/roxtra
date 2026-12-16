@@ -157,20 +157,6 @@ export function buildItemAvatar(base: V2Avatar | null, item: { id: number; asset
   return { ...av, assets };
 }
 
-/** An outfit details response (v3: `bodyColor3s` hex, `scale`) as a render-ready avatar. v1's brick-id colours are not accepted (no hex). */
-export type OutfitDetails3 = {
-  id?: number; name?: string; playerAvatarType?: string; scale?: Record<string, number>; scales?: Record<string, number>;
-  bodyColor3s?: Record<string, string>; assets?: V2Avatar["assets"];
-};
-export function outfitToAvatar(d: OutfitDetails3): V2Avatar {
-  return {
-    playerAvatarType: d.playerAvatarType === "R6" ? "R6" : "R15",
-    scales: d.scales ?? d.scale ?? {},
-    bodyColor3s: d.bodyColor3s ?? {},
-    assets: d.assets ?? [],
-  };
-}
-
 // ── Materials ────────────────────────────────────────────────────────────────
 export type Material = { kd: [number, number, number]; map?: string; d: number };
 /** MTL → materials by name (Kd colour, map_Kd texture, d opacity; Tr = 1 - d). */
@@ -363,11 +349,4 @@ export function plainNote(kind: Fail, retryAfter = 0): string {
     : kind === "nowebgl" ? "3D view unavailable: WebGL is off in this browser."
     : kind === "rate" ? `Roblox limits how often 3D models can be built. Try again in ${Math.max(1, Math.round(retryAfter || 30))} s.`
     : "Couldn't build the 3D model right now. Try again in a moment.";
-}
-
-/** The id of an outfit from a `roxtra:view-outfit-3d` event detail: a positive integer (number or digit string), else null. Kept as a string so 16-digit ids never lose precision. */
-export function outfitIdFrom(detail: unknown): string | null {
-  const raw = detail && typeof detail === "object" ? (detail as { outfitId?: unknown }).outfitId : detail;
-  const s = typeof raw === "number" ? (Number.isSafeInteger(raw) ? String(raw) : "") : typeof raw === "string" ? raw.trim() : "";
-  return /^[1-9]\d{0,18}$/.test(s) ? s : null;
 }

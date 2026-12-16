@@ -131,15 +131,6 @@ for (const t of [3, 9, 10, 13, 32, 34, 48, 51, 61, 78, undefined]) assert.equal(
 assert.ok(m.previewable(8) && m.previewable(11) && m.previewable(67) && !m.previewable(51) && !m.previewable(undefined));
 assert.deepEqual(m.mannequinAvatar().assets, []);
 
-// ── outfits (v3 details shape) and the event id ───────────────────────────────
-const oa = m.outfitToAvatar({ playerAvatarType: "R6", scale: { height: 1.05 }, bodyColor3s: { headColor3: "FFCC99" }, assets: [{ id: 1 }] });
-assert.deepEqual([oa.playerAvatarType, oa.scales, oa.bodyColor3s.headColor3, oa.assets.length], ["R6", { height: 1.05 }, "FFCC99", 1]);
-assert.equal(m.outfitToAvatar({}).playerAvatarType, "R15"); assert.deepEqual(m.outfitToAvatar({ bodyColors: { headColorId: 1 } }).bodyColor3s, {});
-assert.equal(m.outfitIdFrom({ outfitId: 24477597 }), "24477597");
-assert.equal(m.outfitIdFrom({ outfitId: "6505210781156933" }), "6505210781156933"); // 16 digits keep every digit
-assert.equal(m.outfitIdFrom(77), "77");
-for (const bad of [null, undefined, {}, { outfitId: 0 }, { outfitId: -3 }, { outfitId: 1.5 }, { outfitId: "abc" }, { outfitId: "1e5" }, { outfitId: "12 34" }, { outfitId: "../x" }, { outfitId: 2 ** 60 }, { outfitId: "1".repeat(25) }]) assert.equal(m.outfitIdFrom(bad), null, "rejected: " + JSON.stringify(bad));
-
 // ── camera fit: the whole box stays in view for wide AND narrow views ─────────
 const FOV = Math.PI / 6, tall = { x: -1, y: 0, z: -0.5 }, tallMax = { x: 1, y: 6, z: 0.5 };
 const dWide = m.fitDistance(tall, tallMax, FOV, 2), dSq = m.fitDistance(tall, tallMax, FOV, 1), dNarrow = m.fitDistance(tall, tallMax, FOV, 0.3);

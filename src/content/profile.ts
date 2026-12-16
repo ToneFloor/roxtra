@@ -28,7 +28,6 @@ const uid = uidMatch ? Number(uidMatch[1]) : 0;
 const startHash = location.hash;
 let showPrices = true;
 let showCost = true;
-let show3d = true;
 
 const detailsFor = (assets: AvatarAsset[]): Promise<Map<number, CatalogItem>> =>
   showPrices ? getCatalogDetails(assets.map((a) => a.id)) : Promise.resolve(new Map());
@@ -61,7 +60,7 @@ async function build(): Promise<HTMLElement> {
     if (wearingTab.getAttribute("aria-selected") === "true") body.replaceChildren(renderAssets(wearing, d));
   }
 
-  const panel = buildOutfitsPanel({ uid, showPrices: () => showPrices, show3d: () => show3d, onLabel: (t) => (outfitsTab.textContent = t) });
+  const panel = buildOutfitsPanel({ uid, showPrices: () => showPrices, onLabel: (t) => (outfitsTab.textContent = t) });
   async function showOutfits() {
     body.replaceChildren(panel.el);
     panel.ensureLoaded();
@@ -115,7 +114,6 @@ loadSettings().then((s: Settings) => {
   if (!s["profile.inspector"]) return;
   showPrices = !!s["profile.prices"];
   showCost = s["outfits.cost"] !== false;
-  show3d = s["outfit3d.enabled"] !== false;
   mount();
 });
 watchSettings(() => { /* inspector toggles take effect on next page load */ });

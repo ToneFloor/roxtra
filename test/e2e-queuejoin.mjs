@@ -1,0 +1,90 @@
+// J3 Queue to join (RX_OUT=dist-portB node test/e2e-queuejoin.mjs), everything mocked: zero gamejoin/play-with-user calls,
+// exactly one roblox:// launch, no repeat, cancel stops polling, default OFF.
+import { chromium } from "playwright";
+import path from "node:path"; import fs from "node:fs"; import os from "node:os";
+const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
+const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
+const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${ok ? "" : x}`); };
+const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "content-type": "application/json" };
+const pre = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token", "access-control-allow-methods": "GET,POST,OPTIONS" };
+
+const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "rx-portB-")), { channel: "chromium", headless: true, viewport: { width: 1100, height: 1000 },
+  args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
+const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
+const setSettings = (patch) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, patch);
+const json = (route, body, status = 200, h = {}) => route.fulfill({ status, headers: { ...cors, ...h }, body: JSON.stringify(body) });
+
+try {
+  // ───────────── Part D: Queue to join, all mocked ─────────────
+  {
+    const page = await ctx.newPage(); const errs = [];
+    page.on("pageerror", (e) => errs.push(e.message));
+    const stub = "<!doctype html><title>p</title><meta name='user-data' data-userid='10'><body style='font:16px sans-serif;margin:0'><div id='wrap'><div class='profile-platform-container'><div class='profile-header-overlay'><div style='height:90px;background:#456;color:#fff'>Header (stub) Target</div></div></div></div></body>";
+    const JOB = "a1b2c3d4-1111-4222-8333-444455556666";
+    const bad = []; let presence = 0, mode = "offline";
+    page.on("request", (r) => { if (/gamejoin|play-with-user|join-game-instance|join-game\b/i.test(r.url())) bad.push(r.method() + " " + r.url()); });
+    await page.addInitScript(() => { window.__launches = []; document.addEventListener("click", (e) => { const a = e.target?.closest?.("a"); if (a && /^roblox:/.test(a.href)) { window.__launches.push(a.href); e.preventDefault(); } }, true); });
+    await page.route(/^https:\/\/www\.roblox\.com\/users\/42\/profile/, (r) => r.fulfill({ status: 200, contentType: "text/html", body: stub }));
+    await page.route(/users\.roblox\.com\/v1\/users\/42$/, (r) => json(r, { id: 42, name: "target", displayName: "Target Player", hasVerifiedBadge: false, created: "2015-01-01T00:00:00Z" }));
+    await page.route(/gamejoin\.roblox\.com/, (r) => r.fulfill({ status: 200, headers: cors, body: "{}" }));
+    await page.route(/presence\.roblox\.com\/v1\/presence\/users/, (r) => {
+      if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: pre });
+      if (!r.request().headers()["x-csrf-token"]) return json(r, {}, 403, { "x-csrf-token": "tok", "access-control-expose-headers": "x-csrf-token" });
+      presence++;
+      const body = JSON.parse(r.request().postData() ?? "{}");
+      const row = mode === "offline" ? { userPresenceType: 0, userId: 42, lastLocation: "Offline" }
+        : mode === "nojoin" ? { userPresenceType: 2, userId: 42, lastLocation: "Hidden game", placeId: 111, rootPlaceId: 111, gameId: null }
+          : { userPresenceType: 2, userId: 42, lastLocation: "Cool Game", placeId: 111, rootPlaceId: 100, gameId: JOB, universeId: 5 };
+      json(r, { userPresences: body.userIds?.[0] === 42 ? [row] : [] });
+    });
+    const launches = () => page.evaluate(() => window.__launches);
+
+    // default OFF
+    await page.goto("https://www.roblox.com/users/42/profile", { waitUntil: "domcontentloaded" });
+    await page.waitForTimeout(1500);
+    check("D: setting default OFF: no Queue card, no presence call", !(await page.$("#rx-qj")) && presence === 0);
+
+    await setSettings({ "queueJoin.enabled": true, "queueJoin.interval": 5, "profileExtras.enabled": false, "tags.profile": false, "profile.inspector": false, "banned.profile": false, "peek.enabled": false });
+    await page.goto("https://www.roblox.com/users/42/profile", { waitUntil: "domcontentloaded" });
+    await page.waitForSelector("#rx-qj [data-rx=toggle]", { timeout: 10000 });
+    await page.waitForTimeout(1200);
+    check("D: card shown with one-line explanation, nothing requested before clicking", presence === 0 && /opens Roblox once/.test(await page.textContent("#rx-qj")));
+    await page.screenshot({ path: path.join(OUT, "queuejoin-D1-idle.png") });
+
+    await page.click("#rx-qj [data-rx=toggle]");
+    await page.waitForFunction(() => /Target Player is offline/.test(document.querySelector("#rx-qj [data-rx=status]")?.textContent ?? ""), null, { timeout: 8000 });
+    check("D: queued: status visible, button says Leave queue", /Leave queue/.test(await page.textContent("#rx-qj [data-rx=toggle]")) && /as soon as they are in an experience you can join/.test(await page.textContent("#rx-qj [data-rx=status]")));
+    await page.screenshot({ path: path.join(OUT, "queuejoin-D2-queued.png") });
+    mode = "nojoin";
+    await page.waitForFunction(() => /can't join/.test(document.querySelector("#rx-qj [data-rx=status]")?.textContent ?? ""), null, { timeout: 12000 });
+    check("D: in a hidden/private game (no server id): keeps waiting, no launch", (await launches()).length === 0);
+    mode = "joinable";
+    await page.waitForFunction(() => window.__launches.length > 0, null, { timeout: 15000 });
+    const L = await launches();
+    check("D: exactly one launch with the roblox:// link (placeId + server id)", L.length === 1 && L[0] === `roblox://experiences/start?placeId=111&gameInstanceId=${JOB}`, JSON.stringify(L));
+    const notice = await page.textContent("#rx-qj [data-rx=notice]");
+    check("D: clear notice shown with manual link", /Target Player is in an experience you can join/.test(notice) && !!(await page.$("#rx-qj [data-rx=manual]")));
+    await page.screenshot({ path: path.join(OUT, "queuejoin-D3-launched.png") });
+    const pAtLaunch = presence;
+    await page.waitForTimeout(13000);   // > 2 intervals
+    check("D: no repeat: still ONE launch, polling stopped after launch", (await launches()).length === 1 && presence === pAtLaunch, `launches ${(await launches()).length}, presence ${presence} vs ${pAtLaunch}`);
+    check("D: ZERO gamejoin / play-with-user requests in the whole run", bad.length === 0, bad.join(" | "));
+
+    // a new queue + cancel
+    mode = "offline";
+    await page.click("#rx-qj [data-rx=toggle]");
+    await page.waitForFunction(() => /is offline/.test(document.querySelector("#rx-qj [data-rx=status]")?.textContent ?? ""), null, { timeout: 8000 });
+    const pBefore = presence;
+    await page.click("#rx-qj [data-rx=toggle]");
+    check("D: Leave queue shows 'Left the queue'", /Left the queue/.test(await page.textContent("#rx-qj [data-rx=status]")));
+    mode = "joinable";
+    await page.waitForTimeout(12000);
+    check("D: after cancel no more presence calls and no launch even though joinable now", presence === pBefore && (await launches()).length === 1, `presence ${presence} vs ${pBefore}, launches ${(await launches()).length}`);
+    check("D: still zero join requests", bad.length === 0, bad.join(" | "));
+    check("D: no page errors", errs.length === 0, errs.join(";"));
+    await page.close();
+  }
+} finally { await ctx.close(); }
+const bad = results.filter((r) => !r).length;
+console.log(`\n${results.length - bad}/${results.length} checks passed`);
+process.exit(bad ? 1 : 0);

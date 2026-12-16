@@ -26,7 +26,7 @@ Status key: ✅ built and passing its tests (most also checked on the real site)
 - ✅ Tags: Verified, Roblox Staff, Video Star, Veteran, New account, Banned, Friend, Roblox Plus, mutual friends, plus your own coloured tags
 - ✅ Banned profiles show their public details, avatar and 3D view
 - ✅ Avatar Inspector (what someone is wearing, with prices and total cost)
-- ✅ Outfits on profiles; game completion; joined date, age band and most-played-together game
+- ✅ Outfits on profiles; joined date, age band and most-played-together game
 - ✅ Social links (Discord, YouTube, Twitch and more) shown on profiles
 - ✅ Private notes on any user; hover preview on players
 - ✅ Queue to join when a friend's server is full

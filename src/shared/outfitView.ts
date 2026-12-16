@@ -13,13 +13,6 @@ import {
   getOutfitFull, getOutfitsPage, indexOutfits, knownOutfits, rateLimitWait, type OutfitFull, type OutfitRef,
 } from "./outfitApi";
 
-// ── 3D ───────────────────────────────────────────────────────────────────────
-// The 3D viewer lives in another content script (outfit3d.ts, profile pages). We only ask it to show an outfit
-// by firing its documented event, so nothing 3D is bundled here. Roblox builds 3D models for signed-in viewers only.
-export const VIEW_3D_EVENT = "roxtra:view-outfit-3d";
-export const requestOutfit3d = (outfitId: number) =>
-  document.dispatchEvent(new CustomEvent(VIEW_3D_EVENT, { detail: { outfitId } }));
-
 export const OUTFIT_CSS = `
 .rx-otools{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin-bottom:12px}
 .rx-search{flex:1;min-width:180px;max-width:340px;box-sizing:border-box;padding:6px 10px;border-radius:var(--rx-r3);
@@ -45,9 +38,6 @@ export const OUTFIT_CSS = `
 .rx-costchip{cursor:help}
 /* usertagsUi.ts ships a global white .rx-chip (!important): re-assert ours, scoped by id */
 #rx-inspector .rx-chip{color:var(--rx-text)!important;background:var(--rx-surface-3)!important;border:0!important;padding:2px 8px!important;font-size:12px!important}
-.rx-cwrap{position:relative;min-width:0}
-.rx-c3d{position:absolute;top:6px;right:6px;cursor:pointer;border:0;border-radius:999px;padding:2px 8px;font:700 12px var(--rx-font);background:rgba(0,0,0,.6);color:#fff;opacity:0;transition:opacity var(--rx-dur-1) var(--rx-ease)}
-.rx-cwrap:hover .rx-c3d,.rx-c3d:focus-visible{opacity:1}
 `;
 
 // ── Small helpers ────────────────────────────────────────────────────────────
@@ -96,8 +86,6 @@ function errorBox(e: unknown, what: string, retry: () => void): HTMLElement {
 export type PanelOpts = {
   uid: number;
   showPrices: () => boolean;
-  /** setting outfit3d.enabled: show "View in 3D" buttons */
-  show3d: () => boolean;
   /** called when the list size becomes known, e.g. "Outfits (12+)" */
   onLabel: (text: string) => void;
 };
@@ -141,9 +129,7 @@ export function buildOutfitsPanel(o: PanelOpts) {
       h("div", { class: "rx-imgwrap" }, img), h("div", { class: "rx-name" }, of.name),
       h("div", { class: "rx-ometa" }, full ? `${full.assets.filter((a) => !isBodyPart(a)).length} items` : ""));
     if (io) io.observe(c); else thumb("users/outfits", of.id).then((u) => u && (img.src = u));
-    if (!o.show3d()) return c;
-    return h("div", { class: "rx-cwrap" }, c,
-      h("button", { class: "rx-c3d", type: "button", title: `View “${of.name}” in 3D`, onclick: () => requestOutfit3d(of.id) }, "3D"));
+    return c;
   }
 
   function drawGrid() {
@@ -226,7 +212,6 @@ export function buildOutfitsPanel(o: PanelOpts) {
     thumb("users/outfits", full.id, "420x420").then((u) => u && (img.src = u));
     const renderBox = h("div", { class: "rx-imgwrap" }, img);
     const render = h("div", { class: "rx-render" }, renderBox);
-    if (o.show3d()) render.append(btn("View in 3D", () => requestOutfit3d(full.id), "rx-more"));
 
     const costBox = h("div", { class: "rx-costbox" },
       h("div", { class: "rx-big" }, o.showPrices() ? "Pricing…" : "Prices are off"),

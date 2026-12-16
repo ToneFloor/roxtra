@@ -14,7 +14,6 @@
 //   servers            sv    roxtra.servers.recent, roxtra.servers.private
 //   trade dates        td    roxtra.tradeDates
 //   trade rules + log  tr    roxtra.tradeRules
-//   game completion    cp    roxtra.completion.v1
 //   outfits            of    roxtra.outfitRotator, roxtra.gameOutfits   (outfit ids belong to one account; see migrateOutfits)
 import { migrateUnscoped, validUserId, type Area } from "./userScope";
 
@@ -30,9 +29,8 @@ export const G_CATS: Group = { name: "tg", bases: ["roxtra.tags.cats"] };
 export const G_SERVERS: Group = { name: "sv", bases: ["roxtra.servers.recent", "roxtra.servers.private"] };
 export const G_TRADEDATES: Group = { name: "td", bases: ["roxtra.tradeDates"] };
 export const G_TRADERULES: Group = { name: "tr", bases: ["roxtra.tradeRules"] };
-export const G_COMPLETION: Group = { name: "cp", bases: ["roxtra.completion.v1"] };
 export const G_OUTFITS: Group = { name: "of", bases: ["roxtra.outfitRotator", "roxtra.gameOutfits"] };
-export const ALL_GROUPS: readonly Group[] = [G_FRIENDS, G_BOOKMARKS, G_DISCOVER, G_EVENTS, G_SEARCH, G_NOTES, G_CATS, G_SERVERS, G_TRADEDATES, G_TRADERULES, G_COMPLETION, G_OUTFITS];
+export const ALL_GROUPS: readonly Group[] = [G_FRIENDS, G_BOOKMARKS, G_DISCOVER, G_EVENTS, G_SEARCH, G_NOTES, G_CATS, G_SERVERS, G_TRADEDATES, G_TRADERULES, G_OUTFITS];
 
 /** The family a base key belongs to; undefined for a key that is not per account. */
 export const groupOf = (base: string): Group | undefined => ALL_GROUPS.find((g) => g.bases.includes(base));

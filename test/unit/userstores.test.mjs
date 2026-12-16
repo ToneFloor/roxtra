@@ -32,7 +32,6 @@ const expected = {
   sv: [constOf("src/shared/servers.ts", "RECENT_KEY"), constOf("src/shared/servers.ts", "PRIVATE_KEY")],
   td: [constOf("src/content/trades.ts", "DATES_KEY")],
   tr: [constOf("src/shared/tradeRules.ts", "KEY")],
-  cp: [constOf("src/content/completion.ts", "KEY")],
   of: [constOf("src/shared/avatareditor.ts", "ROTATOR_KEY"), constOf("src/shared/avatareditor.ts", "GAME_OUTFITS_KEY")],
 };
 assert.equal(constOf("src/content/home.ts", "KEY_PINS"), expected.fr[0], "home.ts and friends.ts share the pins key");
