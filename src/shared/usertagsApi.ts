@@ -37,9 +37,10 @@ export const factsOf = (cache: Cache, id: number, now = Date.now()): Facts => fa
 export type Want = {
   profile?: boolean;                        // verified (one batched request per 100 users)
   groups?: boolean;                         // staff + Video Star
+  rosterOk?: boolean;                       // false: for a long list (> ROSTER_BREAKEVEN) do not read the staff/star rosters (up to 120 requests); default true
   account?: "single" | "insights" | false;  // created + banned: users/{id} (one user) or logged-in insights (batched)
 };
-export type ResolveInfo = { rosterUsed: boolean; failed: string[] };
+export type ResolveInfo = { rosterUsed: boolean; /** the groups stage was left out because rosterOk is false */ rosterSkipped?: boolean; failed: string[] };
 
 /** Fill the cache for `ids`. Skips whatever is already fresh. `onStage` fires after each stage so the UI can draw partial results. */
 export async function resolveFacts(ids: number[], want: Want, onStage?: (stage: string) => void): Promise<ResolveInfo> {
@@ -65,7 +66,9 @@ export async function resolveFacts(ids: number[], want: Want, onStage?: (stage: 
 
   if (want.groups) {
     const need = stale(cache, valid, "g", now);
-    if (need.length > ROSTER_BREAKEVEN) {
+    if (need.length > ROSTER_BREAKEVEN && want.rosterOk === false) {
+      info.rosterSkipped = true;
+    } else if (need.length > ROSTER_BREAKEVEN) {
       const roster = await getRoster(now);
       if (roster) {
         info.rosterUsed = true;

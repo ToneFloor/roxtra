@@ -9,7 +9,6 @@ import { loadSettings } from "../shared/settingsCore";
 import { me, myKey } from "../shared/userData";
 import { h, injectStyle, closeAnimated, waitFor } from "../shared/dom";
 import { icon } from "../shared/icons";
-import { deferToRoGold } from "../shared/coexist";
 import { ApiError, getFriendRequests } from "../shared/api";
 import { profileId } from "../shared/reveal";
 import { startReveal } from "../shared/revealRun";
@@ -144,7 +143,6 @@ async function main() {
   if (!onOwnFriendsPage()) return;
   if (s["friends.categorize"] !== false) void startCategorize(s);
   if (!s["friends.tools"]) return;
-  if (await deferToRoGold(s)) return;
   injectStyle("roxtra-friends", CSS);
   startSentDates();
   startPanel(s);
@@ -161,6 +159,7 @@ function startPanel(s: Record<string, unknown>) {
   let cache: Cache = {};
   let cats: CategoryState = { defs: [], assign: {} };
   const checked = new Set<number>();
+  const rostered = new Set<number>(); // checked WITH the staff/star roster (or per person); a long list is first checked without it
   let note = ""; // e.g. "Some tag lookups failed"
   const view = { rkey: "all" };
   const reqExtra = new Map<number, FriendRequest>();
@@ -203,13 +202,15 @@ function startPanel(s: Record<string, unknown>) {
   const indexOf = (list: { id: number }[]): TagIndex => new Map(list.map((x) => [x.id, tagsFor(x.id).map((t) => t.key)]));
 
   /** Look up tags for these people (skips anyone already checked or cached). Redraws chips as each stage lands. */
-  async function ensureTags(ids: number[]) {
+  async function ensureTags(ids: number[], roster = view.rkey === "staff" || view.rkey === "star") {
     if (!needsLookup) return;
-    const todo = ids.filter((id) => !checked.has(id));
+    // Staff/star for a long list costs up to 120 group-roster requests: only when that filter is on or the user asks to check everyone.
+    const todo = ids.filter((id) => !checked.has(id) || (roster && want.groups && !rostered.has(id)));
     if (!todo.length) return;
     todo.forEach((id) => checked.add(id));
     try {
-      const info = await resolveFacts(todo, want, () => refreshChips());
+      const info = await resolveFacts(todo, { ...want, rosterOk: roster }, () => refreshChips());
+      if (!info.rosterSkipped && !info.failed.includes("groups")) todo.forEach((id) => rostered.add(id));
       note = info.failed.length ? "Some tag lookups failed (rate limit or logged out); those people show fewer tags." : "";
       if (info.failed.length) todo.forEach((id) => checked.delete(id)); // allow a retry on the next draw
     } catch { note = "Tag lookup failed."; todo.forEach((id) => checked.delete(id)); }
@@ -294,7 +295,7 @@ function startPanel(s: Record<string, unknown>) {
         .map(([v, t]) => h("option", { value: v, selected: rq.sort === v }, t)));
     const mutual = h("input", { type: "checkbox", checked: rq.minMutual > 0, onchange: () => { rq.minMutual = mutual.checked ? 1 : 0; redraw(); } });
     const ban = h("input", { type: "checkbox", checked: rq.hideBanned, onchange: () => { rq.hideBanned = ban.checked; redraw(); } });
-    const bar = catBar(() => requests!, () => view.rkey, (k) => { view.rkey = k; redraw(); refreshChips(); }, () => ensureTags(requests!.map((r) => r.id)));
+    const bar = catBar(() => requests!, () => view.rkey, (k) => { view.rkey = k; redraw(); refreshChips(); if (k === "staff" || k === "star") void ensureTags(requests!.map((r) => r.id)); }, () => ensureTags(requests!.map((r) => r.id), true));
     body.append(
       h("div", { class: "rx-bar" }, q, sort),
       h("div", { class: "rx-bar" }, h("label", null, mutual, " Has mutual friends"), h("label", null, ban, " Hide banned")),
