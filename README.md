@@ -1,33 +1,78 @@
-# Roxtra (working name)
+# ROXTRA
 
-A private, fast Roblox website extension for personal use. Not for distribution. No paywall, no accounts, no telemetry, no remote code.
-Written from scratch against Roblox's public web APIs (inspired by the feature sets of BTRoblox, RoSeal, RoGold and RoValra, but none of their code is used).
+Upgrades for the Roblox website. Everything is saved on your own computer: there's no ROXTRA server, no account and no tracking.
 
-## Features (v0.1)
-- **Hover preview**: hover any player's name/avatar anywhere on roblox.com to see what they're wearing, without joining their game.
-- **Avatar Inspector** on profiles: all worn items grouped by type, prices + Limited info, body colours, R6/R15, public outfits, copy item list.
-- **Themes**: AMOLED black, custom accent colour, corner roundness, font, page width, custom CSS.
-- **Performance**: reduce animations, skip rendering off-screen sections (`content-visibility`), async image decoding.
-- **Cleanup**: hide ads, upsell banners, chat.
-- Options page generated from one registry (`src/shared/settings.ts`), export/import/reset.
+> This repo is private and shared only with friends. Please don't re-upload it or post the zip publicly.
 
-## Build & load
+## Install (2 minutes)
+
+Works in **Chrome, Brave and Edge** on Windows, Mac and Linux.
+
+1. **Download** `roxtra-chrome.zip` from the [latest release](../../releases/latest). It's under *Assets* at the bottom.
+2. **Unzip it** into a folder you'll keep, for example `Documents\ROXTRA`.
+   Don't put it in Downloads or a temp folder. The browser runs ROXTRA from that folder, so deleting the folder removes the extension.
+3. **Open the extensions page** by typing one of these in the address bar:
+   - Chrome: `chrome://extensions`
+   - Brave: `brave://extensions`
+   - Edge: `edge://extensions`
+4. **Turn on Developer mode** (top-right switch; on Edge it's in the left sidebar).
+5. Click **Load unpacked** and pick the folder you unzipped. It's the folder that has `manifest.json` directly inside it.
+6. Open [roblox.com](https://www.roblox.com). To find ROXTRA's settings, click the **gear** (top right) and choose **ROXTRA settings**, or press **Alt+Shift+S**.
+
+Optional: click the puzzle-piece icon in the toolbar and pin ROXTRA.
+
+### Updating
+
+1. Download the new zip from the [latest release](../../releases/latest).
+2. Unzip it **over the same folder**, replacing the old files. Using the same folder keeps your settings.
+3. On the extensions page, click the **↻ reload** arrow on the ROXTRA card, then refresh any open Roblox tabs.
+
+### Problems?
+
+- **"Manifest file is missing"**: you picked the outer folder. Pick the one with `manifest.json` directly inside it.
+- **Nothing changes on Roblox**: refresh the Roblox tab, and check that ROXTRA's switch is on in the extensions page.
+- **The browser warns about developer-mode extensions**: that's normal for extensions not installed from the store. Click to keep it.
+- **Firefox**: there's a build, but it's untested. Use Chrome, Brave or Edge for now.
+
+## Features
+
+The full list with status is in **[FEATURES.md](FEATURES.md)**. Highlights:
+
+- **Friends**: banned friends show their real name and avatar. Pin friends, mark best friends, add titles, make categories and use filters. Get online and in-game notifications.
+- **Profiles**: tags (Verified, Staff, Video Star, Veteran, Banned, your own), avatar inspector with prices, outfits, private notes, join queue.
+- **Games**: server browser with friends marked, subplaces, events, badge tools, store tab with your total spent, private-server tools.
+- **Avatar**: wear multiple accessories, exact body scales and colours, live 3D preview, outfit rotator, outfit per game.
+- **Items and trades**: market insights, Rolimons values, fair-trade band, risk score, trade filters and notifications.
+- **Money**: Robux to real money, Roblox Plus prices, spending panel, DevEx value.
+- **Power Search** (Ctrl+K): users, games, items, communities, Creator Docs, DevForum.
+- **Accounts**: local-only account switcher.
+- **Streamer mode** and quick privacy buttons.
+- **Looks**: follows Roblox light/dark mode, AMOLED black, accent colour, retro options, custom CSS.
+
+Every feature can be switched on or off in ROXTRA settings.
+
+## Privacy
+
+- Settings, notes, tags and categories stay in your browser on your computer.
+- ROXTRA only talks to Roblox itself, plus one cached request to Rolimons for Limited item values, used by the trade tools.
+- Account switcher data never leaves your computer.
+
+## For developers
+
 ```
 npm install
 npm run build          # -> dist/chrome and dist/firefox
 npm run typecheck
-node test/e2e.mjs && node test/e2e-settings.mjs   # drives real roblox.com in Chromium
+node --test test/unit/*.test.mjs
+node test/e2e-<feature>.mjs   # headless Chromium against real roblox.com pages
 ```
-- **Chrome/Edge**: `chrome://extensions` → Developer mode → *Load unpacked* → `dist/chrome`
-- **Firefox**: `about:debugging` → This Firefox → *Load Temporary Add-on* → `dist/firefox/manifest.json`
 
-## Architecture / efficiency rules
-- Manifest V3, plain TypeScript + esbuild, no framework. Bundles: global 6 KB, peek 13 KB, profile 15 KB.
-- Each feature is its own content-script bundle scoped by URL in the manifest → pages that don't use a feature pay nothing.
-- Theming is pure generated CSS (no observers/timers). Hover preview is one delegated `mouseover` listener, detached when disabled.
-- `src/shared/api.ts`: TTL cache, in-flight dedupe, 4-request concurrency cap, CSRF refresh, 429 back-off, batched thumbnails.
-- To add a feature: add an entry to `OPTIONS` in `settings.ts`, read it in a content script, add the script to `build.mjs`.
+- Load `dist/chrome` with *Load unpacked*.
+- Manifest V3, plain TypeScript and esbuild, no framework.
+- Each feature is its own content-script bundle, scoped by URL, so pages that don't use a feature pay nothing for it.
+- `src/shared/api.ts` provides a TTL cache, de-duplication of in-flight requests, a concurrency cap, CSRF refresh and 429 back-off.
+- Settings live in `src/shared/settings.ts`. After changing them, run `node scripts/gen-defaults.mjs`.
 
-## Roadmap
-See the list in the project chat; roughly: server browser (region/ping/smallest server), item pages (sales, resale chart, owned badge),
-inventory tools, home layout customisation, friend/presence tools, group tools.
+## Credits and licence
+
+GPL-3.0. Credits for the projects ROXTRA builds on are in [CREDITS.md](CREDITS.md).
