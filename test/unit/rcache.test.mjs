@@ -33,6 +33,17 @@ m = await reload();
 assert.deepEqual(await m.rbx("https://x.roblox.com/me", LONG), { who: "A" }, "A is still stored under A"); assert.equal(count(/\/me/), 2);
 assert.ok(mine(1).some((k) => k.endsWith(".https://x.roblox.com/me")) && mine(2).some((k) => k.endsWith(".https://x.roblox.com/me")), "key is rx.c.<viewer>.<url>");
 
+// ── reload ── Fails if F5 still reads the mirror: the owner changes his avatar on Roblox, reloads, and ROXTRA shows the old answer.
+{ let navType = "reload"; const realPerf = Object.getOwnPropertyDescriptor(globalThis, "performance");
+  Object.defineProperty(globalThis, "performance", { configurable: true, value: { now: () => 0, getEntriesByType: () => [{ type: navType }] } });
+  const n0 = count(/\/me/); reply = () => json({ who: "A-fresh" });
+  m = await reload();
+  assert.deepEqual(await m.rbx("https://x.roblox.com/me", LONG), { who: "A-fresh" }, "reload: asked again"); assert.equal(count(/\/me/), n0 + 1);
+  m = await reload(); navType = "navigate"; reply = () => json({ who: "never" }); // a normal click afterwards reads what the reload wrote
+  assert.deepEqual(await m.rbx("https://x.roblox.com/me", LONG), { who: "A-fresh" }, "fresh answer was still written; navigate reads it"); assert.equal(count(/\/me/), n0 + 1);
+  navType = "back_forward"; m = await reload(); assert.deepEqual(await m.rbx("https://x.roblox.com/me", LONG), { who: "A-fresh" }, "back/forward reads it too");
+  Object.defineProperty(globalThis, "performance", realPerf); reply = () => json({ who: "stale?" }); }
+
 // ── what is NOT stored ──
 reply = () => json({ n: 1 });
 m = await reload();

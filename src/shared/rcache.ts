@@ -26,11 +26,16 @@ const readIdx = (s: Storage): Idx => {
   try { const v = JSON.parse(s.getItem(IDX) ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; }
 };
 
+/** True when this page was loaded by a reload (F5): the owner expects fresh answers then, so the mirror is not read (it is still written). */
+export function isReload(): boolean {
+  try { return (globalThis.performance?.getEntriesByType?.("navigation")[0] as PerformanceNavigationTiming | undefined)?.type === "reload"; } catch { return false; }
+}
+
 export const cacheKey = (viewer: number, url: string) => `${P}${viewer}.${url}`;
 
 /** A stored answer for this viewer and URL that has not expired; undefined otherwise. */
 export function persistGet(viewer: number, url: string): { exp: number; val: unknown } | undefined {
-  const s = store(); if (!s) return undefined;
+  const s = store(); if (!s || isReload()) return undefined;
   const k = cacheKey(viewer, url);
   try {
     const raw = s.getItem(k); if (raw === null) return undefined;
