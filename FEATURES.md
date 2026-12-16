@@ -37,7 +37,7 @@ Status key: ✅ built and passing its tests (most also checked on the real site)
 - ✅ Server browser: friends marked, server health chips, a Join link on every server that has room, recent servers with the start of their ID
 - ✅ Subplaces tab, events list with reminders (a browser notification before the event starts, quiet hours apply), sortable badges with earned dates, dim badges you don't own
 - ✅ Store tab with a sale filter for passes and developer products; the total you've spent in that game
-- ✅ Bot warning, creator stats, quick-join buttons next to Play
+- ✅ Bot warning, creator stats, quick-join menu on the Play button
 - ✅ Hidden or private games show their public details
 - ✅ Private servers: pin, hide, and make a new invite link
 - ✅ Playtime tracking (off until you turn it on): a Playtime page with a heatmap and totals, and a "Played X h" chip on game pages

@@ -14,6 +14,9 @@ const setSettings = (patch) => sw.evaluate(async (p) => { const g = await chrome
 const getBm = (who = 777) => sw.evaluate(async (k) => (await chrome.storage.local.get(k))[k], `roxtra.gameBookmarks@${who}`);
 const GAME = "https://www.roblox.com/games/920587237/Adopt-Me";
 const SUB = "https://www.roblox.com/games/101395111990323/Trading-Hub-v2";
+// RX_GAME_HTML=<file>: replay a saved copy of the game page instead of loading it live (Roblox blocks a PC after too many loads).
+const gameHtml = process.env.RX_GAME_HTML ? fs.readFileSync(process.env.RX_GAME_HTML, "utf8") : "";
+if (gameHtml) await ctx.route((u) => u.href === GAME || u.href === SUB, (r) => r.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: gameHtml }));
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
 const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "content-type": "application/json" };
 const pre = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token,roblox-universe-id", "access-control-allow-methods": "GET,POST,OPTIONS" };
@@ -97,8 +100,8 @@ try {
   await setSettings({ "games.botDetector": false });
   await a.goto(SUB, { waitUntil: "domcontentloaded" });
   const note = await a.waitForSelector("#rx-gx-subplace", { timeout: 25000 }).catch(() => null);
-  check("subplace page shows the 'open main place' chip", !!note && (await note.getAttribute("href")) === "https://www.roblox.com/games/920587237", note ? await note.getAttribute("href") : "no chip (page may be unavailable logged out)");
-  check("logged out: no bookmark buttons (bookmarks belong to an account) and nothing stored for anyone", (await a.locator("#rx-gx-bm, #rx-gx-bmlist").count()) === 0 && (await sw.evaluate(async () => Object.keys(await chrome.storage.local.get(null)).filter((k) => k.startsWith("roxtra.gameBookmarks")))).length === 0);
+  check("subplace page shows the 'open main place' line", !!note && (await note.getAttribute("href")) === "https://www.roblox.com/games/920587237", note ? await note.getAttribute("href") : "no chip (page may be unavailable logged out)");
+  check("logged out: no bookmark or playlist button (they belong to an account) and nothing stored for anyone", (await a.locator("#rx-gx-bm, #rx-gx-pl").count()) === 0 && (await sw.evaluate(async () => Object.keys(await chrome.storage.local.get(null)).filter((k) => k.startsWith("roxtra.gameBookmarks")))).length === 0);
   await a.close();
 
   // ───────────── Part B: faked sign-in, mocked answers ─────────────
@@ -123,7 +126,7 @@ try {
   await sw.evaluate(async () => { await chrome.storage.local.set({ "roxtra.gameBookmarks@888": { version: 1, categories: [], bookmarks: { 383310974: { universeId: 383310974, rootPlaceId: 920587237, name: "Adopt Me! (888)", categoryIds: [], addedAt: 1 } } } }); });
   await b.goto(GAME, { waitUntil: "domcontentloaded" });
   await b.addStyleTag({ content: "#navigation-container{display:none!important}" }); // the faked user-data meta makes Roblox open its signed-in sidebar over the content
-  await b.waitForSelector("#rx-gx #rx-gx-bm", { timeout: 30000 });
+  await b.waitForSelector("#rx-gx-bm", { timeout: 30000 });
   // badge ownership + date
   await b.waitForSelector(".game-badges-list .rx-badge-earned", { timeout: 20000 });
   const rowsState = await b.$$eval(".game-badges-list > ul.stack-list:not(.rx-sorted-list) .badge-row", (rows) => rows.map((r) => ({ id: /badges\/(\d+)/.exec(r.querySelector("a").href)[1], unowned: r.classList.contains("rx-badge-unowned"), line: r.querySelector(".rx-badge-earned")?.textContent ?? "" })));
@@ -140,7 +143,7 @@ try {
   await b.selectOption(".game-badges-list select.rx-bsort", "default");
   // friends who played
   await b.waitForSelector("#rx-gx-friends", { timeout: 15000 });
-  check("friends chip counts 3 and sends the universe header", /3 friends played/.test(await b.textContent("#rx-gx-friends")) && uniHeader === "383310974", `header=${uniHeader}`);
+  check("friends line counts 3 and sends the universe header", /3 friends played/.test(await b.textContent("#rx-gx-friends")) && uniHeader === "383310974", `header=${uniHeader}`);
   await b.click("#rx-gx-friends");
   await b.waitForSelector(".rx-gx-modal .rx-gx-li", { timeout: 5000 });
   const fl = await b.$$eval(".rx-gx-modal .rx-gx-li .tx", (e) => e.map((x) => x.textContent));
@@ -157,8 +160,14 @@ try {
   await b.evaluate(() => scrollTo(0, 0));
   await b.screenshot({ path: path.join(OUT, "gx-strip.png"), clip: { x: 100, y: 430, width: 1100, height: 150 } });
 
+  // one row: Favorite, Bookmark, Playlist; the votes under it
+  const row = await b.evaluate(() => { const q = (s) => document.querySelector(s).getBoundingClientRect(); const bm = q("#rx-gx-bm"), pl = q("#rx-gx-pl"), ul = q("ul.favorite-follow-vote-share"), v = q(".favorite-follow-vote-share > .voting-panel");
+    return { same: Math.round(bm.top - pl.top), over: Math.round(pl.right - ul.right), votes: Math.round(v.top - bm.bottom) }; });
+  check("Bookmark and Playlist share Roblox's icon row, votes on the line below", row.same === 0 && row.over <= 0 && row.votes >= 0, JSON.stringify(row));
+  check("no old chips left", (await b.locator("#rx-gx-bmlist, #rx-ev-bar, #rx-pl-add, #rx-pl-open").count()) === 0);
+
   // bookmarks
-  check("account 888's bookmark of this game is not shown to account 777", (await b.locator("#rx-gx-bm [data-icon=bookmark]").count()) === 1 && /^\s*Bookmark$/.test(await b.textContent("#rx-gx-bm")) && /Bookmarks \(0\)/.test(await b.textContent("#rx-gx-bmlist")), `${await b.textContent("#rx-gx-bm")} | ${await b.textContent("#rx-gx-bmlist")}`);
+  check("account 888's bookmark of this game is not shown to account 777", (await b.locator("#rx-gx-bm [data-icon=bookmark]").count()) === 1 && /^\s*Bookmark$/.test(await b.textContent("#rx-gx-bm")), await b.textContent("#rx-gx-bm"));
   await b.click("#rx-gx-bm");
   await b.waitForSelector(".rx-gx-pop");
   await b.fill(".rx-gx-pop input[type=text]", "Tycoons");
@@ -172,12 +181,25 @@ try {
   const st = await getBm();
   const bk = st.bookmarks["383310974"];
   check("saved locally with name, root place and category", bk && bk.rootPlaceId === 920587237 && /Adopt Me/.test(bk.name) && bk.categoryIds.length === 1 && st.categories.some((c) => c.name === "Tycoons"), JSON.stringify(bk));
-  check("list button count updated", /Bookmarks \(1\)/.test(await b.textContent("#rx-gx-bmlist")));
   await b.reload({ waitUntil: "domcontentloaded" });
   await b.addStyleTag({ content: "#navigation-container{display:none!important}" });
   await b.waitForFunction(() => /Bookmarked/.test(document.getElementById("rx-gx-bm")?.textContent ?? ""), null, { timeout: 30000 });
   check("bookmark survives reload", true);
-  await b.click("#rx-gx-bmlist");
+  await b.click("#rx-gx-pl");
+  await b.click("[data-rx-add] [data-rx-new]");
+  await b.fill("[data-rx-add] .rx-dc-in", "Faves");
+  await b.press("[data-rx-add] .rx-dc-in", "Enter");
+  await b.waitForSelector("[data-rx-add] input[type=checkbox]:checked");
+  await b.focus("[data-rx-add] input[type=checkbox]");
+  await b.keyboard.press("Space");
+  await b.waitForSelector("[data-rx-add] input[type=checkbox]:not(:checked)");
+  check("ticking a playlist keeps the keyboard on it", await b.evaluate(() => document.activeElement?.matches("[data-rx-add] input[type=checkbox]")));
+  const gap = () => b.evaluate(() => Math.round(document.querySelector("[data-rx-add]").getBoundingClientRect().top - document.getElementById("rx-gx-pl").getBoundingClientRect().bottom));
+  check("the popover stays clear of the page's scrollbar", await b.evaluate(() => document.querySelector("[data-rx-add]").getBoundingClientRect().right <= document.body.clientWidth));
+  const gap0 = await gap();
+  await b.evaluate(() => scrollBy(0, 60)); await b.waitForTimeout(200);
+  check("the popover follows its button when the page scrolls", gap0 === 6 && (await gap()) === 6, `${gap0} -> ${await gap()}`);
+  await b.click(".rx-dc-pop[data-rx-add] button:has-text('All bookmarks')");
   await b.waitForSelector(".rx-gx-modal .rx-gx-li");
   await b.waitForTimeout(1200);
   check("list shows the game linked to its main place", (await b.getAttribute(".rx-gx-modal .rx-gx-li a", "href")) === "https://www.roblox.com/games/920587237");

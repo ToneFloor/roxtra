@@ -20,6 +20,7 @@ const joinedId = (u) => new URL(u).searchParams.get("gameInstanceId");
 // RX_GAME_HTML=<file> keeps that copy between runs (read if it exists, written otherwise).
 const HTML_FILE = process.env.RX_GAME_HTML;
 let gameHtml = HTML_FILE && fs.existsSync(HTML_FILE) ? fs.readFileSync(HTML_FILE, "utf8") : "";
+const openQuick = async (p) => { if (!(await p.locator("#rx-quick").count())) await p.click("#rx-quick-chev"); await p.waitForSelector("#rx-quick"); };
 const replay = (p) => p.route((u) => u.href === GAME, (r) => gameHtml ? r.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: gameHtml }) : r.continue());
 try {
   // ───────────── Part A: default settings, logged out (live server list) ─────────────
@@ -32,9 +33,15 @@ try {
   await page.waitForSelector("#rx-servers", { state: "attached", timeout: 20000 });
   await page.waitForTimeout(2500);
   check("panel mounted but NOT fetching before tab is opened", apiCalls === 0, `calls=${apiCalls}`);
-  await page.waitForSelector("#rx-quick", { timeout: 15000 });
-  check("quick join bar sits right after the Play button", await page.evaluate(() => document.getElementById("game-details-play-button-container")?.nextElementSibling?.id === "rx-quick"));
-  check("quick bar has Random, Smallest, Emptiest and Fullest", (await page.locator("#rx-quick button").count()) === 4);
+  await page.waitForSelector("#rx-quick-chev", { timeout: 15000 });
+  const split = await page.evaluate(() => { const c = document.getElementById("rx-quick-chev"), box = document.getElementById("game-details-play-button-container"), a = [...box.querySelectorAll("button")].find((b) => b !== c).getBoundingClientRect(), r = c.getBoundingClientRect();
+    return { gap: Math.round(r.left - a.right), top: Math.round(r.top - a.top), h: Math.round(r.height - a.height), w: Math.round(r.width), over: Math.round(r.right - box.getBoundingClientRect().right) }; });
+  check("the arrow is flush with Play: same line, same height, narrow, inside the container", split.gap === 0 && split.top === 0 && split.h === 0 && split.w <= 44 && split.over <= 0, JSON.stringify(split));
+  check("nothing is shown until the arrow is clicked", (await page.locator("#rx-quick").count()) === 0);
+  await openQuick(page);
+  check("menu has Random, Smallest, Fullest and Emptiest", (await page.$$eval("#rx-quick button", (b) => b.map((x) => x.textContent).join("|"))) === "Random server|Smallest server|Fullest server|Emptiest with at least");
+  await page.keyboard.press("Escape"); await page.waitForSelector("#rx-quick", { state: "detached", timeout: 3000 });
+  check("Esc closes the menu and focus goes back to the arrow", await page.evaluate(() => document.activeElement?.id === "rx-quick-chev" && document.activeElement.getAttribute("aria-expanded") === "false"));
   check("logged out: no private-servers button, no friends request", (await page.locator("#rx-priv-btn").count()) === 0 && friendCalls === 0);
   await page.click('a[href="#game-instances"]');
   await page.waitForSelector("#rx-servers .rx-row, #rx-servers .rx-msg:has-text('Try again')", { timeout: 30000 });
@@ -85,6 +92,7 @@ try {
     const joinable = await page.$$eval("#rx-servers .rx-row", (rs) => rs.map((r) => ({ id: r.dataset.id, n: parseInt(r.querySelector(".rx-count").textContent), full: !r.querySelector("a.rx-join") })));
     const minN = Math.min(...joinable.filter((j) => !j.full && j.n >= 1).map((j) => j.n));
     await page.evaluate(() => scrollTo(0, 0));
+    await openQuick(page);
     await page.click("#rx-q-small");
     await page.waitForFunction(() => /Joining/.test(document.querySelector("#rx-quick .rx-qmsg")?.textContent ?? ""), null, { timeout: 5000 });
     await page.waitForTimeout(600);
@@ -167,7 +175,7 @@ try {
   await setStore("roxtra.servers.private@888", { pinned: ["101"], hidden: ["103"] });
   await b.goto(GAME, { waitUntil: "domcontentloaded" });
   await b.addStyleTag({ content: "#navigation-container{display:none!important}" });
-  await b.waitForSelector("#rx-quick", { timeout: 30000 });
+  await b.waitForSelector("#rx-quick-chev", { timeout: 30000 });
   check("signed in: Private servers button shown", (await b.locator("#rx-priv-btn").count()) === 1);
   check("lazy: no servers request before the tab is opened", pub.length === 0 && friendN === 0 && privN === 0, JSON.stringify({ pub: pub.length, friendN, privN }));
   await b.click('a[href="#game-instances"]');
@@ -238,6 +246,7 @@ try {
   await b.screenshot({ path: path.join(OUT, "servers-b-top.png"), clip: { x: 0, y: 100, width: 1280, height: 520 } });
   await b.evaluate(() => scrollTo(0, 0));
   const before = pub.length;
+  await openQuick(b);
   await b.click("#rx-q-small"); await b.waitForTimeout(500);
   check("Join smallest -> a00 (1 player), no new request", joinedId(lastStart()) === "a00" && pub.length === before, lastStart());
   await b.click("#rx-q-random"); await b.waitForTimeout(500);
@@ -277,6 +286,7 @@ try {
   await b.selectOption("#rx-sort", "most");
   await b.waitForSelector("#rx-servers .rx-msg:has-text('Try again')", { timeout: 8000 });
   check("429 -> cooldown message + one request only", pub.length === beforeRl + 1);
+  await openQuick(b);
   check("during cooldown Refresh, Load more and every quick button are disabled", (await b.locator("#rx-refresh").isDisabled()) && (await b.locator("#rx-quick button:disabled").count()) === 4);
   await b.waitForTimeout(1500);
   const secs = await b.textContent("#rx-servers .rx-msg");

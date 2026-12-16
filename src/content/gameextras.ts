@@ -14,19 +14,22 @@ import { rbx, getServers } from "../shared/api";
 import { viewerId } from "../shared/session";
 import { myKey, readMine, writeMine } from "../shared/userData";
 import * as G from "../shared/gameextras";
+import { ensureStyle, openAddToPlaylist, popAt } from "../shared/discoverUi";
 
 const CSS = `
-#rx-gx{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 10px;position:relative}
+#rx-gx{display:flex;flex-direction:column;align-items:flex-start;gap:2px;margin:4px 0 0}
 #rx-gx:empty{display:none}
-.rx-gx-btn,.rx-gx-chip{font:600 13px var(--rx-font);color:var(--rx-text);background:var(--rx-surface-2);border:1px solid var(--rx-line-strong);border-radius:999px;padding:5px 12px;cursor:pointer;text-decoration:none!important;display:inline-flex;align-items:center;gap:6px;line-height:1.2}
-.rx-gx-btn:hover,.rx-gx-chip:hover{border-color:var(--rx-emph)}
-.rx-gx-btn.on{border-color:var(--rx-emph);color:var(--rx-emph)}
-.rx-gx-chip.static{cursor:default}
-.rx-gx-chip.warn-some{background:color-mix(in srgb,var(--rx-warn) 16%,transparent);border-color:var(--rx-warn)}
-.rx-gx-chip.warn-lots{background:color-mix(in srgb,var(--rx-neg) 16%,transparent);border-color:var(--rx-neg)}
-.rx-gx-chip img{width:20px;height:20px;border-radius:50%;margin-left:-6px;border:1px solid var(--rx-surface-1);background:var(--rx-surface-3)}
-.rx-gx-chip img:first-of-type{margin-left:0}
-.rx-gx-pop{position:absolute;z-index:1000;top:100%;left:0;margin-top:6px;width:300px;max-width:92vw;padding:12px;border-radius:var(--rx-r3);background:var(--rx-surface-1);color:var(--rx-text);border:1px solid var(--rx-line-strong);box-shadow:var(--rx-shadow-2);transform-origin:0 0;animation:rx-pop-in var(--rx-dur-2) var(--rx-ease) both}
+.rx-gx-line{font:400 14px/1.4 var(--rx-font);color:var(--rx-text-muted);background:none;border:0;padding:0;text-align:left;text-decoration:none!important}
+button.rx-gx-line,a.rx-gx-line{cursor:pointer}button.rx-gx-line:hover,a.rx-gx-line:hover{color:var(--rx-text);text-decoration:underline!important}
+.rx-gx-line.warn-some{color:var(--rx-warn)}.rx-gx-line.warn-lots{color:var(--rx-neg)}
+/* Five things do not fit in Roblox's 300px row, so the icons get one line and the votes the next. */
+#rx-gx-favs{display:contents}.favorite-follow-vote-share:has(#rx-gx-favs>button){row-gap:8px}.favorite-follow-vote-share:has(#rx-gx-favs>button)>.voting-panel{flex-basis:100%}
+.rx-gx-fav{display:flex;flex-direction:column;align-items:center;padding:0;background:none;border:0;color:inherit;font:400 12px var(--rx-font);cursor:pointer}
+.rx-gx-fav svg{width:28px;height:28px;margin:0 0 4px;stroke-width:1.6;color:var(--rx-text-muted)}
+#rx-gx-bm{min-width:66px}
+.rx-gx-fav:hover svg{color:var(--rx-emph)}.rx-gx-fav.on svg{color:var(--rx-emph)}
+.rx-gx-fav:focus-visible{outline:2px solid var(--rx-emph);outline-offset:2px;border-radius:var(--rx-r1)}
+.rx-gx-pop{position:fixed;z-index:100001;width:300px;max-width:92vw;padding:12px;border-radius:var(--rx-r3);background:var(--rx-surface-1);color:var(--rx-text);border:1px solid var(--rx-line-strong);box-shadow:var(--rx-shadow-2);transform-origin:0 0;animation:rx-pop-in var(--rx-dur-2) var(--rx-ease) both}
 .rx-gx-pop h4,.rx-gx-modal h3{margin:0 0 8px;font-size:16px;font-weight:700;color:var(--rx-text-strong)}
 .rx-gx-pop label{display:flex;gap:8px;align-items:center;padding:3px 0;font-size:13px;cursor:pointer}
 .rx-gx-pop label span{flex:1}
@@ -88,20 +91,31 @@ function readCtx(): Ctx | null {
 
 // ── shared UI ────────────────────────────────────────────────────────────────
 let stripP: Promise<HTMLElement | null> | undefined;
-/** One strip above the tabs holds every chip/button this bundle adds. */
+/** Plain one-line notes under Roblox's "By <creator>" line (subplace, friends who played, bots). */
 function getStrip(): Promise<HTMLElement | null> {
   stripP ??= (async () => {
-    const tabs = await waitFor<HTMLElement>("#horizontal-tabs", 20000);
-    if (!tabs) return null;
-    const host = tabs.closest<HTMLElement>(".rbx-tabs-horizontal") ?? tabs.parentElement;
-    if (!host) return null;
+    const by = await waitFor<HTMLElement>(".game-title-container .game-creator", 20000);
+    if (!by) return null;
     const strip = h("div", { id: "rx-gx" });
-    host.before(strip);
+    by.after(strip);
     return strip;
   })();
   return stripP;
 }
-/** Insert `el` into the strip keeping `order` (lower = earlier). */
+let favsP: Promise<HTMLElement | null> | undefined;
+/** Our buttons in Roblox's Favorite / Notify row, before the vote counts. */
+function getFavs(): Promise<HTMLElement | null> {
+  favsP ??= (async () => {
+    const ul = await waitFor<HTMLElement>("ul.favorite-follow-vote-share", 20000);
+    if (!ul) return null;
+    const li = h("li", { id: "rx-gx-favs" });
+    ul.insertBefore(li, ul.querySelector(":scope > .voting-panel"));
+    return li;
+  })();
+  return favsP;
+}
+const favBtn = (id: string) => h("button", { class: "rx-gx-fav", id, type: "button" });
+/** Insert `el` into `strip` keeping `order` (lower = earlier). */
 function addToStrip(strip: HTMLElement, order: number, el: HTMLElement) {
   el.dataset.rxOrder = String(order);
   const next = [...strip.children].find((c) => Number((c as HTMLElement).dataset.rxOrder ?? 0) > order);
@@ -249,8 +263,8 @@ async function setupSubplaces(ctx: Ctx) {
 /** On a subplace page: say so, and link to the main place. Uses only the page's own metadata (no request). */
 function subplaceNotice(strip: HTMLElement, ctx: Ctx) {
   if (ctx.rootPlaceId === ctx.placeId) return;
-  addToStrip(strip, 0, h("a", { class: "rx-gx-chip", id: "rx-gx-subplace", href: `https://www.roblox.com/games/${ctx.rootPlaceId}`,
-    title: "This page is a subplace (not the main place) of the experience. Open the main place." }, "Subplace · open main place"));
+  addToStrip(strip, 0, h("a", { class: "rx-gx-line", id: "rx-gx-subplace", href: `https://www.roblox.com/games/${ctx.rootPlaceId}`,
+    title: "This page is a subplace (not the main place) of the experience." }, "Subplace of this experience · Open the main place"));
 }
 
 // ── 2. Bookmarks (local only: chrome.storage.local, no sync, no background) ─────
@@ -267,31 +281,27 @@ async function bmApply(op: G.BookmarkOp) {
   bmListeners.forEach((f) => f());
 }
 
-async function setupBookmarks(strip: HTMLElement, ctx: Ctx) {
+async function setupBookmarks(favs: HTMLElement, ctx: Ctx, listLink: boolean) {
   const myKeyNow = await myKey(G.BOOKMARKS_KEY);
   if (!myKeyNow) return; // logged out: bookmarks belong to an account, so there is nothing to show
   await bmLoad();
-  const saveBtn = h("button", { class: "rx-gx-btn", id: "rx-gx-bm", "aria-haspopup": "dialog" });
-  const listBtn = h("button", { class: "rx-gx-btn", id: "rx-gx-bmlist", title: "Open your bookmarked games" });
+  const saveBtn = favBtn("rx-gx-bm");
+  saveBtn.setAttribute("aria-haspopup", "dialog");
+  saveBtn.setAttribute("aria-expanded", "false");
   const isSaved = () => !!bm.bookmarks[ctx.universeId];
   const refresh = () => {
-    saveBtn.replaceChildren(icon(isSaved() ? "bookmark-filled" : "bookmark", 14), isSaved() ? " Bookmarked" : " Bookmark");
+    saveBtn.replaceChildren(icon(isSaved() ? "bookmark-filled" : "bookmark", 28), h("span", null, isSaved() ? "Bookmarked" : "Bookmark"));
     saveBtn.classList.toggle("on", isSaved());
     saveBtn.setAttribute("aria-pressed", String(isSaved()));
-    listBtn.textContent = `Bookmarks (${Object.keys(bm.bookmarks).length})`;
   };
   bmListeners.add(refresh); refresh();
   chrome.storage.onChanged.addListener((c, area) => {
     if (area === "local" && c[myKeyNow]) { bm = G.normalizeBookmarks(c[myKeyNow].newValue); bmListeners.forEach((f) => f()); }
   });
 
-  let pop: HTMLElement | null = null;
-  const closePop = () => { closeAnimated(pop, { remove: true }); pop = null; document.removeEventListener("mousedown", outside, true); document.removeEventListener("keydown", esc, true); };
-  const outside = (e: Event) => { if (pop && !pop.contains(e.target as Node) && e.target !== saveBtn) closePop(); };
-  const esc = (e: KeyboardEvent) => { if (e.key === "Escape") closePop(); };
+  let closePop: (() => void) | null = null;
 
   function openPicker() {
-    closePop();
     const selected = new Set(bm.bookmarks[ctx.universeId]?.categoryIds ?? [G.DEFAULT_CATEGORY_ID]);
     const err = h("div", { class: "rx-gx-msg", role: "alert", style: { padding: "4px 0", color: "var(--rx-neg)" } });
     const cats = h("div");
@@ -307,7 +317,7 @@ async function setupBookmarks(strip: HTMLElement, ctx: Ctx) {
       return h("label", null, ...kids);
     }));
     const base = { universeId: ctx.universeId, rootPlaceId: ctx.rootPlaceId, name: ctx.name };
-    const run = async (op: G.BookmarkOp, close = true) => { try { await bmApply(op); if (close) closePop(); else drawCats(); } catch { err.textContent = "Couldn't save the bookmark."; } };
+    const run = async (op: G.BookmarkOp, close = true) => { try { await bmApply(op); if (close) closePop?.(); else drawCats(); } catch { err.textContent = "Couldn't save the bookmark."; } };
     drawCats();
     const addCat = h("button", { class: "rx-gx-act", type: "button", onclick: () => {
       const name = newName.value.trim();
@@ -318,21 +328,32 @@ async function setupBookmarks(strip: HTMLElement, ctx: Ctx) {
         newName.value = ""; drawCats();
       });
     } }, "Add");
-    pop = h("div", { class: "rx-gx-pop", role: "dialog", "aria-label": "Bookmark this game" },
+    const pop = h("div", { class: "rx-gx-pop", role: "dialog", "aria-label": "Bookmark this game" },
       h("h4", null, "Bookmark this game"), cats, h("div", { class: "rx-row2" }, newName, addCat), err,
       h("div", { class: "rx-row2" },
         h("button", { class: "rx-gx-act primary", onclick: () => void run({ type: "save", ...base, categoryIds: [...selected] }) }, "Save"),
         isSaved() ? h("button", { class: "rx-gx-act danger", onclick: () => void run({ type: "remove", universeId: ctx.universeId }) }, "Remove") : null,
-        h("button", { class: "rx-gx-act", onclick: closePop }, "Cancel")));
-    strip.append(pop);
-    document.addEventListener("mousedown", outside, true);
-    document.addEventListener("keydown", esc, true);
+        h("button", { class: "rx-gx-act", onclick: () => closePop?.() }, "Cancel"),
+        listLink ? h("button", { class: "rx-gx-act", onclick: () => { closePop?.(); openBookmarkList(ctx); } }, "All bookmarks") : null));
+    closePop = popAt(saveBtn, pop, { onClose: () => { closePop = null; saveBtn.setAttribute("aria-expanded", "false"); } });
+    saveBtn.setAttribute("aria-expanded", "true");
     pop.querySelector<HTMLElement>("button.primary")?.focus();
   }
-  saveBtn.addEventListener("click", () => (pop ? closePop() : openPicker()));
-  listBtn.addEventListener("click", () => openBookmarkList(ctx));
-  addToStrip(strip, 10, saveBtn);
-  addToStrip(strip, 11, listBtn);
+  saveBtn.addEventListener("click", () => (closePop ? closePop() : openPicker()));
+  addToStrip(favs, 10, saveBtn);
+}
+
+// ── 2b. Playlists (the list itself lives in discoverUi, shared with Charts) ────
+async function setupPlaylist(favs: HTMLElement, ctx: Ctx, withBookmarks: boolean) {
+  if (!(await myKey(G.BOOKMARKS_KEY))) return; // logged out: playlists belong to an account
+  const btn = favBtn("rx-gx-pl");
+  btn.setAttribute("aria-haspopup", "dialog");
+  btn.setAttribute("aria-expanded", "false");
+  btn.append(icon("list-plus", 28), h("span", null, "Playlist"));
+  const game = { universeId: ctx.universeId, rootPlaceId: ctx.rootPlaceId, name: ctx.name };
+  // the bookmarks list opens from here (or from the bookmark popover when playlists are off)
+  btn.addEventListener("click", () => void openAddToPlaylist(btn, game, undefined, withBookmarks ? [{ label: "All bookmarks", run: () => openBookmarkList(ctx) }] : []));
+  addToStrip(favs, 20, btn);
 }
 
 function openBookmarkList(ctx: Ctx) {
@@ -545,7 +566,7 @@ function setupBotChip(strip: HTMLElement) {
     try { s = await scanBots(); } catch { strip.dataset.rxBot = "error"; return; }
     strip.dataset.rxBot = `${s.level}:${s.sampled}:${Math.round(s.pct)}`;
     if (s.level !== "some" && s.level !== "lots") return;
-    addToStrip(strip, 30, h("span", { class: `rx-gx-chip static warn-${s.level}`, id: "rx-gx-bots",
+    addToStrip(strip, 30, h("span", { class: `rx-gx-line warn-${s.level}`, id: "rx-gx-bots",
       title: `Roxtra looked at ${s.sampled} players in the fullest servers and ${s.bots} (${Math.round(s.pct)}%) have an almost identical avatar headshot to another player in the same group. That is a common sign of bots or fake players, but it is only a guess.` },
       s.level === "lots" ? `Lots of possible bots (${Math.round(s.pct)}%)` : `Some possible bots (${Math.round(s.pct)}%)`));
   });
@@ -563,31 +584,30 @@ function setupFriendsPlayed(strip: HTMLElement, ctx: Ctx) {
       rows = G.normalizeFriendsPlayed(await res.json());
     } catch { return; }
     if (!rows.length) return;
-    const ids = rows.slice(0, 100).map((r) => r.id);
-    const [heads, users] = await Promise.all([
-      thumbMap(`https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=${ids.join(",")}&size=150x150&format=Webp&isCircular=true`),
-      rbx<{ data?: { id: number; name: string; displayName: string }[] }>("https://users.roblox.com/v1/users", { method: "POST", body: { userIds: ids, excludeBannedUsers: false }, ttl: 300_000 }).catch(() => null),
-    ]);
-    const names = new Map((users?.data ?? []).map((u) => [u.id, u]));
-    const chip = h("button", { class: "rx-gx-chip", id: "rx-gx-friends", title: "Friends of yours who have played this experience" },
-      ...rows.slice(0, 3).map((r) => (heads.get(r.id) ? h("img", { src: heads.get(r.id)!, alt: "" }) : null)),
-      `${rows.length} friend${rows.length === 1 ? "" : "s"} played`);
-    chip.addEventListener("click", () => {
-      openModal(`${rows.length} friend${rows.length === 1 ? "" : "s"} played this`, h("div", null, rows.map((r) => {
+    const n = `${rows.length} friend${rows.length === 1 ? "" : "s"}`;
+    const line = h("button", { class: "rx-gx-line", id: "rx-gx-friends", type: "button", title: "See which friends played" }, `${n} played`);
+    line.addEventListener("click", async () => {
+      const ids = rows.slice(0, 100).map((r) => r.id); // faces and names only once the list is opened
+      const [heads, users] = await Promise.all([
+        thumbMap(`https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=${ids.join(",")}&size=150x150&format=Webp&isCircular=true`),
+        rbx<{ data?: { id: number; name: string; displayName: string }[] }>("https://users.roblox.com/v1/users", { method: "POST", body: { userIds: ids, excludeBannedUsers: false }, ttl: 300_000 }).catch(() => null),
+      ]);
+      const names = new Map((users?.data ?? []).map((u) => [u.id, u]));
+      openModal(`${n} played this`, h("div", null, rows.map((r) => {
         const u = names.get(r.id);
         return h("div", { class: "rx-gx-li" }, img(heads.get(r.id)),
           h("div", { class: "tx" }, h("a", { href: `https://www.roblox.com/users/${r.id}/profile` }, u?.displayName || u?.name || `User ${r.id}`),
             h("small", null, [u ? `@${u.name}` : "", r.lastPlayed ? `Last played ${fmtDate(r.lastPlayed)}` : ""].filter(Boolean).join(" · "))));
       })));
     });
-    addToStrip(strip, 20, chip);
+    addToStrip(strip, 20, line);
   });
 }
 
 // ── boot ──────────────────────────────────────────────────────────────────────
 loadSettings().then(async (s) => {
   if (!placeId) return;
-  const any = ["games.subplaces", "games.bookmarks", "games.badgeSort", "games.badgeDate", "games.badgeOwnership", "games.botDetector", "games.friendsPlayed"].some((k) => s[k]);
+  const any = ["games.subplaces", "games.bookmarks", "games.badgeSort", "games.badgeDate", "games.badgeOwnership", "games.botDetector", "games.friendsPlayed", "discover.playlists"].some((k) => s[k]);
   if (!any) return;
   injectStyle("roxtra-gameextras", CSS);
   const meta = await waitFor("#game-detail-meta-data", 20000);
@@ -597,11 +617,15 @@ loadSettings().then(async (s) => {
 
   if (s["games.subplaces"]) void setupSubplaces(ctx);
   if (s["games.badgeSort"] || s["games.badgeDate"] || s["games.badgeOwnership"]) void setupBadges(s, ctx);
-  if (s["games.subplaces"] || s["games.bookmarks"] || s["games.botDetector"] || s["games.friendsPlayed"]) {
+  if (s["games.bookmarks"] || s["discover.playlists"]) void getFavs().then((favs) => {
+    if (!favs) return;
+    if (s["games.bookmarks"]) void setupBookmarks(favs, ctx, !s["discover.playlists"]);
+    if (s["discover.playlists"]) { ensureStyle(); void setupPlaylist(favs, ctx, !!s["games.bookmarks"]); }
+  });
+  if (s["games.subplaces"] || s["games.botDetector"] || s["games.friendsPlayed"]) {
     const strip = await getStrip();
     if (!strip) return;
     if (s["games.subplaces"]) subplaceNotice(strip, ctx);
-    if (s["games.bookmarks"]) void setupBookmarks(strip, ctx);
     if (s["games.friendsPlayed"]) setupFriendsPlayed(strip, ctx);
     if (s["games.botDetector"]) setupBotChip(strip);
   }

@@ -1,6 +1,7 @@
 // Discovery tools. Everything runs against the LIVE public pages, logged out (no account, no mocks):
 //   Part A  /charts : bar, lazy requests, like-ratio tooltip, sort + filter, hide, roulette (filters / bookmarks / played / hidden), playlists
-//   Part B  /games/<id> : Events panel (going counts, local times), .ics download, local reminder, add to playlist
+//   Part B  /games/<id> : event reminders in About (going counts, local times), .ics download, local reminder, Playlist button.
+//           Its events are mocked (one live, one upcoming). RX_GAME_HTML=<file> replays a saved copy of the page instead of loading it.
 // Nothing here changes a Roblox account; all state is the extension's own chrome.storage.local.
 // The pages are public logged-out pages, but every page gets a stand-in <meta name="user-data" data-userid="10"> so the extension sees "account 10":
 // hidden games, playlists, bookmarks, reminders and playtime are per account (key@<id>). Account 77 shares the browser; its data must never apply.
@@ -195,7 +196,7 @@ try {
   const cards = a.locator("li.game-card[data-rx-dc]");
   await cards.nth(0).hover();
   await cards.nth(0).locator(".rx-dc-addbtn").click();
-  await a.waitForSelector(".rx-dc-pop[data-rx-add]");
+  await a.click(".rx-dc-pop[data-rx-add] [data-rx-new]");
   await a.fill(".rx-dc-pop[data-rx-add] input[type=text]", "Weekend");
   await a.press(".rx-dc-pop[data-rx-add] input[type=text]", "Enter");
   await a.waitForSelector(".rx-dc-pop[data-rx-add] input[type=checkbox]:checked");
@@ -255,28 +256,36 @@ try {
   const cdp2 = await b.context().newCDPSession(b); await cdp2.send("Network.enable");
   const fromExt = (e) => JSON.stringify(e.initiator?.stack ?? {}).includes("chrome-extension://");
   cdp2.on("Network.requestWillBeSent", (e) => { if (e.initiator?.type === "preflight" || !fromExt(e)) return; const u = e.request.url; if (/virtual-events\/v1\/universes\/\d+\/virtual-events\?/.test(u)) calls2.events++; if (/rsvps\/counters/.test(u)) calls2.counters++; });
-  await go(b, "https://www.roblox.com/games/16116270224/Dandys-World");
-  await b.waitForSelector("#rx-ev-bar #rx-ev-btn", { timeout: 40000 });
+  const GAME = "https://www.roblox.com/games/920587237/Adopt-Me", html = process.env.RX_GAME_HTML;
+  if (html) await b.route((u) => u.href === GAME, (r) => r.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: fs.readFileSync(html, "utf8") }));
+  const at = (h) => new Date(Math.floor(Date.now() / 60000) * 60000 + h * 3600e3).toISOString();
+  const mock = { events: [{ id: "9001", title: "Winter Festival", eventTime: { startUtc: at(-1), endUtc: at(24) } }, { id: "9002", title: "New Year; Countdown, live", eventTime: { startUtc: at(120), endUtc: at(122) } }].map((e) => ({ ...e, subtitle: "Pets", description: "", eventStatus: "active", universeId: 383310974 })) };
+  const api = (r, body) => r.fulfill({ status: r.request().method() === "OPTIONS" ? 204 : 200, headers: { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token", "content-type": "application/json" }, body: r.request().method() === "OPTIONS" ? "" : JSON.stringify(body) });
+  await b.route(/virtual-events\/v1\/universes\/\d+\/virtual-events\?/, (r) => api(r, { data: mock.events }));
+  await b.route(/rsvps\/counters/, (r) => api(r, { counters: { going: 1234 } }));
+  await b.setViewportSize({ width: 1280, height: 420 }); // Description is below the fold
+  await go(b, GAME);
+  await b.waitForSelector("#rx-gx-pl", { timeout: 40000 });
   await b.waitForTimeout(2500);
-  check("bar with Events, Add to playlist and Playlists buttons", (await b.locator("#rx-ev-bar button").count()) === 3);
-  check("lazy: no events request before the click", calls2.events === 0 && calls2.counters === 0, JSON.stringify(calls2));
-  const apiEvents = await b.evaluate(async () => (await (await fetch(`https://apis.roblox.com/virtual-events/v1/universes/5569032992/virtual-events?fromUtc=${encodeURIComponent(new Date().toISOString())}&test=1`)).json()).data);
+  check("no events button, and no events request before About is reached", (await b.locator("#rx-ev-bar, #rx-ev-btn, #rx-ev").count()) === 0 && calls2.events === 0 && calls2.counters === 0, JSON.stringify(calls2));
+  await b.setViewportSize({ width: 1280, height: 1000 });
+  const apiEvents = await b.evaluate(async () => (await (await fetch(`https://apis.roblox.com/virtual-events/v1/universes/383310974/virtual-events?fromUtc=${encodeURIComponent(new Date().toISOString())}&test=1`)).json()).data);
   // account 77 already set a reminder on EVERY listed event; account 10 must see none of them (a leak would turn the click below into a "remove")
-  await put({ "roxtra.eventReminders": { version: 1, items: Object.fromEntries(apiEvents.map((e) => [e.id, { id: e.id, universeId: 5569032992, placeId: 1, title: "x77", startMs: Date.parse(e.eventTime.startUtc), endMs: null, leadMin: 15, addedAt: 1 }])) } }, OTHER);
-  await b.click("#rx-ev-btn");
+  await put({ "roxtra.eventReminders": { version: 1, items: Object.fromEntries(apiEvents.map((e) => [e.id, { id: e.id, universeId: 383310974, placeId: 1, title: "x77", startMs: Date.parse(e.eventTime.startUtc), endMs: null, leadMin: 15, addedAt: 1 }])) } }, OTHER);
+  await b.locator(".game-description-container").scrollIntoViewIfNeeded();
   await b.waitForSelector("#rx-ev .rx-ev-row", { timeout: 20000 });
   const rows = await b.locator("#rx-ev .rx-ev-row").count();
   check("one events request; rows match the API's current and upcoming events", calls2.events === 1 && rows >= 1 && rows <= apiEvents.length, `rows=${rows} api=${apiEvents.length} calls=${JSON.stringify(calls2)}`);
-  await b.waitForFunction(() => [...document.querySelectorAll("#rx-ev .rx-ev-going")].every((e) => /^[\d,]+ going$/.test(e.textContent)), null, { timeout: 20000 });
+  await b.waitForFunction(() => [...document.querySelectorAll("#rx-ev .rx-ev-going")].every((e) => /[\d,]+ going$/.test(e.textContent)), null, { timeout: 20000 });
   const goingTxt = await b.$$eval("#rx-ev .rx-ev-going", (e) => e.map((x) => x.textContent));
-  check("every row shows a going count", goingTxt.length === rows && goingTxt.every((t) => /^[\d,]+ going$/.test(t)), goingTxt.join(" / "));
+  check("every row shows a going count", goingTxt.length === rows && goingTxt.every((t) => /^ · [\d,]+ going$/.test(t)), goingTxt.join(" / "));
   check("one counters request per event", calls2.counters === rows, JSON.stringify(calls2));
-  const row0 = await b.$$eval("#rx-ev .rx-ev-row", (r) => r.map((x) => ({ id: x.dataset.event, title: x.querySelector("h4 a").textContent, chip: x.querySelector(".rx-ev-chip").textContent, when: x.querySelector(".when").textContent, href: x.querySelector("h4 a").getAttribute("href") })));
-  const ev0 = apiEvents.find((e) => e.id === row0[0].id);
-  const expectLocal = await b.evaluate((iso) => new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso)), ev0.eventTime.startUtc);
-  check("start time is shown in the browser's local time", row0[0].when.includes(expectLocal), `${row0[0].when}  (expected to contain ${expectLocal})`);
-  check("title links to the event page; chip is Live now or Upcoming", row0[0].href === `https://www.roblox.com/events/${row0[0].id}` && /^(Live now|Upcoming)$/.test(row0[0].chip), JSON.stringify(row0[0]).slice(0, 200));
-  check("event thumbnail loads", await b.waitForFunction(() => { const i = document.querySelector("#rx-ev .rx-ev-row img"); return i && i.complete && i.naturalWidth > 0; }, null, { timeout: 15000 }).then(() => true).catch(() => false));
+  const row0 = await b.$$eval("#rx-ev .rx-ev-row", (r) => r.map((x) => ({ id: x.dataset.event, title: x.querySelector("a").textContent, live: /^Live now/.test(x.querySelector(".when").textContent), when: x.querySelector(".when").textContent, href: x.querySelector("a").getAttribute("href") })));
+  const ev0 = apiEvents.find((e) => e.id === row0[0].id), next = row0.find((r) => !r.live);
+  const expectLocal = await b.evaluate((iso) => new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso)), apiEvents.find((e) => e.id === next.id).eventTime.startUtc);
+  check("start time is shown in the browser's local time", next.when.includes(expectLocal), `${next.when}  (expected to contain ${expectLocal})`);
+  check("title links to the event page; the live one says Live now", row0[0].href === `https://www.roblox.com/events/${row0[0].id}` && row0.filter((r) => r.live).length === 1, JSON.stringify(row0[0]).slice(0, 200));
+  check("the section sits right under Description", await b.evaluate(() => document.querySelector(".game-description-container")?.nextElementSibling?.id === "rx-ev"));
   await b.screenshot({ path: path.join(OUT, "dc-events.png") });
   // .ics
   const [d1] = await Promise.all([b.waitForEvent("download"), b.click(`#rx-ev [data-event="${row0[0].id}"] [data-ics]`)]);
@@ -288,17 +297,17 @@ try {
   const esc = (s) => s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
   check(".ics summary is the event title, escaped", unfolded.includes(`SUMMARY:${esc(ev0.displayTitle || ev0.title)}\r\n`), (ev0.displayTitle || ev0.title));
   check(".ics file name and alarm", /^roxtra-.+\.ics$/.test(d1.suggestedFilename()) && ics.includes("TRIGGER:-PT15M"), d1.suggestedFilename());
-  if (rows > 1) {
+  {
     const [d2] = await Promise.all([b.waitForEvent("download"), b.click("#rx-ev-all")]);
     await d2.saveAs(ifile);
     check("Add all to calendar: one file, one VEVENT per event", fs.readFileSync(ifile, "utf8").split("\r\n").filter((l) => l === "BEGIN:VEVENT").length === rows);
   }
   // reminders: pick an upcoming event
-  const up = row0.find((r) => r.chip === "Upcoming");
-  if (up) {
+  const up = next;
+  {
     const upEv = apiEvents.find((e) => e.id === up.id);
     await b.click(`#rx-ev [data-event="${up.id}"] [data-remind]`);
-    await b.waitForFunction((id) => /Reminder saved/.test(document.querySelector(`#rx-ev [data-event="${id}"] [data-remind]`)?.textContent ?? ""), up.id);
+    await b.waitForFunction((id) => /Reminder on/.test(document.querySelector(`#rx-ev [data-event="${id}"] [data-remind]`)?.textContent ?? ""), up.id);
     const rem = await get("roxtra.eventReminders");
     check("reminders of account 77 are untouched and nothing is stored unscoped", Object.keys((await get("roxtra.eventReminders", OTHER))?.items ?? {}).length === apiEvents.length && (await sw.evaluate(async () => "roxtra.eventReminders" in (await chrome.storage.local.get("roxtra.eventReminders")))) === false);
     check("Remind me stores the event with remindAt = start - 15 min", rem?.items?.[up.id]?.remindAtMs === Date.parse(upEv.eventTime.startUtc) - 15 * 60000 && rem.items[up.id].leadMin === 15, JSON.stringify(rem?.items?.[up.id]));
@@ -306,21 +315,26 @@ try {
     await b.click(`#rx-ev [data-event="${up.id}"] [data-remind]`);
     await b.waitForTimeout(300);
     check("clicking again removes it", !(await get("roxtra.eventReminders"))?.items?.[up.id]);
-  } else console.log("SKIP  no upcoming event on this game right now (reminder test)");
-  const liveRow = row0.find((r) => r.chip === "Live now");
-  if (liveRow) check("a live event has no Remind me button", (await b.locator(`#rx-ev [data-event="${liveRow.id}"] [data-remind]`).count()) === 0);
+  }
+  const liveRow = row0.find((r) => r.live);
+  check("a live event has no Remind me button", (await b.locator(`#rx-ev [data-event="${liveRow.id}"] [data-remind]`).count()) === 0);
   // add to playlist from the game page
-  await b.click("#rx-pl-add");
-  await b.waitForSelector(".rx-dc-pop[data-rx-add]");
+  await b.click("#rx-gx-pl");
+  await b.click(".rx-dc-pop[data-rx-add] [data-rx-new]");
   await b.fill(".rx-dc-pop[data-rx-add] input[type=text]", "From game page");
   await b.press(".rx-dc-pop[data-rx-add] input[type=text]", "Enter");
   await b.waitForSelector(".rx-dc-pop[data-rx-add] input[type=checkbox]:checked");
   st = await get("roxtra.playlists");
-  check("game page add: stored with universe and root place", st.lists[0].items[0].universeId === 5569032992 && st.lists[0].items[0].rootPlaceId === 16116270224, JSON.stringify(st.lists[0].items[0]));
-  check("button now says In 1 playlist", (await b.textContent("#rx-pl-add")) === "In 1 playlist");
+  check("game page add: stored with universe and root place", st.lists[0].items[0].universeId === 383310974 && st.lists[0].items[0].rootPlaceId === 920587237, JSON.stringify(st.lists[0].items[0]));
   await b.screenshot({ path: path.join(OUT, "dc-game-add.png") });
   await b.keyboard.press("Escape");
   await del("roxtra.playlists");
+  // nothing to show = no section at all
+  mock.events = [];
+  await go(b, GAME);
+  await b.waitForSelector("#rx-gx-pl", { timeout: 40000 });
+  await b.locator(".game-description-container").scrollIntoViewIfNeeded(); await b.waitForTimeout(2000);
+  check("no events: no section", (await b.locator("#rx-ev").count()) === 0);
   check("no page errors on the game page", errs.length === 0, errs.join(" | ").slice(0, 300));
 } finally { await ctx.close(); }
 const bad = results.filter((x) => !x).length;

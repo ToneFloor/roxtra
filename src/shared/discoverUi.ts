@@ -18,6 +18,19 @@ export const CSS = `
 .rx-dc-pop label{display:flex;gap:8px;align-items:center;padding:3px 0;cursor:pointer}
 .rx-dc-pop label span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rx-dc-row{display:flex;gap:6px;margin-top:8px}
+.rx-dc-pop.rx-dc-menu{width:260px;padding:6px 0}
+.rx-dc-menu .rx-dc-mi{display:flex;align-items:center;gap:10px;width:100%;box-sizing:border-box;min-height:36px;padding:6px 14px;margin:0;background:none;border:0;border-radius:0;color:var(--rx-text);font:500 14px var(--rx-font);text-align:left;cursor:pointer;text-decoration:none!important}
+.rx-dc-menu .rx-dc-mi:hover:not(:disabled),.rx-dc-menu .rx-dc-mi:focus-visible,.rx-dc-menu .rx-dc-mi:focus-within{background:var(--rx-surface-2);outline:none}
+.rx-dc-menu .rx-dc-mi:focus-visible,.rx-dc-menu .rx-dc-mi:has(>button:focus-visible){outline:2px solid var(--rx-emph);outline-offset:-2px}
+.rx-dc-menu .rx-dc-mi:disabled{opacity:.5;cursor:default}
+.rx-dc-menu .rx-dc-mi span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rx-dc-menu .rx-dc-mi small{color:var(--rx-text-muted);font-size:12px;font-variant-numeric:tabular-nums}
+.rx-dc-menu .rx-dc-mi input[type=checkbox]{margin:0;width:16px;height:16px;accent-color:var(--rx-primary)}
+.rx-dc-menu .rx-dc-mi .rx-dc-in{padding:4px 8px}
+.rx-dc-menu .rx-dc-hd{padding:6px 14px 4px;font-size:12px;font-weight:600;color:var(--rx-text-muted)}
+.rx-dc-menu .rx-dc-msg{padding:6px 14px;font-size:13px}
+.rx-dc-menu .rx-dc-err{padding:0 14px}.rx-dc-menu .rx-dc-err:empty{display:none}
+.rx-dc-sep{border-top:1px solid var(--rx-line);margin:6px 0}
 .rx-dc-in{flex:1;min-width:0;font:13px var(--rx-font);padding:5px 8px;border-radius:var(--rx-r2);border:1px solid var(--rx-line-strong);background:var(--rx-surface-2);color:inherit;box-sizing:border-box}
 .rx-dc-err{color:var(--rx-neg);font-size:12px;margin-top:6px;min-height:0}
 .rx-dc-bg{position:fixed;inset:0;z-index:100000;background:var(--rx-scrim);display:flex;align-items:center;justify-content:center;animation:rx-fade-in var(--rx-dur-2) var(--rx-ease) both}
@@ -86,33 +99,57 @@ export async function gameIcons(universeIds: number[]): Promise<Map<number, stri
 // ── popover + modal ──────────────────────────────────────────────────────────
 export type GameRef = { universeId: number; rootPlaceId: number; name: string };
 
-export function popAt(anchor: HTMLElement, pop: HTMLElement) {
+/** Show `pop` under `anchor` (left edges lined up, or right edges with `end`); Esc or a click outside closes it. */
+export function popAt(anchor: HTMLElement, pop: HTMLElement, opts: { end?: boolean; onClose?: () => void } = {}) {
   document.body.append(pop);
-  const r = anchor.getBoundingClientRect();
-  const w = pop.offsetWidth, hgt = pop.offsetHeight;
-  pop.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left)) + "px";
-  const below = r.bottom + 6;
-  pop.style.top = (below + hgt > window.innerHeight - 8 ? Math.max(8, r.top - hgt - 6) : below) + "px";
-  const close = () => { closeAnimated(pop, { remove: true }); document.removeEventListener("keydown", onKey, true); document.removeEventListener("mousedown", onDown, true); };
-  const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+  if (opts.end) pop.style.transformOrigin = "100% 0";
+  const place = () => {
+    const r = anchor.getBoundingClientRect();
+    const w = pop.offsetWidth, hgt = pop.offsetHeight;
+    pop.style.left = Math.max(8, Math.min(document.body.clientWidth - w - 8, opts.end ? r.right - w : r.left)) + "px";
+    const below = r.bottom + 6;
+    pop.style.top = (below + hgt > window.innerHeight - 8 ? Math.max(8, r.top - hgt - 6) : below) + "px";
+  };
+  place();
+  const grow = new ResizeObserver(place); // rows arrive after the popover opens
+  grow.observe(pop);
+  window.addEventListener("scroll", place, { passive: true });
+  window.addEventListener("resize", place);
+  const close = () => { grow.disconnect(); window.removeEventListener("scroll", place); window.removeEventListener("resize", place); closeAnimated(pop, { remove: true }); document.removeEventListener("keydown", onKey, true); document.removeEventListener("mousedown", onDown, true); opts.onClose?.(); };
+  const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { close(); anchor.focus(); } };
   const onDown = (e: MouseEvent) => { if (!pop.contains(e.target as Node) && !anchor.contains(e.target as Node)) close(); };
   document.addEventListener("keydown", onKey, true);
   setTimeout(() => document.addEventListener("mousedown", onDown, true), 0);
   return close;
 }
 
-/** Popover under `anchor`: tick playlists to put the experience in or out of them, or make a new one. */
-export async function openAddToPlaylist(anchor: HTMLElement, game: GameRef, onChange?: (state: D.PlaylistState) => void) {
-  document.querySelectorAll(".rx-dc-pop[data-rx-add]").forEach((e) => e.remove());
+/** Menu under `anchor`: tick playlists to put the experience in or out of them, make a new one, or open the playlists window.
+ *  `extra` adds link rows at the bottom (the game page adds "All bookmarks"). */
+let openAdd: { anchor: HTMLElement; close: () => void } | null = null;
+export async function openAddToPlaylist(anchor: HTMLElement, game: GameRef, onChange?: (state: D.PlaylistState) => void, extra: { label: string; run: () => void }[] = []) {
+  if (openAdd) { const was = openAdd.anchor; openAdd.close(); if (was === anchor) return; } // the same button again = toggle closed
   ensureStyle();
   const body = h("div");
   const err = h("div", { class: "rx-dc-err", role: "alert" });
-  const pop = h("div", { class: "rx-dc-pop", "data-rx-add": "1", role: "dialog", "aria-label": "Add to playlist" }, h("h4", null, "Add to playlist"), body, err);
-  const close = popAt(anchor, pop);
+  const pop = h("div", { class: "rx-dc-pop rx-dc-menu", "data-rx-add": "1", role: "dialog", "aria-label": "Save to playlist" }, h("div", { class: "rx-dc-hd" }, "Save to playlist"), body, err);
+  const close = popAt(anchor, pop, { onClose: () => { anchor.setAttribute("aria-expanded", "false"); openAdd = null; } });
+  openAdd = { anchor, close };
+  anchor.setAttribute("aria-expanded", "true");
   const run = async (op: D.PlaylistOp) => {
     err.textContent = "";
     try { const s = await playlistOp(op); draw(s); onChange?.(s); } catch (e) { err.textContent = (e as Error).message || "Could not save."; }
   };
+  const make = async (name: string) => {
+    if (!name) { err.textContent = "Give the playlist a name"; return; }
+    err.textContent = "";
+    try {
+      const created = await playlistOp({ type: "create", name });
+      const id = created.lists.find((l) => l.name.toLowerCase() === name.toLowerCase())!.id;
+      const s2 = await playlistOp({ type: "add", id, item: game });
+      draw(s2); onChange?.(s2);
+    } catch (e) { err.textContent = (e as Error).message || "Could not save."; }
+  };
+  const link = (label: string, go: () => void) => h("button", { class: "rx-dc-mi", type: "button", onclick: () => { close(); go(); } }, label);
   const draw = (s: D.PlaylistState) => {
     const rows = s.lists.map((l) => {
       const has = l.items.some((i) => i.universeId === game.universeId);
@@ -121,25 +158,21 @@ export async function openAddToPlaylist(anchor: HTMLElement, game: GameRef, onCh
       box.addEventListener("change", () => void run(box.checked
         ? { type: "add", id: l.id, item: game }
         : { type: "remove", id: l.id, universeId: game.universeId }));
-      return h("label", null, box, h("span", { title: l.name }, l.name), h("small", null, String(l.items.length)));
+      return h("label", { class: "rx-dc-mi" }, box, h("span", { title: l.name }, l.name), h("small", null, String(l.items.length)));
     });
-    const input = h("input", { class: "rx-dc-in", type: "text", maxlength: D.MAX_NAME, placeholder: "New playlist name", "aria-label": "New playlist name" });
-    const make = async () => {
-      const name = input.value.trim();
-      if (!name) { err.textContent = "Give the playlist a name"; return; }
-      err.textContent = "";
-      try {
-        const created = await playlistOp({ type: "create", name });
-        const id = created.lists.find((l) => l.name.toLowerCase() === name.toLowerCase())!.id;
-        const s2 = await playlistOp({ type: "add", id, item: game });
-        draw(s2); onChange?.(s2);
-      } catch (e) { err.textContent = (e as Error).message || "Could not save."; }
-    };
-    input.addEventListener("keydown", (e) => { if (e.key === "Enter") void make(); });
+    const newRow = h("button", { class: "rx-dc-mi", type: "button", "data-rx-new": "1" }, icon("plus", 16), "New playlist");
+    newRow.addEventListener("click", () => {
+      const input = h("input", { class: "rx-dc-in", type: "text", maxlength: D.MAX_NAME, placeholder: "Playlist name, then Enter", "aria-label": "New playlist name" });
+      input.addEventListener("keydown", (e) => { if (e.key === "Enter") void make(input.value.trim()); });
+      newRow.replaceWith(h("div", { class: "rx-dc-mi" }, input));
+      input.focus();
+    });
+    const at = document.activeElement?.getAttribute("data-list"); // the redraw replaces the ticked box: keep the keyboard on it
     body.replaceChildren(
-      ...(rows.length ? rows : [h("div", { class: "rx-dc-msg" }, "No playlists yet. Make one below.")]),
-      h("div", { class: "rx-dc-row" }, input, h("button", { class: "rx-dc-btn primary", type: "button", onclick: () => void make() }, "Create")),
-      h("div", { class: "rx-dc-row" }, h("button", { class: "rx-dc-btn", type: "button", onclick: () => { close(); void openPlaylists(); } }, "Open playlists…")));
+      ...(rows.length ? rows : [h("div", { class: "rx-dc-msg" }, "No playlists yet.")]),
+      newRow, h("div", { class: "rx-dc-sep" }),
+      link("All playlists", () => void openPlaylists()), ...extra.map((x) => link(x.label, x.run)));
+    (rows.map((r) => r.querySelector("input")!).find((b) => b.dataset.list === at) ?? body.querySelector<HTMLElement>("input,button"))?.focus();
   };
   draw(await loadPlaylists());
 }

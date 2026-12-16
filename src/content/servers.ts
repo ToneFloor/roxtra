@@ -13,6 +13,7 @@ import { deferToRoGold } from "../shared/coexist";
 import { ApiError, rbx, getServers, getJoinableServers, getFriendServers, getGamePrivateServers } from "../shared/api";
 import * as S from "../shared/servers";
 import { readMine, writeMine } from "../shared/userData";
+import { ensureStyle, popAt } from "../shared/discoverUi";
 
 const CSS = `
 #game-instances:has(#rx-servers) #rbx-public-running-games,#game-instances:has(#rx-servers)>.section-content-off{display:none}
@@ -21,9 +22,9 @@ const CSS = `
 #rx-servers .rx-sec-head>h2{font-size:18px}
 #rx-servers .rx-bar{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin:0 9px;font-size:13px}
 #rx-servers .rx-bar label{display:flex;gap:5px;align-items:center;cursor:pointer}
-#rx-servers .rx-sec-head select,#rx-servers .rx-sec-head button:not(.rx-sec-icon),#rx-servers .rx-bar button,#rx-servers .rx-region button,#rx-quick button{font:600 13px var(--rx-font);color:inherit;background:var(--rx-surface-2);border:1px solid var(--rx-line-strong);border-radius:var(--rx-r2);padding:4px 10px;cursor:pointer}
-#rx-servers .rx-sec-head button:hover:not(:disabled),#rx-servers .rx-bar button:hover:not(:disabled),#rx-servers .rx-region button:hover:not(:disabled),#rx-quick button:hover:not(:disabled){border-color:var(--rx-emph)}
-#rx-servers button:disabled,#rx-quick button:disabled{opacity:.5;cursor:default}
+#rx-servers .rx-sec-head select,#rx-servers .rx-sec-head button:not(.rx-sec-icon),#rx-servers .rx-bar button,#rx-servers .rx-region button{font:600 13px var(--rx-font);color:inherit;background:var(--rx-surface-2);border:1px solid var(--rx-line-strong);border-radius:var(--rx-r2);padding:4px 10px;cursor:pointer}
+#rx-servers .rx-sec-head button:hover:not(:disabled),#rx-servers .rx-bar button:hover:not(:disabled),#rx-servers .rx-region button:hover:not(:disabled){border-color:var(--rx-emph)}
+#rx-servers button:disabled{opacity:.5;cursor:default}
 #rx-servers button.rx-on{border-color:var(--rx-emph);color:var(--rx-emph)}
 #rx-servers button.rx-link{border:0;background:none;padding:0;font:600 12px var(--rx-font);color:inherit;opacity:.75;text-decoration:underline;cursor:pointer}
 #rx-servers input.rx-num,#rx-quick input.rx-num{width:54px;font:13px var(--rx-font);padding:4px 6px;border-radius:var(--rx-r2);border:1px solid var(--rx-line-strong);background:var(--rx-surface-2);color:inherit}
@@ -43,10 +44,15 @@ const CSS = `
 #rx-servers .rx-rg-val{font-weight:600;animation:rx-fade-in var(--rx-dur-2) var(--rx-ease) both}
 #rx-servers .rx-rg-val.rx-unk{font-weight:500;opacity:.8}
 #rx-servers .rx-rgmsg{opacity:.8}
-#rx-quick{display:grid;grid-template-columns:1fr 1fr;gap:6px;align-items:center;margin:8px 0 0}
-#rx-quick #rx-q-random{grid-column:1/-1}
-#rx-quick .rx-qmsg{grid-column:1/-1;font-size:12px;opacity:.8;min-height:14px}
-#rx-quick label{font-size:12px;display:flex;gap:5px;align-items:center;white-space:nowrap}
+#game-details-play-button-container:has(#rx-quick-chev){flex-direction:row}
+#game-details-play-button-container:has(#rx-quick-chev)>button:not(#rx-quick-chev){flex:1;min-width:0;border-top-right-radius:0;border-bottom-right-radius:0}
+#rx-quick-chev{order:9;flex:none;align-self:stretch;width:40px;display:flex;align-items:center;justify-content:center;border:0;border-left:1px solid rgb(0 0 0/.22);border-radius:0 8px 8px 0;cursor:pointer;padding:0}
+#rx-quick-chev:hover,#rx-quick-chev[aria-expanded=true]{box-shadow:inset 0 0 0 99px rgb(255 255 255/.1)}
+#rx-quick-chev:focus-visible{outline:2px solid var(--rx-emph);outline-offset:2px}
+#rx-quick-chev svg{transition:transform var(--rx-dur-1) var(--rx-ease)}#rx-quick-chev[aria-expanded=true] svg{transform:rotate(180deg)}
+#rx-quick{width:280px}#rx-quick .rx-q-row{gap:6px}#rx-quick .rx-q-row>button{all:unset;cursor:pointer}#rx-quick .rx-q-row>button:disabled{cursor:default}
+#rx-quick .rx-q-row input.rx-num{width:40px;flex:none;text-align:center;padding:3px 4px}
+#rx-quick .rx-qmsg{padding:4px 12px 2px;font-size:12px;color:var(--rx-text-muted)}#rx-quick .rx-qmsg:empty{display:none}
 `;
 
 const placeId = Number(/\/games\/(\d+)/.exec(location.pathname)?.[1] ?? 0);
@@ -252,30 +258,36 @@ async function quickJoin(kind: Quick, n: number, say: (m: string) => void) {
   } finally { busy = false; notify(); }
 }
 
-function mountQuick(anchor: HTMLElement) {
+/** A chevron on the right edge of Roblox's Play button; it opens the quick-join menu. */
+function mountQuick(play: HTMLElement) {
   const nKey = "rx.servers.n";
   let n = 3;
   try { n = Math.min(99, Math.max(1, Number(localStorage.getItem(nKey)) || 3)); } catch { /* ignore */ }
-  const msg = h("div", { class: "rx-qmsg", "aria-live": "polite" });
-  const nIn = h("input", { class: "rx-num", type: "text", inputmode: "numeric", value: String(n), "aria-label": "Minimum players", title: "Minimum players for Join emptiest",
-    oninput: () => { const v = S.parseCount(nIn.value); if (v) { n = Math.min(99, v); try { localStorage.setItem(nKey, String(n)); } catch { /* ignore */ } } } });
-  const mk = (id: string, label: string, title: string, kind: Quick) =>
-    h("button", { id, type: "button", title, onclick: () => void quickJoin(kind, n, (m) => { msg.textContent = m; }) }, label);
-  const btns = [
-    mk("rx-q-random", "Random server", "Join a random server that has room (laggy ones are skipped when others exist)", "random"),
-    mk("rx-q-small", "Join smallest", "Join the server with the fewest players that still has room", "smallest"),
-    mk("rx-q-empty", "Join emptiest", "Join the emptiest server that has at least the number of players on the right", "emptiest"),
-    mk("rx-q-full", "Join fullest", "Join the fullest server that still has room", "fullest"),
-  ];
-  const bar = h("div", { id: "rx-quick", role: "group", "aria-label": "Roxtra quick join" }, btns[0], btns[1], btns[3], btns[2],
-    h("label", null, "at least", nIn, "players"), msg);
-  const sync = () => {
-    const left = cooldownLeft();
-    for (const b of btns) b.disabled = busy || left > 0;
-    if (left > 0) msg.textContent = coolMsg(); else if (msg.textContent?.startsWith("Roblox limits")) msg.textContent = "";
-  };
-  listeners.add(sync); ticks.add(sync);
-  anchor.after(bar);
+  ensureStyle();
+  const chev = h("button", { id: "rx-quick-chev", type: "button", class: "bg-action-emphasis content-action-emphasis", "aria-haspopup": "true", "aria-expanded": "false", "aria-label": "More ways to join", title: "More ways to join" }, icon("chevron-down", 20));
+  let close: (() => void) | null = null;
+  chev.addEventListener("click", () => {
+    if (close) { close(); return; }
+    const msg = h("div", { class: "rx-qmsg", "aria-live": "polite" });
+    const say = (m: string) => { msg.textContent = m; };
+    const nIn = h("input", { class: "rx-num", type: "text", inputmode: "numeric", value: String(n), "aria-label": "Minimum players",
+      oninput: () => { const v = S.parseCount(nIn.value); if (v) { n = Math.min(99, v); try { localStorage.setItem(nKey, String(n)); } catch { /* ignore */ } } } });
+    const mk = (id: string, label: string, kind: Quick) => h("button", { id, class: "rx-dc-mi", type: "button", onclick: () => void quickJoin(kind, n, say) }, label);
+    const btns = [mk("rx-q-random", "Random server", "random"), mk("rx-q-small", "Smallest server", "smallest"), mk("rx-q-full", "Fullest server", "fullest"), mk("rx-q-empty", "Emptiest with at least", "emptiest")];
+    nIn.addEventListener("keydown", (e) => { if (e.key === "Enter" && !btns[3].disabled) void quickJoin("emptiest", n, say); });
+    const emptyRow = h("div", { class: "rx-dc-mi rx-q-row", onclick: (e: Event) => { if (e.target === emptyRow) btns[3].click(); } }, btns[3], nIn, "players");
+    const sync = () => {
+      const left = cooldownLeft();
+      for (const b of btns) b.disabled = busy || left > 0;
+      if (left > 0) say(coolMsg()); else if (msg.textContent?.startsWith("Roblox limits")) say("");
+    };
+    const pop = h("div", { id: "rx-quick", class: "rx-dc-pop rx-dc-menu", role: "group", "aria-label": "Roxtra quick join" }, btns[0], btns[1], btns[2], emptyRow, msg);
+    listeners.add(sync); ticks.add(sync); sync();
+    close = popAt(chev, pop, { end: true, onClose: () => { listeners.delete(sync); ticks.delete(sync); chev.setAttribute("aria-expanded", "false"); close = null; } });
+    chev.setAttribute("aria-expanded", "true");
+    btns[0].focus();
+  });
+  play.append(chev);
 }
 
 // ── server cards: Roblox's own card markup and classes (ServerList.js / ServerList.css), so they look like its list ──
@@ -541,7 +553,8 @@ loadSettings().then(async (s: Settings) => {
   injectStyle("roxtra-servers", CSS); // quick join bar and panel share it
   opts = { recent: !!s["servers.recent"], health: !!s["servers.health"], friends: !!s["servers.friends"], privates: !!s["servers.private"], region: !!s["servers.region"] };
   if (s["servers.quick"]) {
-    void waitFor<HTMLElement>("#game-details-play-button-container", 15000).then((el) => { if (el) mountQuick(el); });
+    // wait for React's Play button, so the chevron lands after it inside the same flex box
+    void waitFor<HTMLElement>("#game-details-play-button-container > button", 15000).then((el) => { if (el?.parentElement) mountQuick(el.parentElement); });
   }
   if (!s["servers.enabled"]) return; // Roblox's own server list stays untouched
   const host = await waitFor<HTMLElement>("#game-instances", 15000);

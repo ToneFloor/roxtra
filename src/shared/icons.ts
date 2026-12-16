@@ -34,6 +34,7 @@ export const ICONS = {
   "star-filled": [STAR],
   bookmark: [BOOKMARK],
   "bookmark-filled": [BOOKMARK],
+  "list-plus": ["M3 6h13M3 12h8M3 18h13M18 9v6M15 12h6"],
   heart: [HEART],
   "heart-filled": [HEART],
   tag: ["M3.5 12.3V4.5a1 1 0 0 1 1-1h7.8l8.2 8.2a1.4 1.4 0 0 1 0 2l-6.6 6.6a1.4 1.4 0 0 1-2 0z", c(8.2, 8.2, 1.4)],
