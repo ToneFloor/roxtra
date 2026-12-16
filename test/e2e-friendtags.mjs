@@ -137,8 +137,9 @@ try {
   // 6. oversized-batch guard: reload with a cold cache and a 'silent empty' Roblox: nothing tagged, no false tags, message shown
   await cleanAll(); reset(); failProfiles = true;
   await open(); await page.waitForSelector("#rx-friends .rx-req"); await page.waitForTimeout(1500);
-  const none = await page.$$eval("#rx-friends .rx-req .rx-utag[data-tag='verified']", (e) => e.length);
-  check("silent-empty reply from Roblox: no verified chips invented", none === 0);
+  // Verified on a request comes from the request row itself (hasVerifiedBadge: 302 and 306), so it stays when get-profiles answers empty; it must not appear for anyone else
+  const verifiedIds = await page.$$eval("#rx-friends .rx-req", (rows) => rows.filter((r) => r.querySelector(".rx-utag[data-tag='verified']")).map((r) => r.querySelector(".rx-tags").dataset.id).sort());
+  check("silent-empty reply from Roblox: Verified only where the request row says so (302, 306), none invented", verifiedIds.join() === "302,306", verifiedIds.join());
   check("...and the user is told some lookups failed", /failed/i.test(await page.textContent("#rx-friends .rx-note")), await page.textContent("#rx-friends .rx-note"));
   failProfiles = false;
 
