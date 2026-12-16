@@ -87,7 +87,7 @@ function blank(): List { return { servers: [], cursor: null, loaded: false, at: 
 let friendServers: S.FriendServer[] = [];
 let blockedUntil = 0;
 let busy = false;
-let opts = { recent: true, health: true, friends: true, privates: true, region: true, psRegen: false };
+let opts = { recent: true, health: true, friends: true, privates: true, region: true, psRegen: false, regionAuto: true };
 const listeners = new Set<() => void>(); // full re-render (data or busy state changed)
 const ticks = new Set<() => void>(); // cheap once-a-second update while Roblox's cooldown runs
 const notify = () => listeners.forEach((f) => f());
@@ -106,7 +106,7 @@ function block(sec: number) {
 const cooldownLeft = () => Math.max(0, Math.ceil((blockedUntil - Date.now()) / 1000));
 const coolMsg = () => `Roblox limits server lookups. Try again in ${cooldownLeft()}s.`;
 
-// ── server region (a click = ONE gamejoin join-info request for ONE server; see shared/servers.ts) ────────
+// ── server region (ONE gamejoin join-info request per server: on screen, capped per page, or a click; see shared/servers.ts) ────────
 const regionStore: S.RegionStore = {
   load: () => { try { return JSON.parse(sessionStorage.getItem(S.REGION_KEY) ?? "{}"); } catch { return {}; } },
   save: (all) => { sessionStorage.setItem(S.REGION_KEY, JSON.stringify(all)); }, // per tab: a reload of the page does not ask again
@@ -137,23 +137,57 @@ function fillRegion(cell: HTMLElement, id: string) {
   const wait = asking.has(id);
   cell.replaceChildren(h("button", { type: "button", class: "rx-rg-btn", title: REGION_TIP, disabled: wait || regionLeft() > 0, onclick: () => void askRegion(id) }, wait ? "Asking Roblox…" : "Show region"));
 }
-const regionCell = (id: string): HTMLElement | null => {
+// Lazy lookups: a card is asked about only once it is on screen, one request at a time, S.REGION_BATCH_PAUSE_MS apart, at most S.REGION_AUTO_CAP per page.
+// Never while a Show regions run, a cool-down or a stop is on; answers are cached per server id (book), so nothing is asked twice.
+const auto = new S.AutoRegion();
+const autoQueue: string[] = [];
+let autoRunning = false;
+const seen = typeof IntersectionObserver === "function" ? new IntersectionObserver((entries) => {
+  for (const e of entries) {
+    if (!e.isIntersecting) continue;
+    seen?.unobserve(e.target);
+    const id = (e.target as HTMLElement).dataset.rid ?? "";
+    if (id && !book.has(id) && !autoQueue.includes(id)) autoQueue.push(id);
+  }
+  if (autoQueue.length) void pumpAuto();
+}, { rootMargin: "0px" }) : null;
+async function pumpAuto() {
+  if (autoRunning) return;
+  autoRunning = true;
+  try {
+    while (autoQueue.length && opts.region && opts.regionAuto && loggedIn()) {
+      if (auto.left <= 0 || regionLeft() > 0 || regionBatch) break;
+      const id = autoQueue.shift() as string;
+      const cell = document.querySelector(`#rx-servers .rx-region[data-rid="${window.CSS.escape(id)}"]`);
+      if (book.has(id) || asking.has(id) || !cell || (cell as HTMLElement).dataset.full) continue; // answered, in flight, gone from the page or full: no request
+      auto.take();
+      const r = await askRegion(id);
+      if (!r || !r.ok) { autoQueue.unshift(id); break; } // cool-down or failure: stop; it resumes when the cool-down ends or on the next scroll
+      if (!r.cached) auto.record(r.answer);
+      if (auto.stopped) { regionNote = "Roblox is not sharing server locations right now, so automatic lookups stopped. Show region still works per card."; paintRegion(); break; }
+      await new Promise<void>((res) => window.setTimeout(res, S.REGION_BATCH_PAUSE_MS));
+    }
+  } finally { autoRunning = false; }
+}
+const regionCell = (s: S.Srv): HTMLElement | null => {
+  const id = s.id;
   if (!opts.region || !loggedIn()) return null;
-  const c = h("div", { class: "rx-region", "data-rid": id });
+  const c = h("div", { class: "rx-region", "data-rid": id, ...(S.isFull(s) ? { "data-full": "1" } : {}) });
   fillRegion(c, id);
+  if (opts.regionAuto && !book.has(id)) seen?.observe(c);
   return c;
 };
 function startRegionCool(sec: number) {
   regionBlockedUntil = Date.now() + Math.max(1, sec) * 1000;
   clearInterval(regionTick);
-  regionTick = window.setInterval(() => { if (regionLeft() <= 0) { clearInterval(regionTick); paintRegion(); } else regionListeners.forEach((f) => f()); }, 1000);
+  regionTick = window.setInterval(() => { if (regionLeft() <= 0) { clearInterval(regionTick); paintRegion(); void pumpAuto(); } else regionListeners.forEach((f) => f()); }, 1000);
   paintRegion();
 }
 /** One click, one request. Returns null when nothing was sent (cached, in flight, or cooling down). */
 async function askRegion(id: string): Promise<S.AskResult | null> {
   if (book.has(id) || asking.has(id) || regionLeft() > 0) return null;
   regionNote = ""; asking.add(id); paintRegion(id);
-  const r = await book.ask(id, () => rbx<unknown>(S.JOIN_URL, { method: "POST", body: S.joinProbeBody(placeId, id), ttl: 0, retry429: false }));
+  const r = await book.ask(id, () => rbx<unknown>(S.REGION_JOIN_URL, { method: "POST", body: S.joinProbeBody(placeId, id), ttl: 0, retry429: false }));
   asking.delete(id);
   if (!r.ok) { if (r.reason === "rate-limit") startRegionCool(r.retryAfter); else regionNote = r.text; }
   paintRegion(id);
@@ -411,13 +445,18 @@ function mount(host: HTMLElement) {
   const rgMsg = h("span", { class: "rx-rgmsg", "aria-live": "polite" });
   const rgBtn = h("button", { id: "rx-rg-all", type: "button", title: `Asks Roblox for the location of up to ${S.REGION_BATCH_CAP} shown servers, one at a time, with a pause. ${REGION_TIP}.`, onclick: () => void runRegionBatch() }, "Show regions");
   const rgStop = h("button", { id: "rx-rg-stop", type: "button", class: "rx-on", onclick: () => { if (regionBatch) { regionBatch.stop = true; regionBatch.wake(); } } }, "Stop");
+  const closestBtn = h("button", { id: "rx-closest", type: "button", title: "Joins the open server with the lowest ping Roblox measured for you (Roxtra does not know where you are, so ping is the nearest signal there is). Only when you click.", onclick: () => {
+    const pick = S.pickClosest(poolAll());
+    if (!pick) { regionNote = "No loaded server has a ping yet. Load more servers first."; paintRegion(); return; }
+    void go(pick.id);
+  } }, "Join closest");
   const syncRegionBar = () => {
     rgBtn.disabled = !!regionBatch || regionLeft() > 0 || !shownRows.length;
     rgStop.style.display = regionBatch ? "" : "none";
     rgMsg.textContent = regionLeft() > 0 ? regionCool() : regionNote;
   };
   regionListeners.add(syncRegionBar);
-  const rgBar = opts.region && loggedIn() ? h("span", { class: "rx-rgbar", id: "rx-region-bar", style: { display: "contents" } }, rgBtn, rgStop, rgMsg) : null;
+  const rgBar = opts.region && loggedIn() ? h("span", { class: "rx-rgbar", id: "rx-region-bar", style: { display: "contents" } }, rgBtn, rgStop, closestBtn, rgMsg) : null;
   syncRegionBar();
   const bar = h("div", { class: "rx-bar" }, full.el, ...(opts.health ? [empty.el, laggy.el] : []),
     h("label", null, "Players", numIn("rx-min", "Min", "min"), "to", numIn("rx-max", "Max", "max")), fonly.el, rgBar);
@@ -455,7 +494,7 @@ function mount(host: HTMLElement) {
         gauge(s.playing, s.max),
         badges.length ? h("div", { class: "server-meta-icons rx-chips" }, badges) : null,
         fnames?.length ? h("div", { class: "text-info xsmall rx-fr" }, `Friends: ${S.friendLabel(fnames)}`) : null,
-        regionCell(s.id),
+        regionCell(s),
         h("span", null, S.isFull(s) ? h("button", { type: "button", class: "btn-full-width btn-control-xs game-server-join-btn", disabled: true }, "Full")
           : Object.assign(joinLink(s, `btn-full-width btn-control-xs rbx-public-game-server-join game-server-join-btn ${o.join ? "rx-go" : "rx-join"}`, o.join), { ariaLabel: `${o.join ?? "Join"} server with ${s.playing} of ${s.max} players` })),
         h("div", { class: "server-id-text text-info xsmall" }, `ID: ${s.id.substring(9, 18)}`),
@@ -659,7 +698,7 @@ loadSettings().then(async (s: Settings) => {
   if (!(s["servers.enabled"] || s["servers.quick"]) || !placeId) return;
   if (await deferToRoGold(s)) return;
   injectStyle("roxtra-servers", CSS); // quick join bar and panel share it
-  opts = { recent: !!s["servers.recent"], health: !!s["servers.health"], friends: !!s["servers.friends"], privates: !!s["servers.private"], region: !!s["servers.region"], psRegen: s["servers.psRegen"] === true };
+  opts = { recent: !!s["servers.recent"], health: !!s["servers.health"], friends: !!s["servers.friends"], privates: !!s["servers.private"], region: !!s["servers.region"], psRegen: s["servers.psRegen"] === true, regionAuto: s["servers.regionAuto"] !== false };
   if (s["servers.quick"]) {
     // wait for React's Play button, so the chevron lands after it inside the same flex box
     void waitFor<HTMLElement>("#game-details-play-button-container > button", 15000).then((el) => { if (el?.parentElement) mountQuick(el.parentElement); });

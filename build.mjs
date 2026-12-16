@@ -5,6 +5,9 @@ import path from "node:path";
 import { makeIcon } from "./scripts/icons.mjs";
 import { genDefaults } from "./scripts/gen-defaults.mjs";
 
+// the server-region lookup's one network rule (src/shared/regionRule.ts): bundled once, written to rules/region.json, listed in the manifest
+const { REGION_RULE, REGION_RULESET } = await import("data:text/javascript;base64," + Buffer.from((await esbuild.build({ entryPoints: ["src/shared/regionRule.ts"], bundle: true, format: "esm", write: false })).outputFiles[0].text).toString("base64"));
+
 const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
 const targets = process.argv[2] && !process.argv[2].startsWith("--") && process.argv[2] !== "all" ? [process.argv[2]] : ["chrome", "firefox"];
 const watch = process.argv.includes("--watch");
@@ -25,9 +28,11 @@ const manifest = (target) => ({
   icons: { 16: "icons/16.png", 32: "icons/32.png", 48: "icons/48.png", 128: "icons/128.png" },
   // cookies: only for the local account switcher (src/background/accounts.ts), which stays inert until its setting is on
   // contextMenus + clipboardWrite: the right-click "Copy ID / Copy clean link" items (src/background/contextmenu.ts, content/copyhelper.ts)
-  permissions: ["storage", "webNavigation", "alarms", "notifications", "cookies", "contextMenus", "clipboardWrite"],
+  permissions: ["storage", "webNavigation", "alarms", "notifications", "cookies", "contextMenus", "clipboardWrite", "declarativeNetRequestWithHostAccess"],
+  // declarativeNetRequestWithHostAccess + the gamejoin host below: only the server-region rule (src/shared/regionRule.ts), which sets the Roblox app User-Agent on Roxtra's own tagged lookups and on nothing else
   // playtime: presence/users for the 1-minute poll, games/thumbnails for names and icons on the Playtime page
-  host_permissions: ["https://presence.roblox.com/*", "https://users.roblox.com/*", "https://games.roblox.com/*", "https://thumbnails.roblox.com/*", "https://api.rolimons.com/*", "https://trades.roblox.com/*", "https://catalog.roblox.com/*", "https://friends.roblox.com/*", "https://devforum.roblox.com/*", "https://www.roblox.com/*"],
+  host_permissions: ["https://presence.roblox.com/*", "https://users.roblox.com/*", "https://games.roblox.com/*", "https://thumbnails.roblox.com/*", "https://api.rolimons.com/*", "https://trades.roblox.com/*", "https://catalog.roblox.com/*", "https://friends.roblox.com/*", "https://devforum.roblox.com/*", "https://www.roblox.com/*", "https://gamejoin.roblox.com/*"],
+  declarative_net_request: { rule_resources: [REGION_RULESET] },
   action: { default_title: "Roxtra", default_popup: "options/popup.html", default_icon: { 16: "icons/16.png", 32: "icons/32.png" } },
   options_ui: { page: "options/options.html", open_in_tab: true },
   // the 3D viewer and the Power Search window are ES modules the content scripts import() on demand (shared/view3dLoader.ts, content/powersearch.ts)
@@ -127,6 +132,8 @@ for (const target of targets) {
   fs.mkdirSync(path.join(out, "icons"), { recursive: true });
   fs.mkdirSync(path.join(out, "options"), { recursive: true });
   fs.writeFileSync(path.join(out, "manifest.json"), JSON.stringify(manifest(target), null, 2));
+  fs.mkdirSync(path.join(out, "rules"), { recursive: true });
+  fs.writeFileSync(path.join(out, REGION_RULESET.path), JSON.stringify([REGION_RULE], null, 2));
   for (const s of [16, 32, 48, 128]) fs.writeFileSync(path.join(out, "icons", `${s}.png`), makeIcon(s));
   fs.copyFileSync("src/options/options.html", path.join(out, "options/options.html"));
   fs.copyFileSync("src/options/popup.html", path.join(out, "options/popup.html"));

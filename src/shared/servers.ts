@@ -4,6 +4,7 @@
 // Adapted from RoValra (GPL-3.0) content/features/games/pinPrivateServers.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Adapted from RoValra (GPL-3.0) content/features/games/hidePrivateServers.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-deferred/chunk-210.js (join probe body ~8190, status/queue handling ~9819-9860), src/main-1.js (join script schema 56983-57052, status 22 = queue 174601)
+import { JOIN_URL, REGION_JOIN_URL } from "./regionRule";
 import { lookupRegion, findPlace, type Place, type RegionView, viewPlace } from "./regions";
 
 /** One server as Roxtra uses it. `fps`/`ping` are null when Roblox does not send them. */
@@ -341,16 +342,21 @@ export function arrangePrivate<T extends { id: string }>(rows: readonly T[], st:
   return { shown, hidden };
 }
 
-// ── "Show region" (one click = one join-info request for ONE server; never automatic) ────────────────
+// ── server region (one join-info request per server, answered once per tab session) ────────────────
 // Roblox's public list has no location. gamejoin's join-game-instance answers "can this account join server X" with a join script that
-// names the data centre and the server address. That is the same request the Play button makes, so Roxtra sends it ONLY on a click,
-// once per server per tab session, and never launches anything with the answer.
-export const JOIN_URL = "https://gamejoin.roblox.com/v1/join-game-instance";
+// names the data centre and the server address. That is the same request the Play button makes. Roxtra sends it for a server that is on
+// screen (a few at a time, capped per page, see AutoRegion), or on a click of Show region / Show regions, and never launches anything with
+// the answer. Every lookup goes to REGION_JOIN_URL: the tag makes the one network rule in regionRule.ts apply the Roblox app User-Agent to it.
+export { JOIN_URL, REGION_JOIN_URL };
 /** Exactly RoGold's probe body (chunk-210.js ~8190): the place and the server id, nothing else. */
 export const joinProbeBody = (placeId: number, serverId: string) => ({ placeId, gameId: serverId });
 /** RoGold: status 22 = queued (rf = no joinScript and status != 22), status 12 = private/reserved server you cannot join from here. */
 export const STATUS_QUEUE = 22, STATUS_PRIVATE = 12;
 export const REGION_BATCH_CAP = 10, REGION_BATCH_PAUSE_MS = 1500;
+/** Automatic lookups (servers scrolled into view): at most this many requests per page load, one every REGION_BATCH_PAUSE_MS. Clicks do not count. */
+export const REGION_AUTO_CAP = 12;
+/** After this many answers in a row without a location, automatic lookups stop for the page (Roblox is refusing; no point asking more). */
+export const REGION_AUTO_MISS_LIMIT = 3;
 export const REGION_KEY = "rx.servers.region";
 export const REGION_STORE_CAP = 300;
 
@@ -396,7 +402,7 @@ export function describeAnswer(a: RegionAnswer): RegionLine {
     return { kind: "region", text: view.label, flag: view.flag, queue: a.queue, view };
   }
   if (a.queue > 0) return { kind: "queue", text: `In Roblox's join queue: position ${a.queue}`, flag: "", queue: a.queue, view: null };
-  if (a.status === STATUS_PRIVATE) return { kind: "private", text: `Roblox would not share this server's location${a.message ? ` ("${a.message}")` : ""}. Checked 2026-12-16: Roblox currently refuses this lookup from a web browser for public servers too.`, flag: "", queue: 0, view: null };
+  if (a.status === STATUS_PRIVATE) return { kind: "private", text: `Roblox would not share this server's location${a.message ? ` ("${a.message}")` : ""}. Checked 2026-12-16: a plain browser request is refused for public servers too; Roxtra sends the Roblox app's User-Agent on this lookup, and Roblox may still refuse.`, flag: "", queue: 0, view: null };
   return { kind: "message", text: a.message ? `Roblox says: ${a.message}` : a.status != null ? `Roblox answered with status ${a.status} and no location.` : "Roblox sent no location for this server.", flag: "", queue: 0, view: null };
 }
 
@@ -417,6 +423,26 @@ export function pickRegionBatch(rows: readonly Pick<Srv, "id" | "playing" | "max
     out.push(r.id);
   }
   return out;
+}
+
+/**
+ * Budget for the automatic lookups of one page: a fixed number of real requests, and a stop after a run of answers that carry no location.
+ * Only the content script's queue asks it; cached answers never reach it (RegionBook answers those without a request).
+ */
+export class AutoRegion {
+  private sent = 0; private misses = 0;
+  constructor(private cap = REGION_AUTO_CAP, private missLimit = REGION_AUTO_MISS_LIMIT) {}
+  get left(): number { return this.stopped ? 0 : Math.max(0, this.cap - this.sent); }
+  get stopped(): boolean { return this.misses >= this.missLimit; }
+  /** true = one more request may go out now; counts it. */
+  take(): boolean { if (this.left <= 0) return false; this.sent++; return true; }
+  record(a: Pick<RegionAnswer, "hasScript">): void { this.misses = a.hasScript ? 0 : this.misses + 1; }
+}
+
+/** "Join closest": the open server with the lowest ping Roblox measured for this account (the best "nearest" signal there is: Roxtra does not know where you are). Ties: better health. null = no open server has a ping. */
+export function pickClosest(list: readonly Srv[]): Srv | null {
+  const c = list.filter((s) => joinable(s) && s.ping != null).sort((a, b) => (a.ping as number) - (b.ping as number) || better(a, b));
+  return c[0] ?? null;
 }
 
 export type RegionStore = { load(): Record<string, RegionAnswer>; save(all: Record<string, RegionAnswer>): void };

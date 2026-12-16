@@ -106,7 +106,8 @@ try {
 
   // ───────────── Part B: faked sign-in + mocked answers ─────────────
   // "servers.region" is OFF by default now (settings.ts), but Part B tests the region buttons: switch it on for this run.
-  await sw.evaluate(async () => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), "servers.region": true } }); });
+  await sw.evaluate(async () => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), "servers.region": true, "servers.regionAuto": false } }); });
+  // regionAuto is off for the click-only checks below; the last block of Part B turns it on and checks the lazy lookups and Join closest
   const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "content-type": "application/json" };
   const mk = (id, playing, fps = 60, ping = 60, max = 35) => ({ id, maxPlayers: max, playing, fps, ping, playerTokens: [], players: [] });
   const asc1 = Array.from({ length: 20 }, (_, i) => mk("a" + String(i).padStart(2, "0"), i + 1, 60, 40 + ((i * 17) % 120)));
@@ -168,7 +169,7 @@ try {
     const q = r.request(); const pre = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token", "access-control-allow-methods": "POST,OPTIONS", "access-control-expose-headers": "x-csrf-token,retry-after" };
     if (q.method() === "OPTIONS") return r.fulfill({ status: 204, headers: pre });
     if (!q.headers()["x-csrf-token"]) { gjHandshakes++; return r.fulfill({ status: 403, headers: { ...pre, "x-csrf-token": "tok-1", "content-type": "application/json" }, body: "{}" }); }
-    const body = JSON.parse(q.postData() ?? "{}"); gj.push({ body, hdr: q.headers() });
+    const body = JSON.parse(q.postData() ?? "{}"); gj.push({ body, hdr: q.headers(), url: q.url() });
     if (gjOnce429.delete(body.gameId)) return r.fulfill({ status: 429, headers: { ...pre, "retry-after": "3" }, body: "{}" });
     const base = gjAnswer[body.gameId] ?? { status: 2, joinScript: { DataCenterId: 5, MachineAddress: "128.116.5.9" }, queuePosition: 0 };
     r.fulfill({ status: 200, headers: { ...pre, "content-type": "application/json" }, body: JSON.stringify({ jobId: body.gameId, message: "", ...base }) });
@@ -323,7 +324,7 @@ try {
   await b.click("#rx-list .rx-row[data-id='a05'] .rx-rg-btn");
   await b.waitForSelector("#rx-list .rx-row[data-id='a05'] .rx-rg-val", { timeout: 8000 });
   const a05 = await b.textContent("#rx-list .rx-row[data-id='a05'] .rx-rg-val");
-  check("one click: exactly ONE processed request, body is {placeId, gameId}", gj.length === 1 && JSON.stringify(gj[0].body) === '{"placeId":920587237,"gameId":"a05"}' && gjHandshakes === 1, JSON.stringify(gj.map((g) => g.body)) + " hs=" + gjHandshakes);
+  check("one click: exactly ONE processed request, body is {placeId, gameId}, sent to the tagged URL (?rxdc=1) the network rule matches", gj.length === 1 && gj[0].url.endsWith("/v1/join-game-instance?rxdc=1") && JSON.stringify(gj[0].body) === '{"placeId":920587237,"gameId":"a05"}' && gjHandshakes === 1, JSON.stringify(gj.map((g) => g.body)) + " hs=" + gjHandshakes);
   check("answer: location icon named by the country code (was a flag emoji) + city + country from the bundled table", (await b.getAttribute("#rx-list .rx-row[data-id='a05'] .rx-rg-val [data-icon=location][role=img]", "aria-label")) === "US" && /Seattle, United States/.test(a05), a05);
   check("the same server's row in the friends box shows it too, and the button is gone", /Seattle/.test(await b.textContent("#rx-friends .rx-row[data-id='a05'] .rx-rg-val")) && (await b.locator(".rx-row[data-id='a05'] .rx-rg-btn").count()) === 0);
   await b.selectOption("#rx-sort", "health"); await b.selectOption("#rx-sort", "fewest"); await b.click("#rx-refresh");
@@ -449,6 +450,32 @@ try {
   check("account 888's recent/pin/hide data is untouched and nothing was stored unscoped", other888[0]?.[PLACE]?.[0]?.id === "a07" && other888[1]?.pinned?.[0] === "101" && other888[1]?.hidden?.[0] === "103" && unscoped.length === 0, JSON.stringify([other888, unscoped]));
   await b.waitForSelector("#rx-list .rx-row[data-id='a05']", { timeout: 15000 }).catch(() => {});
   check("reload of the page: answers come back from the tab's session storage, ZERO new gamejoin requests", gj.length === gjFinal && /Seattle/.test((await b.textContent("#rx-list .rx-row[data-id='a05'] .rx-rg-val").catch(() => "")) ?? "") && (await b.locator("#rx-list .rx-row[data-id='a05'] .rx-rg-btn").count()) === 0, `gj=${gj.length} final=${gjFinal}`);
+  // ── lazy lookups (servers.regionAuto) and Join closest ──
+  const seenBefore = gj.length, startsBeforeAuto = starts.length;
+  await sw.evaluate(async () => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), "servers.regionAuto": true } }); });
+  await b.reload({ waitUntil: "domcontentloaded" });
+  await b.addStyleTag({ content: "#navigation-container{display:none!important}" });
+  await b.click('a[href="#game-instances"]');
+  await b.waitForSelector("#rx-list .rx-row", { timeout: 20000 });
+  await b.waitForFunction((n) => document.querySelectorAll("#rx-list .rx-rg-val").length >= n, 4, { timeout: 25000 }).catch(() => {});
+  await b.waitForTimeout(2500);
+  const autoNew = gj.slice(seenBefore);
+  check("auto: on-screen servers were asked by themselves, at most 12 for the page", autoNew.length >= 3 && autoNew.length <= 12, `new=${autoNew.length}`);
+  check("auto: every lookup went to the tagged URL, none was for a full or an already answered server, none twice", autoNew.every((g) => g.url.endsWith("?rxdc=1")) && (() => { const all = gj.map((g) => g.body.gameId).filter((x) => x !== "b00"); return all.length === new Set(all).size; })(), gj.map((g) => g.body.gameId).join());
+  check("auto: nothing was launched", starts.length === startsBeforeAuto);
+  await b.waitForSelector("#rx-closest", { timeout: 5000 });
+  const best = await b.evaluate(() => {
+    const open = [...document.querySelectorAll("#rx-list .rx-row")].filter((r) => !r.querySelector("button[disabled].game-server-join-btn"));
+    const ping = (r) => Number((r.querySelector(".rx-ping")?.textContent ?? "").replace(/\D/g, "")) || Infinity;
+    return Math.min(...open.map(ping));
+  });
+  const startsBeforeJc = starts.length;
+  await b.click("#rx-closest");
+  await b.waitForTimeout(1500);
+  const jcUrl = starts[starts.length - 1] ?? "";
+  const jcId = decodeURIComponent((jcUrl.match(/gameInstanceId=([^&]+)/) ?? [])[1] ?? "");
+  const jcPing = jcId ? await b.evaluate((id) => Number((document.querySelector(`#rx-list .rx-row[data-id='${id}'] .rx-ping`)?.textContent ?? "").replace(/\D/g, "")) || null, jcId) : null;
+  check("Join closest opens exactly one start link, for the open server with the lowest ping", starts.length === startsBeforeJc + 1 && jcPing === best, `id=${jcId} ping=${jcPing} best=${best}`);
   check("no page errors (part B)", errsB.length === 0, errsB.join("|"));
 } catch (e) { console.log("FAIL exception:", e.message); results.push(false); }
 finally { await ctx.close(); }

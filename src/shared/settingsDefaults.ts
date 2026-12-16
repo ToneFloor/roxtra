@@ -26,6 +26,7 @@ export const DEFAULTS: Record<string, boolean | string | number> = {
  "servers.private": true,
  "servers.psRegen": false,
  "servers.region": false,
+ "servers.regionAuto": true,
  "playtime.track": false,
  "playtime.chip": true,
  "items.extras": true,
