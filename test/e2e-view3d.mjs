@@ -139,7 +139,7 @@ try {
   if (!ctx.serviceWorkers().length) await ctx.waitForEvent("serviceworker", { timeout: 10000 }).catch(() => {});
   await sleep(800);
   check("viewer bundle is built as a web-accessible ES module", fs.existsSync(path.join(EXT, "content/view3d.js")) && JSON.stringify(JSON.parse(fs.readFileSync(path.join(EXT, "manifest.json"), "utf8")).web_accessible_resources).includes("content/view3d.js"));
-  check("the content bundles do not contain the viewer (lazy)", ["item3d", "banned"].every((n) => !/WEBGL_lose_context|createShader/.test(fs.readFileSync(path.join(EXT, `content/${n}.js`), "utf8"))));
+  check("the content bundles do not contain the viewer (lazy)", ["page-item", "page-avatar", "banned"].every((n) => !/WEBGL_lose_context|createShader/.test(fs.readFileSync(path.join(EXT, `content/${n}.js`), "utf8")))); // item3d ships inside page-item.js (build.mjs page groups)
 
   // ═══ A. The shared viewer (item page overlay): framing, drag, zoom, touch, DPR, context loss ═══
   {
