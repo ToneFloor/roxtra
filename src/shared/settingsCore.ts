@@ -26,8 +26,8 @@ export function saveSettings(patch: Settings): Promise<void> {
 }
 
 // Once per key (background worker start): saves made before the fix above froze every default. Drop stored values that equal a
-// default we later made safer, so the new default applies. Other user choices stay. Add a key here when a risky default flips.
-const OLD_RISKY_DEFAULTS: Settings = { "friends.bulkUnfriend": true };
+// default we later turned off, so the new default applies. Other user choices stay. Add a key here when a default goes from on to off.
+const OLD_RISKY_DEFAULTS: Settings = { "friends.bulkUnfriend": true, "events.panel": true };
 const MIGRATED = "roxtra.settingsMigrated"; // the keys already handled; the first version stored 1 for bulkUnfriend
 export function migrateSettings(risky: Settings = OLD_RISKY_DEFAULTS): Promise<void> {
   return locked(async () => {

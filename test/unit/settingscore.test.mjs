@@ -20,10 +20,11 @@ assert.deepEqual(d[KEY], { "theme.amoled": true, "x.y": 1 }, "later saves add to
 assert.equal((await m.loadSettings())["friends.bulkUnfriend"], false, "an untouched key follows the current default");
 
 // migration: old frozen default dropped, other choices and untouched keys survive, runs once
-d[KEY] = { "friends.bulkUnfriend": true, "theme.amoled": true };
+d[KEY] = { "friends.bulkUnfriend": true, "events.panel": true, "theme.amoled": true };
 await m.migrateSettings();
 assert.deepEqual(d[KEY], { "theme.amoled": true });
 assert.equal((await m.loadSettings())["friends.bulkUnfriend"], false);
+assert.equal((await m.loadSettings())["events.panel"], false, "the frozen Event reminders default is dropped too");
 await m.saveSettings({ "friends.bulkUnfriend": true }); // a deliberate choice after the migration stays
 await m.migrateSettings();
 assert.equal(d[KEY]["friends.bulkUnfriend"], true, "migration runs only once");
