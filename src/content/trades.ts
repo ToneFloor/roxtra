@@ -13,7 +13,7 @@ import { icon, emptyArt } from "../shared/icons";
 import { viewerId } from "../shared/session";
 import { ensureMigrated, readMine, writeMine } from "../shared/userData";
 import { G_TRADERULES } from "../shared/userStores";
-import { ApiError, blockUser, checkBlocked, declineTrade, getAuthedUserId, getCatalogDetails, getResaleData, getTrade, getTrades, rbx, thumb, type TradeRow } from "../shared/api";
+import { ApiError, blockUser, checkBlocked, declineTrade, getCatalogDetails, getResaleData, getTrade, getTrades, rbx, thumb, type TradeRow } from "../shared/api";
 import { emptyFilter, isFiltering, recentItems, rowMatches, sidesOf, summarize, tally, type FilterSpec, type PriceOpts, type Summary, type TradeAsset, type TradeDetail, type Verdict } from "../shared/trade";
 import { ROLIMONS_SITE, creditParts, demandLabel, itemWorth, parseBasis, rolimonsItemLink, trendLabel, type Basis, type RolimonsItem } from "../shared/rolimons";
 import { getRolimons } from "../shared/rolimonsClient";
@@ -535,7 +535,7 @@ async function openPanel(panel: HTMLElement, band: number, rulesOn: boolean, liv
     tab.foot.replaceChildren(h("div", { class: "rx-msg" }, tab.started ? "Loading more…" : `Loading ${tab.type.toLowerCase()} trades…`));
     try {
       const first = !tab.started;
-      if (first && myId === null) { myId = await getAuthedUserId().catch(() => null); ROL.myId = myId; }
+      if (first && myId === null) { myId = await viewerId(); ROL.myId = myId; }
       const page = await getTrades(tab.type, tab.cursor ?? "");
       tab.started = true; tab.cursor = page.nextPageCursor || null;
       const stored: Record<string, CompletedDate> = tab.type === "Completed" && CFG.completedDate ? await loadDates() : {};

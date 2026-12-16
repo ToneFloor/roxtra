@@ -1,5 +1,5 @@
 // Session facts about the viewer, answered once per tab for every content bundle (memoised in shared.ts).
-import { getAuthedUserId, rbx } from "./api";
+import { ApiError, getAuthedUserId, rbx } from "./api";
 import { parsePlusFlag } from "./plus";
 import { shared } from "./shared";
 
@@ -35,6 +35,13 @@ export function viewerId(o: { trustNoUser?: boolean } = {}): Promise<number | nu
     try { return posId(await getAuthedUserId()); }
     catch { try { sessionStorage.setItem(NO_USER, "1"); } catch { /* storage blocked */ } return null; }
   });
+}
+
+/** `viewerId()` for code that cannot go on without an account: a number, or an ApiError 401 (what `users/authenticated` itself answers when logged out). */
+export async function requireViewerId(): Promise<number> {
+  const id = await viewerId();
+  if (id == null) throw new ApiError(401, "401 not signed in");
+  return id;
 }
 
 /** Who Roblox says is signed in RIGHT NOW (never the memoised or cached answer; the account may have been switched since this tab loaded).

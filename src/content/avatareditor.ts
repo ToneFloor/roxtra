@@ -11,7 +11,8 @@
 import { loadSettings } from "../shared/settingsCore";
 import { h, injectStyle, closeAnimated } from "../shared/dom";
 import { icon } from "../shared/icons";
-import { getAuthedUserId, getCatalogDetails, getResaleData, rbx, thumb, type CatalogItem } from "../shared/api";
+import { requireViewerId } from "../shared/session";
+import { getCatalogDetails, getResaleData, rbx, thumb, type CatalogItem } from "../shared/api";
 import { errMsg, runSteps } from "../shared/avatarwear";
 import { readGameOutfits, readRotator, updateRotator, watchRotator, writeGameOutfits } from "../shared/avatarstore";
 import { AVATAR_CSS, groupAssets, itemTile } from "../shared/avatarView";
@@ -483,7 +484,7 @@ function outfitsPane(): { el: HTMLElement; render: () => void; reload: () => voi
     if (busy) return; busy = true; started = true;
     const my = nonce;
     try {
-      const uid = st.uid || (st.uid = await getAuthedUserId());
+      const uid = st.uid || (st.uid = await requireViewerId());
       const r = await rbx<{ data?: { id: number; name: string }[]; paginationToken?: string }>(outfitsUrl(uid, token), { ttl: 0, retry429: false });
       if (my !== nonce) return;
       for (const o of r.data ?? []) if (Number.isSafeInteger(o.id) && !rows.some((x) => x.id === o.id)) rows.push({ id: o.id, name: String(o.name ?? `Outfit ${o.id}`), open: false, busy: false, el: h("div") });
@@ -921,7 +922,7 @@ async function loadOwnOutfits(): Promise<void> {
   if (own.busy) return;
   own.busy = true; own.started = true;
   try {
-    const uid = st.uid || (st.uid = await getAuthedUserId());
+    const uid = st.uid || (st.uid = await requireViewerId());
     const r = await rbx<{ data?: { id: number; name: string }[]; paginationToken?: string }>(outfitsUrl(uid, own.token), { ttl: 0, retry429: false });
     for (const o of r.data ?? []) if (Number.isSafeInteger(o.id) && !own.rows.some((x) => x.id === o.id)) own.rows.push({ id: o.id, name: String(o.name ?? `Outfit ${o.id}`) });
     own.token = r.paginationToken || null; own.error = "";
@@ -1045,7 +1046,7 @@ function rotatorPane(): { el: HTMLElement; render: () => void; destroy: () => vo
       yes.onclick = async () => {
         yes.setAttribute("disabled", "");
         try {
-          const uid = st.uid || (st.uid = await getAuthedUserId());
+          const uid = st.uid || (st.uid = await requireViewerId());
           adopt(await updateRotator({ enabled: true, userId: uid, outfitIds: picked, intervalMinutes: interval, lastRotatedAt: Date.now(), lastOutfitId: null, lastOutfitName: null, lastResult: null, claim: null }));
           confirming = false; note = "";
         } catch (e) { note = `Could not start: ${errMsg(e)}`; yes.removeAttribute("disabled"); }

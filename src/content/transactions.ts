@@ -6,8 +6,9 @@ import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, closeAnimated } from "../shared/dom";
 import { icon } from "../shared/icons";
 import { pendingSection } from "./unpendingUi";
+import { requireViewerId } from "../shared/session";
 import {
-  ApiError, getAuthedUserId, getMyPrivateServers, getTransactions, getTransactionTotals,
+  ApiError, getMyPrivateServers, getTransactions, getTransactionTotals,
   type PrivateServerSub, type TxTimeFrame,
 } from "../shared/api";
 import {
@@ -158,7 +159,7 @@ function open(root: HTMLElement, pill: HTMLElement, s: Settings) {
     if (loading) return;
     const my = gen; loading = true; status = ""; render();
     try {
-      uid ??= await getAuthedUserId();
+      uid ??= await requireViewerId();
       const r = await getTransactions(uid, type, cursor ?? "");
       if (my !== gen) return;
       raw = raw.concat(r.data ?? []); rows = normaliseAll(raw); cursor = r.nextPageCursor || null; pages++;
@@ -173,7 +174,7 @@ function open(root: HTMLElement, pill: HTMLElement, s: Settings) {
   async function loadTotals() {
     totalsBody.className = "rx-msg"; totalsBody.textContent = "Loading…";
     try {
-      uid ??= await getAuthedUserId();
+      uid ??= await requireViewerId();
       const t = await getTransactionTotals(uid, tf);
       const ents = Object.entries(t).filter(([, v]) => typeof v === "number" && v !== 0) as [string, number][];
       totalsBody.className = "";
@@ -185,7 +186,7 @@ function open(root: HTMLElement, pill: HTMLElement, s: Settings) {
   const psDet = h("details", { ontoggle: async () => {
     if (!psDet.open || psLoaded) return; psLoaded = true; psBody.textContent = "Loading…";
     try {
-      uid ??= await getAuthedUserId();
+      uid ??= await requireViewerId();
       const res = await Promise.allSettled([getMyPrivateServers(0), getMyPrivateServers(1)]);
       if (res.every((r) => r.status === "rejected")) throw (res[0] as PromiseRejectedResult).reason;
       const byId = new Map<number, PrivateServerSub>();
@@ -205,7 +206,7 @@ function open(root: HTMLElement, pill: HTMLElement, s: Settings) {
     h("div", { class: "rx-bar" }, typeSel, from, to, search, grainSel),
     tiles, chartBox, itemsBox,
     h("div", { class: "rx-bar", style: { marginTop: "10px" } }, more, csvBtn, info),
-    listBox, totalsDet, psDet, pendingSection(async () => (uid ??= await getAuthedUserId())));
+    listBox, totalsDet, psDet, pendingSection(async () => (uid ??= await requireViewerId())));
   root.append(panel);
   render();
   fetchPage();

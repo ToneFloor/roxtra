@@ -7,7 +7,8 @@
 import { loadSettings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor, closeAnimated } from "../shared/dom";
 import { icon, emptyArt } from "../shared/icons";
-import { ApiError, getAuthedUserId, getCatalogDetails, rbx, thumb } from "../shared/api";
+import { ApiError, getCatalogDetails, rbx, thumb } from "../shared/api";
+import { viewerId } from "../shared/session";
 import {
   DEFAULT_CATEGORY, canUnfavorite, canViewUrl, categoriesFor, filterRows, itemLink, mergeDetails, normaliseFavorites,
   normaliseInventory, parseArchive, parsePath, requestUrl, serverOrder, sortRows, toCsv, toggleArchive, totals, unfavoriteUrl,
@@ -254,7 +255,7 @@ function openPanel(env: Env) {
   (async () => {
     const my = gen;
     if (showArch) archived = new Set(await loadArchive(uid).catch(() => []));
-    if (env.unfavOn && mode === "favorites") myId = await getAuthedUserId().catch(() => null);
+    if (env.unfavOn && mode === "favorites") myId = await viewerId();
     if (my !== gen) return;
     if (mode === "inventory") {
       // can-view-inventory is limited to about 1 call a minute: if Roblox refuses, the page request below still answers 403 for a private inventory.
