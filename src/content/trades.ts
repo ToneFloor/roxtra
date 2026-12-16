@@ -466,15 +466,16 @@ async function openPanel(panel: HTMLElement, band: number, rulesOn: boolean, liv
     go.addEventListener("click", async () => {
       go.disabled = true; no.disabled = true;
       let ok = 0, bad = 0, rateHits = 0, left = 0;
+      const open = () => panel.isConnected && !panel.classList.contains("rx-closing"); // Close fades 180 ms before removal
       for (const [i, dec] of batch.entries()) {
-        if (!panel.isConnected) break; // closed: the rest is left untouched
+        if (!open()) break; // closed or closing: the rest is left untouched
         const id = dec.tradeId;
         let err = "", limited = false;
         for (let attempt = 0; ; attempt++) {
           try { await declineTrade(id); err = ""; break; }
           catch (e) {
             limited = e instanceof ApiError && e.status === 429;
-            if (limited && attempt < DECLINE_MAX_RETRIES) { rateHits++; await sleep(backoffMs(rateHits, (e as ApiError).retryAfter)); if (panel.isConnected) continue; }
+            if (limited && attempt < DECLINE_MAX_RETRIES) { rateHits++; await sleep(backoffMs(rateHits, (e as ApiError).retryAfter)); if (open()) continue; }
             err = e instanceof ApiError ? (limited ? "Roblox is rate limiting this request" : `Roblox answered ${e.status}`) : "The request failed";
             break;
           }

@@ -469,6 +469,18 @@ try {
   check("G/F: no decline request in dry-run phase G, nothing but mocks left the sandbox", declineAttempts.length === 0 && leaks.length === 0, leaks.join(" "));
   inIds = [1, 2, 3]; outIds = [5]; await setSettings({ "trades.rolimons": false });
 
+  // ── Phase H: Close during the pause between declines stops the batch, even while the panel is still fading out ──
+  await setRules({ ...rulesBase, minGainPct: 0, blockedUserIds: [23] });
+  declines.length = 0; declineAttempts.length = 0;
+  await open(); await page.click("#rx-trades .rx-pill"); await settled(3);
+  await page.click('#rx-trades [data-act="decline-flagged"]');
+  await page.click('#rx-trades [data-act="confirm-decline"]');
+  for (const end = Date.now() + 5000; declines.length === 0 && Date.now() < end;) await new Promise((r) => setTimeout(r, 5));
+  // 150 ms + click: inside the 300 ms pace, but the 180 ms fade keeps the panel connected past it
+  await new Promise((r) => setTimeout(r, 150)); await page.click("#rx-trades .rx-x");
+  await new Promise((r) => setTimeout(r, 1200));
+  check("H: Close after the first decline: exactly 1 decline POSTed, the rest untouched", declineAttempts.length === 1 && declines.length === 1, `${declineAttempts}`);
+
   // ── Phase D: every trade extra switched off -> the panel is as it was before ─────────
   await setSettings({ "trades.rules": false, "trades.live": false, "trades.filter": false, "trades.risk": false, "trades.pills": false, "trades.completedDate": false, "trades.recentItems": false });
   const resaleBefore = resaleCalls.length, thumbsBefore = thumbCalls; msgCalls = 0;
