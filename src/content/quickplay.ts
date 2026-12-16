@@ -36,14 +36,17 @@ function launch(url: string) {
   a.remove();
 }
 
-/** Sit exactly over the card's stats row (likes, players); under the title when there is none. */
+/** Sit over the card's stats row (likes, players), never higher than the bottom of the title link. */
 function place(card: HTMLElement, btn: HTMLElement) {
   const stats = card.querySelector('[data-testid="tile-footer-left"]')?.parentElement ?? card.querySelector(".game-card-info");
-  const c = card.getBoundingClientRect(), r = stats?.getBoundingClientRect();
-  const h = r && r.height >= 20 ? r.height : 28;
-  btn.style.height = h + "px";
-  btn.style.top = (r && r.height ? Math.max(0, r.top - c.top + (r.height - h) / 2) : Math.max(0, c.height - h)) + "px";
+  const c = card.getBoundingClientRect(), l = link(card)?.getBoundingClientRect();
+  const floor = l ? Math.max(0, l.bottom - c.top) : 0;
+  const top = Math.max(floor, stats ? stats.getBoundingClientRect().top - c.top : c.height - 28);
+  btn.style.top = top + "px";
+  btn.style.height = Math.min(30, Math.max(22, c.height - top)) + "px";
 }
+
+let cur: HTMLElement | null = null; // the one button on the page
 
 function show(e: Event) {
   const card = (e.target as Element | null)?.closest?.(UNIT) as HTMLElement | null;
@@ -52,13 +55,14 @@ function show(e: Event) {
   const m = placeOf(link(card));
   const uni = universeOf(card);
   if (!m && !uni) return;
+  if (cur && cur.parentElement !== card) { cur.parentElement?.removeAttribute("data-rx-qp"); cur.remove(); cur = null; } // one button on the page at a time
   let btn = card.querySelector<HTMLButtonElement>(`:scope>.${BTN}`);
   if (!btn) {
     btn = document.createElement("button");
     btn.type = "button"; btn.className = BTN; btn.textContent = "Play";
     btn.title = "Start in any server"; btn.setAttribute("aria-label", "Play");
     card.setAttribute("data-rx-qp", "");
-    card.append(btn);
+    card.append(btn); cur = btn;
     if (!m) rbx<{ data?: { rootPlaceId?: number }[] }>(`https://games.roblox.com/v1/games?universeIds=${uni}`, { ttl: 600_000, retry429: false })
       .then((j) => { const p = j.data?.[0]?.rootPlaceId; if (p && btn) btn.dataset.place = String(p); }).catch(() => {});
   }
@@ -79,7 +83,7 @@ document.addEventListener("click", (e) => {
 const apply = (s: Record<string, unknown>) => {
   on = !!s["discover.quickPlay"];
   if (on) injectStyle("roxtra-quickplay", CSS);
-  else document.querySelectorAll(`.${BTN}`).forEach((b) => b.remove()); // turned off while the page is open
+  else document.querySelectorAll(`.${BTN}`).forEach((b) => b.remove()), cur = null; // turned off while the page is open
 };
 void loadSettings().then(apply);
 watchSettings(apply);
