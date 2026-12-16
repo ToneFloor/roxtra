@@ -70,3 +70,10 @@ Bugs found live:
 - Item page, logged in: `#asset-resale-data-container` also holds Owned Items + the full reseller list, so #rx-market/#rx-more land BELOW all resellers. Mount after the price-chart block instead.
 - Item page: ROXTRA's own "3D" pill duplicates Roblox's native "3D" and "Try On" buttons on the thumbnail; hide ours when the native buttons exist.
 - Manifest description still says "Free, fast Roblox website upgrades..." (should match the private wording).
+
+## /users/friends (Friends tab), 2026-12-16, logged in
+URL becomes `/users/friends#!/friends`. Headings "My Friends", "Friends (3)". Tabs: Friends, Following, Followers, Requests. Search input placeholder "Search Friends".
+Grid: `div.friends-content.section > ul.hlist.avatar-cards > li.list-item.avatar-card` and **the li's `id` attribute IS the user id** (numeric).
+Normal card: `li#<id>.list-item.avatar-card > div.avatar-card-container > div.avatar-card-content > [ div.avatar.avatar-card-fullbody[data-testid=avatar-card-container] > a.avatar-card-link[href="/users/<id>/profile"] > span.thumbnail-2d-container.avatar-card-image > img ; div.avatar-status ] + div.avatar-card-caption > span > [ div.avatar-name-container > a.text-overflow.avatar-name[href=/users/<id>/profile] (display name) ; div.avatar-card-label ("@username") ; div.avatar-card-label (presence, e.g. "Offline") ]`.
+BANNED ("Account Deleted") card differs: `div.avatar-card-container.disabled`; NO anchors at all (name is `div.text-overflow.avatar-name` reading "Account Deleted", first label "@Account Deleted", second "Inactive"); image `span.thumbnail-2d-container.icon-blocked.avatar-card-image > img[src^="https://tr.rbxcdn.com/180DAY-87249609dae614261c1058785f217b7"]`; caption has class `has-menu` and there is a `div.avatar-card-menu > button.btn-generic-more-sm > span.icon-more` (Roblox's own menu).
+=> On this page the user id comes from `li[id]`, not from a link. ROXTRA's reveal did NOT apply here as of commit 5d67960 (it looked for links).

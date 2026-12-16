@@ -5,7 +5,7 @@ import { newCatId } from "./usertagsApi";
 
 export const TAG_CSS = `
 .rx-utags{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:4px}
-.rx-utag{display:inline-flex;align-items:center;gap:3px;font:700 12px/1 var(--rx-font);padding:4px 9px;border-radius:99px;color:#fff!important;white-space:nowrap;cursor:default;letter-spacing:.01em;text-decoration:none}
+.rx-utag{--tg:#888;display:inline-flex;align-items:center;gap:3px;font:600 12px/1 var(--rx-font);padding:0 9px;border-radius:99px;background:color-mix(in srgb,var(--tg) 16%,transparent);color:color-mix(in srgb,var(--tg) 62%,var(--rx-text-strong,#fff))!important;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--tg) 40%,transparent);white-space:nowrap;cursor:default;text-decoration:none}
 .rx-utag.rx-utag-btn{cursor:pointer;background:transparent!important;color:var(--rx-text)!important;border:1px dashed var(--rx-line)}
 .rx-utag-menu{position:absolute;z-index:10000;min-width:200px;max-width:260px;padding:8px;border-radius:var(--rx-r2);background:var(--rx-surface-1);color:var(--rx-text);box-shadow:var(--rx-shadow-2);font:13px var(--rx-font)}
 .rx-utag-menu label{display:flex;align-items:center;gap:6px;padding:3px 0;cursor:pointer}
@@ -18,7 +18,7 @@ export const TAG_CSS = `
 `;
 
 export function chip(t: Pick<Tag, "key" | "label" | "color" | "tooltip">): HTMLElement {
-  return h("span", { class: "rx-utag", "data-tag": t.key, title: t.tooltip, style: { background: t.color } }, t.label);
+  return h("span", { class: "rx-utag", "data-tag": t.key, title: t.tooltip, style: `--tg:${/^#[0-9a-f]{3,8}$/i.test(t.color) ? t.color : "#888888"}` }, t.label);
 }
 
 /** A little popover: tick the categories this user belongs to, or make a new one. `onChange` gets the new state (the caller saves it). */

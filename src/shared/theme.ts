@@ -57,6 +57,11 @@ body.dark-theme{--rx-on-pos:#121215;--rx-on-neg:#121215;--rx-on-warn:#121215;--r
 .rx-co{display:grid;grid-template-rows:1fr;transition:grid-template-rows var(--rx-dur-3) var(--rx-ease),visibility 0s}
 .rx-co>.rx-co-in{min-height:0;overflow:hidden}
 .rx-co[hidden],.rx-co.rx-shut,.rx-min>.rx-co{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows var(--rx-dur-2) var(--rx-ease-out),visibility 0s linear var(--rx-dur-2)}
+/* Tags, chips and pills: one geometry everywhere. Sentence case, normal weight, no letter-spacing (the shouty
+   uppercase style read as machine-made). line-height 1 + flex centring puts the letters exactly mid-tag: Builder Sans
+   has the same space above its capitals as below its baseline (measured live 2026-12-16: 5px/5px in an 18px tag, was
+   2px/3.5px). Colours stay per tag. */
+:is(.rx-chip,.rx-pill,.rx-gx-chip,.rx-gx-pill,.rx-rv-chip,.rx-gs-chip,.rx-ev-chip,.rx-utag,.rx-playtime-chip,.rx-costchip,.rx-chip-new,.rx-banned-tag,.rx-tg,.rx-tag){display:inline-flex!important;align-items:center!important;justify-content:center;gap:4px;box-sizing:border-box;min-height:calc(1em + 8px);padding-top:0!important;padding-bottom:0!important;line-height:1!important;letter-spacing:0!important;text-transform:none!important;font-weight:600!important;vertical-align:middle;white-space:nowrap}
 /* <details> in ROXTRA panels: the content box slides open and shut where ::details-content is supported (otherwise it just toggles) */
 [id^="rx-"] details{interpolate-size:allow-keywords}
 [id^="rx-"] details::details-content{height:0;overflow:hidden;transition:height var(--rx-dur-3) var(--rx-ease),content-visibility var(--rx-dur-3) allow-discrete}

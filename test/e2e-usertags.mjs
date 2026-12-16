@@ -45,8 +45,16 @@ try {
   check("Guru has no Video Star chip", !guru.includes("star"), guru.join());
   check("Guru (not verified per Roblox) has no Verified chip", !guru.includes("verified"), guru.join());
   check("Guru has the veteran chip (account made 2007)", guru.includes("veteran"), guru.join());
-  const col = await page.$eval('#rx-tags [data-tag="staff"]', (e) => getComputedStyle(e).color);
-  check("chip text is white (Roblox's own CSS must not override it)", col === "rgb(255, 255, 255)", col);
+  // Tags are soft-tinted (tag colour mixed into the text, translucent fill): check ROXTRA's colour is the one applied
+  // (Roblox's own CSS must not override it) and that the text stays readable on the real page background.
+  const tagInfo = await page.$eval('#rx-tags [data-tag="staff"]', (e) => {
+    const page = getComputedStyle(document.body).backgroundColor;
+    const px = (c) => { const g = document.createElement("canvas").getContext("2d"); g.fillStyle = page; g.fillRect(0, 0, 1, 1); g.fillStyle = c; g.fillRect(0, 0, 1, 1); return [...g.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+    const lum = (v) => { const l = v.map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2]; };
+    const cs = getComputedStyle(e), a = lum(px(cs.color)), b = lum(px(cs.backgroundColor));
+    return { varSet: /^--tg:#[0-9a-f]{3,8}$/i.test(e.getAttribute("style") ?? ""), mixed: /color-mix|srgb/.test(cs.color) || !/^rgb\(255, 255, 255\)$/.test(cs.color), contrast: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) };
+  });
+  check("chip colour is ROXTRA's (tag colour variable applied, not overridden by Roblox CSS) and readable (>= 4.5:1)", tagInfo.varSet && tagInfo.mixed && tagInfo.contrast >= 4.5, JSON.stringify(tagInfo));
   const staffTip = await page.getAttribute('#rx-tags [data-tag="staff"]', "title");
   check("staff tooltip names the role and does not claim employment", /Team Member/.test(staffTip ?? "") && /not proof/i.test(staffTip ?? ""), staffTip);
   const mountOk = await page.evaluate(() => { const r = document.querySelector("#rx-tags"); const u = document.querySelector(".user-profile-header .stylistic-alts-username"); return !!r && r.previousElementSibling === u?.parentElement && !!r.closest(".user-profile-header-info"); });

@@ -24,7 +24,7 @@ const ORIG_SRCSET = "data-rx-rv-srcset";
 
 export const REVEAL_CSS = `
 .rx-rv-meta{margin-top:2px;max-width:100%;text-align:inherit;line-height:1.25;font-size:11px;color:var(--rx-text)}
-.rx-rv-chip{display:inline-block;font-size:10px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;padding:1px 7px;border-radius:999px;background:var(--rx-neg);color:var(--rx-on-neg)}
+.rx-rv-chip{font-size:11px;padding:0 8px;border-radius:999px;background:var(--rx-neg-soft);color:var(--rx-neg);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--rx-neg) 35%,transparent)}
 .rx-rv-user{opacity:.8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:92px;margin:1px auto 0}
 img.rx-rv-img{object-fit:cover;object-view-box:inset(11.9% 28.3% 44.6% 28.3%)}`;
 
