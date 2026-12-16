@@ -126,11 +126,19 @@ try {
   await t2.hover();
   await t2.locator(".rx-dc-addbtn").click();
   await a.waitForSelector(".rx-dc-pop[data-rx-add]");
+  check("the popup lists the built-in Bookmarks playlist, unticked, above the New playlist row", (await a.locator('.rx-dc-pop[data-rx-add] input[data-list="bookmarks"]').count()) === 1 && !(await a.locator('.rx-dc-pop[data-rx-add] input[data-list="bookmarks"]').isChecked()));
+  await a.click(".rx-dc-pop[data-rx-add] [data-rx-new]"); // the text box only appears after this click
+  await a.waitForSelector(".rx-dc-pop[data-rx-add] input[type=text]");
   await a.fill(".rx-dc-pop[data-rx-add] input[type=text]", "SDUI list"); await a.press(".rx-dc-pop[data-rx-add] input[type=text]", "Enter");
   await a.waitForSelector(".rx-dc-pop[data-rx-add] input[type=checkbox]:checked");
   const pl = await get("roxtra.playlists");
   check("add-to-playlist stores universe, placeId (as root place) and name from the tile", pl?.lists?.[0]?.items?.[0]?.universeId === 1002 && pl.lists[0].items[0].rootPlaceId === 222 && pl.lists[0].items[0].name === "Beta", JSON.stringify(pl?.lists?.[0]?.items?.[0]));
   await a.screenshot({ path: path.join(OUT, "sdui-addpop.png") });
+  await a.check('.rx-dc-pop[data-rx-add] input[data-list="bookmarks"]'); // the built-in list: made on first use, the tile goes in it
+  await a.waitForFunction(() => document.querySelector('.rx-dc-pop[data-rx-add] input[data-list="bookmarks"]')?.checked);
+  const pl2 = await get("roxtra.playlists");
+  const bm = pl2?.lists?.find((l) => l.id === "bookmarks");
+  check("ticking Bookmarks stores the tile in the built-in list; the other list is unchanged", bm?.items?.length === 1 && bm.items[0].universeId === 1002 && pl2.lists.find((l) => l.name === "SDUI list")?.items?.length === 1, JSON.stringify(pl2?.lists?.map((l) => [l.id, l.items.length])));
   await a.keyboard.press("Escape");
   await del("roxtra.playlists"); await del("roxtra.hiddenGames");
   const strayKeys = await sw.evaluate(async () => { const g = await chrome.storage.local.get(null); return { hid77: g["roxtra.hiddenGames@77"]?.items?.[1002]?.name, pl77: g["roxtra.playlists@77"]?.lists?.[0]?.name, unscoped: ["roxtra.hiddenGames", "roxtra.playlists", "roxtra.gameBookmarks"].filter((k) => k in g) }; });
