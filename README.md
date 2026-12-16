@@ -39,7 +39,7 @@ Optional: click the puzzle-piece icon in the toolbar and pin ROXTRA.
 The full list with status is in **[FEATURES.md](FEATURES.md)**. Highlights:
 
 - **Friends**: banned friends show their real name and avatar. Pin friends, mark best friends, add titles, make categories and use filters. Get online and in-game notifications.
-- **Profiles**: tags (Verified, Staff, Video Star, Veteran, Banned, your own), avatar inspector with prices, outfits, private notes, join queue.
+- **Profiles**: tags (Verified, Staff, Video Star, Veteran, Banned, your own), what someone wears with prices, their outfits in Inventory, private notes, join queue.
 - **Games**: server browser with friends marked, subplaces, events, badge tools, store tab with your total spent, private-server tools.
 - **Avatar**: wear multiple accessories, exact body scales and colours, live 3D preview, outfit rotator, outfit per game.
 - **Items and trades**: market insights, Rolimons values, fair-trade band, risk score, trade filters and notifications.

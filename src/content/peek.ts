@@ -96,7 +96,7 @@ function outfitsRow(uid: number, onGrow: () => void): HTMLElement {
           return h("a", { class: "rx-tile", href: `https://www.roblox.com/users/${uid}/profile#rx-outfit-${o.id}`, title: o.name },
             h("div", { class: "rx-imgwrap" }, img), h("div", { class: "rx-name" }, o.name));
         })),
-        p.data.length > 6 || p.nextToken ? h("div", { class: "rx-foot" }, h("a", { href: `https://www.roblox.com/users/${uid}/profile#rx-inspector` }, "All outfits ", icon("arrow-right", 12))) : "");
+        p.data.length > 6 || p.nextToken ? h("div", { class: "rx-foot" }, h("a", { href: `https://www.roblox.com/users/${uid}/profile#rx-outfits` }, "All outfits ", icon("arrow-right", 12))) : "");
     } catch (e) {
       row.replaceChildren(h("span", { style: { opacity: ".7" } }, rateLimitWait(e) ? "Roblox is rate-limiting outfit lookups, try again in a minute." : "Couldn't load outfits."));
     }
@@ -136,7 +136,7 @@ async function show(anchor: Element, uid: number) {
         : h("div", { class: "rx-msg" }, "Only the default look: no accessories or clothing."),
       h("div", { class: "rx-foot" },
         `${avatar.assets.length} items total · `,
-        h("a", { href: `https://www.roblox.com/users/${uid}/profile#rx-inspector` }, "Full inspector ", icon("arrow-right", 12))),
+        h("a", { href: `https://www.roblox.com/users/${uid}/profile` }, "View profile ", icon("arrow-right", 12))),
       showOutfitsRow ? outfitsRow(uid, () => place(anchor)) : "",
     );
     place(anchor);

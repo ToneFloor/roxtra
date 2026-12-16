@@ -4,7 +4,7 @@
 //   /catalog/N, /bundles/N   Updated date + sales rows; File row with      item.updatedSales, item.assetTools, item.versions
 //                            Download / Content / Explorer / Versions
 //   /games/N                 compact badge stats                          games.compactBadges
-//   /users/N/profile         inventory section                            profile.inventory
+//   /users/N/profile         inventory section + public outfits          profile.inventory
 //   /home                    player counts on game tiles that lack one    home.playerCounts
 // Efficiency: one settings read; the shared waitFor; observers only on the list a feature decorates (never the page);
 // requests only for cards on screen (IntersectionObserver), batched, cached for the tab; the Explorer window and the
@@ -14,6 +14,8 @@ import { h, injectStyle, waitFor } from "../shared/dom";
 import { icon } from "../shared/icons";
 import { sectionHead } from "../shared/sectionHead";
 import { ApiError, rbx, thumb } from "../shared/api";
+import { AVATAR_CSS, CATS_CSS } from "../shared/avatarView";
+import { buildOutfitsPanel, OUTFIT_CSS } from "../shared/outfitView";
 import { viewerId } from "../shared/session";
 import { assetFileMessage, fetchAssetBytes, isXmlModel, saveBytes } from "../shared/assetfile";
 import {
@@ -22,7 +24,7 @@ import {
 } from "../shared/btrextras";
 
 const CSS = `
-:is(.rx-bx-btn,.rx-bx-vers,.rx-pi-foot,.rx-pc)[hidden]{display:none!important}
+:is(.rx-bx-btn,.rx-bx-vers,.rx-pi-foot,.rx-pi-grid,.rx-outfits,.rx-pc)[hidden]{display:none!important}
 .rx-own-host{position:relative}
 .rx-own{position:absolute;top:6px;right:6px;z-index:2;display:inline-flex;align-items:center;gap:3px;height:20px;padding:0 7px;border-radius:var(--rx-pill);background:var(--rx-surface-0);color:var(--rx-pos);border:1px solid color-mix(in srgb,var(--rx-pos) 40%,transparent);box-shadow:var(--rx-shadow-1);font:600 12px/1 var(--rx-font);pointer-events:none;animation:rx-fade-in var(--rx-dur-2) var(--rx-ease) both}
 .rx-bx-files{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
@@ -33,10 +35,14 @@ const CSS = `
 .rx-bx-ver{display:flex;align-items:center;gap:8px;padding:4px 8px;border-radius:var(--rx-r1);background:var(--rx-surface-2);font-size:13px}
 .rx-bx-ver span{flex:1;color:var(--rx-text-muted)}.rx-bx-ver b{color:var(--rx-text-strong);min-width:42px}
 #rx-pinv{margin-top:24px}
-#rx-pinv .rx-pi-cats{display:flex;flex-wrap:wrap;gap:6px}
-#rx-pinv .rx-pi-cats button{height:30px;padding:0 12px;border-radius:var(--rx-pill);border:1px solid var(--rx-line);background:var(--rx-surface-1);color:var(--rx-text);font:600 13px/1 var(--rx-font);cursor:pointer}
-#rx-pinv .rx-pi-cats button:hover{border-color:var(--rx-line-strong)}
-#rx-pinv .rx-pi-cats button[aria-pressed="true"]{background:var(--rx-primary);color:var(--rx-on-primary);border-color:transparent}
+#rx-pinv .rx-sec-head{cursor:pointer;margin-bottom:0}
+#rx-pinv .rx-cats{margin:var(--rx-s3) 0}
+/* heading like the profile's other ones ("Favorites >"): no mark, arrow next to the title */
+#rx-pinv .rx-sec-mark,#rx-pinv.rx-min .rx-pi-tg~.rx-sec-icon{display:none!important}
+#rx-pinv .rx-sec-head{gap:0}
+#rx-pinv .rx-sec-sp,#rx-pinv .rx-pi-tg~.rx-sec-icon{order:1}
+#rx-pinv .rx-pi-tg svg{transition:transform var(--rx-dur-2) var(--rx-ease)}
+#rx-pinv.rx-min .rx-pi-tg svg{transform:rotate(-90deg)}
 #rx-pinv .rx-pi-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px;min-height:60px}
 #rx-pinv .rx-pi-card{display:flex;flex-direction:column;gap:6px;color:var(--rx-text);text-decoration:none;min-width:0;animation:rx-fade-in var(--rx-dur-2) var(--rx-ease) both}
 #rx-pinv .rx-pi-pic{aspect-ratio:1;border-radius:var(--rx-r2);background:var(--rx-surface-2);overflow:hidden;display:flex;align-items:center;justify-content:center}
@@ -283,32 +289,63 @@ async function compactBadges(): Promise<void> {
 
 // ── profile: inventory ───────────────────────────────────────────────────────
 const PAGE = 25;
-async function profileInventory(uid: number): Promise<void> {
-  const host = await waitFor<HTMLElement>(".profile-content", 25000);
+const OPEN_KEY = "profileInventoryOpen";
+// read now: Roblox's router rewrites the hash (to "#!#…") while the page loads. Links come from the hover preview (peek.ts).
+const outfitLink = /rx-outfit(?:s|-(\d+))$/.exec(location.hash);
+
+async function profileInventory(uid: number, s: Settings): Promise<void> {
+  const [host, st] = await Promise.all([waitFor<HTMLElement>(".profile-content", 25000), chrome.storage.local.get(OPEN_KEY).catch(() => ({} as Record<string, unknown>))]);
   if (!host || document.getElementById("rx-pinv")) return;
-  injectStyle(STYLE, CSS);
-  let cat = INV_CATEGORIES[0];
+  injectStyle(STYLE, `${CSS}${CATS_CSS}${AVATAR_CSS}${OUTFIT_CSS}`);
+  let cat: (typeof INV_CATEGORIES)[number] | null = outfitLink ? null : INV_CATEGORIES[0]; // null = the Outfits tab
+  let open = !!outfitLink || st[OPEN_KEY] === true, started = false, isPrivate = false;
   const cursors: string[] = [""]; let page = 0, next: string | null = null, busy = false;
-  const grid = h("div", { class: "rx-pi-grid", "aria-live": "polite" });
-  const pager = h("span", { class: "rx-pi-pager" });
+  const grid = h("div", { class: "rx-pi-grid" });
+  const pager = h("span", { class: "rx-pi-pager", role: "status" });
   const prev = h("button", { type: "button", class: "rx-bx-btn", disabled: true, "aria-label": "Previous page" }, icon("arrow-left", 14), "Previous") as HTMLButtonElement;
   const nxt = h("button", { type: "button", class: "rx-bx-btn", disabled: true, "aria-label": "Next page" }, "Next", icon("arrow-right", 14)) as HTMLButtonElement;
-  const catBtns = INV_CATEGORIES.map((c) => h("button", { type: "button", "aria-pressed": String(c === cat), onclick: () => { if (busy || c === cat) return; cat = c; catBtns.forEach((b, i) => b.setAttribute("aria-pressed", String(INV_CATEGORIES[i] === cat))); cursors.length = 1; page = 0; void show(); } }, c.label));
-  const cats = h("div", { class: "rx-pi-cats", role: "group", "aria-label": "Inventory category" }, catBtns);
   const foot = h("div", { class: "rx-pi-foot" }, prev, pager, nxt);
-  const sec = h("div", { id: "rx-pinv", class: "section" }, sectionHead("Inventory", "Inventory on profiles", [cats]), grid, foot);
-  const privateNow = () => { msg("This inventory is private."); cats.remove(); foot.remove(); }; // nothing to browse: no dead tabs or pager
-  host.append(sec);
-  const msg = (t: string) => grid.replaceChildren(h("div", { class: "rx-pi-msg" }, t));
+  const tab = (label: string, c: typeof cat) => h("button", { type: "button", "aria-pressed": String(c === cat), onclick: () => {
+    if (busy || c === cat) return;
+    cat = c; cursors.length = 1; page = 0;
+    for (const [b, v] of tabs) b.setAttribute("aria-pressed", String(v === c));
+    void show();
+  } }, label);
+  const outfitsTab = tab("Outfits", null);
+  const tabs: [HTMLElement, typeof cat][] = [...INV_CATEGORIES.map((c): [HTMLElement, typeof cat] => [tab(c.label, c), c]), [outfitsTab, null]];
+  const outfits = buildOutfitsPanel({ uid, showPrices: () => !!s["profile.prices"], onLabel: (t) => { outfitsTab.textContent = t; } });
+  const toggle = h("button", { type: "button", class: "rx-sec-icon rx-pi-tg", "aria-controls": "rx-pinv-body", "aria-label": "Show inventory" }, icon("chevron-down", 16));
+  const head = sectionHead("Inventory", "Inventory on profiles", [toggle]);
+  const body = h("div", { class: "rx-co", id: "rx-pinv-body" }, h("div", { class: "rx-co-in" },
+    h("div", { class: "rx-cats", role: "group", "aria-label": "Inventory category" }, tabs.map(([b]) => b)), outfits.el, grid, foot));
+  const sec = h("div", { id: "rx-pinv", class: "section" }, head, body);
+  const setOpen = (v: boolean) => {
+    open = v;
+    sec.classList.toggle("rx-min", !v);
+    toggle.setAttribute("aria-expanded", String(v));
+  };
+  setOpen(open);
+  // the whole header opens it; its settings button keeps its own click
+  head.addEventListener("click", (e) => {
+    const b = (e.target as Element).closest("button");
+    if (b && b !== toggle) return;
+    setOpen(!open);
+    void chrome.storage.local.set({ [OPEN_KEY]: open });
+    if (open) start();
+  });
+  const msg = (t: string) => grid.replaceChildren(h("div", { class: "rx-pi-msg", role: "status" }, t));
   const hrefFor = (r: { id: number; type: string }) => r.type === "Place" ? `https://www.roblox.com/games/${r.id}` : /^(Model|Decal|Audio|MeshPart|Plugin|Animation|Video)$/.test(r.type) ? `https://create.roblox.com/store/asset/${r.id}` : `https://www.roblox.com/catalog/${r.id}`;
 
   async function show() {
+    outfits.el.hidden = !!cat; grid.hidden = !cat; foot.hidden = !cat || isPrivate;
+    if (!cat) { outfits.ensureLoaded(); return; }
+    if (isPrivate) { msg("This inventory is private."); return; } // outfits are public either way
     busy = true; prev.disabled = nxt.disabled = true;
     msg("Loading…");
     const types = cat.types.join(",");
     const r = await rbx<unknown>(`https://inventory.roblox.com/v2/users/${uid}/inventory?assetTypes=${types}&limit=${PAGE}&sortOrder=Desc${cursors[page] ? `&cursor=${encodeURIComponent(cursors[page])}` : ""}`, { ttl: 120_000, retry429: false }).catch((e) => e as Error);
     busy = false;
-    if (r instanceof Error) { if (r instanceof ApiError && r.status === 403) privateNow(); else msg("Couldn't load the inventory. Try again in a moment."); return; }
+    if (r instanceof Error) { if (r instanceof ApiError && r.status === 403) { isPrivate = true; void show(); } else msg("Couldn't load the inventory. Try again in a moment."); return; }
     const { rows, next: n } = parseInventory(r);
     next = n;
     pager.textContent = `Page ${page + 1}`;
@@ -323,15 +360,25 @@ async function profileInventory(uid: number): Promise<void> {
   prev.addEventListener("click", () => { if (page > 0 && !busy) { page--; void show(); } });
   nxt.addEventListener("click", () => { if (next && !busy) { cursors[page + 1] = next; page++; void show(); } });
 
-  // nothing is requested until the section is near the screen
-  const io = new IntersectionObserver(async (es) => {
-    if (!es.some((e) => e.isIntersecting)) return;
-    io.disconnect();
-    const can = await rbx<{ canView?: boolean }>(`https://inventory.roblox.com/v1/users/${uid}/can-view-inventory`, { ttl: 300_000, retry429: false }).catch(() => null);
-    if (can?.canView === false) { privateNow(); return; } // a failed check is not "private": show() reports its own errors
-    void show();
-  }, { rootMargin: "200px 0px" });
-  io.observe(sec);
+  function start() {
+    if (started) return;
+    started = true;
+    if (!cat) { void show(); if (outfitLink?.[1]) outfits.openOutfit(Number(outfitLink[1])); }
+    else msg("Loading…");
+    busy = !!cat;
+    void rbx<{ canView?: boolean }>(`https://inventory.roblox.com/v1/users/${uid}/can-view-inventory`, { ttl: 300_000, retry429: false }).catch(() => null).then((can) => {
+      isPrivate = can?.canView === false; // a failed check is not "private": show() reports its own errors
+      busy = false;
+      if (cat) void show();
+    });
+  }
+  host.append(sec);
+  // nothing is requested while it is closed; left open last time, it loads once it is near the screen
+  if (outfitLink) { start(); sec.scrollIntoView({ block: "start" }); }
+  else if (open) {
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); start(); } }, { rootMargin: "200px 0px" });
+    io.observe(sec);
+  }
 }
 
 // ── home: player counts on game tiles that show none ─────────────────────────
@@ -392,6 +439,6 @@ void loadSettings().then((s) => {
   if (/^\/catalog\/?$/i.test(path)) { if (s["catalog.ownedMarker"] === true) void ownedMarkers(); }
   else if (item) void itemPage(s, Number(item[2]), item[1].toLowerCase() === "bundles" ? "Bundle" : "Asset");
   else if (game) { if (s["games.compactBadges"] === true) void compactBadges(); }
-  else if (prof) { if (s["profile.inventory"] === true) void profileInventory(Number(prof[1])); }
+  else if (prof) { if (s["profile.inventory"] === true) void profileInventory(Number(prof[1]), s); }
   else if (/^\/home\/?$/i.test(path)) { if (s["home.playerCounts"] === true) void homePlayerCounts(); }
 });

@@ -1,119 +1,110 @@
-// Avatar Inspector: shown on /users/:id/profile under Roblox's own "Currently Wearing" row.
-import { loadSettings, watchSettings, type Settings } from "../shared/settingsCore";
+// Currently Wearing on /users/:id/profile: a compact, tabbed list in place of Roblox's own carousel, built from Roblox's own item
+// card markup, plus the order of the profile's sections. Roblox's carousel stays in the page (only hidden while ours is there), so
+// it is what people see if our data fails to load.
+import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
-import { getAvatar, getCatalogDetails, type AvatarAsset, type CatalogItem } from "../shared/api";
-import { AVATAR_CSS, bodyColorRow, groupAssets, itemTile } from "../shared/avatarView";
-import { assetIdList, itemListText, scaleLabel, summarizeCost } from "../shared/outfitMath";
-import { OUTFIT_CSS, buildOutfitsPanel, copyTo, costChip } from "../shared/outfitView";
+import { getAvatar, getCatalogDetails, thumb, type AvatarAsset, type CatalogItem } from "../shared/api";
+import { CATS_CSS, groupAssets } from "../shared/avatarView";
+import { classify, costBreakdown, costLabel, summarizeCost } from "../shared/outfitMath";
 
-const CSS = `${AVATAR_CSS}${OUTFIT_CSS}
-#rx-inspector{margin:28px 0 8px;color:var(--rx-text)}
-#rx-inspector .rx-top{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin-bottom:10px}
-#rx-inspector h2{margin:0;font-size:20px;font-weight:700;color:var(--rx-text-strong)}
-#rx-inspector .rx-spacer{flex:1}
-#rx-inspector .rx-btn{cursor:pointer;border:1px solid var(--rx-line-strong);background:var(--rx-surface-2);
- color:inherit;border-radius:var(--rx-r3);padding:5px 12px;font:600 13px var(--rx-font)}
-#rx-inspector .rx-btn:hover{border-color:var(--rx-emph)}
-#rx-inspector .rx-tabs{display:flex;gap:6px;margin-bottom:14px}
-#rx-inspector .rx-tab{cursor:pointer;border:0;background:transparent;color:var(--rx-text-muted);padding:6px 12px;border-radius:999px;font:600 14px var(--rx-font)}
-#rx-inspector .rx-tab[aria-selected=true]{color:var(--rx-text-strong);background:var(--rx-surface-3)}
-#rx-inspector h3{font-size:14px;margin:18px 0 8px;opacity:.8}
-#rx-inspector .rx-msg{padding:18px 0;opacity:.7}
-#rx-inspector .rx-btn[disabled]{opacity:.5;cursor:default}
+const CSS = `${CATS_CSS}
+.profile-content{display:flex;flex-direction:column}
+.profile-content>*{order:4;min-width:0}
+.profile-content>.profile-currently-wearing{order:1}
+.profile-content>.profile-communities{order:2}
+.profile-content>.profile-favorite-experiences{order:3}
+.profile-content>#rx-pinv{order:9}
+.profile-currently-wearing:has(>#rx-wear)>.profile-carousel{display:none}
+#rx-wear{margin-bottom:24px}
+#rx-wear .rx-wr-head{display:flex;align-items:baseline;gap:12px;margin-bottom:12px}
+#rx-wear .rx-wr-head h2{margin:0}
+#rx-wear .rx-wr-cost{font:500 13px/1 var(--rx-font);color:var(--rx-text-muted)}
+#rx-wear .rx-wr-all{margin-left:auto;padding:5px 0;border:0;background:none;color:var(--rx-text);font:600 14px/16px var(--rx-font);cursor:pointer}
+#rx-wear .rx-wr-all:hover{text-decoration:underline}
+#rx-wear .rx-wr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:12px;margin-top:12px}
+#rx-wear .item-card{width:auto;height:auto;margin:0;padding:0;float:none;min-width:0}
+#rx-wear .item-card-container,#rx-wear .item-card-thumb-container{width:100%;max-width:none;height:auto;max-height:none;margin:0;padding:0}
+#rx-wear .thumbnail-2d-container{display:block;width:100%;height:auto;aspect-ratio:1}
+#rx-wear .thumbnail-2d-container img{display:block;width:100%;height:100%}
+#rx-wear [hidden]{display:none!important}
+#rx-wear .item-card-price{min-height:20px;padding:0}
+#rx-wear .icon-robux-16x16{margin-left:0}
 `;
 
-const uidMatch = /\/users\/(\d+)\//.exec(location.pathname);
-const uid = uidMatch ? Number(uidMatch[1]) : 0;
-// Roblox's page script rewrites the fragment while it hydrates ("#rx-inspector" becomes "#!#rx-inspector"): remember it now and match loosely.
-const startHash = location.hash;
-let showPrices = true;
-let showCost = true;
+const uid = Number(/\/users\/(\d+)\//.exec(location.pathname)?.[1] ?? 0);
+const ROWS = 2;
 
-const detailsFor = (assets: AvatarAsset[]): Promise<Map<number, CatalogItem>> =>
-  showPrices ? getCatalogDetails(assets.map((a) => a.id)) : Promise.resolve(new Map());
-
-function renderAssets(assets: AvatarAsset[], details: Map<number, CatalogItem>): HTMLElement {
-  return h("div", null, groupAssets(assets).map((g) =>
-    h("div", null, h("h3", null, `${g.title} (${g.items.length})`),
-      h("div", { class: "rx-grid" }, g.items.map((a) => itemTile(a, details.get(a.id)))))));
+function priceLine(d?: CatalogItem): (Node | string)[] {
+  if (!d) return [];
+  const c = classify(d);
+  if (c.kind === "free") return [h("span", { class: "text-robux-tile" }, "Free")];
+  if (!c.price) return [c.kind === "limited" ? "Limited" : "Off sale"];
+  return [h("span", { class: "icon-robux-16x16" }), h("span", { class: "text-robux-tile" }, c.price.toLocaleString()), c.kind === "limited" ? " Limited" : ""];
 }
 
-async function build(): Promise<HTMLElement> {
-  const body = h("div", { class: "rx-body" }, h("div", { class: "rx-msg" }, "Loading…"));
-  const meta = h("div", { class: "rx-top" });
-  const wearingTab = h("button", { class: "rx-tab", role: "tab", "aria-selected": "true" }, "Wearing");
-  const outfitsTab = h("button", { class: "rx-tab", role: "tab", "aria-selected": "false" }, "Outfits");
-  const root = h("section", { id: "rx-inspector" },
-    h("div", { class: "rx-top" }, h("h2", null, "Avatar Inspector"), h("span", { class: "rx-spacer" }), meta),
-    h("div", { class: "rx-tabs", role: "tablist" }, wearingTab, outfitsTab), body);
+/** One item in the markup of Roblox's own profile item cards, so Roblox's stylesheet draws it. */
+function card(a: AvatarAsset): HTMLElement {
+  const img = h("img", { alt: "", loading: "lazy" });
+  void thumb("assets", a.id, "150x150").then((u) => { if (u) img.src = u; });
+  return h("div", { class: "item-card profile-item-card" }, h("div", { class: "item-card-container" },
+    h("a", { class: "item-card-link", href: `https://www.roblox.com/catalog/${a.id}` },
+      h("div", { class: "item-card-thumb-container" }, h("div", { class: "item-card-thumb-container-inner" }, h("span", { class: "thumbnail-2d-container" }, img))),
+      h("div", { class: "item-card-caption" },
+        h("div", { class: "item-card-name-link" }, h("div", { class: "item-card-name", title: `${a.name} (${a.assetType.name})` }, a.name)),
+        h("div", { class: "text-overflow item-card-price font-header-2 text-subheader margin-top-none" })))));
+}
 
-  let wearing: AvatarAsset[] = [];
-  const select = (which: "wearing" | "outfits") => {
-    wearingTab.setAttribute("aria-selected", String(which === "wearing"));
-    outfitsTab.setAttribute("aria-selected", String(which === "outfits"));
-    which === "wearing" ? showWearing() : showOutfits();
+function build(assets: AvatarAsset[], s: Settings): HTMLElement {
+  // Roblox's editor has one Clothing category; layered clothes belong in it
+  const tabs = new Map<string, AvatarAsset[]>([["All", []]]);
+  for (const g of groupAssets(assets)) {
+    const name = g.title === "Layered clothing" ? "Clothing" : g.title;
+    tabs.set(name, [...(tabs.get(name) ?? []), ...g.items]);
+    tabs.get("All")!.push(...g.items);
+  }
+  const cards = new Map(tabs.get("All")!.map((a) => [a, card(a)]));
+  let tab = "All", all = false;
+
+  const grid = h("div", { class: "rx-wr-grid" });
+  const more = h("button", { type: "button", class: "rx-wr-all", onclick: () => { all = !all; fit(); } });
+  const head = h("div", { class: "rx-wr-head" }, h("h2", { class: "content-emphasis text-heading-small padding-none inline-block" }, "Currently Wearing"), more);
+  const btns = [...tabs.keys()].map((t) => h("button", { type: "button", "aria-pressed": String(t === tab), onclick: () => {
+    tab = t; all = false;
+    btns.forEach((b) => b.setAttribute("aria-pressed", String(b.textContent === t)));
+    draw();
+  } }, t));
+  /** Two rows at most, whatever the width, until "Show all". */
+  const fit = () => {
+    const max = ROWS * getComputedStyle(grid).gridTemplateColumns.split(" ").length, n = grid.children.length;
+    [...grid.children].forEach((c, i) => ((c as HTMLElement).hidden = !all && i >= max));
+    more.hidden = n <= max;
+    more.textContent = all ? "Show less" : `Show all ${n}`;
+    more.setAttribute("aria-expanded", String(all));
   };
+  const draw = () => { grid.replaceChildren(...tabs.get(tab)!.map((a) => cards.get(a)!)); fit(); };
+  draw();
+  new ResizeObserver(fit).observe(grid);
 
-  async function showWearing() {
-    body.replaceChildren(renderAssets(wearing, new Map()));
-    const d = await detailsFor(wearing);
-    if (wearingTab.getAttribute("aria-selected") === "true") body.replaceChildren(renderAssets(wearing, d));
-  }
-
-  const panel = buildOutfitsPanel({ uid, showPrices: () => showPrices, onLabel: (t) => (outfitsTab.textContent = t) });
-  async function showOutfits() {
-    body.replaceChildren(panel.el);
-    panel.ensureLoaded();
-  }
-
-  wearingTab.addEventListener("click", () => select("wearing"));
-  outfitsTab.addEventListener("click", () => select("outfits"));
-
-  try {
-    const av = await getAvatar(uid);
-    wearing = av.assets;
-    const sc = scaleLabel(av.scales);
-    meta.append(h("span", { class: "rx-chip", title: sc }, av.playerAvatarType), bodyColorRow(av.bodyColors));
-    const copy = h("button", { class: "rx-btn", onclick: () => copyTo(itemListText(wearing), copy) }, "Copy item list");
-    const ids = h("button", { class: "rx-btn", onclick: () => copyTo(assetIdList(wearing), ids) }, "Copy asset IDs");
-    meta.append(copy, ids);
-    showWearing();
-    if (showCost && showPrices) {
-      // same batched catalog lookup the item tiles use (cached), so this adds no request
-      getCatalogDetails(wearing.map((a) => a.id)).then((d) => {
-        if (!d.size) return;
-        meta.insertBefore(costChip("Worn cost", summarizeCost(wearing, d)), copy);
-      });
-    }
-    const m = /rx-outfit-(\d+)$/.exec(startHash);
-    if (m) { select("outfits"); panel.openOutfit(Number(m[1])); }
-  } catch {
-    body.replaceChildren(h("div", { class: "rx-msg" }, "Couldn't load this player's avatar."));
-  }
-  return root;
+  if (s["profile.prices"]) void getCatalogDetails(assets.map((a) => a.id)).then((d) => {
+    for (const [a, c] of cards) c.querySelector(".item-card-price")!.replaceChildren(...priceLine(d.get(a.id)));
+    if (!d.size || !s["outfits.cost"]) return;
+    const sum = summarizeCost(assets, d);
+    more.before(h("span", { class: "rx-wr-cost", title: costBreakdown(sum) }, costLabel(sum)));
+  });
+  return h("section", { id: "rx-wear" }, head, tabs.size > 2 ? h("div", { class: "rx-cats", role: "group", "aria-label": "Item category" }, btns) : "", grid);
 }
 
-async function mount() {
-  if (!uid) return;
-  // Prefer sitting right under Roblox's own "Currently Wearing" row; fall back to the header if layout changes.
-  const anchor = (await waitFor<HTMLElement>(".profile-currently-wearing", 8000))
-    ?? (await waitFor<HTMLElement>(".user-profile-header", 4000));
-  if (!anchor) return;
+void loadSettings().then(async (s) => {
+  if (!uid || !s["profile.wearing"]) return;
   injectStyle("roxtra-profile", CSS);
-  const section = await build();
-  // "profile-currently-wearing" lives inside React's tree: re-attach if a re-render drops us.
-  const host = anchor.parentElement ?? anchor;
-  anchor.insertAdjacentElement("afterend", section);
-  const obs = new MutationObserver(() => { if (!section.isConnected) anchor.insertAdjacentElement("afterend", section); });
-  obs.observe(host, { childList: true });
+  const HOST = ".profile-content>.profile-currently-wearing";
+  const [host, av] = await Promise.all([waitFor(HOST), getAvatar(uid).catch(() => null)]);
+  if (!host || !av?.assets.length) return;
+  const section = build(av.assets, s);
+  // React owns the host: put ours back if an early re-render drops it
+  const place = () => { if (!section.isConnected) document.querySelector(HOST)?.append(section); };
+  place();
+  const obs = new MutationObserver(place);
+  obs.observe(document.querySelector(".profile-content")!, { childList: true, subtree: true });
   setTimeout(() => obs.disconnect(), 20_000);
-  if (/rx-inspector$|rx-outfit-\d+$/.test(startHash)) section.scrollIntoView({ block: "start" });
-}
-
-loadSettings().then((s: Settings) => {
-  if (!s["profile.inspector"]) return;
-  showPrices = !!s["profile.prices"];
-  showCost = s["outfits.cost"] !== false;
-  mount();
 });
-watchSettings(() => { /* inspector toggles take effect on next page load */ });

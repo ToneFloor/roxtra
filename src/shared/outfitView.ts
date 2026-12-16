@@ -1,4 +1,4 @@
-// Outfit gallery + outfit detail panel (used by the profile Avatar Inspector).
+// Outfit gallery + outfit detail panel (the Outfits tab of Inventory on profiles).
 // Lazy by design: the list is one request, thumbnails load (batched) only for cards scrolled into view,
 // and an outfit's details are fetched only when you click it (or run "search inside outfits").
 import { h } from "./dom";
@@ -7,7 +7,7 @@ import { getAvatar, getCatalogDetails, thumb, type AvatarAsset, type CatalogItem
 import { bodyColorHexRow, bodyColorRow, groupAssets, itemTile } from "./avatarView";
 import {
   assetIdList, costBreakdown, costLabel, diffAssets, filterOutfits, isBodyPart, itemListText, openAllUrls,
-  scaleLabel, summarizeCost, type CostSummary,
+  scaleLabel, summarizeCost,
 } from "./outfitMath";
 import {
   getOutfitFull, getOutfitsPage, indexOutfits, knownOutfits, rateLimitWait, type OutfitFull, type OutfitRef,
@@ -35,17 +35,16 @@ export const OUTFIT_CSS = `
 .rx-cmp h4{margin:8px 0 6px;font-size:13px}
 .rx-note{font-size:12px;padding:8px 0}
 .rx-oerr{padding:14px 0;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
-.rx-costchip{cursor:help}
+#rx-pinv .rx-btn{cursor:pointer;border:1px solid var(--rx-line-strong);background:var(--rx-surface-2);color:inherit;border-radius:var(--rx-r3);padding:5px 12px;font:600 13px var(--rx-font)}
+#rx-pinv .rx-btn:hover{border-color:var(--rx-emph)}
+#rx-pinv .rx-msg{padding:18px 0;color:var(--rx-text-muted)}
+#rx-pinv h3{font-size:14px;margin:18px 0 8px;color:var(--rx-text-muted)}
 /* usertagsUi.ts ships a global white .rx-chip (!important): re-assert ours, scoped by id */
-#rx-inspector .rx-chip{color:var(--rx-text)!important;background:var(--rx-surface-3)!important;border:0!important;padding:2px 8px!important;font-size:12px!important}
+#rx-pinv .rx-chip{color:var(--rx-text)!important;background:var(--rx-surface-3)!important;border:0!important;padding:2px 8px!important;font-size:12px!important}
 `;
 
 // ── Small helpers ────────────────────────────────────────────────────────────
-export function costChip(label: string, s: CostSummary): HTMLElement {
-  return h("span", { class: "rx-chip rx-costchip", title: `${costBreakdown(s)}${s.exact ? "" : "\n\"+\" = some items could not be priced"}` }, `${label} ${costLabel(s)}`);
-}
-
-export async function copyTo(text: string, btn: HTMLButtonElement) {
+async function copyTo(text: string, btn: HTMLButtonElement) {
   let ok = true;
   try {
     // the async API can hang when the tab is not focused: don't wait forever
@@ -215,7 +214,7 @@ export function buildOutfitsPanel(o: PanelOpts) {
 
     const costBox = h("div", { class: "rx-costbox" },
       h("div", { class: "rx-big" }, o.showPrices() ? "Pricing…" : "Prices are off"),
-      h("div", { class: "rx-sub" }, o.showPrices() ? "" : "Turn on \"Show prices in the inspector\" in Roxtra settings to see the outfit's cost."));
+      h("div", { class: "rx-sub" }, o.showPrices() ? "" : "Turn on \"Prices on worn items and outfits\" in Roxtra settings to see the outfit's cost."));
 
     const cmp = h("div", { class: "rx-cmp", style: { display: "none" } });
     const itemsBox = h("div");

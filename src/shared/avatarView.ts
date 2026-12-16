@@ -9,7 +9,7 @@ const GROUPS: [string, number[]][] = [
   ["Layered clothing", [64, 65, 66, 67, 68, 69, 70, 71, 72]],
   ["Head & face", [17, 18, 79]],
   ["Body", [27, 28, 29, 30, 31]],
-  ["Animations & emotes", [48, 49, 50, 51, 52, 53, 54, 55, 56, 61]],
+  ["Animations & emotes", [48, 49, 50, 51, 52, 53, 54, 55, 56, 61, 78]],
   ["Gear", [19]],
 ];
 
@@ -80,6 +80,14 @@ export function itemTile(a: AvatarAsset, d?: CatalogItem, opts: { compact?: bool
     title: `${a.name} — ${a.assetType.name}`,
   }, h("div", { class: "rx-imgwrap" }, img), h("div", { class: "rx-name" }, a.name), opts.compact ? null : priceBadge(d));
 }
+
+/** Category pills: Currently Wearing and Inventory on profiles. Scoped by id so Roblox's own button styles never win. */
+export const CATS_CSS = `
+:is(#rx-pinv,#rx-wear) .rx-cats{display:flex;flex-wrap:wrap;gap:6px}
+:is(#rx-pinv,#rx-wear) .rx-cats button{height:30px;padding:0 12px;border-radius:var(--rx-pill);border:1px solid var(--rx-line);background:var(--rx-surface-1);color:var(--rx-text);font:600 13px/1 var(--rx-font);cursor:pointer}
+:is(#rx-pinv,#rx-wear) .rx-cats button:hover{border-color:var(--rx-line-strong)}
+:is(#rx-pinv,#rx-wear) .rx-cats button[aria-pressed="true"]{background:var(--rx-primary);color:var(--rx-on-primary);border-color:transparent}
+`;
 
 export const AVATAR_CSS = `
 .rx-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:10px}

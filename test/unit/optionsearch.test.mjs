@@ -62,7 +62,7 @@ for (const [g, opts] of eachGroup) {
   }
 }
 const av = S.orderGroup(OPTIONS.filter((o) => o.group === "Avatar")).map((r) => r.opt.id);
-assert.deepEqual(av.slice(0, 5), ["peek.enabled", "peek.delay", "peek.outfits", "profile.inspector", "profile.prices"]);
+assert.deepEqual(av.slice(0, 5), ["peek.enabled", "peek.delay", "peek.outfits", "profile.wearing", "profile.prices"]);
 assert.ok(av.indexOf("outfits.cost") === av.indexOf("profile.prices") + 1);
 // cycles and unknown parents do not lose options
 const cyc = S.orderGroup([{ id: "a", parent: "b", group: "g", label: "a", type: "toggle", default: true }, { id: "b", parent: "a", group: "g", label: "b", type: "toggle", default: true }, { id: "c", parent: "nope", group: "g", label: "c", type: "toggle", default: true }]);
@@ -74,9 +74,9 @@ for (const o of OPTIONS) if (o.parent) { assert.ok(byId.has(o.parent), o.id + " 
 const cur = { ...DEFAULTS };
 assert.equal(S.isActive(byId.get("peek.delay"), cur, byId), true);
 assert.equal(S.isActive(byId.get("peek.delay"), { ...cur, "peek.enabled": false }, byId), false, "child off when parent off");
-assert.equal(S.isActive(byId.get("outfits.cost"), { ...cur, "profile.inspector": false }, byId), false, "grandchild off when grandparent off");
+assert.equal(S.isActive(byId.get("outfits.cost"), { ...cur, "profile.wearing": false }, byId), false, "grandchild off when grandparent off");
 assert.equal(S.isActive(byId.get("outfits.cost"), { ...cur, "profile.prices": false }, byId), false);
-assert.equal(S.blockingParent(byId.get("outfits.cost"), { ...cur, "profile.inspector": false }, byId).id, "profile.inspector");
+assert.equal(S.blockingParent(byId.get("outfits.cost"), { ...cur, "profile.wearing": false }, byId).id, "profile.wearing");
 assert.equal(S.blockingParent(byId.get("peek.delay"), cur, byId), undefined);
 assert.equal(S.isActive(byId.get("peek.enabled"), { ...cur, "peek.enabled": false }, byId), true, "a root is never disabled");
 assert.equal(S.isActive(byId.get("streamer.p.robux"), { ...cur, "streamer.preset": "custom" }, byId), true);

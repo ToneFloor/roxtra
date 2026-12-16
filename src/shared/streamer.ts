@@ -80,7 +80,7 @@ export const PARTS: Part[] = [
   { id: "roxtra",
     blur: [
       "#rx-spend > :not(.rx-pill)", "#rx-trades > :not(.rx-pill)", "#rx-friends > :not(.rx-pill)", // ours
-      "#rx-pd .rx-bd", ".rx-playtime-chip", ".rx-gx-funds",
+      ".rx-stat", "#rx-about", ".rx-playtime-chip", ".rx-gx-funds",
     ] },
 ];
 

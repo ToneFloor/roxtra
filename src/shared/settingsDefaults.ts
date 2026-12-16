@@ -3,7 +3,7 @@
 export const DEFAULTS: Record<string, boolean | string | number> = {
  "peek.enabled": true,
  "peek.delay": 350,
- "profile.inspector": true,
+ "profile.wearing": true,
  "profile.prices": true,
  "outfits.cost": true,
  "peek.outfits": true,
@@ -131,7 +131,6 @@ export const DEFAULTS: Record<string, boolean | string | number> = {
  "profileExtras.enabled": true,
  "profileExtras.friends": true,
  "profileExtras.notes": true,
- "profileExtras.social": true,
  "profileExtras.creator": true,
  "profileExtras.extras": true,
  "profile.styles": true,

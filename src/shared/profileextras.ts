@@ -1,9 +1,8 @@
-// Pure logic for the "Roxtra details" profile card (no DOM, no network), so it can be unit tested.
+// Pure logic for the profile extras (content/profileextras.ts) (no DOM, no network), so it can be unit tested.
 // Adapted from RoValra (GPL-3.0) content/core/apis/users.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Adapted from RoValra (GPL-3.0) content/features/profile/friends/friendsSince.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Adapted from RoValra (GPL-3.0) content/features/profile/friends/mutualFriends.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Adapted from RoValra (GPL-3.0) content/features/profile/header/profileNotes.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
-// Adapted from RoValra (GPL-3.0) content/features/profile/socialLinks.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Adapted from RoValra (GPL-3.0) content/features/profile/header/creatorStats.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Adapted from RoValra (GPL-3.0) content/features/profile/header/lastplayed.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 
@@ -91,29 +90,6 @@ export function withNote(map: NotesMap, userId: number, note: string): NotesMap 
   const n = normalizeNote(note);
   if (n) next[String(userId)] = n; else delete next[String(userId)];
   return next;
-}
-
-// ── Social links (Roblox profile-platform "About" component) ─────────────────────────────────────
-const SOCIAL: [string, string][] = [["facebook", "Facebook"], ["x", "X"], ["twitter", "Twitter"], ["youtube", "YouTube"], ["twitch", "Twitch"], ["guilded", "Guilded"], ["discord", "Discord"]];
-export type SocialLink = { type: string; label: string; url: string; text: string };
-
-export function parseSocialLinks(data: unknown): SocialLink[] {
-  const about = isObj(data) && isObj(data.components) && isObj(data.components.About) ? data.components.About : null;
-  const links = about && isObj(about.socialLinks) ? about.socialLinks : null;
-  if (!links) return [];
-  const seen = new Set<string>();
-  const out: SocialLink[] = [];
-  for (const [type, label] of SOCIAL) {
-    const l = links[type];
-    if (!isObj(l) || typeof l.url !== "string" || !l.url) continue;
-    let u: URL;
-    try { u = new URL(l.url); } catch { continue; }
-    if (u.protocol !== "https:" && u.protocol !== "http:") continue; // never javascript:, data: ...
-    if (seen.has(u.href)) continue;
-    seen.add(u.href);
-    out.push({ type, label, url: u.href, text: typeof l.target === "string" && l.target ? l.target.slice(0, 40) : label });
-  }
-  return out;
 }
 
 // ── Creator stats ────────────────────────────────────────────────────────────────────────────────

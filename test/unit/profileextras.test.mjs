@@ -39,22 +39,6 @@ assert.deepEqual(m.withNote(n2, 1, "   "), { 2: "other" }, "empty note deletes o
 assert.deepEqual(m.normalizeNotes({ 5: "ok", abc: "bad key", 6: "", 7: 9 }), { 5: "ok" });
 assert.deepEqual(m.normalizeNotes([1, 2]), {});
 
-// ── social links ──
-const sl = m.parseSocialLinks({ components: { About: { socialLinks: {
-  youtube: { url: "https://youtube.com/@a", target: "@a" },
-  discord: { url: "javascript:alert(1)", target: "evil" },
-  twitch: { url: "not a url", target: "t" },
-  x: { url: "https://x.com/a", target: "" },
-  twitter: { url: "https://x.com/a", target: "dup" },
-  facebook: { target: "nourl" },
-  other: { url: "https://example.com", target: "unknown type" },
-} } } });
-assert.deepEqual(sl.map((l) => l.type), ["x", "youtube"], "order fixed, js:/invalid/dup/unknown dropped");
-assert.equal(sl[0].text, "X", "falls back to the label when no target text");
-assert.equal(sl[1].text, "@a");
-assert.deepEqual(m.parseSocialLinks({ components: {} }), []);
-assert.deepEqual(m.parseSocialLinks(undefined), []);
-
 // ── creator stats ──
 assert.deepEqual(m.aggregateGames([{ playing: 10, visits: 1000 }, { playing: "5", visits: 20 }, { playing: -3, visits: "x" }, {}]), { count: 4, playing: 15, visits: 1020 });
 assert.deepEqual(m.aggregateGames([]), { count: 0, playing: 0, visits: 0 });

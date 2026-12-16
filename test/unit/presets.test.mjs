@@ -66,7 +66,7 @@ assert.throws(() => { for (const o of fake) if (o.risk) assert.notEqual(bad[o.id
 // ── welcome headlines: six real, safe, switchable options; enableChain turns on parents first ──
 assert.equal(P.HEADLINES.length, 6);
 for (const hl of P.HEADLINES) { const o = byId.get(hl.id); assert.ok(o && o.type === "toggle", "headline exists: " + hl.id); assert.ok(!o.risk, "headline must be safe: " + hl.id); }
-assert.deepEqual(P.enableChain(OPTIONS, "outfits.cost"), ["profile.inspector", "profile.prices", "outfits.cost"]);
+assert.deepEqual(P.enableChain(OPTIONS, "outfits.cost"), ["profile.wearing", "profile.prices", "outfits.cost"]);
 assert.deepEqual(P.enableChain(OPTIONS, "peek.enabled"), ["peek.enabled"]);
 assert.deepEqual(P.enableChain(OPTIONS, "peek.delay"), ["peek.enabled"], "non-switch ids are skipped");
 console.log("presets.test.mjs ok");
