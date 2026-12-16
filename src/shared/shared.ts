@@ -5,7 +5,7 @@
 // Page scripts cannot see this object (different world). Whichever bundle runs first creates it; a bundle from a
 // different build (VERSION mismatch, e.g. mid-reload) gets its own private copy instead of sharing a foreign shape.
 
-export const SHARED_VERSION = 1;
+export const SHARED_VERSION = 2; // 2: + thumbCache, thumbQueue, settings
 
 export type Shared = {
   v: number;
@@ -14,6 +14,15 @@ export type Shared = {
   inflight: Map<string, Promise<unknown>>;
   csrf: { token: string; wait: Promise<void> | null };
   slots: { active: number; waiters: Array<() => void> };
+  thumbCache: Map<string, Promise<string | null>>; // api.ts thumb(): by kind, id and size, capped
+  thumbQueue: Map<string, Map<number, (u: string | null) => void>>; // api.ts thumb(): pending batches by kind and size
+  // settingsCore.ts: one storage read per page, and the one storage.onChanged listener of the tab with its subscribers
+  settings: {
+    read: Promise<Record<string, boolean | string | number>> | null;
+    subs: Set<(s: Record<string, boolean | string | number>) => void>;
+    others: Set<(changes: Record<string, { oldValue?: unknown; newValue?: unknown }>) => void>; // other storage.local listeners (onLocalChanged)
+    listening: boolean;
+  };
   // session.ts: promise-memoised facts about the viewer
   facts: Map<string, Promise<unknown>>;
   // dom.ts waitFor: one observer for all waiters
@@ -24,6 +33,7 @@ let local: Shared | undefined;
 
 const fresh = (): Shared => ({
   v: SHARED_VERSION, cache: new Map(), inflight: new Map(), csrf: { token: "", wait: null }, slots: { active: 0, waiters: [] },
+  thumbCache: new Map(), thumbQueue: new Map(), settings: { read: null, subs: new Set(), others: new Set(), listening: false },
   facts: new Map(), waits: { obs: null, list: new Set() },
 });
 

@@ -5,6 +5,7 @@
 // Cache, in-flight map, CSRF token and the 4 concurrency slots are TAB-wide (shared.ts): every content bundle on the
 // page shares them, so two bundles asking for the same URL make one request and only one CSRF handshake is paid.
 import { shared } from "./shared";
+import { MIN_TTL, csrfLoad, csrfSave, metaUid, persistGet, persistSet } from "./rcache";
 
 const MAX_CONCURRENT = 4;
 const S = shared();
@@ -31,6 +32,7 @@ export class ApiError extends Error {
 async function doFetch(url: string, o: Opts): Promise<unknown> {
   const unsafe = !!o.method && o.method !== "GET";
   for (let attempt = 0; attempt < 4; attempt++) {
+    if (unsafe && !S.csrf.token) { const v = metaUid(); if (v) S.csrf.token = csrfLoad(v); } // the token the last page of this tab learned
     // No token yet and another POST (any bundle) is already doing the 403 handshake: wait for its token instead of
     // paying a second handshake. The first tokenless POST of the tab becomes that handshake.
     if (unsafe && !S.csrf.token && S.csrf.wait) await S.csrf.wait;
@@ -58,6 +60,7 @@ async function doFetch(url: string, o: Opts): Promise<unknown> {
 
     if (res.status === 403 && res.headers.get("x-csrf-token")) {
       S.csrf.token = res.headers.get("x-csrf-token")!; // refresh token (for every bundle) and retry
+      const v = metaUid(); if (v) csrfSave(v, S.csrf.token);
       continue;
     }
     if (res.status === 429) {
@@ -82,11 +85,19 @@ export function rbx<T>(url: string, o: Opts = {}): Promise<T> {
   if (hit) cache.delete(key); // expired
   const pending = o.fresh ? undefined : inflight.get(key);
   if (pending) return pending as Promise<T>;
+  const ttl = o.ttl ?? 120_000;
+  // Long-lived GETs also survive a page load (sessionStorage, keyed by the signed-in viewer: see rcache.ts)
+  const viewer = !o.fresh && !o.method && !o.body && ttl >= MIN_TTL ? metaUid() : null;
+  if (viewer) {
+    const old = persistGet(viewer, url);
+    if (old) { cache.set(key, old); return Promise.resolve(old.val as T); }
+  }
   const p = doFetch(url, o)
     .then((v) => {
-      const ttl = o.ttl ?? 120_000;
       if (!o.fresh && ttl > 0) { // ttl 0 = never reused, so never stored
-        cache.set(key, { exp: Date.now() + ttl, val: v });
+        const exp = Date.now() + ttl;
+        cache.set(key, { exp, val: v });
+        if (viewer) persistSet(viewer, url, exp, v);
         if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value!); // oldest first (Map keeps insertion order)
       }
       return v as T;
@@ -142,9 +153,10 @@ export async function getCatalogDetails(ids: number[]): Promise<Map<number, Cata
 // ── Batched thumbnails ───────────────────────────────────────────────────────
 type ThumbKind = "assets" | "users/avatar" | "users/avatar-headshot" | "users/outfits";
 const PARAM: Record<ThumbKind, string> = { assets: "assetIds", "users/avatar": "userIds", "users/avatar-headshot": "userIds", "users/outfits": "userOutfitIds" };
-const thumbCache = new Map<string, Promise<string | null>>();
 type ThumbBatch = Map<number, (u: string | null) => void>;
-const thumbQueue = new Map<string, ThumbBatch>(); // by kind and size: one request has one size
+const THUMB_MAX = 500;
+const thumbCache = S.thumbCache; // tab-wide like the API cache: two bundles asking for the same picture share one request
+const thumbQueue = S.thumbQueue; // by kind and size: one request has one size
 
 async function flushThumbs(kind: ThumbKind, size: string, q: ThumbBatch) {
   const batch = [...q.entries()];
@@ -186,6 +198,7 @@ export function thumb(kind: ThumbKind, id: number, size = "150x150"): Promise<st
       q.set(id, resolve);
     });
     thumbCache.set(key, p);
+    if (thumbCache.size > THUMB_MAX) thumbCache.delete(thumbCache.keys().next().value!); // oldest first
     void p.then((u) => { if (u === null) thumbCache.delete(key); }); // failed: the next caller may try again
   }
   return p;
