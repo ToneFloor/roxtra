@@ -16,8 +16,8 @@
 import { loadSettings, type Settings } from "../shared/settingsCore";
 import { G_FRIENDS, migrateGroup } from "../shared/userStores";
 import {
-  EMPTY_TRADES, ITEM_GAP, K_EXTRA, K_ISNAP, K_ITEMS, K_LOG, K_META, K_NAMES, K_PINS, K_PRES, K_SEEN, K_SEEN_I, K_SEEN_T, K_TRADES, REMINDER_ALARM, TRADE_GAP,
-  migrateNotify, appendLog, cleanWatches, clickUrl, dedupe, diffItem, diffPresence, diffTrades, friendNote, indexDetails, inQuietHours,
+  EMPTY_TRADES, ITEM_GAP, K_EXTRA, K_ISNAP, K_ITEMS, K_LASTSEEN, K_LOG, K_META, K_NAMES, K_PINS, K_PRES, K_SEEN, K_SEEN_I, K_SEEN_T, K_TRADES, REMINDER_ALARM, TRADE_GAP,
+  migrateNotify, recordLastSeen, appendLog, cleanWatches, clickUrl, dedupe, diffItem, diffPresence, diffTrades, friendNote, indexDetails, inQuietHours,
   isDue, itemKey, itemNote, itemsBody, limitNotes, logRowsFor, mergeNames, needsReconcile, newTradeEvent, parseCount, parsePending,
   parseReminderAlarm, reminderAlarms, reminderNote, resolvedEvent, snapOf, tradeNote, watchList,
   type FriendEvent, type ItemEvent, type ItemSnap, type LogRow, type Names, type Note, type Pending, type PresSnap, type Seen, type TradeEvent, type TradeState,
@@ -73,7 +73,10 @@ const friendHook: PresenceHook = {
     return watchList(got[sk(K_EXTRA, uid)], got[sk(K_PINS, uid)], s["notify.friendsPinned"] !== false);
   },
   async handle(json, now, s, ids, f, uid) {
-    const got = await chrome.storage.local.get([sk(K_PRES, uid), sk(K_SEEN, uid), K_NAMES, sk(K_LOG, uid)]);
+    const got = await chrome.storage.local.get([sk(K_PRES, uid), sk(K_SEEN, uid), K_NAMES, sk(K_LOG, uid), sk(K_LASTSEEN, uid)]);
+    // "last seen" rides on this same answer (no extra request); written only when it changed
+    const seenNow = recordLastSeen(got[sk(K_LASTSEEN, uid)], json, ids, now);
+    if (JSON.stringify(seenNow) !== JSON.stringify(got[sk(K_LASTSEEN, uid)] ?? {})) await setU(uid, { [K_LASTSEEN]: seenNow });
     const { next, events } = diffPresence((got[sk(K_PRES, uid)] as PresSnap) ?? {}, json, ids, { online: s["notify.friendEvents"] === "both" });
     await setU(uid, { [K_PRES]: next }); // baseline first: a crash below can drop an event but never repeat one
     if (!events.length) return;

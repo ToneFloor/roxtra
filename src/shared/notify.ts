@@ -4,6 +4,7 @@
 //
 // Storage keys (all chrome.storage.local, prefix rx.nt. so "Delete all" on the Playtime page never touches them):
 //   rx.nt.pres    PresSnap       last seen presence per watched friend (baseline for diffs)           PER ACCOUNT
+//   rx.nt.lastSeen LastSeen      when each watched friend was last seen online (written by the same presence check)   PER ACCOUNT
 //   rx.nt.log     LogRow[]       friend activity log (<= 500 rows, <= 30 days)                          PER ACCOUNT
 //   rx.nt.seen(.t/.i) Seen       dedupe memory: event key -> time it was first raised                   PER ACCOUNT
 //   rx.nt.friends number[]       extra friends chosen on the Activity page (pins: roxtra.friends.pins@<id>, same account)  PER ACCOUNT
@@ -21,6 +22,7 @@ import type { Reminder, ReminderState } from "./discover";
 export const K_PREFIX = "rx.nt.";
 export const K_PRES = "rx.nt.pres";
 export const K_LOG = "rx.nt.log";
+export const K_LASTSEEN = "rx.nt.lastSeen";
 export const K_SEEN = "rx.nt.seen";
 export const K_NAMES = "rx.nt.names";
 export const K_EXTRA = "rx.nt.friends";
@@ -31,7 +33,7 @@ export const K_META = "rx.nt.meta";
 export const K_SEEN_T = K_SEEN + ".t";
 export const K_SEEN_I = K_SEEN + ".i";
 /** Base keys that hold ONE account's notification state. */
-export const NT_USER_BASES = [K_PRES, K_LOG, K_SEEN, K_SEEN_T, K_SEEN_I, K_EXTRA, K_TRADES, K_ITEMS, K_ISNAP];
+export const NT_USER_BASES = [K_PRES, K_LASTSEEN, K_LOG, K_SEEN, K_SEEN_T, K_SEEN_I, K_EXTRA, K_TRADES, K_ITEMS, K_ISNAP];
 export const NT_GROUP = "nt";
 /** Moves legacy unscoped notification keys to the signed-in account (once). Safe from the worker, a page and a content script. */
 export const migrateNotify = (area: Area, userId: unknown, now = Date.now()): Promise<boolean> => migrateUnscoped(area, NT_GROUP, userId, NT_USER_BASES, now);
@@ -148,6 +150,53 @@ export function diffPresence(prev: PresSnap, json: unknown, watch: number[], opt
     }
   }
   return { next, events };
+}
+
+// ── Friends' "last seen" (same presence answer, no extra request) ───────────────────────────────
+/** friend id -> time (ms) of the last presence check that found them online, in a game or in Studio. */
+export type LastSeen = Record<string, number>;
+export const MAX_LAST_SEEN = 200;
+
+/** A stored last-seen map with bad entries dropped (reads from storage are never trusted). */
+export function cleanLastSeen(v: unknown): LastSeen {
+  const out: LastSeen = {};
+  if (v && typeof v === "object" && !Array.isArray(v)) {
+    for (const [k, x] of Object.entries(v as Record<string, unknown>)) if (posInt(Number(k)) && typeof x === "number" && Number.isFinite(x) && x > 0) out[k] = x;
+  }
+  return out;
+}
+
+/** Fold one presence answer into the last-seen map. Anyone not offline in this answer gets `now`; a friend missing from the answer
+ *  keeps the old time (a partial answer never erases anything). Only watched friends are kept; bad stored values are dropped. */
+export function recordLastSeen(prev: unknown, json: unknown, watch: number[], now: number): LastSeen {
+  const old = cleanLastSeen(prev);
+  const wanted = new Set(watch);
+  const next: LastSeen = {};
+  for (const [k, v] of Object.entries(old)) if (wanted.has(Number(k))) next[k] = v;
+  const list = (json as { userPresences?: unknown })?.userPresences;
+  if (Array.isArray(list)) {
+    for (const raw of list) {
+      const p = raw as Record<string, unknown> | null;
+      const id = posInt(p?.userId);
+      if (!p || !id || !wanted.has(id) || typeof p.userPresenceType !== "number") continue;
+      if (p.userPresenceType >= 1 && p.userPresenceType <= 3) next[String(id)] = now; // 4 = invisible: treated as offline, like diffPresence
+    }
+  }
+  const keys = Object.keys(next);
+  if (keys.length > MAX_LAST_SEEN) for (const k of keys.sort((a, b) => next[a] - next[b]).slice(0, keys.length - MAX_LAST_SEEN)) delete next[k];
+  return next;
+}
+
+/** "Last seen 3 h ago" text from a stored time; empty when unknown. */
+export function lastSeenText(at: number | undefined, now: number): string {
+  if (!at || !Number.isFinite(at) || at > now + 60_000) return "";
+  const m = Math.floor((now - at) / 60_000);
+  if (m < 3) return "Seen just now";
+  if (m < 60) return `Seen ${m} min ago`;
+  const h = Math.floor(m / 60);
+  if (h < 48) return `Seen ${h} h ago`;
+  const d = Math.floor(h / 24);
+  return d < 60 ? `Seen ${d} days ago` : `Seen ${new Date(at).toLocaleDateString()}`;
 }
 
 // ── Friend activity log ──────────────────────────────────────────────────────

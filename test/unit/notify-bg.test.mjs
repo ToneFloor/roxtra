@@ -407,4 +407,29 @@ for (const k of Object.keys(local.d)) if (k.startsWith("rx.nt.")) assert.ok(!k.s
   assert.equal([...alarms.keys()].filter((k) => k.startsWith("rx-rem:")).length, 0, "a removed reminder clears its alarm");
 }
 
+// ───────────────────────── last seen: written by the SAME presence call, no extra request ─────────────────────────
+{
+  reset(); behave = roblox();
+  local.d["roxtra.friends.pins"] = [10, 11]; local.d["rx.nt.friends@42"] = [12];
+  await settings({ "notify.friends": true });
+  pres = [P(10, 1), P(11, 0), P(12, 2, 555)];
+  await tick(at(0));
+  assert.deepEqual(local.d["rx.nt.lastSeen@42"], { "10": at(0), "12": at(0) }, "online and in-game friends get the time of this check; the offline one has none yet");
+  calls = [];
+  pres = [P(10, 0), P(11, 0), P(12, 2, 555)];
+  await tick(at(1));
+  assert.equal(presenceCalls().length, 1, "still ONE presence call per minute: last seen added no request");
+  assert.deepEqual(local.d["rx.nt.lastSeen@42"], { "10": at(0), "12": at(1) }, "a friend who went offline keeps the time they were last seen; one still online moves forward (BREAKS if last seen is dropped or overwritten with offline)");
+  pres = [];
+  await tick(at(2));
+  assert.deepEqual(local.d["rx.nt.lastSeen@42"], { "10": at(0), "12": at(1) }, "an empty answer erases nothing");
+  await settings({ "notify.friends": true, "notify.friendsPinned": false });
+  pres = [P(12, 0)];
+  await tick(at(3));
+  assert.deepEqual(local.d["rx.nt.lastSeen@42"], { "12": at(1) }, "friends no longer watched are forgotten");
+  await settings({});
+  await tick(at(4));
+  assert.deepEqual(local.d["rx.nt.lastSeen@42"], { "12": at(1) }, "with notifications off nothing is written or read");
+}
+
 console.log("notify-bg.test.mjs: all assertions passed");
