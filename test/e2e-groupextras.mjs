@@ -1,5 +1,6 @@
 // Group tools on a stand-in community page (test/fixtures/community.mjs) with every Roblox API stubbed: no live page load,
 // no live call (Roblox rate-limits this PC). Part A: logged-out pills, hidden games, layout. Part B: member check, funds, bulk leave.
+// Part C: the Communities list (pending join requests, folders and drag order; the list must stay beside the header).
 import { chromium } from "playwright";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 import { routeCommunities, listOverlapsHeader } from "./fixtures/community.mjs";
@@ -37,6 +38,7 @@ try {
   const visitsText = await page.textContent(".rx-gx-visits");
   check("visits pill sums the public games", visitsText === "1,239 Place Visits", visitsText);
   check("no funds pill when logged out", !(await page.$(".rx-gx-funds")));
+  check("folders are OFF by default and nothing Roxtra is added to the list when logged out", !(await page.$(".rx-gx-folder, .rx-gx-add, .rx-gx-pend, [data-rx-flex]")));
   check("pills and buttons sit inside Roblox's pill row", !!(await page.$(".profile-insights-container .rx-gx-visits")) && !!(await page.$(".profile-insights-container .rx-gx-hidden")) && !!(await page.$(".profile-insights-container .rx-gx-check")));
   await page.screenshot({ path: path.join(OUT, "groups-header.png") });
 
@@ -115,6 +117,75 @@ try {
   await page.waitForSelector(".profile-insights-container", { timeout: 25000 }); await page.waitForTimeout(1500);
   check("all toggles off -> no Roxtra group UI", !(await page.$(".rx-gx-funds, .rx-gx-created, .rx-gx-visits, .rx-gx-hidden, .rx-gx-check")));
   await setSettings({ "groups.fundsPill": true, "groups.createdDate": true, "groups.placeVisits": true, "groups.hiddenGames": true, "groups.memberCheck": true });
+
+  // ── C. mocked: the Communities list. Rows of the stand-in are links to /communities/101..106; account 10 is signed in ──────────
+  const PEND = "https://groups.roblox.com/v1/user/groups/pending";
+  let pendingCalls = 0, pendingRows = [{ id: 555, name: "Waiting Club" }];
+  await page.route(PEND, r => { pendingCalls++; json(r, { data: pendingRows }); });
+  await routeCommunities(page, 10);
+  const rowsInOrder = () => page.$$eval(".groups-list-item:not([data-rx-row])", els => els.sort((a, b) => Number(a.style.order || 0) - Number(b.style.order || 0)).map(e => Number(/communities\/(\d+)/.exec(e.getAttribute("href"))[1])));
+  const listUrl = `${ORIGIN}/communities/1200769/x`;
+  const openList = async () => { await page.goto(listUrl, { waitUntil: "domcontentloaded" }); await page.waitForSelector(".groups-list-sidebar .groups-list-item", { timeout: 25000 }); };
+
+  // C1. pending requests only (folders still OFF)
+  await setSettings({ "groups.pendingRequests": true, "groups.folders": false });
+  await openList();
+  await page.waitForSelector(".rx-gx-pend.groups-list-item", { timeout: 8000 });
+  const pend = await page.$$eval(".rx-gx-pend", els => els.map(e => e.textContent.trim()));
+  check("pending section: heading + one row naming the community, marked as pending", pend.length === 2 && pend[0] === "Pending requests" && /Waiting Club/.test(pend[1]) && /Request pending/.test(pend[1]), pend.join("|"));
+  check("pending row links to the community", (await page.getAttribute(".rx-gx-pend.groups-list-item", "href")) === "/communities/555/");
+  check("pending needs one call", pendingCalls === 1, String(pendingCalls));
+  check("pending section is the last thing in the list", await page.$$eval(".groups-list-items-container > *", els => els.slice(-2).every(e => e.classList.contains("rx-gx-pend"))));
+  check("folders OFF: no folder row, list not turned into a flex column, rows untouched", !(await page.$(".rx-gx-folder, .rx-gx-add, [data-rx-flex]")) && (await page.$$eval(".groups-list-item:not([data-rx-row])", e => e.every(x => !x.style.order && !x.draggable))));
+  check("Communities list still sits beside the header with the pending rows in it", !(await listOverlapsHeader(page)));
+  await page.screenshot({ path: path.join(OUT, "groups-pending.png") });
+  pendingRows = [];
+  await openList(); await page.waitForTimeout(1200);
+  check("no pending requests -> no section at all", !(await page.$(".rx-gx-pend")));
+
+  // C2. folders: create, drag in, collapse, reorder, saved per account
+  await setSettings({ "groups.pendingRequests": false, "groups.folders": true });
+  await openList();
+  await page.waitForSelector(".rx-gx-add", { timeout: 8000 });
+  check("folders ON: the original order is untouched until the user changes it", JSON.stringify(await rowsInOrder()) === JSON.stringify([101, 102, 103, 104, 105, 106]));
+  check("the pending section is off when its option is off", !(await page.$(".rx-gx-pend")));
+  await page.click(".rx-gx-add");
+  await page.fill(".rx-gx-edit", "Fun"); await page.keyboard.press("Enter");
+  await page.waitForSelector(".rx-gx-folder", { timeout: 4000 });
+  check("new folder row shows its name and 0 communities", (await page.textContent(".rx-gx-folder .rx-gx-fname")) === "Fun" && (await page.textContent(".rx-gx-folder .rx-gx-count")) === "0");
+  check("the add row comes back after creating a folder", (await page.textContent(".rx-gx-add")).trim() === "+ New folder");
+  const href = (n) => `.groups-list-item[href^="/communities/${n}/"]`;
+  await page.dragAndDrop(href(103), ".rx-gx-folder");
+  await page.waitForFunction(() => document.querySelector(".rx-gx-folder .rx-gx-count")?.textContent === "1", null, { timeout: 4000 });
+  check("dragging a community onto the folder puts it inside (indented, listed right after the folder)", await page.$eval(href(103), e => e.dataset.rxFold !== undefined));
+  const order1 = await page.$$eval(".groups-list-sidebar .groups-list-items-container > *:not(.rx-gx-add)", els => els.sort((a, b) => Number(a.style.order) - Number(b.style.order)).map(e => e.classList.contains("rx-gx-folder") ? "F" : Number(/communities\/(\d+)/.exec(e.getAttribute("href"))[1])));
+  check("folder row, then its community, then the rest in Roblox's order", JSON.stringify(order1) === JSON.stringify([101, 102, 104, 105, 106, "F", 103]) || JSON.stringify(order1) === JSON.stringify(["F", 103, 101, 102, 104, 105, 106]), JSON.stringify(order1));
+  // reorder: 106 dropped on the upper half of 101 goes right before it
+  await page.dragAndDrop(href(106), href(101), { targetPosition: { x: 20, y: 2 } });
+  await page.waitForTimeout(400);
+  const order2 = (await rowsInOrder()).filter(id => id !== 103);
+  check("drag order: 106 dropped on the top of 101 sits just before it, nothing lost", order2.indexOf(106) === order2.indexOf(101) - 1 && order2.length === 5 && new Set(order2).size === 5, order2.join(","));
+  await page.click(".rx-gx-folder");
+  await page.waitForFunction(sel => getComputedStyle(document.querySelector(sel)).display === "none", href(103), { timeout: 4000 });
+  check("clicking the folder hides its community; the folder row stays", !!(await page.$(".rx-gx-folder:not([data-open])")));
+  check("Communities list still beside the header with folders on", !(await listOverlapsHeader(page)));
+  await page.screenshot({ path: path.join(OUT, "groups-folders.png") });
+  // saved: a reload keeps folder, membership, order and the collapsed state
+  const saved = JSON.stringify(await rowsInOrder());
+  await openList(); await page.waitForSelector(".rx-gx-folder", { timeout: 8000 });
+  check("reload: folder, its community, the order and the collapsed state are back", JSON.stringify(await rowsInOrder()) === saved && (await page.$eval(href(103), e => e.dataset.rxFold !== undefined && e.style.display === "none")) && (await page.textContent(".rx-gx-folder .rx-gx-count")) === "1");
+  // another account on the same browser sees none of it (breaks if the saved folders are not keyed per account)
+  await routeCommunities(page, 11);
+  await openList(); await page.waitForSelector(".rx-gx-add", { timeout: 8000 });
+  check("another account: no folders, Roblox's own order", !(await page.$(".rx-gx-folder")) && JSON.stringify(await rowsInOrder()) === JSON.stringify([101, 102, 103, 104, 105, 106]));
+  await routeCommunities(page, 10);
+  await openList(); await page.waitForSelector(".rx-gx-folder", { timeout: 8000 });
+  // delete the folder: every community stays
+  await page.hover(".rx-gx-folder"); await page.click(".rx-gx-x2");
+  await page.waitForSelector(".rx-gx-folder", { state: "detached", timeout: 4000 });
+  const left = await rowsInOrder();
+  check("deleting a folder keeps all 6 communities, each once, and shows them", left.length === 6 && new Set(left).size === 6 && (await page.$$eval(".groups-list-item:not([data-rx-row])", e => e.every(x => x.style.display !== "none" && x.dataset.rxFold === undefined))), left.join(","));
+  await setSettings({ "groups.folders": false, "groups.pendingRequests": true });
 
   // ── B3. mocked: bulk leave ──────────────────────────────────────────────────────────────────────
   const stub = "<!doctype html><title>c</title><body style='font:16px sans-serif'><h1>My communities (stub)</h1></body>";

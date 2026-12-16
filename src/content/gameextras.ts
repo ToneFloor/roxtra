@@ -16,6 +16,7 @@ import { gameStartInfoUrl, parseGameStartType } from "../shared/avatareditor";
 import { viewerId } from "../shared/session";
 import { myKey, readMine, writeMine } from "../shared/userData";
 import * as G from "../shared/gameextras";
+import { grayGrid } from "../shared/bots";
 import { ensureStyle, openAddToPlaylist } from "../shared/discoverUi";
 
 const CSS = `
@@ -458,27 +459,8 @@ async function headshots(tokens: string[]): Promise<(string | null)[]> {
   return out;
 }
 
-let canvas: CanvasRenderingContext2D | null = null;
-function hashImage(url: string): Promise<string | null> {
-  return new Promise((resolve) => {
-    const im = new Image();
-    const timer = setTimeout(() => resolve(null), 8000);
-    im.crossOrigin = "anonymous";
-    im.onload = () => {
-      clearTimeout(timer);
-      try {
-        if (!canvas) { const c = document.createElement("canvas"); c.width = c.height = 8; canvas = c.getContext("2d", { willReadFrequently: true }); }
-        canvas!.drawImage(im, 0, 0, 8, 8);
-        const d = canvas!.getImageData(0, 0, 8, 8).data;
-        const gray: number[] = [];
-        for (let i = 0; i < d.length; i += 4) gray.push((d[i] + d[i + 1] + d[i + 2]) / 3);
-        resolve(G.aHash(gray));
-      } catch { resolve(null); }
-    };
-    im.onerror = () => { clearTimeout(timer); resolve(null); };
-    im.src = url;
-  });
-}
+// shared loader (shared/bots.ts) also used by the Communities member check
+const hashImage = (url: string): Promise<string | null> => grayGrid(url, 8, 8).then((g) => (g ? G.aHash(g) : null));
 
 async function scanBots(): Promise<G.BotScore> {
   const key = `rx.bot.${placeId}`;

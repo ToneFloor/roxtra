@@ -2,8 +2,9 @@
 // "Communities" list sits INSIDE .section next to the group header, placed by `left` against the viewport. Anything that
 // makes .section a containing block (transform, filter, contain, content-visibility...) drags the list onto the header.
 // No live page load.
-const item = (n) => `<div class="groups-list-item"><span class="groups-list-item-thumbnail"></span><div class="group-list-item-info">Community ${n}<div class="content-muted">${n * 7} members</div></div></div>`;
-export const COMMUNITY_HTML = `<!doctype html><title>community</title><style>
+// Guess: Roblox's rows link to their community (the folders feature reads the id from that link): the real markup was not captured.
+const item = (n) => `<a class="groups-list-item" href="/communities/${100 + n}/community-${n}"><span class="groups-list-item-thumbnail"></span><div class="group-list-item-info">Community ${n}<div class="content-muted">${n * 7} members</div></div></a>`;
+const html = (userId) => `<!doctype html><title>community</title>${userId ? `<meta name="user-data" data-userid="${userId}">` : ""}<style>
 body{margin:0;font:14px sans-serif;background:#111;color:#eee}
 #header{position:fixed;top:0;left:0;right:0;height:40px;background:#222}
 #left-navigation-container{position:fixed;top:40px;left:0;width:280px;bottom:0;background:#1a1a1a}
@@ -27,8 +28,10 @@ body{margin:0;font:14px sans-serif;background:#111;color:#eee}
 <div class="description-container"><pre class="description-content">A community.</pre></div></div>
 <div class="group-tabs">Home / Posts</div>
 </div></div></div></div></main></div></body>`;
+export const COMMUNITY_HTML = html(0);
 /** Serves the stand-in for every /communities/<id>/... page. No redirects: Playwright does not route a redirect's target, so it would load live. */
-export const routeCommunities = (target) => target.route(/^https:\/\/www\.roblox\.com\/communities\/\d+/, (r) => r.fulfill({ contentType: "text/html", body: COMMUNITY_HTML }));
+/** `userId` makes it a signed-in page (the <meta name="user-data"> Roblox puts in the head). A page-level route beats the context-level one, so a test can switch account by routing again. */
+export const routeCommunities = (target, userId = 0) => target.route(/^https:\/\/www\.roblox\.com\/communities\/\d+/, (r) => r.fulfill({ contentType: "text/html", body: userId ? html(userId) : COMMUNITY_HTML }));
 /** True when the Communities list box and the group header box overlap (the bug). */
 export const listOverlapsHeader = (page) => page.evaluate(() => {
   const a = document.querySelector(".groups-list-sidebar").getBoundingClientRect(), b = document.querySelector(".group-profile-header").getBoundingClientRect();

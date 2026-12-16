@@ -131,6 +131,8 @@ export const DEFAULTS: Record<string, boolean | string | number> = {
  "groups.fundsPill": true,
  "groups.hiddenGames": true,
  "groups.memberCheck": true,
+ "groups.pendingRequests": true,
+ "groups.folders": false,
  "groups.bulkLeave": false,
  "account.bulkUnblock": false,
  "profileExtras.enabled": true,

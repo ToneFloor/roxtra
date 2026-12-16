@@ -74,32 +74,8 @@ export function baseRoleIds(roles: { id: number; rank: number }[]): Set<number> 
   return new Set(real.filter((r) => r.rank === min).map((r) => r.id));
 }
 
-/** 8x8 difference hash from a 9x8 greyscale grid (72 numbers): bit = pixel is darker than its right neighbour. */
-export function dHash(gray: ArrayLike<number>): string {
-  let out = "";
-  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) out += gray[y * 9 + x] < gray[y * 9 + x + 1] ? "1" : "0";
-  return out;
-}
-export function hamming(a: string, b: string): number {
-  let d = 0;
-  for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) d++;
-  return d;
-}
-/** Clusters of 2+ ids whose hashes are within `maxDist` bits of the cluster's first member. */
-export function similarClusters(hashes: { id: number; hash: string | null }[], maxDist = 5): number[][] {
-  const valid = hashes.filter((h) => !!h.hash) as { id: number; hash: string }[];
-  const used = new Set<number>(), out: number[][] = [];
-  for (let i = 0; i < valid.length; i++) {
-    if (used.has(i)) continue;
-    const cl = [valid[i].id];
-    used.add(i);
-    for (let j = i + 1; j < valid.length; j++) {
-      if (!used.has(j) && hamming(valid[i].hash, valid[j].hash) <= maxDist) { cl.push(valid[j].id); used.add(j); }
-    }
-    if (cl.length > 1) out.push(cl);
-  }
-  return out;
-}
+// The image half (hash, distance, clusters) is shared with the game page's bot chip: see bots.ts.
+export { dHash, hashDistance as hamming, similarClusters } from "./bots";
 
 const nameScore = (n: number) => (n >= 25 ? 60 : n >= 10 ? 50 : n >= 4 ? 35 : n >= 2 ? 20 : 0);
 const avatarScore = (n: number) => (n >= 10 ? 40 : n >= 5 ? 30 : n >= 3 ? 15 : n >= 2 ? 10 : 0);
