@@ -4,7 +4,7 @@
 
 import { K_LAST_USER } from "../shared/userScope";
 
-const S_UID = "rx.pt.uid";     // storage.session: { id, t }
+const S_UID = "rx.pt.uid";     // storage.session: { id, t, c } (c = loginMark() when the id was looked up)
 const S_CSRF = "rx.pt.csrf";   // storage.session: token
 const UID_TTL = 10 * 60_000;
 const WHO = "https://users.roblox.com/v1/users/authenticated";
@@ -28,19 +28,40 @@ export async function getJson(f: typeof fetch, url: string, init: RequestInit & 
   return res.json();
 }
 
+/** A short hash of the live Roblox session cookie (never the cookie itself): "" = no cookie (signed out), null = cannot tell. */
+export async function loginMark(): Promise<string | null> {
+  if (!chrome.cookies?.get || !globalThis.crypto?.subtle) return null;
+  try {
+    const c = await chrome.cookies.get({ url: "https://www.roblox.com/", name: ".ROBLOSECURITY" });
+    if (!c?.value) return "";
+    const d = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(c.value)));
+    return Array.from(d.subarray(0, 12), (b) => b.toString(16).padStart(2, "0")).join("");
+  } catch { return null; }
+}
+
 export async function userId(f: typeof fetch, now: number): Promise<number> {
-  const got = (await chrome.storage.session.get(S_UID))[S_UID] as { id: number; t: number } | undefined;
-  if (got && got.id > 0 && now - got.t < UID_TTL) return got.id;
+  const got = (await chrome.storage.session.get(S_UID))[S_UID] as { id: number; t: number; c?: string } | undefined;
+  const mark = await loginMark();
+  // A sign-out/in on roblox.com changes the session cookie: drop the cached id so the new account's data is not compared to the old one's.
+  // Checked here, each time the id is used, instead of a cookies.onChanged listener: Chrome cannot filter that event, so it woke the
+  // worker for every cookie written on every site. Every per-account read and write goes through this function first.
+  if (got && mark !== null && typeof got.c === "string" && got.c !== mark) await forgetUserId();
+  else if (got && got.id > 0 && now - got.t < UID_TTL) return got.id;
   const j = (await getJson(f, WHO, { method: "GET" })) as { id?: number };
   if (typeof j?.id !== "number" || j.id <= 0) throw new HttpError(401);
-  await chrome.storage.session.set({ [S_UID]: { id: j.id, t: now } });
+  await chrome.storage.session.set({ [S_UID]: { id: j.id, t: now, ...(mark !== null ? { c: mark } : {}) } });
   return j.id;
 }
 
-/** Drops the cached id and the stored "last account" hint. The hint outlives a browser restart, the id does not, so listeners watch the hint. */
-export const forgetUserId = async (): Promise<void> => { await chrome.storage.session.remove(S_UID); await chrome.storage.local.remove(K_LAST_USER); };
-// A sign-out/in on roblox.com changes the session cookie: drop the cached id so the new account's data is not compared to the old one's.
-chrome.cookies?.onChanged.addListener(({ cookie }) => { if (cookie.name === ".ROBLOSECURITY") void forgetUserId(); });
+const forgotten: (() => void)[] = [];
+/** `cb` runs after forgetUserId (playtime and notify decide their alarms again for whoever is signed in now). */
+export const onForget = (cb: () => void): void => { forgotten.push(cb); };
+/** Drops the cached id and the stored "last account" hint (which outlives a browser restart; the id does not). */
+export const forgetUserId = async (): Promise<void> => {
+  await chrome.storage.session.remove(S_UID); await chrome.storage.local.remove(K_LAST_USER);
+  for (const cb of forgotten) { try { cb(); } catch { /* one listener must not stop the others */ } }
+};
+(globalThis as { __rxRbx?: unknown }).__rxRbx = { userId, forgetUserId, loginMark };
 
 export const BACKOFF_MIN = [2, 4, 8, 16, 30];   // minutes, doubling, capped
 export const LOGGED_OUT_MIN = 10;

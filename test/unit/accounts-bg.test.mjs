@@ -5,19 +5,21 @@ import fs from "node:fs";
 import * as esbuild from "esbuild";
 
 const mem = () => { const d = {}; return { d,
-  async get(k) { const ks = [].concat(k); return structuredClone(Object.fromEntries(ks.filter((x) => x in d).map((x) => [x, d[x]]))); },
+  async get(k) { if (k == null) return structuredClone(d); const ks = [].concat(k); return structuredClone(Object.fromEntries(ks.filter((x) => x in d).map((x) => [x, d[x]]))); },
   async set(o) { Object.assign(d, structuredClone(o)); },
   async remove(k) { for (const x of [].concat(k)) delete d[x]; } }; };
 const local = mem(), session = mem();
 const COOKIE = "_|WARNING:-DO-NOT-SHARE-THIS.--Sharing-this-will-allow-someone-to-log-in-as-you-and-to-steal-your-ROBUX-and-items.|_" + "A1b2".repeat(60);
 let live = { name: ".ROBLOSECURITY", value: COOKIE, domain: ".roblox.com", path: "/", sameSite: "no_restriction" };
-let handler; let cookieListener, onCommit, onTabGone; let sets = 0; const moved = [];
+let handler; let onCommit, onTabGone; let sets = 0; const moved = [];
 globalThis.chrome = {
   storage: { local, session, onChanged: { addListener() {} } },
   runtime: { id: "x", getURL: (p) => "chrome-extension://x" + (p.startsWith("/") ? p : "/" + p), onMessage: { addListener(f) { handler = f; } } },
-  cookies: { get: async () => live, set: async (c) => { sets++; live = { ...live, value: c.value }; return live; }, remove: async () => { live = null; }, onChanged: { addListener(f) { cookieListener = f; } } },
-  tabs: { query: async () => [], create: async () => {}, reload: async () => {}, update: async (id, p) => { moved.push([id, p.url]); }, onRemoved: { addListener(f) { onTabGone = f; } } },
-  webNavigation: { onCommitted: { addListener(f) { onCommit = f; } } },
+  // no cookies.onChanged on purpose: the worker must not listen to it (Chrome wakes it for every cookie on every site)
+  cookies: { get: async () => live, set: async (c) => { sets++; live = { ...live, value: c.value }; return live; }, remove: async () => { live = null; } },
+  tabs: { query: async () => [], create: async () => {}, reload: async () => {}, update: async (id, p) => { moved.push([id, p.url]); },
+    onRemoved: { addListener(f) { onTabGone = f; }, removeListener(f) { if (onTabGone === f) onTabGone = undefined; } } },
+  webNavigation: { onCommitted: { addListener(f) { onCommit = f; }, removeListener(f) { if (onCommit === f) onCommit = undefined; } } },
 };
 let auth = () => ({ id: 5, name: "me", displayName: "Me" }); // who Roblox says is signed in: a user, or a whole Response
 globalThis.fetch = async (url) => { const who = String(url).includes("authenticated") && auth(); return who instanceof Response ? who : new Response(JSON.stringify(who || { data: [{ imageUrl: "https://tr.rbxcdn.com/a/150/150/AvatarHeadshot/Png" }] }), { status: 200 }); };
@@ -25,6 +27,9 @@ globalThis.fetch = async (url) => { const who = String(url).includes("authentica
 const out = await esbuild.build({ entryPoints: ["src/background/accounts.ts"], bundle: true, format: "esm", write: false });
 const startWorker = (n) => import("data:text/javascript;base64," + Buffer.from(out.outputFiles[0].text + "\n//" + n).toString("base64"));
 await startWorker(1);
+await new Promise((r) => setTimeout(r, 5));
+// no Switch Accounts window open: the worker must not be woken by every roblox.com navigation or closed tab. Fails if the listeners stay.
+assert.equal(onCommit, undefined, "no navigation listener while no window is open"); assert.equal(onTabGone, undefined, "no tab-close listener while no window is open");
 const ask = (sender, op, extra = {}) => new Promise((res) => handler({ type: "rx-acct", op, ...extra }, { id: "x", ...sender }, res));
 const RBX = { id: 3, url: "https://www.roblox.com/home" };
 const PAGE = { url: "chrome-extension://x/options/accounts.html", frameId: 0 };          // the full Accounts page
@@ -150,29 +155,33 @@ await say(CS, false); await shut("never opened, or closed again");
 for (const [why, sender] of [["the framed page itself", FRAME], ["a frame inside the tab", { ...CS, frameId: 7 }], ["another site", { url: "https://evil.example/", frameId: 0, tab: RBX }],
   ["a look-alike host", { url: "https://www.roblox.com.evil.example/", frameId: 0, tab: RBX }], ["no tab", { url: RBX.url, frameId: 0 }]]) { assert.equal(await say(sender, true), "ignored", why); await shut(why); }
 assert.equal(handler({ type: "rx-acct-window", open: true }, { ...CS, id: "other-extension" }, () => assert.fail("answered another extension")), undefined); await shut("another extension");
-await say(CS, true); await opened("opened by the launcher"); await shut("open in tab 3 says nothing about tab 4", FRAME4);
+await say(CS, true); await opened("opened by the launcher");
+assert.equal(typeof onCommit, "function", "a window is open: navigations are watched"); assert.equal(typeof onTabGone, "function", "and closed tabs"); await shut("open in tab 3 says nothing about tab 4", FRAME4);
 await say({ ...CS, tab: { ...RBX, id: 4 } }, true); assert.equal((await ask(FRAME4, "state")).ok, true); await say({ ...CS, tab: { ...RBX, id: 4 } }, false);
 await opened("closing it in tab 4 leaves tab 3 alone"); await shut("closed in tab 4", FRAME4);
 onCommit({ tabId: 3, frameId: 7 }); await opened("a frame that loads is not a navigation of the tab");
 await startWorker(2); await opened("the worker slept and started again");
 onCommit({ tabId: 3, frameId: 0 }); await shut("the tab went to another page");
 await say(CS, true); onTabGone(3); await shut("the tab was closed");
+await new Promise((r) => setTimeout(r, 5)); assert.equal(onCommit, undefined, "last window gone: listeners dropped again");
 auth = () => PEOPLE.A1b2; live = structuredClone(jar);
 
 await send("wipe"); r = await send("importAll", { text: file });
 assert.equal(r.code, "needpass", "after an erase, an import needs a passphrase first");
 assert.equal(JSON.stringify(local.d).includes("A1b2A1b2"), false);
 
-// 4. sign-in change drops the cached user id (audit fix 6)
-await session.set({ "rx.pt.uid": { id: 1, t: Date.now() } });
-cookieListener({ cookie: { name: "other" } });
-assert.ok("rx.pt.uid" in session.d, "other cookies do not clear it");
-cookieListener({ cookie: { name: ".ROBLOSECURITY" } });
-await new Promise((r) => setTimeout(r, 5));
-assert.equal("rx.pt.uid" in session.d, false, "session cookie change clears the cached user id");
-// after a browser restart only the stored hint is left; it must go too. Fails if forgetUserId clears session storage only.
-local.d["rx.us.last"] = 1;
-cookieListener({ cookie: { name: ".ROBLOSECURITY" } });
-await new Promise((r) => setTimeout(r, 5));
-assert.equal("rx.us.last" in local.d, false, "session cookie change clears the last-account hint");
+// 4. sign-in change drops the cached user id (audit fix 6). Checked when the id is used (no cookies.onChanged listener):
+// fails if userId() trusts its 10-minute cache after the session cookie changed, so a new account would get the old one's id.
+const { userId, loginMark } = globalThis.__rxRbx;
+const who = (id) => async (url) => { assert.ok(String(url).includes("authenticated")); return new Response(JSON.stringify({ id }), { status: 200 }); };
+live = as("A1b2"); delete session.d["rx.pt.uid"];
+assert.equal(await userId(who(1), Date.now()), 1);
+assert.equal(typeof session.d["rx.pt.uid"].c, "string"); assert.equal(JSON.stringify(session.d["rx.pt.uid"]).includes("A1b2"), false, "only a hash of the cookie is kept");
+assert.equal(await userId(() => assert.fail("same login: the cache is used"), Date.now()), 1);
+live = as("Fr4k"); local.d["rx.us.last"] = 1; // another account signed in
+assert.equal(await userId(who(2), Date.now()), 2, "new login: the id is looked up again");
+assert.equal("rx.us.last" in local.d, false, "and the last-account hint is dropped (it outlives a browser restart)");
+live = null; assert.equal(await loginMark(), "", "signed out: no cookie");
+let asked = 0; await userId(async () => { asked++; return new Response("{}", { status: 401 }); }, Date.now()).catch(() => undefined);
+assert.equal(asked, 1, "signed out: the cached id is not used");
 console.log("accounts-bg ok");

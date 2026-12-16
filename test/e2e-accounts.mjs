@@ -80,7 +80,7 @@ const ACC = `chrome-extension://${EXTID}/options/accounts.html`;
 const store = () => sw.evaluate(async () => (await chrome.storage.local.get("rx.accounts"))["rx.accounts"] ?? null);
 const allLocal = () => sw.evaluate(async () => JSON.stringify(await chrome.storage.local.get(null)));
 const allSession = () => sw.evaluate(async () => JSON.stringify(await chrome.storage.session.get(null)));
-const setSettings = (p) => sw.evaluate(async (x) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...x } }); }, p);
+const setSettings = (p) => sw.evaluate(async (x) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...x } }); self.__rxPing?.(["roxtra.settings"]); }, p); // a real save messages the worker
 const setJar = async (v) => { await ctx.clearCookies(); if (v) await ctx.addCookies([{ name: NAME, value: v, domain: ".roblox.com", path: "/", secure: true, httpOnly: true, sameSite: "None" }]); };
 const manifest = JSON.parse(fs.readFileSync(path.join(EXT, "manifest.json"), "utf8"));
 

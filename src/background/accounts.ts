@@ -316,10 +316,32 @@ function allowed(sender: chrome.runtime.MessageSender, op: unknown): boolean {
 /** The tab has the window open: set when the launcher (a content script) opened it after a real click, so a page script that
  *  frames the switcher by itself gets nothing. In storage.session, one key per tab: the worker may sleep while the window is open.
  *  shortcut: while the user has the window open, a hostile script on that page can still frame a second one; bind the frame too if that ever matters. */
-const winKey = (tabId: number) => "rx.accounts.window." + tabId;
-const forgetWindow = (tabId: number) => chrome.storage.session.remove(winKey(tabId));
-chrome.webNavigation.onCommitted.addListener((d) => { if (d.frameId === 0) void forgetWindow(d.tabId); }, { url: [{ hostEquals: "www.roblox.com" }] });
-chrome.tabs.onRemoved.addListener((id) => void forgetWindow(id));
+const WIN = "rx.accounts.window.";
+const winKey = (tabId: number) => WIN + tabId;
+const forgetWindow = async (tabId: number) => { await chrome.storage.session.remove(winKey(tabId)); await syncWatch(); };
+// A navigation of the tab or closing it ends the window (its flag goes). These two listeners are registered ONLY while some tab has the
+// window open: registered always, they woke the worker on every www.roblox.com navigation and every closed tab, switcher on or off.
+const onNav = (d: { tabId: number; frameId: number }) => { if (d.frameId === 0) void forgetWindow(d.tabId); };
+const onGone = (id: number) => void forgetWindow(id);
+let watching = false;
+function watchWindows(on: boolean) {
+  if (on === watching) return;
+  watching = on;
+  if (on) { chrome.webNavigation.onCommitted.addListener(onNav, { url: [{ hostEquals: "www.roblox.com" }] }); chrome.tabs.onRemoved.addListener(onGone); }
+  else { chrome.webNavigation.onCommitted.removeListener(onNav); chrome.tabs.onRemoved.removeListener(onGone); }
+}
+const anyWindow = async (): Promise<boolean> => {
+  const area = chrome.storage.session as typeof chrome.storage.session & { getKeys?: () => Promise<string[]> };
+  const names = typeof area.getKeys === "function" ? await area.getKeys() : Object.keys(await area.get(null));
+  return names.some((k) => k.startsWith(WIN));
+};
+// one check at a time, in order, so an older "no window" answer can never land after a newer "open"
+let watchQ: Promise<void> = Promise.resolve();
+const syncWatch = (): Promise<void> => (watchQ = watchQ.then(async () => watchWindows(await anyWindow())).catch(() => undefined));
+// Registered synchronously at every worker start, so the navigation or tab close that woke the worker is delivered; dropped
+// again right away when no window is open (removing a listener also stops the browser from waking the worker for it).
+watchWindows(true);
+void syncWatch();
 
 async function openPage() {
   const s = await loadSettings();
@@ -337,7 +359,7 @@ chrome.runtime.onMessage.addListener((msg, sender, send) => {
   if (msg.type === "rx-acct-window") {
     const tab = sender.tab?.id;
     if (tab == null || sender.frameId !== 0 || !sender.url?.startsWith(WWW)) return;
-    (msg.open === true ? chrome.storage.session.set({ [winKey(tab)]: true }) : forgetWindow(tab)).then(() => send({}), () => send({}));
+    (msg.open === true ? chrome.storage.session.set({ [winKey(tab)]: true }).then(syncWatch) : forgetWindow(tab)).then(() => send({}), () => send({}));
     return true;
   }
   if (msg.type !== "rx-acct") return;
