@@ -17,7 +17,7 @@ Works in **Chrome, Brave and Edge** on Windows, Mac and Linux.
    - Edge: `edge://extensions`
 4. **Turn on Developer mode** (top-right switch; on Edge it's in the left sidebar).
 5. Click **Load unpacked** and pick the folder you unzipped. It's the folder that has `manifest.json` directly inside it.
-6. Open [roblox.com](https://www.roblox.com). To find ROXTRA's settings, click the **gear** (top right) and choose **ROXTRA settings**, or press **Alt+Shift+S**.
+6. Open [roblox.com](https://www.roblox.com). To find ROXTRA's settings, click the **gear** (top right) and choose **ROXTRA settings**. (Alt+Shift+S is not a settings shortcut: it turns Streamer mode on and off.)
 
 Optional: click the puzzle-piece icon in the toolbar and pin ROXTRA.
 

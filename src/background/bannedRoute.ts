@@ -1,4 +1,4 @@
-// Banned-profile routing helper (the only background work besides the toolbar button).
+// Banned-profile routing helper (one of several background files; see background.ts for the list).
 // Roblox answers a banned user's /users/<id>/profile with a server-side 302 to /request-error?code=404, so no
 // content script ever sees the profile URL. This remembers the id (per tab, 20 s) and hands it to the
 // request-error content script, which decides with one users API call whether to send you to /banned-users/<id>/profile.

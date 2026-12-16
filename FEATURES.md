@@ -2,7 +2,7 @@
 
 Private Roblox website extension (Chrome, Brave, Edge; Firefox build untested).
 Everything is saved on this computer. Nothing goes to a ROXTRA server, because there isn't one.
-Every feature can be turned on or off in **Settings → ROXTRA** inside Roblox (gear menu, or Alt+Shift+S).
+Every feature can be turned on or off in **Settings → ROXTRA** inside Roblox (gear menu → ROXTRA settings). Alt+Shift+S turns Streamer mode on and off; it does not open settings.
 
 Status key: ✅ built and passing its tests (most also checked on the real site) · 🔧 built but not finished
 
@@ -12,6 +12,7 @@ Status key: ✅ built and passing its tests (most also checked on the real site)
 - ✅ Friends row layout: one row, two rows, or all rows
 - ✅ Game bookmarks, recently viewed items and recent servers
 - ✅ Hide ads and Premium or verification banners
+- ✅ "Who's playing what" (friends grouped by game, with Join) and "Games you develop"; a playtime strip from your tracked hours
 - ✅ Player counts on Home game tiles that show none; a friend's game name opens that game's page (tested with stand-in pages; needs a check on the real Home page)
 
 ## Friends
@@ -26,6 +27,7 @@ Status key: ✅ built and passing its tests (most also checked on the real site)
 - ✅ Banned profiles show their public details, avatar and 3D view
 - ✅ Avatar Inspector (what someone is wearing, with prices and total cost)
 - ✅ Outfits on profiles; game completion; joined date, age band and most-played-together game
+- ✅ Social links (Discord, YouTube, Twitch and more) shown on profiles
 - ✅ Private notes on any user; hover preview on players
 - ✅ Queue to join when a friend's server is full
 - ✅ Inventory section on profiles (accessories, clothing, heads and body, emotes, gear, places, creations; 25 per page; private inventories say so)
@@ -33,25 +35,31 @@ Status key: ✅ built and passing its tests (most also checked on the real site)
 
 ## Games
 - ✅ Server browser: friends marked, server health chips, server IDs and join links, recent servers
-- ✅ Subplaces tab, events list with reminders, sortable badges with earned dates, dim badges you don't own
+- ✅ Subplaces tab, events list (a reminder is only saved to a local list; ROXTRA never alerts you about it), sortable badges with earned dates, dim badges you don't own
 - ✅ Store tab with a sale filter for passes and developer products; the total you've spent in that game
 - ✅ Bot warning, creator stats, quick-join buttons next to Play
 - ✅ Hidden or private games show their public details
 - ✅ Private servers: pin, hide, and make a new invite link
+- ✅ Playtime tracking (off until you turn it on): a Playtime page with a heatmap and totals, and a "Played X h" chip on game pages
 - ✅ Compact badge stats: rarity as a plain percentage, award counts with separators
 
 ## Discover and Charts
 - ✅ Sort and filter chart cards, exact like ratio, price on paid games
 - ✅ Hide games you don't want; "Surprise me" roulette
+- ✅ Local playlists: save games into your own lists
 
 ## Avatar
 - ✅ ROXTRA avatar tools: wear several accessories (wear plan), exact body scales and colours, emote slots
 - ✅ Live 3D preview; save or overwrite outfits
+- ✅ Outfit roller tab in the avatar tools: roll an outfit slot by slot, and lock the slots you like
 - ✅ Outfit rotator and outfit per game
 - ✅ 3D preview button on item pages, now with correct textures
 
 ## Items and inventory
 - ✅ Market insights on Limiteds: price chart, RAP, Rolimons value, last price, rarity
+- ✅ Price floor, and the Robux you keep after Roblox's 30% fee; details of hidden or moderated items
+- ✅ Item notifier: alerts on price drops and sales for items you watch, with a log on the Activity page
+- ✅ Unfavourite from the favourites grid (asks first)
 - ✅ Bundles an item comes in; owned since and last equipped
 - ✅ ROXTRA inventory and favourites panel with archive
 - ✅ "Owned" tick on marketplace cards of items you own (tested with stand-in answers; needs a logged-in check)
@@ -78,6 +86,7 @@ Status key: ✅ built and passing its tests (most also checked on the real site)
 - Read-only, nothing loads until you open it, and numbers are kept for 5 minutes
 
 ## Communities
+- ✅ Hidden games button on a community
 - ✅ Bulk leave; your role, created date, total visits and funds
 - ✅ Member check that flags suspicious members
 
@@ -88,17 +97,21 @@ Status key: ✅ built and passing its tests (most also checked on the real site)
 ## Accounts
 - ✅ Account switcher that works on this computer only and is saved here
 - ✅ Optional paste-a-cookie switcher
+- ✅ Accounts button in the top bar
+- ✅ Saved logins need a passphrase and are encrypted with it; ROXTRA refuses to save one without it
 
 ## Privacy and streaming
 - ✅ Streamer mode hides your balance, names, chat, email, phone and birthday
 - ✅ Quick privacy buttons (they ask before changing account settings)
+- ✅ Bulk unblock on account settings (asks before it unblocks anyone)
 
 ## Look and speed
 - ✅ Follows Roblox's light and dark mode; AMOLED black; accent colour; corner roundness; font; page width
 - ✅ Retro options: Verdana font, classic top bar, square corners, flat buttons
+- ✅ "Edit layout" button: hide or reorder sidebar and top-bar links, add your own; Hide chat; Retro tighter spacing
 - ✅ Custom CSS; reduce animations
 - ✅ Speed: lazy image decoding, skipping off-screen sections, one shared page watcher, cached requests
-- ✅ Steps aside automatically when RoGold or RoValra already does the same thing
+- ✅ Steps aside automatically when RoGold already does the same thing (RoValra is not detected)
 
 ## Not done or not possible
 - The 40% method: waiting for your go.
