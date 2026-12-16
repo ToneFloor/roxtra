@@ -325,6 +325,35 @@ try {
   await setSettings({ "home.playtime": true }); await page.waitForTimeout(600);
   check("no playtime data: strip stays hidden", (await page.locator("[data-rx=playtime]").count()) === 0);
 
+  // ── Quick play: a Play button under the title of the hovered card (default ON, setting discover.quickPlay) ──
+  await page.evaluate(() => { window.__qpLaunch = []; window.__qpLink = 0;
+    document.addEventListener("click", (e) => { const a = e.target?.closest?.("a"); if (a && /^roblox:/.test(a.href)) { window.__qpLaunch.push(a.href); e.preventDefault(); } }, true); // stands in for the protocol prompt
+    document.querySelectorAll("a.sdui-game-tile-primary").forEach((a) => a.addEventListener("click", (e) => { window.__qpLink++; e.preventDefault(); })); }); // a card-link navigation would land here
+  const qpTile = page.locator("#cont-row .ci").nth(1);
+  await qpTile.scrollIntoViewIfNeeded();
+  check("Quick play: no button before any hover (rows look like Roblox's)", (await page.locator(".rx-qp").count()) === 0);
+  await qpTile.hover();
+  await page.waitForSelector("#cont-row .rx-qp", { state: "visible", timeout: 5000 });
+  const qp = await qpTile.evaluate((c) => { const b = c.querySelector(".rx-qp").getBoundingClientRect(), t = c.querySelector(".text-title-medium").getBoundingClientRect(), n = document.querySelectorAll(".rx-qp").length; return { n, own: c.querySelectorAll(".rx-qp").length, under: b.top >= t.bottom - 1, w: Math.round(b.width), cw: Math.round(c.getBoundingClientRect().width), text: c.querySelector(".rx-qp").textContent }; });
+  check("Quick play: hover shows ONE Play button, full card width, under the title", qp.n === 1 && qp.own === 1 && qp.under && qp.w === qp.cw && qp.text === "Play", JSON.stringify(qp));
+  await page.screenshot({ path: path.join(OUT, "home-quickplay.png") });
+  await page.mouse.move(2, 2);
+  check("Quick play: pointer leaves the card -> button hidden again", !(await page.locator("#cont-row .rx-qp").isVisible()));
+  await qpTile.hover();
+  const urlBefore = page.url();
+  await page.locator("#cont-row .rx-qp").click();
+  await page.waitForTimeout(400);
+  const qpRes = await page.evaluate(() => ({ launch: window.__qpLaunch, link: window.__qpLink }));
+  check("Quick play: click = exactly one roblox://experiences/start?placeId=200, no card-link navigation", qpRes.launch.length === 1 && qpRes.launch[0] === "roblox://experiences/start?placeId=200" && qpRes.link === 0 && page.url() === urlBefore, JSON.stringify(qpRes));
+  await page.evaluate(() => document.querySelector("#cont-row .rx-qp").dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }))); // a script-made click is not a real click
+  check("Quick play: script-made clicks do nothing", (await page.evaluate(() => window.__qpLaunch.length)) === 1);
+  await setSettings({ "discover.quickPlay": false });
+  await page.waitForFunction(() => !document.querySelector(".rx-qp"), null, { timeout: 5000 });
+  await page.locator("#cont-row .ci").nth(2).hover(); await page.waitForTimeout(300);
+  check("Quick play: setting off -> button removed and none added on hover", (await page.locator(".rx-qp").count()) === 0);
+  await setSettings({ "discover.quickPlay": true });
+  await page.mouse.move(2, 2);
+
   // ── second tab: Roblox's recently-visited call fails; later nobody is in a subplace ──
   await setSettings({ "home.continuePrivate": false }); landingBad = true;
   const p2 = await ctx.newPage(); const errs2 = []; p2.on("pageerror", (e) => errs2.push(e.message));

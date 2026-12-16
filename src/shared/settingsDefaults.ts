@@ -73,6 +73,7 @@ export const DEFAULTS: Record<string, boolean | string | number> = {
  "discover.playlists": true,
  "discover.chartTools": true,
  "discover.hide": true,
+ "discover.quickPlay": true,
  "discover.likeRatio": true,
  "store.passes": true,
  "store.saleFilter": true,

@@ -2,3 +2,4 @@
 import "../buyhelpers";
 import "../btrHome";
 import "../home";
+import "../quickplay";
