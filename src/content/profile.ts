@@ -143,7 +143,7 @@ void loadSettings().then(async (s) => {
   injectStyle("roxtra-profile", CSS);
   const HOST = ".profile-content>.profile-currently-wearing";
   const [host, av] = await Promise.all([waitFor(HOST), getAvatar(uid).catch(() => null)]);
-  if (!host || !av?.assets.length) return;
+  if (!host || !av?.assets?.length) return;
   const section = build(av.assets, s);
   // React owns the host: put ours back if an early re-render drops it
   const place = () => { if (!section.isConnected) document.querySelector(HOST)?.append(section); };
