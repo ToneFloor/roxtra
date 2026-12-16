@@ -71,7 +71,7 @@ try {
   // ── Sidebar: stored config incl. a smuggled javascript: link, then mock list appears ──
   await setLayout({ ...(await getLayout()), sidebar: { order: ["/trades", "/home", "/gone", "custom:1", "/plus#2"], hidden: ["/my/avatar", "/plus"],
     links: [{ key: "custom:1", label: "Create hub", url: "https://create.roblox.com/" }, { key: "custom:2", label: "XSS", url: "javascript:alert(1)" }] } });
-  await setSettings({ "retro.header": true, "retro.corners": true, "retro.font": true });
+  await setSettings({ "retro.header": true, "theme.roundness": "square", "theme.font": "verdana" }); // square corners and Verdana now live in the theme selects
   await page.waitForTimeout(300);
   await page.evaluate((html) => document.getElementById("left-navigation-container").insertAdjacentHTML("beforeend", html), SIDEBAR);
   await page.waitForFunction(() => (document.getElementById("roxtra-layout-sidebar")?.textContent ?? "") !== "", null, { timeout: 5000 });
@@ -88,7 +88,8 @@ try {
   check("retro header blue", bg === "rgb(0, 116, 189)", `${before} -> ${bg}`);
   await page.click("#rx-lay .rx-tab:has-text('Sidebar')");
   await page.screenshot({ path: path.join(OUT, "layout.png") });
-  await setSettings({ "retro.header": false, "retro.corners": false, "retro.font": false });
+  check("Square corners and Verdana font apply from the theme selects", await page.evaluate(() => /Verdana/.test(getComputedStyle(document.body).fontFamily) && /--rx-radius:\s*0/.test(document.getElementById("roxtra-global")?.textContent ?? "")));
+  await setSettings({ "retro.header": false, "theme.roundness": "default", "theme.font": "default" });
   await page.waitForFunction(() => document.getElementById("roxtra-retro").textContent === "", null, { timeout: 5000 });
   check("retro off restores Roblox header", (await headerBg()) === before, await headerBg());
 } catch (e) { console.log("FAIL exception:", e.message); results.push(false); }

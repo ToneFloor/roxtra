@@ -11,7 +11,7 @@ Status key: ✅ built and passing its tests (most also checked on the real site)
 - ✅ An accurate Continue row that can include private games
 - ✅ Friends row layout: one row, two rows, or all rows
 - ✅ Game bookmarks, recently viewed items and recent servers
-- ✅ Hide ads and Premium or verification banners
+- ✅ Hide ads (also the Marketplace ads in the notifications tray) and Premium, verification, phone-number and desktop-app banners; stop game-page videos from playing by themselves
 - ✅ "Games you develop"; a playtime strip from your tracked hours
 - ✅ Player counts on Home game tiles that show none; a friend's game name opens that game's page (tested with stand-in pages; needs a check on the real Home page)
 
@@ -31,11 +31,10 @@ Status key: ✅ built and passing its tests (most also checked on the real site)
 - ✅ Private notes on any user; hover preview on players
 - ✅ Queue to join when a friend's server is full
 - ✅ Inventory section on profiles (accessories, clothing, heads and body, emotes, gear, places, creations; 25 per page; private inventories say so)
-- 🔧 ROXTRA profile style: a banner (your own Roblox decal or image) and an accent colour that other ROXTRA users see on your profile. "Style my profile" makes a short code you paste into your About yourself; no server, ROXTRA never edits your profile. Passes tests on a mock profile; not yet checked on the real profile page.
 
 ## Games
 - ✅ Server browser: friends marked, server health chips, a Join link on every server that has room, recent servers with the start of their ID
-- ✅ Subplaces tab, events list with reminders (a browser notification before the event starts, quiet hours apply), sortable badges with earned dates, dim badges you don't own
+- ✅ Subplaces tab, sortable badges with earned dates, dim badges you don't own
 - ✅ Store tab with a sale filter for passes and developer products; the total you've spent in that game
 - ✅ Bot warning, creator stats, quick-join menu on the Play button
 - ✅ Hidden or private games show their public details
@@ -73,16 +72,14 @@ Status key: ✅ built and passing its tests (most also checked on the real site)
 - ✅ Block button on inbound trades; trade notifications
 
 ## Money
-- ✅ What your Robux are worth in real money (on hover); balance after a purchase
+- ✅ What your Robux are worth in real money (on hover); balance after a purchase. On your top-bar balance the same hover tip shows the exact number first, then the money value
 - ✅ Roblox Plus prices and discount (auto or manual tier)
 - ✅ Spending panel on Transactions: chart, filters, CSV download, private-server subscriptions, and an estimate of your pending Robux; DevEx value for creators
-- ✅ Exact Robux balance when you hover the rounded number in the top bar
 
 ## Creator
 - ✅ Creator dashboard (gear menu → "Creator dashboard", Power Search, or `/my/account?roxtra=creator`): every experience you and your communities own with icon, playing now, visits, favourites, likes and like ratio, created and updated dates and a Creator Hub link; totals, sorting, filter and CSV download. Built and tested with stand-in data; needs a check on a real creator account
 - ✅ Your Robux totals per day, week, month or year, creator income and what it is worth at the DevEx rate
 - ✅ Community money where your role may see it: funds, pending Robux, revenue summary and recent transactions (hidden quietly when Roblox says no)
-- ✅ Community revenue section in the Spending panel
 - Read-only, nothing loads until you open it, and numbers are kept for 5 minutes
 
 ## Communities
@@ -92,7 +89,7 @@ Status key: ✅ built and passing its tests (most also checked on the real site)
 
 ## Search and shortcuts
 - ✅ Power Search (Ctrl+K): users, games, items, communities, Creator Docs, DevForum and your own games
-- ✅ Right-click any Roblox link (game, item, player, community, badge, pass): Copy ID or Copy clean link
+- ✅ Right-click any Roblox link (game, item, player, community, badge, pass): Copy ID or Copy clean link; on a game, Copy universe ID
 
 ## Accounts
 - ✅ Account switcher that works on this computer only and is saved here
@@ -108,11 +105,10 @@ Status key: ✅ built and passing its tests (most also checked on the real site)
 ## Look and speed
 - ✅ Follows Roblox's light and dark mode; AMOLED black; accent colour; corner roundness; font; page width
 - ✅ One header style for every ROXTRA section (server browser, profile cards, Home cards), with a button that opens that feature's settings; no ROXTRA text below 12px
-- ✅ Retro options: Verdana font, classic top bar, square corners, flat buttons
+- ✅ Look: Corner roundness (incl. Square) and Font (incl. Verdana classic) in Appearance; Retro options: classic top bar, flat buttons, tighter spacing
 - ✅ "Edit layout" button: hide or reorder sidebar and top-bar links, add your own; Hide chat; Retro tighter spacing
 - ✅ Custom CSS; reduce animations
-- ✅ Speed: off-screen images and sections are not drawn until you scroll near them, one shared page watcher, cached requests
-- ✅ Steps aside automatically when RoGold already does the same thing (RoValra is not detected)
+- ✅ Speed: one "Skip drawing off-screen parts" switch (sections and images are not drawn until you scroll near them), one shared page watcher, cached requests
 
 ## Not done or not possible
 - The 40% method: waiting for your go.

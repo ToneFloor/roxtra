@@ -203,26 +203,13 @@ try {
   await putS({ "creator.enabled": true });
   await g.close();
 
-  // 8. Spending panel: Community revenue section
+  // 8. Spending panel: the old Community revenue section is gone (transactions.groupTab was cut; the dashboard and the funds pill stay)
   const t = await ctx.newPage(); t.on("pageerror", (e) => errs.push(e.message));
   await t.route("https://apis.roblox.com/transaction-records/v1/users/10/transactions**", (r) => json(r, { data: [], nextPageCursor: null }));
   await t.goto("https://www.roblox.com/transactions", { waitUntil: "load" });
   await t.waitForSelector("#rx-spend .rx-pill", { timeout: 8000 }); await t.click("#rx-spend .rx-pill");
-  await t.waitForSelector("#rx-spend summary:has-text('Community revenue')", { timeout: 8000 });
-  await t.click("#rx-spend summary:has-text('Community revenue')");
-  await t.waitForFunction(() => /Community funds/.test(document.querySelector("#rx-spend details.rx-grp")?.textContent ?? ""), null, { timeout: 8000 });
-  const opts = await t.$$eval("#rx-spend details.rx-grp select[aria-label=Community] option", (o) => o.map((x) => x.textContent));
-  const tg = await t.textContent("#rx-spend details.rx-grp");
-  check("spending: community revenue lists owned communities, shows funds + pending", JSON.stringify(opts) === JSON.stringify(["My Studio", "No Money Access"]) && /R\$ 12,345/.test(tg) && /R\$ 250/.test(tg), opts.join("|") + " " + tg.slice(0, 200));
-  await t.selectOption("#rx-spend details.rx-grp select[aria-label=Community]", "800");
-  await t.waitForFunction(() => /does not show this community/.test(document.querySelector("#rx-spend details.rx-grp")?.textContent ?? ""), null, { timeout: 8000 });
-  check("spending: community without permission -> plain note", true);
-  await t.evaluate(() => document.querySelector("#rx-spend details.rx-grp").scrollIntoView());
-  await t.selectOption("#rx-spend details.rx-grp select[aria-label=Community]", "700"); await sleep(600);
-  await t.screenshot({ path: path.join(OUT, "creator-spending.png") });
-  await putS({ "transactions.groupTab": false });
-  await t.reload({ waitUntil: "load" }); await t.waitForSelector("#rx-spend .rx-pill"); await t.click("#rx-spend .rx-pill"); await sleep(500);
-  check("transactions.groupTab off: no section", (await t.locator("#rx-spend details.rx-grp").count()) === 0);
+  await sleep(500);
+  check("Spending has no Community revenue section any more (the Creator dashboard shows it)", (await t.locator("#rx-spend details.rx-grp").count()) === 0 && !/Community revenue/.test(await t.textContent("#rx-spend")));
   await t.close();
 
   check("only GET requests", nonGet.length === 0, nonGet.join("\n"));

@@ -50,4 +50,8 @@ assert.equal(p3.imported, 1); assert.equal(p3.ignored, 2);
 // a registry where the guard would break: a risky option defaulting to true is still written as its default (documents why M2 is also enforced above)
 const fake = [{ id: "r", group: "G", label: "R", type: "toggle", default: true, risk: "acts-on-account" }];
 assert.equal(I.planImport(fake, { r: true }, {}).apply.r, true, "only the default-false invariant keeps this off: the invariant test above guards it");
+// a file exported before the merges keeps its look: fails if sanitizeImport drops retro.corners / retro.font / perf.lowPowerThumbs instead of folding them
+assert.deepEqual(I.sanitizeImport(OPTIONS, { "retro.corners": true, "retro.font": true, "perf.lowPowerThumbs": true }),
+  { "theme.roundness": "square", "theme.font": "verdana", "perf.skipOffscreen": true });
+assert.deepEqual(I.sanitizeImport(OPTIONS, { "retro.corners": false }), {});
 console.log("settingsimport.test.mjs ok");

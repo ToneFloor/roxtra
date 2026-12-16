@@ -20,11 +20,10 @@ assert.deepEqual(d[KEY], { "theme.amoled": true, "x.y": 1 }, "later saves add to
 assert.equal((await m.loadSettings())["friends.bulkUnfriend"], false, "an untouched key follows the current default");
 
 // migration: old frozen default dropped, other choices and untouched keys survive, runs once
-d[KEY] = { "friends.bulkUnfriend": true, "events.panel": true, "theme.amoled": true };
+d[KEY] = { "friends.bulkUnfriend": true, "theme.amoled": true };
 await m.migrateSettings();
 assert.deepEqual(d[KEY], { "theme.amoled": true });
 assert.equal((await m.loadSettings())["friends.bulkUnfriend"], false);
-assert.equal((await m.loadSettings())["events.panel"], false, "the frozen Event reminders default is dropped too");
 await m.saveSettings({ "friends.bulkUnfriend": true }); // a deliberate choice after the migration stays
 await m.migrateSettings();
 assert.equal(d[KEY]["friends.bulkUnfriend"], true, "migration runs only once");
@@ -55,4 +54,30 @@ assert.deepEqual(wrote, ["roxtra.settingsMigrated"]);
 d[KEY] = {};
 await Promise.all([m.saveSettings({ a: 1 }), m.saveSettings({ b: 2 })]);
 assert.deepEqual(d[KEY], { a: 1, b: 2 });
+
+// Merged switches (retro.corners / retro.font -> theme selects, perf.lowPowerThumbs -> perf.skipOffscreen): a user who had the old switch
+// ON keeps that look. Fails if migrateSettings stops mapping them (the user silently loses square corners / Verdana / off-screen skipping),
+// if the old id is left behind, or if an unrelated saved choice is touched.
+for (const k of Object.keys(d)) delete d[k];
+d[KEY] = { "retro.corners": true, "retro.font": true, "perf.lowPowerThumbs": true, "perf.skipOffscreen": false, "retro.flat": true, "theme.amoled": true };
+await m.migrateSettings();
+assert.deepEqual(d[KEY], { "theme.roundness": "square", "theme.font": "verdana", "perf.skipOffscreen": true, "retro.flat": true, "theme.amoled": true });
+let l = await m.loadSettings();
+assert.equal(l["theme.roundness"], "square"); assert.equal(l["theme.font"], "verdana"); assert.equal(l["perf.skipOffscreen"], true);
+// the old switch was explicitly OFF: it is dropped and the new option keeps the user's own value
+d[KEY] = { "retro.corners": false, "retro.font": false, "perf.lowPowerThumbs": false, "theme.roundness": "round", "theme.font": "mono", "perf.skipOffscreen": false };
+await m.migrateSettings();
+assert.deepEqual(d[KEY], { "theme.roundness": "round", "theme.font": "mono", "perf.skipOffscreen": false });
+// running again (next worker start) changes nothing and does not rewrite
+d[KEY] = { "theme.roundness": "square" };
+const w2 = []; const set2 = chrome.storage.local.set; chrome.storage.local.set = async (o) => { w2.push(...Object.keys(o)); return set2(o); };
+await m.migrateSettings(); await m.migrateSettings();
+chrome.storage.local.set = set2;
+assert.deepEqual(w2, [], "nothing to migrate: no write");
+assert.deepEqual(d[KEY], { "theme.roundness": "square" });
+// the same fold for an imported settings file
+const o = { "retro.corners": true, "retro.font": true, "perf.lowPowerThumbs": true };
+assert.equal(m.foldMerged(o), true);
+assert.deepEqual(o, { "theme.roundness": "square", "theme.font": "verdana", "perf.skipOffscreen": true });
+assert.equal(m.foldMerged(o), false);
 console.log("settingscore ok");

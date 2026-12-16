@@ -3,7 +3,6 @@
 //     whether that user is banned; if so, go to Roxtra's own route /banned-users/<id>/profile.
 //  2. on /banned-users/<id>/profile (Roblox serves a plain 404 shell there, URL stays): replace the error with
 //     name, joined date, a Banned tag, a mock outfit (3D model rendered by Roblox from the item list when the viewer is logged in, see content/avatar3d.ts; item grid below) and games.
-import { deferToRoGold } from "../shared/coexist";
 import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
 import { getAvatar, getCatalogDetails, getUser, rbx, thumb, type AvatarAsset, type CatalogItem } from "../shared/api";
@@ -158,10 +157,9 @@ async function renderPage(uid: number, s: Settings) {
 }
 
 const path = location.pathname;
-// RoGold serves the same /banned-users/<id>/profile route, so step aside when it is installed (setting coexist.rogold).
 if (/^(?:\/[a-z]{2}(?:-[a-z]{2})?)?\/request-error\/?$/i.test(path)) {
-  loadSettings().then(async (s) => { if (s["banned.profile"] && !(await deferToRoGold(s))) maybeRedirect(); });
+  loadSettings().then(async (s) => { if (s["banned.profile"]) maybeRedirect(); });
 } else {
   const uid = bannedPathUserId(path);
-  if (uid) loadSettings().then(async (s) => { if (s["banned.profile"] && !(await deferToRoGold(s))) renderPage(uid, s); });
+  if (uid) loadSettings().then(async (s) => { if (s["banned.profile"]) renderPage(uid, s); });
 }

@@ -27,18 +27,37 @@ export function saveSettings(patch: Settings): Promise<void> {
 
 // Once per key (background worker start): saves made before the fix above froze every default. Drop stored values that equal a
 // default we later turned off, so the new default applies. Other user choices stay. Add a key here when a default goes from on to off.
-const OLD_RISKY_DEFAULTS: Settings = { "friends.bulkUnfriend": true, "events.panel": true };
+const OLD_RISKY_DEFAULTS: Settings = { "friends.bulkUnfriend": true };
+// Switches that were merged into another option. A saved `true` on the old id must keep its look: it becomes the new option's value, then the old
+// id is deleted (so this is safe to run on every worker start). Add a line when an option is folded into another; cut ids need nothing here.
+export const MERGED_INTO: Record<string, [id: string, value: boolean | string | number]> = {
+  "retro.corners": ["theme.roundness", "square"],   // Retro: square corners -> Corner roundness "Square"
+  "retro.font": ["theme.font", "verdana"],          // Retro: Verdana font -> Font "Verdana (classic)"
+  "perf.lowPowerThumbs": ["perf.skipOffscreen", true], // Skip off-screen images -> the one "Skip drawing off-screen parts"
+};
+/** Rewrite old merged ids inside a saved-settings object (in place). True when it changed anything. */
+export function foldMerged(stored: Settings): boolean {
+  let changed = false;
+  for (const [old, [id, value]] of Object.entries(MERGED_INTO)) {
+    if (!(old in stored)) continue;
+    if (stored[old] === true) stored[id] = value;
+    delete stored[old];
+    changed = true;
+  }
+  return changed;
+}
 const MIGRATED = "roxtra.settingsMigrated"; // the keys already handled; the first version stored 1 for bulkUnfriend
 export function migrateSettings(risky: Settings = OLD_RISKY_DEFAULTS): Promise<void> {
   return locked(async () => {
     const got = await chrome.storage.local.get([KEY, MIGRATED]);
     const done = got[MIGRATED] === 1 ? ["friends.bulkUnfriend"] : ((got[MIGRATED] as string[] | undefined) ?? []);
     const todo = Object.keys(risky).filter((k) => !done.includes(k));
-    if (!todo.length) return;
     const stored = { ...((got[KEY] as Settings) ?? {}) };
     const drop = todo.filter((k) => stored[k] === risky[k]);
     for (const k of drop) delete stored[k];
-    await chrome.storage.local.set({ ...(drop.length ? { [KEY]: stored } : {}), [MIGRATED]: [...done, ...todo] });
+    const folded = foldMerged(stored);
+    if (!todo.length && !folded) return;
+    await chrome.storage.local.set({ ...(drop.length || folded ? { [KEY]: stored } : {}), ...(todo.length ? { [MIGRATED]: [...done, ...todo] } : {}) });
   });
 }
 

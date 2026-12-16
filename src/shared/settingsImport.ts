@@ -2,6 +2,7 @@
 // A file from someone else must never switch on anything that acts on the account or runs in the background,
 // and never changes Custom CSS by itself (CSS can hide or move buttons, including Roxtra's confirm buttons).
 import type { Opt, Settings } from "./settings";
+import { foldMerged } from "./settingsCore";
 
 /** The one option that holds CSS from the file; it is returned separately and applied only after an explicit click. */
 export const CSS_ID = "adv.customCss";
@@ -12,7 +13,8 @@ export const FRIEND_DATA_KEY = "roxtra.friendData";
 export function sanitizeImport(opts: Opt[], data: unknown): Settings {
   const clean: Settings = {};
   if (!data || typeof data !== "object" || Array.isArray(data)) return clean;
-  const d = data as Record<string, unknown>;
+  const d = { ...(data as Record<string, unknown>) };
+  foldMerged(d as Settings); // a file saved before options were merged (retro.corners, retro.font, perf.lowPowerThumbs) keeps its look
   for (const o of opts) {
     if (!Object.prototype.hasOwnProperty.call(d, o.id)) continue;
     const v = d[o.id];

@@ -1,5 +1,9 @@
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. Roxtra-ref/rogold-deob/src/main-1.js:148294-148332 (RobuxConversion: amount selectors, DevEx rate read, per-currency rate)
 // "Robux worth in real money" on hover. Rates, parsing and wording: shared/robuxconv.ts.
+// This is also the ONE tip on the top-bar Robux balance (setting ui.robuxExact, idea from BTRoblox's "higher Robux precision"): the exact
+// number first, then the money line when money.mode is on. The top bar rounds the balance ("12K+"); the exact number is one request per
+// minute at most, made on hover. Nothing shows while streamer mode hides the balance. content/lazyfeatures.ts loads this file when either
+// setting is on (for the exact balance alone, on the first hover of the balance), so a page with both off carries none of it.
 // RoGold rewrites every Robux amount on the page (a page-wide observer). Roxtra changes nothing on the page: one delegated
 // mouseover listener finds the Robux amount under the pointer and shows a small floating tip. No observer, no scan, no polling.
 // The only request is the Developer Exchange rate, once per tab, and only when the DevEx mode is on and you hover a price.
@@ -7,10 +11,14 @@ import { loadSettings, watchSettings, type Settings } from "../shared/settingsCo
 import { h, injectStyle } from "../shared/dom";
 import { rbx } from "../shared/api";
 import { convert, currencyOk, describe, isMode, parseDevexInfo, parseRobuxAmount, type Mode } from "../shared/robuxconv";
+import { exactRobux } from "../shared/btrextras";
+import { metaViewerId } from "../shared/session";
 
 // Item and bundle pages (-lg), catalog and charts tiles (-tile), game passes and store cards (plain), and the navbar balance.
 // Selectors from RoGold's robuxAmounts list and the live logged-out item/catalog pages (verified 2026-12-15).
 const AMOUNT_SEL = ".text-robux-lg, .text-robux-tile, .text-robux, #nav-robux-amount, #nav-robux-balance, #nav-funds-balance";
+// The balance button and the number inside it: with ui.robuxExact on, hovering either shows the exact number.
+const BALANCE_SEL = "#nav-robux-amount, #navbar-robux, #nav-robux-balance";
 const ICON_SEL = ".icon-robux-16x16, .icon-robux-gray-16x16";
 const TIP_ID = "rx-robuxconv-tip";
 
@@ -19,10 +27,12 @@ const CSS = `
 #${TIP_ID}.rx-on{opacity:1;transform:none}
 #${TIP_ID} .rx-rc-main{font-size:16px;font-weight:700;color:var(--rx-text-strong);font-variant-numeric:tabular-nums}
 #${TIP_ID} .rx-rc-sub{margin-top:2px;font-size:12px;color:var(--rx-text)}
+#${TIP_ID} .rx-rc-money{font-weight:700;color:var(--rx-text-strong);font-variant-numeric:tabular-nums}
 #${TIP_ID} .rx-rc-note{margin-top:4px;font-size:12px;color:var(--rx-text-muted)}
 `;
 
 let mode: Mode = "off";
+let exact = false;                  // ui.robuxExact
 let code = "USD";
 let attached = false;
 let tip: HTMLElement | null = null;
@@ -42,8 +52,25 @@ function loadDevex(): Promise<void> {
   return devex.p;
 }
 
+// Exact balance: one request, kept for a minute so a hover after buying something shows the new number.
+let balance: { at: number; p: Promise<number | null> } | null = null;
+function loadBalance(): Promise<number | null> {
+  const uid = metaViewerId();
+  if (!uid) return Promise.resolve(null);
+  if (balance && Date.now() - balance.at < 60_000) return balance.p;
+  const p = rbx<{ robux?: number }>(`https://economy.roblox.com/v1/users/${uid}/currency`, { ttl: 60_000, retry429: false })
+    .then((r) => (typeof r?.robux === "number" ? r.robux : null)).catch(() => null);
+  balance = { at: Date.now(), p };
+  void p.then((n) => { if (n === null && balance?.p === p) balance = null; });
+  return p;
+}
+
+// streamer mode (shared/streamer.ts STYLE_ID) hides the balance with a style rule: show no number of it then
+const streamerHides = () => !!document.getElementById("roxtra-streamer")?.textContent?.includes("nav-robux");
+
 function amountElOf(target: EventTarget | null): Element | null {
   if (!(target instanceof Element)) return null;
+  if (exact) { const b = target.closest(BALANCE_SEL); if (b) return b; }
   const direct = target.closest(AMOUNT_SEL);
   if (direct) return direct;
   const icon = target.closest(ICON_SEL); // the Robux icon next to the number counts as the price too
@@ -69,19 +96,36 @@ function place(host: Element): void {
 }
 
 async function show(host: Element): Promise<void> {
-  if (mode === "off") return;
+  const isBalance = exact && host.matches(BALANCE_SEL);
+  if (mode === "off" && !isBalance) return;
+  if (isBalance && streamerHides()) return;
   const my = ++token;
   current = host;
-  const amount = parseRobuxAmount(host.textContent);
-  if (!amount || amount.value <= 0) { current = null; return; } // Free, Offsale, empty: nothing to convert
-  if (mode === "devex" && devex.state !== "done") { await loadDevex(); if (my !== token) return; }
-  const c = convert(amount.value, mode, code, devex.rate);
-  if (!c) { current = null; return; }
-  const t = describe(c, amount.approx, navigator.language || "en-US");
+  const locale = navigator.language || "en-US";
+  let amount = parseRobuxAmount(host.textContent);
+  let exactN: number | null = null;
+  if (isBalance) {
+    exactN = await loadBalance();
+    if (my !== token) return;
+    if (exactN !== null) amount = { value: exactN, approx: false };
+  }
+  if (!amount || amount.value <= 0) { current = null; return; } // Free, Offsale, empty: nothing to show or convert
+  if (mode !== "off" && mode === "devex" && devex.state !== "done") { await loadDevex(); if (my !== token) return; }
+  const c = mode === "off" ? null : convert(amount.value, mode, code, devex.rate);
+  if (!c && exactN === null) { current = null; return; }
+  const t = c ? describe(c, amount.approx, locale) : null;
   injectStyle("rx-robuxconv-css", CSS);
   if (!tip) { tip = h("div", { id: TIP_ID, role: "tooltip" }); document.body.append(tip); }
-  tip.replaceChildren(h("div", { class: "rx-rc-main" }, t.main), h("div", { class: "rx-rc-sub" }, t.sub));
-  if (t.note) tip.append(h("div", { class: "rx-rc-note" }, t.note));
+  if (exactN !== null) {
+    // balance: the exact number, then the money line (what it is worth, the rate) when the money mode is on
+    tip.replaceChildren(h("div", { class: "rx-rc-main" }, exactRobux(exactN, locale)));
+    if (t) {
+      tip.append(h("div", { class: "rx-rc-sub rx-rc-money" }, t.main), h("div", { class: "rx-rc-note" }, [t.sub, t.note].filter(Boolean).join(". ")));
+    }
+  } else if (t) {
+    tip.replaceChildren(h("div", { class: "rx-rc-main" }, t.main), h("div", { class: "rx-rc-sub" }, t.sub));
+    if (t.note) tip.append(h("div", { class: "rx-rc-note" }, t.note));
+  }
   place(host);
   tip.classList.add("rx-on");
 }
@@ -102,15 +146,20 @@ function onOut(e: MouseEvent): void {
 function apply(s: Settings): void {
   const m = s["money.mode"];
   mode = isMode(m) ? m : "off";
+  exact = s["ui.robuxExact"] === true;
   const c = s["money.currency"];
   code = currencyOk(c) ? c : "USD";
   hide();
-  if (mode !== "off" && !attached) {
+  if ((mode !== "off" || exact) && !attached) {
     attached = true;
     document.addEventListener("mouseover", onOver, true);
     document.addEventListener("mouseout", onOut, true);
     document.addEventListener("scroll", hide, { capture: true, passive: true });
-  } else if (mode === "off" && attached) {
+    // this file is loaded by the first hover on the balance (lazyfeatures.ts): that hover is already past, so pick it up here
+    const under = [...document.querySelectorAll(":hover")].pop();
+    const host = amountElOf(under ?? null);
+    if (host) void show(host);
+  } else if (mode === "off" && !exact && attached) {
     attached = false;
     document.removeEventListener("mouseover", onOver, true);
     document.removeEventListener("mouseout", onOut, true);

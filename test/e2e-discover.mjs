@@ -1,7 +1,7 @@
 // Discovery tools. Everything runs against the LIVE public pages, logged out (no account, no mocks):
 //   Part A  /charts : bar, lazy requests, like-ratio tooltip, sort + filter, hide, roulette (filters / bookmarks / played / hidden), playlists
-//   Part B  /games/<id> : event reminders in About (going counts, local times), .ics download, local reminder, Playlist button.
-//           Its events are mocked (one live, one upcoming). RX_GAME_HTML=<file> replays a saved copy of the page instead of loading it.
+//   Part B  /games/<id> : the removed Event reminders section stays gone, Playlist button.
+//           Its events are mocked (one live, one upcoming), only to prove nothing asks for them. RX_GAME_HTML=<file> replays a saved copy of the page instead of loading it.
 // Nothing here changes a Roblox account; all state is the extension's own chrome.storage.local.
 // The pages are public logged-out pages, but every page gets a stand-in <meta name="user-data" data-userid="10"> so the extension sees "account 10":
 // hidden games, playlists, bookmarks, reminders and playtime are per account (key@<id>). Account 77 shares the browser; its data must never apply.
@@ -248,7 +248,7 @@ try {
   check("no page errors on Charts", errs.length === 0, errs.join(" | ").slice(0, 300));
   await a.close();
 
-  // ───────────── Part B: game page events ─────────────
+  // ───────────── Part B: game page (events are gone, playlist button) ─────────────
   const b = await newPage();
   const calls2 = { events: 0, counters: 0 };
   // Count only requests started by ROXTRA's own code (CDP initiator stack in a chrome-extension:// script): Roblox's page
@@ -267,62 +267,7 @@ try {
   await go(b, GAME);
   await b.waitForSelector("#rx-gx-pl", { timeout: 40000 });
   await b.locator(".game-description-container").scrollIntoViewIfNeeded(); await b.waitForTimeout(2500);
-  check("off by default: no Event reminders section, no request", (await b.locator("#rx-ev").count()) === 0 && calls2.events === 0, JSON.stringify(calls2));
-  await sw.evaluate(async () => { const k = "roxtra.settings", g = await chrome.storage.local.get(k); await chrome.storage.local.set({ [k]: { ...(g[k] ?? {}), "events.panel": true } }); });
-  await go(b, GAME);
-  await b.waitForSelector("#rx-gx-pl", { timeout: 40000 });
-  await b.waitForTimeout(2500);
-  check("no events button, and no events request before About is reached", (await b.locator("#rx-ev-bar, #rx-ev-btn, #rx-ev").count()) === 0 && calls2.events === 0 && calls2.counters === 0, JSON.stringify(calls2));
-  await b.setViewportSize({ width: 1280, height: 1000 });
-  const apiEvents = await b.evaluate(async () => (await (await fetch(`https://apis.roblox.com/virtual-events/v1/universes/383310974/virtual-events?fromUtc=${encodeURIComponent(new Date().toISOString())}&test=1`)).json()).data);
-  // account 77 already set a reminder on EVERY listed event; account 10 must see none of them (a leak would turn the click below into a "remove")
-  await put({ "roxtra.eventReminders": { version: 1, items: Object.fromEntries(apiEvents.map((e) => [e.id, { id: e.id, universeId: 383310974, placeId: 1, title: "x77", startMs: Date.parse(e.eventTime.startUtc), endMs: null, leadMin: 15, addedAt: 1 }])) } }, OTHER);
-  await b.locator(".game-description-container").scrollIntoViewIfNeeded();
-  await b.waitForSelector("#rx-ev .rx-ev-row", { timeout: 20000 });
-  const rows = await b.locator("#rx-ev .rx-ev-row").count();
-  check("one events request; rows match the API's current and upcoming events", calls2.events === 1 && rows >= 1 && rows <= apiEvents.length, `rows=${rows} api=${apiEvents.length} calls=${JSON.stringify(calls2)}`);
-  await b.waitForFunction(() => [...document.querySelectorAll("#rx-ev .rx-ev-going")].every((e) => /[\d,]+ going$/.test(e.textContent)), null, { timeout: 20000 });
-  const goingTxt = await b.$$eval("#rx-ev .rx-ev-going", (e) => e.map((x) => x.textContent));
-  check("every row shows a going count", goingTxt.length === rows && goingTxt.every((t) => /^ · [\d,]+ going$/.test(t)), goingTxt.join(" / "));
-  check("one counters request per event", calls2.counters === rows, JSON.stringify(calls2));
-  const row0 = await b.$$eval("#rx-ev .rx-ev-row", (r) => r.map((x) => ({ id: x.dataset.event, title: x.querySelector("a").textContent, live: /^Live now/.test(x.querySelector(".when").textContent), when: x.querySelector(".when").textContent, href: x.querySelector("a").getAttribute("href") })));
-  const ev0 = apiEvents.find((e) => e.id === row0[0].id), next = row0.find((r) => !r.live);
-  const expectLocal = await b.evaluate((iso) => new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso)), apiEvents.find((e) => e.id === next.id).eventTime.startUtc);
-  check("start time is shown in the browser's local time", next.when.includes(expectLocal), `${next.when}  (expected to contain ${expectLocal})`);
-  check("title links to the event page; the live one says Live now", row0[0].href === `https://www.roblox.com/events/${row0[0].id}` && row0.filter((r) => r.live).length === 1, JSON.stringify(row0[0]).slice(0, 200));
-  check("the section sits right under Description", await b.evaluate(() => document.querySelector(".game-description-container")?.nextElementSibling?.id === "rx-ev"));
-  await b.screenshot({ path: path.join(OUT, "dc-events.png") });
-  // .ics
-  const [d1] = await Promise.all([b.waitForEvent("download"), b.click(`#rx-ev [data-event="${row0[0].id}"] [data-ics]`)]);
-  const ifile = path.join(os.tmpdir(), "rx-dc-event.ics"); await d1.saveAs(ifile);
-  const ics = fs.readFileSync(ifile, "utf8");
-  const utc = (iso) => new Date(iso).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
-  check(".ics has the right UTC start and end", ics.includes(`DTSTART:${utc(ev0.eventTime.startUtc)}\r\n`) && ics.includes(`DTEND:${utc(ev0.eventTime.endUtc)}\r\n`) && ics.startsWith("BEGIN:VCALENDAR\r\n") && ics.endsWith("END:VCALENDAR\r\n"), ics.split("\r\n").slice(5, 9).join(" | "));
-  const unfolded = ics.replace(/\r\n /g, "");
-  const esc = (s) => s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
-  check(".ics summary is the event title, escaped", unfolded.includes(`SUMMARY:${esc(ev0.displayTitle || ev0.title)}\r\n`), (ev0.displayTitle || ev0.title));
-  check(".ics file name and alarm", /^roxtra-.+\.ics$/.test(d1.suggestedFilename()) && ics.includes("TRIGGER:-PT15M"), d1.suggestedFilename());
-  {
-    const [d2] = await Promise.all([b.waitForEvent("download"), b.click("#rx-ev-all")]);
-    await d2.saveAs(ifile);
-    check("Add all to calendar: one file, one VEVENT per event", fs.readFileSync(ifile, "utf8").split("\r\n").filter((l) => l === "BEGIN:VEVENT").length === rows);
-  }
-  // reminders: pick an upcoming event
-  const up = next;
-  {
-    const upEv = apiEvents.find((e) => e.id === up.id);
-    await b.click(`#rx-ev [data-event="${up.id}"] [data-remind]`);
-    await b.waitForFunction((id) => /Reminder on/.test(document.querySelector(`#rx-ev [data-event="${id}"] [data-remind]`)?.textContent ?? ""), up.id);
-    const rem = await get("roxtra.eventReminders");
-    check("reminders of account 77 are untouched and nothing is stored unscoped", Object.keys((await get("roxtra.eventReminders", OTHER))?.items ?? {}).length === apiEvents.length && (await sw.evaluate(async () => "roxtra.eventReminders" in (await chrome.storage.local.get("roxtra.eventReminders")))) === false);
-    check("Remind me stores the event with remindAt = start - 15 min", rem?.items?.[up.id]?.remindAtMs === Date.parse(upEv.eventTime.startUtc) - 15 * 60000 && rem.items[up.id].leadMin === 15, JSON.stringify(rem?.items?.[up.id]));
-    await b.screenshot({ path: path.join(OUT, "dc-events-remind.png") });
-    await b.click(`#rx-ev [data-event="${up.id}"] [data-remind]`);
-    await b.waitForTimeout(300);
-    check("clicking again removes it", !(await get("roxtra.eventReminders"))?.items?.[up.id]);
-  }
-  const liveRow = row0.find((r) => r.live);
-  check("a live event has no Remind me button", (await b.locator(`#rx-ev [data-event="${liveRow.id}"] [data-remind]`).count()) === 0);
+  check("Event reminders section is gone: nothing added to About, no events request", (await b.locator("#rx-ev").count()) === 0 && calls2.events === 0, JSON.stringify(calls2));
   // add to playlist from the game page
   await b.click("#rx-gx-pl");
   await b.click(".rx-dc-pop[data-rx-add] [data-rx-new]");
@@ -334,12 +279,6 @@ try {
   await b.screenshot({ path: path.join(OUT, "dc-game-add.png") });
   await b.keyboard.press("Escape");
   await del("roxtra.playlists");
-  // nothing to show = no section at all
-  mock.events = [];
-  await go(b, GAME);
-  await b.waitForSelector("#rx-gx-pl", { timeout: 40000 });
-  await b.locator(".game-description-container").scrollIntoViewIfNeeded(); await b.waitForTimeout(2000);
-  check("no events: no section", (await b.locator("#rx-ev").count()) === 0);
   check("no page errors on the game page", errs.length === 0, errs.join(" | ").slice(0, 300));
 } finally { await ctx.close(); }
 const bad = results.filter((x) => !x).length;

@@ -1,4 +1,4 @@
-// BTRoblox-style extras (src/content/btrextras.ts, explorer.ts, robuxprecise.ts, copyhelper.ts, background/contextmenu.ts, home.ts presence links).
+// BTRoblox-style extras (src/content/btrextras.ts, explorer.ts, robuxconv.ts (exact balance tip), copyhelper.ts, background/contextmenu.ts, home.ts presence links).
 // Phase A: live roblox.com, logged out (public APIs only): item Updated row + File row + Explorer/Content window + Download,
 //          bundle page untouched, compact badge stats, settings off, catalog without ticks.
 // Phase B: logged-in parts MOCKED: injected <meta name="user-data">, stubbed is-owned / versions / Home APIs, a stand-in Home page.
@@ -158,8 +158,19 @@ try {
   await pb.locator(".sdui-game-tile").first().screenshot({ path: path.join(OUT, "btr-home-count.png") });
   check("exact Robux: nothing requested before a hover", currencyCalls === 0);
   await pb.hover("#nav-robux-amount");
-  await pb.waitForFunction(() => document.getElementById("navbar-robux")?.title === "R$ 12,345", null, { timeout: 8000 }).catch(() => {});
-  check("hovering the balance shows the exact Robux as a tooltip", (await pb.$eval("#navbar-robux", (e) => e.title)) === "R$ 12,345" && currencyCalls === 1);
+  await pb.waitForSelector("#rx-robuxconv-tip.rx-on", { timeout: 8000 }).catch(() => {});
+  const balTip = await pb.$eval("#rx-robuxconv-tip", (e) => e.textContent).catch(() => "");
+  check("hovering the balance shows the exact Robux in the one ROXTRA tip (money mode off: no money line)", balTip === "R$ 12,345" && currencyCalls === 1, balTip);
+  await setSettings({ "money.mode": "buy", "money.currency": "USD" });
+  await pb.mouse.move(5, 300); await pb.waitForTimeout(300); await pb.hover("#nav-robux-amount");
+  await pb.waitForFunction(() => /R\$ 12,345/.test(document.getElementById("rx-robuxconv-tip")?.textContent ?? "") && /\$154\.31/.test(document.getElementById("rx-robuxconv-tip")?.textContent ?? ""), null, { timeout: 8000 }).catch(() => {});
+  const balTip2 = await pb.$eval("#rx-robuxconv-tip", (e) => e.textContent).catch(() => "");
+  check("money mode on: the same tip adds the money line under the exact number (12,345 x $0.0125 = $154.31)", /R\$ 12,345/.test(balTip2) && /\$154\.31/.test(balTip2) && (await pb.locator("#rx-robuxconv-tip").count()) === 1, balTip2);
+  await pb.evaluate(() => { document.head.insertAdjacentHTML("beforeend", '<style id="roxtra-streamer">#nav-robux-amount,#navbar-robux{filter:blur(8px)}</style>'); });
+  await pb.mouse.move(5, 300); await pb.waitForTimeout(400); await pb.hover("#nav-robux-amount"); await pb.waitForTimeout(800);
+  check("streamer mode hides the balance tip", !(await pb.$eval("#rx-robuxconv-tip", (e) => e.classList.contains("rx-on")).catch(() => false)));
+  await pb.evaluate(() => document.getElementById("roxtra-streamer")?.remove());
+  await setSettings({ "money.mode": "off" });
   await pb.waitForSelector(".rx-hm-glink", { timeout: 15000 });
   const gl = await pb.$eval(".rx-hm-glink", (e) => ({ t: e.textContent, href: e.dataset.href }));
   check("friend in a game: status text links to the root place page", gl.href === "https://www.roblox.com/games/10" && /Adopt Me/.test(gl.t), JSON.stringify(gl));
@@ -168,7 +179,7 @@ try {
   check("clicking it opens the game page (no join)", /\/games\/10$/.test(pb.url()), pb.url());
 
   // right-click menu: the items exist (contextMenus.update fails for unknown ids) and the copy path works
-  const menuOk = await sw.evaluate(async () => { try { await chrome.contextMenus.update("rx-copy-id", {}); await chrome.contextMenus.update("rx-copy-page-id", {}); return true; } catch { return false; } });
+  const menuOk = await sw.evaluate(async () => { try { await chrome.contextMenus.update("rx-copy-id", {}); await chrome.contextMenus.update("rx-copy-page-id", {}); await chrome.contextMenus.update("rx-copy-universe", {}); await chrome.contextMenus.update("rx-copy-page-universe", {}); return true; } catch { return false; } });
   check("right-click items registered", menuOk);
   await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: "https://www.roblox.com" });
   await pb.goto("https://www.roblox.com/home", { waitUntil: "domcontentloaded" });
@@ -179,6 +190,12 @@ try {
   const toast = await pb.$eval("#rx-copied", (e) => e.textContent);
   const clip = await pb.evaluate(() => navigator.clipboard.readText()).catch(() => "");
   check("copy message: clipboard holds the id and a toast confirms", clip === "920587237" && /ID copied: 920587237/.test(toast), `${clip} | ${toast}`);
+  // Copy universe ID: the message carries a place id; one lookup, then the universe id is copied
+  await pb.route(/apis\.roblox\.com\/universes\/v1\/places\/920587237\/universe/, (r) => json(r, { universeId: 383310974 }));
+  await sw.evaluate(async () => { const [t] = await chrome.tabs.query({ url: "https://www.roblox.com/home*" }); await chrome.tabs.sendMessage(t.id, { type: "rx-copy", universeOf: 920587237 }); });
+  await pb.waitForFunction(() => /Universe ID copied: 383310974/.test(document.getElementById("rx-copied")?.textContent ?? ""), null, { timeout: 5000 }).catch(() => {});
+  const uclip = await pb.evaluate(() => navigator.clipboard.readText()).catch(() => "");
+  check("Copy universe ID: looks the place up and copies the universe id", uclip === "383310974", uclip);
   await setSettings({ "ui.contextMenu": false });
   await pb.waitForTimeout(800);
   const gone = await sw.evaluate(async () => { try { await chrome.contextMenus.update("rx-copy-id", {}); return false; } catch { return true; } });

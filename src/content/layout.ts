@@ -117,9 +117,7 @@ const BTN = ".btn-primary-md,.btn-secondary-md,.btn-control-md,.btn-cta-md,.btn-
 const RETRO: Record<string, string> = {
   "retro.header": `${B} #header.rbx-header,${B} #header.rbx-header .container-fluid{background:#0074bd!important;border-bottom:1px solid #005a93!important}
 ${B} #header .rbx-navbar>li>a,${B} #header .rbx-navbar .font-header-2,${B} #header .rbx-navbar-right a,${B} #header .rbx-navbar-right .text-header{color:#fff!important}`,
-  "retro.corners": `${B} :is(${BTN},.game-card-thumb-container,.thumbnail-2d-container,.card,.rbx-tab,.input-field,.form-control,input,textarea,select,.modal-content,.dropdown-menu,.popover,.navbar-search,.section-content,.game-card-thumb,img.game-card-thumb,.rx-lay-panel,[class*='radius-']){border-radius:0!important}`,
   "retro.flat": `${B} :is(${BTN}){box-shadow:none!important;background-image:none!important;border:1px solid rgba(0,0,0,.35)!important;text-shadow:none!important}`,
-  "retro.font": `${B},${B} *:not(i):not([class*='icon']){font-family:Verdana,Tahoma,"Segoe UI",sans-serif!important}`,
   "retro.compact": `${B} #left-navigation-container nav>ul{gap:0!important}
 ${B} #left-navigation-container nav>ul>li>a{padding-top:3px!important;padding-bottom:3px!important;min-height:0!important}
 ${B} .container-header{margin-bottom:4px!important}
@@ -206,10 +204,10 @@ function renderRegion(region: Region): HTMLElement {
 }
 
 function renderRetro(): HTMLElement {
-  const box = h("div", null, h("p", { class: "rx-note" }, "Each touch is independent; off leaves Roblox's look untouched."));
+  const box = h("div", null, h("p", { class: "rx-note" }, "Each touch is independent; off leaves Roblox's look untouched. Square corners and the Verdana font are in Settings → Appearance."));
   for (const k of Object.keys(RETRO)) {
     const label = k.replace("retro.", "");
-    const names: Record<string, string> = { header: "Classic blue top bar", corners: "Square corners", flat: "Flat bordered buttons", font: "Verdana font", compact: "Tighter spacing" };
+    const names: Record<string, string> = { header: "Classic blue top bar", flat: "Flat bordered buttons", compact: "Tighter spacing" };
     box.append(h("label", { class: "rx-chk" },
       h("input", { type: "checkbox", checked: settings?.[k] === true, onchange: (ev: Event) => saveSettings({ [k]: (ev.target as HTMLInputElement).checked }) }),
       names[label] ?? label));

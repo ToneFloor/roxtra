@@ -5,7 +5,6 @@
 import { loadSettings, watchSettings } from "../shared/settingsCore";
 import { h, injectStyle, closeAnimated } from "../shared/dom";
 import { icon } from "../shared/icons";
-import { deferToRoGold } from "../shared/coexist";
 import { getBlockedUsersPage, getUsersByIds, unblockUser } from "../shared/api";
 import { diffAfter, readBlockedList, resolveSelection, runBulkUnblock, type ItemStatus } from "../shared/unblock";
 
@@ -169,7 +168,7 @@ function syncVisibility() { if (root) root.hidden = !onPrivacyTab(); }
 
 void loadSettings().then(async (s) => {
   enabled = s["account.bulkUnblock"] === true;
-  if (enabled && !(await deferToRoGold(s))) mount();
+  if (enabled) mount();
   window.addEventListener("hashchange", syncVisibility);
   watchSettings((n) => {
     const v = n["account.bulkUnblock"] === true;
