@@ -20,7 +20,6 @@ import { K_LAST_USER, baseOf, lastUser, rememberUser, scopedKey } from "../share
 
 const ALARM = "rx-playtime";
 const SETTINGS_KEY = "roxtra.settings";
-const S_UID_KEY = "rx.pt.uid"; // storage.session key the id cache in ./rbx uses
 const PRESENCE = "https://presence.roblox.com/v1/presence/users";
 const MIN_GAP = 45_000;        // ignore a second tick this soon after the last one (duplicate wakes)
 
@@ -148,9 +147,9 @@ export async function ensureAlarm(): Promise<void> {
 // Listeners are registered synchronously at top level so alarm wake-ups are never missed.
 chrome.alarms?.onAlarm.addListener((a) => { if (a.name === ALARM) void runTick(); });
 chrome.storage.onChanged.addListener((c, area) => { if (area === "local" && (c[SETTINGS_KEY] || Object.keys(c).some((k) => hook?.keys.includes(baseOf(k))))) void ensureAlarm(); });
-// The cached user id is dropped when the account switcher changes the session (or a 401 says we are logged out): forget the
-// "last account" hint too and re-evaluate, so the next poll learns who is signed in now (forgetUserId lives in ./rbx).
-chrome.storage.onChanged.addListener((c, area) => { if (area === "session" && c[S_UID_KEY] && c[S_UID_KEY].newValue === undefined) void chrome.storage.local.remove(K_LAST_USER).then(() => ensureAlarm()); });
+// forgetUserId (./rbx) drops the "last account" hint when the session changes or a 401 says we are logged out: re-evaluate,
+// so the next poll learns who is signed in now.
+chrome.storage.onChanged.addListener((c, area) => { if (area === "local" && c[K_LAST_USER] && c[K_LAST_USER].newValue === undefined) void ensureAlarm(); });
 chrome.runtime.onInstalled?.addListener(() => void ensureAlarm());
 chrome.runtime.onStartup?.addListener(() => void ensureAlarm());
 chrome.runtime.onMessage.addListener((msg, sender) => {

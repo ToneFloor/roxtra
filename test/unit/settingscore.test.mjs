@@ -32,4 +32,26 @@ assert.equal(d[KEY]["friends.bulkUnfriend"], true, "migration runs only once");
 for (const k of Object.keys(d)) delete d[k];
 await m.migrateSettings();
 assert.equal(KEY in d, false);
+
+// a key added to the list later is migrated once, even on a profile that already ran the first migration (which stored 1).
+// Fails if one marker blocks every later key, or if the first key is migrated a second time.
+for (const k of Object.keys(d)) delete d[k];
+d["roxtra.settingsMigrated"] = 1; d[KEY] = { "friends.bulkUnfriend": true, "new.risky": true, "theme.amoled": true };
+const later = { "friends.bulkUnfriend": true, "new.risky": true };
+await m.migrateSettings(later);
+assert.deepEqual(d[KEY], { "friends.bulkUnfriend": true, "theme.amoled": true });
+await m.saveSettings({ "new.risky": true }); await m.migrateSettings(later);
+assert.equal(d[KEY]["new.risky"], true, "the later key is migrated only once too");
+
+// nothing to delete: the settings object is not rewritten (a rewrite could undo a save made meanwhile)
+delete d["roxtra.settingsMigrated"]; d[KEY] = { "theme.amoled": true };
+const set = chrome.storage.local.set; const wrote = [];
+chrome.storage.local.set = async (o) => { wrote.push(...Object.keys(o)); return set(o); };
+await m.migrateSettings();
+assert.deepEqual(wrote, ["roxtra.settingsMigrated"]);
+
+// two overlapping saves both survive. Fails without the lock in saveSettings.
+d[KEY] = {};
+await Promise.all([m.saveSettings({ a: 1 }), m.saveSettings({ b: 2 })]);
+assert.deepEqual(d[KEY], { a: 1, b: 2 });
 console.log("settingscore ok");

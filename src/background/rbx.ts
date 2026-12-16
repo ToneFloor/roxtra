@@ -2,6 +2,8 @@
 // Nothing is kept in worker memory: the CSRF token and the user id live in chrome.storage.session.
 // Everything goes to roblox.com with the user's own session; nothing is sent anywhere else.
 
+import { K_LAST_USER } from "../shared/userScope";
+
 const S_UID = "rx.pt.uid";     // storage.session: { id, t }
 const S_CSRF = "rx.pt.csrf";   // storage.session: token
 const UID_TTL = 10 * 60_000;
@@ -35,7 +37,8 @@ export async function userId(f: typeof fetch, now: number): Promise<number> {
   return j.id;
 }
 
-export const forgetUserId = () => chrome.storage.session.remove(S_UID);
+/** Drops the cached id and the stored "last account" hint. The hint outlives a browser restart, the id does not, so listeners watch the hint. */
+export const forgetUserId = async (): Promise<void> => { await chrome.storage.session.remove(S_UID); await chrome.storage.local.remove(K_LAST_USER); };
 // A sign-out/in on roblox.com changes the session cookie: drop the cached id so the new account's data is not compared to the old one's.
 chrome.cookies?.onChanged.addListener(({ cookie }) => { if (cookie.name === ".ROBLOSECURITY") void forgetUserId(); });
 

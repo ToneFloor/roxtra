@@ -13,26 +13,37 @@ export async function loadSettings(): Promise<Settings> {
   return { ...DEFAULTS, ...((got[KEY] as Settings) ?? {}) };
 }
 
-export async function saveSettings(patch: Settings): Promise<void> {
-  // merge into what is stored, never into DEFAULTS: otherwise every default gets frozen into storage on the first save
-  const got = await chrome.storage.local.get(KEY);
-  await chrome.storage.local.set({ [KEY]: { ...((got[KEY] as Settings) ?? {}), ...patch } });
+// Saving is read-then-write, so overlapping saves would drop one change. One lock per origin covers every open Roblox tab.
+// shortcut: roblox.com and the extension's own pages are different origins and do not share it; send saves through the worker if that ever bites.
+const locked = <T>(fn: () => Promise<T>): Promise<T> => navigator.locks.request(KEY, fn) as Promise<T>;
+
+export function saveSettings(patch: Settings): Promise<void> {
+  return locked(async () => {
+    // merge into what is stored, never into DEFAULTS: otherwise every default gets frozen into storage on the first save
+    const got = await chrome.storage.local.get(KEY);
+    await chrome.storage.local.set({ [KEY]: { ...((got[KEY] as Settings) ?? {}), ...patch } });
+  });
 }
 
-// One-time (background worker start): saves made before the fix above froze every default. Drop stored values that equal a
+// Once per key (background worker start): saves made before the fix above froze every default. Drop stored values that equal a
 // default we later made safer, so the new default applies. Other user choices stay. Add a key here when a risky default flips.
 const OLD_RISKY_DEFAULTS: Settings = { "friends.bulkUnfriend": true };
-const MIGRATED = "roxtra.settingsMigrated";
-export async function migrateSettings(): Promise<void> {
-  const got = await chrome.storage.local.get([KEY, MIGRATED]);
-  if (got[MIGRATED]) return;
-  const stored = { ...((got[KEY] as Settings) ?? {}) };
-  for (const [k, old] of Object.entries(OLD_RISKY_DEFAULTS)) if (stored[k] === old) delete stored[k];
-  await chrome.storage.local.set({ ...(got[KEY] ? { [KEY]: stored } : {}), [MIGRATED]: 1 });
+const MIGRATED = "roxtra.settingsMigrated"; // the keys already handled; the first version stored 1 for bulkUnfriend
+export function migrateSettings(risky: Settings = OLD_RISKY_DEFAULTS): Promise<void> {
+  return locked(async () => {
+    const got = await chrome.storage.local.get([KEY, MIGRATED]);
+    const done = got[MIGRATED] === 1 ? ["friends.bulkUnfriend"] : ((got[MIGRATED] as string[] | undefined) ?? []);
+    const todo = Object.keys(risky).filter((k) => !done.includes(k));
+    if (!todo.length) return;
+    const stored = { ...((got[KEY] as Settings) ?? {}) };
+    const drop = todo.filter((k) => stored[k] === risky[k]);
+    for (const k of drop) delete stored[k];
+    await chrome.storage.local.set({ ...(drop.length ? { [KEY]: stored } : {}), [MIGRATED]: [...done, ...todo] });
+  });
 }
 
-export async function resetSettings(): Promise<void> {
-  await chrome.storage.local.remove(KEY);
+export function resetSettings(): Promise<void> {
+  return locked(() => chrome.storage.local.remove(KEY));
 }
 
 export function watchSettings(cb: (s: Settings) => void): void {

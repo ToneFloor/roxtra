@@ -17,9 +17,9 @@ const mem = () => {
 };
 const local = mem(), session = mem();
 const alarms = new Map();
-const noop = { addListener() {} };
+const noop = { addListener() {} }, changed = [];
 globalThis.chrome = {
-  storage: { local, session, onChanged: noop },
+  storage: { local, session, onChanged: { addListener(f) { changed.push(f); } } },
   alarms: { get: async (n) => alarms.get(n), create: (n, i) => alarms.set(n, { name: n, ...i }), clear: async (n) => alarms.delete(n), onAlarm: noop },
   runtime: { id: "x", onInstalled: noop, onStartup: noop, onMessage: noop, getURL: (p) => p },
   tabs: { create() {} },
@@ -181,5 +181,13 @@ await run(at(3)); assert.equal(local.d["rx.pt.recent@42"].length, 2);
 reset(); await setTrack(true); behave = () => json({}, 401);
 await run(at(0));
 assert.ok(!Object.keys(local.d).some((k) => k.startsWith("rx.pt.m.") || k.startsWith("rx.pt.recent") || k.startsWith("rx.pt.games")), "logged out writes no playtime");
+
+// 15. the "last account" hint is dropped (another account signed in, maybe after a browser restart): the alarm is decided again.
+// Fails if the listener waits for the session key, which is already gone after a restart.
+reset(); await setTrack(true);
+for (const f of changed) f({ "rx.us.last": { oldValue: 42 } }, "local");
+await new Promise((r) => setTimeout(r, 5)); assert.equal(alarms.size, 1, "re-evaluated when the hint goes");
+alarms.clear(); for (const f of changed) f({ "rx.us.last": { oldValue: 42, newValue: 7 } }, "local");
+await new Promise((r) => setTimeout(r, 5)); assert.equal(alarms.size, 0, "a changed hint alone does nothing");
 
 console.log("playtime-bg.test.mjs: all assertions passed");

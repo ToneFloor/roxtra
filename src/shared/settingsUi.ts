@@ -110,9 +110,8 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
     clearTimeout(toastT); toastT = window.setTimeout(() => toastEl.classList.remove(k("on"), k("act")), action ? 8000 : 1400);
   }
 
-  // ───────── saving: one queue so rapid changes never overwrite each other ─────────
-  let queue: Promise<unknown> = Promise.resolve();
-  const persist = (patch: Settings) => (queue = queue.then(() => saveSettings(patch)).catch(() => toast("Could not save")));
+  // ───────── saving (saveSettings runs one at a time, in order) ─────────
+  const persist = (patch: Settings) => saveSettings(patch).catch(() => toast("Could not save"));
 
   /** Apply a change to every open view and save it. */
   function commit(patch: Settings, o: { filter?: boolean } = {}) {
@@ -408,7 +407,7 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
   // ───────── header actions ─────────
   listen(C.reset, "click", async () => {
     if (!confirm("Reset all Roxtra settings to defaults?")) return;
-    await queue; await resetSettings(); cur = { ...DEFAULTS }; syncAll(); filter(); toast("All settings reset");
+    await resetSettings(); cur = { ...DEFAULTS }; syncAll(); filter(); toast("All settings reset");
   });
   listen(C.exportBtn, "click", async () => {
     // friend data (pins, Best friends, Titles, categories) of every account on this device rides along under one key; see friendcat.ts

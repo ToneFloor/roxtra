@@ -29,7 +29,6 @@ import { setPresenceHook, type PresenceHook } from "./playtime";
 
 const ALARM = "rx-notify";
 const SETTINGS_KEY = "roxtra.settings";
-const S_UID_KEY = "rx.pt.uid"; // storage.session key the id cache in ./rbx uses
 const TRADES = "https://trades.roblox.com/v1/trades";
 const CATALOG = "https://catalog.roblox.com/v1/catalog/items/details";
 const USERS = "https://users.roblox.com/v1/users";
@@ -247,8 +246,8 @@ chrome.alarms?.onAlarm.addListener((a) => { if (a.name === ALARM) void runNotify
 chrome.storage.onChanged.addListener((c, area) => {
   if (area === "local" && (c[SETTINGS_KEY] || Object.keys(c).some((k) => baseOf(k) === K_ITEMS))) void ensureNotifyAlarm();
   if (area === "local" && Object.keys(c).some((k) => baseOf(k) === REMINDERS_KEY)) void syncReminderAlarms();
-  // the account switcher (or a 401) dropped the cached user id: forget the "last account" hint and re-evaluate for whoever is signed in now
-  if (area === "session" && c[S_UID_KEY] && c[S_UID_KEY].newValue === undefined) void chrome.storage.local.remove(K_LAST_USER).then(() => ensureNotifyAlarm());
+  // forgetUserId (./rbx) dropped the "last account" hint: re-evaluate for whoever is signed in now
+  if (area === "local" && c[K_LAST_USER] && c[K_LAST_USER].newValue === undefined) void ensureNotifyAlarm();
 });
 chrome.runtime.onInstalled?.addListener(() => { void ensureNotifyAlarm(); void syncReminderAlarms(); });
 chrome.runtime.onStartup?.addListener(() => { void ensureNotifyAlarm(); void syncReminderAlarms(); });
