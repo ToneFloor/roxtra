@@ -19,7 +19,8 @@ try {
   const alarmsNow = () => sw.evaluate(async () => (await chrome.alarms.getAll()).map((a) => ({ n: a.name, p: a.periodInMinutes })));
   const settle = () => new Promise((r) => setTimeout(r, 700));
   // the background worker has polled before and knows which account is signed in (alarms decide from that hint, with no request)
-  await sw.evaluate(() => chrome.storage.local.set({ "rx.us.last": 1 }));
+  // ...and the login it saw it with (rx.us.mark, saved by a real poll): without it the account counts as unknown and the worker polls once
+  await sw.evaluate(async () => chrome.storage.local.set({ "rx.us.last": 1, "rx.us.mark": { id: 1, c: await self.__rxRbx.loginMark() } }));
   // nothing real may ever be requested: abort every roblox.com request not explicitly mocked below
   await ctx.route(/^https:\/\/([a-z0-9-]+\.)?roblox\.com\//, (r) => r.abort());
 
