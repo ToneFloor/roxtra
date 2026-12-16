@@ -49,7 +49,9 @@ ${BODY} .game-card-thumb-container,${BODY} .thumbnail-2d-container,${BODY} .card
   }
   if (s["perf.skipOffscreen"]) {
     // Long list/carousel sections render lazily. contain-intrinsic-size keeps the scrollbar stable.
-    css.push(`${BODY} .container-list,${BODY} .game-home-page-container>div,${BODY} .section,${BODY} [data-testid='home-page-game-grid']{content-visibility:auto;contain-intrinsic-size:auto 320px}`);
+    // Never the generic `.section`: it wraps whole pages, and content-visibility makes it the containing block of
+    // fixed children (the Communities list then drew on top of the group header).
+    css.push(`${BODY} .container-list,${BODY} .game-home-page-container>div,${BODY} [data-testid='home-page-game-grid']{content-visibility:auto;contain-intrinsic-size:auto 320px}`);
   }
   if (s["perf.lowPowerThumbs"]) css.push(`img{content-visibility:auto}`);
 
