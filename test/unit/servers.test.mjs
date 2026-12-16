@@ -146,19 +146,20 @@ assert.deepEqual(m.normalizeFriendServers("x"), []);
 
 // ── private servers: pin and hide ──
 const priv = m.normalizePrivateRows([
-  { vipServerId: 111, name: " Fam ", accessCode: "ac-111", owner: { displayName: "Dee", name: "dee" }, playing: 2, maxPlayers: 10 },
+  { vipServerId: 111, name: " Fam ", accessCode: "ac-111", owner: { id: 7, displayName: "Dee", name: "dee" }, playing: 2, maxPlayers: 10 },
   { vipServerId: "222", owner: { name: "eve" }, playing: 0, maxPlayers: 10 },
   { vipServerId: 111, name: "dupe" }, { name: "no id" }, { vipServerId: "bad id" }, null,
 ]);
 assert.deepEqual(priv.map((p) => p.id), ["111", "222"]);
 assert.equal(priv[0].name, "Fam"); assert.equal(priv[0].owner, "Dee"); assert.equal(priv[0].accessCode, "ac-111");
+assert.equal(priv[0].ownerId, 7); assert.equal(priv[1].ownerId, null, "no owner id from Roblox = not treated as the viewer's server");
 assert.equal(priv[1].name, "Private server"); assert.equal(priv[1].owner, "eve"); assert.equal(priv[1].accessCode, null);
 assert.equal(m.privateJoinUrl(5, "ac 1"), "https://www.roblox.com/games/start?placeId=5&accessCode=ac%201");
 let ps = m.normalizePrivate({ pinned: ["a", "a", "bad id"], hidden: ["a", "b"] });
-assert.deepEqual(ps, { pinned: ["a"], hidden: ["b"] }, "an id cannot be pinned and hidden at once; junk dropped");
+assert.deepEqual(ps, { pinned: ["a"], hidden: ["b"], links: [] }, "an id cannot be pinned and hidden at once; junk dropped");
 ps = m.togglePin(ps, "c"); assert.deepEqual(ps.pinned, ["c", "a"], "newest pin first");
-ps = m.togglePin(ps, "b"); assert.deepEqual(ps, { pinned: ["b", "c", "a"], hidden: [] }, "pinning a hidden server unhides it");
-ps = m.toggleHide(ps, "c"); assert.deepEqual(ps, { pinned: ["b", "a"], hidden: ["c"] }, "hiding a pinned server unpins it");
+ps = m.togglePin(ps, "b"); assert.deepEqual(ps, { pinned: ["b", "c", "a"], hidden: [], links: [] }, "pinning a hidden server unhides it");
+ps = m.toggleHide(ps, "c"); assert.deepEqual(ps, { pinned: ["b", "a"], hidden: ["c"], links: [] }, "hiding a pinned server unpins it");
 ps = m.toggleHide(ps, "c"); assert.deepEqual(ps.hidden, []);
 ps = m.togglePin(ps, "b"); assert.deepEqual(ps.pinned, ["a"]);
 assert.equal(m.togglePin(ps, "bad id"), ps); assert.equal(m.toggleHide(ps, ""), ps);
@@ -166,7 +167,7 @@ const arr = m.arrangePrivate([{ id: "x" }, { id: "a" }, { id: "y" }, { id: "h" }
 assert.deepEqual(arr.shown.map((r) => r.id), ["b", "a", "x", "y"], "pinned first in pin order, others keep Roblox order");
 assert.deepEqual(arr.hidden.map((r) => r.id), ["h"]);
 assert.deepEqual(m.arrangePrivate([], { pinned: ["q"], hidden: ["z"] }), { shown: [], hidden: [] }, "ids for servers that are gone are ignored");
-const capped = Array.from({ length: m.PRIVATE_CAP + 20 }, (_, i) => "p" + i).reduce((st, id) => m.togglePin(st, id), { pinned: [], hidden: [] });
+const capped = Array.from({ length: m.PRIVATE_CAP + 20 }, (_, i) => "p" + i).reduce((st, id) => m.togglePin(st, id), { pinned: [], hidden: [], links: [] });
 assert.equal(capped.pinned.length, m.PRIVATE_CAP, "pin list is capped");
 
 // ── Show region: join-script parsing (shapes from RoGold's schema, main-1.js:56983-57052), lookup, caching, once-per-server ──
@@ -249,4 +250,62 @@ for (const [k, pl] of rg.PREFIX_TABLE) { assert.match(k, /^(128\.116|209\.206)\.
 assert.equal(rg.flagEmoji("us"), "\u{1F1FA}\u{1F1F8}"); assert.equal(rg.flagEmoji("USA"), ""); assert.equal(rg.flagEmoji(""), "");
 assert.equal(rg.prefix24("128.116.9.255"), "128.116.9"); assert.equal(rg.prefix24("::1"), null); assert.equal(rg.prefix24(5), null);
 
+// ── private servers: saved links, and the viewer's own servers (renewal, invite link, regenerate) ──
+// DATA: saved links share the pin/hide store. Fails if pinning, hiding or reading the store drops the links, or if a bad link is kept.
+const L1 = "https://www.roblox.com/share?code=abcdef0123456789abcdef0123456789&type=Server";
+const L2 = "https://www.roblox.com/games/920587237/Adopt-Me?privateServerLinkCode=1234567890";
+assert.deepEqual(m.parsePrivateLink(` ${L1}&extra=1 `, 5), { ok: true, url: L1 }, "share link is cut down to code + type");
+assert.deepEqual(m.parsePrivateLink("https://roblox.com/share?type=server&code=abcdef0123456789abcdef0123456789", 5), { ok: true, url: L1 }, "type is case-free, bare roblox.com host ok");
+assert.deepEqual(m.parsePrivateLink(L2, 920587237), { ok: true, url: "https://www.roblox.com/games/920587237?privateServerLinkCode=1234567890" });
+assert.match(m.parsePrivateLink(L2, 111).error, /different experience/);
+for (const bad of ["", "nope", "javascript:alert(1)", "http://www.roblox.com/share?code=abcdef0123456789&type=Server", "https://evil.example/share?code=abcdef0123456789&type=Server",
+  "https://www.roblox.com.evil.example/share?code=abcdef0123456789&type=Server", "https://www.roblox.com/share?code=abcdef0123456789&type=ExperienceDetails", "https://www.roblox.com/share?code=<x>&type=Server",
+  "https://www.roblox.com/games/920587237", "https://www.roblox.com/users/1/profile"]) assert.equal(m.parsePrivateLink(bad, 920587237).ok, false, bad);
+let ls = m.normalizePrivate({ pinned: ["a"], hidden: [] });
+ls = m.addLink(ls, 920587237, L2, "  Dad's server  ", 10);
+ls = m.addLink(ls, 920587237, L1, "", 20);
+assert.deepEqual(ls.links.map((l) => [l.name, l.at]), [["", 20], ["Dad's server", 10]], "newest first");
+assert.equal(m.addLink(ls, 920587237, L2, "again", 30), ls, "the same link twice is kept once");
+assert.throws(() => m.addLink(ls, 920587237, "https://evil.example/", ""), /roblox\.com/);
+const kept = m.togglePin(m.toggleHide(ls, "z"), "b");
+assert.equal(kept.links.length, 2, "pinning or hiding a server keeps the saved links");
+assert.deepEqual(m.normalizePrivate(JSON.parse(JSON.stringify(kept))).links, kept.links, "links survive storage");
+assert.equal(m.normalizePrivate({ links: [{ placeId: 1, url: "https://evil.example/x", name: "x", at: 1 }, { placeId: 0, url: L1 }, null, { placeId: 920587237, url: L2 }] }).links.length, 0, "a stored link that is not in canonical roblox.com form is dropped");
+assert.deepEqual(m.linksFor(kept, 920587237).length, 2); assert.deepEqual(m.linksFor(kept, 5), [], "links belong to the game page they were saved on");
+assert.deepEqual(m.removeLink(kept, L1).links.map((l) => l.url), ["https://www.roblox.com/games/920587237?privateServerLinkCode=1234567890"]);
+assert.deepEqual(m.normalizePrivate({ pinned: ["a"], hidden: [] }).links, [], "an old stored value with no links gets an empty list");
+let capLinks = m.normalizePrivate(undefined);
+for (let i = 0; i < m.LINK_CAP; i++) capLinks = m.addLink(capLinks, 9, `https://www.roblox.com/games/9?privateServerLinkCode=c${i}`, "");
+assert.throws(() => m.addLink(capLinks, 9, L2.replace("920587237", "9"), ""), /At most/);
+
+const vipExp = Date.parse("2027-01-15T00:00:00Z");
+const vd = m.normalizeVipDetails({ link: "https://www.roblox.com/games/920587237?privateServerLinkCode=123", active: true, subscription: { active: true, expired: false, expirationDate: "2027-01-15T00:00:00Z", price: 100, hasRecurringProfile: true } });
+assert.equal(vd.expiresAt, vipExp); assert.equal(vd.price, 100); assert.equal(vd.renews, true); assert.equal(vd.expired, false); assert.equal(vd.active, true);
+const vipFmt = () => "15 Jan 2027";
+assert.equal(m.renewalText(vd, vipExp - 1e9, vipFmt), "Renews 15 Jan 2027 for R$ 100");
+assert.equal(m.renewalText({ ...vd, renews: false }, vipExp - 1e9, vipFmt), "Ends 15 Jan 2027 (will not renew)");
+assert.equal(m.renewalText(vd, vipExp + 1e9, vipFmt), "Expired 15 Jan 2027", "past expiry date reads Expired");
+assert.equal(m.renewalText({ ...vd, expired: true }, vipExp - 1e9, vipFmt), "Expired 15 Jan 2027");
+assert.equal(m.renewalText(null, 0, vipFmt), "Details unavailable");
+assert.equal(m.renewalText({ ...vd, expiresAt: null, price: null, renews: null }, 0, vipFmt), "Subscription active");
+assert.equal(m.renewalText({ ...vd, price: 0 }, vipExp - 1e9, vipFmt), "Renews 15 Jan 2027", "no price shown for 0");
+assert.equal(m.normalizeVipDetails(null), null);
+assert.equal(m.normalizeVipDetails({ subscription: { expired: true } }).expired, true);
+assert.equal(m.normalizeVipDetails({ active: false }).active, false);
+assert.equal(m.normalizeVipDetails({}).active, null, "unknown stays unknown, not false");
+
+assert.equal(m.canRegenerate(vd), true);
+assert.equal(m.canRegenerate({ ...vd, active: false }), false, "inactive server: regenerate disabled (RoValra behaviour)");
+assert.equal(m.canRegenerate({ ...vd, expired: true }), false);
+assert.equal(m.canRegenerate({ ...vd, active: null }), true);
+assert.equal(m.canRegenerate(null), false);
+
+// invite links: only roblox.com game links may reach the clipboard
+assert.equal(m.safeInviteLink("https://www.roblox.com/games/920587237?privateServerLinkCode=123"), "https://www.roblox.com/games/920587237?privateServerLinkCode=123");
+assert.equal(m.safeInviteLink("https://evil.example/games/1?privateServerLinkCode=1"), null);
+assert.equal(m.safeInviteLink("https://www.roblox.com.evil.example/games/1"), null);
+assert.equal(m.safeInviteLink("http://www.roblox.com/games/1"), null);
+assert.equal(m.safeInviteLink("javascript:alert(1)"), null);
+assert.equal(m.safeInviteLink(""), null);
+assert.equal(m.safeInviteLink("https://www.roblox.com/users/1/profile"), null);
 console.log("servers.test.mjs: ALL PASS");

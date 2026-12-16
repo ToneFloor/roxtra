@@ -1,6 +1,6 @@
 // Server browser. Part A: the live public page, logged out (real server list, at most ONE servers request in total, because Roblox
 // allows 3 per minute: wait ~45 s between runs). Part B: the same page with a faked sign-in meta tag and MOCKED Roblox answers
-// (servers, friends, private servers): quick join, recent servers, friends, health, pin/hide. Nothing touches a real account;
+// (servers, friends, private servers): quick join, recent servers, friends, health, one Private servers block (pin/hide, saved links, own-server renewal, copy link, regenerate). Nothing touches a real account;
 // the join link (games/start) is answered with 204 so the page never leaves.
 import { chromium } from "playwright";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
@@ -121,7 +121,7 @@ try {
     { ...mk("f-offpage", 3, 60, 90, 12), players: [{ id: 13, name: "cat" }] },
   ];
   const priv = [
-    { vipServerId: 101, name: "Alpha", accessCode: "11111111-aaaa-bbbb-cccc-000000000001", owner: { id: 1, name: "own1", displayName: "Owner One" }, playing: 1, maxPlayers: 10 },
+    { vipServerId: 101, name: "Alpha", accessCode: "11111111-aaaa-bbbb-cccc-000000000001", owner: { id: 777, name: "me", displayName: "Me" }, playing: 1, maxPlayers: 10 },
     { vipServerId: 102, name: "Bravo", accessCode: "11111111-aaaa-bbbb-cccc-000000000002", owner: { id: 2, name: "own2" }, playing: 0, maxPlayers: 10 },
     { vipServerId: 103, name: "Charlie", accessCode: "11111111-aaaa-bbbb-cccc-000000000003", owner: { id: 3, name: "own3" }, playing: 4, maxPlayers: 10 },
   ];
@@ -140,6 +140,16 @@ try {
     return r.fulfill({ status: 200, headers: cors, body: JSON.stringify({ nextPageCursor: second ? null : "p2", data: second ? asc2 : asc1 }) });
   });
   await b.route(/games\.roblox\.com\/v1\/games\/\d+\/servers\/Friend/, (r) => { friendN++; r.fulfill({ status: 200, headers: cors, body: JSON.stringify({ data: friendRows }) }); });
+  // the viewer's own private server (101, owner 777): subscription details, invite link, regenerate
+  let regenCalls = 0, regenBody = "", linkCode = 1;
+  const vip = (id) => ({ id, name: "Alpha", joinCode: "x", active: true, link: `https://www.roblox.com/games/920587237?privateServerLinkCode=${id}${linkCode}`, subscription: { active: true, expired: false, expirationDate: "2027-02-01T00:00:00Z", price: 100, hasRecurringProfile: true } });
+  const vipAsked = [];
+  await b.route(/games\.roblox\.com\/v1\/vip-servers\/\d+$/, (r) => {
+    const req = r.request(); if (req.method() === "OPTIONS") return r.fulfill({ status: 204, headers: { ...cors, "access-control-allow-methods": "GET,PATCH,POST,OPTIONS", "access-control-allow-headers": "*" } });
+    const id = Number(/vip-servers\/(\d+)/.exec(req.url())[1]); vipAsked.push(id);
+    if (req.method() === "PATCH") { regenCalls++; regenBody = req.postData(); linkCode++; return r.fulfill({ status: 200, headers: cors, body: JSON.stringify(vip(id)) }); }
+    r.fulfill({ status: 200, headers: cors, body: JSON.stringify(vip(id)) });
+  });
   await b.route(/games\.roblox\.com\/v1\/games\/\d+\/private-servers/, (r) => { privN++; r.fulfill({ status: 200, headers: cors, body: JSON.stringify({ nextPageCursor: null, data: priv }) }); });
   const face = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="red"/></svg>');
   let thumbBatches = [];
@@ -374,7 +384,22 @@ try {
   check("Pin moves Charlie to the top and marks it", (await b.$$eval("#rx-private .rx-line", (ls) => ls.map((l) => l.dataset.pid))).join() === "103,101,102" && (await b.locator('#rx-private .rx-line[data-pid="103"] .rx-chip').count()) === 1);
   await b.click('#rx-private .rx-line[data-pid="102"] .rx-hide');
   check("Hide removes Bravo from the list and offers to show it again", (await b.locator("#rx-private .rx-line").count()) === 2 && /1 hidden: show/.test(await b.textContent("#rx-show-hidden")));
+  // one block: my own server shows its renewal date and Copy invite link; Regenerate is off until servers.psRegen is on; the others get none of it
+  await b.waitForSelector('#rx-private .rx-line[data-pid="101"] .rx-renew', { timeout: 8000 });
+  check("own server: renewal line from the subscription, no details asked for the others", /Renews .*2027 for R\$ 100/.test(await b.textContent('#rx-private .rx-line[data-pid="101"] .rx-renew')) && vipAsked.every((id) => id === 101) && (await b.locator('#rx-private .rx-line[data-pid="103"] .rx-renew, #rx-private .rx-line[data-pid="103"] .rx-copy').count()) === 0, JSON.stringify(vipAsked));
+  check("Regenerate is off by default", (await b.locator("#rx-private .rx-regen").count()) === 0);
+  await b.click('#rx-private .rx-line[data-pid="101"] .rx-copy');
+  await b.waitForFunction(() => /Copied/.test(document.querySelector('#rx-private .rx-line[data-pid="101"]')?.textContent ?? ""), null, { timeout: 5000 });
+  check("Copy puts the roblox.com invite link on the clipboard, with no PATCH", (await b.evaluate(() => navigator.clipboard.readText())) === "https://www.roblox.com/games/920587237?privateServerLinkCode=1011" && regenCalls === 0);
+  // saved links: pasted, kept on this device, shown after a reload, refused when not a private server link
+  const SHARE = "https://www.roblox.com/share?code=abcdef0123456789abcdef0123456789&type=Server";
+  await b.fill("#rx-link-in", "https://evil.example/share?code=abcdef0123456789&type=Server"); await b.click("#rx-link-save");
+  check("a link that is not roblox.com is refused", /roblox\.com/.test(await b.textContent("#rx-link-err")) && (await b.locator("#rx-saved-links .rx-sl").count()) === 0);
+  await b.fill("#rx-link-in", SHARE); await b.fill("#rx-link-name", "Dad's server"); await b.click("#rx-link-save");
+  await b.waitForSelector("#rx-saved-links .rx-sl");
+  check("saved link is listed with its name and opens roblox.com", /Dad's server/.test(await b.textContent("#rx-saved-links .rx-sl")) && (await b.getAttribute("#rx-saved-links .rx-sl-open", "href")) === SHARE);
   const ps = await store("roxtra.servers.private@777");
+  check("saved link is stored locally next to pin and hide", ps?.links?.length === 1 && ps.links[0].url === SHARE && ps.links[0].placeId === Number(PLACE), JSON.stringify(ps?.links));
   check("pin/hide are stored locally as ids", JSON.stringify(ps?.pinned) === '["103"]' && JSON.stringify(ps?.hidden) === '["102"]', JSON.stringify(ps));
   await b.screenshot({ path: path.join(OUT, "servers-b-full.png"), clip: { x: 0, y: 100, width: 1280, height: 900 } });
   await b.locator("#rx-servers").screenshot({ path: path.join(OUT, "servers-b-panel.png") });
@@ -384,7 +409,31 @@ try {
   await b.waitForSelector("#rx-priv-btn", { timeout: 20000 });
   await b.click("#rx-priv-btn");
   await b.waitForSelector("#rx-private .rx-line", { timeout: 8000 });
+  check("the saved link survives the reload", (await b.locator('#rx-saved-links .rx-sl[data-url]').count()) === 1);
   check("pin and hide survive a reload", (await b.$$eval("#rx-private .rx-line", (ls) => ls.map((l) => l.dataset.pid))).join() === "103,101" && /1 hidden/.test(await b.textContent("#rx-show-hidden")));
+  // Regenerate (acts on the account): off by default, on with servers.psRegen, always behind a confirm
+  await b.click("#rx-saved-links .rx-sl-del");
+  check("Remove deletes the saved link", (await b.locator("#rx-saved-links .rx-sl").count()) === 0 && (await store("roxtra.servers.private@777")).links.length === 0);
+  await sw.evaluate(async () => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), "servers.psRegen": true } }); });
+  await b.reload({ waitUntil: "domcontentloaded" });
+  await b.addStyleTag({ content: "#navigation-container{display:none!important}" });
+  await b.click('a[href="#game-instances"]');
+  await b.waitForSelector("#rx-priv-btn", { timeout: 20000 });
+  await b.click("#rx-priv-btn");
+  await b.waitForSelector('#rx-private .rx-line[data-pid="101"] .rx-regen', { timeout: 8000 });
+  check("Regenerate shows once enabled, on my server only", (await b.locator("#rx-private .rx-regen").count()) === 1);
+  await b.click('#rx-private .rx-line[data-pid="101"] .rx-regen');
+  await b.waitForSelector("#rx-private .rx-confirm");
+  check("clicking Regenerate only opens a confirm (no PATCH yet) that names the server and the consequence", regenCalls === 0 && /Alpha/.test(await b.textContent(".rx-confirm")) && /no longer join/.test(await b.textContent(".rx-confirm")));
+  await b.click("#rx-private .rx-regen-no");
+  check("Cancel sends nothing", regenCalls === 0 && (await b.locator("#rx-private .rx-confirm").count()) === 0);
+  await b.click('#rx-private .rx-line[data-pid="101"] .rx-regen');
+  await b.click("#rx-private .rx-regen-yes");
+  await b.waitForFunction(() => /New link created/.test(document.querySelector('#rx-private .rx-line[data-pid="101"]')?.textContent ?? ""), null, { timeout: 10000 });
+  check("after confirm: exactly one PATCH with {newJoinCode:true}", regenCalls === 1 && JSON.parse(regenBody).newJoinCode === true, regenBody);
+  await b.click('#rx-private .rx-line[data-pid="101"] .rx-copy');
+  await b.waitForFunction(() => /Copied/.test(document.querySelector('#rx-private .rx-line[data-pid="101"]')?.textContent ?? ""), null, { timeout: 5000 });
+  check("Copy now gives the NEW link", (await b.evaluate(() => navigator.clipboard.readText())) === "https://www.roblox.com/games/920587237?privateServerLinkCode=1012");
   await b.click("#rx-show-hidden");
   await b.click('#rx-private .rx-line[data-pid="102"] .rx-hide');
   check("Unhide brings Bravo back", (await b.locator("#rx-private .rx-line").count()) === 3 && (await store("roxtra.servers.private@777")).hidden.length === 0);

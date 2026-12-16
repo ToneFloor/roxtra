@@ -13,6 +13,7 @@ import { deferToRoGold } from "../shared/coexist";
 import { ApiError, rbx, getServers, getJoinableServers, getFriendServers, getGamePrivateServers } from "../shared/api";
 import * as S from "../shared/servers";
 import { readMine, writeMine } from "../shared/userData";
+import { viewerId } from "../shared/session";
 import { ensureStyle, popAt } from "../shared/discoverUi";
 
 const CSS = `
@@ -26,7 +27,7 @@ const CSS = `
 #rx-servers .rx-sec-head button:hover:not(:disabled),#rx-servers .rx-bar button:hover:not(:disabled),#rx-servers .rx-region button:hover:not(:disabled){border-color:var(--rx-emph)}
 #rx-servers button:disabled{opacity:.5;cursor:default}
 #rx-servers button.rx-on{border-color:var(--rx-emph);color:var(--rx-emph)}
-#rx-servers button.rx-link{border:0;background:none;padding:0;font:600 12px var(--rx-font);color:inherit;opacity:.75;text-decoration:underline;cursor:pointer}
+#rx-servers button.rx-link,#rx-servers a.rx-link{border:0;background:none;padding:0;font:600 12px var(--rx-font);color:inherit;opacity:.75;text-decoration:underline;cursor:pointer}
 #rx-servers input.rx-num,#rx-quick input.rx-num{width:54px;font:13px var(--rx-font);padding:4px 6px;border-radius:var(--rx-r2);border:1px solid var(--rx-line-strong);background:var(--rx-surface-2);color:inherit}
 #rx-servers h3{margin:12px 9px 0;font-size:16px;font-weight:700;display:flex;align-items:center;gap:8px;color:var(--rx-text-strong)}
 #rx-servers .rx-msg{margin:6px 9px 0;font-size:13px;opacity:.75;min-height:18px}
@@ -44,6 +45,15 @@ const CSS = `
 #rx-servers .rx-rg-val{font-weight:600;animation:rx-fade-in var(--rx-dur-2) var(--rx-ease) both}
 #rx-servers .rx-rg-val.rx-unk{font-weight:500;opacity:.8}
 #rx-servers .rx-rgmsg{opacity:.8}
+#rx-servers .rx-confirm{margin:6px 0 0;padding:6px 8px;border-radius:var(--rx-r2);border:1px solid var(--rx-neg);font-size:12px}
+#rx-servers .rx-confirm .rx-acts{margin-top:6px}#rx-servers .rx-regen,#rx-servers .rx-regen-yes{color:var(--rx-neg)}
+#rx-servers .rx-sls{margin:0 9px 6px}#rx-servers .rx-sls h3{margin:12px 0 4px}
+#rx-servers .rx-sl{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;padding:6px 0;border-top:1px solid var(--rx-line);font-size:13px}
+#rx-servers .rx-sl-nm{flex:1;min-width:120px;font-weight:600}#rx-servers .rx-sl-nm small{font-weight:400;color:var(--rx-text-muted)}
+#rx-servers .rx-sl-add{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
+#rx-servers input.rx-link-in{flex:2;min-width:160px;font:13px var(--rx-font);padding:4px 8px;border-radius:var(--rx-r2);border:1px solid var(--rx-line-strong);background:var(--rx-surface-2);color:inherit}
+#rx-servers input.rx-link-nm{flex:1;min-width:110px}
+#rx-servers .rx-sls .rx-msg{margin:4px 0 0}
 #game-details-play-button-container:has(#rx-quick-chev){flex-direction:row}
 #game-details-play-button-container:has(#rx-quick-chev)>button:not(#rx-quick-chev){flex:1;min-width:0;border-top-right-radius:0;border-bottom-right-radius:0}
 #rx-quick-chev{order:9;flex:none;align-self:stretch;width:40px;display:flex;align-items:center;justify-content:center;border:0;border-left:1px solid rgb(0 0 0/.22);border-radius:0 8px 8px 0;cursor:pointer;padding:0}
@@ -56,6 +66,16 @@ const CSS = `
 `;
 
 const placeId = Number(/\/games\/(\d+)/.exec(location.pathname)?.[1] ?? 0);
+const fmtDate = (ms: number) => new Date(ms).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+/** Subscription details of the viewer's own private servers (renewal date, invite link). null = Roblox did not answer; undefined = not asked yet. */
+const vipCache = new Map<string, S.VipDetails | null>();
+async function vipDetails(id: string, fresh = false): Promise<S.VipDetails | null> {
+  if (!fresh && vipCache.has(id)) return vipCache.get(id)!;
+  // ttl 0: api.ts must not serve a stale body after a regenerate; this module keeps its own cache instead
+  const d = S.normalizeVipDetails(await rbx<unknown>(`https://games.roblox.com/v1/vip-servers/${id}`, { ttl: 0, retry429: false }).catch(() => null));
+  vipCache.set(id, d);
+  return d;
+}
 const PREFS_KEY = "rx.servers.prefs";
 const STALE_MS = 90_000; // a quick action re-fetches a list older than this (the cache in api.ts is 60 s)
 
@@ -67,7 +87,7 @@ function blank(): List { return { servers: [], cursor: null, loaded: false, at: 
 let friendServers: S.FriendServer[] = [];
 let blockedUntil = 0;
 let busy = false;
-let opts = { recent: true, health: true, friends: true, privates: true, region: true };
+let opts = { recent: true, health: true, friends: true, privates: true, region: true, psRegen: false };
 const listeners = new Set<() => void>(); // full re-render (data or busy state changed)
 const ticks = new Set<() => void>(); // cheap once-a-second update while Roblox's cooldown runs
 const notify = () => listeners.forEach((f) => f());
@@ -341,7 +361,14 @@ function mount(host: HTMLElement) {
   let note = "";
   let shown = PAGE;
   let recent: S.RecentState = {};
-  let priv: { rows: S.PrivRow[]; state: S.PrivateState; loaded: boolean; open: boolean; showHidden: boolean } = { rows: [], state: { pinned: [], hidden: [] }, loaded: false, open: false, showHidden: false };
+  // `uid` = who is signed in (their own servers get renewal, invite link, regenerate); `confirm` = the server whose Regenerate is waiting for its Yes
+  const priv: { rows: S.PrivRow[]; state: S.PrivateState; loaded: boolean; open: boolean; showHidden: boolean; uid: number | null; confirm: string | null; msg: Map<string, string>; err: string } =
+    { rows: [], state: { pinned: [], hidden: [], links: [] }, loaded: false, open: false, showHidden: false, uid: null, confirm: null, msg: new Map(), err: "" };
+  // typed into by the user, so these two live as long as the panel and are not rebuilt by render()
+  const linkIn = h("input", { id: "rx-link-in", class: "rx-link-in", type: "text", placeholder: "Paste a private server link", "aria-label": "Private server link to save" });
+  const linkName = h("input", { id: "rx-link-name", class: "rx-link-in rx-link-nm", type: "text", maxlength: "60", placeholder: "Name (optional)", "aria-label": "Name for the saved link" });
+  const linkSave = h("button", { id: "rx-link-save", type: "button", class: "rx-link", onclick: () => void saveLink() }, "Save link");
+  const linkErr = h("div", { class: "rx-msg", id: "rx-link-err", role: "alert", style: { color: "var(--rx-neg)" } });
 
   const save = () => { try { localStorage.setItem(PREFS_KEY, JSON.stringify(p)); } catch { /* ignore */ } };
   const list = cardList("rx-list", []);
@@ -493,15 +520,25 @@ function mount(host: HTMLElement) {
     } finally { busy = false; notify(); }
   }
 
-  // ── private servers: local pin / hide ──
+  // ── private servers: one block. Pin / hide / saved links are local; renewal, copy link and regenerate are for the viewer's own servers ──
   async function togglePrivate() {
     priv.open = !priv.open;
     privBtn.classList.toggle("rx-on", priv.open);
     if (priv.open && !priv.loaded) {
       try {
         priv.state = S.normalizePrivate(await readMine(S.PRIVATE_KEY));
-        priv.rows = S.normalizePrivateRows((await getGamePrivateServers(placeId)).data);
+        const all: unknown[] = [];
+        let cursor = "";
+        for (let i = 0; i < 5; i++) { // the owner's servers can be on a later page
+          const r = await getGamePrivateServers(placeId, cursor);
+          all.push(...(r.data ?? []));
+          cursor = r.nextPageCursor ?? "";
+          if (!cursor) break;
+        }
+        priv.rows = S.normalizePrivateRows(all);
+        priv.uid = await viewerId();
         priv.loaded = true;
+        for (const r of mine().slice(0, 12)) void loadVip(r.id); // one request per own server, only after the click
       } catch (e) {
         priv.open = false; privBtn.classList.remove("rx-on");
         if (e instanceof ApiError && e.status === 429) block(e.retryAfter); else note = "Couldn't load private servers (are you signed in?).";
@@ -509,9 +546,47 @@ function mount(host: HTMLElement) {
     }
     render();
   }
+  const mine = () => (priv.uid ? priv.rows.filter((r) => r.ownerId === priv.uid) : []);
+  async function loadVip(id: string, fresh = false) {
+    await vipDetails(id, fresh);
+    renderPrivate();
+  }
   async function saveState(next: S.PrivateState) {
     priv.state = next;
     try { await writeMine(S.PRIVATE_KEY, next); } catch { /* ignore */ }
+    renderPrivate();
+  }
+  async function saveLink() {
+    linkErr.textContent = "";
+    try {
+      // read again first: another tab may have pinned or saved since the block opened
+      const cur = S.normalizePrivate(await readMine(S.PRIVATE_KEY));
+      const next = S.addLink(cur, placeId, linkIn.value, linkName.value);
+      if (!(await writeMine(S.PRIVATE_KEY, next))) throw new Error("Log in to Roblox to save this.");
+      priv.state = next; linkIn.value = ""; linkName.value = "";
+      renderPrivate();
+    } catch (e) { linkErr.textContent = (e as Error).message || "Could not save the link."; }
+  }
+  async function copyInvite(r: S.PrivRow) {
+    priv.msg.delete(r.id);
+    const d = await vipDetails(r.id, true);
+    const link = d ? S.safeInviteLink(d.link) : null;
+    if (!link) priv.msg.set(r.id, "No invite link yet.");
+    else { try { await navigator.clipboard.writeText(link); priv.msg.set(r.id, "Copied"); } catch { priv.msg.set(r.id, "Copy failed"); } }
+    renderPrivate();
+    setTimeout(() => { if (priv.msg.get(r.id) === "Copied" || priv.msg.get(r.id) === "Copy failed") { priv.msg.delete(r.id); renderPrivate(); } }, 2000);
+  }
+  async function regenerate(r: S.PrivRow) {
+    priv.msg.delete(r.id);
+    try {
+      // the one state-changing call in this file: PATCH vip-servers/{id} {newJoinCode:true}, only after the Yes click
+      const res = await rbx<unknown>(`https://games.roblox.com/v1/vip-servers/${r.id}`, { method: "PATCH", body: { newJoinCode: true }, ttl: 0, retry429: false }).catch((e) => { if (e instanceof ApiError) throw e; return null; });
+      vipCache.delete(r.id);
+      const fresh = S.normalizeVipDetails(res) ?? (await vipDetails(r.id, true));
+      if (fresh) vipCache.set(r.id, fresh);
+      priv.msg.set(r.id, "New link created. The old one no longer works.");
+    } catch (e) { priv.msg.set(r.id, e instanceof ApiError && e.status === 429 ? "Roblox is rate limiting this. Try again in a minute." : "Could not create a new link."); }
+    priv.confirm = null;
     renderPrivate();
   }
   function renderPrivate() {
@@ -519,22 +594,46 @@ function mount(host: HTMLElement) {
     const { shown: vis, hidden } = S.arrangePrivate(priv.rows, priv.state);
     const pc = (r: S.PrivRow, isHidden: boolean) => {
       const pinned = priv.state.pinned.includes(r.id);
-      return cardShell({ "data-pid": r.id, class: "rx-line" + (pinned ? " rx-pinned" : "") }, [greyHead()], [
+      const own = !!priv.uid && r.ownerId === priv.uid;
+      const d = own ? vipCache.get(r.id) : undefined;
+      const renew = !own ? null : d === undefined ? "Loading details…" : S.renewalText(d, Date.now(), fmtDate);
+      const flag = d === undefined || d === null ? "" : d.expired ? "" : d.active === false ? "Inactive (joining disabled)" : "";
+      const canRegen = own && opts.psRegen && !!d && S.canRegenerate(d);
+      const msg = priv.msg.get(r.id);
+      const confirming = canRegen && priv.confirm === r.id;
+      return cardShell({ "data-pid": r.id, class: "rx-line" + (pinned ? " rx-pinned" : "") + (own ? " rx-own" : "") }, [greyHead()], [
         h("div", { class: "section-header" }, h("span", { class: "font-bold" }, r.name)),
-        r.owner ? h("div", { class: "text-info xsmall" }, `by ${r.owner}`) : null,
+        r.owner ? h("div", { class: "text-info xsmall" }, own ? "by you" : `by ${r.owner}`) : null,
+        renew ? h("div", { class: "text-info xsmall rx-renew" }, [flag, renew === "Subscription active" ? "" : renew].filter(Boolean).join(" · ") || renew) : null,
         h("div", { class: "text-info rbx-game-status" }, r.max ? `${r.playing} of ${r.max} people max` : `${r.playing} playing`),
         r.max ? gauge(r.playing, r.max) : null,
         pinned ? h("div", { class: "server-meta-icons" }, h("span", { class: "rx-chip info" }, "Pinned")) : null,
         r.accessCode && !isHidden ? h("span", null, h("a", { class: "btn-full-width btn-control-xs rbx-private-game-server-join game-server-join-btn rx-go", href: S.privateJoinUrl(placeId, r.accessCode), title: "Opens Roblox's join link for this private server" }, "Join")) : null,
         h("div", { class: "rx-acts" },
           isHidden ? null : h("button", { type: "button", class: "rx-link rx-pin", onclick: () => void saveState(S.togglePin(priv.state, r.id)) }, pinned ? "Unpin" : "Pin"),
-          h("button", { type: "button", class: "rx-link rx-hide", onclick: () => void saveState(S.toggleHide(priv.state, r.id)) }, isHidden ? "Unhide" : "Hide"))]);
+          h("button", { type: "button", class: "rx-link rx-hide", onclick: () => void saveState(S.toggleHide(priv.state, r.id)) }, isHidden ? "Unhide" : "Hide"),
+          own && !isHidden ? h("button", { type: "button", class: "rx-link rx-copy", onclick: () => void copyInvite(r) }, "Copy invite link") : null,
+          canRegen && !confirming && !isHidden ? h("button", { type: "button", class: "rx-link rx-regen", onclick: () => { priv.confirm = r.id; renderPrivate(); } }, "Regenerate link…") : null),
+        confirming ? h("div", { class: "rx-confirm", role: "alertdialog" },
+          h("div", null, `Regenerate the invite link of "${r.name}"? Anyone using the old link can no longer join with it, and you will have to share the new one. This changes your Roblox private server.`),
+          h("div", { class: "rx-acts" },
+            h("button", { type: "button", class: "rx-link rx-regen-yes", onclick: (e: Event) => { (e.currentTarget as HTMLButtonElement).disabled = true; void regenerate(r); } }, "Yes, regenerate"),
+            h("button", { type: "button", class: "rx-link rx-regen-no", onclick: () => { priv.confirm = null; renderPrivate(); } }, "Cancel"))) : null,
+        msg ? h("div", { class: "text-info xsmall rx-ps-msg", role: "status" }, msg) : null]);
     };
+    const saved = S.linksFor(priv.state, placeId);
+    const savedRows = saved.map((l) => h("div", { class: "rx-sl", "data-url": l.url },
+      h("span", { class: "rx-sl-nm" }, l.name || "Private server link", l.at ? h("small", null, ` · saved ${fmtDate(l.at)}`) : null),
+      h("a", { class: "rx-link rx-sl-open", href: l.url, rel: "noopener", title: "Opens Roblox's own join page for this link" }, "Open"),
+      h("button", { class: "rx-link rx-sl-copy", type: "button", onclick: () => { void navigator.clipboard.writeText(l.url).catch(() => {}); } }, "Copy"),
+      h("button", { class: "rx-link rx-sl-del", type: "button", "aria-label": `Remove the saved link ${l.name}`, onclick: () => void saveState(S.removeLink(priv.state, l.url)) }, "Remove")));
     privBox.replaceChildren(h("h3", null, `Private servers (${vis.length})`,
       hidden.length ? h("button", { class: "rx-link", type: "button", id: "rx-show-hidden", onclick: () => { priv.showHidden = !priv.showHidden; renderPrivate(); } }, priv.showHidden ? "Hide the hidden" : `${hidden.length} hidden: show`) : null),
       vis.length || priv.showHidden ? cardList("rx-private", [...vis.map((r) => pc(r, false)), ...(priv.showHidden ? hidden.map((r) => pc(r, true)) : [])])
         : h("div", { class: "rx-msg", id: "rx-private" }, priv.rows.length ? "Everything is hidden." : "No private servers listed for you on this game."),
-      h("div", { class: "rx-note" }, "Pin and Hide are stored on this device only. Roblox's own list is not changed."));
+      h("div", { class: "rx-sls", id: "rx-saved-links" }, h("h3", null, `Saved links (${saved.length})`), ...savedRows,
+        h("div", { class: "rx-sl-add" }, linkIn, linkName, linkSave), linkErr),
+      h("div", { class: "rx-note" }, "Pin, Hide and saved links are stored on this device only. Roblox's own list is not changed."));
   }
 
   host.append(root); // where Roblox's own public list sits; CSS hides that list while this one is here
@@ -551,7 +650,7 @@ loadSettings().then(async (s: Settings) => {
   if (!(s["servers.enabled"] || s["servers.quick"]) || !placeId) return;
   if (await deferToRoGold(s)) return;
   injectStyle("roxtra-servers", CSS); // quick join bar and panel share it
-  opts = { recent: !!s["servers.recent"], health: !!s["servers.health"], friends: !!s["servers.friends"], privates: !!s["servers.private"], region: !!s["servers.region"] };
+  opts = { recent: !!s["servers.recent"], health: !!s["servers.health"], friends: !!s["servers.friends"], privates: !!s["servers.private"], region: !!s["servers.region"], psRegen: s["servers.psRegen"] === true };
   if (s["servers.quick"]) {
     // wait for React's Play button, so the chevron lands after it inside the same flex box
     void waitFor<HTMLElement>("#game-details-play-button-container > button", 15000).then((el) => { if (el?.parentElement) mountQuick(el.parentElement); });

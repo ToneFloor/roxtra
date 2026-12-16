@@ -122,49 +122,5 @@ assert.equal(m.rowInGame(tx({ details: { place: { universeId: 383310974, placeId
 assert.equal(m.rowInGame(tx({ details: { place: { universeId: 555, placeId: 920587237 } } }), ctx), false, "a different universeId wins over a matching placeId");
 assert.equal(m.rowInGame(tx({ details: {} }), ctx), false);
 
-// ── private servers ──
-const pr = m.normalizePrivateRows([
-  { vipServerId: 101, name: "Mine", owner: { id: 7, name: "me" }, playing: 2, accessCode: "abc" },
-  { vipServerId: 102, name: "Theirs", owner: { id: 8, name: "you" } },
-  { vipServerId: 101, name: "dupe" }, { name: "noid" }, null,
-]);
-assert.deepEqual(pr.map((r) => r.vipServerId), [101, 102]);
-assert.equal(pr[0].accessCode, "abc");
-assert.equal(pr[1].playing, 0);
-assert.deepEqual(m.ownedRows(pr, 7).map((r) => r.vipServerId), [101], "only servers the viewer owns");
-assert.deepEqual(m.ownedRows(pr, null), [], "logged out -> none");
-assert.deepEqual(m.ownedRows(pr, 9), []);
-assert.deepEqual(m.normalizePrivateRows({ data: [] }), []);
-
-const exp = Date.parse("2027-01-15T00:00:00Z");
-const d = m.normalizeVipDetails({ link: "https://www.roblox.com/games/920587237?privateServerLinkCode=123", active: true, subscription: { active: true, expired: false, expirationDate: "2027-01-15T00:00:00Z", price: 100, hasRecurringProfile: true } });
-assert.equal(d.expiresAt, exp); assert.equal(d.price, 100); assert.equal(d.renews, true); assert.equal(d.expired, false); assert.equal(d.active, true);
-const fmt = () => "15 Jan 2027";
-assert.equal(m.renewalText(d, exp - 1e9, fmt), "Renews 15 Jan 2027 for R$ 100");
-assert.equal(m.renewalText({ ...d, renews: false }, exp - 1e9, fmt), "Ends 15 Jan 2027 (will not renew)");
-assert.equal(m.renewalText(d, exp + 1e9, fmt), "Expired 15 Jan 2027", "past expiry date reads Expired");
-assert.equal(m.renewalText({ ...d, expired: true }, exp - 1e9, fmt), "Expired 15 Jan 2027");
-assert.equal(m.renewalText(null, 0, fmt), "Details unavailable");
-assert.equal(m.renewalText({ ...d, expiresAt: null, price: null, renews: null }, 0, fmt), "Subscription active");
-assert.equal(m.renewalText({ ...d, price: 0 }, exp - 1e9, fmt), "Renews 15 Jan 2027", "no price shown for 0");
-assert.equal(m.normalizeVipDetails(null), null);
-assert.equal(m.normalizeVipDetails({ subscription: { expired: true } }).expired, true);
-assert.equal(m.normalizeVipDetails({ active: false }).active, false);
-assert.equal(m.normalizeVipDetails({}).active, null, "unknown stays unknown, not false");
-
-assert.equal(m.canRegenerate(d), true);
-assert.equal(m.canRegenerate({ ...d, active: false }), false, "inactive server: regenerate disabled (RoValra behaviour)");
-assert.equal(m.canRegenerate({ ...d, expired: true }), false);
-assert.equal(m.canRegenerate({ ...d, active: null }), true);
-assert.equal(m.canRegenerate(null), false);
-
-// invite links: only roblox.com game links may reach the clipboard
-assert.equal(m.safeInviteLink("https://www.roblox.com/games/920587237?privateServerLinkCode=123"), "https://www.roblox.com/games/920587237?privateServerLinkCode=123");
-assert.equal(m.safeInviteLink("https://evil.example/games/1?privateServerLinkCode=1"), null);
-assert.equal(m.safeInviteLink("https://www.roblox.com.evil.example/games/1"), null);
-assert.equal(m.safeInviteLink("http://www.roblox.com/games/1"), null);
-assert.equal(m.safeInviteLink("javascript:alert(1)"), null);
-assert.equal(m.safeInviteLink(""), null);
-assert.equal(m.safeInviteLink("https://www.roblox.com/users/1/profile"), null);
 
 console.log("gamestore unit tests passed");

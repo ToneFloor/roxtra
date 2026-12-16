@@ -50,6 +50,18 @@ chrome.storage.local.set = async (o) => { wrote.push(...Object.keys(o)); return 
 await m.migrateSettings();
 assert.deepEqual(wrote, ["roxtra.settingsMigrated"]);
 
+// Regenerate invite link moved from store.psRegen to servers.psRegen (acts on the account): a saved "on" must stay on under the new id and
+// the old id must go. Fails if the old choice is lost, or if the move runs again and overrides a later choice.
+for (const k of Object.keys(d)) delete d[k];
+d[KEY] = { "store.psRegen": true, "theme.amoled": true };
+await m.migrateSettings();
+assert.deepEqual(d[KEY], { "servers.psRegen": true, "theme.amoled": true }, "the saved value moves to the new id, the old id is dropped");
+await m.saveSettings({ "servers.psRegen": false }); await m.migrateSettings();
+assert.equal(d[KEY]["servers.psRegen"], false, "a later choice is not overridden");
+d[KEY] = { "store.psRegen": false };
+await m.migrateSettings();
+assert.deepEqual(d[KEY], {}, "an old off just disappears (off is the default)");
+
 // two overlapping saves both survive. Fails without the lock in saveSettings.
 d[KEY] = {};
 await Promise.all([m.saveSettings({ a: 1 }), m.saveSettings({ b: 2 })]);

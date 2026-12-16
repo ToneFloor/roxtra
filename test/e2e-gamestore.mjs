@@ -2,7 +2,7 @@
 // Part A: the real public page (logged out) with the REAL game-passes / developer-products APIs: tab, passes, sort, search, sale filter,
 //         developer products on click, no request before the tab is opened, no spending / private-server sections when logged out.
 // Part B: the same page with a FAKED sign-in (user-data meta) and mocked answers: owned state, with-Plus price, total spent (paged, capped),
-//         private servers (renewal text, Copy invite link, Regenerate link default OFF, then ON with click-confirm). Nothing touches a real account.
+//         (private servers moved to the server browser: see e2e-servers.mjs). Nothing touches a real account.
 import { chromium } from "playwright";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
@@ -101,8 +101,8 @@ try {
   await a.close();
 
   // ───────────── Part B: faked sign-in, mocked answers ─────────────
-  await setSettings({ "plus.tier": "10", "plus.showFor": "member", "store.psRegen": false });
-  const b = await ctx.newPage(); const errsB = [];
+  await setSettings({ "plus.tier": "10", "plus.showFor": "member", });
+  const b = await ctx.newPage(); const errsB = []; const psCalls = []; b.on("request", (r) => { if (/private-servers|vip-servers/.test(r.url())) psCalls.push(r.url()); });
   b.on("pageerror", (e) => { if (!ignorable(e)) errsB.push(e.message); });
   await b.addInitScript(() => { try { sessionStorage.removeItem("rx.plus.flag"); } catch {} });
   await b.addInitScript(() => document.addEventListener("DOMContentLoaded", () => {
@@ -126,19 +126,6 @@ try {
     const rows = Array.from({ length: 100 }, (_, i) => page * 100 + i + 1).map((id) => id % 50 === 0 ? tx(id, 383310974, -10, id % 100 === 0 ? "Dev Product" : "Gold Pass") : tx(id, 111, -999, "Other game"));
     json(r, { data: rows, nextPageCursor: page < 6 ? `p${page + 1}` : null });
   });
-  let regenCalls = 0, regenBody = "", linkCode = 1;
-  const vip = (id) => ({ id, name: "Mine", joinCode: "x", active: true, link: `https://www.roblox.com/games/920587237?privateServerLinkCode=${id}${linkCode}`, subscription: { active: true, expired: false, expirationDate: "2027-02-01T00:00:00Z", price: 100, hasRecurringProfile: true } });
-  await b.route(/games\.roblox\.com\/v1\/games\/920587237\/private-servers/, (r) => json(r, { gameJoinRestricted: false, nextPageCursor: null, previousPageCursor: null, data: [
-    { vipServerId: 501, name: "My Hangout", playing: 2, maxPlayers: 12, owner: { id: 777, name: "me" }, accessCode: "a" },
-    { vipServerId: 502, name: "Not Mine", playing: 0, owner: { id: 999, name: "other" } },
-    { vipServerId: 503, name: "Lapsed Server", playing: 0, owner: { id: 777, name: "me" } }] }));
-  await b.route(/games\.roblox\.com\/v1\/vip-servers\/\d+$/, (r) => {
-    const req = r.request(); if (req.method() === "OPTIONS") return r.fulfill({ status: 204, headers: pre });
-    const id = Number(/vip-servers\/(\d+)/.exec(req.url())[1]);
-    if (req.method() === "PATCH") { regenCalls++; regenBody = req.postData(); linkCode++; return json(r, vip(id)); }
-    if (id === 503) return json(r, { ...vip(id), active: false, subscription: { active: false, expired: true, expirationDate: "2026-11-01T00:00:00Z", price: 100 } });
-    json(r, vip(id));
-  });
   await b.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: "https://www.roblox.com" });
   await b.goto(GAME, { waitUntil: "domcontentloaded" });
   await b.addStyleTag({ content: "#navigation-container{display:none!important}" });
@@ -156,7 +143,7 @@ try {
   await b.selectOption("#rx-store select[aria-label='Sale filter']", "discounted");
   check("Discounted filter shows only the discounted pass", (await names(b)).join() === "Sale Pass", (await names(b)).join());
   await b.selectOption("#rx-store select[aria-label='Sale filter']", "all");
-  check("the four sections exist logged in", JSON.stringify(await b.$$eval("#rx-store .rx-gs h3", (e) => e.map((x) => x.textContent))) === JSON.stringify(["Game passes", "Developer products", "Your spending here", "Your private servers on this experience"]));
+  check("the three sections exist logged in", JSON.stringify(await b.$$eval("#rx-store .rx-gs h3", (e) => e.map((x) => x.textContent))) === JSON.stringify(["Game passes", "Developer products", "Your spending here"]));
   await b.screenshot({ path: path.join(OUT, "gs-loggedin-passes.png"), clip: { x: 90, y: 380, width: 1100, height: 650 } });
 
   // total spent
@@ -175,48 +162,8 @@ try {
   check("second click continues with 2 more pages (7 total) and finishes", txPages === 7, `pages=${txPages}`);
   check("total grew to R$ 140 (14 matching purchases)", (await b.textContent("#rx-gs-spent-total")) === "R$ 140", await b.textContent("#rx-gs-spent-total"));
 
-  // private servers
-  check("no private-server request before the click", true);
-  await b.click("button:has-text('Show my private servers')");
-  await b.waitForSelector(".rx-gs-ps .rx-gs-state", { timeout: 20000 });
-  const ps = await b.$$eval(".rx-gs-ps", (e) => e.map((x) => ({ id: x.dataset.vip, nm: x.querySelector(".nm").textContent, st: x.querySelector(".rx-gs-state")?.textContent ?? "", btns: [...x.querySelectorAll("button")].map((y) => y.dataset.act) })));
-  check("only the two servers I own are listed", ps.length === 2 && ps.every((p) => p.id !== "502"), JSON.stringify(ps.map((p) => p.nm)));
-  const mineS = ps.find((p) => p.id === "501"), lapsed = ps.find((p) => p.id === "503");
-  check("active server shows state, renewal date and price", /^Active · Renews .*2027 for R\$ 100 · 2 playing$/.test(mineS.st), mineS.st);
-  check("expired/inactive server says Expired once", /^Expired Oct 31, 2026$/.test(lapsed.st), lapsed.st);
-  check("Copy invite link on both", mineS.btns.includes("copy") && lapsed.btns.includes("copy"));
-  check("Regenerate is OFF by default (no button)", !mineS.btns.includes("regen") && !lapsed.btns.includes("regen"), JSON.stringify(mineS.btns));
-  await b.screenshot({ path: path.join(OUT, "gs-private-default.png") });
-  await b.click(".rx-gs-ps[data-vip='501'] button[data-act=copy]");
-  await b.waitForFunction(() => /Copied/.test(document.querySelector(".rx-gs-ps[data-vip='501']")?.textContent ?? ""), null, { timeout: 5000 });
-  check("Copy puts the roblox.com invite link on the clipboard", (await b.evaluate(() => navigator.clipboard.readText())) === "https://www.roblox.com/games/920587237?privateServerLinkCode=5011", await b.evaluate(() => navigator.clipboard.readText()));
-  check("copy never sent a PATCH", regenCalls === 0);
-
-  // turn Regenerate ON, reload
-  await setSettings({ "store.psRegen": true });
-  await b.reload({ waitUntil: "domcontentloaded" });
-  await b.addStyleTag({ content: "#navigation-container{display:none!important}" });
-  await b.waitForSelector("#tab-rx-store", { timeout: 30000 });
-  await b.click("#tab-rx-store a");
-  await b.waitForSelector("button:has-text('Show my private servers')", { timeout: 20000 });
-  await b.click("button:has-text('Show my private servers')");
-  await b.waitForSelector(".rx-gs-ps[data-vip='501'] button[data-act=regen]", { timeout: 20000 });
-  check("Regenerate shows once enabled, for the live server only (not the expired one)", (await b.locator(".rx-gs-ps button[data-act=regen]").count()) === 1 && (await b.locator(".rx-gs-ps[data-vip='503'] button[data-act=regen]").count()) === 0);
-  await b.click(".rx-gs-ps[data-vip='501'] button[data-act=regen]");
-  await b.waitForSelector(".rx-gs-confirm", { timeout: 5000 });
-  check("clicking Regenerate only opens a confirm (no PATCH yet) that names the server and the consequence", regenCalls === 0 && /Mine|My Hangout/.test(await b.textContent(".rx-gs-confirm")) && /no longer join/.test(await b.textContent(".rx-gs-confirm")));
-  await b.screenshot({ path: path.join(OUT, "gs-private-confirm.png") });
-  await b.click(".rx-gs-confirm button:has-text('Cancel')");
-  await b.waitForSelector(".rx-gs-confirm", { state: "detached", timeout: 3000 }); // the confirm fades out before it is removed
-  check("Cancel sends nothing", regenCalls === 0 && (await b.locator(".rx-gs-confirm").count()) === 0);
-  await b.click(".rx-gs-ps[data-vip='501'] button[data-act=regen]");
-  await b.click(".rx-gs-confirm button[data-act=regen-yes]");
-  await b.waitForFunction(() => /New link created/.test(document.querySelector(".rx-gs-ps[data-vip='501']")?.textContent ?? ""), null, { timeout: 10000 });
-  check("after confirm: exactly one PATCH with {newJoinCode:true}", regenCalls === 1 && JSON.parse(regenBody).newJoinCode === true, regenBody);
-  await b.click(".rx-gs-ps[data-vip='501'] button[data-act=copy]");
-  await b.waitForFunction(() => /Copied/.test(document.querySelector(".rx-gs-ps[data-vip='501']")?.textContent ?? ""), null, { timeout: 5000 });
-  check("Copy now gives the NEW link (not a cached old one)", (await b.evaluate(() => navigator.clipboard.readText())) === "https://www.roblox.com/games/920587237?privateServerLinkCode=5012", await b.evaluate(() => navigator.clipboard.readText()));
-  await b.screenshot({ path: path.join(OUT, "gs-private-after.png") });
+  // private servers moved to the server browser (test/e2e-servers.mjs): the Store tools tab must not ask for them any more
+  check("Store tools tab sends no private-server or vip-server request", psCalls.length === 0, psCalls.join(" "));
   check("part B: no page errors", errsB.length === 0, errsB.join("|"));
 } catch (e) { console.log("FAIL exception:", e.stack || e.message); results.push(false); }
 finally { await ctx.close(); }

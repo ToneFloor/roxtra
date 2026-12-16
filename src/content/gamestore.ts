@@ -1,14 +1,14 @@
 // Store tools on /games/*: a "Store tools" tab with every game pass (price, owned, on sale, with-Plus price, sort, search, sale filter),
-// the developer products list, "total you spent in this game" (logged in, on click) and the viewer's own private servers
-// (renewal state, Copy invite link, optional Regenerate link). Everything is lazy: nothing is requested until the tab is opened,
-// and spending / private servers / developer products only when their button is clicked. No page-wide observers, no polling.
+// the developer products list (with created / updated dates) and "total you spent in this game" (logged in, on click).
+// The viewer's own private servers (renewal, invite link, Regenerate) live in the server browser now (content/servers.ts).
+// Everything is lazy: nothing is requested until the tab is opened, and spending / developer products only when their button is clicked.
+// No page-wide observers, no polling.
 // Adapted from RoValra (GPL-3.0) content/features/games/gamePassViewer.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Adapted from RoValra (GPL-3.0) content/features/games/storeSaleFilter.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Adapted from RoValra (GPL-3.0) content/features/games/DeveloperProductsSection.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
-// Adapted from RoValra (GPL-3.0) content/features/games/privateserver.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 import { loadSettings, type Settings } from "../shared/settingsCore";
-import { h, injectStyle, waitFor, closeAnimated } from "../shared/dom";
-import { rbx, getGamePrivateServers, getTransactions, thumb, ApiError } from "../shared/api";
+import { h, injectStyle, waitFor } from "../shared/dom";
+import { rbx, getTransactions, thumb, ApiError } from "../shared/api";
 import { resolveTier, type ShowFor, type Tier, type TierSetting } from "../shared/plus";
 import { hasPlus, metaViewerId } from "../shared/session";
 import { positiveId, placeIdFromPath } from "../shared/gameextras";
@@ -45,12 +45,6 @@ a.rx-gs-card{transition:box-shadow var(--rx-dur-1) var(--rx-ease)}a.rx-gs-card:h
 .rx-gs-box b{font-variant-numeric:tabular-nums}
 .rx-gs-items{margin:6px 0 0;padding:0;list-style:none;font-size:13px}
 .rx-gs-items li{display:flex;justify-content:space-between;gap:10px;padding:2px 0;border-top:1px solid var(--rx-line-strong)}
-.rx-gs-ps{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:var(--rx-r3);background:var(--rx-surface-2);margin:6px 0}
-.rx-gs-ps .nm{font-weight:700}
-.rx-gs-ps small{display:block;color:var(--rx-text-muted);font-size:12px;margin-top:2px}
-.rx-gs-ps .acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-.rx-gs-confirm{flex-basis:100%;padding:8px 10px;border-radius:var(--rx-r2);border:1px solid var(--rx-neg);font-size:13px}
-.rx-gs-confirm .acts{margin-top:6px}
 `;
 
 const R = (n: number) => `R$ ${Math.round(n).toLocaleString("en-US")}`;
@@ -235,88 +229,6 @@ function spentSection(ctx: Ctx, uid: number): HTMLElement {
     btn, out);
 }
 
-// ── private servers (logged in; click) ───────────────────────────────────────
-const detailsCache = new Map<number, S.VipDetails | null>();
-async function vipDetails(id: number, fresh = false): Promise<S.VipDetails | null> {
-  if (!fresh && detailsCache.has(id)) return detailsCache.get(id)!;
-  // ttl 0: api.ts must not serve a stale body after a regenerate; this module keeps its own cache instead
-  const d = S.normalizeVipDetails(await rbx<unknown>(`https://games.roblox.com/v1/vip-servers/${id}`, { ttl: 0, retry429: false }).catch(() => null));
-  detailsCache.set(id, d);
-  return d;
-}
-
-function privateSection(ctx: Ctx, uid: number, allowRegen: boolean): HTMLElement {
-  const out = h("div", null);
-  const btn = h("button", { class: "rx-gs-btn", type: "button", onclick: () => void load() }, "Show my private servers");
-  async function load() {
-    btn.disabled = true;
-    out.replaceChildren(h("div", { class: "rx-gs-msg" }, "Loading private servers…"));
-    try {
-      const all: unknown[] = [];
-      let cursor = "";
-      for (let i = 0; i < 5; i++) {
-        const r = await getGamePrivateServers(ctx.placeId, cursor);
-        all.push(...(r.data ?? []));
-        cursor = r.nextPageCursor ?? "";
-        if (!cursor) break;
-      }
-      const rows = S.normalizePrivateRows(all);
-      const mine = S.ownedRows(rows, uid).slice(0, 12);
-      if (!mine.length) { out.replaceChildren(h("div", { class: "rx-gs-msg" }, rows.length ? `You own none of the ${rows.length} private servers you can see here.` : "You have no private servers on this experience.")); btn.disabled = false; return; }
-      const els = mine.map((r) => ({ r, el: h("div", { class: "rx-gs-ps", "data-vip": r.vipServerId }, h("div", null, h("div", { class: "nm" }, r.name), h("small", null, "Loading details…"))) }));
-      out.replaceChildren(...els.map((e) => e.el), rows.length > mine.length ? h("div", { class: "rx-gs-msg" }, `${rows.length - mine.length} other private servers you can join are not listed (only the ones you own).`) : "");
-      for (const { r, el } of els) void fill(r, el);
-    } catch (e) { out.replaceChildren(h("div", { class: "rx-gs-msg err", role: "alert" }, errText(e))); }
-    btn.disabled = false;
-  }
-  async function fill(r: S.PrivateRow, el: HTMLElement) {
-    const d = await vipDetails(r.vipServerId, true);
-    const renewal = S.renewalText(d, Date.now(), fmtDate);
-    const state = !d ? "" : d.expired ? "" : d.active === false ? "Inactive (joining disabled)" : "Active";
-    const status = h("small", { class: "rx-gs-state" }, [state, renewal === "Subscription active" ? "" : renewal, r.playing ? `${r.playing} playing` : ""].filter(Boolean).join(" · "));
-    const note = h("span", { class: "rx-gs-msg", style: { padding: "0" }, role: "status" });
-    const copy = h("button", { class: "rx-gs-btn", type: "button", "data-act": "copy", onclick: async () => {
-      note.textContent = "";
-      const cur = await vipDetails(r.vipServerId, true);
-      const link = cur ? S.safeInviteLink(cur.link) : null;
-      if (!link) { note.textContent = "No invite link yet."; return; }
-      try { await navigator.clipboard.writeText(link); note.textContent = "Copied"; } catch { note.textContent = "Copy failed"; }
-      setTimeout(() => { note.textContent = ""; }, 2000);
-    } }, "Copy invite link");
-    const acts = h("div", { class: "acts" }, copy);
-    const main = h("div", null, h("div", { class: "nm" }, r.name), status);
-    el.replaceChildren(main, acts);
-    if (allowRegen && S.canRegenerate(d)) {
-      const regen = h("button", { class: "rx-gs-btn danger", type: "button", "data-act": "regen", onclick: () => confirmRegen() }, "Regenerate link…");
-      acts.append(regen);
-      const confirmRegen = () => {
-        regen.disabled = true;
-        const yes = h("button", { class: "rx-gs-btn danger", type: "button", "data-act": "regen-yes", onclick: async () => {
-          yes.disabled = true; no.disabled = true; box.querySelector(".rx-gs-msg")?.remove();
-          try {
-            // the one state-changing call in this file: PATCH vip-servers/{id} {newJoinCode:true}, only after the confirm click
-            const res = await rbx<unknown>(`https://games.roblox.com/v1/vip-servers/${r.vipServerId}`, { method: "PATCH", body: { newJoinCode: true }, ttl: 0, retry429: false }).catch((e) => { if (e instanceof ApiError) throw e; return null; });
-            detailsCache.delete(r.vipServerId);
-            const fresh = S.normalizeVipDetails(res) ?? (await vipDetails(r.vipServerId, true));
-            if (fresh) detailsCache.set(r.vipServerId, fresh);
-            closeAnimated(box, { remove: true }); regen.disabled = false;
-            note.textContent = "New link created. The old one no longer works.";
-          } catch (e) { yes.disabled = false; no.disabled = false; box.append(h("div", { class: "rx-gs-msg err", role: "alert" }, errText(e))); }
-        } }, "Yes, regenerate");
-        const no = h("button", { class: "rx-gs-btn", type: "button", onclick: () => { closeAnimated(box, { remove: true }); regen.disabled = false; } }, "Cancel");
-        const box = h("div", { class: "rx-gs-confirm", role: "alertdialog" },
-          h("div", null, `Regenerate the invite link of "${r.name}"? Anyone using the old link can no longer join with it, and you will have to share the new one. This changes your Roblox private server.`),
-          h("div", { class: "acts" }, yes, no));
-        el.append(box);
-      };
-    }
-    acts.append(note);
-  }
-  return h("section", null, h("h3", null, "Your private servers on this experience"),
-    h("div", { class: "rx-gs-sub" }, "Only servers you own. Shows whether the subscription is active and when it renews, and copies the invite link. Loaded when you click."),
-    btn, out);
-}
-
 // ── tab ──────────────────────────────────────────────────────────────────────
 async function setup(s: Settings) {
   const ctx = readCtx();
@@ -360,7 +272,6 @@ async function setup(s: Settings) {
         parts.push(productsSection(ctx!, tier, s["store.saleFilter"] !== false, !!uid));
       }
       if (uid && s["store.spent"] !== false) parts.push(spentSection(ctx!, uid));
-      if (uid && s["store.privateServers"] !== false) parts.push(privateSection(ctx!, uid, s["store.psRegen"] === true));
       pane.replaceChildren(h("div", { class: "rx-gs" }, parts));
     } catch (e) {
       loaded = false;
@@ -372,6 +283,6 @@ async function setup(s: Settings) {
 (async () => {
   if (!placeId) return;
   const s = await loadSettings();
-  if (s["store.passes"] === false && s["store.spent"] === false && s["store.privateServers"] === false) return;
+  if (s["store.passes"] === false && s["store.spent"] === false) return;
   await setup(s);
 })();

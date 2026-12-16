@@ -33,6 +33,7 @@ const OLD_RISKY_DEFAULTS: Settings = { "friends.bulkUnfriend": true };
 export const MERGED_INTO: Record<string, [id: string, value: boolean | string | number] | null> = {
   "retro.corners": ["theme.roundness", "square"],   // Retro: square corners -> Corner roundness "Square"
   "retro.font": ["theme.font", "verdana"],          // Retro: Verdana font -> Font "Verdana (classic)"
+  "store.psRegen": ["servers.psRegen", true],       // Regenerate invite link moved from Store tools to the server browser's Private servers block (it acts on the account: a saved "on" must stay on)
   "perf.lowPowerThumbs": null, // Skip off-screen images: dropped (the image rule collapsed images sized by their own pixels); nothing carries over
 };
 /** Rewrite old merged ids inside a saved-settings object (in place). True when it changed anything. */

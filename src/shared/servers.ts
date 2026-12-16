@@ -224,7 +224,8 @@ export function normalizeFriendServers(raw: unknown): FriendServer[] {
   }
   return out;
 }
-export type PrivRow = { id: string; name: string; owner: string; playing: number; max: number; accessCode: string | null };
+/** `ownerId` is the Roblox user id of the owner (null when Roblox does not say): the server browser shows renewal date, invite link and regenerate only on the viewer's own servers. */
+export type PrivRow = { id: string; name: string; owner: string; ownerId: number | null; playing: number; max: number; accessCode: string | null };
 /** Rows of `games/{placeId}/private-servers`. The id is `vipServerId` (a number), kept as a string. */
 export function normalizePrivateRows(raw: unknown): PrivRow[] {
   const out: PrivRow[] = [];
@@ -240,6 +241,7 @@ export function normalizePrivateRows(raw: unknown): PrivRow[] {
       id,
       name: typeof o.name === "string" && o.name.trim() ? o.name.trim().slice(0, 80) : "Private server",
       owner: typeof owner.displayName === "string" && owner.displayName ? owner.displayName : typeof owner.name === "string" ? owner.name : "",
+      ownerId: ((v) => (typeof v === "number" && Number.isInteger(v) && v > 0 ? v : null))((o.owner as { id?: unknown } | undefined)?.id ?? o.ownerId),
       playing: num(o.playing) ?? 0, max: num(o.maxPlayers) ?? 0,
       accessCode: typeof o.accessCode === "string" && isServerId(o.accessCode) ? o.accessCode : null,
     });
@@ -253,32 +255,84 @@ export function friendLabel(names: readonly string[], show = 3): string {
   return `${n.slice(0, show).join(", ")} +${n.length - show}`;
 }
 
-// ── private servers: pin and hide (local only, nothing is sent to Roblox) ─────────────────────────────
+// ── private servers: pin, hide and saved links (local only, nothing is sent to Roblox) ───────────────
 export const PRIVATE_KEY = "roxtra.servers.private";
 export const PRIVATE_CAP = 200;
-export type PrivateState = { pinned: string[]; hidden: string[] };
+export const LINK_CAP = 100;
+/** A private-server link somebody gave you, kept for the game page it was saved on. `url` is always the canonical form from parsePrivateLink. */
+export type SavedLink = { placeId: number; url: string; name: string; at: number };
+export type PrivateState = { pinned: string[]; hidden: string[]; links: SavedLink[] };
 const cleanIds = (a: unknown): string[] => [...new Set((Array.isArray(a) ? a : []).filter(isServerId))].slice(0, PRIVATE_CAP);
+
+export type LinkParse = { ok: true; url: string } | { ok: false; error: string };
+/**
+ * Accepts the two kinds of private-server invite link Roblox hands out: `roblox.com/share?code=...&type=Server` and
+ * `roblox.com/games/<place>/...?privateServerLinkCode=...`. Returns the canonical https URL, or why it is refused.
+ * A link with a place in it must be for `placeId` (the page it is saved on). A share link has no place in it, so it is taken on trust.
+ */
+export function parsePrivateLink(text: string, placeId: number): LinkParse {
+  const bad = (error: string): LinkParse => ({ ok: false, error });
+  let u: URL;
+  try { u = new URL(String(text).trim()); } catch { return bad("Paste a private server link."); }
+  if (u.protocol !== "https:" || (u.hostname !== "www.roblox.com" && u.hostname !== "roblox.com")) return bad("That is not a roblox.com link.");
+  if (u.pathname.replace(/\/+$/, "") === "/share") {
+    const code = u.searchParams.get("code") ?? "";
+    if ((u.searchParams.get("type") ?? "").toLowerCase() !== "server" || !/^[A-Za-z0-9]{8,64}$/.test(code)) return bad("That share link is not a private server link.");
+    return { ok: true, url: `https://www.roblox.com/share?code=${code}&type=Server` };
+  }
+  const game = /^\/games\/(\d+)(?:\/|$)/.exec(u.pathname)?.[1];
+  const code = u.searchParams.get("privateServerLinkCode") ?? "";
+  if (!game || !/^[A-Za-z0-9_-]{1,64}$/.test(code)) return bad("That is not a private server link.");
+  if (Number(game) !== placeId) return bad("That link is for a different experience.");
+  return { ok: true, url: `https://www.roblox.com/games/${game}?privateServerLinkCode=${code}` };
+}
+
+function cleanLinks(a: unknown): SavedLink[] {
+  const out: SavedLink[] = [];
+  const seen = new Set<string>();
+  for (const r of Array.isArray(a) ? a : []) {
+    const o = r as Record<string, unknown> | null;
+    const placeId = typeof o?.placeId === "number" && Number.isInteger(o.placeId) && o.placeId > 0 ? o.placeId : 0;
+    if (!o || !placeId || typeof o.url !== "string") continue;
+    const p = parsePrivateLink(o.url, placeId);
+    if (!p.ok || p.url !== o.url || seen.has(p.url) || out.length >= LINK_CAP) continue;
+    seen.add(p.url);
+    out.push({ placeId, url: p.url, name: typeof o.name === "string" ? o.name.trim().slice(0, 60) : "", at: typeof o.at === "number" && o.at > 0 ? o.at : 0 });
+  }
+  return out;
+}
 export function normalizePrivate(raw: unknown): PrivateState {
   const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const pinned = cleanIds(o.pinned);
-  return { pinned, hidden: cleanIds(o.hidden).filter((id) => !pinned.includes(id)) };
+  return { pinned, hidden: cleanIds(o.hidden).filter((id) => !pinned.includes(id)), links: cleanLinks(o.links) };
 }
+/** Saves a link for this game. The same link twice is kept once (its first name stays). Throws the reason when it is refused. */
+export function addLink(st: PrivateState, placeId: number, text: string, name: string, now = Date.now()): PrivateState {
+  const p = parsePrivateLink(text, placeId);
+  if (!p.ok) throw new Error(p.error);
+  if (st.links.some((l) => l.url === p.url)) return st;
+  if (st.links.length >= LINK_CAP) throw new Error(`At most ${LINK_CAP} saved links.`);
+  return { ...st, links: [{ placeId, url: p.url, name: name.trim().slice(0, 60), at: now }, ...st.links] };
+}
+export const removeLink = (st: PrivateState, url: string): PrivateState => ({ ...st, links: st.links.filter((l) => l.url !== url) });
+export const linksFor = (st: PrivateState, placeId: number): SavedLink[] => st.links.filter((l) => l.placeId === placeId);
+
 /** Pinning a hidden server unhides it; toggling again unpins. Newest pin goes first. */
 export function togglePin(st: PrivateState, id: string): PrivateState {
   if (!isServerId(id)) return st;
   return st.pinned.includes(id)
-    ? { pinned: st.pinned.filter((x) => x !== id), hidden: st.hidden }
-    : { pinned: [id, ...st.pinned].slice(0, PRIVATE_CAP), hidden: st.hidden.filter((x) => x !== id) };
+    ? { ...st, pinned: st.pinned.filter((x) => x !== id) }
+    : { ...st, pinned: [id, ...st.pinned].slice(0, PRIVATE_CAP), hidden: st.hidden.filter((x) => x !== id) };
 }
 /** Hiding a pinned server unpins it; toggling again shows it again. */
 export function toggleHide(st: PrivateState, id: string): PrivateState {
   if (!isServerId(id)) return st;
   return st.hidden.includes(id)
-    ? { pinned: st.pinned, hidden: st.hidden.filter((x) => x !== id) }
-    : { pinned: st.pinned.filter((x) => x !== id), hidden: [id, ...st.hidden].slice(0, PRIVATE_CAP) };
+    ? { ...st, hidden: st.hidden.filter((x) => x !== id) }
+    : { ...st, pinned: st.pinned.filter((x) => x !== id), hidden: [id, ...st.hidden].slice(0, PRIVATE_CAP) };
 }
 /** Pinned first (most recent pin first), then the rest in Roblox's order. Hidden ones are returned separately. */
-export function arrangePrivate<T extends { id: string }>(rows: readonly T[], st: PrivateState): { shown: T[]; hidden: T[] } {
+export function arrangePrivate<T extends { id: string }>(rows: readonly T[], st: Pick<PrivateState, "pinned" | "hidden">): { shown: T[]; hidden: T[] } {
   const hidden = rows.filter((r) => st.hidden.includes(r.id));
   const rest = rows.filter((r) => !st.hidden.includes(r.id));
   const pinOrder = (r: T) => { const i = st.pinned.indexOf(r.id); return i < 0 ? Infinity : i; };
@@ -416,3 +470,55 @@ export class RegionBook {
   }
 }
 export { lookupRegion };
+
+// ── the viewer's own private servers: renewal date, invite link, regenerate (logged in) ──────────────
+const asRec = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
+const asStr = (v: unknown): string => (typeof v === "string" ? v : "");
+export type VipDetails = {
+  link: string;
+  active: boolean | null;
+  expired: boolean;
+  /** ms since epoch, null when unknown. */
+  expiresAt: number | null;
+  price: number | null;
+  /** true = renews, false = will lapse, null = unknown. */
+  renews: boolean | null;
+};
+
+/**
+ * `GET games/v1/vip-servers/{id}` (RoValra privateserver.js reads link, active, accessCode, subscription.expired; the rest of the
+ * subscription fields come from Roblox's public VIP-server model and RoGold's private-servers schema). All UNVERIFIED logged in.
+ */
+export function normalizeVipDetails(raw: unknown): VipDetails | null {
+  const r = asRec(raw);
+  if (!r) return null;
+  const s = asRec(r.subscription);
+  const exp = Date.parse(asStr(s?.expirationDate ?? r.expirationDate));
+  const renewFlag = s?.hasRecurringProfile ?? s?.willRenew ?? r.willRenew;
+  return {
+    link: asStr(r.link), active: typeof r.active === "boolean" ? r.active : null,
+    expired: s?.expired === true || (s?.active === false && Number.isFinite(exp) && exp < Date.now()),
+    expiresAt: Number.isFinite(exp) ? exp : null, price: num(s?.price ?? r.priceInRobux),
+    renews: typeof renewFlag === "boolean" ? renewFlag : null,
+  };
+}
+
+/** Only an https roblox.com game link is ever copied. */
+export function safeInviteLink(link: string): string | null {
+  try {
+    const u = new URL(link);
+    return u.protocol === "https:" && (u.hostname === "www.roblox.com" || u.hostname === "roblox.com") && /^\/games\//i.test(u.pathname) ? u.href : null;
+  } catch { return null; }
+}
+
+/** Regenerating a link only makes sense for a live subscription that is allowed to join (RoValra disables it when inactive). */
+export const canRegenerate = (d: VipDetails | null): boolean => !!d && !d.expired && d.active !== false;
+
+export function renewalText(d: VipDetails | null, now: number, fmtDate: (ms: number) => string = (ms) => new Date(ms).toISOString().slice(0, 10)): string {
+  if (!d) return "Details unavailable";
+  if (d.expired) return d.expiresAt ? `Expired ${fmtDate(d.expiresAt)}` : "Expired";
+  const price = d.price !== null && d.price > 0 ? ` for R$ ${d.price.toLocaleString("en-US")}` : "";
+  if (d.expiresAt === null) return d.renews === false ? "Will not renew" : "Subscription active";
+  if (d.expiresAt < now) return `Expired ${fmtDate(d.expiresAt)}`;
+  return d.renews === false ? `Ends ${fmtDate(d.expiresAt)} (will not renew)` : `Renews ${fmtDate(d.expiresAt)}${price}`;
+}
