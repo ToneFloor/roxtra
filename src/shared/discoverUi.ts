@@ -80,7 +80,8 @@ export function ensureBookmarksMigrated(): Promise<void> {
   })().catch(() => { migrating = null; }));
 }
 export const loadPlaylists = async () => { await ensureBookmarksMigrated(); return D.withBookmarksList(D.normalizePlaylists(await readKey(D.PLAYLISTS_KEY))); };
-export const playlistOp = async (op: D.PlaylistOp) => { await ensureBookmarksMigrated(); return mutate(D.PLAYLISTS_KEY, (cur) => D.applyPlaylistOp(cur, op)); };
+/** Applies one change and returns the state to SHOW: the built-in Bookmarks list is always in it and first, even while nothing has stored it yet. */
+export const playlistOp = async (op: D.PlaylistOp) => { await ensureBookmarksMigrated(); return D.withBookmarksList(await mutate(D.PLAYLISTS_KEY, (cur) => D.applyPlaylistOp(cur, op))); };
 export const loadHidden = async () => D.normalizeHidden(await readKey(D.HIDDEN_KEY));
 export const hiddenOp = (op: D.HiddenOp) => mutate(D.HIDDEN_KEY, (cur) => D.applyHiddenOp(cur, op));
 
@@ -226,7 +227,7 @@ export async function openPlaylists(selectId?: string) {
       await ensureBookmarksMigrated();
       const r = D.importPlaylists(await readKey(D.PLAYLISTS_KEY), text);
       if (!(await writeMine(D.PLAYLISTS_KEY, r.state))) throw new Error("Log in to Roblox to save this.");
-      st = r.state;
+      st = D.withBookmarksList(r.state);
       if (!sel) sel = st.lists[0]?.id ?? "";
       draw();
       toast(`Imported ${r.addedLists} playlist${r.addedLists === 1 ? "" : "s"} and ${r.addedItems} experience${r.addedItems === 1 ? "" : "s"}`);
