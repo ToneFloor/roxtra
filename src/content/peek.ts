@@ -69,7 +69,9 @@ function place(anchor: Element) {
   c.style.top = `${top}px`;
 }
 
+const linkChanges = new MutationObserver(hide);
 function hide() {
+  linkChanges.disconnect();
   clearTimeout(showTimer);
   clearTimeout(hideTimer);
   card?.classList.remove("rx-show");
@@ -144,6 +146,8 @@ function onOver(e: MouseEvent) {
   if (!m) return;
   clearTimeout(showTimer);
   clearTimeout(hideTimer);
+  linkChanges.disconnect();
+  linkChanges.observe(a, { attributeFilter: ["href"] });
   currentAnchor = a;
   const uid = Number(m[1]);
   showTimer = window.setTimeout(() => show(a, uid), delay);

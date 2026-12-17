@@ -24,7 +24,12 @@ export function metaUid(): number | null {
 
 const store = (): Storage | null => { try { return globalThis.sessionStorage ?? null; } catch { return null; } };
 const readIdx = (s: Storage): Idx => {
-  try { const v = JSON.parse(s.getItem(IDX) ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; }
+  try {
+    const v = JSON.parse(s.getItem(IDX) ?? "[]");
+    // The site can write sessionStorage too. Only evict our own response keys.
+    return Array.isArray(v) ? v.filter(x => Array.isArray(x) && typeof x[0] === "string" &&
+      /^rx\.c\.\d+\./.test(x[0]) && Number.isSafeInteger(x[1]) && x[1] > 0 && x[1] <= MAX_ONE) : [];
+  } catch { return []; }
 };
 
 /** True when this page was loaded by a reload (F5): the owner expects fresh answers then, so the mirror is not read (it is still written). */

@@ -9,6 +9,7 @@
 // tracking is off but the hook wants friends, the alarm runs for the hook only; the user's own id is still looked up (cached
 // 10 minutes) because the watched friends and the log belong to that account, but it is not put in the presence request.
 // Playtime is stored PER ROBLOX ACCOUNT (keys carry the user id, src/shared/userScope.ts); with no known user nothing is written.
+import { storageKeys } from "../shared/accounts";
 import { loadSettings, type Settings } from "../shared/settingsCore";
 import { presenceIds } from "../shared/notify";
 import { BACKOFF_MIN, HttpError, LOGGED_OUT_MIN, forgetUserId, getJson, knownUser, onForget, rememberLogin, userId } from "./rbx";
@@ -128,8 +129,7 @@ async function tick(deps: TickDeps): Promise<TickStatus> {
 /** Month shard keys (every account, legacy unscoped ones too) by key NAME. Chrome 130+ lists names only; elsewhere this reads
  *  every value, so it runs once a month, not daily (the Rolimons table, tag caches and inventory archive live in the same storage). */
 async function scanShardKeys(): Promise<string[]> {
-  const area = chrome.storage.local as typeof chrome.storage.local & { getKeys?: () => Promise<string[]> };
-  const names = typeof area.getKeys === "function" ? await area.getKeys() : Object.keys(await area.get(null));
+  const names = await storageKeys(chrome.storage.local);
   return names.filter((k) => baseOf(k).startsWith(K_MONTH));
 }
 

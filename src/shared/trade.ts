@@ -46,15 +46,14 @@ export type Summary = {
 };
 
 /**
- * Which offer is "mine": the one whose user id is `myId`; else the first one.
+ * Which offer is "mine": the one whose user id is `myId`, otherwise unknown.
  * `opts.valueOf` supplies Rolimons-based worth; with it the verdict uses Value unless `opts.basis` is "rap".
  * Without it (Rolimons off or unreachable) everything is RAP exactly as before.
  */
 export function summarize(t: TradeDetail, myId: number | null, fairBandPct = 5, opts?: PriceOpts): Summary | null {
-  if (!t.offers || t.offers.length < 2) return null;
-  let mine = myId != null ? t.offers.findIndex((o) => o.user.id === myId) : 0;
-  if (mine < 0) mine = 0;
-  const giveO = t.offers[mine], getO = t.offers[mine === 0 ? 1 : 0];
+  const sides = sidesOf(t, myId);
+  if (!sides) return null;
+  const { mine: giveO, theirs: getO } = sides;
   const vo = opts?.valueOf ?? null;
   const basis = vo && opts?.basis !== "rap" ? "value" : "rap";
   const give = sideOf(giveO, false, vo), get = sideOf(getO, true, vo);
@@ -63,7 +62,7 @@ export function summarize(t: TradeDetail, myId: number | null, fairBandPct = 5, 
   const diffPct = giveTotal > 0 ? (diff / giveTotal) * 100 : null;
   const unknown = basis === "value" ? give.unknownValue + get.unknownValue : give.unknownRap + get.unknownRap;
   let verdict: Verdict;
-  if (unknown > 0 && giveTotal + getTotal === 0) verdict = "unknown";
+  if (unknown > 0) verdict = "unknown";
   else if (diffPct === null) verdict = getTotal > 0 ? "win" : "fair";
   else verdict = diffPct > fairBandPct ? "win" : diffPct < -fairBandPct ? "loss" : "fair";
   return {
@@ -89,7 +88,7 @@ export function tally(summaries: (Summary | null)[]): Tally {
   for (const s of summaries) {
     if (!s) continue;
     t.count++;
-    if (s.verdict === "unknown") { t.unknown++; continue; } // no RAP on either side: contributes nothing
+    if (s.verdict === "unknown") { t.unknown++; continue; } // incomplete pricing: contributes nothing
     if (s.verdict === "win") t.wins++; else if (s.verdict === "loss") t.losses++; else t.fair++;
     t.total += s.diff;
     if (s.diff > t.best) t.best = s.diff;
@@ -99,12 +98,13 @@ export function tally(summaries: (Summary | null)[]): Tally {
 }
 
 // ── Which side is mine ───────────────────────────────────────────────────────
-/** The viewer's offer and the partner's offer. Same rule as summarize(): by user id, else the first offer is "mine". */
+/** The viewer's offer and the partner's offer. Never guess the side if the account changed. */
 export function sidesOf(t: TradeDetail, myId: number | null): { mine: TradeOffer; theirs: TradeOffer } | null {
-  if (!t.offers || t.offers.length < 2) return null;
-  let mine = myId != null ? t.offers.findIndex((o) => o.user.id === myId) : 0;
-  if (mine < 0) mine = 0;
-  return { mine: t.offers[mine], theirs: t.offers[mine === 0 ? 1 : 0] };
+  if (!myId || t.offers?.length !== 2) return null;
+  const mine = t.offers.findIndex((o) => o?.user?.id === myId);
+  const theirs = t.offers[1 - mine];
+  if (mine < 0 || !theirs?.user?.id || theirs.user.id === myId) return null;
+  return { mine: t.offers[mine], theirs };
 }
 
 // ── Search + filter of the trade list ────────────────────────────────────────

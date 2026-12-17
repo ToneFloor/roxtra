@@ -6,7 +6,7 @@
 import { loadSettings, watchSettings } from "../shared/settingsCore";
 import { h, injectStyle } from "../shared/dom";
 import { matchesCombo } from "../shared/powersearch";
-import { cfgOf, type Cfg } from "../shared/powersearchCfg";
+import { cfgOf, shortcutLabel, type Cfg } from "../shared/powersearchCfg";
 import { gateLazy } from "./lazyfeatures";
 
 type Ui = { openSearch(c: Cfg): void; setCfg(c: Cfg): void };
@@ -47,12 +47,14 @@ function onGlobalKey(e: KeyboardEvent) {
 
 function mountButton(tries = 0) {
   if (!cfg.on || !cfg.button) { document.getElementById("rx-ps-btn")?.remove(); return; }
-  if (document.getElementById("rx-ps-btn")) return;
+  const keys = shortcutLabel(cfg.shortcut);
+  const title = keys ? "Power Search (" + keys + ")" : "Power Search";
+  const existing = document.getElementById("rx-ps-btn");
+  if (existing) { existing.title = title; return; }
   const host = document.querySelector("#right-navigation-header");
   if (!host) { if (tries < 3) setTimeout(() => mountButton(tries + 1), 900 * (tries + 1)); return; }
   injectStyle("rx-ps-btn-css", BTN_CSS);
-  const keys = ({ "ctrl+k": "Ctrl+K", "alt+k": "Alt+K", "ctrl+/": "Ctrl+/" } as Record<string, string>)[cfg.shortcut];
-  const b = h("button", { id: "rx-ps-btn", class: "rx-ps-btn", type: "button", title: keys ? `Power Search (${keys})` : "Power Search", "aria-label": "Power Search", onclick: open }, magnifier());
+  const b = h("button", { id: "rx-ps-btn", class: "rx-ps-btn", type: "button", title, "aria-label": "Power Search", onclick: open }, magnifier());
   const search = host.querySelector(":scope > .navbar-search");
   if (search) search.after(b); else host.prepend(b); // right of Roblox's own search box
 }

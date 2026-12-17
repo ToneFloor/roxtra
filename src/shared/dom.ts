@@ -44,15 +44,30 @@ export function waitFor<T extends Element>(selector: string, timeoutMs = 15000):
   if (found) return Promise.resolve(found);
   const W = shared().waits;
   return new Promise((resolve) => {
-    const w = {
-      sel: selector,
-      done: (el: Element | null) => { clearTimeout(t); W.list.delete(w); if (!W.list.size) { W.obs?.disconnect(); W.obs = null; } resolve(el as T | null); },
+    // Features can wait for the same host with different deadlines. Query it once per mutation batch.
+    const group = W.list.get(selector) ?? new Set();
+    W.list.set(selector, group);
+    const done = (el: Element | null) => {
+      clearTimeout(t);
+      group.delete(done);
+      if (!group.size) W.list.delete(selector);
+      if (!W.list.size) { W.obs?.disconnect(); W.obs = null; }
+      resolve(el as T | null);
     };
-    const t = setTimeout(() => w.done(null), timeoutMs);
-    W.list.add(w);
+    const t = setTimeout(() => done(null), timeoutMs);
+    group.add(done);
     if (!W.obs) {
-      W.obs = new MutationObserver(() => {
-        for (const x of [...W.list]) { const el = document.querySelector(x.sel); if (el) x.done(el); }
+      W.obs = new MutationObserver((records) => {
+        // Text updates and removals can affect :empty or adjacent siblings, but cannot add a host.
+        const added = records.some(({ addedNodes }) => {
+          for (const node of addedNodes) if (node.nodeType === 1) return true;
+          return false;
+        });
+        for (const [sel, waiters] of W.list) {
+          if (!added && !/[:+]/.test(sel)) continue;
+          const el = document.querySelector(sel);
+          if (el) for (const finish of waiters) finish(el);
+        }
       });
       W.obs.observe(document.documentElement, { childList: true, subtree: true });
     }
@@ -108,10 +123,10 @@ export function reopen(el: HTMLElement): void {
 }
 
 /** Run `fn` (debounced) whenever `root`'s subtree changes. Scoped to one list, never the page. */
-export function watchList(root: Element, fn: () => void, ms = 200): MutationObserver {
+export function watchList(root: Element, fn: () => void, ms = 200, attributeFilter?: string[]): MutationObserver {
   let t = 0;
   const mo = new MutationObserver(() => { clearTimeout(t); t = window.setTimeout(fn, ms); });
-  mo.observe(root, { childList: true, subtree: true });
+  mo.observe(root, { childList: true, subtree: true, attributeFilter });
   return mo;
 }
 

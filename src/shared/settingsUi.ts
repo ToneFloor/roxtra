@@ -7,7 +7,7 @@ import { h, injectStyle } from "./dom";
 import { PRESET_INFO, HEADLINES, enableChain, presetPatch, type PresetName } from "./presets";
 import { blockingParent, haystack, highlightRanges, isActive, isChanged, matches, orderGroup, splitDesc, tokens } from "./optionsearch";
 import { CSS_ID, planImport } from "./settingsImport";
-import { FRIEND_DATA_KEY, collectFriendData, mergeFriendData } from "./friendcat";
+import { FRIEND_DATA_KEY, readFriendData, collectFriendData, mergeFriendData } from "./friendcat";
 import { EMBED_CSS, EMBED_CSS_ID } from "./settingsUiCss";
 import { GROUP_ICON, emptyArt, icon, logoMark, type IconName } from "./icons";
 import { pingWorker } from "./workerPing";
@@ -97,7 +97,6 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
   let cur: Settings = { ...DEFAULTS };
   let welcomeEl: HTMLElement | null = null;
   let welcomeBtns: { id: string; btn: HTMLButtonElement }[] = [];
-  let disposed = false;
   const cleanups: (() => void)[] = [];
   const listen = <E extends EventTarget>(t: E, type: string, fn: (e: Event) => void, o?: AddEventListenerOptions) => { t.addEventListener(type, fn, o); cleanups.push(() => t.removeEventListener(type, fn, o)); };
 
@@ -112,7 +111,16 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
   }
 
   // ───────── saving (saveSettings runs one at a time, in order) ─────────
-  const persist = (patch: Settings) => saveSettings(patch).catch(() => toast("Could not save"));
+  async function persist(patch: Settings, notify = false) {
+    try {
+      await saveSettings(patch);
+      if (notify) toast("Saved");
+    } catch {
+      toast("Could not save");
+      cur = await loadSettings();
+      syncAll(); filter();
+    }
+  }
 
   /** Apply a change to every open view and save it. */
   function commit(patch: Settings, o: { filter?: boolean } = {}) {
@@ -121,7 +129,7 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
     syncAll();
     if (o.filter !== false) filter();
   }
-  const set = (id: string, v: boolean | string | number) => { cur[id] = v; void persist({ [id]: v }); syncAll(); toast("Saved"); };
+  const set = (id: string, v: boolean | string | number) => { cur[id] = v; void persist({ [id]: v }, true); syncAll(); };
 
   // ───────── building the page (once) ─────────
   function control(o: Opt, labelId: string): { ctl: Control; wrap: HTMLElement; out: HTMLElement | null } {
@@ -149,8 +157,13 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
       }
       case "textarea": {
         let t = 0;
+        const flush = () => {
+          clearTimeout(t);
+          if (ta.value !== cur[o.id]) set(o.id, ta.value);
+        };
+        cleanups.push(() => clearTimeout(t));
         const ta = h("textarea", { class: fc, spellcheck: false, placeholder: "/* your css */", "aria-labelledby": labelId,
-          oninput: () => { clearTimeout(t); t = window.setTimeout(() => set(o.id, ta.value), 500); } });
+          oninput: () => { clearTimeout(t); t = window.setTimeout(flush, 500); }, onchange: flush });
         return { ctl: ta, wrap: ta, out: null };
       }
     }
@@ -375,7 +388,7 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
       h("h2", { id: wid + "-h", class: embedded ? "text-title-large" : "" }, "Welcome to Roxtra"),
       h("p", { class: embedded ? "text-body-medium" : "" }, "Six things most people want. Turn on the ones you like; you can change everything below at any time. Everything stays on this computer: there is no Roxtra server."),
       h("div", { class: k("wgrid") }, tiles),
-      h("p", { class: k("wnote") + (embedded ? " text-body-medium" : "") }, "Good to know: Ctrl+K opens Power Search on any Roblox page, Alt+Shift+S turns Streamer mode on or off, and the Roxtra button in your browser's toolbar has the switches for the page you are on."),
+      h("p", { class: k("wnote") + (embedded ? " text-body-medium" : "") }, "Alt+Shift+S toggles Streamer mode. The ROXTRA toolbar button shows switches for the current page."),
       h("div", { class: k("wact") },
         h("button", { type: "button", class: btnCls("pri", true), onclick: () => applyPreset("recommended") }, "Use the Recommended setup"),
         h("button", { type: "button", class: embedded ? btnCls("btn") : "", onclick: dismissWelcome }, "Got it, hide this"),
@@ -408,11 +421,14 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
   // ───────── header actions ─────────
   listen(C.reset, "click", async () => {
     if (!confirm("Reset all Roxtra settings to defaults?")) return;
-    await resetSettings(); cur = { ...DEFAULTS }; syncAll(); filter(); toast("All settings reset");
+    try { await resetSettings(); } catch { toast("Could not reset"); return; }
+    cur = { ...DEFAULTS }; syncAll(); filter(); toast("All settings reset");
   });
   listen(C.exportBtn, "click", async () => {
     // friend data (pins, Best friends, Titles, categories) of every account on this device rides along under one key; see friendcat.ts
-    const fd = collectFriendData(await chrome.storage.local.get(null).catch(() => ({})));
+    const friends = await readFriendData(chrome.storage.local).catch(() => null);
+    if (!friends) { toast("Could not read friend data. Settings were not exported."); return; }
+    const fd = collectFriendData(friends);
     const url = URL.createObjectURL(new Blob([JSON.stringify(fd ? { ...cur, [FRIEND_DATA_KEY]: fd } : cur, null, 2)], { type: "application/json" }));
     const a = h("a", { href: url, download: "roxtra-settings.json" }); a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
@@ -438,7 +454,7 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
     if (fd !== undefined) {
       let note = "The friend data in this file was not valid and was skipped.";
       try {
-        const m = mergeFriendData(await chrome.storage.local.get(null), fd); // merged, never replaced: nothing already here is lost
+        const m = mergeFriendData(await readFriendData(chrome.storage.local), fd); // merged, never replaced: nothing already here is lost
         if (Object.keys(m.set).length) { await chrome.storage.local.set(m.set); pingWorker(Object.keys(m.set)); } // pins feed friend notifications
         note = m.accounts ? `Friend pins, Best friends, titles and categories merged for ${m.accounts} account${m.accounts === 1 ? "" : "s"}.` : fd && typeof fd === "object" ? "Friend data: nothing new to add." : note;
       } catch { note = "The friend data in this file could not be saved."; }
@@ -503,12 +519,11 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
   }
 
   // changes made elsewhere (another options tab, the other view, a test, a restore) show up here too
-  watchSettings((next) => {
-    if (disposed) return;
+  cleanups.push(watchSettings((next) => {
     const same = Object.keys(next).every((key) => next[key] === cur[key]);
     if (same) return;
     cur = next; syncAll(); if (searching() || changedEl.checked) filter();
-  });
+  }));
 
-  return { destroy() { disposed = true; cleanups.forEach((f) => f()); cleanups.length = 0; clearTimeout(toastT); cancelAnimationFrame(raf); } };
+  return { destroy() { cleanups.forEach((f) => f()); cleanups.length = 0; clearTimeout(toastT); cancelAnimationFrame(raf); } };
 }

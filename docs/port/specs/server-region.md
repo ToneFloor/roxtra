@@ -1,6 +1,10 @@
-# Server region: investigation and a decision for the owner
+# Server region
 
-Status (2026-12-16): **built as option B** after the owner's approval (2026-12-16): a per-row "Show region" button (and an optional "Show regions for visible servers" run, max 10 per click, one at a time, 1.5 s apart, visible Stop). Sections 1 to 5 below are the original research (written 2026-12-15, when nothing called `gamejoin.roblox.com`); section 6 records what was built and the sources of the bundled city table.
+**Current behavior**
+
+Server region starts off. Importing settings cannot enable it. Once enabled, visible cards trigger up to 12 automatic join-info requests per page unless you disable automatic lookups. Manual checks are also available. Roblox refused the original browser requests. City detection remains unverified, and a lookup might affect an active session. Join closest uses reported ping.
+
+Sections 1–5 record the original investigation. Section 6 describes the first implementation. The final update covers automatic lookups.
 
 Tags: [OBS] observed by Roxtra's own tests, [SRC] read in the pinned reference clones (RoValra @284a706, RoGold 2.1.2), UNVERIFIED = not seen.
 

@@ -199,7 +199,8 @@ export async function runBulkUnfriend(
   const sleep = o.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const res: BulkResult = { done: [], failed: [], skipped: [] };
   let aborted = false, first = true, n = 0;
-  for (const id of [...new Set(ids)]) {
+  const unique = new Set(ids);
+  for (const id of unique) {
     if (!aborted && !first) await sleep(delayMs);
     first = false;
     for (let attempt = 0; ; attempt++) {
@@ -217,7 +218,7 @@ export async function runBulkUnfriend(
         break;
       }
     }
-    if (!aborted) o.onProgress?.(++n, new Set(ids).size);
+    if (!aborted) o.onProgress?.(++n, unique.size);
   }
   return res;
 }

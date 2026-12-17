@@ -13,7 +13,7 @@ import { h, injectStyle, waitFor, watchList } from "../shared/dom";
 import { icon } from "../shared/icons";
 import { ApiError, getFriends, getResaleData, rbx, thumb } from "../shared/api";
 import { viewerId } from "../shared/session";
-import { blockRow, injectBlockStyle, removeRow, BLOCK_ID } from "../shared/itemblock";
+import { blockRow, injectBlockStyle, removeRow, syncPrices, BLOCK_ID } from "../shared/itemblock";
 import { FILE_CSS, dateText, filesRow, fullDate } from "../shared/itemfile";
 import { catalogCards } from "../shared/itemcards";
 import { wearControl } from "../shared/itemwear";
@@ -29,6 +29,15 @@ const CSS = `
 #rx-more .rx-cell{background:var(--rx-surface-2);border-radius:var(--rx-r2);padding:8px 12px;min-width:150px;max-width:280px;flex:1 1 170px}
 #rx-more .rx-k{font-size:12px;color:var(--rx-text-muted)}#rx-more .rx-v{font-size:16px;font-weight:700;font-variant-numeric:tabular-nums}
 #rx-more .rx-sub{font-size:12px;color:var(--rx-text-muted);margin-top:2px}
+#rx-more .rx-pricing .rx-calc{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;padding:12px 0;border-top:1px solid var(--rx-line)}
+#rx-more .rx-cell a.text-link{color:var(--rx-text-strong);text-decoration:underline;text-underline-offset:3px;font-weight:500}
+#rx-more .rx-pricing input{width:144px;min-height:32px;padding:4px 10px;border-color:var(--rx-text-muted)}
+#rx-more .rx-pricing input::placeholder{color:var(--rx-text-muted)}
+#rx-more .rx-tip{font-size:13px;color:var(--rx-text-muted)}
+#rx-more .rx-pricing>.rx-tip{margin-bottom:10px}
+#rx-more:has(#rx-market) .rx-cell{background:none;padding:0;font-size:14px}
+#rx-more:has(#rx-market) .rx-cell:only-child{max-width:none}
+#rx-more:has(#rx-market) .rx-cell .rx-v{font-size:14px}
 #rx-more .rx-at{color:var(--rx-pos)}#rx-more .rx-above{color:var(--rx-neg)}#rx-more .rx-below{color:var(--rx-warn)}
 #rx-more .rx-row{margin-top:8px}
 #rx-more input{width:110px;font:inherit;padding:3px 6px;border-radius:var(--rx-r1);border:1px solid var(--rx-line-strong);background:var(--rx-surface-0);color:inherit}
@@ -61,7 +70,7 @@ type InvPage = { avatarInventoryItems?: InvItem[]; nextPageToken?: string };
 const getInventoryPage = (sort: string, assetType: number, token: string) =>
   rbx<InvPage>(
     `https://avatar.roblox.com/v1/avatar-inventory?sortOption=${sort}&pageLimit=100&itemCategories%5B0%5D.ItemType=1&itemCategories%5B0%5D.ItemSubType=${assetType}${token ? `&pageToken=${encodeURIComponent(token)}` : ""}`,
-    { ttl: 60_000, retry429: false });
+    { private: true, ttl: 60_000, retry429: false });
 const getBatchDetails = (items: { id: number; type: ItemType }[]) =>
   rbx<{ data?: (Details & { id: number })[] }>("https://catalog.roblox.com/v1/catalog/items/details", {
     method: "POST", body: { items: items.map((i) => ({ itemType: i.type, id: i.id })) }, ttl: 120_000, retry429: false,
@@ -182,23 +191,37 @@ async function updateRecentPrice(uid: number | null, id: number, type: ItemType,
 const cell = (k: string, v: string, sub: string | Node = "", cls = "") =>
   h("div", { class: "rx-cell" }, h("div", { class: "rx-k" }, k), h("div", { class: "rx-v " + cls }, v), sub ? h("div", { class: "rx-sub" }, sub) : null);
 
-function feeCells(d: Details): HTMLElement[] {
+function feeCells(d: Details, area: HTMLElement): HTMLElement[] {
   const out: HTMLElement[] = [];
   const rows: [string, number][] = [];
-  if (typeof d.lowestResalePrice === "number" && d.lowestResalePrice > 0) rows.push(["Lowest resale", d.lowestResalePrice]);
-  else { const p = listedPrice(d); if (p !== null && p > 0 && d.priceStatus !== "Off Sale") rows.push(["Price", p]); }
-  if (typeof d.price === "number" && d.price > 0 && !d.isOffSale && d.priceStatus !== "Off Sale" && !rows.some((r) => r[1] === d.price)) rows.push(["Sale price", d.price]);
+  const base = typeof d.lowestResalePrice === "number" && d.lowestResalePrice > 0 ? d.lowestResalePrice : null;
+  if (base === null) { const p = listedPrice(d); if (p !== null && p > 0 && d.priceStatus !== "Off Sale") rows.push(["Price", p]); }
+  if (typeof d.price === "number" && d.price > 0 && !d.isOffSale && d.priceStatus !== "Off Sale" && d.price !== base && !rows.some((r) => r[1] === d.price)) rows.push(["Sale price", d.price]);
   for (const [label, p] of rows) {
     const f = afterFee(p);
     out.push(cell(`You receive (${label.toLowerCase()})`, R(f.receive), `after the 30% fee (${R(f.fee)}) on ${R(p)}`));
   }
   const input = h("input", { type: "text", inputmode: "numeric", placeholder: "Your price", "aria-label": "Price to check" });
-  const res = h("span", { class: "rx-v" }, "-");
-  input.addEventListener("input", () => {
-    const p = parsePrice(input.value);
-    res.textContent = p === null ? "-" : `${R(afterFee(p).receive)}`;
-  });
-  out.push(h("div", { class: "rx-cell rx-calc" }, h("div", { class: "rx-k" }, "If you sell at"), h("div", null, input, " → ", res), h("div", { class: "rx-sub" }, "Robux you keep after the 30% fee")));
+  const res = h("output", { class: "rx-v" }, "-");
+  const fee = h("span", { class: "rx-sub" });
+  const update = () => {
+    const p = input.value.trim() ? parsePrice(input.value) : base;
+    const f = p === null ? null : afterFee(p);
+    res.textContent = f ? R(f.receive) : "-";
+    fee.textContent = f ? "after the 30% fee of " + R(f.fee) : "after the 30% fee";
+  };
+  input.addEventListener("input", update);
+  if (base !== null) {
+    input.placeholder = "Lowest resale";
+    const basis = h("span", { class: "rx-basis", "data-price": base }, "Lowest resale: " + R(base));
+    const calc = h("div", { class: "rx-calc" }, h("label", null, "Sell at ", input), basis,
+      h("span", null, "You receive ", res), fee);
+    area.insertBefore(calc, area.querySelector(".rx-data"));
+    update();
+    syncPrices(area);
+  } else {
+    out.push(h("div", { class: "rx-cell rx-calc" }, h("div", { class: "rx-k" }, "If you sell at"), h("div", null, input, " → ", res), h("div", { class: "rx-sub" }, "Robux you keep after the 30% fee")));
+  }
   return out;
 }
 
@@ -286,7 +309,9 @@ async function soldIn(d: Details): Promise<{ id: number; name: string; placeId: 
 function friendsCell(uid: number, id: number, type: ItemType): HTMLElement {
   const v = h("div", { class: "rx-v" });
   const sub = h("div", { class: "rx-sub", role: "status" });
-  const show = (f: FriendOwners) => { v.textContent = friendsOwnText(f.owners.length); sub.textContent = friendsOwnSub(f); };
+  const label = h("div", { class: "rx-k" }, "Friends");
+  label.hidden = true;
+  const show = (f: FriendOwners) => { label.hidden = false; v.textContent = friendsOwnText(f.owners.length); sub.textContent = friendsOwnSub(f); };
   const hit = cachedFriends(uid, id, type);
   if (hit) show(hit);
   else {
@@ -294,13 +319,14 @@ function friendsCell(uid: number, id: number, type: ItemType): HTMLElement {
     link.addEventListener("click", async (e) => {
       e.preventDefault();
       if (link.dataset.busy) return;
+      label.hidden = false;
       link.dataset.busy = "1"; link.textContent = "Checking…";
       const f = await friendsOwn(uid, id, type).catch(() => null);
       if (f) { link.remove(); show(f); } else { link.textContent = "Could not check. Try again"; delete link.dataset.busy; }
     });
     v.append(link);
   }
-  return h("div", { class: "rx-cell" }, h("div", { class: "rx-k" }, "Friends"), v, sub);
+  return h("div", { class: "rx-cell" }, label, v, sub);
 }
 
 function timerCell(t: NonNullable<ReturnType<typeof saleTimer>>): HTMLElement {
@@ -317,9 +343,11 @@ async function rapCell(d: Details, id: number): Promise<HTMLElement | null> {
   const rap = resale?.recentAveragePrice ?? 0;
   const after = rapAfter(rap, price);
   if (after === null) return null;
-  const c = cell("RAP if you buy at the lowest resale", `${R(after)} (about)`, `Now ${R(rap)}; lowest resale ${R(price)}. An estimate: Roblox does not publish how RAP moves.`);
-  c.title = "Estimate: assumes RAP moves a tenth of the way towards each sale price";
-  return c;
+  return h("div", { class: "rx-tip", "data-price": price, "data-rap": rap,
+    title: "Estimate: assumes RAP moves a tenth of the way towards each sale price" },
+    h("span", { class: "rx-now" }, "RAP now " + R(rap) + ". "),
+    "Estimated RAP after buying at lowest resale", h("span", { class: "rx-source" }, " (" + R(price) + ")"),
+    ": " + R(after) + ". Roblox does not publish how RAP moves.");
 }
 
 // ── details row ──────────────────────────────────────────────────────────────
@@ -328,15 +356,27 @@ async function fill(row: HTMLElement, cells: HTMLElement, strip: HTMLElement, id
   if (!d) { removeRow("details"); return; } // Roblox would not answer: no empty Details row left behind
   if (s["items.recent"]) void recorded.then(() => updateRecentPrice(uid, id, type, currentPrice(d))).catch(() => {});
   if (s["items.saleTimer"]) { const t = saleTimer(d); if (t) cells.append(timerCell(t)); }
+  const area = row.closest("#rx-more")!.querySelector<HTMLElement>(".rx-pricing")!;
   if (uid && d.owned && s["items.ownedPrice"]) {
     const p = ownedPrice(d);
-    if (p !== null) cells.append(cell("Price (you own this)", p === 0 ? "Free" : R(p), "Roblox hides the price on items you own"));
+    if (p !== null) {
+      const price = cell("Price (you own this)", p === 0 ? "Free" : R(p), p === d.lowestResalePrice ? "Lowest resale" : "");
+      price.dataset.ownedPrice = String(p);
+      cells.append(price);
+      syncPrices(area);
+    }
   }
-  if (s["items.fee"]) cells.append(...feeCells(d));
+  if (s["items.fee"]) cells.append(...feeCells(d, area));
   if (uid && d.owned && s["items.owned"]) cells.append(ownedCell(d, id, type, true));
 
   const tasks: Promise<void>[] = [];
-  if (s["items.rapAfter"] && type === "Asset") tasks.push(rapCell(d, id).then((c) => { if (c) cells.append(c); }).catch(() => {}));
+  if (s["items.rapAfter"] && type === "Asset") {
+    tasks.push(rapCell(d, id).then((tip) => {
+      if (!tip) return;
+      area.insertBefore(tip, area.querySelector(".rx-data"));
+      syncPrices(area);
+    }).catch(() => {}));
+  }
   if (s["items.priceFloor"] && uid) {
     tasks.push((async () => {
       const q = priceFloorQuery(d, type === "Bundle");
@@ -387,9 +427,9 @@ async function mountItem(route: { id: number; type: ItemType }, s: Settings) {
 
   injectBlockStyle();
   injectStyle("roxtra-itemextras", CSS + FILE_CSS);
-  // One row per job, all inside the same ROXTRA block (it sits under Roblox's price chart; the market chart goes below it).
+  // The price area stays mounted even when there are no remaining Details cells.
   const body = await blockRow("details", "Details", 10);
-  if (!body) return;
+  if (!body || body.querySelector(".rx-strip")) return;
   const cells = h("div", { class: "rx-cells" });
   const strip = h("div", { class: "rx-strip" }, cells);
   body.append(strip);
@@ -464,7 +504,7 @@ async function itemFacts(s: Settings, id: number, type: ItemType): Promise<void>
     }
     injectBlockStyle();
     const body = await blockRow("file", "File", 30);
-    body?.append(filesRow(id, name, econ.typeId, versionsFor));
+    if (body && !body.childElementCount) body.append(filesRow(id, name, econ.typeId, versionsFor));
   }
 }
 

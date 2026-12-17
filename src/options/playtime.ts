@@ -2,6 +2,7 @@
 // Playtime is stored per Roblox account: the bar at the top says whose data this is and lets you look at another account's.
 // Network use: public, logged-out lookups of game names and icons, and (for the account bar) who is signed in plus public
 // names of the other accounts that have data on this computer.
+import { storageKeys } from "../shared/accounts";
 import { namesFor, signedInUser, usersWithData, viewerBar, type Who } from "../shared/userPicker";
 import { nameLabel, scopedKey, type PersonName } from "../shared/userScope";
 import { h, injectStyle } from "../shared/dom";
@@ -178,8 +179,8 @@ document.getElementById("pt-delete")!.textContent = "Delete this account's data"
 document.getElementById("pt-delete")!.addEventListener("click", async () => {
   if (viewing === null) { toast("No account selected"); return; }
   if (!confirm(`Delete ALL tracked playtime of ${nameLabel(viewing, people)} on this device? Other accounts are not touched. This cannot be undone.`)) return;
-  const all = await chrome.storage.local.get(null);
-  await chrome.storage.local.remove(playtimeKeysOfUser(Object.keys(all), viewing));
+  const keys = await storageKeys(chrome.storage.local);
+  await chrome.storage.local.remove(playtimeKeysOfUser(keys, viewing));
   await load(); render(); toast("Deleted");
 });
 

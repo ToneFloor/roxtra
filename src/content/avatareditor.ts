@@ -18,7 +18,7 @@ import { readGameOutfits, readRotator, updateRotator, watchRotator, writeGameOut
 import { AVATAR_CSS, groupAssets, itemTile } from "../shared/avatarView";
 import { classify } from "../shared/outfitMath";
 import { renderBody, definitionKey, plainNote, type RenderBody } from "../shared/avatar3d";
-import { mountLazy, asAvatar3dError, type ViewerHandle } from "../shared/view3dLoader";
+import { loadViewer, asAvatar3dError, type ViewerHandle } from "../shared/view3dLoader";
 import {
   AVATAR_URL, COLOR_KEYS, COLOR_LABEL, EDITABLE_SCALES, EDITOR_ACCESSORY_CAP, EMOTE_ASSET_TYPE, EMOTE_SLOTS, FALLBACK_SCALE_RULES, GAME_SLOTS, MAX_ROTATION_OUTFITS, MIN_ROTATION_OUTFITS, ROTATION_INTERVALS, RULES_URL, SCALE_KEYS,
   applyLayerMeta, applyOrders, applyRoll, assetIdsText, autoLoadAllowed, buildPlan, capsFrom, checkOutfitName, colorsStep, costOf, createOutfitStep, decodeLook, describeDiff,
@@ -32,13 +32,13 @@ import {
 const CSS = `
 #rx-av{position:fixed;right:16px;bottom:16px;z-index:9999;font:13px var(--rx-font);color:var(--rx-text)}
 #rx-av .rx-pill{cursor:pointer;font-weight:700;padding:9px 16px;border-radius:99px;border:0;background:var(--rx-primary);color:var(--rx-on-primary);box-shadow:var(--rx-shadow-2)}
-#rx-av .rx-panel{width:min(660px,calc(100vw - 32px));max-height:82vh;overflow:auto;border-radius:var(--rx-r3);background:var(--rx-surface-1);box-shadow:var(--rx-shadow-2);padding:12px;border:1px solid var(--rx-line);transform-origin:100% 100%;animation:rx-pop-in var(--rx-dur-2) var(--rx-ease) both}
+#rx-av .rx-panel{box-sizing:border-box;width:min(660px,calc(100vw - 32px));max-height:82vh;overflow:auto;border-radius:var(--rx-r3);background:var(--rx-surface-1);box-shadow:var(--rx-shadow-2);padding:12px;border:1px solid var(--rx-line);transform-origin:100% 100%;animation:rx-pop-in var(--rx-dur-2) var(--rx-ease) both}
 #rx-av h3{margin:0 0 8px;font-size:16px;display:flex;align-items:center;gap:8px;color:var(--rx-text-strong)}
 #rx-av h4{margin:12px 0 6px;font-size:13px}
 #rx-av .rx-x{margin-left:auto;cursor:pointer;border:0;background:none;color:inherit;font-size:18px}
 #rx-av .rx-tabs{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px;border-bottom:1px solid var(--rx-line)}
-#rx-av .rx-tab{cursor:pointer;border:0;background:none;color:inherit;padding:6px 10px;font:inherit;font-weight:600;opacity:.65;border-bottom:2px solid transparent}
-#rx-av .rx-tab.rx-on{opacity:1;border-bottom-color:var(--rx-emph)}
+#rx-av .rx-tab{cursor:pointer;border:0;background:none;padding:6px 10px;font:inherit;font-weight:600;color:var(--rx-text-muted);border-bottom:2px solid transparent}
+#rx-av .rx-tab.rx-on{color:var(--rx-text-strong);border-bottom-color:var(--rx-emph)}
 #rx-av .rx-sum{padding:8px 10px;margin-bottom:6px;border-radius:var(--rx-r2);background:var(--rx-surface-2);line-height:1.55}
 #rx-av .rx-chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
 #rx-av .rx-hint{font-size:12px;color:var(--rx-text-muted);margin:4px 0}
@@ -83,8 +83,9 @@ const CSS = `
 #rx-av .rx-seg{display:inline-flex;border:1px solid var(--rx-line);border-radius:999px;overflow:hidden}
 #rx-av .rx-seg button{cursor:pointer;border:0;background:transparent;color:inherit;padding:4px 12px;font:inherit;font-weight:600}
 #rx-av .rx-seg button[aria-pressed=true]{background:var(--rx-emph);color:var(--rx-on-primary)}
-#rx-av .rx-slider{display:flex;gap:8px;align-items:center}
-#rx-av .rx-slider input[type=range]{flex:1;min-width:80px}
+#rx-av .rx-slider{min-width:0;display:flex;gap:8px;align-items:center}
+#rx-av .rx-slider input[type=range]{flex:1}
+@media(max-width:480px){#rx-av .rx-form{grid-template-columns:minmax(0,1fr);gap:4px}#rx-av .rx-form>label{margin-top:6px}}
 #rx-av .rx-slider input[type=text]{width:66px;flex:none}
 #rx-av .rx-code{width:100%;font-family:ui-monospace,monospace;font-size:12px}
 #rx-av .rx-compact .rx-stage{height:200px}
@@ -177,7 +178,7 @@ const clearPlan = () => { st.plan.add.clear(); st.plan.remove.clear(); st.plan.o
 /** Null = it failed and already said why in the panel; the caller just stops. */
 async function refreshAvatar(): Promise<Look | null> {
   try {
-    const raw = await rbx<unknown>(AVATAR_URL, { ttl: 0 });
+    const raw = await rbx<unknown>(AVATAR_URL, { fresh: true });
     st.cur = lookFromAvatar(raw); st.emotes = emotesFromAvatar(raw);
     await addDetails(st.cur.assets.map((a) => a.id));
     st.readError("");
@@ -206,7 +207,8 @@ function buildConfirm(host: HTMLElement) {
       h("ul", { class: "rx-req" }, ...c.steps.map((s) => h("li", null, `${s.method} ${s.url.replace("https://avatar.roblox.com", "")} (${s.label})`))),
       result, yes, no);
     no.onclick = () => closeAnimated(card, { remove: true });
-    yes.onclick = async () => {
+    yes.onclick = async (event) => {
+      if (!event.isTrusted) return;
       yes.setAttribute("disabled", ""); no.setAttribute("disabled", "");
       result.replaceChildren(h("div", { class: "rx-hint" }, "Sending…"));
       const r = await runSteps(c.steps, c.nameOf ?? ((id) => `#${id}`));
@@ -316,23 +318,27 @@ function preview3d(): Preview {
 
   const run = async () => {
     const look = pending;
-    if (!look || !look.assets) return;
+    if (!el.isConnected || !look?.assets) return;
     let body: RenderBody, key: string;
     try { body = renderBody(lookToV2(look)); key = definitionKey(body); } catch { return; }
     if (key === shownKey && handle) { badge.hidden = true; return; } // this exact look is already on screen
     const my = ++seq;
     badge.hidden = false; note.textContent = "";
     try {
-      const hdl = await mountLazy(stage, body);
-      if (my !== seq) { hdl.destroy(); return; } // a newer edit overtook this render
+      const viewer = await loadViewer();
+      if (my !== seq) return;
       handle?.destroy();
-      handle = hdl; shownKey = key; firstDone = true; badge.hidden = true;
+      handle = viewer.mountViewer(stage, body);
+      shownKey = key;
+      await handle.ready;
+      if (my !== seq) return;
+      firstDone = true; badge.hidden = true;
     } catch (e) {
       if (my !== seq) return;
       const err = asAvatar3dError(e);
-      badge.hidden = true;
-      if (!handle) { stage.replaceChildren(); note.textContent = plainNote(err.kind, err.retryAfter); } // keep the last good model if we have one
-      else note.textContent = err.kind === "rate" ? plainNote("rate", err.retryAfter) : "";
+      handle = null;
+      badge.hidden = true; stage.replaceChildren();
+      note.textContent = plainNote(err.kind, err.retryAfter);
     }
   };
   const update = (look: Look | null) => {
@@ -342,7 +348,7 @@ function preview3d(): Preview {
     clearTimeout(timer);
     timer = window.setTimeout(run, firstDone ? PREVIEW_DEBOUNCE : 0);
   };
-  const destroy = () => { seq++; clearTimeout(timer); handle?.destroy(); handle = null; };
+  const destroy = () => { seq++; clearTimeout(timer); handle?.destroy(); handle = null; firstDone = false; };
   return { el, update, destroy };
 }
 
@@ -384,7 +390,7 @@ function summaryPane(): { el: HTMLElement; render: () => void; destroy: () => vo
         clearPlan();
         for (const a of cur.assets) if (!imported!.assets.some((x) => x.id === a.id)) st.plan.remove.add(a.id);
         for (const a of imported!.assets) if (!cur.assets.some((x) => x.id === a.id)) st.plan.add.set(a.id, a);
-        imported = null; st.onPlan(); render();
+        imported = null; render();
       } }, "Load into Wear plan") : null;
       parts.push(h("div", { class: "rx-banner", "data-rx": "import-banner" }, h("b", null, "Previewing an imported look"),
         ` — ${typeLabel(imported.type)}, ${imported.assets.length} item${imported.assets.length === 1 ? "" : "s"} (ids ${assetIdsText(imported) || "none"}). Not applied.`, back, load));
@@ -408,7 +414,6 @@ function summaryPane(): { el: HTMLElement; render: () => void; destroy: () => vo
     el.replaceChildren(...parts);
     pv?.update(imported ?? cur);
   };
-  render();
   return { el, render, destroy: () => pv?.destroy() };
 }
 
@@ -533,10 +538,10 @@ function itemsPane(): { el: HTMLElement; render: () => void; destroy: () => void
   const items: OwnedItem[] = [];
   const cats = new Map<number, CatState>();
   const el = h("div", { "data-pane": "items" });
-  const sel = h("select", { "data-rx": "item-category" }) as HTMLSelectElement;
+  const sel = h("select", { "aria-label": "Load a category", "data-rx": "item-category" }) as HTMLSelectElement;
   const q = h("input", { type: "search", placeholder: "Name or id", "data-rx": "item-q" }) as HTMLInputElement;
   const cr = h("input", { type: "search", placeholder: "Creator", "data-rx": "item-creator" }) as HTMLInputElement;
-  const tf = h("select", { "data-rx": "item-type" }) as HTMLSelectElement;
+  const tf = h("select", { "aria-label": "Filter loaded categories", "data-rx": "item-type" }) as HTMLSelectElement;
   const list = h("div", { "data-rx": "item-list" }), note = h("div", { class: "rx-hint", "data-rx": "item-note" });
   const more = h("button", { class: "rx-btn rx-sec", "data-rx": "items-more" }, "Load more");
   const tray = h("div", { class: "rx-tray", "data-rx": "recent-tray" });
@@ -564,7 +569,7 @@ function itemsPane(): { el: HTMLElement; render: () => void; destroy: () => void
     pv.update({ ...st.cur, assets: applyOrders(buildPlan(st.cur.assets, [...st.plan.add.values()], st.plan.remove, st.rules, st.caps).assets, st.plan.orders) });
   };
 
-  const addToPlan = (i: OwnedItem) => { st.plan.add.set(i.id, asW(i)); st.plan.remove.delete(i.id); pushRecent(i); justAdded = i.id; st.onPlan(); draw(); };
+  const addToPlan = (i: OwnedItem) => { st.plan.add.set(i.id, asW(i)); st.plan.remove.delete(i.id); pushRecent(i); justAdded = i.id; st.onPlan(); };
   const drawTray = () => {
     tray.replaceChildren();
     if (!st.cfg.multi || !recent.length) { tray.style.display = "none"; return; }
@@ -583,7 +588,7 @@ function itemsPane(): { el: HTMLElement; render: () => void; destroy: () => void
   const refreshTypeFilter = () => {
     const keep = tf.value;
     tf.replaceChildren(h("option", { value: "0" }, `All loaded categories (${cats.size})`), ...loadedTypes().map((id) => {
-      const n = items.filter((i) => i.typeId === id)[0]?.typeName ?? sel.querySelector(`option[value="${id}"]`)?.textContent ?? String(id);
+      const n = items.find((i) => i.typeId === id)?.typeName ?? sel.querySelector(`option[value="${id}"]`)?.textContent ?? String(id);
       return h("option", { value: String(id) }, n);
     }));
     if ([...tf.options].some((o) => o.value === keep)) tf.value = keep;
@@ -598,7 +603,7 @@ function itemsPane(): { el: HTMLElement; render: () => void; destroy: () => void
     if (auto) { if (!autoLoadAllowed(c.autoPages)) return; c.autoPages++; }
     c.loading = true; draw();
     try {
-      const r = await rbx<{ avatarInventoryItems?: { itemId?: number; itemName?: string }[]; nextPageToken?: string }>(inventoryUrl(typeId, c.token), { ttl: 60_000, retry429: false });
+      const r = await rbx<{ avatarInventoryItems?: { itemId?: number; itemName?: string }[]; nextPageToken?: string }>(inventoryUrl(typeId, c.token), { private: true, ttl: 60_000, retry429: false });
       const raw = (r.avatarInventoryItems ?? []).filter((x) => Number.isSafeInteger(x.itemId) && (x.itemId as number) > 0);
       const info = await getCatalogDetails(raw.map((x) => x.itemId as number)).catch(() => new Map<number, CatalogItem>());
       for (const x of raw) {
@@ -645,7 +650,7 @@ function itemsPane(): { el: HTMLElement; render: () => void; destroy: () => void
     if (!f.typeId && [...cats.values()].some((x) => x.token)) note.textContent += " · choose one category in the filter to load more of it";
     drawTray(); drawStrip();
   }
-  sel.onchange = () => { const id = Number(sel.value); sel.value = ""; if (id) { loadPage(id, true).then(() => { tf.value = String(id); draw(); }); } };
+  sel.onchange = () => { const id = Number(sel.value); sel.value = ""; if (id) { void loadPage(id, true); refreshTypeFilter(); tf.value = String(id); draw(); } };
   more.onclick = () => { const id = Number(tf.value); if (id) loadPage(id, false); };
   q.oninput = draw; cr.oninput = draw; tf.onchange = draw;
   el.append(...(pv ? [pv.el] : []), ...(strip ? [strip, dropStatus] : []), h("div", { class: "rx-row" }, sel, tf), h("div", { class: "rx-row" }, q, cr), tray, note, list, h("div", { class: "rx-more" }, more));
@@ -717,7 +722,6 @@ function planPane(): { el: HTMLElement; render: () => void; destroy: () => void 
     el.replaceChildren(...parts);
     pv?.update({ ...cur, assets: ordered }); // optimistic draft: the list above updated instantly, the 3D catches up
   };
-  render();
   return { el, render, destroy: () => pv?.destroy() };
 }
 
@@ -778,7 +782,7 @@ function bodyPane(): { el: HTMLElement; render: () => void; destroy: () => void 
       for (const k of EDITABLE_SCALES) {
         const r = (st.rules?.scales?.[k] ?? rules[k]) as { min: number; max: number; increment?: number };
         const start = String(Math.round(cur.scales[k] * 100) / 100);
-        const inp = h("input", { type: "text", value: start, "data-rx": `scale-${k}`, inputmode: "decimal" }) as HTMLInputElement;
+        const inp = h("input", { type: "text", value: start, "data-rx": `scale-${k}`, "aria-label": `${k} value`, inputmode: "decimal" }) as HTMLInputElement;
         const slider = h("input", { type: "range", min: String(r.min), max: String(r.max), step: String(r.increment ?? 0.01), value: start, "data-rx": `slider-${k}`, "aria-label": k }) as HTMLInputElement;
         slider.oninput = () => { inp.value = slider.value; refreshPreview(); };
         inp.oninput = () => { const v = Number(inp.value.replace(",", ".")); if (Number.isFinite(v)) slider.value = String(v); refreshPreview(); };
@@ -809,11 +813,11 @@ function bodyPane(): { el: HTMLElement; render: () => void; destroy: () => void 
       const palette = st.rules?.bodyColorsPalette ?? [];
       const form = h("div", { class: "rx-form" });
       colorIn.clear();
-      allIn = h("input", { type: "text", placeholder: "e.g. #FF8800, 194, BrickColor 194", "data-rx": "color-all" }) as HTMLInputElement;
+      allIn = h("input", { type: "text", placeholder: "e.g. #FF8800, 194, BrickColor 194", "aria-label": "All parts", "data-rx": "color-all" }) as HTMLInputElement;
       allIn.oninput = refreshPreview;
       form.append(h("label", null, "All parts"), allIn);
       for (const k of COLOR_KEYS) {
-        const inp = h("input", { type: "text", value: cur.colors[k], "data-rx": `color-${k}` }) as HTMLInputElement;
+        const inp = h("input", { type: "text", value: cur.colors[k], "aria-label": COLOR_LABEL[k], "data-rx": `color-${k}` }) as HTMLInputElement;
         inp.oninput = refreshPreview;
         colorIn.set(k, inp);
         form.append(h("label", null, COLOR_LABEL[k]), h("span", { class: "rx-row" }, swatch(cur.colors[k], cur.colors[k]), inp, h("span", { class: "rx-hint" }, nameOfHex(cur.colors[k], palette) ?? "")));
@@ -847,7 +851,6 @@ function bodyPane(): { el: HTMLElement; render: () => void; destroy: () => void 
     el.replaceChildren(...parts);
     refreshPreview();
   };
-  render();
   return { el, render, destroy: () => pv?.destroy() };
 }
 
@@ -857,7 +860,6 @@ function rollerPane(): { el: HTMLElement; render: () => void; destroy: () => voi
   const pv = st.cfg.studio3d ? preview3d() : null;
   const winners = new Map<number, WAsset>();
   const locks = new Set<number>();
-  let rolled = false;
 
   const slotsOf = (): RollSlot[] => {
     const by = new Map<number, RollSlot>();
@@ -869,7 +871,7 @@ function rollerPane(): { el: HTMLElement; render: () => void; destroy: () => voi
     return [...by.values()];
   };
   const lockedMap = (): Map<number, WAsset> => new Map([...winners].filter(([t]) => locks.has(t)));
-  const rollAll = () => { const w = rollSlots(slotsOf(), lockedMap()); winners.clear(); for (const a of w) winners.set(a.assetType.id, a); rolled = true; render(); };
+  const rollAll = () => { const w = rollSlots(slotsOf(), lockedMap()); winners.clear(); for (const a of w) winners.set(a.assetType.id, a); render(); };
   const rerollOne = (s: RollSlot) => {
     const used = new Set([...winners].filter(([t]) => t !== s.typeId).map(([, w]) => w.id));
     const pool = s.pool.filter((a) => !used.has(a.id));
@@ -888,7 +890,7 @@ function rollerPane(): { el: HTMLElement; render: () => void; destroy: () => voi
     parts.push(h("div", { class: "rx-sum" }, "Spin a random look from the items you've loaded, lock the slots you like, and roll again. Nothing changes your avatar until you Apply.",
       h("div", { class: "rx-hint" }, `${slots.length} slot${slots.length === 1 ? "" : "s"} from ${loadedItems.length} loaded item${loadedItems.length === 1 ? "" : "s"}. Load more in the Owned items tab for more variety.`)));
     if (!slots.length) { parts.push(h("div", { class: "rx-hint", "data-rx": "roller-empty" }, "No items loaded yet — open the Owned items tab and load a category or two first.")); el.replaceChildren(...parts); pv?.update(cur); return; }
-    parts.push(h("div", { class: "rx-row" }, h("button", { class: "rx-btn", "data-rx": "roll-all", onclick: rollAll }, rolled ? "Roll again" : "Roll a look")));
+    parts.push(h("div", { class: "rx-row" }, h("button", { class: "rx-btn", "data-rx": "roll-all", onclick: rollAll }, winners.size ? "Roll again" : "Roll a look")));
     for (const s of slots) {
       const w = winners.get(s.typeId);
       const locked = locks.has(s.typeId);
@@ -910,9 +912,8 @@ function rollerPane(): { el: HTMLElement; render: () => void; destroy: () => voi
     };
     parts.push(h("div", { class: "rx-row" }, apply));
     el.replaceChildren(...parts);
-    pv?.update(rolled ? { ...cur, assets: applyRoll(cur.assets, rolledSlots(), list()) } : cur);
+    pv?.update(winners.size ? { ...cur, assets: applyRoll(cur.assets, rolledSlots(), list()) } : cur);
   };
-  render();
   return { el, render, destroy: () => pv?.destroy() };
 }
 
@@ -943,7 +944,7 @@ function emotesPane(): { el: HTMLElement; render: () => void } {
     if (busy) return;
     busy = true; started = true; render();
     try {
-      const r = await rbx<{ avatarInventoryItems?: { itemId?: number; itemName?: string }[]; nextPageToken?: string }>(inventoryUrl(EMOTE_ASSET_TYPE, token), { ttl: 60_000, retry429: false });
+      const r = await rbx<{ avatarInventoryItems?: { itemId?: number; itemName?: string }[]; nextPageToken?: string }>(inventoryUrl(EMOTE_ASSET_TYPE, token), { private: true, ttl: 60_000, retry429: false });
       for (const x of r.avatarInventoryItems ?? []) { const id = x.itemId; if (Number.isSafeInteger(id) && (id as number) > 0 && !owned.some((o) => o.assetId === id)) owned.push({ assetId: id as number, name: x.itemName || `#${id}` }); }
       token = r.nextPageToken || null; note = "";
     } catch (e) { note = `Could not load your emotes: ${errMsg(e)}`; }
@@ -1126,47 +1127,48 @@ function openPanel(panel: HTMLElement): () => void {
   const readErr = h("div", { class: "rx-err", role: "alert", "data-rx": "read-error" });
   st.readError = (text) => { readErr.textContent = text; if (text) readErr.scrollIntoView({ block: "nearest" }); };
   const body = h("div", null);
-  const summary = summaryPane(), outfits = outfitsPane(), items = itemsPane();
-  const plan = st.cfg.multi ? planPane() : null, bodyP = st.cfg.body ? bodyPane() : null, roller = st.cfg.multi ? rollerPane() : null;
-  const emotes = st.cfg.emotes ? emotesPane() : null, rotator = st.cfg.rotator ? rotatorPane() : null, games = st.cfg.gameOutfits ? gamesPane() : null;
-  const destroyAll = () => [summary, items, plan, bodyP, roller, rotator].forEach((p) => p && "destroy" in p && p.destroy());
-  type Tab = { id: string; label: string; el: HTMLElement; render: () => void };
-  const tabs: Tab[] = [
-    { id: "summary", label: "My avatar", ...summary }, { id: "outfits", label: "Outfits", ...outfits }, { id: "items", label: "Owned items", ...items },
-    ...(plan ? [{ id: "plan", label: "Wear plan", ...plan }] : []), ...(roller ? [{ id: "roller", label: "Roller", ...roller }] : []), ...(bodyP ? [{ id: "body", label: "Body", ...bodyP }] : []),
-    ...(emotes ? [{ id: "emotes", label: "Emotes", ...emotes }] : []), ...(rotator ? [{ id: "rotator", label: "Outfit rotator", ...rotator }] : []), ...(games ? [{ id: "games", label: "Game outfits", ...games }] : []),
+  type Pane = { el: HTMLElement; render: () => void; destroy?: () => void };
+  const tabs: [string, string, () => Pane, boolean?][] = [
+    ["summary", "My avatar", summaryPane], ["outfits", "Outfits", outfitsPane], ["items", "Owned items", itemsPane],
+    ["plan", "Wear plan", planPane, st.cfg.multi], ["roller", "Roller", rollerPane, st.cfg.multi],
+    ["body", "Body", bodyPane, st.cfg.body], ["emotes", "Emotes", emotesPane, st.cfg.emotes],
+    ["rotator", "Outfit rotator", rotatorPane, st.cfg.rotator], ["games", "Game outfits", gamesPane, st.cfg.gameOutfits],
   ];
   const bar = h("div", { class: "rx-tabs" });
-  const buttons = new Map<string, HTMLElement>();
-  let active = "summary";
-  const select = (id: string) => {
-    active = id;
-    buttons.forEach((b, k) => b.classList.toggle("rx-on", k === id));
-    const t = tabs.find((x) => x.id === id)!;
-    confirmHost.replaceChildren(); // a confirm card never survives a tab switch
-    body.replaceChildren(t.el); t.render();
-  };
-  for (const t of tabs) { const b = h("button", { class: "rx-tab", "data-tab": t.id, onclick: () => select(t.id) }, t.label); buttons.set(t.id, b); bar.append(b); }
-  st.onPlan = () => { plan?.render(); if (active === "items") items.render(); };
+  const panes = new Map<string, Pane>();
+  let active: Pane | undefined;
+  for (const [id, label, create, enabled = true] of tabs) {
+    if (!enabled) continue;
+    const button = h("button", { class: "rx-tab", "data-tab": id, "aria-pressed": "false" }, label);
+    button.onclick = () => {
+      if (active && active === panes.get(id)) return;
+      if (!panes.has(id)) panes.set(id, create());
+      if (active !== panes.get("rotator")) active?.destroy?.(); // the viewer releases its context when detached
+      active = panes.get(id)!;
+      for (const b of bar.children) {
+        b.classList.toggle("rx-on", b === button);
+        b.setAttribute("aria-pressed", String(b === button));
+      }
+      confirmHost.replaceChildren();
+      body.replaceChildren(active.el);
+      active.render();
+    };
+    bar.append(button);
+  }
+  st.onPlan = () => active?.render();
   st.refreshAll = async () => {
-    if (!await refreshAvatar()) return;
-    loadRap(st.cur!.assets).then(() => summary.render());
-    summary.render(); plan?.render(); bodyP?.render();
-    if (active === "outfits") outfits.render();
-    if (active === "items") items.render();
-    if (active === "emotes") emotes?.render();
+    const [look] = await Promise.all([refreshAvatar(), ensureRules()]);
+    if (!look || !panel.isConnected) return;
+    active?.render();
+    const count = st.rap.size;
+    await loadRap(look.assets);
+    if (st.rap.size !== count && active === panes.get("summary")) active?.render();
   };
   panel.append(h("div", { class: "rx-banner", "data-rx": "previewonly" }, h("b", null, "Preview only"), " — nothing changes your real avatar until you press Apply/Wear and confirm."));
   panel.append(bar, readErr, confirmHost, body);
-  select("summary");
-  Promise.all([refreshAvatar(), ensureRules()]).then(async ([look]) => {
-    if (!look) return;
-    summary.render(); plan?.render(); bodyP?.render();
-    if (active === "outfits") outfits.render();
-    if (active === "emotes") emotes?.render();
-    await loadRap(st.cur!.assets); summary.render();
-  });
-  return destroyAll;
+  bar.querySelector("button")!.click();
+  void st.refreshAll();
+  return () => { for (const pane of panes.values()) pane.destroy?.(); active = undefined; };
 }
 
 loadSettings().then((s) => {
@@ -1179,10 +1181,19 @@ loadSettings().then((s) => {
   const pill = h("button", { class: "rx-pill", "data-rx": "open" }, st.cfg.studio3d ? "Roxtra Avatar Studio" : "Roxtra avatar tools");
   pill.onclick = () => {
     pill.remove();
-    let dispose: (() => void) | null = null;
-    const panel = h("div", { class: "rx-panel", "data-rx": "panel" }, h("h3", null, st.cfg.studio3d ? "Roxtra Avatar Studio" : "Roxtra avatar tools", h("button", { class: "rx-x", title: "Close", onclick: () => { dispose?.(); closeAnimated(panel, { remove: true, done: () => root.append(pill) }); } }, icon("close", 18))));
+    const title = pill.textContent!;
+    const close = h("button", { class: "rx-x", title: "Close", "aria-label": "Close" }, icon("close", 18));
+    const panel = h("div", { class: "rx-panel", "data-rx": "panel", role: "dialog", "aria-label": title }, h("h3", null, title, close));
     root.append(panel);
-    dispose = openPanel(panel);
+    const dispose = openPanel(panel);
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape" && !event.defaultPrevented) close.click(); };
+    document.addEventListener("keydown", onKey);
+    close.onclick = () => {
+      document.removeEventListener("keydown", onKey);
+      dispose();
+      closeAnimated(panel, { remove: true, done: () => { root.append(pill); pill.focus(); } });
+    };
+    close.focus();
   };
   root.append(pill);
   document.body.append(root);

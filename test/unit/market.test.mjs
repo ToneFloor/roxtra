@@ -16,4 +16,8 @@ assert.equal(m.trendPct(prices.slice(0, 10), 14), null);
 assert.equal(m.premiumPct(90, 100), -10);
 assert.equal(m.premiumPct(0, 100), null);
 assert.equal(m.fmtPct(-10), "-10.0%"); assert.equal(m.fmtPct(5), "+5.0%");
+// Trading gaps must not pull older sales into a window measured in calendar days.
+const sparse = prices.filter((_, i) => i % 2 === 1);
+assert.deepEqual(m.windowStats(sparse, vols, 30), w);
+assert.equal(m.trendPct(sparse), 0);
 console.log("market unit tests: PASS");

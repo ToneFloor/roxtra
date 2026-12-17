@@ -27,6 +27,7 @@ export const K_NAMES = "rx.nt.names";
 export const K_EXTRA = "rx.nt.friends";
 export const K_TRADES = "rx.nt.trades";
 export const K_ITEMS = "rx.nt.items";
+export const K_ALERTS = "rx.nt.alerts";
 export const K_ISNAP = "rx.nt.isnap";
 export const K_META = "rx.nt.meta";
 export const K_SEEN_T = K_SEEN + ".t";
@@ -297,6 +298,14 @@ export const newTradeEvent = (p: Pending): TradeEvent => ({ kind: "new", id: p.i
 export type ItemType = "Asset" | "Bundle";
 export type Watch = { id: number; type: ItemType; name: string; target: number | null; added: number };
 export type ItemSnap = { price: number | null; resale: number | null; onSale: boolean };
+export type ItemAlert = { t: number; id: number; type: ItemType; name: string; message: string };
+export function itemAlerts(raw: unknown, now: number): ItemAlert[] {
+  const oldest = now - LOG_DAYS * 86_400_000;
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((r) => r && typeof r.t === "number" && r.t >= oldest && r.t <= now + 60_000 &&
+    posInt(r.id) && (r.type === "Asset" || r.type === "Bundle") && typeof r.name === "string" && typeof r.message === "string").slice(0, 100);
+}
+
 export type ItemEvent = { kind: "drop" | "onsale" | "resale"; id: number; type: ItemType; name: string; price: number; was: number | null; key: string; ttl: number };
 
 export const itemKey = (w: { id: number; type: ItemType }) => `${w.type}:${w.id}`;

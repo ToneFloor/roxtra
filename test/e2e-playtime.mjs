@@ -16,6 +16,8 @@ try {
   let [sw] = ctx.serviceWorkers(); sw ??= await ctx.waitForEvent("serviceworker");
   const id = new URL(sw.url()).host;
   // the account bar asks who is signed in (users/authenticated) and reads public names of other accounts: both mocked, nothing real
+  // Worker polls require a stable login mark even when the identity response is mocked.
+  await ctx.addCookies([{ name: ".ROBLOSECURITY", value: "mock-only-playtime-42", domain: ".roblox.com", path: "/", secure: true, httpOnly: true, sameSite: "None" }]);
   let authId = 42;
   const cors = { "access-control-allow-origin": `chrome-extension://${id}`, "access-control-allow-credentials": "true" };
   const PEOPLE = { 42: { name: "alice42", displayName: "Alice" }, 7: { name: "bob7", displayName: "Bob" } };
@@ -56,6 +58,7 @@ try {
   await sw.evaluate(async () => { await chrome.storage.local.set({ "roxtra.settings": { "playtime.track": false } }); self.__rxPing?.(["roxtra.settings"]); });
   await new Promise((r) => setTimeout(r, 600));
   check("turning tracking off clears the alarm", (await alarmsNow()).length === 0);
+  await ctx.clearCookies({ name: ".ROBLOSECURITY" });
 
   // ── seed ~a year of data, mock names/icons ──
   await sw.evaluate(async () => { const all = await chrome.storage.local.get(null); await chrome.storage.local.remove(Object.keys(all).filter((k) => k.startsWith("rx.pt."))); });
@@ -164,6 +167,9 @@ try {
   if (chip) {
     const prev = await gp.evaluate(() => { const c = document.querySelector("#rx-playtime-chip"); const t = document.querySelector(".game-title-row"); return { sibling: t?.nextElementSibling?.id, title: c.title }; });
     check("chip sits right under the title row", prev.sibling === "rx-playtime-chip", JSON.stringify(prev));
+    // The shared chip theme sets weight and line height. The invalid font shorthand used to leave the size at 16px.
+    const fnt = await gp.evaluate(() => { const c = document.querySelector("#rx-playtime-chip"), cs = getComputedStyle(c); return { size: cs.fontSize, weight: cs.fontWeight, line: cs.lineHeight, family: cs.fontFamily, parent: getComputedStyle(c.parentElement).fontFamily }; });
+    check("chip uses 12px text, the shared chip weight and line height, and the page font", fnt.size === "12px" && fnt.weight === "600" && fnt.line === "12px" && fnt.family === fnt.parent, JSON.stringify(fnt));
     await gp.screenshot({ path: path.join(OUT, "playtime-chip.png"), clip: { x: 0, y: 0, width: 1280, height: 500 } });
     const [np] = await Promise.all([ctx.waitForEvent("page"), chip.click()]);
     await np.waitForLoadState("domcontentloaded");

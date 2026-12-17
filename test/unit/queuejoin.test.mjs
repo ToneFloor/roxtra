@@ -4,12 +4,45 @@ const out = await esbuild.build({ entryPoints: ["src/shared/queuejoin.ts"], bund
 const m = await import("data:text/javascript;base64," + Buffer.from(out.outputFiles[0].text).toString("base64"));
 
 const T0 = 1_000_000;
-const pres = (o) => ({ ok: true, presence: o });
+const pres = (o, capacity = "open") => ({ ok: true, presence: o, capacity });
 const JOB = "a1b2c3d4-0000-4000-8000-1234567890ab";
 const joinable = { type: 2, placeId: 123, gameId: JOB, location: "Cool Game" };
 const run = (events, s = m.initial()) => { const effects = []; for (const e of events) { const [n, f] = m.reduce(s, e); s = n; if (f) effects.push(f); } return { s, effects }; };
 
 // ── presence parsing ──
+for (const capacity of ["full", "unknown", null]) {
+  const result = run([{ t: "start", now: T0 }, { t: "presence", now: T0 + 1, res: pres(joinable, capacity) }]);
+  assert.equal(result.effects.length, 0, "must verify capacity before launching: " + capacity);
+}
+const unknown = run([{ t: "start", now: T0 }, ...Array.from({ length: m.MAX_ERRORS }, (_, i) =>
+  ({ t: "presence", now: T0 + i, res: pres(joinable, "unknown") }))]);
+assert.equal(unknown.s.phase, "failed");
+assert.equal(unknown.effects.length, 0);
+assert.match(m.statusLine(unknown.s, "Bob"), /Join on their profile/);
+const server = { id: JOB, playing: 2, maxPlayers: 3, players: [{ id: 42 }] };
+assert.equal(m.capacityOf([server], JOB, 42), "open");
+assert.equal(m.capacityOf([{ ...server, playing: 3 }], JOB, 42), "full");
+for (const change of [
+  { id: "different" }, { id: undefined }, { players: [{ id: 9 }] }, { players: [] },
+  { playing: 0 }, { playing: -1 }, { playing: null }, { playing: 1.2 }, { playing: 2 ** 53 },
+  { maxPlayers: "3" }, { maxPlayers: 0 }, { maxPlayers: -1 }, { maxPlayers: 1.5 }, { maxPlayers: 2 ** 53 },
+]) {
+  assert.equal(m.capacityOf([{ ...server, ...change }], JOB, 42), "unknown");
+}
+// A server above its limit is full, even after enough polls to exhaust the error budget.
+{
+  const poll = (playing, i) => ({ t: "presence", now: T0 + i * 15_000,
+    res: pres(joinable, m.capacityOf([{ ...server, playing }], JOB, 42)) });
+  const waits = m.MAX_ERRORS + 1;
+  const waiting = run([{ t: "start", now: T0 }, ...Array.from({ length: waits }, (_, i) => poll(4, i))]);
+  assert.equal(waiting.effects.length, 0);
+  assert.equal(waiting.s.phase, "queued");
+  assert.equal(waiting.s.seen, "full");
+  assert.equal(waiting.s.errors, 0);
+  const opened = run([poll(2, waits), poll(2, waits + 1)], waiting.s);
+  assert.equal(opened.s.launchedAt, T0 + waits * 15_000);
+  assert.deepEqual(opened.effects.map((e) => e.kind), ["launch"]);
+}
 const raw = { userPresences: [{ userId: 9, userPresenceType: 0 }, { userId: 42, userPresenceType: 2, placeId: 123, rootPlaceId: 100, gameId: JOB, lastLocation: "Cool Game" }] };
 assert.deepEqual(m.parsePresence(raw, 42), joinable, "picks the right user's row");
 assert.equal(m.parsePresence(raw, 7), null);
@@ -95,7 +128,7 @@ assert.equal(m.nextDelayMs(m.initial(), 0), 15_000); assert.equal(m.nextDelayMs(
 // ── copy ──
 {
   const q = run([{ t: "start", now: T0 }]).s;
-  assert.match(m.statusLine(q, "Bob"), /You will join Bob as soon as they are in an experience you can join\./);
+  assert.match(m.statusLine(q, "Bob"), /Waiting for a seat on Bob's server\./);
   assert.match(m.statusLine(run([{ t: "presence", now: T0 + 1, res: pres({ type: 0, placeId: null, gameId: null, location: "" }) }], q).s, "Bob"), /Bob is offline/);
   assert.equal(m.statusLine(run([{ t: "cancel" }], q).s, "Bob"), "Left the queue");
   assert.equal(m.statusLine(run([{ t: "tick", now: T0 + m.GIVE_UP_MS }], q).s, "Bob"), "Left the queue after an hour without a joinable server.");

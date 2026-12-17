@@ -5,7 +5,7 @@
 // Page scripts cannot see this object (different world). Whichever bundle runs first creates it; a bundle from a
 // different build (VERSION mismatch, e.g. mid-reload) gets its own private copy instead of sharing a foreign shape.
 
-export const SHARED_VERSION = 2; // 2: + thumbCache, thumbQueue, settings
+export const SHARED_VERSION = 3; // 3: group DOM waiters by selector
 
 export type Shared = {
   v: number;
@@ -26,7 +26,7 @@ export type Shared = {
   // session.ts: promise-memoised facts about the viewer
   facts: Map<string, Promise<unknown>>;
   // dom.ts waitFor: one observer for all waiters
-  waits: { obs: MutationObserver | null; list: Set<{ sel: string; done: (el: Element | null) => void }> };
+  waits: { obs: MutationObserver | null; list: Map<string, Set<(el: Element | null) => void>> };
 };
 
 let local: Shared | undefined;
@@ -34,7 +34,7 @@ let local: Shared | undefined;
 const fresh = (): Shared => ({
   v: SHARED_VERSION, cache: new Map(), inflight: new Map(), csrf: { token: "", wait: null }, slots: { active: 0, waiters: [] },
   thumbCache: new Map(), thumbQueue: new Map(), settings: { read: null, subs: new Set(), others: new Set(), listening: false },
-  facts: new Map(), waits: { obs: null, list: new Set() },
+  facts: new Map(), waits: { obs: null, list: new Map() },
 });
 
 export function shared(): Shared {

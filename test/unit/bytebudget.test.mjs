@@ -1,40 +1,82 @@
-// Byte budget for injected scripts (PF1). Builds the chrome extension into a temp folder, then sums what each page's
-// manifest content scripts (and CSS) inject (scripts/page-bytes.mjs).
-// Breaks when: a new eager import lands in core / coreidle (always-on over 80 KB), or a page bundle grows past its
-// measured total + 5% (a heavy module imported statically instead of with import(), or a page group split back up).
-// Raise a page's number on purpose only, with the reason in the commit.
+// Guard the minified JS and CSS injected on each route. A missing bundle must not look like savings.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { pageBytes } from "../../scripts/page-bytes.mjs";
+import { PAGES, pageBytes } from "../../scripts/page-bytes.mjs";
 
-const ALWAYS_ON_MAX = 80 * 1024;
-// measured 2026-12-16 after PF1 (bytes, chrome, minified; core + theme.css + coreidle + the page's group bundle)
+// Include the two remaining manifest groups in this test's page sample.
+PAGES.buyhelpers = "https://www.roblox.com/game-pass/123";
+PAGES.banned = "https://www.roblox.com/banned-users/123";
+
+const catalogRoutes = new Map();
+for (const prefix of ["", "/fr", "/pt-br"]) {
+  const root = `${prefix}/catalog`;
+  for (const suffix of ["", "/", "?Category=1", "/?Category=1", "/?Keyword=/catalog/123"]) catalogRoutes.set(root + suffix, "catalog");
+  for (const suffix of [..."0123456789", "7?return=/catalog", "123/Name?Category=1"]) catalogRoutes.set(root + "/" + suffix, "item");
+}
+for (const route of catalogRoutes.keys()) PAGES[route] = "https://www.roblox.com" + route;
+
+// Chrome, 2026-12-17. Raw bytes including the three universal files. Allow 5% growth.
 const MEASURED = {
-  home: 144177, game: 212362, profile: 146425, item: 161908, bundle: 148299, catalog: 144970, trades: 128525, avatar: 169263,
-  friends: 153486, inventory: 94010, communities: 105898, account: 86412, discover: 132745, transactions: 97075, other: 55850,
+  home: ["page-home", 129718], game: ["page-game", 195925], profile: ["page-profile", 129347],
+  item: ["page-item", 147544], bundle: ["page-bundle", 133213], catalog: ["page-catalog", 130332],
+  avatar: ["page-avatar", 151997], account: ["page-account", 70695], discover: ["page-discover", 119498],
+  friends: ["friends", 137187], inventory: ["inventory", 76687], communities: ["groupextras", 89055],
+  trades: ["trades", 112001], transactions: ["transactions", 80361],
+  buyhelpers: ["buyhelpers", 69329], banned: ["banned", 63538],
 };
+function budget(label, bytes, measured) {
+  const max = Math.round(measured * 1.05);
+  assert.ok(bytes > 0 && bytes <= max, `${label} injects ${bytes} bytes (max ${max})`);
+}
+
+function checkBudget(dir) {
+  const { content_scripts } = JSON.parse(fs.readFileSync(path.join(dir, "manifest.json"), "utf8"));
+  const pages = pageBytes(dir);
+  for (const [route, expected] of catalogRoutes) assert.deepEqual(pages[route], pages[expected], route);
+  const start = "content/core.js", theme = "content/theme.css", idle = "content/coreidle.js";
+  const universal = [start, theme, idle];
+  assert.deepEqual(pages.other.files, universal);
+  const size = (file) => fs.statSync(path.join(dir, file)).size;
+  budget("document_start JS", size(start), 22104);
+  budget("document_start CSS", size(theme), 7373);
+  budget("document_idle JS on every page", size(idle), 13273);
+
+  const expected = [...universal];
+  for (const [route, [name, bytes]] of Object.entries(MEASURED)) {
+    const file = `content/${name}.js`;
+    expected.push(file);
+    assert.deepEqual(pages[route].files, [...universal, file], route);
+    assert.ok(size(file) > 0, file + " is empty");
+    budget(route, pages[route].bytes, bytes);
+  }
+
+  // Catch extra injections outside sampled URLs and moves to an earlier phase.
+  const injected = content_scripts.flatMap(cs => [...(cs.js ?? []), ...(cs.css ?? [])]);
+  assert.deepEqual(injected.sort(), expected.sort());
+  const itemGlobs = content_scripts.find(cs => cs.js[0] === "content/page-item.js").include_globs;
+  for (const cs of content_scripts) {
+    const [file] = cs.js;
+    assert.deepEqual(cs.js, [file]);
+    assert.equal(cs.run_at, file === start ? "document_start" : "document_idle", file);
+    if (file === start) assert.deepEqual(cs.css, [theme]);
+    if (file === start || file === idle) {
+      assert.deepEqual(cs.matches, ["https://www.roblox.com/*"]);
+      assert.equal(cs.include_globs, undefined, file);
+    }
+    // Only the Catalog list excludes numeric item URLs.
+    assert.equal(cs.exclude_matches, undefined, file);
+    assert.deepEqual(cs.exclude_globs, file === "content/page-catalog.js" ? itemGlobs : undefined, file);
+  }
+  console.log(`bytebudget: ${path.basename(dir)} ok, always-on ${pages.other.bytes} bytes, game ${pages.game.bytes}`);
+}
 
 const out = fs.mkdtempSync(path.join(os.tmpdir(), "rx-budget-"));
 try {
-  execFileSync(process.execPath, ["build.mjs", "chrome"], { env: { ...process.env, RX_OUT: out }, stdio: "pipe" });
-  const pages = pageBytes(path.join(out, "chrome"));
-  const kb = (n) => (n / 1024).toFixed(1) + " KB";
-
-  // always-on = what a page with no feature of its own gets
-  assert.deepEqual(pages.other.files, ["content/core.js", "content/theme.css", "content/coreidle.js"], "always-on files changed: " + pages.other.files.join(", "));
-  assert.ok(pages.other.bytes <= ALWAYS_ON_MAX, `always-on is ${kb(pages.other.bytes)} (max 80 KB): a new eager import into core or coreidle? Load it with import() instead`);
-
-  for (const [page, want] of Object.entries(MEASURED)) {
-    const got = pages[page]?.bytes;
-    assert.ok(Number.isFinite(got), page + " not measured");
-    assert.ok(got <= Math.round(want * 1.05), `${page} page injects ${kb(got)}, budget ${kb(want * 1.05)} (${pages[page].files.join(", ")})`);
-    // one group bundle per page: shared modules must not be bundled twice on the same page
-    assert.ok(pages[page].files.length <= 4, `${page} page injects ${pages[page].files.length} files`);
-  }
-  console.log("bytebudget: ok, always-on " + kb(pages.other.bytes) + ", game " + kb(pages.game.bytes));
+  execFileSync(process.execPath, ["build.mjs"], { env: { ...process.env, RX_OUT: out }, stdio: "pipe" });
+  for (const target of ["chrome", "firefox"]) checkBudget(path.join(out, target));
 } finally {
   fs.rmSync(out, { recursive: true, force: true });
 }

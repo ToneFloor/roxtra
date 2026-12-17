@@ -1,6 +1,6 @@
 // Creator dashboard network layer. GET only: nothing here changes the account or a community.
-// Everything goes through the shared cached client (api.ts rbx: tab-wide cache, in-flight dedupe, 4-request cap), with
-// a 5-minute TTL so reopening the dashboard or switching tabs within a few minutes costs no requests. No polling.
+// The shared client loads data on demand and caches it for 1 to 10 minutes by type.
+// Open panes do not refresh automatically.
 // Roblox hosts only. develop.roblox.com listings and the economy/transaction-records community endpoints need login (UNVERIFIED shapes, parsed tolerantly).
 import { ApiError, rbx } from "./api";
 import { chunk, mergeGames, needFavFallback, parseGroups, parseUniverseList, uniqIds, type Game, type GroupRef, type ListRow, type Period } from "./creator";
@@ -10,6 +10,7 @@ const TTL = 300_000;
 const LIST_PAGES = 4;      // 4 x 50 = 200 experiences per owner at most
 const FAV_FALLBACK_MAX = 30;
 const o = { ttl: TTL, retry429: false } as const;
+const restricted = { ...o, private: true };
 
 export type Owner = { type: "user" | "group"; id: number };
 
@@ -21,11 +22,14 @@ export async function orHidden<T>(p: Promise<T>): Promise<T | null> {
 
 async function pages(url: (cursor: string) => string): Promise<{ list: ListRow[]; capped: boolean }> {
   const list: ListRow[] = [];
+  const seen = new Set<string>();
   let cursor = "";
   for (let p = 0; p < LIST_PAGES; p++) {
-    const r = await rbx<{ data?: unknown[]; nextPageCursor?: string | null }>(url(cursor), o);
+    const r = await rbx<{ data?: unknown[]; nextPageCursor?: string | null }>(url(cursor), restricted);
     list.push(...parseUniverseList(r));
     if (!r.nextPageCursor) return { list, capped: false };
+    if (seen.has(r.nextPageCursor)) break;
+    seen.add(r.nextPageCursor);
     cursor = r.nextPageCursor;
   }
   return { list, capped: true };
@@ -64,18 +68,18 @@ export async function loadGames(list: ListRow[]): Promise<Game[]> {
 
 export const myGroups = (uid: number): Promise<GroupRef[]> =>
   rbx<unknown>(`https://groups.roblox.com/v1/users/${uid}/groups/roles?includeLocked=true`, o).then((r) => parseGroups(r, uid));
-export const membership = (gid: number) => orHidden(rbx<unknown>(`https://groups.roblox.com/v1/groups/${gid}/membership`, o));
+export const membership = (gid: number) => orHidden(rbx<unknown>(`https://groups.roblox.com/v1/groups/${gid}/membership`, restricted));
 
 // ── Community money (owner or a role with the spend / view-payouts permission; 401/403 -> null) ──
 export const groupFunds = (gid: number) =>
-  orHidden(rbx<{ robux?: number }>(`https://economy.roblox.com/v1/groups/${gid}/currency`, { ttl: 60_000, retry429: false }))
-    .then((r) => (r && typeof r.robux === "number" ? r.robux : r ? 0 : null));
+  orHidden(rbx<{ robux?: number }>(`https://economy.roblox.com/v1/groups/${gid}/currency`, { ...restricted, ttl: 60_000 }))
+    .then((r) => (typeof r?.robux === "number" && Number.isFinite(r.robux) ? r.robux : null));
 export const groupRevenue = (gid: number, p: Period) =>
-  orHidden(rbx<unknown>(`https://economy.roblox.com/v1/groups/${gid}/revenue/summary/${p}`, { ttl: 120_000, retry429: false }));
+  orHidden(rbx<unknown>(`https://economy.roblox.com/v1/groups/${gid}/revenue/summary/${p}`, { ...restricted, ttl: 120_000 }));
 export const groupTransactions = (gid: number, type = "Sale", limit = 25) =>
   orHidden(rbx<{ data?: import("./transactions").RawTx[]; nextPageCursor?: string | null }>(
-    `https://apis.roblox.com/transaction-records/v1/groups/${gid}/transactions?transactionType=${encodeURIComponent(type)}&limit=${limit}`, { ttl: 60_000, retry429: false }));
+    `https://apis.roblox.com/transaction-records/v1/groups/${gid}/transactions?transactionType=${encodeURIComponent(type)}&limit=${limit}`, { ...restricted, ttl: 60_000 }));
 
-/** Roblox's live DevEx rate (US dollars per Robux), or null (logged out, or the shape changed). One request per tab. */
+/** Roblox's live DevEx rate (US dollars per Robux), or null (logged out, or the shape changed). Cached by the shared API. */
 export const devexRate = () =>
-  rbx<unknown>("https://economy.roblox.com/v1/developer-exchange/info", { ttl: 600_000, retry429: false }).then(parseDevexInfo).catch(() => null);
+  rbx<unknown>("https://economy.roblox.com/v1/developer-exchange/info", { ...restricted, ttl: 600_000 }).then(parseDevexInfo).catch(() => null);

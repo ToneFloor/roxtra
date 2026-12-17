@@ -24,7 +24,9 @@ export const PAGES = {
 
 // match patterns and include_globs both read as globs over the whole URL here ("*" any run, "?" one character in globs)
 const glob = (g, q) => new RegExp("^" + g.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, q ? "." : "\\?") + "$");
-const runs = (cs, url) => cs.matches.some((m) => glob(m, false).test(url)) && (!cs.include_globs || cs.include_globs.some((g) => glob(g, true).test(url)));
+const runs = (cs, url) => cs.matches.some((m) => glob(m, false).test(url))
+  && (!cs.include_globs || cs.include_globs.some((g) => glob(g, true).test(url)))
+  && !cs.exclude_globs?.some((g) => glob(g, true).test(url));
 
 // always-on = what an unmatched page gets; page totals include it
 export function pageBytes(dir) {

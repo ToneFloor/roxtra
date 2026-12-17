@@ -32,6 +32,8 @@ a.watchSettings((s) => seenA.push(s["theme.amoled"])); b.watchSettings((s) => se
 assert.equal(listeners.length, 1, "one listener for the tab");
 
 // Fails if a change in storage leaves loadSettings() answering with the old values.
+const stop = b.watchSettings(() => seenB.push("detached panel"));
+stop();
 listeners[0]({ [KEY]: { newValue: { "theme.amoled": false } } }, "local");
 assert.deepEqual([seenA, seenB], [[false], [false]], "every watcher hears it, one throwing watcher does not stop the rest");
 gets = 0; assert.equal((await a.loadSettings())["theme.amoled"], false); assert.equal(gets, 0, "kept copy updated without another read");

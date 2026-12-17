@@ -23,15 +23,30 @@ function release() {
 }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-type Opts = { method?: "GET" | "POST" | "PATCH" | "DELETE"; body?: unknown; /** false = never kept in the sessionStorage mirror (state the user changes and expects to see on the next page) */ mirror?: boolean; ttl?: number; /** false = fail fast on 429 (for tight rate limits) */ retry429?: boolean; /** true = never answer from the cache and never store the answer (a check that must see the live state) */ fresh?: boolean; /** extra request headers (part of the cache key) */ headers?: Record<string, string> };
+type Opts = {
+  method?: "GET" | "POST" | "PATCH" | "DELETE";
+  body?: unknown;
+  headers?: Record<string, string>;
+  ttl?: number;
+  mirror?: boolean; // false for data the user expects to change on the next page
+  retry429?: boolean;
+  fresh?: boolean; // bypass storage, memory and in-flight results
+  private?: boolean; // share only within the current viewer's page, never in site storage
+  expectedViewer?: number; // caller verified this account before writing; verify again on retries
+};
 
 export class ApiError extends Error {
   constructor(public status: number, msg: string, public retryAfter = 0, public body?: unknown) { super(msg); }
 }
 
-async function doFetch(url: string, o: Opts): Promise<unknown> {
+async function doFetch(url: string, o: Opts, body: string | undefined): Promise<unknown> {
   const unsafe = !!o.method && o.method !== "GET";
+  const headers: Record<string, string> = { ...o.headers };
+  if (body !== undefined) headers["content-type"] = "application/json";
   for (let attempt = 0; attempt < 4; attempt++) {
+    // Recheck outside the request pool: the identity probe needs its own slot.
+    if (attempt && o.expectedViewer !== undefined && await getAuthedUserId(true) !== o.expectedViewer)
+      throw new ApiError(401, "Account changed");
     if (unsafe && !S.csrf.token) { const v = metaUid(); if (v) S.csrf.token = csrfLoad(v); } // the token the last page of this tab learned
     // No token yet and another POST (any bundle) is already doing the 403 handshake: wait for its token instead of
     // paying a second handshake. The first tokenless POST of the tab becomes that handshake.
@@ -41,12 +56,14 @@ async function doFetch(url: string, o: Opts): Promise<unknown> {
     await acquire();
     let res: Response;
     try {
-      const headers: Record<string, string> = { ...o.headers };
-      if (o.body !== undefined) headers["content-type"] = "application/json";
+      if (o.expectedViewer !== undefined) {
+        const id = metaUid();
+        if (!Number.isSafeInteger(o.expectedViewer) || o.expectedViewer <= 0 || (id && id !== o.expectedViewer))
+          throw new ApiError(401, "Account changed");
+      }
       if (unsafe && S.csrf.token) headers["x-csrf-token"] = S.csrf.token;
       res = await fetch(url, {
-        method: o.method ?? "GET", credentials: "include", headers,
-        body: o.body !== undefined ? JSON.stringify(o.body) : undefined,
+        method: o.method ?? "GET", credentials: "include", headers, body,
         signal: AbortSignal.timeout(15_000), // a hung request must not hold one of the 4 slots forever
       });
     } finally {
@@ -65,7 +82,7 @@ async function doFetch(url: string, o: Opts): Promise<unknown> {
     }
     if (res.status === 429) {
       const ra = Number(res.headers.get("retry-after") || res.headers.get("x-ratelimit-reset"));
-      if (o.retry429 === false) throw new ApiError(429, `rate limited: ${url}`, ra > 0 ? ra : 30);
+      if (o.retry429 === false || attempt === 3) throw new ApiError(429, `rate limited: ${url}`, ra > 0 ? ra : 30);
       await sleep((ra > 0 ? ra * 1000 : 1500 * 2 ** attempt) + Math.random() * 300);
       continue;
     }
@@ -79,7 +96,10 @@ async function doFetch(url: string, o: Opts): Promise<unknown> {
 
 const CACHE_MAX = 500;
 export function rbx<T>(url: string, o: Opts = {}): Promise<T> {
-  const key = (o.method ?? "GET") + " " + url + (o.body ? JSON.stringify(o.body) : "") + (o.headers ? JSON.stringify(o.headers) : "");
+  const body = o.body === undefined ? undefined : JSON.stringify(o.body);
+  const owner = o.private ? metaUid() : null;
+  if (o.expectedViewer !== undefined || (o.private && !owner)) o = { ...o, fresh: true };
+  const key = (owner ? owner + ":" : "") + (o.method ?? "GET") + " " + url + (body ?? "") + (o.headers ? JSON.stringify(o.headers) : "");
   const hit = o.fresh ? undefined : cache.get(key);
   if (hit && hit.exp > Date.now()) return Promise.resolve(hit.val as T);
   if (hit) cache.delete(key); // expired
@@ -87,17 +107,21 @@ export function rbx<T>(url: string, o: Opts = {}): Promise<T> {
   if (pending) return pending as Promise<T>;
   const ttl = o.ttl ?? 120_000;
   // Long-lived GETs also survive a page load (sessionStorage, keyed by the signed-in viewer: see rcache.ts)
-  const viewer = !o.fresh && o.mirror !== false && !o.method && !o.body && ttl >= MIN_TTL ? metaUid() : null;
+  // friendsWhoPlayed varies by universe. Never put arbitrary request headers in page storage.
+  const mirrorKey = o.headers ? key : url;
+  const viewer = !o.private && !o.fresh && o.mirror !== false && !o.method && body === undefined && ttl >= MIN_TTL &&
+    (!o.headers || Object.keys(o.headers).every(h => h === "Roblox-Universe-Id")) ? metaUid() : null;
   if (viewer) {
-    const old = persistGet(viewer, url);
+    const old = persistGet(viewer, mirrorKey);
     if (old) { cache.set(key, old); return Promise.resolve(old.val as T); }
   }
-  const p = doFetch(url, o)
+  const p = doFetch(url, o, body)
     .then((v) => {
+      if (o.private && metaUid() !== owner) throw new ApiError(401, "Account changed");
       if (!o.fresh && ttl > 0) { // ttl 0 = never reused, so never stored
         const exp = Date.now() + ttl;
         cache.set(key, { exp, val: v });
-        if (viewer) persistSet(viewer, url, exp, v);
+        if (viewer) persistSet(viewer, mirrorKey, exp, v);
         if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value!); // oldest first (Map keeps insertion order)
       }
       return v as T;
@@ -168,39 +192,41 @@ async function flushThumbs(kind: ThumbKind, size: string, q: ThumbBatch) {
       const url = `https://thumbnails.roblox.com/v1/${kind}?${PARAM[kind]}=${ids}&size=${size}&format=Webp`;
       const r = await rbx<{ data: { targetId: number; state: string; imageUrl: string | null }[] }>(url, { ttl: 0 })
         .catch(() => ({ data: [] }));
-      const byId = new Map(r.data.map((d) => [d.targetId, d]));
+      const byId = new Map<number, (typeof r.data)[number]>();
+      if (Array.isArray(r?.data)) for (const d of r.data) if (d) byId.set(d.targetId, d);
       const again: typeof todo = [];
       for (const entry of todo) {
         const d = byId.get(entry[0]);
-        if (d?.state === "Completed" && d.imageUrl) entry[1](d.imageUrl);
+        if (d?.state === "Completed" && typeof d.imageUrl === "string" && d.imageUrl) entry[1](d.imageUrl);
         else if (d?.state === "Pending" && attempt < 3) again.push(entry); // still rendering
         else entry[1](null);
       }
       todo = again;
       if (todo.length) await sleep(900);
     }
-    for (const [, resolve] of todo) resolve(null);
   }
 }
 
 export function thumb(kind: ThumbKind, id: number, size = "150x150"): Promise<string | null> {
   const key = `${kind}:${id}:${size}`;
-  let p = thumbCache.get(key);
-  if (!p) {
-    p = new Promise<string | null>((resolve) => {
-      const qKey = `${kind}:${size}`;
-      let q = thumbQueue.get(qKey);
-      if (!q) {
-        const fresh: ThumbBatch = q = new Map();
-        thumbQueue.set(qKey, fresh);
-        setTimeout(() => { thumbQueue.delete(qKey); void flushThumbs(kind, size, fresh); }, 30);
-      }
-      q.set(id, resolve);
-    });
-    thumbCache.set(key, p);
-    if (thumbCache.size > THUMB_MAX) thumbCache.delete(thumbCache.keys().next().value!); // oldest first
-    void p.then((u) => { if (u === null) thumbCache.delete(key); }); // failed: the next caller may try again
+  // Only completed images can be evicted. Replacing a queued resolver strands the first caller.
+  const hit = thumbCache.get(key) ?? inflight.get(key);
+  if (hit) return hit as Promise<string | null>;
+  const qKey = `${kind}:${size}`;
+  let q = thumbQueue.get(qKey);
+  if (!q) {
+    const batch: ThumbBatch = q = new Map();
+    thumbQueue.set(qKey, batch);
+    setTimeout(() => { thumbQueue.delete(qKey); void flushThumbs(kind, size, batch); }, 30);
   }
+  const p = new Promise<string | null>((resolve) => q.set(id, resolve));
+  inflight.set(key, p);
+  void p.then((url) => {
+    inflight.delete(key);
+    if (!url) return;
+    thumbCache.set(key, p);
+    if (thumbCache.size > THUMB_MAX) thumbCache.delete(thumbCache.keys().next().value!);
+  });
   return p;
 }
 
@@ -218,11 +244,11 @@ export const getJoinableServers = (placeId: number, order: "Asc" | "Desc", curso
     { ttl: 60_000, retry429: false });
 /** Logged in only (401 otherwise). Rows have `players` with the friends' names; a different route from Public, so it has its own limit. */
 export const getFriendServers = (placeId: number) =>
-  rbx<{ data: unknown[] }>(`https://games.roblox.com/v1/games/${placeId}/servers/Friend?limit=100`, { ttl: 60_000, retry429: false });
+  rbx<{ data: unknown[] }>(`https://games.roblox.com/v1/games/${placeId}/servers/Friend?limit=100`, { private: true, ttl: 60_000, retry429: false });
 /** Logged in only. Private servers the user can see on this game (own and shared). */
 export const getGamePrivateServers = (placeId: number, cursor = "") =>
   rbx<{ data: unknown[]; nextPageCursor?: string | null }>(
-    `https://games.roblox.com/v1/games/${placeId}/private-servers?limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, { ttl: 60_000, retry429: false });
+    `https://games.roblox.com/v1/games/${placeId}/private-servers?limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, { private: true, ttl: 60_000, retry429: false });
 
 export const getResaleData =(assetId: number) =>
   rbx<import("./market").ResaleData>(`https://economy.roblox.com/v1/assets/${assetId}/resale-data`, { ttl: 600_000 });
@@ -231,28 +257,28 @@ export const getResaleData =(assetId: number) =>
 /** Inbound friend requests, newest first, one page (<=100). Read-only. */
 export const getFriendRequests = (cursor = "") =>
   rbx<{ data: import("./friends").RawRequest[]; nextPageCursor: string | null }>(
-    `https://friends.roblox.com/v1/my/friends/requests?limit=100&sortOrder=Desc${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, { ttl: 60_000 });
+    `https://friends.roblox.com/v1/my/friends/requests?limit=100&sortOrder=Desc${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, { private: true, ttl: 60_000 });
 /** The full friends list of a user (not paged by Roblox). */
 export const getFriends = (uid: number) =>
   rbx<{ data: { id: number; name: string; displayName?: string }[] }>(`https://friends.roblox.com/v1/users/${uid}/friends`, { ttl: 60_000 });
 /** STATE-CHANGING. Only call from the confirmed bulk-unfriend flow (see content/friends.ts). Fails fast on 429 so the caller can back off. */
-export const unfriend = (uid: number) =>
-  rbx<unknown>(`https://friends.roblox.com/v1/users/${uid}/unfriend`, { method: "POST", body: {}, ttl: 0, retry429: false });
+export const unfriend = (uid: number, expectedViewer?: number) =>
+  rbx<unknown>(`https://friends.roblox.com/v1/users/${uid}/unfriend`, { expectedViewer, method: "POST", body: {}, ttl: 0, retry429: false });
 
 /** Live relationship between you and `uid` (ttl 0: never a cached answer). Read by cancelIfPending (shared/friendactions.ts) right before a cancel. */
 export const getFriendStatus = (me: number, uid: number) =>
-  rbx<unknown>(`https://friends.roblox.com/v1/users/${me}/friends/statuses?userIds=${uid}`, { ttl: 0, retry429: false });
+  rbx<unknown>(`https://friends.roblox.com/v1/users/${me}/friends/statuses?userIds=${uid}`, { private: true, ttl: 0, retry429: false });
 /** STATE-CHANGING. Withdraws a friend request YOU sent. UNVERIFIED (Guess): the same unfriend call removes a pending outgoing request.
  *  On an accepted request it would REMOVE A FRIEND, so call it only through cancelIfPending (content/friendactions.ts does). */
-export const cancelFriendRequest = (uid: number) => unfriend(uid);
+export const cancelFriendRequest = unfriend;
 
 // ── Blocked users (settings > privacy). Endpoints from RoGold main-1.js:203081-203098 and chunk-257.js:148-168 ──
 /** Response shape is read tolerantly (see shared/unblock.ts parseBlockedPage). ttl 0: always the live list. */
 export const getBlockedUsersPage = (count = 50, cursor = "") =>
-  rbx<unknown>(`https://apis.roblox.com/user-blocking-api/v1/users/get-blocked-users?count=${count}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, { ttl: 0, retry429: false });
+  rbx<unknown>(`https://apis.roblox.com/user-blocking-api/v1/users/get-blocked-users?count=${count}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, { private: true, ttl: 0, retry429: false });
 /** STATE-CHANGING. Only call from the confirmed bulk-unblock flow (see content/unblock.ts). Fails fast on 429 so the caller can back off. */
-export const unblockUser = (uid: number) =>
-  rbx<unknown>(`https://apis.roblox.com/user-blocking-api/v1/users/${uid}/unblock-user`, { method: "POST", ttl: 0, retry429: false });
+export const unblockUser = (uid: number, expectedViewer?: number) =>
+  rbx<unknown>(`https://apis.roblox.com/user-blocking-api/v1/users/${uid}/unblock-user`, { expectedViewer, method: "POST", ttl: 0, retry429: false });
 /** Display names for ids (<= 200 per call). Read-only POST (lookup). */
 export const getUsersByIds = (ids: number[]) =>
   rbx<{ data?: { id: number; name: string; displayName?: string }[] }>("https://users.roblox.com/v1/users",
@@ -260,41 +286,41 @@ export const getUsersByIds = (ids: number[]) =>
 
 // ── Trades (read-only; needs the user's logged-in session) ───────────────────
 export type TradeRow = { id: number; user: { id: number; name: string; displayName?: string }; created: string; expiration?: string; status: string };
-export const getAuthedUserId = () =>
-  rbx<{ id: number }>("https://users.roblox.com/v1/users/authenticated", { ttl: 600_000 }).then((u) => u.id);
+export const getAuthedUserId = (fresh = false) =>
+  rbx<{ id: number }>("https://users.roblox.com/v1/users/authenticated", { ttl: 0, fresh, retry429: !fresh }).then((u) => u.id);
 export const getTrades = (type: "Inbound" | "Outbound" | "Completed" | "Inactive", cursor = "") =>
   rbx<{ data: TradeRow[]; nextPageCursor: string | null }>(
-    `https://trades.roblox.com/v1/trades/${type}?limit=25&sortOrder=Desc${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, { ttl: 60_000 });
+    `https://trades.roblox.com/v1/trades/${type}?limit=25&sortOrder=Desc${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, { private: true, ttl: 60_000 });
 export const getTrade = (id: number) =>
-  rbx<import("./trade").TradeDetail>(`https://trades.roblox.com/v1/trades/${id}`, { ttl: 300_000, mirror: false });
+  rbx<import("./trade").TradeDetail>(`https://trades.roblox.com/v1/trades/${id}`, { private: true, ttl: 300_000 });
 /** STATE-CHANGING. Only call from an explicit, confirmed user click (see content/trades.ts). */
-export const declineTrade = (id: number) =>
-  rbx<unknown>(`https://trades.roblox.com/v1/trades/${id}/decline`, { method: "POST", body: {}, ttl: 0, retry429: false });
+export const declineTrade = (id: number, expectedViewer?: number) =>
+  rbx<unknown>(`https://trades.roblox.com/v1/trades/${id}/decline`, { expectedViewer, method: "POST", body: {}, ttl: 0, retry429: false });
 // User blocking (endpoints as RoGold's Block From Trades uses them: chunk-265.js:6635-6700, schemas main-1.js:203063-203098).
 /** Read-only check (POST because Roblox takes a body): is any of `ids` blocked by `requester`? */
 export const checkBlocked = (requester: number, ids: number[]) =>
   rbx<{ users: { userId: number; isBlocked: boolean; isBlockingViewer: boolean }[] }>(
-    "https://apis.roblox.com/user-blocking-api/v1/users/batch-check-reciprocal-block", { method: "POST", body: { userIds: ids, requesterUserId: requester }, ttl: 0, retry429: false });
+    "https://apis.roblox.com/user-blocking-api/v1/users/batch-check-reciprocal-block", { method: "POST", body: { userIds: ids, requesterUserId: requester }, private: true, ttl: 0, retry429: false });
 /** STATE-CHANGING. Only call from the confirmed Block button in content/trades.ts. */
-export const blockUser = (uid: number) =>
-  rbx<unknown>(`https://apis.roblox.com/user-blocking-api/v1/users/${uid}/block-user`, { method: "POST", body: {}, ttl: 0, retry429: false });
+export const blockUser = (uid: number, expectedViewer?: number) =>
+  rbx<unknown>(`https://apis.roblox.com/user-blocking-api/v1/users/${uid}/block-user`, { expectedViewer, method: "POST", body: {}, ttl: 0, retry429: false });
 
 // ── Transactions (read-only GETs; needs the user's logged-in session). See docs/port/specs/transactions.md ──
 export type TxTimeFrame = "Day" | "Week" | "Month" | "Year";
 export const getTransactions = (uid: number, type = "Purchase", cursor = "", limit = 100) =>
   rbx<{ data: import("./transactions").RawTx[]; nextPageCursor?: string | null }>(
     `https://apis.roblox.com/transaction-records/v1/users/${uid}/transactions?transactionType=${encodeURIComponent(type)}&limit=${limit}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
-    { ttl: 60_000, retry429: false });
+    { private: true, ttl: 60_000, retry429: false });
 export const getTransactionTotals = (uid: number, timeFrame: TxTimeFrame = "Month", type = "summary") =>
   rbx<Record<string, number | null>>(
     `https://apis.roblox.com/transaction-records/v1/users/${uid}/transaction-totals?timeFrame=${timeFrame}&transactionType=${encodeURIComponent(type)}`,
-    { ttl: 120_000, retry429: false });
+    { private: true, ttl: 120_000, retry429: false });
 /** Which transaction types the user has any of: `{ HasSale: true, ... }` (RoGold main-1.js:104922). */
 export const getTransactionTypes = (uid: number) =>
-  rbx<Record<string, boolean>>(`https://apis.roblox.com/transaction-records/v1/users/${uid}/transaction-types`, { ttl: 300_000, retry429: false });
+  rbx<Record<string, boolean>>(`https://apis.roblox.com/transaction-records/v1/users/${uid}/transaction-types`, { private: true, ttl: 300_000, retry429: false });
 export type PrivateServerSub = { privateServerId: number; placeId: number; name: string; universeName?: string; ownerId?: number; priceInRobux?: number | null; expirationDate?: string; willRenew?: boolean; active?: boolean };
 /** tab meaning (0 vs 1) is UNVERIFIED, so the Spending panel asks for both. */
 export const getMyPrivateServers = (tab: 0 | 1, cursor = "") =>
   rbx<{ data: PrivateServerSub[]; nextPageCursor?: string | null }>(
     `https://games.roblox.com/v1/private-servers/my-private-servers?privateServersTab=${tab}&itemsPerPage=25${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
-    { ttl: 120_000, retry429: false });
+    { private: true, ttl: 120_000, retry429: false });

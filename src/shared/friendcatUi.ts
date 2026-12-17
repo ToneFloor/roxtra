@@ -10,11 +10,11 @@
 //    time one of them is used, for the cards on the page.
 import { closeAnimated, h, injectStyle, waitFor } from "./dom";
 import { icon } from "./icons";
-import { getFriends, rbx, unfriend } from "./api";
+import { ApiError, getFriends, rbx, unfriend } from "./api";
 import { confirmDialog } from "./confirm";
 import { EMPTY_TRACKING, dismissGone, forgetFriends, normalizeFriends, resolveSelection, runBulkUnfriend, updateTracking, type Tracking } from "./friends";
 import { K_LASTSEEN, cleanLastSeen as cleanSeen, lastSeenText, type LastSeen } from "./notify";
-import { viewerId } from "./session";
+import { freshViewerId, viewerId } from "./session";
 import { readMineMany, writeMine } from "./userData";
 import { G_FRIENDS } from "./userStores";
 import { scopedKey } from "./userScope";
@@ -54,7 +54,7 @@ li:hover .rx-fc-btn,li:focus-within .rx-fc-btn,.rx-fc-btn[aria-expanded="true"]{
 .rx-fc-mark.rx-fc-heart{color:var(--rx-neg)}
 .rx-fc-title{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:inherit;font-size:12px;font-weight:400;line-height:16px;color:var(--rx-text-muted)}
 .rx-fc-seen{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;line-height:16px;color:var(--rx-text-muted)}
-.rx-fc-sel{position:absolute;left:6px;bottom:6px;z-index:3;width:22px;height:22px;margin:0;accent-color:var(--rx-neg);cursor:pointer}
+.rx-fc-sel{position:absolute;left:6px;bottom:6px;z-index:3;width:24px;height:24px;margin:0;accent-color:var(--rx-neg);cursor:pointer}
 ul.rx-fc-selmode li.avatar-card{cursor:pointer}
 .rx-fc-tags{display:flex;flex-wrap:wrap;gap:4px;max-width:100%;margin-top:6px}
 .rx-fc-tags .rx-utag{margin:0;font-size:12px;padding:0 8px;max-width:100%;overflow:hidden;text-overflow:ellipsis}
@@ -190,7 +190,7 @@ export async function startCategorize(s: Settings): Promise<void> {
   /** Trusted friends: one call, the first time the Trusted filter is used. False when it could not be read (nothing is filtered then). */
   async function ensureTrusted(): Promise<boolean> {
     if (st.trusted) return true;
-    try { st.trusted = parseTrusted(await rbx<unknown>(TRUSTED_URL(st.viewer), { ttl: 60_000, retry429: false })); } catch { st.trusted = null; }
+    try { st.trusted = parseTrusted(await rbx<unknown>(TRUSTED_URL(st.viewer), { private: true, ttl: 60_000, retry429: false })); } catch { st.trusted = null; }
     return !!st.trusted;
   }
 
@@ -200,7 +200,7 @@ export async function startCategorize(s: Settings): Promise<void> {
   const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; apply(); }); };
   const mine_ = (n: Node) => n.nodeType === 1 && [...(n as Element).classList].some((c) => c.startsWith("rx-"));
   const ours = (r: MutationRecord) => (r.target instanceof Element && !!r.target.closest(".rx-fc-tags,.rx-fc-marks,.rx-fc-title,.rx-fc-seen,.rx-fc-sel,.rx-fc-btn,.rx-rv-meta"))
-    || [...r.addedNodes, ...r.removedNodes].every(mine_);
+    || (r.type === "childList" && [...r.addedNodes, ...r.removedNodes].every(mine_));
 
   async function route() {
     if (!onFriendsTab()) { detach(); return; }
@@ -218,8 +218,13 @@ export async function startCategorize(s: Settings): Promise<void> {
     if (flexed) ul.classList.add("rx-fc-grid");
     const bar = buildBar();
     ul.before(bar);
-    const mo = new MutationObserver((recs) => { if (!recs.every(ours)) schedule(); });
-    mo.observe(ul, { childList: true, subtree: true });
+    // Roblox can mount or remove its filter header without touching the grid.
+    const mo = new MutationObserver((recs) => {
+      if (recs.some((r) => ul.contains(r.target) ? !ours(r) : !bar.contains(r.target))) schedule();
+    });
+    mo.observe(ul.closest(".friends-content") ?? ul, {
+      childList: true, subtree: true, characterData: true, attributeFilter: ["aria-pressed", "hidden", "disabled", "id", "href"],
+    });
     // while "Select friends" is on, a click on a card ticks it instead of opening the profile
     const onPick = (e: MouseEvent) => {
       const tg = e.target as Element | null;
@@ -259,6 +264,14 @@ export async function startCategorize(s: Settings): Promise<void> {
   function apply() {
     if (!cur) return;
     if (!cur.ul.isConnected) { void route(); return; }
+    const content = cur.ul.closest(".friends-content");
+    const nativeTrusted = [...content?.querySelectorAll<HTMLButtonElement>(".container-header > .chip-filters-container > button[aria-pressed]:enabled") ?? []]
+      .find((b) => b.textContent?.trim() === "Trusted" && b.checkVisibility({ visibilityProperty: true }));
+    if (nativeTrusted) {
+      if (document.activeElement === barChips.querySelector('[data-key="trusted"]')) nativeTrusted.focus();
+      note = "";
+      if (st.key === "trusted") { st.key = "all"; saveView(); }
+    }
     const lis = [...cur.ul.querySelectorAll<HTMLElement>(":scope > li.avatar-card")];
     const cards: Card[] = [];
     const byId = new Map<number, HTMLElement>();
@@ -266,9 +279,10 @@ export async function startCategorize(s: Settings): Promise<void> {
       const id = cardId(li);
       if (!id || byId.has(id)) return;
       byId.set(id, li);
-      cardNames.set(id, nameOf(li));
-      cards.push({ id, name: nameOf(li), idx, banned: isBannedCard(li) });
-      decorate(li, id);
+      const name = nameOf(li);
+      cardNames.set(id, name);
+      cards.push({ id, name, idx, banned: isBannedCard(li) });
+      decorate(li, id, name);
     });
     st.key = validKey(st.key, st.cats);
     if (st.key === "trusted" && !st.trusted) st.key = "all"; // a Trusted view restored from this tab's memory waits for its one call
@@ -280,15 +294,15 @@ export async function startCategorize(s: Settings): Promise<void> {
       const hide = p.hidden.has(id) || bulk.removed.has(id);
       if (li.classList.contains("rx-fc-hide") !== hide) li.classList.toggle("rx-fc-hide", hide);
     }
-    updateBar(cards, cards.filter((c) => !p.hidden.has(c.id) && !bulk.removed.has(c.id)).length);
+    updateBar(cards, cards.filter((c) => !p.hidden.has(c.id) && !bulk.removed.has(c.id)).length, !!nativeTrusted);
     updateBulk();
   }
 
   // ── one card ──
-  function decorate(li: HTMLElement, id: number) {
+  function decorate(li: HTMLElement, id: number, name: string) {
     const av = li.querySelector<HTMLElement>(".avatar-card-fullbody, .avatar") ?? li.querySelector<HTMLElement>(".avatar-card-container") ?? li;
     if (!av.classList.contains("rx-fc-av")) av.classList.add("rx-fc-av");
-    const name = nameOf(li);
+    if (pop && pop.id !== id && li.contains(pop.anchor)) closePop(false);
     let btn = av.querySelector<HTMLButtonElement>(":scope > .rx-fc-btn");
     if (!btn) {
       btn = h("button", { type: "button", class: "rx-fc-btn", "aria-haspopup": "dialog", "aria-expanded": "false", "data-id": id }, icon("tag", 16));
@@ -468,7 +482,10 @@ export async function startCategorize(s: Settings): Promise<void> {
     if (!ok) return;
     bulk.busy++;
     bulk.msg = `Unfriending 0/${who.length}…`; updateBulk();
-    const res = await runBulkUnfriend(who.map((f) => f.id), (id) => unfriend(id), {
+    const res = await runBulkUnfriend(who.map((f) => f.id), async (id) => {
+      if (await freshViewerId() !== st.viewer || !cur) throw new ApiError(401, "Account or page changed");
+      return unfriend(id, st.viewer);
+    }, {
       onProgress: (d, n) => { bulk.msg = `Unfriending ${d}/${n}…`; updateBulk(); },
       stopped: () => !cur,   // leaving the Friends tab stops the run
     });
@@ -504,14 +521,14 @@ export async function startCategorize(s: Settings): Promise<void> {
     apply();
   }
 
-  function updateBar(cards: Card[], shown: number) {
+  function updateBar(cards: Card[], shown: number, nativeTrusted: boolean) {
     const n = countAll(cards, data());
     const items: { key: FilterKey; label: string; ic?: "star" | "heart"; dot?: string; show: boolean }[] = [
       { key: "all", label: "All", show: true },
       { key: "pinned", label: "Pinned", ic: "star", show: true },
       { key: "best", label: "Best friends", ic: "heart", show: true },
       ...st.cats.defs.map((d) => ({ key: `cat:${d.id}` as FilterKey, label: d.name, dot: d.color, show: true })),
-      { key: "trusted", label: "Trusted", show: true },
+      { key: "trusted", label: "Trusted", show: !nativeTrusted },
       { key: "online", label: "Online", show: true },
       { key: "ingame", label: "In game", show: true },
       { key: "banned", label: "Banned", show: !!n.banned || st.key === "banned" },

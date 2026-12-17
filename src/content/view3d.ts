@@ -35,7 +35,13 @@ const CSS = `
 .rx-v3d canvas:focus-visible{box-shadow:inset 0 0 0 2px var(--rx-emph)}
 .rx-v3d .rx-3d-bar{position:absolute;left:10px;right:10px;bottom:10px;display:flex;gap:8px;align-items:center;pointer-events:none}
 .rx-v3d .rx-3d-bar>*{pointer-events:auto}
-.rx-v3d .rx-3d-hint{font:12px var(--rx-font);opacity:.65;flex:1}
+.rx-v3d .rx-3d-hint{font:12px var(--rx-font);color:var(--rx-text-muted);flex:1}
+.rx-v3d:is(.rx-stage,.rx-i3d-stage){container-type:inline-size}
+@container (width < 440px){
+ .rx-v3d:is(.rx-stage,.rx-i3d-stage) canvas{height:calc(100% - 42px)}
+ .rx-v3d .rx-3d-bar{justify-content:center}
+ .rx-v3d .rx-3d-hint{display:none}
+}
 .rx-v3d .rx-3d-msg{position:absolute;inset:0;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;opacity:.8;text-align:center;padding:12px;font:13px var(--rx-font)}
 .rx-v3d .rx-v3d-btn{cursor:pointer;border:1px solid var(--rx-line-strong);background:var(--rx-surface-2);color:inherit;border-radius:var(--rx-r3);padding:4px 11px;font:600 12px var(--rx-font)}
 .rx-v3d .rx-v3d-btn:hover:not(:disabled){border-color:var(--rx-emph)}

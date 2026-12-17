@@ -2,7 +2,7 @@
 // Lazy: nothing is requested until the user opens the panel (100 rows). More rows only on "Load more"
 // (hard cap MAX_PAGES), totals and private servers only when their section is opened.
 // Self-contained floating panel: it does not depend on Roblox's own (unknown, changing) page DOM.
-import { loadSettings, type Settings } from "../shared/settingsCore";
+import { loadSettings } from "../shared/settingsCore";
 import { h, injectStyle, closeAnimated } from "../shared/dom";
 import { icon } from "../shared/icons";
 import { pendingSection } from "./unpendingUi";
@@ -23,7 +23,7 @@ const CHART_MAX = 60;      // bars drawn
 const CSS = `
 #rx-spend{position:fixed;right:16px;bottom:16px;z-index:9999;font:13px var(--rx-font);color:var(--rx-text)}
 #rx-spend .rx-pill{cursor:pointer;font-weight:700;padding:9px 16px;border-radius:99px;border:0;background:var(--rx-primary);color:var(--rx-on-primary);box-shadow:var(--rx-shadow-2)}
-#rx-spend .rx-panel{width:min(760px,calc(100vw - 32px));max-height:86vh;overflow:auto;border-radius:var(--rx-r3);background:var(--rx-surface-1);box-shadow:var(--rx-shadow-2);padding:12px;border:1px solid var(--rx-line);transform-origin:100% 100%;animation:rx-pop-in var(--rx-dur-2) var(--rx-ease) both}
+#rx-spend .rx-panel{box-sizing:border-box;width:min(760px,calc(100vw - 32px));max-height:86vh;overflow:auto;border-radius:var(--rx-r3);background:var(--rx-surface-1);box-shadow:var(--rx-shadow-2);padding:12px;border:1px solid var(--rx-line);transform-origin:100% 100%;animation:rx-pop-in var(--rx-dur-2) var(--rx-ease) both}
 #rx-spend h3{margin:0 0 8px;font-size:16px;display:flex;align-items:center;gap:8px;color:var(--rx-text-strong)}
 #rx-spend h4{margin:12px 0 4px;font-size:13px;color:var(--rx-text-strong)}
 #rx-spend .rx-x{margin-left:auto;cursor:pointer;border:0;background:none;color:inherit;font-size:18px}
@@ -39,6 +39,7 @@ const CSS = `
 #rx-spend .rx-tile span{color:var(--rx-text-muted);font-size:12px}
 #rx-spend .rx-out{color:var(--rx-neg)}#rx-spend .rx-in{color:var(--rx-pos)}
 #rx-spend svg{width:100%;height:auto;display:block}
+#rx-spend .rx-axis{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;color:var(--rx-text-muted);font-size:12px}
 #rx-spend .rx-note,#rx-spend .rx-msg{color:var(--rx-text-muted);font-size:12px;padding:4px 0}
 #rx-spend table{width:100%;border-collapse:collapse;font-size:12px}
 #rx-spend td,#rx-spend th{padding:4px 6px;border-top:1px solid var(--rx-line);text-align:left;vertical-align:top}
@@ -57,8 +58,8 @@ function svg(tag: string, attrs: Record<string, string | number>, ...kids: (Node
   for (const k of kids) el.append(k);
   return el as SVGElement;
 }
-function select(opts: [string, string][], value: string, onchange: () => void): HTMLSelectElement {
-  const s = h("select", { onchange }, ...opts.map(([v, l]) => h("option", { value: v }, l)));
+function select(label: string, opts: [string, string][], value: string, onchange: () => void): HTMLSelectElement {
+  const s = h("select", { "aria-label": label, onchange }, ...opts.map(([v, l]) => h("option", { value: v }, l)));
   s.value = value;
   return s;
 }
@@ -81,23 +82,22 @@ const humanise = (k: string) => (TOTAL_LABELS[k] ?? k.replace(/Total$/, "").repl
 function chart(series: Bucket[], grain: "day" | "month"): HTMLElement {
   const data = series.slice(-CHART_MAX);
   if (!data.length) return h("div", { class: "rx-note" }, "Nothing to chart.");
-  const W = 720, H = 150, padL = 4, padB = 18, padT = 14;
+  const W = 720, H = 120, padL = 4;
   const max = Math.max(1, ...data.map((d) => Math.max(d.spent, d.earned)));
   const slot = (W - padL) / data.length, bw = Math.max(2, Math.min(24, slot * 0.38));
-  const y = (v: number) => padT + (H - padT - padB) * (1 - v / max);
+  const y = (v: number) => H * (1 - v / max);
   const root = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `Spending per ${grain}` });
-  root.append(svg("line", { x1: padL, x2: W, y1: H - padB, y2: H - padB, stroke: "currentColor", "stroke-opacity": ".3" }));
+  root.append(svg("line", { x1: padL, x2: W, y1: H, y2: H, stroke: "currentColor", "stroke-opacity": ".3" }));
   data.forEach((d, i) => {
     const cx = padL + slot * i + slot / 2;
     const tip = `${d.key}: spent ${R(d.spent)}, earned ${R(d.earned)} (${d.count})`;
     for (const [v, x, fill] of [[d.spent, cx - bw, "var(--rx-neg)"], [d.earned, cx, "var(--rx-pos)"]] as const) {
       if (v <= 0) continue;
-      root.append(svg("rect", { x, y: y(v), width: bw, height: H - padB - y(v), fill, rx: 1.5 }, svg("title", {}, tip)));
+      root.append(svg("rect", { x, y: y(v), width: bw, height: H - y(v), fill, rx: 1.5 }, svg("title", {}, tip)));
     }
   });
-  const lab = (x: number, anchor: string, text: string) => svg("text", { x, y: H - 4, "font-size": 10, fill: "currentColor", "fill-opacity": ".7", "text-anchor": anchor }, text);
-  root.append(lab(padL, "start", data[0].key), lab(W, "end", data[data.length - 1].key), svg("text", { x: W, y: 10, "font-size": 10, fill: "currentColor", "fill-opacity": ".7", "text-anchor": "end" }, `max ${R(max)}`));
-  return h("div", null, root as unknown as Node);
+  const dates = data.length === 1 ? data[0].key : `${data[0].key} – ${data[data.length - 1].key}`;
+  return h("div", null, root, h("div", { class: "rx-axis" }, h("span", null, dates), h("span", null, `Max ${R(max)}`)));
 }
 
 function download(name: string, csv: string) {
@@ -107,15 +107,23 @@ function download(name: string, csv: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-function open(root: HTMLElement, pill: HTMLElement, s: Settings) {
+function renewal({ expirationDate, willRenew }: PrivateServerSub): string {
+  const at = Date.parse(expirationDate ?? "");
+  if (!expirationDate || !Number.isFinite(at)) return willRenew ? "Renews" : "-";
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(expirationDate) ? expirationDate : dayKey(at);
+  return `${willRenew ? "Renews" : "Expires"} ${date}`;
+}
+
+function open(root: HTMLElement, pill: HTMLElement) {
   let uid: number | null = null, raw: RawTx[] = [], rows: Tx[] = [], cursor: string | null = null, pages = 0;
+  const cursors = new Set<string>();
   let type = "Purchase", grain: "day" | "month" = "day", gen = 0, loading = false, status = "", timer = 0;
 
-  const search = h("input", { class: "rx-search", type: "search", placeholder: "Search name, creator, place…", oninput: () => { clearTimeout(timer); timer = window.setTimeout(render, 120); } });
+  const search = h("input", { class: "rx-search", "aria-label": "Search transactions", type: "search", placeholder: "Search transactions", oninput: () => { clearTimeout(timer); timer = window.setTimeout(render, 120); } });
   const from = h("input", { type: "date", "aria-label": "From date", onchange: () => render() });
   const to = h("input", { type: "date", "aria-label": "To date", onchange: () => render() });
-  const typeSel = select(TX_TYPES.map((t) => [t, t]), type, () => { type = typeSel.value; reset(); });
-  const grainSel = select([["day", "Per day"], ["month", "Per month"]], grain, () => { grain = grainSel.value as "day" | "month"; render(); });
+  const typeSel = select("Transaction type", TX_TYPES.map((t) => [t, t]), type, () => { type = typeSel.value; reset(); });
+  const grainSel = select("Chart interval", [["day", "Per day"], ["month", "Per month"]], grain, () => { grain = grainSel.value as "day" | "month"; render(); });
   const more = h("button", { class: "rx-btn rx-ghost", onclick: () => fetchPage() }, "Load more");
   const csvBtn = h("button", { class: "rx-btn", onclick: () => { download(`roxtra-transactions-${type}-${dayKey(Date.now())}.csv`, toCsv(visible())); } }, "Download CSV");
   const tiles = h("div", { class: "rx-tiles" });
@@ -162,24 +170,31 @@ function open(root: HTMLElement, pill: HTMLElement, s: Settings) {
       uid ??= await requireViewerId();
       const r = await getTransactions(uid, type, cursor ?? "");
       if (my !== gen) return;
-      raw = raw.concat(r.data ?? []); rows = normaliseAll(raw); cursor = r.nextPageCursor || null; pages++;
+      raw = raw.concat(r.data ?? []); rows = normaliseAll(raw); pages++;
+      if (cursor) cursors.add(cursor);
+      if (r.nextPageCursor && cursors.has(r.nextPageCursor)) { status = "Roblox repeated a page. Showing loaded transactions only."; cursor = null; }
+      else cursor = r.nextPageCursor || null;
     } catch (e) { if (my === gen) status = errText(e); }
     finally { if (my === gen) { loading = false; render(); } }
   }
-  function reset() { gen++; raw = []; rows = []; cursor = null; pages = 0; loading = false; status = ""; render(); fetchPage(); }
+  function reset() { gen++; cursors.clear(); raw = []; rows = []; cursor = null; pages = 0; loading = false; status = ""; fetchPage(); }
 
   // ── lazy sections ──
   let tf: TxTimeFrame = "Month", totalsLoaded = false, psLoaded = false;
-  const tfSel = select([["Day", "Last day"], ["Week", "Last week"], ["Month", "Last month"], ["Year", "Last year"]], tf, () => { tf = tfSel.value as TxTimeFrame; loadTotals(); });
+  const tfSel = select("Totals period", [["Day", "Last day"], ["Week", "Last week"], ["Month", "Last month"], ["Year", "Last year"]], tf, () => { tf = tfSel.value as TxTimeFrame; loadTotals(); });
+  let totalsId = 0;
   async function loadTotals() {
+    const id = ++totalsId;
     totalsBody.className = "rx-msg"; totalsBody.textContent = "Loading…";
     try {
       uid ??= await requireViewerId();
+      if (id !== totalsId) return;
       const t = await getTransactionTotals(uid, tf);
+      if (id !== totalsId) return;
       const ents = Object.entries(t).filter(([, v]) => typeof v === "number" && v !== 0) as [string, number][];
       totalsBody.className = "";
       totalsBody.replaceChildren(ents.length ? h("table", null, ...ents.map(([k, v]) => h("tr", null, h("td", null, humanise(k)), h("td", { class: "rx-n" }, v < 0 ? "-" + R(-v) : R(v))))) : h("div", { class: "rx-msg" }, "Nothing in this period."));
-    } catch (e) { totalsBody.className = "rx-msg"; totalsBody.textContent = errText(e); }
+    } catch (e) { if (id !== totalsId) return; totalsLoaded = false; totalsBody.className = "rx-msg"; totalsBody.textContent = errText(e); }
   }
   const totalsDet = h("details", { ontoggle: () => { if (totalsDet.open && !totalsLoaded) { totalsLoaded = true; loadTotals(); } } },
     h("summary", null, "Roblox totals"), h("div", { class: "rx-bar", style: { marginTop: "6px" } }, tfSel), totalsBody);
@@ -187,17 +202,35 @@ function open(root: HTMLElement, pill: HTMLElement, s: Settings) {
     if (!psDet.open || psLoaded) return; psLoaded = true; psBody.textContent = "Loading…";
     try {
       uid ??= await requireViewerId();
-      const res = await Promise.allSettled([getMyPrivateServers(0), getMyPrivateServers(1)]);
-      if (res.every((r) => r.status === "rejected")) throw (res[0] as PromiseRejectedResult).reason;
       const byId = new Map<number, PrivateServerSub>();
-      for (const r of res) if (r.status === "fulfilled") for (const s of r.value.data ?? []) byId.set(s.privateServerId, s);
-      const subs = [...byId.values()].filter((s) => (s.ownerId == null || s.ownerId === uid) && (s.expirationDate || s.willRenew != null || (s.priceInRobux ?? 0) > 0));
+      async function read(tab: 0 | 1) {
+        const seen = new Set<string>();
+        let cursor = "";
+        for (let i = 0; i < MAX_PAGES; i++) {
+          const page = await getMyPrivateServers(tab, cursor);
+          for (const sub of page.data) if (sub.active !== false && (sub.ownerId == null || sub.ownerId === uid)) byId.set(sub.privateServerId, sub);
+          if (!page.nextPageCursor) return;
+          if (seen.has(page.nextPageCursor)) break;
+          seen.add(page.nextPageCursor);
+          cursor = page.nextPageCursor;
+        }
+        throw new Error("Incomplete server list");
+      }
+      const res = await Promise.allSettled([read(0), read(1)]);
+      const partial = res.some(r => r.status === "rejected");
+      if (!byId.size && res[0].status === "rejected" && res[1].status === "rejected") throw res[0].reason;
+      const subs = [...byId.values()].filter((s) => s.expirationDate || s.willRenew != null || (s.priceInRobux ?? 0) > 0);
       psBody.className = "";
       psBody.replaceChildren(subs.length ? h("table", null,
         h("tr", null, h("th", null, "Private server"), h("th", { class: "rx-n" }, "Price"), h("th", null, "Renews / expires")),
         ...subs.map((s) => h("tr", null, h("td", null, `${s.universeName ? s.universeName + " - " : ""}${s.name}`),
           h("td", { class: "rx-n" }, s.priceInRobux ? `${R(s.priceInRobux)}/mo` : "-"),
-          h("td", null, s.expirationDate ? `${s.willRenew === false ? "Expires" : "Renews"} ${dayKey(Date.parse(s.expirationDate))}` : s.willRenew ? "Renews" : "-")))) : h("div", { class: "rx-msg" }, "No active private-server subscriptions found."));
+          h("td", null, renewal(s))))) : h("div", { class: "rx-msg" }, "No active private-server subscriptions found."));
+      if (partial) {
+        psLoaded = false;
+        if (!subs.length) psBody.replaceChildren();
+        psBody.append(h("div", { class: "rx-msg" }, "Incomplete server list. Reopen to retry."));
+      }
     } catch (e) { psLoaded = false; psBody.className = "rx-msg"; psBody.textContent = errText(e); }
   } }, h("summary", null, "Private-server subscriptions"), psBody);
 
@@ -208,7 +241,6 @@ function open(root: HTMLElement, pill: HTMLElement, s: Settings) {
     h("div", { class: "rx-bar", style: { marginTop: "10px" } }, more, csvBtn, info),
     listBox, totalsDet, psDet, pendingSection(async () => (uid ??= await requireViewerId())));
   root.append(panel);
-  render();
   fetchPage();
 }
 
@@ -216,7 +248,7 @@ loadSettings().then(async (s) => {
   if (!s["transactions.panel"]) return;
   injectStyle("roxtra-spend", CSS);
   const root = h("div", { id: "rx-spend" });
-  const pill: HTMLButtonElement = h("button", { class: "rx-pill", onclick: () => { pill.remove(); open(root, pill, s); } }, "Spending");
+  const pill: HTMLButtonElement = h("button", { class: "rx-pill", onclick: () => { pill.remove(); open(root, pill); } }, "Spending");
   root.append(pill);
   document.body.append(root);
 });

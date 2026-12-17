@@ -142,6 +142,18 @@ try {
   check("ticking Bookmarks stores the tile in the built-in list; the other list is unchanged", bm?.items?.length === 1 && bm.items[0].universeId === 1002 && pl2.lists.find((l) => l.name === "SDUI list")?.items?.length === 1, JSON.stringify(pl2?.lists?.map((l) => [l.id, l.items.length])));
   await a.keyboard.press("Escape");
   await del("roxtra.playlists"); await del("roxtra.hiddenGames");
+  await t1.evaluate((li) => {
+    li.querySelector("a").href = "/games/987/Test?universeId=4321";
+    li.querySelector(".text-title-medium").textContent = "New";
+  });
+  await t1.locator('[aria-label="Hide New"]').waitFor();
+  check("recycled card clears previous votes", await t1.getAttribute("data-rx-r") === null);
+  await t1.evaluate((li) => {
+    li.querySelector("a").href = "/games/999/Test?universeId=4567";
+    li.querySelector(".rx-dc-hidebtn").click();
+  });
+  await t1.waitFor({ state: "hidden" });
+  check("hide reads current link before observer runs", !!(await get("roxtra.hiddenGames"))?.items?.[4567]);
   const strayKeys = await sw.evaluate(async () => { const g = await chrome.storage.local.get(null); return { hid77: g["roxtra.hiddenGames@77"]?.items?.[1002]?.name, pl77: g["roxtra.playlists@77"]?.lists?.[0]?.name, unscoped: ["roxtra.hiddenGames", "roxtra.playlists", "roxtra.gameBookmarks"].filter((k) => k in g) }; });
   check("account 77's hidden game and playlist are untouched; nothing was written unscoped", strayKeys.hid77 === "Beta" && strayKeys.pl77 === "Secret77" && strayKeys.unscoped.length === 0, JSON.stringify(strayKeys));
   check("no page errors", errs.length === 0, errs.join(" | ").slice(0, 300));

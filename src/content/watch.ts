@@ -21,7 +21,7 @@ const CSS = `
 #rx-watch button{cursor:pointer;font:600 13px var(--rx-font);color:inherit;background:var(--rx-surface-2);border:1px solid var(--rx-line-strong);border-radius:var(--rx-r2);padding:5px 12px}
 #rx-watch button.rx-on{background:var(--rx-primary);border-color:transparent;color:var(--rx-on-primary)}
 #rx-watch input{width:96px;font:inherit;color:inherit;background:var(--rx-surface-2);border:1px solid var(--rx-line-strong);border-radius:var(--rx-r1);padding:4px 6px}
-#rx-watch .rx-note{opacity:.7}
+#rx-watch .rx-note{color:var(--rx-text-muted)}
 `;
 
 let uid: number | null = null;
@@ -32,7 +32,7 @@ const itemName = () => (document.querySelector(".item-details-name-row h1, .item
 async function draw(box: HTMLElement) {
   const list = await read();
   const mine = list.find((w) => w.id === id && w.type === type);
-  const note = h("span", { class: "rx-note" });
+  const note = h("span", { class: "rx-note", role: "status" });
   if (!mine) {
     box.replaceChildren(
       h("button", { id: "rx-watch-btn", title: "Get a notification when the price drops, it comes back on sale, or a new lowest resale appears", onclick: async () => {
@@ -50,12 +50,18 @@ async function draw(box: HTMLElement) {
     h("label", null, "Alert at or below R$ ", input),
     h("button", { id: "rx-watch-save", onclick: async () => {
       const v = input.value.trim() === "" ? null : Number(input.value);
-      const next = (await read()).map((w) => (w.id === id && w.type === type ? { ...w, target: v !== null && Number.isFinite(v) && v >= 0 ? Math.floor(v) : null } : w));
+      if (!input.validity.valid || (v !== null && !Number.isSafeInteger(v))) {
+        note.textContent = "Enter a whole number of Robux from 0, or leave blank for any drop.";
+        input.focus();
+        return;
+      }
+      const next = (await read()).map(w => w.id === id && w.type === type ? { ...w, target: v } : w);
       await write(next); note.textContent = "Saved";
     } }, "Save"),
     note);
 }
 
+let enabled = false;
 async function mount() {
   if (document.getElementById(BOX)) return;
   uid = await viewerId();
@@ -65,15 +71,20 @@ async function mount() {
   injectStyle("rx-watch-style", CSS);
   injectBlockStyle();
   const body = await blockRow("watch", "Watch", 40);
+  if (!enabled) { removeRow("watch"); return; }
   if (!body || document.getElementById(BOX)) return;
   const box = h("div", { id: BOX });
   body.append(box);
   await draw(box);
 }
 
-function unmount() { removeRow("watch"); }
-
 if (id) {
-  loadSettings().then((s) => { if (s["notify.items"] === true) void mount(); });
-  watchSettings((s) => { if (s["notify.items"] === true) void mount(); else unmount(); });
+  const sync = (s: Record<string, unknown>) => {
+    const next = s["notify.items"] === true;
+    if (next === enabled) return;
+    enabled = next;
+    if (enabled) void mount(); else removeRow("watch");
+  };
+  loadSettings().then(sync);
+  watchSettings(sync);
 }

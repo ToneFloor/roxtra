@@ -2,8 +2,9 @@
 // friend data in the settings export (pins + categories store). No DOM, no network, no chrome.*: unit tested in test/unit/friendcat.test.mjs.
 // The data itself lives in the existing per-account stores: pins `roxtra.friends.pins@<id>` (number[]), categories `roxtra.tags.cats@<id>`
 // (CategoryState from usertags.ts, which also holds the built-in Best friend and the Titles).
+import { storageKeys } from "./accounts";
 import { BEST_ID, MAX_CATS, isBest, normalizeCats, type Category, type CategoryState } from "./usertags";
-import { parseScoped, validUserId } from "./userScope";
+import { parseScoped, validUserId, type Area } from "./userScope";
 
 // ── Filter + sort of the Friends grid ────────────────────────────────────────
 export type PresenceKind = "ingame" | "studio" | "online" | "offline";
@@ -99,10 +100,19 @@ export function cleanPins(v: unknown): number[] {
 export const FRIEND_DATA_KEY = "roxtra.friendData";
 const PINS = "roxtra.friends.pins", CATS = "roxtra.tags.cats";
 export const FRIEND_BASES = [PINS, CATS] as const;
+
+export async function readFriendData(area: Area) {
+  const keys = (await storageKeys(area)).filter((k) => {
+    const p = parseScoped(k);
+    return p && (FRIEND_BASES as readonly string[]).includes(p.base);
+  });
+  return area.get(keys);
+}
+
 export const MAX_EXPORT_ACCOUNTS = 50;
 export type FriendExport = { v: 1; accounts: Record<string, { pins?: number[]; cats?: CategoryState }> };
 
-/** From a full storage dump: the per-account pins and categories of every account (scoped keys only; unscoped legacy keys are not
+/** The per-account pins and categories of every account (scoped keys only; unscoped legacy keys are not
  *  exported, they migrate to their owner on first use). Null when there is nothing worth exporting. */
 export function collectFriendData(all: Record<string, unknown>): FriendExport | null {
   const accounts: FriendExport["accounts"] = {};

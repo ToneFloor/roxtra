@@ -15,6 +15,22 @@ const setStore = (key, val) => sw.evaluate(async ([k, v]) => { await chrome.stor
 const clearStore = (keys) => sw.evaluate(async (k) => { await chrome.storage.local.remove(k); }, keys);
 const GAME = "https://www.roblox.com/games/920587237/Adopt-Me", PLACE = "920587237";
 const ignorable = (e) => /rbxcdn\.com/.test(e.stack || "");
+// Force just one health row to wrap, even when the test viewport is wide.
+async function checkServerRow(page, friendId) {
+  const friend = page.locator("#rx-servers .rx-row[data-id='" + friendId + "'] a.rx-join");
+  check("one visible Join per friend server", await friend.count() === 1 && await friend.isVisible());
+  const rule = await page.addStyleTag({ content: "#rx-list > li:nth-child(2) .rx-chips{display:flex;flex-wrap:wrap;width:100px}" });
+  try {
+    const row = await page.locator("#rx-list > li").evaluateAll((cards) => cards.slice(0, 2).map((card) => ({
+      gauge: card.querySelector(".server-player-count-gauge").getBoundingClientRect().top,
+      join: card.querySelector(".rx-join").getBoundingClientRect().top,
+      lines: new Set([...card.querySelectorAll(".rx-chip")].map((el) => el.getBoundingClientRect().top)).size,
+    })));
+    check("wrapped labels stay visible without shifting gauge or Join", row[1].lines > 1 &&
+      Math.abs(row[0].gauge - row[1].gauge) < 1 && Math.abs(row[0].join - row[1].join) < 1, JSON.stringify(row));
+  } finally { await rule.evaluate((el) => el.remove()); }
+}
+
 const joinedId = (u) => new URL(u).searchParams.get("gameInstanceId");
 // Roblox blocks a PC for ~10 min after too many page loads: the game page is loaded live ONCE, later loads replay its HTML.
 // RX_GAME_HTML=<file> keeps that copy between runs (read if it exists, written otherwise).
@@ -145,9 +161,12 @@ try {
   let regenCalls = 0, regenBody = "", linkCode = 1;
   const vip = (id) => ({ id, name: "Alpha", joinCode: "x", active: true, link: `https://www.roblox.com/games/920587237?privateServerLinkCode=${id}${linkCode}`, subscription: { active: true, expired: false, expirationDate: "2027-02-01T00:00:00Z", price: 100, hasRecurringProfile: true } });
   const vipAsked = [];
+  let owner = 777, failRegen = false;
+  await b.route("https://users.roblox.com/v1/users/authenticated", (r) => r.fulfill({ headers: cors, json: { id: owner } }));
   await b.route(/games\.roblox\.com\/v1\/vip-servers\/\d+$/, (r) => {
     const req = r.request(); if (req.method() === "OPTIONS") return r.fulfill({ status: 204, headers: { ...cors, "access-control-allow-methods": "GET,PATCH,POST,OPTIONS", "access-control-allow-headers": "*" } });
     const id = Number(/vip-servers\/(\d+)/.exec(req.url())[1]); vipAsked.push(id);
+    if (req.method() === "PATCH" && failRegen) return r.abort();
     if (req.method() === "PATCH") { regenCalls++; regenBody = req.postData(); linkCode++; return r.fulfill({ status: 200, headers: cors, body: JSON.stringify(vip(id)) }); }
     r.fulfill({ status: 200, headers: cors, body: JSON.stringify(vip(id)) });
   });
@@ -191,17 +210,27 @@ try {
   await b.waitForSelector("#rx-quick-chev", { timeout: 30000 });
   check("signed in: Private servers button shown", (await b.locator("#rx-priv-btn").count()) === 1);
   check("lazy: no servers request before the tab is opened", pub.length === 0 && friendN === 0 && privN === 0, JSON.stringify({ pub: pub.length, friendN, privN }));
+  await b.evaluate(() => {
+    window.listBuilds = 0;
+    new MutationObserver((records) => {
+      for (const r of records) if (r.addedNodes.length) window.listBuilds++;
+    }).observe(document.querySelector("#rx-list"), { childList: true });
+  });
   await b.click('a[href="#game-instances"]');
   await b.waitForSelector("#rx-list .rx-row", { timeout: 20000 });
   await b.waitForSelector("#rx-friends .rx-row", { timeout: 10000 });
   check("opening the tab: ONE public request (ascending) and ONE friends request", pub.length === 1 && /sortOrder=Asc/.test(pub[0]) && friendN === 1, `${pub.join(" ")} friends=${friendN}`);
   check("list shows the first Ascending page, fewest players first", (await ids()).slice(0, 3).join() === "a00,a01,a02" && (await ids()).length === 20);
-  check("friends' servers are Roblox cards too", (await b.locator("#rx-friends.card-list > li.rbx-public-game-server-item .card-item").count()) === 2);
+  check("one list per data update", await b.evaluate(() => window.listBuilds <= 2));
+  check("server ID prefix even for short IDs", await b.locator("#rx-list .server-id-text").first().textContent() === "ID: a00");
+  check("friends' servers are Roblox cards too", (await b.locator("#rx-friends.card-list > li.rbx-public-game-server-item .card-item").count()) === 1);
+  await checkServerRow(b, "a05");
 
   // friends
   const fl = await b.$$eval("#rx-friends .rx-row", (rs) => rs.map((r) => [r.dataset.id, r.querySelector(".rx-fr")?.textContent]));
-  check("Friends' servers section lists both servers, incl. one not on the loaded page", fl.length === 2 && fl.some(([id, t]) => id === "a05" && /Ann, ben/.test(t)) && fl.some(([id, t]) => id === "f-offpage" && /cat/.test(t)), JSON.stringify(fl));
+  check("only off-page friends need shortcuts", fl.length === 1 && fl[0][0] === "f-offpage" && /cat/.test(fl[0][1]), JSON.stringify(fl));
   check("the friend server in the main list is marked", /Friends: Ann, ben/.test((await b.textContent('#rx-list .rx-row[data-id="a05"] .rx-fr')) ?? ""));
+  check("friend line stays above the aligned count and gauge", await b.locator("#rx-list .rx-fr + .rx-count + .server-player-count-gauge").count() === 1);
   check("only that row is marked in the main list", (await b.locator("#rx-list .rx-row.rx-friend").count()) === 1);
   await b.check("#rx-friends-only");
   check("Friends only filter keeps just the friend server", (await ids()).join() === "a05");
@@ -232,6 +261,7 @@ try {
   check("hide near-empty removes players <= 3 (a00,a01,a02)", (await ids())[0] === "a03" && (await ids()).length === 17);
   await b.uncheck("#rx-hide-empty");
   await b.fill("#rx-min", "10"); await b.fill("#rx-max", "12");
+  check("filtered friend is reachable from shortcuts", await b.locator('#rx-friends [data-id="a05"] a.rx-join').isVisible());
   check("min 10 / max 12 shows exactly 10,11,12 players", (await ids()).join() === "a09,a10,a11");
   await b.fill("#rx-min", "30"); await b.fill("#rx-max", "10");
   check("min above max: nothing listed and the status says why", (await ids()).length === 0 && /Min is above max/.test(await b.textContent("#rx-servers .rx-msg")));
@@ -328,7 +358,7 @@ try {
   const a05 = await b.textContent("#rx-list .rx-row[data-id='a05'] .rx-rg-val");
   check("one click: exactly ONE processed request, body is {placeId, gameId}, sent to the tagged URL (?rxdc=1) the network rule matches", gj.length === 1 && gj[0].url.endsWith("/v1/join-game-instance?rxdc=1") && JSON.stringify(gj[0].body) === '{"placeId":920587237,"gameId":"a05"}' && gjHandshakes === 1, JSON.stringify(gj.map((g) => g.body)) + " hs=" + gjHandshakes);
   check("answer: location icon named by the country code (was a flag emoji) + city + country from the bundled table", (await b.getAttribute("#rx-list .rx-row[data-id='a05'] .rx-rg-val [data-icon=location][role=img]", "aria-label")) === "US" && /Seattle, United States/.test(a05), a05);
-  check("the same server's row in the friends box shows it too, and the button is gone", /Seattle/.test(await b.textContent("#rx-friends .rx-row[data-id='a05'] .rx-rg-val")) && (await b.locator(".rx-row[data-id='a05'] .rx-rg-btn").count()) === 0);
+  check("location appears on the single visible friend row", (await b.locator('.rx-row[data-id="a05"] .rx-rg-val').count()) === 1 && !(await b.locator('.rx-row[data-id="a05"] .rx-rg-btn').count()));
   await b.selectOption("#rx-sort", "health"); await b.selectOption("#rx-sort", "fewest"); await b.click("#rx-refresh");
   await b.waitForFunction(() => !document.querySelector("#rx-refresh").disabled, null, { timeout: 8000 }).catch(() => {});
   check("re-render + Refresh keep the answer and ask nothing more", gj.length === 1 && /Seattle/.test(await b.textContent("#rx-list .rx-row[data-id='a05'] .rx-rg-val")), `gj=${gj.length}`);
@@ -436,6 +466,14 @@ try {
   await b.click("#rx-private .rx-regen-no");
   check("Cancel sends nothing", regenCalls === 0 && (await b.locator("#rx-private .rx-confirm").count()) === 0);
   await b.click('#rx-private .rx-line[data-pid="101"] .rx-regen');
+  for (owner of [888, 777]) {
+    failRegen = owner === 777;
+    await b.click("#rx-private .rx-regen-yes");
+    await b.waitForSelector("#rx-private .rx-regen");
+    check("changed account or network error never reports success", regenCalls === 0 && /Could not create/.test(await b.textContent("#rx-private .rx-ps-msg")));
+    await b.click("#rx-private .rx-regen");
+  }
+  failRegen = false;
   await b.click("#rx-private .rx-regen-yes");
   await b.waitForFunction(() => /New link created/.test(document.querySelector('#rx-private .rx-line[data-pid="101"]')?.textContent ?? ""), null, { timeout: 10000 });
   check("after confirm: exactly one PATCH with {newJoinCode:true}", regenCalls === 1 && JSON.parse(regenBody).newJoinCode === true, regenBody);
@@ -461,7 +499,7 @@ try {
   await b.addStyleTag({ content: "#navigation-container{display:none!important}" });
   await b.click('a[href="#game-instances"]');
   await b.waitForSelector("#rx-list .rx-row", { timeout: 20000 });
-  // one request per 1.5 s, only for cards on screen (about 6 fit in this window: 2 friends' servers and the first public ones), at most 12 per page.
+  // one request per 1.5 s, only for cards on screen (about 6 fit in this window: off-page friends and the first public servers), at most 12 per page.
   // Wait until the lookups go quiet (no new request for 3.5 s), then judge.
   const quiet = async () => { for (let i = 0; i < 12; i++) { const n = gj.length; await b.waitForTimeout(3500); if (gj.length === n) return; } };
   await quiet();

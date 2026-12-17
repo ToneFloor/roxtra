@@ -21,10 +21,21 @@ try {
     page.on("pageerror", (e) => errs.push(e.message));
     const stub = "<!doctype html><title>p</title><meta name='user-data' data-userid='10'><body style='font:16px sans-serif;margin:0'><div id='wrap'><div class='profile-platform-container'><div class='profile-header-overlay'><div style='height:90px;background:#456;color:#fff'>Header (stub) Target</div></div></div></div></body>";
     const JOB = "a1b2c3d4-1111-4222-8333-444455556666";
+    let releasePresence;
+    const pending = new Promise((resolve) => { releasePresence = resolve; });
     const bad = []; let presence = 0, mode = "offline";
     page.on("request", (r) => { if (/gamejoin|play-with-user|join-game-instance|join-game\b/i.test(r.url())) bad.push(r.method() + " " + r.url()); });
     await page.addInitScript(() => { window.__launches = []; document.addEventListener("click", (e) => { const a = e.target?.closest?.("a"); if (a && /^roblox:/.test(a.href)) { window.__launches.push(a.href); e.preventDefault(); } }, true); });
-    await page.route(/^https:\/\/www\.roblox\.com\/users\/42\/profile/, (r) => r.fulfill({ status: 200, contentType: "text/html", body: stub }));
+    let viewer = "10", relation = "Friends", reads = 0;
+    await page.route(/^https:\/\/www\.roblox\.com(?:\/fr|\/pt-br)?\/users\/42\/profile/, (r) =>
+      r.fulfill({ status: 200, contentType: "text/html", body: stub.replace("userid='10'", "userid='" + viewer + "'") }));
+    await page.route(/^https:\/\/friends\.roblox\.com\/v1\/users\/\d+\/friends\/statuses\?userIds=42$/, (r) => {
+      reads++;
+      if (!r.request().url().includes("/users/10/")) return json(r, {}, 403);
+      if (relation === "error") return json(r, {}, 503);
+      const row = relation === "wrong" ? { id: 43, status: "Friends" } : { id: 42, status: relation };
+      return json(r, { data: relation === "missing" ? [] : [row] });
+    });
     await page.route(/users\.roblox\.com\/v1\/users\/42$/, (r) => json(r, { id: 42, name: "target", displayName: "Target Player", hasVerifiedBadge: false, created: "2015-01-01T00:00:00Z" }));
     await page.route(/gamejoin\.roblox\.com/, (r) => r.fulfill({ status: 200, headers: cors, body: "{}" }));
     await page.route(/presence\.roblox\.com\/v1\/presence\/users/, (r) => {
@@ -35,29 +46,57 @@ try {
       const row = mode === "offline" ? { userPresenceType: 0, userId: 42, lastLocation: "Offline" }
         : mode === "nojoin" ? { userPresenceType: 2, userId: 42, lastLocation: "Hidden game", placeId: 111, rootPlaceId: 111, gameId: null }
           : { userPresenceType: 2, userId: 42, lastLocation: "Cool Game", placeId: 111, rootPlaceId: 100, gameId: JOB, universeId: 5 };
-      json(r, { userPresences: body.userIds?.[0] === 42 ? [row] : [] });
+      const reply = () => json(r, { userPresences: body.userIds?.[0] === 42 ? [row] : [] });
+      if (mode === "slow") releasePresence(reply); else return reply();
     });
+    await page.route(/games\.roblox\.com\/v1\/games\/111\/servers\/Friend/, (r) =>
+      json(r, { data: [{ id: JOB, playing: mode === "full" ? 5 : 4, maxPlayers: 5, players: [{ id: mode === "moved" ? 7 : 42 }] }] }));
     const launches = () => page.evaluate(() => window.__launches);
 
     // default OFF
     await page.goto("https://www.roblox.com/users/42/profile", { waitUntil: "domcontentloaded" });
     await page.waitForTimeout(1500);
-    check("D: setting default OFF: no Queue card, no presence call", !(await page.$("#rx-qj")) && presence === 0);
+    check("D: setting default OFF: no Queue card or lookups", !(await page.$("#rx-qj")) && reads === 0 && presence === 0);
 
     await setSettings({ "queueJoin.enabled": true, "queueJoin.interval": 5, "profileExtras.enabled": false, "tags.profile": false, "profile.wearing": false, "banned.profile": false, "peek.enabled": false });
-    await page.goto("https://www.roblox.com/users/42/profile", { waitUntil: "domcontentloaded" });
-    await page.waitForSelector("#rx-qj [data-rx=toggle]", { timeout: 10000 });
+    for (const state of ["self", "logged out", "NotFriends", "RequestSent", "RequestReceived", "unknown", "missing", "wrong", "error", "Friends"]) {
+      viewer = state === "self" ? "42" : state === "logged out" ? "" : "10";
+      relation = state;
+      const before = reads;
+      await page.goto("https://www.roblox.com/users/42/profile", { waitUntil: "load" });
+      if (state === "Friends") {
+        await page.waitForSelector("#rx-qj [data-rx=toggle]", { timeout: 10000 });
+        check("D: confirmed friend read once", reads === before + 1);
+        break;
+      }
+      await page.waitForTimeout(500);
+      check("D: no Queue for " + state, !(await page.$("#rx-qj")) && presence === 0 &&
+        reads === before + Number(viewer === "10"), "status reads " + (reads - before));
+      if (state === "NotFriends") await page.screenshot({ path: path.join(OUT, "queuejoin-nonfriend.png") });
+    }
+    for (const locale of ["fr", "pt-br"]) {
+      const before = reads;
+      await page.goto("https://www.roblox.com/" + locale + "/users/42/profile");
+      await page.waitForSelector("#rx-qj [data-rx=toggle]", { timeout: 3000 }).catch(() => {});
+      check("D: friend on " + locale + " profile", reads === before + 1 && await page.locator("#rx-qj").isVisible());
+    }
+    const readsAtMount = reads;
     await page.waitForTimeout(1200);
-    check("D: card shown with one-line explanation, nothing requested before clicking", presence === 0 && /opens Roblox once/.test(await page.textContent("#rx-qj")));
+    check("D: card shown with one-line explanation, no polling before clicking", presence === 0 && /opens Roblox once/.test(await page.textContent("#rx-qj")));
     await page.screenshot({ path: path.join(OUT, "queuejoin-D1-idle.png") });
 
     await page.click("#rx-qj [data-rx=toggle]");
     await page.waitForFunction(() => /Target Player is offline/.test(document.querySelector("#rx-qj [data-rx=status]")?.textContent ?? ""), null, { timeout: 8000 });
-    check("D: queued: status visible, button says Leave queue", /Leave queue/.test(await page.textContent("#rx-qj [data-rx=toggle]")) && /as soon as they are in an experience you can join/.test(await page.textContent("#rx-qj [data-rx=status]")));
+    check("D: queued: status visible, button says Leave queue", /Leave queue/.test(await page.textContent("#rx-qj [data-rx=toggle]")) && /Waiting for a seat/.test(await page.textContent("#rx-qj [data-rx=status]")));
     await page.screenshot({ path: path.join(OUT, "queuejoin-D2-queued.png") });
     mode = "nojoin";
     await page.waitForFunction(() => /can't join/.test(document.querySelector("#rx-qj [data-rx=status]")?.textContent ?? ""), null, { timeout: 12000 });
     check("D: in a hidden/private game (no server id): keeps waiting, no launch", (await launches()).length === 0);
+    for (mode of ["full", "moved"]) {
+      await page.waitForFunction((msg) => document.querySelector("#rx-qj [data-rx=status]").textContent.includes(msg),
+        mode === "full" ? "Server full" : "Cannot verify", { timeout: 12000 });
+      check("D: no launch when " + mode, !(await launches()).length);
+    }
     mode = "joinable";
     await page.waitForFunction(() => window.__launches.length > 0, null, { timeout: 15000 });
     const L = await launches();
@@ -80,6 +119,18 @@ try {
     mode = "joinable";
     await page.waitForTimeout(12000);
     check("D: after cancel no more presence calls and no launch even though joinable now", presence === pBefore && (await launches()).length === 1, `presence ${presence} vs ${pBefore}, launches ${(await launches()).length}`);
+    mode = "slow";
+    await page.click("#rx-qj [data-rx=toggle]");
+    const reply = await Promise.race([pending, page.waitForTimeout(3000).then(() => { throw Error("Missing presence request"); })]);
+    await page.click("#rx-qj [data-rx=toggle]");
+    mode = "offline";
+    await page.click("#rx-qj [data-rx=toggle]");
+    await reply();
+    await page.waitForFunction(() => /is offline/.test(document.querySelector("#rx-qj [data-rx=status]").textContent));
+    await page.waitForTimeout(200);
+    check("D: canceled response cannot launch after a restart", (await launches()).length === 1);
+    check("D: queue polls do not repeat friendship lookup", reads === readsAtMount);
+    await page.click("#rx-qj [data-rx=toggle]");
     check("D: still zero join requests", bad.length === 0, bad.join(" | "));
     check("D: no page errors", errs.length === 0, errs.join(";"));
     await page.close();

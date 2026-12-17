@@ -27,13 +27,3 @@ export function asAvatar3dError(e: unknown): Avatar3dError {
   if (x && typeof x.kind === "string") return new Avatar3dError(x.kind, x.message, x.retryAfter ?? 0);
   return new Avatar3dError("error", String((e as Error)?.message ?? e));
 }
-
-/** Mount a viewer and wait for the first frame. Failures come back as this bundle's Avatar3dError. */
-export async function mountLazy(box: HTMLElement, source: ViewerSource, opts?: ViewerOpts): Promise<ViewerHandle> {
-  try {
-    const v = await loadViewer();
-    const handle = v.mountViewer(box, source, opts);
-    await handle.ready;
-    return handle;
-  } catch (e) { throw asAvatar3dError(e); }
-}

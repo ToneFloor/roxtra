@@ -69,6 +69,7 @@ try {
   await ctx.route("https://www.roblox.com/home*", (r) => r.fulfill({ status: 200, contentType: "text/html", body: HOME }));
   await ctx.route(/mock\.invalid\/head\d\.svg/, (r) => r.fulfill({ status: 200, contentType: "image/svg+xml", body: SVG(["#e57373", "#64b5f6", "#81c784", "#ffb74d", "#ba68c8"][Number(/head(\d)/.exec(r.request().url())[1])]) }));
   await ctx.route(/mock\.invalid\/icon\d+\.svg/, (r) => r.fulfill({ status: 200, contentType: "image/svg+xml", body: SVG("#5c6bc0") }));
+  await api(/users\.roblox\.com\/v1\/users\/authenticated$/, (r) => json(r, { id: 10 }));
   await api(/friends\.roblox\.com\/v1\/users\/10\/friends$/, (r) => { friendsCalls++; json(r, { data: [...FR, [998, "ghost", "Ghost", null]].map(([id, name, displayName]) => ({ id, name, displayName })) }); }); // 998 has no tile on the row
   await api(/presence\.roblox\.com\/v1\/presence\/users$/, (r) => {
     presenceCalls++;
@@ -232,9 +233,15 @@ try {
   const contOrder = (id = "cont-row") => page.$$eval(`#${id} .ci`, (cs) => cs.filter((c) => getComputedStyle(c).display !== "none").sort((a, b) => a.getBoundingClientRect().x - b.getBoundingClientRect().x).map((c) => c.querySelector(".text-title-medium").textContent));
   check("mock mirrors the real logged-in Continue markup (no classic cards)", (await page.locator("li.game-card, a.game-card-link").count()) === 0 && (await page.locator("#cont-row #collection-carousel-item > .height-full > .sdui-game-tile > a.sdui-game-tile-primary").count()) === 5);
   check("Continue before scrolling: Roblox order", JSON.stringify(await contOrder()) === JSON.stringify(["Alpha", "Beta", "Gamma", "Delta", "Epsilon"]));
+  // The first visible game can have a live Quick Play control when the extra cards are cloned.
+  await page.locator("#cont-row .sdui-game-tile-primary").first().focus();
+  await page.waitForSelector("#cont-row .rx-qp", { state: "attached" });
   await page.evaluate(() => document.querySelector(".continue-section h2").scrollIntoView());
   await page.waitForSelector("#cont-row [data-rx-cont]", { timeout: 8000 });
   await page.waitForTimeout(300);
+  check("Continue additions never copy another game’s Quick Play target", !await page.locator("[data-rx-cont] .rx-qp,[data-rx-cont] [data-rx-qp]").count());
+  await page.locator("#cont-row").screenshot({ path: path.join(OUT, "home-template.png") });
+  await page.evaluate(() => document.activeElement.blur());
   check("Continue: recently-visited order + private games placed by last-played day, cut to the row length", JSON.stringify(await contOrder()) === JSON.stringify(["Gamma", "Obby Lab", "Test Place", "Alpha", "Sevens <b>x</b>"]), JSON.stringify(await contOrder()));
   check("one request each: recently visited, private lookup (only recent non-shown games, newest first), one icon batch for the 3 built tiles", landingCalls === 1 && univCalls === 1 && JSON.stringify(univIds) === "[99,7001,8801,8800]" && contIconCalls === 1 && JSON.stringify(contIcons) === "[8801,8800,7]", `landing=${landingCalls} univ=${univCalls} ids=${JSON.stringify(univIds)} icons=${contIconCalls} ${JSON.stringify(contIcons)}`);
   const cs = await page.evaluate(() => { const items = [...document.querySelectorAll("#cont-row .ci")]; const byName = (n) => items.find((c) => c.querySelector(".text-title-medium").textContent === n);
@@ -329,6 +336,9 @@ try {
   await page.evaluate(() => { window.__qpLaunch = []; window.__qpLink = 0;
     document.addEventListener("click", (e) => { const a = e.target?.closest?.("a"); if (a && /^roblox:/.test(a.href)) { window.__qpLaunch.push(a.href); e.preventDefault(); } }, true); // stands in for the protocol prompt
     document.querySelectorAll("a.sdui-game-tile-primary").forEach((a) => a.addEventListener("click", (e) => { window.__qpLink++; e.preventDefault(); })); }); // a card-link navigation would land here
+  await setSettings({ "discover.quickPlay": false });
+  await page.waitForSelector(".rx-qp", { state: "detached", timeout: 3000 });
+  await setSettings({ "discover.quickPlay": true });
   const qpTile = page.locator("#cont-row .ci").nth(1);
   await qpTile.scrollIntoViewIfNeeded();
   check("Quick play: no button before any hover (rows look like Roblox's)", (await page.locator(".rx-qp").count()) === 0);

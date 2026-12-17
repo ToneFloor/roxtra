@@ -28,6 +28,7 @@ const notifications = {
   onClicked: { addListener(fn) { clickFn = fn; } },
 };
 globalThis.chrome = {
+  cookies: { get: async () => ({ value: "mock-login" }) },
   storage: { local, session }, // no storage.onChanged on purpose: writers message the worker instead
   alarms: { get: async (n) => alarms.get(n), getAll: async () => [...alarms.values()], create: (n, i) => alarms.set(n, { name: n, ...i, ...(i.when != null ? { scheduledTime: i.when } : {}) }), clear: async (n) => alarms.delete(n),
     onAlarm: { addListener(fn) { alarmFns.push(fn); } } },
@@ -297,18 +298,18 @@ itemWorld.rows = { 2: { price: 45 } }; await ntick(at(20, 0, 15)); itemWorld.row
 await settings({ "notify.items": true, "notify.quiet": true, "notify.quietFrom": 15, "notify.quietTo": 17 });
 itemWorld.rows = { 1: { price: 100, lowestResalePrice: 450 }, 2: { price: 45 } }; await ntick(at(40, 0, 15)); assert.equal(shown.length, 5, "quiet hours");
 // the watch list must hold items to be polled; with none, the alarm goes away and nothing is requested
-reset(); behave = roblox(catalogApi); local.d["rx.us.last"] = 42; await settings({ "notify.items": true }); await ensureNotifyAlarm(); assert.equal(alarms.size, 0, "items on but nothing watched (account known): no alarm");
+reset(); behave = roblox(catalogApi); local.d["rx.us.last"] = 42; local.d["rx.us.mark"] = { id: 42, c: await globalThis.__rxRbx.loginMark() }; await settings({ "notify.items": true }); await ensureNotifyAlarm(); assert.equal(alarms.size, 0, "items on but nothing watched (account known): no alarm");
 calls = []; assert.equal(await ntick(at(0)), "toosoon"); assert.equal(calls.length, 0);
 // account not known yet (fresh worker): one cached id lookup finds out, still no catalog request, and the alarm goes away
 reset(); behave = roblox(catalogApi); await settings({ "notify.items": true }); await ensureNotifyAlarm(); assert.equal(alarms.size, 1, "account unknown: one wake to find out");
 calls = []; assert.equal(await ntick(at(0)), "ok"); assert.deepEqual(calls.map((c) => c.url), ["https://users.roblox.com/v1/users/authenticated"], "no catalog request for an empty list");
 await ensureNotifyAlarm(); assert.equal(alarms.size, 0, "now known to be empty: no alarm");
 // the account is forgotten (another account signed in, maybe after a browser restart): the alarm comes back. Fails if forgetUserId stops telling notify.
-reset(); await settings({ "notify.items": true }); local.d["rx.us.last"] = 42; await ensureNotifyAlarm(); assert.equal(alarms.size, 0);
+reset(); await settings({ "notify.items": true }); local.d["rx.us.last"] = 42; local.d["rx.us.mark"] = { id: 42, c: await globalThis.__rxRbx.loginMark() }; await ensureNotifyAlarm(); assert.equal(alarms.size, 0);
 await globalThis.__rxRbx.forgetUserId();
 await new Promise((r) => setTimeout(r, 5)); assert.ok(alarms.has("rx-notify"), "re-evaluated when the account is forgotten");
 // the first watched item: the writer (writeScoped) messages the worker and the alarm starts. Fails if a watch-list write no longer reaches it.
-reset(); await settings({ "notify.items": true }); local.d["rx.us.last"] = 42; await ensureNotifyAlarm(); assert.equal(alarms.size, 0);
+reset(); await settings({ "notify.items": true }); local.d["rx.us.last"] = 42; local.d["rx.us.mark"] = { id: 42, c: await globalThis.__rxRbx.loginMark() }; await ensureNotifyAlarm(); assert.equal(alarms.size, 0);
 local.d["rx.nt.items@42"] = [W(1)];
 for (const f of onMsg) f({ type: "rx-changed", keys: ["rx.nt.items"] }, { id: "x" });
 await new Promise((r) => setTimeout(r, 5)); assert.ok(alarms.has("rx-notify"), "watch list changed: alarm created");
@@ -330,6 +331,20 @@ assert.equal(await ntick(at(0)), "error"); assert.deepEqual(local.d["rx.nt.isnap
 await settings({}); await ensureNotifyAlarm(); assert.ok(!("rx.nt.isnap@42" in local.d));
 
 // ───────────────────────── 8. per-account storage: switching accounts never mixes two people's data ─────────────────────────
+reset(); tradeWorld.inbound = [trade(55, "Example")]; tradeWorld.outbound = [];
+behave = roblox(tradesApi); await settings({ "notify.trades": true });
+await ntick(at(0));
+behave = roblox(url => url.includes("/Outbound?") ? json({}) : tradesApi(url));
+assert.equal(await ntick(at(5)), "error", "a missing page is not an empty trade list");
+assert.deepEqual(local.d["rx.nt.trades@42"].pending.map(x => x.id), [55]);
+
+reset(); behave = roblox(catalogApi); local.d["rx.nt.items@42"] = [W(9)];
+itemWorld.rows = { 9: { price: 100 } }; await settings({ "notify.items": true });
+await ntick(at(0)); assert.equal(local.d["rx.nt.alerts@42"], undefined);
+itemWorld.rows = { 9: { price: 80 } }; await ntick(at(10));
+assert.equal(local.d["rx.nt.alerts@42"]?.[0]?.message, "Price dropped to R$ 80 (was R$ 100)");
+await ntick(at(20)); assert.equal(local.d["rx.nt.alerts@42"].length, 1);
+assert.equal(local.d["rx.nt.alerts@7"], undefined);
 const asUser = (id, extra) => roblox((url, init) => (url.includes("users.roblox.com/v1/users/authenticated") ? json({ id }) : extra ? extra(url, init) : null));
 const switchTo = async (id, extra) => { await session.remove("rx.pt.uid"); behave = asUser(id, extra); };
 
@@ -422,6 +437,13 @@ for (const k of Object.keys(local.d)) if (k.startsWith("rx.nt.")) assert.ok(!k.s
   await settings({ "notify.items": true, "notify.friends": true });
   behave = asUser(42); await ntick(at(0)); await globalThis.__rxPlaytime.ensureAlarm(); await settle();
   assert.equal(local.d["rx.us.last"], 42); assert.equal(alarms.size, 0, "A: nothing watched, no alarms");
+  const readLogin = chrome.cookies.get;
+  chrome.cookies.get = async () => { throw Error("unavailable"); };
+  await ensureNotifyAlarm(); await ensureAlarm();
+  assert.ok(alarms.has("rx-notify") && alarms.has("rx-playtime"), "an unreadable login must not silence alarms using A's empty lists");
+  chrome.cookies.get = readLogin;
+  await ensureNotifyAlarm(); await ensureAlarm();
+  assert.equal(alarms.size, 0, "A verified again");
   jar = "login-B"; // the switch: no event reaches the worker
   local.d["rx.nt.items@7"] = [W(1)]; ping(["rx.nt.items"]); await settle();
   assert.ok(alarms.has("rx-notify"), "B watches an item: the item alarm is on");

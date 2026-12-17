@@ -28,7 +28,9 @@ assert.deepEqual(m.parseBlockedPage({ blockedUserIds: [] }), { ids: [], cursor: 
   const mid = await m.readBlockedList(async (c) => { if (c === "a") throw new Error("x"); return pages[c]; });
   assert.deepEqual(mid, { ids: [1, 2], complete: false }, "later failure: partial and flagged incomplete");
   const loop = await m.readBlockedList(async () => ({ blockedUserIds: [1], cursor: "same" }));
-  assert.equal(loop.complete, true, "same cursor twice ends the loop");
+  const invalid = await m.readBlockedList(async () => ({ blockedUserIds: [true, [5], {}] }));
+  const paged = await m.readBlockedList(async c => c ? { data: [2] } : { data: [1], nextPageCursor: "a" });
+  assert.deepEqual([m.diffAfter([2], loop), invalid, paged?.ids], [null, null, [1, 2]], "A repeated cursor or broken list cannot verify an unblock");
   let n = 0;
   const capped = await m.readBlockedList(async () => ({ blockedUserIds: [++n], cursor: "c" + n }), 3);
   assert.deepEqual(capped, { ids: [1, 2, 3], complete: false }, "page cap: incomplete");

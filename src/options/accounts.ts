@@ -8,7 +8,8 @@ import { saveSettings } from "../shared/settingsCore";
 import { MIN_PASSPHRASE, SAFETY_NOTE, type Info, type PublicAccount } from "../shared/accounts";
 
 type Cur = { userId: number; name: string; displayName: string } | null;
-type St = { enabled: boolean; accounts: PublicAccount[]; locked: boolean; unlocked: boolean; signedIn: boolean; current: Cur; max: number };
+type Recovery = { ticket: string; canRestore: boolean; signedIn: boolean };
+type St = { recovery?: Recovery; pendingRecovery?: boolean; resetTicket?: string; enabled: boolean; accounts: PublicAccount[]; locked: boolean; unlocked: boolean; signedIn: boolean | null; current: Cur; max: number };
 
 const root = document.getElementById("root")!;
 const fileEl = document.getElementById("ax-file") as HTMLInputElement;
@@ -18,9 +19,11 @@ let note: { text: string; kind: "ok" | "err" } | null = null;
 let busy = false;
 let loaded = false;
 // state that must survive a redraw
-const adv = { open: false, text: "", preview: null as null | { info: Info; already: boolean; full: boolean } };
+type Preview = { ticket: string; info: Info; already: boolean; full: boolean };
+const adv = { open: false, text: "", preview: null as Preview | null };
 
 injectStyle("rx-ax-style", `
+@media(max-width:560px){body>header{flex-wrap:wrap}body>header>.logo+div{flex:1 1 60%}}
 .ax-warn{background:var(--risk-bg);color:var(--risk-fg);border:1px solid var(--risk-line);border-radius:12px;padding:12px 16px;margin-top:16px;line-height:1.45}
 .ax-warn b{display:block;margin-bottom:2px}
 .ax-sec{background:var(--card);border:1px solid var(--line);border-radius:14px;margin-top:16px;padding:16px 18px}
@@ -69,17 +72,20 @@ async function call<T = Record<string, unknown>>(op: string, extra: Record<strin
 async function refresh(check = true) {
   const prevSigned = st.signedIn;
   const r = await call<St>("state", { check });
-  st = { enabled: r.enabled, accounts: r.accounts, locked: r.locked, unlocked: r.unlocked, signedIn: r.signedIn, current: check ? r.current : st.current, max: r.max };
+  st = { ...r, current: check ? r.current : st.current };
+  if (!r.unlocked || !r.enabled) { adv.preview = null; adv.text = ""; }
   if (!check) st.signedIn = prevSigned;
   loaded = true;
 }
 /** Runs one action with the page marked busy; shows its message or its error, then redraws. */
-async function act(fn: () => Promise<string | void>, opts: { check?: boolean } = {}) {
+async function act(fn: () => Promise<string | void>, opts: { check?: boolean; refresh?: boolean } = {}) {
   if (busy) return;
   busy = true; root.setAttribute("aria-busy", "true");
   try { const m = await fn(); note = m ? { text: m, kind: "ok" } : null; }
   catch (e) { note = { text: (e as Error).message, kind: "err" }; }
-  try { await refresh(opts.check !== false); } catch (e) { note = { text: (e as Error).message, kind: "err" }; }
+  if (opts.refresh !== false) {
+    try { await refresh(opts.check !== false); } catch (e) { note = { text: (e as Error).message, kind: "err" }; }
+  }
   busy = false; root.removeAttribute("aria-busy");
   draw();
 }
@@ -106,6 +112,33 @@ function ask(o: { title: string; body: (string | Node)[]; word?: string; buttons
 const who = (a: { displayName: string; name: string }) => `${a.displayName || a.name} (@${a.name})`;
 const warn = () => h("div", { class: "ax-warn", role: "note", id: "ax-safety" }, h("b", null, "Read this first"), SAFETY_NOTE);
 
+function recoverySec(backup: Recovery) {
+  async function resolve(action: "restore" | "discard") {
+    const restore = action === "restore";
+    const answer = await ask({
+      title: restore ? "Restore the previous login?" : "Discard the login backup?",
+      body: [restore
+        ? "This replaces the login in every Roblox tab. If the current login is unsaved, you may lose access to it. The previous login may have expired."
+        : "This permanently deletes the backup and leaves the browser as it is. You may need to sign in again to use the previous account."],
+      buttons: [{ label: restore ? "Restore previous login" : "Discard backup", kind: "danger", value: "yes" }],
+    });
+    if (answer !== "yes") return;
+    await act(async () => {
+      await call("resolveRecovery", { ticket: backup.ticket, action });
+      return restore ? "Previous session restored. Reload your Roblox tabs." : "Backup discarded. Your browser login is unchanged.";
+    });
+  }
+  return h("section", { class: "ax-warn", role: "alert", id: "ax-recovery" },
+    h("b", null, "An account check was interrupted"),
+    backup.canRestore
+      ? (backup.signedIn ? "The browser login changed." : "This browser is signed out.") + " Roxtra kept the previous login. You can decide later by closing this page."
+      : "No previous login can be restored. A temporary login may still be active. Discarding the backup leaves the browser as it is.",
+    h("div", { class: "ax-form" },
+      backup.canRestore ? h("button", { onclick: () => void resolve("restore") }, "Restore previous login") : null,
+      h("button", { onclick: () => void resolve("discard") }, "Discard backup"),
+      st.locked ? h("button", { onclick: () => void act(async () => { await call("lockNow"); }) }, "Lock now") : null));
+}
+
 function turnOnSec() {
   return h("section", { class: "ax-sec", id: "ax-off" }, h("h2", null, "The account switcher is off"),
     h("p", null, "It is off until you turn it on. When it is on, Roxtra can save the login sessions of Roblox accounts you own on this computer, and switch between them when you click."),
@@ -126,14 +159,14 @@ function currentSec() {
     body = [h("p", { id: "ax-cur" }, "Roblox is not accepting the session in this browser (signed out or expired). You can still switch to a saved account."),
       h("div", { class: "ax-form" }, h("button", { id: "ax-refresh", onclick: () => void act(async () => undefined) }, "Check again"))];
   } else {
-    body = [h("p", { id: "ax-cur" }, "You are not signed in to Roblox in this browser. You can switch to a saved account, or sign in on roblox.com and come back to save it."),
+    body = [h("p", { id: "ax-cur" }, st.signedIn === null ? "Your browser login has not been checked." : "You are not signed in to Roblox in this browser. You can switch to a saved account, or sign in on roblox.com and come back to save it."),
       h("div", { class: "ax-form" }, h("button", { id: "ax-refresh", onclick: () => void act(async () => undefined) }, "Check again"))];
   }
   return h("section", { class: "ax-sec", id: "ax-current" }, h("h2", null, "This browser right now"), ...body);
 }
 
 async function saveCurrent() {
-  await act(async () => { const r = await call<{ action: string; account: PublicAccount }>("saveCurrent"); return `${r.action === "added" ? "Saved" : "Updated"} ${who(r.account)}.`; });
+  await act(async () => { const r = await call<{ action: string; account: PublicAccount }>("saveCurrent", { from: st.current?.userId }); return `${r.action === "added" ? "Saved" : "Updated"} ${who(r.account)}.`; });
 }
 
 function lockedSec() {
@@ -141,8 +174,10 @@ function lockedSec() {
   const go = () => void act(async () => { await call("unlock", { pass: pass.value }); return "Unlocked until you close the browser."; });
   pass.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
   return h("section", { class: "ax-sec", id: "ax-locked" }, h("h2", null, "Locked"),
-    h("p", null, "Your saved accounts are encrypted. Enter your passphrase to switch, save or export. It stays unlocked until you close the browser."),
-    h("div", { class: "ax-form" }, pass, h("button", { class: "pri", id: "ax-unlock", onclick: go }, "Unlock")));
+    h("p", null, st.pendingRecovery ? "Unlock to finish an interrupted account check." : "Your saved accounts are encrypted. Enter your passphrase to switch, save or export. It stays unlocked until you close the browser."),
+    h("div", { class: "ax-form" }, pass, h("button", { class: "pri", id: "ax-unlock", onclick: go }, "Unlock")),
+    st.resetTicket ? h("div", { class: "ax-form" }, "Forgot your passphrase?",
+      h("button", { id: "ax-reset-recovery", onclick: () => void doWipe(st.resetTicket) }, "Erase saved accounts and start over")) : null);
 }
 
 function listSec() {
@@ -157,7 +192,7 @@ function listSec() {
       h("span", { class: "ax-dot", style: { background: a.color } }),
       h("img", { class: "ax-av", src: a.avatar || null, alt: "", referrerpolicy: "no-referrer", width: 44, height: 44 }),
       h("div", { class: "ax-who" }, h("b", null, a.label || a.displayName || a.name, isNow ? h("span", { class: "ax-badge now" }, "Signed in now") : null, a.unverified ? h("span", { class: "ax-badge", title: "Imported. It is checked with Roblox the first time you switch to it." }, "Not checked yet") : null),
-        h("span", null, `${a.displayName || a.name} (@${a.name})`, " · ", st.locked ? "session saved, locked" : "session saved, NOT encrypted")),
+        h("span", null, `${a.displayName || a.name} (@${a.name})`, " · ", locked ? "Locked" : st.locked ? "Encrypted" : "NOT encrypted")),
       h("button", { class: "pri ax-switch", disabled: isNow || undefined, title: locked ? "Unlock first" : "Make this the signed-in account", onclick: () => void doSwitch(a) }, isNow ? "Current" : "Switch"),
       h("div", { class: "ax-tools" }, label, color,
         h("button", { class: "ax-up", disabled: i === 0 || undefined, "aria-label": `Move ${who(a)} up`, title: "Move up", onclick: () => void act(async () => { await call("move", { id: a.id, dir: -1 }); }, { check: false }) }, icon("chevron-up", 14)),
@@ -187,8 +222,8 @@ async function doSwitch(a: PublicAccount, refused = false) {
   }
   let again = false;
   await act(async () => {
-    if (saveFirst) await call("saveCurrent");
-    const r = await call<{ displayName: string; name: string; reloaded: number }>("switch", { id: a.id, force }).catch((e) => { if (e.code !== "unsaved") throw e; again = true; });
+    if (saveFirst) await call("saveCurrent", { from: c?.userId });
+    const r = await call<{ displayName: string; name: string; reloaded: number }>("switch", { id: a.id, force, from: c?.userId ?? null }).catch((e) => { if (e.code !== "unsaved") throw e; again = true; });
     if (!r) return;
     return `Switched to ${who(r)}. ${r.reloaded ? "Your Roblox tabs were reloaded." : "Opened Roblox."}`;
   });
@@ -215,8 +250,8 @@ function addSec() {
   const prev = p ? h("div", { class: "ax-prev", id: "ax-preview" },
     h("img", { class: "ax-av", src: p.info.avatar || null, alt: "", referrerpolicy: "no-referrer", width: 44, height: 44 }),
     h("div", { class: "ax-who" }, h("b", null, who({ displayName: p.info.displayName, name: p.info.name })), h("span", null, p.already ? "Already saved: this will replace its saved session." : "Roblox says this cookie belongs to this account.")),
-    h("button", { class: "pri", id: "ax-confirm-add", disabled: p.full || undefined, onclick: () => void confirmAdd(p.info) }, p.full ? "List is full" : "Save this account"),
-    h("button", { id: "ax-cancel-add", onclick: () => void act(async () => { await call("cancelPending"); adv.preview = null; adv.text = ""; }, { check: false }) }, "Cancel")) : null;
+    h("button", { class: "pri", id: "ax-confirm-add", disabled: p.full || undefined, onclick: () => void confirmAdd(p) }, p.full ? "List is full" : "Save this account"),
+    h("button", { id: "ax-cancel-add", onclick: () => void act(async () => { await call("cancelPending", { ticket: p.ticket }); adv.preview = null; adv.text = ""; }, { check: false }) }, "Cancel")) : null;
   return h("section", { class: "ax-sec", id: "ax-add" }, h("h2", null, "Add an account"),
     h("p", null, "To add an account you own, sign in to Roblox as it in this browser, then press \"Save the account I'm signed in as now\" (above). That is the safest way."),
     h("details", { id: "ax-adv", open: adv.open || null, ontoggle: (e: Event) => { adv.open = (e.target as HTMLDetailsElement).open; } },
@@ -231,20 +266,24 @@ function addSec() {
 async function checkCookie(value: string) {
   adv.preview = null;
   await act(async () => {
-    const r = await call<{ info: Info; already: boolean; full: boolean }>("preview", { cookie: value });
-    adv.preview = { info: r.info, already: r.already, full: r.full };
-    adv.text = ""; // the pasted value now lives only in the worker's memory
+    adv.preview = await call<Preview>("preview", { cookie: value });
+    adv.text = "";
     return "That cookie is valid. Check the name below, then confirm.";
   });
 }
-async function confirmAdd(info: Info) {
+async function confirmAdd({ ticket, info }: Preview) {
   const v = await ask({
     title: `Save ${who(info)}?`,
     body: ["This stores a login session for this account on this computer. Only save an account that is yours. You can remove it again at any time."],
     buttons: [{ label: "Yes, it is my account. Save it", value: "yes", kind: "pri" }],
   });
   if (v !== "yes") return;
-  await act(async () => { const r = await call<{ action: string; account: PublicAccount }>("confirmAdd"); adv.preview = null; adv.text = ""; adv.open = false; return `${r.action === "added" ? "Saved" : "Updated"} ${who(r.account)}.`; });
+  await act(async () => {
+    adv.preview = null;
+    const r = await call<{ action: string; account: PublicAccount }>("confirmAdd", { ticket });
+    adv.text = ""; adv.open = false;
+    return `${r.action === "added" ? "Saved" : "Updated"} ${who(r.account)}.`;
+  });
 }
 
 function lockSec() {
@@ -266,7 +305,12 @@ function lockSec() {
     h("div", { class: "ax-form" },
       st.unlocked ? h("button", { id: "ax-locknow", onclick: () => void act(async () => { await call("lockNow"); return "Locked."; }) }, "Lock now") : null),
     h("div", { class: "ax-form" }, old, n1,
-      h("button", { id: "ax-change", onclick: () => void act(async () => { await call("changeLock", { old: old.value, pass: n1.value }); return "Passphrase changed."; }) }, "Change passphrase")));
+      h("button", { id: "ax-change", onclick: () => void act(async () => {
+        await call("changeLock", { old: old.value, pass: n1.value });
+        if (!adv.preview) return "Passphrase changed.";
+        adv.preview = null;
+        return "Passphrase changed. Paste the cookie and check it again before saving.";
+      }) }, "Change passphrase")));
 }
 
 // ── backup ───────────────────────────────────────────────────────────────────
@@ -286,7 +330,7 @@ async function doExport() {
   }, { check: false });
 }
 async function doImport() {
-  const v = await ask({ title: "Import accounts?", body: [...FILE_WARN, "Only import a file you made yourself. Roxtra checks each account with Roblox the first time you switch to it."], word: "IMPORT", buttons: [{ label: "Choose the file", value: "go", kind: "danger" }] });
+  const v = await ask({ title: "Import accounts?", body: [...FILE_WARN, "Only import a file you made yourself. Existing accounts stay unchanged. Roxtra checks each new account with Roblox the first time you switch to it."], word: "IMPORT", buttons: [{ label: "Choose the file", value: "go", kind: "danger" }] });
   if (v !== "go") return;
   fileEl.value = ""; fileEl.click();
 }
@@ -294,8 +338,10 @@ fileEl.addEventListener("change", () => {
   const f = fileEl.files?.[0]; if (!f) return;
   void act(async () => {
     if (f.size > 2_000_000) throw new Error("That file is too big to be an accounts export.");
-    const r = await call<{ added: number; updated: number; skipped: number }>("importAll", { text: await f.text() });
-    return `Imported ${r.added} new and updated ${r.updated}${r.skipped ? `; skipped ${r.skipped} that were not usable` : ""}. Delete the file now.`;
+    const r = await call<{ added: number; duplicates: number; skipped: number }>("importAll", { text: await f.text() });
+    const kept = r.duplicates ? ` Kept ${r.duplicates} existing ${r.duplicates === 1 ? "account" : "accounts"} unchanged.` : "";
+    const skipped = r.skipped ? ` Skipped ${r.skipped} unusable or excess entries.` : "";
+    return `Imported ${r.added} new.${kept}${skipped} Delete the file when you finish.`;
   }, { check: false });
 });
 
@@ -307,10 +353,24 @@ function backupSec() {
       h("button", { id: "ax-wipe", class: "danger", onclick: () => void doWipe() }, "Erase everything")),
     h("div", { class: "ax-note" }, "An export is a plain-text file of login sessions. Treat it like a password list: never share it. Erase everything removes every saved account and the passphrase from this browser."));
 }
-async function doWipe() {
-  const v = await ask({ title: "Erase all saved accounts?", body: ["This removes every saved account, its session and the passphrase from this browser. It does not sign you out of Roblox and does not change any account."], word: "ERASE", buttons: [{ label: "Erase everything", value: "go", kind: "danger" }] });
+async function doWipe(ticket?: string) {
+  const body = ticket
+    ? ["You will permanently lose all saved accounts, the passphrase and the backup from the interrupted account check.",
+      "Your current browser login may be temporary. It stays unchanged. You cannot restore the previous login from this backup afterward."]
+    : ["This removes every saved account, its session and the passphrase from this browser. It does not sign you out of Roblox and does not change any account."];
+  const v = await ask({ title: ticket ? "Erase accounts and recovery backup?" : "Erase all saved accounts?", body, word: "ERASE", buttons: [{ label: "Erase everything", value: "go", kind: "danger" }] });
   if (v !== "go") return;
   adv.preview = null; adv.text = "";
+  if (ticket) {
+    // A normal state refresh could try to restore the login after a failed or stale reset.
+    await act(async () => {
+      try { await call("resetRecovery", { ticket }); }
+      catch { throw new Error("Could not reset accounts. Reload this page to check recovery before trying again."); }
+      st = { enabled: true, accounts: [], locked: false, unlocked: true, signedIn: null, current: null, max: st.max };
+      return "Saved accounts and recovery backup erased. Your browser login is unchanged.";
+    }, { refresh: false });
+    return;
+  }
   await act(async () => { await call("wipe"); return "Everything was erased."; });
 }
 
@@ -322,6 +382,8 @@ function draw() {
   const parts: (Node | null)[] = [warn(), note ? h("div", { class: "ax-msg " + note.kind, role: note.kind === "err" ? "alert" : "status", id: "ax-msg" }, note.text) : null];
   if (!loaded) parts.push(h("div", { class: "ax-empty" }, "Loading..."));
   else if (!st.enabled) parts.push(turnOnSec());
+  else if (st.pendingRecovery) parts.push(lockedSec());
+  else if (st.recovery) parts.push(recoverySec(st.recovery));
   else {
     if (st.locked && !st.unlocked) parts.push(lockedSec());
     if (!st.locked) parts.push(lockSec()); // no passphrase yet: this comes first, saving is blocked until it is set
@@ -333,4 +395,7 @@ function draw() {
 
 draw();
 void act(async () => undefined);
+chrome.runtime.onMessage.addListener((m, sender) => {
+  if (sender.id === chrome.runtime.id && m?.type === "rx-acct-recovery" && !busy) void act(async () => undefined);
+});
 chrome.storage.onChanged.addListener((ch, area) => { if (area === "local" && ch["roxtra.settings"] && !busy) void act(async () => undefined); });

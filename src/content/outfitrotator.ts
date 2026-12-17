@@ -64,10 +64,13 @@ async function rotateIfDue(): Promise<boolean> {
     try {
       const plan = await planOutfit(next); // reads only
       name = plan.name;
-      if (!isRotationActive(await readRotator())) { await release(true); return false; } // Stop pressed while the outfit was loading: do not write
+      const latest = await readRotator();
+      if (!allowed || latest.claim !== claim || !isRotationActive(latest) || pickNextOutfitId(latest) !== next) {
+        await release(true); return false;
+      }
       ok = (await wearPlanned(plan)).ok;
     } catch { ok = false; }
-    await updateRotator((o) => ({ lastOutfitId: next, lastOutfitName: ok ? name : null, lastResult: ok ? "worn" : "failed", claim: o.claim === claim ? null : o.claim }));
+    await updateRotator((o) => o.claim === claim ? { lastOutfitId: next, lastOutfitName: ok ? name : null, lastResult: ok ? "worn" : "failed", claim: null } : {});
     return ok;
   };
   return typeof navigator !== "undefined" && navigator.locks ? navigator.locks.request("roxtra-outfit-rotator", { ifAvailable: true }, (l) => (l ? run() : false)) : run();

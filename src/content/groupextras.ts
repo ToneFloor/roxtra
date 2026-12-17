@@ -7,7 +7,7 @@ import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor, closeAnimated } from "../shared/dom";
 import { icon } from "../shared/icons";
 import { ApiError, rbx } from "../shared/api";
-import { viewerId } from "../shared/session";
+import { freshViewerId, viewerId } from "../shared/session";
 import { readMine, writeMine } from "../shared/userData";
 import { grayGrid } from "../shared/bots";
 import { runBulkUnfriend as runSequential } from "../shared/friends";
@@ -99,22 +99,19 @@ async function getAllGames(gid: number, filter: 1 | 2, maxPages: number, onPage?
   return { games, capped: true };
 }
 const getMembership = (gid: number) =>
-  rbx<Membership>(`${GROUPS_API}/groups/${gid}/membership`, { ttl: 120_000 }).catch((e) => {
-    if (e instanceof ApiError && (e.status === 401 || e.status === 403)) return null; // logged out / not allowed
-    throw e;
-  });
+  rbx<Membership>(`${GROUPS_API}/groups/${gid}/membership`, { private: true, ttl: 120_000 });
 
 // ── Pills on the group header ─────────────────────────────────────────────────
 function pill(text: string, title?: string, href?: string, cls = ""): HTMLElement {
   return h(href ? "a" : "span", { class: `${href ? PILL_BTN : PILL} ${cls}`.trim(), title, href }, text);
 }
 
-const addCreated = (gid: number) => once("created", () => addCreated1(gid));
+const addCreated = (gid: number) => once("created" + gid, () => addCreated1(gid));
 async function addCreated1(gid: number) {
   const owner = await waitFor<HTMLElement>(".profile-header-details-owner-name");
   if (!owner || groupIdFromPath(location.pathname) !== gid || document.querySelector(".rx-gx-created")) return;
   const date = fmtDate(await getCreated(gid).catch(() => undefined));
-  if (!date || document.querySelector(".rx-gx-created")) return;
+  if (!date || groupIdFromPath(location.pathname) !== gid || document.querySelector(".rx-gx-created")) return;
   owner.insertAdjacentElement("afterend", h("div", { class: "rx-gx-created text-caption-medium content-muted" }, `Created ${date}`));
 }
 
@@ -136,7 +133,7 @@ function onScreen(el: Element): Promise<void> {
 
 const insightsBox = () => document.querySelector<HTMLElement>(".profile-insights-container") ?? waitFor<HTMLElement>(".profile-insights-container", 5000);
 
-const addVisits = (gid: number) => once("visits", () => addVisits1(gid));
+const addVisits = (gid: number) => once("visits" + gid, () => addVisits1(gid));
 async function addVisits1(gid: number) {
   if (document.querySelector(".rx-gx-visits")) return;
   try {
@@ -155,16 +152,16 @@ async function addVisits1(gid: number) {
   } catch { /* rate limited or blocked: no pill */ }
 }
 
-const addFunds = (gid: number) => once("funds", () => addFunds1(gid));
+const addFunds = (gid: number) => once("funds" + gid, () => addFunds1(gid));
 async function addFunds1(gid: number) {
   const m = await getMembership(gid).catch(() => null);
   if (!m || groupIdFromPath(location.pathname) !== gid || !canSeeFunds(m) || document.querySelector(".rx-gx-funds")) return;
   const [cur, vis] = await Promise.all([
-    rbx<{ robux?: number }>(`https://economy.roblox.com/v1/groups/${gid}/currency`, { ttl: 60_000 }).catch(() => null),
-    rbx<{ areGroupFundsVisible?: boolean }>(`${GROUPS_API}/groups/${gid}/settings`, { ttl: 120_000 }).catch(() => null),
+    rbx<{ robux?: number }>(`https://economy.roblox.com/v1/groups/${gid}/currency`, { private: true, ttl: 60_000 }).catch(() => null),
+    rbx<{ areGroupFundsVisible?: boolean }>(`${GROUPS_API}/groups/${gid}/settings`, { private: true, ttl: 120_000 }).catch(() => null),
   ]);
   const box = await insightsBox();   // Roblox re-renders this row once membership loads, so look it up now instead of keeping an old element
-  if (!cur || !Number.isFinite(cur.robux) || !box || document.querySelector(".rx-gx-funds")) return;
+  if (groupIdFromPath(location.pathname) !== gid || !cur || !Number.isFinite(cur.robux) || !box || document.querySelector(".rx-gx-funds")) return;
   const isPublic = typeof vis?.areGroupFundsVisible === "boolean" ? vis.areGroupFundsVisible : null;
   const tip = isPublic === true ? "Community funds (visible to all members)" : isPublic === false ? "Community funds (hidden from regular members, you can see them through your role)" : "Community funds (you can see them through your role)";
   box.append(pill(`R$ ${cur.robux!.toLocaleString("en-US")}${isPublic === false ? " (private)" : ""}`, tip, `/communities/configure?id=${gid}#!/revenue/summary`, "rx-gx-funds"));
@@ -348,23 +345,23 @@ function flagRow(m: FlaggedMember, img?: string): HTMLElement {
 }
 
 // ── Group page entry ────────────────────────────────────────────────────────────
-function groupPage(gid: number, s: Settings, rogold: boolean) {
+function groupPage(gid: number, s: Settings) {
   injectStyle("roxtra-groupextras", CSS);
-  const wantVisits = !!s["groups.placeVisits"] && !rogold, wantFunds = !!s["groups.fundsPill"] && !rogold;
+  const wantVisits = !!s["groups.placeVisits"], wantFunds = !!s["groups.fundsPill"];
   const wantHidden = !!s["groups.hiddenGames"], wantCheck = !!s["groups.memberCheck"];
 
   // The two actions sit at the end of Roblox's pill row, as pill buttons like its own "Members" button.
-  const ensureButtons = () => once("buttons", ensureButtons1);
+  const ensureButtons = () => once("buttons" + gid, ensureButtons1);
   async function ensureButtons1() {
     const box = await insightsBox();
     if (!box || groupIdFromPath(location.pathname) !== gid) return;
-    if (wantHidden && !box.querySelector(".rx-gx-hidden")) box.append(h("button", { type: "button", class: `${PILL_BTN} rx-gx-hidden`, title: "Games of this community that are not in its public list", onclick: () => openHiddenGames(gid) }, "Hidden games"));
-    if (wantCheck && !box.querySelector(".rx-gx-check")) box.append(h("button", { type: "button", class: `${PILL_BTN} rx-gx-check`, title: "Scan the newest members for likely bots (read-only)", onclick: () => openMemberCheck(gid) }, "Check members"));
+    if (wantHidden && !box.querySelector(".rx-gx-hidden")) box.append(h("button", { type: "button", class: `${PILL_BTN} rx-gx-hidden`, title: "Games of this community that are not in its public list", onclick: () => groupIdFromPath(location.pathname) === gid && openHiddenGames(gid) }, "Hidden games"));
+    if (wantCheck && !box.querySelector(".rx-gx-check")) box.append(h("button", { type: "button", class: `${PILL_BTN} rx-gx-check`, title: "Scan the newest members for likely bots (read-only)", onclick: () => groupIdFromPath(location.pathname) === gid && openMemberCheck(gid) }, "Check members"));
   }
   // Every step is idempotent (checks for its own element, data comes from the request cache).
   const paint = () => {
     if (groupIdFromPath(location.pathname) !== gid) return;
-    if (s["groups.createdDate"] && !rogold) void addCreated(gid);
+    if (s["groups.createdDate"]) void addCreated(gid);
     if (wantVisits) void addVisits(gid);
     if (wantFunds) void addFunds(gid);
     if (wantHidden || wantCheck) void ensureButtons();
@@ -377,7 +374,7 @@ function groupPage(gid: number, s: Settings, rogold: boolean) {
 
 // ── Bulk leave (STATE-CHANGING, default off) ──────────────────────────────────
 /** DELETE /v1/groups/{id}/users/{me}. Throws ApiError (with retryAfter on 429) so the sequential runner can back off. */
-const leaveGroup = (gid: number, uid: number) => rbx<unknown>(`${GROUPS_API}/groups/${gid}/users/${uid}`, { method: "DELETE", ttl: 0, retry429: false }).then(() => undefined);
+const leaveGroup = (gid: number, uid: number) => rbx<unknown>(`${GROUPS_API}/groups/${gid}/users/${uid}`, { method: "DELETE", expectedViewer: uid, ttl: 0, retry429: false }).then(() => undefined);
 
 function listPage() {
   injectStyle("roxtra-groupextras", CSS);
@@ -396,7 +393,7 @@ function listPage() {
       try {
         const uid = await viewerId();
         if (!uid) throw new ApiError(401, "logged out");
-        const rows = await rbx<{ data: RoleRow[] }>(`${GROUPS_API}/users/${uid}/groups/roles?includeLocked=true`, { ttl: 30_000 });
+        const rows = await rbx<{ data: RoleRow[] }>(`${GROUPS_API}/users/${uid}/groups/roles?includeLocked=true`, { private: true, ttl: 30_000 });
         if (!alive) return;
         select(uid, leaveCandidates(rows.data ?? []));
       } catch (e) {
@@ -427,13 +424,14 @@ function listPage() {
     function confirm(uid: number, cands: LeaveCandidate[], ids: number[]) {
       const who = resolveLeave(ids, cands);
       if (!who.length) return;
-      const yes = h("button", { class: "rx-gx-btn rx-danger rx-gx-yes", onclick: () => void run(uid, who) }, `Yes, leave ${who.length} communit${who.length === 1 ? "y" : "ies"}`);
+      const yes = h("button", { class: "rx-gx-btn rx-danger rx-gx-yes", onclick: (e: Event) => { if (e.isTrusted && yes.isConnected) void run(uid, who); } }, `Yes, leave ${who.length} communit${who.length === 1 ? "y" : "ies"}`);
       const no = h("button", { class: "rx-gx-btn rx-gx-no", onclick: () => select(uid, cands, new Set(ids)) }, "Cancel");
       body.replaceChildren(h("div", { class: "rx-gx-confirm" },
         h("b", null, `You are about to leave ${who.length} communit${who.length === 1 ? "y" : "ies"}:`),
         h("ul", null, ...who.map((c) => h("li", null, `${c.name} (id ${c.id})`))),
         h("div", { class: "rx-gx-sub" }, "One at a time with a short delay. To rejoin you would have to join each one again."),
         h("div", { class: "rx-gx-bar2", style: { marginTop: "8px" } }, yes, no)));
+      no.focus();
     }
 
     async function run(uid: number, who: LeaveCandidate[]) {
@@ -442,7 +440,10 @@ function listPage() {
       const prog = h("div", { class: "rx-gx-msg rx-gx-prog" }, `Leaving 0/${who.length}…`);
       body.replaceChildren(prog);
       const byId = new Map(who.map((c) => [c.id, c.name]));
-      const res = await runSequential(who.map((c) => c.id), (id) => leaveGroup(id, uid), {
+      const res = await runSequential(who.map((c) => c.id), async (id) => {
+        if (await freshViewerId() !== uid || !alive) throw new ApiError(401, "Account or page changed");
+        return leaveGroup(id, uid);
+      }, {
         delayMs: 1500, maxRetries: 4,
         onProgress: (n, total) => { if (alive) prog.textContent = `Leaving ${n}/${total}…`; },
         stopped: () => !alive,
@@ -451,7 +452,7 @@ function listPage() {
       if (!alive) return;
       const name = (id: number) => byId.get(id) ?? String(id);
       body.replaceChildren(
-        h("div", { class: "rx-gx-msg rx-gx-result" }, `Left ${res.done.length} of ${who.length}.${res.failed.length ? ` ${res.failed.length} failed.` : ""}${res.skipped.length ? ` ${res.skipped.length} skipped (logged out).` : ""}`),
+        h("div", { class: "rx-gx-msg rx-gx-result" }, `Left ${res.done.length} of ${who.length}.${res.failed.length ? ` ${res.failed.length} failed.` : ""}${res.skipped.length ? ` ${res.skipped.length} skipped (stopped).` : ""}`),
         h("ul", null, ...res.done.map((id) => h("li", null, `Left: ${name(id)}`))),
         h("ul", null, ...res.failed.map((f) => h("li", null, `Failed (${f.status || "network"}): ${name(f.id)}`))),
         h("div", { class: "rx-gx-bar2" }, h("button", { class: "rx-gx-btn", onclick: () => { close(); location.reload(); } }, "Close and refresh")));
@@ -492,10 +493,11 @@ async function listExtras(s: Settings) {
 
   // ── pending join requests: one call, drawn only when there is at least one ──
   if (wantPending) {
-    void rbx<unknown>("https://groups.roblox.com/v1/user/groups/pending", { ttl: 120_000, mirror: false }).then(parsePending, () => []).then((p) => { pending = p; apply(); });
+    void rbx<unknown>("https://groups.roblox.com/v1/user/groups/pending", { ttl: 120_000, private: true }).then(parsePending, () => []).then((p) => { pending = p; apply(); });
   }
   const drawPending = (listEl: HTMLElement) => {
-    listEl.querySelectorAll(".rx-gx-pend").forEach((n) => n.remove());
+    // Roblox can move the real rows into a nested list after the first draw.
+    sidebar.querySelectorAll(".rx-gx-pend").forEach((n) => n.remove());
     if (!pending.length) return;
     let n = LAST + 1;
     const head = h("div", { class: "groups-list-heading rx-gx-pend", "data-rx-row": "1", style: { order: String(n++) } }, "Pending requests");
@@ -521,7 +523,7 @@ async function listExtras(s: Settings) {
     return el;
   }
   function addRow(listEl: HTMLElement): HTMLElement {
-    let el = listEl.querySelector<HTMLElement>(".rx-gx-add");
+    let el = sidebar!.querySelector<HTMLElement>(".rx-gx-add");
     if (!el) el = h("div", { class: "groups-list-item rx-gx-add content-muted", "data-rx-row": "1", "data-rx-add": "1" }, h("span", { class: "rx-gx-fname" }, "+ New folder"));
     if (el.parentElement !== listEl) listEl.append(el);
     const label = el.querySelector<HTMLElement>(".rx-gx-fname")!;
@@ -665,13 +667,28 @@ async function listExtras(s: Settings) {
 
 async function main() {
   const s = await loadSettings();
-  const gid = groupIdFromPath(location.pathname);
-  if (gid) {
-    groupPage(gid, s, false);
-    void listExtras(s);
-  } else if (isGroupListPath(location.pathname)) {
-    if (s["groups.bulkLeave"]) listPage();
-    void listExtras(s);
+  let gid: number | undefined;
+  const route = () => {
+    const next = groupIdFromPath(location.pathname) || 0;
+    if (next === gid) return;
+    gid = next;
+    document.querySelectorAll(".rx-gx-created,.rx-gx-funds,.rx-gx-visits,.rx-gx-hidden,.rx-gx-check,#rx-gx-leave").forEach(el => el.remove());
+    if (gid) groupPage(gid, s);
+    else if (isGroupListPath(location.pathname) && s["groups.bulkLeave"]) listPage();
+    if (gid || isGroupListPath(location.pathname)) void listExtras(s);
+  };
+  route();
+  if (window.navigation) {
+    window.navigation.addEventListener("currententrychange", route);
+  } else {
+    // pushState skips popstate. Check the path when Roblox redraws the community.
+    window.addEventListener("popstate", route);
+    let path = location.pathname;
+    new MutationObserver(() => {
+      if (location.pathname === path) return;
+      path = location.pathname;
+      route();
+    }).observe(document.getElementById("content") ?? document.body, { childList: true, subtree: true, characterData: true });
   }
 }
 void main();

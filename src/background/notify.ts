@@ -16,9 +16,9 @@
 import { loadSettings, type Settings } from "../shared/settingsCore";
 import { G_FRIENDS, migrateGroup } from "../shared/userStores";
 import {
-  EMPTY_TRADES, ITEM_GAP, K_EXTRA, K_ISNAP, K_ITEMS, K_LASTSEEN, K_LOG, K_META, K_NAMES, K_PINS, K_PRES, K_SEEN, K_SEEN_I, K_SEEN_T, K_TRADES, TRADE_GAP,
+  EMPTY_TRADES, ITEM_GAP, K_ALERTS, K_EXTRA, K_ISNAP, K_ITEMS, K_LASTSEEN, K_LOG, K_META, K_NAMES, K_PINS, K_PRES, K_SEEN, K_SEEN_I, K_SEEN_T, K_TRADES, TRADE_GAP,
   migrateNotify, recordLastSeen, appendLog, cleanWatches, clickUrl, dedupe, diffItem, diffPresence, diffTrades, friendNote, indexDetails, inQuietHours,
-  isDue, itemKey, itemNote, itemsBody, limitNotes, logRowsFor, mergeNames, needsReconcile, newTradeEvent, parseCount, parsePending,
+  isDue, itemAlerts, itemKey, itemNote, itemsBody, limitNotes, logRowsFor, mergeNames, needsReconcile, newTradeEvent, parseCount, parsePending,
   resolvedEvent, snapOf, tradeNote, watchList,
   type FriendEvent, type ItemEvent, type ItemSnap, type LogRow, type Names, type Note, type Pending, type PresSnap, type Seen, type TradeEvent, type TradeState,
 } from "../shared/notify";
@@ -105,7 +105,11 @@ async function tradesStep(f: typeof fetch, now: number, s: Settings, uid: number
   // 2026-12-15). Same budget as two count calls: the inbound count plus the outbound LIST every wake; the inbound list
   // is read only when its count moved, nothing is known yet, or on the periodic safety pass.
   const wake = (st.wake + 1) % 1_000_000;
-  const list = async (dir: "Inbound" | "Outbound") => parsePending(await getJson(f, `${TRADES}/${dir}?limit=25&sortOrder=Desc`, { method: "GET" }), dir === "Inbound" ? "in" : "out");
+  const list = async (dir: "Inbound" | "Outbound") => {
+    const page = await getJson(f, `${TRADES}/${dir}?limit=25&sortOrder=Desc`, { method: "GET" });
+    if (!Array.isArray((page as { data?: unknown })?.data)) throw new HttpError(0);
+    return parsePending(page, dir === "Inbound" ? "in" : "out");
+  };
   const inbound: Pending[] = needsReconcile({ ...st, wake }, inc, null) ? await list("Inbound") : st.pending.filter((p) => p.dir === "in");
   const current: Pending[] = [...inbound, ...(await list("Outbound"))];
   const { added, gone } = diffTrades(st, current);
@@ -145,8 +149,15 @@ async function itemsStep(f: typeof fetch, now: number, s: Settings, uid: number)
     next[k] = cur;
   }
   const d = dedupe<ItemEvent>(events, await getU<Seen>(K_SEEN_I, uid, {}), now);
-  await setU(uid, { [K_ISNAP]: next, [K_SEEN_I]: d.seen });
-  await show(d.fresh.map((e) => itemNote(e, now)), s, now);
+  const notes = d.fresh.map((e) => itemNote(e, now));
+  const updates: Record<string, unknown> = { [K_ISNAP]: next, [K_SEEN_I]: d.seen };
+  if (notes.length) {
+    const recent = d.fresh.map(({ id, type, name }, i) => ({ t: now, id, type, name, message: notes[i].message }));
+    const old = await getU<unknown>(K_ALERTS, uid, []);
+    updates[K_ALERTS] = [...recent, ...itemAlerts(old, now)].slice(0, 100);
+  }
+  await setU(uid, updates);
+  await show(notes, s, now);
 }
 
 // ── The 5-minute alarm ───────────────────────────────────────────────────────

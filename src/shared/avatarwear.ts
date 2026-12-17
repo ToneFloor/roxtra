@@ -1,6 +1,7 @@
 // Network half of the Avatar Studio writes, shared by the Studio panel (content/avatareditor.ts), the outfit rotator (content/outfitrotator.ts)
 // and the outfit-per-game prompt (content/outfitpergame.ts). Every write goes through assertAllowedStep() first, so only the whitelisted
 // avatar requests (src/shared/avatareditor.ts) can ever leave. Nothing here decides WHEN to write: each caller confirms with the user first.
+import { freshViewerId, viewerId } from "./session";
 import { ApiError, rbx } from "./api";
 import {
   AVATAR_URL, assertAllowedStep, diffLooks, errorText, lookFromAvatar, lookFromOutfit, outfitDetailsUrl, outfitNameOf, parseEmoteResult, parseWearResult, wearOutfitSteps,
@@ -13,11 +14,13 @@ export const errMsg = (e: unknown): string =>
 /** Send the steps in order; stop at the first request that fails. Refused items are only reported: the next step still runs. set-wearing-assets and the v4 emote PATCH can answer 200 and still refuse items, so their bodies are read. */
 export async function runSteps(steps: Step[], nameOf: (id: number) => string): Promise<{ ok: boolean; report: { ok: boolean; text: string }[] }> {
   const report: { ok: boolean; text: string }[] = [];
+  const expectedViewer = await viewerId();
   let ok = true;
   for (const s of steps) {
     assertAllowedStep(s);
     try {
-      const res = await rbx<unknown>(s.url, { method: s.method, body: s.body, ttl: 0, retry429: false });
+      if (!expectedViewer || await freshViewerId() !== expectedViewer) throw new Error("Could not verify this account. Reload and try again.");
+      const res = await rbx<unknown>(s.url, { expectedViewer, method: s.method, body: s.body, ttl: 0, retry429: false });
       if (s.url.endsWith("/set-wearing-assets")) {
         const w = parseWearResult(res);
         if (!w.ok) { ok = false; report.push({ ok: false, text: `${s.label}: Roblox did not wear ${w.invalid.map(nameOf).join(", ") || "some items"} (not owned, off sale or not wearable).` }); continue; }
@@ -35,8 +38,8 @@ export type OutfitPlan = { id: number; name: string; cur: Look; out: Look; steps
 /** READ ONLY: fetch your avatar and one outfit fresh and work out the requests that would wear it. Sends nothing that changes the account. */
 export async function planOutfit(id: number): Promise<OutfitPlan> {
   const [rawAvatar, rawOutfit] = await Promise.all([
-    rbx<unknown>(AVATAR_URL, { ttl: 0, retry429: false }),
-    rbx<unknown>(outfitDetailsUrl(id), { ttl: 0, retry429: false }),
+    rbx<unknown>(AVATAR_URL, { fresh: true, retry429: false }),
+    rbx<unknown>(outfitDetailsUrl(id), { fresh: true, retry429: false }),
   ]);
   const cur = lookFromAvatar(rawAvatar), out = lookFromOutfit(rawOutfit);
   return { id, name: outfitNameOf(rawOutfit) ?? `Outfit ${id}`, cur, out, steps: wearOutfitSteps(cur, out), diff: diffLooks(cur, out) };

@@ -143,6 +143,15 @@ try {
   check("mock: rows show community, privacy and age; links go to the experience", /^Private · updated/.test(r[0].s) && /^Obby Team · updated/.test(r[1].s) && r[0].href === "/games/101/obby", r.map((x) => x.s).join(" ## "));
   check("mock: every row has a Creator Hub button", r.every((x) => x.acts.includes("Creator Hub")), r[0].acts.join("|"));
   await shot("5-mygames-mock");
+  await page.evaluate(() => document.querySelector('meta[name="user-data"]').remove());
+  await retype("~obby");
+  await waitRows(() => document.querySelector("#rx-ps-list")?.textContent.includes("Log in to Roblox"), 5000);
+  check("signed-out search cannot reuse private games", !(await rows()).length);
+  await page.evaluate(() => {
+    const meta = document.createElement("meta");
+    meta.name = "user-data"; meta.dataset.userid = "777"; document.head.append(meta);
+  });
+  await retype("~obby");
   // keyboard: Enter opens the game page; the Creator Hub button goes to the dashboard page of that experience
   await page.keyboard.press("ArrowDown");
   await page.locator(".rx-ps-row[aria-selected=true] .rx-ps-acts button", { hasText: "Creator Hub" }).click();

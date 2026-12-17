@@ -2,7 +2,6 @@
 // message listener; it only acts on messages from this extension, writes the given text to the clipboard and shows a short toast.
 // "Copy universe ID" arrives as a place id: one lookup (apis.roblox.com/universes/v1/places/{id}/universe), then the same copy.
 import { h, injectStyle, closeAnimated } from "../shared/dom";
-import { rbx } from "../shared/api";
 
 const CSS = `#rx-copied{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:10060;padding:8px 14px;border-radius:var(--rx-pill);background:var(--rx-primary);color:var(--rx-on-primary);font:600 13px/1.2 var(--rx-font);box-shadow:var(--rx-shadow-2);animation:rx-toast-in var(--rx-dur-2) var(--rx-ease) both;pointer-events:none}`;
 
@@ -19,8 +18,8 @@ async function copy(text: string): Promise<boolean> {
 
 async function universeOf(placeId: number): Promise<string | null> {
   try {
-    const r = await rbx<{ universeId?: number }>(`https://apis.roblox.com/universes/v1/places/${placeId}/universe`, { ttl: 600_000, retry429: false });
-    return typeof r?.universeId === "number" && Number.isSafeInteger(r.universeId) && r.universeId > 0 ? String(r.universeId) : null;
+    const mod: typeof import("./copyUniverse") = await import(chrome.runtime.getURL("content/copy-universe.js"));
+    return await mod.universeOf(placeId);
   } catch { return null; }
 }
 

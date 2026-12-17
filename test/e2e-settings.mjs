@@ -200,6 +200,13 @@ try {
   await o2.click("#imp-css"); await o2.waitForTimeout(250);
   check("import: CSS applied only after the explicit button", (await getS())["adv.customCss"] === ".rx-cancel{display:none}");
   await o2.click("#imp-close");
+  await o2.fill("#q", "custom CSS");
+  await o2.fill('[data-id="adv.customCss"] textarea', "body{color:blue}");
+  await o2.focus("#q");
+  await o2.locator('[data-id="ui.hideAds"] input').evaluate((i) => i.click());
+  await o2.waitForTimeout(600);
+  check("a second setting change after blur keeps CSS edits", (await getS())["adv.customCss"] === "body{color:blue}");
+  await o2.fill("#q", "");
 
   // About, a11y names, speed, layout shift, errors
   const ver = await o2.evaluate(() => chrome.runtime.getManifest().version);

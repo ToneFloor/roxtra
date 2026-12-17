@@ -110,3 +110,6 @@ assert.equal(parsed.length, 1 + 5);
 assert.equal(parsed.find((r) => r[11] === "e1")[3], `'=x,"y"\nz`, "round trips with guard prefix");
 assert.equal(m.toCsv([]), m.CSV_HEADER.join(",") + "\r\n");
 console.log("transactions.test ok");
+
+const anonymous = raw({ idHash: null, id: null });
+assert.equal(m.normaliseAll([anonymous, anonymous]).length, 2, "same time and price do not establish identity");

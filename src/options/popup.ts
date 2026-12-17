@@ -3,21 +3,41 @@
 import { OPTIONS } from "../shared/settings";
 import { loadSettings, saveSettings } from "../shared/settingsCore";
 import { togglePreset } from "../shared/streamer";
+import { shortcutLabel } from "../shared/powersearchCfg";
 import { h } from "../shared/dom";
 
 /** Settings `page` values ("/games", "/profile", "/my/avatar") are path segments; a locale prefix (/de/) does not matter. */
 export function pageOptions(url: string) {
   let path: string;
-  try { const u = new URL(url); if (u.hostname !== "www.roblox.com") return []; path = u.pathname.toLowerCase().replace(/\/+$/, "") + "/"; }
-  catch { return []; }
-  return OPTIONS.filter((o) => o.type === "toggle" && !o.parent && o.page && path.includes(o.page.toLowerCase() + "/"));
+  try {
+    const u = new URL(url);
+    if (u.origin !== "https://www.roblox.com") return [];
+    path = u.pathname.toLowerCase().replace(/^\/(?!my\/)[a-z]{2}(?:-[a-z]+)?\//, "/");
+  } catch { return []; }
+  // Only the route selects switches. A game or group slug can itself be "home".
+  path = path.replace(/^\/users\/(?:\d+\/)?/, "/").replace(/^\/groups\b/, "/communities").replace(/^\/discover\b/, "/charts");
+  return OPTIONS.filter((o) => o.type === "toggle" && !o.parent && o.page && (path === o.page || path.startsWith(o.page + "/")));
 }
 
 async function main() {
   const [s, [tab]] = await Promise.all([loadSettings(), chrome.tabs.query({ active: true, currentWindow: true })]);
+  const shortcut = shortcutLabel(String(s["search.shortcut"]));
+  document.getElementById("search")!.hidden = !s["search.enabled"] || !shortcut;
+  if (shortcut) document.getElementById("keys")!.append(...shortcut.split("+").map((k) => h("kbd", null, k)));
+
+  const error = document.getElementById("save-error")!;
+  function onToggle(i: HTMLInputElement, save: () => Promise<void>) {
+    i.addEventListener("change", async () => {
+      error.textContent = "";
+      i.disabled = true;
+      try { await save(); }
+      catch { i.checked = !i.checked; error.textContent = "Could not save. Try again."; }
+      finally { i.disabled = false; }
+    });
+  }
   const st = document.getElementById("streamer") as HTMLInputElement;
   st.checked = s["streamer.preset"] !== "off";
-  st.addEventListener("change", async () => {
+  onToggle(st, async () => {
     const cur = await loadSettings();
     const next = togglePreset(cur["streamer.preset"], cur["streamer.last"]);
     await saveSettings({ "streamer.preset": next, ...(cur["streamer.preset"] !== "off" ? { "streamer.last": cur["streamer.preset"] } : {}) });
@@ -32,7 +52,7 @@ async function main() {
     const id = "o-" + o.id.replace(/\W/g, "-");
     const i = h("input", { type: "checkbox", role: "switch", "aria-labelledby": id }) as HTMLInputElement;
     i.checked = s[o.id] === true;
-    i.addEventListener("change", async () => { await saveSettings({ [o.id]: i.checked }); reload.hidden = false; });
+    onToggle(i, async () => { await saveSettings({ [o.id]: i.checked }); reload.hidden = false; });
     here.append(h("div", { class: "pr" }, h("span", { id }, o.label), h("label", { class: "sw" }, i, h("i"))));
   }
   reload.addEventListener("click", () => { if (tab?.id != null) void chrome.tabs.reload(tab.id); window.close(); });

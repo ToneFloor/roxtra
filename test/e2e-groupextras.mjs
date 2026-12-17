@@ -141,6 +141,24 @@ try {
   check("folders OFF: no folder row, list not turned into a flex column, rows untouched", !(await page.$(".rx-gx-folder, .rx-gx-add, [data-rx-flex]")) && (await page.$$eval(".groups-list-item:not([data-rx-row])", e => e.every(x => !x.style.order && !x.hasAttribute("draggable") && !x.style.display))));
   check("Communities list still sits beside the header with the pending rows in it", !(await listOverlapsHeader(page)));
   await page.screenshot({ path: path.join(OUT, "groups-pending.png") });
+  // Roblox replaces the flat rows with a nested list, leaving our fallback block behind.
+  const list = page.locator(".groups-list-items-container");
+  const nestRows = () => list.evaluate(el => {
+    const wrap = document.createElement("div"), inner = document.createElement("div");
+    wrap.className = "padding-bottom-small";
+    inner.append(...el.querySelectorAll(".groups-list-item:not([data-rx-row])"));
+    wrap.append(inner);
+    el.append(wrap);
+  });
+  const inner = list.locator(".padding-bottom-small > div");
+  await nestRows();
+  await inner.locator("a.rx-gx-pend:last-child").waitFor();
+  await list.screenshot({ path: path.join(OUT, "pending-nested.png") });
+  check("only one Pending heading and link after rows move inside", await list.locator(".rx-gx-pend").count() === 2);
+  await inner.evaluate(el => el.insertAdjacentHTML("beforeend", '<a class="groups-list-item" href="/communities/107/">Community 7</a>'));
+  await inner.locator("a.rx-gx-pend:last-child").waitFor();
+  check("Pending stays last without reordering or fetching again", await list.locator(".rx-gx-pend").count() === 2
+    && (await rowsInOrder()).join() === "101,102,103,104,105,106,107" && pendingCalls === 1);
   pendingRows = [];
   await openList(); await page.waitForTimeout(1200);
   check("no pending requests -> no section at all", !(await page.$(".rx-gx-pend")));
@@ -180,6 +198,10 @@ try {
   const saved = JSON.stringify(await rowsInOrder());
   await openList(); await page.waitForSelector(".rx-gx-folder", { timeout: 8000 });
   check("reload: folder, its community, the order and the collapsed state are back", JSON.stringify(await rowsInOrder()) === saved && (await page.$eval(href(103), e => e.dataset.rxFold !== undefined && e.style.display === "none")) && (await page.textContent(".rx-gx-folder .rx-gx-count")) === "1");
+  await nestRows();
+  await inner.locator(".rx-gx-add").waitFor();
+  check("one New folder after the move, collapsed folder and order preserved", await list.locator(".rx-gx-add").count() === 1
+    && await inner.locator(".rx-gx-folder").count() === 1 && JSON.stringify(await rowsInOrder()) === saved && await page.locator(href(103)).isHidden());
   // another account on the same browser sees none of it (breaks if the saved folders are not keyed per account)
   await routeCommunities(page, 11);
   await openList(); await page.waitForSelector(".rx-gx-add", { timeout: 8000 });

@@ -184,6 +184,16 @@ t("pages: user pages need the viewer, keyword hits rank below title hits", () =>
   assert.ok(rx.every((r) => r.run), "Roxtra pages run through the background, they are not links");
   assert.equal(P.matchPages("clear", 1)[0].kind, "command");
 });
+t("Creator dashboard link needs creator.enabled and a signed-in viewer (FND-07)", () => {
+  const has = (out) => out.some((r) => r.key === "page:rx-creator");
+  assert.ok(has(P.matchPages("creator", 1, false, true)), "enabled + logged in");
+  assert.ok(!has(P.matchPages("creator", 1, false, false)), "disabled + logged in");
+  assert.ok(!has(P.matchPages("creator", null, false, true)), "enabled + logged out");
+  assert.ok(!has(P.matchPages("creator", null, false, false)), "disabled + logged out");
+  assert.ok(has(P.matchPages("creator", 1)), "default argument keeps the link");
+  assert.ok(!has(P.matchPages("", 1, true, false)) && has(P.matchPages("", 1, true, true)), "the > list follows the same rule");
+  assert.equal(P.matchPages("", 1, true, false).length, P.PAGES.length - 1);
+});
 t("recently viewed + bookmarks read the real storage shapes", () => {
   // shape written by src/content/itemextras.ts: { [userId]: Recent[] } (we are handed the user's list)
   const recent = [{ id: 21070012, type: "Asset", name: "Dominus Empyreus", price: 5, at: 3 }, { id: 6, type: "Bundle", name: "Cool Bundle", price: null, at: 2 }, { junk: true }];

@@ -165,3 +165,27 @@ const mkPages = (pages) => { const calls = []; return { calls, getPage: async (t
   assert.equal(narrow.lines[0], "Estimated: Next Robux around @2"); assert.match(narrow.notes, /about 3 days/);
 }
 console.log("unpending OK");
+
+{
+  const flags = Object.fromEntries(m.INCOMING.flatMap(t => t.flags).map(f => [f, f === "HasSale"]));
+  const sale = row(2 * D, 40, true);
+  const net = mkPages({
+    "Sale:": { data: [{ ...sale, idHash: "h" }, { ...sale, id: 17 }, sale], nextPageCursor: "p2" },
+    "Sale:p2": { data: [{ ...sale, idHash: "h" }, { ...sale, id: 17 }, { ...sale, id: 18 }, sale, row(4 * D, 1, false)] },
+  });
+  const deps = { getTypes: async () => flags, getPendingTotal: async () => 200, now: () => NOW, sleep: noSleep };
+  const result = await m.runEstimate("overlap", { ...deps, getPage: net.getPage });
+  assert.equal(result.pendingTotal, 200, "two stable duplicates excluded, anonymous rows and distinct ids kept");
+  assert.equal(result.pendingCount, 5);
+}
+for (const cycle of [["a"], ["a", "b", "c"]]) {
+  let calls = 0;
+  const result = await m.runEstimate("cycle-" + cycle.length, {
+    getTypes: async () => Object.fromEntries(m.INCOMING.flatMap(t => t.flags).map(f => [f, f === "HasSale"])),
+    getPage: async () => ({ data: [row(D, 40, true)], nextPageCursor: cycle[calls++ % cycle.length] }),
+    getPendingTotal: async () => 400, now: () => NOW, sleep: noSleep, maxPages: 9,
+  });
+  assert.equal(calls, cycle.length + 1, "stop before requesting a seen cursor again");
+  assert.equal(result.pendingTotal, 400);
+  assert.match(m.describeEstimate(result, NOW).notes, /estimated|partial|incomplete/i);
+}

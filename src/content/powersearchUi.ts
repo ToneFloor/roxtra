@@ -3,7 +3,7 @@
 // tiny always-on stub (content/powersearch.ts) import()s on the first Ctrl+K or button click, same pattern as
 // shared/view3dLoader.ts. Pages where search is never opened never download or parse this file.
 // Read-only: it navigates and copies, it never changes an account.
-// Per search: at most one request per source, 200 ms debounce, stale requests aborted, per-source cache, 429 respected.
+// Search waits 200 ms, aborts stale requests and respects each source’s cooldown.
 import { h, injectStyle } from "../shared/dom";
 import { icon, emptyArt } from "../shared/icons";
 import { rbx } from "../shared/api";
@@ -30,7 +30,7 @@ const CSS = `
 .rx-ps-top svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;opacity:.7}
 .rx-ps-in{flex:1;min-width:0;font:inherit;font-size:16px;color:var(--rx-text-strong);background:transparent;border:0;outline:0;padding:4px 0}
 .rx-ps-in.rx-ps-in:focus-visible{outline:0}
-.rx-ps-in::placeholder{color:inherit;opacity:.5}
+.rx-ps-in::placeholder{color:var(--rx-text-muted);opacity:1}
 .rx-ps-mode{flex:none;font-size:12px;font-weight:700;padding:2px 8px;border-radius:var(--rx-pill);background:var(--rx-brand);color:var(--rx-on-brand)}
 .rx-ps-mode:empty{display:none}
 .rx-ps-esc{flex:none;font-size:12px;color:var(--rx-text-muted);border:1px solid var(--rx-line);border-radius:var(--rx-r1);padding:1px 6px}
@@ -58,7 +58,7 @@ const CSS = `
 .rx-ps-chips{display:flex;flex-wrap:wrap;gap:6px;padding:10px 14px 4px}
 .rx-ps-chips button{font:inherit;font-size:12px;padding:3px 10px;border-radius:99px;border:1px solid var(--rx-line);background:var(--rx-surface-0);color:inherit;cursor:pointer}
 .rx-ps-chips b{color:var(--rx-emph);margin-right:4px}
-.rx-ps-foot{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;padding:7px 14px;border-top:1px solid var(--rx-line);font-size:12px;opacity:.8}
+.rx-ps-foot{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;padding:7px 14px;border-top:1px solid var(--rx-line);font-size:12px;color:var(--rx-text-muted)}
 .rx-ps-status{margin-left:auto;font-size:12px}
 .rx-ps-status.rx-warn{font-weight:700;opacity:1}
 .rx-ps-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
@@ -94,7 +94,8 @@ const pool = new Map<P.Source, P.Result[]>();
 const srcState = new Map<P.Source, "wait" | "load" | "done" | "error">();
 let limitedNote = false;
 let loginNote = false;   // "~" while logged out
-let local = { bookmarks: undefined as unknown, legacyBookmarks: undefined as unknown, viewed: undefined as unknown, history: [] as P.HistoryEntry[] };
+const newLocal = () => ({ bookmarks: undefined as unknown, legacyBookmarks: undefined as unknown, viewed: undefined as unknown, history: [] as P.HistoryEntry[] });
+let local = newLocal();
 
 const SOURCES: P.Source[] = ["exact", "users", "games", "items", "groups", "mygames", "docs", "devforum"];
 const caches = Object.fromEntries(SOURCES.map((s) => [s, new P.TtlCache<P.Result[]>(5 * 60_000, 60)])) as Record<P.Source, P.TtlCache<P.Result[]>>;
@@ -172,12 +173,14 @@ function cancelNetwork() {
   timers.forEach((t) => clearTimeout(t)); timers = [];
 }
 
+const cacheKey = (src: P.Source, text: string) => (src === "mygames" ? viewerId() + ":" : "") + P.fold(text);
+
 function runNetwork(my: number) {
   const srcs = P.enabledSources(parsed, cfg.sources);
   const p = parsed;
   const ac = (ctl = new AbortController());
   for (const src of srcs) {
-    const key = P.fold(p.text);
+    const key = cacheKey(src, p.text);
     const hit = caches[src].get(key);
     if (hit) { pool.set(src, hit); srcState.set(src, "done"); continue; }
     if (pacer.blocked(src) > 0) { limitedNote = true; srcState.set(src, "error"); continue; }
@@ -243,13 +246,14 @@ function paintThumb(el: HTMLElement, url: string) {
 // ── storage (read when the window opens) ──────────────────────────────────────
 // Bookmarks and search history are per Roblox account (key@<user id>); recently viewed items are one object keyed by user id.
 // The account is the page's own meta tag (no request): when it is unknown (logged out) nothing per-user is read or saved.
-async function loadLocal() {
+async function loadLocal(session: string) {
   try {
     const uid = viewerId();
     if (uid === null) return;
     await ensureMigrated(G_BOOKMARKS, uid); await ensureMigrated(G_DISCOVER, uid); await ensureMigrated(G_SEARCH, uid);
     const mine = (await readScoped(chrome.storage.local as unknown as Area, uid, [P.BOOKMARKS_KEY, P.PLAYLISTS_KEY, P.HISTORY_KEY])) ?? {};
     const recent = (await chrome.storage.local.get(P.RECENT_ITEMS_KEY))[P.RECENT_ITEMS_KEY] as Record<string, unknown> | undefined;
+    if (session !== sessionId || !isOpen || uid !== viewerId()) return;
     local.bookmarks = mine[P.PLAYLISTS_KEY];
     local.legacyBookmarks = mine[P.BOOKMARKS_KEY];
     local.viewed = recent?.[String(uid)];
@@ -270,7 +274,7 @@ function compose(): P.Result[] {
   for (const s of SOURCES) out.push(...(pool.get(s) ?? []));
   const t = parsed.text;
   if (cfg.local) {
-    if (parsed.local.pages) out.push(...P.matchPages(t, viewerId(), parsed.prefix === ">" && !t));
+    if (parsed.local.pages) out.push(...P.matchPages(t, viewerId(), parsed.prefix === ">" && !t, cfg.creator));
     if (parsed.local.bookmarks) out.push(...P.matchBookmarks(local.bookmarks, local.legacyBookmarks, t));
     if (parsed.local.viewed) out.push(...P.matchViewed(local.viewed, t));
   }
@@ -352,7 +356,7 @@ function row(r: P.Result, i: number, active: number): HTMLElement {
     th, h("div", { class: "rx-ps-txt" }, title, r.sub ? h("div", { class: "rx-ps-s" }, r.sub) : null),
     r.kind === "history" ? h("div", { class: "rx-ps-acts" }, h("button", { type: "button", tabindex: "-1", title: "Remove from recent searches", "aria-label": `Remove ${r.title} from recent searches`, onmousedown: (e: Event) => e.preventDefault(), onclick: (e: Event) => { e.stopPropagation(); forget(r.title); } }, "Remove"))
       : acts.length ? h("div", { class: "rx-ps-acts" }, acts.map((a) => h("button", { type: "button", tabindex: "-1", title: a.key ? `${a.label} (${a.key})` : a.label, onmousedown: (e: Event) => e.preventDefault(), onclick: (e: Event) => { e.stopPropagation(); doAction(a.id, r); } }, a.label))) : null);
-  el.addEventListener("mousemove", () => { if (activeKey !== r.key) { activeKey = r.key; navigated = true; el.parentElement?.parentElement?.querySelectorAll('[aria-selected="true"]').forEach((x) => x.setAttribute("aria-selected", "false")); el.setAttribute("aria-selected", "true"); input.setAttribute("aria-activedescendant", el.id); } });
+  el.addEventListener("mousemove", () => { if (activeKey !== r.key) selectRow(i, false); });
   el.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
     if (t.closest("button")) return;
@@ -400,15 +404,25 @@ function doAction(a: P.ActionId, r: P.Result) {
   location.assign(url);
 }
 
+function selectRow(n: number, scroll = true) {
+  const el = listEl.querySelector<HTMLElement>("#rx-ps-o-" + n);
+  if (!el) return;
+  navigated = true;
+  activeKey = flat[n].key;
+  listEl.querySelector('[aria-selected="true"]')?.setAttribute("aria-selected", "false");
+  el.setAttribute("aria-selected", "true");
+  input.setAttribute("aria-activedescendant", el.id);
+  if (scroll) el.scrollIntoView({ block: "nearest" });
+}
+
 function act(i: P.Intent) {
   const idx = activeIndex();
   const r = flat[idx];
-  const set = (n: number) => { navigated = true; activeKey = flat[n]?.key ?? ""; draw(n); };
   switch (i) {
-    case "down": return set(P.moveIndex(flat.length, idx, 1));
-    case "up": return set(P.moveIndex(flat.length, idx, -1));
-    case "nextGroup": return set(P.groupJump(groups, idx, 1));
-    case "prevGroup": return set(P.groupJump(groups, idx, -1));
+    case "down": return selectRow(P.moveIndex(flat.length, idx, 1));
+    case "up": return selectRow(P.moveIndex(flat.length, idx, -1));
+    case "nextGroup": return selectRow(P.groupJump(groups, idx, 1));
+    case "prevGroup": return selectRow(P.groupJump(groups, idx, -1));
     case "close": return close();
     case "open":
       if (r) return doAction("open", r);
@@ -428,7 +442,7 @@ function build() {
   input = h("input", {
     class: "rx-ps-in", type: "text", role: "combobox", autocomplete: "off", spellcheck: "false", autocapitalize: "off",
     "aria-label": "Search Roblox", "aria-expanded": "true", "aria-controls": "rx-ps-list", "aria-autocomplete": "list",
-    placeholder: "Search people, experiences, items, communities, pages…", maxlength: "100",
+    placeholder: "Search Roblox…", maxlength: "100",
   });
   modeEl = h("span", { class: "rx-ps-mode", "aria-hidden": "true" });
   listEl = h("div", { class: "rx-ps-list", id: "rx-ps-list", role: "listbox", "aria-label": "Search results" });
@@ -465,7 +479,7 @@ function onInput() {
   navigated = false; activeKey = ""; order = [];
   // cached answers appear at once; real requests wait for the typing to pause
   const need = P.enabledSources(parsed, cfg.sources);
-  for (const s of need) { const hit = caches[s].get(P.fold(parsed.text)); if (hit) { pool.set(s, hit); srcState.set(s, "done"); } }
+  for (const s of need) { const hit = caches[s].get(cacheKey(s, parsed.text)); if (hit) { pool.set(s, hit); srcState.set(s, "done"); } }
   render();
   if (need.length) debounce = window.setTimeout(() => { if (my === seq) runNetwork(my); }, 200);
 }
@@ -478,10 +492,11 @@ async function open() {
   sessionId = crypto.randomUUID();
   root!.hidden = false;
   input.value = "";
-  parsed = P.parseQuery("");
-  render();
+  local = newLocal();
+  onInput();
   input.focus();
-  await loadLocal(); // storage is read once per open; then the suggestions fill in
+  if (!cfg.local && !cfg.history) return;
+  await loadLocal(sessionId);
   if (isOpen) render();
 }
 
@@ -495,6 +510,11 @@ function close() {
 
 // ── entry points used by the stub ─────────────────────────────────────────────
 /** Open (or focus) the window with the current settings. */
-export function openSearch(c: Cfg): void { cfg = c; void open(); }
+export function openSearch(c: Cfg): void { cfg = c; if (c.on) void open(); }
 /** Settings changed while the module is loaded. */
-export function setCfg(c: Cfg): void { cfg = c; }
+export function setCfg(c: Cfg): void {
+  const prev = cfg;
+  cfg = c;
+  if (!c.on) close();
+  else if (isOpen && JSON.stringify(prev) !== JSON.stringify(c)) onInput();
+}

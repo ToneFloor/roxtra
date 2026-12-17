@@ -14,7 +14,7 @@ import {
 export type WearTarget = { id: number; name: string; assetTypeId: number };
 
 const CSS = `
-#rx-wear{position:fixed;left:0;right:0;top:18vh;margin:0 auto;z-index:10000;width:min(460px,calc(100vw - 32px));padding:14px 16px;border-radius:var(--rx-r3);background:var(--rx-surface-0);color:var(--rx-text);border:1px solid var(--rx-line-strong);box-shadow:var(--rx-shadow-2);font:13px/1.45 var(--rx-font);animation:rx-pop-in var(--rx-dur-2) var(--rx-ease) both}
+#rx-wear{position:fixed;box-sizing:border-box;max-height:78vh;overflow:auto;overflow-wrap:anywhere;left:0;right:0;top:18vh;margin:0 auto;z-index:10000;width:min(460px,calc(100vw - 32px));padding:14px 16px;border-radius:var(--rx-r3);background:var(--rx-surface-0);color:var(--rx-text);border:1px solid var(--rx-line-strong);box-shadow:var(--rx-shadow-2);font:13px/1.45 var(--rx-font);animation:rx-pop-in var(--rx-dur-2) var(--rx-ease) both}
 #rx-wear h3{margin:0 0 6px;font-size:16px;color:var(--rx-text-strong)}
 #rx-wear ul{margin:6px 0;padding-left:18px}
 #rx-wear .rx-hint{font-size:12px;color:var(--rx-text-muted);margin:4px 0}
@@ -53,6 +53,7 @@ function show(...kids: (Node | null)[]) {
     document.addEventListener("keydown", onKey, true);
   }
   card.replaceChildren(...(kids.filter(Boolean) as Node[]));
+  card.querySelector<HTMLButtonElement>("[data-rx=wear-cancel]")?.focus();
 }
 const btn = (label: string, rx: string, on: (e: Event) => void, cls = "") => h("button", { type: "button", class: cls, "data-rx": rx, onclick: on }, label) as HTMLButtonElement;
 
@@ -60,7 +61,7 @@ const btn = (label: string, rx: string, on: (e: Event) => void, cls = "") => h("
 export async function wearControl(t: WearTarget, caps: Caps = DEFAULT_CAPS): Promise<HTMLElement | null> {
   const [rules, avatar] = await Promise.all([
     rbx<Rules>(RULES_URL, { ttl: 3_600_000, retry429: false }).catch(() => null),
-    rbx<unknown>(AVATAR_URL, { ttl: 30_000, retry429: false }).catch(() => null),
+    rbx<unknown>(AVATAR_URL, { private: true, ttl: 30_000, retry429: false }).catch(() => null),
   ]);
   const wearable = rules?.wearableAssetTypes?.find((x) => x.id === t.assetTypeId);
   if (!rules || !wearable || wearable.maxNumber === 0 || !avatar) return null;
@@ -72,7 +73,7 @@ export async function wearControl(t: WearTarget, caps: Caps = DEFAULT_CAPS): Pro
     if (!e.isTrusted) return;
     main.disabled = true; status.textContent = "";
     try {
-      const cur = lookFromAvatar(await rbx<unknown>(AVATAR_URL, { ttl: 0, retry429: false })); // fresh: never plan on a stale list
+      const cur = lookFromAvatar(await rbx<unknown>(AVATAR_URL, { fresh: true, retry429: false })); // fresh: never plan on a stale list
       worn = isWorn(cur, t.id);
       main.textContent = worn ? "Take off" : "Wear";
       const wear = !worn;

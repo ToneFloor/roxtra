@@ -29,7 +29,7 @@ const CSS = `
 #${ID} .rx-cr-title p{margin:2px 0 0;font-size:12px;color:var(--rx-text-muted)}
 #${ID} .rx-cr-x{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border:0;border-radius:50%;background:transparent;color:var(--rx-text);cursor:pointer;flex:none}
 #${ID} .rx-cr-x:hover{background:var(--rx-hover)}
-#${ID} .rx-cr-tabs{display:flex;gap:4px;align-items:flex-end;padding:12px 20px 0;border-bottom:1px solid var(--rx-line);overflow-x:auto;scrollbar-width:thin}
+#${ID} .rx-cr-tabs{overflow-y:hidden;display:flex;gap:4px;align-items:flex-end;padding:12px 20px 0;border-bottom:1px solid var(--rx-line);overflow-x:auto;scrollbar-width:thin}
 #${ID} .rx-cr-tab{flex:none;max-width:240px;border:0;background:transparent;color:var(--rx-text-muted);font:600 14px/1 var(--rx-font);padding:10px 12px 12px;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:var(--rx-r1) var(--rx-r1) 0 0}
 #${ID} .rx-cr-tab:hover{color:var(--rx-text-strong);background:var(--rx-hover)}
 #${ID} .rx-cr-tab[aria-selected=true]{color:var(--rx-text-strong);border-bottom-color:var(--rx-emph)}
@@ -55,7 +55,7 @@ const CSS = `
 #${ID} .rx-cr-games th{position:sticky;top:0;background:var(--rx-surface-0);text-align:left;padding:0;border-bottom:1px solid var(--rx-line);white-space:nowrap}
 #${ID} .rx-cr-games th button{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:4px;width:100%;padding:8px 10px;font-weight:600;color:var(--rx-text-muted);cursor:pointer}
 #${ID} .rx-cr-games th.rx-n button{justify-content:flex-end}
-#${ID} .rx-cr-games th button:hover,#${ID} .rx-cr-games th button[aria-sort]{color:var(--rx-text-strong)}
+#${ID} .rx-cr-games th button:hover,#${ID} .rx-cr-games th[aria-sort] button{color:var(--rx-text-strong)}
 #${ID} .rx-cr-games th span.rx-cr-th{display:block;padding:8px 10px;font-weight:600;color:var(--rx-text-muted)}
 #${ID} .rx-cr-games td{padding:8px 10px;border-bottom:1px solid var(--rx-line);vertical-align:middle;white-space:nowrap}
 #${ID} .rx-cr-games tr:last-child td{border-bottom:0}
@@ -128,8 +128,8 @@ function gamesSection(owner: Owner, label: string): HTMLElement {
       const paint = () => {
         const v = visible();
         tbody.replaceChildren(...(v.length ? v.map(gameRow) : [h("tr", null, h("td", { colspan: COLS.length, class: "rx-cr-msg" }, "No experience matches."))]));
-        head.replaceChildren(...COLS.map((c) => h("th", { class: c.num ? "rx-n" : null, scope: "col" }, c.key
-          ? h("button", { type: "button", "aria-sort": c.key === key ? (dir === 1 ? "ascending" : "descending") : null,
+        head.replaceChildren(...COLS.map((c) => h("th", { class: c.num ? "rx-n" : null, scope: "col", "aria-sort": c.key === key ? (dir === 1 ? "ascending" : "descending") : null }, c.key
+          ? h("button", { type: "button",
             onclick: () => { if (key === c.key) dir = dir === 1 ? -1 : 1; else { key = c.key!; dir = c.key === "name" ? 1 : -1; } paint(); } },
             c.label, c.key === key ? icon(dir === 1 ? "chevron-up" : "chevron-down", 14) : null)
           : h("span", { class: "rx-cr-th" }, c.label))));
@@ -137,7 +137,7 @@ function gamesSection(owner: Owner, label: string): HTMLElement {
       search.addEventListener("input", paint);
       const csv = h("button", { type: "button", class: "rx-cr-btn", onclick: () => download(`roxtra-experiences-${label.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-${day(Date.now())}.csv`, gamesCsv(visible())) }, "Download CSV");
       paint();
-      const notes = [publicOnly ? "Public experiences only: Roblox did not list private ones for this account." : "", capped ? "Showing the first 200 experiences." : ""]
+      const notes = [publicOnly ? "Public experiences only: Roblox did not list private ones for this account." : "", capped ? "The list is incomplete. Showing up to 200 experiences." : ""]
         .filter(Boolean).map((t) => h("p", { class: "rx-cr-note" }, t));
       sec.replaceChildren(sec.firstChild!, tiles, ...notes,
         h("div", { class: "rx-cr-bar" }, h("div", { class: "rx-cr-grow" }, search), csv),
@@ -184,7 +184,7 @@ export async function openCreator(): Promise<void> {
   const x = h("button", { type: "button", class: "rx-cr-x", "aria-label": "Close", title: "Close", onclick: close }, icon("close", 20));
   const dlg = h("div", { class: "rx-cr-dlg", role: "dialog", "aria-modal": "true", "aria-labelledby": "rx-cr-h" },
     h("div", { class: "rx-cr-head" }, logoMark(28), h("div", { class: "rx-cr-title" }, h("h2", { id: "rx-cr-h" }, "Creator dashboard"),
-      h("p", null, "Read-only. Numbers come from Roblox and are kept for 5 minutes.")), x),
+      h("p", null, "Read-only. Data loads on demand and stays cached for 1 to 10 minutes by type. No automatic refresh.")), x),
     tabs, body);
   const back = h("div", { id: ID, onclick: (e: Event) => { if (e.target === back) close(); } }, dlg);
   document.body.append(back);
@@ -217,6 +217,7 @@ export async function openCreator(): Promise<void> {
           more.disabled = true; more.textContent = "Checking…";
           let found = 0;
           for (const g of others) {
+            if (!more.isConnected) return;
             const m = await membership(g.id).catch(() => null);
             if (canSeeFinances(m)) { found++; addTab(`g${g.id}`, g.name, () => groupPane(g, money), more); }
           }

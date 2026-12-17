@@ -202,3 +202,7 @@ assert.equal(lim.length, 5); assert.equal(lim[4].message, "4 more notifications"
 assert.equal(m.limitNotes(many5.slice(0, 5), 5, NOW).length, 5); assert.deepEqual(m.limitNotes([], 5, NOW), []);
 
 console.log("notify.test.mjs: all assertions passed");
+
+const alert = { t: NOW, id: 8, type: "Bundle", name: "Example", message: "Price drop" };
+assert.deepEqual(m.itemAlerts([null, alert, { ...alert, t: NOW - 31 * 86400000 }, { ...alert, type: "Other" }], NOW), [alert]);
+assert.equal(m.itemAlerts(Array(110).fill(alert), NOW).length, 100);

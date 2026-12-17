@@ -97,7 +97,8 @@ function grid(tier: Tier): void {
       const info = cardPrice(card);
       if (!watching.has(card)) { watching.add(card); io.observe(card); continue; }
       // Roblox re-used this card element for another item or price: price it again when it is next visible.
-      if (info && rendered.get(card) !== undefined && rendered.get(card) !== info.key) { rendered.delete(card); io.observe(card); }
+      if (!info && rendered.get(card)) { card.querySelector(".rx-plus-card")?.remove(); rendered.set(card, ""); }
+      if (info && rendered.has(card) && rendered.get(card) !== info.key) { rendered.delete(card); io.observe(card); }
     }
   };
   const later = (ms: number) => { let t = 0; return () => { clearTimeout(t); t = window.setTimeout(scan, ms); }; };

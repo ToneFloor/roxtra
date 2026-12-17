@@ -10,8 +10,8 @@
 import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
 import { rbx } from "../shared/api";
-import { hasPlus, viewerId } from "../shared/session";
-import { looksResale, resolveTier, type ShowFor, type Tier, type TierSetting } from "../shared/plus";
+import { hasPlus, metaViewerId, viewerId } from "../shared/session";
+import { looksResale, needsPlusLookup, resolveTier, type ShowFor, type Tier, type TierSetting } from "../shared/plus";
 import { parseItemPath } from "../shared/itemextras";
 import {
   GAMES_BATCH, R, ago, chunk, describePurchase, dialogPlusQuote, fmtDate, freshPrices, gamePathPlaceId, isMissingPage, looksLikeBuyButton,
@@ -33,7 +33,7 @@ const CSS = `
 .rx-card .rx-body{display:flex;gap:14px;align-items:flex-start}
 .rx-card img.rx-thumb{width:110px;height:110px;flex:none;border-radius:var(--rx-r2);object-fit:contain;background:var(--rx-surface-2)}
 .rx-card dl{margin:0;display:grid;grid-template-columns:max-content 1fr;gap:3px 12px;min-width:0}
-.rx-card dt{opacity:.65}
+.rx-card dt{color:var(--rx-text-muted)}
 .rx-card dd{margin:0;overflow-wrap:anywhere;color:inherit}
 .rx-card a{color:var(--rx-link)}
 `;
@@ -87,7 +87,7 @@ function ownText(dlg: HTMLElement): string {
 async function liveBalance(): Promise<number | null> {
   const uid = await viewerId();
   if (!uid) return null;
-  const r = await rbx<unknown>(`https://economy.roblox.com/v1/users/${uid}/currency`, { ttl: 5_000, retry429: false }).catch(() => null);
+  const r = await rbx<unknown>(`https://economy.roblox.com/v1/users/${uid}/currency`, { ttl: 5_000, retry429: false, mirror: false }).catch(() => null);
   return parseCurrency(r);
 }
 
@@ -101,7 +101,7 @@ async function render(dlg: HTMLElement, read: DialogRead, resaleHint: boolean, s
     const setting = (["auto", "off", "10", "20"].includes(String(s["plus.tier"])) ? String(s["plus.tier"]) : "auto") as TierSetting;
     const showFor: ShowFor = s["plus.showFor"] === "always" ? "always" : "member";
     if (setting !== "off") {
-      const member = await hasPlus();
+      const member = needsPlusLookup(setting, showFor) ? await hasPlus() : null;
       const tier: Tier | null = resolveTier({ setting, hasPlus: member, showFor, detected: null });
       const text = ownText(dlg);
       const already = !!dlg.querySelector(PLUS_MARK_SEL) || /\bplus\b/i.test(text); // Roblox itself already shows a Plus discount
@@ -174,33 +174,38 @@ function initBuy(s: Settings): void {
 const CARD_SEL = "a.game-card-link, a.sdui-game-tile-primary";
 const TILE_NAME_SEL = ".game-card-name, [data-sdui-text].text-title-medium";
 const TILE_IMG_SEL = '.game-card-thumb-container, [data-testid="sdui-tile-image-container"]';
-const PAID_KEY = "rx.paid.v1";
 const PAID_TTL = 10 * 60_000;
 
 function initPaid(): void {
+  const viewer = metaViewerId();
+  const key = viewer && "rx.paid.v2@" + viewer;
+  const universe = (a: Element) => universeIdOfCard(a.id, a.getAttribute("href"));
   const known = new Map<number, { price: number; at: number }>(); // universe id -> price to show (0 = nothing to show) and when it was learned
   try {
-    const raw = JSON.parse(sessionStorage.getItem(PAID_KEY) ?? "null") as unknown;
+    const raw = key ? JSON.parse(sessionStorage.getItem(key) ?? "null") : null;
     for (const [k, v] of freshPrices(raw, Date.now(), PAID_TTL)) known.set(k, v);
   } catch { /* corrupt cache */ }
   const persist = () => {
+    if (!key) return;
     try {
       const o: Record<string, [number, number]> = {};
       for (const [k, v] of known) o[k] = [v.price, v.at];
-      sessionStorage.setItem(PAID_KEY, JSON.stringify(o));
+      sessionStorage.setItem(key, JSON.stringify(o));
     } catch { /* storage blocked or full */ }
   };
 
   const waiting = new Map<number, Set<HTMLElement>>();
   let timer = 0;
 
-  const badge = (link: HTMLElement, price: number) => {
-    link.querySelector(".rx-paid")?.remove();
-    if (price <= 0) return;
+  const nativePrice = (link: HTMLElement) => {
     const card = link.closest(".game-card-container, .sdui-game-tile, li") ?? link;
     let text = card.textContent ?? "";
     for (const n of card.querySelectorAll(TILE_NAME_SEL)) text = text.replace(n.textContent ?? "", ""); // a game can have "Robux" in its name
-    if (/\bRobux\b|R\$/.test(text)) return; // Roblox already shows a price on this card
+    return /\bRobux\b|R\$/.test(text);
+  };
+  const badge = (link: HTMLElement, price: number) => {
+    link.querySelector(".rx-paid")?.remove();
+    if (price <= 0 || nativePrice(link)) return;
     // The badge goes inside the image box (inside the link, pointer-events none, so clicks still open the game) and takes no layout space.
     const host = link.querySelector<HTMLElement>(TILE_IMG_SEL) ?? link;
     host.classList.add("rx-paid-host");
@@ -223,37 +228,47 @@ function initPaid(): void {
       let playable = new Set<number>();
       if (prices.size) {
         // A paid experience the viewer can already play (owned) needs no price tag.
-        const pr = await rbx<unknown>(`https://games.roblox.com/v1/games/multiget-playability-status?universeIds=${[...prices.keys()].join(",")}`, { ttl: 300_000, retry429: false }).catch(() => null);
+        const pr = await rbx<unknown>(`https://games.roblox.com/v1/games/multiget-playability-status?universeIds=${[...prices.keys()].join(",")}`, { ttl: 300_000, retry429: false, private: true }).catch(() => null);
         playable = playableIds(pr);
       }
+      if (viewer !== metaViewerId()) return;
       const now = Date.now();
       for (const [id, links] of part) {
         const price = playable.has(id) ? 0 : prices.get(id) ?? 0;
         known.set(id, { price, at: now });
-        for (const l of links) badge(l, price);
+        for (const l of links) if (l.isConnected && universe(l) === id) badge(l, price);
       }
     }
     persist();
   };
 
   const io = new IntersectionObserver((entries) => {
+    if (viewer !== metaViewerId()) return;
     for (const e of entries) {
       if (!e.isIntersecting) continue;
       io.unobserve(e.target);
       const link = e.target as HTMLElement;
-      const id = universeIdOfCard(link.id, (link as HTMLAnchorElement).href || link.getAttribute("href"));
+      const id = universe(link);
       if (!id) continue;
       const hit = known.get(id);
-      if (hit) { badge(link, hit.price); continue; }
+      if (hit && Date.now() - hit.at < PAID_TTL) { badge(link, hit.price); continue; }
+      if (nativePrice(link)) continue;
       const set = waiting.get(id) ?? new Set<HTMLElement>();
       set.add(link); waiting.set(id, set);
       timer ||= window.setTimeout(flush, 150);
     }
   }, { rootMargin: "400px" });
 
-  const seen = new WeakSet<Element>();
+  const seen = new WeakMap<Element, number>();
   const scan = () => {
-    for (const a of document.querySelectorAll(CARD_SEL)) if (!seen.has(a)) { seen.add(a); io.observe(a); }
+    for (const a of document.querySelectorAll(CARD_SEL)) {
+      const id = universe(a);
+      if (seen.get(a) === id) continue;
+      a.querySelector(".rx-paid")?.remove();
+      if (!id) { seen.delete(a); continue; }
+      seen.set(a, id);
+      io.observe(a);
+    }
   };
   const later = (ms: number) => { let t = 0; return () => { clearTimeout(t); t = window.setTimeout(scan, ms); }; };
   const onScroll = later(250), onClick = later(900);
@@ -384,16 +399,15 @@ async function showRestricted(container: HTMLElement): Promise<void> {
   if (document.getElementById("rx-restricted") || !container.isConnected) return;
 
   injectStyle("rx-buy-css", CSS);
-  const reason = document.querySelector('[data-testid="play-error"]')?.textContent?.trim() || play.text;
+  const reason = container.querySelector('[data-testid="play-error"]') ? null : play.text;
   const name = g?.name ?? place?.name ?? null;
   const creator = g?.creator ?? place?.creator ?? null;
   const created = g?.created ?? place?.created ?? null;
   const updated = g?.updated ?? place?.updated ?? null;
-  const note = g ? "Roblox hides this page, but its public records still say:"
+  const note = g ? "Public experience details."
     : place ? "Roblox hides this page and its experience record. The place's own public record still says:"
     : "Roblox hides this page and returns no public records for it.";
   const dl = h("dl", null,
-    name ? row("Name", name) : null,
     creator ? row("Creator", creatorEl(creator)) : null,
     play.status ? row("Status", play.status) : null,
     created ? row("Created", dateEl(created)) : null,
@@ -406,7 +420,7 @@ async function showRestricted(container: HTMLElement): Promise<void> {
   );
   const card = h("section", { class: "rx-card", id: "rx-restricted" },
     h("h3", null, name ?? "Restricted experience"),
-    h("p", { class: "rx-note" }, note + (reason ? ` (Roblox says: ${reason})` : "")),
+    h("p", { class: "rx-note" }, note + (reason ? ` ${reason}` : "")),
     h("div", { class: "rx-body" }, icon.url ? h("img", { class: "rx-thumb", src: icon.url, alt: name ?? "" }) : null, dl),
   );
   const column = container.querySelector<HTMLElement>(".flex.flex-col.items-center") ?? container;

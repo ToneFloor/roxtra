@@ -3,7 +3,7 @@
 // history: the youngest released sale caps the hold, the oldest pending sale floors it), and when each pending sale
 // should clear. Pure logic plus an orchestrator with injected network/clock so it is unit tested without a browser.
 // Only Roblox transaction-records GETs are involved (types, transactions, Year totals). No RoGold backend.
-import type { RawTx } from "./transactions";
+import { firstTransaction, type RawTx } from "./transactions";
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
 /** Constants exactly as RoGold has them (c151:2446-2455). */
@@ -94,7 +94,7 @@ function arrivalRate(reads: { read: Read }[], cap: number): number | null {
 export type Estimate =
   | { status: "none" | "insufficient" | "too-many" }
   | { status: "ready"; low: number; high: number; pendingCount: number; pendingTotal: number;
-      hold: { minMs: number; maxMs: number } | null; payoutHold: boolean; extrapolated: boolean;
+      hold: { minMs: number; maxMs: number } | null; payoutHold: boolean; extrapolated: boolean; partial: boolean;
       nextArrival: Arrival | null; payoutArrival: Arrival | null };
 
 /**
@@ -163,7 +163,7 @@ export function estimate(histories: History[], now: number, pendingTotal: number
   if (exact) high = low;
   return {
     status: "ready", low, high, pendingCount: count, pendingTotal: total,
-    hold: minHold <= maxHold ? { minMs: minHold, maxMs: maxHold } : null, payoutHold: hasPayout, extrapolated,
+    hold: minHold <= maxHold ? { minMs: minHold, maxMs: maxHold } : null, payoutHold: hasPayout, extrapolated, partial: trunc.length > 0,
     nextArrival: soonest(all, now), payoutArrival: soonest(payoutArr, now),
   };
 }
@@ -187,7 +187,8 @@ export function describeEstimate(e: Extract<Estimate, { status: "ready" }>, now:
     ? `Estimated from your sales history: sales stay pending for about ${days(e.hold.maxMs)} days.`
     : `Estimated from your sales history: sales stay pending for between ${days(e.hold.minMs)} and ${days(e.hold.maxMs)} days.`);
   if (e.payoutHold) notes.push(`Community payouts can stay pending for between ${days(PAYOUT_MIN_HOLD_MS)} and ${days(HOLD_CAP_MS)} days, longer for larger payouts.`);
-  if (e.extrapolated) notes.push("Your pending history is too long to read in full, so part of this is estimated from how quickly Robux has been arriving.");
+  if (e.extrapolated) notes.push("History is incomplete. Part of this is estimated from how quickly Robux has been arriving.");
+  else if (e.partial) notes.push("History is incomplete. Counts include only the rows loaded.");
   const line = (a: Arrival, payout: boolean) => {
     const who = payout ? "Next community payout" : "Next Robux";
     if (a.latestAt - now <= ANY_TIME_MS) return `${who} any time now`;
@@ -275,6 +276,7 @@ export function runEstimate(key: string, d: Deps): Promise<Estimate | { status: 
 
 /** rr: pages of one type, newest first, until a stop signal, the end, or MAX_PAGES. */
 async function readType(type: string, first: boolean, timeout: AbortSignal, d: Deps, now: () => number, sleep: NonNullable<Deps["sleep"]>): Promise<History | "failed"> {
+  const seen = new Set<string | number>(), cursors = new Set<string>();
   const rows: RawTx[] = []; let cursor = ""; const maxPages = d.maxPages ?? MAX_PAGES;
   const truncated = (): History => ({ type, rows, complete: false, truncated: true });
   for (let m = 0; m < maxPages; m++) {
@@ -282,10 +284,12 @@ async function readType(type: string, first: boolean, timeout: AbortSignal, d: D
     if (d.cancel?.aborted || (m > 0 && timeout.aborted)) return firstPage ? "failed" : truncated();
     d.onProgress?.(`Reading ${type}, page ${m + 1}…`);
     const page = await fetchWithBackoff(() => d.getPage(type, cursor), firstPage ? d.cancel : anySignal(timeout, d.cancel), sleep, d.onProgress);
-    if (!page) return firstPage ? "failed" : truncated();
-    rows.push(...page.data);
+    if (!Array.isArray(page?.data)) return firstPage ? "failed" : truncated();
+    for (const row of page.data) if (row && firstTransaction(row, seen)) rows.push(row);
     if (!page.nextPageCursor) return { type, rows, complete: true };
     if (stopReading(type, page.data, now())) return { type, rows, complete: false };
+    if (cursors.has(page.nextPageCursor)) return truncated();
+    cursors.add(page.nextPageCursor);
     cursor = page.nextPageCursor;
   }
   return truncated();

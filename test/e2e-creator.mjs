@@ -72,7 +72,7 @@ await ctx.route(/^https?:\/\//, async (r) => {
   if ((m = /^\/v1\/groups\/(\d+)\/currency$/.exec(p))) return m[1] === "800" ? json(r, { errors: [{ code: 3 }] }, 403) : json(r, { robux: m[1] === "700" ? 12345 : 5 });
   if ((m = /^\/v1\/groups\/(\d+)\/revenue\/summary\/(day|week|month|year)$/.exec(p))) return m[1] === "800" ? json(r, { errors: [] }, 401)
     : json(r, { itemSaleRobux: m[2] === "year" ? 99999 : 1000, pendingRobux: 250, premiumPayouts: 100, recurringRobuxStipend: 0 });
-  if ((m = /^\/transaction-records\/v1\/groups\/(\d+)\/transactions$/.exec(p))) return m[1] === "800" ? json(r, {}, 403) : json(r, { data: Array.from({ length: 30 }, (_, i) => txRow(i, m[1])), nextPageCursor: "more" });
+  if ((m = /^\/transaction-records\/v1\/groups\/(\d+)\/transactions$/.exec(p))) return m[1] === "800" ? json(r, {}, 403) : json(r, { data: Array.from({ length: 30 }, (_, i) => ({ ...txRow(i, m[1]), transactionType: q.get("transactionType") })), nextPageCursor: "more" });
   if (p === `/transaction-records/v1/users/${UID}/transaction-totals`) return json(r, { salesTotal: 10000, groupPayoutsTotal: 500, purchasesTotal: -800, premiumStipendsTotal: 450, currencyPurchasesTotal: 4000 });
   if (p === "/v1/developer-exchange/info") return json(r, { conversionPercent: 0.0038 });
   return json(r, { errors: [{ message: "unmocked" }] }, 404);
@@ -154,6 +154,10 @@ try {
   check("community: DevEx value of funds", /\$46\.91/.test(g7));
   const txRows = await page.locator("#rx-creator .rx-cr-pane:not([hidden]) .rx-cf table").nth(1).locator("tr").count();
   check("community: recent transactions (25 shown + header), pending marked", txRows === 26 && /Pass 0 \(pending\)/.test(g7), String(txRows));
+  const typeSelector = "#rx-creator .rx-cr-pane:not([hidden]) select[aria-label='Transaction type']";
+  await page.selectOption(typeSelector, "GroupPayout");
+  await page.waitForSelector('#rx-creator .rx-cr-pane:not([hidden]) .rx-cf td.rx-out:has-text("-R$ 25")');
+  await page.selectOption(typeSelector, "Sale");
   check("community transactions url", calls.some((u) => /transaction-records\/v1\/groups\/700\/transactions\?transactionType=Sale&limit=25/.test(u)));
   await page.selectOption("#rx-creator .rx-cr-pane:not([hidden]) select[aria-label='Revenue period']", "year");
   await page.waitForFunction(() => /Revenue, last year/.test(document.querySelector("#rx-creator .rx-cr-pane:not([hidden])")?.textContent ?? ""), null, { timeout: 8000 });
@@ -189,14 +193,25 @@ try {
   await g.click("#navbar-settings button"); await g.waitForSelector("#radix-9 [data-rx-gear-creator]", { timeout: 4000 });
   const items = await g.$$eval("#radix-9 [role=menuitem]", (a) => a.map((x) => [x.textContent.trim(), x.getAttribute("href")]));
   const ci = items.findIndex((x) => x[0] === "Creator dashboard");
-  check("gear: Creator dashboard item after Settings (and ROXTRA settings) with the deep link", items[0][0] === "Settings" && ci > 0 && items[ci][1] === "https://www.roblox.com/my/account?roxtra=creator" && items[ci + 1]?.[0] === "Help" && items.filter((x) => x[0] === "Creator dashboard").length === 1, JSON.stringify(items));
+  const names = () => g.$$eval("#radix-9 [role=menuitem]", (a) => a.map((x) => x.textContent.trim()).join("|"));
+  const REST = "Help"; // this mock menu has only Settings and Help
+  // default settings: order is Settings, ROXTRA settings, Creator dashboard, Layout, then Roblox's own items
+  check("gear: Creator dashboard item after Settings (and ROXTRA settings) with the deep link", items[0][0] === "Settings" && ci > 0 && items[ci][1] === "https://www.roblox.com/my/account?roxtra=creator" && items.filter((x) => x[0] === "Creator dashboard").length === 1 && items.slice(0, ci).every((x) => ["Settings", "ROXTRA settings"].includes(x[0])), JSON.stringify(items));
+  check("gear (Layout on): Creator dashboard comes before Layout, and Roblox's items follow", items.map((x) => x[0]).join("|").includes("Creator dashboard|Layout|" + REST), items.map((x) => x[0]).join("|"));
+  await g.keyboard.press("Escape").catch(() => {}); await sleep(200);
   await g.click("#radix-9 [data-rx-gear-creator]");
   await g.waitForSelector("#rx-creator .rx-cr-dlg", { timeout: 8000 });
   check("gear item from another page opens the dashboard", /\/my\/account$/.test(new URL(g.url()).pathname));
-  await g.goto("https://www.roblox.com/info/terms", { waitUntil: "load" });
-  await putS({ "creator.gearItem": false }); await sleep(200);
-  await g.click("#navbar-settings button"); await g.waitForSelector("#radix-9", { timeout: 3000 }); await sleep(400);
-  check("creator.gearItem off: no item", (await g.locator("#radix-9 [data-rx-gear-creator]").count()) === 0);
+  const reopen = async () => { await g.goto("https://www.roblox.com/info/terms", { waitUntil: "load" }); await sleep(300); await g.click("#navbar-settings button"); await g.waitForSelector("#radix-9 [role=menuitem]", { timeout: 4000 }); await sleep(500); };
+  // Layout off: Creator dashboard is directly followed by Roblox's own items
+  await putS({ "layout.editor": false, "creator.gearItem": true }); await sleep(200); await reopen();
+  check("gear (Layout off): Creator dashboard directly before Help, no Layout item", /Creator dashboard\|Help$/.test(await names()) && (await g.locator("#radix-9 [data-rx-gear-layout]").count()) === 0, await names());
+  // each item follows its own switch
+  await putS({ "layout.editor": true, "creator.gearItem": false }); await sleep(200); await reopen();
+  check("creator.gearItem off, Layout on: Layout stays, no Creator item", (await g.locator("#radix-9 [data-rx-gear-creator]").count()) === 0 && (await g.locator("#radix-9 [data-rx-gear-layout]").count()) === 1 && (await names()).includes("Layout"), await names());
+  await putS({ "layout.editor": false, "creator.gearItem": false }); await sleep(200); await reopen();
+  check("creator.gearItem off, Layout off: plain Roblox menu, no Roxtra item of either kind", (await g.locator("#radix-9 [data-rx-gear-creator], #radix-9 [data-rx-gear-layout]").count()) === 0, await names());
+  await putS({ "layout.editor": true });
   await putS({ "creator.gearItem": true, "creator.enabled": false });
   await g.goto("https://www.roblox.com/my/account?roxtra=creator", { waitUntil: "load" }); await sleep(900);
   check("creator.enabled off: deep link does nothing", (await g.locator("#rx-creator").count()) === 0);

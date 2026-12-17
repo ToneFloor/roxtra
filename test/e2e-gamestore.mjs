@@ -180,6 +180,29 @@ try {
   // private servers moved to the server browser (test/e2e-servers.mjs): the Store tools tab must not ask for them any more
   check("Store tools tab sends no private-server or vip-server request", psCalls.length === 0, psCalls.join(" "));
   check("part B: no page errors", errsB.length === 0, errsB.join("|"));
+
+  await setSettings({ "store.passes": false, "store.spent": true, "playtime.chip": true, "games.statTips": true });
+  const c = await ctx.newPage();
+  let passes = 0;
+  await c.route("**/*", (r) => r.abort());
+  await c.route(GAME, (r) => r.fulfill({ contentType: "text/html", body: `<!doctype html>
+    <meta name="user-data" data-userid="777"><div id="game-detail-meta-data" data-universe-id="1001"></div>
+    <div class="game-title-container"><div class="game-title-row">Test</div></div>
+    <div class="game-stat"><span class="text-label">Active</span> 1K</div>
+    <ul id="horizontal-tabs"></ul><div class="tab-content rbx-tab-content"></div>` }));
+  await c.route("**/game-passes/**", (r) => { passes++; return json(r, {}, 429); });
+  await c.route("**/get-top-weekly-screentime-by-universe*", (r) => json(r, { universeWeeklyScreentimes: [{ universeId: 1001, weeklyMinutes: 95 }] }));
+  await c.route("**/games?universeIds=1001", (r) => json(r, { data: [{ id: 1001, playing: 1234 }] }));
+  await c.goto(GAME);
+  const chip = c.locator("#rx-playtime-chip");
+  await chip.focus();
+  check("Playtime is keyboard accessible", await chip.evaluate((el) => el === document.activeElement && el.matches("button")));
+  await c.hover(".game-stat");
+  const stat = await c.waitForSelector(".game-stat[title]", { timeout: 3000 });
+  check("stat hover works without a vote panel", await stat.getAttribute("title") === "1,234 playing now");
+  await c.click("#tab-rx-store");
+  await c.waitForSelector('#rx-store button:has-text("Total I spent")');
+  check("spending-only mode never loads passes", passes === 0);
 } catch (e) { console.log("FAIL exception:", e.stack || e.message); results.push(false); }
 finally { await ctx.close(); }
 console.log(results.every(Boolean) ? "\nALL PASS" : "\nSOME FAILED"); process.exit(results.every(Boolean) ? 0 : 1);

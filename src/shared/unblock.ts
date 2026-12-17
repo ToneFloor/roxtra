@@ -15,8 +15,8 @@ export function parseIds(v: unknown): number[] | null {
   const out: number[] = [];
   for (const x of v) {
     const raw = typeof x === "object" && x !== null ? ((x as { userId?: unknown }).userId ?? (x as { id?: unknown }).id) : x;
-    const n = Number(raw);
-    if (Number.isSafeInteger(n) && n > 0) out.push(n);
+    const n = typeof raw === "string" && /^\d+$/.test(raw) ? Number(raw) : raw;
+    if (typeof n === "number" && Number.isSafeInteger(n) && n > 0) out.push(n);
   }
   return out;
 }
@@ -32,26 +32,31 @@ export function parseBlockedPage(resp: unknown): { ids: number[]; cursor: string
   const inner = typeof t.data === "object" && t.data !== null && !Array.isArray(t.data) ? (t.data as Record<string, unknown>) : null;
   for (const s of [inner, t]) {
     if (!s) continue;
-    const ids = parseIds(s.blockedUserIds) ?? parseIds(s.blockedUsers);
-    if (!ids) continue;
-    const c = s.cursor ?? s.nextPageCursor ?? s.nextCursor;
-    return { ids, cursor: typeof c === "string" && c !== "" ? c : null };
+    const raw = s.blockedUserIds ?? s.blockedUsers ?? s.data;
+    if (!Array.isArray(raw)) continue;
+    const ids = parseIds(raw);
+    if (!ids || ids.length !== raw.length) return null;
+    const c = s.cursor ?? s.nextPageCursor ?? s.nextCursor ?? t.cursor ?? t.nextPageCursor ?? t.nextCursor;
+    if (c != null && typeof c !== "string") return null;
+    return { ids, cursor: c || null };
   }
-  const ids = parseIds(t.data);
-  return ids ? { ids, cursor: null } : null;
+  return null;
 }
 
 export type BlockedList = { ids: number[]; complete: boolean };
 /** b: read the whole list (page by page, up to maxPages). Null when the very first page is unreadable; `complete:false` when later pages fail or the cap is hit. */
 export async function readBlockedList(fetchPage: (cursor: string) => Promise<unknown>, maxPages = MAX_PAGES): Promise<BlockedList | null> {
   const seen = new Set<number>(); const order: number[] = [];
+  const cursors = new Set<string>();
   let cursor = "";
   for (let n = 0; n < maxPages; n++) {
     let page: ReturnType<typeof parseBlockedPage> = null;
     try { page = parseBlockedPage(await fetchPage(cursor)); } catch { page = null; }
     if (!page) return n === 0 ? null : { ids: order, complete: false };
     for (const id of page.ids) if (!seen.has(id)) { seen.add(id); order.push(id); }
-    if (!page.cursor || page.cursor === cursor) return { ids: order, complete: true };
+    if (!page.cursor) return { ids: order, complete: true };
+    if (cursors.has(page.cursor)) break;
+    cursors.add(page.cursor);
     cursor = page.cursor;
   }
   return { ids: order, complete: false };
@@ -82,7 +87,7 @@ type StatusError = { status?: number; retryAfter?: number };
 export async function runBulkUnblock(
   ids: number[],
   act: (id: number) => Promise<unknown>,
-  o: { delayMs?: number; maxRetries?: number; sleep?: (ms: number) => Promise<void>; onStatus?: (id: number, s: ItemStatus, info?: string) => void } = {},
+  o: { delayMs?: number; maxRetries?: number; sleep?: (ms: number) => Promise<void>; canContinue?: () => Promise<boolean>; onStatus?: (id: number, s: ItemStatus, info?: string) => void } = {},
 ): Promise<RunResult> {
   const delayMs = o.delayMs ?? DELAY_MS, maxRetries = o.maxRetries ?? 4;
   const sleep = o.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
@@ -96,6 +101,9 @@ export async function runBulkUnblock(
     first = false;
     o.onStatus?.(id, "working");
     for (let attempt = 0; ; attempt++) {
+      if (o.canContinue && !await o.canContinue()) {
+        aborted = true; res.skipped.push(id); o.onStatus?.(id, "skipped"); break;
+      }
       try { await act(id); res.done.push(id); o.onStatus?.(id, "done"); break; }
       catch (e) {
         const st = (e as StatusError)?.status ?? 0;

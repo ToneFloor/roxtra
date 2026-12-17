@@ -7,6 +7,7 @@ const ID = "rx-acct-switcher";
 const CSS = `#${ID}{position:fixed;inset:0;z-index:1050;display:grid;place-items:center;overflow-y:auto;padding:var(--padding-medium,12px);background:var(--color-common-backdrop,rgba(0,0,0,.5));animation:rx-fade-in var(--rx-dur-2,180ms)}
 #${ID} .rx-as-card{position:relative;width:100%;max-width:400px;background:var(--color-surface-100,var(--rx-surface-1));color:var(--color-content-emphasis,var(--rx-text-strong));border:var(--stroke-standard,1px) solid var(--color-stroke-muted,var(--rx-line));border-radius:var(--radius-large,12px);animation:rx-pop-in var(--rx-dur-2,180ms)}
 #${ID} h1{margin:0;padding:24px 64px 12px 24px;font:var(--typography-heading-small-font,700 20px/1.4 "Builder Sans",system-ui,sans-serif);color:inherit}
+@media(max-width:383px){#${ID} h1{padding-left:16px}}
 #${ID} .rx-as-x{position:absolute;top:16px;right:16px;display:grid;place-items:center;width:40px;height:40px;padding:0;border:0;border-radius:50%;background:none;color:inherit;cursor:pointer}
 #${ID} .rx-as-x:hover{background:var(--color-state-hover,var(--rx-hover))}
 #${ID} .rx-as-x:focus-visible{outline:2px solid currentColor;outline-offset:-2px}

@@ -20,6 +20,7 @@ const alarms = new Map();
 const noop = { addListener() {} }, onMsg = [];
 const gets = []; const realGet = local.get; local.get = (k) => { gets.push(k); return realGet(k); }; // which keys the worker reads
 globalThis.chrome = {
+  cookies: { get: async () => ({ value: "mock-login" }) },
   // no storage.onChanged on purpose: the worker must not listen to it (it woke on every storage write from any tab)
   storage: { local, session },
   alarms: { get: async (n) => alarms.get(n), create: (n, i) => alarms.set(n, { name: n, ...i }), clear: async (n) => alarms.delete(n), onAlarm: noop },

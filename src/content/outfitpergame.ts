@@ -2,7 +2,7 @@
 // DELIBERATELY DIFFERENT FROM RoGold: it wears silently on Play. Roxtra never does. When you press Play on a game you gave an outfit,
 // the click is held, your avatar and that outfit are READ, and a card asks "Wear <outfit> for this game?" with what would change.
 // Only "Wear it and play" sends the (whitelisted) wear requests; "Play without changing" and Cancel send nothing. Default OFF (Avatar > Outfit per game).
-import { loadSettings } from "../shared/settingsCore";
+import { loadSettings, watchSettings } from "../shared/settingsCore";
 import { h, injectStyle, closeAnimated } from "../shared/dom";
 import { rbx } from "../shared/api";
 import { viewerId } from "../shared/session";
@@ -11,7 +11,7 @@ import { gameOutfitsKey, readGameOutfits } from "../shared/avatarstore";
 import { describeDiff, gameStartInfoUrl, normalizeGameOutfits, parseGameStartType, placeIdFromPath, resolveGameOutfit, type GameAvatarType, type GameEntry } from "../shared/avatareditor";
 
 const CSS = `
-#rx-opg{position:fixed;left:0;right:0;top:18vh;margin:0 auto;z-index:10000;width:min(460px,calc(100vw - 32px));padding:14px 16px;border-radius:var(--rx-r3);background:var(--rx-surface-0);color:var(--rx-text);border:1px solid var(--rx-line-strong);box-shadow:var(--rx-shadow-2);font:13px/1.45 var(--rx-font);animation:rx-pop-in var(--rx-dur-2) var(--rx-ease) both}
+#rx-opg{box-sizing:border-box;max-height:78vh;overflow:auto;overflow-wrap:anywhere;position:fixed;left:0;right:0;top:18vh;margin:0 auto;z-index:10000;width:min(460px,calc(100vw - 32px));padding:14px 16px;border-radius:var(--rx-r3);background:var(--rx-surface-0);color:var(--rx-text);border:1px solid var(--rx-line-strong);box-shadow:var(--rx-shadow-2);font:13px/1.45 var(--rx-font);animation:rx-pop-in var(--rx-dur-2) var(--rx-ease) both}
 #rx-opg h3{margin:0 0 6px;font-size:16px;color:var(--rx-text-strong)}
 #rx-opg ul{margin:6px 0;padding-left:18px}
 #rx-opg .rx-hint{font-size:12px;color:var(--rx-text-muted);margin:4px 0}
@@ -45,29 +45,36 @@ function show(...kids: (Node | null)[]) {
     document.addEventListener("keydown", onKey, true);
   }
   card.replaceChildren(...(kids.filter(Boolean) as Node[]));
+  card.querySelector<HTMLButtonElement>("[data-rx=opg-cancel]")?.focus();
+  return card;
 }
-const btn = (label: string, rx: string, on: () => void, cls = "") => h("button", { type: "button", class: cls, "data-rx": rx, onclick: on }, label) as HTMLButtonElement;
+const btn = (label: string, rx: string, on: (e: Event) => void, cls = "") => h("button", { type: "button", class: cls, "data-rx": rx, onclick: on }, label) as HTMLButtonElement;
 
 /** Let the held Play click through (once). */
 function play(target: HTMLElement) { close(); bypass = true; try { target.click(); } finally { bypass = false; } }
 
 async function ask(target: HTMLElement) {
-  show(h("h3", null, "Outfit for this game"), h("div", { class: "rx-hint", "data-rx": "opg-status" }, "Checking your outfit…"));
+  const prompt = show(h("h3", null, "Outfit for this game"), h("div", { class: "rx-hint", "data-rx": "opg-status" }, "Checking your outfit…"), btn("Cancel", "opg-cancel", close));
+  const current = () => card === prompt && target.isConnected && placeIdFromPath(location.pathname) === placeId;
   let plan: OutfitPlan;
   try {
     const id = resolveGameOutfit(entry, await gameAvatarType());
+    if (!current()) return;
     if (!id) { play(target); return; }
     plan = await planOutfit(id); // reads only
   } catch (e) {
+    if (!current()) return;
     show(h("h3", null, "Could not check your outfit"), h("div", { class: "rx-err" }, errMsg(e)), h("div", { class: "rx-row" }, btn("Play anyway", "opg-skip", () => play(target), "rx-go"), btn("Cancel", "opg-cancel", close)));
     return;
   }
+  if (!current()) return;
   if (plan.diff.noop) { play(target); return; } // already wearing it: nothing to ask
-  const wear = btn("Wear it and play", "opg-wear", async () => {
+  const wear = btn("Wear it and play", "opg-wear", async e => {
+    if (!e.isTrusted || !current()) return;
     wear.setAttribute("disabled", ""); skip.setAttribute("disabled", "");
     status.textContent = "Changing your avatar…";
     const r = await wearPlanned(plan);
-    if (r.ok) { status.className = "rx-ok"; status.textContent = "Done. Starting the game…"; setTimeout(() => play(target), 300); return; }
+    if (r.ok) { status.className = "rx-ok"; status.textContent = "Done. Starting the game…"; setTimeout(() => { if (current()) play(target); }, 300); return; }
     status.className = "rx-err"; status.replaceChildren(...r.report.filter((x) => !x.ok).map((x) => h("div", null, x.text)));
     skip.removeAttribute("disabled"); skip.textContent = "Play anyway";
   }, "rx-go");
@@ -85,12 +92,17 @@ loadSettings().then(async (s) => {
   entry = (await readGameOutfits())[String(placeId)];
   const myKey = await gameOutfitsKey(); // this account's map only: another account's change never reaches this tab
   chrome.storage.onChanged.addListener((c, area) => { if (area === "local" && myKey && c[myKey]) entry = normalizeGameOutfits(c[myKey].newValue)[String(placeId)]; });
+  let enabled = true;
+  watchSettings((s) => {
+    enabled = !!s["avatar.tools"] && !!s["avatar.outfitPerGame"];
+    if (!enabled) close();
+  });
   // capture phase: runs before the page's own Play handler, and only when this game has an assigned outfit
   document.addEventListener("click", (ev) => {
-    if (bypass || !entry || card) return;
+    if (bypass || !enabled || !entry) return;
     const t = (ev.target as Element | null)?.closest?.("#game-details-play-button-container button") as HTMLElement | null;
     if (!t || t.closest("[id^='rx-'],[class*='rx-']")) return;
     ev.preventDefault(); ev.stopImmediatePropagation();
-    ask(t).catch(() => play(t)); // never trap the player: any unexpected error lets Play through
+    if (!card) void ask(t);
   }, true);
 });

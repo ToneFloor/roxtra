@@ -57,13 +57,19 @@ export function normalise(r: RawTx): Tx | null {
   };
 }
 
-/** Normalise, drop unusable rows and duplicates (same key), keep newest first. */
+export function firstTransaction(row: RawTx, seen: Set<string | number>): boolean {
+  const id = row.idHash || row.id;
+  if (id == null) return true; // timestamps and amounts can match on different sales
+  if (seen.has(id)) return false;
+  seen.add(id);
+  return true;
+}
+
 export function normaliseAll(list: RawTx[]): Tx[] {
-  const seen = new Set<string>(); const out: Tx[] = [];
+  const seen = new Set<string | number>(); const out: Tx[] = [];
   for (const r of list) {
     const t = normalise(r);
-    if (!t || seen.has(t.key)) continue;
-    seen.add(t.key); out.push(t);
+    if (t && firstTransaction(r, seen)) out.push(t);
   }
   return out.sort((a, b) => b.at - a.at);
 }

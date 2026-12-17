@@ -102,7 +102,7 @@ function startSentDates() {
   let ul: HTMLElement | null = null;
   let sent = new Map<number, number>();
   const paint = () => {
-    if (!ul?.isConnected) return;
+    if (!ul?.isConnected) { void route(); return; }
     for (const li of ul.querySelectorAll<HTMLElement>(":scope > li.avatar-card")) {
       const id = /^[1-9]\d{0,14}$/.test(li.id) ? Number(li.id) : profileId(li.querySelector("a.avatar-card-link")?.getAttribute("href"));
       const txt = id ? requestSentText(sent.get(id) ?? 0, Date.now()) : "";
@@ -124,10 +124,13 @@ function startSentDates() {
     const list = await waitFor<HTMLElement>(GRID, 20000);
     if (!list || !onRequestsTab() || ul) return;
     try { sent = new Map((await loadRequests()).map((r) => [r.id, r.sentAt])); } catch { return; }
-    if (!onRequestsTab()) return;
+    if (!onRequestsTab() || ul) return;
     ul = list;
-    mo = new MutationObserver((recs) => { if (!recs.every((r) => [...r.addedNodes, ...r.removedNodes].every((n) => n.nodeType === 1 && (n as Element).classList.contains("rx-rq-sent")))) paint(); });
-    mo.observe(list, { childList: true, subtree: true });
+    mo = new MutationObserver((records) => {
+      if (records.some(r => r.type === "attributes" ||
+        [...r.addedNodes, ...r.removedNodes].some(n => !(n instanceof Element && n.classList.contains("rx-rq-sent"))))) paint();
+    });
+    mo.observe(list.closest(".friends-content") ?? list.parentElement ?? list, { childList: true, subtree: true, attributeFilter: ["id", "href"] });
     paint();
   };
   window.addEventListener("hashchange", () => void route());

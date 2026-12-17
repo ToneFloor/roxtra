@@ -231,6 +231,32 @@ try {
   await mp.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" });
   await mp.waitForSelector(".rx-paid", { timeout: 15000 }); await mp.waitForTimeout(800);
   check("MOCK charts: after a reload the session cache answers (no new lookup for known ids), badges still shown", reqs.length === 0 && playReqs.length === 0 && (await mp.locator(".rx-paid").count()) > 0, `reqs=${reqs.length}`);
+  // Count title scans in the content script's isolated world on recycled, cached cards.
+  const cdp = await ctx.newCDPSession(mp);
+  let contextId;
+  cdp.on("Runtime.executionContextCreated", ({ context }) => {
+    if (context.origin === "chrome-extension://" + new URL(sw.url()).host) contextId = context.id;
+  });
+  await cdp.send("Runtime.enable");
+  if (!contextId) throw new Error("Missing extension context");
+  const recycle = async () => {
+    const links = [...document.querySelectorAll("a.game-card-link")].slice(0, 3);
+    const scans = [0, 0, 0];
+    links.forEach((link, i) => {
+      const card = link.parentElement;
+      const query = card.querySelectorAll.bind(card);
+      card.querySelectorAll = (sel) => { if (sel.includes(".game-card-name")) scans[i]++; return query(sel); };
+      link.id = String([1001, 1000, 1007][i]);
+      link.href = "/games/1?universeId=" + link.id;
+    });
+    links[2].append("R$ 107");
+    window.dispatchEvent(new Event("scroll"));
+    await new Promise(resolve => setTimeout(resolve, 750));
+    return { scans, badges: links.map(a => a.querySelector(".rx-paid")?.textContent ?? null) };
+  };
+  const { result } = await cdp.send("Runtime.evaluate", { contextId, expression: `(${recycle})()`, awaitPromise: true, returnByValue: true });
+  await cdp.detach();
+  check("MOCK charts: skip cached free scans, check paid and native prices once", JSON.stringify(result.value) === JSON.stringify({ scans: [0, 1, 1], badges: [null, "R$ 100", null] }) && !reqs.length && !playReqs.length, JSON.stringify(result.value));
   // failure
   await mp.evaluate(() => sessionStorage.clear()); reqs.length = 0; failNext = true;
   await mp.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" });
@@ -332,7 +358,7 @@ try {
   gameRows = [{ id: 8800, rootPlaceId: 555, name: "Mock Experience", creator: { id: 12, name: "MockDev", type: "User" }, price: 300, playing: 0, visits: 123456, created: "2021-01-02T00:00:00Z", updated: "2024-06-01T00:00:00Z", genre_l1: "Obby & Platformer" }];
   const restricted = async (u) => { await mp.goto(u, { waitUntil: "domcontentloaded" }); await mp.waitForSelector("#rx-restricted", { timeout: 9000 }).catch(() => {}); return mp.$eval("#rx-restricted", (e) => e.innerText.replace(/\s+/g, " ")).catch(() => null); };
   t = await restricted("https://www.roblox.com/games/555/Title-Unavailable");
-  check("MOCK under-review experience: name, creator, status 'Under review', dates, 123,456 visits, genre, paid access, Roblox's reason", !!t && /Mock Experience/.test(t) && /Creator\s*@MockDev/.test(t) && /Status\s*Under review/.test(t) && /Visits\s*123,456/.test(t) && /Created\s*2 Jan 2021/.test(t) && /Genre\s*Obby & Platformer/.test(t) && /Paid access\s*R\$ 300/.test(t) && /under review\)/.test(t) && /Universe id\s*8800/.test(t), t);
+  check("MOCK under-review experience: name, creator, status 'Under review', dates, 123,456 visits, genre, paid access, Roblox's reason", !!t && t.split("Mock Experience").length === 2 && /Creator\s*@MockDev/.test(t) && /Status\s*Under review/.test(t) && /Visits\s*123,456/.test(t) && /Created\s*2 Jan 2021/.test(t) && /Genre\s*Obby & Platformer/.test(t) && /Paid access\s*R\$ 300/.test(t) && !/This experience is not accessible/.test(t) && (await mp.locator('[data-testid="play-error"]').innerText()).includes("under review") && /Universe id\s*8800/.test(t), t);
   await mp.screenshot({ path: path.join(OUT, "buy-restricted-mock.png"), clip: { x: 0, y: 0, width: 1280, height: 640 } });
   gameRows = []; gcalls.place = 0;
   t = await restricted("https://www.roblox.com/games/556/Title-Unavailable");

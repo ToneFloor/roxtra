@@ -8,7 +8,7 @@ import { loadSettings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor, closeAnimated } from "../shared/dom";
 import { icon, emptyArt } from "../shared/icons";
 import { ApiError, getCatalogDetails, rbx, thumb } from "../shared/api";
-import { viewerId } from "../shared/session";
+import { freshViewerId, viewerId } from "../shared/session";
 import {
   DEFAULT_CATEGORY, canUnfavorite, canViewUrl, categoriesFor, filterRows, itemLink, mergeDetails, normaliseFavorites,
   normaliseInventory, parseArchive, parsePath, requestUrl, serverOrder, sortRows, toCsv, toggleArchive, totals, unfavoriteUrl,
@@ -23,7 +23,8 @@ const ARCHIVE_KEY = "roxtra.inventory.archive";
 const CSS = `
 .rx-inv-open{margin:6px 0 10px;cursor:pointer;font:600 14px var(--rx-font);padding:7px 16px;border-radius:var(--rx-r2);border:0;background:var(--rx-primary);color:var(--rx-on-primary)}
 .rx-inv-open.rx-inv-float{position:fixed;right:16px;bottom:16px;z-index:9998;border-radius:99px;box-shadow:var(--rx-shadow-2)}
-#rx-inv{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;background:var(--rx-scrim);animation:rx-fade-in var(--rx-dur-2) var(--rx-ease) both;font:13px var(--rx-font);color:var(--rx-text)}
+#rx-inv::backdrop{background:transparent}
+#rx-inv{margin:0;padding:0;border:0;width:100%;height:100%;max-width:none;max-height:none;position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;background:var(--rx-scrim);animation:rx-fade-in var(--rx-dur-2) var(--rx-ease) both;font:13px var(--rx-font);color:var(--rx-text)}
 #rx-inv *{box-sizing:border-box}
 #rx-inv .rx-panel{width:min(1040px,calc(100vw - 24px));height:min(900px,calc(100vh - 24px));display:flex;flex-direction:column;border-radius:var(--rx-r3);background:var(--rx-surface-1);box-shadow:var(--rx-shadow-2);padding:12px;gap:8px;animation:rx-pop-in var(--rx-dur-3) var(--rx-ease) both}
 #rx-inv h3{margin:0;font-size:16px;display:flex;align-items:center;gap:8px;color:var(--rx-text-strong)}
@@ -84,13 +85,14 @@ async function saveArchive(uid: number, list: number[]) {
 
 /** STATE-CHANGING (DELETE). Only called from the per-item confirm button, and only when the setting is on. */
 async function unfavorite(uid: number, assetId: number): Promise<void> {
-  try { await rbx<unknown>(unfavoriteUrl(uid, assetId), { method: "DELETE", ttl: 0, retry429: false }); }
+  if (await freshViewerId() !== uid) throw new Error("Account changed");
+  try { await rbx<unknown>(unfavoriteUrl(uid, assetId), { expectedViewer: uid, method: "DELETE", retry429: false }); }
   catch (e) { if (!(e instanceof ApiError && e.status === 409)) throw e; } // 409 = already not a favorite
 }
 
 type Env = { uid: number; mode: Mode; title: string; archiveOn: boolean; unfavOn: boolean };
 
-function openPanel(env: Env) {
+function openPanel(env: Env, launcher: HTMLButtonElement) {
   if (document.getElementById("rx-inv")) return;
   const { uid, mode } = env;
   const cats = categoriesFor(mode);
@@ -118,7 +120,7 @@ function openPanel(env: Env) {
     onchange: () => {
       const next = sortSel.value as SortKey, flip = mode === "inventory" && serverOrder(next) !== serverOrder(sort);
       sort = next;
-      if (flip && map.size) reset(); else render(); // oldest/newest: ask Roblox for the other end of the list
+      if (flip && (map.size || loading)) reset(); else render(); // oldest/newest: ask Roblox for the other end of the list
     } }, ...sortOpts.map(([v, l]) => h("option", { value: v }, l)));
   sortSel.value = sort;
   const search = h("input", { class: "rx-search", type: "search", placeholder: "Search name, creator, id…", "aria-label": "Search",
@@ -200,7 +202,7 @@ function openPanel(env: Env) {
     const my = gen; loading = true; status = ""; render();
     try {
       const r = await rbx<{ data: (RawInv & RawFav)[]; nextPageCursor?: string | null }>(
-        requestUrl(mode, uid, cat, cursor, serverOrder(sort)), { ttl: 60_000, retry429: false });
+        requestUrl(mode, uid, cat, cursor, serverOrder(sort)), { private: true, ttl: 60_000, retry429: false });
       if (my !== gen) return;
       const base = map.size;
       let fresh = mode === "favorites" ? normaliseFavorites(r.data as RawFav[], base) : normaliseInventory(r.data as RawInv[], cat.id === 0, base);
@@ -208,7 +210,7 @@ function openPanel(env: Env) {
       for (const x of fresh) map.set(x.key, x);
       cursor = r.nextPageCursor || null; pages++;
       loading = false; render();
-      await loadPrices(fresh, my);
+      void loadPrices(fresh, my);
     } catch (e) {
       if (my !== gen) return;
       if (e instanceof ApiError && e.status === 403 && mode === "inventory") blocked = "This inventory is private. Roblox only shows it to its owner.";
@@ -224,7 +226,7 @@ function openPanel(env: Env) {
     for (const x of mergeDetails(list, det)) if (map.has(x.key)) map.set(x.key, x);
     render();
   }
-  function reset() { gen++; map.clear(); cursor = null; pages = 0; loading = false; status = ""; confirming = null; busy = null; priceFail = false; cardErr.clear(); render(); fetchPage(); }
+  function reset() { gen++; map.clear(); cursor = null; pages = 0; loading = false; status = ""; confirming = null; busy = null; priceFail = false; cardErr.clear(); fetchPage(); }
 
   async function toggleArch(assetId: number) {
     const next = toggleArchive([...archived], assetId);
@@ -241,15 +243,15 @@ function openPanel(env: Env) {
   }
 
   // ── shell ──
-  const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
-  function close() { gen++; document.removeEventListener("keydown", onKey); closeAnimated(root, { remove: true, backdrop: true }); }
-  const root = h("div", { id: "rx-inv", onclick: (e: Event) => { if (e.target === root) close(); } },
-    h("div", { class: "rx-panel", role: "dialog", "aria-label": "Roxtra inventory" },
+  function close() { gen++; clearTimeout(timer); closeAnimated(root, { remove: true, backdrop: true, done: () => launcher.focus() }); }
+  const root = h("dialog", { id: "rx-inv", "aria-label": env.title, oncancel: (e: Event) => { e.preventDefault(); close(); }, onclick: (e: Event) => { if (e.target === root) close(); } },
+    h("div", { class: "rx-panel" },
       h("h3", null, env.title, h("button", { class: "rx-x", title: "Close (Esc)", onclick: close }, icon("close", 20))),
       controls, banner, scroll,
       h("div", { class: "rx-bar" }, more, retry, csvBtn, info)));
-  document.addEventListener("keydown", onKey);
   document.body.append(root);
+  root.showModal();
+  catSel.disabled = true;
   render();
 
   (async () => {
@@ -259,7 +261,7 @@ function openPanel(env: Env) {
     if (my !== gen) return;
     if (mode === "inventory") {
       // can-view-inventory is limited to about 1 call a minute: if Roblox refuses, the page request below still answers 403 for a private inventory.
-      const cv = await rbx<{ canView?: boolean }>(canViewUrl(uid), { ttl: 300_000, retry429: false }).catch(() => null);
+      const cv = await rbx<{ canView?: boolean }>(canViewUrl(uid), { private: true, ttl: 300_000, retry429: false }).catch(() => null);
       if (my !== gen) return;
       if (cv && cv.canView === false) {
         // Checked live: a private inventory can still list its limiteds (collectibles endpoint), so offer only that view.
@@ -269,7 +271,7 @@ function openPanel(env: Env) {
         banner.textContent = "This inventory is private. Roblox still lists the limiteds, so that is all that can be shown here.";
       }
     }
-    render();
+    catSel.disabled = false;
     fetchPage();
   })();
 }
@@ -285,7 +287,7 @@ async function main() {
     ...where, archiveOn: !!s["inventory.archive"], unfavOn: !!s["inventory.unfavorite"],
     title: h1?.textContent?.trim().replace(/\s+/g, " ") || (where.mode === "favorites" ? "Favorites" : "Inventory"),
   };
-  const btn = h("button", { class: "rx-inv-open", type: "button", onclick: () => openPanel(env) }, where.mode === "favorites" ? "Roxtra favorites" : "Roxtra inventory");
+  const btn = h("button", { class: "rx-inv-open", type: "button", onclick: () => openPanel(env, btn) }, where.mode === "favorites" ? "Roxtra favorites" : "Roxtra inventory");
   if (h1) h1.insertAdjacentElement("afterend", btn);
   else { btn.classList.add("rx-inv-float"); document.body.append(btn); }
 }

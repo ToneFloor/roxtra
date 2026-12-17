@@ -18,6 +18,8 @@ try {
   const changed = (keys) => sw.evaluate((k) => self.__rxPing?.(k), keys); // what writeScoped / the Home pins send after a write
   const alarmsNow = () => sw.evaluate(async () => (await chrome.alarms.getAll()).map((a) => ({ n: a.name, p: a.periodInMinutes })));
   const settle = () => new Promise((r) => setTimeout(r, 700));
+  // Worker polls require a stable login mark even when the identity response is mocked.
+  await ctx.addCookies([{ name: ".ROBLOSECURITY", value: "mock-only-notify-1", domain: ".roblox.com", path: "/", secure: true, httpOnly: true, sameSite: "None" }]);
   // the background worker has polled before and knows which account is signed in (alarms decide from that hint, with no request)
   // ...and the login it saw it with (rx.us.mark, saved by a real poll): without it the account counts as unknown and the worker polls once
   await sw.evaluate(async () => chrome.storage.local.set({ "rx.us.last": 1, "rx.us.mark": { id: 1, c: await self.__rxRbx.loginMark() } }));
@@ -86,6 +88,7 @@ try {
   check("worker: a real chrome notification was created", run.shown.length === 1 && run.shown[0].startsWith("rxn:g:1818:10:"), run.shown.join());
   await cfg({}); await sw.evaluate(() => chrome.storage.local.remove(["roxtra.friends.pins@1"])); await changed(["roxtra.friends.pins"]); await settle();
   check("everything off again: no alarms", (await alarmsNow()).length === 0);
+  await ctx.clearCookies({ name: ".ROBLOSECURITY" });
 
   // ── Activity page ──
   const T0 = Date.now();

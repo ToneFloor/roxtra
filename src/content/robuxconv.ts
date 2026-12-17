@@ -52,17 +52,11 @@ function loadDevex(): Promise<void> {
   return devex.p;
 }
 
-// Exact balance: one request, kept for a minute so a hover after buying something shows the new number.
-let balance: { at: number; p: Promise<number | null> } | null = null;
-function loadBalance(): Promise<number | null> {
-  const uid = metaViewerId();
+// The API already shares requests by viewer and expires the balance after one minute.
+function loadBalance(uid: number | null): Promise<number | null> {
   if (!uid) return Promise.resolve(null);
-  if (balance && Date.now() - balance.at < 60_000) return balance.p;
-  const p = rbx<{ robux?: number }>(`https://economy.roblox.com/v1/users/${uid}/currency`, { ttl: 60_000, retry429: false })
+  return rbx<{ robux?: number }>(`https://economy.roblox.com/v1/users/${uid}/currency`, { ttl: 60_000, retry429: false, private: true })
     .then((r) => (typeof r?.robux === "number" ? r.robux : null)).catch(() => null);
-  balance = { at: Date.now(), p };
-  void p.then((n) => { if (n === null && balance?.p === p) balance = null; });
-  return p;
 }
 
 // streamer mode (shared/streamer.ts STYLE_ID) hides the balance with a style rule: show no number of it then
@@ -99,18 +93,20 @@ async function show(host: Element): Promise<void> {
   const isBalance = exact && host.matches(BALANCE_SEL);
   if (mode === "off" && !isBalance) return;
   if (isBalance && streamerHides()) return;
+  const viewer = isBalance ? metaViewerId() : null;
   const my = ++token;
   current = host;
   const locale = navigator.language || "en-US";
   let amount = parseRobuxAmount(host.textContent);
   let exactN: number | null = null;
   if (isBalance) {
-    exactN = await loadBalance();
+    exactN = await loadBalance(viewer);
     if (my !== token) return;
     if (exactN !== null) amount = { value: exactN, approx: false };
   }
   if (!amount || amount.value <= 0) { current = null; return; } // Free, Offsale, empty: nothing to show or convert
-  if (mode !== "off" && mode === "devex" && devex.state !== "done") { await loadDevex(); if (my !== token) return; }
+  if (mode === "devex" && devex.state !== "done") { await loadDevex(); if (my !== token) return; }
+  if (!host.isConnected || (isBalance && (viewer !== metaViewerId() || streamerHides()))) { hide(); return; }
   const c = mode === "off" ? null : convert(amount.value, mode, code, devex.rate);
   if (!c && exactN === null) { current = null; return; }
   const t = c ? describe(c, amount.approx, locale) : null;

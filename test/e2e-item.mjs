@@ -9,17 +9,17 @@ try {
   const page = await ctx.newPage(); const errs = [];
   page.on("pageerror", e => { if (!/rbxcdn\.com/.test(e.stack || "")) errs.push(e.message); });
   await page.goto("https://www.roblox.com/catalog/1028606/Red-Baseball-Cap", { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("#rx-market .rx-card", { timeout: 25000 });
+  await page.waitForSelector("#rx-market .rx-metric", { timeout: 25000 });
   const info = await page.evaluate(() => ({
-    cards: [...document.querySelectorAll("#rx-market .rx-card")].map(c => c.querySelector(".rx-k").textContent + "=" + c.querySelector(".rx-v").textContent),
+    cards: [...document.querySelectorAll("#rx-market .rx-metric")].map(c => c.querySelector(".rx-k").textContent + "=" + c.querySelector(".rx-v").textContent),
     rows: document.querySelectorAll("#rx-market tbody tr").length,
     prevText: document.getElementById("rx-market").previousElementSibling?.textContent.slice(0, 40),
   }));
   console.log("   ", JSON.stringify(info));
   check("cards + 3-range table render", info.cards.length >= 4 && info.rows === 3);
-  const w = await page.evaluate(() => { const m = document.getElementById("rx-market"); return { panel: Math.round(m.getBoundingClientRect().width), stack: m.parentElement?.id, prev: m.previousElementSibling?.id }; });
-  check("market chart mounts full-width in the item stack, below the ROXTRA block (or first, when that block is off)", w.stack === "rx-item-stack" && (w.prev === "rx-more" || w.prev == null) && w.panel > 700, JSON.stringify(w));
-  check("RAP card has a real number", /R\$ [\d,]+/.test(info.cards[0]));
+  const w = await page.evaluate(() => { const m = document.getElementById("rx-market"); return { panel: Math.round(m.getBoundingClientRect().width), stack: m.parentElement?.parentElement?.id, parent: m.parentElement?.id, count: document.querySelectorAll("#rx-market").length }; });
+  check("one full-width market inside the shared item block", w.stack === "rx-item-stack" && w.parent === "rx-more" && w.count === 1 && w.panel > 700, JSON.stringify(w));
+  check("RAP card has a real number", /R\$ [\d,]+/.test(info.cards.find(c => c.includes("(RAP)")) ?? ""));
   await page.locator("#rx-market").scrollIntoViewIfNeeded();
   const box = await page.locator("#rx-market svg").boundingBox();
   await page.mouse.move(box.x + box.width * 0.6, box.y + 50);

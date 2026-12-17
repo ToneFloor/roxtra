@@ -9,7 +9,7 @@ import { ApiError, cancelFriendRequest, getFriendStatus } from "../shared/api";
 import { confirmDialog } from "../shared/confirm";
 import { h, injectStyle, waitFor } from "../shared/dom";
 import { profileId } from "../shared/reveal";
-import { viewerId } from "../shared/session";
+import { freshViewerId, viewerId } from "../shared/session";
 import { cancelIfPending, isCancelLabel, isUnfriendLabel, normalizeLabel } from "../shared/friendactions";
 
 const CSS = `
@@ -31,22 +31,24 @@ async function main() {
   if (!uid) return;
   const me = await viewerId();
   if (!me || me === uid) return; // logged out, or your own profile: no friend buttons there
-  if (s["friends.confirmUnfriend"] !== false) holdUnfriend();
+  if (s["friends.confirmUnfriend"] !== false) holdUnfriend(uid, me);
   if (s["friends.cancelRequest"] !== false) void watchPending(uid, me);
 }
 
 // ── 1. confirm before Unfriend ───────────────────────────────────────────────
-function holdUnfriend() {
-  let pass = false; // the click we send again after you confirmed
+function holdUnfriend(uid: number, me: number) {
   document.addEventListener("click", (e) => {
-    if (pass || !e.isTrusted) return;
+    if (!e.isTrusted) return;
     const el = (e.target as Element | null)?.closest<HTMLElement>("button, a, li, [role='menuitem'], [role='button']");
     if (!el || el.closest(".rx-cancelreq, #rx-confirm-bg") || !isUnfriendLabel(labelOf(el))) return;
     e.preventDefault(); e.stopImmediatePropagation();
     void confirmDialog({
       title: `Unfriend ${shownName()}?`, danger: true, confirm: "Unfriend",
       body: "You will no longer be friends. To be friends again, you would have to send a new friend request.",
-    }).then((ok) => { if (!ok || !el.isConnected) return; pass = true; try { el.click(); } finally { pass = false; } });
+    }).then(async (ok) => {
+      if (!ok || await freshViewerId() !== me || target() !== uid || !el.isConnected || !isUnfriendLabel(labelOf(el))) return;
+      el.click(); // untrusted replay bypasses this handler
+    });
   }, true);
 }
 
@@ -75,12 +77,16 @@ async function watchPending(uid: number, me: number) {
       busy = true; btn.disabled = true; btn.textContent = "Cancelling…";
       try {
         // the page may be stale (they could have accepted): the live status decides, and only a still-pending request is withdrawn
-        const r = await cancelIfPending(uid, () => getFriendStatus(me, uid), () => cancelFriendRequest(uid));
+        const r = await cancelIfPending(uid, () => getFriendStatus(me, uid), async () => {
+          if (await freshViewerId() !== me || target() !== uid || !btn.isConnected) throw new ApiError(401, "Account or page changed");
+          return cancelFriendRequest(uid, me);
+        });
         if (r === "answered") { btn.textContent = "They already answered. Reload the page."; return; }
         btn.textContent = "Request cancelled. Reload to see Add friend.";
       } catch (err) {
         btn.disabled = false;
-        btn.textContent = err instanceof ApiError && err.status === 429 ? "Too many tries. Wait a minute." : "Could not cancel. Try again.";
+        if (err instanceof ApiError && err.status === 401) btn.textContent = "Account changed. Reload the page.";
+        else btn.textContent = err instanceof ApiError && err.status === 429 ? "Too many tries. Wait a minute." : "Could not cancel. Try again.";
       } finally { busy = false; }
     });
     pending.after(btn);

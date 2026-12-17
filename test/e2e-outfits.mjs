@@ -143,7 +143,7 @@ try {
   await page.screenshot({ path: path.join(OUT, "outfits-compare.png") });
 
   const pagesBefore = ctx.pages().length;
-  await page.locator("#rx-pinv .rx-dhead button", { hasText: "Open all items (5)" }).click();
+  await page.locator("#rx-pinv .rx-dhead button", { hasText: "Open 5 items" }).click();
   await page.waitForTimeout(2500);
   console.log("    pages after open-all:", ctx.pages().map((p) => p.url()).join(" , "));
   const opened = (await sw.evaluate(() => chrome.tabs.query({}))).map((t) => t.pendingUrl || t.url).filter((u) => /roblox\.com\/catalog\//.test(u));

@@ -15,14 +15,21 @@ const { THEME_CSS } = await import("data:text/javascript;base64," + Buffer.from(
 const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
 const targets = process.argv[2] && !process.argv[2].startsWith("--") && process.argv[2] !== "all" ? [process.argv[2]] : ["chrome", "firefox"];
 const watch = process.argv.includes("--watch");
+const theme = await esbuild.transform(THEME_CSS, { loader: "css", minifyWhitespace: !watch });
 const SITE = "https://www.roblox.com/*";
 // Roblox sometimes prefixes the path with a language (/de/games/1, /pt-br/home). A match pattern has no one-character wildcard, so its
 // "/*/<path>" twin also covers deeper pages; include_globs ("?" = one character) keeps only the plain path and the language forms.
 const withLocale = (cs) => {
   if (cs.matches.includes(SITE)) return cs;
   const under = (dir) => cs.matches.map((m) => m.replace("https://www.roblox.com/", `https://www.roblox.com/${dir}/`));
-  return { ...cs, matches: [...cs.matches, ...under("*")], include_globs: [...cs.matches, ...under("??"), ...under("??-??")] };
+  return { ...cs, matches: [...cs.matches, ...under("*")], include_globs: cs.include_globs ?? [...cs.matches, ...under("??"), ...under("??-??")] };
 };
+
+const catalog = "https://www.roblox.com/catalog";
+// A query like ?return=/catalog can match the localized list rule. In globs, "?" matches any character.
+// Use the same digit prefixes to include items and exclude them from the list.
+const itemGlobs = withLocale({ matches: [..."0123456789"].map(digit => `${catalog}/${digit}*`) }).include_globs;
+const catalogList = [catalog, catalog + "?*", catalog + "/", catalog + "/?*"];
 
 const manifest = (target) => ({
   manifest_version: 3,
@@ -39,8 +46,7 @@ const manifest = (target) => ({
   declarative_net_request: { rule_resources: [REGION_RULESET] },
   action: { default_title: "Roxtra", default_popup: "options/popup.html", default_icon: { 16: "icons/16.png", 32: "icons/32.png" } },
   options_ui: { page: "options/options.html", open_in_tab: true },
-  // the 3D viewer and the Power Search window are ES modules the content scripts import() on demand (shared/view3dLoader.ts, content/powersearch.ts)
-  web_accessible_resources: [{ resources: ["content/view3d.js", "content/powersearch-ui.js", "content/settings-ui.js", "content/robuxconv-ui.js", "content/outfitrotator-ui.js", "content/creator-ui.js", "content/explorer-ui.js", "content/layout-ui.js", "content/accounts-ui.js", "content/peek-ui.js", "content/outfitpergame-ui.js", "content/watch-ui.js", "content/queuejoin-ui.js"], matches: [SITE] },
+  web_accessible_resources: [{ resources: Object.keys(lazy).map(name => name + ".js"), matches: [SITE] },
     { resources: ["options/switcher.html"], matches: ["https://www.roblox.com/*"] }], // the Switch Accounts window, framed on roblox.com only; accounts.html is never web-accessible
   content_scripts: [
     // always-on: core = global + streamer + layout (start), coreidle = peek gate + Power Search hook + lazy gate for robuxconv / outfit rotator (idle); see src/content/core*.ts
@@ -49,9 +55,9 @@ const manifest = (target) => ({
     // ONE bundle per page group (src/content/pages/*.ts), so shared modules load once per page. Each URL matches at most one
     // group: a feature on several groups is imported by each. Off-by-default features are ES modules the group import()s.
     { matches: ["https://www.roblox.com/games/*"], js: ["content/page-game.js"], run_at: "document_idle" },
-    { matches: ["https://www.roblox.com/catalog/*"], js: ["content/page-item.js"], run_at: "document_idle" },
+    { matches: [catalog + "/*"], include_globs: itemGlobs, js: ["content/page-item.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/bundles/*"], js: ["content/page-bundle.js"], run_at: "document_idle" },
-    { matches: ["https://www.roblox.com/catalog", "https://www.roblox.com/catalog?*"], js: ["content/page-catalog.js"], run_at: "document_idle" },
+    { matches: catalogList, exclude_globs: itemGlobs, js: ["content/page-catalog.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/users/*/profile*"], js: ["content/page-profile.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/home*"], js: ["content/page-home.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/my/avatar*"], js: ["content/page-avatar.js"], run_at: "document_idle" },
@@ -71,8 +77,7 @@ const manifest = (target) => ({
     : { background: { service_worker: "background.js" } }),
 });
 
-const entries = {
-  "content/core": "src/content/core.ts",
+const idle = {
   "content/coreidle": "src/content/coreidle.ts",
   "content/page-game": "src/content/pages/game.ts",
   "content/page-item": "src/content/pages/item.ts",
@@ -90,6 +95,9 @@ const entries = {
   "content/friends": "src/content/friends.ts",
   "content/groupextras": "src/content/groupextras.ts",
   "content/inventory": "src/content/inventory.ts",
+};
+const standalone = {
+  "content/core": "src/content/core.ts",
   "options/options": "src/options/options.ts",
   "options/popup": "src/options/popup.ts",
   "options/playtime": "src/options/playtime.ts",
@@ -97,6 +105,34 @@ const entries = {
   "options/accounts": "src/options/accounts.ts",
   "options/switcher": "src/options/switcher.ts",
   background: "src/background/background.ts",
+};
+
+const lazy = {
+  "content/view3d": "src/content/view3d.ts",
+  "content/powersearch-ui": "src/content/powersearchUi.ts",
+  "content/settings-ui": "src/content/settingsPanel.ts",
+  "content/robuxconv-ui": "src/content/robuxconv.ts",
+  "content/outfitrotator-ui": "src/content/outfitrotator.ts",
+  "content/creator-ui": "src/content/creatorUi.ts",
+  "content/explorer-ui": "src/content/explorer.ts",
+  "content/layout-ui": "src/content/layoutEditor.ts",
+  "content/accounts-ui": "src/content/accountsWindow.ts",
+  "content/peek-ui": "src/content/peek.ts",
+  "content/outfitpergame-ui": "src/content/outfitpergame.ts",
+  "content/watch-ui": "src/content/watch.ts",
+  "content/queuejoin-ui": "src/content/queuejoin.ts",
+  "content/copy-universe": "src/content/copyUniverse.ts"
+};
+
+// Only manifest idle scripts share core's isolated world. Keep the worker, extension
+// pages and dynamically imported ES modules independently executable.
+const reuseCore = {
+  name: "reuse-core",
+  setup(build) {
+    build.onLoad({ filter: /[\\\/]shared[\\\/](settingsCore|shared)\.ts$/ }, () => ({
+      contents: "export const { shared, loadSettings, saveSettings, watchSettings } = globalThis.__rxCore;",
+    }));
+  },
 };
 
 await genDefaults(); // slim settings defaults, derived from OPTIONS (scripts/gen-defaults.mjs)
@@ -110,27 +146,20 @@ for (const target of targets) {
   fs.mkdirSync(path.join(out, "rules"), { recursive: true });
   fs.writeFileSync(path.join(out, REGION_RULESET.path), JSON.stringify([REGION_RULE], null, 2));
   for (const s of [16, 32, 48, 128]) fs.writeFileSync(path.join(out, "icons", `${s}.png`), makeIcon(s));
-  fs.copyFileSync("src/options/options.html", path.join(out, "options/options.html"));
-  fs.copyFileSync("src/options/popup.html", path.join(out, "options/popup.html"));
-  fs.copyFileSync("src/options/options.css", path.join(out, "options/options.css"));
-  fs.copyFileSync("src/options/playtime.html", path.join(out, "options/playtime.html"));
-  fs.copyFileSync("src/options/activity.html", path.join(out, "options/activity.html"));
-  fs.copyFileSync("src/options/accounts.html", path.join(out, "options/accounts.html"));
-  fs.copyFileSync("src/options/switcher.html", path.join(out, "options/switcher.html"));
+  for (const file of ["options.html", "popup.html", "options.css", "playtime.html", "activity.html", "accounts.html", "switcher.html"]) {
+    fs.copyFileSync(path.join("src/options", file), path.join(out, "options", file));
+  }
   fs.mkdirSync(path.join(out, "content"), { recursive: true });
-  fs.writeFileSync(path.join(out, "content/theme.css"), THEME_CSS.trim() + "\n");
+  fs.writeFileSync(path.join(out, "content/theme.css"), theme.code);
 
-  const ctx = await esbuild.context({
-    entryPoints: entries, outdir: out, bundle: true, format: "iife", target: "es2022",
-    minify: !watch, sourcemap: false, legalComments: "none", logLevel: "info",
-  });
-  if (watch) await ctx.watch(); else { await ctx.rebuild(); await ctx.dispose(); }
-
-  // 3D viewer: a separate ES module (not an iife) because content scripts load it with import(); see shared/view3dLoader.ts
-  const ctx3d = await esbuild.context({
-    entryPoints: { "content/view3d": "src/content/view3d.ts", "content/powersearch-ui": "src/content/powersearchUi.ts", "content/settings-ui": "src/content/settingsPanel.ts", "content/robuxconv-ui": "src/content/robuxconv.ts", "content/outfitrotator-ui": "src/content/outfitrotator.ts", "content/creator-ui": "src/content/creatorUi.ts", "content/explorer-ui": "src/content/explorer.ts", "content/layout-ui": "src/content/layoutEditor.ts", "content/accounts-ui": "src/content/accountsWindow.ts", "content/peek-ui": "src/content/peek.ts", "content/outfitpergame-ui": "src/content/outfitpergame.ts", "content/watch-ui": "src/content/watch.ts", "content/queuejoin-ui": "src/content/queuejoin.ts" }, outdir: out, bundle: true, format: "esm", target: "es2022",
-    minify: !watch, sourcemap: false, legalComments: "none", logLevel: "info",
-  });
-  if (watch) await ctx3d.watch(); else { await ctx3d.rebuild(); await ctx3d.dispose(); }
+  for (const group of [
+    { entryPoints: standalone, format: "iife" },
+    { entryPoints: idle, format: "iife", plugins: [reuseCore] },
+    { entryPoints: lazy, format: "esm" },
+  ]) {
+    const options = { ...group, outdir: out, bundle: true, target: "es2022", minify: !watch, legalComments: "none" };
+    if (watch) await (await esbuild.context(options)).watch();
+    else await esbuild.build(options);
+  }
 }
 console.log(`built: ${targets.join(", ")}`);

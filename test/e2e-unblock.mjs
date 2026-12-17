@@ -19,10 +19,14 @@ try {
   page.on("pageerror", e => errs.push(e.message));
   const roblox = []; page.on("request", r => { if (/apis\.roblox\.com\/user-blocking-api/.test(r.url())) roblox.push(r.method() + " " + r.url().replace(/^.*user-blocking-api/, "")); });
   const json = (route, body, status = 200, h = {}) => route.fulfill({ status, headers: { ...cors, ...h }, body: JSON.stringify(body) });
+  let viewer = 101;
+  let verify = true, identityReads = 0;
+  await page.route("https://users.roblox.com/v1/users/authenticated", r => { identityReads++; return json(r, { id: viewer }); });
   await page.route("https://www.roblox.com/my/account**", r => r.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>s</title><body style='font:16px sans-serif'><h1>Settings (stub)</h1><p>native privacy tab content</p></body>" }));
   await page.route(/apis\.roblox\.com\/user-blocking-api\/v1\/users\/get-blocked-users/, r => {
     listCalls++;
     const c = new URL(r.request().url()).searchParams.get("cursor");
+    if (!verify) return json(r, {}, 503);
     const ids = blocked.slice(); const first = ids.slice(0, 4), rest = ids.slice(4);
     if (!c) return json(r, rest.length ? { blockedUserIds: first, cursor: "p2" } : { blockedUserIds: first });
     return json(r, { blockedUserIds: rest, cursor: "" });
@@ -75,13 +79,16 @@ try {
   const conf = await page.textContent("#rx-unblock .rx-confirm");
   check("confirm lists exactly the three people", /Unblock 3 people/.test(conf) && /Zed Z \(@zed\)/.test(conf) && /@amy/.test(conf) && /@cy/.test(conf) && !/@bo\b/.test(conf), conf);
   check("nothing sent before confirm", posts.length === 0);
+  check("keyboard focus starts on Cancel", await page.locator(".rx-confirm-no").evaluate(b => b === document.activeElement));
   await page.screenshot({ path: path.join(OUT, "unblock-2-confirm.png") });
   await page.click("#rx-unblock .rx-confirm-no");
   check("cancel returns to the list with the selection kept", (await page.locator("#rx-unblock .rx-sel:checked").count()) === 3 && posts.length === 0);
+  check("Cancel returns keyboard focus to selection", await page.locator(".rx-bulk").evaluate(b => b === document.activeElement));
   await page.click("#rx-unblock .rx-bulk"); await page.click("#rx-unblock .rx-confirm-yes");
 
   // 5. live status while running, then the result from the re-read
   await page.waitForSelector("#rx-unblock .rx-result", { timeout: 25000 });
+  console.log("initial confirmed run", { identityReads, listCalls, posts: posts.length });
   const sum = await page.textContent("#rx-unblock .rx-result");
   check("summary from the re-read: 2 unblocked, 1 still blocked", /Unblocked 2\./.test(sum) && /1 could not be unblocked/.test(sum), sum);
   check("posts one at a time, in order, 429 retried", JSON.stringify(posts) === JSON.stringify([901, 902, 902, FAIL_ID]), JSON.stringify(posts));
@@ -105,6 +112,59 @@ try {
   await page.evaluate(() => { location.hash = "#!/privacy"; });
   await page.waitForTimeout(300);
   check("visible again on privacy", await page.isVisible("#rx-unblock"));
+  const choose = async () => {
+    if (await page.isVisible("#rx-unblock .rx-pill")) await page.click("#rx-unblock .rx-pill");
+    await page.check("#rx-unblock .rx-all");
+    await page.click("#rx-unblock .rx-bulk");
+  };
+  if (await page.isVisible("#rx-unblock .rx-pill")) await page.click("#rx-unblock .rx-pill");
+  await page.check('#rx-unblock .rx-r[data-id="903"] .rx-sel');
+  await page.click("#rx-unblock .rx-bulk");
+  verify = false;
+  await page.click("#rx-unblock .rx-confirm-yes");
+  await page.waitForSelector("#rx-unblock .rx-result");
+  check("incomplete verification never labels someone unblocked", !/Unblocked/.test(await page.innerText("#rx-unblock .rx-st")));
+  await page.screenshot({ path: path.join(OUT, "unblock-unverified.png") });
+  verify = true;
+  await page.reload();
+  await choose();
+  viewer = 102;
+  const count = posts.length;
+  await page.click("#rx-unblock .rx-confirm-yes");
+  await page.waitForSelector("#rx-unblock .rx-result");
+  check("changed login stops all writes", posts.length === count);
+  await page.screenshot({ path: path.join(OUT, "unblock-changed-login.png") });
+  viewer = 101;
+  blocked = U.map((u) => u[0]);
+  await page.reload();
+  await choose();
+  const start = posts.length;
+  await Promise.all([page.waitForResponse(r => r.request().method() === "POST" && r.url().endsWith("/unblock-user")), page.click("#rx-unblock .rx-confirm-yes")]);
+  await page.evaluate(() => { location.hash = "#!/info"; });
+  await page.waitForTimeout(900);
+  check("leaving Privacy stops queued writes", posts.length === start + 1);
+  blocked = U.map((u) => u[0]);
+  await page.goto("https://www.roblox.com/my/account#!/privacy");
+  await page.reload();
+  await choose();
+  const onClose = posts.length;
+  await Promise.all([page.waitForResponse(r => r.request().method() === "POST" && r.url().endsWith("/unblock-user")), page.click("#rx-unblock .rx-confirm-yes")]);
+  await page.click("#rx-unblock .rx-x");
+  await page.waitForTimeout(900);
+  check("Close stops queued writes", posts.length === onClose + 1 && await page.isVisible("#rx-unblock .rx-pill"));
+  await page.reload();
+  await choose();
+  const atPrompt = posts.length;
+  await page.dispatchEvent("#rx-unblock .rx-confirm-yes", "click");
+  await page.waitForTimeout(500);
+  check("only user input confirms unblocking", posts.length === atPrompt && await page.isVisible("#rx-unblock .rx-confirm"));
+  await page.reload();
+  await choose();
+  const onDisable = posts.length;
+  await Promise.all([page.waitForResponse(r => r.request().method() === "POST" && r.url().endsWith("/unblock-user")), page.click("#rx-unblock .rx-confirm-yes")]);
+  await setSettings({ "account.bulkUnblock": false });
+  await page.waitForTimeout(800);
+  check("disabled means no further writes", posts.length === onDisable + 1);
   check("no page errors", errs.length === 0, errs.join("|"));
 } catch (e) { console.log("FAIL exception:", e.message); results.push(false); }
 finally { await ctx.close(); }

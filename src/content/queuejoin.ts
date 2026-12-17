@@ -1,13 +1,13 @@
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-deferred/chunk-276.js (c276:9296-9440 poll loop `Hl`, UI copy c276:13429-14755)
 // "Queue to join" card on another player's /users/<id>/profile. Default OFF (it launches Roblox).
-// After you click Queue, ONE lookup of that player's presence (presence.roblox.com) every few seconds while this tab stays
-// open, for up to an hour. The moment they are in a joinable experience (place id + server id), the normal roblox:// join
-// link is opened ONCE and the queue ends. Roxtra never sends a join request and never loops one (unlike RoGold's join test).
-import { loadSettings } from "../shared/settingsCore";
+// Only look up capacity when presence identifies a specific server. Never send a join probe.
+import { loadSettings, watchSettings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
-import { getUser, rbx } from "../shared/api";
+import { getFriendStatus, getUser, rbx } from "../shared/api";
+import { profileUserId } from "../shared/banned";
+import { metaUid } from "../shared/rcache";
 import { viewerId } from "../shared/session";
-import { clampPoll, initial, nextDelayMs, parsePresence, reduce, statusLine, type Effect, type PresenceRes, type QEvent, type QState } from "../shared/queuejoin";
+import { capacityOf, isJoinable, clampPoll, initial, nextDelayMs, parsePresence, reduce, statusLine, type Effect, type PresenceRes, type QEvent, type QState } from "../shared/queuejoin";
 
 const CSS = `
 #rx-qj{margin:12px 0;padding:10px 14px;border-radius:var(--rx-r3);background:var(--rx-surface-1);color:var(--rx-text);font:13px/1.4 var(--rx-font)}
@@ -25,7 +25,7 @@ const CSS = `
 #rx-qj .rx-notice a{color:var(--rx-link);text-decoration:underline}
 `;
 
-const uid = Number(/\/users\/(\d+)\//.exec(location.pathname)?.[1] ?? 0);
+const profileId = () => profileUserId(location.pathname);
 
 /** Open the join link the way a click on a roblox:// link does (the page's own protocol handler prompt appears). */
 function launch(url: string) {
@@ -35,31 +35,40 @@ function launch(url: string) {
   a.remove();
 }
 
-const lookup = (): Promise<PresenceRes> =>
-  rbx<unknown>("https://presence.roblox.com/v1/presence/users", { method: "POST", body: { userIds: [uid] }, ttl: 0, retry429: false })
-    .then((raw) => ({ ok: true as const, presence: parsePresence(raw, uid) }))
-    .catch((e: { status?: number }) => ({ ok: false as const, status: typeof e?.status === "number" ? e.status : 0 }));
-
 async function main() {
+  const uid = profileId();
   if (!uid) return;
   const s = await loadSettings();
   if (!s["queueJoin.enabled"]) return;
-  const me = await viewerId();
-  if (!me || me === uid) return;            // needs a logged-in viewer, and makes no sense on your own profile
+  const owner = metaUid();
+  const me = owner ?? await viewerId();
+  if (!me || me === uid || profileId() !== uid) return;
+
+  // Only a friend can appear in the server list used to verify a seat.
+  let left = false;
+  addEventListener("pagehide", () => { left = true; }, { once: true });
+  const currentProfile = () => profileId() === uid && metaUid() === owner;
+  const result = await getFriendStatus(me, uid).catch(() => null);
+  const rows = (result as { data?: unknown } | null)?.data;
+  if (!Array.isArray(rows) || !rows.some((r) => r?.id === uid && r.status === "Friends")) return;
+  if (left || !currentProfile()) return;
+
+  const overlay = await waitFor<HTMLElement>(".profile-header-overlay", 10_000);
+  if (!owner && await viewerId() !== me) return;
+  if (!(await loadSettings())["queueJoin.enabled"] || left || !currentProfile()) return;
   const pollS = clampPoll(s["queueJoin.interval"]);
   injectStyle("roxtra-queuejoin", CSS);
 
   let state: QState = initial();
   let name = "this player";
   let timer = 0;
-  let busy = false;
 
   const btn = h("button", { type: "button", class: "rx-btn", "aria-pressed": "false", "data-rx": "toggle" }, "Queue to join");
   const status = h("div", { class: "rx-status", role: "status", "aria-live": "polite", "data-rx": "status", hidden: true });
   const notice = h("div", { class: "rx-notice", role: "alert", "data-rx": "notice", hidden: true });
   const card = h("section", { id: "rx-qj" },
     h("div", { class: "rx-hd" }, h("h3", null, "Queue to join"), btn),
-    h("div", { class: "rx-sub" }, "Waits until this player is in an experience you can join, then opens Roblox once to join them. Only their online status is checked, every few seconds while this tab stays open, for up to an hour."),
+    h("div", { class: "rx-sub" }, "Checks your friend's status and server for up to an hour while this tab stays open. When a seat is available, it opens Roblox once."),
     status, notice);
 
   const paint = () => {
@@ -87,30 +96,48 @@ async function main() {
     }
   }
 
+  function cancel() {
+    clearTimeout(timer);
+    apply({ t: "cancel" });
+  }
+
   async function poll() {
-    if (state.phase !== "queued" || busy) return;
-    busy = true;
+    apply({ t: "tick", now: Date.now() });
+    if (state.phase !== "queued") return;
+    // A cancel and restart creates a new state, even when both clicks land in the same millisecond.
+    const current = state;
+    const active = () => current === state && card.isConnected && currentProfile();
+    if (!active()) return;
+    const fresh = { fresh: true, retry429: false };
+    let res: PresenceRes;
     try {
-      apply({ t: "tick", now: Date.now() });
-      if (state.phase !== "queued") return;
-      const res = await lookup();
-      apply({ t: "presence", now: Date.now(), res });     // ignored by reduce() if the queue was cancelled while the request was out
-    } finally {
-      busy = false;
-      if (state.phase === "queued") timer = window.setTimeout(poll, nextDelayMs(state, pollS) + Math.random() * 500);
+      const raw = await rbx<unknown>("https://presence.roblox.com/v1/presence/users", { ...fresh, method: "POST", body: { userIds: [uid] } });
+      if (!active()) return;
+      const presence = parsePresence(raw, uid);
+      res = { ok: true, presence };
+      if (isJoinable(presence)) {
+        const servers = await rbx<{ data?: unknown }>(`https://games.roblox.com/v1/games/${presence.placeId}/servers/Friend?limit=100`, fresh);
+        res.capacity = capacityOf(servers?.data, presence.gameId, uid);
+      }
+    } catch (e) {
+      res = { ok: false, status: Number((e as { status?: number })?.status) || 0 };
     }
+    if (!active()) return;
+    apply({ t: "presence", now: Date.now(), res });
+    if (state.phase === "queued") timer = window.setTimeout(poll, nextDelayMs(state, pollS) + Math.random() * 500);
   }
 
   btn.addEventListener("click", () => {
-    if (state.phase === "queued") { clearTimeout(timer); apply({ t: "cancel" }); return; }
+    if (!currentProfile()) { cancel(); card.remove(); return; }
+    if (state.phase === "queued") return cancel();
     notice.hidden = true;
     apply({ t: "start", now: Date.now() });
     void getUser(uid).then((u) => { name = u.displayName || u.name || name; paint(); }).catch(() => {});
     void poll();
   });
-  addEventListener("pagehide", () => clearTimeout(timer));
+  addEventListener("pagehide", cancel);
+  watchSettings((next) => { if (!next["queueJoin.enabled"]) { cancel(); card.remove(); } });
 
-  const overlay = await waitFor<HTMLElement>(".profile-header-overlay", 10_000);
   if (overlay) overlay.insertAdjacentElement("afterend", card);
   else { card.classList.add("rx-float"); document.body.append(card); }
 }

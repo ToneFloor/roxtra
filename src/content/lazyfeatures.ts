@@ -17,10 +17,9 @@ function load(file: string): void {
 }
 
 // The exact balance alone (money tip off) costs one passive listener until the balance is first hovered; then the tip module takes over.
-let waiting = false;
 function onFirstHover(e: Event): void {
   if (!(e.target as Element | null)?.closest?.(BALANCE)) return;
-  document.removeEventListener("mouseover", onFirstHover); waiting = false;
+  document.removeEventListener("mouseover", onFirstHover);
   load("content/robuxconv-ui.js");
 }
 
@@ -30,14 +29,15 @@ const GAME_PAGE = /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?games\//i;
 let noAutoplay = false;
 function onPlay(e: Event): void {
   const v = e.target;
-  if (noAutoplay && v instanceof HTMLVideoElement && !navigator.userActivation?.isActive) v.pause();
+  // The URL can change without the document or settings changing.
+  if (v instanceof HTMLVideoElement && GAME_PAGE.test(location.pathname) && !navigator.userActivation?.isActive) v.pause();
 }
 function gateAutoplay(on: boolean): void {
-  if (on && !GAME_PAGE.test(location.pathname)) return;
   if (on === noAutoplay) return;
   noAutoplay = on;
-  if (on) { document.addEventListener("play", onPlay, true); document.querySelectorAll("video").forEach((v) => { if (!v.paused) v.pause(); }); }
-  else document.removeEventListener("play", onPlay, true);
+  if (!on) return document.removeEventListener("play", onPlay, { capture: true });
+  document.addEventListener("play", onPlay, true);
+  if (GAME_PAGE.test(location.pathname)) document.querySelectorAll("video").forEach((v) => { if (!v.paused) v.pause(); });
 }
 
 export function gateLazy(s: Settings): void {
@@ -45,6 +45,8 @@ export function gateLazy(s: Settings): void {
   const money = s["money.mode"];
   const moneyOn = typeof money === "string" && money !== "off";
   if (moneyOn) load("content/robuxconv-ui.js");
-  else if (s["ui.robuxExact"] === true && !loaded.has("content/robuxconv-ui.js") && !waiting) { waiting = true; document.addEventListener("mouseover", onFirstHover, { passive: true }); }
+  if (s["ui.robuxExact"] === true && !loaded.has("content/robuxconv-ui.js")) {
+    document.addEventListener("mouseover", onFirstHover, { passive: true });
+  } else document.removeEventListener("mouseover", onFirstHover);
   if (s["avatar.tools"] && s["avatar.rotator"]) load("content/outfitrotator-ui.js");
 }

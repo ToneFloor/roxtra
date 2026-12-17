@@ -91,7 +91,8 @@ try {
   await page.route(/thumbnails\.roblox\.com\/v1\/assets\?/, r => { thumbCalls++; const ids = new URL(r.request().url()).searchParams.get("assetIds").split(",").map(Number); json(r, { data: ids.map((id) => ({ targetId: id, state: "Completed", imageUrl: "https://t0.rbxcdn.com/mock.png" })) }); });
   await page.route("https://t0.rbxcdn.com/mock.png", r => r.fulfill({ status: 200, contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64") }));
   await page.route("https://www.roblox.com/trades**", r => r.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>t</title><body style='font:16px sans-serif'><h1>Trades (stub)</h1></body>" }));
-  await page.route("https://users.roblox.com/v1/users/authenticated", r => json(r, me));
+  let viewer = me;
+  await page.route("https://users.roblox.com/v1/users/authenticated", r => json(r, viewer));
   // Rules, audit log and completed-date cache are per Roblox account (key@<id>). The mock viewer is 10; account 77 shares the browser and has its own
   // (a date for trade 13 that nobody found for account 10, and an audit row for trade 999): none of it may show up or change.
   await sw.evaluate(async () => { await chrome.storage.local.set({
@@ -124,7 +125,11 @@ try {
       return json(r, { users: body.userIds.map((id) => ({ userId: id, isBlocked: alreadyBlocked.has(id), isBlockingViewer: false })) });
     }
     const m = /users\/(\d+)\/block-user/.exec(req.url());
-    if (m) { blockPosts.push(Number(m[1])); return json(r, {}); }
+    if (m) {
+      blockPosts.push(Number(m[1]));
+      if (m[1] === "23") viewer = { id: 77 }; // Switch after the block, before the optional decline.
+      return json(r, {});
+    }
     json(r, {}, 404);
   });
   const open = async () => { await page.goto("https://www.roblox.com/trades", { waitUntil: "domcontentloaded" }); await page.waitForSelector("#rx-trades .rx-pill", { timeout: 8000 }); };
@@ -356,6 +361,12 @@ try {
   await page.waitForSelector("#rx-trades [data-confirm]", { state: "detached", timeout: 3000 }); // the confirm box fades out before it is removed
   check("Cancel: zero requests", declines.length === 0 && (await page.$$("#rx-trades [data-confirm]")).length === 0);
   await page.click('#rx-trades [data-act="decline-flagged"]');
+  viewer = { id: 77 };
+  await page.click('#rx-trades [data-act="confirm-decline"]');
+  await page.waitForSelector('#rx-trades [data-confirm]:has-text("Could not confirm your account")');
+  check("viewer changed between review and confirmation: no decline", declines.length === 0 && declineAttempts.length === 0);
+  viewer = me;
+  await page.click('#rx-trades [data-act="decline-flagged"]');
   await page.click('#rx-trades [data-act="confirm-decline"]');
   await page.waitForFunction(() => /Declined \d/.test(document.querySelector("#rx-trades [data-confirm]")?.textContent ?? ""), null, { timeout: 8000 });
   check("confirmed: exactly ids 2 and 3 POSTed to decline", declines.slice().sort().join() === "2,3" && declines.length === 2, JSON.stringify(declines));
@@ -444,8 +455,21 @@ try {
   await page.click('#rx-trades [data-act="confirm-block"]');
   await page.waitForSelector("#rx-trades [data-block-done]", { timeout: 8000 });
   check("F: confirmed: exactly user 22 blocked and trade 2 declined once, row removed", blockPosts.join() === "22" && declines.join() === "6,2" && (await page.$$('#rx-trades .rx-t[data-trade="2"]')).length === 0 && /Blocked @sneaky and declined the trade/.test(await page.textContent("#rx-trades [data-block-done]")), `${blockPosts} ${declines}`);
-  const bAudit = (await getAuto()).audit.filter((e) => e.mode === "live").map((e) => e.outcome + ":" + e.tradeId).sort().join();
+  const bAudit = (await getAuto()).audit.filter((e) => e.mode === "live").map((e) => e.outcome + ":" + e.tradeId).join();
   check("F: block + decline written to the audit log", bAudit === "blocked:2,declined:2", bAudit);
+  await page.click('#rx-trades .rx-t[data-trade="3"]');
+  await page.click('#rx-trades .rx-t[data-trade="3"] [data-act="block-user"]');
+  await page.click('#rx-trades [data-act="confirm-block"]');
+  const box = '#rx-trades [data-block-box="23"]';
+  await page.waitForSelector(box + " [data-block-done]", { timeout: 8000 });
+  const log = (await getAuto()).audit.filter((e) => e.tradeId === 3);
+  check("F: viewer changed after block: one original-account block, no decline attempt",
+    blockPosts.join() === "22,23" && !declineAttempts.includes(3) && log.length === 1 &&
+    log[0].outcome === "blocked" && log[0].userId === 23 && log[0].mode === "live");
+  check("F: explains why the decline stopped", /account.*decline/i.test(await page.textContent(box)));
+  await page.click(box + " .rx-sec");
+  await page.waitForSelector(box, { state: "detached", timeout: 8000 });
+  viewer = me;
 
   // ── Phase G (RoGold port): rules on Rolimons Value, projected received items are left alone ──
   await setSettings({ "trades.blockUser": false, "trades.rolimons": true });

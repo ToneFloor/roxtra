@@ -265,7 +265,8 @@ export function buildOutfitsPanel(o: PanelOpts) {
       }
     });
 
-    const openBtn = btn(`Open all items (${openAllUrls(assets, 999).length})`, () => openTabs(openAllUrls(assets)));
+    const urls = openAllUrls(assets);
+    const openBtn = btn(`Open ${urls.length} item${urls.length === 1 ? "" : "s"}`, () => openTabs(urls));
     const copyBtn: HTMLButtonElement = btn("Copy item list", () => copyTo(itemListText(assets), copyBtn)) as HTMLButtonElement;
     const idsBtn: HTMLButtonElement = btn("Copy asset IDs", () => copyTo(assetIdList(assets), idsBtn)) as HTMLButtonElement;
 

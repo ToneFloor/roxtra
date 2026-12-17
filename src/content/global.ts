@@ -5,13 +5,13 @@ import { injectStyle } from "../shared/dom";
 
 // Guess: the notification-tray, phone-number and desktop-app selectors below come from the RoSeal feature list, not from a live page check.
 // Each is an exact id/class or a narrow name match, so a wrong one hides nothing. Re-check them on the live site when Roblox changes the markup.
-const ADS = [".ads-container", ".abp", ".abp-container", ".ad-slot", "[id^='Skyscraper-Abp']", "[id^='Leaderboard-Abp']",
-  "[id^='Footer-Abp']", ".game-ads-container", ".profile-ads-container", ".sdk-ad", ".rbx-ad", ".ad-container",
-  "#notification-stream-popover [class*='advertis' i]", "#notification-stream-popover [class*='sponsor' i]", "#notification-stream-popover .ad-container"].join(",");
-const UPSELLS = ["#verificationUpsell-container", "#phoneVerificationUpsell-container", "#contactMethodPrompt-container",
-  "#top-app-banner", ".premium-upsell",
-  "[id*='phoneUpsell' i]", "[id*='phone-upsell' i]", "[class*='phone-upsell' i]", "[class*='phoneUpsell' i]", "[data-testid*='phone-upsell' i]", // phone-number cards on Home
-  "#desktop-app-banner", ".desktop-app-banner", "[id*='app-banner' i]", "[class*='app-banner' i]", "[data-testid*='desktop-app-banner' i]"].join(",");
+const ADS = `.ads-container,.abp,.abp-container,.ad-slot,[id^='Skyscraper-Abp'],[id^='Leaderboard-Abp'],
+[id^='Footer-Abp'],.game-ads-container,.profile-ads-container,.sdk-ad,.rbx-ad,.ad-container,
+#notification-stream-popover [class*='advertis' i],#notification-stream-popover [class*='sponsor' i],#notification-stream-popover .ad-container`;
+const UPSELLS = `#verificationUpsell-container,#phoneVerificationUpsell-container,#contactMethodPrompt-container,
+#top-app-banner,.premium-upsell,
+[id*='phoneUpsell' i],[id*='phone-upsell' i],[class*='phone-upsell' i],[class*='phoneUpsell' i],[data-testid*='phone-upsell' i],
+#desktop-app-banner,.desktop-app-banner,[id*='app-banner' i],[class*='app-banner' i],[data-testid*='desktop-app-banner' i]`;
 const CHAT = "#chat-container, .chat-container";
 
 const hexOk = (v: unknown): v is string => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v);
@@ -45,9 +45,10 @@ ${BODY} .game-card-thumb-container,${BODY} .thumbnail-2d-container,${BODY} .card
   }
 
   const font = s["theme.font"];
-  if (font === "system") css.push(`${BODY},${BODY} *:not(i):not([class*='icon']){font-family:system-ui,-apple-system,"Segoe UI",sans-serif!important}`);
-  if (font === "verdana") css.push(`${BODY},${BODY} *:not(i):not([class*='icon']){font-family:Verdana,Tahoma,"Segoe UI",sans-serif!important}`);
-  if (font === "mono") css.push(`${BODY},${BODY} *:not(i):not([class*='icon']){font-family:ui-monospace,Consolas,monospace!important}`);
+  const family = font === "system" ? 'system-ui,-apple-system,"Segoe UI",sans-serif'
+    : font === "verdana" ? 'Verdana,Tahoma,"Segoe UI",sans-serif'
+    : font === "mono" ? "ui-monospace,Consolas,monospace" : "";
+  if (family) css.push(`${BODY},${BODY} *:not(i):not([class*='icon']){font-family:${family}!important}`);
 
   const w = Number(s["layout.width"]);
   if (w && w !== 100) css.push(`${BODY} .content,${BODY} .container-main>.content{max-width:${Math.round(1040 * w / 100)}px!important}`);

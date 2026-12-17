@@ -15,7 +15,7 @@ export const FILE_CSS = `
 .rx-bx-vers{margin-top:8px;display:grid;gap:4px;max-height:220px;overflow:auto;animation:rx-fade-in var(--rx-dur-2) var(--rx-ease) both}
 .rx-bx-ver{display:flex;align-items:center;gap:8px;padding:4px 8px;border-radius:var(--rx-r1);background:var(--rx-surface-2);font-size:13px}
 .rx-bx-ver span{flex:1;color:var(--rx-text-muted)}.rx-bx-ver b{color:var(--rx-text-strong);min-width:42px}
-.rx-bx-vers[hidden],.rx-bx-btn[hidden]{display:none!important}
+.rx-bx-vers[hidden],.rx-bx-vers[hidden]+.rx-bx-btn,.rx-bx-btn[hidden]{display:none!important}
 `;
 export const dateText = (iso: string) => new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 export const fullDate = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "full", timeStyle: "short" });
@@ -57,7 +57,7 @@ export function filesRow(id: number, name: string, typeId: number, versionsFor: 
     let cursor = "", loaded = false;
     const more = h("button", { type: "button", class: "rx-bx-btn", hidden: true }, "Load more");
     const load = async () => {
-      const r = await rbx<unknown>(`https://develop.roblox.com/v1/assets/${id}/saved-versions?limit=25&sortOrder=Desc${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, { ttl: 60_000, retry429: false })
+      const r = await rbx<unknown>(`https://develop.roblox.com/v1/assets/${id}/saved-versions?limit=25&sortOrder=Desc${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, { private: true, ttl: 60_000, retry429: false })
         .catch((e) => { throw e instanceof ApiError && (e.status === 401 || e.status === 403) ? new Error("noaccess") : e; });
       const { list: vs, next } = parseVersions(r);
       list.append(...vs.map((v: Version) => h("div", { class: "rx-bx-ver" }, h("b", null, `v${v.n}`), h("span", { title: v.created ? fullDate(v.created) : "" }, v.created ? dateText(v.created) : ""),

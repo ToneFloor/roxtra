@@ -6,6 +6,7 @@ import { loadSettings, watchSettings } from "../shared/settingsCore";
 import { h, injectStyle, closeAnimated } from "../shared/dom";
 import { icon } from "../shared/icons";
 import { getBlockedUsersPage, getUsersByIds, unblockUser } from "../shared/api";
+import { freshViewerId, metaViewerId } from "../shared/session";
 import { diffAfter, readBlockedList, resolveSelection, runBulkUnblock, type ItemStatus } from "../shared/unblock";
 
 const CSS = `
@@ -27,7 +28,7 @@ const CSS = `
 #rx-unblock .rx-st{margin-left:auto;font-size:12px;white-space:nowrap;opacity:.8}
 #rx-unblock .rx-st.rx-done{color:var(--rx-pos);opacity:1}
 #rx-unblock .rx-st.rx-failed{color:var(--rx-neg);opacity:1}
-#rx-unblock .rx-msg{padding:8px 0;opacity:.8}
+#rx-unblock .rx-msg{padding:8px 0}
 #rx-unblock .rx-note{font-size:12px;color:var(--rx-text-muted);margin:2px 0 6px}
 #rx-unblock .rx-confirm{border:2px solid var(--rx-neg);border-radius:var(--rx-r2);padding:10px;margin:6px 0}
 #rx-unblock .rx-confirm ul{margin:6px 0;padding-left:18px;max-height:30vh;overflow:auto}
@@ -35,7 +36,7 @@ const CSS = `
 
 type Person = { id: number; name: string; displayName: string };
 const label = (p: Person) => (p.name ? (p.displayName && p.displayName !== p.name ? `${p.displayName} (@${p.name})` : `@${p.name}`) : `User ${p.id}`);
-const STATUS_TEXT: Record<ItemStatus, string> = { waiting: "Waiting", working: "Unblocking…", done: "Unblocked", failed: "Failed", skipped: "Skipped" };
+const STATUS_TEXT = { waiting: "Waiting", working: "Unblocking…", sent: "Sent", done: "Unblocked", failed: "Failed", skipped: "Skipped" };
 
 let root: HTMLElement | null = null, enabled = false;
 
@@ -53,17 +54,28 @@ function unmount() { root?.remove(); root = null; }
 const onPrivacyTab = () => /^#!\/privacy(\/|$|\?)/.test(location.hash);
 
 function open(host: HTMLElement, pill: HTMLElement) {
-  let list: Person[] = [], loadedAll = true, busy = false;
+  let list: Person[] = [], loadedAll = true, closed = false;
+  let viewer: number;
   const selected = new Set<number>();
   let query = "";
   const body = h("div");
   const panel = h("div", { class: "rx-panel" },
-    h("h3", null, "Blocked users", h("button", { class: "rx-x", title: "Close", onclick: () => { if (busy) return; closeAnimated(panel, { remove: true, done: () => host.append(pill) }); } }, icon("close", 18))), body);
+    h("h3", null, "Blocked users", h("button", { class: "rx-x", title: "Close", "aria-label": "Close and stop remaining requests", onclick: () => {
+      closed = true;
+      closeAnimated(panel, { remove: true, done: () => { host.append(pill); pill.focus(); } });
+    } }, icon("close", 18))), body);
   host.append(panel);
+  const active = () => !closed && panel.isConnected && onPrivacyTab();
+  const sameViewer = async () => active() && await freshViewerId() === viewer && active();
+  const readList = () => readBlockedList(async cursor => active() ? getBlockedUsersPage(50, cursor) : null);
+  function stopped() {
+    body.replaceChildren(h("div", { class: "rx-msg rx-result", role: "alert" },
+      "Could not verify the same account. Stopped remaining requests. Reload to check your blocked list."));
+  }
 
   async function names(ids: number[]): Promise<Map<number, Person>> {
     const m = new Map<number, Person>();
-    for (let i = 0; i < ids.length; i += 200) {
+    for (let i = 0; i < ids.length && active(); i += 200) {
       try {
         const r = await getUsersByIds(ids.slice(i, i + 200));
         for (const u of r.data ?? []) m.set(u.id, { id: u.id, name: u.name, displayName: u.displayName ?? u.name });
@@ -74,9 +86,14 @@ function open(host: HTMLElement, pill: HTMLElement) {
 
   async function load() {
     body.replaceChildren(h("div", { class: "rx-msg" }, "Loading your blocked list…"));
-    const res = await readBlockedList((cursor) => getBlockedUsersPage(50, cursor));
+    const id = await freshViewerId();
+    const pageViewer = metaViewerId();
+    if (!id || (pageViewer && id !== pageViewer)) return stopped();
+    viewer = id;
+    const res = await readList();
     if (!res) { body.replaceChildren(h("div", { class: "rx-msg rx-err" }, "Could not read your blocked list from Roblox. "), h("button", { class: "rx-btn rx-retry", onclick: () => void load() }, "Try again")); return; }
     const nm = await names(res.ids);
+    if (!await sameViewer()) return stopped();
     list = res.ids.map((id) => nm.get(id) ?? { id, name: "", displayName: "" });
     loadedAll = res.complete;
     for (const id of [...selected]) if (!res.ids.includes(id)) selected.delete(id);
@@ -84,7 +101,7 @@ function open(host: HTMLElement, pill: HTMLElement) {
   }
 
   function renderList() {
-    if (!list.length) { body.replaceChildren(h("div", { class: "rx-msg rx-empty" }, "You have not blocked anyone.")); return; }
+    if (!list.length) { body.replaceChildren(h("div", { class: "rx-msg rx-empty" }, loadedAll ? "You have not blocked anyone." : "Could not load the full list. Try again.")); return; }
     let shown: Person[] = [];
     const go = h("button", { class: "rx-btn rx-danger rx-bulk", disabled: true, onclick: () => confirmView() }, "Unblock selected");
     const upd = () => { go.disabled = selected.size === 0; go.textContent = `Unblock selected (${selected.size})`; };
@@ -118,18 +135,19 @@ function open(host: HTMLElement, pill: HTMLElement) {
   function confirmView() {
     const who = resolveSelection(list, selected);
     if (!who.length) return;
-    body.replaceChildren(h("div", { class: "rx-confirm" },
+    const cancel = h("button", { class: "rx-btn rx-confirm-no", onclick: () => { renderList(); body.querySelector<HTMLElement>(".rx-bulk")?.focus(); } }, "Cancel");
+    body.replaceChildren(h("div", { class: "rx-confirm", role: "group", "aria-label": "Confirm unblock" },
       h("strong", null, `Unblock ${who.length} ${who.length === 1 ? "person" : "people"}? They will be able to find and contact you again. You can block anyone again from their profile.`),
       h("ul", null, ...who.map((p) => h("li", null, label(p)))),
       h("div", { class: "rx-bar" },
-        h("button", { class: "rx-btn rx-danger rx-confirm-yes", onclick: () => void run(who) }, `Yes, unblock ${who.length}`),
-        h("button", { class: "rx-btn rx-confirm-no", onclick: () => renderList() }, "Cancel"))));
+        h("button", { class: "rx-btn rx-danger rx-confirm-yes", onclick: (e: Event) => { if (e.isTrusted) void run(who); } }, `Yes, unblock ${who.length}`),
+        cancel)));
+    cancel.focus();
   }
 
   async function run(who: Person[]) {
-    busy = true;
     const cells = new Map<number, HTMLElement>();
-    const setSt = (id: number, s: ItemStatus, info?: string) => {
+    const setSt = (id: number, s: ItemStatus | "sent", info?: string) => {
       const c = cells.get(id); if (!c) return;
       c.className = `rx-st${s === "done" ? " rx-done" : s === "failed" || s === "skipped" ? " rx-failed" : ""}`; c.dataset.status = s;
       c.textContent = info && s !== "done" ? `${STATUS_TEXT[s]} (${info})` : STATUS_TEXT[s];
@@ -140,15 +158,23 @@ function open(host: HTMLElement, pill: HTMLElement) {
       return h("div", { class: "rx-r", "data-id": p.id }, h("div", { class: "rx-who" }, label(p)), c);
     })));
     let finished = 0;
-    const res = await runBulkUnblock(who.map((p) => p.id), (id) => unblockUser(id), {
-      onStatus: (id, s, info) => { setSt(id, s, info); if (s === "done" || s === "failed" || s === "skipped") { finished++; prog.textContent = `Unblocking ${finished}/${who.length}…`; } },
+    const ids = who.map((p) => p.id);
+    const res = await runBulkUnblock(ids, (id) => unblockUser(id, viewer), {
+      canContinue: sameViewer,
+      onStatus: (id, s, info) => {
+        setSt(id, s === "done" ? "sent" : s, info);
+        if (s === "done" || s === "failed" || s === "skipped") prog.textContent = `Unblocking ${++finished}/${who.length}…`;
+      },
     });
     // RoGold re-reads the list afterwards and reports only what really is gone.
+    if (!active()) return;
+    if (res.skipped.length) return stopped();
     prog.textContent = "Checking your blocked list…";
-    const after = await readBlockedList((cursor) => getBlockedUsersPage(50, cursor));
-    const diff = diffAfter(who.map((p) => p.id), after);
+    const after = await readList();
+    if (!await sameViewer()) return stopped();
+    const diff = diffAfter(ids, after);
     let summary: string;
-    if (!diff) summary = `Could not confirm the result with Roblox (${res.done.length} requests went through, ${res.failed.length} failed${res.skipped.length ? `, ${res.skipped.length} skipped` : ""}). Reload the page to see your list.`;
+    if (!diff) summary = `Could not confirm the result with Roblox (${res.done.length} requests went through, ${res.failed.length} failed). Reload the page to see your list.`;
     else {
       for (const id of diff.unblocked) { setSt(id, "done"); selected.delete(id); }
       for (const id of diff.stillBlocked) setSt(id, "failed", "still blocked");
@@ -156,15 +182,19 @@ function open(host: HTMLElement, pill: HTMLElement) {
       list = list.filter((p) => !gone.has(p.id));
       summary = `Unblocked ${diff.unblocked.length}.` + (diff.stillBlocked.length ? ` ${diff.stillBlocked.length} could not be unblocked and are still selected.` : "");
     }
-    busy = false;
-    prog.className = "rx-msg rx-result"; prog.textContent = summary;
+    prog.className = "rx-msg rx-result"; prog.setAttribute("role", "status"); prog.textContent = summary;
     body.append(h("div", { class: "rx-bar", style: { marginTop: "8px" } }, h("button", { class: "rx-btn rx-back", onclick: () => renderList() }, "Back to the list")));
   }
 
   void load();
 }
 
-function syncVisibility() { if (root) root.hidden = !onPrivacyTab(); }
+function syncVisibility() {
+  if (!enabled) return;
+  if (!onPrivacyTab()) unmount();
+  else if (!root) mount();
+  else root.hidden = false;
+}
 
 void loadSettings().then(async (s) => {
   enabled = s["account.bulkUnblock"] === true;

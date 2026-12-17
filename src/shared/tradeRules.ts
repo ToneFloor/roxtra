@@ -2,7 +2,7 @@
 // Trade rules + dry-run decision engine. Pure logic (storage helpers at the bottom only touch
 // chrome.storage when called). Verified by test/unit/tradeRules.test.mjs.
 // Nothing here talks to Roblox: it only decides, the caller acts (and only on a user click).
-import { summarize, type PriceOpts, type TradeDetail } from "./trade";
+import { sidesOf, summarize, type PriceOpts, type TradeDetail } from "./trade";
 import { readScoped, writeScoped, type Area } from "./userScope";
 
 export type Rules = {
@@ -132,12 +132,12 @@ export function evaluateTrade(t: TradeDetail, myId: number | null, rules: Rules,
     tradeId: t.id, userId: null, userName: "", decline: false, reasons: [], notes: [], direction,
     giveValue: null, receiveValue: null, delta: null, percent: null, skippedProjected: false, whitelisted: false,
   };
-  const mineIdx = myId == null ? -1 : (t.offers ?? []).findIndex((o) => o.user.id === myId);
-  if (!t.offers || t.offers.length < 2 || mineIdx < 0) {
+  const sides = sidesOf(t, myId);
+  if (!sides) {
     d.notes.push("Could not tell which side of the trade is yours; no rule was applied.");
     return d;
   }
-  const mine = t.offers[mineIdx], theirs = t.offers[mineIdx === 0 ? 1 : 0];
+  const { mine, theirs } = sides;
   d.userId = theirs.user.id; d.userName = theirs.user.displayName || theirs.user.name;
   // RoGold's direction switches (autoDeclineInbound / autoCancelOutbound): a switched-off direction is never judged.
   if (direction === "inbound" ? !rules.autoDeclineInbound : !rules.autoCancelOutbound) {
@@ -168,7 +168,8 @@ export function evaluateTrade(t: TradeDetail, myId: number | null, rules: Rules,
     if (unknown > 0) {
       d.notes.push(`Value rules skipped: ${unknown} item(s) have no ${what}.`);
     } else {
-      if (rules.minRap !== null && s.getRapTotal < rules.minRap)
+      if (rules.minRap !== null && s.get.unknownRap) d.notes.push("Minimum RAP skipped because an item has no RAP.");
+      else if (rules.minRap !== null && s.getRapTotal < rules.minRap)
         d.reasons.push(`You would receive ${R(s.getRapTotal)}, below your minimum of ${R(rules.minRap)}`);
       // diffPct is null when you give nothing: a gift passes the percentage rules.
       if (s.diffPct !== null && rules.minGainPct !== null && s.diffPct < rules.minGainPct)

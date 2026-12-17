@@ -7,11 +7,11 @@
 // Adapted from RoValra (GPL-3.0) content/features/games/storeSaleFilter.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Adapted from RoValra (GPL-3.0) content/features/games/DeveloperProductsSection.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 import { loadSettings, type Settings } from "../shared/settingsCore";
-import { h, injectStyle, waitFor } from "../shared/dom";
+import { h, injectStyle } from "../shared/dom";
 import { rbx, getTransactions, thumb, ApiError } from "../shared/api";
 import { resolveTier, type ShowFor, type Tier, type TierSetting } from "../shared/plus";
 import { hasPlus, metaViewerId } from "../shared/session";
-import { positiveId, placeIdFromPath } from "../shared/gameextras";
+import { gameContext, gameTab, placeId, type GameContext as Ctx } from "./gameTab";
 import * as S from "../shared/gamestore";
 
 const CSS = `
@@ -51,18 +51,6 @@ a.rx-gs-card{transition:box-shadow var(--rx-dur-1) var(--rx-ease)}a.rx-gs-card:h
 const R = (n: number) => `R$ ${Math.round(n).toLocaleString("en-US")}`;
 const fmtDate = (ms: number) => new Date(ms).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 
-const placeId = placeIdFromPath(location.pathname) ?? 0;
-type Ctx = { universeId: number; placeId: number; rootPlaceId: number };
-function readCtx(): Ctx | null {
-  const m = document.getElementById("game-detail-meta-data");
-  const universeId = positiveId(m?.dataset.universeId);
-  if (!m || !universeId) return null;
-  return { universeId, placeId, rootPlaceId: positiveId(m.dataset.rootPlaceId) ?? placeId };
-}
-
-/** Signed-in user id from the page's own meta tag (no request); null when logged out. hasPlus: shared/session.ts. */
-const viewerId = metaViewerId;
-
 async function resolveViewerTier(s: Settings, uid: number | null): Promise<Tier | null> {
   const setting = (["auto", "off", "10", "20"].includes(String(s["plus.tier"])) ? String(s["plus.tier"]) : "auto") as TierSetting;
   const showFor: ShowFor = s["plus.showFor"] === "always" ? "always" : "member";
@@ -79,7 +67,7 @@ async function fetchPasses(universeId: number): Promise<S.StoreItem[]> {
   for (let i = 0; i < MAX_PASS_PAGES; i++) {
     // passView=Full is what makes price / isOwned / userBasePriceInRobux / priceDiscountDetails appear
     const r = await rbx<{ gamePasses?: unknown[]; nextPageToken?: string | null }>(
-      `https://apis.roblox.com/game-passes/v1/universes/${universeId}/game-passes?pageSize=50&passView=Full${token ? `&pageToken=${encodeURIComponent(token)}` : ""}`, { ttl: 120_000, retry429: false });
+      `https://apis.roblox.com/game-passes/v1/universes/${universeId}/game-passes?pageSize=50&passView=Full${token ? `&pageToken=${encodeURIComponent(token)}` : ""}`, { private: true, ttl: 120_000, retry429: false });
     all.push(...(r.gamePasses ?? []));
     token = r.nextPageToken ?? "";
     if (!token) break;
@@ -245,52 +233,28 @@ function spentSection(ctx: Ctx, uid: number): HTMLElement {
 }
 
 // ── tab ──────────────────────────────────────────────────────────────────────
-async function setup(s: Settings) {
-  const ctx = readCtx();
-  if (!ctx) return;
-  const tabs = await waitFor<HTMLElement>("#horizontal-tabs", 20000);
-  const content = await waitFor<HTMLElement>(".tab-content.rbx-tab-content", 20000);
-  if (!tabs || !content || document.getElementById("tab-rx-store")) return;
+function setup(s: Settings, ctx: Ctx) {
   injectStyle("rx-gs-css", CSS);
-  const li = h("li", { id: "tab-rx-store", class: "rbx-tab tab-rx-store" },
-    h("a", { class: "rbx-tab-heading", href: "#!/store-tools" }, h("span", { class: "text-lead" }, "Store tools")));
-  const pane = h("div", { id: "rx-store", class: "tab-pane rx-store" });
-  tabs.style.display = "flex"; tabs.style.flexWrap = "nowrap";
-  tabs.append(li);
-  for (const t of tabs.querySelectorAll<HTMLElement>(":scope > li")) Object.assign(t.style, { width: "auto", flex: "1 1 auto", float: "none", minWidth: "0" });
-  content.append(pane);
-
   let loaded = false;
-  const activate = () => {
-    for (const e of document.querySelectorAll("#horizontal-tabs > li.active, .tab-content.rbx-tab-content > .tab-pane.active")) e.classList.remove("active");
-    li.classList.add("active"); pane.classList.add("active");
-    void load();
-  };
-  li.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); activate(); if (location.hash !== "#!/store-tools") location.hash = "#!/store-tools"; });
-  tabs.addEventListener("click", (e) => {
-    const t = (e.target as Element).closest("li");
-    if (t && t !== li) { li.classList.remove("active"); pane.classList.remove("active"); }
-  });
-  window.addEventListener("hashchange", () => { if (location.hash === "#!/store-tools") activate(); });
-  if (location.hash === "#!/store-tools") setTimeout(activate, 300);
+  return gameTab("rx-store", "Store tools", "#!/store-tools", load);
 
-  async function load() {
+  async function load(pane: HTMLElement) {
     if (loaded) return;
     loaded = true;
     pane.replaceChildren(h("div", { class: "rx-gs-msg" }, "Loading passes…"));
     try {
-      const uid = viewerId();
-      const [passes, tier] = await Promise.all([fetchPasses(ctx!.universeId), resolveViewerTier(s, uid)]);
+      const uid = metaViewerId();
       const parts: HTMLElement[] = [];
       if (s["store.passes"] !== false) {
+        const [passes, tier] = await Promise.all([fetchPasses(ctx.universeId), resolveViewerTier(s, uid)]);
         parts.push(itemList({ title: "Game passes", sub: "", items: passes, tier, saleFilter: s["store.saleFilter"] !== false, loggedIn: !!uid, defaultMode: "onSale", link: true }));
-        parts.push(productsSection(ctx!, tier, s["store.saleFilter"] !== false, !!uid));
+        parts.push(productsSection(ctx, tier, s["store.saleFilter"] !== false, !!uid));
       }
-      if (uid && s["store.spent"] !== false) parts.push(spentSection(ctx!, uid));
+      if (uid && s["store.spent"] !== false) parts.push(spentSection(ctx, uid));
       pane.replaceChildren(h("div", { class: "rx-gs" }, parts));
     } catch (e) {
       loaded = false;
-      pane.replaceChildren(h("div", { class: "rx-gs-msg err", role: "alert" }, errText(e), " ", h("button", { class: "rx-gs-btn", type: "button", onclick: () => void load() }, "Retry")));
+      pane.replaceChildren(h("div", { class: "rx-gs-msg err", role: "alert" }, errText(e), " ", h("button", { class: "rx-gs-btn", type: "button", onclick: () => void load(pane) }, "Retry")));
     }
   }
 }
@@ -298,6 +262,7 @@ async function setup(s: Settings) {
 (async () => {
   if (!placeId) return;
   const s = await loadSettings();
-  if (s["store.passes"] === false && s["store.spent"] === false) return;
-  await setup(s);
+  if (s["store.passes"] === false && (s["store.spent"] === false || !metaViewerId())) return;
+  const ctx = await gameContext();
+  if (ctx) await setup(s, ctx);
 })();

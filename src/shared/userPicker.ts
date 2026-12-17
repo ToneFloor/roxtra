@@ -3,6 +3,7 @@
 // made); other accounts that have data on this computer are found by looking at storage key NAMES, and their display names are
 // read once from the public users API (GET, no session) and cached. Nothing is written to Roblox, nothing leaves the browser
 // except those public name lookups.
+import { storageKeys } from "./accounts";
 import { h, injectStyle } from "./dom";
 import {
   K_USER_NAMES, cleanNames, nameLabel, usersInKeys, validUserId, type Area, type PersonName,
@@ -25,7 +26,7 @@ export async function signedInUser(f: typeof fetch = fetch): Promise<Who | null>
 
 /** Accounts that own at least one stored key with one of `prefixes`, plus the signed-in one (it may simply have no data yet). */
 export async function usersWithData(area: Area, prefixes: string[], signedIn: number | null): Promise<number[]> {
-  const ids = new Set(usersInKeys(Object.keys(await area.get(null)), prefixes));
+  const ids = new Set(usersInKeys(await storageKeys(area), prefixes));
   if (signedIn !== null) ids.add(signedIn);
   return [...ids].sort((a, b) => a - b);
 }

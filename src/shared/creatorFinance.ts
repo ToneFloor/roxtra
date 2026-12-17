@@ -1,5 +1,4 @@
-// Money views shared by the Creator dashboard (content/creatorUi.ts) and the Spending panel's "Community revenue" section
-// (content/transactions.ts). Read-only GETs, loaded only when the view is built (the caller builds it when it is opened).
+// Creator dashboard only. Read-only requests start when an owner tab opens.
 // A community view hides itself when Roblox answers 401/403 for funds AND revenue (no permission): nothing is shown.
 import { h, injectStyle } from "./dom";
 import { getTransactionTotals } from "./api";
@@ -36,11 +35,8 @@ const sel = (opts: [string, string][], v: string, label: string, onchange: (v: s
 };
 const errText = (e: unknown) => (e instanceof Error && /429/.test(e.message) ? "Roblox is rate limiting this. Try again in a minute." : "Could not load this from Roblox.");
 
-let rateP: Promise<number | null> | null = null;
-const rate = () => (rateP ??= devexRate());
-/** "about $12.34" DevEx value of a Robux amount (live rate when Roblox gives it, else the default), "" when not convertible. */
 export async function devexText(amount: number, money: MoneyCfg): Promise<string> {
-  const c = convert(Math.max(0, amount), "devex", money.code, await rate());
+  const c = convert(Math.max(0, amount), "devex", money.code, amount ? await devexRate() : null);
   return c ? formatMoney(c.value, c.code) : "";
 }
 
@@ -56,19 +52,23 @@ export function groupFinanceView(gid: number, money: MoneyCfg, onHidden?: () => 
   const txBox = h("div");
   const root = h("div", { class: "rx-cf", "data-gid": String(gid) }, msg("Loading community money…"));
 
-  async function loadSummary(first: boolean) {
+  let summaryId = 0, txId = 0;
+  async function loadSummary() {
+    const id = ++summaryId;
+    tiles.replaceChildren();
     lines.replaceChildren(msg("Loading…"));
     try {
       const [funds, rev] = await Promise.all([groupFunds(gid), groupRevenue(gid, period)]);
+      if (id !== summaryId) return false;
       if (funds == null && rev == null) {
-        if (first) { root.hidden = true; root.replaceChildren(); onHidden?.(); return false; }
-        lines.replaceChildren(msg("Roblox did not allow this for your role."));
-        return true;
+        txId++;
+        root.hidden = true; root.replaceChildren(); onHidden?.(); return false;
       }
       const r = parseRevenue(rev);
       const dv = funds != null ? await devexText(funds, money) : "";
+      if (id !== summaryId) return false;
       tiles.replaceChildren(
-        tile("Community funds", funds == null ? "-" : robux(funds), "", funds == null ? "Hidden for your role" : ""),
+        tile("Community funds", funds == null ? "-" : robux(funds), "", funds == null ? "Unavailable" : ""),
         tile("Pending Robux", r.pending == null ? "-" : robux(r.pending)),
         tile(`Revenue, ${PERIODS.find((p) => p[0] === period)![1].toLowerCase()}`, rev == null ? "-" : robux(r.total)),
         ...(dv ? [tile("Funds at DevEx rate", dv, "", "What the community funds would cash out for through the Developer Exchange (approximate)")] : []));
@@ -76,26 +76,30 @@ export function groupFinanceView(gid: number, money: MoneyCfg, onHidden?: () => 
         ? h("table", null, h("tr", null, h("th", null, "Revenue"), h("th", { class: "rx-n" }, "Robux")),
           ...r.lines.map((l) => h("tr", null, h("td", null, l.label), h("td", { class: `rx-n ${l.value < 0 ? "rx-out" : ""}`.trim() }, robux(l.value)))))
         : msg("No revenue in this period."));
-    } catch (e) { lines.replaceChildren(msg(errText(e))); }
+    } catch (e) { if (id === summaryId) lines.replaceChildren(msg(errText(e))); }
     return true;
   }
   async function loadTx() {
+    const id = ++txId;
     txBox.replaceChildren(msg("Loading…"));
     try {
       const r = await groupTransactions(gid, txType);
+      if (id !== txId) return;
       if (r == null) { txBox.replaceChildren(msg("Transactions are hidden for your role.")); return; }
       const tx = normaliseAll(r.data ?? []).slice(0, 25);
+      // A payout leaves this community. Personal transaction totals count it as income.
+      for (const t of tx) if (t.type === "GroupPayout") t.amount = -Math.abs(t.amount);
       txBox.replaceChildren(tx.length ? h("table", null,
         h("tr", null, h("th", null, "Date"), h("th", null, "Item"), h("th", null, "By"), h("th", { class: "rx-n" }, "Robux")),
         ...tx.map((t) => h("tr", null, h("td", null, day(t.at)), h("td", null, t.name || t.type, t.pending ? " (pending)" : ""), h("td", null, t.counterparty),
           h("td", { class: `rx-n ${t.amount < 0 ? "rx-out" : "rx-in"}` }, `${t.amount > 0 ? "+" : ""}${robux(t.amount)}`)))) : msg("No transactions of this type yet."));
-    } catch (e) { txBox.replaceChildren(msg(errText(e))); }
+    } catch (e) { if (id === txId) txBox.replaceChildren(msg(errText(e))); }
   }
 
-  void loadSummary(true).then((shown) => {
+  void loadSummary().then((shown) => {
     if (!shown) return;
     root.replaceChildren(tiles,
-      h("div", { class: "rx-cf-bar" }, h("h4", null, "Revenue summary"), sel(PERIODS, period, "Revenue period", (v) => { period = v as Period; void loadSummary(false); })), lines,
+      h("div", { class: "rx-cf-bar" }, h("h4", null, "Revenue summary"), sel(PERIODS, period, "Revenue period", (v) => { period = v as Period; void loadSummary(); })), lines,
       h("div", { class: "rx-cf-bar rx-cf-sec" }, h("h4", null, "Recent transactions"), sel(GROUP_TX_TYPES, txType, "Transaction type", (v) => { txType = v; void loadTx(); })), txBox);
     void loadTx();
   });
@@ -108,21 +112,26 @@ export function personalFinanceView(uid: number, money: MoneyCfg): HTMLElement {
   let period: Period = "month";
   const tiles = h("div", { class: "rx-cf-tiles" });
   const lines = h("div");
+  let loadId = 0;
   async function load() {
+    const id = ++loadId;
+    tiles.replaceChildren();
     lines.replaceChildren(msg("Loading…"));
     try {
       const t = await getTransactionTotals(uid, timeFrame(period));
+      if (id !== loadId) return;
       const earned = earnedFromTotals(t);
-      const spent = Math.abs(Number(t.purchasesTotal) || 0);
+      const spent = typeof t.purchasesTotal === "number" && Number.isFinite(t.purchasesTotal) ? robux(Math.abs(t.purchasesTotal)) : "-";
       const dv = await devexText(earned, money);
+      if (id !== loadId) return;
       tiles.replaceChildren(
         tile("Creator income", robux(earned), "rx-in", "Sales, payouts and revenue shares (not bought Robux, stipends or trades)"),
         tile("At DevEx rate", dv || "-", "", "What that income would cash out for through the Developer Exchange (approximate)"),
-        tile("Spent on purchases", robux(spent), "rx-out"));
+        tile("Spent on purchases", spent, "rx-out"));
       const r = parseRevenue(t);
       lines.replaceChildren(r.lines.length ? h("table", null, h("tr", null, h("th", null, "Roblox totals"), h("th", { class: "rx-n" }, "Robux")),
         ...r.lines.map((l) => h("tr", null, h("td", null, l.label), h("td", { class: "rx-n" }, robux(l.value))))) : msg("Nothing in this period."));
-    } catch { tiles.replaceChildren(); lines.replaceChildren(msg("Log in to Roblox to see your totals.")); }
+    } catch (e) { if (id === loadId) lines.replaceChildren(msg(errText(e))); }
   }
   void load();
   return h("div", { class: "rx-cf" },

@@ -17,7 +17,7 @@ const strip = (page) => page.locator("#rx-more");
 // on a timeout, say what the page did have: the block needs #asset-resale-data-container (or the details container) to mount under
 // waits for the cells of the ROXTRA block; on a timeout prints what the block held, so the next run shows what was there
 const cellsIn = async (page, timeout = 25000) => {
-  try { await page.waitForSelector("#rx-more .rx-cell", { timeout }); }
+  try { await page.waitForSelector("#rx-more .rx-cell, #rx-more .rx-calc", { timeout }); }
   catch (e) { console.log("   no cells on", page.url(), "#rx-more html:", JSON.stringify(await page.evaluate(() => (document.getElementById("rx-more")?.innerHTML ?? "(no #rx-more)").slice(0, 400)).catch(() => "page gone"))); throw e; }
 };
 const reveal = async (page) => {
@@ -34,21 +34,22 @@ try {
   await page.goto("https://www.roblox.com/catalog/1028606/Red-Baseball-Cap", { waitUntil: "domcontentloaded" });
   await reveal(page);
   await cellsIn(page);
-  await page.waitForSelector("#rx-market .rx-card", { timeout: 25000 });
+  await page.waitForSelector("#rx-market .rx-metric", { timeout: 25000 });
   // the block mounts at once and moves under Roblox's price chart when the chart is drawn; the File row needs Roblox's info rows and one
   // more request. Both come later than the first cell, so wait for them before judging the order.
   await page.waitForFunction(() => { const s = document.getElementById("rx-item-stack"), c = document.getElementById("asset-resale-data-container"); return !!s && !!c && (c.nextElementSibling === s || c.contains(s)); }, null, { timeout: 30000 })
     .catch(async () => console.log("   stack never reached the price chart:", JSON.stringify(await page.evaluate(() => { const s = document.getElementById("rx-item-stack"); return { parent: s?.parentElement?.id || s?.parentElement?.className, prev: s?.previousElementSibling?.id || s?.previousElementSibling?.className, container: !!document.getElementById("asset-resale-data-container") }; }))));
   await page.waitForSelector('#rx-more [data-rx-row="file"]', { timeout: 30000 }).catch(() => {});
-  const order = await page.evaluate(() => { const m = document.getElementById("rx-more"); return { stack: m.parentElement?.id, next: m.nextElementSibling?.id, prev: m.parentElement?.previousElementSibling?.id, inChart: !!document.getElementById("asset-resale-data-container")?.contains(m), width: Math.round(m.getBoundingClientRect().width), rows: [...m.querySelectorAll(":scope > .rx-ib-row")].map((r) => r.dataset.rxRow), head: m.querySelector("h2")?.textContent }; });
-  check("one ROXTRA block in the item stack, full width, market chart right below it, stack right after Roblox's price chart (or just before its reseller list)", order.stack === "rx-item-stack" && order.next === "rx-market" && (order.prev === "asset-resale-data-container" || order.inChart) && order.width > 700 && order.head === "ROXTRA", JSON.stringify(order));
-  check("block rows come in order: details, file (logged out: no wear, no history)", order.rows[0] === "details" && order.rows.includes("file") && !order.rows.includes("wear") && !order.rows.includes("history"), JSON.stringify(order.rows));
+  const order = await page.evaluate(() => { const m = document.getElementById("rx-more"); return { stack: m.parentElement?.id, markets: m.querySelectorAll(":scope > #rx-market").length, prev: m.parentElement?.previousElementSibling?.id, inChart: !!document.getElementById("asset-resale-data-container")?.contains(m), width: Math.round(m.getBoundingClientRect().width), rows: [...m.querySelectorAll(":scope > .rx-ib-row")].map((r) => r.dataset.rxRow), head: m.querySelector("h2")?.textContent }; });
+  check("one ROXTRA block in the item stack, full width, market chart inside it, stack right after Roblox's price chart (or just before its reseller list)", order.stack === "rx-item-stack" && order.markets === 1 && (order.prev === "asset-resale-data-container" || order.inChart) && order.width > 700 && order.head.startsWith("Market insights"), JSON.stringify(order));
+  check("optional Details precedes File, no Wear or History logged out", order.rows.includes("file") && order.rows.indexOf("details") < order.rows.indexOf("file") && !order.rows.includes("wear") && !order.rows.includes("history"), JSON.stringify(order.rows));
   const cells = await page.$$eval("#rx-more .rx-cell", (cs) => cs.map((c) => c.innerText.replace(/\s+/g, " ")));
   console.log("   ", JSON.stringify(cells));
-  const resale = cells.find((c) => c.startsWith("You receive (lowest resale)"));
-  const mm = resale && /R\$ ([\d,]+) after the 30% fee \(R\$ ([\d,]+)\) on R\$ ([\d,]+)/.exec(resale);
-  const n = (s) => Number(s.replace(/,/g, ""));
-  check("fee cell: receive = floor(70% of the listed resale price), fee adds back", !!mm && n(mm[1]) === Math.floor(n(mm[3]) * 0.7) && n(mm[1]) + n(mm[2]) === n(mm[3]), resale);
+  const calc = page.locator("#rx-more .rx-calc");
+  const base = Number(await calc.locator(".rx-basis").getAttribute("data-price"));
+  const amounts = (await calc.innerText()).match(/R\$ [\d,]+/g).map(v => Number(v.replace(/\D/g, "")));
+  const [net, fee] = amounts.slice(-2);
+  check("fee calculator floors proceeds and adds back to lowest resale", base > 0 && net === Math.floor(base * 0.7) && net + fee === base, amounts);
   await page.fill("#rx-more input", "1,584");
   check("calculator: 1,584 -> R$ 1,108", (await page.textContent("#rx-more .rx-calc .rx-v")).includes("1,108"));
   await page.fill("#rx-more input", "1");
@@ -144,7 +145,7 @@ try {
   const pf = txt.find((c) => c.startsWith("Price floor"));
   check("price floor: R$ 75 and '25 above the floor' for a 100 price", /R\$ 75/.test(pf) && /R\$ 25 above the floor/.test(pf), pf);
   check("price floor request carries assetType=8 and collectibleItemType=2", calls.floor.length === 1 && /assetType=8/.test(calls.floor[0]) && /collectibleItemType=2/.test(calls.floor[0]), calls.floor[0]);
-  check("fee cell for 100 -> R$ 70 (fee R$ 30)", txt.some((c) => /R\$ 70 after the 30% fee \(R\$ 30\) on R\$ 100/.test(c)));
+  check("fee for 100 -> R$ 70 (fee R$ 30)", /R\$ 70\s+after the 30% fee of R\$ 30/.test(await calc.innerText()));
   check("owned button shown when owned, and no inventory call yet (lazy)", (await page.locator("#rx-more .rx-btn", { hasText: "When did I get it" }).count()) === 1 && calls.inv.length === 0);
   await page.locator("#rx-more .rx-btn", { hasText: "When did I get it" }).evaluate((b) => b.click()); // Roblox's own login dialog covers the page under the fake user-data meta
   await page.waitForFunction(() => /Owned since/.test(document.getElementById("rx-more").innerText), null, { timeout: 15000 });
@@ -186,6 +187,7 @@ try {
   let friendCalls = 0;
   await page.route(/inventory\.roblox\.com\/v1\/users\/2\d\/items\/Asset\/1028606\/is-owned/, (r) => { if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors }); friendCalls++; return json(r, !/users\/23\//.test(r.request().url())); });
   await page.route("https://games.roblox.com/v1/games**", (r) => r.request().method() === "OPTIONS" ? r.fulfill({ status: 204, headers: cors }) : json(r, { data: [{ id: 55, name: "Hat Hub", rootPlaceId: 555 }] }));
+  await page.route("https://users.roblox.com/v1/users/authenticated", r => json(r, { id: 10 }));
   await page.route("https://avatar.roblox.com/**", (r) => {
     const u = r.request().url(), m = r.request().method();
     if (m === "OPTIONS") return r.fulfill({ status: 204, headers: cors });
@@ -204,7 +206,8 @@ try {
   txt = await page.$$eval("#rx-more .rx-cell", (cs) => cs.map((c) => c.innerText.replace(/\s+/g, " ")));
   check("sale timer: 'Leaves sale in 2d 1h' with the exact date underneath", txt.some((c) => /^Leaves sale in 2d 1h/.test(c)), JSON.stringify(txt));
   check("owned price: R$ 100 shown on an item you own", txt.some((c) => /^Price \(you own this\) R\$ 100/.test(c)));
-  check("RAP tip: RAP 200, lowest resale 100 -> about R$ 190, labelled an estimate", txt.some((c) => /R\$ 190 \(about\)/.test(c) && /estimate/i.test(c)), JSON.stringify(txt.filter((c) => /RAP/.test(c))));
+  const tip = await page.locator("#rx-more .rx-tip").innerText();
+  check("RAP 200 and lowest resale 100 -> estimated RAP 190", /R\$ 190/.test(tip) && /estimate/i.test(tip), tip);
   check("friends: after the click, 2 of 3 friends own it, names listed, one request per friend", txt.some((c) => /2 friends own this Ann, Bob\./.test(c)) && friendCalls === 3, String(friendCalls));
   check("sold in: link to the game's page", (await page.locator('#rx-more .rx-sold a[href^="/games/555/"]').count()) === 1);
   // the answer is cached for 10 minutes in this tab: a reload shows it with no click and no new friend requests

@@ -1,4 +1,4 @@
-// Local account switcher: the ONLY place that reads or writes the Roblox session cookie (.ROBLOSECURITY).
+// Local account switcher. Only accountSession accesses the browser cookie API.
 // Everything stays on this computer: accounts live in chrome.storage.local, the unlock key in chrome.storage.session.
 // The only network use is the user's own `users/authenticated` check (and the headshot lookup) against roblox.com.
 //
@@ -6,25 +6,21 @@
 //  - Every operation except opening the page is accepted ONLY from Roxtra's own pages (sender.url check); web pages and
 //    content scripts cannot reach it. The Accounts page may do everything. The "Switch Accounts" window on roblox.com
 //    (options/switcher.html in an iframe) may only do SWITCHER_OPS: no erase, export, import, remove or passphrase change.
-//  - Nothing happens unless the `accounts.enabled` setting is on (default off).
-//  - A session cookie is SENSITIVE: it is only held in a Secret, never put in a message back to the page, never logged.
-//    The exceptions are exportAll (the user asked for the file) and the pending add-by-cookie (storage.session, 5 minutes).
-//  - Checking a cookie swaps it into the browser for one request and ALWAYS puts the previous session back
-//    (a crash-recovery marker restores it at the next worker start).
+//  - User actions require accounts.enabled. Startup recovery also runs while the switcher is off.
+//  - Account lists are redacted. Export is explicit. Pending adds use session storage.
+//  - During validation the original login is in a temporary local recovery marker, cleared after restore or successful switch.
 import { loadSettings } from "../shared/settingsCore";
 import {
-  COOKIE_NAME, K_KEY, K_PENDING, K_RESTORE, K_STORE, MAX_ACCOUNTS, PBKDF2_ITER, Secret, checkCookie, decryptText, emptyStore, encryptText, exportJson, lockAccounts, makeAccount,
+  storageKeys, K_KEY, K_PENDING, K_RESTORE, K_STORE, MAX_ACCOUNTS, PBKDF2_ITER, Secret, checkCookie, decryptText, emptyStore, encryptText, exportJson, lockAccounts, makeAccount,
   makeLock, moveAccount, newId, normalizeStore, openAccounts, parseImport, passphraseProblem, patchAccount, redact, redactAll, removeAccount, safeAvatarUrl, scrub, unlockKey,
-  unlockedStore, upsert, type Account, type Info, type Store,
+  unlockedStore, upsert, type Account, type Blob, type Info, type Store,
 } from "../shared/accounts";
+import { AcctError, WWW, beginSwap, changed, endSwap, getLive, recovering, removeLive, sessionDigest, setLive, type Cur, type Live } from "./accountSession";
 import { forgetUserId } from "./rbx";
 
-const WWW = "https://www.roblox.com/";
 const WHO = "https://users.roblox.com/v1/users/authenticated";
 const headshotUrl = (id: number) => `https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=${id}&size=150x150&format=Png&isCircular=false`;
 const PENDING_MS = 5 * 60_000;
-
-class AcctError extends Error { constructor(public code: string, message: string, public current: Cur = null) { super(message); } }
 
 // one operation at a time: a check temporarily swaps the live cookie, so two must never interleave
 let tail: Promise<unknown> = Promise.resolve();
@@ -57,30 +53,112 @@ async function seal(store: Store, info: Info, cookie: string, key: string, extra
 }
 
 // ── the live cookie ──────────────────────────────────────────────────────────
-type Live = chrome.cookies.Cookie;
-function needCookies() { if (!chrome.cookies) throw new AcctError("perm", "The cookies permission is missing. Reload the extension."); }
-const getLive = async (): Promise<Live | null> => { needCookies(); return (await chrome.cookies.get({ url: WWW, name: COOKIE_NAME })) ?? null; };
-async function setLive(value: string, like?: Live | null): Promise<void> {
-  needCookies();
-  const c = await chrome.cookies.set({
-    url: WWW, name: COOKIE_NAME, value, domain: like?.domain ?? ".roblox.com", path: like?.path ?? "/", secure: true, httpOnly: true,
-    sameSite: like?.sameSite ?? "no_restriction", expirationDate: Date.now() / 1000 + 365 * 86400,
-  });
-  if (!c) throw new AcctError("cookie", "The browser refused to set the Roblox session.");
+const lostSession = () => new AcctError("restore", "Recovery is unfinished. Open Manage accounts to retry or review the backup.");
+type Backup = { had: boolean; target?: string; enc?: Blob; value?: string; manual?: boolean };
+const readBackup = async (): Promise<Backup | undefined> => (await chrome.storage.local.get(K_RESTORE))[K_RESTORE] as Backup | undefined;
+async function writeBackup(b: Backup) {
+  await chrome.storage.local.set({ [K_RESTORE]: b });
+  // An already open Accounts tab won't reload when the chooser focuses it.
+  if (b.manual) void chrome.runtime.sendMessage?.({ type: "rx-acct-recovery" }).catch(() => undefined);
 }
-const removeLive = async () => { needCookies(); await chrome.cookies.remove({ url: WWW, name: COOKIE_NAME }); };
-async function putBack(prev: Live | null): Promise<void> {
-  try { if (prev) await setLive(prev.value, prev); else await removeLive(); await chrome.storage.local.remove(K_RESTORE); }
-  catch { throw new AcctError("restore", "Could not put your previous Roblox session back. Open Roblox and sign in again, or switch to a saved account."); }
+let prompt: { ticket: string; digest: string } | undefined;
+let resetPrompt: typeof prompt;
+async function resetDigest(store: Store) {
+  const backup = await readBackup();
+  if (!store.lock || backup === undefined) throw lostSession();
+  return sessionDigest(JSON.stringify([store, backup]));
 }
-/** Worker start: if a check was cut short, put the previous session back. */
-async function recover() {
+// Browser storage can reorder object keys between issuing and checking a ticket.
+const snapshot = (b: Backup, live: Live | null) => sessionDigest(JSON.stringify([
+  b?.had, b?.target, b?.manual, b?.value, b?.enc?.iv, b?.enc?.ct, live?.value,
+]));
+
+async function finishRecovery() {
+  await chrome.storage.local.remove(K_RESTORE);
+  prompt = resetPrompt = undefined;
+  endSwap();
+}
+
+// shortcut: Cookie writes are not atomic. Use conditional writes if the browser adds them.
+async function putBack(previous: string | undefined, live: Live | null) {
+  await checkLive(live?.value);
+  if (previous) await setLive(previous, live);
+  else await removeLive(live?.value);
+  await checkLive(previous);
+}
+
+async function previousValue(b: Backup, key: string) {
+  if (b?.had !== true) return;
+  if (b.enc) {
+    try { return await decryptText(key, b.enc, "restore:" + (b.target ?? "")); }
+    catch { return; } // Damaged backup: only explicit discard is safe.
+  }
+  const legacy = checkCookie(b.value);
+  if (legacy.ok && legacy.value === b.value && !b.target) return b.value;
+}
+
+// Only an exact temporary write can be rolled back automatically. Never resume automatic
+// rollback once a different login or sign-out has been observed, even across restarts.
+async function recover(offer = false) {
   try {
-    const m = (await chrome.storage.local.get(K_RESTORE))[K_RESTORE] as { had?: boolean; value?: string } | undefined;
-    if (!m) return;
-    if (m.had && typeof m.value === "string" && m.value) await setLive(m.value); else await removeLive();
-    await chrome.storage.local.remove(K_RESTORE);
-  } catch { /* try again next start */ }
+    let b = await readBackup();
+    if (b === undefined) { endSwap(); return; }
+    let live = await getLive();
+    const ours = !!live && !b?.manual && b?.target === await sessionDigest(live.value);
+    const empty = b?.had === false && !b.enc && !b.value;
+    if (empty && !ours && !b.manual) return finishRecovery();
+    if (!ours && b?.target && !b.manual) {
+      b = { ...b, manual: true };
+      await writeBackup(b);
+    }
+    const key = empty ? "" : await keyFor(await readStore());
+    const previous = await previousValue(b, key);
+    if (previous && previous === live?.value) {
+      await checkLive(previous);
+      return finishRecovery();
+    }
+    if (ours && (previous || empty)) {
+      try {
+        await putBack(previous, live);
+        return finishRecovery();
+      } catch (e) {
+        // A failed recovery is the last automatic attempt. Never loop on a refused write.
+        if (empty && e instanceof AcctError && e.code === "changed") return finishRecovery();
+        b = { ...b, manual: true };
+        await writeBackup(b);
+        live = await getLive();
+      }
+    }
+    if (previous && !b.enc && key) {
+      b = { had: true, enc: await encryptText(key, previous, "restore:") };
+      await writeBackup(b);
+    }
+    if (offer) {
+      prompt = { ticket: crypto.randomUUID(), digest: await snapshot(b, live) };
+      return { ticket: prompt.ticket, canRestore: !!previous, signedIn: !!live };
+    }
+  } catch (e) {
+    if (e instanceof AcctError && e.code === "locked") throw e;
+    throw lostSession();
+  }
+}
+
+async function resolveRecovery(m: { ticket?: unknown; action?: unknown }) {
+  const key = await keyFor(await readStore());
+  if (!prompt || prompt.ticket !== m.ticket || (m.action !== "restore" && m.action !== "discard")) throw changed();
+  const { digest } = prompt;
+  prompt = undefined;
+  const b = await readBackup();
+  const live = await getLive();
+  if (b === undefined || await snapshot(b, live) !== digest) throw changed();
+  if (m.action === "restore") {
+    const previous = await previousValue(b, key);
+    if (!previous) throw lostSession();
+    try { await putBack(previous, live); } catch { throw lostSession(); }
+  } else await checkLive(live?.value);
+  await finishRecovery();
+  await forgetUserId().catch(() => undefined);
+  return {};
 }
 
 // ── Roblox calls (the only network use) ──────────────────────────────────────
@@ -105,30 +183,74 @@ async function headshot(id: number): Promise<string> {
 }
 const withAvatar = async (i: Info): Promise<Info> => ({ ...i, avatar: await headshot(i.userId) });
 
-/** Puts `value` in as the live session for ONE `users/authenticated` call. keep=true leaves it in place when it is valid and (if
- *  `expect` is given) belongs to that user; every other outcome restores the previous session. Returns who it belongs to, or null. */
-async function tryCookie(value: string, keep: boolean, expect?: number): Promise<Info | null> {
-  const prev = await getLive();
-  await chrome.storage.local.set({ [K_RESTORE]: { had: !!prev, value: prev?.value ?? "" } });
-  let who: Info | null = null; let err: unknown;
-  try { await setLive(value, prev); who = await whoAmI(); } catch (e) { err = e; }
-  if (keep && who && (expect == null || who.userId === expect)) await chrome.storage.local.remove(K_RESTORE);
-  else await putBack(prev);
-  if (err) throw err;
-  return who;
+/** Validate once. Only a switch to the expected account keeps the candidate session. */
+async function tryCookie(value: string, prev: Live | null, key: string, expect?: number): Promise<Info | null> {
+  if (prev && !key) throw new AcctError("needpass", "Set a passphrase first to protect your current login.");
+  const target = await sessionDigest(value);
+  const backup: Backup = prev
+    ? { had: true, target, enc: await encryptText(key, prev.value, "restore:" + target) }
+    : { had: false, target };
+  await writeBackup(backup);
+  beginSwap();
+  let attempted = false, keep = false, conflict = false;
+  try {
+    await checkLive(prev?.value);
+    attempted = true;
+    await setLive(value, prev);
+    await checkLive(value);
+    const who = await whoAmI();
+    await checkLive(value);
+    keep = !!expect && who?.userId === expect;
+    return who;
+  } catch (e) {
+    conflict = e instanceof AcctError && e.code === "changed";
+    throw e;
+  } finally {
+    try {
+      if (attempted && !keep) {
+        const live = await getLive();
+        if (live?.value !== prev?.value) {
+          if (conflict || live?.value !== value) throw changed();
+          await putBack(prev?.value, live);
+        }
+      }
+      await finishRecovery();
+    } catch (e) {
+      if (conflict || (e instanceof AcctError && e.code === "changed")) {
+        if (prev) await writeBackup({ ...backup, manual: true });
+        else await finishRecovery();
+        throw changed();
+      }
+      throw lostSession();
+    }
+  }
 }
 
 // ── operations ───────────────────────────────────────────────────────────────
-type Cur = { userId: number; name: string; displayName: string } | null;
 
-async function state(m: { check?: boolean }) {
+async function isUnlocked(store: Store) {
+  try { await keyFor(store); return true; }
+  catch (e) { if (e instanceof AcctError && e.code === "locked") return false; throw e; }
+}
+async function state(m: { check?: boolean }, sender: chrome.runtime.MessageSender) {
   const s = await loadSettings();
   const enabled = s["accounts.enabled"] === true;
   if (!enabled) return { enabled, accounts: [], locked: false, unlocked: true, signedIn: false, current: null as Cur, max: MAX_ACCOUNTS };
   const store = await readStore();
-  let unlocked = true;
-  if (store.lock) { try { await keyFor(store); } catch { unlocked = false; } }
+  const unlocked = await isUnlocked(store);
   let current: Cur = null; let signedIn = false;
+  if (recovering && !unlocked) {
+    if (!sender.frameId) resetPrompt = { ticket: crypto.randomUUID(), digest: await resetDigest(store) };
+    return { enabled, accounts: [], locked: true, unlocked, signedIn, current, max: MAX_ACCOUNTS, pendingRecovery: true,
+      resetTicket: sender.frameId ? undefined : resetPrompt?.ticket };
+  }
+  if (recovering) {
+    const recovery = await recover(!sender.frameId);
+    if (recovering) {
+      if (!recovery) throw lostSession();
+      return { enabled, accounts: [], locked: !!store.lock, unlocked, signedIn, current, max: MAX_ACCOUNTS, recovery };
+    }
+  }
   if (m.check !== false) {
     signedIn = !!(await getLive());
     if (signedIn) { const w = await whoAmI(); if (w) current = { userId: w.userId, name: w.name, displayName: w.displayName }; }
@@ -137,65 +259,87 @@ async function state(m: { check?: boolean }) {
 }
 
 /** "Save the account I'm signed in as now": the cookie comes from the browser, its owner from Roblox. */
-async function saveCurrent() {
+async function saveCurrent(m: { from?: unknown }) {
   const store = await readStore(); needPass(store); const key = await keyFor(store);
   const live = await getLive();
   if (!live) throw new AcctError("signedout", "You are not signed in to Roblox in this browser.");
   const who = await whoAmI();
   if (!who) throw new AcctError("invalid", "Roblox did not accept the current session (signed out or expired).");
+  if (m.from !== undefined && who.userId !== m.from) throw changed();
+  return saveLogin(store, key, live, who);
+}
+async function saveLogin(store: Store, key: string, live: Live, who: Info) {
+  await checkLive(live.value);
   const c = checkCookie(live.value);
   if (!c.ok) throw new AcctError("format", "The current session has an unexpected format, so it was not saved.");
   const acct = await seal(store, await withAvatar(who), c.value, key);
   const r = upsert(store, acct);
   if (!r.ok) throw new AcctError("full", r.why);
+  await checkLive(live.value);
   await writeStore(r.store);
   return { action: r.action, account: redact(r.account) };
 }
 
 /** Add by cookie, step 1: check it (throwaway swap) and show whose it is. Nothing is saved until confirmAdd. */
 async function preview(m: { cookie?: unknown }) {
-  const store = await readStore(); needPass(store); await keyFor(store);
+  const store = await readStore(); needPass(store); const key = await keyFor(store);
   const c = checkCookie(m.cookie);
   if (!c.ok) throw new AcctError("format", c.why);
-  const who = await tryCookie(c.value, false);
+  const who = await tryCookie(c.value, await getLive(), key);
   if (!who) throw new AcctError("invalid", "Roblox did not accept that cookie. It may be expired, signed out, or not a real session.");
   const info = await withAvatar(who);
-  await chrome.storage.session.set({ [K_PENDING]: { cookie: c.value, info, t: Date.now() } });
-  return { info, already: store.accounts.some((a) => a.userId === info.userId), full: store.accounts.length >= MAX_ACCOUNTS && !store.accounts.some((a) => a.userId === info.userId) };
+  const ticket = crypto.randomUUID();
+  const enc = await encryptText(key, c.value, "preview:" + ticket);
+  await chrome.storage.session.set({ [K_PENDING]: { ticket, enc, info, t: Date.now() } });
+  const already = store.accounts.some((a) => a.userId === info.userId);
+  return { ticket, info, already, full: !already && store.accounts.length >= MAX_ACCOUNTS };
 }
-async function confirmAdd() {
-  const p = (await chrome.storage.session.get(K_PENDING))[K_PENDING] as { cookie: string; info: Info; t: number } | undefined;
+// Two Accounts tabs may have different confirmation dialogs open.
+async function takePreview(ticket: unknown) {
+  const p = (await chrome.storage.session.get(K_PENDING))[K_PENDING] as { ticket: string; enc: Blob; info: Info; t: number } | undefined;
+  if (!p || typeof ticket !== "string" || ticket !== p.ticket) return;
   await chrome.storage.session.remove(K_PENDING);
-  if (!p || Date.now() - p.t > PENDING_MS) throw new AcctError("expired", "That check has expired. Paste the cookie and check it again.");
+  if (Date.now() - p.t <= PENDING_MS) return p;
+}
+async function confirmAdd(m: { ticket?: unknown }) {
+  const p = await takePreview(m.ticket);
+  const expired = () => new AcctError("expired", "That check has expired. Paste the cookie and check it again.");
+  if (!p) throw expired();
   const store = await readStore(); const key = await keyFor(store);
-  const r = upsert(store, await seal(store, p.info, p.cookie, key));
+  const cookie = await decryptText(key, p.enc, "preview:" + p.ticket).catch(() => { throw expired(); });
+  const r = upsert(store, await seal(store, p.info, cookie, key));
   if (!r.ok) throw new AcctError("full", r.why);
   await writeStore(r.store);
   return { action: r.action, account: redact(r.account) };
 }
-const cancelPending = async () => { await chrome.storage.session.remove(K_PENDING); return {}; };
+const cancelPending = async (m: { ticket?: unknown }) => { await takePreview(m.ticket); return {}; };
 
 /** Throws unless replacing the live cookie loses nothing: signed out, or signed in as a saved account. Asked here and not by the
  *  page, because the page may have been open since before a sign-in in another tab. */
-async function nothingToLose(store: Store): Promise<void> {
-  const live = await getLive();
+async function nothingToLose(store: Store, key: string, live: Live | null, confirmed?: unknown): Promise<void> {
   if (!live) return;
-  const who = await whoAmI(true); // offline or a Roblox error throws: nothing is changed
-  if (who && !store.accounts.some((x) => x.userId === who.userId)) {
-    throw new AcctError("unsaved", `You are signed in as ${who.displayName} (@${who.name}) and that account is not saved, so nothing was changed.`, { userId: who.userId, name: who.name, displayName: who.displayName });
+  // Only an explicit confirmation of an unknown account permits leaving a still unidentified login.
+  const who = await whoAmI(confirmed !== null);
+  if (who && who.userId !== confirmed) {
+    const saved = store.accounts.find((x) => x.userId === who.userId);
+    if (saved && (await secretOf(saved, key)).reveal() === live.value) return;
+    throw new AcctError("unsaved", `You are signed in as ${who.displayName} (@${who.name}) and this login is not saved, so nothing was changed.`, who);
   }
-  if ((await getLive())?.value !== live.value) throw new AcctError("changed", "The signed-in account changed just now, so nothing was changed. Try again.");
+}
+async function checkLive(expected: string | undefined) {
+  if ((await getLive())?.value !== expected) throw changed();
 }
 
 /** Switch = put that account's session in as the live cookie, then reload Roblox tabs. Restores the old session if it does not work.
  *  `force` comes only from the "Switch without saving" button. */
-async function switchTo(m: { id?: unknown; force?: unknown }) {
+async function switchTo(m: { id?: unknown; force?: unknown; from?: unknown }) {
   const store = await readStore(); const key = await keyFor(store);
   const a = store.accounts.find((x) => x.id === m.id);
   if (!a) throw new AcctError("missing", "That account is not saved any more.");
   const secret = await secretOf(a, key);
-  if (m.force !== true) await nothingToLose(store);
-  const who = await tryCookie(secret.reveal(), true, a.userId);
+  const live = await getLive();
+  await nothingToLose(store, key, live, m.force === true ? m.from : undefined);
+  const who = await tryCookie(secret.reveal(), live, key, a.userId);
   if (!who) throw new AcctError("expired", "That saved session is no longer valid (it expired, or you signed out of Roblox with it). Your current session was not changed. Sign in to that account normally, then save it again.");
   if (who.userId !== a.userId) throw new AcctError("mismatch", "That saved session belongs to a different Roblox account, so nothing was changed.");
   if (a.unverified) await writeStore({ ...store, accounts: store.accounts.map((x) => (x.id === a.id ? { ...x, unverified: undefined } : x)) });
@@ -209,9 +353,12 @@ async function switchTo(m: { id?: unknown; force?: unknown }) {
 /** "Add an account" in the Switch Accounts window: saves who is signed in, signs this browser out locally (Roblox is not told, so
  *  the saved session stays valid) and opens the sign-in page in that tab. If saving fails nothing is removed. */
 async function addAnother(_m: unknown, sender: chrome.runtime.MessageSender) {
-  const store = await readStore(); needPass(store); await keyFor(store);
-  if ((await getLive()) && (await whoAmI(true))) await saveCurrent();
-  await removeLive();
+  const store = await readStore(); needPass(store); const key = await keyFor(store);
+  const live = await getLive();
+  const who = live && await whoAmI(true);
+  if (live && who) await saveLogin(store, key, live, who);
+  await checkLive(live?.value);
+  await removeLive(live?.value);
   await forgetUserId().catch(() => undefined); // signed out here: playtime/notifications must not keep the old account's id or hint
   await chrome.tabs.update(sender.tab!.id!, { url: WWW + "login" });
   return {};
@@ -256,6 +403,7 @@ async function changeLock(m: { old?: unknown; pass?: unknown }) {
   const plain = unlockedStore(store, await openAccounts(store, k0));
   const { lock, key } = await makeLock(m.pass as string);
   await writeStore(await lockAccounts(plain, key, lock));
+  await chrome.storage.session.remove(K_PENDING);
   await chrome.storage.session.set({ [K_KEY]: key });
   return {};
 }
@@ -265,11 +413,26 @@ async function unlock(m: { pass?: unknown }) {
   const k = typeof m.pass === "string" ? await unlockKey(store.lock, m.pass) : null;
   if (!k) { await new Promise((r) => setTimeout(r, 500)); throw new AcctError("wrong", "Wrong passphrase."); }
   await chrome.storage.session.set({ [K_KEY]: k });
+  resetPrompt = undefined;
   return {};
 }
-const lockNow = async () => { await chrome.storage.session.remove(K_KEY); return {}; };
+const lockNow = async () => { prompt = resetPrompt = undefined; await chrome.storage.session.remove([K_KEY, K_PENDING]); return {}; };
+async function resetRecovery(m: { ticket?: unknown }) {
+  if (!recovering || !resetPrompt || resetPrompt.ticket !== m.ticket) throw changed();
+  const { digest } = resetPrompt;
+  resetPrompt = undefined;
+  const store = await readStore();
+  if (await isUnlocked(store) || await resetDigest(store) !== digest) throw changed();
+  // Drop temporary data first. Never delete the vault ahead of its recovery marker.
+  await chrome.storage.session.remove([K_KEY, K_PENDING]);
+  await chrome.storage.local.remove([K_RESTORE, K_STORE]);
+  prompt = undefined;
+  endSwap();
+  return {};
+}
 /** For a forgotten passphrase (or a clean slate): erase every saved account and the lock. */
 async function wipe() {
+  if (recovering || await readBackup() !== undefined) throw lostSession();
   await chrome.storage.local.remove(K_STORE); await chrome.storage.session.remove([K_KEY, K_PENDING]);
   return {};
 }
@@ -282,22 +445,24 @@ async function exportAll() {
   return { text: exportJson(store.accounts.map((a) => ({ account: a, cookie: secrets.get(a.id)!.reveal() }))), count: store.accounts.length };
 }
 async function importAll(m: { text?: unknown }) {
-  let store = await readStore(); const key = await keyFor(store);
+  const store = await readStore(); needPass(store); const key = await keyFor(store);
   const p = parseImport(m.text);
   if (!p.ok) throw new AcctError("file", p.why);
-  let added = 0, updated = 0, skipped = p.skipped;
+  let added = 0, duplicates = 0, skipped = p.skipped;
   for (const it of p.items) {
+    // An import's identity is unchecked. Never overwrite a saved login with it.
+    if (store.accounts.some(a => a.userId === it.info.userId)) { duplicates++; continue; }
+    if (store.accounts.length >= MAX_ACCOUNTS) { skipped++; continue; }
     const acct = await seal(store, it.info, it.cookie, key, { label: it.label, color: it.color, unverified: true });
-    const r = upsert(store, acct);
-    if (!r.ok) { skipped++; continue; }
-    store = r.store; if (r.action === "added") added++; else updated++;
+    store.accounts.push(acct);
+    added++;
   }
-  await writeStore(store);
-  return { added, updated, skipped, accounts: redactAll(store) };
+  if (added) await writeStore(store);
+  return { added, duplicates, skipped };
 }
 
 const OPS: Record<string, (m: any, sender: chrome.runtime.MessageSender) => Promise<object>> = {
-  state, saveCurrent, preview, confirmAdd, cancelPending, switch: switchTo, patch, move, remove, setLock, changeLock, unlock, lockNow, wipe, exportAll, importAll, addAnother,
+  state, resolveRecovery, resetRecovery, saveCurrent, preview, confirmAdd, cancelPending, switch: switchTo, patch, move, remove, setLock, changeLock, unlock, lockNow, wipe, exportAll, importAll, addAnother,
 };
 
 // ── message plumbing ─────────────────────────────────────────────────────────
@@ -308,7 +473,8 @@ const SWITCHER_OPS = new Set(["state", "switch", "unlock", "saveCurrent", "addAn
 function allowed(sender: chrome.runtime.MessageSender, op: unknown): boolean {
   try {
     const u = new URL(sender.url ?? "");
-    if (u.origin !== new URL(chrome.runtime.getURL("/")).origin) return false;
+    const own = new URL(chrome.runtime.getURL("/"));
+    if (u.protocol !== own.protocol || u.host !== own.host) return false;
     const framed = (sender.frameId ?? 0) !== 0;
     if (u.pathname === PAGE_PATH) return !framed && op !== "addAnother";
     return u.pathname === SWITCHER_PATH && framed && SWITCHER_OPS.has(op as string) && !!sender.tab?.url?.startsWith(WWW);
@@ -332,8 +498,7 @@ function watchWindows(on: boolean) {
   else { chrome.webNavigation.onCommitted.removeListener(onNav); chrome.tabs.onRemoved.removeListener(onGone); }
 }
 const anyWindow = async (): Promise<boolean> => {
-  const area = chrome.storage.session as typeof chrome.storage.session & { getKeys?: () => Promise<string[]> };
-  const names = typeof area.getKeys === "function" ? await area.getKeys() : Object.keys(await area.get(null));
+  const names = await storageKeys(chrome.storage.session);
   return names.some((k) => k.startsWith(WIN));
 };
 // one check at a time, in order, so an older "no window" answer can never land after a newer "open"
@@ -375,9 +540,14 @@ chrome.runtime.onMessage.addListener((msg, sender, send) => {
       if ((await chrome.storage.session.get(k))[k] !== true) throw new AcctError("sender", "Not allowed.");
     }
     if (msg.op !== "state" && (await loadSettings())["accounts.enabled"] !== true) throw new AcctError("off", "The account switcher is turned off in Roxtra settings.");
+    if (recovering && !["state", "unlock", "lockNow", "cancelPending", "resolveRecovery", "resetRecovery", "wipe"].includes(msg.op)) {
+      await recover();
+      if (recovering) throw lostSession();
+    }
     return op(msg, sender);
   }).then((r) => send({ ok: true, ...r }), (e) => send({ ok: false, code: e instanceof AcctError ? e.code : "error", error: messageOf(e), current: e instanceof AcctError ? e.current : null }));
   return true;
 });
 
-void serial(recover);
+beginSwap(); // Block identity reads until the startup marker has been checked.
+void serial(recover).catch(() => undefined); // retry before the next account operation

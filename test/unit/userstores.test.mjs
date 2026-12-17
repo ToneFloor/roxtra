@@ -30,7 +30,7 @@ const expected = {
   pn: [constOf("src/content/profileextras.ts", "KEY_NOTES")],
   tg: [constOf("src/shared/usertagsApi.ts", "KEY_CATS")],
   sv: [constOf("src/shared/servers.ts", "RECENT_KEY"), constOf("src/shared/servers.ts", "PRIVATE_KEY")],
-  td: [constOf("src/content/trades.ts", "DATES_KEY")],
+  td: [/datesKey\s*=\s*scopedKey\(\s*"([^"]+)"\s*,\s*myId\s*\)/.exec(fs.readFileSync("src/content/trades.ts", "utf8"))?.[1]],
   tr: [constOf("src/shared/tradeRules.ts", "KEY")],
   of: [constOf("src/shared/avatareditor.ts", "ROTATOR_KEY"), constOf("src/shared/avatareditor.ts", "GAME_OUTFITS_KEY")],
 };

@@ -155,9 +155,14 @@ try {
   check("the lazy module was requested exactly once, on open", moduleRequests.length === 1, moduleRequests.join());
   check("embedded UI uses Roblox classes (setting-section, text-title-large, text-body-medium) and the registry rows", await page.evaluate(() => !!document.querySelector("#roxtra-panel .setting-section .text-title-large") && !!document.querySelector("#roxtra-panel .text-body-medium") && document.querySelectorAll("#roxtra-panel .rxs-row").length > 100));
   // embedded UI: search, group, toggle saves and shows up on the standalone page
+  const visRows = () => page.evaluate(() => [...document.querySelectorAll("#roxtra-panel .rxs-row")].filter((r) => r.offsetParent !== null).map((r) => r.dataset.id));
+  const initialRows = await visRows();
   await page.fill("#rxs-q", "hover"); await sleep(150);
-  const shown = await page.evaluate(() => [...document.querySelectorAll("#roxtra-panel .rxs-row")].filter((r) => r.offsetParent !== null).length);
-  check("embedded search narrows the list and highlights", shown > 0 && shown < 15 && (await page.locator("#roxtra-panel mark").count()) > 0, `visible=${shown}`);
+  const shown = await visRows();
+  const markedIn = await page.locator('#roxtra-panel .rxs-row[data-id="peek.enabled"] mark').count();
+  check("embedded search narrows the list: fewer rows than before, a keyword match stays, a non-match goes, matches highlighted",
+    shown.length > 0 && shown.length < initialRows.length && initialRows.includes("peek.enabled") && initialRows.includes("theme.amoled") && shown.includes("peek.enabled") && !shown.includes("theme.amoled") && markedIn > 0,
+    `before=${initialRows.length} after=${shown.length}`);
   const sw1 = page.locator('#roxtra-panel .rxs-row[data-id="peek.enabled"] input');
   await sw1.evaluate((i) => i.click()); await sleep(300);
   check("a setting toggled in the embedded UI is saved", (await getS())["peek.enabled"] === false);
@@ -294,7 +299,7 @@ try {
   await page.close();
 
   // ───────────────────────── gear menu ─────────────────────────
-  await putS({ "settings.inRoblox": true, "settings.gearItem": true, "creator.gearItem": false }); // the Creator item is checked in test/e2e-creator.mjs
+  await putS({ "settings.inRoblox": true, "settings.gearItem": true, "creator.gearItem": false, "layout.editor": false }); // Layout off here keeps the 6-item menu below; Layout on is its own phase after the keyboard checks. The Creator item is checked in test/e2e-creator.mjs
   const g = await ctx.newPage(); const gerr = []; g.on("pageerror", (e) => gerr.push(e.message));
   await g.goto("https://www.roblox.com/info/terms", { waitUntil: "load" }); await sleep(600);
   const items = () => g.evaluate(() => [...document.querySelectorAll("#radix-7 [role=menuitem]")].map((e) => e.textContent.trim()));
@@ -340,6 +345,30 @@ try {
   await g.evaluate(() => document.querySelector("#radix-7 [data-rx-gear]").focus());
   await g.keyboard.press("Space"); await g.waitForSelector("#roxtra-panel .rxs .rxs-row", { state: "attached", timeout: 8000 }); await sleep(500);
   check("gear keyboard: Space on the item follows the link and opens the tab", (await state(g)).panelVisible);
+
+  // ── Layout item on (the default): Settings | ROXTRA settings | Layout | rest. Same order, focus and independence checks ──
+  const openGear = async () => { await g.goto("https://www.roblox.com/info/terms", { waitUntil: "load" }); await sleep(300); await g.click("#navbar-settings button"); await g.waitForSelector("#radix-7 [data-rx-gear], #radix-7 [data-rx-gear-layout], #radix-7 [role=menuitem]", { timeout: 4000 }); await sleep(500); };
+  const REST = "Quick Sign In|Help|Switch Accounts|Logout";
+  await putS({ "settings.inRoblox": true, "settings.gearItem": true, "layout.editor": true }); await sleep(200);
+  await openGear();
+  const lOn = (await items()).join("|");
+  check("gear + Layout on: Settings, ROXTRA settings, Layout, then the rest, one Layout item", lOn === `Settings|ROXTRA settings|Layout|${REST}` && (await g.locator("#radix-7 [data-rx-gear-layout]").count()) === 1 && (await g.locator("#radix-7 [data-rx-gear]").count()) === 1, lOn);
+  await g.evaluate(() => { window.__radixKeys = 0; document.querySelector("#radix-7 [role=menuitem]").focus(); });
+  const seq = []; for (const k of ["ArrowDown", "ArrowDown", "ArrowDown", "ArrowUp", "ArrowUp", "ArrowUp", "ArrowUp", "Home", "End", "ArrowDown"]) { await g.keyboard.press(k); seq.push(await focused()); }
+  check("gear + Layout keyboard: Down passes ROXTRA, Layout, Quick Sign In; Up back; wraps; Home/End/wrap",
+    seq.join("|") === "ROXTRA settings|Layout|Quick Sign In|Layout|ROXTRA settings|Settings|Logout|Settings|Logout|Settings", seq.join("|"));
+  check("gear + Layout keyboard: Roblox's own handler did not also move focus", (await g.evaluate(() => window.__radixKeys)) === 0);
+  await g.keyboard.press("Escape").catch(() => {}); await sleep(200);
+  // each toggle works on its own
+  await putS({ "settings.gearItem": false, "layout.editor": true }); await sleep(200); await openGear();
+  const lOnly = (await items()).join("|");
+  check("settings.gearItem off + Layout on: Layout directly after Settings, no ROXTRA item", lOnly === `Settings|Layout|${REST}` && (await g.locator("#radix-7 [data-rx-gear]").count()) === 0, lOnly);
+  await putS({ "settings.gearItem": true, "settings.inRoblox": false, "layout.editor": true }); await sleep(200); await openGear();
+  const lNoIn = (await items()).join("|");
+  check("settings.inRoblox off + Layout on: Layout stays, ROXTRA item gone", lNoIn === `Settings|Layout|${REST}` && (await g.locator("#radix-7 [data-rx-gear]").count()) === 0, lNoIn);
+  await putS({ "settings.inRoblox": true, "settings.gearItem": true, "layout.editor": false }); await sleep(200); await openGear();
+  const rOnly = (await items()).join("|");
+  check("Layout off + gearItem on: ROXTRA item only, no Layout item", rOnly === `Settings|ROXTRA settings|${REST}` && (await g.locator("#radix-7 [data-rx-gear-layout]").count()) === 0, rOnly);
 
   // setting off / menu with another shape
   await g.goto("https://www.roblox.com/info/terms", { waitUntil: "load" }); await sleep(300);

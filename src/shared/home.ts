@@ -139,7 +139,6 @@ export function subNamesByUser(presence: Map<number, Presence>, cache: PlaceName
   return out;
 }
 
-export type FriendRef = { id: number; name: string; displayName: string };
 // ── Pinned friends (same storage as the Friends page tools: number[] of user ids, oldest pin first) ───────────────
 export const normalizePins = (v: unknown): number[] => {
   const out: number[] = [];

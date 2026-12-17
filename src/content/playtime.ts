@@ -16,7 +16,7 @@ const placeId = Number(/^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?games\/(\d+)/i.exec(loca
 
 const CSS = `
 #${CHIP}{display:inline-flex;align-items:center;gap:6px;margin:6px 0 2px;padding:3px 10px;border-radius:999px;
-  font:600 12px/1.6 inherit;color:var(--rx-text-strong);background:var(--rx-surface-2);
+  font-family:inherit;font-size:12px;color:var(--rx-text-strong);background:var(--rx-surface-2);
   border:1px solid var(--rx-line);cursor:pointer;user-select:none}
 #${CHIP}:hover{border-color:var(--rx-emph)}
 #${CHIP} i{width:8px;height:8px;border-radius:50%;background:var(--rx-primary);display:inline-block}`;
@@ -42,12 +42,12 @@ async function build(): Promise<HTMLElement | null> {
   const recorded = universeForPlace(((await chrome.storage.local.get(gk))[gk] as Record<string, GameInfo>) ?? {}, placeId);
   const universe = recorded ?? (await waitFor<HTMLElement>("#game-detail-meta-data", 8000))?.getAttribute("data-universe-id") ?? null;
   // Roblox's own 7-day screen time first: it needs no tracking and no background timer. A game outside Roblox's top list (or any failure) falls back to the tracker.
-  const roblox = universe ? weeklyMinutesFor(await rbx<unknown>(WEEKLY_SCREENTIME_URL, { ttl: 600_000, retry429: false }).catch(() => null), universe) : null;
+  const roblox = universe ? weeklyMinutesFor(await rbx<unknown>(WEEKLY_SCREENTIME_URL, { private: true, ttl: 600_000, retry429: false }).catch(() => null), universe) : null;
   const mine = await local(uid, universe);
   if (roblox === null && !mine) return null;
   const tracked = mine ? `Tracked on this device: last 7 days ${formatDuration(mine.w7)}, last 30 days ${formatDuration(mine.w30)}, total ${formatDuration(mine.total)}. ` : "";
   const title = roblox !== null ? `Roblox's own screen time for the last 7 days. ${tracked}Click to open your Playtime page.` : `${tracked}Click to open your Playtime page.`;
-  return h("a", { id: CHIP, class: CHIP, role: "button", title, "data-source": roblox !== null ? "roblox" : "tracker",
+  return h("button", { id: CHIP, class: CHIP, type: "button", title, "data-source": roblox !== null ? "roblox" : "tracker",
     onclick: () => { void chrome.runtime.sendMessage({ type: "rx-open-playtime" }); } },
     h("i"), roblox !== null ? `Played ${formatHours(roblox)} this week` : `Played ${formatHours(mine!.total)}`);
 }

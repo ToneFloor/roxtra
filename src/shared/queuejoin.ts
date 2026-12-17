@@ -1,8 +1,5 @@
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-deferred/chunk-276.js (c276:9296-9440 state machine `Hl`, constants `Xi`/`Zi`; UI copy c276:13429-14755)
-// Queue to join: wait until one player is in a joinable public experience, then launch the join ONCE.
-// CHANGED FROM ROGOLD ON PURPOSE: RoGold repeatedly POSTs gamejoin /v1/play-with-user as a join test. Roxtra never sends a
-// join request at all: the only network call is the presence lookup (presence.roblox.com/v1/presence/users, that one user),
-// and the launch is the normal roblox:// deep link. Pure logic only (no DOM, no network): the page code feeds it events.
+// Presence locates the session. Only a current Friend server row can confirm a seat. No join probes.
 
 /** RoGold gave up after one hour (c276 `Zi` = 3,600,000 ms). */
 export const GIVE_UP_MS = 3_600_000;
@@ -14,10 +11,11 @@ export const MAX_BACKOFF_MS = 300_000;
 export const MAX_ERRORS = 5;               // consecutive failed lookups before the queue stops by itself
 
 export type Presence = { type: number; placeId: number | null; gameId: string | null; location: string };
-export type PresenceRes = { ok: true; presence: Presence | null } | { ok: false; status: number };
+type Capacity = "open" | "full" | "unknown";
+export type PresenceRes = { ok: true; presence: Presence | null; capacity?: Capacity } | { ok: false; status: number };
 
 export type Phase = "idle" | "queued" | "launched" | "gaveup" | "cancelled" | "failed";
-export type Seen = "unknown" | "offline" | "online" | "ingame" | "studio" | "nojoin" | "ratelimited" | "error";
+export type Seen = "unknown" | "offline" | "online" | "full" | "unverified" | "ingame" | "studio" | "nojoin" | "ratelimited" | "error";
 export type QState = {
   phase: Phase; startedAt: number; checks: number; seen: Seen; where: string; errors: number;
   launchedAt: number | null; launchKey: string | null; failStatus: number;
@@ -52,6 +50,14 @@ export function parsePresence(raw: unknown, userId: number): Presence | null {
 /** Joinable = in an experience (type 2) with BOTH a place id and a server (game) id. Roblox hides those from people who may not follow. */
 export const isJoinable = (p: Presence | null): p is Presence & { placeId: number; gameId: string } => !!p && p.type === 2 && p.placeId !== null && p.gameId !== null;
 
+export function capacityOf(rows: unknown, job: string, uid: number): Capacity {
+  const server = Array.isArray(rows) && rows.find((row) => row?.id === job);
+  if (!Array.isArray(server?.players) || !server.players.some((p: { id?: unknown }) => p?.id === uid)) return "unknown";
+  const { playing, maxPlayers } = server;
+  if (!Number.isSafeInteger(playing) || !Number.isSafeInteger(maxPlayers) || playing < 1 || maxPlayers < 1) return "unknown";
+  return playing >= maxPlayers ? "full" : "open";
+}
+
 export const launchUrl = (placeId: number, gameId: string) => `roblox://experiences/start?placeId=${placeId}&gameInstanceId=${encodeURIComponent(gameId)}`;
 
 const seenOf = (p: Presence | null): Seen => (!p ? "unknown" : p.type === 0 ? "offline" : p.type === 3 ? "studio" : p.type === 2 ? "nojoin" : "online");
@@ -59,7 +65,7 @@ const seenOf = (p: Presence | null): Seen => (!p ? "unknown" : p.type === 0 ? "o
 /** The whole state machine. Pure: returns the next state and at most one effect.
  *  - `start` is ignored while queued, otherwise it begins a fresh queue (the only way to launch again).
  *  - presence/tick events are ignored unless phase is "queued", so a late answer after cancel, give-up or launch does nothing.
- *  - the first joinable presence moves to "launched" and returns exactly one launch effect; nothing after that can return another. */
+ *  - the first verified opening moves to "launched" and returns exactly one launch effect; nothing after that can return another. */
 export function reduce(s: QState, e: QEvent): [QState, Effect] {
   if (e.t === "start") {
     if (s.phase === "queued") return [s, null];
@@ -78,6 +84,11 @@ export function reduce(s: QState, e: QEvent): [QState, Effect] {
   }
   const p = res.presence;
   if (isJoinable(p)) {
+    if (res.capacity !== "open") {
+      const full = res.capacity === "full";
+      const errors = full ? 0 : s.errors + 1;
+      return [{ ...s, phase: errors >= MAX_ERRORS ? "failed" : "queued", seen: full ? "full" : "unverified", checks: s.checks + 1, errors }, null];
+    }
     const key = p.gameId;
     return [{ ...s, phase: "launched", checks: s.checks + 1, errors: 0, seen: "ingame", where: p.location, launchedAt: e.now, launchKey: key },
       { kind: "launch", url: launchUrl(p.placeId, p.gameId), placeId: p.placeId, gameId: p.gameId }];
@@ -101,14 +112,16 @@ export function statusLine(s: QState, name: string): string {
     case "gaveup": return "Left the queue after an hour without a joinable server.";
     case "launched": return `Joining ${name}...`;
     case "failed": return s.failStatus === 401 || s.failStatus === 403
-      ? "Roblox refused the status lookup (are you logged in?). The queue stopped."
-      : "Roblox kept failing the status lookup. The queue stopped.";
+      ? "Roblox refused the lookup (are you logged in?). Queue stopped. Try Join on their profile if available."
+      : "Could not verify a seat. Queue stopped. Try Join on their profile if available.";
     case "queued": {
-      if (s.seen === "ratelimited") return `Roblox is rate limiting the lookup. Waiting longer before the next check. You will join ${name} as soon as they are in an experience you can join.`;
-      if (s.seen === "error") return `Status lookup failed, trying again. You will join ${name} as soon as they are in an experience you can join.`;
+      if (s.seen === "full") return "Server full. Waiting for a seat.";
+      if (s.seen === "unverified") return "Cannot verify a seat yet. Retrying. You can also use Join on their profile if available.";
+      if (s.seen === "ratelimited") return `Roblox is rate limiting the lookup. Waiting longer before the next check. Waiting for a seat on ${name}'s server.`;
+      if (s.seen === "error") return `Status lookup failed, trying again. Waiting for a seat on ${name}'s server.`;
       const state = s.checks === 0 ? "Checking..." : s.seen === "offline" ? `${name} is offline.` : s.seen === "online" ? `${name} is online but not in an experience.`
         : s.seen === "studio" ? `${name} is in Roblox Studio.` : s.seen === "nojoin" ? `${name} is in an experience you can't join (private or hidden).` : "Checking...";
-      return `${state} You will join ${name} as soon as they are in an experience you can join.`;
+      return `${state} Waiting for a seat on ${name}'s server.`;
     }
   }
 }

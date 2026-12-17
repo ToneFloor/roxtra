@@ -1,6 +1,9 @@
 // Creator dashboard: pure logic (no DOM, no network), unit-tested in test/unit/creator.test.mjs.
 // Network: shared/creatorApi.ts. UI: content/creatorUi.ts (lazy module), content/creator.ts (tiny /my/account hook).
 
+import { csvCell } from "./transactions";
+export { csvCell };
+
 // ── Deep link (Roblox's /my/account router rewrites unknown hashes, so a query parameter is used, like ?roxtra=settings) ──
 export const CREATOR_QUERY = "roxtra=creator";
 export const CREATOR_URL = "https://www.roblox.com/my/account?" + CREATOR_QUERY;
@@ -218,15 +221,6 @@ export function earnedFromTotals(t: unknown): number {
   return s;
 }
 
-// ── CSV (same cell rules as transactions.ts: formula guard, RFC 4180 quoting) ──
-export function csvCell(v: string | number | boolean | null | undefined): string {
-  if (v == null) return "";
-  if (typeof v === "number") return Number.isFinite(v) ? String(v) : "";
-  if (typeof v === "boolean") return v ? "true" : "false";
-  let s = String(v);
-  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
-  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
 export const GAMES_CSV_HEADER = ["Universe ID", "Place ID", "Name", "Playing", "Visits", "Favourites", "Likes", "Dislikes", "Like ratio", "Created", "Updated", "Creator Hub"];
 export function gamesCsv(games: Game[]): string {
   const body = games.map((g) => {

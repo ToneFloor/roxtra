@@ -1,6 +1,4 @@
-// The ROXTRA block on item pages (/catalog/:id, /bundles/:id): ONE section under Roblox's price chart with a row per job
-// (Details, File, Watch, History), and the market chart below it. Content scripts never insert panels on their own: they ask
-// this module for the stack, the block or a row, and every piece lands in the same order whoever finishes first.
+// Market and optional rows share one surface under the native price chart.
 import { h, injectStyle, waitFor } from "./dom";
 import { itemPanelAnchor, placeOrdered, ORDER_BLOCK } from "./itemanchor";
 
@@ -12,11 +10,11 @@ const CSS = `
 #rx-more{margin:16px 0;padding:12px 16px;border-radius:var(--rx-r3);background:var(--rx-surface-1);color:var(--rx-text);font-size:13px}
 #rx-more h2{margin:0 0 4px;font-size:16px;font-weight:700;color:var(--rx-text-strong)}
 #rx-more .rx-ib-row{display:flex;gap:12px;padding:8px 0;border-top:1px solid var(--rx-line)}
-#rx-more .rx-ib-row:first-of-type{border-top:0}
+#rx-more .rx-pricing:empty+.rx-ib-row{border-top:0}
 #rx-more .rx-ib-label{flex:0 0 76px;font-weight:700;color:var(--rx-text-strong)}
 #rx-more .rx-ib-body{flex:1;min-width:0}
 #rx-more.rx-solo{margin:12px 0}
-@media (max-width:600px){#rx-more .rx-ib-row{flex-direction:column;gap:4px}}
+@media (max-width:600px){#rx-more .rx-ib-row{flex-direction:column;gap:4px}#rx-more .rx-ib-label{flex:auto}}
 `;
 
 export const injectBlockStyle = () => injectStyle("rx-ib-style", CSS);
@@ -49,7 +47,7 @@ function place(stack: HTMLElement): void {
 function keepAlive(stack: HTMLElement): void {
   let n = 0;
   const tick = () => {
-    if (!stack.isConnected) place(stack);
+    if (!stack.isConnected && !document.getElementById(STACK_ID)) place(stack);
     if (++n < 10) setTimeout(tick, n < 4 ? 700 : 2500);
   };
   setTimeout(tick, 500);
@@ -62,30 +60,40 @@ async function moveUnderChart(stack: HTMLElement): Promise<void> {
   const a = itemPanelAnchor();
   if (!a) return;
   const at = a.where === "afterend" ? a.el.nextElementSibling : a.el.previousElementSibling;
+  if (!stack.isConnected && document.getElementById(STACK_ID)) return;
   if (!stack.isConnected || at !== stack) a.el.insertAdjacentElement(a.where, stack); // also puts back a stack that Roblox's redraw dropped
 }
 
-/** One panel (the market chart) in the stack, in its place. */
-export async function addPanel(el: HTMLElement, order: number): Promise<void> {
+export async function itemBlock(): Promise<HTMLElement | null> {
   const stack = await itemStack();
-  if (stack) placeOrdered(stack, el, order);
-}
-
-/** The ROXTRA block (created on first use). `title` only matters for the script that creates it. */
-function block(stack: HTMLElement): HTMLElement {
-  let b = document.getElementById(BLOCK_ID);
+  if (!stack) return null;
+  let b = stack.querySelector<HTMLElement>("#" + BLOCK_ID);
   if (!b) {
-    b = h("section", { id: BLOCK_ID }, h("h2", null, "ROXTRA"));
+    b = h("section", { id: BLOCK_ID }, h("h2", null, "ROXTRA"), h("div", { class: "rx-pricing" }));
     placeOrdered(stack, b, ORDER_BLOCK);
   }
   return b;
 }
 
+// The catalog GET, listing POST and resale history may finish in any order.
+export function syncPrices(area: HTMLElement) {
+  const basis = area.querySelector<HTMLElement>(".rx-basis");
+  const tip = area.querySelector<HTMLElement>(".rx-tip");
+  const owned = area.parentElement?.querySelector<HTMLElement>("[data-owned-price]");
+  if (owned) owned.hidden = owned.dataset.ownedPrice === area.dataset.low;
+  if (basis) basis.hidden = basis.dataset.price === area.dataset.low || basis.dataset.price === owned?.dataset.ownedPrice;
+  if (!tip) return;
+  const here = tip.dataset.price === area.dataset.low;
+  tip.querySelector<HTMLElement>(".rx-source")!.hidden = here || tip.dataset.price === basis?.dataset.price || tip.dataset.price === owned?.dataset.ownedPrice;
+  const same = tip.dataset.rap === area.dataset.rap;
+  tip.querySelector<HTMLElement>(".rx-now")!.hidden = same;
+  if (same && here) area.querySelector(".rx-rap")?.append(tip);
+}
+
 /** A row of the block: label on the left, `body` on the right. Returns the body. Asking again for the same key returns the same body. */
 export async function blockRow(key: string, label: string, order: number): Promise<HTMLElement | null> {
-  const stack = await itemStack();
-  if (!stack) return null;
-  const b = block(stack);
+  const b = await itemBlock();
+  if (!b) return null;
   let row = b.querySelector<HTMLElement>(`:scope > .rx-ib-row[data-rx-row="${key}"]`);
   if (!row) {
     row = h("div", { class: "rx-ib-row", "data-rx-row": key }, h("div", { class: "rx-ib-label" }, label), h("div", { class: "rx-ib-body" }));
@@ -97,5 +105,5 @@ export async function blockRow(key: string, label: string, order: number): Promi
 export function removeRow(key: string): void {
   const b = document.getElementById(BLOCK_ID);
   b?.querySelector(`:scope > .rx-ib-row[data-rx-row="${key}"]`)?.remove();
-  if (b && !b.querySelector(":scope > .rx-ib-row")) b.remove();
+  if (b && !b.querySelector(":scope > .rx-ib-row, .rx-pricing:not(:empty)")) b.remove();
 }

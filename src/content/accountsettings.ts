@@ -17,7 +17,8 @@ const OWN = "div.tab-content.rbx-tab-content";
 const TAB = "roxtra", PANEL = "roxtra-panel", HIDE = "data-rx-hide";
 const CSS = `[${HIDE}]{display:none!important}#${PANEL}[hidden]{display:none!important}#${PANEL}{padding-top:8px}`;
 
-let enabled = false, active = false, savedHref = "", loading = false;
+let enabled = false, active = false, savedHref = "";
+let mounted: { destroy(): void } | undefined;
 let panel: HTMLElement | null = null;
 let listObs: MutationObserver | null = null, parentObs: MutationObserver | null = null, watched: Element | null = null;
 let waiting = false, settleT = 0;
@@ -81,7 +82,7 @@ function render() {
     for (const o of robloxTabs(list)) if (hasActive(o)) { savedHref = o.getAttribute("href") ?? savedHref; setActive(o, false); }
     setActive(a, true);
     if (c && !c.hasAttribute(HIDE)) c.setAttribute(HIDE, "1");
-    if (panel) { panel.hidden = false; if (!panel.firstChild && !loading) void mountPanel(); }
+    if (panel) { panel.hidden = false; if (!panel.firstChild) void mountPanel(); }
   } else {
     setActive(a, false);
     c?.removeAttribute(HIDE);
@@ -138,18 +139,20 @@ function onClick(e: Event) {
 
 async function mountPanel() {
   if (!panel) return;
-  loading = true;
   const p = panel;
   p.replaceChildren(h("p", { class: "text-body-medium", role: "status" }, "Loading ROXTRA settings…"));
   try {
-    const mod = (await import(/* @vite-ignore */ chrome.runtime.getURL("content/settings-ui.js"))) as { mountSettingsUi(c: HTMLElement, o: { embedded: boolean }): Promise<unknown> };
+    const mod = (await import(/* @vite-ignore */ chrome.runtime.getURL("content/settings-ui.js"))) as { mountSettingsUi(c: HTMLElement, o: { embedded: boolean }): Promise<{ destroy(): void }> };
+    if (p !== panel) return;
     const box = h("div");
     p.replaceChildren(box);
-    await mod.mountSettingsUi(box, { embedded: true });
+    const ui = await mod.mountSettingsUi(box, { embedded: true });
+    if (p === panel) mounted = ui;
+    else ui.destroy();
   } catch {
     p.replaceChildren(h("p", { class: "text-body-medium" }, "Could not load the ROXTRA settings. "),
-      h("button", { type: "button", class: "btn-control-md", onclick: () => { p.replaceChildren(); loading = false; render(); } }, "Try again"));
-  } finally { loading = false; }
+      h("button", { type: "button", class: "btn-control-md", onclick: () => { p.replaceChildren(); render(); } }, "Try again"));
+  }
 }
 
 function disable() {
@@ -157,6 +160,7 @@ function disable() {
   listObs?.disconnect(); parentObs?.disconnect(); listObs = parentObs = watched = null;
   getList()?.querySelector(`:scope > #${TAB}`)?.remove();
   robloxContent()?.removeAttribute(HIDE);
+  mounted?.destroy(); mounted = undefined;
   panel?.remove(); panel = null;
 }
 

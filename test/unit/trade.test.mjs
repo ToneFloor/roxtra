@@ -78,7 +78,8 @@ const near = (x, y, msg) => assert.ok(Math.abs(x - y) < 1e-9, `${msg ?? ""} expe
   const t = { id: 1, offers: [{ user: them, userAssets: [], robux: 0 }, { user: me, userAssets: [], robux: 0 }] };
   assert.equal(m.sidesOf(t, 10).mine.user.id, 10);
   assert.equal(m.sidesOf(t, 10).theirs.user.id, 20);
-  assert.equal(m.sidesOf(t, null).mine.user.id, 20);   // unknown viewer: first offer is "mine", same as summarize()
+  assert.equal(m.sidesOf(t, null), null);
+  assert.equal(m.summarize(t, 88), null, "never assume which side belongs to an unrelated viewer");
   assert.equal(m.sidesOf({ id: 2, offers: [] }, 10), null);
 }
 
@@ -288,3 +289,7 @@ const series = (f) => Array.from({ length: 60 }, (_, i) => { const d = 59 - i; r
   assert.equal(dates.capDates({ 1: { completed: "a" } }, 10)[1].completed, "a");
 }
 console.log("trade.test (search, risk, dates, recent items) ok");
+
+const partial = m.summarize(trade({ userAssets: [a(200)] }, { userAssets: [a(null)] }), 10);
+assert.equal(partial.verdict, "unknown");
+assert.equal(m.tally([partial]).total, 0, "an unpriced item is not a total loss");

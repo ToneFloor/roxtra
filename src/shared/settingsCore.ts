@@ -102,11 +102,10 @@ export function resetSettings(): Promise<void> {
   return locked(async () => { await chrome.storage.local.remove(KEY); S.read = null; }).then(() => pingWorker([KEY]));
 }
 
-export function watchSettings(cb: (s: Settings) => void): void {
-  if (!listen()) chrome.storage.onChanged.addListener((changes, area) => { // no shared listener possible: keep the old direct one (and its error)
-    if (area === "local" && changes[KEY]) cb({ ...DEFAULTS, ...(changes[KEY].newValue as Settings) });
-  });
-  else S.subs.add(cb);
+export function watchSettings(cb: (s: Settings) => void): () => void {
+  if (!listen()) throw new Error("Storage events unavailable");
+  S.subs.add(cb);
+  return () => S.subs.delete(cb);
 }
 
 /** Any other `storage.local` change (not only the settings): runs on the tab's one shared listener instead of adding another. */

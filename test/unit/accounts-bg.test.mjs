@@ -22,7 +22,7 @@ globalThis.chrome = {
   webNavigation: { onCommitted: { addListener(f) { onCommit = f; }, removeListener(f) { if (onCommit === f) onCommit = undefined; } } },
 };
 let auth = () => ({ id: 5, name: "me", displayName: "Me" }); // who Roblox says is signed in: a user, or a whole Response
-globalThis.fetch = async (url) => { const who = String(url).includes("authenticated") && auth(); return who instanceof Response ? who : new Response(JSON.stringify(who || { data: [{ imageUrl: "https://tr.rbxcdn.com/a/150/150/AvatarHeadshot/Png" }] }), { status: 200 }); };
+globalThis.fetch = async (url) => { const who = String(url).includes("authenticated") && await auth(); return who instanceof Response ? who : new Response(JSON.stringify(who || { data: [{ imageUrl: "https://tr.rbxcdn.com/a/150/150/AvatarHeadshot/Png" }] }), { status: 200 }); };
 
 const out = await esbuild.build({ entryPoints: ["src/background/accounts.ts"], bundle: true, format: "esm", write: false });
 const startWorker = (n) => import("data:text/javascript;base64," + Buffer.from(out.outputFiles[0].text + "\n//" + n).toString("base64"));
@@ -84,6 +84,7 @@ const before = JSON.stringify([local.d, session.d, live]);
 for (const [why, sender] of [
   ["content script / page on roblox.com", { url: "https://www.roblox.com/home", frameId: 0, tab: RBX }],
   ["content script in a roblox.com iframe", { url: "https://www.roblox.com/options/switcher.html", frameId: 7, tab: RBX }],
+  ["different extension host", { ...PAGE, url: "chrome-extension://other/options/accounts.html" }],
   ["look-alike origin", { url: "https://x/options/switcher.html", frameId: 7, tab: RBX }],
   ["no url", { url: undefined, frameId: 0 }],
   ["another extension page", { url: "chrome-extension://x/options/options.html", frameId: 0 }],
@@ -122,6 +123,45 @@ const byJar = () => Object.entries(PEOPLE).find(([t]) => live?.value === val(t))
 local.d["rx.accounts"] = structuredClone(lockedStore); await say(CS, true); auth = byJar;
 live = as("B0b2"); r = await send("saveCurrent"); assert.equal(r.ok, true, r.error);
 const bob = r.account.id;
+{
+  const before = JSON.stringify(local.d["rx.accounts"]);
+  const first = await send("preview", { cookie: val("Fr4k") });
+  const second = await send("preview", { cookie: val("B0b2") });
+  const stale = await send("confirmAdd", { ticket: first.ticket });
+  const untouched = JSON.stringify(local.d["rx.accounts"]) === before;
+  await send("cancelPending", { ticket: first.ticket });
+  const current = await send("confirmAdd", { ticket: second.ticket });
+  const pending = await send("preview", { cookie: val("Fr4k") });
+  const protectedPreview = !JSON.stringify(session.d).includes(val("Fr4k"));
+  await send("lockNow");
+  const cleared = !session.d["rx.accounts.pending"];
+  await send("unlock", { pass: "correct horse battery" });
+  const locked = await send("confirmAdd", { ticket: pending.ticket });
+  local.d["rx.accounts"] = JSON.parse(before);
+  const existing = JSON.stringify(local.d["rx.accounts"]);
+  const duplicate = await send("importAll", { text: JSON.stringify({ format: "roxtra-accounts", accounts: [{ userId: 20, name: "bob", cookie: val("Fr4k") }] }) });
+  const preserved = existing === JSON.stringify(local.d["rx.accounts"]);
+  local.d["rx.accounts"] = JSON.parse(existing);
+  live = as("A1b2");
+  const wrongSave = await send("saveCurrent", { from: 30 });
+  auth = () => { live = as("Fr4k"); auth = byJar; return PEOPLE.A1b2; };
+  await ask(FRAME, "addAnother");
+  const savedOther = local.d["rx.accounts"].accounts.some(a => a.userId === 30);
+  auth = byJar; live = as("A1b2");
+  local.d["rx.accounts"] = JSON.parse(existing);
+  await send("remove", { id: local.d["rx.accounts"].accounts.find(a => a.userId === 5).id });
+  const imported = await send("importAll", { text: JSON.stringify({ format: "roxtra-accounts", accounts: [{ userId: 5, name: "me", cookie: val("Fr4k") }] }) });
+  assert.equal(imported.added, 1);
+  const unsafe = await send("switch", { id: bob });
+  local.d["rx.accounts"] = JSON.parse(existing);
+  assert.deepEqual({
+    stale: stale.code, untouched, current: current.account?.userId, protectedPreview, cleared, locked: locked.code,
+    duplicates: duplicate.duplicates, preserved, wrongSave: wrongSave.code, savedOther, unsafe: unsafe.code,
+  }, {
+    stale: "expired", untouched: true, current: 20, protectedPreview: true, cleared: true, locked: "expired",
+    duplicates: 1, preserved: true, wrongSave: "changed", savedOther: false, unsafe: "unsaved",
+  }, "Only the exact preview can be saved or cancelled. Lock invalidates it. Imports preserve existing sessions.");
+}
 for (const [where, sender] of [["window", FRAME], ["Accounts page", PAGE]]) {
   const tryBob = async (extra) => { sets = 0; return ask(sender, "switch", { id: bob, ...extra }); };
   const refused = async (why, code, extra) => {
@@ -143,11 +183,323 @@ for (const [where, sender] of [["window", FRAME], ["Accounts page", PAGE]]) {
   live = as("A1b2"); let n = 0; auth = () => { if (n++) return byJar(); const was = byJar(); live = as("Fr4k"); return was; }; // Frank signs in during the check
   r = await tryBob(); assert.equal(r.code, "changed", where); assert.equal(sets, 0); assert.equal(live.value, val("Fr4k"));
   auth = byJar;
-  r = await tryBob({ force: true }); assert.equal(r.ok, true, r.error); assert.equal(live.value, val("B0b2"), `${where}: "Switch without saving" works`);
+  await refused("confirmation referred to a different unsaved account", "unsaved", { force: true, from: 99 });
+  auth = () => live.value === val("B0b2") ? (live = as("Fr4k"), PEOPLE.B0b2) : byJar();
+  live = as("A1b2"); r = await tryBob();
+  assert.equal(r.code, "changed", "validation cannot commit after the candidate session changes");
+  assert.equal(live.value, val("Fr4k"), "another sign-in during validation wins"); auth = byJar;
+  const conflict = await send("state");
+  assert.equal((await send("resolveRecovery", { ticket: conflict.recovery.ticket, action: "discard" })).ok, true);
+  assert.equal(live.value, val("Fr4k"));
+  r = await tryBob({ force: true, from: 30 }); assert.equal(r.ok, true, r.error); assert.equal(live.value, val("B0b2"), `${where}: "Switch without saving" works`);
   live = as("A1b2"); r = await tryBob(); assert.equal(r.ok, true, r.error); assert.equal(live.value, val("B0b2"), `${where}: leaving a saved account needs no question`);
   live = null; r = await tryBob(); assert.equal(r.ok, true, r.error); assert.equal(live.value, val("B0b2"), `${where}: signed out, nothing to lose`);
   live = as("DEAD"); r = await tryBob(); assert.equal(r.ok, true, r.error); assert.equal(live.value, val("B0b2"), `${where}: an expired session is nothing to lose`);
 }
+
+// An expired login was replaced elsewhere while "Add an account" was checking it.
+live = as("DEAD"); auth = () => { live = as("Fr4k"); return new Response("{}", { status: 401 }); };
+r = await ask(FRAME, "addAnother");
+assert.equal(r.code, "changed", "never remove the newer login");
+assert.equal(live?.value, val("Fr4k")); auth = byJar;
+
+// A real switch uses the same temporary validation. The previous login must survive every failed probe.
+for (const [code, answer] of [
+  ["expired", () => new Response("{}", { status: 401 })], ["mismatch", () => PEOPLE.Fr4k],
+  ["error", () => { throw Error("offline"); }], ["net", () => new Response("{}", { status: 503 })],
+]) {
+  live = as("A1b2"); auth = () => live.value === val("B0b2") ? answer() : byJar();
+  assert.equal((await send("switch", { id: bob })).code, code);
+  assert.equal(live.value, val("A1b2")); assert.equal(local.d["rx.accounts.restore"], undefined);
+}
+live = as("A1b2"); auth = byJar;
+const [probe, change] = await Promise.all([send("preview", { cookie: val("Fr4k") }), send("switch", { id: bob })]);
+assert.equal(probe.info.userId, 30); assert.equal(change.userId, 20); assert.equal(live.value, val("B0b2"));
+await send("cancelPending", { ticket: probe.ticket });
+assert.equal((await send("confirmAdd", { ticket: probe.ticket })).code, "expired");
+live = as("A1b2");
+const saveBefore = structuredClone(local.d["rx.accounts"]);
+auth = () => { live = as("Fr4k"); return PEOPLE.Fr4k; };
+assert.equal((await send("saveCurrent")).code, "changed", "login changed during save");
+assert.deepEqual(local.d["rx.accounts"], saveBefore);
+auth = byJar;
+
+// A switch with a failed rollback must block identity reads and survive worker restart.
+live = as("A1b2"); auth = () => live.value === val("B0b2") ? PEOPLE.Fr4k : byJar();
+const realWrite = chrome.cookies.set;
+chrome.cookies.set = async (c) => c.value === val("A1b2") ? null : realWrite(c);
+assert.equal((await send("switch", { id: bob })).code, "restore");
+assert.ok(local.d["rx.accounts.restore"].enc && !JSON.stringify(local.d["rx.accounts.restore"]).includes(val("A1b2")));
+assert.equal(await globalThis.__rxRbx.loginMark(), null);
+assert.equal((await send("saveCurrent")).code, "restore", "do not save an unrestored session");
+chrome.cookies.set = realWrite; auth = byJar;
+await startWorker("restore");
+r = await send("state");
+assert.ok(r.recovery?.canRestore && live.value === val("B0b2"), "a failed retry stays manual through restart");
+assert.ok((await send("resolveRecovery", { ticket: r.recovery.ticket, action: "restore" })).ok);
+assert.equal(live.value, val("A1b2")); assert.equal(local.d["rx.accounts.restore"], undefined);
+
+
+// Restart between temporary write and cleanup. The snapshot contains the old login and only a digest of the candidate.
+let interrupted;
+live = as("A1b2");
+auth = () => { interrupted = structuredClone(local.d["rx.accounts.restore"]); return byJar(); };
+r = await send("preview", { cookie: val("B0b2") });
+assert.equal(r.ok, true);
+assert.ok(interrupted.enc && ![val("A1b2"), val("B0b2")].some(v => JSON.stringify(interrupted).includes(v)));
+auth = byJar; await send("cancelPending", { ticket: r.ticket });
+const restartWith = async (marker, tag, label) => {
+  local.d["rx.accounts.restore"] = structuredClone(marker);
+  live = tag ? as(tag) : null; sets = 0;
+  await startWorker(label);
+  return send("state");
+};
+// Losing the login between the last two reads must permanently disarm rollback.
+const originalGet = chrome.cookies.get;
+for (const source of ["preview", "restart", "signed-out preview"]) {
+  let reads = 0;
+  const signOutOn = (n) => {
+    chrome.cookies.get = async () => {
+      if (++reads === n) live = null;
+      return originalGet();
+    };
+  };
+  if (source === "restart") {
+    local.d["rx.accounts.restore"] = structuredClone(interrupted);
+    live = as("B0b2");
+    signOutOn(2);
+    await startWorker("late-at-restart");
+    await send("lockNow"); // wait for startup without retrying recovery
+    session.d["rx.accounts.key"] = key;
+  } else {
+    live = source === "preview" ? as("A1b2") : null;
+    auth = () => { signOutOn(3); return PEOPLE.B0b2; };
+    assert.equal((await send("preview", { cookie: val("B0b2") })).code, "changed");
+  }
+  chrome.cookies.get = originalGet;
+  auth = byJar;
+  assert.equal(live, null);
+  live = as("B0b2"); sets = 0;
+  await startWorker("late-conflict-" + source);
+  r = await send("state");
+  assert.ok(!sets && live?.value === val("B0b2"), source + ": a subsequent login matching the candidate must survive");
+  if (source === "signed-out preview") assert.equal(r.recovery, undefined);
+  else {
+    assert.ok(r.recovery?.canRestore);
+    assert.ok((await send("resolveRecovery", { ticket: r.recovery.ticket, action: "discard" })).ok);
+  }
+}
+
+// Persistent refusal must offer a way out without retrying on every state read.
+let refusals = 0;
+chrome.cookies.set = async () => { refusals++; return null; };
+r = await restartWith(interrupted, "B0b2", "persistent-refusal");
+assert.ok(r.recovery?.canRestore, "a refused restore needs a recovery choice");
+r = await send("state");
+assert.equal(refusals, 1);
+assert.equal(await globalThis.__rxRbx.loginMark(), null);
+assert.ok((await send("resolveRecovery", { ticket: r.recovery.ticket, action: "discard" })).ok);
+assert.ok(live.value === val("B0b2") && !local.d["rx.accounts.restore"]);
+assert.ok(await globalThis.__rxRbx.loginMark());
+chrome.cookies.set = realWrite;
+
+// An empty original is not a login to invent. A permanent removal failure still needs an exit.
+const removeBefore = chrome.cookies.remove;
+live = null;
+chrome.cookies.remove = async () => null;
+assert.equal((await send("preview", { cookie: val("B0b2") })).code, "restore");
+r = await send("state");
+assert.equal(r.recovery?.canRestore, false, "refused removal must allow explicit discard");
+// Vivaldi reads the same marker back with sorted keys.
+local.d["rx.accounts.restore"] = Object.fromEntries(Object.entries(local.d["rx.accounts.restore"]).sort());
+assert.ok((await send("resolveRecovery", { ticket: r.recovery.ticket, action: "discard" })).ok, "key order cannot invalidate consent");
+assert.ok(live?.value === val("B0b2") && !local.d["rx.accounts.restore"]);
+chrome.cookies.remove = async () => { live = as("Fr4k"); };
+live = null;
+assert.equal((await send("preview", { cookie: val("B0b2") })).ok, false);
+chrome.cookies.remove = removeBefore;
+live = as("B0b2");
+await startWorker("changed-during-remove");
+await send("state");
+assert.ok(live?.value === val("B0b2"), "a conflicting login observed after removal disables retries");
+
+// If the API reports a different login, a matching candidate on the next read is ambiguous.
+chrome.cookies.set = async (c) => {
+  await realWrite(c);
+  return c.value === val("B0b2") ? as("Fr4k") : live;
+};
+live = as("A1b2");
+assert.equal((await send("preview", { cookie: val("B0b2") })).ok, false);
+chrome.cookies.set = realWrite;
+r = await send("state");
+assert.ok(live?.value === val("B0b2") && r.recovery?.canRestore, "an unexpected cookie result also disables rollback");
+assert.ok((await send("resolveRecovery", { ticket: r.recovery.ticket, action: "discard" })).ok);
+
+const beforeLock = session.d["rx.accounts.key"];
+{
+  const vault = structuredClone(local.d["rx.accounts"]);
+  const old = "correct horse battery", pass = old + "2";
+  const first = await send("preview", { cookie: val("B0b2") });
+  assert.equal((await send("changeLock", { old: "wrong", pass })).code, "wrong");
+  assert.ok((await send("confirmAdd", { ticket: first.ticket })).ok, "wrong pass must leave the preview usable");
+  const other = await send("preview", { cookie: val("B0b2") });
+  const oldPreview = structuredClone(session.d["rx.accounts.pending"]);
+  assert.ok((await send("changeLock", { old, pass })).ok);
+  const retired = !session.d["rx.accounts.pending"];
+  const stale = await send("confirmAdd", { ticket: other.ticket });
+  assert.deepEqual([retired, stale.code], [true, "expired"], "a rotated key must retire the previous preview");
+  session.d["rx.accounts.pending"] = oldPreview; // worker interrupted after changing the vault
+  assert.equal((await send("confirmAdd", { ticket: other.ticket })).code, "expired");
+  local.d["rx.accounts"] = vault;
+  session.d["rx.accounts.key"] = beforeLock;
+}
+delete session.d["rx.accounts.key"];
+r = await restartWith(interrupted, "B0b2", "cold-locked");
+assert.ok(!r.unlocked && !r.recovery && sets === 0, "restart waits for unlock");
+{
+  const store = "rx.accounts", marker = "rx.accounts.restore", key = "rx.accounts.key", pending = "rx.accounts.pending";
+  const vault = structuredClone(local.d[store]);
+  const reset = ticket => send("resetRecovery", { ticket });
+  const issue = async () => (await send("state")).resetTicket;
+  const original = chrome.cookies;
+  let calls = 0;
+  chrome.cookies = Object.fromEntries(["get", "set", "remove"].map(k => [k, async () => { calls++; throw Error("unexpected login access"); }]));
+  const ticket = r.resetTicket;
+  assert.equal(typeof ticket, "string", "locked recovery needs an explicit manager-only reset");
+  await say(CS, true);
+  const framed = await ask(FRAME, "state");
+  assert.ok(framed.pendingRecovery && !framed.resetTicket);
+  await say(CS, false);
+  assert.equal((await send("wipe")).code, "restore");
+  assert.equal((await reset()).ok, false);
+  assert.equal((await ask(FRAME, "resetRecovery", { ticket })).code, "sender");
+  assert.equal((await ask({ ...PAGE, frameId: 1 }, "resetRecovery", { ticket })).code, "sender");
+  await issue();
+  assert.equal((await reset(ticket)).ok, false, "replaced prompt");
+  const changedMarker = await issue();
+  local.d[marker].manual = true;
+  assert.equal((await reset(changedMarker)).ok, false);
+  local.d[marker] = structuredClone(interrupted);
+  const changedVault = await issue();
+  local.d[store].accounts.pop();
+  assert.equal((await reset(changedVault)).ok, false);
+  local.d[store] = structuredClone(vault);
+  const unlocked = await issue();
+  assert.ok((await send("unlock", { pass: "correct horse battery" })).ok);
+  assert.equal((await reset(unlocked)).ok, false, "unlocked since prompt");
+  await send("lockNow");
+  session.d[key] = "stale"; session.d[pending] = {};
+  for (const area of [session, local]) {
+    const active = await issue(), remove = area.remove;
+    area.remove = async () => { throw Error("storage unavailable"); };
+    assert.equal((await reset(active)).ok, false);
+    area.remove = remove;
+    assert.ok(local.d[marker] && local.d[store]?.lock, "failed reset preserves recoverable pair");
+    assert.equal(await globalThis.__rxRbx.loginMark(), null);
+  }
+  session.d[key] = "stale"; session.d[pending] = {};
+  const current = await issue();
+  const [done, replay] = await Promise.all([reset(current), reset(current)]);
+  assert.ok(done.ok && !replay.ok);
+  assert.ok(!local.d[store] && !local.d[marker] && !session.d[key] && !session.d[pending]);
+  assert.equal(calls, 0, "no login reads or writes even on failed or stale reset");
+  chrome.cookies = original;
+  assert.ok(await globalThis.__rxRbx.loginMark(), "identity resumes only after success");
+  local.d[store] = vault;
+  assert.equal((await reset(current)).ok, false, "old reset cannot erase a new vault");
+  assert.ok(local.d[store]?.lock);
+  await restartWith(interrupted, "B0b2", "cold-locked-again");
+}
+session.d["rx.accounts.key"] = beforeLock;
+await send("state");
+assert.ok(live?.value === val("A1b2"), "unlocked rollback after session key loss");
+r = await restartWith(interrupted, "B0b2", "our-write");
+assert.equal(live?.value, val("A1b2")); assert.equal(sets, 1);
+assert.equal(local.d["rx.accounts.restore"], undefined);
+r = await restartWith(interrupted, "A1b2", "already-back");
+assert.equal(sets, 0, "already restored: no rewrite or expiry extension");
+for (const [label, marker, tag] of [
+  ["new login", interrupted, "Fr4k"], ["sign-out", interrupted, null],
+  ["legacy", { had: true, value: val("A1b2") }, "Fr4k"],
+]) {
+  r = await restartWith(marker, tag, label);
+  assert.equal(sets, 0, label + ": never overwrite another sign-in or sign-out");
+  assert.equal(live?.value, tag ? val(tag) : undefined);
+  assert.ok(r.recovery?.canRestore, "offer the prior login only through the Accounts page");
+  assert.equal(JSON.stringify(r).includes("A1b2A1b2"), false);
+  assert.equal(await globalThis.__rxRbx.loginMark(), null);
+  if (label === "legacy") assert.ok(local.d["rx.accounts.restore"].enc && !local.d["rx.accounts.restore"].value);
+  for (const op of ["wipe", "changeLock", "saveCurrent", "exportAll"]) assert.equal((await send(op)).code, "restore");
+  const ticket = r.recovery.ticket;
+  assert.equal((await ask(FRAME, "resolveRecovery", { ticket, action: "restore" })).code, "sender");
+  assert.equal((await ask(FRAME, "state")).recovery, undefined);
+  assert.equal((await send("resolveRecovery", { ticket, action: "other" })).ok, false);
+  assert.equal((await send("resolveRecovery", { ticket, action: "restore" })).ok, true);
+  assert.equal(live.value, val("A1b2")); assert.equal(local.d["rx.accounts.restore"], undefined);
+}
+r = await restartWith(interrupted, "Fr4k", "different-backup");
+local.d["rx.accounts.restore"] = { had: true, value: val("B0b2") };
+assert.equal((await send("resolveRecovery", { ticket: r.recovery.ticket, action: "discard" })).code, "changed");
+assert.ok(local.d["rx.accounts.restore"] && live.value === val("Fr4k"));
+r = await restartWith(interrupted, "Fr4k", "stale-confirmation");
+const oldTicket = r.recovery.ticket;
+live = null;
+for (const action of ["restore", "discard"]) {
+  assert.equal((await send("resolveRecovery", { ticket: oldTicket, action })).code, "changed");
+  assert.equal(live, null); assert.ok(local.d["rx.accounts.restore"]);
+}
+r = await send("state"); const ticket = r.recovery.ticket;
+const unlockedKey = session.d["rx.accounts.key"]; await send("lockNow");
+assert.equal((await send("resolveRecovery", { ticket, action: "restore" })).code, "locked");
+assert.equal((await send("state")).recovery, undefined);
+session.d["rx.accounts.key"] = unlockedKey;
+const writeCookie = chrome.cookies.set;
+for (const write of [async () => null, async (c) => ({ ...c })]) {
+  chrome.cookies.set = write;
+  r = await send("state");
+  assert.equal((await send("resolveRecovery", { ticket: r.recovery.ticket, action: "restore" })).ok, false);
+  assert.equal(live, null); assert.ok(local.d["rx.accounts.restore"]);
+}
+chrome.cookies.set = writeCookie;
+r = await send("state");
+assert.ok((await send("resolveRecovery", { ticket: r.recovery.ticket, action: "discard" })).ok);
+assert.equal(live, null); assert.equal(local.d["rx.accounts.restore"], undefined);
+r = await restartWith({ had: false, value: "" }, "Fr4k", "legacy no original");
+assert.equal(live.value, val("Fr4k")); assert.equal(r.recovery, undefined);
+
+// Rejected or no-op cookie writes cannot validate the unchanged original as a candidate.
+for (const write of [async () => null, async (c) => ({ ...c })]) {
+  live = as("A1b2"); chrome.cookies.set = write;
+  let calls = 0; auth = () => { calls++; return byJar(); };
+  assert.equal((await send("preview", { cookie: val("B0b2") })).ok, false);
+  assert.equal(calls, 0); assert.equal(live.value, val("A1b2")); assert.equal(local.d["rx.accounts.restore"], undefined);
+}
+chrome.cookies.set = writeCookie; auth = byJar;
+for (const [label, tag, status] of [["removed on rejection", null, 401], ["rotated", "R0ta", 200], ["changed despite network error", "Fr4k", 503]]) {
+  live = as("A1b2"); auth = () => { live = tag ? as(tag) : null; return new Response(JSON.stringify(PEOPLE.B0b2), { status }); };
+  const [failed, queued] = await Promise.all([send("preview", { cookie: val("B0b2") }), send("preview", { cookie: val("Fr4k") })]);
+  assert.equal(failed.ok, false, label); assert.equal(queued.ok, false, label);
+  assert.equal(live?.value, tag ? val(tag) : undefined);
+  auth = byJar; r = await send("state");
+  assert.equal((await send("resolveRecovery", { ticket: r.recovery.ticket, action: "restore" })).ok, true);
+  assert.equal(live.value, val("A1b2"));
+}
+
+// A conflict observed by the first check stays ambiguous even if the candidate reappears before cleanup.
+const readCookie = chrome.cookies.get;
+live = as("A1b2");
+auth = () => {
+  chrome.cookies.get = async () => { chrome.cookies.get = readCookie; return null; };
+  return PEOPLE.B0b2;
+};
+r = await send("preview", { cookie: val("B0b2") });
+assert.equal(r.code, "changed");
+assert.ok(live?.value === val("B0b2"), "a sign-out was observed, so don't undo a subsequent login");
+auth = byJar;
+await startWorker("observed-conflict");
+r = await send("state");
+assert.ok(r.recovery?.canRestore);
+assert.ok((await send("resolveRecovery", { ticket: r.recovery.ticket, action: "discard" })).ok);
 
 // 3f. The window is answered only in a tab where our launcher opened it. Fails if a page script that frames switcher.html gets an answer.
 const FRAME4 = { ...FRAME, tab: { ...RBX, id: 4 } };
@@ -186,4 +538,96 @@ assert.equal("rx.us.last" in local.d, false, "and the last-account hint is dropp
 live = null; assert.equal(await loginMark(), "", "signed out: no cookie");
 let asked = 0; await userId(async () => { asked++; return new Response("{}", { status: 401 }); }, Date.now()).catch(() => undefined);
 assert.equal(asked, 1, "signed out: the cached id is not used");
+await assert.rejects(userId(who(42), Date.now()), { status: 0 }, "a successful API reply alone cannot establish a login");
+assert.equal(session.d["rx.pt.uid"], undefined, "no identity cached without a login cookie");
+// 5. A check swaps the live session for one request. Fails if playtime/notifications look up the id during that moment: they
+// would cache and poll the pasted account as if it were the signed-in one (userId() must not answer while a swap is in place).
+await send("setLock", { pass: "correct horse battery" });
+live = as("A1b2"); delete session.d["rx.pt.uid"]; delete local.d["rx.us.mark"];
+const jarWho = async () => { const w = byJar(); return w instanceof Response ? w : new Response(JSON.stringify(w), { status: 200 }); };
+let during = "not asked";
+auth = async () => { during = await userId(jarWho, Date.now()).then((id) => id, (e) => e); return byJar(); };
+r = await send("preview", { cookie: val("B0b2") }); auth = byJar;
+assert.equal(r.ok, true, r.error); assert.equal(r.info.userId, 20);
+assert.ok(during instanceof Error, `the id lookup during the swap must not answer, got ${during}`);
+assert.notEqual(session.d["rx.pt.uid"]?.id, 20, "the pasted account's id is never cached");
+assert.equal(await userId(jarWho, Date.now()), 5, "after the check: the signed-in account again");
+
+// A whole preview can finish inside WHO. The same cookie at both ends is insufficient.
+delete session.d["rx.pt.uid"];
+await assert.rejects(userId(async () => {
+  const checked = await send("preview", { cookie: val("B0b2") });
+  assert.equal(checked.info.userId, 20);
+  await send("cancelPending", { ticket: checked.ticket });
+  return who(20)("authenticated");
+}, Date.now()), { status: 0 }, "swap began and ended during WHO");
+assert.equal(session.d["rx.pt.uid"], undefined);
+await assert.rejects(userId(async () => {
+  live = as("Fr4k"); return who(5)("authenticated");
+}, Date.now()), { status: 0 }, "site changed session during WHO");
+assert.equal(session.d["rx.pt.uid"], undefined);
+live = as("A1b2"); session.d["rx.pt.uid"] = { id: 99, t: Date.now() };
+assert.equal(await userId(jarWho, Date.now()), 5, "legacy unmarked cache entry is untrusted");
+const read = chrome.cookies.get;
+chrome.cookies.get = async () => { throw Error("unavailable"); };
+await assert.rejects(userId(jarWho, Date.now()), { status: 0 }, "unreadable login cannot reuse the cache");
+chrome.cookies.get = read;
+const getLocal = local.get; let reads = 0;
+local.get = async (k) => { reads++; return getLocal(k); };
+assert.equal(await userId(jarWho, Date.now()), 5);
+local.get = getLocal;
+assert.equal(reads, 0, "no storage.local lookups on a cache hit");
+
+// 6. A check that could not put the session back keeps its restore marker. Fails if the next check overwrites it with the
+// swapped session: the original login would then be lost for good (the next put-back restores the wrong one).
+const realSet = chrome.cookies.set; let nSet = 0;
+chrome.cookies.set = async (c) => (++nSet === 2 ? null : realSet(c)); // the put-back (2nd set) is refused once
+r = await send("preview", { cookie: val("B0b2") });
+assert.equal(r.code, "restore", r.error); assert.equal(live.value, val("B0b2")); assert.ok(local.d["rx.accounts.restore"]?.enc);
+r = await send("preview", { cookie: val("Fr4k") });
+chrome.cookies.set = realSet;
+assert.equal(r.ok, true, r.error); assert.equal(live.value, val("A1b2"), "the original session is back, not the one swapped in before");
+assert.equal("rx.accounts.restore" in local.d, false);
+await send("cancelPending", { ticket: r.ticket });
+
+// A no-op removal must not strand a candidate as a signed-in account.
+live = null;
+const removeCookie = chrome.cookies.remove;
+chrome.cookies.remove = async () => null;
+r = await send("preview", { cookie: val("B0b2") });
+assert.equal(r.code, "restore", "candidate still present after removal");
+assert.equal(local.d["rx.accounts.restore"].had, false);
+assert.equal(await loginMark(), null);
+chrome.cookies.remove = removeCookie;
+await send("state");
+assert.equal(live, null); assert.equal(await loginMark(), "");
+
+// A malformed crash marker is not evidence the user was signed out.
+r = await restartWith({ had: true, value: " " }, "A1b2", "invalid-legacy");
+assert.equal(r.recovery.canRestore, false, "malformed legacy data must not be offered as a login");
+live = as("A1b2"); local.d["rx.accounts.restore"] = { had: true };
+await startWorker("invalid-marker");
+r = await send("state");
+assert.equal(r.recovery.canRestore, false, "no invented login for an unusable marker");
+assert.equal((await send("resolveRecovery", { ticket: r.recovery.ticket, action: "restore" })).ok, false);
+r = await send("state");
+assert.ok((await send("resolveRecovery", { ticket: r.recovery.ticket, action: "discard" })).ok);
+assert.equal(live.value, val("A1b2"));
+assert.equal((await send("lockNow")).ok, true);
+assert.equal(session.d["rx.accounts.key"], undefined);
+
+// No passphrase existed in the oldest profiles. Keep that one backup usable until explicitly resolved.
+delete local.d["rx.accounts"];
+r = await restartWith({ had: true, value: val("A1b2") }, null, "legacy-no-vault");
+assert.ok(r.recovery?.canRestore && live === null);
+assert.ok((await send("resolveRecovery", { ticket: r.recovery.ticket, action: "restore" })).ok);
+assert.ok(live.value === val("A1b2") && !local.d["rx.accounts.restore"]);
+
+// 7. Only switcher code may access the cookie API.
+const srcFiles = fs.readdirSync("src", { recursive: true }).filter((f) => /\.ts$/.test(f)).map((f) => "src/" + f.replace(/\\/g, "/"));
+const code = (f) => fs.readFileSync(f, "utf8").replace(/^\s*\/\/.*$/gm, "");
+const usesCookies = srcFiles.filter((f) => /\bcookies\??\.\w/.test(code(f)));
+assert.deepEqual(usesCookies, ["src/background/accountSession.ts"], "cookies API outside the switcher");
+assert.deepEqual(srcFiles.filter((f) => /\b(getLive|setLive|removeLive|K_RESTORE)\b/.test(code(f))).sort(),
+  ["src/background/accountSession.ts", "src/background/accounts.ts", "src/shared/accounts.ts"], "raw login helpers stay in the switcher");
 console.log("accounts-bg ok");

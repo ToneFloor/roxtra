@@ -13,8 +13,9 @@ let unmount: (() => void) | null = null;
 let opening = false;
 type Win = { open: (back: HTMLElement | null, closed: () => void) => () => void };
 let win: Promise<Win | null> | null = null;
+let ready: Win | null = null; // the loaded window module: until then (or if it fails) Roblox's own entry keeps working
 const loadWin = () => (win ??= (import(/* @vite-ignore */ chrome.runtime.getURL("content/accounts-ui.js")) as Promise<Win>)
-  .catch((e) => { console.warn("[Roxtra] account switcher failed to load", e); win = null; return null; }));
+  .then((m) => (ready = m), (e) => { console.warn("[Roxtra] account switcher failed to load", e); win = null; return null; }));
 
 /** Roblox's "Switch Accounts" control under this event, if any. Never one of ROXTRA's own gear items. */
 function switchItem(t: EventTarget | null): Element | null {
@@ -29,7 +30,8 @@ function switchItem(t: EventTarget | null): Element | null {
 }
 
 function take(e: Event) {
-  if (!on || !e.isTrusted) return;
+  // only take the press when the window can really open; no module, or the extension was reloaded under this tab: Roblox's own runs
+  if (!on || !e.isTrusted || !ready || !chrome.runtime?.id) return;
   if (e instanceof KeyboardEvent && e.key !== "Enter" && e.key !== " ") return;
   if (e.type === "pointerup" && (e as PointerEvent).button !== 0) return;
   if (!switchItem(e.target)) return;
@@ -40,10 +42,10 @@ function take(e: Event) {
   setTimeout(() => {
     const gear = document.querySelector<HTMLElement>(GEAR);
     if (gear?.getAttribute("data-state") === "open") gear.click();
-    setTimeout(() => void loadWin().then((m) => {
+    setTimeout(() => {
       opening = false;
-      if (m && on && !unmount) unmount = m.open(gear, () => { unmount = null; });
-    }), 30);
+      if (on && !unmount) unmount = ready!.open(gear, () => { unmount = null; });
+    }, 30);
   }, 30);
 }
 

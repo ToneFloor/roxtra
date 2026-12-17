@@ -118,6 +118,7 @@ try {
   check("save current: stored with its session, profile and avatar", s.accounts.length === 1 && s.accounts[0].userId === 101 && s.accounts[0].enc && !s.accounts[0].cookie && !(await allLocal()).includes(MARK.A) && /rbxcdn\.com/.test(s.accounts[0].avatar), JSON.stringify(s).slice(0, 200));
   check("save current: the page never shows the cookie", !(await bodyText()).includes(MARK.A));
   check("save current: row + Saved badge", (await rows()).length === 1 && /Saved/.test(await page.textContent("#ax-current")));
+  check("unlocked list does not say locked", !(await page.textContent(".ax-row")).includes("session saved, locked"));
 
   // ── 3. add by cookie ──
   await page.click("#ax-adv summary");
@@ -363,13 +364,43 @@ try {
   await shot("switcher-locked-wrong");
   await win.locator("#pass").fill("correct horse battery"); await rb2.keyboard.press("Enter"); await win.locator('[data-user="102"]').waitFor();
   check("locked: the right passphrase shows the list", true);
+  // Locked again while the window is open (Lock now, or the browser dropped the key). Fails if a click then leaves the list with
+  // "Enter your passphrase" and no field to enter it in.
+  await sw.evaluate(() => chrome.storage.session.remove("rx.accounts.key"));
+  await win.locator('[data-user="102"]').click(); await win.locator("[role=alert]").waitFor();
+  check("locked while open: a switch shows the passphrase field and the reason, jar unchanged", (await win.locator("#pass").count()) === 1 && /locked/i.test(await win.locator("[role=alert]").innerText()) && (await jarValue()) === CK.A);
+  await shot("switcher-locked-while-open");
+  if (await win.locator("#pass").count()) { await win.locator("#pass").fill("correct horse battery"); await rb2.keyboard.press("Enter"); await win.locator('[data-user="102"]').waitFor(); }
 
   // switch, unsaved account, add, manage
   await Promise.all([rb2.waitForEvent("load"), win.locator('[data-user="102"]').click()]);
   check("switch: session changed and the Roblox page reloaded as Bob", (await jarValue()) === CK.B && /bobby_b/.test(await rb2.textContent("#me")));
+  // Same display name and handle prefix. An ellipsis must not hide which account the button will switch to.
+  const savedRows = await store(), current = USERS[CK.F];
+  const handles = ["MOONWOODWORKSHOP_001", "MOONWOODWORKSHOP_002"];
+  const similar = [101, 102].map((id, i) => ({
+    ...savedRows.accounts.find((a) => a.userId === id), name: handles[i], displayName: "Silver Skyline", avatar: "",
+  }));
+  const useRows = (accounts) => sw.evaluate((v) => chrome.storage.local.set({ "rx.accounts": v }), { ...savedRows, accounts });
+  USERS[CK.F] = { ...current, name: "MockCurrentPlayer_01", displayName: "Silver Skyline" };
+  await useRows(similar); await setJar(CK.F); await go(); await openWin();
+  for (const width of [320, 1000]) {
+    await rb2.setViewportSize({ width, height: 640 }); await shot("chooser-" + width);
+    const layout = await win.locator("#root").evaluate((root) => {
+      const save = root.querySelector("#save").getBoundingClientRect();
+      const names = [...root.querySelectorAll(".who span")];
+      return { frame: innerWidth, names: names.map((n) => n.textContent), fits: names.every((n) => n.scrollWidth <= n.clientWidth),
+        save: save.left >= 0 && save.right <= innerWidth && save.height >= 36 && save.bottom <= innerHeight };
+    });
+    console.log("chooser", layout);
+    await win.getByRole("button", { name: "Save Silver Skyline" }).click({ trial: true });
+    check("distinct handles and reachable Save at " + width + "px", layout.fits && layout.save &&
+      handles.every((name) => layout.names.includes("@" + name)), JSON.stringify(layout));
+  }
+  USERS[CK.F] = current; await useRows(savedRows.accounts);
   await setJar(CK.F); await go(); await openWin(); await win.locator('[data-user="101"]').click();
   await win.getByText("Frank (@frank_f) is not saved").waitFor(); await shot("switcher-unsaved");
-  check("unsaved current account: asks before leaving it", (await jarValue()) === CK.F);
+  check("unsaved current account: names the intended destination once", (await jarValue()) === CK.F && (await win.locator("body").innerText()).split("@alice_a").length === 2);
   await Promise.all([rb2.waitForEvent("load"), win.getByText("Save and switch").click()]);
   check("Save and switch: saved (encrypted), then switched", (await store()).accounts.some((a) => a.userId === 108 && a.enc && !a.cookie) && (await jarValue()) === CK.A);
 

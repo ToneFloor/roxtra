@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import test from "node:test";
 import * as esbuild from "esbuild";
 let loads = 0; // a comment per load makes each import a new module, like a page reload
 const load = async (entry) => {
@@ -12,7 +13,7 @@ Object.defineProperty(globalThis, "sessionStorage", { configurable: true, value:
 let reply; const urls = [];
 globalThis.fetch = async (url, init) => { urls.push(String(url)); return reply(String(url), init); };
 const json = (v) => new Response(JSON.stringify(v));
-const within = (p, ms = 2000) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("never settled")), ms))]);
+const within = (p, ms = 2000) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("never settled")), ms).unref())]);
 const m = await load("src/shared/api.ts");
 
 // ── writes ── Fails if a broken answer to a write is reported as a success ({}) again.
@@ -22,6 +23,16 @@ reply = () => json({ ok: 1 }); assert.deepEqual(await post(2), { ok: 1 });
 reply = () => new Response("<html>"); await assert.rejects(post(3), SyntaxError);
 reply = () => new Response(new ReadableStream({ start: (c) => c.error(new DOMException("slow", "TimeoutError")) })); await assert.rejects(post(4), { name: "TimeoutError" });
 reply = () => json({}); assert.equal((await m.getCatalogDetails([1])).size, 0, "a missing `data` does not crash");
+
+// The queued request must send the same IDs as its cache key, even if the caller reuses the array.
+{
+  reply = (_, init) => json(JSON.parse(init.body).userIds);
+  const ids = [41];
+  const pending = m.getUsersByIds(ids);
+  ids[0] = 42;
+  assert.deepEqual(await pending, [41]);
+  assert.deepEqual(await m.getUsersByIds([41]), [41]);
+}
 
 // ── thumbnails ── Fails if the queue is shared by two sizes: one size gets the other's picture and one promise never settles.
 reply = (u) => { const q = new URL(u).searchParams; return json({ data: q.get("assetIds").split(",").map((id) => ({ targetId: Number(id), state: "Completed", imageUrl: `${id}@${q.get("size")}` })) }); };
@@ -50,5 +61,27 @@ reply = good; assert.equal(await within(m.thumb("assets", 9)), "9@150x150");
   Date.now = () => real() + 3_700_000;
   const later = await load("src/shared/usertagsApi.ts");
   await later.resolveFacts(ids, { groups: true }); Date.now = real; assert.equal(rosterCalls(), 2, "tried again after an hour"); }
-console.log("api.test ok");
-process.exit(0);
+test("a repeated thumbnail in a large batch keeps both consumers", async () => {
+  reply = good;
+  const batch = Array.from({ length: 501 }, (_, i) => m.thumb("assets", 1000 + i));
+  assert.equal(m.thumb("assets", 1000), batch[0]);
+  await within(Promise.all(batch));
+});
+
+test("a malformed thumbnail batch settles and allows a retry", async () => {
+  reply = () => json({ data: [null] });
+  assert.equal(await within(m.thumb("assets", 901)), null);
+  reply = good;
+  assert.equal(await within(m.thumb("assets", 901)), "901@150x150");
+});
+
+test("an exhausted retry budget reports the last rate limit immediately", async () => {
+  let calls = 0, waits = 0;
+  reply = () => { calls++; return new Response("", { status: 429, headers: { "Retry-After": "5" } }); };
+  const timer = globalThis.setTimeout;
+  globalThis.setTimeout = (fn) => { waits++; queueMicrotask(fn); };
+  try {
+    await assert.rejects(m.rbx("https://x.roblox.com/limited"), { status: 429, retryAfter: 5 });
+    assert.deepEqual([calls, waits], [4, 3]);
+  } finally { globalThis.setTimeout = timer; }
+});

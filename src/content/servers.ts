@@ -12,7 +12,7 @@ import { sectionHead } from "../shared/sectionHead";
 import { ApiError, rbx, getServers, getJoinableServers, getFriendServers, getGamePrivateServers } from "../shared/api";
 import * as S from "../shared/servers";
 import { readMine, writeMine } from "../shared/userData";
-import { viewerId } from "../shared/session";
+import { freshViewerId, viewerId } from "../shared/session";
 import { ensureStyle, popAt } from "../shared/discoverUi";
 
 const CSS = `
@@ -26,11 +26,11 @@ const CSS = `
 #rx-servers .rx-sec-head button:hover:not(:disabled),#rx-servers .rx-bar button:hover:not(:disabled),#rx-servers .rx-region button:hover:not(:disabled){border-color:var(--rx-emph)}
 #rx-servers button:disabled{opacity:.5;cursor:default}
 #rx-servers button.rx-on{border-color:var(--rx-emph);color:var(--rx-emph)}
-#rx-servers button.rx-link,#rx-servers a.rx-link{border:0;background:none;padding:0;font:600 12px var(--rx-font);color:inherit;opacity:.75;text-decoration:underline;cursor:pointer}
+#rx-servers button.rx-link,#rx-servers a.rx-link{border:0;background:none;padding:0;font:600 12px var(--rx-font);color:var(--rx-text-muted);text-decoration:underline;cursor:pointer}
 #rx-servers input.rx-num,#rx-quick input.rx-num{width:54px;font:13px var(--rx-font);padding:4px 6px;border-radius:var(--rx-r2);border:1px solid var(--rx-line-strong);background:var(--rx-surface-2);color:inherit}
 #rx-servers h3{margin:12px 9px 0;font-size:16px;font-weight:700;display:flex;align-items:center;gap:8px;color:var(--rx-text-strong)}
-#rx-servers .rx-msg{margin:6px 9px 0;font-size:13px;opacity:.75;min-height:18px}
-#rx-servers .rx-note{margin:0 9px;font-size:12px;opacity:.6}
+#rx-servers .rx-msg{margin:6px 9px 0;font-size:13px;color:var(--rx-text-muted);min-height:18px}
+#rx-servers .rx-note{margin:0 9px;font-size:12px;color:var(--rx-text-muted)}
 #rx-servers .server-meta-icons{gap:4px;margin:2px 0 6px}
 #rx-servers .rx-chip{font-size:12px;font-weight:700;line-height:1;padding:3px 6px;border-radius:999px;border:1px solid transparent;white-space:nowrap;font-variant-numeric:tabular-nums}
 #rx-servers .rx-chip.good{background:color-mix(in srgb,var(--rx-pos) 16%,transparent);color:var(--rx-pos);border-color:color-mix(in srgb,var(--rx-pos) 50%,transparent)}
@@ -42,8 +42,8 @@ const CSS = `
 #rx-servers .rx-region{margin:0 0 6px;display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;font-size:12px;min-height:22px}
 #rx-servers .rx-region button{font-size:12px;padding:2px 8px}
 #rx-servers .rx-rg-val{font-weight:600;animation:rx-fade-in var(--rx-dur-2) var(--rx-ease) both}
-#rx-servers .rx-rg-val.rx-unk{font-weight:500;opacity:.8}
-#rx-servers .rx-rgmsg{opacity:.8}
+#rx-servers .rx-rg-val.rx-unk{font-weight:500;color:var(--rx-text-muted)}
+#rx-servers .rx-rgmsg{color:var(--rx-text-muted)}
 #rx-servers .rx-confirm{margin:6px 0 0;padding:6px 8px;border-radius:var(--rx-r2);border:1px solid var(--rx-neg);font-size:12px}
 #rx-servers .rx-confirm .rx-acts{margin-top:6px}#rx-servers .rx-regen,#rx-servers .rx-regen-yes{color:var(--rx-neg)}
 #rx-servers .rx-sls{margin:0 9px 6px}#rx-servers .rx-sls h3{margin:12px 0 4px}
@@ -70,8 +70,8 @@ const fmtDate = (ms: number) => new Date(ms).toLocaleDateString(undefined, { yea
 const vipCache = new Map<string, S.VipDetails | null>();
 async function vipDetails(id: string, fresh = false): Promise<S.VipDetails | null> {
   if (!fresh && vipCache.has(id)) return vipCache.get(id)!;
-  // ttl 0: api.ts must not serve a stale body after a regenerate; this module keeps its own cache instead
-  const d = S.normalizeVipDetails(await rbx<unknown>(`https://games.roblox.com/v1/vip-servers/${id}`, { ttl: 0, retry429: false }).catch(() => null));
+  // Fresh: api.ts must not serve a stale body after a regenerate; this module keeps its own cache instead
+  const d = S.normalizeVipDetails(await rbx<unknown>(`https://games.roblox.com/v1/vip-servers/${id}`, { fresh: true, retry429: false }).catch(() => null));
   vipCache.set(id, d);
   return d;
 }
@@ -224,14 +224,11 @@ async function fetchList(kind: Kind, fresh: boolean): Promise<void> {
     if (e instanceof ApiError && e.status === 429) block(e.retryAfter);
     throw e;
   }
-  notify();
 }
 
 async function loadFriends(): Promise<void> {
-  if (!opts.friends || !loggedIn()) return;
   try { const d = (await getFriendServers(placeId)).data; friendServers = S.normalizeFriendServers(d); keepTokens(d); }
   catch { friendServers = []; } // logged out (401), limited or changed: just no friend marks
-  notify();
 }
 
 // ── local data (chrome.storage.local, this device only) ──────────────────────────────────────────────
@@ -343,6 +340,14 @@ function mountQuick(play: HTMLElement) {
       if (left > 0) say(coolMsg()); else if (msg.textContent?.startsWith("Roblox limits")) say("");
     };
     const pop = h("div", { id: "rx-quick", class: "rx-dc-pop rx-dc-menu", role: "group", "aria-label": "Roxtra quick join" }, btns[0], btns[1], btns[2], emptyRow, msg);
+    // the menu lives at the end of <body>, away from the chevron: arrows walk its controls, Tab leaves it (closing it) from the chevron's place in the page
+    pop.addEventListener("keydown", (e) => {
+      if (e.key === "Tab") { close?.(); chev.focus(); return; }
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      const items = [...pop.querySelectorAll<HTMLElement>("button:not(:disabled), input")], at = items.indexOf(document.activeElement as HTMLElement);
+      items[(at + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
+      e.preventDefault();
+    });
     listeners.add(sync); ticks.add(sync); sync();
     close = popAt(chev, pop, { end: true, onClose: () => { listeners.delete(sync); ticks.delete(sync); chev.setAttribute("aria-expanded", "false"); close = null; } });
     chev.setAttribute("aria-expanded", "true");
@@ -385,6 +390,19 @@ const cardShell = (attrs: Record<string, string>, faces: (HTMLElement | null)[],
       h("div", { class: "player-thumbnails-container" }, faces),
       h("div", { class: "rbx-public-game-server-details game-server-details" }, details)));
 const cardList = (id: string, cards: HTMLElement[]) => h("ul", { id, class: "card-list rbx-public-game-server-item-container" }, cards);
+
+/** Health, ping and fps badges of one server (none when Roblox sent neither and health is unknown). */
+function chipsOf(s: S.Srv): HTMLElement[] {
+  const hl = S.health(s);
+  const badges: HTMLElement[] = [];
+  if (opts.health) {
+    if (hl.laggy) badges.push(h("span", { class: "rx-chip warn", title: `Laggy: server fps under ${S.FPS_LAGGY}, ping over ${S.PING_LAGGY} ms, or both weak (fps under ${S.FPS_OK} and ping over ${S.PING_OK} ms).` }, "Laggy"));
+    else if (hl.level !== "unknown") badges.push(h("span", { class: `rx-chip ${hl.level}`, title: "Health: the worse of fps (60 is perfect) and ping. Hint only." }, hl.level === "good" ? "Good" : hl.level === "ok" ? "OK" : "Poor"));
+  }
+  if (s.ping != null) badges.push(h("span", { class: "rx-chip info rx-ping", title: "Server ping" }, `${Math.round(s.ping)} ms`));
+  if (s.fps != null) badges.push(h("span", { class: "rx-chip info rx-fps", title: "Server fps (60 is perfect)" }, `${Math.round(s.fps)} fps`));
+  return badges;
+}
 
 // ── panel ────────────────────────────────────────────────────────────────────────────────────────────
 type Prefs = { sort: S.SortKey; hideFull: boolean; hideNearEmpty: boolean; hideLaggy: boolean; min: string; max: string; friendsOnly: boolean };
@@ -473,39 +491,36 @@ function mount(host: HTMLElement) {
   const filtered = () => S.sortServers(S.filterServers(source(), filtersNow()), p.sort);
   let fmap = new Map<string, string[]>();
 
-  /** One server as Roblox's square card, with ROXTRA's ping, fps and health badges, friends and region on it. */
-  function card(s: S.Srv, o: { friends?: string[]; cls?: string; top?: string; join?: string; tail?: HTMLElement | null } = {}): HTMLElement {
-    const hl = S.health(s);
+  // Roblox bottom-aligns the details. Keep wrapping labels above the count, gauge and Join.
+  function card(s: S.Srv, o: { cls?: string; top?: string; join?: string; tail?: HTMLElement | null } = {}): HTMLElement {
+    const badges = chipsOf(s);
     const toks = tokens.get(s.id) ?? [];
-    const badges: HTMLElement[] = [];
-    if (opts.health) {
-      if (hl.laggy) badges.push(h("span", { class: "rx-chip warn", title: `Laggy: server fps under ${S.FPS_LAGGY}, ping over ${S.PING_LAGGY} ms, or both weak (fps under ${S.FPS_OK} and ping over ${S.PING_OK} ms).` }, "Laggy"));
-      else if (hl.level !== "unknown") badges.push(h("span", { class: `rx-chip ${hl.level}`, title: "Health: the worse of fps (60 is perfect) and ping. Hint only." }, hl.level === "good" ? "Good" : hl.level === "ok" ? "OK" : "Poor"));
-    }
-    if (s.ping != null) badges.push(h("span", { class: "rx-chip info rx-ping", title: "Server ping" }, `${Math.round(s.ping)} ms`));
-    if (s.fps != null) badges.push(h("span", { class: "rx-chip info rx-fps", title: "Server fps (60 is perfect)" }, `${Math.round(s.fps)} fps`));
-    const fnames = o.friends ?? fmap.get(s.id);
+    const fnames = fmap.get(s.id);
     return cardShell({ "data-id": s.id, class: "rx-row" + (fnames?.length ? " rx-friend" : "") + (o.cls ? " " + o.cls : "") },
       // Roblox's card: 5 heads, then "+N". No token (logged out) = a plain grey circle.
       [...Array.from({ length: Math.min(s.playing, 5) }, (_, i) => toks[i] ? face(toks[i]) : greyHead()), s.playing > 5 ? greyHead(`+${s.playing - 5}`) : null],
       [o.top ? h("div", { class: "text-info xsmall" }, o.top) : null,
-        h("div", { class: "text-info rbx-game-status rbx-public-game-server-status text-overflow rx-count" }, `${s.playing} of ${s.max} people max`),
-        gauge(s.playing, s.max),
         badges.length ? h("div", { class: "server-meta-icons rx-chips" }, badges) : null,
         fnames?.length ? h("div", { class: "text-info xsmall rx-fr" }, `Friends: ${S.friendLabel(fnames)}`) : null,
+        h("div", { class: "text-info rbx-game-status rbx-public-game-server-status text-overflow rx-count" }, `${s.playing} of ${s.max} people max`),
+        gauge(s.playing, s.max),
         regionCell(s),
         h("span", null, S.isFull(s) ? h("button", { type: "button", class: "btn-full-width btn-control-xs game-server-join-btn", disabled: true }, "Full")
           : Object.assign(joinLink(s, `btn-full-width btn-control-xs rbx-public-game-server-join game-server-join-btn ${o.join ? "rx-go" : "rx-join"}`, o.join), { ariaLabel: `${o.join ?? "Join"} server with ${s.playing} of ${s.max} players` })),
-        h("div", { class: "server-id-text text-info xsmall" }, `ID: ${s.id.substring(9, 18)}`),
+        h("div", { class: "server-id-text text-info xsmall" }, `ID: ${s.id.slice(0, 8)}`),
         h("div", { class: "rx-acts" }, shareButton(s.id)),
         o.tail ?? null]);
   }
 
   function renderFriends() {
-    if (!friendServers.length) { friendBox.replaceChildren(); fonly.el.style.display = "none"; return; }
-    fonly.el.style.display = "";
-    friendBox.replaceChildren(h("h3", null, `Friends' servers (${friendServers.length})`),
-      cardList("rx-friends", friendServers.slice(0, 8).map((f) => card(f, { friends: f.friends.map((x) => x.name) }))));
+    fonly.el.style.display = friendServers.length ? "" : "none";
+    const visible = new Set(shownRows.map((s) => s.id));
+    const shortcuts = friendServers.filter((s) => !visible.has(s.id)).slice(0, 8);
+    if (shortcuts.length) {
+      friendBox.replaceChildren(h("h3", null, `Friends' servers (${shortcuts.length})`),
+        cardList("rx-friends", shortcuts.map((s) => card(s))));
+    } else friendBox.replaceChildren();
+    return shortcuts;
   }
 
   function renderRecent() {
@@ -513,11 +528,12 @@ function mount(host: HTMLElement) {
     if (!entries.length) { recentBox.replaceChildren(); return; }
     const now = Date.now();
     const forgetBtn = (id: string) => h("div", { class: "rx-acts" }, h("button", { class: "rx-link", type: "button", "aria-label": "Forget this server", onclick: () => void forget(id) }, "Forget"));
-    const cards = S.recentRows(entries, poolAll()).slice(0, 4).map((r) => r.live
+    const rows = S.recentRows(entries, poolAll()).slice(0, 4);
+    const cards = rows.map((r) => r.live
       ? card(r.live, { cls: "rx-line", top: `Joined ${S.agoText(now, r.t)}`, join: "Rejoin", tail: forgetBtn(r.id) })
       : cardShell({ "data-id": r.id, class: "rx-line" }, [greyHead()], [h("div", { class: "text-info xsmall" }, `Joined ${S.agoText(now, r.t)}`),
           h("div", { class: "text-info rbx-game-status", title: "Roxtra only offers Rejoin while the server is in the lists it has loaded" }, "Not in the loaded servers"),
-          h("div", { class: "server-id-text text-info xsmall" }, `ID: ${r.id.substring(9, 18)}`), forgetBtn(r.id)]));
+          h("div", { class: "server-id-text text-info xsmall" }, `ID: ${r.id.slice(0, 8)}`), forgetBtn(r.id)]));
     recentBox.replaceChildren(h("h3", null, "Recent servers", h("button", { class: "rx-link", type: "button", id: "rx-recent-clear", onclick: () => void forget() }, "Clear")),
       cardList("rx-recent", cards));
   }
@@ -545,12 +561,13 @@ function mount(host: HTMLElement) {
     status.textContent = cooldownLeft() > 0 ? coolMsg() : note || hint || (loaded ? `${Math.min(shown, v.length)} of ${v.length} shown · ${loaded} loaded` : "");
     more.style.display = v.length > shown || lists[orderKind()].cursor ? "" : "none";
     lockButtons();
-    renderFriends(); renderRecent(); renderPrivate();
+    const shortcuts = renderFriends();
+    renderRecent(); renderPrivate();
     regionListeners.forEach((f) => f());
-    void loadHeads([...shownRows, ...friendServers.slice(0, 8)].map((s) => s.id));
+    void loadHeads([...shownRows, ...shortcuts].map((s) => s.id));
   }
   const lockButtons = () => { refresh.disabled = more.disabled = busy || cooldownLeft() > 0; };
-  listeners.add(render);
+  listeners.add(() => busy ? lockButtons() : render());
   ticks.add(() => { status.textContent = coolMsg(); lockButtons(); });
 
   async function load(isFresh: boolean) {
@@ -561,7 +578,7 @@ function mount(host: HTMLElement) {
     try {
       const k = orderKind();
       await fetchList(k, isFresh || !lists[k].loaded);
-      if (isFresh) await loadFriends();
+      if (isFresh && opts.friends && loggedIn()) { render(); await loadFriends(); }
     } catch (e) {
       if (!(e instanceof ApiError && e.status === 429)) note = "Couldn't load servers.";
     } finally { busy = false; notify(); }
@@ -627,7 +644,10 @@ function mount(host: HTMLElement) {
     priv.msg.delete(r.id);
     try {
       // the one state-changing call in this file: PATCH vip-servers/{id} {newJoinCode:true}, only after the Yes click
-      const res = await rbx<unknown>(`https://games.roblox.com/v1/vip-servers/${r.id}`, { method: "PATCH", body: { newJoinCode: true }, ttl: 0, retry429: false }).catch((e) => { if (e instanceof ApiError) throw e; return null; });
+      if (!priv.uid || r.ownerId !== priv.uid || await freshViewerId() !== priv.uid) throw new Error("Account changed");
+      const res = await rbx<unknown>(`https://games.roblox.com/v1/vip-servers/${r.id}`, {
+        method: "PATCH", expectedViewer: priv.uid, body: { newJoinCode: true }, retry429: false,
+      });
       vipCache.delete(r.id);
       const fresh = S.normalizeVipDetails(res) ?? (await vipDetails(r.id, true));
       if (fresh) vipCache.set(r.id, fresh);
@@ -685,7 +705,7 @@ function mount(host: HTMLElement) {
 
   host.append(root); // where Roblox's own public list sits; CSS hides that list while this one is here
   full.i.checked = p.hideFull; empty.i.checked = p.hideNearEmpty; laggy.i.checked = p.hideLaggy; fonly.i.checked = p.friendsOnly;
-  readMine(S.RECENT_KEY).then((r) => { recent = S.normalizeRecent(r); render(); }).catch(() => {}); // this account's recent servers (none while logged out)
+  if (opts.recent) void readMine(S.RECENT_KEY).then((r) => { recent = S.normalizeRecent(r); renderRecent(); }).catch(() => {}); // this account's recent servers (none while logged out)
   // Fetch only once the panel is actually on screen (the Servers tab is hidden until clicked).
   const io = new IntersectionObserver((entries) => {
     if (entries.some((e) => e.isIntersecting)) { io.disconnect(); void load(true); }

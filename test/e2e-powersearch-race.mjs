@@ -45,6 +45,12 @@ try {
     await page.waitForTimeout(1700); // let any stale response land
     const st = await page.evaluate(() => ({ titles: [...document.querySelectorAll("#rx-ps-list [role=option] .rx-ps-t")].map((e) => e.textContent), msg: document.querySelector("#rx-ps-list .rx-ps-msg")?.textContent ?? "" }));
     check(`${name}: ends on the last query's 4 rows`, ok && st.titles.length === 4 && st.titles.every((t) => /^Final/.test(t)) && !st.msg, JSON.stringify({ asked, ...st }));
+    const first = await page.locator(".rx-ps-t").first().elementHandle();
+    await page.keyboard.press("ArrowDown");
+    check("arrow keys keep the result DOM", await first.evaluate((el) => el.isConnected));
+    await page.keyboard.press("Escape");
+    await page.click("#rx-ps-btn");
+    check("empty search drops the previous results", !(await page.innerText("#rx-ps-list")).includes("Final 1"));
     await page.close();
   }
 } finally { await ctx.close(); }

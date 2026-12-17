@@ -64,8 +64,7 @@ const isClassic = (u: Element) => u.matches("li.game-card");
 const Cards = {
   link: (u: HTMLElement) => q<HTMLAnchorElement>(u, isClassic(u) ? "a.game-card-link" : "a.sdui-game-tile-primary"),
   /** universe id, place id */
-  ids(u: HTMLElement) {
-    const a = Cards.link(u);
+  ids(u: HTMLElement, a: HTMLAnchorElement | null = Cards.link(u)) {
     if (!a) return { universeId: null, placeId: null };
     const f = D.idsFromHref(a.href);
     return { universeId: isClassic(u) ? D.universeIdFromCard(a.id, a.href) : f.universeId, placeId: f.placeId };
@@ -81,30 +80,55 @@ const Cards = {
   all: (sel = "") => [...document.querySelectorAll<HTMLElement>(sel ? `${DC}${sel}` : DC)],
 };
 function gameOf(li: HTMLElement): GameRef | null {
-  const universeId = Number(li.dataset.rxU);
-  const rootPlaceId = Cards.ids(li).placeId;
+  const { universeId, placeId: rootPlaceId } = Cards.ids(li);
   if (!universeId || !rootPlaceId) return null;
   return { universeId, rootPlaceId, name: Cards.name(li) };
+}
+
+// React can recycle a tile without changing the list. Observe link identity, not the entire page.
+const links = new WeakMap<HTMLElement, HTMLAnchorElement>();
+const changedLinks = new MutationObserver((records) => {
+  for (const target of new Set(records.map((r) => r.target as Element))) {
+    const li = target.closest<HTMLElement>(UNIT);
+    if (li) indexCard(li);
+  }
+  if (viewActive()) applyView(); else updateStatus();
+});
+
+function indexCard(li: HTMLElement) {
+  const link = Cards.link(li);
+  if (!link) return;
+  const u = Cards.ids(li, link).universeId;
+  if (li.dataset.rxDc) {
+    li.querySelectorAll(".rx-dc-cardbtn,.rx-dc-like").forEach((el) => el.remove());
+    if (li.dataset.rxR) Cards.ratingEl(li)?.removeAttribute("title");
+    delete li.dataset.rxR;
+    delete li.dataset.rxHide;
+    io.unobserve(li);
+  } else {
+    li.dataset.rxDc = "1";
+    li.dataset.rxK = String(++seq);
+    const p = li.parentElement!;
+    const n = idxOf.get(p) ?? 0;
+    idxOf.set(p, n + 1);
+    li.dataset.rxI = String(n);
+  }
+  links.set(li, link);
+  changedLinks.observe(link, { attributeFilter: ["href", "id"] });
+  if (!u) { delete li.dataset.rxU; return; }
+  li.dataset.rxU = String(u);
+  refreshHide(li);
+  wantMaker(u);
+  io.observe(li);
 }
 
 function scan() {
   scanTimer = 0;
   ensureBar();
   for (const li of document.querySelectorAll<HTMLElement>(UNIT)) {
-    if (li.dataset.rxDc) continue;
-    const u = Cards.ids(li).universeId;
-    if (!u) continue;
-    li.dataset.rxDc = "1";
-    li.dataset.rxU = String(u);
-    li.dataset.rxK = String(++seq);
-    const p = li.parentElement;
-    if (p) { const n = idxOf.get(p) ?? 0; idxOf.set(p, n + 1); li.dataset.rxI = String(n); }
-    refreshHide(li);
-    wantMaker(u);
-    io.observe(li);
+    if (!links.get(li)?.isConnected) indexCard(li);
   }
-  if (viewActive()) applyView();
-  updateStatus();
+  if (viewActive()) applyView(); else updateStatus();
 }
 const schedule = () => { scanTimer ||= window.setTimeout(scan, 350); };
 
@@ -123,12 +147,12 @@ function decorate(li: HTMLElement) {
   if (!container || !game || q(container, ".rx-dc-cardbtn")) return;
   if (S["discover.playlists"]) {
     const add = h("button", { class: "rx-dc-cardbtn rx-dc-addbtn", type: "button", title: "Add to a playlist", "aria-label": `Add ${game.name} to a playlist` }, icon("plus", 14));
-    add.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); void openAddToPlaylist(add, game); });
+    add.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); const current = gameOf(li); if (current) void openAddToPlaylist(add, current); });
     container.append(add);
   }
   if (S["discover.hide"]) {
     const hide = h("button", { class: "rx-dc-cardbtn rx-dc-hidebtn", type: "button", title: "Hide this experience (only on this device)", "aria-label": `Hide ${game.name}` }, icon("close", 14));
-    hide.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); void hideGame(game); });
+    hide.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); const current = gameOf(li); if (current) void hideGame(current); });
     container.append(hide);
   }
   refreshHide(li); // the name can arrive after the first scan
@@ -240,9 +264,9 @@ function applyView() {
   const orderable = new Map<Element, boolean>();
   if (active && viewState.sort !== "default") for (const parent of groups.keys()) orderable.set(parent, canOrder(parent));
   for (const [parent, lis] of groups) {
+    if (!active) { for (const li of lis) { li.style.removeProperty("order"); delete li.dataset.rxOff; } continue; }
     const rows = lis.map(rowOf);
     const byKey = new Map(lis.map((li) => [Number(li.dataset.rxK), li]));
-    if (!active) { for (const li of lis) { li.style.removeProperty("order"); delete li.dataset.rxOff; } continue; }
     const cannot = viewState.sort !== "default" && orderable.get(parent) === false;
     if (cannot) unsortable++;
     const order = cannot ? null : D.orderCards(rows, viewState.sort, viewState.dir);
@@ -290,7 +314,6 @@ function buildBar(): HTMLElement {
     const minR = h("input", { class: "rx-dc-in num", id: "rx-dc-minr", type: "number", min: "0", max: "100", placeholder: "Min rating %", "aria-label": "Minimum rating percent" });
     const apply = () => {
       viewState = { sort: sort.value as D.CardSort, dir: viewState.dir, filter: { q: name.value, minPlayers: Math.max(0, Number(minP.value) || 0), minRating: Math.min(100, Math.max(0, Number(minR.value) || 0)) } };
-      if (viewState.sort === "rating" && S["discover.likeRatio"]) { /* exact ratios arrive with the votes batch */ }
       applyView();
     };
     const d = debounce(apply, 150);

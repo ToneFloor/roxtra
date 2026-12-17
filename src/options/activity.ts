@@ -5,21 +5,21 @@
 import { h, injectStyle } from "../shared/dom";
 import { loadSettings, type Settings } from "../shared/settingsCore";
 import {
-  K_EXTRA, K_ITEMS, K_LOG, K_NAMES, K_PINS, K_PREFIX, MAX_ITEMS, MAX_WATCH_FRIENDS, cleanWatches, mergeNames, migrateNotify, nameOf, removeWatch, searchLog, watchList,
-  type LogRow, type Names, type Watch,
+  K_ALERTS, K_EXTRA, K_ITEMS, K_LOG, K_NAMES, K_PINS, K_PREFIX, MAX_ITEMS, MAX_WATCH_FRIENDS, cleanWatches, itemAlerts, mergeNames, migrateNotify, nameOf, removeWatch, searchLog, watchList,
+  type ItemAlert, type LogRow, type Names, type Watch,
 } from "../shared/notify";
 import { namesFor, signedInUser, usersWithData, viewerBar, type Who } from "../shared/userPicker";
 import { baseOf, nameLabel, readScoped, removeScoped, writeScoped, type PersonName } from "../shared/userScope";
 import { G_FRIENDS, migrateGroup } from "../shared/userStores";
 
-type Data = { log: LogRow[]; names: Names; pins: number[]; chosen: number[]; items: Watch[]; s: Settings };
+type Data = { uid: number | null; alerts: ItemAlert[]; log: LogRow[]; names: Names; pins: number[]; chosen: number[]; items: Watch[]; s: Settings };
 
 const root = document.getElementById("root")!;
 const toastEl = document.getElementById("toast")!;
 let toastT = 0;
 const toast = (m: string) => { toastEl.textContent = m; toastEl.classList.add("on"); clearTimeout(toastT); toastT = window.setTimeout(() => toastEl.classList.remove("on"), 1600); };
 
-let data: Data = { log: [], names: {}, pins: [], chosen: [], items: [], s: {} };
+let data: Data = { uid: null, alerts: [], log: [], names: {}, pins: [], chosen: [], items: [], s: {} };
 let query = "";
 let me: Who | null = null;          // the account signed in to Roblox in this browser (null = logged out)
 let viewing: number | null = null;  // whose data the page shows
@@ -62,19 +62,22 @@ async function loadPeople() {
 }
 
 async function load() {
-  const [mine, shared] = await Promise.all([readScoped(area(), viewing, [K_LOG, K_EXTRA, K_ITEMS, K_PINS]), area().get([K_NAMES])]); // pins are per account too
+  const uid = viewing;
+  const [mine, shared, s] = await Promise.all([readScoped(area(), uid, [K_ALERTS, K_LOG, K_EXTRA, K_ITEMS, K_PINS]), area().get([K_NAMES]), loadSettings()]);
+  if (uid !== viewing) return;
   const ids = (v: unknown) => watchList(v, [], false, 1000);
   const got = mine ?? {};
   data = {
+    uid, alerts: itemAlerts(got[K_ALERTS], Date.now()),
     log: Array.isArray(got[K_LOG]) ? (got[K_LOG] as LogRow[]) : [], names: (shared[K_NAMES] as Names) ?? {},
-    pins: ids(got[K_PINS]), chosen: ids(got[K_EXTRA]), items: cleanWatches(got[K_ITEMS]), s: await loadSettings(),
+    pins: ids(got[K_PINS]), chosen: ids(got[K_EXTRA]), items: cleanWatches(got[K_ITEMS]), s,
   };
 }
 
 // ── rendering ────────────────────────────────────────────────────────────────
 const when = (t: number) => new Date(t).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const on = (v: unknown) => (v === true ? "On" : "Off");
-const itemUrl = (w: Watch) => `https://www.roblox.com/${w.type === "Bundle" ? "bundles" : "catalog"}/${w.id}`;
+const itemUrl = (w: Pick<Watch, "type" | "id">) => `https://www.roblox.com/${w.type === "Bundle" ? "bundles" : "catalog"}/${w.id}`;
 
 function stateSec() {
   const s = data.s;
@@ -130,6 +133,23 @@ function logSec() {
         : " came online"))) : h("div", { class: "ac-empty" }, data.log.length ? "No matches." : "Nothing logged yet. Events appear here when friend notifications are on."));
 }
 
+function alertSec() {
+  const uid = viewing;
+  if (!uid || !data.alerts.length) return null;
+  const clear = async () => {
+    if (uid !== viewing || !confirm(`Clear item alerts for ${nameLabel(uid, people)} on this device?`)) return;
+    await removeScoped(area(), uid, [K_ALERTS]);
+    await load(); renderAll();
+  };
+  return h("section", { class: "ac-sec", id: "ac-alerts" },
+    h("h2", null, `Item alerts (${data.alerts.length})`),
+    h("div", { class: "ac-top" },
+      h("span", { class: "ac-note" }, "Latest 100 alerts in the last 30 days"),
+      h("button", { id: "ac-clear-alerts", class: "danger", onclick: clear }, "Clear alerts")),
+    data.alerts.map((a) => h("div", { class: "ac-row" }, h("span", { class: "w" }, when(a.t)),
+      h("span", null, h("a", { href: itemUrl(a), target: "_blank", rel: "noreferrer" }, a.name), " · ", a.message))));
+}
+
 function itemsSec() {
   const rows = data.items.map((w) => {
     const input = h("input", { type: "number", min: "0", step: "1", placeholder: "any drop", value: w.target === null ? "" : String(w.target), "aria-label": `Target price for ${w.name}` });
@@ -149,10 +169,12 @@ function itemsSec() {
 
 /** Re-render. `keepFocus` keeps typing in a search box working across the redraw. */
 function renderAll(keepFocus = false) {
+  if (data.uid !== viewing) return;
   const active = keepFocus ? (document.activeElement as HTMLInputElement | null) : null;
   const id = active?.id, pos = active?.selectionStart ?? null;
-  const bar = viewerBar({ signedIn: me?.id ?? null, viewing, ids: users, names: people, what: "activity", onPick: (id) => { viewing = id; pickedByUser = true; picker = null; pickerMsg = ""; void load().then(() => renderAll()); } });
-  root.replaceChildren(bar, stateSec(), logSec(), watchedFriendsSec(), itemsSec());
+  const bar = viewerBar({ signedIn: me?.id ?? null, viewing, ids: users, names: people, what: "activity", onPick: (id) => { root.replaceChildren(); viewing = id; pickedByUser = true; picker = null; pickerMsg = ""; void load().then(() => renderAll()); } });
+  const alerts = alertSec();
+  root.replaceChildren(bar, stateSec(), ...(alerts ? [alerts] : []), logSec(), watchedFriendsSec(), itemsSec());
   if (id) { const el = document.getElementById(id) as HTMLInputElement | null; if (el) { el.focus(); if (pos !== null) el.setSelectionRange(pos, pos); } }
 }
 

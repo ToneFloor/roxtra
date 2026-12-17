@@ -385,7 +385,7 @@ function dedupe(list: Result[]): Result[] {
 }
 
 // ── Local sources ─────────────────────────────────────────────────────────────
-export type PageDef = { id: string; title: string; href?: string; run?: Run; keywords: string[]; user?: boolean; sub?: string };
+export type PageDef = { id: string; title: string; href?: string; run?: Run; keywords: string[]; user?: boolean; creator?: boolean; sub?: string };
 /** Pages worth jumping to. `user` pages need the viewer's id (inventory and favorites live under /users/{id}). */
 export const PAGES: PageDef[] = [
   { id: "home", title: "Home", href: "/home", keywords: ["start", "friends"] },
@@ -406,15 +406,16 @@ export const PAGES: PageDef[] = [
   { id: "create", title: "Create (Creator Hub)", href: "https://create.roblox.com/dashboard/creations", keywords: ["develop", "studio", "my creations", "publish"] },
   { id: "rx-options", title: "Roxtra settings", run: "options", keywords: ["extension", "options", "preferences", "power search", "shortcut"], sub: "Roxtra" },
   { id: "rx-playtime", title: "Roxtra playtime", run: "playtime", keywords: ["extension", "hours", "heatmap", "time played"], sub: "Roxtra" },
-  { id: "rx-creator", title: "Creator dashboard", href: "/my/account?roxtra=creator", keywords: ["developer", "my games", "experiences", "visits", "revenue", "community funds", "devex", "analytics"], sub: "Roxtra" },
+  { id: "rx-creator", title: "Creator dashboard", href: "/my/account?roxtra=creator", keywords: ["developer", "my games", "experiences", "visits", "revenue", "community funds", "devex", "analytics"], user: true, creator: true, sub: "Roxtra" },
   { id: "rx-clear", title: "Clear recent searches", run: "clearHistory", keywords: ["history", "forget", "delete", "remove"], sub: "Command" },
 ];
 
-/** Pages whose title or keywords match. `all` (the `>` prefix with nothing typed) lists every page. */
-export function matchPages(query: string, viewerId: number | null, all = false): Result[] {
+/** Pages whose title or keywords match. `all` (the `>` prefix with nothing typed) lists every page. `creator` = the Creator dashboard setting is on. */
+export function matchPages(query: string, viewerId: number | null, all = false, creator = true): Result[] {
   const out: Result[] = [];
   PAGES.forEach((p, i) => {
     if (p.user && !viewerId) return;
+    if (p.creator && !creator) return;
     // a keyword hit counts for less than a title hit, so "avatar" finds the Avatar editor before "Marketplace" (keyword "avatar shop")
     const s = all || !query.trim() ? 50 - i / 100 : Math.max(matchScore(query, p.title, true), Math.min(55, matchScore(query, p.keywords.join(" ")) * 0.8));
     if (s <= 0) return;

@@ -15,6 +15,7 @@ import { rbx, getServers, getAvatar } from "../shared/api";
 import { gameStartInfoUrl, parseGameStartType } from "../shared/avatareditor";
 import { viewerId } from "../shared/session";
 import { myKey, readMine, writeMine } from "../shared/userData";
+import { gameContext, gameTab, placeId, type GameContext as Ctx } from "./gameTab";
 import * as G from "../shared/gameextras";
 import { grayGrid } from "../shared/bots";
 import { ensureStyle, openAddToPlaylist } from "../shared/discoverUi";
@@ -69,21 +70,11 @@ button.rx-gx-line,a.rx-gx-line{cursor:pointer}button.rx-gx-line:hover,a.rx-gx-li
 .rx-badge-unowned .badge-image:hover,.rx-badge-unowned .badge-data-container:hover{opacity:.9}
 `;
 
-const placeId = G.placeIdFromPath(location.pathname) ?? 0;
-type Ctx = { placeId: number; universeId: number; rootPlaceId: number; name: string };
 const fmtDate = (iso: string) => {
   const t = new Date(iso);
   return Number.isFinite(t.getTime()) ? t.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "";
 };
 const fmtNum = (n: number) => n.toLocaleString();
-
-function readCtx(): Ctx | null {
-  const m = document.getElementById("game-detail-meta-data");
-  const universeId = G.positiveId(m?.dataset.universeId);
-  const rootPlaceId = G.positiveId(m?.dataset.rootPlaceId) ?? placeId;
-  if (!m || !universeId) return null;
-  return { placeId, universeId, rootPlaceId, name: m.dataset.placeName ?? "" };
-}
 
 // ── shared UI ────────────────────────────────────────────────────────────────
 let stripP: Promise<HTMLElement | null> | undefined;
@@ -164,48 +155,23 @@ async function fetchPlaces(universeId: number): Promise<G.Place[]> {
   return G.normalizePlaces(all);
 }
 
-async function setupSubplaces(ctx: Ctx) {
-  const tabs = await waitFor<HTMLElement>("#horizontal-tabs", 20000);
-  const content = await waitFor<HTMLElement>(".tab-content.rbx-tab-content", 20000);
-  if (!tabs || !content || document.getElementById("tab-rx-subplaces")) return;
-
-  const li = h("li", { id: "tab-rx-subplaces", class: "rbx-tab tab-rx-subplaces" },
-    h("a", { class: "rbx-tab-heading", href: "#!/subplaces" }, h("span", { class: "text-lead" }, "Subplaces")));
-  const pane = h("div", { id: "rx-subplaces", class: "tab-pane rx-subplaces" });
-  // 4 tabs instead of 3: let them share the row instead of wrapping onto a second line
-  tabs.style.display = "flex"; tabs.style.flexWrap = "nowrap";
-  tabs.append(li);
-  for (const t of tabs.querySelectorAll<HTMLElement>(":scope > li")) Object.assign(t.style, { width: "auto", flex: "1 1 auto", float: "none", minWidth: "0" });
-  content.append(pane);
-
+function setupSubplaces(ctx: Ctx) {
   let loaded = false;
-  const activate = () => {
-    for (const e of document.querySelectorAll("#horizontal-tabs > li.active, .tab-content.rbx-tab-content > .tab-pane.active")) e.classList.remove("active");
-    li.classList.add("active"); pane.classList.add("active");
-    void load();
-  };
-  li.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); activate(); if (location.hash !== "#!/subplaces") location.hash = "#!/subplaces"; });
-  // another tab clicked: make sure ours lets go even if Roblox's handler does not know about it
-  tabs.addEventListener("click", (e) => {
-    const t = (e.target as Element).closest("li");
-    if (t && t !== li) { li.classList.remove("active"); pane.classList.remove("active"); }
-  });
-  window.addEventListener("hashchange", () => { if (location.hash === "#!/subplaces") activate(); });
-  if (location.hash === "#!/subplaces") setTimeout(activate, 300);
+  return gameTab("rx-subplaces", "Subplaces", "#!/subplaces", load);
 
-  async function load() {
+  async function load(pane: HTMLElement) {
     if (loaded) return;
     loaded = true;
     pane.replaceChildren(h("div", { class: "rx-gx-msg" }, "Loading subplaces…"));
     try {
-      render(await fetchPlaces(ctx.universeId));
+      render(pane, await fetchPlaces(ctx.universeId));
     } catch {
       loaded = false;
-      pane.replaceChildren(h("div", { class: "rx-gx-msg" }, "Couldn't load subplaces. ", h("button", { class: "rx-gx-act", onclick: () => void load() }, "Retry")));
+      pane.replaceChildren(h("div", { class: "rx-gx-msg" }, "Couldn't load subplaces. ", h("button", { class: "rx-gx-act", onclick: () => void load(pane) }, "Retry")));
     }
   }
 
-  function render(places: G.Place[]) {
+  function render(pane: HTMLElement, places: G.Place[]) {
     if (!places.length) { pane.replaceChildren(h("div", { class: "rx-gx-msg" }, "This experience has no places.")); return; }
     let sort: G.PlaceSort = "default", order: G.Order = "desc", shown = 0, view: G.Place[] = [], term = "";
     const grid = h("div", { class: "rx-gx-grid" });
@@ -294,29 +260,32 @@ async function setupAvatarNote(ctx: Ctx) {
 // Roblox shows 12.3M / 4.5K. The exact numbers come from two small reads (game details, votes), made the first time the mouse or
 // keyboard reaches the stats or the vote bar, then written into title="" tooltips. Nothing is fetched for a page nobody hovers.
 function setupStatTips(ctx: Ctx) {
-  let loaded: Promise<void> | null = null;
-  const apply = (tips: G.StatTips) => {
+  const read = (path: string) => rbx<unknown>(`https://games.roblox.com/v1/games${path}?universeIds=${ctx.universeId}`, { ttl: 300_000, retry429: false }).catch(() => null);
+  function onFirstUse(selector: string, load: () => Promise<void>) {
+    void waitFor(selector, 20000).then((first) => {
+      if (!first) return;
+      let pending: Promise<void> | undefined;
+      const start = () => { pending ??= load(); };
+      for (const el of document.querySelectorAll(selector)) {
+        el.addEventListener("pointerenter", start, { once: true });
+        el.addEventListener("focusin", start, { once: true });
+      }
+    });
+  }
+  onFirstUse(".game-stat", async () => {
+    const tips = G.statTips(await read(""), null);
     for (const stat of document.querySelectorAll<HTMLElement>(".game-stat")) {
       const label = stat.querySelector(".text-label")?.textContent?.trim().toLowerCase() ?? "";
       const tip = /^(active|playing)/.test(label) ? tips.active : /^favorites?/.test(label) ? tips.favorites : /^visits?/.test(label) ? tips.visits : null;
       if (tip) stat.title = tip;
     }
+  });
+  onFirstUse(".voting-panel", async () => {
+    const tips = G.statTips(null, await read("/votes"));
     const panel = document.querySelector<HTMLElement>(".voting-panel");
     if (!panel || !tips.votes) return;
     panel.title = tips.votes;
     for (const [sel, tip] of [[".count-left", tips.up], [".count-right", tips.down]] as const) { const el = panel.querySelector<HTMLElement>(sel); if (el && tip) el.title = tip; }
-  };
-  const load = () => (loaded ??= (async () => {
-    const [game, votes] = await Promise.all([
-      rbx<unknown>(`https://games.roblox.com/v1/games?universeIds=${ctx.universeId}`, { ttl: 300_000, retry429: false }).catch(() => null),
-      rbx<unknown>(`https://games.roblox.com/v1/games/votes?universeIds=${ctx.universeId}`, { ttl: 300_000, retry429: false }).catch(() => null),
-    ]);
-    apply(G.statTips(game, votes));
-  })());
-  void Promise.all([waitFor(".game-stat", 20000), waitFor(".voting-panel", 20000)]).then(() => {
-    for (const el of document.querySelectorAll<HTMLElement>(".game-stat, .voting-panel")) {
-      for (const ev of ["pointerenter", "focusin"] as const) el.addEventListener(ev, () => void load(), { once: true });
-    }
   });
 }
 
@@ -538,9 +507,7 @@ loadSettings().then(async (s0) => {
   const any = ["games.subplaces", "games.badgeSort", "games.badgeDate", "games.badgeOwnership", "games.botDetector", "games.friendsPlayed", "games.avatarNote", "games.statTips", "discover.playlists"].some((k) => s[k]);
   if (!any) return;
   injectStyle("roxtra-gameextras", CSS);
-  const meta = await waitFor("#game-detail-meta-data", 20000);
-  if (!meta) return;
-  const ctx = readCtx();
+  const ctx = await gameContext();
   if (!ctx) return;
 
   if (s["games.subplaces"]) void setupSubplaces(ctx);

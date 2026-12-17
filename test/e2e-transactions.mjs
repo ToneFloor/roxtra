@@ -33,7 +33,11 @@ try {
   let totalsUrl = "";
   await page.route("https://apis.roblox.com/transaction-records/v1/users/10/transaction-totals**", r => { totalsUrl = r.request().url(); json(r, { purchasesTotal: -1234, salesTotal: 0, premiumStipendsTotal: 450, weirdNewTotal: 5 }); });
   await page.route("https://games.roblox.com/v1/private-servers/my-private-servers**", r => {
-    const tab = new URL(r.request().url()).searchParams.get("privateServersTab");
+    const q = new URL(r.request().url()).searchParams, tab = q.get("privateServersTab");
+    if (tab === "0" && !q.has("cursor")) return json(r, { data: [
+      { privateServerId: 9, name: "Inactive", active: false, ownerId: 10, priceInRobux: 22 },
+      { privateServerId: 8, name: "Date Only", ownerId: 10, priceInRobux: 33, expirationDate: "2027-02-28" },
+    ], nextPageCursor: "page+2" });
     json(r, { data: tab === "0" ? [{ privateServerId: 1, placeId: 5, name: "My VIP", universeName: "Cool Game", ownerId: 10, priceInRobux: 100, expirationDate: "2027-01-05T12:00:00Z", willRenew: true }]
       : [{ privateServerId: 2, placeId: 6, name: "Friend VIP", ownerId: 99, priceInRobux: 50, expirationDate: "2027-01-06T12:00:00Z", willRenew: true }], nextPageCursor: null });
   });
@@ -54,6 +58,7 @@ try {
   await page.screenshot({ path: path.join(OUT, "transactions-1.png") });
   await page.click("#rx-spend .rx-bar button:has-text('Load more')");
   await page.waitForFunction(() => /of 150 loaded/.test(document.querySelector("#rx-spend .rx-bar .rx-note")?.textContent ?? ""), null, { timeout: 8000 });
+  check("chart labels stay outside the scaling graphic", await page.locator("#rx-spend .rx-axis").count() === 1);
   check("Load more fetched page 2 with cursor", reqs.length === 2 && /cursor=c1/.test(reqs[1]), reqs[1]);
   check("Load more disabled when no cursor", await page.isDisabled("#rx-spend .rx-bar button:has-text('Load more')"));
   // search
@@ -97,7 +102,7 @@ try {
   await page.waitForFunction(() => /My VIP/.test(document.querySelector("#rx-spend")?.textContent ?? ""), null, { timeout: 8000 });
   const body = await page.textContent("#rx-spend");
   console.log("   body tail:", body.slice(-300));
-  check("private servers: mine shown, someone else's hidden", /Cool Game - My VIP/.test(body) && /R\$ 100\/mo/.test(body) && /Renews 2027-01-05/.test(body) && !/Friend VIP/.test(body));
+  check("private servers: mine shown, someone else's hidden", /Cool Game - My VIP/.test(body) && /R\$ 100\/mo/.test(body) && /Renews 2027-01-05/.test(body) && /Expires 2027-02-28/.test(body) && !/Friend VIP|Inactive/.test(body));
   await page.evaluate(() => document.querySelector("#rx-spend .rx-panel").scrollTo(0, 0));
   await page.screenshot({ path: path.join(OUT, "transactions-2.png") });
   // switching type resets

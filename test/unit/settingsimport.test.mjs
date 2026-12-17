@@ -54,4 +54,10 @@ assert.equal(I.planImport(fake, { r: true }, {}).apply.r, true, "only the defaul
 assert.deepEqual(I.sanitizeImport(OPTIONS, { "retro.corners": true, "retro.font": true, "perf.lowPowerThumbs": true }),
   { "theme.roundness": "square", "theme.font": "verdana" });
 assert.deepEqual(I.sanitizeImport(OPTIONS, { "retro.corners": false }), {});
+// servers.region sends join-info requests to Roblox, so a file or preset can never turn it on (FND-06). Synthetic settings only.
+const regionPlan = I.planImport(OPTIONS, { "servers.region": true, "servers.regionAuto": true }, { ...DEFAULTS });
+assert.equal(regionPlan.apply["servers.region"], false, "an imported file must not switch region lookups on");
+assert.deepEqual(regionPlan.blocked.filter((b) => b.id === "servers.region").map((b) => b.risk), ["background"]);
+assert.equal(I.planImport(OPTIONS, { "servers.region": true }, { ...DEFAULTS, "servers.region": true }).apply["servers.region"], false, "an import also turns an already-on region back to its default");
+assert.equal(byId.get("servers.region").default, false);
 console.log("settingsimport.test.mjs ok");

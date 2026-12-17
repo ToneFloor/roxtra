@@ -5,6 +5,7 @@
 import { loadSettings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
 import { rbx } from "../shared/api";
+import { cardItem } from "../shared/itemextras";
 import { myKey } from "../shared/userData";
 import * as D from "../shared/discover";
 import { ensureStyle, loadHidden, openBlockList } from "../shared/discoverUi";
@@ -21,10 +22,7 @@ const makers = new Map<string, D.Maker>();
 let pill: HTMLElement | null = null;
 let timer = 0;
 
-const refOf = (card: HTMLElement): { type: "Asset" | "Bundle"; id: number } | null => {
-  const m = /\/(catalog|bundles)\/(\d{1,20})(?:[/?#]|$)/i.exec(card.querySelector<HTMLAnchorElement>('a[href*="/catalog/"], a[href*="/bundles/"]')?.getAttribute("href") ?? "");
-  return m ? { type: m[1].toLowerCase() === "bundles" ? "Bundle" : "Asset", id: Number(m[2]) } : null;
-};
+const refOf = (card: HTMLElement) => cardItem(card.querySelector('a[href*="/catalog/"], a[href*="/bundles/"]')?.getAttribute("href"));
 const nameOf = (card: HTMLElement): string => {
   const n = card.querySelector<HTMLElement>(".item-card-name");
   return n?.getAttribute("title") || n?.textContent?.trim() || "";
@@ -33,7 +31,7 @@ const nameOf = (card: HTMLElement): string => {
 function apply() {
   let blocked = 0;
   for (const card of document.querySelectorAll<HTMLElement>(CARD)) {
-    const ref = refOf(card);
+    const ref = rules.creators.length ? refOf(card) : null;
     const hit = D.hasRules(rules) && !!D.blockReason(rules, { name: nameOf(card), creator: ref ? makers.get(`${ref.type}:${ref.id}`) ?? null : null });
     if (hit) { card.dataset.rxBlock = "1"; blocked++; } else delete card.dataset.rxBlock;
   }
@@ -63,12 +61,14 @@ loadSettings().then(async (s) => {
   ensureStyle();
   injectStyle("rx-catalog-block", CSS);
   const set = (st: D.HiddenState) => { rules = { keywords: st.keywords, creators: st.creators }; schedule(); };
-  set(await loadHidden());
+  rules = await loadHidden();
   pill = h("button", { id: "rx-bl-pill", type: "button", onclick: () => void openBlockList(set) }, "Block list");
   document.body.append(pill);
   // more cards arrive while scrolling: one observer on the results list only, debounced
   const list = first.closest<HTMLElement>("#results, .results-container, .catalog-results") ?? first.parentElement;
-  if (list) new MutationObserver(schedule).observe(list, { childList: true, subtree: true });
+  if (list) new MutationObserver(() => {
+    if (D.hasRules(rules)) schedule();
+  }).observe(list, { childList: true, subtree: true, attributeFilter: ["href", "title"] });
   chrome.storage.onChanged.addListener((c, area) => { if (area === "local" && c[key]) set(D.normalizeHidden(c[key].newValue)); });
   void scan();
 });

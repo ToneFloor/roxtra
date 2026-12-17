@@ -24,7 +24,7 @@ function ensurePill(): void {
   if (document.getElementById(PILL_ID)) return;
   document.body.append(h("button", {
     id: PILL_ID, type: "button", "aria-label": "Streamer mode is on. Press to turn it off.", title: "Streamer mode is on. Click to turn it off.",
-    onclick: () => void toggle(),
+    onclick: (e: Event) => { if (e.isTrusted) void toggle(); },
   }, "Streamer mode"));
 }
 
@@ -57,7 +57,7 @@ watchSettings(refresh);
 
 // Optional shortcut (Alt+Shift+S): the only listener, and only a cheap key check.
 document.addEventListener("keydown", (e) => {
-  if (!settings?.["streamer.hotkey"] || !e.altKey || !e.shiftKey || e.ctrlKey || e.metaKey || e.code !== "KeyS") return;
+  if (!settings?.["streamer.hotkey"] || !e.isTrusted || e.repeat || !e.altKey || !e.shiftKey || e.ctrlKey || e.metaKey || e.code !== "KeyS") return;
   e.preventDefault();
   void toggle();
 }, true);

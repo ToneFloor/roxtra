@@ -12,8 +12,14 @@ export const SAFETY_NOTE = "Saved only on this computer. Anyone with access to t
 export const COOKIE_NAME = ".ROBLOSECURITY";
 export const K_STORE = "rx.accounts";            // chrome.storage.local: the Store below (cookies inside = SENSITIVE)
 export const K_KEY = "rx.accounts.key";          // chrome.storage.session: derived key while unlocked (memory only, cleared on browser close)
-export const K_PENDING = "rx.accounts.pending";  // chrome.storage.session: a cookie that was checked and awaits the user's confirm
-export const K_RESTORE = "rx.accounts.restore";  // chrome.storage.local: the live cookie while a check swaps it (crash recovery)
+export const K_PENDING = "rx.accounts.pending";  // chrome.storage.session: encrypted preview awaiting confirmation
+export const K_RESTORE = "rx.accounts.restore";  // chrome.storage.local: encrypted rollback backup during validation (older versions stored plaintext)
+
+// Older browsers can only enumerate by reading everything, including K_RESTORE. Only names leave this function.
+export async function storageKeys(area: { getKeys?: () => Promise<string[]>; get(keys: null): Promise<Record<string, unknown>> }): Promise<string[]> {
+  return typeof area.getKeys === "function" ? area.getKeys() : Object.keys(await area.get(null));
+}
+
 export const MAX_ACCOUNTS = 12;
 export const PBKDF2_ITER = 600_000;
 export const MIN_PASSPHRASE = 8;

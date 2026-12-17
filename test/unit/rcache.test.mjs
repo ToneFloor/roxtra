@@ -1,5 +1,6 @@
 // Page-load cache of rbx() (src/shared/rcache.ts, used by api.ts) and the tab-wide thumbnail cache.
 import assert from "node:assert/strict";
+import test from "node:test";
 import * as esbuild from "esbuild";
 let loads = 0; // a new bundle per load plus a cleared shared() = a page reload
 const load = async (entry) => {
@@ -32,6 +33,23 @@ viewer = 1; reply = () => json({ who: "stale?" });
 m = await reload();
 assert.deepEqual(await m.rbx("https://x.roblox.com/me", LONG), { who: "A" }, "A is still stored under A"); assert.equal(count(/\/me/), 2);
 assert.ok(mine(1).some((k) => k.endsWith(".https://x.roblox.com/me")) && mine(2).some((k) => k.endsWith(".https://x.roblox.com/me")), "key is rx.c.<viewer>.<url>");
+
+// Two games share a URL. A warm visit must show only that game's friends.
+{
+  const played = async (id) => (await reload()).rbx("https://friends.roblox.com/v1/users/1/friendsWhoPlayed",
+    { ...LONG, headers: { "Roblox-Universe-Id": id } });
+  reply = (_, init) => json(init.headers["Roblox-Universe-Id"]);
+  assert.equal(await played("101"), "101");
+  assert.equal(await played("202"), "202");
+  assert.equal(await played("101"), "101");
+  assert.equal(count(/friendsWhoPlayed/), 2);
+  const headers = { "Roblox-Universe-Id": "303" };
+  const pending = m.rbx("https://friends.roblox.com/v1/users/1/friendsWhoPlayed", { ...LONG, headers });
+  headers["Roblox-Universe-Id"] = "404";
+  assert.equal(await pending, "303", "queued headers must still match the cache key");
+  await m.rbx("https://x.roblox.com/private", { ...LONG, headers: { ...headers, "X-Test": "private" } });
+  assert.ok(!mine(1).some(k => k.includes("private")), "arbitrary headers stay out of page storage");
+}
 
 // ── reload ── Fails if F5 still reads the mirror: the owner changes his avatar on Roblox, reloads, and ROXTRA shows the old answer.
 { let navType = "reload"; const realPerf = Object.getOwnPropertyDescriptor(globalThis, "performance");
@@ -107,5 +125,87 @@ viewer = 1;
   await Promise.all(Array.from({ length: 690 }, (_, i) => m.thumb("assets", i + 10)));
   assert.ok(S.thumbCache.size <= 500, `thumb cap: ${S.thumbCache.size}`); }
 
-console.log("rcache.test ok");
-process.exit(0);
+// A corrupt index must never evict unrelated site storage.
+const { persistSet } = await load("src/shared/rcache.ts");
+ss.set("site", "keep");
+ss.set("rx.c.idx", JSON.stringify(Array(200).fill(["site", 100])));
+persistSet(1, "https://x.roblox.com/new", Date.now() + 300_000, {});
+assert.equal(ss.get("site"), "keep");
+
+test("private responses follow the viewer, public responses stay shared", async () => {
+  const api = await reload();
+  const read = () => Promise.all([api.getTrades("Inbound"), api.getTrade(7), api.getMyPrivateServers(0),
+    api.getTransactionTypes(1), api.rbx("https://x.roblox.com/creator", { ...LONG, private: true })]);
+  let hits = 0;
+  reply = () => json({ hit: ++hits });
+  viewer = 1;
+  const publicUser = await api.getUser(42);
+  const first = await read();
+  assert.deepEqual(await read(), first);
+  viewer = 2;
+  assert.deepEqual(await api.getUser(42), publicUser);
+  (await read()).forEach((v, i) => assert.notDeepEqual(v, first[i]));
+  viewer = null;
+  const unknown = await read();
+  (await read()).forEach((v, i) => assert.notDeepEqual(v, unknown[i]));
+  assert.ok(![...ss.keys()].some(k => /creator|transaction-types/.test(k)));
+});
+
+test("pending private requests cannot supply a new viewer", async () => {
+  const api = await reload();
+  viewer = 1;
+  let finish;
+  reply = () => new Promise(resolve => { finish = resolve; });
+  const a = api.getTrades("Inbound");
+  await Promise.resolve();
+  viewer = 2;
+  reply = () => json({ owner: 2 });
+  const b = api.getTrades("Inbound");
+  finish(json({ owner: 1 }));
+  await assert.rejects(a, { status: 401 });
+  assert.deepEqual(await b, { owner: 2 });
+});
+
+test("viewer and Plus follow updated page identity and do not cache an absent viewer", async () => {
+  await reload();
+  const session = await load("src/shared/session.ts");
+  reply = () => json({ profileDetails: [{ userId: viewer, hasRobloxSubscription: viewer === 1 }] });
+  for (viewer of [1, 2]) {
+    assert.equal(await session.viewerId(), viewer);
+    assert.equal(await session.hasPlus(), viewer === 1);
+  }
+  viewer = null;
+  reply = () => json({ id: 3 });
+  assert.equal(await session.viewerId(), 3);
+  reply = () => json({ id: 4 });
+  assert.equal(await session.viewerId(), 4);
+});
+
+test("a late identity probe cannot override new page metadata or treat an outage as logout", async () => {
+  await reload();
+  const session = await load("src/shared/session.ts");
+  viewer = null;
+  reply = () => new Response("", { status: 503 });
+  assert.equal(await session.viewerId(), null);
+  assert.ok(!ss.has("rx.noUser"));
+  reply = () => { viewer = 2; return json({ id: 1 }); };
+  assert.equal(await session.viewerId(), null);
+  assert.equal(await session.viewerId(), 2);
+});
+
+test("a CSRF retry must verify the original viewer even with stale page metadata", async () => {
+  viewer = 1;
+  for (const actual of [2, null, 1]) {
+    const api = await reload();
+    let writes = 0, checks = 0;
+    reply = (_, init) => {
+      if (init.method === "GET") { checks++; return json({ id: actual }); }
+      if (++writes === 1) return new Response("", { status: 403, headers: { "x-csrf-token": "test" } });
+      return json({});
+    };
+    const result = api.unblockUser(99, viewer);
+    if (actual === viewer) await result;
+    else await assert.rejects(result, { status: 401 });
+    assert.deepEqual([writes, checks], [actual === viewer ? 2 : 1, 1]);
+  }
+});

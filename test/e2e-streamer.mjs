@@ -128,6 +128,14 @@ try {
   await setSettings({ "streamer.preset": "streaming", ...Object.fromEntries(Object.keys(PROBE).map((p) => [`streamer.p.${p}`, true])) });
   await page.waitForSelector("#rx-streamer-pill", { timeout: 5000 });
   check("pill text says Streamer mode", (await page.textContent("#rx-streamer-pill")).trim() === "Streamer mode");
+  for (const event of ["click", "keydown"]) {
+    if (event === "click") await page.dispatchEvent("#rx-streamer-pill", "click");
+    else await page.dispatchEvent("body", "keydown", { altKey: true, shiftKey: true, code: "KeyS" });
+    await page.waitForTimeout(250);
+    check(`page-generated ${event} cannot turn masking off`, (await getSettings())["streamer.preset"] === "streaming");
+    await setSettings({ "streamer.preset": "streaming" });
+    await page.waitForSelector("#rx-streamer-pill");
+  }
   await page.click("#rx-streamer-pill");
   await page.waitForFunction(() => !document.getElementById("roxtra-streamer"), null, { timeout: 5000 });
   check("pill click: preset off in storage", (await getSettings())["streamer.preset"] === "off");
@@ -146,6 +154,12 @@ try {
   await page.keyboard.press("Alt+Shift+S");
   await page.waitForSelector("style#roxtra-streamer", { state: "attached", timeout: 5000 });
   check("Alt+Shift+S again restores the previous preset (recording)", (await getSettings())["streamer.preset"] === "recording");
+  await page.keyboard.down("Alt"); await page.keyboard.down("Shift");
+  await page.keyboard.down("s"); await page.waitForTimeout(250); await page.keyboard.down("s");
+  await page.keyboard.up("s"); await page.keyboard.up("Shift"); await page.keyboard.up("Alt");
+  await page.waitForTimeout(250);
+  check("holding the shortcut changes the preset only once", (await getSettings())["streamer.preset"] === "off");
+  await setSettings({ "streamer.preset": "recording" });
   await setSettings({ "streamer.hotkey": false });
   await page.waitForTimeout(200);
   await page.keyboard.press("Alt+Shift+S"); await page.waitForTimeout(400);

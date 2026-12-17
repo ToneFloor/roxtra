@@ -10,9 +10,10 @@
 import { loadSettings } from "../shared/settingsCore";
 import { h, injectStyle, closeAnimated } from "../shared/dom";
 import { icon, emptyArt } from "../shared/icons";
-import { viewerId } from "../shared/session";
-import { ensureMigrated, readMine, writeMine } from "../shared/userData";
-import { G_TRADERULES } from "../shared/userStores";
+import { freshViewerId, viewerId } from "../shared/session";
+import { ensureMigrated } from "../shared/userData";
+import { scopedKey } from "../shared/userScope";
+import { G_TRADEDATES, G_TRADERULES } from "../shared/userStores";
 import { ApiError, blockUser, checkBlocked, declineTrade, getCatalogDetails, getResaleData, getTrade, getTrades, rbx, thumb, type TradeRow } from "../shared/api";
 import { emptyFilter, isFiltering, recentItems, rowMatches, sidesOf, summarize, tally, type FilterSpec, type PriceOpts, type Summary, type TradeAsset, type TradeDetail, type Verdict } from "../shared/trade";
 import { ROLIMONS_SITE, creditParts, demandLabel, itemWorth, parseBasis, rolimonsItemLink, trendLabel, type Basis, type RolimonsItem } from "../shared/rolimons";
@@ -31,17 +32,17 @@ const CSS = `
 #rx-trades{position:fixed;right:16px;bottom:16px;z-index:9999;font:13px var(--rx-font);color:var(--rx-text)}
 #rx-trades .rx-pill{cursor:pointer;font-weight:700;padding:9px 16px;border-radius:var(--rx-pill);border:0;background:var(--rx-primary);color:var(--rx-on-primary);box-shadow:var(--rx-shadow-2);transition:transform var(--rx-dur-1) var(--rx-ease),box-shadow var(--rx-dur-1) var(--rx-ease)}
 #rx-trades .rx-pill:hover{transform:translateY(-1px)}#rx-trades .rx-pill:active{transform:none}
-#rx-trades .rx-panel{width:min(460px,calc(100vw - 32px));max-height:75vh;overflow:auto;border-radius:var(--rx-r3);background:var(--rx-surface-1);border:1px solid var(--rx-line);box-shadow:var(--rx-shadow-2);padding:12px;transform-origin:100% 100%;animation:rx-pop-in var(--rx-dur-2) var(--rx-ease) both}
+#rx-trades .rx-panel{box-sizing:border-box;width:min(460px,calc(100vw - 32px));max-height:75vh;overflow:auto;border-radius:var(--rx-r3);background:var(--rx-surface-1);border:1px solid var(--rx-line);box-shadow:var(--rx-shadow-2);padding:12px;transform-origin:100% 100%;animation:rx-pop-in var(--rx-dur-2) var(--rx-ease) both}
 #rx-trades h3{margin:0 0 8px;font-size:16px;display:flex;align-items:center;gap:8px;color:var(--rx-text-strong)}
 #rx-trades .rx-x{margin-left:auto;cursor:pointer;border:0;background:none;color:inherit;font-size:18px}
 #rx-trades .rx-tabs{display:flex;gap:4px;margin-bottom:8px;border-bottom:1px solid var(--rx-line)}
-#rx-trades .rx-tab{cursor:pointer;border:0;background:none;color:inherit;padding:6px 10px;font:inherit;font-weight:600;opacity:.65;border-bottom:2px solid transparent;transition:opacity var(--rx-dur-1) var(--rx-ease),border-color var(--rx-dur-1) var(--rx-ease)}
-#rx-trades .rx-tab:hover{opacity:1}
-#rx-trades .rx-tab.rx-on{opacity:1;border-bottom-color:var(--rx-emph)}
+#rx-trades .rx-tab{cursor:pointer;border:0;background:none;color:var(--rx-text-muted);padding:6px 10px;font:inherit;font-weight:600;border-bottom:2px solid transparent;transition:opacity var(--rx-dur-1) var(--rx-ease),border-color var(--rx-dur-1) var(--rx-ease)}
+#rx-trades .rx-tab:hover{color:var(--rx-text-strong)}
+#rx-trades .rx-tab.rx-on{color:var(--rx-text-strong);border-bottom-color:var(--rx-emph)}
 #rx-trades .rx-t{border-top:1px solid var(--rx-line);padding:8px 0;cursor:pointer}
 #rx-trades .rx-hide{display:none!important}
 #rx-trades{interpolate-size:allow-keywords}
-#rx-trades .rx-top{display:flex;gap:6px 8px;align-items:center;flex-wrap:wrap}
+#rx-trades .rx-top{border:0;background:none;padding:0;width:100%;font:inherit;color:inherit;cursor:pointer;display:flex;gap:6px 8px;align-items:center;flex-wrap:wrap}
 #rx-trades .rx-chip{font-weight:700;font-size:12px;padding:2px 9px;border-radius:var(--rx-pill);background:var(--rx-surface-3);color:var(--rx-text)}
 #rx-trades .rx-win{background:var(--rx-pos-soft);color:var(--rx-pos)}#rx-trades .rx-fair{background:var(--rx-surface-3);color:var(--rx-text)}#rx-trades .rx-loss{background:var(--rx-neg-soft);color:var(--rx-neg)}#rx-trades .rx-unknown{background:var(--rx-warn-soft);color:var(--rx-warn)}
 #rx-trades .rx-num{margin-left:auto;font-variant-numeric:tabular-nums}
@@ -100,7 +101,7 @@ type RowState = {
   completed: CompletedDate | null | undefined;
   failed: boolean; open: boolean; hidden: boolean; el: HTMLElement;
 };
-type TabState = { type: TabType; rows: RowState[]; cursor: string | null; started: boolean; busy: boolean; recentOpen: boolean; pane: HTMLElement; head: HTMLElement; /** confirmation boxes (live decline / block); never repainted by refreshHead */ dialog: HTMLElement; extra: HTMLElement; note: HTMLElement; list: HTMLElement; foot: HTMLElement };
+type TabState = { type: TabType; rows: RowState[]; cursors: Set<string>; cursor: string | null; started: boolean; busy: boolean; recentOpen: boolean; pane: HTMLElement; head: HTMLElement; /** confirmation boxes (live decline / block); never repainted by refreshHead */ dialog: HTMLElement; extra: HTMLElement; note: HTMLElement; list: HTMLElement; foot: HTMLElement };
 
 let CFG: Cfg = { filter: true, risk: true, pills: true, completedDate: true, recentItems: true, rolimons: true, basis: "value", blockUser: false };
 
@@ -134,7 +135,7 @@ function renderRow(r: RowState): HTMLElement {
   const { t, s } = r;
   const chip = r.failed ? h("span", { class: "rx-chip rx-unknown" }, "Unavailable")
     : !s ? h("span", { class: "rx-chip rx-unknown" }, "Loading…")
-    : h("span", { class: `rx-chip rx-${s.verdict}` }, s.verdict === "unknown" ? "No RAP data" : s.verdict === "win" ? "In your favour" : s.verdict === "loss" ? "Lopsided against you" : "Fair");
+    : h("span", { class: `rx-chip rx-${s.verdict}` }, s.verdict === "unknown" ? "Incomplete prices" : s.verdict === "win" ? "In your favour" : s.verdict === "loss" ? "Lopsided against you" : "Fair");
   const sides = s && r.detail && s.giveValueTotal !== null ? sidesOf(r.detail, ROL.myId) : null;
   const tot = (rap: number, value: number | null) => (value === null ? R(rap) : `RAP ${R(rap)} · Value ${R(value)}`);
   const unknown = s ? (s.basis === "value" ? s.give.unknownValue + s.get.unknownValue : s.give.unknownRap + s.get.unknownRap) : 0;
@@ -161,11 +162,16 @@ function renderRow(r: RowState): HTMLElement {
     sub = h("div", { class: "rx-sub", "data-dates": "1" }, `${label} ${fmtDate(t.created)}`,
       c ? ` · Completed ${fmtDate(c.completed)}` : c === null ? " · Completed: not found" : "");
   }
-  const el = h("div", { class: "rx-t" + (r.open ? " rx-open" : "") + (r.hidden ? " rx-hide" : ""), "data-trade": String(t.id), onclick: () => { r.open = !r.open; el.classList.toggle("rx-open", r.open); if (r.open) hooks.open?.(r); } },
-    h("div", { class: "rx-top" }, h("strong", null, t.user.displayName || t.user.name), chip,
+  const el = h("div", { class: "rx-t" + (r.open ? " rx-open" : "") + (r.hidden ? " rx-hide" : ""), "data-trade": String(t.id),
+    onclick: () => {
+      r.open = !r.open; el.classList.toggle("rx-open", r.open);
+      el.querySelector(".rx-top")?.setAttribute("aria-expanded", String(r.open));
+      if (r.open) hooks.open?.(r);
+    } },
+    h("button", { class: "rx-top", type: "button", "aria-expanded": String(r.open) }, h("strong", null, t.user.displayName || t.user.name), chip,
       CFG.pills && r.risk ? riskPill(r.risk) : null,
       projRow ? h("span", { class: "rx-proj", "data-projected-row": "1", title: "You would receive an item Rolimons marks as projected." }, "Projected item") : null,
-      s ? h("span", { class: "rx-num" + diffCls }, sign(s.diff) + (s.diffPct !== null ? ` (${s.diffPct > 0 ? "+" : ""}${s.diffPct.toFixed(0)}%)` : "")) : null),
+      s && !unknown ? h("span", { class: "rx-num" + diffCls }, sign(s.diff) + (s.diffPct !== null ? ` (${s.diffPct > 0 ? "+" : ""}${s.diffPct.toFixed(0)}%)` : "")) : null),
     sub,
     dec?.decline ? h("div", { class: "rx-would" }, `Would ${dec.direction === "outbound" ? "cancel" : "decline"}: ${dec.reasons.join("; ")}`) : null,
     h("div", { class: "rx-det" }, det, riskBox, dec?.notes.length ? h("div", { "data-rule-notes": "1" }, dec.notes.join(" ")) : null,
@@ -175,18 +181,7 @@ function renderRow(r: RowState): HTMLElement {
 }
 
 // ── Completed dates: storage + Roblox lookups (RoValra's order: inbox message, then TradeRobux) ──
-const DATES_KEY = "roxtra.tradeDates";
 const MAX_MESSAGE_PAGES = 50, MESSAGE_PAGE_BATCH = 5, MAX_ROBUX_PAGES = 10;
-let storedDates: Promise<Record<string, CompletedDate>> | null = null;
-// The cache is per Roblox account (roxtra.tradeDates@<user id>): another account on this browser never sees these dates.
-// Logged out: nothing is read and nothing is saved.
-const loadDates = () => (storedDates ??= readMine<Record<string, CompletedDate>>(DATES_KEY).then((d) => d ?? {}).catch(() => ({})));
-async function saveDates(add: Record<string, CompletedDate>) {
-  const all = capDates({ ...(await loadDates()), ...add });
-  storedDates = Promise.resolve(all);
-  await writeMine(DATES_KEY, all).catch(() => false);
-}
-
 class DateFinder {
   private inbox: InboxMessage[] = []; private inboxPage = 0; private inboxTotal: number | null = null; private inboxDone = false;
   private robux: BalanceTx[] = []; private robuxCursor = ""; private robuxDone = false; private robuxPages = 0;
@@ -194,7 +189,7 @@ class DateFinder {
 
   private async inboxPageAt(n: number): Promise<InboxMessage[]> {
     const d = await rbx<{ collection?: InboxMessage[]; totalPages?: number }>(
-      `https://privatemessages.roblox.com/v1/messages?messageTab=inbox&pageNumber=${n}&pageSize=20`, { ttl: 120_000, retry429: false });
+      `https://privatemessages.roblox.com/v1/messages?messageTab=inbox&pageNumber=${n}&pageSize=20`, { ttl: 120_000, retry429: false, private: true });
     this.inboxTotal = d.totalPages ?? this.inboxTotal;
     return d.collection ?? [];
   }
@@ -215,7 +210,7 @@ class DateFinder {
       if (this.robuxPages >= MAX_ROBUX_PAGES) { this.robuxDone = true; break; }
       const d = await rbx<{ data?: BalanceTx[]; nextPageCursor?: string | null }>(
         `https://economy.roblox.com/v2/users/${this.myId}/transactions?transactionType=TradeRobux&limit=100${this.robuxCursor ? `&cursor=${encodeURIComponent(this.robuxCursor)}` : ""}`,
-        { ttl: 120_000, retry429: false }).catch(() => null);
+        { ttl: 120_000, retry429: false, private: true }).catch(() => null);
       this.robuxPages++;
       this.robux.push(...(d?.data ?? []));
       this.robuxCursor = d?.nextPageCursor ?? "";
@@ -232,22 +227,37 @@ class DateFinder {
   }
 }
 
-function paintOne(r: RowState) { const n = renderRow(r); r.el.replaceWith(n); r.el = n; }
+function paintOne(r: RowState) {
+  const focused = document.activeElement === r.el.querySelector(".rx-top");
+  const n = renderRow(r); r.el.replaceWith(n); r.el = n;
+  if (focused) n.querySelector("button")?.focus({ preventScroll: true });
+}
 
 async function openPanel(panel: HTMLElement, band: number, rulesOn: boolean, liveOn: boolean) {
-  let myId: number | null = null;
+  const myId = await viewerId();
+  ROL.myId = myId;
   let auto: Automation = { rules: emptyRules(), audit: [] };
-  const me = await viewerId().catch(() => null); // rules, audit log and dates are stored per signed-in account (shared/session.ts)
-  if (rulesOn) { await ensureMigrated(G_TRADERULES, me); auto = await loadAutomation(me).catch(() => auto); }
-  const persist = () => saveAutomation(me, auto).catch(() => false);
+  if (rulesOn) { await ensureMigrated(G_TRADERULES, myId); auto = await loadAutomation(myId).catch(() => auto); }
+  async function verifyAccount(box: HTMLElement) {
+    const same = myId && await freshViewerId() === myId;
+    if (!same) box.textContent = "Could not confirm your account. Reload Trades and try again.";
+    return same && box.isConnected && !box.classList.contains("rx-closing") && !panel.classList.contains("rx-closing");
+  }
+  const persist = () => saveAutomation(myId, auto).catch(() => false);
   let spec: FilterSpec = emptyFilter();
   const itemRisk = new Map<number, ItemRisk | null>();
   const pendingItems = new Map<number, Promise<void>>();
+  const datesKey = scopedKey("roxtra.tradeDates", myId);
+  async function loadDates(): Promise<Record<string, CompletedDate>> {
+    if (!datesKey) return {};
+    await ensureMigrated(G_TRADEDATES, myId);
+    return ((await chrome.storage.local.get(datesKey))[datesKey] ?? {}) as Record<string, CompletedDate>;
+  }
   let finder: DateFinder | null = null;
 
   const mkTab = (type: TabType): TabState => {
     const head = h("div"), dialog = h("div"), extra = h("div"), note = h("div"), list = h("div"), foot = h("div");
-    return { type, rows: [], cursor: null, started: false, busy: false, recentOpen: false, head, dialog, extra, note, list, foot, pane: h("div", null, head, dialog, extra, note, list, foot) };
+    return { type, rows: [], cursors: new Set(), cursor: null, started: false, busy: false, recentOpen: false, head, dialog, extra, note, list, foot, pane: h("div", null, head, dialog, extra, note, list, foot) };
   };
   const tabs: Record<TabType, TabState> = { Inbound: mkTab("Inbound"), Outbound: mkTab("Outbound"), Completed: mkTab("Completed") };
   let active: TabType | "Rules" = "Inbound";
@@ -372,7 +382,12 @@ async function openPanel(panel: HTMLElement, band: number, rulesOn: boolean, liv
       catch (e) { err = e instanceof ApiError && e.status === 429 ? "Roblox is rate limiting this lookup; try again in a minute." : "Could not read your Roblox inbox for the dates."; break; }
       paint(r);
     }
-    if (Object.keys(found).length) await saveDates(found);
+    if (datesKey && Object.keys(found).length && await viewerId() === myId) {
+      try {
+        const dates = capDates({ ...await loadDates(), ...found });
+        await chrome.storage.local.set({ [datesKey]: dates });
+      } catch { /* keep the dates in the panel if local storage is unavailable */ }
+    }
     refreshExtra(tab);
     const st = tab.extra.querySelector<HTMLElement>("[data-dates-status]");
     if (st) st.textContent = err || `Found ${Object.keys(found).length} of ${todo.length}. Trades with no inbox message or Robux record show "not found".`;
@@ -459,7 +474,7 @@ async function openPanel(panel: HTMLElement, band: number, rulesOn: boolean, liv
     if (!ids.length) return;
     const batch = flagged.map((r) => r.dec!).filter((d) => ids.includes(d.tradeId)); // kept as confirmed: saving rules or a refresh replaces the rows during the run
     const box = h("div", { class: "rx-confirm", "data-confirm": "1" },
-      h("strong", null, `${verb === "cancel" ? "Cancel" : "Decline"} these ${ids.length} trade${ids.length === 1 ? "" : "s"}? This cannot be undone.`),
+      h("strong", null, `${verb === "cancel" ? "Cancel" : "Decline"} ${ids.length === 1 ? "this trade" : `these ${ids.length} trades`}? This cannot be undone.`),
       ...flagged.map((r) => h("div", { class: "rx-log" }, `#${r.t.id} ${dir === "outbound" ? "to" : "from"} ${r.dec!.userName}: ${r.dec!.reasons.join("; ")}`)));
     const go = h("button", { class: "rx-btn rx-danger", "data-act": "confirm-decline" }, `Yes, ${verb} ${ids.length}`);
     const no = h("button", { class: "rx-btn rx-sec", onclick: () => { closeAnimated(box, { remove: true }); } }, "Cancel");
@@ -472,7 +487,8 @@ async function openPanel(panel: HTMLElement, band: number, rulesOn: boolean, liv
         const id = dec.tradeId;
         let err = "", limited = false;
         for (let attempt = 0; ; attempt++) {
-          try { await declineTrade(id); err = ""; break; }
+          if (!await verifyAccount(box)) { await persist(); return; }
+          try { await declineTrade(id, myId!); err = ""; break; }
           catch (e) {
             limited = e instanceof ApiError && e.status === 429;
             if (limited && attempt < DECLINE_MAX_RETRIES) { rateHits++; await sleep(backoffMs(rateHits, (e as ApiError).retryAfter)); if (open()) continue; }
@@ -513,12 +529,22 @@ async function openPanel(panel: HTMLElement, band: number, rulesOn: boolean, liv
       const logs: AuditEntry[] = [];
       const entry = (outcome: AuditEntry["outcome"], reason: string): AuditEntry => ({ at: new Date().toISOString(), tradeId: r.t.id, userId: u.id, userName: name, mode: "live", outcome, reasons: [reason], direction: "inbound" });
       let msg: string;
-      try { await blockUser(u.id); } catch { box.replaceChildren(h("div", null, "Could not block this user. Try again."), h("button", { class: "rx-btn rx-sec", onclick: () => closeAnimated(box, { remove: true }) }, "OK")); return; }
+      if (!await verifyAccount(box)) return;
+      try { await blockUser(u.id, myId!); } catch { box.replaceChildren(h("div", null, "Could not block this user. Try again."), h("button", { class: "rx-btn rx-sec", onclick: () => closeAnimated(box, { remove: true }) }, "OK")); return; }
       logs.push(entry("blocked", "Blocked from the trade panel"));
       msg = `Blocked @${u.name}.`;
       if (canDecline && alsoDecline.checked) {
-        try { await declineTrade(r.t.id); msg = `Blocked @${u.name} and declined the trade.`; logs.push(entry("declined", "Declined together with the block")); r.el.remove(); tab.rows = tab.rows.filter((x) => x !== r); }
-        catch { msg = `Blocked @${u.name}, but the trade could not be declined.`; }
+        if (!await verifyAccount(box)) {
+          msg = "Blocked. Could not confirm your account for the decline.";
+        } else {
+          try {
+            await declineTrade(r.t.id, myId!);
+            msg = `Blocked @${u.name} and declined the trade.`;
+            logs.push(entry("declined", "Declined together with the block"));
+            r.el.remove();
+            tab.rows = tab.rows.filter((x) => x !== r);
+          } catch { msg = `Blocked @${u.name}, but the trade could not be declined.`; }
+        }
       }
       if (rulesOn) { auto.audit = addAudit(auto.audit, logs.reverse()); await persist(); }
       box.replaceChildren(h("div", { "data-block-done": "1" }, msg), h("button", { class: "rx-btn rx-sec", onclick: () => { closeAnimated(box, { remove: true }); refreshHead(tab); } }, "OK"));
@@ -534,12 +560,18 @@ async function openPanel(panel: HTMLElement, band: number, rulesOn: boolean, liv
     tab.busy = true;
     tab.foot.replaceChildren(h("div", { class: "rx-msg" }, tab.started ? "Loading more…" : `Loading ${tab.type.toLowerCase()} trades…`));
     try {
-      const first = !tab.started;
-      if (first && myId === null) { myId = await viewerId(); ROL.myId = myId; }
       const page = await getTrades(tab.type, tab.cursor ?? "");
-      tab.started = true; tab.cursor = page.nextPageCursor || null;
-      const stored: Record<string, CompletedDate> = tab.type === "Completed" && CFG.completedDate ? await loadDates() : {};
-      const fresh: RowState[] = page.data.map((t) => ({ t, tab: tab.type, detail: null, s: null, dec: null, risk: null, riskBusy: false, completed: stored[String(t.id)], failed: false, open: false, hidden: false, el: h("div") }));
+      tab.started = true;
+      if (tab.cursor) tab.cursors.add(tab.cursor);
+      const repeated = page.nextPageCursor && tab.cursors.has(page.nextPageCursor);
+      tab.cursor = repeated ? null : page.nextPageCursor || null;
+      const seen = new Set(tab.rows.map((r) => r.t.id));
+      const stored: Record<string, CompletedDate> = tab.type === "Completed" && CFG.completedDate ? await loadDates().catch(() => ({})) : {};
+      const fresh: RowState[] = page.data.filter((t) => {
+        if (seen.has(t.id)) return false;
+        seen.add(t.id);
+        return true;
+      }).map((t) => ({ t, tab: tab.type, detail: null, s: null, dec: null, risk: null, riskBusy: false, completed: stored[String(t.id)], failed: false, open: false, hidden: false, el: h("div") }));
       for (const r of fresh) { r.hidden = !visible(r); r.el = renderRow(r); tab.list.append(r.el); }
       tab.rows.push(...fresh);
       tab.foot.replaceChildren();
@@ -556,6 +588,7 @@ async function openPanel(panel: HTMLElement, band: number, rulesOn: boolean, liv
       await Promise.all([worker(), worker(), worker()]);
       // With Rolimons on, judging waits for its values (below) so the log is written once, on the numbers the panel shows.
       if (rulesOn && !CFG.rolimons) await recordJudged(fresh);
+      if (repeated) tab.foot.append(h("div", { class: "rx-msg" }, "Roblox repeated a page. Showing loaded trades only."));
       if (tab.cursor) tab.foot.append(h("button", { class: "rx-btn rx-sec", "data-act": "more", onclick: () => loadMore(tab) }, "Load more"));
       refreshExtra(tab); updateNote(tab);
       if (spec.minRisk > 0) scoreRows(fresh).then(() => refreshExtra(tab));
@@ -569,7 +602,7 @@ async function openPanel(panel: HTMLElement, band: number, rulesOn: boolean, liv
   // ── Filter bar ───────────────────────────────────────────────────────────
   const qInput = h("input", { type: "search", class: "rx-q", "data-filter": "q", placeholder: "Search player, item or trade #", "aria-label": "Search trades" }) as HTMLInputElement;
   const mkSel = (name: string, opts: [string, string][]) => h("select", { "data-filter": name, "aria-label": name }, ...opts.map(([v, l]) => h("option", { value: v }, l))) as HTMLSelectElement;
-  const vSel = mkSel("verdict", [["all", "Any verdict"], ["win", "In your favour"], ["fair", "Fair"], ["loss", "Lopsided against you"], ["unknown", "No RAP data"]]);
+  const vSel = mkSel("verdict", [["all", "Any verdict"], ["win", "In your favour"], ["fair", "Fair"], ["loss", "Lopsided against you"], ["unknown", "Incomplete prices"]]);
   const rSel = mkSel("risk", [["0", "Any risk"], ["1", "Low risk or higher"], ["2", "Medium risk or higher"], ["3", "High risk or higher"], ["4", "Insane risk"]]);
   const clearBtn = h("button", { class: "rx-btn rx-sec", "data-act": "clear-filter", style: { display: "none", margin: "0" }, onclick: () => { qInput.value = ""; vSel.value = "all"; rSel.value = "0"; readFilter(); } }, "Clear");
   function setQuery(q: string) { qInput.value = q; readFilter(); }
@@ -637,7 +670,7 @@ async function openPanel(panel: HTMLElement, band: number, rulesOn: boolean, liv
         h("span", { class: "rx-hint", title: new Date(e.at).toLocaleString() }, Number.isNaN(at) ? "" : timeAgo(at)));
     });
     rulesPane.replaceChildren(
-      h("div", { class: "rx-hint" }, liveOn ? "Live declines are allowed, but only after you confirm a listed batch on the Inbound tab." : "Dry run: trades that break a rule are flagged and logged, never declined."),
+      h("div", { class: "rx-hint" }, liveOn ? "Live declines are allowed, but only after you confirm a listed batch." : "Dry run: trades that break a rule are flagged and logged, never declined."),
       form, save, saved,
       h("h3", null, `Audit log (${auto.audit.length}/200)`), ...(auto.audit.length ? [clear] : []),
       ...(log.length ? log : [h("div", { class: "rx-msg" }, "Nothing logged yet.")]));

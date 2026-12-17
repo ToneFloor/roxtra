@@ -227,6 +227,24 @@ try {
   const pick = async (label) => { await page.click(`#rx-fc-bar .rx-fc-f:has(.rx-fc-fl:text-is("${label}"))`); await sleep(120); };
   check("chip counts follow the data", JSON.stringify(await chips()) === JSON.stringify(["All 6*", "Pinned 2", "Best friends 1", "Duo 2", "School 1", "Trusted", "Online", "In game", "Banned 2"]), JSON.stringify(await chips()));
   check("default sort: pinned first in pin order (Amy, Cy), then Roblox's order", (await visible()).join() === "102,104,101,6,103,17", (await visible()).join());
+  const bar = page.locator("#rx-fc-bar");
+  const trusted = bar.locator('[data-key="trusted"]');
+  const insertNative = () => bar.evaluate(el => el.insertAdjacentHTML("beforebegin",
+    `<div id="native"><div class="container-header"><div class="chip-filters-container" style="display:flex;gap:8px;padding:12px 0">
+      <button type="button" aria-pressed="true" style="border-radius:16px;padding:6px 12px;background:#222;color:white"><span>All</span></button>
+      <button type="button" aria-pressed="false" style="border-radius:16px;padding:6px 12px"><span>Trusted</span></button>
+    </div></div></div>`));
+  const removeNative = () => page.locator("#native").evaluate(el => el.remove());
+  await bar.evaluate(el => el.insertAdjacentHTML("beforebegin", '<button id="other" aria-pressed="false">Trusted</button>'));
+  await sleep(120);
+  check("unrelated Trusted button leaves the fallback available", await trusted.isVisible());
+  await page.locator("#other").evaluate(el => el.remove());
+  await insertNative(); await sleep(120);
+  await page.locator(".friends-content").screenshot({ path: path.join(OUT, "trusted-native.png") });
+  check("late native Trusted replaces just Roxtra Trusted without a request", await trusted.count() === 0 && await page.locator("#native button:visible").count() === 2 && trustedCalls === 0);
+  await pick("School"); check("custom filter alongside native chips", (await visible()).join() === "101");
+  await pick("All"); check("can clear custom filter with native chips present", (await visible()).length === 6);
+  await removeNative(); await trusted.waitFor();
   await pick("Pinned"); check("Pinned filter", (await visible()).join() === "102,104", (await visible()).join());
   await pick("Best friends"); check("Best friends filter", (await visible()).join() === "102", (await visible()).join());
   await pick("Duo"); check("category filter (Duo)", (await visible()).join() === "102,104", (await visible()).join());
@@ -249,6 +267,11 @@ try {
   check("Trusted chip now carries its count", (await chips()).some((c) => c.startsWith("Trusted 2")), JSON.stringify(await chips()));
   await pick("All"); await pick("Trusted");
   check("Trusted again: no second call (answer kept)", trustedCalls === 1);
+  await trusted.focus();
+  await insertNative(); await sleep(120);
+  check("native Trusted clears the active fallback filter", await trusted.count() === 0 && (await visible()).length === 6 && trustedCalls === 1);
+  check("focus follows Trusted to the native button", await page.locator("#native button:focus", { hasText: "Trusted" }).count() === 1);
+  await removeNative(); await trusted.waitFor();
   await pick("All"); await page.selectOption("#rx-fc-bar select", "recent");
   check("Recently online: in game, Studio, online, then offline in Roblox's order", (await visible()).join() === "101,104,102,6,103,17", (await visible()).join());
   check("...no second presence call", presenceCalls.length === 1);

@@ -187,3 +187,7 @@ assert.equal(m.backoffMs(0), 300); assert.equal(m.backoffMs(1), 600); assert.equ
 assert.equal(m.backoffMs(1, 2), 2000); assert.equal(m.backoffMs(1, 60), m.DECLINE_BACKOFF_CAP_MS); assert.equal(m.backoffMs(30), m.DECLINE_BACKOFF_CAP_MS);
 
 console.log("tradeRules.test ok");
+
+const missingRap = m.evaluateTrade(unk, 10, R({ minRap: 1 }), { price: { valueOf: () => 500, basis: "value" } });
+assert.equal(missingRap.decline, false, "a known Value is not a zero RAP");
+assert.ok(missingRap.notes.length);

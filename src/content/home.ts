@@ -11,17 +11,17 @@
 // lookup, one icon batch, each only when needed), privacy settings load on the first button click,
 // and the playtime strip reads local storage only. One small MutationObserver watches the
 // friends row itself (never the page) so tiles Roblox redraws get their labels back.
-import { h, injectStyle, waitFor, closeAnimated } from "../shared/dom";
+import { h, injectStyle, waitFor } from "../shared/dom";
 import { icon } from "../shared/icons";
 import { sectionHead } from "../shared/sectionHead";
 import { loadSettings, watchSettings, type Settings } from "../shared/settingsCore";
 import { getFriends, rbx } from "../shared/api";
-import { viewerId } from "../shared/session";
+import { freshViewerId, viewerId } from "../shared/session";
 import {
   chunk, lastPlayedDays, mergeContinue, normalizePins, parsePlaceNames, parsePrivacy,
   parsePrivateUniverses, parseRecentlyVisited, pinOrder, planPrivacy, PlaceNames, playtimeSummary, presenceMap, privacyLabel,
   privateCandidates, sameContinue, selectable, settingTitle, statusLine, subNamesByUser, subplaceIds, tileIds, togglePinned, userIdFromHref,
-  type CGame, type Change, type FriendRef, type Presence, type PrivacyKey, type PrivacySetting,
+  type CGame, type Presence, type PrivacyKey, type PrivacySetting,
 } from "../shared/home";
 import { startReveal } from "../shared/revealRun";
 import { presenceHref } from "../shared/btrextras";
@@ -39,7 +39,6 @@ const CAROUSEL = "#HomeContainer .react-friends-carousel-container";
 // Real class is "friends-carousel-list-container-not-full" (probably plain "-container" when the row is full): match by prefix.
 const LIST = '[class*="friends-carousel-list-container"]';
 const LABELS = '[data-testid="friends-carousel-tile-labels"]';
-const NAME = `${LABELS} span.text-truncate-end`;
 const TILE = ".friends-carousel-tile";
 const PROFILE_LINK = 'a.avatar-card-link[href*="/users/"], a[href*="/users/"][href*="/profile"]';
 
@@ -49,7 +48,6 @@ const HOST_ID = "rx-home";
 const PRESENCE_URL = "https://presence.roblox.com/v1/presence/users";
 const SETTINGS_URL = "https://apis.roblox.com/user-settings-api/v1/user-settings";
 const MAX_FRIENDS = 400;
-const FIRST_PRESENCE = 50; // when the row has no tiles to read yet
 const PLACES_URL = "https://games.roblox.com/v1/games/multiget-place-details";
 const PLACES_PER_CALL = 50; // not verified against Roblox's limit
 // Continue row (logged-in SDUI markup, live-selectors.md "/charts LOGGED IN": #collection-carousel-item > .height-full > .sdui-game-tile > a.sdui-game-tile-primary)
@@ -69,12 +67,13 @@ const CSS = `
 #${HOST_ID} *{box-sizing:border-box}
 #${HOST_ID} .rx-hm-card{border:1px solid var(--rx-line);border-radius:var(--rx-r3);background:var(--rx-surface-1);padding:12px 16px}
 #${HOST_ID} .rx-hm-card>.rx-sec-head{margin:0}
-#${HOST_ID} button.rx-hm-btn{cursor:pointer;border:1px solid var(--rx-line);border-radius:var(--rx-r1);background:var(--rx-surface-2);color:inherit;font:inherit;font-size:12px;padding:4px 10px}
+#${HOST_ID} button.rx-hm-btn{min-height:28px;cursor:pointer;border:1px solid var(--rx-line);border-radius:var(--rx-r1);background:var(--rx-surface-2);color:inherit;font:inherit;font-size:12px;padding:4px 10px}
 #${HOST_ID} button.rx-hm-btn:hover{border-color:var(--rx-emph)}
 #${HOST_ID} button.rx-hm-btn[disabled]{opacity:.5;cursor:default}
 #${HOST_ID} button.rx-hm-danger{background:var(--rx-primary);border-color:transparent;color:var(--rx-on-primary)}
 #${HOST_ID} .rx-hm-muted{opacity:.7}
 #${HOST_ID} .rx-hm-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+@media(max-width:640px){#${HOST_ID} .rx-hm-bar{order:1;width:100%}}
 #${HOST_ID} .rx-hm-opts{display:flex;flex-direction:column;gap:4px;margin-top:8px}
 #${HOST_ID} .rx-hm-opts button{text-align:left}
 #${HOST_ID} .rx-hm-opts button.rx-cur{border-color:var(--rx-emph);font-weight:700}
@@ -98,7 +97,7 @@ const CSS = `
 .rx-home-meta .rx-s-studio{color:var(--rx-warn)}
 .rx-home-meta .rx-s-online{color:var(--rx-emph)}
 .rx-home-meta .rx-s-offline{opacity:.6;font-weight:400}
-.rx-home-tile .rx-pin{position:absolute;top:0;right:0;z-index:3;width:22px;height:22px;line-height:20px;padding:0;border:0;border-radius:50%;cursor:pointer;font-size:14px;background:var(--rx-surface-3);color:var(--rx-text-strong);opacity:0;transition:opacity var(--rx-dur-1) var(--rx-ease)}
+.rx-home-tile .rx-pin{position:absolute;top:0;right:0;z-index:3;width:24px;height:24px;line-height:20px;padding:0;border:0;border-radius:50%;cursor:pointer;font-size:14px;background:var(--rx-surface-3);color:var(--rx-text-strong);opacity:0;transition:opacity var(--rx-dur-1) var(--rx-ease)}
 .rx-home-tile:hover .rx-pin,.rx-home-tile .rx-pin:focus-visible,.rx-home-tile .rx-pin.rx-on{opacity:1}
 .rx-home-tile .rx-pin.rx-on{color:var(--rx-warn)}
 .rx-hm-fc{position:relative}
@@ -123,7 +122,7 @@ function whenVisible(el: Element, fn: () => void): () => void {
 }
 
 // ── state of the current mount ───────────────────────────────────────────────
-type Ctx = { friends: Map<number, FriendRef>; presence: Map<number, Presence>; subs: Map<number, string>; loaded: boolean; at: number; asked: Set<number> };
+type Ctx = { names: Map<number, string>; presence: Map<number, Presence>; subs: Map<number, string>; loaded: boolean; at: number; asked: Set<number> };
 let gen = 0;
 let undo: (() => void)[] = [];
 let pins: number[] = [];
@@ -175,7 +174,11 @@ function applyPin(tile: HTMLElement, id: number) {
   let btn = tile.querySelector<HTMLButtonElement>(":scope .rx-pin");
   if (!btn) {
     btn = h("button", { type: "button", class: "rx-pin" }, icon("star-filled", 14));
-    btn.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); void flipPin(id); });
+    btn.addEventListener("click", (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const current = tileId(tile);
+      if (current) void flipPin(current);
+    });
     tile.append(btn);
   }
   btn.classList.toggle("rx-on", isPinned);
@@ -203,8 +206,7 @@ async function flipPin(id: number) {
 let fc: { cats: CategoryState; titles: boolean } | null = null;
 function decorateFc(tile: HTMLElement) {
   const id = tileId(tile);
-  if (!id) return;
-  const best = !!fc && isBest(fc.cats, id), t = fc?.titles ? titleOf(fc.cats, id) : "";
+  const best = !!id && !!fc && isBest(fc.cats, id), t = id && fc?.titles ? titleOf(fc.cats, id) : "";
   const heart = tile.querySelector<HTMLElement>(":scope > .rx-hm-best");
   if (best && !heart) { tile.classList.add("rx-hm-fc"); tile.append(h("span", { class: "rx-hm-best", role: "img", "aria-label": "Best friend", title: "Best friend" }, icon("heart-filled", 12))); }
   else if (!best && heart) { heart.remove(); tile.classList.remove("rx-hm-fc"); }
@@ -218,17 +220,28 @@ function decorateFc(tile: HTMLElement) {
 let redecorateFc: (() => void) | null = null;
 
 function buildMeta(id: number, ctx: Ctx, s: Settings): HTMLElement | null {
-  const f = ctx.friends.get(id);
+  const name = ctx.names.get(id);
   const kids: (Node | null)[] = [];
-  if (s["home.usernames"] === true && f?.name) kids.push(h("div", { class: "rx-hm-user", title: `@${f.name}` }, `@${f.name}`));
+  if (name) kids.push(h("div", { class: "rx-hm-user", title: `@${name}` }, `@${name}`));
   if (s["home.status"] === true) {
     const st = statusLine(ctx.presence.get(id), ctx.at, ctx.subs.get(id) ?? "");
     const href = s["home.presenceLinks"] === true ? presenceHref(ctx.presence.get(id)) : null;
     if (st.text && href) {
       // the tile is Roblox's <button>, so a real <a> would be invalid inside it: a link-like span that opens the game page (never joins)
-      const go = (e: Event) => { e.preventDefault(); e.stopPropagation(); if ((e as MouseEvent).button === 1 || (e as MouseEvent).ctrlKey || (e as MouseEvent).metaKey) window.open(href, "_blank", "noopener"); else location.assign(href); };
+      const go = (e: MouseEvent | KeyboardEvent) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.ctrlKey || e.metaKey || ("button" in e && e.button === 1)) window.open(href, "_blank", "noopener");
+        else location.assign(href);
+      };
+      const stop = (e: Event) => e.stopPropagation();
       kids.push(h("div", { class: `rx-hm-status rx-s-${st.kind}`, title: `${st.text}: open the game page` },
-        h("span", { class: "rx-hm-glink", role: "link", "data-href": href, onclick: go, onauxclick: (e: Event) => { if ((e as MouseEvent).button === 1) go(e); }, onmousedown: (e: Event) => e.stopPropagation(), onpointerdown: (e: Event) => e.stopPropagation() }, st.text)));
+        h("span", {
+          class: "rx-hm-glink", role: "link", tabindex: 0, "data-href": href, onclick: go,
+          onkeydown: (e: KeyboardEvent) => { if (e.key === "Enter") go(e); },
+          onauxclick: (e: MouseEvent) => { if (e.button === 1) go(e); },
+          onmousedown: stop, onpointerdown: stop,
+        }, st.text)));
     } else if (st.text) kids.push(h("div", { class: `rx-hm-status rx-s-${st.kind}`, title: st.text }, st.text));
   }
   return kids.length ? h("div", { class: "rx-home-meta", "data-rx-uid": id }, ...kids) : null;
@@ -237,6 +250,7 @@ function buildMeta(id: number, ctx: Ctx, s: Settings): HTMLElement | null {
 function decorate(tile: HTMLElement, ctx: Ctx, s: Settings, force: boolean) {
   const id = tileId(tile);
   if (!id) { // the "add friends" tile has no profile link; with pins on it stays in front of them
+    tile.querySelectorAll(".rx-home-meta,.rx-pin").forEach(el => el.remove());
     if (s["home.pins"] === true && tile.querySelector(".add-friends-icon-container")) { const t = orderTarget(tile) ?? tile; t.classList.add("rx-add-tile"); addTiles.add(t); }
     return;
   }
@@ -269,35 +283,13 @@ async function loadSubplaces(ctx: Ctx, on: boolean): Promise<void> {
   ctx.subs = subNamesByUser(ctx.presence, placeNames, Date.now());
 }
 
-async function loadData(ctx: Ctx, subplace: boolean): Promise<void> {
-  const uid = await userId();
-  let friends: FriendRef[] = [];
-  if (uid) {
-    const r = await getFriends(uid).catch(() => null);
-    friends = (r?.data ?? []).filter((f) => posId(f?.id)).map((f) => ({ id: f.id, name: String(f.name ?? ""), displayName: String(f.displayName || f.name || "") }));
-  }
-  if (!friends.length) { // friends list unavailable: fall back to the tiles on screen (no @usernames then)
-    friends = [...document.querySelectorAll<HTMLElement>(`${CAROUSEL} ${TILE}`)].flatMap((t) => {
-      const id = tileId(t);
-      return id ? [{ id, name: "", displayName: t.querySelector(NAME)?.textContent?.trim() ?? "" }] : [];
-    });
-  }
-  friends = friends.slice(0, MAX_FRIENDS);
-  ctx.friends = new Map(friends.map((f) => [f.id, f]));
-  // Presence only for the friends the row shows (about 20-50 tiles, not all 400); tiles that scroll in later are asked for in askMore().
-  const shown = [...document.querySelectorAll<HTMLElement>(`${CAROUSEL} ${TILE}`)].flatMap((t) => { const id = tileId(t); return id ? [id] : []; });
-  await askPresence(ctx, shown.length ? shown : friends.slice(0, FIRST_PRESENCE).map((f) => f.id), subplace);
-  ctx.at = Date.now();
-  ctx.loaded = true;
-}
-
 /** Presence (and subplace names) for the ids not asked yet. Ids are marked asked first, so one id is never sent twice. */
 async function askPresence(ctx: Ctx, ids: number[], subplace: boolean): Promise<boolean> {
   const fresh = [...new Set(ids)].filter((i) => !ctx.asked.has(i)).slice(0, MAX_FRIENDS);
   if (!fresh.length) return false;
   for (const i of fresh) ctx.asked.add(i);
   const replies = await Promise.all(chunk(fresh, 100).map((c) =>
-    rbx<unknown>(PRESENCE_URL, { method: "POST", body: { userIds: c }, ttl: 20_000, retry429: false }).catch(() => null)));
+    rbx<unknown>(PRESENCE_URL, { method: "POST", body: { userIds: c }, private: true, ttl: 20_000, retry429: false }).catch(() => null)));
   for (const [id, p] of presenceMap(replies)) ctx.presence.set(id, p);
   await loadSubplaces(ctx, subplace);
   return true;
@@ -359,6 +351,9 @@ function buildContinueTile(tpl: HTMLElement, g: CGame, icon: string | undefined,
   const c = tpl.cloneNode(true) as HTMLElement; // React keeps its handlers off the nodes, so the copy is a plain link
   c.removeAttribute("style"); c.classList.remove("rx-cont-hide");
   c.setAttribute("data-rx-cont", String(g.universeId));
+  // The hovered template may still have the source game's Play target and count.
+  c.querySelectorAll(".rx-qp,.rx-pc").forEach(el => el.remove());
+  c.querySelector("[data-rx-qp]")?.removeAttribute("data-rx-qp");
   const a = c.querySelector<HTMLAnchorElement>(GLINK);
   if (a) { a.href = `https://www.roblox.com/games/${g.placeId}?placeId=${g.placeId}&universeId=${g.universeId}`; if (isPrivate) a.title = "Private experience"; }
   const name = c.querySelector(GNAME);
@@ -378,7 +373,7 @@ async function runContinue(my: number, s: Settings, found: NonNullable<ReturnTyp
   const uid = wantPriv ? await userId() : null; // playtime is stored per account: only the signed-in account's own days count
   if (uid) await migratePlaytime(chrome.storage.local, uid, Date.now()).catch(() => false);
   const [recent, days] = await Promise.all([
-    accurate ? rbx<unknown>(`${LANDING_URL}?sessionId=${SESSION}`, { ttl: 300_000, retry429: false }).then(parseRecentlyVisited, () => null) : null,
+    accurate ? rbx<unknown>(`${LANDING_URL}?sessionId=${SESSION}`, { private: true, ttl: 300_000, retry429: false }).then(parseRecentlyVisited, () => null) : null,
     wantPriv && uid ? chrome.storage.local.get(monthKeysBack(today, 31, uid)).then((st) => mergeMonths(st, uid), () => ({})) : null,
   ]);
   if (my !== gen) return;
@@ -423,45 +418,46 @@ async function startContinue(my: number, s: Settings, home: HTMLElement): Promis
 
 // ── quick privacy (STATE-CHANGING) ───────────────────────────────────────────
 function buildPrivacy(): HTMLElement {
-  let all: PrivacySetting[] | null = null;
+  let all: PrivacySetting[] = [];
   let openKey: PrivacyKey | null = null;
   const panel = h("div");
   const bar = h("div", { class: "rx-hm-bar" });
   const note = (text: string, bad = false) => h("div", { class: `rx-hm-note${bad ? " rx-bad" : ""}` }, text);
   const btns = new Map<PrivacyKey, HTMLButtonElement>();
 
-  async function load(force = false) {
-    if (all && !force) return all;
-    const res = await rbx<unknown>(`${SETTINGS_URL}/settings-and-options`, { ttl: 0, retry429: false });
-    all = parsePrivacy(res);
-    return all;
-  }
   function labels() {
     for (const [k, b] of btns) {
-      const cur = all?.find((s) => s.key === k)?.current;
+      b.setAttribute("aria-expanded", String(openKey === k));
+      const cur = all.find((s) => s.key === k)?.current;
       b.textContent = `${k === "whoCanJoinMeInExperiences" ? "Who can join me" : "Who sees me online"}${cur ? `: ${privacyLabel(cur)}` : ""}`;
     }
   }
   async function show(key: PrivacyKey) {
-    if (openKey === key) { openKey = null; panel.replaceChildren(); return; }
-    openKey = key;
-    panel.replaceChildren(note("Loading your current setting..."));
-    let settings: PrivacySetting[];
-    try { settings = await load(true); } catch { panel.replaceChildren(note("Could not read your privacy settings (are you logged in?). Nothing was changed.", true)); return; }
+    openKey = openKey === key ? null : key;
     labels();
-    const me = settings.find((s) => s.key === key);
+    if (!openKey) { panel.replaceChildren(); return; }
+    const loading = note("Loading your current setting...");
+    panel.replaceChildren(loading);
+    const viewer = await userId();
+    if (!loading.isConnected) return;
+    const res = viewer && await rbx<unknown>(`${SETTINGS_URL}/settings-and-options`, { fresh: true, retry429: false }).catch(() => null);
+    if (!loading.isConnected) return;
+    if (!viewer || !res) { panel.replaceChildren(note("Could not read your privacy settings. Nothing was changed.", true)); return; }
+    all = parsePrivacy(res);
+    labels();
+    const me = all.find((s) => s.key === key);
     if (!me) { panel.replaceChildren(note("Roblox did not return this setting. Nothing was changed.", true)); return; }
-    const other = settings.find((s) => s.key !== key);
+    const other = all.find((s) => s.key !== key);
     const opts = selectable(me, other);
     panel.replaceChildren(
-      h("div", { class: "rx-hm-note" }, `${settingTitle(key)} (now: ${privacyLabel(me.current)}). Pick an option; you will be asked to confirm before anything changes.`),
+      h("div", { class: "rx-hm-note" }, `${settingTitle(key)} (now: ${privacyLabel(me.current)}). Choose an option, then confirm.`),
       h("div", { class: "rx-hm-opts" }, opts.map((o) => h("button", {
         type: "button", class: `rx-hm-btn${o.value === me.current ? " rx-cur" : ""}`, disabled: o.value === me.current,
-        onclick: () => confirmChange(key, o.value),
+        onclick: (e: Event) => confirmChange(key, o.value, viewer, e.currentTarget as HTMLButtonElement),
       }, o.label + (o.value === me.current ? " (current)" : "")))));
   }
-  function confirmChange(key: PrivacyKey, to: string) {
-    const plan = planPrivacy(key, to, all ?? []);
+  function confirmChange(key: PrivacyKey, to: string, viewer: number, option: HTMLButtonElement) {
+    const plan = planPrivacy(key, to, all);
     if (!plan.length) return;
     const yes = h("button", { type: "button", class: "rx-hm-btn rx-hm-danger" }, "Change my Roblox setting");
     const no = h("button", { type: "button", class: "rx-hm-btn" }, "Cancel");
@@ -469,25 +465,42 @@ function buildPrivacy(): HTMLElement {
       h("div", null, "This changes your Roblox account:"),
       h("ul", null, plan.map((c) => h("li", null, `${settingTitle(c.key)}: ${privacyLabel(c.from)} → ${privacyLabel(c.to)}`))),
       yes, " ", no);
-    no.addEventListener("click", () => { closeAnimated(box, { remove: true }); });
-    yes.addEventListener("click", async () => {
+    no.addEventListener("click", () => { box.remove(); option.focus(); });
+    yes.addEventListener("click", async (e) => {
+      if (!e.isTrusted || !box.isConnected) return;
+      panel.replaceChildren(box);
       yes.disabled = no.disabled = true;
-      try { await apply(plan); box.replaceChildren(note("Saved.")); openKey = null; labels(); }
-      catch (e) { box.replaceChildren(note(`Roblox refused the change (${(e as { status?: number })?.status ?? "network error"}). Some of it may have applied; check your Roblox privacy settings.`, true)); void load(true).then(labels).catch(() => {}); }
+      btns.forEach(b => b.disabled = true);
+      try {
+        for (const c of plan) {
+          // The online setting may also narrow joins. Check the account again before each write.
+          const current = await freshViewerId();
+          if (!box.isConnected) return;
+          if (current !== viewer) {
+            all = [];
+            box.replaceChildren(note("Could not verify the same account. Stopped. Reload and check your privacy settings.", true));
+            return;
+          }
+          await rbx(SETTINGS_URL, { expectedViewer: viewer, method: "POST", body: { [c.key]: c.to }, ttl: 0, retry429: false });
+          all.find(x => x.key === c.key)!.current = c.to;
+        }
+        box.replaceChildren(note("Saved."));
+        openKey = null;
+      } catch {
+        all = [];
+        box.replaceChildren(note("Roblox refused the change. Some settings may have changed. Check your privacy settings.", true));
+      } finally {
+        btns.forEach(b => b.disabled = false);
+        labels();
+        btns.get(key)?.focus();
+      }
     });
     panel.querySelector(".rx-hm-confirm")?.remove();
     panel.append(box);
-    yes.focus();
-  }
-  async function apply(plan: Change[]) {
-    for (const c of plan) { // STATE-CHANGING: only ever reached from the confirm button above
-      await rbx<unknown>(SETTINGS_URL, { method: "POST", body: { [c.key]: c.to }, ttl: 0, retry429: false });
-      const s = all?.find((x) => x.key === c.key);
-      if (s) s.current = c.to;
-    }
+    no.focus();
   }
   for (const [key, label] of [["whoCanJoinMeInExperiences", "Who can join me"], ["whoCanSeeMyOnlineStatus", "Who sees me online"]] as [PrivacyKey, string][]) {
-    const b = h("button", { type: "button", class: "rx-hm-btn", "aria-expanded": "false", onclick: () => { void show(key).then(() => btns.forEach((x, k) => x.setAttribute("aria-expanded", String(openKey === k)))); } }, label);
+    const b = h("button", { type: "button", class: "rx-hm-btn", "aria-expanded": "false", onclick: () => void show(key) }, label);
     btns.set(key, b);
     bar.append(b);
   }
@@ -553,9 +566,9 @@ async function mount(s: Settings) {
   }
   if (!base && !fc) return; // only the banned-friends reveal is on: leave the row and tiles alone
 
-  const ctx: Ctx = { friends: new Map(), presence: new Map(), subs: new Map(), loaded: false, at: Date.now(), asked: new Set() };
+  const ctx: Ctx = { names: new Map(), presence: new Map(), subs: new Map(), loaded: false, at: Date.now(), asked: new Set() };
   const subOn = s["home.subplace"] === true;
-  const needData = s["home.usernames"] === true || s["home.status"] === true;
+  const status = s["home.status"] === true;
 
   // layout + pins need no network
   const list = carousel?.querySelector<HTMLElement>(LIST) ?? null;
@@ -570,7 +583,7 @@ async function mount(s: Settings) {
   redecorateFc = () => { if (my === gen && fc) tiles().forEach(decorateFc); };
 
   const askMore = () => {
-    if (!ctx.loaded || !needData) return;
+    if (!ctx.loaded || !status) return;
     void askPresence(ctx, tiles().flatMap((x) => { const i = tileId(x); return i ? [i] : []; }), subOn).then((asked) => { if (asked && my === gen) decorateAll(true); }).catch(() => {});
   };
 
@@ -582,7 +595,7 @@ async function mount(s: Settings) {
       // friends that scrolled or loaded into the row after the first lookup: ask for just those
       askMore();
     }, 300); });
-    mo.observe(carousel, { childList: true, subtree: true });
+    mo.observe(carousel, { childList: true, subtree: true, attributeFilter: ["href"] });
     undo.push(() => { mo.disconnect(); clearTimeout(t); });
   }
   if (!base) return;
@@ -598,9 +611,18 @@ async function mount(s: Settings) {
   }
 
   // data: once, when the friends row is in view
-  if (needData && carousel) {
-    undo.push(whenVisible(carousel, () => {
-      void loadData(ctx, subOn).then(() => { if (my !== gen) return; decorateAll(true); askMore(); }).catch(() => {});
+  if ((s["home.usernames"] || status) && carousel) {
+    undo.push(whenVisible(carousel, async () => {
+      ctx.at = Date.now();
+      ctx.loaded = true;
+      askMore();
+      if (!s["home.usernames"]) return;
+      const uid = await userId();
+      if (!uid || my !== gen) return;
+      const friends = await getFriends(uid).catch(() => null);
+      if (my !== gen || !friends) return;
+      for (const f of friends.data ?? []) if (posId(f?.id) && f.name) ctx.names.set(f.id, f.name);
+      decorateAll(true);
     }));
   }
 }
