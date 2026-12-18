@@ -88,6 +88,7 @@ const CSS = `
 .rx-home-meta{margin-top:2px;max-width:92px;text-align:center;line-height:1.25;font-size:12px}
 .rx-home-meta>div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rx-home-meta .rx-hm-user{opacity:.7}
+.rx-hm-hasstatus [data-testid="friends-carousel-tile-labels"]>div.content-muted{display:none}
 .rx-home-meta .rx-hm-status{font-weight:600;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .rx-home-meta .rx-hm-glink{cursor:pointer;text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 40%,transparent);text-underline-offset:2px}
 .rx-home-meta .rx-hm-glink:hover{text-decoration-color:currentColor}
@@ -137,6 +138,7 @@ function unmount() {
   for (const f of undo.splice(0)) { try { f(); } catch { /* ignore */ } }
   document.getElementById(HOST_ID)?.remove();
   document.querySelectorAll(".rx-home-meta,.rx-pin,[data-rx-cont],.rx-hm-best,.rx-hm-title").forEach((n) => n.remove());
+  document.querySelectorAll(".rx-hm-hasstatus").forEach((n) => n.classList.remove("rx-hm-hasstatus"));
   document.querySelectorAll(".rx-hm-fc").forEach((n) => n.classList.remove("rx-hm-fc"));
   fc = null; redecorateFc = null;
   document.querySelectorAll(".rx-cont-hide").forEach((n) => n.classList.remove("rx-cont-hide"));
@@ -262,6 +264,8 @@ function decorate(tile: HTMLElement, ctx: Ctx, s: Settings, force: boolean) {
   if (have && have.dataset.rxUid === String(id) && !force) return;
   have?.remove();
   const meta = buildMeta(id, ctx, s);
+  // ROXTRA's status line repeats the game Roblox prints in grey under the name: while ours shows, hide Roblox's (owner, 2026-12-17)
+  tile.classList.toggle("rx-hm-hasstatus", !!meta?.querySelector(".rx-hm-status"));
   if (!meta) return;
   // inside the tile button's flex column, right after the name link, so it lays out with the name and never wraps the click target
   const labels = tile.querySelector(LABELS);
