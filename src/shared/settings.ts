@@ -52,7 +52,7 @@ export const OPTIONS: Opt[] = [
     desc: "Adds a row to the hover card. Nothing is loaded until you click it; then one request fetches the outfit list and the first few thumbnails." },
   { id: "banned.profile", page: "/profile", group: "Avatar", type: "toggle", default: true,
     label: "Profiles of banned players",
-    desc: "Roblox shows a 404 for banned players. Roxtra shows their name, join date, a mock outfit (item list from their avatar), their outfits, inventory and friends when Roblox shares them, and public games instead." },
+    desc: "Roblox shows a 404 for banned players. Roxtra shows their name, join date, what they are wearing (rebuilt from their item list), their friends and groups when Roblox shares them, and public games instead." },
   { id: "avatar.tools", needs: "login", page: "/my/avatar", keywords: "avatar editor outfits wear", group: "Avatar", type: "toggle", default: true,
     label: "Roxtra avatar tools on the avatar editor",
     desc: "A button on roblox.com/my/avatar opens a panel with your worn items grouped with prices, total outfit cost and Limited value, body colours and scales; your outfits with item count, cost and what would change if you wore each; and a search of the items you own by name, type and creator. Read-only. Loads nothing until you open it; outfit details load 10 at a time and owned items one page per click. Roblox's own editor is not changed." },

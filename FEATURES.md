@@ -34,7 +34,7 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 
 ## Profiles
 - ✅ Tags on profiles: Roblox Staff, Video Star, Banned, plus your own coloured tags
-- ✅ Banned profiles show their public details, avatar and 3D view, plus one row of Wearing, Outfits, Inventory and Friends cards (each only when Roblox shares it)
+- ✅ Banned profiles show their public details, Currently Wearing (3D view and one row of worn items), Friends, Groups and Games, like a normal profile (each only when Roblox shares it)
 - ✅ Compact Currently Wearing on profiles (category tabs, one scrolling row with arrows, prices, total cost); Friends above Communities; Communities arrow centred on the thumbnails
 - ✅ Rolimon's value and RAP below profile counts link to the player's graph. One cached request per profile.
 - ✅ Friends row on profiles that have none, between Currently Wearing and Communities

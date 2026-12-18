@@ -2,8 +2,8 @@
 //  1. on /request-error: if the background saw a profile navigation just before, one users API call decides
 //     whether that user is banned; if so, go to Roxtra's own route /banned-users/<id>/profile.
 //  2. on /banned-users/<id>/profile (Roblox serves a plain 404 shell there, URL stays): replace the error with
-//     name, joined date, a Banned tag, a mock outfit (3D model rendered by Roblox from the item list when the viewer is logged in, see content/avatar3d.ts;
-//     below it one row of Wearing / Outfits / Inventory / Friends cards, lazy content/bannedPanel.ts) and games.
+//     name, joined date, a Banned tag, Currently Wearing (3D model rendered by Roblox from the item list when the viewer is logged in, see
+//     content/avatar3d.ts; below it one row of worn items), Friends, Groups (lazy content/bannedPanel.ts) and games.
 import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
 import { getAvatar, getUser, rbx, type AvatarAsset } from "../shared/api";
@@ -85,29 +85,29 @@ async function gamesSection(uid: number): Promise<HTMLElement> {
   return wrap;
 }
 
-// The Wearing / Outfits / Inventory / Friends row is a lazy module, so /request-error never loads it.
-// `assets` null = the avatar call failed; the other tabs still work.
-async function tabsInto(body: HTMLElement, uid: number, assets: AvatarAsset[] | null, showPrices: boolean) {
-  try {
-    const m = await import(chrome.runtime.getURL("content/banned-ui.js")) as typeof import("./bannedPanel");
-    body.replaceChildren(m.bannedPanel(uid, assets, showPrices));
-  } catch { body.replaceChildren(h("div", { class: "rx-msg" }, "Couldn't load this user's items.")); }
+// The Wearing row and the Friends / Groups sections are a lazy module, so /request-error never loads it.
+let uiP: Promise<typeof import("./bannedPanel")> | null = null;
+const ui = () => (uiP ??= import(chrome.runtime.getURL("content/banned-ui.js")));
+/** `assets` null = the avatar call failed. */
+async function wearingInto(body: HTMLElement, assets: AvatarAsset[] | null, showPrices: boolean) {
+  try { body.replaceChildren((await ui()).wearingRow(assets, showPrices)); }
+  catch { body.replaceChildren(h("div", { class: "rx-msg" }, "Couldn't load this user's items.")); }
 }
 
 async function outfitSection(uid: number, showPrices: boolean): Promise<HTMLElement> {
-  const body = h("div", null, h("div", { class: "rx-msg" }, "Loading outfit…"));
+  const body = h("div", null, h("div", { class: "rx-msg" }, "Loading…"));
   const meta = h("div", { class: "rx-top" });
   const note = h("div", { class: "rx-note" }, "Rebuilding this avatar in 3D from its current items…");
   const view = h("div", { class: "rx-3d" }, h("div", { class: "rx-3d-msg" }, "Loading 3D avatar…"));
-  const root = h("div", { class: "rx-card", id: "rx-banned-outfit" },
-    h("div", { class: "rx-top" }, h("h2", null, "Mock outfit"), h("span", { class: "rx-spacer" }), meta), note, view, body);
+  const root = h("div", { class: "rx-card", id: "rx-banned-outfit", "data-rx-section": "wearing" },
+    h("div", { class: "rx-top" }, h("h2", null, "Currently Wearing"), h("span", { class: "rx-spacer" }), meta), note, view, body);
   const noView = (text: string) => { view.remove(); note.textContent = text; };
   try {
     const av = await getAvatar(uid);
     const assets = av.assets ?? [];
     if (!assets.length) {
       noView("Roblox blocks avatar renders for banned players.");
-      void tabsInto(body, uid, assets, showPrices); return root;
+      void wearingInto(body, assets, showPrices); return root;
     }
     // 3D runs alongside the grid; any failure (logged out, no WebGL, render error) leaves the grid with a one-line note
     mountAvatar3d(view, uid).then(
@@ -120,8 +120,8 @@ async function outfitSection(uid: number, showPrices: boolean): Promise<HTMLElem
       const old = copy.textContent; copy.textContent = "Copied!"; setTimeout(() => (copy.textContent = old), 1500);
     } }, "Copy item list");
     meta.append(copy);
-    void tabsInto(body, uid, assets, showPrices);
-  } catch { noView("Roblox blocks avatar renders for banned players."); void tabsInto(body, uid, null, showPrices); }
+    void wearingInto(body, assets, showPrices);
+  } catch { noView("Roblox blocks avatar renders for banned players."); void wearingInto(body, null, showPrices); }
   return root;
 }
 
@@ -151,8 +151,9 @@ async function renderPage(uid: number, s: Settings) {
       h("a", { href: normalProfilePath(uid) }, "Open their normal profile")));
   }
   root.replaceChildren(head);
-  const [outfit, games] = await Promise.all([outfitSection(uid, !!s["profile.prices"]), gamesSection(uid)]);
-  root.append(outfit, games);
+  // Friends and Groups load on their own once near view; nothing here waits on their data
+  const [outfit, games, m] = await Promise.all([outfitSection(uid, !!s["profile.prices"]), gamesSection(uid), ui().catch(() => null)]);
+  root.append(outfit, ...(m ? [m.friendsSection(uid), m.groupsSection(uid)] : []), games);
 }
 
 const path = location.pathname;

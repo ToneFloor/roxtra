@@ -37,8 +37,8 @@ try {
       name: document.querySelector("#rx-banned h1")?.textContent,
       tag: document.querySelector(".rx-banned-tag")?.textContent,
       chips: [...document.querySelectorAll("#rx-banned .rx-head .rx-chip")].map((c) => c.textContent),
-      tiles: Number(/\((\d+)\)/.exec([...document.querySelectorAll("#rx-bp .rx-cats button")].map((b) => `${b.firstChild.textContent} (${b.querySelector("b").textContent})`)[0] ?? "")?.[1]), // the All pill: the row itself shows one page
-      groups: [...document.querySelectorAll("#rx-bp .rx-cats button")].map((b) => `${b.firstChild.textContent} (${b.querySelector("b").textContent})`).slice(1),
+      tiles: Number(/\((\d+)\)/.exec([...document.querySelectorAll("#rx-banned-outfit .rx-cats button")].map((b) => `${b.firstChild.textContent} (${b.querySelector("b").textContent})`)[0] ?? "")?.[1]), // the All pill: the row itself shows one page
+      groups: [...document.querySelectorAll("#rx-banned-outfit .rx-cats button")].map((b) => `${b.firstChild.textContent} (${b.querySelector("b").textContent})`).slice(1),
       prices: document.querySelectorAll("#rx-banned-outfit .rx-price").length,
       imgs: [...document.querySelectorAll("#rx-banned-outfit .rx-tile img")].filter((i) => i.src).length,
       swatches: document.querySelectorAll("#rx-banned-outfit .rx-swatch").length,
@@ -69,16 +69,21 @@ try {
     await page.route("https://avatar.roblox.com/v1/users/*/avatar", (r) => json(r, { playerAvatarType: "R15", bodyColors: { headColorId: 1, torsoColorId: 23, rightArmColorId: 1, leftArmColorId: 1, rightLegColorId: 194, leftLegColorId: 194 }, scales: {}, assets }));
     await page.route("https://catalog.roblox.com/v1/catalog/items/details", (r) => json(r, { data: [{ id: 1003, name: "Shirt of Doom" }, { id: 1001, name: "Hat", price: 75 }, { id: 1002, name: "Rare", itemRestrictions: ["Limited"], lowestResalePrice: 5000 }] }));
     await page.route("https://thumbnails.roblox.com/v1/**", (r) => {
-      const u = new URL(r.request().url()); const ids = (u.searchParams.get("assetIds") ?? u.searchParams.get("universeIds") ?? "").split(",").filter(Boolean);
+      const u = new URL(r.request().url()); const ids = (u.searchParams.get("assetIds") ?? u.searchParams.get("universeIds") ?? u.searchParams.get("userIds") ?? u.searchParams.get("groupIds") ?? "").split(",").filter(Boolean);
       json(r, { data: ids.map((id) => ({ targetId: Number(id), state: "Completed", imageUrl: "data:image/gif;base64,R0lGODlhAQABAAAAACw=" })) });
     });
     await page.route("https://games.roblox.com/v2/users/*/games**", (r) => json(r, { data: games }));
+    // Friends + Groups sections: one id-only friend (name filled by id), one group without a role
+    await page.route("https://friends.roblox.com/v1/users/*/friends", (r) => json(r, { data: [{ id: 31, name: "", displayName: "" }, { id: 32, name: "pal", displayName: "Pal" }] }));
+    await page.route("https://users.roblox.com/v1/users", (r) => json(r, { data: [{ id: 31, name: "buddy", displayName: "Buddy" }] }));
+    await page.route("https://groups.roblox.com/v1/users/*/groups/roles**", (r) => json(r, { data: [{ group: { id: 41, name: "Builders" }, role: { name: "Owner", rank: 255 } }, { group: { id: 42, name: "Fans" } }] }));
   };
 
   // Case 2: mocked banned user, redirect chain via a faked 302
   {
-    const page = await ctx.newPage(); const errs = []; let batches = 0;
+    const page = await ctx.newPage(); const errs = []; let batches = 0, removed = 0;
     page.on("pageerror", (e) => errs.push(e.message + " " + (e.stack ?? "")));
+    page.on("request", (q) => { if (/\/outfits(\?|$)|can-view-inventory|inventory\.roblox\.com/.test(q.url())) removed++; }); // services the old tabs used
     await mockApis(page, { banned: true, assets: [
       { id: 1001, name: "Cool Hat", assetType: { id: 8, name: "Hat" } }, { id: 1002, name: "Rare Hair", assetType: { id: 41, name: "HairAccessory" } },
       { id: 1003, name: "Shirt of Doom", assetType: { id: 11, name: "Shirt" } }, { id: 1004, name: "Idle Anim", assetType: { id: 51, name: "IdleAnimation" } }],
@@ -93,15 +98,21 @@ try {
     await page.goto("https://www.roblox.com/users/777/profile", { waitUntil: "domcontentloaded" }).catch(() => {});
     await page.waitForURL(/\/banned-users\/777\/profile/, { timeout: 10000 }).catch(() => {});
     check("MOCK banned: redirected via request-error", /\/banned-users\/777\/profile/.test(page.url()), page.url());
-    await page.waitForFunction(() => document.querySelectorAll("#rx-banned .rx-game").length === 2 && document.querySelectorAll("#rx-banned-outfit .rx-price").length > 0, null, { timeout: 10000 }).catch(() => {});
+    await page.waitForFunction(() => document.querySelectorAll("#rx-banned .rx-game").length === 2 && document.querySelectorAll("#rx-banned-outfit .rx-price").length > 0
+      && document.querySelectorAll("#rx-banned-groups .rx-tile").length === 2 && [...document.querySelectorAll("#rx-banned-friends .rx-name")].every((n) => !/^ID /.test(n.textContent)), null, { timeout: 10000 }).catch(() => {});
     const d = await page.evaluate(() => ({
       name: document.querySelector("#rx-banned h1")?.textContent, tag: document.querySelector(".rx-banned-tag")?.textContent,
       desc: document.querySelector(".rx-desc")?.textContent, joined: [...document.querySelectorAll(".rx-head .rx-chip")].map((c) => c.textContent),
-      groups: [...document.querySelectorAll("#rx-bp .rx-cats button")].map((b) => `${b.firstChild.textContent} (${b.querySelector("b").textContent})`),
+      groups: [...document.querySelectorAll("#rx-banned-outfit .rx-cats button")].map((b) => `${b.firstChild.textContent} (${b.querySelector("b").textContent})`),
       prices: [...document.querySelectorAll("#rx-banned-outfit .rx-price")].map((x) => x.textContent),
       type: document.querySelector("#rx-banned-outfit .rx-top .rx-chip")?.textContent,
       games: [...document.querySelectorAll("#rx-banned .rx-game .rx-name")].map((x) => x.textContent), visits: [...document.querySelectorAll(".rx-visits")].map((x) => x.textContent),
       errorText: document.body.innerText.includes("Something went wrong"),
+      tabs: document.querySelectorAll("#rx-banned [role=tab],#rx-banned [role=tablist]").length,
+      heads: [...document.querySelectorAll("#rx-banned > .rx-card h2")].map((x) => x.textContent),
+      friends: [...document.querySelectorAll("#rx-banned-friends .rx-tile")].map((c) => `${c.getAttribute("href")}|${c.querySelector(".rx-name").textContent}|${c.querySelector(".rx-price")?.textContent ?? ""}`),
+      groupCards: [...document.querySelectorAll("#rx-banned-groups .rx-tile")].map((c) => `${c.getAttribute("href")}|${c.querySelector(".rx-name").textContent}|${c.querySelector(".rx-price")?.textContent ?? ""}`),
+      pagersHidden: [...document.querySelectorAll("#rx-banned-friends .rx-bp-pager,#rx-banned-groups .rx-bp-pager")].map((x) => x.hidden),
     }));
     console.log("   ", JSON.stringify(d));
     check("MOCK banned: name, tag, description, joined (UTC-stable)", d.name === "Mock Banned" && d.tag === "Banned" && d.desc === "hello from mock" && d.joined.includes("Joined Mar 5, 2019"), d.joined.join(","));
@@ -110,6 +121,11 @@ try {
     check("MOCK banned: R15 chip", d.type === "R15");
     check("MOCK banned: games sorted by visits, K/M format", d.games.join("|") === "Top game|Zero visits" && d.visits.join("|") === "1.2M visits|0 visits", d.visits.join("|"));
     check("MOCK banned: Roblox error text replaced", !d.errorText);
+    check("MOCK banned: no tabs; Currently Wearing, Friends, Groups, Games sections in order", d.tabs === 0 && d.heads.join("|") === "Currently Wearing|Friends (2)|Groups (2)|Games (2)", d.heads.join("|"));
+    check("MOCK banned: friends by id get names, round-card links", d.friends.join(";") === "/users/31/profile|Buddy|@buddy;/users/32/profile|Pal|@pal", d.friends.join(";"));
+    check("MOCK banned: groups link to communities, role only when given", d.groupCards.join(";") === "/communities/41/|Builders|Owner;/communities/42/|Fans|", d.groupCards.join(";"));
+    check("MOCK banned: one-page Friends/Groups have no pager", d.pagersHidden.length === 2 && d.pagersHidden.every(Boolean), String(d.pagersHidden));
+    check("MOCK banned: no Outfits/Inventory requests", removed === 0, String(removed));
     check("MOCK banned: no page errors", noRbx(errs).length === 0, noRbx(errs).join("|"));
     await page.screenshot({ path: path.join(OUT, "banned-mock.png"), fullPage: true });
     await page.close();
