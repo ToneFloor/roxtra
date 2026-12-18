@@ -12,7 +12,7 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 - ✅ Friends row layout: one row, two rows, or all rows
 - ✅ Quick Play on supported Home, Charts and Search cards. Hover or focus a game to see Play.
 - ✅ Hide ads: the ad boxes on pages and the Marketplace ads in the notifications tray
-- ✅ Hide the sidebar promo: the event picture Roblox puts in the left menu under Buy Gift Cards (on by default; selector from Roblox's Navigation script, not yet checked on a signed-in page)
+- ✅ Hide the sidebar promo: the event picture Roblox puts in the left menu under Buy Gift Cards (off by default; selector from Roblox's Navigation script, not yet checked on a signed-in page)
 - ✅ Hide Premium, verification, phone-number and desktop-app banners (off by default)
 - ✅ Pause autoplay on game pages (off by default). A recent click or key press can allow playback.
 - ✅ A playtime strip from your tracked hours
