@@ -32,20 +32,20 @@ const CSS = `
 .rx-tb-in{--b:32px;--i:18px;--p:8px;--g:6px;height:100%;display:flex;flex-direction:column;justify-content:space-between;gap:var(--g);padding:var(--p);font:600 13px/1 var(--rx-font)}
 .rx-tb-row{display:flex;align-items:center;gap:calc(var(--g) - 2px);min-width:0}
 .rx-tb-sp{flex:1}
-:where(.rx-tb-b,.rx-tb-pill){background:color-mix(in srgb,var(--rx-surface-0) 84%,transparent);color:var(--rx-text-strong)}
+.rx-tb :is(.rx-tb-b,.rx-tb-pill){background:color-mix(in srgb,var(--rx-surface-0) 84%,transparent);color:var(--rx-text-strong)}
 .rx-tb-b,.rx-tb-pill{pointer-events:auto;cursor:pointer;margin:0;border:1px solid var(--rx-line);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:var(--rx-shadow-1);
  transition:transform var(--rx-dur-1) var(--rx-ease),background-color var(--rx-dur-1) var(--rx-ease),color var(--rx-dur-1) var(--rx-ease)}
 .rx-tb-b{flex:none;width:var(--b);height:var(--b);padding:0;border-radius:50%;display:grid;place-items:center}
 .rx-tb-b svg{display:block;width:var(--i);height:var(--i);vertical-align:0!important}
-:where(.rx-tb-b,.rx-tb-pill):hover{background:var(--rx-surface-0)}
+.rx-tb :is(.rx-tb-b,.rx-tb-pill):hover{background:var(--rx-surface-0);color:var(--rx-text-strong)}
 .rx-tb-b:hover{transform:scale(1.08)}
 .rx-tb-b[data-act="hide"]:hover{color:var(--rx-neg)}
-:where(.rx-tb-play){background:var(--rx-brand);color:var(--rx-on-brand)}
+.rx-tb .rx-tb-play,.rx-tb .rx-tb-play:hover{background:var(--rx-brand);color:var(--rx-on-brand)}
 .rx-tb-play{border-color:transparent}
 .rx-tb-play:hover{box-shadow:inset 0 0 0 99px rgb(0 0 0/.14)}
 .rx-tb-play svg{translate:1px 0}
 .rx-tb-b[aria-busy="true"] svg{animation:rx-spin .9s linear infinite}
-.rx-tb-pill{flex:1;min-width:0;height:var(--b);padding:0 10px;border-radius:var(--rx-pill);display:flex;align-items:center;justify-content:center;text-decoration:none!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:inherit}
+.rx-tb-pill{flex:0 1 auto;min-width:0;height:var(--b);padding:0 14px;border-radius:var(--rx-pill);display:flex;align-items:center;justify-content:center;text-decoration:none!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:inherit}
 .rx-tb-pill .rx-tb-s{display:none}
 .rx-tb-b:focus-visible,.rx-tb-pill:focus-visible,.rx-tb-av:focus-visible{outline:2px solid var(--rx-brand);outline-offset:2px}
 .rx-tb-fr{display:flex;align-items:center;align-self:flex-start;margin-top:auto;pointer-events:auto}
