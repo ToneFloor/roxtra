@@ -8,6 +8,7 @@ import {
   LAYOUT_KEY, addLink, cssStr, emptyList, exportLayout, fromEntries, importLayout, mergeLive, moveItem, normalizeLayout,
   removeLink, toggleHidden, type Entry, type LayoutCfg, type ListCfg, type LiveItem, type Region,
 } from "../shared/layout";
+import { homeEntries, homeFrom, homePlan, liveLabeled, sectionWrap, toSaved, type HomeSection } from "../shared/homeLayout";
 import type { EditorHost, Editor } from "./layout";
 
 const PANEL_CSS = `
@@ -26,7 +27,14 @@ const PANEL_CSS = `
 #rx-lay .rx-err{color:var(--rx-neg);min-height:1em;font-size:12px}
 #rx-lay .rx-note{font-size:12px;color:var(--rx-text-muted);margin:6px 0}
 #rx-lay .rx-bar{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-#rx-lay label.rx-chk{display:flex;gap:6px;align-items:center;padding:3px 0;cursor:pointer}`;
+#rx-lay label.rx-chk{display:flex;gap:6px;align-items:center;padding:3px 0;cursor:pointer}
+#rx-lay input[type=checkbox]{accent-color:var(--rx-emph)}
+#rx-lay .rx-hl .rx-row{border-radius:var(--rx-r1);transition:background-color var(--rx-dur-1) var(--rx-ease),box-shadow var(--rx-dur-1) var(--rx-ease)}
+#rx-lay .rx-hl .rx-row[draggable=true]{cursor:grab}
+#rx-lay .rx-hl .rx-row.rx-drag{opacity:.5}
+#rx-lay .rx-hl .rx-row.rx-drop{box-shadow:inset 0 2px 0 var(--rx-emph)}
+#rx-lay .rx-grip{width:3px;height:14px;flex:none;opacity:.45;border-left:2px dotted currentColor;border-right:2px dotted currentColor}
+#rx-lay .rx-hl .rx-row:hover .rx-grip{opacity:.8}`;
 
 export function createEditor(host: EditorHost): Editor {
   injectStyle("roxtra-layout-panel", PANEL_CSS);
@@ -41,15 +49,64 @@ export function createEditor(host: EditorHost): Editor {
     return saveLayout({ ...host.cfg(), [region]: merged });
   }
 
-  function renderRegion(region: Region): HTMLElement {
+  // ── Home: real sections (shared/homeLayout.ts keys), applied by the Home bundle from roxtra.layout `home` ──
+  function renderHome(): HTMLElement {
+    const box = h("div", { class: "rx-hl" });
+    const s = host.settings();
+    const wrap = document.querySelector<HTMLElement>("[data-rx-ho]") ?? sectionWrap(document.querySelector(".game-home-page-container .friend-carousel-container"));
+    const live: HomeSection[] = wrap ? liveLabeled(wrap) : [];
+    const resetBar = h("div", { class: "rx-bar" },
+      h("button", { class: "rx-sm", type: "button", onclick: () => { void saveSettings({ "home.order": false }); void saveLayout({ ...host.cfg(), home: emptyList() }); } }, "Reset to Roblox's order"),
+      h("button", { class: "rx-sm", type: "button", title: "Friends, Continue and Favorites first, the rest in Roblox's order", onclick: () => { void saveSettings({ "home.order": true }); void saveLayout({ ...host.cfg(), home: emptyList() }); } }, "ROXTRA default"));
+    if (!live.length) {
+      box.append(h("p", { class: "rx-note" }, "Open the Home page to arrange its sections. Your saved Home layout is kept."), resetBar);
+      return box;
+    }
+    const entries = homeEntries(homePlan(homeFrom(host.cfg()), s?.["home.order"] !== false, s?.["home.hideEvent"] !== false), live);
+    const save = (list: typeof entries) => saveLayout({ ...host.cfg(), home: toSaved(list) });
+    const move = (from: number, to: number) => {
+      if (to < 0 || to >= entries.length || from === to) return;
+      const next = entries.slice();
+      next.splice(to, 0, ...next.splice(from, 1));
+      void save(next);
+    };
+    let dragFrom = -1;
+    box.append(h("p", { class: "rx-note" }, "Drag a row or use the arrows; untick to hide. Sections Roblox adds later appear below the ones you placed."));
+    entries.forEach((e, i) => {
+      const row = h("div", { class: "rx-row" + (e.hidden ? " rx-off" : ""), draggable: "true", "data-key": e.key },
+        h("span", { class: "rx-grip", "aria-hidden": "true" }),
+        h("label", { class: "rx-chk", title: "Show" },
+          h("input", { type: "checkbox", checked: !e.hidden, "aria-label": `Show ${e.label}`, onchange: (ev: Event) => {
+            const show = (ev.target as HTMLInputElement).checked;
+            if (e.key === "event") { void saveSettings({ "home.hideEvent": !show }); return; } // the banner keeps its own switch
+            void save(entries.map((x) => (x.key === e.key ? { ...x, hidden: !show } : x)));
+          } })),
+        h("span", { class: "rx-lbl", title: e.label }, e.label),
+        h("button", { class: "rx-sm", type: "button", "aria-label": `Move ${e.label} up`, disabled: i === 0, onclick: () => move(i, i - 1) }, icon("chevron-up", 14)),
+        h("button", { class: "rx-sm", type: "button", "aria-label": `Move ${e.label} down`, disabled: i === entries.length - 1, onclick: () => move(i, i + 1) }, icon("chevron-down", 14)));
+      row.addEventListener("dragstart", (ev) => { dragFrom = i; row.classList.add("rx-drag"); ev.dataTransfer?.setData("text/plain", e.key); if (ev.dataTransfer) ev.dataTransfer.effectAllowed = "move"; });
+      row.addEventListener("dragend", () => { dragFrom = -1; row.classList.remove("rx-drag"); box.querySelectorAll(".rx-drop").forEach((n) => n.classList.remove("rx-drop")); });
+      row.addEventListener("dragover", (ev) => { if (dragFrom < 0) return; ev.preventDefault(); row.classList.add("rx-drop"); });
+      row.addEventListener("dragleave", () => row.classList.remove("rx-drop"));
+      row.addEventListener("drop", (ev) => { ev.preventDefault(); row.classList.remove("rx-drop"); if (dragFrom >= 0) move(dragFrom, dragFrom < i ? i - 1 : i); });
+      box.append(row);
+    });
+    // a drop below the last row puts the section last
+    const end = h("div", { class: "rx-row", style: { minHeight: "10px", borderTop: "0" } });
+    end.addEventListener("dragover", (ev) => { if (dragFrom < 0) return; ev.preventDefault(); end.classList.add("rx-drop"); });
+    end.addEventListener("dragleave", () => end.classList.remove("rx-drop"));
+    end.addEventListener("drop", (ev) => { ev.preventDefault(); end.classList.remove("rx-drop"); if (dragFrom >= 0) move(dragFrom, entries.length - 1); });
+    box.append(end, resetBar);
+    return box;
+  }
+
+  function renderRegion(region: Exclude<Region, "home">): HTMLElement {
     const { live } = host.collect(region);
     const list = host.cfg()[region];
     const label = host.label(region);
     const box = h("div", null);
     if (!live.length) {
-      box.append(h("p", { class: "rx-note" }, region === "home"
-        ? "Open the Home page to arrange its sections."
-        : `No ${label.toLowerCase()} on this page (it may need you to be logged in). Your saved layout is kept.`));
+      box.append(h("p", { class: "rx-note" }, `No ${label.toLowerCase()} on this page (it may need you to be logged in). Your saved layout is kept.`));
       return box;
     }
     const entries: Entry[] = mergeLive(list, live);
@@ -66,7 +123,7 @@ export function createEditor(host: EditorHost): Editor {
         e.url ? h("button", { class: "rx-sm", type: "button", "aria-label": `Remove ${e.label}`, onclick: () => commit(region, removeLink({ ...list, order }, e.key), live) }, icon("close", 14)) : null,
       ));
     });
-    if (region !== "home") {
+    {
       const name = h("input", { type: "text", placeholder: "Link name", maxlength: "40", "aria-label": "Link name" });
       const url = h("input", { type: "text", placeholder: "/trades or https://create.roblox.com/", "aria-label": "Link address" });
       const err = h("div", { class: "rx-err", role: "status" });
@@ -115,7 +172,7 @@ export function createEditor(host: EditorHost): Editor {
   function render(): void {
     if (!panel?.isConnected) { panel = null; return; } // the button (and its panel) went away with the setting
     const tabs: [typeof tab, string][] = [["sidebar", "Sidebar"], ["topbar", "Top bar"], ["home", "Home"], ["retro", "Retro"], ["share", "Share"]];
-    const body = tab === "retro" ? renderRetro() : tab === "share" ? renderShare() : renderRegion(tab);
+    const body = tab === "retro" ? renderRetro() : tab === "share" ? renderShare() : tab === "home" ? renderHome() : renderRegion(tab);
     const focused = document.activeElement?.getAttribute("aria-label");
     panel.replaceChildren(
       h("h3", null, "Edit layout", h("button", { class: "rx-x", type: "button", "aria-label": "Close", onclick: () => toggle(false) }, icon("close", 18))),
@@ -131,8 +188,9 @@ export function createEditor(host: EditorHost): Editor {
     }
   }
 
-  function toggle(open: boolean): void {
+  function toggle(open: boolean, to?: string): void {
     const root = host.root();
+    if (to === "sidebar" || to === "topbar" || to === "home") { tab = to; if (open && panel?.isConnected) render(); }
     if (!panel?.isConnected) panel = null;
     if (!root) return;
     if (open && !panel) {
@@ -145,5 +203,5 @@ export function createEditor(host: EditorHost): Editor {
     }
   }
 
-  return { toggle, render, isOpen: () => !!panel, retroTab: () => tab === "retro" };
+  return { toggle, render, isOpen: () => !!panel, onSettings: () => { if (tab === "retro" || tab === "home") render(); } };
 }

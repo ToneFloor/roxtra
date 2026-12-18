@@ -13,6 +13,10 @@ const UPSELLS = `#verificationUpsell-container,#phoneVerificationUpsell-containe
 [id*='phoneUpsell' i],[id*='phone-upsell' i],[class*='phone-upsell' i],[class*='phoneUpsell' i],[data-testid*='phone-upsell' i],
 #desktop-app-banner,.desktop-app-banner,[id*='app-banner' i],[class*='app-banner' i],[data-testid*='desktop-app-banner' i]`;
 const CHAT = "#chat-container, .chat-container";
+// Sidebar promo (Roblox's Navigation bundle, 2026-12-17): the last item of the left menu is
+// <li><a href=<campaign> class="flex"><img class="width-full radius-medium" alt="Giftsplosion"></a></li>. The bare class "flex"
+// is unique to it (menu links carry several utility classes). No :has(): the empty <li> stays (one list gap).
+const PROMO = `#left-navigation-container li>a[class="flex"],#left-navigation-container li>a>img.width-full.radius-medium`;
 
 const hexOk = (v: unknown): v is string => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v);
 
@@ -66,6 +70,7 @@ ${BODY} .game-card-thumb-container,${BODY} .thumbnail-2d-container,${BODY} .card
   if (s["ui.hideAds"]) css.push(`${ADS}{display:none!important}`);
   if (s["ui.hideUpsells"]) css.push(`${UPSELLS}{display:none!important}`);
   if (s["ui.hideChat"]) css.push(`${CHAT}{display:none!important}`);
+  if (s["ui.hideSidebarPromo"]) css.push(`${PROMO}{display:none!important}`);
 
   const custom = s["adv.customCss"];
   if (typeof custom === "string" && custom.trim()) css.push(custom);

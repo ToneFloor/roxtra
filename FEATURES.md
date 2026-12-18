@@ -12,11 +12,13 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 - ✅ Friends row layout: one row, two rows, or all rows
 - ✅ Quick Play on supported Home, Charts and Search cards. Hover or focus a game to see Play.
 - ✅ Hide ads: the ad boxes on pages and the Marketplace ads in the notifications tray
+- ✅ Hide the sidebar promo: the event picture Roblox puts in the left menu under Buy Gift Cards (on by default; selector from Roblox's Navigation script, not yet checked on a signed-in page)
 - ✅ Hide Premium, verification, phone-number and desktop-app banners (off by default)
 - ✅ Pause autoplay on game pages (off by default). A recent click or key press can allow playback.
 - ✅ A playtime strip from your tracked hours
-- ✅ Continue and Favorites right under the friends row; only the order changes
-- ✅ Hide the Event banner Roblox shows under your friends
+- ✅ Continue and Favorites right under the friends row; only the order changes (the default until you arrange Home yourself)
+- ✅ Hide the event banner Roblox shows under your friends (on by default; the same switch as the banner's row in Customize Home)
+- ✅ Customize Home: a button next to the Home title opens the Layout editor's Home tab. It lists the real sections by name (Friends, Continue, Favorites, Recommended For You, Standout Games, the event banner, ROXTRA's panels and greeting, and any other section Roblox shows). You can drag them or use the arrows, show or hide them, use "Reset to Roblox's order" and use "ROXTRA default". Sections Roblox adds later appear below the ones you placed. ROXTRA's greeting and panels stay on top unless you move them. Only CSS order and display change: ROXTRA tags the sections and never moves Roblox's nodes, uses no `:has()` and watches only the section wrapper's own children. A stand-in test checks a Home with 300 tiles and 160 friends; the real Home still needs a check
 - ✅ Player counts on Home game tiles that show none; a friend's game name opens that game's page (tested with stand-in pages; needs a check on the real Home page)
 - ✅ Retro home greeting (off by default): your avatar and a big "Hello, <name>!" at the top of Home, with a new message of the day on every visit (built-in list in `messages/motd.txt`, your own list, both or none; {name} {username} {time} placeholders). Streamer mode blurs it (tested with stand-in pages; needs a check on the real Home page)
 
@@ -146,7 +148,7 @@ The read-only dashboard loads data on demand. Cache times range from 1 to 10 min
 - ✅ Theme packs (Appearance > Theme packs): one JSON file re-colours the whole site (34 colour tokens on Roblox's own variables and parts, corners, page width, fonts, 7 image slots, 25 icon slots, optional CSS the user must allow). Import a file or pasted JSON, preview with contrast notes, apply, remove, export your current look. Built in: Classic 2012, Midnight Red, Paper, Terminal. Every pack is sanitized (colours, rbxcdn/data images only, SVG allow-list, CSS without @import/foreign url()/ROXTRA targets) and injected at page start with no flash. Guide for people and AI chats: [docs/THEMING.md](docs/THEMING.md). Logged-in sidebar and top-bar icon slots are not yet checked on a real session.
 - ✅ Shared section headers with shortcuts to feature settings. Shared type styles start at 12px. Native controls can inherit smaller text.
 - ✅ Retro options: classic top bar, flat buttons, tighter spacing (off by default)
-- ✅ Use Layout in the gear menu to edit sidebar and top-bar links, arrange Home sections and import or export layouts. Hide chat starts off.
+- ✅ Use Layout in the gear menu (or Customize Home on the Home page) to edit sidebar and top-bar links, arrange or hide Home sections and import or export layouts. Hide chat starts off.
 - ✅ Custom CSS and reduced animations (reduced animations start off)
 - ✅ Skip drawing off-screen sections, cache requests and share waits for page elements. Individual lists still watch for changes.
 

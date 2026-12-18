@@ -1,6 +1,6 @@
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-deferred/chunk-153.js:296-345 (subplace presence name) + chunk-244.js:7070-7100 and src/main-1.js:195217-195384 (Accurate Continue / Private Games in Continue)
 // Home page upgrades on /home (logged in). Friends row: @usernames, status text, layout, pins;
-// quick privacy buttons (STATE-CHANGING, default OFF, click + confirm); a local playtime strip; section order (CSS only).
+// quick privacy buttons (STATE-CHANGING, default OFF, click + confirm); a local playtime strip. Section order: homeSections.ts.
 // Adapted from RoValra (GPL-3.0) content/features/home/friendsCarouselRedesign.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Adapted from RoValra (GPL-3.0) content/features/sitewide/{friendUsernames,pinnedFriends}.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Adapted from RoValra (GPL-3.0) content/features/navigation/privacyToggles/{joinStatus,onlineStatus}.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
@@ -633,7 +633,6 @@ async function mount(s: Settings) {
 async function boot() {
   const s = await loadSettings();
   lastKey = keyOf(s);
-  applyOrder(s);
   await mount(s);
   if (!pinListener) {
     pinListener = true;
@@ -649,60 +648,8 @@ async function boot() {
   }
 }
 
-// Section order and the Event banner. Roblox's sections are siblings under one wrapper (the one that holds the friends row).
-// The wrapper and its sections are TAGGED here (data-rx-ho / data-rx-hs) and the CSS matches only those tags. An earlier
-// version used `:has()` selectors over the whole Home container; on an account with a big Home (hundreds of tiles) every
-// DOM change made the browser re-run them and the tab froze (found live 2026-12-17). Tagging is O(sections), and the
-// watcher sees only the wrapper's own children (no subtree), so Roblox's re-renders are re-tagged cheaply.
-const ORDER_ID = "rx-home-order";
-const W = "[data-rx-ho]";
-let orderWrap: HTMLElement | null = null;
-let orderMo: MutationObserver | null = null;
-let orderTimer = 0;
-function sectionKind(sec: Element): string {
-  if (sec.matches(".friend-carousel-container") || sec.id === HOST_ID) return "top";
-  if (sec.matches(".sdui-feed-item-container") && sec.querySelector('[data-testid="hero-unit"]')) return "event";
-  if (sec.matches(".game-sort-carousel-wrapper")) {
-    const head = sec.querySelector('[data-testid="section-header-title-subtitle-container"]');
-    const href = head?.getAttribute("href") ?? "", label = head?.getAttribute("aria-label") ?? "";
-    if (/\/charts\/v2\/Continue(?:[/?#]|$)/.test(href) || label === "Continue") return "continue";
-    if (/\/charts\/v2\/Favorites(?:[/?#]|$)/.test(href) || label === "Favorites") return "favorites";
-  }
-  return "";
-}
-function tagSections(wrap: HTMLElement) {
-  for (const c of wrap.children) {
-    const k = sectionKind(c);
-    if (k) { if ((c as HTMLElement).dataset.rxHs !== k) (c as HTMLElement).dataset.rxHs = k; }
-    else if ((c as HTMLElement).dataset.rxHs) delete (c as HTMLElement).dataset.rxHs;
-  }
-}
-async function findOrderWrap(): Promise<HTMLElement | null> {
-  const fr = await waitFor<HTMLElement>(".game-home-page-container .friend-carousel-container", 25000);
-  // same scope as the old `.game-home-page-container :has(>.friend-carousel-container)`: an inner wrapper, never the container itself
-  const w = fr?.parentElement ?? null;
-  return w && !w.matches(".game-home-page-container") && w.closest(".game-home-page-container") ? w : null;
-}
-async function applyOrder(s: Settings) {
-  if (!onHome()) return;
-  const order = s["home.order"] !== false, hideEvent = s["home.hideEvent"] !== false;
-  injectStyle(ORDER_ID, [
-    order && `${W}{display:flex;flex-direction:column}${W}>*{order:3}${W}>[data-rx-hs="top"]{order:0}${W}>[data-rx-hs="continue"]{order:1}${W}>[data-rx-hs="favorites"]{order:2}`,
-    hideEvent && `${W}>[data-rx-hs="event"]{display:none}`,
-  ].filter(Boolean).join("\n"));
-  if (!order && !hideEvent) { orderMo?.disconnect(); orderMo = null; if (orderWrap) delete orderWrap.dataset.rxHo; return; }
-  const wrap = orderWrap?.isConnected ? orderWrap : await findOrderWrap();
-  if (!wrap) return;
-  if (wrap !== orderWrap) { orderMo?.disconnect(); orderMo = null; orderWrap = wrap; }
-  wrap.dataset.rxHo = "";
-  tagSections(wrap);
-  if (!orderMo) {
-    // childList only on the wrapper itself; a section filling in its header later is caught by the short re-check
-    orderMo = new MutationObserver(() => { clearTimeout(orderTimer); orderTimer = window.setTimeout(() => { if (wrap.isConnected) tagSections(wrap); else void applyOrder(s); }, 120); });
-    orderMo.observe(wrap, { childList: true });
-    for (const ms of [800, 2500, 6000]) setTimeout(() => wrap.isConnected && tagSections(wrap), ms);
-  }
-}
+// Section order + hiding (the Event banner, the user's own Home layout) and the "Customize Home" button: content/homeSections.ts,
+// a lazy module pages/home.ts loads on /home (kept out of this byte-budgeted bundle).
 
 void boot();
-watchSettings((s) => { void applyOrder(s); const k = keyOf(s); if (k !== lastKey) { lastKey = k; void mount(s); } });
+watchSettings((s) => { const k = keyOf(s); if (k !== lastKey) { lastKey = k; void mount(s); } });

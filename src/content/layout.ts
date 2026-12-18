@@ -17,15 +17,14 @@ const B = "body.rbx-body";
 // Selectors from docs/port/specs/live-selectors.md (owner's logged-in page, 2026-12-15) + logged-out probe:
 // sidebar: #left-navigation-container nav > ul (already flex column) > li > a[href]; absolute + relative hrefs, duplicates.
 // topbar:  #header ul.rbx-navbar > li > a[href] (desktop + mobile copies; verified logged-out and logged-in).
-// home:    #HomeContainer > div > div.game-home-page-container, sections carry H2 headings (sections mock only).
+// home:    applied by the Home bundle (content/home.ts + shared/homeLayout.ts, tagged sections); the editor reads it itself.
+type LiveRegion = Exclude<Region, "home">;
 type RegionDef = { label: string; list: string; flexColumn: boolean; items: (list: Element) => Element[] };
-const REG: Record<Region, RegionDef> = {
+const REG: Record<LiveRegion, RegionDef> = {
   sidebar: { label: "Sidebar", list: "#left-navigation-container nav > ul", flexColumn: false,
     items: (l) => [...l.children].filter((c) => c.tagName === "LI" && !c.hasAttribute("data-rx-custom")) },
   topbar: { label: "Top bar", list: "#header ul.rbx-navbar", flexColumn: false,
     items: (l) => [...l.children].filter((c) => c.tagName === "LI" && !c.hasAttribute("data-rx-custom")) },
-  home: { label: "Home", list: "#HomeContainer > div > div.game-home-page-container", flexColumn: true,
-    items: (l) => [...l.children].filter((c) => c.querySelector("h2, h3")) },
 };
 
 const norm = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim();
@@ -36,22 +35,12 @@ type Live = LiveItem & { sel: string };
  * so duplicates ("/plus" twice) stay distinct and Roblox re-renders keep working. Attribute tagging is only
  * the last resort for items with no link and no id. The sidebar's first row (own profile) is pinned on top.
  */
-function collect(region: Region): { live: Live[]; pinned: string[] } {
+function collect(region: LiveRegion): { live: Live[]; pinned: string[] } {
   const live: Live[] = [];
   const pinned: string[] = [];
   const listSel = REG[region].list;
   for (const list of document.querySelectorAll(listSel)) {
     const els = REG[region].items(list);
-    if (region === "home") {
-      for (const el of els) {
-        const label = norm(el.querySelector("h2, h3")?.textContent).slice(0, 40);
-        if (!label) continue;
-        const key = "text:" + label.toLowerCase();
-        el.setAttribute("data-rx-key", key);
-        if (!live.some((o) => o.key === key)) live.push({ key, label, sel: `#HomeContainer [data-rx-key=${cssStr(key)}]` });
-      }
-      continue;
-    }
     const keyed = keyLinks(els.map((el) => el.querySelector(":scope > a[href]")?.getAttribute("href") ?? null));
     els.forEach((el, i) => {
       const label = norm(el.textContent).slice(0, 40) || "(icon)";
@@ -76,7 +65,7 @@ function collect(region: Region): { live: Live[]; pinned: string[] } {
 let cfg: LayoutCfg = normalizeLayout(null);
 let settings: Settings | null = null;
 
-function applyRegion(region: Region): void {
+function applyRegion(region: LiveRegion): void {
   const list = cfg[region];
   const lists = [...document.querySelectorAll(REG[region].list)];
   // Our own links: drop the previous copies, then append fresh ones (never touches Roblox's <li>s).
@@ -104,7 +93,7 @@ function applyRegion(region: Region): void {
   injectStyle(`roxtra-layout-${region}`, rest + css);
 }
 
-function scheduleRegion(region: Region): void {
+function scheduleRegion(region: LiveRegion): void {
   if (document.querySelector(REG[region].list)) { applyRegion(region); return; }
   if (isDefaultList(cfg[region])) { applyRegion(region); return; } // nothing to do, don't wait
   const first = `${REG[region].list} > *`;
@@ -133,9 +122,10 @@ const ROOT_CSS = `
 /** What the lazy editor reads from this part (live getters: the editor outlives layout and settings changes). */
 export type EditorHost = {
   root: () => HTMLElement | null; cfg: () => LayoutCfg; settings: () => Settings | null;
-  collect: (r: Region) => { live: LiveItem[] }; label: (r: Region) => string; retroKeys: string[];
+  collect: (r: LiveRegion) => { live: LiveItem[] }; label: (r: LiveRegion) => string; retroKeys: string[];
 };
-export type Editor = { toggle: (open: boolean) => void; render: () => void; isOpen: () => boolean; retroTab: () => boolean };
+/** `tab`: open on that tab (the Home page's Customize button sends "home"). */
+export type Editor = { toggle: (open: boolean, tab?: string) => void; render: () => void; isOpen: () => boolean; onSettings: () => void };
 
 let root: HTMLElement | null = null;
 let editor: Promise<Editor | null> | null = null;
@@ -166,16 +156,15 @@ function syncEditorRoot(): void {
   withEditor((e) => e.toggle(false));
   root?.remove(); root = null;
 }
-document.addEventListener(LAYOUT_EVENT, () => {
+document.addEventListener(LAYOUT_EVENT, (ev) => {
   if (!ensureRoot()) return;
-  void loadEditor().then((e) => e?.toggle(!e.isOpen()));
+  const tab = (ev as CustomEvent).detail;
+  void loadEditor().then((e) => e?.toggle(!!tab || !e.isOpen(), tab));
 });
 
 // ── Boot ───────────────────────────────────────────────────
-// Home sections exist only on /home (also /de/home, /pt-br/home): elsewhere a customised Home must not wait 15 s for them.
-const ON_HOME = /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?home\/?$/i.test(location.pathname);
 function applyAll(): void {
-  for (const r of (ON_HOME ? ["sidebar", "topbar", "home"] : ["sidebar", "topbar"]) as Region[]) scheduleRegion(r);
+  scheduleRegion("sidebar"); scheduleRegion("topbar");
 }
 
 Promise.all([chrome.storage.local.get(LAYOUT_KEY), loadSettings()]).then(([got, s]) => {
@@ -198,5 +187,5 @@ watchSettings((s) => {
   settings = s;
   injectStyle("roxtra-retro", retroCss(s));
   syncEditorRoot();
-  withEditor((e) => { if (e.retroTab()) e.render(); });
+  withEditor((e) => e.onSettings());
 });

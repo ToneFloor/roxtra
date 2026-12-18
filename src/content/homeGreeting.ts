@@ -19,7 +19,7 @@ const onHome = () => /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?home(?:\/|$)/i.test(locati
 
 // Height is fixed so filling the box (text, then the avatar) never moves the page below it.
 const CSS = `
-#rx-motd{order:-1;box-sizing:border-box;height:112px;margin:0 0 var(--rx-s4);padding:var(--rx-s2) 0;display:flex;align-items:center;justify-content:center;font-family:var(--rx-font);color:var(--rx-text)}
+#rx-motd{box-sizing:border-box;height:112px;margin:0 0 var(--rx-s4);padding:var(--rx-s2) 0;display:flex;align-items:center;justify-content:center;font-family:var(--rx-font);color:var(--rx-text)}
 #rx-motd .rx-motd-in{display:flex;align-items:center;gap:var(--rx-s4);min-width:0;max-width:100%;animation:rx-fade-in var(--rx-dur-3) var(--rx-ease) both}
 #rx-motd .rx-motd-av{flex:none;width:80px;height:80px;border-radius:50%;overflow:hidden;background:var(--rx-surface-3)}
 #rx-motd .rx-motd-av img{display:block;width:100%;height:100%;opacity:0;transition:opacity var(--rx-dur-3) var(--rx-ease)}

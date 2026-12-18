@@ -71,6 +71,8 @@ try {
   await api(/games\.roblox\.com\/v1\/games\/multiget-place-details/, (r) => json(r, [])); // Home's subplace names (friend 103 is in place 11)
 
   // ───────────── /charts (classic cards) ─────────────
+  // only Play is on by default (owner, 2026-12-17); this suite covers every button, so switch them all on
+  await setSettings({ "discover.tilePlaylist": true, "discover.tileHide": true, "discover.tileRandom": true, "discover.tileInfo": true, "discover.tileServers": true, "discover.tileFriends": true });
   const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message));
   await page.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" });
   await page.waitForSelector("li.game-card[data-rx-dc]", { timeout: 15000 });

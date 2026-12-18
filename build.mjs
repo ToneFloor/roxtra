@@ -129,6 +129,7 @@ const lazy = {
   "content/launch-notice": "src/shared/launchNotice.ts",
   "content/tile-ui": "src/content/tileButtons.ts", // game tile hover buttons, imported by tileHover.ts on the first tile hover
   "content/motd-ui": "src/content/homeGreeting.ts",
+  "content/homelayout": "src/content/homeSections.ts", // Home section order/hiding + the "Customize Home" button, loaded on every /home visit by pages/home.ts
   "content/motd-data": "src/content/motdData.ts", // built from messages/motd.txt (scripts/motd.mjs)
 };
 

@@ -11,12 +11,24 @@ Friends carousel real structure (innermost to outermost):
 Because each tile sits inside an unnamed wrapper div, CSS `order` must be set on the WRAPPER (tile.parentElement), not on the tile.
 Tile markup: `.friends-carousel-tile > div > button#friend-tile-button.options-dropdown > div.flex.flex-col > [ div.avatar.avatar-card-fullbody[data-testid=avatar-card-container] > a.avatar-card-link[href=https://www.roblox.com/users/N/profile] > span.thumbnail-2d-container.avatar-card-image > img ; div.avatar-status ] + a[data-testid=friends-carousel-tile-labels][href=.../users/N/profile] > div.text-title-small > span.text-truncate-end (display name) ]`.
 Display name selector: `[data-testid="friends-carousel-tile-labels"] span.text-truncate-end`. User id: from the `/users/N/profile` href (absolute URL).
-Home body: `#HomeContainer > div > div.game-home-page-container` holds the sections (H2 headings).
+Home body: `#HomeContainer > div > div.game-home-page-container` holds ONE inner wrapper whose children are the sections (see "/home sections, 2026-12-17" below).
 
 Sidebar (new Roblox layout, utility classes, no `left-col-list`):
 `#left-navigation-container > div.left-nav > div > div > div > nav > ul.flex.flex-col.gap-small > li > a[href]`. One `ul`, `display:flex; flex-direction:column` (so CSS `order` on the `li` works). hrefs are ABSOLUTE (`https://www.roblox.com/home`, `/users/profile`, `/plus`, `/my/messages/#!/inbox`, `/users/friends`, `/my/avatar`, `/users/inventory`, `/trades`, `/communities`, `https://blog.roblox.com/`, `/giftcards-us`); the first `li` is the profile row (`a[href="/users/profile"]`, relative) and the last is a Plus upsell (`a[href="/plus"]`, relative). Own-profile links use `/users/profile` with NO numeric id.
 
 Header/streamer: `#nav-robux-amount` 1, `#navbar-robux` 1, `#navigation-robux-container` 1, `#navigation-account-switcher-container` 1, `.age-bracket-label` 1, `.age-bracket-label-username` 1, `#chat-container` 1, `.chat-container` 1, `#left-navigation-container a[href*='/users/'][href*='/profile']` 2 (matches `/users/profile`).
+
+## /home sections, 2026-12-17, logged in (owner's account: about 190 friends, about 300 game tiles)
+`#HomeContainer .game-home-page-container` holds ONE inner wrapper (the parent of `.friend-carousel-container`, NOT the container itself). Its direct children, in DOM order:
+`.friend-carousel-container` (Friends), ROXTRA's host `#rx-home` (when a Home panel is on), `.sdui-feed-item-container` with `[data-testid="hero-unit"]` (the big event/promo banner, e.g. "Giftsplosion"), a DIV with a "Recommended For You" grid (first rows), `.game-sort-carousel-wrapper` "Continue" (header `[data-testid="section-header-title-subtitle-container"]` with `href=.../charts/v2/Continue?...` and `aria-label="Continue"`), `.game-sort-carousel-wrapper` "Standout Games", a long DIV "Recommended For You" feed (about 10,000 px), `.game-sort-carousel-wrapper` "Favorites", `sg-system-feedback`. Other accounts may see "Today's Picks", sponsored rows and other sections.
+The retro greeting `#rx-motd` is inserted right before the friends row, so it is a child of the same wrapper.
+PERF: a `:has()` rule across this container froze the owner's tab. The section manager (`src/content/homeSections.ts`, keys in `src/shared/homeLayout.ts`) tags the wrapper (`data-rx-ho`) and each section (`data-rx-hs=<key>`). Its CSS matches only those tags. One childList observer watches the wrapper, with no subtree.
+Keys: `friends`, `greeting`, `roxtra`, `event`; `sort:<name>` from the `/charts/v2/<Name>` header link (language independent); `text:<title>` for other headed sections; repeats get `#2`.
+Home title: the 2026-12-16 capture shows `#HomeContainer > div.section > h1` "Home". "Customize Home" goes right of it when the h1 is alone in its row. Otherwise it goes in a right-aligned bar above `.game-home-page-container`. NOT checked live.
+
+## Sidebar promo, 2026-12-17 (from Roblox's Navigation bundle, js.rbxcdn.com/...-Navigation.js; logged out the sidebar is empty)
+The left menu's last item, after Buy Gift Cards (`/giftcards-us`), renders only while a campaign is configured: `<li><a href="<campaign url>" class="flex"><img src="https://images.rbxcdn.com/<hash>.webp" alt="Giftsplosion" class="width-full radius-medium"></a></li>`.
+Hidden by `ui.hideSidebarPromo` with `#left-navigation-container li>a[class="flex"]` and `#left-navigation-container li>a>img.width-full.radius-medium`. The other menu links have several utility classes, so the exact `class="flex"` matches only the promo. This avoids `:has()`, so the empty `li` keeps one list gap. NOT checked on a logged-in page.
 
 ## /my/avatar, 2026-12-15 (default tab, owned items)
 Present: `ul.item-cards-stackable > li.list-item` 23 (3 `.item-cards-stackable` lists), `#horizontal-tabs` 1, `.rbx-tabs-horizontal` 1, `.thumbnail-holder` 1, `[class*='avatar-thumbnail']` 1.
