@@ -63,7 +63,10 @@ try {
   const o1 = await order();
   check("defaults: friends, Continue, Favorites, then Roblox's order", o1.slice(0, 3).join() === "friends,sort:continue,sort:favorites" && o1[3] === "text:recommended for you" && o1[4] === "sort:standoutgames", o1.join());
   check("defaults: the event banner is hidden", !(await shown(".sdui-feed-item-container")));
-  check("sidebar promo hidden, the menu links stay", await page.evaluate(() => { const a = document.querySelector('#left-navigation-container a[class="flex"]'); return getComputedStyle(a).display === "none" && [...document.querySelectorAll("#left-navigation-container li > a:not([class=flex])")].every((x) => x.offsetHeight > 0); }));
+  // the owner keeps the sidebar event card: off by default, then switched on to test the hiding
+  check("sidebar promo shown by default", await page.evaluate(() => getComputedStyle(document.querySelector('#left-navigation-container a[class="flex"]')).display !== "none"));
+  await setSettings({ "ui.hideSidebarPromo": true }); await page.waitForTimeout(400);
+  check("sidebar promo hidden when switched on, the menu links stay", await page.evaluate(() => { const a = document.querySelector('#left-navigation-container a[class="flex"]'); return getComputedStyle(a).display === "none" && [...document.querySelectorAll("#left-navigation-container li > a:not([class=flex])")].every((x) => x.offsetHeight > 0); }));
   check("all 300 feed tiles and 160 friends are on the page", await page.evaluate(() => document.querySelectorAll(".sdui-game-tile").length >= 300 + 12 + 24 && document.querySelectorAll(".friends-carousel-tile").length === 160));
   const ourCss = await page.evaluate(() => [...document.querySelectorAll("style[id^=rx],style[id^=roxtra]")].map((s) => s.id + ":" + s.textContent).join("\n"));
   check("no :has() in any ROXTRA style on Home", !ourCss.includes(":has("), ourCss.match(/[^\n]*:has\([^\n]*/)?.[0] ?? "");

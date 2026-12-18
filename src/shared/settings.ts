@@ -596,7 +596,7 @@ export const OPTIONS: Opt[] = [
     label: "Hide Premium / verification upsell banners", desc: "Removes the banners that ask you to get Premium, verify your account or add a phone number, and the \"get the desktop app\" banner." },
   { id: "ui.noVideoAutoplay", keywords: "video carousel play stop pause media bandwidth", page: "/games", group: "Cleanup", type: "toggle", default: false,
     label: "Stop videos on game pages from playing by themselves", desc: "The video in an experience's picture carousel waits for you to press play. Saves bandwidth and noise." },
-  { id: "ui.hideSidebarPromo", keywords: "giftsplosion event promo banner card sidebar left menu image ad remove", group: "Cleanup", type: "toggle", default: true,
+  { id: "ui.hideSidebarPromo", keywords: "giftsplosion event promo banner card sidebar left menu image ad remove", group: "Cleanup", type: "toggle", default: false,
     label: "Hide the sidebar promo", desc: "Hides the promo picture Roblox puts in the left menu under Buy Gift Cards (the same art as the event banner)." },
   { id: "ui.hideChat", keywords: "message remove", group: "Cleanup", type: "toggle", default: false, label: "Hide the chat window", desc: "Hides the chat box in the bottom-right corner of Roblox pages." },
 

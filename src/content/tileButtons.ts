@@ -42,7 +42,7 @@ const CSS = `
 .rx-tb-b[data-act="hide"]:hover{color:var(--rx-neg)}
 /* Play matches the other round buttons (owner: no red, no blue); a soft green ring on hover says "go" */
 .rx-tb .rx-tb-play:hover{color:#3fbf6f}
-.rx-tb-play svg{translate:1px 0}
+/* the play path is already drawn optically centred (its centroid sits at the button centre): no extra nudge */
 .rx-tb-b[aria-busy="true"] svg{animation:rx-spin .9s linear infinite}
 .rx-tb .rx-tb-pill{flex:0 1 auto;min-width:0;height:var(--b)!important;padding:0 14px!important;border-radius:var(--rx-pill);display:flex!important;align-items:center!important;justify-content:center!important;text-decoration:none!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:inherit;line-height:1!important}
 .rx-tb-pill .rx-tb-s{display:none}

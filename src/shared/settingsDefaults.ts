@@ -188,7 +188,7 @@ export const DEFAULTS: Record<string, boolean | string | number> = {
  "ui.hideAds": true,
  "ui.hideUpsells": false,
  "ui.noVideoAutoplay": false,
- "ui.hideSidebarPromo": true,
+ "ui.hideSidebarPromo": false,
  "ui.hideChat": false,
  "notify.friends": false,
  "notify.friendsPinned": true,
