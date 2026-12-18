@@ -18,11 +18,11 @@ for (const prefix of ["", "/fr", "/pt-br"]) {
 }
 for (const route of catalogRoutes.keys()) PAGES[route] = "https://www.roblox.com" + route;
 
-// Chrome, 2026-12-17. Raw bytes including the three universal files. Allow 5% growth.
+// Chrome, 2026-12-17. Raw bytes including the three universal files. Allow 5% growth. (avatar: 151997 before the Avatar Studio became a lazy module)
 const MEASURED = {
   home: ["page-home", 129718], game: ["page-game", 195925], profile: ["page-profile", 129347],
-  item: ["page-item", 147544], bundle: ["page-bundle", 133213], catalog: ["page-catalog", 130332],
-  avatar: ["page-avatar", 151997], account: ["page-account", 70695], discover: ["page-discover", 119498],
+  item: ["page-item", 147544], bundle: ["page-bundle", 133213], catalog: ["page-catalog", 130700], // +368: Quick buy gate (src/content/quickBuyGate.ts, 2026-12-17)
+  avatar: ["page-avatar", 48142], account: ["page-account", 70695], discover: ["page-discover", 119498],
   friends: ["friends", 137187], inventory: ["inventory", 76687], communities: ["groupextras", 89055],
   trades: ["trades", 112001], transactions: ["transactions", 80361],
   buyhelpers: ["buyhelpers", 69329], banned: ["banned", 63538],

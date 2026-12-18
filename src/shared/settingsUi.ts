@@ -4,6 +4,7 @@
 // and sections, and builds its own toolbar, dialog and toast (the options page ships those in options.html).
 import { DEFAULTS, GROUPS, OPTIONS, loadSettings, resetSettings, saveSettings, watchSettings, type Opt, type Settings } from "./settings";
 import { h, injectStyle } from "./dom";
+import { dock } from "./dock";
 import { PRESET_INFO, HEADLINES, enableChain, presetPatch, type PresetName } from "./presets";
 import { blockingParent, haystack, highlightRanges, isActive, isChanged, matches, orderGroup, splitDesc, tokens } from "./optionsearch";
 import { CSS_ID, planImport } from "./settingsImport";
@@ -81,6 +82,7 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
         h("label", { class: k("chk") + " text-body-medium" }, changed, h("span", null, "Only show changed")),
         h("div", { class: k("presets"), role: "group", "aria-label": "Presets" }, recBtn, minBtn), status),
       root, dlg, toast);
+    dock(toast, "center"); // rises above Roblox's chat when a narrow window puts them on the same line (dock.ts)
     return { root, nav: null, shell: null, status, q, changed, reset, exportBtn, importBtn, file, dlg, dlgBody, dlgCss, toast, recBtn, minBtn };
   }
   function findChrome(): Chrome {

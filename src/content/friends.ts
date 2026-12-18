@@ -8,6 +8,7 @@
 import { loadSettings } from "../shared/settingsCore";
 import { me, myKey } from "../shared/userData";
 import { h, injectStyle, closeAnimated, waitFor } from "../shared/dom";
+import { inPage } from "../shared/inpage";
 import { icon } from "../shared/icons";
 import { ApiError, getFriendRequests } from "../shared/api";
 import { profileId } from "../shared/reveal";
@@ -21,7 +22,7 @@ import { factsOf, loadCache, loadCats, resolveFacts, saveCats, type Want } from 
 import { TAG_CSS, categoryMenu, chip } from "../shared/usertagsUi";
 
 const CSS = `
-#rx-friends{position:fixed;right:16px;bottom:16px;z-index:9999;font:13px var(--rx-font);color:var(--rx-text)}
+#rx-friends{font:13px var(--rx-font);color:var(--rx-text)}
 #rx-friends *{box-sizing:border-box}
 #rx-friends .rx-pill{cursor:pointer;font-weight:700;padding:9px 16px;border-radius:99px;border:0;background:var(--rx-primary);color:var(--rx-on-primary);box-shadow:var(--rx-shadow-2)}
 #rx-friends .rx-panel{width:min(440px,calc(100vw - 32px));max-height:75vh;overflow:auto;border-radius:var(--rx-r3);background:var(--rx-surface-1);box-shadow:var(--rx-shadow-2);padding:12px;border:1px solid var(--rx-line);transform-origin:100% 100%;animation:rx-pop-in var(--rx-dur-2) var(--rx-ease) both}
@@ -177,7 +178,8 @@ function startPanel(s: Record<string, unknown>) {
   const root = h("div", { id: "rx-friends", hidden: !onRequestsTab() });
   const pill = h("button", { class: "rx-pill", onclick: open }, "Sort requests");
   root.append(pill);
-  document.body.append(root);
+  // next to the page title (shared/dock.ts); floats clear of Roblox's chat only when the title is not found
+  void inPage(root, { at: "#content h1", side: "right" });
   // the panel belongs to Roblox's Requests tab only
   window.addEventListener("hashchange", () => { root.hidden = !onRequestsTab(); });
 

@@ -545,7 +545,8 @@ export function seeAllHref(g: GroupId, text: string): string | null {
 export const flatten = (groups: Group[]): Result[] => groups.flatMap((g) => g.items);
 
 // ── Keyboard ──────────────────────────────────────────────────────────────────
-export type KeyLike = { key: string; code?: string; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; shiftKey?: boolean; isComposing?: boolean };
+export type { KeyLike } from "./combo";
+import type { KeyLike } from "./combo";
 export type Intent = "down" | "up" | "nextGroup" | "prevGroup" | "open" | "newtab" | "close" | "copyId" | "copyLink" | "inventory" | "trade";
 
 export function keyIntent(e: KeyLike): Intent | null {
@@ -593,21 +594,7 @@ export const SHORTCUTS = [
   { value: "ctrl+/", label: "Ctrl+/ (Cmd+/ on Mac)" },
   { value: "off", label: "Off (use the button)" },
 ];
-export type Combo = { mod: boolean; alt: boolean; shift: boolean; key: string };
-export function parseCombo(s: string): Combo | null {
-  const parts = s.toLowerCase().split("+").map((x) => x.trim()).filter(Boolean);
-  const key = parts.pop();
-  if (!key || s === "off" || !parts.length) return null; // a bare key is never a shortcut: typing must stay free
-  const c: Combo = { mod: parts.includes("ctrl") || parts.includes("cmd"), alt: parts.includes("alt"), shift: parts.includes("shift"), key };
-  return c.mod || c.alt ? c : null;
-}
-export function matchesCombo(e: KeyLike, c: Combo | null): boolean {
-  if (!c || e.isComposing || !e.key) return false;
-  const mod = !!(e.ctrlKey || e.metaKey);
-  const k = e.key.toLowerCase();
-  const same = /^[a-z0-9\/]$/.test(k) ? k === c.key : /^[a-z]$/.test(c.key) && e.code === `Key${c.key.toUpperCase()}`; // Mac Alt+K types a symbol: use the physical key then
-  return same && mod === c.mod && !!e.altKey === c.alt && !!e.shiftKey === c.shift;
-}
+export { parseCombo, matchesCombo, type Combo } from "./combo";
 
 // ── Quick actions ─────────────────────────────────────────────────────────────
 export type Action = { id: ActionId; label: string; key?: string };

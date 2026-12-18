@@ -7,6 +7,7 @@ import { icon } from "../shared/icons";
 import { getAvatar, getCatalogDetails, getFriends, thumb, type AvatarAsset } from "../shared/api";
 import { CATS_CSS, groupAssets } from "../shared/avatarView";
 import { classify, costBreakdown, costLabel, summarizeCost, type Priced } from "../shared/outfitMath";
+import { outfitsButton, viewOutfits } from "./profileOutfits";
 
 const CSS = `${CATS_CSS}
 .profile-content{display:flex;flex-direction:column}
@@ -97,7 +98,8 @@ function build(assets: AvatarAsset[], s: Settings): HTMLElement {
 
   const row = h("div", { class: "rx-wr-row" });
   const sc = scroller(row);
-  const head = h("div", { class: "rx-wr-head" }, h("h2", { class: "content-emphasis text-heading-small padding-none inline-block" }, "Currently Wearing"));
+  const head = h("div", { class: "rx-wr-head" }, h("h2", { class: "content-emphasis text-heading-small padding-none inline-block" }, "Currently Wearing"),
+    s["profile.viewOutfits"] !== false ? outfitsButton(s) : null);
   const btns = [...tabs.keys()].map((t) => h("button", { type: "button", "aria-pressed": String(t === tab), onclick: () => {
     tab = t;
     btns.forEach((b) => b.setAttribute("aria-pressed", String(b.textContent === t)));
@@ -150,6 +152,7 @@ async function friendsRow(content: Element) {
 
 void loadSettings().then(async (s) => {
   if (!uid) return;
+  viewOutfits(s);
   if (s["profile.friendsRow"] !== false) void waitFor(".profile-content").then((c) => { if (c) { injectStyle("roxtra-profile", CSS); void friendsRow(c); } });
   if (!s["profile.wearing"]) return;
   injectStyle("roxtra-profile", CSS);

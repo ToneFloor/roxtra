@@ -21,7 +21,7 @@ try {
   page.on("pageerror", e => { if (!ignorable(e.stack ?? e.message)) errs.push(e.message); });
 
   // Everything runs on the stand-in community page; any request not stubbed below is aborted (no live roblox.com load).
-  await ctx.route("**/*", r => r.abort());
+  await ctx.route(u => u.protocol !== "chrome-extension:", r => r.abort());   // the extension's own lazy modules (content/grouplist-ui.js ...) must still load
   await routeCommunities(ctx);
   // ── A1. stubbed APIs: created date, visits, hidden games, and the Communities list beside (not over) the header ──
   const game = (id, name, visits) => ({ id, name, placeVisits: visits, rootPlace: { id: id * 10 } });
@@ -214,6 +214,61 @@ try {
   const left = await rowsInOrder();
   check("deleting a folder keeps all 6 communities, each once, and shows them", left.length === 6 && new Set(left).size === 6 && (await page.$$eval(".groups-list-item:not([data-rx-row])", e => e.every(x => x.style.display !== "none" && x.dataset.rxFold === undefined))), left.join(","));
   await setSettings({ "groups.folders": false, "groups.pendingRequests": true });
+
+  // ── C3. mocked: list tools (search, sort, owned first, pins, badges, funds, quick links, compact); pending requests default OFF ──
+  await sw.evaluate(async () => { const g = await chrome.storage.local.get("roxtra.settings"); const v = { ...(g["roxtra.settings"] ?? {}) }; delete v["groups.pendingRequests"]; delete v["groups.listTools"]; await chrome.storage.local.set({ "roxtra.settings": v }); });
+  pendingRows = [{ id: 555, name: "Waiting Club" }]; pendingCalls = 0;
+  const myRoles = { data: [
+    { group: { id: 101, name: "Community 1", memberCount: 7, owner: { userId: 10 } }, role: { name: "Owner", rank: 255 } },
+    { group: { id: 102, name: "Community 2", memberCount: 9000 }, role: { name: "Member", rank: 1 } },
+    { group: { id: 103, name: "Community 3", memberCount: 21 }, role: { name: "Admin", rank: 200 } },
+    { group: { id: 104, name: "Community 4", memberCount: 28, owner: { userId: 10 } }, role: { name: "Owner", rank: 255 } },
+    { group: { id: 105, name: "Community 5", memberCount: 50000 }, role: { name: "Fan", rank: 5 } },
+    { group: { id: 106, name: "Community 6", memberCount: 42 }, role: { name: "Member", rank: 1 } }] };
+  const fundsCalled = [];
+  await page.route(/groups\.roblox\.com\/v1\/users\/10\/groups\/roles/, r => json(r, myRoles));
+  await page.route(/economy\.roblox\.com\/v1\/groups\/(\d+)\/currency/, r => { const id = Number(/groups\/(\d+)\//.exec(r.request().url())[1]); fundsCalled.push(id); json(r, { robux: id === 101 ? 4321 : 7 }); });
+  const writes3 = []; const onReq3 = (r) => { if (r.method() !== "GET" && r.method() !== "OPTIONS" && /roblox\.com/.test(r.url())) writes3.push(r.method() + " " + r.url()); }; page.on("request", onReq3);
+  await openList();
+  await page.waitForSelector("#rx-gl-bar input", { timeout: 8000 });
+  await page.waitForSelector(".rx-gl-funds", { timeout: 8000 });
+  await page.waitForTimeout(500);
+  check("pending requests are OFF by default: no section and no request", !(await page.$(".rx-gx-pend")) && pendingCalls === 0, String(pendingCalls));
+  const meta = await page.$$eval(".groups-list-item[data-rx-gl]", els => Object.fromEntries(els.map(e => [/communities\/(\d+)/.exec(e.getAttribute("href"))[1], e.querySelector(".rx-gl-meta")?.textContent ?? ""])));
+  check("rows show Owner or the role; Roblox's own member count is not repeated", /^Owner/.test(meta[101]) && meta[102] === "Member" && meta[103] === "Admin" && !/members/.test(meta[102]), JSON.stringify(meta));
+  check("funds only for owned communities, on their row", JSON.stringify(fundsCalled.sort()) === "[101,104]" && /R\$ 4,321/.test(meta[101]) && !/R\$/.test(meta[102]), fundsCalled.join(","));
+  check("default view keeps Roblox's order and does not touch the rows' order", JSON.stringify(await rowsInOrder()) === "[101,102,103,104,105,106]" && !(await page.$("[data-rx-flex]")));
+  await page.fill("#rx-gl-bar input", "community 3");
+  const vis = () => page.$$eval(".groups-list-item:not([data-rx-row])", els => els.filter(e => e.style.display !== "none").map(e => Number(/communities\/(\d+)/.exec(e.getAttribute("href"))[1])));
+  check("search matches as you type", JSON.stringify(await vis()) === "[103]" && /1 of 6 match/.test(await page.textContent("#rx-gl-bar .rx-gl-count")), JSON.stringify(await vis()));
+  await page.fill("#rx-gl-bar input", "");
+  check("clearing the search shows every row again", (await vis()).length === 6);
+  await page.selectOption("#rx-gl-bar select", "members");
+  await page.waitForTimeout(200);
+  check("sort by members: biggest first", JSON.stringify(await rowsInOrder()) === "[105,102,106,104,103,101]", JSON.stringify(await rowsInOrder()));
+  await page.click("#rx-gl-bar .rx-gl-tog >> nth=0");
+  await page.waitForTimeout(200);
+  check("owned first, then by members", JSON.stringify(await rowsInOrder()) === "[104,101,105,102,106,103]", JSON.stringify(await rowsInOrder()));
+  await page.hover(href(106)); await page.click(`${href(106)} .rx-gl-pin`);
+  await page.waitForTimeout(200);
+  check("a pinned community goes to the very top and is marked", (await rowsInOrder())[0] === 106 && await page.$eval(href(106), e => e.dataset.rxPin === "1" && e.querySelector(".rx-gl-pin").getAttribute("aria-pressed") === "true"));
+  const links = await page.$$eval(`${href(101)} .rx-gl-links span`, els => els.map(e => e.textContent + "=" + e.dataset.href));
+  check("owned row has the four quick links", JSON.stringify(links) === JSON.stringify(["Configure=/communities/configure?id=101", "Revenue=/communities/configure?id=101#!/revenue/summary", "Members=/communities/configure?id=101#!/members", "Audit log=/communities/configure?id=101#!/auditLog"]), links.join(" "));
+  check("no quick links on a community you do not own", !(await page.$(`${href(102)} .rx-gl-links`)));
+  await page.hover(href(101));
+  check("quick links show on hover", await page.$eval(`${href(101)} .rx-gl-links`, e => getComputedStyle(e).display === "flex"));
+  await page.click("#rx-gl-bar .rx-gl-tog >> nth=1");
+  check("compact mode marks the list", await page.$eval(".groups-list-sidebar", e => e.hasAttribute("data-rx-compact")));
+  check("Communities list still beside the header with the tools on", !(await listOverlapsHeader(page)));
+  await page.screenshot({ path: path.join(OUT, "groups-list-tools.png") });
+  await openList(); await page.waitForSelector("#rx-gl-bar", { timeout: 8000 }); await page.waitForTimeout(600);
+  check("reload keeps the pin, sort, owned-first and compact choices", (await rowsInOrder())[0] === 106 && (await page.$eval("#rx-gl-bar select", e => e.value)) === "members" && await page.$eval(".groups-list-sidebar", e => e.hasAttribute("data-rx-compact")));
+  page.off("request", onReq3);
+  check("list tools send no write request", writes3.length === 0, writes3.join(","));
+  await setSettings({ "groups.listTools": false });
+  await openList(); await page.waitForTimeout(1500);
+  check("list tools off -> no bar, no badges", !(await page.$("#rx-gl-bar, .rx-gl-meta, .rx-gl-pin")));
+  await setSettings({ "groups.listTools": true });
 
   // ── B3. mocked: bulk leave ──────────────────────────────────────────────────────────────────────
   const stub = "<!doctype html><title>c</title><body style='font:16px sans-serif'><h1>My communities (stub)</h1></body>";

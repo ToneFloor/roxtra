@@ -454,4 +454,46 @@ for (const k of Object.keys(local.d)) if (k.startsWith("rx.nt.")) assert.ok(!k.s
   delete globalThis.chrome.cookies;
 }
 
+// ───────────────────────── messages (shared/msgnotify.ts): count first, inbox only when it rose, baseline, no repeat ─────────────────────────
+{
+  chrome.cookies = { get: async () => ({ value: "mock-login" }) };
+  reset();
+  let unread = 1;
+  let inbox = [{ id: 500, subject: "Old", body: "old mail", isRead: false, isSystemMessage: false, sender: { id: 9, name: "pal", displayName: "Pal" } }];
+  const msgApi = (url) => {
+    if (url.endsWith("/v1/messages/unread/count")) return json({ count: unread });
+    if (url.includes("privatemessages.roblox.com/v1/messages?")) return json({ collection: inbox, totalCollectionSize: inbox.length });
+    return null;
+  };
+  const mcalls = () => calls.filter((c) => c.url.includes("privatemessages"));
+  behave = roblox(msgApi);
+  await settings({ "notify.messages": true }); await ensureNotifyAlarm();
+  assert.ok(alarms.has("rx-notify"), "messages alone turn the 5-minute alarm on");
+  assert.equal(await ntick(at(0)), "ok");
+  assert.deepEqual(mcalls().map((c) => c.method + " " + c.url.split("?")[0]), ["GET https://privatemessages.roblox.com/v1/messages/unread/count", "GET https://privatemessages.roblox.com/v1/messages"], "first wake: count + inbox (baseline)");
+  assert.equal(shown.length, 0, "the first read only notes what is there");
+  calls = [];
+  assert.equal(await ntick(at(5)), "ok");
+  assert.equal(mcalls().length, 1, "count unchanged: only the count call");
+  calls = []; unread = 3;
+  inbox = [
+    { id: 502, subject: "Trade", body: "x", isRead: false, isSystemMessage: true, sender: { id: 1, name: "Roblox", displayName: "Roblox" } },
+    { id: 501, subject: "Hi <b>there</b>", body: "Want to <i>play</i>? &amp; more", isRead: false, isSystemMessage: false, sender: { id: 9, name: "pal", displayName: "Pal" } },
+    ...inbox];
+  await settings({ "notify.messages": true, "notify.trades": true });
+  behave = roblox((url) => msgApi(url) ?? (url.includes("trades.roblox.com") ? json(url.includes("/count") ? { count: 0 } : { data: [] }) : null));
+  assert.equal(await ntick(at(10)), "ok");
+  const pm = shown.filter((n) => n.id.includes(":pm:"));
+  assert.deepEqual(pm.map((n) => [n.title, n.message]), [["Message from Pal (@pal)", "Hi there - Want to play? & more"]], "one pop-up for the new mail; the old one and Roblox's trade message are skipped");
+  clickFn(pm[0].id); assert.equal(created.at(-1).url, "https://www.roblox.com/my/messages/#!/inbox");
+  shown.length = 0; calls = [];
+  unread = 4;
+  assert.equal(await ntick(at(15)), "ok");
+  assert.equal(shown.filter((n) => n.id.includes(":pm:")).length, 0, "the same messages are never shown twice");
+  assert.ok(!mcalls().some((c) => c.method !== "GET"), "never writes (nothing is marked read)");
+  await settings({}); await ntick(at(20)); await ensureNotifyAlarm();
+  assert.equal(local.d["rx.nt.msg@42"], undefined, "turned off: the baseline is forgotten");
+  delete globalThis.chrome.cookies;
+}
+
 console.log("notify-bg.test.mjs: all assertions passed");

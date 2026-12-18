@@ -11,6 +11,8 @@ export async function testItemTiming(page, capture = async () => {}, only) {
   await page.route(/^https?:/, r => r.request().isNavigationRequest() && new URL(r.request().url()).hostname === "fixture.invalid"
     ? r.fulfill({ contentType: "text/html", body: '<!doctype html><meta name="user-data" data-userid="42"><body class="light-theme">' })
     : r.abort());
+  // lazily imported extension modules (pages/avatar.ts -> avatar-studio.js) are served (registered last: Playwright tries the newest route first) from the build under /ext/
+  await page.route("https://fixture.invalid/ext/**", r => r.fulfill({ contentType: "text/javascript", headers: { "access-control-allow-origin": "*" }, path: path.join(content, "..", new URL(r.request().url()).pathname.slice(5)) }));
   async function open(script, route, html, setup) {
     await page.goto("https://fixture.invalid/" + route);
     await page.addStyleTag({ path: path.join(content, "theme.css") });
@@ -155,11 +157,11 @@ export async function testItemTiming(page, capture = async () => {}, only) {
     check(await page.evaluate(() => document.activeElement.matches(".rx-inv-open")), "Escape returns focus to inventory launcher");
   }
   if (!only || only === "avatar") {
-    await open("page-avatar", "my/avatar", "<h1>Avatar</h1>", () => {
+    await open("page-avatar", "my/avatar", '<h1>Avatar</h1><div id="horizontal-tabs"><ul><li>Body</li></ul></div>', () => {
       db["roxtra.settings"] = { "avatar.tools": true, "avatar.multiEquip": true, "avatar.bodyAdvanced": true, "avatar.studio3d": true };
       window.mounts = [];
-      chrome.runtime = { getURL: () => "data:text/javascript," + encodeURIComponent(
-        "export function mountViewer(box){ mounts.push(box.isConnected); box.dataset.preview=JSON.stringify(arguments[1]); return {ready:Promise.resolve(), destroy(){}} }") };
+      chrome.runtime = { getURL: (f) => !f.includes("view3d") ? "https://fixture.invalid/ext/" + f : "data:text/javascript," + encodeURIComponent(
+        "export function mountViewer(box){ mounts.push(box.isConnected); box.dataset.preview=JSON.stringify(arguments[1]); return {ready:Promise.resolve(), setCamera(){}, destroy(){}} }") };
       window.reply = async (p, q) => {
         if (p.endsWith("avatar-inventory")) {
           const hat = new URLSearchParams(q).get("itemCategories[0].ItemSubType") === "8";
@@ -169,7 +171,7 @@ export async function testItemTiming(page, capture = async () => {}, only) {
         return { assets: [], playerAvatarType: "R15", wearableAssetTypes: [], data: [] };
       };
     });
-    await page.click("#rx-av .rx-pill");
+    await page.click("[data-rx=studio-tab]");
     await page.locator("[data-rx=lookcode-out]").waitFor();
     await capture("avatar");
     console.log("viewer mounts", await page.evaluate(() => mounts));
@@ -198,16 +200,18 @@ export async function testItemTiming(page, capture = async () => {}, only) {
     const locked = await winner();
     await page.click("[data-rx=roll-all]");
     check((await winner()).some((w, i) => w === locked[i] && w !== "— not rolled —"), "locked winner stays across rolls");
+    await page.focus("[data-tab=roller]"); // the studio is part of the page now: Escape closes it while focus is inside it
     await page.keyboard.press("Escape");
     await page.waitForTimeout(350);
-    check(await page.isVisible("#rx-av .rx-pill"), "Escape closes avatar tools");
+    check(!await page.isVisible("#rx-av") && await page.isVisible("[data-rx=studio-tab]"), "Escape closes avatar tools (the ROXTRA tab stays)");
   }
   if (!only || only === "early") {
-    await open("page-avatar", "my/avatar", "<h1>Avatar</h1>", () => {
+    await open("page-avatar", "my/avatar", '<h1>Avatar</h1><div id="horizontal-tabs"><ul><li>Body</li></ul></div>', () => {
       db["roxtra.settings"] = { "avatar.tools": true, "avatar.multiEquip": true, "avatar.studio3d": false, "avatar.rotator": true, "avatar.outfitPerGame": true };
+      chrome.runtime = { getURL: (f) => "https://fixture.invalid/ext/" + f };
       window.reply = async p => { if (p.endsWith("/avatar")) await gate; return { assets: [], data: [] }; };
     });
-    await page.click("#rx-av .rx-pill");
+    await page.click("[data-rx=studio-tab]");
     await page.click("[data-tab=roller]");
     await release();
     await capture("early");

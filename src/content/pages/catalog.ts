@@ -3,3 +3,4 @@ import "../itemextras";
 import "../plus";
 import "../catalogblock";
 import "../cardHover";
+import "../quickBuyGate"; // Buy button on card hover (lazy content/quickbuy-ui.js, confirm first)

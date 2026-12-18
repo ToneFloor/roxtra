@@ -19,6 +19,7 @@ import { AVATAR_CSS, groupAssets, itemTile } from "../shared/avatarView";
 import { classify } from "../shared/outfitMath";
 import { renderBody, definitionKey, plainNote, type RenderBody } from "../shared/avatar3d";
 import { loadViewer, asAvatar3dError, type ViewerHandle } from "../shared/view3dLoader";
+import { thumbPane, THUMB_CSS } from "./avatarThumb";
 import {
   AVATAR_URL, COLOR_KEYS, COLOR_LABEL, EDITABLE_SCALES, EDITOR_ACCESSORY_CAP, EMOTE_ASSET_TYPE, EMOTE_SLOTS, FALLBACK_SCALE_RULES, GAME_SLOTS, MAX_ROTATION_OUTFITS, MIN_ROTATION_OUTFITS, ROTATION_INTERVALS, RULES_URL, SCALE_KEYS,
   applyLayerMeta, applyOrders, applyRoll, assetIdsText, autoLoadAllowed, buildPlan, capsFrom, checkOutfitName, colorsStep, costOf, createOutfitStep, decodeLook, describeDiff,
@@ -30,10 +31,11 @@ import {
 } from "../shared/avatareditor";
 
 const CSS = `
-#rx-av{position:fixed;right:16px;bottom:16px;z-index:9999;font:13px var(--rx-font);color:var(--rx-text)}
-#rx-av .rx-pill{cursor:pointer;font-weight:700;padding:9px 16px;border-radius:99px;border:0;background:var(--rx-primary);color:var(--rx-on-primary);box-shadow:var(--rx-shadow-2)}
-#rx-av .rx-panel{box-sizing:border-box;width:min(660px,calc(100vw - 32px));max-height:82vh;overflow:auto;border-radius:var(--rx-r3);background:var(--rx-surface-1);box-shadow:var(--rx-shadow-2);padding:12px;border:1px solid var(--rx-line);transform-origin:100% 100%;animation:rx-pop-in var(--rx-dur-2) var(--rx-ease) both}
-#rx-av h3{margin:0 0 8px;font-size:16px;display:flex;align-items:center;gap:8px;color:var(--rx-text-strong)}
+#rx-av{display:block;box-sizing:border-box;width:100%;margin:12px 0 16px;clear:both;font:13px var(--rx-font);color:var(--rx-text);animation:rx-fade-in var(--rx-dur-2) var(--rx-ease) both}
+#rx-av .rx-panel{box-sizing:border-box;width:100%;max-height:max(420px,calc(100vh - 140px));overflow:auto;overscroll-behavior:contain;border-radius:var(--rx-r3);background:var(--rx-surface-1);padding:0 16px 14px;border:1px solid var(--rx-line)}
+#rx-av h3{margin:0;padding:12px 0 6px;font-size:16px;display:flex;align-items:center;gap:8px;color:var(--rx-text-strong)}
+#rx-av h3 .rx-hint{font-weight:400;margin:0}
+#rx-av .rx-tabs{position:sticky;top:0;z-index:5;background:var(--rx-surface-1);padding-top:2px}
 #rx-av h4{margin:12px 0 6px;font-size:13px}
 #rx-av .rx-x{margin-left:auto;cursor:pointer;border:0;background:none;color:inherit;font-size:18px}
 #rx-av .rx-tabs{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px;border-bottom:1px solid var(--rx-line)}
@@ -46,6 +48,7 @@ const CSS = `
 #rx-av .rx-btn.rx-sec{background:var(--rx-surface-3);color:inherit}
 #rx-av .rx-btn.rx-danger{background:var(--rx-neg)}
 #rx-av .rx-btn[disabled]{opacity:.5;cursor:default}
+#rx-av input{accent-color:var(--rx-emph)}
 #rx-av input,#rx-av select{box-sizing:border-box;padding:5px 7px;border-radius:var(--rx-r1);border:1px solid var(--rx-line);background:var(--rx-surface-0);color:inherit;font:inherit;min-width:0}
 #rx-av .rx-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0}
 #rx-av .rx-row input[type=search],#rx-av .rx-row input[type=text]{flex:1 1 140px}
@@ -82,7 +85,7 @@ const CSS = `
 #rx-av .rx-tray .rx-chip{cursor:pointer;white-space:nowrap}
 #rx-av .rx-seg{display:inline-flex;border:1px solid var(--rx-line);border-radius:999px;overflow:hidden}
 #rx-av .rx-seg button{cursor:pointer;border:0;background:transparent;color:inherit;padding:4px 12px;font:inherit;font-weight:600}
-#rx-av .rx-seg button[aria-pressed=true]{background:var(--rx-emph);color:var(--rx-on-primary)}
+#rx-av .rx-seg button[aria-pressed=true]{background:var(--rx-primary);color:var(--rx-on-primary)}
 #rx-av .rx-slider{min-width:0;display:flex;gap:8px;align-items:center}
 #rx-av .rx-slider input[type=range]{flex:1}
 @media(max-width:480px){#rx-av .rx-form{grid-template-columns:minmax(0,1fr);gap:4px}#rx-av .rx-form>label{margin-top:6px}}
@@ -130,17 +133,18 @@ const CSS = `
 @keyframes rx-av-spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion: reduce){#rx-av .rx-stage-skel,#rx-av .rx-spin{animation:none}}
 ${AVATAR_CSS}
+${THUMB_CSS}
 `;
 
 const R = (n: number) => `R$ ${Math.round(n).toLocaleString()}`;
-type Cfg = { wear: boolean; multi: boolean; save: boolean; body: boolean; studio3d: boolean; emotes: boolean; rotator: boolean; gameOutfits: boolean };
+type Cfg = { wear: boolean; multi: boolean; save: boolean; body: boolean; studio3d: boolean; emotes: boolean; rotator: boolean; gameOutfits: boolean; thumb: boolean };
 type St = {
   uid: number; rules: Rules | null; cur: Look | null; emotes: EmoteSlots | null; details: Map<number, CatalogItem>; rap: Map<number, number>; redraw: () => void;
   cfg: Cfg; caps: Caps; plan: { add: Map<number, WAsset>; remove: Set<number>; orders: Map<number, number> }; onPlan: () => void; refreshAll: () => Promise<void>; confirm: (c: ConfirmSpec) => void; readError: (text: string) => void;
 };
 const st = {
   uid: 0, rules: null, cur: null, emotes: null, details: new Map(), rap: new Map(),
-  cfg: { wear: false, multi: false, save: false, body: false, studio3d: true, emotes: false, rotator: false, gameOutfits: false }, caps: capsFrom(20),
+  cfg: { wear: false, multi: false, save: false, body: false, studio3d: true, emotes: false, rotator: false, gameOutfits: false, thumb: false }, caps: capsFrom(20),
   plan: { add: new Map(), remove: new Set(), orders: new Map() }, onPlan: () => {}, refreshAll: async () => {}, confirm: () => {}, readError: () => {},
   redraw: () => { document.querySelector<HTMLElement>(".redraw-avatar button")?.click(); },
 } as St;
@@ -1130,6 +1134,7 @@ function openPanel(panel: HTMLElement): () => void {
   type Pane = { el: HTMLElement; render: () => void; destroy?: () => void };
   const tabs: [string, string, () => Pane, boolean?][] = [
     ["summary", "My avatar", summaryPane], ["outfits", "Outfits", outfitsPane], ["items", "Owned items", itemsPane],
+    ["thumb", "Thumbnail", () => thumbPane({ look: () => st.cur, emotes: () => st.emotes, canApply: st.cfg.thumb, studio3d: st.cfg.studio3d })],
     ["plan", "Wear plan", planPane, st.cfg.multi], ["roller", "Roller", rollerPane, st.cfg.multi],
     ["body", "Body", bodyPane, st.cfg.body], ["emotes", "Emotes", emotesPane, st.cfg.emotes],
     ["rotator", "Outfit rotator", rotatorPane, st.cfg.rotator], ["games", "Game outfits", gamesPane, st.cfg.gameOutfits],
@@ -1171,30 +1176,42 @@ function openPanel(panel: HTMLElement): () => void {
   return () => { for (const pane of panes.values()) pane.destroy?.(); active = undefined; };
 }
 
-loadSettings().then((s) => {
-  if (!s["avatar.tools"]) return;
+// ── entry points for the page bundle (content/pages/avatar.ts) ─────────────────
+// This file is the lazily imported studio module (content/avatar-studio.js): nothing of it is downloaded or parsed until the user
+// opens the ROXTRA tab in Roblox's avatar editor. The page bundle owns that tab and decides where the studio sits in the page
+// (`place` puts it in the page flow, under the editor's tab row); the studio is never a floating layer, so it cannot cover the chat.
+export type StudioHost = { place: (root: HTMLElement) => void; onClose: () => void };
+let open: { root: HTMLElement; close: () => void } | null = null;
+
+export const isStudioOpen = (): boolean => !!open?.root.isConnected;
+export function closeStudio(): void { open?.close(); }
+/** Open the studio once (a second call focuses it). Resolves when it is in the page. */
+export async function openStudio(host: StudioHost): Promise<HTMLElement | null> {
+  if (open?.root.isConnected) { open.root.querySelector<HTMLElement>(".rx-tab.rx-on")?.focus(); return open.root; }
+  const s = await loadSettings();
+  if (!s["avatar.tools"]) return null;
   st.cfg = { wear: !!s["avatar.wearOutfit"], multi: !!s["avatar.multiEquip"], save: !!s["avatar.saveOutfit"], body: !!s["avatar.bodyAdvanced"], studio3d: s["avatar.studio3d"] !== false,
-    emotes: !!s["avatar.emotes"], rotator: !!s["avatar.rotator"], gameOutfits: !!s["avatar.outfitPerGame"] };
+    emotes: !!s["avatar.emotes"], rotator: !!s["avatar.rotator"], gameOutfits: !!s["avatar.outfitPerGame"], thumb: !!s["avatar.thumbnailCamera"] };
   st.caps = capsFrom(s["avatar.accessoryCap"] ?? 20);
   injectStyle("roxtra-avatareditor", CSS);
-  const root = h("div", { id: "rx-av" });
-  const pill = h("button", { class: "rx-pill", "data-rx": "open" }, st.cfg.studio3d ? "Roxtra Avatar Studio" : "Roxtra avatar tools");
-  pill.onclick = () => {
-    pill.remove();
-    const title = pill.textContent!;
-    const close = h("button", { class: "rx-x", title: "Close", "aria-label": "Close" }, icon("close", 18));
-    const panel = h("div", { class: "rx-panel", "data-rx": "panel", role: "dialog", "aria-label": title }, h("h3", null, title, close));
-    root.append(panel);
-    const dispose = openPanel(panel);
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape" && !event.defaultPrevented) close.click(); };
-    document.addEventListener("keydown", onKey);
-    close.onclick = () => {
-      document.removeEventListener("keydown", onKey);
+  const title = st.cfg.studio3d ? "ROXTRA Avatar Studio" : "ROXTRA avatar tools";
+  const close = h("button", { class: "rx-x", type: "button", title: "Close", "aria-label": `Close ${title}`, "data-rx": "close" }, icon("close", 18));
+  const panel = h("div", { class: "rx-panel", "data-rx": "panel" }, h("h3", null, title, close));
+  const root = h("section", { id: "rx-av", role: "region", "aria-label": title }, panel);
+  host.place(root);
+  const dispose = openPanel(panel);
+  // Escape closes only while focus is inside the studio (it is part of the page now, not a dialog)
+  root.addEventListener("keydown", (event) => { if (event.key === "Escape" && !event.defaultPrevented && !(event.target as HTMLElement).closest("input,select,textarea")) { event.preventDefault(); me.close(); } });
+  const me = {
+    root,
+    close: () => {
+      if (open === me) open = null;
       dispose();
-      closeAnimated(panel, { remove: true, done: () => { root.append(pill); pill.focus(); } });
-    };
-    close.focus();
+      closeAnimated(root, { remove: true });
+      host.onClose();
+    },
   };
-  root.append(pill);
-  document.body.append(root);
-});
+  close.onclick = me.close;
+  open = me;
+  return root;
+}

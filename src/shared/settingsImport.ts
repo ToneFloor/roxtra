@@ -53,7 +53,8 @@ export function planImport(opts: Opt[], data: unknown, current: Settings): Impor
     if (o.id === CSS_ID) { if (typeof v === "string" && v.trim() && v !== current[CSS_ID]) css = v; continue; }
     if (o.risk) {
       // Never write true, even when preserving an enabled switcher: another tab may have opted out.
-      if (o.id === "accounts.enabled" && v === true && current[o.id] === true) continue;
+      // Same for the other default-ON risky options (catalog.quickBuy, chat.readAll): a file that keeps them on is not an opt-in.
+      if (o.default === true && v === true && current[o.id] === true) continue;
       apply[o.id] = false;
       if (v === true) blocked.push({ id: o.id, label: o.label, risk: o.risk });
       continue;

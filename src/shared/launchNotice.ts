@@ -1,9 +1,10 @@
-// "Opening Roblox…": one small notice, bottom left, after a click on one of ROXTRA's own launch buttons (Home Quick Play, the server
+// "Opening Roblox…": one small notice, bottom left (shared/dock.ts), after a click on one of ROXTRA's own launch buttons (Home Quick Play, the server
 // browser's Join and quick join, Queue to join). It shows only what the caller already knows from the page (no request) and never says
 // the game opened: the browser gives no signal back. Not focused on open, never swallows keys (Esc also closes it), closes by itself.
 // Streamer Mode: friend names are left out when the "friends" part is hidden. Its own module (build.mjs lazy "content/launch-notice"):
 // page bundles carry only launch.ts.
 import { h, injectStyle, closeAnimated } from "./dom";
+import { dock } from "./dock";
 import { loadSettings, watchSettings, type Settings } from "./settingsCore";
 
 /** auto = Roblox picks the server; server = one the user (or a quick join) picked; friend = Queue to join, presence just confirmed the seat. */
@@ -11,9 +12,9 @@ export type Launch = { kind: "auto" | "server" | "friend"; title?: string; thumb
 
 const ID = "rx-launch";
 const SHOW_MS = 8000, HINT_MS = 3000;
-const ACCENT = "var(--rx-accent,var(--color-action-emphasis-background,#335fff))";
+const ACCENT = "var(--rx-emph)"; // the user's accent, else the neutral emphasis colour (never Roblox's blue)
 const CSS = `
-#${ID}{position:fixed;left:24px;bottom:24px;z-index:10050;box-sizing:border-box;width:min(360px,calc(100vw - 32px));display:flex;gap:12px;align-items:center;padding:12px 44px 12px 12px;overflow:hidden;border-radius:12px;border:1px solid var(--rx-line);background:var(--rx-surface-2);box-shadow:var(--rx-shadow-2);color:var(--rx-text-muted);font:400 12px/16px var(--rx-font);animation:rx-pop-in var(--rx-dur-2) var(--rx-ease) both}
+#${ID}{z-index:10050!important;box-sizing:border-box;width:min(360px,calc(100vw - 32px));display:flex;gap:12px;align-items:center;padding:12px 44px 12px 12px;overflow:hidden;border-radius:12px;border:1px solid var(--rx-line);background:var(--rx-surface-2);box-shadow:var(--rx-shadow-2);color:var(--rx-text-muted);font:400 12px/16px var(--rx-font);animation:rx-pop-in var(--rx-dur-2) var(--rx-ease) both}
 #${ID}>img{flex:none;width:56px;height:56px;border-radius:8px;object-fit:cover}
 #${ID} .rx-ln-t{flex:1;min-width:0}
 #${ID} .rx-ln-t>*{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -87,7 +88,7 @@ function render(l: Launch, hideNames: boolean) {
   el.addEventListener("pointerleave", arm);
   el.addEventListener("focusin", () => clearTimeout(closeT));
   el.addEventListener("focusout", () => setTimeout(arm));
-  document.body.append(el);
+  dock(el, "left"); // bottom left, clear of Roblox's chat, the left menu and other ROXTRA cards (dock.ts)
   document.addEventListener("keydown", onKey);
   shown = l; rewatch();
   hintT = window.setTimeout(() => { hint.hidden = false; }, HINT_MS);

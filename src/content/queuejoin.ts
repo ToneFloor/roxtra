@@ -3,6 +3,7 @@
 // Only look up capacity when presence identifies a specific server. Never send a join probe.
 import { loadSettings, watchSettings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
+import { dock } from "../shared/dock";
 import { getFriendStatus, getUser, rbx } from "../shared/api";
 import { profileUserId } from "../shared/banned";
 import { metaUid } from "../shared/rcache";
@@ -13,7 +14,7 @@ import { capacityOf, isJoinable, clampPoll, initial, nextDelayMs, parsePresence,
 
 const CSS = `
 #rx-qj{margin:12px 0;padding:10px 14px;border-radius:var(--rx-r3);background:var(--rx-surface-1);color:var(--rx-text);font:13px/1.4 var(--rx-font)}
-#rx-qj.rx-float{position:fixed;left:16px;bottom:120px;z-index:9998;width:min(360px,calc(100vw - 32px));box-shadow:var(--rx-shadow-2);margin:0}
+#rx-qj.rx-float{width:min(360px,calc(100vw - 32px));box-shadow:var(--rx-shadow-2)}
 #rx-qj *{box-sizing:border-box}
 #rx-qj [hidden]{display:none!important}
 #rx-qj .rx-hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -145,7 +146,7 @@ async function main() {
   watchSettings((next) => { if (!next["queueJoin.enabled"]) { cancel(); card.remove(); } else { anon = namesHidden(next); paint(); } });
 
   if (overlay) overlay.insertAdjacentElement("afterend", card);
-  else { card.classList.add("rx-float"); document.body.append(card); }
+  else { card.classList.add("rx-float"); dock(card, "left"); } // no profile header: float clear of the chat and other ROXTRA cards
 }
 
 void main();

@@ -222,6 +222,10 @@ try {
   await page.click('#rx-trades [data-act="more"]'); await settled(4);
   sum = await page.textContent("#rx-trades [data-sum]");
   check("after Load more: running total includes page 2 (+R$ 420, 2 wins)", /\+R\$ 420/.test(sum) && /2 win · 1 loss · 1 fair/.test(sum), sum);
+  // history: best (+R$ 500 with c1), worst (-R$ 300 with c2), net over time as a line (green: net is positive)
+  await page.waitForFunction(() => document.querySelector("#rx-trades [data-history] svg"), null, { timeout: 5000 }).catch(() => {}); // drawn by the lazy module
+  const hist = await page.$eval("#rx-trades [data-history]", (e) => ({ t: e.textContent, path: e.querySelector("svg path.rx-up")?.getAttribute("d") ?? "", stroke: e.querySelector("svg path.rx-up") ? getComputedStyle(e.querySelector("svg path.rx-up")).stroke : "" })).catch(() => null);
+  check("Completed history: best and worst trade, net-over-time line in the gain colour", hist && /Best \+R\$ 500 with c1/.test(hist.t) && /Worst -R\$ 300 with c2/.test(hist.t) && hist.path.split("L").length === 4 && hist.stroke === "rgb(23, 112, 58)", JSON.stringify(hist));
   check("page 2 requested with the cursor; no more button", listCalls[3]?.cursor === "c2" && (await page.$$('#rx-trades [data-act="more"]')).length === 0, JSON.stringify(listCalls[3]));
   await page.screenshot({ path: path.join(OUT, "trades-completed.png") });
 
@@ -400,7 +404,7 @@ try {
   check("F: cancel button visible, nothing sent yet", (await page.$$('#rx-trades [data-act="cancel-flagged"]')).length === 1 && declineAttempts.length === 0);
   await page.click('#rx-trades [data-act="cancel-flagged"]');
   const cText = await page.textContent("#rx-trades [data-confirm]");
-  check("F: cancel confirmation lists exactly #6 to snipe pal", /#6 to Snipe Pal/.test(cText) && !/#5/.test(cText) && /Cancel these 1 trade/.test(cText), cText);
+  check("F: cancel confirmation lists exactly #6 to snipe pal", /#6 to Snipe Pal/.test(cText) && !/#5/.test(cText) && /Cancel (this trade|these 1 trade)/.test(cText), cText);
   rate429Once.add(6);
   const t0F = Date.now();
   await page.click('#rx-trades [data-act="confirm-decline"]');

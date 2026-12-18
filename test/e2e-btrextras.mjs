@@ -174,6 +174,8 @@ try {
   await pb.route(/presence\.roblox\.com\/v1\/presence\/users$/, (r) => r.request().method() === "OPTIONS" ? r.fulfill({ status: 204, headers: cors }) : json(r, { userPresences: [{ userId: 101, userPresenceType: 2, lastLocation: "Adopt Me!", placeId: 11, rootPlaceId: 10, universeId: 99, gameId: null }] }));
   await pb.route(/games\.roblox\.com\/v1\/games\?universeIds=/, (r) => { gamesCalls.push(new URL(r.request().url()).searchParams.get("universeIds")); return json(r, { data: [{ id: 77, playing: 4213 }, { id: 88, playing: 5000 }] }); });
   await pb.route(/economy\.roblox\.com\/v1\/users\/10\/currency/, (r) => { currencyCalls++; return json(r, { robux: 12345 }); });
+  // the tooltip part first with Roblox's own rounded balance (precision "default"); the precise top-bar balance is checked below
+  await setSettings({ "ui.robuxPrecision": "default" }); await new Promise((r) => setTimeout(r, 400)); // let the write land before the page reads it
   await pb.goto("https://www.roblox.com/home", { waitUntil: "domcontentloaded" });
   await pb.waitForSelector(".rx-pc", { timeout: 20000 });
   const pcs = await pb.$$eval(".sdui-game-tile", (ts) => ts.map((t) => t.querySelector(".rx-pc")?.textContent ?? null));
@@ -185,6 +187,18 @@ try {
   await pb.waitForSelector("#rx-robuxconv-tip.rx-on", { timeout: 8000 }).catch(() => {});
   const balTip = await pb.$eval("#rx-robuxconv-tip", (e) => e.textContent).catch(() => "");
   check("hovering the balance shows the exact Robux in the one ROXTRA tip (money mode off: no money line)", balTip === "R$ 12,345" && currencyCalls === 1, balTip);
+  // with the precise balance on, Roblox's rounded text is hidden behind #rx-navbal: the hover tip must still work there
+  await setSettings({ "ui.robuxPrecision": "2" });
+  await pb.mouse.move(0, 400);
+  await pb.reload({ waitUntil: "domcontentloaded" });
+  await pb.waitForSelector("#rx-navbal", { timeout: 15000 }).catch(() => {});
+  const precise = await pb.$eval("#rx-navbal", (e) => e.textContent).catch(() => "");
+  await pb.hover("#rx-navbal").catch(() => {});
+  await pb.waitForSelector("#rx-robuxconv-tip.rx-on", { timeout: 8000 }).catch(() => {});
+  const tip2 = await pb.$eval("#rx-robuxconv-tip", (e) => e.textContent).catch(() => "");
+  check("precise top-bar balance shown, and hovering it still gives the exact Robux tip", /^12[.,]3/.test(precise) && tip2 === "R$ 12,345", `${precise} / ${tip2}`);
+  await setSettings({ "ui.robuxPrecision": "default" }); await new Promise((r) => setTimeout(r, 400)); await pb.mouse.move(0, 400);
+  await pb.reload({ waitUntil: "domcontentloaded" }); // the rest of this suite hovers Roblox's own balance text
   await setSettings({ "money.mode": "buy", "money.currency": "USD" });
   await pb.mouse.move(5, 300); await pb.waitForTimeout(300); await pb.hover("#nav-robux-amount");
   await pb.waitForFunction(() => /R\$ 12,345/.test(document.getElementById("rx-robuxconv-tip")?.textContent ?? "") && /\$154\.31/.test(document.getElementById("rx-robuxconv-tip")?.textContent ?? ""), null, { timeout: 8000 }).catch(() => {});

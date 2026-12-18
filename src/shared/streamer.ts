@@ -36,7 +36,7 @@ export const PARTS: Part[] = [
   { id: "robux",
     hide: [
       "#navigation-robux-container", "#navigation-robux-mobile-container",            // live (empty logged out)
-      "#nav-robux-amount", "#nav-robux-balance", "#navbar-robux", "#nav-funds-balance", // RoValra/RoGold, unverified logged in
+      "#nav-robux-amount", "#rx-navbal", "#nav-robux-balance", "#navbar-robux", "#nav-funds-balance", // RoValra/RoGold, unverified logged in
       "#buy-robux-popover-menu .dropdown-wallet-section",                              // RoGold
       ".modal .text-footer:has(.icon-robux-gray-16x16)",                               // RoGold: balance after purchase
       ".message-message-block:has(.icon-robux-gray-16x16)", ".group-detail-stats:has(.icon-robux-28x28)", // RoGold

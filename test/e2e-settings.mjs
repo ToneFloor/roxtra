@@ -198,9 +198,14 @@ try {
   await putS({ "accounts.enabled": false }); await o2.waitForTimeout(150);
   const evil = { ...Object.fromEntries(RISKY.map((o) => [o.id, true])), "peek.delay": "fast", "layout.width": 9999, "theme.roundness": "blob", "adv.customCss": ".rx-cancel{display:none}", "perf.reduceMotion": true };
   const evilPath = path.join(userDir, "evil.json"); fs.writeFileSync(evilPath, JSON.stringify(evil));
+  const sBefore = await getS();
   await o2.setInputFiles("#file", evilPath); await o2.waitForSelector("#imp[open]"); await o2.waitForTimeout(250);
   const sE = await getS(); const body = await o2.locator("#imp-body").textContent();
-  check("import: risky options forced off", RISKY.every((o) => sE[o.id] === false), RISKY.filter((o) => sE[o.id] !== false).map((o) => o.id).join());
+  // a file never turns a risky option ON; the ones the owner wants on by default (Buy with its mandatory confirm, chat
+  // Mark all read) keep whatever they were before the import (same rule as test/unit/settingsimport.test.mjs)
+  const ON_BY_OWNER = new Set(["accounts.enabled", "catalog.quickBuy", "chat.readAll"]);
+  const bad = RISKY.filter((o) => ON_BY_OWNER.has(o.id) ? sE[o.id] !== sBefore[o.id] : sE[o.id] !== false);
+  check("import: risky options forced off (owner-default ones unchanged)", bad.length === 0, bad.map((o) => `${o.id}=${sE[o.id]}`).join());
   check("import: summary names what was not turned on", body.includes("were not turned on because they act on your account or run in the background") && body.includes("Bulk unfriend") && body.includes("Turn them on yourself"));
   check("import: bad values rejected, good values applied", sE["peek.delay"] === 700 && sE["layout.width"] === 100 && sE["theme.roundness"] === "round" && sE["perf.reduceMotion"] === true);
   check("import: CSS NOT applied, shown read-only with warning", !sE["adv.customCss"] && await o2.locator("#imp-body textarea[readonly]").inputValue() === ".rx-cancel{display:none}" && body.includes("can hide or move buttons") && await o2.locator("#imp-css").isVisible());

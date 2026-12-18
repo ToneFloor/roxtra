@@ -175,8 +175,8 @@ export async function getCatalogDetails(ids: number[]): Promise<Map<number, Cata
 }
 
 // ── Batched thumbnails ───────────────────────────────────────────────────────
-type ThumbKind = "assets" | "users/avatar" | "users/avatar-headshot" | "users/outfits";
-const PARAM: Record<ThumbKind, string> = { assets: "assetIds", "users/avatar": "userIds", "users/avatar-headshot": "userIds", "users/outfits": "userOutfitIds" };
+type ThumbKind = "assets" | "users/avatar" | "users/avatar-headshot" | "users/outfits" | "games/icons" | "badges/icons";
+const PARAM: Record<ThumbKind, string> = { assets: "assetIds", "users/avatar": "userIds", "users/avatar-headshot": "userIds", "users/outfits": "userOutfitIds", "games/icons": "universeIds", "badges/icons": "badgeIds" };
 type ThumbBatch = Map<number, (u: string | null) => void>;
 const THUMB_MAX = 500;
 const thumbCache = S.thumbCache; // tab-wide like the API cache: two bundles asking for the same picture share one request

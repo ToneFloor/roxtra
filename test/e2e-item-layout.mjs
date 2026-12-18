@@ -151,6 +151,7 @@ async function testStock(page, script, capture) {
   await page.evaluate(() => {
     history.replaceState(null, "", "/catalog");
     sessionStorage.clear();
+    window.chrome = window.chrome || {}; // fresh navigation: a plain page has no `chrome` object (open() guards this the same way)
     chrome.storage = { local: { get: async key => ({ [key]: { "items.extras": false, "catalog.ownedMarker": true,
       "catalog.hideOwned": true, "catalog.leftCount": true } }), set: async () => {} } };
     window.fetch = async (_, init) => {

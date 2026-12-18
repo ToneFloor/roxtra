@@ -62,16 +62,22 @@ let wearMode = "ok"; // "ok" | "invalid" -> set-wearing-assets answers with inva
 let emoteMode = "ok", gameType = "PlayerChoice"; // emoteMode "invalid": the v4 emote PATCH refuses; gameType: what game-start-info says
 const PLACE_NAMES = { 1818: "Classic Game", 2020: "Second Game" };
 const leaks = []; const errs = [];
+// thumbnail customizations Roblox has (GET /v4/avatar?selectionTypes=4); full body starts customised with an emote pose
+const THUMBS = [{ thumbnailType: 2, emoteAssetId: 902, camera: { fieldOfViewDeg: 25, yRotDeg: 10, distanceScale: 1 } }];
+let thumbReads = 0, userThumbReads = 0;
 
 const PAGE_HTML = `<!doctype html><title>Avatar</title><body style="font:16px sans-serif">
 <div id="content"><div id="horizontal-tabs" class="rbx-tabs-horizontal"><ul class="nav nav-tabs"><li>Clothing</li><li>Body</li></ul></div>
 <div class="redraw-avatar"><button id="redraw" onclick="window.__redraws=(window.__redraws||0)+1">Redraw</button></div>
+<div id="chat-container" class="chat-container" style="position:fixed;right:6px;bottom:0;width:260px;height:40px;background:#ccc">Chat</div>
 <ul class="item-cards-stackable"><li class="list-item item-card seven-column"><div></div><div class="item-card-container remove-panel"><div class="item-card-link"><a class="item-card-thumb-container" data-item-name="Native Card" data-availability-status="Available"><div class="item-card-thumb" data-thumbnail-target-id="101" data-thumbnail-type="Asset"><span class="thumbnail-2d-container"><img alt=""></span></div></a><div class="item-card-caption"><a class="item-card-name-link"><div class="item-card-name">Native Card</div></a></div></div></div></li></ul></div></body>`;
 
 const json = (route, body, status = 200, extra = {}) => route.fulfill({ status, headers: { ...cors, ...extra }, body: JSON.stringify(body) });
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
 
+const extFiles = [];
 async function setup(page) {
+  page.on("request", (r) => { if (r.url().startsWith("chrome-extension://")) extFiles.push(r.url().replace(/^chrome-extension:\/\/[^/]+\//, "")); });
   await page.route(/^https:\/\/(?!www\.)[a-z0-9-]+\.(roblox|rbxcdn)\.com\//, (r) => { leaks.push(r.request().url()); r.abort(); });
   // 3D live preview: the render route (CSRF handshake, Pending->Completed) and the CDN model/textures (the fixture)
   await page.route("https://avatar.roblox.com/v1/avatar/render", (r) => {
@@ -131,17 +137,24 @@ async function setup(page) {
   write("https://avatar.roblox.com/v1/avatar/set-player-avatar-type", (b, r) => { AV.playerAvatarType = b.playerAvatarType; json(r, { success: true }); });
   write("https://avatar.roblox.com/v3/outfits/create", (b, r) => { OUTFITS[5] = { id: 5, name: b.name, playerAvatarType: b.playerAvatarType, assets: b.assets, bodyColor3s: b.bodyColor3s, scale: b.scale }; PAGE1.push(5); json(r, {}); });
   write("https://avatar.roblox.com/v4/avatar", (b, r) => {
+    if (b.updateTypes?.includes("UpdateThumbnailCustomizations")) {
+      for (const m of b.avatarDefinition.updateAvatarConfig.thumbnailCustomizationModels) { THUMBS.splice(0, THUMBS.length, ...THUMBS.filter((t) => t.thumbnailType !== m.thumbnailType)); if (!(m.emoteAssetId === 0 && m.camera.distanceScale === -1)) THUMBS.push(m); }
+      return json(r, { success: true, invalidAssets: [], validation: { invalidThumbnailCustomizations: [] } });
+    }
     const em = b.avatarDefinition?.updateAvatarConfig?.emoteRequestModels ?? [];
     if (emoteMode === "invalid") return json(r, { success: false, invalidAssets: [], validation: { invalidEmotes: [{ assetId: em[0]?.assetId ?? 0, position: em[0]?.position ?? 1, error: "Not owned" }] } });
     AV.emotes = em.map((x) => ({ assetId: x.assetId, assetName: NAMES[x.assetId] ?? "Emote " + x.assetId, position: x.position }));
     json(r, { success: true, invalidAssets: [], validation: { invalidEmotes: [] } });
   });
+  await page.route("https://avatar.roblox.com/v4/avatar?selectionTypes=4", (r) => { thumbReads++; json(r, { avatarConfigurations: { thumbnailCustomizations: THUMBS } }); });
+  await page.route(/thumbnails\.roblox\.com\/v1\/users\/avatar(-headshot)?\?/, (r) => { userThumbReads++; json(r, { data: [{ targetId: 10, state: "Completed", imageUrl: "https://t0.rbxcdn.com/mock.png" }] }); });
   await page.route(/avatar\.roblox\.com\/v1\/game-start-info/, (r) => { reads.gameStart.push(new URL(r.request().url()).searchParams.get("universeId")); json(r, { gameAvatarType: gameType }); });
   await page.route(/games\.roblox\.com\/v1\/games\/multiget-place-details/, (r) => { const ids = new URL(r.request().url()).searchParams.getAll("placeIds").map(Number); reads.placeDetails.push(ids); json(r, ids.map((id) => ({ placeId: id, name: PLACE_NAMES[id] ?? "Place " + id, universeId: 777 }))); });
   write(/avatar\.roblox\.com\/v3\/outfits\/\d+$/, (b, r, rec) => { const id = Number(rec.url.split("/").pop()); OUTFITS[id] = { ...OUTFITS[id], ...b, bodyColor3s: b.bodyColor3s, scale: b.scale }; json(r, {}); });
 }
-const open = async (page) => { await page.goto("https://www.roblox.com/my/avatar", { waitUntil: "domcontentloaded" }); await page.waitForSelector("#rx-av [data-rx=open]", { timeout: 15000 }); };
-const openPanel = async (page) => { await page.click("#rx-av [data-rx=open]"); await page.waitForSelector("#rx-av [data-rx=cost]", { timeout: 15000 }); await page.waitForSelector("#rx-av [data-rx=limited-value]"); };
+// the entry is a ROXTRA tab in Roblox's own tab row (no floating launcher); the studio opens in the page flow under that row
+const open = async (page) => { await page.goto("https://www.roblox.com/my/avatar", { waitUntil: "domcontentloaded" }); await page.waitForSelector("#horizontal-tabs [data-rx=studio-tab]", { timeout: 15000 }); };
+const openPanel = async (page) => { await page.click("[data-rx=studio-tab]"); await page.waitForSelector("#rx-av [data-rx=cost]", { timeout: 15000 }); await page.waitForSelector("#rx-av [data-rx=limited-value]"); };
 const tab = (page, id) => page.click(`#rx-av [data-tab=${id}]`);
 const txt = (page, sel) => page.$eval(sel, (e) => e.innerText.replace(/\s+/g, " "));
 const settle = (page, ms = 700) => page.waitForTimeout(ms);
@@ -157,7 +170,8 @@ try {
 
   // ── Phase A: defaults (read-only) ─────────────────────────────────────────
   await open(page);
-  check("A: nothing is requested before the button is clicked", reads.avatar === 0 && reads.catalog === 0 && reads.outfitLists === 0 && reads.render.length === 0 && writes.length === 0);
+  check("A: the studio module is not fetched before the pointer reaches the ROXTRA tab", !extFiles.some((u) => /avatar-studio|view3d|plus-ui/.test(u)), extFiles.join());
+  check("A: nothing is requested before the button is clicked", thumbReads === 0 && userThumbReads === 0 && reads.avatar === 0 && reads.catalog === 0 && reads.outfitLists === 0 && reads.render.length === 0 && writes.length === 0);
   check("A: native editor card is untouched (no Roxtra price added)", (await page.$$eval(".item-card-container", (e) => e.map((x) => x.innerText.trim()))).join("|") === "Native Card");
   await openPanel(page); await settle(page, 900);
   const chips = await txt(page, "#rx-av .rx-chips");
@@ -170,7 +184,15 @@ try {
   const tiles = await page.$$eval("#rx-av [data-pane=summary] .rx-tile", (e) => e.map((x) => x.innerText.replace(/\s+/g, " ")));
   check("A summary: tiles show prices (Limited tile = cheapest listing 5,000, off-sale shirt = Off sale, free cape = Free)", tiles.join("|") === "Cool Cap R$ 100|Round Glasses R$ 50|Free Cape Free|Golden Crown Limited · R$ 5,000|Old Shirt Off sale|Layered Tee R$ 200", tiles.join("|"));
   check("A summary: 6 body colour swatches with hex", (await page.$$("#rx-av [data-rx=colors] .rx-swatch")).length === 6 && /#1B2A35/.test(await txt(page, "#rx-av [data-rx=colors]")));
-  check("A: only the three read-only tabs exist", (await page.$$eval("#rx-av .rx-tab", (e) => e.map((x) => x.dataset.tab))).join() === "summary,outfits,items");
+  check("A: only the read-only tabs exist (three + Thumbnail)", (await page.$$eval("#rx-av .rx-tab", (e) => e.map((x) => x.dataset.tab))).join() === "summary,outfits,items,thumb");
+  const lay = await page.evaluate(() => {
+    const root = document.getElementById("rx-av"), tabs = document.getElementById("horizontal-tabs"), chat = document.getElementById("chat-container").getBoundingClientRect();
+    const fixed = [...document.querySelectorAll("[id^=rx-], [class*=rx-]")].filter((e) => ["fixed", "sticky"].includes(getComputedStyle(e).position) && !e.closest("#rx-av .rx-panel"));
+    const r = root.getBoundingClientRect();
+    return { after: tabs.nextElementSibling === root, pos: getComputedStyle(root).position, fixed: fixed.map((e) => e.id || e.className), overChat: r.right > chat.left && r.left < chat.right && r.bottom > chat.top && r.top < chat.bottom && getComputedStyle(root).position === "fixed",
+      tabInRow: !!document.querySelector("#horizontal-tabs ul > li.rx-studio-tab [data-rx=studio-tab], #horizontal-tabs ul > li.rx-studio-tab[data-rx=studio-tab]"), expanded: document.querySelector("[data-rx=studio-tab]").getAttribute("aria-expanded") };
+  });
+  check("A layout: the ROXTRA tab sits in Roblox's tab row and the studio opens in the page flow right under it (no fixed layer, nothing over the chat)", lay.tabInRow && lay.after && lay.pos === "static" && !lay.fixed.length && !lay.overChat && lay.expanded === "true", JSON.stringify(lay));
   check("A: native editor was not redrawn", (await page.evaluate(() => window.__redraws ?? 0)) === 0);
   await page.screenshot({ path: path.join(OUT, "avatared-summary.png") });
 
@@ -245,7 +267,7 @@ try {
   // ── Phase B: all state-changing settings ON ────────────────────────────────
   await setSettings({ "avatar.wearOutfit": true, "avatar.multiEquip": true, "avatar.saveOutfit": true, "avatar.bodyAdvanced": true });
   await open(page); await openPanel(page); await settle(page, 700);
-  check("B: extra tabs Wear plan, Roller and Body exist", (await page.$$eval("#rx-av .rx-tab", (e) => e.map((x) => x.dataset.tab))).join() === "summary,outfits,items,plan,roller,body");
+  check("B: extra tabs Wear plan, Roller and Body exist", (await page.$$eval("#rx-av .rx-tab", (e) => e.map((x) => x.dataset.tab))).join() === "summary,outfits,items,thumb,plan,roller,body");
   await tab(page, "outfits"); await page.waitForSelector("#rx-av [data-outfit]");
   check("B: Wear / Replace / Save buttons present", (await page.$$("#rx-av [data-rx=outfit-wear]")).length === 3 && (await page.$$("#rx-av [data-rx=outfit-replace]")).length === 3 && (await page.$$("#rx-av [data-rx=outfit-save]")).length === 1);
 
@@ -562,9 +584,12 @@ try {
   await rp.close();
   // The account is switched while the tab stays open: Roblox now answers 11, the rotator belongs to 10 -> it stops itself and wears nothing
   await seed({ lastRotatedAt: Date.now() - 6 * 60_000, lastOutfitId: 1 }); const wSwitch = realWrites();
-  rp = await newTab(); let whoAsked = 0; // the tab loads as 10 (its first answer, cached for the page), then Roblox answers 11: the account was switched under the open tab
-  await rp.route("https://users.roblox.com/v1/users/authenticated", (r) => json(r, whoAsked++ === 0 ? { id: 10, name: "me" } : { id: 11, name: "someone-else" }));
+  // the tab loads as 10, then Roblox answers 11: the account was switched under the open tab. Switched by time (once the badge
+  // is armed), not by call count: other features also ask who is signed in while the page loads
+  rp = await newTab(); let switched = false;
+  await rp.route("https://users.roblox.com/v1/users/authenticated", (r) => json(r, switched ? { id: 11, name: "someone-else" } : { id: 10, name: "me" }));
   await rp.goto("https://www.roblox.com/my/avatar", { waitUntil: "domcontentloaded" }); await rp.waitForSelector("#rx-rot", { timeout: 15000 });
+  await settle(rp, 1500); switched = true;
   const tSwitch = Date.now(); while ((await rotState()).enabled && Date.now() - tSwitch < 45_000) await sleep(400);
   await settle(rp, 400);
   check("D3b rotator: a DIFFERENT account is signed in when the timer fires: the rotation switches itself off and wears nothing", (await rotState()).enabled === false && (await rotState()).claim === null && realWrites() === wSwitch && (await rp.$("#rx-rot")) === null, JSON.stringify(await rotState()));
@@ -638,15 +663,65 @@ try {
   await setSettings({ "avatar.emotes": false, "avatar.rotator": false, "avatar.outfitPerGame": false, "avatar.accessoryCap": 20 });
   check("D: every state-changing request in phase D went to the whitelisted endpoints (the six + the v4 emote PATCH)", writes.every((w) => /^\/(v2\/avatar\/set-wearing-assets|v2\/avatar\/set-body-colors|v1\/avatar\/set-scales|v1\/avatar\/set-player-avatar-type|v3\/outfits\/create|v3\/outfits\/\d+|v4\/avatar)$/.test(w.url)));
 
+  // ── Phase T: profile thumbnail camera + pose (RoGold-derived; GET /v4/avatar?selectionTypes=4, PATCH /v4/avatar UpdateThumbnailCustomizations) ──
+  const thumbVal = (k) => page.$eval(`#rx-av [data-rx=thumb-${k}-value]`, (e) => e.value);
+  const canvasData = () => page.$eval("#rx-av [data-rx=thumb-preview] canvas", (c) => ({ ...c.dataset }));
+  const setRange = (k, v) => page.$eval(`#rx-av [data-rx=thumb-${k}]`, (e, v) => { e.value = String(v); e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true })); }, v);
+  const wT0 = writes.length, tr0 = thumbReads;
+  await page.bringToFront(); // phase D opened other tabs: a background tab is document.hidden, and the viewer only draws while visible
+  await open(page); await openPanel(page); await settle(page, 400);
+  check("T: the thumbnail settings are not read before the Thumbnail tab opens", thumbReads === tr0);
+  await tab(page, "thumb"); await page.waitForSelector("#rx-av [data-rx=thumb-changes]"); await page.waitForSelector("#rx-av [data-rx=thumb-now] img", { timeout: 8000 });
+  check("T read: one GET of the thumbnail settings, current full-body thumbnail shown", thumbReads === tr0 + 1 && userThumbReads >= 1);
+  check("T read: full body is custom on Roblox (fov 25, rotation 10, pose Dance from the equipped emotes)", /Custom on Roblox now/.test(await txt(page, "#rx-av [data-rx=thumb-saved]")) && await page.isChecked("#rx-av [data-rx=thumb-custom]") && await thumbVal("fieldOfView") === "25" && await thumbVal("yaw") === "10" && await page.$eval("#rx-av [data-rx=thumb-pose]", (e) => e.value === "902" && /Dance/.test(e.selectedOptions[0].textContent)));
+  check("T default = preview only: no Apply / Reset, a hint says how to turn it on", (await page.$$("#rx-av [data-rx=thumb-apply], #rx-av [data-rx=thumb-reset]")).length === 0 && (await page.$("#rx-av [data-rx=thumb-preview-only]")) !== null);
+  await page.waitForSelector("#rx-av [data-rx=thumb-preview] canvas[data-fov]", { timeout: 20000 });
+  let cd = await canvasData();
+  check("T preview: the 3D camera uses the saved full-body camera (fov 25, rotation 10, body framing)", cd.fov === "25" && cd.camYaw === "10" && cd.framing === "body", JSON.stringify(cd));
+  await setRange("fieldOfView", 40); await settle(page, 300); cd = await canvasData();
+  check("T preview: moving the field-of-view slider re-aims the preview at once and lists the draft change, nothing sent", cd.fov === "40" && /Full body field of view: 25° to 40°/.test(await txt(page, "#rx-av [data-rx=thumb-changes]")) && writes.length === wT0);
+  await page.fill("#rx-av [data-rx=thumb-fieldOfView-value]", "99"); await page.press("#rx-av [data-rx=thumb-fieldOfView-value]", "Tab"); await settle(page, 200);
+  check("T clamp: a typed 99 becomes the 45° maximum", await thumbVal("fieldOfView") === "45");
+  await page.click("#rx-av [data-rx=thumb-kind-headshot]"); await settle(page, 300);
+  check("T headshot: Roblox's default now, controls off until Custom is ticked", /default now/.test(await txt(page, "#rx-av [data-rx=thumb-saved]")) && !(await page.isChecked("#rx-av [data-rx=thumb-custom]")) && await page.$eval("#rx-av [data-rx=thumb-distanceScale]", (e) => e.disabled));
+  await page.check("#rx-av [data-rx=thumb-custom]"); await settle(page, 200);
+  await setRange("distanceScale", 2); await settle(page, 300); cd = await canvasData();
+  check("T headshot: distance slider drives the preview (headshot framing, 2x)", cd.framing === "headshot" && cd.camDist === "2", JSON.stringify(cd));
+  check("T: still nothing written in preview-only mode", writes.length === wT0);
+  await page.screenshot({ path: path.join(OUT, "avatared-thumbnail.png") });
+
+  await setSettings({ "avatar.thumbnailCamera": true });
+  await open(page); await openPanel(page); await settle(page, 300); await tab(page, "thumb"); await page.waitForSelector("#rx-av [data-rx=thumb-apply]");
+  await setRange("fieldOfView", 40); await settle(page, 200);
+  await page.click("#rx-av [data-rx=thumb-apply]"); await page.waitForSelector("#rx-confirm");
+  const cT = await txt(page, "#rx-confirm");
+  check("T apply: the confirm dialog lists the exact change and the one request", /Full body field of view: 25° to 40°/.test(cT) && /PATCH \/v4\/avatar/.test(cT) && writes.length === wT0, cT);
+  await page.click("#rx-confirm .rx-cf-no"); await page.waitForSelector("#rx-confirm-bg", { state: "detached", timeout: 3000 });
+  check("T apply: Cancel sends nothing", writes.length === wT0);
+  await page.click("#rx-av [data-rx=thumb-apply]"); await page.waitForSelector("#rx-confirm"); await page.click("#rx-confirm .rx-cf-yes");
+  await page.waitForFunction(() => /done/.test(document.querySelector("#rx-av [data-rx=thumb-result]")?.textContent ?? ""), null, { timeout: 8000 }).catch(() => {});
+  const tw = lastWrites(1)[0];
+  check("T apply: exactly one PATCH /v4/avatar with only the full-body model (fov 40, rotation 10, pose 902, distance 1)", tw?.method === "PATCH" && tw.url === "/v4/avatar" && JSON.stringify(tw.body) === JSON.stringify({ updateTypes: ["UpdateThumbnailCustomizations"], avatarDefinition: { updateAvatarConfig: { thumbnailCustomizationModels: [{ thumbnailType: 2, emoteAssetId: 902, camera: { fieldOfViewDeg: 40, yRotDeg: 10, distanceScale: 1 } }] } } }), JSON.stringify(tw?.body));
+  check("T apply: re-read afterwards, no draft changes left", /No changes yet/.test(await txt(page, "#rx-av [data-rx=thumb-changes]")) && THUMBS.find((t) => t.thumbnailType === 2)?.camera.fieldOfViewDeg === 40);
+  const wTR = realWrites();
+  await page.click("#rx-av [data-rx=thumb-reset]"); await page.waitForSelector("#rx-confirm");
+  check("T reset: confirm says both go back to Roblox's default", /Full body: back to Roblox's default/.test(await txt(page, "#rx-confirm")) && /Headshot: back to Roblox's default/.test(await txt(page, "#rx-confirm")));
+  await page.click("#rx-confirm .rx-cf-yes");
+  await page.waitForFunction(() => /Roblox's default now/.test(document.querySelector("#rx-av [data-rx=thumb-saved]")?.textContent ?? ""), null, { timeout: 8000 }).catch(() => {});
+  const trw = lastWrites(1)[0];
+  const def = (t) => ({ thumbnailType: t, emoteAssetId: 0, camera: { fieldOfViewDeg: 30, yRotDeg: 0, distanceScale: -1 } });
+  check("T reset: one PATCH with Roblox's defaults for both thumbnails (emote 0, distance -1)", realWrites() === wTR + 1 && JSON.stringify(trw.body.avatarDefinition.updateAvatarConfig.thumbnailCustomizationModels) === JSON.stringify([def(2), def(1)]) && THUMBS.length === 0, JSON.stringify(trw?.body));
+  await setSettings({ "avatar.thumbnailCamera": false });
+
   // ── Phase C: logged out ────────────────────────────────────────────────────
   AV.__fail = true; const wbefore = writes.length;
-  await open(page); await page.click("#rx-av [data-rx=open]"); await page.waitForSelector("#rx-av .rx-err", { timeout: 8000 });
+  await open(page); await page.click("[data-rx=studio-tab]"); await page.waitForSelector("#rx-av .rx-err", { timeout: 8000 });
   check("C: a failing avatar API shows a clear message instead of a broken panel", /Could not load your avatar/.test(await txt(page, "#rx-av .rx-panel")));
   check("C: nothing written while failing", writes.length === wbefore);
   AV.__fail = false;
   // master switch off -> no launcher
   await setSettings({ "avatar.tools": false }); await page.goto("https://www.roblox.com/my/avatar", { waitUntil: "domcontentloaded" }); await settle(page, 1200);
-  check("master setting off: no launcher on the page", (await page.$$("#rx-av")).length === 0);
+  check("master setting off: no launcher on the page", (await page.$$("#rx-av, [data-rx=studio-tab]")).length === 0);
   const ownLeaks = leaks.filter((u) => !/user-profile-api\/v1\/user\/profiles\/get-profiles/.test(u)); // that one is plus.ts (another bundle) probing Plus status on this page
   check("every Roblox request outside www was stubbed (nothing left the sandbox; plus.ts' own profile probe ignored)", ownLeaks.length === 0, ownLeaks.join(" "));
   check("no page errors", errs.length === 0, errs.join("|"));

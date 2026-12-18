@@ -1,16 +1,17 @@
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-deferred/chunk-257.js:258-347,505-528 (select, confirm, run, live status flow)
-// Bulk unblock on Roblox settings > Privacy. Default OFF (account.bulkUnblock). Self-contained floating panel: it does not
-// depend on Roblox's own blocked-users markup. Nothing is requested until the user opens the panel; the only state-changing
+// Bulk unblock on Roblox settings > Privacy. Default OFF (account.bulkUnblock). Self-contained panel at the top of the
+// Privacy tab: it does not depend on Roblox's own blocked-users markup. Nothing is requested until the user opens the panel; the only state-changing
 // call (unblock-user) happens after an explicit confirm that lists exactly who, one person at a time with a pause and 429 backoff.
 import { loadSettings, watchSettings } from "../shared/settingsCore";
 import { h, injectStyle, closeAnimated } from "../shared/dom";
+import { inPage, release } from "../shared/inpage";
 import { icon } from "../shared/icons";
 import { getBlockedUsersPage, getUsersByIds, unblockUser } from "../shared/api";
 import { freshViewerId, metaViewerId } from "../shared/session";
 import { diffAfter, readBlockedList, resolveSelection, runBulkUnblock, type ItemStatus } from "../shared/unblock";
 
 const CSS = `
-#rx-unblock{position:fixed;right:16px;bottom:16px;z-index:9999;font:13px var(--rx-font);color:var(--rx-text)}
+#rx-unblock{font:13px var(--rx-font);color:var(--rx-text)}
 #rx-unblock[hidden]{display:none}
 #rx-unblock *{box-sizing:border-box}
 #rx-unblock .rx-pill{cursor:pointer;font-weight:700;padding:9px 16px;border-radius:99px;border:0;background:var(--rx-primary);color:var(--rx-on-primary);box-shadow:var(--rx-shadow-2)}
@@ -45,10 +46,11 @@ function mount() {
   root = h("div", { id: "rx-unblock", hidden: !onPrivacyTab() });
   const pill: HTMLButtonElement = h("button", { class: "rx-pill", onclick: () => { pill.remove(); open(root!, pill); } }, "Blocked users");
   root.append(pill);
-  document.body.append(root);
+  // top of Roblox's own Privacy tab content (live-selectors.md "/my/account"); floats clear of the chat only when that is not found
+  void inPage(root, { at: "#settings-container .tab-content", where: "afterbegin", side: "right" });
 }
 
-function unmount() { root?.remove(); root = null; }
+function unmount() { release(root); root?.remove(); root = null; }
 
 /** The Privacy tab is the hash route `#!/privacy` (see docs/port/specs/live-selectors.md, /my/account). */
 const onPrivacyTab = () => /^#!\/privacy(\/|$|\?)/.test(location.hash);

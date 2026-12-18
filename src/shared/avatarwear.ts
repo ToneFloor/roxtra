@@ -7,6 +7,9 @@ import {
   AVATAR_URL, assertAllowedStep, diffLooks, errorText, lookFromAvatar, lookFromOutfit, outfitDetailsUrl, outfitNameOf, parseEmoteResult, parseWearResult, wearOutfitSteps,
   type Diff, type Look, type Step,
 } from "./avatareditor";
+import { parseThumbResult } from "./thumbcam";
+
+const isThumbStep = (s: Step) => ((s.body as { updateTypes?: unknown[] } | null)?.updateTypes ?? []).includes("UpdateThumbnailCustomizations");
 
 export const errMsg = (e: unknown): string =>
   e instanceof ApiError ? errorText(e.body, e.status === 429 ? "Rate limited by Roblox, try again in a minute." : e.message) : e instanceof Error ? e.message : String(e);
@@ -24,6 +27,9 @@ export async function runSteps(steps: Step[], nameOf: (id: number) => string): P
       if (s.url.endsWith("/set-wearing-assets")) {
         const w = parseWearResult(res);
         if (!w.ok) { ok = false; report.push({ ok: false, text: `${s.label}: Roblox did not wear ${w.invalid.map(nameOf).join(", ") || "some items"} (not owned, off sale or not wearable).` }); continue; }
+      } else if (s.url.endsWith("/v4/avatar") && isThumbStep(s)) {
+        const w = parseThumbResult(res);
+        if (!w.ok) { ok = false; report.push({ ok: false, text: `${s.label}: Roblox did not accept it${w.errors.length ? ` (${w.errors.join("; ")})` : ""}.` }); continue; }
       } else if (s.url.endsWith("/v4/avatar")) {
         const w = parseEmoteResult(res);
         if (!w.ok) { ok = false; report.push({ ok: false, text: `${s.label}: Roblox did not accept ${w.invalid.map(nameOf).join(", ") || "the emote change"} (not owned or not an emote).` }); continue; }

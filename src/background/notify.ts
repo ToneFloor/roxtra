@@ -23,6 +23,7 @@ import {
   type FriendEvent, type ItemEvent, type ItemSnap, type LogRow, type Names, type Note, type Pending, type PresSnap, type Seen, type TradeEvent, type TradeState,
 } from "../shared/notify";
 import { scopedKey, seenUsers } from "../shared/userScope";
+import { EMPTY_MSG, INBOX, K_MSG, UNREAD, messageNote, needsInbox, newMessages, parseInbox, type MsgState } from "../shared/msgnotify";
 import { onPing } from "../shared/workerPing";
 import { BACKOFF_MIN, HttpError, LOGGED_OUT_MIN, getJson, knownUser, onForget, rememberLogin, userId } from "./rbx";
 import { setPresenceHook, type PresenceHook } from "./playtime";
@@ -35,7 +36,7 @@ const USERS = "https://users.roblox.com/v1/users";
 const MAX_SHOWN = 5;
 const MAX_RESOLVE = 5; // trade detail calls per wake
 
-export type NotifyMeta = { lastTrades?: number; lastItems?: number; backoffUntil?: number; backoffStep?: number; status?: string; statusAt?: number };
+export type NotifyMeta = { lastTrades?: number; lastItems?: number; lastMsgs?: number; backoffUntil?: number; backoffStep?: number; status?: string; statusAt?: number };
 export type NotifyStatus = "off" | "backoff" | "offline" | "toosoon" | "loggedout" | "ratelimited" | "error" | "ok";
 export type NotifyDeps = { fetch?: typeof fetch; now?: number; online?: boolean };
 
@@ -131,6 +132,21 @@ async function tradesStep(f: typeof fetch, now: number, s: Settings, uid: number
   await show(d.fresh.map((e) => tradeNote(e, now)), s, now);
 }
 
+// ── New messages (shared/msgnotify.ts, RoGold-derived) ───────────────────────
+// One unread-count call per wake; the first inbox page only when that count rose, before the first baseline, or every 6th wake.
+async function messagesStep(f: typeof fetch, now: number, s: Settings, uid: number): Promise<void> {
+  const st: MsgState = { ...EMPTY_MSG, ...(await getU<Partial<MsgState>>(K_MSG, uid, {})) };
+  const count = parseCount(await getJson(f, UNREAD, { method: "GET" }));
+  if (count === null) throw new HttpError(0);
+  const wake = (st.wake + 1) % 1_000_000;
+  if (!needsInbox(st, count, wake)) { await setU(uid, { [K_MSG]: { ...st, count, wake } satisfies MsgState }); return; }
+  const inbox = parseInbox(await getJson(f, INBOX, { method: "GET" }));
+  if (!inbox) throw new HttpError(0);
+  const { fresh, seen } = newMessages(st, inbox, s["notify.trades"] === true);
+  await setU(uid, { [K_MSG]: { ready: true, count, seen, wake } satisfies MsgState }); // baseline before the pop-up: never shown twice
+  await show(fresh.map((m) => messageNote(m, now)), s, now);
+}
+
 // ── Watched items ────────────────────────────────────────────────────────────
 async function itemsStep(f: typeof fetch, now: number, s: Settings, uid: number): Promise<void> {
   const watches = cleanWatches(await getU<unknown>(K_ITEMS, uid, []));
@@ -174,8 +190,8 @@ async function notifyTick(deps: NotifyDeps): Promise<NotifyStatus> {
   const now = deps.now ?? Date.now();
   const f = deps.fetch ?? fetch;
   const s = await loadSettings();
-  const trades = s["notify.trades"] === true, items = s["notify.items"] === true;
-  if (!trades && !items) { await chrome.alarms?.clear(ALARM); return "off"; }
+  const trades = s["notify.trades"] === true, items = s["notify.items"] === true, msgs = s["notify.messages"] === true;
+  if (!trades && !items && !msgs) { await chrome.alarms?.clear(ALARM); return "off"; }
   const meta = await get<NotifyMeta>(K_META, {});
   if (meta.backoffUntil && now < meta.backoffUntil) return "backoff";
   const online = deps.online ?? (typeof navigator === "undefined" || navigator.onLine !== false);
@@ -184,8 +200,9 @@ async function notifyTick(deps: NotifyDeps): Promise<NotifyStatus> {
   const doTrades = trades && isDue(meta.lastTrades, now, TRADE_GAP);
   // an empty watch list needs no wake. With an unknown account that is found out after the id lookup (itemsStep returns early).
   const doItems = items && isDue(meta.lastItems, now, ITEM_GAP) && (!hint || cleanWatches(await getU<unknown>(K_ITEMS, hint, [])).length > 0);
-  if (!doTrades && !doItems) return "toosoon";
-  const claimed: NotifyMeta = { ...meta, ...(doTrades ? { lastTrades: now } : {}), ...(doItems ? { lastItems: now } : {}) };
+  const doMsgs = msgs && isDue(meta.lastMsgs, now, TRADE_GAP);
+  if (!doTrades && !doItems && !doMsgs) return "toosoon";
+  const claimed: NotifyMeta = { ...meta, ...(doTrades ? { lastTrades: now } : {}), ...(doItems ? { lastItems: now } : {}), ...(doMsgs ? { lastMsgs: now } : {}) };
   await set({ [K_META]: claimed }); // claim these windows before any network call
 
   try {
@@ -194,6 +211,7 @@ async function notifyTick(deps: NotifyDeps): Promise<NotifyStatus> {
     await migrateNotify(chrome.storage.local, uid, now);
     if (doTrades) await tradesStep(f, now, s, uid);
     if (doItems) await itemsStep(f, now, s, uid);
+    if (doMsgs) await messagesStep(f, now, s, uid);
   } catch (e) {
     const err = e instanceof HttpError ? e : new HttpError(0);
     if (err.status === 401) {
@@ -217,6 +235,7 @@ async function dropStale(s: Settings): Promise<void> {
   if (s["notify.friends"] !== true) dead.push(K_PRES);
   if (s["notify.trades"] !== true) dead.push(K_TRADES);
   if (s["notify.items"] !== true) dead.push(K_ISNAP);
+  if (s["notify.messages"] !== true) dead.push(K_MSG);
   if (!dead.length) return;
   const keys = (await seenUsers(chrome.storage.local)).flatMap((u) => dead.map((b) => sk(b, u)));
   if (!keys.length) return;
@@ -232,7 +251,7 @@ export async function ensureNotifyAlarm(): Promise<void> {
   await dropStale(s);
   if (!chrome.alarms) return;
   const hint = await knownUser(); // no network here; an unknown account (or another login since) polls once to find out
-  const on = s["notify.trades"] === true || (s["notify.items"] === true && (!hint || cleanWatches(await getU<unknown>(K_ITEMS, hint, [])).length > 0));
+  const on = s["notify.trades"] === true || s["notify.messages"] === true || (s["notify.items"] === true && (!hint || cleanWatches(await getU<unknown>(K_ITEMS, hint, [])).length > 0));
   const has = await chrome.alarms.get(ALARM);
   if (on && !has) chrome.alarms.create(ALARM, { delayInMinutes: 1, periodInMinutes: 5 });
   else if (!on && has) await chrome.alarms.clear(ALARM);

@@ -43,7 +43,7 @@ const manifest = (target) => ({
   permissions: ["storage", "webNavigation", "alarms", "notifications", "cookies", "contextMenus", "clipboardWrite", "declarativeNetRequestWithHostAccess"],
   // declarativeNetRequestWithHostAccess + the gamejoin host below: only the server-region rule (src/shared/regionRule.ts), which sets the Roblox app User-Agent on Roxtra's own tagged lookups and on nothing else
   // playtime: presence/users for the 1-minute poll, games/thumbnails for names and icons on the Playtime page
-  host_permissions: ["https://presence.roblox.com/*", "https://users.roblox.com/*", "https://games.roblox.com/*", "https://thumbnails.roblox.com/*", "https://api.rolimons.com/*", "https://trades.roblox.com/*", "https://catalog.roblox.com/*", "https://friends.roblox.com/*", "https://devforum.roblox.com/*", "https://www.roblox.com/*", "https://gamejoin.roblox.com/*"],
+  host_permissions: ["https://presence.roblox.com/*", "https://users.roblox.com/*", "https://games.roblox.com/*", "https://thumbnails.roblox.com/*", "https://api.rolimons.com/*", "https://trades.roblox.com/*", "https://catalog.roblox.com/*", "https://friends.roblox.com/*", "https://devforum.roblox.com/*", "https://www.roblox.com/*", "https://gamejoin.roblox.com/*", "https://privatemessages.roblox.com/*"],
   declarative_net_request: { rule_resources: [REGION_RULESET] },
   action: { default_title: "Roxtra", default_popup: "options/popup.html", default_icon: { 16: "icons/16.png", 32: "icons/32.png" } },
   options_ui: { page: "options/options.html", open_in_tab: true },
@@ -112,11 +112,22 @@ const lazy = {
   "content/card-preview": "src/content/cardPreview.ts",
   "content/emote-preview": "src/content/emotePreview.ts",
   "content/view3d": "src/content/view3d.ts",
+  "content/avatar-studio": "src/content/avatareditor.ts", // the Avatar Studio, imported by pages/avatar.ts when its ROXTRA tab is hovered or clicked
+  "content/plus-ui": "src/content/plus.ts", // Plus prices on /my/avatar, imported by pages/avatar.ts once a priced card exists (item/catalog pages bundle plus.ts directly)
   "content/powersearch-ui": "src/content/powersearchUi.ts",
+  "content/navsuggest-ui": "src/content/navSuggest.ts", // top-bar search suggestions, imported by powersearch.ts on the first focus of Roblox's search box
+  "content/searchbanned-ui": "src/content/searchBanned.ts", // banned users in People search, imported by powersearch.ts on /search/users only
+  "content/viewoutfits-ui": "src/content/viewOutfits.ts", // the View outfits dialog on profiles, imported by profileOutfits.ts on the first click
+  "content/tradesnative-ui": "src/content/tradesNative.ts", // values on Roblox's own trade page, imported by trades.ts when trades.native is on
   "content/settings-ui": "src/content/settingsPanel.ts",
   "content/robuxconv-ui": "src/content/robuxconv.ts",
+  "content/navbal-ui": "src/content/navbal.ts",
+  "content/bundleids-ui": "src/shared/bundleids.ts", // "Items in this bundle", imported by itemextras.ts on bundle pages only
   "content/outfitrotator-ui": "src/content/outfitrotator.ts",
   "content/creator-ui": "src/content/creatorUi.ts",
+  "content/grouplist-ui": "src/content/groupList.ts", // Communities list: folders, pins, sort, search, badges; imported by groupextras.ts
+  "content/groupconfig-ui": "src/content/groupConfig.ts", // Configure page Community tools; imported by groupextras.ts on /communities/configure
+  "content/revenue-ui": "src/content/revenueUi.ts", // /transactions Revenue analytics; imported by transactions.ts on "Show"
   "content/explorer-ui": "src/content/explorer.ts",
   "content/layout-ui": "src/content/layoutEditor.ts",
   "content/accounts-ui": "src/content/accountsWindow.ts",
@@ -124,13 +135,17 @@ const lazy = {
   "content/outfitpergame-ui": "src/content/outfitpergame.ts",
   "content/watch-ui": "src/content/watch.ts",
   "content/queuejoin-ui": "src/content/queuejoin.ts",
+  "content/completion-ui": "src/content/completion.ts",
   "content/copy-universe": "src/content/copyUniverse.ts",
   "content/banned-ui": "src/content/bannedPanel.ts",
   "content/launch-notice": "src/shared/launchNotice.ts",
+  "content/dock": "src/shared/dock.ts", // floating placement clear of Roblox's chat, imported by shared/inpage.ts only when something floats
   "content/tile-ui": "src/content/tileButtons.ts", // game tile hover buttons, imported by tileHover.ts on the first tile hover
   "content/motd-ui": "src/content/homeGreeting.ts",
   "content/homelayout": "src/content/homeSections.ts", // Home section order/hiding + the "Customize Home" button, loaded on every /home visit by pages/home.ts
   "content/motd-data": "src/content/motdData.ts", // built from messages/motd.txt (scripts/motd.mjs)
+  "content/quickbuy-ui": "src/content/quickBuy.ts", // Marketplace card Buy button + confirm, imported by quickBuyGate.ts on the first card hover
+  "content/chat-ui": "src/content/chatRead.ts", // chat "Mark all as read" + hide unread badges, imported by coreidle.ts while a chat setting is on
 };
 
 // Only manifest idle scripts share core's isolated world. Keep the worker, extension

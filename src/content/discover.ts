@@ -9,6 +9,7 @@
 // NOT checked logged in: the signed-in /discover page may use other markup; the bar then falls back to a floating one.
 import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
+import { dockLater } from "../shared/inpage";
 import { icon } from "../shared/icons";
 import { rbx } from "../shared/api";
 import { myKey } from "../shared/userData";
@@ -24,7 +25,7 @@ const UNIT = 'li.game-card, div[id="collection-carousel-item"]';
 const DC = "[data-rx-dc]";
 const PAGE_CSS = `
 #rx-dc{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0 12px;font:13px var(--rx-font);color:var(--rx-text)}
-#rx-dc.rx-float{position:fixed;left:16px;bottom:64px;z-index:9999;margin:0;padding:8px 10px;border-radius:var(--rx-r3);background:var(--rx-surface-1);box-shadow:var(--rx-shadow-2);max-width:calc(100vw - 32px)}
+#rx-dc.rx-float{padding:8px 10px;border-radius:var(--rx-r3);background:var(--rx-surface-1);box-shadow:var(--rx-shadow-2);max-width:calc(100vw - 32px)}
 #rx-dc .rx-dc-in{flex:none;width:130px;border-radius:999px;padding:5px 12px}
 #rx-dc .rx-dc-in.num{width:122px}
 #rx-dc select.rx-dc-in{width:auto}
@@ -341,7 +342,7 @@ function ensureBar() {
   if (bar.isConnected) return;
   const anchor = q<HTMLElement>(document, ".games-list-header");
   if (anchor) { bar.classList.remove("rx-float"); anchor.after(bar); }
-  else if (document.querySelector(UNIT)) { /* unknown markup: float rather than guess a spot */ bar.classList.add("rx-float"); document.body.append(bar); }
+  else if (document.querySelector(UNIT)) { /* unknown markup: float rather than guess a spot */ bar.classList.add("rx-float"); dockLater(bar, "left"); }
 }
 
 async function openHidden() {

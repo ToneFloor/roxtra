@@ -331,11 +331,19 @@ const ALLOWED: [Step["method"], RegExp][] = [
   ["POST", /^https:\/\/avatar\.roblox\.com\/v1\/avatar\/set-player-avatar-type$/],
   ["POST", /^https:\/\/avatar\.roblox\.com\/v3\/outfits\/create$/],
   ["PATCH", /^https:\/\/avatar\.roblox\.com\/v3\/outfits\/[1-9]\d{0,15}$/],
-  ["PATCH", /^https:\/\/avatar\.roblox\.com\/v4\/avatar$/], // emote slots only (emoteStep): RoGold's UpdateEmotes call
+  ["PATCH", /^https:\/\/avatar\.roblox\.com\/v4\/avatar$/], // emote slots (emoteStep) and thumbnail camera/pose (thumbcam.ts thumbStep) only: RoGold's UpdateEmotes / UpdateThumbnailCustomizations calls
 ];
-/** Throws unless the step is one of the seven requests above. Called right before every write. */
+/** The v4 PATCH can change anything on the avatar; Roxtra only ever sends these update types through it, and only in the config half. */
+const V4_TYPES = new Set(["UpdateEmotes", "UpdateThumbnailCustomizations"]);
+function v4BodyOk(body: unknown): boolean {
+  if (!isObj(body) || !Array.isArray(body.updateTypes) || !body.updateTypes.length || !body.updateTypes.every((t) => V4_TYPES.has(t as string))) return false;
+  const def = body.avatarDefinition;
+  return isObj(def) && def.updateAvatarModel === undefined && isObj(def.updateAvatarConfig);
+}
+/** Throws unless the step is one of the seven requests above (a v4 PATCH also only with the update types above). Called right before every write. */
 export function assertAllowedStep(s: Step): Step {
   if (!ALLOWED.some(([m, re]) => m === s.method && re.test(s.url))) throw new Error(`blocked request: ${s.method} ${s.url}`);
+  if (s.url.endsWith("/v4/avatar") && !v4BodyOk(s.body)) throw new Error(`blocked request: ${s.method} ${s.url} (update types)`);
   return s;
 }
 

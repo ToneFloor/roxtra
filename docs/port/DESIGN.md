@@ -74,6 +74,8 @@ Spec in `theme.ts` (`MOTION`, `--rx-dur-1/2/3` = 120/180/240 ms, `--rx-ease` = `
 | Switches, chevrons, dialogs, toast (options + embedded settings) | transform/opacity, dialog + backdrop via `allow-discrete` |
 | Loading | only `rx-spin` / pulse may loop forever |
 
+| Floating ROXTRA UI moved by the chat opening/closing or a neighbour changing size (shared/dock.ts) | a 180 ms `translate` glide from the old spot (Web Animations, the individual `translate` property, so the element's own transform/animation is untouched); the first spot never glides; none under `prefers-reduced-motion` |
+
 Collapsibles: options page and embedded settings groups, the profile details card and its mutual-friends list, Home "Games you develop" use `grid-template-rows` 0fr to 1fr (`.rx-co > .rx-co-in` in theme.ts, `.gbody > .gin` in options.css / settingsUiCss.ts): only the toggled box changes height, nothing above it moves. A collapsed box keeps its `hidden` attribute (or `.rx-shut`) as the state and turns `visibility:hidden` after the exit (so it leaves the tab order and the accessibility tree, and tests wait for it), and boxes that start collapsed are built collapsed, so nothing animates on load (options CLS stays 0.0000; the earlier max-height attempt measured 2.39). `<details>` in ROXTRA panels slide through `::details-content` with `interpolate-size` where supported (Chromium 131+, elsewhere they just toggle).
 
 Not animated on purpose: list insert/remove, filter hiding, tab content swaps (content is replaced by logic, nothing to transition without JS). Nothing animates on page load.
@@ -97,3 +99,8 @@ All >= 4.5:1. `test/e2e-trades.mjs` measures the rendered pill (>= 4.5 and not t
 ## 6. Type and spacing
 
 Roblox's stack through `--rx-font`; text colours from the content tokens; radii 6/8/12 and pill; spacing scale 4/8/12/16/24; no new sizes above the existing 13-17 px panel text.
+
+## 7. Placement: nothing floats over Roblox's chat
+
+Launchers live in the page (shared/inpage.ts): right under the page title (Spending, Trade insights, Sort requests), at the top of the Privacy tab (Blocked users), at the top of the Communities sidebar (Leave communities), or as a button in Roblox's own filter row (Catalog "Block list"). In-page launchers are 32 px outlined pills (`--rx-line-strong` border, `--rx-text-strong` 700 14px, `--rx-hover` / `--rx-press`), the shape of Roblox's filter buttons, never Roblox's blue `btn-secondary-md` hover. The panel they open sits right below them, in the page flow.
+Only when the anchor is missing, and for things that must float (toasts, the "Opening Roblox" notice, the outfit rotator badge, Queue to join and discovery fallbacks, the layout editor), shared/dock.ts places them: bottom up per side (left, right, centre), above or beside Roblox's chat (never on it), right of the left menu column when there is room, stacked with an 8 px gap and never on each other. Placement rules and the selectors: live-selectors.md "Chat and floating ROXTRA UI".

@@ -3,6 +3,7 @@
 // It never applies anything itself: it saves, and the core part re-applies from chrome.storage.onChanged.
 import { saveSettings } from "../shared/settingsCore";
 import { h, injectStyle, closeAnimated } from "../shared/dom";
+import { dock } from "../shared/dock";
 import { icon } from "../shared/icons";
 import {
   LAYOUT_KEY, addLink, cssStr, emptyList, exportLayout, fromEntries, importLayout, mergeLive, moveItem, normalizeLayout,
@@ -12,7 +13,7 @@ import { homeEntries, homeFrom, homePlan, liveLabeled, sectionWrap, toSaved, typ
 import type { EditorHost, Editor } from "./layout";
 
 const PANEL_CSS = `
-#rx-lay .rx-lay-panel{width:min(380px,calc(100vw - 24px));max-height:78vh;overflow:auto;border-radius:var(--rx-r3);background:var(--rx-surface-1);box-shadow:var(--rx-shadow-2);padding:12px;margin-bottom:8px}
+#rx-lay .rx-lay-panel{width:min(380px,calc(100vw - 32px));max-height:78vh;overflow:auto;border-radius:var(--rx-r3);background:var(--rx-surface-1);box-shadow:var(--rx-shadow-2);padding:12px}
 #rx-lay h3{margin:0 0 8px;font-size:16px;display:flex;align-items:center;color:var(--rx-text-strong)}
 #rx-lay .rx-x{margin-left:auto;cursor:pointer;border:0;background:none;color:inherit;font-size:18px}
 #rx-lay .rx-tabs{display:flex;flex-wrap:wrap;gap:2px;margin-bottom:8px;border-bottom:1px solid var(--rx-line)}
@@ -197,6 +198,7 @@ export function createEditor(host: EditorHost): Editor {
       panel = h("div", { class: "rx-lay-panel", role: "dialog", "aria-label": "Edit layout" });
       panel.addEventListener("keydown", (e) => { if (e.key === "Escape") toggle(false); });
       root.prepend(panel);
+      dock(root, "left"); // bottom left, clear of Roblox's chat, the left menu and other ROXTRA cards (shared/dock.ts)
       render();
     } else if (!open && panel) {
       closeAnimated(panel, { remove: true }); panel = null;

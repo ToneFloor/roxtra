@@ -11,6 +11,7 @@ import {
   Avatar3dError, definitionKey, fitDistance, hashUrl, initialOrbit, parseMtl, parseObj, pollDelay,
   type Material, type Mesh, type RenderBody, type Thumb3d,
 } from "../shared/avatar3d";
+import type { PreviewCam } from "../shared/thumbcam";
 
 export { Avatar3dError };
 export type ViewerSource = RenderBody | string;
@@ -21,11 +22,15 @@ export type ViewerOpts = {
   autoRotate?: boolean;
   /** On Roblox's 429: show a countdown and a "Try again" button inside the container (default) instead of failing `ready`. */
   rateLimitUi?: boolean;
+  /** Fixed thumbnail-style camera (the profile thumbnail "camera creator"): replaces the orbit until set to null. */
+  camera?: PreviewCam | null;
 };
 export type ViewerHandle = {
   /** Resolves with the first drawn frame; rejects with Avatar3dError (login / nowebgl / rate / error). */
   ready: Promise<void>;
   resetView(): void;
+  /** Switch the fixed camera (null = back to the free orbit). Redraws once; no render request. */
+  setCamera(cam: PreviewCam | null): void;
   destroy(): void;
 };
 
@@ -272,10 +277,12 @@ export function mountViewer(box: HTMLElement, source: ViewerSource, opts: Viewer
   const sig = { signal: ac.signal };
   let destroyed = false, release: (() => void) | null = null;
   let raf = 0, cleanupGl: (() => void) | null = null, loseCtx = () => {};
+  let pendingCam: PreviewCam | null = opts.camera ?? null; // set before the model is ready: applied on the first frame
   const msg = (text: string, ...extra: Node[]) => box.replaceChildren(h("div", { class: "rx-3d-msg", role: "status" }, text, ...extra));
   const handle: ViewerHandle = {
     ready: null as unknown as Promise<void>,
     resetView: () => {},
+    setCamera: (c) => { pendingCam = c; },
     destroy: () => {
       if (destroyed) return;
       destroyed = true; ac.abort(); cancelAnimationFrame(raf); release?.(); cleanupGl?.(); loseCtx();
@@ -339,11 +346,25 @@ export function mountViewer(box: HTMLElement, source: ViewerSource, opts: Viewer
       GLX.viewport(0, 0, w, hh);
       GLX.clear(GLX.COLOR_BUFFER_BIT | GLX.DEPTH_BUFFER_BIT);
       const asp = w / hh;
-      const dist = fitDistance(mesh.min, mesh.max, FOVY, asp) * st.zoom;
-      const c = o0.center, cp = Math.cos(st.pitch);
-      const eye = [c.x + dist * cp * Math.sin(st.yaw), c.y + dist * Math.sin(st.pitch), c.z + dist * cp * Math.cos(st.yaw)];
+      let fovy = FOVY, dist = fitDistance(mesh.min, mesh.max, FOVY, asp) * st.zoom, c = o0.center, yaw = st.yaw, pitch = st.pitch;
+      const cam = pendingCam;
+      if (cam) {
+        // thumbnail framing (RoGold og): the bounding sphere of the body, or of the head for a headshot, filling the field of view
+        const hh2 = ext.y * 0.22, hw = hh2 * 0.6;
+        const box = cam.framing === "headshot"
+          ? { min: { x: o0.center.x - hw, y: mesh.max.y - hh2, z: o0.center.z - hw }, max: { x: o0.center.x + hw, y: mesh.max.y, z: o0.center.z + hw } }
+          : { min: mesh.min, max: mesh.max };
+        c = { x: (box.min.x + box.max.x) / 2, y: (box.min.y + box.max.y) / 2, z: (box.min.z + box.max.z) / 2 };
+        const radius = Math.hypot(box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z) / 2;
+        fovy = (cam.fov * Math.PI) / 180;
+        dist = (radius / Math.max(1e-6, Math.sin(fovy / 2))) * cam.distanceScale;
+        yaw = o0.yaw + (cam.yaw * Math.PI) / 180; pitch = (cam.pitch * Math.PI) / 180;
+        canvas.dataset.fov = String(cam.fov); canvas.dataset.camYaw = String(cam.yaw); canvas.dataset.framing = cam.framing; canvas.dataset.camDist = String(cam.distanceScale);
+      }
+      const cp = Math.cos(pitch);
+      const eye = [c.x + dist * cp * Math.sin(yaw), c.y + dist * Math.sin(pitch), c.z + dist * cp * Math.cos(yaw)];
       const view = lookAt(eye, [c.x, c.y, c.z]);
-      const proj = persp(FOVY, asp, o0.size * 0.05, o0.size * 30 + dist);
+      const proj = persp(fovy, asp, o0.size * 0.05, o0.size * 30 + dist);
 
       // soft ground shadow under the model (drawn first, no depth write)
       const r = Math.min(Math.max(ext.x * 0.55, o0.size * 0.22), o0.size * 0.45);
@@ -390,7 +411,7 @@ export function mountViewer(box: HTMLElement, source: ViewerSource, opts: Viewer
     };
 
     // render loop: runs only while something is moving AND the view is on screen AND the tab is visible
-    const moving = () => !!anim || Math.abs(st.vy) > 2e-5 || Math.abs(st.vp) > 2e-5 || (auto && !dragging);
+    const moving = () => !pendingCam && (!!anim || Math.abs(st.vy) > 2e-5 || Math.abs(st.vp) > 2e-5 || (auto && !dragging));
     const canRun = () => visible && !document.hidden && !lost && !destroyed;
     const tick = (now: number) => {
       raf = 0;
@@ -427,6 +448,7 @@ export function mountViewer(box: HTMLElement, source: ViewerSource, opts: Viewer
       else { anim = { t0: performance.now(), from: { yaw: st.yaw, pitch: st.pitch, zoom: st.zoom }, to: { yaw: o0.yaw, pitch: o0.pitch, zoom: 1 } }; last = 0; if (!raf) raf = requestAnimationFrame(tick); }
     };
     handle.resetView = resetView;
+    handle.setCamera = (cam) => { pendingCam = cam; st.vy = st.vp = 0; anim = null; redraw(); };
 
     // controls
     const autoBtn = h("button", { class: "rx-v3d-btn", type: "button", "aria-pressed": String(auto), onclick: () => {

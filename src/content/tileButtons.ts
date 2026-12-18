@@ -10,6 +10,7 @@
 // again only on a later hover after 2 minutes (no timer). Player card: users + 3 friend counts, after a dwell on one avatar (10 min cache).
 // RoGold differences: no gamejoin probe before a random join (ROXTRA never sends a join request itself), no backend, no gameplay preview.
 import { h, injectStyle, closeAnimated } from "../shared/dom";
+import { dock } from "../shared/dock";
 import { icon, type IconName } from "../shared/icons";
 import { ApiError, getFriends, getJoinableServers, getUser, rbx, thumb } from "../shared/api";
 import { viewerId } from "../shared/session";
@@ -481,7 +482,7 @@ function toast(text: string, action?: string, run?: () => void) {
   const el = h("div", { id: "rx-tb-toast", role: "status" }, h("span", { title: text }, text),
     action && run ? h("button", { type: "button", onclick: () => { clearTimeout(toastTimer); closeAnimated(el, { remove: true }); run(); } }, action) : null);
   toastEl = el;
-  document.body.append(el);
+  dock(el, "center"); // centred, above Roblox's chat and other ROXTRA cards when they share the bottom line (shared/dock.ts)
   toastTimer = window.setTimeout(() => closeAnimated(el, { remove: true }), action ? 6000 : 3500);
 }
 function say(text: string) { toast(text); }

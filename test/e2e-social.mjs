@@ -99,7 +99,9 @@ try {
   async function instrument(route, html, setup) {
     const ready = new Promise(resolve => {
       const world = ({ context }) => {
-        if (context.origin !== "chrome-extension://" + new URL(sw.url()).host) return;
+        // only the content scripts' isolated world: navigating away from about:blank first reports a DEFAULT (main-world) context
+        // with the extension's origin, and the hooks used to land there, where no content script runs
+        if (context.origin !== "chrome-extension://" + new URL(sw.url()).host || context.auxData?.type !== "isolated" || context.name.startsWith("__playwright")) return;
         cdp.off("Runtime.executionContextCreated", world);
         resolve(cdp.send("Runtime.evaluate", { contextId: context.id, expression: "(" + setup + ")()" }));
       };

@@ -9,6 +9,7 @@
 // and blockUser() (setting trades.blockUser, default OFF; one person per click, after a confirm box).
 import { loadSettings } from "../shared/settingsCore";
 import { h, injectStyle, closeAnimated } from "../shared/dom";
+import { inPage } from "../shared/inpage";
 import { icon, emptyArt } from "../shared/icons";
 import { freshViewerId, viewerId } from "../shared/session";
 import { ensureMigrated } from "../shared/userData";
@@ -29,7 +30,7 @@ import {
 } from "../shared/tradeDates";
 
 const CSS = `
-#rx-trades{position:fixed;right:16px;bottom:16px;z-index:9999;font:13px var(--rx-font);color:var(--rx-text)}
+#rx-trades{font:13px var(--rx-font);color:var(--rx-text)}
 #rx-trades .rx-pill{cursor:pointer;font-weight:700;padding:9px 16px;border-radius:var(--rx-pill);border:0;background:var(--rx-primary);color:var(--rx-on-primary);box-shadow:var(--rx-shadow-2);transition:transform var(--rx-dur-1) var(--rx-ease),box-shadow var(--rx-dur-1) var(--rx-ease)}
 #rx-trades .rx-pill:hover{transform:translateY(-1px)}#rx-trades .rx-pill:active{transform:none}
 #rx-trades .rx-panel{box-sizing:border-box;width:min(460px,calc(100vw - 32px));max-height:75vh;overflow:auto;border-radius:var(--rx-r3);background:var(--rx-surface-1);border:1px solid var(--rx-line);box-shadow:var(--rx-shadow-2);padding:12px;transform-origin:100% 100%;animation:rx-pop-in var(--rx-dur-2) var(--rx-ease) both}
@@ -122,7 +123,8 @@ function itemLine(a: TradeAsset): HTMLElement {
     h("span", null, `${rap} · ${val}`),
     it?.projected ? h("span", { class: "rx-proj", "data-projected": "1", title: "Rolimons marks this item as projected: its RAP is being pushed up artificially." }, "Projected") : null,
     dt ? h("span", { "data-dt": "1" }, dt) : null,
-    h("a", { href: rolimonsItemLink(a.assetId), target: "_blank", rel: "noopener noreferrer", "data-rolimons-link": "1", onclick: (e: Event) => e.stopPropagation() }, "Open on Rolimons"));
+    h("a", { href: rolimonsItemLink(a.assetId), target: "_blank", rel: "noopener noreferrer", "data-rolimons-link": "1", onclick: (e: Event) => e.stopPropagation() }, "Open on Rolimons"),
+    h("a", { href: `/catalog/${a.assetId}`, target: "_blank", rel: "noopener", "data-item-link": "1", onclick: (e: Event) => e.stopPropagation() }, "Item page"));
 }
 /** Set by openPanel so top-level renderRow can ask for risk scoring when a row is opened. */
 const hooks: { open?: (r: RowState) => void; block?: (r: RowState) => void } = {};
@@ -225,6 +227,17 @@ class DateFinder {
     if (byMsg) return byMsg;
     return matchRobux(await this.robuxUntil(created), t.user.id, created);
   }
+}
+
+// content/tradesNative.ts (lazy module): Roblox's own trade page, and the Completed history below. Imported once.
+let nativeMod: Promise<typeof import("./tradesNative")> | null = null;
+const native = () => (nativeMod ??= import(chrome.runtime.getURL("content/tradesnative-ui.js")));
+/** Completed tab: best and worst trade and the running total over time (drawn by the lazy module, so it costs this bundle nothing). */
+function historyLine(rows: RowState[]): HTMLElement {
+  const slot = h("div", { "data-history": "1" });
+  const pts = rows.map((r) => ({ id: r.t.id, at: r.t.created, diff: r.s && r.s.verdict !== "unknown" ? r.s.diff : null, partner: r.t.user.displayName || r.t.user.name }));
+  void native().then((m) => slot.replaceChildren(...m.historyParts(pts))).catch(() => {});
+  return slot;
 }
 
 function paintOne(r: RowState) {
@@ -448,6 +461,7 @@ async function openPanel(panel: HTMLElement, band: number, rulesOn: boolean, liv
       tab.head.append(h("div", { class: "rx-sum", "data-sum": "1" },
         h("div", null, "Running total ", h("b", { class: `rx-chip ${cls}` }, sign(t.total))),
         h("div", null, `${t.wins} win · ${t.losses} loss · ${t.fair} fair${t.unknown ? ` · ${t.unknown} without RAP` : ""} (${t.count} trade${t.count === 1 ? "" : "s"} loaded)`),
+        historyLine(tab.rows),
         h("div", { class: "rx-hint" }, (CFG.rolimons && ROL.ok && CFG.basis === "value" ? "Uses current Rolimons Value (RAP where there is no Value), not the prices at the time of the trade." : "Uses current RAP, not RAP at the time of the trade.") + " Robux you received count after the 30% tax.")));
     }
     if ((tab.type === "Inbound" || tab.type === "Outbound") && rulesOn) {
@@ -700,6 +714,8 @@ loadSettings().then((s) => {
   injectStyle("roxtra-trades", CSS);
   CFG = { filter: !!s["trades.filter"], risk: !!s["trades.risk"], pills: !!s["trades.pills"], completedDate: !!s["trades.completedDate"], recentItems: !!s["trades.recentItems"], rolimons: !!s["trades.rolimons"], basis: parseBasis(s["trades.valueBasis"]), blockUser: !!s["trades.blockUser"] };
   const band = Number(s["trades.fairBand"]);
+  // Values on Roblox's own trade page (content/tradesNative.ts): a lazy module, it needs the Rolimons list.
+  if (s["trades.native"] && CFG.rolimons) void native().then((m) => m.start({ basis: CFG.basis, band })).catch(String);
   const rulesOn = !!s["trades.rules"], liveOn = rulesOn && !!s["trades.live"];
   const root = h("div", { id: "rx-trades" });
   const pill = h("button", { class: "rx-pill", onclick: () => {
@@ -709,5 +725,5 @@ loadSettings().then((s) => {
     openPanel(panel, band, rulesOn, liveOn);
   } }, "Trade insights");
   root.append(pill);
-  document.body.append(root);
+  void inPage(root, { at: "#content h1", side: "right" }); // under the page title; floats clear of the chat only without one (shared/dock.ts)
 });

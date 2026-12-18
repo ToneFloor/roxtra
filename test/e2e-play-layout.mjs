@@ -14,7 +14,10 @@ export async function testPlayLayout(page, capture = async () => {}) {
     <div class="game-card-info">92% · 12K</div></a></li></ul>
     <li class="grid-tile"><a href="/games/22"><div class="featured-game-icon-container"></div>Second game<br>Sponsored</a></li>`);
   await page.evaluate(() => {
-    window.chrome.storage = { local: { get: async k => ({ [k]: { "discover.quickPlay": true } }) },
+    window.chrome = window.chrome || {}; // a plain page has no `chrome` object in Playwright's Chromium; the stub below provides what quickplay reads
+    // Tile hover buttons (tileHover.ts, default ON with their own Play) take Play over on tiles with a picture, and quick play then
+    // steps aside (ownsPlay): this test predates them and covers quick play alone, so their master switch is off here.
+    window.chrome.storage = { local: { get: async k => ({ [k]: { "discover.quickPlay": true, "discover.tileButtons": false } }) },
       onChanged: { addListener() {} } };
     window.launches = [];
     document.addEventListener("click", e => {

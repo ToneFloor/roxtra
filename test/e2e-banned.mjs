@@ -65,7 +65,12 @@ try {
 
   // ── Mocked cases
   const mockApis = async (page, { banned, assets, games }) => {
-    await page.route("https://users.roblox.com/v1/users/*", (r) => json(r, { id: Number(/users\/(\d+)/.exec(r.request().url())[1]), name: "mockbanned", displayName: "Mock Banned", created: "2019-03-05T23:59:00Z", isBanned: banned, description: "hello from mock" }));
+    // the glob also matches /v1/users/authenticated (shared/session.ts viewer lookup on a page without <meta user-data>); the handler
+    // crashed on its non-numeric id. The mocked cases model a SIGNED-IN viewer (portraits render only for one, shared/revealApi.ts)
+    await page.route("https://users.roblox.com/v1/users/*", (r) => /\/v1\/users\/\d+$/.test(r.request().url()) ? json(r, { id: Number(/users\/(\d+)/.exec(r.request().url())[1]), name: "mockbanned", displayName: "Mock Banned", created: "2019-03-05T23:59:00Z", isBanned: banned, description: "hello from mock" }) : json(r, { id: 1, name: "mockviewer", displayName: "Mock Viewer" }));
+    // the header portrait (shared/revealApi.ts) reads the v2 avatar before its 2D render: without this it went to the LIVE site
+    // and the portrait gave up before rendering. Case 5 registers its own v2 route later (later routes win).
+    await page.route("https://avatar.roblox.com/v2/avatar/users/*/avatar", (r) => json(r, { playerAvatarType: "R15", scales: { height: 1 }, bodyColor3s: { headColor3: "AF9483", torsoColor3: "AF9483", rightArmColor3: "AF9483", leftArmColor3: "AF9483", rightLegColor3: "AF9483", leftLegColor3: "AF9483" }, assets: assets.map((a) => ({ ...a, currentVersionId: 1 })) }));
     await page.route("https://avatar.roblox.com/v1/users/*/avatar", (r) => json(r, { playerAvatarType: "R15", bodyColors: { headColorId: 1, torsoColorId: 23, rightArmColorId: 1, leftArmColorId: 1, rightLegColorId: 194, leftLegColorId: 194 }, scales: {}, assets }));
     await page.route("https://catalog.roblox.com/v1/catalog/items/details", (r) => json(r, { data: [{ id: 1003, name: "Shirt of Doom" }, { id: 1001, name: "Hat", price: 75 }, { id: 1002, name: "Rare", itemRestrictions: ["Limited"], lowestResalePrice: 5000 }] }));
     await page.route("https://thumbnails.roblox.com/v1/**", (r) => {

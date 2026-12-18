@@ -16,9 +16,9 @@ import { metaViewerId } from "../shared/session";
 
 // Item and bundle pages (-lg), catalog and charts tiles (-tile), game passes and store cards (plain), and the navbar balance.
 // Selectors from RoGold's robuxAmounts list and the live logged-out item/catalog pages (verified 2026-12-15).
-const AMOUNT_SEL = ".text-robux-lg, .text-robux-tile, .text-robux, #nav-robux-amount, #nav-robux-balance, #nav-funds-balance";
+const AMOUNT_SEL = ".text-robux-lg, .text-robux-tile, .text-robux, #nav-robux-amount, #rx-navbal, #nav-robux-balance, #nav-funds-balance";
 // The balance button and the number inside it: with ui.robuxExact on, hovering either shows the exact number.
-const BALANCE_SEL = "#nav-robux-amount, #navbar-robux, #nav-robux-balance";
+const BALANCE_SEL = "#nav-robux-amount, #rx-navbal, #navbar-robux, #nav-robux-balance"; // #rx-navbal: the precise top-bar balance (navbal.ts) that stands in for Roblox's hidden one
 const ICON_SEL = ".icon-robux-16x16, .icon-robux-gray-16x16";
 const TIP_ID = "rx-robuxconv-tip";
 

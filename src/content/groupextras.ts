@@ -5,10 +5,10 @@
 // request at a time with a delay and 429 backoff.
 import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor, closeAnimated } from "../shared/dom";
+import { inPage, release } from "../shared/inpage";
 import { icon } from "../shared/icons";
 import { ApiError, rbx } from "../shared/api";
 import { freshViewerId, viewerId } from "../shared/session";
-import { readMine, writeMine } from "../shared/userData";
 import { grayGrid } from "../shared/bots";
 import { runBulkUnfriend as runSequential } from "../shared/friends";
 import {
@@ -16,10 +16,6 @@ import {
   resolveLeave, scoreMembers, similarClusters, sortGames, totalVisits,
   type FlaggedMember, type GameSort, type GameStats, type GroupGame, type GroupMember, type LeaveCandidate, type Membership, type RoleRow,
 } from "../shared/groupextras";
-import {
-  K_ORG, MAX_NAME, addFolder, emptyOrg, layoutOf, newFolderId, normalizeOrg, parsePending, placeFolder, placeItem, removeFolder, renameFolder, toggleFolder,
-  type Org, type Pending, type Row,
-} from "../shared/groupfolders";
 
 const CSS = `
 .rx-gx-pill{border:0;color:inherit;text-decoration:none}
@@ -50,24 +46,7 @@ const CSS = `
 .rx-gx-msg{padding:10px 0;opacity:.85}
 .rx-gx-confirm{border:2px solid var(--rx-neg);border-radius:var(--rx-r2);padding:10px;margin:8px 0}
 .rx-gx-confirm ul{margin:6px 0;padding-left:18px;max-height:34vh;overflow:auto}
-[data-rx-flex]{display:flex!important;flex-direction:column}
-.rx-gx-folder,.rx-gx-add{cursor:pointer;align-items:center;user-select:none}
-.rx-gx-folder .rx-gx-fname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
-.rx-gx-folder .rx-gx-chev{flex:none;width:0;height:0;border:5px solid transparent;border-right-width:0;border-left-color:currentColor;margin:0 8px 0 4px;transition:transform var(--rx-dur-1) var(--rx-ease)}
-.rx-gx-folder[data-open] .rx-gx-chev{transform:rotate(90deg)}
-.rx-gx-folder .rx-gx-count{margin:0 6px}
-.rx-gx-x2{visibility:hidden;border:0;background:none;color:inherit;cursor:pointer;font-size:18px;line-height:1;padding:4px 8px;opacity:.7}
-.rx-gx-folder:hover .rx-gx-x2{visibility:visible}
-.rx-gx-add .rx-gx-fname{flex:1;font-size:13px}
-.rx-gx-edit{width:100%;font:inherit;padding:2px 6px;border-radius:var(--rx-r2);border:1px solid var(--rx-line);background:var(--rx-surface-0);color:inherit}
-/* members: the row itself (the .groups-list-item anchor) is moved with a margin, which no padding utility of Roblox's can undo; the line shows membership at a glance */
-.groups-list-item[data-rx-fold]{margin-left:18px!important;border-left:2px solid var(--rx-line)}
-.rx-gx-pend.groups-list-heading{margin-top:16px;border-top:1px solid var(--rx-line);padding-top:12px}
-[data-rx-drop=before]{box-shadow:inset 0 2px 0 var(--rx-primary)}
-[data-rx-drop=after]{box-shadow:inset 0 -2px 0 var(--rx-primary)}
-[data-rx-drop=into]{box-shadow:inset 0 0 0 2px var(--rx-primary)}
-#rx-gx-leave{position:fixed;right:16px;bottom:16px;z-index:9999}
-#rx-gx-leave .rx-gx-btn{border-radius:99px;padding:9px 16px;background:var(--rx-primary);border-color:transparent;color:var(--rx-on-primary);box-shadow:var(--rx-shadow-2)}
+#rx-gx-leave.rx-docked .rx-gx-btn{border-radius:99px;padding:9px 16px;background:var(--rx-primary);border-color:transparent;color:var(--rx-on-primary);box-shadow:var(--rx-shadow-2)}
 `;
 
 const GROUPS_API = "https://groups.roblox.com/v1";
@@ -379,9 +358,10 @@ const leaveGroup = (gid: number, uid: number) => rbx<unknown>(`${GROUPS_API}/gro
 function listPage() {
   injectStyle("roxtra-groupextras", CSS);
   const root = h("div", { id: "rx-gx-leave" });
-  const open = h("button", { class: "rx-gx-btn", onclick: () => openLeave() }, "Leave communities");
+  const open = h("button", { class: "rx-gx-btn rx-pill", onclick: () => openLeave() }, "Leave communities");
   root.append(open);
-  document.body.append(root);
+  // top of Roblox's own communities sidebar; floats clear of the chat only when the sidebar is not found (shared/dock.ts)
+  void inPage(root, { at: ".groups-list-sidebar", where: "afterbegin", side: "right" });
 
   function openLeave() {
     const body = h("div", { class: "rx-gx-body" });
@@ -460,209 +440,22 @@ function listPage() {
   }
 }
 
-// ── Communities list (Roblox's fixed sidebar): local folders + pending join requests ──────────────
-// Roblox draws this list itself, so nothing of it is moved, re-parented or re-created: folders and the saved order only set `order`
-// (the list becomes a one-column flex box), `display` and data-attributes on Roblox's own rows, and Roxtra's rows are added to the
-// same list. The sidebar is `position: fixed`: nothing here puts transform/filter/contain/content-visibility on it or an ancestor.
-const ITEM = ".groups-list-item";
-const LAST = 100000;   // `order` of the rows that always come last: the "New folder" row, then the pending section
-
-/** The community id of one of Roblox's list rows, from its link. null when the row has no community link. */
-function itemId(el: Element): number | null {
-  const a = el.matches("a[href]") ? el : el.querySelector("a[href]");
-  const href = a?.getAttribute("href");
-  if (!href) return null;
-  try { return groupIdFromPath(new URL(href, location.origin).pathname); } catch { return null; }
+// ── Communities list (Roblox's fixed sidebar): folders, drag order, pending requests and the list tools live in the lazy
+// module content/grouplist-ui.js (content/groupList.ts), imported only when one of their options is on.
+let listUi: Promise<typeof import("./groupList")> | null = null;
+function listExtras(s: Settings) {
+  if (!s["groups.folders"] && !s["groups.pendingRequests"] && s["groups.listTools"] === false) return;
+  listUi ??= import(/* @vite-ignore */ chrome.runtime.getURL("content/grouplist-ui.js")) as Promise<typeof import("./groupList")>;
+  listUi.then((m) => m.listExtras(s)).catch(() => { listUi = null; });
 }
 
-async function listExtras(s: Settings) {
-  const wantFolders = !!s["groups.folders"], wantPending = !!s["groups.pendingRequests"];
-  if (!wantFolders && !wantPending) return;
-  const uid = await viewerId();
-  if (!uid) return;
-  const sidebar = await waitFor<HTMLElement>(".groups-list-sidebar", 15000);
-  if (!sidebar || sidebar.dataset.rxList) return;
-  sidebar.dataset.rxList = "1";
-  injectStyle("roxtra-groupextras", CSS);
-
-  let org = wantFolders ? normalizeOrg(await readMine(K_ORG).catch(() => undefined)) : emptyOrg();
-  let pending: Pending[] = [];
-  let rows: Row[] = [];
-  const folderEls = new Map<string, HTMLElement>();
-  const save = () => { void writeMine(K_ORG, org); apply(); };
-
-  // ── pending join requests: one call, drawn only when there is at least one ──
-  if (wantPending) {
-    void rbx<unknown>("https://groups.roblox.com/v1/user/groups/pending", { ttl: 120_000, private: true }).then(parsePending, () => []).then((p) => { pending = p; apply(); });
-  }
-  const drawPending = (listEl: HTMLElement) => {
-    // Roblox can move the real rows into a nested list after the first draw.
-    sidebar.querySelectorAll(".rx-gx-pend").forEach((n) => n.remove());
-    if (!pending.length) return;
-    let n = LAST + 1;
-    const head = h("div", { class: "groups-list-heading rx-gx-pend", "data-rx-row": "1", style: { order: String(n++) } }, "Pending requests");
-    listEl.append(head, ...pending.map((p) => h("a", { class: "groups-list-item rx-gx-pend", "data-rx-row": "1", href: `/communities/${p.id}/`, style: { order: String(n++) } },
-      h("span", { class: "groups-list-item-thumbnail" }),
-      h("div", { class: "group-list-item-info" }, p.name))));
-  };
-
-  // ── folders ──
-  function folderRow(listEl: HTMLElement, r: Extract<Row, { kind: "folder" }>): HTMLElement {
-    let el = folderEls.get(r.folder.id);
-    if (!el) {
-      el = h("div", { class: "groups-list-item rx-gx-folder", "data-rx-row": "1", "data-rx-folder": r.folder.id, draggable: "true", title: "Click to open or close. Double-click the name to rename." },
-        h("span", { class: "rx-gx-chev" }), h("span", { class: "rx-gx-fname" }), h("span", { class: "content-muted text-caption-medium rx-gx-count" }),
-        h("button", { type: "button", class: "rx-gx-x2", title: "Delete folder (communities stay in your list)" }, "×"));
-      folderEls.set(r.folder.id, el);
-    }
-    if (el.parentElement !== listEl) listEl.append(el);
-    const name = el.querySelector<HTMLElement>(".rx-gx-fname")!;
-    if (!name.querySelector("input")) name.textContent = r.folder.name;
-    el.querySelector<HTMLElement>(".rx-gx-count")!.textContent = String(r.count);
-    el.toggleAttribute("data-open", r.folder.open);
-    return el;
-  }
-  function addRow(listEl: HTMLElement): HTMLElement {
-    let el = sidebar!.querySelector<HTMLElement>(".rx-gx-add");
-    if (!el) el = h("div", { class: "groups-list-item rx-gx-add content-muted", "data-rx-row": "1", "data-rx-add": "1" }, h("span", { class: "rx-gx-fname" }, "+ New folder"));
-    if (el.parentElement !== listEl) listEl.append(el);
-    const label = el.querySelector<HTMLElement>(".rx-gx-fname")!;
-    if (!label.querySelector("input")) label.textContent = "+ New folder";
-    el.style.order = String(LAST - 1);
-    return el;
-  }
-  function drawFolders(listEl: HTMLElement, items: HTMLElement[]) {
-    const byId = new Map<number, HTMLElement>();
-    for (const el of items) { const id = itemId(el); if (id !== null && !byId.has(id)) byId.set(id, el); }
-    listEl.dataset.rxFlex = "1";
-    rows = layoutOf(org, [...byId.keys()]);
-    const closed = new Set(org.folders.filter((f) => !f.open).map((f) => f.id));
-    const live = new Set<string>();
-    rows.forEach((r, i) => {
-      if (r.kind === "folder") { live.add(r.folder.id); folderRow(listEl, r).style.order = String(i); return; }
-      const el = byId.get(r.id)!;
-      el.style.order = String(i);
-      if (r.folder) el.dataset.rxFold = r.folder; else delete el.dataset.rxFold;
-      el.style.display = r.folder && closed.has(r.folder) ? "none" : "";
-      el.setAttribute("draggable", "true");
-    });
-    for (const [id, el] of folderEls) if (!live.has(id)) { el.remove(); folderEls.delete(id); }
-    addRow(listEl);
-  }
-
-  // one observer on the sidebar only; it is paused while Roxtra edits the list, so it never reacts to its own changes
-  let timer = 0;
-  const obs = new MutationObserver(() => { clearTimeout(timer); timer = window.setTimeout(apply, 60); });
-  function apply() {
-    obs.disconnect();
-    try {
-      const items = [...sidebar!.querySelectorAll<HTMLElement>(ITEM)].filter((el) => !el.dataset.rxRow);
-      const listEl = items[0]?.parentElement ?? sidebar!.querySelector<HTMLElement>(".groups-list-items-container");
-      if (!listEl) return;
-      if (wantFolders) drawFolders(listEl, items);
-      if (wantPending) drawPending(listEl);
-    } finally { obs.observe(sidebar!, { childList: true, subtree: true }); }
-  }
-
-  if (wantFolders) wireFolders();
-  apply();
-
-  function editName(host: HTMLElement, initial: string, done: (name: string | null) => void) {
-    const box = host.querySelector<HTMLElement>(".rx-gx-fname")!;
-    const input = h("input", { type: "text", class: "rx-gx-edit", maxlength: String(MAX_NAME), value: initial, placeholder: "Folder name" });
-    let over = false;
-    const end = (ok: boolean) => { if (over) return; over = true; const v = input.value; box.textContent = ""; done(ok ? v : null); };
-    input.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") end(true); else if (e.key === "Escape") end(false); });
-    input.addEventListener("blur", () => end(true));
-    input.addEventListener("click", (e) => e.stopPropagation());
-    box.textContent = "";
-    box.append(input);
-    input.focus(); input.select();
-  }
-
-  function wireFolders() {
-    let drag: { kind: "item"; id: number } | { kind: "folder"; id: string } | null = null;
-    let marked: HTMLElement | null = null;
-    const mark = (el: HTMLElement | null, mode = "") => { if (marked && marked !== el) delete marked.dataset.rxDrop; marked = el; if (el) { if (mode) el.dataset.rxDrop = mode; else delete el.dataset.rxDrop; } };
-    const rowOf = (t: EventTarget | null) => (t instanceof Element ? t.closest<HTMLElement>(`${ITEM}`) : null);
-    type Info = { k: "folder"; folder: string } | { k: "add" } | { k: "item"; id: number | null };
-    const info = (el: HTMLElement): Info => el.dataset.rxFolder ? { k: "folder", folder: el.dataset.rxFolder } : el.dataset.rxAdd ? { k: "add" } : { k: "item", id: itemId(el) };
-
-    /** What dropping on `el` (at pointer height `y`) would do: the new Org and how to mark the row. null = not a drop target. */
-    function planDrop(el: HTMLElement, y: number): { next: Org; mode: string } | null {
-      if (!drag || !sidebar!.contains(el)) return null;
-      const cur = rows.flatMap((x) => (x.kind === "item" ? [x.id] : []));   // what is drawn now, so unplaced rows are in the order
-      const r = el.getBoundingClientRect();
-      const upper = y < r.top + r.height / 2;
-      const i = info(el);
-      if (i.k === "add") return drag.kind === "item" ? { next: placeItem(org, drag.id, { folder: null }, cur), mode: "into" } : { next: placeFolder(org, drag.id, null, cur), mode: "into" };
-      if (i.k === "folder") {
-        if (drag.kind === "item") return { next: placeItem(org, drag.id, { folder: i.folder }, cur), mode: "into" };
-        return { next: placeFolder(org, drag.id, i.folder, cur), mode: "before" };
-      }
-      const at = rows.findIndex((x) => x.kind === "item" && x.id === i.id);
-      if (at < 0 || i.id === null) return null;
-      const me = rows[at] as Extract<Row, { kind: "item" }>;
-      if (drag.kind === "folder") return { next: placeFolder(org, drag.id, me.folder ?? me.id, cur), mode: "before" };
-      if (upper) return { next: placeItem(org, drag.id, { folder: me.folder, before: me.id }, cur), mode: "before" };
-      const nx = rows[at + 1];
-      const before = !nx ? null : nx.kind === "folder" ? (me.folder ? null : nx.folder.id) : nx.folder === me.folder ? nx.id : null;
-      return { next: placeItem(org, drag.id, { folder: me.folder, before }, cur), mode: "after" };
-    }
-
-    sidebar!.addEventListener("dragstart", (e) => {
-      const el = rowOf(e.target);
-      if (!el || el.dataset.rxAdd || !el.hasAttribute("draggable")) return;
-      const i = info(el);
-      drag = i.k === "folder" ? { kind: "folder", id: i.folder } : i.k === "item" && i.id !== null ? { kind: "item", id: i.id } : null;
-      if (!drag) return;
-      e.dataTransfer?.setData("text/plain", "roxtra-community-list");
-      if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
-    });
-    sidebar!.addEventListener("dragover", (e) => {
-      const el = rowOf(e.target);
-      const p = el ? planDrop(el, e.clientY) : null;
-      if (!p) { mark(null); return; }
-      e.preventDefault();
-      mark(el, p.mode);
-    });
-    sidebar!.addEventListener("dragleave", (e) => { if (!sidebar!.contains(e.relatedTarget as Node | null)) mark(null); });
-    sidebar!.addEventListener("dragend", () => { drag = null; mark(null); });
-    sidebar!.addEventListener("drop", (e) => {
-      const el = rowOf(e.target);
-      const p = el ? planDrop(el, e.clientY) : null;
-      mark(null);
-      if (!p) { drag = null; return; }
-      e.preventDefault();
-      drag = null;
-      org = p.next;
-      save();
-    });
-
-    sidebar!.addEventListener("click", (e) => {
-      const t = e.target as Element;
-      const el = rowOf(t);
-      if (!el) return;
-      if (el.dataset.rxAdd) {
-        if (el.querySelector("input")) return;
-        editName(el, "", (name) => { if (name) { org = addFolder(org, name, newFolderId(org)); save(); } else { el.querySelector<HTMLElement>(".rx-gx-fname")!.textContent = "+ New folder"; } });
-        return;
-      }
-      const fid = el.dataset.rxFolder;
-      if (!fid) return;
-      if (t.closest(".rx-gx-x2")) { org = removeFolder(org, fid); save(); return; }
-      if (t.closest("input")) return;
-      org = toggleFolder(org, fid); save();
-    });
-    sidebar!.addEventListener("dblclick", (e) => {
-      const t = e.target as Element;
-      const el = rowOf(t);
-      const fid = el?.dataset.rxFolder;
-      if (!el || !fid || !t.closest(".rx-gx-fname") || t.closest("input")) return;
-      const cur = org.folders.find((f) => f.id === fid)?.name ?? "";
-      editName(el, cur, (name) => { if (name) org = renameFolder(org, fid, name); save(); });
-    });
-  }
+// ── Configure page (/communities/configure?id=N): the tools panel is the lazy module content/groupconfig-ui.js ──
+const isConfigurePath = (p: string) => /^(?:\/[a-z]{2}(?:-[a-z]{2})?)?\/(?:groups|communities)\/configure\/?$/i.test(p);
+let configUi: Promise<typeof import("./groupConfig")> | null = null;
+function configure(s: Settings) {
+  if (s["groups.configTools"] === false) return;
+  configUi ??= import(/* @vite-ignore */ chrome.runtime.getURL("content/groupconfig-ui.js")) as Promise<typeof import("./groupConfig")>;
+  configUi.then((m) => m.mountConfig(s)).catch(() => { configUi = null; });
 }
 
 async function main() {
@@ -672,10 +465,11 @@ async function main() {
     const next = groupIdFromPath(location.pathname) || 0;
     if (next === gid) return;
     gid = next;
-    document.querySelectorAll(".rx-gx-created,.rx-gx-funds,.rx-gx-visits,.rx-gx-hidden,.rx-gx-check,#rx-gx-leave").forEach(el => el.remove());
+    document.querySelectorAll(".rx-gx-created,.rx-gx-funds,.rx-gx-visits,.rx-gx-hidden,.rx-gx-check,#rx-gx-leave").forEach(el => { release(el); el.remove(); });
     if (gid) groupPage(gid, s);
     else if (isGroupListPath(location.pathname) && s["groups.bulkLeave"]) listPage();
-    if (gid || isGroupListPath(location.pathname)) void listExtras(s);
+    if (gid || isGroupListPath(location.pathname)) listExtras(s);
+    else if (isConfigurePath(location.pathname)) configure(s);
   };
   route();
   if (window.navigation) {

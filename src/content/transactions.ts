@@ -1,9 +1,10 @@
 // Spending panel on /transactions. Read-only: only GETs, nothing is bought, sold or changed.
 // Lazy: nothing is requested until the user opens the panel (100 rows). More rows only on "Load more"
 // (hard cap MAX_PAGES), totals and private servers only when their section is opened.
-// Self-contained floating panel: it does not depend on Roblox's own (unknown, changing) page DOM.
+// The button and the panel sit under the page title (shared/dock.ts inPage); without a title they float clear of Roblox's chat.
 import { loadSettings } from "../shared/settingsCore";
-import { h, injectStyle, closeAnimated } from "../shared/dom";
+import { h, injectStyle, closeAnimated, waitFor } from "../shared/dom";
+import { inPage } from "../shared/inpage";
 import { icon } from "../shared/icons";
 import { pendingSection } from "./unpendingUi";
 import { requireViewerId } from "../shared/session";
@@ -21,7 +22,7 @@ const LIST_ROWS = 100;     // rows drawn in the list
 const CHART_MAX = 60;      // bars drawn
 
 const CSS = `
-#rx-spend{position:fixed;right:16px;bottom:16px;z-index:9999;font:13px var(--rx-font);color:var(--rx-text)}
+#rx-spend{font:13px var(--rx-font);color:var(--rx-text)}
 #rx-spend .rx-pill{cursor:pointer;font-weight:700;padding:9px 16px;border-radius:99px;border:0;background:var(--rx-primary);color:var(--rx-on-primary);box-shadow:var(--rx-shadow-2)}
 #rx-spend .rx-panel{box-sizing:border-box;width:min(760px,calc(100vw - 32px));max-height:86vh;overflow:auto;border-radius:var(--rx-r3);background:var(--rx-surface-1);box-shadow:var(--rx-shadow-2);padding:12px;border:1px solid var(--rx-line);transform-origin:100% 100%;animation:rx-pop-in var(--rx-dur-2) var(--rx-ease) both}
 #rx-spend h3{margin:0 0 8px;font-size:16px;display:flex;align-items:center;gap:8px;color:var(--rx-text-strong)}
@@ -245,10 +246,12 @@ function open(root: HTMLElement, pill: HTMLElement) {
 }
 
 loadSettings().then(async (s) => {
+  // Revenue analytics: a section under Roblox's Summary table (content/revenue-ui.js, imported once that table exists; it checks its own option and requests nothing until Show)
+  void waitFor("table.summary").then((t) => t && (import(/* @vite-ignore */ chrome.runtime.getURL("content/revenue-ui.js")) as Promise<typeof import("./revenueUi")>).then((m) => m.mountTx()));
   if (!s["transactions.panel"]) return;
   injectStyle("roxtra-spend", CSS);
   const root = h("div", { id: "rx-spend" });
   const pill: HTMLButtonElement = h("button", { class: "rx-pill", onclick: () => { pill.remove(); open(root, pill); } }, "Spending");
   root.append(pill);
-  document.body.append(root);
+  void inPage(root, { at: "#content h1", side: "right" }); // under the page title; floats clear of the chat only without one (shared/dock.ts)
 });

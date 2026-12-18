@@ -33,6 +33,7 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 - ✅ Cancel a friend request you sent: a button next to Pending, asks first (off by default; both buttons tested with stand-in pages only)
 - ✅ Friends since and mutual friends; friends who played a game
 - ✅ Friend activity notifications and quiet hours (both off by default)
+- ✅ New message notifications (off by default): a pop-up when a new message reaches your inbox; one unread-count check every 5 minutes, the inbox only when the count rises; never marks anything read (tested with a mocked Roblox; needs a signed-in check)
 - ✅ Organise friends: pins, Best friends, your own categories, titles and filters
 
 ## Profiles
@@ -42,10 +43,12 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 - ✅ Rolimon's value and RAP below profile counts link to the player's graph. One cached request per profile.
 - ✅ Friends row on profiles that have none, between Currently Wearing and Communities
 - ✅ Outfits on profiles. About shows age band, most-played-together game and a join date when Roblox omits it.
+- ✅ View outfits on profiles: a button in the Currently Wearing header and an item in the profile's "..." menu open the player's public outfits in a dialog. Nothing loads until you click (stand-in test; needs a check on a real profile's "..." menu)
 - Missing from ROXTRA — profile social links (Discord, YouTube, Twitch and more). Native coverage is unverified.
 - ✅ Private notes on any user; hover preview on players
 - ✅ Queue to join from a profile (off by default). ROXTRA waits up to an hour for a matching friend server with a confirmed opening. Full servers stay queued. Unknown capacity increases the delay and five consecutive failed checks stop the queue. A spot is not reserved.
 - ✅ Inventory section on profiles (accessories, clothing, heads and body, emotes, gear, places, creations; 25 per page; private inventories say so)
+- ✅ Game completion on profiles: for every game the player has a badge in, owned vs total badges (obtainable only, or all), search, sort by completion, badge count, name or recently earned; open a game for its earned and missing badges. Starts only on Load, can be stopped, kept on this computer for 7 days (tested with stand-in data; needs a check on a real profile)
 
 ## Games
 - ✅ Server browser: friends marked, server health chips, a Join link on every server that has room, recent servers with the start of their ID
@@ -77,6 +80,8 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 - ✅ Hover buttons on game tiles (Home rows, Charts, Discover): Add to playlist, Hide from recommendations (folds the tile away, Undo), Random server, Play, game info, View Servers, and avatars of friends playing it with a player card; each button and the friends stack can be turned off. Replaces Quick play's button on those tiles. A stand-in test checks the signed-in Home tiles; logged-out Charts tiles were checked live
 
 ## Avatar
+- ✅ Avatar Studio inside Roblox's avatar editor: a ROXTRA tab in the editor's own tab row opens the studio in the page, under the tabs (no floating button or window, nothing over the chat). It loads only when you point at that tab; the page itself gets a 5 KB script, no requests and no page-wide observer (tested on a stand-in editor page; needs a logged-in check of Roblox's real tab row)
+- ✅ Profile thumbnail camera and pose (Thumbnail tab): field of view, rotation and headshot distance with a live 3D preview next to your current thumbnail, plus the emote pose; Apply and Reset to default only with its setting on (off by default) and after a confirm (tested with stand-in answers; needs a logged-in check)
 - ✅ Accessory plans, layered clothing order, body scales and colours, emote slots and shareable look codes. Multi-equip, advanced body controls and emotes start off.
 - ✅ Live 3D preview. Saving and overwriting outfits are off by default.
 - ✅ Outfit roller tab in the avatar tools: roll an outfit slot by slot, and lock the slots you like
@@ -90,10 +95,12 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 - ✅ Item alerts for price drops and sales (off by default). The Activity page keeps a log.
 - ✅ Remove favourites from the grid after confirmation (off by default)
 - ✅ Bundles an item comes in; owned since and last equipped
+- ✅ Items in this bundle: every item of a bundle with its asset ID, Copy on each and Copy all IDs (checked live on a bundle page, logged out)
 - ✅ ROXTRA inventory and favourites panel with archive
 - ✅ "Owned" tick on marketplace cards of items you own (tested with stand-in answers; needs a logged-in check)
 - ✅ "Hide owned" switch on the catalog: hides the cards that carry the Owned tick; your choice is remembered
 - ✅ "12 left" on limited cards: copies still in stock, or Sold out; works logged out
+- ✅ Buy from the Marketplace card (on by default): hovering a card shows Buy (Get for free items) next to Roblox's own button, relabelled "Add to cart", so Roblox's cart and bulk checkout keep working. Buy re-reads the price, checks you don't own it, then always asks first: picture, name, seller, exact price, Plus estimate, your balance and the balance after. Only that confirm sends one purchase, the request Roblox's own item page sends. Limiteds open their item page. Clear messages for not enough Robux, price changed, sold out, off sale, already owned. Tested with stand-in pages and mocked purchases only; the first real purchase needs a check by you
 - ✅ Friends who own this: a link in the Details row; asks about up to 100 friends only when you click
 - ✅ Price on items you own, which Roblox hides
 - ✅ RAP after you buy: an estimate of RAP if you bought at the lowest resale price
@@ -108,11 +115,15 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 - ✅ Search and filter trades; completed dates; recent items
 - ✅ Trade rules start in simulation mode when enabled. Live mode allows confirmed batches of inbound declines or outbound cancellations. Both switches start off. Automatic declines are unavailable.
 - ✅ Block button on inbound trades and trade notifications (both off by default)
+- ✅ Values on Roblox's own trade page: Value, RAP, demand, trend and Projected/Rare/Hyped under each item, Value and RAP totals per side (Robux after Roblox's 30% fee), the result in Robux and % (green gain, red loss), and a W/L chip on list rows. Uses the same cached Rolimons list. Built from the owner's screenshots of the new layout with no dependence on Roblox's class names; tested on a stand-in page, needs a check on the real /trades
+- ✅ Completed trades history in Trade insights: best and worst trade and a net-profit-over-time line; Item page and Rolimons links on every item
 
 ## Money
 - ✅ Exact Robux balance on hover and estimated balance after a purchase. Currency conversion starts off.
+- ✅ Top-bar Robux balance with more digits when Roblox rounds it ("1.23M" instead of "1M+"; one, two or three decimals, the full number, or Roblox's default). Two decimals by default; tested with stand-in pages, needs a check on a real signed-in top bar
 - ✅ Roblox Plus prices and discount (auto or manual tier)
 - ✅ Spending panel on Transactions: chart, filters, CSV download, private-server subscriptions, and an estimate of your pending Robux
+- ✅ Revenue analytics under Roblox's Summary table on Transactions (loads on Show): revenue per day or week, this period vs the previous one, pending Robux, balance, DevEx value, revenue by category, best sellers, CSV. Tested with stand-in pages; needs a check on a real signed-in Transactions page
 
 ## Creator
 - ✅ Creator dashboard (gear menu → "Creator dashboard", Power Search, or `/my/account?roxtra=creator`): up to 200 experiences per owner (you and communities you own) with icon, playing now, visits, favourites, likes and like ratio, created and updated dates and a Creator Hub link; totals, sorting, filter and CSV download. Built and tested with stand-in data; needs a check on a real creator account
@@ -126,10 +137,15 @@ The read-only dashboard loads data on demand. Cache times range from 1 to 10 min
 - ✅ Community creation date, visits and funds where permitted. Roblox supplies the role. Bulk leave starts off.
 - ✅ Member check that flags suspicious members
 - ✅ Folders and drag order for the Communities list; kept on this computer only (off by default)
-- ✅ Pending join requests list at the end of the Communities list
+- ✅ Better Communities list: search as you type, sort by name, members or your role, owned first, pins, compact mode, your role / Owner badge and member count on each row, funds of communities you own, and quick links (Configure, Revenue, Members, Audit log) on owned rows. Stand-in tested; Roblox's real row markup still needs a signed-in check
+- ✅ Pending join requests list at the end of the Communities list (off by default since 2026-12-17; a saved "on" from before is reset once)
+- ✅ Community tools on the Configure page (closed until opened): Members (role filter, search, last online where Roblox shares it, CSV), Roles (member counts, role ids, permissions side by side and compared, CSV), Audit log (action and date filters, search, CSV), Revenue analytics (as on Transactions, plus funds available and the community revenue summary). Tabs follow Roblox's sections and show only what your role may see. Stand-in tested; the Configure page markup needs a signed-in check
+- ✅ Bulk role change and bulk exile in the Configure Members tab: off by default, then an on-page tick, then a confirm with the exact count; one member about every 1.1 s, Stop button; never you, the owner or anyone at or above your rank. Stand-in tested only, never run against the real site
 
 ## Search and shortcuts
 - ✅ Power Search (Ctrl+K): users, games, items, communities, Creator Docs, DevForum and your own games
+- ✅ Suggestions in Roblox's top-bar search box: friends first (with pictures), the exact username (banned accounts too, with a Banned tag), people, experiences, communities and items; arrow keys and Enter; Roblox's own "in Games / Marketplace" rows stay below. Loads on the first click into the box (checked live logged out; the friends part needs a signed-in check)
+- ✅ Banned users in People search: an exact username or user id of a banned account shows as the first result with its real name, rebuilt picture and a Banned tag (checked live logged out; the rebuilt picture needs a signed-in session)
 - ✅ Right-click a supported link on Roblox (game, item, player, community, badge, pass): Copy ID or Copy clean link; on a game, Copy universe ID
 
 ## Accounts
@@ -137,6 +153,11 @@ The read-only dashboard loads data on demand. Cache times range from 1 to 10 min
 - ✅ Optional paste-a-cookie switcher
 - ✅ When enabled, ROXTRA opens from the sidebar arrow beside your profile or "Switch Accounts" in the gear menu
 - ✅ Saved logins need a passphrase and are encrypted with it; ROXTRA refuses to save one without it
+
+## Chat
+- ✅ "Mark all as read" in Roblox's chat header (on by default): one click marks every unread conversation read through Roblox's own chat service, 20 at a time. Nothing floats over the chat
+- ✅ Hide chat unread badges (off by default)
+- Both tested with stand-in chat markup and mocked requests only; needs a check on a signed-in page
 
 ## Privacy and streaming
 - ✅ Streamer mode hides your balance, names, chat, email, phone and birthday (off by default)

@@ -109,6 +109,36 @@ try {
   await page.selectOption("#rx-spend select >> nth=0", "Sale");
   await page.waitForFunction(() => /No transactions match|of 0 loaded/.test(document.querySelector("#rx-spend")?.textContent ?? ""), null, { timeout: 8000 });
   check("type switch refetches", /transactionType=Sale/.test(reqs[reqs.length - 1]), reqs[reqs.length - 1]);
+  // ── Revenue analytics: a section under Roblox's Summary table (selector from RoValra), nothing loads before Show ──
+  const pa = await ctx.newPage(); const aReqs = [];
+  pa.on("pageerror", e => errs.push(e.message));
+  pa.on("request", r => { if (/roblox\.com/.test(r.url()) && !/www\.roblox\.com\/transactions/.test(r.url())) aReqs.push(r.method() + " " + r.url()); if (/roblox\.com/.test(r.url()) && r.method() !== "GET") nonGet.push(r.method() + " " + r.url()); });
+  const summaryHtml = "<!doctype html><title>t</title><body style='font:16px sans-serif'><div id='content'><h1>Transactions (stub)</h1><div id='transactions-web-app'><div class='summary'><table class='summary'><tr><td>Sales of goods</td><td>5</td></tr></table><p id='after'>Roblox content below</p></div></div></div></body>";
+  await pa.route("https://www.roblox.com/transactions**", r => r.fulfill({ status: 200, contentType: "text/html", body: summaryHtml }));
+  await pa.route("https://users.roblox.com/v1/users/authenticated", r => json(r, me));
+  const sNow = Date.now();
+  const sales = [0, 1, 1, 3, 10, 40].map((d, i) => ({ id: 70 + i, idHash: "x" + i, transactionType: "Sale", created: new Date(sNow - d * 86400000 - 60000).toISOString(), isPending: i === 0,
+    agent: { id: 1, type: "User", name: "B" }, details: { id: i % 2 ? 11 : 12, name: i % 2 ? "Shirt" : "Pants", type: "Asset" }, currency: { amount: 10 * (i + 1), type: "Robux" } }));
+  await pa.route("https://apis.roblox.com/transaction-records/v1/users/10/transactions**", r => json(r, new URL(r.request().url()).searchParams.get("transactionType") === "Sale" ? { data: sales, nextPageCursor: null } : { data: [], nextPageCursor: null }));
+  await pa.route("https://apis.roblox.com/transaction-records/v1/users/10/transaction-totals**", r => json(r, { salesTotal: 210, purchasesTotal: -40, premiumPayoutsTotal: 15 }));
+  await pa.route("https://economy.roblox.com/v1/users/10/currency", r => json(r, { robux: 777 }));
+  await pa.route("https://economy.roblox.com/v1/developer-exchange/info", r => json(r, { usdPerRobux: 0.0038 }));
+  await pa.goto("https://www.roblox.com/transactions", { waitUntil: "domcontentloaded" });
+  await pa.waitForSelector("#rx-revenue", { timeout: 10000 });
+  await pa.waitForTimeout(500);
+  check("analytics section sits right after Roblox's Summary table", await pa.$eval("table.summary", t => t.nextElementSibling?.id === "rx-revenue"));
+  check("analytics: nothing requested before Show", aReqs.length === 0, aReqs.join(" "));
+  await pa.click("#rx-revenue .rx-sec-head button:has-text('Show')");
+  await pa.waitForSelector("#rx-revenue .rx-an-chart svg", { timeout: 10000 });
+  await pa.waitForFunction(() => /everything Roblox has/.test(document.querySelector("#rx-revenue .rx-an-note")?.textContent ?? ""), null, { timeout: 10000 });
+  check("analytics asks for Sale records, newest first", aReqs.some(u => /transactions\?transactionType=Sale&limit=100&sortOrder=Desc/.test(u)), aReqs.join(" "));
+  const at = await pa.$$eval("#rx-revenue .rx-an-tile", e => e.map(x => x.textContent));
+  check("analytics tiles: 30-day revenue 150, previous 60, balance 777", /R\$ 150/.test(at[0]) && /\+150%/.test(at[0]) && /R\$ 60/.test(at[1]) && at.some(t => /R\$ 777/.test(t) && /balance/i.test(t)), at.join(" | "));
+  const cats = await pa.textContent("#rx-revenue .rx-an-cols section:nth-child(1)");
+  check("analytics categories: income only (no purchases)", /Sales of goods/.test(cats) && /Engagement payouts/.test(cats) && !/Purchases/.test(cats), cats.slice(0, 120));
+  await pa.screenshot({ path: path.join(OUT, "transactions-analytics.png"), fullPage: true });
+  await pa.click("#rx-revenue .rx-sec-head button:has-text('Hide')");
+  check("Hide collapses the section", await pa.$eval("#rx-revenue .rx-an", e => !e.offsetParent));
   check("only GET requests to roblox.com", nonGet.length === 0, nonGet.join("|"));
   check("no page errors", errs.length === 0, errs.join("|"));
 } catch (e) { console.log("FAIL exception:", e.message); results.push(false); }

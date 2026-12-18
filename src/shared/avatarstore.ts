@@ -22,15 +22,17 @@ async function account(): Promise<number | null> {
 }
 const none = () => normalizeRotator(undefined);
 
-export async function readRotator(): Promise<RotatorState> {
-  const uid = await account();
+/** `forUser`: read/write THAT account's state instead of the signed-in one's. The runner pins the account it was armed for: after an
+ *  account switch under an open tab the signed-in key is the other account's (empty), so the owner's state must be read to stop it. */
+export async function readRotator(forUser?: number): Promise<RotatorState> {
+  const uid = forUser ?? await account();
   const key = uid === null ? null : scopedKey(ROTATOR_KEY, uid);
   if (!key) return none();
   return normalizeRotator((await chrome.storage.local.get(key))[key]);
 }
-export function updateRotator(patch: Partial<RotatorState> | ((s: RotatorState) => Partial<RotatorState>)): Promise<RotatorState> {
+export function updateRotator(patch: Partial<RotatorState> | ((s: RotatorState) => Partial<RotatorState>), forUser?: number): Promise<RotatorState> {
   const run = async () => {
-    const uid = await account();
+    const uid = forUser ?? await account();
     const key = uid === null ? null : scopedKey(ROTATOR_KEY, uid);
     if (!key) return none(); // logged out: never write a per-account value
     const cur = normalizeRotator((await chrome.storage.local.get(key))[key]);

@@ -405,6 +405,15 @@ async function fill(row: HTMLElement, cells: HTMLElement, strip: HTMLElement, id
         b.map((x) => h("a", { href: `/bundles/${x.id}/${slug(x.name)}`, title: `${x.count} items${x.price !== null ? ` · ${R(x.price)}` : ""}` }, `${x.name}${x.price !== null ? ` · ${R(x.price)}` : ""}`))));
     })());
   }
+  // RoGold-derived "Items in this bundle" (shared/bundleids.ts), a lazy module: only bundle pages ever load it
+  if (s["items.bundleIds"] && type === "Bundle") {
+    tasks.push((import(/* @vite-ignore */ chrome.runtime.getURL("content/bundleids-ui.js")) as Promise<typeof import("../shared/bundleids")>).then((m) => {
+      const ids = m.bundleIdsRow(d.bundledItems);
+      if (!ids) return;
+      injectStyle("rx-bundleids", m.BUNDLE_IDS_CSS);
+      strip.append(ids);
+    }).catch(() => {}));
+  }
   // Wear / Take off: only on assets you own, in its own row
   if (s["items.wear"] && uid && d.owned && type === "Asset" && d.assetType) {
     tasks.push((async () => {

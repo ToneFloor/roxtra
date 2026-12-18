@@ -46,3 +46,17 @@ Floating pill "Spending" -> panel. Fetches page 1 (limit 100) when opened; "Load
 - `economy.roblox.com/v2/users/{id}/transactions` also still returns 200.
 - Sign: Purchase rows come back with amount 0 (free) or negative. The code's type-based sign (-abs for outgoing types) is consistent.
 - NOT checked: private-server subscription endpoint, the real /transactions page with the panel mounted.
+
+## Revenue analytics (2026-12-17; shared/revenue.ts, shared/revenueView.ts)
+GET only. Records: `transaction-records/v1/{users|groups}/{id}/transactions?transactionType=T&limit=100&sortOrder=Desc[&cursor]` (users: [RUN] 2026-12-15; groups: [SRC] only, UNVERIFIED live), newest first, until the range x2 is covered or 20 pages. Categories: users `transaction-totals?timeFrame=..&transactionType=summary` (income keys only), groups `economy.roblox.com/v1/groups/{id}/revenue/summary/{day|week|month|year}` [SRC] (keys e.g. itemSaleRobux, pendingRobux; parsed tolerantly). Available: `economy.roblox.com/v1/groups/{id}/currency` [already used by the funds pill] / `economy.roblox.com/v1/users/{id}/currency` (UNVERIFIED from a content script). DevEx: `economy.roblox.com/v1/developer-exchange/info` (existing robuxconv).
+Mount points: /transactions `#transactions-web-app .summary table.summary` (RoValra's selector, not checked by Roxtra logged in); the Configure page section goes under `#content h1` (Configure page markup NOT captured: needs a logged-in check).
+
+## Community Configure tools (2026-12-17; shared/groupadmin.ts, content/groupConfig.ts)
+All [SRC] RoGold 2.1.2 schemas, none called live by an agent:
+- GET `groups/v1/groups/{id}/membership` -> `{isOwner, userRole:{role:{id,name,rank}}, permissions:{groupMembershipPermissions:{changeRank,removeMembers,...}, groupManagementPermissions:{viewAuditLogs,...}, groupEconomyPermissions:{spendGroupFunds,viewGroupPayouts,...}}}`.
+- GET `groups/v1/groups/{id}/roles` -> `{roles:[{id,name,rank,memberCount}]}`; GET `.../roles/{roleId}/users?limit=100&sortOrder=Desc` -> `{data:[{userId,username,displayName}]}`; GET `.../users?limit=100&sortOrder=Desc` -> `{data:[{user,role}]}` (no join date: Roblox does not expose it).
+- GET `.../roles/{roleId}/permissions` -> `{groupId, role, permissions:{<area>:{<key>:bool}}}` (403 for roles your role may not see).
+- GET `.../audit-log?limit=100&sortOrder=Desc[&actionType][&cursor]` -> `{data:[{actor:{user,role},actionType,description:{...},created}]}`.
+- POST `presence.roblox.com/v1/presence/users {userIds}` -> `userPresences[].lastOnline` (read-only POST; may be empty: Roblox has been dropping lastOnline).
+- WRITES (bulk, confirmed only): PATCH `groups/v1/groups/{id}/users/{userId}` body `{roleId}`; DELETE same path (exile).
+Hashes used to pick the tab: `#!/members`, `#!/roles`, `#!/revenue/...`, `#!/auditLog` (from RoGold's section ids and RoValra's members regex; the audit hash is UNVERIFIED).

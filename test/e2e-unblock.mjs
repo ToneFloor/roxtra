@@ -22,7 +22,7 @@ try {
   let viewer = 101;
   let verify = true, identityReads = 0;
   await page.route("https://users.roblox.com/v1/users/authenticated", r => { identityReads++; return json(r, { id: viewer }); });
-  await page.route("https://www.roblox.com/my/account**", r => r.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>s</title><body style='font:16px sans-serif'><h1>Settings (stub)</h1><p>native privacy tab content</p></body>" }));
+  await page.route("https://www.roblox.com/my/account**", r => r.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>s</title><body style='font:16px sans-serif'><h1>Settings (stub)</h1><div id='settings-container'><div class='settings-left-navigation'><ul class='menu-vertical' role='tablist'></ul><div class='tab-content rbx-tab-content'><p>native privacy tab content</p></div></div></div></body>" }));
   await page.route(/apis\.roblox\.com\/user-blocking-api\/v1\/users\/get-blocked-users/, r => {
     listCalls++;
     const c = new URL(r.request().url()).searchParams.get("cursor");
@@ -113,10 +113,17 @@ try {
   await page.waitForTimeout(300);
   check("visible again on privacy", await page.isVisible("#rx-unblock"));
   const choose = async () => {
+    // The extension opens its options page on install (background.ts onInstalled), and that tab takes the foreground. Headless
+    // Chromium then gives this background tab 1 animation frame per second, so Playwright's "stable" check held the Close click
+    // for about 2 s, and every queued unblock went out before the click was even dispatched (the product stops at once on Close).
+    await page.bringToFront();
+    await page.mouse.move(1, 1); await page.evaluate(() => dispatchEvent(new Event("scroll"))); await page.waitForTimeout(250);
     if (await page.isVisible("#rx-unblock .rx-pill")) await page.click("#rx-unblock .rx-pill");
     await page.check("#rx-unblock .rx-all");
     await page.click("#rx-unblock .rx-bulk");
   };
+  // the panel sits in the page now: a pointer left on a profile link keeps ROXTRA's hover card over the pill (it closes on scroll)
+  await page.mouse.move(1, 1); await page.evaluate(() => dispatchEvent(new Event("scroll"))); await page.waitForTimeout(250);
   if (await page.isVisible("#rx-unblock .rx-pill")) await page.click("#rx-unblock .rx-pill");
   await page.check('#rx-unblock .rx-r[data-id="903"] .rx-sel');
   await page.click("#rx-unblock .rx-bulk");

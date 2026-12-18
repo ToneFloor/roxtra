@@ -7,6 +7,7 @@
 import { loadSettings } from "../shared/settingsCore";
 import "./cardHover";
 import { h, injectStyle, waitFor, closeAnimated } from "../shared/dom";
+import { dockLater } from "../shared/inpage";
 import { icon, emptyArt } from "../shared/icons";
 import { ApiError, getCatalogDetails, rbx, thumb } from "../shared/api";
 import { freshViewerId, viewerId } from "../shared/session";
@@ -23,7 +24,7 @@ const ARCHIVE_KEY = "roxtra.inventory.archive";
 
 const CSS = `
 .rx-inv-open{margin:6px 0 10px;cursor:pointer;font:600 14px var(--rx-font);padding:7px 16px;border-radius:var(--rx-r2);border:0;background:var(--rx-primary);color:var(--rx-on-primary)}
-.rx-inv-open.rx-inv-float{position:fixed;right:16px;bottom:16px;z-index:9998;border-radius:99px;box-shadow:var(--rx-shadow-2)}
+.rx-inv-open.rx-docked{border-radius:99px;box-shadow:var(--rx-shadow-2)}
 #rx-inv::backdrop{background:transparent}
 #rx-inv{margin:0;padding:0;border:0;width:100%;height:100%;max-width:none;max-height:none;position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;background:var(--rx-scrim);animation:rx-fade-in var(--rx-dur-2) var(--rx-ease) both;font:13px var(--rx-font);color:var(--rx-text)}
 #rx-inv *{box-sizing:border-box}
@@ -290,6 +291,6 @@ async function main() {
   };
   const btn = h("button", { class: "rx-inv-open", type: "button", onclick: () => openPanel(env, btn) }, where.mode === "favorites" ? "Roxtra favorites" : "Roxtra inventory");
   if (h1) h1.insertAdjacentElement("afterend", btn);
-  else { btn.classList.add("rx-inv-float"); document.body.append(btn); }
+  else dockLater(btn, "right"); // no page title: float clear of Roblox's chat (shared/dock.ts)
 }
 main();

@@ -25,9 +25,29 @@ const reveal = async (page) => {
   catch (e) { console.log("   reveal failed on", page.url(), JSON.stringify(await page.evaluate(() => Object.fromEntries(["#rx-more", "#rx-item-stack", "#asset-resale-data-container", "#item-details-container", "#item-container"].map((s) => [s, document.querySelectorAll(s).length])))).catch(() => "page gone")); throw e; }
   await page.locator("#rx-more").scrollIntoViewIfNeeded();
 };
+// Live-site rate limit (seen 2026-12-17): Roblox answers its OWN page request (catalog/v1/catalog/items/<id>/details?urlLocale=...)
+// with 429 after many loads from one IP, and its client then navigates to /request-error. That is not a ROXTRA failure: say so,
+// wait 30 s and load the page once more (once per page), then wait again. Any other timeout still fails.
+const liveRetry = (pg) => {
+  const st = { url: "", limited: 0, retried: false };
+  pg.on("framenavigated", (f) => { if (f === pg.mainFrame() && !/\/request-error/.test(f.url())) { st.url = f.url(); st.limited = 0; } });
+  pg.on("response", (r) => { if (r.status() === 429) st.limited++; });
+  const wait = pg.waitForSelector.bind(pg);
+  pg.waitForSelector = async (sel, o) => {
+    try { return await wait(sel, o); }
+    catch (e) {
+      if (st.retried || !st.limited || !/\/request-error/.test(pg.url())) throw e;
+      st.retried = true;
+      console.log("   Roblox rate-limited its own page (429) and showed request-error; waiting 30 s, then loading", st.url, "again");
+      await pg.waitForTimeout(30_000); await pg.goto(st.url, { waitUntil: "domcontentloaded" });
+      return wait(sel, o);
+    }
+  };
+  return pg;
+};
 const errs = [];
 try {
-  const page = await ctx.newPage();
+  const page = liveRetry(await ctx.newPage());
   page.on("pageerror", e => { if (!/rbxcdn\.com/.test(e.stack || "")) errs.push(e.message); });
 
   // ── Phase A: live, logged out ───────────────────────────────────────────────
@@ -69,7 +89,7 @@ try {
   // signed in as 10 through a stand-in <meta name="user-data"> on a second page (the pages stay public; login-only calls just fail quietly).
   // Account 77 and an old "anon" entry sit in the same object: they must never be listed, changed or removed.
   await setRecent({ 77: [{ id: 9001, type: "Asset", name: "Secret77 Hat", price: 1, at: 5 }], anon: [{ id: 9002, type: "Asset", name: "Old Anon Hat", price: 1, at: 6 }] });
-  const pr = await ctx.newPage();
+  const pr = liveRetry(await ctx.newPage());
   pr.on("pageerror", e => { if (!/rbxcdn\.com/.test(e.stack || "")) errs.push(e.message); });
   await pr.addInitScript(() => document.addEventListener("DOMContentLoaded", () => { const m = document.createElement("meta"); m.setAttribute("name", "user-data"); m.dataset.userid = "10"; document.head.append(m);
     const st = document.createElement("style"); st.textContent = "#navigation-container{display:none!important}"; document.head.append(st); }));
@@ -97,6 +117,18 @@ try {
   await reveal(page);
   await cellsIn(page);
   check("bundle page: strip + fee box, no 'comes in' row", (await page.locator("#rx-more .rx-bund").count()) === 0 && (await page.locator("#rx-more input").count()) === 1);
+  // RoGold "Bundle Item IDs" (shared/bundleids.ts): every item with its asset id, Copy all IDs
+  const bidOk = await page.waitForSelector("#rx-more [data-rx=bundle-ids]", { timeout: 15000 }).then(() => true).catch(() => false);
+  const bidIds = bidOk ? await page.$$eval("#rx-more [data-rx=bundle-ids] li code", (l) => l.map((x) => x.textContent)) : [];
+  check("bundle page: Items in this bundle lists each item with its ID", bidOk && bidIds.length >= 5 && bidIds.every((x) => /^\d+$/.test(x)), JSON.stringify(bidIds));
+  if (bidOk) {
+    await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: "https://www.roblox.com" });
+    await page.click("#rx-more [data-rx=bundle-ids] summary .rx-bid-copy");
+    const clip = await page.evaluate(() => navigator.clipboard.readText()).catch(() => "");
+    check("bundle page: Copy all IDs copies the asset IDs, list stays shut", /^\d+(, \d+)+$/.test(clip) && !(await page.$eval("#rx-more [data-rx=bundle-ids]", (d) => d.open)), clip);
+    await page.click("#rx-more [data-rx=bundle-ids] summary");
+    await page.locator("#rx-more [data-rx=bundle-ids]").screenshot({ path: path.join(OUT, "itemextras-bundle-ids.png") });
+  }
 
   // catalog landing (selector .catalog-results is from RoValra, unverified logged in)
   await page.goto("https://www.roblox.com/catalog", { waitUntil: "domcontentloaded" });
@@ -179,7 +211,8 @@ try {
 
   // ── Phase C (WP2): sale timer, owned price, RAP tip, friends who own it, sold-in games, Wear / Take off ─────────
   await setSettings({ "items.wear": true });
-  const inTwoDays = new Date(Date.now() + 2 * 86400_000 + 3600_000).toISOString();
+  // +30 min of margin: the countdown floors (unit-tested: 3d 4h 59 s -> "3d 4h"), so a deadline of exactly 2d 1h read "2d 0h" a moment later
+  const inTwoDays = new Date(Date.now() + 2 * 86400_000 + 3600_000 + 30 * 60_000).toISOString();
   details = { ...details, offSaleDeadline: inTwoDays, itemRestrictions: ["Collectible"], lowestResalePrice: 100, saleLocation: { saleLocationType: "ExperiencesDevApiOnly", universeIds: [55] } };
   const posts = [];
   await page.route("https://economy.roblox.com/v1/assets/1028606/resale-data", (r) => r.request().method() === "OPTIONS" ? r.fulfill({ status: 204, headers: cors }) : json(r, { recentAveragePrice: 200, priceDataPoints: [], volumeDataPoints: [] }));

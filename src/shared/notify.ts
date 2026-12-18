@@ -426,6 +426,7 @@ export function clickUrl(id: string): string | null {
     case "g": return n(a) ? `https://www.roblox.com/games/${a}` : a === "0" && n(b) ? `https://www.roblox.com/users/${b}/profile` : null;
     case "u": return n(a) ? `https://www.roblox.com/users/${a}/profile` : null;
     case "t": return "https://www.roblox.com/trades";
+    case "pm": return "https://www.roblox.com/my/messages/#!/inbox"; // new message (shared/msgnotify.ts)
     case "i": return n(a) ? `https://www.roblox.com/catalog/${a}` : null;
     case "b": return n(a) ? `https://www.roblox.com/bundles/${a}` : null;
     default: return null;

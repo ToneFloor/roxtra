@@ -5,11 +5,13 @@ const { OPTIONS, DEFAULTS } = await load("src/shared/settings.ts");
 const I = await load("src/shared/settingsImport.ts");
 const byId = new Map(OPTIONS.map((o) => [o.id, o]));
 
-// Only the local switcher starts on. Its account actions are still guarded.
+// Only the local switcher and the two owner-requested options below start on. Their account actions are still guarded.
 const acts = OPTIONS.filter((o) => o.risk === "acts-on-account");
 assert.ok(acts.length >= 9);
 assert.equal(byId.get("accounts.enabled").risk, "acts-on-account");
-for (const o of acts) assert.equal(o.default, o.id === "accounts.enabled", o.id);
+// The owner asked for these ON (2026-12-17): Quick buy always shows its confirm (no switch for it), Mark all as read only acts on its own click.
+const ON_BY_OWNER = new Set(["accounts.enabled", "catalog.quickBuy", "chat.readAll"]);
+for (const o of acts) assert.equal(o.default, ON_BY_OWNER.has(o.id), o.id);
 for (const o of OPTIONS.filter((x) => x.risk === "background")) assert.equal(o.default, false, o.id + " runs in the background: default false");
 assert.equal(byId.get("friends.bulkUnfriend").default, false);
 
@@ -24,7 +26,7 @@ assert.deepEqual(I.sanitizeImport(OPTIONS, { "peek.delay": NaN, "layout.width": 
 // ── the dangerous file: every risky option true, plus CSS that hides the Cancel button ──
 const evil = { "adv.customCss": ".rx-cancel{display:none}", "peek.enabled": false };
 for (const o of OPTIONS) if (o.risk) evil[o.id] = true;
-const cur = { ...DEFAULTS, "accounts.enabled": false };
+const cur = { ...DEFAULTS, "accounts.enabled": false, "catalog.quickBuy": false, "chat.readAll": false }; // the user turned the default-ON risky options off: a file must not turn them back on
 const plan = I.planImport(OPTIONS, evil, cur);
 for (const o of OPTIONS.filter((x) => x.risk)) assert.equal(plan.apply[o.id], false, o.id + " must come out false");
 for (const id of ["trades.live", "friends.bulkUnfriend", "groups.bulkLeave", "inventory.unfavorite", "home.privacy", "avatar.wearOutfit", "avatar.multiEquip", "avatar.saveOutfit", "avatar.bodyAdvanced", "notify.friends", "notify.trades", "notify.items", "playtime.track"])
@@ -51,6 +53,8 @@ assert.equal(p3.imported, 1); assert.equal(p3.ignored, 2);
 const roundTrip = I.planImport(OPTIONS, JSON.parse(JSON.stringify(DEFAULTS)), DEFAULTS);
 assert.ok(!("accounts.enabled" in roundTrip.apply), "reimporting defaults must not rewrite the switcher");
 assert.deepEqual(roundTrip.blocked, [], "keeping the switcher on is not a blocked action");
+for (const id of ["catalog.quickBuy", "chat.readAll"]) assert.ok(!(id in roundTrip.apply), id + ": a file that keeps a default-ON option on leaves it alone");
+assert.deepEqual(I.planImport(OPTIONS, { "catalog.quickBuy": true }, { ...DEFAULTS, "catalog.quickBuy": false }).apply, { "catalog.quickBuy": false }, "but never turns Quick buy back on");
 const optIn = I.planImport(OPTIONS, { "accounts.enabled": true }, cur);
 assert.deepEqual(optIn.apply, { "accounts.enabled": false });
 assert.deepEqual(optIn.blocked.map((b) => b.id), ["accounts.enabled"]);

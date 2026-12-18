@@ -62,7 +62,7 @@ export function saveSettings(patch: Settings): Promise<void> {
 
 // Once per key (background worker start): saves made before the fix above froze every default. Drop stored values that equal a
 // default we later turned off, so the new default applies. Other user choices stay. Add a key here when a default goes from on to off.
-const OLD_RISKY_DEFAULTS: Settings = { "friends.bulkUnfriend": true };
+const OLD_RISKY_DEFAULTS: Settings = { "friends.bulkUnfriend": true, "groups.pendingRequests": true }; // pending requests: owner asked for it off (2026-12-17)
 // Switches that were merged into another option. A saved `true` on the old id must keep its look: it becomes the new option's value, then the old
 // id is deleted (so this is safe to run on every worker start). Add a line when an option is folded into another; cut ids need nothing here.
 export const MERGED_INTO: Record<string, [id: string, value: boolean | string | number] | null> = {

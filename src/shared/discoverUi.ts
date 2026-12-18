@@ -1,6 +1,7 @@
 // DOM pieces shared by the two discovery bundles (content/discover.ts on Charts/Discover, content/events.ts on game pages):
 // styles, local storage helpers, the "add to playlist" popover and the playlists window. Pure logic lives in ./discover.
 import { h, injectStyle, closeAnimated } from "./dom";
+import { dockLater } from "./inpage";
 import { icon } from "./icons";
 import { rbx } from "./api";
 import * as D from "./discover";
@@ -96,7 +97,7 @@ export function downloadText(filename: string, text: string, mime: string) {
 
 export function toast(text: string) {
   const el = h("div", { class: "rx-dc-toast", role: "status" }, text);
-  document.body.append(el);
+  dockLater(el, "center"); // centred, above Roblox's chat and other ROXTRA cards when they share the bottom line (dock.ts)
   setTimeout(() => closeAnimated(el, { remove: true }), 3500);
 }
 

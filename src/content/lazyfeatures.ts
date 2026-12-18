@@ -7,7 +7,7 @@
 // settings itself once loaded, so turning a feature off later still tears its listeners down.
 import type { Settings } from "../shared/settingsCore";
 
-const BALANCE = "#nav-robux-amount, #navbar-robux, #nav-robux-balance";
+const BALANCE = "#nav-robux-amount, #rx-navbal, #navbar-robux, #nav-robux-balance";
 const loaded = new Set<string>();
 function load(file: string): void {
   if (loaded.has(file)) return;
@@ -49,4 +49,6 @@ export function gateLazy(s: Settings): void {
     document.addEventListener("mouseover", onFirstHover, { passive: true });
   } else document.removeEventListener("mouseover", onFirstHover);
   if (s["avatar.tools"] && s["avatar.rotator"]) load("content/outfitrotator-ui.js");
+  const p = s["ui.robuxPrecision"];
+  if (p && p !== "default") load("content/navbal-ui.js"); // top-bar balance precision (content/navbal.ts)
 }

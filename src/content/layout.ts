@@ -117,7 +117,7 @@ const retroCss = (s: Settings) => Object.keys(RETRO).filter((k) => s[k] === true
 
 // ── Layout editor. Opened from the "Layout" item of Roblox's gear menu (content/gearmenu.ts sends LAYOUT_EVENT); the panel is content/layout-ui.js (layoutEditor.ts), imported on the first open ──
 const ROOT_CSS = `
-#rx-lay{position:fixed;left:12px;bottom:12px;z-index:9998;font:13px var(--rx-font);color:var(--rx-text)}`;
+#rx-lay{font:13px var(--rx-font);color:var(--rx-text)}`;
 
 /** What the lazy editor reads from this part (live getters: the editor outlives layout and settings changes). */
 export type EditorHost = {
@@ -147,7 +147,7 @@ function ensureRoot(): HTMLElement | null {
   if (!root) {
     injectStyle("roxtra-layout-editor", ROOT_CSS);
     root = h("div", { id: "rx-lay" });
-    document.body.append(root);
+    document.body.append(root); // the editor (layout-ui.js, lazy) docks it clear of Roblox's chat and the left menu (shared/dock.ts)
   }
   return root;
 }

@@ -213,6 +213,51 @@ so this is **not exploitable now**.
 - **Dynamic `import()`.** It is the extension's own fixed path only (`view3dLoader.ts:17`). No string from the page or
   from remote data reaches it.
 
+## Quick buy on Marketplace cards: the purchase path (added 2026-12-17)
+
+`src/shared/quickbuy.ts` (pure, `test/unit/quickbuy.test.mjs`), `src/content/quickBuyGate.ts` (catalog bundle),
+`src/content/quickBuy.ts` (lazy `content/quickbuy-ui.js`), `test/e2e-quickbuy.mjs` (mocked purchases only). Setting
+`catalog.quickBuy`: `risk: "acts-on-account"`, ON by default because the owner asked for it. The confirm dialog has no switch.
+This is the only ROXTRA code that spends Robux.
+- **Endpoints, checked against Roblox's own `ItemPurchase.js` bundle (2026-12-17).**
+  `POST apis.roblox.com/marketplace-sales/v1/item/{collectibleItemId}/purchase-item` with exactly Roblox's body:
+  collectibleItemId, collectibleProductId, expectedCurrency 1, expectedPrice, expectedPurchaserId (the signed-in id),
+  expectedPurchaserType "User", expectedSellerId, expectedSellerType, idempotencyKey. Items without a collectibleItemId use
+  `POST economy.roblox.com/v1/purchases/products/{productId}` with {expectedCurrency, expectedPrice, expectedSellerId}. Resale
+  (`purchase-resale`) is never called: Limiteds (legacy or collectible), and experience-only items, open the item page.
+- **Nothing is bought without the confirm.** The confirm is `shared/confirm.ts`: it resolves true only on an `isTrusted`
+  click or Enter on its button (a page script's `.click()` does nothing, checked in e2e), Escape and outside clicks cancel, and Cancel
+  has focus. It shows the item's name, seller, picture (only an `https://*.rbxcdn.com/` URL from the card), the exact price
+  that will be sent, the Plus estimate (informational: the request is always sent at the full price, so Roblox refuses with
+  PriceMismatch rather than charging a different amount), the current balance and the balance after. Not enough Robux shows
+  "Get Robux" in place of Buy.
+- **The price in the request is the price in the dialog.** Price, seller and ids come from a fresh read (ttl 0) made after the
+  click, and `expectedPrice` makes Roblox refuse instead of charging another price. Ids must be UUIDs and ids numeric before they
+  reach a URL (`purchaseRequest` throws otherwise).
+- **One purchase per confirm.** One flow per tab (`busy`): a second click on Buy or a double click on the confirm button does
+  nothing (checked in e2e). One idempotency key (`crypto.randomUUID()`) per confirmed click. `rbx()` resends only after the CSRF
+  403 handshake (Roblox has not processed that request) and never on 429 (`retry429: false`). A timeout, 5xx or unreadable answer
+  is reported as "may or may not have gone through, check your inventory": never resent.
+- **Right account.** `freshViewerId()` must equal the id the dialog was built for (an account switch in another tab while the
+  dialog was open stops the purchase), and `expectedViewer` makes `rbx()` check again before any resend.
+- **The page cannot trigger it.** Buy and confirm need trusted clicks; nothing listens to page events or messages; the card
+  link's navigation and Roblox's handlers never see the click (`preventDefault` + `stopPropagation`).
+- **Errors are text.** Roblox's own error text reaches the DOM only through `h()` text nodes, trimmed to 160 characters.
+- **Roblox's cart is untouched.** ROXTRA does not call any cart endpoint; Roblox's "Add" button keeps its own handler, only
+  its label is changed by CSS (`::after "Add to cart"`, English pages only).
+- **Residual risk.** Default ON means a user who never opened settings sees a Buy button; the confirm, the fresh price and
+  `expectedPrice` are the safeguards. Plus pricing on purchases is unverified (see above). The first real purchase must be made
+  by the owner on a live, signed-in page.
+
+## Chat "Mark all as read" (added 2026-12-17)
+
+`src/shared/chatread.ts` (pure, `test/unit/chatread.test.mjs`), `src/content/chatRead.ts` (lazy `content/chat-ui.js`).
+Endpoints checked against Roblox's ReactChat bundle (2026-12-15 build): `GET platform-chat-api/v1/get-conversation-metadata`,
+`GET .../get-user-conversations?include_user_data=true&pageSize=20`, `POST .../mark-conversations {conversation_ids}`.
+Only marks read (no message is sent, nothing deleted); runs only on a trusted click on the button in Roblox's chat header;
+at most 15 list pages, mark calls 20 ids each, one at a time with a 300 ms gap, 429s back off in `rbx()`; `expectedViewer`
+guards the writes. Conversation ids are only sent back to the same API (JSON body), never put in a URL or the DOM.
+
 ## Profile style (added 2026-12-16)
 
 `src/shared/profilestyle.ts` (pure, `test/unit/profilestyle.test.mjs`), `src/content/profilestyle.ts` (`test/e2e-profilestyle.mjs`).

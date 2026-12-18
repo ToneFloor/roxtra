@@ -88,6 +88,34 @@ try {
   check("worker: a real chrome notification was created", run.shown.length === 1 && run.shown[0].startsWith("rxn:g:1818:10:"), run.shown.join());
   await cfg({}); await sw.evaluate(() => chrome.storage.local.remove(["roxtra.friends.pins@1"])); await changed(["roxtra.friends.pins"]); await settle();
   check("everything off again: no alarms", (await alarmsNow()).length === 0);
+
+  // ── new messages (RoGold-derived, shared/msgnotify.ts) through the real worker with a mocked Roblox ──
+  await cfg({ "notify.messages": true }); await settle();
+  a = await alarmsNow();
+  check("message notifications on -> the same 5-minute rx-notify alarm", a.length === 1 && a[0].n === "rx-notify" && a[0].p === 5, JSON.stringify(a));
+  check("manifest: privatemessages host added", manifest.host_permissions.includes("https://privatemessages.roblox.com/*"));
+  const msg = await sw.evaluate(async () => {
+    const calls = [];
+    let unread = 0, box = [];
+    const J = (o, s = 200) => new Response(JSON.stringify(o), { status: s });
+    const f = async (url, init = {}) => {
+      const u = String(url); calls.push((init.method ?? "GET") + " " + u);
+      if (u.endsWith("/users/authenticated")) return J({ id: 1 });
+      if (u.endsWith("/v1/messages/unread/count")) return J({ count: unread });
+      if (u.includes("privatemessages.roblox.com/v1/messages?")) return J({ collection: box });
+      return J({}, 404);
+    };
+    await chrome.notifications.getAll((all) => Object.keys(all).forEach((k) => chrome.notifications.clear(k)));
+    const t0 = Date.now();
+    const r1 = await self.__rxNotify.runNotifyTick({ fetch: f, now: t0 });
+    unread = 1; box = [{ id: 77, subject: "Hello", body: "<p>Want to build?</p>", isRead: false, isSystemMessage: false, sender: { id: 5, name: "bob", displayName: "Bob" } }];
+    const r2 = await self.__rxNotify.runNotifyTick({ fetch: f, now: t0 + 5 * 60_000 + 1 });
+    const shown = await new Promise((r) => chrome.notifications.getAll(r));
+    return { r1, r2, calls, shown: Object.keys(shown).filter((k) => k.includes(":pm:")) };
+  });
+  check("worker: messages poll = unread count, inbox only on baseline and when the count rose, GET only", msg.r1 === "ok" && msg.r2 === "ok" && msg.calls.filter((c) => c.includes("privatemessages")).length === 4 && msg.calls.every((c) => c.startsWith("GET ")), JSON.stringify(msg.calls));
+  check("worker: one real chrome notification for the new message", msg.shown.length === 1 && msg.shown[0].startsWith("rxn:pm:77:"), msg.shown.join());
+  await cfg({}); await settle();
   await ctx.clearCookies({ name: ".ROBLOSECURITY" });
 
   // ── Activity page ──
@@ -225,10 +253,10 @@ try {
   // ── options page ──
   const op = await ctx.newPage(); await op.goto(`chrome-extension://${id}/options/options.html`); await op.waitForSelector("section .row");
   const rowsN = await op.locator("#g-Notifications .row").count();
-  check("options: Notifications group with 8 rows", rowsN === 8, String(rowsN));
+  check("options: Notifications group with 9 rows", rowsN === 9, String(rowsN));
   check("options: Activity link", (await op.locator("#activity-link").count()) === 1);
   const on = await op.evaluate(() => [...document.querySelectorAll("#g-Notifications .row")].map((r) => ({ t: r.querySelector(".lbl").textContent, c: r.querySelector("input[type=checkbox]")?.checked })).filter((x) => x.c !== undefined));
-  check("options: background toggles default OFF (friends, trades, items, quiet hours); pinned default ON", on.filter((x) => x.c).map((x) => x.t).join() === "Include pinned friends", JSON.stringify(on));
+  check("options: background toggles default OFF (friends, trades, messages, items, quiet hours); pinned default ON", on.filter((x) => x.c).map((x) => x.t).join() === "Include pinned friends", JSON.stringify(on));
   await op.screenshot({ path: path.join(OUT, "notify-settings.png"), clip: { x: 0, y: 0, width: 1280, height: 500 } });
   await op.locator("#g-Notifications").screenshot({ path: path.join(OUT, "notify-settings-group.png") });
 } catch (e) { console.log("FAIL exception:", e.stack); results.push(false); }

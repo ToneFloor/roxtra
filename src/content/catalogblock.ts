@@ -4,6 +4,7 @@
 // made only while creator rules exist. Hiding is a CSS attribute on Roblox's card: nothing is removed or moved.
 import { loadSettings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
+import { inPage } from "../shared/inpage";
 import { rbx } from "../shared/api";
 import { cardItem } from "../shared/itemextras";
 import { myKey } from "../shared/userData";
@@ -13,8 +14,8 @@ import { ensureStyle, loadHidden, openBlockList } from "../shared/discoverUi";
 const CARD = ".catalog-item-container";
 const CSS = `
 ${CARD}[data-rx-block="1"]{display:none!important}
-#rx-bl-pill{position:fixed;left:16px;bottom:16px;z-index:9999;font:600 12px var(--rx-font);color:var(--rx-text);background:var(--rx-surface-1);border:1px solid var(--rx-line-strong);border-radius:999px;padding:5px 12px;cursor:pointer;box-shadow:var(--rx-shadow-2)}
-#rx-bl-pill:hover{border-color:var(--rx-emph)}
+#rx-bl-pill.rx-inpage{margin-left:auto!important}
+#rx-bl-pill.rx-docked{background:var(--rx-surface-1)!important;box-shadow:var(--rx-shadow-2)!important}
 `;
 
 let rules: D.BlockRules = { keywords: [], creators: [] };
@@ -62,8 +63,9 @@ loadSettings().then(async (s) => {
   injectStyle("rx-catalog-block", CSS);
   const set = (st: D.HiddenState) => { rules = { keywords: st.keywords, creators: st.creators }; schedule(); };
   rules = await loadHidden();
-  pill = h("button", { id: "rx-bl-pill", type: "button", onclick: () => void openBlockList(set) }, "Block list");
-  document.body.append(pill);
+  pill = h("button", { id: "rx-bl-pill", class: "rx-pagebtn", type: "button", onclick: () => void openBlockList(set) }, "Block list");
+  // at the end of Roblox's own filter row (live-selectors.md "/catalog toolbar"); floats clear of the chat only when the row is missing
+  void inPage(pill, { at: ".catalog-search-options-filters", where: "beforeend", side: "left" });
   // more cards arrive while scrolling: one observer on the results list only, debounced
   const list = first.closest<HTMLElement>("#results, .results-container, .catalog-results") ?? first.parentElement;
   if (list) new MutationObserver(() => {
