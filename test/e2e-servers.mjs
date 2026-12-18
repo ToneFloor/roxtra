@@ -105,7 +105,7 @@ try {
     // Join smallest: answered from the loaded Ascending page, so it makes NO new request, and picks a server with the fewest players
     // show every loaded card first (Load More reveals loaded ones without a request), since quick join picks from all of them
     for (let i = 0; i < 6; i++) { const m = /(\d+) of (\d+) shown/.exec(await page.textContent("#rx-servers .rx-msg")); if (!m || +m[1] >= +m[2]) break; await page.click("#rx-more"); }
-    const joinable = await page.$$eval("#rx-servers .rx-row", (rs) => rs.map((r) => ({ id: r.dataset.id, n: parseInt(r.querySelector(".rx-count").textContent), full: !r.querySelector("a.rx-join") })));
+    const joinable = await page.$$eval("#rx-servers .rx-row", (rs) => rs.map((r) => ({ id: r.dataset.id, n: parseInt(r.querySelector(".rx-count").textContent), full: (([n, max]) => n >= max)(r.querySelector(".rx-count").textContent.match(/\d+/g).map(Number)) })));
     const minN = Math.min(...joinable.filter((j) => !j.full && j.n >= 1).map((j) => j.n));
     await page.evaluate(() => scrollTo(0, 0));
     await openQuick(page);
@@ -341,6 +341,10 @@ try {
   await b.selectOption("#rx-sort", "fewest"); await b.selectOption("#rx-sort", "most");
   await b.waitForFunction(() => document.querySelectorAll("#rx-list .rx-row").length > 5, null, { timeout: 8000 });
   check("Most players: the Descending page is fetched once; 30 full servers plus the 3 with room fetched earlier", (await shownOf()) === 33 && pub.length === beforeRl + 2, `servers=${await shownOf()} reqs=${pub.length - beforeRl}`);
+  const fullRow = await b.$eval('#rx-list .rx-row[data-id="d00"]', (r) => { const a = r.querySelector("a.rx-join");
+    return { href: a?.getAttribute("href"), text: a?.textContent, label: a?.getAttribute("aria-label"), count: r.querySelector(".rx-count")?.textContent, gauge: !!r.querySelector(".server-player-count-gauge"), disabled: r.querySelectorAll("button:disabled").length }; });
+  check("a full server keeps its count and gauge and has the same Join link to that server", fullRow.href === `https://www.roblox.com/games/start?placeId=${PLACE}&gameInstanceId=d00`
+    && fullRow.text === "Join" && fullRow.label === "Join server with 35 of 35 players" && fullRow.count === "35 of 35 people max" && fullRow.gauge && !fullRow.disabled, JSON.stringify(fullRow));
   await b.check("#rx-hide-full");
   check("hide full leaves only the servers with room, fullest first (34, 34, 33)", (await ids()).join() === "o00,o01,o02", (await ids()).join());
   await b.uncheck("#rx-hide-full"); await b.selectOption("#rx-sort", "fewest");

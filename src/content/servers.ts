@@ -517,8 +517,8 @@ function mount(host: HTMLElement) {
         h("div", { class: "text-info rbx-game-status rbx-public-game-server-status text-overflow rx-count" }, `${s.playing} of ${s.max} people max`),
         gauge(s.playing, s.max),
         regionCell(s),
-        h("span", null, S.isFull(s) ? h("button", { type: "button", class: "btn-full-width btn-control-xs game-server-join-btn", disabled: true }, "Full")
-          : Object.assign(joinLink(s, `btn-full-width btn-control-xs rbx-public-game-server-join game-server-join-btn ${o.join ? "rx-go" : "rx-join"}`, o.join), { ariaLabel: `${o.join ?? "Join"} server with ${s.playing} of ${s.max} players` })),
+        // full servers too: the count above says it is full; Roblox decides at join time
+        h("span", null, Object.assign(joinLink(s, `btn-full-width btn-control-xs rbx-public-game-server-join game-server-join-btn ${o.join ? "rx-go" : "rx-join"}`, o.join), { ariaLabel: `${o.join ?? "Join"} server with ${s.playing} of ${s.max} players` })),
         h("div", { class: "server-id-text text-info xsmall" }, `ID: ${s.id.slice(0, 8)}`),
         h("div", { class: "rx-acts" }, shareButton(s.id)),
         o.tail ?? null]);
