@@ -94,12 +94,16 @@ try {
   const rows = () => page.$$eval(".ax-row", (r) => r.map((x) => ({ id: x.dataset.id, user: Number(x.dataset.user), text: x.innerText })));
   const confirmDlg = async (value = "go", word) => { if (word) await page.fill("#ax-word", word); await page.click(`dialog [data-v="${value}"]`); await page.waitForSelector("dialog", { state: "detached" }); };
 
-  // ── 1. off by default: nothing happens ──
-  await page.goto(ACC).catch(() => page.goto(ACC)); await page.waitForSelector("#ax-off"); // the first-run tab can take over this one
-  check("default OFF: page offers to turn it on and shows the safety note", (await page.textContent("#ax-safety")).includes("Saved only on this computer. Anyone with access to this browser profile can use these sessions. Never share an export."));
+  // ── 1. on by default, with an explicit opt-out ──
+  await page.goto(ACC).catch(() => page.goto(ACC)); await page.waitForSelector("#ax-current"); // the first-run tab can take over this one
+  check("default ON: asks for a passphrase without saving or switching", await page.isVisible("#ax-setlock") && (await store()) === null && (await jarValue()) === CK.A);
+  const beforeOff = authCalls;
+  await setSettings({ "accounts.enabled": false });
+  await page.reload(); await page.waitForSelector("#ax-off");
+  check("OFF: page offers to turn it on and shows the safety note", (await page.textContent("#ax-safety")).includes("Saved only on this computer. Anyone with access to this browser profile can use these sessions. Never share an export."));
   const offReply = await page.evaluate(() => chrome.runtime.sendMessage({ type: "rx-acct", op: "saveCurrent" }));
   check("OFF: the worker refuses operations", offReply.ok === false && /turned off/.test(offReply.error), JSON.stringify(offReply));
-  check("OFF: no network call, jar untouched", authCalls === 0 && (await jarValue()) === CK.A && (await store()) === null);
+  check("OFF: no network call, jar untouched", authCalls === beforeOff && (await jarValue()) === CK.A && (await store()) === null);
   const rb = await ctx.newPage(); await rb.goto("https://www.roblox.com/home"); await rb.waitForTimeout(1200);
   // Fails if the takeover ignores the setting.
   await rb.click("#navbar-settings button"); await rb.click("#sw"); await rb.waitForTimeout(400);
@@ -344,6 +348,26 @@ try {
   check("Tab stays inside the window", await rb2.evaluate((w) => !!document.activeElement?.closest(w), WIN));
   await win.locator("#manage").focus(); await rb2.keyboard.press("Escape"); await gone();
   check("Esc inside the list closes it and focus returns to the gear", await rb2.evaluate(() => document.activeElement === document.querySelector("#navbar-settings button")));
+  // The sidebar can mount after the page loads. Its icon and state layer are nested in the button.
+  await rb2.evaluate(() => {
+    document.body.insertAdjacentHTML("beforeend", `<div id="left-navigation-container"><nav><ul><li>
+      <a href="/users/101/profile">Alice</a>
+      <button id="side-switch" aria-label="Switch Accounts"><div aria-hidden="true" data-testid="foundation-web-state-layer"></div><span class="icon-regular-chevron-small-down" style="display:block;width:16px;height:16px"></span></button>
+      <button id="side-more" aria-label="More"><span class="icon-regular-chevron-small-down"></span></button>
+    </li></ul></nav></div>`);
+    document.querySelector("#side-switch").onclick = () => window.__native++;
+    document.querySelector("#side-more").onclick = () => window.__more = true;
+  });
+  await rb2.click("#side-more");
+  check("neighboring chevron stays native", await rb2.evaluate(() => window.__more === true));
+  for (const key of ["click", "Enter", "Space"]) {
+    if (key === "click") await rb2.click("#side-switch span");
+    else await rb2.press("#side-switch", key);
+    await win.locator("#manage").waitFor();
+    await win.locator("#manage").focus(); await rb2.keyboard.press("Escape"); await gone();
+    check(`sidebar ${key}: only ROXTRA opens and Escape returns focus to the arrow`, (await native()) === 0 && await rb2.evaluate(() => document.activeElement.id === "side-switch"));
+  }
+  await rb2.locator("#left-navigation-container").evaluate((el) => el.remove());
   await gear(); await rb2.focus("#sw"); await rb2.keyboard.press("Enter"); await win.locator("#manage").waitFor();
   check("Enter on the item opens ours, not Roblox's", (await native()) === 0);
   await rb2.click(WIN + " .rx-as-x"); await gone();

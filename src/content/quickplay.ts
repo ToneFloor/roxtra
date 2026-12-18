@@ -1,6 +1,6 @@
 // "Quick play": a small Play button on a game card (Home rows, Charts, Discover, Search), shown only while the pointer is over the card or
 // it has keyboard focus. A click opens roblox://experiences/start?placeId=<id> (start in any server) the way queuejoin.ts opens its
-// join link, so the page's own protocol prompt appears. Real clicks only. The place is read from the card at click time, never from what
+// join link, so the page's own protocol prompt appears, plus the "Opening Roblox…" notice (shared/launch.ts). Real clicks only. The place is read from the card at click time, never from what
 // the pointer saw earlier: Roblox's SPA reuses card elements for other games.
 // Cost: one delegated pointerover + focusin listener per page, nothing at load; one ResizeObserver, only while a button exists (wide tiles
 // grow on hover). The button is added to the hovered card only, as one extra child of the card element (Roblox's own nodes are never moved);
@@ -10,8 +10,11 @@
 import { loadSettings, watchSettings } from "../shared/settingsCore";
 import { injectStyle } from "../shared/dom";
 import { rbx } from "../shared/api";
+import { showLaunch, shownThumb } from "../shared/launch";
 
 const UNIT = 'li.game-card, li.grid-tile, div[id="collection-carousel-item"]';
+const TITLE = ".game-card-name, [data-sdui-text].text-title-medium";
+const THUMB = '.thumbnail-2d-container img, .game-card-thumb-container img, [data-testid="sdui-tile-image-container"] img';
 const WIDE = "li.grid-tile"; // 347x249 tile: its hover panel grows ~12px each way and its bottom row can be Roblox's "Sponsored" disclosure
 const BTN = "rx-qp";
 // Roblox's emphasis classes take precedence over this theme fallback.
@@ -106,7 +109,11 @@ document.addEventListener("click", (e) => {
   if (!btn) return;
   e.preventDefault(); e.stopPropagation(); // never also the card link
   const id = target(btn);
-  if (e.isTrusted && on && id && /^\d+$/.test(id)) launch(`roblox://experiences/start?placeId=${id}`);
+  if (!(e.isTrusted && on && id && /^\d+$/.test(id))) return;
+  launch(`roblox://experiences/start?placeId=${id}`);
+  // title and picture from the same card, read now (target() just checked it still shows this game)
+  const card = btn.parentElement;
+  showLaunch({ kind: "auto", title: card?.querySelector(TITLE)?.textContent ?? "", thumb: shownThumb(card?.querySelector<HTMLImageElement>(THUMB)) });
 }, true);
 
 const apply = (s: Record<string, unknown>) => {

@@ -14,11 +14,12 @@ assert.ok(OPTIONS.filter((o) => o.risk === "background").length >= 4);
 for (const name of ["recommended", "minimal"]) {
   const t = P.presetTarget(OPTIONS, name);
   for (const o of risky) assert.notEqual(t[o.id], true, `${name} must not enable ${o.id}`);
-  // patch applied to an all-OFF and an all-ON current state never leaves a risky option on
+  // Presets preserve the switcher and turn all other risky options off.
   for (const state of [false, true]) {
     const cur = Object.fromEntries(OPTIONS.map((o) => [o.id, o.type === "toggle" ? state : o.default]));
     const next = { ...cur, ...P.presetPatch(OPTIONS, name, cur) };
-    for (const o of risky) assert.equal(next[o.id], false, `${name} from all-${state} left ${o.id} on`);
+    assert.equal(next["accounts.enabled"], state, `${name} changed the switcher from ${state}`);
+    for (const o of risky) if (o.id !== "accounts.enabled") assert.equal(next[o.id], false, `${name} from all-${state} left ${o.id} on`);
   }
   for (const id of Object.keys(t)) assert.equal(byId.get(id).type, "toggle", "presets touch switches only: " + id);
 }

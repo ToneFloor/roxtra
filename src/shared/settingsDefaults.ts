@@ -183,7 +183,7 @@ export const DEFAULTS: Record<string, boolean | string | number> = {
  "notify.quiet": false,
  "notify.quietFrom": 22,
  "notify.quietTo": 8,
- "accounts.enabled": false,
+ "accounts.enabled": true,
  "streamer.preset": "off",
  "streamer.p.robux": true,
  "streamer.p.ownName": true,
@@ -198,5 +198,6 @@ export const DEFAULTS: Record<string, boolean | string | number> = {
  "streamer.hotkey": true,
  "settings.inRoblox": true,
  "settings.gearItem": true,
- "adv.customCss": ""
+ "adv.customCss": "",
+ "items.hover": true
 };

@@ -217,6 +217,65 @@ try {
   await page.evaluate(() => { document.body.className = "rbx-body light-theme"; });
   // (the floating panel no longer lists friends: WP3 removed its Friends tab, so there is no second list to reveal here)
 
+  // ════════ 7. Banned Friends/Requests card (REAL markup, live 2026-12-17: no link on the picture): same picture link as a normal friend ════════
+  // The avatar box is left unpositioned here so the extension's own CSS is what keeps the link inside it (off Accept/Ignore); Accept/Ignore are mocked.
+  const fcard = (id) => `<li id="${id}" class="list-item avatar-card"><div class="avatar-card-container disabled"><div class="avatar-card-content"><div class="avatar avatar-card-fullbody"><span class="thumbnail-2d-container icon-blocked avatar-card-image"><img src="${PLACEHOLDER}" alt=""></span><div class="avatar-status"></div></div><div class="avatar-card-caption"><span><div class="avatar-name-container"><div class="text-overflow avatar-name">Account Deleted</div></div><div class="avatar-card-label">@Account Deleted</div><div class="avatar-card-label">Inactive</div></span></div><div class="avatar-card-btns"><button type="button">Accept</button><button type="button">Ignore</button></div></div></div></li>`;
+  const FCSS = ".avatar-card-fullbody{width:100px;height:100px;margin:0 auto}.avatar-card-container.disabled{pointer-events:none}.avatar-card-btns{display:flex;justify-content:center;gap:4px}";
+  await page.evaluate(([html, css]) => { document.head.insertAdjacentHTML("beforeend", `<style>${css}</style>`); document.getElementById("flist").insertAdjacentHTML("beforeend", html); }, [fcard(18), FCSS]);
+  const pic = (id) => page.$eval(`li[id="${id}"]`, (l) => {
+    l.scrollIntoView(); const a = l.querySelector("a.rx-rv-pic"), box = l.querySelector(".avatar-card-fullbody"), b = box.getBoundingClientRect();
+    const hit = (x, y) => document.elementFromPoint(x, y), cx = b.x + b.width / 2, cy = b.y + b.height / 2, r = b.width / 2 - 3;
+    return { n: l.querySelectorAll("a.rx-rv-pic").length, href: a?.getAttribute("href") ?? null, name: l.querySelector("a.rx-rv-link")?.getAttribute("href") ?? null, label: a?.getAttribute("aria-label") ?? null,
+      inBox: !!a && a.parentElement === box, tab: a?.tabIndex ?? null, meta: l.querySelectorAll(".rx-rv-meta").length, src: l.querySelector("img").getAttribute("src"), at: l.querySelector(".avatar-card-label").textContent,
+      circle: [[cx, cy], [cx - r, cy], [cx + r, cy], [cx, cy - r], [cx, cy + r]].map(([x, y]) => hit(x, y)?.closest("a")?.className ?? null),
+      btns: [...l.querySelectorAll(".avatar-card-btns button")].map((q) => { const s = q.getBoundingClientRect(); return hit(s.x + s.width / 2, s.y + s.height / 2) === q; }) };
+  });
+  const linked = (p, id) => p.n === 1 && p.inBox && p.href === `/users/${id}/profile` && p.name === p.href && p.circle.every((c) => c === "rx-rv-pic") && p.btns.length === 2 && p.btns.every(Boolean);
+  await page.waitForSelector('li[id="18"] a.rx-rv-pic', { timeout: 10000 });
+  const p18 = await pic(18);
+  check("banned card picture: one link to the same /users/<id>/profile as the name, the whole circle clicks it, Accept/Ignore still hit themselves", linked(p18, 18) && p18.label === "Admin Old" && p18.tab === 0, JSON.stringify(p18));
+  await page.$eval('li[id="18"] img', (i) => { i.style.display = "none"; });
+  check("...the circle still clicks through with no picture loaded", linked(await pic(18), 18));
+  await page.$eval('li[id="18"] img', (i) => { i.style.display = ""; });
+  await page.evaluate(() => { window.__rxNav = null; document.getElementById("flist").addEventListener("click", (e) => { e.preventDefault(); window.__rxNav = { pic: e.target.matches("a.rx-rv-pic"), href: e.target.href }; }, { once: true }); });
+  await page.focus('li[id="18"] a.rx-rv-pic');
+  const ring = await page.$eval('li[id="18"] a.rx-rv-pic', (a) => { const c = getComputedStyle(a); return [document.activeElement === a, c.outlineStyle, c.outlineOffset, c.borderRadius]; });
+  await page.keyboard.press("Enter");
+  const nav = await page.evaluate(() => window.__rxNav);
+  check("...keyboard: it takes focus with a round ring drawn inside the circle, and Enter opens the profile like a native link", nav?.pic && nav.href === "https://www.roblox.com/users/18/profile" && ring[0] && ring[1] !== "none" && ring[2] === "-2px" && ring[3] === "50%", JSON.stringify([nav, ring]));
+  await page.$eval('li[id="18"] .avatar-card-container', (c) => c.classList.add("disabled")); // React puts the disabled look back
+  const pd = await pic(18); // (the mock's disabled look also blocks the buttons, so only the circle is checked here)
+  check("...still clickable when Roblox re-disables the card", pd.n === 1 && pd.circle.every((c) => c === "rx-rv-pic"), JSON.stringify(pd));
+  await page.$eval('li[id="18"] .avatar-card-container', (c) => c.classList.remove("disabled"));
+  await page.$eval('li[id="18"]', (l) => l.querySelector(".avatar-card-caption").append(l.querySelector("a.rx-rv-pic").cloneNode()));
+  await page.waitForFunction(() => document.querySelectorAll('li[id="18"] a.rx-rv-pic').length === 1, null, { timeout: 5000 });
+  await page.$eval('li[id="18"] .avatar-card-image', (s) => { const n = s.cloneNode(true); n.querySelector("img").src = s.querySelector("img").getAttribute("data-rx-rv-src"); s.replaceWith(n); });
+  await page.$eval('li[id="18"] .avatar-card-fullbody', (b) => { const n = b.cloneNode(true); n.querySelector("a.rx-rv-pic").remove(); b.replaceWith(n); });
+  await page.waitForFunction(() => document.querySelector('li[id="18"] .avatar-card-fullbody > a.rx-rv-pic') && /rv18/.test(document.querySelector('li[id="18"] img').getAttribute("src")), null, { timeout: 5000 });
+  check("...an extra link, a replaced picture and a redrawn avatar box still leave exactly one link, in the box", linked(await pic(18), 18));
+  // recycled for other banned users: React changes ONLY the li id (same placeholder, same text), so nothing of the old user may stay
+  const recycle = (from, to) => page.$eval(`li[id="${from}"]`, (l, to) => { l.id = String(to); }, to);
+  await recycle(18, 6);
+  await page.waitForFunction(() => document.querySelector('li[id="6"] a.rx-rv-pic')?.getAttribute("href") === "/users/6/profile" && /rv6\//.test(document.querySelector('li[id="6"] img').getAttribute("src")), null, { timeout: 5000 });
+  const p6 = await pic(6);
+  check("id-only recycle: picture link, name link, @username and picture all belong to the new user", linked(p6, 6) && p6.label === "QA Dn" && p6.at === "@qa" && p6.meta === 1, JSON.stringify(p6));
+  await recycle(6, 19); // a user the lookup does not know: the card must fall back to Roblox's own look, not keep user 6
+  await page.waitForFunction(() => !document.querySelector('li[id="19"] a.rx-rv-pic, li[id="19"] a.rx-rv-link'), null, { timeout: 5000 }); await sleep(1500);
+  const p19 = await pic(19);
+  check("id-only recycle to an unknown user: no link, picture, name or chip of the old user left", p19.n === 0 && p19.name === null && p19.meta === 0 && p19.src === PLACEHOLDER && p19.at === "@Account Deleted" && p19.circle.every((c) => c === null), JSON.stringify(p19));
+  await recycle(19, 17);
+  await page.waitForFunction(() => document.querySelector('li[id="17"] a.rx-rv-pic')?.getAttribute("href") === "/users/17/profile", null, { timeout: 5000 });
+  check("...and revealed again when it becomes a known banned user", linked(await pic(17), 17));
+  // recycled for a normal friend: React swaps in its own picture and name links
+  await page.$eval('li[id="17"]', (l) => {
+    l.id = "103"; const s = l.querySelector(".avatar-card-image"), a = Object.assign(document.createElement("a"), { className: "avatar-card-link", href: "/users/103/profile" });
+    s.replaceWith(a); a.innerHTML = '<span class="thumbnail-2d-container avatar-card-image"><img src="https://mock.invalid/head3.svg" alt=""></span>'; // React cannot reparent: fresh nodes
+    l.querySelector(".avatar-card-label").firstChild.data = "@bo"; // and React writes the new @username into its own text node l.querySelector("div.avatar-name").replaceWith(Object.assign(document.createElement("a"), { className: "text-overflow avatar-name", href: "/users/103/profile", textContent: "bo" }));
+  });
+  await page.waitForFunction(() => !document.querySelector('li[id="103"] a.rx-rv-pic, li[id="103"] a.rx-rv-link'), null, { timeout: 5000 });
+  const p103 = await pic(103);
+  check("recycled for a normal friend: our links and chip are gone, Roblox's own link takes the clicks", p103.n === 0 && p103.meta === 0 && p103.src.startsWith("https://mock.invalid") && p103.at === "@bo" && !(await page.$('li[id="103"] [data-rx-rv-orig], li[id="103"] [data-rx-rv-src], li[id="103"] [data-rx-rv-unclass]')) && p103.circle.every((c) => c === "avatar-card-link") && p103.btns.every(Boolean), JSON.stringify(p103));
+
   check("nothing unexpected requested from Roblox (anything not stubbed is aborted and listed)", unexpected.length === 0, unexpected.join(" | "));
   check("no page errors", errs.length === 0, errs.join(" | "));
 } catch (e) { console.log("FAIL  threw", e); results.push(false); }

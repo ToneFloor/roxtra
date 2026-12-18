@@ -34,11 +34,11 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 
 ## Profiles
 - ✅ Tags on profiles: Roblox Staff, Video Star, Banned, plus your own coloured tags
-- ✅ Banned profiles show their public details, avatar and 3D view
+- ✅ Banned profiles show their public details, avatar and 3D view, plus one row of Wearing, Outfits, Inventory and Friends cards (each only when Roblox shares it)
 - ✅ Compact Currently Wearing on profiles (category tabs, one scrolling row with arrows, prices, total cost); Friends above Communities; Communities arrow centred on the thumbnails
-- ✅ Rolimons value on profiles: a pill with value and RAP, linking to the player's Rolimons page; one request per profile
+- ✅ Rolimon's value and RAP below profile counts link to the player's graph. One cached request per profile.
 - ✅ Friends row on profiles that have none, between Currently Wearing and Communities
-- ✅ Outfits on profiles; joined date, age band and most-played-together game
+- ✅ Outfits on profiles. About shows age band, most-played-together game and a join date when Roblox omits it.
 - Missing from ROXTRA — profile social links (Discord, YouTube, Twitch and more). Native coverage is unverified.
 - ✅ Private notes on any user; hover preview on players
 - ✅ Queue to join from a profile (off by default). ROXTRA waits up to an hour for a matching friend server with a confirmed opening. Full servers stay queued. Unknown capacity increases the delay and five consecutive failed checks stop the queue. A spot is not reserved.
@@ -55,6 +55,7 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 - ✅ Store tab with a sale filter for passes and developer products; the total you've spent in that game
 - ✅ Developer products show their dates in the Store tab
 - ✅ Quick-join menu on the Play button and an optional bot warning (off by default). Creator stats appear on profiles.
+- ✅ "Opening Roblox…" notice after ROXTRA's own Quick Play, server Join, quick join and Queue to join launches: the game, automatic or selected server, and a friend or region only when known (Streamer Mode hides names). It never says the game opened. After a server Join it lasts until Roblox's start page loads.
 - ✅ Hidden or private games show their public details
 - ✅ Private servers block: pin, hide, save links people gave you; your own servers show renewal date, price and Copy invite link
 - ✅ Regenerate private-server invite link: new link, old one stops working; asks first (off by default)
@@ -128,9 +129,9 @@ The read-only dashboard loads data on demand. Cache times range from 1 to 10 min
 - ✅ Right-click a supported link on Roblox (game, item, player, community, badge, pass): Copy ID or Copy clean link; on a game, Copy universe ID
 
 ## Accounts
-- ✅ Local account switcher (off by default). The following controls require it.
+- ✅ Local account switcher (on by default). Turn it off in Accounts settings to use Roblox's own switcher.
 - ✅ Optional paste-a-cookie switcher
-- ✅ Roblox's own "Switch Accounts" opens the ROXTRA switcher when it is on
+- ✅ When enabled, ROXTRA opens from the sidebar arrow beside your profile or "Switch Accounts" in the gear menu
 - ✅ Saved logins need a passphrase and are encrypted with it; ROXTRA refuses to save one without it
 
 ## Privacy and streaming
@@ -154,3 +155,8 @@ The read-only dashboard loads data on demand. Cache times range from 1 to 10 min
 - Firefox builds successfully. Browser behavior is unverified.
 - Roblox Plus tier: Roblox doesn't tell the site which tier you have, so it's set by hand or assumed.
 - BTRoblox features still missing (small chat button, hide friend activity on tiles, bulk remove from inventory, and a few others): see docs/port/specs/btroblox-gap.md for why.
+
+## Desktop item previews
+
+- Hover over a Marketplace or Inventory card, or focus it with the keyboard, for 350 ms. Supported emotes play in the card. Items rotate in 3D. Classic clothing appears on a mannequin. Bundles need a renderable outfit.
+- Roblox's own animations take priority. Unavailable previews keep the original image. Reduced motion disables ROXTRA playback. Turn off **Preview items on hover** under **Items** to keep only native previews. The item page's 3D button is separate.

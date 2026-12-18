@@ -22,7 +22,7 @@ try {
   cdp.on("Network.responseReceived", (e) => { const r = reqs.get(e.requestId); if (r) r.s = e.response.status; });
   cdp.on("Runtime.executionContextCreated", (e) => { if (e.context.auxData?.type === "isolated" && e.context.name === "Roxtra") isolated.push(e.context.id); });
   await page.goto("https://www.roblox.com/users/156/profile", { waitUntil: "load", timeout: 60000 });
-  await page.waitForSelector(".rx-stat, #rx-tags", { timeout: 25000 }).catch(() => {});
+  await page.waitForSelector("#roxtra-profileextras", { state: "attached", timeout: 25000 });
   await page.waitForTimeout(10000);
   const list = [...reqs.values()];
   const byKey = new Map();

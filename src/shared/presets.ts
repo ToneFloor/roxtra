@@ -8,11 +8,11 @@ export type PresetName = "recommended" | "minimal";
 export const PRESET_INFO: Record<PresetName, { title: string; blurb: string }> = {
   recommended: {
     title: "Recommended setup",
-    blurb: "The everyday features on, plus hiding Premium banners. Anything that changes your account or runs in the background stays off until you turn it on yourself.",
+    blurb: "Everyday features on. Your account switcher setting stays the same.",
   },
   minimal: {
     title: "Minimal",
-    blurb: "Only hover previews, Power Search, no ads and faster pages. Everything else off.",
+    blurb: "Keep hover previews, Power Search, ad hiding and faster pages. Your account switcher setting stays the same.",
   },
 };
 
@@ -34,13 +34,13 @@ function underAny(o: Opt, roots: Set<string>, map: Map<string, Opt>): boolean {
 /** Options a preset may set: plain switches that do not hang off a select's value (Streamer "Custom" parts). */
 const presetable = (o: Opt) => o.type === "toggle" && o.parentValue == null;
 
-/** The full on/off state a preset aims for: one entry per switch. Risky switches are always false. */
+/** Presets leave the account switcher alone and turn off all other risky switches. */
 export function presetTarget(opts: Opt[], name: PresetName): Record<string, boolean> {
   const map = byId(opts);
   const minimalRoots = new Set(MINIMAL_ON);
   const out: Record<string, boolean> = {};
   for (const o of opts) {
-    if (!presetable(o)) continue;
+    if (!presetable(o) || o.id === "accounts.enabled") continue;
     let on: boolean;
     if (name === "recommended") on = o.default === true || RECOMMENDED_EXTRA_ON.includes(o.id);
     else on = minimalRoots.has(o.id) || (o.default === true && o.parent != null && underAny(o, minimalRoots, map));

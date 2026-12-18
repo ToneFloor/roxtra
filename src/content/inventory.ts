@@ -5,6 +5,7 @@
 // Lazy and polite: nothing is requested until the button is clicked; the first click loads ONE page (100 items) and later
 // pages only on "Load more" (hard cap MAX_PAGES). Reads only, except the optional per-item "Unfavorite" (setting, default off).
 import { loadSettings } from "../shared/settingsCore";
+import "./cardHover";
 import { h, injectStyle, waitFor, closeAnimated } from "../shared/dom";
 import { icon, emptyArt } from "../shared/icons";
 import { ApiError, getCatalogDetails, rbx, thumb } from "../shared/api";
@@ -166,7 +167,7 @@ function openPanel(env: Env, launcher: HTMLButtonElement) {
           h("button", { class: "rx-mini", onclick: () => { confirming = null; render(); } }, "Cancel"));
       } else act.push(h("button", { class: "rx-mini", onclick: () => { confirming = r.key; cardErr.delete(r.key); render(); } }, "Unfavorite"));
     }
-    return h("div", { class: `rx-card${isArch ? " rx-arch" : ""}`, "data-key": r.key },
+    return h("div", { class: `rx-card${isArch ? " rx-arch" : ""}`, "data-key": r.key, "data-asset-type": String(cat.id) },
       img, r.limited ? h("span", { class: "rx-lim" }, "LIMITED") : null,
       h("a", { class: "rx-name", href: itemLink(cat, r.assetId), target: "_blank", rel: "noopener", title: r.name }, r.name),
       ...lines,

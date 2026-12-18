@@ -73,7 +73,7 @@ export function startReveal(root: Element): { stop: () => void; rescan: () => vo
   }
 
   const mo = new MutationObserver(() => { clearTimeout(debounce); debounce = window.setTimeout(() => { void scan(); }, 300); });
-  mo.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["src", "href"] });
+  mo.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["src", "href", "id"] });
   void scan();
 
   return {

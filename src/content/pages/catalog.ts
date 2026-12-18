@@ -2,3 +2,4 @@
 import "../itemextras";
 import "../plus";
 import "../catalogblock";
+import "../cardHover";

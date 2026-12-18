@@ -2,11 +2,12 @@
 //  1. on /request-error: if the background saw a profile navigation just before, one users API call decides
 //     whether that user is banned; if so, go to Roxtra's own route /banned-users/<id>/profile.
 //  2. on /banned-users/<id>/profile (Roblox serves a plain 404 shell there, URL stays): replace the error with
-//     name, joined date, a Banned tag, a mock outfit (3D model rendered by Roblox from the item list when the viewer is logged in, see content/avatar3d.ts; item grid below) and games.
+//     name, joined date, a Banned tag, a mock outfit (3D model rendered by Roblox from the item list when the viewer is logged in, see content/avatar3d.ts;
+//     below it one row of Wearing / Outfits / Inventory / Friends cards, lazy content/bannedPanel.ts) and games.
 import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
-import { getAvatar, getCatalogDetails, getUser, rbx, thumb, type AvatarAsset, type CatalogItem } from "../shared/api";
-import { AVATAR_CSS, bodyColorRow, groupAssets, itemTile } from "../shared/avatarView";
+import { getAvatar, getUser, rbx, type AvatarAsset } from "../shared/api";
+import { AVATAR_CSS, bodyColorRow } from "../shared/avatarView";
 import { AVATAR3D_CSS, Avatar3dError, failNote, mountAvatar3d } from "./avatar3d";
 import {
   bannedPathUserId, bannedProfilePath, compactCount, freshVisit, gameCards, isBannedUser, joinedLabel,
@@ -30,7 +31,6 @@ const CSS = `${AVATAR_CSS}${AVATAR3D_CSS}
 #rx-banned .rx-note{font-size:12px;color:var(--rx-text-muted);margin-bottom:12px}
 #rx-banned .rx-btn{cursor:pointer;border:1px solid var(--rx-line-strong);background:var(--rx-surface-2);color:inherit;border-radius:var(--rx-r3);padding:5px 12px;font:600 13px var(--rx-font)}
 #rx-banned .rx-btn:hover{border-color:var(--rx-emph)}
-#rx-banned h3{font-size:14px;margin:18px 0 8px;opacity:.8}
 #rx-banned .rx-msg{padding:14px 0;opacity:.7}
 #rx-banned .rx-games{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:10px}
 #rx-banned .rx-game{display:block;text-decoration:none!important;color:inherit!important;min-width:0}
@@ -85,10 +85,13 @@ async function gamesSection(uid: number): Promise<HTMLElement> {
   return wrap;
 }
 
-function renderAssets(assets: AvatarAsset[], details: Map<number, CatalogItem>): HTMLElement {
-  return h("div", null, groupAssets(assets).map((g) =>
-    h("div", null, h("h3", null, `${g.title} (${g.items.length})`),
-      h("div", { class: "rx-grid" }, g.items.map((a) => itemTile(a, details.get(a.id)))))));
+// The Wearing / Outfits / Inventory / Friends row is a lazy module, so /request-error never loads it.
+// `assets` null = the avatar call failed; the other tabs still work.
+async function tabsInto(body: HTMLElement, uid: number, assets: AvatarAsset[] | null, showPrices: boolean) {
+  try {
+    const m = await import(chrome.runtime.getURL("content/banned-ui.js")) as typeof import("./bannedPanel");
+    body.replaceChildren(m.bannedPanel(uid, assets, showPrices));
+  } catch { body.replaceChildren(h("div", { class: "rx-msg" }, "Couldn't load this user's items.")); }
 }
 
 async function outfitSection(uid: number, showPrices: boolean): Promise<HTMLElement> {
@@ -104,7 +107,7 @@ async function outfitSection(uid: number, showPrices: boolean): Promise<HTMLElem
     const assets = av.assets ?? [];
     if (!assets.length) {
       noView("Roblox blocks avatar renders for banned players.");
-      body.replaceChildren(h("div", { class: "rx-msg" }, "No avatar items are available for this user.")); return root;
+      void tabsInto(body, uid, assets, showPrices); return root;
     }
     // 3D runs alongside the grid; any failure (logged out, no WebGL, render error) leaves the grid with a one-line note
     mountAvatar3d(view, uid).then(
@@ -117,12 +120,8 @@ async function outfitSection(uid: number, showPrices: boolean): Promise<HTMLElem
       const old = copy.textContent; copy.textContent = "Copied!"; setTimeout(() => (copy.textContent = old), 1500);
     } }, "Copy item list");
     meta.append(copy);
-    body.replaceChildren(renderAssets(assets, new Map()));
-    if (showPrices) {
-      const d = await getCatalogDetails(assets.map((a) => a.id));
-      body.replaceChildren(renderAssets(assets, d));
-    }
-  } catch { noView("Roblox blocks avatar renders for banned players."); body.replaceChildren(h("div", { class: "rx-msg" }, "Couldn't load this user's avatar.")); }
+    void tabsInto(body, uid, assets, showPrices);
+  } catch { noView("Roblox blocks avatar renders for banned players."); void tabsInto(body, uid, null, showPrices); }
   return root;
 }
 

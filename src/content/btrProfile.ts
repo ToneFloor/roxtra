@@ -25,7 +25,7 @@ const CSS = `
 #rx-pinv.rx-min .rx-pi-tg svg{transform:rotate(-90deg)}
 #rx-pinv .rx-pi-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px;min-height:60px}
 #rx-pinv .rx-pi-card{display:flex;flex-direction:column;gap:6px;color:var(--rx-text);text-decoration:none;min-width:0;animation:rx-fade-in var(--rx-dur-2) var(--rx-ease) both}
-#rx-pinv .rx-pi-pic{aspect-ratio:1;border-radius:var(--rx-r2);background:var(--rx-surface-2);overflow:hidden;display:flex;align-items:center;justify-content:center}
+#rx-pinv .rx-pi-pic{position:relative;aspect-ratio:1;border-radius:var(--rx-r2);background:var(--rx-surface-2);overflow:hidden;display:flex;align-items:center;justify-content:center}
 #rx-pinv .rx-pi-pic img{width:100%;height:100%;object-fit:contain}
 #rx-pinv .rx-pi-name{font-size:13px;font-weight:600;color:var(--rx-text-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #rx-pinv .rx-pi-card:hover .rx-pi-name{text-decoration:underline}
@@ -102,7 +102,7 @@ async function profileInventory(uid: number, s: Settings): Promise<void> {
     grid.replaceChildren(...rows.map((row) => {
       const pic = h("div", { class: "rx-pi-pic" });
       void thumb("assets", row.id, "150x150").then((u) => { if (u) pic.append(h("img", { src: u, alt: "", loading: "lazy" })); });
-      return h("a", { class: "rx-pi-card", href: hrefFor(row), title: row.name }, pic, h("div", { class: "rx-pi-name" }, row.name));
+      return h("a", { class: "rx-pi-card", href: hrefFor(row), title: row.name, "data-asset-type": row.type }, pic, h("div", { class: "rx-pi-name" }, row.name));
     }));
   }
   prev.addEventListener("click", () => { if (page > 0 && !busy) { page--; void show(); } });

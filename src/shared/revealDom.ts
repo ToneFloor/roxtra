@@ -17,7 +17,7 @@ import { BANNED_CHIP, isDeletedLabel, isPlaceholderSrc, profileId, type Identity
 /** `fcard`: the native Friends page card without links (see above); `tile`: everything else. */
 export type Found = { id: number; card: HTMLElement; imgs: HTMLImageElement[]; labels: HTMLElement[]; sig: Signals; kind?: "tile" | "fcard" };
 
-const LINK = 'a[href*="/users/"]:not(.rx-rv-link)';
+const LINK = 'a[href*="/users/"]:not(.rx-rv-link,.rx-rv-pic)'; // ours never count as Roblox's links
 const KNOWN_CARD = ".friends-carousel-tile, .list-item, li.avatar-card, div.avatar-card, .friend-tile";
 const FCARD = "li.avatar-card[id]";
 const LEAF_TAGS = "span, div, p, a, b, i, em, strong, small, label, li, h1, h2, h3, h4, h5, h6"; // the elements a name or label can sit in (no "every element" walk)
@@ -42,7 +42,9 @@ img.rx-rv-img{object-fit:cover;object-view-box:inset(11.9% 28.3% 44.6% 28.3%)}
 [${HIDE}]{display:none!important}
 img.rx-rv-full{object-fit:contain}
 .rx-rv-fmeta{display:block;margin-top:3px;line-height:1}
-a.rx-rv-link{display:block}`;
+a.rx-rv-link{display:block}
+.avatar-card-fullbody:has(>a.rx-rv-pic){position:relative}a.rx-rv-pic{position:absolute;inset:0;border-radius:50%;pointer-events:auto}
+.avatar-card-fullbody>a.rx-rv-pic:focus-visible{outline-offset:-2px}`; // beats theme.ts's rx- ring offset so the ring stays inside the circle
 
 const isLeaf = (el: Element): boolean => !el.children.length && !!el.textContent?.trim() && !el.closest(".rx-rv-meta, .rx-rv-link");
 
@@ -82,7 +84,13 @@ export function findDeleted(root: Element): Found[] {
   }
   // native Friends page cards: the id is the li's own id (a banned card there has no link at all)
   const lis = root.matches?.(FCARD) ? [root as HTMLElement] : [...root.querySelectorAll<HTMLElement>(FCARD)];
-  for (const li of lis) { const id = fcardId(li); if (id && !cards.has(li) && !li.querySelector(LINK)) cards.set(li, id); }
+  for (const li of lis) {
+    const id = fcardId(li), mark = li.getAttribute(MARK), native = li.querySelector(LINK);
+    // a recycled card keeps nothing of the old user: with Roblox's own links (a normal friend, React rewrote it) only our additions go;
+    // as another banned card (React changed only the id) its text, picture and look go back to Roblox's too
+    if (mark && native) drop(li); else if (mark && mark !== String(id)) restoreAll(li);
+    if (id && !cards.has(li) && !li.querySelector(LINK)) cards.set(li, id);
+  }
   const out: Found[] = [];
   for (const [card, id] of cards) {
     if (card.matches(FCARD) && !card.querySelector(LINK)) { const f = findFcard(card, id); if (f) out.push(f); continue; }
@@ -148,6 +156,16 @@ function applyFcard(f: Found, ident: Identity, url: string | null): void {
     if (link.textContent !== ident.displayName) link.textContent = ident.displayName;
   }
   hide(name);
+  // the picture links like a normal friend's: an empty overlay over Roblox's avatar box (its nodes are never moved), same href as the name
+  const span = card.querySelector(".avatar-card-image");
+  const box = span?.parentElement?.matches(".avatar-card-fullbody") && !span.closest("a") ? span.parentElement : null; // known photo box only
+  let pic: HTMLAnchorElement | null = null;
+  for (const a of card.querySelectorAll<HTMLAnchorElement>("a.rx-rv-pic")) if (!pic && box && a.parentElement === box) pic = a; else a.remove();
+  if (span && box) {
+    if (!pic) span.after(pic = h("a", { class: "rx-rv-pic", href }));
+    if (pic.getAttribute("href") !== href) pic.setAttribute("href", href);
+    if (pic.getAttribute("aria-label") !== ident.displayName) pic.setAttribute("aria-label", ident.displayName);
+  }
   const labs = cardLabels(card);
   if (labs[0]) { if (!labs[0].hasAttribute(ORIG_TEXT)) labs[0].setAttribute(ORIG_TEXT, labs[0].textContent ?? ""); setText(labs[0], `@${ident.name}`); }
   hide(labs[1]);
@@ -213,9 +231,16 @@ export function restoreAll(root: Element): void {
     i.removeAttribute(ORIG_SRC); i.removeAttribute(ORIG_SRCSET); i.classList.remove("rx-rv-img", "rx-rv-full");
   }
   for (const e of root.querySelectorAll(`[${UNCLASS}]`)) { e.classList.add(...(e.getAttribute(UNCLASS) ?? "").split(" ").filter(Boolean)); e.removeAttribute(UNCLASS); }
+  drop(root);
+}
+
+/** Removes what we added under `root` (links, chip, hiding, marker, saved originals); Roblox's own text, pictures and classes are left as they are. */
+function drop(root: Element): void {
+  for (const e of root.querySelectorAll(`[${ORIG_TEXT}],[${ORIG_SRC}],[${UNCLASS}]`)) [ORIG_TEXT, ORIG_SRC, ORIG_SRCSET, UNCLASS].forEach((a) => e.removeAttribute(a));
   root.querySelectorAll(`[${HIDE}]`).forEach((e) => e.removeAttribute(HIDE));
-  root.querySelectorAll(".rx-rv-meta, a.rx-rv-link").forEach((m) => m.remove());
+  root.querySelectorAll(".rx-rv-meta, a.rx-rv-link, a.rx-rv-pic").forEach((m) => m.remove());
   root.querySelectorAll(`[${MARK}]`).forEach((c) => c.removeAttribute(MARK));
+  root.removeAttribute(MARK);
 }
 
 /** The element that holds a page's friend cards, found from its first profile link: the nearest ancestor that holds cards of two or more people, else two levels above the card. `scope` is the outer bound. */

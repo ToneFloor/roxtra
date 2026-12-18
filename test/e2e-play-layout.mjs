@@ -24,6 +24,10 @@ export async function testPlayLayout(page, capture = async () => {}) {
   });
   const script = await build({ entryPoints: ["src/content/quickplay.ts"], bundle: true, write: false });
   await page.addScriptTag({ content: script.outputFiles[0].text });
+  // the notice module (content/launch-notice.js in the extension) served to launch.ts as a data: URL
+  const notice = await build({ entryPoints: ["src/shared/launchNotice.ts"], bundle: true, format: "esm", write: false });
+  const noticeUrl = "data:text/javascript;base64," + Buffer.from(notice.outputFiles[0].text).toString("base64");
+  await page.evaluate((u) => { window.chrome.runtime = { getURL: () => u }; }, noticeUrl);
   const play = page.getByRole("button", { name: "Play" });
   for (const [card, column] of [[".game-card", ".thumb"], [".grid-tile", ".featured-game-icon-container"]]) {
     await page.locator(column).hover();
@@ -40,6 +44,14 @@ export async function testPlayLayout(page, capture = async () => {}) {
     await page.locator(card + " a").evaluate(a => { a.href = "/games/33"; });
     await play.click();
     assert.deepEqual(await page.evaluate(() => window.launches.splice(0)), ["roblox://experiences/start?placeId=33"]);
+    // the "Opening Roblox…" notice: one, automatic server, focus left on Play, Esc closes it
+    const notice = page.locator("#rx-launch");
+    await notice.waitFor({ timeout: 2500 });
+    assert.equal(await notice.count(), 1);
+    assert.match(await notice.innerText(), /Opening Roblox…[\s\S]*Automatic server/);
+    assert.equal(await page.evaluate(() => !!document.activeElement?.closest("#rx-launch")), false, "the notice never takes focus");
+    await page.keyboard.press("Escape");
+    await notice.waitFor({ state: "detached", timeout: 2500 });
   }
 }
 

@@ -13,6 +13,8 @@ const out = await esbuild.build({ entryPoints: ["src/shared/settingsCore.ts"], b
 const m = await import("data:text/javascript;base64," + Buffer.from(out.outputFiles[0].text).toString("base64"));
 const KEY = "roxtra.settings";
 
+assert.equal((await m.loadSettings())["accounts.enabled"], true, "the local switcher starts on");
+assert.equal(d[KEY], undefined, "loading defaults writes nothing");
 await m.saveSettings({ "theme.amoled": true });
 assert.deepEqual(d[KEY], { "theme.amoled": true }, "only the changed key is stored");
 await m.saveSettings({ "x.y": 1 });
@@ -20,9 +22,10 @@ assert.deepEqual(d[KEY], { "theme.amoled": true, "x.y": 1 }, "later saves add to
 assert.equal((await m.loadSettings())["friends.bulkUnfriend"], false, "an untouched key follows the current default");
 
 // migration: old frozen default dropped, other choices and untouched keys survive, runs once
-d[KEY] = { "friends.bulkUnfriend": true, "theme.amoled": true };
+d[KEY] = { "friends.bulkUnfriend": true, "theme.amoled": true, "accounts.enabled": false };
 await m.migrateSettings();
-assert.deepEqual(d[KEY], { "theme.amoled": true });
+assert.deepEqual(d[KEY], { "theme.amoled": true, "accounts.enabled": false });
+assert.equal((await m.loadSettings())["accounts.enabled"], false, "migration respects the switcher opt-out");
 assert.equal((await m.loadSettings())["friends.bulkUnfriend"], false);
 await m.saveSettings({ "friends.bulkUnfriend": true }); // a deliberate choice after the migration stays
 await m.migrateSettings();

@@ -132,5 +132,19 @@ assert.equal(m.nextDelayMs(m.initial(), 0), 15_000); assert.equal(m.nextDelayMs(
   assert.match(m.statusLine(run([{ t: "presence", now: T0 + 1, res: pres({ type: 0, placeId: null, gameId: null, location: "" }) }], q).s, "Bob"), /Bob is offline/);
   assert.equal(m.statusLine(run([{ t: "cancel" }], q).s, "Bob"), "Left the queue");
   assert.equal(m.statusLine(run([{ t: "tick", now: T0 + m.GIVE_UP_MS }], q).s, "Bob"), "Left the queue after an hour without a joinable server.");
+  // Streamer Mode (friends hidden): no state names the player; named lines keep the name otherwise
+  const all = [];
+  for (const phase of ["idle", "queued", "launched", "gaveup", "cancelled", "failed"])
+    for (const seen of ["unknown", "offline", "online", "full", "unverified", "ingame", "studio", "nojoin", "ratelimited", "error"])
+      for (const checks of [0, 1]) all.push({ ...q, phase, seen, checks, failStatus: 403 });
+  for (const s of all) {
+    const anon = m.statusLine(s, "Bob", true);
+    assert.doesNotMatch(anon, /Bob/, JSON.stringify(s));
+    assert.doesNotMatch(anon, /(^|\. )your friend/, "sentences start with a capital: " + anon);
+  }
+  assert.equal(m.statusLine({ ...q, seen: "offline", checks: 1 }, "Bob", true), "Your friend is offline. Waiting for a seat on your friend's server.");
+  assert.match(m.statusLine({ ...q, seen: "offline", checks: 1 }, "Bob"), /^Bob is offline/);
+  // after the launch the card says nothing more about opening: the launch notice and the card's one manual link do
+  assert.equal(m.statusLine({ ...q, phase: "launched" }, "Bob"), "");
 }
 console.log("queuejoin.test ok");

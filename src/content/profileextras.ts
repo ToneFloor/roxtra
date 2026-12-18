@@ -1,8 +1,6 @@
 // Extras on /users/<id>/profile, placed inside Roblox's own UI instead of a card of ours:
-//   - "Joined" and "Friends for" are pills in Roblox's stats row (next to Friends / Followers / Following);
-//   - last online, mutual friends, verified age, most-played-together game, creator stats and the private note are sections
-//     at the end of Roblox's About dialog, the one the "more" button under the bio opens.
-// Efficiency: the pills cost three cached requests (joined, friends since, Rolimons value via the background worker); everything else is requested only once that dialog is opened.
+// Friendship duration sits in the stats row, with the Rolimon's graph link below.
+// Other details load when "more" opens Roblox's About dialog.
 // Notes never leave chrome.storage.local.
 // Adapted from RoValra (GPL-3.0) content/features/profile/friends/friendsSince.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Adapted from RoValra (GPL-3.0) content/features/profile/friends/mutualFriends.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
@@ -11,7 +9,7 @@
 // Adapted from RoValra (GPL-3.0) content/features/profile/header/lastplayed.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
-import { getUser, rbx } from "../shared/api";
+import { getUser, rbx, thumb } from "../shared/api";
 import { viewerId } from "../shared/session";
 import { rolimonsPlayerLink } from "../shared/rolimons";
 import { getRolimonsPlayer } from "../shared/rolimonsClient";
@@ -28,10 +26,23 @@ const DIALOG_HEAD = ".foundation-web-dialog-content .group-description-dialog-bo
 
 const CSS = `
 .flex-nowrap:has(> .rx-stat){flex-wrap:wrap}
-[aria-disabled=true]~.rx-stat{opacity:.5}
+.user-profile-header .rx-stat[data-rx=friends]{color:var(--rx-text-strong);opacity:1}
+.user-profile-header a.rx-stat{display:block;align-self:flex-start;width:fit-content;max-width:100%;color:#145bcd;font-size:16px;font-weight:600;line-height:24px;text-decoration:none}
+body.dark-theme .user-profile-header a.rx-stat{color:#78b5ff}
+@media(prefers-color-scheme:dark){body:not(.light-theme) .user-profile-header a.rx-stat{color:#78b5ff}}
+.user-profile-header a.rx-stat:hover{text-decoration:underline;text-underline-offset:3px}
+.user-profile-header a.rx-stat:focus-visible{outline:2px solid currentColor;outline-offset:3px}
 #rx-about [hidden],#rx-about:not(:has(> :not([hidden]))){display:none!important}
+#rx-about h3{margin:0}
 #rx-about a{color:inherit;text-decoration:underline}
-#rx-about .rx-list{display:flex;flex-wrap:wrap;gap:4px 12px;max-height:110px;overflow:auto}
+#rx-about .rx-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:12px 8px}
+#rx-about .rx-list a{min-width:0;text-align:center;text-decoration:none;font:inherit;font-size:14px;font-weight:500;line-height:20px;border-radius:var(--rx-r2)}
+#rx-about .rx-list a:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+#rx-about .rx-list span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#rx-about .rx-list a:hover span{text-decoration:underline;text-underline-offset:2px}
+#rx-about .rx-face{width:60px;height:60px;margin:0 auto 4px;border-radius:50%;overflow:hidden;background:var(--rx-surface-3);font-size:22px;line-height:60px}
+#rx-about .rx-face:empty::before{content:attr(data-initial)}
+#rx-about .rx-face img{display:block;width:100%;height:100%}
 #rx-about .rx-note{width:100%;text-align:left;cursor:text;border:1px solid var(--rx-line);background:transparent;color:inherit;border-radius:var(--rx-r2);padding:8px 12px;font:inherit;white-space:pre-wrap;word-break:break-word}
 #rx-about .rx-note:hover{border-color:var(--rx-line-strong)}
 #rx-about .rx-note.rx-empty{color:var(--rx-text-muted)}
@@ -130,40 +141,40 @@ function whenVisible(el: Element, cb: () => void) {
 const once = <T>(f: () => Promise<T>) => { let p: Promise<T> | undefined; return () => (p ??= f()); };
 const friendInfo = once(() => insights(STRATEGY.TC));
 
-/** Keeps `.rx-stat` pills at the end of Roblox's stats row. React owns the row: put them back if an early re-render drops them. */
-async function statPills(s: Settings, friend: boolean) {
+/** React can replace the header while either request is in flight. */
+async function profileHeader(s: Settings, other: boolean) {
+  const showDuration = s["profileExtras.friends"] && other;
+  if (!showDuration && !s["profile.rolimons"]) return;
   const ROW_LINK = ".user-profile-header a.radius-circle";
-  const pills: HTMLElement[] = [];
+  const anchor = await waitFor(ROW_LINK);
+  const header = anchor?.closest(".profile-header-overlay") ?? anchor?.closest(".user-profile-header");
+  if (!header) return;
+  let duration: HTMLSpanElement | undefined, graph: HTMLAnchorElement | undefined;
   const place = () => {
-    const row = document.querySelector(ROW_LINK)?.parentElement;
-    if (row && pills.some((p) => p.parentElement !== row)) row.append(...pills);
+    const row = header.querySelector(ROW_LINK)?.parentElement;
+    if (!row) return;
+    if (duration && !row.querySelector(".rx-stat")) row.append(duration);
+    if (graph && !row.nextElementSibling?.matches("a.rx-stat")) row.after(graph);
   };
-  const add = (key: string, text: string, title: string, href?: string) => {
-    const inner = h("span", { class: "padding-y-xsmall text-no-wrap text-truncate-end" }, text);
-    pills.push(href ? h("a", { class: `${PILL} rx-stat`, "data-rx": key, title, href, target: "_blank", rel: "noopener noreferrer" }, inner) : h("span", { class: `${PILL} rx-stat`, "data-rx": key, title }, inner));
-    pills.sort((a, b) => Number(b.dataset.rx === "joined") - Number(a.dataset.rx === "joined")); // same order whichever answer lands first
-    place();
-  };
-  if (!(await waitFor(ROW_LINK))) return;
   const obs = new MutationObserver(place);
-  obs.observe(document.querySelector(".profile-header-overlay") ?? document.querySelector(".user-profile-header")!, { childList: true, subtree: true });
+  obs.observe(header, { childList: true, subtree: true });
   setTimeout(() => obs.disconnect(), 15_000);
 
-  if (s["profileExtras.extras"]) void getUser(uid).then((u) => {
-    const ms = Date.parse(u.created);
-    if (!Number.isFinite(ms)) return;
-    add("joined", `Joined ${new Date(ms).toLocaleDateString(undefined, { year: "numeric", month: "short" })}`, `${fmtDate(ms)} (${spanLabel(ms, Date.now()) || "today"})`);
-  }).catch(() => {});
-  // Rolimons value (one cached request per profile view, hidden when Rolimons has nothing) and a link to their graph
   if (s["profile.rolimons"]) void getRolimonsPlayer(uid).then((p) => {
     if (!p) return;
-    const n = (v: number) => v.toLocaleString();
-    add("rolimons", `Rolimons value ${n(p.value || p.rap)}${p.value && p.rap ? ` · RAP ${n(p.rap)}` : ""}`, `Rolimons: value ${n(p.value)}, RAP ${n(p.rap)}. Opens their Rolimons page with the graph.`, rolimonsPlayerLink(uid));
+    const figures = [];
+    if (p.value) figures.push(`value ${p.value.toLocaleString()}`);
+    if (p.rap) figures.push(`RAP ${p.rap.toLocaleString()}`);
+    graph = h("a", { class: "rx-stat", "data-rx": "rolimons", href: rolimonsPlayerLink(uid),
+      title: "View graph on Rolimon's", target: "_blank", rel: "noopener noreferrer" }, `Rolimon's ${figures.join(" · ")}`);
+    place();
   });
-  if (s["profileExtras.friends"] && friend) void friendInfo().then(({ friendsSince: ms }) => {
+  if (showDuration) void friendInfo().then(({ friendsSince: ms }) => {
     if (!ms) return;
     const span = spanLabel(ms, Date.now());
-    add("friends", span && span !== "today" ? `Friends for ${span}` : "Friends since today", `Friends since ${fmtDate(ms)}`);
+    duration = h("span", { class: `${PILL} rx-stat`, "data-rx": "friends", title: `Friends since ${fmtDate(ms)}` },
+      h("span", { class: "padding-y-xsmall text-no-wrap text-truncate-end" }, span && span !== "today" ? `Friends for ${span}` : "Friends since today"));
+    place();
   });
 }
 
@@ -173,13 +184,25 @@ function aboutSections(s: Settings, authed: number | null, host: Element): HTMLE
   const root = h("div", { id: "rx-about", class: "gap-xxlarge flex flex-col" });
   const slot = (key: string, title: string) => {
     const body = h("div", { class: "text-body-medium" });
-    const sec = h("div", { class: "gap-small flex flex-col", "data-rx": key }, h("span", { class: "group-description-dialog-body-header text-heading-small block" }, title), body);
+    const sec = h("div", { class: "gap-small flex flex-col", "data-rx": key }, h("h3", { class: "group-description-dialog-body-header text-heading-small block" }, title), body);
     sec.hidden = true;
     root.append(sec);
     return (...kids: (Node | string)[]) => { body.replaceChildren(...kids); sec.hidden = false; };
   };
-  const online = slot("online", "Last online"), mutual = slot("mutual", "Mutual friends"), age = slot("age", "Verified age"),
+  const joined = slot("joined", "Joined"), online = slot("online", "Last online"), mutual = slot("mutual", "Mutual friends"), age = slot("age", "Verified age"),
     together = slot("together", "You play together most"), creator = slot("creator", "Creator"), note = slot("note", "Private note");
+
+  if (s["profileExtras.extras"]) whenVisible(host, () => {
+    const dialog = host.closest(".foundation-web-dialog-content") ?? host;
+    const hasJoined = () => dialog.querySelector("[data-testid*=join-date i],.profile-join-date") ||
+      [...dialog.querySelectorAll("span,dt,h3")].some((el) => !root.contains(el) &&
+        /^(?:join(?:ed)? date|date joined|joined)\b/i.test(el.textContent?.trim() ?? ""));
+    if (!host.isConnected || hasJoined()) return;
+    void getUser(uid).then((u) => {
+      const ms = Date.parse(u.created);
+      if (Number.isFinite(ms) && host.isConnected && !hasJoined()) joined(`${fmtDate(ms)} (${spanLabel(ms, Date.now()) || "today"})`);
+    }).catch(() => {});
+  });
 
   if (s["profileExtras.extras"] && other) void rbx<unknown>("https://presence.roblox.com/v1/presence/users", { method: "POST", body: { userIds: [uid] }, ttl: 20_000, retry429: false }).then((r) => {
     const p = presenceMap([r]).get(uid);
@@ -189,8 +212,25 @@ function aboutSections(s: Settings, authed: number | null, host: Element): HTMLE
   }).catch(() => {});
 
   if (other && (s["profileExtras.friends"] || s["profileExtras.extras"])) void friendInfo().then(async (ins) => {
-    if (s["profileExtras.friends"] && ins.mutual.length) mutual(h("div", { class: "rx-list" }, ins.mutual.slice(0, 40).map((m) => h("a", { href: `/users/${m.id}/profile` }, m.name || `#${m.id}`)),
-      ins.mutual.length > 40 ? `and ${ins.mutual.length - 40} more` : ""));
+    if (s["profileExtras.friends"] && ins.mutual.length) {
+      const list = h("div", { class: "rx-list" });
+      const friends = ins.mutual.slice(0, 40).map(({ id, name }) => {
+        const label = name || `#${id}`;
+        const face = h("div", { class: "rx-face", "aria-hidden": "true", "data-initial": [...label][0].toUpperCase() });
+        list.append(h("a", { href: `/users/${id}/profile`, title: label, "aria-description": `#${id}` }, face, h("span", null, label)));
+        return { id, face };
+      });
+      mutual(list, ins.mutual.length > 40 ? `and ${ins.mutual.length - 40} more` : "");
+      whenVisible(list, () => {
+        if (!list.getClientRects().length) return;
+        friends.forEach(({ id, face }) => void thumb("users/avatar-headshot", id).then((url) => {
+          if (!url || !list.isConnected) return;
+          const img = h("img", { alt: "" });
+          img.onload = () => face.append(img);
+          img.src = url;
+        }));
+      });
+    }
     if (!s["profileExtras.extras"]) return;
     if (ins.ageBand) age(ins.ageBand);
     if (!ins.friendsSince) return;
@@ -227,7 +267,7 @@ async function main() {
   }, true);
 
   const authed = await viewerId(); // shared/session.ts: meta tag first, else one call per page for every bundle
-  await statPills(s, authed != null && authed !== uid);
+  await profileHeader(s, authed != null && authed !== uid);
 }
 
 void main();

@@ -60,8 +60,8 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
     const file = h("input", { id: "rxs-file", type: "file", accept: "application/json", hidden: true }) as HTMLInputElement;
     const q = h("input", { id: "rxs-q", type: "search", class: "form-control input-field", placeholder: "Search all settings", "aria-label": "Search ROXTRA settings", autocomplete: "off", spellcheck: "false" }) as HTMLInputElement;
     const changed = h("input", { id: "rxs-changed", type: "checkbox" }) as HTMLInputElement;
-    const recBtn = b("rxs-preset-recommended", "Recommended setup", "Everyday features on. Anything that acts on your account or runs in the background stays off.", true);
-    const minBtn = b("rxs-preset-minimal", "Minimal", "Only hover previews, Power Search, no ads and faster pages.");
+    const recBtn = b("rxs-preset-recommended", PRESET_INFO.recommended.title, PRESET_INFO.recommended.blurb, true);
+    const minBtn = b("rxs-preset-minimal", PRESET_INFO.minimal.title, PRESET_INFO.minimal.blurb);
     const status = h("span", { id: "rxs-status", class: k("status text-body-medium"), role: "status", "aria-live": "polite" });
     const root = h("div", { id: "rxs-root", class: k("root") });
     const dlgBody = h("div", { id: "rxs-imp-body" });

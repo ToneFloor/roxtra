@@ -37,8 +37,8 @@ try {
       name: document.querySelector("#rx-banned h1")?.textContent,
       tag: document.querySelector(".rx-banned-tag")?.textContent,
       chips: [...document.querySelectorAll("#rx-banned .rx-head .rx-chip")].map((c) => c.textContent),
-      tiles: document.querySelectorAll("#rx-banned-outfit .rx-tile").length,
-      groups: [...document.querySelectorAll("#rx-banned-outfit h3")].map((x) => x.textContent),
+      tiles: Number(/\((\d+)\)/.exec([...document.querySelectorAll("#rx-bp .rx-cats button")].map((b) => `${b.firstChild.textContent} (${b.querySelector("b").textContent})`)[0] ?? "")?.[1]), // the All pill: the row itself shows one page
+      groups: [...document.querySelectorAll("#rx-bp .rx-cats button")].map((b) => `${b.firstChild.textContent} (${b.querySelector("b").textContent})`).slice(1),
       prices: document.querySelectorAll("#rx-banned-outfit .rx-price").length,
       imgs: [...document.querySelectorAll("#rx-banned-outfit .rx-tile img")].filter((i) => i.src).length,
       swatches: document.querySelectorAll("#rx-banned-outfit .rx-swatch").length,
@@ -51,8 +51,8 @@ try {
     console.log("   ", JSON.stringify(d));
     check("REAL: name + @user", d.name === "KT R0BIN");
     check("REAL: Banned tag, joined date, id chips", d.tag === "Banned" && d.chips.includes("Joined Apr 22, 2015") && d.chips.includes("ID 83410246"), d.chips.join(","));
-    check("REAL: 21 asset tiles", d.tiles === 21, String(d.tiles));
-    check("REAL: items grouped (>=4 groups, counts sum to 21)", d.groups.length >= 4 && d.groups.reduce((n, g) => n + Number(/\((\d+)\)/.exec(g)[1]), 0) === 21, d.groups.join(" / "));
+    check("REAL: 21 worn items (All pill)", d.tiles === 21, String(d.tiles));
+    check("REAL: category pills (>=4, counts sum to 21)", d.groups.length >= 4 && d.groups.reduce((n, g) => n + Number(/\((\d+)\)/.exec(g)[1]), 0) === 21, d.groups.join(" / "));
     check("REAL: price badges loaded", d.prices > 0, String(d.prices));
     check("REAL: body colour swatches (6)", d.swatches === 6);
     check("REAL logged-out: 3D needs login -> one-line note, viewer removed, grid kept", /^Log in to Roblox to see this avatar in 3D/.test(d.note ?? "") && !d.view3d && d.tiles === 21, d.note);
@@ -97,7 +97,7 @@ try {
     const d = await page.evaluate(() => ({
       name: document.querySelector("#rx-banned h1")?.textContent, tag: document.querySelector(".rx-banned-tag")?.textContent,
       desc: document.querySelector(".rx-desc")?.textContent, joined: [...document.querySelectorAll(".rx-head .rx-chip")].map((c) => c.textContent),
-      groups: [...document.querySelectorAll("#rx-banned-outfit h3")].map((x) => x.textContent),
+      groups: [...document.querySelectorAll("#rx-bp .rx-cats button")].map((b) => `${b.firstChild.textContent} (${b.querySelector("b").textContent})`),
       prices: [...document.querySelectorAll("#rx-banned-outfit .rx-price")].map((x) => x.textContent),
       type: document.querySelector("#rx-banned-outfit .rx-top .rx-chip")?.textContent,
       games: [...document.querySelectorAll("#rx-banned .rx-game .rx-name")].map((x) => x.textContent), visits: [...document.querySelectorAll(".rx-visits")].map((x) => x.textContent),
@@ -105,7 +105,7 @@ try {
     }));
     console.log("   ", JSON.stringify(d));
     check("MOCK banned: name, tag, description, joined (UTC-stable)", d.name === "Mock Banned" && d.tag === "Banned" && d.desc === "hello from mock" && d.joined.includes("Joined Mar 5, 2019"), d.joined.join(","));
-    check("MOCK banned: groups Accessories(2)/Clothing(1)/Animations(1)", d.groups.join("|") === "Accessories (2)|Clothing (1)|Animations & emotes (1)", d.groups.join("|"));
+    check("MOCK banned: pills All(4)/Accessories(2)/Clothing(1)/Animations(1)", d.groups.join("|") === "All (4)|Accessories (2)|Clothing (1)|Animations & emotes (1)", d.groups.join("|"));
     check("MOCK banned: price badges incl. Limited + Off sale", d.prices.includes("R$ 75") && d.prices.some((p) => /^Limited/.test(p)) && d.prices.includes("Off sale"), d.prices.join(","));
     check("MOCK banned: R15 chip", d.type === "R15");
     check("MOCK banned: games sorted by visits, K/M format", d.games.join("|") === "Top game|Zero visits" && d.visits.join("|") === "1.2M visits|0 visits", d.visits.join("|"));

@@ -132,13 +132,15 @@ try {
 
   // presets never turn on risky options
   const risky = Object.fromEntries(RISKY.map((o) => [o.id, true]));
+  const otherRisks = RISKY.filter((o) => o.id !== "accounts.enabled");
   await putS(risky); await o2.waitForTimeout(150);
   check("watch: changes from storage show up", await o2.locator('.row[data-id="trades.live"] input').isChecked());
   for (const [btn, name] of [["#preset-recommended", "Recommended"], ["#preset-minimal", "Minimal"]]) {
     await putS(risky); await o2.waitForTimeout(100);
     await o2.click(btn); await o2.waitForTimeout(250);
     const s2 = await getS();
-    check(`${name} preset leaves no account-acting or background option on`, RISKY.every((o) => s2[o.id] === false), RISKY.filter((o) => s2[o.id] !== false).map((o) => o.id).join());
+    check(`${name} preserves the enabled switcher`, s2["accounts.enabled"] === true);
+    check(`${name} turns all other risky options off`, otherRisks.every((o) => s2[o.id] === false), otherRisks.filter((o) => s2[o.id] !== false).map((o) => o.id).join());
   }
   check("Minimal turned most things off", (await o2.locator('.row[data-id="trades.insights"] input').isChecked()) === false && await o2.locator('.row[data-id="search.enabled"] input').isChecked());
   await o2.screenshot({ path: path.join(OUT, "options-minimal.png") });
@@ -146,7 +148,7 @@ try {
   check("Undo on the preset toast restores the previous values", (await getS())["trades.live"] === true);
   await o2.click("#preset-recommended"); await o2.waitForTimeout(250);
   const sRec = await getS();
-  check("Recommended: normal features on, hide banners on, risky off", sRec["trades.insights"] === true && sRec["ui.hideUpsells"] === true && RISKY.every((o) => sRec[o.id] === false));
+  check("Recommended: normal features on, hide banners on, switcher unchanged", sRec["trades.insights"] === true && sRec["ui.hideUpsells"] === true && sRec["accounts.enabled"] === true && otherRisks.every((o) => sRec[o.id] === false));
 
   // only show changed + reset group
   await o2.click("#reset"); await o2.waitForTimeout(250);
@@ -184,10 +186,13 @@ try {
   await o2.waitForTimeout(250);
   const sI = await getS();
   check("import round-trip restores the settings", sI["peek.delay"] === 700 && sI["theme.roundness"] === "round" && sI["theme.amoled"] === true);
-  check("import summary shown", (await o2.locator("#imp-body").textContent()).includes("settings imported"));
+  check("import keeps the default switcher on without writing it", exported["accounts.enabled"] === true && !("accounts.enabled" in sI) && await o2.locator('.row[data-id="accounts.enabled"] input').isChecked());
+  const summary = await o2.locator("#imp-body").textContent();
+  check("import summary has no false warning", summary.includes("settings imported") && !summary.includes("were not turned on"));
   await o2.click("#imp-close");
 
   // hostile file: risky switches on, bad types, CSS
+  await putS({ "accounts.enabled": false }); await o2.waitForTimeout(150);
   const evil = { ...Object.fromEntries(RISKY.map((o) => [o.id, true])), "peek.delay": "fast", "layout.width": 9999, "theme.roundness": "blob", "adv.customCss": ".rx-cancel{display:none}", "perf.reduceMotion": true };
   const evilPath = path.join(userDir, "evil.json"); fs.writeFileSync(evilPath, JSON.stringify(evil));
   await o2.setInputFiles("#file", evilPath); await o2.waitForSelector("#imp[open]"); await o2.waitForTimeout(250);

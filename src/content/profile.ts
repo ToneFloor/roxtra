@@ -4,9 +4,9 @@
 import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
 import { icon } from "../shared/icons";
-import { getAvatar, getCatalogDetails, getFriends, thumb, type AvatarAsset, type CatalogItem } from "../shared/api";
+import { getAvatar, getCatalogDetails, getFriends, thumb, type AvatarAsset } from "../shared/api";
 import { CATS_CSS, groupAssets } from "../shared/avatarView";
-import { classify, costBreakdown, costLabel, summarizeCost } from "../shared/outfitMath";
+import { classify, costBreakdown, costLabel, summarizeCost, type Priced } from "../shared/outfitMath";
 
 const CSS = `${CATS_CSS}
 .profile-content{display:flex;flex-direction:column}
@@ -37,8 +37,10 @@ const CSS = `${CATS_CSS}
 .rx-wr-row::-webkit-scrollbar{display:none}
 #rx-wear .item-card{flex:0 0 152px;width:152px;height:auto;margin:0;padding:0;float:none;min-width:0}
 #rx-wear .item-card-container,#rx-wear .item-card-thumb-container{width:100%;max-width:none;height:auto;max-height:none;margin:0;padding:0}
-#rx-wear .thumbnail-2d-container{display:block;width:100%;height:auto;aspect-ratio:1}
+#rx-wear .thumbnail-2d-container{position:relative;display:block;width:100%;height:auto;aspect-ratio:1}
 #rx-wear .thumbnail-2d-container img{display:block;width:100%;height:100%}
+#rx-wear .rx-wr-limited{position:absolute;bottom:0;left:0;display:flex;padding:0 9px 0 4px;border-bottom-left-radius:8px;clip-path:polygon(0 0,calc(100% - 8px) 0,100% 100%,0 100%);background:#008542;color:#fff;font:700 10px/14px var(--rx-font);pointer-events:none}
+#rx-wear .rx-wr-limited b{margin:0 -9px 0 1px;padding:0 10px;clip-path:polygon(0 0,100% 0,100% 100%,8px 100%);background:#ffe600;color:#171717}
 #rx-wear [hidden]{display:none!important}
 #rx-wear .item-card-price{min-height:20px;padding:0}
 #rx-wear .icon-robux-16x16{margin-left:0}
@@ -52,12 +54,11 @@ const CSS = `${CATS_CSS}
 
 const uid = Number(/\/users\/(\d+)\//.exec(location.pathname)?.[1] ?? 0);
 
-function priceLine(d?: CatalogItem): (Node | string)[] {
-  if (!d) return [];
-  const c = classify(d);
-  if (c.kind === "free") return [h("span", { class: "text-robux-tile" }, "Free")];
-  if (!c.price) return [c.kind === "limited" ? "Limited" : "Off sale"];
-  return [h("span", { class: "icon-robux-16x16" }), h("span", { class: "text-robux-tile" }, c.price.toLocaleString()), c.kind === "limited" ? " Limited" : ""];
+function priceLine({ kind, price }: Priced): (Node | string)[] {
+  if (kind === "unknown") return [];
+  if (kind === "free") return [h("span", { class: "text-robux-tile" }, "Free")];
+  if (price == null) return [kind === "limited" ? "Price unavailable" : "Off sale"];
+  return [h("span", { class: "icon-robux-16x16" }), h("span", { class: "text-robux-tile" }, price.toLocaleString())];
 }
 
 /** One item in the markup of Roblox's own profile item cards, so Roblox's stylesheet draws it. */
@@ -106,7 +107,17 @@ function build(assets: AvatarAsset[], s: Settings): HTMLElement {
   draw();
 
   if (s["profile.prices"]) void getCatalogDetails(assets.map((a) => a.id)).then((d) => {
-    for (const [a, c] of cards) c.querySelector(".item-card-price")!.replaceChildren(...priceLine(d.get(a.id)));
+    for (const [a, c] of cards) {
+      const item = d.get(a.id);
+      const priced = classify(item);
+      c.querySelector(".item-card-price")!.replaceChildren(...priceLine(priced));
+      if (priced.kind === "limited") {
+        const unique = item?.itemRestrictions?.includes("LimitedUnique");
+        c.querySelector(".thumbnail-2d-container")!.append(h("span", {
+          class: "rx-wr-limited", role: "img", "aria-label": unique ? "Limited Unique" : "Limited"
+        }, "LIMITED", unique && h("b", null, "U")));
+      }
+    }
     if (!d.size || !s["outfits.cost"]) return;
     const sum = summarizeCost(assets, d);
     const label = costLabel(sum);

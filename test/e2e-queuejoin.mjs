@@ -102,7 +102,8 @@ try {
     const L = await launches();
     check("D: exactly one launch with the roblox:// link (placeId + server id)", L.length === 1 && L[0] === `roblox://experiences/start?placeId=111&gameInstanceId=${JOB}`, JSON.stringify(L));
     const notice = await page.textContent("#rx-qj [data-rx=notice]");
-    check("D: clear notice shown with manual link", /Target Player is in an experience you can join/.test(notice) && !!(await page.$("#rx-qj [data-rx=manual]")));
+    check("D: card keeps ONE manual link (same href), no second opening message", notice.trim() === "Nothing happened? Click here to join." && await page.$$eval("#rx-qj [data-rx=manual]", (a) => a.length === 1 && a[0].getAttribute("href")) === L[0]
+      && !(await page.textContent("#rx-qj [data-rx=status]")).trim() && !(await page.$("#rx-qj [role=alert]")));
     await page.screenshot({ path: path.join(OUT, "queuejoin-D3-launched.png") });
     const pAtLaunch = presence;
     await page.waitForTimeout(13000);   // > 2 intervals

@@ -81,9 +81,32 @@ export function findCool(text) {
 for (const x of ["#7c5cff", "#335fff", "#8b5cf6", "#4a58e8", "hsl(250,80%,60%)", "var(--color-selection-start,#335fff)", "rgba(51,95,255,.1)", "linear-gradient(135deg,#222,#333)", "#5b6cff", "#0074bd"]) assert.ok(findCool(x).length > 0, `detector must flag ${x}`);
 for (const x of ["#202227", "#f7f7f8", "#c8161d", "#ff6b63", "#1b7a3a", "#8a5a00", "#6a6f81", "#494d5a", "rgba(0,0,0,.5)", "var(--rx-brand)", "#121215", "#59606b"]) assert.deepEqual(findCool(x), [], `detector must not flag ${x}`);
 
+// Only the Rolimon's graph uses blue. Check each foreground before removing it from the accent scan.
+function checkGraphColors(text) {
+  const lines = text.split("\n");
+  const link = ".user-profile-header a.rx-stat";
+  for (const [selector, theme, expected] of [
+    [link, "light", "#145bcd"],
+    [`body.dark-theme ${link}`, "dark", "#78b5ff"],
+    [`@media(prefers-color-scheme:dark){body:not(.light-theme) ${link}`, "dark", "#78b5ff"],
+  ]) {
+    const i = lines.findIndex(line => line.startsWith(selector + "{"));
+    const rule = lines[i]?.slice(selector.length + 1).split("}")[0];
+    const color = rule?.split(";").find(d => d.startsWith("color:"))?.slice(6);
+    assert.equal(color, expected, `Rolimon's graph foreground: ${selector}`);
+    for (const bg of themes[theme].surfaces) {
+      const r = ratio(color, bg);
+      assert.ok(r >= AA_TEXT, `${selector}: ${color} on ${bg} = ${r.toFixed(2)}`);
+    }
+    lines[i] = lines[i].replace(`color:${color}`, "color:inherit");
+  }
+  return lines.join("\n");
+}
+
 for (const f of FILES) {
   if (ALLOW[f]) continue;
-  const bad = findCool(fs.readFileSync(path.join(root, f), "utf8"));
+  const text = fs.readFileSync(path.join(root, f), "utf8");
+  const bad = findCool(f === "src/content/profileextras.ts" ? checkGraphColors(text) : text);
   assert.deepEqual(bad, [], `${f}: purple/blue accent or gradient left: ${bad.slice(0, 5).join(" ")}`);
 }
 // the allow-listed files still may not use Roblox's blue tokens or gradients

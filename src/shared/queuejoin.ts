@@ -104,13 +104,15 @@ export function nextDelayMs(s: QState, pollS: number): number {
 
 export const clampPoll = (v: unknown): number => { const n = Number(v); return Number.isFinite(n) ? Math.min(MAX_POLL_S, Math.max(MIN_POLL_S, Math.round(n))) : DEFAULT_POLL_S; };
 
-/** One line for the card. `name` is the player's display name. */
-export function statusLine(s: QState, name: string): string {
+/** One line for the card. `name` is the player's display name; `anon` (Streamer Mode hides friends) says "your friend" instead. */
+export function statusLine(s: QState, name: string, anon = false): string {
+  const Name = anon ? "Your friend" : name;
+  if (anon) name = "your friend";
   switch (s.phase) {
     case "idle": return "";
     case "cancelled": return "Left the queue";
     case "gaveup": return "Left the queue after an hour without a joinable server.";
-    case "launched": return `Joining ${name}...`;
+    case "launched": return ""; // the launch notice and the card's manual link say it once
     case "failed": return s.failStatus === 401 || s.failStatus === 403
       ? "Roblox refused the lookup (are you logged in?). Queue stopped. Try Join on their profile if available."
       : "Could not verify a seat. Queue stopped. Try Join on their profile if available.";
@@ -119,8 +121,8 @@ export function statusLine(s: QState, name: string): string {
       if (s.seen === "unverified") return "Cannot verify a seat yet. Retrying. You can also use Join on their profile if available.";
       if (s.seen === "ratelimited") return `Roblox is rate limiting the lookup. Waiting longer before the next check. Waiting for a seat on ${name}'s server.`;
       if (s.seen === "error") return `Status lookup failed, trying again. Waiting for a seat on ${name}'s server.`;
-      const state = s.checks === 0 ? "Checking..." : s.seen === "offline" ? `${name} is offline.` : s.seen === "online" ? `${name} is online but not in an experience.`
-        : s.seen === "studio" ? `${name} is in Roblox Studio.` : s.seen === "nojoin" ? `${name} is in an experience you can't join (private or hidden).` : "Checking...";
+      const state = s.checks === 0 ? "Checking..." : s.seen === "offline" ? `${Name} is offline.` : s.seen === "online" ? `${Name} is online but not in an experience.`
+        : s.seen === "studio" ? `${Name} is in Roblox Studio.` : s.seen === "nojoin" ? `${Name} is in an experience you can't join (private or hidden).` : "Checking...";
       return `${state} Waiting for a seat on ${name}'s server.`;
     }
   }

@@ -15,6 +15,8 @@ import {
 export { Avatar3dError };
 export type ViewerSource = RenderBody | string;
 export type ViewerOpts = {
+  /** Passive card thumbnail with no toolbar or focus target. */
+  preview?: boolean;
   /** Turn slowly while idle. Default: on, off when the system asks for reduced motion. */
   autoRotate?: boolean;
   /** On Roblox's 429: show a countdown and a "Try again" button inside the container (default) instead of failing `ready`. */
@@ -96,6 +98,7 @@ async function renderThumb(body: RenderBody, e: { cancelled: boolean }): Promise
     if (wait == null) throw new Avatar3dError("error", `render ${r.state}`);
     await sleep(wait);
   }
+  if (e.cancelled) throw new Avatar3dError("error", "cancelled");
   const j = JSON.parse(await cdnText(r.imageUrl!)) as Thumb3d;
   if (!j?.obj) throw new Avatar3dError("error", "no obj");
   return j;
@@ -275,7 +278,7 @@ export function mountViewer(box: HTMLElement, source: ViewerSource, opts: Viewer
     resetView: () => {},
     destroy: () => {
       if (destroyed) return;
-      destroyed = true; ac.abort(); cancelAnimationFrame(raf); release?.(); cleanupGl?.();
+      destroyed = true; ac.abort(); cancelAnimationFrame(raf); release?.(); cleanupGl?.(); loseCtx();
     },
   };
   handle.ready = (async () => {
@@ -296,7 +299,9 @@ export function mountViewer(box: HTMLElement, source: ViewerSource, opts: Viewer
       const m = manifestFor(source);
       release = m.release;
       try {
-        scene = await sceneFor(await m.entry.p);
+        const manifest = await m.entry.p;
+        if (destroyed) throw new Avatar3dError("error", "cancelled");
+        scene = await sceneFor(manifest);
         break;
       } catch (e) {
         m.release(); release = null;
@@ -517,17 +522,19 @@ export function mountViewer(box: HTMLElement, source: ViewerSource, opts: Viewer
     document.addEventListener("visibilitychange", () => { last = 0; if (!document.hidden) { redraw(); kick(); } }, sig);
     cleanupGl = () => {
       io.disconnect(); ro.disconnect(); clearTimeout(lostTimer);
-      loseCtx();
     };
     canvas.dataset.tris = String(mesh.tris);
 
-    box.replaceChildren(canvas, h("div", { class: "rx-3d-bar" },
+    if (opts.preview) {
+      canvas.tabIndex = -1;
+      box.replaceChildren(canvas);
+    } else box.replaceChildren(canvas, h("div", { class: "rx-3d-bar" },
       h("span", { class: "rx-3d-hint" }, "Drag to rotate, scroll or pinch to zoom, double-click to reset"), resetBtn, autoBtn));
     draw();
     kick();
   })();
   // a failed or cancelled mount frees what it took (the caller decides what to show)
-  handle.ready.catch(() => { release?.(); cleanupGl?.(); loseCtx(); });
+  handle.ready.catch(handle.destroy);
 
   /** Countdown, then a "Try again" button; resolves on click. Never retries by itself (render calls are rate limited). */
   function rateWait(seconds: number): Promise<void> {

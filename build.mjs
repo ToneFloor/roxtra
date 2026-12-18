@@ -108,6 +108,8 @@ const standalone = {
 };
 
 const lazy = {
+  "content/card-preview": "src/content/cardPreview.ts",
+  "content/emote-preview": "src/content/emotePreview.ts",
   "content/view3d": "src/content/view3d.ts",
   "content/powersearch-ui": "src/content/powersearchUi.ts",
   "content/settings-ui": "src/content/settingsPanel.ts",
@@ -121,7 +123,9 @@ const lazy = {
   "content/outfitpergame-ui": "src/content/outfitpergame.ts",
   "content/watch-ui": "src/content/watch.ts",
   "content/queuejoin-ui": "src/content/queuejoin.ts",
-  "content/copy-universe": "src/content/copyUniverse.ts"
+  "content/copy-universe": "src/content/copyUniverse.ts",
+  "content/banned-ui": "src/content/bannedPanel.ts",
+  "content/launch-notice": "src/shared/launchNotice.ts"
 };
 
 // Only manifest idle scripts share core's isolated world. Keep the worker, extension

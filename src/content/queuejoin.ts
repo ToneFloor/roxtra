@@ -7,6 +7,8 @@ import { getFriendStatus, getUser, rbx } from "../shared/api";
 import { profileUserId } from "../shared/banned";
 import { metaUid } from "../shared/rcache";
 import { viewerId } from "../shared/session";
+import { showLaunch } from "../shared/launch";
+import { namesHidden } from "../shared/launchNotice";
 import { capacityOf, isJoinable, clampPoll, initial, nextDelayMs, parsePresence, reduce, statusLine, type Effect, type PresenceRes, type QEvent, type QState } from "../shared/queuejoin";
 
 const CSS = `
@@ -60,12 +62,15 @@ async function main() {
   injectStyle("roxtra-queuejoin", CSS);
 
   let state: QState = initial();
-  let name = "this player";
+  const ANY = "this player";
+  let name = ANY;
+  let where = ""; // Roblox's place name from the presence answer that allowed the launch
+  let anon = namesHidden(s); // Streamer Mode hides friends: the card says "your friend"
   let timer = 0;
 
   const btn = h("button", { type: "button", class: "rx-btn", "aria-pressed": "false", "data-rx": "toggle" }, "Queue to join");
   const status = h("div", { class: "rx-status", role: "status", "aria-live": "polite", "data-rx": "status", hidden: true });
-  const notice = h("div", { class: "rx-notice", role: "alert", "data-rx": "notice", hidden: true });
+  const notice = h("div", { class: "rx-notice", "data-rx": "notice", hidden: true }); // not announced: the launch notice already says it
   const card = h("section", { id: "rx-qj" },
     h("div", { class: "rx-hd" }, h("h3", null, "Queue to join"), btn),
     h("div", { class: "rx-sub" }, "Checks your friend's status and server for up to an hour while this tab stays open. When a seat is available, it opens Roblox once."),
@@ -75,7 +80,7 @@ async function main() {
     const queued = state.phase === "queued";
     btn.textContent = queued ? "Leave queue" : "Queue to join";
     btn.setAttribute("aria-pressed", String(queued));
-    const line = statusLine(state, name);
+    const line = statusLine(state, name, anon);
     status.textContent = line; status.hidden = !line;
   };
 
@@ -89,10 +94,10 @@ async function main() {
     if (!e) return;
     clearTimeout(timer);
     if (e.kind === "launch") {
-      notice.replaceChildren(`${name} is in an experience you can join. Opening Roblox to join them now. `,
-        h("a", { href: e.url, "data-rx": "manual" }, "Nothing happened? Click here to join."));
+      notice.replaceChildren(h("a", { href: e.url, "data-rx": "manual" }, "Nothing happened? Click here to join.")); // stays after the launch notice closes
       notice.hidden = false;
       launch(e.url);        // exactly once per queue: reduce() returns this effect only on the queued -> launched step
+      showLaunch({ kind: "friend", title: where, names: name === ANY ? [] : [name] });
     }
   }
 
@@ -114,6 +119,7 @@ async function main() {
       const raw = await rbx<unknown>("https://presence.roblox.com/v1/presence/users", { ...fresh, method: "POST", body: { userIds: [uid] } });
       if (!active()) return;
       const presence = parsePresence(raw, uid);
+      where = presence?.location ?? "";
       res = { ok: true, presence };
       if (isJoinable(presence)) {
         const servers = await rbx<{ data?: unknown }>(`https://games.roblox.com/v1/games/${presence.placeId}/servers/Friend?limit=100`, fresh);
@@ -136,7 +142,7 @@ async function main() {
     void poll();
   });
   addEventListener("pagehide", cancel);
-  watchSettings((next) => { if (!next["queueJoin.enabled"]) { cancel(); card.remove(); } });
+  watchSettings((next) => { if (!next["queueJoin.enabled"]) { cancel(); card.remove(); } else { anon = namesHidden(next); paint(); } });
 
   if (overlay) overlay.insertAdjacentElement("afterend", card);
   else { card.classList.add("rx-float"); document.body.append(card); }

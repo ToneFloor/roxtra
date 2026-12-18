@@ -3,5 +3,5 @@
 import "./peekGate"; // the peek card itself (peek.ts = content/peek-ui.js) loads on the first hover over a player link
 import "./powersearch";
 import "./gearmenu"; // gear-menu shortcut to the ROXTRA tab: two delegated listeners, reads settings only when the gear is used
-import "./accountsLauncher"; // ROXTRA switcher behind Roblox's "Switch Accounts" (off by default; one settings read, listeners return at once when off)
+import "./accountsLauncher"; // Roblox's "Switch Accounts" opens ROXTRA unless disabled.
 import "./copyhelper"; // clipboard end of the right-click Copy ID menu: one message listener, nothing else

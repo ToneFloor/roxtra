@@ -14,6 +14,14 @@ const PX = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAA
 
 const TYPES = { 8: "Hat", 11: "Shirt", 64: "T-Shirt Accessory", 27: "Torso" };
 const worn = Array.from({ length: 20 }, (_, i) => { const id = i === 0 ? 11 : i === 1 ? 64 : i === 2 ? 27 : 8; return { id: 1000 + i, name: `Item ${i}`, assetType: { id, name: TYPES[id] } }; });
+const offers = {
+  1003: { price: 0, priceStatus: "Free" },
+  1004: { itemRestrictions: ["Limited"], isOffSale: true, price: 7, lowestResalePrice: 40 },
+  1005: { itemRestrictions: ["LimitedUnique"], price: 10 },
+  1006: { itemRestrictions: ["Collectible"], price: 10, totalQuantity: 50 },
+  1007: { itemRestrictions: ["Limited", "LimitedUnique"], isOffSale: true },
+  1008: { isOffSale: true }
+};
 const inv = []; const fr = { calls: 0, heads: [], n: 12 }; let avatarFails = false, canView = () => [{ canView: true }];
 await routeProfiles(ctx);
 await ctx.route(/^https:\/\/[a-z]+\.roblox\.com\/(?!users\/\d+\/profile)/, (r) => {
@@ -29,7 +37,12 @@ await ctx.route(/^https:\/\/[a-z]+\.roblox\.com\/(?!users\/\d+\/profile)/, (r) =
   }
   if (/\/v1\/users\/\d+\/avatar$/.test(u.pathname)) return avatarFails ? json(r, {}, 500) : json(r, { assets: worn, bodyColors: {}, scales: {}, playerAvatarType: "R15" });
   if (/\/avatar\/users\/\d+\/outfits/.test(u.pathname)) return json(r, { data: [{ id: 5, name: "Fit", isEditable: true, outfitType: "Avatar" }], paginationToken: "" });
-  if (/catalog\/items\/details/.test(u.pathname)) return json(r, { data: (r.request().postDataJSON()?.items ?? []).map((i) => ({ id: i.id, itemType: "Asset", name: "x", price: i.id === 1003 ? 0 : 10, priceStatus: i.id === 1003 ? "Free" : undefined, isOffSale: false })) });
+  if (/catalog\/items\/details/.test(u.pathname)) {
+    const items = r.request().postDataJSON()?.items ?? [];
+    return json(r, { data: items.filter(i => i.id !== 1009).map(({ id }) => ({
+      id, itemType: "Asset", name: "x", ...(offers[id] ?? { price: 10, isOffSale: false })
+    })) });
+  }
   if (u.hostname.startsWith("thumbnails.")) return json(r, { data: (u.searchParams.get("assetIds") ?? u.searchParams.get("userOutfitIds") ?? u.searchParams.get("userIds") ?? "").split(",").filter(Boolean).map((id) => ({ targetId: Number(id), state: "Completed", imageUrl: PX })) });
   return json(r, {}, 404);
 });
@@ -64,6 +77,22 @@ try {
   check("prices and total", await page.$eval("#rx-wear", (e) => [...e.querySelectorAll(".item-card-price")].slice(0, 5).map((x) => x.textContent.trim()).includes("Free") && e.querySelector(".rx-wr-cost").textContent.includes("R$ 180")), await page.$$eval("#rx-wear .item-card-price", (es) => es.map((e) => e.textContent).join()));
   await page.locator("#rx-wear .rx-cats button", { hasText: "Clothing" }).click();
   check("a tab shows its own items only; two items fit, so no arrows", await shown() === 2 && !(await vis("#rx-wear .rx-prev")) && !(await vis("#rx-wear .rx-next")));
+  await page.locator("#rx-wear .rx-cats").getByRole("button", { name: "All", exact: true }).click();
+  const cards = await page.$$eval("#rx-wear .item-card-link", links => Object.fromEntries(links.map(a => [
+    a.pathname.split("/").pop(), {
+      price: a.querySelector(".item-card-price").textContent.trim(),
+      icons: a.querySelectorAll(".icon-robux-16x16").length,
+      labels: [...a.querySelectorAll(".thumbnail-2d-container [role=img]")].map(el => el.getAttribute("aria-label"))
+    }
+  ])));
+  for (const [id, price, label] of [
+    [1003, "Free"], [1004, "40", "Limited"], [1005, "10", "Limited Unique"], [1006, "10", "Limited"],
+    [1007, "Price unavailable", "Limited Unique"], [1008, "Off sale"], [1009, ""], [1010, "10"]
+  ]) {
+    const card = cards[id];
+    check(`wearing ${id}: price and ribbon count after switching tabs`, card?.price === price &&
+      card.icons === Number(/^\d/.test(price)) && card.labels.length === Number(!!label) && card.labels[0] === label, JSON.stringify(card));
+  }
 
   // Friends: Roblox's own section when it has one (we add nothing), else one row of ours between Currently Wearing and Communities
   check("Roblox's own Friends section shown: no row of ours, no friends request", !(await page.$("#rx-friends")) && fr.calls === 0, String(fr.calls));

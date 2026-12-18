@@ -29,9 +29,9 @@ export function sanitizeImport(opts: Opt[], data: unknown): Settings {
 }
 
 export type ImportPlan = {
-  /** Values to save now. Risky options appear here only with their default (off). */
+  /** Values to save now. Risky toggles can only be turned off by an import. */
   apply: Settings;
-  /** Risky options the file tried to turn on: forced to their default. */
+  /** Risky options the file tried to turn on. */
   blocked: { id: string; label: string; risk: "acts-on-account" | "background" }[];
   /** Custom CSS from the file, to show in a preview. Null when the file has none or it equals what is set now. */
   css: string | null;
@@ -52,8 +52,10 @@ export function planImport(opts: Opt[], data: unknown, current: Settings): Impor
     const v = clean[o.id];
     if (o.id === CSS_ID) { if (typeof v === "string" && v.trim() && v !== current[CSS_ID]) css = v; continue; }
     if (o.risk) {
-      apply[o.id] = o.default;
-      if (v !== o.default) blocked.push({ id: o.id, label: o.label, risk: o.risk });
+      // Never write true, even when preserving an enabled switcher: another tab may have opted out.
+      if (o.id === "accounts.enabled" && v === true && current[o.id] === true) continue;
+      apply[o.id] = false;
+      if (v === true) blocked.push({ id: o.id, label: o.label, risk: o.risk });
       continue;
     }
     apply[o.id] = v; imported++;

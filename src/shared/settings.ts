@@ -52,7 +52,7 @@ export const OPTIONS: Opt[] = [
     desc: "Adds a row to the hover card. Nothing is loaded until you click it; then one request fetches the outfit list and the first few thumbnails." },
   { id: "banned.profile", page: "/profile", group: "Avatar", type: "toggle", default: true,
     label: "Profiles of banned players",
-    desc: "Roblox shows a 404 for banned players. Roxtra shows their name, join date, a mock outfit (item list from their avatar) and public games instead." },
+    desc: "Roblox shows a 404 for banned players. Roxtra shows their name, join date, a mock outfit (item list from their avatar), their outfits, inventory and friends when Roblox shares them, and public games instead." },
   { id: "avatar.tools", needs: "login", page: "/my/avatar", keywords: "avatar editor outfits wear", group: "Avatar", type: "toggle", default: true,
     label: "Roxtra avatar tools on the avatar editor",
     desc: "A button on roblox.com/my/avatar opens a panel with your worn items grouped with prices, total outfit cost and Limited value, body colours and scales; your outfits with item count, cost and what would change if you wore each; and a search of the items you own by name, type and creator. Read-only. Loads nothing until you open it; outfit details load 10 at a time and owned items one page per click. Roblox's own editor is not changed." },
@@ -371,7 +371,7 @@ export const OPTIONS: Opt[] = [
     desc: "Next to Roblox's greyed Pending button on a profile, adds a Cancel request button. It asks you to confirm, then withdraws the request." },
   { id: "tags.profile", page: "/profile", keywords: "badges chips labels", group: "Friends", type: "toggle", default: true,
     label: "User tags on profiles",
-    desc: "Small chips under a player's name on their profile: Roblox Staff, Video Star, Banned and your own categories. Public Roblox data only, looked up once per player per day. Roblox already shows Verified and the Friends button, and the profile pills show joined date and mutual friends. The toggles below choose which kinds show up; Verified, New account, Veteran and mutual friends only show in the friend requests panel." },
+    desc: "Small chips under a player's name show Roblox Staff, Video Star, Banned and your own categories. Public Roblox data only, looked up once per player per day. Roblox already shows Verified and the Friends button. The Verified, New account, Veteran and mutual friend tags appear only in friend requests." },
   { id: "tags.staff", group: "Friends", type: "toggle", default: true,
     label: "Tag: Roblox Staff",
     desc: "Shown for members of Roblox's official staff group (\"Official Group of Roblox\"). Roblox's own admin flag is empty for staff, so membership is the only public signal; it is not proof of current employment." },
@@ -454,7 +454,7 @@ export const OPTIONS: Opt[] = [
   // ── Profiles ────────────────────────────────────────────
   { id: "profileExtras.enabled", page: "/profile", group: "Profiles", type: "toggle", default: true,
     label: "Extra details on profiles",
-    desc: "Small additions inside Roblox's own profile: pills next to Friends / Followers / Following, and sections in the About window that \"more\" opens. Each part below can be switched off separately. Read-only." },
+    desc: "Show friendship duration beside the profile counts, a Rolimon's link below them and extra sections in About. You can switch each part off separately." },
   { id: "profileExtras.friends", parent: "profileExtras.enabled", group: "Profiles", type: "toggle", default: true,
     label: "Friends since and mutual friends",
     desc: "How long you've been friends with this player (a pill next to their friend count) and which friends you share (under \"more\"). Needs you to be logged in." },
@@ -466,10 +466,10 @@ export const OPTIONS: Opt[] = [
     desc: "Under \"more\": how many people are playing a player's experiences right now, total visits, and members of the communities they own. Up to 200 experiences, a few cached requests." },
   { id: "profileExtras.extras", parent: "profileExtras.enabled", group: "Profiles", type: "toggle", default: true,
     label: "Joined date, last online, age band, most-played-together game",
-    desc: "Joined date is a pill next to their friend count; the rest is under \"more\". Last online shows only when Roblox shares it; verified age band and your most-played game together come from Roblox's own friend insights (logged in, friends only)." },
+    desc: "Open About to see these details. Roxtra adds the join date only when Roblox leaves it out. Last online appears when Roblox shares it. Age band and shared games use Roblox's friend insights." },
   { id: "profile.rolimons", parent: "profileExtras.enabled", page: "/profile", keywords: "rolimons value rap inventory worth limiteds graph", group: "Profiles", type: "toggle", default: true,
-    label: "Rolimons value on profiles",
-    desc: "A pill next to Friends / Followers / Following with the player's Rolimons value (and RAP), linking to their Rolimons page for the graph. One request to api.rolimons.com per profile you open, kept for 10 minutes. Hidden when Rolimons has no data or the inventory is private." },
+    label: "Rolimon's value on profiles",
+    desc: "Show available value and RAP below the profile counts. Select the link to open the player's graph on Rolimon's. One request to api.rolimons.com per profile, cached for 10 minutes. Hidden for private inventories or missing data." },
   { id: "profile.friendsRow", page: "/profile", keywords: "friends profile row carousel", group: "Profiles", type: "toggle", default: true,
     label: "Friends row on profiles that have none",
     desc: "Roblox does not show a Friends section on every profile. Where it is missing, adds one row of their friends (round pictures, names under them) between Currently Wearing and Communities. Never adds a second list when Roblox shows its own. One friends request and one picture request per profile view." },
@@ -583,7 +583,7 @@ export const OPTIONS: Opt[] = [
     label: "Quiet hours end (hour of day)", desc: "...until this hour. Start equal to end means never quiet. 22 to 8 runs overnight." },
 
   // ── Accounts (src/background/accounts.ts + src/options/accounts.ts; local only, needs the cookies permission) ──
-  { id: "accounts.enabled", risk: "acts-on-account", keywords: "switch account sign in login alt sibling cookie session", group: "Accounts", type: "toggle", default: false,
+  { id: "accounts.enabled", risk: "acts-on-account", keywords: "switch account sign in login alt sibling cookie session", group: "Accounts", type: "toggle", default: true,
     label: "Account switcher (this computer only)",
     desc: "Opens ROXTRA from Roblox's Switch Accounts menu. Set a passphrase before saving logins. They are encrypted in this browser. Anyone with access to your unlocked browser can use them. Never share an export." },
 
@@ -599,6 +599,9 @@ export const OPTIONS: Opt[] = [
     desc: "Adds a shortcut right under \"Settings\" in the gear menu at the top of every Roblox page. It opens the ROXTRA tab." },
   { id: "adv.customCss", keywords: "style code stylesheet", group: "Advanced", type: "textarea", default: "",
     label: "Custom CSS", desc: "Applied on every Roblox page. Stays on your machine." },
+  { id: "items.hover", page: "/catalog", keywords: "emotes inventory marketplace 3d hover", group: "Items", type: "toggle", default: true,
+    label: "Preview items on hover",
+    desc: "Pause over a Marketplace or Inventory card, or focus it with the keyboard. Supported items rotate and emotes play. Respects reduced motion." },
 ];
 
 // Storage functions live in settingsCore.ts (the slim runtime module content scripts and the worker import).

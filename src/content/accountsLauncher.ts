@@ -17,16 +17,13 @@ let ready: Win | null = null; // the loaded window module: until then (or if it 
 const loadWin = () => (win ??= (import(/* @vite-ignore */ chrome.runtime.getURL("content/accounts-ui.js")) as Promise<Win>)
   .then((m) => (ready = m), (e) => { console.warn("[Roxtra] account switcher failed to load", e); win = null; return null; }));
 
-/** Roblox's "Switch Accounts" control under this event, if any. Never one of ROXTRA's own gear items. */
-function switchItem(t: EventTarget | null): Element | null {
-  const el = t instanceof Element ? t.closest("button,[role=menuitem]") : null;
-  if (!el || el.closest(`[data-rx-gear],[data-rx-gear-creator],#${ID}`)) return null;
-  if (/^switch accounts?$/i.test((el.textContent ?? "").trim())) return el;
-  if (/^(en|$)/i.test(document.documentElement.lang)) return null;
+function isGearItem(el: Element): boolean {
+  if (/^switch accounts?$/i.test((el.textContent ?? "").trim())) return true;
+  if (/^(en|$)/i.test(document.documentElement.lang)) return false;
   // other languages: in the gear menu it is the button right before Logout, the last item (the items above are links)
   const menu = document.getElementById(document.querySelector(GEAR)?.getAttribute("aria-controls") ?? "");
   const last = menu ? [...menu.querySelectorAll("[role=menuitem]")].slice(-2) : [];
-  return last.length === 2 && last[0] === el && last.every((x) => x.tagName === "BUTTON") ? el : null;
+  return last.length === 2 && last[0] === el && last.every((x) => x.tagName === "BUTTON");
 }
 
 function take(e: Event) {
@@ -34,7 +31,14 @@ function take(e: Event) {
   if (!on || !e.isTrusted || !ready || !chrome.runtime?.id) return;
   if (e instanceof KeyboardEvent && e.key !== "Enter" && e.key !== " ") return;
   if (e.type === "pointerup" && (e as PointerEvent).button !== 0) return;
-  if (!switchItem(e.target)) return;
+  const item = e.target instanceof Element ? e.target.closest<HTMLElement>("button,[role=menuitem]") : null;
+  if (!item || item.closest(`[data-rx-gear],[data-rx-gear-creator],#${ID}`)) return;
+  const sidebar = item.matches("#left-navigation-container nav li > button");
+  if (sidebar) {
+    if (item.matches(":disabled,[aria-disabled=true]") || !/^(switch accounts|changer de compte)$/i.test(item.getAttribute("aria-label") ?? "")
+      || !item.querySelector(".icon-regular-chevron-small-down")
+      || !item.parentElement?.querySelector('a[href*="/users/"][href*="/profile"]')) return;
+  } else if (!isGearItem(item)) return;
   e.preventDefault(); e.stopImmediatePropagation();
   if (opening || unmount) return;
   opening = true;
@@ -44,7 +48,7 @@ function take(e: Event) {
     if (gear?.getAttribute("data-state") === "open") gear.click();
     setTimeout(() => {
       opening = false;
-      if (on && !unmount) unmount = ready!.open(gear, () => { unmount = null; });
+      if (on && !unmount) unmount = ready!.open(sidebar ? item : gear, () => { unmount = null; });
     }, 30);
   }, 30);
 }

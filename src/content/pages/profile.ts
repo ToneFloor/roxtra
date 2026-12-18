@@ -4,6 +4,7 @@ import "../profile";
 import "../profileextras";
 import "../usertags";
 import "../btrProfile";
+import "../cardHover";
 import "../friendactions";
 import { lazyWhen } from "./lazy";
 

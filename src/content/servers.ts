@@ -14,6 +14,7 @@ import * as S from "../shared/servers";
 import { readMine, writeMine } from "../shared/userData";
 import { freshViewerId, viewerId } from "../shared/session";
 import { ensureStyle, popAt } from "../shared/discoverUi";
+import { showLaunch } from "../shared/launch";
 
 const CSS = `
 #game-instances:has(#rx-servers) #rbx-public-running-games,#game-instances:has(#rx-servers)>.section-content-off{display:none}
@@ -240,8 +241,19 @@ async function rememberJoin(serverId: string) {
 }
 /** A click joins: remember the server, then open Roblox's normal join link. Never called without a click. */
 async function go(serverId: string, url = S.joinUrl(placeId, serverId)) {
+  noticeFor(serverId);
   await rememberJoin(serverId);
   location.href = url;
+}
+/** "Opening Roblox…" with what this page already knows: friends Roblox listed in the server, a location the user already looked up.
+ *  shortcut: the join link leaves this page, so the notice lasts only until Roblox's start page loads (its own launcher takes over); carrying it
+ *  across would need storage, which this notice must not add. */
+function noticeFor(serverId: string) {
+  const a = opts.region ? book.get(serverId) : undefined;
+  const d = a && S.describeAnswer(a);
+  showLaunch({ kind: "server", title: document.querySelector(".game-title-container h1")?.textContent ?? "",
+    names: opts.friends ? friendServers.find((f) => f.id === serverId)?.friends.map((f) => f.name) : undefined,
+    region: d && d.kind === "region" && d.view?.known ? d.text : "" });
 }
 /** "Copy link": the same https://www.roblox.com/games/start?... address the Join button opens, so whoever gets it lands in this very server. Copies on click only. */
 function shareButton(serverId: string): HTMLButtonElement {
