@@ -649,19 +649,60 @@ async function boot() {
   }
 }
 
-// Section order and the Event banner: CSS only, so Roblox's re-renders keep it. Roblox's sections are siblings under one wrapper
-// (the one that holds the friends row), which becomes a flex column; the sort rows are told apart by their header link.
+// Section order and the Event banner. Roblox's sections are siblings under one wrapper (the one that holds the friends row).
+// The wrapper and its sections are TAGGED here (data-rx-ho / data-rx-hs) and the CSS matches only those tags. An earlier
+// version used `:has()` selectors over the whole Home container; on an account with a big Home (hundreds of tiles) every
+// DOM change made the browser re-run them and the tab froze (found live 2026-12-17). Tagging is O(sections), and the
+// watcher sees only the wrapper's own children (no subtree), so Roblox's re-renders are re-tagged cheaply.
 const ORDER_ID = "rx-home-order";
-const SEC = ">.game-sort-carousel-wrapper";
-const sortHas = (name: string) => `${SEC}:has([data-testid="section-header-title-subtitle-container"]:is([href*="/charts/v2/${name}"],[aria-label="${name}"]))`;
-function applyOrder(s: Settings) {
+const W = "[data-rx-ho]";
+let orderWrap: HTMLElement | null = null;
+let orderMo: MutationObserver | null = null;
+let orderTimer = 0;
+function sectionKind(sec: Element): string {
+  if (sec.matches(".friend-carousel-container") || sec.id === HOST_ID) return "top";
+  if (sec.matches(".sdui-feed-item-container") && sec.querySelector('[data-testid="hero-unit"]')) return "event";
+  if (sec.matches(".game-sort-carousel-wrapper")) {
+    const head = sec.querySelector('[data-testid="section-header-title-subtitle-container"]');
+    const href = head?.getAttribute("href") ?? "", label = head?.getAttribute("aria-label") ?? "";
+    if (/\/charts\/v2\/Continue(?:[/?#]|$)/.test(href) || label === "Continue") return "continue";
+    if (/\/charts\/v2\/Favorites(?:[/?#]|$)/.test(href) || label === "Favorites") return "favorites";
+  }
+  return "";
+}
+function tagSections(wrap: HTMLElement) {
+  for (const c of wrap.children) {
+    const k = sectionKind(c);
+    if (k) { if ((c as HTMLElement).dataset.rxHs !== k) (c as HTMLElement).dataset.rxHs = k; }
+    else if ((c as HTMLElement).dataset.rxHs) delete (c as HTMLElement).dataset.rxHs;
+  }
+}
+async function findOrderWrap(): Promise<HTMLElement | null> {
+  const fr = await waitFor<HTMLElement>(".game-home-page-container .friend-carousel-container", 25000);
+  // same scope as the old `.game-home-page-container :has(>.friend-carousel-container)`: an inner wrapper, never the container itself
+  const w = fr?.parentElement ?? null;
+  return w && !w.matches(".game-home-page-container") && w.closest(".game-home-page-container") ? w : null;
+}
+async function applyOrder(s: Settings) {
   if (!onHome()) return;
-  const P = ".game-home-page-container :has(>.friend-carousel-container)";
+  const order = s["home.order"] !== false, hideEvent = s["home.hideEvent"] !== false;
   injectStyle(ORDER_ID, [
-    s["home.order"] !== false && `${P}{display:flex;flex-direction:column}${P}>*{order:3}${P}>.friend-carousel-container,${P}>#${HOST_ID}{order:0}${P}${sortHas("Continue")}{order:1}${P}${sortHas("Favorites")}{order:2}`,
-    s["home.hideEvent"] !== false && `${P}>.sdui-feed-item-container:has([data-testid="hero-unit"]){display:none}`,
+    order && `${W}{display:flex;flex-direction:column}${W}>*{order:3}${W}>[data-rx-hs="top"]{order:0}${W}>[data-rx-hs="continue"]{order:1}${W}>[data-rx-hs="favorites"]{order:2}`,
+    hideEvent && `${W}>[data-rx-hs="event"]{display:none}`,
   ].filter(Boolean).join("\n"));
+  if (!order && !hideEvent) { orderMo?.disconnect(); orderMo = null; if (orderWrap) delete orderWrap.dataset.rxHo; return; }
+  const wrap = orderWrap?.isConnected ? orderWrap : await findOrderWrap();
+  if (!wrap) return;
+  if (wrap !== orderWrap) { orderMo?.disconnect(); orderMo = null; orderWrap = wrap; }
+  wrap.dataset.rxHo = "";
+  tagSections(wrap);
+  if (!orderMo) {
+    // childList only on the wrapper itself; a section filling in its header later is caught by the short re-check
+    orderMo = new MutationObserver(() => { clearTimeout(orderTimer); orderTimer = window.setTimeout(() => { if (wrap.isConnected) tagSections(wrap); else void applyOrder(s); }, 120); });
+    orderMo.observe(wrap, { childList: true });
+    for (const ms of [800, 2500, 6000]) setTimeout(() => wrap.isConnected && tagSections(wrap), ms);
+  }
 }
 
 void boot();
-watchSettings((s) => { applyOrder(s); const k = keyOf(s); if (k !== lastKey) { lastKey = k; void mount(s); } });
+watchSettings((s) => { void applyOrder(s); const k = keyOf(s); if (k !== lastKey) { lastKey = k; void mount(s); } });
