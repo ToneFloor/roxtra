@@ -45,8 +45,10 @@ const CSS = `
 .rx-tb-play:hover{box-shadow:inset 0 0 0 99px rgb(0 0 0/.14)}
 .rx-tb-play svg{translate:1px 0}
 .rx-tb-b[aria-busy="true"] svg{animation:rx-spin .9s linear infinite}
-.rx-tb-pill{flex:0 1 auto;min-width:0;height:var(--b);padding:0 14px;border-radius:var(--rx-pill);display:flex;align-items:center;justify-content:center;text-decoration:none!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:inherit}
+.rx-tb .rx-tb-pill{flex:0 1 auto;min-width:0;height:var(--b)!important;padding:0 14px!important;border-radius:var(--rx-pill);display:flex!important;align-items:center!important;justify-content:center!important;text-decoration:none!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:inherit;line-height:1!important}
 .rx-tb-pill .rx-tb-s{display:none}
+/* Roblox's own "..." tile menu (.game-tile-overflow-button) sits top-right: keep the top row clear of it */
+.rx-tb-kebab .rx-tb-top{padding-right:40px}
 .rx-tb-b:focus-visible,.rx-tb-pill:focus-visible,.rx-tb-av:focus-visible{outline:2px solid var(--rx-brand);outline-offset:2px}
 .rx-tb-fr{display:flex;align-items:center;align-self:flex-start;margin-top:auto;pointer-events:auto}
 .rx-tb-fr:empty{display:none}
@@ -56,7 +58,7 @@ const CSS = `
 .rx-tb-av img{display:block;width:100%;height:100%;object-fit:cover}
 .rx-tb-more{flex:none;margin-left:4px;padding:3px 6px;border-radius:var(--rx-pill);background:color-mix(in srgb,var(--rx-surface-0) 84%,transparent);color:var(--rx-text-strong);font:700 11px/1 var(--rx-font)}
 @container (max-width:179px){.rx-tb-in{--b:28px;--i:16px;--p:6px;--g:6px;font-size:12px}.rx-tb-av{width:22px;height:22px}}
-@container (max-width:139px){.rx-tb-in{--b:24px;--i:14px;--p:4px;--g:4px;font-size:11px}.rx-tb-pill .rx-tb-l{display:none}.rx-tb-pill .rx-tb-s{display:inline}}
+@container (max-width:139px){.rx-tb-in{--b:24px;--i:14px;--p:4px;--g:4px;font-size:11px}.rx-tb-pill .rx-tb-l{display:none}.rx-tb-pill .rx-tb-s{display:inline}.rx-tb .rx-tb-pill{padding:0 8px!important}}
 @container (max-height:119px){.rx-tb-fr{display:none}}
 #rx-tb-tip{position:fixed;z-index:2147483001;pointer-events:none;max-width:260px;padding:5px 8px;border-radius:var(--rx-r1);background:var(--rx-text-strong);color:var(--rx-surface-0);font:600 12px/16px var(--rx-font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:var(--rx-shadow-1);
  opacity:0;transform:translateY(3px);transition:opacity var(--rx-dur-1) var(--rx-ease-out),transform var(--rx-dur-1) var(--rx-ease-out)}
@@ -178,6 +180,9 @@ export function show(c: HTMLElement, conf: TileCfg) {
     grow.observe(thumbOf(c)!);
   }
   place();
+  // Roblox draws its "..." tile menu top-right on hover (sometimes a moment later): leave room for it
+  const kebab = () => { if (card === c) ov?.classList.toggle("rx-tb-kebab", !!c.querySelector(".game-tile-overflow-button")); };
+  kebab(); setTimeout(kebab, 150); setTimeout(kebab, 500);
   const g = gameOf(c);
   const pill = ov.querySelector<HTMLAnchorElement>(".rx-tb-pill");
   if (pill) pill.href = g.placeId ? serversUrl(g.placeId) : "#";
