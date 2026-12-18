@@ -1,0 +1,241 @@
+# ROXTRA "message of the day" list (the line under "Hello, <name>!" on the Home page)
+#
+# HOW TO EDIT
+#   One message per line. Add a line, commit, rebuild (npm run build). That's it.
+#   Lines starting with # are comments. Blank lines are ignored.
+#   To start a message with a # sign, write \# instead.
+#   Max 140 characters per line. Exact duplicates are dropped automatically.
+#   The build stops with the line number if a line is too long or has an unknown {placeholder}.
+#
+# PLACEHOLDERS (filled in on the page)
+#   {name}         the player's display name (same as {displayName})
+#   {displayName}  the player's display name
+#   {username}     the player's @username
+#   {time}         "Good morning", "Good afternoon" or "Good evening" (their local time)
+#
+# HOUSE RULES
+#   Keep it friendly for every age: no swearing, nothing mean about real people, no song lyrics.
+#   A new message shows on every Home load and never the same one twice in a row.
+
+# --- Greetings ---------------------------------------------------------------
+{time}, {name}! Ready to build something great?
+{time}! The bricks missed you.
+Welcome back, {name}. Your obby is exactly where you left it.
+{time}, builder. Grab a brick and make something.
+Hey {name}, the baseplate is ready when you are.
+{time}! Today feels like a 100% like-ratio kind of day.
+Look who logged in. Everybody act natural.
+{name} has joined the game.
+{time}, {name}. Remember to stretch between rounds.
+Back again? We saved you a spawn point.
+{time}! May your ping be low and your FPS be high.
+Hi {name}! Your avatar looks fantastic today.
+{time}. Hydrate, then obby.
+Hey {name}, somebody out there is waiting for a friend just like you.
+Welcome, {name}. Please keep your hands inside the minecart at all times.
+{time}! Fresh day, fresh servers.
+
+# --- Nostalgia: the classic days -----------------------------------------------
+Oof.
+Remember when the oof sound was the most famous sound on the internet?
+Builders Club members, we see you. Your hard hat is still shiny.
+Tix: gone, but never forgotten.
+Somewhere, a pile of tix is still waiting to be spent.
+Studs were the original building material. Everything else is just fancy studs.
+Classic Crossroads: the original hangout spot.
+Remember when every game had a sword fight on the heights?
+Fun fact: the old studded baseplate still looks good on everything.
+Back in my day, hats came with sparkles and we liked it.
+Remember the old blue top bar? ROXTRA can bring it back in Layout settings.
+Turbo Builders Club, Outrageous Builders Club... we were all so fancy.
+The Bloxy Cola machine is still dispensing in our hearts.
+Remember when chat bubbles were the only way to talk? Good times.
+Remember free models with 47 scripts inside? Check your toolbox.
+An old-school brick is still a brick. Respect the brick.
+Remember when the default face smiled at everything? It still does.
+Somewhere, a classic paintball server is still running.
+Old guest names were like Guest 1337. Legends, all of them.
+Remember when the catalog had a tab called Gear? Rocket launchers for everyone.
+That first time you built a house with no roof. We all did it.
+Remember spending ages picking the perfect clothing template? Masterpiece.
+The Robloxian 2.0 body was a whole lifestyle.
+Party like it's 2008 and the sword is overpowered.
+Remember when every lobby had a giant "NO TEAMING" sign? Everyone teamed.
+Remember tycoon droppers? The real money was the friends we made.
+Classic hats never go out of style. They just become Limited.
+Remember the old forums? Somewhere, a thread is still going.
+The sound of a classic rocket launcher still lives rent free in our heads.
+2012 called. It wants its spinning brick back.
+That old blocky character could do anything. Except jump very far.
+Remember the spinning loading icon? You're not seeing it now. Progress!
+
+# --- Roblox culture ------------------------------------------------------------
+Bacon hair is not a look. It's a legacy.
+Every pro was once a noob. Every noob is a future pro.
+Noob tip: the red buttons do something. Usually something bad.
+A new obby stage is just a staircase with extra steps.
+Ever noticed every obby has one stage that is just pure lava? Classic.
+Stage 47 of the obby says hi. Stage 48 is lava.
+Don't trust the floor that looks slightly different.
+If it looks like a free hat, it's probably a trap. Stay safe!
+There's no such thing as free Robux. There is such a thing as free fun.
+Pro tip: nobody will ever give you free Robux. Real friends give you their spot in the queue.
+Never share your password. Not even with your best friend's cousin.
+Simulators: click once, number goes up. Click again, number goes up again. Magic.
+Today's forecast: 90% chance of tycoon, 10% chance of obby.
+Your pet in the simulator is proud of you. Probably.
+Respawn is just a fresh start with style.
+Somewhere, someone is still trying to beat a tower obby in one go.
+Remember: AFK in the lobby is a lifestyle choice.
+The real treasure was the stud we found along the way.
+Fun fact: a hat on a hat on a hat is still just good fashion.
+"Free admin" means a sign that says "you are admin". Trust us.
+Sword fight on the heights IV? You mean the best sequel?
+You are one checkpoint away from greatness.
+Out of a server of 50, you are definitely the coolest.
+Some people play the game. Some people stand in the lobby showing off their avatar. Both valid.
+Everyone gets lagged into the lava sometimes. It's okay.
+The most dangerous phrase on Roblox: "trust me, jump."
+A tycoon a day keeps the boredom away.
+Your daily reminder that "noob" is a title you outgrow, not a forever thing.
+Rumor has it the floor is lava. Rumor has been confirmed.
+Somewhere a server has 49 people and one empty spot just for you.
+If you can't find the exit, it's probably an escape room. Or a maze. Or both.
+Day 1 of asking for a dance emote: still worth it.
+"Brb" means anywhere between two minutes and forever.
+The best thing about a new game update is the shiny new badges.
+Badges collected: some. Fun had: lots.
+A good team name is half the win.
+The lobby music in your head is now playing. You're welcome.
+Speed run tip: the fastest route is usually the one with the fewest walls.
+The wobbly bridge is never as stable as it looks.
+Fashion tip: one more accessory always fits. Probably.
+You are the main character of every server you join.
+
+# --- Meme energy (friendly) ------------------------------------------------------
+Free real estate: the empty baseplate in Studio.
+It's not a bug, it's a surprise feature.
+When the obby stage has a moving platform... it's free real estate, if you can land it.
+One does not simply skip the tutorial.
+Press F to pay respects to every block you deleted by accident.
+Ctrl+Z is the real MVP of Studio.
+"It works on my machine." Every Studio dev, ever.
+You either die a noob, or live long enough to become the pro.
+This is fine. The lava is just decorative.
+Stonks: your number in the simulator went up again.
+Big brain move: reading the instructions first.
+Error 404: bad vibes not found.
+Achievement unlocked: opened the Home page.
+Loading confidence... 100%.
+Plot twist: you were the final boss all along.
+Main character energy detected.
+Low ping, high spirits.
+Certified obby enjoyer.
+Sir, this is a Bloxburg kitchen.
+Hot take: the default dance is the best dance.
+
+# --- ROXTRA tips ------------------------------------------------------------------
+Tip: Ctrl+K opens Power Search for players, games, items and communities.
+Tip: hover a player's name to see what they're wearing, no need to join.
+Tip: game pages have a server browser. Sort by ping and pick your favourite.
+Tip: star a friend on Home to pin them to the front of the row.
+Tip: Streamer mode hides your name and Robux. Alt+Shift+S switches it on and off.
+Tip: Playtime tracking shows how long you've played each game. Turn it on in Games settings.
+Tip: the Layout editor in the gear menu can reorder or hide sidebar links.
+Tip: you can write your own messages for this spot in ROXTRA settings, under Home.
+Tip: don't like these messages? Pick "my own list" or "none" in ROXTRA settings.
+Tip: the Black theme in Appearance settings makes dark mode pure black.
+Tip: Limited item pages can show a price history chart. Check the Items settings.
+Tip: ROXTRA settings also live inside Roblox, on your Settings page.
+Tip: bookmark games into playlists from the Charts page.
+Tip: the friends row can show two rows, or every friend at once. See Home settings.
+Tip: Reduce animations in Performance settings if your computer feels slow.
+Tip: the inventory panel can sort your items and show their value.
+Tip: Trade insights show whether a trade looks fair before you click anything.
+Tip: Quick Play puts a play button right on game cards.
+Tip: you can blur just your name, just your Robux, or both. See Streamer mode, Custom.
+Tip: hide games you never want to see again on the Charts page.
+Tip: everything ROXTRA saves stays on this device. Nothing is uploaded.
+Tip: turn on the classic blue top bar in Layout settings for that retro feel.
+Tip: every ROXTRA setting has a search box. Try searching "friends".
+Tip: Hide ads in Cleanup settings keeps the page tidy.
+Tip: on Home, a friend's game name can open that game's page. See Home settings.
+
+# --- Browser messages ---------------------------------------------------------------
+Your browser says hi. It's been working hard loading all these avatars.
+Too many tabs open? Your computer would like a small nap.
+Browser tip: Ctrl+Shift+T brings back the tab you just closed by accident.
+Browser tip: Ctrl+F finds anything on this page. Even that one friend.
+Browser tip: Ctrl + mouse wheel zooms the page in and out.
+Browser tip: middle-click a game to open it in a new tab.
+Browser tip: Ctrl+0 puts the zoom back to normal.
+Browser tip: F5 refreshes the page. So does this message, apparently.
+Browser tip: keep your browser updated. Fresh browser, fresh fun.
+Browser tip: Ctrl+L jumps to the address bar.
+Browser tip: Ctrl+Tab switches to your next tab.
+Browser tip: never paste code from strangers into the console. It's a trick to steal accounts.
+Browser tip: check the address says roblox.com before you log in.
+Browser tip: pin your favourite tab with a right-click. It gets tiny and cute.
+Refreshing the page gives you a new message. Go on, we won't tell.
+
+# --- Wholesome ----------------------------------------------------------------------
+You are doing great, {name}.
+Be the friend who says "good game" even after losing.
+Someone out there remembers the time you helped them in a game. Keep being awesome.
+Kindness is free. So is a high five emote.
+Invite a friend to a game today. It's more fun together.
+Win or lose, you showed up. That counts.
+Take a break if your eyes feel tired. The servers will still be here.
+It's okay to be bad at a game. That's how you get good.
+Every big builder started with one brick.
+Today is a great day to try a game you've never played.
+Be nice in chat. Someone might be having a rough day.
+Report rule breakers, block the rude ones, and keep having fun.
+Your creativity is your best accessory.
+Have you said thank you to a game dev lately? Leaving a like counts.
+Remember: games are better when everyone is having fun.
+Being new is cool. Everyone was new once.
+A good teammate is worth more than a legendary pet.
+Don't forget to eat something that isn't a Bloxy Cola.
+Bedtime is a real thing. Your avatar will wait for you.
+Smile. Your avatar is smiling too, probably.
+{name}, you make every server better.
+
+# --- Building and Studio --------------------------------------------------------------
+Build idea: a house where every room is a different obby.
+Build idea: a cozy cafe on top of a giant tree.
+Build idea: a museum of classic hats.
+Build idea: a racetrack that goes through a volcano.
+Build idea: an obby where you have to be nice to an NPC to pass.
+Studio tip: anchored parts don't fall. Unanchored parts... well, physics.
+Studio tip: save often. Then save again.
+Studio tip: group your parts. Future you will say thanks.
+Studio tip: name your parts. "Part" times 900 is not a system.
+Studio tip: test your obby yourself. If you rage, others will too.
+Studio tip: a little lighting goes a long way.
+Every great game started as a baseplate.
+Somewhere, a dev is fixing a bug you'll never notice. Thanks, devs.
+Fun fact: "Part" is the most used name in the history of Studio. Probably.
+A script a day keeps the boring games away.
+
+# --- Silly ----------------------------------------------------------------------------
+Breaking news: local noob finds the exit. Crowd goes wild.
+Scientists confirm: jumping is faster than walking. Sometimes.
+Weather report: scattered bricks with a chance of hats.
+Breaking news: the floor was lava the whole time.
+Today's lucky number: one stud.
+Your daily fortune: you will find a hidden badge.
+Your daily fortune: a friend will join you soon.
+Your daily fortune: the next obby stage is easier. Probably not.
+Your daily fortune: great loot awaits behind the next door.
+Your daily fortune: low ping in your future.
+Fun fact: you've been holding the jump key in your heart this whole time.
+The bricks are stacking themselves. Just kidding. That's your job.
+Somewhere a dropper is still dropping. Collect your cash!
+If you see a door marked "DO NOT ENTER", it's a secret area. Obviously.
+Experts agree: hats are good.
+Today's mood: freshly spawned.
+Status: vibing in the lobby.
+New quest: say hi to a friend. Reward: good vibes.
+Rare drop: this message. Only appears 1 in a lot of times.
+The cake is not a lie. It's in the Bloxburg fridge.

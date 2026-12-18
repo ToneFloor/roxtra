@@ -27,6 +27,8 @@ export type Shared = {
   facts: Map<string, Promise<unknown>>;
   // dom.ts waitFor: one observer for all waiters
   waits: { obs: MutationObserver | null; list: Map<string, Set<(el: Element | null) => void>> };
+  // friends' presence the page already asked for (Home friends row, or the tile buttons' one lookup), read by the tile hover buttons
+  friendPresence?: { at: number; uid: number; map: Map<number, import("./home").Presence>; names: Map<number, string> };
 };
 
 let local: Shared | undefined;

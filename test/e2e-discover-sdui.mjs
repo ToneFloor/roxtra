@@ -52,6 +52,8 @@ const errs = [];
 const a = await ctx.newPage(); a.on("pageerror", (e) => errs.push(e.message)); a.on("dialog", (d) => d.accept());
 const names = (sel) => a.$$eval(`${sel} #collection-carousel-item`, (els) => els.filter((e) => getComputedStyle(e).display !== "none").map((e) => ({ n: e.querySelector(".text-title-medium").textContent, x: e.getBoundingClientRect().x })).sort((p, q) => p.x - q.x).map((o) => o.n));
 try {
+  // Charts' own small + and X buttons are checked here; the tile hover buttons that replace them have e2e-tiles.mjs
+  await sw.evaluate(async () => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), "discover.tileButtons": false } }); });
   await sw.evaluate(async () => { await chrome.storage.local.set({ "roxtra.hiddenGames@77": { version: 1, items: { 1002: { universeId: 1002, name: "Beta", at: 1 } } }, "roxtra.playlists@77": { version: 1, lists: [{ id: "l77", name: "Secret77", items: [] }] } }); });
   await a.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" });
   await a.waitForSelector("#rx-dc", { timeout: 20000 });

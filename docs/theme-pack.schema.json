@@ -1,0 +1,1494 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "roxtra-theme-pack.schema.json",
+  "title": "ROXTRA theme pack",
+  "description": "See docs/THEMING.md. Unknown fields are ignored with a warning; bad values are dropped.",
+  "type": "object",
+  "required": [
+    "roxtraTheme",
+    "name",
+    "mode"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "roxtraTheme": {
+      "const": 1
+    },
+    "name": {
+      "type": "string",
+      "maxLength": 60
+    },
+    "author": {
+      "type": "string",
+      "maxLength": 60
+    },
+    "version": {
+      "type": "string",
+      "maxLength": 20,
+      "pattern": "^[0-9A-Za-z.\\-]*$"
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 300
+    },
+    "mode": {
+      "enum": [
+        "light",
+        "dark",
+        "both"
+      ]
+    },
+    "colors": {
+      "type": "object",
+      "description": "Colours. With mode both: the LIGHT colours.",
+      "additionalProperties": false,
+      "properties": {
+        "background": {
+          "type": "string",
+          "description": "Page background behind everything.",
+          "maxLength": 64
+        },
+        "surface": {
+          "type": "string",
+          "description": "Panels and boxes that sit on the page (settings sections, popovers, ROXTRA panels).",
+          "maxLength": 64
+        },
+        "surfaceRaised": {
+          "type": "string",
+          "description": "Menus and dropdowns that float above other things.",
+          "maxLength": 64
+        },
+        "surfaceInset": {
+          "type": "string",
+          "description": "Sunken areas: tab strips, wells, the old left column.",
+          "maxLength": 64
+        },
+        "text": {
+          "type": "string",
+          "description": "Normal body text (descriptions, paragraphs).",
+          "maxLength": 64
+        },
+        "textStrong": {
+          "type": "string",
+          "description": "Headings, names and the default page text colour.",
+          "maxLength": 64
+        },
+        "textMuted": {
+          "type": "string",
+          "description": "Secondary text: dates, counts, labels, placeholders.",
+          "maxLength": 64
+        },
+        "link": {
+          "type": "string",
+          "description": "Text links (creator names, 'See All' links).",
+          "maxLength": 64
+        },
+        "accent": {
+          "type": "string",
+          "description": "Highlight colour: primary buttons (Buy, Play), selected tabs, switches, checkboxes.",
+          "maxLength": 64
+        },
+        "accentText": {
+          "type": "string",
+          "description": "Text and icons on top of the accent colour.",
+          "maxLength": 64
+        },
+        "button": {
+          "type": "string",
+          "description": "Normal (grey) buttons: Follow, Notify, the carousel arrows.",
+          "maxLength": 64
+        },
+        "buttonText": {
+          "type": "string",
+          "description": "Text on normal and outlined buttons.",
+          "maxLength": 64
+        },
+        "input": {
+          "type": "string",
+          "description": "Text boxes, search boxes and drop-down selects.",
+          "maxLength": 64
+        },
+        "inputText": {
+          "type": "string",
+          "description": "Text typed into inputs (placeholders use textMuted).",
+          "maxLength": 64
+        },
+        "inputBorder": {
+          "type": "string",
+          "description": "Outline of inputs.",
+          "maxLength": 64
+        },
+        "border": {
+          "type": "string",
+          "description": "Dividers and card outlines.",
+          "maxLength": 64
+        },
+        "borderStrong": {
+          "type": "string",
+          "description": "Stronger outlines (focused fields, selected cards).",
+          "maxLength": 64
+        },
+        "hover": {
+          "type": "string",
+          "description": "Tint laid over things under the mouse.",
+          "maxLength": 64
+        },
+        "press": {
+          "type": "string",
+          "description": "Tint while a button is pressed.",
+          "maxLength": 64
+        },
+        "topBar": {
+          "type": "string",
+          "description": "The top navigation bar.",
+          "maxLength": 64
+        },
+        "topBarText": {
+          "type": "string",
+          "description": "Links, text and icons in the top bar.",
+          "maxLength": 64
+        },
+        "sidebar": {
+          "type": "string",
+          "description": "The left sidebar (logged in).",
+          "maxLength": 64
+        },
+        "sidebarText": {
+          "type": "string",
+          "description": "Links and icons in the left sidebar.",
+          "maxLength": 64
+        },
+        "card": {
+          "type": "string",
+          "description": "Background of game, item and profile tiles (Roblox: none). Give it a colour to box the tiles.",
+          "maxLength": 64
+        },
+        "modal": {
+          "type": "string",
+          "description": "Pop-up dialog boxes.",
+          "maxLength": 64
+        },
+        "scrollbar": {
+          "type": "string",
+          "description": "Scrollbar handle.",
+          "maxLength": 64
+        },
+        "scrollbarTrack": {
+          "type": "string",
+          "description": "Scrollbar track behind the handle.",
+          "maxLength": 64
+        },
+        "success": {
+          "type": "string",
+          "description": "Good news: gains, 'online', success messages.",
+          "maxLength": 64
+        },
+        "warning": {
+          "type": "string",
+          "description": "Warnings.",
+          "maxLength": 64
+        },
+        "danger": {
+          "type": "string",
+          "description": "Errors, losses, destructive buttons.",
+          "maxLength": 64
+        },
+        "selection": {
+          "type": "string",
+          "description": "Background of selected (highlighted) text.",
+          "maxLength": 64
+        },
+        "selectionText": {
+          "type": "string",
+          "description": "Selected text colour.",
+          "maxLength": 64
+        },
+        "focus": {
+          "type": "string",
+          "description": "Keyboard focus ring.",
+          "maxLength": 64
+        },
+        "iconColor": {
+          "type": "string",
+          "description": "Colour of one-colour (mono) icons you replace with icon slots.",
+          "maxLength": 64
+        }
+      }
+    },
+    "darkColors": {
+      "type": "object",
+      "description": "Only with mode both: the DARK colours.",
+      "additionalProperties": false,
+      "properties": {
+        "background": {
+          "type": "string",
+          "description": "Page background behind everything.",
+          "maxLength": 64
+        },
+        "surface": {
+          "type": "string",
+          "description": "Panels and boxes that sit on the page (settings sections, popovers, ROXTRA panels).",
+          "maxLength": 64
+        },
+        "surfaceRaised": {
+          "type": "string",
+          "description": "Menus and dropdowns that float above other things.",
+          "maxLength": 64
+        },
+        "surfaceInset": {
+          "type": "string",
+          "description": "Sunken areas: tab strips, wells, the old left column.",
+          "maxLength": 64
+        },
+        "text": {
+          "type": "string",
+          "description": "Normal body text (descriptions, paragraphs).",
+          "maxLength": 64
+        },
+        "textStrong": {
+          "type": "string",
+          "description": "Headings, names and the default page text colour.",
+          "maxLength": 64
+        },
+        "textMuted": {
+          "type": "string",
+          "description": "Secondary text: dates, counts, labels, placeholders.",
+          "maxLength": 64
+        },
+        "link": {
+          "type": "string",
+          "description": "Text links (creator names, 'See All' links).",
+          "maxLength": 64
+        },
+        "accent": {
+          "type": "string",
+          "description": "Highlight colour: primary buttons (Buy, Play), selected tabs, switches, checkboxes.",
+          "maxLength": 64
+        },
+        "accentText": {
+          "type": "string",
+          "description": "Text and icons on top of the accent colour.",
+          "maxLength": 64
+        },
+        "button": {
+          "type": "string",
+          "description": "Normal (grey) buttons: Follow, Notify, the carousel arrows.",
+          "maxLength": 64
+        },
+        "buttonText": {
+          "type": "string",
+          "description": "Text on normal and outlined buttons.",
+          "maxLength": 64
+        },
+        "input": {
+          "type": "string",
+          "description": "Text boxes, search boxes and drop-down selects.",
+          "maxLength": 64
+        },
+        "inputText": {
+          "type": "string",
+          "description": "Text typed into inputs (placeholders use textMuted).",
+          "maxLength": 64
+        },
+        "inputBorder": {
+          "type": "string",
+          "description": "Outline of inputs.",
+          "maxLength": 64
+        },
+        "border": {
+          "type": "string",
+          "description": "Dividers and card outlines.",
+          "maxLength": 64
+        },
+        "borderStrong": {
+          "type": "string",
+          "description": "Stronger outlines (focused fields, selected cards).",
+          "maxLength": 64
+        },
+        "hover": {
+          "type": "string",
+          "description": "Tint laid over things under the mouse.",
+          "maxLength": 64
+        },
+        "press": {
+          "type": "string",
+          "description": "Tint while a button is pressed.",
+          "maxLength": 64
+        },
+        "topBar": {
+          "type": "string",
+          "description": "The top navigation bar.",
+          "maxLength": 64
+        },
+        "topBarText": {
+          "type": "string",
+          "description": "Links, text and icons in the top bar.",
+          "maxLength": 64
+        },
+        "sidebar": {
+          "type": "string",
+          "description": "The left sidebar (logged in).",
+          "maxLength": 64
+        },
+        "sidebarText": {
+          "type": "string",
+          "description": "Links and icons in the left sidebar.",
+          "maxLength": 64
+        },
+        "card": {
+          "type": "string",
+          "description": "Background of game, item and profile tiles (Roblox: none). Give it a colour to box the tiles.",
+          "maxLength": 64
+        },
+        "modal": {
+          "type": "string",
+          "description": "Pop-up dialog boxes.",
+          "maxLength": 64
+        },
+        "scrollbar": {
+          "type": "string",
+          "description": "Scrollbar handle.",
+          "maxLength": 64
+        },
+        "scrollbarTrack": {
+          "type": "string",
+          "description": "Scrollbar track behind the handle.",
+          "maxLength": 64
+        },
+        "success": {
+          "type": "string",
+          "description": "Good news: gains, 'online', success messages.",
+          "maxLength": 64
+        },
+        "warning": {
+          "type": "string",
+          "description": "Warnings.",
+          "maxLength": 64
+        },
+        "danger": {
+          "type": "string",
+          "description": "Errors, losses, destructive buttons.",
+          "maxLength": 64
+        },
+        "selection": {
+          "type": "string",
+          "description": "Background of selected (highlighted) text.",
+          "maxLength": 64
+        },
+        "selectionText": {
+          "type": "string",
+          "description": "Selected text colour.",
+          "maxLength": 64
+        },
+        "focus": {
+          "type": "string",
+          "description": "Keyboard focus ring.",
+          "maxLength": 64
+        },
+        "iconColor": {
+          "type": "string",
+          "description": "Colour of one-colour (mono) icons you replace with icon slots.",
+          "maxLength": 64
+        }
+      }
+    },
+    "sizes": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "radius": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 32,
+          "description": "Corner roundness of cards, buttons, inputs, thumbnails and dialogs. Pixels."
+        },
+        "radiusSmall": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 16,
+          "description": "Corner roundness of small things (chips, tags, small buttons). Pixels."
+        },
+        "pageWidth": {
+          "type": "number",
+          "minimum": 900,
+          "maximum": 1800,
+          "description": "Maximum width of the main content column. Pixels."
+        }
+      }
+    },
+    "fonts": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^[A-Za-z0-9 ,\"'\\-]+$",
+          "description": "All text on Roblox pages."
+        },
+        "heading": {
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^[A-Za-z0-9 ,\"'\\-]+$",
+          "description": "Headings and titles only (applied after body)."
+        }
+      }
+    },
+    "images": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pageBackground": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "data:image/(png|jpeg|webp|gif);base64,... (max 300 KB) or https://<anything>.rbxcdn.com/..."
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "url"
+              ],
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "fit": {
+                  "enum": [
+                    "cover",
+                    "contain",
+                    "tile",
+                    "stretch"
+                  ]
+                },
+                "position": {
+                  "enum": [
+                    "center",
+                    "top",
+                    "bottom",
+                    "left",
+                    "right",
+                    "top left",
+                    "top right",
+                    "bottom left",
+                    "bottom right"
+                  ]
+                },
+                "dim": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 0.95
+                },
+                "height": {
+                  "type": "integer",
+                  "minimum": 40,
+                  "maximum": 400
+                }
+              }
+            }
+          ],
+          "description": "Picture behind the whole page. Use dim so text stays readable. Recommended: 1920x1080 or larger, JPEG/WebP (or a small tile with fit: tile)"
+        },
+        "topBarBackground": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "data:image/(png|jpeg|webp|gif);base64,... (max 300 KB) or https://<anything>.rbxcdn.com/..."
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "url"
+              ],
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "fit": {
+                  "enum": [
+                    "cover",
+                    "contain",
+                    "tile",
+                    "stretch"
+                  ]
+                },
+                "position": {
+                  "enum": [
+                    "center",
+                    "top",
+                    "bottom",
+                    "left",
+                    "right",
+                    "top left",
+                    "top right",
+                    "bottom left",
+                    "bottom right"
+                  ]
+                },
+                "dim": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 0.95
+                },
+                "height": {
+                  "type": "integer",
+                  "minimum": 40,
+                  "maximum": 400
+                }
+              }
+            }
+          ],
+          "description": "Picture inside the top bar. Recommended: 1920x80, JPEG/WebP/PNG"
+        },
+        "sidebarBackground": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "data:image/(png|jpeg|webp|gif);base64,... (max 300 KB) or https://<anything>.rbxcdn.com/..."
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "url"
+              ],
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "fit": {
+                  "enum": [
+                    "cover",
+                    "contain",
+                    "tile",
+                    "stretch"
+                  ]
+                },
+                "position": {
+                  "enum": [
+                    "center",
+                    "top",
+                    "bottom",
+                    "left",
+                    "right",
+                    "top left",
+                    "top right",
+                    "bottom left",
+                    "bottom right"
+                  ]
+                },
+                "dim": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 0.95
+                },
+                "height": {
+                  "type": "integer",
+                  "minimum": 40,
+                  "maximum": 400
+                }
+              }
+            }
+          ],
+          "description": "Picture inside the left sidebar (logged in). Recommended: 240x1080, JPEG/WebP/PNG"
+        },
+        "homeBanner": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "data:image/(png|jpeg|webp|gif);base64,... (max 300 KB) or https://<anything>.rbxcdn.com/..."
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "url"
+              ],
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "fit": {
+                  "enum": [
+                    "cover",
+                    "contain",
+                    "tile",
+                    "stretch"
+                  ]
+                },
+                "position": {
+                  "enum": [
+                    "center",
+                    "top",
+                    "bottom",
+                    "left",
+                    "right",
+                    "top left",
+                    "top right",
+                    "bottom left",
+                    "bottom right"
+                  ]
+                },
+                "dim": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 0.95
+                },
+                "height": {
+                  "type": "integer",
+                  "minimum": 40,
+                  "maximum": 400
+                }
+              }
+            }
+          ],
+          "description": "Banner shown at the top of the Home page (logged in). Recommended: 1200x200, JPEG/WebP"
+        },
+        "profileBanner": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "data:image/(png|jpeg|webp|gif);base64,... (max 300 KB) or https://<anything>.rbxcdn.com/..."
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "url"
+              ],
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "fit": {
+                  "enum": [
+                    "cover",
+                    "contain",
+                    "tile",
+                    "stretch"
+                  ]
+                },
+                "position": {
+                  "enum": [
+                    "center",
+                    "top",
+                    "bottom",
+                    "left",
+                    "right",
+                    "top left",
+                    "top right",
+                    "bottom left",
+                    "bottom right"
+                  ]
+                },
+                "dim": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 0.95
+                },
+                "height": {
+                  "type": "integer",
+                  "minimum": 40,
+                  "maximum": 400
+                }
+              }
+            }
+          ],
+          "description": "Banner shown at the top of every profile page. Recommended: 1200x200, JPEG/WebP"
+        },
+        "loadingSpinner": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "data:image/(png|jpeg|webp|gif);base64,... (max 300 KB) or https://<anything>.rbxcdn.com/..."
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "url"
+              ],
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "fit": {
+                  "enum": [
+                    "cover",
+                    "contain",
+                    "tile",
+                    "stretch"
+                  ]
+                },
+                "position": {
+                  "enum": [
+                    "center",
+                    "top",
+                    "bottom",
+                    "left",
+                    "right",
+                    "top left",
+                    "top right",
+                    "bottom left",
+                    "bottom right"
+                  ]
+                },
+                "dim": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 0.95
+                },
+                "height": {
+                  "type": "integer",
+                  "minimum": 40,
+                  "maximum": 400
+                }
+              }
+            }
+          ],
+          "description": "Replaces Roblox's loading spinner (animated GIF works). Recommended: 48x48 GIF/PNG/WebP with transparent background"
+        },
+        "logo": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "data:image/(png|jpeg|webp|gif);base64,... (max 300 KB) or https://<anything>.rbxcdn.com/..."
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "url"
+              ],
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "fit": {
+                  "enum": [
+                    "cover",
+                    "contain",
+                    "tile",
+                    "stretch"
+                  ]
+                },
+                "position": {
+                  "enum": [
+                    "center",
+                    "top",
+                    "bottom",
+                    "left",
+                    "right",
+                    "top left",
+                    "top right",
+                    "bottom left",
+                    "bottom right"
+                  ]
+                },
+                "dim": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 0.95
+                },
+                "height": {
+                  "type": "integer",
+                  "minimum": 40,
+                  "maximum": 400
+                }
+              }
+            }
+          ],
+          "description": "Replaces the Roblox logo in the top bar. Recommended: about 4:1 for the wide logo (e.g. 320x64) PNG/WebP with transparency"
+        }
+      }
+    },
+    "icons": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "navHome": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "An SVG string (starts with <svg) or an image URL (data:image/... or https://*.rbxcdn.com)",
+              "maxLength": 16000
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "svg": {
+                  "type": "string",
+                  "maxLength": 16000
+                },
+                "url": {
+                  "type": "string"
+                },
+                "mono": {
+                  "type": "boolean",
+                  "description": "true: one-colour icon tinted with iconColor / the text colour. Default: true when the SVG uses currentColor."
+                }
+              }
+            }
+          ],
+          "description": "Sidebar: Home"
+        },
+        "navProfile": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "An SVG string (starts with <svg) or an image URL (data:image/... or https://*.rbxcdn.com)",
+              "maxLength": 16000
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "svg": {
+                  "type": "string",
+                  "maxLength": 16000
+                },
+                "url": {
+                  "type": "string"
+                },
+                "mono": {
+                  "type": "boolean",
+                  "description": "true: one-colour icon tinted with iconColor / the text colour. Default: true when the SVG uses currentColor."
+                }
+              }
+            }
+          ],
+          "description": "Sidebar: Profile"
+        },
+        "navMessages": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "An SVG string (starts with <svg) or an image URL (data:image/... or https://*.rbxcdn.com)",
+              "maxLength": 16000
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "svg": {
+                  "type": "string",
+                  "maxLength": 16000
+                },
+                "url": {
+                  "type": "string"
+                },
+                "mono": {
+                  "type": "boolean",
+                  "description": "true: one-colour icon tinted with iconColor / the text colour. Default: true when the SVG uses currentColor."
+                }
+              }
+            }
+          ],
+          "description": "Sidebar: Messages"
+        },
+        "navFriends": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "An SVG string (starts with <svg) or an image URL (data:image/... or https://*.rbxcdn.com)",
+              "maxLength": 16000
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "svg": {
+                  "type": "string",
+                  "maxLength": 16000
+                },
+                "url": {
+                  "type": "string"
+                },
+                "mono": {
+                  "type": "boolean",
+                  "description": "true: one-colour icon tinted with iconColor / the text colour. Default: true when the SVG uses currentColor."
+                }
+              }
+            }
+          ],
+          "description": "Sidebar: Friends"
+        },
+        "navAvatar": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "An SVG string (starts with <svg) or an image URL (data:image/... or https://*.rbxcdn.com)",
+              "maxLength": 16000
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "svg": {
+                  "type": "string",
+                  "maxLength": 16000
+                },
+                "url": {
+                  "type": "string"
+                },
+                "mono": {
+                  "type": "boolean",
+                  "description": "true: one-colour icon tinted with iconColor / the text colour. Default: true when the SVG uses currentColor."
+                }
+              }
+            }
+          ],
+          "description": "Sidebar: Avatar"
+        },
+        "navInventory": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "An SVG string (starts with <svg) or an image URL (data:image/... or https://*.rbxcdn.com)",
+              "maxLength": 16000
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "svg": {
+                  "type": "string",
+                  "maxLength": 16000
+                },
+                "url": {
+                  "type": "string"
+                },
+                "mono": {
+                  "type": "boolean",
+                  "description": "true: one-colour icon tinted with iconColor / the text colour. Default: true when the SVG uses currentColor."
+                }
+              }
+            }
+          ],
+          "description": "Sidebar: Inventory"
+        },
+        "navTrade": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "An SVG string (starts with <svg) or an image URL (data:image/... or https://*.rbxcdn.com)",
+              "maxLength": 16000
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "svg": {
+                  "type": "string",
+                  "maxLength": 16000
+                },
+                "url": {
+                  "type": "string"
+                },
+                "mono": {
+                  "type": "boolean",
+                  "description": "true: one-colour icon tinted with iconColor / the text colour. Default: true when the SVG uses currentColor."
+                }
+              }
+            }
+          ],
+          "description": "Sidebar: Trade"
+        },
+        "navCommunities": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "An SVG string (starts with <svg) or an image URL (data:image/... or https://*.rbxcdn.com)",
+              "maxLength": 16000
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "svg": {
+                  "type": "string",
+                  "maxLength": 16000
+                },
+                "url": {
+                  "type": "string"
+                },
+                "mono": {
+                  "type": "boolean",
+                  "description": "true: one-colour icon tinted with iconColor / the text colour. Default: true when the SVG uses currentColor."
+                }
+              }
+            }
+          ],
+          "description": "Sidebar: Communities (groups)"
+        },
+        "navBlog": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "An SVG string (starts with <svg) or an image URL (data:image/... or https://*.rbxcdn.com)",
+              "maxLength": 16000
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "svg": {
+                  "type": "string",
+                  "maxLength": 16000
+                },
+                "url": {
+                  "type": "string"
+                },
+                "mono": {
+                  "type": "boolean",
+                  "description": "true: one-colour icon tinted with iconColor / the text colour. Default: true when the SVG uses currentColor."
+                }
+              }
+            }
+          ],
+          "description": "Sidebar: Blog"
+        },
+        "navShop": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "An SVG string (starts with <svg) or an image URL (data:image/... or https://*.rbxcdn.com)",
+              "maxLength": 16000
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "svg": {
+                  "type": "string",
+                  "maxLength": 16000
+                },
+                "url": {
+                  "type": "string"
+                },
+                "mono": {
+                  "type": "boolean",
+                  "description": "true: one-colour icon tinted with iconColor / the text colour. Default: true when the SVG uses currentColor."
+                }
+              }
+            }
+          ],
+          "description": "Sidebar: Official Store / Shop"
+        },
+        "navGiftCards": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "An SVG string (starts with <svg) or an image URL (data:image/... or https://*.rbxcdn.com)",
+              "maxLength": 16000
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "svg": {
+                  "type": "string",
+                  "maxLength": 16000
+                },
+                "url": {
+                  "type": "string"
+                },
+                "mono": {
+                  "type": "boolean",
+                  "description": "true: one-colour icon tinted with iconColor / the text colour. Default: true when the SVG uses currentColor."
+                }
+              }
+            }
+          ],
+          "description": "Sidebar: Gift Cards"
+        },
+        "navPremium": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "An SVG string (starts with <svg) or an image URL (data:image/... or https://*.rbxcdn.com)",
+              "maxLength": 16000
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "svg": {
+                  "type": "string",
+                  "maxLength": 16000
+                },
+                "url": {
+                  "type": "string"
+                },
+                "mono": {
+                  "type": "boolean",
+                  "description": "true: one-colour icon tinted with iconColor / the text colour. Default: true when the SVG uses currentColor."
+                }
+              }
+            }
+          ],
+          "description": "Sidebar: Premium / Roblox Plus"
+        },
+        "navMenu": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "An SVG string (starts with <svg) or an image URL (data:image/... or https://*.rbxcdn.com)",
+              "maxLength": 16000
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "svg": {
+                  "type": "string",
+                  "maxLength": 16000
+                },
+                "url": {
+                  "type": "string"
+                },
+                "mono": {
+                  "type": "boolean",
+                  "description": "true: one-colour icon tinted with iconColor / the text colour. Default: true when the SVG uses currentColor."
+                }
+              }
+            }
+          ],
+          "description": "Top bar: the menu (three lines) button"
+        },
+        "topRobux": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "An SVG string (starts with <svg) or an image URL (data:image/... or https://*.rbxcdn.com)",
+              "maxLength": 16000
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "svg": {
+                  "type": "string",
+                  "maxLength": 16000
+                },
+                "url": {
+                  "type": "string"
+                },
+                "mono": {
+                  "type": "boolean",
+                  "description": "true: one-colour icon tinted with iconColor / the text colour. Default: true when the SVG uses currentColor."
+                }
+              }
+            }
+          ],
+          "description": "Top bar: Robux"
+        },
+        "topNotifications": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "An SVG string (starts with <svg) or an image URL (data:image/... or https://*.rbxcdn.com)",
+              "maxLength": 16000
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "svg": {
+                  "type": "string",
+                  "maxLength": 16000
+                },
+                "url": {
+                  "type": "string"
+                },
+                "mono": {
+                  "type": "boolean",
+                  "description": "true: one-colour icon tinted with iconColor / the text colour. Default: true when the SVG uses currentColor."
+                }
+              }
+            }
+          ],
+          "description": "Top bar: notifications bell"
+        },
+        "topSettings": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "An SVG string (starts with <svg) or an image URL (data:image/... or https://*.rbxcdn.com)",
+              "maxLength": 16000
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "svg": {
+                  "type": "string",
+                  "maxLength": 16000
+                },
+                "url": {
+                  "type": "string"
+                },
+                "mono": {
+                  "type": "boolean",
+                  "description": "true: one-colour icon tinted with iconColor / the text colour. Default: true when the SVG uses currentColor."
+                }
+              }
+            }
+          ],
+          "description": "Top bar: settings gear"
+        },
+        "topSearch": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "An SVG string (starts with <svg) or an image URL (data:image/... or https://*.rbxcdn.com)",
+              "maxLength": 16000
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "svg": {
+                  "type": "string",
+                  "maxLength": 16000
+                },
+                "url": {
+                  "type": "string"
+                },
+                "mono": {
+                  "type": "boolean",
+                  "description": "true: one-colour icon tinted with iconColor / the text colour. Default: true when the SVG uses currentColor."
+                }
+              }
+            }
+          ],
+          "description": "Top bar: search magnifier"
+        },
+        "robux": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "An SVG string (starts with <svg) or an image URL (data:image/... or https://*.rbxcdn.com)",
+              "maxLength": 16000
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "svg": {
+                  "type": "string",
+                  "maxLength": 16000
+                },
+                "url": {
+                  "type": "string"
+                },
+                "mono": {
+                  "type": "boolean",
+                  "description": "true: one-colour icon tinted with iconColor / the text colour. Default: true when the SVG uses currentColor."
+                }
+              }
+            }
+          ],
+          "description": "Robux sign next to prices"
+        },
+        "like": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "An SVG string (starts with <svg) or an image URL (data:image/... or https://*.rbxcdn.com)",
+              "maxLength": 16000
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "svg": {
+                  "type": "string",
+                  "maxLength": 16000
+                },
+                "url": {
+                  "type": "string"
+                },
+                "mono": {
+                  "type": "boolean",
+                  "description": "true: one-colour icon tinted with iconColor / the text colour. Default: true when the SVG uses currentColor."
+                }
+              }
+            }
+          ],
+          "description": "Thumbs up (ratings)"
+        },
+        "dislike": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "An SVG string (starts with <svg) or an image URL (data:image/... or https://*.rbxcdn.com)",
+              "maxLength": 16000
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "svg": {
+                  "type": "string",
+                  "maxLength": 16000
+                },
+                "url": {
+                  "type": "string"
+                },
+                "mono": {
+                  "type": "boolean",
+                  "description": "true: one-colour icon tinted with iconColor / the text colour. Default: true when the SVG uses currentColor."
+                }
+              }
+            }
+          ],
+          "description": "Thumbs down"
+        },
+        "favorite": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "An SVG string (starts with <svg) or an image URL (data:image/... or https://*.rbxcdn.com)",
+              "maxLength": 16000
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "svg": {
+                  "type": "string",
+                  "maxLength": 16000
+                },
+                "url": {
+                  "type": "string"
+                },
+                "mono": {
+                  "type": "boolean",
+                  "description": "true: one-colour icon tinted with iconColor / the text colour. Default: true when the SVG uses currentColor."
+                }
+              }
+            }
+          ],
+          "description": "Favourite star"
+        },
+        "players": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "An SVG string (starts with <svg) or an image URL (data:image/... or https://*.rbxcdn.com)",
+              "maxLength": 16000
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "svg": {
+                  "type": "string",
+                  "maxLength": 16000
+                },
+                "url": {
+                  "type": "string"
+                },
+                "mono": {
+                  "type": "boolean",
+                  "description": "true: one-colour icon tinted with iconColor / the text colour. Default: true when the SVG uses currentColor."
+                }
+              }
+            }
+          ],
+          "description": "Players / playing count"
+        },
+        "play": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "An SVG string (starts with <svg) or an image URL (data:image/... or https://*.rbxcdn.com)",
+              "maxLength": 16000
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "svg": {
+                  "type": "string",
+                  "maxLength": 16000
+                },
+                "url": {
+                  "type": "string"
+                },
+                "mono": {
+                  "type": "boolean",
+                  "description": "true: one-colour icon tinted with iconColor / the text colour. Default: true when the SVG uses currentColor."
+                }
+              }
+            }
+          ],
+          "description": "Play triangle"
+        },
+        "close": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "An SVG string (starts with <svg) or an image URL (data:image/... or https://*.rbxcdn.com)",
+              "maxLength": 16000
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "svg": {
+                  "type": "string",
+                  "maxLength": 16000
+                },
+                "url": {
+                  "type": "string"
+                },
+                "mono": {
+                  "type": "boolean",
+                  "description": "true: one-colour icon tinted with iconColor / the text colour. Default: true when the SVG uses currentColor."
+                }
+              }
+            }
+          ],
+          "description": "Close (X)"
+        },
+        "more": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "An SVG string (starts with <svg) or an image URL (data:image/... or https://*.rbxcdn.com)",
+              "maxLength": 16000
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "svg": {
+                  "type": "string",
+                  "maxLength": 16000
+                },
+                "url": {
+                  "type": "string"
+                },
+                "mono": {
+                  "type": "boolean",
+                  "description": "true: one-colour icon tinted with iconColor / the text colour. Default: true when the SVG uses currentColor."
+                }
+              }
+            }
+          ],
+          "description": "More (three dots)"
+        }
+      }
+    },
+    "css": {
+      "type": "string",
+      "maxLength": 64000,
+      "description": "Extra CSS. Applied only if the user ticks 'Also apply this pack's extra CSS'. No @import, no url() except data:image/ or rbxcdn, nothing touching rx-/rxs-/roxtra."
+    }
+  }
+}

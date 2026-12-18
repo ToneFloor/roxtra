@@ -25,6 +25,8 @@ const newPage = async () => { const p = await ctx.newPage();
   await p.addInitScript(() => document.addEventListener("DOMContentLoaded", () => { const m = document.createElement("meta"); m.setAttribute("name", "user-data"); m.dataset.userid = "10"; document.head.append(m);
     const st = document.createElement("style"); st.textContent = "#navigation-container{display:none!important}"; document.head.append(st); })); p.on("pageerror", (e) => { if (!ignorable(e)) errs.push(e.message); }); p.on("dialog", (d) => d.accept()); return p; };
 try {
+  // this file checks Charts' own small + and X buttons: the tile hover buttons (which replace them) have their own test, e2e-tiles.mjs
+  await sw.evaluate(async () => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), "discover.tileButtons": false } }); });
   // ───────────── Part A: /charts ─────────────
   const a = await newPage();
   const calls = { ownSorts: 0, nativeSorts: 0, votes: 0, voteIds: 0, icons: 0, events: 0 };

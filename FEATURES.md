@@ -18,6 +18,7 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 - ✅ Continue and Favorites right under the friends row; only the order changes
 - ✅ Hide the Event banner Roblox shows under your friends
 - ✅ Player counts on Home game tiles that show none; a friend's game name opens that game's page (tested with stand-in pages; needs a check on the real Home page)
+- ✅ Retro home greeting (off by default): your avatar and a big "Hello, <name>!" at the top of Home, with a new message of the day on every visit (built-in list in `messages/motd.txt`, your own list, both or none; {name} {username} {time} placeholders). Streamer mode blurs it (tested with stand-in pages; needs a check on the real Home page)
 
 ## Friends
 - ✅ On Home only: @username under names; status text (game, Studio, last online); names the subplace a friend is in
@@ -71,6 +72,7 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 - ✅ Hide experiences with an X on chart cards, with a Hidden list to bring them back
 - ✅ Block list: hide experiences and Catalog items by keyword or by creator
 - ✅ Local playlists: save games into your own lists; the built-in Bookmarks playlist comes first and holds your old bookmarks
+- ✅ Hover buttons on game tiles (Home rows, Charts, Discover): Add to playlist, Hide from recommendations (folds the tile away, Undo), Random server, Play, game info, View Servers, and avatars of friends playing it with a player card; each button and the friends stack can be turned off. Replaces Quick play's button on those tiles. A stand-in test checks the signed-in Home tiles; logged-out Charts tiles were checked live
 
 ## Avatar
 - ✅ Accessory plans, layered clothing order, body scales and colours, emote slots and shareable look codes. Multi-equip, advanced body controls and emotes start off.
@@ -141,6 +143,7 @@ The read-only dashboard loads data on demand. Cache times range from 1 to 10 min
 
 ## Look and speed
 - ✅ Follow Roblox’s theme and adjust corner roundness, font and page width. AMOLED black and custom accents start off.
+- ✅ Theme packs (Appearance > Theme packs): one JSON file re-colours the whole site (34 colour tokens on Roblox's own variables and parts, corners, page width, fonts, 7 image slots, 25 icon slots, optional CSS the user must allow). Import a file or pasted JSON, preview with contrast notes, apply, remove, export your current look. Built in: Classic 2012, Midnight Red, Paper, Terminal. Every pack is sanitized (colours, rbxcdn/data images only, SVG allow-list, CSS without @import/foreign url()/ROXTRA targets) and injected at page start with no flash. Guide for people and AI chats: [docs/THEMING.md](docs/THEMING.md). Logged-in sidebar and top-bar icon slots are not yet checked on a real session.
 - ✅ Shared section headers with shortcuts to feature settings. Shared type styles start at 12px. Native controls can inherit smaller text.
 - ✅ Retro options: classic top bar, flat buttons, tighter spacing (off by default)
 - ✅ Use Layout in the gear menu to edit sidebar and top-bar links, arrange Home sections and import or export layouts. Hide chat starts off.

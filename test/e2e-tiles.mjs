@@ -1,0 +1,271 @@
+// Game tile hover buttons (src/content/tileHover.ts gate + src/content/tileButtons.ts overlay). MOCK ONLY: stand-in /charts (logged-out
+// classic `li.game-card` markup, copied from the live page 2026-12-17, see docs/port/specs/live-selectors.md) and /home (signed-in SDUI tiles
+// + friends row, same mock markup as e2e-home.mjs) pages, and every Roblox API mocked. Anything not mocked is aborted and counted.
+// The pages carry a stand-in <meta name="user-data" data-userid="10">: hidden games and playlists are per account (key@10).
+import { chromium } from "playwright";
+import path from "node:path"; import fs from "node:fs"; import os from "node:os";
+const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
+const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
+const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "rx-tiles-")), { channel: "chromium", headless: true, viewport: { width: 1200, height: 900 },
+  args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
+const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${x}`); };
+const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "content-type": "application/json" };
+const pre = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token", "access-control-allow-methods": "GET,POST,OPTIONS" };
+const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
+const setSettings = (p) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, p);
+const getKey = (k) => sw.evaluate(async (key) => (await chrome.storage.local.get(key))[key], `${k}@10`);
+const SVG = (c) => `<svg xmlns="http://www.w3.org/2000/svg" width="150" height="150"><rect width="150" height="150" fill="${c}"/></svg>`;
+
+// [universeId, placeId, name]; friends 101-104 play universe 99, 105 plays 55, 106 is online only
+const GAMES = [[99, 10, "Alpha"], [55, 20, "Beta"], [300, 30, "Gamma"], [400, 40, "Delta"], [500, 50, "Epsilon"]];
+const FR = [[101, "zed", "Zed Z"], [102, "amy", "Amy"], [103, "bo", "Bo"], [104, "cy", "Cy"], [105, "dee", "Dee"], [106, "eve", "Eve"]];
+const PRES = { 101: [2, 99, 10, "job-1"], 102: [2, 99, 10, ""], 103: [2, 99, 11, "job-2"], 104: [2, 99, 10, "job-3"], 105: [2, 55, 20, "job-4"], 106: [1, 0, 0, ""] };
+const classic = ([u, p, n]) => `<li class="list-item game-card game-tile"><div class="game-card-container" data-testid="game-tile"><a href="https://www.roblox.com/games/${p}/${n}?appliedFilters=device%253Dcomputer&amp;placeId=${p}&amp;playContext=gamesPage&amp;position=0&amp;universeId=${u}" tabindex="0" class="game-card-link" id="${u}"><div class="game-card-thumb-container"><span class="thumbnail-2d-container float-left overflow-hidden game-card-thumb"><img class="size-full" src="https://tr.rbxcdn.com/mock/u${u}.png" alt="${n}"></span></div><div class="game-card-name game-name-title" title="${n}">${n}</div><div class="game-card-info" data-testid="game-tile-stats"><span class="info-label icon-votes-gray"></span><span class="info-label vote-percentage-label">89%</span><span class="info-label icon-playing-counts-gray"></span><span class="info-label playing-counts-label">136.9K</span></div></a></div></li>`;
+const CHARTS = `<!doctype html><html><head><meta charset="utf-8"><title>Charts (mock)</title><meta name="user-data" data-userid="10" data-name="me">
+<style>body{margin:0;font:14px/1.4 Arial,sans-serif;background:#fff;color:#393b3d}.wrap{max-width:1000px;margin:0 auto;padding:16px}
+ul.game-cards{display:flex;gap:0;list-style:none;margin:0 0 24px;padding:0}li.game-card{width:164px;flex:none}.game-card-container{width:150px;margin:0 7px}
+a{color:inherit;text-decoration:none}.game-card-thumb-container{width:150px;height:150px}.game-card-thumb,.game-card-thumb img{display:block;width:150px;height:150px;border-radius:8px}
+.game-card-name{font-weight:700;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.game-card-info{font-size:12px;height:22px;display:flex;gap:4px;align-items:center}
+#wide li.game-card{width:314px}#wide .game-card-container{width:300px}#wide .game-card-thumb-container,#wide .game-card-thumb,#wide .game-card-thumb img{width:300px;height:170px}
+#small li.game-card{width:134px}#small .game-card-container{width:120px}#small .game-card-thumb-container,#small .game-card-thumb,#small .game-card-thumb img{width:120px;height:120px}</style></head>
+<body class="rbx-body light-theme"><div class="wrap"><div class="games-list-header"><h1>Charts</h1></div>
+<ul class="game-cards" id="row">${GAMES.map(classic).join("")}</ul>
+<ul class="game-cards" id="wide">${classic([600, 60, "Wide One"])}</ul>
+<ul class="game-cards" id="small">${classic([700, 70, "Small One"])}</ul></div></body></html>`;
+// /home: SDUI tiles (live-selectors.md "/charts LOGGED IN") and the friends row (same mock markup as e2e-home.mjs)
+const tileHtml = ([id, , dn]) => `<div><div class="friends-carousel-tile"><div><button id="friend-tile-button" class="options-dropdown" type="button"><div class="flex flex-col"><div class="avatar avatar-card-fullbody" data-testid="avatar-card-container"><a class="avatar-card-link" href="https://www.roblox.com/users/${id}/profile"><span class="thumbnail-2d-container avatar-card-image"><img src="https://mock.invalid/head.svg" alt=""></span></a><div class="avatar-status"></div></div><a data-testid="friends-carousel-tile-labels" href="https://www.roblox.com/users/${id}/profile"><div class="text-title-small"><span class="text-truncate-end">${dn}</span></div></a></div></button></div></div></div>`;
+const sdui = ([u, p, name], pos) => `<div id="collection-carousel-item" class="ci"><div class="height-full"><div class="sdui-game-tile sdui-game-tile-wrapper"><a class="sdui-game-tile-primary" href="https://www.roblox.com/games/${p}/${name}?appliedFilters=device%253Dcomputer&amp;placeId=${p}&amp;universeId=${u}&amp;position=${pos}&amp;sortPos=1&amp;isAd=false"><div data-testid="sdui-tile-image-container"><span class="thumbnail-2d-container"><img alt="" src="https://tr.rbxcdn.com/mock/u${u}.png"></span></div><div data-sdui-text="true" class="text-title-medium">${name}</div></a><div class="sdui-game-tile-footer-row"><div class="sdui-game-tile-footer"><div data-testid="tile-footer-left"><span data-sdui-text="true">90%</span></div><div data-testid="tile-footer-right"><span data-sdui-text="true">1K</span></div></div></div></div></div></div>`;
+const HOME = `<!doctype html><html><head><meta charset="utf-8"><title>Home (mock)</title><meta name="user-data" data-userid="10" data-name="me">
+<style>body{margin:0;font:14px/1.4 Arial,sans-serif;background:#121215;color:#ddd}#HomeContainer{max-width:980px;margin:0 auto;padding:12px}.friends-carousel-list-container-not-full{display:flex;gap:12px}
+.friends-carousel-tile{width:90px}.avatar-card-image img{width:90px;height:90px;border-radius:50%;display:block}button.options-dropdown{all:unset}a{color:inherit;text-decoration:none}
+.cont-scroller{display:flex;gap:12px;padding:4px}.ci{width:150px;flex:none}.sdui-game-tile img{display:block;width:150px;height:150px;border-radius:8px}.text-title-medium{font-weight:700;margin-top:4px}.sdui-game-tile-footer{display:flex;gap:10px;font-size:12px}</style></head>
+<body class="rbx-body dark-theme"><div id="HomeContainer"><div><div class="game-home-page-container">
+<div class="friend-carousel-container"><div><div class="react-friends-carousel-container"><h2>Friends</h2><div class="friends-carousel-container"><div class="friends-carousel-list-container-not-full">${FR.map(tileHtml).join("")}</div></div></div></div></div>
+<div class="continue-section"><h2>Recommended</h2><div class="cont-scroller" id="cont-row">${GAMES.slice(0, 3).map((g, i) => sdui(g, i)).join("")}</div></div>
+</div></div></div></body></html>`;
+
+const calls = { friends: 0, presence: 0, servers: 0, serverUrls: [], info: 0, user: 0, counts: 0 }; const unexpected = [];
+const json = (route, body, status = 200) => route.fulfill({ status, headers: cors, body: JSON.stringify(body) });
+const api = (re, fn) => ctx.route(re, (r) => (r.request().method() === "OPTIONS" ? r.fulfill({ status: 204, headers: pre }) : fn(r)));
+try {
+  await ctx.route(/(roblox\.com|rbxcdn\.com)/, (r) => { unexpected.push(r.request().method() + " " + r.request().url()); r.abort(); });
+  await ctx.route(/^https:\/\/www\.roblox\.com\/charts/, (r) => r.fulfill({ status: 200, contentType: "text/html", body: CHARTS }));
+  await ctx.route(/^https:\/\/www\.roblox\.com\/home/, (r) => r.fulfill({ status: 200, contentType: "text/html", body: HOME }));
+  await ctx.route(/tr\.rbxcdn\.com\/mock\//, (r) => r.fulfill({ status: 200, contentType: "image/svg+xml", body: SVG("#5c6bc0") }));
+  await ctx.route(/mock\.invalid\//, (r) => r.fulfill({ status: 200, contentType: "image/svg+xml", body: SVG("#81c784") }));
+  await api(/users\.roblox\.com\/v1\/users\/authenticated$/, (r) => json(r, { id: 10 }));
+  await api(/friends\.roblox\.com\/v1\/users\/10\/friends$/, (r) => { calls.friends++; json(r, { data: FR.map(([id, name, displayName]) => ({ id, name, displayName })) }); });
+  await api(/presence\.roblox\.com\/v1\/presence\/users$/, (r) => {
+    calls.presence++;
+    const ids = JSON.parse(r.request().postData()).userIds;
+    json(r, { userPresences: ids.filter((i) => PRES[i]).map((i) => { const [t, u, pl, gid] = PRES[i]; return { userId: i, userPresenceType: t, lastLocation: t === 2 ? "A game" : "", placeId: pl || null, rootPlaceId: u === 99 ? 10 : u === 55 ? 20 : null, universeId: u || null, gameId: gid || null, lastOnline: new Date().toISOString() }; }) });
+  });
+  await api(/thumbnails\.roblox\.com\/v1\/users\/avatar(-headshot)?\?/, (r) => { const ids = new URL(r.request().url()).searchParams.get("userIds").split(",").map(Number); json(r, { data: ids.map((id) => ({ targetId: id, state: "Completed", imageUrl: "https://mock.invalid/av.svg" })) }); });
+  await api(/users\.roblox\.com\/v1\/users\/\d+$/, (r) => { calls.user++; const id = Number(/users\/(\d+)$/.exec(r.request().url())[1]); const f = FR.find((x) => x[0] === id); json(r, { id, name: f?.[1] ?? "x", displayName: f?.[2] ?? "X", hasVerifiedBadge: false, created: "2016-03-03T12:00:00Z" }); });
+  await api(/friends\.roblox\.com\/v1\/users\/\d+\/(friends|followers|followings)\/count$/, (r) => { calls.counts++; const k = /\/(friends|followers|followings)\/count$/.exec(r.request().url())[1]; json(r, { count: { friends: 12, followers: 1234, followings: 34 }[k] }); });
+  await api(/games\.roblox\.com\/v1\/games\/\d+\/servers\/Public/, (r) => { calls.servers++; calls.serverUrls.push(r.request().url());
+    json(r, { data: [{ id: "full-1", maxPlayers: 10, playing: 10, fps: 60, ping: 50 }, { id: "open-1", maxPlayers: 10, playing: 4, fps: 60, ping: 80 }, { id: "open-2", maxPlayers: 10, playing: 7, fps: 59, ping: 90 }], nextPageCursor: null }); });
+  await api(/games\.roblox\.com\/v1\/games\?universeIds=/, (r) => { calls.info++; const u = Number(new URL(r.request().url()).searchParams.get("universeIds").split(",")[0]); const g = GAMES.find((x) => x[0] === u) ?? [u, 1, "Game"];
+    json(r, { data: [{ id: u, rootPlaceId: g[1], name: g[2], description: "A test game.\nSecond line.", creator: { name: "Maker Co", type: "Group" }, playing: 1234, visits: 2500000, favoritedCount: 9100, maxPlayers: 12, created: "2020-01-02T00:00:00Z", updated: "2026-12-01T00:00:00Z" }] }); });
+  await api(/games\.roblox\.com\/v1\/games\/votes/, (r) => json(r, { data: [] }));
+  await api(/games\.roblox\.com\/v1\/games\/multiget-place-details/, (r) => json(r, [])); // Home's subplace names (friend 103 is in place 11)
+
+  // ───────────── /charts (classic cards) ─────────────
+  const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message));
+  await page.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" });
+  await page.waitForSelector("li.game-card[data-rx-dc]", { timeout: 15000 });
+  await page.waitForTimeout(600);
+  check("nothing built or asked before a hover", (await page.locator(".rx-tb, #rx-tb-style").count()) === 0 && calls.friends + calls.presence + calls.servers + calls.user + calls.counts === 0, JSON.stringify(calls));
+  await page.evaluate(() => { window.__launch = []; window.__link = 0;
+    document.addEventListener("click", (e) => { const a = e.target?.closest?.("a"); if (a && /^roblox:/.test(a.href)) { window.__launch.push(a.href); e.preventDefault(); } }, true); // stands in for the protocol prompt
+    document.querySelectorAll("a.game-card-link").forEach((a) => a.addEventListener("click", (e) => { window.__link++; e.preventDefault(); })); });
+
+  const t0 = page.locator("#row li.game-card").nth(0);
+  await t0.hover();
+  await page.waitForSelector("#row .rx-tb", { state: "visible", timeout: 8000 });
+  await page.waitForTimeout(350); // the 180 ms fade
+  const lay = await t0.evaluate((li) => {
+    const ov = li.querySelector(".rx-tb"), R = (e) => e.getBoundingClientRect();
+    const o = R(ov), th = R(li.querySelector(".game-card-thumb-container")), nm = R(li.querySelector(".game-card-name")), st = R(li.querySelector(".game-card-info"));
+    const btns = [...ov.querySelectorAll(".rx-tb-b, .rx-tb-pill")];
+    const inside = btns.every((b) => { const r = R(b); return r.left >= o.left - 0.5 && r.right <= o.right + 0.5 && r.top >= o.top - 0.5 && r.bottom <= o.bottom + 0.5; });
+    const centred = [...ov.querySelectorAll(".rx-tb-b")].every((b) => { const r = R(b), s = R(b.querySelector("svg")); return Math.abs(r.left + r.width / 2 - (s.left + s.width / 2)) <= 1.6 && Math.abs(r.top + r.height / 2 - (s.top + s.height / 2)) <= 1; });
+    const round = [...ov.querySelectorAll(".rx-tb-b")].every((b) => { const r = R(b); return Math.round(r.width) === Math.round(r.height) && getComputedStyle(b).borderRadius === "50%"; });
+    return { parent: ov.parentElement === li, onThumb: Math.abs(o.left - th.left) < 1 && Math.abs(o.top - th.top) < 1 && Math.abs(o.width - th.width) < 1 && Math.abs(o.height - th.height) < 1,
+      clear: o.bottom <= nm.top + 0.5 && o.bottom <= st.top + 0.5, inside, centred, round, size: Math.round(R(btns[0]).width),
+      top: [...ov.querySelectorAll(".rx-tb-top [data-act]")].map((b) => b.dataset.act), bottom: [...ov.querySelectorAll(".rx-tb-bot [data-act]")].map((b) => b.dataset.act),
+      pill: ov.querySelector(".rx-tb-pill").getAttribute("href"), pillText: ov.querySelector(".rx-tb-pill").innerText.trim(), opacity: getComputedStyle(ov).opacity,
+      fade: getComputedStyle(ov).transitionDuration, playCls: ov.querySelector(".rx-tb-play").className, playBg: getComputedStyle(ov.querySelector(".rx-tb-play")).backgroundColor,
+      qp: document.querySelectorAll(".rx-qp").length, legacy: [...li.querySelectorAll(".rx-dc-cardbtn")].filter((b) => getComputedStyle(b).display !== "none").length };
+  });
+  check("overlay: a child of the tile, exactly over the picture, clear of the title and the stats row", lay.parent && lay.onThumb && lay.clear, JSON.stringify(lay));
+  check("top row: playlist, hide, random server, Play; bottom: info + View Servers", lay.top.join() === "playlist,hide,random,play" && lay.bottom.join() === "info,servers" && lay.pillText === "View Servers", `${lay.top} / ${lay.bottom} / ${lay.pillText}`);
+  check("buttons round, 28 px on a 150 px picture, icons centred, all inside the picture", lay.round && lay.size === 28 && lay.centred && lay.inside, JSON.stringify({ r: lay.round, s: lay.size, c: lay.centred, i: lay.inside }));
+  check("fade 120-180 ms, fully shown on hover", lay.opacity === "1" && /^0\.1[2-8]s/.test(lay.fade), lay.fade);
+  check("Play uses Roblox's own Play button classes (bg-action-emphasis)", /bg-action-emphasis/.test(lay.playCls) && lay.playBg !== "rgba(0, 0, 0, 0)", lay.playBg);
+  check("View Servers goes to the game's server list", lay.pill === "https://www.roblox.com/games/10/#!/game-instances", lay.pill);
+  check("one Play per tile: no quick play button, Charts' own + / X hidden", lay.qp === 0 && lay.legacy === 0, JSON.stringify({ qp: lay.qp, legacy: lay.legacy }));
+  await page.screenshot({ path: path.join(OUT, "tiles-charts.png"), clip: { x: 0, y: 0, width: 900, height: 320 } });
+
+  // tooltip
+  await t0.locator('[data-act="hide"]').hover();
+  await page.waitForSelector("#rx-tb-tip.rx-show", { timeout: 3000 });
+  await page.waitForTimeout(200);
+  const tip = await page.evaluate(() => { const t = document.getElementById("rx-tb-tip"), b = document.querySelector('.rx-tb [data-act="hide"]').getBoundingClientRect(), r = t.getBoundingClientRect(); return { text: t.textContent, above: r.bottom <= b.top, op: getComputedStyle(t).opacity }; });
+  check('tooltip reads exactly "Hide from recommendations", above the button', tip.text === "Hide from recommendations" && tip.above && tip.op === "1", JSON.stringify(tip));
+  check("hide button has the same accessible name", (await t0.locator('[data-act="hide"]').getAttribute("aria-label")) === "Hide from recommendations");
+
+  // friends in this game: no Home presence on Charts -> ONE friends list + ONE presence lookup on the first hover
+  await page.waitForFunction(() => document.querySelectorAll("#row .rx-tb-av").length > 0, null, { timeout: 8000 });
+  const fr = await t0.evaluate((li) => ({ n: li.querySelectorAll(".rx-tb-av").length, more: li.querySelector(".rx-tb-more")?.textContent, ids: [...li.querySelectorAll(".rx-tb-av")].map((a) => a.dataset.uid) }));
+  check("friends stack: 3 avatars + \"+1\" (4 friends in this game, joinable first)", fr.n === 3 && fr.more === "+1" && fr.ids.join() === "101,103,104", JSON.stringify(fr));
+  const t1 = page.locator("#row li.game-card").nth(1);
+  await t1.hover();
+  await page.waitForFunction(() => document.querySelector("#row li.game-card:nth-child(2) .rx-tb-av"), null, { timeout: 5000 });
+  check("moving to another tile: the one overlay moves, its friends redraw from the same answer (no new request)",
+    (await page.locator(".rx-tb").count()) === 1 && (await t1.locator(".rx-tb-av").count()) === 1 && calls.friends === 1 && calls.presence === 1, JSON.stringify(calls));
+  await t1.locator(".rx-tb-av").hover();
+  await page.waitForSelector("#rx-tb-tip.rx-show", { timeout: 3000 });
+  check("friend avatar tooltip: their name", (await page.textContent("#rx-tb-tip")) === "Dee");
+  await page.waitForSelector("#rx-tb-card.rx-show .rx-pc-dn", { timeout: 5000 });
+  const pc = await page.evaluate(() => { const c = document.getElementById("rx-tb-card"); return { dn: c.querySelector(".rx-pc-dn").textContent, un: c.querySelector(".rx-pc-un").textContent, stats: c.querySelector(".rx-pc-stats").innerText.replace(/\s+/g, " "), foot: c.querySelector(".rx-pc-foot").innerText, img: !!c.querySelector("img.rx-pc-av") }; });
+  check("player card: display name, @username, Friends / Followers / Following, join date, avatar", pc.dn === "Dee" && pc.un === "@dee" && /12 Friends 1\.2K Followers 34 Following/.test(pc.stats) && /Joined .*2016/.test(pc.foot) && pc.img, JSON.stringify(pc));
+  await page.screenshot({ path: path.join(OUT, "tiles-playercard.png"), clip: { x: 0, y: 0, width: 900, height: 420 } });
+  await page.mouse.move(600, 700);
+  await page.waitForFunction(() => !document.querySelector("#rx-tb-card.rx-show"), null, { timeout: 3000 });
+
+  // Play: one roblox:// start link, no card-link navigation
+  await t0.hover();
+  await t0.locator('[data-act="play"]').click();
+  await page.waitForTimeout(400);
+  let L = await page.evaluate(() => ({ launch: window.__launch, link: window.__link }));
+  check("Play: exactly one roblox://experiences/start?placeId=10, the tile link is not followed", L.launch.length === 1 && L.launch[0] === "roblox://experiences/start?placeId=10" && L.link === 0, JSON.stringify(L));
+  check("Play: the \"Opening Roblox\" notice shows", await page.locator("#rx-launch").isVisible().catch(() => false));
+  await page.evaluate(() => document.querySelector('.rx-tb [data-act="play"]').dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
+  await page.waitForTimeout(200);
+  check("Play: a script-made click launches nothing", (await page.evaluate(() => window.__launch.length)) === 1);
+
+  // Random server: ONE servers/Public page on click, a non-full server, launched with its gameInstanceId
+  await t0.hover();
+  await t0.locator('[data-act="random"]').click();
+  await page.waitForFunction(() => window.__launch.length === 2, null, { timeout: 5000 });
+  L = await page.evaluate(() => window.__launch[1]);
+  check("Random server: one GET servers/Public for place 10, joins an open server by gameInstanceId", calls.servers === 1 && /games\/10\/servers\/Public\?/.test(calls.serverUrls[0]) && /^roblox:\/\/experiences\/start\?placeId=10&gameInstanceId=open-[12]$/.test(L), `${calls.serverUrls[0]} -> ${L}`);
+
+  // Info
+  await t0.hover();
+  await t0.locator('[data-act="info"]').click();
+  await page.waitForSelector(".rx-tb-info h4", { timeout: 5000 });
+  const info = await page.textContent(".rx-tb-info");
+  check("(i): game details popover (creator, players, visits, description), buttons stay up while it is open",
+    /Alpha/.test(info) && /By Maker Co/.test(info) && /2\.5M/.test(info) && /A test game/.test(info) && (await t0.locator(".rx-tb").evaluate((o) => getComputedStyle(o).opacity)) === "1", info.slice(0, 120));
+  await page.screenshot({ path: path.join(OUT, "tiles-info.png"), clip: { x: 0, y: 0, width: 900, height: 520 } });
+  await page.keyboard.press("Escape");
+
+  // Add to playlist: ROXTRA's playlists menu; ticking Bookmarks stores the game for account 10
+  await t0.hover();
+  await t0.locator('[data-act="playlist"]').click();
+  await page.waitForSelector('.rx-dc-pop[data-rx-add] input[data-list="bookmarks"]', { timeout: 5000 });
+  await page.check('.rx-dc-pop[data-rx-add] input[data-list="bookmarks"]');
+  await page.waitForTimeout(400);
+  const pl = await getKey("roxtra.playlists");
+  check("Add to playlist: the local playlists menu, Bookmarks now holds the game", !!pl?.lists?.find((l) => l.id === "bookmarks")?.items?.some((i) => i.universeId === 99 && i.rootPlaceId === 10), JSON.stringify(pl).slice(0, 160));
+  await page.keyboard.press("Escape");
+
+  // Hide: the tile folds away, Undo toast; Undo brings it back
+  const t2 = page.locator("#row li.game-card").nth(2);
+  await t2.hover();
+  await t2.locator('[data-act="hide"]').click();
+  await page.waitForSelector("#rx-tb-toast", { timeout: 3000 });
+  const mid = await t2.evaluate((li) => ({ anim: li.getAnimations().length, op: Number(getComputedStyle(li).opacity) }));
+  await page.waitForFunction(() => getComputedStyle(document.querySelectorAll("#row li.game-card")[2]).display === "none", null, { timeout: 4000 });
+  await page.waitForTimeout(300);
+  check("Hide: the tile animates out (fade + fold), then is gone; toast with Undo", mid.anim > 0 || mid.op < 1, JSON.stringify(mid));
+  check("toast text", /Hidden from recommendations: Gamma/.test(await page.textContent("#rx-tb-toast")) && (await page.locator("#rx-tb-toast button").textContent()) === "Undo");
+  check("Hide: stored on the local hidden list (account 10)", !!(await getKey("roxtra.hiddenGames"))?.items?.[300]);
+  await page.locator("#rx-tb-toast button").click();
+  await page.waitForFunction(() => getComputedStyle(document.querySelectorAll("#row li.game-card")[2]).display !== "none", null, { timeout: 4000 });
+  await page.waitForTimeout(400);
+  check("Undo: the tile is back and the hidden list is empty again", !(await getKey("roxtra.hiddenGames"))?.items?.[300]);
+  await t2.hover();
+  await t2.locator('[data-act="hide"]').click();
+  await page.waitForFunction(async () => true);
+  await page.waitForTimeout(900);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForSelector("li.game-card[data-rx-dc]", { timeout: 15000 });
+  await page.waitForTimeout(600);
+  check("after a reload the hidden game's tile stays hidden, before any hover", await page.evaluate(() => getComputedStyle(document.querySelector('a.game-card-link[id="300"]').closest("li")).display === "none") && (await page.locator(".rx-tb").count()) === 0);
+  await sw.evaluate(async () => { await chrome.storage.local.remove("roxtra.hiddenGames@10"); });
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('a.game-card-link[id="300"]').closest("li")).display !== "none", null, { timeout: 4000 });
+  check("unhiding elsewhere (storage) shows it again without a reload", true);
+
+  // sizes: wide and small tiles
+  await page.evaluate(() => { window.__launch = []; });
+  for (const [sel, want, label] of [["#wide li.game-card", 32, "View Servers"], ["#small li.game-card", 24, "Servers"]]) {
+    const t = page.locator(sel);
+    await t.scrollIntoViewIfNeeded(); await t.hover();
+    await page.waitForSelector(`${sel} .rx-tb`, { state: "visible", timeout: 5000 });
+    await page.waitForTimeout(250);
+    const r = await t.evaluate((li) => { const o = li.querySelector(".rx-tb").getBoundingClientRect(); const bs = [...li.querySelectorAll(".rx-tb-b,.rx-tb-pill,.rx-tb-av")];
+      return { size: Math.round(li.querySelector(".rx-tb-b").getBoundingClientRect().width), pill: li.querySelector(".rx-tb-pill").innerText.trim(),
+        inside: bs.every((b) => { const x = b.getBoundingClientRect(); return x.left >= o.left - 0.5 && x.right <= o.right + 0.5 && x.top >= o.top - 0.5 && x.bottom <= o.bottom + 0.5; }) }; });
+    check(`${sel === "#wide li.game-card" ? "wide (300 px)" : "small (120 px)"} tile: ${want} px buttons, pill "${label}", nothing outside the picture`, r.size === want && r.pill === label && r.inside, JSON.stringify(r));
+  }
+  await page.screenshot({ path: path.join(OUT, "tiles-sizes.png"), fullPage: true });
+
+  // dark theme follows Roblox's body class
+  await page.evaluate(() => { document.body.classList.replace("light-theme", "dark-theme"); });
+  const t3 = page.locator("#row li.game-card").nth(3);
+  await t3.scrollIntoViewIfNeeded(); await t3.hover();
+  await page.waitForSelector("#row li.game-card:nth-child(4) .rx-tb", { state: "visible" });
+  await page.waitForTimeout(250);
+  const dark = await t3.evaluate((li) => getComputedStyle(li.querySelector('[data-act="info"]')).color);
+  await page.evaluate(() => { document.body.classList.replace("dark-theme", "light-theme"); });
+  await page.waitForTimeout(250);
+  const light = await t3.evaluate((li) => getComputedStyle(li.querySelector('[data-act="info"]')).color);
+  check("buttons follow light/dark (theme tokens)", dark !== light, `${light} / ${dark}`);
+
+  // settings: Play off -> quick play serves the tile; sub-switch off -> button gone; master off -> overlay gone, Charts' own buttons back
+  await setSettings({ "discover.tilePlay": false });
+  await page.waitForTimeout(400);
+  await page.mouse.move(2, 2); await t3.hover();
+  await page.waitForSelector("#row .rx-qp", { state: "visible", timeout: 5000 });
+  check("tile Play off: no Play in the overlay, quick play's button appears instead", (await page.locator(".rx-tb .rx-tb-play").count()) === 0 && (await page.locator(".rx-tb").count()) === 1);
+  await setSettings({ "discover.tilePlay": true, "discover.tileRandom": false, "discover.tileFriends": false });
+  await page.waitForTimeout(400);
+  await page.mouse.move(2, 2); await t0.hover();
+  await page.waitForSelector("#row li.game-card:first-child .rx-tb", { state: "visible" });
+  check("sub-switches: random server and friends gone, Play back, quick play gone", (await t0.locator('[data-act="random"], .rx-tb-av').count()) === 0 && (await t0.locator('[data-act="play"]').count()) === 1 && (await page.locator(".rx-qp").count()) === 0);
+  await setSettings({ "discover.tileButtons": false });
+  await page.waitForFunction(() => !document.querySelector(".rx-tb"), null, { timeout: 5000 });
+  await page.mouse.move(2, 2); await t1.hover(); await page.waitForTimeout(400);
+  check("master off: no overlay, Charts' own + / X show again, quick play back", (await page.locator(".rx-tb").count()) === 0 && (await t1.locator(".rx-dc-hidebtn").isVisible()) && (await page.locator("#row .rx-qp").count()) === 1);
+  await setSettings({ "discover.tileButtons": true, "discover.tileRandom": true, "discover.tileFriends": true });
+  check("charts: no page errors", errs.length === 0, errs.join(" | "));
+  await page.close();
+
+  // ───────────── /home (SDUI tiles): friends come from the presence the friends row already asked for ─────────────
+  const before = { ...calls };
+  const home = await ctx.newPage(); const herrs = []; home.on("pageerror", (e) => herrs.push(e.message));
+  await home.goto("https://www.roblox.com/home", { waitUntil: "domcontentloaded" });
+  await home.waitForFunction(() => document.querySelector(".rx-home-meta, .rx-hm-status"), null, { timeout: 15000 }).catch(() => {});
+  await home.waitForTimeout(1200);
+  const homeAsked = { friends: calls.friends - before.friends, presence: calls.presence - before.presence };
+  const h0 = home.locator("#cont-row .ci").nth(0);
+  await h0.hover();
+  await home.waitForSelector("#cont-row .rx-tb", { state: "visible", timeout: 8000 });
+  await home.waitForFunction(() => document.querySelectorAll("#cont-row .rx-tb-av").length === 3, null, { timeout: 5000 });
+  await home.waitForTimeout(500);
+  const hl = await h0.evaluate((c) => { const o = c.querySelector(".rx-tb").getBoundingClientRect(), th = c.querySelector('[data-testid="sdui-tile-image-container"]').getBoundingClientRect(), nm = c.querySelector(".text-title-medium").getBoundingClientRect();
+    return { parent: c.querySelector(":scope > .rx-tb") !== null, onThumb: Math.abs(o.top - th.top) < 1 && Math.abs(o.height - th.height) < 1, clear: o.bottom <= nm.top + 0.5, bg: getComputedStyle(c.querySelector('[data-act="hide"]')).backgroundColor }; });
+  check("home SDUI tile: overlay on the tile item, over the picture, clear of the title", hl.parent && hl.onThumb && hl.clear, JSON.stringify(hl));
+  check("home: friends stack drawn from the friends row's presence (the tile buttons asked nothing more)", homeAsked.presence >= 1 && calls.presence - before.presence === homeAsked.presence && calls.friends - before.friends === homeAsked.friends, JSON.stringify({ homeAsked, now: { friends: calls.friends - before.friends, presence: calls.presence - before.presence } }));
+  await home.screenshot({ path: path.join(OUT, "tiles-home-dark.png"), clip: { x: 0, y: 0, width: 900, height: 600 } });
+  check("home: no page errors", herrs.length === 0, herrs.join(" | "));
+  await home.close();
+
+  check("only mocked requests were made (nothing real reached)", unexpected.length === 0, unexpected.slice(0, 3).join(" | "));
+} catch (e) { console.log("FAIL  crashed:", e.message); results.push(false); }
+await ctx.close();
+console.log(`${results.filter(Boolean).length}/${results.length} passed`);
+process.exit(results.every(Boolean) ? 0 : 1);

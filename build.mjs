@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { makeIcon } from "./scripts/icons.mjs";
 import { genDefaults } from "./scripts/gen-defaults.mjs";
+import { motdPlugin } from "./scripts/motd.mjs";
 
 // the server-region lookup's one network rule (src/shared/regionRule.ts): bundled once, written to rules/region.json, listed in the manifest
 const { REGION_RULE, REGION_RULESET } = await import("data:text/javascript;base64," + Buffer.from((await esbuild.build({ entryPoints: ["src/shared/regionRule.ts"], bundle: true, format: "esm", write: false })).outputFiles[0].text).toString("base64"));
@@ -125,7 +126,10 @@ const lazy = {
   "content/queuejoin-ui": "src/content/queuejoin.ts",
   "content/copy-universe": "src/content/copyUniverse.ts",
   "content/banned-ui": "src/content/bannedPanel.ts",
-  "content/launch-notice": "src/shared/launchNotice.ts"
+  "content/launch-notice": "src/shared/launchNotice.ts",
+  "content/tile-ui": "src/content/tileButtons.ts", // game tile hover buttons, imported by tileHover.ts on the first tile hover
+  "content/motd-ui": "src/content/homeGreeting.ts",
+  "content/motd-data": "src/content/motdData.ts", // built from messages/motd.txt (scripts/motd.mjs)
 };
 
 // Only manifest idle scripts share core's isolated world. Keep the worker, extension
@@ -159,7 +163,7 @@ for (const target of targets) {
   for (const group of [
     { entryPoints: standalone, format: "iife" },
     { entryPoints: idle, format: "iife", plugins: [reuseCore] },
-    { entryPoints: lazy, format: "esm" },
+    { entryPoints: lazy, format: "esm", plugins: [motdPlugin] },
   ]) {
     const options = { ...group, outdir: out, bundle: true, target: "es2022", minify: !watch, legalComments: "none" };
     if (watch) await (await esbuild.context(options)).watch();

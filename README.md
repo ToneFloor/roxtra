@@ -48,6 +48,7 @@ The full list with status is in **[FEATURES.md](FEATURES.md)**. Highlights:
 - **Accounts**: local-only account switcher.
 - **Streamer mode** and quick privacy buttons.
 - **Looks**: follows Roblox light/dark mode, AMOLED black, accent colour, retro options, custom CSS.
+- **Theme packs**: re-colour all of Roblox (bars, panels, buttons, text, images, icons) with one shareable JSON file. Four built in; make your own by giving **[docs/THEMING.md](docs/THEMING.md)** to any AI chat.
 
 Every feature can be switched on or off in ROXTRA settings.
 
@@ -72,6 +73,10 @@ node test/e2e-<feature>.mjs   # headless Chromium against real roblox.com pages
 - Each feature is its own content-script bundle, scoped by URL, so pages that don't use a feature pay nothing for it.
 - `src/shared/api.ts` provides a TTL cache, de-duplication of in-flight requests, a concurrency cap, CSRF refresh and 429 back-off.
 - Settings live in `src/shared/settings.ts`. After changing them, run `node scripts/gen-defaults.mjs`.
+
+### How to add your own messages (Home greeting)
+
+The retro Home greeting picks a random line from `messages/motd.txt`. To add one: add a line to that file (one message per line, `#` for comments, max 140 characters; `{name}`, `{username}` and `{time}` are filled in), commit, then rebuild. `node scripts/motd.mjs` checks the file; the build stops with the line number if a line is bad. Players can also write their own list in ROXTRA settings, Home, "My own messages".
 
 ## Credits and licence
 

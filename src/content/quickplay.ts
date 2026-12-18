@@ -7,10 +7,13 @@
 // the card is found by the markups discover.ts knows (classic li.game-card, signed-in div#collection-carousel-item) plus the wide
 // li.grid-tile (Search, Home Recommended). Cards that link a place id make no request; a card with only a universe id resolves its root
 // place once on first hover (cached by rbx).
+// With the tile hover buttons on (tileHover.ts, setting discover.tileButtons + discover.tilePlay), a tile with a picture gets their Play
+// over the picture instead; quick play then only serves tiles the overlay does not cover (or every tile while that Play is off).
 import { loadSettings, watchSettings } from "../shared/settingsCore";
 import { injectStyle } from "../shared/dom";
 import { rbx } from "../shared/api";
 import { showLaunch, shownThumb } from "../shared/launch";
+import { ownsPlay } from "./tileHover";
 
 const UNIT = 'li.game-card, li.grid-tile, div[id="collection-carousel-item"]';
 const TITLE = ".game-card-name, [data-sdui-text].text-title-medium";
@@ -79,6 +82,7 @@ function target(btn: HTMLElement): string {
 function show(e: Event) {
   const card = (e.target as Element | null)?.closest?.(UNIT) as HTMLElement | null;
   if (!on || !card || (e as PointerEvent).pointerType === "touch") return;
+  if (ownsPlay(card)) { drop(); return; } // the tile hover buttons (tileHover.ts) show their own Play over this tile's picture: one Play at a time
   if (card.contains((e as PointerEvent).relatedTarget as Node | null) && card.querySelector(`:scope>.${BTN}`)) return; // moving inside the same card
   const m = placeOf(link(card));
   const uni = universeOf(card);

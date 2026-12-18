@@ -95,9 +95,12 @@ try {
   check("welcome stays hidden after dismissing", await o2.locator("#welcome").count() === 0);
 
   // search
+  await o2.fill("#q", ""); await o2.waitForTimeout(100);
+  const nAll = await visibleRows();
   await o2.fill("#q", "hover"); await o2.waitForTimeout(100);
   const nHover = await visibleRows();
-  check("search narrows the list and highlights", nHover > 0 && nHover < 15 && await o2.locator("mark").count() > 0 && await o2.locator('.row[data-id="peek.enabled"]').isVisible(), `visible=${nHover}`);
+  // compare with the full list rather than a fixed number, so new hover options (e.g. tile buttons) don't break it
+  check("search narrows the list and highlights", nHover > 0 && nHover * 4 < nAll && await o2.locator("mark").count() > 0 && await o2.locator('.row[data-id="peek.enabled"]').isVisible(), `visible=${nHover} of ${nAll}`);
   await o2.fill("#q", "zzzqqq"); await o2.waitForTimeout(100);
   check("search with no match shows the empty state", await o2.locator(".empty").isVisible() && (await o2.locator(".empty").textContent()).includes("No settings match") && await visibleRows() === 0);
   await o2.screenshot({ path: path.join(OUT, "options-noresults.png") });

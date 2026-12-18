@@ -17,6 +17,7 @@ import { sectionHead } from "../shared/sectionHead";
 import { loadSettings, watchSettings, type Settings } from "../shared/settingsCore";
 import { getFriends, rbx } from "../shared/api";
 import { freshViewerId, viewerId } from "../shared/session";
+import { shared } from "../shared/shared";
 import {
   chunk, lastPlayedDays, mergeContinue, normalizePins, parsePlaceNames, parsePrivacy,
   parsePrivateUniverses, parseRecentlyVisited, pinOrder, planPrivacy, PlaceNames, playtimeSummary, presenceMap, privacyLabel,
@@ -291,6 +292,8 @@ async function askPresence(ctx: Ctx, ids: number[], subplace: boolean): Promise<
   const replies = await Promise.all(chunk(fresh, 100).map((c) =>
     rbx<unknown>(PRESENCE_URL, { method: "POST", body: { userIds: c }, private: true, ttl: 20_000, retry429: false }).catch(() => null)));
   for (const [id, p] of presenceMap(replies)) ctx.presence.set(id, p);
+  // the game tile hover buttons (content/tileButtons.ts) show friends in a game from this answer instead of asking again
+  void userId().then((uid) => { if (uid) shared().friendPresence = { at: Date.now(), uid, map: ctx.presence, names: ctx.names }; });
   await loadSubplaces(ctx, subplace);
   return true;
 }
@@ -352,8 +355,8 @@ function buildContinueTile(tpl: HTMLElement, g: CGame, icon: string | undefined,
   c.removeAttribute("style"); c.classList.remove("rx-cont-hide");
   c.setAttribute("data-rx-cont", String(g.universeId));
   // The hovered template may still have the source game's Play target and count.
-  c.querySelectorAll(".rx-qp,.rx-pc").forEach(el => el.remove());
-  c.querySelector("[data-rx-qp]")?.removeAttribute("data-rx-qp");
+  c.querySelectorAll(".rx-qp,.rx-pc,.rx-tb").forEach(el => el.remove()); // .rx-tb: the tile hover buttons (tileButtons.ts)
+  for (const e of [c, ...c.querySelectorAll("[data-rx-qp],[data-rx-tb]")]) { e.removeAttribute("data-rx-qp"); e.removeAttribute("data-rx-tb"); }
   const a = c.querySelector<HTMLAnchorElement>(GLINK);
   if (a) { a.href = `https://www.roblox.com/games/${g.placeId}?placeId=${g.placeId}&universeId=${g.universeId}`; if (isPrivate) a.title = "Private experience"; }
   const name = c.querySelector(GNAME);

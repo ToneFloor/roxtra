@@ -76,3 +76,21 @@ const apply = (s: Settings) => injectStyle("roxtra-global", buildCss(s));
 
 loadSettings().then(apply);
 watchSettings(apply);
+
+
+
+// Theme pack: CSS compiled and checked by the settings UI (shared/themePack.ts), stored under roxtra.themeCss, injected as is.
+// Its style element follows roxtra-global (its read is queued after the settings read), so a pack wins over the accent/font/corner
+// settings on equal specificity; AMOLED (more specific) and !important custom CSS still win. A light-only or dark-only pack also
+// swaps Roblox's body theme classes, so Roblox's own light/dark images match it (a reload restores them after removal).
+type Pack = { css: string; mode: string } | undefined;
+const PACK = "roxtra.themeCss";
+function pack(v: Pack) {
+  const m = v?.mode;
+  injectStyle("roxtra-pack", v?.css ?? "");
+  // only light-theme/dark-theme: Roblox's mode rules hang off those (color-mode-* is earlier in its CSS and loses to them)
+  const flip = () => document.body.classList.replace((m == "dark" ? "light" : "dark") + "-theme", m + "-theme");
+  if (m) document.body ? flip() : addEventListener("DOMContentLoaded", flip);
+}
+chrome.storage.local.get(PACK).then((g) => pack(g[PACK] as Pack));
+chrome.storage.onChanged.addListener((c) => { if (c[PACK]) pack(c[PACK].newValue as Pack); });

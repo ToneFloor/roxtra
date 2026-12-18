@@ -69,9 +69,12 @@ export const ICONS = {
   info: [c(12, 12, 9), "M12 11v6M12 7.5v.5"],
   warn: ["M12 3l10 18H2L12 3z", "M12 10v5M12 18v.5"],
   clock: [c(12, 12, 9), "M12 7v5l3 2"],
+  // game tile hover buttons (content/tileButtons.ts)
+  play: ["M8.5 5.8v12.4a.8.8 0 0 0 1.2.7l9.6-6.2a.8.8 0 0 0 0-1.4L9.7 5.1a.8.8 0 0 0-1.2.7z"],
+  dice: [rr(4, 4, 16, 16, 3.5), c(8.6, 8.6, .7), c(12, 12, .7), c(15.4, 15.4, .7)],
 } as const;
 export type IconName = keyof typeof ICONS;
-const FILLED: ReadonlySet<string> = new Set(["star-filled", "bookmark-filled", "heart-filled"]);
+const FILLED: ReadonlySet<string> = new Set(["star-filled", "bookmark-filled", "heart-filled", "play"]);
 
 /** Settings group -> icon (sidebar, group headers, About). */
 export const GROUP_ICON: Record<string, IconName> = {

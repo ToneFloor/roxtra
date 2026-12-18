@@ -49,6 +49,7 @@ export const PARTS: Part[] = [
       "#rx-acct-switcher iframe",                                                      // ours: the same list (still clickable, see accountsLauncher.ts)
       ".age-bracket-label-username", ".age-bracket-label",                             // RoValra header selectors
       "h1.user-name-container",                                                        // RoGold Home greeting
+      "#rx-motd :is(.rx-motd-av,.rx-motd-hi,.rx-motd-user,.rx-motd-named)",             // ours: retro Home greeting (homeGreeting.ts)
     ] },
   { id: "friends",
     blur: [

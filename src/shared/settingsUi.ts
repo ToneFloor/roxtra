@@ -11,6 +11,7 @@ import { FRIEND_DATA_KEY, readFriendData, collectFriendData, mergeFriendData } f
 import { EMBED_CSS, EMBED_CSS_ID } from "./settingsUiCss";
 import { GROUP_ICON, emptyArt, icon, logoMark, type IconName } from "./icons";
 import { pingWorker } from "./workerPing";
+import { themePackPanel } from "./themePackUi";
 
 // ───────── icons: the shared ROXTRA set (icons.ts), one per group ─────────
 const svg = (name: string, cls = ""): SVGElement => {
@@ -162,7 +163,7 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
           if (ta.value !== cur[o.id]) set(o.id, ta.value);
         };
         cleanups.push(() => clearTimeout(t));
-        const ta = h("textarea", { class: fc, spellcheck: false, placeholder: "/* your css */", "aria-labelledby": labelId,
+        const ta = h("textarea", { class: fc, spellcheck: false, placeholder: o.id === "adv.customCss" ? "/* your css */" : "One per line, e.g. {time}, {name}! Ready to play?", "aria-labelledby": labelId,
           oninput: () => { clearTimeout(t); t = window.setTimeout(flush, 500); }, onchange: flush });
         return { ctl: ta, wrap: ta, out: null };
       }
@@ -188,7 +189,7 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
       h("div", { class: k("txt") }, h("div", { class: k("ltop") }, lbl, badges), shortEl, more, metaBits.length ? h("div", { class: k("meta") }, metaBits.map((m) => h("span", null, m))) : null, hint),
       h("div", { class: k("ctl") }, wrap));
     if (depth) el.style.setProperty("--d", String(depth));
-    if (o.type === "textarea") el.querySelector("." + k("ctl"))!.before(h("div", { class: k("warn") + tb }, "Careful: CSS from other people can hide or move buttons, including the ones that ask you to confirm. Only paste CSS you trust."));
+    if (o.id === "adv.customCss") el.querySelector("." + k("ctl"))!.before(h("div", { class: k("warn") + tb }, "Careful: CSS from other people can hide or move buttons, including the ones that ask you to confirm. Only paste CSS you trust."));
     ctl.setAttribute("aria-describedby", sid);
     return { o, el, hay: haystack(o), lbl, short: shortEl, more, moreP, restText: rest, ctl, out, hint, autoOpen: false, group: g, hl: false };
   }
@@ -493,6 +494,8 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
   for (const name of GROUPS) { const g = buildGroup(name); if (g) groups.push(g); }
   // groups the registry uses but GROUPS forgot are still shown
   for (const name of new Set(OPTIONS.map((o) => o.group))) if (!groups.some((g) => g.name === name)) { const g = buildGroup(name); if (g) groups.push(g); }
+  // Theme packs (themePackUi.ts) open the Appearance group. Not a registry row: search, counts and "Reset group" leave them alone.
+  groups.find((g) => g.name === "Appearance")?.body.firstElementChild?.prepend(themePackPanel({ embedded, btn: btnCls, toast, settings: () => cur }));
   const about = buildAbout();
   // opened from a section's settings button (?q=): the search result comes first, not the welcome card
   if (!seen[WELCOME_KEY] && !opts.q) { welcomeEl = buildWelcome(); root.append(welcomeEl); }

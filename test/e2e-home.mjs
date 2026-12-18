@@ -235,11 +235,11 @@ try {
   check("Continue before scrolling: Roblox order", JSON.stringify(await contOrder()) === JSON.stringify(["Alpha", "Beta", "Gamma", "Delta", "Epsilon"]));
   // The first visible game can have a live Quick Play control when the extra cards are cloned.
   await page.locator("#cont-row .sdui-game-tile-primary").first().focus();
-  await page.waitForSelector("#cont-row .rx-qp", { state: "attached" });
+  await page.waitForSelector("#cont-row .rx-qp, #cont-row .rx-tb", { state: "attached" }); // quick play, or the tile hover buttons when they own Play
   await page.evaluate(() => document.querySelector(".continue-section h2").scrollIntoView());
   await page.waitForSelector("#cont-row [data-rx-cont]", { timeout: 8000 });
   await page.waitForTimeout(300);
-  check("Continue additions never copy another game’s Quick Play target", !await page.locator("[data-rx-cont] .rx-qp,[data-rx-cont] [data-rx-qp]").count());
+  check("Continue additions never copy another game’s Quick Play target or tile buttons", !await page.locator("[data-rx-cont] .rx-qp,[data-rx-cont] [data-rx-qp],[data-rx-cont] .rx-tb,[data-rx-cont][data-rx-tb],[data-rx-cont] [data-rx-tb]").count());
   await page.locator("#cont-row").screenshot({ path: path.join(OUT, "home-template.png") });
   await page.evaluate(() => document.activeElement.blur());
   check("Continue: recently-visited order + private games placed by last-played day, cut to the row length", JSON.stringify(await contOrder()) === JSON.stringify(["Gamma", "Obby Lab", "Test Place", "Alpha", "Sevens <b>x</b>"]), JSON.stringify(await contOrder()));
@@ -332,6 +332,15 @@ try {
   await setSettings({ "home.playtime": true }); await page.waitForTimeout(600);
   check("no playtime data: strip stays hidden", (await page.locator("[data-rx=playtime]").count()) === 0);
 
+  // ── Tile hover buttons (default ON) own Play on tiles with a picture: quick play shows nothing there (one Play per tile; e2e-tiles.mjs has the rest) ──
+  {
+    const t = page.locator("#cont-row .ci").nth(1); await t.scrollIntoViewIfNeeded(); await t.hover();
+    await page.waitForSelector("#cont-row .rx-tb .rx-tb-play", { state: "visible", timeout: 8000 });
+    check("tile buttons on: the overlay's Play shows and quick play adds no button", (await page.locator(".rx-qp").count()) === 0);
+    await page.mouse.move(2, 2);
+    await setSettings({ "discover.tileButtons": false }); // quick play below runs where the overlay is not shown
+    await page.waitForFunction(() => !document.querySelector(".rx-tb"), null, { timeout: 5000 });
+  }
   // ── Quick play: a Play button under the title of the hovered card (default ON, setting discover.quickPlay) ──
   await page.evaluate(() => { window.__qpLaunch = []; window.__qpLink = 0;
     document.addEventListener("click", (e) => { const a = e.target?.closest?.("a"); if (a && /^roblox:/.test(a.href)) { window.__qpLaunch.push(a.href); e.preventDefault(); } }, true); // stands in for the protocol prompt
@@ -361,7 +370,7 @@ try {
   await page.waitForFunction(() => !document.querySelector(".rx-qp"), null, { timeout: 5000 });
   await page.locator("#cont-row .ci").nth(2).hover(); await page.waitForTimeout(300);
   check("Quick play: setting off -> button removed and none added on hover", (await page.locator(".rx-qp").count()) === 0);
-  await setSettings({ "discover.quickPlay": true });
+  await setSettings({ "discover.quickPlay": true, "discover.tileButtons": true });
   await page.mouse.move(2, 2);
 
   // ── second tab: Roblox's recently-visited call fails; later nobody is in a subplace ──
