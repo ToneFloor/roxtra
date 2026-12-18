@@ -40,15 +40,14 @@ const CSS = `
 .rx-tb :is(.rx-tb-b,.rx-tb-pill):hover{background:var(--rx-surface-0);color:var(--rx-text-strong)}
 .rx-tb-b:hover{transform:scale(1.08)}
 .rx-tb-b[data-act="hide"]:hover{color:var(--rx-neg)}
-.rx-tb .rx-tb-play,.rx-tb .rx-tb-play:hover{background:var(--rx-brand);color:var(--rx-on-brand)}
-.rx-tb-play{border-color:transparent}
-.rx-tb-play:hover{box-shadow:inset 0 0 0 99px rgb(0 0 0/.14)}
+/* Play matches the other round buttons (owner: no red, no blue); a soft green ring on hover says "go" */
+.rx-tb .rx-tb-play:hover{color:#3fbf6f}
 .rx-tb-play svg{translate:1px 0}
 .rx-tb-b[aria-busy="true"] svg{animation:rx-spin .9s linear infinite}
 .rx-tb .rx-tb-pill{flex:0 1 auto;min-width:0;height:var(--b)!important;padding:0 14px!important;border-radius:var(--rx-pill);display:flex!important;align-items:center!important;justify-content:center!important;text-decoration:none!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:inherit;line-height:1!important}
 .rx-tb-pill .rx-tb-s{display:none}
 /* Roblox's own "..." tile menu (.game-tile-overflow-button) sits top-right: keep the top row clear of it */
-.rx-tb-kebab .rx-tb-top{padding-right:40px}
+.rx-tb-kebab .rx-tb-top,.hover-game-tile .rx-tb-top{padding-right:40px}
 .rx-tb-b:focus-visible,.rx-tb-pill:focus-visible,.rx-tb-av:focus-visible{outline:2px solid var(--rx-brand);outline-offset:2px}
 .rx-tb-fr{display:flex;align-items:center;align-self:flex-start;margin-top:auto;pointer-events:auto}
 .rx-tb-fr:empty{display:none}
@@ -135,7 +134,7 @@ function build(c: TileCfg): HTMLElement {
     c.random && btn("random", "Join a random server", "dice"),
     h("span", { class: "rx-tb-sp" }),
     // Roblox's own Play colours (the classes of its Play button); brand red only if Roblox's classes are missing
-    c.play && btn("play", "Play", "play", "rx-tb-play bg-action-emphasis content-action-emphasis"));
+    c.play && btn("play", "Play", "play", "rx-tb-play"));
   const bottom = h("div", { class: "rx-tb-row rx-tb-bot" },
     c.info && btn("info", "Game info", "info"),
     c.servers && h("a", { class: "rx-tb-pill", "data-act": "servers", href: "#", "aria-label": "View servers" },
@@ -182,7 +181,7 @@ export function show(c: HTMLElement, conf: TileCfg) {
   place();
   // Roblox draws its "..." tile menu top-right on hover (sometimes a moment later): leave room for it
   const kebab = () => { if (card === c) ov?.classList.toggle("rx-tb-kebab", !!c.querySelector(".game-tile-overflow-button")); };
-  kebab(); setTimeout(kebab, 150); setTimeout(kebab, 500);
+  kebab(); // classic wide tiles (.hover-game-tile) always get Roblox's menu, so CSS reserves that room up front: no jump
   const g = gameOf(c);
   const pill = ov.querySelector<HTMLAnchorElement>(".rx-tb-pill");
   if (pill) pill.href = g.placeId ? serversUrl(g.placeId) : "#";

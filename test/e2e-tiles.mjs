@@ -95,14 +95,15 @@ try {
       clear: o.bottom <= nm.top + 0.5 && o.bottom <= st.top + 0.5, inside, centred, round, size: Math.round(R(btns[0]).width),
       top: [...ov.querySelectorAll(".rx-tb-top [data-act]")].map((b) => b.dataset.act), bottom: [...ov.querySelectorAll(".rx-tb-bot [data-act]")].map((b) => b.dataset.act),
       pill: ov.querySelector(".rx-tb-pill").getAttribute("href"), pillText: ov.querySelector(".rx-tb-pill").innerText.trim(), opacity: getComputedStyle(ov).opacity,
-      fade: getComputedStyle(ov).transitionDuration, playCls: ov.querySelector(".rx-tb-play").className, playBg: getComputedStyle(ov.querySelector(".rx-tb-play")).backgroundColor,
+      fade: getComputedStyle(ov).transitionDuration, playCls: ov.querySelector(".rx-tb-play").className, playBg: getComputedStyle(ov.querySelector(".rx-tb-play")).backgroundColor, btnBg: getComputedStyle(ov.querySelector('.rx-tb-b[data-act="hide"]')).backgroundColor,
       qp: document.querySelectorAll(".rx-qp").length, legacy: [...li.querySelectorAll(".rx-dc-cardbtn")].filter((b) => getComputedStyle(b).display !== "none").length };
   });
   check("overlay: a child of the tile, exactly over the picture, clear of the title and the stats row", lay.parent && lay.onThumb && lay.clear, JSON.stringify(lay));
   check("top row: playlist, hide, random server, Play; bottom: info + View Servers", lay.top.join() === "playlist,hide,random,play" && lay.bottom.join() === "info,servers" && lay.pillText === "View Servers", `${lay.top} / ${lay.bottom} / ${lay.pillText}`);
   check("buttons round, 28 px on a 150 px picture, icons centred, all inside the picture", lay.round && lay.size === 28 && lay.centred && lay.inside, JSON.stringify({ r: lay.round, s: lay.size, c: lay.centred, i: lay.inside }));
   check("fade 120-180 ms, fully shown on hover", lay.opacity === "1" && /^0\.1[2-8]s/.test(lay.fade), lay.fade);
-  check("Play uses Roblox's own Play button classes (bg-action-emphasis)", /bg-action-emphasis/.test(lay.playCls) && lay.playBg !== "rgba(0, 0, 0, 0)", lay.playBg);
+  // owner: Play is not red or blue; it matches the other round buttons
+  check("Play matches the other buttons (no Roblox blue / brand red)", !/bg-action-emphasis/.test(lay.playCls) && lay.playBg !== "rgba(0, 0, 0, 0)" && lay.playBg === lay.btnBg, `${lay.playBg} vs ${lay.btnBg}`);
   check("View Servers goes to the game's server list", lay.pill === "https://www.roblox.com/games/10/#!/game-instances", lay.pill);
   check("one Play per tile: no quick play button, Charts' own + / X hidden", lay.qp === 0 && lay.legacy === 0, JSON.stringify({ qp: lay.qp, legacy: lay.legacy }));
   await page.screenshot({ path: path.join(OUT, "tiles-charts.png"), clip: { x: 0, y: 0, width: 900, height: 320 } });
