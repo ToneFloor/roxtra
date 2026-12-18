@@ -6,8 +6,8 @@
 import { injectStyle } from "./dom";
 import { shouldReveal, type Identity } from "./reveal";
 import { thumb } from "./api";
-import { checkUsers, lookupIdentities, revealImage } from "./revealApi";
-import { REVEAL_CSS, applyReveal, findDeleted, restoreAll, type Found } from "./revealDom";
+import { lookupIdentities, revealImage } from "./revealApi";
+import { REVEAL_CSS, applyReveal, findDeleted, restoreAll, type Found, type Native } from "./revealDom";
 
 type Known = { ident: Identity; banned: boolean; url: string | null; asking: boolean; nextTry: number };
 // per bundle and page: identities and pictures learned, and id -> ms not asked again before. The users batch and the users GET (Unavailable
@@ -17,7 +17,7 @@ const checked = { known: new Map<number, Known>(), miss: new Map<number, number>
 const store = (f: Found) => (f.sig.check ? checked : batch);
 const MISS_MS = 600_000, FAIL_MS = 60_000, RETRY_MS = 90_000;
 
-export function startReveal(root: Element): { stop: () => void; rescan: () => void } {
+export function startReveal(root: Element, native?: Native): { stop: () => void; rescan: () => void } {
   injectStyle("rx-reveal-style", REVEAL_CSS);
   let alive = true, busy = false, again = false;
   let debounce: number | undefined;
@@ -45,7 +45,7 @@ export function startReveal(root: Element): { stop: () => void; rescan: () => vo
     });
   }
 
-  function paint(found: Found[] = findDeleted(root)) {
+  function paint(found: Found[] = findDeleted(root, native)) {
     for (const f of found) {
       const k = store(f).known.get(f.id);
       if (!k || !shouldReveal(f.sig, k.ident)) continue;
@@ -62,13 +62,13 @@ export function startReveal(root: Element): { stop: () => void; rescan: () => vo
     try {
       do {
         again = false;
-        const found = findDeleted(root);
+        const found = findDeleted(root, native);
         if (!found.length) break;
         const now = Date.now();
         const ask = (s: typeof batch) => [...new Set(found.filter((f) => store(f) === s).map((f) => f.id))].filter((id) => !s.known.has(id) && (s.miss.get(id) ?? 0) <= now);
         const need = ask(batch), verify = ask(checked);
         if (need.length || verify.length) {
-          const [r, c] = await Promise.all([lookupIdentities(need), checkUsers(verify)]);
+          const [r, c] = await Promise.all([lookupIdentities(need), native ? native.check(verify) : { found: new Map<number, Identity & { banned: boolean }>(), failed: false }]);
           if (!alive) return;
           for (const [id, ident] of r.found) batch.known.set(id, { ident, banned: true, url: null, asking: false, nextTry: 0 });
           for (const [id, { banned, ...ident }] of c.found) checked.known.set(id, { ident, banned, url: null, asking: false, nextTry: 0 });

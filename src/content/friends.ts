@@ -12,6 +12,7 @@ import { icon } from "../shared/icons";
 import { ApiError, getFriendRequests } from "../shared/api";
 import { profileId } from "../shared/reveal";
 import { startReveal } from "../shared/revealRun";
+import { NATIVE } from "../shared/revealFcard";
 import { REVEAL_CSS, listRoot } from "../shared/revealDom";
 import { startCategorize } from "../shared/friendcatUi";
 import { countTags, filterByTag, filterRequests, normalizeRequests, priorityRank, requestSentText, sortRequests, type FriendRequest, type RequestSort, type TagIndex } from "../shared/friends";
@@ -62,11 +63,11 @@ async function revealNative() {
   if (!first) return;
   const make = () => {
     const grid = scope.querySelector<HTMLElement>(GRID);
-    if (grid) return { root: grid as Element, run: startReveal(grid) };
+    if (grid) return { root: grid as Element, run: startReveal(grid, NATIVE) };
     const a = [...scope.querySelectorAll<HTMLElement>('a[href*="/users/"]')].find((x) => profileId(x.getAttribute("href")) !== null) ?? (first.matches("a") ? first : null);
-    if (!a) return { root: scope as Element, run: startReveal(scope) };
+    if (!a) return { root: scope as Element, run: startReveal(scope, NATIVE) };
     const root = listRoot(a, scope);
-    return { root, run: startReveal(root) };
+    return { root, run: startReveal(root, NATIVE) };
   };
   let cur = make();
   // a tab switch (Friends / Following / Followers) swaps the list: after a click in the page look again, and re-attach when the list element is gone

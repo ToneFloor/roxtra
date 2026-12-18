@@ -14,27 +14,32 @@
 import { h } from "./dom";
 import { BANNED_CHIP, isDeletedLabel, isPlaceholderSrc, profileId, type Identity, type Signals } from "./reveal";
 
-/** `fcard`: the native Friends page card without links (see above); `tile`: everything else. */
-export type Found = { id: number; card: HTMLElement; imgs: HTMLImageElement[]; labels: HTMLElement[]; sig: Signals; kind?: "tile" | "fcard" };
+/** `apply`: set for the native Friends page card without links (revealFcard.ts); everything else is a tile. */
+export type Found = { id: number; card: HTMLElement; imgs: HTMLImageElement[]; labels: HTMLElement[]; sig: Signals; apply?: (f: Found, ident: Identity, url: string | null, banned: boolean) => void };
+/** The Friends page's own cards (revealFcard.ts NATIVE). Only friends.ts passes it, so Home's bundle leaves that code out. */
+export type Native = {
+  collect(root: Element, cards: Map<HTMLElement, number>): void;
+  find(card: HTMLElement, id: number): Found | null;
+  check(ids: number[]): Promise<{ found: Map<number, Identity & { banned: boolean }>; failed: boolean }>;
+};
 
-const LINK = 'a[href*="/users/"]:not(.rx-rv-link,.rx-rv-pic)'; // ours never count as Roblox's links
+export const LINK = 'a[href*="/users/"]:not(.rx-rv-link,.rx-rv-pic)'; // ours never count as Roblox's links
 const KNOWN_CARD = ".friends-carousel-tile, .list-item, li.avatar-card, div.avatar-card, .friend-tile";
-const FCARD = "li.avatar-card[id]";
+export const FCARD = "li.avatar-card[id]";
 const LEAF_TAGS = "span, div, p, a, b, i, em, strong, small, label, li, h1, h2, h3, h4, h5, h6"; // the elements a name or label can sit in (no "every element" walk)
 const DELETED_TEXT = /account\s+deleted/i; // one textContent read tells a card with no such label (almost all of them) from one that may have it
 const NAME_SEL = '[data-testid="friends-carousel-tile-labels"] span.text-truncate-end';
-const MARK = "data-rx-rv";            // on the card: the user id we revealed there
+export const MARK = "data-rx-rv";            // on the card: the user id we revealed there
 const ORIG_TEXT = "data-rx-rv-orig";   // on a label: its original text
 const SET_TEXT = "data-rx-rv-text";    // on a label: the text we put there (Roblox may replace it)
 const HIDE = "data-rx-rv-hide";        // on a Roblox element we hide (never removed: React owns it)
 const UNCLASS = "data-rx-rv-unclass";  // on a Roblox element we took a class off: the classes to put back
-const fcardId = (li: Element): number | null => (/^[1-9]\d{0,14}$/.test(li.id) ? Number(li.id) : null);
 // The rebuilt avatar is a full-body render; show only its head-and-shoulders region like Roblox's own headshots
 // (tuned live on the owner's Home row, 2026-12-16). object-view-box crops the source without changing the img's
 // layout or hit box, so nothing spills onto neighbouring tiles (a transform did; browsers without it show full body).
-const ORIG_SRC = "data-rx-rv-src";     // on an img: its original src
-const ORIG_SRCSET = "data-rx-rv-srcset";
-const SET_SRC = "data-rx-rv-set";    // on an img: the src we put there (Roblox may replace it on a recycled card)
+export const ORIG_SRC = "data-rx-rv-src";     // on an img: its original src
+export const ORIG_SRCSET = "data-rx-rv-srcset";
+export const SET_SRC = "data-rx-rv-set";    // on an img: the src we put there (Roblox may replace it on a recycled card)
 
 export const REVEAL_CSS = `
 .rx-rv-meta{margin-top:2px;max-width:100%;text-align:inherit;line-height:1.25;font-size:12px;color:var(--rx-text)}
@@ -76,7 +81,7 @@ function nameLeaf(card: HTMLElement): HTMLElement | null {
 }
 
 /** Every entry under `root` that Roblox shows as deleted (and has not been fully revealed yet). No network. */
-export function findDeleted(root: Element): Found[] {
+export function findDeleted(root: Element, native?: Native): Found[] {
   const cards = new Map<HTMLElement, number>();
   for (const a of root.querySelectorAll<HTMLElement>(LINK)) {
     const id = profileId(a.getAttribute("href"));
@@ -84,20 +89,10 @@ export function findDeleted(root: Element): Found[] {
     const card = cardOf(a, id, root);
     if (!cards.has(card)) cards.set(card, id);
   }
-  // native Friends page cards: the id is the li's own id (a banned card there has no link at all)
-  // (also our marked Friends cards that lost their id, so nothing of the old user stays on them)
-  const lis = root.matches?.(FCARD) ? [root as HTMLElement] : [...root.querySelectorAll<HTMLElement>(`${FCARD}, li.avatar-card[${MARK}]`)];
-  for (const li of lis) {
-    if (!li.matches(FCARD) && !li.querySelector("a.rx-rv-link")) continue; // a marked card of the linked (tile) path
-    const id = fcardId(li), mark = li.getAttribute(MARK), native = li.querySelector(LINK);
-    // a recycled card keeps nothing of the old user: with Roblox's own links (a normal friend, React rewrote it) only our additions go;
-    // as another banned card (React changed only the id) its text, picture and look go back to Roblox's too
-    if (mark && native) drop(li); else if (mark && mark !== String(id)) restoreAll(li);
-    if (id && !cards.has(li) && !li.querySelector(LINK)) cards.set(li, id);
-  }
+  native?.collect(root, cards);
   const out: Found[] = [];
   for (const [card, id] of cards) {
-    if (card.matches(FCARD) && !card.querySelector(LINK)) { const f = findFcard(card, id); if (f) out.push(f); continue; }
+    if (native && card.matches(FCARD) && !card.querySelector(LINK)) { const f = native.find(card, id); if (f) out.push(f); continue; }
     const imgs = [...card.querySelectorAll<HTMLImageElement>("img")];
     const hashImgs = imgs.filter((i) => isPlaceholderSrc(i.getAttribute("src")));
     const labelLeaves = DELETED_TEXT.test(card.textContent ?? "") ? [...card.querySelectorAll<HTMLElement>(LEAF_TAGS)].filter((el) => isLeaf(el) && isDeletedLabel(el.textContent)) : [];
@@ -116,90 +111,13 @@ export function findDeleted(root: Element): Found[] {
   return out;
 }
 
-/** Roblox's own labels of a Friends page card (ours excluded; hidden ones kept so the positions stay the same). */
-const cardLabels = (card: HTMLElement): HTMLElement[] =>
-  [...card.querySelectorAll<HTMLElement>(".avatar-card-label")].filter((l) => !l.closest(".rx-rv-meta") && ![...l.classList].some((c) => c.startsWith("rx-")));
-
-/** A native Friends page card without links: "Account Deleted" in its name div (banned), or a grey stand-in with no real name on it
- *  ("Unavailable" / "@Unavailable", any picture), or the placeholder picture. Only the first is taken as banned without asking (`check`). */
-function findFcard(card: HTMLElement, id: number): Found | null {
-  const name = card.querySelector<HTMLElement>(".avatar-name:not(.rx-rv-link)");
-  const t = name?.textContent?.trim() ?? "";
-  const stand = /^unavailable$/i.test(t) && !!card.querySelector(".avatar-card-container.disabled") && cardLabels(card)[0]?.textContent?.trim().toLowerCase() === "@unavailable";
-  const imgs = [...card.querySelectorAll<HTMLImageElement>("img")];
-  const hashImgs = imgs.filter((i) => isPlaceholderSrc(i.getAttribute("src")));
-  const labelHit = !!name && isDeletedLabel(name.textContent);
-  const hashHit = hashImgs.length > 0 || stand; // Roblox's "Unavailable" stand-in counts like its placeholder picture
-  const ours = card.getAttribute(MARK) === String(id);
-  if (!(labelHit || (hashHit && name) || ours)) return null;
-  const pic = card.querySelector<HTMLImageElement>(".avatar-card-image img");
-  return {
-    id, card, kind: "fcard", labels: name ? [name] : [], imgs: hashImgs.length ? hashImgs : pic ? [pic] : [],
-    sig: { labelHit, hashHit, labelText: name?.textContent ?? "", ours, check: !labelHit },
-  };
-}
-
-function unclass(el: Element, cls: string) {
+export function unclass(el: Element, cls: string) {
   if (!el.classList.contains(cls)) return;
   const had = (el.getAttribute(UNCLASS) ?? "").split(" ").filter(Boolean);
   if (!had.includes(cls)) el.setAttribute(UNCLASS, [...had, cls].join(" "));
   el.classList.remove(cls);
 }
-const hide = (el: Element | undefined) => { if (el && !el.hasAttribute(HIDE)) el.setAttribute(HIDE, ""); };
-
-/** The Friends page card: a real name link (Roblox's "Account Deleted" div hidden), "@username" in the first label, the Banned tag in
- *  place of the second ("Inactive"), the blocked/disabled look removed, the full-body picture. A user who is not banned gets no tag and
- *  keeps Roblox's second label. Idempotent. */
-function applyFcard(f: Found, ident: Identity, url: string | null, banned: boolean): void {
-  const { card } = f;
-  if (card.getAttribute(MARK) !== String(ident.id)) card.setAttribute(MARK, String(ident.id));
-  const name = f.labels[0];
-  const href = `/users/${ident.id}/profile`;
-  let link = card.querySelector<HTMLAnchorElement>("a.rx-rv-link");
-  if (!link) {
-    link = h("a", { class: "text-overflow avatar-name rx-rv-link", href, title: `${ident.displayName} (@${ident.name})` }, ident.displayName);
-    if (name?.parentElement) name.after(link); else (card.querySelector(".avatar-card-caption") ?? card).prepend(link);
-  } else {
-    if (link.getAttribute("href") !== href) link.setAttribute("href", href);
-    if (link.textContent !== ident.displayName) link.textContent = ident.displayName;
-  }
-  hide(name);
-  // the picture links like a normal friend's: an empty overlay over Roblox's avatar box (its nodes are never moved), same href as the name
-  const span = card.querySelector(".avatar-card-image");
-  const box = span?.parentElement?.matches(".avatar-card-fullbody") && !span.closest("a") ? span.parentElement : null; // known photo box only
-  let pic: HTMLAnchorElement | null = null;
-  for (const a of card.querySelectorAll<HTMLAnchorElement>("a.rx-rv-pic")) if (!pic && box && a.parentElement === box) pic = a; else a.remove();
-  if (span && box) {
-    if (!pic) span.after(pic = h("a", { class: "rx-rv-pic", href }));
-    if (pic.getAttribute("href") !== href) pic.setAttribute("href", href);
-    if (pic.getAttribute("aria-label") !== ident.displayName) pic.setAttribute("aria-label", ident.displayName);
-  }
-  const labs = cardLabels(card);
-  if (labs[0]) relabel(labs[0], `@${ident.name}`);
-  if (banned) hide(labs[1]);
-  if (banned && !card.querySelector(".rx-rv-meta")) {
-    const meta = h("div", { class: "rx-rv-meta rx-rv-fmeta", "data-rx-uid": ident.id },
-      h("span", { class: "rx-rv-chip", title: "Roblox shows this account as deleted; it is banned" }, BANNED_CHIP));
-    const at = labs[1] ?? labs[0] ?? link;
-    at.after(meta);
-  }
-  card.querySelectorAll(".icon-blocked").forEach((e) => unclass(e, "icon-blocked"));
-  card.querySelectorAll(".avatar-card-container.disabled").forEach((e) => unclass(e, "disabled"));
-  // a stand-in card may have a picture box with no picture element: ours goes in (and out again once Roblox puts its own there)
-  let imgs = f.imgs;
-  const own = span?.querySelector<HTMLImageElement>("img.rx-rv-add");
-  if (own && span?.querySelector("img:not(.rx-rv-add)")) own.remove();
-  else if (url && span && !imgs.length) imgs = [own ?? span.appendChild(h("img", { class: "rx-rv-add", alt: "" }))];
-  if (!url) return;
-  for (const img of imgs) {
-    if (!img.hasAttribute(ORIG_SRC)) img.setAttribute(ORIG_SRC, img.getAttribute("src") ?? "");
-    const set = img.getAttribute("srcset");
-    if (set !== null) { if (!img.hasAttribute(ORIG_SRCSET)) img.setAttribute(ORIG_SRCSET, set); img.removeAttribute("srcset"); }
-    if (img.getAttribute("src") !== url) img.setAttribute("src", url);
-    if (img.getAttribute(SET_SRC) !== url) img.setAttribute(SET_SRC, url);
-    if (!img.classList.contains("rx-rv-full")) img.classList.add("rx-rv-full");
-  }
-}
+export const hide = (el: Element | undefined) => { if (el && !el.hasAttribute(HIDE)) el.setAttribute(HIDE, ""); };
 
 /** Sets an element's text without replacing the text node React owns (a single text child is edited in place). */
 function setText(el: HTMLElement, text: string) {
@@ -209,7 +127,7 @@ function setText(el: HTMLElement, text: string) {
 }
 
 /** Our text on a Roblox label, keeping its own to restore. */
-function relabel(l: HTMLElement, text: string) {
+export function relabel(l: HTMLElement, text: string) {
   if (!l.hasAttribute(ORIG_TEXT)) l.setAttribute(ORIG_TEXT, l.textContent ?? "");
   setText(l, text);
   if (l.getAttribute(SET_TEXT) !== text) l.setAttribute(SET_TEXT, text);
@@ -217,7 +135,7 @@ function relabel(l: HTMLElement, text: string) {
 
 /** Paints the real name, chip, @username and (when known) the picture. Idempotent: it changes nothing that is already right, so a watcher never loops. */
 export function applyReveal(f: Found, ident: Identity, url: string | null, banned = true): void {
-  if (f.kind === "fcard") return applyFcard(f, ident, url, banned);
+  if (f.apply) return f.apply(f, ident, url, banned);
   const { card } = f;
   if (card.getAttribute(MARK) !== String(ident.id)) card.setAttribute(MARK, String(ident.id));
   for (const l of f.labels) relabel(l, ident.displayName);
@@ -259,7 +177,7 @@ export function restoreAll(root: Element): void {
 }
 
 /** Removes what we added under `root` (links, chip, hiding, marker, saved originals); Roblox's own text, pictures and classes are left as they are. */
-function drop(root: Element): void {
+export function drop(root: Element): void {
   for (const e of root.querySelectorAll(`[${ORIG_TEXT}],[${ORIG_SRC}],[${UNCLASS}]`)) [ORIG_TEXT, SET_TEXT, ORIG_SRC, ORIG_SRCSET, SET_SRC, UNCLASS].forEach((a) => e.removeAttribute(a));
   root.querySelectorAll(`[${HIDE}]`).forEach((e) => e.removeAttribute(HIDE));
   root.querySelectorAll(".rx-rv-meta, a.rx-rv-link, a.rx-rv-pic, img.rx-rv-add").forEach((m) => m.remove());
