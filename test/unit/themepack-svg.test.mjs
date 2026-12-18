@@ -6,7 +6,7 @@ import * as esbuild from "esbuild";
 import { chromium } from "playwright";
 
 const code = (await esbuild.build({ entryPoints: ["src/shared/themePack.ts"], bundle: true, format: "iife", globalName: "TP", write: false })).outputFiles[0].text;
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ channel: "chromium", headless: true });
 const page = await browser.newPage();
 await page.route("**/*", (r) => r.abort()); // nothing may leave the machine
 await page.setContent("<!doctype html><title>t</title>");
