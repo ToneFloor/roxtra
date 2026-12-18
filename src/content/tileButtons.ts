@@ -43,6 +43,11 @@ const CSS = `
 /* Play matches the other round buttons (owner: no red, no blue); a soft green ring on hover says "go" */
 .rx-tb .rx-tb-play:hover{color:#3fbf6f}
 /* the play path is already drawn optically centred (its centroid sits at the button centre): no extra nudge */
+.rx-tb-solo .rx-tb-top{position:absolute;inset:0;justify-content:center;align-items:center;padding:0!important}
+.rx-tb-solo .rx-tb-sp{display:none}
+.rx-tb-solo .rx-tb-play{width:calc(var(--b) * 1.6);height:calc(var(--b) * 1.6);background:color-mix(in srgb,var(--rx-surface-0) 72%,transparent)!important;border-width:1.5px}
+.rx-tb-solo .rx-tb-play svg{width:calc(var(--i) * 1.6);height:calc(var(--i) * 1.6)}
+.rx-tb-solo .rx-tb-play:hover{transform:scale(1.1)}
 .rx-tb-b[aria-busy="true"] svg{animation:rx-spin .9s linear infinite}
 .rx-tb .rx-tb-pill{flex:0 1 auto;min-width:0;height:var(--b)!important;padding:0 14px!important;border-radius:var(--rx-pill);display:flex!important;align-items:center!important;justify-content:center!important;text-decoration:none!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:inherit;line-height:1!important}
 .rx-tb-pill .rx-tb-s{display:none}
@@ -139,7 +144,9 @@ function build(c: TileCfg): HTMLElement {
     c.info && btn("info", "Game info", "info"),
     c.servers && h("a", { class: "rx-tb-pill", "data-act": "servers", href: "#", "aria-label": "View servers" },
       h("span", { class: "rx-tb-l" }, "View Servers"), h("span", { class: "rx-tb-s" }, "Servers")));
-  const el = h("div", { class: "rx-tb", role: "group", "aria-label": "Game actions" }, h("div", { class: "rx-tb-in" },
+  // Play alone (the owner's default): one big round button in the middle of the picture, like a video's play button
+  const solo = c.play && !c.playlist && !c.hide && !c.random && !c.info && !c.servers && !c.friends;
+  const el = h("div", { class: solo ? "rx-tb rx-tb-solo" : "rx-tb", role: "group", "aria-label": "Game actions" }, h("div", { class: "rx-tb-in" },
     top, h("div", { class: "rx-tb-fr", "aria-label": "Friends in this game" }), bottom.childElementCount ? bottom : null));
   el.addEventListener("click", onClick);
   el.addEventListener("pointerover", (e) => { tipOver(e); avOver(e); });
