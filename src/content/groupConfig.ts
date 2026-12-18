@@ -1,6 +1,6 @@
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-deferred/chunk-172.js:13784-13860 (Configure section list and which permission opens each section). Request shapes via shared/groupadmin.ts.
 // Community Configure page tools (/communities/configure?id=N): lazy ES module, built as content/groupconfig-ui.js, imported by
-// content/groupextras.ts when option `groups.configTools` is on. One native section ("Community tools") at the top of the page with
+// content/groupextras.ts when option `groups.configTools` is on. One native section ("Community tools") below Roblox's Configure content with
 // tabs that follow Roblox's own sections (#!/members, #!/roles, #!/auditLog, #!/revenue/...): Members (role filter, search,
 // last online, CSV, and bulk role change / exile), Roles (member counts, ids, permission matrix and compare), Audit log (filter,
 // search, CSV) and Revenue analytics (shared/revenueView.ts). Nothing loads until the section is opened; it stays closed by default.
@@ -34,13 +34,16 @@ const AUDIT_PAGES = 10;      // "Load 1,000" for the audit log
 const PERM_ROLES = 40;       // roles whose permissions are read (one GET each)
 
 const CSS = `
-#rx-gc{margin:0 0 24px;font:14px/1.4 var(--rx-font);color:var(--rx-text)}
+#rx-gc{clear:both;margin:24px 0;font:14px/1.4 var(--rx-font);color:var(--rx-text)}
+.rx-gc-jump{display:inline-flex;align-items:center;gap:6px;height:28px;margin:0 0 0 12px;padding:0 10px;border-radius:var(--rx-r2);border:1px solid var(--rx-line);background:var(--rx-surface-0);color:var(--rx-text-strong);font:600 12px/1 var(--rx-font);cursor:pointer;white-space:nowrap;vertical-align:middle}
+.rx-gc-jump:hover{background:var(--rx-hover)}
 #rx-gc *{box-sizing:border-box}
 #rx-gc [hidden]{display:none!important}
 #rx-gc .rx-gc-card{border:1px solid var(--rx-line);border-radius:var(--rx-r3);background:var(--rx-surface-1);overflow:hidden}
-#rx-gc .rx-gc-tabs{display:flex;gap:4px;align-items:flex-end;padding:0 16px;border-bottom:1px solid var(--rx-line);overflow-x:auto;scrollbar-width:thin}
-#rx-gc .rx-gc-card.rx-gc-shut .rx-gc-tabs{border-bottom:0}
-#rx-gc .rx-gc-tab{flex:none;border:0;background:transparent;color:var(--rx-text-muted);font:600 14px/1 var(--rx-font);padding:12px 12px 12px;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
+#rx-gc .rx-gc-tabs{display:flex;gap:4px;align-items:flex-end;padding:0 16px;box-shadow:inset 0 -1px 0 var(--rx-line);overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+#rx-gc .rx-gc-tabs::-webkit-scrollbar{display:none}
+#rx-gc .rx-gc-card.rx-gc-shut .rx-gc-tabs{box-shadow:none}
+#rx-gc .rx-gc-tab{flex:none;border:0;background:transparent;color:var(--rx-text-muted);font:600 14px/1 var(--rx-font);padding:12px 12px 12px;cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap}
 #rx-gc .rx-gc-tab:hover{color:var(--rx-text-strong);background:var(--rx-hover)}
 #rx-gc .rx-gc-tab[aria-selected=true]{color:var(--rx-text-strong);border-bottom-color:var(--rx-emph)}
 #rx-gc .rx-gc-body{padding:16px}
@@ -380,7 +383,7 @@ const GROUP_TYPES: [string, string][] = [["Sale", "Sales"], ["EngagementPayout",
 function revenueTab(c: Ctx): HTMLElement {
   const code = typeof c.s["money.currency"] === "string" ? (c.s["money.currency"] as string) : "USD";
   return revenueView({
-    label: `community-${c.gid}`, types: GROUP_TYPES, money: { code }, availableLabel: "Funds available", flip: ["GroupPayout"],
+    label: `community-${c.gid}`, types: GROUP_TYPES, money: { code }, availableLabel: "Funds available", availableShort: "Funds", flip: ["GroupPayout"],
     page: (type, cursor) => orHidden(rbx<Page>(`https://apis.roblox.com/transaction-records/v1/groups/${c.gid}/transactions?transactionType=${encodeURIComponent(type)}&limit=100&sortOrder=Desc${cur(cursor)}`,
       { private: true, ttl: 60_000, retry429: false })),
     summary: async (p) => { const r = await groupRevenue(c.gid, p); if (r == null) return null; const x = parseRevenue(r); return { lines: x.lines, pending: x.pending }; },
@@ -438,13 +441,19 @@ export async function mountConfig(s: Settings): Promise<void> {
     const key = (sec2 === "audit" ? "audit" : sec2) as TabKey;
     if (avail.some((t) => t[0] === key)) show(key); else show(current);
   };
-  // Placement: under the page title when there is one, else at the top of the content column. Roblox's Configure page swaps its
-  // section on hash changes; the section is put back (the same element, state kept) when that dropped it.
+  // Placement: BELOW Roblox's Configure content (end of the content column), so Roblox's header ("Configure <name>", "By <owner> /
+  // Community Funds") and its left menu + section stay where Roblox draws them. A small "Community tools" button goes after Roblox's
+  // "Back to Community" link (when found) and opens + scrolls to the section. Roblox's Configure page swaps its section on hash
+  // changes; the section is put back (the same element, state kept) when that dropped it.
+  const jump = h("button", { type: "button", class: "rx-gc-jump", "aria-controls": "rx-gc", title: "ROXTRA community tools (below the page)",
+    onclick: () => { if (!open) { open = true; void writeMine(K_OPEN, true); show(current); } sec.scrollIntoView({ behavior: "smooth", block: "start" }); } }, "Community tools");
   const place = () => {
-    if (sec.isConnected) return;
-    const h1 = document.querySelector("#content h1");
-    if (h1?.parentElement) h1.insertAdjacentElement("afterend", sec);
-    else document.getElementById("content")?.prepend(sec);
+    const content = document.getElementById("content");
+    if (!sec.isConnected) content?.append(sec);
+    if (!jump.isConnected && content) {
+      const back = [...content.querySelectorAll<HTMLAnchorElement>(`a[href*="/communities/${gid}"]`)].find((a) => /back/i.test(a.textContent ?? ""));
+      back?.insertAdjacentElement("afterend", jump);
+    }
   };
   await waitFor("#content h1, #content", 8000);
   place();

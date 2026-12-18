@@ -78,7 +78,7 @@ export const groupRevenue = (gid: number, p: Period) =>
   orHidden(rbx<unknown>(`https://economy.roblox.com/v1/groups/${gid}/revenue/summary/${p}`, { ...restricted, ttl: 120_000 }));
 export const groupTransactions = (gid: number, type = "Sale", limit = 25) =>
   orHidden(rbx<{ data?: import("./transactions").RawTx[]; nextPageCursor?: string | null }>(
-    `https://apis.roblox.com/transaction-records/v1/groups/${gid}/transactions?transactionType=${encodeURIComponent(type)}&limit=${limit}`, { ...restricted, ttl: 60_000 }));
+    `https://apis.roblox.com/transaction-records/v1/groups/${gid}/transactions?transactionType=${encodeURIComponent(type)}&limit=${limit}&sortOrder=Desc`, { ...restricted, ttl: 60_000 }));
 
 /** Roblox's live DevEx rate (US dollars per Robux), or null (logged out, or the shape changed). Cached by the shared API. */
 export const devexRate = () =>

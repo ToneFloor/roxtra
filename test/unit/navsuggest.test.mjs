@@ -15,8 +15,9 @@ const FRIENDS = N.parseFriends({ data: [
   { id: 13, name: "someone", displayName: "Other" }, { id: 0, name: "bad" }, { id: 14 }, { id: 15, name: "xx_nodder", displayName: "X" },
 ] });
 
-t("parseFriends drops rows without id or name, display name falls back to the username", () => {
-  assert.deepEqual(FRIENDS.map((f) => f.id), [11, 12, 13, 15]);
+t("parseFriends drops rows without an id, keeps nameless rows (named later), display name falls back to the username", () => {
+  assert.deepEqual(FRIENDS.map((f) => f.id), [11, 12, 13, 14, 15]);
+  assert.equal(FRIENDS.find((f) => f.id === 14).name, "");
   assert.equal(N.parseFriends({ data: [{ id: 5, name: "abc" }] })[0].displayName, "abc");
   assert.deepEqual(N.parseFriends(null), []);
 });
@@ -35,6 +36,17 @@ t("one letter finds nothing, two letters need a prefix (no loose substring)", ()
   assert.deepEqual(N.friendMatches(FRIENDS, "od"), []);
   assert.equal(N.friendMatches(FRIENDS, "no")[0].id, 11);
   assert.equal(N.friendMatches(FRIENDS, "@nod")[0].id, 11, "@ is ignored");
+});
+
+t("friends API with empty names (live 2026-12-18): named from users rows, batches of 100, unresolved left out", () => {
+  const raw = N.parseFriends({ data: [{ id: 11, name: "", displayName: "" }, { id: 12, name: "", displayName: "" }, { id: 13, name: "kept", displayName: "Kept" }, { id: 11, name: "" }] });
+  assert.deepEqual(N.namelessFriends(raw), [11, 12]);
+  const named = N.withNames(raw, [{ data: [{ id: 11, name: "nodwick", displayName: "Noda" }, { id: 99, name: "stranger" }] }, null]);
+  assert.deepEqual(named.map((f) => [f.id, f.name, f.displayName]), [[11, "nodwick", "Noda"], [13, "kept", "Kept"]]);
+  assert.equal(N.friendMatches(named, "nod")[0].id, 11, "the resolved friend matches by username prefix");
+  assert.equal(N.friendMatches(named, "Noda")[0].id, 11, "and by display name");
+  assert.deepEqual(N.chunks(Array.from({ length: 201 }, (_, i) => i + 1)).map((c) => c.length), [100, 100, 1]);
+  assert.deepEqual(N.chunks([]), []);
 });
 
 t("lookupPlan: username, id, both for digits, nothing for junk", () => {

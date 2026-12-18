@@ -160,16 +160,19 @@ export async function listExtras(s: Settings) {
     let meta = host.querySelector<HTMLElement>(":scope > .rx-gl-meta");
     if (!meta) {
       meta = h("span", { class: "rx-gl-meta" });
-      // Roblox may already print the member count: only add ours when the row has none
-      meta.dataset.members = /member/i.test(host.textContent ?? "") ? "0" : "1";
+      // Roblox may already print the member count and "• Owned" ("16 members • Owned"): only add what the row lacks
+      const txt = host.textContent ?? "";
+      meta.dataset.members = /member/i.test(txt) ? "0" : "1";
+      meta.dataset.owned = /\bOwned\b/i.test(txt) ? "1" : "0";
       host.append(meta);
     }
     const f = funds.get(id);
-    const want = [g.owned ? "Owner" : g.role, meta.dataset.members === "1" ? `${shortCount(g.members)} members` : "", f != null ? `R$ ${f.toLocaleString("en-US")}` : ""].join("|");
+    const ownChip = g.owned && meta.dataset.owned !== "1"; // no "Owner" chip next to Roblox's own "Owned"
+    const want = [g.owned ? (ownChip ? "Owner" : "") : g.role, meta.dataset.members === "1" ? `${shortCount(g.members)} members` : "", f != null ? `R$ ${f.toLocaleString("en-US")}` : ""].join("|");
     if (meta.dataset.v !== want) {
       meta.dataset.v = want;
       meta.replaceChildren(
-        g.owned ? h("span", { class: "rx-chip rx-gl-own", title: "You own this community" }, "Owner") : g.role ? h("span", { class: "rx-chip", title: `Your role: ${g.role} (rank ${g.rank})` }, g.role) : "",
+        g.owned ? (ownChip ? h("span", { class: "rx-chip rx-gl-own", title: "You own this community" }, "Owner") : "") : g.role ? h("span", { class: "rx-chip", title: `Your role: ${g.role} (rank ${g.rank})` }, g.role) : "",
         meta.dataset.members === "1" ? h("span", { title: `${g.members.toLocaleString("en-US")} members` }, `${shortCount(g.members)} members`) : "",
         f != null ? h("span", { class: "rx-chip rx-gl-funds", title: "Community funds (only you see this)" }, `R$ ${f.toLocaleString("en-US")}`) : "");
     }

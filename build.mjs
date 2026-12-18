@@ -114,6 +114,7 @@ const lazy = {
   "content/view3d": "src/content/view3d.ts",
   "content/avatar-studio": "src/content/avatareditor.ts", // the Avatar Studio, imported by pages/avatar.ts when its ROXTRA tab is hovered or clicked
   "content/plus-ui": "src/content/plus.ts", // Plus prices on /my/avatar, imported by pages/avatar.ts once a priced card exists (item/catalog pages bundle plus.ts directly)
+  "content/avatar-outfits": "src/content/avatarOutfits.ts", // outfits with deleted items on /my/avatar, imported by pages/avatar.ts once an outfit card exists
   "content/powersearch-ui": "src/content/powersearchUi.ts",
   "content/navsuggest-ui": "src/content/navSuggest.ts", // top-bar search suggestions, imported by powersearch.ts on the first focus of Roblox's search box
   "content/searchbanned-ui": "src/content/searchBanned.ts", // banned users in People search, imported by powersearch.ts on /search/users only

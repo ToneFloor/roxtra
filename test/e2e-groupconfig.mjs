@@ -22,7 +22,7 @@ const GID = 4242;
 // Stand-in Configure page: Roblox's Angular page has a title and a hash-routed section below it (markup not captured: see live-selectors.md).
 const html = `<!doctype html><title>configure</title><meta name="user-data" data-userid="10"><body class="rbx-body dark-theme" style="margin:0;font:14px sans-serif;background:#121215;color:#eee">
 <div id="header" style="height:40px;background:#222"></div><main><div id="content" style="max-width:1100px;margin:0 auto;padding:16px">
-<h1>Configure Test Community</h1><div class="configure-layout" style="display:flex;gap:24px"><ul style="width:180px"><li><a href="#!/members">Members</a></li><li><a href="#!/revenue/summary">Revenue</a></li></ul>
+<a href="/communities/${GID}/test">Back to Community</a><h1>Configure Test Community</h1><div class="owner-line">By owner / Community Funds</div><div class="configure-layout" style="display:flex;gap:24px"><ul style="width:180px"><li><a href="#!/members">Members</a></li><li><a href="#!/revenue/summary">Revenue</a></li></ul>
 <div ng-view style="flex:1"><h2 class="group-title-with-input">Members</h2><div class="hlist avatar-cards">cards</div></div></div></div></main></body>`;
 
 const roles = { groupId: GID, roles: [{ id: 1, name: "Guest", rank: 0, memberCount: 0 }, { id: 2, name: "Member", rank: 1, memberCount: 5 }, { id: 3, name: "Mod", rank: 100, memberCount: 1 },
@@ -77,12 +77,17 @@ try {
   await page.goto(`${ORIGIN}/communities/configure?id=${GID}#!/members`, { waitUntil: "domcontentloaded" });
   await page.waitForSelector("#rx-gc", { timeout: 15000 });
   await page.waitForTimeout(800);
-  check("section sits right under the page title", await page.$eval("#rx-gc", e => e.previousElementSibling?.tagName === "H1"));
+  check("Roblox's header is untouched: owner line still right under the title", await page.$eval("#content h1", e => e.nextElementSibling?.classList.contains("owner-line")));
+  check("section sits below Roblox's Configure content (left menu + section)", await page.$eval("#rx-gc", e => e.previousElementSibling?.classList.contains("configure-layout") && e.getBoundingClientRect().top >= document.querySelector(".configure-layout").getBoundingClientRect().bottom));
+  check("'Community tools' button right after Back to Community", await page.$eval("#content a[href*='/communities/']", a => a.nextElementSibling?.classList.contains("rx-gc-jump")));
+  check("tab strip has no scrollbar (no vertical overflow)", await page.$eval("#rx-gc [role=tablist]", e => e.scrollHeight <= e.clientHeight && getComputedStyle(e).overflowY === "hidden"));
   check("closed by default: tabs only", await page.$eval("#rx-gc .rx-gc-body", e => e.hidden) && (await page.$$eval("#rx-gc [role=tab]", e => e.map(x => x.textContent))).join("|") === "Members|Roles|Audit log|Revenue analytics");
   check("nothing but the membership check is requested before opening", calls.every(c => /\/membership$|users\/authenticated/.test(c)), calls.join(" "));
   const box = await page.$eval("#rx-gc", e => { const r = e.getBoundingClientRect(); return [r.left, r.right]; });
   check("section stays inside the content column", box[0] >= 16 && box[1] <= 1280 - 16, box.join(","));
 
+  await page.click(".rx-gc-jump");
+  check("the 'Community tools' button opens the section", await page.$eval("#rx-gc .rx-gc-body", e => !e.hidden));
   // ── 2. members ──
   await page.click("#rx-gc [data-key=members]");
   await page.waitForFunction(() => document.querySelectorAll("#rx-gc tbody tr[data-uid]").length === 5, null, { timeout: 8000 });
@@ -180,7 +185,7 @@ try {
   // ── 6. revenue analytics; the hash picks the tab ──
   await page.evaluate(() => { location.hash = "#!/revenue/summary"; });
   await page.waitForSelector("#rx-gc .rx-an-chart svg", { timeout: 10000 });
-  await page.waitForFunction(() => /back to/.test(document.querySelector("#rx-gc .rx-an-note")?.textContent ?? ""), null, { timeout: 10000 });
+  await page.waitForFunction(() => /back to/.test(document.querySelector("#rx-gc .rx-an-note")?.textContent ?? "") && !/still loading|retrying/i.test(document.querySelector("#rx-gc .rx-an-note")?.textContent ?? ""), null, { timeout: 10000 });
   check("the Revenue hash selects the Revenue analytics tab", await page.$eval("#rx-gc [data-key=revenue]", e => e.getAttribute("aria-selected") === "true"));
   check("records loaded for 2x the range (page 2 needed for the compare)", calls.some(c => /transactions\?transactionType=Sale&limit=100&sortOrder=Desc&cursor=t2/.test(c)));
   const tiles = await page.$$eval("#rx-gc .rx-an-tile", e => e.map(x => x.textContent));

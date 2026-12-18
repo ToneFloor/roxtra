@@ -30,9 +30,9 @@ const searchPage = (cards) => `${head("light")}${navbar}<div id="content" class=
 const nativeCard = (id, name) => `<article class="player-search-card relative flex width-full min-height-2000 flex-col bg-surface-100 radius-medium" data-testid="player-card-${id}"><div class="player-search-card-body"><a class="player-search-profile-link" href="https://www.roblox.com/users/${id}/profile">${name}</a><p>@${name}</p></div></article>`;
 
 const FRIENDS = [{ id: 11, name: "nodwick", displayName: "Noda" }, { id: 12, name: "zed", displayName: "Zed" }, ...Array.from({ length: 187 }, (_, i) => ({ id: 1000 + i, name: `pal${i}`, displayName: `Pal ${i}` }))];
-const BANNED = new Set([66]);
-const ACCOUNTS = { nodwick: { id: 11, name: "nodwick", displayName: "Noda" }, bannedguy: { id: 66, name: "BannedGuy", displayName: "Banned Guy" }, okguy: { id: 67, name: "okguy", displayName: "Ok Guy" } };
-const calls = { friends: 0, omni: [], omniAborted: 0, usernames: [], users: [], render: 0, live: [] };
+const BANNED = new Set([66, 68]);
+const ACCOUNTS = { nodwick: { id: 11, name: "nodwick", displayName: "Noda" }, bannedguy: { id: 66, name: "BannedGuy", displayName: "Banned Guy" }, okguy: { id: 67, name: "okguy", displayName: "Ok Guy" }, oldbanned: { id: 68, name: "OldBanned", displayName: "OldBanned" } };
+const calls = { friends: 0, omni: [], omniAborted: 0, usernames: [], users: [], usersBatch: [], render: 0, live: [] };
 await ctx.route(/^https:\/\/www\.roblox\.com\/(upgrades|search\/users|users\/\d+\/profile|banned-users)/, (r) => {
   const u = new URL(r.request().url());
   if (u.pathname.startsWith("/search/users")) {
@@ -44,12 +44,16 @@ await ctx.route(/^https:\/\/www\.roblox\.com\/(upgrades|search\/users|users\/\d+
 await ctx.route(/^https:\/\/(?!www\.)[a-z0-9-]+\.(roblox|rbxcdn)\.com\//, async (r) => {
   const req = r.request(), u = new URL(req.url());
   if (req.method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors });
-  if (/\/v1\/users\/10\/friends$/.test(u.pathname)) { calls.friends++; return json(r, { data: FRIENDS }); }
+  if (/\/v1\/users\/10\/friends$/.test(u.pathname)) { calls.friends++; return json(r, { data: FRIENDS.map((f) => ({ id: f.id, name: "", displayName: "" })) }); }
+  if (u.hostname.startsWith("users.") && u.pathname === "/v1/users" && req.method() === "POST") {
+    const ids = req.postDataJSON()?.userIds ?? []; calls.usersBatch.push(ids.length);
+    return json(r, { data: ids.map((id) => FRIENDS.find((f) => f.id === id) ?? Object.values(ACCOUNTS).find((a) => a.id === id)).filter(Boolean).map((a) => ({ id: a.id, name: a.name, displayName: a.displayName, hasVerifiedBadge: false })) });
+  }
   if (u.pathname === "/search-api/omni-search") {
     const q = u.searchParams.get("searchQuery"), v = u.searchParams.get("verticalType");
     calls.omni.push(`${v}:${q}`);
     if (q === "slow") { await new Promise((res) => setTimeout(res, 1500)); return json(r, { searchResults: [] }).catch(() => {}); }
-    if (v === "user") return json(r, { searchResults: [{ contents: [{ contentType: "User", contentId: 300, username: `${q}_fan`, displayName: "A Fan" }, { contentType: "User", contentId: 11, username: "nodwick", displayName: "Noda" }] }] });
+    if (v === "user") return json(r, { searchResults: [{ contents: [{ contentType: "User", contentId: 300, username: `${q}_fan`, displayName: "A Fan" }, { contentType: "User", contentId: 301, username: `${q}`, displayName: "Exact Person" }] }] });
     return json(r, { searchResults: [{ contents: [{ contentType: "Game", rootPlaceId: 920587237, universeId: 383310974, name: `${q} Simulator`, playerCount: 1200, totalUpVotes: 9, totalDownVotes: 1 }] }] });
   }
   if (u.pathname === "/v1/usernames/users") {
@@ -62,6 +66,7 @@ await ctx.route(/^https:\/\/(?!www\.)[a-z0-9-]+\.(roblox|rbxcdn)\.com\//, async 
   if (um && u.hostname.startsWith("users.")) { const id = Number(um[1]); calls.users.push(id); const a = Object.values(ACCOUNTS).find((x) => x.id === id) ?? { id, name: `u${id}`, displayName: `U${id}` }; return json(r, { ...a, isBanned: BANNED.has(id), created: "2015-01-01T00:00:00Z", hasVerifiedBadge: false }); }
   if (/\/v1\/groups\/search/.test(u.pathname)) return json(r, { data: [{ id: 7, name: "Nod Club", memberCount: 40 }] });
   if (/\/v1\/search\/items\/details/.test(u.pathname)) return json(r, { data: [{ id: 55, itemType: "Asset", name: "Nod Hat", creatorName: "Roblox", price: 50 }] });
+  if (/\/v2\/avatar\/users\/68\/avatar/.test(u.pathname)) return json(r, { errors: [{ code: 0 }] }, 400);
   if (/\/v2\/avatar\/users\/66\/avatar/.test(u.pathname)) return json(r, { assets: [{ id: 1, name: "Hat", assetType: { id: 8, name: "Hat" }, currentVersionId: 1 }], bodyColor3s: {}, scales: { height: 1, width: 1, head: 1, depth: 1, proportion: 0, bodyType: 0 }, playerAvatarType: "R15", emotes: [] });
   if (u.pathname === "/v1/avatar/render") { calls.render++; return json(r, { state: "Completed", imageUrl: "https://tr.rbxcdn.com/30DAY-Avatar-banned/420/420/Avatar/Webp/noFilter" }); }
   // the banned profile page opened by the Enter check (content/banned.ts): nothing to show
@@ -94,6 +99,7 @@ try {
   const first = await page.$eval("#rx-nsd a[role=option]", (a) => ({ href: a.getAttribute("href"), t: a.querySelector(".rx-nsd-t")?.textContent, s: a.querySelector(".rx-nsd-s")?.textContent }));
   check("typing 'nod' shows the friend nodwick first", first.href === "https://www.roblox.com/users/11/profile" && /Noda/.test(first.t) && /@nodwick · Friend/.test(first.s), JSON.stringify(first));
   await page.waitForFunction(() => document.querySelector('#rx-nsd [data-rx-sug="user:11"] img')?.complete, null, { timeout: 8000 }).catch(() => {});
+  check("friend names resolved from the users API in batches of at most 100 (friends API rows have empty names)", calls.usersBatch.length === 2 && calls.usersBatch.every((n) => n <= 100) && calls.usersBatch.reduce((a, b) => a + b, 0) === FRIENDS.length, JSON.stringify(calls.usersBatch));
   check("friend has a headshot picture", await page.$eval('#rx-nsd [data-rx-sug="user:11"] img', (i) => i.src.includes("AvatarHeadshot")).catch(() => false));
   await page.waitForSelector('#rx-nsd [data-rx-sug="game:920587237"]', { timeout: 8000 }).catch(() => {});
   await page.waitForSelector('#rx-nsd [data-rx-sug="item:55"]', { timeout: 9000 }).catch(() => {});
@@ -101,6 +107,7 @@ try {
   check("sections in order: Friends, People, Experiences, Communities, Marketplace", JSON.stringify(heads) === JSON.stringify(["Friends", "People", "Experiences", "Communities", "Marketplace"]), JSON.stringify(heads));
   const people = await page.$$eval("#rx-nsd a[data-kind=user]", (as) => as.map((a) => a.dataset.rxSug));
   check("a friend is not repeated in People", people.filter((k) => k === "user:11").length === 1, JSON.stringify(people));
+  check("Friends is the first group and the friend is its first row", heads[0] === "Friends" && people[0] === "user:11", JSON.stringify({ heads, people }));
   const geo = await page.evaluate(() => {
     const p = document.getElementById("rx-nsd").getBoundingClientRect(), u = document.querySelector(".new-dropdown-menu").getBoundingClientRect();
     return { pb: p.bottom, ut: u.top, pl: p.left, ul: u.left, pw: p.width, uw: u.width };
@@ -142,6 +149,15 @@ try {
   await Promise.all([page.waitForURL(/banned-users\/66\/profile/, { timeout: 8000 }).catch(() => {}), box.press("Enter")]);
   check("ArrowDown + Enter opens the picked row", /\/banned-users\/66\/profile/.test(page.url()), page.url());
   check("friends list read once for the whole tab", calls.friends === 1, String(calls.friends));
+  check("friend names looked up once (not per keystroke)", calls.usersBatch.length === 2, JSON.stringify(calls.usersBatch));
+
+  // a banned exact match whose picture cannot be rebuilt (avatar endpoint fails): a neutral person icon, never an empty circle
+  await page.goto("https://www.roblox.com/upgrades/robux", { waitUntil: "domcontentloaded" });
+  await page.locator("#navbar-search-input").click(); await page.locator("#navbar-search-input").pressSequentially("OldBanned", { delay: 10 });
+  await page.waitForSelector('#rx-nsd [data-rx-sug="user:68"]', { timeout: 8000 }).catch(() => {});
+  await page.waitForTimeout(600);
+  const ph = await page.$eval('#rx-nsd [data-rx-sug="user:68"] .rx-nsd-th', (t) => { const g = t.querySelector("img,svg"); return g && { tag: g.tagName.toLowerCase(), w: g.getBoundingClientRect().width, fill: g.tagName === "svg" ? getComputedStyle(g).fill : "" }; }).catch(() => null);
+  check("banned row without a rebuilt picture shows a neutral placeholder icon", ph?.tag === "svg" && ph.w >= 30 && !/rgb\(\d+, \d+, (2[0-9]{2})\)/.test(ph.fill), JSON.stringify(ph));
 
   // dark theme
   await page.goto("https://www.roblox.com/upgrades/robux?theme=dark", { waitUntil: "domcontentloaded" });

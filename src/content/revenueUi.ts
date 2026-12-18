@@ -19,7 +19,7 @@ export const USER_TYPES: [string, string][] = [
 
 export function userAnalytics(uid: number, money: MoneyCfg): HTMLElement {
   return revenueView({
-    label: "you", types: USER_TYPES, money, availableLabel: "Robux balance",
+    label: "you", types: USER_TYPES, money, availableLabel: "Robux balance", availableShort: "Balance",
     page: (type, cursor) => orHidden(rbx<Page>(`https://apis.roblox.com/transaction-records/v1/users/${uid}/transactions?transactionType=${encodeURIComponent(type)}&limit=100&sortOrder=Desc${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
       { private: true, ttl: 60_000, retry429: false })),
     summary: async (p) => { const t = await orHidden(getTransactionTotals(uid, timeFrame(p))); return t == null ? null : { lines: userIncomeLines(t), pending: null }; },

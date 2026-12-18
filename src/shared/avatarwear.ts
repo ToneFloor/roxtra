@@ -42,12 +42,14 @@ export async function runSteps(steps: Step[], nameOf: (id: number) => string): P
 
 export type OutfitPlan = { id: number; name: string; cur: Look; out: Look; steps: Step[]; diff: Diff };
 /** READ ONLY: fetch your avatar and one outfit fresh and work out the requests that would wear it. Sends nothing that changes the account. */
-export async function planOutfit(id: number): Promise<OutfitPlan> {
+/** `omit`: item ids to leave out (deleted or moderated items, see brokenOutfit.ts); the rest of the outfit is worn as is. */
+export async function planOutfit(id: number, omit?: ReadonlySet<number>): Promise<OutfitPlan> {
   const [rawAvatar, rawOutfit] = await Promise.all([
     rbx<unknown>(AVATAR_URL, { fresh: true, retry429: false }),
     rbx<unknown>(outfitDetailsUrl(id), { fresh: true, retry429: false }),
   ]);
   const cur = lookFromAvatar(rawAvatar), out = lookFromOutfit(rawOutfit);
+  if (omit?.size) out.assets = out.assets.filter((a) => !omit.has(a.id));
   return { id, name: outfitNameOf(rawOutfit) ?? `Outfit ${id}`, cur, out, steps: wearOutfitSteps(cur, out), diff: diffLooks(cur, out) };
 }
 /** Wear a planned outfit (the caller has already been told to by the user). */

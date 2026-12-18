@@ -307,9 +307,10 @@ export const blockUser = (uid: number, expectedViewer?: number) =>
 
 // ── Transactions (read-only GETs; needs the user's logged-in session). See docs/port/specs/transactions.md ──
 export type TxTimeFrame = "Day" | "Week" | "Month" | "Year";
+/** sortOrder=Desc: without it Roblox answers OLDEST first ([RUN] 2026-12-18). */
 export const getTransactions = (uid: number, type = "Purchase", cursor = "", limit = 100) =>
   rbx<{ data: import("./transactions").RawTx[]; nextPageCursor?: string | null }>(
-    `https://apis.roblox.com/transaction-records/v1/users/${uid}/transactions?transactionType=${encodeURIComponent(type)}&limit=${limit}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+    `https://apis.roblox.com/transaction-records/v1/users/${uid}/transactions?transactionType=${encodeURIComponent(type)}&limit=${limit}&sortOrder=Desc${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
     { private: true, ttl: 60_000, retry429: false });
 export const getTransactionTotals = (uid: number, timeFrame: TxTimeFrame = "Month", type = "summary") =>
   rbx<Record<string, number | null>>(

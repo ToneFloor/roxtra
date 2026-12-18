@@ -5,11 +5,40 @@
 //   content/avatar-studio.js  the Avatar Studio (src/content/avatareditor.ts + its tabs), fetched when the pointer or focus reaches the
 //                             ROXTRA tab and opened on click. It sits IN the page flow under the tab row, never over the page or the chat.
 //   content/plus-ui.js        Roblox Plus prices on cards (src/content/plus.ts), only once a card with a price exists (owned items have none).
+//   content/avatar-outfits.js outfits with deleted items (src/content/avatarOutfits.ts), only once an outfit card exists.
+// "Show all avatar editor tabs" (avatar.wrap) is plain CSS (TABS_CSS) plus one click listener that keeps an open sub-category menu inside
+// the tab block; no observer, no request.
 import { loadSettings, type Settings } from "../../shared/settingsCore";
 import { h, injectStyle } from "../../shared/dom";
 
 type Studio = typeof import("../avatareditor");
-const STUDIO = "content/avatar-studio.js", PLUS = "content/plus-ui.js";
+const STUDIO = "content/avatar-studio.js", PLUS = "content/plus-ui.js", OUTFITS = "content/avatar-outfits.js";
+const OUTFIT_CARD = ".item-card-thumb[data-thumbnail-type*=outfit i]";
+// Roblox's tab row (live 2026-12-18: .avatar-tabs-scroller > .tab-wrapper > .right-wrapper > ul#horizontal-tabs, nine 134 px tabs behind a
+// sideways scroller) wraps onto rows instead; the scroller arrows go; each tab sizes to its label. Active underline = Roblox's inset
+// box-shadow on the heading, so it follows the tab. Sub-category menus wrap their columns into a grid no wider than the tab block.
+const SC = ".avatar-tabs-scroller", UL = "ul#horizontal-tabs", MENU = `${UL} .dropdown-menu,${SC} .dropdown-menu`;
+const TABS_CSS = `${SC},${SC} .tab-wrapper,${SC} .right-wrapper{overflow:visible!important;height:auto!important;max-height:none!important}
+${SC} .right-wrapper{width:100%!important;max-width:100%!important;margin:0!important;transform:none!important}
+${SC} :is([class*=arrow],[class*=scroll-btn],[class*=scroller-btn],[class*=paddle],[class*=chevron]):not(${UL},${UL} *){display:none!important}
+${UL}{display:flex!important;flex-wrap:wrap!important;overflow:visible!important;width:100%!important;height:auto!important;transform:none!important;left:auto!important;margin-left:0!important;white-space:normal!important}
+${UL}>li{flex:1 0 auto!important;width:auto!important;min-width:96px!important;max-width:none!important;float:none!important;white-space:nowrap}
+${MENU}{box-sizing:border-box;width:max-content;max-width:calc(100vw - 24px);overflow-x:hidden!important;white-space:normal!important;flex-wrap:wrap!important;grid-auto-flow:row!important;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))!important}
+:is(${MENU})>*{min-width:0;flex:1 1 150px}`;
+/** Keep an open sub-category menu inside the tab block (measured once per click on the tab row, never otherwise). */
+const fitMenus = () => {
+  const box = document.querySelector(SC) ?? document.querySelector(UL);
+  if (!box) return;
+  const b = box.getBoundingClientRect();
+  for (const m of document.querySelectorAll<HTMLElement>(MENU)) {
+    m.style.translate = "";
+    if (!m.getClientRects().length) continue;
+    m.style.maxWidth = b.width + "px";
+    const r = m.getBoundingClientRect(), dx = r.right > b.right ? b.right - r.right : 0;
+    const x = r.left + dx < b.left ? b.left - r.left : dx;
+    if (x) m.style.translate = x + "px 0";
+  }
+};
 const TAB_ROW = "#horizontal-tabs ul, .rbx-tabs-horizontal ul, .rbx-tabs-horizontal [role=tablist]";
 const PRICED_CARD = ".item-card-container .text-robux-tile, ul.item-cards-stackable > li.list-item .text-robux-tile";
 const CSS = `
@@ -41,18 +70,26 @@ function cloneTab(model: Element): HTMLElement {
 }
 
 loadSettings().then((s: Settings) => {
-  if (!s["avatar.tools"] && s["plus.tier"] === "off") return;
+  if (s["avatar.wrap"]) {
+    injectStyle("rx-avtabs-css", TABS_CSS);
+    document.addEventListener("click", (e) => { if ((e.target as Element).closest?.(UL)) { requestAnimationFrame(fitMenus); setTimeout(fitMenus, 120); } }, { capture: true, passive: true });
+  }
 
-  // ── Roblox Plus prices: only when a priced card exists (checked on idle and after clicks, never by an observer) ──
-  let plusDone = s["plus.tier"] === "off", plusT = 0;
-  const plusCheck = () => {
-    if (plusDone || !document.querySelector(PRICED_CARD)) return;
-    plusDone = true;
-    (import(/* @vite-ignore */ chrome.runtime.getURL(PLUS)) as Promise<unknown>).catch(() => { plusDone = false; });
+  // ── lazy modules, each only once its kind of card exists (checked on idle and after clicks/scrolls, never by an observer):
+  //    Roblox Plus prices (a priced card), outfits with deleted items (an outfit card) ──
+  const lazy: [string, string][] = [];
+  if (s["plus.tier"] !== "off") lazy.push([PRICED_CARD, PLUS]);
+  if (s["avatar.repair"]) lazy.push([OUTFIT_CARD, OUTFITS]);
+  let lazyT = 0;
+  const lazyCheck = () => {
+    for (const x of [...lazy]) if (document.querySelector(x[0])) {
+      lazy.splice(lazy.indexOf(x), 1);
+      (import(/* @vite-ignore */ chrome.runtime.getURL(x[1])) as Promise<unknown>).catch(() => lazy.push(x));
+    }
   };
-  if (!plusDone) {
-    idle(plusCheck, 4000);
-    const later = () => { if (plusDone) return; clearTimeout(plusT); plusT = window.setTimeout(plusCheck, 900); };
+  if (lazy.length) {
+    idle(lazyCheck, 4000);
+    const later = () => { if (!lazy.length) return; clearTimeout(lazyT); lazyT = window.setTimeout(lazyCheck, 900); };
     document.addEventListener("click", later, { capture: true, passive: true });
     addEventListener("scroll", later, { passive: true });
   }

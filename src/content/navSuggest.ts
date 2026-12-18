@@ -8,12 +8,12 @@
 // older requests; results cached 5 minutes per text; the friends list is read once per tab (sessionStorage).
 // Enter without a picked row is Roblox's normal search. Read-only: it only navigates.
 import { h, injectStyle } from "../shared/dom";
-import { getUser, rbx } from "../shared/api";
+import { getUser, getUsersByIds, rbx } from "../shared/api";
 import { metaViewerId } from "../shared/session";
 import { revealImage } from "../shared/revealApi";
 import * as P from "../shared/powersearch";
 import {
-  NAV_MIN_LEN, buildSections, exactSug, friendMatches, parseFriends, parseUserReply, parseUsernameLookup, stepSelection,
+  NAV_MIN_LEN, buildSections, chunks, exactSug, friendMatches, namelessFriends, parseFriends, parseUserReply, parseUsernameLookup, stepSelection, withNames,
   type Friend, type Pools, type Section, type Sug,
 } from "../shared/navSuggest";
 
@@ -27,6 +27,7 @@ const CSS = `
 #rx-nsd .rx-nsd-th{flex:none;width:36px;height:36px;border-radius:var(--rx-r1);background:var(--rx-surface-3);overflow:hidden}
 #rx-nsd .rx-nsd-th.rx-round{border-radius:50%}
 #rx-nsd .rx-nsd-th img{display:block;width:100%;height:100%;object-fit:cover}
+#rx-nsd .rx-nsd-ph{display:block;width:100%;height:100%;fill:var(--rx-text-muted);opacity:.55}
 #rx-nsd .rx-nsd-tx{flex:1;min-width:0}
 #rx-nsd .rx-nsd-t{display:flex;align-items:center;gap:6px;min-width:0;font-weight:600;color:var(--rx-text-strong)}
 #rx-nsd .rx-nsd-t span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
@@ -51,17 +52,24 @@ let ctl: AbortController | null = null;
 const thumbs = new Map<string, string>();
 
 // ── friends: once per tab ────────────────────────────────────────────────────
-const FRIENDS_KEY = "rx.nsd.friends";
+// The friends API now returns rows with EMPTY name/displayName (live 2026-12-18), so names come from users.roblox.com/v1/users
+// (POST, 100 ids per request). The named list is kept in sessionStorage for 30 minutes: never fetched per keystroke.
+const FRIENDS_KEY = "rx.nsd.friends.v2", FRIENDS_TTL = 30 * 60_000;
 async function loadFriends(): Promise<void> {
   const me = metaViewerId();
   if (!me) return;
   try {
-    const s = JSON.parse(sessionStorage.getItem(FRIENDS_KEY) ?? "null") as { u?: number; f?: Friend[] } | null;
-    if (s?.u === me && Array.isArray(s.f)) { friends = s.f; return; }
+    const s = JSON.parse(sessionStorage.getItem(FRIENDS_KEY) ?? "null") as { u?: number; t?: number; f?: Friend[] } | null;
+    if (s?.u === me && Array.isArray(s.f) && s.f.length && Date.now() - (s.t ?? 0) < FRIENDS_TTL) { friends = s.f; return; }
   } catch { /* storage blocked */ }
   try {
-    friends = parseFriends(await rbx<unknown>(`https://friends.roblox.com/v1/users/${me}/friends`, { ttl: 600_000, private: true, retry429: false }));
-    try { sessionStorage.setItem(FRIENDS_KEY, JSON.stringify({ u: me, f: friends })); } catch { /* full or blocked */ }
+    const raw = parseFriends(await rbx<unknown>(`https://friends.roblox.com/v1/users/${me}/friends`, { ttl: 600_000, private: true, retry429: false }));
+    const need = namelessFriends(raw);
+    const got = need.length ? await Promise.all(chunks(need, 100).map((ids) => getUsersByIds(ids).catch(() => null))) : [];
+    const named = need.length ? withNames(raw, got) : raw;
+    friends = named;
+    // a partial answer (a names batch failed) is used but not stored, so the next page load asks again
+    if (!got.includes(null) && named.length) try { sessionStorage.setItem(FRIENDS_KEY, JSON.stringify({ u: me, t: Date.now(), f: named })); } catch { /* full or blocked */ }
   } catch { friends = []; }
 }
 
@@ -138,15 +146,28 @@ const THUMB: Record<P.Thumb["type"], (ids: string) => string> = {
   bundle: (ids) => `https://thumbnails.roblox.com/v1/bundles/thumbnails?bundleIds=${ids}&size=150x150&format=Webp`,
   group: (ids) => `https://thumbnails.roblox.com/v1/groups/icons?groupIds=${ids}&size=150x150&format=Webp&isCircular=false`,
 };
+// A banned account has its own key: if the same id was asked as a normal headshot first (Roblox answers "Blocked", no picture),
+// the banned row must still ask for the rebuilt picture (live 2026-12-18: the banned exact match showed an empty grey circle).
+const thumbKey = (r: Sug): string => (!r.thumb ? "" : r.banned && r.id ? `banned:${r.id}` : `${r.thumb.type}:${r.thumb.id}`);
+/** Neutral person icon (theme colours, no request). */
+function placeholder(): Element {
+  const NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", "0 0 36 36"); svg.setAttribute("class", "rx-nsd-ph"); svg.setAttribute("aria-hidden", "true");
+  const p = document.createElementNS(NS, "path");
+  p.setAttribute("d", "M18 9a6 6 0 1 1 0 12a6 6 0 0 1 0-12zM7 32c1-6 5.5-9 11-9s10 3 11 9z");
+  svg.append(p);
+  return svg;
+}
 const asked = new Set<string>();
 function loadThumbs() {
   const want = new Map<P.Thumb["type"], number[]>();
   for (const r of rows) {
     if (!r.thumb) continue;
-    const k = `${r.thumb.type}:${r.thumb.id}`;
+    const k = thumbKey(r);
     if (asked.has(k)) continue;
     asked.add(k);
-    if (r.banned && r.id) { void revealImage(r.id).then((u) => { if (u) { thumbs.set(k, u); fill(k); } }); continue; } // Roblox only has a placeholder for banned accounts
+    // only the single exact-match banned row gets here: one cached rebuild per user per tab (revealApi), never per keystroke
+    if (r.banned && r.id) { void revealImage(r.id).then((u) => { if (u) { thumbs.set(k, u); fill(k); } else setTimeout(() => asked.delete(k), 90_000); }); continue; }
     (want.get(r.thumb.type) ?? want.set(r.thumb.type, []).get(r.thumb.type)!).push(r.thumb.id);
   }
   for (const [type, ids] of want) {
@@ -161,15 +182,16 @@ function loadThumbs() {
 }
 function fill(k: string) {
   const u = thumbs.get(k);
-  if (u) box.querySelectorAll<HTMLElement>(`[data-th="${k}"]`).forEach((el) => { if (!el.firstChild) el.append(h("img", { src: u, alt: "" })); });
+  if (u) box.querySelectorAll<HTMLElement>(`[data-th="${k}"]`).forEach((el) => { if (!el.querySelector("img")) el.replaceChildren(h("img", { src: u, alt: "" })); });
 }
 
 // ── drawing ──────────────────────────────────────────────────────────────────
 function row(r: Sug, i: number): HTMLElement {
-  const k = r.thumb ? `${r.thumb.type}:${r.thumb.id}` : "";
+  const k = thumbKey(r);
   const th = h("span", { class: "rx-nsd-th" + (r.kind === "user" ? " rx-round" : ""), "data-th": k || null, "aria-hidden": "true" });
   const u = k && thumbs.get(k);
   if (u) th.append(h("img", { src: u, alt: "" }));
+  else if (r.banned) th.append(placeholder()); // Roblox has no picture for a banned account: a neutral person until the rebuilt one arrives
   const chips = [
     r.banned ? h("span", { class: "rx-nsd-chip rx-ban" }, "Banned") : null,
     r.badge === "Verified" ? h("span", { class: "rx-nsd-chip", title: "Verified" }, "Verified") : null,

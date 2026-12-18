@@ -16,17 +16,32 @@ const LABEL: Record<Section["id"], string> = { friends: "Friends", users: "Peopl
 const posInt = (v: unknown): number | null => (typeof v === "number" && Number.isSafeInteger(v) && v > 0 ? v : null);
 const str = (v: unknown, max = 60): string => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, max) : "");
 
-/** `friends/v1/users/<me>/friends` rows -> friends (rows without an id or a name are dropped). */
+/** `friends/v1/users/<me>/friends` rows -> friends. Rows without an id are dropped; since 2026-12 Roblox returns EMPTY `name` and
+ *  `displayName` here, so a nameless row is kept (name "") and named later with `withNames` (users.roblox.com/v1/users). */
 export function parseFriends(raw: unknown): Friend[] {
   const rows = (raw as { data?: unknown } | null)?.data;
-  const out: Friend[] = [];
+  const out: Friend[] = [], seen = new Set<number>();
   for (const r of Array.isArray(rows) ? rows : []) {
     const id = posInt((r as { id?: unknown })?.id), name = str((r as { name?: unknown })?.name, 40);
-    if (!id || !name) continue;
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
     out.push({ id, name, displayName: str((r as { displayName?: unknown })?.displayName) || name });
   }
   return out;
 }
+/** Ids of friends still without a username (to look up, 100 per request). */
+export const namelessFriends = (friends: Friend[]): number[] => friends.filter((f) => !f.name).map((f) => f.id);
+/** Fill names from `users.roblox.com/v1/users` rows; friends still nameless afterwards are left out (nothing to match on). */
+export function withNames(friends: Friend[], raw: unknown[]): Friend[] {
+  const names = new Map<number, { name: string; displayName: string }>();
+  for (const res of raw) for (const r of Array.isArray((res as { data?: unknown } | null)?.data) ? (res as { data: unknown[] }).data : []) {
+    const id = posInt((r as { id?: unknown })?.id), name = str((r as { name?: unknown })?.name, 40);
+    if (id && name) names.set(id, { name, displayName: str((r as { displayName?: unknown })?.displayName) || name });
+  }
+  return friends.map((f) => (f.name ? f : { ...f, ...names.get(f.id) })).filter((f) => !!f.name).map((f) => ({ ...f, displayName: f.displayName || f.name }));
+}
+/** Batches of at most `size` ids. */
+export const chunks = (ids: number[], size = 100): number[][] => Array.from({ length: Math.ceil(ids.length / size) }, (_, i) => ids.slice(i * size, i * size + size));
 
 /** Friends whose username or display name matches the query (prefix or word start; a plain substring counts from 3 letters). Best first. */
 export function friendMatches(friends: Friend[], query: string, max = NAV_CAPS.friends): Sug[] {

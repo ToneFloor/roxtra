@@ -123,3 +123,36 @@ export function sparkPath(series: { t: number; cum: number }[], w: number, hgt: 
   const f = (n: number) => String(Math.round(n * 10) / 10);
   return { d: series.map((p, i) => `${i ? "L" : "M"}${f(x(p.t, i))} ${f(y(p.cum))}`).join(""), zero: Math.round(y(0) * 10) / 10 };
 }
+
+// ── Item card line and list rows (2026-12-18 live fixes) ─────────────────────
+/** Short amount for the one-line item info under Roblox's fixed-height card: full up to 99,999, then "123K" / "1.2M". */
+export function shortAmount(n: number): string {
+  const a = Math.round(Math.abs(n));
+  if (a < 100_000) return a.toLocaleString("en-US");
+  if (a < 1_000_000) return `${Math.round(a / 1000)}K`;
+  return `${+(a / 1e6).toFixed(a < 1e7 ? 2 : 1)}M`;
+}
+/** Everything ROXTRA knows about an item, for the card line's tooltip (the line itself only fits Value + one chip). */
+export function itemTitle(info: ItemInfo): string {
+  const f = (n: number | null) => (n ? `R$ ${Math.round(n).toLocaleString("en-US")}` : "none");
+  return [`Rolimons Value: ${f(info.value)}`, `RAP: ${info.rap ? f(info.rap) : "?"}`, info.demand && `Demand: ${info.demand}`, info.trend && `Trend: ${info.trend}`,
+    info.flags.length ? `Flags: ${info.flags.join(", ")}` : null, "Click to open on Rolimons"].filter(Boolean).join("\n");
+}
+/** A name as list rows show it: lower case, no leading "@", spaces folded. */
+export const normName = (s: string | null | undefined): string => (s ?? "").replace(/\s+/g, " ").trim().replace(/^@/, "").toLowerCase();
+/** Partner names to look for in the list rows (username and display name, 3+ letters). */
+export function partnerNames(trades: { user: { name?: string; displayName?: string } }[]): Set<string> {
+  const out = new Set<string>();
+  for (const t of trades) for (const n of [t.user.name, t.user.displayName]) { const k = normName(n); if (k.length >= 3) out.add(k); }
+  return out;
+}
+/** Trade list users Roblox returned without a name or display name (ids to resolve with users.roblox.com/v1/users). */
+export const namelessUsers = (trades: { user: { id: number; name?: string; displayName?: string } }[]): number[] =>
+  [...new Set(trades.filter((t) => t.user?.id > 0 && (!t.user.name || !t.user.displayName)).map((t) => t.user.id))];
+/** Which trades list a row's status text belongs to, when no tab says it is selected. */
+export function tabOfStatus(text: string): "Inbound" | "Outbound" | "Completed" | "Inactive" | null {
+  const t = normName(text);
+  if (t === "completed") return "Completed";
+  if (/^(declined|expired|countered|cancell?ed|rejected)$/.test(t)) return "Inactive";
+  return null;
+}

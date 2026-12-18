@@ -8,6 +8,8 @@ export const DEFAULTS: Record<string, boolean | string | number> = {
  "outfits.cost": true,
  "peek.outfits": true,
  "banned.profile": true,
+ "avatar.wrap": true,
+ "avatar.repair": true,
  "avatar.tools": true,
  "avatar.wearOutfit": false,
  "avatar.multiEquip": false,

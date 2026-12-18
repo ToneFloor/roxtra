@@ -236,6 +236,7 @@ try {
   check("pending requests are OFF by default: no section and no request", !(await page.$(".rx-gx-pend")) && pendingCalls === 0, String(pendingCalls));
   const meta = await page.$$eval(".groups-list-item[data-rx-gl]", els => Object.fromEntries(els.map(e => [/communities\/(\d+)/.exec(e.getAttribute("href"))[1], e.querySelector(".rx-gl-meta")?.textContent ?? ""])));
   check("rows show Owner or the role; Roblox's own member count is not repeated", /^Owner/.test(meta[101]) && meta[102] === "Member" && meta[103] === "Admin" && !/members/.test(meta[102]), JSON.stringify(meta));
+  check("no duplicate owner chip where Roblox already prints '• Owned' (row 104)", !/Owner/.test(meta[104]) && /R\$ 7/.test(meta[104]), JSON.stringify(meta[104]));
   check("funds only for owned communities, on their row", JSON.stringify(fundsCalled.sort()) === "[101,104]" && /R\$ 4,321/.test(meta[101]) && !/R\$/.test(meta[102]), fundsCalled.join(","));
   check("default view keeps Roblox's order and does not touch the rows' order", JSON.stringify(await rowsInOrder()) === "[101,102,103,104,105,106]" && !(await page.$("[data-rx-flex]")));
   await page.fill("#rx-gl-bar input", "community 3");

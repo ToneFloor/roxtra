@@ -14,25 +14,26 @@
 // row chips the trades list of the selected tab (cached 60 s) and each matched trade once (cached 5 min), 25 rows at most.
 // One MutationObserver on the trades app's own container (found from the tab bar), debounced; never on the whole page.
 import { h, injectStyle } from "../shared/dom";
-import { getTrade, getTrades } from "../shared/api";
+import { getTrade, getTrades, getUsersByIds, type TradeRow } from "../shared/api";
 import { viewerId } from "../shared/session";
 import { getRolimons } from "../shared/rolimonsClient";
 import { rolimonsItemLink, type Basis, type RolimonsItem } from "../shared/rolimons";
 import { sidesOf } from "../shared/trade";
 import {
   history, sparkPath, type HistoryPoint,
-  assetIdOf, chipLabel, itemInfo, matchRows, outcome, partnerOf, sideOfHeading, sideSum, signed, tabType, wholeNumber,
-  type ItemInfo, type Outcome,
+  assetIdOf, chipLabel, itemInfo, itemTitle, matchRows, namelessUsers, normName, outcome, partnerNames, shortAmount, sideOfHeading, sideSum,
+  signed, tabOfStatus, tabType, wholeNumber, type ItemInfo, type Outcome,
 } from "../shared/tradeNative";
 
 const CSS = `
-.rx-tn-item{display:flex;flex-wrap:wrap;gap:2px 6px;align-items:center;margin-top:4px;font:12px/1.35 var(--rx-font);color:var(--rx-text)}
+.rx-tn-item{display:flex;flex-wrap:nowrap;align-items:center;gap:4px;min-width:0;max-width:100%;overflow:hidden;margin-top:2px;font:12px/16px var(--rx-font);color:var(--rx-text);text-decoration:none;white-space:nowrap;box-sizing:border-box}
+.rx-tn-item:hover .rx-tn-v{text-decoration:underline;text-underline-offset:2px}
+.rx-tn-item .rx-tn-v{flex:none}
 .rx-tn-item b{font-weight:700;color:var(--rx-text-strong);font-variant-numeric:tabular-nums}
 .rx-tn-item .rx-tn-m{color:var(--rx-text-muted)}
-.rx-tn-flag{font-size:11px;font-weight:700;line-height:16px;padding:0 6px;border-radius:var(--rx-pill);border:1px solid var(--rx-line-strong);color:var(--rx-text)}
+.rx-tn-flag{flex:none;font-size:10px;font-weight:700;line-height:14px;padding:0 5px;border-radius:var(--rx-pill);border:1px solid var(--rx-line-strong);color:var(--rx-text)}
 .rx-tn-flag[data-flag=Projected]{border-color:transparent;background:var(--rx-neg-soft);color:var(--rx-neg)}
 .rx-tn-flag[data-flag=Rare]{border-color:transparent;background:var(--rx-warn-soft);color:var(--rx-warn)}
-.rx-tn-item a{color:var(--rx-text-muted);text-decoration:underline;text-underline-offset:2px}
 .rx-tn-tot{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px;font:13px/1.4 var(--rx-font);color:var(--rx-text)}
 .rx-tn-tot b{color:var(--rx-text-strong);font-variant-numeric:tabular-nums}
 .rx-tn-res{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:10px;padding:8px 12px;border-radius:var(--rx-r2);background:var(--rx-surface-2);border:1px solid var(--rx-line);font:13px/1.4 var(--rx-font)}
@@ -40,8 +41,9 @@ const CSS = `
 .rx-tn-res[data-verdict=win] .rx-tn-big,.rx-tn-chip[data-verdict=win]{color:var(--rx-pos)}
 .rx-tn-res[data-verdict=loss] .rx-tn-big,.rx-tn-chip[data-verdict=loss]{color:var(--rx-neg)}
 .rx-tn-res .rx-tn-m{color:var(--rx-text-muted);font-size:12px}
-.rx-tn-chip{flex:none;align-self:center;margin-left:auto;font:700 11px/18px var(--rx-font);padding:0 7px;border-radius:var(--rx-pill);background:var(--rx-surface-3);color:var(--rx-text);white-space:nowrap;font-variant-numeric:tabular-nums}
+.rx-tn-chip{flex:none;align-self:center;margin-left:auto;display:inline-block;font:700 11px/18px var(--rx-font);padding:0 7px;border-radius:var(--rx-pill);background:var(--rx-surface-3);color:var(--rx-text);white-space:nowrap;font-variant-numeric:tabular-nums}
 .rx-tn-chip[data-verdict=win]{background:var(--rx-pos-soft)}.rx-tn-chip[data-verdict=loss]{background:var(--rx-neg-soft)}
+.rx-tn-chip.rx-tn-inl{margin-left:6px;vertical-align:middle}
 `;
 const R = (n: number) => `R$ ${Math.round(n).toLocaleString()}`;
 const MARK = "data-rx-tn";
@@ -105,14 +107,28 @@ function robuxOf(box: Element, cards: HTMLElement[], total: Element | undefined)
   return 0;
 }
 
-function itemLine(info: ItemInfo, id: number): HTMLElement {
-  const bits: (Node | string)[] = [];
-  bits.push(h("span", null, "Value ", h("b", null, info.value ? R(info.value) : "none")), h("span", null, "RAP ", h("b", null, info.rap ? R(info.rap) : "?")));
-  if (info.demand) bits.push(h("span", { class: "rx-tn-m" }, `Demand ${info.demand}`));
-  if (info.trend) bits.push(h("span", { class: "rx-tn-m" }, `Trend ${info.trend}`));
-  for (const f of info.flags) bits.push(h("span", { class: "rx-tn-flag", "data-flag": f, title: f === "Projected" ? "Rolimons marks this item as projected: its RAP is being pushed up artificially." : undefined }, f));
-  bits.push(h("a", { href: rolimonsItemLink(id), target: "_blank", rel: "noopener noreferrer", onclick: (e: Event) => e.stopPropagation() }, "Rolimons"));
-  return h("div", { class: "rx-tn-item", [MARK]: "item" }, ...bits);
+/** ONE line under Roblox's fixed-height item card (live 2026-12-18: a second line was clipped): Value, then the first flag or the demand
+ *  as a small chip. Everything else (RAP, demand, trend, all flags) is in the tooltip; the whole line opens the item on Rolimons. */
+function itemLine(info: ItemInfo, id: number, inLink: boolean): HTMLElement {
+  const v = info.value ? h("span", { class: "rx-tn-v" }, h("span", { class: "rx-tn-m" }, "Val "), h("b", null, shortAmount(info.value)))
+    : h("span", { class: "rx-tn-v rx-tn-m" }, info.rap ? "No value" : "No price");
+  const flag = info.flags[0];
+  const chips = [flag ? h("span", { class: "rx-tn-flag", "data-flag": flag }, flag) : null, info.demand ? h("span", { class: "rx-tn-flag", "data-demand": info.demand }, info.demand) : null];
+  const url = rolimonsItemLink(id), title = itemTitle(info);
+  // inside Roblox's own catalog link (a card that is one <a>) a nested link is invalid: a span that opens Rolimons instead
+  const open = (e: Event) => { e.stopPropagation(); if (inLink) { e.preventDefault(); window.open(url, "_blank", "noopener,noreferrer"); } };
+  return inLink
+    ? h("span", { class: "rx-tn-item", [MARK]: "item", role: "link", tabindex: "0", title, "aria-label": title.replace(/\n/g, ". "), onclick: open,
+      onkeydown: (e: KeyboardEvent) => { if (e.key === "Enter") open(e); } }, v, ...chips)
+    : h("a", { class: "rx-tn-item", [MARK]: "item", href: url, target: "_blank", rel: "noopener noreferrer", title, "aria-label": title.replace(/\n/g, ". "), onclick: open }, v, ...chips);
+}
+/** The line never wraps: drop chips that do not fit the card's width; if the card still clips its content, let it grow (never overlap). */
+function fitCard(card: HTMLElement, line: HTMLElement) {
+  for (const c of [...line.querySelectorAll<HTMLElement>("[data-demand],[data-flag]")].reverse()) if (line.scrollWidth > line.clientWidth + 1) c.remove();
+  for (const el of [card, card.parentElement]) {
+    if (!el || el === document.body || !el.contains(line)) continue;
+    if (el.scrollHeight > el.clientHeight + 1 && el.clientHeight > 0) el.style.minHeight = `${el.scrollHeight}px`;
+  }
 }
 
 function paintDetail(root: Element): number[] {
@@ -131,7 +147,7 @@ function paintDetail(root: Element): number[] {
       const info = itemInfo(rol.get(id));
       const key = `${id}:${info.value}:${info.rap}`;
       const old = card.querySelector<HTMLElement>(`:scope > [${MARK}=item]`);
-      if (rolOk && old?.dataset.k !== key) { const n = itemLine(info, id); n.dataset.k = key; old ? old.replaceWith(n) : card.append(n); }
+      if (rolOk && old?.dataset.k !== key) { const n = itemLine(info, id, !!card.closest("a")); n.dataset.k = key; old ? old.replaceWith(n) : card.append(n); fitCard(card, n); }
       return info;
     });
     const total = totalLine(box);
@@ -169,52 +185,211 @@ function result(o: Outcome): HTMLElement {
 }
 
 // ── the list ─────────────────────────────────────────────────────────────────
+// Live 2026-12-18 the chips never showed. Possible causes, all handled here: rows are plain clickable divs (no li/role/button), the
+// avatar is wrapped in its own profile link (so "outermost link with a picture" was the avatar, with no text), the tab bar and the
+// list are not in one small column, no tab says aria-selected, and the trades list API may now return users without a name or
+// display name (friends.roblox.com already does). So rows are found from the partner NAMES the API gives (resolved with
+// users.roblox.com/v1/users when blank), and only rows on screen (IntersectionObserver) ask for their trade's details.
 const TAB_SEL = '[role="tab"],button,a';
 function tabBar(root: ParentNode): { tabs: Element[]; active: ReturnType<typeof tabType> } | null {
-  const tabs = [...root.querySelectorAll(TAB_SEL)].filter((e) => tabType(e.textContent ?? "") && (e.textContent ?? "").trim().length < 12);
+  const tabs = [...root.querySelectorAll(TAB_SEL)].filter((e) => !e.closest("#rx-trades") && tabType(e.textContent ?? "") && (e.textContent ?? "").trim().length < 12);
   if (tabs.length < 3) return null;
-  const on = tabs.find((t) => t.getAttribute("aria-selected") === "true" || t.getAttribute("aria-current") || /\b(active|selected)\b/i.test(t.className)) ?? null;
-  return { tabs, active: on ? tabType(on.textContent ?? "") : null };
+  return { tabs, active: activeTab(tabs) };
 }
-/** The list column: the smallest ancestor of the tab bar that holds pictures outside the tabs and no "Items you ..." heading. */
-function listColumn(tabs: Element[]): HTMLElement | null {
-  let el: Element | null = tabs[0].parentElement;
-  while (el && el !== document.body) {
-    if (tabs.every((t) => el!.contains(t)) && [...el.querySelectorAll("img")].some((i) => !tabs.some((t) => t.contains(i)))) return sideHeadings(el).length ? null : (el as HTMLElement);
-    el = el.parentElement;
-  }
-  return null;
-}
-function listRows(col: HTMLElement, tabs: Element[]): HTMLElement[] {
-  const cand = [...col.querySelectorAll<HTMLElement>('[role="button"],[role="option"],[role="listitem"],[role="row"],li,button,a')]
-    .filter((e) => !tabs.some((t) => t.contains(e) || e.contains(t)) && !e.closest(`[${MARK}]`) && e.querySelector("img"));
-  return cand.filter((e) => !cand.some((o) => o !== e && o.contains(e))); // outermost only
+/** The selected tab: ARIA first, then a class name, then the one tab whose look differs from all the others, then the URL. */
+function activeTab(tabs: Element[]): ReturnType<typeof tabType> {
+  const of = (t: Element | undefined) => (t ? tabType(t.textContent ?? "") : null);
+  const aria = tabs.find((t) => ["aria-selected", "aria-pressed", "aria-current"].some((a) => { const v = t.getAttribute(a); return v !== null && v !== "false"; }) || t.hasAttribute("data-selected") || t.getAttribute("data-state") === "active");
+  if (aria) return of(aria);
+  const cls = tabs.filter((t) => /active|selected|current/i.test(typeof t.className === "string" ? t.className : ""));
+  if (cls.length === 1) return of(cls[0]);
+  const sig = (t: Element) => {
+    const c = getComputedStyle(t), a = getComputedStyle(t, "::after");
+    return [c.color, c.fontWeight, c.backgroundColor, c.borderBottomColor, c.borderBottomWidth, c.boxShadow, c.textDecorationLine, c.opacity, a.content, a.backgroundColor, t.children.length].join("|");
+  };
+  const sigs = tabs.map(sig), uniq = tabs.filter((_, i) => sigs.filter((x) => x === sigs[i]).length === 1);
+  if (uniq.length === 1 && tabs.length >= 3) return of(uniq[0]);
+  const m = /(received|inbound|sent|outbound|completed|closed|inactive)/i.exec(location.hash + " " + location.search);
+  return m ? tabType(m[1]) : null;
 }
 
+/** Areas of the selected trade (both sides, the "Trade with <name> @<user>" line): names inside them are not list rows. */
+function detailAreas(app: Element): Element[] {
+  const heads = sideHeadings(app), give = heads.find((x) => x.side === "give"), get = heads.find((x) => x.side === "get");
+  const out: Element[] = [];
+  if (give && get) out.push(...[sideBox(give.el, get.el), sideBox(get.el, give.el)].filter((x): x is HTMLElement => !!x));
+  for (const el of app.querySelectorAll("h1,h2,h3,h4,h5,h6,span,div,p")) {
+    if (el.children.length > 4 || el.closest(`[${MARK}]`)) continue;
+    if (/^trade with\b/i.test(ownText(el) || (el.children.length ? "" : el.textContent ?? ""))) out.push(el.parentElement && el.parentElement !== app ? el.parentElement : el);
+  }
+  return out;
+}
+const lca = (els: Element[]): Element | null => {
+  let a: Element | null = els[0] ?? null;
+  while (a && !els.every((e) => a!.contains(e))) a = a.parentElement;
+  return a;
+};
+/** Text leaves in the app whose text is one of the partner names, outside the tabs, the selected trade and ROXTRA's own nodes. */
+function nameHits(app: Element, names: Set<string>, tabs: Element[], areas: Element[]): HTMLElement[] {
+  const out: HTMLElement[] = [];
+  if (!names.size) return out;
+  for (const el of app.querySelectorAll<HTMLElement>("span,div,p,a,strong,b,h3,h4,h5,h6")) {
+    if (el.children.length > 2) continue;
+    const t = normName(ownText(el) || (el.children.length ? "" : el.textContent ?? ""));
+    if (!t || !names.has(t) || el.closest(`[${MARK}],#rx-trades`) || tabs.some((x) => x.contains(el)) || areas.some((m) => m.contains(el))) continue;
+    out.push(el);
+  }
+  return out;
+}
+const leafTexts = (el: Element) => [...el.querySelectorAll("*")].filter((e) => !e.children.length && (e.textContent ?? "").trim()).length;
+/** List rows: the children of the names' common ancestor that hold a name (each a whole row: a picture or 2+ texts), else one row. */
+function listRows(app: Element, hits: HTMLElement[], tabs: Element[], areas: Element[]): HTMLElement[] {
+  if (!hits.length) return [];
+  const L = lca(hits);
+  if (!L) return [];
+  const kids = [...L.children].filter((c) => hits.some((x) => c.contains(x))) as HTMLElement[];
+  const rowish = (c: Element) => !!c.querySelector("img") || leafTexts(c) >= 2;
+  const down = (el: HTMLElement) => { while (el.children.length === 1 && !el.querySelector(":scope > img")) el = el.firstElementChild as HTMLElement; return el; };
+  if (kids.length >= 2 && kids.every(rowish) && !kids.some((k) => tabs.some((t) => k.contains(t)))) return kids.map(down);
+  // one row on screen: climb from the name while the parent holds no tab and nothing of the selected trade
+  let r: HTMLElement = hits[0];
+  while (r.parentElement && r.parentElement !== app && !tabs.some((t) => r.parentElement!.contains(t)) && !areas.some((m) => r.parentElement!.contains(m))) r = r.parentElement;
+  return r === hits[0] ? [] : [r];
+}
+/** Where the chip goes: the highest row-direction flex box between the name and the row (so it sits on the name's line, right-aligned). */
+function chipSlot(row: HTMLElement, hit: HTMLElement | undefined): { el: HTMLElement; inline: boolean } {
+  let best: HTMLElement | null = null;
+  for (let el: HTMLElement | null = hit ?? null; el && row.contains(el); el = el.parentElement) {
+    const c = getComputedStyle(el);
+    if (/flex/.test(c.display) && !/column/.test(c.flexDirection)) best = el;
+    if (el === row) break;
+  }
+  return best ? { el: best, inline: false } : { el: hit?.parentElement && row.contains(hit.parentElement) ? hit.parentElement : row, inline: true };
+}
+
+// Trades by id: the API row (names resolved), its outcome once its details are read.
 const tradeOutcome = new Map<number, Outcome | null>();
-async function paintList(col: HTMLElement, tabs: Element[], type: NonNullable<ReturnType<typeof tabType>>) {
-  const rows = listRows(col, tabs).slice(0, 25);
-  if (!rows.length) return;
-  const page = await getTrades(type).catch(() => null);
-  if (!page?.data?.length) return;
-  const map = matchRows(rows.map((r) => r.textContent ?? ""), page.data);
-  for (const [i, id] of map) {
-    const row = rows[i];
-    if (!tradeOutcome.has(id)) {
+const listCache = new Map<string, { at: number; rows: TradeRow[]; more: boolean }>();
+const userNames = new Map<number, { name: string; displayName: string }>();
+async function resolveNames(rows: TradeRow[]): Promise<void> {
+  const need = namelessUsers(rows).filter((id) => !userNames.has(id));
+  for (let i = 0; i < need.length; i += 100) {
+    const res = await getUsersByIds(need.slice(i, i + 100)).catch(() => null);
+    for (const u of res?.data ?? []) if (u?.id > 0 && typeof u.name === "string") userNames.set(u.id, { name: u.name, displayName: u.displayName || u.name });
+  }
+  for (const t of rows) {
+    const k = t.user && userNames.get(t.user.id);
+    if (k) t.user = { ...t.user, name: t.user.name || k.name, displayName: t.user.displayName || k.displayName };
+  }
+}
+/** One trades list (up to `pages` pages of 25, each cached 60 s by rbx), names resolved. */
+async function tradeList(type: NonNullable<ReturnType<typeof tabType>>, pages: number): Promise<{ rows: TradeRow[]; more: boolean }> {
+  const c = listCache.get(type);
+  if (c && Date.now() - c.at < 60_000 && (c.rows.length >= pages * 25 || !c.more)) return c;
+  const rows: TradeRow[] = [];
+  let cursor = "", more = false;
+  for (let p = 0; p < pages; p++) {
+    const page = await getTrades(type, cursor).catch(() => null);
+    if (!page?.data) break;
+    rows.push(...page.data.filter((t) => t && t.id > 0 && t.user));
+    cursor = page.nextPageCursor ?? ""; more = !!cursor;
+    if (!cursor) break;
+  }
+  await resolveNames(rows);
+  const out = { at: Date.now(), rows, more };
+  listCache.set(type, out);
+  return out;
+}
+
+// Rows on screen ask for their trade's details: one request per trade (cached), one at a time.
+const rowTrade = new WeakMap<HTMLElement, number>();
+const rowHit = new WeakMap<HTMLElement, HTMLElement>();
+const queue: number[] = [];
+let draining = false, io: IntersectionObserver | null = null;
+const shown = new Set<HTMLElement>();
+let currentRows: HTMLElement[] = [];
+function observe(row: HTMLElement) {
+  io ??= new IntersectionObserver((ents) => {
+    for (const e of ents) {
+      const r = e.target as HTMLElement;
+      if (e.isIntersecting) { shown.add(r); const id = rowTrade.get(r); if (id) want(id); } else shown.delete(r);
+    }
+  });
+  io.observe(row);
+}
+function want(id: number) {
+  if (tradeOutcome.has(id)) { paintChips(); return; }
+  if (!queue.includes(id)) queue.push(id);
+  void drain();
+}
+async function drain() {
+  if (draining) return;
+  draining = true;
+  try {
+    while (queue.length) {
+      const id = queue.shift()!;
+      if (tradeOutcome.has(id)) continue;
       const d = await getTrade(id).catch(() => null);
       const sides = d ? sidesOf(d, myId) : null;
       if (sides) await ensureRol([...sides.mine.userAssets, ...sides.theirs.userAssets].map((a) => a.assetId));
-      tradeOutcome.set(id, sides && rolOk ? outcome(
+      if (!d) continue;                                   // a failed request is asked again when the row shows again
+      if (!sides) { tradeOutcome.set(id, null); continue; }
+      if (!rolOk) continue;                               // no price table yet: nothing cached, asked again on the next paint
+      tradeOutcome.set(id, outcome(
         sideSum(sides.mine.userAssets.map((a) => itemInfo(rol.get(a.assetId), a.recentAveragePrice ?? null)), sides.mine.robux, false),
-        sideSum(sides.theirs.userAssets.map((a) => itemInfo(rol.get(a.assetId), a.recentAveragePrice ?? null)), sides.theirs.robux, true), basis, band) : null);
+        sideSum(sides.theirs.userAssets.map((a) => itemInfo(rol.get(a.assetId), a.recentAveragePrice ?? null)), sides.theirs.robux, true), basis, band));
+      paintChips();
     }
-    const o = tradeOutcome.get(id);
-    if (!o || !row.isConnected) continue;
-    const label = chipLabel(o);
+  } finally { draining = false; }
+}
+function paintChips() {
+  for (const row of currentRows) {
+    const id = rowTrade.get(row), o = id ? tradeOutcome.get(id) : null;
     const old = row.querySelector<HTMLElement>(`[${MARK}=chip]`);
-    if (old?.textContent === label) continue;
-    const chip = h("span", { class: "rx-tn-chip", [MARK]: "chip", "data-verdict": o.verdict, "data-trade": String(id), title: `${signed(o.diff, o.pct)} on ${o.basis === "value" ? "Rolimons Value" : "RAP"}` }, label);
-    old ? old.replaceWith(chip) : row.append(chip);
+    if (old && old.dataset.trade !== String(id ?? "")) old.remove(); // a recycled row now shows another trade
+    if (!id || !o || !row.isConnected) continue;
+    const label = chipLabel(o);
+    if (old?.textContent === label && old.dataset.trade === String(id)) continue;
+    const slot = chipSlot(row, rowHit.get(row));
+    const chip = h("span", { class: "rx-tn-chip" + (slot.inline ? " rx-tn-inl" : ""), [MARK]: "chip", "data-verdict": o.verdict, "data-trade": String(id),
+      title: `${o.verdict === "unknown" ? "Some items have no price" : signed(o.diff, o.pct)} on ${o.basis === "value" ? "Rolimons Value" : "RAP"}` }, label);
+    row.querySelector(`[${MARK}=chip]`)?.remove();
+    slot.el.append(chip);
+  }
+}
+
+async function paintList(app: Element, tabs: Element[], active: ReturnType<typeof tabType>) {
+  const marks = detailAreas(app);
+  // which list: the selected tab; unknown -> the rows' status text ("Completed"), else every list until one matches the rows
+  const order: NonNullable<ReturnType<typeof tabType>>[] = active ? [active] : ["Completed", "Inbound", "Outbound", "Inactive"];
+  for (const type of order) {
+    let pages = 1, list = await tradeList(type, pages);
+    let hits = nameHits(app, partnerNames(list.rows), tabs, marks), rows = listRows(app, hits, tabs, marks);
+    let map = matchRows(rows.map((r) => r.textContent ?? ""), list.rows);
+    // Roblox's list shows more rows than one API page: read more pages (at most 4) while every trade read so far found its row
+    while (list.more && pages < 4 && rows.length && map.size === list.rows.length) {
+      list = await tradeList(type, ++pages);
+      hits = nameHits(app, partnerNames(list.rows), tabs, marks); rows = listRows(app, hits, tabs, marks);
+      map = matchRows(rows.map((r) => r.textContent ?? ""), list.rows);
+    }
+    if (!map.size) continue;
+    if (!active) {
+      // guessing the list: accept it only when the rows say so (status text) or most rows matched
+      const st = rows.map((r) => [...r.querySelectorAll("span,div,p")].map((e) => tabOfStatus(ownText(e))).find(Boolean) ?? null).filter(Boolean);
+      if (st.length ? !st.every((x) => x === type) : map.size < Math.ceil(rows.length / 2)) continue;
+    }
+    currentRows = rows;
+    for (const [i, id] of map) {
+      const row = rows[i];
+      rowTrade.set(row, id);
+      const hit = hits.find((x) => row.contains(x));
+      if (hit) rowHit.set(row, hit);
+      observe(row);
+      if (shown.has(row)) want(id);
+    }
+    for (const r of rows) if (!map.has(rows.indexOf(r))) rowTrade.delete(r);
+    paintChips();
+    return;
   }
 }
 
@@ -239,8 +414,7 @@ export async function start(opts: { basis: Basis; band: number }): Promise<void>
         const b = tabBar(app);
         const ids = paintDetail(app);
         if (await ensureRol(ids)) paintDetail(app);
-        const col = b ? listColumn(b.tabs) : null;
-        if (b?.active && col) await paintList(col, b.tabs, b.active);
+        if (b) await paintList(app, b.tabs, b.active);
       } while (again);
     } finally { busy = false; }
   };

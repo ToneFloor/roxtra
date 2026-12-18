@@ -20,6 +20,8 @@ import { classify } from "../shared/outfitMath";
 import { renderBody, definitionKey, plainNote, type RenderBody } from "../shared/avatar3d";
 import { loadViewer, asAvatar3dError, type ViewerHandle } from "../shared/view3dLoader";
 import { thumbPane, THUMB_CSS } from "./avatarThumb";
+import { unavailableIn } from "../shared/brokenOutfitApi";
+import { badgeText, itemLine, withoutAssets } from "../shared/brokenOutfit";
 import {
   AVATAR_URL, COLOR_KEYS, COLOR_LABEL, EDITABLE_SCALES, EDITOR_ACCESSORY_CAP, EMOTE_ASSET_TYPE, EMOTE_SLOTS, FALLBACK_SCALE_RULES, GAME_SLOTS, MAX_ROTATION_OUTFITS, MIN_ROTATION_OUTFITS, ROTATION_INTERVALS, RULES_URL, SCALE_KEYS,
   applyLayerMeta, applyOrders, applyRoll, assetIdsText, autoLoadAllowed, buildPlan, capsFrom, checkOutfitName, colorsStep, costOf, createOutfitStep, decodeLook, describeDiff,
@@ -451,9 +453,13 @@ function outfitsPane(): { el: HTMLElement; render: () => void; reload: () => voi
     if (!await refreshAvatar()) return;
     await loadDetails([r]);
     if (!r.look || !st.cur) { note.textContent = `Could not load "${r.name}".`; return; }
-    const steps = wearOutfitSteps(st.cur, r.look);
-    const d = diffLooks(st.cur, r.look);
-    st.confirm({ title: `Wear the outfit "${r.name}"`, lines: describeDiff(d), steps, confirmLabel: "Wear this outfit",
+    // deleted or moderated items (brokenOutfit.ts): named in the confirm and left out, so the rest is worn
+    const bad = await unavailableIn(r.look.assets).catch(() => []);
+    const target = bad.length ? withoutAssets(r.look, bad) : r.look;
+    const steps = wearOutfitSteps(st.cur, target);
+    const d = diffLooks(st.cur, target);
+    st.confirm({ title: bad.length ? `Wear the outfit "${r.name}" without ${badgeText(bad.length).replace(" unavailable", "")} that Roblox no longer has` : `Wear the outfit "${r.name}"`,
+      lines: [...(bad.length ? [`Left out, unavailable on Roblox (deleted or moderated): ${bad.map(itemLine).join(", ")}`] : []), ...describeDiff(d)], steps, confirmLabel: bad.length ? "Wear the rest" : "Wear this outfit",
       notes: ["Items in the outfit that you no longer own, or that are off sale, are refused by Roblox and listed in the result."],
       nameOf: (id) => r.look?.assets.find((a) => a.id === id)?.name ?? `#${id}` });
   };

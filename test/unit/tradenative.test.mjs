@@ -17,6 +17,15 @@ const ROL = Rl.parseRolimonsRows({
   3: ["Proj", "", 2000, 1000, 1000, 1, 0, 1, -1, -1, 1],     // projected
 });
 
+t("card line helpers: short amounts, tooltip, names, nameless users, status text", () => {
+  assert.deepEqual([0, 6000, 99_999, 100_000, 1_250_000, 23_400_000].map(T.shortAmount), ["0", "6,000", "99,999", "100K", "1.25M", "23.4M"]);
+  assert.match(T.itemTitle(T.itemInfo(ROL.get(1))), /^Rolimons Value: R\$ 1,500\nRAP: R\$ 1,100\nDemand: High\nTrend: Stable\nFlags: Rare\n/);
+  assert.equal(T.normName("  @Fair  Pal "), "fair pal");
+  assert.deepEqual([...T.partnerNames([{ user: { name: "fairpal", displayName: "Fair Pal" } }, { user: { name: "", displayName: "Al" } }])], ["fairpal", "fair pal"]);
+  assert.deepEqual(T.namelessUsers([{ user: { id: 5, name: "", displayName: "" } }, { user: { id: 6, name: "x", displayName: "X" } }, { user: { id: 5, name: "" } }]), [5]);
+  assert.deepEqual(["Completed", " declined ", "Expired", "Pending", ""].map(T.tabOfStatus), ["Completed", "Inactive", "Inactive", null, null]);
+});
+
 t("itemInfo: value, RAP, labels and flags", () => {
   const a = T.itemInfo(ROL.get(1));
   assert.deepEqual([a.value, a.rap, a.worth, a.demand, a.trend, a.flags], [1500, 1100, 1500, "High", "Stable", ["Rare"]]);

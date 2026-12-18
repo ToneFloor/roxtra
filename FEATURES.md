@@ -86,6 +86,8 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 - ✅ Live 3D preview. Saving and overwriting outfits are off by default.
 - ✅ Outfit roller tab in the avatar tools: roll an outfit slot by slot, and lock the slots you like
 - ✅ Outfit rotator and outfit per game (both off by default)
+- ✅ All avatar editor tabs on screen (on by default, setting "Show all avatar editor tabs (no sideways scrolling)"): Roblox's tab row wraps onto rows instead of hiding Backgrounds, Animations and ROXTRA behind the arrow scroller, tabs size to their label, and each tab's category menu wraps its columns into a grid inside the tab block. CSS plus one click listener; nothing loaded or sent (tested on a stand-in editor page with the live 938 px / nine-tab markup; needs a logged-in check of the real arrows and menus)
+- ✅ Outfits with deleted items (on by default, setting "Fix outfits with deleted items"): an outfit that shows Roblox's grey placeholder because one of its items was deleted or moderated gets a small "1 item unavailable" badge and a picture of the outfit without those items (rendered by Roblox, cached a day). Only outfits on screen are checked, in one batched request. Clicking it lists the missing items (name and id) and offers Wear the rest or Cancel; the Avatar Studio's Wear does the same. Healthy outfits keep Roblox's own click (detection checked against the real public endpoints, logged out; the editor part tested on a stand-in page; needs a logged-in check)
 - ✅ 3D preview button on item pages, now with correct textures
 
 ## Items and inventory

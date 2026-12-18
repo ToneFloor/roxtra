@@ -3,7 +3,7 @@
 // makes .section a containing block (transform, filter, contain, content-visibility...) drags the list onto the header.
 // No live page load.
 // Guess: Roblox's rows link to their community (the folders feature reads the id from that link): the real markup was not captured.
-const item = (n) => `<a class="groups-list-item" href="/communities/${100 + n}/community-${n}"><span class="groups-list-item-thumbnail"></span><div class="group-list-item-info">Community ${n}<div class="content-muted">${n * 7} members</div></div></a>`;
+const item = (n) => `<a class="groups-list-item" href="/communities/${100 + n}/community-${n}"><span class="groups-list-item-thumbnail"></span><div class="group-list-item-info">Community ${n}<div class="content-muted">${n * 7} members${n === 4 ? " • Owned" : ""}</div></div></a>`;
 const html = (userId) => `<!doctype html><title>community</title>${userId ? `<meta name="user-data" data-userid="${userId}">` : ""}<style>
 body{margin:0;font:14px sans-serif;background:#111;color:#eee}
 #header{position:fixed;top:0;left:0;right:0;height:40px;background:#222}

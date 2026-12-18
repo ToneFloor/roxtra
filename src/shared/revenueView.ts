@@ -3,10 +3,13 @@
 // What it shows: revenue per day or week (inline SVG bars), this period vs the one before, pending vs available, DevEx value,
 // revenue by category (Roblox's own summary, exact), best sellers (from transaction records) and CSV downloads.
 // Records load newest first, one page of 100 at a time, until the range (twice over, for the comparison) is covered or PAGE_CAP is hit.
+// Every page is drawn as it arrives; a 429 is waited out with a visible countdown; Stop halts; a failure shows its error and Retry.
 import { h, injectStyle } from "./dom";
 import { compact, day, full, robux, PERIODS, type Period } from "./creator";
-import { devexText, type MoneyCfg } from "./creatorFinance";
-import { normaliseAll, type RawTx, type Tx } from "./transactions";
+import type { MoneyCfg } from "./creatorFinance";
+import { devexRate } from "./creatorApi";
+import { convert, formatMoney } from "./robuxconv";
+import { firstTransaction, normalise, type RawTx, type Tx } from "./transactions";
 import { DAY, buckets, bucketsCsv, compare, itemsCsv, linesCsv, loadFrom, niceMax, shares, topItems, type Grain, type Point } from "./revenue";
 
 export type Page = { data?: RawTx[]; nextPageCursor?: string | null };
@@ -22,12 +25,17 @@ export type RevenueSource = {
   /** Robux available now (community funds or the user's balance); null = unknown or hidden */
   available(): Promise<number | null>;
   availableLabel: string;
+  /** short name of `available` for the DevEx tile ("Funds", "Balance") */
+  availableShort?: string;
   money: MoneyCfg;
   /** a payout leaves a community: flip its sign there */
   flip?: string[];
 };
 
-export const PAGE_CAP = 20; // 2000 records at most per type and range
+export const PAGE_CAP = 30; // 3,000 records per run; "Load older" continues one page per click
+const PAGE_GAP = 120;       // ms between pages (busy communities have thousands of sales a month)
+const RETRIES = 5;          // 429s waited out per page
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const RANGES: [string, string][] = [["7", "Last 7 days"], ["30", "Last 30 days"], ["90", "Last 90 days"], ["365", "Last 365 days"]];
 
 export const AN_CSS = `
@@ -97,7 +105,10 @@ const sel = (label: string, opts: [string, string][], v: string, on: (v: string)
   return s;
 };
 const msg = (t: string) => h("div", { class: "rx-an-msg", role: "status" }, t);
-const errText = (e: unknown) => (e instanceof Error && /429/.test(e.message) ? "Roblox is rate limiting this. Try again in a minute." : "Could not load this from Roblox.");
+const errText = (e: unknown) => {
+  const st = (e as { status?: number } | null)?.status;
+  return st === 429 ? "Roblox is rate limiting this. Try again in a minute." : st === 401 || st === 403 ? "Your role cannot see this." : st ? `Roblox returned an error (${st}).` : "Could not load this from Roblox.";
+};
 const pct = (x: number) => `${x > 0 ? "+" : ""}${Math.round(x * 1000) / 10}%`;
 
 /** Bars per day/week. Revenue that is still pending sits on top of the settled part in a lighter tone. */
@@ -145,15 +156,18 @@ export function barChart(points: Point[], grain: Grain): HTMLElement {
 export function revenueView(src: RevenueSource): HTMLElement {
   injectStyle("roxtra-analytics", AN_CSS);
   let days = 30, grain: Grain = "day", type = src.types[0]?.[0] ?? "Sale", period: Period = "month";
-  let rows: Tx[] = [], raw: RawTx[] = [], cursor: string | null = null, pages = 0, end = false, gen = 0, busy = false, stopped = false;
+  // pages = pages loaded in total; capped = the last run hit PAGE_CAP; status = rate-limit countdown; failed = the last run's error
+  let rows: Tx[] = [], seen = new Set<string | number>(), cursor: string | null = null, pages = 0, end = false, gen = 0, busy = false, stopped = false, capped = false;
+  let status = "", failed = "", hiddenRole = false;
+  let rate: number | null | undefined; // DevEx US$ per Robux; undefined until Roblox answered (null = use the fallback figure)
   const now = () => Date.now();
 
   const tiles = h("div", { class: "rx-an-tiles" });
   const chartBox = h("div");
-  const note = h("p", { class: "rx-an-note" });
+  const note = h("p", { class: "rx-an-note", "aria-live": "polite" });
   const catBox = h("div", null, msg("Loading…"));
   const topBox = h("div");
-  const stopBtn = h("button", { type: "button", class: "rx-an-btn", hidden: true, onclick: () => { stopped = true; } }, "Stop");
+  const stopBtn = h("button", { type: "button", class: "rx-an-btn", hidden: true, onclick: () => { stopped = true; paint(); } }, "Stop");
   const moreBtn = h("button", { type: "button", class: "rx-an-btn", hidden: true, onclick: () => void load(true) }, "Load older");
   let points: Point[] = [];
   const csvChart = h("button", { type: "button", class: "rx-an-btn", onclick: () => download(`roxtra-revenue-${slug(src.label)}-${grain}-${day(now())}.csv`, bucketsCsv(points, grain)) }, "Chart CSV");
@@ -161,27 +175,40 @@ export function revenueView(src: RevenueSource): HTMLElement {
 
   const inRange = () => { const from = now() - days * DAY; return rows.filter((t) => t.at >= from); };
   let available: number | null = null;
+  const dvx = (n: number) => { const c = rate === undefined ? null : convert(Math.max(0, n), "devex", src.money.code, rate); return c ? formatMoney(c.value, c.code) : "-"; };
 
-  async function paint() {
+  // Synchronous: every call draws the current state (an older call can never land after a newer one).
+  function paint() {
+    if (hiddenRole) { chartBox.replaceChildren(msg("Transactions are hidden for your role.")); topBox.replaceChildren(); tiles.replaceChildren(); note.textContent = ""; stopBtn.hidden = moreBtn.hidden = true; return; }
     const t = now();
     const from = t - days * DAY + 1;
+    const loaded = pages > 0 || end; // nothing is claimed (R$ 0, $0.00) before the first page answered
     points = buckets(rows, { from, to: t, grain });
     const c = compare(rows, t, days, rows.length ? rows[rows.length - 1].at : null, end);
     const ch = c.change == null || !c.complete ? null : c.change;
-    const dv = await devexText(Math.max(0, c.cur.total), src.money).catch(() => "");
     const tile = (label: string, value: string | Node, title = "", extra?: Node | null) => h("div", { class: "rx-an-tile", title: title || null }, h("b", null, value), h("span", null, label), extra ?? "");
     tiles.replaceChildren(
-      tile(`Revenue, last ${days} days`, robux(c.cur.total), "Sum of the loaded records in this range",
-        ch == null ? null : h("i", { class: ch >= 0 ? "rx-an-up" : "rx-an-down" }, `${pct(ch)} vs previous`)),
-      tile("Previous period", c.complete ? robux(c.prev.total) : "-", c.complete ? `The ${days} days before` : "Older records not loaded"),
-      tile("Transactions", full(c.cur.count), "", c.cur.count ? h("i", { class: "rx-an-sub" }, `avg ${robux(Math.round(c.cur.avg))}`) : null),
-      tile("Pending in range", robux(Math.max(0, c.cur.pending)), "Part of this range's revenue that Roblox has not released yet"),
+      tile(`Revenue, last ${days} days`, loaded ? robux(c.cur.total) : "-", busy ? "Sum of the records loaded so far" : "Sum of the loaded records in this range",
+        ch == null || busy ? null : h("i", { class: ch >= 0 ? "rx-an-up" : "rx-an-down" }, `${pct(ch)} vs previous`)),
+      tile("Previous period", c.complete && loaded ? robux(c.prev.total) : "-", c.complete ? `The ${days} days before` : "Older records not loaded"),
+      tile("Transactions", loaded ? full(c.cur.count) : "-", "", c.cur.count ? h("i", { class: "rx-an-sub" }, `avg ${robux(Math.round(c.cur.avg))}`) : null),
+      tile("Pending in range", loaded ? robux(Math.max(0, c.cur.pending)) : "-", "Part of this range's revenue that Roblox has not released yet"),
       tile(src.availableLabel, available == null ? "-" : robux(available)),
-      ...(dv ? [tile("At DevEx rate", dv, "What this range's revenue would cash out for through the Developer Exchange (approximate)")] : []));
-    chartBox.replaceChildren(rows.length || end ? barChart(points, grain) : msg("Loading records…"));
+      tile("At DevEx rate", loaded ? dvx(c.cur.total) : "-", "What this range's revenue (and the Robux available) would cash out for through the Developer Exchange (approximate)",
+        available != null && rate !== undefined ? h("i", { class: "rx-an-sub" }, `${src.availableShort ?? src.availableLabel}: ${dvx(available)}`) : null));
+    if (rows.length || end) {
+      if (!chartBox.firstElementChild?.classList.contains("rx-an-chart") || chartBox.dataset.v !== `${rows.length}|${grain}|${days}|${end}`) chartBox.replaceChildren(barChart(points, grain));
+      chartBox.dataset.v = `${rows.length}|${grain}|${days}|${end}`;
+    } else {
+      delete chartBox.dataset.v;
+      chartBox.replaceChildren(failed && !busy
+        ? h("div", { class: "rx-an-msg", role: "status" }, failed, " ", h("button", { type: "button", class: "rx-an-btn", onclick: () => void load() }, "Retry"))
+        : msg(status || "Loading records…"));
+    }
     const oldest = rows.length ? day(rows[rows.length - 1].at) : "";
     note.textContent = `${full(rows.length)} ${type} record${rows.length === 1 ? "" : "s"} loaded${oldest ? `, back to ${oldest}` : ""}.` +
-      (end ? " That is everything Roblox has." : pages >= PAGE_CAP ? ` Stopped at ${PAGE_CAP * 100} records: older days may be missing.` : stopped ? " Stopped." : "");
+      (status ? ` ${status}` : busy ? " Still loading…" : failed ? ` ${failed}` : end ? " That is everything Roblox has." : capped ? ` Paused after ${full(PAGE_CAP * 100)} records: older days may be missing (Load older continues).` : stopped ? " Stopped." : "");
+    if (failed && !busy && (rows.length || end) && !note.querySelector("button")) note.append(" ", h("button", { type: "button", class: "rx-an-btn", onclick: () => void load(false, rows.length > 0 && !!cursor) }, "Retry"));
     moreBtn.hidden = busy || end || !cursor;
     stopBtn.hidden = !busy;
     const top = topItems(inRange(), 10);
@@ -193,36 +220,63 @@ export function revenueView(src: RevenueSource): HTMLElement {
         h("td", { class: "rx-n" }, full(i.count)), h("td", { class: "rx-n" }, robux(i.total))))) : msg(busy ? "Loading…" : "No sales in this range."));
   }
 
-  async function load(more = false) {
-    if (busy) return;
-    const my = ++gen;
-    busy = true; stopped = false;
-    if (!more) { rows = []; raw = []; cursor = null; pages = 0; end = false; }
-    void paint();
+  /** One page; a 429 waits (Retry-After, else 2, 4, 8… s, at most 60 s) with a visible countdown, up to RETRIES times.
+   *  undefined = this run was replaced or stopped while waiting. */
+  async function fetchPage(my: number): Promise<Page | null | undefined> {
+    for (let attempt = 0; ; attempt++) {
+      try { return await src.page(type, cursor ?? ""); }
+      catch (e) {
+        const x = e as { status?: number; retryAfter?: number };
+        if (x?.status !== 429 || attempt >= RETRIES || my !== gen || stopped) throw e;
+        let wait = Math.ceil(Math.min(60, Math.max(1, x.retryAfter && x.retryAfter > 0 ? x.retryAfter : 2 * 2 ** attempt)));
+        for (; wait > 0; wait--) {
+          if (my !== gen || stopped) return undefined;
+          status = `Roblox is rate limiting, retrying in ${wait}s…`; paint();
+          await sleep(1000);
+        }
+        status = "";
+        if (my !== gen || stopped) return undefined;
+      }
+    }
+  }
+
+  /** more = "Load older" (one page); resume = carry on from the cursor after a failure; neither = start over (range or type changed). */
+  async function load(more = false, resume = false) {
+    if (busy && (more || resume)) return;
+    const my = ++gen; // a new range or type replaces a running load
+    busy = true; stopped = false; failed = ""; status = ""; capped = false; hiddenRole = false;
+    if (!more && !resume) { rows = []; seen = new Set(); cursor = null; pages = 0; end = false; }
+    paint();
     try {
       const want = loadFrom(now(), days);
-      let firstPage = true;
-      for (;;) {
+      for (let run = 0; ; run++) {
         if (my !== gen || stopped) break;
-        if (!firstPage && !more && rows.length && rows[rows.length - 1].at <= want) break;
-        if (pages >= PAGE_CAP) break;
-        const r = await src.page(type, cursor ?? "");
+        if (run && !more && rows.length && rows[rows.length - 1].at <= want) break;
+        if (run >= (more ? 1 : PAGE_CAP)) { capped = !more; break; } // "Load older" = one page per click
+        if (run) await sleep(PAGE_GAP); // polite pace for big communities
+        const r = await fetchPage(my);
         if (my !== gen) return;
-        if (r == null) { chartBox.replaceChildren(msg("Transactions are hidden for your role.")); topBox.replaceChildren(); busy = false; tiles.replaceChildren(); note.textContent = ""; return; }
-        raw = raw.concat(r.data ?? []); pages++;
-        rows = normaliseAll(raw);
-        for (const t of rows) if (src.flip?.includes(t.type)) t.amount = -Math.abs(t.amount);
+        if (r === undefined) break; // stopped while waiting out a rate limit
+        if (r == null) { hiddenRole = true; break; }
+        const add: Tx[] = [];
+        for (const x of r.data ?? []) {
+          const t = normalise(x);
+          if (!t || !firstTransaction(x, seen)) continue;
+          if (src.flip?.includes(t.type)) t.amount = -Math.abs(t.amount);
+          add.push(t);
+        }
+        rows = rows.concat(add).sort((a, b) => b.at - a.at);
+        pages++;
+        if (pages === 1 && rate === undefined) void devexRate().then((v) => { rate = v; paint(); }, () => { rate = null; paint(); });
         const next = r.nextPageCursor || null;
         if (!next || next === cursor) { end = true; cursor = null; break; }
         cursor = next;
-        firstPage = false;
-        if (more) break; // "Load older" = one page per click
-        void paint();
+        paint(); // draw every page as it comes
       }
     } catch (e) {
-      if (my === gen) note.textContent = errText(e);
+      if (my === gen) failed = errText(e);
     } finally {
-      if (my === gen) { busy = false; void paint(); }
+      if (my === gen) { busy = false; status = ""; paint(); }
     }
   }
 
@@ -247,7 +301,7 @@ export function revenueView(src: RevenueSource): HTMLElement {
   const root = h("div", { class: "rx-an" },
     h("div", { class: "rx-an-bar" },
       sel("Range", RANGES, String(days), (v) => { days = Number(v); void load(); }),
-      sel("Bars", [["day", "Per day"], ["week", "Per week"]], grain, (v) => { grain = v as Grain; void paint(); }),
+      sel("Bars", [["day", "Per day"], ["week", "Per week"]], grain, (v) => { grain = v as Grain; paint(); }),
       src.types.length > 1 ? sel("Transaction type", src.types, type, (v) => { type = v; void load(); }) : "",
       h("span", { class: "rx-an-sp" }), stopBtn, moreBtn, csvChart, csvItems),
     tiles, chartBox, note,
@@ -255,7 +309,7 @@ export function revenueView(src: RevenueSource): HTMLElement {
       h("section", { "aria-label": "Revenue by category" }, catHead, catBox),
       h("section", { "aria-label": "Best sellers" }, h("div", { class: "rx-an-head" }, h("h4", null, "Best sellers in range")), topBox)));
 
-  void src.available().then((v) => { available = v; void paint(); }).catch(() => {});
+  void src.available().then((v) => { available = v; paint(); }).catch(() => {});
   void load();
   void loadSummary();
   return root;

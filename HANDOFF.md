@@ -1,6 +1,6 @@
 # Roxtra: handoff (updated 2026-12-15)
 
-Free, fast Roblox website extension (private for now). Repo: `C:/Repos/roxtra` (git, remote `ToneFloor/roxtra`). Write nothing to D:.
+Free, fast Roblox website extension (private: never make the repo public). Repo: `D:/AI Programs/Roxtra` (git, remote `ToneFloor/roxtra`, private). The owner's browser loads `dist/chrome`, so agents build into their own `RX_OUT=dist-<name>` folder and never run plain `npm run build`.
 Do not publish to a store unless the owner says so. The feature list is `FEATURES.md`; the code is the source of truth.
 
 ## Rules
