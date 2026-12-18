@@ -52,8 +52,8 @@ export function lookupBatches(ids: Iterable<number>): number[][] {
   return out;
 }
 
-/** A name that is itself a placeholder ("[ Deleted ]", "Account Deleted") is not a real identity: nothing is revealed for it. */
-const placeholderName = (n: string): boolean => !n || /^\[.*\]$/.test(n) || isDeletedLabel(n);
+/** A name that is itself a placeholder ("[ Deleted ]", "Account Deleted", "Unavailable") is not a real identity: nothing is revealed for it. */
+const placeholderName = (n: string): boolean => !n || /^\[.*\]$|^unavailable$/i.test(n) || isDeletedLabel(n);
 
 /** Rows of the users lookup -> identities by id. A bad row (no id, no real name) is dropped without hiding the others. */
 export function parseIdentities(raw: unknown): Map<number, Identity> {
@@ -69,7 +69,8 @@ export function parseIdentities(raw: unknown): Map<number, Identity> {
   return out;
 }
 
-export type Signals = { labelHit: boolean; hashHit: boolean; labelText: string; /** this entry was already revealed by us (its label no longer says "Account Deleted") */ ours?: boolean };
+export type Signals = { labelHit: boolean; hashHit: boolean; labelText: string; /** this entry was already revealed by us (its label no longer says "Account Deleted") */ ours?: boolean;
+  /** a Friends page card with no real name on it ("Unavailable"): revealed only from a users GET that says isBanned, and Banned only if true */ check?: boolean };
 /**
  * Should this entry be revealed? The Roblox label is the sure sign. A placeholder picture alone is not (a moderated picture of a
  * normal friend looks the same), so then the visible label must differ from the real name: that is a localized "Account Deleted".

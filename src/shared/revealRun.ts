@@ -5,35 +5,40 @@
 //  - One small MutationObserver on the root only (debounced): when Roblox redraws an entry the name/picture are painted back from memory, no request.
 import { injectStyle } from "./dom";
 import { shouldReveal, type Identity } from "./reveal";
-import { lookupIdentities, revealImage } from "./revealApi";
+import { thumb } from "./api";
+import { checkUsers, lookupIdentities, revealImage } from "./revealApi";
 import { REVEAL_CSS, applyReveal, findDeleted, restoreAll, type Found } from "./revealDom";
 
-type Known = { ident: Identity; url: string | null; asking: boolean; nextTry: number };
-const known = new Map<number, Known>();          // per bundle and page: identities and pictures already learned
-const missUntil = new Map<number, number>();     // id -> ms; not asked again before this
+type Known = { ident: Identity; banned: boolean; url: string | null; asking: boolean; nextTry: number };
+// per bundle and page: identities and pictures learned, and id -> ms not asked again before. The users batch and the users GET (Unavailable
+// cards, `check`) never stand in for each other: only the GET says whether a user is banned.
+const batch = { known: new Map<number, Known>(), miss: new Map<number, number>() };
+const checked = { known: new Map<number, Known>(), miss: new Map<number, number>() };
+const store = (f: Found) => (f.sig.check ? checked : batch);
 const MISS_MS = 600_000, FAIL_MS = 60_000, RETRY_MS = 90_000;
 
 export function startReveal(root: Element): { stop: () => void; rescan: () => void } {
   injectStyle("rx-reveal-style", REVEAL_CSS);
   let alive = true, busy = false, again = false;
   let debounce: number | undefined;
-  const watching = new WeakMap<Element, number>();
+  const watching = new WeakMap<Element, Known>();
   const io = typeof IntersectionObserver === "function"
     ? new IntersectionObserver((es) => {
       for (const e of es) {
         if (!e.isIntersecting) continue;
-        const id = watching.get(e.target);
+        const k = watching.get(e.target);
         io?.unobserve(e.target); watching.delete(e.target);
-        if (id) want(id);
+        if (k) want(k);
       }
     }, { rootMargin: "80px" })
     : null;
 
-  function want(id: number) {
-    const k = known.get(id);
-    if (!k || k.url || k.asking || Date.now() < k.nextTry) return;
+  function want(k: Known) {
+    const id = k.ident.id;
+    if (k.url || k.asking || Date.now() < k.nextTry) return;
     k.asking = true;
-    void revealImage(id).then((url) => {
+    // a banned user's picture is rebuilt; an active one has Roblox's own thumbnail
+    void (k.banned ? revealImage(id) : thumb("users/avatar", id, "150x150")).then((url) => {
       k.asking = false;
       if (url) k.url = url; else k.nextTry = Date.now() + RETRY_MS;
       if (alive && url) paint();
@@ -42,11 +47,11 @@ export function startReveal(root: Element): { stop: () => void; rescan: () => vo
 
   function paint(found: Found[] = findDeleted(root)) {
     for (const f of found) {
-      const k = known.get(f.id);
+      const k = store(f).known.get(f.id);
       if (!k || !shouldReveal(f.sig, k.ident)) continue;
-      applyReveal(f, k.ident, k.url);
+      applyReveal(f, k.ident, k.url, k.banned);
       if (k.url || k.asking || Date.now() < k.nextTry) continue;
-      if (io) { if (!watching.has(f.card)) { watching.set(f.card, f.id); io.observe(f.card); } } else want(f.id);
+      if (io) { if (watching.get(f.card) !== k) { watching.set(f.card, k); io.observe(f.card); } } else want(k); // a reused card follows its new user
     }
   }
 
@@ -60,12 +65,14 @@ export function startReveal(root: Element): { stop: () => void; rescan: () => vo
         const found = findDeleted(root);
         if (!found.length) break;
         const now = Date.now();
-        const need = [...new Set(found.map((f) => f.id))].filter((id) => !known.has(id) && (missUntil.get(id) ?? 0) <= now);
-        if (need.length) {
-          const r = await lookupIdentities(need);
+        const ask = (s: typeof batch) => [...new Set(found.filter((f) => store(f) === s).map((f) => f.id))].filter((id) => !s.known.has(id) && (s.miss.get(id) ?? 0) <= now);
+        const need = ask(batch), verify = ask(checked);
+        if (need.length || verify.length) {
+          const [r, c] = await Promise.all([lookupIdentities(need), checkUsers(verify)]);
           if (!alive) return;
-          for (const [id, ident] of r.found) known.set(id, { ident, url: null, asking: false, nextTry: 0 });
-          for (const id of need) if (!r.found.has(id)) missUntil.set(id, Date.now() + (r.failed ? FAIL_MS : MISS_MS));
+          for (const [id, ident] of r.found) batch.known.set(id, { ident, banned: true, url: null, asking: false, nextTry: 0 });
+          for (const [id, { banned, ...ident }] of c.found) checked.known.set(id, { ident, banned, url: null, asking: false, nextTry: 0 });
+          for (const [ids, res, s] of [[need, r, batch], [verify, c, checked]] as const) for (const id of ids) if (!res.found.has(id)) s.miss.set(id, Date.now() + (res.failed ? FAIL_MS : MISS_MS));
         }
         paint(); // the page may have changed while waiting: look again
       } while (again && alive);

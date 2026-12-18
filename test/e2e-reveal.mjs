@@ -20,6 +20,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const PLACEHOLDER = "https://tr.rbxcdn.com/180DAY-87249609dae614261c1058785f217b72/150/150/UnapprovedImage/Webp/noFilter";
 const BANNED = { 6: ["qa", "QA Dn"], 17: ["test", "Test Dn"], 18: ["admin_old", "Admin Old"] };
+// section 8: active (not banned) users behind "Unavailable" cards; 505 is an active user really named "Unavailable"
+const ACTIVE = { 501: ["pal501", "Pal Five"], 505: ["Unavailable", "Unavailable"], 506: ["amy2", "Amy Two"], 507: ["late507", "Late Seven"], 511: ["five511", "Five Eleven"], 515: ["fifteen", "Fifteen"], 516: ["pal516", "Pal Sixteen"], 517: ["pal517", "Pal Seventeen"], 518: ["eighteen", "Eight Teen"], 521: ["Pal5", "Pal5"], 522: ["paltwo", "Pal Two2"] };
+const BATCH_MISS = [518]; // the users batch leaves this one out
+const UNRESOLVED = [502, 509, 510, 512]; // users GET answers 404
 const SVG = (c, t = "") => `<svg xmlns="http://www.w3.org/2000/svg" width="150" height="150"><rect width="150" height="150" fill="${c}"/><text x="75" y="85" font-size="28" text-anchor="middle" fill="#fff">${t}</text></svg>`;
 const NORMAL = Array.from({ length: 17 }, (_, i) => [i === 0 ? 101 : i === 1 ? 102 : 200 + i, ["Zed Z", "Amy"][i] ?? `Pal ${i}`]);
 
@@ -59,9 +63,16 @@ try {
   await api(/users\.roblox\.com\/v1\/users\/authenticated$/, (r) => json(r, { id: 10, name: "me" }));
   await api(/users\.roblox\.com\/v1\/users$/, (r) => {
     const b = JSON.parse(r.request().postData()); usersPosts.push(b);
-    json(r, { data: b.userIds.filter((i) => BANNED[i] && b.excludeBannedUsers === false).map((i) => ({ hasVerifiedBadge: false, id: i, name: BANNED[i][0], displayName: BANNED[i][1] })) });
+    json(r, { data: b.userIds.filter((i) => (BANNED[i] && b.excludeBannedUsers === false) || (ACTIVE[i] && !BATCH_MISS.includes(i))).map((i) => ({ hasVerifiedBadge: false, id: i, name: (BANNED[i] ?? ACTIVE[i])[0], displayName: (BANNED[i] ?? ACTIVE[i])[1] })) });
   });
-  await api(/users\.roblox\.com\/v1\/users\/(\d+)$/, (r) => { const id = Number(/users\/(\d+)$/.exec(r.request().url())[1]); userGets.push(id); json(r, { id, name: BANNED[id]?.[0] ?? "x", displayName: BANNED[id]?.[1] ?? "X", isBanned: !!BANNED[id], created: "2015-01-01T00:00:00Z", hasVerifiedBadge: false }); });
+  await api(/users\.roblox\.com\/v1\/users\/(\d+)$/, async (r) => { const id = Number(/users\/(\d+)$/.exec(r.request().url())[1]); userGets.push(id);
+    if (UNRESOLVED.includes(id)) return json(r, { errors: [{ code: 3, message: "The user id is invalid." }] }, 404);
+    if (id === 513 || id === 514) return json(r, { errors: [{ code: 0, message: "denied" }] }, id === 513 ? 403 : 400);
+    if (id === 503) return json(r, { id, name: "Unavailable", displayName: "Unavailable", isBanned: false, created: "2015-01-01T00:00:00Z" }); // placeholder answer
+    if (id === 504) return json(r, { id, name: "real504", displayName: "Real 504", created: "2015-01-01T00:00:00Z" }); // no isBanned
+    if (id === 508) return json(r, { id: 999, name: "other999", displayName: "Other", isBanned: false }); // wrong id
+    if (id === 507) await sleep(1500); // answered late: the card is recycled meanwhile
+    json(r, { id, name: BANNED[id]?.[0] ?? ACTIVE[id]?.[0] ?? "x", displayName: BANNED[id]?.[1] ?? ACTIVE[id]?.[1] ?? "X", isBanned: !!BANNED[id], created: "2015-01-01T00:00:00Z", hasVerifiedBadge: false }); });
   await api(/avatar\.roblox\.com\/v2\/avatar\/users\/(\d+)\/avatar$/, (r) => {
     const id = Number(/users\/(\d+)\/avatar/.exec(r.request().url())[1]); avatarGets.push(id);
     json(r, { scales: { height: 1, width: 1, head: 1, depth: 1, proportion: 0, bodyType: 0 }, playerAvatarType: "R15", bodyColor3s: { headColor3: "F2F3F3", torsoColor3: "635F62", rightArmColor3: "F2F3F3", leftArmColor3: "F2F3F3", rightLegColor3: "6E99CA", leftLegColor3: "6E99CA" }, assets: [{ id: 9000 + id, name: "Hat", assetType: { id: 8, name: "Hat" }, currentVersionId: 1 }] });
@@ -76,7 +87,10 @@ try {
     inflight--;
     json(r, renderTry[uid] === 1 ? { targetId: 0, state: "Pending" } : { targetId: 0, state: "Completed", imageUrl: `https://tr.rbxcdn.com/rv${uid}/420/420/Avatar/Png` });
   });
-  await api(/thumbnails\.roblox\.com\//, (r) => { thumbCalls++; json(r, { data: [] }); });
+  await api(/thumbnails\.roblox\.com\//, (r) => { thumbCalls++; const ids = (/userIds=([\d,]+)/.exec(r.request().url())?.[1] ?? "").split(",").map(Number).filter((i) => ACTIVE[i]);
+    json(r, { data: ids.map((i) => ({ targetId: i, state: "Completed", imageUrl: `https://tr.rbxcdn.com/act${i}/150/150/Avatar/Png` })) }); });
+  await ctx.route(/tr\.rbxcdn\.com\/act\d+\//, (r) => r.fulfill({ status: 200, contentType: "image/svg+xml", body: SVG("#00897b", "A") }));
+  await ctx.route(/images\.rbxcdn\.com\/unavailable-mock|mock\.invalid\/missing/, (r) => r.abort()); // a placeholder at an unknown URL; a photo that never loads
   await api(/apis\.roblox\.com\/user-profile-api|profile-insights-api|groups\.roblox\.com/, (r) => json(r, {}));
 
   const page = await ctx.newPage(); const errs = [];
@@ -275,6 +289,94 @@ try {
   await page.waitForFunction(() => !document.querySelector('li[id="103"] a.rx-rv-pic, li[id="103"] a.rx-rv-link'), null, { timeout: 5000 });
   const p103 = await pic(103);
   check("recycled for a normal friend: our links and chip are gone, Roblox's own link takes the clicks", p103.n === 0 && p103.meta === 0 && p103.src.startsWith("https://mock.invalid") && p103.at === "@bo" && !(await page.$('li[id="103"] [data-rx-rv-orig], li[id="103"] [data-rx-rv-src], li[id="103"] [data-rx-rv-unclass]')) && p103.circle.every((c) => c === "avatar-card-link") && p103.btns.every(Boolean), JSON.stringify(p103));
+
+  // ════════ 8. "Unavailable" cards (someone else's Friends tab, owner's screenshot 2026-12-17): grey, no links, "Unavailable" / "@Unavailable" /
+  // "Offline", a placeholder picture at a URL we do not know. Unavailable is NOT banned: only users GET isBanned === true earns the Banned tag.
+  const UNAV = "https://images.rbxcdn.com/unavailable-mock.png";
+  const ucard = (id, src = UNAV) => fcard(id).replace(/<div class="avatar-card-btns">.*?<\/div>/, "").replace(">Account Deleted<", ">Unavailable<")
+    .replace("@Account Deleted", "@Unavailable").replace(">Inactive<", ">Offline<").replace(PLACEHOLDER, src);
+  const ustate = (id) => page.$eval(typeof id === "number" ? `li[id="${id}"]` : id, (l) => {
+    const vis = (e) => !!e && getComputedStyle(e).display !== "none", labs = l.querySelectorAll(".avatar-card-label");
+    return { name: vis(l.querySelector("div.avatar-name")) ? l.querySelector("div.avatar-name").textContent : null, link: l.querySelector("a.rx-rv-link")?.textContent ?? null,
+      href: l.querySelector("a.rx-rv-link")?.getAttribute("href") ?? null, pic: l.querySelector("a.rx-rv-pic")?.getAttribute("href") ?? null, at: labs[0].textContent,
+      second: vis(labs[1]) ? labs[1].textContent : null, chip: l.querySelector(".rx-rv-chip")?.textContent ?? null, src: l.querySelector("img")?.getAttribute("src") ?? null, own: l.querySelectorAll("img.rx-rv-add").length, nimg: l.querySelectorAll("img").length,
+      disabled: !!l.querySelector(".avatar-card-container.disabled"), mark: l.getAttribute("data-rx-rv") };
+  });
+  const intact = (u) => u.name === "Unavailable" && u.link === null && u.pic === null && u.at === "@Unavailable" && u.second === "Offline" && u.chip === null && u.src === UNAV && u.disabled && u.mark === null;
+  const g0 = userGets.length;
+  await page.evaluate((html) => document.getElementById("flist").insertAdjacentHTML("beforeend", html),
+    ucard(501, PLACEHOLDER) + ucard(18) + [502, 503, 504, 508].map((id) => ucard(id)).join("") + ucard(511).replace(/<img[^>]*>/, "") + card(505, "Unavailable", "https://mock.invalid/head4.svg") + card(506, "Amy Two", "https://mock.invalid/missing.png"));
+  await page.waitForFunction(() => /act501/.test(document.querySelector('li[id="501"] img').getAttribute("src")) && /rv18\//.test(document.querySelector('li[id="18"] img').getAttribute("src")) && document.querySelector('li[id="511"] img'), null, { timeout: 10000 }).catch(() => {});
+  await sleep(1200); // let any wrong late paint show up
+  const u501 = await ustate(501), u18 = await ustate(18);
+  check("Unavailable card of an ACTIVE user: real name + @username + normal picture and links, NO Banned tag, Roblox's own status kept", u501.link === "Pal Five" && u501.href === "/users/501/profile" && u501.pic === u501.href && u501.at === "@pal501" && u501.second === "Offline" && u501.chip === null && u501.src === "https://tr.rbxcdn.com/act501/150/150/Avatar/Png" && !u501.disabled && u501.name === null, JSON.stringify(u501));
+  check("Unavailable card of a user Roblox reports isBanned: true: existing banned reveal (rebuilt avatar + Banned)", u18.link === "Admin Old" && u18.at === "@admin_old" && u18.chip === "Banned" && /rv18\//.test(u18.src) && u18.pic === "/users/18/profile", JSON.stringify(u18));
+  const u511 = await ustate(511);
+  check("Unavailable card with an empty picture box (no img): resolved the same way, our picture put in the box", u511.link === "Five Eleven" && u511.own === 1 && u511.nimg === 1 && u511.src === "https://tr.rbxcdn.com/act511/150/150/Avatar/Png" && u511.chip === null, JSON.stringify(u511));
+  const left = await Promise.all([502, 503, 504, 508].map(ustate));
+  check("unresolved Unavailable cards stay honest and intact (404, placeholder name, no isBanned, wrong id in the answer)", left.every(intact), JSON.stringify(left));
+  const n505 = await page.$eval('#flist a.avatar-name[href$="/505/profile"]', (a) => ({ t: a.textContent, chip: !!a.closest("li").querySelector(".rx-rv-chip"), mark: a.closest("li").getAttribute("data-rx-rv") }));
+  check("an active user really named Unavailable (normal linked card) and a normal card whose photo fails are not touched or looked up", n505.t === "Unavailable" && !n505.chip && n505.mark === null && !userGets.includes(505) && !userGets.includes(506), JSON.stringify([n505, userGets.slice(g0)]));
+  // Roblox redraws: no new lookups (each unresolved id was asked once)
+  await page.evaluate(() => { for (const id of [502, 503, 501]) document.querySelector(`li[id="${id}"] .avatar-card-label`).firstChild.data += ""; document.querySelector('li[id="502"] img').setAttribute("src", "https://images.rbxcdn.com/unavailable-mock.png"); });
+  await sleep(1500);
+  const asked = (id) => userGets.slice(g0).filter((x) => x === id).length;
+  check("lookups are bounded: each Unavailable id asked once despite redraws", [501, 502, 503, 504, 508].every((id) => asked(id) === 1), JSON.stringify(userGets.slice(g0)));
+  // recycled: the active card becomes an unresolved user (React changes only the id): nothing of Pal Five may stay
+  await page.$eval('li[id="501"]', (l, src) => { l.id = "509"; l.querySelector("img").setAttribute("src", src); }, UNAV);
+  await page.waitForFunction(() => !document.querySelector('li[id="509"] a.rx-rv-link'), null, { timeout: 5000 }).catch(() => {}); await sleep(800);
+  await page.$eval('li[id="511"]', (l) => { l.id = "512"; });
+  await page.waitForFunction(() => !document.querySelector('li[id="512"] img'), null, { timeout: 5000 }).catch(() => {});
+  const u512 = await ustate(512);
+  check("...recycled to an unresolved user: our added picture is removed, no picture is made up", u512.nimg === 0 && u512.link === null && u512.name === "Unavailable" && u512.at === "@Unavailable" && u512.disabled, JSON.stringify(u512));
+  const u509 = await ustate(509);
+  check("recycled active card -> unresolved user: back to Roblox's grey Unavailable card, no old name, link or picture", intact(u509), JSON.stringify(u509));
+  // a late answer for a card that was recycled meanwhile must not paint the new user
+  await page.evaluate((html) => document.getElementById("flist").insertAdjacentHTML("beforeend", html), ucard(507));
+  await sleep(700); // the users GET for 507 is now in flight (answers after 1.5 s)
+  await page.$eval('li[id="507"]', (l) => { l.id = "510"; });
+  await sleep(2600);
+  const u510 = await ustate(510);
+  check("delayed stale answer: the late 507 result never lands on the recycled card (now 510, unresolved)", intact(u510) && !(await page.$('#flist [data-rx-rv="507"]')), JSON.stringify(u510));
+
+  // ════════ 9. Review fixes for the Unavailable cards ════════
+  const pcard = (id, name, label, src) => ucard(id, src).replace(">Unavailable<", `>${name}<`).replace("@Unavailable", label);
+  const add = (html) => page.evaluate((h) => document.getElementById("flist").insertAdjacentHTML("beforeend", h), html);
+  const g9 = userGets.length;
+  // (1) a users-batch hit (a normal linked card with a placeholder picture whose label is the real name: never revealed) is not a ban,
+  // and a batch miss does not hold back the Unavailable card's own users GET
+  await add(card(516, "Pal Sixteen", PLACEHOLDER) + card(518, "Eight Teen", PLACEHOLDER));
+  await sleep(1500);
+  await add(ucard(516) + ucard(518));
+  await page.waitForFunction(() => document.querySelector('li[id="516"] a.rx-rv-link') && document.querySelector('li[id="518"] a.rx-rv-link'), null, { timeout: 8000 }).catch(() => {});
+  const u516 = await ustate(516), u518 = await ustate(518);
+  check("batch hit first: the Unavailable card still asks its own users GET and shows an active user without Banned", u516.link === "Pal Sixteen" && u516.chip === null && userGets.slice(g9).includes(516), JSON.stringify(u516));
+  check("batch miss first: the Unavailable card is still resolved by its own users GET", u518.link === "Eight Teen" && u518.chip === null, JSON.stringify(u518));
+  const n516 = await page.$eval('#flist a.avatar-name[href$="/516/profile"]', (a) => !a.closest("li").querySelector(".rx-rv-chip") && a.closest("li").getAttribute("data-rx-rv") === null);
+  check("the normal card with a placeholder picture is not labelled", n516);
+  await add(ucard(517)); await page.waitForSelector('li[id="517"] a.rx-rv-link', { timeout: 8000 }).catch(() => {});
+  await add(card(517, "Pal Seventeen", PLACEHOLDER)); await sleep(1500);
+  const u517 = await ustate(517);
+  check("other order (Unavailable first, batch card after): still no Banned", u517.link === "Pal Seventeen" && u517.chip === null, JSON.stringify(u517));
+  // (2) a revealed card that loses its id: nothing of the user stays; what React wrote meanwhile is kept
+  await page.$eval('li[id="516"]', (l) => { l.querySelector(".avatar-card-label").firstChild.data = "@reactname"; l.querySelector("img").setAttribute("src", "https://images.rbxcdn.com/unavailable-mock.png?r=2"); l.removeAttribute("id"); l.dataset.t = "noid"; });
+  await page.waitForFunction(() => !document.querySelector('li[data-t="noid"] a.rx-rv-link'), null, { timeout: 5000 }).catch(() => {});
+  const nid = await ustate('li[data-t="noid"]');
+  check("card lost its id: our name, links and status gone, Roblox's own name back, React's new @label and picture kept", nid.link === null && nid.pic === null && nid.chip === null && nid.mark === null && nid.name === "Unavailable" && nid.at === "@reactname" && nid.src === "https://images.rbxcdn.com/unavailable-mock.png?r=2", JSON.stringify(nid));
+  // (3) a 403 and a 400 for single ids do not stop a later valid id; each is asked once
+  await add(ucard(513) + ucard(514) + ucard(515));
+  await page.waitForSelector('li[id="515"] a.rx-rv-link', { timeout: 6000 }).catch(() => {});
+  const u515 = await ustate(515), u513 = await ustate(513), u514 = await ustate(514);
+  check("403 / 400 on one id: that card stays intact, the next valid id is still resolved", u515.link === "Fifteen" && intact(u513) && intact(u514), JSON.stringify([u515, u513, u514]));
+  await page.evaluate(() => { document.querySelector('li[id="513"] img').setAttribute("src", "https://images.rbxcdn.com/unavailable-mock.png"); }); await sleep(1200);
+  check("...and the 403 / 400 ids are not asked again on a redraw", userGets.slice(g9).filter((x) => x === 513).length === 1 && userGets.slice(g9).filter((x) => x === 514).length === 1, JSON.stringify(userGets.slice(g9)));
+  // (4) only the literal Unavailable stand-in or a placeholder picture whose label is not the real name; localized deleted still works
+  await add(pcard(521, "Pal5", "@Pal5", UNAV) + pcard(522, "Pal Two2", "@paltwo", PLACEHOLDER) + pcard(17, "Konto gelöscht", "@Konto gelöscht", PLACEHOLDER));
+  await page.waitForSelector('li[id="17"] a.rx-rv-link', { timeout: 8000 }).catch(() => {}); await sleep(800);
+  const u521 = await ustate(521), u522 = await ustate(522), u17 = await ustate(17);
+  check("a grey unlinked card with an ordinary name (Pal5 / @Pal5) is left alone and not looked up", u521.name === "Pal5" && u521.link === null && u521.mark === null && !userGets.slice(g9).includes(521), JSON.stringify(u521));
+  check("a placeholder picture under the user's real name is not relabelled", u522.name === "Pal Two2" && u522.link === null && u522.mark === null, JSON.stringify(u522));
+  check("localized deleted card with the placeholder picture: still revealed as banned (users GET isBanned true)", u17.link === "Test Dn" && u17.chip === "Banned", JSON.stringify(u17));
 
   check("nothing unexpected requested from Roblox (anything not stubbed is aborted and listed)", unexpected.length === 0, unexpected.join(" | "));
   check("no page errors", errs.length === 0, errs.join(" | "));

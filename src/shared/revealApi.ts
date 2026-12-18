@@ -3,7 +3,7 @@
 //  - revealImage: the picture of one banned user. Cached per account for a day (storage.local, userScope) and per tab (sessionStorage), keyed by
 //    user id + hash of the avatar definition; otherwise rebuilt with POST avatar.roblox.com/v1/avatar/render (2D), polled while Pending.
 //    Renders are SERIALIZED across every ROXTRA bundle in the tab (one chain in shared.ts facts): never two in flight.
-import { ApiError, getUsersByIds, rbx } from "./api";
+import { ApiError, getUser, getUsersByIds, rbx } from "./api";
 import { shared } from "./shared";
 import { viewerId } from "./session";
 import { readMine, writeMine } from "./userData";
@@ -18,6 +18,19 @@ const CHAIN = "rx.reveal.chain";   // shared facts: tail of the render queue
 const COOL = "rx.reveal.cool";     // shared facts: ms timestamp until which no render is tried (rate limit)
 const RETRY_MS = 90_000;           // a failed picture is asked for again no sooner than this
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** "Unavailable" cards: one cached users GET per id, in turn. 400/403/404 = that id is unavailable; any other failure stops the round (`failed`).
+ *  An answer counts only when it is for that id, has a real name and a boolean isBanned; anything else leaves the id out of `found`. */
+export async function checkUsers(ids: number[]): Promise<{ found: Map<number, Identity & { banned: boolean }>; failed: boolean }> {
+  const found = new Map<number, Identity & { banned: boolean }>();
+  for (const id of ids) {
+    let u: { id?: unknown; isBanned?: unknown };
+    try { u = await getUser(id); } catch (e) { if (e instanceof ApiError && [400, 403, 404].includes(e.status)) continue; return { found, failed: true }; } // this id only; else an outage or rate limit: stop
+    const ident = Number(u?.id) === id && typeof u.isBanned === "boolean" ? parseIdentities({ data: [u] }).get(id) : undefined;
+    if (ident) found.set(id, { ...ident, banned: u.isBanned === true });
+  }
+  return { found, failed: false };
+}
 
 /** Real names for these ids. `failed` = a request failed (try again later); an id that Roblox does not return is simply missing from `found`. No request when `ids` is empty. */
 export async function lookupIdentities(ids: Iterable<number>): Promise<{ found: Map<number, Identity>; failed: boolean }> {
