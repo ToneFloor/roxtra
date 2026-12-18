@@ -88,6 +88,11 @@ try {
       { id: 1001, name: "Cool Hat", assetType: { id: 8, name: "Hat" } }, { id: 1002, name: "Rare Hair", assetType: { id: 41, name: "HairAccessory" } },
       { id: 1003, name: "Shirt of Doom", assetType: { id: 11, name: "Shirt" } }, { id: 1004, name: "Idle Anim", assetType: { id: 51, name: "IdleAnimation" } }],
       games: [{ id: 5, name: "Zero visits", rootPlace: { id: 55 }, placeVisits: 0 }, { id: 6, name: "Top game", rootPlace: { id: 66 }, placeVisits: 1_250_000 }] });
+    let r2d777 = 0;
+    await page.route("https://avatar.roblox.com/v1/avatar/render", (r) => {
+      if (r.request().postDataJSON()?.thumbnailConfig?.thumbnailType !== "2d") return r.fallback();
+      r2d777++; json(r, { errors: [{ code: 0, message: "mock" }] }, 500);
+    });
     await page.route("https://www.roblox.com/users/777/profile", (r) => r.fulfill({ status: 302, headers: { location: "https://www.roblox.com/request-error?code=404" }, body: "" }));
     await page.route("https://www.roblox.com/request-error**", (r) => html(r));
     await page.route("https://www.roblox.com/banned-users/777/profile", (r) => html(r));
@@ -126,6 +131,8 @@ try {
     check("MOCK banned: groups link to communities, role only when given", d.groupCards.join(";") === "/communities/41/|Builders|Owner;/communities/42/|Fans|", d.groupCards.join(";"));
     check("MOCK banned: one-page Friends/Groups have no pager", d.pagersHidden.length === 2 && d.pagersHidden.every(Boolean), String(d.pagersHidden));
     check("MOCK banned: no Outfits/Inventory requests", removed === 0, String(removed));
+    const ph = await page.evaluate(() => { const e = document.querySelector("#rx-banned .rx-head .rx-ph"); return { text: e?.textContent, img: !!e?.querySelector("img"), pic: e?.classList.contains("rx-ph-pic") }; });
+    check("MOCK banned: portrait render failed -> initial kept, no empty frame", r2d777 >= 1 && ph.text === "M" && !ph.img && !ph.pic, JSON.stringify({ ...ph, r2d777 }));
     check("MOCK banned: no page errors", noRbx(errs).length === 0, noRbx(errs).join("|"));
     await page.screenshot({ path: path.join(OUT, "banned-mock.png"), fullPage: true });
     await page.close();
@@ -146,11 +153,13 @@ try {
     await page.reload({ waitUntil: "domcontentloaded" }); await page.waitForTimeout(1500);
     check("MOCK: one-shot record, reload does nothing", /request-error/.test(page.url()) && userCalls === 1, `calls=${userCalls}`);
     // direct visit of the own route for a non-banned id
+    let r2d55 = 0; page.on("request", (q) => { if (/avatar\/render/.test(q.url()) && /"2d"/.test(q.postData() ?? "")) r2d55++; });
     await page.goto("https://www.roblox.com/banned-users/55/profile", { waitUntil: "domcontentloaded" });
     await page.waitForSelector("#rx-banned", { timeout: 8000 });
     await page.waitForFunction(() => /isn't banned/.test(document.querySelector("#rx-banned")?.innerText ?? ""), null, { timeout: 5000 }).catch(() => {});
-    const t = await page.evaluate(() => ({ text: document.querySelector("#rx-banned")?.innerText, tag: !!document.querySelector(".rx-banned-tag"), link: document.querySelector("#rx-banned a")?.getAttribute("href"), outfit: !!document.querySelector("#rx-banned-outfit") }));
+    const t = await page.evaluate(() => ({ text: document.querySelector("#rx-banned")?.innerText, tag: !!document.querySelector(".rx-banned-tag"), link: document.querySelector("#rx-banned a")?.getAttribute("href"), outfit: !!document.querySelector("#rx-banned-outfit"), pic: !!document.querySelector("#rx-banned .rx-ph img") }));
     check("MOCK direct visit, not banned: message + link, no Banned tag/outfit", /isn't banned/.test(t.text) && !t.tag && !t.outfit && t.link === "/users/55/profile", JSON.stringify(t));
+    check("MOCK direct visit, not banned: no portrait, no 2D render", !t.pic && r2d55 === 0, `pic=${t.pic} renders=${r2d55}`);
     await page.close();
   }
 
@@ -174,17 +183,19 @@ try {
     const obj = o.lines.join("\n");
     const mtl = "newmtl torso\nKd 1 1 1\nmap_Kd texhash\nnewmtl head\nKd 0.686 0.58 0.514\nnewmtl skin\nKd 0.686 0.58 0.514\nnewmtl pants\nKd 0.15 0.17 0.25\nnewmtl hat\nKd 0.1 0.1 0.1\nd 0.95\n";
     const manifest = { camera: { position: { x: 0, y: 3.5, z: 12 }, direction: { x: 0, y: 0, z: -1 }, fov: 30 }, aabb: { min: { x: -2, y: 0, z: -0.7 }, max: { x: 2, y: 5.7, z: 0.7 } }, obj: "objhash", mtl: "mtlhash", textures: ["texhash"] };
-    const page = await ctx.newPage(); const errs = []; let renders = 0; let renderBody = null;
+    const page = await ctx.newPage(); const errs = []; let renders = 0, portraitRenders = 0; let renderBody = null;
     page.on("pageerror", (e) => errs.push(e.message + " " + (e.stack ?? "")));
     await page.emulateMedia({ reducedMotion: "reduce" });
     await mockApis(page, { banned: true, assets: [{ id: 1001, name: "Cool Hat", assetType: { id: 8, name: "Hat" } }, { id: 1003, name: "Shirt of Doom", assetType: { id: 11, name: "Shirt" } }], games: [] });
     await page.route("https://avatar.roblox.com/v2/avatar/users/*/avatar", (r) => json(r, { playerAvatarType: "R6", scales: { height: 1 }, bodyColor3s: { headColor3: "AF9483", torsoColor3: "AF9483", rightArmColor3: "AF9483", leftArmColor3: "AF9483", rightLegColor3: "AF9483", leftLegColor3: "AF9483" }, assets: [{ id: 1001, assetType: { id: 8, name: "Hat" }, currentVersionId: 7 }, { id: 1003, assetType: { id: 11, name: "Shirt" }, currentVersionId: 8 }] }));
     await page.route("https://avatar.roblox.com/v1/avatar/render", (r) => {
       if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors });
-      renders++; renderBody = r.request().postDataJSON();
+      const body = r.request().postDataJSON();
+      if (body?.thumbnailConfig?.thumbnailType === "2d") { portraitRenders++; return json(r, portraitRenders === 1 ? { targetId: 0, state: "Pending" } : { targetId: 0, state: "Completed", imageUrl: "https://t2.rbxcdn.com/portrait" }); }
+      renders++; renderBody = body;
       json(r, renders === 1 ? { targetId: 0, state: "Pending" } : { targetId: 0, state: "Completed", imageUrl: "https://t1.rbxcdn.com/mockjson" });
     });
-    const cdn = { mockjson: ["application/json", JSON.stringify(manifest)], objhash: ["text/plain", obj], mtlhash: ["text/plain", mtl], texhash: ["image/png", makeIcon(64)] };
+    const cdn = { mockjson: ["application/json", JSON.stringify(manifest)], objhash: ["text/plain", obj], mtlhash: ["text/plain", mtl], texhash: ["image/png", makeIcon(64)], portrait: ["image/png", makeIcon(64)] };
     let cdnHits = [];
     await page.route("https://*.rbxcdn.com/*", (r) => {
       const u = new URL(r.request().url()); const k = u.pathname.slice(1); cdnHits.push(u.host + "/" + k);
@@ -225,6 +236,10 @@ try {
     await page.click("#rx-banned-outfit .rx-3d button[aria-pressed]"); await page.waitForTimeout(600);
     const f1 = Number(await cv.getAttribute("data-frames"));
     check("MOCK 3D: auto-rotate toggle starts the loop", (await cv.getAttribute("data-frames")) && f1 > f0 + 5 && (await page.getAttribute("#rx-banned-outfit .rx-3d button[aria-pressed]", "aria-pressed")) === "true", `${f0}->${f1}`);
+    await page.waitForSelector("#rx-banned .rx-ph.rx-ph-pic img", { timeout: 8000 }).catch(() => {});
+    const pp = await page.evaluate(() => { const e = document.querySelector("#rx-banned .rx-head .rx-ph"), i = e?.querySelector("img"), r = e?.getBoundingClientRect();
+      return { src: i?.getAttribute("src"), ok: !!i && i.complete && i.naturalWidth > 0, crop: i?.classList.contains("rx-rv-img"), opacity: e && getComputedStyle(e).opacity, w: Math.round(r?.width ?? 0), h: Math.round(r?.height ?? 0) }; });
+    check("MOCK 3D: header portrait rebuilt (2D render polled), loaded, cropped, full opacity, 96px slot", pp.src === "https://t2.rbxcdn.com/portrait" && pp.ok && pp.crop && pp.opacity === "1" && pp.w === 96 && pp.h === 96 && portraitRenders === 2, JSON.stringify({ ...pp, portraitRenders }));
     check("MOCK 3D: no page errors", noRbx(errs).length === 0, noRbx(errs).join("|"));
     await page.screenshot({ path: path.join(OUT, "banned-3d-page.png") });
     await page.close();

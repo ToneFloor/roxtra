@@ -5,6 +5,8 @@ import { h, injectStyle } from "../shared/dom";
 import { getCatalogDetails, getFriends, getUsersByIds, rbx, thumb, type AvatarAsset, type CatalogItem } from "../shared/api";
 import { groupAssets, itemTile } from "../shared/avatarView";
 import { icon } from "../shared/icons";
+import { revealImage } from "../shared/revealApi";
+import { REVEAL_CSS } from "../shared/revealDom";
 import { createRow, Feed, friendRows, groupRows, FRIEND_CARD, iconFiller, initialOf, LOADING, nameFiller, perPage, type Friend, type Group, type RowDef, type View } from "../shared/bannedViews";
 
 const CSS = `
@@ -26,6 +28,7 @@ const CSS = `
 #rx-banned .rx-people .rx-price{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #rx-banned .rx-round .rx-imgwrap{border-radius:50%;width:min(100%,92px);margin:0 auto}
 #rx-banned .rx-bp-row .rx-img:not([src]){visibility:hidden}
+#rx-banned .rx-ph.rx-ph-pic{opacity:1;overflow:hidden}
 #rx-banned .rx-ini{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:800 28px var(--rx-font);color:var(--rx-text-muted)}
 #rx-banned .rx-bp-row :focus-visible,#rx-banned .rx-bp-row:focus-visible,#rx-banned .rx-bp-pg:focus-visible,#rx-banned .rx-cats :focus-visible{outline:2px solid var(--rx-emph);outline-offset:2px}
 `;
@@ -72,6 +75,19 @@ function list(def: RowDef, label: string, tile: (x: unknown) => HTMLElement, onV
   };
   const start = () => { fit(); new ResizeObserver(fit).observe(row); void ctl.show(); };
   return { ctl, row, range, prev, next, pager: h("div", { class: "rx-bp-pager" }, range, prev, next), start };
+}
+
+/** Header picture: the banned user's portrait rebuilt from their avatar (shared/revealApi.ts: signed-in viewer, cached, one render at a time),
+ *  with the friend cards' head-and-shoulders crop. Swapped in only once loaded: slow, failed or blocked keeps the initial. */
+export function portraitInto(slot: HTMLElement, uid: number): void {
+  injectStyle("roxtra-banned-panel", CSS);
+  injectStyle("roxtra-reveal", REVEAL_CSS);
+  void revealImage(uid).then((url) => {
+    if (!url) return;
+    const img = h("img", { class: "rx-img rx-rv-img", alt: "", decoding: "async",
+      onload: () => { slot.classList.add("rx-ph-pic"); slot.replaceChildren(img); } });
+    img.src = url;
+  });
 }
 
 /** Wearing row under the 3D view. `assets` null = the avatar call failed. */

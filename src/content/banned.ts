@@ -138,8 +138,8 @@ async function renderPage(uid: number, s: Settings) {
   document.title = `${name} (@${user.name}) - Roblox`;
   const joined = joinedLabel(user.created);
   const desc = (user as { description?: string }).description?.trim();
-  const head = h("div", { class: "rx-card" }, h("div", { class: "rx-head" },
-    h("div", { class: "rx-ph", "aria-hidden": "true" }, (name[0] ?? "?").toUpperCase()),
+  const ph = h("div", { class: "rx-ph", "aria-hidden": "true" }, (name[0] ?? "?").toUpperCase());
+  const head = h("div", { class: "rx-card" }, h("div", { class: "rx-head" }, ph,
     h("div", { class: "rx-who" }, h("h1", null, name), h("div", { class: "rx-sub" }, `@${user.name}`),
       h("div", { class: "rx-tags" },
         isBannedUser(user) ? h("span", { class: "rx-banned-tag" }, "Banned") : null,
@@ -151,6 +151,8 @@ async function renderPage(uid: number, s: Settings) {
       h("a", { href: normalProfilePath(uid) }, "Open their normal profile")));
   }
   root.replaceChildren(head);
+  // their own picture is blocked: the rebuilt portrait (lazy, cached) replaces the initial once it has loaded; same toggle as banned friends
+  if (s["friends.revealBanned"]) void ui().then((m) => m.portraitInto(ph, uid), () => {});
   // Friends and Groups load on their own once near view; nothing here waits on their data
   const [outfit, games, m] = await Promise.all([outfitSection(uid, !!s["profile.prices"]), gamesSection(uid), ui().catch(() => null)]);
   root.append(outfit, ...(m ? [m.friendsSection(uid), m.groupsSection(uid)] : []), games);
