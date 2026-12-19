@@ -222,7 +222,7 @@ async function tryCookie(value: string, prev: Live | null, key: string, expect?:
     if (expect) {
       if (!who) throw new AcctError("expired", "Roblox no longer accepts that saved login (it expired, was signed out, or the account was banned). Your current session was not changed. Sign in to that account again.");
       if (who.userId !== expect.userId) throw new AcctError("mismatch", "That saved session belongs to a different Roblox account, so nothing was changed.");
-      // Keep rollback available until the encrypted renewal and marker removal both succeed.
+      // A stale saved copy is recoverable. Keep rollback available until the live check and marker removal succeed.
       if (expect.unverified || candidate !== value) {
         await afterSwitch(expect.id, key, candidate !== value ? candidate : undefined);
         await checkLive(candidate);
@@ -264,16 +264,25 @@ async function renewedFor(userId: number): Promise<Live | null> {
 }
 
 /** After a switch: the account counts as verified, and its saved copy follows a login Roblox renewed during the check.
- *  Without a passphrase nothing is re-saved (sessions are never stored in plain text). */
+ *  Without a passphrase nothing is re-saved (sessions are never stored in plain text). Never throws: the switch already happened,
+ *  and leaving a renewed login later re-saves it (nothingToLose). */
 async function afterSwitch(id: string, key: string, renewed?: string) {
-  const store = await readStore();
-  const a = store.accounts.find((x) => x.id === id);
-  const enc = renewed && store.lock ? await encryptText(key, renewed, id) : undefined;
-  if (!a || (!a.unverified && !enc)) return;
-  const next: Account = { ...a, ...(enc ? { enc } : {}) };
-  delete next.unverified;
-  if (enc) delete next.cookie;
-  await writeStore({ ...store, accounts: store.accounts.map((x) => (x.id === id ? next : x)) });
+  try {
+    const store = await readStore();
+    const a = store.accounts.find((x) => x.id === id);
+    const enc = renewed && store.lock ? await encryptText(key, renewed, id) : undefined;
+    if (!a || (!a.unverified && !enc)) return;
+    const next: Account = { ...a, ...(enc ? { enc } : {}) };
+    delete next.unverified;
+    if (enc) delete next.cookie;
+    await writeStore({ ...store, accounts: store.accounts.map((x) => (x.id === id ? next : x)) });
+  } catch { /* stale copy: re-saved on the next switch away */ }
+}
+/** The saved login to switch to, read after nothingToLose may have re-saved a renewed copy of it. */
+async function savedLogin(id: string, key: string) {
+  const a = (await readStore()).accounts.find((x) => x.id === id);
+  if (!a) throw new AcctError("missing", "That account is not saved any more.");
+  return (await secretOf(a, key)).reveal();
 }
 
 // ── operations ───────────────────────────────────────────────────────────────
@@ -392,8 +401,8 @@ async function switchTo(m: { id?: unknown; force?: unknown; from?: unknown }) {
   const store = await readStore(); const key = await keyFor(store);
   const a = store.accounts.find((x) => x.id === m.id);
   if (!a) throw new AcctError("missing", "That account is not saved any more.");
-  const secret = (await secretOf(a, key)).reveal();
   const { live } = await nothingToLose(store, key, await getLive(), m.force === true ? m.from : undefined);
+  const secret = await savedLogin(a.id, key);
   const who = (await tryCookie(secret, live, key, a))!;
   await forgetUserId().catch(() => undefined); // playtime/notifications cached the old user id
   const tabs = await chrome.tabs.query({ url: WWW + "*" });
@@ -555,7 +564,7 @@ export const mcpAccounts = {
       : await nothingToLose(store, key, await getLive());
     let who = verified;
     if (who?.userId !== a.userId || a.unverified) {
-      const secret = (await secretOf(a, key)).reveal();
+      const secret = await savedLogin(a.id, key);
       who = (await tryCookie(secret, live, key, a))!;
       await forgetUserId().catch(() => undefined);
     } else {
