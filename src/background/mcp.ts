@@ -3,7 +3,8 @@
 // The open port keeps the MV3 worker alive while connected; a 20 s ping keeps the pipe warm.
 import { MCP_HOST, MCP_PERM, MCP_RPC, MCP_SHARE, shareRequest, type McpStatus } from "../shared/mcp";
 import type { RoleSnapshot } from "../shared/groupadmin";
-import { mcpAccounts } from "./accounts";
+import { mcpAccounts, serialAccountOp } from "./accounts";
+import { loginMark } from "./accountSession";
 import { handleRobloxRpc } from "./mcpRoblox";
 
 type RpcFail = { ok: false; error: string; code?: string; details?: unknown };
@@ -55,7 +56,7 @@ function openPort(): chrome.runtime.Port | null {
     const p = chrome.runtime.connectNative(MCP_HOST);
     if (!p) return null;
     port = p;
-    p.onMessage.addListener((msg: unknown) => onPortMessage(msg));
+    p.onMessage.addListener((msg: unknown) => { if (port === p) onPortMessage(msg); });
     p.onDisconnect.addListener(() => {
       try { void chrome.runtime.lastError; } catch { /* no lastError outside Chrome */ }
       if (port !== p) return;
@@ -100,13 +101,36 @@ function onPortMessage(msg: unknown) {
 }
 
 async function handleRpc(msg: Record<string, unknown>) {
+  const source = port;
   let out: RpcOut;
-  try { out = await dispatchRpc(msg.op, msg.params); }
+  try {
+    if (typeof msg.op === "string" && msg.op.startsWith("accounts.")) out = await dispatchRpc(msg.op, msg.params);
+    else {
+      // Include queue time. Never start a write after the 120s native bridge deadline, a disconnect or a switch.
+      const deadline = AbortSignal.timeout(105_000);
+      // An extension-wide header rule cannot isolate concurrent jobs. Fetch with omitted credentials ignores renewals.
+      const mark = await loginMark();
+      const guarded: typeof fetch = async (url, init) => {
+        if (mark === null || await loginMark() !== mark) throw new DOMException("Login unavailable or changed. Check the active account.", "AbortError");
+        if (port !== source) throw new DOMException("Bridge disconnected.", "AbortError");
+        deadline.throwIfAborted();
+        return fetch(url, { ...init, signal: init?.signal ? AbortSignal.any([deadline, init.signal]) : deadline });
+      };
+      out = await serialAccountOp(() => dispatchRpc(msg.op, msg.params, guarded));
+    }
+  }
   catch (e) { out = { ok: false, error: errText(e) }; }
-  try { port?.postMessage({ op: "rpc_result", id: msg.id, ...out }); } catch { /* port closed */ }
+  if (source !== port) return;
+  const reply = { op: "rpc_result", id: msg.id, ...out };
+  try {
+    // Oversized native frames kill the host along with unrelated pending calls.
+    source?.postMessage(new TextEncoder().encode(JSON.stringify(reply)).length > 2 * 1024 * 1024
+      ? { op: "rpc_result", id: msg.id, ok: false, code: "too_large", error: "Reply too large. Use compact results or fewer pages." }
+      : reply);
+  } catch { /* port closed */ }
 }
 
-async function dispatchRpc(opRaw: unknown, paramsRaw: unknown): Promise<RpcOut> {
+export async function dispatchRpc(opRaw: unknown, paramsRaw: unknown, fetchImpl: typeof fetch = fetch): Promise<RpcOut> {
   const op = typeof opRaw === "string" ? opRaw : "";
   if (op.startsWith("accounts.")) {
     if (paramsRaw !== undefined && !isObj(paramsRaw)) return BAD_PARAMS;
@@ -150,7 +174,8 @@ async function dispatchRpc(opRaw: unknown, paramsRaw: unknown): Promise<RpcOut> 
     }
   }
   if (!isObj(paramsRaw)) return BAD_PARAMS;
-  const r = await handleRobloxRpc(op, paramsRaw);
+  if (op === "batch") return batch(paramsRaw, fetchImpl);
+  const r = await handleRobloxRpc(op, paramsRaw, fetchImpl);
   if (isObj(r) && r.ok === true) return { ok: true, data: r.data };
   const out: RpcFail = { ok: false, error: isObj(r) && typeof r.error === "string" ? r.error : "Operation failed." };
   if (isObj(r)) {
@@ -158,6 +183,62 @@ async function dispatchRpc(opRaw: unknown, paramsRaw: unknown): Promise<RpcOut> 
     if (r.details !== undefined) out.details = r.details;
   }
   return out;
+}
+
+// One active login per batch. No nested batches, vault access, key operations or arbitrary requests.
+const groupOps = ["info", "members", "join", "acceptJoin", "createRole", "updateRole", "setRolePermissions", "setMemberRole"];
+const groupTools = new Map(groupOps.map(name => ["roxtra_group_" + name.replace(/[A-Z]/g, c => "_" + c.toLowerCase()), "group." + name]));
+
+function reference(key: string, value: unknown, results: RpcOut[]) {
+  if (!isObj(value) || !Object.hasOwn(value, "$ref")) return value;
+  const ref = value.$ref;
+  if (Object.keys(value).length !== 1 || typeof ref !== "string" || !/^steps\.\d+\.data(\.\w+)*$/.test(ref)) throw new Error("Expected steps.0.data.field.");
+  const [, index, ...path] = ref.split(".");
+  let current: unknown = results[Number(index)];
+  for (const key of path) {
+    if (!current || typeof current !== "object" || !Object.hasOwn(current, key)) throw new Error("Missing or failed reference: " + ref);
+    current = (current as Record<string, unknown>)[key];
+  }
+  if (key === "userIds" ? !Array.isArray(current) : !["userId", "groupId", "roleId"].includes(key) || !Number.isSafeInteger(current))
+    throw new Error("Expected an ID or userIds reference.");
+  return current;
+}
+
+async function batch(p: Record<string, unknown>, fetchImpl: typeof fetch): Promise<RpcOut> {
+  const invalid = (error: string): RpcFail => ({ ok: false, code: "bad_params", error });
+  const concurrency = p.concurrency ?? 1;
+  if (!Array.isArray(p.steps) || !p.steps.length || p.steps.length > 50) return invalid("Give 1-50 steps.");
+  if (typeof concurrency !== "number" || !Number.isInteger(concurrency) || concurrency < 1 || concurrency > 4) return invalid("Concurrency must be 1-4.");
+  if (p.stopOnError !== undefined && typeof p.stopOnError !== "boolean") return invalid("stopOnError must be a boolean.");
+  const plan = [];
+  for (const step of p.steps) {
+    if (!isObj(step) || !isObj(step.params) || ("op" in step) === ("tool" in step)) return invalid("Each step needs op or tool and params.");
+    const op = typeof step.tool === "string" ? groupTools.get(step.tool) : step.op;
+    if (typeof op !== "string" || !op.startsWith("group.") || !groupOps.includes(op.slice(6))) return invalid("Only group tools can run in a batch.");
+    const parallel = (op === "group.info" || op === "group.members") && !Object.values(step.params).some(v => isObj(v) && "$ref" in v);
+    plan.push({ op, params: step.params, parallel });
+  }
+  const steps: RpcOut[] = [];
+  let bytes = 0;
+  for (let i = 0; i < plan.length;) {
+    // Independent reads form a wave. All writes and references wait for the previous wave.
+    let end = i + 1;
+    while (plan[i].parallel && end < plan.length && end - i < concurrency && plan[end].parallel) end++;
+    const wave = await Promise.all(plan.slice(i, end).map(async ({ op, params }): Promise<RpcOut> => {
+      try {
+        const args = Object.fromEntries(Object.entries(params).map(([k, v]) => [k, reference(k, v, steps)]));
+        return await dispatchRpc(op, args, fetchImpl);
+      } catch (e) { return invalid(errText(e)); }
+    }));
+    for (const r of wave) {
+      bytes += new TextEncoder().encode(JSON.stringify(r)).length;
+      steps.push(bytes < 1_900_000 ? r : invalid("Batch output too large. Use compact or fields. Check any writes before retrying."));
+    }
+    if (bytes >= 1_900_000 || wave.some(r => !r.ok && (p.stopOnError !== false || r.code === "challenge" || r.code === "timeout" || r.code === "aborted"))) break;
+    i = end;
+  }
+  const failed = steps.filter(r => !r.ok).length;
+  return { ok: true, data: { steps, summary: { succeeded: steps.length - failed, failed, skipped: plan.length - steps.length } } };
 }
 
 function mapReply(r: Record<string, unknown>, op: string, live = false): McpStatus {

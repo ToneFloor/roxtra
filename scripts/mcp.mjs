@@ -254,26 +254,33 @@ const STR = { type: "string" }, INT = { type: "integer", minimum: 1 }, RANK = { 
 const obj = (properties = {}, required) => ({ type: "object", properties, additionalProperties: false, ...(required ? { required } : {}) });
 const live = (name, op, description, schema, readOnly = false) => ({ tool: { name, description, inputSchema: schema, annotations: readOnly ? RO : RW }, op, schema, readOnly });
 
+const FIELDS = { type: "array", items: STR, minItems: 1, maxItems: 50 };
+const STEP = obj({ op: STR, tool: STR, params: { type: "object" } }, ["params"]);
 const LIVE_DEFS = [
-  live("roxtra_accounts_list", "accounts.list", "List the user's saved ROXTRA browser accounts (local).", obj({ check: BOOL }), true),
+  live("roxtra_batch", "batch", 'Run 1-50 group steps on the active login. Stop on error by default. Concurrency 1-4 for adjacent reads. Zero-based references in ID arguments, e.g. {"steps":[{"op":"group.info","params":{"groupId":7}},{"tool":"roxtra_group_members","params":{"groupId":{"$ref":"steps.0.data.groupId"},"compact":true}}]}',
+    obj({ steps: { type: "array", items: STEP, minItems: 1, maxItems: 50 }, stopOnError: BOOL, concurrency: { ...INT, maximum: 4 } }, ["steps"])),
+  live("roxtra_accounts_list", "accounts.list", 'List saved accounts. Use {"check":false} to skip the live identity check.', obj({ check: BOOL }), true),
   live("roxtra_accounts_unlock", "accounts.unlock", "Unlock the saved-accounts vault with the user's passphrase.", obj({ passphrase: { ...STR, maxLength: 1024 } }, ["passphrase"])),
-  live("roxtra_account_switch", "accounts.switch", "Switch the active Roblox account by id, userId, or name.", obj({ id: STR, userId: INT, name: STR, force: BOOL, reloadTabs: BOOL })),
+  live("roxtra_account_switch", "accounts.switch", 'Switch by id, userId or name. Returns verified userId, name and displayName. Example {"userId":123}.', obj({ id: STR, userId: INT, name: STR, force: BOOL, reloadTabs: BOOL })),
   live("roxtra_account_save_current", "accounts.saveCurrent", "Save the current browser session as a saved account.", obj()),
   live("roxtra_accounts_export", "accounts.export", "Export the saved accounts; include cookies only when asked.", obj({ includeCookies: BOOL }), true),
   live("roxtra_accounts_recovery", "accounts.recovery", "Account vault recovery: status, restore, or discard.", obj({ action: { ...STR, enum: ["status", "restore", "discard"] } }, ["action"])),
-  live("roxtra_group_info", "group.info", "Get a group's info and optionally the active account's permissions.", obj({ groupId: INT, includePermissions: BOOL }, ["groupId"]), true),
-  live("roxtra_group_join", "group.join", "Join a group as the active account.", obj({ groupId: INT }, ["groupId"])),
-  live("roxtra_group_members", "group.members", "List group members or pending join requests.", obj({ groupId: INT, kind: { ...STR, enum: ["members", "joinRequests"] }, roleId: INT, limit: INT, cursor: STR }, ["groupId"]), true),
-  live("roxtra_group_accept_join", "group.acceptJoin", "Accept a pending join request.", obj({ groupId: INT, userId: INT }, ["groupId", "userId"])),
-  live("roxtra_group_create_role", "group.createRole", "Create a group role.", obj({ groupId: INT, name: STR, description: { ...STR, minLength: 0 }, rank: RANK, usingGroupFunds: BOOL, hidden: BOOL }, ["groupId", "name", "rank"])),
-  live("roxtra_group_update_role", "group.updateRole", "Update a group role's name, description, rank, or hidden flag.", obj({ groupId: INT, roleId: INT, name: STR, description: { ...STR, minLength: 0 }, rank: RANK, hidden: BOOL }, ["groupId", "roleId"])),
-  live("roxtra_group_set_role_permissions", "group.setRolePermissions", "Set a group role's permissions object or grant all permissions.", obj({ groupId: INT, roleId: INT, permissions: { type: "object" }, grantAll: BOOL }, ["groupId", "roleId"])),
-  live("roxtra_group_set_member_role", "group.setMemberRole", "Change a member's role in a group.", obj({ groupId: INT, userId: INT, roleId: INT }, ["groupId", "userId", "roleId"])),
+  live("roxtra_group_info", "group.info", 'Read group, membership, roles and permissions together. Example {"groupId":7,"fields":["roles"]}.', obj({ groupId: INT, includePermissions: BOOL, fields: FIELDS }, ["groupId"]), true),
+  live("roxtra_group_join", "group.join", 'Join or request membership as the active account. Example {"groupId":7}.', obj({ groupId: INT }, ["groupId"])),
+  live("roxtra_group_members", "group.members", 'List members or joinRequests. all follows up to 20 pages. fields selects row properties. For non-owner IDs use {"groupId":7,"all":true,"compact":true,"excludeOwner":true}.',
+    obj({ groupId: INT, kind: { ...STR, enum: ["members", "joinRequests"] }, roleId: INT, limit: { ...INT, maximum: 100 }, cursor: STR, all: BOOL, compact: BOOL, excludeOwner: BOOL, fields: FIELDS }, ["groupId"]), true),
+  live("roxtra_group_accept_join", "group.acceptJoin", 'Accept one pending userId or a snapshot of all pending requests. Example {"groupId":7,"all":true}.', obj({ groupId: INT, userId: INT, all: BOOL }, ["groupId"])),
+  live("roxtra_group_create_role", "group.createRole", 'Create a role (may cost Robux). Returns role.id. Owner-only visibility flag. Example {"groupId":7,"name":"Editor","rank":20,"hidden":true}.',
+    obj({ groupId: INT, name: STR, description: { ...STR, minLength: 0 }, rank: { ...INT, maximum: 254 }, usingGroupFunds: BOOL, hidden: BOOL }, ["groupId", "name", "rank"])),
+  live("roxtra_group_update_role", "group.updateRole", 'Change role properties. Example {"groupId":7,"roleId":9,"hidden":false}.', obj({ groupId: INT, roleId: INT, name: STR, description: { ...STR, minLength: 0 }, rank: RANK, hidden: BOOL }, ["groupId", "roleId"])),
+  live("roxtra_group_set_role_permissions", "group.setRolePermissions", 'Set permissions or grantAll. Check readback for changes Roblox declined. Example {"groupId":7,"roleId":9,"permissions":{"changeRank":false}}.', obj({ groupId: INT, roleId: INT, permissions: { type: "object" }, grantAll: BOOL }, ["groupId", "roleId"])),
+  live("roxtra_group_set_member_role", "group.setMemberRole", 'Set the role of one userId or a list. Stops at the first error with progress. Example {"groupId":7,"roleId":9,"userIds":[14,15]}.',
+    obj({ groupId: INT, userId: INT, userIds: { type: "array", items: INT, minItems: 1, maxItems: 2000 }, roleId: INT }, ["groupId", "roleId"])),
   live("roxtra_apikeys_scopes", "apikeys.scopes", "List Open Cloud API key scopes and their allowed operations.", obj(), true),
   live("roxtra_apikeys_list", "apikeys.list", "List Open Cloud API keys.", obj({ creatorType: { ...STR, enum: ["User", "Group"] }, creatorId: INT, limit: INT, cursor: STR }), true),
   live("roxtra_apikey_create", "apikeys.create", "Create an Open Cloud API key; optionally save the result into a local JSON file (savePath).", obj({ name: STR, description: { ...STR, minLength: 0 }, creatorType: { ...STR, enum: ["User", "Group"] }, creatorId: INT, scopes: { type: "array" }, allowedIps: { type: "array", items: STR }, expirationTime: STR, rawBody: { type: "object" }, savePath: { ...STR, maxLength: 4096 } })),
   live("roxtra_apikey_revoke", "apikeys.revoke", "Revoke an Open Cloud API key.", obj({ apiKeyId: STR }, ["apiKeyId"])),
-  live("roxtra_roblox_fetch", "roblox.fetch", "Make an authenticated Roblox API request as the active account.", obj({ url: STR, method: { ...STR, enum: ["GET", "POST", "PATCH", "PUT", "DELETE"] }, body: {}, headers: { type: "object" }, csrf: BOOL }, ["url"])),
+  live("roxtra_roblox_fetch", "roblox.fetch", 'Roblox request as the active login. all follows data/nextPageCursor on plain GETs. Example {"url":"https://groups.roblox.com/v1/groups/7","fields":["name"]}.', obj({ url: STR, method: { ...STR, enum: ["GET", "POST", "PATCH", "PUT", "DELETE"] }, body: {}, headers: { type: "object" }, csrf: BOOL, fields: FIELDS, all: BOOL }, ["url"])),
 ];
 const LIVE = new Map(LIVE_DEFS.map((d) => [d.tool.name, d]));
 
@@ -301,16 +308,35 @@ function badValue(v, s) {
   if (s.type === "boolean") return typeof v === "boolean" ? null : "must be a boolean";
   if (s.type === "array") {
     if (!Array.isArray(v)) return "must be an array";
+    if (v.length < s.minItems || v.length > s.maxItems) return `must have ${s.minItems}-${s.maxItems} entries`;
     if (s.items) for (const x of v) { const e = badValue(x, s.items); if (e) return e; }
     return null;
   }
   if (s.type === "object") return isObj(v) ? null : "must be an object";
   return null;
 }
-function validateArgs(def, args) {
-  for (const k of Object.keys(args)) if (!(k in def.schema.properties)) return "an argument is not allowed";
+function validateArgs(def, args, stepIndex) {
+  for (const k of Object.keys(args)) if (!Object.hasOwn(def.schema.properties, k)) return "an argument is not allowed";
   for (const k of def.schema.required ?? []) if (!(k in args)) return `${k} is required`;
-  for (const k of Object.keys(args)) { const e = badValue(args[k], def.schema.properties[k]); if (e) return `${k} ${e}`; }
+  for (const [k, v] of Object.entries(args)) {
+    if (stepIndex !== undefined && isObj(v) && Object.hasOwn(v, "$ref")) {
+      const ref = typeof v.$ref === "string" && /^steps\.(\d+)\.data(?:\.\w+)*$/.exec(v.$ref);
+      if (!["groupId", "roleId", "userId", "userIds"].includes(k) || !onlyKeys(v, ["$ref"]) || !ref || Number(ref[1]) >= stepIndex)
+        return "references require an ID argument and an earlier step";
+      continue;
+    }
+    const e = badValue(v, def.schema.properties[k]);
+    if (e) return `${k} ${e}`;
+  }
+  if (def.op === "group.setMemberRole" && ("userId" in args) === ("userIds" in args)) return "give either userId or userIds";
+  if (def.op === "group.acceptJoin" && ("userId" in args) === (args.all === true)) return "give either userId or all:true";
+  if (def.op === "batch") for (const [i, step] of args.steps.entries()) {
+    if (!onlyKeys(step, ["op", "tool", "params"]) || ("tool" in step) === ("op" in step) || !isObj(step.params)) return "give op or tool and params";
+    const target = "tool" in step ? LIVE.get(step.tool) : LIVE_DEFS.find(d => d.op === step.op);
+    if (!target?.op.startsWith("group.")) return "only group tools can run in a batch";
+    const error = validateArgs(target, step.params, i);
+    if (error) return `step ${i}: ${error}`;
+  }
   return null;
 }
 
@@ -409,6 +435,7 @@ async function callTool(name, args) {
     return out({ ok: false, error: typeof r.error === "string" ? r.error : "bridge error", ...(r.code ? { code: r.code } : {}), ...(r.details !== undefined ? { details: r.details } : {}) }, true);
   }
   const data = res.data;
+  if (def.op === "batch" && data?.summary?.failed > 0) return out(data, true);
   if (savePath !== undefined) {
     try {
       saveKey(savePath, args, data);

@@ -215,6 +215,24 @@ for (const [code, answer] of [
   assert.equal((await send("switch", { id: bob })).code, code);
   assert.equal(live.value, val("A1b2")); assert.equal(local.d["rx.accounts.restore"], undefined);
 }
+// Fails if a timed-out identity check keeps the candidate, leaves a marker, or blocks the next operation.
+{
+  const realFetch = fetch, realTimeout = AbortSignal.timeout;
+  live = as("A1b2"); auth = byJar;
+  let aborted = false;
+  AbortSignal.timeout = ms => live.value === val("B0b2") && ms === 15_000
+    ? AbortSignal.abort(new DOMException("late", "TimeoutError")) : realTimeout.call(AbortSignal, ms);
+  globalThis.fetch = async (url, init) => {
+    if (init?.signal?.aborted) { aborted = true; init.signal.throwIfAborted(); }
+    return realFetch(url, init);
+  };
+  try {
+    assert.equal((await send("switch", { id: bob })).ok, false);
+    assert.equal(aborted, true);
+    assert.equal(live.value, val("A1b2"));
+    assert.equal(local.d["rx.accounts.restore"], undefined);
+  } finally { globalThis.fetch = realFetch; AbortSignal.timeout = realTimeout; }
+}
 live = as("A1b2"); auth = byJar;
 const [probe, change] = await Promise.all([send("preview", { cookie: val("Fr4k") }), send("switch", { id: bob })]);
 assert.equal(probe.info.userId, 30); assert.equal(change.userId, 20); assert.equal(live.value, val("B0b2"));
@@ -236,6 +254,18 @@ auth = byJar;
   Object.assign(PEOPLE, { N3wb: PEOPLE.B0b2, Rnw2: PEOPLE.B0b2, Rnw3: PEOPLE.B0b2 });
   // 1. the target's login is renewed during the switch check
   live = as("A1b2"); auth = () => { if (live?.value === val("B0b2")) live = as("N3wb"); return byJar(); };
+  // Fails if the marker is dropped before a renewed login is safely encrypted and saved.
+  const storeSet = local.set;
+  local.set = async data => {
+    if ("rx.accounts" in data) throw new Error("disk full");
+    return storeSet(data);
+  };
+  try {
+    assert.equal((await send("switch", { id: bob })).ok, false);
+    assert.equal(live.value, val("A1b2"), "storage failure must restore the original login");
+    assert.equal(local.d["rx.accounts.restore"], undefined);
+    assert.deepEqual(local.d["rx.accounts"], keepStore);
+  } finally { local.set = storeSet; }
   r = await send("switch", { id: bob });
   assert.equal(r.userId, 20, r.error); assert.equal(live.value, val("N3wb")); assert.equal(local.d["rx.accounts.restore"], undefined);
   auth = byJar; assert.equal((await send("switch", { id: me, force: true, from: 20 })).userId, 5, "another switch is not blocked");
