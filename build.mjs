@@ -63,6 +63,8 @@ const manifest = (target) => ({
     { matches: ["https://www.roblox.com/users/*/profile*"], js: ["content/page-profile.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/home*"], js: ["content/page-home.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/my/avatar*"], js: ["content/page-avatar.js"], run_at: "document_idle" },
+    // the one PAGE-world script (src/content/avatarMain.ts): corrects the list Roblox's editor sends to set-wearing-assets while avatar.gridMulti is on (inert until pages/avatar.ts says so)
+    { matches: ["https://www.roblox.com/my/avatar*"], js: ["content/avatar-main.js"], run_at: "document_start", world: "MAIN" },
     { matches: ["https://www.roblox.com/my/account*"], js: ["content/page-account.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/charts*", "https://www.roblox.com/discover*"], js: ["content/page-discover.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/my/messages*", "https://www.roblox.com/private-server/*"], js: ["content/page-misc.js"], run_at: "document_idle" }, // messages view + private server overview, both lazy (pages/misc.ts)
@@ -103,6 +105,7 @@ const idle = {
 };
 const standalone = {
   "content/core": "src/content/core.ts",
+  "content/avatar-main": "src/content/avatarMain.ts", // MAIN world on /my/avatar (avatar.gridMulti)
   "options/options": "src/options/options.ts",
   "options/popup": "src/options/popup.ts",
   "options/playtime": "src/options/playtime.ts",

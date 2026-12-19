@@ -1,18 +1,16 @@
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-deferred/chunk-97.js (Multiple Accessories equip toggle Ur ~4399-4460, accessory refinement panel sn ~5040-5160, layered move ~6198-6248). Only the behaviour; the UI is Roxtra's own and no RoGold backend, licence, telemetry or branding is used.
-// content/avatar-grid.js: UI only. Imported by pages/avatar.ts on /my/avatar when the pointer reaches one of Roblox's item cards, a card is
-// clicked, or the "Advanced" button under the avatar preview is clicked. All requests are in shared/wearApi.ts, all planning in shared/gridwear.ts.
-//  1. "Equip multiple accessories in the editor" (avatar.gridMulti): a real click on an accessory / layered-clothing card in Roblox's own
-//     grid (Recent, Accessories, Clothing, ... any tab) ADDS it instead of swapping the same-type item; a worn one comes off.
-//     Roblox's editor keeps its own copy of what you wear and is not told, so after the first such change ("diverged") every wearable asset
-//     card is handled here too (a shirt still replaces the shirt), Roblox's Redraw button is clicked so its picture matches, and the worn
-//     check marks on the cards are drawn by Roxtra (data-rx-worn). Outfits, bundles, emotes and cards whose type is unknown go to Roblox
-//     untouched (the click is handed back to the card as an untrusted click, which the hook lets through).
+// content/avatar-grid.js: UI only. Imported by pages/avatar.ts on /my/avatar when the page-world list fixer reports a worn list that
+// differs from Roblox's editor state, or for the "Advanced" button under the avatar preview. All requests are in shared/wearApi.ts, all planning in shared/gridwear.ts.
+//  1. "Equip multiple accessories in the editor" (avatar.gridMulti): Roblox's own editor handles every click; content/avatar-main.js (page
+//     world) corrects the list it sends so other accessories stay on (src/shared/gridMerge.ts) and reports the real worn ids. Roblox's
+//     editor keeps its own (now stale) copy, so while the two differ ("diverged") the worn check marks on the asset cards are drawn by
+//     Roxtra (data-rx-worn) and Roblox's Redraw is clicked after a corrected write so its picture matches.
 //  2. "Advanced" panel (avatar.advanced): Wear by ID, the worn list (take off, layered order by drag or buttons) and accessory adjust
 //     (position / rotation / scale within avatar-rules' accessoryRefinement bounds). Every change is one explicit click on a ROXTRA button.
 import { h, injectStyle } from "../shared/dom";
 import { errMsg } from "../shared/avatarwear";
 import { layerSequence, isLayered, type WAsset } from "../shared/avatareditor";
-import { canRefine, isStackType, refineBounds, refineOf, toastText, REFINE_DEFAULT, type Refine } from "../shared/gridwear";
+import { canRefine, refineBounds, refineOf, REFINE_DEFAULT, type Refine } from "../shared/gridwear";
 import * as W from "../shared/wearApi";
 
 const THUMB = ".item-card-thumb[data-thumbnail-target-id]";
@@ -21,9 +19,6 @@ const CSS = `
 li.item-card[data-rx-worn] :is(.item-card-equipped,.icon-check-selection,[class*=checkmark],[class*=check-selection],[class*=selected-icon]){display:none!important}
 li.item-card[data-rx-worn="1"] .item-card-thumb{position:relative}
 li.item-card[data-rx-worn="1"] .item-card-thumb::after{content:"";position:absolute;top:6px;right:6px;width:24px;height:24px;background:${CHECK} center/contain no-repeat;pointer-events:none}
-li.item-card[aria-busy=true] .item-card-thumb{opacity:.6}
-.rx-gt{position:fixed;left:50%;bottom:24px;translate:-50% 0;z-index:10001;max-width:min(520px,calc(100vw - 32px));padding:9px 14px;border-radius:var(--rx-r2,8px);background:var(--rx-surface-0,#222);color:var(--rx-text-strong,#fff);border:1px solid var(--rx-line-strong,#555);box-shadow:var(--rx-shadow-2,0 4px 16px #0006);font:600 13px/1.4 var(--rx-font,sans-serif)}
-.rx-gt[data-err]{border-color:var(--rx-neg,#e5484d)}
 #rx-adv{margin:8px 0;padding:10px 12px;border:1px solid var(--rx-line-strong);border-radius:var(--rx-r2);background:var(--rx-surface-1);color:var(--rx-text);font:13px/1.45 var(--rx-font);text-align:left}
 #rx-adv h4{margin:10px 0 4px;font:700 13px var(--rx-font);color:var(--rx-text-strong)}
 #rx-adv h4:first-child{margin-top:0}
@@ -46,28 +41,7 @@ injectStyle("rx-avgrid-css", CSS);
 let diverged = false, busy = false, worn: Set<number> | null = null, cur: WAsset[] | null = null;
 const cardId = (li: Element) => Number(li.querySelector(THUMB)?.getAttribute("data-thumbnail-target-id")) || 0;
 const isAssetCard = (li: Element) => /^asset$/i.test(li.querySelector(THUMB)?.getAttribute("data-thumbnail-type") ?? "Asset");
-const cardName = (li: Element, id: number) => li.querySelector("[data-item-name]")?.getAttribute("data-item-name") || li.querySelector(".item-card-name")?.textContent?.trim() || W.names.get(id) || `#${id}`;
-const handled = (t: number) => isStackType(t) || (diverged && W.wearableType(t));
-
-let warmAt = 0;
-/** Pointer reached a card: fetch the rules and the types of every card on screen in one batch (at most every 1.5 s). */
-export function warm(): void {
-  if (Date.now() - warmAt < 1500) return;
-  warmAt = Date.now();
-  void W.rules();
-  void W.assetTypes([...document.querySelectorAll("li.item-card")].filter(isAssetCard).map(cardId)).catch(() => undefined);
-}
-/** Synchronous check for the click hook: false only when this card is known to be Roblox's job. */
-export const claims = (li: Element): boolean => { const t = W.types.get(cardId(li)); return t === undefined || (t !== null && handled(t)); };
-
 // ── feedback ─────────────────────────────────────────────────────────────────
-let toastEl: HTMLElement | null = null, toastT = 0;
-function toast(text: string, err = false) {
-  toastEl ??= h("div", { class: "rx-gt", role: "status", "aria-live": "polite", "data-rx": "grid-toast" });
-  toastEl.textContent = text; toastEl.toggleAttribute("data-err", err);
-  if (!toastEl.isConnected) document.body.append(toastEl);
-  clearTimeout(toastT); toastT = window.setTimeout(() => toastEl?.remove(), err ? 6000 : 3500);
-}
 /** After Roxtra changed what you wear, Roblox's check marks are stale: Roxtra marks every asset card itself. */
 function mark(): void {
   if (!diverged || !worn) return;
@@ -95,25 +69,14 @@ function synced(assets: WAsset[]) {
   mark(); redraw(); renderAdv();
 }
 
-// ── 1. card clicks ───────────────────────────────────────────────────────────
-/** A real click on an asset card that the hook stopped. Decide; hand it back to Roblox when it is not ours. */
-export async function handle(li: HTMLElement, target: HTMLElement): Promise<void> {
-  const id = cardId(li);
-  const giveBack = () => { if (target.isConnected) target.click(); }; // untrusted click: the hook lets it through to Roblox's handler
-  if (!id || !isAssetCard(li)) return giveBack();
-  if (busy) { toast("Still saving the last change…"); return; }
-  busy = true; li.setAttribute("aria-busy", "true");
-  try {
-    await Promise.all([W.rules(), W.assetTypes([id]).catch(() => undefined)]);
-    const t = W.types.get(id);
-    if (t == null || !handled(t)) { giveBack(); return; }
-    const item: WAsset = { id, name: cardName(li, id), assetType: { id: t, name: W.typeName(t) } };
-    const { plan, before, result } = await W.toggleWorn(item);
-    if ("error" in plan) { worn = new Set(before.map((a) => a.id)); mark(); toast(`Not added. ${plan.error}. Take one off first.`, true); return; }
-    if (result?.ok) { synced(result.assets); toast(toastText(plan, item, W.rulesNow())); }
-    else toast(result?.error ?? "Roblox refused the change.", true);
-  } catch (e) { toast(`Could not change your avatar: ${errMsg(e)}`, true); }
-  finally { busy = false; li.removeAttribute("aria-busy"); }
+// ── 1. the page-world list fixer reported the real worn list ─────────────────
+/** ids: what the server wears now; div: Roblox's editor believes something else; fix: Roxtra corrected Roblox's last write. */
+export function sync(ids: number[], div: boolean, fix: boolean): void {
+  worn = new Set(ids);
+  if (diverged && !div) for (const li of document.querySelectorAll<HTMLElement>("li.item-card[data-rx-worn]")) delete li.dataset.rxWorn;
+  diverged = div; mark();
+  if (fix) redraw();
+  if (listEl?.isConnected && !busy) W.readWorn().then((a) => { cur = a; renderAdv(); }, () => 0);
 }
 
 // ── 2. Advanced panel ────────────────────────────────────────────────────────

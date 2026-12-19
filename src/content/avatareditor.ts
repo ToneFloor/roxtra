@@ -14,6 +14,7 @@ import { icon } from "../shared/icons";
 import { requireViewerId } from "../shared/session";
 import { getCatalogDetails, getResaleData, rbx, thumb, type CatalogItem } from "../shared/api";
 import { errMsg, runSteps } from "../shared/avatarwear";
+import { gmRefresh } from "../shared/gridMerge";
 import { readGameOutfits, readRotator, updateRotator, watchRotator, writeGameOutfits } from "../shared/avatarstore";
 import { AVATAR_CSS, groupAssets, itemTile } from "../shared/avatarView";
 import { classify } from "../shared/outfitMath";
@@ -218,6 +219,7 @@ function buildConfirm(host: HTMLElement) {
       yes.setAttribute("disabled", ""); no.setAttribute("disabled", "");
       result.replaceChildren(h("div", { class: "rx-hint" }, "Sending…"));
       const r = await runSteps(c.steps, c.nameOf ?? ((id) => `#${id}`));
+      gmRefresh();
       result.replaceChildren(...r.report.map((x) => h("div", { class: x.ok ? "rx-ok" : "rx-err", "data-rx": x.ok ? "step-ok" : "step-fail" }, x.text)));
       no.removeAttribute("disabled"); no.textContent = "Close";
       yes.remove();

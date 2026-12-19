@@ -24,13 +24,17 @@ for (const route of catalogRoutes.keys()) PAGES[route] = "https://www.roblox.com
 const MEASURED = {
   home: ["page-home", 129718], game: ["page-game", 195925], profile: ["page-profile", 129347],
   item: ["page-item", 147544], bundle: ["page-bundle", 133213], catalog: ["page-catalog", 131100], // +368: Quick buy gate (src/content/quickBuyGate.ts, 2026-12-17); +400: security review 2026-12-19 (api.ts host guard: credentials + CSRF only to *.roblox.com)
-  avatar: ["page-avatar", 48600], // +458 (2026-12-19): Equip multiple accessories click hook + "Advanced" button finder (~1.1 KB; logic is the lazy content/avatar-grid.js); core/idle had already used ~1.7 KB of the 5% since 48142; 2026-12-19 ROXTRA avatar editor: +~230 hook (content/avatar-aved.js is lazy), the Advanced button finder moved into lazy content/avatar-grid.js (-~560)
+  avatar: ["page-avatar", 54560], // +5960 (2026-12-19): content/avatar-main.js, the page-world list fixer (PATCH v4/avatar + set-wearing-assets, click-matched) for Equip multiple accessories (6.2 KB, must be at document_start to see Roblox's first avatar read; the grid click hook it replaces is gone from page-avatar.js); +458 (2026-12-19): Equip multiple accessories click hook + "Advanced" button finder (~1.1 KB; logic is the lazy content/avatar-grid.js); core/idle had already used ~1.7 KB of the 5% since 48142; 2026-12-19 ROXTRA avatar editor: +~230 hook (content/avatar-aved.js is lazy), the Advanced button finder moved into lazy content/avatar-grid.js (-~560)
   account: ["page-account", 70695], discover: ["page-discover", 119498],
   friends: ["friends", 137486], inventory: ["inventory", 76687], communities: ["groupextras", 89055], // security review 2026-12-19: api.ts host guard (credentials + CSRF only to *.roblox.com)
   trades: ["trades", 112001], transactions: ["transactions", 80630], // security review 2026-12-19: api.ts host guard (credentials + CSRF only to *.roblox.com)
   buyhelpers: ["buyhelpers", 69329], banned: ["banned", 63538],
   messages: ["page-misc", 43414], privateserver: ["page-misc", 43414], // 2026-12-19: loader only (525 B); the views are lazy modules
 };
+// Extra scripts a route injects besides its page bundle. avatar-main.js is the ONLY page-world (world: "MAIN") script and the only other
+// document_start one: it must wrap fetch/XHR before Roblox's editor reads the avatar (src/content/avatarMain.ts).
+const MAIN_JS = "content/avatar-main.js";
+const EXTRA = { avatar: [MAIN_JS] };
 function budget(label, bytes, measured) {
   const max = Math.round(measured * 1.05);
   assert.ok(bytes > 0 && bytes <= max, `${label} injects ${bytes} bytes (max ${max})`);
@@ -51,8 +55,8 @@ function checkBudget(dir) {
   const expected = [...universal];
   for (const [route, [name, bytes]] of Object.entries(MEASURED)) {
     const file = `content/${name}.js`;
-    if (!expected.includes(file)) expected.push(file); // one bundle may serve several sampled routes (page-misc)
-    assert.deepEqual(pages[route].files, [...universal, file], route);
+    for (const f of [file, ...(EXTRA[route] ?? [])]) if (!expected.includes(f)) expected.push(f); // one bundle may serve several sampled routes (page-misc)
+    assert.deepEqual(pages[route].files, [...universal, file, ...(EXTRA[route] ?? [])], route);
     assert.ok(size(file) > 0, file + " is empty");
     budget(route, pages[route].bytes, bytes);
   }
@@ -64,7 +68,8 @@ function checkBudget(dir) {
   for (const cs of content_scripts) {
     const [file] = cs.js;
     assert.deepEqual(cs.js, [file]);
-    assert.equal(cs.run_at, file === start ? "document_start" : "document_idle", file);
+    assert.equal(cs.run_at, file === start || file === MAIN_JS ? "document_start" : "document_idle", file);
+    assert.equal(cs.world, file === MAIN_JS ? "MAIN" : undefined, file);
     if (file === start) assert.deepEqual(cs.css, [theme]);
     if (file === start || file === idle) {
       assert.deepEqual(cs.matches, ["https://www.roblox.com/*"]);
