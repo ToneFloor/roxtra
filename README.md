@@ -60,10 +60,14 @@ Every feature can be switched on or off in ROXTRA settings.
 
 ## Connect ROXTRA to chat
 
-With **Connect MCP** on in the ROXTRA toolbar popup, an enabled chat can use your connected ROXTRA session:
-list and switch saved accounts (passphrase required), read, join and accept members, create or update roles and permissions,
-create, list and revoke Open Cloud API keys (optionally saved to a local JSON file), and send authenticated Roblox API requests.
-It can also read the role comparison you share from Roles. When disconnected, nothing is shared until you connect.
+With **Connect MCP** on, an enabled chat can act as the signed-in account. It can switch saved accounts after unlock,
+manage groups, change roles, list experiences and send authenticated Roblox requests.
+It can also list, create, update or revoke Open Cloud keys. New keys can be saved to a local JSON file.
+
+Ask for the visible roles of your saved accounts to compare them by user ID without switching logins.
+A batch runs group steps on the active account. If a step fails, check completed steps before retrying.
+
+A chat can also read the role comparison you share from Roles. When disconnected, nothing is shared until you connect.
 
 1. With the Windows companion installed, open the ROXTRA toolbar popup in Vivaldi and choose **Connect MCP**.
    Allow Vivaldi to talk to the local companion. If the popup closes, reopen it to check the connection.

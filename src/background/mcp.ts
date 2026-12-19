@@ -5,6 +5,7 @@ import { MCP_HOST, MCP_PERM, MCP_RPC, MCP_SHARE, shareRequest, type McpStatus } 
 import type { RoleSnapshot } from "../shared/groupadmin";
 import { mcpAccounts, serialAccountOp } from "./accounts";
 import { loginMark } from "./accountSession";
+import { handleCloudRpc } from "./mcpCloud";
 import { handleRobloxRpc } from "./mcpRoblox";
 
 type RpcFail = { ok: false; error: string; code?: string; details?: unknown };
@@ -108,14 +109,20 @@ async function handleRpc(msg: Record<string, unknown>) {
     else {
       // Include queue time. Never start a write after the 120s native bridge deadline, a disconnect or a switch.
       const deadline = AbortSignal.timeout(105_000);
+      // Leave the final 15 seconds for the last request and its result.
+      const stopWrites = AbortSignal.timeout(90_000);
       // An extension-wide header rule cannot isolate concurrent jobs. Fetch with omitted credentials ignores renewals.
       const mark = await loginMark();
       const guarded: typeof fetch = async (url, init) => {
         if (mark === null || await loginMark() !== mark) throw new DOMException("Login unavailable or changed. Check the active account.", "AbortError");
         if (port !== source) throw new DOMException("Bridge disconnected.", "AbortError");
+        if (stopWrites.aborted && init?.method && init.method !== "GET") {
+          throw new DOMException("ROXTRA reached its time limit before the next request. Check progress before continuing.", "NotSentError");
+        }
         deadline.throwIfAborted();
         return fetch(url, { ...init, signal: init?.signal ? AbortSignal.any([deadline, init.signal]) : deadline });
       };
+      // shortcut: viewing the switcher also waits because it may run recovery. Split out a read-only view if waits become frequent.
       out = await serialAccountOp(() => dispatchRpc(msg.op, msg.params, guarded));
     }
   }
@@ -175,6 +182,12 @@ export async function dispatchRpc(opRaw: unknown, paramsRaw: unknown, fetchImpl:
   }
   if (!isObj(paramsRaw)) return BAD_PARAMS;
   if (op === "batch") return batch(paramsRaw, fetchImpl);
+  if (op === "users.groups" && paramsRaw.savedAccounts === true) {
+    if (paramsRaw.userId || paramsRaw.userIds) return BAD_PARAMS;
+    const userIds = await mcpAccounts.savedUserIds();
+    return handleCloudRpc(op, { ...paramsRaw, userIds }, fetchImpl);
+  }
+  if (/^(?:apikeys|universes|users)\./.test(op)) return handleCloudRpc(op, paramsRaw, fetchImpl);
   const r = await handleRobloxRpc(op, paramsRaw, fetchImpl);
   if (isObj(r) && r.ok === true) return { ok: true, data: r.data };
   const out: RpcFail = { ok: false, error: isObj(r) && typeof r.error === "string" ? r.error : "Operation failed." };

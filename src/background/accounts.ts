@@ -524,6 +524,11 @@ async function importAll(m: { text?: unknown }) {
 
 // Background-only exports for ROXTRA's MCP bridge. Never listed in OPS, so chrome.runtime.onMessage cannot reach them.
 export const mcpAccounts = {
+  // Already in the account queue. Reading IDs must never trigger recovery or a switch.
+  savedUserIds: async () => {
+    if ((await loadSettings())["accounts.enabled"] !== true) throw new AcctError("off", "The account switcher is turned off in Roxtra settings.");
+    return (await readStore()).accounts.map(a => a.userId);
+  },
   list: (opts?: { check?: boolean }) => serial(async () => {
     const s = await loadSettings();
     const enabled = s["accounts.enabled"] === true;

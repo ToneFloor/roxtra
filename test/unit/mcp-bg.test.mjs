@@ -10,10 +10,13 @@ const stub = {
   setup(b) {
     b.onResolve({ filter: /^\.\/accounts$/ }, () => ({ path: "accounts", namespace: "stub" }));
     b.onResolve({ filter: /^\.\/mcpRoblox$/ }, () => ({ path: "mcpRoblox", namespace: "stub" }));
+    b.onResolve({ filter: /^\.\/mcpCloud$/ }, () => ({ path: "mcpCloud", namespace: "stub" }));
     b.onLoad({ filter: /.*/, namespace: "stub" }, (args) => ({
       contents: args.path === "accounts"
         ? "export const mcpAccounts = globalThis.__rxAccounts, serialAccountOp = f => f();"
-        : "export const handleRobloxRpc = (...a) => globalThis.__rxRoblox(...a);",
+        : args.path === "mcpCloud"
+          ? "export const handleCloudRpc = (...a) => globalThis.__rxCloud(...a);"
+          : "export const handleRobloxRpc = (...a) => globalThis.__rxRoblox(...a);",
       loader: "js",
     }));
   },
@@ -54,7 +57,7 @@ function makePort() {
 function makeEnv({ permission = false } = {}) {
   const storage = new Map();
   const events = { message: makeEvent(), onAdded: makeEvent(), onRemoved: makeEvent() };
-  const hosts = [], ports = [], accountsCalls = [], robloxCalls = [];
+  const hosts = [], ports = [], accountsCalls = [], robloxCalls = [], cloudCalls = [];
   let perm = permission;
   const accounts = {
     list: async (opts) => { accountsCalls.push(["list", opts]); return { accounts: [] }; },
@@ -92,9 +95,10 @@ function makeEnv({ permission = false } = {}) {
     },
   };
   return {
-    chrome, events, hosts, ports, accounts, accountsCalls, robloxCalls, storage,
+    chrome, events, hosts, ports, accounts, accountsCalls, robloxCalls, cloudCalls, storage,
     setPermission: (v) => { perm = v; },
     roblox: async (op, params) => { robloxCalls.push([op, params]); return { ok: true, data: null }; },
+    cloud: async (op, params) => { cloudCalls.push([op, params]); return { ok: true, data: null }; },
   };
 }
 
@@ -102,6 +106,7 @@ let loaded = 0;
 async function load(env) {
   globalThis.__rxAccounts = env.accounts;
   globalThis.__rxRoblox = env.roblox;
+  globalThis.__rxCloud = env.cloud;
   globalThis.chrome = env.chrome;
   return import("data:text/javascript;base64," + Buffer.from(bundle + "\n//" + (++loaded)).toString("base64"));
 }
@@ -175,6 +180,40 @@ test("rpc roblox.fetch forwards failure fields intact", async () => {
   await tick();
   assert.deepEqual(env.robloxCalls, [["roblox.fetch", params]]);
   assert.deepEqual(port.sent.at(-1), { op: "rpc_result", id: "r2", ok: false, error: "Nope.", code: "forbidden", details: { status: 403 } });
+});
+
+// Fails if dispatchRpc stops routing apikeys.*, universes.*, or users.* ops to handleCloudRpc.
+test("rpc apikeys.*, universes.*, and users.* route to handleCloudRpc instead of handleRobloxRpc", async () => {
+  const env = makeEnv();
+  env.cloud = async (op, params) => {
+    env.cloudCalls.push([op, params]);
+    return { ok: true, data: { routed: op } };
+  };
+  await load(env);
+  const port = await openConnected(env);
+  for (const [id, op, params] of [
+    ["c1", "apikeys.list", { groupId: 7 }],
+    ["c2", "universes.list", { groupId: 7 }],
+    ["c3", "users.get", { userId: 1 }],
+  ]) {
+    emit(port, { type: "rpc", id, op, params });
+    await tick();
+    assert.deepEqual(port.sent.at(-1), { op: "rpc_result", id, ok: true, data: { routed: op } });
+  }
+  assert.equal(env.robloxCalls.length, 0);
+  assert.deepEqual(env.cloudCalls.map(([op]) => op), ["apikeys.list", "universes.list", "users.get"]);
+});
+
+test("saved-account role checks pass only public IDs and never switch logins", async () => {
+  const env = makeEnv();
+  env.accounts.savedUserIds = async () => [11, 22];
+  const { dispatchRpc } = await load(env);
+  const params = { savedAccounts: true, groupId: 5 };
+  const r = await dispatchRpc("users.groups", params);
+  assert.equal(r.ok, true);
+  assert.deepEqual(env.cloudCalls, [["users.groups", { ...params, userIds: [11, 22] }]]);
+  assert.deepEqual(env.accountsCalls, []);
+  assert.equal((await dispatchRpc("users.groups", { ...params, userId: 11 })).ok, false);
 });
 
 test("a throwing handler returns an error and never throws out of the listener", async () => {
@@ -265,6 +304,26 @@ test("live RPC stops on login change and limits UTF-8 output size", async () => 
     assert.match(failure.error, /changed/);
     assert.equal((await request("group.info")).code, "too_large");
   } finally { globalThis.fetch = old; }
+});
+
+test("a queued write cannot start during the final request timeout window", async t => {
+  const env = makeEnv();
+  env.chrome.cookies = { get: async () => null };
+  const timeout = AbortSignal.timeout.bind(AbortSignal);
+  t.mock.method(AbortSignal, "timeout", ms => ms === 90_000 ? AbortSignal.abort() : timeout(ms));
+  const network = t.mock.method(globalThis, "fetch", async () => Response.json({}));
+  env.roblox = async (_, params, request) => {
+    await request("https://groups.roblox.com/", { method: "PATCH" });
+    return { ok: true, data: {} };
+  };
+  await load(env);
+  const port = await openConnected(env);
+  const reply = await new Promise(resolve => {
+    port.postMessage = resolve;
+    emit(port, { type: "rpc", id: "expired", op: "group.updateRole", params: {} });
+  });
+  assert.equal(network.mock.callCount(), 0);
+  assert.match(reply.error, /time limit/);
 });
 
 test("disconnect closes the port and a later status reports disconnected", async () => {

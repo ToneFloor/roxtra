@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // ROXTRA MCP: local MCP server + native messaging host.
-//   node mcp.mjs                                   MCP server on stdio (newline JSON-RPC 2.0). 3 report tools + 19 live bridge tools.
+//   node mcp.mjs                                   MCP server on stdio (newline JSON-RPC 2.0). Report tools and live bridge tools.
 //   node mcp.mjs --native <origin> [--parent-window=N]   Native messaging host "com.roxtra.roles" (the browser starts it):
 //                                                   ops status / connect / share / disconnect / hello / ping / rpc_result,
 //                                                   only for origins in native-host.json.
@@ -250,7 +250,9 @@ const NONE = { type: "object", properties: {}, additionalProperties: false };
 const RO = { readOnlyHint: true, openWorldHint: false };
 const RW = { readOnlyHint: false };
 
-const STR = { type: "string" }, INT = { type: "integer", minimum: 1 }, RANK = { type: "integer", minimum: 0, maximum: 255 }, BOOL = { type: "boolean" };
+const STR = { type: "string" }, STR0 = { type: "string", minLength: 0 }, EXPIRY = { type: "string", minLength: 0, nullable: true };
+const INT = { type: "integer", minimum: 1 }, RANK = { type: "integer", minimum: 0, maximum: 255 }, BOOL = { type: "boolean" };
+const PATH_STR = { ...STR, maxLength: 4096 };
 const obj = (properties = {}, required) => ({ type: "object", properties, additionalProperties: false, ...(required ? { required } : {}) });
 const live = (name, op, description, schema, readOnly = false) => ({ tool: { name, description, inputSchema: schema, annotations: readOnly ? RO : RW }, op, schema, readOnly });
 
@@ -274,15 +276,62 @@ const LIVE_DEFS = [
     obj({ groupId: INT, name: STR, description: { ...STR, minLength: 0 }, rank: { ...INT, maximum: 254 }, usingGroupFunds: BOOL, hidden: BOOL }, ["groupId", "name", "rank"])),
   live("roxtra_group_update_role", "group.updateRole", 'Change role properties. Example {"groupId":7,"roleId":9,"hidden":false}.', obj({ groupId: INT, roleId: INT, name: STR, description: { ...STR, minLength: 0 }, rank: RANK, hidden: BOOL }, ["groupId", "roleId"])),
   live("roxtra_group_set_role_permissions", "group.setRolePermissions", 'Set permissions or grantAll. Check readback for changes Roblox declined. Example {"groupId":7,"roleId":9,"permissions":{"changeRank":false}}.', obj({ groupId: INT, roleId: INT, permissions: { type: "object" }, grantAll: BOOL }, ["groupId", "roleId"])),
-  live("roxtra_group_set_member_role", "group.setMemberRole", 'Set the role of one userId or a list. Stops at the first error with progress. Example {"groupId":7,"roleId":9,"userIds":[14,15]}.',
+  live("roxtra_group_set_member_role", "group.setMemberRole", 'Set the role of one userId or a list. Writes run in order for up to 90 seconds. Check completed and attempted IDs before resuming. Example {"groupId":7,"roleId":9,"userIds":[14,15]}.',
     obj({ groupId: INT, userId: INT, userIds: { type: "array", items: INT, minItems: 1, maxItems: 2000 }, roleId: INT }, ["groupId", "roleId"])),
-  live("roxtra_apikeys_scopes", "apikeys.scopes", "List Open Cloud API key scopes and their allowed operations.", obj(), true),
-  live("roxtra_apikeys_list", "apikeys.list", "List Open Cloud API keys.", obj({ creatorType: { ...STR, enum: ["User", "Group"] }, creatorId: INT, limit: INT, cursor: STR }), true),
-  live("roxtra_apikey_create", "apikeys.create", "Create an Open Cloud API key; optionally save the result into a local JSON file (savePath).", obj({ name: STR, description: { ...STR, minLength: 0 }, creatorType: { ...STR, enum: ["User", "Group"] }, creatorId: INT, scopes: { type: "array" }, allowedIps: { type: "array", items: STR }, expirationTime: STR, rawBody: { type: "object" }, savePath: { ...STR, maxLength: 4096 } })),
-  live("roxtra_apikey_revoke", "apikeys.revoke", "Revoke an Open Cloud API key.", obj({ apiKeyId: STR }, ["apiKeyId"])),
   live("roxtra_roblox_fetch", "roblox.fetch", 'Roblox request as the active login. all follows data/nextPageCursor on plain GETs. Example {"url":"https://groups.roblox.com/v1/groups/7","fields":["name"]}.', obj({ url: STR, method: { ...STR, enum: ["GET", "POST", "PATCH", "PUT", "DELETE"] }, body: {}, headers: { type: "object" }, csrf: BOOL, fields: FIELDS, all: BOOL }, ["url"])),
 ];
-const LIVE = new Map(LIVE_DEFS.map((d) => [d.tool.name, d]));
+
+const CLOUD_DEFS = [
+  live("roxtra_apikeys_scopes", "apikeys.scopes",
+    "List Open Cloud API key scopes and allowed operations (pass groupId for the group-only catalog; compact by default, full: true for raw). Example: {\"groupId\": 12345}.",
+    obj({ groupId: INT, creatorType: { ...STR, enum: ["User", "Group"] }, creatorId: INT, full: BOOL }), true),
+  live("roxtra_apikeys_list", "apikeys.list",
+    "List Open Cloud API keys for the active account or a group (pass groupId). Follows all pages via POST and returns compact summaries by default (full: true for full properties). Example: {\"groupId\": 12345}.",
+    obj({ groupId: INT, creatorType: { ...STR, enum: ["User", "Group"] }, creatorId: INT, limit: INT, cursor: STR, reverse: BOOL, allPages: BOOL, maxPages: INT, name: STR, enabled: BOOL, full: BOOL }), true),
+  live("roxtra_apikey_get", "apikeys.get",
+    "Get one Open Cloud API key's full properties, scopes, and summary by apiKeyId. Example: {\"apiKeyId\": \"1234567890\"}.",
+    obj({ apiKeyId: STR, full: BOOL }, ["apiKeyId"]), true),
+  live("roxtra_apikey_create", "apikeys.create",
+    "Create a key with explicit scopes. dryRun previews the request. savePath stores the reply locally and returns only the key ID on success.",
+    obj({
+      name: STR, description: STR0, groupId: INT, creatorType: { ...STR, enum: ["User", "Group"] }, creatorId: INT,
+      scopes: { type: "array" },
+      allowedIps: { type: "array", items: STR }, allowedCidrs: { type: "array", items: STR },
+      enabled: BOOL, isEnabled: BOOL, expirationTime: STR, rawBody: { type: "object" }, dryRun: BOOL,
+      savePath: PATH_STR,
+    })),
+  live("roxtra_apikey_update", "apikeys.update",
+    "Update one key by ID. Merge scopes or replace them explicitly. Set dryRun to preview, or set expirationTime to an empty string to clear it.",
+    obj({
+      apiKeyId: STR, name: STR, description: STR0, enabled: BOOL, isEnabled: BOOL,
+      allowedIps: { type: "array", items: STR }, allowedCidrs: { type: "array", items: STR }, expirationTime: EXPIRY,
+      scopes: { type: "array" }, scopeMode: { ...STR, enum: ["merge", "replace"] },
+      dryRun: BOOL, full: BOOL,
+    }, ["apiKeyId"])),
+  live("roxtra_apikey_revoke", "apikeys.revoke",
+    "Permanently revoke (delete) an Open Cloud API key by apiKeyId. Example: {\"apiKeyId\": \"1234567890\"}.",
+    obj({ apiKeyId: STR }, ["apiKeyId"])),
+  live("roxtra_universes_list", "universes.list",
+    "List experiences (universes) including private ones with rootPlaceId for a group (groupId), a user (userId), or the active account. Example: {\"groupId\": 12345}.",
+    obj({ groupId: INT, userId: INT, creatorType: { ...STR, enum: ["User", "Group"] }, creatorId: INT, includeArchived: BOOL, privacy: { ...STR, enum: ["all", "public", "private"] }, search: STR, maxPages: INT, full: BOOL }), true),
+  live("roxtra_universe_from_place", "universes.fromPlace",
+    "Look up the universeId for one placeId or a batch of placeIds. Example: {\"placeId\": 1818}.",
+    obj({ placeId: INT, placeIds: { type: "array", items: INT, minItems: 1, maxItems: 100 } }), true),
+  live("roxtra_users_by_names", "users.byNames",
+    "Resolve Roblox usernames to user IDs and display names (auto-chunks >100 names and reports notFound). Example: {\"usernames\": [\"Roblox\", \"Builderman\"]}.",
+    obj({ usernames: { type: "array", items: STR, minItems: 1, maxItems: 1000 }, excludeBannedUsers: BOOL }, ["usernames"]), true),
+  live("roxtra_user_info", "users.get",
+    "Get a Roblox user's compact profile by userId, or the active signed-in user when userId is omitted (optional includeGroups: true). Example: {\"userId\": 1}.",
+    obj({ userId: INT, includeGroups: BOOL, full: BOOL }), true),
+  live("roxtra_user_groups", "users.groups",
+    "Read public roles for a user, userIds, or savedAccounts:true. Filter with groupId and minRank. Uses the current login without switching.",
+    obj({ userId: INT, userIds: { type: "array", items: INT, minItems: 1, maxItems: 100 }, savedAccounts: BOOL, groupId: INT, minRank: RANK, full: BOOL }), true),
+  live("roxtra_groups_search", "users.groupSearch",
+    "Search Roblox groups by keyword, returning compact id, name, memberCount, and publicEntryAllowed. Example: {\"keyword\": \"Redwing Works\"}.",
+    obj({ keyword: STR, limit: INT, cursor: STR, full: BOOL }, ["keyword"]), true),
+];
+
+const LIVE = new Map([...LIVE_DEFS, ...CLOUD_DEFS].map((d) => [d.tool.name, d]));
 
 const TOOLS = [
   { name: "roxtra_status", description: "Whether ROXTRA is connected, a shared two-role report is waiting, and the live browser bridge is up (live).", inputSchema: NONE, annotations: RO },
@@ -290,10 +339,12 @@ const TOOLS = [
   { name: "roxtra_compare_roles", description: "What changes from role 'from' to role 'to' in the shared report: added, removed, unknown, hidden, complete. Defaults to the report's own direction; pass both from and to (the report's 2 role ids) to reverse it.",
     inputSchema: { type: "object", properties: { from: { type: "integer", minimum: 1 }, to: { type: "integer", minimum: 1 } }, additionalProperties: false }, annotations: RO },
   ...LIVE_DEFS.map((d) => d.tool),
+  ...CLOUD_DEFS.map((d) => d.tool),
 ];
 
 function badValue(v, s) {
   if (v === undefined) return null;
+  if (v === null && s.nullable) return null;
   if (s.type === "integer") {
     const min = s.minimum ?? 1, max = s.maximum ?? Number.MAX_SAFE_INTEGER;
     return Number.isSafeInteger(v) && v >= min && v <= max ? null : `must be an integer between ${min} and ${max}`;
@@ -378,19 +429,21 @@ function callBridge(op, params = {}, timeoutMs = RPC_TIMEOUT) {
 
 function saveKey(file, args, data) {
   mkdirSync(dirname(file), { recursive: true });
-  let keys = [];
+  let previous = {}, keys = [];
   if (existsSync(file)) {
-    const prev = JSON.parse(readFileSync(file, "utf8"));
+    let prev;
+    try { prev = JSON.parse(readFileSync(file, "utf8")); } catch { throw new Error("bad keys file"); }
     if (!isObj(prev) || !Array.isArray(prev.keys)) throw new Error("bad keys file");
+    previous = prev;
     keys = prev.keys;
   }
   const now = new Date().toISOString(), rb = isObj(args.rawBody) ? args.rawBody : {};
-  const entry = { savedAt: now, name: args.name ?? rb.name, creatorType: args.creatorType ?? rb.creator?.type, creatorId: args.creatorId ?? rb.creator?.id, ...(isObj(data) ? data : {}) };
+  const entry = { savedAt: now, name: args.name ?? rb.name, creatorType: (args.groupId ?? rb.groupId) ? "Group" : args.creatorType ?? rb.creator?.type, creatorId: args.groupId ?? rb.groupId ?? args.creatorId ?? rb.creator?.id, ...(isObj(data) ? data : {}) };
   for (const k of Object.keys(entry)) if (entry[k] === undefined) delete entry[k];
   keys.push(entry);
   const tmp = `${file}.${process.pid}.tmp`;
   try {
-    writeFileSync(tmp, JSON.stringify({ updatedAt: now, keys }, null, 2), { mode: 0o600 });
+    writeFileSync(tmp, JSON.stringify({ ...previous, updatedAt: now, keys }, null, 2), { mode: 0o600 });
     renameSync(tmp, file);
   } catch (e) { try { rmSync(tmp, { force: true }); } catch { /* not written */ } throw e; }
 }
@@ -427,6 +480,9 @@ async function callTool(name, args) {
   if (bad) return fail(bad);
   if (name === "roxtra_account_switch" && !("id" in args) && !("userId" in args) && !("name" in args)) return fail("give at least one of id, userId, name");
   if (name === "roxtra_apikey_create" && !("name" in args) && !("rawBody" in args)) return fail("give name or rawBody");
+  if (name === "roxtra_universe_from_place" && !("placeId" in args) && !("placeIds" in args)) return fail("give placeId or placeIds");
+  if (def.op === "users.groups" && [args.userId, args.userIds, args.savedAccounts].filter(Boolean).length > 1) return fail("choose one of userId, userIds or savedAccounts");
+
   let params = args, savePath;
   if (name === "roxtra_apikey_create" && "savePath" in args) { const { savePath: sp, ...rest } = args; savePath = sp; params = rest; }
   const res = await callBridge(def.op, params);
@@ -436,14 +492,15 @@ async function callTool(name, args) {
   }
   const data = res.data;
   if (def.op === "batch" && data?.summary?.failed > 0) return out(data, true);
-  if (savePath !== undefined) {
+  if (savePath !== undefined && args.dryRun !== true) {
     try {
       saveKey(savePath, args, data);
-      return out(isObj(data) ? { ...data, savedTo: savePath } : data === undefined ? { savedTo: savePath } : { data, savedTo: savePath });
+      const info = data?.cloudAuthInfo ?? data;
+      return out({ apiKeyId: info?.id ?? info?.apiKeyId, savedTo: savePath, savedCount: 1 });
     } catch (e) {
       // the key already exists on Roblox: return it and name the failed save, so a retry does not create a second key
       const base = isObj(data) ? data : data === undefined ? {} : { data };
-      return out({ ...base, savedTo: null, saveError: e instanceof Error && e.message ? e.message : "could not save API key record" });
+      return out({ ...base, savedTo: null, saveError: e?.message === "bad keys file" ? e.message : "could not save API key record" });
     }
   }
   return out(isObj(data) ? data : data === undefined ? { ok: true } : { data });

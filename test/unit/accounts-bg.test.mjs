@@ -26,7 +26,7 @@ globalThis.fetch = async (url) => { const who = String(url).includes("authentica
 
 const out = await esbuild.build({ entryPoints: ["src/background/accounts.ts"], bundle: true, format: "esm", write: false });
 const startWorker = (n) => import("data:text/javascript;base64," + Buffer.from(out.outputFiles[0].text + "\n//" + n).toString("base64"));
-await startWorker(1);
+const { mcpAccounts } = await startWorker(1);
 await new Promise((r) => setTimeout(r, 5));
 // no Switch Accounts window open: the worker must not be woken by every roblox.com navigation or closed tab. Fails if the listeners stay.
 assert.equal(onCommit, undefined, "no navigation listener while no window is open"); assert.equal(onTabGone, undefined, "no tab-close listener while no window is open");
@@ -37,6 +37,8 @@ const FRAME = { url: "chrome-extension://x/options/switcher.html?t=dark", frameI
 const send = (op, extra) => ask(PAGE, op, extra);
 const CS = { url: RBX.url, frameId: 0, tab: RBX }; // ROXTRA's content script in that tab
 const say = (sender, open) => new Promise((res) => { if (handler({ type: "rx-acct-window", open }, { id: "x", ...sender }, res) !== true) res("ignored"); });
+await local.set({ "roxtra.settings": { "accounts.enabled": false } });
+await assert.rejects(mcpAccounts.savedUserIds(), e => e.code === "off");
 await local.set({ "roxtra.settings": { "accounts.enabled": true } });
 
 // 1. no passphrase: nothing is saved, nothing is written
@@ -50,6 +52,7 @@ assert.equal(r.code, "needpass");
 local.d["rx.accounts"] = { v: 1, accounts: [{ id: "abcdef12", userId: 7, name: "old", displayName: "Old", avatar: "", label: "", color: "#888888", added: 1, cookie: COOKIE }] };
 r = await send("state", { check: false });
 assert.equal(r.accounts.length, 1, "existing plain-text entries are kept and listed");
+assert.deepEqual(await mcpAccounts.savedUserIds(), [7]);
 r = await send("setLock", { pass: "correct horse battery" });
 assert.equal(r.ok, true);
 const a0 = local.d["rx.accounts"].accounts[0];

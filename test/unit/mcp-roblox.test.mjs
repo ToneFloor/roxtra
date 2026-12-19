@@ -103,6 +103,9 @@ const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(d
     async () => json({ permissions: { groupMembershipPermissions: { changeRank: false } } }));
   assert.equal(partial.code, "permissions_mismatch");
   assert.deepEqual(partial.details.unconfirmed, ["changeRank"]);
+  const mixed = await handleRobloxRpc("group.setRolePermissions", { groupId: 99, roleId: 3, permissions: { ChangeRank: true } },
+    async () => json({ permissions: { groupMembershipPermissions: { changeRank: true } } }));
+  assert.equal(mixed.ok, true);
 }
 
 // ── role permissions: PATCH failure reports attempted keys ───────────────────
@@ -190,7 +193,7 @@ const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(d
 {
   const { handleRobloxRpc: run } = await loadRbx();
   let active = 0, peak = 0;
-  const info = await run("group.info", { groupId: 9, fields: ["membership"] }, async (_, init) => {
+  await run("group.info", { groupId: 9 }, async (_, init) => {
     peak = Math.max(peak, ++active);
     assert.ok(init.signal instanceof AbortSignal);
     assert.equal(init.redirect, "error");
@@ -199,6 +202,12 @@ const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(d
     return json({ rank: 5 });
   });
   assert.equal(peak, 4);
+  const hits = [];
+  const info = await run("group.info", { groupId: 9, fields: ["membership"] }, async url => {
+    hits.push(url);
+    return url.endsWith("/membership") ? json({ rank: 5 }) : json({}, 403);
+  });
+  assert.deepEqual(hits, ["https://groups.roblox.com/v1/groups/9/membership"]);
   assert.deepEqual(info.data, { membership: { rank: 5 } });
   let calls = 0;
   const member = () => run("group.members", { groupId: 9 }, async () => json({}, ++calls === 1 ? 429 : 503, { "retry-after": "0" }));
@@ -283,60 +292,12 @@ const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(d
     assert.deepEqual(r.details.attempted, [2]);
     assert.equal(r.details.remaining, 1);
   }
-}
-
-// ── Open Cloud API keys ──────────────────────────────────────────────────────
-{
-  const { handleRobloxRpc } = await loadRbx();
-  const reqs = [];
-  const f = async (url, init = {}) => {
-    const u = String(url); const method = init.method || "GET";
-    reqs.push({ url: u, method, body: init.body ? JSON.parse(init.body) : undefined });
-    if (u.endsWith("/v1/scopes")) return json([{ name: "scope-a" }]);
-    if (u.includes("/v1/apiKeys?")) return json({ apiKeys: [{ id: "k1" }], nextPageCursor: null });
-    if (u.endsWith("/v1/apiKey") && method === "POST") {
-      const posts = reqs.filter((x) => x.url.endsWith("/apiKey") && x.method === "POST").length;
-      if (posts === 1) return json({ id: "k1", apikeySecret: "secret-user" });
-      return json({ message: "missing" }, 404);
-    }
-    if (u.endsWith("/v1/apiKeys") && method === "POST") return json({ id: "k2", apikeySecret: "secret-group" });
-    if (u.includes("/v1/apiKey/") && method === "DELETE") return json({ ok: true });
-    return json({}, 404);
-  };
-  const u = await handleRobloxRpc("apikeys.create", { name: "user key", description: "d", scopes: ["s1"], expirationTime: "2027-01-01T00:00:00Z" }, f);
-  assert.equal(u.ok, true, JSON.stringify(u));
-  assert.equal(u.data.apikeySecret, "secret-user");
-  const userPost = reqs.find((x) => x.url.endsWith("/v1/apiKey") && x.method === "POST");
-  assert.deepEqual(userPost.body, { cloudAuthUserConfiguredProperties: { name: "user key", description: "d", isEnabled: true, allowedCidrs: ["0.0.0.0/0"], scopes: ["s1"], expirationTime: "2027-01-01T00:00:00Z" } });
-
-  const g = await handleRobloxRpc("apikeys.create", { name: "group key", creatorType: "Group", creatorId: 42, scopes: ["s2"] }, f);
-  assert.equal(g.ok, true, JSON.stringify(g));
-  assert.equal(g.data.apikeySecret, "secret-group");
-  const groupPost = reqs.find((x) => x.url.endsWith("/v1/apiKeys") && x.method === "POST");
-  assert.equal(groupPost.body.groupId, 42);
-  assert.equal(groupPost.body.cloudAuthUserConfiguredProperties.name, "group key");
-
-  const l1 = await handleRobloxRpc("apikeys.list", { creatorType: "Group", creatorId: 42, limit: 25, cursor: "abc" }, f);
-  assert.equal(l1.ok, true);
-  const u1 = new URL(reqs[reqs.length - 1].url);
-  assert.equal(u1.pathname, "/cloud-authentication/v1/apiKeys");
-  assert.equal(u1.searchParams.get("limit"), "25");
-  assert.equal(u1.searchParams.get("cursor"), "abc");
-  assert.equal(u1.searchParams.get("groupId"), "42");
-  assert.equal(u1.searchParams.get("creatorType"), "Group");
-  const l2 = await handleRobloxRpc("apikeys.list", { creatorType: "User" }, f);
-  assert.equal(l2.ok, true);
-  const u2 = new URL(reqs[reqs.length - 1].url);
-  assert.equal(u2.searchParams.get("creatorType"), "User");
-  assert.equal(u2.searchParams.get("groupId"), null);
-
-  const rv = await handleRobloxRpc("apikeys.revoke", { apiKeyId: "key/1" }, f);
-  assert.equal(rv.ok, true);
-  assert.equal(reqs[reqs.length - 1].method, "DELETE");
-  assert.ok(reqs[reqs.length - 1].url.endsWith("/v1/apiKey/key%2F1"));
-  const sc = await handleRobloxRpc("apikeys.scopes", {}, f);
-  assert.equal(sc.ok, true);
-  assert.deepEqual(sc.data, [{ name: "scope-a" }]);
+  const limited = await run("group.setMemberRole", { groupId: 9, roleId: 10, userIds: [1, 2, 3] }, async url => {
+    if (url.endsWith("/1")) return json({});
+    throw new DOMException("Job deadline", "NotSentError");
+  });
+  assert.equal(limited.code, "aborted");
+  assert.deepEqual(limited.details, { completed: [1], attempted: [], remaining: 2 });
 }
 
 // ── roblox.fetch pass-through + URL rejection ────────────────────────────────

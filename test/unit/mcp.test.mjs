@@ -146,14 +146,24 @@ try {
     "roxtra_accounts_list", "roxtra_accounts_unlock", "roxtra_account_switch", "roxtra_account_save_current",
     "roxtra_accounts_export", "roxtra_accounts_recovery", "roxtra_group_info", "roxtra_group_join",
     "roxtra_group_members", "roxtra_group_accept_join", "roxtra_group_create_role", "roxtra_group_update_role",
-    "roxtra_group_set_role_permissions", "roxtra_group_set_member_role", "roxtra_apikeys_scopes",
-    "roxtra_apikeys_list", "roxtra_apikey_create", "roxtra_apikey_revoke", "roxtra_roblox_fetch",
+    "roxtra_group_set_role_permissions", "roxtra_group_set_member_role", "roxtra_roblox_fetch",
   ];
-  assert.deepEqual(m.replies[2].result.tools.map((x) => x.name), [...reportTools, ...liveTools]);
+  const cloudTools = [
+    "roxtra_apikeys_scopes", "roxtra_apikeys_list", "roxtra_apikey_get", "roxtra_apikey_create",
+    "roxtra_apikey_update", "roxtra_apikey_revoke",
+    "roxtra_universes_list", "roxtra_universe_from_place",
+    "roxtra_users_by_names", "roxtra_user_info", "roxtra_user_groups", "roxtra_groups_search",
+  ];
+  assert.deepEqual(m.replies[2].result.tools.map((x) => x.name), [...reportTools, ...liveTools, ...cloudTools]);
   const byName = Object.fromEntries(m.replies[2].result.tools.map((x) => [x.name, x]));
   for (const n of reportTools) assert.equal(byName[n].annotations.readOnlyHint, true, n);
-  const roLive = new Set(["roxtra_accounts_list", "roxtra_accounts_export", "roxtra_group_info", "roxtra_group_members", "roxtra_apikeys_scopes", "roxtra_apikeys_list"]);
-  for (const n of liveTools) assert.equal(byName[n].annotations.readOnlyHint, roLive.has(n), n);
+  const roLive = new Set([
+    "roxtra_accounts_list", "roxtra_accounts_export", "roxtra_group_info", "roxtra_group_members",
+    "roxtra_apikeys_scopes", "roxtra_apikeys_list", "roxtra_apikey_get",
+    "roxtra_universes_list", "roxtra_universe_from_place",
+    "roxtra_users_by_names", "roxtra_user_info", "roxtra_user_groups", "roxtra_groups_search",
+  ]);
+  for (const n of [...liveTools, ...cloudTools]) assert.equal(byName[n].annotations.readOnlyHint, roLive.has(n), n);
   assert.deepEqual(m.replies.filter((x) => x.error).map((x) => x.error.code), [-32700, -32601, -32602, -32600, -32600]);
   assert.ok(!m.raw.includes(MARK), "MCP errors never echo input");
 
@@ -262,30 +272,30 @@ try {
   assert.deepEqual(rt.rpc.params, { groupId: 111, roleId: 5, permissions: perms });
   assert.deepEqual(JSON.parse(rt.result.content[0].text), { roleId: 5, permissions: perms });
 
-  // roxtra_apikey_create with savePath: not forwarded, file created/merged atomically
+  // roxtra_apikey_create with savePath: not forwarded, file created/merged atomically, MCP reply omits the secret
   const keysFile = join(dir, "nested", "keys.json");
-  rt = await roundTrip(H, "roxtra_apikey_create", { name: "Key A", creatorType: "User", creatorId: 222, savePath: keysFile }, { apiKeyId: "k1", key: "secret1" });
+  rt = await roundTrip(H, "roxtra_apikey_create", { name: "Key A", creatorType: "User", creatorId: 222, savePath: keysFile }, { apiKeyId: "k1", key: "secret1-long-value" });
   assert.equal(rt.rpc.op, "apikeys.create");
   assert.ok(!("savePath" in rt.rpc.params), "savePath is not forwarded");
   assert.deepEqual(rt.rpc.params, { name: "Key A", creatorType: "User", creatorId: 222 });
   const saved = JSON.parse(rt.result.content[0].text);
-  assert.deepEqual([saved.apiKeyId, saved.key, saved.savedTo], ["k1", "secret1", keysFile]);
+  assert.deepEqual([saved.apiKeyId, saved.key, saved.savedTo, saved.savedCount], ["k1", undefined, keysFile, 1]);
+  assert.ok(!JSON.stringify(rt.result).includes("secret1-long-value"));
   let fileObj = JSON.parse(readFileSync(keysFile, "utf8"));
   assert.equal(typeof fileObj.updatedAt, "string"); assert.equal(fileObj.keys.length, 1);
-  assert.deepEqual(Object.keys(fileObj.keys[0]).sort(), ["apiKeyId", "creatorId", "creatorType", "key", "name", "savedAt"]);
-  assert.deepEqual([fileObj.keys[0].name, fileObj.keys[0].creatorType, fileObj.keys[0].creatorId, fileObj.keys[0].key], ["Key A", "User", 222, "secret1"]);
-  rt = await roundTrip(H, "roxtra_apikey_create", { name: "Key B", savePath: keysFile }, { apiKeyId: "k2", key: "secret2" });
+  assert.deepEqual([fileObj.keys[0].name, fileObj.keys[0].creatorType, fileObj.keys[0].creatorId, fileObj.keys[0].key], ["Key A", "User", 222, "secret1-long-value"]);
+  rt = await roundTrip(H, "roxtra_apikey_create", { name: "Key B", savePath: keysFile }, { apiKeyId: "k2", key: "secret2-long-value" });
   fileObj = JSON.parse(readFileSync(keysFile, "utf8"));
   assert.deepEqual(fileObj.keys.map((k) => k.name), ["Key A", "Key B"]);
-  assert.equal(fileObj.keys[0].key, "secret1");
+  assert.equal(fileObj.keys[0].key, "secret1-long-value");
 
   // a save that fails after creation still returns the created key, so a retry does not make a second one
   const badKeys = join(dir, "bad-keys.json");
   writeFileSync(badKeys, "{}");
-  rt = await roundTrip(H, "roxtra_apikey_create", { name: "Key C", savePath: badKeys }, { apiKeyId: "k3", key: "secret3" });
+  rt = await roundTrip(H, "roxtra_apikey_create", { name: "Key C", savePath: badKeys }, { apiKeyId: "k3", key: "secret3-long-value" });
   assert.equal(rt.result.isError, undefined, "creation is still a success");
   const unsaved = JSON.parse(rt.result.content[0].text);
-  assert.deepEqual([unsaved.apiKeyId, unsaved.key, unsaved.savedTo], ["k3", "secret3", null]);
+  assert.deepEqual([unsaved.apiKeyId, unsaved.key, unsaved.savedTo], ["k3", "secret3-long-value", null]);
   assert.match(unsaved.saveError, /bad keys file/);
   assert.equal(readFileSync(badKeys, "utf8"), "{}", "the bad file is left as it was");
 

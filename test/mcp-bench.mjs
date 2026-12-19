@@ -4,6 +4,7 @@ import { spawn, execFileSync } from "node:child_process";
 import { once } from "node:events";
 import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { tmpdir } from "node:os";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 import { build } from "esbuild";
@@ -24,7 +25,7 @@ async function run(before) {
       } : undefined);
     } }],
   });
-  const dir = mkdtempSync(join(process.cwd(), ".mcp-bench-"));
+  const dir = mkdtempSync(join(tmpdir(), "roxtra-mcp-bench-"));
   const start = (...args) => spawn(process.execPath, [join(dir, "mcp.mjs"), ...args], { stdio: ["pipe", "pipe", "inherit"] });
   const children = [];
   try {
@@ -141,7 +142,7 @@ async function run(before) {
       child.stdin.end();
       await closed;
     }));
-    if (dirname(dir) === process.cwd()) rmSync(dir, { recursive: true, maxRetries: 3 });
+    if (dirname(dir) === tmpdir()) rmSync(dir, { recursive: true, maxRetries: 3 });
   }
 }
 await run(true);
