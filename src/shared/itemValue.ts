@@ -55,9 +55,16 @@ export function ranges(rows: Day[]): { days: number; label: string }[] {
   return spanDays(rows) > 185 ? [...out, { days: 0, label: "All" }] : out;
 }
 
-/** Y range for a chart: every price, RAP and the extra lines (value), padded 6%, never negative, never zero-height. */
+/** Y range for a chart: prices and RAP inside robust fences (quartiles +- 3 IQR, so one "R$ 1" sale or a fat-finger spike does not
+ *  flatten the chart; the tooltip still has the exact numbers), plus the extra lines (value), padded 6%, never negative or zero-height. */
 export function yRange(rows: Day[], extra: (number | null | undefined)[] = []): { lo: number; hi: number } {
-  const vals = [...rows.flatMap((r) => [r.price ?? NaN, r.rap || NaN]), ...extra.map((v) => (v && v > 0 ? v : NaN))].filter(Number.isFinite);
+  let vals = rows.flatMap((r) => [r.price ?? NaN, r.rap || NaN]).filter(Number.isFinite).sort((a, b) => a - b);
+  if (vals.length >= 8) {
+    const q = (f: number) => vals[Math.round(f * (vals.length - 1))];
+    const q1 = q(0.25), q3 = q(0.75), iqr = Math.max(q3 - q1, (q1 + q3) * 0.05);
+    vals = vals.filter((v) => v >= q1 - 3 * iqr && v <= q3 + 3 * iqr);
+  }
+  vals.push(...extra.filter((v): v is number => !!v && v > 0 && Number.isFinite(v)));
   if (!vals.length) return { lo: 0, hi: 1 };
   let lo = Math.min(...vals), hi = Math.max(...vals);
   if (hi === lo) { lo = lo * 0.9; hi = hi * 1.1 || 1; }

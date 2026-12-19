@@ -41,7 +41,11 @@ export const ORIG_SRC = "data-rx-rv-src";     // on an img: its original src
 export const ORIG_SRCSET = "data-rx-rv-srcset";
 export const SET_SRC = "data-rx-rv-set";    // on an img: the src we put there (Roblox may replace it on a recycled card)
 
+/** On an entry while its lookup runs: Roblox's "Account Deleted" text, dimmed look and placeholder picture are held back (neutral). */
+export const WAIT = "data-rx-rv-wait";
 export const REVEAL_CSS = `
+[${WAIT}] .avatar-name,[${WAIT}] .avatar-card-label,[${WAIT}] img{visibility:hidden}
+[${WAIT}] .avatar-card-container.disabled{opacity:1;filter:none}
 .rx-rv-meta{margin-top:2px;max-width:100%;text-align:inherit;line-height:1.25;font-size:12px;color:var(--rx-text)}
 .rx-rv-chip{font-size:12px;padding:0 8px;border-radius:999px;background:var(--rx-neg-soft);color:var(--rx-neg);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--rx-neg) 35%,transparent)}
 .rx-rv-user{opacity:.8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:92px;margin:1px auto 0}

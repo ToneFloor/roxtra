@@ -23,10 +23,10 @@ for (const route of catalogRoutes.keys()) PAGES[route] = "https://www.roblox.com
 // Chrome, 2026-12-17. Raw bytes including the three universal files. Allow 5% growth. (avatar: 151997 before the Avatar Studio became a lazy module)
 const MEASURED = {
   home: ["page-home", 129718], game: ["page-game", 195925], profile: ["page-profile", 129347],
-  item: ["page-item", 147544], bundle: ["page-bundle", 133213], catalog: ["page-catalog", 131100], // +368: Quick buy gate (src/content/quickBuyGate.ts, 2026-12-17); +400: security review 2026-12-19 (api.ts host guard: credentials + CSRF only to *.roblox.com)
+  item: ["page-item", 147544], bundle: ["page-bundle", 133213], catalog: ["page-catalog", 131220], // +120 (2026-12-19): item RAP tip reads marketplace-sales resale-data (economy's froze 2025-01-31) and the sell calculator only on Limiteds; +368: Quick buy gate (src/content/quickBuyGate.ts, 2026-12-17); +400: security review 2026-12-19 (api.ts host guard: credentials + CSRF only to *.roblox.com)
   avatar: ["page-avatar", 48600], // +458 (2026-12-19): Equip multiple accessories click hook + "Advanced" button finder (~1.1 KB; logic is the lazy content/avatar-grid.js); core/idle had already used ~1.7 KB of the 5% since 48142; 2026-12-19 ROXTRA avatar editor: +~230 hook (content/avatar-aved.js is lazy), the Advanced button finder moved into lazy content/avatar-grid.js (-~560)
   account: ["page-account", 70695], discover: ["page-discover", 119498],
-  friends: ["friends", 137486], inventory: ["inventory", 76687], communities: ["groupextras", 89055], // security review 2026-12-19: api.ts host guard (credentials + CSRF only to *.roblox.com)
+  friends: ["friends", 137920], inventory: ["inventory", 76687], communities: ["groupextras", 89055], // security review 2026-12-19: api.ts host guard (credentials + CSRF only to *.roblox.com); friends +434 (2026-12-19): neutral pending card while a banned-friend lookup runs, "On this page" label on the filter chips
   trades: ["trades", 112001], transactions: ["transactions", 80630], // security review 2026-12-19: api.ts host guard (credentials + CSRF only to *.roblox.com)
   buyhelpers: ["buyhelpers", 69329], banned: ["banned", 63538],
   messages: ["page-misc", 43414], privateserver: ["page-misc", 43414], // 2026-12-19: loader only (525 B); the views are lazy modules

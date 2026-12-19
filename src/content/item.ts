@@ -1,7 +1,7 @@
 import { itemBlock, syncPrices } from "../shared/itemblock";
 import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
-import { getCatalogDetails, getResaleData } from "../shared/api";
+import { getCatalogDetails, getResaleHistory } from "../shared/api";
 import { fmtPct, premiumPct, trendPct, windowStats } from "../shared/market";
 
 const CSS = `
@@ -43,7 +43,7 @@ function loadValueUi(section: HTMLElement, slot: HTMLElement, ctx: import("./ite
 }
 
 async function mount(s: Settings) {
-  const resale = await getResaleData(id).catch(() => null);
+  const resale = await getResaleHistory(id).catch(() => null);
   if (!resale?.priceDataPoints?.length) return; // not a Limited: no details call (it is a POST with its own CSRF handshake)
   const prices = resale.priceDataPoints.filter(p => Number.isFinite(Date.parse(p.date))).sort((a, b) => a.date.localeCompare(b.date));
   if (!prices.length) return;

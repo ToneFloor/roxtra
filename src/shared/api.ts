@@ -257,6 +257,17 @@ export const getGamePrivateServers = (placeId: number, cursor = "") =>
 
 export const getResaleData =(assetId: number) =>
   rbx<import("./market").ResaleData>(`https://economy.roblox.com/v1/assets/${assetId}/resale-data`, { ttl: 600_000 });
+/** Current resale history (prices, volumes, RAP). economy's resale-data stopped updating on 2025-01-31 (checked 2026-12-19), so
+ *  collectibles read marketplace-sales' resale-data (what Roblox's own chart uses) by collectibleItemId; economy stays the fallback. */
+export async function getResaleHistory(assetId: number): Promise<import("./market").ResaleData> {
+  const cid = await rbx<{ collectibleItemId?: unknown }>(`https://catalog.roblox.com/v1/catalog/items/${assetId}/details?itemType=Asset`, { ttl: 300_000, retry429: false })
+    .then((d) => d?.collectibleItemId).catch(() => null);
+  if (typeof cid === "string" && /^[0-9a-f-]{36}$/i.test(cid)) {
+    const m = await rbx<Partial<import("./market").ResaleData>>(`https://apis.roblox.com/marketplace-sales/v1/item/${cid}/resale-data`, { ttl: 600_000, retry429: false }).catch(() => null);
+    if (m?.priceDataPoints?.length) return { assetStock: null, sales: null, numberRemaining: null, originalPrice: null, recentAveragePrice: m.recentAveragePrice ?? null, priceDataPoints: m.priceDataPoints, volumeDataPoints: m.volumeDataPoints ?? [] };
+  }
+  return getResaleData(assetId);
+}
 
 // ── Friends (needs the user's logged-in session) ─────────────────────────────
 /** Inbound friend requests, newest first, one page (<=100). Read-only. */

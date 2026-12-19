@@ -436,7 +436,7 @@ const cardShell = (attrs: Record<string, string>, faces: (HTMLElement | null)[],
       h("div", { class: "rbx-public-game-server-details game-server-details" }, details)));
 const cardList = (id: string, cards: HTMLElement[]) => h("ul", { id, class: "card-list rbx-public-game-server-item-container" }, cards);
 
-/** Health, ping and fps badges of one server (none when Roblox sent neither and health is unknown). */
+/** Health, ping and fps badges of one server ("— ms" / "— fps" when Roblox did not send them). */
 function chipsOf(s: S.Srv): HTMLElement[] {
   const hl = S.health(s);
   const badges: HTMLElement[] = [];
@@ -444,8 +444,10 @@ function chipsOf(s: S.Srv): HTMLElement[] {
     if (hl.laggy) badges.push(h("span", { class: "rx-chip warn", title: `Laggy: server fps under ${S.FPS_LAGGY}, ping over ${S.PING_LAGGY} ms, or both weak (fps under ${S.FPS_OK} and ping over ${S.PING_OK} ms).` }, "Laggy"));
     else if (hl.level !== "unknown") badges.push(h("span", { class: `rx-chip ${hl.level}`, title: "Health: the worse of fps (60 is perfect) and ping. Hint only." }, hl.level === "good" ? "Good" : hl.level === "ok" ? "OK" : "Poor"));
   }
-  if (s.ping != null) badges.push(h("span", { class: "rx-chip info rx-ping", title: "Server ping" }, `${Math.round(s.ping)} ms`));
-  if (s.fps != null) badges.push(h("span", { class: "rx-chip info rx-fps", title: "Server fps (60 is perfect)" }, `${Math.round(s.fps)} fps`));
+  // Roblox leaves ping / fps out for a server that has not reported yet (often a new one): a "—" badge, not a card with nothing
+  const na = (what: string) => h("span", { class: "rx-chip info rx-na", title: `Roblox has not reported this server's ${what} yet; Refresh asks again` }, `— ${what}`);
+  badges.push(s.ping != null ? h("span", { class: "rx-chip info rx-ping", title: "Server ping" }, `${Math.round(s.ping)} ms`) : na("ms"));
+  badges.push(s.fps != null ? h("span", { class: "rx-chip info rx-fps", title: "Server fps (60 is perfect)" }, `${Math.round(s.fps)} fps`) : na("fps"));
   return badges;
 }
 
