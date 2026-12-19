@@ -77,6 +77,21 @@ test("changed clears the old list until an explicit state refresh", async () => 
   assert.match(ui.current().text, /Lake/);
 });
 
+for (const code of ["expired", "moderated"]) test(`${code}: offers a real sign-in (Add an account) without retrying the switch`, async () => {
+  const ui = await switchAccount({ ok: false, code, error: "Roblox no longer accepts that saved login." }, state, {});
+  assertCleared(ui);
+  assert.deepEqual(ui.actions(), ["Sign in to that account", "Back to accounts"]);
+  await ui.press("Sign in to that account");
+  assert.deepEqual(ui.ops, ["state", "switch", "addAnother"]);
+});
+
+test("Back to accounts after a dead login reloads the list", async () => {
+  const ui = await switchAccount({ ok: false, code: "expired", error: "Roblox no longer accepts that saved login." }, state);
+  await ui.press("Back to accounts");
+  assert.deepEqual(ui.ops, ["state", "switch", "state"]);
+  assert.match(ui.current().text, /River/);
+});
+
 test("failed Add clears the list and refresh never repeats Add", async () => {
   const ui = await open(state, { ok: false, error: "Tab not available." }, new Error("Unavailable"));
   assert.match(ui.current().text, /River/);

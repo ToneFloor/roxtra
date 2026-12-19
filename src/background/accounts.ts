@@ -162,12 +162,25 @@ async function resolveRecovery(m: { ticket?: unknown; action?: unknown }) {
 }
 
 // ── Roblox calls (the only network use) ──────────────────────────────────────
-/** Who the live cookie belongs to; null = nobody. `sure`: an answer that does not settle it throws "unsaved" instead of null. */
-async function whoAmI(sure = false): Promise<Info | null> {
-  const unknown = () => { if (sure) throw new AcctError("unsaved", "Roxtra could not tell which account is signed in, so nothing was changed."); return null; };
+/** An uncertain identity must block replacing the current login, not count as signed out. */
+async function whoAmI(mode: "current" | "protect" | "switch" = "current"): Promise<Info | null> {
+  const unknown = () => {
+    if (mode === "protect") throw new AcctError("unsaved", "Roxtra could not tell which account is signed in, so nothing was changed.");
+    if (mode === "switch") throw new AcctError("unverified", "Roblox couldn't verify this account. Try again later.");
+    return null;
+  };
   const res = await fetch(WHO, { credentials: "include", cache: "no-store", headers: { accept: "application/json" } });
   if (res.status === 401) return null;
-  if (res.status === 403) return unknown(); // not proof of being signed out: a moderated account can get this too
+  if (res.status === 403) {
+    if (mode === "switch") {
+      const body = await res.json().catch(() => null);
+      if (Array.isArray(body?.errors) && body.errors.some((e: unknown) =>
+        e && typeof e === "object" && "message" in e && e.message === "User is moderated")) {
+        throw new AcctError("moderated", "Roblox restricted this account. Sign in on Roblox to see the moderation notice.");
+      }
+    }
+    return unknown();
+  }
   if (res.status === 429) throw new AcctError("rate", "Roblox says too many requests. Wait a minute and try again.");
   if (!res.ok) throw new AcctError("net", `Roblox answered ${res.status}. Try again in a moment.`);
   const j = (await res.json()) as { id?: unknown; name?: unknown; displayName?: unknown };
@@ -198,7 +211,7 @@ async function tryCookie(value: string, prev: Live | null, key: string, expect?:
     attempted = true;
     await setLive(value, prev);
     await checkLive(value);
-    const who = await whoAmI();
+    const who = await whoAmI(expect === undefined ? "current" : "switch");
     await checkLive(value);
     keep = !!expect && who?.userId === expect;
     return who;
@@ -286,7 +299,7 @@ async function preview(m: { cookie?: unknown }) {
   const c = checkCookie(m.cookie);
   if (!c.ok) throw new AcctError("format", c.why);
   const who = await tryCookie(c.value, await getLive(), key);
-  if (!who) throw new AcctError("invalid", "Roblox did not accept that cookie. It may be expired, signed out, or not a real session.");
+  if (!who) throw new AcctError("invalid", "Roblox couldn't verify this login. Sign in on Roblox to check the account.");
   const info = await withAvatar(who);
   const ticket = crypto.randomUUID();
   const enc = await encryptText(key, c.value, "preview:" + ticket);
@@ -319,7 +332,7 @@ const cancelPending = async (m: { ticket?: unknown }) => { await takePreview(m.t
 async function nothingToLose(store: Store, key: string, live: Live | null, confirmed?: unknown): Promise<void> {
   if (!live) return;
   // Only an explicit confirmation of an unknown account permits leaving a still unidentified login.
-  const who = await whoAmI(confirmed !== null);
+  const who = await whoAmI(confirmed !== null ? "protect" : "current");
   if (who && who.userId !== confirmed) {
     const saved = store.accounts.find((x) => x.userId === who.userId);
     if (saved && (await secretOf(saved, key)).reveal() === live.value) return;
@@ -340,7 +353,7 @@ async function switchTo(m: { id?: unknown; force?: unknown; from?: unknown }) {
   const live = await getLive();
   await nothingToLose(store, key, live, m.force === true ? m.from : undefined);
   const who = await tryCookie(secret.reveal(), live, key, a.userId);
-  if (!who) throw new AcctError("expired", "That saved session is no longer valid (it expired, or you signed out of Roblox with it). Your current session was not changed. Sign in to that account normally, then save it again.");
+  if (!who) throw new AcctError("expired", "Roblox no longer accepts that saved login (it expired, was signed out, or the account was banned). Your current session was not changed. Sign in to that account again.");
   if (who.userId !== a.userId) throw new AcctError("mismatch", "That saved session belongs to a different Roblox account, so nothing was changed.");
   if (a.unverified) await writeStore({ ...store, accounts: store.accounts.map((x) => (x.id === a.id ? { ...x, unverified: undefined } : x)) });
   await forgetUserId().catch(() => undefined); // playtime/notifications cached the old user id
@@ -355,7 +368,7 @@ async function switchTo(m: { id?: unknown; force?: unknown; from?: unknown }) {
 async function addAnother(_m: unknown, sender: chrome.runtime.MessageSender) {
   const store = await readStore(); needPass(store); const key = await keyFor(store);
   const live = await getLive();
-  const who = live && await whoAmI(true);
+  const who = live && await whoAmI("protect");
   if (live && who) await saveLogin(store, key, live, who);
   await checkLive(live?.value);
   await removeLive(live?.value);
@@ -502,7 +515,7 @@ export const mcpAccounts = {
     const live = await getLive();
     if (opts?.force !== true) await nothingToLose(store, key, live, undefined);
     const who = await tryCookie((await secretOf(a, key)).reveal(), live, key, a.userId);
-    if (!who) throw new AcctError("expired", "That saved session is no longer valid (it expired, or you signed out of Roblox with it). Your current session was not changed. Sign in to that account normally, then save it again.");
+    if (!who) throw new AcctError("expired", "Roblox no longer accepts that saved login (it expired, was signed out, or the account was banned). Your current session was not changed. Sign in to that account again.");
     if (who.userId !== a.userId) throw new AcctError("mismatch", "That saved session belongs to a different Roblox account, so nothing was changed.");
     if (a.unverified) await writeStore({ ...store, accounts: store.accounts.map((x) => (x.id === a.id ? { ...x, unverified: undefined } : x)) });
     await forgetUserId().catch(() => undefined);

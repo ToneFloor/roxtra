@@ -206,6 +206,9 @@ assert.equal(live?.value, val("Fr4k")); auth = byJar;
 // A real switch uses the same temporary validation. The previous login must survive every failed probe.
 for (const [code, answer] of [
   ["expired", () => new Response("{}", { status: 401 })], ["mismatch", () => PEOPLE.Fr4k],
+  ["moderated", () => Response.json({ errors: [{ code: 0, message: "User is moderated" }] }, { status: 403 })],
+  ["unverified", () => Response.json({ errors: [{ code: 0, message: "Forbidden" }] }, { status: 403 })],
+  ["unverified", () => new Response("Not JSON", { status: 403 })],
   ["error", () => { throw Error("offline"); }], ["net", () => new Response("{}", { status: 503 })],
 ]) {
   live = as("A1b2"); auth = () => live.value === val("B0b2") ? answer() : byJar();

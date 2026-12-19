@@ -92,6 +92,10 @@ function failed(e: unknown, loading = false) {
   const { code, message } = e as Error & { code?: string };
   if (code === "changed") return offerRefresh("The browser login changed. Refresh to see who's signed in.");
   if (code === "restore") return show(error("Recovery is unfinished. Open Manage accounts to review the backup."), manage("btn pri"));
+  // the saved login is dead or blocked: a real sign-in is the only way in (Roblox shows a ban notice right after it)
+  if (code === "expired" || code === "moderated") return show(error(message),
+    h("button", { class: "btn pri", type: "button", onclick: (e: Event) => void run(e.currentTarget as HTMLElement, () => call("addAnother")) }, "Sign in to that account"),
+    h("button", { class: "link", type: "button", onclick: (e: Event) => void run(e.currentTarget as HTMLElement, load) }, "Back to accounts"));
   if (code === "locked" || code === "off") {
     if (!st) return show(error(message), manage());
     if (code === "locked") st.unlocked = false;

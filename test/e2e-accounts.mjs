@@ -212,7 +212,7 @@ try {
     await chrome.storage.local.set({ "rx.accounts": g });
   }, { D: CK.D, E: CK.E });
   await page.reload(); await page.waitForSelector(".ax-row");
-  await page.click('.ax-row[data-user="105"] .ax-switch'); await waitMsg("no longer valid");
+  await page.click('.ax-row[data-user="105"] .ax-switch'); await waitMsg("no longer accepts");
   check("expired saved session: error shown, the current session is untouched", (await jarValue()) === CK.A && !(await allLocal()).includes("rx.accounts.restore"));
   await page.click('.ax-row[data-user="106"] .ax-switch'); await waitMsg("different Roblox account");
   check("saved session that belongs to someone else: refused, current session untouched", (await jarValue()) === CK.A);

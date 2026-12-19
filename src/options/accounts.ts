@@ -6,6 +6,7 @@ import { h, injectStyle } from "../shared/dom";
 import { icon, emptyArt } from "../shared/icons";
 import { saveSettings } from "../shared/settingsCore";
 import { MIN_PASSPHRASE, SAFETY_NOTE, type Info, type PublicAccount } from "../shared/accounts";
+import { moderationLink } from "./moderationLink";
 
 type Cur = { userId: number; name: string; displayName: string } | null;
 type Recovery = { ticket: string; canRestore: boolean; signedIn: boolean };
@@ -15,7 +16,7 @@ const root = document.getElementById("root")!;
 const fileEl = document.getElementById("ax-file") as HTMLInputElement;
 
 let st: St = { enabled: false, accounts: [], locked: false, unlocked: true, signedIn: false, current: null, max: 12 };
-let note: { text: string; kind: "ok" | "err" } | null = null;
+let note: { text: string; kind: "ok" | "err"; moderated?: boolean } | null = null;
 let busy = false;
 let loaded = false;
 // state that must survive a redraw
@@ -30,6 +31,7 @@ injectStyle("rx-ax-style", `
 .ax-sec>h2{margin:0 0 12px;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
 .ax-msg{margin-top:16px;padding:10px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card)}
 .ax-msg.err{border-color:var(--danger);color:var(--danger)}
+.ax-login{display:inline-block;color:var(--fg);font-weight:600;line-height:2;margin-inline-start:6px}
 .ax-msg.ok{border-color:var(--acc)}
 .ax-row{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--line)}
 .ax-row:first-of-type{border-top:0}
@@ -82,7 +84,7 @@ async function act(fn: () => Promise<string | void>, opts: { check?: boolean; re
   if (busy) return;
   busy = true; root.setAttribute("aria-busy", "true");
   try { const m = await fn(); note = m ? { text: m, kind: "ok" } : null; }
-  catch (e) { note = { text: (e as Error).message, kind: "err" }; }
+  catch (e) { note = { text: (e as Error).message, kind: "err", moderated: e instanceof Error && "code" in e && e.code === "moderated" }; }
   if (opts.refresh !== false) {
     try { await refresh(opts.check !== false); } catch (e) { note = { text: (e as Error).message, kind: "err" }; }
   }
@@ -379,7 +381,8 @@ function draw() {
   const active = document.activeElement as HTMLElement | null;
   const keep = active?.id && root.contains(active) ? active.id : "";
   root.classList.add("ax-root");
-  const parts: (Node | null)[] = [warn(), note ? h("div", { class: "ax-msg " + note.kind, role: note.kind === "err" ? "alert" : "status", id: "ax-msg" }, note.text) : null];
+  const parts: (Node | null)[] = [warn(), note ? h("div", { class: "ax-msg " + note.kind, role: note.kind === "err" ? "alert" : "status", id: "ax-msg" }, note.text,
+    note.moderated ? moderationLink("ax-login") : null) : null];
   if (!loaded) parts.push(h("div", { class: "ax-empty" }, "Loading..."));
   else if (!st.enabled) parts.push(turnOnSec());
   else if (st.pendingRecovery) parts.push(lockedSec());
