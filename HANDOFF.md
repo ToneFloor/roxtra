@@ -1,6 +1,6 @@
 # Roxtra: handoff (updated 2026-12-18)
 
-Free, fast Roblox website extension (private: never make the repo public). Repo: `C:/Repos/roxtra` (git, remote `ToneFloor/roxtra`, private). HEAD: `c5b00de` (MCP bridge, switcher fixes, review fixes). Vivaldi loads the unpacked Chromium build from `dist/chrome`.
+Free, fast Roblox website extension (private: never make the repo public). Repo: `C:/Repos/roxtra` (git, remote `ToneFloor/roxtra`, private). HEAD: `eb9f862` (MCP bridge, switcher fixes, review fixes; code unchanged since `c5b00de`). Vivaldi loads the unpacked Chromium build from `dist/chrome`.
 Do not publish to a store unless the owner says so. The feature list is `FEATURES.md`; the code is the source of truth.
 
 ## Rules
