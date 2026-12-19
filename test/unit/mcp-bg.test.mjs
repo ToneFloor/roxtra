@@ -226,6 +226,11 @@ test("disconnect after the native port dropped still asks the helper to delete t
   const failed = await first;
   assert.equal(failed.ok, false, "a failed delete is not reported as success");
   assert.equal(env.storage.get("mcp.connected"), true, "still marked connected for a retry");
+  const stillAsk = ask(env, { type: "rx-mcp", op: "status" });
+  await tick();
+  reply(next, next.sent.at(-1), { ok: true, connected: true, hasReport: true, takenAt: null, live: true });
+  const still = await stillAsk;
+  assert.deepEqual([still.ok, still.connected, still.hasReport, still.live], [true, true, true, true], "a failed disconnect keeps the live link");
   const second = ask(env, { type: "rx-mcp", op: "disconnect" });
   await tick();
   reply(next, next.sent.at(-1), { ok: true, connected: false, hasReport: false, takenAt: null });

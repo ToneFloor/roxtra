@@ -32,8 +32,8 @@ const call = (name, args) => ({ jsonrpc: "2.0", id: 9, method: "tools/call", par
 const tool = (name, args) => { const r = mcp([call(name, args)]).replies[0].result; return { ...r, data: JSON.parse(r.content[0].text) }; };
 const kids = new Set();
 const track = (p) => { kids.add(p); p.on("close", () => kids.delete(p)); return p; };
-const openHost = () => {
-  const p = track(spawn(process.execPath, [MCP, "--native", ORIGIN, "--parent-window=0"]));
+const openHost = (file = MCP) => {
+  const p = track(spawn(process.execPath, [file, "--native", ORIGIN, "--parent-window=0"]));
   let buf = Buffer.alloc(0), wake = null; const q = [];
   const flush = () => {
     while (buf.length >= 4) { const n = buf.readUInt32LE(0); if (buf.length < 4 + n) break; q.push(JSON.parse(buf.subarray(4, 4 + n))); buf = buf.subarray(4 + n); }
@@ -259,6 +259,16 @@ try {
   assert.deepEqual(fileObj.keys.map((k) => k.name), ["Key A", "Key B"]);
   assert.equal(fileObj.keys[0].key, "secret1");
 
+  // a save that fails after creation still returns the created key, so a retry does not make a second one
+  const badKeys = join(dir, "bad-keys.json");
+  writeFileSync(badKeys, "{}");
+  rt = await roundTrip(H, "roxtra_apikey_create", { name: "Key C", savePath: badKeys }, { apiKeyId: "k3", key: "secret3" });
+  assert.equal(rt.result.isError, undefined, "creation is still a success");
+  const unsaved = JSON.parse(rt.result.content[0].text);
+  assert.deepEqual([unsaved.apiKeyId, unsaved.key, unsaved.savedTo], ["k3", "secret3", null]);
+  assert.match(unsaved.saveError, /bad keys file/);
+  assert.equal(readFileSync(badKeys, "utf8"), "{}", "the bad file is left as it was");
+
   // disconnect rejects in-flight RPCs, closes the IPC server, deletes ROOT; later live calls fail honestly
   const inflight = mcpAsync([call("roxtra_accounts_list", {})]);
   const rpcPending = await H.next();
@@ -271,6 +281,26 @@ try {
   assert.ok(!existsSync(ROOT), "disconnect closes the bridge and removes ROOT");
   t = tool("roxtra_accounts_list");
   assert.equal(t.isError, true); assert.match(t.data.error, /live bridge is not connected/);
+
+  // a failed delete during disconnect leaves the live bridge up and the status honest
+  const rmCall = "rmSync(ROOT, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })";
+  assert.ok(src.includes(rmCall), "disconnect rmSync call found");
+  const lockedMjs = join(dir, "locked.mjs");
+  writeFileSync(lockedMjs, src.replace(rmCall, "(() => { throw new Error('locked'); })()"));
+  const HL = openHost(lockedMjs);
+  HL.send({ op: "hello", reqId: "h" });
+  hr = await HL.next();
+  assert.equal(hr.live, true);
+  HL.send({ op: "disconnect", reqId: "d" });
+  assert.deepEqual(await HL.next(), { ok: false, error: "could not disconnect", reqId: "d" });
+  const lb = JSON.parse(readFileSync(join(linkDir(), "bridge.json"), "utf8"));
+  assert.deepEqual(await netCall(lb.pipe, { id: "p", token: lb.token, op: "__ping", params: {} }), { ok: true, data: { live: true, pid: HL.p.pid } });
+  t = tool("roxtra_status");
+  assert.equal(t.data.live, true); assert.deepEqual([t.data.connected, t.data.hasReport], [true, false]);
+  HL.p.stdin.end();
+  await new Promise((res) => HL.p.once("close", res));
+  host([{ op: "disconnect" }]);
+  assert.ok(!existsSync(ROOT));
 
   // reqId echoes on status/connect/share; host exit removes bridge.json but keeps the report; status flips live false
   r = host([{ op: "status", reqId: "s1" }, { op: "connect", reqId: "c1" }, { op: "share", snapshot: snap, reqId: "sh1" }]);

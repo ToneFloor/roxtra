@@ -42,6 +42,12 @@ const pending = new Map(); // rpc id -> { sock, timer }
 
 function ipcReply(sock, o) { try { sock.end(JSON.stringify(o) + "\n"); } catch { /* client already gone */ } }
 
+function writeBridge(linkName, s) {
+  const dir = join(ROOT, linkName), tmpBridge = join(dir, `bridge.json.${process.pid}.tmp`);
+  writeFileSync(tmpBridge, JSON.stringify({ pipe: s.pipe, token: s.token, pid: process.pid, startedAt: new Date().toISOString() }), { mode: 0o600 });
+  renameSync(tmpBridge, join(dir, "bridge.json"));
+}
+
 function stopBridge(removeBridgeFile) {
   for (const [, e] of pending) { clearTimeout(e.timer); ipcReply(e.sock, { ok: false, error: "disconnected" }); e.sock.graceful = true; }
   pending.clear();
@@ -134,10 +140,15 @@ async function nativeReply(msg) {
         return withReq(status(), reqId);
       }
       if (msg.op === "disconnect") {
-        await stopBridge(false);
-        // retries: a share may be writing inside while this deletes; success only once ROOT is really gone
+        // delete first: if this fails, the running bridge (and live tools) stay up; success only once ROOT is really gone
         try { rmSync(ROOT, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); } catch { /* reported below */ }
-        return withReq(existsSync(ROOT) ? { ok: false, error: "could not disconnect" } : status(null), reqId);
+        if (existsSync(ROOT)) {
+          // a partial delete may have removed bridge.json: put it back so the live bridge stays reachable
+          if (bridge && existsSync(join(ROOT, bridge.link))) { try { writeBridge(bridge.link, bridge); } catch { /* reported below */ } }
+          return withReq({ ok: false, error: "could not disconnect" }, reqId);
+        }
+        await stopBridge(false);
+        return withReq(status(null), reqId);
       }
       return withReq(status(st), reqId);
     case "share": {
@@ -179,11 +190,7 @@ async function nativeReply(msg) {
           });
         } catch { try { srv.close(); } catch { /* not listening */ } return withReq({ ok: false, error: "could not connect" }, reqId); }
         srv.on("error", () => {});
-        try {
-          const dir = join(ROOT, l), tmpBridge = join(dir, `bridge.json.${process.pid}.tmp`);
-          writeFileSync(tmpBridge, JSON.stringify({ pipe, token: state.token, pid: process.pid, startedAt: new Date().toISOString() }), { mode: 0o600 });
-          renameSync(tmpBridge, join(dir, "bridge.json"));
-        } catch {
+        try { writeBridge(l, state); } catch {
           try { srv.close(); } catch { /* not listening */ }
           if (state.sockPath) { try { rmSync(state.sockPath, { force: true }); } catch { /* already gone */ } }
           return withReq({ ok: false, error: "could not connect" }, reqId);
@@ -403,8 +410,14 @@ async function callTool(name, args) {
   }
   const data = res.data;
   if (savePath !== undefined) {
-    try { saveKey(savePath, args, data); } catch { return fail("could not save API key record"); }
-    return out(isObj(data) ? { ...data, savedTo: savePath } : data === undefined ? { savedTo: savePath } : { data, savedTo: savePath });
+    try {
+      saveKey(savePath, args, data);
+      return out(isObj(data) ? { ...data, savedTo: savePath } : data === undefined ? { savedTo: savePath } : { data, savedTo: savePath });
+    } catch (e) {
+      // the key already exists on Roblox: return it and name the failed save, so a retry does not create a second key
+      const base = isObj(data) ? data : data === undefined ? {} : { data };
+      return out({ ...base, savedTo: null, saveError: e instanceof Error && e.message ? e.message : "could not save API key record" });
+    }
   }
   return out(isObj(data) ? data : data === undefined ? { ok: true } : { data });
 }
