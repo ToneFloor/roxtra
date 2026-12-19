@@ -98,17 +98,22 @@ const vec = (v: unknown, d: Vec): Vec => {
 };
 /** The item's current adjustment (meta from GET v2/avatar/avatar), defaults where missing. */
 export const refineOf = (a: WAsset): Refine => ({ position: vec(a.meta?.position, REFINE_DEFAULT.position), rotation: vec(a.meta?.rotation, REFINE_DEFAULT.rotation), scale: vec(a.meta?.scale, REFINE_DEFAULT.scale) });
-/** Clamp to the type's bounds, then write it into that item's meta (v2 set-wearing-assets AssetMeta: position/rotation/scale {X,Y,Z} + version). */
-export function withRefine(assets: WAsset[], id: number, r: Refine, rules: GridRules | null | undefined): { assets: WAsset[] } | { error: string } {
-  const a = assets.find((x) => x.id === id);
-  if (!a) return { error: "That item is not worn any more." };
-  if (!canRefine(rules, a.assetType.id)) return { error: `${a.assetType.name} items cannot be adjusted (avatar-rules).` };
-  const b = refineBounds(rules, a.assetType.name);
+export type Bounds = ReturnType<typeof refineBounds>;
+/** Clamp every axis to the bounds (non-numbers fall back to the default), rounded to 3 decimals. */
+export function clampRefine(r: Refine, b: Bounds): Refine {
   const cl = (v: Vec, k: "position" | "rotation" | "scale"): Vec => {
     const out = { ...v };
     for (const ax of ["X", "Y", "Z"] as const) { const [lo, hi] = b[k][ax]; out[ax] = Math.round(Math.max(lo, Math.min(hi, Number.isFinite(v[ax]) ? v[ax] : REFINE_DEFAULT[k][ax])) * 1000) / 1000; }
     return out;
   };
-  const meta = { ...a.meta, version: typeof a.meta?.version === "number" ? a.meta.version : 1, position: cl(r.position, "position"), rotation: cl(r.rotation, "rotation"), scale: cl(r.scale, "scale") };
+  return { position: cl(r.position, "position"), rotation: cl(r.rotation, "rotation"), scale: cl(r.scale, "scale") };
+}
+/** Clamp to the type's bounds, then write it into that item's meta (v2 set-wearing-assets AssetMeta: position/rotation/scale {X,Y,Z} + version). */
+export function withRefine(assets: WAsset[], id: number, r: Refine, rules: GridRules | null | undefined): { assets: WAsset[] } | { error: string } {
+  const a = assets.find((x) => x.id === id);
+  if (!a) return { error: "That item is not worn any more." };
+  if (!canRefine(rules, a.assetType.id)) return { error: `${a.assetType.name} items cannot be adjusted (avatar-rules).` };
+  const c = clampRefine(r, refineBounds(rules, a.assetType.name));
+  const meta = { ...a.meta, version: typeof a.meta?.version === "number" ? a.meta.version : 1, position: c.position, rotation: c.rotation, scale: c.scale };
   return { assets: assets.map((x) => (x.id === id ? { ...x, meta } : x)) };
 }

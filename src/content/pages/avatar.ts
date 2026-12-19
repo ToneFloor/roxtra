@@ -6,6 +6,7 @@
 //                             ROXTRA tab and opened on click. It sits IN the page flow under the tab row, never over the page or the chat.
 //   content/plus-ui.js        Roblox Plus prices on cards (src/content/plus.ts), only once a card with a price exists (owned items have none).
 //   content/avatar-outfits.js outfits with deleted items (src/content/avatarOutfits.ts), only once an outfit card exists.
+//   content/avatar-aved.js    the ROXTRA avatar editor (src/content/aved.ts), on idle while avatar.aved is on; it stages card clicks until its Save.
 // "Show all avatar editor tabs" (avatar.wrap) is plain CSS (content/avtabs.css) plus one click listener that keeps an open sub-category menu inside
 // the tab block; no observer, no request.
 import { loadSettings, type Settings } from "../../shared/settingsCore";
@@ -13,6 +14,8 @@ import { h, injectStyle } from "../../shared/dom";
 
 type Studio = typeof import("../avatareditor");
 type Grid = typeof import("../avatarGrid");
+type Aved = typeof import("../aved");
+const AVED = "content/avatar-aved.js"; // the ROXTRA avatar editor (src/content/aved.ts)
 const GRID = "content/avatar-grid.js"; // multi-accessory clicks in Roblox's grid + the Advanced panel (src/content/avatarGrid.ts)
 const STUDIO = "content/avatar-studio.js", PLUS = "content/plus-ui.js", OUTFITS = "content/avatar-outfits.js";
 const OUTFIT_CARD = ".item-card-thumb[data-thumbnail-type*=outfit i]";
@@ -100,25 +103,22 @@ loadSettings().then((s: Settings) => {
   // ── Equip multiple accessories in Roblox's own grid + the "Advanced" button under the preview: tiny hooks, logic in content/avatar-grid.js ──
   // One capture listener on #content (not page-wide, no observer): a real click on an Asset card's picture is stopped and handed to the
   // module, which wears it through set-wearing-assets or gives the click back to Roblox (an untrusted .click(), which passes this check).
-  let G: Grid | undefined, gridP: Promise<Grid> | undefined;
+  let G: Grid | undefined, gridP: Promise<Grid> | undefined, A: Aved | undefined;
   const grid = (): Promise<Grid> => (gridP ??= (import(/* @vite-ignore */ chrome.runtime.getURL(GRID)) as Promise<Grid>).then((m) => (G = m), (e) => { gridP = undefined; throw e; }));
-  if (s["avatar.gridMulti"]) (document.getElementById("content") ?? document.body).addEventListener("click", (e) => {
+  // "Advanced" under Roblox's Redraw line (content/avatar-grid.js, on idle) only while the ROXTRA avatar editor is off or could not mount
+  const adv = () => { if (s["avatar.advanced"]) grid().then((m) => m.mountAdvanced(), () => 0); };
+  // ROXTRA avatar editor (avatar.aved, content/avatar-aved.js): imported on idle; while it is up it STAGES asset card clicks (nothing is sent until its Save)
+  if (s["avatar.aved"]) idle(() => void (import(/* @vite-ignore */ chrome.runtime.getURL(AVED)) as Promise<Aved>).then((m) => m.mount(s).then((ok) => { if (ok) A = m; else adv(); })).catch(adv), 1500);
+  else idle(adv);
+  if (s["avatar.gridMulti"] || s["avatar.aved"]) (document.getElementById("content") ?? document.body).addEventListener("click", (e) => {
     const t = e.target as HTMLElement, li = t.closest?.<HTMLElement>("li.item-card");
     if (!li || !e.isTrusted || e.button || !t.closest(".item-card-thumb-container,.item-card-thumb") || li.closest("#rx-av,#rx-adv")
-      || !/^asset$/i.test(li.querySelector("[data-thumbnail-type]")?.getAttribute("data-thumbnail-type") ?? "") || G?.claims(li) === false) return;
+      || !/^asset$/i.test(li.querySelector("[data-thumbnail-type]")?.getAttribute("data-thumbnail-type") ?? "")) return;
+    const a = A?.claims(li);
+    if (!a && (!s["avatar.gridMulti"] || G?.claims(li) === false)) return;
     e.preventDefault(); e.stopPropagation();
-    grid().then((m) => m.handle(li, t), () => t.click());
+    if (a) void A!.card(li, t); else grid().then((m) => m.handle(li, t), () => t.click());
   }, true);
-  let adv: HTMLElement | undefined;
-  const findAdv = (n: number) => {
-    if (adv?.isConnected) return;
-    const red = [...document.querySelectorAll<HTMLElement>("button,a")].find((b) => b.textContent?.trim() == "Redraw"), line = red?.parentElement;
-    if (!line) { if (n) setTimeout(idle, 500, () => findAdv(n - 1)); return; }
-    const b = h("button", { type: "button", class: red!.className, "data-rx": "advanced-btn", style: { background: "none", border: "0", padding: "0", cursor: "pointer", font: "inherit", color: "inherit" } }, "Advanced");
-    b.onclick = (e) => { if (e.isTrusted) grid().then((m) => m.openAdvanced(adv!), () => 0); };
-    line.after(adv = h("div", { class: line.className }, b));
-  };
-  if (s["avatar.advanced"]) { idle(() => findAdv(40)); document.addEventListener("click", () => setTimeout(findAdv, 300, 2), { capture: true, passive: true }); }
   if (!s["avatar.tools"]) return;
 
   // ── the ROXTRA entry in the editor's tab row ──

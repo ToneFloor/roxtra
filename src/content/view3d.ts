@@ -24,8 +24,31 @@ export type ViewerOpts = {
   rateLimitUi?: boolean;
   /** Fixed thumbnail-style camera (the profile thumbnail "camera creator"): replaces the orbit until set to null. */
   camera?: PreviewCam | null;
+  /** Avatar editor: keep the OBJ groups apart (handle.parts / setPartMatrix / setHighlight). */
+  parts?: boolean;
+  /** No toolbar under the model (the caller draws its own); the canvas stays focusable. */
+  bare?: boolean;
+  /** Start from this orbit (a re-built model keeps the angle the user had). */
+  orbit?: Orbit | null;
 };
+export type Orbit = { yaw: number; pitch: number; zoom: number };
+export type PartInfo = { name: string; min: [number, number, number]; max: [number, number, number]; center: [number, number, number]; tris: number };
 export type ViewerHandle = {
+  /** OBJ groups of the model (only with opts.parts; empty until ready). */
+  parts(): PartInfo[];
+  /** World transform (4x4 column-major) applied to one group when drawn; null = as Roblox built it. Redraws once. */
+  setPartMatrix(name: string, m: ArrayLike<number> | null): void;
+  /** Lighten one group a little (the selected accessory); null = none. */
+  setHighlight(name: string | null): void;
+  /** World point -> CSS px inside the canvas [x, y, depth -1..1]; null behind the camera or before the first frame. */
+  project(x: number, y: number, z: number): [number, number, number] | null;
+  /** Roblox's thumbnail camera position (the avatar faces it), if the model had one. */
+  cameraPos(): [number, number, number] | null;
+  orbit(): Orbit;
+  /** Called after every drawn frame (overlays such as a gizmo follow the model). */
+  onDraw: (() => void) | null;
+  /** A click / tap on the canvas that did not turn the model (CSS px inside the canvas). */
+  onTap: ((x: number, y: number) => void) | null;
   /** Resolves with the first drawn frame; rejects with Avatar3dError (login / nowebgl / rate / error). */
   ready: Promise<void>;
   resetView(): void;
@@ -126,21 +149,22 @@ function manifestFor(source: ViewerSource): { entry: Entry<Thumb3d>; release: ()
   return { entry: e, release: () => { if (released) return; released = true; if (--e.users <= 0 && !e.done) { e.cancelled = true; if (manifests.get(key) === e) manifests.delete(key); } } }; // a finished render stays cached for the visit
 }
 
-async function buildScene(t: Thumb3d): Promise<Scene> {
+async function buildScene(t: Thumb3d, byGroup = false): Promise<Scene> {
   const [objText, mtlText] = await Promise.all([cdnText(t.obj), t.mtl ? cdnText(t.mtl) : Promise.resolve("")]);
-  const mesh = parseObj(objText);
+  const mesh = parseObj(objText, undefined, byGroup);
   if (!mesh.tris) throw new Avatar3dError("error", "empty mesh");
   const mats = parseMtl(mtlText);
   const maps = [...new Set([...mats.values()].map((m) => m.map).filter((x): x is string => !!x))];
   const imgs = new Map(await Promise.all(maps.map(async (m) => [m, await loadImage(m)] as const)));
   return { mesh, mats, imgs, camera: t.camera };
 }
-function sceneFor(t: Thumb3d): Promise<Scene> {
-  let p = scenes.get(t.obj);
-  if (p) { scenes.delete(t.obj); scenes.set(t.obj, p); return p; } // refresh LRU order
-  p = buildScene(t);
-  scenes.set(t.obj, p);
-  p.catch(() => { if (scenes.get(t.obj) === p) scenes.delete(t.obj); });
+function sceneFor(t: Thumb3d, byGroup = false): Promise<Scene> {
+  const key = byGroup ? t.obj + "#g" : t.obj;
+  let p = scenes.get(key);
+  if (p) { scenes.delete(key); scenes.set(key, p); return p; } // refresh LRU order
+  p = buildScene(t, byGroup);
+  scenes.set(key, p);
+  p.catch(() => { if (scenes.get(key) === p) scenes.delete(key); });
   while (scenes.size > MAX_SCENES) scenes.delete(scenes.keys().next().value!);
   return p;
 }
@@ -167,12 +191,12 @@ function lookAt(e: number[], c: number[]): M4 {
 // CAMERA (so the side you look at is always lit while you turn the model), plus a faint rim. Two-sided: normals flip
 // toward the viewer, so thin cloth lights correctly from both sides. Output is premultiplied alpha.
 const VS = `attribute vec3 p;attribute vec3 n;attribute vec2 uv;attribute vec3 col;
-uniform mat4 proj;uniform mat4 view;
+uniform mat4 proj;uniform mat4 view;uniform mat4 model;
 varying vec3 vnw;varying vec3 vnv;varying vec3 vpos;varying vec2 vuv;varying vec3 vcol;
-void main(){vec4 vp=view*vec4(p,1.);vpos=vp.xyz;vnw=n;vnv=mat3(view)*n;vuv=uv;vcol=col;gl_Position=proj*vp;}`;
+void main(){vec4 vp=view*(model*vec4(p,1.));vec3 nw=mat3(model)*n;vpos=vp.xyz;vnw=nw;vnv=mat3(view)*nw;vuv=uv;vcol=col;gl_Position=proj*vp;}`;
 const FS = `precision mediump float;
 varying vec3 vnw;varying vec3 vnv;varying vec3 vpos;varying vec2 vuv;varying vec3 vcol;
-uniform sampler2D tex;uniform float useTex;uniform vec3 kd;uniform float alpha;uniform float cutoff;
+uniform sampler2D tex;uniform float useTex;uniform vec3 kd;uniform float alpha;uniform float cutoff;uniform float hl;
 void main(){
  vec4 b=useTex>.5?texture2D(tex,vuv):vec4(1.);
  float a=b.a*alpha;if(a<cutoff)discard;
@@ -186,7 +210,7 @@ void main(){
  float rim=pow(1.-max(dot(N,V),0.),3.);
  vec3 light=amb+vec3(1.,.96,.9)*key*.62+vec3(.5,.58,.8)*fill*.2+vec3(rim*.1);
  vec3 base=useTex>.5?b.rgb:kd*vcol;
- vec3 c=min(base*light*.94,vec3(1.));
+ vec3 c=mix(min(base*light*.94,vec3(1.)),vec3(1.,.97,.92),hl*.18);
  gl_FragColor=vec4(c*a,a);}`;
 const BVS = `attribute vec2 q;uniform mat4 proj;uniform mat4 view;uniform vec3 ctr;uniform vec2 rad;varying vec2 vq;
 void main(){vq=q;gl_Position=proj*view*vec4(ctr.x+q.x*rad.x,ctr.y,ctr.z+q.y*rad.y,1.);}`;
@@ -206,7 +230,8 @@ function compile(gl: GL, vs: string, fs: string, attribs: string[]): WebGLProgra
 const isPot = (n: number) => (n & (n - 1)) === 0;
 const nextPot = (n: number) => 2 ** Math.ceil(Math.log2(Math.max(1, n)));
 
-type Draw = { buf: WebGLBuffer; col: WebGLBuffer | null; count: number; mat: Material; tex: WebGLTexture | null; ctr: [number, number, number]; blendIt: boolean };
+type Draw = { buf: WebGLBuffer; col: WebGLBuffer | null; count: number; mat: Material; tex: WebGLTexture | null; ctr: [number, number, number]; blendIt: boolean; group: string };
+const IDENT = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 type Res = {
   prog: WebGLProgram; bprog: WebGLProgram; quad: WebGLBuffer; draws: Draw[]; texs: WebGLTexture[];
   u: Record<string, WebGLUniformLocation | null>; bu: Record<string, WebGLUniformLocation | null>;
@@ -216,7 +241,7 @@ function buildRes(gl: GL, v2: boolean, scene: Scene): Res {
   const prog = compile(gl, VS, FS, ["p", "n", "uv", "col"]);
   const bprog = compile(gl, BVS, BFS, ["q"]);
   const loc = (pr: WebGLProgram, names: string[]) => Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(pr, n)]));
-  const u = loc(prog, ["proj", "view", "tex", "useTex", "kd", "alpha", "cutoff"]);
+  const u = loc(prog, ["proj", "view", "model", "tex", "useTex", "kd", "alpha", "cutoff", "hl"]);
   const bu = loc(bprog, ["proj", "view", "ctr", "rad", "strength"]);
   gl.useProgram(prog);
   gl.uniform1i(u.tex, 0);
@@ -255,7 +280,7 @@ function buildRes(gl: GL, v2: boolean, scene: Scene): Res {
     const mat = scene.mats.get(b.material) ?? { kd: [0.8, 0.8, 0.8] as [number, number, number], d: 1 };
     let cx = 0, cy = 0, cz = 0;
     for (let i = 0; i < b.count; i++) { cx += b.data[i * 8]; cy += b.data[i * 8 + 1]; cz += b.data[i * 8 + 2]; }
-    return { buf, col, count: b.count, mat, tex: mat.map ? texOf.get(mat.map) ?? null : null, ctr: [cx / b.count, cy / b.count, cz / b.count], blendIt: mat.d < 0.99 };
+    return { buf, col, count: b.count, mat, tex: mat.map ? texOf.get(mat.map) ?? null : null, ctr: [cx / b.count, cy / b.count, cz / b.count], blendIt: mat.d < 0.99, group: b.group ?? "" };
   });
   const quad = gl.createBuffer()!;
   gl.bindBuffer(gl.ARRAY_BUFFER, quad);
@@ -277,10 +302,28 @@ export function mountViewer(box: HTMLElement, source: ViewerSource, opts: Viewer
   let raf = 0, cleanupGl: (() => void) | null = null, loseCtx = () => {};
   let pendingCam: PreviewCam | null = opts.camera ?? null; // set before the model is ready: applied on the first frame
   const msg = (text: string, ...extra: Node[]) => box.replaceChildren(h("div", { class: "rx-3d-msg", role: "status" }, text, ...extra));
+  const partM = new Map<string, Float32Array>();
+  let hl: string | null = null, pv: { proj: Float32Array; view: Float32Array; w: number; h: number } | null = null;
+  let partList: PartInfo[] = [], redrawFn = () => {}, orbitFn = (): Orbit => ({ yaw: 0, pitch: 0, zoom: 1 }), camPos: [number, number, number] | null = null;
   const handle: ViewerHandle = {
     ready: null as unknown as Promise<void>,
     resetView: () => {},
     setCamera: (c) => { pendingCam = c; },
+    parts: () => partList,
+    setPartMatrix: (name, m) => { if (m) partM.set(name, new Float32Array(m)); else partM.delete(name); redrawFn(); },
+    setHighlight: (name) => { hl = name; redrawFn(); },
+    project: (x, y, z) => {
+      if (!pv) return null;
+      const P = pv.proj, V = pv.view, e = [x, y, z, 1], vw = [0, 0, 0, 0], c = [0, 0, 0, 0];
+      for (let r = 0; r < 4; r++) vw[r] = V[r] * e[0] + V[4 + r] * e[1] + V[8 + r] * e[2] + V[12 + r];
+      for (let r = 0; r < 4; r++) c[r] = P[r] * vw[0] + P[4 + r] * vw[1] + P[8 + r] * vw[2] + P[12 + r] * vw[3];
+      if (c[3] <= 1e-6) return null;
+      return [(c[0] / c[3] * 0.5 + 0.5) * pv.w, (0.5 - c[1] / c[3] * 0.5) * pv.h, c[2] / c[3]];
+    },
+    cameraPos: () => camPos,
+    orbit: () => orbitFn(),
+    onDraw: null,
+    onTap: null,
     destroy: () => {
       if (destroyed) return;
       destroyed = true; ac.abort(); cancelAnimationFrame(raf); release?.(); cleanupGl?.(); loseCtx();
@@ -306,7 +349,7 @@ export function mountViewer(box: HTMLElement, source: ViewerSource, opts: Viewer
       try {
         const manifest = await m.entry.p;
         if (destroyed) throw new Avatar3dError("error", "cancelled");
-        scene = await sceneFor(manifest);
+        scene = await sceneFor(manifest, !!opts.parts);
         break;
       } catch (e) {
         m.release(); release = null;
@@ -328,7 +371,21 @@ export function mountViewer(box: HTMLElement, source: ViewerSource, opts: Viewer
     const mesh = scene.mesh;
     const o0 = initialOrbit(mesh, scene.camera);
     const ext = { x: mesh.max.x - mesh.min.x, y: mesh.max.y - mesh.min.y, z: mesh.max.z - mesh.min.z };
-    const st = { yaw: o0.yaw, pitch: o0.pitch, zoom: 1, vy: 0, vp: 0 };
+    const st = { yaw: opts.orbit?.yaw ?? o0.yaw, pitch: opts.orbit?.pitch ?? o0.pitch, zoom: opts.orbit?.zoom ?? 1, vy: 0, vp: 0 };
+    orbitFn = () => ({ yaw: st.yaw, pitch: st.pitch, zoom: st.zoom });
+    const cp0 = scene.camera?.position;
+    camPos = cp0 && Number.isFinite(cp0.x) ? [cp0.x, cp0.y, cp0.z] : null;
+    if (opts.parts) {
+      const by = new Map<string, PartInfo>();
+      for (const b of mesh.batches) {
+        const name = b.group ?? "";
+        let p = by.get(name);
+        if (!p) by.set(name, p = { name, min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity], center: [0, 0, 0], tris: 0 });
+        p.tris += b.count / 3;
+        for (let i = 0; i < b.count; i++) for (let k = 0; k < 3; k++) { const v = b.data[i * 8 + k]; if (v < p.min[k]) p.min[k] = v; if (v > p.max[k]) p.max[k] = v; }
+      }
+      partList = [...by.values()].map((p) => ({ ...p, center: [(p.min[0] + p.max[0]) / 2, (p.min[1] + p.max[1]) / 2, (p.min[2] + p.max[2]) / 2] }));
+    }
     let frames = 0, lost = false, visible = true, dragging = false;
     type Anim = { t0: number; from: { yaw: number; pitch: number; zoom: number }; to: { yaw: number; pitch: number; zoom: number } };
     let anim: Anim | null = null;
@@ -398,6 +455,8 @@ export function mountViewer(box: HTMLElement, source: ViewerSource, opts: Viewer
         GLX.uniform1f(res.u.alpha, d.mat.d);
         GLX.uniform1f(res.u.cutoff, d.blendIt ? 0.02 : 0.5);
         GLX.uniform1f(res.u.useTex, d.tex ? 1 : 0);
+        GLX.uniformMatrix4fv(res.u.model, false, partM.get(d.group) ?? IDENT);
+        GLX.uniform1f(res.u.hl, hl !== null && d.group === hl ? 1 : 0);
         GLX.bindTexture(GLX.TEXTURE_2D, d.tex);
         GLX.depthMask(!d.blendIt);
         GLX.drawArrays(GLX.TRIANGLES, 0, d.count);
@@ -408,6 +467,8 @@ export function mountViewer(box: HTMLElement, source: ViewerSource, opts: Viewer
       canvas.dataset.pitch = st.pitch.toFixed(3);
       canvas.dataset.dist = dist.toFixed(3);
       canvas.dataset.zoom = st.zoom.toFixed(3);
+      pv = { proj, view, w: canvas.clientWidth, h: canvas.clientHeight };
+      try { handle.onDraw?.(); } catch { /* an overlay must never stop the viewer */ }
     };
 
     // render loop: runs only while something is moving AND the view is on screen AND the tab is visible
@@ -445,6 +506,7 @@ export function mountViewer(box: HTMLElement, source: ViewerSource, opts: Viewer
     const kick = () => { if (!raf && canRun() && (moving() || dirty)) { raf = requestAnimationFrame(tick); } };
     let dirty = false;
     const redraw = () => { dirty = true; if (!raf && canRun()) raf = requestAnimationFrame((t) => { dirty = false; tick(t); }); };
+    redrawFn = redraw;
 
     const resetView = () => {
       st.vy = st.vp = 0;
@@ -497,6 +559,10 @@ export function mountViewer(box: HTMLElement, source: ViewerSource, opts: Viewer
         if (e.pointerType === "touch" && e.type === "pointerup" && e.timeStamp - downAt < 300 && !tapMoved) {
           if (e.timeStamp - lastTap < 350) { lastTap = 0; resetView(); return; }
           lastTap = e.timeStamp;
+        }
+        if (handle.onTap && e.type === "pointerup" && !tapMoved && e.timeStamp - downAt < 500) {
+          const r = canvas.getBoundingClientRect();
+          try { handle.onTap(e.clientX - r.left, e.clientY - r.top); } catch { /* caller's problem */ }
         }
         last = 0; kick(); if (!raf) redraw();
       }
@@ -554,7 +620,8 @@ export function mountViewer(box: HTMLElement, source: ViewerSource, opts: Viewer
     if (opts.preview) {
       canvas.tabIndex = -1;
       box.replaceChildren(canvas);
-    } else box.replaceChildren(canvas, h("div", { class: "rx-3d-bar" },
+    } else if (opts.bare) box.replaceChildren(canvas);
+    else box.replaceChildren(canvas, h("div", { class: "rx-3d-bar" },
       h("span", { class: "rx-3d-hint" }, "Drag to rotate, scroll or pinch to zoom, double-click to reset"), resetBtn, autoBtn));
     draw();
     kick();

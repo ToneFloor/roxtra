@@ -64,6 +64,7 @@ const FILES = [...list("src/content", /\.ts$/), ...list("src/shared", /(Ui|View)
 const ALLOW = {
   "src/shared/avatarView.ts": "BrickColor/skin-tone palette: data that must match Roblox's real colours, not UI accent",
   "src/content/layout.ts": "the opt-in 'retro' header setting reproduces the 2016 Roblox navbar blue on purpose",
+  "src/content/aved.ts": "the avatar editor's 3D transform gizmo uses the standard axis colours X red, Y green, Z blue (owner request 2026-12-19), only on the gizmo and its X/Y/Z badges; every surface uses theme tokens",
 };
 const hsl = ([r, g, b]) => { r /= 255; g /= 255; b /= 255; const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; let h = 0; if (d) h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h = (h * 60 + 360) % 360; const l = (mx + mn) / 2; const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1)); return { h, s, l }; };
 /** purple, violet, indigo or blue: hue 190..300 with any real colour in it (low saturation greys and near-black/white are neutral). */

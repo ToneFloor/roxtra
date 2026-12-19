@@ -180,7 +180,7 @@ export function parseMtl(text: string): Map<string, Material> {
 
 // ── OBJ ──────────────────────────────────────────────────────────────────────
 /** One draw batch: non-indexed triangles, interleaved [px,py,pz, nx,ny,nz, u,v] per vertex; optional rgb per vertex. */
-export type Batch = { material: string; data: Float32Array; count: number; colors?: Float32Array };
+export type Batch = { material: string; data: Float32Array; count: number; colors?: Float32Array; group?: string };
 export type Mesh = { batches: Batch[]; min: Vec3; max: Vec3; tris: number };
 
 /** Faces whose normals differ by more than this stay a hard edge when normals are computed (so boxes stay boxy, spheres go smooth). */
@@ -196,12 +196,16 @@ export const CREASE_DEG = 60;
 export const OBJ_LIMITS = { chars: 64 * 1024 * 1024, verts: 1_000_000, tris: 1_000_000, weldScan: 64 } as const;
 const tooBig = () => new Avatar3dError("error", "mesh too large");
 
-export function parseObj(text: string, crease = CREASE_DEG): Mesh {
+/** `byGroup`: also split batches by OBJ group (`g` / `o` lines); each batch then carries its `group` name (the avatar editor moves one accessory part). */
+export function parseObj(text: string, crease = CREASE_DEG, byGroup = false): Mesh {
   if (text.length > OBJ_LIMITS.chars) throw tooBig();
   const v: number[] = [], vcol: number[] = [], vt: number[] = [], vn: number[] = [];
-  const names: string[] = [""];
-  const gid = new Map<string, number>([["", 0]]);
+  let grp = "", mat = "";
+  const keyOf = () => (byGroup ? grp + "\u0001" + mat : mat);
+  const names: string[] = [keyOf()];
+  const gid = new Map<string, number>([[names[0], 0]]);
   let cur = 0;
+  const pickKey = () => { const name = keyOf(); let g = gid.get(name); if (g === undefined) { g = names.length; names.push(name); gid.set(name, g); } cur = g; };
   const T: number[] = []; // per triangle: p0,t0,n0, p1,t1,n1, p2,t2,n2 (resolved, 0-based, -1 = none)
   const TG: number[] = []; // per triangle: group
   const min = { x: Infinity, y: Infinity, z: Infinity }, max = { x: -Infinity, y: -Infinity, z: -Infinity };
@@ -226,12 +230,9 @@ export function parseObj(text: string, crease = CREASE_DEG): Mesh {
     }
     else if (k === "vt") { if (vt.length >= OBJ_LIMITS.verts * 2) throw tooBig(); vt.push(+parts[1], +(parts[2] ?? 0)); }
     else if (k === "vn") { if (vn.length >= OBJ_LIMITS.verts * 3) throw tooBig(); vn.push(+parts[1], +parts[2], +parts[3]); }
-    else if (k === "usemtl") {
-      const name = parts.slice(1).join(" ");
-      let g = gid.get(name);
-      if (g === undefined) { g = names.length; names.push(name); gid.set(name, g); }
-      cur = g;
-    } else if (k === "f" && parts.length >= 4) {
+    else if (k === "usemtl") { mat = parts.slice(1).join(" "); pickKey(); }
+    else if (byGroup && (k === "g" || k === "o")) { grp = parts.slice(1).join(" "); pickKey(); }
+    else if (k === "f" && parts.length >= 4) {
       if (TG.length + parts.length - 3 > OBJ_LIMITS.tris) throw tooBig(); // a polygon of n corners is n-2 triangles
       const corners = parts.slice(1).map((c) => {
         const [a, b, n] = c.split("/");
@@ -336,9 +337,10 @@ export function parseObj(text: string, crease = CREASE_DEG): Mesh {
     }
   }
   const batches: Batch[] = [];
-  names.forEach((material, g) => {
+  names.forEach((key, g) => {
     if (!per[g].length) return;
-    batches.push({ material, data: new Float32Array(per[g]), count: per[g].length / 8, ...(colored[g] ? { colors: new Float32Array(perC[g]) } : {}) });
+    const cut = byGroup ? key.indexOf("\u0001") : -1, material = cut < 0 ? key : key.slice(cut + 1);
+    batches.push({ material, data: new Float32Array(per[g]), count: per[g].length / 8, ...(colored[g] ? { colors: new Float32Array(perC[g]) } : {}), ...(cut >= 0 ? { group: key.slice(0, cut) } : {}) });
   });
   return { batches, min, max, tris: nT };
 }

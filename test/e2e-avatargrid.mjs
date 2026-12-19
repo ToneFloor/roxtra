@@ -67,6 +67,7 @@ const waitWrites = (p, n) => new Promise((res) => { const t0 = Date.now(); const
 const open = async (p) => { await p.goto("https://www.roblox.com/my/avatar", { waitUntil: "domcontentloaded" }); await p.waitForTimeout(600); };
 
 try {
+  await setSettings({ "avatar.aved": false }); // this file tests the direct-write grid hook + Advanced panel; the staged ROXTRA editor is test/e2e-aved.mjs
   const page = await ctx.newPage();
   page.on("pageerror", (e) => errs.push(e.message));
   await setup(page);

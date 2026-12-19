@@ -91,7 +91,8 @@ function ellipsoid(o, [cx, cy, cz], [rx, ry, rz], { lat0 = -90, lat1 = 90, seg =
 }
 
 /** A multi-group, textured avatar. yOff lifts it ~100 units like the real thumbnails. */
-export function makeAvatarFixture({ yOff = 100, name = "fixture" } = {}) {
+/** `handles`: also two accessory parts the way Roblox names them (`g Handle1` a cap on the head, `g Handle2` glasses), for the avatar editor. */
+export function makeAvatarFixture({ yOff = 100, name = "fixture", handles = false } = {}) {
   const o = new Obj(yOff);
   const shirtFront = [0.5, 0.0, 1.0, 1.0], shirtPlain = [0.02, 0.02, 0.48, 0.48];
   const skinRect = [0, 0, 1, 1];
@@ -111,6 +112,12 @@ export function makeAvatarFixture({ yOff = 100, name = "fixture" } = {}) {
   for (const x of [-0.5, 0.5]) box(o, [x, 1.1, 0], [1.0, 1.8, 1.0], { all: [0, 0, 1, 1] });
   o.group("Shoes"); o.mat("shoe");
   for (const x of [-0.5, 0.5]) box(o, [x, 0.1, 0.06], [1.02, 0.2, 1.14], { all: skinRect });
+  if (handles) {
+    o.group("Handle1"); o.mat("cap");
+    box(o, [0, 5.45, 0], [1.4, 0.5, 1.4], { all: skinRect });
+    o.group("Handle2"); o.mat("shoe");
+    box(o, [0, 4.72, 0.66], [1.0, 0.18, 0.12], { all: skinRect });
+  }
   const mtl = [
     "newmtl glass\nKd 0.12 0.22 0.42\nd 0.45",
     "newmtl face\nKd 1 1 1\nmap_Kd tex_face",
@@ -120,6 +127,7 @@ export function makeAvatarFixture({ yOff = 100, name = "fixture" } = {}) {
     "newmtl skin\nKd 0.886 0.659 0.463",
     "newmtl pants\nKd 1 1 1\nmap_Kd tex_pants",
     "newmtl shoe\nKd 0.09 0.09 0.1",
+    "newmtl cap\nKd 0.75 0.18 0.16",
   ].join("\n\n") + "\n";
   const manifest = {
     camera: { position: { x: 0, y: yOff + 3.2, z: 14 }, direction: { x: 0, y: -0.05, z: -1 }, fov: 30 },

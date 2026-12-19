@@ -186,6 +186,23 @@ function renderAdv(): void {
   listEl.replaceChildren(...(rows.length ? rows : [h("div", { class: "rx-hint" }, "Nothing worn.")]));
 }
 
+// ── the "Advanced" button under Roblox's Redraw line (moved here from pages/avatar.ts to keep the page bundle small) ──
+let advRow: HTMLElement | undefined, advWired = false;
+const idle = (fn: () => void) => { if ("requestIdleCallback" in window) requestIdleCallback(fn, { timeout: 2000 }); else setTimeout(fn, 200); };
+function findAdv(n: number): void {
+  if (advRow?.isConnected) return;
+  const red = [...document.querySelectorAll<HTMLElement>("button,a")].find((b) => b.textContent?.trim() == "Redraw" && !b.closest("#rx-aved-left")), line = red?.parentElement;
+  if (!line) { if (n) setTimeout(idle, 500, () => findAdv(n - 1)); return; }
+  const b = h("button", { type: "button", class: red!.className, "data-rx": "advanced-btn", style: { background: "none", border: "0", padding: "0", cursor: "pointer", font: "inherit", color: "inherit" } }, "Advanced");
+  b.onclick = (e) => { if (e.isTrusted) void openAdvanced(advRow!); };
+  line.after(advRow = h("div", { class: line.className }, b));
+}
+/** Called by pages/avatar.ts on idle while avatar.advanced is on (and the ROXTRA avatar editor is not up): look for the Redraw line, re-check after clicks. */
+export function mountAdvanced(): void {
+  findAdv(40);
+  if (!advWired) { advWired = true; document.addEventListener("click", () => setTimeout(findAdv, 300, 2), { capture: true, passive: true }); }
+}
+
 /** Open or close the panel right under the Advanced row. */
 export async function openAdvanced(row: HTMLElement): Promise<void> {
   const btn = row.querySelector("button");
