@@ -52,14 +52,16 @@ export const PARTS: Part[] = [
       "#rx-motd :is(.rx-motd-av,.rx-motd-hi,.rx-motd-user,.rx-motd-named)",             // ours: retro Home greeting (homeGreeting.ts)
     ] },
   { id: "friends",
+    hide: ["#rx-peek[data-kind='player']"],
     blur: [
       ".friends-carousel-tile", ".friend-tile", "#friends-container .friend-card",      // RoValra / RoGold
       ".avatar-card", ".avatar-card-container",                                        // RoValra friends page
-      "#rx-gx-friends",                                                                // ours: "friends played" chip
+      "#rx-gx-friends", ".rx-fr-tile", ".rx-fr", ".rx-psf",                           // ours: game, profile and server friends
     ] },
   { id: "chat",
     blur: ["#chat-container", ".chat-container", "#chat-main", "#chat-friends"] },    // RoValra / RoGold, unverified logged in
   { id: "groups",
+    hide: ["#rx-peek[data-kind='community']"],
     blur: [
       ".profile-header-details-community-name", ".profile-header-details-avatar",     // live (community page)
       "groups-showcase-card", ".slide-switcher:not(.games) .slide-item-container-left", // RoGold
@@ -68,8 +70,9 @@ export const PARTS: Part[] = [
   { id: "amounts",
     blur: ["#transactions-web-app .summary", "#transactions-web-app table"] },         // RoValra, unverified logged in
   { id: "trades",
-    blur: [".trade-row", ".trade-list-detail-offer", ".trade-request-window-offers", ".trade-request-window-offer", ".robux-line"] }, // RoValra
+    blur: [".trade-row", ".trade-list-detail-offer", ".trade-request-window-offers", ".trade-request-window-offer", ".robux-line", "[data-rx-tn]"] },
   { id: "servers",
+    hide: ["#rx-priv-box", "#rx-ps"], // ROXTRA's private list (including saved links) and server summary
     blur: [".server-id-text", ".rbx-private-game-server-item",                        // RoValra
       "input[value*='privateServerLinkCode']", "a[href*='privateServerLinkCode']"] },
   { id: "personal",
@@ -102,26 +105,23 @@ export function enabledParts(s: Settings): PartId[] {
   return [];
 }
 
-const BLUR = "filter:blur(9px)!important;-webkit-user-select:none!important;user-select:none!important;pointer-events:none!important;";
-const HIDE = "visibility:hidden!important;-webkit-user-select:none!important;user-select:none!important;pointer-events:none!important;";
-
 /** `:is()` is forgiving: one selector the browser rejects (say a `:has` variant) cannot invalidate the whole rule. */
-const rule = (sels: string[], decl: string) => `:is(${sels.join(",")}){${decl}}`;
+const rule = (sels: string[], decl: string) =>
+  `:is(${sels.join(",")}){${decl}!important;-webkit-user-select:none!important;user-select:none!important;pointer-events:none!important;}`;
 
 /** CSS for exactly these parts. Empty string when there are none. */
 export function buildPartsCss(ids: PartId[]): string {
-  const on = new Set(ids);
   const out: string[] = [];
   for (const p of PARTS) {
-    if (!on.has(p.id)) continue;
-    if (p.blur?.length) out.push(rule(p.blur, BLUR));
-    if (p.hide?.length) out.push(rule(p.hide, HIDE));
+    if (!ids.includes(p.id)) continue;
+    if (p.blur) out.push(rule(p.blur, "filter:blur(9px)"));
+    if (p.hide) out.push(rule(p.hide, "visibility:hidden"));
   }
   return out.join("\n");
 }
 
 const PILL_CSS = `#${PILL_ID}{position:fixed;left:50%;bottom:10px;transform:translateX(-50%);z-index:2147483647;display:flex;gap:6px;align-items:center;` +
-  `padding:5px 12px;border:0;border-radius:99px;background:#c0392b;color:#fff;font:700 12px/1.2 system-ui,sans-serif;cursor:pointer;-webkit-user-select:none;user-select:none;` +
+  `padding:5px 12px;border:0;border-radius:99px;background:#c0392b;color:#fff;font:700 12px/1.2 system-ui,sans-serif;cursor:pointer;user-select:none;` +
   `box-shadow:0 2px 10px rgba(0,0,0,.35);opacity:.92}#${PILL_ID}:hover,#${PILL_ID}:focus-visible{opacity:1;outline:2px solid #fff}` +
   `#${PILL_ID}::before{content:"";width:8px;height:8px;border-radius:50%;background:#fff}`;
 

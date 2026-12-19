@@ -26,8 +26,14 @@ section{border:1px solid #ccc;border-radius:8px;margin:8px 0;padding:8px}h4{marg
 <section><h4>chat</h4><div id="chat-container">hey whats your address</div></section>
 <section><h4>groups</h4><span class="profile-header-details-community-name" id="grp">My Secret Clan</span></section>
 <section><h4>amounts</h4><div id="transactions-web-app"><table id="tx-table"><tr><td>Sold item</td><td>+1,234 R$</td></tr></table></div></section>
-<section><h4>trades</h4><div class="trade-row" id="trow">Trade with BestFriend42</div><div class="trade-list-detail-offer" id="toffer">Dominus Empyreus <span class="robux-line">R$ 5,000</span></div></section>
+<section><h4>trades</h4><div class="trade-row" id="trow">Trade with BestFriend42</div><div class="trade-list-detail-offer" id="toffer">Dominus Empyreus <span class="robux-line">R$ 5,000</span></div>
+  <div class="rx-tn-card" data-rx-tn="res" id="rx-test-trade"><span>Trail pack</span> <b>Net +R$ 400</b></div></section>
 <section><h4>servers</h4><span class="server-id-text" id="sid">ID: 5f3c9a-1b2c</span><input id="psl" value="https://www.roblox.com/games/1?privateServerLinkCode=12345"></section>
+<section id="rx-priv-box"><div id="rx-private"><div class="rx-line" data-pid="123"><span id="rx-test-name">My server</span></div></div>
+  <div id="rx-saved-links"><span id="rx-test-link" class="rx-sl-nm">Saved invite</span><input id="rx-link-in" value="Example invite"></div></section>
+<section id="rx-ps"><h2 id="rx-test-summary">My server</h2></section>
+<section id="rx-servers"><div class="rx-row rx-friend"><div class="rx-fr" id="rx-test-friend">Friends: SampleFriend</div>
+  <div class="rx-count" id="rx-test-count">2 of 10</div></div></section>
 <section id="settings-container"><h4>personal</h4><div id="account-field-phone" class="settings-text-field-container"><span class="settings-text-span-visible" id="phone">+1 555 0100</span></div>
   <div class="settings-text-field-container"><span class="settings-text-span-visible" id="email">me@example.com</span></div><select id="MonthDropdown"><option>March</option></select></section>
 <section><h4>roxtra panels</h4>
@@ -45,8 +51,10 @@ const PROBE = { robux: ["nav-robux-amount", "hide"], ownName: ["side-profile", "
   groups: ["grp", "blur"], amounts: ["tx-table", "blur"], trades: ["trow", "blur"], servers: ["sid", "blur"], personal: ["phone", "hide"],
   roxtra: ["spend-panel", "blur"] };
 const EXTRA = [["ownName", "navigation-account-switcher-container", "blur"], ["robux", "navigation-robux-container", "hide"], ["trades", "toffer", "blur"], ["servers", "psl", "blur"],
+  ["trades", "rx-test-trade", "blur"],
+  ["servers", "rx-test-name", "hide"], ["servers", "rx-test-link", "hide"], ["servers", "rx-link-in", "hide"], ["servers", "rx-test-summary", "hide"],
   ["personal", "email", "hide"], ["personal", "MonthDropdown", "hide"], ["roxtra", "trades-panel", "blur"], ["roxtra", "friends-panel", "blur"], ["roxtra", "stat", "blur"], ["roxtra", "rx-about", "blur"],
-  ["roxtra", "chip", "blur"], ["roxtra", "rx-gx-friends", "blur"], ["friends", "rx-gx-friends", "blur"], ["roxtra", "funds", "blur"], ["robux", "funds", "hide"]];
+  ["roxtra", "chip", "blur"], ["friends", "rx-test-friend", "blur"], ["friends", "rx-gx-friends", "blur"], ["roxtra", "funds", "blur"], ["robux", "funds", "hide"]];
 const state = (page, id) => page.evaluate((id) => { const c = getComputedStyle(document.getElementById(id)); return { filter: c.filter, vis: c.visibility, sel: c.userSelect, pe: c.pointerEvents }; }, id);
 const hidden = (st) => (/blur\(/.test(st.filter) || st.vis === "hidden");
 const isHidden = async (page, id) => hidden(await state(page, id));
@@ -112,6 +120,7 @@ try {
   await setSettings({ "streamer.preset": "recording" });
   await page.waitForFunction(() => getComputedStyle(document.getElementById("grp")).filter === "none", null, { timeout: 5000 });
   const rec = {}; for (const [part, [id]] of Object.entries(PROBE)) rec[part] = await isHidden(page, id);
+  check("recording masks public server friend names but keeps the count", await isHidden(page, "rx-test-friend") && !await isHidden(page, "rx-test-count"));
   check("recording hides robux, ownName, friends, chat only", JSON.stringify(rec) === JSON.stringify({ robux: true, ownName: true, friends: true, chat: true, groups: false, amounts: false, trades: false, servers: false, personal: false, roxtra: false }), JSON.stringify(rec));
 
   // ── A5. Custom: only ticked parts ──

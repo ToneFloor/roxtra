@@ -154,6 +154,7 @@ async function show(anchor: Element, uid: number) {
   const my = ++token;
   const c = ensureCard();
   c.setAttribute("aria-label", "Avatar preview");
+  c.dataset.kind = "player";
   c.replaceChildren(h("div", { class: "rx-skel" }));
   c.classList.add("rx-show");
   place(anchor);
@@ -198,6 +199,7 @@ async function showGroup(anchor: Element, gid: number) {
   const my = ++token;
   const c = ensureCard();
   c.setAttribute("aria-label", "Community preview");
+  c.dataset.kind = "community";
   c.replaceChildren(h("div", { class: "rx-skel" }));
   c.classList.add("rx-show");
   place(anchor);
