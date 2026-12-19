@@ -22,6 +22,7 @@ const CSS = `${AVATAR_CSS}
  box-shadow:var(--rx-shadow-2);font:13px/1.35 var(--rx-font);display:none;opacity:0;transform:translateY(4px) scale(.98);pointer-events:none;
  transition:opacity var(--rx-dur-1) var(--rx-ease-out),transform var(--rx-dur-1) var(--rx-ease-out),display var(--rx-dur-1) allow-discrete}
 #rx-peek.rx-show{display:block;opacity:1;transform:none;pointer-events:auto;transition-duration:var(--rx-dur-2);transition-timing-function:var(--rx-ease)}
+#rx-peek.rx-show.rx-yield{visibility:hidden;pointer-events:none}
 @starting-style{#rx-peek.rx-show{opacity:0;transform:translateY(4px) scale(.98)}}
 #rx-peek .rx-head{display:flex;gap:10px;align-items:center;margin-bottom:10px}
 #rx-peek .rx-body{width:64px;height:64px;border-radius:var(--rx-r2);background:var(--rx-surface-3);object-fit:cover;flex:none}
@@ -72,15 +73,51 @@ function ensureCard(): HTMLDivElement {
   return card;
 }
 
+// Roblox's own hover cards (Home friends carousel: game + Join; friends page / profile popovers). The peek must never cover
+// them: it is placed beside them, re-checked while open (Roblox may open its card after ours), and closes when the
+// pointer moves into one. Portaled popovers only; the tile button (class options-dropdown) is not matched.
+const NATIVE_POP = "[class*='friend-tile-dropdown'],[data-testid*='friend-tile-dropdown'],[class*='friend-card-dropdown'],.popover,.rbx-popover-content,.popover-content,[data-radix-popper-content-wrapper],[role='dialog'],[role='tooltip'],[role='menu']";
+const isOurs = (el: Element) => !!el.closest("#rx-peek,[id^='rx-'],[class^='rx-']");
+function nativePops(anchor: Element): DOMRect[] {
+  const ar = anchor.getBoundingClientRect(), out: DOMRect[] = [];
+  // plus any floating layer portaled straight into <body> (Roblox's React popovers), whatever its class
+  const portals = [...document.body.children].filter((el) => el.id !== "rx-peek" && /^(fixed|absolute)$/.test(getComputedStyle(el).position));
+  for (const el of [...document.querySelectorAll(NATIVE_POP), ...portals]) {
+    if (isOurs(el) || el.contains(anchor)) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width < 20 || r.height < 20) continue;
+    // only cards near this avatar (a far-away menu is not in the way)
+    if (r.right < ar.left - 480 || r.left > ar.right + 480 || r.bottom < ar.top - 480 || r.top > ar.bottom + 480) continue;
+    if (getComputedStyle(el).visibility === "hidden") continue;
+    out.push(r);
+  }
+  return out;
+}
+const overlaps = (x: number, y: number, w: number, hgt: number, r: DOMRect) => x < r.right && x + w > r.left && y < r.bottom && y + hgt > r.top;
 function place(anchor: Element) {
   const c = card!;
   const r = anchor.getBoundingClientRect();
-  const cw = c.offsetWidth, ch = c.offsetHeight;
-  let left = Math.min(Math.max(8, r.left), window.innerWidth - cw - 8);
-  let top = r.bottom + 8;
-  if (top + ch > window.innerHeight - 8) top = Math.max(8, r.top - ch - 8);
+  const cw = c.offsetWidth, ch = c.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
+  const cx = (x: number) => Math.min(Math.max(8, x), vw - cw - 8), cy = (y: number) => Math.min(Math.max(8, y), vh - ch - 8);
+  const below = r.bottom + 8, above = r.top - ch - 8;
+  const pops = nativePops(anchor);
+  const cands: [number, number][] = [[cx(r.left), below + ch > vh - 8 ? Math.max(8, above) : below]];
+  if (pops.length) {
+    const u = pops.reduce((a, b) => new DOMRect(Math.min(a.left, b.left), Math.min(a.top, b.top), Math.max(a.right, b.right) - Math.min(a.left, b.left), Math.max(a.bottom, b.bottom) - Math.min(a.top, b.top)));
+    const top = cy(Math.min(r.top, u.top));
+    cands.push([u.right + 8, top], [u.left - cw - 8, top], [cx(r.left), cy(Math.max(r.bottom, u.bottom) + 8)], [cx(r.left), Math.min(r.top, u.top) - ch - 8]);
+  }
+  // clamp each spot to the viewport, then take the first that keeps clear of Roblox's card
+  const pick = !pops.length ? cands[0] : cands.map(([x, y]): [number, number] => [cx(x), cy(y)]).find(([x, y]) => !pops.some((p) => overlaps(x, y, cw, ch, p)));
+  c.classList.toggle("rx-yield", !pick); // no free spot: stay out of the way (hidden, never over Roblox's Join)
+  const [left, top] = pick ?? cands[0];
   c.style.left = `${left}px`;
   c.style.top = `${top}px`;
+}
+let watchTimer = 0;
+function watchNative() {
+  clearInterval(watchTimer);
+  watchTimer = window.setInterval(() => { if (currentAnchor && card?.classList.contains("rx-show")) place(currentAnchor); else clearInterval(watchTimer); }, 150);
 }
 
 const linkChanges = new MutationObserver(hide);
@@ -88,7 +125,8 @@ function hide() {
   linkChanges.disconnect();
   clearTimeout(showTimer);
   clearTimeout(hideTimer);
-  card?.classList.remove("rx-show");
+  clearInterval(watchTimer);
+  card?.classList.remove("rx-show", "rx-yield");
   currentAnchor = null;
   token++;
 }
@@ -119,6 +157,7 @@ async function show(anchor: Element, uid: number) {
   c.replaceChildren(h("div", { class: "rx-skel" }));
   c.classList.add("rx-show");
   place(anchor);
+  watchNative();
 
   try {
     // the name is a nicety: never let a slow/rate-limited users API hold the card up for more than a few seconds
@@ -162,6 +201,7 @@ async function showGroup(anchor: Element, gid: number) {
   c.replaceChildren(h("div", { class: "rx-skel" }));
   c.classList.add("rx-show");
   place(anchor);
+  watchNative();
   let g: GroupCard | null = null;
   try { g = await loadGroup(gid); } catch { /* below */ }
   if (my !== token) return;
@@ -193,6 +233,7 @@ function onOver(e: MouseEvent) {
   const t = e.target as Element | null;
   const a = t?.closest?.(LINK) as HTMLAnchorElement | null;
   if (!a || a.closest("#rx-peek")) return;
+  if (a.closest(NATIVE_POP) && !isOurs(a)) return; // links inside Roblox's own hover card
   if (a === currentAnchor) { clearTimeout(hideTimer); return; }
   const href = a.getAttribute("href") ?? "";
   const m = USER_HREF.exec(href);
@@ -215,6 +256,7 @@ function onOut(e: MouseEvent) {
   const to = e.relatedTarget as Element | null;
   if (to && (a.contains(to) || to.closest?.("#rx-peek"))) return;
   clearTimeout(showTimer);
+  if (to && !isOurs(to) && (to.closest?.(NATIVE_POP) || nativePops(a).some((p) => { const t = to.getBoundingClientRect(); return t.left >= p.left && t.right <= p.right && t.top >= p.top && t.bottom <= p.bottom; }))) { hide(); return; } // into Roblox's card (Join): get out of its way now
   scheduleHide();
 }
 
