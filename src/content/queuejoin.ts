@@ -8,7 +8,7 @@ import { getFriendStatus, getUser, rbx } from "../shared/api";
 import { profileUserId } from "../shared/banned";
 import { metaUid } from "../shared/rcache";
 import { viewerId } from "../shared/session";
-import { showLaunch } from "../shared/launch";
+import { joinGame, showLaunch, type JoinTarget } from "../shared/launch";
 import { namesHidden } from "../shared/launchNotice";
 import { capacityOf, isJoinable, clampPoll, initial, nextDelayMs, parsePresence, reduce, statusLine, type Effect, type PresenceRes, type QEvent, type QState } from "../shared/queuejoin";
 
@@ -29,14 +29,6 @@ const CSS = `
 `;
 
 const profileId = () => profileUserId(location.pathname);
-
-/** Open the join link the way a click on a roblox:// link does (the page's own protocol handler prompt appears). */
-function launch(url: string) {
-  const a = h("a", { href: url, hidden: true, rel: "noopener" });
-  document.body.append(a);
-  a.click();
-  a.remove();
-}
 
 async function main() {
   const uid = profileId();
@@ -95,9 +87,16 @@ async function main() {
     if (!e) return;
     clearTimeout(timer);
     if (e.kind === "launch") {
-      notice.replaceChildren(h("a", { href: e.url, "data-rx": "manual" }, "Nothing happened? Click here to join.")); // stays after the launch notice closes
+      const target: JoinTarget = { kind: "server", placeId: e.placeId, jobId: e.gameId };
+      // stays after the launch notice closes; a real click on it launches again with a fresh ticket (href = the old link, for middle click / copy)
+      notice.replaceChildren(h("a", { href: e.url, "data-rx": "manual", onclick: (ev: MouseEvent) => {
+        if (!ev.isTrusted || ev.button !== 0 || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey) return;
+        ev.preventDefault(); void joinGame(target);
+      } }, "Nothing happened? Click here to join."));
       notice.hidden = false;
-      launch(e.url);        // exactly once per queue: reduce() returns this effect only on the queued -> launched step
+      // exactly once per queue: reduce() returns this effect only on the queued -> launched step. The user armed it with the Queue click;
+      // the browser may want a fresh click for the prompt by now, which is what the manual link above is for.
+      void joinGame(target);
       showLaunch({ kind: "friend", title: where, names: name === ANY ? [] : [name] });
     }
   }

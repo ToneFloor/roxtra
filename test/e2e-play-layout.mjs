@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { build } from "esbuild";
 import { chromium } from "playwright";
+import { isLaunch, TICKET } from "./launch-mock.mjs";
 
 export async function testPlayLayout(page, capture = async () => {}) {
   await page.setContent(`<style>
@@ -27,10 +28,16 @@ export async function testPlayLayout(page, capture = async () => {}) {
   });
   const script = await build({ entryPoints: ["src/content/quickplay.ts"], bundle: true, write: false });
   await page.addScriptTag({ content: script.outputFiles[0].text });
-  // the notice module (content/launch-notice.js in the extension) served to launch.ts as a data: URL
-  const notice = await build({ entryPoints: ["src/shared/launchNotice.ts"], bundle: true, format: "esm", write: false });
-  const noticeUrl = "data:text/javascript;base64," + Buffer.from(notice.outputFiles[0].text).toString("base64");
-  await page.evaluate((u) => { window.chrome.runtime = { getURL: () => u }; }, noticeUrl);
+  // the lazy modules (content/launch-notice.js and content/roblox-launch.js in the extension) served to launch.ts as data: URLs
+  const mod = async (f) => "data:text/javascript;base64," + Buffer.from((await build({ entryPoints: [f], bundle: true, format: "esm", write: false })).outputFiles[0].text).toString("base64");
+  const urls = { "content/launch-notice.js": await mod("src/shared/launchNotice.ts"), "content/roblox-launch.js": await mod("src/shared/robloxLaunch.ts") };
+  await page.evaluate((u) => { window.chrome.runtime = { getURL: (p) => u[p] }; }, urls);
+  // offline page: auth.roblox.com answers through a fetch stub (the ticket arrives after the CSRF handshake, like Roblox)
+  await page.evaluate((T) => { window.__tickets = 0; window.fetch = async (url, init) => {
+    if (/client-assertion/.test(url)) return new Response(JSON.stringify({ clientAssertion: "a" }), { status: 200 });
+    window.__tickets++;
+    return init.headers["X-CSRF-TOKEN"] === "tok" ? new Response("{}", { status: 200, headers: { "rbx-authentication-ticket": T } }) : new Response("{}", { status: 403, headers: { "x-csrf-token": "tok" } });
+  }; }, TICKET);
   const play = page.getByRole("button", { name: "Play" });
   for (const [card, column] of [[".game-card", ".thumb"], [".grid-tile", ".featured-game-icon-container"]]) {
     await page.locator(column).hover();
@@ -46,7 +53,10 @@ export async function testPlayLayout(page, capture = async () => {}) {
     await capture(card.slice(1));
     await page.locator(card + " a").evaluate(a => { a.href = "/games/33"; });
     await play.click();
-    assert.deepEqual(await page.evaluate(() => window.launches.splice(0)), ["roblox://experiences/start?placeId=33"]);
+    await page.waitForFunction(() => window.launches.length > 0, null, { timeout: 4000 });
+    const got = await page.evaluate(() => window.launches.splice(0));
+    assert.equal(got.length, 1, JSON.stringify(got));
+    assert.ok(isLaunch(got[0], { request: "RequestGame", placeId: "33" }), "Roblox's own launch: roblox-player: with the ticket, place 33");
     // the "Opening Roblox…" notice: one, automatic server, focus left on Play, Esc closes it
     const notice = page.locator("#rx-launch");
     await notice.waitFor({ timeout: 2500 });

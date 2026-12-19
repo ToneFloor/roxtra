@@ -68,7 +68,7 @@ assert.ok(!/universeId=5"\]/.test(css.replace('a[href$="universeId=5"]', "")));
 
 // ── links and counts ──
 assert.equal(m.serversUrl(920587237), "https://www.roblox.com/games/920587237/#!/game-instances");
-assert.equal(m.startUrl(1818), "roblox://experiences/start?placeId=1818");
+assert.equal(m.startUrl, undefined, "Play launches through shared/launch.ts joinGame (robloxlaunch.test.mjs)");
 assert.equal(m.shortCount(0), "0");
 assert.equal(m.shortCount(999), "999");
 assert.equal(m.shortCount(1234), "1.2K");
