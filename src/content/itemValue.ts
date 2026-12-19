@@ -115,7 +115,7 @@ function chart(all: Day[], readout: HTMLElement) {
     const { lo, hi } = yRange(rows, [value]);
     const n = rows.length, step = (W - 8) / Math.max(1, n - 1);
     x = (i) => 4 + (n === 1 ? (W - 8) / 2 : i * step);
-    y = (v) => PRICE_H - ((v - lo) / (hi - lo)) * (PRICE_H - 6);
+    y = (v) => PRICE_H - ((Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo)) * (PRICE_H - 6); // outliers outside the fences sit on the edge
     const vmax = Math.max(1, ...rows.map((r) => r.volume));
     const bw = Math.max(1, Math.min(14, step * 0.7));
     svg.replaceChildren();

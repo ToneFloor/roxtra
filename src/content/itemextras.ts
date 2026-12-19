@@ -220,7 +220,7 @@ function feeCells(d: Details, area: HTMLElement): HTMLElement[] {
     area.insertBefore(calc, area.querySelector(".rx-data"));
     update();
     syncPrices(area);
-  } else {
+  } else if (isLimitedItem(d)) { // only items you can resell (owner 2026-12-19: not on non-tradable items / bundles)
     out.push(h("div", { class: "rx-cell rx-calc" }, h("div", { class: "rx-k" }, "If you sell at"), h("div", null, input, " → ", res), h("div", { class: "rx-sub" }, "Robux you keep after the 30% fee")));
   }
   return out;
@@ -340,7 +340,9 @@ async function rapCell(d: Details, id: number): Promise<HTMLElement | null> {
   if (!isLimitedItem(d)) return null;
   const price = d.lowestResalePrice;
   if (typeof price !== "number" || price <= 0) return null;
-  const resale = await getResaleData(id).catch(() => null);
+  // marketplace-sales has today's RAP; economy's resale-data stopped updating on 2025-01-31 (fallback for items without a collectible id)
+  const cid = d.collectibleItemId;
+  const resale = await (cid ? rbx<{ recentAveragePrice?: number }>(`https://apis.roblox.com/marketplace-sales/v1/item/${cid}/resale-data`, { ttl: 600_000, retry429: false }) : getResaleData(id)).catch(() => null);
   const rap = resale?.recentAveragePrice ?? 0;
   const after = rapAfter(rap, price);
   if (after === null) return null;

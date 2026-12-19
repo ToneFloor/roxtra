@@ -4,7 +4,8 @@
 // tile's link and never over the title or the stats row). Shown by CSS while the tile is hovered or focused.
 //   top:    Add to playlist (local playlists) · Hide from recommendations (local hidden list) · Random server · Play
 //   bottom: friends in this game (stacked avatars, name tooltip, player card) · (i) game info · View Servers
-// Requests: none to show the buttons. Play: none. Random server: one games.roblox.com servers/Public page on click (Roblox allows ~3 a
+// Requests: none to show the buttons. Play: an authentication ticket on click (shared/robloxLaunch.ts); a tile without a place id
+// looks up its root place on hover (cached). Random server: one games.roblox.com servers/Public page on click (Roblox allows ~3 a
 // minute). Info: games/v1/games for that universe on click (10 min cache, the same URL quick play and Charts use). Friends: the presence
 // the Home friends row already fetched (shared().friendPresence); without it, ONE friends list + presence lookup on the first hover, asked
 // again only on a later hover after 2 minutes (no timer). Player card: users + 3 friend counts, after a dwell on one avatar (10 min cache).
@@ -15,13 +16,12 @@ import { icon, type IconName } from "../shared/icons";
 import { ApiError, getFriends, getJoinableServers, getUser, rbx, thumb } from "../shared/api";
 import { viewerId } from "../shared/session";
 import { shared } from "../shared/shared";
-import { showLaunch, shownThumb } from "../shared/launch";
+import { joinGame, showLaunch, shownThumb } from "../shared/launch";
 import { ensureStyle, hiddenOp, openAddToPlaylist, popAt, type GameRef } from "../shared/discoverUi";
 import { normalizeServers, pickRandom } from "../shared/servers";
-import { launchUrl } from "../shared/queuejoin";
 import { chunk, presenceMap } from "../shared/home";
 import { formatDate } from "../shared/dateFormat";
-import { cfgKey, friendsInGame, isStale, serversUrl, shortCount, stackOf, startUrl, THUMB, tileIds, type TileCfg } from "../shared/tiles";
+import { cfgKey, friendsInGame, isStale, serversUrl, shortCount, stackOf, THUMB, tileIds, type TileCfg } from "../shared/tiles";
 
 const CSS = `
 :where([data-rx-tb]){position:relative}
@@ -195,6 +195,7 @@ export function show(c: HTMLElement, conf: TileCfg) {
   const g = gameOf(c);
   const pill = ov.querySelector<HTMLAnchorElement>(".rx-tb-pill");
   if (pill) pill.href = g.placeId ? serversUrl(g.placeId) : "#";
+  if (!g.placeId && g.universeId && (cfg.play || cfg.random)) void complete(g); // Play needs the root place: look it up on hover (cached), not after the click
   if (cfg.friends) void drawFriends(c, g);
 }
 
@@ -254,44 +255,45 @@ function onClick(e: MouseEvent) {
   if (act === "playlist") void addToPlaylist(el, c);
   else if (act === "hide") void hideTile(c);
   else if (act === "info") void openInfo(el, c);
-  else if ((act === "play" || act === "random") && e.isTrusted) void (act === "play" ? play(c) : randomServer(el, c));
+  else if ((act === "play" || act === "random") && e.isTrusted) { if (act === "play") play(c); else randomServer(el, c); } // trusted clicks only: they launch
   else if (act === "friend") openProfile(Number(el.dataset.uid));
 }
 
-/** Open a roblox:// link the way a click on it does (the page's own protocol prompt appears); the same path quick play uses. */
-function launch(url: string) {
-  const a = h("a", { href: url, hidden: true, rel: "noopener" });
-  document.body.append(a);
-  a.click();
-  a.remove();
-}
 const notice = (c: Element, kind: "auto" | "server") =>
   showLaunch({ kind, title: gameOf(c).name, thumb: shownThumb(c.querySelector<HTMLImageElement>(`${THUMB} img`)) });
+/** The tile's place: from its link when it has one (no wait), else the cached root-place lookup show() already started on hover. */
+const placeOfTile = (c: HTMLElement) => { const g = gameOf(c); return g.placeId ? Promise.resolve(g) : complete(g); };
 
-async function play(c: HTMLElement) {
-  const g = await complete(gameOf(c));
-  if (!g.placeId) return say("Couldn't find this game's place.");
-  launch(startUrl(g.placeId));
-  notice(c, "auto");
+/** Play: Roblox's own launch (shared/launch.ts joinGame), started inside the click; the place lookup (if any) runs alongside the ticket. */
+function play(c: HTMLElement) {
+  void joinGame(placeOfTile(c).then((g) => {
+    if (!g.placeId) { say("Couldn't find this game's place."); return null; }
+    notice(c, "auto");
+    return { kind: "public" as const, placeId: g.placeId };
+  }));
 }
 
 let rolling = false;
-async function randomServer(b: HTMLElement, c: HTMLElement) {
+function randomServer(b: HTMLElement, c: HTMLElement) {
   if (rolling) return;
   rolling = true;
   b.setAttribute("aria-busy", "true");
-  try {
-    const g = await complete(gameOf(c));
-    if (!g.placeId) return say("Couldn't find this game's place.");
-    // one page of open public servers (Roblox skips full ones), then a random one of those; laggy servers only when nothing else is left
-    const r = await getJoinableServers(g.placeId, "Desc");
-    const pick = pickRandom(normalizeServers(r?.data));
-    if (!pick) return say("No public server with room right now.");
-    launch(launchUrl(g.placeId, pick.id));
-    notice(c, "server");
-  } catch (err) {
-    say(err instanceof ApiError && err.status === 429 ? "Roblox limits server lookups. Try again in a minute." : "Couldn't load servers.");
-  } finally { rolling = false; b.removeAttribute("aria-busy"); }
+  const pick = (async () => {
+    try {
+      const g = await placeOfTile(c);
+      if (!g.placeId) { say("Couldn't find this game's place."); return null; }
+      // one page of open public servers (Roblox skips full ones), then a random one of those; laggy servers only when nothing else is left
+      const r = await getJoinableServers(g.placeId, "Desc");
+      const s = pickRandom(normalizeServers(r?.data));
+      if (!s) { say("No public server with room right now."); return null; }
+      notice(c, "server");
+      return { kind: "server" as const, placeId: g.placeId, jobId: s.id };
+    } catch (err) {
+      say(err instanceof ApiError && err.status === 429 ? "Roblox limits server lookups. Try again in a minute." : "Couldn't load servers.");
+      return null;
+    }
+  })();
+  void joinGame(pick).finally(() => { rolling = false; b.removeAttribute("aria-busy"); }); // the ticket request starts with the click, beside the server lookup
 }
 
 async function addToPlaylist(b: HTMLElement, c: HTMLElement) {

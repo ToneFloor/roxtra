@@ -73,7 +73,6 @@ export function hiddenTileCss(items: { universeId: number; at?: number }[], cap 
 
 /** The game page with Roblox's server list open (ROXTRA's server browser mounts in that tab). */
 export const serversUrl = (placeId: number) => `https://www.roblox.com/games/${placeId}/#!/game-instances`;
-export const startUrl = (placeId: number) => `roblox://experiences/start?placeId=${placeId}`;
 
 /** Short counts for the player card: 1234 -> "1.2K". */
 export function shortCount(n: number | null | undefined): string {

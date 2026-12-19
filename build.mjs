@@ -156,6 +156,7 @@ const lazy = {
   "content/copy-universe": "src/content/copyUniverse.ts",
   "content/banned-ui": "src/content/bannedPanel.ts",
   "content/launch-notice": "src/shared/launchNotice.ts",
+  "content/roblox-launch": "src/shared/robloxLaunch.ts", // game launcher (auth ticket + roblox-player:), imported by shared/launch.ts joinGame() on a Play/Join click
   "content/dock": "src/shared/dock.ts", // floating placement clear of Roblox's chat, imported by shared/inpage.ts only when something floats
   "content/tile-ui": "src/content/tileButtons.ts", // game tile hover buttons, imported by tileHover.ts on the first tile hover
   "content/motd-ui": "src/content/homeGreeting.ts",
