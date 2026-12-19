@@ -227,6 +227,37 @@ assert.equal((await send("saveCurrent")).code, "changed", "login changed during 
 assert.deepEqual(local.d["rx.accounts"], saveBefore);
 auth = byJar;
 
+// Roblox renews a session cookie while answering. Fails if a renewed login of the right account counts as a foreign sign-in
+// (the switch then sticks in recovery and every later switch is refused), or if the saved copy keeps the dead cookie.
+{
+  const keepStore = structuredClone(local.d["rx.accounts"]);
+  const me = keepStore.accounts.find((a) => a.userId === 5).id;
+  const dead = (tag) => () => live?.value === val(tag) ? new Response("{}", { status: 401 }) : byJar();
+  Object.assign(PEOPLE, { N3wb: PEOPLE.B0b2, Rnw2: PEOPLE.B0b2, Rnw3: PEOPLE.B0b2 });
+  // 1. the target's login is renewed during the switch check
+  live = as("A1b2"); auth = () => { if (live?.value === val("B0b2")) live = as("N3wb"); return byJar(); };
+  r = await send("switch", { id: bob });
+  assert.equal(r.userId, 20, r.error); assert.equal(live.value, val("N3wb")); assert.equal(local.d["rx.accounts.restore"], undefined);
+  auth = byJar; assert.equal((await send("switch", { id: me, force: true, from: 20 })).userId, 5, "another switch is not blocked");
+  auth = dead("B0b2"); r = await send("switch", { id: bob });
+  assert.equal(r.userId, 20, `the saved copy follows the renewed login: ${r.error}`); assert.equal(live.value, val("N3wb"));
+  // 2. signed in with a login Roblox renewed after it was saved: leaving it saves the newer one instead of refusing as "unsaved"
+  live = as("Rnw2"); auth = byJar;
+  r = await send("switch", { id: me }); assert.equal(r.userId, 5, r.error);
+  auth = dead("N3wb"); r = await send("switch", { id: bob }); assert.equal(live.value, val("Rnw2"), r.error);
+  // 3. the current login is renewed while it is being identified
+  auth = () => { if (live?.value === val("Rnw2")) live = as("Rnw3"); return byJar(); };
+  r = await send("switch", { id: me }); assert.equal(r.userId, 5, r.error); assert.equal(local.d["rx.accounts.restore"], undefined);
+  auth = dead("Rnw2"); r = await send("switch", { id: bob }); assert.equal(live.value, val("Rnw3"), r.error);
+  // a different account appearing mid-check is still a conflict
+  live = as("A1b2"); auth = () => live?.value === val("Rnw3") ? (live = as("Fr4k"), PEOPLE.B0b2) : byJar();
+  assert.equal((await send("switch", { id: bob })).code, "changed");
+  auth = byJar; r = await send("state");
+  assert.equal((await send("resolveRecovery", { ticket: r.recovery.ticket, action: "restore" })).ok, true);
+  for (const t of ["N3wb", "Rnw2", "Rnw3"]) delete PEOPLE[t];
+  local.d["rx.accounts"] = keepStore; live = as("A1b2");
+}
+
 // A switch with a failed rollback must block identity reads and survive worker restart.
 live = as("A1b2"); auth = () => live.value === val("B0b2") ? PEOPLE.Fr4k : byJar();
 const realWrite = chrome.cookies.set;
