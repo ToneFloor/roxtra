@@ -251,7 +251,7 @@ try {
   check("no page errors on the item page", ierrs.length === 0, ierrs.join("|"));
 
   // ── options page ──
-  const op = await ctx.newPage(); await op.goto(`chrome-extension://${id}/options/options.html`); await op.waitForSelector("section .row");
+  const op = await ctx.newPage(); await op.goto(`chrome-extension://${id}/options/options.html#g-Notifications`); await op.waitForSelector("section .row");
   const rowsN = await op.locator("#g-Notifications .row").count();
   // Updated after the messages/new-releases merge: the group gained "Clean messages view" + "Mark read, unread and archive"
   // (messages.view / messages.actions moved here) and "New releases from watched creators" (notify.newReleases) = 12 rows.

@@ -21,7 +21,8 @@ try {
   let [sw] = ctx.serviceWorkers(); sw ??= await ctx.waitForEvent("serviceworker");
   const id = new URL(sw.url()).host;
   const opt = await ctx.newPage(); const errs = []; opt.on("pageerror", (e) => errs.push(e.message));
-  await opt.goto(`chrome-extension://${id}/options/options.html`);
+  await opt.goto(`chrome-extension://${id}/options/options.html#g-Appearance`);
+  await opt.click("#theme-packs > summary");
   await opt.waitForSelector("#rx-themepacks");
   check("creator module not loaded before the click", await opt.evaluate(() => !document.querySelector("#rx-theme-creator") && !performance.getEntriesByType("resource").some((r) => r.name.includes("themecreator-ui"))));
   await opt.locator("#rx-themepacks button", { hasText: "Create a theme" }).click();
@@ -105,7 +106,7 @@ try {
 
   // Classic mode: every colour listed, preview not clickable
   await opt.evaluate(async () => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), "theme.creatorMode": "classic" } }); });
-  await opt.reload(); await opt.waitForSelector("#rx-themepacks");
+  await opt.reload(); await opt.click("#theme-packs > summary"); await opt.waitForSelector("#rx-themepacks");
   await opt.locator("#rx-themepacks button", { hasText: "Create a theme" }).click();
   await opt.locator("#rx-theme-creator").waitFor();
   const fields = await opt.locator("#rx-theme-creator .tc-side .tc-f").count();
