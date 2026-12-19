@@ -1,7 +1,8 @@
 // Standalone Roblox API action engine for ROXTRA's live MCP bridge.
-// No chrome.* access and no top-level listeners or storage reads: the background worker can import it safely.
+import { loginMark } from "./accountSession";
 
-export type RpcResult = { ok: true; data: unknown } | { ok: false; error: string; code?: string; details?: unknown };
+type Failure = { ok: false; error: string; code?: string; details?: unknown };
+export type RpcResult = { ok: true; data: unknown } | Failure;
 
 class BadUrlError extends Error {}
 
@@ -33,7 +34,12 @@ function clampLimit(v: unknown, def: number): number {
 }
 
 // ── Roblox HTTP helper ───────────────────────────────────────────────────────
-let csrfToken = "";
+const csrfTokens = new Map<string, string>();
+
+function retryDelay(header: string | null, attempt: number) {
+  const ms = header === null ? NaN : Number.isFinite(Number(header)) ? Number(header) * 1000 : Date.parse(header) - Date.now();
+  return Math.max(0, Number.isFinite(ms) ? ms : 500 * 2 ** attempt) + Math.floor(Math.random() * 200);
+}
 
 type RbxResponse = {
   status: number;
@@ -43,6 +49,7 @@ type RbxResponse = {
   challengeId: string | null;
   challengeType: string | null;
   challengeMetadata: string | null;
+  retryAfter?: string;
   data: unknown;
 };
 type RbxInit = { method?: string; body?: unknown; headers?: Record<string, string>; csrf?: boolean };
@@ -54,46 +61,60 @@ async function rbxRequest(rawUrl: string, init: RbxInit, fetchImpl: typeof fetch
   const wantCsrf = init.csrf ?? method !== "GET";
   const bodyText = init.body === undefined ? undefined : JSON.stringify(init.body);
 
-  const send = (): Promise<Response> => {
+  const mark = wantCsrf ? await loginMark() : null;
+  let token = mark ? csrfTokens.get(mark) : undefined, refreshed = false, retries = 0;
+  for (;;) {
     const headers: Record<string, string> = { accept: "application/json" };
     if (init.headers) for (const [k, v] of Object.entries(init.headers)) if (typeof v === "string") headers[k.toLowerCase()] = v;
     if (bodyText !== undefined && !headers["content-type"]) headers["content-type"] = "application/json";
-    if (wantCsrf && csrfToken) headers["x-csrf-token"] = csrfToken;
-    return fetchImpl(url.toString(), { method, credentials: "include", cache: "no-store", headers, body: bodyText });
-  };
-
-  let res = await send();
-  if (res.status === 403) {
-    const fresh = res.headers.get("x-csrf-token");
-    if (fresh) {
-      csrfToken = fresh;
-      res = await send();
+    if (token) headers["x-csrf-token"] = token;
+    const res = await fetchImpl(url.toString(), {
+      method, credentials: "include", cache: "no-store", redirect: "error", headers, body: bodyText, signal: AbortSignal.timeout(15_000),
+    });
+    const fresh = res.headers.get("x-csrf-token"), retryAfter = res.headers.get("retry-after");
+    const challengeId = res.headers.get("rblx-challenge-id"), challengeType = res.headers.get("rblx-challenge-type");
+    const text = await res.text();
+    if (!challengeId && !challengeType) {
+      if (wantCsrf && res.status === 403 && fresh && !refreshed) {
+        refreshed = true;
+        token = fresh;
+        if (mark) {
+          csrfTokens.set(mark, fresh);
+          if (csrfTokens.size > 12) csrfTokens.delete(csrfTokens.keys().next().value!);
+        }
+        continue;
+      }
+      // A 5xx after a purchase or other mutation has an unknown outcome. Never replay it.
+      if (retries < 2 && (res.status === 429 || (method === "GET" && res.status >= 500))) {
+        const ms = retryDelay(retryAfter, retries++);
+        if (ms <= 5200) {
+          await new Promise((resolve) => setTimeout(resolve, ms));
+          continue;
+        }
+      }
     }
+    let data: unknown = null;
+    if (text) { try { data = JSON.parse(text); } catch { data = text; } }
+    return {
+      status: res.status, ok: res.ok, contentType: res.headers.get("content-type"), headerCsrf: fresh,
+      challengeId, challengeType, challengeMetadata: res.headers.get("rblx-challenge-metadata"),
+      ...(retryAfter ? { retryAfter } : {}), data,
+    };
   }
-  const text = await res.text();
-  let data: unknown = null;
-  if (text) { try { data = JSON.parse(text); } catch { data = text; } }
-  return {
-    status: res.status, ok: res.ok,
-    contentType: res.headers.get("content-type"),
-    headerCsrf: res.headers.get("x-csrf-token"),
-    challengeId: res.headers.get("rblx-challenge-id"),
-    challengeType: res.headers.get("rblx-challenge-type"),
-    challengeMetadata: res.headers.get("rblx-challenge-metadata"),
-    data,
-  };
 }
 
-const challengeOf = (r: RbxResponse): RpcResult | null =>
-  r.status === 403 && r.challengeId
+const challengeOf = (r: RbxResponse): Failure | null =>
+  r.status === 403 && (r.challengeId || r.challengeType)
     ? {
-      ok: false, code: "challenge", error: "Roblox requires a verification challenge for this action.",
+      ok: false, code: "challenge", error: /twostep|2step/i.test(r.challengeType ?? "")
+        ? "Roblox requires 2-Step Verification. Complete it on Roblox before retrying."
+        : "Roblox requires a verification challenge for this action.",
       details: { status: r.status, challengeId: r.challengeId, challengeType: r.challengeType, challengeMetadata: r.challengeMetadata, data: r.data },
     }
     : null;
 
-const httpError = (r: RbxResponse, extra: Obj = {}): RpcResult => ({
-  ok: false, code: "http_error", error: `Roblox answered ${r.status}.`, details: { status: r.status, data: r.data, ...extra },
+const httpError = (r: RbxResponse, extra: Obj = {}): Failure => ({
+  ok: false, code: "http_error", error: `Roblox answered ${r.status}.`, details: { status: r.status, data: r.data, ...(r.retryAfter ? { retryAfter: r.retryAfter } : {}), ...extra },
 });
 
 // ── permissions helpers ──────────────────────────────────────────────────────
@@ -141,9 +162,85 @@ function discoverPerms(resp: unknown): Record<string, boolean> {
 const RBX_GROUPS = "https://groups.roblox.com/v1/groups";
 const RBX_CLOUD_AUTH = "https://apis.roblox.com/cloud-authentication/v1";
 
+// Groups v1 Create/UpdateRoleSetRequest.isPrivate. The role response omits false.
+function visibilityError(role: unknown, hidden: unknown): RpcResult | null {
+  if (hidden === undefined || (isObj(role) && posInt(role.id) && (role.isPrivate ?? false) === hidden)) return null;
+  return { ok: false, code: "visibility_mismatch", error: "Roblox accepted the write but did not confirm role visibility. Check the role before retrying.", details: { role } };
+}
+
+const MAX_PAGES = 20;
+async function pages(url: string, fetchImpl: typeof fetch): Promise<RbxResponse> {
+  const next = new URL(url), seen = new Set<string>(), rows: unknown[] = [];
+  for (;;) {
+    const cursor = next.searchParams.get("cursor") ?? "";
+    if (seen.has(cursor) || seen.size === MAX_PAGES) throw new Error("Repeated cursor or more than 20 pages. Request individual pages.");
+    seen.add(cursor);
+    const res = await rbxRequest(next.href, {}, fetchImpl);
+    if (!res.ok) return res;
+    const page = res.data;
+    if (!isObj(page) || !Array.isArray(page.data) || page.data.length > 100 ||
+        (page.nextPageCursor != null && typeof page.nextPageCursor !== "string")) throw new Error("Unexpected Roblox page.");
+    rows.push(...page.data);
+    if (!page.nextPageCursor) return { ...res, data: { data: rows, nextPageCursor: null } };
+    next.searchParams.set("cursor", page.nextPageCursor);
+  }
+}
+
+function select(data: unknown, fields: unknown) {
+  if (!Array.isArray(fields)) return data;
+  const pick = (row: unknown) => isObj(row) ? Object.fromEntries(fields.filter(k => Object.hasOwn(row, k)).map(k => [k, row[k]])) : row;
+  return Array.isArray(data) ? data.map(pick) : isObj(data) && Array.isArray(data.data)
+    ? { ...data, data: data.data.map(pick) } : pick(data);
+}
+
+function memberIds(data: unknown, requests: boolean, excludeOwner = false) {
+  if (!isObj(data) || !Array.isArray(data.data)) throw new Error("Missing member list.");
+  const ids = new Set<number>();
+  for (const row of data.data) {
+    const user = requests ? row?.requester : row?.user ?? row;
+    if (!Number.isSafeInteger(user?.userId) || user.userId <= 0) throw new Error("Missing member id.");
+    if (excludeOwner) {
+      if (!Number.isInteger(row.role?.rank)) throw new Error("Cannot identify the owner on this page.");
+      if (row.role.rank === 255) continue;
+    }
+    ids.add(user.userId);
+  }
+  return [...ids];
+}
+
+// Take a snapshot before accepting anything. Writes change the collection behind the cursor.
+async function changeMembers(groupId: number, ids: number[], fetchImpl: typeof fetch, roleId?: number): Promise<RpcResult> {
+  const base = `${RBX_GROUPS}/${groupId}`, size = roleId ? 1 : 100;
+  for (let i = 0; i < ids.length; i += size) {
+    const chunk = ids.slice(i, i + size);
+    const progress = () => ({ completed: ids.slice(0, i), attempted: chunk, remaining: ids.length - i - chunk.length });
+    try {
+      const res = roleId
+        ? await rbxRequest(`${base}/users/${chunk[0]}`, { method: "PATCH", body: { roleId } }, fetchImpl)
+        : await rbxRequest(base + "/join-requests", { method: "POST", body: { UserIds: chunk } }, fetchImpl);
+      if (!res.ok) {
+        const failure = challengeOf(res) ?? httpError(res);
+        return { ...failure, details: { ...progress(), ...(isObj(failure.details) ? failure.details : {}) } };
+      }
+    } catch (e) {
+      return { ...requestError(e), details: progress() };
+    }
+  }
+  return { ok: true, data: { groupId, roleId, count: ids.length } };
+}
+
+function requestError(e: unknown): Failure {
+  if (e instanceof Error && e.name === "AbortError") return { ok: false, code: "aborted", error: e.message };
+  if (e instanceof Error && e.name === "TimeoutError") return { ok: false, code: "timeout", error: "Roblox timed out. Check write status before retrying." };
+  if (e instanceof BadUrlError) return { ok: false, code: "bad_url", error: "Only https://roblox.com URLs are allowed." };
+  return { ok: false, code: "error", error: e instanceof Error ? e.message : "Roblox request failed." };
+}
+
 export async function handleRobloxRpc(op: string, params: Record<string, unknown>, fetchImpl: typeof fetch = fetch): Promise<RpcResult> {
   const p: Obj = isObj(params) ? params : {};
   try {
+    if (p.hidden !== undefined && typeof p.hidden !== "boolean") return bad("hidden must be a boolean.");
+    if (p.fields !== undefined && (!Array.isArray(p.fields) || !p.fields.length || p.fields.some(k => typeof k !== "string" || !k))) return bad("fields must list property names.");
     switch (op) {
       case "roblox.fetch": {
         const rawUrl = typeof p.url === "string" ? p.url : "";
@@ -154,7 +251,8 @@ export async function handleRobloxRpc(op: string, params: Record<string, unknown
         if (isObj(p.headers)) for (const [k, v] of Object.entries(p.headers)) if (typeof v === "string") headers[k] = v;
         const body = "body" in p && p.body !== undefined ? p.body : undefined;
         const csrf = typeof p.csrf === "boolean" ? p.csrf : undefined;
-        const res = await rbxRequest(rawUrl, { method, body, headers, csrf }, fetchImpl);
+        if (p.all === true && (method !== "GET" || body !== undefined || p.headers || csrf)) return bad("all needs a plain GET.");
+        const res = p.all === true ? await pages(rawUrl, fetchImpl) : await rbxRequest(rawUrl, { method, body, headers, csrf }, fetchImpl);
         const ch = challengeOf(res); if (ch) return ch;
         return {
           ok: true,
@@ -164,7 +262,7 @@ export async function handleRobloxRpc(op: string, params: Record<string, unknown
               contentType: res.contentType, csrfToken: res.headerCsrf, challengeId: res.challengeId,
               challengeType: res.challengeType, challengeMetadata: res.challengeMetadata,
             },
-            data: res.data,
+            data: res.ok ? select(res.data, p.fields) : res.data,
           },
         };
       }
@@ -173,24 +271,26 @@ export async function handleRobloxRpc(op: string, params: Record<string, unknown
         const groupId = posInt(p.groupId);
         if (!groupId) return bad("groupId must be a positive integer.");
         const base = `${RBX_GROUPS}/${groupId}`;
-        const group = await rbxRequest(base, {}, fetchImpl);
-        let ch = challengeOf(group); if (ch) return ch;
-        if (!group.ok) return httpError(group);
-        const membership = await rbxRequest(`${base}/membership`, {}, fetchImpl);
-        ch = challengeOf(membership); if (ch) return ch;
-        if (!membership.ok) return httpError(membership);
-        const roles = await rbxRequest(`${base}/roles`, {}, fetchImpl);
-        ch = challengeOf(roles); if (ch) return ch;
-        if (!roles.ok) return httpError(roles);
-        let rolePermissions: unknown = null; let permissionsError: string | undefined;
-        if (p.includePermissions !== false) {
-          const perm = await rbxRequest(`${base}/roles/permissions`, {}, fetchImpl);
-          if (perm.ok) rolePermissions = perm.data;
-          else permissionsError = `Roblox answered ${perm.status}.`;
+        const reads = await Promise.allSettled([
+          rbxRequest(base, {}, fetchImpl), rbxRequest(base + "/membership", {}, fetchImpl),
+          rbxRequest(base + "/roles", {}, fetchImpl),
+          p.includePermissions !== false ? rbxRequest(base + "/roles/permissions", {}, fetchImpl) : null,
+        ] as const);
+        // Finish every read before releasing the account queue, even when one times out.
+        const [group, membership, roles, perm] = reads.map(r => {
+          if (r.status === "rejected") throw r.reason;
+          return r.value;
+        });
+        if (!group || !membership || !roles) return bad("Missing group data.");
+        for (const r of [group, membership, roles]) if (!r.ok) return challengeOf(r) ?? httpError(r);
+        if (perm && !perm.ok) {
+          const ch = challengeOf(perm); if (ch) return ch;
         }
+        const rolePermissions = perm?.ok ? perm.data : null;
+        const permissionsError = perm && !perm.ok ? `Roblox answered ${perm.status}.` : undefined;
         return {
           ok: true,
-          data: { groupId, group: group.data, membership: membership.data, roles: roles.data, rolePermissions, ...(permissionsError ? { permissionsError } : {}) },
+          data: select({ groupId, group: group.data, membership: membership.data, roles: roles.data, rolePermissions, ...(permissionsError ? { permissionsError } : {}) }, p.fields),
         };
       }
 
@@ -200,7 +300,8 @@ export async function handleRobloxRpc(op: string, params: Record<string, unknown
         const res = await rbxRequest(`${RBX_GROUPS}/${groupId}/users`, { method: "POST", body: {} }, fetchImpl);
         const ch = challengeOf(res); if (ch) return ch;
         if (!res.ok) return httpError(res);
-        return { ok: true, data: { groupId, joined: true, status: res.status, data: res.data } };
+        // A successful submission can still need group approval.
+        return { ok: true, data: { groupId, submitted: true, status: res.status, data: res.data } };
       }
 
       case "group.members": {
@@ -219,14 +320,23 @@ export async function handleRobloxRpc(op: string, params: Record<string, unknown
         } else {
           url = `${RBX_GROUPS}/${groupId}/users?limit=${limit}&sortOrder=Asc${cursorQ}`;
         }
-        const res = await rbxRequest(url, {}, fetchImpl);
-        const ch = challengeOf(res); if (ch) return ch;
-        if (!res.ok) return httpError(res);
-        return { ok: true, data: res.data };
+        if (p.excludeOwner && (!p.compact || p.roleId || kind !== "members")) return bad("excludeOwner needs compact members without a role filter.");
+        const res = p.all === true ? await pages(url, fetchImpl) : await rbxRequest(url, {}, fetchImpl);
+        if (!res.ok) return challengeOf(res) ?? httpError(res);
+        if (p.compact === true && isObj(res.data)) return { ok: true, data: {
+          userIds: memberIds(res.data, kind === "joinRequests", p.excludeOwner === true), nextPageCursor: res.data.nextPageCursor ?? null,
+        } };
+        return { ok: true, data: select(res.data, p.fields) };
       }
 
       case "group.acceptJoin": {
         const groupId = posInt(p.groupId); const userId = posInt(p.userId);
+        if (p.all === true) {
+          if (!groupId || p.userId !== undefined) return bad("Give groupId and either userId or all.");
+          const res = await pages(`${RBX_GROUPS}/${groupId}/join-requests?limit=100&sortOrder=Desc`, fetchImpl);
+          if (!res.ok) return challengeOf(res) ?? httpError(res);
+          return await changeMembers(groupId, memberIds(res.data, true), fetchImpl);
+        }
         if (!groupId || !userId) return bad("groupId and userId must be positive integers.");
         const res = await rbxRequest(`${RBX_GROUPS}/${groupId}/join-requests/users/${userId}`, { method: "POST", body: {} }, fetchImpl);
         const ch = challengeOf(res); if (ch) return ch;
@@ -242,17 +352,12 @@ export async function handleRobloxRpc(op: string, params: Record<string, unknown
         const rank = typeof p.rank === "number" ? p.rank : typeof p.rank === "string" && p.rank.trim() !== "" ? Number(p.rank) : NaN;
         if (!Number.isInteger(rank) || rank < 1 || rank > 254) return bad("rank must be an integer between 1 and 254.");
         const description = typeof p.description === "string" ? p.description : "";
-        const usingGroupFunds = p.usingGroupFunds === true;
-        const res = await rbxRequest(`${RBX_GROUPS}/${groupId}/rolesets/create`, { method: "POST", body: { name, description, rank, usingGroupFunds } }, fetchImpl);
-        const ch = challengeOf(res); if (ch) return ch;
-        if (!res.ok) return httpError(res);
-        const createData = res.data;
-        const roleId = isObj(createData) ? posInt(createData.id) ?? (isObj(createData.role) ? posInt(createData.role.id) : null) : null;
-        if (p.hidden === true && roleId) {
-          const patchRes = await rbxRequest(`${RBX_GROUPS}/${groupId}/rolesets/${roleId}`, { method: "PATCH", body: { name, description, rank, onlyShowRoleToMembers: true } }, fetchImpl);
-          return { ok: true, data: { role: createData, hiddenApplied: patchRes.ok, hiddenStatus: patchRes.status, hiddenData: patchRes.data } };
-        }
-        return { ok: true, data: { role: createData } };
+        const body = { name, description, rank, usingGroupFunds: p.usingGroupFunds === true, isPrivate: p.hidden };
+        const res = await rbxRequest(`${RBX_GROUPS}/${groupId}/rolesets/create`, { method: "POST", body }, fetchImpl);
+        if (!res.ok) return challengeOf(res) ?? httpError(res);
+        const mismatch = visibilityError(res.data, p.hidden);
+        if (mismatch) return mismatch;
+        return { ok: true, data: { role: res.data, ...(p.hidden === true ? { hiddenApplied: true, hiddenStatus: res.status } : {}) } };
       }
 
       case "group.updateRole": {
@@ -262,35 +367,56 @@ export async function handleRobloxRpc(op: string, params: Record<string, unknown
         if (p.name !== undefined) body.name = p.name;
         if (p.description !== undefined) body.description = p.description;
         if (p.rank !== undefined) body.rank = p.rank;
-        if (p.hidden !== undefined) body.onlyShowRoleToMembers = !!p.hidden;
+        if (p.hidden !== undefined) body.isPrivate = p.hidden;
         const res = await rbxRequest(`${RBX_GROUPS}/${groupId}/rolesets/${roleId}`, { method: "PATCH", body }, fetchImpl);
         const ch = challengeOf(res); if (ch) return ch;
         if (!res.ok) return httpError(res);
-        return { ok: true, data: res.data };
+        return visibilityError(res.data, p.hidden) ?? { ok: true, data: res.data };
       }
 
       case "group.setRolePermissions": {
         const groupId = posInt(p.groupId); const roleId = posInt(p.roleId);
         if (!groupId || !roleId) return bad("groupId and roleId must be positive integers.");
         const flatPerms: Record<string, boolean> = {};
+        const skippedKeys: string[] = [];
         if (p.grantAll === true) {
           const all = await rbxRequest(`${RBX_GROUPS}/${groupId}/roles/permissions`, {}, fetchImpl);
+          const challenge = challengeOf(all); if (challenge) return challenge;
           if (all.ok) Object.assign(flatPerms, discoverPerms(all.data));
           if (!Object.keys(flatPerms).length) {
             const one = await rbxRequest(`${RBX_GROUPS}/${groupId}/roles/${roleId}/permissions`, {}, fetchImpl);
-            if (one.ok) Object.assign(flatPerms, discoverPerms(one.data));
+            if (!one.ok) return challengeOf(one) ?? httpError(one);
+            Object.assign(flatPerms, discoverPerms(one.data));
           }
+          // Legacy fields still appear on GET, but Roblox rejects them on PATCH.
+          for (const k of ["manageClan", "advertiseGroup", "addGroupPlaces"]) if (k in flatPerms) {
+            delete flatPerms[k];
+            skippedKeys.push(k);
+          }
+          if (!Object.keys(flatPerms).length) return bad("Roblox returned no writable permission names.");
         }
         Object.assign(flatPerms, flattenPermsInput(p.permissions));
+        if (!Object.keys(flatPerms).length) return bad("Give permissions or grantAll.");
         const res = await rbxRequest(`${RBX_GROUPS}/${groupId}/roles/${roleId}/permissions`, { method: "PATCH", body: { permissions: flatPerms } }, fetchImpl);
         const ch = challengeOf(res); if (ch) return ch;
         if (!res.ok) return httpError(res, { attemptedKeys: Object.keys(flatPerms) });
         const latest = await rbxRequest(`${RBX_GROUPS}/${groupId}/roles/${roleId}/permissions`, {}, fetchImpl);
-        return { ok: true, data: { groupId, roleId, updatedKeys: Object.keys(flatPerms), permissions: latest.ok ? latest.data : null } };
+        if (!latest.ok) return challengeOf(latest) ?? httpError(latest, { writeAccepted: true });
+        const actual = flattenPermsInput(isObj(latest.data) ? latest.data.permissions ?? latest.data : null);
+        const unconfirmed = Object.keys(flatPerms).filter(k => actual[k] !== flatPerms[k]);
+        if (unconfirmed.length) return { ok: false, code: "permissions_mismatch", error: "Roblox accepted the write but did not confirm every permission.",
+          details: { groupId, roleId, unconfirmed, skippedKeys, permissions: latest.data } };
+        return { ok: true, data: { groupId, roleId, updatedKeys: Object.keys(flatPerms), skippedKeys, permissions: latest.data } };
       }
 
       case "group.setMemberRole": {
         const groupId = posInt(p.groupId); const userId = posInt(p.userId); const roleId = posInt(p.roleId);
+        if (p.userIds !== undefined) {
+          if (!groupId || !roleId || p.userId !== undefined || !Array.isArray(p.userIds) || !p.userIds.length ||
+              p.userIds.length > 2000 || p.userIds.some(id => !Number.isSafeInteger(id) || id <= 0))
+            return bad("Give groupId, roleId and either userId or 1-2000 positive integer userIds.");
+          return await changeMembers(groupId, [...new Set<number>(p.userIds)], fetchImpl, roleId);
+        }
         if (!groupId || !userId || !roleId) return bad("groupId, userId and roleId must be positive integers.");
         const res = await rbxRequest(`${RBX_GROUPS}/${groupId}/users/${userId}`, { method: "PATCH", body: { roleId } }, fetchImpl);
         const ch = challengeOf(res); if (ch) return ch;
@@ -361,7 +487,6 @@ export async function handleRobloxRpc(op: string, params: Record<string, unknown
         return { ok: false, code: "unknown_op", error: "Unknown MCP operation." };
     }
   } catch (e) {
-    if (e instanceof BadUrlError) return { ok: false, code: "bad_url", error: "Only https://roblox.com URLs are allowed." };
-    return { ok: false, code: "error", error: e instanceof Error ? e.message : String(e) };
+    return requestError(e);
   }
 }

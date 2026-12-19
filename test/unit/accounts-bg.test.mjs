@@ -215,6 +215,24 @@ for (const [code, answer] of [
   assert.equal((await send("switch", { id: bob })).code, code);
   assert.equal(live.value, val("A1b2")); assert.equal(local.d["rx.accounts.restore"], undefined);
 }
+// Fails if a timed-out identity check keeps the candidate, leaves a marker, or blocks the next operation.
+{
+  const realFetch = fetch, realTimeout = AbortSignal.timeout;
+  live = as("A1b2"); auth = byJar;
+  let aborted = false;
+  AbortSignal.timeout = ms => live.value === val("B0b2") && ms === 15_000
+    ? AbortSignal.abort(new DOMException("late", "TimeoutError")) : realTimeout.call(AbortSignal, ms);
+  globalThis.fetch = async (url, init) => {
+    if (init?.signal?.aborted) { aborted = true; init.signal.throwIfAborted(); }
+    return realFetch(url, init);
+  };
+  try {
+    assert.equal((await send("switch", { id: bob })).ok, false);
+    assert.equal(aborted, true);
+    assert.equal(live.value, val("A1b2"));
+    assert.equal(local.d["rx.accounts.restore"], undefined);
+  } finally { globalThis.fetch = realFetch; AbortSignal.timeout = realTimeout; }
+}
 live = as("A1b2"); auth = byJar;
 const [probe, change] = await Promise.all([send("preview", { cookie: val("Fr4k") }), send("switch", { id: bob })]);
 assert.equal(probe.info.userId, 30); assert.equal(change.userId, 20); assert.equal(live.value, val("B0b2"));
@@ -258,10 +276,12 @@ auth = byJar;
   live = as("Rnw4"); auth = dead("Rnw3");
   r = await send("switch", { id: bob }); assert.equal(r.userId, 20, r.error); assert.equal(live.value, val("Rnw4"));
   // The store refuses the write after a renewed switch. Fails if the switch reports failure although the new login is already in.
+  const beforeQuota = structuredClone(local.d["rx.accounts"]);
   const realSet = local.set;
   local.set = async (o) => { if ("rx.accounts" in o) throw Error("quota"); return realSet.call(local, o); };
   live = as("A1b2"); auth = () => { if (live?.value === val("Rnw4")) live = as("Rnw5"); return byJar(); };
-  r = await send("switch", { id: bob }); local.set = realSet;
+  try { r = await send("switch", { id: bob }); } finally { local.set = realSet; }
+  assert.deepEqual(local.d["rx.accounts"], beforeQuota, "no plaintext fallback on quota failure");
   assert.equal(r.userId, 20, r.error); assert.equal(live.value, val("Rnw5")); assert.equal(local.d["rx.accounts.restore"], undefined);
   auth = dead("Rnw4"); assert.equal((await send("switch", { id: me })).userId, 5, "leaving re-saves the renewal the failed write missed");
   r = await send("switch", { id: bob }); assert.equal(live.value, val("Rnw5"), r.error);

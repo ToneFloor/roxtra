@@ -142,6 +142,7 @@ try {
   assert.deepEqual(m.replies[1].result, {});
   const reportTools = ["roxtra_status", "roxtra_inspect_roles", "roxtra_compare_roles"];
   const liveTools = [
+    "roxtra_batch",
     "roxtra_accounts_list", "roxtra_accounts_unlock", "roxtra_account_switch", "roxtra_account_save_current",
     "roxtra_accounts_export", "roxtra_accounts_recovery", "roxtra_group_info", "roxtra_group_join",
     "roxtra_group_members", "roxtra_group_accept_join", "roxtra_group_create_role", "roxtra_group_update_role",
@@ -223,6 +224,12 @@ try {
   assert.equal(t.data.live, true); assert.deepEqual([t.data.connected, t.data.hasReport], [true, false]);
 
   for (const [name, args, re] of [
+    // Fails if nested validation is weaker than the standalone schemas or a future step is referenced.
+    ["roxtra_batch", { steps: [{ op: "group.info", params: { groupId: "5" } }] }, /integer/],
+    ["roxtra_batch", { steps: [{ tool: "roxtra_group_join", params: { groupId: { $ref: "steps.0.data.id" } } }] }, /earlier/],
+    ["roxtra_batch", { steps: [{ op: "accounts.switch", params: { userId: 2 } }] }, /only group/],
+    ["roxtra_group_set_member_role", { groupId: 7, roleId: 8, userIds: [0] }, /integer/],
+    ["roxtra_group_accept_join", { groupId: 7, userId: 2, all: true }, /either/],
     ["roxtra_accounts_list", [1], /object/],
     ["roxtra_group_info", { groupId: "5" }, /integer/],
     ["roxtra_account_switch", {}, /at least one/],
@@ -236,6 +243,19 @@ try {
   assert.deepEqual(rt.rpc, { type: "rpc", id: rt.rpc.id, op: "accounts.list", params: { check: true } });
   assert.deepEqual(JSON.parse(rt.result.content[0].text), { accounts: [{ id: "acc-1", name: "Main" }] });
   assert.equal(rt.result.isError, undefined);
+  // Fails if batching expands into multiple pipe messages or the host loses refs.
+  const plan = { steps: [
+    { tool: "roxtra_group_members", params: { groupId: 7, all: true, compact: true, excludeOwner: true } },
+    { op: "group.setMemberRole", params: { groupId: 7, roleId: 5, userIds: { $ref: "steps.0.data.userIds" } } },
+  ] };
+  rt = await roundTrip(H, "roxtra_batch", plan, { summary: { succeeded: 2 } });
+  assert.equal(rt.rpc.op, "batch");
+  assert.deepEqual(rt.rpc.params, plan);
+  assert.equal(rt.result.structuredContent.summary.succeeded, 2);
+  // Fails if the MCP caller sees success despite a failed step or loses partial results.
+  rt = await roundTrip(H, "roxtra_batch", plan, { steps: [{ ok: false, code: "challenge" }], summary: { failed: 1 } });
+  assert.equal(rt.result.isError, true);
+  assert.equal(rt.result.structuredContent.steps[0].code, "challenge");
   const perms = { "groupMembershipPermissions.changeRank": true };
   rt = await roundTrip(H, "roxtra_group_set_role_permissions", { groupId: 111, roleId: 5, permissions: perms }, { roleId: 5, permissions: perms });
   assert.equal(rt.rpc.op, "group.setRolePermissions");

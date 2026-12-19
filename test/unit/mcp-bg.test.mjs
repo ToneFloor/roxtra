@@ -12,7 +12,7 @@ const stub = {
     b.onResolve({ filter: /^\.\/mcpRoblox$/ }, () => ({ path: "mcpRoblox", namespace: "stub" }));
     b.onLoad({ filter: /.*/, namespace: "stub" }, (args) => ({
       contents: args.path === "accounts"
-        ? "export const mcpAccounts = globalThis.__rxAccounts;"
+        ? "export const mcpAccounts = globalThis.__rxAccounts, serialAccountOp = f => f();"
         : "export const handleRobloxRpc = (...a) => globalThis.__rxRoblox(...a);",
       loader: "js",
     }));
@@ -189,6 +189,82 @@ test("a throwing handler returns an error and never throws out of the listener",
   emit(port, { type: "rpc", id: "t2", op: "roblox.fetch", params: {} });
   await tick();
   assert.deepEqual(port.sent.at(-1), { op: "rpc_result", id: "t2", ok: false, error: "Operation failed." });
+});
+
+// Fails if a write overlaps reads, reads serialize, or zero-based references address completion order.
+test("batch runs independent reads together and waits at writes and dependencies", async () => {
+  const env = makeEnv(), calls = [];
+  let release;
+  const first = new Promise(resolve => { release = resolve; });
+  env.roblox = async (op, params) => {
+    calls.push([op, params]);
+    if (calls.length === 1) await first;
+    return { ok: true, data: { groupId: params.groupId, rows: [12, 13] } };
+  };
+  const { dispatchRpc } = await load(env);
+  const job = dispatchRpc("batch", { concurrency: 2, steps: [
+    { op: "group.info", params: { groupId: 1 } },
+    { tool: "roxtra_group_members", params: { groupId: 2 } },
+    { op: "group.members", params: { groupId: { $ref: "steps.0.data.groupId" } } },
+    { tool: "roxtra_group_set_member_role", params: { groupId: 1, roleId: 25, userIds: { $ref: "steps.2.data.rows" } } },
+  ] });
+  await tick();
+  assert.deepEqual(calls, [["group.info", { groupId: 1 }], ["group.members", { groupId: 2 }]]);
+  release();
+  const r = await job;
+  assert.deepEqual(calls.slice(2), [["group.members", { groupId: 1 }], ["group.setMemberRole", { groupId: 1, roleId: 25, userIds: [12, 13] }]]);
+  assert.deepEqual(r.data.summary, { succeeded: 4, failed: 0, skipped: 0 });
+});
+
+// Fails if invalid steps execute earlier writes, a failed reference resolves, or a challenge is ignored.
+test("batch preflights scope, catches exceptions and counts skipped steps", async () => {
+  const env = makeEnv(), read = { op: "group.info", params: { groupId: 7 } };
+  let count = 0;
+  env.roblox = async () => {
+    if (++count === 1) throw new Error("failed step");
+    if (count === 2) return { ok: false, code: "challenge", error: "verification" };
+    return { ok: true, data: {} };
+  };
+  const { dispatchRpc } = await load(env);
+  for (const op of ["accounts.switch", "accounts.export", "roblox.fetch", "batch", "apikeys.create", "group.typo"]) {
+    const r = await dispatchRpc("batch", { steps: [read, { op, params: {} }] });
+    assert.equal(r.ok, false);
+  }
+  assert.equal(count, 0);
+  const badRef = { op: "group.join", params: { groupId: { $ref: "steps.0.data.id" } } };
+  const r = await dispatchRpc("batch", { steps: [read, badRef, read, read], stopOnError: false });
+  assert.deepEqual(r.data.summary, { succeeded: 0, failed: 3, skipped: 1 });
+  assert.match(r.data.steps[0].error, /failed step/);
+  assert.match(r.data.steps[1].error, /reference/);
+  assert.equal(r.data.steps[2].code, "challenge");
+  assert.equal(count, 2);
+  const stop = await dispatchRpc("batch", { steps: [badRef, read] });
+  assert.equal(stop.data.summary.skipped, 1);
+});
+
+// Fails if a changed login is allowed to continue a batch or the port receives an oversized frame.
+test("live RPC stops on login change and limits UTF-8 output size", async () => {
+  const env = makeEnv();
+  let reads = 0, requests = 0;
+  env.chrome.cookies = { get: async () => ({ value: ++reads === 1 ? "a" : "b" }) };
+  const old = globalThis.fetch;
+  globalThis.fetch = async () => { requests++; return Response.json({}); };
+  try {
+    env.roblox = async (op, _, f) => {
+      if (op === "group.join") await f("https://groups.roblox.com/");
+      return { ok: true, data: "界".repeat(710_000) };
+    };
+    await load(env);
+    const port = await openConnected(env);
+    const request = op => new Promise(resolve => {
+      port.postMessage = resolve;
+      emit(port, { type: "rpc", id: "1", op, params: {} });
+    });
+    const failure = await request("group.join");
+    assert.equal(requests, 0);
+    assert.match(failure.error, /changed/);
+    assert.equal((await request("group.info")).code, "too_large");
+  } finally { globalThis.fetch = old; }
 });
 
 test("disconnect closes the port and a later status reports disconnected", async () => {

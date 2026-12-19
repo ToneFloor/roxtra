@@ -25,6 +25,7 @@ const PENDING_MS = 5 * 60_000;
 // one operation at a time: a check temporarily swaps the live cookie, so two must never interleave
 let tail: Promise<unknown> = Promise.resolve();
 const serial = <T>(fn: () => Promise<T>): Promise<T> => { const p = tail.then(fn, fn); tail = p.catch(() => undefined); return p; };
+export { serial as serialAccountOp };
 
 // ── storage ──────────────────────────────────────────────────────────────────
 const readStore = async (): Promise<Store> => normalizeStore((await chrome.storage.local.get(K_STORE))[K_STORE]);
@@ -169,7 +170,7 @@ async function whoAmI(mode: "current" | "protect" | "switch" = "current"): Promi
     if (mode === "switch") throw new AcctError("unverified", "Roblox couldn't verify this account. Try again later.");
     return null;
   };
-  const res = await fetch(WHO, { credentials: "include", cache: "no-store", headers: { accept: "application/json" } });
+  const res = await fetch(WHO, { credentials: "include", cache: "no-store", headers: { accept: "application/json" }, signal: AbortSignal.timeout(15_000) });
   if (res.status === 401) return null;
   if (res.status === 403) {
     if (mode === "switch") {
@@ -189,7 +190,7 @@ async function whoAmI(mode: "current" | "protect" | "switch" = "current"): Promi
 }
 async function headshot(id: number): Promise<string> {
   try {
-    const res = await fetch(headshotUrl(id), { credentials: "omit", cache: "no-store" });
+    const res = await fetch(headshotUrl(id), { credentials: "omit", cache: "no-store", signal: AbortSignal.timeout(5000) });
     if (!res.ok) return "";
     return safeAvatarUrl(((await res.json()) as { data?: { imageUrl?: string }[] })?.data?.[0]?.imageUrl);
   } catch { return ""; }
@@ -197,7 +198,7 @@ async function headshot(id: number): Promise<string> {
 const withAvatar = async (i: Info): Promise<Info> => ({ ...i, avatar: await headshot(i.userId) });
 
 /** Validate once. Only a switch to the expected account keeps the candidate session, or the newer login Roblox renewed it to. */
-async function tryCookie(value: string, prev: Live | null, key: string, expect?: number): Promise<{ who: Info | null; kept: string }> {
+async function tryCookie(value: string, prev: Live | null, key: string, expect?: Account): Promise<Info | null> {
   if (prev && !key) throw new AcctError("needpass", "Set a passphrase first to protect your current login.");
   const target = await sessionDigest(value);
   const backup: Backup = prev
@@ -205,22 +206,31 @@ async function tryCookie(value: string, prev: Live | null, key: string, expect?:
     : { had: false, target };
   await writeBackup(backup);
   beginSwap();
-  let attempted = false, keep = false, conflict = false;
+  let attempted = false, keep = false, conflict = false, candidate = value;
   try {
     await checkLive(prev?.value);
     attempted = true;
     await setLive(value, prev);
     await checkLive(value);
     const who = await whoAmI(expect === undefined ? "current" : "switch");
-    let kept = value;
     if ((await getLive())?.value !== value) {
       // Roblox can answer with a renewed session cookie. Only a newer login of the expected account may stay.
-      const now = expect !== undefined && who?.userId === expect ? await renewedFor(expect) : null;
+      const now = expect && who?.userId === expect.userId ? await renewedFor(expect.userId) : null;
       if (!now) throw changed();
-      kept = now.value;
+      candidate = now.value;
     }
-    keep = !!expect && who?.userId === expect;
-    return { who, kept };
+    if (expect) {
+      if (!who) throw new AcctError("expired", "Roblox no longer accepts that saved login (it expired, was signed out, or the account was banned). Your current session was not changed. Sign in to that account again.");
+      if (who.userId !== expect.userId) throw new AcctError("mismatch", "That saved session belongs to a different Roblox account, so nothing was changed.");
+      // A stale saved copy is recoverable. Keep rollback available until the live check and marker removal succeed.
+      if (expect.unverified || candidate !== value) {
+        await afterSwitch(expect.id, key, candidate !== value ? candidate : undefined);
+        await checkLive(candidate);
+      }
+      await finishRecovery();
+      keep = true;
+    }
+    return who;
   } catch (e) {
     conflict = e instanceof AcctError && e.code === "changed";
     throw e;
@@ -229,11 +239,11 @@ async function tryCookie(value: string, prev: Live | null, key: string, expect?:
       if (attempted && !keep) {
         const live = await getLive();
         if (live?.value !== prev?.value) {
-          if (conflict || live?.value !== value) throw changed();
+          if (conflict || live?.value !== candidate) throw changed();
           await putBack(prev?.value, live);
         }
       }
-      await finishRecovery();
+      if (!keep) await finishRecovery();
     } catch (e) {
       if (conflict || (e instanceof AcctError && e.code === "changed")) {
         if (prev) await writeBackup({ ...backup, manual: true });
@@ -317,11 +327,11 @@ async function saveCurrent(m: { from?: unknown }) {
   if (m.from !== undefined && who.userId !== m.from) throw changed();
   return saveLogin(store, key, live, who);
 }
-async function saveLogin(store: Store, key: string, live: Live, who: Info) {
+async function saveLogin(store: Store, key: string, live: Live, who: Info, refreshAvatar = true) {
   await checkLive(live.value);
   const c = checkCookie(live.value);
   if (!c.ok) throw new AcctError("format", "The current session has an unexpected format, so it was not saved.");
-  const acct = await seal(store, await withAvatar(who), c.value, key);
+  const acct = await seal(store, refreshAvatar ? await withAvatar(who) : who, c.value, key);
   const r = upsert(store, acct);
   if (!r.ok) throw new AcctError("full", r.why);
   await checkLive(live.value);
@@ -334,7 +344,7 @@ async function preview(m: { cookie?: unknown }) {
   const store = await readStore(); needPass(store); const key = await keyFor(store);
   const c = checkCookie(m.cookie);
   if (!c.ok) throw new AcctError("format", c.why);
-  const { who } = await tryCookie(c.value, await getLive(), key);
+  const who = await tryCookie(c.value, await getLive(), key);
   if (!who) throw new AcctError("invalid", "Roblox couldn't verify this login. Sign in on Roblox to check the account.");
   const info = await withAvatar(who);
   const ticket = crypto.randomUUID();
@@ -365,21 +375,21 @@ const cancelPending = async (m: { ticket?: unknown }) => { await takePreview(m.t
 
 /** Throws unless replacing the live cookie loses nothing: signed out, or signed in as a saved account. Asked here and not by the
  *  page, because the page may have been open since before a sign-in in another tab. Returns the login that is safe to replace. */
-async function nothingToLose(store: Store, key: string, live: Live | null, confirmed?: unknown): Promise<Live | null> {
-  if (!live) return live;
+async function nothingToLose(store: Store, key: string, live: Live | null, confirmed?: unknown): Promise<{live: Live | null; verified?: Info}> {
+  if (!live) return { live };
   // Only an explicit confirmation of an unknown account permits leaving a still unidentified login.
   const who = await whoAmI(confirmed !== null ? "protect" : "current");
   if (who && who.userId !== confirmed) {
     const saved = store.accounts.find((x) => x.userId === who.userId);
     const same = (await getLive())?.value === live.value;
-    if (saved && same && (await secretOf(saved, key)).reveal() === live.value) return live;
+    if (saved && same && (await secretOf(saved, key)).reveal() === live.value) return { live, verified: who };
     // Roblox renewed a saved account's login (while browsing, or while answering just now): save the newer one, then leave it.
     const now = saved && !saved.unverified && store.lock ? await renewedFor(who.userId) : null;
-    if (now) { await saveLogin(store, key, now, who); return now; }
+    if (now) { await saveLogin(store, key, now, who, false); return { live: now, verified: who }; }
     if (!same) throw changed();
     throw new AcctError("unsaved", `You are signed in as ${who.displayName} (@${who.name}) and this login is not saved, so nothing was changed.`, who);
   }
-  return live;
+  return { live };
 }
 async function checkLive(expected: string | undefined) {
   if ((await getLive())?.value !== expected) throw changed();
@@ -391,12 +401,9 @@ async function switchTo(m: { id?: unknown; force?: unknown; from?: unknown }) {
   const store = await readStore(); const key = await keyFor(store);
   const a = store.accounts.find((x) => x.id === m.id);
   if (!a) throw new AcctError("missing", "That account is not saved any more.");
-  const live = await nothingToLose(store, key, await getLive(), m.force === true ? m.from : undefined);
+  const { live } = await nothingToLose(store, key, await getLive(), m.force === true ? m.from : undefined);
   const secret = await savedLogin(a.id, key);
-  const { who, kept } = await tryCookie(secret, live, key, a.userId);
-  if (!who) throw new AcctError("expired", "Roblox no longer accepts that saved login (it expired, was signed out, or the account was banned). Your current session was not changed. Sign in to that account again.");
-  if (who.userId !== a.userId) throw new AcctError("mismatch", "That saved session belongs to a different Roblox account, so nothing was changed.");
-  await afterSwitch(a.id, key, kept !== secret ? kept : undefined);
+  const who = (await tryCookie(secret, live, key, a))!;
   await forgetUserId().catch(() => undefined); // playtime/notifications cached the old user id
   const tabs = await chrome.tabs.query({ url: WWW + "*" });
   for (const t of tabs) if (t.id != null) chrome.tabs.reload(t.id).catch(() => undefined);
@@ -553,21 +560,28 @@ export const mcpAccounts = {
       (typeof opts?.userId === "number" ? store.accounts.find((x) => x.userId === opts.userId) : undefined) ??
       (nameQ ? store.accounts.find((x) => x.name.toLowerCase() === nameQ || (x.label ?? "").toLowerCase() === nameQ) : undefined);
     if (!a) throw new AcctError("missing", "That account is not saved any more.");
-    const live = opts?.force !== true ? await nothingToLose(store, key, await getLive(), undefined) : await getLive();
-    const secret = await savedLogin(a.id, key);
-    const { who, kept } = await tryCookie(secret, live, key, a.userId);
-    if (!who) throw new AcctError("expired", "Roblox no longer accepts that saved login (it expired, was signed out, or the account was banned). Your current session was not changed. Sign in to that account again.");
-    if (who.userId !== a.userId) throw new AcctError("mismatch", "That saved session belongs to a different Roblox account, so nothing was changed.");
-    await afterSwitch(a.id, key, kept !== secret ? kept : undefined);
-    await forgetUserId().catch(() => undefined);
-    let reloaded = 0;
-    if (opts?.reloadTabs === true) {
-      const tabs = await chrome.tabs.query({ url: WWW + "*" });
-      for (const t of tabs) if (t.id != null) chrome.tabs.reload(t.id).catch(() => undefined);
-      if (!tabs.length) await chrome.tabs.create({ url: WWW + "home" });
-      reloaded = tabs.length;
+    const { live, verified } = opts?.force === true ? { live: await getLive(), verified: undefined }
+      : await nothingToLose(store, key, await getLive());
+    let who = verified;
+    if (who?.userId !== a.userId || a.unverified) {
+      const secret = await savedLogin(a.id, key);
+      who = (await tryCookie(secret, live, key, a))!;
+      await forgetUserId().catch(() => undefined);
+    } else {
+      // Reinstalling an older saved copy here would undo a renewal during the identity check.
+      await checkLive(live?.value);
     }
-    return { userId: who.userId, name: who.name, displayName: who.displayName, id: a.id, reloaded };
+    const result = { userId: who.userId, name: who.name, displayName: who.displayName, id: a.id, reloaded: 0 };
+    if (opts?.reloadTabs === true) {
+      try {
+        const tabs = await chrome.tabs.query({ url: WWW + "*" });
+        if (!tabs.length) await chrome.tabs.create({ url: WWW + "home" });
+        const reloads = await Promise.allSettled(tabs.flatMap(t => t.id == null ? [] : [chrome.tabs.reload(t.id)]));
+        result.reloaded = reloads.filter(r => r.status === "fulfilled").length;
+        if (result.reloaded !== tabs.length) return { ...result, warning: "Some tabs did not reload." };
+      } catch { return { ...result, warning: "Could not reload Roblox tabs." }; }
+    }
+    return result;
   }),
   saveCurrent: () => serial(async () => {
     if (recovering) { await recover(); if (recovering) throw lostSession(); }
