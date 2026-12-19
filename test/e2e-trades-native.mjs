@@ -88,6 +88,8 @@ try {
   check("totals by Value and RAP per side, received Robux after the fee", tots.length === 2 && /Value R\$ 1,500.*RAP R\$ 1,100/.test(tots[0]) && /Value R\$ 1,110.*RAP R\$ 1,110.*R\$ 210 after Roblox's 30% fee/.test(tots[1]), JSON.stringify(tots));
   const res = await page.$eval("[data-rx-tn=res]", (e) => ({ v: e.dataset.verdict, t: e.textContent, c: getComputedStyle(e.querySelector(".rx-tn-big")).color, under: e.previousElementSibling?.classList.contains("x-sides"), lvl: e.dataset.level }));
   check("trade card: loss in Robux and %, under both sides (full width)", res.v === "loss" && /-R\$ 390 \(-26%\)/.test(res.t) && res.under && res.lvl === "advanced", JSON.stringify(res));
+  const geo = await page.$eval("[data-rx-tn=res]", (e) => ["", ".rx-tn-hd", ".rx-tn-cols", ".rx-tn-bar", ".rx-tn-list"].map((s) => Math.round((s ? e.querySelector(s) : e)?.getBoundingClientRect().width ?? 0)));
+  check("trade card and its rows are laid out full width (live: width 0 beside a floated panel)", geo.every((w) => w > 300), JSON.stringify(geo));
   const card = await page.$eval("[data-rx-tn=res]", (e) => ({ cols: [...e.querySelectorAll(".rx-tn-col")].map((c) => c.textContent), bar: [...e.querySelectorAll(".rx-tn-bar > span")].map((s) => s.style.width),
     barl: e.querySelector(".rx-tn-barl")?.textContent, links: [...e.querySelectorAll(".rx-tn-li a")].map((a) => a.href), names: [...e.querySelectorAll(".rx-tn-li .rx-tn-nm")].map((n) => n.textContent),
     nums: getComputedStyle(e.querySelector(".rx-tn-nums b")).fontVariantNumeric, foot: e.querySelector(".rx-tn-foot")?.textContent, w: e.getBoundingClientRect().width, sides: document.querySelector(".x-sides").getBoundingClientRect().width }));

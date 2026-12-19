@@ -591,7 +591,10 @@ async function openPanel(panel: HTMLElement, band: number, rulesOn: boolean, liv
       for (const r of fresh) { r.hidden = !visible(r); r.el = renderRow(r); tab.list.append(r.el); }
       tab.rows.push(...fresh);
       tab.foot.replaceChildren();
-      if (!tab.rows.length) tab.foot.append(h("div", { class: "rx-msg" }, emptyArt("trades"), `No ${tab.type.toLowerCase()} trades.`));
+      // empty tab: say so and offer the other tabs (an empty Inbound is the default view; its history is usually under Completed)
+      if (!tab.rows.length) tab.foot.append(h("div", { class: "rx-msg", "data-empty": tab.type }, emptyArt("trades"), `No ${tab.type.toLowerCase()} trades right now.`,
+        h("div", null, ...(["Inbound", "Outbound", "Completed"] as const).filter((n) => n !== tab.type).map((n) =>
+          h("button", { class: "rx-btn rx-sec", "data-goto": n, onclick: () => select(n) }, `See ${n.toLowerCase()}`)))));
       updateNote(tab);
       let i = 0;
       const worker = async () => {
@@ -729,5 +732,11 @@ loadSettings().then((s) => {
     openPanel(panel, band, rulesOn, liveOn);
   } }, "Trade insights");
   root.append(pill);
-  void inPage(root, { at: "#content h1", side: "right" }); // under the page title; floats clear of the chat only without one (shared/dock.ts)
+  // under the page title; floats clear of the chat only without one (shared/dock.ts). When the title shares a small header row with
+  // Roblox's own (i) and gear buttons, go under that whole row so the open panel never covers them (live 2026-12-19).
+  void inPage(root, { at: "#content h1", side: "right" }).then((at) => {
+    const row = root.parentElement;
+    if (at !== "page" || !row || row.id === "content" || row === document.body || row.getBoundingClientRect().height > 120) return;
+    if ([...row.children].some((c) => c !== root && c.tagName !== "H1")) row.after(root);
+  });
 });
