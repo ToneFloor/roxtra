@@ -137,8 +137,11 @@ try {
   // presets never turn on risky options
   const risky = Object.fromEntries(RISKY.map((o) => [o.id, true]));
   const otherRisks = RISKY.filter((o) => o.id !== "accounts.enabled");
-  await putS(risky); await o2.waitForTimeout(150);
-  check("watch: changes from storage show up", await o2.locator('.row[data-id="trades.live"] input').isChecked());
+  await putS(risky);
+  // the storage event reaches the page asynchronously (Brave under load took longer than a fixed 150 ms): wait for it, at most 3 s
+  const t0 = Date.now();
+  await o2.waitForFunction(() => document.querySelector('.row[data-id="trades.live"] input')?.checked, null, { timeout: 3000 }).catch(() => {});
+  check("watch: changes from storage show up", await o2.locator('.row[data-id="trades.live"] input').isChecked(), `${Date.now() - t0} ms`);
   for (const [btn, name] of [["#preset-recommended", "Recommended"], ["#preset-minimal", "Minimal"]]) {
     await putS(risky); await o2.waitForTimeout(100);
     await o2.click(btn); await o2.waitForTimeout(250);
@@ -204,8 +207,8 @@ try {
   const sE = await getS(); const body = await o2.locator("#imp-body").textContent();
   // a file never turns a risky option ON; the ones the owner wants on by default (Buy with its mandatory confirm, chat
   // Mark all read) keep whatever they were before the import (same rule as test/unit/settingsimport.test.mjs)
-  // kept in sync with test/unit/settingsimport.test.mjs (profile.copyOutfit was owner-approved ON in the big settings merge)
-  const ON_BY_OWNER = new Set(["accounts.enabled", "catalog.quickBuy", "chat.readAll", "profile.copyOutfit"]);
+  // kept in sync with test/unit/settingsimport.test.mjs (profile.copyOutfit was owner-approved ON in the big settings merge; avatar.gridMulti/advanced/aved later)
+  const ON_BY_OWNER = new Set(["accounts.enabled", "catalog.quickBuy", "chat.readAll", "profile.copyOutfit", "avatar.gridMulti", "avatar.advanced", "avatar.aved"]);
   const bad = RISKY.filter((o) => ON_BY_OWNER.has(o.id) ? sE[o.id] !== sBefore[o.id] : sE[o.id] !== false);
   check("import: risky options forced off (owner-default ones unchanged)", bad.length === 0, bad.map((o) => `${o.id}=${sE[o.id]}`).join());
   check("import: summary names what was not turned on", body.includes("were not turned on because they act on your account, run in the background or can start Roblox") && body.includes("Bulk unfriend") && body.includes("Turn them on yourself"));

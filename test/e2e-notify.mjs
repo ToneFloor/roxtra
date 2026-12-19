@@ -22,7 +22,14 @@ try {
   await ctx.addCookies([{ name: ".ROBLOSECURITY", value: "mock-only-notify-1", domain: ".roblox.com", path: "/", secure: true, httpOnly: true, sameSite: "None" }]);
   // the background worker has polled before and knows which account is signed in (alarms decide from that hint, with no request)
   // ...and the login it saw it with (rx.us.mark, saved by a real poll): without it the account counts as unknown and the worker polls once
-  await sw.evaluate(async () => chrome.storage.local.set({ "rx.us.last": 1, "rx.us.mark": { id: 1, c: await self.__rxRbx.loginMark() } }));
+  // (the cookie set above can take a moment to reach the extension's cookie store in Brave; an empty mark means "unknown
+  // account", which keeps every alarm on and failed the "nothing watched -> no alarm" checks)
+  await sw.evaluate(async () => {
+    let c = "";
+    for (let i = 0; i < 40 && !c; i++) { c = await self.__rxRbx.loginMark() ?? ""; if (!c) await new Promise((r) => setTimeout(r, 50)); }
+    if (!c) throw new Error("loginMark stayed empty: the mock login cookie never reached the extension");
+    await chrome.storage.local.set({ "rx.us.last": 1, "rx.us.mark": { id: 1, c } });
+  });
   // nothing real may ever be requested: abort every roblox.com request not explicitly mocked below
   await ctx.route(/^https:\/\/([a-z0-9-]+\.)?roblox\.com\//, (r) => r.abort());
 
@@ -45,14 +52,14 @@ try {
   await cfg({}); await settle();
   check("turned off -> alarm cleared", (await alarmsNow()).length === 0);
   await cfg({ "notify.items": true }); await settle();
-  check("item notifier on but nothing watched -> no alarm", (await alarmsNow()).length === 0);
+  a = await alarmsNow(); check("item notifier on but nothing watched -> no alarm", a.length === 0, JSON.stringify(a));
   await sw.evaluate(() => chrome.storage.local.set({ "rx.nt.items@1": [{ id: 5, type: "Asset", name: "Hat", target: null, added: 1 }] })); await changed(["rx.nt.items"]); await settle();
   a = await alarmsNow();
   check("a watched item starts the alarm", a.length === 1 && a[0].n === "rx-notify", JSON.stringify(a));
   await sw.evaluate(() => chrome.storage.local.remove("rx.nt.items@1")); await changed(["rx.nt.items"]); await settle();
-  check("removing the last watched item stops it", (await alarmsNow()).length === 0);
+  a = await alarmsNow(); check("removing the last watched item stops it", a.length === 0, JSON.stringify(a));
   await cfg({ "notify.friends": true }); await settle();
-  check("friends on but nobody watched -> no alarm", (await alarmsNow()).length === 0);
+  a = await alarmsNow(); check("friends on but nobody watched -> no alarm", a.length === 0, JSON.stringify(a));
   await sw.evaluate(() => chrome.storage.local.set({ "roxtra.friends.pins@1": [10, 11] })); await changed(["roxtra.friends.pins"]); await settle();
   a = await alarmsNow();
   check("pinning a friend starts the shared 1-minute presence alarm (no second one)", a.length === 1 && a[0].n === "rx-playtime" && a[0].p === 1, JSON.stringify(a));

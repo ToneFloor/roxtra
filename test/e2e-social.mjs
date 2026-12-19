@@ -24,6 +24,9 @@ const watchdog = setTimeout(() => {
 }, 180000);
 try {
   const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
+  // A fresh install opens the options page (onInstalled). Brave can put it in the tab this suite just created, which then
+  // interrupts the first page.goto: let that tab appear first (at most 3 s) so ours is a different one.
+  for (let i = 0; i < 30 && !ctx.pages().some(p => p.url().includes("/options/options.html")); i++) await new Promise(r => setTimeout(r, 100));
   const page = await ctx.newPage();
   const users = [101, 102].map(id => ({ id, name: "friend" + id, displayName: "Player " + id }));
   const friend = '<div class="friends-carousel-tile"><a class="avatar-card-link" href="/users/101/profile"><div data-testid="friends-carousel-tile-labels">Player</div></a></div>';
