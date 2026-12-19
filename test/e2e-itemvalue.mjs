@@ -30,6 +30,8 @@ await setSettings({ "item3d.on": "click" });
 
 const st = { renderPosts: [], resellers: 0, catalogPosts: 0, details: [] };
 const points = Array.from({ length: 180 }, (_, i) => ({ date: new Date(Date.UTC(2026, 5, 20 + i)).toISOString(), value: 250000 + 150 * i + Math.round(6000 * Math.sin(i / 9)) }));
+points[100] = { ...points[100], value: 1 }; // one fat-finger sale
+const stale = Array.from({ length: 180 }, (_, i) => ({ date: new Date(Date.UTC(2024, 7, 5 + i)).toISOString(), value: 100 }));
 const v2me = { playerAvatarType: "R15", scales: { height: 1, width: 1, head: 1, depth: 1, proportion: 0, bodyType: 0 },
   bodyColor3s: { headColor3: "FFCC99", torsoColor3: "FFCC99", rightArmColor3: "FFCC99", leftArmColor3: "FFCC99", rightLegColor3: "FFCC99", leftLegColor3: "FFCC99" },
   assets: [{ id: 710, name: "My Shirt", assetType: { id: 11, name: "Shirt" } }, { id: 712, name: "My Hat", assetType: { id: 8, name: "Hat" } }] };
@@ -45,8 +47,13 @@ await ctx.route((u) => /(^|\.)roblox\.com$/.test(u.hostname), async (r) => {
   if (req.method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors });
   if (u.hostname === "www.roblox.com" && req.resourceType() === "document")
     return r.fulfill({ status: 200, contentType: "text/html", body: u.pathname.startsWith("/my/avatar") ? avatarHtml() : itemHtml(Number(/\/catalog\/(\d+)/.exec(u.pathname)?.[1] ?? 0), u.searchParams.has("dark")) });
+  // economy's resale-data froze on 2025-01-31 (live, 2026-12-19): the stale copy must not be what the chart shows; marketplace-sales (by
+  // collectible id from the GET details) has the current days. A lone R$ 1 sale must not stretch the y axis to 0.
   if (u.hostname === "economy.roblox.com" && /\/v1\/assets\/1028606\/resale-data/.test(u.pathname))
-    return json(r, { recentAveragePrice: 276000, priceDataPoints: points, volumeDataPoints: points.map(({ date }, i) => ({ date, value: (i % 4) + 1 })) });
+    return json(r, { recentAveragePrice: 1, priceDataPoints: stale, volumeDataPoints: stale.map(({ date }) => ({ date, value: 1 })) });
+  if (u.hostname === "catalog.roblox.com" && u.pathname === "/v1/catalog/items/1028606/details") return json(r, { id: 1028606, collectibleItemId: CID, itemRestrictions: ["Collectible"] });
+  if (u.hostname === "apis.roblox.com" && u.pathname === `/marketplace-sales/v1/item/${CID}/resale-data`)
+    return json(r, { recentAveragePrice: 276000, priceDataPoints: [...points].reverse(), volumeDataPoints: points.map(({ date }, i) => ({ date, value: (i % 4) + 1 })).reverse() });
   if (u.hostname === "economy.roblox.com" && /\/v1\/assets\/\d+\/resale-data/.test(u.pathname)) return json(r, { priceDataPoints: [], volumeDataPoints: [] });
   if (u.hostname === "catalog.roblox.com" && u.pathname === "/v1/catalog/items/details") {
     if (!req.headers()["x-csrf-token"]) return json(r, {}, 403, { "x-csrf-token": "tok" });
@@ -97,6 +104,10 @@ try {
   check("tooltip with exact numbers", /Avg sale price\s+R\$ [\d,]{7}/.test(tip) && /RAP \(est\.\)\s+R\$ [\d,]{7}/.test(tip) && /Value \(today\)\s+R\$ 300,000/.test(tip), JSON.stringify(tip));
   check("readout keeps the 'avg ... sold' line", /avg R\$ [\d,]+ · \d+ sold/.test(await page.locator("#rx-market .rx-read").innerText()));
   check("Open on Rolimons link (link only)", (await page.locator("#rx-market h2 a.rx-rl").getAttribute("href")) === "https://www.rolimons.com/item/1028606");
+  const axis = await page.evaluate(() => ({ x: [...document.querySelectorAll("#rx-market .rx-xax span")].map((e) => e.textContent), y: [...document.querySelectorAll("#rx-market .rx-ax")].map((e) => e.textContent) }));
+  const md = (d) => new Date(d).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
+  check("chart reads marketplace-sales' current days (not economy's frozen 2024-25 copy), oldest left", axis.x.join() === [md(points[0].date), md(points[179].date)].join(), JSON.stringify(axis.x));
+  check("one R$ 1 sale does not stretch the y axis to 0", !axis.y.includes("0") && axis.y.every((t) => /K$/.test(t)), JSON.stringify(axis.y));
   await page.locator("#rx-market .rx-seg button", { hasText: "30D" }).click();
   check("30D range redraws with 30 days", (await page.locator("#rx-market .rx-plot svg g rect").count()) === 30);
   await page.mouse.move(0, 0);

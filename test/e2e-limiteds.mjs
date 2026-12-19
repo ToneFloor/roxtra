@@ -72,6 +72,9 @@ try {
     const clipped = els.some((e) => [...e.querySelectorAll(".rx-lv-row > *, .rx-lv-n")].some((c) => c.getBoundingClientRect().right > e.getBoundingClientRect().right + 0.5));
     return { over, clipped };
   });
+  // owner 2026-12-19: 5 tiles left a wide row mostly empty; the profile now shows as many tiles as fill two rows (here every one)
+  const fit = await page.$eval("#rx-limiteds .rx-lv-best", (g) => ({ cols: getComputedStyle(g).gridTemplateColumns.split(" ").length, all: g.children.length, shown: [...g.children].filter((t) => !t.hidden).length }));
+  check("tiles fill up to two rows of the grid", fit.cols >= 6 && fit.shown === Math.min(fit.all, fit.cols * 2), JSON.stringify(fit));
   check("nothing overlaps or spills out of its tile", !layout.over && !layout.clipped, JSON.stringify(layout));
   const colours = await page.$$eval("#rx-limiteds .rx-vchip, #rx-limiteds .rx-lv-stat", (els) => els.map((e) => [getComputedStyle(e).color, getComputedStyle(e).backgroundColor]));
   check("no blue or purple", colours.flat().every((x) => { const m = /(\d+), (\d+), (\d+)/.exec(x); return !m || !(+m[3] > +m[1] + 40 && +m[3] > +m[2] + 20); }), JSON.stringify(colours));

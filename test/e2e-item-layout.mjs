@@ -157,8 +157,9 @@ export async function testItemLayout(page, capture = async () => {}) {
   assert.equal(await stack.locator(".rx-ib-row").count(), 0);
   await open({ "items.friendsOwn": false, "items.recent": false, "item.assetTools": false, "items.rapAfter": false },
     { noChart: true, details: { lowestResalePrice: null, price: 100, itemRestrictions: [] } });
-  await input.waitFor();
+  await stack.getByText(/after the 30% fee/).first().waitFor();
   assert.match(await text(), /R\$ 70\s+after the 30% fee \(R\$ 30\) on R\$ 100/);
+  assert.equal(await input.count(), 0); // not a Limited, so not resellable: no "If you sell at" calculator (owner 2026-12-19)
   assert.equal(await stack.locator("#rx-market").count(), 0);
   await open({}, { fail: "/v1/catalog/items/100024/details" });
   await stack.getByText(/12,500/).first().waitFor();

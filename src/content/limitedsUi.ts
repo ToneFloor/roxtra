@@ -1,5 +1,5 @@
-// ROXTRA "Limiteds" value card (Rolimons-style, Roblox look): total Value, RAP, number of limiteds and the five most valuable
-// items. NOT a content script: an ES module ("content/limiteds-ui") that
+// ROXTRA "Limiteds" value card (Rolimons-style, Roblox look): total Value, RAP, number of limiteds and the most valuable
+// items (on the profile: as many as fill two rows). NOT a content script: an ES module ("content/limiteds-ui") that
 //  - pages/profile.ts loads while profile.limiteds is on: it waits for the profile's sections, adds an empty slot at the end and
 //    reads NOTHING until that slot scrolls into view (IntersectionObserver); then one can-view-inventory check (a private
 //    inventory shows no card) and one paginated collectibles read (100 per page, at most 10 pages, serial, 429 = wait and retry
@@ -26,6 +26,7 @@ const CSS = `
 .rx-lv .rx-lv-best{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px;margin-top:8px}
 .rx-lv .rx-lv-it{position:relative;min-width:0;display:flex;flex-direction:column;gap:4px;padding:6px;border-radius:var(--rx-r2);border:1px solid var(--rx-line);color:inherit;text-decoration:none}
 .rx-lv .rx-lv-it:hover{background:var(--rx-hover)}
+.rx-lv .rx-lv-it[hidden]{display:none}
 .rx-lv .rx-lv-th{width:100%;height:auto;aspect-ratio:1;border-radius:var(--rx-r1);background:var(--rx-surface-3);object-fit:cover;display:block}
 .rx-lv .rx-lv-nm{font-size:12px;font-weight:600;color:var(--rx-text-strong);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rx-lv .rx-lv-row{display:flex;flex-wrap:wrap;gap:4px;align-items:center;min-width:0}
@@ -152,8 +153,18 @@ function bestTile(b: { row: Valued; copies: number }): HTMLElement {
     h("a", { class: "rx-lv-rol", href: rolimonsItemLink(r.assetId), target: "_blank", rel: "noopener noreferrer", title: "Open on Rolimons" }, b.copies > 1 ? `x${b.copies} · Rolimons` : "Rolimons"));
 }
 
+/** maxRows > 0: the grid keeps as many tiles as fill that many rows at its current width (owner 2026-12-19: five tiles left most of
+ *  a wide profile row empty), re-checked when the card is resized. */
+function fitRows(grid: HTMLElement, maxRows: number): HTMLElement {
+  if (maxRows > 0) new ResizeObserver(() => {
+    const cols = getComputedStyle(grid).gridTemplateColumns.split(" ").filter(Boolean).length || 1;
+    [...grid.children].forEach((t, i) => { (t as HTMLElement).hidden = i >= cols * maxRows; });
+  }).observe(grid);
+  return grid;
+}
+
 /** The card's body for a finished read. Exported for the inventory page and panel. */
-export function limitedsBody(l: Limiteds, rol: Awaited<ReturnType<typeof rolimonsFor>>, best = 5): HTMLElement[] {
+export function limitedsBody(l: Limiteds, rol: Awaited<ReturnType<typeof rolimonsFor>>, best = 5, maxRows = 0): HTMLElement[] {
   if (l.private) return [h("div", { class: "rx-lv-msg" }, "This inventory is private.")];
   if (!l.rows.length) return [h("div", { class: "rx-lv-msg" }, "No limiteds.")];
   const rows = valueRows(l.rows, rol?.items ?? new Map()), t = valueTotals(rows);
@@ -161,7 +172,7 @@ export function limitedsBody(l: Limiteds, rol: Awaited<ReturnType<typeof rolimon
   const [lead, link, tail] = rol ? creditParts(Date.now(), rol.fetchedAt, rol.stale) : ["", "", ""];
   const out: (HTMLElement | null)[] = [
     h("div", { class: "rx-lv-stats" }, stat(rol ? "Value" : "Value (RAP only)", t.value), stat("RAP", t.rap), stat("Limiteds", t.count, false)),
-    top.length ? h("div", { class: "rx-lv-best", "aria-label": "Most valuable items" }, ...top.map(bestTile)) : null,
+    top.length ? fitRows(h("div", { class: "rx-lv-best", "aria-label": "Most valuable items" }, ...top.map(bestTile)), maxRows) : null,
     h("div", { class: "rx-lv-foot" },
       rol ? [lead, h("a", { href: "https://www.rolimons.com/", target: "_blank", rel: "noopener noreferrer" }, link), tail, ". "] : "Rolimons values are not available right now; totals use RAP. ",
       l.complete ? "" : `Counted the first ${l.rows.length.toLocaleString("en-US")} limiteds. `,
@@ -179,7 +190,7 @@ export async function fillCard(card: HTMLElement, uid: number, title: string, ma
   const l = await loadLimiteds(uid, maxPages);
   if (!l || l.private || !l.rows.length) return false; // unreadable, private or none: no card at all (a profile needs no error box)
   const rol = await rolimonsFor(l.rows.map((r) => r.assetId));
-  card.replaceChildren(card.firstElementChild!, ...limitedsBody(l, rol));
+  card.replaceChildren(card.firstElementChild!, ...limitedsBody(l, rol, 24, 2));
   return true;
 }
 
