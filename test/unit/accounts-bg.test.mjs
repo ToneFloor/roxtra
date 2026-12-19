@@ -233,7 +233,7 @@ auth = byJar;
   const keepStore = structuredClone(local.d["rx.accounts"]);
   const me = keepStore.accounts.find((a) => a.userId === 5).id;
   const dead = (tag) => () => live?.value === val(tag) ? new Response("{}", { status: 401 }) : byJar();
-  Object.assign(PEOPLE, { N3wb: PEOPLE.B0b2, Rnw2: PEOPLE.B0b2, Rnw3: PEOPLE.B0b2 });
+  Object.assign(PEOPLE, { N3wb: PEOPLE.B0b2, Rnw2: PEOPLE.B0b2, Rnw3: PEOPLE.B0b2, Rnw4: PEOPLE.B0b2, Rnw5: PEOPLE.B0b2 });
   // 1. the target's login is renewed during the switch check
   live = as("A1b2"); auth = () => { if (live?.value === val("B0b2")) live = as("N3wb"); return byJar(); };
   r = await send("switch", { id: bob });
@@ -254,7 +254,18 @@ auth = byJar;
   assert.equal((await send("switch", { id: bob })).code, "changed");
   auth = byJar; r = await send("state");
   assert.equal((await send("resolveRecovery", { ticket: r.recovery.ticket, action: "restore" })).ok, true);
-  for (const t of ["N3wb", "Rnw2", "Rnw3"]) delete PEOPLE[t];
+  // Selecting the signed-in account after Roblox renewed its login. Fails if the switch reads the saved copy before re-saving the renewal.
+  live = as("Rnw4"); auth = dead("Rnw3");
+  r = await send("switch", { id: bob }); assert.equal(r.userId, 20, r.error); assert.equal(live.value, val("Rnw4"));
+  // The store refuses the write after a renewed switch. Fails if the switch reports failure although the new login is already in.
+  const realSet = local.set;
+  local.set = async (o) => { if ("rx.accounts" in o) throw Error("quota"); return realSet.call(local, o); };
+  live = as("A1b2"); auth = () => { if (live?.value === val("Rnw4")) live = as("Rnw5"); return byJar(); };
+  r = await send("switch", { id: bob }); local.set = realSet;
+  assert.equal(r.userId, 20, r.error); assert.equal(live.value, val("Rnw5")); assert.equal(local.d["rx.accounts.restore"], undefined);
+  auth = dead("Rnw4"); assert.equal((await send("switch", { id: me })).userId, 5, "leaving re-saves the renewal the failed write missed");
+  r = await send("switch", { id: bob }); assert.equal(live.value, val("Rnw5"), r.error);
+  for (const t of ["N3wb", "Rnw2", "Rnw3", "Rnw4", "Rnw5"]) delete PEOPLE[t];
   local.d["rx.accounts"] = keepStore; live = as("A1b2");
 }
 
