@@ -50,7 +50,7 @@ await ctx.route(/(roblox\.com|rbxcdn\.com)/, (r) => { unexpected.push(r.request(
 await ctx.route("https://www.roblox.com/home*", (r) => r.fulfill({ status: 200, contentType: "text/html", body: HOME(theme) }));
 try {
   // network features off (this is about layout); pins stay on: they add a subtree observer on the friends row, like the real page
-  await setSettings({ "home.usernames": false, "home.status": false, "home.privacy": false, "home.playtime": false, "home.continueAccurate": false, "home.continuePrivate": false, "home.playerCounts": false, "friends.revealBanned": false, "home.rows": "1" });
+  await setSettings({ "home.usernames": false, "home.status": false, "home.privacy": false, "home.playtime": false, "home.continueAccurate": false, "home.continuePrivate": false, "home.playerCounts": false, "friends.revealBanned": false, "home.rows": "1", "home.develop": false }); // Games you develop (key "develop"): test/e2e-bars.mjs
   const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message));
   const open = async () => { await page.goto("https://www.roblox.com/home", { waitUntil: "domcontentloaded" }); await page.waitForSelector("[data-rx-ho] > [data-rx-hs]", { timeout: 10000 }); await page.waitForTimeout(400); };
   const label = (e) => e.getAttribute("data-rx-hs") ?? e.tagName.toLowerCase();
@@ -156,7 +156,7 @@ try {
   const o6 = await order();
   check("Reset to Roblox's order: DOM order, layout cleared, banner switch untouched", o6[0] === "friends" && o6[1] === "text:recommended for you" && o6[2] === "sort:continue" && (await getSettings())["home.order"] === false && !(await getLayout()).home.order.length && !(await shown(".sdui-feed-item-container")), o6.join());
   await page.click("#rx-lay button:has-text(\"ROXTRA default\")");
-  await page.waitForFunction(() => /sort:continue"\]\{order:4\}/.test(document.getElementById("rx-home-order")?.textContent ?? ""), null, { timeout: 5000 });
+  await page.waitForFunction(() => /sort:continue"\]\{order:\d+\}/.test(document.getElementById("rx-home-order")?.textContent ?? ""), null, { timeout: 5000 });
   check("ROXTRA default: Continue + Favorites under the friends again", (await order()).slice(0, 3).join() === "friends,sort:continue,sort:favorites", (await order()).join());
 
   // ── migration: a layout saved by the old editor (wrong level, "text:" keys) leaves the defaults in charge ──

@@ -7,6 +7,8 @@ import { mcpAccounts, serialAccountOp } from "./accounts";
 import { loginMark } from "./accountSession";
 import { handleCloudRpc } from "./mcpCloud";
 import { handleRobloxRpc } from "./mcpRoblox";
+import { handleDevRpc, previewAction } from "./mcpDev";
+import { PREVIEW_DRY_RUN, approve, dryRunValid, cachedRead, clearLog, decide, setMode, endSession, getMode, invalidate, listPending, needsApproval, record, targetOf, toolName } from "./mcpApproval";
 
 type RpcFail = { ok: false; error: string; code?: string; details?: unknown };
 type RpcOut = { ok: true; data: unknown } | RpcFail;
@@ -42,6 +44,7 @@ function closePort(disconnect: boolean) {
   port = null;
   stopPing();
   rejectPending();
+  endSession();
   if (disconnect) { try { p.disconnect(); } catch { /* already gone */ } }
 }
 
@@ -64,6 +67,7 @@ function openPort(): chrome.runtime.Port | null {
       port = null;
       stopPing();
       rejectPending();
+      endSession();
     });
     startPing();
     return p;
@@ -103,30 +107,51 @@ function onPortMessage(msg: unknown) {
 
 async function handleRpc(msg: Record<string, unknown>) {
   const source = port;
-  let out: RpcOut;
+  const op = typeof msg.op === "string" ? msg.op : "", started = Date.now();
+  let out: RpcOut, approval = "read";
+  const write = needsApproval(op, msg.params);
   try {
-    if (typeof msg.op === "string" && msg.op.startsWith("accounts.")) out = await dispatchRpc(msg.op, msg.params);
+    if (op === "meta.capabilities") out = { ok: true, data: { approvalMode: await getMode(), pendingApprovals: listPending().length } };
     else {
-      // Include queue time. Never start a write after the 120s native bridge deadline, a disconnect or a switch.
-      const deadline = AbortSignal.timeout(105_000);
-      // Leave the final 15 seconds for the last request and its result.
-      const stopWrites = AbortSignal.timeout(90_000);
-      // An extension-wide header rule cannot isolate concurrent jobs. Fetch with omitted credentials ignores renewals.
-      const mark = await loginMark();
-      const guarded: typeof fetch = async (url, init) => {
-        if (mark === null || await loginMark() !== mark) throw new DOMException("Login unavailable or changed. Check the active account.", "AbortError");
-        if (port !== source) throw new DOMException("Bridge disconnected.", "AbortError");
-        if (stopWrites.aborted && init?.method && init.method !== "GET") {
-          throw new DOMException("ROXTRA reached its time limit before the next request. Check progress before continuing.", "NotSentError");
-        }
-        deadline.throwIfAborted();
-        return fetch(url, { ...init, signal: init?.signal ? AbortSignal.any([deadline, init.signal]) : deadline });
-      };
-      // shortcut: viewing the switcher also waits because it may run recovery. Split out a read-only view if waits become frequent.
-      out = await serialAccountOp(() => dispatchRpc(msg.op, msg.params, guarded));
+      if (write) {
+        // Wait for the user's click before any deadline starts. The helper allows 90 s for this on top of the job.
+        const d = await approve(op, msg.params as Record<string, unknown>, () => previewAction(op, msg.params as Record<string, unknown>, fetch));
+        if (!d.ok) { out = { ok: false, code: d.code, error: d.error }; approval = d.code === "approval_denied" ? "denied" : d.code; throw out; }
+        approval = d.via;
+        invalidate();
+      }
+      if (op.startsWith("accounts.")) out = await dispatchRpc(op, msg.params);
+      else {
+        // Include queue time. Never start a write after the 120s native bridge deadline, a disconnect or a switch.
+        const deadline = AbortSignal.timeout(105_000);
+        // Leave the final 15 seconds for the last request and its result.
+        const stopWrites = AbortSignal.timeout(90_000);
+        // An extension-wide header rule cannot isolate concurrent jobs. Fetch with omitted credentials ignores renewals.
+        const mark = await loginMark();
+        const guarded: typeof fetch = async (url, init) => {
+          if (mark === null || await loginMark() !== mark) throw new DOMException("Login unavailable or changed. Check the active account.", "AbortError");
+          if (port !== source) throw new DOMException("Bridge disconnected.", "AbortError");
+          if (stopWrites.aborted && init?.method && init.method !== "GET") {
+            throw new DOMException("ROXTRA reached its time limit before the next request. Check progress before continuing.", "NotSentError");
+          }
+          deadline.throwIfAborted();
+          return fetch(url, { ...init, signal: init?.signal ? AbortSignal.any([deadline, init.signal]) : deadline });
+        };
+        // shortcut: viewing the switcher also waits because it may run recovery. Split out a read-only view if waits become frequent.
+        // Reads repeat often in a chat: identical ones share one request and a 15 s cache (emptied by any write or login change).
+        const run = () => serialAccountOp(() => dispatchRpc(msg.op, msg.params, guarded));
+        out = write ? await run() : await cachedRead(op, msg.params, mark, run);
+      }
+      if (write) invalidate();
     }
   }
-  catch (e) { out = { ok: false, error: errText(e) }; }
+  catch (e) { out = isObj(e) && e.ok === false ? e as RpcFail : { ok: false, error: errText(e) }; }
+  const dry = isObj(msg.params) && msg.params.dryRun === true;
+  void record({
+    t: new Date(started).toISOString(), tool: toolName(op), target: targetOf(op, msg.params),
+    result: approval === "denied" ? "denied" : !out.ok ? "error" : dry ? "dry-run" : "ok", ...(!out.ok && out.code ? { code: out.code } : {}),
+    approval: dry ? "dry-run" : approval, ...(write && out.ok ? { undo: undoText(op, out) } : {}), ms: Date.now() - started,
+  }).catch(() => undefined);
   if (source !== port) return;
   const reply = { op: "rpc_result", id: msg.id, ...out };
   try {
@@ -137,8 +162,28 @@ async function handleRpc(msg: Record<string, unknown>) {
   } catch { /* port closed */ }
 }
 
+const UNDO_SHORT: Record<string, string> = {
+  "group.join": "Leave the community on Roblox.", "group.acceptJoin": "Exile the accepted users.", "group.createRole": "Delete the role on Roblox.",
+  "group.updateRole": "Update the role back.", "group.setRolePermissions": "Set the permissions back.", "group.setMemberRole": "Set the previous role again.",
+  "group.exile": "Not undoable: the user must rejoin.", "apikeys.create": "Revoke the new key.", "apikeys.update": "Update the key back.",
+  "apikeys.revoke": "Not undoable: create a new key.", "roblox.fetch": "Depends on the endpoint.", "accounts.switch": "Switch back.",
+  "accounts.saveCurrent": "Remove the saved account.", "accounts.export": "Sign out exported sessions on Roblox.", batch: "See each step.",
+};
+function undoText(op: string, out: RpcOut): string {
+  const d = out.ok && isObj(out.data) ? out.data : {};
+  if (op === "apikeys.create") { const info = isObj(d.cloudAuthInfo) ? d.cloudAuthInfo : d; if (typeof info.id === "string") return `Revoke key ${info.id.slice(0, 40)}.`; }
+  if (op === "group.createRole" && isObj(d.role) && Number.isSafeInteger(d.role.id)) return `Delete role ${d.role.id} on Roblox.`;
+  return UNDO_SHORT[op] ?? "Check the change on Roblox.";
+}
+
 export async function dispatchRpc(opRaw: unknown, paramsRaw: unknown, fetchImpl: typeof fetch = fetch): Promise<RpcOut> {
   const op = typeof opRaw === "string" ? opRaw : "";
+  if (isObj(paramsRaw) && paramsRaw.dryRun === true && PREVIEW_DRY_RUN.has(op)) {
+    // Dry run: describe the change from current values. Nothing is written and no approval is needed.
+    const { dryRun: _, ...rest } = paramsRaw;
+    if (!dryRunValid(op, rest)) return { ok: false, code: "bad_params", error: "A dry run needs a valid target (and a non-GET method for roblox.fetch)." };
+    return { ok: true, data: { dryRun: true, tool: toolName(op), ...await previewAction(op, rest, fetchImpl) } };
+  }
   if (op.startsWith("accounts.")) {
     if (paramsRaw !== undefined && !isObj(paramsRaw)) return BAD_PARAMS;
     const params = isObj(paramsRaw) ? paramsRaw : {};
@@ -188,6 +233,7 @@ export async function dispatchRpc(opRaw: unknown, paramsRaw: unknown, fetchImpl:
     return handleCloudRpc(op, { ...paramsRaw, userIds }, fetchImpl);
   }
   if (/^(?:apikeys|universes|users)\./.test(op)) return handleCloudRpc(op, paramsRaw, fetchImpl);
+  if (op.startsWith("dev.")) return handleDevRpc(op, paramsRaw, fetchImpl);
   const r = await handleRobloxRpc(op, paramsRaw, fetchImpl);
   if (isObj(r) && r.ok === true) return { ok: true, data: r.data };
   const out: RpcFail = { ok: false, error: isObj(r) && typeof r.error === "string" ? r.error : "Operation failed." };
@@ -199,7 +245,7 @@ export async function dispatchRpc(opRaw: unknown, paramsRaw: unknown, fetchImpl:
 }
 
 // One active login per batch. No nested batches, vault access, key operations or arbitrary requests.
-const groupOps = ["info", "members", "join", "acceptJoin", "createRole", "updateRole", "setRolePermissions", "setMemberRole"];
+const groupOps = ["info", "members", "join", "acceptJoin", "createRole", "updateRole", "setRolePermissions", "setMemberRole", "exile"];
 const groupTools = new Map(groupOps.map(name => ["roxtra_group_" + name.replace(/[A-Z]/g, c => "_" + c.toLowerCase()), "group." + name]));
 
 function reference(key: string, value: unknown, results: RpcOut[]) {
@@ -302,6 +348,7 @@ async function disconnectFlow(): Promise<McpStatus> {
     // send() reopens a dropped port: the helper owns the shared report, so a dead port cannot prove it is gone
     const r = await send("disconnect");
     if (r.ok === true) {
+      endSession();
       closePort(true);
       await setConnected(false);
       return { ok: true, connected: false, hasReport: false, takenAt: null };
@@ -342,6 +389,16 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
   }
   if (msg.type !== MCP_RPC) return;
   if (sender.id !== chrome.runtime.id) return;
+  if (msg.op === "pending" || msg.op === "decide" || msg.op === "mode" || msg.op === "clearLog") {
+    // Only ROXTRA's own pages (popup, approval window) may see or answer approvals: never a content script.
+    const own = typeof sender.url === "string" && sender.url.startsWith(chrome.runtime.getURL?.("options/") ?? "\0");
+    if (!own) { respond({ ok: false }); return; }
+    if (msg.op === "mode") { void setMode(msg.mode).then((ok) => respond({ ok })); return true; }
+    if (msg.op === "clearLog") { void clearLog().then(() => respond({ ok: true })); return true; }
+    if (msg.op === "decide") respond({ ok: decide(msg.id, msg.allow), pending: listPending() });
+    else respond({ ok: true, pending: listPending() });
+    return;
+  }
   void runtimeOp(msg, sender).then(respond);
   return true;
 });

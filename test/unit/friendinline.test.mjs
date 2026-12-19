@@ -138,7 +138,8 @@ const T = await load("src/shared/usertags.ts");
   assert.deepEqual(await run(async () => { throw new Error("500"); }), { r: "answered", sends: 0 }, "status check failed: nothing is sent");
   assert.deepEqual(await run({}), { r: "answered", sends: 0 }, "odd answer: nothing is sent");
   assert.deepEqual(await run(st("RequestSent")), { r: "sent", sends: 1 }, "a still-pending request is withdrawn exactly once");
-  const src = fs.readFileSync("src/content/friendactions.ts", "utf8");
+  // Cancel request moved into the lazy content/friendextras-ui.js (src/content/friendExtras.ts)
+  const src = fs.readFileSync("src/content/friendExtras.ts", "utf8");
   assert.ok(/cancelIfPending\(/.test(src) && !/await cancelFriendRequest\(/.test(src), "the button goes through the guard, never straight to the unfriend call");
 }
 console.log("friendinline.test ok");

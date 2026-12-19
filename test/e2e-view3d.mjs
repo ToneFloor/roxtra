@@ -138,8 +138,11 @@ const distinct = (st) => new Set(st.renderPosts).size;
 try {
   if (!ctx.serviceWorkers().length) await ctx.waitForEvent("serviceworker", { timeout: 10000 }).catch(() => {});
   await sleep(800);
+  const setSettings = (patch) => ctx.serviceWorkers()[0].evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, patch);
+  await setSettings({ "item3d.on": "click" }); // sections A-D: the 3D view opens on the pill only (section E covers opening by itself)
   check("viewer bundle is built as a web-accessible ES module", fs.existsSync(path.join(EXT, "content/view3d.js")) && JSON.stringify(JSON.parse(fs.readFileSync(path.join(EXT, "manifest.json"), "utf8")).web_accessible_resources).includes("content/view3d.js"));
-  check("the content bundles do not contain the viewer (lazy)", ["page-item", "page-avatar", "banned"].every((n) => !/WEBGL_lose_context|createShader/.test(fs.readFileSync(path.join(EXT, `content/${n}.js`), "utf8")))); // item3d ships inside page-item.js (build.mjs page groups)
+  check("the content bundles do not contain the viewer (lazy)", ["page-item", "page-avatar", "banned"].every((n) => !/WEBGL_lose_context|createShader/.test(fs.readFileSync(path.join(EXT, `content/${n}.js`), "utf8"))));
+  check("the item 3D UI is its own lazy module (page-item / page-bundle carry only the hook)", ["page-item", "page-bundle"].every((n) => { const t = fs.readFileSync(path.join(EXT, `content/${n}.js`), "utf8"); return t.includes("content/item3d-ui.js") && !t.includes("rx-i3d-ov"); }) && fs.readFileSync(path.join(EXT, "content/item3d-ui.js"), "utf8").includes("rx-i3d-ov"));
 
   // ═══ A. The shared viewer (item page overlay): framing, drag, zoom, touch, DPR, context loss ═══
   {
@@ -275,22 +278,23 @@ try {
     check("D item: no render / avatar / CDN request of any kind before the click", st.renderPosts.length === 0 && st.csrfHandshakes === 0 && st.v2.length === 0 && st.cdn.length === 0);
     const cat0 = st.catalog;
     await page.click(".rx-i3d-pill");
-    await page.waitForSelector(".rx-i3d-ov canvas[data-frames]", { timeout: 20000 }).catch(() => {}); await sleep(500);
-    const bodyM = st.renderPosts[0] ? JSON.parse(st.renderPosts[0]) : null;
-    check("D item: mannequin render = only this item (id 1028606, type Hat) on a grey R15, type read from the page (no catalog call)", bodyM && bodyM.avatarDefinition.assets.length === 1 && bodyM.avatarDefinition.assets[0].id === 1028606 && bodyM.avatarDefinition.assets[0].assetType.id === 8 && bodyM.avatarDefinition.bodyColors.headColor === "#A3A2A5" && bodyM.avatarDefinition.playerAvatarType.playerAvatarType === "R15" && st.catalog === cat0 && st.v2.length === 0, JSON.stringify(bodyM?.avatarDefinition.assets));
-    const a = await analyze(page, ".rx-i3d-ov", "item3d-mannequin"); console.log("   item:", fmt(a)); goodShot("D item mannequin", a);
-    await page.screenshot({ path: path.join(OUT, "item3d-page-open.png"), clip: { x: 0, y: 0, width: 1100, height: 520 } });
-    // switch to my avatar: item replaces nothing (hat stacks), shirt/hair kept; authenticated id then v2 avatar of 5000
-    await page.click(".rx-i3d-seg button:has-text('My avatar')");
-    await page.waitForFunction(() => document.querySelector(".rx-i3d-seg button[aria-pressed=true]")?.textContent === "My avatar" && document.querySelector(".rx-i3d-ov canvas[data-frames]"), null, { timeout: 20000 }).catch(() => {}); await sleep(900);
+    await page.waitForSelector(".rx-i3d-ov canvas[data-frames]", { timeout: 20000 }).catch(() => {}); await sleep(900);
+    // default: on my avatar. Item replaces nothing (hats stack), shirt/hair kept; authenticated id then v2 avatar of 5000
     const bodyMe = st.renderPosts.map((b) => JSON.parse(b)).find((b) => b.avatarDefinition.assets.some((x) => x.id === 710));
-    check("D item: 'My avatar' = my worn items (shirt, hat, hair) + this item (hats stack), my body colours, own v2 avatar fetched", st.v2.join() === "5000" && bodyMe?.avatarDefinition.assets.map((x) => x.id).sort((a, b) => a - b).join() === "710,712,713,1028606" && bodyMe.avatarDefinition.bodyColors.headColor === "#FFCC99", `v2=${st.v2} assets=${bodyMe?.avatarDefinition.assets.map((x) => x.id)}`);
+    check("D item: 'On my avatar' (default) = my worn items (shirt, hat, hair) + this item (hats stack), my body colours, own v2 avatar fetched, type read from the page (no catalog call)", st.v2.join() === "5000" && st.catalog === cat0 && bodyMe?.avatarDefinition.assets.map((x) => x.id).sort((a, b) => a - b).join() === "710,712,713,1028606" && bodyMe.avatarDefinition.bodyColors.headColor === "#FFCC99", `v2=${st.v2} assets=${bodyMe?.avatarDefinition.assets.map((x) => x.id)}`);
     const aMe = await analyze(page, ".rx-i3d-ov", "item3d-my-avatar"); goodShot("D item on me", aMe);
+    await page.screenshot({ path: path.join(OUT, "item3d-page-open.png"), clip: { x: 0, y: 0, width: 1100, height: 520 } });
+    // item only: Roblox has no 3D model of it here (mock) -> this item alone on a grey R15 mannequin
+    await page.click(".rx-i3d-seg button:has-text('Item only')");
+    await page.waitForFunction(() => document.querySelector(".rx-i3d-seg button[aria-pressed=true]")?.textContent === "Item only" && document.querySelectorAll(".rx-i3d-ov canvas[data-frames]").length === 1 && !document.querySelector(".rx-i3d-next"), null, { timeout: 20000 }).catch(() => {}); await sleep(600);
+    const bodyM = st.renderPosts.map((b) => JSON.parse(b)).find((b) => b.avatarDefinition.assets.length === 1);
+    check("D item: 'Item only' = only this item (id 1028606, type Hat) on a grey R15", bodyM && bodyM.avatarDefinition.assets[0].id === 1028606 && bodyM.avatarDefinition.assets[0].assetType.id === 8 && bodyM.avatarDefinition.bodyColors.headColor === "#A3A2A5" && bodyM.avatarDefinition.playerAvatarType.playerAvatarType === "R15", JSON.stringify(bodyM?.avatarDefinition.assets));
+    const a = await analyze(page, ".rx-i3d-ov", "item3d-mannequin"); console.log("   item:", fmt(a)); goodShot("D item mannequin", a);
     const nPosts = st.renderPosts.length;
-    await page.click(".rx-i3d-seg button:has-text('Mannequin')"); await sleep(1200);
-    check("D item: back to mannequin comes from the session cache (no new render POST)", st.renderPosts.length === nPosts && (await page.locator(".rx-i3d-ov canvas[data-frames]").count()) === 1, `posts ${nPosts}->${st.renderPosts.length}`);
-    await page.click(".rx-i3d-ov >> text=Back to picture"); await sleep(300);
-    check("D item: Back to picture removes the viewer, pill returns", (await page.locator(".rx-i3d-ov canvas").count()) === 0 && (await page.locator(".rx-i3d-pill").isVisible()));
+    await page.click(".rx-i3d-seg button:has-text('On my avatar')"); await sleep(1200);
+    check("D item: back to my avatar comes from the session cache (no new render POST)", st.renderPosts.length === nPosts && (await page.locator(".rx-i3d-ov canvas[data-frames]").count()) === 1, `posts ${nPosts}->${st.renderPosts.length}`);
+    await page.click(".rx-i3d-top button:text-is('2D')"); await sleep(400);
+    check("D item: 2D removes the viewer, pill returns", (await page.locator(".rx-i3d-ov canvas").count()) === 0 && (await page.locator(".rx-i3d-pill").isVisible()));
     await page.click(".rx-i3d-pill"); await page.waitForSelector(".rx-i3d-ov canvas[data-frames]", { timeout: 10000 }).catch(() => {}); await sleep(500);
     check("D item: reopening re-uses the cached model (still no new render POST)", st.renderPosts.length === nPosts, `posts=${st.renderPosts.length}`);
     check("D item: no page errors", noRbx(errs).length === 0, noRbx(errs).join("|"));
@@ -304,11 +308,13 @@ try {
     await page.click(".rx-i3d-pill");
     await page.waitForSelector(".rx-i3d-ov canvas[data-frames]", { timeout: 20000 }).catch(() => {}); await sleep(400);
     // bundles share one API cache per tab: the details may already have been fetched (same body) by the item extras, so 0 or 1 calls
-    check("D2 item: no page data -> at most one catalog details call at click time (type 11), shirt on mannequin", st.catalog - cat0 <= 1 && st.catalog >= 1 && JSON.parse(st.renderPosts[0]).avatarDefinition.assets[0].assetType.id === 11, `catalog calls after click=${st.catalog - cat0}`);
-    await page.click(".rx-i3d-seg button:has-text('My avatar')");
-    await page.waitForFunction(() => document.querySelector(".rx-i3d-ov canvas[data-frames]") && document.querySelector(".rx-i3d-seg button[aria-pressed=true]")?.textContent === "My avatar", null, { timeout: 20000 }).catch(() => {}); await sleep(800);
+    check("D2 item: no page data -> at most one catalog details call at click time (type 11)", st.catalog - cat0 <= 1 && st.catalog >= 1, `catalog calls after click=${st.catalog - cat0}`);
     const meBody = st.renderPosts.map((b) => JSON.parse(b)).find((b) => b.avatarDefinition.assets.some((x) => x.id === 712));
     check("D2 item: my shirt (710) is REPLACED by this shirt (5555); hat and hair stay", meBody?.avatarDefinition.assets.map((x) => x.id).sort((a, b) => a - b).join() === "712,713,5555", meBody?.avatarDefinition.assets.map((x) => x.id).join());
+    await page.click(".rx-i3d-seg button:has-text('Item only')");
+    await page.waitForFunction(() => document.querySelector(".rx-i3d-ov canvas[data-frames]") && document.querySelector(".rx-i3d-seg button[aria-pressed=true]")?.textContent === "Item only" && !document.querySelector(".rx-i3d-next"), null, { timeout: 20000 }).catch(() => {}); await sleep(800);
+    const manBody = st.renderPosts.map((b) => JSON.parse(b)).find((b) => b.avatarDefinition.assets.length === 1);
+    check("D2 item: 'Item only' for a classic shirt = the shirt on the mannequin (no 3D item model asked for clothing)", manBody?.avatarDefinition.assets[0].assetType.id === 11 && manBody.avatarDefinition.bodyColors.headColor === "#A3A2A5", JSON.stringify(manBody?.avatarDefinition.assets));
     await page.close();
     const st2 = {}; const p2 = await openPage(`${HOME}/catalog/6666/Mock-Animation`, st2);
     await p2.page.waitForSelector(".rx-i3d-pill"); await p2.page.click(".rx-i3d-pill"); await sleep(1500);
@@ -343,6 +349,82 @@ try {
     await page.waitForSelector(".rx-i3d-pill"); await page.click(".rx-i3d-pill"); await sleep(2500);
     check("D4 logged out: 'Log in to Roblox to see 3D models' inside the thumbnail overlay", /^Log in to Roblox to see 3D models/.test(await page.textContent(".rx-i3d-msg").catch(() => "")), "");
     await page.screenshot({ path: path.join(OUT, "item3d-logged-out.png"), clip: { x: 0, y: 0, width: 1100, height: 520 } });
+    await page.close();
+  }
+  // ═══ E. Item page opens in 3D by itself, on my avatar (default setting); Roblox's own 3D button; logged out; lazy load; bundles ═══
+  await setSettings({ "item3d.on": "me" });
+  {
+    // E1: logged in, a hat with page data: no click; the 2D picture stays until the first frame, then the 3D view is shown, no layout shift
+    const st = {}; const { page, errs } = await openPage(`${HOME}/catalog/1028606/Red-Baseball-Cap`, st);
+    const box = () => page.evaluate(() => { const r = document.querySelector(".item-details-thumbnail-container").getBoundingClientRect(), i = document.querySelector(".info").getBoundingClientRect(); return [r.x, r.y, r.width, r.height, i.x, i.y, document.documentElement.scrollHeight].map(Math.round).join(); });
+    const before = await box();
+    await page.waitForSelector(".rx-i3d-ov", { state: "attached", timeout: 15000 });
+    const early = await page.evaluate(() => { const o = document.querySelector(".rx-i3d-ov"); return { wait: o.classList.contains("rx-i3d-wait"), op: getComputedStyle(o).opacity, chip: !!document.querySelector(".rx-i3d-chip"), frames: !!o.querySelector("canvas[data-frames]") }; });
+    check("E1 auto: while the model builds the 2D picture stays visible (overlay transparent, small 'Loading 3D' chip)", early.frames || (early.wait && Number(early.op) < 0.05 && early.chip), JSON.stringify(early));
+    await page.waitForSelector(".rx-i3d-ov canvas[data-frames]", { timeout: 20000 }).catch(() => {}); await sleep(700);
+    const after = await page.evaluate(() => { const o = document.querySelector(".rx-i3d-ov"); return { hidden: o.hidden, wait: o.classList.contains("rx-i3d-wait"), op: getComputedStyle(o).opacity, chip: !!document.querySelector(".rx-i3d-chip"), pill: getComputedStyle(document.querySelector(".rx-i3d-pill")).display, pressed: document.querySelector(".rx-i3d-seg button[aria-pressed=true]")?.textContent }; });
+    check("E1 auto: opens in 3D with no click, 'On my avatar' selected, chip gone, pill hidden", !after.hidden && !after.wait && after.op === "1" && !after.chip && after.pill === "none" && after.pressed === "On my avatar", JSON.stringify(after));
+    const body = st.renderPosts.map((b) => JSON.parse(b)).at(-1);
+    check("E1 auto: the render is my avatar + this hat (read-only render route; no avatar write route exists in the mock)", body?.avatarDefinition.assets.map((x) => x.id).sort((a, b) => a - b).join() === "710,712,713,1028606", JSON.stringify(body?.avatarDefinition.assets.map((x) => x.id)));
+    check("E1 auto: no layout shift (thumbnail box, info column and page height unchanged)", (await box()) === before, `${before} -> ${await box()}`);
+    const ui = await page.evaluate(() => { const t = document.querySelector(".item-details-thumbnail-container").getBoundingClientRect(); const els = [...document.querySelectorAll(".rx-i3d-top button, .rx-i3d-seg")].map((e) => e.getBoundingClientRect());
+      const inside = els.every((r) => r.left >= t.left && r.right <= t.right && r.top >= t.top && r.bottom <= t.bottom);
+      const btns = [...document.querySelectorAll(".rx-i3d-top > button, .rx-i3d-seg")].map((e) => e.getBoundingClientRect()); const overlap = btns.some((a, i) => btns.some((b, j) => i < j && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom));
+      const bar = document.querySelector(".rx-v3d .rx-3d-bar")?.getBoundingClientRect(); const barHit = bar ? els.some((r) => r.left < bar.right && bar.left < r.right && r.top < bar.bottom && bar.top < r.bottom) : false;
+      return { inside, overlap, barHit }; });
+    check("E1 layout: 2D button and the avatar/item switch sit inside the picture, overlap nothing (each other or the viewer's own bar)", ui.inside && !ui.overlap && !ui.barHit, JSON.stringify(ui));
+    await page.screenshot({ path: path.join(OUT, "item3d-auto-light.png"), clip: { x: 0, y: 0, width: 1100, height: 520 } });
+    await page.click(".rx-i3d-top button:text-is('2D')"); await sleep(500);
+    check("E1: 2D is one click away (viewer gone, picture back, pill shown)", (await page.locator(".rx-i3d-ov canvas").count()) === 0 && (await page.locator(".rx-i3d-pill").isVisible()));
+    check("E1 no page errors", noRbx(errs).length === 0, noRbx(errs).join("|"));
+    await page.close();
+  }
+  {
+    // E2: dark theme + Roblox's own 3D button (logged-in pages have it): ours hides, Roblox's opens ROXTRA's view (on my avatar), Roblox's handler does not run
+    const st = {}; const { page, errs } = await openPage(`${HOME}/catalog/1028606/Red-Baseball-Cap?dark`, st, { html: (u) => htmlFor(u).replace('<div class="thumbnail-holder">', '<button class="enable-three-dee" onclick="window.__native=(window.__native||0)+1" style="position:absolute;right:8px;bottom:8px;z-index:5">3D</button><div class="thumbnail-holder">').replace('class="rbx-body light-theme"', 'class="rbx-body dark-theme"') });
+    await page.waitForSelector(".rx-i3d-ov canvas[data-frames]", { timeout: 20000 }).catch(() => {}); await sleep(600);
+    await page.screenshot({ path: path.join(OUT, "item3d-auto-dark.png"), clip: { x: 0, y: 0, width: 1100, height: 520 } });
+    await page.click(".rx-i3d-top button:text-is('2D')"); await sleep(400);
+    check("E2 native: with Roblox's 3D button present our pill stays hidden", !(await page.locator(".rx-i3d-pill").isVisible()) && (await page.locator(".enable-three-dee").isVisible()));
+    const n0 = st.renderPosts.length;
+    await page.click(".enable-three-dee"); await page.waitForSelector(".rx-i3d-ov canvas[data-frames]", { timeout: 15000 }).catch(() => {}); await sleep(400);
+    check("E2 native: Roblox's 3D button opens ROXTRA's 3D view on my avatar, from the cache (Roblox's own handler not run, no new render)", (await page.locator(".rx-i3d-ov canvas[data-frames]").count()) === 1 && !(await page.evaluate(() => window.__native)) && st.renderPosts.length === n0, `native=${await page.evaluate(() => window.__native)} posts ${n0}->${st.renderPosts.length}`);
+    check("E2 no page errors", noRbx(errs).length === 0, noRbx(errs).join("|"));
+    await page.close();
+  }
+  {
+    // E3: logged out: nothing opens by itself, nothing is rendered or read; the pill is there
+    const st = { loggedOut: true }; const { page } = await openPage(`${HOME}/catalog/1028606/Red-Baseball-Cap`, st);
+    await page.waitForSelector(".rx-i3d-pill", { timeout: 15000 }); await sleep(2500);
+    check("E3 logged out: stays 2D, no render, no avatar read, pill shown", (await page.locator(".rx-i3d-ov canvas").count()) === 0 && st.renderPosts.length === 0 && st.v2.length === 0 && (await page.locator(".rx-i3d-pill").isVisible()), `posts=${st.renderPosts.length} v2=${st.v2.length}`);
+    await page.close();
+  }
+  {
+    // E4: the picture below the fold: the 3D module is not even loaded until it scrolls into view
+    const st = {}; const { page } = await openPage(`${HOME}/catalog/1028606/Red-Baseball-Cap`, st, { html: (u) => htmlFor(u).replace('<div id="item-thumbnail-container-frontend"', '<div style="height:1800px"></div><div id="item-thumbnail-container-frontend"') });
+    await sleep(3000);
+    const off = await page.evaluate(() => !!document.querySelector(".rx-i3d-pill, .rx-i3d-ov"));
+    await page.locator(".item-details-thumbnail-container").scrollIntoViewIfNeeded();
+    await page.waitForSelector(".rx-i3d-ov canvas[data-frames]", { timeout: 20000 }).catch(() => {});
+    check("E4 lazy: nothing of the 3D view (no module, no request) until the picture is on screen; then it opens", !off && st.renderPosts.length > 0 && (await page.locator(".rx-i3d-ov canvas[data-frames]").count()) === 1, `before=${off} posts=${st.renderPosts.length}`);
+    await page.close();
+  }
+  {
+    // E5: a bundle page: my avatar with every part of the bundle (its head and body parts replace mine; my body colours stay); Item only = the bundle's own outfit
+    const st = {}; const { page, errs } = await openPage(`${HOME}/bundles/9100/Mock-Bundle`, st, { html: () => itemHtml(9100, false).replace("Mock item 9100", "Mock bundle") });
+    const B = (id, t, n) => ({ id, name: n, assetType: { id: t, name: n } });
+    await page.route("https://catalog.roblox.com/v1/bundles/9100/details", (r) => r.request().method() === "OPTIONS" ? r.fulfill({ status: 204, headers: cors }) : json(r, { id: 9100, bundleType: "BodyParts", items: [{ id: 901, type: "Asset" }, { id: 9200, type: "UserOutfit" }] }));
+    await page.route(/avatar\.roblox\.com\/v3\/outfits\/9200\/details/, (r) => r.request().method() === "OPTIONS" ? r.fulfill({ status: 204, headers: cors }) : json(r, { id: 9200, playerAvatarType: "R15", scale: { height: 1.05, width: 1, head: 1, depth: 1, proportion: 0, bodyType: 0 }, bodyColor3s: { headColor3: "111111", torsoColor3: "111111", rightArmColor3: "111111", leftArmColor3: "111111", rightLegColor3: "111111", leftLegColor3: "111111" },
+      assets: [B(901, 17, "Head"), B(902, 27, "Torso"), B(903, 28, "RightArm"), B(904, 48, "ClimbAnimation")] }));
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForSelector(".rx-i3d-ov canvas[data-frames]", { timeout: 20000 }).catch(() => {}); await sleep(600);
+    const me = st.renderPosts.map((b) => JSON.parse(b)).find((b) => b.avatarDefinition.assets.some((x) => x.id === 710));
+    check("E5 bundle on my avatar: my shirt/hat/hair + the bundle's head, torso and arm (animation left out), my colours", me?.avatarDefinition.assets.map((x) => x.id).sort((a, b) => a - b).join() === "710,712,713,901,902,903" && me.avatarDefinition.bodyColors.headColor === "#FFCC99", JSON.stringify(me?.avatarDefinition.assets.map((x) => x.id)));
+    await page.click(".rx-i3d-seg button:has-text('Item only')");
+    await page.waitForFunction(() => document.querySelector(".rx-i3d-seg button[aria-pressed=true]")?.textContent === "Item only" && !document.querySelector(".rx-i3d-next") && document.querySelector(".rx-i3d-ov canvas[data-frames]"), null, { timeout: 20000 }).catch(() => {}); await sleep(400);
+    const own = st.renderPosts.map((b) => JSON.parse(b)).find((b) => b.avatarDefinition.bodyColors.headColor === "#111111");
+    check("E5 bundle 'Item only' = the bundle's own outfit (its colours and scale)", !!own && own.avatarDefinition.assets.some((x) => x.id === 901) && own.avatarDefinition.scales.height === 1.05, JSON.stringify(own?.avatarDefinition.assets.map((x) => x.id)));
+    check("E5 no page errors", noRbx(errs).length === 0, noRbx(errs).join("|"));
     await page.close();
   }
 } catch (e) { console.log("FAIL exception:", e.stack); results.push(false); }

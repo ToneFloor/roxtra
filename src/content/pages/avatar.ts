@@ -6,7 +6,7 @@
 //                             ROXTRA tab and opened on click. It sits IN the page flow under the tab row, never over the page or the chat.
 //   content/plus-ui.js        Roblox Plus prices on cards (src/content/plus.ts), only once a card with a price exists (owned items have none).
 //   content/avatar-outfits.js outfits with deleted items (src/content/avatarOutfits.ts), only once an outfit card exists.
-// "Show all avatar editor tabs" (avatar.wrap) is plain CSS (TABS_CSS) plus one click listener that keeps an open sub-category menu inside
+// "Show all avatar editor tabs" (avatar.wrap) is plain CSS (content/avtabs.css) plus one click listener that keeps an open sub-category menu inside
 // the tab block; no observer, no request.
 import { loadSettings, type Settings } from "../../shared/settingsCore";
 import { h, injectStyle } from "../../shared/dom";
@@ -15,16 +15,9 @@ type Studio = typeof import("../avatareditor");
 const STUDIO = "content/avatar-studio.js", PLUS = "content/plus-ui.js", OUTFITS = "content/avatar-outfits.js";
 const OUTFIT_CARD = ".item-card-thumb[data-thumbnail-type*=outfit i]";
 // Roblox's tab row (live 2026-12-18: .avatar-tabs-scroller > .tab-wrapper > .right-wrapper > ul#horizontal-tabs, nine 134 px tabs behind a
-// sideways scroller) wraps onto rows instead; the scroller arrows go; each tab sizes to its label. Active underline = Roblox's inset
-// box-shadow on the heading, so it follows the tab. Sub-category menus wrap their columns into a grid no wider than the tab block.
+// sideways scroller) becomes one evenly spaced row that wraps only when needed: src/content/css/avtabs.css (content/avtabs.css, @import-ed
+// while avatar.wrap is on, so its rules cost this bundle nothing).
 const SC = ".avatar-tabs-scroller", UL = "ul#horizontal-tabs", MENU = `${UL} .dropdown-menu,${SC} .dropdown-menu`;
-const TABS_CSS = `${SC},${SC} .tab-wrapper,${SC} .right-wrapper{overflow:visible!important;height:auto!important;max-height:none!important}
-${SC} .right-wrapper{width:100%!important;max-width:100%!important;margin:0!important;transform:none!important}
-${SC} :is([class*=arrow],[class*=scroll-btn],[class*=scroller-btn],[class*=paddle],[class*=chevron]):not(${UL},${UL} *){display:none!important}
-${UL}{display:flex!important;flex-wrap:wrap!important;overflow:visible!important;width:100%!important;height:auto!important;transform:none!important;left:auto!important;margin-left:0!important;white-space:normal!important}
-${UL}>li{flex:1 0 auto!important;width:auto!important;min-width:96px!important;max-width:none!important;float:none!important;white-space:nowrap}
-${MENU}{box-sizing:border-box;width:max-content;max-width:calc(100vw - 24px);overflow-x:hidden!important;white-space:normal!important;flex-wrap:wrap!important;grid-auto-flow:row!important;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))!important}
-:is(${MENU})>*{min-width:0;flex:1 1 150px}`;
 /** Keep an open sub-category menu inside the tab block (measured once per click on the tab row, never otherwise). */
 const fitMenus = () => {
   const box = document.querySelector(SC) ?? document.querySelector(UL);
@@ -45,6 +38,7 @@ const CSS = `
 .rx-studio-tab{cursor:pointer;user-select:none}
 .rx-studio-tab[data-rx-on]{box-shadow:inset 0 -2px 0 var(--rx-emph)}
 .rx-studio-tab[data-rx-on] *{color:var(--rx-text-strong)}
+.rx-studio-tab [data-rx=studio-tab]::before,.rx-studio-tab[data-rx=studio-tab]::before{content:"";display:inline-block;flex:none;width:6px;height:6px;margin-right:4px;border-radius:50%;background:var(--rx-brand);vertical-align:middle}
 .rx-studio-tab :focus-visible,.rx-studio-bar button:focus-visible{outline:2px solid var(--rx-brand);outline-offset:2px}
 .rx-studio-bar{display:flex;justify-content:flex-end;margin:8px 0}
 .rx-studio-bar button{cursor:pointer;border:1px solid var(--rx-line-strong);border-radius:var(--rx-r2);padding:6px 14px;background:var(--rx-surface-1);color:var(--rx-text-strong);font:600 14px var(--rx-font)}
@@ -71,7 +65,7 @@ function cloneTab(model: Element): HTMLElement {
 
 loadSettings().then((s: Settings) => {
   if (s["avatar.wrap"]) {
-    injectStyle("rx-avtabs-css", TABS_CSS);
+    injectStyle("rx-avtabs-css", `@import"${chrome.runtime.getURL("content/avtabs.css")}";`);
     document.addEventListener("click", (e) => { if ((e.target as Element).closest?.(UL)) { requestAnimationFrame(fitMenus); setTimeout(fitMenus, 120); } }, { capture: true, passive: true });
   }
 
@@ -93,6 +87,13 @@ loadSettings().then((s: Settings) => {
     document.addEventListener("click", later, { capture: true, passive: true });
     addEventListener("scroll", later, { passive: true });
   }
+  // UGC Tester as a page: /my/avatar#rx-ugc (optionally #rx-ugc=ids or links); the module is imported only for that hash
+  const ugc = () => {
+    const m = /^#rx-ugc(?:=(.*))?$/i.exec(location.hash);
+    if (m && s["avatar.ugcTester"] !== false) void (import(/* @vite-ignore */ chrome.runtime.getURL("content/ugctester-ui.js")) as Promise<typeof import("../ugcTester")>)
+      .then((u) => u.openTester(u.parseRefs(decodeURIComponent(m[1] ?? "")))).catch(() => undefined);
+  };
+  ugc(); addEventListener("hashchange", ugc);
   if (!s["avatar.tools"]) return;
 
   // ── the ROXTRA entry in the editor's tab row ──

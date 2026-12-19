@@ -10,3 +10,4 @@ import { lazyWhen } from "./lazy";
 
 lazyWhen("content/queuejoin-ui.js", (s) => !!s["queueJoin.enabled"]);
 lazyWhen("content/completion-ui.js", (s) => !!s["completion.enabled"]);
+lazyWhen("content/limiteds-ui.js", (s) => !!s["profile.limiteds"]);

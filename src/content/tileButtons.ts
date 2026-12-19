@@ -20,6 +20,7 @@ import { ensureStyle, hiddenOp, openAddToPlaylist, popAt, type GameRef } from ".
 import { normalizeServers, pickRandom } from "../shared/servers";
 import { launchUrl } from "../shared/queuejoin";
 import { chunk, presenceMap } from "../shared/home";
+import { formatDate } from "../shared/dateFormat";
 import { cfgKey, friendsInGame, isStale, serversUrl, shortCount, stackOf, startUrl, THUMB, tileIds, type TileCfg } from "../shared/tiles";
 
 const CSS = `
@@ -163,7 +164,8 @@ function place() {
   if (!card || !ov || !t) return;
   const c = card.getBoundingClientRect(), r = t.getBoundingClientRect();
   if (!r.width || !r.height) return;
-  Object.assign(ov.style, { left: `${r.left - c.left - card.clientLeft}px`, top: `${r.top - c.top - card.clientTop}px`, width: `${r.width}px`, height: `${r.height}px` });
+  const z = (card as HTMLElement & { currentCSSZoom?: number }).currentCSSZoom || 1; // a zoomed game row (Game card size): rects are screen px
+  Object.assign(ov.style, { left: `${(r.left - c.left) / z - card.clientLeft}px`, top: `${(r.top - c.top) / z - card.clientTop}px`, width: `${r.width / z}px`, height: `${r.height / z}px` });
 }
 
 function detach() {
@@ -335,7 +337,12 @@ async function hideTile(c: HTMLElement) {
 
 // ── info (game details popover) ──────────────────────────────────────────────
 type GameInfo = { name?: string; description?: string; creator?: { name?: string; type?: string }; playing?: number; visits?: number; favoritedCount?: number; maxPlayers?: number; genre?: string; created?: string; updated?: string };
-const day = (iso?: string) => { const d = iso ? new Date(iso) : null; return d && !isNaN(+d) ? d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "-"; };
+// "Date format" (ui.dateFormat, shared/dateFormat.ts): read straight from storage so this module does not carry the settings runtime
+let dateFmt: unknown;
+const readFmt = (v: unknown) => { dateFmt = (v as Record<string, unknown> | undefined)?.["ui.dateFormat"]; };
+void chrome.storage.local.get("roxtra.settings").then((g) => readFmt(g["roxtra.settings"]), () => {});
+chrome.storage.onChanged.addListener((c, area) => { if (area === "local" && c["roxtra.settings"]) readFmt(c["roxtra.settings"].newValue); });
+const day = (iso?: string) => formatDate(iso, dateFmt) || "-";
 let infoClose: (() => void) | null = null;
 async function openInfo(b: HTMLElement, c: HTMLElement) {
   if (infoClose) { infoClose(); if (b.getAttribute("aria-expanded") === "true") return; }

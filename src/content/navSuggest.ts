@@ -12,6 +12,7 @@ import { getUser, getUsersByIds, rbx } from "../shared/api";
 import { metaViewerId } from "../shared/session";
 import { revealImage } from "../shared/revealApi";
 import * as P from "../shared/powersearch";
+import { cfgOf, shortcutLabel, type Cfg } from "../shared/powersearchCfg";
 import {
   NAV_MIN_LEN, buildSections, chunks, exactSug, friendMatches, namelessFriends, parseFriends, parseUserReply, parseUsernameLookup, stepSelection, withNames,
   type Friend, type Pools, type Section, type Sug,
@@ -34,6 +35,9 @@ const CSS = `
 #rx-nsd .rx-nsd-s{font-size:12px;color:var(--rx-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #rx-nsd .rx-nsd-chip{flex:none;font-size:11px;font-weight:600;line-height:16px;padding:0 6px;border-radius:var(--rx-pill);border:1px solid var(--rx-line-strong);color:var(--rx-text)}
 #rx-nsd .rx-nsd-chip.rx-ban{border-color:transparent;background:var(--rx-neg-soft);color:var(--rx-neg)}
+#rx-nsd a.rx-nsd-ps{min-height:40px;border-top:1px solid var(--rx-line);margin-top:4px;font-weight:600;color:var(--rx-text-strong)}
+#rx-nsd .rx-nsd-ps .icon{flex:none;width:20px;height:20px;margin:0 8px}
+#rx-nsd .rx-nsd-ps kbd{margin-left:auto;font:600 11px var(--rx-font);color:var(--rx-text-muted)}
 .navbar-search.rx-nsd-on .new-dropdown-menu{translate:0 var(--rx-nsd-h,0px);border-top-left-radius:0!important;border-top-right-radius:0!important}
 `;
 
@@ -50,6 +54,26 @@ let pools: Pools = { friends: [], exact: null, users: [], games: [], groups: [],
 let rows: Sug[] = [], sel = -1, seq = 0, timer = 0;
 let ctl: AbortController | null = null;
 const thumbs = new Map<string, string>();
+
+// RoGold #59 "Power Search Dropdown" folded in here (src/main-1.js:111426, 162945): instead of a second dropdown, the last row of these
+// suggestions opens Power Search with the typed text (search.navPower, on by default; needs Power Search). Settings are read from storage
+// directly so this module does not carry the settings runtime.
+let ps: Cfg | null = null, psListen = false;
+const readPs = (v: unknown) => { const st = (v ?? {}) as Record<string, boolean | string | number>; ps = st["search.navPower"] !== false && st["search.enabled"] !== false ? cfgOf(st) : null; };
+const footerOn = () => !!ps && document.activeElement === input && input.value.trim().length >= NAV_MIN_LEN;
+function openPs() {
+  const c = ps, text = input.value.trim();
+  if (!c) return;
+  hide(); input.blur();
+  (import(/* @vite-ignore */ chrome.runtime.getURL("content/powersearch-ui.js")) as Promise<{ openSearchWith(c: Cfg, t: string): void }>)
+    .then((m) => m.openSearchWith(c, text)).catch(() => {});
+}
+function footer(i: number): HTMLElement {
+  const keys = shortcutLabel(ps?.shortcut ?? "");
+  return h("a", { href: "#", role: "option", id: `rx-nsd-${i}`, class: "rx-nsd-ps", "aria-selected": String(i === sel), "data-rx-sug": "rx:ps",
+    onmousedown: (e: Event) => e.preventDefault(), onclick: (e: Event) => { e.preventDefault(); openPs(); } },
+  h("span", { class: "icon icon-regular-magnifying-glass", "aria-hidden": "true" }), h("span", null, "Open in Power Search"), keys ? h("kbd", null, keys) : null);
+}
 
 // ── friends: once per tab ────────────────────────────────────────────────────
 // The friends API now returns rows with EMPTY name/displayName (live 2026-12-18), so names come from users.roblox.com/v1/users
@@ -227,10 +251,11 @@ function paint() {
   const sections: Section[] = document.activeElement === input && text.length >= NAV_MIN_LEN ? buildSections(pools) : [];
   const prev = rows[sel]?.key;
   rows = sections.flatMap((s) => s.items);
-  sel = prev ? rows.findIndex((r) => r.key === prev) : -1;
-  if (!rows.length) { hide(); return; }
+  const foot = footerOn();
+  sel = prev ? rows.findIndex((r) => r.key === prev) : sel === rows.length && foot ? sel : -1;
+  if (!rows.length && !foot) { hide(); return; }
   let i = 0;
-  box.replaceChildren(...sections.flatMap((s) => [h("div", { class: "rx-nsd-hd", role: "presentation" }, s.label), ...s.items.map((r) => row(r, i++))]));
+  box.replaceChildren(...sections.flatMap((s) => [h("div", { class: "rx-nsd-hd", role: "presentation" }, s.label), ...s.items.map((r) => row(r, i++))]), ...(foot ? [footer(i)] : []));
   box.hidden = false;
   if (sel >= 0) input.setAttribute("aria-activedescendant", `rx-nsd-${sel}`); else input.removeAttribute("aria-activedescendant");
   place();
@@ -250,10 +275,11 @@ function onKey(e: KeyboardEvent) {
   if (e.target !== input || box.hidden || e.isComposing) return;
   const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
   if (e.key === "ArrowDown") {
-    const n = stepSelection(rows.length, sel, 1);
+    const n = stepSelection(rows.length + (footerOn() ? 1 : 0), sel, 1);
     if (n === -1) { select(-1); return; } // past our last row: Roblox's own rows take over
     stop(); select(n);
   } else if (e.key === "ArrowUp" && sel >= 0) { stop(); select(sel - 1); }
+  else if (e.key === "Enter" && sel === rows.length && footerOn()) { stop(); openPs(); }
   else if (e.key === "Enter" && sel >= 0 && rows[sel]?.href) {
     stop();
     const href = P.absoluteUrl(rows[sel].href!);
@@ -272,6 +298,11 @@ export function attach(el: HTMLInputElement): void {
   (input.closest(".navbar-search") ?? document.body).append(box);
   input.setAttribute("aria-controls", "rx-nsd");
   window.addEventListener("keydown", onKey, true);
+  if (!psListen) {
+    psListen = true;
+    void chrome.storage.local.get("roxtra.settings").then((g) => readPs(g["roxtra.settings"]), () => {});
+    chrome.storage.onChanged.addListener((c, area) => { if (area === "local" && c["roxtra.settings"]) readPs(c["roxtra.settings"].newValue); });
+  }
   input.addEventListener("input", () => { clearTimeout(timer); const v = input.value; pools.friends = friendMatches(friends, P.parseQuery(v).text); paint(); timer = window.setTimeout(() => run(v), 220); });
   input.addEventListener("focus", () => { if (input.value.trim().length >= NAV_MIN_LEN) run(input.value); });
   input.addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== input) hide(); }, 120));

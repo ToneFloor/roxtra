@@ -12,3 +12,5 @@ lazyWhen("content/motd-ui.js", (s) => s["home.greeting"] === true, true);
 // Loaded on every /home visit (the defaults hide the banner and lift Continue/Favorites); a lazy module keeps it out of
 // this byte-budgeted bundle. It only acts once Roblox has drawn the friends row, long after this import has finished.
 lazyWhen("content/homelayout.js", () => true);
+// Games you develop + Edit in Studio, friends order / pinned row / wheel, Home title and width (RoGold ports): content/homeplus.js (homePlus.ts).
+lazyWhen("content/homeplus.js", (s) => !!(s["home.develop"] || s["home.friendsOrder"] || s["home.pinnedRow"] || s["home.friendsWheel"] || s["home.hideTitle"] || s["home.width"]), true);

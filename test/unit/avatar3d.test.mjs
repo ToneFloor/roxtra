@@ -9,7 +9,7 @@ assert.equal(m.hashUrl("abc123"), `https://t${n % 8}.rbxcdn.com/abc123`);
 assert.equal(m.hashUrl("abc123"), "https://t7.rbxcdn.com/abc123"); // 31^97^98^99^49^50^51 = 79 → 7
 assert.equal(m.hashUrl("https://t0.rbxcdn.com/x"), "https://t0.rbxcdn.com/x");
 
-// renderBody: hex colours get '#', ids/meta kept, 3d thumbnail config
+// renderBody: hex colours get '#', ids/meta kept (meta is cleaned when sent: renderMeta.ts), 3d thumbnail config
 const b = m.renderBody({ playerAvatarType: "R6", scales: { height: 1 }, bodyColor3s: { headColor3: "AF9483", torsoColor3: "#112233" },
   assets: [{ id: 5, assetType: { id: 8, name: "Hat" }, currentVersionId: 9 }, { id: 6, meta: { order: 2 } }] });
 assert.equal(b.thumbnailConfig.thumbnailType, "3d");

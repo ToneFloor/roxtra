@@ -89,7 +89,16 @@ try {
   // ── MCP before any link: honest, no pretend state ──
   let t = tool("roxtra_status");
   assert.deepEqual([t.data.connected, t.data.hasReport, t.isError], [false, false, undefined]); assert.match(t.data.hint, /Connect MCP/);
-  t = tool("roxtra_inspect_roles"); assert.equal(t.isError, true); assert.match(t.data.error, /not connected/);
+  t = tool("roxtra_inspect_roles"); assert.equal(t.isError, true); assert.match(t.data.error, /not connected/); assert.equal(t.data.code, "not_connected");
+  // roxtra_help answers without the bridge: tools grouped, approvals marked, mode unknown, error codes listed.
+  t = tool("roxtra_help");
+  assert.equal(t.isError, undefined); assert.equal(t.data.live, false); assert.equal(t.data.approvalMode, null);
+  const helped = Object.values(t.data.tools).flat();
+  assert.equal(helped.find((x) => x.name === "roxtra_apikey_revoke").needsApproval, true);
+  assert.equal(helped.find((x) => x.name === "roxtra_my_experiences").readOnly, true);
+  assert.equal(helped.find((x) => x.name === "roxtra_accounts_export").readOnly, false, "cookie export is not presented as harmless");
+  assert.ok(t.data.errorCodes.approval_denied && t.data.errorCodes.rate_limited);
+  t = tool("roxtra_my_experiences", {}); assert.equal(t.isError, true); assert.equal(t.data.code, "not_connected");
 
   // ── native: share refused until connect; connect; bad input; partial frames ──
   let r = host([{ op: "status" }, { op: "share", snapshot: snap }, { op: "connect" }, { op: "status" }]);
@@ -154,7 +163,12 @@ try {
     "roxtra_universes_list", "roxtra_universe_from_place",
     "roxtra_users_by_names", "roxtra_user_info", "roxtra_user_groups", "roxtra_groups_search",
   ];
-  assert.deepEqual(m.replies[2].result.tools.map((x) => x.name), [...reportTools, ...liveTools, ...cloudTools]);
+  // Developer tools, exile and roxtra_help come after foodcel's tools so their order is unchanged.
+  const devTools = [
+    "roxtra_group_exile", "roxtra_my_experiences", "roxtra_game_stats", "roxtra_universe_places", "roxtra_asset_info", "roxtra_monetization",
+    "roxtra_group_revenue", "roxtra_group_transactions", "roxtra_group_audit_log", "roxtra_group_member_lookup", "roxtra_badges", "roxtra_user_lookup",
+  ];
+  assert.deepEqual(m.replies[2].result.tools.map((x) => x.name), [...reportTools, ...liveTools, ...cloudTools, ...devTools, "roxtra_help"]);
   const byName = Object.fromEntries(m.replies[2].result.tools.map((x) => [x.name, x]));
   for (const n of reportTools) assert.equal(byName[n].annotations.readOnlyHint, true, n);
   const roLive = new Set([
@@ -164,6 +178,13 @@ try {
     "roxtra_users_by_names", "roxtra_user_info", "roxtra_user_groups", "roxtra_groups_search",
   ]);
   for (const n of [...liveTools, ...cloudTools]) assert.equal(byName[n].annotations.readOnlyHint, roLive.has(n), n);
+  for (const n of devTools) assert.equal(byName[n].annotations.readOnlyHint, n !== "roxtra_group_exile", n);
+  assert.equal(byName.roxtra_help.annotations.readOnlyHint, true);
+  // Fails if a write tool loses dryRun or a tool ships without a usable description.
+  for (const n of ["roxtra_batch", "roxtra_account_switch", "roxtra_group_join", "roxtra_group_accept_join", "roxtra_group_create_role", "roxtra_group_update_role",
+    "roxtra_group_set_role_permissions", "roxtra_group_set_member_role", "roxtra_group_exile", "roxtra_roblox_fetch", "roxtra_apikey_create", "roxtra_apikey_update", "roxtra_apikey_revoke"])
+    assert.ok(byName[n].inputSchema.properties.dryRun, n + " has dryRun");
+  for (const x of m.replies[2].result.tools) assert.ok(x.description.length >= 40 && x.inputSchema.type === "object", x.name);
   assert.deepEqual(m.replies.filter((x) => x.error).map((x) => x.error.code), [-32700, -32601, -32602, -32600, -32600]);
   assert.ok(!m.raw.includes(MARK), "MCP errors never echo input");
 
@@ -246,7 +267,15 @@ try {
     ["roxtra_apikeys_scopes", { x: 1 }, /not allowed/],
     ["roxtra_apikey_create", {}, /name or rawBody/],
     ["roxtra_accounts_recovery", { action: "bogus" }, /one of/],
-  ]) { t = tool(name, args); assert.equal(t.isError, true, name); assert.match(t.data.error, re); }
+    ["roxtra_game_stats", {}, /universeId or universeIds/],
+    ["roxtra_badges", { universeId: 1, badgeId: 2 }, /universeId or badgeId/],
+    ["roxtra_user_lookup", {}, /userIds or usernames/],
+    ["roxtra_group_member_lookup", { groupId: 7 }, /includeRoles/],
+    ["roxtra_group_exile", { groupId: 7 }, /userId is required/],
+    ["roxtra_group_transactions", { groupId: 7, pages: 9 }, /between 1 and 5/],
+    ["roxtra_roblox_fetch", { url: "https://groups.roblox.com/v1/groups/1", dryRun: true }, /non-GET/],
+    ["roxtra_batch", { steps: [{ op: "dev.experiences", params: {} }] }, /only group/],
+  ]) { t = tool(name, args); assert.equal(t.isError, true, name); assert.match(t.data.error, re); assert.equal(t.data.code, "bad_params", name); }
 
   // full MCP stdio -> IPC pipe -> native host -> mock extension rpc_result round trips
   let rt = await roundTrip(H, "roxtra_accounts_list", { check: true }, { accounts: [{ id: "acc-1", name: "Main" }] });
@@ -271,6 +300,25 @@ try {
   assert.equal(rt.rpc.op, "group.setRolePermissions");
   assert.deepEqual(rt.rpc.params, { groupId: 111, roleId: 5, permissions: perms });
   assert.deepEqual(JSON.parse(rt.result.content[0].text), { roleId: 5, permissions: perms });
+
+  // New tools reach the worker as their op with the same arguments; exile is allowed in a batch; help reads the live mode.
+  rt = await roundTrip(H, "roxtra_group_exile", { groupId: 7, userId: 15, dryRun: true }, { dryRun: true, changes: [] });
+  assert.deepEqual([rt.rpc.op, rt.rpc.params], ["group.exile", { groupId: 7, userId: 15, dryRun: true }]);
+  rt = await roundTrip(H, "roxtra_my_experiences", { groupId: 7, sort: "visits", limit: 5 }, { count: 0, experiences: [] });
+  assert.deepEqual([rt.rpc.op, rt.rpc.params], ["dev.experiences", { groupId: 7, sort: "visits", limit: 5 }]);
+  rt = await roundTrip(H, "roxtra_batch", { steps: [{ tool: "roxtra_group_exile", params: { groupId: 7, userId: 3 } }] }, { summary: { succeeded: 1 } });
+  assert.equal(rt.rpc.op, "batch");
+  rt = await roundTrip(H, "roxtra_help", {}, { approvalMode: "session", pendingApprovals: 0 });
+  assert.equal(rt.rpc.op, "meta.capabilities");
+  assert.equal(rt.result.structuredContent.approvalMode, "session"); assert.equal(rt.result.structuredContent.live, true);
+  // A denial from the browser reaches the chat as an error with its code.
+  {
+    const pending = mcpAsync([call("roxtra_apikey_revoke", { apiKeyId: "k9" })]);
+    const rpc = await H.next();
+    H.send({ op: "rpc_result", id: rpc.id, ok: false, code: "approval_denied", error: "The user denied this action in ROXTRA." });
+    const res = (await pending).replies[0].result;
+    assert.equal(res.isError, true); assert.equal(res.structuredContent.code, "approval_denied");
+  }
 
   // roxtra_apikey_create with savePath: not forwarded, file created/merged atomically, MCP reply omits the secret
   const keysFile = join(dir, "nested", "keys.json");

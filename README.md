@@ -78,6 +78,23 @@ Sharing replaces the previous report. It includes your user ID, the community ID
 Chats with this MCP enabled can read the report. **Disconnect MCP** clears the local copy.
 It cannot erase information already sent to a chat. Share again after a change to get fresh results.
 
+### Approvals, dry runs and the activity log
+
+Reads never ask. Anything that changes something (roles, members, exile, API keys, account switch or export, a non-GET Roblox request)
+opens a small **MCP approval** window that shows the action, the target and the current → new values. Pick the mode in the toolbar popup:
+
+- **Ask every time** (default): every change waits for your click. Unanswered requests are denied after 90 seconds.
+- **Ask once per session per tool**: the first change of each tool asks; the rest run until the chat link disconnects.
+- **Never ask (trusted)**: changes run without asking. They are still logged.
+
+Most change tools take `dryRun: true`, which shows the exact change without writing or asking.
+The popup's **MCP activity** list keeps the last 100 calls with time, tool, target, result and an undo hint.
+**Disconnect + revoke** denies anything waiting, deletes the shared report and removes the helper permission.
+
+For developers the chat can also read your experiences with live players, visits, favourites and likes, a universe's places,
+asset version history, game passes and developer products with prices (and pass sales), community funds, revenue and recent
+transactions, the audit log, member roles, badge stats and user lookups that include banned accounts. Ask it to start with `roxtra_help`.
+
 ### Windows setup for the unpacked Vivaldi extension
 
 From the source folder, run the following in PowerShell with Node.js installed.

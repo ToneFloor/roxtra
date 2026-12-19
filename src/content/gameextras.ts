@@ -7,6 +7,7 @@
 // Adapted from RoValra (GPL-3.0) content/features/games/badgeSort.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Adapted from RoValra (GPL-3.0) content/features/games/about/botDetector.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Adapted from RoValra (GPL-3.0) content/features/games/friendsPlayed.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
+// Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-deferred/chunk-210.js:5311-5344, 6197-6408 (BadgePaging: 15 a page, Previous / Next)
 import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor, closeAnimated } from "../shared/dom";
 import { waitIn } from "../shared/waitin";
@@ -18,6 +19,7 @@ import { myKey, readMine, writeMine } from "../shared/userData";
 import { gameContext, gameTab, placeId, type GameContext as Ctx } from "./gameTab";
 import * as G from "../shared/gameextras";
 import { grayGrid } from "../shared/bots";
+import { rarityLabel } from "../shared/gameOverview";
 import { ensureStyle, openAddToPlaylist } from "../shared/discoverUi";
 
 const CSS = `
@@ -352,8 +354,12 @@ async function setupBadges(s: Settings, ctx: Ctx) {
   if (!header) return;
   header.classList.add("rx-hdr");
   const list = h("ul", { class: "stack-list rx-sorted-list" });
-  const more = h("button", { class: "rx-gx-act", style: { display: "none" } }, "Show more");
-  box.append(list, h("div", { class: "rx-bmore" }, more));
+  // RoGold "BadgePaging" (chunk-210.js:6197-6408, 15 a page): Previous / Next instead of Show more
+  const paging = s["games.badgePaging"] !== false;
+  const more = h("button", { class: "rx-gx-act", style: { display: "none" } }, paging ? "Next" : "Show more");
+  const prev = h("button", { class: "rx-gx-act", style: { display: "none" } }, "Previous"), pinfo = h("span", { class: "rx-gx-msg", style: { padding: "0 10px" } });
+  box.append(list, h("div", { class: "rx-bmore" }, prev, pinfo, more));
+  let pg = 0;
   let sort: G.BadgeSort = "default";
   try { const v = localStorage.getItem("rx.badgeSort") as G.BadgeSort | null; if (v && G.BADGE_SORTS.some((x) => x.value === v)) sort = v; } catch { /* ignore */ }
   let all: G.BadgeInfo[] | null = null, sorted: G.BadgeInfo[] = [], shown = 0, token = 0;
@@ -384,16 +390,18 @@ async function setupBadges(s: Settings, ctx: Ctx) {
     } catch { return; }
     if (my !== token) return;
     sorted = G.sortBadges(all, sort);
-    shown = 0; list.replaceChildren();
+    shown = 0; pg = 0; list.replaceChildren();
     box.classList.add("rx-sorted");
     await page(my);
   }
   async function page(my: number) {
-    const slice = sorted.slice(shown, shown + 15);
-    shown += slice.length;
+    const start = paging ? pg * 15 : shown, slice = sorted.slice(start, start + 15);
+    shown = start + slice.length;
     more.style.display = shown < sorted.length ? "" : "none";
+    if (paging) { prev.style.display = pg ? "" : "none"; pinfo.textContent = sorted.length > 15 ? `Page ${pg + 1} of ${Math.ceil(sorted.length / 15)}` : ""; }
     const icons = await thumbMap(`https://thumbnails.roblox.com/v1/badges/icons?badgeIds=${slice.map((b) => b.id).join(",")}&size=150x150&format=Webp&isCircular=false`);
     if (my !== token) return;
+    if (paging) list.replaceChildren();
     const dateField = sort === "updated" ? "updated" : sort === "newest" || sort === "oldest" ? "created" : null;
     for (const b of slice) {
       const stat = (label: string, v: string) => h("li", null, h("div", { class: "text-label" }, label), h("div", { class: "font-header-2 badge-stats-info" }, v));
@@ -402,10 +410,11 @@ async function setupBadges(s: Settings, ctx: Ctx) {
         h("div", { class: "badge-content" },
           h("div", { class: "badge-data-container" }, h("div", { class: "font-header-2 badge-name" }, b.name), h("p", { class: "para-overflow" }, b.description),
             dateField && b[dateField] ? h("div", { class: "rx-badge-line" }, `${dateField === "updated" ? "Updated" : "Created"}: `, h("b", null, fmtDate(b[dateField]))) : null),
-          h("ul", { class: "badge-stats-container" }, stat("Rarity", `${b.winRate.toFixed(1)}%`), stat("Won Yesterday", fmtNum(b.pastDay)), stat("Won Ever", fmtNum(b.awarded))))));
+          h("ul", { class: "badge-stats-container" }, stat("Rarity", `${b.winRate.toFixed(1)}% (${rarityLabel(b.winRate)})`), stat("Won Yesterday", fmtNum(b.pastDay)), stat("Won Ever", fmtNum(b.awarded))))));
     }
   }
-  more.addEventListener("click", () => void page(token));
+  more.addEventListener("click", () => { if (paging) pg++; void page(token); });
+  prev.addEventListener("click", () => { pg = Math.max(0, pg - 1); void page(token); });
   if (sort !== "default") void apply();
 }
 

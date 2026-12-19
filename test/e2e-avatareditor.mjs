@@ -184,7 +184,7 @@ try {
   const tiles = await page.$$eval("#rx-av [data-pane=summary] .rx-tile", (e) => e.map((x) => x.innerText.replace(/\s+/g, " ")));
   check("A summary: tiles show prices (Limited tile = cheapest listing 5,000, off-sale shirt = Off sale, free cape = Free)", tiles.join("|") === "Cool Cap R$ 100|Round Glasses R$ 50|Free Cape Free|Golden Crown Limited · R$ 5,000|Old Shirt Off sale|Layered Tee R$ 200", tiles.join("|"));
   check("A summary: 6 body colour swatches with hex", (await page.$$("#rx-av [data-rx=colors] .rx-swatch")).length === 6 && /#1B2A35/.test(await txt(page, "#rx-av [data-rx=colors]")));
-  check("A: only the read-only tabs exist (three + Thumbnail)", (await page.$$eval("#rx-av .rx-tab", (e) => e.map((x) => x.dataset.tab))).join() === "summary,outfits,items,thumb");
+  check("A: only the read-only tabs exist (three + Thumbnail + UGC Tester)", (await page.$$eval("#rx-av .rx-tab", (e) => e.map((x) => x.dataset.tab))).join() === "summary,outfits,items,thumb,ugc");
   const lay = await page.evaluate(() => {
     const root = document.getElementById("rx-av"), tabs = document.getElementById("horizontal-tabs"), chat = document.getElementById("chat-container").getBoundingClientRect();
     const fixed = [...document.querySelectorAll("[id^=rx-], [class*=rx-]")].filter((e) => ["fixed", "sticky"].includes(getComputedStyle(e).position) && !e.closest("#rx-av .rx-panel"));
@@ -267,7 +267,7 @@ try {
   // ── Phase B: all state-changing settings ON ────────────────────────────────
   await setSettings({ "avatar.wearOutfit": true, "avatar.multiEquip": true, "avatar.saveOutfit": true, "avatar.bodyAdvanced": true });
   await open(page); await openPanel(page); await settle(page, 700);
-  check("B: extra tabs Wear plan, Roller and Body exist", (await page.$$eval("#rx-av .rx-tab", (e) => e.map((x) => x.dataset.tab))).join() === "summary,outfits,items,thumb,plan,roller,body");
+  check("B: extra tabs Wear plan, Roller and Body exist", (await page.$$eval("#rx-av .rx-tab", (e) => e.map((x) => x.dataset.tab))).join() === "summary,outfits,items,thumb,plan,roller,body,ugc");
   await tab(page, "outfits"); await page.waitForSelector("#rx-av [data-outfit]");
   check("B: Wear / Replace / Save buttons present", (await page.$$("#rx-av [data-rx=outfit-wear]")).length === 3 && (await page.$$("#rx-av [data-rx=outfit-replace]")).length === 3 && (await page.$$("#rx-av [data-rx=outfit-save]")).length === 1);
 

@@ -11,9 +11,12 @@ const stub = {
     b.onResolve({ filter: /^\.\/accounts$/ }, () => ({ path: "accounts", namespace: "stub" }));
     b.onResolve({ filter: /^\.\/mcpRoblox$/ }, () => ({ path: "mcpRoblox", namespace: "stub" }));
     b.onResolve({ filter: /^\.\/mcpCloud$/ }, () => ({ path: "mcpCloud", namespace: "stub" }));
+    b.onResolve({ filter: /^\.\/mcpDev$/ }, () => ({ path: "mcpDev", namespace: "stub" }));
     b.onLoad({ filter: /.*/, namespace: "stub" }, (args) => ({
       contents: args.path === "accounts"
         ? "export const mcpAccounts = globalThis.__rxAccounts, serialAccountOp = f => f();"
+        : args.path === "mcpDev"
+          ? "export const handleDevRpc = (...a) => globalThis.__rxDev(...a), previewAction = (...a) => globalThis.__rxPreview ? globalThis.__rxPreview(...a) : Promise.resolve({ title: a[0], target: 't', changes: [], notes: [], undo: 'u' });"
         : args.path === "mcpCloud"
           ? "export const handleCloudRpc = (...a) => globalThis.__rxCloud(...a);"
           : "export const handleRobloxRpc = (...a) => globalThis.__rxRoblox(...a);",

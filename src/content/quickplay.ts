@@ -49,11 +49,14 @@ function launch(url: string) {
 /** Same columns as the title link (the card can be wider: padding), under the title on narrow cards. On wide tiles: over the bottom of the
  *  thumbnail, which does not move when the hover panel grows and keeps clear of the stats row and the "Sponsored" disclosure. */
 function place(card: HTMLElement, btn: HTMLElement) {
-  const c = card.getBoundingClientRect();
+  // rects are in screen px; inside a zoomed game row (Game card size, content/bars.ts) the button's px are scaled by that zoom
+  const z = (card as HTMLElement & { currentCSSZoom?: number }).currentCSSZoom || 1;
+  const box = (r: DOMRect) => ({ left: r.left / z, top: r.top / z, bottom: r.bottom / z, width: r.width / z, height: r.height / z });
+  const c = box(card.getBoundingClientRect());
   if (!c.width) return;
   const wide = card.matches(WIDE);
   const col = (wide ? card.querySelector(".featured-game-icon-container, .thumbnail-2d-container, img") : null) ?? link(card);
-  const l = col?.getBoundingClientRect();
+  const l = col && box(col.getBoundingClientRect());
   btn.style.right = "auto";
   btn.style.left = (l ? l.left - c.left : 0) + "px";
   btn.style.width = (l?.width || c.width) + "px";
@@ -61,7 +64,7 @@ function place(card: HTMLElement, btn: HTMLElement) {
   const stats = card.querySelector('[data-testid="tile-footer-left"]')?.parentElement ?? card.querySelector(".game-card-info");
   // Classic links wrap the stats too. Using their bottom would put Play outside the carousel.
   const floor = l && !col?.contains(stats) ? l.bottom - c.top : 0;
-  const top = Math.max(floor, stats ? stats.getBoundingClientRect().top - c.top : c.height - 28);
+  const top = Math.max(floor, stats ? stats.getBoundingClientRect().top / z - c.top : c.height - 28);
   btn.style.top = top + "px";
   btn.style.height = Math.min(30, Math.max(22, c.height - top)) + "px";
 }

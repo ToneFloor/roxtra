@@ -201,6 +201,55 @@ const lim = m.limitNotes(many5, 5, NOW);
 assert.equal(lim.length, 5); assert.equal(lim[4].message, "4 more notifications"); assert.equal(m.clickUrl(lim[4].id), null);
 assert.equal(m.limitNotes(many5.slice(0, 5), 5, NOW).length, 5); assert.deepEqual(m.limitNotes([], 5, NOW), []);
 
+// ── watched creators / new releases (RoGold newRelease port) ──
+{
+  const row = (id, extra = {}) => ({ id, itemType: "Asset", name: "Hat " + id, price: 100, creatorName: "Maker", ...extra });
+  // input parsing
+  assert.deepEqual(m.parseCreatorInput("123", "User"), { id: 123, type: "User" }); assert.deepEqual(m.parseCreatorInput(" 55 ", "Group"), { id: 55, type: "Group" });
+  assert.deepEqual(m.parseCreatorInput("https://www.roblox.com/users/42/profile", "Group"), { id: 42, type: "User" }, "a user link wins over the fallback kind");
+  assert.deepEqual(m.parseCreatorInput("https://www.roblox.com/de/communities/7/Some-Name#!/about", "User"), { id: 7, type: "Group" });
+  assert.deepEqual(m.parseCreatorInput("roblox.com/groups/9/x", "User"), { id: 9, type: "Group" });
+  for (const bad of ["", "0", "abc", "https://evil.example/users/5", "https://www.roblox.com.evil.example/users/5", "https://www.roblox.com/games/5", "-4", "12.5"]) assert.equal(m.parseCreatorInput(bad, "User"), null, "rejected: " + bad);
+  // list helpers
+  let cl = []; const a = m.addCreator(cl, { id: 5, type: "User", name: "A\n b" }, 1000); assert.equal(a.ok, true); assert.equal(a.list[0].name, "A  b", "control characters become spaces");
+  assert.equal(m.addCreator(a.list, { id: 5, type: "User" }, 2).reason, "dup"); assert.equal(m.addCreator(a.list, { id: 5, type: "Group" }, 2).ok, true, "same id as a group is another creator");
+  assert.equal(m.addCreator(a.list, { id: 0, type: "User" }, 2).reason, "bad"); assert.equal(m.addCreator(a.list, { id: 3, type: "Nope" }, 2).reason, "bad");
+  const ten = Array.from({ length: m.MAX_CREATORS }, (_, i) => ({ id: i + 1, type: "User", name: "", added: 0 }));
+  assert.equal(m.addCreator(ten, { id: 99, type: "User" }, 3).reason, "full"); assert.equal(m.cleanCreators(Array(25).fill(0).map((_, i) => ({ id: i + 1, type: "User" }))).length, m.MAX_CREATORS);
+  assert.deepEqual(m.removeCreator([{ id: 5, type: "User" }, { id: 5, type: "Group" }], 5, "User"), [{ id: 5, type: "Group" }]);
+  assert.deepEqual(m.cleanCreators([null, { id: 4, type: "Group", name: 7 }, { id: 4, type: "Group" }, { id: -1 }, "x"]).map((c) => [c.id, c.type, c.name]), [[4, "Group", ""]]);
+  assert.equal(m.creatorKey({ id: 4, type: "Group" }), "Group:4");
+  // url: public GET search, newest-updated first
+  const u = new URL(m.creatorSearchUrl({ id: 77, type: "Group" }));
+  assert.equal(u.origin + u.pathname, "https://catalog.roblox.com/v1/search/items/details"); assert.equal(u.searchParams.get("CreatorTargetId"), "77"); assert.equal(u.searchParams.get("CreatorType"), "Group"); assert.equal(u.searchParams.get("SortType"), "3"); assert.equal(u.searchParams.get("Limit"), "30");
+  // answer parsing
+  assert.equal(m.parseReleases({ nope: 1 }), null); assert.equal(m.parseReleases(null), null);
+  assert.deepEqual(m.parseReleases({ data: [row(1), row(1), { id: 0 }, null, row(2, { itemType: "Bundle", price: undefined, lowestPrice: 9 }), row(3, { price: null })] }),
+    [{ id: 1, type: "Asset", name: "Hat 1", price: 100, creator: "Maker" }, { id: 2, type: "Bundle", name: "Hat 2", price: 9, creator: "Maker" }, { id: 3, type: "Asset", name: "Hat 3", price: null, creator: "Maker" }]);
+  // diff: baseline, new item, no repeat, cap
+  const r1 = m.parseReleases({ data: [row(3), row(2), row(1)] });
+  let st = m.diffReleases(undefined, r1); assert.deepEqual(st.events, [], "first check = baseline, nothing raised"); assert.deepEqual(st.known, ["a3", "a2", "a1"]);
+  const r2 = m.parseReleases({ data: [row(4), row(3), row(2)] });
+  let st2 = m.diffReleases(st.known, r2); assert.deepEqual(st2.events.map((e) => [e.id, e.key, e.ttl]), [[4, "r:Asset:4", m.TTL_RELEASE]]); assert.deepEqual(st2.known, ["a4", "a3", "a2", "a1"]);
+  assert.deepEqual(m.diffReleases(st2.known, r2).events, [], "the same answer again raises nothing");
+  assert.deepEqual(m.diffReleases(st2.known, m.parseReleases({ data: [row(1), row(2)] })).events, [], "older items that move around are not new");
+  assert.deepEqual(m.diffReleases([], m.parseReleases({ data: [row(8)] })).events.map((e) => e.id), [8], "a creator who had nothing at the baseline: the first item counts");
+  assert.deepEqual(m.diffReleases(undefined, []).known, [], "an empty first answer is stored as an empty (ready) list"); assert.deepEqual(m.diffReleases([], []).events, []);
+  assert.deepEqual(m.diffReleases(["a1", 5, null], m.parseReleases({ data: [row(1)] })).known, ["a1"], "junk in storage is dropped");
+  assert.equal(m.diffReleases("junk", r1).events.length, 0, "unreadable stored state = baseline again");
+  const bundle = m.diffReleases(["a2"], m.parseReleases({ data: [row(2, { itemType: "Bundle" })] }));
+  assert.equal(bundle.events.length, 1, "bundle 2 is not asset 2"); assert.equal(bundle.events[0].key, "r:Bundle:2");
+  const big = m.diffReleases(Array.from({ length: 100 }, (_, i) => "a" + (1000 + i)), m.parseReleases({ data: [row(1), row(2)] }));
+  assert.equal(big.known.length, m.MAX_KNOWN, "stored ids are capped"); assert.deepEqual(big.known.slice(0, 2), ["a1", "a2"], "newest first, oldest memory dropped"); assert.ok(!big.known.includes("a1099"));
+  // note + click
+  const ev = st2.events[0]; const note = m.releaseNote(ev, NOW);
+  assert.deepEqual([note.title, note.message], ["Hat 4", "New release by Maker: R$ 100"]); assert.equal(m.clickUrl(note.id), "https://www.roblox.com/catalog/4");
+  assert.equal(m.releaseNote({ ...ev, price: null, creator: "", type: "Bundle" }, NOW).message, "New release: no price"); assert.equal(m.clickUrl(m.releaseNote({ ...ev, type: "Bundle" }, NOW).id), "https://www.roblox.com/bundles/4");
+  // dedupe memory
+  const dd = m.dedupe([ev], {}, NOW); assert.equal(dd.fresh.length, 1); assert.equal(m.dedupe([ev], dd.seen, NOW + 3600_000).fresh.length, 0);
+  assert.ok([m.K_CREATORS, m.K_CSNAP, m.K_SEEN_R].every((k) => k.startsWith(m.K_PREFIX)), "creator keys live under the notification prefix (account data pickers and wipes find them)");
+}
+
 console.log("notify.test.mjs: all assertions passed");
 
 const alert = { t: NOW, id: 8, type: "Bundle", name: "Example", message: "Price drop" };

@@ -48,7 +48,8 @@ body{margin:0;font:16px/1.3 "Helvetica Neue",Arial,sans-serif} body.dark-theme{b
 .scroller-arrow-right{position:absolute;right:0;top:0;height:48px;width:32px;z-index:3}
 ul#horizontal-tabs{display:flex;flex-wrap:nowrap;overflow-x:hidden;width:938px;margin:0;padding:0;list-style:none}
 ul#horizontal-tabs>li{width:134px;flex:none;position:relative}
-.rbx-tab-heading{display:block;height:48px;line-height:48px;text-align:center;padding:0 12px;cursor:pointer}
+.rbx-tab-heading{display:block;position:relative;height:48px;line-height:48px;text-align:left;padding:0 12px;cursor:pointer}
+.icon-down-16x16{position:absolute;right:6px;top:16px;width:16px;height:16px;background:currentColor;opacity:.35;border-radius:3px}
 .rbx-tab.active .rbx-tab-heading{box-shadow:0 -4px 0 0 currentColor inset}
 .dropdown-menu{display:none;position:absolute;top:100%;left:0;z-index:10;padding:8px;background:#f2f4f5;flex-direction:row;flex-wrap:nowrap;overflow-x:auto}
 body.dark-theme .dropdown-menu{background:#191a1f}
@@ -59,7 +60,7 @@ body.dark-theme .dropdown-menu{background:#191a1f}
 #chat-container{position:fixed;right:6px;bottom:0;width:260px;height:40px;background:#888}
 </style></head><body class="${theme}-theme rbx-body"><div id="content">
 <div class="rbx-tabs-horizontal rbx-tabs-horizontal-seven-column avatar-tabs-scroller"><div class="tab-wrapper"><div class="right-wrapper right-wrapper-seven-column">
-<ul id="horizontal-tabs" class="nav nav-tabs">${TABS.map((t, i) => `<li class="rbx-tab${i === 2 ? " active" : ""}"><a class="rbx-tab-heading" onclick="const li=this.parentElement;const o=li.classList.contains('open');document.querySelectorAll('#horizontal-tabs>li.open').forEach(x=>x.classList.remove('open'));if(!o)li.classList.add('open')"><span class="text-lead">${t}</span></a>${menu(t)}</li>`).join("")}</ul>
+<ul id="horizontal-tabs" class="nav nav-tabs">${TABS.map((t, i) => `<li class="rbx-tab${i === 2 ? " active" : ""}"><a class="rbx-tab-heading" onclick="const li=this.parentElement;const o=li.classList.contains('open');document.querySelectorAll('#horizontal-tabs>li.open').forEach(x=>x.classList.remove('open'));if(!o)li.classList.add('open')"><span class="text-lead">${t}</span>${t === "Backgrounds" ? "" : `<span class="icon-down-16x16"></span>`}</a>${menu(t)}</li>`).join("")}</ul>
 </div><button class="scroller-arrow-right" type="button">&rsaquo;</button></div></div>
 <div class="redraw-avatar"><button onclick="window.__redraws=(window.__redraws||0)+1">Redraw</button></div>
 <ul class="item-cards-stackable" id="outfits">${card(2001, "Old look", PLACEHOLDER)}${card(2002, "Fine look", "https://t0.rbxcdn.com/mock.png")}${card(3001, "A hat", "https://t0.rbxcdn.com/mock.png", "Asset")}</ul>
@@ -99,7 +100,15 @@ async function setup(page) {
 const open = async (page) => { await page.goto("https://www.roblox.com/my/avatar", { waitUntil: "domcontentloaded" }); await page.waitForSelector("#horizontal-tabs > li.rx-studio-tab", { timeout: 15000 }); await page.waitForTimeout(400); };
 const tabLayout = (page) => page.evaluate(() => {
   const ul = document.querySelector("ul#horizontal-tabs"), sc = document.querySelector(".avatar-tabs-scroller"), u = ul.getBoundingClientRect();
-  const lis = [...ul.children].map((li) => { const r = li.getBoundingClientRect(), h = li.querySelector(".rbx-tab-heading, a, span")?.getBoundingClientRect(); return { t: li.innerText.trim(), l: r.left, r: r.right, top: Math.round(r.top), h: Math.round(r.height), hb: h ? Math.round(h.bottom) : 0, b: Math.round(r.bottom),
+  // the visible content of a tab: its label and chevron boxes, plus a ::before mark (ROXTRA's dot) and the flex gap before the label
+  const content = (hd) => {
+    const rs = [...hd.children].map((c) => c.getBoundingClientRect()).filter((x) => x.width);
+    let l = Math.min(...rs.map((x) => x.left)), r = Math.max(...rs.map((x) => x.right));
+    const b = getComputedStyle(hd, "::before");
+    if (b.content !== "none" && b.display !== "none") l -= parseFloat(b.width) + (parseFloat(getComputedStyle(hd).columnGap) || 0) + parseFloat(b.marginRight || 0);
+    return { cl: l, cr: r };
+  };
+  const lis = [...ul.children].map((li) => { const r = li.getBoundingClientRect(), hd = li.querySelector(".rbx-tab-heading, a, span"), h = hd?.getBoundingClientRect(); return { t: li.innerText.trim(), l: r.left, r: r.right, top: Math.round(r.top), h: Math.round(r.height), hb: h ? Math.round(h.bottom) : 0, b: Math.round(r.bottom), ...(hd ? content(hd) : { cl: r.left, cr: r.right }),
     visible: (() => { const e = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2); return !!e && li.contains(e); })() }; });
   const arrow = document.querySelector(".scroller-arrow-right");
   const act = document.querySelector("#horizontal-tabs > li.active .rbx-tab-heading");
@@ -123,7 +132,17 @@ try {
   check("on: no horizontal overflow (tab row and scroller)", L.ulSW <= L.ulW && L.scSW <= L.scW, JSON.stringify({ ulSW: L.ulSW, ulW: L.ulW, scSW: L.scSW, scW: L.scW }));
   check("on: the scroller arrow is hidden", L.arrow === "none", L.arrow);
   check("on: rows aligned (each row one top, every tab the same height)", rowsOf(L.lis).every((top) => new Set(L.lis.filter((x) => x.top === top).map((x) => x.h)).size === 1) && new Set(L.lis.map((x) => x.h)).size === 1, JSON.stringify(L.lis.map((x) => [x.t, x.top, x.h])));
-  check("on: tabs are sized to their label (not all 134 px)", new Set(L.lis.map((x) => Math.round(x.r - x.l))).size > 1 && L.lis.every((x) => x.r - x.l >= 95), JSON.stringify(L.lis.map((x) => Math.round(x.r - x.l))));
+  check("on: the nine tabs fit ONE row at 938 px", rowsOf(L.lis).length === 1, JSON.stringify(L.lis.map((x) => [x.t, x.top])));
+  const gaps = L.lis.slice(1).map((x, i) => x.cl - L.lis[i].cr);
+  check("on: evenly spaced (gaps between neighbouring labels within 2 px)", Math.max(...gaps) - Math.min(...gaps) <= 2 && Math.min(...gaps) >= 16, JSON.stringify(gaps.map((g) => Math.round(g * 10) / 10)));
+  check("on: every label (with its chevron or dot) centred in its tab within 2 px", L.lis.every((x) => Math.abs((x.cl - x.l) - (x.r - x.cr)) <= 2), JSON.stringify(L.lis.map((x) => [x.t, Math.round(x.cl - x.l), Math.round(x.r - x.cr)])));
+  const chev = await page.evaluate(() => [...document.querySelectorAll("#horizontal-tabs .icon-down-16x16")].map((c) => Math.round(c.getBoundingClientRect().left - c.previousElementSibling.getBoundingClientRect().right)));
+  check("on: chevrons sit the same distance after their label", chev.length === 7 && new Set(chev).size === 1, JSON.stringify(chev));
+  const rx = await page.evaluate(() => { const a = document.querySelector("#horizontal-tabs > li.rx-studio-tab [data-rx=studio-tab]"), b = getComputedStyle(a, "::before"), o = document.querySelector("#horizontal-tabs > li:first-child .rbx-tab-heading");
+    return { dot: b.content !== "none" && b.width === "6px", bg: b.backgroundColor, h: Math.round(a.getBoundingClientRect().height), oh: Math.round(o.getBoundingClientRect().height), font: getComputedStyle(a).fontSize === getComputedStyle(o).fontSize };
+  });
+  check("on: the ROXTRA tab looks like the others (same height and font) with a brand-red dot", rx.dot && /rgb\(200, 22, 29\)/.test(rx.bg) && rx.h === rx.oh && rx.font, JSON.stringify(rx));
+  await page.screenshot({ path: path.join(OUT, "avtabs-row-light.png"), clip: { x: 140, y: 0, width: 960, height: 70 } });
   check("on: active underline is still on the active tab's heading, at its bottom", /inset/.test(L.active) && L.lis[2].hb === L.lis[2].b, `${L.active} ${L.lis[2].hb}/${L.lis[2].b}`);
   // narrower row: wraps onto more rows, still nothing hidden
   await page.evaluate(() => { document.querySelector(".avatar-tabs-scroller").style.width = "560px"; });
@@ -208,6 +227,7 @@ try {
   await page.screenshot({ path: path.join(OUT, "avoutfits-dark.png"), clip: { x: 0, y: 0, width: 1000, height: 420 } });
   const L2 = await tabLayout(page);
   check("dark: all tabs visible, no overflow", L2.lis.every((x) => x.visible) && L2.ulSW <= L2.ulW);
+  await page.screenshot({ path: path.join(OUT, "avtabs-row-dark.png"), clip: { x: 140, y: 0, width: 960, height: 70 } });
   await page.close();
 
   check("no Roblox request escaped the mocks", leaks.length === 0, leaks.join(" "));

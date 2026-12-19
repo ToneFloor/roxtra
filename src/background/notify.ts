@@ -1,3 +1,4 @@
+// Derived in part from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. Roxtra-ref/rogold-deob/src/background.js:60085-60270 (creator new-release watch)
 // Local background notifications: friend activity, trades, watched items. All settings default OFF.
 // Everything is local: requests go only to roblox.com with the user's own session, the log and the watch lists never leave
 // the browser, and there is no server of our own.
@@ -6,7 +7,8 @@
 //    friends' ids ride in the SAME presence request, and this file only diffs the answer.
 //  - Trades + items: one alarm ("rx-notify", every 5 minutes). Trades: one cheap count call per wake (two with the
 //    outbound count), the lists only when a count moved (or every 6th wake as a safety net). Items: ONE batched
-//    catalog-details call per 10 minutes for all watched items (at most 20).
+//    catalog-details call per 10 minutes for all watched items (at most 20), plus (notify.newReleases) one public catalog
+//    search per watched creator (at most 10) in the same window.
 // Everything about people (baselines, the log, watch lists, trade state) is stored PER ROBLOX ACCOUNT: the keys carry the
 // signed-in user id (src/shared/userScope.ts), so switching accounts never mixes histories. The id comes from the same cached
 // users/authenticated lookup the playtime poll uses; with no known id nothing per-user is read or written.
@@ -16,11 +18,11 @@
 import { loadSettings, type Settings } from "../shared/settingsCore";
 import { G_FRIENDS, migrateGroup } from "../shared/userStores";
 import {
-  EMPTY_TRADES, ITEM_GAP, K_ALERTS, K_EXTRA, K_ISNAP, K_ITEMS, K_LASTSEEN, K_LOG, K_META, K_NAMES, K_PINS, K_PRES, K_SEEN, K_SEEN_I, K_SEEN_T, K_TRADES, TRADE_GAP,
-  migrateNotify, recordLastSeen, appendLog, cleanWatches, clickUrl, dedupe, diffItem, diffPresence, diffTrades, friendNote, indexDetails, inQuietHours,
+  EMPTY_TRADES, ITEM_GAP, K_ALERTS, K_CREATORS, K_CSNAP, K_EXTRA, K_ISNAP, K_ITEMS, K_SEEN_R, K_LASTSEEN, K_LOG, K_META, K_NAMES, K_PINS, K_PRES, K_SEEN, K_SEEN_I, K_SEEN_T, K_TRADES, TRADE_GAP,
+  migrateNotify, recordLastSeen, appendLog, cleanCreators, cleanWatches, clickUrl, creatorKey, creatorSearchUrl, dedupe, diffItem, diffReleases, parseReleases, releaseNote, diffPresence, diffTrades, friendNote, indexDetails, inQuietHours,
   isDue, itemAlerts, itemKey, itemNote, itemsBody, limitNotes, logRowsFor, mergeNames, needsReconcile, newTradeEvent, parseCount, parsePending,
   resolvedEvent, snapOf, tradeNote, watchList,
-  type FriendEvent, type ItemEvent, type ItemSnap, type LogRow, type Names, type Note, type Pending, type PresSnap, type Seen, type TradeEvent, type TradeState,
+  type FriendEvent, type ItemAlert, type Watch, type ItemEvent, type ReleaseEvent, type ItemSnap, type LogRow, type Names, type Note, type Pending, type PresSnap, type Seen, type TradeEvent, type TradeState,
 } from "../shared/notify";
 import { scopedKey, seenUsers } from "../shared/userScope";
 import { EMPTY_MSG, INBOX, K_MSG, UNREAD, messageNote, needsInbox, newMessages, parseInbox, type MsgState } from "../shared/msgnotify";
@@ -150,7 +152,11 @@ async function messagesStep(f: typeof fetch, now: number, s: Settings, uid: numb
 // ── Watched items ────────────────────────────────────────────────────────────
 async function itemsStep(f: typeof fetch, now: number, s: Settings, uid: number): Promise<void> {
   const watches = cleanWatches(await getU<unknown>(K_ITEMS, uid, []));
-  if (!watches.length) return;
+  if (watches.length) await watchedItemsStep(f, now, s, uid, watches);
+  if (s["notify.newReleases"] !== false) await releasesStep(f, now, s, uid);
+}
+
+async function watchedItemsStep(f: typeof fetch, now: number, s: Settings, uid: number, watches: Watch[]): Promise<void> {
   const json = await getJson(f, CATALOG, { method: "POST", body: JSON.stringify(itemsBody(watches)) });
   if (!Array.isArray((json as { data?: unknown })?.data)) throw new HttpError(0);
   const idx = indexDetails(json);
@@ -176,6 +182,47 @@ async function itemsStep(f: typeof fetch, now: number, s: Settings, uid: number)
   await show(notes, s, now);
 }
 
+// ── New releases from watched creators (RoGold "Item Notifier" newRelease) ──────────────────────
+/** True when the watched-creator list is used and not empty. */
+const hasCreators = async (s: Settings, uid: number): Promise<boolean> => s["notify.newReleases"] !== false && cleanCreators(await getU<unknown>(K_CREATORS, uid, [])).length > 0;
+
+/** One public catalog search per watched creator (GET, <= 10 per window). The first sight of a creator is a silent baseline; later
+ *  checks announce ids not remembered. State is saved BEFORE the pop-ups. One creator's odd answer or error never blocks the rest;
+ *  only a login loss (401) or rate limit (429) stops the step (and backs the whole alarm off). */
+async function releasesStep(f: typeof fetch, now: number, s: Settings, uid: number): Promise<void> {
+  const creators = cleanCreators(await getU<unknown>(K_CREATORS, uid, []));
+  if (!creators.length) return;
+  const prev = await getU<Record<string, unknown>>(K_CSNAP, uid, {});
+  const next: Record<string, string[]> = {};
+  const events: ReleaseEvent[] = [];
+  let fatal: HttpError | null = null;
+  for (const c of creators) {
+    const k = creatorKey(c);
+    const old = prev[k];
+    if (Array.isArray(old)) next[k] = old.filter((v): v is string => typeof v === "string"); // keep what we knew if this check fails
+    if (fatal) continue;
+    try {
+      const rows = parseReleases(await getJson(f, creatorSearchUrl(c), { method: "GET" }));
+      if (!rows) continue;
+      const d = diffReleases(old, rows);
+      next[k] = d.known;
+      events.push(...d.events);
+    } catch (e) {
+      if (e instanceof HttpError && (e.status === 401 || e.status === 429)) fatal = e;
+    }
+  }
+  const d = dedupe<ReleaseEvent>(events, await getU<Seen>(K_SEEN_R, uid, {}), now);
+  const notes = d.fresh.map((e) => releaseNote(e, now));
+  const updates: Record<string, unknown> = { [K_CSNAP]: next, [K_SEEN_R]: d.seen };
+  if (notes.length) {
+    const recent: ItemAlert[] = d.fresh.map(({ id, type, name }, i) => ({ t: now, id, type, name, message: notes[i].message }));
+    updates[K_ALERTS] = [...recent, ...itemAlerts(await getU<unknown>(K_ALERTS, uid, []), now)].slice(0, 100);
+  }
+  await setU(uid, updates);
+  await show(notes, s, now);
+  if (fatal) throw fatal;
+}
+
 // ── The 5-minute alarm ───────────────────────────────────────────────────────
 let running = false;
 
@@ -199,7 +246,7 @@ async function notifyTick(deps: NotifyDeps): Promise<NotifyStatus> {
   const hint = await knownUser(); // who the last wake was for, if that login is still the live one; the real id is looked up below
   const doTrades = trades && isDue(meta.lastTrades, now, TRADE_GAP);
   // an empty watch list needs no wake. With an unknown account that is found out after the id lookup (itemsStep returns early).
-  const doItems = items && isDue(meta.lastItems, now, ITEM_GAP) && (!hint || cleanWatches(await getU<unknown>(K_ITEMS, hint, [])).length > 0);
+  const doItems = items && isDue(meta.lastItems, now, ITEM_GAP) && (!hint || cleanWatches(await getU<unknown>(K_ITEMS, hint, [])).length > 0 || await hasCreators(s, hint));
   const doMsgs = msgs && isDue(meta.lastMsgs, now, TRADE_GAP);
   if (!doTrades && !doItems && !doMsgs) return "toosoon";
   const claimed: NotifyMeta = { ...meta, ...(doTrades ? { lastTrades: now } : {}), ...(doItems ? { lastItems: now } : {}), ...(doMsgs ? { lastMsgs: now } : {}) };
@@ -235,6 +282,7 @@ async function dropStale(s: Settings): Promise<void> {
   if (s["notify.friends"] !== true) dead.push(K_PRES);
   if (s["notify.trades"] !== true) dead.push(K_TRADES);
   if (s["notify.items"] !== true) dead.push(K_ISNAP);
+  if (s["notify.items"] !== true || s["notify.newReleases"] === false) dead.push(K_CSNAP);
   if (s["notify.messages"] !== true) dead.push(K_MSG);
   if (!dead.length) return;
   const keys = (await seenUsers(chrome.storage.local)).flatMap((u) => dead.map((b) => sk(b, u)));
@@ -251,7 +299,7 @@ export async function ensureNotifyAlarm(): Promise<void> {
   await dropStale(s);
   if (!chrome.alarms) return;
   const hint = await knownUser(); // no network here; an unknown account (or another login since) polls once to find out
-  const on = s["notify.trades"] === true || s["notify.messages"] === true || (s["notify.items"] === true && (!hint || cleanWatches(await getU<unknown>(K_ITEMS, hint, [])).length > 0));
+  const on = s["notify.trades"] === true || s["notify.messages"] === true || (s["notify.items"] === true && (!hint || cleanWatches(await getU<unknown>(K_ITEMS, hint, [])).length > 0 || await hasCreators(s, hint)));
   const has = await chrome.alarms.get(ALARM);
   if (on && !has) chrome.alarms.create(ALARM, { delayInMinutes: 1, periodInMinutes: 5 });
   else if (!on && has) await chrome.alarms.clear(ALARM);
@@ -261,7 +309,7 @@ export async function ensureNotifyAlarm(): Promise<void> {
 chrome.alarms?.onAlarm.addListener((a) => { if (a.name === ALARM) void runNotifyTick(); });
 // Settings and watched items: their writers message the worker (src/shared/workerPing.ts). No storage.onChanged here:
 // Chrome cannot filter it, so it woke the worker for every storage write from any tab.
-onPing((keys) => { if (keys.includes(SETTINGS_KEY) || keys.includes(K_ITEMS)) void ensureNotifyAlarm(); });
+onPing((keys) => { if (keys.includes(SETTINGS_KEY) || keys.includes(K_ITEMS) || keys.includes(K_CREATORS)) void ensureNotifyAlarm(); });
 // forgetUserId (./rbx) dropped the "last account" hint: re-evaluate for whoever is signed in now
 onForget(() => void ensureNotifyAlarm());
 chrome.runtime.onInstalled?.addListener(() => { void ensureNotifyAlarm(); });

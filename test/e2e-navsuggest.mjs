@@ -168,6 +168,25 @@ try {
   check("friends list not fetched again after a page load (sessionStorage)", calls.friends === 1, String(calls.friends));
   await page.screenshot({ path: path.join(OUT, "navsuggest-dark.png"), clip: { x: 0, y: 0, width: 860, height: 620 } });
 
+  // "Open in Power Search" row (search.navPower, RoGold #59 Power Search Dropdown): last row, keyboard-reachable, opens Power Search with the text
+  const foot = await page.$eval("#rx-nsd", (b) => { const all = [...b.querySelectorAll("a[role=option]")]; const f = b.querySelector("a.rx-nsd-ps"); return f && { last: all[all.length - 1] === f, text: f.textContent }; });
+  check("Power Search row is the last suggestion row", foot?.last && /Open in Power Search/.test(foot.text), JSON.stringify(foot));
+  const nOpts = await page.$$eval("#rx-nsd a[role=option]", (a) => a.length);
+  for (let k = 0; k < nOpts; k++) await page.locator("#navbar-search-input").press("ArrowDown");
+  check("ArrowDown reaches the Power Search row", await page.$eval("#rx-nsd a.rx-nsd-ps", (a) => a.getAttribute("aria-selected") === "true"));
+  await page.locator("#navbar-search-input").press("Enter");
+  await page.waitForSelector("#rx-ps-input, [id^=rx-ps] input[type=search], [id^=rx-ps] input", { timeout: 8000 }).catch(() => {});
+  const psOpen = await page.evaluate(() => { const i = document.activeElement; return { v: i?.value, inNav: i?.id === "navbar-search-input", subm: window.__submitted ?? 0 }; });
+  check("Enter on it opens Power Search with the typed text (Roblox's search not submitted)", psOpen.v === "nod" && !psOpen.inNav && psOpen.subm === 0, JSON.stringify(psOpen));
+  check("the suggestion list is closed after opening Power Search", await page.$eval("#rx-nsd", (b) => b.hidden));
+  await page.keyboard.press("Escape");
+  await setSettings({ "search.navPower": false });
+  await page.goto("https://www.roblox.com/upgrades/robux", { waitUntil: "domcontentloaded" });
+  await page.locator("#navbar-search-input").click(); await page.locator("#navbar-search-input").pressSequentially("nod", { delay: 30 });
+  await page.waitForSelector("#rx-nsd a[role=option]", { timeout: 8000 });
+  check("search.navPower off: no Power Search row", !(await page.$("#rx-nsd a.rx-nsd-ps")));
+  await setSettings({ "search.navPower": true });
+
   // switch off
   await setSettings({ "search.navSuggest": false });
   await page.goto("https://www.roblox.com/upgrades/robux", { waitUntil: "domcontentloaded" });

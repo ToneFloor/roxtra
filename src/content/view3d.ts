@@ -5,10 +5,10 @@
 // Small hand-written WebGL viewer, no three.js. Route notes: docs/port/specs/avatar3d.md.
 // Rendering rules: no idle GPU use (the loop runs only while something moves AND the view is on screen AND the tab is
 // visible), DPR capped at 2, context loss recovers, sessions cache one render per avatar definition.
-import { ApiError, rbx } from "../shared/api";
+import { renderAvatar, failWhy } from "../shared/avatarRender";
 import { h, injectStyle } from "../shared/dom";
 import {
-  Avatar3dError, definitionKey, fitDistance, hashUrl, initialOrbit, parseMtl, parseObj, pollDelay,
+  Avatar3dError, definitionKey, fitDistance, hashUrl, initialOrbit, parseMtl, parseObj,
   type Material, type Mesh, type RenderBody, type Thumb3d,
 } from "../shared/avatar3d";
 import type { PreviewCam } from "../shared/thumbcam";
@@ -57,9 +57,6 @@ const CSS = `
 `;
 
 // ── Roblox side: render route + CDN ──────────────────────────────────────────
-type RenderResp = { state: string; imageUrl?: string };
-const RENDER_URL = "https://avatar.roblox.com/v1/avatar/render";
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function cdnText(hash: string): Promise<string> {
   const r = await fetch(hashUrl(hash), { credentials: "omit" });
@@ -87,25 +84,26 @@ const MAX_SCENES = 6;
 /** Render requests go one at a time (a double click or a quick source switch never fires two at once). */
 let renderChain: Promise<unknown> = Promise.resolve();
 
+// Finished render -> model JSON URL, per tab (sessionStorage), so a reload or the next item page with the same look asks Roblox nothing.
+const TAB = "rx.v3d.done";
+const tabCache = (): Record<string, string> => { try { return JSON.parse(sessionStorage.getItem(TAB) ?? "{}") ?? {}; } catch { return {}; } };
+function remember(key: string, url: string) {
+  try { const c = tabCache(); delete c[key]; c[key] = url; const ks = Object.keys(c); for (const k of ks.slice(0, Math.max(0, ks.length - 40))) delete c[k]; sessionStorage.setItem(TAB, JSON.stringify(c)); } catch { /* storage blocked */ }
+}
+const manifestJson = async (url: string): Promise<Thumb3d> => { const j = JSON.parse(await cdnText(url)) as Thumb3d; if (!j?.obj) throw new Avatar3dError("error", "no obj"); return j; };
+
 async function renderThumb(body: RenderBody, e: { cancelled: boolean }): Promise<Thumb3d> {
-  let r: RenderResp;
-  for (let attempt = 0; ; attempt++) {
-    if (e.cancelled) throw new Avatar3dError("error", "cancelled");
-    try {
-      r = await rbx<RenderResp>(RENDER_URL, { method: "POST", body, ttl: 0, retry429: false });
-    } catch (err) {
-      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) throw new Avatar3dError("login");
-      if (err instanceof ApiError && err.status === 429) throw new Avatar3dError("rate", "rate limited", err.retryAfter || 30);
-      throw err;
-    }
-    if (r.state === "Completed" && r.imageUrl) break;
-    const wait = r.state === "Pending" ? pollDelay(attempt) : null;
-    if (wait == null) throw new Avatar3dError("error", `render ${r.state}`);
-    await sleep(wait);
+  const dk = definitionKey(body), hit = tabCache()[dk];
+  if (hit) { try { return await manifestJson(hit); } catch { /* expired: build it again */ } }
+  const r = await renderAvatar(body, () => e.cancelled); // shared/avatarRender.ts: one render call for every ROXTRA picture
+  if (!("url" in r)) {
+    if (r.fail === "login") throw new Avatar3dError("login");
+    if (r.fail === "rate") throw new Avatar3dError("rate", "rate limited", r.retryAfter || 30);
+    throw new Avatar3dError("error", `render ${failWhy(r)}`);
   }
   if (e.cancelled) throw new Avatar3dError("error", "cancelled");
-  const j = JSON.parse(await cdnText(r.imageUrl!)) as Thumb3d;
-  if (!j?.obj) throw new Avatar3dError("error", "no obj");
+  const j = await manifestJson(r.url);
+  remember(dk, r.url);
   return j;
 }
 
@@ -115,7 +113,7 @@ function manifestFor(source: ViewerSource): { entry: Entry<Thumb3d>; release: ()
   if (!entry || entry.cancelled) {
     const e: Entry<Thumb3d> = { p: null as unknown as Promise<Thumb3d>, users: 0, cancelled: false, done: false };
     e.p = typeof source === "string"
-      ? cdnText(source).then((t) => { const j = JSON.parse(t) as Thumb3d; if (!j?.obj) throw new Avatar3dError("error", "no obj"); return j; })
+      ? manifestJson(source)
       : (() => { const p = renderChain.catch(() => {}).then(() => renderThumb(source, e)); renderChain = p; return p; })();
     e.p.then(() => { e.done = true; }, () => { if (manifests.get(key) === e) manifests.delete(key); });
     manifests.set(key, e);
@@ -346,7 +344,9 @@ export function mountViewer(box: HTMLElement, source: ViewerSource, opts: Viewer
       GLX.viewport(0, 0, w, hh);
       GLX.clear(GLX.COLOR_BUFFER_BIT | GLX.DEPTH_BUFFER_BIT);
       const asp = w / hh;
-      let fovy = FOVY, dist = fitDistance(mesh.min, mesh.max, FOVY, asp) * st.zoom, c = o0.center, yaw = st.yaw, pitch = st.pitch;
+      // a tilted camera (Roblox's thumbnail angle looks down a little) brings the top of the box nearer the lens, so the fit
+      // margin grows with the tilt: otherwise the head is cut off at the top (seen live on item try-on, 2026-12-19)
+      let fovy = FOVY, dist = fitDistance(mesh.min, mesh.max, FOVY, asp, 1.18 + Math.abs(st.pitch) * 0.9) * st.zoom, c = o0.center, yaw = st.yaw, pitch = st.pitch;
       const cam = pendingCam;
       if (cam) {
         // thumbnail framing (RoGold og): the bounding sphere of the body, or of the head for a headshot, filling the field of view
@@ -411,7 +411,11 @@ export function mountViewer(box: HTMLElement, source: ViewerSource, opts: Viewer
     };
 
     // render loop: runs only while something is moving AND the view is on screen AND the tab is visible
-    const moving = () => !pendingCam && (!!anim || Math.abs(st.vy) > 2e-5 || Math.abs(st.vp) > 2e-5 || (auto && !dragging));
+    // "Lighter visuals" (perf.lighter: content/lighter.css sets --rx-lite on :root, read once here): the idle turn only runs while the pointer is on the viewer
+    const lite = getComputedStyle(document.documentElement).getPropertyValue("--rx-lite").trim() === "1";
+    let pointed = false;
+    if (lite) { box.addEventListener("pointerenter", () => { pointed = true; kick(); }, sig); box.addEventListener("pointerleave", () => { pointed = false; }, sig); }
+    const moving = () => !pendingCam && (!!anim || Math.abs(st.vy) > 2e-5 || Math.abs(st.vp) > 2e-5 || (auto && !dragging && (!lite || pointed)));
     const canRun = () => visible && !document.hidden && !lost && !destroyed;
     const tick = (now: number) => {
       raf = 0;

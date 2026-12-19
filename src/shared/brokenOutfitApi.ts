@@ -3,20 +3,20 @@
 //  - inspectOutfit(id): the outfit (v3 details, cached 10 min tab-wide by rbx) + which of its items are unavailable.
 //  - repairPicture(id, look, drop): a 2D picture of the outfit without those items. Cached per account for a day (storage.local, userScope)
 //    and per tab (sessionStorage), keyed by outfit id + hash of the render definition; otherwise POST avatar.roblox.com/v1/avatar/render,
-//    polled while Pending. Renders share the tab-wide render queue and rate-limit cool-down with revealApi.ts (never two in flight).
-import { ApiError, rbx } from "./api";
+//    polled while Pending (shared/avatarRender.ts). Renders share the tab-wide render queue and rate-limit cool-down with revealApi.ts (never two in flight).
+import { rbx } from "./api";
+import { failWhy, renderAvatar } from "./avatarRender";
 import { shared } from "./shared";
 import { viewerId } from "./session";
 import { readMine, writeMine } from "./userData";
 import { lookFromOutfit, outfitDetailsUrl, outfitNameOf, type Look, type WAsset } from "./avatareditor";
-import { RENDER_GAP_MS, RENDER_TRIES, avatarKey, cleanImgStore, putImage, renderOutcome, sameDefinition, type ImgStore } from "./reveal";
+import { avatarKey, cleanImgStore, imageOk, putImage, sameDefinition, type ImgStore } from "./reveal";
 import { idBatches, parseStates, repairBody, unavailableAssets } from "./brokenOutfit";
 
 type Kind = "users/outfits" | "assets";
 const PARAM: Record<Kind, string> = { "users/outfits": "userOutfitIds", assets: "assetIds" };
 const known = new Map<string, Promise<string | undefined>>();
 const queue = new Map<Kind, Map<number, (s: string | undefined) => void>>();
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 async function flush(kind: Kind, q: Map<number, (s: string | undefined) => void>) {
   for (const ids of idBatches(q.keys())) {
@@ -72,24 +72,25 @@ function enqueue<T>(job: () => Promise<T>): Promise<T> {
   F.set(CHAIN, run.catch(() => {}));
   return run;
 }
+/** Why the last picture of an outfit failed (shown on the card as data-rx-ob-err, for a live check). */
+export const repairWhy = new Map<number, string>();
 async function render(id: number, look: Look, drop: WAsset[]): Promise<string | null> {
   const body = repairBody(look, drop), key = avatarKey(body), now = Date.now();
   // the same definition rendered before (any age up to 30 days): no request at all
   const hit = sameDefinition(readSession(now), id, key) ?? sameDefinition(await readLocal(now), id, key);
   if (hit) { writeSession(putImage(readSession(now), id, key, hit, now)); return hit; }
-  if (!(await viewerId())) return null; // Roblox renders only for a signed-in viewer
-  if (Number(await (shared().facts.get(COOL) ?? 0)) > Date.now()) return null;
+  if (!(await viewerId())) { repairWhy.set(id, "login"); return null; } // Roblox renders only for a signed-in viewer
+  if (Number(await (shared().facts.get(COOL) ?? 0)) > Date.now()) { repairWhy.set(id, "cooldown"); return null; }
   return enqueue(async () => {
-    try {
-      for (let i = 0; i < RENDER_TRIES; i++) {
-        const r = renderOutcome(await rbx<unknown>("https://avatar.roblox.com/v1/avatar/render", { method: "POST", body, ttl: 0, retry429: false }));
-        if (r.kind === "done") { await remember(id, key, r.url); return r.url; }
-        if (r.kind === "fail") return null;
-        await sleep(RENDER_GAP_MS);
-      }
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 429) shared().facts.set(COOL, Promise.resolve(Date.now() + Math.max(30, e.retryAfter || 60) * 1000));
+    const r = await renderAvatar(body); // shared with the 3D viewer: meta cleaned, 400 retried without meta, ~25 s of polling
+    if ("url" in r) {
+      if (!imageOk(r.url)) { repairWhy.set(id, "bad url"); return null; }
+      repairWhy.delete(id);
+      await remember(id, key, r.url);
+      return r.url;
     }
+    if (r.fail === "rate") shared().facts.set(COOL, Promise.resolve(Date.now() + Math.max(30, r.retryAfter || 60) * 1000));
+    repairWhy.set(id, failWhy(r));
     return null;
   });
 }

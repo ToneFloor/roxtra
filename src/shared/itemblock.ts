@@ -9,9 +9,9 @@ const CSS = `
 #rx-item-stack{display:block}
 #rx-more{margin:16px 0;padding:12px 16px;border-radius:var(--rx-r3);background:var(--rx-surface-1);color:var(--rx-text);font-size:13px}
 #rx-more h2{margin:0 0 4px;font-size:16px;font-weight:700;color:var(--rx-text-strong)}
-#rx-more .rx-ib-row{display:flex;gap:12px;padding:8px 0;border-top:1px solid var(--rx-line)}
+#rx-more .rx-ib-row{display:flex;align-items:baseline;gap:12px;padding:10px 0;border-top:1px solid var(--rx-line)}
 #rx-more .rx-pricing:empty+.rx-ib-row{border-top:0}
-#rx-more .rx-ib-label{flex:0 0 76px;font-weight:700;color:var(--rx-text-strong)}
+#rx-more .rx-ib-label{flex:0 0 76px;font:700 13px/1.3 var(--rx-font);color:var(--rx-text-strong)}
 #rx-more .rx-ib-body{flex:1;min-width:0}
 #rx-more.rx-solo{margin:12px 0}
 @media (max-width:600px){#rx-more .rx-ib-row{flex-direction:column;gap:4px}#rx-more .rx-ib-label{flex:auto}}

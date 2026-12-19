@@ -8,6 +8,10 @@ const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.t
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
 const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${x}`); };
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
+// Rolimons table (through the worker): mocked for both parts. [name, acronym, rap, value, default_value, demand, trend, projected, hyped, rare, limitedVersion]
+let rolCalls = 0;
+await ctx.route("https://api.rolimons.com/**", (r) => { rolCalls++; r.fulfill({ status: 200, headers: { "content-type": "application/json" }, body: JSON.stringify({ success: true, item_count: 2, items: {
+  201: ["Limited A", "LA", 1000, 5000, 5000, 3, 2, -1, -1, -1, 1], 206: ["Limited F", "LF", 6000, 20000, 20000, 1, 0, 1, -1, -1, 1] } }) }); });
 const setSettings = (patch) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, patch);
 const getArchive = () => sw.evaluate(async () => (await chrome.storage.local.get("roxtra.inventory.archive"))["roxtra.inventory.archive"]);
 const names = (page) => page.$$eval("#rx-inv .rx-card .rx-name", (els) => els.map((e) => e.textContent));
@@ -203,6 +207,19 @@ try {
   await waitInfo(mine, /RAP total R\$ 21,000 over 6 items\. /);
   check("mock: RAP total 21,000 after both pages, 'everything Roblox returned'", /everything Roblox returned/.test(await info(mine)));
   check("mock: Load more disabled at the end", await mine.isDisabled("#rx-inv button:has-text('Load more')"));
+  // Rolimons values in the Limiteds view (inventory.values, default on)
+  await mine.waitForFunction(() => document.querySelectorAll("#rx-inv .rx-inv-vals .rx-lv-stat").length === 3 && /39K/.test(document.querySelector("#rx-inv .rx-inv-vals").textContent), null, { timeout: 8000 }).catch(() => {});
+  const vals = await mine.$eval("#rx-inv .rx-inv-vals", (e) => ({ stats: [...e.querySelectorAll(".rx-lv-stat")].map((x) => [x.textContent, x.title]), best: [...e.querySelectorAll(".rx-lv-it")].map((x) => x.dataset.asset),
+    rol: [...e.querySelectorAll(".rx-lv-rol")].map((a) => a.href), count: !!e.querySelector("button"), num: getComputedStyle(e.querySelector(".rx-lv-n")).fontVariantNumeric }));
+  check("mock: Limiteds view totals: Value 39K / RAP 21K / 6 limiteds, exact amounts in tooltips", JSON.stringify(vals.stats) === JSON.stringify([["Value39K", "R$ 39,000"], ["RAP21K", "R$ 21,000"], ["Limiteds6", "6"]]) && /tabular-nums/.test(vals.num), JSON.stringify(vals));
+  check("mock: best items strip by Value (projected F first, then A), each with an Open on Rolimons link", JSON.stringify(vals.best) === JSON.stringify(["206", "201", "205", "204", "203", "202"]) && vals.rol.every((h) => /^https:\/\/www\.rolimons\.com\/item\/\d+$/.test(h)) && !vals.count, JSON.stringify(vals));
+  const chipsA = await mine.$eval("#rx-inv .rx-card:has-text('Limited A') .rx-vals", (e) => [...e.children].map((c) => c.textContent));
+  check("mock: per-card Value + demand chips", JSON.stringify(chipsA) === JSON.stringify(["Val 5K", "High"]), JSON.stringify(chipsA));
+  await mine.selectOption("#rx-inv select[aria-label='Sort']", "valueDesc");
+  let vn = await names(mine);
+  check("mock: Value sort (F 20K, A 5K, E 5K by RAP, D, C, B)", JSON.stringify(vn) === JSON.stringify(["Limited F", "Limited A", "Limited E", "Limited D", "Limited C", "Limited B"]), vn.join(" | "));
+  check("mock: Rolimons table read through the worker once", rolCalls === 1, String(rolCalls));
+  await mine.selectOption("#rx-inv select[aria-label='Sort']", "newest");
   await mine.screenshot({ path: path.join(OUT, "inventory-mock-limiteds.png") });
 
   // head accessories: paging, acquired sort, server order flip, price sort, limited filter
@@ -244,7 +261,7 @@ try {
   await mine.waitForTimeout(300);
 
   // archive (local only)
-  check("mock: archive buttons present, no Unfavorite on inventory", (await mine.locator("#rx-inv button:has-text('Archive')").count()) === 8 && (await mine.locator("#rx-inv button:has-text('Unfavorite')").count()) === 0);
+  check("mock: archive buttons present, no Unfavorite on inventory", (await mine.locator("#rx-inv .rx-card button:has-text('Archive')").count()) === 8 && (await mine.locator("#rx-inv button:has-text('Unfavorite')").count()) === 0);
   await mine.click("#rx-inv .rx-card:has-text('Delta') button:has-text('Archive')");
   await waitCards(7);
   check("mock: archived item leaves the grid and is counted", !(await names(mine)).includes("Delta") && /1 archived hidden/.test(await info(mine)));
@@ -272,6 +289,16 @@ try {
   await mine.click("#rx-inv .rx-card:has-text('Delta') button:has-text('Restore')");
   await mine.waitForTimeout(300);
   check("mock: Restore clears it from storage", (await getArchive()) === undefined || !(await getArchive())["10"], JSON.stringify(await getArchive()));
+  // Clear archive (RoGold #189): two clicks, every account's archive on this device
+  await mine.uncheck("#rx-inv label:has-text('Show archived') input");
+  await mine.click("#rx-inv .rx-card:has-text('Delta') button:has-text('Archive')");
+  await sw.evaluate(async () => { const k = "roxtra.inventory.archive"; const g = (await chrome.storage.local.get(k))[k] ?? {}; await chrome.storage.local.set({ [k]: { ...g, 77: [1, 2] } }); });
+  await mine.click("#rx-inv button:has-text('Clear archive')");
+  const armed = await mine.textContent("#rx-inv button:has-text('Click again')").catch(() => "");
+  check("mock: Clear archive asks first (first click only arms it)", /Click again/.test(armed) && JSON.stringify((await getArchive())["10"]) === "[106]", armed);
+  await mine.click("#rx-inv button:has-text('Click again')");
+  await mine.waitForTimeout(300);
+  check("mock: second click clears every account's archive, Delta is back", (await getArchive()) === undefined && (await names(mine)).includes("Delta"), JSON.stringify(await getArchive()));
   // private (mock) + escape
   await mine.keyboard.press("Escape");
   await mine.waitForSelector("#rx-inv", { state: "detached", timeout: 3000 }); // the panel fades out before it is removed
@@ -343,6 +370,27 @@ try {
   await mine.click("#rx-inv button:has-text('Retry prices')");
   await mine.waitForFunction(() => /R\$ 950 · RAP R\$ 1,000/.test(document.querySelector("#rx-inv .rx-card")?.textContent ?? ""), null, { timeout: 8000 });
   check("mock: Retry prices fills the prices in and hides the warning", !(await mine.isVisible("#rx-inv button:has-text('Retry prices')")) && !/Prices could not be loaded/.test(await mine.textContent("#rx-inv")));
+  // Count all: the full limiteds list once (10 pages at most), totals over everything
+  await mine.keyboard.press("Escape");
+  await openPanel("https://www.roblox.com/users/10/inventory/");
+  await waitCards(4);
+  await mine.waitForSelector("#rx-inv .rx-inv-vals button:has-text('Count all')", { timeout: 8000 });
+  check("mock: partial list says so and offers Count all", /Totals cover the 4 limiteds loaded so far/.test(await mine.textContent("#rx-inv .rx-inv-vals")));
+  await mine.click("#rx-inv .rx-inv-vals button:has-text('Count all')");
+  await mine.waitForFunction(() => !document.querySelector("#rx-inv .rx-inv-vals button") && /Limiteds6/.test(document.querySelector("#rx-inv .rx-inv-vals").textContent), null, { timeout: 8000 }).catch(() => {});
+  check("mock: Count all totals all 6 limiteds", /Value39K/.test(await mine.textContent("#rx-inv .rx-inv-vals")) && /Limiteds6/.test(await mine.textContent("#rx-inv .rx-inv-vals")), (await mine.textContent("#rx-inv .rx-inv-vals")).slice(0, 120));
+  await mine.screenshot({ path: path.join(OUT, "inventory-mock-values.png") });
+  await mine.keyboard.press("Escape");
+  // Page mode (inventory.redesign, off by default): the panel in place of Roblox's page content, Close brings it back
+  await setSettings({ "inventory.redesign": true });
+  await mine.goto("https://www.roblox.com/users/10/inventory/", { waitUntil: "domcontentloaded" });
+  await mine.waitForSelector("#rx-inv.rx-inline .rx-card", { timeout: 8000 }).catch(() => {});
+  const pm = await mine.evaluate(() => ({ inline: !!document.querySelector("#rx-inv.rx-inline"), dialog: document.querySelector("dialog#rx-inv") !== null, native: getComputedStyle(document.querySelector("#content p")).display, afterH1: document.querySelector("#rx-inv")?.previousElementSibling?.previousElementSibling?.tagName }));
+  check("mock: page mode opens the grid inline under the title and hides Roblox's list", pm.inline && !pm.dialog && pm.native === "none" && pm.afterH1 === "H1", JSON.stringify(pm));
+  await mine.screenshot({ path: path.join(OUT, "inventory-mock-pagemode.png") });
+  await mine.click("#rx-inv .rx-x");
+  check("mock: Close in page mode brings Roblox's page back", (await mine.locator("#rx-inv").count()) === 0 && (await mine.isVisible("#content p")) && (await mine.isVisible(".rx-inv-open")));
+  await setSettings({ "inventory.redesign": false });
   check("mock: no unexpected state-changing requests", other.length === 0, other.join("|"));
   check("mock: no page errors", merrs.length === 0, merrs.join("|"));
 } catch (e) { console.log("FAIL exception:", e.message); results.push(false); }

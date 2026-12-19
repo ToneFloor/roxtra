@@ -1,0 +1,7 @@
+/* Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. styles/v2-main.css (:root.rgu-lighter rules), src/main-1.js:111087 (LighterVisuals) */
+/* "Lighter visuals" (perf.lighter), @import-ed by global.ts only while on. No blur anywhere (backdrop-filter is the costly one: every frame
+   re-blurs what is behind), looping cosmetic effects (profile banner / name / card effects) held still, and --rx-lite tells Roxtra's 3D viewer
+   (content/view3d.ts) to turn only while the pointer is on it. RoGold's own cosmetics selectors and its glass-tint variables are not ported. */
+:root{--rx-lite:1}
+:root,:root *,:root ::before,:root ::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+:is([class*=effect-],[class*=profile-card-skin-],.profile-banner[class*=banner-fx-]),:is([class*=effect-],[class*=profile-card-skin-],.profile-banner[class*=banner-fx-])::before,:is([class*=effect-],[class*=profile-card-skin-],.profile-banner[class*=banner-fx-])::after{animation-play-state:paused!important}

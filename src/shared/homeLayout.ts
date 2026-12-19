@@ -4,7 +4,7 @@
 // `.game-home-page-container` holds the sections as siblings: friends row, ROXTRA's panels, the event banner (hero unit),
 // "Recommended For You" grids, `.game-sort-carousel-wrapper` rows (Continue, Standout Games, Favorites, ...), feedback.
 //
-// Keys:  "friends" | "greeting" | "roxtra" | "event"           fixed kinds
+// Keys:  "friends" | "greeting" | "roxtra" | "develop" | "event"   fixed kinds ("develop" = Games you develop, content/homePlus.ts)
 //        "sort:<name>"   a sort row whose header links to /charts/v2/<Name> (language independent)
 //        "text:<title>"  any other section with a header (lowercased title, as the old editor keyed Home sections)
 //        a repeated key gets "#2", "#3" (Roblox shows "Recommended For You" twice)
@@ -15,9 +15,9 @@ export type HomeSection = { key: string; label: string };
 export type HomePlan = { order: string[]; hidden: string[] };
 
 /** Keys that stay on top when the user's saved order does not mention them (turned on after the layout was saved). */
-export const TOP_KEYS = ["greeting", "roxtra"];
+export const TOP_KEYS = ["develop", "greeting", "roxtra"];
 /** ROXTRA's default arrangement (setting home.order): friends, Continue, Favorites first, the rest in Roblox's order. */
-export const DEFAULT_ORDER = ["greeting", "friends", "roxtra", "sort:continue", "sort:favorites"];
+export const DEFAULT_ORDER = ["greeting", "friends", "roxtra", "develop", "sort:continue", "sort:favorites"];
 
 const clean = (s: string | null | undefined) => (s ?? "").replace(/["\\\s]+/g, " ").trim().slice(0, 60);
 
@@ -35,12 +35,13 @@ export function sectionKey(el: Element): string | null {
   if (c.contains("friend-carousel-container")) return "friends";
   if (el.id === "rx-motd") return "greeting";
   if (el.id === "rx-home") return "roxtra";
+  if (el.id === "rx-dev") return "develop";
   if (c.contains("sdui-feed-item-container") && el.querySelector('[data-testid="hero-unit"]')) return "event";
   const hd = header(el), name = sortName(hd.href), title = clean(hd.title);
   return name ? "sort:" + name.toLowerCase() : title ? "text:" + title.toLowerCase() : null;
 }
 
-const FIXED: Record<string, string> = { friends: "Friends", greeting: "Retro greeting", roxtra: "ROXTRA panels", event: "Event banner" };
+const FIXED: Record<string, string> = { friends: "Friends", greeting: "Retro greeting", roxtra: "ROXTRA panels", develop: "Games you develop", event: "Event banner" };
 /** The name the editor shows for a section (its header title; a sort row without one: its /charts/v2 name, spaced). */
 export function sectionLabel(el: Element, key: string): string {
   const hd = header(el);

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<title>ROXTRA: approve MCP action</title>
+<link rel="stylesheet" href="options.css">
+<link rel="stylesheet" href="../content/theme.css">
+<style>
+/* Per-action approval for the MCP chat link (src/background/mcpApproval.ts). One card per waiting action. */
+body{background:var(--bg);padding:16px;margin:0}
+h1{font-size:16px;margin:0 0 4px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--rx-r2);padding:14px;margin-top:12px}
+.card h2{margin:0 0 2px;font-size:15px}
+.meta{font-size:12px;color:var(--mut);margin:0 0 8px;word-break:break-word}
+table{width:100%;border-collapse:collapse;font-size:12px;margin:8px 0}
+th,td{text-align:left;padding:4px 6px;border-top:1px solid var(--line);vertical-align:top;word-break:break-word}
+th{color:var(--mut);font-weight:600}
+td.from{color:var(--danger,#c33)}td.to{color:var(--ok,#2a7)}
+code{font:12px ui-monospace,Consolas,monospace}
+ul{margin:6px 0;padding-left:18px;font-size:12px}
+.acts{display:flex;flex-direction:row;gap:8px;align-items:center;margin-top:10px}.acts .t{margin-left:auto;font-size:12px;color:var(--mut);font-variant-numeric:tabular-nums}
+.empty{color:var(--mut)}
+</style>
+</head>
+<body>
+<h1>MCP approval</h1>
+<p class="sub">An AI chat connected to ROXTRA wants to change something as your signed-in Roblox account. Nothing happens unless you approve.</p>
+<div id="list" aria-live="polite"></div>
+<script src="mcpApprove.js"></script>
+</body>
+</html>

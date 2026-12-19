@@ -6,7 +6,7 @@
 
 export const PING = "rx-changed";
 /** Base keys (no "@<user id>") the worker acts on. test/unit/workerping.test.mjs checks they match the constants they mirror. */
-export const WORKER_KEYS = ["roxtra.settings", "roxtra.friends.pins", "rx.nt.friends", "rx.nt.items"];
+export const WORKER_KEYS = ["roxtra.settings", "roxtra.friends.pins", "rx.nt.friends", "rx.nt.items", "rx.nt.creators"];
 const base = (k: string) => k.replace(/@\d{1,15}$/, "");
 
 /** After a write: wake the worker only when one of `keys` (plain or per-account) is a key it acts on. Never throws. */

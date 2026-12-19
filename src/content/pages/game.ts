@@ -9,3 +9,8 @@ import "../gamestore";
 import { lazyWhen } from "./lazy";
 
 lazyWhen("content/outfitpergame-ui.js", (s) => !!s["avatar.tools"] && !!s["avatar.outfitPerGame"]);
+lazyWhen("content/updated-ui.js", (s) => !!s["games.updatedAgo"]); // live "Updated 12 minutes ago" in the game stats (gameUpdated.ts)
+lazyWhen("content/overview-ui.js", (s) => !!s["games.overview"] || !!s["games.liveStats"]); // stats strip, sparkline, live stats, creator row (gameOverview.ts)
+lazyWhen("content/gamemore-ui.js", (s) => ["games.smallThumb", "games.tabOrder", "games.badgeTab", "games.hiddenBadges", "games.topSongs", "games.allAges"].some((k) => !!s[k])); // gameMore.ts
+// a private server link core.ts held back at document_start: ask before Roblox launches it (psConfirm.ts)
+if (sessionStorage.getItem("rx.psInvite")) lazyWhen("content/psconfirm-ui.js", () => true);

@@ -1,0 +1,31 @@
+/* "Show all avatar editor tabs" (avatar.wrap): built to content/avtabs.css (build.mjs lazyCss), @import-ed by pages/avatar.ts only while on.
+   Roblox's tab row (live 2026-12-18: .avatar-tabs-scroller > .tab-wrapper > .right-wrapper > ul#horizontal-tabs, nine 134 px tabs behind a
+   sideways scroller in 938 px) becomes one evenly spaced row: every tab is its label plus the same share of the spare width, label and
+   chevron centred, one padding and one label-to-chevron gap for all. It wraps onto a second row only when the labels no longer fit.
+   The scroller arrows go. Active underline = Roblox's inset box-shadow on the heading, which now spans the whole tab.
+   Sub-category menus wrap their columns into a grid no wider than the tab block (pages/avatar.ts fitMenus keeps them inside it). */
+.avatar-tabs-scroller, .avatar-tabs-scroller .tab-wrapper, .avatar-tabs-scroller .right-wrapper { overflow: visible !important; height: auto !important; max-height: none !important }
+.avatar-tabs-scroller .right-wrapper { width: 100% !important; max-width: 100% !important; margin: 0 !important; transform: none !important }
+.avatar-tabs-scroller :is([class*=arrow], [class*=scroll-btn], [class*=scroller-btn], [class*=paddle], [class*=chevron]):not(ul#horizontal-tabs, ul#horizontal-tabs *) { display: none !important }
+ul#horizontal-tabs {
+  display: flex !important; flex-wrap: wrap !important; gap: 0 !important; overflow: visible !important; width: 100% !important; height: auto !important;
+  transform: none !important; left: auto !important; margin-left: 0 !important; white-space: normal !important;
+}
+ul#horizontal-tabs > li { flex: 1 1 auto !important; width: auto !important; min-width: 0 !important; max-width: none !important; float: none !important; margin: 0 !important; white-space: nowrap }
+/* the heading: full tab width, label (+ chevron) centred, same padding everywhere */
+ul#horizontal-tabs > li > :is(a, button, .rbx-tab-heading) {
+  display: flex !important; align-items: center; justify-content: center; gap: 4px; box-sizing: border-box; width: 100% !important;
+  padding-left: 8px !important; padding-right: 8px !important; text-align: center; border-radius: var(--rx-r2, 8px) var(--rx-r2, 8px) 0 0;
+}
+ul#horizontal-tabs > li > :is(a, button, .rbx-tab-heading) > * { flex: none; float: none !important; margin-left: 0 !important; margin-right: 0 !important }
+/* a chevron Roblox pins to the tab's edge sits right after its label instead */
+ul#horizontal-tabs > li > :is(a, button, .rbx-tab-heading) > [class*=icon]:not([class*=notification], [class*=badge]) { position: static !important; transform: none !important }
+ul#horizontal-tabs > li > :is(a, button, .rbx-tab-heading):hover { background-color: var(--rx-hover) }
+/* ROXTRA's tab: its brand dot (pages/avatar.ts) is a flex item here, spaced by the gap */
+ul#horizontal-tabs .rx-studio-tab [data-rx=studio-tab]::before { margin-right: 0 !important }
+/* sub-category menus */
+ul#horizontal-tabs .dropdown-menu, .avatar-tabs-scroller .dropdown-menu {
+  box-sizing: border-box; width: max-content; max-width: calc(100vw - 24px); overflow-x: hidden !important; white-space: normal !important;
+  flex-wrap: wrap !important; grid-auto-flow: row !important; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)) !important;
+}
+:is(ul#horizontal-tabs .dropdown-menu, .avatar-tabs-scroller .dropdown-menu) > * { min-width: 0; flex: 1 1 150px }

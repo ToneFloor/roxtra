@@ -1,0 +1,169 @@
+// MOCK ONLY: game page overview strip (games.overview), live stats (games.liveStats), creator row, top songs, random server button,
+// badges tab + tab order (gameMore.ts), and "Confirm before joining private server links" (core.ts + psConfirm.ts).
+// The game page and every Roblox API are stubbed (nothing reaches Roblox). Markup follows the live page (2026-12-18/19).
+import { chromium } from "playwright";
+import path from "node:path"; import fs from "node:fs"; import os from "node:os";
+const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
+const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
+const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${ok ? "" : x}`); };
+const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "rx-ov-")), { channel: "chromium", headless: true, viewport: { width: 1280, height: 900 },
+  args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
+const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
+const setSettings = (patch) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, patch);
+const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "content-type": "application/json" };
+
+const GAME = "https://www.roblox.com/games/1818/Mock-Game";
+const stat = (label, value) => `<li class="game-stat"><p class="text-label text-overflow font-caption-header">${label}</p><p class="text-lead font-caption-body">${value}</p></li>`;
+const badge = (id, name) => `<li class="stack-row badge-row"><div class="badge-image"><a href="https://www.roblox.com/badges/${id}/x"></a></div><div class="badge-content"><div class="badge-data-container"><div class="badge-name">${name}</div><p>d</p></div><ul class="badge-stats-container"><li><div class="text-label">Rarity</div><div class="font-header-2 badge-stats-info">12.0% (Hard)</div></li></ul></div></li>`;
+const PAGE = (dark) => `<!doctype html><html><head><title>Mock game</title><style>
+body{margin:0;font:16px/1.3 Arial,sans-serif;background:${dark ? "#121215" : "#fff"};color:${dark ? "#d5d7dd" : "#393b3d"}}#content{width:970px;margin:0 auto;padding:12px}
+.game-main-content{display:flex;position:relative}#game-details-carousel-container{width:640px;height:360px;background:#888}
+.game-calls-to-action{width:330px;display:flex;flex-direction:column;justify-content:space-between;padding-left:18px}
+.game-title-container{width:300px}.game-title-row h1{margin:0;font-size:32px}
+#game-details-play-button-container{display:flex;width:300px;height:60px}#game-details-play-button-container>button{border:0;border-radius:8px;background:#335fff;color:#fff;font-size:20px}
+#horizontal-tabs{display:flex;list-style:none;padding:0;margin:12px 0 0}#horizontal-tabs>li{flex:1;text-align:center;padding:8px}
+.tab-pane{display:none}.tab-pane.active{display:block}
+.game-stat-container{display:flex;list-style:none;padding:12px 0;margin:0}.game-stat{width:20%;text-align:center}.text-label{margin:0;color:#777;font-size:14px}.text-lead{margin:4px 0 0}
+.game-badges-list{list-style:none;padding:0}
+</style></head><body class="${dark ? "dark-theme" : "light-theme"} rbx-body"><div id="content">
+<meta name="user-data" data-userid="77" data-name="mockuser">
+<div id="game-detail-meta-data" data-universe-id="4242" data-root-place-id="1818" data-place-name="Mock Game"></div>
+<div class="col-xs-12 section-content game-main-content"><div id="game-details-carousel-container"></div>
+<div class="game-calls-to-action"><div class="game-title-container"><div class="game-title-row"><h1>Mock Game</h1></div><div class="game-creator">By Mock Studio</div><div>Maturity: Minimal</div></div>
+<div class="game-buttons-container"><div id="game-details-play-button-container" class="game-details-play-button-container"><button type="button" class="btn-common-play-game-lg game-play-button-lg" id="rbx-play">▶</button></div></div></div></div>
+<ul id="horizontal-tabs" class="nav nav-tabs"><li id="tab-about" class="rbx-tab tab-about active"><a href="#about">About</a></li><li id="tab-store" class="rbx-tab tab-store"><a href="#store">Store</a></li><li id="tab-game-instances" class="rbx-tab"><a href="#game-instances">Servers</a></li></ul>
+<div class="tab-content rbx-tab-content"><div id="about" class="tab-pane active"><div id="game-details-about-tab-container" class="game-details-about-tab-container"><div class="game-about-tab-container">
+<p class="rx-desc">Description text</p>
+<ul class="border-top border-bottom game-stat-container">${stat("Active", "12,000")}${stat("Favorites", "5,678")}${stat("Visits", "9.1M+")}${stat("Updated", "12/18/2026")}${stat("Server Size", "12")}</ul>
+<div style="height:1200px"></div>
+<ul class="stack badge-container game-badges-list"><div class="container-header"><h2>Badges</h2></div>${badge(1, "First")}${badge(2, "Second")}</ul>
+</div></div></div><div id="store" class="tab-pane"></div><div id="game-instances" class="tab-pane game-instances"></div></div>
+</div></body></html>`;
+
+let gamesCalls = 0, dark = false;
+const leaks = [];
+async function setup(page) {
+  await page.route(/^https:\/\/(?!www\.)[a-z0-9-]+\.(roblox|rbxcdn)\.com\//, (r) => {
+    const u = r.request().url();
+    const json = (b) => r.fulfill({ status: 200, headers: cors, body: JSON.stringify(b) });
+    if (/games\.roblox\.com\/v1\/games\?universeIds=4242$/.test(u)) { gamesCalls++; return json({ data: [{ id: 4242, rootPlaceId: 1818, name: "Mock Game", playing: 12345 + gamesCalls, visits: 9_150_000, favoritedCount: 5678, maxPlayers: 12, genre_l1: "Obby & Platformer", created: "2020-06-15T12:00:00Z", updated: new Date(Date.now() - 600_000).toISOString(), creator: { id: 55, name: "Mock Studio", type: "Group" } }] }); }
+    if (/games\.roblox\.com\/v1\/games\/votes\?universeIds=4242/.test(u)) return json({ data: [{ id: 4242, upVotes: 920, downVotes: 80 }] });
+    if (/games\.roblox\.com\/v2\/groups\/55\/gamesV2/.test(u)) return json({ data: [{ id: 4242, name: "Mock Game", rootPlace: { id: 1818 }, placeVisits: 9 }, { id: 5001, name: "Sequel", rootPlace: { id: 6001 }, placeVisits: 500 }, { id: 5002, name: "Spin-off", rootPlace: { id: 6002 }, placeVisits: 50 }] });
+    if (/music-discovery\/v1\/experience-songs\?universeId=4242/.test(u)) return json({ songs: [{ assetId: 900, title: "Song A", artist: "Artist A", duration: 237, albumArtAssetId: 901 }, { assetId: 902, title: "Song B", artist: "Artist B", duration: 65 }] });
+    if (/thumbnails\.roblox\.com/.test(u)) return json({ data: [] });
+    if (/develop\.roblox\.com\/v1\/universes\/multiget\/permissions/.test(u)) return json({ data: [{ universeId: 4242, canManage: false }] });
+    leaks.push(u); r.fulfill({ status: 404, headers: cors, body: "{}" });
+  });
+  await page.route("https://www.roblox.com/**", (r) => r.request().url().startsWith(GAME) ? r.fulfill({ status: 200, contentType: "text/html", body: PAGE(dark) }) : r.fulfill({ status: 404, body: "" }));
+}
+
+try {
+  // ── off: nothing from the overview ──
+  await setSettings({ "games.overview": false, "games.liveStats": false, "games.topSongs": false, "games.updatedAgo": false, "games.statTips": false });
+  let page = await ctx.newPage(); await setup(page);
+  await page.goto(GAME, { waitUntil: "domcontentloaded" }); await page.waitForTimeout(3000);
+  check("off: no strip, no live stat, no games read", await page.evaluate(() => !document.getElementById("rx-ov") && !document.querySelector(".rx-live")) && gamesCalls === 0, String(gamesCalls));
+  await page.close();
+
+  // ── on ──
+  await setSettings({ "games.overview": true, "games.liveStats": true, "games.creatorMore": true, "games.topSongs": true, "games.badgeTab": true, "games.tabOrder": true, "servers.randomButton": true });
+  page = await ctx.newPage(); await setup(page);
+  await page.addInitScript(() => { try { if (!sessionStorage.getItem("rx.ov.sp.4242")) sessionStorage.setItem("rx.ov.sp.4242", JSON.stringify([[Date.now() - 120_000, 12000]])); localStorage.setItem("rx.gameTabOrder", JSON.stringify(["tab-game-instances", "tab-about"])); } catch {} });
+  gamesCalls = 0;
+  await page.goto(GAME, { waitUntil: "domcontentloaded" });
+  await page.waitForSelector("#rx-ov .rx-ov-like:not([hidden])", { timeout: 15000 });
+  const R = await page.evaluate(() => {
+    const t = (s) => document.querySelector(s)?.textContent?.trim() ?? "";
+    const vals = [...document.querySelectorAll("#rx-ov .rx-ov-c > b, #rx-ov .rx-ov-pl > b")].map((b) => b.textContent);
+    const box = (s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r && { t: r.top, b: r.bottom, l: r.left, r: r.right }; };
+    const live = [...document.querySelectorAll(".game-stat")].map((li) => [li.querySelector(".text-label").textContent, li.querySelector(".rx-live")?.textContent ?? null, getComputedStyle(li.querySelector(".text-lead:not(.rx-live)")).display]);
+    return { vals, like: t("#rx-ov .rx-ov-like span"), bar: document.querySelector("#rx-ov .rx-ov-bar > i").style.width, meta: t("#rx-ov .rx-ov-meta"),
+      btns: [...document.querySelectorAll("#rx-ov .rx-ov-btn")].map((b) => b.textContent), spark: document.querySelector("#rx-ov svg path")?.getAttribute("d") ?? "",
+      strip: box("#rx-ov"), play: box("#game-details-play-button-container"), cta: box(".game-calls-to-action"), live,
+      dice: !!document.querySelector("#game-details-play-button-container > #rx-quick-rand"), playBtn: box("#rbx-play"), diceBox: box("#rx-quick-rand"), chev: box("#rx-quick-chev"),
+      order: [...document.querySelectorAll("#horizontal-tabs > li")].map((li) => li.id + ":" + li.style.order) };
+  });
+  check("strip: playing / visits / favorites", R.vals[0] === "12.3K" && R.vals[1] === "9.1M" && R.vals[2] === "5.6K", JSON.stringify(R.vals));
+  check("strip: like ratio 92.0% with a 92% bar", R.like === "92.0% liked" && R.bar === "92%", R.like + " " + R.bar);
+  check("strip: server size, genre, created, updated", /12 per server · Obby & Platformer · Created .*2020 · Updated 10 minutes ago/.test(R.meta), R.meta);
+  check("strip: copy place / universe ID buttons", R.btns.includes("Place ID") && R.btns.includes("Universe ID"), JSON.stringify(R.btns));
+  check("sparkline: drawn from the session's samples", /^M2\.0 \d.*L38\.0/.test(R.spark), R.spark);
+  check("layout: strip inside the details column, above Play, no overlap", R.strip.l >= R.cta.l - 1 && R.strip.r <= R.cta.r + 1 && R.strip.b <= R.play.t, JSON.stringify(R));
+  const act = R.live.find((x) => x[0] === "Active"), vis = R.live.find((x) => x[0] === "Visits");
+  check("live stats: Active and Visits follow the games read (Roblox's value hidden)", act[1] === "12,346" && act[2] === "none" && vis[1] === "9.1M+", JSON.stringify(R.live));
+  check("random server button between Play and the arrow, no overlap", R.dice && R.diceBox.l >= R.playBtn.r - 1 && R.diceBox.r <= R.chev.l + 1, JSON.stringify([R.playBtn, R.diceBox, R.chev]));
+  check("tab order: saved order applied with CSS order", R.order.join(",").startsWith("tab-about:1,tab-store:2,tab-game-instances:0"), R.order.join(","));
+  check("one games read at load (shared)", gamesCalls === 1, String(gamesCalls));
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: path.join(OUT, "gameoverview-light.png"), clip: { x: 140, y: 0, width: 1000, height: 480 } });
+
+  // creator row + songs: only once scrolled to
+  const before = await page.evaluate(() => [document.querySelectorAll("#rx-ovm a").length, document.querySelectorAll("#rx-songs a").length]);
+  await page.evaluate(() => document.getElementById("rx-ovm")?.scrollIntoView());
+  await page.waitForSelector("#rx-ovm a", { timeout: 10000 }).catch(() => {});
+  await page.waitForSelector("#rx-songs a", { timeout: 10000 }).catch(() => {});
+  const C = await page.evaluate(() => ({ games: [...document.querySelectorAll("#rx-ovm .rx-ovm-nm")].map((x) => x.textContent), h: document.querySelector("#rx-ovm h2")?.textContent,
+    songs: [...document.querySelectorAll("#rx-songs a")].map((a) => a.querySelector("b").textContent + "|" + (a.querySelector(".rx-dur")?.textContent ?? "") + "|" + a.getAttribute("href")) }));
+  check("creator row: lazy, other games by visits", before[0] === 0 && C.h === "More from Mock Studio" && C.games.join() === "Sequel,Spin-off", JSON.stringify({ before, C }));
+  check("top songs: lazy, title, length, link", before[1] === 0 && C.songs[0] === "Song A|3:57|https://www.roblox.com/music/900" && C.songs.length === 2, JSON.stringify(C.songs));
+
+  // badges tab: the About pane shows only the badge list
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.click("#tab-rx-badges");
+  await page.waitForTimeout(300);
+  const B = await page.evaluate(() => ({ list: getComputedStyle(document.querySelector(".game-badges-list")).display, desc: getComputedStyle(document.querySelector(".rx-desc")).display }));
+  check("badges tab: only the badge list shows", B.list === "block" && B.desc === "none", JSON.stringify(B));
+  await page.click("#tab-about a");
+  await page.waitForTimeout(300);
+  const B2 = await page.evaluate(() => ({ list: getComputedStyle(document.querySelector(".game-badges-list")).display, desc: getComputedStyle(document.querySelector(".rx-desc")).display, cls: document.querySelector(".tab-content").className }));
+  check("about tab: badges hidden there, the rest back", B2.list === "none" && B2.desc !== "none" && !/rx-btab\b/.test(B2.cls), JSON.stringify(B2));
+
+  // the minute timer: exactly one more games read after ~60 s, the sparkline grows
+  const n0 = gamesCalls;
+  await page.waitForTimeout(63_000);
+  const sp = await page.evaluate(() => JSON.parse(sessionStorage.getItem("rx.ov.sp.4242") ?? "[]").length);
+  check("one games read per minute while visible", gamesCalls === n0 + 1 && sp === 3, JSON.stringify({ n0, gamesCalls, sp }));
+  await page.close();
+
+  // dark theme screenshot + layout
+  dark = true;
+  page = await ctx.newPage(); await setup(page);
+  await page.goto(GAME, { waitUntil: "domcontentloaded" });
+  await page.waitForSelector("#rx-ov .rx-ov-like:not([hidden])", { timeout: 15000 });
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: path.join(OUT, "gameoverview-dark.png"), clip: { x: 140, y: 0, width: 1000, height: 480 } });
+  await page.close();
+  dark = false;
+
+  // ── private server link: held back, asked, then Roblox's own link ──
+  await setSettings({ "games.psConfirm": true });
+  page = await ctx.newPage(); await setup(page);
+  await page.goto(GAME + "?privateServerLinkCode=abc123", { waitUntil: "domcontentloaded" });
+  await page.waitForSelector("#rx-psc", { timeout: 10000 }).catch(() => {});
+  let P = await page.evaluate(() => ({ modal: !!document.getElementById("rx-psc"), url: location.href }));
+  check("invite link: code taken out of the address, confirm shown", P.modal && !P.url.includes("privateServerLinkCode"), JSON.stringify(P));
+  await page.click("#rx-psc .rx-psc-no");
+  await page.waitForTimeout(500);
+  P = await page.evaluate(() => ({ modal: !!document.getElementById("rx-psc-bg"), url: location.href }));
+  check("Cancel: stays on the game page without the code", !P.modal && !P.url.includes("privateServerLinkCode"), JSON.stringify(P));
+  await page.goto(GAME + "?privateServerLinkCode=abc123", { waitUntil: "domcontentloaded" });
+  await page.waitForSelector("#rx-psc", { timeout: 10000 });
+  await Promise.all([page.waitForNavigation({ timeout: 10000 }), page.click("#rx-psc .rx-psc-go")]);
+  await page.waitForTimeout(1500);
+  P = await page.evaluate(() => ({ modal: !!document.getElementById("rx-psc"), url: location.href }));
+  check("Join: reopens the link with the code kept for Roblox, no second confirm", !P.modal && P.url.endsWith("privateServerLinkCode=abc123"), JSON.stringify(P));
+  await page.close();
+
+  await setSettings({ "games.psConfirm": false });
+  page = await ctx.newPage(); await setup(page);
+  await page.goto(GAME + "?privateServerLinkCode=zz9", { waitUntil: "domcontentloaded" });
+  await page.waitForTimeout(2500);
+  P = await page.evaluate(() => ({ modal: !!document.getElementById("rx-psc"), url: location.href }));
+  check("setting off: address restored, no confirm", !P.modal && P.url.endsWith("privateServerLinkCode=zz9"), JSON.stringify(P));
+  await page.close();
+  check("no public server list request on load (3 per minute limit)", !leaks.some((u) => /servers\/(Public|0)/.test(u)), JSON.stringify([...new Set(leaks)].slice(0, 8)));
+} catch (e) { console.error(e); results.push(false); }
+await ctx.close();
+const failed = results.filter((x) => !x).length;
+console.log(`\n${results.length - failed}/${results.length} passed`);
+process.exit(failed ? 1 : 0);

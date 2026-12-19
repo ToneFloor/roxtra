@@ -48,7 +48,7 @@ const manifest = (target) => ({
   declarative_net_request: { rule_resources: [REGION_RULESET] },
   action: { default_title: "Roxtra", default_popup: "options/popup.html", default_icon: { 16: "icons/16.png", 32: "icons/32.png" } },
   options_ui: { page: "options/options.html", open_in_tab: true },
-  web_accessible_resources: [{ resources: Object.keys(lazy).map(name => name + ".js"), matches: [SITE] },
+  web_accessible_resources: [{ resources: [...Object.keys(lazy).map(name => name + ".js"), ...Object.keys(lazyCss).map(name => name + ".css")], matches: [SITE] },
     { resources: ["options/switcher.html"], matches: ["https://www.roblox.com/*"] }], // the Switch Accounts window, framed on roblox.com only; accounts.html is never web-accessible
   content_scripts: [
     // always-on: core = global + streamer + layout (start), coreidle = peek gate + Power Search hook + lazy gate for robuxconv / outfit rotator (idle); see src/content/core*.ts
@@ -65,6 +65,7 @@ const manifest = (target) => ({
     { matches: ["https://www.roblox.com/my/avatar*"], js: ["content/page-avatar.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/my/account*"], js: ["content/page-account.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/charts*", "https://www.roblox.com/discover*"], js: ["content/page-discover.js"], run_at: "document_idle" },
+    { matches: ["https://www.roblox.com/my/messages*", "https://www.roblox.com/private-server/*"], js: ["content/page-misc.js"], run_at: "document_idle" }, // messages view + private server overview, both lazy (pages/misc.ts)
     // pages with one feature keep their own script
     { matches: ["https://www.roblox.com/game-pass/*", "https://www.roblox.com/library/*"], js: ["content/buyhelpers.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/trades*"], js: ["content/trades.js"], run_at: "document_idle" },
@@ -91,6 +92,7 @@ const idle = {
   "content/page-avatar": "src/content/pages/avatar.ts",
   "content/page-account": "src/content/pages/account.ts",
   "content/page-discover": "src/content/pages/discover.ts",
+  "content/page-misc": "src/content/pages/misc.ts",
   "content/buyhelpers": "src/content/buyhelpers.ts",
   "content/trades": "src/content/trades.ts",
   "content/banned": "src/content/banned.ts",
@@ -107,6 +109,7 @@ const standalone = {
   "options/activity": "src/options/activity.ts",
   "options/accounts": "src/options/accounts.ts",
   "options/switcher": "src/options/switcher.ts",
+  "options/mcpApprove": "src/options/mcpApprove.ts", // MCP per-action approval window
   background: "src/background/background.ts",
 };
 
@@ -114,6 +117,9 @@ const lazy = {
   "content/card-preview": "src/content/cardPreview.ts",
   "content/emote-preview": "src/content/emotePreview.ts",
   "content/view3d": "src/content/view3d.ts",
+  "content/itemvalue-ui": "src/content/itemValue.ts", // Limited value card + chart (Rolimons strip, resellers, RAP/value lines), imported by content/item.ts once the Market insights panel is near the screen
+  "content/ugctester-ui": "src/content/ugcTester.ts", // UGC Tester (try asset ids / item links on your avatar in 3D, read only), imported by item3dUi.ts / itemextras.ts / the Avatar Studio on click
+  "content/item3d-ui": "src/content/item3dUi.ts", // item/bundle page 3D view + try-on, imported by content/item3d.ts once the item picture is on screen
   "content/avatar-studio": "src/content/avatareditor.ts", // the Avatar Studio, imported by pages/avatar.ts when its ROXTRA tab is hovered or clicked
   "content/plus-ui": "src/content/plus.ts", // Plus prices on /my/avatar, imported by pages/avatar.ts once a priced card exists (item/catalog pages bundle plus.ts directly)
   "content/avatar-outfits": "src/content/avatarOutfits.ts", // outfits with deleted items on /my/avatar, imported by pages/avatar.ts once an outfit card exists
@@ -121,8 +127,12 @@ const lazy = {
   "content/navsuggest-ui": "src/content/navSuggest.ts", // top-bar search suggestions, imported by powersearch.ts on the first focus of Roblox's search box
   "content/searchbanned-ui": "src/content/searchBanned.ts", // banned users in People search, imported by powersearch.ts on /search/users only
   "content/viewoutfits-ui": "src/content/viewOutfits.ts", // the View outfits dialog on profiles, imported by profileOutfits.ts on the first click
+  "content/copyoutfit-ui": "src/content/copyOutfit.ts", // the Copy outfit panel, imported by profileOutfits.ts / viewOutfits.ts on its click
   "content/tradesnative-ui": "src/content/tradesNative.ts", // values on Roblox's own trade page, imported by trades.ts when trades.native is on
+  "content/inventory-ui": "src/content/inventoryPanel.ts", // the inventory / favorites panel, imported by inventory.ts on the first click (or on load in page mode)
+  "content/limiteds-ui": "src/content/limitedsUi.ts", // Limiteds value card on profiles (pages/profile.ts, profile.limiteds; reads only once on screen)
   "content/settings-ui": "src/content/settingsPanel.ts",
+  "content/themecreator-ui": "src/shared/themeCreatorUi.ts", // Theme creator, imported by shared/themePackUi.ts on "Create a theme" / "Edit in creator" (options page and settings tab)
   "content/robuxconv-ui": "src/content/robuxconv.ts",
   "content/navbal-ui": "src/content/navbal.ts",
   "content/bundleids-ui": "src/shared/bundleids.ts", // "Items in this bundle", imported by itemextras.ts on bundle pages only
@@ -135,6 +145,7 @@ const lazy = {
   "content/layout-ui": "src/content/layoutEditor.ts",
   "content/accounts-ui": "src/content/accountsWindow.ts",
   "content/peek-ui": "src/content/peek.ts",
+  "content/friendextras-ui": "src/content/friendExtras.ts", // Cancel request + Trusted friend on profiles (both default OFF), imported by friendactions.ts only while one is on
   "content/outfitpergame-ui": "src/content/outfitpergame.ts",
   "content/watch-ui": "src/content/watch.ts",
   "content/queuejoin-ui": "src/content/queuejoin.ts",
@@ -146,9 +157,26 @@ const lazy = {
   "content/tile-ui": "src/content/tileButtons.ts", // game tile hover buttons, imported by tileHover.ts on the first tile hover
   "content/motd-ui": "src/content/homeGreeting.ts",
   "content/homelayout": "src/content/homeSections.ts", // Home section order/hiding + the "Customize Home" button, loaded on every /home visit by pages/home.ts
+  "content/homeplus": "src/content/homePlus.ts", // Games you develop + Edit in Studio, friends order/pinned row/wheel, Home title + width; imported by pages/home.ts while one is on
+  "content/bars": "src/content/bars.ts", // sidebar modes, top-bar age group + voice ban, game card size / lock scroll; imported by global.ts while a bar.*/list.* setting is on
   "content/motd-data": "src/content/motdData.ts", // built from messages/motd.txt (scripts/motd.mjs)
   "content/quickbuy-ui": "src/content/quickBuy.ts", // Marketplace card Buy button + confirm, imported by quickBuyGate.ts on the first card hover
   "content/chat-ui": "src/content/chatRead.ts", // chat "Mark all as read" + hide unread badges, imported by coreidle.ts while a chat setting is on
+  "content/roulette-ui": "src/content/roulette.ts", // Discovery Roulette banner + Simple Charts, imported by pages/discover.ts while discover.roulette / discover.simple is on
+  "content/updated-ui": "src/content/gameUpdated.ts", // live "Updated 12 minutes ago" on game pages, imported by pages/game.ts while games.updatedAgo is on
+  "content/overview-ui": "src/content/gameOverview.ts", // game overview strip + live stats + creator row, imported by pages/game.ts while games.overview / games.liveStats is on
+  "content/gamemore-ui": "src/content/gameMore.ts", // small thumbnail, tab order, badges tab, hidden badges, top songs, all-ages notice (pages/game.ts)
+  "content/psconfirm-ui": "src/content/psConfirm.ts", // confirm before a private server link launches (pages/game.ts, only when core.ts held one back)
+  "content/messages-ui": "src/content/messages.ts", // clean messages view on /my/messages, imported by pages/misc.ts while messages.view is on
+  "content/privateserver-ui": "src/content/privateServer.ts", // private server overview on /private-server/configure, imported by pages/misc.ts while servers.privatePage is on
+};
+// Stylesheets pulled in with @import only while their setting is on (web_accessible, never in a manifest injection):
+const lazyCss = {
+  "content/motion": "src/content/css/motion.css", // "Smoother animations" (ui.smoothMotion), @import-ed by global.ts
+  "content/avtabs": "src/content/css/avtabs.css", // "Show all avatar editor tabs" (avatar.wrap), @import-ed by pages/avatar.ts
+  "content/classicicons": "src/content/css/classicicons.css", // "Classic default place icons" (ui.classicPlaceIcons), @import-ed by global.ts
+  "content/lighter": "src/content/css/lighter.css", // "Lighter visuals" (perf.lighter), @import-ed by global.ts
+  "content/robuxbonus": "src/content/css/robuxbonus.css", // "Hide the Buy Robux bonus banner" (ui.hideRobuxBonus), @import-ed by global.ts
 };
 
 // Only manifest idle scripts share core's isolated world. Keep the worker, extension
@@ -173,11 +201,12 @@ for (const target of targets) {
   fs.mkdirSync(path.join(out, "rules"), { recursive: true });
   fs.writeFileSync(path.join(out, REGION_RULESET.path), JSON.stringify([REGION_RULE], null, 2));
   for (const s of [16, 32, 48, 128]) fs.writeFileSync(path.join(out, "icons", `${s}.png`), makeIcon(s));
-  for (const file of ["options.html", "popup.html", "options.css", "playtime.html", "activity.html", "accounts.html", "switcher.html"]) {
+  for (const file of ["options.html", "popup.html", "options.css", "playtime.html", "activity.html", "accounts.html", "switcher.html", "mcpApprove.html"]) {
     fs.copyFileSync(path.join("src/options", file), path.join(out, "options", file));
   }
   fs.mkdirSync(path.join(out, "content"), { recursive: true });
   fs.writeFileSync(path.join(out, "content/theme.css"), theme.code);
+  for (const [name, src] of Object.entries(lazyCss)) fs.writeFileSync(path.join(out, name + ".css"), (await esbuild.transform(fs.readFileSync(src, "utf8"), { loader: "css", minify: !watch })).code);
 
   for (const group of [
     { entryPoints: standalone, format: "iife" },

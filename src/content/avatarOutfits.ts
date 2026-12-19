@@ -11,7 +11,7 @@ import { confirmDialog } from "../shared/confirm";
 import { describeDiff } from "../shared/avatareditor";
 import { errMsg, planOutfit, wearPlanned } from "../shared/avatarwear";
 import { badgeText, isBrokenState, itemLine } from "../shared/brokenOutfit";
-import { inspectOutfit, repairPicture, states, type Inspection } from "../shared/brokenOutfitApi";
+import { inspectOutfit, repairPicture, repairWhy, states, type Inspection } from "../shared/brokenOutfitApi";
 import { isPlaceholderSrc } from "../shared/reveal";
 
 const THUMB = ".item-card-thumb[data-thumbnail-target-id][data-thumbnail-type*=outfit i]";
@@ -55,7 +55,7 @@ async function check(card: HTMLElement) {
   const id = idOf(card), thumb = card.querySelector<HTMLElement>(THUMB);
   if (!id || !thumb) return;
   const done = info.get(id);
-  if (done) { io.unobserve(card); decorate(card, done, await repairPicture(id, done.look, done.bad)); return; }
+  if (done) { io.unobserve(card); settle(card, done, await repairPicture(id, done.look, done.bad)); return; }
   if (card.dataset.rxOb === String(id)) return; // in progress or found healthy
   if (looksFine(thumb)) { io.unobserve(card); return; }
   const st = (await states("users/outfits", [id])).get(id);
@@ -67,9 +67,16 @@ async function check(card: HTMLElement) {
   if (!ins.bad.length) return; // blocked for another reason: Roblox's own click is left alone
   info.set(id, ins);
   decorate(card, ins);
-  const pic = await repairPicture(id, ins.look, ins.bad);
-  if (pic && card.isConnected && idOf(card) === id) decorate(card, ins, pic);
+  settle(card, ins, await repairPicture(id, ins.look, ins.bad));
 }
+/** Apply the repaired picture; when it failed, record why on the card and look again when it is next on screen (after the 90 s retry gap). */
+function settle(card: HTMLElement, ins: Inspection, pic: string | null) {
+  if (!card.isConnected || idOf(card) !== ins.id) return;
+  if (pic) { delete card.dataset.rxObErr; decorate(card, ins, pic); return; }
+  card.dataset.rxObErr = repairWhy.get(ins.id) ?? "failed";
+  clearTimeout(retryT.get(card)); retryT.set(card, window.setTimeout(() => { if (card.isConnected) io.observe(card); }, 95_000));
+}
+const retryT = new WeakMap<HTMLElement, number>();
 const io = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) void check(e.target as HTMLElement); }, { rootMargin: "150px 0px" });
 
 let scanT = 0;

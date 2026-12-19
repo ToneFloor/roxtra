@@ -1,6 +1,7 @@
 // Run against built scripts. The caller supplies an offline page, without extension workers.
 import assert from "node:assert/strict";
 import path from "node:path";
+import { chromium } from "playwright";
 
 export async function testItemTiming(page, capture = async () => {}, only) {
   const content = path.resolve(process.env.RX_OUT ?? "dist", "chrome/content");
@@ -22,6 +23,7 @@ export async function testItemTiming(page, capture = async () => {}, only) {
       document.body.innerHTML = html;
       const listeners = [];
       window.db = { "roxtra.settings": {} };
+      window.chrome = window.chrome || {}; // a plain page in Playwright's headless Chromium has no `chrome` object (same guard as e2e-item-layout)
       chrome.storage = { onChanged: { addListener: f => listeners.push(f), removeListener() {} }, local: {
         get: async k => Object.fromEntries([k].flat().filter(x => x in db).map(x => [x, structuredClone(db[x])])),
         set: async patch => {
@@ -220,9 +222,11 @@ export async function testItemTiming(page, capture = async () => {}, only) {
   }
   if (!only || only === "pending") {
     await open("page-item", "catalog/5/Test", '<div class="item-details-thumbnail-container" style="position:relative;height:320px"></div><div id="asset-resale-data-container" data-is-bundle="false" data-asset-type="8"></div>', () => {
-      db["roxtra.settings"] = { "items.extras": false, "item.insights": false };
-      chrome.runtime = { getURL: () => "data:text/javascript," + encodeURIComponent(
-        "export function mountViewer(){ window.pending=true; return {ready:gate, destroy(){window.pending=false}} }") };
+      db["roxtra.settings"] = { "items.extras": false, "item.insights": false, "item3d.on": "click" };
+      window.reply = p => p.includes("/v2/avatar/users/") ? { playerAvatarType: "R15", assets: [] } : { data: [] };
+      // the 3D UI module comes from the build (/ext/), the viewer is a stand-in that never finishes
+      chrome.runtime = { getURL: p => p.includes("view3d") ? "data:text/javascript," + encodeURIComponent(
+        "export function mountViewer(){ window.pending=true; return {ready:gate, destroy(){window.pending=false}} }") : "https://fixture.invalid/ext/" + p };
     });
     await page.click(".rx-i3d-pill");
     await page.waitForFunction(() => window.pending);
@@ -235,6 +239,7 @@ export async function testItemTiming(page, capture = async () => {}, only) {
     await open("page-item", "catalog/5/Demo", '<div id="item-details-container"><h1>Studio headphones</h1><div class="item-details-thumbnail-container" style="position:relative;height:300px;background:#303238"></div></div>', () => {
       db["roxtra.settings"] = { "item.insights": false, "items.extras": false, "item.updatedSales": false, "item.assetTools": false, "item3d.enabled": true };
       window.reply = () => ({ data: [] });
+      chrome.runtime = { ...chrome.runtime, getURL: p => "https://fixture.invalid/ext/" + p };
     });
     const pill = page.locator(".rx-i3d-pill");
     await pill.click();
@@ -351,4 +356,14 @@ export async function testItemTiming(page, capture = async () => {}, only) {
     check(await page.evaluate(() => db["rx.nt.items@42"][0].target === null), "unwatch and watch use the scoped bundle");
   }
   assert.deepEqual(errors, []);
+}
+
+// Standalone run (added 2026-12-19: the suite had no entry point, so a sweep running it printed nothing). ONLY=<section> runs one part.
+if (import.meta.main) {
+  const browser = await chromium.launch({ headless: true });
+  let ok = false;
+  try { await testItemTiming(await browser.newPage({ locale: "en-US" }), undefined, process.env.ONLY); ok = true; }
+  catch (e) { console.log("FAIL exception:", e.message); }
+  finally { await browser.close(); }
+  console.log(ok ? "\nALL PASS" : "\nSOME FAILED"); process.exit(ok ? 0 : 1);
 }

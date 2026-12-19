@@ -5,6 +5,8 @@
 // public badges.roblox.com universe lists; nothing is sent anywhere but Roblox. Loaded by pages/profile.ts (lazy) when
 // completion.enabled is on.
 import { loadSettings, watchSettings } from "../shared/settingsCore";
+import { formatDate } from "../shared/dateFormat";
+let dateFmt: unknown; // "Date format" (ui.dateFormat) for badge award dates
 import { h, injectStyle, waitFor } from "../shared/dom";
 import { rbx, thumb } from "../shared/api";
 import { profileUserId } from "../shared/banned";
@@ -196,7 +198,9 @@ async function save(c: Cached): Promise<void> {
 async function main(): Promise<void> {
   const uid = profileUserId(location.pathname);
   if (!uid) return;
-  if (!(await loadSettings())["completion.enabled"]) return;
+  const st = await loadSettings();
+  if (!st["completion.enabled"]) return;
+  dateFmt = st["ui.dateFormat"];
   const host = await waitFor<HTMLElement>(".profile-content", 20_000);
   if (!host || profileUserId(location.pathname) !== uid || document.getElementById(ID)) return;
   injectStyle("rx-gc-css", CSS);
@@ -271,7 +275,7 @@ async function main(): Promise<void> {
           const img = h("img", { alt: "", loading: "lazy", width: "44", height: "44" });
           void thumb("badges/icons", b.id, "150x150").then((u) => { if (u) img.src = u; });
           const counted = mode === "all" || isObtainable(b);
-          const when = b.awardedAt ? new Date(b.awardedAt).toLocaleDateString() : "";
+          const when = formatDate(b.awardedAt, dateFmt);
           grid.append(h("div", { class: `rx-gc-b${b.owned ? "" : " rx-gc-no"}`, title: b.desc || b.name },
             img, h("div", null, h("b", null, b.name),
               h("small", null, `${(b.rate * 100).toFixed(b.rate * 100 < 1 ? 2 : 1)}% · ${rarity(b.rate)}`),
@@ -346,7 +350,7 @@ async function main(): Promise<void> {
   }
 
   if (data) render(); else idle();
-  watchSettings((s) => { if (!s["completion.enabled"]) { if (run) run.stop = true; section.remove(); } });
+  watchSettings((s) => { dateFmt = s["ui.dateFormat"]; if (!s["completion.enabled"]) { if (run) run.stop = true; section.remove(); } });
   addEventListener("pagehide", () => { if (run) run.stop = true; });
 }
 

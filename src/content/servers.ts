@@ -4,12 +4,12 @@
 // Adapted from RoValra (GPL-3.0) content/features/games/serverlist/recentservers.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Adapted from RoValra (GPL-3.0) content/features/games/pinPrivateServers.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Adapted from RoValra (GPL-3.0) content/features/games/hidePrivateServers.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
-// Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-deferred/chunk-210.js (region cell + queue position ~9819-9860, probe ~8190)
+// Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-deferred/chunk-210.js (region cell + queue position ~9819-9860, probe ~8190; Random Server ~12470, 26458; private server quick options 29440-29860, friends preview 31705-31785); src/main-1.js:112756-112800 + 145127 (Random Server Button, Default Server Join Mode); chunk-215.js:406-470 (vip-servers PATCH bodies)
 import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
 import { icon } from "../shared/icons";
 import { sectionHead } from "../shared/sectionHead";
-import { ApiError, rbx, getServers, getJoinableServers, getFriendServers, getGamePrivateServers } from "../shared/api";
+import { ApiError, rbx, getServers, getJoinableServers, getFriendServers, getGamePrivateServers, getFriends } from "../shared/api";
 import * as S from "../shared/servers";
 import { readMine, writeMine } from "../shared/userData";
 import { freshViewerId, viewerId } from "../shared/session";
@@ -55,7 +55,12 @@ const CSS = `
 #rx-servers input.rx-link-nm{flex:1;min-width:110px}
 #rx-servers .rx-sls .rx-msg{margin:4px 0 0}
 #game-details-play-button-container:has(#rx-quick-chev){flex-direction:row}
-#game-details-play-button-container:has(#rx-quick-chev)>button:not(#rx-quick-chev){flex:1;min-width:0;border-top-right-radius:0;border-bottom-right-radius:0}
+#game-details-play-button-container:has(#rx-quick-chev)>button:not(.rx-qb){flex:1;min-width:0;border-top-right-radius:0;border-bottom-right-radius:0}
+#rx-quick-rand{order:8;flex:none;align-self:stretch;width:44px;display:flex;align-items:center;justify-content:center;border:0;border-left:1px solid rgb(0 0 0/.22);border-radius:0;cursor:pointer;padding:0}#rx-quick-rand:hover{box-shadow:inset 0 0 0 99px rgb(255 255 255/.1)}#rx-quick-rand:disabled{opacity:.6;cursor:default}
+#rx-qstat{flex-basis:100%;order:10;margin:4px 0 0;font-size:12px;color:var(--rx-text-muted);text-align:center}#rx-qstat:empty{display:none}#game-details-play-button-container:has(#rx-qstat:not(:empty)){flex-wrap:wrap}
+#rx-servers .server-id-text.rx-sid{all:unset;cursor:pointer;font-size:12px;color:var(--rx-text-muted)}#rx-servers .rx-sid:hover{text-decoration:underline}
+#rx-servers .rx-psq{display:flex;flex-wrap:wrap;gap:2px 10px;margin:4px 0;font-size:12px}#rx-servers .rx-psq label{display:flex;gap:4px;align-items:center;cursor:pointer}
+#rx-servers .rx-psf{display:flex;align-items:center;margin:2px 0 4px}#rx-servers .rx-psf img,#rx-servers .rx-psf span{width:22px;height:22px;border-radius:50%;margin-right:-5px;border:2px solid var(--rx-surface-1);background:var(--rx-surface-3);font:700 9px/18px var(--rx-font);text-align:center}
 #rx-quick-chev{order:9;flex:none;align-self:stretch;width:40px;display:flex;align-items:center;justify-content:center;border:0;border-left:1px solid rgb(0 0 0/.22);border-radius:0 8px 8px 0;cursor:pointer;padding:0}
 #rx-quick-chev:hover,#rx-quick-chev[aria-expanded=true]{box-shadow:inset 0 0 0 99px rgb(255 255 255/.1)}
 #rx-quick-chev:focus-visible{outline:2px solid var(--rx-emph);outline-offset:2px}
@@ -87,7 +92,7 @@ function blank(): List { return { servers: [], cursor: null, loaded: false, at: 
 let friendServers: S.FriendServer[] = [];
 let blockedUntil = 0;
 let busy = false;
-let opts = { recent: true, health: true, friends: true, privates: true, region: true, psRegen: false, regionAuto: true };
+let opts = { recent: true, health: true, friends: true, privates: true, region: true, psRegen: false, regionAuto: true, random: true, joinMode: "roblox", psQuick: false, psFriends: true };
 const listeners = new Set<() => void>(); // full re-render (data or busy state changed)
 const ticks = new Set<() => void>(); // cheap once-a-second update while Roblox's cooldown runs
 const notify = () => listeners.forEach((f) => f());
@@ -271,15 +276,15 @@ function joinLink(s: { id: string }, cls = "rx-join", label = "Join"): HTMLAncho
 }
 
 // ── quick actions ────────────────────────────────────────────────────────────────────────────────────
-type Quick = "random" | "smallest" | "emptiest" | "fullest";
+type Quick = "random" | "smallest" | "emptiest" | "fullest" | "closest";
 const fresh = (k: Kind) => lists[k].loaded && Date.now() - lists[k].at < STALE_MS;
 const hasRoom = (xs: S.Srv[]) => xs.some((s) => s.max - s.playing >= 1);
 
 /** Which single list (if any) must be fetched before this action can answer, and what it can answer with from what is loaded. */
 function plan(kind: Quick, n: number): { need: { kind: Kind; fresh: boolean } | null; pick: S.Srv | null } {
   switch (kind) {
-    case "random": {
-      const pick = S.pickRandom(poolAll());
+    case "random": case "closest": {
+      const pick = (kind === "random" ? S.pickRandom : S.pickClosest)(poolAll());
       return { pick, need: pick ? null : { kind: "Open", fresh: true } };
     }
     case "smallest": case "emptiest": {
@@ -305,7 +310,7 @@ async function quickJoin(kind: Quick, n: number, say: (m: string) => void) {
     // stale data is refreshed (still one request); when Roblox says wait, stale data is better than nothing
     if (!p.need && p.pick && cooldownLeft() === 0) {
       const src: Kind = kind === "smallest" || kind === "emptiest" ? "Asc" : kind === "fullest" ? (lists.Open.loaded ? "Open" : "Desc") : "Open";
-      const stale = kind === "random" ? !(["Asc", "Desc", "Open"] as Kind[]).some(fresh) : !fresh(src);
+      const stale = kind === "random" || kind === "closest" ? !(["Asc", "Desc", "Open"] as Kind[]).some(fresh) : !fresh(src);
       if (stale) p = { pick: null, need: { kind: src, fresh: true } };
     }
     if (p.need) {
@@ -318,7 +323,7 @@ async function quickJoin(kind: Quick, n: number, say: (m: string) => void) {
     }
     if (!p.pick) {
       say(kind === "emptiest" ? `No loaded server has ${n}+ players with room. Press again to look further.`
-        : kind === "random" || kind === "fullest" ? "Roblox lists no server with room right now." : "No server with room found.");
+        : kind === "closest" ? "No server with a ping yet. Try again." : kind === "random" || kind === "fullest" ? "Roblox lists no server with room right now." : "No server with room found.");
       return;
     }
     say(`Joining a ${p.pick.playing} / ${p.pick.max} server…`);
@@ -334,7 +339,7 @@ function mountQuick(play: HTMLElement) {
   let n = 3;
   try { n = Math.min(99, Math.max(1, Number(localStorage.getItem(nKey)) || 3)); } catch { /* ignore */ }
   ensureStyle();
-  const chev = h("button", { id: "rx-quick-chev", type: "button", class: "bg-action-emphasis content-action-emphasis", "aria-haspopup": "true", "aria-expanded": "false", "aria-label": "More ways to join", title: "More ways to join" }, icon("chevron-down", 20));
+  const chev = h("button", { id: "rx-quick-chev", type: "button", class: "rx-qb bg-action-emphasis content-action-emphasis", "aria-haspopup": "true", "aria-expanded": "false", "aria-label": "More ways to join", title: "More ways to join" }, icon("chevron-down", 20));
   let close: (() => void) | null = null;
   chev.addEventListener("click", () => {
     if (close) { close(); return; }
@@ -366,6 +371,25 @@ function mountQuick(play: HTMLElement) {
     btns[0].focus();
   });
   play.append(chev);
+  // RoGold "Random Server Button" / "Default Server Join Mode": a dice beside Play; Play itself can join by a rule. Both only on a click.
+  const stat = h("div", { id: "rx-qstat", "aria-live": "polite" });
+  let clear = 0;
+  const say = (m: string) => { stat.textContent = m; clearTimeout(clear); clear = window.setTimeout(() => { stat.textContent = ""; }, 6000); };
+  if (opts.random) {
+    const dice = h("button", { id: "rx-quick-rand", type: "button", class: "rx-qb bg-action-emphasis content-action-emphasis", title: "Join a random server", "aria-label": "Join a random server",
+      onclick: () => void quickJoin("random", n, say) }, icon("dice", 20));
+    const sync = () => { dice.disabled = busy || cooldownLeft() > 0; };
+    listeners.add(sync); ticks.add(sync);
+    play.insertBefore(dice, chev);
+  }
+  play.append(stat);
+  const mode = opts.joinMode as Quick | "roblox";
+  if (mode !== "roblox" && loggedIn()) play.addEventListener("click", (e) => {
+    const b = (e.target as Element).closest("button");
+    if (!b || b.classList.contains("rx-qb") || b.parentElement !== play || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    void quickJoin(mode, n, say);
+  }, true);
 }
 
 // ── server cards: Roblox's own card markup and classes (ServerList.js / ServerList.css), so they look like its list ──
@@ -519,7 +543,11 @@ function mount(host: HTMLElement) {
         regionCell(s),
         // full servers too: the count above says it is full; Roblox decides at join time
         h("span", null, Object.assign(joinLink(s, `btn-full-width btn-control-xs rbx-public-game-server-join game-server-join-btn ${o.join ? "rx-go" : "rx-join"}`, o.join), { ariaLabel: `${o.join ?? "Join"} server with ${s.playing} of ${s.max} players` })),
-        h("div", { class: "server-id-text text-info xsmall" }, `ID: ${s.id.slice(0, 8)}`),
+        h("button", { type: "button", class: "server-id-text text-info xsmall rx-sid", title: `Copy the server ID ${s.id}`, onclick: (e: Event) => {
+          const b = e.currentTarget as HTMLButtonElement;
+          void navigator.clipboard.writeText(s.id).then(() => { b.textContent = "ID copied"; }, () => {});
+          setTimeout(() => { b.textContent = `ID: ${s.id.slice(0, 8)}`; }, 1500);
+        } }, `ID: ${s.id.slice(0, 8)}`),
         h("div", { class: "rx-acts" }, shareButton(s.id)),
         o.tail ?? null]);
   }
@@ -668,6 +696,34 @@ function mount(host: HTMLElement) {
     priv.confirm = null;
     renderPrivate();
   }
+  // RoGold "Private server quick options": Active / Friends can join on your own servers (servers.psQuick, off by default; each tick is one PATCH).
+  async function patchVip(r: S.PrivRow, path: string, body: unknown) {
+    priv.msg.delete(r.id);
+    try {
+      if (!priv.uid || r.ownerId !== priv.uid || await freshViewerId() !== priv.uid) throw new Error("Account changed");
+      await rbx<unknown>(`https://games.roblox.com/v1/vip-servers/${r.id}${path}`, { method: "PATCH", expectedViewer: priv.uid, body, ttl: 0, retry429: false });
+      await vipDetails(r.id, true);
+    } catch (e) { priv.msg.set(r.id, e instanceof ApiError && e.status === 429 ? "Roblox is rate limiting this. Try again in a minute." : "Could not change this server."); }
+    renderPrivate();
+  }
+  const psTick = (label: string, title: string, on: boolean, off: boolean, act: (v: boolean) => void) => h("label", { title },
+    h("input", { type: "checkbox", checked: on, disabled: off, onchange: (e: Event) => { const i = e.target as HTMLInputElement; i.disabled = true; act(i.checked); } }), label);
+  // RoGold "Show friends who can join": up to 5 friends' faces (one friends read + one headshot read, only once a server allows friends)
+  let psf: { urls: string[]; more: number } | null | undefined;
+  const friendFaces = (): HTMLElement | null => {
+    if (psf === undefined) {
+      psf = null;
+      void (async () => {
+        const f = (await getFriends(priv.uid!).catch(() => null))?.data ?? [];
+        if (!f.length) return;
+        const ids = f.slice(0, 5).map((x) => x.id);
+        const t = await rbx<{ data?: { targetId: number; imageUrl?: string | null }[] }>(`https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=${ids.join(",")}&size=48x48&format=Webp&isCircular=true`, { ttl: 600_000 }).catch(() => null);
+        psf = { urls: ids.map((id) => t?.data?.find((d) => d.targetId === id)?.imageUrl ?? ""), more: f.length - ids.length };
+        renderPrivate();
+      })();
+    }
+    return psf ? h("div", { class: "rx-psf", title: "Your friends can join this server" }, psf.urls.map((u) => (u ? h("img", { src: u, alt: "" }) : h("span"))), psf.more > 0 ? h("span", null, `+${psf.more}`) : null) : null;
+  };
   function renderPrivate() {
     if (!priv.open || !priv.loaded) { privBox.replaceChildren(); return; }
     const { shown: vis, hidden } = S.arrangePrivate(priv.rows, priv.state);
@@ -684,6 +740,11 @@ function mount(host: HTMLElement) {
         h("div", { class: "section-header" }, h("span", { class: "font-bold" }, r.name)),
         r.owner ? h("div", { class: "text-info xsmall" }, own ? "by you" : `by ${r.owner}`) : null,
         renew ? h("div", { class: "text-info xsmall rx-renew" }, [flag, renew === "Subscription active" ? "" : renew].filter(Boolean).join(" · ") || renew) : null,
+        own && opts.psQuick && d && !d.expired && !isHidden ? h("div", { class: "rx-psq" },
+          d.active !== null ? psTick("Active", "Turn this private server on or off (changes your Roblox private server)", d.active, false, (v) => void patchVip(r, "", { active: v })) : null,
+          d.friendsAllowed !== null ? psTick("Friends can join", "Let your friends join this private server (changes your Roblox private server)", d.friendsAllowed, d.active === false,
+            (v) => void patchVip(r, "/permissions", { friendsAllowed: v, usersToAdd: [], usersToRemove: [] })) : null) : null,
+        own && opts.psFriends && d?.friendsAllowed && d.active !== false ? friendFaces() : null,
         h("div", { class: "text-info rbx-game-status" }, r.max ? `${r.playing} of ${r.max} people max` : `${r.playing} playing`),
         r.max ? gauge(r.playing, r.max) : null,
         pinned ? h("div", { class: "server-meta-icons" }, h("span", { class: "rx-chip info" }, "Pinned")) : null,
@@ -728,7 +789,8 @@ function mount(host: HTMLElement) {
 loadSettings().then(async (s: Settings) => {
   if (!(s["servers.enabled"] || s["servers.quick"]) || !placeId) return;
   injectStyle("roxtra-servers", CSS); // quick join bar and panel share it
-  opts = { recent: !!s["servers.recent"], health: !!s["servers.health"], friends: !!s["servers.friends"], privates: !!s["servers.private"], region: !!s["servers.region"], psRegen: s["servers.psRegen"] === true, regionAuto: s["servers.regionAuto"] !== false };
+  opts = { recent: !!s["servers.recent"], health: !!s["servers.health"], friends: !!s["servers.friends"], privates: !!s["servers.private"], region: !!s["servers.region"], psRegen: s["servers.psRegen"] === true, regionAuto: s["servers.regionAuto"] !== false,
+    random: s["servers.randomButton"] !== false, joinMode: String(s["servers.joinMode"] ?? "roblox"), psQuick: s["servers.psQuick"] === true, psFriends: s["servers.psFriends"] !== false };
   if (s["servers.quick"]) {
     // wait for React's Play button, so the chevron lands after it inside the same flex box
     void waitFor<HTMLElement>("#game-details-play-button-container > button", 15000).then((el) => { if (el?.parentElement) mountQuick(el.parentElement); });

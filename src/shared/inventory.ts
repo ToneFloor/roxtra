@@ -107,6 +107,8 @@ export type Row = {
   /** The catalog answered for this item and it has no price. */
   offSale: boolean;
   limited: boolean; held: boolean; creator: string;
+  /** Rolimons Value (or RAP where Rolimons has none), set by the panel's Limiteds view; absent elsewhere. */
+  value?: number | null;
   /** Load order, the tiebreaker that keeps sorting stable. */
   order: number;
 };
@@ -200,8 +202,8 @@ export function filterRows(rows: Row[], f: Filter): Row[] {
   });
 }
 
-export type SortKey = "api" | "newest" | "oldest" | "name" | "priceAsc" | "priceDesc" | "rapDesc";
-export const SORT_KEYS: SortKey[] = ["api", "newest", "oldest", "name", "priceAsc", "priceDesc", "rapDesc"];
+export type SortKey = "api" | "newest" | "oldest" | "name" | "priceAsc" | "priceDesc" | "rapDesc" | "valueDesc";
+export const SORT_KEYS: SortKey[] = ["api", "newest", "oldest", "name", "priceAsc", "priceDesc", "rapDesc", "valueDesc"];
 /** Which way Roblox should page for this sort, so "oldest" really starts at the oldest item and not at the end of the loaded pages. */
 export const serverOrder = (s: SortKey): Order => (s === "oldest" ? "Asc" : "Desc");
 
@@ -221,6 +223,7 @@ export function sortRows(rows: Row[], key: SortKey): Row[] {
     case "priceAsc": return by((r) => r.price, 1);
     case "priceDesc": return by((r) => r.price, -1);
     case "rapDesc": return by((r) => r.rap, -1);
+    case "valueDesc": return by((r) => r.value || null, -1);
     case "name": return out.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }) || a.order - b.order);
     default: return out.sort((a, b) => a.order - b.order);
   }

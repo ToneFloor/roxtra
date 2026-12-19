@@ -214,7 +214,7 @@ try {
   // +30 min of margin: the countdown floors (unit-tested: 3d 4h 59 s -> "3d 4h"), so a deadline of exactly 2d 1h read "2d 0h" a moment later
   const inTwoDays = new Date(Date.now() + 2 * 86400_000 + 3600_000 + 30 * 60_000).toISOString();
   details = { ...details, offSaleDeadline: inTwoDays, itemRestrictions: ["Collectible"], lowestResalePrice: 100, saleLocation: { saleLocationType: "ExperiencesDevApiOnly", universeIds: [55] } };
-  const posts = [];
+  const posts = []; let renders = 0;
   await page.route("https://economy.roblox.com/v1/assets/1028606/resale-data", (r) => r.request().method() === "OPTIONS" ? r.fulfill({ status: 204, headers: cors }) : json(r, { recentAveragePrice: 200, priceDataPoints: [], volumeDataPoints: [] }));
   await page.route("https://friends.roblox.com/v1/users/10/friends", (r) => r.request().method() === "OPTIONS" ? r.fulfill({ status: 204, headers: cors }) : json(r, { data: [{ id: 21, name: "ann", displayName: "Ann" }, { id: 22, name: "bob", displayName: "Bob" }, { id: 23, name: "cy", displayName: "Cy" }] }));
   let friendCalls = 0;
@@ -224,6 +224,8 @@ try {
   await page.route("https://avatar.roblox.com/**", (r) => {
     const u = r.request().url(), m = r.request().method();
     if (m === "OPTIONS") return r.fulfill({ status: 204, headers: cors });
+    // the 3D try-on's render request is read only (it never changes the avatar): not a write, answered and not counted
+    if (m === "POST" && new URL(u).pathname === "/v1/avatar/render") { renders++; return json(r, { targetId: 0, state: "Blocked", imageUrl: null }); }
     if (m === "POST") { posts.push([u, r.request().postData()]); return json(r, { success: true }); }
     if (/avatar-rules/.test(u)) return json(r, { wearableAssetTypes: [{ id: 8, name: "Hat", maxNumber: 10 }] });
     return json(r, { playerAvatarType: "R15", assets: [{ id: 5, name: "Old Hat", assetType: { id: 8, name: "Hat" } }] });

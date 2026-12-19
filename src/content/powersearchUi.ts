@@ -511,6 +511,13 @@ function close() {
 // ── entry points used by the stub ─────────────────────────────────────────────
 /** Open (or focus) the window with the current settings. */
 export function openSearch(c: Cfg): void { cfg = c; if (c.on) void open(); }
+/** Open with `text` already typed: the "Open in Power Search" row under Roblox's search box (content/navSuggest.ts, search.navPower). */
+export function openSearchWith(c: Cfg, text: string): void {
+  cfg = c;
+  if (!c.on) return;
+  void open(); // its synchronous part builds the window and clears the box; the text goes in right after
+  input.value = text; onInput(); input.focus();
+}
 /** Settings changed while the module is loaded. */
 export function setCfg(c: Cfg): void {
   const prev = cfg;

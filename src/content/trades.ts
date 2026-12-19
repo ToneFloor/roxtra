@@ -715,7 +715,7 @@ loadSettings().then((s) => {
   CFG = { filter: !!s["trades.filter"], risk: !!s["trades.risk"], pills: !!s["trades.pills"], completedDate: !!s["trades.completedDate"], recentItems: !!s["trades.recentItems"], rolimons: !!s["trades.rolimons"], basis: parseBasis(s["trades.valueBasis"]), blockUser: !!s["trades.blockUser"] };
   const band = Number(s["trades.fairBand"]);
   // Values on Roblox's own trade page (content/tradesNative.ts): a lazy module, it needs the Rolimons list.
-  if (s["trades.native"] && CFG.rolimons) void native().then((m) => m.start({ basis: CFG.basis, band })).catch(String);
+  if (s["trades.native"] && CFG.rolimons) void native().then((m) => m.start({ basis: CFG.basis, band, level: s["trades.level"], serials: s["trades.showSerials"] !== false, afterTax: s["trades.robuxAfterTax"] !== false })).catch(String);
   const rulesOn = !!s["trades.rules"], liveOn = rulesOn && !!s["trades.live"];
   const root = h("div", { id: "rx-trades" });
   const pill = h("button", { class: "rx-pill", onclick: () => {

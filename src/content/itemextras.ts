@@ -31,7 +31,8 @@ const CSS = `
 #rx-more .rx-sub{font-size:12px;color:var(--rx-text-muted);margin-top:2px}
 #rx-more .rx-pricing .rx-calc{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;padding:12px 0;border-top:1px solid var(--rx-line)}
 #rx-more .rx-cell a.text-link{color:var(--rx-text-strong);text-decoration:underline;text-underline-offset:3px;font-weight:500}
-#rx-more .rx-pricing input{width:144px;min-height:32px;padding:4px 10px;border-color:var(--rx-text-muted)}
+#rx-more .rx-pricing input{width:144px;min-height:32px;padding:4px 10px;border-color:var(--rx-text-muted);border-radius:var(--rx-r2);font-weight:400}
+#rx-more .rx-calc>label{display:inline-grid;grid-template-columns:76px auto;align-items:center;column-gap:12px;font-weight:700;color:var(--rx-text-strong)}
 #rx-more .rx-pricing input::placeholder{color:var(--rx-text-muted)}
 #rx-more .rx-tip{font-size:13px;color:var(--rx-text-muted)}
 #rx-more .rx-pricing>.rx-tip{margin-bottom:10px}

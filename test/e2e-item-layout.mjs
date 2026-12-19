@@ -8,6 +8,8 @@ export async function testItemLayout(page, capture = async () => {}) {
   page.on("pageerror", e => errors.push(e.message));
   const script = (await build({ stdin: { contents: 'import "./src/content/buyhelpers";import "./src/content/item";import "./src/content/itemextras";', resolveDir: process.cwd() },
     bundle: true, write: false, format: "iife" })).outputFiles[0].text;
+  // the value card + chart is a lazy ES module (content/itemvalue-ui.js): served here from a blob URL through a stub chrome.runtime.getURL
+  const valueUi = (await build({ entryPoints: ["src/content/itemValue.ts"], bundle: true, write: false, format: "esm" })).outputFiles[0].text;
   const origin = "https://fixture.invalid/catalog/100024/Fixture";
   await page.route(/^https?:/, r => r.request().url() === origin ? r.fulfill({ contentType: "text/html",
     body: '<!doctype html><meta name="user-data" data-userid="42"><div id="item-details-container"><div class="item-details-name-row"><h1>Fixture</h1></div><div id="item-details"><div class="item-info-row-container"></div></div><div id="asset-resale-data-container"><div id="item-average-price"></div></div></div>' }) : r.abort());
@@ -19,6 +21,10 @@ export async function testItemLayout(page, capture = async () => {}) {
       sessionStorage.clear(); // Do not reuse a previous synthetic viewer’s cached catalog response.
       const store = { "roxtra.recentItems": {} };
       window.chrome = window.chrome || {};
+      const valueUrl = URL.createObjectURL(new Blob([options.valueUi], { type: "text/javascript" }));
+      window.rolMessages = [];
+      chrome.runtime = { getURL: () => valueUrl, sendMessage: async (msg) => { window.rolMessages.push(msg); return msg.type === "rx-rolimons"
+        ? { ok: true, rows: { 100024: ["Fixture", "FX", 276000, 300000, 300000, 2, 3, 1, -1, 1, 2] }, fetchedAt: Date.now() - 180000, stale: false } : { ok: false }; } };
       chrome.storage = { local: { get: async key => ({ [key]: store[key] ?? {
         "items.extras": true, "items.fee": true, "item.insights": true, "items.rapAfter": true,
         "items.priceFloor": false, "items.bundles": false, "items.soldIn": false, "items.friendsOwn": true,
@@ -44,7 +50,7 @@ export async function testItemLayout(page, capture = async () => {}) {
         if (!(path in replies)) throw Error(path);
         return Response.json(replies[path]);
       };
-    }, { settings, options });
+    }, { settings, options: { ...options, valueUi } });
     await page.addScriptTag({ content: script });
   }
   const sale = "/v1/catalog/items/details", history = "/v1/assets/100024/resale-data";
@@ -79,6 +85,25 @@ export async function testItemLayout(page, capture = async () => {}) {
   assert.ok(await input.evaluate(el => document.activeElement === el));
   await stack.locator("#rx-market svg").hover();
   assert.match(await stack.locator(".rx-read").innerText(), /avg R\$ .* sold/);
+  // value card (lazy module): Rolimons strip, flags, value line + tooltip with exact numbers, ranges, one worker message
+  const tipText = await stack.locator(".rx-tipbox").innerText();
+  assert.match(tipText, /Avg sale price\s+R\$ [\d,]+/); assert.match(tipText, /RAP \(est\.\)\s+R\$ [\d,]+/); assert.match(tipText, /Value \(today\)\s+R\$ 300,000/); assert.match(tipText, /Sold\s+\d/);
+  const strip = await stack.locator("[data-rx=value]").innerText();
+  assert.match(strip, /Value\s+R\$ 300K/); assert.match(strip, /Value vs RAP\s+\+8\.7%\s+\+R\$ 24K/); assert.match(strip, /Best price vs value\s+−5\.0%/);
+  assert.match(strip, /Demand\s+Normal/); assert.match(strip, /↗ Raising/);
+  assert.equal(await stack.locator("[data-rx=value] .rx-value").getAttribute("title"), "Rolimons value: R$ 300,000");
+  assert.deepEqual(await stack.locator(".rx-flag").allInnerTexts(), ["PROJECTED", "RARE", "LIMITED U"]);
+  assert.match(await stack.locator(".rx-credit").innerText(), /Values from Rolimons, updated 3 min ago/);
+  assert.equal(await stack.locator("#rx-market h2 a.rx-rl").getAttribute("href"), "https://www.rolimons.com/item/100024");
+  assert.equal(await stack.locator("#rx-market svg line[stroke-dasharray]").count(), 1, "one dashed Value line");
+  assert.deepEqual(await stack.locator(".rx-seg button").allInnerTexts(), ["30D", "90D", "180D", "All"]);
+  const bars = () => stack.locator("#rx-market svg g rect").count();
+  const bars180 = await bars();
+  await stack.locator(".rx-seg button", { hasText: "30D" }).click();
+  assert.ok((await bars()) < bars180 && (await bars()) <= 30, "30D shows at most 30 days of volume bars");
+  assert.deepEqual(await page.evaluate(() => window.rolMessages.map(m => [m.type, m.ids])), [["rx-rolimons", [100024]]]);
+  await stack.locator(".rx-seg button", { hasText: "180D" }).click();
+  await stack.locator("#rx-market svg").hover();
   await page.mouse.move(0, 0);
   const chart = stack.locator("#rx-market svg");
   await chart.focus();

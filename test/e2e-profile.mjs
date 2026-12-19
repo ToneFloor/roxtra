@@ -59,7 +59,7 @@ try {
   // Currently Wearing
   await open(); await page.waitForSelector("#rx-pinv"); await page.waitForSelector("#rx-wear .rx-wr-cost", { timeout: 10000 });
   await page.waitForTimeout(500); await page.screenshot({ path: path.join(OUT, "profile-top.png"), fullPage: true });
-  const order = await page.$$eval(".profile-content>*", (es) => es.map((e) => [e.id || e.className, e.getBoundingClientRect().top]).sort((a, b) => a[1] - b[1]).map((e) => e[0].replace("profile-", "")));
+  const order = await page.$$eval(".profile-content>*", (es) => es.map((e) => [e.id || e.className, e.getBoundingClientRect().top]).sort((a, b) => a[1] - b[1]).map((e) => e[0].replace("profile-", "")).filter((x) => x !== "rx-limiteds")); // the Limiteds card has its own test (e2e-limiteds.mjs)
   check("section order", order.join() === "currently-wearing,react-friends-carousel-container,communities,favorite-experiences,carousel,rx-gc,rx-pinv", order.join()); // rx-gc: Game completion (completion.enabled, on by default)
   check("Roblox's own carousel is hidden, not removed", await page.$eval(".profile-currently-wearing>.profile-carousel", (e) => getComputedStyle(e).display === "none"));
   const tabs = await page.$$eval("#rx-wear .rx-cats button", (bs) => bs.map((b) => b.textContent));

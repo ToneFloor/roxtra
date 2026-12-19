@@ -62,7 +62,7 @@ for (const [g, opts] of eachGroup) {
   }
 }
 const av = S.orderGroup(OPTIONS.filter((o) => o.group === "Avatar")).map((r) => r.opt.id);
-assert.deepEqual(av.slice(0, 5), ["peek.enabled", "peek.delay", "peek.outfits", "profile.wearing", "profile.prices"]);
+assert.deepEqual(av.slice(0, 6), ["peek.enabled", "peek.delay", "peek.outfits", "peek.groups", "profile.wearing", "profile.prices"]);
 assert.ok(av.indexOf("outfits.cost") === av.indexOf("profile.prices") + 1);
 // cycles and unknown parents do not lose options
 const cyc = S.orderGroup([{ id: "a", parent: "b", group: "g", label: "a", type: "toggle", default: true }, { id: "b", parent: "a", group: "g", label: "b", type: "toggle", default: true }, { id: "c", parent: "nope", group: "g", label: "c", type: "toggle", default: true }]);

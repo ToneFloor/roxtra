@@ -218,13 +218,14 @@ so this is **not exploitable now**.
 `src/shared/quickbuy.ts` (pure, `test/unit/quickbuy.test.mjs`), `src/content/quickBuyGate.ts` (catalog bundle),
 `src/content/quickBuy.ts` (lazy `content/quickbuy-ui.js`), `test/e2e-quickbuy.mjs` (mocked purchases only). Setting
 `catalog.quickBuy`: `risk: "acts-on-account"`, ON by default because the owner asked for it. The confirm dialog has no switch.
-This is the only ROXTRA code that spends Robux.
+Together with Copy outfit's Buy missing (next section, which reuses its pure half) this is the only ROXTRA code that spends Robux.
 - **Endpoints, checked against Roblox's own `ItemPurchase.js` bundle (2026-12-17).**
   `POST apis.roblox.com/marketplace-sales/v1/item/{collectibleItemId}/purchase-item` with exactly Roblox's body:
   collectibleItemId, collectibleProductId, expectedCurrency 1, expectedPrice, expectedPurchaserId (the signed-in id),
   expectedPurchaserType "User", expectedSellerId, expectedSellerType, idempotencyKey. Items without a collectibleItemId use
   `POST economy.roblox.com/v1/purchases/products/{productId}` with {expectedCurrency, expectedPrice, expectedSellerId}. Resale
-  (`purchase-resale`) is never called: Limiteds (legacy or collectible), and experience-only items, open the item page.
+  (`purchase-resale`) is never called from Quick buy: Limiteds (legacy or collectible), and experience-only items, open the item page.
+  (Copy outfit can call it, only for a Limited whose own box was ticked: see below.)
 - **Nothing is bought without the confirm.** The confirm is `shared/confirm.ts`: it resolves true only on an `isTrusted`
   click or Enter on its button (a page script's `.click()` does nothing, checked in e2e), Escape and outside clicks cancel, and Cancel
   has focus. It shows the item's name, seller, picture (only an `https://*.rbxcdn.com/` URL from the card), the exact price
@@ -248,6 +249,43 @@ This is the only ROXTRA code that spends Robux.
 - **Residual risk.** Default ON means a user who never opened settings sees a Buy button; the confirm, the fresh price and
   `expectedPrice` are the safeguards. Plus pricing on purchases is unverified (see above). The first real purchase must be made
   by the owner on a live, signed-in page.
+
+## Copy outfit: wear and buy paths (added 2026-12-18)
+
+`src/shared/copyOutfit.ts` (pure + the purchase runner with every network call injected, `test/unit/copyoutfit.test.mjs`),
+`src/content/copyOutfit.ts` (lazy `content/copyoutfit-ui.js`), hooks in `src/content/profileOutfits.ts` / `profile.ts` /
+`viewOutfits.ts` / `shared/outfitView.ts` (`onCopy`), `planLook()` added to `src/shared/avatarwear.ts`, `test/e2e-copyoutfit.mjs`
+(every purchase and avatar endpoint mocked). Setting `profile.copyOutfit`: `risk: "acts-on-account"`, ON by default (owner request
+2026-12-18; the unit test's ON_BY_OWNER list names it). The buy confirm has no switch. `profile.copyOutfitCap` (default R$ 1,000).
+- **Opening the panel changes nothing.** Reads only: avatar v2 user avatar or v3 outfit details, one batched catalog details POST
+  (+ one for bundles), is-owned per item for the viewer (`private`, 60 s), up to 8 `catalog/v1/assets/{id}/bundles` look-ups for
+  missing body parts / heads / animations, the balance. A logged-out viewer sees prices; every action button is disabled.
+- **Only trusted clicks, only after a confirm.** The panel's Wear / Buy / Buy + wear / Wear it now / Stop buttons ignore
+  `!e.isTrusted`; every account change goes through `shared/confirm.ts` (trusted click or Enter only). e2e checks a scripted
+  `.click()` on each button and on the confirm sends nothing.
+- **Wear what I own** builds the look from owned items only (`ownedLook`: unowned body parts / head / animation slots keep your
+  current part), then `planLook()` reads your avatar fresh and the confirm lists the `describeDiff` lines, the items left out, the
+  slots kept and every request. Requests go through `runSteps()`, so `assertAllowedStep()` (the avatar whitelist) still applies.
+  "Save as new outfit" adds the existing `createOutfitStep` (v3/outfits/create) and is named in the confirm.
+- **Buy missing.** One confirm lists every line with its price, a tick per line (shop lines on, Limiteds OFF in their own list,
+  labelled "bought from the cheapest reseller only if you tick them"), the live total and balance after; the button reads
+  "Buy N for R$ X" and is disabled with nothing ticked or not enough Robux. Above 30 items or the user's Robux cap a second,
+  red confirm must be accepted. Then `runPurchases()` goes one line at a time: `freshViewerId()` must still be the viewer, a
+  fresh (ttl 0) details + is-owned read (owned = skipped, no request), the fresh price must EQUAL the confirmed price (any change
+  stops the run), a fresh balance must cover it, then ONE request with its own `crypto.randomUUID()` idempotency key,
+  `retry429: false`, `expectedViewer`. A refusal stops the run; a timeout / 5xx / unreadable answer is reported as "may or may not
+  have gone through" and stops the run (never resent); Stop ends the run after the line in flight. Lines after a stop are listed
+  "Not sent". Shop lines use quickbuy's `offerFromAsset/offerFromBundle` + `purchaseRequest` unchanged.
+- **Resale (new).** Only for a ticked Limited: `GET apis.roblox.com/marketplace-sales/v1/item/{collectibleItemId}/resellers?limit=10`
+  (fresh), cheapest valid listing (UUID ids, positive integer price), then `POST .../purchase-resale` with the purchase-item body
+  plus `collectibleItemInstanceId` and `rentalOptionDays: null` (shape from RoGold's request schema; NOT yet verified live).
+  `expectedPrice` = the listing price, which must equal the price shown in the confirm.
+- **Unit-tested invariants** (mocked IO): exactly one send per confirmed line; nothing for excluded lines; no resale without the
+  tick; stop on price change, refusal, off-sale, failed re-read, account switch, short balance; no retry on status 0/500/503 or a
+  thrown send; Stop honoured. **e2e** (mocked endpoints): no request before the confirm, a scripted click buys nothing, unticked
+  line never requested, resale only when ticked and behind the cap confirm, price change and HTTP 500 stop the run, Stop.
+- **Residual risk.** Resale body and `catalog/v1/assets/{id}/bundles` are unverified on a signed-in account; Plus totals are an
+  estimate (requests are always sent at the full price). The first real Copy-outfit purchase must be made by the owner, case by case.
 
 ## Chat "Mark all as read" (added 2026-12-17)
 

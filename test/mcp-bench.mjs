@@ -55,7 +55,8 @@ async function run(before) {
     const assigned = [], joined = [];
     globalThis.chrome = {
       runtime: { id: "local", onMessage: { addListener(f) { request = f; } }, connectNative: () => port },
-      storage: { local: { set: async () => {} } }, cookies: { get: async () => ({ value: identity }) },
+      // Trusted mode: the benchmark measures the bridge, not a person clicking Approve.
+      storage: { local: { set: async () => {}, get: async () => ({ "mcp.approval": "never" }) } }, cookies: { get: async () => ({ value: identity }) },
     };
     globalThis.fetch = async (url, init) => {
       const path = new URL(url).pathname, body = init.body && JSON.parse(init.body);
@@ -102,6 +103,8 @@ async function run(before) {
     await measure("bridge", async () => { for (let i = 0; i < 40; i++) await call("roxtra_group_info", { groupId }); });
     receive = original;
     await measure("info", () => call("roxtra_group_info", { groupId }));
+    // A chat often repeats the same read; the current worker serves repeats from a 15 s cache keyed by login.
+    await measure("info x10 (same read repeated)", async () => { for (let i = 0; i < 10; i++) await call("roxtra_group_info", { groupId }); });
     await measure("1: join only (separate fake logins, no switches)", async () => {
       for (actor of accounts) {
         identity = "fake-" + actor.id;

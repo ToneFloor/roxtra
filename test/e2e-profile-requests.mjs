@@ -32,7 +32,12 @@ try {
   check("no API call made twice", dups.length === 0, dups.map(([k, s]) => `${k} x${s.length}`).join(" | "));
   const csrf403 = list.filter((r) => r.m !== "GET" && r.s === 403).length;
   check("at most one CSRF handshake (403) for all bundles", csrf403 <= 1, `403s=${csrf403}`);
-  check(`total extension requests within budget (${BUDGET})`, list.length > 0 && list.length <= BUDGET, `count=${list.length}`);
+  // The Limiteds card (profile.limiteds) reads only when it is on screen; on a short logged-out profile it is. Its own budget:
+  // the module, one can-view check, one collectibles page per 100 limiteds (this profile has under 100) and one thumbnail batch.
+  const lim = list.filter((r) => /content\/limiteds-ui\.js$|\/can-view-inventory$|\/assets\/collectibles\?/.test(r.u) || (/thumbnails\.roblox\.com\/v1\/assets\?/.test(r.u) && r === list.filter((x) => /thumbnails\.roblox\.com\/v1\/assets\?/.test(x.u)).find((x) => list.indexOf(x) > list.findIndex((y) => /\/assets\/collectibles\?/.test(y.u)))));
+  check("Limiteds card requests within its budget (4)", lim.length <= 4, `count=${lim.length}`);
+  const rest = list.filter((r) => !lim.includes(r));
+  check(`total extension requests within budget (${BUDGET}), Limiteds card counted above`, rest.length > 0 && rest.length <= BUDGET, `count=${rest.length}`);
   check("no users/N twice and one group-roles version", !list.some((r) => /groups\/v2\/users\/\d+\/groups\/roles/.test(r.u)));
   // shared registry: one per isolated world, all waiters done and the shared observer gone after settling
   await page.waitForTimeout(9000); // longest profile waitFor ceiling is 15 s + 3 s

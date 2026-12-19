@@ -89,6 +89,8 @@ export type PanelOpts = {
   onLabel: (text: string) => void;
   /** Small hover-card version (content/peek.ts): no toolbar, first 6 outfits as links to the profile's full view, no big empty art. */
   compact?: boolean;
+  /** "Copy outfit" on the outfit's detail view (content/viewOutfits.ts passes it when profile.copyOutfit is on). */
+  onCopy?: (outfitId: number) => void;
 };
 
 const COMPACT_MAX = 6;
@@ -280,7 +282,7 @@ export function buildOutfitsPanel(o: PanelOpts) {
             full.bodyColor3s ? bodyColorHexRow(full.bodyColor3s) : bodyColorRow(full.bodyColors ?? {})),
           full.scale ? h("div", { class: "rx-hint" }, scaleLabel(full.scale)) : null,
           costBox,
-          h("div", { class: "rx-row" }, copyBtn, idsBtn, openBtn, cmpBtn))),
+          h("div", { class: "rx-row" }, o.onCopy ? btn("Copy outfit", () => o.onCopy!(full.id), "rx-co-open") : null, copyBtn, idsBtn, openBtn, cmpBtn))),
       cmp, itemsBox);
 
     const loadPrices = () => {

@@ -62,7 +62,8 @@ async function mount() {
   if (!row) return;
   injectStyle("rx-playtime-style", CSS);
   document.getElementById(CHIP)?.remove();
-  row.insertAdjacentElement("afterend", chip);
+  const slot = document.getElementById("rx-ov-pt"); // the game overview strip (gameOverview.ts), when it is on
+  slot ? slot.append(chip) : row.insertAdjacentElement("afterend", chip);
 }
 
 void mount();

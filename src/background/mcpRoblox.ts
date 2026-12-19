@@ -430,6 +430,15 @@ export async function handleRobloxRpc(op: string, params: Record<string, unknown
         return { ok: true, data: res.data };
       }
 
+      case "group.exile": {
+        const groupId = posInt(p.groupId); const userId = posInt(p.userId);
+        if (!groupId || !userId) return bad("groupId and userId must be positive integers.");
+        const res = await rbxRequest(`${RBX_GROUPS}/${groupId}/users/${userId}`, { method: "DELETE" }, fetchImpl);
+        const ch = challengeOf(res); if (ch) return ch;
+        if (!res.ok) return httpError(res);
+        return { ok: true, data: { groupId, userId, exiled: true } };
+      }
+
       default:
         return { ok: false, code: "unknown_op", error: "Unknown MCP operation." };
     }

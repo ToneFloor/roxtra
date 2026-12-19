@@ -40,7 +40,7 @@ export function renderBody(av: V2Avatar) {
         const o: Record<string, unknown> = { id: a.id };
         if (a.assetType) o.assetType = a.assetType;
         if (a.currentVersionId) o.currentVersionId = a.currentVersionId;
-        if (a.meta) o.meta = a.meta;
+        if (a.meta) o.meta = a.meta; // raw here (cache keys); shared/avatarRender.ts sends only what the route takes (renderMeta.ts)
         return o;
       }),
       bodyColors,

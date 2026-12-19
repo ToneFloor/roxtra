@@ -54,3 +54,10 @@ export async function planOutfit(id: number, omit?: ReadonlySet<number>): Promis
 }
 /** Wear a planned outfit (the caller has already been told to by the user). */
 export const wearPlanned = (p: OutfitPlan) => runSteps(p.steps, (assetId) => p.out.assets.find((a) => a.id === assetId)?.name ?? `#${assetId}`);
+/** READ ONLY, like planOutfit: read your avatar fresh and plan wearing a look built from it (Copy outfit: content/copyOutfit.ts).
+ *  `make` gets your current look and returns the target; `extra` steps (e.g. Save as new outfit) run after the wear steps. */
+export async function planLook(name: string, make: (cur: Look) => Look, extra: (out: Look) => Step[] = () => []): Promise<OutfitPlan> {
+  const cur = lookFromAvatar(await rbx<unknown>(AVATAR_URL, { fresh: true, retry429: false }));
+  const out = make(cur);
+  return { id: 0, name, cur, out, steps: [...wearOutfitSteps(cur, out), ...extra(out)], diff: diffLooks(cur, out) };
+}

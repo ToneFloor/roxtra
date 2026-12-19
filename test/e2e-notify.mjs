@@ -253,10 +253,14 @@ try {
   // ── options page ──
   const op = await ctx.newPage(); await op.goto(`chrome-extension://${id}/options/options.html`); await op.waitForSelector("section .row");
   const rowsN = await op.locator("#g-Notifications .row").count();
-  check("options: Notifications group with 9 rows", rowsN === 9, String(rowsN));
+  // Updated after the messages/new-releases merge: the group gained "Clean messages view" + "Mark read, unread and archive"
+  // (messages.view / messages.actions moved here) and "New releases from watched creators" (notify.newReleases) = 12 rows.
+  check("options: Notifications group with 12 rows", rowsN === 12, String(rowsN));
   check("options: Activity link", (await op.locator("#activity-link").count()) === 1);
   const on = await op.evaluate(() => [...document.querySelectorAll("#g-Notifications .row")].map((r) => ({ t: r.querySelector(".lbl").textContent, c: r.querySelector("input[type=checkbox]")?.checked })).filter((x) => x.c !== undefined));
-  check("options: background toggles default OFF (friends, trades, messages, items, quiet hours); pinned default ON", on.filter((x) => x.c).map((x) => x.t).join() === "Include pinned friends", JSON.stringify(on));
+  // Sub-options of an OFF parent may default ON (pinned friends under friends, new releases under the item notifier: notify.ts only
+  // reads notify.newReleases when notify.items is true). The page-only "Clean messages view" defaults ON; it runs no background work.
+  check("options: background toggles default OFF (friends, trades, messages, items, quiet hours, message actions); pinned, new releases, messages view default ON", on.filter((x) => x.c).map((x) => x.t).join() === "Include pinned friends,Clean messages view,New releases from watched creators", JSON.stringify(on));
   await op.screenshot({ path: path.join(OUT, "notify-settings.png"), clip: { x: 0, y: 0, width: 1280, height: 500 } });
   await op.locator("#g-Notifications").screenshot({ path: path.join(OUT, "notify-settings-group.png") });
 } catch (e) { console.log("FAIL exception:", e.stack); results.push(false); }

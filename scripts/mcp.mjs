@@ -16,7 +16,8 @@ import { Bad, MAX_BYTES, compare, parseSnapshot } from "./agent.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "roxtra-mcp"), HOST = join(HERE, "native-host.json"), HOST_NAME = "com.roxtra.roles";
-const MAX_FRAME = 2 * 1024 * 1024, MAX_LINE = 65_536, IPC_MAX_LINE = 1024 * 1024, RPC_TIMEOUT = 120_000;
+// RPC_TIMEOUT: up to 90 s waiting for the user's approval click in the browser, then up to 105 s for the job itself.
+const MAX_FRAME = 2 * 1024 * 1024, MAX_LINE = 65_536, IPC_MAX_LINE = 1024 * 1024, RPC_TIMEOUT = 210_000;
 const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 const onlyKeys = (o, keys) => Object.keys(o).every((k) => keys.includes(k));
 
@@ -260,25 +261,25 @@ const FIELDS = { type: "array", items: STR, minItems: 1, maxItems: 50 };
 const STEP = obj({ op: STR, tool: STR, params: { type: "object" } }, ["params"]);
 const LIVE_DEFS = [
   live("roxtra_batch", "batch", 'Run 1-50 group steps on the active login. Stop on error by default. Concurrency 1-4 for adjacent reads. Zero-based references in ID arguments, e.g. {"steps":[{"op":"group.info","params":{"groupId":7}},{"tool":"roxtra_group_members","params":{"groupId":{"$ref":"steps.0.data.groupId"},"compact":true}}]}',
-    obj({ steps: { type: "array", items: STEP, minItems: 1, maxItems: 50 }, stopOnError: BOOL, concurrency: { ...INT, maximum: 4 } }, ["steps"])),
+    obj({ steps: { type: "array", items: STEP, minItems: 1, maxItems: 50 }, stopOnError: BOOL, concurrency: { ...INT, maximum: 4 }, dryRun: BOOL }, ["steps"])),
   live("roxtra_accounts_list", "accounts.list", 'List saved accounts. Use {"check":false} to skip the live identity check.', obj({ check: BOOL }), true),
   live("roxtra_accounts_unlock", "accounts.unlock", "Unlock the saved-accounts vault with the user's passphrase.", obj({ passphrase: { ...STR, maxLength: 1024 } }, ["passphrase"])),
-  live("roxtra_account_switch", "accounts.switch", 'Switch by id, userId or name. Returns verified userId, name and displayName. Example {"userId":123}.', obj({ id: STR, userId: INT, name: STR, force: BOOL, reloadTabs: BOOL })),
+  live("roxtra_account_switch", "accounts.switch", 'Switch by id, userId or name. Returns verified userId, name and displayName. Example {"userId":123}.', obj({ id: STR, userId: INT, name: STR, force: BOOL, reloadTabs: BOOL, dryRun: BOOL })),
   live("roxtra_account_save_current", "accounts.saveCurrent", "Save the current browser session as a saved account.", obj()),
   live("roxtra_accounts_export", "accounts.export", "Export the saved accounts; include cookies only when asked.", obj({ includeCookies: BOOL }), true),
   live("roxtra_accounts_recovery", "accounts.recovery", "Account vault recovery: status, restore, or discard.", obj({ action: { ...STR, enum: ["status", "restore", "discard"] } }, ["action"])),
   live("roxtra_group_info", "group.info", 'Read group, membership, roles and permissions together. Example {"groupId":7,"fields":["roles"]}.', obj({ groupId: INT, includePermissions: BOOL, fields: FIELDS }, ["groupId"]), true),
-  live("roxtra_group_join", "group.join", 'Join or request membership as the active account. Example {"groupId":7}.', obj({ groupId: INT }, ["groupId"])),
+  live("roxtra_group_join", "group.join", 'Join or request membership as the active account. Example {"groupId":7}.', obj({ groupId: INT, dryRun: BOOL }, ["groupId"])),
   live("roxtra_group_members", "group.members", 'List members or joinRequests. all follows up to 20 pages. fields selects row properties. For non-owner IDs use {"groupId":7,"all":true,"compact":true,"excludeOwner":true}.',
     obj({ groupId: INT, kind: { ...STR, enum: ["members", "joinRequests"] }, roleId: INT, limit: { ...INT, maximum: 100 }, cursor: STR, all: BOOL, compact: BOOL, excludeOwner: BOOL, fields: FIELDS }, ["groupId"]), true),
-  live("roxtra_group_accept_join", "group.acceptJoin", 'Accept one pending userId or a snapshot of all pending requests. Example {"groupId":7,"all":true}.', obj({ groupId: INT, userId: INT, all: BOOL }, ["groupId"])),
+  live("roxtra_group_accept_join", "group.acceptJoin", 'Accept one pending userId or a snapshot of all pending requests. Example {"groupId":7,"all":true}.', obj({ groupId: INT, userId: INT, all: BOOL, dryRun: BOOL }, ["groupId"])),
   live("roxtra_group_create_role", "group.createRole", 'Create a role (may cost Robux). Returns role.id. Owner-only visibility flag. Example {"groupId":7,"name":"Editor","rank":20,"hidden":true}.',
-    obj({ groupId: INT, name: STR, description: { ...STR, minLength: 0 }, rank: { ...INT, maximum: 254 }, usingGroupFunds: BOOL, hidden: BOOL }, ["groupId", "name", "rank"])),
-  live("roxtra_group_update_role", "group.updateRole", 'Change role properties. Example {"groupId":7,"roleId":9,"hidden":false}.', obj({ groupId: INT, roleId: INT, name: STR, description: { ...STR, minLength: 0 }, rank: RANK, hidden: BOOL }, ["groupId", "roleId"])),
-  live("roxtra_group_set_role_permissions", "group.setRolePermissions", 'Set permissions or grantAll. Check readback for changes Roblox declined. Example {"groupId":7,"roleId":9,"permissions":{"changeRank":false}}.', obj({ groupId: INT, roleId: INT, permissions: { type: "object" }, grantAll: BOOL }, ["groupId", "roleId"])),
+    obj({ groupId: INT, name: STR, description: { ...STR, minLength: 0 }, rank: { ...INT, maximum: 254 }, usingGroupFunds: BOOL, hidden: BOOL, dryRun: BOOL }, ["groupId", "name", "rank"])),
+  live("roxtra_group_update_role", "group.updateRole", 'Change role properties. Example {"groupId":7,"roleId":9,"hidden":false}.', obj({ groupId: INT, roleId: INT, name: STR, description: { ...STR, minLength: 0 }, rank: RANK, hidden: BOOL, dryRun: BOOL }, ["groupId", "roleId"])),
+  live("roxtra_group_set_role_permissions", "group.setRolePermissions", 'Set permissions or grantAll. Check readback for changes Roblox declined. Example {"groupId":7,"roleId":9,"permissions":{"changeRank":false}}.', obj({ groupId: INT, roleId: INT, permissions: { type: "object" }, grantAll: BOOL, dryRun: BOOL }, ["groupId", "roleId"])),
   live("roxtra_group_set_member_role", "group.setMemberRole", 'Set the role of one userId or a list. Writes run in order for up to 90 seconds. Check completed and attempted IDs before resuming. Example {"groupId":7,"roleId":9,"userIds":[14,15]}.',
-    obj({ groupId: INT, userId: INT, userIds: { type: "array", items: INT, minItems: 1, maxItems: 2000 }, roleId: INT }, ["groupId", "roleId"])),
-  live("roxtra_roblox_fetch", "roblox.fetch", 'Roblox request as the active login. all follows data/nextPageCursor on plain GETs. Example {"url":"https://groups.roblox.com/v1/groups/7","fields":["name"]}.', obj({ url: STR, method: { ...STR, enum: ["GET", "POST", "PATCH", "PUT", "DELETE"] }, body: {}, headers: { type: "object" }, csrf: BOOL, fields: FIELDS, all: BOOL }, ["url"])),
+    obj({ groupId: INT, userId: INT, userIds: { type: "array", items: INT, minItems: 1, maxItems: 2000 }, roleId: INT, dryRun: BOOL }, ["groupId", "roleId"])),
+  live("roxtra_roblox_fetch", "roblox.fetch", 'Roblox request as the active login. all follows data/nextPageCursor on plain GETs. Example {"url":"https://groups.roblox.com/v1/groups/7","fields":["name"]}.', obj({ url: STR, method: { ...STR, enum: ["GET", "POST", "PATCH", "PUT", "DELETE"] }, body: {}, headers: { type: "object" }, csrf: BOOL, fields: FIELDS, all: BOOL, dryRun: BOOL }, ["url"])),
 ];
 
 const CLOUD_DEFS = [
@@ -310,7 +311,7 @@ const CLOUD_DEFS = [
     }, ["apiKeyId"])),
   live("roxtra_apikey_revoke", "apikeys.revoke",
     "Permanently revoke (delete) an Open Cloud API key by apiKeyId. Example: {\"apiKeyId\": \"1234567890\"}.",
-    obj({ apiKeyId: STR }, ["apiKeyId"])),
+    obj({ apiKeyId: STR, dryRun: BOOL }, ["apiKeyId"])),
   live("roxtra_universes_list", "universes.list",
     "List experiences (universes) including private ones with rootPlaceId for a group (groupId), a user (userId), or the active account. Example: {\"groupId\": 12345}.",
     obj({ groupId: INT, userId: INT, creatorType: { ...STR, enum: ["User", "Group"] }, creatorId: INT, includeArchived: BOOL, privacy: { ...STR, enum: ["all", "public", "private"] }, search: STR, maxPages: INT, full: BOOL }), true),
@@ -331,7 +332,54 @@ const CLOUD_DEFS = [
     obj({ keyword: STR, limit: INT, cursor: STR, full: BOOL }, ["keyword"]), true),
 ];
 
-const LIVE = new Map([...LIVE_DEFS, ...CLOUD_DEFS].map((d) => [d.tool.name, d]));
+// Developer read tools (all GET or lookup POSTs, paginated and capped) and member exile. Ops dev.* run in src/background/mcpDev.ts.
+const ID = { type: "integer", minimum: 1 }, CURSOR = { ...STR, maxLength: 2000 };
+const DEV_DEFS = [
+  live("roxtra_group_exile", "group.exile",
+    'Remove (exile) one member from a community as the active account. Needs the user\'s approval in the browser unless trusted. dryRun shows their current role first. Example {"groupId":7,"userId":15,"dryRun":true}.',
+    obj({ groupId: INT, userId: INT, dryRun: BOOL }, ["groupId", "userId"])),
+  live("roxtra_my_experiences", "dev.experiences",
+    'Your experiences (or a community\'s with groupId) with live stats: playing, visits, favorites, up/down votes, like ratio, maxPlayers, genre, created, updated. Includes private ones. Sorted by sort (playing|visits|favorites|likes|updated), capped by limit (default 50). Example {"groupId":7,"sort":"visits","limit":10}.',
+    obj({ groupId: INT, userId: INT, includeArchived: BOOL, sort: { ...STR, enum: ["playing", "visits", "favorites", "likes", "updated"] }, limit: { ...INT, maximum: 100 } }), true),
+  live("roxtra_game_stats", "dev.games",
+    'Live stats for any experiences by universeId (up to 100): playing, visits, favorites, votes, like ratio, updated. Use roxtra_universe_from_place to turn place IDs into universe IDs. Example {"universeIds":[123,456]}.',
+    obj({ universeId: ID, universeIds: { type: "array", items: ID, minItems: 1, maxItems: 100 } }), true),
+  live("roxtra_universe_places", "dev.places",
+    'Places in a universe (placeId, name). all:true follows up to 5 pages; otherwise pass the returned nextCursor. Example {"universeId":123}.',
+    obj({ universeId: INT, all: BOOL, cursor: CURSOR }, ["universeId"]), true),
+  live("roxtra_asset_info", "dev.asset",
+    'Asset or place details (name, type, creator, price, for sale, sales, created, updated). versions:"published"|"saved" adds version history (newest first, limit 10-100, cursor to continue; owner access needed). Example {"assetId":1818,"versions":"published","limit":10}.',
+    obj({ assetId: INT, versions: { ...STR, enum: ["published", "saved"] }, limit: { ...INT, maximum: 100 }, cursor: CURSOR }, ["assetId"]), true),
+  live("roxtra_monetization", "dev.monetization",
+    'Game passes and developer products of a universe with prices and for-sale state. includeSales:true adds each pass\'s sale count (first 50 passes, one request each). kind: all|passes|products. Example {"universeId":123,"includeSales":true}.',
+    obj({ universeId: INT, kind: { ...STR, enum: ["all", "passes", "products"] }, includeSales: BOOL, limit: { ...INT, maximum: 200 } }, ["universeId"]), true),
+  live("roxtra_group_revenue", "dev.groupRevenue",
+    'Community funds plus revenue summary for a period (day|week|month|year, default month): pending Robux, total and each non-zero line. Needs owner or a payout/spend permission. Example {"groupId":7,"period":"week"}.',
+    obj({ groupId: INT, period: { ...STR, enum: ["day", "week", "month", "year"] } }, ["groupId"]), true),
+  live("roxtra_group_transactions", "dev.groupTransactions",
+    'Recent community transactions (newest first) of one transactionType (Sale default; also Purchase, GroupPayout, AdSpend, EngagementPayout...). Roblox throttles this endpoint hard: ROXTRA backs off and returns partial rows with rateLimited and nextCursor. pages 1-5. Example {"groupId":7,"limit":50}.',
+    obj({ groupId: INT, transactionType: { ...STR, maxLength: 40 }, limit: { ...INT, maximum: 100 }, pages: { ...INT, maximum: 5 }, cursor: CURSOR }, ["groupId"]), true),
+  live("roxtra_group_audit_log", "dev.auditLog",
+    'Community audit log (newest first): who did what (actionType such as ChangeRank, RemoveMember, AcceptJoinRequest, SpendGroupFunds, ConfigureItems). Filter by actionType or actor userId. pages 1-5, cursor to continue. Example {"groupId":7,"actionType":"ChangeRank","limit":25}.',
+    obj({ groupId: INT, actionType: { ...STR, maxLength: 60 }, userId: INT, limit: { ...INT, maximum: 100 }, pages: { ...INT, maximum: 5 }, cursor: CURSOR }, ["groupId"]), true),
+  live("roxtra_group_member_lookup", "dev.memberLookup",
+    'Look up up to 50 users (usernames or userIds) in one community: member or not, role and rank. includeRoles:true adds every role with memberCount. Example {"groupId":7,"usernames":["Builderman"],"includeRoles":true}.',
+    obj({ groupId: INT, usernames: { type: "array", items: { ...STR, maxLength: 50 }, minItems: 1, maxItems: 50 }, userIds: { type: "array", items: ID, minItems: 1, maxItems: 50 }, includeRoles: BOOL }, ["groupId"]), true),
+  live("roxtra_badges", "dev.badges",
+    'Badge stats: all badges of a universe (awarded, awarded past day, win rate, enabled) or one badgeId. all:true follows up to 5 pages. Example {"universeId":123}.',
+    obj({ universeId: INT, badgeId: INT, all: BOOL, cursor: CURSOR }), true),
+  live("roxtra_user_lookup", "dev.userLookup",
+    'Look up up to 100 users by userIds and/or usernames, including banned accounts (excludeBannedUsers:false). Adds isBanned and created for the first 25 unless details:false. Reports notFound. Example {"usernames":["Roblox"],"userIds":[1]}.',
+    obj({ userIds: { type: "array", items: ID, minItems: 1, maxItems: 100 }, usernames: { type: "array", items: { ...STR, maxLength: 50 }, minItems: 1, maxItems: 100 }, details: BOOL }), true),
+];
+
+const LIVE = new Map([...LIVE_DEFS, ...CLOUD_DEFS, ...DEV_DEFS].map((d) => [d.tool.name, d]));
+// State-changing tools: the browser asks the user before they run (unless the popup says otherwise). Reads never ask.
+const ASKS = new Set(["roxtra_batch", "roxtra_account_switch", "roxtra_account_save_current", "roxtra_accounts_recovery", "roxtra_accounts_export",
+  "roxtra_group_join", "roxtra_group_accept_join", "roxtra_group_create_role", "roxtra_group_update_role", "roxtra_group_set_role_permissions",
+  "roxtra_group_set_member_role", "roxtra_group_exile", "roxtra_roblox_fetch", "roxtra_apikey_create", "roxtra_apikey_update", "roxtra_apikey_revoke"]);
+const ASK_NOTE = { roxtra_batch: "only batches with writes", roxtra_accounts_export: "only with cookies (the default)", roxtra_roblox_fetch: "only non-GET", roxtra_accounts_recovery: "restore or discard" };
+const HELP_TOOL = { name: "roxtra_help", description: "Start here: what ROXTRA can do, every tool grouped by purpose, which tools need the user's approval in the browser, the current approval mode, and the error codes.", inputSchema: NONE, annotations: RO };
 
 const TOOLS = [
   { name: "roxtra_status", description: "Whether ROXTRA is connected, a shared two-role report is waiting, and the live browser bridge is up (live).", inputSchema: NONE, annotations: RO },
@@ -340,6 +388,8 @@ const TOOLS = [
     inputSchema: { type: "object", properties: { from: { type: "integer", minimum: 1 }, to: { type: "integer", minimum: 1 } }, additionalProperties: false }, annotations: RO },
   ...LIVE_DEFS.map((d) => d.tool),
   ...CLOUD_DEFS.map((d) => d.tool),
+  ...DEV_DEFS.map((d) => d.tool),
+  HELP_TOOL,
 ];
 
 function badValue(v, s) {
@@ -383,7 +433,7 @@ function validateArgs(def, args, stepIndex) {
   if (def.op === "group.acceptJoin" && ("userId" in args) === (args.all === true)) return "give either userId or all:true";
   if (def.op === "batch") for (const [i, step] of args.steps.entries()) {
     if (!onlyKeys(step, ["op", "tool", "params"]) || ("tool" in step) === ("op" in step) || !isObj(step.params)) return "give op or tool and params";
-    const target = "tool" in step ? LIVE.get(step.tool) : LIVE_DEFS.find(d => d.op === step.op);
+    const target = "tool" in step ? LIVE.get(step.tool) : [...LIVE.values()].find(d => d.op === step.op);
     if (!target?.op.startsWith("group.")) return "only group tools can run in a batch";
     const error = validateArgs(target, step.params, i);
     if (error) return `step ${i}: ${error}`;
@@ -392,17 +442,26 @@ function validateArgs(def, args, stepIndex) {
 }
 
 // ── MCP server: live bridge client ──
-function bridgeInfo() {
+// bridge.json is read once and reused while it works; a refused connection or token re-reads it once (nothing was sent).
+let bridgeCache = null;
+function bridgeInfo(fresh = false) {
+  if (bridgeCache && !fresh) return bridgeCache;
+  bridgeCache = null;
   const l = link();
   if (!l) return null;
   try {
     const b = JSON.parse(readFileSync(join(ROOT, l, "bridge.json"), "utf8"));
-    return isObj(b) && typeof b.pipe === "string" && b.pipe && typeof b.token === "string" && b.token ? b : null;
+    return bridgeCache = isObj(b) && typeof b.pipe === "string" && b.pipe && typeof b.token === "string" && b.token ? b : null;
   } catch { return null; }
 }
-function callBridge(op, params = {}, timeoutMs = RPC_TIMEOUT) {
-  const b = bridgeInfo();
-  if (!b) return Promise.resolve({ ok: false, error: LIVE_OFF });
+async function callBridge(op, params = {}, timeoutMs = RPC_TIMEOUT) {
+  const cached = !!bridgeCache;
+  const r = await callPipe(bridgeInfo(), op, params, timeoutMs);
+  if (cached && r.unsent) return callPipe(bridgeInfo(true), op, params, timeoutMs);
+  return r;
+}
+function callPipe(b, op, params, timeoutMs) {
+  if (!b) return Promise.resolve({ ok: false, code: "not_connected", error: LIVE_OFF });
   return new Promise((resolve) => {
     let done = false, buf = "", timer = null, sock = null;
     const finish = (v) => {
@@ -411,19 +470,23 @@ function callBridge(op, params = {}, timeoutMs = RPC_TIMEOUT) {
       try { sock?.destroy(); } catch { /* already closed */ }
       resolve(v);
     };
-    timer = setTimeout(() => finish({ ok: false, error: "ROXTRA live bridge timed out." }), timeoutMs);
+    let connected = false;
+    const off = () => ({ ok: false, code: "not_connected", error: LIVE_OFF, ...(connected ? {} : { unsent: true }) });
+    timer = setTimeout(() => finish({ ok: false, code: "timeout", error: "ROXTRA live bridge timed out. A write may still have run: check before retrying." }), timeoutMs);
     sock = net.connect(b.pipe);
     sock.setEncoding("utf8");
-    sock.on("connect", () => { try { sock.write(JSON.stringify({ id: randomBytes(12).toString("hex"), token: b.token, op, params }) + "\n"); } catch { finish({ ok: false, error: LIVE_OFF }); } });
+    sock.on("connect", () => { connected = true; try { sock.write(JSON.stringify({ id: randomBytes(12).toString("hex"), token: b.token, op, params }) + "\n"); } catch { finish(off()); } });
     sock.on("data", (chunk) => {
       buf += chunk;
       const i = buf.indexOf("\n");
-      if (i < 0) { if (buf.length > 2 * 1024 * 1024) finish({ ok: false, error: "bridge reply too large" }); return; }
-      try { const m = JSON.parse(buf.slice(0, i)); finish(isObj(m) ? m : { ok: false, error: "bad bridge reply" }); }
-      catch { finish({ ok: false, error: "bad bridge reply" }); }
+      if (i < 0) { if (buf.length > 2 * 1024 * 1024) finish({ ok: false, code: "too_large", error: "bridge reply too large" }); return; }
+      try {
+        const m = JSON.parse(buf.slice(0, i));
+        finish(!isObj(m) ? { ok: false, code: "bad_reply", error: "bad bridge reply" } : m.ok === false && m.error === "unauthorized" ? { ...m, unsent: true } : m);
+      } catch { finish({ ok: false, code: "bad_reply", error: "bad bridge reply" }); }
     });
-    sock.on("error", () => finish({ ok: false, error: LIVE_OFF }));
-    sock.on("close", () => { if (!done) finish({ ok: false, error: LIVE_OFF }); });
+    sock.on("error", () => finish(off()));
+    sock.on("close", () => { if (!done) finish(off()); });
   });
 }
 
@@ -448,12 +511,55 @@ function saveKey(file, args, data) {
   } catch (e) { try { rmSync(tmp, { force: true }); } catch { /* not written */ } throw e; }
 }
 
+const REPORT_TOOLS = ["roxtra_status", "roxtra_inspect_roles", "roxtra_compare_roles"];
+const GROUPS_OF = [
+  ["Start", /^roxtra_(help|status)$/], ["Shared role report (snapshot)", /^roxtra_(inspect|compare)_roles$/],
+  ["Developer stats and lookups", /^roxtra_(my_experiences|game_stats|universe_places|asset_info|monetization|badges|user_lookup|universes_list|universe_from_place|users_by_names|user_info|user_groups|groups_search)$/],
+  ["Community money and moderation", /^roxtra_group_(revenue|transactions|audit_log|member_lookup)$/],
+  ["Community and roles", /^roxtra_(group_|batch)/], ["Open Cloud API keys", /^roxtra_api/], ["Saved accounts", /^roxtra_account/], ["Raw Roblox requests", /^roxtra_roblox_fetch$/],
+];
+const MODE_TEXT = { ask: "Ask every time: each state-changing call waits for the user's click in the browser (90 s).", session: "Ask once per session per tool: the first call of each state-changing tool waits for a click; later ones run until the bridge disconnects.", never: "Never ask (trusted): state-changing calls run without a click. They are still logged in the ROXTRA panel." };
+async function help() {
+  const caps = await callBridge("meta.capabilities", {}, 1500);
+  const mode = caps.ok === true && isObj(caps.data) ? caps.data.approvalMode : null;
+  const groups = {};
+  for (const t of TOOLS) {
+    const g = (GROUPS_OF.find(([, re]) => re.test(t.name)) ?? ["Other"])[0];
+    (groups[g] ??= []).push({ name: t.name, readOnly: t.annotations?.readOnlyHint === true && !ASKS.has(t.name),
+      ...(ASKS.has(t.name) ? { needsApproval: ASK_NOTE[t.name] ?? true } : {}), summary: t.description.split(/(?<=\.)\s/)[0] });
+  }
+  return {
+    live: caps.ok === true, approvalMode: mode, approvalModeText: mode ? MODE_TEXT[mode] ?? null : "Unknown until the live bridge is connected (default: ask every time).",
+    howTo: [
+      "Reads never ask. State-changing tools may wait for the user to approve in the browser; if denied, do not retry unless the user asks.",
+      "Most write tools accept dryRun:true: it shows the exact change (current -> new values) without writing and without asking.",
+      "Lists are capped and paginated: pass the returned nextCursor to continue. Identical reads within 15 s are served from a short cache; writes clear it.",
+      "Everything runs as the account signed in to Roblox in the browser. Use roxtra_user_info (no args) to see which one.",
+    ],
+    errorCodes: {
+      not_connected: "Live bridge is down: ask the user to click Connect MCP in the ROXTRA toolbar panel.",
+      approval_denied: "The user said no. Nothing changed.", approval_timeout: "Nobody answered the browser prompt within 90 s. Nothing changed.",
+      bad_params: "Fix the arguments.", bad_request: "Fix the arguments.", bad_url: "Only https://*.roblox.com URLs.",
+      forbidden: "The signed-in account lacks permission (owner or a role permission).", challenge: "Roblox wants 2-Step Verification or a captcha: the user must act on Roblox.",
+      rate_limited: "Roblox throttled the endpoint: wait about a minute, then continue with the cursor.", http_error: "Roblox answered an error status (see details.status).",
+      timeout: "No answer in time. A write may still have run: check before retrying.", aborted: "Stopped: the login changed, the bridge disconnected, or the time limit was reached.",
+      too_large: "Reply too big: use compact/fields/limit.", permissions_mismatch: "Roblox did not apply every permission: see details.unconfirmed.",
+    },
+    tools: groups,
+  };
+}
+
 async function callTool(name, args) {
   const out = (o, isError = false) => ({ content: [{ type: "text", text: JSON.stringify(o) }], structuredContent: o, ...(isError ? { isError: true } : {}) });
-  const fail = (error) => out({ ok: false, error }, true);
+  const fail = (error, code = "bad_params") => out({ ok: false, code, error }, true);
   args ??= {};
   if (!isObj(args)) return fail("arguments must be an object");
-  const st = load();
+  if (name === "roxtra_help") {
+    if (!onlyKeys(args, [])) return fail("this tool takes no arguments");
+    return out(await help());
+  }
+  // Only the 3 report tools read report.json; live tools skip the disk read and re-validation.
+  const st = REPORT_TOOLS.includes(name) ? load() : null;
   if (name === "roxtra_status") {
     if (!onlyKeys(args, [])) return fail("this tool takes no arguments");
     const liveOn = st ? (await callBridge("__ping", {}, 500)).ok === true : false;
@@ -463,24 +569,30 @@ async function callTool(name, args) {
   }
   if (name === "roxtra_inspect_roles") {
     if (!onlyKeys(args, [])) return fail("this tool takes no arguments");
-    if (!st?.report) return fail(st ? NO_REPORT : NO_LINK);
+    if (!st?.report) return fail(st ? NO_REPORT : NO_LINK, st ? "no_report" : "not_connected");
     return out({ ok: true, ...st.report, note: SNAP_NOTE });
   }
   if (name === "roxtra_compare_roles") {
     if (!onlyKeys(args, ["from", "to"])) return fail("only from and to are allowed");
     if (("from" in args) !== ("to" in args)) return fail("give both from and to, or neither");
     for (const k of ["from", "to"]) if (k in args && (!Number.isSafeInteger(args[k]) || args[k] <= 0)) return fail(`${k} must be a positive integer role id`);
-    if (!st?.report) return fail(st ? NO_REPORT : NO_LINK);
+    if (!st?.report) return fail(st ? NO_REPORT : NO_LINK, st ? "no_report" : "not_connected");
     try { return out({ ...compare(st.report, args.from, args.to), note: SNAP_NOTE }); }
     catch (e) { if (e instanceof Bad) return fail("from and to must be the 2 different role ids in the report"); throw e; }
   }
   const def = LIVE.get(name);
-  if (!def) return fail("unknown tool");
+  if (!def) return fail("unknown tool", "unknown_tool");
   const bad = validateArgs(def, args);
   if (bad) return fail(bad);
   if (name === "roxtra_account_switch" && !("id" in args) && !("userId" in args) && !("name" in args)) return fail("give at least one of id, userId, name");
   if (name === "roxtra_apikey_create" && !("name" in args) && !("rawBody" in args)) return fail("give name or rawBody");
   if (name === "roxtra_universe_from_place" && !("placeId" in args) && !("placeIds" in args)) return fail("give placeId or placeIds");
+  if (name === "roxtra_game_stats" && !("universeId" in args) && !("universeIds" in args)) return fail("give universeId or universeIds");
+  if (name === "roxtra_badges" && !("universeId" in args) === !("badgeId" in args)) return fail("give universeId or badgeId");
+  if (name === "roxtra_user_lookup" && !("userIds" in args) && !("usernames" in args)) return fail("give userIds or usernames");
+  if (name === "roxtra_group_member_lookup" && !("userIds" in args) && !("usernames" in args) && args.includeRoles !== true) return fail("give userIds, usernames or includeRoles:true");
+  if (name === "roxtra_my_experiences" && "groupId" in args && "userId" in args) return fail("give groupId or userId, not both");
+  if (name === "roxtra_roblox_fetch" && args.dryRun === true && (args.method ?? "GET") === "GET") return fail("dryRun is for non-GET requests; a GET changes nothing");
   if (def.op === "users.groups" && [args.userId, args.userIds, args.savedAccounts].filter(Boolean).length > 1) return fail("choose one of userId, userIds or savedAccounts");
 
   let params = args, savePath;
@@ -488,7 +600,7 @@ async function callTool(name, args) {
   const res = await callBridge(def.op, params);
   if (!isObj(res) || res.ok !== true) {
     const r = isObj(res) ? res : {};
-    return out({ ok: false, error: typeof r.error === "string" ? r.error : "bridge error", ...(r.code ? { code: r.code } : {}), ...(r.details !== undefined ? { details: r.details } : {}) }, true);
+    return out({ ok: false, error: typeof r.error === "string" ? r.error : "bridge error", code: typeof r.code === "string" ? r.code : "error", ...(r.details !== undefined ? { details: r.details } : {}) }, true);
   }
   const data = res.data;
   if (def.op === "batch" && data?.summary?.failed > 0) return out(data, true);
@@ -520,7 +632,7 @@ async function rpcReply(line) {
   switch (m.method) {
     case "initialize": return ok({ protocolVersion: VERSIONS.includes(p.protocolVersion) ? p.protocolVersion : VERSIONS[0], capabilities: { tools: {} },
       serverInfo: { name: "roxtra", version: "2" },
-      instructions: "ROXTRA. Live tools use the user's local ROXTRA browser bridge (click Connect MCP in the ROXTRA toolbar panel): saved accounts and switching, group and role/admin permissions, Open Cloud API keys, authenticated Roblox requests. The 3 report tools answer from one shared two-role role report. Start with roxtra_status." });
+      instructions: "ROXTRA. Live tools use the user's local ROXTRA browser bridge (click Connect MCP in the ROXTRA toolbar panel): saved accounts and switching, group and role/admin permissions, Open Cloud API keys, authenticated Roblox requests, and developer stats (experiences, monetization, revenue, transactions, audit log, badges, assets, users). State-changing tools may wait for the user's approval in the browser; most accept dryRun:true to preview. The 3 report tools answer from one shared two-role role report. Start with roxtra_help or roxtra_status." });
     case "ping": return ok({});
     case "tools/list": return ok({ tools: TOOLS });
     case "tools/call":

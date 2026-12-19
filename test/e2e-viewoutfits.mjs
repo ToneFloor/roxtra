@@ -43,7 +43,7 @@ try {
   const b = await page.evaluate(() => {
     const btn = document.querySelector("#rx-wear .rx-wr-head [data-rx=view-outfits]"); if (!btn) return null;
     const h2 = btn.parentElement.querySelector("h2").getBoundingClientRect(), r = btn.getBoundingClientRect();
-    return { text: btn.textContent, right: Math.round(btn.parentElement.getBoundingClientRect().right - r.right), overlap: r.left < h2.right, cls: btn.className };
+    return { text: btn.textContent, right: Math.round(btn.parentElement.getBoundingClientRect().right - btn.parentElement.lastElementChild.getBoundingClientRect().right) /* Copy outfit (profile.copyOutfit) may follow it */, overlap: r.left < h2.right, cls: btn.className };
   });
   check("button in the Currently Wearing header, right side, no overlap", b && b.text === "View outfits" && b.right <= 1 && !b.overlap && b.cls.includes("btn-control-xs"), JSON.stringify(b));
   check("nothing loaded before the click", outfitCalls === 0 && !scripts.has("viewoutfits-ui.js"));
@@ -60,7 +60,7 @@ try {
   await addMenu(page);
   await page.click("#user-profile-header-contextual-menu-button");
   await page.waitForSelector("[data-rx=vo-item]", { timeout: 4000 }).catch(() => {});
-  const mi = await page.evaluate(() => { const i = document.querySelector("[data-rx=vo-item]"); return i && { text: i.textContent, role: i.getAttribute("role"), cls: i.className, last: i.parentElement.lastElementChild === i }; });
+  const mi = await page.evaluate(() => { const i = document.querySelector("[data-rx=vo-item]"); return i && { text: i.textContent, role: i.getAttribute("role"), cls: i.className, last: i.parentElement.lastElementChild === i || i.nextElementSibling?.dataset.rx === "co-item" }; });
   check("'...' menu gets a View outfits item with Roblox's item classes", mi && mi.text === "View outfits" && mi.role === "menuitem" && mi.cls.includes("foundation-web-menu-item") && mi.last, JSON.stringify(mi));
   await page.click("[data-rx=vo-item]");
   await page.waitForSelector("[data-rx=outfits-dialog] .rx-ocard", { timeout: 8000 }).catch(() => {});

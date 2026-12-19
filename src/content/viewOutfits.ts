@@ -14,10 +14,13 @@ const CSS = `
 .rx-vo-x:hover{background:var(--rx-hover)}
 `;
 let dialog: HTMLElement | null = null;
-export function openOutfits(uid: number, prices: boolean): void {
+/** The Copy outfit panel (content/copyoutfit-ui.js), loaded on its click; no outfit id = what they wear now. */
+const copy = (uid: number, outfitId?: number) => void import(chrome.runtime.getURL("content/copyoutfit-ui.js")).then((m) => m.openCopy(uid, outfitId)).catch(String);
+
+export function openOutfits(uid: number, prices: boolean, _vo = true, canCopy = false): void {
   injectStyle("rx-vo-panel", `${CSS}${CATS_CSS}${AVATAR_CSS}${OUTFIT_CSS}`);
   if (dialog?.isConnected) return;
-  const panel = buildOutfitsPanel({ uid, showPrices: () => prices, onLabel: () => {} });
+  const panel = buildOutfitsPanel({ uid, showPrices: () => prices, onLabel: () => {}, onCopy: canCopy ? (id) => copy(uid, id) : undefined });
   const close = () => { document.removeEventListener("keydown", esc, true); closeAnimated(dialog, { remove: true, backdrop: true }); };
   const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
   const x = h("button", { type: "button", class: "rx-vo-x", "aria-label": "Close", onclick: close }, icon("close", 18));
@@ -31,9 +34,11 @@ export function openOutfits(uid: number, prices: boolean): void {
 
 
 /** "View outfits" at the end of the profile's "..." menu, cloned from Roblox's first item so it looks the same. The menu exists only while open. */
-export async function menuItem(uid: number, prices: boolean): Promise<void> {
+export async function menuItem(uid: number, prices: boolean, vo = true, canCopy = false): Promise<void> {
   const first = await waitFor<HTMLElement>('[role="menu"] [role="menuitem"]', 2000);
-  if (!first?.parentElement || first.parentElement.querySelector("[data-rx=vo-item]")) return;
-  first.parentElement.append(h("button", { type: "button", role: "menuitem", class: first.className, "data-rx": "vo-item", tabindex: "-1", style: { width: "100%" },
-    onclick: () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); openOutfits(uid, prices); } }, "View outfits")); // Escape lets Roblox close its menu
+  if (!first?.parentElement || first.parentElement.querySelector("[data-rx=vo-item],[data-rx=co-item]")) return;
+  const item = (key: string, label: string, run: () => void) => h("button", { type: "button", role: "menuitem", class: first.className, "data-rx": key, tabindex: "-1", style: { width: "100%" },
+    onclick: () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); run(); } }, label); // Escape lets Roblox close its menu
+  if (vo) first.parentElement.append(item("vo-item", "View outfits", () => openOutfits(uid, prices, vo, canCopy)));
+  if (canCopy) first.parentElement.append(item("co-item", "Copy outfit", () => copy(uid)));
 }

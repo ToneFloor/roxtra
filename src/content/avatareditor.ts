@@ -1130,6 +1130,22 @@ function gamesPane(): { el: HTMLElement; render: () => void } {
   return { el, render };
 }
 
+// ── UGC Tester tab: the tester module (content/ugctester-ui.js) is imported on the first open of this tab; preview only ──
+let ugcOn = true;
+function ugcPane() {
+  const el = h("div", { "data-rx": "ugc-pane" });
+  let t: import("./ugcTester").Tester | null = null, p: Promise<void> | null = null, keep: import("./ugcTester").Ref[] = [];
+  return {
+    el,
+    render: () => {
+      p ??= (import(/* @vite-ignore */ chrome.runtime.getURL("content/ugctester-ui.js")) as Promise<typeof import("./ugcTester")>)
+        .then((u) => { if (!t && el.isConnected) t = u.mountTester(el, { inline: true, refs: keep }); })
+        .catch(() => { p = null; el.textContent = "Could not load the UGC Tester: reload the page."; });
+    },
+    destroy: () => { if (t) keep = t.refs(); t?.destroy(); t = null; p = null; }, // the tab keeps its item list while you look at other tabs
+  };
+}
+
 // ── panel ────────────────────────────────────────────────────────────────────
 function openPanel(panel: HTMLElement): () => void {
   const confirmHost = h("div", null);
@@ -1144,6 +1160,7 @@ function openPanel(panel: HTMLElement): () => void {
     ["plan", "Wear plan", planPane, st.cfg.multi], ["roller", "Roller", rollerPane, st.cfg.multi],
     ["body", "Body", bodyPane, st.cfg.body], ["emotes", "Emotes", emotesPane, st.cfg.emotes],
     ["rotator", "Outfit rotator", rotatorPane, st.cfg.rotator], ["games", "Game outfits", gamesPane, st.cfg.gameOutfits],
+    ["ugc", "UGC Tester", ugcPane, ugcOn],
   ];
   const bar = h("div", { class: "rx-tabs" });
   const panes = new Map<string, Pane>();
@@ -1199,6 +1216,7 @@ export async function openStudio(host: StudioHost): Promise<HTMLElement | null> 
   st.cfg = { wear: !!s["avatar.wearOutfit"], multi: !!s["avatar.multiEquip"], save: !!s["avatar.saveOutfit"], body: !!s["avatar.bodyAdvanced"], studio3d: s["avatar.studio3d"] !== false,
     emotes: !!s["avatar.emotes"], rotator: !!s["avatar.rotator"], gameOutfits: !!s["avatar.outfitPerGame"], thumb: !!s["avatar.thumbnailCamera"] };
   st.caps = capsFrom(s["avatar.accessoryCap"] ?? 20);
+  ugcOn = s["avatar.ugcTester"] !== false;
   injectStyle("roxtra-avatareditor", CSS);
   const title = st.cfg.studio3d ? "ROXTRA Avatar Studio" : "ROXTRA avatar tools";
   const close = h("button", { class: "rx-x", type: "button", title: "Close", "aria-label": `Close ${title}`, "data-rx": "close" }, icon("close", 18));

@@ -20,6 +20,8 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 - ✅ Hide the event banner Roblox shows under your friends (on by default; the same switch as the banner's row in Customize Home)
 - ✅ Customize Home: a button next to the Home title opens the Layout editor's Home tab. It lists the real sections by name (Friends, Continue, Favorites, Recommended For You, Standout Games, the event banner, ROXTRA's panels and greeting, and any other section Roblox shows). You can drag them or use the arrows, show or hide them, use "Reset to Roblox's order" and use "ROXTRA default". Sections Roblox adds later appear below the ones you placed. ROXTRA's greeting and panels stay on top unless you move them. Only CSS order and display change: ROXTRA tags the sections and never moves Roblox's nodes, uses no `:has()` and watches only the section wrapper's own children. A stand-in test checks a Home with 300 tiles and 160 friends; the real Home still needs a check
 - ✅ Player counts on Home game tiles that show none; a friend's game name opens that game's page (tested with stand-in pages; needs a check on the real Home page)
+- ✅ Games you develop (restored; it shipped on 2026-12-15 and was dropped in the 2026-12-16 Home rework): a collapsed card under the friends row with your public experiences, each with an Edit in Studio button (opens Roblox Studio's EditPlace link; the browser asks first). Loads nothing until opened; Customize Home can move or hide it (RoGold port)
+- ✅ Friends row order by status (Studio / in game / online / offline, four orders), pinned friends in their own row, mouse wheel over the friends row scrolls the page, hide the Home heading, Home width (wide / wider / fill). All off by default (RoGold ports; tested on a stand-in Home with 150 friends and 300+ tiles, needs a check on the real Home page)
 - ✅ Retro home greeting (off by default): your avatar and a big "Hello, <name>!" at the top of Home, with a new message of the day on every visit (built-in list in `messages/motd.txt`, your own list, both or none; {name} {username} {time} placeholders). Streamer mode blurs it (tested with stand-in pages; needs a check on the real Home page)
 
 ## Friends
@@ -31,9 +33,11 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 - ✅ Verified, New account, Veteran and Mutual tags show only in the friend requests panel
 - ✅ Ask before removing a friend on their profile. This and the pending request control rely on English button labels.
 - ✅ Cancel a friend request you sent: a button next to Pending, asks first (off by default; both buttons tested with stand-in pages only)
+- ✅ Trusted friend on a friend's profile: shows the status; send, accept, decline or remove after a confirm (off by default; stand-in pages only)
 - ✅ Friends since and mutual friends; friends who played a game
 - ✅ Friend activity notifications and quiet hours (both off by default)
 - ✅ New message notifications (off by default): a pop-up when a new message reaches your inbox; one unread-count check every 5 minutes, the inbox only when the count rises; never marks anything read (tested with a mocked Roblox; needs a signed-in check)
+- ✅ Clean messages view on /my/messages (on by default, read-only): Inbox / Sent / News / Archive with unread dots, dates and a reading pane above Roblox's page; reading never marks read. Mark read / unread, Archive, Move to inbox only with "Mark read, unread and archive" (off by default) and a confirm
 - ✅ Organise friends: pins, Best friends, your own categories, titles and filters
 
 ## Profiles
@@ -41,11 +45,13 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 - ✅ Banned profiles show their public details, Currently Wearing (3D view and one row of worn items), Friends, Groups and Games, like a normal profile (each only when Roblox shares it)
 - ✅ Compact Currently Wearing on profiles (category tabs, one scrolling row with arrows, prices, total cost); Friends above Communities; Communities arrow centred on the thumbnails
 - ✅ Rolimon's value and RAP below profile counts link to the player's graph. One cached request per profile.
+- ✅ Limiteds card at the end of a profile: total Value, RAP, number of limiteds and the five most valuable items with Rolimons links. Reads nothing until it is scrolled to, public inventories only, one paginated read cached for 10 minutes.
 - ✅ Friends row on profiles that have none, between Currently Wearing and Communities
 - ✅ Outfits on profiles. About shows age band, most-played-together game and a join date when Roblox omits it.
 - ✅ View outfits on profiles: a button in the Currently Wearing header and an item in the profile's "..." menu open the player's public outfits in a dialog. Nothing loads until you click (stand-in test; needs a check on a real profile's "..." menu)
+- ✅ Copy outfit on profiles (next to View outfits, in the "..." menu, and on each outfit in View outfits): every item of the look with what you own, prices, Plus estimate, Limited resale price, balance after; Wear what I own (with an optional Save as new outfit) and Buy missing (one item at a time with a fresh price check, ticks per item, Limiteds only when ticked), each behind a confirm (mocked tests; live purchase not yet tried)
 - Missing from ROXTRA — profile social links (Discord, YouTube, Twitch and more). Native coverage is unverified.
-- ✅ Private notes on any user; hover preview on players
+- ✅ Private notes on any user; hover preview on players and communities (community card: emblem, owner, members, visits, description, shout)
 - ✅ Queue to join from a profile (off by default). ROXTRA waits up to an hour for a matching friend server with a confirmed opening. Full servers stay queued. Unknown capacity increases the delay and five consecutive failed checks stop the queue. A spot is not reserved.
 - ✅ Inventory section on profiles (accessories, clothing, heads and body, emotes, gear, places, creations; 25 per page; private inventories say so)
 - ✅ Game completion on profiles: for every game the player has a badge in, owned vs total badges (obtainable only, or all), search, sort by completion, badge count, name or recently earned; open a game for its earned and missing badges. Starts only on Load, can be stopped, kept on this computer for 7 days (tested with stand-in data; needs a check on a real profile)
@@ -64,11 +70,21 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 - ✅ "Opening Roblox…" notice after ROXTRA's own Quick Play, server Join, quick join and Queue to join launches: the game, automatic or selected server, and a friend or region only when known (Streamer Mode hides names). It never says the game opened. After a server Join it lasts until Roblox's start page loads.
 - ✅ Hidden or private games show their public details
 - ✅ Private servers block: pin, hide, save links people gave you; your own servers show renewal date, price and Copy invite link
+- ✅ Private server overview on the Configure Private Server page (on by default, read-only): game, status, renewal, price, friends access, link and allowed players; rename, on/off, friends, remove a player and renewal only with "Change private server settings from the overview" (off by default) and a confirm
 - ✅ Regenerate private-server invite link: new link, old one stops working; asks first (off by default)
 - ✅ Server region (off by default). City names need a successful lookup. Join closest chooses the lowest reported ping.
 - ✅ Automatic lookups start as cards appear when Server region is enabled. Turn them off for manual checks. Limit of 12 automatic lookups per page.
 - ✅ Avatar type note above Play: says your avatar will change when a game forces R6 or R15
 - ✅ Exact numbers on game stats: hover Active, Favorites, Visits or the like bar
+- ✅ Live "Updated" time on game pages (on by default, setting "Live \"Updated\" time on game pages"): Roblox's Updated stat reads "12 minutes ago" / "3 hours ago" / "Yesterday" / the date and keeps counting while the page is open, exact time in the tooltip. One games API read at load, then one timer (30 s under an hour, 5 min after, paused while the tab is hidden) and a re-read every 5 min while visible to catch a new upload. Lazy module `content/updated-ui.js`. Not on game cards (the tile hover card already shows the Updated date). Tested on a stand-in game page with the live stat markup
+- ✅ Game overview strip (on by default, "Game overview strip"): under the title, playing now with a players-this-session sparkline, visits, favorites, like-ratio bar, server size, genre, created / updated, your playtime chip, Copy place ID / universe ID, Creator Hub + Analytics links when you can manage the game. One games read a minute, only while the tab is visible. Lazy module `content/overview-ui.js`. Tested on a stand-in page (light and dark)
+- ✅ Live game stats (on by default): Roblox's Active / Favorites / Visits follow the same once-a-minute read
+- ✅ More from this creator (on by default) and Top songs (on by default): rows at the end of About, loaded only when scrolled to
+- ✅ Random server button next to Play (on by default) and "What Play does" (default Roblox's pick; random, fewest players, fullest with room, lowest ping)
+- ✅ Copy the full server ID from a server card; RoGold-style badge paging (Previous / Next, 15 a page) and Roblox's rarity words on sorted badges
+- ✅ Off by default: Badges in their own tab, Organizable game tabs (drag), Smaller game thumbnail, Private server quick options (Active / Friends can join, changes your server)
+- ✅ Find hidden badges you earned (button, logged in), show friends who can join your private server, All-ages review notice (managers only)
+- ✅ Confirm before joining private server links (on by default): a ?privateServerLinkCode= link waits for Join before Roblox starts
 - ✅ Playtime tracking (off until you turn it on): a Playtime page with a heatmap and totals
 - ✅ "Played X h" chip on game pages: last 7 days from Roblox's own screen time; falls back to your tracked total
 
@@ -78,6 +94,7 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 - ✅ Block list: hide experiences and Catalog items by keyword or by creator
 - ✅ Local playlists: save games into your own lists; the built-in Bookmarks playlist comes first and holds your old bookmarks
 - ✅ Hover buttons on game tiles (Home rows, Charts, Discover): Add to playlist, Hide from recommendations (folds the tile away, Undo), Random server, Play, game info, View Servers, and avatars of friends playing it with a player card; each button and the friends stack can be turned off. Replaces Quick play's button on those tiles. A stand-in test checks the signed-in Home tiles; logged-out Charts tiles were checked live
+- ✅ Discovery Roulette on Charts and Discover: pick a chart and how far down to look, spin, open a random experience (on by default; reads Roblox's chart list only when opened). Simple Charts (off by default) hides the title and filter pills
 
 ## Avatar
 - ✅ Avatar Studio inside Roblox's avatar editor: a ROXTRA tab in the editor's own tab row opens the studio in the page, under the tabs (no floating button or window, nothing over the chat). It loads only when you point at that tab; the page itself gets a 5 KB script, no requests and no page-wide observer (tested on a stand-in editor page; needs a logged-in check of Roblox's real tab row)
@@ -86,19 +103,21 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 - ✅ Live 3D preview. Saving and overwriting outfits are off by default.
 - ✅ Outfit roller tab in the avatar tools: roll an outfit slot by slot, and lock the slots you like
 - ✅ Outfit rotator and outfit per game (both off by default)
-- ✅ All avatar editor tabs on screen (on by default, setting "Show all avatar editor tabs (no sideways scrolling)"): Roblox's tab row wraps onto rows instead of hiding Backgrounds, Animations and ROXTRA behind the arrow scroller, tabs size to their label, and each tab's category menu wraps its columns into a grid inside the tab block. CSS plus one click listener; nothing loaded or sent (tested on a stand-in editor page with the live 938 px / nine-tab markup; needs a logged-in check of the real arrows and menus)
-- ✅ Outfits with deleted items (on by default, setting "Fix outfits with deleted items"): an outfit that shows Roblox's grey placeholder because one of its items was deleted or moderated gets a small "1 item unavailable" badge and a picture of the outfit without those items (rendered by Roblox, cached a day). Only outfits on screen are checked, in one batched request. Clicking it lists the missing items (name and id) and offers Wear the rest or Cancel; the Avatar Studio's Wear does the same. Healthy outfits keep Roblox's own click (detection checked against the real public endpoints, logged out; the editor part tested on a stand-in page; needs a logged-in check)
-- ✅ 3D preview button on item pages, now with correct textures
+- ✅ All avatar editor tabs on screen (on by default, setting "Show all avatar editor tabs (no sideways scrolling)"): Roblox's tab row wraps onto rows instead of hiding Backgrounds, Animations and ROXTRA behind the arrow scroller, tabs are evenly spaced (each is its label plus an equal share of the spare width, label and chevron centred, one padding, wraps to a second row only when the labels no longer fit), ROXTRA's tab carries a small brand-red dot, and each tab's category menu wraps its columns into a grid inside the tab block. CSS (`content/avtabs.css`, @import-ed only while on) plus one click listener; nothing sent (tested on a stand-in editor page with the live 938 px / nine-tab markup; needs a logged-in check of the real arrows and menus)
+- ✅ Outfits with deleted items (on by default, setting "Fix outfits with deleted items"): an outfit that shows Roblox's grey placeholder because one of its items was deleted or moderated gets a small "1 item unavailable" badge and a picture of the outfit without those items (rendered by Roblox, cached a day). Only outfits on screen are checked, in one batched request. Clicking it lists the missing items (name and id) and offers Wear the rest or Cancel; the Avatar Studio's Wear does the same. Healthy outfits keep Roblox's own click. A picture that fails is asked for again later, and the reason is on the card (data-rx-ob-err) (detection checked against the real public endpoints, logged out; the editor part tested on a stand-in page; needs a logged-in check)
+- ✅ Item and bundle pages open in 3D with the item on your own avatar (setting "Open item pages in 3D": On my avatar (default) / Item only / Off). The item replaces what you wear in the same slot; bundles put on every part. Switch "On my avatar / Item only" in the view; "2D" goes back. Roblox's own 3D button opens this view. The 2D picture stays until the model is drawn (no jump). Preview only: your avatar never changes. Renders cached per tab. Logged out: stays 2D (Roblox builds 3D only for signed-in viewers). Emotes play on a stand-in body. (Tested with stand-in answers and logged out live; needs a logged-in check)
 
 ## Items and inventory
 - ✅ Recently viewed items appear in History on item pages.
-- ✅ Market insights on Limiteds: one-year price chart, RAP, lowest listing against RAP, 14-day trend, sales per day, and low, high and average over 30, 90 and 365 days
+- ✅ Market insights on Limiteds (Rolimons-style value card): Rolimons Value, value vs RAP, best price vs value, demand meter, trend, Projected / Hyped / Rare / Limited U badges and an Open on Rolimons link; lowest listing with the number of resellers, RAP, 14-day trend, sales per day; a price chart with average sale price, estimated RAP and a Value line, volume bars, 30 / 90 / 180-day ranges and a hover / keyboard tooltip with exact numbers (K/M figures elsewhere, exact in tooltips); low, high and average over 30, 90 and 180 days. The card and chart are a lazy module fetched when the panel nears the screen; Rolimons is the shared 10-minute cached table (item.rolimons switches that part off)
+- ✅ UGC Tester: paste asset ids, item or bundle links and try them on your avatar or a grey mannequin in 3D, mix several, switch R15 / R6 and one body colour; emotes, animations and images are listed with the reason they cannot be shown. Opens from Test on avatar in an item's 3D view, the UGC Tester tab of the Avatar Studio, or roblox.com/my/avatar#rx-ugc (=ids). Render requests and reads only: your real avatar never changes (avatar.ugcTester)
 - ✅ Price floor, and the Robux you keep after Roblox's 30% fee; details of hidden or moderated items
-- ✅ Item alerts for price drops and sales (off by default). The Activity page keeps a log.
+- ✅ Item alerts for price drops and sales (off by default), plus new releases from up to 10 watched creators (users or groups, added on the Activity page). The Activity page keeps a log.
 - ✅ Remove favourites from the grid after confirmation (off by default)
 - ✅ Bundles an item comes in; owned since and last equipped
 - ✅ Items in this bundle: every item of a bundle with its asset ID, Copy on each and Copy all IDs (checked live on a bundle page, logged out)
 - ✅ ROXTRA inventory and favourites panel with archive
+- ✅ Limiteds values in the inventory panel: total Value, RAP and count, the most valuable items with Rolimons links, Value and demand chips on each card, Value sort, Count all (up to 1,000 limiteds, cached 10 minutes). Clear archive (every account on this device, two clicks). Page mode (off by default) shows the panel in place of Roblox's inventory and favorites pages.
 - ✅ "Owned" tick on marketplace cards of items you own (tested with stand-in answers; needs a logged-in check)
 - ✅ "Hide owned" switch on the catalog: hides the cards that carry the Owned tick; your choice is remembered
 - ✅ "12 left" on limited cards: copies still in stock, or Sold out; works logged out
@@ -118,6 +137,7 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 - ✅ Trade rules start in simulation mode when enabled. Live mode allows confirmed batches of inbound declines or outbound cancellations. Both switches start off. Automatic declines are unavailable.
 - ✅ Block button on inbound trades and trade notifications (both off by default)
 - ✅ Values on Roblox's own trade page: Value, RAP, demand, trend and Projected/Rare/Hyped under each item, Value and RAP totals per side (Robux after Roblox's 30% fee), the result in Robux and % (green gain, red loss), and a W/L chip on list rows. Uses the same cached Rolimons list. Built from the owner's screenshots of the new layout with no dependence on Roblox's class names; tested on a stand-in page, needs a check on the real /trades
+- ✅ Trade card under both sides (Rolimons-style): Value and RAP per side, a give/get bar, the result in Robux and %, Projected warnings and Rolimons links per item. Detail level Beginner / Advanced / Expert (Expert adds an item table with demand, trend, flags and serials); serials and counting received Robux after the fee are switches. Every trade row on screen gets its W/L chip: details are read one at a time, a 429 is waited out, and each trade is read once per tab session.
 - ✅ Completed trades history in Trade insights: best and worst trade and a net-profit-over-time line; Item page and Rolimons links on every item
 
 ## Money
@@ -147,6 +167,7 @@ The read-only dashboard loads data on demand. Cache times range from 1 to 10 min
 ## Search and shortcuts
 - ✅ Power Search (Ctrl+K): users, games, items, communities, Creator Docs, DevForum and your own games
 - ✅ Suggestions in Roblox's top-bar search box: friends first (with pictures), the exact username (banned accounts too, with a Banned tag), people, experiences, communities and items; arrow keys and Enter; Roblox's own "in Games / Marketplace" rows stay below. Loads on the first click into the box (checked live logged out; the friends part needs a signed-in check)
+- ✅ "Open in Power Search" as the last suggestion row: opens Power Search with what you typed (arrow keys reach it too)
 - ✅ Banned users in People search: an exact username or user id of a banned account shows as the first result with its real name, rebuilt picture and a Banned tag (checked live logged out; the rebuilt picture needs a signed-in session)
 - ✅ Right-click a supported link on Roblox (game, item, player, community, badge, pass): Copy ID or Copy clean link; on a game, Copy universe ID
 
@@ -168,12 +189,16 @@ The read-only dashboard loads data on demand. Cache times range from 1 to 10 min
 
 ## Look and speed
 - ✅ Follow Roblox’s theme and adjust corner roundness, font and page width. AMOLED black and custom accents start off.
-- ✅ Theme packs (Appearance > Theme packs): one JSON file re-colours the whole site (34 colour tokens on Roblox's own variables and parts, corners, page width, fonts, 7 image slots, 25 icon slots, optional CSS the user must allow). Import a file or pasted JSON, preview with contrast notes, apply, remove, export your current look. Built in: Classic 2012, Midnight Red, Paper, Terminal. Every pack is sanitized (colours, rbxcdn/data images only, SVG allow-list, CSS without @import/foreign url()/ROXTRA targets) and injected at page start with no flash. Guide for people and AI chats: [docs/THEMING.md](docs/THEMING.md). Logged-in sidebar and top-bar icon slots are not yet checked on a real session.
+- ✅ Theme packs (Appearance > Theme packs): one JSON file re-colours the whole site (34 colour tokens on Roblox's own variables and parts, corners, page width, fonts, 7 image slots, 25 icon slots, optional CSS the user must allow). Import a file or pasted JSON, preview with contrast notes, apply, remove, export your current look. Built in: Classic 2012, Midnight Red, Paper, Terminal. Every pack is sanitized (colours, rbxcdn/data images only, SVG allow-list, CSS without @import/foreign url()/ROXTRA targets) and injected at page start with no flash. Theme creator ("Create a theme" / "Edit in creator", loaded on click): click any part of a page preview to edit its colours and corners for light and dark, with contrast hints, Undo and Apply/Export; Appearance > Theme creator switches Visual / Classic (all fields in a list). Guide for people and AI chats: [docs/THEMING.md](docs/THEMING.md). Logged-in sidebar and top-bar icon slots are not yet checked on a real session.
 - ✅ Shared section headers with shortcuts to feature settings. Shared type styles start at 12px. Native controls can inherit smaller text.
 - ✅ Retro options: classic top bar, flat buttons, tighter spacing (off by default)
+- ✅ Left menu modes (off by default, Layout group): tiny (icons only, names as tooltips), Roblox's menu button opens and closes the menu at every width (closed state kept), pinned open on narrow windows; hide the Roblox Plus link (Cleanup). Your age group (13+ / <13) beside your name on the top bar and a "Voice banned until ..." line under your name while voice chat is suspended (one request each, kept 10 minutes). Game card size (compact / large) and Lock sideways scrolling for the game rows on Home and Charts. RoGold ports; built against Roblox's Navigation bundle and stylesheet, tested on stand-in pages, need a check while signed in
 - ✅ Use Layout in the gear menu (or Customize Home on the Home page) to edit sidebar and top-bar links, arrange or hide Home sections and import or export layouts. Hide chat starts off.
 - ✅ Custom CSS and reduced animations (reduced animations start off)
+- ✅ Smoother animations (off by default, Performance > "Smoother animations", may cost some performance): tiles lift 2 px on hover, menus/dropdowns/popovers slide in, dialogs fade and grow in, tab panes and page content fade in, buttons press, smooth page scrolling. Pure CSS (`content/motion.css`, opacity/translate/scale only, zero-specificity selectors so Roblox's own transitions win), @import-ed by core only while on; off under the system reduced-motion setting and while "Reduce animations" is on
 - ✅ Skip drawing off-screen sections, cache requests and share waits for page elements. Individual lists still watch for changes.
+- ✅ Lighter visuals (off by default): no background blur, looping profile effects held still, Roxtra 3D previews turn only while pointed at
+- ✅ Classic default place icons (off by default), Date format for Roxtra's own panels (9 formats), Hide the Buy Robux bonus banner (off by default)
 
 ## Not done or not possible
 - The 40% method: waiting for your go.

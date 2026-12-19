@@ -127,6 +127,7 @@ export function themePackPanel(o: ThemePackUiOpts): HTMLElement {
     for (const [id, c] of cards) c.setAttribute("aria-current", String(active?.source === id));
     if (!active) { activeEl.replaceChildren(h("span", null, "No theme pack: Roblox's own look.")); return; }
     activeEl.replaceChildren(h("span", null, "Active: ", h("b", null, active.pack.name), ` by ${active.pack.author}${active.allowCss && active.pack.css ? " (with its extra CSS)" : ""}`),
+      h("button", { type: "button", class: o.btn("btn"), onclick: () => void creator(active?.pack ?? null) }, "Edit in creator"),
       h("button", { type: "button", class: o.btn("btn"), onclick: remove }, "Remove"));
   }
 
@@ -158,13 +159,32 @@ export function themePackPanel(o: ThemePackUiOpts): HTMLElement {
   }
   function close() { prev.hidden = true; prev.replaceChildren(); }
 
+  // Theme creator (shared/themeCreatorUi.ts, built as content/themecreator-ui.js): loaded on the first click, so this panel stays small.
+  const creatorHost = h("div", { hidden: true });
+  let loadingCreator = false;
+  async function creator(start: ThemePack | null) {
+    if (loadingCreator) return;
+    loadingCreator = true;
+    try {
+      const m = await import(/* @vite-ignore */ chrome.runtime.getURL("content/themecreator-ui.js")) as typeof import("./themeCreatorUi");
+      const mode = o.settings()["theme.creatorMode"] === "classic" ? "classic" : "visual";
+      const shut = () => { creatorHost.hidden = true; creatorHost.replaceChildren(); };
+      creatorHost.replaceChildren(m.openCreator({ start, mode, embedded: o.embedded, btn: o.btn, toast: o.toast, close: shut,
+        apply: (p) => apply(p, "creator", !!(p.css && active?.allowCss && active.pack.css === p.css)) }));
+      creatorHost.hidden = false; close();
+      creatorHost.scrollIntoView({ block: "nearest" });
+    } catch { o.toast("Could not open the theme creator (reload the page)"); }
+    finally { loadingCreator = false; }
+  }
+
   async function apply(pack: ThemePack, source: string, allowCss: boolean) {
     const s = storedCss(pack, allowCss);
     try {
       await chrome.storage.local.set({ [PACK_CSS_KEY]: s, [PACK_KEY]: { pack, source, allowCss } satisfies Stored });
     } catch { o.toast("Could not save the theme pack (too big?)"); return; }
     active = { pack, source, allowCss };
-    close(); showActive(); paste.hidden = checkBtn.hidden = true;
+    if (source !== "creator") close();
+    showActive(); paste.hidden = checkBtn.hidden = true;
     o.toast(`${pack.name} applied to Roblox`);
   }
   async function remove() {
@@ -192,10 +212,11 @@ export function themePackPanel(o: ThemePackUiOpts): HTMLElement {
     h("p", { class: "tp-mut" + tb }, "Re-colour all of Roblox with one file: backgrounds, bars, buttons, text, images and icons. To make your own, give THEMING.md (in the ROXTRA folder, docs) to any AI chat and ask for \"a ROXTRA theme pack that looks like ...\", then import the file it gives you. Packs are checked before use; nothing is downloaded."),
     activeEl, grid,
     h("div", { class: "tp-row" },
+      h("button", { type: "button", class: o.btn("btn"), onclick: () => void creator(null) }, "Create a theme"),
       h("button", { type: "button", class: o.btn("btn"), onclick: () => file.click() }, "Import file"),
       h("button", { type: "button", class: o.btn("btn"), onclick: () => { paste.hidden = checkBtn.hidden = !paste.hidden; if (!paste.hidden) paste.focus(); } }, "Paste JSON"),
       exportBtn, file),
-    paste, h("div", { class: "tp-row" }, checkBtn), prev);
+    paste, h("div", { class: "tp-row" }, checkBtn), prev, creatorHost);
 
   void chrome.storage.local.get(PACK_KEY).then((g) => {
     const s = g[PACK_KEY] as Stored | undefined;

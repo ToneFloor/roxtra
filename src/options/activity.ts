@@ -1,25 +1,25 @@
-// Activity page: the local friend activity log (search, delete all), the friends being watched, and the watched items.
+// Activity page: the local friend activity log (search, delete all), the friends being watched, the watched items and the watched creators (new releases).
 // Local data only. The log, the watched friends and the watched items are stored per Roblox account: the bar at the top says
 // whose they are and lets you look at another saved account's. Network use: who is signed in (one call), public names of the
 // other accounts, and the "Choose friends" button, which reads the signed-in account's friends list when you click it.
 import { h, injectStyle } from "../shared/dom";
 import { loadSettings, type Settings } from "../shared/settingsCore";
 import {
-  K_ALERTS, K_EXTRA, K_ITEMS, K_LOG, K_NAMES, K_PINS, K_PREFIX, MAX_ITEMS, MAX_WATCH_FRIENDS, cleanWatches, itemAlerts, mergeNames, migrateNotify, nameOf, removeWatch, searchLog, watchList,
-  type ItemAlert, type LogRow, type Names, type Watch,
+  K_ALERTS, K_CREATORS, K_EXTRA, K_ITEMS, K_LOG, K_NAMES, K_PINS, K_PREFIX, MAX_CREATORS, MAX_ITEMS, MAX_WATCH_FRIENDS, addCreator, cleanCreators, cleanWatches, itemAlerts, mergeNames, migrateNotify, nameOf, parseCreatorInput, removeCreator, removeWatch, searchLog, watchList,
+  type Creator, type CreatorType, type ItemAlert, type LogRow, type Names, type Watch,
 } from "../shared/notify";
 import { namesFor, signedInUser, usersWithData, viewerBar, type Who } from "../shared/userPicker";
 import { baseOf, nameLabel, readScoped, removeScoped, writeScoped, type PersonName } from "../shared/userScope";
 import { G_FRIENDS, migrateGroup } from "../shared/userStores";
 
-type Data = { uid: number | null; alerts: ItemAlert[]; log: LogRow[]; names: Names; pins: number[]; chosen: number[]; items: Watch[]; s: Settings };
+type Data = { uid: number | null; alerts: ItemAlert[]; log: LogRow[]; names: Names; pins: number[]; chosen: number[]; items: Watch[]; creators: Creator[]; s: Settings };
 
 const root = document.getElementById("root")!;
 const toastEl = document.getElementById("toast")!;
 let toastT = 0;
 const toast = (m: string) => { toastEl.textContent = m; toastEl.classList.add("on"); clearTimeout(toastT); toastT = window.setTimeout(() => toastEl.classList.remove("on"), 1600); };
 
-let data: Data = { uid: null, alerts: [], log: [], names: {}, pins: [], chosen: [], items: [], s: {} };
+let data: Data = { uid: null, alerts: [], log: [], names: {}, pins: [], chosen: [], items: [], creators: [], s: {} };
 let query = "";
 let me: Who | null = null;          // the account signed in to Roblox in this browser (null = logged out)
 let viewing: number | null = null;  // whose data the page shows
@@ -30,6 +30,8 @@ const area = () => chrome.storage.local;
 let picker: { id: number; n: string; u: string }[] | null = null; // friends list, only after the button was clicked
 let pickerQuery = "";
 let pickerMsg = "";
+let creatorType: CreatorType = "User"; // what a bare id typed in the creators box means
+let creatorMsg = "";
 
 injectStyle("rx-act-style", `
 .ac-sec{background:var(--card);border:1px solid var(--line);border-radius:14px;margin-top:16px;padding:16px 18px}
@@ -47,6 +49,8 @@ injectStyle("rx-act-style", `
 .ac-it{display:grid;grid-template-columns:1fr auto auto auto;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--line)}
 .ac-it:first-of-type{border-top:0}.ac-it a{color:var(--fg);font-weight:600;text-decoration:none}.ac-it a:hover{color:var(--acc)}
 .ac-it input{width:100px;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:5px 8px;font:inherit}
+.ac-cr{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:6px 0;border-top:1px solid var(--line)}
+.ac-cr:first-of-type{border-top:0}.ac-cr a{color:var(--fg);font-weight:600;text-decoration:none}.ac-cr a:hover{color:var(--acc)}.ac-cr .tag{color:var(--mut);font-size:12px;margin-left:6px}
 .ac-pick{max-height:300px;overflow:auto;margin-top:8px}
 .ac-note{color:var(--mut);font-size:12.5px;margin-top:6px}
 `);
@@ -63,14 +67,14 @@ async function loadPeople() {
 
 async function load() {
   const uid = viewing;
-  const [mine, shared, s] = await Promise.all([readScoped(area(), uid, [K_ALERTS, K_LOG, K_EXTRA, K_ITEMS, K_PINS]), area().get([K_NAMES]), loadSettings()]);
+  const [mine, shared, s] = await Promise.all([readScoped(area(), uid, [K_ALERTS, K_LOG, K_EXTRA, K_ITEMS, K_CREATORS, K_PINS]), area().get([K_NAMES]), loadSettings()]);
   if (uid !== viewing) return;
   const ids = (v: unknown) => watchList(v, [], false, 1000);
   const got = mine ?? {};
   data = {
     uid, alerts: itemAlerts(got[K_ALERTS], Date.now()),
     log: Array.isArray(got[K_LOG]) ? (got[K_LOG] as LogRow[]) : [], names: (shared[K_NAMES] as Names) ?? {},
-    pins: ids(got[K_PINS]), chosen: ids(got[K_EXTRA]), items: cleanWatches(got[K_ITEMS]), s,
+    pins: ids(got[K_PINS]), chosen: ids(got[K_EXTRA]), items: cleanWatches(got[K_ITEMS]), creators: cleanCreators(got[K_CREATORS]), s,
   };
 }
 
@@ -86,7 +90,7 @@ function stateSec() {
     h("div", { class: "ac-state" },
       cell("Friend activity", on(s["notify.friends"]), s["notify.friends"] === true ? "Rides on the once-a-minute presence check." : "Turn on in the Notifications settings."),
       cell("Trades", on(s["notify.trades"]), "Checked at most every 5 minutes."),
-      cell("Item notifier", on(s["notify.items"]), "One batched check per 10 minutes."),
+      cell("Item notifier", on(s["notify.items"]), "One batched check per 10 minutes, plus new releases from watched creators."),
       cell("Quiet hours", on(s["notify.quiet"]), s["notify.quiet"] === true ? `${s["notify.quietFrom"]}:00 to ${s["notify.quietTo"]}:00` : "Pop-ups any time.")));
 }
 
@@ -167,14 +171,54 @@ function itemsSec() {
     rows.length ? h("div", { class: "ac-note" }, "Leave the target empty to be told about any price drop. A target only alerts at or below that price.") : null);
 }
 
+const creatorUrl = (c: Pick<Creator, "type" | "id">) => `https://www.roblox.com/${c.type === "Group" ? "communities" : "users"}/${c.id}${c.type === "Group" ? "" : "/profile"}`;
+
+/** The public name of a creator, or "" when it cannot be read (the id is shown then). One GET, no cookies. */
+async function resolveCreatorName(c: { id: number; type: CreatorType }): Promise<string> {
+  try {
+    const res = await fetch(c.type === "Group" ? `https://groups.roblox.com/v1/groups/${c.id}` : `https://users.roblox.com/v1/users/${c.id}`, { credentials: "omit", signal: AbortSignal.timeout(8000) });
+    if (!res.ok) return "";
+    const j = await res.json() as { name?: unknown; displayName?: unknown };
+    return typeof j?.name === "string" ? j.name : "";
+  } catch { return ""; }
+}
+
+async function addCreatorFromInput(text: string) {
+  if (viewing === null) return;
+  const parsed = parseCreatorInput(text, creatorType);
+  if (!parsed) { creatorMsg = "Paste a roblox.com profile or community link, or type an id."; renderAll(); return; }
+  const name = await resolveCreatorName(parsed);
+  const r = addCreator(data.creators, { ...parsed, name }, Date.now());
+  if (!r.ok) { creatorMsg = r.reason === "dup" ? "Already watching that creator." : r.reason === "full" ? `At most ${MAX_CREATORS} creators.` : "That is not a valid id."; renderAll(); return; }
+  if (!(await writeScoped(area(), viewing, { [K_CREATORS]: r.list }))) return;
+  creatorMsg = ""; toast("Watching");
+}
+
+function creatorsSec() {
+  const rows = data.creators.map((c) => h("div", { class: "ac-cr", "data-id": c.id },
+    h("span", null, h("a", { href: creatorUrl(c), target: "_blank", rel: "noreferrer" }, c.name || `${c.type === "Group" ? "Group" : "User"} ${c.id}`), h("span", { class: "tag" }, `${c.type === "Group" ? "group" : "user"} ${c.id}`)),
+    h("button", { class: "ac-cr-remove", onclick: async () => { await writeScoped(area(), viewing, { [K_CREATORS]: removeCreator(data.creators, c.id, c.type) }); toast("Removed"); } }, "Remove")));
+  const input = h("input", { type: "text", id: "ac-cr-in", placeholder: "Profile or community link, or an id", "aria-label": "Creator to watch" });
+  const kind = h("select", { id: "ac-cr-type", "aria-label": "What a bare id is", onchange: (e: Event) => { creatorType = (e.target as HTMLSelectElement).value === "Group" ? "Group" : "User"; } },
+    h("option", { value: "User", selected: creatorType === "User" }, "User id"), h("option", { value: "Group", selected: creatorType === "Group" }, "Group id"));
+  const submit = () => void addCreatorFromInput(input.value);
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") submit(); });
+  const on = data.s["notify.items"] === true && data.s["notify.newReleases"] !== false;
+  return h("section", { class: "ac-sec", id: "ac-creators" }, h("h2", null, `Watched creators (${data.creators.length} of ${MAX_CREATORS})`),
+    rows.length ? rows : h("div", { class: "ac-empty" }, "No creators yet. Add a user or group to be told about their new items."),
+    h("div", { class: "ac-top", style: { marginTop: "10px" } }, input, kind, h("button", { id: "ac-cr-add", onclick: submit }, "Watch creator")),
+    creatorMsg ? h("div", { class: "ac-note", id: "ac-cr-msg" }, creatorMsg) : null,
+    h("div", { class: "ac-note" }, on ? "Checked every 10 minutes with one public catalog search per creator. The first check only notes what they already have." : "New-release alerts are off: turn on Item notifier and New releases from watched creators in the Notifications settings."));
+}
+
 /** Re-render. `keepFocus` keeps typing in a search box working across the redraw. */
 function renderAll(keepFocus = false) {
   if (data.uid !== viewing) return;
   const active = keepFocus ? (document.activeElement as HTMLInputElement | null) : null;
   const id = active?.id, pos = active?.selectionStart ?? null;
-  const bar = viewerBar({ signedIn: me?.id ?? null, viewing, ids: users, names: people, what: "activity", onPick: (id) => { root.replaceChildren(); viewing = id; pickedByUser = true; picker = null; pickerMsg = ""; void load().then(() => renderAll()); } });
+  const bar = viewerBar({ signedIn: me?.id ?? null, viewing, ids: users, names: people, what: "activity", onPick: (id) => { root.replaceChildren(); viewing = id; pickedByUser = true; picker = null; pickerMsg = ""; creatorMsg = ""; void load().then(() => renderAll()); } });
   const alerts = alertSec();
-  root.replaceChildren(bar, stateSec(), ...(alerts ? [alerts] : []), logSec(), watchedFriendsSec(), itemsSec());
+  root.replaceChildren(bar, stateSec(), ...(alerts ? [alerts] : []), logSec(), watchedFriendsSec(), itemsSec(), creatorsSec());
   if (id) { const el = document.getElementById(id) as HTMLInputElement | null; if (el) { el.focus(); if (pos !== null) el.setSelectionRange(pos, pos); } }
 }
 

@@ -1,4 +1,5 @@
 // Hover any link to a player (friends, servers, search, comments…) → floating outfit card.
+// Hover a link to a community (peek.groups) → its card (emblem, owner, members, visits, description, shout): shared/peekGroup.ts, RoGold-derived.
 // One delegated listener on document; the card element is created lazily and reused.
 import { loadSettings, watchSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle } from "../shared/dom";
@@ -9,8 +10,11 @@ import { AVATAR_CSS, bodyColorRow, isShowcaseAsset, itemTile } from "../shared/a
 import { isBannedUser } from "../shared/banned";
 import { BANNED_CHIP } from "../shared/reveal";
 import { revealImage } from "../shared/revealApi";
+import { groupIcon, groupIdOf, loadGroup, shortNum, type GroupCard } from "../shared/peekGroup";
+import { formatDate } from "../shared/dateFormat";
 
 const USER_HREF = /\/users\/(\d+)(?:\/profile)?(?:[/?#]|$)/;
+const LINK = "a[href*='/users/'],a[href*='/communities/'],a[href*='/groups/']";
 const CSS = `${AVATAR_CSS}
 #rx-peek{position:fixed;z-index:2147483000;width:344px;max-width:calc(100vw - 16px);box-sizing:border-box;padding:12px;
  background:var(--rx-surface-1);color:var(--rx-text);
@@ -35,11 +39,21 @@ const CSS = `${AVATAR_CSS}
 #rx-peek .rx-btn{cursor:pointer;border:1px solid var(--rx-line-strong);background:var(--rx-surface-2);color:inherit;border-radius:var(--rx-r3);padding:3px 10px;font:600 12px var(--rx-font)}
 #rx-peek .rx-oerr{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
 #rx-peek .rx-skel{height:64px;border-radius:var(--rx-r2);background:var(--rx-surface-3);opacity:.6}
+#rx-peek .rx-gicon{border-radius:var(--rx-r2)}
+#rx-peek .rx-gstats{display:flex;flex-wrap:wrap;gap:4px 12px;margin:0 0 8px;color:var(--rx-text-muted);font-size:12px}
+#rx-peek .rx-gstats b{color:var(--rx-text-strong);font-weight:700}
+#rx-peek .rx-gdesc{margin:0 0 8px;white-space:pre-line;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow-wrap:anywhere}
+#rx-peek .rx-gshout{margin:0 0 4px;padding:8px 10px;border-radius:var(--rx-r2);background:var(--rx-surface-3);overflow-wrap:anywhere}
+#rx-peek .rx-gshout .rx-un{margin:0 0 2px}
+#rx-peek .rx-gshout div:last-child{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+#rx-peek .rx-vb{display:inline-block;width:14px;height:14px;margin-left:4px;vertical-align:-2px;border-radius:50%;background:var(--rx-text-strong);color:var(--rx-surface-1);font-size:10px;line-height:14px;text-align:center;font-weight:800}
 #rx-peek .rx-rv-chip{display:inline-block;font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;padding:2px 8px;border-radius:999px;background:var(--rx-neg);color:var(--rx-on-neg)}
 `;
 
 let enabled = false;
 let showOutfitsRow = true;
+let peekGroups = true; // setting peek.groups
+let dateFmt: unknown = "language"; // setting ui.dateFormat
 let revealBanned = true; // setting friends.revealBanned: a banned player's blocked picture is rebuilt (one render at a time, cached; shared/revealApi.ts)
 let delay = 350;
 let card: HTMLDivElement | null = null;
@@ -101,6 +115,7 @@ function outfitsRow(uid: number, onGrow: () => void): HTMLElement {
 async function show(anchor: Element, uid: number) {
   const my = ++token;
   const c = ensureCard();
+  c.setAttribute("aria-label", "Avatar preview");
   c.replaceChildren(h("div", { class: "rx-skel" }));
   c.classList.add("rx-show");
   place(anchor);
@@ -137,24 +152,65 @@ async function show(anchor: Element, uid: number) {
   }
 }
 
+const VB = () => h("span", { class: "rx-vb", title: "Verified", "aria-label": "Verified" }, "✓");
+
+/** Community card. Read-only: three cached public GETs and the emblem. */
+async function showGroup(anchor: Element, gid: number) {
+  const my = ++token;
+  const c = ensureCard();
+  c.setAttribute("aria-label", "Community preview");
+  c.replaceChildren(h("div", { class: "rx-skel" }));
+  c.classList.add("rx-show");
+  place(anchor);
+  let g: GroupCard | null = null;
+  try { g = await loadGroup(gid); } catch { /* below */ }
+  if (my !== token) return;
+  if (!g) { c.replaceChildren(h("div", { class: "rx-msg" }, "Couldn't load this community.")); return; }
+  const img = h("img", { class: "rx-body rx-gicon", alt: "", decoding: "async" });
+  void groupIcon(gid).then((u) => { if (u && my === token) img.src = u; });
+  const stat = (n: number | null, what: string, title: string) => n === null ? null : h("span", { title: `${n.toLocaleString()} ${title}` }, h("b", null, shortNum(n)), ` ${what}`);
+  const created = g.created ? formatDate(g.created, dateFmt) : "";
+  c.replaceChildren(
+    h("div", { class: "rx-head" }, img,
+      h("div", { class: "rx-who" },
+        h("div", { class: "rx-dn", title: g.name }, g.name, g.verified ? VB() : null),
+        h("div", { class: "rx-un" }, g.owner ? ["By ", h("a", { href: `https://www.roblox.com/users/${g.owner.id}/profile`, style: { color: "inherit" } }, `@${g.owner.name}`), g.owner.verified ? VB() : null] : "No owner"),
+        h("div", { class: "rx-meta" }, g.locked ? h("span", { class: "rx-chip" }, "Locked") : null,
+          g.publicEntry === false && !g.locked ? h("span", { class: "rx-chip" }, "Join by request") : null))),
+    h("div", { class: "rx-gstats" }, stat(g.members, "members", "members"), stat(g.visits, "visits", "visits on its public experiences (first 100)"),
+      created ? h("span", null, `Created ${created}`) : null),
+    g.description ? h("div", { class: "rx-gdesc" }, g.description) : "",
+    g.shout ? h("div", { class: "rx-gshout" }, h("div", { class: "rx-un" }, `Shout${g.shout.poster ? ` by ${g.shout.poster}` : ""}${g.shout.updated ? ` · ${formatDate(g.shout.updated, dateFmt)}` : ""}`), h("div", null, g.shout.body)) : "",
+    h("div", { class: "rx-foot" }, h("a", { href: `https://www.roblox.com/communities/${gid}` }, "View community ", icon("arrow-right", 12))),
+  );
+  place(anchor);
+}
+
+/** The community whose own page this is (its links to itself would only cover the page). */
+const pageGroup = () => groupIdOf(location.pathname);
+
 function onOver(e: MouseEvent) {
   const t = e.target as Element | null;
-  const a = t?.closest?.("a[href*='/users/']") as HTMLAnchorElement | null;
+  const a = t?.closest?.(LINK) as HTMLAnchorElement | null;
   if (!a || a.closest("#rx-peek")) return;
   if (a === currentAnchor) { clearTimeout(hideTimer); return; }
-  const m = USER_HREF.exec(a.getAttribute("href") ?? "");
-  if (!m) return;
+  const href = a.getAttribute("href") ?? "";
+  const m = USER_HREF.exec(href);
+  // community links: not in ROXTRA's own panels (lists of communities there would pop a card on every pass) and not the page's own community
+  const gid = m ? null : groupIdOf(href);
+  if (!m && (!gid || !peekGroups || a.closest("[id^='rx-'],[class^='rx-']") || gid === pageGroup())) return;
   clearTimeout(showTimer);
   clearTimeout(hideTimer);
   linkChanges.disconnect();
   linkChanges.observe(a, { attributeFilter: ["href"] });
   currentAnchor = a;
-  const uid = Number(m[1]);
+  if (gid) { showTimer = window.setTimeout(() => showGroup(a, gid), delay); return; }
+  const uid = Number(m![1]);
   showTimer = window.setTimeout(() => show(a, uid), delay);
 }
 
 function onOut(e: MouseEvent) {
-  const a = (e.target as Element | null)?.closest?.("a[href*='/users/']");
+  const a = (e.target as Element | null)?.closest?.(LINK);
   if (!a || a !== currentAnchor) return;
   const to = e.relatedTarget as Element | null;
   if (to && (a.contains(to) || to.closest?.("#rx-peek"))) return;
@@ -180,6 +236,8 @@ function apply(s: Settings) {
   delay = Number(s["peek.delay"]) || 350;
   showOutfitsRow = s["peek.outfits"] !== false;
   revealBanned = s["friends.revealBanned"] !== false;
+  peekGroups = s["peek.groups"] !== false;
+  dateFmt = s["ui.dateFormat"];
   setEnabled(!!s["peek.enabled"]);
 }
 export const ready = loadSettings().then(apply); // peekGate.ts replays the first hover once this resolves (this file is content/peek-ui.js, imported on that hover)

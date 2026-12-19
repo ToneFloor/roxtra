@@ -330,6 +330,79 @@ assert.equal(await ntick(at(0)), "error"); assert.deepEqual(local.d["rx.nt.isnap
 // turning items off forgets snapshots
 await settings({}); await ensureNotifyAlarm(); assert.ok(!("rx.nt.isnap@42" in local.d));
 
+// ───────────────────────── 7b. new releases from watched creators (RoGold newRelease port) ─────────────────────────
+{
+  const C = (id, type = "User") => ({ id, type, name: "Maker" + id, added: 1 });
+  const world = { rows: {}, status: {} };
+  const row = (id, extra = {}) => ({ id, itemType: "Asset", name: "Hat " + id, price: 50, creatorName: "Maker", ...extra });
+  const creatorApi = (url, init) => {
+    if (!url.includes("/v1/search/items/details")) return null;
+    const q = new URL(url).searchParams, k = q.get("CreatorType") + ":" + q.get("CreatorTargetId");
+    if (world.status[k]) return json({}, world.status[k], world.status[k] === 429 ? { "retry-after": "900" } : {});
+    return json({ data: world.rows[k] ?? [] });
+  };
+  const searches = () => calls.filter((c) => c.url.includes("/v1/search/items/details"));
+  const known = async () => { await globalThis.__rxRbx.loginMark(); };
+  const setup = async (creators, extra = {}) => {
+    reset(); behave = roblox((u, i) => creatorApi(u, i) ?? catalogApi(u, i)); world.rows = { "User:7": [row(2), row(1)], "Group:8": [row(20, { itemType: "Bundle" })] }; world.status = {};
+    local.d["rx.nt.creators@42"] = creators; local.d["rx.us.last"] = 42; local.d["rx.us.mark"] = { id: 42, c: await globalThis.__rxRbx.loginMark() };
+    await settings({ "notify.items": true, ...extra });
+  };
+  // alarm: creators alone keep the alarm on (no watched items); the sub-option turns it off again
+  await setup([C(7), C(8, "Group")]); await ensureNotifyAlarm(); assert.equal(alarms.size, 1, "watched creators alone start the 5-minute alarm");
+  await settings({ "notify.items": true, "notify.newReleases": false }); await ensureNotifyAlarm(); assert.equal(alarms.size, 0, "new releases off and nothing else to watch: no alarm");
+  await settings({ "notify.items": true }); await ensureNotifyAlarm(); assert.equal(alarms.size, 1);
+  for (const f of onMsg) f({ type: "rx-changed", keys: ["rx.nt.creators"] }, { id: "x" });
+  // first check = baseline, one GET per creator, no pop-up
+  assert.equal(await ntick(at(0)), "ok"); assert.equal(searches().length, 2, "one request per creator");
+  assert.ok(searches().every((c) => c.method === "GET" && c.body === undefined && c.url.startsWith("https://catalog.roblox.com/v1/search/items/details?")), "GET only, public catalog search");
+  assert.deepEqual(searches().map((c) => new URL(c.url).searchParams.get("CreatorType") + ":" + new URL(c.url).searchParams.get("CreatorTargetId")), ["User:7", "Group:8"]);
+  assert.equal(shown.length, 0, "baseline raises nothing"); assert.deepEqual(local.d["rx.nt.csnap@42"], { "User:7": ["a2", "a1"], "Group:8": ["b20"] });
+  calls = []; assert.equal(await ntick(at(5)), "toosoon"); assert.equal(calls.length, 0, "creators are checked every 10 minutes");
+  // a new release
+  world.rows["User:7"] = [row(3, { price: 75 }), row(2), row(1)];
+  assert.equal(await ntick(at(10)), "ok"); assert.equal(shown.length, 1);
+  assert.deepEqual([shown[0].title, shown[0].message], ["Hat 3", "New release by Maker: R$ 75"]); clickFn(shown[0].id); assert.equal(created.at(-1).url, "https://www.roblox.com/catalog/3");
+  assert.equal(local.d["rx.nt.alerts@42"]?.[0]?.id, 3, "kept in the item alerts list on the Activity page");
+  assert.deepEqual(local.d["rx.nt.csnap@42"]["User:7"], ["a3", "a2", "a1"]);
+  await ntick(at(20)); await ntick(at(30)); assert.equal(shown.length, 1, "never announced twice");
+  // a bundle from the group
+  world.rows["Group:8"] = [row(21, { itemType: "Bundle", price: null }), row(20, { itemType: "Bundle" })]; await ntick(at(40));
+  assert.equal(shown.length, 2); assert.equal(shown[1].message, "New release by Maker: no price"); clickFn(shown[1].id); assert.equal(created.at(-1).url, "https://www.roblox.com/bundles/21");
+  // state is saved BEFORE the pop-up: a refused notification is not shown again later
+  notifications.fail = true; world.rows["User:7"] = [row(4), ...world.rows["User:7"]]; await ntick(at(50)); notifications.fail = false;
+  const before = shown.length; await ntick(at(0, 0, 15)); assert.equal(shown.length, before, "the missed pop-up is not repeated");
+  // quiet hours: silent, and not announced later either
+  await settings({ "notify.items": true, "notify.quiet": true, "notify.quietFrom": 15, "notify.quietTo": 17 });
+  world.rows["User:7"] = [row(5), ...world.rows["User:7"]]; await ntick(at(10, 0, 15)); assert.equal(shown.length, before, "quiet hours"); await settings({ "notify.items": true });
+  await ntick(at(20, 0, 15)); assert.equal(shown.length, before, "...and not shown afterwards");
+  // many at once: at most 5 pop-ups, the rest collapse
+  world.rows["User:7"] = [...Array.from({ length: 8 }, (_, i) => row(100 + i)), ...world.rows["User:7"]]; const n0 = shown.length; await ntick(at(30, 0, 15));
+  assert.equal(shown.length - n0, 5); assert.equal(shown.at(-1).message, "4 more notifications");
+  // new releases off: nothing is requested, baselines are forgotten
+  await settings({ "notify.items": true, "notify.newReleases": false }); calls = []; await ntick(at(40, 0, 15)); assert.equal(searches().length, 0, "sub-option off: no creator request"); await ensureNotifyAlarm(); assert.ok(!("rx.nt.csnap@42" in local.d), "baseline dropped");
+  await settings({}); await ensureNotifyAlarm();
+
+  // an odd answer or error for ONE creator never blocks the others; the baseline of the failing one is kept
+  await setup([C(7), C(8, "Group")]); await ntick(at(0));
+  world.rows["User:7"] = [row(3), row(2), row(1)]; world.status["Group:8"] = 400;
+  assert.equal(await ntick(at(10)), "ok"); assert.equal(shown.length, 1, "creator 7 still announced"); assert.deepEqual(local.d["rx.nt.csnap@42"]["Group:8"], ["b20"], "kept its old memory");
+  // an answer that is not a search answer is skipped too
+  world.status = {}; behave = roblox((u, i) => (u.includes("/v1/search/items/details") ? json({ nope: 1 }) : null)); await ntick(at(20)); assert.deepEqual(local.d["rx.nt.csnap@42"]["User:7"], ["a3", "a2", "a1"]);
+  // 429: backs the whole alarm off, earlier creators' work is saved, later creators are not requested
+  await setup([C(7), C(8, "Group"), C(9)]); await ntick(at(0)); world.rows["User:7"] = [row(6), ...world.rows["User:7"]]; world.status["Group:8"] = 429; calls = [];
+  assert.equal(await ntick(at(10)), "ratelimited"); assert.equal(searches().length, 2, "stopped at the rate limit"); assert.equal(shown.length, 1, "what was found before the limit is announced");
+  calls = []; assert.equal(await ntick(at(12)), "backoff"); assert.equal(calls.length, 0);
+  // 401: logged out pause
+  await setup([C(7)]); world.status["User:7"] = 401; assert.equal(await ntick(at(0)), "loggedout");
+  // items AND creators share the window: one batched POST plus the searches
+  await setup([C(7)]); local.d["rx.nt.items@42"] = [W(1)]; itemWorld.rows = { 1: { price: 100 } }; calls = [];
+  assert.equal(await ntick(at(0)), "ok"); assert.deepEqual(catCalls().at(-1).body, { items: [{ itemType: "Asset", id: 1 }] }, "one batched item call (a second line is only the CSRF handshake retry)"); assert.equal(searches().length, 1);
+  // the creator list belongs to the account: another account's creators are not read
+  await setup([C(7)]); local.d["rx.us.last"] = 43; local.d["rx.us.mark"] = { id: 43, c: await globalThis.__rxRbx.loginMark() }; await ensureNotifyAlarm(); assert.equal(alarms.size, 0, "account 43 has no creators");
+  reset();
+}
+
 // ───────────────────────── 8. per-account storage: switching accounts never mixes two people's data ─────────────────────────
 reset(); tradeWorld.inbound = [trade(55, "Example")]; tradeWorld.outbound = [];
 behave = roblox(tradesApi); await settings({ "notify.trades": true });

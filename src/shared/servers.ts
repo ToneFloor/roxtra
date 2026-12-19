@@ -509,6 +509,8 @@ export type VipDetails = {
   price: number | null;
   /** true = renews, false = will lapse, null = unknown. */
   renews: boolean | null;
+  /** permissions.friendsAllowed (RoGold private-servers schema): null when not sent. */
+  friendsAllowed: boolean | null;
 };
 
 /**
@@ -526,6 +528,7 @@ export function normalizeVipDetails(raw: unknown): VipDetails | null {
     expired: s?.expired === true || (s?.active === false && Number.isFinite(exp) && exp < Date.now()),
     expiresAt: Number.isFinite(exp) ? exp : null, price: num(s?.price ?? r.priceInRobux),
     renews: typeof renewFlag === "boolean" ? renewFlag : null,
+    friendsAllowed: typeof asRec(r.permissions)?.friendsAllowed === "boolean" ? asRec(r.permissions)!.friendsAllowed as boolean : null,
   };
 }
 

@@ -1,3 +1,4 @@
+// Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. Roxtra-ref/rogold-deob/src/background.js:60085-60270 (new-release watch: Rq, Vpe)
 // Pure logic for the local background notifications (friend activity, trades, watched items).
 // No chrome.*, no DOM, no network: the background worker (src/background/notify.ts) feeds snapshots in and
 // shows whatever events come out. Every function is a pure diff so it can be unit tested (test/unit/notify.test.mjs).
@@ -11,6 +12,8 @@
 //   rx.nt.trades  TradeState     pending trades we know about                                            PER ACCOUNT
 //   rx.nt.items   Watch[]        watched catalog items (<= 20)                                           PER ACCOUNT
 //   rx.nt.isnap   Record<key, ItemSnap>   last seen price snapshot per watched item                      PER ACCOUNT
+//   rx.nt.creators Creator[]     watched UGC creators (user or group, <= 10), new-release watch           PER ACCOUNT
+//   rx.nt.csnap   Record<creatorKey, string[]>   item ids already seen per creator (<= 100 each)           PER ACCOUNT
 //   rx.nt.names   Names          friend id -> display name / username (public data, a cache)            GLOBAL
 //   rx.nt.meta    NotifyMeta     polling bookkeeping (nothing lives in service-worker memory)           GLOBAL
 // "PER ACCOUNT" keys really carry the Roblox user id ("rx.nt.log@42", src/shared/userScope.ts); the constants below are the BASE
@@ -32,8 +35,12 @@ export const K_ISNAP = "rx.nt.isnap";
 export const K_META = "rx.nt.meta";
 export const K_SEEN_T = K_SEEN + ".t";
 export const K_SEEN_I = K_SEEN + ".i";
+export const K_CREATORS = "rx.nt.creators";
+export const K_CSNAP = "rx.nt.csnap";
+export const K_SEEN_R = K_SEEN + ".r";
 /** Base keys that hold ONE account's notification state. */
 export const NT_USER_BASES = [K_PRES, K_LASTSEEN, K_LOG, K_SEEN, K_SEEN_T, K_SEEN_I, K_EXTRA, K_TRADES, K_ITEMS, K_ISNAP];
+// (the creator keys are new, so no legacy unscoped copy exists that migrateNotify would have to move: they are not listed here)
 export const NT_GROUP = "nt";
 /** Moves legacy unscoped notification keys to the signed-in account (once). Safe from the worker, a page and a content script. */
 export const migrateNotify = (area: Area, userId: unknown, now = Date.now()): Promise<boolean> => migrateUnscoped(area, NT_GROUP, userId, NT_USER_BASES, now);
@@ -44,6 +51,9 @@ export const MAX_WATCH_FRIENDS = 50;
 export const MAX_LOG = 500;
 export const LOG_DAYS = 30;
 export const MAX_ITEMS = 20;
+export const MAX_CREATORS = 10;
+export const MAX_KNOWN = 100;   // item ids remembered per watched creator (RoGold: 100)
+export const TTL_RELEASE = 7 * 24 * 3600_000;
 export const MAX_NAMES = 300;
 export const MAX_PENDING = 50;
 export const MAX_SEEN = 400;
@@ -376,6 +386,89 @@ export function diffItem(w: Watch, prev: ItemSnap | undefined, cur: ItemSnap): I
   return out;
 }
 
+// ── Watched creators: new releases (RoGold "Item Notifier" newRelease) ───────────────────────────
+export type CreatorType = "User" | "Group";
+export type Creator = { id: number; type: CreatorType; name: string; added: number };
+export type Release = { id: number; type: ItemType; name: string; price: number | null; creator: string };
+export type ReleaseEvent = Release & { key: string; ttl: number };
+
+export const creatorKey = (c: { id: number; type: CreatorType }) => `${c.type}:${c.id}`;
+
+export function cleanCreators(raw: unknown): Creator[] {
+  if (!Array.isArray(raw)) return [];
+  const out: Creator[] = [];
+  const seen = new Set<string>();
+  for (const r of raw) {
+    const c = r as Partial<Creator>;
+    const id = posInt(c?.id);
+    const type: CreatorType = c?.type === "Group" ? "Group" : "User";
+    if (!id || seen.has(creatorKey({ id, type })) || out.length >= MAX_CREATORS) continue;
+    seen.add(creatorKey({ id, type }));
+    out.push({ id, type, name: cleanName(c?.name, 80), added: typeof c?.added === "number" ? c.added : 0 });
+  }
+  return out;
+}
+
+export function addCreator(list: Creator[], c: { id: number; type: CreatorType; name?: string }, now: number): { list: Creator[]; ok: boolean; reason?: "full" | "dup" | "bad" } {
+  const id = posInt(c.id);
+  if (!id || (c.type !== "User" && c.type !== "Group")) return { list, ok: false, reason: "bad" };
+  if (list.some((x) => x.id === id && x.type === c.type)) return { list, ok: false, reason: "dup" };
+  if (list.length >= MAX_CREATORS) return { list, ok: false, reason: "full" };
+  return { list: [...list, { id, type: c.type, name: cleanName(c.name, 80), added: now }], ok: true };
+}
+export const removeCreator = (list: Creator[], id: number, type: CreatorType): Creator[] => list.filter((x) => !(x.id === id && x.type === type));
+
+/** A creator typed or pasted on the Activity page: a roblox.com profile / community / group link, or a bare id (then `fallback` says which kind). */
+export function parseCreatorInput(text: string, fallback: CreatorType): { id: number; type: CreatorType } | null {
+  const t = text.trim();
+  if (/^\d{1,15}$/.test(t)) { const id = Number(t); return id > 0 ? { id, type: fallback } : null; }
+  const m = /^(?:https?:\/\/)?(?:[a-z0-9-]+\.)?roblox\.com\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(users|communities|groups)\/(\d{1,15})(?:[/?#]|$)/i.exec(t);
+  if (!m) return null;
+  const id = Number(m[2]);
+  return id > 0 ? { id, type: m[1].toLowerCase() === "users" ? "User" : "Group" } : null;
+}
+
+/** The one public catalog search per creator: newest-updated first, 30 rows (RoGold: SortType 3, limit 30). GET only. */
+export const creatorSearchUrl = (c: { id: number; type: CreatorType }): string =>
+  `https://catalog.roblox.com/v1/search/items/details?Category=All&CreatorTargetId=${c.id}&CreatorType=${c.type}&SortType=3&SortAggregation=5&Limit=30`;
+
+/** Rows of a catalog search answer; null when the answer is not a search answer. */
+export function parseReleases(json: unknown): Release[] | null {
+  const data = (json as { data?: unknown })?.data;
+  if (!Array.isArray(data)) return null;
+  const out: Release[] = [];
+  const seen = new Set<string>();
+  for (const d of data) {
+    const id = posInt((d as { id?: unknown })?.id);
+    if (!id) continue;
+    const t = (d as { itemType?: unknown }).itemType;
+    const type: ItemType = t === "Bundle" || t === 2 ? "Bundle" : "Asset";
+    if (seen.has(`${type}:${id}`)) continue;
+    seen.add(`${type}:${id}`);
+    const x = d as Record<string, unknown>;
+    out.push({ id, type, name: cleanName(x.name, 120) || `Item ${id}`, price: num(x.price) ?? num(x.lowestPrice), creator: cleanName(x.creatorName, 80) });
+  }
+  return out;
+}
+
+const knownKey = (r: { id: number; type: ItemType }) => `${r.type === "Bundle" ? "b" : "a"}${r.id}`;
+
+/**
+ * Compare one creator's newest items with the ids remembered for them.
+ * - `prev` undefined (never checked) = baseline: remembers what is there, raises nothing
+ * - an id not remembered = a new release (an empty remembered list is a real baseline, so a first item still counts)
+ * - the remembered list is the answer's ids followed by older remembered ones, capped at MAX_KNOWN
+ */
+export function diffReleases(prev: unknown, rows: Release[]): { known: string[]; events: ReleaseEvent[] } {
+  const had = Array.isArray(prev) ? prev.filter((v): v is string => typeof v === "string") : null;
+  const ids = rows.map(knownKey);
+  const known = [...new Set([...ids, ...(had ?? [])])].slice(0, MAX_KNOWN);
+  if (!had) return { known, events: [] };
+  const old = new Set(had);
+  const events = rows.filter((r) => !old.has(knownKey(r))).map((r): ReleaseEvent => ({ ...r, key: `r:${r.type}:${r.id}`, ttl: TTL_RELEASE }));
+  return { known, events };
+}
+
 // ── Scheduling ───────────────────────────────────────────────────────────────
 /** True when `gap` ms have passed since `last` (30 s tolerance so a 5-minute alarm can serve a 5-minute gap). A clock set back counts as due. */
 export function isDue(last: number | undefined, now: number, gap: number, tolerance = 30_000): boolean {
@@ -405,6 +498,11 @@ export function itemNote(e: ItemEvent, now: number): Note {
     : e.kind === "drop" ? `Price dropped to ${R(e.price)}${e.was !== null ? ` (was ${R(e.was)})` : ""}`
     : `New lowest resale: ${R(e.price)}${e.was !== null ? ` (was ${R(e.was)})` : ""}`;
   return { id: `${ID}${path}:${e.id}:${now}`, title: e.name, message };
+}
+
+export function releaseNote(e: ReleaseEvent, now: number): Note {
+  const path = e.type === "Bundle" ? "b" : "i";
+  return { id: `${ID}${path}:${e.id}:${now}`, title: e.name, message: `New release${e.creator ? ` by ${e.creator}` : ""}: ${e.price === null ? "no price" : R(e.price)}` };
 }
 
 /** At most `max` notifications at once: the rest collapse into one "+N more" line (its id has no click target). */

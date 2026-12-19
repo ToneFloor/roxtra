@@ -9,6 +9,8 @@ import { PAGES, pageBytes } from "../../scripts/page-bytes.mjs";
 // Include the two remaining manifest groups in this test's page sample.
 PAGES.buyhelpers = "https://www.roblox.com/game-pass/123";
 PAGES.banned = "https://www.roblox.com/banned-users/123";
+PAGES.messages = "https://www.roblox.com/my/messages";
+PAGES.privateserver = "https://www.roblox.com/private-server/configure?privateServerId=123";
 
 const catalogRoutes = new Map();
 for (const prefix of ["", "/fr", "/pt-br"]) {
@@ -26,6 +28,7 @@ const MEASURED = {
   friends: ["friends", 137187], inventory: ["inventory", 76687], communities: ["groupextras", 89055],
   trades: ["trades", 112001], transactions: ["transactions", 80361],
   buyhelpers: ["buyhelpers", 69329], banned: ["banned", 63538],
+  messages: ["page-misc", 43414], privateserver: ["page-misc", 43414], // 2026-12-19: loader only (525 B); the views are lazy modules
 };
 function budget(label, bytes, measured) {
   const max = Math.round(measured * 1.05);
@@ -47,7 +50,7 @@ function checkBudget(dir) {
   const expected = [...universal];
   for (const [route, [name, bytes]] of Object.entries(MEASURED)) {
     const file = `content/${name}.js`;
-    expected.push(file);
+    if (!expected.includes(file)) expected.push(file); // one bundle may serve several sampled routes (page-misc)
     assert.deepEqual(pages[route].files, [...universal, file], route);
     assert.ok(size(file) > 0, file + " is empty");
     budget(route, pages[route].bytes, bytes);

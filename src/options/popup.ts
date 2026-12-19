@@ -5,7 +5,7 @@ import { loadSettings, saveSettings } from "../shared/settingsCore";
 import { togglePreset } from "../shared/streamer";
 import { shortcutLabel } from "../shared/powersearchCfg";
 import { h } from "../shared/dom";
-import { MCP_PERM, mcpCall, mcpSupported, type McpStatus } from "../shared/mcp";
+import { MCP_APPROVAL_KEY, MCP_LOG_KEY, MCP_PENDING, MCP_PERM, mcpApprovals, mcpCall, mcpSupported, type McpApproval, type McpLogEntry, type McpStatus } from "../shared/mcp";
 
 /** Settings `page` values ("/games", "/profile", "/my/avatar") are path segments; a locale prefix (/de/) does not matter. */
 export function pageOptions(url: string) {
@@ -66,11 +66,12 @@ async function main() {
 async function mcpRow() {
   const row = document.getElementById("mcp")!, st = document.getElementById("mcp-st")!, b = document.getElementById("mcp-btn") as HTMLButtonElement;
   const OFF = "Nothing is shared until you connect.";
-  const ON = "Connected. Any chat with ROXTRA enabled can use your connected ROXTRA session: saved accounts, communities, roles, API keys and Roblox requests.";
+  const ON = "Connected. Any chat with ROXTRA enabled can use your connected ROXTRA session: saved accounts, communities, roles, API keys and Roblox requests. Changes follow the approval setting below.";
   let connected = false;
   const show = (r: McpStatus, done = "") => {
     connected = r.ok && r.connected;
-    b.textContent = connected ? "Disconnect MCP" : "Connect MCP";
+    b.textContent = connected ? "Disconnect + revoke" : "Connect MCP";
+    b.title = connected ? "Stop the chat link, deny anything waiting, delete the shared report and remove the helper permission" : "";
     st.textContent = !r.ok ? r.error : done || (connected ? ON : OFF);
   };
   const idle: McpStatus = { ok: true, connected: false, hasReport: false, takenAt: null };
@@ -86,10 +87,50 @@ async function mcpRow() {
         // Failed: keep the permission and the Disconnect button so the user can retry; the report may still be readable.
         if (!r.ok) return show({ ok: true, connected: true, hasReport: true, takenAt: null }, "Could not disconnect. Your last shared report may still be readable. Try again.");
         await chrome.permissions.remove(MCP_PERM).catch(() => false);
-        show(r, "Disconnected. The shared report is deleted.");
+        show(r, "Disconnected. Waiting actions were denied, the shared report is deleted and the helper permission is removed.");
       }
     } finally { b.disabled = false; }
   });
   row.hidden = false; // only clickable once the listener exists and the first status has rendered
+  void mcpExtras();
+}
+
+// Approval mode, waiting actions and the activity log. The worker owns the rules (src/background/mcpApproval.ts).
+async function mcpExtras() {
+  const more = document.getElementById("mcp-more")!, sel = document.getElementById("mcp-mode") as HTMLSelectElement;
+  const pend = document.getElementById("mcp-pend")!, pendSt = document.getElementById("mcp-pend-st")!, logList = document.getElementById("mcp-log-list")!;
+  const got = await chrome.storage.local.get([MCP_APPROVAL_KEY, MCP_LOG_KEY]).catch(() => ({} as Record<string, unknown>));
+  sel.value = ["ask", "session", "never"].includes(got[MCP_APPROVAL_KEY] as string) ? got[MCP_APPROVAL_KEY] as string : "ask";
+  const warn = document.getElementById("mcp-mode-sub")!;
+  const note = () => { warn.textContent = sel.value === "never" ? "Trusted: chats change roles, keys and accounts without asking" : "Reads never ask"; };
+  note();
+  sel.addEventListener("change", async () => {
+    if (!(await mcpApprovals({ op: "mode", mode: sel.value as McpApproval })).ok) sel.value = "ask";
+    note();
+  });
+  const renderLog = (entries: unknown) => {
+    const rows = (Array.isArray(entries) ? entries as McpLogEntry[] : []).slice().reverse();
+    logList.replaceChildren(...(rows.length ? rows.map((e) => h("div", { class: "lg", title: e.undo ? "Undo: " + e.undo : "" },
+      h("b", null, new Date(e.t).toLocaleTimeString()), " ", e.tool.replace(/^roxtra_/, ""), " ",
+      h("span", { class: "r-" + e.result }, e.result + (e.code ? ` (${e.code})` : "")),
+      h("span", { class: "sub" }, [e.target, e.approval !== "read" ? e.approval : "", `${e.ms} ms`, e.undo ? "undo: " + e.undo : ""].filter(Boolean).join(" · "))))
+      : [h("p", { class: "sub" }, "No MCP calls yet.")]));
+  };
+  renderLog(got[MCP_LOG_KEY]);
+  chrome.storage.onChanged.addListener((ch, area) => { if (area === "local" && ch[MCP_LOG_KEY]) renderLog(ch[MCP_LOG_KEY].newValue); });
+  document.getElementById("mcp-log-clear")!.addEventListener("click", () => void mcpApprovals({ op: "clearLog" }));
+  const refresh = async () => {
+    const r = await mcpApprovals({ op: "pending" });
+    const n = r.pending?.length ?? 0;
+    pend.hidden = !n;
+    pendSt.textContent = n ? `${n} change${n === 1 ? "" : "s"} waiting: ${r.pending![0].preview?.title ?? r.pending![0].tool}` : "";
+  };
+  document.getElementById("mcp-review")!.addEventListener("click", () => {
+    void chrome.windows.create({ url: chrome.runtime.getURL("options/mcpApprove.html"), type: "popup", width: 480, height: 620 });
+    window.close();
+  });
+  chrome.runtime.onMessage.addListener((m) => { if (m?.type === MCP_PENDING) void refresh(); });
+  await refresh();
+  more.hidden = false;
 }
 void main();

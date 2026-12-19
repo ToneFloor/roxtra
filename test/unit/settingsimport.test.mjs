@@ -10,7 +10,8 @@ const acts = OPTIONS.filter((o) => o.risk === "acts-on-account");
 assert.ok(acts.length >= 9);
 assert.equal(byId.get("accounts.enabled").risk, "acts-on-account");
 // The owner asked for these ON (2026-12-17): Quick buy always shows its confirm (no switch for it), Mark all as read only acts on its own click.
-const ON_BY_OWNER = new Set(["accounts.enabled", "catalog.quickBuy", "chat.readAll"]);
+// 2026-12-18: Copy outfit button on (owner request); its Wear and Buy actions always confirm, and the buy confirm has no switch.
+const ON_BY_OWNER = new Set(["accounts.enabled", "catalog.quickBuy", "chat.readAll", "profile.copyOutfit"]);
 for (const o of acts) assert.equal(o.default, ON_BY_OWNER.has(o.id), o.id);
 for (const o of OPTIONS.filter((x) => x.risk === "background")) assert.equal(o.default, false, o.id + " runs in the background: default false");
 assert.equal(byId.get("friends.bulkUnfriend").default, false);
@@ -26,7 +27,7 @@ assert.deepEqual(I.sanitizeImport(OPTIONS, { "peek.delay": NaN, "layout.width": 
 // ── the dangerous file: every risky option true, plus CSS that hides the Cancel button ──
 const evil = { "adv.customCss": ".rx-cancel{display:none}", "peek.enabled": false };
 for (const o of OPTIONS) if (o.risk) evil[o.id] = true;
-const cur = { ...DEFAULTS, "accounts.enabled": false, "catalog.quickBuy": false, "chat.readAll": false }; // the user turned the default-ON risky options off: a file must not turn them back on
+const cur = { ...DEFAULTS, "accounts.enabled": false, "catalog.quickBuy": false, "chat.readAll": false, "profile.copyOutfit": false }; // the user turned the default-ON risky options off: a file must not turn them back on
 const plan = I.planImport(OPTIONS, evil, cur);
 for (const o of OPTIONS.filter((x) => x.risk)) assert.equal(plan.apply[o.id], false, o.id + " must come out false");
 for (const id of ["trades.live", "friends.bulkUnfriend", "groups.bulkLeave", "inventory.unfavorite", "home.privacy", "avatar.wearOutfit", "avatar.multiEquip", "avatar.saveOutfit", "avatar.bodyAdvanced", "notify.friends", "notify.trades", "notify.items", "playtime.track"])
