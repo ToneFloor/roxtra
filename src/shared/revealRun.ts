@@ -7,7 +7,7 @@ import { injectStyle } from "./dom";
 import { shouldReveal, type Identity } from "./reveal";
 import { thumb } from "./api";
 import { lookupIdentities, revealImage } from "./revealApi";
-import { REVEAL_CSS, applyReveal, findDeleted, restoreAll, type Found, type Native } from "./revealDom";
+import { REVEAL_CSS, WAIT, applyReveal, findDeleted, restoreAll, type Found, type Native } from "./revealDom";
 
 type Known = { ident: Identity; banned: boolean; url: string | null; asking: boolean; nextTry: number };
 // per bundle and page: identities and pictures learned, and id -> ms not asked again before. The users batch and the users GET (Unavailable
@@ -68,11 +68,16 @@ export function startReveal(root: Element, native?: Native): { stop: () => void;
         const ask = (s: typeof batch) => [...new Set(found.filter((f) => store(f) === s).map((f) => f.id))].filter((id) => !s.known.has(id) && (s.miss.get(id) ?? 0) <= now);
         const need = ask(batch), verify = ask(checked);
         if (need.length || verify.length) {
-          const [r, c] = await Promise.all([lookupIdentities(need), native ? native.check(verify) : { found: new Map<number, Identity & { banned: boolean }>(), failed: false }]);
-          if (!alive) return;
-          for (const [id, ident] of r.found) batch.known.set(id, { ident, banned: true, url: null, asking: false, nextTry: 0 });
-          for (const [id, { banned, ...ident }] of c.found) checked.known.set(id, { ident, banned, url: null, asking: false, nextTry: 0 });
-          for (const [ids, res, s] of [[need, r, batch], [verify, c, checked]] as const) for (const id of ids) if (!res.found.has(id)) s.miss.set(id, Date.now() + (res.failed ? FAIL_MS : MISS_MS));
+          // neutral until the lookup answers: no dimmed "Account Deleted" / grey picture flashing before "Banned" (owner 2026-12-19)
+          const wait = found.filter((f) => need.includes(f.id) || verify.includes(f.id)).map((f) => f.card);
+          wait.forEach((c) => c.setAttribute(WAIT, ""));
+          try {
+            const [r, c] = await Promise.all([lookupIdentities(need), native ? native.check(verify) : { found: new Map<number, Identity & { banned: boolean }>(), failed: false }]);
+            if (!alive) return;
+            for (const [id, ident] of r.found) batch.known.set(id, { ident, banned: true, url: null, asking: false, nextTry: 0 });
+            for (const [id, { banned, ...ident }] of c.found) checked.known.set(id, { ident, banned, url: null, asking: false, nextTry: 0 });
+            for (const [ids, res, s] of [[need, r, batch], [verify, c, checked]] as const) for (const id of ids) if (!res.found.has(id)) s.miss.set(id, Date.now() + (res.failed ? FAIL_MS : MISS_MS));
+          } finally { wait.forEach((c) => c.removeAttribute(WAIT)); } // synchronous with the paint below: no frame in between
         }
         paint(); // the page may have changed while waiting: look again
       } while (again && alive);

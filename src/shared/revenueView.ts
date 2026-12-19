@@ -52,6 +52,7 @@ export const AN_CSS = `
 .rx-an .rx-an-tile{background:var(--rx-surface-1);border:1px solid var(--rx-line);border-radius:var(--rx-r2);padding:10px 12px;min-width:0}
 .rx-an .rx-an-tile b{display:block;font-size:20px;line-height:1.25;font-weight:700;color:var(--rx-text-strong);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rx-an .rx-an-tile span{display:block;font-size:12px;color:var(--rx-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rx-an .rx-an-tile .rx-an-kind{font-weight:600;color:var(--rx-text)}
 .rx-an .rx-an-tile i{display:block;font-style:normal;font-weight:600;font-size:12px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rx-an .rx-an-up{color:var(--rx-pos)}.rx-an .rx-an-down{color:var(--rx-neg)}
 .rx-an .rx-an-chart{position:relative;border:1px solid var(--rx-line);border-radius:var(--rx-r2);background:var(--rx-surface-0);padding:12px 12px 6px;margin:0 0 var(--rx-s3)}
@@ -187,15 +188,21 @@ export function revenueView(src: RevenueSource): HTMLElement {
     points = buckets(rows, { from, to: t, grain });
     const c = compare(rows, t, days, rows.length ? rows[rows.length - 1].at : null, end);
     const ch = c.change == null || !c.complete ? null : c.change;
-    const tile = (label: string, value: string | Node, title = "", extra?: Node | null) => h("div", { class: "rx-an-tile", title: title || null }, h("b", null, value), h("span", null, label), extra ?? "");
+    const tile = (label: string, value: string | Node, title = "", extra?: Node | null, kind?: string) =>
+      h("div", { class: "rx-an-tile", title: title || null }, kind ? h("span", { class: "rx-an-kind" }, kind) : "", h("b", null, value), h("span", null, label), extra ?? "");
+    // still waiting for this range (first page, a 429 retry, or nothing in range yet while pages load): "…", never a made-up R$ 0
+    const waiting = busy && (!!status || pages === 0 || c.cur.count === 0);
+    const v = (s: string) => (waiting ? "…" : loaded ? s : "-");
+    // the headline counts the chosen transaction type only (Roblox's Summary next to it counts every category): say which
+    const kind = `${src.types.find(([k]) => k === type)?.[1] ?? type}:`;
     tiles.replaceChildren(
-      tile(`Revenue, last ${days} days`, loaded ? robux(c.cur.total) : "-", busy ? "Sum of the records loaded so far" : "Sum of the loaded records in this range",
-        ch == null || busy ? null : h("i", { class: ch >= 0 ? "rx-an-up" : "rx-an-down" }, `${pct(ch)} vs previous`)),
-      tile("Previous period", c.complete && loaded ? robux(c.prev.total) : "-", c.complete ? `The ${days} days before` : "Older records not loaded"),
-      tile("Transactions", loaded ? full(c.cur.count) : "-", "", c.cur.count ? h("i", { class: "rx-an-sub" }, `avg ${robux(Math.round(c.cur.avg))}`) : null),
-      tile("Pending in range", loaded ? robux(Math.max(0, c.cur.pending)) : "-", "Part of this range's revenue that Roblox has not released yet"),
+      tile(`Revenue, last ${days} days`, v(robux(c.cur.total)), `${kind} ${busy ? "sum of the records loaded so far" : "sum of the loaded records in this range"}`,
+        ch == null || busy ? null : h("i", { class: ch >= 0 ? "rx-an-up" : "rx-an-down" }, `${pct(ch)} vs previous`), kind),
+      tile("Previous period", c.complete && loaded && !waiting ? robux(c.prev.total) : v("-"), c.complete ? `The ${days} days before` : "Older records not loaded"),
+      tile("Transactions", v(full(c.cur.count)), "", c.cur.count ? h("i", { class: "rx-an-sub" }, `avg ${robux(Math.round(c.cur.avg))}`) : null),
+      tile("Pending in range", v(robux(Math.max(0, c.cur.pending))), "Part of this range's revenue that Roblox has not released yet"),
       tile(src.availableLabel, available == null ? "-" : robux(available)),
-      tile("At DevEx rate", loaded ? dvx(c.cur.total) : "-", "What this range's revenue (and the Robux available) would cash out for through the Developer Exchange (approximate)",
+      tile("At DevEx rate", v(dvx(c.cur.total)), "What this range's revenue (and the Robux available) would cash out for through the Developer Exchange (approximate)",
         available != null && rate !== undefined ? h("i", { class: "rx-an-sub" }, `${src.availableShort ?? src.availableLabel}: ${dvx(available)}`) : null));
     if (rows.length || end) {
       if (!chartBox.firstElementChild?.classList.contains("rx-an-chart") || chartBox.dataset.v !== `${rows.length}|${grain}|${days}|${end}`) chartBox.replaceChildren(barChart(points, grain));

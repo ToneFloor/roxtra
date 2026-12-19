@@ -116,7 +116,8 @@ try {
   await page.goto("https://www.roblox.com/bundles/192/Korblox-Deathspeaker", { waitUntil: "domcontentloaded" });
   await reveal(page);
   await cellsIn(page);
-  check("bundle page: strip + fee box, no 'comes in' row", (await page.locator("#rx-more .rx-bund").count()) === 0 && (await page.locator("#rx-more input").count()) === 1);
+  // not a Limited, so not resellable: no "If you sell at" calculator (owner 2026-12-19); the "You receive" fee cell stays
+  check("bundle page: strip + fee cell, no sell calculator, no 'comes in' row", (await page.locator("#rx-more .rx-bund").count()) === 0 && (await page.locator("#rx-more input").count()) === 0 && (await page.locator("#rx-more .rx-cell", { hasText: "You receive" }).count()) >= 1);
   // RoGold "Bundle Item IDs" (shared/bundleids.ts): every item with its asset id, Copy all IDs
   const bidOk = await page.waitForSelector("#rx-more [data-rx=bundle-ids]", { timeout: 15000 }).then(() => true).catch(() => false);
   const bidIds = bidOk ? await page.$$eval("#rx-more [data-rx=bundle-ids] li code", (l) => l.map((x) => x.textContent)) : [];

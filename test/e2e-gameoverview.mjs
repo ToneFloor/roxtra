@@ -2,6 +2,7 @@
 // badges tab + tab order (gameMore.ts), and "Confirm before joining private server links" (core.ts + psConfirm.ts).
 // The game page and every Roblox API are stubbed (nothing reaches Roblox). Markup follows the live page (2026-12-18/19).
 import { chromium } from "playwright";
+import { mockLaunch, captureLaunches, isLaunch, TICKET } from "./launch-mock.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -92,6 +93,21 @@ try {
   const act = R.live.find((x) => x[0] === "Active"), vis = R.live.find((x) => x[0] === "Visits");
   check("live stats: Active and Visits follow the games read (Roblox's value hidden)", act[1] === "12,346" && act[2] === "none" && vis[1] === "9.1M+", JSON.stringify(R.live));
   check("random server button between Play and the arrow, no overlap", R.dice && R.diceBox.l >= R.playBtn.r - 1 && R.diceBox.r <= R.chev.l + 1, JSON.stringify([R.playBtn, R.diceBox, R.chev]));
+  { // the dice: a real click starts Roblox's own launch (ticket asked at the click, beside ONE server list read), into an open server
+    const auth = await mockLaunch(page, { handshake: false });
+    let pubCalls = 0;
+    await page.route(/games\.roblox\.com\/v1\/games\/1818\/servers\/Public/, (r) => { pubCalls++; r.fulfill({ status: 200, headers: cors, body: JSON.stringify({ nextPageCursor: null,
+      data: [{ id: "full-1", maxPlayers: 12, playing: 12, fps: 60, ping: 40 }, { id: "open-1", maxPlayers: 12, playing: 5, fps: 60, ping: 50 }] }) }); });
+    await page.evaluate(captureLaunches());
+    await page.evaluate(() => document.getElementById("rx-quick-rand").dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
+    await page.waitForTimeout(400);
+    check("dice: a script-made click launches and asks nothing", pubCalls === 0 && auth.tickets.length === 0 && (await page.evaluate(() => window.__launch.length)) === 0);
+    await page.click("#rx-quick-rand");
+    await page.waitForFunction(() => window.__launch.length > 0, null, { timeout: 6000 }).catch(() => {});
+    const DL = await page.evaluate(() => window.__launch);
+    check("dice: one roblox-player: launch into the open server (RequestGameJob, place 1818, open-1), one ticket, one list read", DL.length === 1 && isLaunch(DL[0], { request: "RequestGameJob", placeId: "1818", gameId: "open-1" }) && auth.tickets.length === 1 && pubCalls === 1, JSON.stringify(DL).replace(TICKET, "<ticket>") + ` pub=${pubCalls}`);
+    check("dice: the \"Opening Roblox\" notice shows", await page.locator("#rx-launch").isVisible().catch(() => false));
+  }
   check("tab order: saved order applied with CSS order", R.order.join(",").startsWith("tab-about:1,tab-store:2,tab-game-instances:0"), R.order.join(","));
   check("one games read at load (shared)", gamesCalls === 1, String(gamesCalls));
   await page.waitForTimeout(600);
@@ -146,12 +162,25 @@ try {
   await page.waitForTimeout(500);
   P = await page.evaluate(() => ({ modal: !!document.getElementById("rx-psc-bg"), url: location.href }));
   check("Cancel: stays on the game page without the code", !P.modal && !P.url.includes("privateServerLinkCode"), JSON.stringify(P));
+  // Join with a ticket: Roblox's own launch with the link code, the page stays
+  const psAuth = await mockLaunch(page, { handshake: false });
+  await page.addInitScript(captureLaunches());
+  await page.goto(GAME + "?privateServerLinkCode=abc123", { waitUntil: "domcontentloaded" });
+  await page.waitForSelector("#rx-psc", { timeout: 10000 });
+  check("invite link: nothing launched or asked before Join", psAuth.tickets.length === 0 && (await page.evaluate(() => window.__launch.length)) === 0);
+  await page.click("#rx-psc .rx-psc-go");
+  await page.waitForFunction(() => window.__launch.length > 0, null, { timeout: 6000 }).catch(() => {});
+  await page.waitForTimeout(700); // the confirm's close animation
+  P = await page.evaluate(() => ({ modal: !!document.getElementById("rx-psc"), url: location.href, L: window.__launch }));
+  check("Join: one roblox-player: launch (RequestPrivateGame, place 1818, linkCode abc123), confirm closed, page stays", P.L.length === 1 && isLaunch(P.L[0], { request: "RequestPrivateGame", placeId: "1818", linkCode: "abc123" }) && !P.modal && P.url === GAME, JSON.stringify(P).replace(TICKET, "<ticket>"));
+  // Join with no ticket (signed out): the link is opened again for Roblox's own page launch
+  psAuth.fail = true;
   await page.goto(GAME + "?privateServerLinkCode=abc123", { waitUntil: "domcontentloaded" });
   await page.waitForSelector("#rx-psc", { timeout: 10000 });
   await Promise.all([page.waitForNavigation({ timeout: 10000 }), page.click("#rx-psc .rx-psc-go")]);
   await page.waitForTimeout(1500);
-  P = await page.evaluate(() => ({ modal: !!document.getElementById("rx-psc"), url: location.href }));
-  check("Join: reopens the link with the code kept for Roblox, no second confirm", !P.modal && P.url.endsWith("privateServerLinkCode=abc123"), JSON.stringify(P));
+  P = await page.evaluate(() => ({ modal: !!document.getElementById("rx-psc"), url: location.href, L: window.__launch }));
+  check("Join without a ticket: reopens the link with the code kept for Roblox, no second confirm, no roblox:// link", !P.modal && P.url.endsWith("privateServerLinkCode=abc123") && P.L.length === 0, JSON.stringify(P));
   await page.close();
 
   await setSettings({ "games.psConfirm": false });

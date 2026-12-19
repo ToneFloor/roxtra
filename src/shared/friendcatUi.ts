@@ -62,6 +62,7 @@ ul.rx-fc-selmode li.avatar-card{cursor:pointer}
 
 #rx-fc-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:4px 0 14px;font:14px/1.3 var(--rx-font);color:var(--rx-text)}
 #rx-fc-bar *{box-sizing:border-box}
+#rx-fc-bar .rx-fc-scope{font-size:12px;color:var(--rx-text-muted);white-space:nowrap}
 #rx-fc-bar .rx-fc-chips{display:flex;flex-wrap:wrap;gap:6px;flex:1 1 320px;min-width:0}
 #rx-fc-bar .rx-fc-f{min-height:30px;padding:0 12px;margin:0;border:0;border-radius:var(--rx-pill);background:transparent;color:var(--rx-text);box-shadow:inset 0 0 0 1px var(--rx-line);font:inherit;font-size:13px;cursor:pointer;gap:6px}
 #rx-fc-bar .rx-fc-f:hover{background:var(--rx-hover)}
@@ -424,7 +425,8 @@ export async function startCategorize(s: Settings): Promise<void> {
       barBulk.append(selBtn, goBtn, clrBtn, bulkMsg);
       barBulk.hidden = false;
     }
-    return h("div", { id: "rx-fc-bar" }, barGone, barChips, h("label", { class: "rx-fc-sortl" }, "Sort", barSort), barBulk, barEmpty);
+    // Roblox lists friends a page at a time and the chips count the cards on the page, not the header's total (owner 2026-12-19)
+    return h("div", { id: "rx-fc-bar" }, barGone, h("span", { class: "rx-fc-scope" }, "On this page"), barChips, h("label", { class: "rx-fc-sortl" }, "Sort", barSort), barBulk, barEmpty);
   }
 
   // ── "no longer friends": the saved list from your last visits, shown above the bar ──

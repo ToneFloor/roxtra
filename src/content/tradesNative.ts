@@ -49,7 +49,7 @@ const CSS = `
 .rx-tn-chip{flex:none;align-self:center;margin-left:auto;display:inline-block;font:700 11px/18px var(--rx-font);padding:0 7px;border-radius:var(--rx-pill);background:var(--rx-surface-3);color:var(--rx-text);white-space:nowrap;font-variant-numeric:tabular-nums}
 .rx-tn-chip[data-verdict=win]{background:var(--rx-pos-soft)}.rx-tn-chip[data-verdict=loss]{background:var(--rx-neg-soft)}
 .rx-tn-chip.rx-tn-inl{margin-left:6px;vertical-align:middle}
-.rx-tn-card{margin:12px 0;padding:12px 14px;border-radius:var(--rx-r3);background:var(--rx-surface-1);border:1px solid var(--rx-line);font:13px/1.4 var(--rx-font);color:var(--rx-text);box-sizing:border-box;max-width:100%}
+.rx-tn-card{clear:both;width:auto;margin:12px 0;padding:12px 14px;border-radius:var(--rx-r3);background:var(--rx-surface-1);border:1px solid var(--rx-line);font:13px/1.4 var(--rx-font);color:var(--rx-text);box-sizing:border-box;max-width:100%}
 .rx-tn-card *{box-sizing:border-box}
 .rx-tn-hd{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin-bottom:10px}
 .rx-tn-hd .rx-tn-ttl{font-weight:700;font-size:15px;color:var(--rx-text-strong)}
@@ -205,10 +205,14 @@ function paintDetail(root: Element): number[] {
   if (rolOk) {
     const o = outcome(sums.give, sums.get, basis, band);
     const res = tradeCard(o, sums, sideIds);
-    // the card goes under BOTH sides (after their common container), full width; inside the received side if there is none
+    // the card goes under BOTH sides, full width: at the end of their common container when that stacks its children (live
+    // 2026-12-19: the Completed tab's floated .col-xs-12 detail panel; a sibling after it sat beside the float at width 0), after
+    // it when it lays the sides out in a row; inside the received side if there is neither
     const pair = lca([boxes.give, boxes.get]);
-    const host = pair && pair !== document.body && pair.parentElement && pair.parentElement !== document.body ? pair.parentElement : null;
-    swap(host ?? boxes.get, "res", res, () => (host ? pair!.after(res) : boxes.get!.append(res)));
+    const ok = (el: Element | null | undefined): el is Element => !!el && el !== document.body && el !== document.documentElement;
+    const inPair = ok(pair) && !rowLayout(pair);
+    const host = !inPair && ok(pair) && ok(pair.parentElement) && !rowLayout(pair.parentElement) ? pair.parentElement : null;
+    swap(inPair ? pair! : host ?? boxes.get, "res", res, () => (inPair ? pair!.append(res) : host ? pair!.after(res) : boxes.get!.append(res)));
   }
   return ids;
 }
@@ -329,6 +333,11 @@ function detailAreas(app: Element): Element[] {
     if (/^trade with\b/i.test(ownText(el) || (el.children.length ? "" : el.textContent ?? ""))) out.push(el.parentElement && el.parentElement !== app ? el.parentElement : el);
   }
   return out;
+}
+/** Does `el` put its children side by side (a row flex box or a grid)? */
+function rowLayout(el: Element): boolean {
+  const cs = getComputedStyle(el);
+  return cs.display.includes("grid") || (cs.display.includes("flex") && !cs.flexDirection.startsWith("column"));
 }
 const lca = (els: Element[]): Element | null => {
   let a: Element | null = els[0] ?? null;

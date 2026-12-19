@@ -6,7 +6,7 @@
 import { loadSettings, watchSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
 import { rbx } from "../shared/api";
-import { metaViewerId } from "../shared/session";
+import { metaViewerId, viewerId } from "../shared/session";
 import { fits, formatBalance, isPrecision, needsExact, type Precision } from "../shared/navbal";
 
 const AMT = "#nav-robux-amount";
@@ -47,13 +47,15 @@ function restore(): void {
 async function sync(): Promise<void> {
   const my = ++token;
   const orig = document.querySelector<HTMLElement>(AMT);
-  const uid = metaViewerId();
+  // some pages (live: /my/messages) can lack the user-data meta tag: ask who is signed in instead (cached per tab)
+  const uid = metaViewerId() ?? (orig && prec !== "default" ? await viewerId({ trustNoUser: true }) : null);
+  if (my !== token) return;
   const text = orig?.textContent?.trim() ?? "";
   if (!orig || !uid || prec === "default" || streamerHides() || !needsExact(text, prec)) return restore();
   if (`${text}|${prec}` === last && document.getElementById(MINE)?.isConnected) return;
   const n = await exactBalance(uid, text);
   if (my !== token) return;
-  if (n === null || !orig.isConnected || streamerHides() || metaViewerId() !== uid) return restore();
+  if (n === null || !orig.isConnected || streamerHides() || (metaViewerId() ?? uid) !== uid) return restore();
   last = `${text}|${prec}`;
   const value = formatBalance(n, prec, navigator.language || undefined);
   let span = document.getElementById(MINE);
@@ -79,11 +81,25 @@ function watch(): void {
   obs.observe(btn, { childList: true, subtree: true, characterData: true });
 }
 
+// Roblox can draw the top bar again after this ran (live: /my/messages re-renders its header), which leaves the observer on a
+// detached button: a cheap check every 2 s (one getElementById + one querySelector) moves to the new one. Only while a precision is set.
+let poll = 0;
+function rewire(): void {
+  const orig = document.querySelector<HTMLElement>(AMT);
+  if (!orig) return;
+  const now = orig.closest("#navbar-robux") ?? orig.parentElement ?? orig;
+  if (now === btn && (orig.hasAttribute("data-rx-navbal") ? document.getElementById(MINE)?.previousElementSibling === orig : true)) return;
+  btn = now;
+  watch();
+  void sync();
+}
+
 function apply(s: Settings): void {
   const p = s["ui.robuxPrecision"];
   prec = isPrecision(p) ? p : "default";
-  if (prec === "default") { obs?.disconnect(); obs = null; restore(); return; }
+  if (prec === "default") { obs?.disconnect(); obs = null; clearInterval(poll); poll = 0; restore(); return; }
   if (!obs && btn) watch();
+  poll ||= window.setInterval(rewire, 2000);
   setTimeout(() => void sync(), 50); // after Streamer mode updates its style on the same settings change
 }
 
@@ -92,7 +108,7 @@ function apply(s: Settings): void {
   apply(await loadSettings());
   watchSettings(apply);
   const orig = await waitFor(AMT, 15_000);
-  if (!orig) return;
+  if (!orig) return; // a top bar drawn later is picked up by rewire()
   btn = orig.closest("#navbar-robux") ?? orig.parentElement ?? orig;
   if (prec !== "default") watch();
   void sync();
