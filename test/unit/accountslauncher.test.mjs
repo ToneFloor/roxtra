@@ -15,16 +15,18 @@ class Element {
   constructor(text, props) { this.textContent = text; this.tagName = "BUTTON"; Object.assign(this, props); }
   closest(sel) { return sel.startsWith("button") ? this.button ?? this : null; }
   matches(sel) { return sel.startsWith(":disabled") ? this.disabled : sel === "#left-navigation-container nav li > button" && this.sidebar; }
-  getAttribute(name) { return name === "aria-label" ? this.label : null; }
+  getAttribute(name) { return { "aria-label": this.label, role: this.role, "data-state": this.state, "aria-controls": this.controls }[name] ?? null; }
+  checkVisibility() { return !this.hidden; }
+  click() {}
   querySelector(sel) { return sel === ".icon-regular-chevron-small-down" && this.chevron; }
 }
-const gear = new Element("Settings");
+const gear = new Element("Settings", { state: "open", controls: "radix-1" }); // the gear button, its menu open
 const arrow = new Element("", { sidebar: true, label: "Switch Accounts", chevron: true,
   parentElement: { querySelector: (sel) => sel.includes("/profile") } });
 const icon = new Element("", { button: arrow });
 const on = {};
 Object.assign(globalThis, { Element, KeyboardEvent: class {}, addEventListener: (t, f) => { on[t] = f; },
-  document: { documentElement: { lang: "en" }, querySelector: () => gear, getElementById: () => null } });
+  document: { documentElement: { lang: "en" }, querySelector: () => gear, getElementById: (id) => (id === "radix-1" ? menu : null) } });
 let opened = 0, back;
 const WIN_OK = "data:text/javascript," + encodeURIComponent("export function open(trigger) { globalThis.__opened(trigger); return () => {}; }");
 const WIN_BAD = "data:text/javascript," + encodeURIComponent("throw new Error('module gone');");
@@ -40,7 +42,10 @@ async function start({ enabled = true, module = WIN_OK } = {}) {
   await import("data:text/javascript;base64," + Buffer.from(out.outputFiles[0].text + "\n//" + n++).toString("base64"));
   await wait(20); // settings read, window module loaded (or failed)
 }
-const item = new Element("Switch Accounts");
+const item = new Element("Switch Accounts", { role: "menuitem" });
+const logout = new Element("Logout", { role: "menuitem" });
+const menuItems = [item, logout];
+const menu = { contains: (el) => menuItems.includes(el), querySelectorAll: () => menuItems };
 /** A trusted press on the item; true when ROXTRA took it (Roblox's own handler would not run). */
 const press = (type, extra = {}) => {
   let taken = false;
@@ -90,4 +95,15 @@ assert.equal(press("click"), false, "dead click: taken although the window canno
 await start(); delete globalThis.chrome.runtime.id;
 assert.equal(press("click", { target: icon }), false);
 assert.equal(press("click"), false, "dead click after an extension update"); await wait(120); assert.equal(opened, 0);
+// 5. M2 (security report 2026-12-19): only Roblox's item inside the OPEN gear menu, and only when visible. Each line fails before
+// the fix, where any element whose text was "Switch Accounts" was taken (a page script's invisible look-alike under the cursor).
+await start();
+assert.equal(press("click", { target: new Element("Switch Accounts", { role: "menuitem" }) }), false, "a look-alike outside the gear menu");
+assert.equal(press("click", { target: new Element("Switch Accounts") }), false, "a plain button with that text");
+gear.state = "closed"; assert.equal(press("click"), false, "the gear menu is not open"); gear.state = "open";
+item.role = "button"; assert.equal(press("click"), false, "not a menu item"); item.role = "menuitem";
+item.hidden = true; assert.equal(press("click"), false, "an invisible item (opacity 0 / visibility hidden)"); item.hidden = false;
+assert.equal(press("click", { target: new Element("", { ...arrow, hidden: true }) }), false, "an invisible sidebar arrow");
+await wait(120); assert.equal(opened, 0);
+assert.equal(press("click"), true, "the real item still works"); await wait(120); assert.equal(opened, 1);
 console.log("accountslauncher ok");

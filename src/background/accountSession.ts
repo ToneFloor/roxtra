@@ -9,12 +9,22 @@ export const changed = () => new AcctError("changed", "The browser login changed
 export type Live = chrome.cookies.Cookie;
 function needCookies() { if (!chrome.cookies) throw new AcctError("perm", "The cookies permission is missing. Reload the extension."); }
 export const getLive = async (): Promise<Live | null> => { needCookies(); return (await chrome.cookies.get({ url: WWW, name: COOKIE_NAME })) ?? null; };
+/** The attributes for the new login cookie. With an original (`like`), its shape is kept: a host-only cookie stays host-only (no
+ *  domain), a domain cookie keeps its domain, the path and sameSite are its own, and its expiry is kept while it is still ahead
+ *  (a session cookie stays one). Without one: Roblox's own shape (.roblox.com, every subdomain needs it), sameSite lax, one year. */
+export function cookieShape(like: Live | null | undefined, now = Date.now()): Omit<chrome.cookies.SetDetails, "url" | "name" | "value"> {
+  const base = { secure: true, httpOnly: true };
+  if (!like) return { ...base, domain: ".roblox.com", path: "/", sameSite: "lax", expirationDate: now / 1000 + 365 * 86400 };
+  const exp = like.session ? undefined : like.expirationDate != null && like.expirationDate > now / 1000 + 60 ? like.expirationDate : now / 1000 + 365 * 86400;
+  return {
+    ...base, path: like.path || "/", ...(like.hostOnly ? {} : { domain: like.domain || ".roblox.com" }),
+    ...(like.sameSite && like.sameSite !== "unspecified" ? { sameSite: like.sameSite } : {}),
+    ...(exp != null ? { expirationDate: exp } : {}),
+  };
+}
 export async function setLive(value: string, like?: Live | null): Promise<void> {
   needCookies();
-  const c = await chrome.cookies.set({
-    url: WWW, name: COOKIE_NAME, value, domain: like?.domain ?? ".roblox.com", path: like?.path ?? "/", secure: true, httpOnly: true,
-    sameSite: like?.sameSite ?? "no_restriction", expirationDate: Date.now() / 1000 + 365 * 86400,
-  });
+  const c = await chrome.cookies.set({ url: WWW, name: COOKIE_NAME, value, ...cookieShape(like) });
   if (c && c.value !== value && c.value !== like?.value) throw changed();
   if (c?.value !== value) throw new AcctError("cookie", "The browser refused to set the Roblox session.");
 }

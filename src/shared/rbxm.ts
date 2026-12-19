@@ -16,7 +16,14 @@ export class RbxmError extends Error {
   constructor(public code: "empty" | "format" | "zstd" | "corrupt" | "too-big", msg: string) { super(msg); }
 }
 
-export const LIMITS = { bytes: 16 * 1024 * 1024, chunk: 64 * 1024 * 1024, instances: 20000, propLen: 2000 };
+// chunk = most one chunk may decompress to; total = most all decompressed chunks together may allocate (a file of many
+// "small" chunks must not add up to gigabytes). LZ4 cannot grow data more than ~255x, so a declared length beyond that is a lie.
+export const LIMITS = { bytes: 16 * 1024 * 1024, chunk: 32 * 1024 * 1024, total: 96 * 1024 * 1024, instances: 20000, propLen: 2000 };
+const LZ4_MAX_RATIO = 255;
+/** Largest output an LZ4 block of `n` bytes can honestly decode to (plus slack for the token/length bytes). */
+export const lz4MaxOut = (n: number) => n * LZ4_MAX_RATIO + 64;
+/** Chunks the reader looks inside; every other chunk is skipped without decompressing it. */
+const READ_CHUNKS = new Set(["INST", "PROP", "PRNT"]);
 const MAGIC = [0x3c, 0x72, 0x6f, 0x62, 0x6c, 0x6f, 0x78, 0x21]; // <roblox!
 const SIG = [0x89, 0xff, 0x0d, 0x0a, 0x1a, 0x0a];
 const ZSTD = [0x28, 0xb5, 0x2f, 0xfd];
@@ -29,7 +36,8 @@ const startsWith = (b: Uint8Array, sig: number[], at = 0) => sig.every((v, i) =>
 
 /** LZ4 block decompression (no frame header). Throws on any out-of-range read, copy or back-reference. */
 export function lz4Block(src: Uint8Array, outLen: number): Uint8Array {
-  if (outLen < 0 || outLen > LIMITS.chunk) throw new RbxmError("too-big", "chunk too large");
+  if (!Number.isSafeInteger(outLen) || outLen < 0 || outLen > LIMITS.chunk) throw new RbxmError("too-big", "chunk too large");
+  if (outLen > lz4MaxOut(src.length)) throw new RbxmError("corrupt", "declared length does not fit the data");
   const out = new Uint8Array(outLen);
   let i = 0, o = 0;
   const bad = () => new RbxmError("corrupt", "bad LZ4 data");
@@ -94,18 +102,27 @@ function parseBinary(b: Uint8Array): RModel {
   const nodes = new Map<number, RNode>();
   const classes = new Map<number, number[]>(); // class id -> referents, in PROP value order
   const parentOf = new Map<number, number>();
+  let unpacked = 0; // bytes allocated for decompressed chunks so far (LIMITS.total)
   for (;;) {
     const name = String.fromCharCode(...r.bytes(4)).replace(/\0+$/, "");
     const comp = r.u32(), len = r.u32();
     r.u32(); // reserved
+    // both lengths are checked against the file before anything is allocated: raw data must be in the file, compressed
+    // data must be in the file and cannot claim to decode to more than LZ4 allows
+    const stored = comp === 0 ? len : comp;
+    if (stored > b.length - r.o) throw new RbxmError("corrupt", "chunk longer than the file");
+    if (comp !== 0 && len > lz4MaxOut(comp)) throw new RbxmError("corrupt", "declared length does not fit the data");
+    if (name === "END") break;
+    if (!READ_CHUNKS.has(name)) { r.bytes(stored); if (r.o >= b.length) throw new RbxmError("corrupt", "missing END chunk"); continue; } // META, SSTR, SIGN, ...: never decompressed
     let data: Uint8Array;
     if (comp === 0) data = r.bytes(len);
     else {
       const raw = r.bytes(comp);
       if (startsWith(raw, ZSTD)) throw new RbxmError("zstd", "this file uses Zstandard compression");
+      if (len > LIMITS.chunk) throw new RbxmError("too-big", "chunk too large");
+      if ((unpacked += len) > LIMITS.total) throw new RbxmError("too-big", "model too large when unpacked");
       data = lz4Block(raw, len);
     }
-    if (name === "END") break;
     const c = new Reader(data);
     if (name === "INST") {
       const id = c.i32(), className = c.str(); c.u8();

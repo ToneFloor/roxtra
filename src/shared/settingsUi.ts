@@ -35,6 +35,11 @@ type Chrome = {
 
 export type SettingsUi = { destroy(): void };
 
+/** Not offered in the panel inside roblox.com (the options page only): Custom CSS and every option that acts on the account. */
+export const embeddedHidden = (o: Opt): boolean => o.id === CSS_ID || o.risk === "acts-on-account";
+/** Event types the embedded panel accepts only from real user input. */
+export const GUARDED_EVENTS = ["click", "change", "input", "submit", "keydown", "dblclick", "auxclick"] as const;
+
 const COLLAPSE_KEY = "roxtra.options.collapsed";
 const WELCOME_KEY = "roxtra.welcomeSeen";
 
@@ -51,6 +56,11 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
   /** Roblox's own button classes in embedded mode (the options page styles its buttons itself). */
   const btnCls = (own: string, pri = false) => (embedded ? `${k(own)} ${pri ? "btn-primary-md" : "btn-control-md"}`.trim() : own);
   const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  /** Inside roblox.com a page script shares this DOM. Options that act on the account and Custom CSS are offered on the
+   *  options page only (a link points there), so nothing here can switch them on or change the CSS. */
+  const offered = embedded ? OPTIONS.filter((o) => !embeddedHidden(o)) : OPTIONS;
+  const offeredIds = new Set(offered.map((o) => o.id));
+  const onlyOffered = (patch: Settings): Settings => (embedded ? Object.fromEntries(Object.entries(patch).filter(([id]) => offeredIds.has(id))) : patch);
 
   // ───────── toolbar, dialog and toast ─────────
   function buildChrome(): Chrome {
@@ -76,7 +86,9 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
     container.replaceChildren(
       h("div", { class: "setting-section " + k("top") },
         h("div", { class: k("brand") }, logoMark(36, k("logo")), h("div", null, h("h2", { class: "text-title-large" }, "ROXTRA settings"), h("p", { class: "text-body-medium" }, "Private build. Everything is stored on this device. These are the same settings as the Roxtra toolbar page."))),
-        h("div", { class: k("actions") }, exportBtn, importBtn, reset, file)),
+        h("div", { class: k("actions") }, exportBtn, importBtn, reset, file),
+        h("p", { id: "rxs-elsewhere", class: k("mut") + " text-body-medium" }, "Options that act on your Roblox account, and Custom CSS, are changed on the ROXTRA options page only. ",
+          h("button", { id: "rxs-open-options", type: "button", class: btnCls("btn"), onclick: (e: Event) => { if (e.isTrusted) void chrome.runtime.sendMessage({ type: "rx-open-page", page: "options" }).catch(() => {}); } }, "Open ROXTRA options"))),
       h("div", { class: "setting-section " + k("bar"), role: "search" },
         h("label", { class: k("search") }, q),
         h("label", { class: k("chk") + " text-body-medium" }, changed, h("span", null, "Only show changed")),
@@ -92,6 +104,23 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
   }
   const C = embedded ? buildChrome() : findChrome();
   const { root, nav, status: statusEl, q: qEl, changed: changedEl, toast: toastEl, dlg, dlgBody, dlgCss, file } = C;
+  const cleanups: (() => void)[] = [];
+  const listen = <E extends EventTarget>(t: E, type: string, fn: (e: Event) => void, o?: AddEventListenerOptions) => { t.addEventListener(type, fn, o); cleanups.push(() => t.removeEventListener(type, fn, o)); };
+
+  // ───────── page scripts (embedded) ─────────
+  // On roblox.com the page's own scripts share this DOM and can fire click, change or input on any control here. Only events the
+  // browser made from real user input (isTrusted) get through: a script-made one is stopped before any handler of the panel runs
+  // (capture on the container), and a script-made click is also cancelled, so a switch it "clicked" flips back unsaved.
+  // Exception: our own handlers call file.click() to open the file picker; that click is let through (the file it may pick
+  // arrives in a trusted change event; files set by a script come with an untrusted one, which is stopped).
+  /** Second line of defence in every handler that saves: embedded, only a real user event counts. */
+  const real = (e: Event) => !embedded || e.isTrusted;
+  if (embedded) for (const type of GUARDED_EVENTS) listen(container, type, (e) => {
+    if (e.isTrusted) return;
+    const t = e.target as Element | null;
+    if (type === "click" && t instanceof HTMLInputElement && t.type === "file") return;
+    e.preventDefault(); e.stopImmediatePropagation();
+  }, { capture: true });
 
   // ───────── state ─────────
   const byId = new Map(OPTIONS.map((o) => [o.id, o]));
@@ -100,15 +129,13 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
   let cur: Settings = { ...DEFAULTS };
   let welcomeEl: HTMLElement | null = null;
   let welcomeBtns: { id: string; btn: HTMLButtonElement }[] = [];
-  const cleanups: (() => void)[] = [];
-  const listen = <E extends EventTarget>(t: E, type: string, fn: (e: Event) => void, o?: AddEventListenerOptions) => { t.addEventListener(type, fn, o); cleanups.push(() => t.removeEventListener(type, fn, o)); };
 
   // ───────── toast ─────────
   let toastT = 0;
   function toast(msg: string, action?: { label: string; run: () => void }) {
     toastEl.replaceChildren(h("span", null, msg));
     toastEl.classList.toggle(k("act"), !!action);
-    if (action) toastEl.append(h("button", { type: "button", class: embedded ? btnCls("btn") : "", onclick: () => { toastEl.classList.remove(k("on"), k("act")); action.run(); } }, action.label));
+    if (action) toastEl.append(h("button", { type: "button", class: embedded ? btnCls("btn") : "", onclick: (e: Event) => { if (!e.isTrusted) return; toastEl.classList.remove(k("on"), k("act")); action.run(); } }, action.label));
     toastEl.classList.add(k("on"));
     clearTimeout(toastT); toastT = window.setTimeout(() => toastEl.classList.remove(k("on"), k("act")), action ? 8000 : 1400);
   }
@@ -140,22 +167,22 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
     const fc = embedded ? "form-control input-field" : "";
     switch (o.type) {
       case "toggle": {
-        const i = h("input", { type: "checkbox", role: "switch", "aria-labelledby": labelId, onchange: () => set(o.id, i.checked) });
+        const i = h("input", { type: "checkbox", role: "switch", "aria-labelledby": labelId, onchange: (e: Event) => { if (real(e)) set(o.id, i.checked); else syncAll(); } });
         return { ctl: i, wrap: h("label", { class: k("sw") }, i, h("i")), out: null };
       }
       case "select": {
-        const s = h("select", { class: fc, "aria-labelledby": labelId, onchange: () => set(o.id, s.value) },
+        const s = h("select", { class: fc, "aria-labelledby": labelId, onchange: (e: Event) => { if (real(e)) set(o.id, s.value); else syncAll(); } },
           o.choices!.map((c) => h("option", { value: c.value }, c.label)));
         return { ctl: s, wrap: s, out: null };
       }
       case "color": {
-        const c = h("input", { type: "color", "aria-labelledby": labelId, oninput: () => set(o.id, c.value) });
+        const c = h("input", { type: "color", "aria-labelledby": labelId, oninput: (e: Event) => { if (real(e)) set(o.id, c.value); else syncAll(); } });
         return { ctl: c, wrap: c, out: null };
       }
       case "range": {
         const out = h("span", { class: k("val") }, String(v));
         const r = h("input", { type: "range", min: o.min, max: o.max, step: o.step, "aria-labelledby": labelId,
-          oninput: () => { out.textContent = r.value; }, onchange: () => set(o.id, Number(r.value)) });
+          oninput: (e: Event) => { if (real(e)) out.textContent = r.value; }, onchange: (e: Event) => { if (real(e)) set(o.id, Number(r.value)); else syncAll(); } });
         return { ctl: r, wrap: h("span", { class: k("rng") }, r, out), out };
       }
       case "textarea": {
@@ -166,7 +193,7 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
         };
         cleanups.push(() => clearTimeout(t));
         const ta = h("textarea", { class: fc, spellcheck: false, placeholder: o.id === "adv.customCss" ? "/* your css */" : "One per line, e.g. {time}, {name}! Ready to play?", "aria-labelledby": labelId,
-          oninput: () => { clearTimeout(t); t = window.setTimeout(flush, 500); }, onchange: flush });
+          oninput: (e: Event) => { if (!real(e)) return; clearTimeout(t); t = window.setTimeout(flush, 500); }, onchange: (e: Event) => { if (real(e)) flush(); } });
         return { ctl: ta, wrap: ta, out: null };
       }
     }
@@ -181,6 +208,7 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
     const badges: HTMLElement[] = [];
     if (o.risk === "acts-on-account") badges.push(h("span", { class: k("badge risk") }, svg("warn"), "Acts on your account: asks before doing anything"));
     if (o.risk === "background") badges.push(h("span", { class: k("badge bgd") }, svg("bg"), "Runs in the background"));
+    if (o.risk === "launches") badges.push(h("span", { class: k("badge launch") }, svg("warn"), "Can start Roblox for you"));
     const shortEl = h("div", { class: k("short") + tb, id: sid }, short);
     let more: HTMLDetailsElement | null = null, moreP: HTMLElement | null = null;
     if (rest) { moreP = h("p", { class: tb.trim() }, rest); more = h("details", { class: k("more") }, h("summary", null, "More details"), moreP) as HTMLDetailsElement; }
@@ -200,7 +228,7 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
   const loadCollapsed = (): Set<string> => {
     try {
       const raw = localStorage.getItem(COLLAPSE_KEY + (embedded ? ".rb" : ""));
-      if (raw == null && embedded) return new Set([...GROUPS, ...OPTIONS.map((o) => o.group)]);
+      if (raw == null && embedded) return new Set([...GROUPS, ...offered.map((o) => o.group)]);
       return new Set(JSON.parse(raw ?? "[]"));
     } catch { return new Set(); }
   };
@@ -214,7 +242,7 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
   const searching = () => tokens(qEl.value).length > 0;
 
   function buildGroup(name: string): Grp | null {
-    const gopts = OPTIONS.filter((o) => o.group === name);
+    const gopts = offered.filter((o) => o.group === name);
     if (!gopts.length) return null;
     const sid = "g-" + name.replace(/\s+/g, "-");
     const toggle = h("button", { type: "button", class: k("gtoggle"), "aria-expanded": "true", "aria-controls": "gb-" + sid }) as HTMLButtonElement;
@@ -238,7 +266,7 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
       const open = toggle.getAttribute("aria-expanded") !== "true";
       setOpen(g, open); if (open) collapsed.delete(name); else collapsed.add(name); saveCollapsed();
     });
-    reset.addEventListener("click", () => resetGroup(g));
+    reset.addEventListener("click", (e) => { if (real(e)) resetGroup(g); });
     navA?.addEventListener("click", (e) => { e.preventDefault(); goTo(g); });
     if (collapsed.has(name)) setOpen(g, false);
     return g;
@@ -261,7 +289,7 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
   }
 
   // ───────── showing current values ─────────
-  let lastChanged = 0, lastShown = OPTIONS.length;
+  let lastChanged = 0, lastShown = offered.length;
   function syncAll() {
     let changed = 0;
     for (const g of groups) {
@@ -299,8 +327,8 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
   function updateStatus() {
     const filtering = searching() || changedEl.checked;
     statusEl.textContent = filtering
-      ? `Showing ${lastShown} of ${OPTIONS.length} settings`
-      : `${OPTIONS.length} settings · ${lastChanged} changed`;
+      ? `Showing ${lastShown} of ${offered.length} settings`
+      : `${offered.length} settings · ${lastChanged} changed`;
   }
 
   // ───────── search + filter ─────────
@@ -352,7 +380,7 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
       g.body.hidden = toks.length > 0 ? false : collapsed.has(g.name);
       g.toggle.setAttribute("aria-expanded", String(!g.body.hidden));
     }
-    lastShown = filtering ? total : OPTIONS.length;
+    lastShown = filtering ? total : offered.length;
     const none = filtering && total === 0;
     emptyEl.hidden = !none;
     if (none) {
@@ -368,7 +396,7 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
 
   // ───────── presets and the welcome card ─────────
   function applyPreset(name: PresetName) {
-    const patch = presetPatch(OPTIONS, name, cur);
+    const patch = onlyOffered(presetPatch(OPTIONS, name, cur));
     const ids = Object.keys(patch), n = ids.length;
     if (!n) { toast(`${PRESET_INFO[name].title}: already set`); return; }
     const undo: Settings = {}; for (const id of ids) undo[id] = cur[id];
@@ -379,9 +407,10 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
   function buildWelcome(): HTMLElement {
     welcomeBtns = [];
     const tiles = HEADLINES.map((hl) => {
-      const btn = h("button", { type: "button", class: embedded ? btnCls("btn") : "", "aria-label": `Turn on ${hl.title}`, onclick: () => {
+      const btn = h("button", { type: "button", class: embedded ? btnCls("btn") : "", "aria-label": `Turn on ${hl.title}`, onclick: (e: Event) => {
+        if (!real(e)) return;
         const patch: Settings = {}; for (const id of enableChain(OPTIONS, hl.id)) patch[id] = true;
-        commit(patch); toast(`${hl.title} is on`);
+        commit(onlyOffered(patch)); toast(`${hl.title} is on`);
       } }, "Turn on") as HTMLButtonElement;
       welcomeBtns.push({ id: hl.id, btn });
       return h("div", { class: k("tile") }, h("b", null, hl.title), h("span", { class: embedded ? "text-body-medium" : "" }, hl.blurb), btn);
@@ -393,8 +422,8 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
       h("div", { class: k("wgrid") }, tiles),
       h("p", { class: k("wnote") + (embedded ? " text-body-medium" : "") }, "Alt+Shift+S toggles Streamer mode. The ROXTRA toolbar button shows switches for the current page."),
       h("div", { class: k("wact") },
-        h("button", { type: "button", class: btnCls("pri", true), onclick: () => applyPreset("recommended") }, "Use the Recommended setup"),
-        h("button", { type: "button", class: embedded ? btnCls("btn") : "", onclick: dismissWelcome }, "Got it, hide this"),
+        h("button", { type: "button", class: btnCls("pri", true), onclick: (e: Event) => { if (real(e)) applyPreset("recommended"); } }, "Use the Recommended setup"),
+        h("button", { type: "button", class: embedded ? btnCls("btn") : "", onclick: (e: Event) => { if (real(e)) dismissWelcome(); } }, "Got it, hide this"),
         h("span", { class: k("mut") }, "Your settings save the moment you change them.")));
   }
   function dismissWelcome() {
@@ -422,12 +451,17 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
   }
 
   // ───────── header actions ─────────
-  listen(C.reset, "click", async () => {
-    if (!confirm("Reset all Roxtra settings to defaults?")) return;
+  listen(C.reset, "click", async (e) => {
+    if (!real(e) || !confirm("Reset all Roxtra settings to defaults?")) return;
+    if (embedded) { // only what this panel offers: the options-page-only settings keep their values
+      const patch: Settings = {}; for (const o of offered) patch[o.id] = o.default;
+      commit(patch); toast("All settings shown here reset"); return;
+    }
     try { await resetSettings(); } catch { toast("Could not reset"); return; }
     cur = { ...DEFAULTS }; syncAll(); filter(); toast("All settings reset");
   });
-  listen(C.exportBtn, "click", async () => {
+  listen(C.exportBtn, "click", async (e) => {
+    if (!real(e)) return;
     // friend data (pins, Best friends, Titles, categories) of every account on this device rides along under one key; see friendcat.ts
     const friends = await readFriendData(chrome.storage.local).catch(() => null);
     if (!friends) { toast("Could not read friend data. Settings were not exported."); return; }
@@ -435,23 +469,23 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
     const url = URL.createObjectURL(new Blob([JSON.stringify(fd ? { ...cur, [FRIEND_DATA_KEY]: fd } : cur, null, 2)], { type: "application/json" }));
     const a = h("a", { href: url, download: "roxtra-settings.json" }); a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
-  listen(C.importBtn, "click", () => file.click());
+  listen(C.importBtn, "click", (e) => { if (real(e)) file.click(); });
 
   let pendingCss: string | null = null;
-  listen(dlgCss, "click", () => {
-    if (pendingCss == null) return;
+  listen(dlgCss, "click", (e) => {
+    if (pendingCss == null || embedded || !real(e)) return;
     commit({ [CSS_ID]: pendingCss }); pendingCss = null; dlgCss.hidden = true;
     dlgBody.querySelector("." + k("css-box"))?.replaceChildren(h("p", null, "Custom CSS applied."));
   });
-  listen(file, "change", async () => {
+  listen(file, "change", async (e) => {
     const f = file.files?.[0]; file.value = "";
-    if (!f) return;
+    if (!f || !real(e)) return;
     let data: unknown;
     try { data = JSON.parse(await f.text()); } catch { toast("That is not a settings file"); return; }
     if (!data || typeof data !== "object" || Array.isArray(data)) { toast("That is not a settings file"); return; }
     const plan = planImport(OPTIONS, data, cur);
-    commit(plan.apply);
-    pendingCss = plan.css;
+    commit(onlyOffered(plan.apply));
+    pendingCss = embedded ? null : plan.css;
     const body: (HTMLElement | null)[] = [h("p", null, `${plan.imported} setting${plan.imported === 1 ? "" : "s"} imported.` + (plan.ignored ? ` ${plan.ignored} entr${plan.ignored === 1 ? "y was" : "ies were"} skipped because ${plan.ignored === 1 ? "it was" : "they were"} unknown or not valid.` : ""))];
     const fd = (data as Record<string, unknown>)[FRIEND_DATA_KEY];
     if (fd !== undefined) {
@@ -463,19 +497,22 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
       } catch { note = "The friend data in this file could not be saved."; }
       body.push(h("p", null, note));
     }
-    if (plan.blocked.length) body.push(h("p", null, `These ${plan.blocked.length} were not turned on because they act on your account or run in the background:`),
+    if (plan.blocked.length) body.push(h("p", null, `These ${plan.blocked.length} were not turned on because they act on your account, run in the background or can start Roblox:`),
       h("ul", null, plan.blocked.map((b) => h("li", null, b.label))), h("p", null, "Turn them on yourself if you want them."));
-    if (plan.css) body.push(h("div", { class: k("css-box") },
+    if (plan.kept.length) body.push(h("p", null, `These ${plan.kept.length} safety prompt${plan.kept.length === 1 ? " was" : "s were"} kept as ${plan.kept.length === 1 ? "it was" : "they were"} (a file can never turn one off or loosen it):`),
+      h("ul", null, plan.kept.map((b) => h("li", null, b.label))));
+    if (plan.css && embedded) body.push(h("p", { class: k("warn") }, "This file also contains custom CSS. It has NOT been applied: custom CSS can only be set on the ROXTRA options page."));
+    else if (plan.css) body.push(h("div", { class: k("css-box") },
       h("p", { class: k("warn") }, "This file also contains custom CSS. It has NOT been applied. CSS from someone else can hide or move buttons, including the ones that ask you to confirm."),
       h("textarea", { readonly: true, "aria-label": "Custom CSS from the file (read only)" }, plan.css)));
     dlgBody.replaceChildren(...body.filter((x): x is HTMLElement => !!x));
     const ta = dlgBody.querySelector("textarea"); if (ta) ta.value = plan.css!;
-    dlgCss.hidden = !plan.css;
+    dlgCss.hidden = !pendingCss;
     dlg.showModal();
   });
 
-  listen(C.recBtn, "click", () => applyPreset("recommended"));
-  listen(C.minBtn, "click", () => applyPreset("minimal"));
+  listen(C.recBtn, "click", (e) => { if (real(e)) applyPreset("recommended"); });
+  listen(C.minBtn, "click", (e) => { if (real(e)) applyPreset("minimal"); });
   listen(qEl, "input", scheduleFilter);
   listen(changedEl, "change", filter);
   listen(qEl, "keydown", (e) => { if ((e as KeyboardEvent).key === "Escape" && qEl.value) { qEl.value = ""; filter(); e.stopPropagation(); } });
@@ -495,7 +532,7 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
   cur = s;
   for (const name of GROUPS) { const g = buildGroup(name); if (g) groups.push(g); }
   // groups the registry uses but GROUPS forgot are still shown
-  for (const name of new Set(OPTIONS.map((o) => o.group))) if (!groups.some((g) => g.name === name)) { const g = buildGroup(name); if (g) groups.push(g); }
+  for (const name of new Set(offered.map((o) => o.group))) if (!groups.some((g) => g.name === name)) { const g = buildGroup(name); if (g) groups.push(g); }
   // Theme packs (themePackUi.ts) open the Appearance group. Not a registry row: search, counts and "Reset group" leave them alone.
   groups.find((g) => g.name === "Appearance")?.body.firstElementChild?.prepend(themePackPanel({ embedded, btn: btnCls, toast, settings: () => cur }));
   const about = buildAbout();

@@ -33,15 +33,18 @@ export type McpApproval = "ask" | "session" | "never";
 export type McpChange = { field: string; from: unknown; to: unknown };
 export type McpPending = {
   id: string; tool: string; op: string; target: string; createdAt: string; expiresAt: string; mode: McpApproval;
-  preview: { title: string; target: string; changes: McpChange[]; request?: string; notes: string[]; undo: string } | null;
+  /** params: the chat's exact parameters, in full (vault passphrase hidden). complete false: too large to show, so the
+   *  worker refuses Approve. */
+  preview: { title: string; target: string; changes: McpChange[]; request?: string; notes: string[]; undo: string; params?: string; complete?: boolean } | null;
 };
 export type McpLogEntry = { t: string; tool: string; target: string; result: "ok" | "error" | "denied" | "dry-run"; code?: string; approval: string; undo?: string; ms: number };
 
 /** Popup / approval page -> worker: list pending approvals, approve or deny one. */
-export async function mcpApprovals(msg: { op: "pending" } | { op: "decide"; id: string; allow: boolean } | { op: "mode"; mode: McpApproval } | { op: "clearLog" }): Promise<{ ok: boolean; pending?: McpPending[] }> {
+export async function mcpApprovals(msg: { op: "pending" } | { op: "decide"; id: string; allow: boolean } | { op: "mode"; mode: McpApproval } | { op: "clearLog" }): Promise<{ ok: boolean; pending?: McpPending[]; mode?: McpApproval }> {
   try {
     const r = await chrome.runtime.sendMessage({ type: MCP_RPC, ...msg });
-    return { ok: r?.ok === true, ...(Array.isArray(r?.pending) ? { pending: r.pending as McpPending[] } : {}) };
+    return { ok: r?.ok === true, ...(Array.isArray(r?.pending) ? { pending: r.pending as McpPending[] } : {}),
+      ...(["ask", "session", "never"].includes(r?.mode) ? { mode: r.mode as McpApproval } : {}) };
   } catch { return { ok: false }; }
 }
 

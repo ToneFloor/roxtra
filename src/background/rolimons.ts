@@ -9,10 +9,36 @@ import {
   ROLIMONS_BACKOFF_MS, ROLIMONS_PLAYER_URL, ROLIMONS_TTL_MS, ROLIMONS_URL, classifyRolStatus, emptyRolMeta, isRolimonsTable, parseRolimonsPlayer, planRolFetch, rolMetaAfter,
   type RolimonsPlayer, type RolMeta, type RolOutcome,
 } from "../shared/rolimons";
+import { allowMessage, resetMessageLimits } from "./msgLimit";
 
 const K_META = "rx.rol.meta";
 const K_ITEMS = "rx.rol.items";
 const MAX_IDS = 400;
+// What a stored table may look like. The live one is a few thousand rows of ~11 short cells (a few hundred KB); these leave
+// lots of room but keep a hostile or broken answer from filling chrome.storage.local or the worker's memory.
+export const ROL_TABLE_LIMITS = { rows: 50_000, cells: 32, cellChars: 200, bytes: 8 * 1024 * 1024 } as const;
+
+/** The table's `items` if every row is `assetId -> [primitive cells]` within ROL_TABLE_LIMITS, else null. Exported for tests. */
+export function checkRolimonsItems(items: unknown): Record<string, unknown[]> | null {
+  if (!items || typeof items !== "object" || Array.isArray(items)) return null;
+  const keys = Object.keys(items);
+  if (!keys.length || keys.length > ROL_TABLE_LIMITS.rows) return null;
+  let bytes = 0;
+  for (const k of keys) {
+    if (!/^[1-9]\d{0,17}$/.test(k)) return null;
+    const row = (items as Record<string, unknown>)[k];
+    if (!Array.isArray(row) || row.length > ROL_TABLE_LIMITS.cells) return null;
+    bytes += k.length + 4;
+    for (const c of row) {
+      if (typeof c === "string") { if (c.length > ROL_TABLE_LIMITS.cellChars) return null; bytes += c.length + 3; }
+      else if (typeof c === "number") { if (!Number.isFinite(c)) return null; bytes += 12; }
+      else if (c === null || typeof c === "boolean") bytes += 5;
+      else return null;
+    }
+    if (bytes > ROL_TABLE_LIMITS.bytes) return null;
+  }
+  return items as Record<string, unknown[]>;
+}
 
 export type RolResponse =
   | { ok: true; rows: Record<string, unknown>; fetchedAt: number; stale: boolean }
@@ -41,8 +67,11 @@ async function refresh(f: typeof fetch, now: number): Promise<RolMeta> {
     const res = await f(ROLIMONS_URL, { credentials: "omit", headers: meta.etag && have ? { "If-None-Match": meta.etag } : {} });
     outcome = classifyRolStatus(res.status, res.headers.get("etag"), Number(res.headers.get("retry-after")) || 0);
     if (outcome.kind === "ok") {
-      const json: unknown = await res.json();
-      if (isRolimonsTable(json)) { mem = json.items; await chrome.storage.local.set({ [K_ITEMS]: json.items }); }
+      // a declared body far past the cap is not even read; a bad table is not stored (the last good copy stays and is served)
+      const declared = Number(res.headers.get("content-length") ?? 0);
+      const json: unknown = declared > ROL_TABLE_LIMITS.bytes * 2 ? null : await res.json();
+      const good = isRolimonsTable(json) ? checkRolimonsItems(json.items) : null;
+      if (good) { mem = good; await chrome.storage.local.set({ [K_ITEMS]: good }); }
       else outcome = { kind: "error" };
     } else if (outcome.kind === "notModified" && !have) outcome = { kind: "error" }; // a 304 with nothing stored is no use
   } catch { outcome = { kind: "error" }; }
@@ -90,6 +119,7 @@ export async function rolimonsPlayer(id: unknown, deps: RolDeps = {}): Promise<R
 
 chrome.runtime.onMessage.addListener((msg, sender, respond) => {
   if (msg?.type === "rx-rolimons-player" && sender.id === chrome.runtime.id) {
+    if (!allowMessage(msg.type, sender)) { respond({ ok: false }); return; } // looped asks: refused before any storage or network work
     rolimonsPlayer(msg.id).then((p) => respond({ ok: true, player: p }), () => respond({ ok: false }));
     return true;
   }
@@ -97,4 +127,4 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
   rolimonsRows(msg.ids).then(respond, () => respond({ ok: false }));
   return true; // async response
 });
-(globalThis as { __rxRolimons?: unknown }).__rxRolimons = { rolimonsRows, rolimonsPlayer, reset: () => { mem = null; inflight = null; } };
+(globalThis as { __rxRolimons?: unknown }).__rxRolimons = { rolimonsRows, rolimonsPlayer, checkRolimonsItems, reset: () => { mem = null; inflight = null; resetMessageLimits(); } };

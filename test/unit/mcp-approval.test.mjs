@@ -29,13 +29,15 @@ const event = () => { const ls = new Set(); return { ls, addListener: (f) => ls.
 let loaded = 0;
 async function until(fn, ms = 1000) { const end = Date.now() + ms; while (!fn() && Date.now() < end) await new Promise((r) => setTimeout(r, 2)); return fn(); }
 
-async function setup({ mode } = {}) {
-  const storage = new Map(mode ? [["mcp.approval", mode]] : []);
+// mode: the approval mode already in chrome.storage.session (where the worker keeps it). local: extra storage.local
+// entries, e.g. a planted "mcp.approval" that must be ignored.
+async function setup({ mode, local = {} } = {}) {
+  const storage = new Map(Object.entries(local)), session = new Map(mode ? [["mcp.approval", mode]] : []);
   const ev = { message: event(), changed: event(), winRemoved: event() };
   const calls = [], windows = [], badges = [], broadcasts = [];
   let port;
   const env = {
-    calls, windows, badges, broadcasts, storage,
+    calls, windows, badges, broadcasts, storage, session,
     accounts: { switchTo: async (o) => { calls.push(["switch", o]); return { userId: 2 }; }, unlock: async () => ({ unlocked: true }), list: async () => ({ accounts: [] }) },
     roblox: async (op, params) => { calls.push([op, params]); return { ok: true, data: { done: op } }; },
     cloud: async (op, params) => { calls.push([op, params]); return { ok: true, data: { done: op } }; },
@@ -59,6 +61,11 @@ async function setup({ mode } = {}) {
       local: {
         get: async (k) => Object.fromEntries((Array.isArray(k) ? k : [k]).filter((x) => storage.has(x)).map((x) => [x, storage.get(x)])),
         set: async (o) => { for (const [k, v] of Object.entries(o)) { const old = storage.get(k); storage.set(k, v); ev.changed.emit({ [k]: { oldValue: old, newValue: v } }, "local"); } },
+        remove: async (k) => { for (const x of [].concat(k)) storage.delete(x); },
+      },
+      session: {
+        get: async (k) => Object.fromEntries((Array.isArray(k) ? k : [k]).filter((x) => session.has(x)).map((x) => [x, session.get(x)])),
+        set: async (o) => { for (const [k, v] of Object.entries(o)) session.set(k, v); },
       },
     },
     cookies: { get: async () => ({ value: "login-a" }) },
@@ -168,7 +175,8 @@ test("session mode asks once per tool; disconnect forgets grants; never mode run
   assert.deepEqual(await n.ask({ type: "rx-mcp", op: "mode", mode: "bogus" }), { ok: false });
   assert.deepEqual(await n.ask({ type: "rx-mcp", op: "mode", mode: "ask" }, { id: "ext", url: "https://www.roblox.com/home", tab: {} }), { ok: false }, "a page cannot lower or raise the mode");
   assert.deepEqual(await n.ask({ type: "rx-mcp", op: "mode", mode: "ask" }, { id: "ext", url: "chrome-extension://ext/options/popup.html" }), { ok: true });
-  assert.equal(n.env.storage.get("mcp.approval"), "ask");
+  assert.equal(n.env.session.get("mcp.approval"), "ask", "the mode is kept in session storage");
+  assert.equal(n.env.storage.has("mcp.approval"), false, "never in local storage");
   assert.equal(await n.rpc("n2", "apikeys.revoke", { apiKeyId: "k" }), undefined);
   const held = (await n.ask({ type: "rx-mcp", op: "pending" })).pending;
   await n.ask({ type: "rx-mcp", op: "decide", id: held[0].id, allow: false });
@@ -177,7 +185,7 @@ test("session mode asks once per tool; disconnect forgets grants; never mode run
 test("reads, invalid calls and dry runs are never prompted; dry runs never write", async () => {
   const { env, rpc, mod, flushLog } = await setup();
   for (const [id, op, params] of [["r1", "group.info", { groupId: 7 }], ["r2", "dev.experiences", {}], ["r3", "roblox.fetch", { url: "https://groups.roblox.com/v1/groups/7" }],
-    ["r4", "accounts.export", { includeCookies: false }], ["r5", "accounts.unlock", { passphrase: "hunter2-secret" }], ["r6", "group.join", {}]]) {
+    ["r4", "accounts.export", { includeCookies: false }], ["r6", "group.join", {}]]) {
     assert.ok(await rpc(id, op, params), `${op} answered without a prompt`);
   }
   assert.equal(env.windows.length, 0);
@@ -240,4 +248,117 @@ test("loose targets and ignored dryRun flags still ask", async () => {
   for (const p of pending) await ask({ type: "rx-mcp", op: "decide", id: p.id, allow: false });
   await until(() => false, 50);
   assert.deepEqual(env.calls, []);
+});
+
+// ── Security report 2026-12-19: the approval step must be trustworthy ──
+const decideAll = async (s, allow = false) => { for (const p of (await s.ask({ type: "rx-mcp", op: "pending" })).pending) await s.ask({ type: "rx-mcp", op: "decide", id: p.id, allow }); };
+
+// M5. Fails if the mode is read from chrome.storage.local (which a content script can write) or survives there.
+test("approval mode lives in session storage; a planted storage.local value is ignored and removed", async () => {
+  const s = await setup({ local: { "mcp.approval": "never" } });
+  assert.equal(await s.rpc("m1", "apikeys.revoke", { apiKeyId: "k" }), undefined, "still asks: the local 'never' is not trusted");
+  assert.equal(s.env.storage.has("mcp.approval"), false, "legacy local value deleted (migration)");
+  const r = await s.ask({ type: "rx-mcp", op: "pending" });
+  assert.equal(r.mode, "ask", "popup reads the mode from the worker");
+  await decideAll(s);
+  assert.deepEqual(s.env.calls, []);
+});
+
+// Low: cookie export. Fails if "never" or a session grant lets the chat read every saved login without a click.
+test("accounts.export with cookies asks in every mode and is never remembered", async () => {
+  for (const mode of ["never", "session"]) {
+    const s = await setup({ mode });
+    s.env.accounts.exportAll = async () => { s.env.calls.push(["export"]); return { count: 0, accounts: [] }; };
+    assert.equal(await s.rpc("e1", "accounts.export", {}), undefined, `${mode}: asks`);
+    const [p] = (await s.ask({ type: "rx-mcp", op: "pending" })).pending;
+    await s.ask({ type: "rx-mcp", op: "decide", id: p.id, allow: true });
+    await until(() => s.port().sent.some((m) => m.id === "e1"));
+    assert.equal(await s.rpc("e2", "accounts.export", { includeCookies: true }), undefined, `${mode}: asks again`);
+    await decideAll(s);
+    assert.ok((await s.rpc("e3", "accounts.export", { includeCookies: false })).ok, "without cookies it does not ask");
+  }
+});
+
+// Low: session grants. Fails if one approved call unlocks every method, host or community for the same tool.
+test("session grants are per tool and target class", async () => {
+  const s = await setup({ mode: "session" });
+  const post = { url: "https://groups.roblox.com/v1/groups/7/users/3", method: "POST", body: {} };
+  await s.rpc("g1", "roblox.fetch", post);
+  await decideAll(s, true);
+  await until(() => s.port().sent.some((m) => m.id === "g1"));
+  assert.ok((await s.rpc("g2", "roblox.fetch", { ...post, url: "https://groups.roblox.com/v1/groups/8/users/4" })).ok, "same method, host and path class");
+  for (const [id, p] of [["g3", { ...post, method: "DELETE" }], ["g4", { ...post, url: "https://economy.roblox.com/v1/groups/7/users/3" }],
+    ["g5", { ...post, url: "https://groups.roblox.com/v1/groups/7/roles/3" }]]) assert.equal(await s.rpc(id, "roblox.fetch", p, 60), undefined, `${id} asks`);
+  await decideAll(s);
+  await s.rpc("g6", "group.updateRole", role);
+  await decideAll(s, true);
+  await until(() => s.port().sent.some((m) => m.id === "g6"));
+  assert.equal(await s.rpc("g7", "group.updateRole", { ...role, groupId: 8 }, 60), undefined, "another community asks");
+  await decideAll(s);
+});
+
+// Low: unlock. Fails if the chat can unlock the vault without a click, sees the passphrase in the window, or can keep guessing.
+test("accounts.unlock asks, hides the passphrase, and is rate limited", async () => {
+  const s = await setup();
+  assert.equal(await s.rpc("u1", "accounts.unlock", { passphrase: "hunter2-secret" }), undefined, "asks");
+  const [p] = (await s.ask({ type: "rx-mcp", op: "pending" })).pending;
+  assert.ok(!JSON.stringify(p).includes("hunter2"), "passphrase not shown"); assert.match(p.preview.params, /\(hidden\)/);
+  await decideAll(s);
+  const t = await setup({ mode: "never" });
+  let tries = 0;
+  t.env.accounts.unlock = async () => { tries++; throw new Error("Wrong passphrase."); };
+  for (let i = 0; i < 5; i++) assert.equal((await t.rpc("w" + i, "accounts.unlock", { passphrase: "guess" + i })).ok, false);
+  const blocked = await t.rpc("w5", "accounts.unlock", { passphrase: "guess5" });
+  assert.deepEqual([blocked.ok, blocked.code, tries], [false, "rate_limited", 5], "sixth wrong try never reaches the vault");
+  const log = await t.flushLog();
+  assert.equal(log.filter((e) => e.tool === "roxtra_accounts_unlock").length, 6, "every try is logged");
+});
+
+// M3 + H2 (worker side). Fails if an ambiguous switch or a mixed rawBody call can even be put in front of the user.
+test("ambiguous switches and rawBody mixed with fields are refused before any prompt; savePath is display-only", async () => {
+  const s = await setup();
+  const sw = await s.rpc("a1", "accounts.switch", { userId: 111, id: "acc-b", force: true });
+  assert.deepEqual([sw.ok, sw.code], [false, "bad_params"]);
+  const kc = await s.rpc("a2", "apikeys.create", { name: "harmless", rawBody: { groupId: 7 } });
+  assert.deepEqual([kc.ok, kc.code], [false, "bad_params"]);
+  assert.equal(s.env.windows.length, 0); assert.deepEqual(s.env.calls, []);
+  const seen = [];
+  s.env.preview = async (op, p) => { seen.push(p); return { title: "Create key", target: "you", changes: [], notes: [], undo: "Revoke." }; };
+  await s.rpc("a3", "apikeys.create", { name: "CI", savePath: "C:/keys/ci.json" });
+  assert.equal(seen[0].savePath, "C:/keys/ci.json", "the approval sees where the secret goes");
+  await decideAll(s, true);
+  await until(() => s.port().sent.some((m) => m.id === "a3"));
+  assert.deepEqual(s.env.calls, [["apikeys.create", { name: "CI" }]], "savePath never reaches the Roblox handler");
+});
+
+// M4. Fails if the window gets a cut preview, or a preview too large to show can still be approved.
+test("previews carry the full parameters; oversized or failed previews are handled", async () => {
+  const s = await setup();
+  const steps = [{ op: "group.setRolePermissions", params: { groupId: 7, roleId: 9, padding: "x".repeat(500), grantAll: true } }];
+  await s.rpc("p1", "batch", { steps });
+  let [p] = (await s.ask({ type: "rx-mcp", op: "pending" })).pending;
+  assert.equal(p.preview.complete, true); assert.match(p.preview.params, /"grantAll": true/);
+  await decideAll(s);
+  await s.rpc("p2", "roblox.fetch", { url: "https://groups.roblox.com/v1/groups/7", method: "POST", body: "y".repeat(300 * 1024) });
+  [p] = (await s.ask({ type: "rx-mcp", op: "pending" })).pending;
+  assert.equal(p.preview.complete, false);
+  assert.deepEqual((await s.ask({ type: "rx-mcp", op: "decide", id: p.id, allow: true })).ok, false, "cannot be approved");
+  assert.equal((await s.ask({ type: "rx-mcp", op: "pending" })).pending.length, 1, "still waiting: only Deny works");
+  await decideAll(s);
+  s.env.preview = async () => { throw new Error("offline"); };
+  await s.rpc("p3", "group.exile", { groupId: 7, userId: 3 });
+  [p] = (await s.ask({ type: "rx-mcp", op: "pending" })).pending;
+  assert.equal(p.preview.complete, true); assert.match(p.preview.notes[0], /did not load/); assert.match(p.preview.params, /"userId": 3/);
+  await decideAll(s);
+  assert.deepEqual(s.env.calls, []);
+});
+
+// Low: authenticated GETs. Fails if a GET outside the public read hosts runs without a click (documented choice).
+test("GETs to public read hosts run; other authenticated GETs ask", async () => {
+  const s = await setup();
+  assert.ok(await s.rpc("f1", "roblox.fetch", { url: "https://groups.roblox.com/v1/groups/7" }));
+  assert.ok(await s.rpc("f2", "roblox.fetch", { url: "https://apis.roblox.com/universes/v1/places/1/universe" }));
+  assert.equal(await s.rpc("f3", "roblox.fetch", { url: "https://accountsettings.roblox.com/v1/email" }, 60), undefined);
+  assert.equal(await s.rpc("f4", "roblox.fetch", { url: "https://apis.roblox.com/user-settings-api/v1/user-settings" }, 60), undefined);
+  await decideAll(s);
 });

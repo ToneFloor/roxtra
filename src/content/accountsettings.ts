@@ -10,7 +10,7 @@
 // opens from a click or from the deep link `/my/account?roxtra=settings`, and stays open by internal state.
 import { loadSettings, watchSettings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor } from "../shared/dom";
-import { OPEN_EVENT, TAB_HASH, isRoxtraHash, wantsRoxtraTab, withoutRoxtraParam } from "../shared/accountTab";
+import { TAB_HASH, isRoxtraHash, setOpenHook, wantsRoxtraTab, withoutRoxtraParam } from "../shared/accountTab";
 
 const LIST = "ul.menu-vertical[role=tablist]";
 const OWN = "div.tab-content.rbx-tab-content";
@@ -178,8 +178,9 @@ function begin() {
 document.addEventListener("click", onClick, true);
 window.addEventListener("hashchange", onHash);
 window.addEventListener("pageshow", settle);
-// the gear item on this very page: open in place (cancelling the event tells it we handled it)
-document.addEventListener(OPEN_EVENT, (e) => { if (!enabled) return; e.preventDefault(); activate(); settle(); });
+// the gear item on this very page: open in place. A function on the isolated world's global, not a DOM event: page scripts cannot
+// reach it, and it acts only on a real click (gearmenu.ts passes the click; isTrusted is checked here too).
+setOpenHook((e) => { if (!enabled || !e.isTrusted) return false; activate(); settle(); return true; });
 
 void loadSettings().then((s) => {
   enabled = s["settings.inRoblox"] === true;

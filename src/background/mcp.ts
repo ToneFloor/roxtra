@@ -8,7 +8,7 @@ import { loginMark } from "./accountSession";
 import { handleCloudRpc } from "./mcpCloud";
 import { handleRobloxRpc } from "./mcpRoblox";
 import { handleDevRpc, previewAction } from "./mcpDev";
-import { PREVIEW_DRY_RUN, approve, dryRunValid, cachedRead, clearLog, decide, setMode, endSession, getMode, invalidate, listPending, needsApproval, record, targetOf, toolName } from "./mcpApproval";
+import { PREVIEW_DRY_RUN, approve, callProblem, dryRunValid, cachedRead, clearLog, decide, setMode, endSession, getMode, invalidate, listPending, needsApproval, record, targetOf, toolName } from "./mcpApproval";
 
 type RpcFail = { ok: false; error: string; code?: string; details?: unknown };
 type RpcOut = { ok: true; data: unknown } | RpcFail;
@@ -105,22 +105,34 @@ function onPortMessage(msg: unknown) {
   p.resolve(msg);
 }
 
+// accounts.unlock: on top of the vault's own 500 ms per wrong passphrase, the bridge allows 5 wrong tries per 10 minutes.
+const UNLOCK_WINDOW = 10 * 60_000, UNLOCK_MAX_FAILS = 5;
+let unlockFails: number[] = [];
+const unlockBlocked = () => { const now = Date.now(); unlockFails = unlockFails.filter((t) => now - t < UNLOCK_WINDOW); return unlockFails.length >= UNLOCK_MAX_FAILS; };
+const PREVIEW_CTX = { resolveAccount: (sel: { id?: string; userId?: number; name?: string }) => mcpAccounts.resolve(sel) };
+
 async function handleRpc(msg: Record<string, unknown>) {
   const source = port;
   const op = typeof msg.op === "string" ? msg.op : "", started = Date.now();
   let out: RpcOut, approval = "read";
   const write = needsApproval(op, msg.params);
+  // savePath (apikeys.create) is the local helper's file for the secret: shown in the approval, never sent to Roblox.
+  let params = msg.params;
+  if (op === "apikeys.create" && isObj(params) && "savePath" in params) { const { savePath: _sp, ...rest } = params; params = rest; }
   try {
     if (op === "meta.capabilities") out = { ok: true, data: { approvalMode: await getMode(), pendingApprovals: listPending().length } };
     else {
+      const problem = callProblem(op, msg.params);
+      if (problem) { out = { ok: false, code: "bad_params", error: problem }; throw out; }
+      if (op === "accounts.unlock" && unlockBlocked()) { out = { ok: false, code: "rate_limited", error: "Too many wrong passphrases from the chat. Wait 10 minutes or unlock in ROXTRA's account switcher." }; throw out; }
       if (write) {
         // Wait for the user's click before any deadline starts. The helper allows 90 s for this on top of the job.
-        const d = await approve(op, msg.params as Record<string, unknown>, () => previewAction(op, msg.params as Record<string, unknown>, fetch));
+        const d = await approve(op, msg.params as Record<string, unknown>, () => previewAction(op, msg.params as Record<string, unknown>, fetch, PREVIEW_CTX));
         if (!d.ok) { out = { ok: false, code: d.code, error: d.error }; approval = d.code === "approval_denied" ? "denied" : d.code; throw out; }
         approval = d.via;
         invalidate();
       }
-      if (op.startsWith("accounts.")) out = await dispatchRpc(op, msg.params);
+      if (op.startsWith("accounts.")) out = await dispatchRpc(op, params);
       else {
         // Include queue time. Never start a write after the 120s native bridge deadline, a disconnect or a switch.
         const deadline = AbortSignal.timeout(105_000);
@@ -139,13 +151,15 @@ async function handleRpc(msg: Record<string, unknown>) {
         };
         // shortcut: viewing the switcher also waits because it may run recovery. Split out a read-only view if waits become frequent.
         // Reads repeat often in a chat: identical ones share one request and a 15 s cache (emptied by any write or login change).
-        const run = () => serialAccountOp(() => dispatchRpc(msg.op, msg.params, guarded));
-        out = write ? await run() : await cachedRead(op, msg.params, mark, run);
+        const run = () => serialAccountOp(() => dispatchRpc(msg.op, params, guarded));
+        out = write ? await run() : await cachedRead(op, params, mark, run);
       }
       if (write) invalidate();
     }
   }
   catch (e) { out = isObj(e) && e.ok === false ? e as RpcFail : { ok: false, error: errText(e) }; }
+  // A wrong passphrase (the unlock ran and failed) counts toward the bridge's limit; denials and refusals do not.
+  if (op === "accounts.unlock" && !out.ok && ["asked", "session", "trusted"].includes(approval)) unlockFails.push(Date.now());
   const dry = isObj(msg.params) && msg.params.dryRun === true;
   void record({
     t: new Date(started).toISOString(), tool: toolName(op), target: targetOf(op, msg.params),
@@ -168,6 +182,7 @@ const UNDO_SHORT: Record<string, string> = {
   "group.exile": "Not undoable: the user must rejoin.", "apikeys.create": "Revoke the new key.", "apikeys.update": "Update the key back.",
   "apikeys.revoke": "Not undoable: create a new key.", "roblox.fetch": "Depends on the endpoint.", "accounts.switch": "Switch back.",
   "accounts.saveCurrent": "Remove the saved account.", "accounts.export": "Sign out exported sessions on Roblox.", batch: "See each step.",
+  "accounts.unlock": "Lock the vault in ROXTRA.",
 };
 function undoText(op: string, out: RpcOut): string {
   const d = out.ok && isObj(out.data) ? out.data : {};
@@ -197,6 +212,8 @@ export async function dispatchRpc(opRaw: unknown, paramsRaw: unknown, fetchImpl:
         return { ok: true, data: await mcpAccounts.unlock(params.passphrase) };
       }
       case "accounts.switch": {
+        const problem = callProblem(op, params);
+        if (problem) return { ok: false, code: "bad_params", error: problem };
         const id = typeof params.id === "string" && params.id ? params.id : undefined;
         const userId = Number.isSafeInteger(params.userId) ? params.userId as number : undefined;
         const name = typeof params.name === "string" && params.name ? params.name : undefined;
@@ -395,9 +412,10 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
     if (!own) { respond({ ok: false }); return; }
     if (msg.op === "mode") { void setMode(msg.mode).then((ok) => respond({ ok })); return true; }
     if (msg.op === "clearLog") { void clearLog().then(() => respond({ ok: true })); return true; }
-    if (msg.op === "decide") respond({ ok: decide(msg.id, msg.allow), pending: listPending() });
-    else respond({ ok: true, pending: listPending() });
-    return;
+    if (msg.op === "decide") { respond({ ok: decide(msg.id, msg.allow), pending: listPending() }); return; }
+    // The popup reads the mode from here: it lives in session storage, which only the worker owns.
+    void getMode().then((mode) => respond({ ok: true, pending: listPending(), mode }));
+    return true;
   }
   void runtimeOp(msg, sender).then(respond);
   return true;

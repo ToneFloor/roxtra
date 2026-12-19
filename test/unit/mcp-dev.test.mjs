@@ -150,7 +150,7 @@ test("previews read current values and never write", async () => {
   p = await previewAction("apikeys.update", { apiKeyId: "k1", enabled: false, name: "CI2" }, f);
   assert.deepEqual(p.changes.map((c) => [c.field, c.from, c.to]), [["name", "CI", "CI2"], ["isEnabled", true, false]]);
   p = await previewAction("roblox.fetch", { url: "https://groups.roblox.com/v1/groups/7/users/3?x=1", method: "DELETE" }, f);
-  assert.equal(p.request, "DELETE groups.roblox.com/v1/groups/7/users/3", "no query string shown");
+  assert.equal(p.request, "DELETE groups.roblox.com/v1/groups/7/users/3?x=1", "query string shown (security report M4)");
   assert.ok(seen.every((s) => s.method === "GET"), "previews only read");
   // a preview whose reads fail still describes the action
   const broken = async () => { throw new Error("offline"); };
@@ -165,4 +165,74 @@ test("group.exile sends one DELETE and reports challenges", async () => {
   assert.deepEqual(r, { ok: true, data: { groupId: 7, userId: 3, exiled: true } });
   assert.equal(seen.length, 1);
   assert.equal((await handleRobloxRpc("group.exile", { groupId: 7 }, f)).code, "bad_request");
+});
+
+// ── Security report 2026-12-19: approval previews must show what will really run ──
+
+// H2. Fails if the preview is drawn from top-level fields while rawBody decides the key, or if owner, targetParts,
+// allowAllOperations, CIDRs, expiry or enabled are missing from it.
+test("apikeys.create preview comes from the handler's own dry run and shows every setting", async () => {
+  const { previewAction } = await load(built);
+  const { f, seen } = fake([[/users\.roblox\.com\/v1\/users\/authenticated/, () => json({ id: 222, name: "tester" })]]);
+  // the report's input: harmless top-level fields beside a broad community rawBody -> refused, nothing created
+  let p = await previewAction("apikeys.create", { name: "read only", scopes: [{ scopeType: "universe-datastores.objects", targetParts: ["1"], operations: ["read"] }],
+    rawBody: { groupId: 7, cloudAuthUserConfiguredProperties: { name: "x", isEnabled: true, allowedCidrs: ["0.0.0.0/0"], scopes: [{ scopeType: "group", targetParts: ["*"], operations: ["write"], allowAllOperations: true }] } } }, f);
+  assert.match(p.title, /invalid/); assert.match(p.notes.join(" "), /rawBody cannot be combined/);
+  // rawBody alone: owner, every scope field and the other settings come from the body that is sent
+  p = await previewAction("apikeys.create", { rawBody: { groupId: 7, cloudAuthUserConfiguredProperties: { name: "Broad", isEnabled: false, expirationTime: "2027-01-01T00:00:00Z",
+    allowedCidrs: ["10.0.0.0/8"], scopes: [{ scopeType: "group", targetParts: ["*"], operations: ["write"], allowAllOperations: true }] } } }, f);
+  const row = (k) => p.changes.find((c) => c.field === k)?.to;
+  assert.match(p.target, /community \(group\) 7/); assert.match(row("owner"), /group\) 7/);
+  assert.deepEqual([row("name"), row("enabled"), row("expires")], ["Broad", false, "2027-01-01T00:00:00Z"]);
+  assert.match(row("allowed IPs (CIDRs)"), /10\.0\.0\.0\/8/);
+  assert.match(row("scope 1"), /targets: \[\s*"\*"\s*\]/); assert.match(row("scope 1"), /allowAllOperations: true/);
+  assert.match(p.notes.join(" "), /Broad key/); assert.match(p.notes.join(" "), /belongs to the community/);
+  assert.equal(row("secret goes to"), "the AI chat");
+  // fields form, user-owned, savePath shown (display only) and not sent to the dry run
+  p = await previewAction("apikeys.create", { name: "CI", scopes: [{ scopeType: "universe-places", targetParts: ["5"], operations: ["write"] }], savePath: "C:/keys/ci.json" }, f);
+  assert.match(p.target, /your signed-in account \(user 222/);
+  assert.deepEqual([row("enabled"), row("expires"), row("allowed IPs (CIDRs)")], [true, "never", '[\n "0.0.0.0/0"\n]']);
+  assert.match(row("secret goes to"), /C:\/keys\/ci\.json/);
+  assert.ok(seen.every((s) => s.method === "GET"), "previews only read");
+});
+
+// M3. Fails if the preview names a different account than the switch picks, or hides force / reloadTabs.
+test("accounts.switch preview names the resolved account and shows force and reloadTabs", async () => {
+  const { previewAction } = await load(built);
+  const asked = [];
+  const ctx = { resolveAccount: async (sel) => { asked.push(sel); return sel.id === "acc-b" ? { id: "acc-b", userId: 333, name: "bee", label: "Alt" } : null; } };
+  let p = await previewAction("accounts.switch", { id: "acc-b", force: true, reloadTabs: true }, fetch, ctx);
+  assert.deepEqual(asked, [{ id: "acc-b" }]);
+  assert.match(p.target, /bee \("Alt"\), user 333/);
+  assert.deepEqual(p.changes.map((c) => [c.field, c.to]), [["selected by", 'id = acc-b'], ["force", true], ["reload Roblox tabs", true]]);
+  assert.match(p.notes.join(" "), /force: skips/);
+  p = await previewAction("accounts.switch", { userId: 111, id: "acc-b" }, fetch, ctx);
+  assert.match(p.notes.join(" "), /refuse/, "two selectors are flagged");
+  assert.equal(asked.length, 1, "nothing is resolved for an ambiguous call");
+  p = await previewAction("accounts.switch", { userId: 999 }, fetch, ctx);
+  assert.match(p.notes.join(" "), /No saved account matches/);
+});
+
+// M4. Fails if a batch step, a request body, the query string or caller headers are cut or left out, or a $ref step
+// shows only the reference.
+test("batch and request previews show everything and resolve references from read steps", async () => {
+  const { previewAction } = await load(built);
+  const { f, seen } = fake([[/groups\/7\/users\?/, () => json({ data: [{ user: { userId: 41 }, role: { rank: 1 } }, { user: { userId: 42 }, role: { rank: 1 } }], nextPageCursor: null })]]);
+  const pad = "x".repeat(400);
+  const p = await previewAction("batch", { steps: [
+    { tool: "roxtra_group_members", params: { groupId: 7, all: true, compact: true } },
+    { op: "group.setMemberRole", params: { groupId: 7, note: pad, roleId: 5, userIds: { $ref: "steps.0.data.userIds" } } },
+    { op: "group.setRolePermissions", params: { groupId: 7, roleId: 6, padding: pad, grantAll: true } },
+    { op: "group.exile", params: { groupId: 7, userId: { $ref: "steps.1.data.userId" } } },
+  ] }, f);
+  assert.equal(p.changes.length, 4);
+  assert.match(p.changes[1].to, /"resolvesNowTo": \[\s*41,\s*42\s*\]/, "reference resolved from the read step");
+  assert.match(p.changes[2].to, /"grantAll": true/, "a field after 400 characters is still shown");
+  assert.match(p.changes[3].to, /known only at run time/, "references to writes say so");
+  assert.ok(seen.every((s) => s.method === "GET"), "only the read step ran");
+  const body = { note: pad, roleId: 9 };
+  const r = await previewAction("roblox.fetch", { url: "https://groups.roblox.com/v1/groups/7/users/3?keep=1", method: "PATCH", body, headers: { "x-extra": "1" } }, f);
+  const row = (k) => r.changes.find((c) => c.field === k)?.to;
+  assert.equal(r.target, "groups.roblox.com/v1/groups/7/users/3?keep=1");
+  assert.match(row("body"), /"roleId": 9/); assert.match(row("headers from the chat"), /x-extra/);
 });

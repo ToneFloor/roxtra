@@ -40,7 +40,7 @@ export function presetTarget(opts: Opt[], name: PresetName): Record<string, bool
   const minimalRoots = new Set(MINIMAL_ON);
   const out: Record<string, boolean> = {};
   for (const o of opts) {
-    if (!presetable(o) || o.id === "accounts.enabled") continue;
+    if (!presetable(o) || o.id === "accounts.enabled" || o.safety) continue; // safety prompts: only the user changes them
     let on: boolean;
     if (name === "recommended") on = o.default === true || RECOMMENDED_EXTRA_ON.includes(o.id);
     else on = minimalRoots.has(o.id) || (o.default === true && o.parent != null && underAny(o, minimalRoots, map));

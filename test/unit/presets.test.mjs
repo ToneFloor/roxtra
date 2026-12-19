@@ -19,7 +19,10 @@ for (const name of ["recommended", "minimal"]) {
     const cur = Object.fromEntries(OPTIONS.map((o) => [o.id, o.type === "toggle" ? state : o.default]));
     const next = { ...cur, ...P.presetPatch(OPTIONS, name, cur) };
     assert.equal(next["accounts.enabled"], state, `${name} changed the switcher from ${state}`);
-    for (const o of risky) if (o.id !== "accounts.enabled") assert.equal(next[o.id], false, `${name} from all-${state} left ${o.id} on`);
+    for (const o of risky) if (o.id !== "accounts.enabled" && o.type === "toggle") assert.equal(next[o.id], false, `${name} from all-${state} left ${o.id} on`);
+    for (const o of risky) if (o.type !== "toggle") assert.equal(next[o.id], cur[o.id], `${name} touched the risky select ${o.id}`);
+    // safety prompts (games.psConfirm, friends.confirmUnfriend, ...) are the user's: no preset switches one off
+    for (const o of OPTIONS.filter((x) => x.safety)) assert.equal(next[o.id], cur[o.id], `${name} from all-${state} changed the safety prompt ${o.id}`);
   }
   for (const id of Object.keys(t)) assert.equal(byId.get(id).type, "toggle", "presets touch switches only: " + id);
 }

@@ -7,8 +7,14 @@ export const TAB_HASH = "#!/roxtra";
  *  (its router ignores it); the content script reads it, opens the tab and removes it again. */
 export const TAB_QUERY = "roxtra=settings";
 export const TAB_URL = "https://www.roblox.com/my/account?" + TAB_QUERY;
-/** Event the gear item sends when already on /my/account, so the tab opens in place (cancelled by the listener = handled). */
-export const OPEN_EVENT = "roxtra:open-settings";
+/** The gear item on /my/account opens the tab in place through this function, which accountsettings.ts puts on the content
+ *  scripts' own global (the extension's isolated world: the page cannot see or call it). It replaced the DOM event
+ *  "roxtra:open-settings", which any page script could fire. Returns true when the tab opened (the click is then handled). */
+export const OPEN_HOOK = "__roxtraOpenSettings";
+type Hooks = Record<string, ((e: Event) => boolean) | undefined>;
+export const setOpenHook = (fn: ((e: Event) => boolean) | undefined) => { (globalThis as unknown as Hooks)[OPEN_HOOK] = fn; };
+/** Called by the gear item with its click: opens in place only for a real user click (isTrusted). */
+export const openInPlace = (e: Event): boolean => e.isTrusted && ((globalThis as unknown as Hooks)[OPEN_HOOK]?.(e) ?? false);
 
 /** True when a `?search` string asks for the ROXTRA tab. */
 export function wantsRoxtraTab(search: string): boolean {

@@ -163,13 +163,13 @@ try {
   check("embedded search narrows the list: fewer rows than before, a keyword match stays, a non-match goes, matches highlighted",
     shown.length > 0 && shown.length < initialRows.length && initialRows.includes("peek.enabled") && initialRows.includes("theme.amoled") && shown.includes("peek.enabled") && !shown.includes("theme.amoled") && markedIn > 0,
     `before=${initialRows.length} after=${shown.length}`);
-  const sw1 = page.locator('#roxtra-panel .rxs-row[data-id="peek.enabled"] input');
-  await sw1.evaluate((i) => i.click()); await sleep(300);
+  const sw1 = page.locator('#roxtra-panel .rxs-row[data-id="peek.enabled"] .rxs-sw'); // a real click (the panel ignores script-made ones)
+  await sw1.click(); await sleep(300);
   check("a setting toggled in the embedded UI is saved", (await getS())["peek.enabled"] === false);
   const opt = await ctx.newPage(); const oerr = []; opt.on("pageerror", (e) => oerr.push(e.message));
   await opt.goto(`chrome-extension://${id}/options/options.html`); await opt.waitForSelector("#shell.ready");
   check("...and the standalone options page shows it", (await opt.locator('.row[data-id="peek.enabled"] input').isChecked()) === false);
-  await sw1.evaluate((i) => i.click()); await sleep(300);
+  await sw1.click(); await sleep(300);
   check("...and changes in the other direction arrive live (embedded -> open options page)", (await opt.locator('.row[data-id="peek.enabled"] input').isChecked()) === true);
   await opt.locator('.row[data-id="theme.amoled"] input').evaluate((i) => i.click()); await sleep(300);
   await page.bringToFront();
@@ -181,25 +181,60 @@ try {
   check("embedded groups start collapsed; opening one shows its rows", await page.evaluate(() => [...document.querySelectorAll("#roxtra-panel .rxs-gbody")].every((b) => b.hidden)) && await (async () => { await page.getByRole("button", { name: /^Appearance/ }).click(); return page.locator('#roxtra-panel .rxs-row[data-id="theme.amoled"]').isVisible(); })());
   check("embedded nesting + badges: children disabled when parent off, risk and background badges rendered", await (async () => {
     await page.getByRole("button", { name: /^Avatar/ }).click();
-    await page.locator('#roxtra-panel .rxs-row[data-id="peek.enabled"] input').evaluate((i) => i.click()); await sleep(150);
+    await page.locator('#roxtra-panel .rxs-row[data-id="peek.enabled"] .rxs-sw').click(); await sleep(150);
     const dis = await page.locator('#roxtra-panel .rxs-row[data-id="peek.delay"] input').isDisabled();
-    await page.locator('#roxtra-panel .rxs-row[data-id="peek.enabled"] input').evaluate((i) => i.click()); await sleep(150);
-    return dis && (await page.locator("#roxtra-panel .rxs-badge.rxs-risk").count()) > 0 && (await page.locator("#roxtra-panel .rxs-badge.rxs-bgd").count()) > 0;
+    await page.locator('#roxtra-panel .rxs-row[data-id="peek.enabled"] .rxs-sw').click(); await sleep(150);
+    return dis && (await page.locator("#roxtra-panel .rxs-badge.rxs-bgd").count()) > 0;
   })());
-  await page.fill("#rxs-q", "decline flagged"); await sleep(150);
-  check("embedded search shows a child with its parent for context", await page.locator('#roxtra-panel .rxs-row[data-id="trades.live"]').isVisible() && await page.locator('#roxtra-panel .rxs-row[data-id="trades.insights"].rxs-ctx').isVisible());
+  // M1 (security report 2026-12-19): inside roblox.com the panel offers no option that acts on the account and no Custom CSS,
+  // and links to the options page instead. Fails before the fix (every registry row was offered, CSS included).
+  check("M1: embedded panel offers no acts-on-account option and no Custom CSS; links to the options page", await (async () => {
+    const ids = await page.evaluate(() => [...document.querySelectorAll("#roxtra-panel .rxs-row")].map((r) => r.dataset.id));
+    const hidden = ["adv.customCss", "accounts.enabled", "trades.live", "catalog.quickBuy", "friends.bulkUnfriend"];
+    return ids.length > 100 && hidden.every((id) => !ids.includes(id)) && (await page.locator("#roxtra-panel .rxs-badge.rxs-risk").count()) === 0 && (await page.locator("#rxs-open-options").count()) === 1;
+  })());
+  await page.fill("#rxs-q", "dry run"); await sleep(150);
+  check("embedded search shows a child with its parent for context", await page.locator('#roxtra-panel .rxs-row[data-id="trades.rules"]').isVisible() && await page.locator('#roxtra-panel .rxs-row[data-id="trades.insights"].rxs-ctx').isVisible());
   await page.fill("#rxs-q", ""); await sleep(120);
   await page.click("#rxs-preset-minimal"); await sleep(300);
   const sMin = await getS();
   check("preset Minimal works embedded, keeps the in-Roblox switch on, Undo restores", sMin["trades.insights"] === false && sMin["settings.inRoblox"] !== false && await (async () => { await page.locator(".rxs-toast button").click(); await sleep(300); return (await getS())["trades.insights"] !== false; })());
+  // M1: a script in the roblox.com page shares this DOM. None of its events may change a setting. Each check fails before the fix.
+  {
+    await page.fill("#rxs-q", "hover"); await sleep(150);
+    const s0 = JSON.stringify(await getS());
+    const res = await page.evaluate(async () => {
+      const q = (s) => document.querySelector("#roxtra-panel " + s);
+      const out = {};
+      const box = q('.rxs-row[data-id="peek.enabled"] input'); const was = box.checked;
+      box.click(); out.clickReverted = box.checked === was; // a script-made click is cancelled
+      box.checked = !was; box.dispatchEvent(new Event("change", { bubbles: true })); // or a flipped box plus a change event
+      const sel = q('.rxs-row[data-id="theme.roundness"] select') ?? document.querySelector('#roxtra-panel select');
+      if (sel) { sel.value = sel.options[sel.options.length - 1].value; sel.dispatchEvent(new Event("change", { bubbles: true })); }
+      const rng = q('.rxs-row[data-id="peek.delay"] input'); if (rng) { rng.value = "900"; rng.dispatchEvent(new Event("change", { bubbles: true })); }
+      document.getElementById("rxs-preset-minimal").click(); document.getElementById("rxs-preset-recommended").click();
+      document.getElementById("rxs-reset").click();
+      document.querySelector("#roxtra-panel .rxs-gres:not([disabled])")?.click();
+      const dt = new DataTransfer(); dt.items.add(new File([JSON.stringify({ "peek.enabled": false, "peek.delay": 100, "games.psConfirm": false })], "x.json", { type: "application/json" }));
+      const f = document.getElementById("rxs-file"); f.files = dt.files; f.dispatchEvent(new Event("change", { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 400));
+      out.dialogs = window.__rxsDialogs ?? 0; out.imp = !!document.querySelector("#rxs-imp[open]");
+      return out;
+    });
+    await sleep(300);
+    check("M1: script-made click/change/preset/reset/import events in the embedded panel save nothing", JSON.stringify(await getS()) === s0 && res.clickReverted && !res.imp, JSON.stringify(res));
+    await page.fill("#rxs-q", ""); await sleep(150);
+  }
   await putS({ "peek.delay": 700, "theme.roundness": "round" }); await sleep(250);
   const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#rxs-export")]);
   const expPath = path.join(userDir, "exp.json"); await dl.saveAs(expPath);
   const exported = JSON.parse(fs.readFileSync(expPath, "utf8"));
   check("embedded export contains the settings", exported["peek.delay"] === 700 && exported["theme.roundness"] === "round");
   page.on("dialog", (d) => d.accept());
+  await putS({ "catalog.quickBuy": false }); await sleep(200);
   await page.click("#rxs-reset"); await sleep(400);
-  check("embedded reset returns to defaults", (await getS())["peek.delay"] === undefined);
+  check("embedded reset returns the settings it shows to their defaults, and leaves options-page-only ones alone", ((await getS())["peek.delay"] ?? 350) === 350 && (await getS())["catalog.quickBuy"] === false);
+  await putS({ "catalog.quickBuy": true });
   await page.setInputFiles("#rxs-file", expPath); await page.waitForSelector("#rxs-imp[open]"); await sleep(300);
   check("embedded import round trip restores them and shows the summary", (await getS())["peek.delay"] === 700 && (await page.locator("#rxs-imp-body").textContent()).includes("settings imported"));
   await page.click("#rxs-imp-close"); await sleep(100);
@@ -281,9 +316,10 @@ try {
   st = await state(deep);
   check("clicking a Roblox tab restores everything (content shown, panel hidden, Privacy active)", st.a === "menu-option-content|null" && st.rbxActive === 1 && st.contentHidden === false && !st.panelVisible && st.hash === "#!/privacy" && st.contentText.includes("privacy"), JSON.stringify(st));
   // in-place open (what the gear item does on this page)
+  // M1: the old "roxtra:open-settings" DOM event is gone: a page script firing it opens nothing. Fails before the fix.
   await deep.evaluate(() => document.dispatchEvent(new CustomEvent("roxtra:open-settings", { cancelable: true })));
   await sleep(400);
-  check("in-place open event activates the tab without a reload", (await state(deep)).panelVisible && (await deep.evaluate(() => window.__loadMark)) === 1);
+  check("M1: a page script's roxtra:open-settings event does not open the tab", !(await state(deep)).panelVisible && (await deep.evaluate(() => window.__loadMark)) === 1);
   check("no page errors on the deep-link page", derr.length === 0, derr.join("|"));
   await deep.close(); pageMode = "real";
 

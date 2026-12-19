@@ -77,6 +77,26 @@ assert.ok([...deg.batches[0].data].every(Number.isFinite));
 const zn = m.parseObj("v 0 0 0\nv 1 0 0\nv 0 1 0\nvn 0 0 0\nf 1//1 2//1 3//1\n");
 assert.ok(Math.abs(zn.batches[0].data[5] - 1) < 1e-6);
 
+// ── work caps (security report 2026-12-19) ──
+// a fan of N triangles around one shared point: the per-corner crease scan was O(N²) there; now linear
+{
+  const fan = (N) => { const L = ["v 0 0 0"]; for (let i = 0; i <= N; i++) { const a = (i / N) * Math.PI; L.push(`v ${Math.cos(a)} ${Math.sin(a)} ${0.3 * Math.sin(i)}`); }
+    for (let i = 0; i < N; i++) L.push(`f 1 ${i + 2} ${i + 3}`); return L.join("\n"); };
+  const time = (N) => { const t = performance.now(); const r = m.parseObj(fan(N)); assert.equal(r.tris, N); assert.ok([...r.batches[0].data].every(Number.isFinite)); return performance.now() - t; };
+  time(2000); // warm up
+  const small = Math.max(time(5000), 1), large = time(80000);
+  assert.ok(large < small * 16 * 3 && large < 4000, `fan of 80k must scale ~linearly (5k: ${small.toFixed(0)} ms, 80k: ${large.toFixed(0)} ms)`); // quadratic would be ~256x
+  // small fans still use the crease scan: a hard 90° fold at a shared point keeps both face normals
+  const fold = m.parseObj("v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nf 1 2 3\nf 1 4 2\n");
+  const n0 = [...fold.batches[0].data.slice(3, 6)], n1 = [...fold.batches[0].data.slice(24 + 3, 24 + 6)];
+  assert.ok(Math.abs(Math.abs(n0[2]) - 1) < 1e-6 && Math.abs(Math.abs(n1[1]) - 1) < 1e-6, "crease kept below the scan cap");
+}
+// counts past the caps are refused, not parsed
+assert.throws(() => m.parseObj("v 0 0 0\n".repeat(m.OBJ_LIMITS.verts + 1)), (e) => e instanceof m.Avatar3dError && /too large/.test(e.message), "vertex cap");
+assert.throws(() => m.parseObj("v 0 0 0\nv 1 0 0\nv 0 1 0\n" + "f 1 2 3\n".repeat(m.OBJ_LIMITS.tris + 1)), (e) => /too large/.test(e.message), "triangle cap");
+assert.throws(() => m.parseObj("v 0 0 0\nv 1 0 0\nv 0 1 0\nf " + "1 2 3 ".repeat(Math.ceil(m.OBJ_LIMITS.tris / 3) + 2)), (e) => /too large/.test(e.message), "one huge polygon counts as its triangles");
+assert.throws(() => m.parseObj("vt 0 0\n".repeat(m.OBJ_LIMITS.verts + 1)), (e) => /too large/.test(e.message), "texture-coordinate cap");
+
 // ── vertex colours: 7-number v lines (x y z r g b a), model sitting ~100 units up ──
 const vc = m.parseObj("v 0 100 0 0.5 0.25 1 1\nv 1 100 0 1 1 1 1\nv 0 105 0 1 1 1 0.2\nusemtl a\nf 1 2 3\nusemtl b\nf 2 3 1\n");
 assert.deepEqual([vc.min.y, vc.max.y], [100, 105]);

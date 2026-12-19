@@ -83,6 +83,37 @@ assert.deepEqual(await run([1], T), { ok: false }); assert.equal(d["rx.rol.items
 // 304 with nothing stored (should not happen) is treated as a failure, not as success
 wipe(); behave = () => res(304, null); assert.deepEqual(await run([1], T), { ok: false });
 
+// 9b. a 200 with a table of the wrong shape or size is never stored, and the last good table keeps being served (stale)
+{
+  const { checkRolimonsItems } = globalThis.__rxRolimons;
+  const bads = [
+    { success: true, items: {} },                                                             // no rows
+    { success: true, items: { 1: "not a row" } },                                             // row not an array
+    { success: true, items: { abc: ["A", "", 1, 1, 1] } },                                    // key not an asset id
+    { success: true, items: { 1: ["A", "", { x: 1 }, 1, 1] } },                               // nested object cell
+    { success: true, items: { 1: ["x".repeat(201), "", 1, 1, 1] } },                          // cell too long
+    { success: true, items: { 1: new Array(33).fill(1) } },                                   // too many cells
+    { success: true, items: Object.fromEntries(Array.from({ length: 50_001 }, (_, i) => [i + 1, [1]])) }, // too many rows
+    { success: true, items: Object.fromEntries(Array.from({ length: 49_000 }, (_, i) => [i + 1, ["y".repeat(200)]])) }, // ~9.9 MB of text
+  ];
+  for (const bad of bads) assert.equal(checkRolimonsItems(bad.items), null, "rejected: " + JSON.stringify(bad).slice(0, 60));
+  assert.ok(checkRolimonsItems(table.items), "the real shape passes");
+  let k = 0;
+  for (const bad of bads) {
+    wipe(); behave = () => res(200, table, { etag: "e" }); await run([1], T);
+    behave = () => res(200, bad, { etag: "bad" });
+    r = await run([1, 2], T + 10 * M);
+    assert.equal(calls.length, 2, "the bad answer was fetched");
+    assert.deepEqual([r.ok, r.stale, Object.keys(r.rows).sort()], [true, true, ["1", "2"]], `bad table ${k}: last good copy served, marked stale`);
+    assert.deepEqual(d["rx.rol.items"], table.items, `bad table ${k++}: storage keeps the good table`);
+    assert.equal(d["rx.rol.meta"].etag, "e", "the bad answer's ETag is not kept");
+  }
+  // a declared body far past the cap is not even parsed
+  wipe(); let parsed = false;
+  behave = () => ({ status: 200, headers: { get: (h) => (h.toLowerCase() === "content-length" ? String(64 * 1024 * 1024) : null) }, json: async () => { parsed = true; return table; } });
+  assert.deepEqual(await run([1], T), { ok: false }); assert.equal(parsed, false); assert.equal(d["rx.rol.items"], undefined);
+}
+
 // 10. message handler: only our own extension, only this type
 const reply = [];
 assert.equal(listener({ type: "other" }, { id: "me" }, () => {}), undefined);
@@ -111,5 +142,20 @@ assert.equal(reply[0]?.ok, true);
   assert.equal(await runP(9, T), null); assert.equal(await runP(10, T + 20 * M), null); assert.equal(calls.length, 1, "429: nothing for 30 minutes, for every player and the item table");
   behave = () => res(200, player); assert.deepEqual(await runP(10, T + 31 * M), { value: 500, rap: 300 });
   assert.equal(calls.length, 2);
+}
+// 12. rx-rolimons-player is rate limited per sender (a looping content script gets { ok: false } without any work)
+{
+  wipe();
+  const player = { success: true, name: "x", value: 1, rap: 1, privacy_enabled: false, terminated: false };
+  behave = () => res(200, player);
+  const got = [], tabA = { id: "me", tab: { id: 1 }, frameId: 0 }, tabB = { id: "me", tab: { id: 2 }, frameId: 0 };
+  for (let i = 0; i < 60; i++) assert.equal(listener({ type: "rx-rolimons-player", id: 1000 + i }, tabA, (x) => got.push(x)), i < 20 ? true : undefined);
+  await new Promise((x) => setTimeout(x, 50));
+  assert.equal(got.filter((x) => x.ok).length, 20, "burst of 20 answered");
+  assert.equal(got.filter((x) => !x.ok).length, 40, "the rest refused at once");
+  assert.equal(calls.length, 20, "refused asks reach no network");
+  const other = []; listener({ type: "rx-rolimons-player", id: 5 }, tabB, (x) => other.push(x));
+  await new Promise((x) => setTimeout(x, 20));
+  assert.equal(other[0]?.ok, true, "another tab has its own bucket");
 }
 console.log("rolimons-bg.test ok");

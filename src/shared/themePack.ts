@@ -28,6 +28,9 @@ export type ThemePack = {
 export type CheckResult = { pack: ThemePack | null; errors: string[]; warnings: string[] };
 
 // ───────── the vocabulary (every name here is documented in docs/THEMING.md; a unit test checks that) ─────────
+/** Token maps have no prototype, so a pack key like "constructor" or "__proto__" is simply unknown (security report 2026-12-19). */
+const dict = <T,>(o: Record<string, T>): Record<string, T> => Object.assign(Object.create(null) as Record<string, T>, o);
+const has = (o: object, k: string): boolean => Object.hasOwn(o, k);
 type Tok = { desc: string; light: string; dark: string; vars: string[]; rules?: [sel: string, decl: string][] };
 const BTN_PRI = `:is([class*="btn-primary-"],[class*="btn-cta-"],[class*="btn-growth-"])`;
 const BTN_CTL = `:is([class*="btn-control-"],[class*="btn-secondary-"])`;
@@ -37,7 +40,7 @@ const HEADER = `:is(#header.rbx-header,.rbx-header)`;
 const CARDS = `:is(.game-card-container,.catalog-item-container,.item-card-container,.sdui-game-tile,.profile-item-card)`;
 
 /** Colour tokens. `&` = the body selector of the active mode, `$` = the value. Roblox defaults (light / dark) measured 2026-12-17. */
-export const COLOR_TOKENS: Record<string, Tok> = {
+export const COLOR_TOKENS: Record<string, Tok> = dict({
   background: { desc: "Page background behind everything.", light: "#ffffff", dark: "#121215", vars: ["--color-surface-0", "--rx-surface-0"], rules: [["&", "background-color:$!important"]] },
   surface: { desc: "Panels and boxes that sit on the page (settings sections, popovers, ROXTRA panels).", light: "#f7f7f8", dark: "#191a1f", vars: ["--color-surface-100", "--rx-surface-1"] },
   surfaceRaised: { desc: "Menus and dropdowns that float above other things.", light: "#ffffff", dark: "#202227", vars: ["--color-surface-200", "--rx-surface-2"], rules: [["& :is(.dropdown-menu,.popover-content,.rbx-popover-content)", "background-color:$!important"]] },
@@ -74,22 +77,22 @@ export const COLOR_TOKENS: Record<string, Tok> = {
   selectionText: { desc: "Selected text colour.", light: "(browser)", dark: "(browser)", vars: [], rules: [["& ::selection", "color:$"]] },
   focus: { desc: "Keyboard focus ring.", light: "(browser)", dark: "(browser)", vars: [], rules: [["& :focus-visible", "outline-color:$!important"]] },
   iconColor: { desc: "Colour of one-colour (mono) icons you replace with icon slots.", light: "(text colour)", dark: "(text colour)", vars: ["--rxt-icon"] },
-};
+});
 
 /** Size tokens: number of pixels. */
-export const SIZE_TOKENS: Record<string, { desc: string; min: number; max: number; def: string }> = {
+export const SIZE_TOKENS: Record<string, { desc: string; min: number; max: number; def: string }> = dict({
   radius: { desc: "Corner roundness of cards, buttons, inputs, thumbnails and dialogs.", min: 0, max: 32, def: "8 to 12" },
   radiusSmall: { desc: "Corner roundness of small things (chips, tags, small buttons).", min: 0, max: 16, def: "4" },
   pageWidth: { desc: "Maximum width of the main content column.", min: 900, max: 1800, def: "1040" },
-};
+});
 /** Font tokens: a CSS font-family list of fonts already installed on the computer (no downloads). */
-export const FONT_TOKENS: Record<string, { desc: string; def: string }> = {
+export const FONT_TOKENS: Record<string, { desc: string; def: string }> = dict({
   body: { desc: "All text on Roblox pages.", def: "\"Builder Sans\", \"Helvetica Neue\", Helvetica, Arial, sans-serif" },
   heading: { desc: "Headings and titles only (applied after body).", def: "same as body" },
-};
+});
 
 type Slot = { desc: string; size: string; sel: string; kind: "background" | "banner" | "replace" };
-export const IMAGE_SLOTS: Record<string, Slot> = {
+export const IMAGE_SLOTS: Record<string, Slot> = dict({
   pageBackground: { desc: "Picture behind the whole page. Use dim so text stays readable.", size: "1920x1080 or larger, JPEG/WebP (or a small tile with fit: tile)", sel: "&", kind: "background" },
   topBarBackground: { desc: "Picture inside the top bar.", size: "1920x80, JPEG/WebP/PNG", sel: `& ${HEADER}`, kind: "background" },
   sidebarBackground: { desc: "Picture inside the left sidebar (logged in).", size: "240x1080, JPEG/WebP/PNG", sel: `& ${NAV}`, kind: "background" },
@@ -97,10 +100,10 @@ export const IMAGE_SLOTS: Record<string, Slot> = {
   profileBanner: { desc: "Banner shown at the top of every profile page.", size: "1200x200, JPEG/WebP", sel: "& .user-profile-header::before", kind: "banner" },
   loadingSpinner: { desc: "Replaces Roblox's loading spinner (animated GIF works).", size: "48x48 GIF/PNG/WebP with transparent background", sel: "& .spinner", kind: "replace" },
   logo: { desc: "Replaces the Roblox logo in the top bar.", size: "about 4:1 for the wide logo (e.g. 320x64) PNG/WebP with transparency", sel: `& ${HEADER} :is(.icon-logo,.icon-logo-r)`, kind: "replace" },
-};
+});
 
 const navIcon = (cls: string, ...hrefs: string[]) => [`.${cls}`, ...hrefs.map((h) => `${NAV} a[href*="${h}"] :is(.icon,[class*="icon-"])`)].join(",");
-export const ICON_SLOTS: Record<string, { desc: string; sel: string }> = {
+export const ICON_SLOTS: Record<string, { desc: string; sel: string }> = dict({
   navHome: { desc: "Sidebar: Home", sel: navIcon("icon-nav-home", "/home") },
   navProfile: { desc: "Sidebar: Profile", sel: navIcon("icon-nav-profile", "/users/profile") },
   navMessages: { desc: "Sidebar: Messages", sel: navIcon("icon-nav-message", "/my/messages") },
@@ -126,7 +129,7 @@ export const ICON_SLOTS: Record<string, { desc: string; sel: string }> = {
   play: { desc: "Play triangle", sel: ".icon-common-play,.icon-filled-play-large,.icon-regular-play-large" },
   close: { desc: "Close (X)", sel: ".icon-close,.icon-close-16x16,.icon-close-gray-16x16,.icon-close-white,.icon-filled-x,.icon-regular-x" },
   more: { desc: "More (three dots)", sel: ".icon-more,.icon-filled-three-dots-horizontal,.icon-regular-three-dots-horizontal" },
-};
+});
 
 const KEYS = ["roxtraTheme", "name", "author", "version", "description", "mode", "colors", "darkColors", "sizes", "fonts", "images", "icons", "css"];
 
@@ -207,6 +210,24 @@ const badValue = (name: string, v: string) => {
   for (const m of s.matchAll(/url\(([^)]*)\)/g)) if (!/^['"]?#[\w-]+['"]?$/.test(m[1])) return true;
   return false;
 };
+/** Caps against <use> expansion and tree bombs (security report 2026-12-19). Real icons are a few dozen elements, 3-5 deep. */
+const SVG_MAX_NODES = 1000, SVG_MAX_DEPTH = 32, SVG_MAX_USES = 32;
+/**
+ * <use> may only reference an element that holds no <use> itself (and is not one), so every reference expands at most
+ * one level: no chains, no self/ancestor loops, no exponential fan-out. Uses past SVG_MAX_USES and uses of a missing id go.
+ */
+function limitUses(root: Element) {
+  const ids = new Map<string, Element>();
+  for (const e of [root, ...Array.from(root.getElementsByTagName("*"))]) { const id = e.getAttribute("id"); if (id && !ids.has(id)) ids.set(id, e); }
+  const uses = Array.from(root.getElementsByTagNameNS(SVG_NS, "use"));
+  const drop = uses.filter((u) => {
+    const ref = (u.getAttribute("href") ?? u.getAttributeNS("http://www.w3.org/1999/xlink", "href") ?? "").trim();
+    const t = ref.startsWith("#") ? ids.get(ref.slice(1)) : undefined;
+    return !t || t.localName === "use" || t.getElementsByTagNameNS(SVG_NS, "use").length > 0;
+  });
+  const keep = uses.filter((u) => !drop.includes(u));
+  for (const u of [...drop, ...keep.slice(SVG_MAX_USES)]) u.remove();
+}
 /**
  * Sanitize an SVG icon (string). Parsed with DOMParser as image/svg+xml, then COPIED element by element into a fresh
  * document from an allow-list: <script>, <style>, <foreignObject>, <image>, <a>, animation elements, every on* attribute,
@@ -221,7 +242,9 @@ export function sanitizeSvg(src: unknown, parser?: DOMParser): string | null {
   const root = doc.documentElement;
   if (!root || root.namespaceURI !== SVG_NS || root.localName !== "svg" || doc.getElementsByTagName("parsererror").length) return null;
   const out = document.implementation.createDocument(SVG_NS, "svg", null);
-  const copy = (from: Element, to: Element) => {
+  let count = 0, tooBig = false;
+  const copy = (from: Element, to: Element, depth = 0) => {
+    if (depth > SVG_MAX_DEPTH || ++count > SVG_MAX_NODES) { tooBig = true; return; }
     for (const a of Array.from(from.attributes)) {
       const n = a.name.toLowerCase();
       if (n.startsWith("on") || !SVG_ATTRS.has(n) || n === "xmlns" || n === "xmlns:xlink" || badValue(n, a.value)) continue;
@@ -235,10 +258,13 @@ export function sanitizeSvg(src: unknown, parser?: DOMParser): string | null {
       if (e.namespaceURI !== SVG_NS || !SVG_TAGS.has(e.localName.toLowerCase())) continue; // script, style, foreignObject, image, a, animate, set, ...
       const n = out.createElementNS(SVG_NS, e.localName);
       to.appendChild(n);
-      copy(e, n);
+      copy(e, n, depth + 1);
+      if (tooBig) return;
     }
   };
   copy(root, out.documentElement);
+  if (tooBig) return null; // deep or huge trees: refused, not trimmed
+  limitUses(out.documentElement);
   if (!out.documentElement.hasAttribute("viewBox") && !out.documentElement.hasAttribute("viewbox")) {
     const w = parseFloat(out.documentElement.getAttribute("width") ?? "24") || 24, h = parseFloat(out.documentElement.getAttribute("height") ?? "24") || 24;
     out.documentElement.setAttribute("viewBox", `0 0 ${w} ${h}`);
@@ -250,13 +276,38 @@ export function sanitizeSvg(src: unknown, parser?: DOMParser): string | null {
 }
 
 // ───────── free-form CSS ─────────
+/** CSS input preprocessing (css-syntax-3 §3.3): CR LF, CR and FF become LF, NUL becomes U+FFFD. Browsers do this before tokenizing. */
+export const preprocessCss = (css: string): string => css.replace(/\r\n?|\f/g, "\n").replace(/\u0000/g, "\ufffd");
 /** Undo CSS escapes (\75 rl( -> url(), so the checks below see what the browser will see. With `stripComments`, comments go too. */
 export function decodeCss(css: string, stripComments = false): string {
-  return (stripComments ? css.replace(/\/\*[\s\S]*?(\*\/|$)/g, " ") : css).replace(/\\([0-9a-f]{1,6})[ \t\n\r\f]?|\\([\s\S])/gi, (_, hex, ch) => {
-    if (hex) { const cp = parseInt(hex, 16); return cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : "\ufffd"; }
+  const pre = preprocessCss(css); // without this, "\75<CR><LF>rl(" decodes to "u\nrl(" here but to "url(" in the browser (report H1)
+  return (stripComments ? pre.replace(/\/\*[\s\S]*?(\*\/|$)/g, " ") : pre).replace(/\\([0-9a-f]{1,6})[ \t\n]?|\\([\s\S])/gi, (_, hex, ch) => {
+    if (hex) { const cp = parseInt(hex, 16); return cp > 0 && cp <= 0x10ffff && (cp < 0xd800 || cp > 0xdfff) ? String.fromCodePoint(cp) : "\ufffd"; }
     return ch === "\n" ? "" : ch;
   });
 }
+/**
+ * True when every `{` `}` outside strings, comments and escapes pairs up and never closes more than it opened, so the css
+ * cannot end the @scope block compilePack wraps it in. Tokenizes like the browser (a newline ends an unclosed string).
+ */
+export function bracesBalanced(css: string): boolean {
+  const s = preprocessCss(css);
+  let depth = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === "\\") { if (s[i + 1] !== "\n") i++; continue; }
+    if (c === "/" && s[i + 1] === "*") { const end = s.indexOf("*/", i + 2); if (end < 0) break; i = end + 1; continue; }
+    if (c === "\"" || c === "'") {
+      for (i++; i < s.length && s[i] !== c && s[i] !== "\n"; i++) if (s[i] === "\\") i++;
+      continue;
+    }
+    if (c === "{") depth++;
+    else if (c === "}" && --depth < 0) return false;
+  }
+  return depth === 0;
+}
+/** Elements the pack's css never reaches (the @scope limit): Roblox's and ROXTRA's dialogs, modals and panels hold the confirm buttons. */
+export const PACK_CSS_LIMIT = "[role=dialog],[role=alertdialog],dialog,[aria-modal=true],.modal,.modal-dialog,.modal-content,.modal-backdrop,#simplemodal-container,.simplemodal-wrap,[id^=rx-],[class*=rx-],.rxs,[class*=rxs-],[id^=roxtra],[class*=roxtra]";
 /** Problems in a pack's css string (empty = allowed). Strict on purpose: a sentence of reasons, not a fix-up. */
 export function checkCss(css: string): string[] {
   const why: string[] = [];
@@ -265,16 +316,21 @@ export function checkCss(css: string): string[] {
   const d = (decodeCss(css, true) + "\n" + decodeCss(css)).toLowerCase();
   const plainD = d.replace(/\s+/g, "");
   if (plainD.includes("@import")) why.push("@import is not allowed (it loads other files)");
+  if (plainD.includes("@scope")) why.push("@scope is not allowed (ROXTRA scopes the pack's css itself)");
   if (plainD.includes("expression(")) why.push("expression() is not allowed");
   if (plainD.includes("-moz-binding")) why.push("-moz-binding is not allowed");
   if (/behavior:/.test(plainD)) why.push("behavior: is not allowed");
   if (/javascript:|vbscript:/.test(plainD)) why.push("javascript: and vbscript: are not allowed");
   if (/(^|[^\w-])(-webkit-)?(image-set|image|cross-fade|element|src)\(/.test(plainD)) why.push("image-set(), image(), cross-fade(), element() and src() are not allowed (use url())");
   if (/(^|[^\w-])(rxs?-|roxtra)/.test(d.replace(/rxt-/g, ""))) why.push("css may not touch ROXTRA's own panels (rx-, rxs-, roxtra): they hold the confirm buttons");
-  // every url(...) argument, read from the decoded text with its case kept (base64 is case-sensitive)
+  if (/dialog|modal|confirm|popup|purchase|prompt/.test(plainD) || /\[(role|aria-)/.test(plainD))
+    why.push("css may not touch dialogs, modals or confirm buttons (dialog, modal, confirm, popup, purchase, prompt, [role], [aria-*])");
+  if (!bracesBalanced(css)) why.push("css has unbalanced { } braces");
+  // every url(...) argument, read from the decoded text with its case kept (base64 is case-sensitive). Second guard: also
+  // "u r l (" spelled out with whitespace, which is not a url() in CSS but costs nothing to refuse when its argument is bad.
   const D = decodeCss(css, true) + "\n" + decodeCss(css);
-  for (const m of D.matchAll(/url\(/gi)) {
-    let i = m.index! + 4;
+  for (const m of D.matchAll(/u\s*r\s*l\s*\(/gi)) {
+    let i = m.index! + m[0].length;
     while (/\s/.test(D[i] ?? "")) i++;
     const q = D[i];
     let arg: string;
@@ -284,6 +340,8 @@ export function checkCss(css: string): string[] {
   }
   return [...new Set(why)];
 }
+/** The pack's own css as compilePack emits it: inside @scope, so no rule matches an element in a dialog, modal or ROXTRA panel. */
+export const scopePackCss = (css: string): string => `@scope (html) to (${PACK_CSS_LIMIT}) {\n${css}\n}`;
 
 // ───────── the whole pack ─────────
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
@@ -317,7 +375,7 @@ export function validatePack(input: unknown, o: CheckOptions = {}): CheckResult 
     const src = obj(v);
     if (v != null && !src) { warnings.push(`"${label}" must be an object.`); return out; }
     for (const [k, c] of Object.entries(src ?? {})) {
-      if (!COLOR_TOKENS[k]) { warnings.push(`${label}.${k}: unknown colour token, ignored.`); continue; }
+      if (!has(COLOR_TOKENS, k)) { warnings.push(`${label}.${k}: unknown colour token, ignored.`); continue; }
       const cc = cleanColor(c);
       if (!cc) { warnings.push(`${label}.${k}: "${String(c).slice(0, 30)}" is not a colour (use #rrggbb, rgb(), hsl() or transparent), ignored.`); continue; }
       out[k] = cc;
@@ -330,20 +388,20 @@ export function validatePack(input: unknown, o: CheckOptions = {}): CheckResult 
 
   const sizes: Record<string, number> = {};
   for (const [k, v] of Object.entries(obj(p.sizes) ?? {})) {
-    const t = SIZE_TOKENS[k], n = typeof v === "string" ? parseFloat(v) : v;
+    const t = has(SIZE_TOKENS, k) ? SIZE_TOKENS[k] : undefined, n = typeof v === "string" ? parseFloat(v) : v;
     if (!t) { warnings.push(`sizes.${k}: unknown size token, ignored.`); continue; }
     if (typeof n !== "number" || !Number.isFinite(n) || n < t.min || n > t.max) { warnings.push(`sizes.${k}: must be a number from ${t.min} to ${t.max} (pixels), ignored.`); continue; }
     sizes[k] = Math.round(n * 10) / 10;
   }
   const fonts: Record<string, string> = {};
   for (const [k, v] of Object.entries(obj(p.fonts) ?? {})) {
-    if (!FONT_TOKENS[k]) { warnings.push(`fonts.${k}: unknown font token, ignored.`); continue; }
+    if (!has(FONT_TOKENS, k)) { warnings.push(`fonts.${k}: unknown font token, ignored.`); continue; }
     if (typeof v !== "string" || !v.trim() || v.length > 200 || !FONT_RE.test(v) || /url|expression|\\/i.test(v) || v.split("\"").length % 2 === 0 || v.split("'").length % 2 === 0) { warnings.push(`fonts.${k}: only font names, commas and (paired) quotes are allowed, ignored.`); continue; }
     fonts[k] = v.trim();
   }
   const images: Record<string, ImageSlotValue> = {};
   for (const [k, v] of Object.entries(obj(p.images) ?? {})) {
-    if (!IMAGE_SLOTS[k]) { warnings.push(`images.${k}: unknown image slot, ignored.`); continue; }
+    if (!has(IMAGE_SLOTS, k)) { warnings.push(`images.${k}: unknown image slot, ignored.`); continue; }
     const iv = typeof v === "string" ? { url: v } : obj(v);
     const url = cleanImageUrl(iv?.url);
     if (!iv || !url) { warnings.push(`images.${k}: the image must be a data:image/png|jpeg|webp|gif URL under ${Math.round(LIMITS.dataImage / 1000)} KB or an https://*.rbxcdn.com address; removed.`); continue; }
@@ -357,7 +415,7 @@ export function validatePack(input: unknown, o: CheckOptions = {}): CheckResult 
   const icons: Record<string, IconValue> = {};
   const svgFn = o.svg ?? ((s: string) => sanitizeSvg(s));
   for (const [k, v] of Object.entries(obj(p.icons) ?? {})) {
-    if (!ICON_SLOTS[k]) { warnings.push(`icons.${k}: unknown icon slot, ignored.`); continue; }
+    if (!has(ICON_SLOTS, k)) { warnings.push(`icons.${k}: unknown icon slot, ignored.`); continue; }
     const iv = typeof v === "string" ? (v.trim().startsWith("<") ? { svg: v } : { url: v }) : obj(v);
     if (!iv) { warnings.push(`icons.${k}: give an SVG string or an image URL; removed.`); continue; }
     if (typeof iv.svg === "string") {
@@ -420,6 +478,7 @@ const FIT_CSS: Record<ImageFit, string> = { cover: "background-size:cover;backgr
 function paletteCss(pal: Palette, pre: string, htmlSel: string): string {
   const vars: string[] = [], rules: string[] = [];
   for (const [k, v] of Object.entries(pal)) {
+    if (!has(COLOR_TOKENS, k)) continue; // a stored pack that skipped validatePack
     const t = COLOR_TOKENS[k];
     for (const n of t.vars) vars.push(`${n}:${v}`);
     for (const [sel, decl] of t.rules ?? []) rules.push(`${sel.split("&").join(pre)}{${decl.split("$").join(v)}}`);
@@ -447,6 +506,7 @@ ${P} :is([class*="btn-primary-"],[class*="btn-secondary-"],[class*="btn-control-
   if (pack.fonts.body) out.push(`${P}{--rx-font:${pack.fonts.body}}\n${P},${P} *:not(i):not([class*="icon"]){font-family:${pack.fonts.body}!important}`);
   if (pack.fonts.heading) out.push(`${P} :is(h1,h2,h3,h4,h5,[class*="font-header"],[class*="text-title"],[class*="text-heading"],[class*="text-display"]){font-family:${pack.fonts.heading}!important}`);
   for (const [k, v] of Object.entries(pack.images)) {
+    if (!has(IMAGE_SLOTS, k)) continue;
     const slot = IMAGE_SLOTS[k], sel = slot.sel.split("&").join(P), url = `url("${v.url}")`;
     const pos = `background-position:${v.position ?? "center"}`;
     if (slot.kind === "background") {
@@ -459,13 +519,14 @@ ${P} :is([class*="btn-primary-"],[class*="btn-secondary-"],[class*="btn-control-
     }
   }
   for (const [k, v] of Object.entries(pack.icons)) {
+    if (!has(ICON_SLOTS, k)) continue;
     const sel = ICON_SLOTS[k].sel.split(",").map((x) => `${P} ${x}`).join(",");
     const m = `url("${v.url}") center/contain no-repeat`;
     out.push(v.mono
       ? `${sel}{background:var(--rxt-icon,currentColor)!important;-webkit-mask:${m}!important;mask:${m}!important}`
       : `${sel}{background:${m}!important;-webkit-mask:none!important;mask:none!important}`);
   }
-  if (allowCss && pack.css) out.push(pack.css);
+  if (allowCss && pack.css && !checkCss(pack.css).length) out.push(scopePackCss(pack.css)); // re-checked: a stored pack may predate a rule
   return out.filter(Boolean).join("\n");
 }
 

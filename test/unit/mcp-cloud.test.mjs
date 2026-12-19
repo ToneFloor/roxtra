@@ -364,3 +364,19 @@ test("users.byNames, users.get, users.groups, and users.groupSearch return compa
   assert.deepEqual(search.data.groups, [{ id: 777, name: "Redwing Works", memberCount: 12, publicEntryAllowed: false }]);
   assert.equal(search.data.nextCursor, "nxt");
 });
+
+// Security report H2. Fails if rawBody can be combined with top-level fields (the approval would describe those while
+// rawBody decides the key), or if a non-object rawBody is silently ignored.
+test("apikeys.create: rawBody cannot be mixed with other fields", async () => {
+  const { handleCloudRpc } = await loadCloud();
+  const sent = [];
+  const f = async (url, init = {}) => { sent.push([init.method ?? "GET", String(url)]); return json({ cloudAuthInfo: { id: "k" } }); };
+  const raw = { groupId: 7, cloudAuthUserConfiguredProperties: { name: "Broad", isEnabled: true, allowedCidrs: ["0.0.0.0/0"], scopes: [] } };
+  for (const p of [{ name: "harmless", rawBody: raw }, { scopes: [], rawBody: raw }, { groupId: 8, rawBody: raw }, { rawBody: raw, savePath: "x.json" }, { rawBody: "not an object", name: "n" }]) {
+    const r = await handleCloudRpc("apikeys.create", p, f);
+    assert.equal(r.ok, false, JSON.stringify(p)); assert.equal(r.code, "bad_request");
+  }
+  assert.deepEqual(sent, [], "nothing reached Roblox");
+  const dry = await handleCloudRpc("apikeys.create", { rawBody: raw, dryRun: true }, f);
+  assert.deepEqual(dry.data.body, raw, "rawBody alone (with dryRun) still works");
+});

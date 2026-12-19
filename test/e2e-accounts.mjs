@@ -130,7 +130,7 @@ try {
   await page.fill("#ax-cookie", "hello world"); await page.click("#ax-check"); await waitMsg("no spaces");
   check("add by cookie: junk is refused before any check (only the page's own state refresh calls Roblox)", authCalls - a0 === 1 && !(await page.$("#ax-preview")), String(authCalls - a0));
   const authBefore = authCalls;
-  await page.fill("#ax-cookie", CK.D); await page.click("#ax-check"); await waitMsg("did not accept");
+  await page.fill("#ax-cookie", CK.D); await page.click("#ax-check"); await waitMsg("couldn't verify this login"); // preview's "invalid" message (background/accounts.ts)
   check("add by cookie: a dead cookie is rejected and the real session is put back", (await jarValue()) === CK.A && authCalls > authBefore && !(await page.$("#ax-preview")));
   await page.fill("#ax-cookie", ".ROBLOSECURITY=" + CK.B + "; Path=/; HttpOnly"); await page.click("#ax-check"); await page.waitForSelector("#ax-preview");
   check("add by cookie: shows whose account it is", /Bob \(@bobby_b\)/.test(await page.textContent("#ax-preview")));
@@ -432,7 +432,8 @@ try {
   check("(setup) Someone Else is not saved", !(await store()).accounts.some((a) => a.userId === 107));
   await go(); await openWin(); await setJar(CK.E); authDown = true; await win.locator('[data-user="102"]').click(); await win.locator("[role=alert]").waitFor();
   check("stale window, Roblox does not answer: says so, session untouched", /503/.test(await win.locator("[role=alert]").innerText()) && (await jarValue()) === CK.E);
-  authDown = false; await win.locator('[data-user="102"]').click(); await win.getByText("Someone Else (@someone_else) is not saved").waitFor();
+  // after a failed check the window offers only "Refresh accounts" (options/switcher.ts failed -> offerRefresh), never the stale list
+  authDown = false; await win.getByText("Refresh accounts").click(); await win.locator('[data-user="102"]').click(); await win.getByText("Someone Else (@someone_else) is not saved").waitFor();
   check("stale window, signed in as someone unsaved in another tab: asks about that account, session untouched", (await jarValue()) === CK.E);
   await win.getByRole("button", { name: "Back" }).click(); check("Back shows who is signed in now", /Someone Else/.test(await win.locator("li").first().innerText()));
   await win.locator('[data-user="102"]').click(); await Promise.all([rb2.waitForEvent("load"), win.getByText("Switch without saving").click()]);
@@ -494,6 +495,37 @@ try {
   await setSettings({ "accounts.enabled": false }); await gone(); await gear(); await rb2.click("#sw"); await rb2.waitForTimeout(400);
   check("turned off while the page is open: Roblox's own switcher is back at once", (await native()) === 1 && (await rb2.$(WIN)) === null);
   await setSettings({ "accounts.enabled": true });
+
+  // ── M2 (security report 2026-12-19): the window cannot be clickjacked by a script in the page. Each check fails before the fix. ──
+  const winKeys = () => sw.evaluate(async () => Object.keys(await chrome.storage.session.get(null)).filter((k) => k.startsWith("rx.accounts.window.")));
+  const pageFrame = async (src) => { await rb2.evaluate((x) => { const f = document.createElement("iframe"); f.id = "evil-frame"; f.src = x; document.body.append(f); }, src); await rb2.waitForTimeout(700); };
+  const askFrom = (fr) => fr.evaluate(() => Promise.all(["state", "switch"].map((op) => chrome.runtime.sendMessage({ type: "rx-acct", op, token: "0".repeat(32) }))));
+  await go();
+  await rb2.evaluate(() => { const b = document.createElement("button"); b.id = "fake-sw"; b.setAttribute("role", "menuitem"); b.textContent = "Switch Accounts"; b.style.cssText = "position:fixed;left:300px;top:300px;width:200px;height:40px"; document.body.append(b); });
+  await rb2.click("#fake-sw"); await rb2.waitForTimeout(400);
+  check("M2: a look-alike Switch Accounts the page lays outside the gear menu never opens the window", (await rb2.$(WIN)) === null && (await winKeys()).length === 0);
+  await rb2.evaluate(() => document.getElementById("fake-sw").remove());
+  await gear(); await rb2.evaluate(() => { document.getElementById("sw").style.opacity = "0"; }); await rb2.click("#sw", { force: true }); await rb2.waitForTimeout(400);
+  check("M2: an invisible (opacity 0) Switch Accounts item is not taken over", (await rb2.$(WIN)) === null && (await winKeys()).length === 0);
+  await go(); await openWin();
+  const ours = rb2.frames().find((f) => f.url().startsWith(SWP));
+  const jar0 = await jarValue();
+  await pageFrame(SWP); const evilFr = rb2.frames().filter((f) => f.url().startsWith(SWP)).find((f) => f !== ours);
+  const twoFrames = evilFr ? await askFrom(evilFr) : null;
+  check("M2: while the window is open, a switcher.html the page frames itself is refused", !!evilFr && twoFrames.every((r) => r.code === "sender"), JSON.stringify(twoFrames));
+  const oursNow = await ours.evaluate(() => chrome.runtime.sendMessage({ type: "rx-acct", op: "state" }));
+  check("M2: with two switcher frames in the tab even a request without the window's token is refused", oursNow.code === "sender");
+  await rb2.evaluate(() => document.getElementById("evil-frame").remove());
+  await rb2.evaluate((w) => document.querySelector(w).remove(), WIN); await rb2.waitForTimeout(500);
+  check("M2: the page removing the window ends it: the worker forgets it", (await winKeys()).length === 0, JSON.stringify(await winKeys()));
+  await pageFrame(SWP); const lateFr = rb2.frames().find((f) => f.url().startsWith(SWP));
+  const afterR = lateFr ? await askFrom(lateFr) : null;
+  check("M2: ...and a switcher.html the page frames afterwards gets nothing", !!lateFr && afterR.every((r) => r.code === "sender") && (await jarValue()) === jar0, JSON.stringify(afterR));
+  await rb2.evaluate(() => document.getElementById("evil-frame").remove());
+  await openWin();
+  check("M2: ...and the real item opens a fresh window again", !!(await rb2.$(WIN)) && (await winKeys()).length === 1);
+  await rb2.evaluate((w) => { const f = document.querySelector(w + " iframe"), g = document.createElement("iframe"); g.src = f.src; f.replaceWith(g); }, WIN); await rb2.waitForTimeout(500);
+  check("M2: the page swapping the frame inside the window closes it", (await rb2.$(WIN)) === null && (await winKeys()).length === 0);
 
   // Fails if switcher.html is offered to more sites, or the full Accounts page becomes frameable.
   const war = manifest.web_accessible_resources.filter((w) => w.resources.some((x) => /options|\*|html/.test(x)));

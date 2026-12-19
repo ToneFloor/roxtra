@@ -192,7 +192,12 @@ export const CREASE_DEG = 60;
  * colour, kept per batch only when it is not plain white. Corners without `vn` get smooth normals (area-weighted
  * average of the faces sharing the vertex position, limited to faces within CREASE_DEG of this one).
  */
+/** Work caps for parseObj: a real avatar is a few tens of thousands of triangles; anything far past these is refused. */
+export const OBJ_LIMITS = { chars: 64 * 1024 * 1024, verts: 1_000_000, tris: 1_000_000, weldScan: 64 } as const;
+const tooBig = () => new Avatar3dError("error", "mesh too large");
+
 export function parseObj(text: string, crease = CREASE_DEG): Mesh {
+  if (text.length > OBJ_LIMITS.chars) throw tooBig();
   const v: number[] = [], vcol: number[] = [], vt: number[] = [], vn: number[] = [];
   const names: string[] = [""];
   const gid = new Map<string, number>([["", 0]]);
@@ -212,20 +217,22 @@ export function parseObj(text: string, crease = CREASE_DEG): Mesh {
     const parts = line.split(/\s+/);
     const k = parts[0];
     if (k === "v") {
+      if (v.length >= OBJ_LIMITS.verts * 3) throw tooBig();
       v.push(+parts[1], +parts[2], +parts[3]);
       if (parts.length >= 7) {
         const r = +parts[4], g = +parts[5], b = +parts[6];
         if ([r, g, b].every(Number.isFinite)) { vcol.push(r, g, b); colMax = Math.max(colMax, r, g, b); } else vcol.push(1, 1, 1);
       } else vcol.push(1, 1, 1);
     }
-    else if (k === "vt") vt.push(+parts[1], +(parts[2] ?? 0));
-    else if (k === "vn") vn.push(+parts[1], +parts[2], +parts[3]);
+    else if (k === "vt") { if (vt.length >= OBJ_LIMITS.verts * 2) throw tooBig(); vt.push(+parts[1], +(parts[2] ?? 0)); }
+    else if (k === "vn") { if (vn.length >= OBJ_LIMITS.verts * 3) throw tooBig(); vn.push(+parts[1], +parts[2], +parts[3]); }
     else if (k === "usemtl") {
       const name = parts.slice(1).join(" ");
       let g = gid.get(name);
       if (g === undefined) { g = names.length; names.push(name); gid.set(name, g); }
       cur = g;
     } else if (k === "f" && parts.length >= 4) {
+      if (TG.length + parts.length - 3 > OBJ_LIMITS.tris) throw tooBig(); // a polygon of n corners is n-2 triangles
       const corners = parts.slice(1).map((c) => {
         const [a, b, n] = c.split("/");
         return [idx(a, v.length / 3), idx(b, vt.length / 2), idx(n, vn.length / 3)];
@@ -277,12 +284,31 @@ export function parseObj(text: string, crease = CREASE_DEG): Mesh {
     }
   }
   const cosC = Math.cos((crease * Math.PI) / 180);
+  // A point shared by very many triangles (a fan, a hostile file) would make the per-corner crease scan below quadratic.
+  // Past OBJ_LIMITS.weldScan neighbours, every corner at that point takes the whole point's area-weighted normal instead,
+  // summed once and kept in this Map, so the work stays linear in the triangle count.
+  const wholeSum = new Map<number, [number, number, number]>();
+  const sumOf = (w: number): [number, number, number] => {
+    let s = wholeSum.get(w);
+    if (!s) {
+      let sx = 0, sy = 0, sz = 0;
+      for (const u of byWeld!.get(w)!) { if (degenerate.has(u)) continue; sx += FA[u * 3]; sy += FA[u * 3 + 1]; sz += FA[u * 3 + 2]; }
+      wholeSum.set(w, (s = [sx, sy, sz]));
+    }
+    return s;
+  };
   const smooth = (t: number, c: number): [number, number, number] => {
     const w = weldOf![T[t * 9 + c * 3]];
     let sx = 0, sy = 0, sz = 0;
     const fx = FN[t * 3], fy = FN[t * 3 + 1], fz = FN[t * 3 + 2];
     const flat = degenerate.has(t); // a zero-area triangle has no direction of its own: take every neighbour
-    for (const u of byWeld!.get(w)!) {
+    const around = byWeld!.get(w)!;
+    if (around.length > OBJ_LIMITS.weldScan) {
+      [sx, sy, sz] = sumOf(w);
+      const l = Math.hypot(sx, sy, sz);
+      return l > 1e-12 ? [sx / l, sy / l, sz / l] : [fx, fy, fz];
+    }
+    for (const u of around) {
       if (degenerate.has(u)) continue;
       if (!flat && fx * FN[u * 3] + fy * FN[u * 3 + 1] + fz * FN[u * 3 + 2] < cosC) continue;
       sx += FA[u * 3]; sy += FA[u * 3 + 1]; sz += FA[u * 3 + 2];

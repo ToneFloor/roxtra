@@ -1488,7 +1488,7 @@
     "css": {
       "type": "string",
       "maxLength": 64000,
-      "description": "Extra CSS. Applied only if the user ticks 'Also apply this pack's extra CSS'. No @import, no url() except data:image/ or rbxcdn, nothing touching rx-/rxs-/roxtra."
+      "description": "Extra CSS. Applied only if the user ticks 'Also apply this pack's extra CSS'. No @import, no url() except data:image/ or rbxcdn, nothing touching rx-/rxs-/roxtra, dialogs, modals or confirm buttons; braces must balance. Wrapped in @scope so it never reaches dialogs or ROXTRA panels."
     }
   }
 }

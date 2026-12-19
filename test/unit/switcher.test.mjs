@@ -28,31 +28,59 @@ class Element {
   querySelector(tag) { return this.querySelectorAll(tag)[0]; }
 }
 
-async function open(...responses) {
-  const root = new Element("main"), ops = [];
+const TOKEN = "0123456789abcdef".repeat(2);
+async function open(...responses) { return openWith({ hand: (msg) => msg({ source: parentWin, origin: "https://www.roblox.com", data: { rxAcct: 1, token: TOKEN } }) }, ...responses); }
+const parentWin = { postMessage() {} };
+async function openWith({ hand, top = parentWin, ancestorOrigins }, ...responses) {
+  const root = new Element("main"), ops = [], tokens = [];
+  const listeners = {};
   const document = {
     body: {}, head: new Element("head"), getElementById: id => id === "root" ? root : null,
     createElement: tag => new Element(tag), createElementNS: (_, tag) => new Element(tag),
     createTextNode: text => text,
   };
-  const sendMessage = async ({ op, type }) => {
-    ops.push(op ?? type);
+  const sendMessage = async ({ op, type, token }) => {
+    ops.push(op ?? type); tokens.push(token);
     const reply = responses.shift();
     if (reply instanceof Error) throw reply;
     return reply;
   };
   runInNewContext(outputFiles[0].text, {
-    document, Node: Element, location: { search: "" }, URLSearchParams, addEventListener() {},
-    ResizeObserver: class { observe() {} }, chrome: { runtime: { sendMessage } }, parent: { postMessage() {} },
+    document, Node: Element, location: { search: "", ...(ancestorOrigins ? { ancestorOrigins } : {}) }, top, window: {}, URLSearchParams, addEventListener(type, fn) { (listeners[type] ??= []).push(fn); },
+    setTimeout: () => 0, ResizeObserver: class { observe() {} }, chrome: { runtime: { sendMessage } }, parent: parentWin,
   });
-  await tick();
+  // the window's content script hands the frame its per-window token by postMessage once it loads
+  hand((e) => { for (const f of listeners.message ?? []) f(e); });
+  await tick(); await tick();
   const buttons = () => root.querySelectorAll("button").filter(b => !b.disabled);
   const click = async button => { assert.ok(button, root.text); button.click({ currentTarget: button }); await tick(); };
   const current = () => root.querySelectorAll("div").find(el => el["aria-current"]);
   const actions = () => buttons().map(b => b.text);
   const press = text => click(buttons().find(b => b.text === text));
-  return { root, ops, current, actions, press };
+  return { root, ops, tokens, current, actions, press };
 }
+
+// M2 (security report 2026-12-19): every request carries the token from the parent window, and only from it. Fails before the
+// fix (no token was ever sent, so the worker could not tell ROXTRA's frame from one a page script made).
+test("requests carry the window's token, and only a message from the parent at www.roblox.com counts", async () => {
+  const ui = await openWith({ hand: (msg) => {
+    msg({ source: {}, origin: "https://www.roblox.com", data: { rxAcct: 1, token: "f".repeat(32) } }); // not the parent window
+    msg({ source: parentWin, origin: "https://evil.example", data: { rxAcct: 1, token: "e".repeat(32) } }); // wrong origin
+    msg({ source: parentWin, origin: "https://www.roblox.com", data: { rxAcct: 1, token: "not hex" } }); // malformed
+    msg({ source: parentWin, origin: "https://www.roblox.com", data: { rxAcct: 1, token: TOKEN } });
+    msg({ source: parentWin, origin: "https://www.roblox.com", data: { rxAcct: 1, token: "d".repeat(32) } }); // later ones are ignored
+  } }, state);
+  assert.deepEqual(ui.ops, ["state"]); assert.deepEqual(ui.tokens, [TOKEN]);
+});
+test("nested inside another frame (not directly under the roblox.com page): nothing is asked", async () => {
+  assert.deepEqual((await openWith({ hand: (m) => m({ source: parentWin, origin: "https://www.roblox.com", data: { rxAcct: 1, token: TOKEN } }), top: {} }, state)).ops, []);
+  assert.deepEqual((await openWith({ hand: (m) => m({ source: parentWin, origin: "https://www.roblox.com", data: { rxAcct: 1, token: TOKEN } }), ancestorOrigins: ["https://www.roblox.com", "https://www.roblox.com"] }, state)).ops, []);
+  assert.deepEqual((await openWith({ hand: (m) => m({ source: parentWin, origin: "https://www.roblox.com", data: { rxAcct: 1, token: TOKEN } }), ancestorOrigins: ["https://www.roblox.com"] }, state)).ops, ["state"]);
+});
+test("no token yet: nothing is asked", async () => {
+  const ui = await openWith({ hand: () => {} }, state);
+  assert.deepEqual(ui.ops, []);
+});
 
 async function switchAccount(...responses) {
   const ui = await open(state, ...responses);

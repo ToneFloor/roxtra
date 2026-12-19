@@ -203,9 +203,9 @@ export function openPanel(env: Env, launcher: HTMLButtonElement, inline = false)
     if (showArch) act.push(h("button", { class: "rx-mini", onclick: () => toggleArch(r.assetId) }, isArch ? "Restore" : "Archive"));
     if (canUnfavorite(env.unfavOn, myId, uid, mode)) {
       if (confirming === r.key) {
-        act.push(h("button", { class: "rx-mini rx-danger", disabled: busy === r.key, onclick: () => doUnfavorite(r) }, busy === r.key ? "Removing…" : "Yes, unfavorite"),
+        act.push(h("button", { class: "rx-mini rx-danger", disabled: busy === r.key, onclick: (e: Event) => { if (e.isTrusted) void doUnfavorite(r); } }, busy === r.key ? "Removing…" : "Yes, unfavorite"),
           h("button", { class: "rx-mini", onclick: () => { confirming = null; render(); } }, "Cancel"));
-      } else act.push(h("button", { class: "rx-mini", onclick: () => { confirming = r.key; cardErr.delete(r.key); render(); } }, "Unfavorite"));
+      } else act.push(h("button", { class: "rx-mini", onclick: (e: Event) => { if (!e.isTrusted) return; confirming = r.key; cardErr.delete(r.key); render(); } }, "Unfavorite"));
     }
     return h("div", { class: `rx-card${isArch ? " rx-arch" : ""}`, "data-key": r.key, "data-asset-type": String(cat.id) },
       img, r.limited ? h("span", { class: "rx-lim" }, "LIMITED") : null,

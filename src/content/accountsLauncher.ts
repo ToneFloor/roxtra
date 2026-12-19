@@ -17,12 +17,16 @@ let ready: Win | null = null; // the loaded window module: until then (or if it 
 const loadWin = () => (win ??= (import(/* @vite-ignore */ chrome.runtime.getURL("content/accounts-ui.js")) as Promise<Win>)
   .then((m) => (ready = m), (e) => { console.warn("[Roxtra] account switcher failed to load", e); win = null; return null; }));
 
+/** Roblox's own "Switch Accounts" item: ONLY a menu item inside the open gear menu (a page script could otherwise lay a look-alike
+ *  button under the cursor and turn any ordinary click into opening the window). */
 function isGearItem(el: Element): boolean {
+  // the open gear menu: the element the gear button's aria-controls names, while the button says it is open
+  const gear = document.querySelector(GEAR), menu = gear?.getAttribute("data-state") === "open" && document.getElementById(gear.getAttribute("aria-controls") ?? "");
+  if (!menu || !menu.contains(el) || el.getAttribute("role") !== "menuitem") return false;
   if (/^switch accounts?$/i.test((el.textContent ?? "").trim())) return true;
   if (/^(en|$)/i.test(document.documentElement.lang)) return false;
   // other languages: in the gear menu it is the button right before Logout, the last item (the items above are links)
-  const menu = document.getElementById(document.querySelector(GEAR)?.getAttribute("aria-controls") ?? "");
-  const last = menu ? [...menu.querySelectorAll("[role=menuitem]")].slice(-2) : [];
+  const last = [...menu.querySelectorAll("[role=menuitem]")].slice(-2);
   return last.length === 2 && last[0] === el && last.every((x) => x.tagName === "BUTTON");
 }
 
@@ -33,6 +37,8 @@ function take(e: Event) {
   if (e.type === "pointerup" && (e as PointerEvent).button !== 0) return;
   const item = e.target instanceof Element ? e.target.closest<HTMLElement>("button,[role=menuitem]") : null;
   if (!item || item.closest(`[data-rx-gear],[data-rx-gear-creator],#${ID}`)) return;
+  // an invisible (opacity 0, visibility hidden) target was not what the user meant to press
+  if (item.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) === false) return;
   const sidebar = item.matches("#left-navigation-container nav li > button");
   if (sidebar) {
     if (item.matches(":disabled,[aria-disabled=true]") || !/^(switch accounts|changer de compte)$/i.test(item.getAttribute("aria-label") ?? "")

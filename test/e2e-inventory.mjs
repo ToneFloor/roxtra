@@ -170,7 +170,7 @@ try {
     json(r, { data: ids.map((id) => detOf[id]).filter(Boolean) });
   });
   await mine.route("https://thumbnails.roblox.com/v1/assets**", (r) => {
-    const ids = new URL(r.request().url()).searchParams.get("assetIds").split(",").map(Number);
+    const ids = (new URL(r.request().url()).searchParams.get("assetIds") ?? "").split(",").filter(Boolean).map(Number); // other asset thumbnail calls (3D) carry no assetIds
     json(r, { data: ids.map((id) => ({ targetId: id, state: "Completed", imageUrl: `https://t0.rbxcdn.com/${id}.png` })) });
   });
   await mine.route("https://t0.rbxcdn.com/**", (r) => r.fulfill({ status: 200, contentType: "image/png", body: png }));
@@ -350,7 +350,14 @@ try {
   await mine.screenshot({ path: path.join(OUT, "inventory-mock-confirm.png") });
   await mine.click("#rx-inv .rx-card:has-text('Fav Hat One') button:has-text('Cancel')");
   check("mock: Cancel sends nothing", deletes.length === 0 && unfavAttempts === 0 && (await cardsN()) === 3);
+  // Low (security report 2026-12-19): a script in the page clicking Unfavorite / "Yes, unfavorite" removes nothing. Fails before the fix.
+  await mine.evaluate(() => [...document.querySelectorAll("#rx-inv .rx-card")].find((c) => c.textContent.includes("Fav Gone Three"))?.querySelector(".rx-mini")?.click());
+  await mine.waitForTimeout(150);
+  const scriptAsk = /Remove from your favorites\?/.test(await mine.textContent("#rx-inv .rx-card:has-text('Fav Gone Three')"));
   await mine.click("#rx-inv .rx-card:has-text('Fav Hat One') button:has-text('Unfavorite')");
+  await mine.evaluate(() => [...document.querySelectorAll("#rx-inv button")].find((b) => b.textContent === "Yes, unfavorite")?.click());
+  await mine.waitForTimeout(600);
+  check("mock: script-made clicks neither open the unfavorite confirm nor confirm it", !scriptAsk && deletes.length === 0 && unfavAttempts === 0 && (await cardsN()) === 3);
   await mine.click("#rx-inv .rx-card:has-text('Fav Hat One') button:has-text('Yes, unfavorite')");
   await waitCards(2);
   check("mock: confirm sends ONE DELETE for that item (after the CSRF handshake) and removes the card", deletes.length === 1 && deletes[0].id === 301 && deletes[0].method === "DELETE" && deletes[0].token === "tok123" && unfavAttempts === 1, JSON.stringify(deletes));

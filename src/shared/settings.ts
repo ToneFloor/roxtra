@@ -20,8 +20,12 @@ export type Opt = {
   parent?: string;
   /** With `parent`: the parent is a select, and this option is active only while the select has this value (or one of these). */
   parentValue?: string | string[];
-  /** Options page only: "acts-on-account" changes the Roblox account (always after a confirm), "background" runs outside page loads. Presets never enable either. */
-  risk?: "acts-on-account" | "background";
+  /** Options page only: "acts-on-account" changes the Roblox account (always after a confirm), "background" runs outside page loads,
+   *  "launches" can start Roblox (or change where Play takes you) without Roblox's own Play. Presets and imports never enable any of them. */
+  risk?: "acts-on-account" | "background" | "launches";
+  /** A safety prompt or limit. A settings import can never weaken it: "keep-on" toggles are never turned off by an import,
+   *  "keep-low" ranges are never raised by one. Presets leave it alone. Only the user changes it, by hand. */
+  safety?: "keep-on" | "keep-low";
   /** Options page only: only does something while logged in to Roblox. */
   needs?: "login";
   /** Options page only: the Roblox page it works on, e.g. "/trades". */
@@ -50,7 +54,7 @@ export const OPTIONS: Opt[] = [
   { id: "profile.copyOutfit", risk: "acts-on-account", needs: "login", page: "/profile", keywords: "copy outfit steal look buy missing items wear same clothes avatar", group: "Avatar", type: "toggle", default: true,
     label: "Copy outfit button",
     desc: "A Copy outfit button next to Currently Wearing, in the profile's ... menu and on each outfit in View outfits. It shows every item of that look with what you own, prices, Plus estimate and your balance after. Wear what I own and Buy missing each ask first and list exactly what changes; buying always shows its confirm (it cannot be turned off), buys one item at a time after a fresh price check, stops at the first problem and never buys a Limited from resale unless you tick it." },
-  { id: "profile.copyOutfitCap", parent: "profile.copyOutfit", page: "/profile", group: "Avatar", type: "range", default: 1000, min: 100, max: 50000, step: 100,
+  { id: "profile.copyOutfitCap", safety: "keep-low", parent: "profile.copyOutfit", page: "/profile", group: "Avatar", type: "range", default: 1000, min: 100, max: 50000, step: 100,
     label: "Ask again above this many Robux",
     desc: "Buy missing asks a second time when the total is above this many Robux or more than 30 items." },
   { id: "peek.outfits", parent: "peek.enabled", group: "Avatar", type: "toggle", default: true,
@@ -112,7 +116,7 @@ export const OPTIONS: Opt[] = [
   { id: "servers.randomButton", parent: "servers.quick", page: "/games", keywords: "random server dice join", group: "Games", type: "toggle", default: true,
     label: "Random server button next to Play",
     desc: "A dice button between Play and the quick-join arrow joins a random server with room. Only when you click it: one server lookup if none is loaded yet, then Roblox's normal join link." },
-  { id: "servers.joinMode", parent: "servers.quick", needs: "login", page: "/games", keywords: "default join mode play button random closest smallest fullest", group: "Games", type: "select", default: "roblox",
+  { id: "servers.joinMode", parent: "servers.quick", risk: "launches", needs: "login", page: "/games", keywords: "default join mode play button random closest smallest fullest", group: "Games", type: "select", default: "roblox",
     label: "What Play does",
     desc: "Roblox's pick is Roblox's own Play. The others make Play join a server by that rule instead (one server lookup when needed, then Roblox's normal join link). Ctrl- or Shift-click Play for Roblox's own join.",
     choices: [{ value: "roblox", label: "Roblox's pick (normal Play)" }, { value: "random", label: "Random server" }, { value: "smallest", label: "Fewest players" }, { value: "fullest", label: "Fullest with room" }, { value: "closest", label: "Lowest ping" }] },  { id: "servers.health", parent: "servers.enabled", page: "/games", group: "Games", type: "toggle", default: true,
@@ -136,7 +140,7 @@ export const OPTIONS: Opt[] = [
   { id: "servers.psFriends", parent: "servers.private", needs: "login", page: "/games", keywords: "private server friends can join faces avatars", group: "Games", type: "toggle", default: true,
     label: "Show friends who can join",
     desc: "On your own private servers that allow friends, shows up to five of your friends' faces. One friends request and one picture request, only after you open Private servers." },
-  { id: "games.psConfirm", needs: "login", page: "/games", keywords: "private server link invite confirm ask before joining privateServerLinkCode", group: "Games", type: "toggle", default: true,
+  { id: "games.psConfirm", safety: "keep-on", needs: "login", page: "/games", keywords: "private server link invite confirm ask before joining privateServerLinkCode", group: "Games", type: "toggle", default: true,
     label: "Confirm before joining private server links",
     desc: "When you open a private server invite link, Roxtra asks before Roblox starts. Join opens Roblox's own join for the link; Cancel stays on the game page." },  { id: "servers.region", parent: "servers.enabled", risk: "background", needs: "login", page: "/games", keywords: "region location datacenter city country queue closest nearest ping", group: "Games", type: "toggle", default: false,
     label: "Server region (city on each server, Join closest)",
@@ -254,7 +258,7 @@ export const OPTIONS: Opt[] = [
     desc: "Opens Roxtra's grid right on the inventory and favorites pages, in place of Roblox's own list (Close brings Roblox's page back). Loads the first 100 items when the page opens." },
 
   // ── purchase and visibility helpers (src/content/buyhelpers.ts) ──
-  { id: "buy.balanceAfter", keywords: "robux left afford purchase buy", group: "Items", type: "toggle", default: true,
+  { id: "buy.balanceAfter", safety: "keep-on", keywords: "robux left afford purchase buy", group: "Items", type: "toggle", default: true,
     label: "Balance after purchase",
     desc: "When Roblox's purchase confirmation opens, adds \"Balance after: R$ X\" under the price, or a red warning with how many Robux you are short when the price is above your balance. It only reads the dialog: it never clicks Buy or Confirm." },
   { id: "buy.plusPrice", parent: "buy.balanceAfter", group: "Items", type: "toggle", default: true,
@@ -500,7 +504,7 @@ export const OPTIONS: Opt[] = [
   { id: "friends.lastSeen", parent: "friends.categorize", needs: "login", page: "/friends", keywords: "last seen online when offline friend", group: "Friends", type: "toggle", default: true,
     label: "Show when friends were last seen",
     desc: "\"Seen 3 h ago\" under a friend's name on your Friends page. Roxtra only knows it for friends it already watches in Friend activity notifications (pinned friends and the ones you picked): it is written during the presence check that runs anyway, with no extra request. Turn on Friend activity notifications in Notifications for it to fill in." },
-  { id: "friends.confirmUnfriend", needs: "login", page: "/profile", keywords: "remove friend are you sure confirm", group: "Friends", type: "toggle", default: true,
+  { id: "friends.confirmUnfriend", safety: "keep-on", needs: "login", page: "/profile", keywords: "remove friend are you sure confirm", group: "Friends", type: "toggle", default: true,
     label: "Ask before Unfriend on profiles",
     desc: "Roblox's Unfriend button on a profile removes the friend at once. With this on, a Yes / No box comes first, so a stray click cannot remove anyone." },
   { id: "friends.cancelRequest", risk: "acts-on-account", needs: "login", page: "/profile", keywords: "withdraw cancel pending sent friend request", group: "Friends", type: "toggle", default: false,
@@ -671,7 +675,7 @@ export const OPTIONS: Opt[] = [
   { id: "profile.viewOutfits", page: "/profile", keywords: "outfits view saved costumes button profile menu", group: "Profiles", type: "toggle", default: true,
     label: "View outfits on profiles",
     desc: "A View outfits button next to Currently Wearing and in the profile's ... menu. It opens the player's public outfits (thumbnails, items, cost). Nothing loads until you click it." },
-  { id: "queueJoin.enabled", needs: "login", page: "/profile", keywords: "join follow wait queue friend game launch", group: "Profiles", type: "toggle", default: false,
+  { id: "queueJoin.enabled", risk: "launches", needs: "login", page: "/profile", keywords: "join follow wait queue friend game launch", group: "Profiles", type: "toggle", default: false,
     label: "Queue to join on profiles",
     desc: "Wait up to an hour for room in a friend's server. Roblox opens automatically only after a confirmed match. Five consecutive failed checks stop the queue." },
   { id: "queueJoin.interval", parent: "queueJoin.enabled", page: "/profile", group: "Profiles", type: "range", default: 15, min: 5, max: 60, step: 5,

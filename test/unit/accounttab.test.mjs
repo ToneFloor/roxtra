@@ -28,4 +28,13 @@ assert.equal(A.withoutRoxtraParam("?roxtra=settings"), "");
 assert.equal(A.withoutRoxtraParam("?a=1&roxtra=settings&b=2"), "?a=1&b=2");
 assert.equal(A.withoutRoxtraParam("?a=1"), "?a=1");
 assert.equal(A.TAB_URL, "https://www.roblox.com/my/account?roxtra=settings");
+// M1 (security report 2026-12-19): the in-place open is no DOM event a page script can fire. Fails before the fix (OPEN_EVENT
+// "roxtra:open-settings" existed and opened the tab for any dispatchEvent).
+assert.equal(A.OPEN_EVENT, undefined, "no roxtra:open-settings event any more");
+let opened = 0;
+assert.equal(A.openInPlace({ isTrusted: true }), false, "nothing registered: not handled (the link loads the page)");
+A.setOpenHook(() => { opened++; return true; });
+assert.equal(A.openInPlace({ isTrusted: false }), false, "a script-made click never opens in place"); assert.equal(opened, 0);
+assert.equal(A.openInPlace({ isTrusted: true }), true); assert.equal(opened, 1);
+A.setOpenHook(undefined);
 console.log("accounttab: ok");

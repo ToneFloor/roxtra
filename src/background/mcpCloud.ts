@@ -517,7 +517,12 @@ export async function handleCloudRpc(op: string, params: Record<string, unknown>
         const groupId = resolveGroupId(p);
         let body: Obj;
 
-        if (isObj(p.rawBody)) {
+        if ("rawBody" in p && p.rawBody !== undefined) {
+          // rawBody is sent as written, so nothing else may sit beside it: a harmless top-level name/scopes/groupId would
+          // otherwise be what a reviewer sees while rawBody decides the owner and scopes (security report H2).
+          if (!isObj(p.rawBody)) return bad("rawBody must be an object.");
+          const extra = Object.keys(p).filter((k) => k !== "rawBody" && k !== "dryRun" && p[k] !== undefined);
+          if (extra.length) return bad(`rawBody cannot be combined with other fields (${extra.slice(0, 5).join(", ")}). Put everything in rawBody or use the fields.`);
           body = p.rawBody;
         } else {
           const name = typeof p.name === "string" ? p.name.trim() : "";

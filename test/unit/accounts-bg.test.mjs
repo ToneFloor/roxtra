@@ -12,9 +12,16 @@ const local = mem(), session = mem();
 const COOKIE = "_|WARNING:-DO-NOT-SHARE-THIS.--Sharing-this-will-allow-someone-to-log-in-as-you-and-to-steal-your-ROBUX-and-items.|_" + "A1b2".repeat(60);
 let live = { name: ".ROBLOSECURITY", value: COOKIE, domain: ".roblox.com", path: "/", sameSite: "no_restriction" };
 let handler; let onCommit, onTabGone; let sets = 0; const moved = [];
+// ROXTRA's documents in a roblox.com tab as runtime.getContexts reports them: the Switch Accounts frame (id 7)
+const SWITCHER_FRAME = { contextType: "TAB", frameId: 7, documentUrl: "chrome-extension://x/options/switcher.html?t=dark" };
+const defaultFrames = () => [SWITCHER_FRAME];
+let frames = defaultFrames;
+const TOKEN = "0123456789abcdef".repeat(2); // the per-window token the window's content script hands its frame
 globalThis.chrome = {
   storage: { local, session, onChanged: { addListener() {} } },
-  runtime: { id: "x", getURL: (p) => "chrome-extension://x" + (p.startsWith("/") ? p : "/" + p), onMessage: { addListener(f) { handler = f; } } },
+  runtime: { id: "x", getURL: (p) => "chrome-extension://x" + (p.startsWith("/") ? p : "/" + p), onMessage: { addListener(f) { handler = f; } },
+    // the extension's own documents in a tab (webNavigation does not list extension frames inside a web page)
+    getContexts: async ({ contextTypes, tabIds }) => { assert.deepEqual(contextTypes, ["TAB"]); return frames(tabIds[0]); } },
   // no cookies.onChanged on purpose: the worker must not listen to it (Chrome wakes it for every cookie on every site)
   cookies: { get: async () => live, set: async (c) => { sets++; live = { ...live, value: c.value }; return live; }, remove: async () => { live = null; } },
   tabs: { query: async () => [], create: async () => {}, reload: async () => {}, update: async (id, p) => { moved.push([id, p.url]); },
@@ -30,13 +37,13 @@ const { mcpAccounts } = await startWorker(1);
 await new Promise((r) => setTimeout(r, 5));
 // no Switch Accounts window open: the worker must not be woken by every roblox.com navigation or closed tab. Fails if the listeners stay.
 assert.equal(onCommit, undefined, "no navigation listener while no window is open"); assert.equal(onTabGone, undefined, "no tab-close listener while no window is open");
-const ask = (sender, op, extra = {}) => new Promise((res) => handler({ type: "rx-acct", op, ...extra }, { id: "x", ...sender }, res));
+const ask = (sender, op, extra = {}) => new Promise((res) => handler({ type: "rx-acct", op, token: TOKEN, ...extra }, { id: "x", ...sender }, res));
 const RBX = { id: 3, url: "https://www.roblox.com/home" };
 const PAGE = { url: "chrome-extension://x/options/accounts.html", frameId: 0 };          // the full Accounts page
 const FRAME = { url: "chrome-extension://x/options/switcher.html?t=dark", frameId: 7, tab: RBX }; // the Switch Accounts window on roblox.com
 const send = (op, extra) => ask(PAGE, op, extra);
 const CS = { url: RBX.url, frameId: 0, tab: RBX }; // ROXTRA's content script in that tab
-const say = (sender, open) => new Promise((res) => { if (handler({ type: "rx-acct-window", open }, { id: "x", ...sender }, res) !== true) res("ignored"); });
+const say = (sender, open, token = TOKEN) => new Promise((res) => { if (handler({ type: "rx-acct-window", open, token }, { id: "x", ...sender }, res) !== true) res("ignored"); });
 await local.set({ "roxtra.settings": { "accounts.enabled": false } });
 await assert.rejects(mcpAccounts.savedUserIds(), e => e.code === "off");
 await local.set({ "roxtra.settings": { "accounts.enabled": true } });
@@ -205,6 +212,21 @@ live = as("DEAD"); auth = () => { live = as("Fr4k"); return new Response("{}", {
 r = await ask(FRAME, "addAnother");
 assert.equal(r.code, "changed", "never remove the newer login");
 assert.equal(live?.value, val("Fr4k")); auth = byJar;
+
+// Low (security report 2026-12-19): an imported file names an account anything; after a switch Roblox's own answer replaces it.
+// Fails before the fix: afterSwitch only dropped `unverified` and kept the imported name and display name.
+{
+  const spoof = await send("importAll", { text: JSON.stringify({ format: "roxtra-accounts", accounts: [{ userId: 30, name: "not_frank", displayName: "Somebody Else", cookie: val("Fr4k") }] }) });
+  assert.equal(spoof.added, 1, JSON.stringify(spoof));
+  const fr = () => local.d["rx.accounts"].accounts.find((a) => a.userId === 30);
+  assert.equal(fr().displayName, "Somebody Else"); assert.equal(fr().unverified, true);
+  live = as("A1b2"); r = await send("switch", { id: fr().id }); assert.equal(r.ok, true, r.error);
+  assert.deepEqual([fr().name, fr().displayName, fr().unverified], ["frank", "Frank", undefined], "the switch writes Roblox's names over the imported ones");
+  const keep = PEOPLE.Fr4k; PEOPLE.Fr4k = { ...keep, displayName: "Frankie" }; // renamed on Roblox later: a verified entry follows too
+  live = as("A1b2"); r = await send("switch", { id: fr().id }); assert.equal(r.ok, true, r.error);
+  assert.equal(fr().displayName, "Frankie"); PEOPLE.Fr4k = keep;
+  live = as("A1b2"); await send("remove", { id: fr().id });
+}
 
 // A real switch uses the same temporary validation. The previous login must survive every failed probe.
 for (const [code, answer] of [
@@ -580,6 +602,29 @@ assert.equal(handler({ type: "rx-acct-window", open: true }, { ...CS, id: "other
 await say(CS, true); await opened("opened by the launcher");
 assert.equal(typeof onCommit, "function", "a window is open: navigations are watched"); assert.equal(typeof onTabGone, "function", "and closed tabs"); await shut("open in tab 3 says nothing about tab 4", FRAME4);
 await say({ ...CS, tab: { ...RBX, id: 4 } }, true); assert.equal((await ask(FRAME4, "state")).ok, true); await say({ ...CS, tab: { ...RBX, id: 4 } }, false);
+// M2 (security report 2026-12-19): the open window answers only ROXTRA's own frame. Each line fails before the fix, where one
+// flag per tab let any framed switcher.html in that tab through.
+{
+  const noTok = (op) => new Promise((res) => handler({ type: "rx-acct", op, id: bob }, { id: "x", ...FRAME }, res));
+  for (const op of FRAME_OPS) assert.equal((await noTok(op)).code, "sender", op + ": a framed request without the token");
+  for (const op of FRAME_OPS) assert.equal((await ask(FRAME, op, { token: "f".repeat(32), id: bob })).code, "sender", op + ": a wrong token");
+  await opened("the right token still works");
+  frames = () => [...defaultFrames(), { ...SWITCHER_FRAME, frameId: 9, documentUrl: "chrome-extension://x/options/switcher.html?t=light" }];
+  await shut("a second switcher.html frame in the tab (one the page made)");
+  frames = () => [{ ...SWITCHER_FRAME, frameId: 8 }];
+  await shut("the one switcher frame is not the one asking");
+  frames = () => [];
+  await shut("no switcher frame listed");
+  frames = () => [{ ...SWITCHER_FRAME, documentId: "D2" }];
+  await shut("same frame id, another document", { ...FRAME, documentId: "D1" });
+  frames = () => [{ ...SWITCHER_FRAME, documentId: "D1" }, { contextType: "TAB", frameId: 0, documentUrl: "chrome-extension://x/options/accounts.html" }];
+  await opened("other ROXTRA pages in the tab do not count");
+  frames = () => { throw new Error("no such tab"); };
+  await shut("the frame list cannot be read");
+  frames = defaultFrames;
+  await opened("one ROXTRA frame right under the page: answered again");
+  assert.equal(await say(CS, true, "short"), "ignored", "opening needs a well-formed token"); await opened("a bad open leaves the window as it was");
+}
 await opened("closing it in tab 4 leaves tab 3 alone"); await shut("closed in tab 4", FRAME4);
 onCommit({ tabId: 3, frameId: 7 }); await opened("a frame that loads is not a navigation of the tab");
 await startWorker(2); await opened("the worker slept and started again");

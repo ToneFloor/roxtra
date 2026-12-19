@@ -1,7 +1,10 @@
 // Per-action approval, activity log and the short read cache for ROXTRA's live MCP bridge.
 // Approval runs in the extension (not the helper), so nothing local that reaches the pipe can skip it.
-// Modes (chrome.storage.local "mcp.approval"): "ask" (default) every state-changing call waits for a click in the browser;
-// "session" asks once per tool until the bridge disconnects; "never" trusts the chat. Read-only calls are never prompted.
+// Modes (chrome.storage.session "mcp.approval", never storage.local: content scripts can write local storage, and the
+// mode must not survive a browser restart): "ask" (default) every state-changing call waits for a click in the browser;
+// "session" asks once per tool and target class (method + host/path class, community, key, account) until the bridge
+// disconnects; "never" trusts the chat. Reads are never prompted, except authenticated GETs outside the public read hosts.
+// Cookie exports always ask, in every mode.
 import { MCP_APPROVAL_KEY, MCP_LOG_KEY, MCP_PENDING, type McpApproval, type McpLogEntry, type McpPending } from "../shared/mcp";
 
 type Obj = Record<string, unknown>;
@@ -28,6 +31,22 @@ export const PREVIEW_DRY_RUN = new Set([...GROUP_WRITES, "roblox.fetch", "apikey
 const has = (v: unknown) => v !== undefined && v !== null && v !== "";
 const DRY_RUN_HONOURED = new Set([...PREVIEW_DRY_RUN, "apikeys.create", "apikeys.update"]);
 
+// Authenticated GETs run without a prompt only on hosts (and apis.roblox.com path prefixes) that serve the public or
+// developer data the read tools already cover. Anything else (account settings, billing, messages, www pages ...) asks:
+// a GET there can read private account data, and a prompt-injected chat could pass it on.
+const READ_HOSTS = new Set(["groups", "users", "games", "catalog", "economy", "develop", "badges", "thumbnails", "inventory", "friends",
+  "presence", "avatar", "itemconfiguration", "gamepasses", "followings", "points", "clientsettings"].map((h) => h + ".roblox.com"));
+const READ_APIS = ["/universes/", "/cloud-authentication/", "/transaction-records/", "/game-passes/", "/developer-products/", "/assets/",
+  "/toolbox-service/", "/search-api/", "/explore-api/", "/legacy-"];
+function getNeedsApproval(url: unknown): boolean {
+  let u: URL;
+  try { u = new URL(String(url)); } catch { return false; } // the handler rejects it without sending anything
+  if (u.protocol !== "https:") return false;
+  if (READ_HOSTS.has(u.hostname)) return false;
+  if (u.hostname === "apis.roblox.com" && READ_APIS.some((p) => u.pathname.startsWith(p))) return false;
+  return true;
+}
+
 /** True for a state-changing call. Deliberately loose (any target present): only calls the handler rejects outright
  *  (no target at all) skip the prompt. dryRun skips it only where the op really honours dryRun. */
 export function needsApproval(op: string, p: unknown): boolean {
@@ -35,18 +54,64 @@ export function needsApproval(op: string, p: unknown): boolean {
   if (GROUP_WRITES.has(op)) return has(p.groupId);
   switch (op) {
     case "accounts.switch": return has(p.id) || has(p.userId) || has(p.name);
+    case "accounts.unlock": return has(p.passphrase); // unlocking hands the chat every saved login the other tools reach
     case "accounts.saveCurrent": return true;
     case "accounts.recovery": return p.action === "restore" || p.action === "discard";
     case "accounts.export": return p.includeCookies !== false; // the reply carries login cookies
     case "apikeys.create": return true;
     case "apikeys.update": case "apikeys.revoke": return has(p.apiKeyId);
-    case "roblox.fetch": return typeof p.method === "string" && p.method.toUpperCase() !== "GET";
+    case "roblox.fetch": return typeof p.method === "string" && p.method.toUpperCase() !== "GET" ? true : getNeedsApproval(p.url);
     case "batch": return Array.isArray(p.steps) && p.steps.some((s) => {
       if (!isObj(s)) return true;
       const op2 = typeof s.op === "string" ? s.op : typeof s.tool === "string" ? "group." + s.tool.replace(/^roxtra_group_/, "").replace(/_([a-z])/g, (_, c: string) => c.toUpperCase()) : "";
       return !GROUP_READS.has(op2);
     });
     default: return false;
+  }
+}
+
+/** Calls that must ask in every mode, and are never remembered for the session. */
+export const alwaysAsk = (op: string, p: unknown) => op === "accounts.export" && isObj(p) && p.includeCookies !== false;
+
+/** Calls refused before any prompt, because the approval could not truthfully describe them. */
+export function callProblem(op: string, p: unknown): string | null {
+  if (!isObj(p)) return null;
+  if (op === "accounts.switch" && [p.id, p.userId, p.name].filter(has).length > 1) return "Give exactly one of id, userId or name.";
+  if (op === "apikeys.create" && "rawBody" in p && p.rawBody !== undefined) {
+    if (!isObj(p.rawBody)) return "rawBody must be an object.";
+    const extra = Object.keys(p).filter((k) => !["rawBody", "dryRun", "savePath"].includes(k) && p[k] !== undefined);
+    if (extra.length) return `rawBody cannot be combined with other fields (${extra.slice(0, 5).join(", ")}).`;
+  }
+  return null;
+}
+
+const idClass = (path: string) => path.replace(/\/\d+(?=\/|$)/g, "/{id}").slice(0, 200);
+/** Session grants are per tool AND per target class, so one approved call does not unlock every method, host or community. */
+export function grantKey(op: string, p: unknown): string {
+  const t = toolName(op);
+  if (!isObj(p)) return t;
+  const v = (x: unknown) => JSON.stringify(x ?? null).slice(0, 80);
+  if (GROUP_WRITES.has(op)) return `${t}|community ${v(p.groupId)}`;
+  switch (op) {
+    case "roblox.fetch": {
+      const m = (typeof p.method === "string" ? p.method : "GET").toUpperCase();
+      try { const u = new URL(String(p.url)); return `${t}|${m}|${u.hostname}${idClass(u.pathname)}`; } catch { return `${t}|${m}|invalid`; }
+    }
+    case "apikeys.create": {
+      const rb = isObj(p.rawBody) ? p.rawBody : null;
+      const owner = rb ? (rb.groupId !== undefined ? `group ${v(rb.groupId)}` : `raw ${v(Object.keys(rb).filter((k) => k !== "cloudAuthUserConfiguredProperties").sort())}`)
+        : has(p.groupId) ? `group ${v(p.groupId)}` : p.creatorType === "Group" ? `group ${v(p.creatorId)}` : "user";
+      return `${t}|${owner}`;
+    }
+    case "apikeys.update": case "apikeys.revoke": return `${t}|key ${v(p.apiKeyId)}`;
+    case "accounts.switch": return `${t}|${v([p.id, p.userId, typeof p.name === "string" ? p.name.trim().toLowerCase() : p.name])}`;
+    case "accounts.recovery": return `${t}|${v(p.action)}`;
+    case "batch": {
+      const steps = Array.isArray(p.steps) ? p.steps : [];
+      const parts = steps.map((s) => isObj(s) ? `${typeof s.op === "string" ? s.op : String(s.tool)}@${v(isObj(s.params) ? s.params.groupId : null)}` : "?");
+      return `${t}|${[...new Set(parts)].sort().join(",")}`;
+    }
+    default: return t;
   }
 }
 
@@ -82,12 +147,20 @@ export function targetOf(op: string, p: unknown): string {
   return parts.join(", ");
 }
 
-// ── Mode (read from storage once, then cached; the popup changes it through setMode) ──
-let mode: McpApproval | null = null;
+// ── Mode: chrome.storage.session only (security report M5). Content scripts cannot reach session storage (no
+// setAccessLevel call anywhere), and it is empty after a browser restart, so the mode falls back to "ask". The old
+// storage.local copy is never read; it is deleted once (migration from 0.6.1 and earlier). ──
+let mode: McpApproval | null = null, migrated = false;
 const asMode = (v: unknown): McpApproval => MODES.includes(v as McpApproval) ? v as McpApproval : "ask";
+async function dropLegacyMode() {
+  if (migrated) return;
+  migrated = true;
+  try { await chrome.storage.local?.remove?.(MCP_APPROVAL_KEY); } catch { /* nothing to remove */ }
+}
 export async function getMode(): Promise<McpApproval> {
   if (mode) return mode;
-  try { mode = asMode((await chrome.storage.local.get(MCP_APPROVAL_KEY))?.[MCP_APPROVAL_KEY]); } catch { return "ask"; }
+  void dropLegacyMode();
+  try { mode = asMode((await chrome.storage.session.get(MCP_APPROVAL_KEY))?.[MCP_APPROVAL_KEY]); } catch { return "ask"; }
   return mode;
 }
 /** Popup setting. Goes through the worker (no storage.onChanged listener: that would wake the worker on every write). */
@@ -95,7 +168,8 @@ export async function setMode(v: unknown): Promise<boolean> {
   if (!MODES.includes(v as McpApproval)) return false;
   mode = v as McpApproval;
   if (mode !== "session") sessionGrants.clear();
-  try { await chrome.storage.local.set({ [MCP_APPROVAL_KEY]: mode }); } catch { /* cached value still applies */ }
+  void dropLegacyMode();
+  try { await chrome.storage.session.set({ [MCP_APPROVAL_KEY]: mode }); } catch { /* cached value still applies until the worker stops */ }
   return true;
 }
 
@@ -126,13 +200,28 @@ async function showWindow() {
 
 export type Decision = { ok: true; via: "asked" | "session" | "trusted" } | { ok: false; code: "approval_denied" | "approval_timeout" | "disconnected"; error: string };
 
+// The approval shows every parameter in full (scrollable). Above this size it refuses instead of cutting anything.
+export const PREVIEW_MAX = 256 * 1024;
+const SECRET_KEYS = new Set(["passphrase"]);
+/** The chat's exact parameters, pretty-printed, with only the vault passphrase hidden. */
+export const showParams = (p: unknown) => JSON.stringify(p, (k, v) => SECRET_KEYS.has(k) ? "(hidden)" : v, 2) ?? "null";
+
 /** Waits for the user's decision on one state-changing call. `describe` builds the preview shown in the browser. */
 export async function approve(op: string, params: Obj, describe: () => Promise<McpPending["preview"]>): Promise<Decision> {
   const m = await getMode();
-  const tool = toolName(op);
-  if (m === "never") return { ok: true, via: "trusted" };
-  if (m === "session" && sessionGrants.has(tool)) return { ok: true, via: "session" };
-  const preview = await Promise.race([describe(), new Promise<null>((r) => unref(setTimeout(() => r(null), 8000)))]).catch(() => null);
+  const tool = toolName(op), always = alwaysAsk(op, params), grant = grantKey(op, params);
+  if (m === "never" && !always) return { ok: true, via: "trusted" };
+  if (m === "session" && !always && sessionGrants.has(grant)) return { ok: true, via: "session" };
+  let preview: McpPending["preview"] = await Promise.race([describe(), new Promise<null>((r) => unref(setTimeout(() => r(null), 8000)))]).catch(() => null);
+  const raw = showParams(params);
+  // No preview in time: the exact parameters are still shown in full, so the user decides on what will be sent.
+  preview = preview ? { ...preview, notes: [...preview.notes], params: raw, complete: true }
+    : { title: tool, target: targetOf(op, params), changes: [], notes: ["The preview did not load in time. The exact parameters are below: check the target on Roblox before approving."],
+      undo: "Check the change on Roblox.", params: raw, complete: true };
+  if (JSON.stringify(preview).length > PREVIEW_MAX) {
+    preview = { title: preview.title, target: preview.target, changes: [], notes: ["This call is too large to show in full, so it cannot be approved. Ask the chat to split it into smaller calls."],
+      undo: preview.undo, params: raw.slice(0, 4000) + "\n…", complete: false };
+  }
   const id = `ap-${Date.now().toString(36)}-${++seq}`;
   return new Promise<Decision>((resolve) => {
     const w: Waiter = {
@@ -142,7 +231,7 @@ export async function approve(op: string, params: Obj, describe: () => Promise<M
         if (!pending.delete(id)) return;
         clearTimeout(w.timer);
         notify();
-        if (ok) { if (m === "session") sessionGrants.add(tool); resolve({ ok: true, via: "asked" }); }
+        if (ok) { if (m === "session" && !always) sessionGrants.add(grant); resolve({ ok: true, via: "asked" }); }
         else resolve(why === "timeout" ? { ok: false, code: "approval_timeout", error: "Nobody approved this action in the browser within 90 seconds. Nothing was changed." }
           : why === "disconnected" ? { ok: false, code: "disconnected", error: "The MCP bridge disconnected before approval. Nothing was changed." }
           : { ok: false, code: "approval_denied", error: "The user denied this action in ROXTRA. Nothing was changed. Do not retry unless the user asks." });
@@ -159,6 +248,8 @@ export const listPending = (): McpPending[] => [...pending.values()].map(({ reso
 export function decide(id: unknown, allow: unknown): boolean {
   const w = typeof id === "string" ? pending.get(id) : undefined;
   if (!w) return false;
+  // A preview that could not be shown in full (or not at all) cannot be approved: only denied.
+  if (allow === true && w.preview?.complete !== true) return false;
   w.resolve(allow === true, "denied");
   return true;
 }

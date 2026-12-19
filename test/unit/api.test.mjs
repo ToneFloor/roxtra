@@ -34,6 +34,31 @@ reply = () => json({}); assert.equal((await m.getCatalogDetails([1])).size, 0, "
   assert.deepEqual(await m.getUsersByIds([41]), [41]);
 }
 
+// ── host guard (security report 2026-12-19) ── Fails if the session cookie or CSRF token is sent to a host that is not https://*.roblox.com.
+{
+  const seen = []; reply = (u, init) => { seen.push({ u, cred: init.credentials, csrf: init.headers?.["x-csrf-token"] }); return json({ ok: 1 }); };
+  const n0 = urls.length;
+  // a Roblox write first: learns no token here, but must go out with credentials
+  await m.rbx("https://auth.roblox.com/guard-w", { method: "POST", fresh: true });
+  assert.equal(seen.at(-1).cred, "include", "Roblox write: with credentials");
+  await m.rbx("https://www.roblox.com/guard-r", { fresh: true });
+  assert.equal(seen.at(-1).cred, "include", "Roblox read: with credentials");
+  for (const bad of ["https://roblox.com.evil.com/x", "https://evilroblox.com/x", "http://www.roblox.com/x", "https://user:pw@www.roblox.com/x", "https://example.com/x", "https://www.roblox.com.:443/x?a"]) {
+    const before = urls.length;
+    await assert.rejects(m.rbx(bad, { method: "POST", body: { a: 1 }, fresh: true }), (e) => e instanceof m.ApiError && /not a Roblox URL/.test(e.message), "write refused: " + bad);
+    assert.equal(urls.length, before, "a refused write never reaches fetch: " + bad);
+    await m.rbx(bad, { fresh: true });
+    assert.equal(seen.at(-1).u, bad); assert.equal(seen.at(-1).cred, "omit", "read without credentials: " + bad); assert.equal(seen.at(-1).csrf, undefined);
+  }
+  // a 403 with a token from a non-Roblox host is not learned (it would be sent to Roblox later)
+  reply = (u) => (u.includes("evil") ? new Response("{}", { status: 403, headers: { "x-csrf-token": "planted" } }) : json({}));
+  await assert.rejects(m.rbx("https://evil.com/t", { fresh: true }), (e) => e.status === 403);
+  reply = (u, init) => { seen.push({ u, csrf: init.headers?.["x-csrf-token"] }); return json({}); };
+  await m.rbx("https://auth.roblox.com/after", { method: "POST", fresh: true });
+  assert.notEqual(seen.at(-1).csrf, "planted", "a token from another host is never sent to Roblox");
+  assert.ok(urls.length > n0);
+}
+
 // ── thumbnails ── Fails if the queue is shared by two sizes: one size gets the other's picture and one promise never settles.
 reply = (u) => { const q = new URL(u).searchParams; return json({ data: q.get("assetIds").split(",").map((id) => ({ targetId: Number(id), state: "Completed", imageUrl: `${id}@${q.get("size")}` })) }); };
 assert.deepEqual(await within(Promise.all([m.thumb("assets", 1, "150x150"), m.thumb("assets", 1, "420x420"), m.thumb("assets", 2, "420x420")])), ["1@150x150", "1@420x420", "2@420x420"]);

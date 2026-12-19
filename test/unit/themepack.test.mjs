@@ -144,3 +144,60 @@ test("docs name every token and slot, and the JSON schema matches the code", () 
   assert.deepEqual(r.errors, []);
   assert.deepEqual(r.warnings, []);
 });
+
+// ── security report 2026-12-19 ──
+test("H1: CSS newline preprocessing (\\r\\n, \\r, \\f) cannot hide url(), @import, image-set() or rx- from the checks", () => {
+  assert.equal(T.decodeCss("\\75\r\nrl("), "url(", "\\r\\n after a hex escape is ONE newline, swallowed whole, like the browser does");
+  assert.equal(T.decodeCss("\\75\rrl("), "url(");
+  assert.equal(T.decodeCss("\\75\frl("), "url(");
+  assert.equal(T.decodeCss("\\000075\r\nrl("), "url(");
+  const E = "https://attacker.example/p.png";
+  const bad = [
+    `body{background:\\75\r\nrl(${E})}`, // the report's input
+    `body{background:\\75\rrl(${E})}`, `body{background:\\75\frl(${E})}`, `body{background:\\000075\r\nrl(${E})}`, `body{background:\\000075 rl(${E})}`,
+    `body{background:\\55\r\nRL(${E})}`, `body{background:u\\72\r\nl(${E})}`, `body{background:\\75\r\n\\72\r\n\\6c\r\n(${E})}`,
+    `body{background:/*x*/\\75\r\nrl(${E})}`, `body{background:\\75\r\nrl(/*x*/${E})}`, `body{background:\\75\r\nrl( '${E}' )}`, `/* \\75 */body{background:\\75\r\nrl(${E})}`,
+    "body{background:u r l(" + E + ")}", "body{background:U\tR\nL (" + E + ")}", // second guard: spaced-out url( with a bad argument
+    "@\\69\r\nmport 'x.css';", "a{background:\\69\r\nmage-set('" + E + "' 1x)}", "a{background:\\73\r\nrc('" + E + "')}", "a{background:image-set\r\n('" + E + "' 1x)}",
+    "#\\72\r\nx-confirm{display:none}", ".\\72\fxs-row{display:none}",
+  ];
+  for (const css of bad) assert.ok(T.checkCss(css).length > 0, "must reject: " + JSON.stringify(css));
+  assert.deepEqual(T.checkCss("body.rbx-body{background:\\75\r\nrl(https://tr.rbxcdn.com/a/b/Png)}"), [], "an escaped url() to rbxcdn is still fine");
+  assert.ok(T.validatePack(base({ css: `body{background:\\75\r\nrl(${E})}` })).warnings.some((w) => w.includes("css was removed")));
+});
+
+test("pack css cannot target dialogs or confirm buttons, nor escape the scope it is wrapped in", () => {
+  const bad = [
+    "[role=dialog] button{display:none}", "[role=\"alertdialog\"] .btn{opacity:0}", "dialog button{visibility:hidden}", "[aria-modal=true] *{display:none}",
+    ".modal-footer .btn-primary-md{opacity:0}", ".modal-dialog{display:none}", "#simplemodal-container{display:none}", "#confirm-btn{opacity:0}", ".btn-confirm{opacity:0}",
+    "[role$=log] button{display:none}", "[ROLE^=dia] button{display:none}", "[aria-label=x]{display:none}", "\\64ialog button{display:none}", "body:has(.modal) *{opacity:0}",
+    ".purchase-popup{display:none}", ".x{color:red}} .y{display:none}", ".x{color:red", "}.y{color:red}{", "@scope (body) { a{color:red} }",
+    "a{content:\"x\"}} b{color:red}", "a{color:red\\}", // an escaped brace is not a brace, so this block never closes
+  ];
+  for (const css of bad) assert.ok(T.checkCss(css).length > 0, "must reject: " + JSON.stringify(css));
+  for (const ok of ["body.rbx-body .game-card-name { font-weight: 700 }", "a{content:\"}\"} b{color:red}", "a{content:'{'}", "@media (max-width:600px){body.rbx-body h1{font-size:20px}}", "a{color:red/* } */}"])
+    assert.deepEqual(T.checkCss(ok), [], ok);
+  const { pack } = T.validatePack(base({ css: "body.rbx-body h1{letter-spacing:1px}" }));
+  const css = T.compilePack(pack, true);
+  const at = css.indexOf("@scope");
+  assert.ok(at > 0, "the pack's own css is wrapped in @scope");
+  const tail = css.slice(at);
+  assert.match(tail, /^@scope \(html\) to \([^)]*\[role=dialog\][^{]*\)\s*\{\nbody\.rbx-body h1\{letter-spacing:1px\}\n\}$/);
+  for (const lim of ["[role=alertdialog]", "dialog", "[aria-modal=true]", ".modal", "#simplemodal-container", "[id^=rx-]", "[class*=rx-]", ".rxs"]) assert.ok(tail.includes(lim), "scope limit " + lim);
+});
+
+test("prototype names (constructor, __proto__, toString) are unknown tokens, not a crash", () => {
+  const evil = { constructor: "#ffffff", toString: "#000000", hasOwnProperty: "#111111", valueOf: "#222222", __proto__: "#333333" };
+  const json = JSON.stringify({ ...base(), colors: { background: "#000000", ...evil }, darkColors: evil, sizes: { constructor: 4, toString: 4 }, fonts: { constructor: "Arial", __proto__: "Arial" },
+    images: { constructor: { url: PNG }, toString: PNG, __proto__: PNG }, icons: { constructor: PNG, valueOf: "<svg/>", __proto__: PNG } }).replace("\"background\":\"#000000\"", "\"background\":\"#000000\",\"__proto__\":\"#333333\"");
+  const r = T.validatePack(json, SVG_STUB);
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(Object.keys(r.pack.colors), ["background"]);
+  for (const k of ["sizes", "fonts", "images", "icons"]) assert.deepEqual(Object.keys(r.pack[k]), [], k);
+  for (const w of ["colors.constructor", "colors.toString", "sizes.constructor", "fonts.constructor", "images.constructor", "images.toString", "icons.constructor", "icons.valueOf"]) assert.ok(r.warnings.some((x) => x.includes(w)), "warns about " + w);
+  assert.doesNotThrow(() => T.compilePack(r.pack, true));
+  // a stored pack that skipped validation must not crash Apply either
+  assert.doesNotThrow(() => T.compilePack({ ...r.pack, colors: { constructor: "#fff" }, images: { constructor: { url: PNG } }, icons: { toString: { url: PNG, mono: false } } }, true));
+  assert.equal(T.COLOR_TOKENS.constructor, undefined);
+  assert.equal(T.ICON_SLOTS.toString, undefined);
+});

@@ -5,7 +5,7 @@
 // Does nothing when the menu is not shaped like test/specs notes say (live-selectors.md "Gear menu").
 import { waitFor } from "../shared/dom";
 import { loadSettings } from "../shared/settingsCore";
-import { OPEN_EVENT, TAB_URL, nextMenuIndex } from "../shared/accountTab";
+import { TAB_URL, nextMenuIndex, openInPlace } from "../shared/accountTab";
 import { CREATOR_EVENT, CREATOR_URL } from "../shared/creator";
 import { LAYOUT_EVENT } from "../shared/layout";
 
@@ -15,6 +15,7 @@ const MARK_CREATOR = "data-rx-gear-creator"; // own marker: the settings item ke
 const MARK_LAYOUT = "data-rx-gear-layout";
 const ACCOUNT_PATH = /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?my\/account\/*$/i;
 let busy = false;
+const OPEN_SETTINGS = "settings"; // not an event any more: see openInPlace (shared/accountTab.ts)
 
 async function onOpen(btn: HTMLElement) {
   if (busy || btn.getAttribute("data-state") === "open") return; // an open menu: this click closes it
@@ -51,14 +52,15 @@ function insert(dlg: HTMLElement, btn: HTMLElement, want: { settings: boolean; c
     item.setAttribute(mark, "1");
     item.addEventListener("click", (e) => {
       if (!url) { e.preventDefault(); document.dispatchEvent(new CustomEvent(event)); setTimeout(() => { if (btn.getAttribute("data-state") === "open") btn.click(); }, 0); return; }
-      // already on /my/account: open in place (the page's script cancels the event); anywhere else the link loads the page
-      if (ACCOUNT_PATH.test(location.pathname) && !document.dispatchEvent(new CustomEvent(event, { cancelable: true }))) e.preventDefault();
+      // already on /my/account: open in place (a real click only, through accountsettings.ts's isolated-world hook); otherwise,
+      // or for a script-made click, the link loads the page
+      if (ACCOUNT_PATH.test(location.pathname) && (event === OPEN_SETTINGS ? openInPlace(e) : !document.dispatchEvent(new CustomEvent(event, { cancelable: true })))) e.preventDefault();
       setTimeout(() => { if (btn.getAttribute("data-state") === "open") btn.click(); }, 0); // an in-place open leaves the menu open otherwise
     });
     (ours[ours.length - 1] ?? settings).after(item);
     ours.push(item);
   };
-  if (want.settings) add("ROXTRA settings", TAB_URL, OPEN_EVENT, MARK);
+  if (want.settings) add("ROXTRA settings", TAB_URL, OPEN_SETTINGS, MARK);
   if (want.creator) add("Creator dashboard", CREATOR_URL, CREATOR_EVENT, MARK_CREATOR);
   if (want.layout) add("Layout", null, LAYOUT_EVENT, MARK_LAYOUT);
   if (!ours.length) return;

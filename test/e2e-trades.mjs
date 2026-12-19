@@ -371,6 +371,9 @@ try {
   check("viewer changed between review and confirmation: no decline", declines.length === 0 && declineAttempts.length === 0);
   viewer = me;
   await page.click('#rx-trades [data-act="decline-flagged"]');
+  // Low (security report 2026-12-19): a script in the page clicking "Yes, decline" sends nothing. Fails before the fix.
+  await page.evaluate(() => document.querySelector('#rx-trades [data-act="confirm-decline"]').click()); await new Promise((r) => setTimeout(r, 600));
+  check("a script-made click on the decline confirm sends nothing", declines.length === 0 && declineAttempts.length === 0);
   await page.click('#rx-trades [data-act="confirm-decline"]');
   await page.waitForFunction(() => /Declined \d/.test(document.querySelector("#rx-trades [data-confirm]")?.textContent ?? ""), null, { timeout: 8000 });
   check("confirmed: exactly ids 2 and 3 POSTed to decline", declines.slice().sort().join() === "2,3" && declines.length === 2, JSON.stringify(declines));
@@ -435,7 +438,11 @@ try {
   // two-step clear
   await sw2(async () => { const k = "roxtra.tradeRules@10"; const g = (await chrome.storage.local.get(k))[k]; await chrome.storage.local.set({ [k]: { ...g, audit: [{ at: new Date().toISOString(), tradeId: 77, userId: 1, userName: "x", mode: "dry-run", outcome: "would-decline", reasons: ["r"] }], evaluated: [] } }); });
   await open(); await page.click("#rx-trades .rx-pill"); await settled(3); await page.click('#rx-trades [data-tab="Rules"]');
+  await page.evaluate(() => document.querySelector('#rx-trades [data-act="clear-log"]').click());
+  check("F: a script-made click on Clear log does nothing", (await page.$$('#rx-trades [data-act="confirm-clear-log"]')).length === 0);
   await page.click('#rx-trades [data-act="clear-log"]');
+  await page.evaluate(() => document.querySelector('#rx-trades [data-act="confirm-clear-log"]').click()); await new Promise((r) => setTimeout(r, 200));
+  check("F: a script-made click on Confirm clear erases nothing", (await getAuto()).audit.some((e) => e.tradeId === 77), JSON.stringify((await getAuto()).audit.map((e) => e.tradeId)));
   check("F: Clear log asks to confirm first, nothing erased yet", (await page.$$('#rx-trades [data-act="confirm-clear-log"]')).length === 1 && (await page.$$('#rx-trades [data-audit="77"]')).length === 1);
   await page.click('#rx-trades [data-act="confirm-clear-log"]');
   check("F: Confirm clear empties the log", (await getAuto()).audit.length === 0 && (await page.$$("#rx-trades [data-audit]")).length === 0);
@@ -456,6 +463,8 @@ try {
   check("F: Cancel on the block box sends nothing", blockPosts.length === 0 && declines.length === 1);
   await page.click('#rx-trades .rx-t[data-trade="2"] [data-act="block-user"]');
   await page.waitForSelector('#rx-trades [data-act="confirm-block"]', { timeout: 8000 });
+  await page.evaluate(() => document.querySelector('#rx-trades [data-act="confirm-block"]').click()); await new Promise((r) => setTimeout(r, 600));
+  check("F: a script-made click on the Block confirm blocks and declines nothing", blockPosts.length === 0 && declines.length === 1);
   await page.click('#rx-trades [data-act="confirm-block"]');
   await page.waitForSelector("#rx-trades [data-block-done]", { timeout: 8000 });
   check("F: confirmed: exactly user 22 blocked and trade 2 declined once, row removed", blockPosts.join() === "22" && declines.join() === "6,2" && (await page.$$('#rx-trades .rx-t[data-trade="2"]')).length === 0 && /Blocked @sneaky and declined the trade/.test(await page.textContent("#rx-trades [data-block-done]")), `${blockPosts} ${declines}`);

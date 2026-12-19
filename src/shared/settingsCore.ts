@@ -49,7 +49,16 @@ async function read(): Promise<Settings> {
 
 // Saving is read-then-write, so overlapping saves would drop one change. One lock per origin covers every open Roblox tab.
 // shortcut: roblox.com and the extension's own pages are different origins and do not share it; send saves through the worker if that ever bites.
-const locked = <T>(fn: () => Promise<T>): Promise<T> => navigator.locks.request(KEY, fn) as Promise<T>;
+// Where Web Locks are missing (Node 22 in unit tests; every supported browser has them) saves still run one at a time,
+// queued on a promise chain: that covers this context only, which is all such a host has.
+let queue: Promise<unknown> = Promise.resolve();
+const locked = <T>(fn: () => Promise<T>): Promise<T> => {
+  const locks = (globalThis as { navigator?: { locks?: LockManager } }).navigator?.locks;
+  if (locks) return locks.request(KEY, fn) as Promise<T>;
+  const run = queue.then(fn, fn);
+  queue = run.catch(() => {});
+  return run;
+};
 
 export function saveSettings(patch: Settings): Promise<void> {
   return locked(async () => {

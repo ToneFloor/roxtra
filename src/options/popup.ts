@@ -5,7 +5,7 @@ import { loadSettings, saveSettings } from "../shared/settingsCore";
 import { togglePreset } from "../shared/streamer";
 import { shortcutLabel } from "../shared/powersearchCfg";
 import { h } from "../shared/dom";
-import { MCP_APPROVAL_KEY, MCP_LOG_KEY, MCP_PENDING, MCP_PERM, mcpApprovals, mcpCall, mcpSupported, type McpApproval, type McpLogEntry, type McpStatus } from "../shared/mcp";
+import { MCP_LOG_KEY, MCP_PENDING, MCP_PERM, mcpApprovals, mcpCall, mcpSupported, type McpApproval, type McpLogEntry, type McpStatus } from "../shared/mcp";
 
 /** Settings `page` values ("/games", "/profile", "/my/avatar") are path segments; a locale prefix (/de/) does not matter. */
 export function pageOptions(url: string) {
@@ -99,10 +99,12 @@ async function mcpRow() {
 async function mcpExtras() {
   const more = document.getElementById("mcp-more")!, sel = document.getElementById("mcp-mode") as HTMLSelectElement;
   const pend = document.getElementById("mcp-pend")!, pendSt = document.getElementById("mcp-pend-st")!, logList = document.getElementById("mcp-log-list")!;
-  const got = await chrome.storage.local.get([MCP_APPROVAL_KEY, MCP_LOG_KEY]).catch(() => ({} as Record<string, unknown>));
-  sel.value = ["ask", "session", "never"].includes(got[MCP_APPROVAL_KEY] as string) ? got[MCP_APPROVAL_KEY] as string : "ask";
+  const got = await chrome.storage.local.get([MCP_LOG_KEY]).catch(() => ({} as Record<string, unknown>));
+  // The mode lives in the worker's session storage (content scripts cannot write it); it resets to "ask" on browser restart.
+  sel.value = (await mcpApprovals({ op: "pending" })).mode ?? "ask";
   const warn = document.getElementById("mcp-mode-sub")!;
-  const note = () => { warn.textContent = sel.value === "never" ? "Trusted: chats change roles, keys and accounts without asking" : "Reads never ask"; };
+  const note = () => { warn.textContent = sel.value === "never" ? "Trusted until the browser restarts: chats change roles, keys and accounts without asking (cookie exports still ask)"
+    : sel.value === "session" ? "Until the browser restarts. Reads never ask" : "Reads never ask"; };
   note();
   sel.addEventListener("change", async () => {
     if (!(await mcpApprovals({ op: "mode", mode: sel.value as McpApproval })).ok) sel.value = "ask";

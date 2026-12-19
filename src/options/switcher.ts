@@ -60,8 +60,24 @@ const close = () => post({ close: true });
 new ResizeObserver(() => post({ h: Math.ceil(root.getBoundingClientRect().height) })).observe(root);
 addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
 
+// The window (content/accountsWindow.ts) hands this frame a per-window secret by postMessage when it loads; the worker answers only
+// requests that carry it, so a switcher.html that a roblox.com script frames by itself gets nothing. The first one counts.
+let token = "";
+const gotToken = new Promise<void>((res) => {
+  addEventListener("message", (e) => {
+    if (token || e.source !== parent || e.origin !== WWW || e.data?.rxAcct !== 1 || typeof e.data.token !== "string" || !/^[0-9a-f]{32}$/.test(e.data.token)) return;
+    token = e.data.token; res();
+  });
+  setTimeout(res, 5000); // none came: ask anyway, and the worker's refusal says to reopen the window
+});
+
+/** The window is a frame directly under a www.roblox.com page. Nested inside some other frame it is not ROXTRA's window: ask nothing. */
+const placed = () => parent !== window && parent === top && (location.ancestorOrigins?.length ?? 1) === 1 && (location.ancestorOrigins?.[0] ?? WWW) === WWW;
+
 async function call<T>(op: string, extra: object = {}): Promise<T> {
-  const r = await chrome.runtime.sendMessage({ type: "rx-acct", op, ...extra });
+  if (!placed()) throw Object.assign(new Error("Not allowed."), { code: "sender" });
+  await gotToken;
+  const r = await chrome.runtime.sendMessage({ type: "rx-acct", op, ...extra, token });
   if (!r?.ok) throw Object.assign(new Error(r?.error ?? "ROXTRA did not answer. Reload the page and try again."), { code: r?.code, current: r?.current });
   return r as T;
 }

@@ -91,3 +91,46 @@ test("a whole pack with hostile icons compiles to CSS with nothing executable or
   assert.match(css.css, /\.icon-nav-home/);
   assert.match(css.css, /-webkit-mask:url\("data:image\/svg\+xml/, "currentColor icons are tinted masks");
 });
+
+// ── security report 2026-12-19: <use> expansion, node/depth caps, and the @scope wrapper around pack css ──
+test("<use> cannot expand: uses whose target holds a use are dropped, uses are capped, deep or huge trees are refused", async () => {
+  const fan = (id, ref) => `<g id="${id}">${`<use href="#${ref}"/>`.repeat(10)}</g>`;
+  const bomb = `<svg ${NS}><defs><g id="a"><path d="M0 0"/></g>${fan("b", "a")}${fan("c", "b")}${fan("d", "c")}${fan("e", "d")}</defs><use href="#e"/><path d="M1 1"/></svg>`;
+  const out = await run(bomb);
+  assert.ok(out, "the icon is kept, only the expanding uses go");
+  assert.equal((out.match(/<use href="#a"\/>/g) ?? []).length, 10, "a use of a plain shape stays");
+  assert.ok(!/<use href="#[b-e]"\/>/.test(out), "uses of something that itself holds a use are dropped: " + out);
+  // a use inside the thing it references (self / ancestor reference)
+  const self = await run(`<svg ${NS}><g id="s"><path d="M0 0"/><use href="#s"/></g><symbol id="y"><use href="#y"/></symbol></svg>`);
+  assert.ok(self && !/<use/.test(self), self);
+  // a use pointing at another use, and at nothing
+  const chain = await run(`<svg ${NS}><path id="p" d="M0 0"/><use id="u1" href="#p"/><use href="#u1"/><use href="#missing"/></svg>`);
+  assert.equal((chain.match(/<use /g) ?? []).length, 1, chain);
+  // cap on the number of uses
+  const many = await run(`<svg ${NS}><path id="p" d="M0 0"/>${"<use href=\"#p\"/>".repeat(100)}</svg>`);
+  assert.ok((many.match(/<use /g) ?? []).length <= 32, "at most 32 uses");
+  // deep nesting and very many elements are refused outright
+  assert.equal(await run(`<svg ${NS}>${"<g>".repeat(60)}<path d="M0 0"/>${"</g>".repeat(60)}</svg>`), null, "too deep");
+  assert.equal(await run(`<svg ${NS}>${"<g/>".repeat(1500)}</svg>`), null, "too many elements");
+  assert.ok(await run(`<svg ${NS}>${"<g>".repeat(10)}<path d="M0 0"/>${"</g>".repeat(10)}</svg>`), "normal nesting is fine");
+});
+
+test("pack css is scoped: it styles the page but not dialogs, modals or ROXTRA panels (real browser @scope)", async () => {
+  const res = await page.evaluate(() => {
+    const r = TP.validatePack({ roxtraTheme: 1, name: "x", mode: "dark", colors: { background: "#000" }, css: "body.rbx-body button{display:none} body.rbx-body span{color:rgb(1, 2, 3)}" });
+    const css = TP.compilePack(r.pack, true);
+    document.body.className = "rbx-body";
+    document.body.innerHTML = `<button id="page">p</button><span id="ps">s</span>
+      <div role="dialog"><button id="dlg">d</button></div><div role="alertdialog"><button id="adlg">a</button></div><dialog open><button id="nd">n</button></dialog>
+      <div class="modal"><div class="modal-footer"><button id="modal">m</button></div></div><div id="rx-confirm"><button id="rxc">r</button></div>
+      <div class="rx-co-box"><button id="rxbox">b</button><span id="rxspan">s</span></div><div aria-modal="true"><button id="am">am</button></div>`;
+    const st = document.createElement("style"); st.textContent = css; document.head.append(st);
+    const d = (id) => getComputedStyle(document.getElementById(id)).display;
+    return { css, page: d("page"), span: getComputedStyle(document.getElementById("ps")).color, rxspan: getComputedStyle(document.getElementById("rxspan")).color,
+      inside: ["dlg", "adlg", "nd", "modal", "rxc", "rxbox", "am"].map((id) => [id, d(id)]) };
+  });
+  assert.equal(res.page, "none", "the pack's css applies to the page");
+  assert.equal(res.span, "rgb(1, 2, 3)");
+  for (const [id, disp] of res.inside) assert.notEqual(disp, "none", `${id}: inside a dialog/modal/ROXTRA panel the pack's css does not apply`);
+  assert.notEqual(res.rxspan, "rgb(1, 2, 3)");
+});

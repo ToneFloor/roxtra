@@ -23,10 +23,10 @@ for (const route of catalogRoutes.keys()) PAGES[route] = "https://www.roblox.com
 // Chrome, 2026-12-17. Raw bytes including the three universal files. Allow 5% growth. (avatar: 151997 before the Avatar Studio became a lazy module)
 const MEASURED = {
   home: ["page-home", 129718], game: ["page-game", 195925], profile: ["page-profile", 129347],
-  item: ["page-item", 147544], bundle: ["page-bundle", 133213], catalog: ["page-catalog", 130700], // +368: Quick buy gate (src/content/quickBuyGate.ts, 2026-12-17)
+  item: ["page-item", 147544], bundle: ["page-bundle", 133213], catalog: ["page-catalog", 131100], // +368: Quick buy gate (src/content/quickBuyGate.ts, 2026-12-17); +400: security review 2026-12-19 (api.ts host guard: credentials + CSRF only to *.roblox.com)
   avatar: ["page-avatar", 48142], account: ["page-account", 70695], discover: ["page-discover", 119498],
-  friends: ["friends", 137187], inventory: ["inventory", 76687], communities: ["groupextras", 89055],
-  trades: ["trades", 112001], transactions: ["transactions", 80361],
+  friends: ["friends", 137486], inventory: ["inventory", 76687], communities: ["groupextras", 89055], // security review 2026-12-19: api.ts host guard (credentials + CSRF only to *.roblox.com)
+  trades: ["trades", 112001], transactions: ["transactions", 80630], // security review 2026-12-19: api.ts host guard (credentials + CSRF only to *.roblox.com)
   buyhelpers: ["buyhelpers", 69329], banned: ["banned", 63538],
   messages: ["page-misc", 43414], privateserver: ["page-misc", 43414], // 2026-12-19: loader only (525 B); the views are lazy modules
 };
@@ -45,7 +45,7 @@ function checkBudget(dir) {
   const size = (file) => fs.statSync(path.join(dir, file)).size;
   budget("document_start JS", size(start), 22104);
   budget("document_start CSS", size(theme), 7373);
-  budget("document_idle JS on every page", size(idle), 13273);
+  budget("document_idle JS on every page", size(idle), 13570); // +298 (2026-12-19, security M1/M2): Switch Accounts only inside the open gear menu and only when visible; gear item opens settings through an isolated-world hook
 
   const expected = [...universal];
   for (const [route, [name, bytes]] of Object.entries(MEASURED)) {

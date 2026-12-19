@@ -8,9 +8,11 @@ const S = await load("src/shared/servers.ts");
 const c = R.REGION_RULE.condition;
 const re = new RegExp(c.regexFilter); // case-sensitive, same as isUrlFilterCaseSensitive: true
 assert.equal(c.isUrlFilterCaseSensitive, true);
-const applies = (url, { method = "post", type = "xmlhttprequest" } = {}) => {
+const onDomain = (host, list) => list.some((d) => host === d || host.endsWith("." + d)); // DNR domain lists also match subdomains
+const applies = (url, { method = "post", type = "xmlhttprequest", initiator = "https://www.roblox.com" } = {}) => {
   let host; try { host = new URL(url).hostname; } catch { return false; }
-  return re.test(url) && c.requestDomains.some((d) => host === d || host.endsWith("." + d)) && c.requestMethods.includes(method) && c.resourceTypes.includes(type);
+  let from; try { from = new URL(initiator).hostname; } catch { return false; }
+  return re.test(url) && onDomain(host, c.requestDomains) && onDomain(from, c.initiatorDomains) && c.requestMethods.includes(method) && c.resourceTypes.includes(type);
 };
 const J = "https://gamejoin.roblox.com/v1/join-game-instance";
 
@@ -51,9 +53,13 @@ for (const u of untagged) assert.equal(re.test(u), false, "regex alone must NOT 
 assert.equal(applies(R.REGION_JOIN_URL, { method: "get" }), false, "GET is not a lookup");
 assert.equal(applies(R.REGION_JOIN_URL, { type: "main_frame" }), false, "page loads are never touched");
 assert.equal(applies(R.REGION_JOIN_URL, { type: "script" }), false);
+// initiator: only a www.roblox.com page (where the server list runs); another site, Roblox host or extension page gets nothing
+assert.deepEqual(c.initiatorDomains, ["www.roblox.com"]);
+for (const from of ["https://evil.com", "https://roblox.com.evil.com", "https://web.roblox.com", "https://create.roblox.com", "chrome-extension://abc", "https://wwwroblox.com"])
+  assert.equal(applies(R.REGION_JOIN_URL, { initiator: from }), false, "initiator must NOT match: " + from);
 
 // ── the rule itself: one rule, one header, nothing else ──
-assert.deepEqual(Object.keys(c).sort(), ["isUrlFilterCaseSensitive", "regexFilter", "requestDomains", "requestMethods", "resourceTypes"], "no other condition field may be added or widened");
+assert.deepEqual(Object.keys(c).sort(), ["initiatorDomains", "isUrlFilterCaseSensitive", "regexFilter", "requestDomains", "requestMethods", "resourceTypes"], "no other condition field may be added or widened");
 assert.deepEqual(c.requestDomains, ["gamejoin.roblox.com"]);
 assert.deepEqual(c.requestMethods, ["post"]);
 assert.deepEqual(c.resourceTypes, ["xmlhttprequest"]);

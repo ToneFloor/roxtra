@@ -492,7 +492,8 @@ async function openPanel(panel: HTMLElement, band: number, rulesOn: boolean, liv
       ...flagged.map((r) => h("div", { class: "rx-log" }, `#${r.t.id} ${dir === "outbound" ? "to" : "from"} ${r.dec!.userName}: ${r.dec!.reasons.join("; ")}`)));
     const go = h("button", { class: "rx-btn rx-danger", "data-act": "confirm-decline" }, `Yes, ${verb} ${ids.length}`);
     const no = h("button", { class: "rx-btn rx-sec", onclick: () => { closeAnimated(box, { remove: true }); } }, "Cancel");
-    go.addEventListener("click", async () => {
+    go.addEventListener("click", async (e) => {
+      if (!e.isTrusted) return; // the page shares this DOM: only a real click declines or cancels
       go.disabled = true; no.disabled = true;
       let ok = 0, bad = 0, rateHits = 0, left = 0;
       const open = () => panel.isConnected && !panel.classList.contains("rx-closing"); // Close fades 180 ms before removal
@@ -538,7 +539,8 @@ async function openPanel(panel: HTMLElement, band: number, rulesOn: boolean, liv
     const canDecline = isOpenTrade(r.t.status);
     const alsoDecline = h("input", { type: "checkbox", checked: true, "data-block-decline": "1", style: { width: "auto" } }) as HTMLInputElement;
     const go = h("button", { class: "rx-btn rx-danger", "data-act": "confirm-block" }, "Block");
-    go.addEventListener("click", async () => {
+    go.addEventListener("click", async (e) => {
+      if (!e.isTrusted) return; // only a real click blocks someone
       go.disabled = true; close.disabled = true;
       const logs: AuditEntry[] = [];
       const entry = (outcome: AuditEntry["outcome"], reason: string): AuditEntry => ({ at: new Date().toISOString(), tradeId: r.t.id, userId: u.id, userName: name, mode: "live", outcome, reasons: [reason], direction: "inbound" });
@@ -653,7 +655,8 @@ async function openPanel(panel: HTMLElement, band: number, rulesOn: boolean, liv
       h("label", { class: "rx-wide" }, "Blocked user ids (comma separated)"), h("input", { class: "rx-wide", name: "blockedUserIds", value: r.blockedUserIds.join(", "), placeholder: "none" }),
       h("label", { class: "rx-wide" }, "Protected asset ids (never give these away)"), h("input", { class: "rx-wide", name: "protectedAssetIds", value: r.protectedAssetIds.join(", "), placeholder: "none" }));
     const saved = h("div", { class: "rx-hint", "data-saved": "1" }, msg);
-    const save = h("button", { class: "rx-btn", "data-act": "save-rules", onclick: async () => {
+    const save = h("button", { class: "rx-btn", "data-act": "save-rules", onclick: async (e: Event) => {
+      if (!e.isTrusted) return; // rules decide what live mode may decline: only a real click saves them
       const raw: Record<string, string | boolean> = {};
       form.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input,select").forEach((i) => { raw[i.name] = i instanceof HTMLInputElement && i.type === "checkbox" ? i.checked : i.value; });
       auto.rules = normalizeRules(raw);
@@ -665,8 +668,9 @@ async function openPanel(panel: HTMLElement, band: number, rulesOn: boolean, liv
       renderRules("Saved. Loaded trades re-checked (no new requests).");
     } }, "Save rules");
     // RoGold's log has a two-step clear ("Clear log", then "Confirm clear").
-    const clear = h("button", { class: "rx-btn rx-sec", "data-act": "clear-log", onclick: () => {
-      const yes = h("button", { class: "rx-btn rx-danger", "data-act": "confirm-clear-log", onclick: async () => { auto.audit = []; auto.evaluated = []; await persist(); renderRules(); } }, "Confirm clear");
+    const clear = h("button", { class: "rx-btn rx-sec", "data-act": "clear-log", onclick: (e: Event) => {
+      if (!e.isTrusted) return;
+      const yes = h("button", { class: "rx-btn rx-danger", "data-act": "confirm-clear-log", onclick: async (e2: Event) => { if (!e2.isTrusted) return; auto.audit = []; auto.evaluated = []; await persist(); renderRules(); } }, "Confirm clear");
       const no = h("button", { class: "rx-btn rx-sec", onclick: () => renderRules() }, "Cancel");
       clear.replaceWith(yes, no);
     } }, "Clear log");

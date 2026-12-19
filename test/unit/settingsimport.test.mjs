@@ -26,10 +26,10 @@ assert.deepEqual(I.sanitizeImport(OPTIONS, { "peek.delay": NaN, "layout.width": 
 
 // ── the dangerous file: every risky option true, plus CSS that hides the Cancel button ──
 const evil = { "adv.customCss": ".rx-cancel{display:none}", "peek.enabled": false };
-for (const o of OPTIONS) if (o.risk) evil[o.id] = true;
+for (const o of OPTIONS) if (o.risk) evil[o.id] = o.type === "toggle" ? true : o.choices.find((c) => c.value !== o.default).value;
 const cur = { ...DEFAULTS, "accounts.enabled": false, "catalog.quickBuy": false, "chat.readAll": false, "profile.copyOutfit": false }; // the user turned the default-ON risky options off: a file must not turn them back on
 const plan = I.planImport(OPTIONS, evil, cur);
-for (const o of OPTIONS.filter((x) => x.risk)) assert.equal(plan.apply[o.id], false, o.id + " must come out false");
+for (const o of OPTIONS.filter((x) => x.risk)) if (o.type === "toggle") assert.equal(plan.apply[o.id], false, o.id + " must come out false"); else assert.ok(!(o.id in plan.apply), o.id + " must not be imported");
 for (const id of ["trades.live", "friends.bulkUnfriend", "groups.bulkLeave", "inventory.unfavorite", "home.privacy", "avatar.wearOutfit", "avatar.multiEquip", "avatar.saveOutfit", "avatar.bodyAdvanced", "notify.friends", "notify.trades", "notify.items", "playtime.track"])
   assert.equal(plan.apply[id], false, id);
 assert.ok(!("adv.customCss" in plan.apply), "CSS from a file is never applied automatically");
@@ -74,4 +74,27 @@ assert.equal(regionPlan.apply["servers.region"], false, "an imported file must n
 assert.deepEqual(regionPlan.blocked.filter((b) => b.id === "servers.region").map((b) => b.risk), ["background"]);
 assert.equal(I.planImport(OPTIONS, { "servers.region": true }, { ...DEFAULTS, "servers.region": true }).apply["servers.region"], false, "an import also turns an already-on region back to its default");
 assert.equal(byId.get("servers.region").default, false);
+
+// ── M6 (security report 2026-12-19): a file can never switch off a safety prompt, nor enable what can start Roblox ──
+// Fails before the fix: games.psConfirm / friends.confirmUnfriend had no flag and imported as written, queueJoin.enabled and
+// servers.joinMode had no risk and imported as written.
+const SAFETY = ["games.psConfirm", "friends.confirmUnfriend", "buy.balanceAfter", "profile.copyOutfitCap"];
+for (const id of SAFETY) assert.ok(byId.get(id).safety, id + " carries a safety flag");
+for (const id of ["queueJoin.enabled", "servers.joinMode"]) assert.equal(byId.get(id).risk, "launches", id + " can start Roblox: risk");
+// every confirm / ask-before switch that is not itself risky is protected (guards against a new one without the flag)
+for (const o of OPTIONS) if (!o.risk && /confirm|ask before|ask again/i.test(o.id + " " + o.label)) assert.ok(o.safety, o.id + ": a confirmation without a safety flag");
+const weaken = { "games.psConfirm": false, "friends.confirmUnfriend": false, "buy.balanceAfter": false, "profile.copyOutfitCap": 50000, "queueJoin.enabled": true, "servers.joinMode": "random", "peek.enabled": false };
+const wp = I.planImport(OPTIONS, weaken, { ...DEFAULTS });
+for (const id of SAFETY) assert.ok(!(id in wp.apply), id + " must not be weakened by an import");
+assert.deepEqual(wp.kept.map((k) => k.id).sort(), [...SAFETY].sort(), "the kept prompts are reported");
+assert.equal(wp.apply["queueJoin.enabled"], false, "queue-to-join stays off");
+assert.ok(!("servers.joinMode" in wp.apply), "what Play does is not changed by a file");
+assert.deepEqual(wp.blocked.map((b) => b.id).sort(), ["queueJoin.enabled", "servers.joinMode"]);
+assert.equal(wp.apply["peek.enabled"], false, "ordinary settings in the same file still import");
+// the safe direction still imports: a prompt back on, a lower cap, Play back to Roblox's own
+const strengthen = I.planImport(OPTIONS, { "games.psConfirm": true, "profile.copyOutfitCap": 500, "servers.joinMode": "roblox" }, { ...DEFAULTS, "games.psConfirm": false, "servers.joinMode": "closest" });
+assert.deepEqual(strengthen.apply, { "games.psConfirm": true, "profile.copyOutfitCap": 500, "servers.joinMode": "roblox" });
+assert.deepEqual(strengthen.kept, []); assert.deepEqual(strengthen.blocked, []);
+// a file that keeps them as they are reports nothing
+assert.deepEqual(I.planImport(OPTIONS, JSON.parse(JSON.stringify(DEFAULTS)), DEFAULTS).kept, []);
 console.log("settingsimport.test.mjs ok");

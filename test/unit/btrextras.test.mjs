@@ -114,6 +114,36 @@ const lm = r.parseModel(new Uint8Array(loop));
 assert.equal(lm.count, 2);
 assert.ok(lm.roots.length >= 1);
 
+// ── work bombs (security report 2026-12-19): declared lengths are checked before anything is allocated ──
+{
+  const end = chunk("END", [...enc.encode("</roblox>")]);
+  const raw = (name, comp, len, data) => [...enc.encode(name.padEnd(4, "\0")), ...u32(comp), ...u32(len), ...u32(0), ...data];
+  // a raw chunk claiming more bytes than the file has
+  assert.throws(() => r.parseModel(new Uint8Array([...header, ...raw("INST", 0, 1_000_000, [1, 2, 3]), ...end])), (e) => e.code === "corrupt" && /longer than the file/.test(e.message), "raw length past the file");
+  // a compressed chunk claiming more compressed bytes than the file has
+  assert.throws(() => r.parseModel(new Uint8Array([...header, ...raw("PROP", 50_000, 10, [1, 2, 3]), ...end])), (e) => e.code === "corrupt" && /longer than the file/.test(e.message), "compressed length past the file");
+  // 6 compressed bytes cannot honestly decode to 30 MB: refused before the 30 MB buffer is made
+  assert.throws(() => r.parseModel(new Uint8Array([...header, ...raw("PROP", 6, 30_000_000, [0x10, 0x61, 0, 0, 0, 0]), ...end])), (e) => e.code === "corrupt" && /does not fit/.test(e.message), "LZ4 ratio lie");
+  assert.throws(() => r.lz4Block(new Uint8Array(6), 30_000_000), (e) => e.code === "corrupt" && /does not fit/.test(e.message), "lz4Block itself refuses a ratio lie");
+  assert.throws(() => r.lz4Block(new Uint8Array(1), r.LIMITS.chunk + 1), (e) => e.code === "too-big", "per-chunk cap");
+  // one honest chunk above the per-chunk cap (a real LZ4 run: 1 literal + a long match, ~255x) is refused as too big
+  const runLz4 = (outLen) => { // one zero literal, one long match at offset 1, 5 closing literals: outLen zero bytes (a PROP of class 0 = skipped)
+    const m = outLen - 1 - 5, out = [0x1f, 0, 1, 0]; let n = m - 4 - 15; while (n >= 255) { out.push(255); n -= 255; } out.push(n); out.push(0x50, 0, 0, 0, 0, 0); return out; };
+  assert.equal(r.lz4Block(new Uint8Array(runLz4(5000)), 5000).length, 5000, "the run helper is valid LZ4");
+  const big = runLz4(r.LIMITS.chunk + 1024);
+  assert.throws(() => r.parseModel(new Uint8Array([...header, ...raw("PROP", big.length, r.LIMITS.chunk + 1024, big), ...end])), (e) => e.code === "too-big", "honest chunk over the per-chunk cap");
+  // total cap: many chunks each under the per-chunk cap but adding up past LIMITS.total
+  const per = 24 * 1024 * 1024, one = runLz4(per), many = [];
+  for (let i = 0; i * per <= r.LIMITS.total; i++) many.push(...raw("PROP", one.length, per, one));
+  const t0 = performance.now();
+  assert.throws(() => r.parseModel(new Uint8Array([...header, ...many, ...end])), (e) => e.code === "too-big", "total across chunks");
+  assert.ok(performance.now() - t0 < 5000, "refused quickly");
+  // chunks the reader does not use (META, SSTR, ...) are skipped without being decompressed, even if their data is garbage
+  const meta = raw("META", 4, 1000, [0xff, 0xff, 0xff, 0xff]);
+  const ok = r.parseModel(new Uint8Array([...header, ...meta, ...chunk("INST", [...u32(0), ...str("Folder"), 0, ...u32(1), ...refs([0])]), ...end]));
+  assert.equal(ok.count, 1);
+}
+
 // ── XML model ───────────────────────────────────────────────────────────────
 const xml = `<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" version="4"><External>null</External>
   <Item class="Accessory" referent="RBX0"><Properties><string name="Name">Cap &amp; Co</string><bool name="Archivable">true</bool></Properties>

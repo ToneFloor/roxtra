@@ -19,6 +19,7 @@ import {
   pruneDays, type DayMap, type GameInfo, type Meta, type Session,
 } from "../shared/playtime";
 import { baseOf, scopedKey } from "../shared/userScope";
+import { allowMessage } from "./msgLimit";
 
 const ALARM = "rx-playtime";
 const SETTINGS_KEY = "roxtra.settings";
@@ -174,7 +175,7 @@ chrome.runtime.onInstalled?.addListener(() => void ensureAlarm());
 chrome.runtime.onStartup?.addListener(() => void ensureAlarm());
 chrome.runtime.onMessage.addListener((msg, sender) => {
   // the game-page chip asks us to open the Playtime page (a web page cannot open extension pages itself)
-  if (msg?.type === "rx-open-playtime" && sender.id === chrome.runtime.id) chrome.tabs.create({ url: chrome.runtime.getURL("options/playtime.html") });
+  if (msg?.type === "rx-open-playtime" && sender.id === chrome.runtime.id && allowMessage(msg.type, sender)) chrome.tabs.create({ url: chrome.runtime.getURL("options/playtime.html") });
 });
 // No top-level ensureAlarm(): alarms persist while the worker sleeps, so a cold wake does no storage work here.
 (globalThis as { __rxPlaytime?: unknown }).__rxPlaytime = { runTick, ensureAlarm, setPresenceHook, pruneStorage };

@@ -6,6 +6,7 @@
 // page shares them, so two bundles asking for the same URL make one request and only one CSRF handshake is paid.
 import { shared } from "./shared";
 import { MIN_TTL, csrfLoad, csrfSave, metaUid, persistGet, persistSet } from "./rcache";
+import { isRobloxUrl } from "../background/mcpRoblox"; // pure helper; esbuild keeps only this function in content bundles
 
 const MAX_CONCURRENT = 4;
 const S = shared();
@@ -41,6 +42,10 @@ export class ApiError extends Error {
 
 async function doFetch(url: string, o: Opts, body: string | undefined): Promise<unknown> {
   const unsafe = !!o.method && o.method !== "GET";
+  // Host guard: the session cookie and CSRF token only ever go to https://*.roblox.com. Any other URL is read without
+  // credentials, and a write to it is refused outright (every write ROXTRA makes is to Roblox).
+  const trusted = !!isRobloxUrl(url);
+  if (!trusted && unsafe) throw new ApiError(0, `refused: not a Roblox URL: ${url}`);
   const headers: Record<string, string> = { ...o.headers };
   if (body !== undefined) headers["content-type"] = "application/json";
   for (let attempt = 0; attempt < 4; attempt++) {
@@ -61,9 +66,9 @@ async function doFetch(url: string, o: Opts, body: string | undefined): Promise<
         if (!Number.isSafeInteger(o.expectedViewer) || o.expectedViewer <= 0 || (id && id !== o.expectedViewer))
           throw new ApiError(401, "Account changed");
       }
-      if (unsafe && S.csrf.token) headers["x-csrf-token"] = S.csrf.token;
+      if (unsafe && S.csrf.token) headers["x-csrf-token"] = S.csrf.token; // unsafe implies trusted (checked above)
       res = await fetch(url, {
-        method: o.method ?? "GET", credentials: "include", headers, body,
+        method: o.method ?? "GET", credentials: trusted ? "include" : "omit", headers, body,
         signal: AbortSignal.timeout(15_000), // a hung request must not hold one of the 4 slots forever
       });
     } finally {
@@ -75,7 +80,7 @@ async function doFetch(url: string, o: Opts, body: string | undefined): Promise<
       }
     }
 
-    if (res.status === 403 && res.headers.get("x-csrf-token")) {
+    if (trusted && res.status === 403 && res.headers.get("x-csrf-token")) {
       S.csrf.token = res.headers.get("x-csrf-token")!; // refresh token (for every bundle) and retry
       const v = metaUid(); if (v) csrfSave(v, S.csrf.token);
       continue;

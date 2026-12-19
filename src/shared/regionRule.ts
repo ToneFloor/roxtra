@@ -25,6 +25,9 @@ export const REGION_RULE = {
     regexFilter: REGION_REGEX,
     isUrlFilterCaseSensitive: true,
     requestDomains: ["gamejoin.roblox.com"],
+    // only requests started from a www.roblox.com page (the server list's content script; Chrome 101+ / Firefox 113+ support
+    // initiatorDomains on modifyHeaders rules): another site or extension page tagging the URL gets no Roblox-app UA
+    initiatorDomains: ["www.roblox.com"],
     requestMethods: ["post"],
     resourceTypes: ["xmlhttprequest"],
   },

@@ -64,7 +64,7 @@ try {
   check("peek disabled → no card", await page.evaluate(() => !document.querySelector("#rx-peek.rx-show")));
 
   // ───────────── New options app: welcome, search, nesting, presets, reset group, export/import, keyboard, a11y, About ─────────────
-  const RISKY = OPTIONS.filter((o) => o.risk), ACTS = RISKY.filter((o) => o.risk === "acts-on-account"), BGD = RISKY.filter((o) => o.risk === "background");
+  const RISKY = OPTIONS.filter((o) => o.risk && o.type === "toggle"), ACTS = RISKY.filter((o) => o.risk === "acts-on-account"), BGD = RISKY.filter((o) => o.risk === "background");
   const o2 = await ctx.newPage(); const errs2 = [];
   o2.on("pageerror", (e) => errs2.push(e.message)); o2.on("console", (m) => { if (m.type() === "error") errs2.push(m.text()); });
   o2.on("dialog", (d) => d.accept());
@@ -208,7 +208,18 @@ try {
   const ON_BY_OWNER = new Set(["accounts.enabled", "catalog.quickBuy", "chat.readAll", "profile.copyOutfit"]);
   const bad = RISKY.filter((o) => ON_BY_OWNER.has(o.id) ? sE[o.id] !== sBefore[o.id] : sE[o.id] !== false);
   check("import: risky options forced off (owner-default ones unchanged)", bad.length === 0, bad.map((o) => `${o.id}=${sE[o.id]}`).join());
-  check("import: summary names what was not turned on", body.includes("were not turned on because they act on your account or run in the background") && body.includes("Bulk unfriend") && body.includes("Turn them on yourself"));
+  check("import: summary names what was not turned on", body.includes("were not turned on because they act on your account, run in the background or can start Roblox") && body.includes("Bulk unfriend") && body.includes("Turn them on yourself"));
+  // M6 (security report 2026-12-19): a file cannot switch off a safety prompt or turn on what can start Roblox. Fails before the fix.
+  await o2.click("#imp-close");
+  await putS({ "games.psConfirm": true, "friends.confirmUnfriend": true, "queueJoin.enabled": false, "servers.joinMode": "roblox", "profile.copyOutfitCap": 1000 }); await o2.waitForTimeout(150);
+  const weakPath = path.join(userDir, "weak.json");
+  fs.writeFileSync(weakPath, JSON.stringify({ "games.psConfirm": false, "friends.confirmUnfriend": false, "queueJoin.enabled": true, "servers.joinMode": "random", "profile.copyOutfitCap": 50000, "buy.balanceAfter": false }));
+  await o2.setInputFiles("#file", weakPath); await o2.waitForSelector("#imp[open]"); await o2.waitForTimeout(250);
+  const sW = await getS(); const wBody = await o2.locator("#imp-body").textContent();
+  check("M6: import keeps confirmations on, the Robux cap low, queue-to-join off and Play as Roblox's", sW["games.psConfirm"] === true && sW["friends.confirmUnfriend"] === true && sW["buy.balanceAfter"] !== false && sW["profile.copyOutfitCap"] === 1000 && sW["queueJoin.enabled"] === false && sW["servers.joinMode"] === "roblox", JSON.stringify(sW));
+  check("M6: the summary says which safety prompts were kept and what was not turned on", /safety prompts were kept/.test(wBody) && wBody.includes("Ask before Unfriend on profiles") && wBody.includes("Queue to join on profiles"), wBody.slice(0, 300));
+  await o2.click("#imp-close");
+  await o2.setInputFiles("#file", evilPath); await o2.waitForSelector("#imp[open]"); await o2.waitForTimeout(250);
   check("import: bad values rejected, good values applied", sE["peek.delay"] === 700 && sE["layout.width"] === 100 && sE["theme.roundness"] === "round" && sE["perf.reduceMotion"] === true);
   check("import: CSS NOT applied, shown read-only with warning", !sE["adv.customCss"] && await o2.locator("#imp-body textarea[readonly]").inputValue() === ".rx-cancel{display:none}" && body.includes("can hide or move buttons") && await o2.locator("#imp-css").isVisible());
   await o2.screenshot({ path: path.join(OUT, "options-import.png") });
