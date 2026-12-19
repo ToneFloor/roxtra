@@ -1,6 +1,6 @@
 # Roxtra: handoff (updated 2026-12-18)
 
-Free, fast Roblox website extension (private: never make the repo public). Repo: `C:/Repos/roxtra` (git, remote `ToneFloor/roxtra`, private). HEAD: `a49e1c0` (MCP bridge + switcher fixes). Vivaldi loads the unpacked Chromium build from `dist/chrome`.
+Free, fast Roblox website extension (private: never make the repo public). Repo: `C:/Repos/roxtra` (git, remote `ToneFloor/roxtra`, private). HEAD: `c5b00de` (MCP bridge, switcher fixes, review fixes). Vivaldi loads the unpacked Chromium build from `dist/chrome`.
 Do not publish to a store unless the owner says so. The feature list is `FEATURES.md`; the code is the source of truth.
 
 ## Rules
@@ -26,9 +26,9 @@ Vivaldi loads `dist/chrome`. After a build, reload the unpacked extension in Viv
 - Permissions: `nativeMessaging` is optional (`build.mjs`), requested on the popup's Connect MCP click. `host_permissions` includes `https://*.roblox.com/*` for the live tools.
 - Storage: `%LOCALAPPDATA%\Roxtra\MCP\roxtra-mcp\link-<16 hex>\report.json` (the one shared report) and `bridge.json` (IPC pipe + token while live). Disconnect deletes `roxtra-mcp`. A dropped native port is reopened before disconnect so success is only reported after the helper deletes the store.
 - Saved accounts vault: the extension's existing account switcher stores Roblox session cookies locally, encrypted with AES-256-GCM under a key derived from the owner's passphrase (PBKDF2-SHA256, 600k iterations). It starts locked; `roxtra_accounts_unlock` takes the passphrase; `list` and `export` with `includeCookies:false` work locked.
-- Live state 2026-12-18: extension reloaded in Vivaldi and connected (`roxtra_status` returns connected/live); `roxtra_accounts_list` returned 12 saved accounts, vault locked. Disconnect after killing the helper deleted the store, reconnect restored live. Vault unlock/switch/cookie export and live group/API-key calls are not yet exercised against real Roblox.
+- Live state 2026-12-18: extension reloaded in Vivaldi and connected (`roxtra_status` returns connected/live); `roxtra_accounts_list` returned 12 saved accounts, vault locked. Disconnect after killing the helper deleted the store, reconnect restored live; helper reinstalled and reconnected after the last fix. Vault unlock/switch/cookie export and live group/API-key calls are not yet exercised against real Roblox.
 - Installed helper must match `scripts/mcp.mjs`. After changes: `.\scripts\install-mcp.ps1 -ExtensionId nokgioofllbnjoddndkhmcpjpjihpblp`, then `room-cli mcp restart roxtra`.
-- Review history: Opus and Gemini reviewed the 0.5.2 role export. MCP reviews found and fixed: Vivaldi native-host registry key, first-time Connect dropping when the permission dialog closes the popup, expired-login switcher lockout, and disconnect reporting success while the shared report remained on disk (fixed in `a49e1c0`, regression test in `test/unit/mcp-bg.test.mjs`).
+- Review history: Opus and Gemini reviewed the 0.5.2 role export. MCP reviews found and fixed: Vivaldi native-host registry key, first-time Connect dropping when the permission dialog closes the popup, expired-login switcher lockout, and disconnect reporting success while the shared report remained on disk (fixed in `a49e1c0`, regression test in `test/unit/mcp-bg.test.mjs`). Astra reviewed the whole extension and MCP bridge on 2026-12-18; its two findings are fixed in `c5b00de`: a failed disconnect delete now keeps the live bridge up, and a failed local API-key save still returns the created key (tests in `test/unit/mcp.test.mjs`).
 
 ## Architecture
 - Manifest V3, TypeScript, esbuild. `build.mjs` writes the manifests; every page match also gets a `/*/<path>` twin for language-prefixed URLs.
