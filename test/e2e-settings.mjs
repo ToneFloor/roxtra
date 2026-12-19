@@ -24,7 +24,8 @@ try {
   // flip AMOLED + accent + reduce motion via the real controls
   await opt.locator(".row", { hasText: "AMOLED black" }).locator("input").evaluate(i => i.click());
   await opt.locator(".row", { hasText: "Custom accent color" }).locator("input").evaluate(i => i.click());
-  await opt.locator(".row", { hasText: "Reduce animations" }).locator("input").evaluate(i => i.click());
+  // ui.smoothMotion (added later) mentions "Reduce animations" in its description, so a text filter matches 2 rows; target the switch by setting id.
+  await opt.locator('input[aria-labelledby="l-perf.reduceMotion"]').evaluate(i => i.click());
   await opt.locator(".row", { hasText: "Corner roundness" }).locator("select").selectOption("round");
   await opt.waitForTimeout(500);
   const stored = await opt.evaluate(() => chrome.storage.local.get("roxtra.settings"));
@@ -203,7 +204,8 @@ try {
   const sE = await getS(); const body = await o2.locator("#imp-body").textContent();
   // a file never turns a risky option ON; the ones the owner wants on by default (Buy with its mandatory confirm, chat
   // Mark all read) keep whatever they were before the import (same rule as test/unit/settingsimport.test.mjs)
-  const ON_BY_OWNER = new Set(["accounts.enabled", "catalog.quickBuy", "chat.readAll"]);
+  // kept in sync with test/unit/settingsimport.test.mjs (profile.copyOutfit was owner-approved ON in the big settings merge)
+  const ON_BY_OWNER = new Set(["accounts.enabled", "catalog.quickBuy", "chat.readAll", "profile.copyOutfit"]);
   const bad = RISKY.filter((o) => ON_BY_OWNER.has(o.id) ? sE[o.id] !== sBefore[o.id] : sE[o.id] !== false);
   check("import: risky options forced off (owner-default ones unchanged)", bad.length === 0, bad.map((o) => `${o.id}=${sE[o.id]}`).join());
   check("import: summary names what was not turned on", body.includes("were not turned on because they act on your account or run in the background") && body.includes("Bulk unfriend") && body.includes("Turn them on yourself"));

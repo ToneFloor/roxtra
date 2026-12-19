@@ -58,8 +58,12 @@ export async function testPlayLayout(page, capture = async () => {}) {
   }
 }
 
+// Prints a result line like the other suites (added 2026-12-19: a passing run printed nothing, so a sweep could not tell it from a crash).
 if (import.meta.main) {
   const browser = await chromium.launch({ headless: true });
-  try { await testPlayLayout(await browser.newPage({ offline: true })); }
+  let ok = false;
+  try { await testPlayLayout(await browser.newPage({ offline: true })); ok = true; }
+  catch (e) { console.log("FAIL exception:", e.message); }
   finally { await browser.close(); }
+  console.log(ok ? "\nALL PASS" : "\nSOME FAILED"); process.exit(ok ? 0 : 1);
 }

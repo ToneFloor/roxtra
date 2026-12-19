@@ -40,8 +40,11 @@ try {
   await a.goto(GAME, { waitUntil: "domcontentloaded" });
   await a.waitForSelector("#tab-rx-subplaces", { timeout: 30000 });
   await a.waitForSelector("#rx-gx", { state: "attached", timeout: 15000 });
-  // the Store tools bundle (gamestore) adds its own tab too, racing this one: count the native tabs separately
+  // Store tools no longer add a tab when Roblox has its own Store tab (they sit inside #store since 2026-12-19, e2e-gamestore.mjs):
+  // 3 native tabs (About, Store, Servers) + Subplaces = 4, and no #tab-rx-store
   check("subplaces tab added next to the native tabs", (await a.locator("#horizontal-tabs > li:not([id^='tab-rx-'])").count()) === 3 && (await a.locator("#horizontal-tabs > li#tab-rx-subplaces").count()) === 1);
+  await a.waitForTimeout(1500); // give the store loader time to (wrongly) add its fallback tab
+  check("no separate Store tools tab beside Roblox's Store tab (4 tabs total)", (await a.locator("#tab-rx-store").count()) === 0 && (await a.locator("#horizontal-tabs > li").count()) === 4, await a.$eval("#horizontal-tabs", (e) => e.textContent.replace(/\s+/g, " ").trim()));
   const widths = await a.$$eval("#horizontal-tabs > li", (els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
   check("4 tabs share one row (no wrapping)", new Set(widths).size === 1, widths.join(","));
   check("logged out: no friends / awarded-dates calls", calls.friends === 0 && calls.awarded === 0, JSON.stringify(calls));

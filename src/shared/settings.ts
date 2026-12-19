@@ -389,14 +389,14 @@ export const OPTIONS: Opt[] = [
     desc: "Charts and Discover show only the game rows: the big banner and the filter bar above them are hidden. Styling only." },
 
   { id: "store.passes", page: "/games", keywords: "game pass passes developer products store price shop robux", group: "Games", type: "toggle", default: true,
-    label: "Store tools tab on game pages (passes and developer products)",
-    desc: "Adds a Store tools tab listing every game pass of the experience (price, owned, on sale, with-Plus price) and, on click, its developer products, with search and sorting by price or name. Nothing is requested until you open the tab. Read-only." },
+    label: "Store tools in the game page Store tab (passes and developer products)",
+    desc: "A toolbar at the top of Roblox's Store tab: search, sort by price or name and filter the passes Roblox lists (with-Plus price, discount and owned shown on each), passes Roblox does not list (off sale), and on click the developer products. If Roblox has no Store tab, a separate Store tools tab is added instead. Nothing is requested until you open the Store tab. Read-only." },
   { id: "store.saleFilter", parent: "store.passes", page: "/games", keywords: "sale discount off sale", group: "Games", type: "toggle", default: true,
     label: "Sale filter on passes and products",
     desc: "A filter to show on-sale, off-sale, discounted-for-you or owned items. Starts on On sale, like Roblox's own store. Works on the items already loaded; no extra requests." },
   { id: "store.spent", needs: "login", page: "/games", keywords: "spent total robux purchases history", group: "Games", type: "toggle", default: true,
     label: "Total you spent in this game",
-    desc: "A button in the Store tools tab adds up the Robux you paid for this experience, from your purchase history (5 pages of 100 purchases per click, up to 2,000). Loaded only when you click. Read-only." },
+    desc: "A button in the store toolbar adds up the Robux you paid for this experience, from your purchase history (5 pages of 100 purchases per click, up to 2,000). Loaded only when you click. Read-only." },
 
   // ── Trading ─────────────────────────────────────────────
   { id: "trades.insights", needs: "login", page: "/trades", keywords: "trade value rap fair lopsided win loss", group: "Trading", type: "toggle", default: true,

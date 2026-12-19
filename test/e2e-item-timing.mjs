@@ -40,6 +40,13 @@ export async function testItemTiming(page, capture = async () => {}, only) {
       };
     }, html);
     await page.evaluate(setup);
+    // core.js and the page scripts now lazy-load modules through chrome.runtime.getURL (gameOverview, itemValue, item3d, bars, ...):
+    // stubs written before that get the build's /ext/ copies and a no-op sendMessage unless the section set its own.
+    await page.evaluate(() => {
+      chrome.runtime ??= {};
+      chrome.runtime.getURL ??= f => "https://fixture.invalid/ext/" + f;
+      chrome.runtime.sendMessage ??= async () => undefined;
+    });
     await page.addScriptTag({ path: path.join(content, "core.js") });
     await page.addScriptTag({ path: path.join(content, script + ".js") });
     await page.mouse.click(1, 1);
@@ -320,6 +327,7 @@ export async function testItemTiming(page, capture = async () => {}, only) {
     await capture("collapsed");
     check(!await page.getByText("Load more", { exact: true }).isVisible(), "collapsed versions hide pagination");
     await page.click("[data-rx=wear-btn]");
+    await page.waitForSelector("#rx-wear"); // Wear re-reads the avatar (fresh) before the card opens, so the card arrives a moment after the click
     await capture("wear-item");
     check(await page.evaluate(() => document.querySelector("#rx-wear").getBoundingClientRect().right <= innerWidth), "Wear confirmation fits 360px");
     await page.click("[data-rx=wear-cancel]");

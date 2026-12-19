@@ -367,9 +367,14 @@ try {
   t = await restricted("https://www.roblox.com/games/558/Title-Unavailable");
   check("MOCK experience record redacted by Roblox (id 0, [TITLE UNAVAILABLE]): never shown; the place's own record (name, group creator, dates) is used instead", !!t && !/\[TITLE UNAVAILABLE\]|\[UNKNOWN\]/.test(t) && /Mock Item 558/.test(t) && /Creator\s*MockStudio/.test(t) && /Created\s*2 Mar 2019/.test(t) && !/Visits/.test(t) && /place's own public record/.test(t), t);
   check("MOCK restricted card shows the experience icon when Roblox serves one", (await mp.locator("#rx-restricted img.rx-thumb").count()) === 1);
+  // The live "Updated" time (games.updatedAgo), overview strip / live stats (games.overview, games.liveStats) and stat tooltips
+  // (games.statTips) read the same games API on every game page on purpose (added after this check was written); turn them off
+  // so this count is only about the restricted-experience card. Their own requests are covered by e2e-gameupdated/e2e-gameoverview.
+  await setSettings({ "games.updatedAgo": false, "games.overview": false, "games.liveStats": false, "games.statTips": false });
   gcalls.games = 0; gcalls.play = 0; gcalls.place = 0;
   await mp.goto("https://www.roblox.com/games/557/Fine", { waitUntil: "domcontentloaded" }); await mp.waitForTimeout(7500);
   check("MOCK normal experience page: no card and no lookups from us", (await mp.locator("#rx-restricted").count()) === 0 && gcalls.games === 0 && gcalls.play === 0 && gcalls.place === 0, JSON.stringify(gcalls));
+  await setSettings({ "games.updatedAgo": true, "games.overview": true, "games.liveStats": true, "games.statTips": true });
   await setSettings({ "games.restricted": false });
   t = await restricted("https://www.roblox.com/games/555/Title-Unavailable"); await mp.waitForTimeout(3000);
   check("MOCK games.restricted off: no card", t === null);

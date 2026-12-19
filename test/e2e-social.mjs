@@ -11,14 +11,20 @@ const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.t
     "--proxy-bypass-list=<-loopback>", "--disable-quic", `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`
   ] });
 
+// The suite never printed a result line, so a full sweep could not tell pass from crash or hang. Every run now ends with
+// ALL PASS / SOME FAILED and the exit code; a thrown error or the watchdog below counts as a failure.
+const failures = [];
+function check(name, ok) {
+  console.log(ok ? "PASS" : "FAIL", name);
+  if (!ok) failures.push(name);
+}
+const watchdog = setTimeout(() => {
+  console.log("FAIL watchdog: suite still running after 180 s\n\nSOME FAILED");
+  process.exit(1);
+}, 180000);
 try {
   const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
   const page = await ctx.newPage();
-  const failures = [];
-  function check(name, ok) {
-    console.log(ok ? "PASS" : "FAIL", name);
-    if (!ok) failures.push(name);
-  }
   const users = [101, 102].map(id => ({ id, name: "friend" + id, displayName: "Player " + id }));
   const friend = '<div class="friends-carousel-tile"><a class="avatar-card-link" href="/users/101/profile"><div data-testid="friends-carousel-tile-labels">Player</div></a></div>';
   const home = `<div id="HomeContainer"><div class="game-home-page-container">
@@ -325,5 +331,12 @@ try {
   }
   await changedAccount(".rx-gx-yes", "bulk leave");
   await shots("leave");
-  assert.deepEqual(failures, []);
-} finally { await ctx.close(); }
+} catch (error) {
+  check("suite ran to the end (" + (error?.message ?? error).split("\n")[0] + ")", false);
+  console.error(error);
+} finally {
+  clearTimeout(watchdog);
+  await ctx.close().catch(() => {});
+}
+console.log(failures.length ? "\nSOME FAILED" : "\nALL PASS");
+process.exit(failures.length ? 1 : 0);

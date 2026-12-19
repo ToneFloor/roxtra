@@ -155,6 +155,9 @@ try {
   check("add popover: new playlist created and the experience put in it", (await named("Weekend"))?.items?.length === 1);
   await a.screenshot({ path: path.join(OUT, "dc-addpop.png") });
   await a.keyboard.press("Escape");
+  // smooth motion: a closed popover stays in the DOM (.rx-closing, pointer-events:none) for its ~200 ms fade. Wait for it to go,
+  // or the selectors below find the OLD popover first, where Weekend is already ticked, and check() does nothing.
+  await a.waitForSelector(".rx-dc-pop[data-rx-add]", { state: "detached", timeout: 5000 });
   await a.mouse.move(5, 5);
   const u1 = await cards.nth(0).getAttribute("data-rx-u");
   const second = a.locator(`li.game-card[data-rx-dc]:not([data-rx-u="${u1}"])`).first();

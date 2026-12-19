@@ -147,6 +147,7 @@ const lazy = {
   "content/peek-ui": "src/content/peek.ts",
   "content/friendextras-ui": "src/content/friendExtras.ts", // Cancel request + Trusted friend on profiles (both default OFF), imported by friendactions.ts only while one is on
   "content/outfitpergame-ui": "src/content/outfitpergame.ts",
+  "content/gamestore-ui": "src/content/gamestoreUi.ts", // Store tools (toolbar in Roblox's Store tab, or the fallback tab), imported by gamestore.ts when a store view first opens
   "content/watch-ui": "src/content/watch.ts",
   "content/queuejoin-ui": "src/content/queuejoin.ts",
   "content/completion-ui": "src/content/completion.ts",
