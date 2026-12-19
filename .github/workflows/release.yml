@@ -1,0 +1,103 @@
+# Builds ROXTRA and attaches the packages to a GitHub release.
+#
+# Run it by pushing a version tag that matches package.json, e.g.
+#   git tag v0.6.4 && git push origin v0.6.4
+# or by hand from the Actions tab ("Run workflow").
+#
+# What ends up on the release:
+#   roxtra-chrome-<v>.zip    unzip + "Load unpacked" (Chrome, Brave, Edge, Vivaldi)
+#   roxtra-chrome-<v>.crx    only when the CRX_PRIVATE_KEY secret is set (signed with that key)
+#   roxtra-firefox-<v>.xpi   unsigned unless AMO_JWT_ISSUER + AMO_JWT_SECRET are set (then signed, unlisted)
+#
+# Secrets (Settings > Secrets and variables > Actions), all optional:
+#   CRX_PRIVATE_KEY   PEM private key used to sign the .crx (keep the same key forever: it decides the extension ID)
+#   AMO_JWT_ISSUER    addons.mozilla.org API key, for a signed Firefox build
+#   AMO_JWT_SECRET    addons.mozilla.org API secret
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium   # a few unit tests (SVG sanitizer, theme scope) use real Chromium
+
+      - name: Version
+        id: v
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "v$VERSION" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match package.json version $VERSION"
+            exit 1
+          fi
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: node --test test/unit/*.test.mjs
+
+      - name: Build
+        run: npm run build
+
+      - name: Package Chrome (zip)
+        run: |
+          mkdir -p out
+          (cd dist/chrome && zip -qr "../../out/roxtra-chrome-${{ steps.v.outputs.version }}.zip" .)
+
+      - name: Package Chrome (crx, signed)
+        env:
+          CRX_PRIVATE_KEY: ${{ secrets.CRX_PRIVATE_KEY }}
+        if: env.CRX_PRIVATE_KEY != ''
+        run: |
+          umask 077
+          printf '%s\n' "$CRX_PRIVATE_KEY" > "$RUNNER_TEMP/key.pem"
+          npx --yes crx3@1 -p "$RUNNER_TEMP/key.pem" -o "out/roxtra-chrome-${{ steps.v.outputs.version }}.crx" dist/chrome
+          rm -f "$RUNNER_TEMP/key.pem"
+
+      - name: Package Firefox (xpi)
+        env:
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          V="${{ steps.v.outputs.version }}"
+          if [ -n "$AMO_JWT_ISSUER" ] && [ -n "$AMO_JWT_SECRET" ]; then
+            npx --yes web-ext@8 sign --source-dir dist/firefox --artifacts-dir out/amo \
+              --channel unlisted --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET"
+            mv out/amo/*.xpi "out/roxtra-firefox-$V.xpi"
+          else
+            (cd dist/firefox && zip -qr "../../out/roxtra-firefox-$V.xpi" .)
+          fi
+
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.v.outputs.version }}
+          name: ROXTRA ${{ steps.v.outputs.version }}
+          files: out/*
+          generate_release_notes: true
+          body: |
+            **Install (Chrome, Brave, Edge, Vivaldi):** download `roxtra-chrome-${{ steps.v.outputs.version }}.zip`, unzip it into a folder you keep, open the extensions page, turn on Developer mode, click "Load unpacked" and pick that folder. Updating: unzip over the same folder and press reload on ROXTRA.
+
+            **Firefox:** `roxtra-firefox-${{ steps.v.outputs.version }}.xpi`. Unsigned builds only install temporarily (about:debugging) or in Firefox Developer/Nightly with signatures turned off. Firefox support is untested.
+
+            **.crx:** only present when the repo has a signing key. Chrome on Windows and Mac blocks .crx files from outside the Web Store, so the zip is the reliable way.
