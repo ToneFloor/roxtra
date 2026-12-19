@@ -16,7 +16,7 @@ const pre = { "access-control-allow-origin": ORIGIN, "access-control-allow-crede
 const json = (route, body, status = 200, h = {}) => route.fulfill({ status, headers: { ...cors, ...h }, body: JSON.stringify(body) });
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
 const setSettings = (patch) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, patch);
-const readDownload = async (page, click) => { const [d] = await Promise.all([page.waitForEvent("download"), click()]); return fs.readFileSync(await d.path(), "utf8").replace(/^\uFEFF/, ""); };
+const readDownload = async (page, click) => { const [d] = await Promise.all([page.waitForEvent("download"), click()]); const t = fs.readFileSync(await d.path(), "utf8"); return d.suggestedFilename().endsWith(".csv") ? t.replace(/^\uFEFF/, "") : t; }; // JSON keeps any BOM: JSON.parse then fails on it
 
 const GID = 4242;
 // Stand-in Configure page: Roblox's Angular page has a title and a hash-routed section below it (markup not captured: see live-selectors.md).
@@ -164,10 +164,30 @@ try {
   await page.waitForSelector("#rx-gc select[aria-label=Compare]", { timeout: 8000 });
   check("one permissions request per role above Guest", calls.filter(c => /roles\/\d+\/permissions/.test(c)).length === 4);
   await page.selectOption("#rx-gc select[aria-label=Compare]", "2");
+  await page.check("#rx-gc label:has-text('Only differences') input");
+  check("one role + Only differences asks for a second role", (await page.textContent("#rx-gc [role=tabpanel]:not([hidden]) .rx-gc-msg")) === "Choose a second role.");
+  await page.uncheck("#rx-gc label:has-text('Only differences') input");
   await page.selectOption("#rx-gc select[aria-label=With]", "3");
+  const heads = await page.$$eval("#rx-gc [role=tabpanel]:not([hidden]) table", (t) => [...t.at(-1).querySelectorAll("thead th")].map((x) => x.textContent).slice(2));
+  const pcsv = await readDownload(page, () => page.click("#rx-gc [role=tabpanel]:not([hidden]) button:has-text('Download CSV')"));
+  check("columns follow Compare then With (Member before higher-ranked Mod)", heads.join() === "Member,Mod" && pcsv.split("\r\n")[0] === "Area,Permission,Member (1),Mod (100)", heads.join() + " / " + pcsv.split("\r\n")[0]);
   await page.check("#rx-gc label:has-text('Only differences') input");
   const diff = await page.$$eval("#rx-gc .rx-gc-diff", e => e.map(x => x.children[1].textContent));
   check("compare Member vs Mod: only the differing permissions", JSON.stringify(diff) === JSON.stringify(["Change ranks", "Kick members"]), diff.join("|"));
+  const agentJson = JSON.parse(await readDownload(page, () => page.click("#rx-gc button:has-text('Agent JSON')")));
+  check("Agent JSON: only the picked Member -> Mod, viewer 10, no member data", agentJson.from === 2 && agentJson.to === 3 && agentJson.viewerId === 10 && agentJson.groupId === GID
+    && agentJson.roles.map((r) => r.id).join() === "2,3" && !/memberCount|members/.test(JSON.stringify(agentJson)), JSON.stringify(agentJson).slice(0, 160));
+  await page.selectOption("#rx-gc select[aria-label=Compare]", "4");
+  check("changing Compare clears With and hides Agent JSON", await page.$eval("#rx-gc select[aria-label=With]", (s) => s.value) === "" && !(await page.$("#rx-gc button:has-text('Agent JSON')")));
+  check("With never offers the Compare role itself", !(await page.$$eval("#rx-gc select[aria-label=With] option", (o) => o.map((x) => x.value))).includes("4"));
+  await page.selectOption("#rx-gc select[aria-label=With]", "2");
+  await page.route("https://users.roblox.com/v1/users/authenticated", r => json(r, { id: 11, name: "other" }));
+  let switchedDl = false; const onDl = () => { switchedDl = true; }; page.on("download", onDl);
+  await page.click("#rx-gc button:has-text('Agent JSON')");
+  await page.waitForSelector("#rx-gc .rx-gc-note:has-text('Reload the page')", { timeout: 8000 });
+  await page.waitForTimeout(500); page.off("download", onDl);
+  check("account switched: Agent JSON saves nothing and says reload", !switchedDl);
+  await page.route("https://users.roblox.com/v1/users/authenticated", r => json(r, { id: 10, name: "me" }));
   await page.screenshot({ path: path.join(OUT, "groupconfig-roles.png") });
 
   // ── 5. audit log ──

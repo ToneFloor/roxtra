@@ -22,7 +22,7 @@ import { groupFunds, groupRevenue, orHidden } from "../shared/creatorApi";
 import { revenueView, download, type Page } from "../shared/revenueView";
 import {
   AUDIT_TYPES, BULK_DELAY_MS, BULK_MAX, assignableRoles, auditCounts, auditCsv, auditLabel, configSection, configureId, filterAudit, filterMembers,
-  flattenPerms, membersCsv, mergeMembers, parseAudit, parseLastOnline, parseMe, parseMembers, parseRoles, permCount, permMatrix, permsCsv, planBulk,
+  comparePair, flattenPerms, membersCsv, roleSnapshot, mergeMembers, parseAudit, parseLastOnline, parseMe, parseMembers, parseRoles, permCount, permMatrix, permsCsv, planBulk,
   type AuditRow, type BulkAction, type Me, type Member, type Role,
 } from "../shared/groupadmin";
 
@@ -92,7 +92,7 @@ const sel = (label: string, opts: [string, string][], v: string, on: (v: string)
   s.value = v; s.addEventListener("change", () => on(s.value));
   return s;
 };
-const btn = (label: string, onclick: () => void, cls = "") => h("button", { type: "button", class: `rx-gc-btn ${cls}`.trim(), onclick }, label);
+const btn = (label: string, onclick: (e: MouseEvent) => void, cls = "") => h("button", { type: "button", class: `rx-gc-btn ${cls}`.trim(), onclick }, label);
 const when = (ms: number) => { const d = new Date(ms); return `${day(ms)} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
 const plural = (n: number, one: string, many = one + "s") => `${full(n)} ${n === 1 ? one : many}`;
 const cur = (c: string) => (c ? `&cursor=${encodeURIComponent(c)}` : "");
@@ -294,31 +294,54 @@ function rolesTab(c: Ctx): HTMLElement {
     const shown = () => {
       const withPerms = roles.filter((r) => perms.has(r.id));
       if (a === "all") return withPerms;
-      return withPerms.filter((r) => String(r.id) === a || String(r.id) === b);
+      return comparePair(roles, a, b) ?? withPerms.filter((r) => String(r.id) === a); // Compare then With, whatever their ranks
     };
     function drawMatrix() {
       const cols = shown();
       if (!cols.length) { matrixBox.replaceChildren(); return; }
       const m = permMatrix(cols.map((r) => perms.get(r.id) ?? null), onlyDiff);
       const opts: [string, string][] = roles.filter((r) => perms.has(r.id)).map((r) => [String(r.id), `${r.name} (${r.rank})`]);
-      const selA = sel("Compare", [["all", "All roles"], ...opts], a, (v) => { a = v; if (a !== "all" && !b) b = opts.find(([k]) => k !== a)?.[0] ?? ""; drawMatrix(); });
-      const selB = sel("With", opts, b, (v) => { b = v; drawMatrix(); });
+      // With is always an explicit pick: changing Compare clears it, and A is not offered as its own partner.
+      const selA = sel("Compare", [["all", "All roles"], ...opts], a, (v) => { a = v; b = ""; drawMatrix(); });
+      const selB = sel("With", [["", "Choose a role"], ...opts.filter(([k]) => k !== a)], b, (v) => { b = v; drawMatrix(); });
       const diff = h("input", { type: "checkbox", checked: onlyDiff, onchange: () => { onlyDiff = !onlyDiff; drawMatrix(); } });
+      // Agent JSON: only for an explicit A -> B pick, only on a real click, only while the same account is signed in; contents stated before the click.
+      const pair = comparePair(roles, a, b);
+      let agent: HTMLElement | "" = "";
+      if (pair) {
+        const [ra, rb] = pair;
+        const agentBtn = btn("Agent JSON", async (e) => {
+          if (!e.isTrusted) return;
+          const json = JSON.stringify(roleSnapshot(c.gid, c.uid, ra, rb, perms), null, 2) + "\n"; // fixed at click time
+          agentBtn.disabled = true;
+          if (!await sameViewer()) { agentBtn.parentElement?.replaceChildren(STALE); return; }
+          agentBtn.disabled = false;
+          if (a !== String(ra.id) || b !== String(rb.id)) return; // picks changed while checking: save nothing
+          download(`roxtra-role-compare-${c.gid}-${ra.id}-${rb.id}-${day(Date.now())}.json`, json, "application/json");
+        });
+        agent = h("p", { class: "rx-gc-note" }, agentBtn, ` Saves your user ID, community ID and both roles (${ra.name} \u2192 ${rb.name}) with all visible permissions. Missing permissions stay unknown.`);
+      }
       matrixBox.replaceChildren(
         h("div", { class: "rx-gc-bar", style: { marginTop: "16px" } }, h("b", null, "Permissions"), selA, a !== "all" ? h("span", null, "with ", selB) : "",
           h("label", { class: "rx-gc-sub" }, diff, " Only differences"), h("span", { class: "rx-gc-sp" }),
-          btn("Download CSV", () => download(`roxtra-role-permissions-${c.gid}-${day(Date.now())}.csv`, permsCsv(cols, m)))),
+          btn("Download CSV", () => download(`roxtra-role-permissions-${c.gid}-${day(Date.now())}.csv`, permsCsv(cols, m)))), agent,
         m.length ? h("div", { class: "rx-gc-scroll" }, h("table", null,
           h("thead", null, h("tr", null, h("th", null, "Area"), h("th", null, "Permission"), ...cols.map((r) => h("th", { class: "rx-n", title: `Rank ${r.rank}` }, r.name)))),
           h("tbody", null, ...m.map((row) => h("tr", { class: new Set(row.values.filter((v) => v !== null)).size > 1 && cols.length === 2 ? "rx-gc-diff" : null },
             h("td", { class: "rx-gc-sub" }, row.group), h("td", null, row.label),
-            ...row.values.map((v) => h("td", { class: `rx-n ${v ? "rx-gc-yes" : "rx-gc-no"}` }, v === null ? "?" : v ? "Yes" : "No"))))))) : msg(onlyDiff ? "These roles have the same permissions." : "No permissions to show."));
+            ...row.values.map((v) => h("td", { class: `rx-n ${v ? "rx-gc-yes" : "rx-gc-no"}` }, v === null ? "?" : v ? "Yes" : "No"))))))) : msg(!onlyDiff ? "No permissions to show." : a !== "all" && !pair ? "Choose a second role." : "No confirmed differences."));
     }
+    // The tab's viewer id is read once at mount: before trusting loaded permissions or saving them, Roblox must still report that account on this community's page.
+    const STALE = "The signed-in account or page changed. Reload the page, then try again.";
+    const sameViewer = async () => configureId(location.search) === c.gid && await freshViewerId() === c.uid;
     async function loadPerms() {
       permBtn.disabled = true; permBtn.textContent = "Loading…";
+      if (!await sameViewer()) { permBtn.textContent = "Reload the page"; matrixBox.replaceChildren(msg(STALE)); return; }
       const list = roles.filter((r) => r.rank > 0).slice(0, PERM_ROLES);
+      // An empty permission set means nothing was readable: shown as hidden / null, never "0 on".
       await Promise.all(list.map((r) => orHidden(rbx<unknown>(`${G}/${c.gid}/roles/${r.id}/permissions`, { private: true, ttl: 300_000, retry429: false }))
-        .then((p) => { perms.set(r.id, p == null ? null : flattenPerms(p)); }).catch(() => { perms.set(r.id, null); })));
+        .then((p) => { const f = p == null ? null : flattenPerms(p); perms.set(r.id, f && Object.keys(f).length ? f : null); }).catch(() => { perms.set(r.id, null); })));
+      if (!await sameViewer()) { perms.clear(); permBtn.textContent = "Reload the page"; drawRoles(); matrixBox.replaceChildren(msg(STALE)); return; }
       permBtn.textContent = "Permissions loaded";
       drawRoles(); drawMatrix();
     }

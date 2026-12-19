@@ -92,8 +92,9 @@ function svg(tag: string, attrs: Record<string, string | number>, ...kids: (Node
   for (const k of kids) el.append(k);
   return el as SVGElement;
 }
-export function download(name: string, csv: string): void {
-  const url = URL.createObjectURL(new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" }));
+export function download(name: string, csv: string, type = "text/csv"): void {
+  // BOM only for CSV (Excel needs it); JSON readers reject it.
+  const url = URL.createObjectURL(new Blob([type === "text/csv" ? "\uFEFF" + csv : csv], { type: `${type};charset=utf-8` }));
   const a = h("a", { href: url, download: name, style: { display: "none" } });
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);

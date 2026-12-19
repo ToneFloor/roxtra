@@ -134,19 +134,34 @@ export function flattenPerms(resp: unknown): Record<string, boolean> {
   return out;
 }
 export type PermRow = { key: string; group: string; label: string; values: (boolean | null)[] };
-/** One row per permission, one value per role (null = that role's permissions could not be read). `onlyDiff` keeps rows where roles differ. */
+/** One row per permission, one value per role (null = unknown: the role's permissions could not be read, or Roblox sent no such key for it).
+ *  `onlyDiff` keeps rows with a confirmed difference (two known values that differ). */
 export function permMatrix(perRole: (Record<string, boolean> | null)[], onlyDiff = false): PermRow[] {
   const keys: string[] = [];
   for (const p of perRole) if (p) for (const k of Object.keys(p)) if (!keys.includes(k)) keys.push(k);
   const out = keys.map((key) => {
     const [g, k] = key.split(".");
-    return { key, group: PERM_GROUPS[g] ?? g, label: label(k ?? key), values: perRole.map((p) => (p ? p[key] ?? false : null)) };
+    return { key, group: PERM_GROUPS[g] ?? g, label: label(k ?? key), values: perRole.map((p) => p?.[key] ?? null) };
   });
   return onlyDiff ? out.filter((r) => new Set(r.values.filter((v) => v !== null)).size > 1) : out;
 }
 export const permCount = (p: Record<string, boolean> | null) => (p ? Object.values(p).filter(Boolean).length : 0);
 export const permsCsv = (roles: Role[], matrix: PermRow[]) =>
   csv(["Area", "Permission", ...roles.map((r) => `${r.name} (${r.rank})`)], matrix.map((m) => [m.group, m.label, ...m.values.map((v) => (v === null ? "" : v ? "yes" : "no"))]));
+
+// Agent JSON (read by scripts/agent.mjs): only the two roles the user picked, A -> B. permissions null = Roblox did not show them;
+// a key missing from one role is unknown, never "off". No member data.
+/** The explicit A -> B pair from the Compare / With pickers, or null (All roles, With not picked, same role, or a role that is gone). */
+export function comparePair(roles: Role[], a: string, b: string): [Role, Role] | null {
+  const ra = roles.find((r) => String(r.id) === a), rb = roles.find((r) => String(r.id) === b);
+  return ra && rb && ra !== rb ? [ra, rb] : null;
+}
+export type SnapRole = { id: number; name: string; rank: number; permissions: Record<string, boolean> | null };
+export type RoleSnapshot = { kind: "roxtra.roleCompare"; version: 1; takenAt: string; groupId: number; viewerId: number; from: number; to: number; roles: [SnapRole, SnapRole] };
+export function roleSnapshot(groupId: number, viewerId: number, from: Role, to: Role, perms: Map<number, Record<string, boolean> | null>, at = Date.now()): RoleSnapshot {
+  const one = (r: Role): SnapRole => { const p = perms.get(r.id); return { id: r.id, name: r.name, rank: r.rank, permissions: p ? { ...p } : null }; };
+  return { kind: "roxtra.roleCompare", version: 1, takenAt: new Date(at).toISOString(), groupId, viewerId, from: from.id, to: to.id, roles: [one(from), one(to)] };
+}
 
 // ── Audit log ──
 export const AUDIT_TYPES = [

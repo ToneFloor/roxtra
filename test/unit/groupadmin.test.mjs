@@ -68,6 +68,17 @@ assert.equal(mat.length, 3);
 const kick = mat.find((r) => r.key.endsWith("removeMembers"));
 assert.deepEqual([kick.group, kick.label, kick.values], ["Members", "Kick members", [false, true, null]]);
 assert.deepEqual(m.permMatrix([pa, pb], true).map((r) => r.label), ["Kick members"], "only the differences");
+// absent key = unknown, never "No" (regression: a key only one role had exported as "no"); Only differences = confirmed only
+const gap = m.permMatrix([{ "groupMembershipPermissions.banMembers": true, "groupMembershipPermissions.changeRank": true }, { "groupMembershipPermissions.changeRank": false }]);
+assert.deepEqual(gap.map((r) => r.values), [[true, null], [true, false]]);
+assert.equal(m.permsCsv([r3, r4], gap).split("\r\n")[1], "Members,Ban members,yes,");
+assert.deepEqual(m.permMatrix([{ "a.b": true }, {}], true), [], "unknown vs known is not a confirmed difference");
+assert.deepEqual(m.permMatrix([{ "a.b": true, "a.c": true }, { "a.c": false }], true).map((r) => r.key), ["a.c"], "real true/false difference kept");
+// Compare / With: a pair only for two explicit, different picks, in picked order (not rank order)
+const prs = [{ id: 9, name: "Owner", rank: 255 }, { id: 2, name: "Member", rank: 1 }];
+assert.equal(m.comparePair(prs, "2", ""), null, "With not picked");
+assert.equal(m.comparePair(prs, "all", "9"), null); assert.equal(m.comparePair(prs, "2", "2"), null); assert.equal(m.comparePair(prs, "2", "7"), null);
+assert.deepEqual(m.comparePair(prs, "2", "9").map((r) => r.id), [2, 9]);
 assert.equal(m.permCount(pb), 2); assert.equal(m.permCount(null), 0);
 assert.equal(m.permsCsv([r3, r4], m.permMatrix([pa, pb], true)).split("\r\n")[1], "Members,Kick members,no,yes");
 
