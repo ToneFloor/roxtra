@@ -120,6 +120,7 @@ const lazy = {
   "content/itemvalue-ui": "src/content/itemValue.ts", // Limited value card + chart (Rolimons strip, resellers, RAP/value lines), imported by content/item.ts once the Market insights panel is near the screen
   "content/ugctester-ui": "src/content/ugcTester.ts", // UGC Tester (try asset ids / item links on your avatar in 3D, read only), imported by item3dUi.ts / itemextras.ts / the Avatar Studio on click
   "content/item3d-ui": "src/content/item3dUi.ts", // item/bundle page 3D view + try-on, imported by content/item3d.ts once the item picture is on screen
+  "content/avatar-grid": "src/content/avatarGrid.ts", // multi-accessory clicks in Roblox's item grid + the Advanced panel, imported by pages/avatar.ts on card hover/click or the Advanced click
   "content/avatar-studio": "src/content/avatareditor.ts", // the Avatar Studio, imported by pages/avatar.ts when its ROXTRA tab is hovered or clicked
   "content/plus-ui": "src/content/plus.ts", // Plus prices on /my/avatar, imported by pages/avatar.ts once a priced card exists (item/catalog pages bundle plus.ts directly)
   "content/avatar-outfits": "src/content/avatarOutfits.ts", // outfits with deleted items on /my/avatar, imported by pages/avatar.ts once an outfit card exists

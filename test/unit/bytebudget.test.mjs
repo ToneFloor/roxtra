@@ -24,7 +24,8 @@ for (const route of catalogRoutes.keys()) PAGES[route] = "https://www.roblox.com
 const MEASURED = {
   home: ["page-home", 129718], game: ["page-game", 195925], profile: ["page-profile", 129347],
   item: ["page-item", 147544], bundle: ["page-bundle", 133213], catalog: ["page-catalog", 131100], // +368: Quick buy gate (src/content/quickBuyGate.ts, 2026-12-17); +400: security review 2026-12-19 (api.ts host guard: credentials + CSRF only to *.roblox.com)
-  avatar: ["page-avatar", 48142], account: ["page-account", 70695], discover: ["page-discover", 119498],
+  avatar: ["page-avatar", 48600], // +458 (2026-12-19): Equip multiple accessories click hook + "Advanced" button finder (~1.1 KB; logic is the lazy content/avatar-grid.js); core/idle had already used ~1.7 KB of the 5% since 48142
+  account: ["page-account", 70695], discover: ["page-discover", 119498],
   friends: ["friends", 137486], inventory: ["inventory", 76687], communities: ["groupextras", 89055], // security review 2026-12-19: api.ts host guard (credentials + CSRF only to *.roblox.com)
   trades: ["trades", 112001], transactions: ["transactions", 80630], // security review 2026-12-19: api.ts host guard (credentials + CSRF only to *.roblox.com)
   buyhelpers: ["buyhelpers", 69329], banned: ["banned", 63538],
