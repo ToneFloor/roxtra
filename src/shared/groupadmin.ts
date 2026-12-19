@@ -14,6 +14,8 @@ const csv = (head: string[], body: (string | number | boolean | null)[][]) => [h
 
 /** Configure page id from `?id=` (null when missing or not a positive integer). */
 export function configureId(search: string): number | null { return posInt(new URLSearchParams(search).get("id")); }
+/** Configure page path, with or without a locale prefix: /communities/configure, /de/groups/configure/. */
+export const isConfigurePath = (p: string) => /^(?:\/[a-z]{2}(?:-[a-z]{2})?)?\/(?:groups|communities)\/configure\/?$/i.test(p);
 /** Which Configure section the hash names: "#!/members" -> "members", "#!/revenue/summary" -> "revenue". */
 export function configSection(hash: string): string {
   const m = /^#!?\/?([A-Za-z-]+)/.exec(hash);

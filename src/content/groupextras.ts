@@ -11,6 +11,7 @@ import { ApiError, rbx } from "../shared/api";
 import { freshViewerId, viewerId } from "../shared/session";
 import { grayGrid } from "../shared/bots";
 import { runBulkUnfriend as runSequential } from "../shared/friends";
+import { isConfigurePath } from "../shared/groupadmin";
 import {
   baseRoleIds, canSeeFunds, dHash, fmtDate, groupIdFromPath, hiddenOnly, isGroupListPath, leaveCandidates, likeRatio,
   resolveLeave, scoreMembers, similarClusters, sortGames, totalVisits,
@@ -450,7 +451,6 @@ function listExtras(s: Settings) {
 }
 
 // ── Configure page (/communities/configure?id=N): the tools panel is the lazy module content/groupconfig-ui.js ──
-const isConfigurePath = (p: string) => /^(?:\/[a-z]{2}(?:-[a-z]{2})?)?\/(?:groups|communities)\/configure\/?$/i.test(p);
 let configUi: Promise<typeof import("./groupConfig")> | null = null;
 function configure(s: Settings) {
   if (s["groups.configTools"] === false) return;

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Offline reader for ROXTRA "Agent JSON" role-compare snapshots (Configure page > Community tools > Roles). No network, no writes.
 // Input is untrusted: every field is checked and re-projected; extra fields are dropped, role names are plain data.
-import { readFileSync, statSync } from "node:fs";
+import { readFileSync, realpathSync, statSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 const HELP = `Usage: node agent.mjs <command> <file.json> [--from ROLE_ID --to ROLE_ID]
 
@@ -20,9 +21,9 @@ Commands:
 Output: one JSON object on stdout, exit 0. Errors: {"ok":false,"error":"..."} on stderr,
 exit 1 for a bad file, exit 2 for bad usage.`;
 
-const MAX_BYTES = 1_000_000, MAX_KEYS = 500;
+export const MAX_BYTES = 1_000_000, MAX_KEYS = 500;
 const KEY = /^[A-Za-z][A-Za-z0-9]{0,63}\.[A-Za-z][A-Za-z0-9]{0,63}$/;
-class Bad extends Error {}
+export class Bad extends Error {}
 const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 const id = (v, what) => { if (!Number.isSafeInteger(v) || v <= 0) throw new Bad(`${what} must be a positive integer`); return v; };
 
@@ -46,7 +47,7 @@ function role(r, i) {
   return { id: id(r.id, `${at}.id`), name: r.name, rank: r.rank, permissions };
 }
 
-function parseSnapshot(text) {
+export function parseSnapshot(text) {
   let s;
   try { s = JSON.parse(text.replace(/^\uFEFF/, "")); } catch { throw new Bad("not valid JSON"); }
   if (!isObj(s)) throw new Bad("top level must be an object");
@@ -61,7 +62,7 @@ function parseSnapshot(text) {
   return { kind: s.kind, version: 1, takenAt: s.takenAt, groupId: id(s.groupId, "groupId"), viewerId: id(s.viewerId, "viewerId"), from, to, roles };
 }
 
-function compare(snap, fromId = snap.from, toId = snap.to) {
+export function compare(snap, fromId = snap.from, toId = snap.to) {
   const A = snap.roles.find((r) => r.id === fromId), B = snap.roles.find((r) => r.id === toId);
   if (!A || !B || A === B) throw new Bad("--from and --to must be the 2 different role ids in the file");
   const keys = [...new Set([...Object.keys(A.permissions ?? {}), ...Object.keys(B.permissions ?? {})])].sort();
@@ -105,4 +106,7 @@ function main(argv) {
   }
 }
 
-process.exitCode = main(process.argv.slice(2));
+// scripts/mcp.mjs imports the validator and diff: only run the CLI when this file is the entry point.
+// realpath: a junction or symlink in the launch path must still count as this file.
+let entry = ""; try { entry = realpathSync(process.argv[1] ?? ""); } catch { /* REPL or stdin */ }
+if (entry === realpathSync(fileURLToPath(import.meta.url))) process.exitCode = main(process.argv.slice(2));

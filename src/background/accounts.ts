@@ -461,6 +461,97 @@ async function importAll(m: { text?: unknown }) {
   return { added, duplicates, skipped };
 }
 
+// Background-only exports for ROXTRA's MCP bridge. Never listed in OPS, so chrome.runtime.onMessage cannot reach them.
+export const mcpAccounts = {
+  list: (opts?: { check?: boolean }) => serial(async () => {
+    const s = await loadSettings();
+    const enabled = s["accounts.enabled"] === true;
+    const store = await readStore();
+    const unlocked = await isUnlocked(store);
+    if (recovering && unlocked) { try { await recover(false); } catch { /* report pendingRecovery below */ } }
+    let signedIn = false; let current: Cur = null; let checkError: string | undefined;
+    if (opts?.check !== false && !recovering) {
+      try {
+        signedIn = !!(await getLive());
+        if (signedIn) {
+          const w = await whoAmI();
+          if (w) current = { userId: w.userId, name: w.name, displayName: w.displayName };
+        }
+      } catch (e) {
+        checkError = e instanceof AcctError ? e.message : "Check failed: " + String(scrub(e)).slice(0, 160);
+      }
+    }
+    return {
+      enabled, accounts: redactAll(store), locked: !!store.lock, unlocked, signedIn, current,
+      pendingRecovery: recovering, max: MAX_ACCOUNTS, ...(checkError ? { checkError } : {}),
+    };
+  }),
+  unlock: (passphrase: string) => serial(async () => {
+    await unlock({ pass: passphrase });
+    return { unlocked: true };
+  }),
+  switchTo: (opts: { id?: string; userId?: number; name?: string; force?: boolean; reloadTabs?: boolean }) => serial(async () => {
+    if (recovering) { await recover(); if (recovering) throw lostSession(); }
+    const store = await readStore(); const key = await keyFor(store);
+    const nameQ = typeof opts?.name === "string" ? opts.name.trim().toLowerCase() : "";
+    const a =
+      (typeof opts?.id === "string" ? store.accounts.find((x) => x.id === opts.id) : undefined) ??
+      (typeof opts?.userId === "number" ? store.accounts.find((x) => x.userId === opts.userId) : undefined) ??
+      (nameQ ? store.accounts.find((x) => x.name.toLowerCase() === nameQ || (x.label ?? "").toLowerCase() === nameQ) : undefined);
+    if (!a) throw new AcctError("missing", "That account is not saved any more.");
+    const live = await getLive();
+    if (opts?.force !== true) await nothingToLose(store, key, live, undefined);
+    const who = await tryCookie((await secretOf(a, key)).reveal(), live, key, a.userId);
+    if (!who) throw new AcctError("expired", "That saved session is no longer valid (it expired, or you signed out of Roblox with it). Your current session was not changed. Sign in to that account normally, then save it again.");
+    if (who.userId !== a.userId) throw new AcctError("mismatch", "That saved session belongs to a different Roblox account, so nothing was changed.");
+    if (a.unverified) await writeStore({ ...store, accounts: store.accounts.map((x) => (x.id === a.id ? { ...x, unverified: undefined } : x)) });
+    await forgetUserId().catch(() => undefined);
+    let reloaded = 0;
+    if (opts?.reloadTabs === true) {
+      const tabs = await chrome.tabs.query({ url: WWW + "*" });
+      for (const t of tabs) if (t.id != null) chrome.tabs.reload(t.id).catch(() => undefined);
+      if (!tabs.length) await chrome.tabs.create({ url: WWW + "home" });
+      reloaded = tabs.length;
+    }
+    return { userId: who.userId, name: who.name, displayName: who.displayName, id: a.id, reloaded };
+  }),
+  saveCurrent: () => serial(async () => {
+    if (recovering) { await recover(); if (recovering) throw lostSession(); }
+    return saveCurrent({});
+  }),
+  exportAll: (opts?: { includeCookies?: boolean }) => serial(async () => {
+    const store = await readStore(); const key = await keyFor(store);
+    if (opts?.includeCookies === false) return { count: store.accounts.length, accounts: redactAll(store) };
+    const secrets = await openAccounts(store, key);
+    return {
+      count: store.accounts.length,
+      accounts: store.accounts.map((a) => ({
+        id: a.id, userId: a.userId, name: a.name, displayName: a.displayName, label: a.label,
+        ...(a.unverified ? { unverified: true } : {}), cookie: secrets.get(a.id)!.reveal(),
+      })),
+    };
+  }),
+  recovery: (action: "status" | "restore" | "discard") => serial(async () => {
+    if (action === "status") {
+      const store = await readStore();
+      const backup = await readBackup();
+      const unlocked = await isUnlocked(store);
+      if (recovering && unlocked) {
+        const rec = await recover(true);
+        return { recovering, unlocked, canRestore: rec?.canRestore ?? false, signedIn: rec?.signedIn ?? !!(await getLive()) };
+      }
+      return { recovering, unlocked, hasBackup: backup !== undefined };
+    }
+    if (action !== "restore" && action !== "discard") throw new AcctError("bad", "Bad request.");
+    if (!recovering) return { resolved: false, recovering: false };
+    const rec = await recover(true);
+    if (!recovering) return { resolved: true, action: "auto" };
+    if (!rec?.ticket) throw lostSession();
+    await resolveRecovery({ ticket: rec.ticket, action });
+    return { resolved: true, action };
+  }),
+};
+
 const OPS: Record<string, (m: any, sender: chrome.runtime.MessageSender) => Promise<object>> = {
   state, resolveRecovery, resetRecovery, saveCurrent, preview, confirmAdd, cancelPending, switch: switchTo, patch, move, remove, setLock, changeLock, unlock, lockNow, wipe, exportAll, importAll, addAnother,
 };

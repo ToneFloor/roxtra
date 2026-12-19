@@ -6,3 +6,6 @@ test/shots/
 *.crx
 *.pem
 .env*
+# local MCP install: host manifest and the one shared report (scripts/mcp.mjs)
+scripts/native-host.json
+scripts/roxtra-mcp/

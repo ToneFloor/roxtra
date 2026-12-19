@@ -20,6 +20,7 @@ import { day, full, parseRevenue } from "../shared/creator";
 import { csvCell } from "../shared/transactions";
 import { groupFunds, groupRevenue, orHidden } from "../shared/creatorApi";
 import { revenueView, download, type Page } from "../shared/revenueView";
+import { MCP_SHARE, mcpSupported, type McpStatus } from "../shared/mcp";
 import {
   AUDIT_TYPES, BULK_DELAY_MS, BULK_MAX, assignableRoles, auditCounts, auditCsv, auditLabel, configSection, configureId, filterAudit, filterMembers,
   comparePair, flattenPerms, membersCsv, roleSnapshot, mergeMembers, parseAudit, parseLastOnline, parseMe, parseMembers, parseRoles, permCount, permMatrix, permsCsv, planBulk,
@@ -319,7 +320,22 @@ function rolesTab(c: Ctx): HTMLElement {
           if (a !== String(ra.id) || b !== String(rb.id)) return; // picks changed while checking: save nothing
           download(`roxtra-role-compare-${c.gid}-${ra.id}-${rb.id}-${day(Date.now())}.json`, json, "application/json");
         });
-        agent = h("p", { class: "rx-gc-note" }, agentBtn, ` Saves your user ID, community ID and both roles (${ra.name} \u2192 ${rb.name}) with all visible permissions. Missing permissions stay unknown.`);
+        // Share with MCP (Chromium only): the same snapshot, same checks, handed to the worker's one fixed share route. Never sent without this click.
+        const said = h("span", { role: "status" });
+        const shareBtn = btn("Share with MCP", async (e) => {
+          if (!e.isTrusted) return;
+          const snapshot = roleSnapshot(c.gid, c.uid, ra, rb, perms); // fixed at click time
+          shareBtn.disabled = true; said.textContent = " Sharing\u2026";
+          if (!await sameViewer()) { shareBtn.parentElement?.replaceChildren(STALE); return; }
+          if (a !== String(ra.id) || b !== String(rb.id)) { shareBtn.disabled = false; said.textContent = ""; return; } // picks changed: share nothing
+          const r = await (chrome.runtime.sendMessage({ type: MCP_SHARE, snapshot }) as Promise<McpStatus | undefined>).catch(() => undefined);
+          shareBtn.disabled = false;
+          said.textContent = " " + (r?.ok ? `Shared ${ra.name} \u2192 ${rb.name} with MCP.` : r?.error ?? "Could not reach ROXTRA. Reload the page.");
+        });
+        const mcp = mcpSupported();
+        agent = h("p", { class: "rx-gc-note" }, agentBtn, ...(mcp ? [" ", shareBtn] : []),
+          ` Saves your user ID, community ID and both roles (${ra.name} \u2192 ${rb.name}) with all visible permissions. Missing permissions stay unknown.`,
+          ...(mcp ? [" Sharing replaces the last report. Any chat with ROXTRA enabled can read it.", said] : []));
       }
       matrixBox.replaceChildren(
         h("div", { class: "rx-gc-bar", style: { marginTop: "16px" } }, h("b", null, "Permissions"), selA, a !== "all" ? h("span", null, "with ", selB) : "",

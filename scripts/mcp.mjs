@@ -1,0 +1,459 @@
+#!/usr/bin/env node
+// ROXTRA MCP: local MCP server + native messaging host.
+//   node mcp.mjs                                   MCP server on stdio (newline JSON-RPC 2.0). 3 report tools + 19 live bridge tools.
+//   node mcp.mjs --native <origin> [--parent-window=N]   Native messaging host "com.roxtra.roles" (the browser starts it):
+//                                                   ops status / connect / share / disconnect / hello / ping / rpc_result,
+//                                                   only for origins in native-host.json.
+// ROOT/link-<16 hex>/ holds report.json (the one shared report, re-validated on every read) and, while live, bridge.json
+// (IPC pipe + token written by the native host's hello). The MCP server writes only the user's explicit savePath file.
+// native-host.json (next to this file, placed at install) is the browser's host manifest; its allowed_origins is the allowlist.
+import { randomBytes, timingSafeEqual } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import net from "node:net";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { Bad, MAX_BYTES, compare, parseSnapshot } from "./agent.mjs";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const ROOT = join(HERE, "roxtra-mcp"), HOST = join(HERE, "native-host.json"), HOST_NAME = "com.roxtra.roles";
+const MAX_FRAME = 2 * 1024 * 1024, MAX_LINE = 65_536, IPC_MAX_LINE = 1024 * 1024, RPC_TIMEOUT = 120_000;
+const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+const onlyKeys = (o, keys) => Object.keys(o).every((k) => keys.includes(k));
+
+// ── Shared state: ROOT/link-<16 hex>/ is one connection, report.json in it the one shared report (re-validated on every read).
+// Connect names a new link folder; disconnect deletes ROOT. A share that overlaps a disconnect writes and renames only inside
+// the folder it loaded, which is gone (or never re-created: a later connect gets a new name), so it fails instead of undoing
+// the disconnect. Each browser message is its own process: there are no locks to go stale.
+function link() {
+  try { return readdirSync(ROOT).filter((n) => /^link-[0-9a-f]{16}$/.test(n)).sort()[0] ?? null; } catch { return null; } // 2 racing connects: all pick the same
+}
+function load() {
+  const l = link();
+  if (!l) return null;
+  const file = join(ROOT, l, "report.json");
+  try { return { link: l, report: statSync(file).size > 2 * MAX_BYTES ? null : parseSnapshot(readFileSync(file, "utf8")) }; }
+  catch { return { link: l, report: null }; } // nothing shared yet, or damaged: no report
+}
+const status = (st = load()) => ({ ok: true, connected: !!st, hasReport: !!st?.report, takenAt: st?.report?.takenAt ?? null });
+
+// ── Live bridge: one IPC server per native host process, reachable by the MCP server through bridge.json.
+let bridge = null; // { link, pipe, token, server, socks, sockPath }
+const pending = new Map(); // rpc id -> { sock, timer }
+
+function ipcReply(sock, o) { try { sock.end(JSON.stringify(o) + "\n"); } catch { /* client already gone */ } }
+
+function stopBridge(removeBridgeFile) {
+  for (const [, e] of pending) { clearTimeout(e.timer); ipcReply(e.sock, { ok: false, error: "disconnected" }); e.sock.graceful = true; }
+  pending.clear();
+  const b = bridge; bridge = null;
+  if (!b) return Promise.resolve();
+  for (const s of b.socks) if (!s.destroyed && !s.graceful) s.destroy();
+  if (removeBridgeFile) {
+    const bf = join(ROOT, b.link, "bridge.json");
+    let mine = true;
+    try { mine = JSON.parse(readFileSync(bf, "utf8")).pid === process.pid; } catch { /* missing or damaged: remove it */ }
+    if (mine) { try { rmSync(bf, { force: true }); } catch { /* already gone */ } }
+  }
+  if (b.sockPath) { try { rmSync(b.sockPath, { force: true }); } catch { /* already gone */ } }
+  return new Promise((resolve) => {
+    let done = false;
+    let timer;
+    const fin = () => { if (done) return; done = true; clearTimeout(timer); for (const s of b.socks) s.destroy(); resolve(); };
+    try { b.server.close(fin); } catch { fin(); }
+    timer = setTimeout(fin, 300); // bound shutdown if a peer never closes
+  });
+}
+
+function onIpc(b, sock) {
+  b.socks.add(sock);
+  sock.on("error", () => {});
+  let buf = Buffer.alloc(0), replied = false, reqId = null;
+  const failLine = (error) => { if (replied) return; replied = true; ipcReply(sock, { ok: false, error }); };
+  sock.on("close", () => {
+    b.socks.delete(sock);
+    const e = reqId && pending.get(reqId);
+    if (e && e.sock === sock) { clearTimeout(e.timer); pending.delete(reqId); }
+  });
+  sock.on("data", (chunk) => {
+    if (replied) return;
+    buf = Buffer.concat([buf, chunk]);
+    const i = buf.indexOf(10);
+    if (i < 0) { if (buf.length > IPC_MAX_LINE) failLine("message too large"); return; }
+    if (i > IPC_MAX_LINE) return failLine("message too large");
+    const line = buf.subarray(0, i).toString("utf8").trim();
+    let m; try { m = JSON.parse(line); } catch { return failLine("bad request"); }
+    if (!isObj(m)) return failLine("bad request");
+    const tok = Buffer.from(typeof m.token === "string" ? m.token : "", "utf8"), want = Buffer.from(b.token, "utf8");
+    if (tok.length !== want.length || !timingSafeEqual(tok, want)) return failLine("unauthorized");
+    if (m.op === "__ping") { replied = true; ipcReply(sock, { ok: true, data: { live: true, pid: process.pid } }); return; }
+    if (typeof m.id !== "string" || !m.id.length || m.id.length > 200 || typeof m.op !== "string" || !m.op.length || m.op.length > 100) return failLine("bad request");
+    replied = true; reqId = m.id;
+    const entry = { sock, timer: null };
+    entry.timer = setTimeout(() => {
+      if (pending.get(reqId) === entry) pending.delete(reqId);
+      ipcReply(sock, { ok: false, error: "timeout" });
+    }, RPC_TIMEOUT);
+    pending.set(reqId, entry);
+    sendNative({ type: "rpc", id: m.id, op: m.op, params: m.params ?? {} });
+  });
+}
+
+function sendNative(o) {
+  try {
+    const b = Buffer.from(JSON.stringify(o)), h = Buffer.alloc(4); h.writeUInt32LE(b.length);
+    process.stdout.write(Buffer.concat([h, b]));
+  } catch { /* browser went away */ }
+}
+
+// ── Native messaging host ──
+// Frames: 4-byte little-endian length + UTF-8 JSON, both ways. Requests carry "op" (+ optional reqId, or snapshot for share).
+function withReq(o, reqId) { return reqId ? { ...o, reqId } : o; }
+
+async function nativeReply(msg) {
+  if (!isObj(msg) || typeof msg.op !== "string") return { ok: false, error: "bad request" };
+  if ("reqId" in msg && (typeof msg.reqId !== "string" || msg.reqId.length < 1 || msg.reqId.length > 100)) return { ok: false, error: "bad request" };
+  const reqId = msg.reqId, bad = () => withReq({ ok: false, error: "bad request" }, reqId);
+  if (msg.op === "rpc_result") {
+    if (!onlyKeys(msg, ["op", "id", "ok", "data", "error", "code", "details"]) || typeof msg.id !== "string") return undefined;
+    const e = pending.get(msg.id);
+    if (!e) return undefined;
+    pending.delete(msg.id);
+    clearTimeout(e.timer);
+    const ok = msg.ok === true;
+    ipcReply(e.sock, ok
+      ? { ok: true, data: msg.data }
+      : { ok: false, error: typeof msg.error === "string" ? msg.error : "rpc failed", ...(msg.code ? { code: msg.code } : {}), ...(msg.details !== undefined ? { details: msg.details } : {}) });
+    return undefined; // rpc_result gets no native reply frame
+  }
+  const st = load();
+  switch (msg.op) {
+    case "status": case "connect": case "disconnect":
+      if (!onlyKeys(msg, ["op", "reqId"])) return bad();
+      if (msg.op === "connect") {
+        if (!st) try { mkdirSync(join(ROOT, `link-${randomBytes(8).toString("hex")}`), { recursive: true }); } catch { return withReq({ ok: false, error: "could not connect" }, reqId); }
+        return withReq(status(), reqId);
+      }
+      if (msg.op === "disconnect") {
+        await stopBridge(false);
+        // retries: a share may be writing inside while this deletes; success only once ROOT is really gone
+        try { rmSync(ROOT, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); } catch { /* reported below */ }
+        return withReq(existsSync(ROOT) ? { ok: false, error: "could not disconnect" } : status(null), reqId);
+      }
+      return withReq(status(st), reqId);
+    case "share": {
+      if (!onlyKeys(msg, ["op", "reqId", "snapshot"])) return bad();
+      if (!st) return withReq({ ok: false, error: "not connected" }, reqId);
+      let report;
+      try { report = parseSnapshot(JSON.stringify(msg.snapshot ?? null)); } catch (e) { return withReq({ ok: false, error: e instanceof Bad ? `invalid report: ${e.message}` : "invalid report" }, reqId); }
+      const dir = join(ROOT, st.link), tmp = join(dir, `report.json.${process.pid}.tmp`); // per-process temp: hosts never share one
+      try {
+        writeFileSync(tmp, JSON.stringify(report), { mode: 0o600 });
+        renameSync(tmp, join(dir, "report.json")); // atomic replace of the one earlier report; fails if this link was disconnected
+      } catch {
+        try { rmSync(tmp, { force: true }); } catch { /* the folder is gone with it */ }
+        return withReq({ ok: false, error: link() === st.link ? "could not save" : "not connected" }, reqId);
+      }
+      return withReq(status({ link: st.link, report }), reqId);
+    }
+    case "hello": {
+      if (!onlyKeys(msg, ["op", "reqId"])) return bad();
+      let cur = st;
+      if (!cur) {
+        try { mkdirSync(join(ROOT, `link-${randomBytes(8).toString("hex")}`), { recursive: true }); } catch { return withReq({ ok: false, error: "could not connect" }, reqId); }
+        cur = load();
+        if (!cur) return withReq({ ok: false, error: "could not connect" }, reqId);
+      }
+      if (!(bridge && bridge.link === cur.link)) {
+        if (bridge) await stopBridge(false);
+        const l = cur.link;
+        const pipe = process.platform === "win32" ? `\\\\.\\pipe\\roxtra-mcp-${l}-${process.pid}` : join(ROOT, l, "bridge.sock");
+        if (process.platform !== "win32") { try { rmSync(pipe, { force: true }); } catch { /* no stale socket */ } }
+        const state = { link: l, pipe, token: randomBytes(32).toString("hex"), server: null, socks: new Set(), sockPath: process.platform === "win32" ? null : pipe };
+        const srv = net.createServer((s) => onIpc(state, s));
+        state.server = srv;
+        try {
+          await new Promise((resolve, reject) => {
+            const onErr = (e) => reject(e);
+            srv.once("error", onErr);
+            srv.listen(pipe, () => { srv.removeListener("error", onErr); resolve(); });
+          });
+        } catch { try { srv.close(); } catch { /* not listening */ } return withReq({ ok: false, error: "could not connect" }, reqId); }
+        srv.on("error", () => {});
+        try {
+          const dir = join(ROOT, l), tmpBridge = join(dir, `bridge.json.${process.pid}.tmp`);
+          writeFileSync(tmpBridge, JSON.stringify({ pipe, token: state.token, pid: process.pid, startedAt: new Date().toISOString() }), { mode: 0o600 });
+          renameSync(tmpBridge, join(dir, "bridge.json"));
+        } catch {
+          try { srv.close(); } catch { /* not listening */ }
+          if (state.sockPath) { try { rmSync(state.sockPath, { force: true }); } catch { /* already gone */ } }
+          return withReq({ ok: false, error: "could not connect" }, reqId);
+        }
+        bridge = state;
+        cur = load();
+      }
+      return withReq({ ...status(cur), live: true }, reqId);
+    }
+    case "ping":
+      if (!onlyKeys(msg, ["op", "reqId"])) return bad();
+      return withReq({ ok: true, pong: true }, reqId);
+    default: return withReq({ ok: false, error: "unknown op" }, reqId);
+  }
+}
+
+function allowedOrigins() {
+  try {
+    const m = JSON.parse(readFileSync(HOST, "utf8"));
+    return m?.name === HOST_NAME && Array.isArray(m.allowed_origins) ? m.allowed_origins.filter((o) => typeof o === "string") : [];
+  } catch { return []; }
+}
+
+function native([origin, ...rest]) {
+  // The browser passes the caller origin, then on Windows --parent-window=N. Anything else: refuse with no reply at all.
+  const ok = typeof origin === "string" && /^chrome-extension:\/\/[a-p]{32}\/$/.test(origin) && allowedOrigins().includes(origin)
+    && rest.every((a) => /^--parent-window=\d{1,20}$/.test(a)) && rest.length <= 1;
+  if (!ok) { process.stderr.write("roxtra: caller not allowed\n"); process.exitCode = 1; return; }
+  const send = sendNative;
+  process.stdout.on("error", () => process.exit(0)); // browser went away
+  let buf = Buffer.alloc(0), chain = Promise.resolve(), closed = false;
+  const shutdown = () => { if (closed) return; closed = true; stopBridge(true).catch(() => {}); };
+  process.stdin.on("data", (chunk) => {
+    buf = Buffer.concat([buf, chunk]);
+    while (buf.length >= 4) {
+      const n = buf.readUInt32LE(0);
+      if (n > MAX_FRAME) { send({ ok: false, error: "message too large" }); process.stdin.destroy(); process.exitCode = 1; return; } // never buffer it
+      if (buf.length < 4 + n) return; // partial frame: wait for the rest
+      const body = buf.subarray(4, 4 + n); buf = buf.subarray(4 + n);
+      let msg; try { msg = JSON.parse(body.toString("utf8")); } catch { send({ ok: false, error: "bad request" }); continue; }
+      chain = chain.then(async () => {
+        try { const r = await nativeReply(msg); if (r !== undefined) send(r); }
+        catch { send({ ok: false, error: "could not save" }); }
+      });
+    }
+  });
+  process.stdin.on("end", () => { chain = chain.then(shutdown, shutdown); });
+  process.stdin.on("close", () => { chain = chain.then(shutdown, shutdown); });
+}
+
+// ── MCP server (stdio) ──
+const NO_LINK = "ROXTRA is not connected. In the ROXTRA toolbar panel, click Connect MCP.";
+const NO_REPORT = "Nothing is shared yet. On a community's Configure page in ROXTRA: Roles, Load permissions, pick Compare and With, then Share with MCP.";
+const LIVE_OFF = "ROXTRA live bridge is not connected. Open the ROXTRA toolbar panel and click Connect MCP.";
+const SNAP_NOTE = "A snapshot the user shared at takenAt, not live. Only these 2 roles; permissions Roblox did not show are unknown.";
+const NONE = { type: "object", properties: {}, additionalProperties: false };
+const RO = { readOnlyHint: true, openWorldHint: false };
+const RW = { readOnlyHint: false };
+
+const STR = { type: "string" }, INT = { type: "integer", minimum: 1 }, RANK = { type: "integer", minimum: 0, maximum: 255 }, BOOL = { type: "boolean" };
+const obj = (properties = {}, required) => ({ type: "object", properties, additionalProperties: false, ...(required ? { required } : {}) });
+const live = (name, op, description, schema, readOnly = false) => ({ tool: { name, description, inputSchema: schema, annotations: readOnly ? RO : RW }, op, schema, readOnly });
+
+const LIVE_DEFS = [
+  live("roxtra_accounts_list", "accounts.list", "List the user's saved ROXTRA browser accounts (local).", obj({ check: BOOL }), true),
+  live("roxtra_accounts_unlock", "accounts.unlock", "Unlock the saved-accounts vault with the user's passphrase.", obj({ passphrase: { ...STR, maxLength: 1024 } }, ["passphrase"])),
+  live("roxtra_account_switch", "accounts.switch", "Switch the active Roblox account by id, userId, or name.", obj({ id: STR, userId: INT, name: STR, force: BOOL, reloadTabs: BOOL })),
+  live("roxtra_account_save_current", "accounts.saveCurrent", "Save the current browser session as a saved account.", obj()),
+  live("roxtra_accounts_export", "accounts.export", "Export the saved accounts; include cookies only when asked.", obj({ includeCookies: BOOL }), true),
+  live("roxtra_accounts_recovery", "accounts.recovery", "Account vault recovery: status, restore, or discard.", obj({ action: { ...STR, enum: ["status", "restore", "discard"] } }, ["action"])),
+  live("roxtra_group_info", "group.info", "Get a group's info and optionally the active account's permissions.", obj({ groupId: INT, includePermissions: BOOL }, ["groupId"]), true),
+  live("roxtra_group_join", "group.join", "Join a group as the active account.", obj({ groupId: INT }, ["groupId"])),
+  live("roxtra_group_members", "group.members", "List group members or pending join requests.", obj({ groupId: INT, kind: { ...STR, enum: ["members", "joinRequests"] }, roleId: INT, limit: INT, cursor: STR }, ["groupId"]), true),
+  live("roxtra_group_accept_join", "group.acceptJoin", "Accept a pending join request.", obj({ groupId: INT, userId: INT }, ["groupId", "userId"])),
+  live("roxtra_group_create_role", "group.createRole", "Create a group role.", obj({ groupId: INT, name: STR, description: { ...STR, minLength: 0 }, rank: RANK, usingGroupFunds: BOOL, hidden: BOOL }, ["groupId", "name", "rank"])),
+  live("roxtra_group_update_role", "group.updateRole", "Update a group role's name, description, rank, or hidden flag.", obj({ groupId: INT, roleId: INT, name: STR, description: { ...STR, minLength: 0 }, rank: RANK, hidden: BOOL }, ["groupId", "roleId"])),
+  live("roxtra_group_set_role_permissions", "group.setRolePermissions", "Set a group role's permissions object or grant all permissions.", obj({ groupId: INT, roleId: INT, permissions: { type: "object" }, grantAll: BOOL }, ["groupId", "roleId"])),
+  live("roxtra_group_set_member_role", "group.setMemberRole", "Change a member's role in a group.", obj({ groupId: INT, userId: INT, roleId: INT }, ["groupId", "userId", "roleId"])),
+  live("roxtra_apikeys_scopes", "apikeys.scopes", "List Open Cloud API key scopes and their allowed operations.", obj(), true),
+  live("roxtra_apikeys_list", "apikeys.list", "List Open Cloud API keys.", obj({ creatorType: { ...STR, enum: ["User", "Group"] }, creatorId: INT, limit: INT, cursor: STR }), true),
+  live("roxtra_apikey_create", "apikeys.create", "Create an Open Cloud API key; optionally save the result into a local JSON file (savePath).", obj({ name: STR, description: { ...STR, minLength: 0 }, creatorType: { ...STR, enum: ["User", "Group"] }, creatorId: INT, scopes: { type: "array" }, allowedIps: { type: "array", items: STR }, expirationTime: STR, rawBody: { type: "object" }, savePath: { ...STR, maxLength: 4096 } })),
+  live("roxtra_apikey_revoke", "apikeys.revoke", "Revoke an Open Cloud API key.", obj({ apiKeyId: STR }, ["apiKeyId"])),
+  live("roxtra_roblox_fetch", "roblox.fetch", "Make an authenticated Roblox API request as the active account.", obj({ url: STR, method: { ...STR, enum: ["GET", "POST", "PATCH", "PUT", "DELETE"] }, body: {}, headers: { type: "object" }, csrf: BOOL }, ["url"])),
+];
+const LIVE = new Map(LIVE_DEFS.map((d) => [d.tool.name, d]));
+
+const TOOLS = [
+  { name: "roxtra_status", description: "Whether ROXTRA is connected, a shared two-role report is waiting, and the live browser bridge is up (live).", inputSchema: NONE, annotations: RO },
+  { name: "roxtra_inspect_roles", description: "The shared report: community id, the user's id, and the 2 roles (id, name, rank, visible permissions as true/false; null = Roblox did not show them).", inputSchema: NONE, annotations: RO },
+  { name: "roxtra_compare_roles", description: "What changes from role 'from' to role 'to' in the shared report: added, removed, unknown, hidden, complete. Defaults to the report's own direction; pass both from and to (the report's 2 role ids) to reverse it.",
+    inputSchema: { type: "object", properties: { from: { type: "integer", minimum: 1 }, to: { type: "integer", minimum: 1 } }, additionalProperties: false }, annotations: RO },
+  ...LIVE_DEFS.map((d) => d.tool),
+];
+
+function badValue(v, s) {
+  if (v === undefined) return null;
+  if (s.type === "integer") {
+    const min = s.minimum ?? 1, max = s.maximum ?? Number.MAX_SAFE_INTEGER;
+    return Number.isSafeInteger(v) && v >= min && v <= max ? null : `must be an integer between ${min} and ${max}`;
+  }
+  if (s.type === "string") {
+    if (typeof v !== "string") return "must be a string";
+    if (v.length < (s.minLength ?? 1)) return "must be a non-empty string";
+    if (v.length > (s.maxLength ?? 10_000)) return "is too long";
+    if (s.enum && !s.enum.includes(v)) return `must be one of ${s.enum.join(", ")}`;
+    return null;
+  }
+  if (s.type === "boolean") return typeof v === "boolean" ? null : "must be a boolean";
+  if (s.type === "array") {
+    if (!Array.isArray(v)) return "must be an array";
+    if (s.items) for (const x of v) { const e = badValue(x, s.items); if (e) return e; }
+    return null;
+  }
+  if (s.type === "object") return isObj(v) ? null : "must be an object";
+  return null;
+}
+function validateArgs(def, args) {
+  for (const k of Object.keys(args)) if (!(k in def.schema.properties)) return "an argument is not allowed";
+  for (const k of def.schema.required ?? []) if (!(k in args)) return `${k} is required`;
+  for (const k of Object.keys(args)) { const e = badValue(args[k], def.schema.properties[k]); if (e) return `${k} ${e}`; }
+  return null;
+}
+
+// ── MCP server: live bridge client ──
+function bridgeInfo() {
+  const l = link();
+  if (!l) return null;
+  try {
+    const b = JSON.parse(readFileSync(join(ROOT, l, "bridge.json"), "utf8"));
+    return isObj(b) && typeof b.pipe === "string" && b.pipe && typeof b.token === "string" && b.token ? b : null;
+  } catch { return null; }
+}
+function callBridge(op, params = {}, timeoutMs = RPC_TIMEOUT) {
+  const b = bridgeInfo();
+  if (!b) return Promise.resolve({ ok: false, error: LIVE_OFF });
+  return new Promise((resolve) => {
+    let done = false, buf = "", timer = null, sock = null;
+    const finish = (v) => {
+      if (done) return; done = true;
+      clearTimeout(timer);
+      try { sock?.destroy(); } catch { /* already closed */ }
+      resolve(v);
+    };
+    timer = setTimeout(() => finish({ ok: false, error: "ROXTRA live bridge timed out." }), timeoutMs);
+    sock = net.connect(b.pipe);
+    sock.setEncoding("utf8");
+    sock.on("connect", () => { try { sock.write(JSON.stringify({ id: randomBytes(12).toString("hex"), token: b.token, op, params }) + "\n"); } catch { finish({ ok: false, error: LIVE_OFF }); } });
+    sock.on("data", (chunk) => {
+      buf += chunk;
+      const i = buf.indexOf("\n");
+      if (i < 0) { if (buf.length > 2 * 1024 * 1024) finish({ ok: false, error: "bridge reply too large" }); return; }
+      try { const m = JSON.parse(buf.slice(0, i)); finish(isObj(m) ? m : { ok: false, error: "bad bridge reply" }); }
+      catch { finish({ ok: false, error: "bad bridge reply" }); }
+    });
+    sock.on("error", () => finish({ ok: false, error: LIVE_OFF }));
+    sock.on("close", () => { if (!done) finish({ ok: false, error: LIVE_OFF }); });
+  });
+}
+
+function saveKey(file, args, data) {
+  mkdirSync(dirname(file), { recursive: true });
+  let keys = [];
+  if (existsSync(file)) {
+    const prev = JSON.parse(readFileSync(file, "utf8"));
+    if (!isObj(prev) || !Array.isArray(prev.keys)) throw new Error("bad keys file");
+    keys = prev.keys;
+  }
+  const now = new Date().toISOString(), rb = isObj(args.rawBody) ? args.rawBody : {};
+  const entry = { savedAt: now, name: args.name ?? rb.name, creatorType: args.creatorType ?? rb.creator?.type, creatorId: args.creatorId ?? rb.creator?.id, ...(isObj(data) ? data : {}) };
+  for (const k of Object.keys(entry)) if (entry[k] === undefined) delete entry[k];
+  keys.push(entry);
+  const tmp = `${file}.${process.pid}.tmp`;
+  try {
+    writeFileSync(tmp, JSON.stringify({ updatedAt: now, keys }, null, 2), { mode: 0o600 });
+    renameSync(tmp, file);
+  } catch (e) { try { rmSync(tmp, { force: true }); } catch { /* not written */ } throw e; }
+}
+
+async function callTool(name, args) {
+  const out = (o, isError = false) => ({ content: [{ type: "text", text: JSON.stringify(o) }], structuredContent: o, ...(isError ? { isError: true } : {}) });
+  const fail = (error) => out({ ok: false, error }, true);
+  args ??= {};
+  if (!isObj(args)) return fail("arguments must be an object");
+  const st = load();
+  if (name === "roxtra_status") {
+    if (!onlyKeys(args, [])) return fail("this tool takes no arguments");
+    const liveOn = st ? (await callBridge("__ping", {}, 500)).ok === true : false;
+    if (!st?.report) return out({ ...status(st), live: liveOn, hint: st ? NO_REPORT : NO_LINK });
+    const r = st.report, brief = (id) => { const x = r.roles.find((q) => q.id === id); return { id: x.id, name: x.name, rank: x.rank }; };
+    return out({ ...status(st), live: liveOn, groupId: r.groupId, from: brief(r.from), to: brief(r.to), note: SNAP_NOTE });
+  }
+  if (name === "roxtra_inspect_roles") {
+    if (!onlyKeys(args, [])) return fail("this tool takes no arguments");
+    if (!st?.report) return fail(st ? NO_REPORT : NO_LINK);
+    return out({ ok: true, ...st.report, note: SNAP_NOTE });
+  }
+  if (name === "roxtra_compare_roles") {
+    if (!onlyKeys(args, ["from", "to"])) return fail("only from and to are allowed");
+    if (("from" in args) !== ("to" in args)) return fail("give both from and to, or neither");
+    for (const k of ["from", "to"]) if (k in args && (!Number.isSafeInteger(args[k]) || args[k] <= 0)) return fail(`${k} must be a positive integer role id`);
+    if (!st?.report) return fail(st ? NO_REPORT : NO_LINK);
+    try { return out({ ...compare(st.report, args.from, args.to), note: SNAP_NOTE }); }
+    catch (e) { if (e instanceof Bad) return fail("from and to must be the 2 different role ids in the report"); throw e; }
+  }
+  const def = LIVE.get(name);
+  if (!def) return fail("unknown tool");
+  const bad = validateArgs(def, args);
+  if (bad) return fail(bad);
+  if (name === "roxtra_account_switch" && !("id" in args) && !("userId" in args) && !("name" in args)) return fail("give at least one of id, userId, name");
+  if (name === "roxtra_apikey_create" && !("name" in args) && !("rawBody" in args)) return fail("give name or rawBody");
+  let params = args, savePath;
+  if (name === "roxtra_apikey_create" && "savePath" in args) { const { savePath: sp, ...rest } = args; savePath = sp; params = rest; }
+  const res = await callBridge(def.op, params);
+  if (!isObj(res) || res.ok !== true) {
+    const r = isObj(res) ? res : {};
+    return out({ ok: false, error: typeof r.error === "string" ? r.error : "bridge error", ...(r.code ? { code: r.code } : {}), ...(r.details !== undefined ? { details: r.details } : {}) }, true);
+  }
+  const data = res.data;
+  if (savePath !== undefined) {
+    try { saveKey(savePath, args, data); } catch { return fail("could not save API key record"); }
+    return out(isObj(data) ? { ...data, savedTo: savePath } : data === undefined ? { savedTo: savePath } : { data, savedTo: savePath });
+  }
+  return out(isObj(data) ? data : data === undefined ? { ok: true } : { data });
+}
+
+const VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
+async function rpcReply(line) {
+  let m; try { m = JSON.parse(line); } catch { return { jsonrpc: "2.0", id: null, error: { code: -32700, message: "parse error" } }; }
+  const idOk = (v) => (typeof v === "string" && v.length <= 200) || Number.isSafeInteger(v);
+  const id = isObj(m) && idOk(m.id) ? m.id : null;
+  const err = (code, message) => ({ jsonrpc: "2.0", id, error: { code, message } });
+  if (!isObj(m) || m.jsonrpc !== "2.0" || typeof m.method !== "string") return err(-32600, "invalid request");
+  if (!("id" in m)) return null; // notification (notifications/initialized, cancelled ...): no reply
+  if (!idOk(m.id)) return err(-32600, "invalid request id");
+  const ok = (result) => ({ jsonrpc: "2.0", id, result });
+  const p = isObj(m.params) ? m.params : {};
+  switch (m.method) {
+    case "initialize": return ok({ protocolVersion: VERSIONS.includes(p.protocolVersion) ? p.protocolVersion : VERSIONS[0], capabilities: { tools: {} },
+      serverInfo: { name: "roxtra", version: "2" },
+      instructions: "ROXTRA. Live tools use the user's local ROXTRA browser bridge (click Connect MCP in the ROXTRA toolbar panel): saved accounts and switching, group and role/admin permissions, Open Cloud API keys, authenticated Roblox requests. The 3 report tools answer from one shared two-role role report. Start with roxtra_status." });
+    case "ping": return ok({});
+    case "tools/list": return ok({ tools: TOOLS });
+    case "tools/call":
+      if (typeof p.name !== "string" || !TOOLS.some((t) => t.name === p.name)) return err(-32602, "unknown tool");
+      return ok(await callTool(p.name, p.arguments));
+    default: return err(-32601, "method not found");
+  }
+}
+
+function server() {
+  let buf = "", skipping = false, chain = Promise.resolve();
+  const write = (o) => { if (o) process.stdout.write(JSON.stringify(o) + "\n"); };
+  const enqueue = (fn) => { chain = chain.then(fn).catch(() => {}); };
+  const TOO_BIG = { jsonrpc: "2.0", id: null, error: { code: -32600, message: "message too large" } };
+  process.stdout.on("error", () => process.exit(0));
+  process.stdin.setEncoding("utf8");
+  process.stdin.on("data", (chunk) => {
+    buf += chunk;
+    let i;
+    while ((i = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+      if (skipping) { skipping = false; continue; } // tail of an oversized line
+      if (line.length > MAX_LINE) enqueue(() => write(TOO_BIG));
+      else if (line) enqueue(async () => write(await rpcReply(line)));
+    }
+    if (buf.length > MAX_LINE) { buf = ""; if (!skipping) { enqueue(() => write(TOO_BIG)); skipping = true; } } // no newline yet: drop it as it streams
+  });
+}
+
+const argv = process.argv.slice(2);
+if (argv[0] === "--native") native(argv.slice(1));
+else if (!argv.length) server();
+else { process.stderr.write("Usage: node mcp.mjs (MCP server on stdio) | node mcp.mjs --native <origin> [--parent-window=N]\n"); process.exitCode = 2; }

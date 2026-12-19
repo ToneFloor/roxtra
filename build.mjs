@@ -43,7 +43,8 @@ const manifest = (target) => ({
   permissions: ["storage", "webNavigation", "alarms", "notifications", "cookies", "contextMenus", "clipboardWrite", "declarativeNetRequestWithHostAccess"],
   // declarativeNetRequestWithHostAccess + the gamejoin host below: only the server-region rule (src/shared/regionRule.ts), which sets the Roblox app User-Agent on Roxtra's own tagged lookups and on nothing else
   // playtime: presence/users for the 1-minute poll, games/thumbnails for names and icons on the Playtime page
-  host_permissions: ["https://presence.roblox.com/*", "https://users.roblox.com/*", "https://games.roblox.com/*", "https://thumbnails.roblox.com/*", "https://api.rolimons.com/*", "https://trades.roblox.com/*", "https://catalog.roblox.com/*", "https://friends.roblox.com/*", "https://devforum.roblox.com/*", "https://www.roblox.com/*", "https://gamejoin.roblox.com/*", "https://privatemessages.roblox.com/*"],
+  // *.roblox.com: the live MCP bridge sends authenticated Roblox API requests (groups, Cloud API keys, roblox.fetch) from the worker
+  host_permissions: ["https://presence.roblox.com/*", "https://users.roblox.com/*", "https://games.roblox.com/*", "https://thumbnails.roblox.com/*", "https://api.rolimons.com/*", "https://trades.roblox.com/*", "https://catalog.roblox.com/*", "https://friends.roblox.com/*", "https://devforum.roblox.com/*", "https://www.roblox.com/*", "https://gamejoin.roblox.com/*", "https://privatemessages.roblox.com/*", "https://*.roblox.com/*"],
   declarative_net_request: { rule_resources: [REGION_RULESET] },
   action: { default_title: "Roxtra", default_popup: "options/popup.html", default_icon: { 16: "icons/16.png", 32: "icons/32.png" } },
   options_ui: { page: "options/options.html", open_in_tab: true },
@@ -75,7 +76,8 @@ const manifest = (target) => ({
   ].map(withLocale),
   ...(target === "firefox"
     ? { background: { scripts: ["background.js"] }, browser_specific_settings: { gecko: { id: "roxtra@localhost", strict_min_version: "128.0" } } }
-    : { background: { service_worker: "background.js" } }),
+    // nativeMessaging (Chromium only, optional): asked for on the popup's Connect MCP click; the local role-report helper scripts/mcp.mjs
+    : { background: { service_worker: "background.js" }, optional_permissions: ["nativeMessaging"] }),
 });
 
 const idle = {

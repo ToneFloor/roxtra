@@ -58,6 +58,43 @@ Every feature can be switched on or off in ROXTRA settings.
 - ROXTRA only talks to Roblox itself, plus one cached request to Rolimons for Limited item values, used by the trade tools.
 - Account switcher data never leaves your computer.
 
+## Connect ROXTRA to chat
+
+With **Connect MCP** on in the ROXTRA toolbar popup, an enabled chat can use your connected ROXTRA session:
+list and switch saved accounts (passphrase required), read, join and accept members, create or update roles and permissions,
+create, list and revoke Open Cloud API keys (optionally saved to a local JSON file), and send authenticated Roblox API requests.
+It can also read the role comparison you share from Roles. When disconnected, nothing is shared until you connect.
+
+1. With the Windows companion installed, open the ROXTRA toolbar popup in Vivaldi and choose **Connect MCP**.
+   Allow Vivaldi to talk to the local companion. If the popup closes, reopen it to check the connection.
+2. Open **Configure Community → Community tools → Roles → Load permissions**. Pick two roles, then choose **Share with MCP**.
+3. In a chat with ROXTRA enabled, ask “What permissions would the second role gain or lose?”
+
+Sharing replaces the previous report. It includes your user ID, the community ID, the export time and both roles with their visible permissions.
+Chats with this MCP enabled can read the report. **Disconnect MCP** clears the local copy.
+It cannot erase information already sent to a chat. Share again after a change to get fresh results.
+
+### Windows setup for the unpacked Vivaldi extension
+
+From the source folder, run the following in PowerShell with Node.js installed.
+Replace `EXTENSION_ID` with ROXTRA's ID from `vivaldi://extensions`.
+
+```powershell
+npm run build
+.\scripts\install-mcp.ps1 -ExtensionId EXTENSION_ID
+$server = Join-Path $env:LOCALAPPDATA 'Roxtra\MCP\mcp.mjs'
+room-cli mcp add roxtra --command (Get-Command node.exe).Source '--' "$server"
+```
+
+If ROXTRA was already running, reload the unpacked extension in Vivaldi to pick up the new permission.
+Refresh any open Configure Community tabs.
+
+The installer registers a [native messaging host](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging)
+for this Windows user and restricts it to the supplied extension ID.
+Cloudroom starts the reader over [standard input and output](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports).
+No network port is opened. Turn on **roxtra** in the MCP menu of each chat that should see reports.
+After a new build, rerun the installer to update the helper, then use `room-cli mcp restart roxtra` instead of adding the server again.
+
 ## Compare roles with a local agent
 
 1. Open **Configure Community → Community tools → Roles → Load permissions**.

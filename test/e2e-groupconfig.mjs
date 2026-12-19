@@ -177,6 +177,10 @@ try {
   const agentJson = JSON.parse(await readDownload(page, () => page.click("#rx-gc button:has-text('Agent JSON')")));
   check("Agent JSON: only the picked Member -> Mod, viewer 10, no member data", agentJson.from === 2 && agentJson.to === 3 && agentJson.viewerId === 10 && agentJson.groupId === GID
     && agentJson.roles.map((r) => r.id).join() === "2,3" && !/memberCount|members/.test(JSON.stringify(agentJson)), JSON.stringify(agentJson).slice(0, 160));
+  await page.click("#rx-gc button:has-text('Share with MCP')");
+  await page.waitForSelector("#rx-gc .rx-gc-note [role=status]:has-text('Connect MCP')", { timeout: 8000 });
+  check("Share with MCP without Connect: refused by the worker, says how to connect", true);
+  await page.screenshot({ path: path.join(OUT, "groupconfig-mcp.png") });
   await page.selectOption("#rx-gc select[aria-label=Compare]", "4");
   check("changing Compare clears With and hides Agent JSON", await page.$eval("#rx-gc select[aria-label=With]", (s) => s.value) === "" && !(await page.$("#rx-gc button:has-text('Agent JSON')")));
   check("With never offers the Compare role itself", !(await page.$$eval("#rx-gc select[aria-label=With] option", (o) => o.map((x) => x.value))).includes("4"));

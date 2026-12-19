@@ -5,6 +5,7 @@ import { loadSettings, saveSettings } from "../shared/settingsCore";
 import { togglePreset } from "../shared/streamer";
 import { shortcutLabel } from "../shared/powersearchCfg";
 import { h } from "../shared/dom";
+import { MCP_PERM, mcpCall, mcpSupported, type McpStatus } from "../shared/mcp";
 
 /** Settings `page` values ("/games", "/profile", "/my/avatar") are path segments; a locale prefix (/de/) does not matter. */
 export function pageOptions(url: string) {
@@ -44,6 +45,8 @@ async function main() {
     st.checked = next !== "off";
   });
 
+  if (mcpSupported()) void mcpRow(); // Chromium builds only: Firefox has no optional nativeMessaging, so the row stays hidden
+
   const here = document.getElementById("here")!;
   const reload = document.getElementById("reload") as HTMLButtonElement;
   const opts = tab?.url ? pageOptions(tab.url) : [];
@@ -57,5 +60,36 @@ async function main() {
   }
   reload.addEventListener("click", () => { if (tab?.id != null) void chrome.tabs.reload(tab.id); window.close(); });
   document.getElementById("all")!.addEventListener("click", () => { void chrome.runtime.openOptionsPage(); window.close(); });
+}
+
+// MCP chat link: the user connects and disconnects here; nothing is shared until Share with MCP on a community's Roles tab.
+async function mcpRow() {
+  const row = document.getElementById("mcp")!, st = document.getElementById("mcp-st")!, b = document.getElementById("mcp-btn") as HTMLButtonElement;
+  const OFF = "Nothing is shared until you connect.";
+  const ON = "Connected. Any chat with ROXTRA enabled can use your connected ROXTRA session: saved accounts, communities, roles, API keys and Roblox requests.";
+  let connected = false;
+  const show = (r: McpStatus, done = "") => {
+    connected = r.ok && r.connected;
+    b.textContent = connected ? "Disconnect MCP" : "Connect MCP";
+    st.textContent = !r.ok ? r.error : done || (connected ? ON : OFF);
+  };
+  const idle: McpStatus = { ok: true, connected: false, hasReport: false, takenAt: null };
+  show(await chrome.permissions.contains(MCP_PERM).catch(() => false) ? await mcpCall({ op: "status" }) : idle);
+  b.addEventListener("click", async () => {
+    b.disabled = true;
+    try {
+      if (!connected) {
+        if (!await chrome.permissions.request(MCP_PERM).catch(() => false)) return show({ ok: false, error: "Not connected: the browser permission was not given." });
+        show(await mcpCall({ op: "connect" }));
+      } else {
+        const r = await mcpCall({ op: "disconnect" });
+        // Failed: keep the permission and the Disconnect button so the user can retry; the report may still be readable.
+        if (!r.ok) return show({ ok: true, connected: true, hasReport: true, takenAt: null }, "Could not disconnect. Your last shared report may still be readable. Try again.");
+        await chrome.permissions.remove(MCP_PERM).catch(() => false);
+        show(r, "Disconnected. The shared report is deleted.");
+      }
+    } finally { b.disabled = false; }
+  });
+  row.hidden = false; // only clickable once the listener exists and the first status has rendered
 }
 void main();

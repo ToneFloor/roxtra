@@ -7,7 +7,7 @@ import type { PublicAccount } from "../shared/accounts";
 const WWW = "https://www.roblox.com";
 const FONT = "https://cdn.foundation.roblox.com/current/fonts/builder-sans/BuilderSans-";
 type Who = { userId: number; name: string; displayName: string };
-type State = { enabled: boolean; accounts: PublicAccount[]; locked: boolean; unlocked: boolean; current: Who | null };
+type State = { enabled: boolean; accounts: PublicAccount[]; locked: boolean; unlocked: boolean; signedIn: boolean | null; current: Who | null };
 
 document.body.className = new URLSearchParams(location.search).get("t") === "light" ? "light-theme" : "dark-theme";
 // No color-scheme here: one that differs from the frame's makes the browser paint an opaque page behind the list.
@@ -83,18 +83,28 @@ function show(...kids: (Node | null)[]) {
 /** The worker does not know this window (no real click opened it): show nothing about the accounts, at a height that says nothing. */
 const refused = (e: unknown) => (e as { code?: string }).code === "sender" && (show(error("Close this window and open it again from the gear menu.")), true);
 
+function offerRefresh(message: string) {
+  show(error(message), h("button", { class: "btn pri", type: "button", onclick: (e: Event) => void run(e.currentTarget as HTMLElement, load) }, "Refresh accounts"), manage());
+}
+
+function failed(e: unknown, loading = false) {
+  if (refused(e)) return;
+  const { code, message } = e as Error & { code?: string };
+  if (code === "changed") return offerRefresh("The browser login changed. Refresh to see who's signed in.");
+  if (code === "restore") return show(error("Recovery is unfinished. Open Manage accounts to review the backup."), manage("btn pri"));
+  if (code === "locked" || code === "off") {
+    if (!st) return show(error(message), manage());
+    if (code === "locked") st.unlocked = false;
+    else st.enabled = false;
+  } else if (loading || st.unlocked) return offerRefresh(message || "Couldn't verify who's signed in.");
+  draw(message);
+}
+
 /** Runs one action with every control disabled. A switch or a sign-in reloads the page, so only a failure (or `then`) redraws. */
 async function run(btn: HTMLElement | null, fn: () => Promise<unknown>, then?: () => unknown) {
   btn?.setAttribute("aria-busy", "true");
   for (const b of root.querySelectorAll<HTMLButtonElement | HTMLInputElement>("button,input")) b.disabled = true;
-  try { await fn(); await then?.(); } catch (e) {
-    if (refused(e)) return;
-    // locked (or turned off) since the list was drawn: show the passphrase field (or the off note) with the message, not a dead list
-    const code = (e as { code?: string }).code;
-    if (code === "locked") st.unlocked = false;
-    if (code === "off") st.enabled = false;
-    draw((e as Error).message);
-  }
+  try { await fn(); await then?.(); } catch (e) { failed(e); }
 }
 
 function check(): SVGSVGElement {
@@ -136,14 +146,19 @@ function draw(err = "") {
       h("label", { for: "pass" }, "Passphrase"), pass, bad, h("button", { class: "btn pri", type: "submit" }, "Unlock")), manage());
   }
   const cur = st.current, saved = cur && st.accounts.find((a) => a.userId === cur.userId);
+  const warn = !cur && st.signedIn !== false
+    ? h("p", { class: "err", role: "alert" }, "Couldn't verify who's signed in. ", h("button", { class: "link", type: "button", onclick: (e: Event) => void run(e.currentTarget as HTMLElement, load) }, "Refresh"))
+    : null;
   const now = cur && h("li", null, h("div", { class: "row", "aria-current": "true" }, face(cur, saved?.avatar),
     saved ? null : h("button", { class: "btn small", type: "button", id: "save", "aria-label": `Save ${label(cur)}`, onclick: (e: Event) => void run(e.currentTarget as HTMLElement, () => call("saveCurrent", { from: cur.userId }), load) }, "Save"),
     h("span", { role: "img", "aria-label": "Signed in now", style: "display:flex" }, check())));
   const rest = st.accounts.filter((a) => a !== saved).map((a) => h("li", null,
     h("button", { class: "row", type: "button", "data-user": a.userId, "aria-label": `Switch to ${label(a)}, @${a.name}`, onclick: (e: Event) => { if (cur && !saved) askSave(cur, a); else void switchTo(e.currentTarget as HTMLElement, a); } }, face(a, a.avatar))));
-  show(bad, now || rest.length ? h("ul", null, now, rest) : h("p", null, "No accounts saved yet."),
+  show(bad, warn, now || rest.length ? h("ul", null, now, rest) : h("p", null, "No accounts saved yet."),
     h("button", { class: "btn", type: "button", id: "add", onclick: (e: Event) => void run(e.currentTarget as HTMLElement, () => call("addAnother")) }, "Add an account"), manage());
 }
 
-async function load() { st = await call<State>("state"); draw(); }
-load().catch((e) => { if (!refused(e)) show(error((e as Error).message), manage()); });
+async function load() {
+  try { st = await call<State>("state"); draw(); } catch (e) { failed(e, true); }
+}
+void load();
