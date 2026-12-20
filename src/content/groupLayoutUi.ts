@@ -9,7 +9,7 @@ import { siteSaveError } from "../shared/settingsCore";
 import { panelCss, sortableRows, type SortRow } from "../shared/layoutPanel";
 import { cssStr, moveItem } from "../shared/layout";
 import {
-  CL_KEY, HEAD_KEYS, clEntries, clSave, emptyCList, listFor, normalizeCL, setOwn, type CLayout, type CList,
+  CL_KEY, HEAD_KEYS, clEntries, clSave, emptyCList, isAboutHash, listFor, normalizeCL, setOwn, type CLayout, type CList,
 } from "../shared/communityLayout";
 
 const ROOT = "rx-cl-lay", BTN = "rx-cl-btn";
@@ -40,6 +40,7 @@ const gidNow = () => /\/(?:communities|groups)\/(\d+)/i.exec(location.pathname)?
 type Live = SortRow & { key: string };
 /** The Home tab's sections on the page now (custom elements directly in the tab content or in its ng-containers). */
 function liveMain(): Live[] {
+  if (!isAboutHash(location.hash)) return [];
   const tc = document.querySelector(".group-details .tab-content");
   if (!tc) return [];
   const out: Live[] = [];
@@ -95,28 +96,35 @@ function render(): void {
   const gid = gidNow();
   const own = !!gid && Object.prototype.hasOwnProperty.call(cfg.per, gid);
   const list = listFor(cfg, gid);
-  const head = clEntries(list, liveHead()), main = clEntries(list, liveMain());
-  const focused = document.activeElement?.getAttribute("aria-label");
+  const headLive = liveHead(), mainLive = liveMain();
+  const head = clEntries(list, headLive), main = clEntries(list, mainLive);
+  const focused = panel.contains(document.activeElement) ? document.activeElement?.getAttribute("aria-label") : null;
 
-  const group = (rows: (Live & { hidden: boolean })[], others: () => (Live & { hidden: boolean })[]) => {
-    const keyRows = () => rows.map((r) => ({ key: r.key, hidden: r.hidden }));
-    const commit = (next: { key: string; hidden: boolean }[]) => editList(gid, (l) => clSave(l, next, others()));
+  const group = (rows: (Live & { hidden: boolean })[], mine: Live[], other: Live[]) => {
+    const mutate = (fn: (cur: (Live & { hidden: boolean })[]) => { key: string; hidden: boolean }[] | null) =>
+      editList(gid, (l) => {
+        const cur = clEntries(l, mine);
+        const next = fn(cur);
+        return next ? clSave(l, next, clEntries(l, other)) : null;
+      });
     return sortableRows(rows, {
-      move: (key, d) => {
-        const movable = rows.filter((r) => !r.fixed).map((r) => r.key), moved = moveItem(movable, key, d);
-        const fixed = rows.filter((r) => r.fixed);
-        return commit([...fixed, ...moved.map((k) => rows.find((r) => r.key === k)!)].map((r) => ({ key: r.key, hidden: r.hidden })));
-      },
-      drop: (key, target) => {
-        const rest = keyRows().filter((r) => r.key !== key), me = keyRows().find((r) => r.key === key)!;
+      move: (key, d) => mutate((cur) => {
+        const movable = cur.filter((r) => !r.fixed).map((r) => r.key), moved = moveItem(movable, key, d);
+        const fixed = cur.filter((r) => r.fixed);
+        return [...fixed, ...moved.map((k) => cur.find((r) => r.key === k)!)].map((r) => ({ key: r.key, hidden: r.hidden }));
+      }),
+      drop: (key, target) => mutate((cur) => {
+        const keyRows = cur.map((r) => ({ key: r.key, hidden: r.hidden }));
+        const me = keyRows.find((r) => r.key === key);
+        if (!me) return null;
+        const rest = keyRows.filter((r) => r.key !== key);
         const at = target === undefined ? rest.length : rest.findIndex((r) => r.key === target);
         rest.splice(at < 0 ? rest.length : at, 0, me);
-        return commit(rest);
-      },
-      show: (key, show) => commit(keyRows().map((r) => (r.key === key ? { ...r, hidden: !show } : r))),
+        return rest;
+      }),
+      show: (key, show) => mutate((cur) => cur.map((r) => ({ key: r.key, hidden: r.key === key ? !show : r.hidden }))),
     });
   };
-  const othersOf = (rows: (Live & { hidden: boolean })[]) => () => rows.map((r) => ({ ...r }));
 
   panel.replaceChildren(
     h("h3", null, "Community layout", h("button", { class: "rx-x", type: "button", "aria-label": "Close", onclick: () => toggle(false) }, icon("close", 18))),
@@ -128,9 +136,9 @@ function render(): void {
       "Only for this community"),
     h("p", { class: "rx-note" }, own ? "This community has its own layout. Untick to use the layout of every other community." : "Changes apply to every community page. Tick above to give this one its own."),
     head.length ? h("h4", null, "Top of the page") : "",
-    head.length ? group(head, othersOf(main)) : "",
+    head.length ? group(head, headLive, mainLive) : "",
     h("h4", null, "Home tab"),
-    main.length ? group(main, othersOf(head)) : h("p", { class: "rx-note" }, "Open the community's Home tab to arrange its sections. Your saved layout is kept."),
+    main.length ? group(main, mainLive, headLive) : h("p", { class: "rx-note" }, "Open the community's Home tab to arrange its sections. Your saved layout is kept."),
     h("p", { class: "rx-note" }, "Drag a row or use the arrows; untick to hide. Sections Roblox adds later appear below the ones you placed."),
     h("div", { class: "rx-bar" },
       h("button", { class: "rx-sm", type: "button", onclick: () => editList(gid, () => emptyCList()) }, own ? "Reset this community" : "Reset to Roblox's layout")));
@@ -140,6 +148,7 @@ function render(): void {
     const flip = focused.replace(/ (up|down)$/, (_, d) => (d === "up" ? " down" : " up"));
     (find(focused) ?? find(flip))?.focus();
   }
+  place();
 }
 
 /** Anchors the panel under the "Edit layout" button (page coordinates, so it scrolls with the page). */
@@ -171,17 +180,9 @@ function toggle(open: boolean): void {
 }
 
 let guard: MutationObserver | null = null, remounts = 0, wired = false;
-/** Puts "Edit layout" into Roblox's header action row (left of the "..." menu). Re-adds it, up to 5 times, if Roblox redraws the row. */
-export async function mountLayout(): Promise<void> {
-  injectStyle("rx-cl-style", CSS);
-  if (!wired) {
-    wired = true;
-    cfg = normalizeCL((await chrome.storage.local.get(CL_KEY))[CL_KEY]);
-    chrome.storage.onChanged.addListener((c, area) => { if (area === "local" && c[CL_KEY]) { cfg = normalizeCL(c[CL_KEY].newValue); render(); } });
-    addEventListener("hashchange", () => setTimeout(render, 300)); // the Home tab's sections come and go with the tab
-  }
+async function ensureButton(): Promise<void> {
   const row = await waitFor<HTMLElement>(".group-profile-header-info .actions-container", 20000);
-  if (!row || document.getElementById(BTN)) return;
+  if (!row || !gidNow() || document.getElementById(BTN)) return;
   const btn = h("button", { id: BTN, type: "button", title: "Arrange or hide this page's sections", "aria-haspopup": "dialog", "aria-expanded": "false",
     onclick: () => toggle(!panel?.isConnected) }, "Edit layout");
   row.prepend(btn);
@@ -189,10 +190,26 @@ export async function mountLayout(): Promise<void> {
   guard = new MutationObserver(() => {
     if (btn.isConnected) return;
     guard?.disconnect(); guard = null;
-    if (++remounts <= 5) void mountLayout();
+    if (++remounts <= 5) void ensureButton();
   });
-  guard.observe(row.parentElement ?? row, { childList: true, subtree: false }); // that one row's parent only, never the page
-  guard.observe(row, { childList: true });
+  const host = row.closest("group-react-profile-header") ?? row.parentElement ?? row;
+  const deep = host !== row.parentElement && host !== row;
+  guard.observe(host, { childList: true, subtree: deep });
+  if (!deep && host !== row) guard.observe(row, { childList: true });
+}
+
+/** Puts "Edit layout" into Roblox's header action row (left of the "..." menu). Re-adds it, up to 5 times per route, if Roblox redraws the row. */
+export async function mountLayout(): Promise<void> {
+  injectStyle("rx-cl-style", CSS);
+  remounts = 0;
+  toggle(false); // close any panel left open from a previous community on SPA navigation
+  if (!wired) {
+    wired = true;
+    cfg = normalizeCL((await chrome.storage.local.get(CL_KEY))[CL_KEY]);
+    chrome.storage.onChanged.addListener((c, area) => { if (area === "local" && c[CL_KEY]) { cfg = normalizeCL(c[CL_KEY].newValue); render(); } });
+    addEventListener("hashchange", () => setTimeout(render, 300)); // the Home tab's sections come and go with the tab
+  }
+  await ensureButton();
 }
 
 /** Setting turned off or the page left: remove the button and panel. */

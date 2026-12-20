@@ -36,4 +36,16 @@ chrome.storage.onChanged.addListener((c, area) => {
 });
 addEventListener("hashchange", apply);
 addEventListener("popstate", apply);
-(window as { navigation?: EventTarget }).navigation?.addEventListener("currententrychange", apply);
+const nav = (window as { navigation?: EventTarget }).navigation;
+if (nav) nav.addEventListener("currententrychange", apply);
+else {
+  // Firefox lacks window.navigation and pushState skips popstate: watch for route changes once the page mounts.
+  let href = location.href;
+  const watch = () => {
+    const host = document.getElementById("content") ?? document.body;
+    if (!host) return;
+    new MutationObserver(() => { if (location.href !== href) { href = location.href; apply(); } }).observe(host, { childList: true, subtree: true });
+  };
+  if (document.readyState === "loading") addEventListener("DOMContentLoaded", watch, { once: true });
+  else watch();
+}

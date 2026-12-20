@@ -281,7 +281,7 @@ export async function listExtras(s: Settings) {
       const count = new Map<HTMLElement, number>();
       for (const el of all) if (el.parentElement) count.set(el.parentElement, (count.get(el.parentElement) ?? 0) + 1);
       let listEl: HTMLElement | null = null;
-      for (const [p, n] of count) if (!listEl || n > count.get(listEl)!) listEl = p;
+      for (const [p, n] of count) if (!listEl || n >= count.get(listEl)!) listEl = p;
       listEl ??= sidebar!.querySelector<HTMLElement>(".groups-list-items-container");
       const items = all.filter((el) => el.parentElement === listEl);
       if (!listEl) return;
@@ -372,9 +372,10 @@ export async function listExtras(s: Settings) {
       const i = el ? info(el) : null;
       if (!el || !i || i.k !== "item" || i.id === null || !el.hasAttribute("draggable")) return;
       const me = rows.find((x): x is Extract<Row, { kind: "item" }> => x.kind === "item" && x.id === i.id);
-      if (!me) return;
+      const pins = new Set(prefs.pins);
+      if (!me || pins.has(me.id)) return;
       e.preventDefault();
-      const level: (number | string)[] = rows.flatMap((x): (number | string)[] => (x.kind === "folder" ? (me.folder ? [] : [x.folder.id]) : x.folder === me.folder ? [x.id] : []));
+      const level: (number | string)[] = rows.flatMap((x): (number | string)[] => (x.kind === "folder" ? (me.folder ? [] : [x.folder.id]) : x.folder === me.folder && !pins.has(x.id) ? [x.id] : []));
       const at = level.indexOf(me.id), to = at + (e.key === "ArrowUp" ? -1 : 1);
       if (at < 0 || to < 0 || to >= level.length) return;
       const before = e.key === "ArrowUp" ? level[to] : level[to + 1] ?? null;
