@@ -11,7 +11,7 @@ import { viewerId } from "./session";
 import { readMine, writeMine } from "./userData";
 import { lookFromOutfit, outfitDetailsUrl, outfitNameOf, type Look, type WAsset } from "./avatareditor";
 import { avatarKey, cleanImgStore, imageOk, putImage, sameDefinition, type ImgStore } from "./reveal";
-import { idBatches, parseStates, repairBody, unavailableAssets } from "./brokenOutfit";
+import { DELETED_NAME, idBatches, parseStates, repairBody, unavailableAssets } from "./brokenOutfit";
 
 type Kind = "users/outfits" | "assets";
 const PARAM: Record<Kind, string> = { "users/outfits": "userOutfitIds", assets: "assetIds" };
@@ -52,6 +52,9 @@ export async function inspectOutfit(id: number): Promise<Inspection> {
 /** Which of these items are deleted or moderated (one batched thumbnails GET per 100 items). */
 export async function unavailableIn(assets: WAsset[]): Promise<WAsset[]> {
   const st = await states("assets", assets.map((a) => a.id));
+  // a failed (e.g. 429) or still-Pending answer is not "healthy": throw so the caller looks again later (live 2026-12-19: a 429 here
+  // used to mark Blocked outfits as "blocked for another reason" for the rest of the visit)
+  if (assets.some((a) => !DELETED_NAME.test(a.name.trim()) && (st.get(a.id) === undefined || st.get(a.id) === "Pending"))) throw new Error("asset states unknown");
   return unavailableAssets(assets, new Map([...st].filter((e): e is [number, string] => typeof e[1] === "string")));
 }
 

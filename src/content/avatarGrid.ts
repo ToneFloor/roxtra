@@ -12,6 +12,7 @@ import { errMsg } from "../shared/avatarwear";
 import { layerSequence, isLayered, type WAsset } from "../shared/avatareditor";
 import { canRefine, refineBounds, refineOf, REFINE_DEFAULT, type Refine } from "../shared/gridwear";
 import * as W from "../shared/wearApi";
+import { mountSide, type SideOpts } from "./avatarSide";
 
 const THUMB = ".item-card-thumb[data-thumbnail-target-id]";
 const CHECK = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='12' fill='%23000' fill-opacity='.55'/%3E%3Cpath d='M6.5 12.5l3.5 3.5 7.5-8' fill='none' stroke='%23fff' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")`;
@@ -54,7 +55,7 @@ function mark(): void {
 /** Roblox's own "Redraw" so its picture shows the new look. */
 function redraw(): void {
   const b = document.querySelector<HTMLElement>(".redraw-avatar button, .redraw-avatar a")
-    ?? [...document.querySelectorAll<HTMLElement>("button, a, [role=button]")].find((e) => e.textContent?.trim() === "Redraw" && !e.closest("#rx-adv"));
+    ?? [...document.querySelectorAll<HTMLElement>("button, a, [role=button]")].find((e) => e.textContent?.trim() === "Redraw" && !e.closest("#rx-adv,#rx-side"));
   b?.click();
 }
 // tab switches and paging redraw the cards: re-mark shortly after any click or scroll (only once diverged)
@@ -154,7 +155,7 @@ let advRow: HTMLElement | undefined, advWired = false;
 const idle = (fn: () => void) => { if ("requestIdleCallback" in window) requestIdleCallback(fn, { timeout: 2000 }); else setTimeout(fn, 200); };
 function findAdv(n: number): void {
   if (advRow?.isConnected) return;
-  const red = [...document.querySelectorAll<HTMLElement>("button,a")].find((b) => b.textContent?.trim() == "Redraw" && !b.closest("#rx-aved-left")), line = red?.parentElement;
+  const red = [...document.querySelectorAll<HTMLElement>("button,a")].find((b) => b.textContent?.trim() == "Redraw" && !b.closest("#rx-aved-left,#rx-side")), line = red?.parentElement;
   if (!line) { if (n) setTimeout(idle, 500, () => findAdv(n - 1)); return; }
   const b = h("button", { type: "button", class: red!.className, "data-rx": "advanced-btn", style: { background: "none", border: "0", padding: "0", cursor: "pointer", font: "inherit", color: "inherit" } }, "Advanced");
   b.onclick = (e) => { if (e.isTrusted) void openAdvanced(advRow!); };
@@ -166,10 +167,8 @@ export function mountAdvanced(): void {
   if (!advWired) { advWired = true; document.addEventListener("click", () => setTimeout(findAdv, 300, 2), { capture: true, passive: true }); }
 }
 
-/** Open or close the panel right under the Advanced row. */
-export async function openAdvanced(row: HTMLElement): Promise<void> {
-  const btn = row.querySelector("button");
-  if (adv?.isConnected) { adv.remove(); adv = null; btn?.setAttribute("aria-expanded", "false"); return; }
+/** The Advanced panel (Wear by ID + worn list + adjust). Built fresh; loads the worn list once it is in the page. */
+export function buildAdvanced(): HTMLElement {
   const input = h("textarea", { "data-rx": "adv-ids", placeholder: "Asset ids or item links, e.g. 1234567 or roblox.com/catalog/1234567", "aria-label": "Asset ids or item links" });
   listEl = h("div", { "data-rx": "adv-list" }, h("div", { class: "rx-hint" }, "Loading…"));
   status = h("div", { role: "status" });
@@ -180,8 +179,24 @@ export async function openAdvanced(row: HTMLElement): Promise<void> {
     h("h4", null, "Worn now"),
     h("div", { class: "rx-hint" }, "Remove takes an item off. Layered clothing: drag a row, or use ▲ ▼, to change which layer is drawn over which. Adjust moves, turns or resizes an accessory within Roblox's limits."),
     listEl);
-  row.after(adv);
-  btn?.setAttribute("aria-expanded", "true");
-  try { await W.rules(); cur = await W.readWorn(); renderAdv(); }
-  catch (e) { listEl.replaceChildren(h("div", { class: "rx-err" }, `Could not load your avatar: ${errMsg(e)}. Are you logged in?`)); }
+  const list = listEl;
+  void (async () => {
+    try { await W.rules(); cur = await W.readWorn(); renderAdv(); }
+    catch (e) { list.replaceChildren(h("div", { class: "rx-err" }, `Could not load your avatar: ${errMsg(e)}. Are you logged in?`)); }
+  })();
+  return adv;
 }
+/** Re-read the worn list into an open Advanced panel (after a write from elsewhere, e.g. the quick tools). */
+export function refreshAdvanced(): void { if (listEl?.isConnected && !busy) W.readWorn().then((a) => { cur = a; renderAdv(); }, () => 0); }
+
+/** Open or close the panel right under the Advanced row. */
+export async function openAdvanced(row: HTMLElement): Promise<void> {
+  const btn = row.querySelector("button");
+  if (adv?.isConnected) { adv.remove(); adv = null; btn?.setAttribute("aria-expanded", "false"); return; }
+  row.after(buildAdvanced());
+  btn?.setAttribute("aria-expanded", "true");
+}
+
+// ── 3. quick tools under the avatar preview (avatar.quick): UI in avatarSide.ts, the Advanced panel above folds into it ──
+export const mountQuick = (o: Omit<SideOpts, "advanced" | "redraw" | "refresh">): void =>
+  mountSide({ ...o, advanced: buildAdvanced, redraw, refresh: refreshAdvanced });
