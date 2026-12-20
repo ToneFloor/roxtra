@@ -6,7 +6,12 @@ import type { RoleSnapshot } from "../shared/groupadmin";
 import { mcpAccounts, serialAccountOp } from "./accounts";
 import { loginMark } from "./accountSession";
 import { handleCloudRpc } from "./mcpCloud";
-import { handleRobloxRpc } from "./mcpRoblox";
+import { handleRobloxRpc, stageChunk } from "./mcpRoblox";
+import { handleCreateRpc } from "./mcpCreate";
+import { handleExperienceRpc } from "./mcpExperience";
+import { handleOpsRpc } from "./mcpOps";
+import { handleEconomyRpc } from "./mcpEconomy";
+import { handleSocialRpc } from "./mcpSocial";
 import { handleDevRpc, previewAction } from "./mcpDev";
 import { PREVIEW_DRY_RUN, callProblem, dryRunValid, cachedRead, clearLog, invalidate, isWrite, record, targetOf, toolName } from "./mcpLog";
 
@@ -113,6 +118,11 @@ const PREVIEW_CTX = { resolveAccount: (sel: { id?: string; userId?: number; name
 
 async function handleRpc(msg: Record<string, unknown>) {
   const source = port;
+  // Upload chunks only fill memory until the upload op takes them: no log entry and no wait in the login queue.
+  if (msg.op === "file.chunk") {
+    try { source?.postMessage({ op: "rpc_result", id: msg.id, ...stageChunk(msg.params) }); } catch { /* port closed */ }
+    return;
+  }
   const op = typeof msg.op === "string" ? msg.op : "", started = Date.now();
   let out: RpcOut, ran = false;
   const write = isWrite(op, msg.params);
@@ -186,6 +196,11 @@ function undoText(op: string, out: RpcOut): string {
   return UNDO_SHORT[op] ?? "Check the change on Roblox.";
 }
 
+// Full-control tools: one module per area (see ACTION_OP in mcpLog.ts).
+const AREAS: Record<string, (op: string, p: Record<string, unknown>, f: typeof fetch) => Promise<RpcOut>> = {
+  create: handleCreateRpc, exp: handleExperienceRpc, ops: handleOpsRpc, eco: handleEconomyRpc, social: handleSocialRpc,
+};
+
 export async function dispatchRpc(opRaw: unknown, paramsRaw: unknown, fetchImpl: typeof fetch = fetch): Promise<RpcOut> {
   const op = typeof opRaw === "string" ? opRaw : "";
   if (isObj(paramsRaw) && paramsRaw.dryRun === true && PREVIEW_DRY_RUN.has(op)) {
@@ -246,6 +261,8 @@ export async function dispatchRpc(opRaw: unknown, paramsRaw: unknown, fetchImpl:
   }
   if (/^(?:apikeys|universes|users)\./.test(op)) return handleCloudRpc(op, paramsRaw, fetchImpl);
   if (op.startsWith("dev.")) return handleDevRpc(op, paramsRaw, fetchImpl);
+  const prefix = op.slice(0, op.indexOf("."));
+  if (Object.hasOwn(AREAS, prefix)) return AREAS[prefix](op, paramsRaw, fetchImpl);
   const r = await handleRobloxRpc(op, paramsRaw, fetchImpl);
   if (isObj(r) && r.ok === true) return { ok: true, data: r.data };
   const out: RpcFail = { ok: false, error: isObj(r) && typeof r.error === "string" ? r.error : "Operation failed." };

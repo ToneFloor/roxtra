@@ -1,7 +1,7 @@
 // Standalone Roblox API action engine for ROXTRA's live MCP bridge.
 import { loginMark } from "./accountSession";
 
-type Failure = { ok: false; error: string; code?: string; details?: unknown };
+export type Failure = { ok: false; error: string; code?: string; details?: unknown };
 export type RpcResult = { ok: true; data: unknown } | Failure;
 
 class BadUrlError extends Error {}
@@ -50,23 +50,28 @@ export type RbxResponse = {
   challengeType: string | null;
   challengeMetadata: string | null;
   retryAfter?: string;
+  /** Set when a twoStepCode was given but Roblox refused it (or the challenge could not be continued). */
+  twoStepError?: string;
   data: unknown;
 };
-export type RbxInit = { method?: string; body?: unknown; headers?: Record<string, string>; csrf?: boolean };
+/** body: JSON value, or FormData (sent as multipart). twoStepCode: answers a 2-step challenge on this request; never stored. */
+export type RbxInit = { method?: string; body?: unknown; headers?: Record<string, string>; csrf?: boolean; twoStepCode?: string };
 
 export async function rbxRequest(rawUrl: string, init: RbxInit, fetchImpl: typeof fetch): Promise<RbxResponse> {
   const url = isRobloxUrl(rawUrl);
   if (!url) throw new BadUrlError();
   const method = (init.method ?? "GET").toUpperCase();
   const wantCsrf = init.csrf ?? method !== "GET";
-  const bodyText = init.body === undefined ? undefined : JSON.stringify(init.body);
+  // FormData goes as-is so fetch writes the multipart boundary.
+  const bodyText = init.body === undefined ? undefined : init.body instanceof FormData ? init.body : JSON.stringify(init.body);
 
   const mark = wantCsrf ? await loginMark() : null;
-  let token = mark ? csrfTokens.get(mark) : undefined, refreshed = false, retries = 0;
+  let token = mark ? csrfTokens.get(mark) : undefined, refreshed = false, retries = 0, solved: Record<string, string> | null = null, twoStepError: string | undefined;
   for (;;) {
     const headers: Record<string, string> = { accept: "application/json" };
     if (init.headers) for (const [k, v] of Object.entries(init.headers)) if (typeof v === "string") headers[k.toLowerCase()] = v;
-    if (bodyText !== undefined && !headers["content-type"]) headers["content-type"] = "application/json";
+    if (solved) Object.assign(headers, solved);
+    if (typeof bodyText === "string" && !headers["content-type"]) headers["content-type"] = "application/json";
     if (token) headers["x-csrf-token"] = token;
     const res = await fetchImpl(url.toString(), {
       method, credentials: "include", cache: "no-store", redirect: "error", headers, body: bodyText, signal: AbortSignal.timeout(15_000),
@@ -74,6 +79,12 @@ export async function rbxRequest(rawUrl: string, init: RbxInit, fetchImpl: typeo
     const fresh = res.headers.get("x-csrf-token"), retryAfter = res.headers.get("retry-after");
     const challengeId = res.headers.get("rblx-challenge-id"), challengeType = res.headers.get("rblx-challenge-type");
     const text = await res.text();
+    // One 2-step answer per request: verify the code, continue the challenge, then resend with the proof headers.
+    if (res.status === 403 && challengeId && /twostep/i.test(challengeType ?? "") && init.twoStepCode && !solved && !twoStepError) {
+      const r = await solveTwoStep(challengeId, res.headers.get("rblx-challenge-metadata"), init.twoStepCode, fetchImpl);
+      if ("headers" in r) { solved = r.headers; continue; }
+      twoStepError = r.error;
+    }
     if (!challengeId && !challengeType) {
       if (wantCsrf && res.status === 403 && fresh && !refreshed) {
         refreshed = true;
@@ -98,24 +109,138 @@ export async function rbxRequest(rawUrl: string, init: RbxInit, fetchImpl: typeo
     return {
       status: res.status, ok: res.ok, contentType: res.headers.get("content-type"), headerCsrf: fresh,
       challengeId, challengeType, challengeMetadata: res.headers.get("rblx-challenge-metadata"),
-      ...(retryAfter ? { retryAfter } : {}), data,
+      ...(retryAfter ? { retryAfter } : {}), ...(twoStepError ? { twoStepError } : {}), data,
     };
   }
 }
 
-export const challengeOf = (r: RbxResponse): Failure | null =>
-  r.status === 403 && (r.challengeId || r.challengeType)
-    ? {
-      ok: false, code: "challenge", error: /twostep|2step/i.test(r.challengeType ?? "")
-        ? "Roblox requires 2-Step Verification. Complete it on Roblox before retrying."
-        : "Roblox requires a verification challenge for this action.",
-      details: { status: r.status, challengeId: r.challengeId, challengeType: r.challengeType, challengeMetadata: r.challengeMetadata, data: r.data },
-    }
-    : null;
+// Roblox generic challenge, 2-step type: verify the authenticator code against the inner 2SV challenge, then continue the outer one.
+// shortcut: authenticator-app codes only; email and SMS codes need a send-code step first. Add it if the owner switches methods.
+async function solveTwoStep(challengeId: string, metaB64: string | null, code: string, fetchImpl: typeof fetch): Promise<{ headers: Record<string, string> } | { error: string }> {
+  if (!/^\d{6}$/.test(code)) return { error: "twoStepCode must be the 6-digit code from the authenticator app." };
+  let meta: Obj;
+  try { const m = JSON.parse(atob(metaB64 ?? "")); if (!isObj(m)) throw new Error(); meta = m; } catch { return { error: "Roblox sent a 2-step challenge ROXTRA cannot read." }; }
+  const userId = posInt(meta.userId), inner = typeof meta.challengeId === "string" ? meta.challengeId : "";
+  if (!userId || !inner) return { error: "Roblox sent a 2-step challenge ROXTRA cannot read." };
+  const v = await rbxRequest(`https://twostepverification.roblox.com/v1/users/${userId}/challenges/authenticator/verify`,
+    { method: "POST", body: { challengeId: inner, actionType: meta.actionType, code } }, fetchImpl);
+  const verificationToken = v.ok && isObj(v.data) && typeof v.data.verificationToken === "string" ? v.data.verificationToken : "";
+  if (!verificationToken) return { error: "Roblox refused the 2-step code (wrong or expired)." };
+  const proof = JSON.stringify({ verificationToken, rememberDevice: false, challengeId: inner, actionType: meta.actionType });
+  const c = await rbxRequest("https://apis.roblox.com/challenge/v1/continue",
+    { method: "POST", body: { challengeId, challengeType: "twostepverification", challengeMetadata: proof } }, fetchImpl);
+  if (!c.ok) return { error: `Roblox did not accept the 2-step verification (${c.status}).` };
+  return { headers: { "rblx-challenge-id": challengeId, "rblx-challenge-type": "twostepverification", "rblx-challenge-metadata": btoa(proof) } };
+}
+
+/** A challenge answer: 2-step (retry with twoStepCode), a refused code, a captcha (never solvable remotely) or another type. */
+export function challengeOf(r: RbxResponse): Failure | null {
+  const details = { status: r.status, challengeId: r.challengeId, challengeType: r.challengeType, challengeMetadata: r.challengeMetadata, data: r.data };
+  if (r.twoStepError) return { ok: false, code: "two_step_failed", error: `${r.twoStepError} Ask the user for a fresh code and retry.`, details };
+  if (r.status === 403 && (r.challengeId || r.challengeType)) {
+    const type = r.challengeType ?? "";
+    if (/twostep|2step/i.test(type)) return { ok: false, code: "challenge", error: "Roblox wants 2-Step Verification for this action. Ask the user for the 6-digit code from their authenticator app and call again with twoStepCode.", details };
+    if (/captcha/i.test(type)) return { ok: false, code: "captcha", error: "Roblox wants a captcha for this action. It cannot be solved remotely: the user must do it on roblox.com.", details };
+    return { ok: false, code: "challenge", error: `Roblox requires a verification challenge (${type || "unknown type"}) for this action.`, details };
+  }
+  // Older endpoints answer a captcha in the body instead of the challenge headers.
+  if ((r.status === 403 || r.status === 429) && /captcha/i.test(typeof r.data === "string" ? r.data : JSON.stringify(r.data ?? ""))) {
+    return { ok: false, code: "captcha", error: "Roblox wants a captcha for this action. It cannot be solved remotely: the user must do it on roblox.com.", details };
+  }
+  return null;
+}
 
 export const httpError = (r: RbxResponse, extra: Obj = {}): Failure => ({
   ok: false, code: "http_error", error: `Roblox answered ${r.status}.`, details: { status: r.status, data: r.data, ...(r.retryAfter ? { retryAfter: r.retryAfter } : {}), ...extra },
 });
+// ── Shared helpers for the full-control tools (mcpCreate/Experience/Ops/Economy/Social) ──────────────────────
+/** Multipart request. Field values: string, Blob (sent as `name`), [Blob, filename], or any other value as JSON text. */
+export function rbxMultipart(url: string, fields: Record<string, unknown>, fetchImpl: typeof fetch, init: Omit<RbxInit, "body"> = {}): Promise<RbxResponse> {
+  const fd = new FormData();
+  for (const [k, v] of Object.entries(fields)) {
+    if (v === undefined) continue;
+    if (Array.isArray(v) && v[0] instanceof Blob) fd.append(k, v[0], String(v[1]));
+    else if (v instanceof Blob) fd.append(k, v, k);
+    else fd.append(k, typeof v === "string" ? v : JSON.stringify(v));
+  }
+  return rbxRequest(url, { method: "POST", ...init, body: fd }, fetchImpl);
+}
+
+// Files arrive from the local helper in chunks (op file.chunk, 512 KiB each) and are taken once by the op that uploads them.
+const FILE_CHUNK = 512 * 1024, FILE_MAX_CHUNKS = 40, STAGE_TTL = 10 * 60_000, STAGE_FILES = 4;
+const staged = new Map<string, { parts: Uint8Array[]; count: number; got: number; at: number }>();
+export function stageChunk(p: unknown): RpcResult {
+  if (!isObj(p) || typeof p.fileId !== "string" || !/^[0-9a-f]{24}$/.test(p.fileId) || typeof p.data !== "string"
+    || !Number.isSafeInteger(p.count) || (p.count as number) < 1 || (p.count as number) > FILE_MAX_CHUNKS
+    || !Number.isSafeInteger(p.index) || (p.index as number) < 0 || (p.index as number) >= (p.count as number)) return bad("Bad file chunk.");
+  const now = Date.now();
+  for (const [k, e] of staged) if (now - e.at > STAGE_TTL) staged.delete(k);
+  let e = staged.get(p.fileId);
+  if (!e) {
+    if (staged.size >= STAGE_FILES) return { ok: false, code: "busy", error: "Too many file uploads are waiting. Retry in a minute." };
+    e = { parts: new Array(p.count as number), count: p.count as number, got: 0, at: now };
+    staged.set(p.fileId, e);
+  }
+  if (e.count !== p.count) return bad("Bad file chunk.");
+  let bytes: Uint8Array;
+  try { bytes = Uint8Array.from(atob(p.data), (c) => c.charCodeAt(0)); } catch { return bad("Bad file chunk."); }
+  if (bytes.length > FILE_CHUNK) return bad("Bad file chunk.");
+  if (!e.parts[p.index as number]) e.got++;
+  e.parts[p.index as number] = bytes;
+  e.at = now;
+  return { ok: true, data: { received: e.got, count: e.count } };
+}
+export type StagedFile = { blob: Blob; name: string; mime: string; size: number; sha256: string; width?: number; height?: number };
+/** The staged file named by a descriptor {fileId, name, mime, size, sha256}; checks it arrived whole and unchanged. */
+export async function takeFile(d: unknown): Promise<StagedFile | Failure> {
+  if (!isObj(d) || typeof d.fileId !== "string" || typeof d.sha256 !== "string" || !Number.isSafeInteger(d.size)) return bad("file must be a local file path.");
+  const e = staged.get(d.fileId);
+  staged.delete(d.fileId);
+  if (!e || e.got !== e.count) return { ok: false, code: "bad_file", error: "The file did not reach the browser whole. Retry the call." };
+  const blob = new Blob(e.parts as BlobPart[], { type: typeof d.mime === "string" ? d.mime : "application/octet-stream" });
+  const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", await blob.arrayBuffer()))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  if (blob.size !== d.size || hash !== d.sha256) return { ok: false, code: "bad_file", error: "The file changed on the way to the browser. Retry the call." };
+  return { blob, name: typeof d.name === "string" ? d.name : "file", mime: blob.type, size: blob.size, sha256: hash,
+    ...(posInt(d.width) && posInt(d.height) ? { width: d.width as number, height: d.height as number } : {}) };
+}
+
+// Long jobs (uploads, publishes, bundles): a record per job so status checks, retries and dedupe survive the call.
+// Never put a twoStepCode, cookie or key secret in a job.
+export type Job = { id: string; kind: string; at: number; state: string; creator?: string; fileHash?: string; quote?: unknown; token?: string; ids?: Obj };
+const JOBS_KEY = "mcp.jobs", JOB_TTL = 7 * 86_400_000, JOB_MAX = 200;
+async function readJobs(): Promise<Record<string, Job>> {
+  const v = (await chrome.storage.local.get(JOBS_KEY))?.[JOBS_KEY];
+  return isObj(v) ? v as Record<string, Job> : {};
+}
+export async function getJob(id: string): Promise<Job | null> { return (await readJobs())[id] ?? null; }
+export async function findJob(match: (j: Job) => boolean): Promise<Job | null> {
+  return Object.values(await readJobs()).filter(match).sort((a, b) => b.at - a.at)[0] ?? null;
+}
+/** Creates or updates a job (merging fields); returns it. Prunes jobs older than 7 days and keeps the newest 200. */
+export async function saveJob(j: Partial<Job> & { kind: string; state: string }): Promise<Job> {
+  const all = await readJobs(), now = Date.now();
+  const id = j.id ?? crypto.randomUUID();
+  const job: Job = { ...all[id], ...j, id, at: all[id]?.at ?? now };
+  all[id] = job;
+  const keep = Object.values(all).filter((x) => now - x.at < JOB_TTL).sort((a, b) => b.at - a.at).slice(0, JOB_MAX);
+  await chrome.storage.local.set({ [JOBS_KEY]: Object.fromEntries(keep.map((x) => [x.id, x])) });
+  return job;
+}
+
+// Price guards: validation, not approval. Nothing is spent or changed when one refuses.
+/** Refuses unless the live price or fee equals the one the chat expects to pay or set. */
+export function priceGuard(live: unknown, expected: unknown, what = "price"): Failure | null {
+  if (!Number.isSafeInteger(expected) || (expected as number) < 0) return bad(`Pass the expected ${what} in Robux (read it with the quote action first).`);
+  if (!Number.isSafeInteger(live) || (live as number) < 0) return { ok: false, code: "price_unknown", error: `Could not read the live ${what}. Nothing was spent or changed.` };
+  return live === expected ? null : { ok: false, code: "price_changed", error: `The live ${what} is ${live} Robux, not the expected ${expected}. Nothing was spent or changed.`, details: { live, expected } };
+}
+/** Refuses a price below Roblox's floor: Roblox would raise it on its own. */
+export function floorGuard(price: number, floor: unknown): Failure | null {
+  return Number.isSafeInteger(floor) && price < (floor as number)
+    ? { ok: false, code: "price_floor", error: `${price} Robux is below Roblox's price floor of ${floor} for this item; Roblox would change the price. Nothing was changed.`, details: { price, floor } }
+    : null;
+}
+
 
 // ── permissions helpers ──────────────────────────────────────────────────────
 const leafOf = (k: string) => { const i = k.lastIndexOf("."); return i >= 0 ? k.slice(i + 1) : k; };

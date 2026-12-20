@@ -2,10 +2,11 @@
 // Runs a copy of the scripts in a throwaway folder with synthetic reports. No network, no browser, no real data.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import net from "node:net";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import * as esbuild from "esbuild";
 
 const out = await esbuild.build({ entryPoints: ["src/shared/mcp.ts"], bundle: true, format: "esm", write: false });
@@ -13,6 +14,9 @@ const { shareRequest } = await import("data:text/javascript;base64," + Buffer.fr
 
 const dir = mkdtempSync(join(tmpdir(), "rx-mcp-"));
 for (const f of ["mcp.mjs", "agent.mjs"]) copyFileSync(join("scripts", f), join(dir, f));
+for (const d of ["tools", "oc"]) cpSync(join("scripts", d), join(dir, d), { recursive: true });
+const AREA_TOOLS = (await Promise.all(["create", "experience", "ops", "economy", "social"].map((a) => import(pathToFileURL(join("scripts", "tools", a + ".mjs")).href))))
+  .flatMap((m) => m.DEFS.map((d) => d.tool.name));
 const MCP = join(dir, "mcp.mjs"), ROOT = join(dir, "roxtra-mcp");
 const reportFile = () => { const l = readdirSync(ROOT).find((n) => n.startsWith("link-")); return join(ROOT, l, "report.json"); };
 const ORIGIN = `chrome-extension://${"a".repeat(32)}/`, OTHER = `chrome-extension://${"b".repeat(32)}/`;
@@ -168,7 +172,7 @@ try {
     "roxtra_group_exile", "roxtra_my_experiences", "roxtra_game_stats", "roxtra_universe_places", "roxtra_asset_info", "roxtra_monetization",
     "roxtra_group_revenue", "roxtra_group_transactions", "roxtra_group_audit_log", "roxtra_group_member_lookup", "roxtra_badges", "roxtra_user_lookup",
   ];
-  assert.deepEqual(m.replies[2].result.tools.map((x) => x.name), [...reportTools, ...liveTools, ...cloudTools, ...devTools, "roxtra_help"]);
+  assert.deepEqual(m.replies[2].result.tools.map((x) => x.name), [...reportTools, ...liveTools, ...cloudTools, ...devTools, ...AREA_TOOLS, "roxtra_help"]);
   const byName = Object.fromEntries(m.replies[2].result.tools.map((x) => [x.name, x]));
   for (const n of reportTools) assert.equal(byName[n].annotations.readOnlyHint, true, n);
   const roLive = new Set([

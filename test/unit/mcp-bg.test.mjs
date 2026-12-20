@@ -12,6 +12,7 @@ const stub = {
     b.onResolve({ filter: /^\.\/mcpRoblox$/ }, () => ({ path: "mcpRoblox", namespace: "stub" }));
     b.onResolve({ filter: /^\.\/mcpCloud$/ }, () => ({ path: "mcpCloud", namespace: "stub" }));
     b.onResolve({ filter: /^\.\/mcpDev$/ }, () => ({ path: "mcpDev", namespace: "stub" }));
+    b.onResolve({ filter: /^\.\/mcp(Create|Experience|Ops|Economy|Social)$/ }, (a) => ({ path: a.path.slice(2), namespace: "stub" }));
     b.onLoad({ filter: /.*/, namespace: "stub" }, (args) => ({
       contents: args.path === "accounts"
         ? "export const mcpAccounts = globalThis.__rxAccounts, serialAccountOp = f => f();"
@@ -19,7 +20,9 @@ const stub = {
           ? "export const handleDevRpc = (...a) => globalThis.__rxDev(...a), previewAction = (...a) => globalThis.__rxPreview ? globalThis.__rxPreview(...a) : Promise.resolve({ title: a[0], target: 't', changes: [], notes: [], undo: 'u' });"
         : args.path === "mcpCloud"
           ? "export const handleCloudRpc = (...a) => globalThis.__rxCloud(...a);"
-          : "export const handleRobloxRpc = (...a) => globalThis.__rxRoblox(...a);",
+        : /^mcp(Create|Experience|Ops|Economy|Social)$/.test(args.path)
+          ? `export const handle${args.path.slice(3)}Rpc = (...a) => globalThis.__rxArea(...a);`
+          : "export const handleRobloxRpc = (...a) => globalThis.__rxRoblox(...a), stageChunk = () => ({ ok: true, data: {} });",
       loader: "js",
     }));
   },

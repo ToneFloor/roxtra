@@ -24,15 +24,23 @@ if (Test-Path -LiteralPath $manifest) {
         throw 'This host belongs to a different extension. Nothing changed.'
     }
 }
-$files = 'agent.mjs', 'mcp.mjs'
+# mcp.mjs imports the area tools (tools/) and the Open Cloud helpers (oc/); tweetnacl seals experience secrets.
+$files = @('agent.mjs', 'mcp.mjs') + @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'tools'), (Join-Path $PSScriptRoot 'oc') -Filter *.mjs | ForEach-Object { (Split-Path -Leaf $_.DirectoryName) + '\' + $_.Name })
+$nacl = Join-Path $PSScriptRoot '..\node_modules\tweetnacl'
+if (!(Test-Path -LiteralPath (Join-Path $nacl 'nacl-fast.js'))) { throw 'Run npm ci first: tweetnacl is missing.' }
 foreach ($file in $files) {
     & $node --check (Join-Path $PSScriptRoot $file)
     if ($LASTEXITCODE) { throw "Cannot install $file." }
 }
 [IO.Directory]::CreateDirectory($dir) | Out-Null
 foreach ($file in $files) {
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination $dir
+    $target = Join-Path $dir $file
+    [IO.Directory]::CreateDirectory((Split-Path -Parent $target)) | Out-Null
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination $target
 }
+$naclTarget = Join-Path $dir 'node_modules\tweetnacl'
+[IO.Directory]::CreateDirectory($naclTarget) | Out-Null
+Copy-Item -Path (Join-Path $nacl '*') -Destination $naclTarget -Recurse -Force
 $launcher = Join-Path $dir 'roles.cmd'
 $command = '@"' + $node + '" "%~dp0mcp.mjs" --native "%~1"'
 [IO.File]::WriteAllText($launcher, $command + "`r`n", [Text.Encoding]::ASCII)

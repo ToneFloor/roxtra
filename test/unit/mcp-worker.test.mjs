@@ -7,14 +7,16 @@ import { test } from "node:test";
 import { setImmediate as tick } from "node:timers/promises";
 import * as esbuild from "esbuild";
 
+const AREA_MODULES = ["mcpCreate", "mcpExperience", "mcpOps", "mcpEconomy", "mcpSocial"];
 const stub = {
   name: "stub-mcp-deps",
   setup(b) {
-    for (const n of ["accounts", "mcpRoblox", "mcpCloud", "mcpDev"]) b.onResolve({ filter: new RegExp(`^\\./${n}$`) }, () => ({ path: n, namespace: "stub" }));
+    for (const n of ["accounts", "mcpRoblox", "mcpCloud", "mcpDev", ...AREA_MODULES]) b.onResolve({ filter: new RegExp(`^\\./${n}$`) }, () => ({ path: n, namespace: "stub" }));
     b.onLoad({ filter: /.*/, namespace: "stub" }, (args) => ({
       contents: {
         accounts: "export const mcpAccounts = globalThis.__ax.accounts, serialAccountOp = f => f();",
-        mcpRoblox: "export const handleRobloxRpc = (...a) => globalThis.__ax.roblox(...a);",
+        mcpRoblox: "export const handleRobloxRpc = (...a) => globalThis.__ax.roblox(...a), stageChunk = (p) => ({ ok: true, data: { staged: p.index } });",
+        ...Object.fromEntries(AREA_MODULES.map((n) => [n, `export const handle${n.slice(3)}Rpc = (...a) => globalThis.__ax.area(...a);`])),
         mcpCloud: "export const handleCloudRpc = (...a) => globalThis.__ax.cloud(...a);",
         mcpDev: "export const handleDevRpc = (...a) => globalThis.__ax.dev(...a), previewAction = (...a) => globalThis.__ax.preview(...a);",
       }[args.path],
