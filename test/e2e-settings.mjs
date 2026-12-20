@@ -114,7 +114,10 @@ try {
   await swc("Black background").click();
   await o2.click('[data-id="peek.enabled"] .disclosure');
   await o2.locator(".outfit .sample-footer").waitFor();
-  await o2.waitForFunction(() => [...document.querySelectorAll(".outfit img")].every(i => i.naturalWidth > 0));
+  await o2.waitForFunction(() => {
+    const images = [...document.querySelectorAll(".outfit img")];
+    return images.length === 9 && images.every(i => i.naturalWidth > 0);
+  });
   const sample = await o2.locator(".outfit").boundingBox();
   const delay = await o2.locator('[data-id="peek.delay"]').boundingBox();
   check("the outfit example sits beside its controls", sample && delay && sample.x >= delay.x + delay.width && sample.y < delay.y + delay.height);

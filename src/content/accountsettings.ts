@@ -63,6 +63,12 @@ function configure(on: boolean) {
 }
 
 window.addEventListener("pageshow", ensure);
+// Follow Back and Forward without closing Roxtra when Roblox rewrites an unfamiliar hash.
+window.navigation?.addEventListener("currententrychange", e => {
+  if (!enabled || e.navigationType !== "traverse" || isRoxtraHash(location.hash)) return;
+  opening = false;
+  if (panel?.visible) panel.choose(false);
+});
 window.addEventListener("hashchange", () => {
   if (!enabled) return;
   if (isRoxtraHash(location.hash)) open();

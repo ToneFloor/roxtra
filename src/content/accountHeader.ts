@@ -151,12 +151,13 @@ export function mount(list: HTMLElement, start: boolean) {
   roxtra.onclick = e => { if (e.isTrusted) choose(true); };
   q.addEventListener("input", e => { if (e.isTrusted) { menu(false); render(); } });
   function escape(e: KeyboardEvent) {
-    if (e.key === "Escape" && browse.getAttribute("aria-expanded") === "true") { menu(false); browse.focus(); }
+    if (!e.isTrusted || e.key !== "Escape" || browse.getAttribute("aria-expanded") !== "true") return;
+    menu(false);
+    if (e.target instanceof Node && layout.contains(e.target)) browse.focus();
   }
   function detach() {
     observer.disconnect();
     layout.removeEventListener("click", closeMenu, true);
-    layout.removeEventListener("keydown", escape);
     for (const el of layout.querySelectorAll(".rx-section-icon")) el.remove();
     for (const el of layout.querySelectorAll("[data-rx-group]")) el.removeAttribute("data-rx-group");
     for (const key of ["rxAccount", "rxBrowse", "rxView"]) delete layout.dataset[key];
@@ -164,16 +165,18 @@ export function mount(list: HTMLElement, start: boolean) {
   }
   function attach() {
     layout.addEventListener("click", closeMenu, true);
-    layout.addEventListener("keydown", escape);
     layout.dataset.rxAccount = "";
     watch();
     render();
   }
   attach();
+  document.addEventListener("keydown", escape);
   return {
     choose,
+    get visible() { return !body.hidden; },
     destroy() {
       removed = true;
+      document.removeEventListener("keydown", escape);
       detach();
       ui?.destroy();
       host.remove();
