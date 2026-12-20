@@ -11,7 +11,7 @@
 // "Show all avatar editor tabs" (avatar.wrap) is plain CSS (content/avtabs.css) plus one click listener that keeps an open sub-category menu inside
 // the tab block; no observer, no request.
 import { loadSettings, type Settings } from "../../shared/settingsCore";
-import { h, injectStyle } from "../../shared/dom";
+import { h, injectStyle, waitFor } from "../../shared/dom";
 import { GM_EVT } from "../../shared/gridMerge";
 
 type Studio = typeof import("../avatareditor");
@@ -78,8 +78,8 @@ loadSettings().then((s: Settings) => {
   let ran = false;
   const once = () => { if (!ran) { ran = true; classic(s); } };
   if (sessionStorage.getItem("rx-avapp-roblox")) { sessionStorage.removeItem("rx-avapp-roblox"); return once(); } // "Use Roblox's editor" after a Save reloads into Roblox's
-  (import(/* @vite-ignore */ chrome.runtime.getURL("content/avatar-app.js")) as Promise<typeof import("../avatarApp")>)
-    .then((m) => { if (!m.mountApp({ onRoblox: once })) once(); }, once);
+  void waitFor("#avatar-react-container, #content", 10_000).then(() => (import(/* @vite-ignore */ chrome.runtime.getURL("content/avatar-app.js")) as Promise<typeof import("../avatarApp")>)
+    .then((m) => { if (!m.mountApp({ onRoblox: once })) once(); }, once));
 });
 function classic(s: Settings): void {
   if (s["avatar.wrap"]) {

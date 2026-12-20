@@ -25,7 +25,7 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
   if (!url || !METHODS.has(method) || (msg.body != null && (typeof msg.body !== "string" || msg.body.length > MAX_BODY))) { respond({ status: 400, headers: {}, text: "{}" }); return; }
   const headers: Record<string, string> = {};
   if (msg.headers && typeof msg.headers === "object") for (const [k, v] of Object.entries(msg.headers)) {
-    if (typeof v === "string" && /^(content-type|x-csrf-token|accept)$/i.test(k)) headers[k] = v;
+    if (typeof v === "string" && /^(content-type|x-csrf-token|accept|roblox-assetformat|roblox-place-id|roblox-browser-asset-request)$/i.test(k)) headers[k] = v;
   }
   fetch(url.href, { method, headers, body: method === "GET" ? undefined : msg.body ?? undefined, credentials: "include", cache: "no-store" })
     .then(async (r) => {

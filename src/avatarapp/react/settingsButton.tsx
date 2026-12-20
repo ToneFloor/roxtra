@@ -1,5 +1,6 @@
 // Adapted from RoAvatar (GPL-3.0) src/react/settingsButton.tsx@18a7c4fd2a3d488bf4a74b5d459524be23a7d416, https://github.com/steinann/RoAvatar. Modified for Roxtra.
 import { useEffect, useRef, useState } from "react"
+import { tellParent } from "../rxBridge"
 import ToggleButton from "./generic/toggleButton"
 import RadialButton from "./generic/radialButton";
 import Icon from "./generic/icon";
@@ -124,9 +125,16 @@ export default function SettingsButton(): React.JSX.Element {
             </div>
             {transferStatus ? <span className="dialog-text roboto-400">{transferStatus}</span> : null}
             <div className="dialog-line"></div>
+            <div className="setting-row">
+                <span className="setting-name roboto-400">Roblox's own avatar editor</span>
+                <div className="dialog-actions">
+                    <RadialButton className="dialog-confirm roboto-600" data-rx="avapp-roblox" onClick={() => {tellParent("roblox")}}>Use Roblox's editor</RadialButton>
+                </div>
+            </div>
+            <div className="dialog-line"></div>
             <span className="dialog-text dialog-text-margin roboto-400" data-rx="about">
                 ROXTRA Avatar Editor. Editor based on RoAvatar (GPL-3.0) by the RoAvatar authors, github.com/steinann/RoAvatar.
-                Your avatar changes only when you press Save. To go back to Roblox's editor, use "Use Roblox's editor" above the editor.
+                Your avatar changes only when you press Save. Turn it off in ROXTRA settings (Avatar) to always get Roblox's editor.
             </span>
         </dialog>
     </>
