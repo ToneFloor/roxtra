@@ -6,6 +6,7 @@
 //                             ROXTRA tab and opened on click. It sits IN the page flow under the tab row, never over the page or the chat.
 //   content/plus-ui.js        Roblox Plus prices on cards (src/content/plus.ts), only once a card with a price exists (owned items have none).
 //   content/avatar-outfits.js outfits with deleted items (src/content/avatarOutfits.ts), only once an outfit card exists.
+//   content/avatar-grid.js    multi-accessory grid fixes + the quick tools under the preview (avatarSide.ts) / the Advanced panel (avatarGrid.ts)
 //   content/avatar-aved.js    the ROXTRA avatar editor (src/content/aved.ts), on idle while avatar.aved is on; it stages card clicks until its Save.
 // "Show all avatar editor tabs" (avatar.wrap) is plain CSS (content/avtabs.css) plus one click listener that keeps an open sub-category menu inside
 // the tab block; no observer, no request.
@@ -107,7 +108,13 @@ loadSettings().then((s: Settings) => {
   let G: Grid | undefined, gridP: Promise<Grid> | undefined, A: Aved | undefined;
   const grid = (): Promise<Grid> => (gridP ??= (import(/* @vite-ignore */ chrome.runtime.getURL(GRID)) as Promise<Grid>).then((m) => (G = m), (e) => { gridP = undefined; throw e; }));
   // "Advanced" under Roblox's Redraw line (content/avatar-grid.js, on idle) only while the ROXTRA avatar editor is off or could not mount
-  const adv = () => { if (s["avatar.advanced"]) grid().then((m) => m.mountAdvanced(), () => 0); };
+  // avatar.quick: the quick tools block under the preview (Save as outfit, Update outfit, Copy IDs, Wear by ID, R6/R15, Redraw, Studio) replaces
+  // the Advanced link and folds its panel in; all of it lives in the lazy content/avatar-grid.js (src/content/avatarSide.ts)
+  let studioOpen: (() => void) | null = null;
+  const adv = () => {
+    if (s["avatar.quick"]) grid().then((m) => m.mountQuick({ studio: s["avatar.tools"] ? () => studioOpen?.() : null }), () => 0);
+    else if (s["avatar.advanced"]) grid().then((m) => m.mountAdvanced(), () => 0);
+  };
   // ROXTRA avatar editor (avatar.aved, content/avatar-aved.js): imported on idle; while it is up it STAGES asset card clicks (nothing is sent until its Save)
   if (s["avatar.aved"]) idle(() => void (import(/* @vite-ignore */ chrome.runtime.getURL(AVED)) as Promise<Aved>).then((m) => m.mount(s).then((ok) => { if (ok) A = m; else adv(); })).catch(adv), 1500);
   else idle(adv);
@@ -149,6 +156,7 @@ loadSettings().then((s: Settings) => {
     setOn(true);
     if (!await m.openStudio({ place, onClose: () => setOn(false) }).catch(() => null)) setOn(false);
   };
+  studioOpen = () => { void toggle().then(() => entry?.scrollIntoView({ block: "nearest", behavior: "smooth" })); };
   const wire = (el: HTMLElement, target: HTMLElement) => {
     target.dataset.rx = "studio-tab";
     target.setAttribute("aria-controls", "rx-av"); target.setAttribute("aria-expanded", "false");

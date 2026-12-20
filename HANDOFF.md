@@ -1,6 +1,6 @@
 # Roxtra: handoff (updated 2026-12-19)
 
-Free, fast Roblox website extension (private: never make the repo public). Repo: `C:/Repos/roxtra` (git, remote `ToneFloor/roxtra`, private). Vivaldi loads the unpacked Chromium build from `dist/chrome`.
+Free, fast Roblox website extension. Repo: `C:/Repos/roxtra` (git, remote `ToneFloor/roxtra`). Vivaldi loads the unpacked Chromium build from `dist/chrome`.
 Do not publish to a store unless the owner says so. The feature list is `FEATURES.md`; the code is the source of truth.
 
 ## Rules
@@ -73,3 +73,4 @@ After a manual install, reload Roxtra in `vivaldi://extensions` and reopen the p
 - Roblox's own scripts throw "Maximum call stack size exceeded" on game pages; tests ignore page errors from `rbxcdn.com`.
 - Roblox theme tokens are `--color-surface-0..300`, `--color-content-*` on `body.light-theme` / `body.dark-theme`; override with `body.rbx-body`.
 - `catalog.roblox.com/v1/catalog/items/details` is POST and needs the CSRF handshake. Thumbnails can return `Pending`; `thumb()` retries.
+- /my/avatar quick tools (2026-12-19, `avatar.quick`, default ON by owner): block after `.redraw-avatar` in the left column (src/content/avatarSide.ts, bundled into lazy content/avatar-grid.js via `mountQuick`). Nothing is requested at load; the avatar type is read on first hover/focus. Outfit pictures: grey placeholders on Avatars > Creations are Roblox `Blocked` (outfits holding moderated items, e.g. "F6 1.0 Classic" torso/arms); avatar.repair now re-scans after tab clicks and retries 429/Pending asset states instead of giving up (test/e2e-avside.mjs).
