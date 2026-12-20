@@ -23,7 +23,7 @@ globalThis.chrome = {
   runtime: ns("runtime", { id: "x", getURL: (p) => "chrome-extension://x/" + p }),
   alarms: ns("alarms", { get: async () => undefined, getAll: async () => [] }),
   cookies: ns("cookies"), tabs: ns("tabs"), webNavigation: ns("webNavigation"), notifications: ns("notifications"),
-  contextMenus: ns("contextMenus"), declarativeNetRequest: ns("declarativeNetRequest"), windows: ns("windows"), action: ns("action"),
+  permissions: ns("permissions"), contextMenus: ns("contextMenus"), declarativeNetRequest: ns("declarativeNetRequest"), windows: ns("windows"), action: ns("action"),
 };
 const out = await esbuild.build({ entryPoints: ["src/background/background.ts"], bundle: true, format: "esm", write: false, logLevel: "silent" });
 await import("data:text/javascript;base64," + Buffer.from(out.outputFiles[0].text).toString("base64"));
