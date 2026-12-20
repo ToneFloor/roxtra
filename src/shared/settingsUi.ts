@@ -1,5 +1,6 @@
 // The extension page and the Roblox panel share one registry, layout and set of controls.
 import { DEFAULTS, GROUPS, OPTIONS, loadSettings, resetSettings, saveSettings, watchSettings, type Opt, type Settings } from "./settings";
+import { saveSiteSettings } from "./settingsCore";
 import { h } from "./dom";
 import { dock } from "./dock";
 import { PRESET_INFO, presetPatch, type PresetName } from "./presets";
@@ -67,8 +68,9 @@ export async function mountSettingsUi(container: HTMLElement, opts: {
   }
   const C = findChrome();
   const { root, status: statusEl, q: qEl, toast: toastEl, dlg, dlgBody, dlgCss, file } = C;
+  // A retry reuses the search box. Attach listeners only after the initial read succeeds.
+  let cur = await loadSettings();
   const cleanups: (() => void)[] = [];
-  if (embedded) cleanups.push(dock(toastEl, "center"));
   const listen = <E extends EventTarget>(t: E, type: string, fn: (e: Event) => void, o?: AddEventListenerOptions) => { t.addEventListener(type, fn, o); cleanups.push(() => t.removeEventListener(type, fn, o)); };
 
   // ───────── page scripts (embedded) ─────────
@@ -90,13 +92,16 @@ export async function mountSettingsUi(container: HTMLElement, opts: {
   const byId = new Map(OPTIONS.map((o) => [o.id, o]));
   const rows = new Map<string, Row>();
   const groups: Grp[] = [];
-  let cur: Settings = { ...DEFAULTS };
 
   // ───────── toast ─────────
   let toastT = 0;
+  let undock: (() => void) | undefined;
+  cleanups.push(() => undock?.());
   let undoExpected: Settings | undefined;
   function dismissToast() {
     clearTimeout(toastT);
+    undock?.();
+    undock = undefined;
     undoExpected = undefined;
     toastEl.classList.remove("on", "act");
     if (toastEl.contains(tree.activeElement)) root.focus({ preventScroll: true });
@@ -112,13 +117,18 @@ export async function mountSettingsUi(container: HTMLElement, opts: {
       action.run();
     } }, action.label));
     toastEl.classList.add("on");
+    // During a Roblox layout replacement, docking a detached toast would move it out of the panel.
+    if (embedded && toastEl.isConnected) {
+      undock?.();
+      undock = dock(toastEl, "center");
+    }
     clearTimeout(toastT); toastT = window.setTimeout(dismissToast, action ? 8000 : 1400);
   }
 
   // ───────── saving (saveSettings runs one at a time, in order) ─────────
   async function persist(patch: Settings, notify = false) {
     try {
-      await saveSettings(patch);
+      await (embedded ? saveSiteSettings : saveSettings)(patch);
       if (notify && embedded) toast("Saved");
     } catch {
       toast("Could not save");
@@ -543,7 +553,6 @@ export async function mountSettingsUi(container: HTMLElement, opts: {
   }
 
   // ───────── start ─────────
-  cur = await loadSettings();
   for (const name of GROUPS) { const g = buildGroup(name); if (g) groups.push(g); }
   // groups the registry uses but GROUPS forgot are still shown
   for (const name of new Set(offered.map((o) => o.group))) if (!groups.some((g) => g.name === name)) { const g = buildGroup(name); if (g) groups.push(g); }

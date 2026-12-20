@@ -47,8 +47,13 @@ async function read(): Promise<Settings> {
   return { ...DEFAULTS, ...((got[KEY] as Settings) ?? {}) };
 }
 
-// Saving is read-then-write, so overlapping saves would drop one change. One lock per origin covers every open Roblox tab.
-// shortcut: roblox.com and the extension's own pages are different origins and do not share it; send saves through the worker if that ever bites.
+// Web Locks are per origin. Run site edits in the worker so they share the extension pages' lock.
+export async function saveSiteSettings(patch: Settings): Promise<void> {
+  const ok = await chrome.runtime.sendMessage({ type: "rx-save-settings", patch });
+  if (ok !== true) throw new Error("Could not save settings");
+  S.read = null;
+}
+
 // Where Web Locks are missing (Node 22 in unit tests; every supported browser has them) saves still run one at a time,
 // queued on a promise chain: that covers this context only, which is all such a host has.
 let queue: Promise<unknown> = Promise.resolve();

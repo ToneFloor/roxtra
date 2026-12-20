@@ -100,8 +100,12 @@ const plainHtml = (odd) => `<!doctype html><html><head><meta charset="utf-8"><ti
 
 let oddMenu = false;
 const moduleRequests = [];
+let headerRequests = 0;
 const leaks = [];
-ctx.on("request", (r) => { if (/settings-ui\.js/.test(r.url())) moduleRequests.push(r.url()); });
+ctx.on("request", (r) => {
+  if (/settings-ui\.js/.test(r.url())) moduleRequests.push(r.url());
+  if (/settings-header\.js/.test(r.url())) headerRequests++;
+});
 await ctx.route(/^https:\/\/(?!www\.)[a-z0-9-]+\.(roblox|rbxcdn)\.com\//, (r) => { leaks.push(r.request().url()); r.abort(); });
 await ctx.route("https://www.roblox.com/**", (r) => {
   const req = r.request(), u = new URL(req.url());
@@ -143,7 +147,7 @@ try {
   let st = await state(page);
   check("one switcher, original Roblox menu intact", st.tabs === 1 && st.icons === TABS.length && st.a === "false");
   check("inactive at load: Roblox content visible, panel hidden, Roblox's own tab still active", st.contentHidden === false && st.panelVisible === false && st.rbxActive === 1 && snap0.includes("menu-option-content active|page"), JSON.stringify(st));
-  check("the lazy settings module is NOT requested until the tab opens", moduleRequests.length === 0 && (await page.locator("#roxtra-panel #shell").count()) === 0, moduleRequests.join());
+  check("only the header loads before opening Roxtra", headerRequests === 1 && moduleRequests.length === 0 && (await page.locator("#roxtra-panel #shell").count()) === 0, moduleRequests.join());
   await page.screenshot({ path: path.join(OUT, "rxs-account-closed-dark.png") });
 
   // several hashchanges and clicks never add a second tab
@@ -163,6 +167,9 @@ try {
   check("activation: Roblox content hidden (not removed or emptied), panel shown", st.contentHidden === true && st.contentText.length > 10 && st.panelVisible, JSON.stringify(st));
   check("switching to Roxtra preserves the actual Roblox field and its unsaved value",
     await draft.evaluate(input => input.isConnected && input.value === "unsaved"));
+  await page.click("#roblox");
+  check("switching back reveals the same unfinished field", await draft.isVisible() && await draft.inputValue() === "unsaved");
+  await page.click("#roxtra");
   check("the lazy module was requested exactly once, on open", moduleRequests.length === 1, moduleRequests.join());
   const rows = page.locator("#roxtra-panel .row[data-id]");
   const visible = () => page.locator("#roxtra-panel .row[data-id]:visible").evaluateAll(rs => rs.map(r => r.dataset.id));
@@ -184,7 +191,20 @@ try {
   await opt.locator('.row[data-id="theme.amoled"] input').evaluate((i) => i.click()); await sleep(300);
   await page.bringToFront();
   check("...and options page -> embedded UI live", (await page.locator('#roxtra-panel .row[data-id="theme.amoled"] input').isChecked()) === true);
-  await opt.locator('.row[data-id="theme.amoled"] input').evaluate((i) => i.click());
+  // Hold the extension lock. Both pages must queue before either can change storage.
+  await opt.evaluate(() => new Promise(held => {
+    void navigator.locks.request("roxtra.settings", () => new Promise(release => { window.release = release; held(); }));
+  }));
+  await opt.locator('.row[data-id="theme.amoled"] .sw').click();
+  await sw1.click();
+  await opt.waitForFunction(async () => (await navigator.locks.query()).pending.filter(l => l.name === "roxtra.settings").length === 2, null, { timeout: 4000 });
+  await opt.evaluate(() => window.release());
+  await opt.waitForFunction(async () => {
+    const saved = (await chrome.storage.local.get("roxtra.settings"))["roxtra.settings"];
+    return saved["peek.enabled"] === false && saved["theme.amoled"] === false;
+  }, null, { timeout: 4000 });
+  check("overlapping edits on the two settings pages both persist", !(await sw1.locator("input").isChecked()) && !(await opt.locator('.row[data-id="theme.amoled"] input').isChecked()));
+  await sw1.click();
   await opt.close();
   // groups collapse, nesting, badges, presets, export/import/reset
   await page.fill("#q", ""); await sleep(150);
@@ -210,6 +230,20 @@ try {
     && !pack["roxtra.themeCss"].css.includes(css));
   await remove.click();
   await remove.waitFor({ state: "detached" });
+  const create = page.getByRole("button", { name: "Create a theme", exact: true });
+  const name = page.getByRole("textbox", { name: "Theme name", exact: true });
+  await create.click();
+  await name.fill("Unfinished theme");
+  await create.click();
+  await page.evaluate(() => {
+    const old = document.querySelector(".settings-left-navigation"), fresh = document.createElement("div");
+    fresh.className = old.className;
+    fresh.append(old.querySelector("ul.menu-vertical").cloneNode(false), old.querySelector(".rbx-tab-content").cloneNode(false));
+    old.replaceWith(fresh);
+    window.__mock.resetItems();
+  });
+  await page.locator("#shell.ready").waitFor();
+  check("reopening the creator and replacing the entire layout keep the draft", await name.isVisible() && await name.inputValue() === "Unfinished theme");
   check("children disabled when parent off and background badges rendered", await (async () => {
     await page.click("#nav-g-Avatar");
     await page.locator('#roxtra-panel .row[data-id="peek.enabled"] .sw').click(); await sleep(150);
@@ -276,13 +310,16 @@ try {
   await page.click("#reset"); await sleep(400);
   check("embedded reset returns the settings it shows to their defaults, and leaves options-page-only ones alone", ((await getS())["peek.delay"] ?? 350) === 350 && (await getS())["catalog.quickBuy"] === false);
   await putS({ "catalog.quickBuy": true });
+  fs.writeFileSync(expPath, JSON.stringify({ ...exported, "catalog.quickBuy": false, "adv.customCss": "/* ignored */" }));
   // A remote Playwright connection synthesizes input events. Browser file selection gives a trusted change.
   const cd = await ctx.newCDPSession(page);
   const { result } = await cd.send("Runtime.evaluate", { expression: 'document.getElementById("roxtra-panel").shadowRoot.getElementById("file")' });
   await cd.send("DOM.setFileInputFiles", { objectId: result.objectId, files: [expPath] });
   await cd.detach();
   await page.waitForSelector("#imp[open]");
-  check("embedded import round trip restores them and shows the summary", (await getS())["peek.delay"] === 700 && (await page.locator("#imp-body").textContent()).includes("settings imported"));
+  const restored = await getS();
+  check("embedded import restores ordinary settings and leaves restricted ones alone", restored["peek.delay"] === 700
+    && restored["catalog.quickBuy"] === true && !restored["adv.customCss"] && (await page.locator("#imp-body").textContent()).includes("settings imported"));
   await page.click("#imp-close"); await sleep(100);
   await page.click("#nav-quick");
   await page.evaluate(() => scrollTo(0, 0));
@@ -294,7 +331,7 @@ try {
   // Opening a Roblox result must use the actual router and leave the embedded search.
   await page.fill("#q", "2-step");
   await page.locator("#site-results button", { hasText: "Security" }).waitFor();
-  check("a single Roblox result counts as a match", await page.locator("#status").innerText() === "1 match"
+  check("a single Roblox result counts as a match", parseInt(await page.locator("#status").innerText(), 10) === 1
     && !await page.locator("#root .empty").isVisible() && await page.locator("#site-results h2").count() === 1);
   await page.evaluate(() => document.getElementById("security").remove());
   await page.locator("#site-results").waitFor({ state: "hidden" });
@@ -334,7 +371,7 @@ try {
   await page.click('a[href="#!/security"]'); await sleep(400);
   await page.evaluate(() => window.__mock.replaceList()); await sleep(350);
   st = await state(page);
-  check("list replaced while ROXTRA is NOT active: tab re-added inactive, Roblox state untouched", st.tabs === 1 && st.a === "false" && st.rbxActive === 1 && st.contentHidden === false, JSON.stringify(st));
+  check("replacing the list preserves the active Roblox page", st.tabs === 1 && st.a === "false" && st.rbxActive === 1 && st.contentHidden === false, JSON.stringify(st));
   check("no page errors on /my/account", errs.length === 0, errs.join(" | "));
 
   // ─ keyboard ─
@@ -371,7 +408,7 @@ try {
   const deep = await ctx.newPage(); const derr = []; deep.on("pageerror", (e) => derr.push(e.message));
   await deep.goto(ACCOUNT + "?roxtra=settings", { waitUntil: "domcontentloaded" }); await deep.waitForSelector("#roxtra-panel #shell.ready .row", { state: "attached", timeout: 8000 }); await sleep(900);
   st = await state(deep);
-  check("deep link /my/account?roxtra=settings opens the ROXTRA tab (Info active in Roblox's router)", st.a === "true" && st.rbxActive === 1 && st.panelVisible && st.hash === "#!/info", JSON.stringify(st));
+  check("deep link /my/account?roxtra=settings opens Roxtra settings (Info active in Roblox's router)", st.a === "true" && st.rbxActive === 1 && st.panelVisible && st.hash === "#!/info", JSON.stringify(st));
   check("deep link: Roblox's Info content is hidden (not removed) while ROXTRA is active", st.contentHidden === true && st.contentText.includes("info"), JSON.stringify(st));
   check("deep link: the query parameter is removed again (a reload does not reopen it)", (await deep.evaluate(() => location.search)) === "");
   const navLog = await deep.evaluate(() => window.__nav);
@@ -385,7 +422,7 @@ try {
   const nv0 = await deep.evaluate(() => window.__nav.length);
   await deep.click("#roxtra"); await sleep(2500);
   st = await state(deep);
-  check("click on the ROXTRA tab: no hash write at all, stays active, Security content hidden", (await deep.evaluate(() => window.__nav.length)) === nv0 && (await hashNavs(deep)) === 0 && st.a === "true" && st.rbxActive === 1 && st.contentHidden === true && st.panelVisible, JSON.stringify(st));
+  check("selecting Roxtra keeps the URL and hides Security", (await deep.evaluate(() => window.__nav.length)) === nv0 && (await hashNavs(deep)) === 0 && st.a === "true" && st.rbxActive === 1 && st.contentHidden === true && st.panelVisible, JSON.stringify(st));
   // the router rewrites a typed #!/roxtra to #!/info: ROXTRA is still open afterwards, our code does not write back
   await deep.click("#roblox"); await deep.click('a[href="#!/billing"]'); await sleep(400);
   const h0 = await deep.evaluate(() => window.__nav.length);
@@ -407,12 +444,12 @@ try {
   // ─ settings.inRoblox off/on ─
   await putS({ "settings.inRoblox": false }); await sleep(500);
   st = await state(page);
-  check("settings.inRoblox off (live): tab and panel gone, Roblox state restored", st.tabs === 0 && !(await page.locator("#roxtra-panel").count()) && st.contentHidden === false && st.rbxActive === 1, JSON.stringify(st));
-  const n0 = moduleRequests.length;
+  check("disabling the integration restores Roblox settings", st.tabs === 0 && !(await page.locator("#roxtra-panel").count()) && st.contentHidden === false && st.rbxActive === 1, JSON.stringify(st));
+  const n0 = moduleRequests.length + headerRequests;
   await page.reload({ waitUntil: "domcontentloaded" }); await sleep(900);
-  check("settings.inRoblox off: no tab after reload and no module request", (await page.locator("#roxtra").count()) === 0 && moduleRequests.length === n0);
+  check("disabled integration loads neither header nor panel", (await page.locator("#roxtra").count()) === 0 && moduleRequests.length + headerRequests === n0);
   await putS({ "settings.inRoblox": true }); await sleep(600);
-  check("settings.inRoblox on again (live): tab comes back", (await state(page)).tabs === 1);
+  check("enabling the integration restores the switcher", (await state(page)).tabs === 1);
   await page.close();
 
   // ───────────────────────── gear menu ─────────────────────────
@@ -448,7 +485,7 @@ try {
   await g.keyboard.press("Enter");
   await g.waitForSelector("#roxtra-panel #shell.ready .row", { state: "attached", timeout: 8000 }); await sleep(600);
   st = await state(g);
-  check("gear item (keyboard Enter) from another page -> /my/account?roxtra=settings opens the ROXTRA tab", st.a === "true" && st.panelVisible && st.rbxActive === 1, JSON.stringify(st));
+  check("gear item (keyboard Enter) from another page -> /my/account?roxtra=settings opens Roxtra settings", st.a === "true" && st.panelVisible && st.rbxActive === 1, JSON.stringify(st));
   // the same page: ROXTRA closed by choosing a Roblox tab, then the gear item opens it IN PLACE (no reload) and closes the menu
   await g.click("#roblox"); await g.click('a[href="#!/security"]'); await sleep(450);
   check("(setup) ROXTRA closed again", !(await state(g)).panelVisible);

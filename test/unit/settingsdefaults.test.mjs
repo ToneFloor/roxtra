@@ -6,10 +6,12 @@ const bundle = async (f) => (await esbuild.build({ entryPoints: [f], bundle: tru
 const load = async (f) => import("data:text/javascript;base64," + Buffer.from(await bundle(f)).toString("base64"));
 const { OPTIONS } = await load("src/shared/settings.ts");
 const { DEFAULTS } = await load("src/shared/settingsCore.ts");
+const { ACCOUNT_ACTIONS } = await load("src/shared/settingsDefaults.ts");
 
 const fromRegistry = Object.fromEntries(OPTIONS.map((o) => [o.id, o.default]));
 assert.deepEqual(DEFAULTS, fromRegistry, "settingsDefaults.ts is stale: run `node scripts/gen-defaults.mjs` (build.mjs does it)");
 assert.equal(Object.keys(DEFAULTS).length, OPTIONS.length, "duplicate option ids");
+assert.deepEqual(ACCOUNT_ACTIONS, OPTIONS.filter(o => o.risk === "acts-on-account").map(o => o.id), "worker must reject every account action");
 // the check can fail: a drifted default is caught
 assert.notDeepEqual({ ...DEFAULTS, "peek.enabled": !DEFAULTS["peek.enabled"] }, fromRegistry);
 

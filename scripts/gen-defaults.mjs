@@ -30,7 +30,8 @@ export async function genDefaults() {
     "for (const [v, s] of [[true, " + JSON.stringify(pack(true)) + "], [false, " + JSON.stringify(pack(false)) + "]] as const) {\n" +
     "  for (const g of s.split(\" \")) { const [p, ks] = g.split(\":\"); for (const k of ks.split(\",\")) D[p + \".\" + k] = v; }\n" +
     "}\n" +
-    "export const DEFAULTS = D;\n";
+    "export const DEFAULTS = D;\n" +
+    "export const ACCOUNT_ACTIONS = " + JSON.stringify(OPTIONS.filter(o => o.risk === "acts-on-account").map(o => o.id)) + ";\n";
   const cur = fs.existsSync(OUT) ? fs.readFileSync(OUT, "utf8") : "";
   if (cur !== body) { fs.writeFileSync(OUT, body); console.log("settingsDefaults.ts regenerated"); }
 }

@@ -53,10 +53,13 @@ export async function mountPanel(frame: HTMLElement, body: HTMLElement, site: Si
       const focused = results.querySelector<HTMLButtonElement>("button:focus")?.dataset.route;
       const links = site.list()?.querySelectorAll<HTMLAnchorElement>("a.menu-option-content") ?? [];
       const items = [];
+      let group = "";
       for (const a of links) {
+        group = a.parentElement?.dataset.rxGroup ?? group;
         const href = a.getAttribute("href") ?? "";
         if (!/^#!\/[\w-]+$/.test(href)) continue;
-        if (!matches(" " + norm(a.textContent ?? "") + " " + (keywords[href.slice(3)] ?? ""), query)) continue;
+        const route = href.slice(3);
+        if (!matches(" " + norm([a.textContent, group, route, keywords[route]].join(" ")), query)) continue;
         items.push(h("button", { type: "button", "data-route": href, onclick: (e: Event) => {
           if (e.isTrusted && site.list()?.contains(a) && a.getAttribute("href") === href) site.open(a);
         } }, a.textContent, icon("chevron-right", 16)));

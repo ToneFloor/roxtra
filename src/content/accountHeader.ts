@@ -15,9 +15,9 @@ const sections: Record<string, string> = {
   "parental-controls": "Preferences", "app-permissions": "Preferences", "browser-preferences": "Preferences",
 };
 
-export function mount(list: HTMLElement, start: boolean, remount: (active: boolean) => void) {
+export function mount(list: HTMLElement, start: boolean, remount: () => void) {
   injectStyle("roxtra-account-css", ACCOUNT_CSS);
-  const layout = list.parentElement!;
+  let layout = list.parentElement!;
   const host = h("div", { id: "roxtra-panel" });
   const shadow = host.attachShadow({ mode: "open" });
   const rbMark = () => h("i", { class: "rb", "aria-hidden": "true" });
@@ -106,7 +106,7 @@ export function mount(list: HTMLElement, start: boolean, remount: (active: boole
   const observer = new MutationObserver(watch);
   let menuList: HTMLElement | null;
   function watch(changes: MutationRecord[] = []) {
-    if (!layout.isConnected) return remount(active);
+    if (!layout.isConnected) return remount();
     const tabs = layout.querySelector<HTMLElement>(LIST);
     if (tabs === menuList && host.parentElement === layout && !changes.some(c => tabs?.contains(c.target))) return;
     observer.disconnect();
@@ -120,7 +120,6 @@ export function mount(list: HTMLElement, start: boolean, remount: (active: boole
     if (q.value) ui?.refresh();
   }
   const closeMenu = (e: Event) => { if ((e.target as Element)?.closest("a.menu-option-content")) menu(false); };
-  layout.addEventListener("click", closeMenu, true);
   browse.onclick = e => { if (e.isTrusted) menu(browse.getAttribute("aria-expanded") !== "true"); };
   roblox.onclick = e => { if (e.isTrusted) choose(false); };
   roxtra.onclick = e => { if (e.isTrusted) choose(true); };
@@ -128,22 +127,36 @@ export function mount(list: HTMLElement, start: boolean, remount: (active: boole
   function escape(e: KeyboardEvent) {
     if (e.key === "Escape" && browse.getAttribute("aria-expanded") === "true") { menu(false); browse.focus(); }
   }
-  layout.addEventListener("keydown", escape);
-  layout.dataset.rxAccount = "";
-  watch();
-  render();
+  function detach() {
+    observer.disconnect();
+    layout.removeEventListener("click", closeMenu, true);
+    layout.removeEventListener("keydown", escape);
+    for (const el of layout.querySelectorAll(".rx-section-icon")) el.remove();
+    for (const el of layout.querySelectorAll("[data-rx-group]")) el.removeAttribute("data-rx-group");
+    for (const key of ["rxAccount", "rxBrowse", "rxView"]) delete layout.dataset[key];
+    menuList = null;
+  }
+  function attach() {
+    layout.addEventListener("click", closeMenu, true);
+    layout.addEventListener("keydown", escape);
+    layout.dataset.rxAccount = "";
+    watch();
+    render();
+  }
+  attach();
   return {
-    layout, choose,
+    get layout() { return layout; }, choose,
+    reattach(tabs: HTMLElement) {
+      detach();
+      layout = tabs.parentElement!;
+      menu(false);
+      attach();
+    },
     destroy() {
       removed = true;
-      observer.disconnect();
-      layout.removeEventListener("click", closeMenu, true);
-      layout.removeEventListener("keydown", escape);
+      detach();
       ui?.destroy();
       host.remove();
-      for (const el of layout.querySelectorAll(".rx-section-icon")) el.remove();
-      for (const el of layout.querySelectorAll("[data-rx-group]")) el.removeAttribute("data-rx-group");
-      for (const key of ["rxAccount", "rxBrowse", "rxView"]) delete layout.dataset[key];
     },
   };
 }

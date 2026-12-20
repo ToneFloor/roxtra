@@ -166,6 +166,11 @@ export function themePackPanel(o: ThemePackUiOpts): HTMLElement {
   let loadingCreator = false;
   async function creator(start: ThemePack | null) {
     if (loadingCreator) return;
+    if (!creatorHost.hidden) {
+      creatorHost.scrollIntoView({ block: "nearest" });
+      o.toast("Close the open theme before starting another.");
+      return;
+    }
     if (o.embedded && start?.css && active?.allowCss) {
       o.toast("Edit this theme in full Roxtra settings to keep its extra CSS.");
       return;

@@ -38,3 +38,4 @@ for (const [v, s] of [[true, "peek:enabled,outfits,groups profile:wearing,prices
   for (const g of s.split(" ")) { const [p, ks] = g.split(":"); for (const k of ks.split(",")) D[p + "." + k] = v; }
 }
 export const DEFAULTS = D;
+export const ACCOUNT_ACTIONS = ["profile.copyOutfit","avatar.gridMulti","avatar.advanced","avatar.quick","avatar.aved","avatar.wearOutfit","avatar.multiEquip","avatar.saveOutfit","avatar.bodyAdvanced","avatar.emotes","avatar.thumbnailCamera","avatar.rotator","avatar.outfitPerGame","servers.psRegen","servers.psQuick","servers.privateManage","items.wear","catalog.quickBuy","inventory.unfavorite","trades.live","trades.blockUser","friends.bulkUnfriend","friends.cancelRequest","friends.trusted","home.privacy","groups.configBulk","groups.bulkLeave","account.bulkUnblock","chat.readAll","messages.actions","accounts.enabled"];

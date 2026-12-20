@@ -125,6 +125,11 @@ export const PANEL_CSS = `
 #shell .previewing:is(:hover,:focus-within){background:var(--surface);border-radius:8px}
 #shell .example-dock .sample{padding:17px;gap:14px;border-radius:16px}
 #shell .example-dock .sample-line>img{width:56px;height:56px}
+/* Background tabs can resize before the preview's ResizeObserver runs. */
+@container rx-settings (width < 1000px){
+  #shell .settings-panes{display:block}
+  #shell .example-dock{display:none}
+}
 #shell .quick .row{min-height:93px}
 #shell .row{scroll-margin-top:72px}
 #shell .requires:disabled{opacity:1;color:var(--mut)}

@@ -13,8 +13,8 @@ const base = (k: string) => k.replace(/@\d{1,15}$/, "");
 export function pingWorker(keys: string[]): void {
   const hit = [...new Set(keys.map(base))].filter((k) => WORKER_KEYS.includes(k));
   if (!hit.length) return;
+  if (handlers.length) return fire(hit); // the worker cannot send a message to itself
   try {
-    // no listener (the worker's own writes) or an orphaned content script: nothing to do, the worker re-checks at its next start
     const p = chrome.runtime.sendMessage({ type: PING, keys: hit }) as Promise<unknown> | undefined;
     p?.catch?.(() => undefined);
   } catch { /* extension context gone */ }

@@ -1,7 +1,7 @@
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-2.js:21530-21600 (private server link code taken out of the address; only the block marked games.psConfirm below)
 // The manifest runs this first in the extension's isolated world.
 import { shared } from "../shared/shared";
-import { loadSettings, saveSettings, watchSettings } from "../shared/settingsCore";
+import { loadSettings, saveSiteSettings, watchSettings } from "../shared/settingsCore";
 import "./global";
 import "./streamer";
 import "./layout"; // page layout apply step + the "Layout" button (the editor panel is content/layout-ui.js, imported on click)
@@ -25,4 +25,4 @@ import "./layout"; // page layout apply step + the "Layout" button (the editor p
 }
 
 // build.mjs links the idle scripts to this copy of the settings runtime and defaults.
-Object.assign(globalThis, { __rxCore: { shared, loadSettings, saveSettings, watchSettings } });
+Object.assign(globalThis, { __rxCore: { shared, loadSettings, saveSettings: saveSiteSettings, watchSettings } });

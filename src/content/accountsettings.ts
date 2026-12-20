@@ -13,21 +13,28 @@ async function ensure() {
   try {
     const list = await waitFor<HTMLElement>(LIST, 10000);
     if (!list || !enabled) return;
+    if (panel) {
+      // React replaced the wrapper. Keep the current view, search and unfinished theme.
+      panel.reattach(list);
+      if (opening) panel.choose(true);
+      opening = false;
+      return;
+    }
     const mod = await import(chrome.runtime.getURL("content/settings-header.js")) as typeof import("./accountHeader");
     if (!enabled) return;
     const current = document.querySelector<HTMLElement>(LIST);
     if (!current) return;
-    panel?.destroy();
-    panel = mod.mount(current, opening, active => {
-      panel?.destroy();
-      panel = undefined;
-      opening = active;
-      void ensure();
-    });
+    panel = mod.mount(current, opening, ensure);
     opening = false;
   } catch (error) {
     console.warn("Roxtra settings unavailable", error);
-  } finally { waiting = false; }
+  } finally {
+    waiting = false;
+    if (panel && !panel.layout.isConnected) {
+      panel.destroy();
+      panel = undefined;
+    }
+  }
 }
 
 function open() {
