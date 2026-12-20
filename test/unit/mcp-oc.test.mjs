@@ -127,5 +127,7 @@ export const UNTRUSTED = []; export const HELP = [];`);
     const res = JSON.parse(t.stdout.trim()).result;
     assert.equal(res.isError, true);
     assert.deepEqual(res.structuredContent, { ok: false, error: "No saved key.", code: "no_key", details: { a: 1 } });
+    const logged = await next();
+    assert.deepEqual([logged.op, logged.params], ["meta.log", { tool: "roxtra_test_throw", result: "error", code: "no_key", ms: logged.params.ms }], "the node-side call is reported to the worker log");
   } finally { host.stdin.end(); host.kill(); }
 });

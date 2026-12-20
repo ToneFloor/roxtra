@@ -412,6 +412,7 @@ function badValue(v, s) {
     return null;
   }
   if (s.type === "boolean") return typeof v === "boolean" ? null : "must be a boolean";
+  if (s.type === "number") return typeof v === "number" && Number.isFinite(v) && v >= (s.minimum ?? -Infinity) && v <= (s.maximum ?? Infinity) ? null : "must be a number in range";
   if (s.type === "array") {
     if (!Array.isArray(v)) return "must be an array";
     if (v.length < s.minItems || v.length > s.maxItems) return `must have ${s.minItems}-${s.maxItems} entries`;
@@ -650,10 +651,15 @@ async function callTool(name, args) {
       throw Object.assign(new Error(typeof r?.error === "string" ? r.error : "bridge error"), { code: typeof r?.code === "string" ? r.code : "error", details: r?.details });
     };
     let r;
+    const started = Date.now();
     try { r = await def.run(args, { bridge }); }
     // a thrown error becomes a failure here (callTool's own fail() wraps the reply, so build the object directly)
     catch (e) { r = { ok: false, code: typeof e?.code === "string" ? e.code : "error", error: e?.message ?? "failed", details: e?.details }; }
-    if (isObj(r) && r.ok === false) return out({ ok: false, error: typeof r.error === "string" ? r.error : "failed", code: typeof r.code === "string" ? r.code : "error", ...(r.details !== undefined ? { details: r.details } : {}) }, true);
+    const failed = isObj(r) && r.ok === false;
+    // The worker keeps the activity log; node-side calls report there too (IDs and action only, never other arguments).
+    const ids = Object.fromEntries(["action", "groupId", "universeId", "userId", "assetId", "badgeId", "placeId", "apiKeyId"].filter((k) => k in args).map((k) => [k, args[k]]));
+    void callBridge("meta.log", { tool: name, ...ids, result: failed ? "error" : args.dryRun === true ? "dry-run" : "ok", ...(failed && typeof r.code === "string" ? { code: r.code } : {}), ms: Date.now() - started }, 2000);
+    if (failed) return out({ ok: false, error: typeof r.error === "string" ? r.error : "failed", code: typeof r.code === "string" ? r.code : "error", ...(r.details !== undefined ? { details: r.details } : {}) }, true);
     return out(label(name, isObj(r) ? r : r === undefined ? { ok: true } : { data: r }));
   }
   const res = await bridgeCall(def, def.op, args);

@@ -123,6 +123,16 @@ async function handleRpc(msg: Record<string, unknown>) {
     try { source?.postMessage({ op: "rpc_result", id: msg.id, ...stageChunk(msg.params) }); } catch { /* port closed */ }
     return;
   }
+  // Node-side tools (Open Cloud keys) run in the helper, which reports each call here for the activity log.
+  if (msg.op === "meta.log") {
+    const p = isObj(msg.params) ? msg.params : {};
+    if (typeof p.tool === "string" && /^roxtra_[a-z_]{1,60}$/.test(p.tool) && (p.result === "ok" || p.result === "error" || p.result === "dry-run")) {
+      void record({ t: new Date().toISOString(), tool: p.tool, target: targetOf("ops.node", p), result: p.result,
+        ...(typeof p.code === "string" ? { code: p.code.slice(0, 40) } : {}), ms: Number.isSafeInteger(p.ms) ? p.ms as number : 0 }).catch(() => undefined);
+    }
+    try { source?.postMessage({ op: "rpc_result", id: msg.id, ok: true, data: {} }); } catch { /* port closed */ }
+    return;
+  }
   const op = typeof msg.op === "string" ? msg.op : "", started = Date.now();
   let out: RpcOut, ran = false;
   const write = isWrite(op, msg.params);

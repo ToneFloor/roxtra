@@ -184,6 +184,18 @@ test("activity log keeps the last 100 calls", async () => {
   assert.equal((await flushLog()).length, 1, "clearing also empties the worker's copy");
 });
 
+// Node-side (Open Cloud key) tools report to the worker log. Fails if they are missing from the log, if other
+// arguments leak into it, or if a bad report is written.
+test("node-side tool calls land in the activity log with IDs and action only", async () => {
+  const { rpc, flushLog } = await setup();
+  assert.equal((await rpc("n1", "meta.log", { tool: "roxtra_datastores", action: "delete", universeId: 5, result: "ok", ms: 12, value: "secret-x" })).ok, true);
+  await rpc("n2", "meta.log", { tool: "not a tool", result: "ok" });
+  await rpc("n3", "meta.log", { tool: "roxtra_bans", action: "ban", userId: 9, result: "error", code: "missing_scope", ms: 3 });
+  const log = await flushLog();
+  assert.deepEqual(log.map((e) => [e.tool, e.target, e.result, e.code]), [["roxtra_datastores", "delete, universe 5", "ok", undefined], ["roxtra_bans", "ban, user 9", "error", "missing_scope"]]);
+  assert.ok(!JSON.stringify(log).includes("secret-x"));
+});
+
 // Fails if the chat can keep guessing the vault passphrase.
 test("accounts.unlock is rate limited after 5 wrong passphrases", async () => {
   const t = await setup();
