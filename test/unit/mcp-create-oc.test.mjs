@@ -37,6 +37,21 @@ function fake(routes) {
 const png = () => { const b = Buffer.alloc(33); Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(b); b.writeUInt32BE(13, 8); b.write("IHDR", 12, "latin1"); b.writeUInt32BE(64, 16); b.writeUInt32BE(64, 20); return b; };
 const AP = "https://apis.roblox.com";
 
+test("upload with a fee: no clear answer blocks the same file until force; a clear refusal or success does not", async () => {
+  const path = join(dir, "paid.png"); writeFileSync(path, Buffer.concat([png(), Buffer.from("paid")]));
+  const paid = { action: "upload", assetType: "Image", file: path, name: "Paid", expectedFee: 10 };
+  const go = async (answer, extra = {}) => { const { f, seen } = fake([[/\/assets\/v1\/assets$/, answer, "POST"]]); const r = await cloudAssets({ ...paid, ...extra }, { fetch: f }).catch((e) => ({ code: e.code, error: e.message })); return { r, n: seen.length }; };
+  const good = () => json({ path: "operations/op-1" }), late = () => { throw Object.assign(new Error("t"), { name: "TimeoutError" }); };
+  assert.equal((await go(() => json({}, 400))).r.code, "http_error");
+  for (const lost of [() => json({}, 503), late, () => json({})]) {
+    assert.equal((await go(lost)).r.code, "unknown_outcome");
+    for (const extra of [{}, { name: "Other name" }, { expectedFee: 20 }]) { const x = await go(good, extra); assert.equal(x.r.code, "unknown_outcome"); assert.equal(x.n, 0); }
+    assert.equal((await go(() => json({}, 400), { force: true })).r.code, "http_error");
+    assert.equal((await go(good)).r.code, "unknown_outcome", "a refused resend does not settle the first try");
+    assert.equal((await go(good, { force: true })).r.operationId, "op-1");
+  }
+  assert.equal((await go(good)).r.operationId, "op-1");
+});
 test("upload: a small file goes in one multipart POST with the key; dryRun sends nothing", async () => {
   const path = join(dir, "logo.png"); writeFileSync(path, png());
   const { f, seen } = fake([[/\/assets\/v1\/assets$/, () => json({ path: "operations/op-9", done: false }), "POST"]]);

@@ -1,12 +1,12 @@
 // Open Cloud key actions of roxtra_cloud_assets and roxtra_creator_store (node side; the cookie actions go to the
 // worker op through ctx.bridge). Keys are picked from the saved keys file and never returned, logged or echoed.
-import { closeSync, createReadStream, createWriteStream, existsSync, mkdirSync, openAsBlob, openSync, readSync, renameSync, rmSync, statSync } from "node:fs";
+import { closeSync, createReadStream, createWriteStream, existsSync, mkdirSync, openAsBlob, openSync, readSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
-import { dirname, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { inspectFile } from "./file.mjs";
-import { OcError, ocRequest, pickKey } from "./request.mjs";
+import { KEYS_FILE, OcError, ocRequest, pickKey } from "./request.mjs";
 
 const MB = 1024 * 1024, SINGLE_MAX = 20 * MB, CHUNK = 5 * MB;
 const ASSET_COOKIE = new Set(["dependencies", "deep_copy", "deep_copy_status", "audio_metadata", "share_get", "share_grant", "share_revoke", "package_notes", "set_package_note", "packages"]);
@@ -76,6 +76,27 @@ export async function cloudAssets(args, ctx = {}) {
   }
 }
 
+/** The worker's spend() rule for key uploads that cost Robux: a mark next to the keys file is made before sending and removed only by a
+ *  clear answer. While it is there, the same file to the same creator is refused (also from another chat) unless force:true. */
+async function paidOnce(target, args, send) {
+  const dir = join(dirname(KEYS_FILE), "open-uploads"), mark = join(dir, `${createHash("sha256").update(target).digest("hex")}.json`), open = existsSync(mark);
+  const unknown = () => fail("unknown_outcome", "Roblox gave no clear answer, so this paid upload may already have gone through. Check first: the creator's items (roxtra_creations list) and the Robux balance. Until then the same call is refused. Only if the item is not there, repeat it with force:true: sending it twice can charge twice.");
+  mkdirSync(dir, { recursive: true });
+  try { writeFileSync(mark, JSON.stringify({ target, at: new Date().toISOString() }), { flag: args.force === true ? "w" : "wx" }); }
+  catch (e) { if (e?.code === "EEXIST") unknown(); throw e; }
+  let r;
+  try { r = await send(); }
+  catch (e) {
+    const status = e?.details?.status, clear = e instanceof OcError && !["timeout", "network"].includes(e.code) && !(status >= 500 || status === 408);
+    if (!clear) unknown();
+    if (!open) rmSync(mark, { force: true }); // a refused resend says nothing about the first try
+    throw e;
+  }
+  if (!r?.path && !r?.operationId) unknown();
+  rmSync(mark, { force: true });
+  return r;
+}
+
 async function upload(args, f) {
   const type = UPLOAD_TYPES.includes(args.assetType) ? args.assetType : fail("bad_request", `assetType must be one of ${UPLOAD_TYPES.join(", ")}.`);
   if (typeof args.name !== "string" || !args.name) fail("bad_request", "name is required.");
@@ -92,13 +113,14 @@ async function upload(args, f) {
     return { dryRun: true, method: "POST", url: `https://apis.roblox.com/assets/v1/assets${big ? ":multipartUpload" : ""}`, apiKeyId: k.id,
       body: { request, fileContent: { file: info.name, size: info.size, sha256: info.sha256 } }, ...(big ? { chunks: Math.ceil(info.size / CHUNK) } : {}), warnings: info.warnings };
   }
-  let op;
-  if (!big) {
+  const send = async () => {
+    if (big) return multipart(k, request, info, f);
     const form = new FormData();
     form.append("request", JSON.stringify(request));
     form.append("fileContent", await openAsBlob(info.path, { type: info.mime }), info.name);
-    op = (await ocRequest(k, { method: "POST", path: "/assets/v1/assets", form, timeoutMs: 300_000, scope: "asset", op: "write" }, f)).data;
-  } else op = await multipart(k, request, info, f);
+    return (await ocRequest(k, { method: "POST", path: "/assets/v1/assets", form, timeoutMs: 300_000, scope: "asset", op: "write" }, f)).data;
+  };
+  const op = args.expectedFee > 0 ? await paidOnce(`${type}:${JSON.stringify(creator)}:${info.sha256}`, args, send) : await send();
   const id = typeof op?.path === "string" ? op.path.split("/").pop() : op?.operationId;
   return { operationId: id, operation: op, warnings: info.warnings, next: `roxtra_cloud_assets {"action":"operation","operationId":"${id}"}` };
 }
