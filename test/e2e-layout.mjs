@@ -74,6 +74,7 @@ try {
   await page.fill("#rx-lay [aria-label='Link name']", "Evil");
   await page.fill("#rx-lay [aria-label='Link address']", "javascript:alert(1)");
   await page.click("#rx-lay button:has-text('Add link')");
+  await page.waitForFunction(() => document.querySelector("#rx-lay .rx-err")?.textContent, null, { timeout: 5000 });
   const err = await page.textContent("#rx-lay .rx-err");
   check("javascript: link refused with message", /only https/i.test(err) && !(await getLayout()).topbar.links.length, err);
   await page.fill("#rx-lay [aria-label='Link address']", "/trades");

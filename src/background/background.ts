@@ -12,7 +12,8 @@ const onRoblox = (sender: chrome.runtime.MessageSender) =>
 chrome.runtime.onMessage.addListener((msg, sender, respond) => {
   if ((msg?.type !== "rx-save-settings" && msg?.type !== "rx-reset-settings") || sender.id !== chrome.runtime.id || !onRoblox(sender)) return;
   if (msg.type === "rx-reset-settings") {
-    resetSettings(Object.keys(DEFAULTS).filter(siteKey)).then(() => respond(true), () => respond(false));
+    // The shortcut remembers a preset outside the registry. Reset it with the visible controls.
+    resetSettings([...Object.keys(DEFAULTS).filter(siteKey), "streamer.last"]).then(() => respond(true), () => respond(false));
     return true;
   }
   const { patch, expected } = msg;

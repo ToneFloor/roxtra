@@ -171,6 +171,7 @@ try {
   check("switching back reveals the same unfinished field", await draft.isVisible() && await draft.inputValue() === "unsaved");
   await page.click("#roxtra");
   check("the lazy module was requested exactly once, on open", moduleRequests.length === 1, moduleRequests.join());
+  const originalShell = await page.locator("#roxtra-panel #shell").elementHandle();
   const rows = page.locator("#roxtra-panel .row[data-id]");
   const visible = () => page.locator("#roxtra-panel .row[data-id]:visible").evaluateAll(rs => rs.map(r => r.dataset.id));
   const quick = await visible();
@@ -386,7 +387,7 @@ try {
   check("clearing a search begun on Roblox returns to the same form", !(await state(page)).contentHidden && (await state(page)).hash === "#!/privacy");
   await page.click('a[href="#!/info"]'); await sleep(200);
   check("restoring the original tab preserves its attributes", (await snapRbx(page)) === snap0);
-  check("the panel was reused, not re-requested", moduleRequests.length === 1);
+  check("switching views keeps the original settings panel", await originalShell.evaluate(el => el.isConnected));
 
   // ─ Roblox re-renders ─
   await page.click("#roxtra"); await sleep(300);
