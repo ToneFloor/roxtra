@@ -101,6 +101,7 @@ export async function mountSettingsUi(container: HTMLElement, opts: {
     if (action) toastEl.append(h("button", { type: "button", onclick: (e: Event) => {
       if (!e.isTrusted) return;
       dismissToast();
+      if (action.focus instanceof HTMLTextAreaElement) editing.delete(action.focus);
       commit(action.undo, false, action.expected);
       action.focus?.focus();
     } }, "Undo"));
@@ -225,7 +226,7 @@ export async function mountSettingsUi(container: HTMLElement, opts: {
           error.hidden = true;
           const saved = await set(o.id, attempt.value);
           if (draft !== attempt) return;
-          if (!saved) { error.hidden = false; return; }
+          if (!saved && editing.has(ta)) { error.hidden = false; return; }
           draft = undefined;
           editing.delete(ta);
           if (tree.activeElement !== ta) {
@@ -239,6 +240,7 @@ export async function mountSettingsUi(container: HTMLElement, opts: {
         const ta = h("textarea", { spellcheck: false, placeholder: o.id === "adv.customCss" ? "/* your css */" : "One per line, e.g. {time}, {name}! Ready to play?", "aria-labelledby": labelId,
           oninput: (e: Event) => {
             if (!real(e)) return;
+            if (undoExpected && Object.hasOwn(undoExpected, o.id)) dismissToast();
             draft = { value: ta.value };
             editing.add(ta);
             error.hidden = true;
@@ -536,6 +538,12 @@ export async function mountSettingsUi(container: HTMLElement, opts: {
     let data: unknown;
     try { data = JSON.parse(await f.text()); } catch { toast("That is not a settings file"); return; }
     if (!data || typeof data !== "object" || Array.isArray(data)) { toast("That is not a settings file"); return; }
+    let skippedActions = false;
+    if (embedded) for (const o of OPTIONS) {
+      if (o.risk !== "acts-on-account" || !Object.hasOwn(data, o.id)) continue;
+      delete (data as Record<string, unknown>)[o.id];
+      skippedActions = true;
+    }
     const plan = planImport(OPTIONS, data, cur);
     const patch = onlyOffered(plan.apply);
     const saved = !Object.keys(patch).length || await commit(patch);
@@ -544,6 +552,7 @@ export async function mountSettingsUi(container: HTMLElement, opts: {
     dlg.querySelector("#imp-title")!.textContent = saved ? "Import finished" : "Settings could not be imported";
     const body: (HTMLElement | null)[] = [h("p", null, `${plan.imported} setting${plan.imported === 1 ? "" : "s"} imported.` + (plan.ignored ? ` ${plan.ignored} entr${plan.ignored === 1 ? "y was" : "ies were"} skipped because ${plan.ignored === 1 ? "it was" : "they were"} unknown or not valid.` : ""))];
     if (!saved) body[0] = h("p", { role: "alert" }, "Could not save the imported settings. Try importing the file again.");
+    if (skippedActions) body.push(h("p", null, "Settings that act on your account stayed the same. You can change them in Full Roxtra settings."));
     const fd = (data as Record<string, unknown>)[FRIEND_DATA_KEY];
     if (fd !== undefined) {
       let note = "The friend data in this file was not valid and was skipped.";
@@ -570,7 +579,10 @@ export async function mountSettingsUi(container: HTMLElement, opts: {
     dlgBody.replaceChildren(...body.filter((x): x is HTMLElement => !!x));
     const ta = dlgBody.querySelector("textarea"); if (ta) ta.value = plan.css!;
     dlgCss.hidden = !pendingCss;
-    dlg.showModal();
+    // The backup can turn off this panel before the import report opens.
+    if (embedded && (!dlg.isConnected || (saved && patch["settings.inRoblox"] === false))) {
+      alert(Array.from(dlgBody.querySelectorAll("p,li"), el => el.textContent).join("\n"));
+    } else dlg.showModal();
   });
 
   listen(C.recBtn, "click", (e) => { if (real(e)) applyPreset("recommended"); });

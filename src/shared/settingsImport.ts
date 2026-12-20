@@ -4,11 +4,27 @@
 // including Roxtra's confirm buttons).
 import type { Opt, Settings } from "./settings";
 import { foldMerged } from "./settingsCore";
+import { CHOICES, COLORS, DEFAULTS, RANGES } from "./settingsDefaults";
 
 /** The one option that holds CSS from the file; it is returned separately and applied only after an explicit click. */
 export const CSS_ID = "adv.customCss";
 /** Mirrors friendcat.ts FRIEND_DATA_KEY (kept literal so this file stays import-free; test/unit/friendcat.test.mjs checks they match). */
 export const FRIEND_DATA_KEY = "roxtra.friendData";
+
+/** File imports and individual site edits use the same registry limits. */
+export function validSettingValue(id: string, value: unknown, fallback = DEFAULTS[id]): value is boolean | string | number {
+  if (typeof value !== typeof fallback) return false;
+  if (typeof value === "number") {
+    const range = RANGES[id];
+    return !!range && Number.isFinite(value) && value >= range[0] && value <= range[1];
+  }
+  if (typeof value === "string") {
+    if (CHOICES[id]) return CHOICES[id].includes(value);
+    if (COLORS.includes(id)) return /^#[0-9a-f]{6}$/i.test(value);
+    return value.length <= 100_000;
+  }
+  return typeof value === "boolean";
+}
 
 /** Keep only known ids whose value has the right type (and, for selects, ranges and colours, a valid value). */
 export function sanitizeImport(opts: Opt[], data: unknown): Settings {
@@ -19,12 +35,7 @@ export function sanitizeImport(opts: Opt[], data: unknown): Settings {
   for (const o of opts) {
     if (!Object.prototype.hasOwnProperty.call(d, o.id)) continue;
     const v = d[o.id];
-    if (typeof v !== typeof o.default) continue;
-    if (o.type === "select" && o.choices && !o.choices.some((c) => c.value === v)) continue;
-    if (o.type === "range" && (!Number.isFinite(v as number) || (o.min != null && (v as number) < o.min) || (o.max != null && (v as number) > o.max))) continue;
-    if (o.type === "color" && !/^#[0-9a-f]{6}$/i.test(String(v))) continue;
-    if (o.type === "textarea" && String(v).length > 100_000) continue;
-    clean[o.id] = v as boolean | string | number;
+    if (validSettingValue(o.id, v, o.default)) clean[o.id] = v;
   }
   return clean;
 }
@@ -74,6 +85,7 @@ export function planImport(opts: Opt[], data: unknown, current: Settings): Impor
       if (o.default === true && v === true && current[o.id] === true) continue;
       apply[o.id] = false;
       if (v === true) blocked.push({ id: o.id, label: o.label, risk: o.risk });
+      else imported++;
       continue;
     }
     apply[o.id] = v; imported++;

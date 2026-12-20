@@ -315,6 +315,14 @@ try {
   await o2.locator("#q").focus();
   await waitForSave("home.greetingMine", "Welcome");
   check("the replacement greeting survives blur", await greeting.inputValue() === "Welcome" && await greeting.isVisible());
+  await o2.evaluate(() => new Promise(held => {
+    void navigator.locks.request("roxtra.settings", () => new Promise(release => { window.finishEdit = release; held(); }));
+  }));
+  await greeting.fill("");
+  await o2.click("#toast button");
+  await o2.evaluate(() => { window.finishEdit(); return navigator.locks.request("roxtra.settings", () => {}); });
+  check("Undo during autosave restores both the visible greeting and the stored text",
+    await greeting.inputValue() === "Welcome" && (await getS())["home.greetingMine"] === "Welcome");
   await greeting.fill("Saved here");
   await waitForSave("home.greetingMine", "Saved here");
   await putS({ "home.greetingMine": "Newer message" });

@@ -7,6 +7,17 @@ import type { mount } from "./accountHeader";
 const LIST = "#settings-container ul.menu-vertical[role=tablist]";
 let enabled = false, opening = false, waiting = false;
 let panel: ReturnType<typeof mount> | undefined;
+let notice: HTMLElement | undefined;
+
+function showRetry(container: Element | null, retry: () => Promise<void>) {
+  if (!container || notice?.isConnected) return;
+  notice = h("p", { role: "alert" }, "Could not load Roxtra settings. ",
+    h("button", { type: "button", onclick: (e: Event) => {
+      if (e.isTrusted) { notice?.remove(); void retry(); }
+    } }, "Try again"));
+  container.before(notice);
+}
+
 async function ensure() {
   if (!enabled || waiting || panel) return;
   waiting = true;
@@ -18,9 +29,11 @@ async function ensure() {
     const current = document.querySelector<HTMLElement>(LIST);
     if (!current) return;
     panel = mod.mount(current, opening);
+    notice?.remove();
     opening = false;
   } catch (error) {
     console.warn("Roxtra settings unavailable", error);
+    if (enabled) showRetry(document.querySelector("#settings-container"), ensure);
   } finally { waiting = false; }
 }
 
@@ -33,6 +46,7 @@ function configure(on: boolean) {
   if (enabled === on) return;
   enabled = on;
   if (!enabled) {
+    notice?.remove();
     panel?.destroy();
     panel = undefined;
     opening = false;
@@ -57,12 +71,7 @@ async function start() {
     configure((await loadSettings())["settings.inRoblox"] === true);
     watchSettings(n => configure(n["settings.inRoblox"] === true));
   } catch {
-    const container = await waitFor("#settings-container");
-    const notice = h("p", { role: "alert" }, "Could not load Roxtra settings. ",
-      h("button", { type: "button", onclick: (e: Event) => {
-        if (e.isTrusted) { notice.remove(); void start(); }
-      } }, "Try again"));
-    container?.before(notice);
+    showRetry(await waitFor("#settings-container"), start);
   }
 }
 void start();

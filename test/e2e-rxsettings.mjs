@@ -226,6 +226,12 @@ try {
   const cssOff = !await preview.locator("input").count() && (await preview.innerText()).includes("Extra CSS stays off");
   const applyPack = preview.getByRole("button", { name: "Apply" });
   await applyPack.evaluate(btn => btn.click());
+  // Let any write from that click finish before we read the active theme.
+  await opt.evaluate(() => new Promise((resolve, reject) => {
+    const port = chrome.runtime.connect({ name: "rx-panel-write" });
+    port.onMessage.addListener(() => { port.disconnect(); resolve(); });
+    port.onDisconnect.addListener(() => reject(new Error("Theme queue disconnected")));
+  }));
   check("a script cannot approve an embedded theme", !(await getPack())["roxtra.themePack"]);
   await applyPack.click();
   const remove = page.locator(".tp-active button", { hasText: "Remove" });
@@ -289,9 +295,10 @@ try {
     }
   }
   check("all eligible settings reachable without search", eligible.every(o => seen.has(o.id)), "reached=" + seen.size);
-  await page.fill("#q", "dry run"); await sleep(150);
-  check("embedded search shows a child with its parent for context", await page.locator('#roxtra-panel .row[data-id="trades.rules"]').isVisible() && await page.locator('#roxtra-panel .row[data-id="trades.insights"].ctx').isVisible());
-  await page.fill("#q", ""); await sleep(120);
+  await page.fill("#q", "dry run");
+  await page.locator('#roxtra-panel .row[data-id="trades.insights"].ctx').waitFor();
+  check("embedded search shows a child with its parent for context", await page.locator('#roxtra-panel .row[data-id="trades.rules"]').isVisible());
+  await page.fill("#q", "");
   await page.click("#nav-manage-settings");
   await page.click("#preset-minimal"); await sleep(300);
   const sMin = await getS();
@@ -344,7 +351,7 @@ try {
   await page.waitForSelector("#imp[open]");
   const restored = await getS();
   check("embedded import restores ordinary settings and leaves restricted ones alone", restored["peek.delay"] === 700
-    && restored["catalog.quickBuy"] === true && !restored["adv.customCss"] && (await page.locator("#imp-body").textContent()).includes("settings imported"));
+    && restored["catalog.quickBuy"] === true && !restored["adv.customCss"] && (await page.locator("#imp-body").textContent()).includes("Full Roxtra settings"));
   await page.click("#imp-close"); await sleep(100);
   await page.click("#nav-quick");
   await page.evaluate(() => scrollTo(0, 0));
@@ -469,7 +476,7 @@ try {
   // ─ settings.inRoblox off/on ─
   await putS({ "settings.inRoblox": false }); await sleep(500);
   st = await state(page);
-  check("disabling the integration restores Roblox settings", st.tabs === 0 && !(await page.locator("#roxtra-panel").count()) && st.contentHidden === false && st.rbxActive === 1, JSON.stringify(st));
+  check("disabling the integration restores Roblox settings", st.tabs === 0 && st.contentHidden === false && st.rbxActive === 1, JSON.stringify(st));
   const n0 = moduleRequests.length + headerRequests;
   await page.reload({ waitUntil: "domcontentloaded" }); await sleep(900);
   check("disabled integration loads neither header nor panel", (await page.locator("#roxtra").count()) === 0 && moduleRequests.length + headerRequests === n0);

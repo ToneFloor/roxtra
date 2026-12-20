@@ -2,8 +2,8 @@
 // playtime and notification polling, the Rolimons cache, the account switcher (swaps login cookies), context menus and page
 // routes. Most of it is off until its setting is on.
 import { DEFAULTS, migrateSettings, resetSettings, saveSettings } from "../shared/settingsCore";
-import { ACCOUNT_ACTIONS, CHOICES, RANGES } from "../shared/settingsDefaults";
-import { CSS_ID } from "../shared/settingsImport";
+import { ACCOUNT_ACTIONS } from "../shared/settingsDefaults";
+import { CSS_ID, validSettingValue } from "../shared/settingsImport";
 
 // Only our top-level Roblox content script can request a site edit. Reject the entire patch on any forbidden key.
 const siteKey = (id: string) => Object.hasOwn(DEFAULTS, id) && id !== CSS_ID && !ACCOUNT_ACTIONS.includes(id);
@@ -21,10 +21,7 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
       Object.keys(expected).some(key => !Object.hasOwn(patch, key) || !siteKey(key)))) return respond(false);
   for (const [key, value] of Object.entries(patch)) {
     const id = key === "streamer.last" && patch["streamer.preset"] === "off" ? "streamer.preset" : key;
-    if (!siteKey(id) || typeof value !== typeof DEFAULTS[id]) return respond(false);
-    if (typeof value === "string" && (value.length > 100_000 || (CHOICES[id] && !CHOICES[id].includes(value)))) return respond(false);
-    if (typeof value === "number" && (!Number.isFinite(value) || value < RANGES[id][0] || value > RANGES[id][1])) return respond(false);
-    if (id === "theme.accent" && !/^#[0-9a-f]{6}$/i.test(String(value))) return respond(false);
+    if (!siteKey(id) || !validSettingValue(id, value)) return respond(false);
   }
   saveSettings(patch, expected).then(() => respond(true), () => respond(false));
   return true;

@@ -79,13 +79,22 @@ export function createEditor(host: EditorHost): Editor {
       change(home);
       return { home };
     });
-    const move = (from: number, to: number) => {
-      if (to < 0 || to >= entries.length || from === to) return;
-      void edit(home => { home.order = moveItem(home.order, entries[from].key, to - from); });
+    let dragKey: string | undefined;
+    const dropBefore = (target?: string) => {
+      const key = dragKey;
+      if (!key || key === target) return;
+      // A queued reset can change both positions before we get the lock.
+      void edit(home => {
+        const order = home.order.filter(id => id !== key);
+        const index = target === undefined ? order.length : order.indexOf(target);
+        if (index < 0 || order.length === home.order.length) return;
+        order.splice(index, 0, key);
+        home.order = order;
+      });
     };
-    let dragFrom = -1;
     box.append(h("p", { class: "rx-note" }, "Drag a row or use the arrows; untick to hide. Sections Roblox adds later appear below the ones you placed."));
     entries.forEach((e, i) => {
+      const move = (delta: number) => edit(home => { home.order = moveItem(home.order, e.key, delta); });
       const row = h("div", { class: "rx-row" + (e.hidden ? " rx-off" : ""), draggable: "true", "data-key": e.key },
         h("span", { class: "rx-grip", "aria-hidden": "true" }),
         h("label", { class: "rx-chk", title: "Show" },
@@ -104,20 +113,20 @@ export function createEditor(host: EditorHost): Editor {
             });
           } })),
         h("span", { class: "rx-lbl", title: e.label }, e.label),
-        h("button", { class: "rx-sm", type: "button", "aria-label": `Move ${e.label} up`, disabled: i === 0, onclick: () => move(i, i - 1) }, icon("chevron-up", 14)),
-        h("button", { class: "rx-sm", type: "button", "aria-label": `Move ${e.label} down`, disabled: i === entries.length - 1, onclick: () => move(i, i + 1) }, icon("chevron-down", 14)));
-      row.addEventListener("dragstart", (ev) => { dragFrom = i; row.classList.add("rx-drag"); ev.dataTransfer?.setData("text/plain", e.key); if (ev.dataTransfer) ev.dataTransfer.effectAllowed = "move"; });
-      row.addEventListener("dragend", () => { dragFrom = -1; row.classList.remove("rx-drag"); box.querySelectorAll(".rx-drop").forEach((n) => n.classList.remove("rx-drop")); });
-      row.addEventListener("dragover", (ev) => { if (dragFrom < 0) return; ev.preventDefault(); row.classList.add("rx-drop"); });
+        h("button", { class: "rx-sm", type: "button", "aria-label": `Move ${e.label} up`, disabled: i === 0, onclick: () => move(-1) }, icon("chevron-up", 14)),
+        h("button", { class: "rx-sm", type: "button", "aria-label": `Move ${e.label} down`, disabled: i === entries.length - 1, onclick: () => move(1) }, icon("chevron-down", 14)));
+      row.addEventListener("dragstart", (ev) => { dragKey = e.key; row.classList.add("rx-drag"); ev.dataTransfer?.setData("text/plain", e.key); if (ev.dataTransfer) ev.dataTransfer.effectAllowed = "move"; });
+      row.addEventListener("dragend", () => { dragKey = undefined; row.classList.remove("rx-drag"); box.querySelectorAll(".rx-drop").forEach((n) => n.classList.remove("rx-drop")); });
+      row.addEventListener("dragover", (ev) => { if (!dragKey) return; ev.preventDefault(); row.classList.add("rx-drop"); });
       row.addEventListener("dragleave", () => row.classList.remove("rx-drop"));
-      row.addEventListener("drop", (ev) => { ev.preventDefault(); row.classList.remove("rx-drop"); if (dragFrom >= 0) move(dragFrom, dragFrom < i ? i - 1 : i); });
+      row.addEventListener("drop", (ev) => { ev.preventDefault(); row.classList.remove("rx-drop"); dropBefore(e.key); });
       box.append(row);
     });
     // a drop below the last row puts the section last
     const end = h("div", { class: "rx-row", style: { minHeight: "10px", borderTop: "0" } });
-    end.addEventListener("dragover", (ev) => { if (dragFrom < 0) return; ev.preventDefault(); end.classList.add("rx-drop"); });
+    end.addEventListener("dragover", (ev) => { if (!dragKey) return; ev.preventDefault(); end.classList.add("rx-drop"); });
     end.addEventListener("dragleave", () => end.classList.remove("rx-drop"));
-    end.addEventListener("drop", (ev) => { ev.preventDefault(); end.classList.remove("rx-drop"); if (dragFrom >= 0) move(dragFrom, entries.length - 1); });
+    end.addEventListener("drop", (ev) => { ev.preventDefault(); end.classList.remove("rx-drop"); dropBefore(); });
     box.append(end, resetBar);
     return box;
   }

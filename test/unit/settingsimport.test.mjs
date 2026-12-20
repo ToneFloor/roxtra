@@ -43,6 +43,7 @@ assert.ok(plan.blocked.every((b) => b.label && b.risk));
 // Only requests to turn on risky options are reported as blocked.
 const plan2 = I.planImport(OPTIONS, { "trades.live": false, "groups.bulkLeave": true }, { ...DEFAULTS, "trades.live": true });
 assert.deepEqual(plan2.blocked.map((b) => b.id), ["groups.bulkLeave"]);
+assert.equal(plan2.imported, 1, "count the explicit off choice, not the refused request");
 assert.equal(plan2.apply["trades.live"], false); assert.equal(plan2.apply["groups.bulkLeave"], false);
 // absent keys are untouched
 assert.deepEqual(I.planImport(OPTIONS, { "peek.enabled": false }, cur).apply, { "peek.enabled": false });

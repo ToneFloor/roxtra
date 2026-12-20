@@ -35,6 +35,7 @@ export async function genDefaults() {
     "export const DEFAULTS = D;\n" +
     "export const CHOICES: Record<string, string[]> = " + JSON.stringify(choices) + ";\n" +
     "export const RANGES: Record<string, [number, number]> = " + JSON.stringify(ranges) + ";\n" +
+    "export const COLORS: string[] = " + JSON.stringify(OPTIONS.filter(o => o.type === "color").map(o => o.id)) + ";\n" +
     "export const ACCOUNT_ACTIONS = " + JSON.stringify(OPTIONS.filter(o => o.risk === "acts-on-account").map(o => o.id)) + ";\n";
   const cur = fs.existsSync(OUT) ? fs.readFileSync(OUT, "utf8") : "";
   if (cur !== body) { fs.writeFileSync(OUT, body); console.log("settingsDefaults.ts regenerated"); }
