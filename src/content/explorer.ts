@@ -151,6 +151,6 @@ function contentView(m: RModel): HTMLElement {
 }
 
 /** Content references of a model file (the item page Texture / Mesh buttons use this for binary .rbxm files). */
-export function refsOf(bytes: Uint8Array): { prop: string; id: number }[] {
+export function refsOf(bytes: Uint8Array): { prop: string; id: number; path: string }[] {
   return contentRefs(parseModel(bytes));
 }
