@@ -25,28 +25,9 @@ export async function mcpCall(msg: Op): Promise<McpStatus> {
   }
 }
 
-// ── Approval + activity log (worker: src/background/mcpApproval.ts; UI: popup + options/mcpApprove.html) ──
-export const MCP_APPROVAL_KEY = "mcp.approval";
+// ── Activity log (worker: src/background/mcpLog.ts; UI: popup) ──
 export const MCP_LOG_KEY = "mcp.log";
-export const MCP_PENDING = "rx-mcp-pending"; // worker -> extension pages: the pending list changed
-export type McpApproval = "ask" | "session" | "never";
-export type McpChange = { field: string; from: unknown; to: unknown };
-export type McpPending = {
-  id: string; tool: string; op: string; target: string; createdAt: string; expiresAt: string; mode: McpApproval;
-  /** params: the chat's exact parameters, in full (vault passphrase hidden). complete false: too large to show, so the
-   *  worker refuses Approve. */
-  preview: { title: string; target: string; changes: McpChange[]; request?: string; notes: string[]; undo: string; params?: string; complete?: boolean } | null;
-};
-export type McpLogEntry = { t: string; tool: string; target: string; result: "ok" | "error" | "denied" | "dry-run"; code?: string; approval: string; undo?: string; ms: number };
-
-/** Popup / approval page -> worker: list pending approvals, approve or deny one. */
-export async function mcpApprovals(msg: { op: "pending" } | { op: "decide"; id: string; allow: boolean } | { op: "mode"; mode: McpApproval } | { op: "clearLog" }): Promise<{ ok: boolean; pending?: McpPending[]; mode?: McpApproval }> {
-  try {
-    const r = await chrome.runtime.sendMessage({ type: MCP_RPC, ...msg });
-    return { ok: r?.ok === true, ...(Array.isArray(r?.pending) ? { pending: r.pending as McpPending[] } : {}),
-      ...(["ask", "session", "never"].includes(r?.mode) ? { mode: r.mode as McpApproval } : {}) };
-  } catch { return { ok: false }; }
-}
+export type McpLogEntry = { t: string; tool: string; target: string; result: "ok" | "error" | "dry-run"; code?: string; undo?: string; ms: number };
 
 type Sender = { id?: string; frameId?: number; url?: string; tab?: unknown };
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);

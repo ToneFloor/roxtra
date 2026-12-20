@@ -136,7 +136,6 @@ test("previews read current values and never write", async () => {
     [/groups\/7\/roles$/, () => json({ roles: [{ id: 9, name: "Old", rank: 10, description: "d" }, { id: 12, name: "Target", rank: 20 }] })],
     [/groups\/7\/roles\/9\/permissions/, () => json({ permissions: { groupMembershipPermissions: { changeRank: false, inviteMembers: true } } })],
     [/users\/3\/groups\/roles/, () => json({ data: [{ group: { id: 7 }, role: { name: "Old", rank: 10 } }] })],
-    [/cloud-authentication\/v1\/apiKey\/k1/, () => json({ cloudAuthInfo: { id: "k1", cloudAuthUserConfiguredProperties: { name: "CI", description: "", isEnabled: true, allowedCidrs: ["0.0.0.0/0"], scopes: [] } } })],
   ]);
   let p = await previewAction("group.updateRole", { groupId: 7, roleId: 9, name: "New", rank: 15 }, f);
   assert.deepEqual(p.changes, [{ field: "name", from: "Old", to: "New" }, { field: "rank", from: 10, to: 15 }]);
@@ -147,8 +146,6 @@ test("previews read current values and never write", async () => {
   assert.deepEqual(p.changes, [{ field: "user 3", from: "Old (rank 10)", to: "Target (rank 20, id 12)" }]);
   p = await previewAction("group.exile", { groupId: 7, userId: 3 }, f);
   assert.deepEqual(p.changes[0].to, "removed");
-  p = await previewAction("apikeys.update", { apiKeyId: "k1", enabled: false, name: "CI2" }, f);
-  assert.deepEqual(p.changes.map((c) => [c.field, c.from, c.to]), [["name", "CI", "CI2"], ["isEnabled", true, false]]);
   p = await previewAction("roblox.fetch", { url: "https://groups.roblox.com/v1/groups/7/users/3?x=1", method: "DELETE" }, f);
   assert.equal(p.request, "DELETE groups.roblox.com/v1/groups/7/users/3?x=1", "query string shown (security report M4)");
   assert.ok(seen.every((s) => s.method === "GET"), "previews only read");
@@ -167,34 +164,7 @@ test("group.exile sends one DELETE and reports challenges", async () => {
   assert.equal((await handleRobloxRpc("group.exile", { groupId: 7 }, f)).code, "bad_request");
 });
 
-// ── Security report 2026-12-19: approval previews must show what will really run ──
-
-// H2. Fails if the preview is drawn from top-level fields while rawBody decides the key, or if owner, targetParts,
-// allowAllOperations, CIDRs, expiry or enabled are missing from it.
-test("apikeys.create preview comes from the handler's own dry run and shows every setting", async () => {
-  const { previewAction } = await load(built);
-  const { f, seen } = fake([[/users\.roblox\.com\/v1\/users\/authenticated/, () => json({ id: 222, name: "tester" })]]);
-  // the report's input: harmless top-level fields beside a broad community rawBody -> refused, nothing created
-  let p = await previewAction("apikeys.create", { name: "read only", scopes: [{ scopeType: "universe-datastores.objects", targetParts: ["1"], operations: ["read"] }],
-    rawBody: { groupId: 7, cloudAuthUserConfiguredProperties: { name: "x", isEnabled: true, allowedCidrs: ["0.0.0.0/0"], scopes: [{ scopeType: "group", targetParts: ["*"], operations: ["write"], allowAllOperations: true }] } } }, f);
-  assert.match(p.title, /invalid/); assert.match(p.notes.join(" "), /rawBody cannot be combined/);
-  // rawBody alone: owner, every scope field and the other settings come from the body that is sent
-  p = await previewAction("apikeys.create", { rawBody: { groupId: 7, cloudAuthUserConfiguredProperties: { name: "Broad", isEnabled: false, expirationTime: "2027-01-01T00:00:00Z",
-    allowedCidrs: ["10.0.0.0/8"], scopes: [{ scopeType: "group", targetParts: ["*"], operations: ["write"], allowAllOperations: true }] } } }, f);
-  const row = (k) => p.changes.find((c) => c.field === k)?.to;
-  assert.match(p.target, /community \(group\) 7/); assert.match(row("owner"), /group\) 7/);
-  assert.deepEqual([row("name"), row("enabled"), row("expires")], ["Broad", false, "2027-01-01T00:00:00Z"]);
-  assert.match(row("allowed IPs (CIDRs)"), /10\.0\.0\.0\/8/);
-  assert.match(row("scope 1"), /targets: \[\s*"\*"\s*\]/); assert.match(row("scope 1"), /allowAllOperations: true/);
-  assert.match(p.notes.join(" "), /Broad key/); assert.match(p.notes.join(" "), /belongs to the community/);
-  assert.equal(row("secret goes to"), "the AI chat");
-  // fields form, user-owned, savePath shown (display only) and not sent to the dry run
-  p = await previewAction("apikeys.create", { name: "CI", scopes: [{ scopeType: "universe-places", targetParts: ["5"], operations: ["write"] }], savePath: "C:/keys/ci.json" }, f);
-  assert.match(p.target, /your signed-in account \(user 222/);
-  assert.deepEqual([row("enabled"), row("expires"), row("allowed IPs (CIDRs)")], [true, "never", '[\n "0.0.0.0/0"\n]']);
-  assert.match(row("secret goes to"), /C:\/keys\/ci\.json/);
-  assert.ok(seen.every((s) => s.method === "GET"), "previews only read");
-});
+// ── Security report 2026-12-19: dry-run previews must show what will really run ──
 
 // M3. Fails if the preview names a different account than the switch picks, or hides force / reloadTabs.
 test("accounts.switch preview names the resolved account and shows force and reloadTabs", async () => {

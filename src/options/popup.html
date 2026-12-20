@@ -22,11 +22,10 @@ h2{margin:0;padding:12px 16px 4px;font-size:12px;font-weight:700;color:var(--mut
 #here .sub{padding:4px 16px 8px}
 .pf{display:flex;gap:8px;align-items:center;padding:12px 16px;border-top:1px solid var(--line);background:var(--bg)}
 .pf .pri{flex:1}
-#reload[hidden],#search[hidden],#mcp[hidden],#mcp-more[hidden],#mcp-pend[hidden]{display:none}
-#mcp-mode{max-width:150px;font:inherit;font-size:12px;padding:4px;border:1px solid var(--line);border-radius:var(--rx-r1);background:var(--field);color:var(--fg)}
+#reload[hidden],#search[hidden],#mcp[hidden],#mcp-more[hidden]{display:none}
 #mcp-log{padding:0 16px 8px}#mcp-log summary{cursor:pointer;font-size:12px;font-weight:600;color:var(--mut);padding:4px 0}
 #mcp-log-list{max-height:220px;overflow:auto;font-size:11px}
-.lg{padding:4px 0;border-top:1px solid var(--line)}.lg b{font-weight:600}.lg .r-error,.lg .r-denied{color:var(--danger,#c33)}.lg .sub{display:block;font-size:11px}
+.lg{padding:4px 0;border-top:1px solid var(--line)}.lg b{font-weight:600}.lg .r-error{color:var(--danger,#c33)}.lg .sub{display:block;font-size:11px}
 #save-error:not(:empty){padding:8px 16px}
 </style>
 </head>
@@ -39,9 +38,6 @@ h2{margin:0;padding:12px 16px 4px;font-size:12px;font-weight:700;color:var(--mut
 <div class="pr" id="search"><div><b>Power Search</b><span class="sub">Players, games, items and your games</span></div><span id="keys"></span></div>
 <div class="pr" id="mcp" hidden><div><b id="mcp-l">MCP chat link</b><span class="sub" id="mcp-st" role="status"></span></div><button id="mcp-btn" type="button" aria-describedby="mcp-st">Connect MCP</button></div>
 <div id="mcp-more" hidden>
-  <div class="pr" id="mcp-pend" hidden><div><b>MCP action waiting</b><span class="sub" id="mcp-pend-st" role="status"></span></div><button id="mcp-review" type="button" class="pri">Review</button></div>
-  <div class="pr"><div><b id="mcp-mode-l">Approve MCP changes</b><span class="sub" id="mcp-mode-sub">Reads never ask</span></div><select id="mcp-mode" aria-labelledby="mcp-mode-l">
-    <option value="ask">Ask every time</option><option value="session">Ask once per session per tool</option><option value="never">Never ask (trusted)</option></select></div>
   <details id="mcp-log"><summary>MCP activity (last 100)</summary><div id="mcp-log-list"></div><button id="mcp-log-clear" type="button">Clear activity</button></details>
 </div>
 <h2 id="here-h">On this page</h2>
