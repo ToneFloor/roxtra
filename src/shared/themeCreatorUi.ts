@@ -4,7 +4,7 @@
 // Visual mode (theme.creatorMode = "visual"): a preview of a Roblox page; hover outlines a part with its name, click selects it and the
 // side panel lists that part's colours and sizes. Classic: the side panel lists every colour. Edits re-draw the preview at once;
 // Undo steps back one change. Apply runs the pack through validatePack() and hands it to the panel's own Apply.
-import { h, injectStyle } from "./dom";
+import { h } from "./dom";
 import { COLOR_TOKENS, SIZE_TOKENS, contrast, validatePack, type ThemePack } from "./themePack";
 import * as C from "./themeCreator";
 
@@ -70,7 +70,6 @@ const CSS = `
 type State = { pack: ThemePack; view: C.PreviewMode; sel: string | null; hist: C.History };
 
 export function openCreator(o: CreatorOpts): HTMLElement {
-  injectStyle("rx-tc-style", CSS);
   let start = o.start ? C.clonePack(o.start) : C.blankPack();
   const st: State = { pack: C.clonePack(start), view: start.mode === "dark" ? "dark" : "light", sel: o.mode === "visual" ? "page" : null, hist: C.newHistory() };
   const visual = o.mode === "visual";
@@ -167,8 +166,9 @@ export function openCreator(o: CreatorOpts): HTMLElement {
   }
   function drawSide() {
     const keep = side.scrollTop;
-    const focusKey = (document.activeElement as HTMLElement | null)?.closest?.(".tc-f")?.getAttribute("data-field");
-    const focusType = (document.activeElement as HTMLInputElement | null)?.type;
+    const tree = side.getRootNode() as Document | ShadowRoot;
+    const focusKey = (tree.activeElement as HTMLElement | null)?.closest?.(".tc-f")?.getAttribute("data-field");
+    const focusType = (tree.activeElement as HTMLInputElement | null)?.type;
     if (visual) {
       const part = st.sel ? C.PARTS[st.sel] : null;
       side.replaceChildren(part
@@ -274,6 +274,7 @@ export function openCreator(o: CreatorOpts): HTMLElement {
   });
 
   const el = h("section", { class: "tc", id: "rx-theme-creator", "aria-label": "Theme creator" },
+    h("style", null, CSS),
     h("div", { class: "tc-bar" }, name, modeSeg, viewSeg, h("span", { class: "tc-sp" }), undoBtn, exportBtn, applyBtn, closeBtn),
     h("p", { class: "tp-mut" }, visual ? "Click any part of the preview to change its colours. Changes show at once; nothing reaches Roblox until you press Apply." : "Every colour of the pack, with the preview next to it. Nothing reaches Roblox until you press Apply."),
     h("div", { class: "tc-work" }, canvas, side), hist, notes);

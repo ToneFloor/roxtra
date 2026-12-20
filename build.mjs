@@ -49,6 +49,7 @@ const manifest = (target) => ({
   action: { default_title: "Roxtra", default_popup: "options/popup.html", default_icon: { 16: "icons/16.png", 32: "icons/32.png" } },
   options_ui: { page: "options/options.html", open_in_tab: true },
   web_accessible_resources: [{ resources: [...Object.keys(lazy).map(name => name + ".js"), ...Object.keys(lazyCss).map(name => name + ".css")], matches: [SITE] },
+    { resources: ["options/settings-assets/Inter.woff2", ...Array.from({ length: 9 }, (_, i) => `options/settings-assets/outfit-${i}.png`)], matches: ["https://www.roblox.com/*"] },
     { resources: ["options/switcher.html"], matches: ["https://www.roblox.com/*"] }], // the Switch Accounts window, framed on roblox.com only; accounts.html is never web-accessible
   content_scripts: [
     // always-on: core = global + streamer + layout (start), coreidle = peek gate + Power Search hook + lazy gate for robuxconv / outfit rotator (idle); see src/content/core*.ts
@@ -106,7 +107,7 @@ const idle = {
 const standalone = {
   "content/core": "src/content/core.ts",
   "content/avatar-main": "src/content/avatarMain.ts", // MAIN world on /my/avatar (avatar.gridMulti)
-  "options/options": "src/options/options.ts",
+  "options/options": "src/options/main.ts",
   "options/popup": "src/options/popup.ts",
   "options/playtime": "src/options/playtime.ts",
   "options/activity": "src/options/activity.ts",
@@ -136,6 +137,7 @@ const lazy = {
   "content/tradesnative-ui": "src/content/tradesNative.ts", // values on Roblox's own trade page, imported by trades.ts when trades.native is on
   "content/inventory-ui": "src/content/inventoryPanel.ts", // the inventory / favorites panel, imported by inventory.ts on the first click (or on load in page mode)
   "content/limiteds-ui": "src/content/limitedsUi.ts", // Limiteds value card on profiles (pages/profile.ts, profile.limiteds; reads only once on screen)
+  "content/settings-header": "src/content/accountHeader.ts",
   "content/settings-ui": "src/content/settingsPanel.ts",
   "content/themecreator-ui": "src/shared/themeCreatorUi.ts", // Theme creator, imported by shared/themePackUi.ts on "Create a theme" / "Edit in creator" (options page and settings tab)
   "content/robuxconv-ui": "src/content/robuxconv.ts",
@@ -226,7 +228,7 @@ for (const target of targets) {
   for (const group of [
     { entryPoints: standalone, format: "iife" },
     { entryPoints: idle, format: "iife", plugins: [reuseCore] },
-    { entryPoints: lazy, format: "esm", plugins: [motdPlugin] },
+    { entryPoints: lazy, format: "esm", loader: { ".html": "text", ".css": "text" }, plugins: [motdPlugin] },
   ]) {
     const options = { ...group, outdir: out, bundle: true, target: "es2022", minify: !watch, legalComments: "none" };
     if (watch) await (await esbuild.context(options)).watch();

@@ -2,7 +2,7 @@
 // Import (file or pasted JSON), preview, apply, remove, export, and the built-in packs. Everything a pack brings is checked by
 // validatePack() first; the pack's own free-form CSS is only applied when the user ticks the box for it. Applying stores the
 // compiled CSS (PACK_CSS_KEY) that content/global.ts injects at document_start, plus the clean pack (PACK_KEY) for this view.
-import { h, injectStyle } from "./dom";
+import { h } from "./dom";
 import { BUILTIN_PACKS } from "./themePacks";
 import { COLOR_TOKENS, PACK_CSS_KEY, PACK_KEY, checkCss, storedCss, validatePack, type ThemePack } from "./themePack";
 import type { Settings } from "./settingsCore";
@@ -105,7 +105,6 @@ export function exportPack(s: Settings, active: ThemePack | null): { pack: Recor
 }
 
 export function themePackPanel(o: ThemePackUiOpts): HTMLElement {
-  injectStyle("rx-tp-style", CSS);
   const tb = o.embedded ? " text-body-medium" : "";
   let active: Stored | null = null;
 
@@ -208,6 +207,7 @@ export function themePackPanel(o: ThemePackUiOpts): HTMLElement {
   } }, "Export current look");
 
   const panel = h("section", { class: "tp", id: "rx-themepacks", "aria-labelledby": "rx-tp-h" },
+    h("style", null, CSS),
     h("h3", { id: "rx-tp-h", class: o.embedded ? "text-title-medium" : "" }, "Theme packs"),
     h("p", { class: "tp-mut" + tb }, "Re-colour all of Roblox with one file: backgrounds, bars, buttons, text, images and icons. To make your own, give THEMING.md (in the ROXTRA folder, docs) to any AI chat and ask for \"a ROXTRA theme pack that looks like ...\", then import the file it gives you. Packs are checked before use; nothing is downloaded."),
     activeEl, grid,

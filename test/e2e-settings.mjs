@@ -79,6 +79,14 @@ try {
   const url2 = `chrome-extension://${id}/options/options.html`;
   const getS = () => o2.evaluate(async () => (await chrome.storage.local.get("roxtra.settings"))["roxtra.settings"] ?? {});
   const putS = (p) => o2.evaluate(async (p) => { const g = (await chrome.storage.local.get("roxtra.settings"))["roxtra.settings"] ?? {}; await chrome.storage.local.set({ "roxtra.settings": { ...g, ...p } }); }, p);
+  // waitForFunction treats an async predicate's Promise as truthy before storage has changed.
+  async function waitForSave(id, value) {
+    for (let attempt = 0; attempt < 100; attempt++) {
+      if ((await getS())[id] === value) return;
+      await o2.waitForTimeout(25);
+    }
+    throw new Error("Setting did not save: " + id);
+  }
   const visibleRows = () => o2.evaluate(() => [...document.querySelectorAll(".row")].filter((r) => r.offsetParent !== null).length);
   const swc = (label) => o2.getByRole("switch", { name: label, exact: true });
   const T0 = Date.now();
@@ -200,12 +208,13 @@ try {
   await privacyMode.selectOption("streaming");
   check("Streaming hides the transaction amount shown in Recording", /\d/.test(recording) && !/\d/.test(await transactions.innerText()));
   await privacyMode.selectOption("off");
-  await o2.waitForFunction(async () => (await chrome.storage.local.get("roxtra.settings"))["roxtra.settings"]["streamer.preset"] === "off");
+  await waitForSave("streamer.preset", "off");
   check("the shortcut remembers the last preset chosen in settings", (await getS())["streamer.last"] === "streaming");
   await o2.click("#nav-g-Search");
   await swc("Power Search").click();
   const shortcut = o2.locator('[data-id="search.navPower"]');
   await o2.fill("#q", "Continue in Power Search");
+  await shortcut.locator("mark").first().waitFor();
   check("search previews the matching shortcut instead of its prerequisite", await shortcut.evaluate(el => el.classList.contains("previewing")) &&
     await o2.locator(".example-dock .sample-footer").isVisible());
   await shortcut.locator(".requires").click();
@@ -256,7 +265,7 @@ try {
   await putS({ "peek.delay": 700 });
   await o2.click("#g-Avatar .gres");
   await o2.locator("#toast button").waitFor();
-  await o2.waitForFunction(async () => (await chrome.storage.local.get("roxtra.settings"))["roxtra.settings"]["peek.delay"] === 350);
+  await waitForSave("peek.delay", 350);
   await putS({ "peek.delay": 900 });
   await o2.locator('[data-id="peek.delay"] input').waitFor();
   check("a later edit invalidates the earlier Undo", await o2.locator("#toast button").isHidden() && (await getS())["peek.delay"] === 900);
@@ -266,20 +275,22 @@ try {
   await delaySlider.focus();
   await o2.keyboard.press("ArrowLeft");
   await o2.keyboard.press("ArrowLeft");
+  await waitForSave("peek.delay", 300);
   check("Your changes keeps focus across a slider default", await delaySlider.evaluate(el => document.activeElement === el && el.value === "300"));
   await o2.keyboard.press("ArrowRight");
   await o2.locator("#q").focus();
+  await waitForSave("peek.delay", 350);
   check("the default slider leaves Your changes on blur", await delaySlider.isHidden());
   await putS({ "home.greeting": true, "home.greetingSource": "mine", "home.greetingMine": "Hello" });
   const greeting = o2.locator('[data-id="home.greetingMine"] textarea');
   await greeting.fill("");
-  await o2.waitForFunction(async () => (await chrome.storage.local.get("roxtra.settings"))["roxtra.settings"]["home.greetingMine"] === "");
+  await waitForSave("home.greetingMine", "");
   check("Your changes keeps an empty greeting editable after autosave", await greeting.evaluate(el => document.activeElement === el));
   check("a focused default is excluded from the group total", await o2.evaluate(() =>
     [...document.querySelectorAll(".grp:not([hidden]) .gc")].reduce((total, el) => total + Number(el.textContent), 0) === Number(document.querySelector("#nav-changed .ct").textContent)));
   await o2.keyboard.type("Welcome");
   await o2.locator("#q").focus();
-  await o2.waitForFunction(async () => (await chrome.storage.local.get("roxtra.settings"))["roxtra.settings"]["home.greetingMine"] === "Welcome");
+  await waitForSave("home.greetingMine", "Welcome");
   check("the replacement greeting survives blur", await greeting.inputValue() === "Welcome" && await greeting.isVisible());
   await putS({ "trades.insights": true, "trades.rolimons": true, "trades.native": true, "trades.level": "expert" });
   const level = o2.locator('[data-id="trades.level"] select');
@@ -287,6 +298,7 @@ try {
   await level.focus();
   await o2.keyboard.press("ArrowUp");
   await o2.keyboard.press("ArrowUp");
+  await waitForSave("trades.level", "beginner");
   check("Your changes keeps focus across a dropdown default", await level.evaluate(el => document.activeElement === el && el.value === "beginner"));
   await o2.click("#nav-g-Games");
   await o2.getByRole("button", { name: "Discover", exact: true }).click();

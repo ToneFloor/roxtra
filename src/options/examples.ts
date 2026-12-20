@@ -11,7 +11,7 @@ import type { SettingsPage } from "../shared/settingsUi";
 
 type Rows = Parameters<SettingsPage>[0];
 const names = ["Milo", "Red beanie", "Studio headphones", "Graphite hoodie", "Cargo pants", "Smile", "Right sneaker", "Left sneaker", "Trail pack"];
-const img = (index: number) => h("img", { src: `settings-assets/outfit-${index}.png`, alt: names[index] });
+const img = (index: number) => h("img", { src: chrome.runtime.getURL(`options/settings-assets/outfit-${index}.png`), alt: names[index] });
 const line = (...parts: (Node | string | null)[]) => h("div", { class: "sample-line" }, ...parts);
 const note = (text: string) => h("span", { class: "sample-note" }, text);
 const pair = (left: string, right: string) => line(h("b", null, left), note(right));
@@ -227,7 +227,11 @@ register(balance, "ui.robuxPrecision", "ui.robuxExact");
 register(friends, "home.usernames", "home.status");
 
 export function examples(root: HTMLElement, rows: Rows, signal: AbortSignal) {
-  const wide = matchMedia("(min-width: 1040px) and (min-height: 540px)");
+  const viewport = matchMedia("(min-width: 1040px) and (min-height: 540px)");
+  // Roblox's sidebar can use several hundred pixels of a wide viewport.
+  const layout = root.closest<HTMLElement>("#shell")!;
+  const canDock = () => viewport.matches && layout.clientWidth >= 1000;
+  let wide = canDock();
   const supported = [...scenes.keys()].filter(id => rows.get(id)?.more);
   const list = h("div", { class: "settings-list" }, [...root.querySelectorAll<HTMLElement>(":scope > .grp")]);
   const dock = h("section", { class: "example-dock", "aria-label": "Setting preview", hidden: true });
@@ -282,7 +286,7 @@ export function examples(root: HTMLElement, rows: Rows, signal: AbortSignal) {
   function inline(id: string) {
     const more = rows.get(id)!.more!;
     let panel = more.querySelector<HTMLElement>(".inline-example");
-    if (wide.matches || !more.open) return panel?.remove();
+    if (wide || !more.open) return panel?.remove();
     if (!panel) {
       panel = h("div", { class: "inline-example" });
       more.querySelector("summary")!.after(panel);
@@ -294,7 +298,7 @@ export function examples(root: HTMLElement, rows: Rows, signal: AbortSignal) {
   let hovered: Element | null = null;
   function leave() { clearTimeout(timer); hovered = null; }
   function follow(e: Event) {
-    if (!wide.matches) return;
+    if (!wide) return;
     const row = (e.target as Element).closest<HTMLElement>(".row");
     if (!row || (e.type === "pointermove" && row === hovered)) return;
     const id = row.dataset.id!;
@@ -317,7 +321,7 @@ export function examples(root: HTMLElement, rows: Rows, signal: AbortSignal) {
     summary.append(h("span", { class: "preview-link" }, "Preview"));
     summary.title = "Preview and details for " + o.label;
     summary.setAttribute("aria-label", summary.title);
-    summary.addEventListener("click", () => { if (wide.matches) show(id); }, { signal });
+    summary.addEventListener("click", () => { if (wide) show(id); }, { signal });
     more!.addEventListener("toggle", () => inline(id), { signal });
   }
 
@@ -327,15 +331,23 @@ export function examples(root: HTMLElement, rows: Rows, signal: AbortSignal) {
       const { el, group } = rows.get(id)!;
       return !el.hidden && !group.section.hidden && !group.body.hidden;
     });
-    root.classList.toggle("with-examples", wide.matches && visible.length > 0);
-    const focused = document.activeElement?.closest<HTMLElement>(".row")?.dataset.id;
+    root.classList.toggle("with-examples", wide && visible.length > 0);
+    const focused = list.querySelector<HTMLElement>(".row:focus-within")?.dataset.id;
     const matches = visible.filter(id => !rows.get(id)!.el.classList.contains("ctx"));
     const next = focused && visible.includes(focused) ? focused : matches.includes(active) ? active : matches[0];
-    show(wide.matches ? next ?? "" : "");
+    show(wide ? next ?? "" : "");
     for (const id of visible) if (rows.get(id)!.more!.open) inline(id);
   }
-  wide.addEventListener("change", filtered, { signal });
-  signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
+  function resize() {
+    const next = canDock();
+    if (wide === next) return;
+    wide = next;
+    filtered();
+  }
+  const observer = new ResizeObserver(resize);
+  observer.observe(layout);
+  viewport.addEventListener("change", resize, { signal });
+  signal.addEventListener("abort", () => { observer.disconnect(); clearTimeout(timer); }, { once: true });
   return {
     filtered,
     sync(s: Settings) {

@@ -1,0 +1,139 @@
+// Keep Roblox's own links, routing and forms. The extension owns only the header and its lazy settings view.
+import { h, injectStyle } from "../shared/dom";
+import { icon, logoMark, type IconName } from "../shared/icons";
+import { ACCOUNT_CSS, BAR_CSS } from "../shared/settingsUiCss";
+import type { SettingsUi } from "../shared/settingsUi";
+
+const LIST = "ul.menu-vertical[role=tablist]";
+const icons: Record<string, IconName> = {
+  info: "avatar", security: "shield", privacy: "lock", notifications: "bell",
+  billing: "spending", robux: "items", subscriptions: "plus",
+  "parental-controls": "friends", "app-permissions": "layout", "browser-preferences": "palette",
+};
+const sections: Record<string, string> = {
+  billing: "Billing", robux: "Billing", subscriptions: "Billing",
+  "parental-controls": "Preferences", "app-permissions": "Preferences", "browser-preferences": "Preferences",
+};
+
+export function mount(list: HTMLElement, start: boolean) {
+  injectStyle("roxtra-account-css", ACCOUNT_CSS);
+  const layout = list.parentElement!;
+  const host = h("div", { id: "roxtra-panel" });
+  const shadow = host.attachShadow({ mode: "open" });
+  const rbMark = () => h("i", { class: "rb", "aria-hidden": "true" });
+  const logo = logoMark(19);
+  logo.setAttribute("aria-hidden", "true");
+  const roblox = h("button", { type: "button", id: "roblox" }, rbMark(), "Roblox");
+  const roxtra = h("button", { type: "button", id: "roxtra" }, logo, "Roxtra");
+  const label = "Search Roblox and Roxtra";
+  const q = h("input", { type: "search", id: "q", placeholder: label, "aria-label": label, autocomplete: "off", spellcheck: "false" });
+  const browse = h("button", { type: "button", id: "browse", "aria-expanded": "false" }, "Browse", icon("chevron-down", 15));
+  const body = h("div", { id: "view", hidden: true });
+  const frame = h("div", { class: "settings" },
+    h("div", { id: "bar" },
+      h("h1", null, rbMark(), "Settings"),
+      h("div", { role: "group", "aria-label": "Settings for" }, roblox, roxtra),
+      h("label", { role: "search" }, icon("search", 17), q), browse), body);
+  shadow.append(h("style", null, BAR_CSS), frame);
+  let active = start, pending = false, removed = false;
+  let ui: SettingsUi | undefined;
+
+  function menu(open: boolean) {
+    browse.setAttribute("aria-expanded", String(open));
+    layout.toggleAttribute("data-rx-browse", open && !!body.hidden);
+    body.querySelector("#nav")?.classList.toggle("open", open && !body.hidden);
+  }
+
+  function render() {
+    if (removed) return;
+    const results = /[\p{L}\p{N}]/u.test(q.value);
+    body.hidden = !results && !active;
+    layout.toggleAttribute("data-rx-view", !body.hidden);
+    roblox.setAttribute("aria-pressed", String(!results && !active));
+    roxtra.setAttribute("aria-pressed", String(!results && active));
+    if (!body.hidden && !ui && !pending) void load();
+  }
+
+  function choose(on: boolean) {
+    active = on;
+    q.value = "";
+    menu(false);
+    render();
+    ui?.refresh();
+    window.scrollTo(0, 0);
+  }
+
+  async function load() {
+    pending = true;
+    body.replaceChildren(h("p", { role: "status" }, "Loading Roxtra settings…"));
+    try {
+      const mod = await import(chrome.runtime.getURL("content/settings-ui.js")) as typeof import("./settingsPanel");
+      if (removed) return;
+      ui = await mod.mountPanel(frame, body, {
+        list: () => layout.querySelector<HTMLElement>(LIST),
+        select() { active = true; },
+        render,
+        open(link) {
+          choose(false);
+          link.click();
+          if (link.offsetWidth) link.focus({ preventScroll: true });
+          else browse.focus({ preventScroll: true });
+        },
+      });
+      if (removed) ui.destroy();
+    } catch {
+      body.replaceChildren(h("p", { role: "alert" }, "Could not load Roxtra settings."),
+        h("button", { type: "button", onclick: load }, "Try again"));
+    } finally { pending = false; }
+  }
+
+  function decorate() {
+    const tabs = layout.querySelector<HTMLElement>(LIST);
+    if (!tabs) return;
+    let prev = "";
+    for (const a of tabs.querySelectorAll<HTMLAnchorElement>("a.menu-option-content")) {
+      const li = a.parentElement!;
+      const section = sections[li.id] ?? "Account";
+      if (prev !== section) li.dataset.rxGroup = section;
+      else delete li.dataset.rxGroup;
+      prev = section;
+      if (!a.querySelector(".rx-section-icon")) a.prepend(icon(icons[li.id] ?? "sliders", 19, { cls: "rx-section-icon" }));
+    }
+    if (host.parentElement !== layout) layout.prepend(host);
+  }
+  const observer = new MutationObserver(watch);
+  function watch() {
+    observer.disconnect();
+    decorate();
+    observer.observe(layout, { childList: true });
+    const tabs = layout.querySelector(LIST);
+    if (tabs) observer.observe(tabs, { childList: true, subtree: true });
+  }
+  const closeMenu = (e: Event) => { if ((e.target as Element)?.closest("a.menu-option-content")) menu(false); };
+  layout.addEventListener("click", closeMenu, true);
+  browse.onclick = e => { if (e.isTrusted) menu(browse.getAttribute("aria-expanded") !== "true"); };
+  roblox.onclick = e => { if (e.isTrusted) choose(false); };
+  roxtra.onclick = e => { if (e.isTrusted) choose(true); };
+  q.addEventListener("input", e => { if (e.isTrusted) { menu(false); render(); } });
+  function escape(e: KeyboardEvent) {
+    if (e.key === "Escape" && browse.getAttribute("aria-expanded") === "true") { menu(false); browse.focus(); }
+  }
+  layout.addEventListener("keydown", escape);
+  layout.dataset.rxAccount = "";
+  watch();
+  render();
+  return {
+    layout, choose,
+    destroy() {
+      removed = true;
+      observer.disconnect();
+      layout.removeEventListener("click", closeMenu, true);
+      layout.removeEventListener("keydown", escape);
+      ui?.destroy();
+      host.remove();
+      for (const el of layout.querySelectorAll(".rx-section-icon")) el.remove();
+      for (const el of layout.querySelectorAll("[data-rx-group]")) el.removeAttribute("data-rx-group");
+      for (const key of ["rxAccount", "rxBrowse", "rxView"]) delete layout.dataset[key];
+    },
+  };
+}
