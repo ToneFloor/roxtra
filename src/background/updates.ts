@@ -1,6 +1,7 @@
 // Only unpacked Chromium builds. The local updater swaps in a complete release.
 // The worker reads its own files, never GitHub or the user's GitHub credentials.
 import { K_KEY, K_PENDING } from "../shared/accounts";
+import { mcpBusy } from "./mcpLog";
 
 const ALARM = "roxtra.release";
 // The project uses DOM types. This global belongs to the service worker.
@@ -34,6 +35,7 @@ async function reloadIfReady() {
   // Vivaldi omits open settings tabs from runtime.getContexts().
   if ((await clients.matchAll({ type: "window", includeUncontrolled: true })).length) return;
   if ((await chrome.tabs.query({ active: true, lastFocusedWindow: true, url: "https://*.roblox.com/*" })).length) return;
+  if (mcpBusy()) return;
   chrome.runtime.reload();
 }
 

@@ -7,6 +7,13 @@ const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.i
 const posInt = (v: unknown) => Number.isSafeInteger(v) && (v as number) > 0;
 const unref = <T>(t: T): T => { (t as { unref?: () => void })?.unref?.(); return t; };
 
+let running = 0, lastEnd = 0;
+/** Runs one MCP call and counts it as running until it answered. */
+export async function tracked(job: () => Promise<void>): Promise<void> { running++; try { await job(); } finally { running--; lastEnd = Date.now(); } }
+/** The release updater waits while this is true: a reload would cut off a call, and a spend would be left without an answer.
+ *  The minute after a call counts too, because an upload is many calls in a row. */
+export const mcpBusy = () => running > 0 || Date.now() - lastEnd < 60_000;
+
 const TOOL: Record<string, string> = {
   batch: "roxtra_batch", "accounts.list": "roxtra_accounts_list", "accounts.unlock": "roxtra_accounts_unlock", "accounts.switch": "roxtra_account_switch",
   "accounts.saveCurrent": "roxtra_account_save_current", "accounts.export": "roxtra_accounts_export", "accounts.recovery": "roxtra_accounts_recovery",

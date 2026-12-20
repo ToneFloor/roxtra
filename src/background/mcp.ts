@@ -13,7 +13,7 @@ import { handleOpsRpc } from "./mcpOps";
 import { handleEconomyRpc } from "./mcpEconomy";
 import { handleSocialRpc } from "./mcpSocial";
 import { handleDevRpc, previewAction } from "./mcpDev";
-import { PREVIEW_DRY_RUN, callProblem, dryRunValid, cachedRead, clearLog, invalidate, isWrite, record, targetOf, toolName } from "./mcpLog";
+import { PREVIEW_DRY_RUN, callProblem, dryRunValid, cachedRead, clearLog, invalidate, isWrite, record, targetOf, toolName, tracked } from "./mcpLog";
 
 type RpcFail = { ok: false; error: string; code?: string; details?: unknown };
 type RpcOut = { ok: true; data: unknown } | RpcFail;
@@ -101,7 +101,7 @@ function send(op: string, extra: Record<string, unknown> = {}): Promise<Record<s
 
 function onPortMessage(msg: unknown) {
   if (!isObj(msg)) return;
-  if (msg.type === "rpc") { void handleRpc(msg); return; }
+  if (msg.type === "rpc") { void tracked(() => handleRpc(msg)); return; }
   if (typeof msg.reqId !== "string") return;
   const p = pending.get(msg.reqId);
   if (!p) return;
