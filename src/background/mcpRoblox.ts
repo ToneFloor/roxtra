@@ -261,7 +261,7 @@ export async function priorSpend(s: Spend, p: Obj, settle?: (job: Job) => Promis
   const proof = settle ? await settle(job) : null;
   if (proof) {
     if (p.dryRun !== true) await saveJob({ ...job, state: "done" });
-    return { ok: true, data: { reconciled: true, jobId: job.id, note: "The earlier identical call did go through. Nothing new was sent.", ...proof } };
+    return { ok: true, data: { reconciled: true, jobId: job.id, note: "An earlier call like this had no clear answer, and a re-read shows that it did go through. Nothing new was sent now. Call again only if you want another one on top.", ...proof } };
   }
   return p.force === true ? null : unresolved(s, job.id);
 }

@@ -1,15 +1,15 @@
 // Part D, economy, trades, buying and inventory (roxtra_wallet, roxtra_trades, roxtra_buy, roxtra_inventory, roxtra_private_servers, roxtra_group_payouts, roxtra_watch, roxtra_favorites).
 // Ops "eco.<tool name without roxtra_>", each with an `action` argument; list read-only actions with readActions().
 // Money rule: every spend re-reads the live price or amount and refuses on any difference (priceGuard), passes Roblox's own guard
-// fields, is never retried after a timeout or 5xx, and keeps its idempotency key in a job so a later call reuses it.
+// fields and goes through spend(): never sent again while an earlier try has no known outcome.
 import {
-  bad, challengeOf, clampLimit, findJob, floorGuard, httpError, isObj, posInt, priceGuard, rbxRequest, requestError, saveJob,
-  type Failure, type Job, type RbxInit, type RbxResponse, type RpcResult,
+  bad, challengeOf, clampLimit, floorGuard, httpError, isObj, onlyOne, posInt, priceGuard, priorSpend, rbxRequest, requestError, robux, spend,
+  type Failure, type RbxInit, type RbxResponse, type RpcResult, type Spend, type Verdict,
 } from "./mcpRoblox";
 import { readActions } from "./mcpLog";
 import { detailsUrl, offerFromAsset, offerFromBundle, ownedUrl, purchaseRequest, readOutcome, type Offer } from "../shared/quickbuy";
 import { cheapestListing, resaleRequest } from "../shared/copyOutfit";
-import { normaliseAll, dayKey, type RawTx } from "../shared/transactions";
+import { normalise, normaliseAll, dayKey, type RawTx } from "../shared/transactions";
 import { parseRolimonsRow } from "../shared/rolimons";
 import { rolimonsRows } from "./rolimons";
 import { normalizePs, NAME_MAX } from "../shared/privateServer";
@@ -26,14 +26,13 @@ readActions("eco.buy", ["search", "details", "resellers", "resale_data", "owners
 readActions("eco.inventory", ["list", "collectibles", "can_view", "resellable_copies", "cloud_list"]);
 readActions("eco.private_servers", ["list_game", "list_mine", "get"]);
 readActions("eco.group_payouts", ["restriction", "eligibility", "recurring_get"]);
-readActions("eco.watch", ["list", "check"]);
+readActions("eco.watch", ["list"]);
 readActions("eco.favorites", ["item_get", "game_get", "vote_get", "follow_get"]);
 
 const str = (v: unknown) => typeof v === "string" ? v : "";
 const num = (v: unknown) => typeof v === "number" && Number.isFinite(v) ? v : null;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const uuid = (v: unknown) => typeof v === "string" && UUID.test(v) ? v : null;
-const robux = (v: unknown) => Number.isSafeInteger(v) && (v as number) >= 0 ? v as number : null;
 const ok = (data: unknown): RpcResult => ({ ok: true, data });
 const fail = (code: string, error: string, details?: unknown): Failure => ({ ok: false, code, error, ...(details !== undefined ? { details } : {}) });
 const isFail = (x: unknown): x is Failure => isObj(x) && x.ok === false;
@@ -97,44 +96,29 @@ async function pages(base: string, f: F, n: number, cursor = "", key = "data"): 
   return { ok: true, rows, nextCursor: next };
 }
 
-// ── Spending jobs: the idempotency key survives a timeout, so the retry cannot pay twice ──
-const pending = (j: Job) => j.state === "sending" || j.state === "unknown";
-async function jobFor(kind: string, key: string): Promise<Job> {
-  return await findJob((j) => j.kind === kind && j.ids?.key === key && pending(j) && Date.now() - j.at < 86_400_000)
-    ?? await saveJob({ kind, state: "new", token: crypto.randomUUID(), ids: { key } });
-}
-const UNKNOWN = "Roblox did not confirm, so it may or may not have gone through. Nothing was retried. Call the same action again: it re-reads first and reuses the same idempotency key.";
-/** Sends one spending POST. Returns the response, or a failure after marking the job (unknown unless the request never left). */
-async function spendPost(job: Job, url: string, body: unknown, f: F, ts: { twoStepCode?: string }, method = "POST"): Promise<RbxResponse | Failure> {
-  await saveJob({ ...job, state: "sending" });
-  try { return await rbxRequest(url, { method, body, ...ts }, f); }
-  catch (e) {
-    const notSent = e instanceof Error && e.name === "NotSentError";
-    await saveJob({ ...job, state: notSent ? "failed" : "unknown" });
-    return notSent ? requestError(e) : fail("unknown_outcome", UNKNOWN);
-  }
-}
-/** Settles a spending job from Roblox's answer: ok, refused (state failed), or unknown (5xx). */
-async function settle(job: Job, r: RbxResponse, extra: Obj = {}): Promise<RpcResult> {
-  if (r.ok) { await saveJob({ ...job, state: "done" }); return ok({ done: true, ...extra, result: r.data }); }
-  if (r.status >= 500) { await saveJob({ ...job, state: "unknown" }); return fail("unknown_outcome", UNKNOWN, { status: r.status }); }
-  await saveJob({ ...job, state: "failed" });
-  return challengeOf(r) ?? httpError(r);
+/** What a marketplace answer means for spend(): Roblox can answer 200 with a refusal inside. */
+function purchase(r: RbxResponse): Verdict {
+  const ch = challengeOf(r);
+  if (ch) return ch;
+  const out = readOutcome(r.status === 408 ? 0 : r.status, r.data);
+  return out.kind === "bought" ? "done" : out.kind === "unknown" ? "unknown" : fail("purchase_refused", out.message, { reason: out.code });
 }
 
 // ── roxtra_wallet ─────────────────────────────────────────────────────────────
 /** Splits a cash-out over Roblox's rate tiers exactly like the DevEx page (create.roblox.com, chunk 3_l81-uo1m9js `A`):
- *  O18 robux first, then robux at the old 0.0035 watermark, then the rest at the current rate. */
+ *  O18 robux first, then robux at the old 0.0035 watermark, then the rest at the current rate. Null when a needed number is missing. */
 export function devexQuote(amount: number, e: Obj) {
-  const n = (k: string) => num(e[k]) ?? 0;
-  const o18 = e.shouldDisplayEffectiveO18Robux === true ? n("effectiveO18Robux") : 0;
-  const tiers: [string, number, number][] = [["O18", o18, n("effectiveO18ToUsdRate")], ["R35", n("robuxAt35WatermarkRobux"), n("robuxAt35ToUsdRate")],
-    ["R38", Math.max(0, amount - n("robuxAt35WatermarkRobux") - o18), n("robuxAt38ToUsdRate")]];
+  const n = (k: string) => num(e[k]), show = e.shouldDisplayEffectiveO18Robux;
+  const o18 = show === true ? n("effectiveO18Robux") : show === false ? 0 : null, r35 = n("robuxAt35WatermarkRobux");
+  if (o18 === null || r35 === null) return null;
+  const tiers: [string, number, number | null][] = [["O18", o18, n("effectiveO18ToUsdRate")], ["R35", r35, n("robuxAt35ToUsdRate")],
+    ["R38", Math.max(0, amount - r35 - o18), n("robuxAt38ToUsdRate")]];
   const buckets: { key: string; robux: number; rate: number; usd: number }[] = [];
   let left = amount;
   for (const [key, balance, rate] of tiers) {
     const take = Math.min(left, balance);
-    if (take > 0) { buckets.push({ key, robux: take, rate, usd: take * rate }); left -= take; }
+    if (take > 0 && !rate) return null;
+    if (take > 0 && rate) { buckets.push({ key, robux: take, rate, usd: take * rate }); left -= take; }
     if (left <= 0) break;
   }
   const total = buckets.reduce((s, b) => s + b.robux, 0), o18Robux = buckets.find((b) => b.key === "O18")?.robux ?? 0;
@@ -181,7 +165,8 @@ async function wallet(a: string, p: Obj, f: F): Promise<RpcResult> {
         clampLimit(p.pages, a === "sales_by_item" ? 5 : 1, 10), str(p.cursor));
       if (!pg.ok) return pg;
       const tx = normaliseAll(pg.rows as unknown as RawTx[]);
-      const more = { ...(pg.nextCursor ? { nextCursor: pg.nextCursor } : {}), ...(pg.rateLimited ? { rateLimited: true } : {}) };
+      const unreadable = pg.rows.filter((r) => !normalise(r as unknown as RawTx)).length;
+      const more = { ...(unreadable ? { unreadableRows: unreadable } : {}), ...(pg.nextCursor ? { nextCursor: pg.nextCursor } : {}), ...(pg.rateLimited ? { rateLimited: true } : {}) };
       if (a === "transactions") return ok({ transactionType: type, count: tx.length, ...more,
         transactions: tx.map((t) => ({ at: new Date(t.at).toISOString(), type: t.type, name: t.name, itemId: t.itemId, itemType: t.itemType, counterparty: t.counterparty, amount: t.amount, pending: t.pending })) });
       // Counted from Sale rows, never the economy `Sales` field (wrong for community items).
@@ -203,35 +188,36 @@ async function wallet(a: string, p: Obj, f: F): Promise<RpcResult> {
       return ok({ ...s.view, cashableRobux: s.max, minRobux: s.min });
     }
     case "devex_request": {
-      if (!Number.isFinite(p.expectedCash) || (p.expectedCash as number) < 0) return bad("expectedCash must be the USD amount devex_info showed.");
+      const quoteOnly = p.dryRun === true && p.expectedCash === undefined;
+      if (!quoteOnly && (!Number.isFinite(p.expectedCash) || (p.expectedCash as number) < 0)) return bad("expectedCash must be the USD amount devex_info showed.");
       const firstName = str(p.firstName).trim(), lastName = str(p.lastName).trim(), email = str(p.email).trim();
       if (!firstName || !lastName || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return bad("Give firstName, lastName and a valid email (your DevEx details).");
       if (p.dryRun !== true && (typeof p.password !== "string" || !p.password)) return bad("passwordFile is required: Roblox asks for your password on every cash-out.");
       const ts = twoStep(p);
       if (isFail(ts)) return ts;
-      const job = p.dryRun === true ? null : await findJob((j) => j.kind === "devex" && pending(j) && Date.now() - j.at < 7 * 86_400_000);
+      const uid = await me(f);
+      if (isFail(uid)) return uid;
       const s = await devexState(f, posInt(p.robux));
       if (!s.i) return fail("price_unknown", "Could not read DevEx info. Nothing was requested.", s.view);
-      // Reconcile an earlier unconfirmed request: a submission newer than it means it went through.
-      if (job) {
-        const last = Date.parse(str(s.i.lastImbursementSubmissionDate));
-        if (last >= job.at) { await saveJob({ ...job, state: "done" }); return fail("already_requested", "Your earlier cash-out reached Roblox. Nothing new was requested.", { lastImbursementStatus: s.i.lastImbursementStatus }); }
-        await saveJob({ ...job, state: "failed" });
-      }
+      const i = s.i, sp: Spend = { uid, kind: "devex", target: "cash-out",
+        check: "roxtra_wallet devex_info (lastImbursementSubmissionDate, lastImbursementStatus, cashable Robux) and Roblox's DevEx email. Roblox has no duplicate check for cash-outs." };
+      // A submission newer than the open try proves that it reached Roblox.
+      const prior = await priorSpend(sp, p, async (job) => Date.parse(str(i.lastImbursementSubmissionDate)) >= job.at ? { requested: true, robux: job.quote, lastImbursementStatus: i.lastImbursementStatus } : null);
+      if (prior) return prior;
       const elig = s.eligibility.ok && isObj(s.eligibility.data) && isObj(s.eligibility.data.decision) ? s.eligibility.data.decision : null;
-      if (s.i.canProceedToCashout !== true || elig?.isEligible === false) return fail("not_eligible", "Roblox says this account cannot cash out now. Nothing was requested.", s.view);
-      if (!s.amount || (s.max !== null && s.amount > s.max) || (s.min !== null && s.amount < s.min)) return bad(`Cash-out must be between ${s.min} and ${s.max} Robux.`);
-      const g1 = priceGuard(s.amount, p.expectedRobux, "DevEx Robux amount");
+      if (typeof elig?.isEligible !== "boolean" || s.min === null || s.max === null) return fail("price_unknown", "Could not read your DevEx eligibility or limits. Nothing was requested.", s.view);
+      if (i.canProceedToCashout !== true || !elig.isEligible) return fail("not_eligible", "Roblox says this account cannot cash out now. Nothing was requested.", s.view);
+      if (!s.amount || s.amount > s.max || s.amount < s.min) return bad(`Cash-out must be between ${s.min} and ${s.max} Robux.`);
+      const g1 = priceGuard(s.amount, p.expectedRobux, "DevEx Robux amount", p.dryRun);
       if (g1) return g1;
       if (!s.quote || s.quote.cashUsd <= 0) return fail("price_unknown", "Could not read the cash value. Nothing was requested.", s.view);
-      if (Math.round((p.expectedCash as number) * 100) !== Math.round(s.quote.cashUsd * 100))
+      if (!quoteOnly && Math.round((p.expectedCash as number) * 100) !== Math.round(s.quote.cashUsd * 100))
         return fail("price_changed", `The cash value is now $${s.quote.cashUsd.toFixed(2)}, not the expected $${(p.expectedCash as number).toFixed(2)}. Nothing was requested.`, { live: s.quote.cashUsd, expected: p.expectedCash });
       const url = `${BILL}/v1/developer-exchange-request`;
       const body = { firstName, lastName, emailAddress: email, password: str(p.password), robuxAmount: s.amount, standardAmount: s.quote.standardAmount, o18Amount: s.quote.o18Amount };
       if (p.dryRun === true) return dry("POST", url, { ...body, password: "(read from passwordFile)" }, { quote: s.quote, eligibility: s.view.eligibility });
-      const j = await saveJob({ kind: "devex", state: "new", ids: { robux: s.amount } });
-      const r = await spendPost(j, url, body, f, ts);
-      return !("status" in r) ? r : settle(j, r, { robux: s.amount, cashUsd: s.quote.cashUsd });
+      const x = await spend({ ...sp, quote: s.amount }, p, () => rbxRequest(url, { method: "POST", body, ...ts }, f));
+      return x.ok ? ok({ done: true, robux: s.amount, cashUsd: s.quote.cashUsd, result: x.r.data }) : x;
     }
   }
   return bad(`Unknown action ${a}.`);
@@ -239,15 +225,19 @@ async function wallet(a: string, p: Obj, f: F): Promise<RpcResult> {
 
 // ── roxtra_trades ─────────────────────────────────────────────────────────────
 type Side = { userId: number; robux: number; items: Obj[] };
+/** Both sides of a trade, or null unless every item and amount is readable: a gap would hide something from the accept check. */
 function sides(d: unknown, uid: number): { mine: Side; theirs: Side; status: string } | null {
   if (!isObj(d)) return null;
-  const side = (o: unknown): Side | null => isObj(o) && isObj(o.user) && posInt(o.user.id)
-    ? { userId: o.user.id as number, robux: robux(o.robux) ?? 0, items: Array.isArray(o.items) ? o.items.filter(isObj) : [] } : null;
+  const side = (o: unknown): Side | null => {
+    if (!isObj(o) || !isObj(o.user) || !posInt(o.user.id) || !Array.isArray(o.items)) return null;
+    const amount = robux(o.robux), items = o.items.filter(isObj), inst = new Set(items.map((i) => uuid(i.collectibleItemInstanceId)));
+    return amount === null || inst.has(null) || inst.size !== o.items.length ? null : { userId: o.user.id as number, robux: amount, items };
+  };
   const a = side(d.participantAOffer), b = side(d.participantBOffer);
   if (!a || !b || (a.userId !== uid && b.userId !== uid)) return null;
   return a.userId === uid ? { mine: a, theirs: b, status: str(d.status) } : { mine: b, theirs: a, status: str(d.status) };
 }
-const instIds = (s: Side) => s.items.map((i) => str(i.collectibleItemInstanceId)).filter(Boolean).sort();
+const instIds = (s: Side) => s.items.map((i) => str(i.collectibleItemInstanceId)).sort();
 const sameSet = (a: string[], b: string[]) => a.length === b.length && [...a].sort().every((x, i) => x === [...b].sort()[i]);
 
 /** Instance ids (not on hold) a user can trade, read fresh. */
@@ -295,13 +285,15 @@ async function trades(a: string, p: Obj, f: F): Promise<RpcResult> {
       if (isFail(uid)) return uid;
       if (!r.ok) return r;
       const s = sides(r.data, uid);
-      if (!s) return ok(r.data);
+      if (!s) return ok({ tradeId: id, raw: r.data, note: "Some items or Robux amounts of this trade could not be read, so it cannot be checked or accepted here. Open it on roblox.com." });
       const assetOf = (i: Obj) => isObj(i.itemTarget) && i.itemTarget.itemType === "Asset" ? posInt(i.itemTarget.targetId) : null;
       const v = await values([...s.mine.items, ...s.theirs.items].map(assetOf).filter((x): x is number => x !== null), f);
       const view = (x: Side) => {
         const items = x.items.map((i) => ({ collectibleItemInstanceId: i.collectibleItemInstanceId, name: i.itemName, assetId: assetOf(i), serial: i.serialNumber,
           rap: num(i.recentAveragePrice), value: v.get(assetOf(i) ?? 0)?.value ?? null }));
-        return { userId: x.userId, robux: x.robux, items, totalRap: items.reduce((n, i) => n + (i.rap ?? 0), 0), totalValue: items.reduce((n, i) => n + (i.value ?? i.rap ?? 0), 0) };
+        // An unknown RAP makes the total unknown, never smaller.
+        const sum = (list: (number | null)[]) => list.reduce((n: number | null, x) => n === null || x === null ? null : n + x, 0);
+        return { userId: x.userId, robux: x.robux, items, totalRap: sum(items.map((i) => i.rap)), totalValue: sum(items.map((i) => i.value ?? i.rap)) };
       };
       return ok({ tradeId: id, status: s.status, you: view(s.mine), them: view(s.theirs), accept: { give: instIds(s.mine), get: instIds(s.theirs), robuxGive: s.mine.robux, robuxGet: s.theirs.robux } });
     }
@@ -335,12 +327,13 @@ async function trades(a: string, p: Obj, f: F): Promise<RpcResult> {
         const r = await get(`${TR}/v2/trades/${id}`, f);
         if (!r.ok) return r;
         const s = sides(r.data, uid);
-        if (!s) return fail("bad_response", "Could not read both sides of this trade.");
+        if (!s) return fail("bad_response", "Could not read every item and Robux amount of this trade. Nothing was sent.");
+        if (p.userId !== undefined && other !== s.theirs.userId) return bad(`This trade is with user ${s.theirs.userId}, not ${p.userId}.`);
         other = s.theirs.userId;
         if (a === "accept") {
           const live = { give: instIds(s.mine), get: instIds(s.theirs), robuxGive: s.mine.robux, robuxGet: s.theirs.robux };
-          const give = uuids(p.give), want = uuids(p.get);
-          if (!give || !want || !sameSet(give, live.give) || !sameSet(want, live.get) || p.robuxGive !== live.robuxGive || p.robuxGet !== live.robuxGet)
+          const give = uuids(p.give), want = uuids(p.get), look = p.dryRun === true && [p.give, p.get, p.robuxGive, p.robuxGet].every((x) => x === undefined);
+          if (!look && (!give || !want || !sameSet(give, live.give) || !sameSet(want, live.get) || p.robuxGive !== live.robuxGive || p.robuxGet !== live.robuxGet))
             return fail("trade_changed", "The trade is not what you expected. Nothing was accepted. Re-read it with get.", { live });
           if (p.dryRun === true) return dry("POST", `${TR}/v1/trades/${id}/accept`, {}, { tradeId: id, live });
           const res = await call(`${TR}/v1/trades/${id}/accept`, f, { method: "POST", body: {}, ...ts });
@@ -379,40 +372,34 @@ async function liveOffer(kind: Kind, id: number, f: F): Promise<Offer | Failure>
 }
 
 async function buyItem(p: Obj, f: F): Promise<RpcResult> {
-  const kind: Kind = posInt(p.gamePassId) ? "GamePass" : p.itemType === "Bundle" ? "Bundle" : "Asset";
-  const id = posInt(p.gamePassId) ?? posInt(p.id);
+  const two = onlyOne(p, "id", "gamePassId");
+  if (two) return two;
+  const kind: Kind = p.gamePassId !== undefined ? "GamePass" : p.itemType === "Bundle" ? "Bundle" : "Asset";
+  const id = posInt(p.gamePassId ?? p.id);
   if (!id) return bad("Give id (with itemType) or gamePassId.");
   const ts = twoStep(p);
   if (isFail(ts)) return ts;
-  const [uid, offer] = await Promise.all([me(f), liveOffer(kind, id, f)]);
+  const uid = await me(f);
   if (isFail(uid)) return uid;
+  const s: Spend = { uid, kind: "buy", target: `${kind}:${id}`, check: "your inventory and roxtra_wallet transactions (transactionType Purchase)." };
+  const [offer, owned] = await Promise.all([liveOffer(kind, id, f), get(ownedUrl(uid, kind as "Asset", id), f)]);
+  const prior = await priorSpend(s, p, async () => owned.ok && owned.data === true ? { bought: true, alreadyOwned: true } : null);
+  if (prior) return prior;
   if (isFail(offer)) return offer;
-  const g = priceGuard(offer.price, p.expectedPrice);
+  const g = priceGuard(offer.price, p.expectedPrice, "price", p.dryRun);
   if (g) return g;
-  // Ownership doubles as the reconcile step after an unconfirmed purchase.
-  const owned = await get(ownedUrl(uid, kind as "Asset", id), f);
-  const key = `${kind}:${id}:${offer.price}`;
-  if (owned.ok && owned.data === true) {
-    const j = await findJob((x) => x.kind === "buy" && x.ids?.key === key && pending(x));
-    if (j) await saveJob({ ...j, state: "done" });
-    return ok({ bought: false, alreadyOwned: true, ...(j ? { reconciled: true } : {}) });
-  }
-  const job = p.dryRun === true ? null : await jobFor("buy", key);
-  const req = purchaseRequest(offer, uid, job?.token ?? crypto.randomUUID());
+  if (!owned.ok) return owned;
+  if (owned.data === true) return ok({ bought: false, alreadyOwned: true });
   const quote = { name: offer.name, price: offer.price, sellerId: offer.sellerId, sellerType: offer.sellerType };
-  if (!job) return dry("POST", req.url, req.body, { quote });
-  const r = await spendPost(job, req.url, req.body, f, ts);
-  if (!("status" in r)) return r; // a Failure, not a response
-  const ch = challengeOf(r);
-  if (ch) { await saveJob({ ...job, state: "failed" }); return ch; }
-  const out = readOutcome(r.status, r.data);
-  await saveJob({ ...job, state: out.kind === "bought" ? "done" : out.kind === "unknown" ? "unknown" : "failed" });
-  if (out.kind === "bought") return ok({ bought: true, pending: out.pending, ...quote });
-  return out.kind === "unknown" ? fail("unknown_outcome", `${out.message} ${UNKNOWN}`) : fail("purchase_refused", out.message, { reason: out.code });
+  if (p.dryRun === true) { const q = purchaseRequest(offer, uid, crypto.randomUUID()); return dry("POST", q.url, q.body, { quote }); }
+  const x = await spend({ ...s, quote: offer.price }, p, (token) => { const q = purchaseRequest(offer, uid, token); return rbxRequest(q.url, { method: "POST", body: q.body, ...ts }, f); }, purchase);
+  return x.ok ? ok({ bought: true, pending: isObj(x.r.data) && x.r.data.pending === true, ...quote }) : x;
 }
 
 async function buy(a: string, p: Obj, f: F): Promise<RpcResult> {
   const c = uuid(p.collectibleItemId), asset = posInt(p.assetId), lim = clampLimit(p.limit, 25);
+  const two = onlyOne(p, "collectibleItemId", "assetId") ?? onlyOne(p, "id", "ids", "gamePassId");
+  if (two) return two;
   switch (a) {
     case "search": return get(`${CA}/v2/search/items/details${qs({ Keyword: p.keyword, CreatorType: p.creatorType, CreatorTargetId: p.creatorId,
       MinPrice: p.minPrice, MaxPrice: p.maxPrice, limit: snap(p.limit, [10, 28, 30, 50, 60, 100, 120], 30), cursor: p.cursor })}`, f);
@@ -438,26 +425,27 @@ async function buy(a: string, p: Obj, f: F): Promise<RpcResult> {
       if (!c) return bad("collectibleItemId must be a UUID.");
       const ts = twoStep(p);
       if (isFail(ts)) return ts;
-      const [uid, r] = await Promise.all([me(f), get(`${MS}/${c}/resellers?limit=100`, f)]);
+      const uid = await me(f);
       if (isFail(uid)) return uid;
+      const s: Spend = { uid, kind: "buy_resale", target: c, check: "roxtra_inventory resellable_copies and roxtra_wallet transactions (transactionType Purchase)." };
+      // Keyed by the item, not the copy: the next cheapest listing is another copy, so buying it would be a second purchase.
+      const prior = await priorSpend(s, p, async (job) => {
+        const copy = await myCopy(c, str(job.ids?.instance), uid, f);
+        return isFail(copy) ? null : { bought: true, collectibleItemInstanceId: job.ids?.instance };
+      });
+      if (prior) return prior;
+      const r = await get(`${MS}/${c}/resellers?limit=100`, f);
       if (!r.ok) return r;
       const l = cheapestListing(r.data);
       if (!l) return fail("not_buyable", "No resale listing right now. Nothing was bought.");
-      const g = priceGuard(l.price, p.expectedPrice, "cheapest resale price");
+      const g = priceGuard(l.price, p.expectedPrice, "cheapest resale price", p.dryRun);
       if (g) return g;
-      if (posInt(p.expectedSellerId) && l.sellerId !== p.expectedSellerId) return fail("price_changed", `The cheapest seller is now ${l.sellerId}, not ${p.expectedSellerId}. Nothing was bought.`);
-      const job = p.dryRun === true ? null : await jobFor("buy_resale", `${c}:${l.collectibleItemInstanceId}:${l.price}`);
-      const req = resaleRequest(c, l, uid, job?.token ?? crypto.randomUUID());
+      if (p.expectedSellerId !== undefined && l.sellerId !== p.expectedSellerId) return fail("price_changed", `The cheapest seller is now ${l.sellerId}, not ${p.expectedSellerId}. Nothing was bought.`);
       const quote = { price: l.price, sellerId: l.sellerId, collectibleItemInstanceId: l.collectibleItemInstanceId };
-      if (!job) return dry("POST", req.url, req.body, { quote });
-      const res = await spendPost(job, req.url, req.body, f, ts);
-      if (!("status" in res)) return res;
-      const ch = challengeOf(res);
-      if (ch) { await saveJob({ ...job, state: "failed" }); return ch; }
-      const out = readOutcome(res.status, res.data);
-      await saveJob({ ...job, state: out.kind === "bought" ? "done" : out.kind === "unknown" ? "unknown" : "failed" });
-      if (out.kind === "bought") return ok({ bought: true, pending: out.pending, ...quote });
-      return out.kind === "unknown" ? fail("unknown_outcome", `${out.message} ${UNKNOWN}`) : fail("purchase_refused", out.message, { reason: out.code });
+      if (p.dryRun === true) { const q = resaleRequest(c, l, uid, crypto.randomUUID()); return dry("POST", q.url, q.body, { quote }); }
+      const x = await spend({ ...s, quote: l.price, ids: { instance: l.collectibleItemInstanceId } }, p,
+        (token) => { const q = resaleRequest(c, l, uid, token); return rbxRequest(q.url, { method: "POST", body: q.body, ...ts }, f); }, purchase);
+      return x.ok ? ok({ bought: true, pending: isObj(x.r.data) && x.r.data.pending === true, ...quote }) : x;
     }
   }
   return bad(`Unknown action ${a}.`);
@@ -557,25 +545,47 @@ async function privateServers(a: string, p: Obj, f: F): Promise<RpcResult> {
       if (!r.ok) return r;
       const ps = normalizePs(r.data);
       if (!ps) return fail("bad_response", "Could not read this private server.");
+      const url = `${vip}/subscription`, price = robux(((r.data as Obj).subscription as Obj).price); // normalizePs turns a missing price into 0
+      const body = { active: p.active, price }, extra = { renewalPrice: price };
+      if (price === null) return fail("price_unknown", "Could not read the renewal price. Nothing was changed.");
       // Turning renewal on spends the live price each period; turning it off spends nothing.
-      if (p.active) { const g = priceGuard(ps.sub.price, p.expectedPrice, "renewal price"); if (g) return g; }
-      return send(p, f, "PATCH", `${vip}/subscription`, { active: p.active, price: ps.sub.price }, { renewalPrice: ps.sub.price });
+      if (!p.active) return send(p, f, "PATCH", url, body, extra);
+      const ts = twoStep(p);
+      if (isFail(ts)) return ts;
+      const uid = await me(f);
+      if (isFail(uid)) return uid;
+      const s: Spend = { uid, kind: "ps_renew", target: String(id), quote: price, check: "roxtra_private_servers get (subscription) and roxtra_wallet transactions (transactionType Purchase)." };
+      const prior = await priorSpend(s, p, async () => ps.sub.active === true ? { active: true } : null);
+      if (prior) return prior;
+      const g = priceGuard(price, p.expectedPrice, "renewal price", p.dryRun);
+      if (g) return g;
+      if (p.dryRun === true) return dry("PATCH", url, body, extra);
+      const x = await spend(s, p, () => rbxRequest(url, { method: "PATCH", body, ...ts }, f));
+      return x.ok ? ok({ done: true, ...extra, result: x.r.data }) : x;
     }
     case "create": {
       const u = posInt(p.universeId), name = str(p.name).trim(), price = robux(p.expectedPrice);
-      if (!u || !name || name.length > NAME_MAX || price === null) return bad(`Give universeId, name (1-${NAME_MAX} characters) and expectedPrice.`);
+      if (!u || !name || name.length > NAME_MAX || (price === null && !(p.dryRun === true && p.expectedPrice === undefined))) return bad(`Give universeId, name (1-${NAME_MAX} characters) and expectedPrice.`);
+      const ts = twoStep(p);
+      if (isFail(ts)) return ts;
+      const uid = await me(f);
+      if (isFail(uid)) return uid;
+      const s: Spend = { uid, kind: "ps_create", target: `${u}:${name}`, check: "roxtra_private_servers list_mine (a server with this name) and roxtra_wallet transactions (transactionType Purchase)." };
+      const prior = await priorSpend(s, p);
+      if (prior) return prior;
       // shortcut: no buyer-side read of the private server price was found, so Roblox's own expectedPrice check is the guard; add a re-read if one turns up.
-      const job = p.dryRun === true ? null : await jobFor("ps_create", `${u}:${name}:${price}`);
-      const url = `${GM}/v1/games/vip-servers/${u}`, body = { name, expectedPrice: price, isPurchaseConfirmed: true, idempotencyKey: job?.token ?? crypto.randomUUID() };
-      if (!job) return dry("POST", url, body);
-      const r = await spendPost(job, url, body, f, {});
-      return !("status" in r) ? r : settle(job, r, { price });
+      const url = `${GM}/v1/games/vip-servers/${u}`, body = { name, expectedPrice: price, isPurchaseConfirmed: true };
+      if (p.dryRun === true) return dry("POST", url, body, price === null ? { note: "ROXTRA cannot read this price. Look at the Servers tab of the experience and pass it as expectedPrice; Roblox refuses a different one." } : {});
+      const x = await spend({ ...s, quote: price }, p, (idempotencyKey) => rbxRequest(url, { method: "POST", body: { ...body, idempotencyKey }, ...ts }, f));
+      return x.ok ? ok({ done: true, price, result: x.r.data }) : x;
     }
   }
   return bad(`Unknown action ${a}.`);
 }
 
 // ── roxtra_group_payouts ──────────────────────────────────────────────────────
+// Body as Roblox's own payout page sends it (GroupPayouts.js): enum names, not numbers.
+const recipients = (rows: [number, number][]) => rows.map(([recipientId, amount]) => ({ recipientId, recipientType: "User", amount }));
 async function groupPayouts(a: string, p: Obj, f: F): Promise<RpcResult> {
   const g = posInt(p.groupId);
   if (!g) return bad("groupId must be a positive integer.");
@@ -594,33 +604,54 @@ async function groupPayouts(a: string, p: Obj, f: F): Promise<RpcResult> {
       if (!rows.length || rows.length !== (p.recipients as unknown[]).length || rows.some((x) => !x.userId || !(a === "one_time" ? posInt(x.value) : robux(x.value) !== null && (x.value as number) <= 100))
         || new Set(rows.map((x) => x.userId)).size !== rows.length) return bad(`recipients must be unique [{userId, ${field}}] with whole ${a === "one_time" ? "Robux above 0" : "percents 0-100"}.`);
       if (a === "one_time") {
-        const total = rows.reduce((s, x) => s + (x.value as number), 0);
-        const gd = priceGuard(total, p.expectedTotal, "payout total");
+        const total = rows.reduce((s, x) => s + (x.value as number), 0), paid = rows.map((x) => `${x.userId}=${x.value}`);
+        const uid = await me(f);
+        if (isFail(uid)) return uid;
+        // Keyed by the community alone: while one payout is open, neither its order, its amounts nor its recipients make it a new one.
+        const s: Spend = { uid, kind: "payout", target: String(g), ids: { paid }, quote: total, check: `roxtra_wallet transactions (groupId ${g}, transactionType GroupPayout) and the community's funds.` };
+        const prior = await priorSpend(s, p, async (job) => {
+          const pg = await pages(`${AP}/transaction-records/v1/groups/${g}/transactions${qs({ transactionType: "GroupPayout", limit: 100, sortOrder: "Desc" })}`, f, 1);
+          // Guess: agent is the recipient. If it is not, nothing matches and the payout stays open.
+          const seen = new Set(pg.ok ? pg.rows.filter((t) => Date.parse(str(t.created)) >= job.at && isObj(t.agent) && isObj(t.currency)).map((t) => `${(t.agent as Obj).id}=${Math.abs(Number((t.currency as Obj).amount))}`) : []);
+          const want = job.ids?.paid;
+          return Array.isArray(want) && want.length && want.every((x) => seen.has(x)) ? { paid: want } : null;
+        });
+        if (prior) return prior;
+        const gd = priceGuard(total, p.expectedTotal, "payout total", p.dryRun);
         if (gd) return gd;
-        const job = p.dryRun === true ? null : await jobFor("payout", `${g}:${rows.map((x) => `${x.userId}=${x.value}`).join(",")}`);
-        const body = { PayoutType: 1, Recipients: rows.map((x) => ({ recipientId: x.userId, recipientType: 0, amount: x.value })), IdempotencyKey: job?.token ?? crypto.randomUUID() };
-        if (!job) {
-          const [funds, elig] = await Promise.all([get(`${EC}/v1/groups/${g}/currency`, f), eligibility(rows.map((x) => x.userId as number))]);
-          return dry("POST", `${base}/payouts`, body, { total, funds: funds.ok ? funds.data : null, eligibility: elig.ok ? elig.data : null });
-        }
-        const r = await spendPost(job, `${base}/payouts`, body, f, ts);
-        return !("status" in r) ? r : settle(job, r, { total });
+        const [funds, elig] = await Promise.all([get(`${EC}/v1/groups/${g}/currency`, f), eligibility(rows.map((x) => x.userId as number))]);
+        if (!funds.ok) return funds;
+        if (!elig.ok) return elig;
+        const have = isObj(funds.data) ? robux(funds.data.robux) : null, status = isObj(elig.data) && isObj(elig.data.usersGroupPayoutEligibility) ? elig.data.usersGroupPayoutEligibility : null;
+        if (have === null || !status) return fail("price_unknown", "Could not read the community's funds or the payout eligibility. Nothing was paid.", { funds: funds.data, eligibility: elig.data });
+        if (have < total) return fail("insufficient_funds", `The community has ${have} Robux and the payout needs ${total}. Nothing was paid.`);
+        // Roblox's payout page accepts "Eligible" only.
+        const blocked = rows.filter((x) => status[String(x.userId)] !== "Eligible").map((x) => ({ userId: x.userId, status: status[String(x.userId)] ?? "unknown" }));
+        if (blocked.length) return fail("not_eligible", "Some recipients cannot be paid now. Nothing was paid.", { blocked });
+        const url = `${base}/payouts`, body = { PayoutType: "FixedAmount", Recipients: recipients(rows.map((x) => [x.userId as number, x.value as number])) };
+        if (p.dryRun === true) return dry("POST", url, body, { total, funds: have, eligibility: status });
+        // Roblox's API reference documents IdempotencyKey, but not for how long it holds: spend() is the real guard.
+        const x = await spend(s, p, (IdempotencyKey) => rbxRequest(url, { method: "POST", body: { ...body, IdempotencyKey }, ...ts }, f));
+        return x.ok ? ok({ done: true, total, result: x.r.data }) : x;
       }
       // Recurring: Roblox replaces the whole list, so read, merge, then write.
       const cur = await get(`${base}/payouts`, f);
       if (!cur.ok) return cur;
-      const before = new Map<number, number>();
-      for (const x of isObj(cur.data) && Array.isArray(cur.data.data) ? cur.data.data.filter(isObj) : []) {
-        const uid = isObj(x.user) ? posInt(x.user.userId) ?? posInt(x.user.id) : null, pct = robux(x.percentage);
+      const before = new Map<number, number>(), now = isObj(cur.data) && Array.isArray(cur.data.data) && !cur.data.nextPageCursor ? cur.data.data : null;
+      for (const x of now ?? []) {
+        const uid = isObj(x) && isObj(x.user) ? posInt(x.user.userId) ?? posInt(x.user.id) : null, pct = isObj(x) ? robux(x.percentage) : null;
         if (uid && pct !== null) before.set(uid, pct);
       }
+      // A recipient that cannot be read would be dropped by this write.
+      const whole = !!now && before.size === now.length;
+      if (!whole && p.replaceAll !== true) return fail("bad_response", "Could not read the whole current split, and writing would remove the missing recipients. Nothing was changed. replaceAll:true sets a new list on purpose.", { current: cur.data });
       const after = new Map(p.replaceAll === true ? [] : before);
       for (const x of rows) if (x.value === 0) after.delete(x.userId as number); else after.set(x.userId as number, x.value as number);
       const sum = [...after.values()].reduce((s, v) => s + v, 0);
       if (sum > 100) return bad(`The split would total ${sum}%; it must be 100% or less.`);
-      const body = { PayoutType: 2, Recipients: [...after].map(([recipientId, amount]) => ({ recipientId, recipientType: 0, amount })) };
+      const body = { PayoutType: "Percentage", Recipients: recipients([...after]) };
       const removed = [...before.keys()].filter((u) => !after.has(u));
-      return send(p, f, "POST", `${base}/payouts/recurring`, body, { before: Object.fromEntries(before), after: Object.fromEntries(after), removed });
+      return send(p, f, "POST", `${base}/payouts/recurring`, body, { before: Object.fromEntries(before), after: Object.fromEntries(after), removed, ...(whole ? {} : { note: "The old split was not fully readable, so before and removed are incomplete." }) });
     }
   }
   return bad(`Unknown action ${a}.`);
@@ -637,14 +668,16 @@ async function readWatch(w: Pick<Watch, "kind" | "itemType" | "targetId">, f: F)
   const catalog = async (itemType: string, id: number): Promise<Obj | Failure> => {
     const r = await call(`${CA}/v1/catalog/items/details`, f, { method: "POST", body: { items: [{ itemType, id }] } });
     if (!r.ok) return r;
-    const row = isObj(r.data) && Array.isArray(r.data.data) && isObj(r.data.data[0]) ? r.data.data[0] : {};
+    const row = isObj(r.data) && Array.isArray(r.data.data) && isObj(r.data.data[0]) ? r.data.data[0] : null;
+    if (!row) return fail("bad_response", "Roblox did not return this item.");
     return Object.fromEntries(ITEM_FIELDS.filter((k) => k in row).map((k) => [k, row[k]]));
   };
   if (w.kind === "item") return catalog(w.itemType ?? "Asset", w.targetId!);
   if (w.kind === "asset") {
     const [d, c] = await Promise.all([call("https://itemconfiguration.roblox.com/v1/creations/get-asset-details", f, { method: "POST", body: { AssetIds: [w.targetId] } }), catalog("Asset", w.targetId!)]);
     if (!d.ok) return d;
-    const row = Array.isArray(d.data) && isObj(d.data[0]) ? d.data[0] : {};
+    const row = Array.isArray(d.data) && isObj(d.data[0]) ? d.data[0] : null;
+    if (!row) return fail("bad_response", "Roblox did not return this asset.");
     return { status: row.status ?? null, name: row.name ?? null, ...(isFail(c) ? {} : { price: c.price ?? null, priceStatus: c.priceStatus ?? null }) };
   }
   const [n, l] = await Promise.all([get(`${TR}/v1/trades/Inbound/count`, f), get(`${TR}/v1/trades/Inbound?limit=10&sortOrder=Desc`, f)]);
@@ -657,7 +690,8 @@ async function watch(a: string, p: Obj, f: F): Promise<RpcResult> {
   switch (a) {
     case "list": return ok({ watches: all });
     case "add": {
-      const kind = p.kind;
+      const kind = p.kind, two = onlyOne(p, "id", "assetId");
+      if (two) return two;
       const targetId = kind === "item" ? posInt(p.id) : kind === "asset" ? posInt(p.assetId) ?? posInt(p.id) : undefined;
       if ((kind !== "item" && kind !== "asset" && kind !== "trades") || (kind !== "trades" && !targetId)) return bad("kind item needs itemType + id; kind asset needs assetId; kind trades needs nothing.");
       const w = { kind, ...(kind === "item" ? { itemType: p.itemType === "Bundle" ? "Bundle" : "Asset" } : {}), ...(targetId ? { targetId } : {}) } as Pick<Watch, "kind" | "itemType" | "targetId">;
@@ -686,12 +720,11 @@ async function watch(a: string, p: Obj, f: F): Promise<RpcResult> {
         const diff: Obj = {};
         for (const k of new Set([...Object.keys(w.last), ...Object.keys(now)])) if (JSON.stringify(w.last[k]) !== JSON.stringify(now[k])) diff[k] = { from: w.last[k] ?? null, to: now[k] ?? null };
         if (Object.keys(diff).length) changes.push({ watchId: w.id, kind: w.kind, ...(w.targetId ? { targetId: w.targetId } : {}), changes: diff });
-        w.last = now;
+        if (p.dryRun !== true) w.last = now;
       }
-      // Merge into a fresh read so a watch added meanwhile is kept.
-      const latest = await readWatches();
-      await writeWatches(latest.map((x) => all.find((y) => y.id === x.id) ?? x));
-      return ok({ checked: all.length, changed: changes, ...(errors.length ? { errors } : {}) });
+      // Merge into a fresh read so a watch added meanwhile is kept. A dry run leaves the baseline, so the next real check still reports the change.
+      if (p.dryRun !== true) await writeWatches((await readWatches()).map((x) => all.find((y) => y.id === x.id) ?? x));
+      return ok({ ...(p.dryRun === true ? { dryRun: true } : {}), checked: all.length, changed: changes, ...(errors.length ? { errors } : {}) });
     }
   }
   return bad(`Unknown action ${a}.`);

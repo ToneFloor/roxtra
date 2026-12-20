@@ -17,12 +17,14 @@ const E = await import("data:text/javascript;base64," + Buffer.from(b.outputFile
 
 const json = (data, status = 200) => new Response(data === undefined ? "" : JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
 const ME = 1, C = "11111111-2222-3333-4444-555555555555", I1 = "aaaaaaaa-0000-0000-0000-000000000001", I2 = "bbbbbbbb-0000-0000-0000-000000000002", P = "cccccccc-0000-0000-0000-000000000003";
+let who = ME; // the signed-in user
+const openJobs = () => Object.values(store["mcp.jobs"] ?? {}).filter((j) => j.state === "unknown" || j.state === "sending");
 /** Runs one op against routes [[urlPart or RegExp, data | (url, init) => Response]]; returns {r, calls, writes}. Unmatched URLs answer {}. */
 async function run(op, params, routes = []) {
   const calls = [];
   const f = async (url, init = {}) => {
     calls.push({ url, method: init.method ?? "GET", body: typeof init.body === "string" ? JSON.parse(init.body) : init.body });
-    if (url.endsWith("/v1/users/authenticated")) return json({ id: ME });
+    if (url.endsWith("/v1/users/authenticated")) return json({ id: who });
     for (const [m, v] of routes) if (typeof m === "string" ? url.includes(m) : m.test(url)) return typeof v === "function" ? v(url, init) : json(v);
     return json({});
   };
@@ -173,11 +175,37 @@ test("devex_request dryRun shows the quote and body with the password redacted; 
   const d = okData(r);
   assert.equal(writes.length, 0); assert.equal(d.body.password, "(read from passwordFile)"); assert.equal(d.body.robuxAmount, 50000); assert.equal(d.quote.cashUsd, 187);
 });
-test("devex_request after an unconfirmed send: a newer Roblox submission means it went through, so nothing is sent again", async () => {
+test("devex_request after an unconfirmed send: refused until a newer Roblox submission proves it, then nothing is sent again; force sends", async () => {
   const fail = await run("eco.wallet", DX, [["developer-exchange-request", () => json({}, 503)], ...DEVEX]);
-  assert.equal(fail.r.code, "unknown_outcome");
-  const again = await run("eco.wallet", DX, [["developer-exchange/info", { ...DEVEX[0][1], lastImbursementSubmissionDate: new Date(Date.now() + 1000).toISOString() }], ...DEVEX]);
-  assert.equal(again.r.code, "already_requested"); assert.equal(again.writes.length, 0);
+  assert.equal(fail.r.code, "unknown_outcome"); assert.match(fail.r.error, /devex_info/); assert.doesNotMatch(fail.r.error, /same idempotency key/);
+  const same = await run("eco.wallet", DX, DEVEX);
+  assert.equal(same.r.code, "unknown_outcome"); assert.equal(same.writes.length, 0, "an old submission date does not settle it");
+  // another account neither sees nor settles that job
+  who = 2;
+  try { assert.equal(okData((await run("eco.wallet", DX, DEVEX)).r).robux, 50000); } finally { who = ME; }
+  assert.equal(openJobs().filter((j) => j.kind === "devex").length, 1);
+  const newer = [["developer-exchange/info", { ...DEVEX[0][1], lastImbursementSubmissionDate: new Date(Date.now() + 1000).toISOString() }], ...DEVEX];
+  const look = await run("eco.wallet", { ...DX, dryRun: true }, newer);
+  assert.equal(okData(look.r).reconciled, true); assert.equal(openJobs().filter((j) => j.kind === "devex").length, 1, "a dry run settles nothing");
+  const again = await run("eco.wallet", DX, newer);
+  assert.equal(okData(again.r).reconciled, true); assert.equal(again.writes.length, 0); assert.equal(openJobs().filter((j) => j.kind === "devex").length, 0);
+  await run("eco.wallet", DX, [["developer-exchange-request", () => json({}, 503)], ...DEVEX]);
+  const forced = await run("eco.wallet", { ...DX, force: true }, DEVEX);
+  okData(forced.r); assert.equal(forced.writes.length, 1);
+});
+test("devex_request: unreadable limits, eligibility or rates refuse; dryRun needs no expected values", async () => {
+  for (const [part, data] of [["developer-exchange/info", { canProceedToCashout: true, maxRobuxCanCashOut: 50000 }], ["developer-exchange/eligibility", {}], ["estimated-fiat?robuxAmount=0", { ...FIAT, robuxAt35ToUsdRate: undefined }],
+    ["estimated-fiat?robuxAmount=0", { ...FIAT, robuxAt35WatermarkRobux: undefined }]]) {
+    const { r, writes } = await run("eco.wallet", DX, [[part, data], ...DEVEX]);
+    assert.equal(r.code, "price_unknown", part); assert.equal(writes.length, 0);
+  }
+  const { password, expectedRobux, expectedCash, ...quote } = DX;
+  const d = await run("eco.wallet", { ...quote, dryRun: true }, DEVEX);
+  assert.equal(okData(d.r).quote.cashUsd, 187); assert.equal(d.writes.length, 0);
+});
+test("wallet reports rows it could not read instead of dropping them", async () => {
+  const { r } = await run("eco.wallet", { action: "sales_by_item" }, [["transactions?", { data: [tx(5, "Hat", 70, "2026-12-19T10:00:00Z"), { ...tx(5, "Hat", 70, "2026-12-19T10:00:00Z"), currency: {} }], nextPageCursor: null }]]);
+  assert.equal(okData(r).sales, 1); assert.equal(r.data.unreadableRows, 1);
 });
 
 // ── Trades ──
@@ -228,6 +256,26 @@ test("trades accept: sends only when the live trade matches give/get/robux exact
   assert.equal(okData(r).dryRun, true); assert.equal(writes.length, 0);
 });
 
+test("trades: an unreadable item or Robux amount blocks accept and its ready-made arguments", async () => {
+  const extra = structuredClone(TRADE); extra.participantAOffer.items.push({ userAssetId: 999 });
+  const noRobux = structuredClone(TRADE); delete noRobux.participantBOffer.robux;
+  const twice = structuredClone(TRADE); twice.participantAOffer.items.push(twice.participantAOffer.items[0]);
+  for (const t of [extra, noRobux, twice]) {
+    const g = await run("eco.trades", { action: "get", tradeId: 77 }, [["/v2/trades/77", t], ROL]);
+    assert.equal(okData(g.r).accept, undefined); assert.ok(g.r.data.note);
+    const a = await run("eco.trades", { action: "accept", tradeId: 77, give: [I1], get: [I2], robuxGive: 100, robuxGet: 0 }, [["/v2/trades/77", t]]);
+    assert.equal(a.r.code, "bad_response"); assert.equal(a.writes.length, 0);
+  }
+  const noRap = structuredClone(TRADE); delete noRap.participantAOffer.items[0].recentAveragePrice;
+  assert.equal(okData((await run("eco.trades", { action: "get", tradeId: 77 }, [["/v2/trades/77", noRap], ROL])).r).them.totalRap, null);
+});
+test("trades accept dryRun shows the live trade without the expected sides; a wrong userId is refused", async () => {
+  const d = await run("eco.trades", { action: "accept", tradeId: 77, dryRun: true }, [["/v2/trades/77", TRADE]]);
+  assert.deepEqual(okData(d.r).live, { give: [I1], get: [I2], robuxGive: 100, robuxGet: 0 }); assert.equal(d.writes.length, 0);
+  const x = await run("eco.trades", { action: "counter", tradeId: 77, userId: 10, give: [I1], get: [I2] }, [["/v2/trades/77", TRADE]]);
+  assert.equal(x.r.code, "bad_request"); assert.equal(x.writes.length, 0);
+});
+
 // ── Buying ──
 const ASSET = { AssetId: 5, Name: "Hat", IsForSale: true, PriceInRobux: 50, Creator: { CreatorTargetId: 7, CreatorType: "Group", Name: "G" }, CollectibleItemId: C, CollectibleProductId: P };
 test("buy: re-reads the price, checks ownership, sends the collectible purchase with Roblox's guard fields", async () => {
@@ -257,15 +305,42 @@ test("buy game pass: product-info price, then the economy products route", async
   assert.equal(writes[0].url, "https://economy.roblox.com/v1/purchases/products/81");
   assert.deepEqual(writes[0].body, { expectedCurrency: 1, expectedPrice: 25, expectedSellerId: 3 });
 });
-test("buy after a 5xx: never retried in the call; the next call reuses the same idempotency key", async () => {
-  const routes = (r) => [["/v2/assets/6/details", { ...ASSET, AssetId: 6 }], ["is-owned", false], ["purchase-item", r]];
-  const a = await run("eco.buy", { action: "buy", id: 6, expectedPrice: 50 }, routes(() => json({}, 500)));
+test("buy after a 5xx: the same item is refused until ownership proves it or force; force reuses the idempotency key", async () => {
+  const routes = (r, price = 50, owned = false) => [["/v2/assets/6/details", { ...ASSET, AssetId: 6, PriceInRobux: price }], ["is-owned", owned], ["purchase-item", r]];
+  const buy6 = { action: "buy", id: 6, expectedPrice: 50 };
+  const a = await run("eco.buy", buy6, routes(() => json({}, 500)));
   assert.equal(a.r.code, "unknown_outcome"); assert.equal(a.writes.length, 1);
-  const b2 = await run("eco.buy", { action: "buy", id: 6, expectedPrice: 50 }, routes({ purchased: true }));
+  for (const price of [50, 60]) {
+    const x = await run("eco.buy", { ...buy6, expectedPrice: price }, routes({ purchased: true }, price));
+    assert.equal(x.r.code, "unknown_outcome", "a new price is not a new purchase"); assert.equal(x.writes.length, 0);
+  }
+  const b2 = await run("eco.buy", { ...buy6, force: true }, routes({ purchased: true }));
   okData(b2.r);
   assert.equal(b2.writes[0].body.idempotencyKey, a.writes[0].body.idempotencyKey);
-  const c = await run("eco.buy", { action: "buy", id: 6, expectedPrice: 50 }, [["/v2/assets/6/details", { ...ASSET, AssetId: 6 }], ["is-owned", true]]);
-  assert.equal(okData(c.r).alreadyOwned, true); assert.equal(c.writes.length, 0);
+  await run("eco.buy", buy6, routes(() => { throw Object.assign(new Error("t"), { name: "TimeoutError" }); }));
+  const c = await run("eco.buy", buy6, routes({}, 50, true));
+  assert.equal(okData(c.r).reconciled, true); assert.equal(c.writes.length, 0); assert.equal(openJobs().filter((j) => j.kind === "buy").length, 0);
+});
+test("a forced resend that Roblox refuses leaves the first try open; an unreadable ownership check buys nothing", async () => {
+  const routes = (r) => [["/v2/assets/9/details", { ...ASSET, AssetId: 9 }], ["is-owned", false], ["purchase-item", r]];
+  const buy9 = { action: "buy", id: 9, expectedPrice: 50 };
+  await run("eco.buy", buy9, routes(() => json({}, 503)));
+  assert.equal((await run("eco.buy", { ...buy9, force: true }, routes({ purchased: false, reason: "InsufficientFunds" }))).r.code, "purchase_refused");
+  assert.equal((await run("eco.buy", buy9, routes({ purchased: true }))).r.code, "unknown_outcome");
+  const x = await run("eco.buy", { ...buy9, id: 10 }, [["/v2/assets/10/details", { ...ASSET, AssetId: 10 }], ["is-owned", () => json({}, 403)]]);
+  assert.equal(x.r.ok, false); assert.equal(x.writes.length, 0);
+});
+test("conflicting targets are refused before any request", async () => {
+  for (const p of [{ action: "buy", id: 5, gamePassId: 8, expectedPrice: 25 }, { action: "resellers", collectibleItemId: C, assetId: 5 }, { action: "details", id: 5, ids: [6] }]) {
+    const { r, calls } = await run("eco.buy", p);
+    assert.equal(r.code, "bad_request", JSON.stringify(p)); assert.equal(calls.length, 0);
+  }
+});
+test("buy and buy_resale dryRun quote the live price without an expected one; an unreadable price still refuses", async () => {
+  const d = await run("eco.buy", { action: "buy", id: 5, dryRun: true }, [["/v2/assets/5/details", ASSET], ["is-owned", false]]);
+  assert.equal(okData(d.r).quote.price, 50); assert.equal(d.writes.length, 0);
+  const q = await run("eco.buy", { action: "buy_resale", collectibleItemId: C, dryRun: true }, [["/resellers", RESELLERS]]);
+  assert.equal(okData(q.r).quote.price, 100); assert.equal(q.writes.length, 0);
 });
 const RESELLERS = { data: [
   { price: 120, collectibleProductId: P, collectibleItemInstanceId: I1, seller: { sellerId: 30, sellerType: "User" } },
@@ -279,6 +354,19 @@ test("buy_resale: cheapest listing re-read; guard on price and seller; purchase-
     const x = await run("eco.buy", { action: "buy_resale", collectibleItemId: C, expectedPrice: 100, ...p }, [["/resellers", RESELLERS]]);
     assert.equal(x.r.code, "price_changed", JSON.stringify(p)); assert.equal(x.writes.length, 0);
   }
+});
+
+test("buy_resale after a lost reply: another copy at the same price and seller is never bought; owning the copy settles it", async () => {
+  const C2 = "22222222-2222-3333-4444-555555555555", other = { data: [{ ...RESELLERS.data[1], collectibleItemInstanceId: I1 }] };
+  const p = { action: "buy_resale", collectibleItemId: C2, expectedPrice: 100, expectedSellerId: 31 };
+  const a = await run("eco.buy", p, [["/resellers", RESELLERS], ["purchase-resale", () => json({}, 503)]]);
+  assert.equal(a.r.code, "unknown_outcome"); assert.equal(a.writes[0].body.collectibleItemInstanceId, I2);
+  const b2 = await run("eco.buy", p, [["resellable-instances", { itemInstances: [] }], ["/resellers", other], ["purchase-resale", { purchased: true }]]);
+  assert.equal(b2.r.code, "unknown_outcome"); assert.equal(b2.writes.length, 0);
+  const c = await run("eco.buy", p, [["resellable-instances", { itemInstances: [{ collectibleInstanceId: I2, collectibleProductId: P }] }], ["/resellers", other]]);
+  assert.equal(okData(c.r).reconciled, true); assert.equal(c.r.data.collectibleItemInstanceId, I2); assert.equal(c.writes.length, 0);
+  const d = await run("eco.buy", p, [["/resellers", other], ["purchase-resale", { purchased: true }]]);
+  okData(d.r); assert.equal(d.writes[0].body.collectibleItemInstanceId, I1, "asked again after the first is settled: a wanted second copy");
 });
 
 // ── Inventory resale ──
@@ -298,6 +386,10 @@ test("inventory sell: your copy, Roblox's floor and minPrice checked, then the r
     const x = await run("eco.inventory", { action: "sell", collectibleItemId: C, instanceId: I1, price: 500, minPrice: 300, ...p }, SELL);
     assert.equal(x.r.code, code, JSON.stringify(p)); assert.equal(x.writes.length, 0);
   }
+});
+test("inventory sell refuses when Roblox's floor cannot be read", async () => {
+  const x = await run("eco.inventory", { action: "sell", collectibleItemId: C, instanceId: I1, price: 500, minPrice: 300 }, [["get-resale-parameters", {}], ...SELL]);
+  assert.equal(x.r.code, "price_unknown"); assert.equal(x.writes.length, 0);
 });
 test("inventory unsell takes the copy off sale", async () => {
   const { r, writes } = await run("eco.inventory", { action: "unsell", collectibleItemId: C, instanceId: I1 }, SELL);
@@ -326,31 +418,89 @@ test("private server create: Roblox's expectedPrice guard and an idempotency key
   assert.equal(a.r.code, "unknown_outcome");
   assert.equal(a.writes[0].url, "https://games.roblox.com/v1/games/vip-servers/2");
   assert.deepEqual({ ...a.writes[0].body, idempotencyKey: "k" }, { name: "Mine", expectedPrice: 100, isPurchaseConfirmed: true, idempotencyKey: "k" });
-  const b2 = await run("eco.private_servers", p, [["vip-servers/2", { id: 55 }]]);
+  const no = await run("eco.private_servers", { ...p, expectedPrice: 120 }, [["vip-servers/2", { id: 55 }]]);
+  assert.equal(no.r.code, "unknown_outcome"); assert.equal(no.writes.length, 0);
+  const b2 = await run("eco.private_servers", { ...p, force: true }, [["vip-servers/2", { id: 55 }]]);
   okData(b2.r); assert.equal(b2.writes[0].body.idempotencyKey, a.writes[0].body.idempotencyKey);
+  const q = await run("eco.private_servers", { action: "create", universeId: 2, name: "Other", dryRun: true });
+  assert.ok(okData(q.r).note); assert.equal(q.writes.length, 0);
+});
+test("private server renewal: an unclear answer is settled by the live state; an unreadable price refuses", async () => {
+  const on = { action: "subscription", privateServerId: 13, active: true, expectedPrice: 100 };
+  const a = await run("eco.private_servers", on, [["/13/subscription", () => json({}, 500)], ["/vip-servers/13", PS]]);
+  assert.equal(a.r.code, "unknown_outcome");
+  assert.equal((await run("eco.private_servers", on, [["/vip-servers/13", PS]])).r.code, "unknown_outcome");
+  const c = await run("eco.private_servers", on, [["/vip-servers/13", { ...PS, subscription: { ...PS.subscription, active: true } }]]);
+  assert.equal(okData(c.r).reconciled, true); assert.equal(c.writes.length, 0);
+  const x = await run("eco.private_servers", { ...on, active: false }, [["/vip-servers/13", { ...PS, subscription: { active: true } }]]);
+  assert.equal(x.r.code, "price_unknown"); assert.equal(x.writes.length, 0);
+});
+test("private server create answers a 2-step challenge with twoStepCode", async () => {
+  let n = 0;
+  const meta = btoa(JSON.stringify({ userId: ME, challengeId: "inner", actionType: "Generic" }));
+  const { r, writes } = await run("eco.private_servers", { action: "create", universeId: 3, name: "T", expectedPrice: 1, twoStepCode: "123456" }, [
+    ["/authenticator/verify", { verificationToken: "v" }], ["/challenge/v1/continue", {}],
+    ["vip-servers/3", () => n++ ? json({ id: 1 }) : new Response("", { status: 403, headers: { "rblx-challenge-id": "outer", "rblx-challenge-type": "twostepverification", "rblx-challenge-metadata": meta } })]]);
+  okData(r); assert.equal(writes.filter((w) => w.url.includes("vip-servers/3")).length, 2);
 });
 
 // ── Payouts ──
-test("payout one_time: total guard, Roblox's body with an idempotency key, twoStepCode never stored", async () => {
+const PAY = (funds = 999, elig = { 2: "Eligible", 3: "Eligible", 5: "Eligible", 6: "Eligible" }) => [["/currency", { robux: funds }], ["users-payout-eligibility", { usersGroupPayoutEligibility: elig }]];
+test("payout one_time: total guard, the payout page's body plus the documented IdempotencyKey, twoStepCode never stored", async () => {
   const p = { action: "one_time", groupId: 7, recipients: [{ userId: 5, amount: 10 }, { userId: 6, amount: 15 }], expectedTotal: 25, twoStepCode: "123456" };
-  const { r, writes } = await run("eco.group_payouts", p);
+  const { r, writes } = await run("eco.group_payouts", p, PAY());
   okData(r);
   assert.equal(writes[0].url, "https://groups.roblox.com/v1/groups/7/payouts");
-  assert.deepEqual({ ...writes[0].body, IdempotencyKey: "k" }, { PayoutType: 1, Recipients: [{ recipientId: 5, recipientType: 0, amount: 10 }, { recipientId: 6, recipientType: 0, amount: 15 }], IdempotencyKey: "k" });
+  const { IdempotencyKey, ...body } = writes[0].body;
+  assert.match(IdempotencyKey, /^[0-9a-f-]{36}$/);
+  assert.deepEqual(body, { PayoutType: "FixedAmount", Recipients: [{ recipientId: 5, recipientType: "User", amount: 10 }, { recipientId: 6, recipientType: "User", amount: 15 }] });
   assert.ok(!JSON.stringify(store).includes("123456"));
-  const x = await run("eco.group_payouts", { ...p, expectedTotal: 24 });
+  const x = await run("eco.group_payouts", { ...p, expectedTotal: 24 }, PAY());
   assert.equal(x.r.code, "price_changed"); assert.equal(x.writes.length, 0);
-  const d = await run("eco.group_payouts", { ...p, dryRun: true }, [["/groups/7/currency", { robux: 999 }]]);
-  assert.equal(okData(d.r).funds.robux, 999); assert.equal(d.writes.length, 0);
+  const { expectedTotal, ...noTotal } = p;
+  const d = await run("eco.group_payouts", { ...noTotal, dryRun: true }, PAY());
+  assert.equal(okData(d.r).funds, 999); assert.equal(d.r.data.total, 25); assert.equal(d.writes.length, 0);
+});
+test("payout one_time checks funds and eligibility before paying; a failed or unreadable check pays nothing", async () => {
+  const p = { action: "one_time", groupId: 8, recipients: [{ userId: 5, amount: 25 }], expectedTotal: 25 };
+  for (const [routes, code] of [[PAY(24), "insufficient_funds"], [PAY(99, { 5: "PayoutRestricted" }), "not_eligible"], [PAY(99, {}), "not_eligible"], [[["/currency", {}], ...PAY()], "price_unknown"],
+    [[["users-payout-eligibility", {}], ...PAY()], "price_unknown"], [[["/currency", () => json({}, 403)], ...PAY()], "http_error"]]) {
+    const { r, writes } = await run("eco.group_payouts", p, routes);
+    assert.equal(r.code, code, JSON.stringify(routes[0])); assert.equal(writes.length, 0);
+  }
+});
+test("payout one_time after a lost reply: reordered or changed recipients are not a new payout; force keeps the key; the ledger settles it", async () => {
+  const p = { action: "one_time", groupId: 9, recipients: [{ userId: 2, amount: 4 }, { userId: 3, amount: 3 }], expectedTotal: 7 };
+  const lost = [["/groups/9/payouts", () => json({}, 503)], ...PAY()];
+  const a = await run("eco.group_payouts", p, lost);
+  assert.equal(a.r.code, "unknown_outcome"); assert.match(a.r.error, /GroupPayout/);
+  for (const recipients of [[...p.recipients].reverse(), [{ userId: 2, amount: 7 }]]) {
+    const x = await run("eco.group_payouts", { ...p, recipients }, PAY());
+    assert.equal(x.r.code, "unknown_outcome"); assert.equal(x.writes.length, 0);
+  }
+  const f = await run("eco.group_payouts", { ...p, force: true }, lost);
+  assert.equal(f.writes[0].body.IdempotencyKey, a.writes[0].body.IdempotencyKey);
+  const row = (id, amount) => ({ transactionType: "GroupPayout", created: new Date(Date.now() + 1000).toISOString(), agent: { id, type: "User" }, currency: { amount: -amount, type: "Robux" } });
+  const half = await run("eco.group_payouts", p, [["/groups/9/transactions", { data: [row(2, 4)], nextPageCursor: null }], ...PAY()]);
+  assert.equal(half.r.code, "unknown_outcome"); assert.equal(half.writes.length, 0);
+  const done = await run("eco.group_payouts", p, [["/groups/9/transactions", { data: [row(2, 4), row(3, 3)], nextPageCursor: null }], ...PAY()]);
+  assert.equal(okData(done.r).reconciled, true); assert.equal(done.writes.length, 0);
+});
+test("payout set_recurring refuses to write over a split it could not read whole", async () => {
+  const good = { user: { userId: 5 }, percentage: 20 };
+  for (const data of [{ data: [good, { user: { userId: 6 } }] }, { data: [good, good] }, {}, { data: [good], nextPageCursor: "n" }]) {
+    const { r, writes } = await run("eco.group_payouts", { action: "set_recurring", groupId: 7, recipients: [{ userId: 8, percent: 30 }] }, [["/groups/7/payouts", data]]);
+    assert.equal(r.code, "bad_response", JSON.stringify(data)); assert.equal(writes.length, 0);
+  }
 });
 test("payout set_recurring: read, merge, write; percent 0 removes one; replaceAll replaces; over 100% refuses", async () => {
   const cur = ["/groups/7/payouts", (u, i) => json(i.method === "POST" ? {} : { data: [{ user: { userId: 5 }, percentage: 20 }, { user: { userId: 6 }, percentage: 10 }] })];
   let { r, writes } = await run("eco.group_payouts", { action: "set_recurring", groupId: 7, recipients: [{ userId: 6, percent: 0 }, { userId: 8, percent: 30 }] }, [cur]);
   assert.deepEqual(okData(r).removed, [6]);
   assert.equal(writes[0].url, "https://groups.roblox.com/v1/groups/7/payouts/recurring");
-  assert.deepEqual(writes[0].body, { PayoutType: 2, Recipients: [{ recipientId: 5, recipientType: 0, amount: 20 }, { recipientId: 8, recipientType: 0, amount: 30 }] });
+  assert.deepEqual(writes[0].body, { PayoutType: "Percentage", Recipients: [{ recipientId: 5, recipientType: "User", amount: 20 }, { recipientId: 8, recipientType: "User", amount: 30 }] });
   ({ r, writes } = await run("eco.group_payouts", { action: "set_recurring", groupId: 7, recipients: [{ userId: 8, percent: 30 }], replaceAll: true }, [cur]));
-  assert.deepEqual(writes[0].body.Recipients, [{ recipientId: 8, recipientType: 0, amount: 30 }]);
+  assert.deepEqual(writes[0].body.Recipients, [{ recipientId: 8, recipientType: "User", amount: 30 }]);
   ({ r, writes } = await run("eco.group_payouts", { action: "set_recurring", groupId: 7, recipients: [{ userId: 8, percent: 80 }] }, [cur]));
   assert.equal(r.ok, false); assert.equal(writes.length, 0);
 });
@@ -365,6 +515,7 @@ test("watch: add stores a baseline, check twice (the second shows no changes), c
   okData((await run("eco.watch", { action: "add", kind: "trades" }, routes)).r);
   assert.deepEqual(okData((await run("eco.watch", { action: "check" }, routes)).r).changed, []);
   price = 60;
+  for (let i = 0; i < 2; i++) assert.equal(okData((await run("eco.watch", { action: "check", dryRun: true }, routes)).r).changed.length, 1, "a dry run keeps the baseline");
   const c = okData((await run("eco.watch", { action: "check" }, routes)).r);
   assert.deepEqual(c.changed, [{ watchId: w.id, kind: "item", targetId: 5, changes: { price: { from: 50, to: 60 } } }]);
   assert.deepEqual(okData((await run("eco.watch", { action: "check" }, routes)).r).changed, []);
@@ -384,11 +535,11 @@ test("economy.mjs: 8 tools, all flagged untrusted, help group covers them", () =
 });
 test("wallet devex_request reads the password from passwordFile and passes it only to the worker", async () => {
   const pw = join(dir, "pw.txt");
-  writeFileSync(pw, "hunter2\n");
+  writeFileSync(pw, "\uFEFF hunter2 \r\n"); // Notepad's BOM and line end go, spaces are part of the password
   let sent;
   const bridge = async (op, params) => { sent = { op, params }; return { ok: 1 }; };
   await def("roxtra_wallet").run({ ...DX, password: undefined, passwordFile: pw }, { bridge });
-  assert.equal(sent.op, "eco.wallet"); assert.equal(sent.params.password, "hunter2"); assert.equal(sent.params.passwordFile, undefined);
+  assert.equal(sent.op, "eco.wallet"); assert.equal(sent.params.password, " hunter2 "); assert.equal(sent.params.passwordFile, undefined);
   const missing = await def("roxtra_wallet").run({ action: "devex_request", passwordFile: join(dir, "nope") }, { bridge });
   assert.equal(missing.code, "bad_file"); assert.ok(!JSON.stringify(missing).includes("hunter2"));
   await def("roxtra_wallet").run({ action: "balance" }, { bridge });
