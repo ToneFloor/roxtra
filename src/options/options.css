@@ -320,8 +320,6 @@ dialog h2{margin:0 0 10px;font-size:18px}
 .sample svg[viewBox="0 0 288 98"]{width:100%;fill:none;stroke:currentColor;stroke-width:2}
 .sample-friends{display:flex;gap:10px;justify-content:space-evenly;text-align:center}
 .sample-friends img{display:block;width:56px;margin:0 auto 4px;background:#28292e;border-radius:50%}
-.sample-friends>div:nth-child(2) img,.sample-line img+img,.sample-server:last-child img{filter:hue-rotate(145deg)}
-.sample-friends>div:nth-child(3) img{filter:hue-rotate(205deg)}
 .sample-line:has(>div:nth-child(3)){justify-content:space-between}
 .time-chip{justify-self:start;border:1px solid #62656d;border-radius:99px;padding:4px 10px}
 .sample-tabs{display:flex;flex-wrap:wrap;gap:8px 16px;border-bottom:1px solid #3b3d43}

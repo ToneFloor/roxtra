@@ -67,7 +67,7 @@ export const BAR_CSS = `
 #bar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:16px;border-bottom:1px solid var(--rule);padding:18px 0;margin-bottom:30px}
 #bar h1,#bar button{display:flex;align-items:center;gap:11px;margin:0;color:inherit}
 #bar h1{font:700 25px/1.3 var(--ui);letter-spacing:-.04em;gap:16px}
-.rb{display:inline-block;width:1em;height:1em;box-sizing:border-box;border:.36em solid currentColor;transform:rotate(14deg);margin-inline:2px}
+.rb{display:inline-block;flex:none;width:1em;height:1em;fill:currentColor;margin-inline:2px}
 #bar [role=group]{display:flex;padding:4px;border:1px solid var(--rule);background:var(--surface);border-radius:14px}
 #bar button{background:transparent;border:0;cursor:pointer;justify-content:center;min-height:40px;min-width:126px;padding:8px 12px;border-radius:10px;font:580 15px var(--ui);letter-spacing:-.02em;color:var(--dim)}
 #bar button:hover{background:var(--selected);color:var(--text)}
