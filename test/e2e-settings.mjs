@@ -218,8 +218,11 @@ try {
   await o2.click("#nav-manage-settings");
   const risky = Object.fromEntries(RISKY.map((o) => [o.id, true]));
   const otherRisks = RISKY.filter((o) => o.id !== "accounts.enabled");
-  await putS(risky); await o2.waitForTimeout(150);
-  check("watch: changes from storage show up", await o2.locator('.row[data-id="trades.live"] input').isChecked());
+  await putS(risky);
+  // the storage event reaches the page asynchronously (Brave under load took longer than a fixed 150 ms): wait for it, at most 3 s
+  const t0 = Date.now();
+  await o2.waitForFunction(() => document.querySelector('.row[data-id="trades.live"] input')?.checked, null, { timeout: 3000 }).catch(() => {});
+  check("watch: changes from storage show up", await o2.locator('.row[data-id="trades.live"] input').isChecked(), `${Date.now() - t0} ms`);
   for (const [btn, name] of [["#preset-recommended", "Recommended"], ["#preset-minimal", "Minimal"]]) {
     await putS(risky); await o2.waitForTimeout(100);
     await o2.click(btn); await o2.waitForTimeout(250);

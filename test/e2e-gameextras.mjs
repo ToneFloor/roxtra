@@ -2,7 +2,7 @@
 // Part B loads the same live page but fakes the signed-in parts (user id meta + mocked API answers): badge dates/ownership,
 // friends who played, the Bookmarks playlist (old bookmark key moved in), and the bot chip (mocked identical headshots). Nothing here touches a real account.
 import { chromium } from "playwright";
-import path from "node:path"; import fs from "node:fs"; import os from "node:os";
+import path from "node:path"; import fs from "node:fs"; import os from "node:os"; import zlib from "node:zlib";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
 const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "rx-gx-")), { channel: "chromium", headless: true, viewport: { width: 1280, height: 1000 },
@@ -20,6 +20,16 @@ const SUB = "https://www.roblox.com/games/101395111990323/Trading-Hub-v2";
 const gameHtml = process.env.RX_GAME_HTML ? fs.readFileSync(process.env.RX_GAME_HTML, "utf8") : "";
 if (gameHtml) await ctx.route((u) => u.href === GAME || u.href === SUB, (r) => r.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: gameHtml }));
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
+// The bot chip's mock headshot: a 16x16 grey image with black/white quadrants. A flat 1x1 image puts every pixel exactly on the
+// hash's mean, so Brave's canvas farbling (+-1 on a few read-back pixels) flipped bits and 3% of identical heads stopped matching.
+// Real headshots have contrast; so does this one.
+const BOT_PNG = (() => {
+  const W = 16, raw = Buffer.alloc((W + 1) * W);
+  for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) raw[y * (W + 1) + 1 + x] = (x < 8) !== (y < 8) ? 230 : 20;
+  const chunk = (t, d) => { const len = Buffer.alloc(4); len.writeUInt32BE(d.length); const td = Buffer.concat([Buffer.from(t), d]); const c = Buffer.alloc(4); c.writeUInt32BE(zlib.crc32(td)); return Buffer.concat([len, td, c]); };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(W, 0); ihdr.writeUInt32BE(W, 4); ihdr[8] = 8; ihdr[9] = 0; // 8-bit greyscale
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", zlib.deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
+})();
 const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "content-type": "application/json" };
 const pre = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token,roblox-universe-id", "access-control-allow-methods": "GET,POST,OPTIONS" };
 const json = (route, body, status = 200) => route.request().method() === "OPTIONS" ? route.fulfill({ status: 204, headers: pre }) : route.fulfill({ status, headers: cors, body: JSON.stringify(body) });
@@ -37,6 +47,7 @@ try {
     if (/games\.roblox\.com\/v1\/games\/\d+\/servers\/Public/.test(u)) calls.servers++;
     if (/awarded-dates/.test(u)) calls.awarded++;
     if (/friendsWhoPlayed/.test(u)) calls.friends++; });
+  const iconStatus = []; a.on("response", (r) => { if (/thumbnails\.roblox\.com\/v1\/places\/gameicons/.test(r.url())) iconStatus.push(r.status()); });
   await a.goto(GAME, { waitUntil: "domcontentloaded" });
   await a.waitForSelector("#tab-rx-subplaces", { timeout: 30000 });
   await a.waitForSelector("#rx-gx", { state: "attached", timeout: 15000 });
@@ -75,8 +86,11 @@ try {
   await a.locator("#rx-subplaces").scrollIntoViewIfNeeded();
   await a.waitForTimeout(1500);
   await a.screenshot({ path: path.join(OUT, "gx-subplaces.png") });
+  // live thumbnails: give a slow answer up to 10 s more; a 429 / 5xx from Roblox is a network flake, not a Roxtra bug (reported, skipped)
+  await a.waitForSelector("#rx-subplaces .rx-gx-card img", { state: "attached", timeout: 10000 }).catch(() => {});
   const icons = await a.locator("#rx-subplaces .rx-gx-card img").count();
-  check("place icons loaded", icons >= 1, `icons=${icons}`);
+  if (!icons && iconStatus.some((st) => st === 429 || st >= 500)) console.log(`SKIP  place icons loaded (Roblox thumbnails answered ${iconStatus.join(",")}: live rate limit / outage)`);
+  else check("place icons loaded", icons >= 1, `icons=${icons} gameicons statuses=${iconStatus.join(",") || "none"}`);
   // switching to a native tab hands the view back
   await a.click("#tab-store a");
   await a.waitForTimeout(400);
@@ -124,6 +138,7 @@ try {
   await b.route(/users\.roblox\.com\/v1\/users$/, (r) => json(r, { data: [{ id: 11, name: "ann", displayName: "Ann" }, { id: 12, name: "ben", displayName: "Ben" }, { id: 13, name: "cat", displayName: "Cat" }] }));
   await b.route(/thumbnails\.roblox\.com\/v1\/users\/avatar-headshot/, (r) => json(r, { data: [11, 12, 13].map((id) => ({ targetId: id, state: "Completed", imageUrl: `https://tr.rbxcdn.com/mock/head${id}.png` })) }));
   await b.route(/tr\.rbxcdn\.com\/mock\//, (r) => r.fulfill({ status: 200, headers: { "access-control-allow-origin": "*", "content-type": "image/png" }, body: PNG }));
+  await b.route(/tr\.rbxcdn\.com\/mock\/bot\.png/, (r) => r.fulfill({ status: 200, headers: { "access-control-allow-origin": "*", "content-type": "image/png" }, body: BOT_PNG }));
   await b.route(/games\.roblox\.com\/v1\/games\/\d+\/servers\/Public/, (r) => { serversB++; json(r, { nextPageCursor: null, data: Array.from({ length: 60 }, (_, i) => ({ id: "s" + i, maxPlayers: 12, playing: 5, fps: 60, ping: 50, playerTokens: Array.from({ length: 5 }, (_, k) => `tok-${i}-${k}`) })) }); });
   await b.route(/thumbnails\.roblox\.com\/v1\/batch/, (r) => { batchCalls++; if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: pre });
     const reqs = JSON.parse(r.request().postData()); json(r, { data: reqs.map((q) => ({ requestId: q.requestId, targetId: 0, state: "Completed", imageUrl: "https://tr.rbxcdn.com/mock/bot.png" })) }); });
