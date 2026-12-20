@@ -17,5 +17,8 @@
     "playwright": "^1.66.0",
     "typescript": "^7.0.2"
   },
-  "private": true
+  "private": true,
+  "dependencies": {
+    "tweetnacl": "^1.0.3"
+  }
 }

@@ -7,14 +7,16 @@ import { test } from "node:test";
 import { setImmediate as tick } from "node:timers/promises";
 import * as esbuild from "esbuild";
 
+const AREA_MODULES = ["mcpCreate", "mcpExperience", "mcpOps", "mcpEconomy", "mcpSocial"];
 const stub = {
   name: "stub-mcp-deps",
   setup(b) {
-    for (const n of ["accounts", "mcpRoblox", "mcpCloud", "mcpDev"]) b.onResolve({ filter: new RegExp(`^\\./${n}$`) }, () => ({ path: n, namespace: "stub" }));
+    for (const n of ["accounts", "mcpRoblox", "mcpCloud", "mcpDev", ...AREA_MODULES]) b.onResolve({ filter: new RegExp(`^\\./${n}$`) }, () => ({ path: n, namespace: "stub" }));
     b.onLoad({ filter: /.*/, namespace: "stub" }, (args) => ({
       contents: {
         accounts: "export const mcpAccounts = globalThis.__ax.accounts, serialAccountOp = f => f();",
-        mcpRoblox: "export const handleRobloxRpc = (...a) => globalThis.__ax.roblox(...a);",
+        mcpRoblox: "export const handleRobloxRpc = (...a) => globalThis.__ax.roblox(...a), stageChunk = (p) => ({ ok: true, data: { staged: p.index } }), dropFile = () => {}, stagedLogin = () => undefined, LOGIN_CHANGED = {};",
+        ...Object.fromEntries(AREA_MODULES.map((n) => [n, `export const handle${n.slice(3)}Rpc = (...a) => globalThis.__ax.area(...a);`])),
         mcpCloud: "export const handleCloudRpc = (...a) => globalThis.__ax.cloud(...a);",
         mcpDev: "export const handleDevRpc = (...a) => globalThis.__ax.dev(...a), previewAction = (...a) => globalThis.__ax.preview(...a);",
       }[args.path],
@@ -180,6 +182,18 @@ test("activity log keeps the last 100 calls", async () => {
   assert.deepEqual(storage.get("mcp.log"), []);
   await rpc("after", "dev.badges", { universeId: 1 });
   assert.equal((await flushLog()).length, 1, "clearing also empties the worker's copy");
+});
+
+// Node-side (Open Cloud key) tools report to the worker log. Fails if they are missing from the log, if other
+// arguments leak into it, or if a bad report is written.
+test("node-side tool calls land in the activity log with IDs and action only", async () => {
+  const { rpc, flushLog } = await setup();
+  assert.equal((await rpc("n1", "meta.log", { tool: "roxtra_datastores", action: "delete", universeId: 5, result: "ok", ms: 12, value: "secret-x" })).ok, true);
+  await rpc("n2", "meta.log", { tool: "not a tool", result: "ok" });
+  await rpc("n3", "meta.log", { tool: "roxtra_bans", action: "ban", userId: 9, result: "error", code: "missing_scope", ms: 3 });
+  const log = await flushLog();
+  assert.deepEqual(log.map((e) => [e.tool, e.target, e.result, e.code]), [["roxtra_datastores", "delete, universe 5", "ok", undefined], ["roxtra_bans", "ban, user 9", "error", "missing_scope"]]);
+  assert.ok(!JSON.stringify(log).includes("secret-x"));
 });
 
 // Fails if the chat can keep guessing the vault passphrase.

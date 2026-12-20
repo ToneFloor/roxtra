@@ -7,13 +7,26 @@ const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.i
 const posInt = (v: unknown) => Number.isSafeInteger(v) && (v as number) > 0;
 const unref = <T>(t: T): T => { (t as { unref?: () => void })?.unref?.(); return t; };
 
+let running = 0, lastEnd = 0;
+/** Runs one MCP call and counts it as running until it answered. */
+export async function tracked(job: () => Promise<void>): Promise<void> { running++; try { await job(); } finally { running--; lastEnd = Date.now(); } }
+/** The release updater waits while this is true: a reload would cut off a call, and a spend would be left without an answer.
+ *  The minute after a call counts too, because an upload is many calls in a row. */
+export const mcpBusy = () => running > 0 || Date.now() - lastEnd < 60_000;
+
 const TOOL: Record<string, string> = {
   batch: "roxtra_batch", "accounts.list": "roxtra_accounts_list", "accounts.unlock": "roxtra_accounts_unlock", "accounts.switch": "roxtra_account_switch",
   "accounts.saveCurrent": "roxtra_account_save_current", "accounts.export": "roxtra_accounts_export", "accounts.recovery": "roxtra_accounts_recovery",
   "roblox.fetch": "roxtra_roblox_fetch", "apikeys.create": "roxtra_apikey_create", "apikeys.update": "roxtra_apikey_update", "apikeys.revoke": "roxtra_apikey_revoke",
 };
+// Full-control tools: op "<area>.<tool name without roxtra_>" (create.upload = roxtra_upload) with one `action` argument.
+// Each area module lists its read-only actions with readActions(); every other action counts as a write.
+export const ACTION_OP = /^(?:create|exp|ops|eco|social)\./;
+const READ_ACTIONS = new Map<string, Set<string>>();
+export const readActions = (op: string, actions: string[]) => { READ_ACTIONS.set(op, new Set(actions)); };
+
 /** MCP tool name for an op (group.setMemberRole -> roxtra_group_set_member_role). */
-export const toolName = (op: string) => TOOL[op] ?? (op.startsWith("group.") ? "roxtra_group_" + op.slice(6).replace(/[A-Z]/g, (c) => "_" + c.toLowerCase()) : op);
+export const toolName = (op: string) => TOOL[op] ?? (ACTION_OP.test(op) ? "roxtra_" + op.slice(op.indexOf(".") + 1) : op.startsWith("group.") ? "roxtra_group_" + op.slice(6).replace(/[A-Z]/g, (c) => "_" + c.toLowerCase()) : op);
 
 const GROUP_WRITES = new Set(["group.join", "group.acceptJoin", "group.createRole", "group.updateRole", "group.setRolePermissions", "group.setMemberRole", "group.exile"]);
 const GROUP_READS = new Set(["group.info", "group.members"]);
@@ -26,6 +39,8 @@ const DRY_RUN_HONOURED = new Set([...PREVIEW_DRY_RUN, "apikeys.create", "apikeys
 /** True for a state-changing call: it empties the read cache and gets an undo hint in the log. A dryRun only counts
  *  as a read where the op really honours dryRun. */
 export function isWrite(op: string, p: unknown): boolean {
+  // Every write action of a full-control tool honours dryRun.
+  if (ACTION_OP.test(op)) return isObj(p) && p.dryRun !== true && !READ_ACTIONS.get(op)?.has(String(p.action));
   if (!isObj(p) || (p.dryRun === true && DRY_RUN_HONOURED.has(op))) return false;
   if (GROUP_WRITES.has(op)) return has(p.groupId);
   switch (op) {
@@ -73,6 +88,7 @@ export function dryRunValid(op: string, p: Obj): boolean {
 export function targetOf(op: string, p: unknown): string {
   if (!isObj(p)) return "";
   const parts: string[] = [];
+  if (ACTION_OP.test(op) && typeof p.action === "string") parts.push(p.action.slice(0, 40));
   if (posInt(p.groupId)) parts.push(`community ${p.groupId}`);
   if (posInt(p.universeId)) parts.push(`universe ${p.universeId}`);
   if (posInt(p.roleId)) parts.push(`role ${p.roleId}`);

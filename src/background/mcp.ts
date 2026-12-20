@@ -6,9 +6,14 @@ import type { RoleSnapshot } from "../shared/groupadmin";
 import { mcpAccounts, serialAccountOp } from "./accounts";
 import { loginMark } from "./accountSession";
 import { handleCloudRpc } from "./mcpCloud";
-import { handleRobloxRpc } from "./mcpRoblox";
+import { dropFile, handleRobloxRpc, LOGIN_CHANGED, stageChunk, stagedLogin } from "./mcpRoblox";
+import { handleCreateRpc } from "./mcpCreate";
+import { handleExperienceRpc } from "./mcpExperience";
+import { handleOpsRpc } from "./mcpOps";
+import { handleEconomyRpc } from "./mcpEconomy";
+import { handleSocialRpc } from "./mcpSocial";
 import { handleDevRpc, previewAction } from "./mcpDev";
-import { PREVIEW_DRY_RUN, callProblem, dryRunValid, cachedRead, clearLog, invalidate, isWrite, record, targetOf, toolName } from "./mcpLog";
+import { PREVIEW_DRY_RUN, callProblem, dryRunValid, cachedRead, clearLog, invalidate, isWrite, record, targetOf, toolName, tracked } from "./mcpLog";
 
 type RpcFail = { ok: false; error: string; code?: string; details?: unknown };
 type RpcOut = { ok: true; data: unknown } | RpcFail;
@@ -96,7 +101,7 @@ function send(op: string, extra: Record<string, unknown> = {}): Promise<Record<s
 
 function onPortMessage(msg: unknown) {
   if (!isObj(msg)) return;
-  if (msg.type === "rpc") { void handleRpc(msg); return; }
+  if (msg.type === "rpc") { void tracked(() => handleRpc(msg)); return; }
   if (typeof msg.reqId !== "string") return;
   const p = pending.get(msg.reqId);
   if (!p) return;
@@ -113,6 +118,23 @@ const PREVIEW_CTX = { resolveAccount: (sel: { id?: string; userId?: number; name
 
 async function handleRpc(msg: Record<string, unknown>) {
   const source = port;
+  // Upload chunks only fill memory until the upload op takes them: no log entry and no wait in the login queue.
+  if (msg.op === "file.chunk" || msg.op === "file.drop") {
+    let r: RpcOut = { ok: true, data: {} };
+    if (msg.op === "file.drop") dropFile(msg.params); else r = stageChunk(msg.params, await loginMark());
+    try { source?.postMessage({ op: "rpc_result", id: msg.id, ...r }); } catch { /* port closed */ }
+    return;
+  }
+  // Node-side tools (Open Cloud keys) run in the helper, which reports each call here for the activity log.
+  if (msg.op === "meta.log") {
+    const p = isObj(msg.params) ? msg.params : {};
+    if (typeof p.tool === "string" && /^roxtra_[a-z_]{1,60}$/.test(p.tool) && (p.result === "ok" || p.result === "error" || p.result === "dry-run")) {
+      void record({ t: new Date().toISOString(), tool: p.tool, target: targetOf("ops.node", p), result: p.result,
+        ...(typeof p.code === "string" ? { code: p.code.slice(0, 40) } : {}), ms: Number.isSafeInteger(p.ms) ? p.ms as number : 0 }).catch(() => undefined);
+    }
+    try { source?.postMessage({ op: "rpc_result", id: msg.id, ok: true, data: {} }); } catch { /* port closed */ }
+    return;
+  }
   const op = typeof msg.op === "string" ? msg.op : "", started = Date.now();
   let out: RpcOut, ran = false;
   const write = isWrite(op, msg.params);
@@ -134,7 +156,9 @@ async function handleRpc(msg: Record<string, unknown>) {
         // Leave the final 15 seconds for the last request and its result.
         const stopWrites = AbortSignal.timeout(90_000);
         // An extension-wide header rule cannot isolate concurrent jobs. Fetch with omitted credentials ignores renewals.
-        const mark = await loginMark();
+        const mark = await loginMark(), file = isObj(params) ? params.file : undefined, fileLogin = stagedLogin(file);
+        // The file belongs to the login it was sent under: never upload it as another account.
+        if (fileLogin !== undefined && fileLogin !== mark) throw LOGIN_CHANGED;
         const guarded: typeof fetch = async (url, init) => {
           if (mark === null || await loginMark() !== mark) throw new DOMException("Login unavailable or changed. Check the active account.", "AbortError");
           if (port !== source) throw new DOMException("Bridge disconnected.", "AbortError");
@@ -153,6 +177,7 @@ async function handleRpc(msg: Record<string, unknown>) {
     }
   }
   catch (e) { out = isObj(e) && e.ok === false ? e as RpcFail : { ok: false, error: errText(e) }; }
+  finally { if (isObj(msg.params)) dropFile(msg.params.file); }
   // A wrong passphrase (the unlock ran and failed) counts toward the bridge's limit; refusals do not.
   if (op === "accounts.unlock" && !out.ok && ran && write) unlockFails.push(Date.now());
   const dry = isObj(msg.params) && msg.params.dryRun === true;
@@ -185,6 +210,11 @@ function undoText(op: string, out: RpcOut): string {
   if (op === "group.createRole" && isObj(d.role) && Number.isSafeInteger(d.role.id)) return `Delete role ${d.role.id} on Roblox.`;
   return UNDO_SHORT[op] ?? "Check the change on Roblox.";
 }
+
+// Full-control tools: one module per area (see ACTION_OP in mcpLog.ts).
+const AREAS: Record<string, (op: string, p: Record<string, unknown>, f: typeof fetch) => Promise<RpcOut>> = {
+  create: handleCreateRpc, exp: handleExperienceRpc, ops: handleOpsRpc, eco: handleEconomyRpc, social: handleSocialRpc,
+};
 
 export async function dispatchRpc(opRaw: unknown, paramsRaw: unknown, fetchImpl: typeof fetch = fetch): Promise<RpcOut> {
   const op = typeof opRaw === "string" ? opRaw : "";
@@ -246,6 +276,8 @@ export async function dispatchRpc(opRaw: unknown, paramsRaw: unknown, fetchImpl:
   }
   if (/^(?:apikeys|universes|users)\./.test(op)) return handleCloudRpc(op, paramsRaw, fetchImpl);
   if (op.startsWith("dev.")) return handleDevRpc(op, paramsRaw, fetchImpl);
+  const prefix = op.slice(0, op.indexOf("."));
+  if (Object.hasOwn(AREAS, prefix)) return AREAS[prefix](op, paramsRaw, fetchImpl);
   const r = await handleRobloxRpc(op, paramsRaw, fetchImpl);
   if (isObj(r) && r.ok === true) return { ok: true, data: r.data };
   const out: RpcFail = { ok: false, error: isObj(r) && typeof r.error === "string" ? r.error : "Operation failed." };
@@ -305,7 +337,7 @@ async function batch(p: Record<string, unknown>, fetchImpl: typeof fetch): Promi
       bytes += new TextEncoder().encode(JSON.stringify(r)).length;
       steps.push(bytes < 1_900_000 ? r : invalid("Batch output too large. Use compact or fields. Check any writes before retrying."));
     }
-    if (bytes >= 1_900_000 || wave.some(r => !r.ok && (p.stopOnError !== false || r.code === "challenge" || r.code === "timeout" || r.code === "aborted"))) break;
+    if (bytes >= 1_900_000 || wave.some(r => !r.ok && (p.stopOnError !== false || r.code === "challenge" || r.code === "captcha" || r.code === "two_step_failed" || r.code === "timeout" || r.code === "aborted"))) break;
     i = end;
   }
   const failed = steps.filter(r => !r.ok).length;
@@ -423,6 +455,11 @@ chrome.permissions?.onRemoved?.addListener((perms) => {
     await setConnected(false);
   })();
 });
+
+// An extension reload or a browser start drops the port. statusFlow() reopens it only for a bridge that was connected and still has
+// its permission: a disconnect clears the flag, so the owner's choice stays.
+chrome.runtime.onInstalled?.addListener(() => void statusFlow());
+chrome.runtime.onStartup?.addListener(() => void statusFlow());
 
 // 0.6.5 and earlier kept an approval mode under this key (session storage, local before 0.6.2). Nothing reads it now: drop it once.
 chrome.runtime.onInstalled?.addListener(() => {

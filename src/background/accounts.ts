@@ -608,11 +608,13 @@ export const mcpAccounts = {
     }
     return result;
   }),
-  saveCurrent: () => serial(async () => {
+  saveCurrent: () => serial(() => mcpAccounts.saveCurrentQueued()),
+  /** saveCurrent for an MCP op that already runs inside the account queue (serialAccountOp): queueing again would deadlock. */
+  saveCurrentQueued: async () => {
     await mcpNeedOn();
     if (recovering) { await recover(); if (recovering) throw lostSession(); }
     return saveCurrent({});
-  }),
+  },
   exportAll: (opts?: { includeCookies?: boolean }) => serial(async () => {
     await mcpNeedOn();
     const store = await readStore(); const key = await keyFor(store);
