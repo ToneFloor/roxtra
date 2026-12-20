@@ -51,6 +51,7 @@ const manifest = (target) => ({
   web_accessible_resources: [{ resources: [...Object.keys(lazy).map(name => name + ".js"), ...Object.keys(lazyCss).map(name => name + ".css")], matches: [SITE] },
     { resources: ["options/settings-assets/Inter.woff2", ...Array.from({ length: 9 }, (_, i) => `options/settings-assets/outfit-${i}.png`)], matches: ["https://www.roblox.com/*"] },
     { resources: ["options/switcher.html"], matches: ["https://www.roblox.com/*"] },
+    { resources: ["avatar/page/index.html"], matches: ["https://www.roblox.com/*"] }, // the ROXTRA Avatar Editor page (src/avatarapp), framed on /my/avatar by content/avatar-app.js while avatar.studio is on
     { resources: ["content/explorer-ui.js"], matches: ["https://create.roblox.com/*"] }], // the Switch Accounts window, framed on roblox.com only; accounts.html is never web-accessible
   content_scripts: [
     // always-on: core = global + streamer + layout (start), coreidle = peek gate + Power Search hook + lazy gate for robuxconv / outfit rotator (idle); see src/content/core*.ts
@@ -131,6 +132,7 @@ const lazy = {
   "content/item3d-ui": "src/content/item3dUi.ts", // item/bundle page 3D view + try-on, imported by content/item3d.ts once the item picture is on screen
   "content/avatar-grid": "src/content/avatarGrid.ts", // multi-accessory clicks in Roblox's item grid + the Advanced panel, imported by pages/avatar.ts on card hover/click or the Advanced click
   "content/avatar-aved": "src/content/aved.ts", // the ROXTRA avatar editor (staged 3D editing, gizmo, Currently Wearing, Recently Equipped/Added), imported by pages/avatar.ts on idle while avatar.aved is on
+  "content/avatar-app": "src/content/avatarApp.ts", // frames the ROXTRA Avatar Editor (avatar/page/index.html) in place of Roblox's editor, imported by pages/avatar.ts while avatar.studio is on
   "content/avatar-studio": "src/content/avatareditor.ts", // the Avatar Studio, imported by pages/avatar.ts when its ROXTRA tab is hovered or clicked
   "content/plus-ui": "src/content/plus.ts", // Plus prices on /my/avatar, imported by pages/avatar.ts once a priced card exists (item/catalog pages bundle plus.ts directly)
   "content/avatar-outfits": "src/content/avatarOutfits.ts", // outfits with deleted items on /my/avatar, imported by pages/avatar.ts once an outfit card exists
@@ -239,6 +241,24 @@ for (const target of targets) {
     const options = { ...group, outdir: out, bundle: true, target: "es2022", minify: !watch, legalComments: "none" };
     if (watch) await (await esbuild.context(options)).watch();
     else await esbuild.build(options);
+  }
+  // The ROXTRA Avatar Editor (setting avatar.studio): RoAvatar's React editor + roavatar-renderer (both GPL-3.0, see CREDITS.md) as an
+  // extension page, avatar/page/index.html. Never injected anywhere: only content/avatar-app.js frames it, and only while avatar.studio is on.
+  {
+    const page = path.join(out, "avatar/page");
+    fs.mkdirSync(page, { recursive: true });
+    const options = { entryPoints: { app: "src/avatarapp/main.tsx" }, outdir: page, bundle: true, format: "iife", target: "es2022",
+      jsx: "automatic", external: ["../assets/*", "/options/*"], minify: !watch, legalComments: "none", define: { "process.env.NODE_ENV": watch ? '"development"' : '"production"' }, logLevel: "error" };
+    if (watch) await (await esbuild.context(options)).watch();
+    else await esbuild.build(options);
+    fs.copyFileSync("src/avatarapp/index.html", path.join(page, "index.html"));
+    // the renderer's own worker (its generic-worker.ts, shipped inline as a string for a blob: URL, which an extension page may not start):
+    // the same code as a file. This is what RoAvatar's src/renderer-worker.ts builds to, without bundling the whole renderer a second time.
+    const rr = fs.readFileSync("node_modules/roavatar-renderer/dist/index.js", "utf8"), wm = /\nvar jsContent = ("(?:[^"\\]|\\.)*");\n/.exec(rr);
+    if (!wm) throw new Error("roavatar-renderer: worker source not found (renderer updated?)");
+    fs.writeFileSync(path.join(page, "worker.js"), JSON.parse(wm[1].replace(/\t/g, "\\t")));
+    fs.copyFileSync("node_modules/roavatar-renderer/dist/thirdparty/draco/javascript/draco_decoder.js", path.join(page, "draco_decoder.js"));
+    fs.cpSync("src/avatarapp/public", path.join(out, "avatar/assets"), { recursive: true });
   }
 }
 console.log(`built: ${targets.join(", ")}`);

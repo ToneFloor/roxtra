@@ -13,5 +13,21 @@ and the data formats it reads were studied from RoGold v2.1.2 and rebuilt for RO
 bundles, so its code was ported by behaviour and re-written rather than pasted; no RoGold bundle code is included.
 ROXTRA is not affiliated with or endorsed by RoGold.
 
+## RoAvatar and roavatar-renderer (GPL-3.0)
+The ROXTRA Avatar Editor (setting `avatar.studio`, `src/avatarapp/`, built to `avatar/page/` + `avatar/assets/`) is adapted from
+**RoAvatar** by steinann and contributors, https://github.com/steinann/RoAvatar (GPL-3.0, commit 18a7c4fd2a3d488bf4a74b5d459524be23a7d416):
+its React editor (`src/App.tsx`, `src/react/*`, `src/main.tsx`, `src/index.css`, `index.html`), its background fetch, and its
+`public/assets` (rigs, rbxasset meshes / textures, UI images; not its `icons/`). The 3D renderer is the npm package
+**roavatar-renderer** 1.11.1 (GPL-3.0, https://github.com/steinann/RoAvatar-Renderer, gitHead 1bced5f4556ac2c0e356d7c53605dbdf36a1c7ec),
+bundled unchanged; its worker is extracted from it at build time and its bundled Draco decoder (Apache-2.0, Google) is copied.
+Every adapted file says so in its header. ROXTRA changes: ROXTRA branding and colours, one-request Save (`src/avatarapp/rxSave.ts`),
+no autosave, no RoAvatar server (api.roavatar.net), Discord, share, try-in-game, plugin, version or review popups.
+Not used, by RoAvatar's licence notice: its name and logo (the UI says "ROXTRA Avatar Editor"; the editor's settings menu says
+"Editor based on RoAvatar (GPL-3.0)"). ROXTRA is not affiliated with or endorsed by RoAvatar.
+
+Libraries bundled into the editor page: React and React DOM (MIT, Meta), three.js (MIT), react-tooltip (MIT, with @floating-ui, MIT),
+n8ao (CC0-1.0) and postprocessing (Zlib) via roavatar-renderer, fzstd (MIT).
+Icon font: a subset of **Material Symbols Outlined** (Apache-2.0, Google), `src/avatarapp/public/material-symbols-outlined.woff2`.
+
 ## Other inspiration
 BTRoblox, RoSeal (feature ideas only; no code).

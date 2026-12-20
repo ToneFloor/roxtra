@@ -70,7 +70,18 @@ function cloneTab(model: Element): HTMLElement {
   return li;
 }
 
+// avatar.studio (default OFF): the ROXTRA Avatar Editor (lazy content/avatar-app.js frames avatar/page/index.html) replaces Roblox's
+// editor on screen; Roblox's editor is only hidden. Everything below (classic) runs only once Roblox's editor is what you see: setting off,
+// "Use Roblox's editor", or any failure of the ROXTRA editor (it falls back by itself).
 loadSettings().then((s: Settings) => {
+  if (!s["avatar.studio"]) return classic(s);
+  let ran = false;
+  const once = () => { if (!ran) { ran = true; classic(s); } };
+  if (sessionStorage.getItem("rx-avapp-roblox")) { sessionStorage.removeItem("rx-avapp-roblox"); return once(); } // "Use Roblox's editor" after a Save reloads into Roblox's
+  (import(/* @vite-ignore */ chrome.runtime.getURL("content/avatar-app.js")) as Promise<typeof import("../avatarApp")>)
+    .then((m) => { if (!m.mountApp({ onRoblox: once })) once(); }, once);
+});
+function classic(s: Settings): void {
   if (s["avatar.wrap"]) {
     injectStyle("rx-avtabs-css", `@import"${chrome.runtime.getURL("content/avtabs.css")}";`);
     document.addEventListener("click", (e) => { if ((e.target as Element).closest?.(UL)) { requestAnimationFrame(fitMenus); setTimeout(fitMenus, 120); } }, { capture: true, passive: true });
@@ -206,4 +217,4 @@ loadSettings().then((s: Settings) => {
   };
   document.addEventListener("click", () => setTimeout(recheck, 300), { capture: true, passive: true });
   document.addEventListener("visibilitychange", recheck);
-});
+}
