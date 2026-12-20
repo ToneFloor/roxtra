@@ -21,7 +21,7 @@ const SITE = "https://www.roblox.com/*";
 // Roblox sometimes prefixes the path with a language (/de/games/1, /pt-br/home). A match pattern has no one-character wildcard, so its
 // "/*/<path>" twin also covers deeper pages; include_globs ("?" = one character) keeps only the plain path and the language forms.
 const withLocale = (cs) => {
-  if (cs.matches.includes(SITE)) return cs;
+  if (cs.matches.includes(SITE) || !cs.matches.some((m) => m.startsWith("https://www.roblox.com/"))) return cs; // other hosts (create.roblox.com) have no locale paths
   const under = (dir) => cs.matches.map((m) => m.replace("https://www.roblox.com/", `https://www.roblox.com/${dir}/`));
   return { ...cs, matches: [...cs.matches, ...under("*")], include_globs: cs.include_globs ?? [...cs.matches, ...under("??"), ...under("??-??")] };
 };
@@ -102,7 +102,6 @@ const idle = {
   "content/page-misc": "src/content/pages/misc.ts",
   "content/buyhelpers": "src/content/buyhelpers.ts",
   "content/trades": "src/content/trades.ts",
-  "content/createstore": "src/content/createStore.ts",
   "content/banned": "src/content/banned.ts",
   "content/transactions": "src/content/transactions.ts",
   "content/friends": "src/content/friends.ts",
@@ -114,6 +113,7 @@ const standalone = {
   "content/avatar-main": "src/content/avatarMain.ts", // MAIN world on /my/avatar (avatar.gridMulti)
   "content/communityearly": "src/content/communityEarly.ts", // document_start on community pages: saved section order/hiding as CSS (groups.layout)
   "options/options": "src/options/main.ts",
+  "content/createstore": "src/content/createStore.ts", // create.roblox.com (no core.js there): bundles its own settings reader
   "options/popup": "src/options/popup.ts",
   "options/playtime": "src/options/playtime.ts",
   "options/activity": "src/options/activity.ts",
