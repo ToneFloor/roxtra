@@ -2,9 +2,9 @@
 // dryRun, the recovery copy, routing of cookie actions to the worker, the sealed box for secrets. Fake fetch; no network.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import nacl from "tweetnacl";
@@ -251,4 +251,85 @@ test("registry: 10 tools, all actions covered by needs, and mcp.mjs runs a key d
   const [r1, r2] = out.split("\n").filter(Boolean).map((l) => JSON.parse(l)).sort((x, y) => x.id - y.id).map((x) => x.result.structuredContent);
   assert.deepEqual([r1.dryRun, r1.method, r1.url], [true, "PATCH", `${OC}/cloud/v2/universes/1/user-restrictions/5?updateMask=gameJoinRestriction`]);
   assert.match(r2.error, /action set needs displayReason/);
+});
+
+// ── Review findings of PR #23 ──
+test("datastores: an argument the action cannot honour is refused before any request, never dropped", async () => {
+  const e = { universeId: 1, datastore: "Coins", entryKey: "P" };
+  for (const p of [{ action: "delete", matchVersion: "v9" }, { action: "delete", exclusiveCreate: true }, { action: "delete", versionId: "v1" }, { action: "get", versionId: "v1" }, { action: "increment", amount: 1, matchVersion: "v9" },
+    { action: "increment", amount: 1, userIds: [2] }, { action: "increment", amount: 1, attributes: {} }, { action: "ordered_set", value: 1, matchVersion: "v9" }, { action: "ordered_set", value: 1, exclusiveCreate: true }, { action: "ordered_increment", amount: 1, matchVersion: "v9" }])
+    for (const dryRun of [undefined, true]) {
+      const { r, sent } = await run("datastores", { ...e, ...p, dryRun });
+      assert.deepEqual([r.ok, r.code, sent.length], [false, "bad_params", 0], JSON.stringify([p, r]));
+      assert.match(r.error, /works only with action (set|version)/);
+    }
+});
+
+test("queue_read: a 5xx or a lost answer is never replayed and says items may be reserved", async () => {
+  const q = { action: "queue_read", universeId: 1, name: "Lobby" };
+  let n = 0;
+  const x = await run("memorystore", { ...q, limit: 1, invisibilitySeconds: 45 }, () => ++n === 1 ? json({}, 503) : json({ items: [1] }));
+  assert.deepEqual([x.sent.length, x.r.ok, x.r.code], [1, false, "unknown_outcome"], JSON.stringify(x.r));
+  assert.match(x.r.error, /may still have reserved items/); assert.match(x.r.error, /45 seconds/);
+  const lost = await run("memorystore", q, () => { throw new TypeError("socket"); });
+  assert.deepEqual([lost.sent.length, lost.r.code], [1, "unknown_outcome"]);
+  // A clear refusal reserved nothing; plain reads still retry.
+  assert.equal((await run("memorystore", q, () => json({}, 404))).r.code, "http_error");
+  n = 0;
+  assert.equal((await run("memorystore", { action: "hash_list", universeId: 1, name: "Lobby" }, () => ++n === 1 ? json({}, 503) : undefined)).r.ok, true);
+});
+
+test("key actions: ids and names can never change the URL path, also in a dry run", async () => {
+  const s = { universeId: 1, placeId: 2 };
+  for (const v of ["..", "."]) for (const [tool, p] of [["datastores", { action: "ordered_set", universeId: 1, datastore: "Top", entryKey: v, value: 1 }], ["datastores", { action: "ordered_list", universeId: 1, datastore: v }],
+    ["datastores", { action: "ordered_list", universeId: 1, datastore: "Top", scope: v }], ["memorystore", { action: "hash_delete", universeId: 1, name: "Lobby", itemId: v }], ["memorystore", { action: "queue_add", universeId: 1, name: v, value: 1 }],
+    ["servers", { action: "test_stop", ...s, jobId: v }], ["servers", { action: "server_task", ...s, jobId: "j", taskId: v }], ["analytics", { action: "result", universeId: 1, operationId: v }], ["secrets", { action: "delete", universeId: 1, secretId: v }]])
+    for (const dryRun of [undefined, true]) {
+      const { r, sent } = await run(tool, { ...p, dryRun });
+      assert.deepEqual([r.ok, sent.length], [false, 0], JSON.stringify([p, r]));
+    }
+  for (const v of ["../x", "..", "a/b", "1?x=1", 0, 1.5]) for (const [tool, p] of [["datastores", { action: "snapshot", universeId: v }], ["bans", { action: "clear", universeId: 1, userId: v }], ["bans", { action: "list", universeId: 1, placeId: v }], ["luau", { action: "run", ...s, placeVersion: v, script: "x" }]])
+    for (const dryRun of [undefined, true]) assert.deepEqual([(await run(tool, { ...p, dryRun })).r.code, (await run(tool, { ...p, dryRun })).sent.length], ["bad_params", 0], JSON.stringify([p, v]));
+  // Names may hold any character: they stay one encoded segment.
+  for (const [v, seg] of [["../x", "..%2Fx"], ["a/b", "a%2Fb"], ["1?x=1", "1%3Fx%3D1"]])
+    await one("datastores", { action: "ordered_get", universeId: 1, datastore: "Top", entryKey: v }, "GET", `${OC}/ordered-data-stores/v1/universes/1/orderedDataStores/Top/scopes/global/entries/${seg}`);
+});
+
+test("restart_all refuses placeId or jobId: they used to be dropped, which restarted every place", async () => {
+  for (const p of [{ placeId: 2 }, { jobId: "j1" }]) {
+    const { r, sent } = await run("servers", { action: "restart_all", universeId: 1, ...p });
+    assert.deepEqual([r.code, sent.length], ["bad_params", 0], JSON.stringify(r)); assert.match(r.error, /placeIds/);
+  }
+});
+
+test("mcp.mjs argument check for the experience, ops and social tools: ids, conflicting targets, dry runs without a price, twoStepCode and force", async () => {
+  // A copy in an empty folder has no browser link: a call that passes the check ends in not_connected.
+  for (const f of ["mcp.mjs", "agent.mjs"]) copyFileSync(join("scripts", f), join(dir, f));
+  for (const d of ["tools", "oc"]) cpSync(join("scripts", d), join(dir, d), { recursive: true });
+  const bad = [], good = [], u = { universeId: 1 }, g = { groupId: 7 }, own = { currentCreatorType: "User", currentCreatorId: 1, targetCreatorType: "User", targetCreatorId: 2 };
+  for (const v of ["../x", "..", "a/b", "1?x=1"]) bad.push(
+    ["roxtra_group_moderation", { action: "forum_posts", ...g, categoryId: v }], ["roxtra_group_moderation", { action: "forum_comments", ...g, categoryId: "c", postId: v }],
+    ["roxtra_group_moderation", { action: "announcement_publish", ...g, draftId: v }], ["roxtra_group_moderation", { action: "announcement_delete", ...g, announcementId: v }],
+    ["roxtra_experience_comms", { action: "event_delete", eventId: v }], ["roxtra_localization", { action: "table_get", tableId: v }], ["roxtra_game_store", { action: "subscription_get", ...u, subscriptionId: v }],
+    ["roxtra_places", { action: "instance_operation", ...u, placeId: 2, operationId: v }], ["roxtra_servers", { action: "shutdown_one", placeId: 2, jobId: v }], ["roxtra_configs", { action: "get", ...u, repository: v }],
+    ["roxtra_configs", { action: "restore", ...u, repository: "R", revisionId: v }], ["roxtra_analytics", { action: "alert_delete", ...u, alertId: v }], ["roxtra_analytics", { action: "result", ...u, operationId: v }],
+    ["roxtra_webhooks", { action: "delete", webhookId: v }], ["roxtra_ads", { action: "ad_toggle", campaignId: "c", adId: v, status: "PAUSED" }]);
+  bad.push(["roxtra_group_moderation", { action: "announcement_publish", ...g, draftId: "../../deactivate#" }], ["roxtra_group_moderation", { action: "announcement_delete", ...g, announcementId: "../rolesets/9" }],
+    ["roxtra_messages", { action: "chat_send", content: "x", conversationId: "c", userId: 5 }], ["roxtra_group_moderation", { action: "decline_join", ...g, userId: 5, userIds: [6] }],
+    ["roxtra_experience", { action: "playability", ...u, universeIds: [2] }], ["roxtra_experience", { action: "start_place_set", ...u, placeId: 2, enabled: true }], ["roxtra_game_store", { action: "shops", ...u, ...g }],
+    ["roxtra_webhooks", { action: "list", ...u, ...g }], ["roxtra_servers", { action: "crash_dumps", ...u, dumpId: "d" }], ["roxtra_analytics", { action: "reviews", ...u, assetId: 5 }]);
+  for (const a of ["latest", "invalid_targets", "start", "accept", "acknowledge", "cancel", "reject"]) bad.push(["roxtra_ownership_transfer", { action: a, ...u, ...g, ...own }]);
+  // Without dryRun a spend still needs the price.
+  for (const x of [["roxtra_ads", { action: "campaign_create", body: {} }], ["roxtra_ads", { action: "sponsor_create", body: {} }], ["roxtra_group_settings", { action: "rename", ...g, name: "N" }]]) { bad.push(x, [x[0], { ...x[1], dryRun: false }]); good.push([x[0], { ...x[1], dryRun: true }]); }
+  for (const x of [["roxtra_ads", { action: "sponsor_create", body: {}, expectedPrice: 1 }], ["roxtra_group_settings", { action: "rename", ...g, name: "N", expectedPrice: 1 }]]) good.push([x[0], { ...x[1], force: true }]);
+  for (const x of [["roxtra_ads", { action: "sponsor_stop", adSetId: 1 }], ["roxtra_webhooks", { action: "delete", webhookId: "w" }], ["roxtra_configs", { action: "publish", ...u, repository: "R", draftHash: "h" }], ["roxtra_analytics", { action: "alert_delete", ...u, alertId: "a" }],
+    ["roxtra_servers", { action: "shutdown_one", placeId: 2, jobId: "j" }], ["roxtra_friends", { action: "follow", userId: 5 }], ["roxtra_messages", { action: "chat_send", content: "x", userId: 5 }], ["roxtra_avatar", { action: "redraw" }],
+    ["roxtra_outfits", { action: "delete", outfitId: 4 }], ["roxtra_group_moderation", { action: "ban", ...g, userId: 5 }]]) good.push([x[0], { ...x[1], twoStepCode: "123456" }]);
+  const all = [...bad, ...good];
+  const out = spawnSync(process.execPath, [join(dir, "mcp.mjs")], { input: all.map(([name, args], id) => JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } })).join("\n") + "\n", encoding: "utf8", env: { ...process.env, ROXTRA_KEYS: keysFile } });
+  const replies = new Map(out.stdout.split("\n").filter(Boolean).map((l) => JSON.parse(l)).map((r) => [r.id, r.result.structuredContent]));
+  assert.equal(replies.size, all.length, out.stderr);
+  const off = (r) => /not connected|not_connected|offline|no_link|bridge/i.test(`${r.code} ${r.error}`);
+  const wrong = all.flatMap((x, i) => off(replies.get(i)) === (i >= bad.length) ? [] : [[i < bad.length ? "should refuse" : "should pass", ...x, replies.get(i)]]);
+  assert.deepEqual(wrong, []);
 });

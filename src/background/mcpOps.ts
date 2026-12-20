@@ -1,7 +1,7 @@
 // Part C, Open Cloud data, ops and ads: the cookie actions of roxtra_servers, roxtra_configs, roxtra_analytics, roxtra_webhooks
 // and roxtra_ads (op "ops.<tool>", one `action` argument). Key actions run in the local helper (scripts/oc/ops.mjs).
 // Every param is re-validated here: the bridge is a trust boundary. Writes honour dryRun (method, URL, body; quote for spends).
-import { bad, challengeOf, clampLimit, findJob, httpError, isObj, posInt, priceGuard, rbxRequest, requestError, saveJob, type Failure, type RpcResult } from "./mcpRoblox";
+import { bad, byStatus, challengeOf, clampLimit, findJob, httpError, isObj, onlyOne, pathId, posInt, priceGuard, priorSpend, rbxRequest, requestError, spend, type Failure, type RbxResponse, type RpcResult, type Spend } from "./mcpRoblox";
 import { readActions } from "./mcpLog";
 
 type Obj = Record<string, unknown>;
@@ -18,7 +18,11 @@ const text = (p: Obj, k: string, max = 200) => {
   return v;
 };
 const optText = (p: Obj, k: string, max = 200) => p[k] === undefined ? undefined : text(p, k, max);
-const seg = (p: Obj, k: string) => encodeURIComponent(text(p, k));
+/** An id for a URL path. */
+const seg = (p: Obj, k: string) => { const v = pathId(p[k]); if (v === null) throw new Bad(`${k} must be an id (letters, digits, _ and -).`); return v; };
+/** Refuses conflicting targets. */
+const single = (p: Obj, ...keys: string[]) => { const x = onlyOne(p, ...keys); if (x) throw new Bad(x.error); };
+const code2 = (p: Obj) => { const c = p.twoStepCode; if (c !== undefined && !/^\d{6}$/.test(String(c))) throw new Bad("twoStepCode must be the 6-digit code."); return c === undefined ? undefined : String(c); };
 const body = (p: Obj) => { if (!isObj(p.body)) throw new Bad("body must be an object."); return p.body; };
 const lim = (p: Obj, max = 100) => p.limit === undefined ? undefined : clampLimit(p.limit, 25, max);
 const qs = (o: Obj) => {
@@ -40,7 +44,7 @@ async function send(p: Obj, r: Req, read: boolean, f: typeof fetch, show: (d: un
   if (p.dryRun === true && !read) {
     return { ok: true, data: { dryRun: true, method, url: r.url, ...(r.body !== undefined ? { body: show(r.body) } : {}), ...(r.quote !== undefined ? { quote: r.quote } : {}) } };
   }
-  const res = await rbxRequest(r.url, { method, ...(r.body !== undefined ? { body: r.body } : {}) }, f);
+  const res = await rbxRequest(r.url, { method, ...(r.body !== undefined ? { body: r.body } : {}), twoStepCode: code2(p) }, f);
   if (!res.ok) return challengeOf(res) ?? httpError(res);
   return { ok: true, data: show(res.data) };
 }
@@ -79,11 +83,12 @@ function servers(p: Obj, a: string): Req {
     case "logs": return { url: p.sessionId !== undefined
       ? `${SM(p)}/game-servers/${seg(p, "jobId")}/client-sessions/${seg(p, "sessionId")}/logs${smq(p)}`
       : `${SM(p)}/versions/${id(p, "placeVersion")}/game-servers/${seg(p, "jobId")}/logs${smq(p)}` };
-    case "crash_dumps": return { url: p.dumpId !== undefined ? `${AP}/gameserver-datamodel-dumps/v1/crash-dumps/${seg(p, "dumpId")}`
+    case "crash_dumps": single(p, "universeId", "dumpId"); return { url: p.dumpId !== undefined ? `${AP}/gameserver-datamodel-dumps/v1/crash-dumps/${seg(p, "dumpId")}`
       : `${AP}/gameserver-datamodel-dumps/v1/crash-dumps${qs({ universe_id: id(p, "universeId"), place_id: optId(p, "placeId"), start_time: optText(p, "startTime"), end_time: optText(p, "endTime"), limit: lim(p) })}` };
     case "matchmaking_get": return { url: `${MM}/${oneOf(p, "kind", MM_KINDS)}/${id(p, "universeId")}` };
     case "matchmaking_set": {
       const one = `${MM}/${oneOf(p, "kind", MM_KINDS).replace(/s$/, "")}`;
+      if (p.remove === true && p.body !== undefined) throw new Bad("Give body or remove:true, not both.");
       if (p.remove === true) return { method: "DELETE", url: `${one}/${seg(p, "id")}` };
       if (p.id !== undefined) return { method: "PATCH", url: `${one}/${seg(p, "id")}`, body: body(p) };
       return { method: "POST", url: one, body: { ...body(p), ...(p.universeId !== undefined ? { universeId: id(p, "universeId") } : {}) } };
@@ -141,8 +146,8 @@ function analytics(p: Obj, a: string, f: typeof fetch): Req | Promise<RpcResult>
       return reads({ summary: { url: `${e}/summary` }, products: { url: `${e}/product-details${qs({ pageSize: lim(p), pageToken: optText(p, "cursor", 2000) })}` } }, f);
     }
     case "product_volumes": return { method: "POST", url: `${px()}/product-transaction-volumes:batchGet`, body: body(p) };
-    // Guess: the review channel's assetId is the universe id; pass assetId to override.
-    case "reviews": return { url: `${pgr}/assets/${p.assetId !== undefined ? id(p, "assetId") : u()}/reviews${qs({ limit: lim(p), cursor: optText(p, "cursor", 2000) })}` };
+    // Guess: the review channel's assetId is the universe id; pass assetId instead if it is not.
+    case "reviews": single(p, "assetId", "universeId"); return { url: `${pgr}/assets/${p.assetId !== undefined ? id(p, "assetId") : u()}/reviews${qs({ limit: lim(p), cursor: optText(p, "cursor", 2000) })}` };
     case "review_report": return { method: "POST", url: `${pgr}/reviews/${seg(p, "reviewId")}/report`, body: { category: text(p, "category"), description: optText(p, "description", 1000) } };
     case "creator_stats": return { url: `https://economycreatorstats.roblox.com/v1/universes/${u()}/stats${qs({ Type: text(p, "statType"), StartTime: optText(p, "startTime"), EndTime: optText(p, "endTime") })}` };
     default: return unknown(a);
@@ -195,7 +200,8 @@ function totalMicros(c: Obj): number | null {
   const t = b.type === "DAILY" && Number.isSafeInteger(days) && (days as number) > 0 ? amount * (days as number) : NaN;
   return Number.isSafeInteger(t) ? t : null;
 }
-function spendGuard(total: number | null, expected: unknown): Failure | null {
+function spendGuard(total: number | null, expected: unknown, dryRun?: unknown): Failure | null {
+  if (dryRun === true && expected === undefined) return null; // the dry run is the quote
   if (total === null) return { ok: false, code: "spend_unbounded", error: "The total ad spend has no limit: set budget.type (DAILY or LIFETIME), budget.amountMicros and schedule.durationInDays above 0. Nothing was changed." };
   if (!Number.isSafeInteger(expected)) return bad(`Pass expectedTotalMicros: the total spend the user agreed to, in micro-USD (this one is ${total}). Get it with dryRun:true.`);
   return total === expected ? null : { ok: false, code: "price_changed", error: `The total ad spend is ${total} micro-USD ($${(total / 1e6).toFixed(2)}), not the expected ${expected}. Nothing was changed.`, details: { live: total, expected } };
@@ -205,49 +211,95 @@ async function liveCampaign(cid: string, f: typeof fetch): Promise<Obj | Failure
   const r = await send({}, { url: `${ADS}/campaigns/${cid}` }, true, f);
   return !r.ok ? r : isObj(r.data) ? r.data : { ok: false, code: "price_unknown", error: "Could not read the campaign's live budget. Nothing was changed." };
 }
+/** JSON with sorted keys: the same body in another property order gives the same text. */
+const canon = (v: unknown): unknown => Array.isArray(v) ? v.map(canon) : isObj(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])])) : v;
 const sha256 = async (s: string) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, "0")).join("");
 const hideCards = scrub((k, v) => k === "paymentMethods" && Array.isArray(v) ? `(${v.length} payment methods hidden)` : /^(card|expiration|last4|displayLabel)/i.test(k) ? "(hidden)" : undefined);
+
+// ── Ad spends: one job per thing paid for (the shared rule in mcpRoblox.ts) ──
+async function me(f: typeof fetch): Promise<number> {
+  const r = await send({}, { url: "https://users.roblox.com/v1/users/authenticated" }, true, f), uid = r.ok && isObj(r.data) ? posInt(r.data.id) : null;
+  if (!uid) throw new Bad("Could not read the signed-in user. Nothing was sent.");
+  return uid;
+}
+/** An answer that is not a JSON object confirms nothing. */
+const answered = (r: RbxResponse) => r.ok && !isObj(r.data) ? "unknown" as const : byStatus(r);
+/** Sends a spend after its guards, or shows it for dryRun. body gets the idempotency token. */
+async function pay(s: Spend, p: Obj, r: Req, f: typeof fetch, withToken: (token: string) => unknown = () => r.body): Promise<RpcResult> {
+  if (p.dryRun === true) return send(p, { ...r, body: withToken("(set when sent)") }, false, f, hideCards);
+  const twoStepCode = code2(p);
+  const x = await spend({ ...s, quote: r.quote }, p, (token) => rbxRequest(r.url, { method: r.method, body: withToken(token), twoStepCode }, f), answered);
+  return x.ok ? { ok: true, data: hideCards(x.r.data) } : x;
+}
+/** Ids of the advertiser's campaigns with this name and universe; null when the list cannot be read whole.
+ *  Guess: the list is {campaigns: [{id, name, targetUniverseId}], nextPageToken}. Any other shape proves nothing, so a retry stays refused. */
+async function campaignIds(name: unknown, universe: unknown, groupId: unknown, f: typeof fetch): Promise<string[] | null> {
+  const r = await send({}, { url: `${ADS}/campaigns${qs({ groupId, maxPageSize: 100 })}` }, true, f), d = r.ok && isObj(r.data) ? r.data : {};
+  if (!name || !Array.isArray(d.campaigns) || d.nextPageToken) return null;
+  return d.campaigns.filter((c) => isObj(c) && pathId(c.id) && c.name === name && posInt(c.targetUniverseId) === universe).map((c) => String(c.id));
+}
+/** Every value of want is in live. */
+const covers = (live: unknown, want: unknown): boolean => isObj(want) ? isObj(live) && Object.keys(want).every((k) => covers(live[k], want[k])) : JSON.stringify(live) === JSON.stringify(want);
 
 async function ads(p: Obj, a: string, f: typeof fetch): Promise<Req | RpcResult> {
   const group = () => qs({ groupId: optId(p, "groupId") });
   const pageQ = () => ({ maxPageSize: lim(p), pageToken: optText(p, "cursor", 2000) });
   const cid = () => seg(p, "campaignId");
-  const real = p.dryRun !== true;
   switch (a) {
     case "campaigns": return { url: p.campaignId !== undefined ? `${ADS}/campaigns/${cid()}` : `${ADS}/campaigns${qs({ groupId: optId(p, "groupId"), ...pageQ() })}` };
     case "ads": return { url: `${ADS}/campaigns/${cid()}/ads${qs(pageQ())}` };
     case "advertisable": return { url: `${ADS}/advertisable-universes${group()}` };
     case "validate": return { method: "POST", url: `${ADS}/campaigns:validate`, body: body(p) };
     case "campaign_create": {
-      const b = body(p), total = totalMicros(b);
-      if (real) { const g = spendGuard(total, p.expectedTotalMicros); if (g) return g; }
-      // The idempotency key lives in a job: a retry of the same request (within Roblox's 24 h window) reuses it, so it cannot create twice.
-      const hash = await sha256(JSON.stringify(b));
-      let token = typeof b.idempotencyKey === "string" && b.idempotencyKey ? b.idempotencyKey : undefined;
-      if (!token) token = (await findJob((j) => j.kind === "ads.campaign_create" && j.fileHash === hash && Date.now() - j.at < 23 * 3_600_000))?.token;
-      if (!token) { token = crypto.randomUUID(); if (real) await saveJob({ kind: "ads.campaign_create", state: "sent", fileHash: hash, token, quote: total }); }
-      return { method: "POST", url: `${ADS}/campaigns`, body: { ...b, idempotencyKey: token }, quote: quoteOf(total) };
+      if (p.groupId !== undefined) throw new Bad("campaign_create does not send groupId. Name the advertiser in body.");
+      // These guards read only the call itself, so they run before anything is sent.
+      const b = body(p), total = totalMicros(b), g = spendGuard(total, p.expectedTotalMicros, p.dryRun);
+      if (g) return g;
+      const uid = await me(f), universe = posInt(b.targetUniverseId), group = posInt(b.groupId) ?? undefined;
+      const s: Spend = { uid, kind: "ads.campaign_create", target: `${group ? `group:${group}` : "user"}:${universe ?? "other"}`, check: "the campaign list (roxtra_ads campaigns) and billing." };
+      const prior = await priorSpend(s, p, async (job) => {
+        const was = job.ids ?? {}, now = Array.isArray(was.before) ? await campaignIds(was.name, was.universe, was.group, f) : null;
+        const made = now?.find((x) => !(was.before as unknown[]).includes(x));
+        return made ? { campaignId: made, name: was.name } : null;
+      });
+      if (prior) return prior;
+      // The same body again within Roblox's 24 h window, in any property order, reuses its idempotency key: it cannot create twice.
+      const hash = await sha256(JSON.stringify(canon(b)));
+      const same = await findJob((j) => j.kind === s.kind && j.creator === `user:${uid}` && j.ids?.hash === hash && Date.now() - j.at < 23 * 3_600_000);
+      const key = typeof b.idempotencyKey === "string" && b.idempotencyKey ? b.idempotencyKey : same ? same.ids?.key ?? same.token : undefined;
+      if (p.dryRun !== true) s.ids = { hash, key, name: b.name, universe, group, before: await campaignIds(b.name, universe, group, f) };
+      return pay(s, p, { method: "POST", url: `${ADS}/campaigns`, quote: quoteOf(total) }, f, (token) => ({ ...b, idempotencyKey: key ?? token }));
     }
     case "campaign_update": {
       const b = body(p), url = `${ADS}/campaigns/${cid()}`;
       if (!("budget" in b || "schedule" in b || b.status === "ACTIVE" || b.autoReloadAdCreditEnabled === true)) return { method: "PATCH", url, body: b };
       // Spend can rise: re-read the live campaign, apply the change, and check the new total.
+      const s: Spend = { uid: await me(f), kind: "ads.campaign_update", target: cid(), check: "the campaign's live budget, schedule and status (roxtra_ads campaigns with campaignId).",
+        ids: { want: Object.fromEntries(["budget", "schedule", "status", "autoReloadAdCreditEnabled"].filter((k) => k in b).map((k) => [k, b[k]])) } };
+      const prior = await priorSpend(s, p, async (job) => covers(await liveCampaign(cid(), f), job.ids?.want) ? { campaignId: cid(), applied: job.ids?.want } : null);
+      if (prior) return prior;
       const r = await liveCampaign(cid(), f);
       if (r.ok === false) return r as Failure;
       const live = r as Obj;
       const merged = { ...live, ...b, budget: { ...(isObj(live.budget) ? live.budget : {}), ...(isObj(b.budget) ? b.budget : {}) }, schedule: { ...(isObj(live.schedule) ? live.schedule : {}), ...(isObj(b.schedule) ? b.schedule : {}) } };
-      const total = totalMicros(merged);
-      if (real) { const g = spendGuard(total, p.expectedTotalMicros); if (g) return g; }
-      return { method: "PATCH", url, body: b, quote: quoteOf(total) };
+      const total = totalMicros(merged), g = spendGuard(total, p.expectedTotalMicros, p.dryRun);
+      if (g) return g;
+      return pay(s, p, { method: "PATCH", url, body: b, quote: quoteOf(total) }, f);
     }
     case "ad_toggle": {
       const status = oneOf(p, "status", ["ACTIVE", "PAUSED"] as const), url = `${ADS}/campaigns/${cid()}/ads/${seg(p, "adId")}`;
       if (status === "PAUSED") return { method: "PATCH", url, body: { status } };
+      const s: Spend = { uid: await me(f), kind: "ads.ad_toggle", target: `${cid()}:${seg(p, "adId")}`, check: "the ad's live status (roxtra_ads ads with campaignId)." };
+      const prior = await priorSpend(s, p, async () => {
+        const l = await send({}, { url: `${ADS}/campaigns/${cid()}/ads` }, true, f);
+        return l.ok && isObj(l.data) && Array.isArray(l.data.ads) && l.data.ads.some((x) => isObj(x) && String(x.id) === p.adId && x.status === "ACTIVE") ? { adId: p.adId, status } : null;
+      });
+      if (prior) return prior;
       const r = await liveCampaign(cid(), f);
       if (r.ok === false) return r as Failure;
-      const total = totalMicros(r as Obj);
-      if (real) { const g = spendGuard(total, p.expectedTotalMicros); if (g) return g; }
-      return { method: "PATCH", url, body: { status }, quote: quoteOf(total) };
+      const total = totalMicros(r as Obj), g = spendGuard(total, p.expectedTotalMicros, p.dryRun);
+      if (g) return g;
+      return pay(s, p, { method: "PATCH", url, body: { status }, quote: quoteOf(total) }, f);
     }
     case "estimates": return { method: "POST", url: `${ADS}/${oneOf(p, "kind", ["audience", "performance"] as const)}-estimates`, body: body(p) };
     case "options": return { url: `${ADS}/campaign-options${qs({ universeId: optId(p, "universeId"), objective: optText(p, "objective") })}` };
@@ -263,12 +315,18 @@ async function ads(p: Obj, a: string, f: typeof fetch): Promise<Req | RpcResult>
     case "sponsor_targets": return reads({ assetTypeIds: { url: `${SPONSOR}/eligible-asset-type-ids` },
       ...(p.body !== undefined ? { targets: { method: "POST", url: `${SPONSOR}/eligible-campaign-targets`, body: body(p) } } : {}) }, f);
     case "sponsor_create": {
+      if (p.groupId !== undefined) throw new Bad("sponsor_create does not send groupId. Name the advertiser in body.");
       const b = body(p), bid = b.dailyBidAmountInRobux, start = Date.parse(String(b.startDate)), end = Date.parse(String(b.endDate));
       const days = Math.ceil((end - start) / DAY);
       if (!Number.isSafeInteger(bid) || (bid as number) < 1 || !(days > 0)) throw new Bad("body needs dailyBidAmountInRobux (whole Robux) and a startDate before endDate.");
-      const total = (bid as number) * days;
-      if (real) { const g = priceGuard(total, p.expectedPrice, "total bid (daily bid × days)"); if (g) return g; }
-      return { method: "POST", url: `${SPONSOR}/create`, body: b, quote: { robux: total, dailyBid: bid, days } };
+      const total = (bid as number) * days, g = priceGuard(total, p.expectedPrice, "total bid (daily bid × days)", p.dryRun);
+      if (g) return g;
+      // No read in ROXTRA lists sponsored campaigns, so an unanswered try stays open until force:true.
+      const s: Spend = { uid: await me(f), kind: "ads.sponsor_create", target: `${posInt(b.campaignTargetType) ?? "other"}:${posInt(b.campaignTargetId) ?? "other"}`,
+        check: "sponsored items in Ads Manager on create.roblox.com, and your Robux transactions (roxtra_wallet)." };
+      const prior = await priorSpend(s, p);
+      if (prior) return prior;
+      return pay(s, p, { method: "POST", url: `${SPONSOR}/create`, body: b, quote: { robux: total, dailyBid: bid, days } }, f);
     }
     case "sponsor_stop": return { method: "POST", url: `${SPONSOR}/stop`, body: { adSetId: id(p, "adSetId") } };
     default: return unknown(a);

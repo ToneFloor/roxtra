@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createHash } from "node:crypto";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as esbuild from "esbuild";
@@ -12,7 +12,7 @@ const dir = mkdtempSync(join(tmpdir(), "rx-exp-"));
 process.env.ROXTRA_KEYS = join(dir, "keys.json");
 const scope = (scopeType) => ({ scopeType, targetParts: ["*"], allowAllOperations: true });
 writeFileSync(process.env.ROXTRA_KEYS, JSON.stringify({ keys: [{ creatorType: "User", creatorId: 1, apikeySecret: "sek-123",
-  cloudAuthInfo: { id: "k1", name: "test", scopes: ["universe-places", "universe.place.instance", "universe", "user.user-notification"].map(scope) } }] }));
+  cloudAuthInfo: { id: "k1", name: "test", scopes: ["asset", "universe-places", "universe.place.instance", "universe", "user.user-notification"].map(scope) } }] }));
 
 const store = {};
 globalThis.chrome = {
@@ -342,7 +342,7 @@ test("publish refuses a place outside the universe, a wrong file type, and dryRu
 });
 
 test("rollback, instances, translate_text and notify_user hit the documented endpoints", async () => {
-  const f = oc(), c = ctx(f), base = "https://apis.roblox.com/cloud/v2/universes/1/places/2/instances";
+  const f = oc(), c = ctx(f, [{ placeId: 2 }]), base = "https://apis.roblox.com/cloud/v2/universes/1/places/2/instances";
   await K.roxtra_places.rollback({ universeId: 1, placeId: 2, versionNumber: 3 }, c, f);
   assert.equal(f.calls.at(-1).url, "https://apis.roblox.com/assets/v1/assets/2/versions:rollback");
   assert.deepEqual(JSON.parse(f.calls.at(-1).body), { assetVersion: "assets/2/versions/3" });
@@ -377,4 +377,126 @@ test("mixed tools: key actions run in node, cookie actions go to the worker op",
   const f = oc();
   await places.run({ action: "instance_get", universeId: 1, placeId: 2 }, { fetch: f, bridge: async () => assert.fail("key action went to the worker") });
   assert.equal(f.calls.length, 1);
+});
+
+// ── Review findings of PR #23 ──
+test("a missing or unreadable live price refuses (price_unknown); an explicit 'no price' still reads as 0", async () => {
+  const store = (p) => ["exp.game_store", p], pass = { action: "pass_update", ...u, gamePassId: 9, price: 15, expectedPrice: 0 };
+  const prod = { action: "product_update", ...u, productId: 8, price: 15, expectedPrice: 0 }, sub = { ...u, action: "subscription_update", subscriptionId: "EXP-1" };
+  const price = { ...u, action: "update", settings: { price: 15 }, expectedPrice: 0 }, ps = { ...price, settings: { privateServerPrice: 15 } };
+  const creator = (d) => ({ "/creator": () => json(d) }), conf = (d) => ({ "/v1/universes/1/configuration": () => json(d) }), subs = (d) => ({ "/EXP-1": (m) => json(m === "GET" ? d : {}) });
+  for (const [[op, p], over] of [
+    [store(pass), creator({})], [store(pass), creator({ priceInformation: {} })], [store(pass), creator({ priceInformation: null, isForSale: true })], [store(pass), creator("<html>")],
+    [store(prod), creator({})], [store(prod), creator({ priceInformation: { defaultPriceInRobux: "0" } })],
+    [["exp.experience", price], conf({})], [["exp.experience", price], conf({ price: null, isForSale: true })], [["exp.experience", ps], conf({})],
+    [store({ ...sub, priceInRobux: 15, expectedPrice: 0 }), subs({})],
+    [store({ ...sub, basePriceId: "t2", expectedBasePriceId: "t1" }), subs({})], [store({ ...sub, basePriceId: "t2", expectedBasePriceId: "undefined" }), subs({})],
+  ]) {
+    const { r, f } = await run(op, p, roblox(over));
+    assert.equal(r.code, "price_unknown", JSON.stringify([p, r]));
+    assert.equal(f.writes().length, 0, `${p.action} sent a write`);
+  }
+  // A tier change needs both tier ids, also when the live tier is unreadable.
+  for (const over of [{}, subs({})]) {
+    const { r, f } = await run(...store({ ...sub, basePriceId: "t2" }), roblox(over));
+    assert.equal(r.code, "bad_request"); assert.match(r.error, /expectedBasePriceId/); assert.equal(f.writes().length, 0);
+  }
+  // Stated "no price": null, or off sale.
+  for (const [[op, p], over] of [[store(pass), creator({ priceInformation: null, isForSale: false })], [store(pass), creator({ isForSale: false })], [["exp.experience", price], conf({ price: null })], [["exp.experience", ps], conf({ privateServerPrice: null })]]) {
+    const { r } = await run(op, p, roblox(over));
+    assert.equal(r.ok, true, JSON.stringify([p, r]));
+  }
+});
+
+test("dryRun shows the live price without an expectedPrice; a wrong expectedPrice still refuses", async () => {
+  for (const [op, p, live] of [["exp.game_store", { action: "pass_update", ...u, gamePassId: 9, price: 149 }, 99], ["exp.game_store", { action: "product_update", ...u, productId: 8, price: 10 }, 99],
+    ["exp.game_store", { action: "subscription_update", ...u, subscriptionId: "EXP-1", priceInRobux: 200 }, 99], ["exp.experience", { action: "update", ...u, settings: { privateServerPrice: 50 } }, 25]]) {
+    const { r, f } = await run(op, { ...p, dryRun: true });
+    assert.equal(r.data?.quote?.livePrice, live, JSON.stringify(r)); assert.equal(f.writes().length, 0);
+    assert.equal((await run(op, { ...p, dryRun: true, expectedPrice: 1 })).r.code, "price_changed");
+  }
+  const t = await run("exp.game_store", { action: "subscription_update", ...u, subscriptionId: "EXP-1", basePriceId: "tier-2", dryRun: true });
+  assert.equal(t.r.data?.quote?.liveBasePriceId, "tier-1", JSON.stringify(t.r));
+});
+
+test("a failed lookup or guard never leaves the staged file behind (4 slots)", async () => {
+  const deny = { "/source-language/": () => json({}, 403) };
+  for (let i = 0; i < 5; i++) {
+    const file = stage();
+    assert.equal((await run("exp.experience_media", { action: "icon_set", ...u, file }, roblox(deny))).r.ok, false);
+    // The same file again: gone, so its slot is free.
+    assert.equal((await run("exp.experience_media", { action: "icon_set", ...u, languageCode: "en", file })).r.code, "bad_file", `icon_set ${i}`);
+  }
+  for (const [op, p] of [["exp.game_store", { action: "pass_create", ...u, name: "VIP", price: 0 }], ["exp.game_store", { action: "pass_create", name: "VIP" }], ["exp.game_store", { action: "pass_update", ...u, file: 1 }],
+    ["exp.game_store", { action: "product_create", ...u, name: "Coins" }], ["exp.game_store", { action: "pass_create", ...u }], ["exp.experience_media", { action: "thumbnail_upload", ...u, languageCode: "x/y" }], ["exp.experience_media", { action: "home_upload" }]]) {
+    const file = stage();
+    assert.equal((await run(op, { ...p, file })).r.ok, false, p.action);
+    assert.equal((await run("exp.experience_media", { action: "icon_set", ...u, languageCode: "en", file })).r.code, "bad_file", p.action);
+  }
+});
+
+test("ids in a URL path: anything that could change the path is refused before a request", async () => {
+  for (const v of ["../x", "..", ".", "a/b", "1?x=1", "a#b", "a.b", "a:b", "", "x".repeat(101)]) for (const [op, p, k] of [
+    ["exp.experience_comms", { action: "event_update", event: { title: "T" } }, "eventId"], ["exp.experience_comms", { action: "event_delete" }, "eventId"],
+    ["exp.localization", { action: "table_get" }, "tableId"], ["exp.localization", { action: "table_update", entries: [{}] }, "tableId"],
+    ["exp.game_store", { action: "subscription_get", ...u }, "subscriptionId"], ["exp.game_store", { action: "subscription_update", ...u, description: "d" }, "subscriptionId"]]) {
+    const { r, f } = await run(op, { ...p, [k]: v, dryRun: true });
+    assert.equal(r.code, "bad_request", JSON.stringify([p.action, v, r])); assert.equal(f.calls.length, 0);
+  }
+  const f = oc();
+  for (const v of ["../x", "..", "a/b", "1?x=1"]) {
+    await assert.rejects(K.roxtra_places.instance_get({ universeId: 1, placeId: 2, instanceId: v }, ctx(f), f), (e) => e.code === "bad_request");
+    await assert.rejects(K.roxtra_places.instance_operation({ universeId: 1, placeId: 2, operationId: v }, ctx(f), f), (e) => e.code === "bad_request");
+    await assert.rejects(K.roxtra_places.rollback({ universeId: 1, placeId: v, versionNumber: 1 }, ctx(f), f), (e) => e.code === "bad_request");
+  }
+  assert.equal(f.calls.length, 0);
+});
+
+test("conflicting targets refuse", async () => {
+  for (const [op, p] of [["exp.experience", { action: "playability", ...u, universeIds: [2] }], ["exp.experience", { action: "start_place_set", ...u, placeId: 3, enabled: false }],
+    ["exp.game_store", { action: "shops", ...u, groupId: 7 }], ["exp.ownership_transfer", { action: "start", ...u, groupId: 7, currentCreatorType: "User", currentCreatorId: 1, targetCreatorType: "User", targetCreatorId: 2 }]]) {
+    const { r, f } = await run(op, p);
+    assert.equal(r.code, "bad_request", JSON.stringify([p.action, r])); assert.equal(f.calls.length, 0);
+  }
+  // revert and place_update: a named universe must hold the place.
+  for (const p of [{ action: "revert", placeId: 2, versionNumber: 4, op: "exp.places" }, { action: "place_update", placeId: 2, settings: { name: "N" }, op: "exp.experience" }]) {
+    for (const answer of [{ universeId: 5 }, {}]) {
+      const { r, f } = await run(p.op, { ...p, ...u }, roblox({ "/places/2/universe": () => json(answer) }));
+      assert.equal(r.code, "target_mismatch", JSON.stringify(r)); assert.equal(f.writes().length, 0);
+    }
+    assert.equal((await run(p.op, { ...p, ...u }, roblox({ "/places/2/universe": () => json({ universeId: 1 }) }))).r.ok, true);
+  }
+});
+
+test("rollback: checks the place is in the universe (also for dryRun) and uses an asset:write key", async () => {
+  const f = oc();
+  for (const dryRun of [undefined, true])
+    await assert.rejects(K.roxtra_places.rollback({ universeId: 1, placeId: 999, versionNumber: 3, dryRun }, ctx(f), f), (e) => e.code === "bad_request" && /not in universe 1/.test(e.message));
+  assert.equal(f.calls.length, 0, "nothing was posted to asset 999");
+  // Only a key with asset:write fits, and a 403 names that scope.
+  const keys = process.env.ROXTRA_KEYS, saved = readFileSync(keys, "utf8");
+  const only = (...scopes) => writeFileSync(keys, JSON.stringify({ keys: [{ creatorType: "User", creatorId: 1, apikeySecret: "s", cloudAuthInfo: { id: "k2", scopes: scopes.map(scope) } }] }));
+  try {
+    const go = (g) => K.roxtra_places.rollback({ universeId: 1, placeId: 456, versionNumber: 3 }, ctx(g), g);
+    only("universe-places");
+    await assert.rejects(go(f), (e) => e.code === "no_key" && /asset:write/.test(e.message));
+    only("asset");
+    assert.ok(await go(f));
+    await assert.rejects(go(async () => json({}, 403)), (e) => e.code === "missing_scope" && /"scopeType":"asset"/.test(e.message));
+  } finally { writeFileSync(keys, saved); }
+});
+
+test("place membership: follows nextCursor to the end; a lookup that fails or cannot finish is lookup_failed, not 'not in this universe'", async () => {
+  const f = oc(), pages = { undefined: { places: [{ placeId: 1 }], nextCursor: "c2" }, c2: { places: [{ placeId: 777 }] } };
+  const seen = [], paged = { bridge: async (_op, p) => { seen.push(p.cursor); return pages[p.cursor]; } };
+  const pub = (placeId, c) => K.roxtra_places.publish({ universeId: 1, placeId, file: rbxl, dryRun: true }, c, f);
+  assert.equal((await pub(777, paged)).dryRun, true);
+  assert.deepEqual(seen, [undefined, "c2"]);
+  await assert.rejects(pub(888, paged), (e) => e.code === "bad_request" && /not in universe/.test(e.message));
+  const failed = (bridge) => Promise.all([pub(888, { bridge }), K.roxtra_places.rollback({ universeId: 1, placeId: 888, versionNumber: 1 }, { bridge }, f)]
+    .map((x) => assert.rejects(x, (e) => e.code === "lookup_failed" && !/is not in universe/.test(e.message))));
+  await failed(async () => { throw Object.assign(new Error("Roblox answered 500."), { code: "http_error" }); });
+  await failed(async () => ({}));
+  await failed(async () => ({ places: [{ placeId: 1 }], nextCursor: "same" }));
+  assert.equal(f.calls.length, 0);
 });

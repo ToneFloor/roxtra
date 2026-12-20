@@ -4,8 +4,8 @@
 import { mcpAccounts } from "./accounts";
 import { readActions } from "./mcpLog";
 import {
-  bad, challengeOf, clampLimit, httpError, isObj, posInt, priceGuard, rbxMultipart, rbxRequest, requestError, takeFile,
-  type Failure, type RpcResult,
+  bad, byStatus, challengeOf, clampLimit, httpError, isObj, onlyOne, pathId, posInt, priceGuard, priorSpend, rbxMultipart, rbxRequest, requestError, spend, takeFile,
+  type Failure, type RbxResponse, type RpcResult, type Spend,
 } from "./mcpRoblox";
 import { listUrl as chatListUrl, markBodies, metaUrl as chatMetaUrl, markUrl as chatMarkUrl } from "../shared/chatread";
 import { listUrl as inboxUrl, writes as inboxWrites, TABS } from "../shared/messages";
@@ -31,6 +31,10 @@ readActions("social.group_moderation", ["bans", "keywords", "forums", "forum_pos
 const no = (msg: string): never => { throw bad(msg); };
 const id = (p: P, k: string): number => posInt(p[k]) ?? no(`${k} must be a positive integer.`);
 const optId = (p: P, k: string): number | undefined => p[k] === undefined ? undefined : id(p, k);
+/** A string id for a URL path (forum category, post, draft and announcement ids). */
+const pid = (p: P, k: string): string => pathId(p[k]) ?? no(`${k} must be an id (letters, digits, _ and -).`);
+/** Refuses conflicting targets. */
+const single = (p: P, ...keys: string[]) => { const x = onlyOne(p, ...keys); if (x) throw x; };
 const nat = (p: P, k: string): number => p[k] === undefined ? 0 : Number.isSafeInteger(p[k]) && (p[k] as number) >= 0 ? p[k] as number : no(`${k} must be a whole number of 0 or more.`);
 const str = (p: P, k: string, max: number, min = 1): string =>
   typeof p[k] === "string" && (p[k] as string).length >= min && (p[k] as string).length <= max ? p[k] as string : no(`${k} must be text of ${min}-${max} characters.`);
@@ -54,20 +58,29 @@ const qs = (o: Record<string, unknown>) => {
 };
 
 // ── requests ───────────────────────────────────────────────────────────────────────────────────────────
-type Req = { method: string; url: string; body?: unknown; form?: Record<string, unknown>; twoStepCode?: string };
+type Req = { method: string; url: string; body?: unknown; form?: Record<string, unknown> };
 const R = (method: string, url: string, body?: unknown, extra: Partial<Req> = {}): Req => ({ method, url, body, ...extra });
 const GET = (url: string) => R("GET", url);
-/** The dry-run answer: the exact request, with the file named but not sent and no 2-step code. */
+/** The dry-run answer: the exact request, with the file named but not sent. */
 const dry = (r: Req, extra: P = {}): RpcResult => ({ ok: true, data: { dryRun: true, method: r.method, url: r.url,
   ...(r.form ? { form: Object.fromEntries(Object.entries(r.form).map(([k, v]) => [k, Array.isArray(v) && v[0] instanceof Blob ? `<file ${v[1]}>` : v])) } : r.body !== undefined ? { body: r.body } : {}), ...extra } });
-async function call(r: Req, f: F): Promise<unknown> {
-  const res = r.form ? await rbxMultipart(r.url, r.form, f, { method: r.method, twoStepCode: r.twoStepCode })
-    : await rbxRequest(r.url, { method: r.method, body: r.body, twoStepCode: r.twoStepCode }, f);
+const raw = (r: Req, f: F, twoStepCode?: string): Promise<RbxResponse> => r.form ? rbxMultipart(r.url, r.form, f, { method: r.method, twoStepCode })
+  : rbxRequest(r.url, { method: r.method, body: r.body, twoStepCode }, f);
+/** twoStepCode (code2(p)) goes with every write, so a 2-step challenge can be answered. */
+async function call(r: Req, f: F, twoStepCode?: string): Promise<unknown> {
+  const res = await raw(r, f, twoStepCode);
   if (!res.ok) throw challengeOf(res) ?? httpError(res);
   return res.data ?? {};
 }
 /** Sends r, or for a write with dryRun:true returns it unsent. */
-const send = async (r: Req, p: P, f: F): Promise<RpcResult> => r.method !== "GET" && p.dryRun === true ? dry(r) : { ok: true, data: await call(r, f) };
+const send = async (r: Req, p: P, f: F): Promise<RpcResult> => r.method !== "GET" && p.dryRun === true ? dry(r) : { ok: true, data: await call(r, f, code2(p)) };
+/** Sends a spend after its guards, or shows it for dryRun. An answer that is not a JSON object confirms nothing. */
+async function pay(s: Spend, r: Req, p: P, f: F): Promise<RpcResult> {
+  if (p.dryRun === true) return dry(r, { quote: s.quote });
+  const twoStepCode = code2(p);
+  const x = await spend(s, p, () => raw(r, f, twoStepCode), (res) => res.ok && !isObj(res.data) ? "unknown" : byStatus(res));
+  return x.ok ? { ok: true, data: x.r.data } : x;
+}
 async function me(f: F): Promise<number> {
   const d = await call(GET(WHO), f);
   return (isObj(d) && posInt(d.id)) || no("Could not read the signed-in user.");
@@ -122,7 +135,7 @@ const friends: Handler = async (a, p, f) => {
         const v = await call(GET(`https://contacts.roblox.com/v1/user/tag/validate${qs({ alias })}`), f);
         if (isObj(v) && typeof v.status === "string" && v.status !== "Success") return { ok: false, code: "invalid_alias", error: `Roblox refused the alias (${v.status}).`, details: v };
       }
-      return { ok: true, data: await call(r, f) };
+      return { ok: true, data: await call(r, f, code2(p)) };
     }
     default: return unknownAction(a);
   }
@@ -141,7 +154,7 @@ const messages: Handler = async (a, p, f) => {
       if (!Array.isArray(list) || !list.length || list.length > 100 || !list.every((x) => typeof x === "string" && CONV.test(x))) return bad("conversationIds must be 1-100 conversation ids.");
       const reqs = markBodies(list as string[]).map((b) => R("POST", chatMarkUrl, b));
       if (p.dryRun === true) return { ok: true, data: { dryRun: true, requests: reqs } };
-      for (const r of reqs) await call(r, f);
+      for (const r of reqs) await call(r, f, code2(p));
       return { ok: true, data: { marked: list.length } };
     }
     // Reading never marks a chat read (Roblox's UI marks with mark-conversations; that is chat_mark_read).
@@ -149,6 +162,7 @@ const messages: Handler = async (a, p, f) => {
     case "chat_send": {
       // Shapes from Roblox's chat bundle (ReactChat.js) and a live capture of create-conversations (2026-12-20, aborted before Roblox).
       // send-messages itself was not captured live: its body comes from the bundle only.
+      single(p, "conversationId", "userId");
       const content = str(p, "content", 1000);
       const create = p.conversationId === undefined
         ? R("POST", `${CHAT}/create-conversations`, { conversations: [{ type: "one_to_one", participant_user_ids: [id(p, "userId")] }], include_user_data: true }) : null;
@@ -156,11 +170,11 @@ const messages: Handler = async (a, p, f) => {
       if (p.dryRun === true) return { ok: true, data: { dryRun: true, requests: create ? [create, sendReq("<id from create-conversations>")] : [sendReq(convId(p))] } };
       let cid = create ? "" : convId(p);
       if (create) {
-        const d = await call(create, f), c = isObj(d) && Array.isArray(d.conversations) ? d.conversations[0] : null;
+        const d = await call(create, f, code2(p)), c = isObj(d) && Array.isArray(d.conversations) ? d.conversations[0] : null;
         cid = isObj(c) && typeof c.id === "string" && CONV.test(c.id) ? c.id : "";
         if (!cid) return { ok: false, code: "error", error: "Roblox did not return a conversation id. Nothing was sent.", details: d };
       }
-      return { ok: true, data: { conversationId: cid, result: await call(sendReq(cid), f) } };
+      return { ok: true, data: { conversationId: cid, result: await call(sendReq(cid), f, code2(p)) } };
     }
     case "inbox": {
       const tab = p.tab === undefined ? "inbox" : pick(p, "tab", TABS);
@@ -172,7 +186,7 @@ const messages: Handler = async (a, p, f) => {
       const reqs = inboxWrites(mark, ids(p, "messageIds", 200)).map((w) => R("POST", w.url, w.body));
       if (p.dryRun === true) return { ok: true, data: { dryRun: true, requests: reqs } };
       const failed: unknown[] = [];
-      for (const r of reqs) { const d = await call(r, f); if (isObj(d) && Array.isArray(d.failedMessages)) failed.push(...d.failedMessages); }
+      for (const r of reqs) { const d = await call(r, f, code2(p)); if (isObj(d) && Array.isArray(d.failedMessages)) failed.push(...d.failedMessages); }
       return { ok: true, data: { mark, sent: (p.messageIds as unknown[]).length, failedMessages: failed } };
     }
     case "notifications": return send(GET(`${NT}/get-recent${qs({ startIndex: nat(p, "startIndex"), max: clampLimit(p.limit, 10, 50) })}`), p, f);
@@ -300,6 +314,7 @@ const outfitDetails = async (oid: number, f: F) => { const d = await call(GET(`$
 /** The outfit fields to write: given assetIds/name, else a snapshot of what is worn now. */
 async function outfitModel(p: P, f: F, snapshot: boolean): Promise<P> {
   const m: P = {};
+  single({ assetIds: p.assetIds, fromCurrent: p.fromCurrent || undefined }, "assetIds", "fromCurrent");
   const name = optStr(p, "name", 100, 1);
   if (name !== undefined) m.name = name;
   if (p.assetIds !== undefined) m.assets = ids(p, "assetIds", 50).map((x) => ({ id: x }));
@@ -336,12 +351,12 @@ const outfits: Handler = async (a, p, f) => {
       const r = patch(types, { updateAvatarModel: model });
       const skipped = all.filter((_, i) => !owned[i]).map((x) => x.id);
       if (p.dryRun === true) return dry(r, { skippedNotOwned: skipped });
-      return { ok: true, data: { result: await call(r, f), worn: assets.length, skippedNotOwned: skipped } };
+      return { ok: true, data: { result: await call(r, f, code2(p)), worn: assets.length, skippedNotOwned: skipped } };
     }
     case "pin_get": return send(GET(`${AV}/v4/outfits/pinned-outfit${qs({ universeId: id(p, "universeId") })}`), p, f);
     case "pin": return send(R("PUT", `${AV}/v4/outfits/pin`, { universeId: String(id(p, "universeId")), outfitId: String(id(p, "outfitId")) }), p, f);
     case "unpin": return send(R("DELETE", `${AV}/v4/outfits/pin`, { universeId: String(id(p, "universeId")), ...(p.outfitId !== undefined ? { outfitId: String(id(p, "outfitId")) } : {}) }), p, f);
-    case "looks": return send(GET(p.lookId !== undefined ? `${LOOK}/v2/looks/${id(p, "lookId")}` : `${LOOK}/v1/users/${await uidOr(p, f)}/looks${qs({ limit: clampLimit(p.limit, 25, 50), cursor: cursor(p) })}`), p, f);
+    case "looks": single(p, "lookId", "userId"); return send(GET(p.lookId !== undefined ? `${LOOK}/v2/looks/${id(p, "lookId")}` : `${LOOK}/v1/users/${await uidOr(p, f)}/looks${qs({ limit: clampLimit(p.limit, 25, 50), cursor: cursor(p) })}`), p, f);
     case "look_preview": return send(R("POST", `${LOOK}/v1/looks/preview`, { assets: ids(p, "assetIds", 50).map((x) => ({ id: x })), lookType: optStr(p, "lookType", 40, 1) ?? "Avatar" }), p, f);
     case "look_create":
       return send(R("POST", `${LOOK}/v1/looks/create`, { name: str(p, "name", 100), description: optStr(p, "description", 1000) ?? "", assets: ids(p, "assetIds", 50).map((x) => ({ id: x })), lookType: optStr(p, "lookType", 40, 1) ?? "Avatar", ...(p.groupId !== undefined ? { groupId: id(p, "groupId") } : {}) }), p, f);
@@ -361,10 +376,10 @@ const LOGOUT_URL = "https://auth.roblox.com/v2/logoutfromallsessionsandreauthent
 /** Logs out every other session. Roblox answers with a fresh login cookie; the saved copy in ROXTRA is refreshed from it. */
 async function logoutOthers(p: P, f: F): Promise<RpcResult> {
   // Guess: SecureAuthenticationIntent is optional (OpenAPI marks no field required); without it Roblox may refuse and nothing changes.
-  const r = R("POST", LOGOUT_URL, {}, { twoStepCode: code2(p) });
+  const r = R("POST", LOGOUT_URL, {});
   if (p.dryRun === true) return dry(r, { note: "Signs out every other browser, app and device. This browser gets a new login, which ROXTRA saves again." });
   const before = await me(f);
-  await call(r, f);
+  await call(r, f, code2(p));
   // Plain fetch: the bridge's guarded fetch aborts once the login cookie changes, which is exactly what just happened.
   const who = await fetch(WHO, { credentials: "include", cache: "no-store" }).then((x) => x.ok ? x.json() : null).catch(() => null) as P | null;
   const now = isObj(who) ? posInt(who.id) : null;
@@ -413,10 +428,10 @@ const profile: Handler = async (a, p, f) => {
       if (!isObj(s) || !Object.keys(s).length || Object.keys(s).length > 20 || !Object.entries(s).every(([k, v]) => /^[a-zA-Z]{1,60}$/.test(k) && (typeof v === "string" ? v.length <= 60 : typeof v === "boolean" || Number.isSafeInteger(v))))
         return bad("settings must map setting names (as privacy_get shows them) to their new values.");
       // Guess: the body is the changed keys in privacy_get's own shape (the request was not captured).
-      return send(R("POST", `${AP}/user-settings-api/v1/user-settings`, s, { twoStepCode: code2(p) }), p, f);
+      return send(R("POST", `${AP}/user-settings-api/v1/user-settings`, s), p, f);
     }
     case "trade_privacy_get": return send(GET("https://accountsettings.roblox.com/v1/trade-privacy"), p, f);
-    case "trade_privacy_set": return send(R("POST", "https://accountsettings.roblox.com/v1/trade-privacy", { tradePrivacy: TRADE_PRIVACY.indexOf(pick(p, "tradePrivacy", TRADE_PRIVACY.slice(1))) }, { twoStepCode: code2(p) }), p, f);
+    case "trade_privacy_set": return send(R("POST", "https://accountsettings.roblox.com/v1/trade-privacy", { tradePrivacy: TRADE_PRIVACY.indexOf(pick(p, "tradePrivacy", TRADE_PRIVACY.slice(1))) }), p, f);
     // Never recovery codes: only the configuration (which 2-step methods are on).
     case "security_get": return send(GET(`https://twostepverification.roblox.com/v1/users/${await me(f)}/configuration`), p, f);
     case "logout_others": return logoutOthers(p, f);
@@ -439,18 +454,28 @@ async function groupCost(which: "create" | "rename", f: F): Promise<unknown> {
 const LINK_TYPES = ["Facebook", "Twitter", "YouTube", "Twitch", "GooglePlus", "Discord", "RobloxGroup", "Amazon", "Guilded"] as const;
 const linkBody = (p: P) => ({ type: pick(p, "linkType", LINK_TYPES), url: str(p, "url", 500), title: str(p, "title", 100) });
 const groupSettings: Handler = async (a, p, f) => {
+  // Take the staged icon first, even for a dry run or a refusal, so it does not hold a staging slot.
+  const file = a === "create_group" || a === "icon" ? await takeFile(p.file) : null;
+  if (file && "ok" in file) return file;
   if (a === "pending") return send(GET(`${GR}/user/groups/pending`), p, f);
   if (a === "primary_clear") return send(R("DELETE", `${GR}/user/groups/primary`), p, f);
-  if (a === "create_group") {
-    // Take the staged icon first, even for a dry run or a refusal, so it does not hold a staging slot.
-    const file = await takeFile(p.file);
-    if ("ok" in file) return file;
-    const name = str(p, "name", 50), live = await groupCost("create", f), g = priceGuard(live, p.expectedPrice, "community creation cost");
+  if (file && a === "create_group") {
+    const name = str(p, "name", 50), uid = await me(f);
+    const s: Spend = { uid, kind: "group.create", target: "new", ids: { name }, check: "the communities you own (roxtra_user_groups) and your Robux transactions (roxtra_wallet)." };
+    const prior = await priorSpend(s, p, async (job) => {
+      const d = await call(GET(`${GR}/users/${uid}/groups/roles`), f);
+      const own = (isObj(d) && Array.isArray(d.data) ? d.data : []).find((x) => isObj(x) && isObj(x.group) && x.group.name === job.ids?.name && isObj(x.role) && x.role.rank === 255);
+      const groupId = own ? posInt(own.group.id) : null;
+      if (!groupId) return null;
+      const g = await call(GET(`https://groups.roblox.com/v2/groups${qs({ groupIds: groupId })}`), f), row = isObj(g) && Array.isArray(g.data) ? g.data[0] : null;
+      // One minute of slack between this PC's clock and Roblox's.
+      return isObj(row) && Date.parse(String(row.created)) >= job.at - 60_000 ? { groupId, name: job.ids?.name } : null;
+    });
+    if (prior) return prior;
+    const live = await groupCost("create", f), g = priceGuard(live, p.expectedPrice, "community creation cost", p.dryRun);
     if (g) return g;
-    const r = R("POST", `${GR}/groups/create`, undefined, { twoStepCode: code2(p), form: {
-      name, description: optStr(p, "description", 1000) ?? "", publicGroup: String(p.publicGroup !== false), buildersClubMembersOnly: "false", Files: [file.blob, file.name] } });
-    // Spends Robux: never retried. After a timeout, list your communities before trying again.
-    return p.dryRun === true ? dry(r, { quote: { cost: live } }) : { ok: true, data: await call(r, f) };
+    return pay({ ...s, quote: { cost: live } }, R("POST", `${GR}/groups/create`, undefined, { form: {
+      name, description: optStr(p, "description", 1000) ?? "", publicGroup: String(p.publicGroup !== false), buildersClubMembersOnly: "false", Files: [file.blob, file.name] } }), p, f);
   }
   const g = id(p, "groupId"), G = `${GR}/groups/${g}`;
   switch (a) {
@@ -465,17 +490,18 @@ const groupSettings: Handler = async (a, p, f) => {
     }
     case "description": return send(R("PATCH", `${G}/description`, { description: str(p, "description", 1000, 0) }), p, f);
     case "rename": {
-      const name = str(p, "name", 50), live = await groupCost("rename", f), guard = priceGuard(live, p.expectedPrice, "name change cost");
+      const name = str(p, "name", 50);
+      const s: Spend = { uid: await me(f), kind: "group.rename", target: String(g), ids: { name }, check: "the community's name (roxtra_group_info) and your Robux transactions (roxtra_wallet)." };
+      const prior = await priorSpend(s, p, async (job) => {
+        const d = await call(GET(G), f);
+        return isObj(d) && typeof d.name === "string" && d.name === job.ids?.name ? { groupId: g, name: d.name } : null;
+      });
+      if (prior) return prior;
+      const live = await groupCost("rename", f), guard = priceGuard(live, p.expectedPrice, "name change cost", p.dryRun);
       if (guard) return guard;
-      const r = R("PATCH", `${G}/name`, { name }, { twoStepCode: code2(p) });
-      // Spends Robux: never retried. After a timeout, read the group's name before trying again.
-      return p.dryRun === true ? dry(r, { quote: { cost: live } }) : { ok: true, data: await call(r, f) };
+      return pay({ ...s, quote: { cost: live } }, R("PATCH", `${G}/name`, { name }), p, f);
     }
-    case "icon": {
-      const file = await takeFile(p.file);
-      if ("ok" in file) return file;
-      return send(R("PATCH", `${GR}/groups/icon${qs({ groupId: g })}`, undefined, { form: { Files: [file.blob, file.name] } }), p, f);
-    }
+    case "icon": return send(R("PATCH", `${GR}/groups/icon${qs({ groupId: g })}`, undefined, { form: { Files: [file!.blob, file!.name] } }), p, f);
     case "social_links": return send(GET(`${G}/social-links`), p, f);
     case "social_link_add": return send(R("POST", `${G}/social-links`, linkBody(p)), p, f);
     case "social_link_update": return send(R("PATCH", `${G}/social-links/${id(p, "linkId")}`, linkBody(p)), p, f);
@@ -494,12 +520,12 @@ const groupSettings: Handler = async (a, p, f) => {
       const roles = await call(GET(`${GR}/users/${userId}/groups/roles`), f);
       if (!(isObj(roles) && Array.isArray(roles.data) && roles.data.some((x) => isObj(x) && isObj(x.group) && x.group.id === g)))
         return { ok: false, code: "target_mismatch", error: `User ${userId} is not a member of community ${g}. Nothing was changed.` };
-      return send(R("POST", `${G}/change-owner`, { userId }, { twoStepCode: code2(p) }), p, f);
+      return send(R("POST", `${G}/change-owner`, { userId }), p, f);
     }
     case "deactivate": case "claim": {
       const guard = await nameGuard(g, p, f);
       if (guard) return guard;
-      return send(R("POST", `${G}/${a === "claim" ? "claim-ownership" : "deactivate"}`, undefined, { twoStepCode: code2(p) }), p, f);
+      return send(R("POST", `${G}/${a === "claim" ? "claim-ownership" : "deactivate"}`), p, f);
     }
     default: return unknownAction(a);
   }
@@ -511,6 +537,7 @@ const groupModeration: Handler = async (a, p, f) => {
   const rel = () => pick(p, "relationship", ["allies", "enemies"] as const);
   switch (a) {
     case "decline_join":
+      single(p, "userId", "userIds");
       return send(p.userIds !== undefined ? R("DELETE", `${G}/join-requests`, { UserIds: ids(p, "userIds") }) : R("DELETE", `${G}/join-requests/users/${id(p, "userId")}`), p, f);
     case "bans": return send(GET(`${G}/bans${page()}`), p, f);
     case "ban": return send(R("POST", `${G}/bans/${id(p, "userId")}`, {}), p, f);
@@ -521,15 +548,15 @@ const groupModeration: Handler = async (a, p, f) => {
     case "keyword_delete": return send(R("DELETE", `${G}/blocked-keywords/${id(p, "keywordId")}`), p, f);
     case "forums": return send(GET(`${G}/forums${qs({ archived: bool(p, "archived") ?? false, limit: lim(p), cursor: cursor(p) })}`), p, f);
     case "forum_posts": {
-      const base = `${G}/forums/${str(p, "categoryId", 100)}/posts${p.pinned === true ? "/pinned" : ""}`;
+      const base = `${G}/forums/${pid(p, "categoryId")}/posts${p.pinned === true ? "/pinned" : ""}`;
       return send(GET(base + qs({ includeCommentCount: true, limit: lim(p), cursor: cursor(p) })), p, f);
     }
-    case "forum_comments": return send(GET(`${G}/forums/${str(p, "categoryId", 100)}/posts/${str(p, "postId", 100)}/comments${page()}`), p, f);
+    case "forum_comments": return send(GET(`${G}/forums/${pid(p, "categoryId")}/posts/${pid(p, "postId")}/comments${page()}`), p, f);
     case "announcements": return send(GET(`${G}/announcements${page()}`), p, f);
     case "announcement_draft": return send(R("POST", `${G}/announcements/drafts`, { title: str(p, "title", 200), content: str(p, "content", 10000) }), p, f);
-    case "announcement_publish": return send(R("POST", `${G}/announcements/drafts/${str(p, "draftId", 100)}/publish${qs({ sendNotifications: bool(p, "sendNotifications") ?? false })}`), p, f);
-    case "announcement_update": return send(R("PATCH", `${G}/announcements/${str(p, "announcementId", 100)}`, { title: str(p, "title", 200), content: str(p, "content", 10000) }), p, f);
-    case "announcement_delete": return send(R("DELETE", `${G}/announcements/${str(p, "announcementId", 100)}`), p, f);
+    case "announcement_publish": return send(R("POST", `${G}/announcements/drafts/${pid(p, "draftId")}/publish${qs({ sendNotifications: bool(p, "sendNotifications") ?? false })}`), p, f);
+    case "announcement_update": return send(R("PATCH", `${G}/announcements/${pid(p, "announcementId")}`, { title: str(p, "title", 200), content: str(p, "content", 10000) }), p, f);
+    case "announcement_delete": return send(R("DELETE", `${G}/announcements/${pid(p, "announcementId")}`), p, f);
     case "relationships":
       return send(GET(`${G}/relationships/${rel()}${p.requests === true ? "/requests" : ""}${qs({ StartRowIndex: nat(p, "startIndex"), MaxRows: clampLimit(p.limit, 50) })}`), p, f);
     case "relationship_request": return send(R("POST", `${G}/relationships/${rel()}/${id(p, "otherGroupId")}`), p, f);

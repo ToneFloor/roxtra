@@ -3,7 +3,7 @@
 // (place publish, rollback, instances, translate_text, notify_user) run in the MCP helper (scripts/oc/experience.mjs).
 // Each action resolves to one Roblox request (Req), which the shared runner sends, or previews when dryRun:true.
 import { readActions } from "./mcpLog";
-import { bad, challengeOf, floorGuard, httpError, isObj, posInt, priceGuard, rbxMultipart, rbxRequest, requestError, takeFile, type Failure, type RpcResult } from "./mcpRoblox";
+import { bad, challengeOf, floorGuard, httpError, isObj, onlyOne, pathId, posInt, priceGuard, rbxMultipart, rbxRequest, requestError, takeFile, type Failure, type RpcResult } from "./mcpRoblox";
 
 type Obj = Record<string, unknown>;
 type F = typeof fetch;
@@ -18,7 +18,12 @@ class Bad extends Error {}
 const fail = (m: string): never => { throw new Bad(m); };
 const id = (p: Obj, k: string) => posInt(p[k]) ?? fail(`${k} must be a positive integer.`);
 const text = (p: Obj, k: string, max = 4000) => typeof p[k] === "string" && (p[k] as string).length <= max ? p[k] as string : fail(`${k} must be a string of at most ${max} characters.`);
-/** String ids that go into a URL path (event, template, link, subscription and operation ids). */
+const refuse = (failure: Failure): never => { throw Object.assign(new Error(failure.code), { failure }); };
+/** Refuses conflicting targets. */
+const single = (p: Obj, ...keys: string[]) => { const x = onlyOne(p, ...keys); if (x) refuse(x); };
+/** A string id that goes into a URL path (event, table and subscription ids). */
+const pid = (p: Obj, k: string) => pathId(p[k]) ?? fail(`${k} must be an id (letters, digits, _ and -).`);
+/** A string id sent in a body (template, link and personalization ids). */
 const sid = (p: Obj, k: string) => typeof p[k] === "string" && /^[\w.:-]{1,200}$/.test(p[k] as string) ? p[k] as string : fail(`${k} must be an id (letters, digits, _ . : -).`);
 const LANG = /^[a-z]{2,3}(?:[-_][A-Za-z0-9]{2,8})?$/;
 const langOf = (v: unknown, k = "languageCode") => typeof v === "string" && LANG.test(v) ? v : fail(`${k} must be a language code such as "en" or "pt-br".`);
@@ -44,17 +49,17 @@ const get = (url: string, after?: Req["after"]): Req => ({ method: "GET", url, a
 const ok = (data: unknown): RpcResult => ({ ok: true, data });
 async function read(url: string, f: F): Promise<Obj> {
   const r = await rbxRequest(url, {}, f);
-  if (!r.ok) throw Object.assign(new Error("read"), { failure: challengeOf(r) ?? httpError(r) });
+  if (!r.ok) refuse(challengeOf(r) ?? httpError(r));
   return isObj(r.data) ? r.data : { data: r.data };
 }
-/** The live price a guard compares against: null (no price set) reads as 0. */
-const livePrice = (v: unknown) => v === null || v === undefined ? 0 : v;
+/** The live price in o[k]. "No price" (an explicit null, or the item is off sale) reads as 0; a missing field stays undefined, which every guard refuses. */
+const livePrice = (o: Obj, k: string, onSale?: unknown) => (o[k] === null && onSale !== true) || (o[k] === undefined && onSale === false) ? 0 : o[k];
 function guard(live: unknown, p: Obj, what: string): Obj {
-  const g = priceGuard(livePrice(live), p.expectedPrice, what);
-  if (g) throw Object.assign(new Error("guard"), { failure: g });
-  return { livePrice: livePrice(live), expectedPrice: p.expectedPrice };
+  const g = priceGuard(live, p.expectedPrice, what, p.dryRun);
+  if (g) refuse(g);
+  return { livePrice: live, expectedPrice: p.expectedPrice };
 }
-const floor = (price: number, min: number) => { const g = floorGuard(price, min); if (g) throw Object.assign(new Error("guard"), { failure: g }); };
+const floor = (price: number, min: number) => { const g = floorGuard(price, min); if (g) refuse(g); };
 const priceArg = (p: Obj, k = "price") => Number.isSafeInteger(p[k]) && (p[k] as number) >= 0 ? p[k] as number : fail(`${k} must be a whole number of Robux.`);
 /** The game's source language, the default for per-language media endpoints. */
 async function sourceLang(p: Obj, u: number, f: F) {
@@ -62,11 +67,16 @@ async function sourceLang(p: Obj, u: number, f: F) {
   const d = await read(`${GI}/source-language/games/${u}`, f);
   return langOf(d.languageCode, "the game's source language");
 }
-const file = async (p: Obj) => {
-  const s = await takeFile(p.file);
-  if ("ok" in s) throw Object.assign(new Error("file"), { failure: s });
-  return [s.blob, s.name] as [Blob, string];
-};
+/** The upload, which handleExperienceRpc already took out of staging. */
+const file = (p: Obj) => Array.isArray(p.file) ? p.file as [Blob, string] : fail("file must be a local file path.");
+/** When the caller names a universe next to the place, the place must belong to it. */
+async function placeIn(p: Obj, f: F): Promise<number> {
+  const placeId = id(p, "placeId");
+  if (p.universeId === undefined) return placeId;
+  const u = id(p, "universeId"), live = posInt((await read(`${AP}/universes/v1/places/${placeId}/universe`, f)).universeId);
+  if (live !== u) refuse({ ok: false, code: "target_mismatch", error: `Place ${placeId} is in universe ${live ?? "(unreadable)"}, not ${u}. Nothing was changed.` });
+  return placeId;
+}
 
 // ── roxtra_experience ─────────────────────────────────────────────────────
 // develop v2 UniverseSettingsRequestV2 fields. shortcut: fiat paid access (fiatBasePriceId) left out, it has no Robux guard; add with a fiat quote.
@@ -88,18 +98,24 @@ const EXPERIENCE: Record<string, Act> = {
     let quote: Obj | undefined;
     if (priced.length) {
       priceArg(s, priced[0]);
-      quote = { field: priced[0], newPrice: s[priced[0]], ...guard((await read(`${DV}/v1/universes/${u}/configuration`, f))[priced[0]], p, priced[0]) };
+      const live = await read(`${DV}/v1/universes/${u}/configuration`, f);
+      // Guess: a null privateServerPrice means none is set even while private servers are allowed.
+      const onSale = priced[0] === "price" ? live.isForSale : live.allowPrivateServers === false ? false : undefined;
+      quote = { field: priced[0], newPrice: s[priced[0]], ...guard(livePrice(live, priced[0], onSale), p, priced[0]) };
     }
     return { method: "PATCH", url: `${DV}/v2/universes/${u}/configuration`, body: s, quote };
   },
-  place_update: (p) => ({ method: "PATCH", url: `${DV}/v2/places/${id(p, "placeId")}`, body: settingsOf(p, PLACE_FIELDS) }),
+  place_update: async (p, f) => { const body = settingsOf(p, PLACE_FIELDS); return { method: "PATCH", url: `${DV}/v2/places/${await placeIn(p, f)}`, body }; },
   activate: (p) => ({ method: "POST", url: `${DV}/v1/universes/${id(p, "universeId")}/activate` }),
   deactivate: (p) => ({ method: "POST", url: `${DV}/v1/universes/${id(p, "universeId")}/deactivate` }),
   eligibility: (p) => get(p.universeId === undefined ? `${DV}/v1/universes/user-public-publish-eligibility` : `${DV}/v1/universes/${id(p, "universeId")}/activation-eligibility`),
-  playability: (p) => get(q(`${GM}/games/multiget-playability-status`, { universeIds: (p.universeIds === undefined ? [id(p, "universeId")] : idList(p, "universeIds", 50)).join(",") })),
+  playability: (p) => {
+    single(p, "universeId", "universeIds");
+    return get(q(`${GM}/games/multiget-playability-status`, { universeIds: (p.universeIds === undefined ? [id(p, "universeId")] : idList(p, "universeIds", 50)).join(",") }));
+  },
   start_place_get: (p) => get(startPlace(id(p, "universeId"))),
   // With placeId: set the new-player start place (POST). With only enabled: switch the override on or off (PATCH).
-  start_place_set: (p) => p.placeId === undefined
+  start_place_set: (p) => (single(p, "placeId", "enabled"), p.placeId === undefined)
     ? { method: "PATCH", url: startPlace(id(p, "universeId")), body: { enabled: bool(p, "enabled") } }
     : { method: "POST", url: startPlace(id(p, "universeId")), body: { newPlayerPlaceId: id(p, "placeId"), ...(p.dataStoreLocation !== undefined ? { dataStoreLocation: settingsOf(p, ["dataStoreName", "scope", "keyTemplate", "valuePath"], "dataStoreLocation") } : {}) } },
   start_place_clear: (p) => ({ method: "DELETE", url: startPlace(id(p, "universeId")) }),
@@ -129,13 +145,13 @@ const MEDIA: Record<string, Act> = {
   icon_get: (p) => get(`${GI}/game-icon/games/${id(p, "universeId")}`),
   icon_set: async (p, f) => {
     const u = id(p, "universeId");
-    return { method: "POST", url: `${GI}/game-icon/games/${u}/language-codes/${await sourceLang(p, u, f)}`, form: { Files: await file(p) } };
+    return { method: "POST", url: `${GI}/game-icon/games/${u}/language-codes/${await sourceLang(p, u, f)}`, form: { Files: file(p) } };
   },
   thumbnails: (p) => get(`${GI}/game-thumbnails/games/${id(p, "universeId")}/images`),
   // No languageCode: the game's main thumbnails (publish API). With one: that language's set.
-  thumbnail_upload: async (p) => {
+  thumbnail_upload: (p) => {
     const u = id(p, "universeId");
-    return { method: "POST", url: p.languageCode === undefined ? `${PB}/games/${u}/thumbnail/image` : `${GI}/game-thumbnails/games/${u}/language-codes/${langOf(p.languageCode)}/image`, form: { Files: await file(p) } };
+    return { method: "POST", url: p.languageCode === undefined ? `${PB}/games/${u}/thumbnail/image` : `${GI}/game-thumbnails/games/${u}/language-codes/${langOf(p.languageCode)}/image`, form: { Files: file(p) } };
   },
   thumbnail_delete: async (p, f) => {
     const u = id(p, "universeId");
@@ -147,7 +163,7 @@ const MEDIA: Record<string, Act> = {
   },
   home_list: (p) => get(q(`${TP(id(p, "universeId"))}/thumbnails`, { limit: page(p).limit, nextCursor: page(p).cursor })),
   // Long: returns operation ids at once; home_status reads them.
-  home_upload: async (p) => ({ method: "POST", url: `${TP(id(p, "universeId"))}/thumbnails/uploads`, form: { files: await file(p) } }),
+  home_upload: (p) => ({ method: "POST", url: `${TP(id(p, "universeId"))}/thumbnails/uploads`, form: { files: file(p) } }),
   home_status: (p) => get(q(`${TP(id(p, "universeId"))}/thumbnails/uploads/status`, { operationIds: strList(p, "operationIds").join(",") })),
   home_personalization: (p) => get(q(`${TP(id(p, "universeId"))}/personalization`, { status: text(p, "status", 40), limit: page(p).limit, cursor: page(p).cursor })),
   // Without personalizationId: create a set; with it: update that set.
@@ -167,7 +183,7 @@ function strList(p: Obj, k: string, max = 50) {
 // ── roxtra_places (cookie part; publish, rollback and instances use a key in the MCP helper) ──
 const PLACES: Record<string, Act> = {
   // shortcut: path from the GPT and Gemini dives (not in a public swagger); Open Cloud rollback is the documented route.
-  revert: (p) => ({ method: "POST", url: q(`${DV}/v1/assets/${id(p, "placeId")}/revert-version`, { assetVersionNumber: id(p, "versionNumber") }) }),
+  revert: async (p, f) => { const n = id(p, "versionNumber"); return { method: "POST", url: q(`${DV}/v1/assets/${await placeIn(p, f)}/revert-version`, { assetVersionNumber: n }) }; },
 };
 
 // ── roxtra_game_store ─────────────────────────────────────────────────────
@@ -177,26 +193,26 @@ const SUBS = (u: number) => `${AP}/experience-subscriptions/v1/experiences/${u}/
 const COMMERCE = (u: number) => `${AP}/commerce/v1/experiences/${u}/commerce-products`;
 const MIN_PRICE = 1; // developer products: creator-docs developer-products.md ("minimum price is 1 Robux"); game passes: Guess, same floor.
 /** Multipart fields of a pass or product create/edit; the image rides as imageFile. */
-async function storeForm(p: Obj, create: boolean) {
+function storeForm(p: Obj, create: boolean) {
   const form: Obj = pick(p, ["name", "description", "isForSale", "price", "isManagedPricingEnabled"]);
   if (create && typeof p.name !== "string") fail("name is required.");
   if (p.price !== undefined) floor(priceArg(p), MIN_PRICE);
-  if (p.file !== undefined) form.imageFile = await file(p);
+  if (p.file !== undefined) form.imageFile = file(p);
   if (!Object.keys(form).length) fail("Give at least one of name, description, price, isForSale, isManagedPricingEnabled or file.");
   return form;
 }
 /** A price change re-reads the live default price (priceInformation.defaultPriceInRobux) and needs expectedPrice to match it. */
 async function priceQuote(p: Obj, url: string, f: F) {
   if (p.price === undefined) return undefined;
-  const live = await read(url, f);
-  return { newPrice: p.price, ...guard(isObj(live.priceInformation) ? live.priceInformation.defaultPriceInRobux : null, p, "price") };
+  const live = await read(url, f), info = live.priceInformation;
+  return { newPrice: p.price, ...guard(isObj(info) ? livePrice(info, "defaultPriceInRobux", live.isForSale) : livePrice(live, "priceInformation", live.isForSale), p, "price") };
 }
 const STORE: Record<string, Act> = {
   pass_get: (p) => p.gamePassId !== undefined ? get(`${GP(id(p, "universeId"))}/${id(p, "gamePassId")}/creator`)
     : get(q(`${GP(id(p, "universeId"))}/creator`, { pageSize: page(p, 100).limit, pageToken: page(p).cursor })),
-  pass_create: async (p) => ({ method: "POST", url: GP(id(p, "universeId")), form: await storeForm(p, true) }),
+  pass_create: (p) => ({ method: "POST", url: GP(id(p, "universeId")), form: storeForm(p, true) }),
   pass_update: async (p, f) => {
-    const u = id(p, "universeId"), g = id(p, "gamePassId"), form = await storeForm(p, false);
+    const u = id(p, "universeId"), g = id(p, "gamePassId"), form = storeForm(p, false);
     return { method: "PATCH", url: `${GP(u)}/${g}`, form, quote: await priceQuote(p, `${GP(u)}/${g}/creator`, f) };
   },
   pass_sales_limit: (p) => get(`${AP}/game-passes/v1/game-passes/universes/${id(p, "universeId")}/sales-limit`),
@@ -204,28 +220,33 @@ const STORE: Record<string, Act> = {
   pass_revoke: (p) => ({ method: "POST", url: `${AP}/game-passes/v1/game-passes/${id(p, "gamePassId")}:revokeOwnership` }),
   product_get: (p) => p.productId !== undefined ? get(`${DP(id(p, "universeId"))}/${id(p, "productId")}/creator`)
     : get(q(`${DP(id(p, "universeId"))}/creator`, { pageSize: page(p).limit, pageToken: page(p).cursor })),
-  product_create: async (p) => {
+  product_create: (p) => {
     if (p.price === undefined) fail("price is required for a developer product.");
-    return { method: "POST", url: DP(id(p, "universeId")), form: await storeForm(p, true) };
+    return { method: "POST", url: DP(id(p, "universeId")), form: storeForm(p, true) };
   },
   product_update: async (p, f) => {
-    const u = id(p, "universeId"), d = id(p, "productId"), form = await storeForm(p, false);
+    const u = id(p, "universeId"), d = id(p, "productId"), form = storeForm(p, false);
     return { method: "PATCH", url: `${DP(u)}/${d}`, form, quote: await priceQuote(p, `${DP(u)}/${d}/creator`, f) };
   },
   gifting_get: (p) => get(`${AP}/developer-products/v1/universes/${id(p, "universeId")}/gifting-trading`),
   gifting_set: (p) => ({ method: "POST", url: `${AP}/developer-products/v1/universes/${id(p, "universeId")}/gifting-trading`, body: { hasGiftingTrading: bool(p, "enabled") } }),
   subscriptions: (p) => get(q(SUBS(id(p, "universeId")), { ResultsPerPage: page(p, 50).limit, Cursor: page(p).cursor })),
-  subscription_get: (p) => get(`${SUBS(id(p, "universeId"))}/${sid(p, "subscriptionId")}`),
+  subscription_get: (p) => get(`${SUBS(id(p, "universeId"))}/${pid(p, "subscriptionId")}`),
   subscription_update: async (p, f) => {
-    const u = id(p, "universeId"), s = sid(p, "subscriptionId"), body = pick(p, ["description", "priceInRobux", "basePriceId"]);
+    const u = id(p, "universeId"), s = pid(p, "subscriptionId"), body = pick(p, ["description", "priceInRobux", "basePriceId"]);
     if (!Object.keys(body).length) fail("Give description, priceInRobux or basePriceId.");
     let quote: Obj | undefined;
     if (body.priceInRobux !== undefined || body.basePriceId !== undefined) {
       const live = await read(`${SUBS(u)}/${s}`, f);
-      if (body.priceInRobux !== undefined) { floor(priceArg(p, "priceInRobux"), MIN_PRICE); quote = { newPrice: body.priceInRobux, ...guard(live.priceInRobux, p, "subscription price") }; }
-      // A fiat price tier: the chat must name the live tier it is replacing.
-      if (body.basePriceId !== undefined && live.basePriceId !== p.expectedBasePriceId) throw Object.assign(new Error("guard"), { failure: {
-        ok: false, code: "price_changed", error: `The live price tier is ${String(live.basePriceId)}, not expectedBasePriceId ${String(p.expectedBasePriceId)}. Nothing was changed.`, details: { live: live.basePriceId } } });
+      if (body.priceInRobux !== undefined) { floor(priceArg(p, "priceInRobux"), MIN_PRICE); quote = { newPrice: body.priceInRobux, ...guard(livePrice(live, "priceInRobux"), p, "subscription price") }; }
+      // A fiat price tier: the chat must name the live tier it is replacing (a dry run may leave it out to read it).
+      if (body.basePriceId !== undefined) {
+        const tier = live.basePriceId, want = p.expectedBasePriceId;
+        if (want === undefined && p.dryRun !== true) fail("Pass expectedBasePriceId: the live price tier id (read it with subscription_get or dryRun:true).");
+        if (typeof tier !== "string" || !tier) refuse({ ok: false, code: "price_unknown", error: "Could not read the live price tier. Nothing was changed." });
+        if (want !== undefined && tier !== want) refuse({ ok: false, code: "price_changed", error: `The live price tier is ${tier}, not expectedBasePriceId ${String(want)}. Nothing was changed.`, details: { live: tier } });
+        quote = { ...quote, newBasePriceId: body.basePriceId, liveBasePriceId: tier };
+      }
     }
     return { method: "PATCH", url: `${SUBS(u)}/${s}`, body, quote };
   },
@@ -238,7 +259,10 @@ const STORE: Record<string, Act> = {
     if (!Number.isSafeInteger(s) || (s as number) < 0 || (s as number) > 5) fail("status must be Roblox's status number (0-5).");
     return { method: "PUT", url: `${COMMERCE(u)}/${c}/status`, body: { universeId: u, commerceProductId: { id: c }, newStatus: s } };
   },
-  shops: (p) => get(q(`${AP}/shops-api/v1/shops`, { "scope.type": p.groupId !== undefined ? "Group" : "Universe", "scope.scopeId": p.groupId !== undefined ? id(p, "groupId") : id(p, "universeId") })),
+  shops: (p) => {
+    single(p, "universeId", "groupId");
+    return get(q(`${AP}/shops-api/v1/shops`, { "scope.type": p.groupId !== undefined ? "Group" : "Universe", "scope.scopeId": p.groupId !== undefined ? id(p, "groupId") : id(p, "universeId") }));
+  },
   affiliate_links: (p) => get(q(p.groupId !== undefined ? `${AP}/affiliate-links/v1/groups/${id(p, "groupId")}/links` : `${AP}/affiliate-links/v1/links`, { maxPageSize: page(p).limit, pageToken: page(p).cursor })),
   affiliate_create: (p) => ({ method: "POST", url: p.groupId !== undefined ? `${AP}/affiliate-links/v1/groups/${id(p, "groupId")}/links` : `${AP}/affiliate-links/v1/links`,
     body: { universeId: id(p, "universeId"), campaignName: text(p, "campaignName", 200), ...pick(p, ["launchData", "fallbackType"]) } }),
@@ -322,12 +346,12 @@ const LOCALIZE: Record<string, Act> = {
   },
   auto_status: (p) => get(`${GI}/supported-languages/games/${id(p, "universeId")}/automatic-translation-status`),
   auto_set: (p) => ({ method: "PATCH", url: `${GI}/supported-languages/games/${id(p, "universeId")}/languages/${langOf(p.languageCode)}/automatic-translation-status`, body: bool(p, "enabled") }),
-  table_get: (p) => get(q(`${LT}/localization-table/tables/${sid(p, "tableId")}/entries`, { cursor: page(p).cursor, gameId: p.universeId === undefined ? undefined : id(p, "universeId") })),
+  table_get: (p) => get(q(`${LT}/localization-table/tables/${pid(p, "tableId")}/entries`, { cursor: page(p).cursor, gameId: p.universeId === undefined ? undefined : id(p, "universeId") })),
   // Sends only the given entries; Roblox keeps the rest. An entry with delete:true removes it.
   table_update: (p) => {
     const e = p.entries;
     if (!Array.isArray(e) || !e.length || e.length > 500 || !e.every(isObj)) fail("entries must be a list of 1-500 entry objects ({identifier, translations, metadata?, delete?}).");
-    return { method: "PATCH", url: q(`${LT}/localization-table/tables/${sid(p, "tableId")}`, { gameId: p.universeId === undefined ? undefined : id(p, "universeId") }), body: { entries: e } };
+    return { method: "PATCH", url: q(`${LT}/localization-table/tables/${pid(p, "tableId")}`, { gameId: p.universeId === undefined ? undefined : id(p, "universeId") }), body: { entries: e } };
   },
   localized_media: (p) => {
     const kind = MEDIA_KIND[String(p.kind)] ?? fail(`kind must be one of ${Object.keys(MEDIA_KIND).join(", ")}.`), i = id(p, "id");
@@ -355,13 +379,13 @@ const COMMS: Record<string, Act> = {
   },
   events: (p) => get(q(`${AP}/virtual-events/v3/universes/${id(p, "universeId")}/game-events`, { pageSize: page(p).limit, pageToken: page(p).cursor })),
   event_create: (p) => ({ method: "POST", url: `${AP}/virtual-events/v3/universes/${id(p, "universeId")}/game-events`, body: settingsOf(p, EVENT_FIELDS, "event") }),
-  event_update: (p) => ({ method: "PATCH", url: `${AP}/virtual-events/v3/game-events/${sid(p, "eventId")}`, body: settingsOf(p, EVENT_FIELDS, "event") }),
-  event_delete: (p) => ({ method: "DELETE", url: `${AP}/virtual-events/v3/game-events/${sid(p, "eventId")}` }),
+  event_update: (p) => ({ method: "PATCH", url: `${AP}/virtual-events/v3/game-events/${pid(p, "eventId")}`, body: settingsOf(p, EVENT_FIELDS, "event") }),
+  event_delete: (p) => ({ method: "DELETE", url: `${AP}/virtual-events/v3/game-events/${pid(p, "eventId")}` }),
 };
 
 // ── roxtra_ownership_transfer ─────────────────────────────────────────────
 const OT = `${AP}/ownership-transfer/v1`;
-const resource = (p: Obj) => p.groupId !== undefined && p.universeId !== undefined ? fail("Give universeId or groupId, not both.") : ({ resource: p.groupId !== undefined ? { resourceType: "Group", resourceId: id(p, "groupId") } : { resourceType: "Universe", resourceId: id(p, "universeId") } });
+const resource = (p: Obj) => (single(p, "universeId", "groupId"), { resource: p.groupId !== undefined ? { resourceType: "Group", resourceId: id(p, "groupId") } : { resourceType: "Universe", resourceId: id(p, "universeId") } });
 const creator = (p: Obj, side: "current" | "target") => {
   const t = p[`${side}CreatorType`];
   if (t !== "User" && t !== "Group") fail(`${side}CreatorType must be User or Group.`);
@@ -405,12 +429,14 @@ const twoStep = (p: Obj) => typeof p.twoStepCode === "string" ? p.twoStepCode : 
 const formView = (form: Obj) => Object.fromEntries(Object.entries(form).map(([k, v]) => [k, Array.isArray(v) && v[0] instanceof Blob ? { file: v[1], size: v[0].size } : v]));
 
 export async function handleExperienceRpc(op: string, params: Record<string, unknown>, fetchImpl: typeof fetch): Promise<RpcResult> {
-  const p: Obj = isObj(params) ? params : {};
+  const p: Obj = isObj(params) ? { ...params } : {};
   const acts = TOOLS[op];
   if (!acts) return bad(`Unknown op ${op}.`);
   const action = typeof p.action === "string" ? p.action : "";
   if (!Object.hasOwn(acts, action)) return bad(`Unknown action "${action}". ${op} takes: ${Object.keys(acts).join(", ")}.`);
   try {
+    // Before any lookup or guard: whatever fails next, the staging slot is free again.
+    if (p.file !== undefined) { const s = await takeFile(p.file); if ("ok" in s) return s; p.file = [s.blob, s.name]; }
     const req = await acts[action](p, fetchImpl);
     if ("ok" in req) return req;
     if (p.dryRun === true && !READS[op].includes(action)) {
