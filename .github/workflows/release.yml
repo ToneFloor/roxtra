@@ -54,7 +54,9 @@ jobs:
         run: npm run typecheck
 
       - name: Unit tests
-        run: node --test test/unit/*.test.mjs
+        run: |
+          node --test test/unit/*.test.mjs
+          python3 -B -m unittest discover -s test -p test_update.py
 
       - name: Build
         run: npm run build
@@ -96,7 +98,7 @@ jobs:
           files: out/*
           generate_release_notes: true
           body: |
-            **Install (Chrome, Brave, Edge, Vivaldi):** download `roxtra-chrome-${{ steps.v.outputs.version }}.zip`, unzip it into a folder you keep, open the extensions page, turn on Developer mode, click "Load unpacked" and pick that folder. Updating: unzip over the same folder and press reload on ROXTRA.
+            **Install (Chrome, Brave, Edge, Vivaldi):** download `roxtra-chrome-${{ steps.v.outputs.version }}.zip`, unzip it into a folder you keep, open the extensions page, turn on Developer mode, click "Load unpacked" and pick that folder. [Set up automatic updates](https://github.com/ToneFloor/roxtra#updating) or unzip future releases over the same folder and reload ROXTRA.
 
             **Firefox:** `roxtra-firefox-${{ steps.v.outputs.version }}.xpi`. Unsigned builds only install temporarily (about:debugging) or in Firefox Developer/Nightly with signatures turned off. Firefox support is untested.
 

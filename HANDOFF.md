@@ -17,7 +17,10 @@ npm run typecheck
 node --test test/unit/*.test.mjs   # unit tests; no network
 node test/e2e-<feature>.mjs        # headless Chromium; most hit live roblox.com. SHOTS=<dir> sets the screenshot folder
 ```
-Vivaldi loads `dist/chrome`. After a build, reload the unpacked extension in Vivaldi (`vivaldi://extensions` or `chrome.runtime.reload()` from the popup page), then reopen the popup so the MCP row reports status. If another agent is using the same checkout, build into `RX_OUT=dist-<name>` instead.
+Vivaldi loads `dist/chrome`. The local hourly updater checks published GitHub releases and stores backups in `dist/chrome.roxtra-updates`.
+When that folder exists, builds default to `dist-dev` to protect the live install. Set `RX_OUT=dist-dev` for browser tests.
+For parallel work, use the same unique `RX_OUT=dist-<name>` for both build and tests.
+After a manual install, reload Roxtra in `vivaldi://extensions` and reopen the popup to check MCP status.
 
 ## MCP bridge (local-only, owner-requested)
 - `scripts/mcp.mjs` is two programs in one file: MCP server on stdio (newline JSON-RPC 2.0; 3 report tools + 28 live tools = 31; since 2026-12-18 also 12 developer/exile tools and `roxtra_help` = 44) and the native messaging host `com.roxtra.roles` (`--native <origin>`), which only accepts origins listed in `scripts/native-host.json`.
