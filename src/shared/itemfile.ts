@@ -48,9 +48,10 @@ export async function saveAsset(id: number, name: string): Promise<string> {
 }
 
 /** Texture / template and mesh ids inside a model file (clothing, decals, hats, gear...). XML files are read without the parser. */
-export async function refsOfAsset(id: number): Promise<{ textures: number[]; meshes: number[] }> {
+export async function refsOfAsset(id: number, small = false): Promise<{ textures: number[]; meshes: number[]; icons: number[] }> {
   const bytes = await fetchAssetBytes(id);
-  const refs = isXmlModel(bytes) ? refsInXml(new TextDecoder().decode(bytes)) : (await loadExplorer()).refsOf(bytes);
+  // clothing / decal XML is tiny and flat: read it without the parser; everything else needs paths (mesh texture vs Tool icon)
+  const refs = small && isXmlModel(bytes) ? refsInXml(new TextDecoder().decode(bytes)) : (await loadExplorer()).refsOf(bytes);
   return pickRefs(refs);
 }
 
@@ -58,7 +59,7 @@ export async function refsOfAsset(id: number): Promise<{ textures: number[]; mes
 export async function primaryDownload(id: number, name: string, typeId: number): Promise<string> {
   const k = fileKind(typeId);
   if (k === "clothing" || k === "decal") {
-    const { textures } = await refsOfAsset(id);
+    const { textures } = await refsOfAsset(id, true);
     if (!textures.length) throw new Error("none");
     return saveAsset(textures[0], `${name} ${k === "clothing" ? "template" : "image"}`);
   }
@@ -99,9 +100,12 @@ export function filesRow(id: number, name: string, typeId: number, versionsFor: 
     const part = (which: "textures" | "meshes", label: string, title: string) => btn(label, "arrow-down", title, async () => {
       const r = await refsOfAsset(id);
       const ids = r[which];
-      if (!ids.length) { note.textContent = which === "textures" ? "No texture in this item's file." : "No mesh in this item's file."; return; }
-      for (const [i, x] of ids.entries()) await saveAsset(x, `${name} ${which === "textures" ? "texture" : "mesh"}${ids.length > 1 ? ` ${i + 1}` : ""}`);
-      note.textContent = `Saved ${ids.length} ${which === "textures" ? "texture" : "mesh"}${ids.length > 1 ? (which === "textures" ? "s" : "es") : ""}`;
+      const word = which === "textures" ? "texture" : "mesh";
+      if (!ids.length && !(which === "textures" && r.icons.length)) { note.textContent = `No ${word} in this item's file.`; return; }
+      for (const [i, x] of ids.entries()) await saveAsset(x, `${name} ${word}${ids.length > 1 ? ` ${i + 1}` : ""}`);
+      if (which === "textures") for (const x of r.icons) await saveAsset(x, `${name} icon`); // a gear's backpack icon, named as such
+      const icon = which === "textures" && r.icons.length ? `${ids.length ? " + " : ""}the backpack icon` : "";
+      note.textContent = `Saved ${ids.length ? `${ids.length} ${word}${ids.length > 1 ? (which === "textures" ? "s" : "es") : ""}` : ""}${icon}`;
     });
     box.append(part("textures", "Texture", "Save the texture image(s) this item uses"), part("meshes", "Mesh", "Save the mesh file(s) this item uses"));
   }

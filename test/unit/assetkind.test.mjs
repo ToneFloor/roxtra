@@ -26,8 +26,14 @@ assert.equal(m.primaryLabel("clothing").label, "Template"); assert.equal(m.prima
 // a real classic shirt file (live 2026-12-20, asset 607785314)
 const shirt = '<roblox version="4">\r\n  <Item class="Shirt" referent="RBX0">\r\n    <Properties>\r\n      <Content name="ShirtTemplate">\r\n        <url>http://www.roblox.com/asset/?id=607785311</url>\r\n      </Content>\r\n      <string name="Name">Shirt</string>\r\n    </Properties>\r\n  </Item>\r\n</roblox>';
 assert.deepEqual(m.refsInXml(shirt), [{ prop: "ShirtTemplate", id: 607785311 }]);
-assert.deepEqual(m.pickRefs(m.refsInXml(shirt)), { textures: [607785311], meshes: [] });
-assert.deepEqual(m.pickRefs([{ prop: "MeshId", id: 5 }, { prop: "TextureID", id: 6 }, { prop: "TextureID", id: 6 }, { prop: "SoundId", id: 7 }]), { textures: [6], meshes: [5] });
+assert.deepEqual(m.pickRefs(m.refsInXml(shirt)), { textures: [607785311], meshes: [], icons: [] });
+assert.deepEqual(m.pickRefs([{ prop: "MeshId", id: 5 }, { prop: "TextureID", id: 6 }, { prop: "TextureID", id: 6 }, { prop: "SoundId", id: 7 }]), { textures: [6], meshes: [5], icons: [] });
+// gear (Bloxy Cola, live 2026-12-20): the Tool's own TextureId is its backpack icon; the can texture sits next to the mesh
+const cola = [{ path: "BloxyCola", prop: "TextureId", id: 10472127 }, { path: "BloxyCola.Handle.Mesh", prop: "MeshId", id: 10470609 },
+  { path: "BloxyCola.Handle.Mesh", prop: "TextureId", id: 10470600 }, { path: "BloxyCola.Handle.OpenSound", prop: "SoundId", id: 10721950 }];
+assert.deepEqual(m.pickRefs(cola), { textures: [10470600], meshes: [10470609], icons: [10472127] });
+// a hat: Accessory > Handle (MeshPart-style TextureID beside MeshId) is a texture, not an icon
+assert.deepEqual(m.pickRefs([{ path: "Cap", prop: "AttachmentPoint", id: 1 }, { path: "Cap.Handle", prop: "TextureID", id: 9 }, { path: "Cap.Handle", prop: "MeshId", id: 8 }]), { textures: [9], meshes: [8], icons: [] });
 
 // names are made safe
 assert.equal(m.safeName('a/b:c*"d"', 1, "png"), "a b c d .png".replace(" .", "."));

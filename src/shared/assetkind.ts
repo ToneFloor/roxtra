@@ -56,11 +56,20 @@ export function primaryLabel(k: FileKind): { label: string; title: string } {
 
 const TEXTURE_PROPS = /^(ShirtTemplate|PantsTemplate|Graphic|Texture|TextureId|TextureID|ColorMap|ColorMapContent|TextureContent)$/i;
 const MESH_PROPS = /^(MeshId|MeshID|MeshContent)$/i;
-export type Ref = { prop: string; id: number };
-/** Pick the template / texture and mesh ids out of a file's content references (shared/rbxm.ts contentRefs, or refsInXml). */
-export function pickRefs(refs: Ref[]): { textures: number[]; meshes: number[] } {
+export type Ref = { prop: string; id: number; path?: string };
+/** Pick the template / texture and mesh ids out of a file's content references (shared/rbxm.ts contentRefs, or refsInXml).
+ *  Textures that sit next to a mesh (SpecialMesh / MeshPart TextureId) come first. A TextureId on the top object with no mesh
+ *  beside it is a Tool's backpack icon (gear), so it goes to `icons`, not `textures` (Bloxy Cola: 10472127 = icon, 10470600 = can). */
+export function pickRefs(refs: Ref[]): { textures: number[]; meshes: number[]; icons: number[] } {
   const uniq = (xs: number[]) => [...new Set(xs)].slice(0, 6);
-  return { textures: uniq(refs.filter((r) => TEXTURE_PROPS.test(r.prop)).map((r) => r.id)), meshes: uniq(refs.filter((r) => MESH_PROPS.test(r.prop)).map((r) => r.id)) };
+  const meshPaths = new Set(refs.filter((r) => MESH_PROPS.test(r.prop) && r.path !== undefined).map((r) => r.path));
+  const tex = refs.filter((r) => TEXTURE_PROPS.test(r.prop));
+  const isIcon = (r: Ref) => r.path !== undefined && !r.path.includes(".") && /^TextureId$/i.test(r.prop) && !meshPaths.has(r.path);
+  const paired = tex.filter((r) => !isIcon(r) && r.path !== undefined && meshPaths.has(r.path));
+  const rest = tex.filter((r) => !isIcon(r) && !paired.includes(r));
+  const icons = uniq(tex.filter(isIcon).map((r) => r.id));
+  const textures = uniq([...paired, ...rest].map((r) => r.id)).filter((id) => !icons.includes(id) || paired.some((r) => r.id === id));
+  return { textures, meshes: uniq(refs.filter((r) => MESH_PROPS.test(r.prop)).map((r) => r.id)), icons };
 }
 
 /** Content refs of an XML model without the full parser: clothing and decal files are tiny XML documents. */
