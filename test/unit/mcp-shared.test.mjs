@@ -106,6 +106,72 @@ test("price guards refuse a mismatch or a price below the floor, and pass an exa
   assert.equal(R.priceGuard(null, 80).code, "price_unknown");
   assert.equal(R.floorGuard(5, 10).code, "price_floor");
   assert.equal(R.floorGuard(10, 10), null);
+  for (const v of [undefined, null, "10", -1]) assert.equal(R.floorGuard(5, v).code, "price_unknown", "an unreadable floor is not no floor");
+  // a dry run is the quote: no expected price needed, but an unreadable or contradicted live price still refuses
+  assert.equal(R.priceGuard(80, undefined, "fee", true), null);
+  assert.equal(R.priceGuard(undefined, undefined, "fee", true).code, "price_unknown");
+  assert.equal(R.priceGuard(80, 70, "fee", true).code, "price_changed");
+  assert.deepEqual([0, 5, -1, 1.5, "5", null, undefined].map(R.robux), [0, 5, null, null, null, null, null]);
+});
+
+test("ids in URL paths: strict ids only, and a dot segment never reaches fetch", async () => {
+  assert.deepEqual(["abc-1_2", 5, "5"].map(R.pathId), ["abc-1_2", "5", "5"]);
+  for (const v of ["../rolesets/9", "..", "a/b", "1?x=1", "1#x", "%2e%2e", "", "x".repeat(101), null, {}]) assert.equal(R.pathId(v), null, String(v));
+  const seen = [], f = async (u) => { seen.push(u); return json({}); };
+  for (const u of ["https://groups.roblox.com/v1/groups/7/announcements/../rolesets/9", "https://groups.roblox.com/v1/groups/7/%2E%2e/deactivate", "https://groups.roblox.com/v1/groups/.."])
+    await assert.rejects(R.rbxRequest(u, { method: "DELETE" }, f), (e) => R.requestError(e).code === "bad_url");
+  assert.equal(seen.length, 0);
+  await R.rbxRequest("https://groups.roblox.com/v1/groups/7?q=../x", {}, f); assert.equal(seen.length, 1, "dots in a query are data");
+  assert.equal(R.onlyOne({ assetId: 1, bundleId: 2 }, "assetId", "bundleId").code, "bad_request");
+  assert.equal(R.onlyOne({ assetId: 1 }, "assetId", "bundleId"), null);
+});
+
+test("uploads get a longer timeout than other requests", async () => {
+  const real = AbortSignal.timeout, ms = [];
+  AbortSignal.timeout = (n) => { ms.push(n); return real.call(AbortSignal, n); };
+  try {
+    await R.rbxRequest("https://groups.roblox.com/v1/x", {}, async () => json({}));
+    await R.rbxMultipart("https://apis.roblox.com/assets/x", { a: "b" }, async () => json({}));
+  } finally { AbortSignal.timeout = real; }
+  assert.deepEqual(ms, [15_000, 85_000]);
+});
+
+test("staged files: dropping frees the slot; chunks from another login are refused", () => {
+  const id = (c) => c.repeat(24), chunk = (fileId, index = 0, count = 2) => ({ fileId, index, count, data: "AAAA" });
+  for (const c of "1234") assert.equal(R.stageChunk(chunk(id(c)), "m1").ok, true);
+  assert.equal(R.stageChunk(chunk(id("5")), "m1").code, "busy");
+  R.dropFile({ fileId: id("1") });
+  assert.equal(R.stageChunk(chunk(id("5")), "m1").ok, true);
+  assert.equal(R.stagedLogin({ fileId: id("5") }), "m1");
+  assert.equal(R.stageChunk(chunk(id("5"), 1), "m2").code, "login_changed");
+  for (const c of "2345") R.dropFile({ fileId: id(c) });
+});
+
+test("spend: saved before sending, refused while open, keyed by user, action and target", async () => {
+  const s = { uid: 1, kind: "t", target: "x", check: "the list." }, at = (uid) => Object.values(store["mcp.jobs"]).filter((j) => j.kind === "t" && j.creator === `user:${uid}`);
+  let tokens = [], answer = () => json({}, 503);
+  const post = (token) => { tokens.push(token); assert.equal(at(1)[0]?.state ?? at(2)[0]?.state, "sending"); return R.rbxRequest("https://economy.roblox.com/v1/x", { method: "POST" }, async () => answer()); };
+  assert.equal((await R.spend(s, {}, post)).code, "unknown_outcome");
+  const again = await R.spend({ ...s, quote: 99 }, {}, post);
+  assert.equal(again.code, "unknown_outcome"); assert.match(again.error, /Check first: the list\./); assert.equal(tokens.length, 1);
+  assert.equal((await R.priorSpend(s, {}, async () => null)).code, "unknown_outcome");
+  assert.equal(await R.priorSpend({ ...s, uid: 2 }, {}), null, "another account is not blocked");
+  assert.equal(await R.priorSpend({ ...s, target: "y" }, {}), null);
+  // a forced resend keeps the token; a refusal of it does not close the first try
+  answer = () => json({}, 400);
+  assert.equal((await R.spend(s, { force: true }, post)).code, "http_error"); assert.equal(tokens[1], tokens[0]); assert.equal(at(1)[0].state, "unknown");
+  // force must be true, not just present
+  assert.equal((await R.spend(s, { force: "true" }, post)).code, "unknown_outcome");
+  // an old open job is never pruned
+  const job = at(1)[0]; store["mcp.jobs"][job.id].at = Date.now() - 30 * 86_400_000;
+  for (let i = 0; i < 205; i++) await R.saveJob({ kind: "filler", state: "done" });
+  assert.equal(at(1).length, 1);
+  // a dry run reads the proof without closing the job; a real call closes it and sends nothing
+  assert.equal((await R.priorSpend(s, { dryRun: true }, async () => ({ seen: 1 }))).data.reconciled, true); assert.equal(at(1)[0].state, "unknown");
+  assert.equal((await R.priorSpend(s, {}, async () => ({ seen: 1 }))).data.seen, 1); assert.equal(at(1).length, 0, "closed, so it ages out like any old job");
+  // never left this PC: closed, so the next call may send
+  await R.spend({ ...s, target: "z" }, {}, async () => { throw new DOMException("late", "NotSentError"); });
+  assert.equal(await R.priorSpend({ ...s, target: "z" }, {}), null);
 });
 
 test("job store: save, merge, find the newest match", async () => {

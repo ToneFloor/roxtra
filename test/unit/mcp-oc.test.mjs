@@ -73,6 +73,12 @@ test("ocRequest: key header, JSON body, retry on 429, and errors that never carr
     (e) => e.code === "missing_scope" && /roxtra_apikey_update/.test(e.message) && !JSON.stringify({ m: e.message, d: e.details }).includes("SECRET"));
   await assert.rejects(ocRequest(key, { path: "/x" }, async () => new Response("", { status: 401 })), (e) => e.code === "key_rejected");
   await assert.rejects(ocRequest(key, { url: "https://evil.example/x" }, f), (e) => e.code === "bad_url");
+  for (const path of ["/cloud/v2/universes/5/../6", "/cloud/v2/x/%2e%2E/y"]) await assert.rejects(ocRequest(key, { path }, f), (e) => e.code === "bad_request");
+  // a GET is retried after a 5xx, except one that reserves or changes something
+  let gets = 0;
+  const down = async () => { gets++; return new Response("", { status: 503, headers: { "retry-after": "0.01" } }); };
+  await assert.rejects(ocRequest(key, { path: "/x", once: true }, down), (e) => e.code === "http_error"); assert.equal(gets, 1);
+  await assert.rejects(ocRequest(key, { path: "/x" }, down)); assert.equal(gets, 4);
 });
 
 test("mcp.mjs stages a local file in chunks before the op and hands the worker a descriptor", async () => {
