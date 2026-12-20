@@ -71,7 +71,7 @@ const NAVBAR = (odd) => `<div id="navbar"><ul><li id="navbar-settings" class="na
   }, 60);
   btn.addEventListener("click", () => (wrap ? close() : open()));
 })();</script>`;
-const accountHtml = () => `<!doctype html><html><head><meta charset="utf-8"><title>Settings</title><style>${THEME_CSS}</style></head>
+const accountHtml = () => `<!doctype html><html><head><meta charset="utf-8"><meta name="user-data" data-userid="4242" data-name="pawtester" data-displayname="Paw Tester"><title>Settings</title><style>${THEME_CSS}</style></head>
 <body class="rbx-body theme-default dark-theme">${NAVBAR(false)}
 <div id="content"><div id="user-account" class="row page-content">
 <div id="react-user-account-base"><h1>Settings</h1><div id="settings-container"><div class="mobile-navigation-dropdown"></div>
@@ -106,7 +106,34 @@ ctx.on("request", (r) => {
   if (/settings-ui\.js/.test(r.url())) moduleRequests.push(r.url());
   if (/settings-header\.js/.test(r.url())) headerRequests++;
 });
-await ctx.route(/^https:\/\/(?!www\.)[a-z0-9-]+\.(roblox|rbxcdn)\.com\//, (r) => { leaks.push(r.request().url()); r.abort(); });
+// The settings previews read the signed-in account's own avatar, a game it played and its community (read-only GETs; one catalog POST
+// for prices). These are the ONLY other Roblox hosts the settings may reach: each is answered here, anything else is a leak.
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYPj/HwADAgH/jfY5tQAAAABJRU5ErkJggg==", "base64");
+const ME = 4242, previewCalls = [];
+const PREVIEW_API = [
+  [/^https:\/\/users\.roblox\.com\/v1\/users\/authenticated$/, () => ({ id: ME, name: "pawtester", displayName: "Paw Tester" })],
+  [/^https:\/\/avatar\.roblox\.com\/v2\/avatar\/users\/4242\/avatar$/, () => ({ playerAvatarType: "R15",
+    bodyColor3s: { headColor3: "F8D96D", torsoColor3: "0D69AC", rightArmColor3: "F8D96D", leftArmColor3: "F8D96D", rightLegColor3: "287F47", leftLegColor3: "287F47" },
+    assets: [{ id: 101, name: "Test Cap", assetType: { id: 8 } }, { id: 102, name: "Test Shirt", assetType: { id: 11 } }, { id: 103, name: "Idle anim", assetType: { id: 51 } }] })],
+  [/^https:\/\/catalog\.roblox\.com\/v1\/catalog\/items\/details$/, () => ({ data: [{ id: 101, name: "Test Cap", price: 75 }, { id: 102, name: "Test Shirt", price: 5 }] })],
+  [/^https:\/\/games\.roblox\.com\/v2\/users\/4242\/favorite\/games/, () => ({ data: [{ id: 9001 }] })],
+  [/^https:\/\/games\.roblox\.com\/v1\/games\?universeIds=9001$/, () => ({ data: [{ id: 9001, name: "Test Obby", playing: 1234, visits: 5600000, favoritedCount: 42000, maxPlayers: 30, updated: new Date(Date.now() - 3 * 3600e3).toISOString() }] })],
+  [/^https:\/\/games\.roblox\.com\/v1\/games\/votes\?universeIds=9001$/, () => ({ data: [{ id: 9001, upVotes: 90, downVotes: 10 }] })],
+  [/^https:\/\/groups\.roblox\.com\/v2\/users\/4242\/groups\/roles$/, () => ({ data: [{ group: { id: 76, name: "Some Club", memberCount: 9 }, role: { rank: 1 } }, { group: { id: 77, name: "Test Builders", memberCount: 3400 }, role: { rank: 255 } }] })],
+  [/^https:\/\/badges\.roblox\.com\/v1\/universes\/9001\/badges/, () => ({ data: [{ id: 501, name: "Welcome", statistics: { winRatePercentage: 0.008 } }, { id: 502, name: "Finish line", statistics: { winRatePercentage: 0.0004 } }] })],
+  [/^https:\/\/badges\.roblox\.com\/v1\/users\/4242\/badges\/awarded-dates/, () => ({ data: [{ badgeId: 501, awardedDate: "2026-11-02T10:00:00Z" }] })],
+  [/^https:\/\/thumbnails\.roblox\.com\/v1\/([a-z/-]+)\?\w+=([\d,]+)/, (m) => ({ data: m[2].split(",").map((id) => ({ targetId: +id, state: "Completed", imageUrl: `https://tr.rbxcdn.com/mock/${m[1].replace(/\//g, "-")}-${id}.png` })) })],
+];
+await ctx.route(/^https:\/\/(?!www\.)[a-z0-9-]+\.(roblox|rbxcdn)\.com\//, (r) => {
+  const req = r.request(), url = req.url();
+  if (req.method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors });
+  if (url.startsWith("https://tr.rbxcdn.com/mock/")) return r.fulfill({ status: 200, contentType: "image/png", body: PNG });
+  for (const [re, answer] of PREVIEW_API) {
+    const m = url.match(re);
+    if (m && (req.method() === "GET" || /catalog/.test(url))) { previewCalls.push(url); return r.fulfill({ status: 200, headers: { ...cors, "content-type": "application/json" }, body: JSON.stringify(answer(m)) }); }
+  }
+  leaks.push(url); r.abort();
+});
 await ctx.route("https://www.roblox.com/**", (r) => {
   const req = r.request(), u = new URL(req.url());
   if (req.method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors });
@@ -178,6 +205,52 @@ try {
   await page.locator(".example-dock img").first().evaluate(img => img.decode());
   check("six quick controls and a real preview", quick.length === 6 && quick.includes("peek.enabled") && quick.includes("theme.amoled")
     && await page.locator(".example-dock img").first().evaluate(img => img.naturalWidth > 0));
+  // ─ previews use the signed-in account's own avatar and items; extra people are placeholders ─
+  const dock = page.locator("#roxtra-panel .example-dock");
+  await dock.getByText("@pawtester").waitFor({ timeout: 8000 });
+  const card = await dock.locator(".outfit").evaluate((c) => ({ text: c.innerText, imgs: [...c.querySelectorAll("img")].map((i) => i.getAttribute("src")),
+    dots: [...c.querySelectorAll(".body-colors i")].map((i) => getComputedStyle(i).backgroundColor) }));
+  check("hover card preview: the account's own name, full-body picture, worn items, R15, body colours and item count",
+    card.text.includes("Paw Tester") && card.text.includes("@pawtester") && card.text.includes("R15") && card.text.includes("3 items total")
+    && card.imgs[0] === "https://tr.rbxcdn.com/mock/users-avatar-4242.png" && card.imgs.includes("https://tr.rbxcdn.com/mock/assets-101.png")
+    && card.imgs.includes("https://tr.rbxcdn.com/mock/assets-102.png") && card.imgs.length === 3 && card.dots[1] === "rgb(13, 105, 172)"
+    && !/Milo|miloblocks/.test(card.text), JSON.stringify(card));
+  await page.click("#nav-g-Games"); await page.getByRole("button", { name: "Public servers", exact: true }).click();
+  await page.click('#roxtra-panel [data-id="servers.enabled"] summary');
+  await dock.getByText("of 30 players").first().waitFor({ timeout: 8000 });
+  const srv = await dock.locator(".sample-server img").evaluateAll((is) => is.map((i) => [i.alt, i.getAttribute("src").slice(0, 19)]));
+  check("server browser preview: the played game's server size, other players are blank placeholders", srv.length > 0 && srv.every(([, src]) => src === "data:image/svg+xml,")
+    && srv[0][0] === "John Doe", JSON.stringify(srv));
+  await page.getByRole("button", { name: "Discover", exact: true }).click();
+  await page.click('#roxtra-panel [data-id="discover.tileButtons"] summary');
+  await dock.getByText("Test Obby").waitFor({ timeout: 8000 });
+  const tile = await dock.locator(".sample").evaluate((c) => ({ text: c.innerText, src: c.querySelector(".sample-tile>img").getAttribute("src") }));
+  check("game tile preview: a real game picture, name and rating", tile.src === "https://tr.rbxcdn.com/mock/games-icons-9001.png" && tile.text.includes("90%"), JSON.stringify(tile));
+  await page.getByRole("button", { name: "Badges", exact: true }).click();
+  await page.click('#roxtra-panel [data-id="games.badges"] summary');
+  await dock.getByText("Finish line").waitFor({ timeout: 8000 });
+  const bd = await dock.locator(".sample").innerText();
+  check("badges preview: the game's real badges, rarity and what the account owns", bd.includes("Welcome") && bd.includes("<0.1%") && bd.includes("0.8%") && bd.includes("You have 1 of 2"), bd);
+  await page.click("#nav-g-Home");
+  await page.click('#roxtra-panel [data-id="home.usernames"] summary');
+  await dock.getByText("@bob").waitFor({ timeout: 8000 });
+  const fr = await dock.locator(".sample").innerText();
+  check("friends preview: placeholder people only", fr.includes("John Doe") && fr.includes("@bob") && !fr.includes("pawtester") && !/Milo|Kit|Ash/.test(fr), fr);
+  await page.click("#nav-g-Avatar");
+  await page.click('#roxtra-panel [data-id="peek.groups"] summary');
+  await dock.getByText("Test Builders").waitFor({ timeout: 8000 });
+  const grp = await dock.locator(".sample").evaluate((c) => ({ text: c.innerText, src: c.querySelector("img").getAttribute("src") }));
+  check("community card preview: the account's own community, its emblem and member count", grp.text.includes("By @pawtester") && grp.text.includes("3.4K members")
+    && grp.src === "https://tr.rbxcdn.com/mock/groups-icons-77.png", JSON.stringify(grp));
+  await page.click('#roxtra-panel [data-id="profile.prices"] summary');
+  await dock.getByText("80 R$").waitFor({ timeout: 8000 });
+  const wear = await dock.locator(".sample").innerText();
+  check("wearing preview: the account's worn items with their real prices and total", wear.includes("75 R$") && wear.includes("5 R$") && wear.includes("80 R$"), wear);
+  const marks = await page.evaluate(() => [...document.getElementById("roxtra-panel").shadowRoot.querySelectorAll("#bar svg.rb path")].map((p) => p.getAttribute("d")));
+  check("the Roblox switch and the title use Roblox's own logo mark", marks.length === 2 && marks.every((d) => d === "M11.676 0 0 44.166 43.577 56l11.676-44.166zm20.409 35.827-12.177-3.308 3.264-12.342 12.182 3.308z"), JSON.stringify(marks));
+  check("previews only asked Roblox read-only account data it shows", previewCalls.length > 0 && previewCalls.every((u) => !/friends\.roblox|presence/.test(u)), previewCalls.join(" "));
+  await page.screenshot({ path: path.join(OUT, "rxs-previews-real.png") });
+  await page.click("#nav-quick");
   await page.fill("#q", "hover"); await page.locator('[data-id="peek.enabled"] mark').first().waitFor();
   const shown = await visible();
   check("search highlights a match and removes non-matches", shown.includes("peek.enabled") && !shown.includes("theme.amoled"));

@@ -5,6 +5,8 @@ import { ACCOUNT_CSS, BAR_CSS } from "../shared/settingsUiCss";
 import type { SettingsUi } from "../shared/settingsUi";
 
 const LIST = "ul.menu-vertical[role=tablist]";
+const SVG = "http://www.w3.org/2000/svg";
+const ROBLOX_MARK = "M11.676 0 0 44.166 43.577 56l11.676-44.166zm20.409 35.827-12.177-3.308 3.264-12.342 12.182 3.308z";
 const icons: Record<string, IconName> = {
   info: "avatar", security: "shield", privacy: "lock", notifications: "bell",
   billing: "spending", robux: "items", subscriptions: "plus",
@@ -20,7 +22,18 @@ export function mount(list: HTMLElement, start: boolean) {
   let layout = list.parentElement!;
   const host = h("div", { id: "roxtra-panel" });
   const shadow = host.attachShadow({ mode: "open" });
-  const rbMark = () => h("i", { class: "rb", "aria-hidden": "true" });
+  // Roblox's own logo mark, the exact path of the site's .icon-logo-r (tilted square with the square hole), in the text colour.
+  const rbMark = () => {
+    const svg = document.createElementNS(SVG, "svg");
+    svg.setAttribute("class", "rb");
+    svg.setAttribute("viewBox", "0 0 56 56");
+    svg.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS(SVG, "path");
+    path.setAttribute("fill-rule", "evenodd");
+    path.setAttribute("d", ROBLOX_MARK);
+    svg.append(path);
+    return svg;
+  };
   const logo = logoMark(19);
   logo.setAttribute("aria-hidden", "true");
   const roblox = h("button", { type: "button", id: "roblox" }, rbMark(), "Roblox");
