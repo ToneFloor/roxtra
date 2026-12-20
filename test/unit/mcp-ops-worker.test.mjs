@@ -133,6 +133,8 @@ test("webhooks: endpoints and bodies; URLs and secrets never shown, also in a dr
   const d = await call(W, { action: "create", userId: 3, ...h, dryRun: true });
   assert.equal(d.sent.length, 0);
   assert.ok(!JSON.stringify(d.r).includes("TOKEN") && !JSON.stringify(d.r).includes("S3CRET"), "dryRun hides them too");
+  const e = await call(W, { action: "create", userId: 3, ...h }, () => json(cfg, 400)), err = JSON.stringify(e.r);
+  assert.equal(e.r.code, "http_error"); assert.ok(!err.includes("TOKEN") && !err.includes("S3CRET"), "an error that repeats the request hides them too");
   await nothingSent(W, { action: "create", userId: 3, groupId: 7, ...h }, "bad_request");
   await nothingSent(W, { action: "create", userId: 3, ...h, url: "http://insecure.example/x" }, "bad_request");
 });

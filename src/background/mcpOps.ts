@@ -45,7 +45,7 @@ async function send(p: Obj, r: Req, read: boolean, f: typeof fetch, show: (d: un
     return { ok: true, data: { dryRun: true, method, url: r.url, ...(r.body !== undefined ? { body: show(r.body) } : {}), ...(r.quote !== undefined ? { quote: r.quote } : {}) } };
   }
   const res = await rbxRequest(r.url, { method, ...(r.body !== undefined ? { body: r.body } : {}), twoStepCode: code2(p) }, f);
-  if (!res.ok) return challengeOf(res) ?? httpError(res);
+  if (!res.ok) return challengeOf(res) ?? httpError({ ...res, data: show(res.data) }); // an error can repeat what was sent
   return { ok: true, data: show(res.data) };
 }
 /** Several reads in one action: {name: data}, or the first failure. */
