@@ -27,6 +27,8 @@ const CSS = `
 .rx-gx-x2{visibility:hidden;border:0;background:none;color:inherit;cursor:pointer;font-size:18px;line-height:1;padding:4px 8px;opacity:.7}
 .rx-gx-folder:hover .rx-gx-x2{visibility:visible}
 .rx-gx-add .rx-gx-fname{flex:1;font-size:13px}
+.rx-gx-add .rx-gx-hint{font-size:11px;opacity:.75;white-space:nowrap}
+.groups-list-item[draggable=true]:not(.rx-gx-add):hover{cursor:grab}
 .rx-gx-edit{width:100%;font:inherit;padding:2px 6px;border-radius:var(--rx-r2);border:1px solid var(--rx-line);background:var(--rx-surface-0);color:inherit}
 /* members: the row itself (the .groups-list-item anchor) is moved with a margin, which no padding utility of Roblox's can undo; the line shows membership at a glance */
 .groups-list-item[data-rx-fold]{margin-left:18px!important;border-left:2px solid var(--rx-line)}
@@ -216,11 +218,11 @@ export async function listExtras(s: Settings) {
   }
   function addRow(listEl: HTMLElement): HTMLElement {
     let el = sidebar!.querySelector<HTMLElement>(".rx-gx-add");
-    if (!el) el = h("div", { class: "groups-list-item rx-gx-add content-muted", "data-rx-row": "1", "data-rx-add": "1" }, h("span", { class: "rx-gx-fname" }, "+ New folder"));
+    if (!el) el = h("div", { class: "groups-list-item rx-gx-add content-muted", "data-rx-row": "1", "data-rx-add": "1" }, h("span", { class: "rx-gx-fname" }, "+ New folder"), h("span", { class: "rx-gx-hint" }, "drag to reorder · ★ to pin"));
     if (el.parentElement !== listEl) listEl.append(el);
     const label = el.querySelector<HTMLElement>(".rx-gx-fname")!;
     if (!label.querySelector("input")) label.textContent = "+ New folder";
-    el.style.order = String(LAST - 1);
+    el.style.order = "-1"; // first row of the list, so folders and ordering are easy to find (was last, under 40+ communities)
     return el;
   }
   function drawRows(listEl: HTMLElement, items: HTMLElement[]) {

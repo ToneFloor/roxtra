@@ -4,7 +4,6 @@
 // It never moves Roblox's nodes: it only saves roxtra.communityLayout, and content/communityEarly.ts (core, document_start)
 // turns that into CSS. One layout for every community, or "Only for this community" (its own copy, capped, oldest dropped).
 import { h, injectStyle, closeAnimated, waitFor } from "../shared/dom";
-import { dock } from "../shared/dock";
 import { icon } from "../shared/icons";
 import { siteSaveError } from "../shared/settingsCore";
 import { panelCss, sortableRows, type SortRow } from "../shared/layoutPanel";
@@ -143,6 +142,17 @@ function render(): void {
   }
 }
 
+/** Anchors the panel under the "Edit layout" button (page coordinates, so it scrolls with the page). */
+function place(): void {
+  const btn = document.getElementById(BTN);
+  if (!root || !btn) return;
+  const r = btn.getBoundingClientRect(), w = Math.min(360, innerWidth - 16);
+  Object.assign(root.style, { position: "absolute", zIndex: "1001", width: `${w}px`, top: `${Math.round(r.bottom + scrollY + 8)}px`,
+    left: `${Math.round(Math.max(8, Math.min(r.right - w, innerWidth - w - 8)) + scrollX)}px`, bottom: "", right: "" });
+  if (panel) Object.assign(panel.style, { maxHeight: `${Math.max(200, innerHeight - (r.bottom + 8) - 64)}px`, overflowY: "auto" }); // stop above the chat bar
+}
+addEventListener("resize", () => { if (panel) place(); }, { passive: true });
+
 function toggle(open: boolean): void {
   if (!panel?.isConnected) panel = null;
   const btn = document.getElementById(BTN);
@@ -151,8 +161,8 @@ function toggle(open: boolean): void {
     panel = h("div", { class: "rx-lay-panel", role: "dialog", "aria-label": "Community layout" });
     panel.addEventListener("keydown", (e) => { if (e.key === "Escape") { toggle(false); document.getElementById(BTN)?.focus(); } });
     root.prepend(panel);
-    dock(root, "left"); // bottom left, clear of Roblox's chat bar and the left menu (shared/dock.ts)
     render();
+    place(); // under the "Edit layout" button, right-aligned to it: never over the communities list or the chat bar
     panel.querySelector<HTMLElement>("input,button.rx-sm")?.focus();
   } else if (!open && panel) {
     closeAnimated(panel, { remove: true }); panel = null;
