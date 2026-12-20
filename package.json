@@ -1,6 +1,6 @@
 {
   "name": "roxtra",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Free, fast Roblox website extension",
   "scripts": {
     "build": "node build.mjs",
