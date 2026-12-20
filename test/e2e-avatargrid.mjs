@@ -125,7 +125,7 @@ const marks = (p) => p.$$eval("#recent li.item-card", (l) => l.map((x) => x.data
 const accCount = () => AV.assets.filter((a) => [8, 41, 42, 43, 44, 45, 46, 47].includes(ITEMS[a.id]?.[0])).length;
 
 try {
-  await setSettings({ "avatar.aved": false }); // this file tests Roblox's own grid + the Advanced panel; the staged ROXTRA editor is test/e2e-aved.mjs
+  await setSettings({ "avatar.aved": false, "avatar.quick": false }); // avatar.quick has its own suite (e2e-avside.mjs); this file tests Roblox's own grid + the Advanced panel; the staged ROXTRA editor is test/e2e-aved.mjs
   const page = await ctx.newPage();
   page.on("pageerror", (e) => errs.push(e.message));
   await setup(page);

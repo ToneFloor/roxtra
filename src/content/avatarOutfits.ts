@@ -60,10 +60,10 @@ async function check(card: HTMLElement) {
   if (looksFine(thumb)) { io.unobserve(card); return; }
   const st = (await states("users/outfits", [id])).get(id);
   if (st === "Completed") { io.unobserve(card); return; }
-  if (!isBrokenState(st)) return; // Pending / unknown: looked at again when it scrolls back into view
+  if (!isBrokenState(st)) { again(card); return; } // Pending / unknown (429): asked again with backoff while on screen
   card.dataset.rxOb = String(id); io.unobserve(card);
   let ins: Inspection;
-  try { ins = await inspectOutfit(id); } catch { delete card.dataset.rxOb; return; }
+  try { ins = await inspectOutfit(id); } catch { delete card.dataset.rxOb; again(card); return; }
   if (!ins.bad.length) return; // blocked for another reason: Roblox's own click is left alone
   info.set(id, ins);
   decorate(card, ins);
@@ -77,6 +77,15 @@ function settle(card: HTMLElement, ins: Inspection, pic: string | null) {
   clearTimeout(retryT.get(card)); retryT.set(card, window.setTimeout(() => { if (card.isConnected) io.observe(card); }, 95_000));
 }
 const retryT = new WeakMap<HTMLElement, number>();
+/** Look at a card again later (4 s, 12 s, 36 s, ... capped at 5 tries per card): Roblox still rendering, or a request was refused. */
+const tries = new WeakMap<HTMLElement, number>();
+function again(card: HTMLElement) {
+  const n = tries.get(card) ?? 0;
+  if (n >= 5) return;
+  tries.set(card, n + 1);
+  io.unobserve(card);
+  clearTimeout(retryT.get(card)); retryT.set(card, window.setTimeout(() => { if (card.isConnected) io.observe(card); }, 4000 * 3 ** n));
+}
 const io = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) void check(e.target as HTMLElement); }, { rootMargin: "150px 0px" });
 
 let scanT = 0;
@@ -93,6 +102,10 @@ function scan() {
   }
 }
 function later() { clearTimeout(scanT); scanT = window.setTimeout(scan, 250); }
+// a tab click (Avatars > Creations) draws a NEW card list only after Roblox's fetch: look again a little later too (live 2026-12-19:
+// without this the new list was only found on the next scroll, so its blocked outfits kept the grey placeholder)
+let lateT = 0;
+function afterClick() { later(); clearTimeout(lateT); lateT = window.setTimeout(() => { scan(); lateT = window.setTimeout(scan, 2500); }, 1200); }
 
 let asking = false;
 async function askWear(ins: Inspection, card: HTMLElement) {
@@ -133,7 +146,7 @@ document.addEventListener("click", (e) => {
     const ins = info.get(Number(card.dataset.rxObId));
     if (ins && !(menu && card.contains(menu) && menu !== card)) { e.preventDefault(); e.stopImmediatePropagation(); void askWear(ins, card); return; }
   }
-  later();
+  afterClick();
 }, { capture: true });
 addEventListener("scroll", later, { passive: true });
 scan();

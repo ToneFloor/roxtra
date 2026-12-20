@@ -355,7 +355,7 @@ try {
 
   // ── K. fallbacks ──
   const untouched = (p) => p.evaluate(() => ({ ed: !!document.querySelector("#rx-aved-view,#rx-aved-left,#rx-aved-right"), hid: document.querySelectorAll("[data-rx-aved-hide]").length,
-    pic: !!document.querySelector(".thumbnail-holder") && getComputedStyle(document.querySelector(".thumbnail-holder")).display !== "none", adv: !!document.querySelector("[data-rx=advanced-btn]"),
+    pic: !!document.querySelector(".thumbnail-holder") && getComputedStyle(document.querySelector(".thumbnail-holder")).display !== "none", adv: !!document.querySelector("[data-rx=advanced-btn], #rx-side") /* avatar.quick (default on) folds Advanced into the quick tools */,
     tabs: document.querySelector("ul#horizontal-tabs").getClientRects().length > 0 }));
   await setSettings({ "avatar.aved": false });
   await open(page); await sleep(2500);
@@ -370,7 +370,7 @@ try {
   for (const missing of ["thumb", "tabcontent"]) {
     pageOpts = { missing };
     await open(page);
-    await page.waitForSelector("[data-rx=advanced-btn]", { timeout: 30000 }).catch(() => null);
+    await page.waitForSelector("[data-rx=advanced-btn], #rx-side", { timeout: 30000 }).catch(() => null);
     const m = await untouched(page);
     if (missing === "thumb") await page.screenshot({ path: path.join(OUT, "aved-fallback.png") });
     check(`K no ${missing === "thumb" ? ".avatar-thumbnail" : ".tab-content"}: nothing mounted or hidden, Roblox's tabs as they were, Advanced offered instead`, !m.ed && m.hid === 0 && m.tabs && m.adv && (missing === "thumb" || m.pic), JSON.stringify(m));
