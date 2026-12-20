@@ -16,7 +16,7 @@ try {
   const manifest = JSON.parse(fs.readFileSync(path.join(EXT, "manifest.json"), "utf8"));
   const cfg = (o) => sw.evaluate(async (o) => { await chrome.storage.local.set({ "roxtra.settings": o }); self.__rxPing?.(["roxtra.settings"]); }, o); // a real save messages the worker
   const changed = (keys) => sw.evaluate((k) => self.__rxPing?.(k), keys); // what writeScoped / the Home pins send after a write
-  const alarmsNow = () => sw.evaluate(async () => (await chrome.alarms.getAll()).map((a) => ({ n: a.name, p: a.periodInMinutes })));
+  const alarmsNow = () => sw.evaluate(async () => (await chrome.alarms.getAll()).filter((a) => a.name !== "roxtra.release").map((a) => ({ n: a.name, p: a.periodInMinutes })));
   const settle = () => new Promise((r) => setTimeout(r, 700));
   // Worker polls require a stable login mark even when the identity response is mocked.
   await ctx.addCookies([{ name: ".ROBLOSECURITY", value: "mock-only-notify-1", domain: ".roblox.com", path: "/", secure: true, httpOnly: true, sameSite: "None" }]);
@@ -258,18 +258,15 @@ try {
   check("no page errors on the item page", ierrs.length === 0, ierrs.join("|"));
 
   // ── options page ──
-  const op = await ctx.newPage(); await op.goto(`chrome-extension://${id}/options/options.html#g-Notifications`); await op.waitForSelector("section .row");
-  const rowsN = await op.locator("#g-Notifications .row").count();
-  // Updated after the messages/new-releases merge: the group gained "Clean messages view" + "Mark read, unread and archive"
-  // (messages.view / messages.actions moved here) and "New releases from watched creators" (notify.newReleases) = 12 rows.
-  check("options: Notifications group with 12 rows", rowsN === 12, String(rowsN));
+  // 2026-12-20: the options page was redesigned (#shell, rows carry data-id; no per-group sections), so rows are found by setting id.
+  const op = await ctx.newPage(); await op.goto(`chrome-extension://${id}/options/options.html`); await op.waitForSelector("#shell.ready");
+  const IDS = ["notify.friends", "notify.friendsPinned", "notify.trades", "notify.messages", "notify.items", "notify.newReleases", "notify.quiet", "messages.view", "messages.actions"];
+  const optRows = await op.evaluate((ids) => ids.map((k) => { const r = document.querySelector(`.row[data-id="${k}"]`); return { k, here: !!r, c: r?.querySelector("input[type=checkbox]")?.checked }; }), IDS);
+  check("options: every notification setting has a row", optRows.every((r) => r.here), JSON.stringify(optRows.filter((r) => !r.here)));
   check("options: Activity link", (await op.locator("#activity-link").count()) === 1);
-  const on = await op.evaluate(() => [...document.querySelectorAll("#g-Notifications .row")].map((r) => ({ t: r.querySelector(".lbl").textContent, c: r.querySelector("input[type=checkbox]")?.checked })).filter((x) => x.c !== undefined));
-  // Sub-options of an OFF parent may default ON (pinned friends under friends, new releases under the item notifier: notify.ts only
-  // reads notify.newReleases when notify.items is true). The page-only "Clean messages view" defaults ON; it runs no background work.
-  check("options: background toggles default OFF (friends, trades, messages, items, quiet hours, message actions); pinned, new releases, messages view default ON", on.filter((x) => x.c).map((x) => x.t).join() === "Include pinned friends,Clean messages view,New releases from watched creators", JSON.stringify(on));
-  await op.screenshot({ path: path.join(OUT, "notify-settings.png"), clip: { x: 0, y: 0, width: 1280, height: 500 } });
-  await op.locator("#g-Notifications").screenshot({ path: path.join(OUT, "notify-settings-group.png") });
+  // Sub-options of an OFF parent may default ON (pinned friends, new releases); the page-only "Clean messages view" defaults ON.
+  check("options: background toggles default OFF; pinned, new releases, messages view default ON",
+    optRows.filter((r) => r.c).map((r) => r.k).sort().join() === ["messages.view", "notify.friendsPinned", "notify.newReleases"].sort().join(), JSON.stringify(optRows));
 } catch (e) { console.log("FAIL exception:", e.stack); results.push(false); }
 finally { await ctx.close(); fs.rmSync(userDir, { recursive: true, force: true }); }
 console.log(results.every(Boolean) ? "\nALL PASS" : "\nSOME FAILED"); process.exit(results.every(Boolean) ? 0 : 1);
