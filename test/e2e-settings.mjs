@@ -278,6 +278,20 @@ try {
   await putS({ "peek.delay": 900 });
   await o2.locator('[data-id="peek.delay"] input').waitFor();
   check("a later edit invalidates the earlier Undo", await o2.locator("#toast button").isHidden() && (await getS())["peek.delay"] === 900);
+  await o2.click("#g-Avatar .gres");
+  await waitForSave("peek.delay", 350);
+  // Queue Undo behind an edit that has not reached storage or the UI yet.
+  await o2.evaluate(() => new Promise(held => {
+    void navigator.locks.request("roxtra.settings", async () => {
+      await new Promise(release => { window.finishEdit = release; held(); });
+      const data = await chrome.storage.local.get("roxtra.settings");
+      data["roxtra.settings"]["peek.delay"] = 800;
+      await chrome.storage.local.set(data);
+    });
+  }));
+  await o2.click("#toast button");
+  await o2.evaluate(() => { window.finishEdit(); return navigator.locks.request("roxtra.settings", () => {}); });
+  check("queued Undo cannot replace a newer saved value", (await getS())["peek.delay"] === 800);
   const delaySlider = o2.locator('[data-id="peek.delay"] input');
   await putS({ "peek.delay": 400 });
   await o2.waitForFunction(() => document.querySelector('[data-id="peek.delay"] input').value === "400");
@@ -301,6 +315,13 @@ try {
   await o2.locator("#q").focus();
   await waitForSave("home.greetingMine", "Welcome");
   check("the replacement greeting survives blur", await greeting.inputValue() === "Welcome" && await greeting.isVisible());
+  await greeting.fill("Saved here");
+  await waitForSave("home.greetingMine", "Saved here");
+  await putS({ "home.greetingMine": "Newer message" });
+  await o2.locator("#q").focus();
+  await o2.evaluate(() => navigator.locks.request("roxtra.settings", () => {}));
+  check("blur after autosave keeps the other tab's greeting",
+    (await getS())["home.greetingMine"] === "Newer message" && await greeting.inputValue() === "Newer message");
   await putS({ "trades.insights": true, "trades.rolimons": true, "trades.native": true, "trades.level": "expert" });
   const level = o2.locator('[data-id="trades.level"] select');
   await level.waitFor();

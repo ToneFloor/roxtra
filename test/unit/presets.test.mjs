@@ -63,8 +63,5 @@ for (const name of ["recommended", "minimal"]) {
 }
 assert.equal(P.presetTarget(fake, "recommended").a, true);
 assert.equal(P.presetTarget(fake, "recommended").late, false);
-// a preset that forgot the rule would fail here: simulate by checking the guard itself detects a violation
-const bad = { ...P.presetTarget(fake, "recommended"), bg: true };
-assert.throws(() => { for (const o of fake) if (o.risk) assert.notEqual(bad[o.id], true); }, "guard can fail");
 
 console.log("presets.test.mjs ok");

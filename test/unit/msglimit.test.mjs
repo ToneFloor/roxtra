@@ -57,10 +57,10 @@ assert.equal(per, 3, "rx-open-tabs: burst of 3 messages");
 assert.equal(loop({ type: "rx-open-tabs", urls: Array(100).fill(url) }, tab(3), 10), 3 * 25, "each allowed message still opens at most OPEN_ALL_MAX tabs");
 assert.equal(loop({ type: "rx-open-tabs", urls: [url] }, { ...tab(4), id: "evil" }), 0, "other extensions are still ignored");
 // Exercise the real listener. Reject an entire edit if any part is outside the site's allowed settings.
-function save(patch, sender = tab(1)) {
+function save(patch, sender = tab(1), expected) {
   return new Promise(resolve => {
     for (const fn of live.get("runtime.onMessage")) {
-      if (fn({ type: "rx-save-settings", patch }, { id: "x", ...sender }, resolve) === true) return;
+      if (fn({ type: "rx-save-settings", patch, expected }, { id: "x", ...sender }, resolve) === true) return;
     }
     resolve(undefined);
   });
@@ -78,5 +78,9 @@ const stored = async () => (await chrome.storage.local.get("roxtra.settings"))["
 assert.equal(await stored(), undefined);
 const good = { ...edit, "peek.delay": 700, "streamer.preset": "off", "streamer.last": "custom" };
 assert.equal(await save(good), true);
+const undo = { "peek.delay": 350, "peek.enabled": true };
+assert.equal(await save(undo, tab(1), { "peek.delay": 800, ...edit }), false, "one stale value rejects the whole Undo");
 assert.deepEqual(await stored(), good);
+assert.equal(await save(undo, tab(1), { "peek.delay": 700, ...edit }), true);
+assert.deepEqual(await stored(), { ...good, ...undo });
 console.log("msglimit.test.mjs: all assertions passed");

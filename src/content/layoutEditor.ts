@@ -42,12 +42,17 @@ export function createEditor(host: EditorHost): Editor {
   let panel: HTMLElement | null = null;
   let tab: Region | "retro" | "share" = "sidebar";
 
-  const saveLayout = (next: LayoutCfg) => chrome.storage.local.set({ [LAYOUT_KEY]: normalizeLayout(next) });
+  // A Home reset must finish before a later move, even in another Roblox tab.
+  const saveLayout = (patch: Partial<LayoutCfg>, homeOrder?: boolean) => navigator.locks.request(LAYOUT_KEY, async () => {
+    if (homeOrder !== undefined) await saveSiteSettings({ "home.order": homeOrder });
+    const current = (await chrome.storage.local.get(LAYOUT_KEY))[LAYOUT_KEY] as LayoutCfg | undefined;
+    await chrome.storage.local.set({ [LAYOUT_KEY]: normalizeLayout({ ...current, ...patch }) });
+  }).catch(siteSaveError);
 
   function commit(region: Region, list: ListCfg, live: LiveItem[]): Promise<void> {
     // Re-merge so removed Roblox items are forgotten and new ones are placed.
     const merged = fromEntries(mergeLive(list, live), list.links);
-    return saveLayout({ ...host.cfg(), [region]: merged });
+    return saveLayout({ [region]: merged });
   }
 
   // ── Home: real sections (shared/homeLayout.ts keys), applied by the Home bundle from roxtra.layout `home` ──
@@ -56,8 +61,7 @@ export function createEditor(host: EditorHost): Editor {
     const s = host.settings();
     const wrap = document.querySelector<HTMLElement>("[data-rx-ho]") ?? sectionWrap(document.querySelector(".game-home-page-container .friend-carousel-container"));
     const live: HomeSection[] = wrap ? liveLabeled(wrap) : [];
-    const reset = (order: boolean) => saveSiteSettings({ "home.order": order })
-      .then(() => saveLayout({ ...host.cfg(), home: emptyList() })).catch(siteSaveError);
+    const reset = (order: boolean) => saveLayout({ home: emptyList() }, order);
     const resetBar = h("div", { class: "rx-bar" },
       h("button", { class: "rx-sm", type: "button", onclick: () => reset(false) }, "Reset to Roblox's order"),
       h("button", { class: "rx-sm", type: "button", title: "Friends, Continue and Favorites first, the rest in Roblox's order", onclick: () => reset(true) }, "ROXTRA default"));
@@ -66,7 +70,7 @@ export function createEditor(host: EditorHost): Editor {
       return box;
     }
     const entries = homeEntries(homePlan(homeFrom(host.cfg()), s?.["home.order"] !== false, s?.["home.hideEvent"] !== false), live);
-    const save = (list: typeof entries) => saveLayout({ ...host.cfg(), home: toSaved(list) });
+    const save = (list: typeof entries) => saveLayout({ home: toSaved(list) });
     const move = (from: number, to: number) => {
       if (to < 0 || to >= entries.length || from === to) return;
       const next = entries.slice();
@@ -80,8 +84,14 @@ export function createEditor(host: EditorHost): Editor {
         h("span", { class: "rx-grip", "aria-hidden": "true" }),
         h("label", { class: "rx-chk", title: "Show" },
           h("input", { type: "checkbox", checked: !e.hidden, "aria-label": `Show ${e.label}`, onchange: (ev: Event) => {
-            const show = (ev.target as HTMLInputElement).checked;
-            if (e.key === "event") { void saveSiteSettings({ "home.hideEvent": !show }).catch(siteSaveError); return; } // the banner keeps its own switch
+            const input = ev.target as HTMLInputElement, show = input.checked;
+            if (e.key === "event") {
+              void saveSiteSettings({ "home.hideEvent": !show }).catch(() => {
+                input.checked = host.settings()?.["home.hideEvent"] === false;
+                siteSaveError();
+              });
+              return;
+            }
             void save(entries.map((x) => (x.key === e.key ? { ...x, hidden: !show } : x)));
           } })),
         h("span", { class: "rx-lbl", title: e.label }, e.label),
@@ -140,7 +150,7 @@ export function createEditor(host: EditorHost): Editor {
         h("button", { class: "rx-sm", type: "submit" }, "Add link")));
     }
     box.append(h("div", { class: "rx-bar" },
-      h("button", { class: "rx-sm", type: "button", onclick: () => saveLayout({ ...host.cfg(), [region]: emptyList() }) }, `Reset ${label.toLowerCase()}`)));
+      h("button", { class: "rx-sm", type: "button", onclick: () => saveLayout({ [region]: emptyList() }) }, `Reset ${label.toLowerCase()}`)));
     return box;
   }
 

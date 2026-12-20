@@ -91,13 +91,13 @@ export const BAR_CSS = `
   #bar h1 .rb{display:none}
   #bar [role=group]{justify-self:end}
   #bar button{font-size:13px;gap:7px;min-width:0;padding:7px 11px}
-  #bar label{width:calc(100% - 80px);grid-row:2;grid-column:1/-1;justify-self:start}
-  #bar #browse{display:flex;justify-self:end;grid-area:2/2;padding:6px 0;color:var(--text);font-size:14px}
+  #bar label{width:calc(100% - 96px);grid-row:2;grid-column:1/-1;justify-self:start}
+  #bar #browse{display:flex;justify-self:end;grid-area:2/2;padding:6px 8px;color:var(--text);font-size:14px}
 }
 @container rx-settings (max-width:310px){
   #bar button{padding:6px 8px}
   #bar button :is(i,svg),#bar label svg{display:none}
-  #bar label{width:calc(100% - 59px)}
+  #bar label{width:calc(100% - 75px)}
   #bar input{padding-left:9px}
 }
 `;

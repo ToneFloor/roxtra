@@ -48,8 +48,9 @@ async function read(): Promise<Settings> {
 }
 
 // Web Locks are per origin. Run site edits in the worker so they share the extension pages' lock.
-export async function saveSiteSettings(patch: Settings): Promise<void> {
-  const ok = await chrome.runtime.sendMessage({ type: "rx-save-settings", patch });
+export async function saveSiteSettings(patch: Settings | "reset", expected?: Settings): Promise<void> {
+  const ok = await chrome.runtime.sendMessage(patch === "reset"
+    ? { type: "rx-reset-settings" } : { type: "rx-save-settings", patch, expected });
   if (ok !== true) throw new Error("Could not save settings");
   S.read = null;
 }
@@ -70,11 +71,16 @@ const locked = <T>(fn: () => Promise<T>): Promise<T> => {
   return run;
 };
 
-export function saveSettings(patch: Settings): Promise<void> {
+export function saveSettings(patch: Settings, expected?: Settings): Promise<void> {
   return locked(async () => {
     // merge into what is stored, never into DEFAULTS: otherwise every default gets frozen into storage on the first save
     const got = await chrome.storage.local.get(KEY);
-    await chrome.storage.local.set({ [KEY]: { ...((got[KEY] as Settings) ?? {}), ...patch } });
+    const stored = (got[KEY] as Settings) ?? {};
+    // Undo may have waited behind a newer edit that the UI had not seen yet.
+    if (expected && Object.entries(expected).some(([id, v]) => (stored[id] ?? DEFAULTS[id]) !== v)) {
+      throw new Error("Settings changed before Undo");
+    }
+    await chrome.storage.local.set({ [KEY]: { ...stored, ...patch } });
     S.read = null;
   }).then(() => pingWorker([KEY])); // the worker re-checks its alarms and menus (it no longer watches storage)
 }
@@ -117,8 +123,17 @@ export function migrateSettings(risky: Settings = OLD_RISKY_DEFAULTS): Promise<v
   });
 }
 
-export function resetSettings(): Promise<void> {
-  return locked(async () => { await chrome.storage.local.remove(KEY); S.read = null; }).then(() => pingWorker([KEY]));
+export function resetSettings(ids?: string[]): Promise<void> {
+  return locked(async () => {
+    if (ids) {
+      const stored = (await chrome.storage.local.get(KEY))[KEY] as Settings | undefined;
+      if (stored) {
+        for (const id of ids) delete stored[id];
+        await chrome.storage.local.set({ [KEY]: stored });
+      }
+    } else await chrome.storage.local.remove(KEY);
+    S.read = null;
+  }).then(() => pingWorker([KEY]));
 }
 
 export function watchSettings(cb: (s: Settings) => void): () => void {

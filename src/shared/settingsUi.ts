@@ -69,7 +69,8 @@ export async function mountSettingsUi(container: HTMLElement, opts: {
   const C = findChrome();
   const { root, status: statusEl, q: qEl, toast: toastEl, dlg, dlgBody, dlgCss, file } = C;
   // A retry reuses the search box. Attach listeners only after the initial read succeeds.
-  let cur = await loadSettings();
+  let confirmed = await loadSettings();
+  let cur = { ...confirmed };
   const cleanups: (() => void)[] = [];
   const listen = <E extends EventTarget>(t: E, type: string, fn: (e: Event) => void, o?: AddEventListenerOptions) => { t.addEventListener(type, fn, o); cleanups.push(() => t.removeEventListener(type, fn, o)); };
 
@@ -107,15 +108,16 @@ export async function mountSettingsUi(container: HTMLElement, opts: {
     if (toastEl.contains(tree.activeElement)) root.focus({ preventScroll: true });
     toastEl.querySelector("button")?.remove();
   }
-  function toast(msg: string, action?: { label: string; run: () => void; expected?: Settings }) {
+  function toast(msg: string, action?: { undo: Settings; expected: Settings; focus?: Control }) {
     undoExpected = action?.expected;
     toastEl.replaceChildren(h("span", null, msg));
     toastEl.classList.toggle("act", !!action);
     if (action) toastEl.append(h("button", { type: "button", onclick: (e: Event) => {
       if (!e.isTrusted) return;
       dismissToast();
-      action.run();
-    } }, action.label));
+      commit(action.undo, false, action.expected);
+      action.focus?.focus();
+    } }, "Undo"));
     toastEl.classList.add("on");
     // During a Roblox layout replacement, docking a detached toast would move it out of the panel.
     if (embedded && toastEl.isConnected) {
@@ -126,25 +128,26 @@ export async function mountSettingsUi(container: HTMLElement, opts: {
   }
 
   // ───────── saving (saveSettings runs one at a time, in order) ─────────
-  async function persist(patch: Settings, notify = false) {
+  async function persist(patch: Settings, notify: boolean, expected?: Settings) {
     try {
-      await (embedded ? saveSiteSettings : saveSettings)(patch);
+      await (embedded ? saveSiteSettings : saveSettings)(patch, expected);
       if (notify && embedded) toast("Saved");
       return true;
     } catch {
-      toast("Could not save");
-      try { cur = await loadSettings(); } catch { return false; }
+      toast(expected ? "Could not undo. Check the latest settings." : "Could not save");
+      try { confirmed = await loadSettings(); } catch { /* keep the last confirmed values */ }
+      cur = { ...confirmed };
       syncAll(); filter();
       return false;
     }
   }
 
   /** Apply a change to every open view and save it. */
-  function commit(patch: Settings, singleEdit = false) {
+  function commit(patch: Settings, singleEdit = false, expected?: Settings) {
     const preset = cur["streamer.preset"];
     if (patch["streamer.preset"] === "off" && preset !== "off") patch = { ...patch, "streamer.last": preset };
     Object.assign(cur, patch);
-    const saved = persist(patch, singleEdit);
+    const saved = persist(patch, singleEdit, expected);
     syncAll();
     if (!singleEdit || page.changed()) filter();
     return saved;
@@ -156,10 +159,7 @@ export async function mountSettingsUi(container: HTMLElement, opts: {
       const row = rows.get(id)!;
       const focused = row.el.contains(tree.activeElement);
       commit(patch);
-      toast(`${row.o.label} reset`, { label: "Undo", expected: { [id]: v }, run: () => {
-        commit({ [id]: previous });
-        row.ctl.focus();
-      } });
+      toast(`${row.o.label} reset`, { undo: { [id]: previous }, expected: patch, focus: row.ctl });
       if (focused && row.el.hidden) toastEl.querySelector("button")?.focus({ preventScroll: true });
       return;
     }
@@ -221,12 +221,15 @@ export async function mountSettingsUi(container: HTMLElement, opts: {
       case "textarea": {
         let t = 0;
         const flush = () => {
-          clearTimeout(t);
+          if (!t) return; // blur after autosave must not replay an old value
+          clearTimeout(t); t = 0;
           if (ta.value !== cur[o.id]) set(o.id, ta.value);
         };
         cleanups.push(() => clearTimeout(t));
         const ta = h("textarea", { spellcheck: false, placeholder: o.id === "adv.customCss" ? "/* your css */" : "One per line, e.g. {time}, {name}! Ready to play?", "aria-labelledby": labelId,
-          oninput: (e: Event) => { if (!real(e)) return; clearTimeout(t); t = window.setTimeout(flush, 500); }, onchange: (e: Event) => { if (real(e)) flush(); } });
+          oninput: (e: Event) => { if (!real(e)) return; clearTimeout(t); t = window.setTimeout(flush, 500); },
+          onchange: (e: Event) => { if (real(e)) flush(); },
+          onblur: () => { if (!t) ta.value = String(cur[o.id] ?? o.default); } });
         return { ctl: ta, wrap: ta, out: null };
       }
     }
@@ -315,7 +318,7 @@ export async function mountSettingsUi(container: HTMLElement, opts: {
     const n = Object.keys(patch).length;
     if (!n) return;
     commit(patch);
-    toast(`${g.name}: ${n} setting${n === 1 ? "" : "s"} reset`, { label: "Undo", expected: patch, run: () => commit(undo) });
+    toast(`${g.name}: ${n} setting${n === 1 ? "" : "s"} reset`, { undo, expected: patch });
   }
 
   // ───────── showing current values ─────────
@@ -465,7 +468,7 @@ export async function mountSettingsUi(container: HTMLElement, opts: {
     if (!n) { toast(`${PRESET_INFO[name].title}: already set`); return; }
     const undo: Settings = {}; for (const id of ids) undo[id] = cur[id];
     commit(patch);
-    toast(`${PRESET_INFO[name].title}: ${n} setting${n === 1 ? "" : "s"} changed`, { label: "Undo", expected: patch, run: () => commit(undo) });
+    toast(`${PRESET_INFO[name].title}: ${n} setting${n === 1 ? "" : "s"} changed`, { undo, expected: patch });
   }
 
   function buildAbout(): HTMLElement {
@@ -481,13 +484,11 @@ export async function mountSettingsUi(container: HTMLElement, opts: {
   // ───────── header actions ─────────
   listen(C.reset, "click", async (e) => {
     if (!real(e) || !confirm(embedded ? "Reset the Roxtra settings shown here to defaults?" : "Reset all Roxtra settings to defaults?")) return;
-    if (embedded) { // only what this panel offers: the options-page-only settings keep their values
-      const patch: Settings = {}; for (const o of offered) patch[o.id] = o.default;
-      if (await commit(patch)) toast("All settings shown here reset");
-      return;
-    }
-    try { await resetSettings(); } catch { toast("Could not reset"); return; }
-    cur = { ...DEFAULTS }; syncAll(); filter(); toast("All settings reset");
+    try {
+      if (embedded) await saveSiteSettings("reset");
+      else await resetSettings();
+      toast(embedded ? "All settings shown here reset" : "All settings reset");
+    } catch { toast("Could not reset"); }
   });
   listen(C.exportBtn, "click", async (e) => {
     if (!real(e)) return;
@@ -589,8 +590,9 @@ export async function mountSettingsUi(container: HTMLElement, opts: {
     syncAll();
     filter();
     cleanups.push(watchSettings((next) => {
+      confirmed = next;
       if (Object.keys(next).every(key => next[key] === cur[key])) return;
-      cur = next; syncAll(); if (searching() || page.changed()) filter();
+      cur = { ...next }; syncAll(); if (searching() || page.changed()) filter();
     }));
     C.shell.classList.add("ready");
     return { refresh: filter, destroy };

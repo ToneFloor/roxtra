@@ -257,7 +257,7 @@ try {
   await opt.locator(".tp-prev button", { hasText: "Apply" }).click();
   await page.locator(".tp-active b", { hasText: "Paper" }).waitFor();
   await page.locator("#rx-theme-creator").getByRole("button", { name: "Apply to Roblox" }).click();
-  await page.locator("#toast", { hasText: "changed in another tab" }).waitFor();
+  await page.locator("#toast", { hasText: "active theme changed" }).waitFor();
   check("an older draft cannot silently overwrite the other page's theme",
     (await getPack())["roxtra.themePack"].pack.name === "Paper" && await name.inputValue() === "Unfinished theme");
   await remove.click();
@@ -327,7 +327,9 @@ try {
   page.on("dialog", (d) => d.accept());
   await putS({ "catalog.quickBuy": false }); await sleep(200);
   await page.click("#reset"); await sleep(400);
-  check("embedded reset returns the settings it shows to their defaults, and leaves options-page-only ones alone", ((await getS())["peek.delay"] ?? 350) === 350 && (await getS())["catalog.quickBuy"] === false);
+  const afterReset = await getS();
+  check("embedded reset removes overrides and keeps options-only settings",
+    eligible.every(o => !Object.hasOwn(afterReset, o.id)) && afterReset["catalog.quickBuy"] === false);
   await putS({ "catalog.quickBuy": true });
   fs.writeFileSync(expPath, JSON.stringify({ ...exported, "catalog.quickBuy": false, "adv.customCss": "/* ignored */" }));
   // A remote Playwright connection synthesizes input events. Browser file selection gives a trusted change.
@@ -506,8 +508,8 @@ try {
   st = await state(g);
   check("gear item (keyboard Enter) from another page -> /my/account?roxtra=settings opens Roxtra settings", st.a === "true" && st.panelVisible && st.rbxActive === 1, JSON.stringify(st));
   // the same page: ROXTRA closed by choosing a Roblox tab, then the gear item opens it IN PLACE (no reload) and closes the menu
-  await g.click("#roblox"); await g.click('a[href="#!/security"]'); await sleep(450);
-  check("(setup) ROXTRA closed again", !(await state(g)).panelVisible);
+  await g.click("#roblox"); await g.click('a[href="#!/security"]');
+  await g.locator("#roxtra-panel #view").waitFor({ state: "hidden" });
   await g.evaluate(() => { window.__marker = 42; });
   await g.click("#navbar-settings button"); await g.waitForSelector("#radix-7 [data-rx-gear]", { timeout: 4000 });
   await g.click('#radix-7 [data-rx-gear]'); await sleep(600);

@@ -126,6 +126,7 @@ export function themePackPanel(o: ThemePackUiOpts): HTMLElement {
 
   function showActive(value: Stored | null) {
     active = value;
+    exportBtn.disabled = false;
     for (const [id, c] of cards) c.setAttribute("aria-current", String(active?.source === id));
     if (!active) { activeEl.replaceChildren(h("span", null, "No theme pack: Roblox's own look.")); return; }
     const remove = changeTheme();
@@ -184,13 +185,14 @@ export function themePackPanel(o: ThemePackUiOpts): HTMLElement {
       return;
     }
     loadingCreator = true;
+    const approvedCss = !o.embedded && active?.allowCss ? start?.css : undefined;
     const save = changeTheme();
     try {
       const m = await import(/* @vite-ignore */ chrome.runtime.getURL("content/themecreator-ui.js")) as typeof import("./themeCreatorUi");
       const mode = o.settings()["theme.creatorMode"] === "classic" ? "classic" : "visual";
       const shut = () => { creatorHost.hidden = true; creatorHost.replaceChildren(); };
       creatorHost.replaceChildren(m.openCreator({ start, mode, embedded: o.embedded, toast: o.toast, close: shut,
-        apply: (p) => apply(save, p, "creator", !!(p.css && active?.allowCss && active.pack.css === p.css)) }));
+        apply: (p) => apply(save, p, "creator", !!p.css && p.css === approvedCss) }));
       creatorHost.hidden = false; close();
       creatorHost.scrollIntoView({ block: "nearest" });
     } catch { o.toast("Could not open the theme creator (reload the page)"); }
@@ -200,7 +202,10 @@ export function themePackPanel(o: ThemePackUiOpts): HTMLElement {
   // Remember which theme the user saw when opening a preview, editor or Remove button.
   function changeTheme() {
     let expected = revision(active);
+    let saving = false;
     return async (next: Stored | null) => {
+      if (saving) return false;
+      saving = true;
       let port: chrome.runtime.Port | undefined;
       try {
         const lock = port = chrome.runtime.connect({ name: "rx-theme-write" });
@@ -212,7 +217,7 @@ export function themePackPanel(o: ThemePackUiOpts): HTMLElement {
         if (revision(current) !== expected) {
           expected = revision(current);
           showActive(current);
-          o.toast("The theme changed in another tab. Review the active theme and try again.");
+          o.toast("The active theme changed. Review it and try again.");
           return false;
         }
         if (next) await chrome.storage.local.set({ [PACK_CSS_KEY]: storedCss(next.pack, next.allowCss), [PACK_KEY]: next });
@@ -223,7 +228,7 @@ export function themePackPanel(o: ThemePackUiOpts): HTMLElement {
       } catch {
         o.toast(next ? "Could not save the theme pack" : "Could not remove the theme pack");
         return false;
-      } finally { port?.disconnect(); }
+      } finally { saving = false; port?.disconnect(); }
     };
   }
 
@@ -243,8 +248,8 @@ export function themePackPanel(o: ThemePackUiOpts): HTMLElement {
     if (f.size > 1_100_000) { o.toast("That file is too big for a theme pack"); return; }
     check(await f.text(), "import");
   });
-  const exportBtn = h("button", { type: "button", class: "btn", title: "Save the active pack with your Appearance settings as a theme pack file", onclick: (e: Event) => {
-    if (!trusted(e)) return;
+  const exportBtn = h("button", { type: "button", class: "btn", disabled: true, title: "Save the active pack with your Appearance settings as a theme pack file", onclick: (e: Event) => {
+    if (!trusted(e) || exportBtn.disabled) return;
     const { pack, note } = exportPack(o.settings(), active?.pack ?? null);
     const url = URL.createObjectURL(new Blob([JSON.stringify(pack, null, 2)], { type: "application/json" }));
     h("a", { href: url, download: "roxtra-theme.json" }).click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -271,6 +276,18 @@ export function themePackPanel(o: ThemePackUiOpts): HTMLElement {
     if (changes[PACK_KEY]) showActive((changes[PACK_KEY].newValue as Stored) ?? null);
   });
   o.signal.addEventListener("abort", stop, { once: true });
-  void readTheme().then(showActive, () => o.toast("Could not load the active theme"));
+  async function loadTheme() {
+    try {
+      const value = await readTheme();
+      if (exportBtn.disabled) showActive(value); // a storage event may have arrived first
+    } catch {
+      if (!exportBtn.disabled) return;
+      activeEl.replaceChildren(h("span", null, "Could not load the active theme."),
+        h("button", { type: "button", class: "btn", onclick: (e: Event) => {
+          if (trusted(e)) void loadTheme();
+        } }, "Try again"));
+    }
+  }
+  void loadTheme();
   return panel;
 }
