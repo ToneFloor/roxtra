@@ -56,6 +56,10 @@ test("pickKey: by id, by creator and scope; a missing scope names the exact roxt
   writeFileSync(two, JSON.stringify({ keys: [k("a1", 1), k("b2", 2)] }));
   assert.throws(() => pickKey({ scope: "asset", op: "write" }, two), (e) => e.code === "pick_key" && /a1 \(a1, user 1\); b2 \(b2, user 2\)/.test(e.message) && !/SECRET/.test(e.message));
   assert.equal(pickKey({ apiKeyId: "b2", scope: "asset", op: "write" }, two).id, "b2");
+  writeFileSync(two, JSON.stringify({ keys: [k("a1"), k("b2")] }));
+  assert.throws(() => pickKey({ scope: "asset", op: "write" }, two), (e) => e.code === "pick_key", "owners unknown: still no guess");
+  writeFileSync(two, JSON.stringify({ keys: [k("a1", 1), k("a2", 1)] }));
+  assert.equal(pickKey({ scope: "asset", op: "write" }, two).id, "a1", "two keys of one account: the first that fits");
   assert.deepEqual(loadKeys(join(dir, "none.json")), []);
 });
 

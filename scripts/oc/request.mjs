@@ -41,7 +41,8 @@ export function pickKey({ apiKeyId, groupId, scope, op, target } = {}, file = KE
   }
   const mine = keys.filter((k) => groupId ? k.creatorType === "Group" && String(k.creatorId) === String(groupId) : k.creatorType !== "Group");
   // a key acts as its owner: with several accounts saved, the first one would be a silent guess
-  if (new Set(mine.map((x) => String(x.creatorId))).size > 1) throw new OcError("pick_key", `Keys of several accounts are saved. Pass apiKeyId: ${mine.map((x) => `${x.id} (${x.name}, user ${x.creatorId})`).join("; ")}.`);
+  // (a key saved without its owner counts as a different account)
+  if (new Set(mine.map((x) => String(x.creatorId ?? x.id))).size > 1) throw new OcError("pick_key", `Keys of several accounts are saved. Pass apiKeyId: ${mine.map((x) => `${x.id} (${x.name}, user ${x.creatorId ?? "unknown"})`).join("; ")}.`);
   const k = scope ? mine.find((x) => fits(x, scope, op, target)) : mine[0];
   if (k) return k;
   const who = groupId ? `community ${groupId}` : "your user";

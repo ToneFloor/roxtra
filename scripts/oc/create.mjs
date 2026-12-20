@@ -122,7 +122,7 @@ async function upload(args, f) {
   };
   const op = args.expectedFee > 0 ? await paidOnce(`${type}:${JSON.stringify(creator)}:${info.sha256}`, args, send) : await send();
   const id = typeof op?.path === "string" ? op.path.split("/").pop() : op?.operationId;
-  return { operationId: id, operation: op, warnings: info.warnings, next: `roxtra_cloud_assets {"action":"operation","operationId":"${id}"}` };
+  return { operationId: id, operation: op, warnings: info.warnings, next: `roxtra_cloud_assets {"action":"operation","operationId":"${id}","apiKeyId":"${k.id}"}` };
 }
 
 // Files over 20 MB (video up to 3.75 GB): start, PUT 5 MiB chunks to the returned URLs, confirm each ETag, complete.
