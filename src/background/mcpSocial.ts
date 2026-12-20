@@ -135,6 +135,7 @@ const friends: Handler = async (a, p, f) => {
     }
     case "trusted": {
       const kind = pick(p, "kind", ["candidates", "requests", "count", "status"] as const);
+      if (kind !== "status" && p.userId !== undefined) no("userId goes only with kind status: the other kinds are always about your own account.");
       if (kind === "count") return send(GET(`${FR}/user/trusted-friend-requests/count`), p, f);
       // candidates answers 400 to 100, although its error text lists it.
       return kind === "status" ? send(GET(`${FR}/my/trusted-friends/${id(p, "userId")}/status`), p, f) : named(`${FR}/my/trusted-friends/${kind}${page(50)}`, f);
@@ -377,8 +378,6 @@ const outfits: Handler = async (a, p, f) => {
     case "pin": return send(R("PUT", `${AV}/v4/outfits/pin`, { universeId: String(id(p, "universeId")), outfitId: String(id(p, "outfitId")) }), p, f);
     case "unpin": return send(R("DELETE", `${AV}/v4/outfits/pin`, { universeId: String(id(p, "universeId")), ...(p.outfitId !== undefined ? { outfitId: String(id(p, "outfitId")) } : {}) }), p, f);
     case "looks": single(p, "lookId", "userId"); return send(GET(p.lookId !== undefined ? `${LOOK}/v2/looks/${id(p, "lookId")}` : `${LOOK}/v1/users/${await uidOr(p, f)}/looks${qs({ limit: clampLimit(p.limit, 25, 50), cursor: cursor(p) })}`), p, f);
-    case "look_create":
-      return send(R("POST", `${LOOK}/v1/looks/create`, { name: str(p, "name", 100), description: optStr(p, "description", 1000) ?? "", assets: ids(p, "assetIds", 50).map((x) => ({ id: x })), lookType: optStr(p, "lookType", 40, 1) ?? "Avatar", ...(p.groupId !== undefined ? { groupId: id(p, "groupId") } : {}) }), p, f);
     case "look_update": {
       const body = { ...(p.name !== undefined ? { name: str(p, "name", 100) } : {}), ...(p.description !== undefined ? { description: str(p, "description", 1000, 0) } : {}) };
       if (!Object.keys(body).length) return bad("Give name or description.");

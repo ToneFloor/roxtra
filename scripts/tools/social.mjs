@@ -63,12 +63,12 @@ const avatar = needs(live("roxtra_avatar", "social.avatar",
 { wear: ["assetIds"], remove: ["assetIds"], body_colors: ["bodyColors"], scales: ["scales"], rig: ["avatarType"], emotes: ["emotes"], thumbnail_camera: ["thumbnails"] });
 
 const outfits = needs(live("roxtra_outfits", "social.outfits",
-  "Outfits and looks. Reads: list (userId, default you), get (outfitId), pin_get (universeId), looks (lookId, else userId's list). Writes: create (name; assetIds, else what you wear now), update (outfitId; name, assetIds or fromCurrent), delete, wear (outfitId: only parts you own), pin / unpin (universeId, outfitId), look_create (name, assetIds), look_update (lookId; name, description), look_delete. dryRun shows a write unsent.",
-  obj({ action: action("list", "get", "create", "update", "delete", "wear", "pin_get", "pin", "unpin", "looks", "look_create", "look_update", "look_delete"),
-    userId: ID, outfitId: ID, universeId: ID, lookId: ID, groupId: ID, name: { ...STR, maxLength: 100 }, description: { ...STR0, maxLength: 1000 }, assetIds: { ...IDS, maxItems: 50 },
-    fromCurrent: BOOL, lookType: { ...STR, maxLength: 40 }, ...page, ...WRITES }, ["action"])),
+  "Outfits and looks. Reads: list (userId, default you), get (outfitId), pin_get (universeId), looks (lookId, else userId's list). Writes: create (name; assetIds, else what you wear now), update (outfitId; name, assetIds or fromCurrent), delete, wear (outfitId: only parts you own), pin / unpin (universeId, outfitId), look_update (lookId; name, description), look_delete. dryRun shows a write unsent.",
+  obj({ action: action("list", "get", "create", "update", "delete", "wear", "pin_get", "pin", "unpin", "looks", "look_update", "look_delete"),
+    userId: ID, outfitId: ID, universeId: ID, lookId: ID, name: { ...STR, maxLength: 100 }, description: { ...STR0, maxLength: 1000 }, assetIds: { ...IDS, maxItems: 50 },
+    fromCurrent: BOOL, ...page, ...WRITES }, ["action"])),
 { get: ["outfitId"], update: ["outfitId"], delete: ["outfitId"], wear: ["outfitId"], pin_get: ["universeId"], pin: ["universeId", "outfitId"], unpin: ["universeId"],
-  look_create: ["name", "assetIds"], look_update: ["lookId"], look_delete: ["lookId"] });
+  look_update: ["lookId"], look_delete: ["lookId"] });
 
 const profile = needs(live("roxtra_profile", "social.profile",
   "The active account's profile and settings. Reads: display_name_check (displayName), favorite_games, username_history, badge_dates (userId; badgeIds for award dates), theme_get, locale_get, promotion_channels, privacy_get, trade_privacy_get, security_get (2-step methods; never recovery codes). Writes: display_name_set (7-day cooldown), about_set (description), theme_set (Light|Dark), locale_set (locale like en_us), promotion_channels_set, privacy_set (settings, keys as privacy_get shows), trade_privacy_set, logout_others (signs out every other session, then re-saves this login in ROXTRA). Pass twoStepCode when Roblox asks for 2-step. dryRun shows a write unsent.",

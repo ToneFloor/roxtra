@@ -37,7 +37,7 @@ export const needs = (def, map) => ({ ...def, needs: map });
 export const OWNER_ARGS = {
   upload: { groupId: "preflight upload" },
   listing: { groupId: "publish bulk_update" },
-  creations: { groupId: "list folders folder_create prefs_get prefs_set prefs_clear bundle_quote bundle_create" },
+  creations: { groupId: "list folders folder_create bundle_quote bundle_create" },
   cloud_assets: { groupId: "upload operation get update rollback archive restore download quotas generate_speech", userId: "upload quotas" },
   creator_store: { groupId: "get publish update search", userId: "search" },
   experience: { groupId: "create" },
@@ -58,7 +58,7 @@ export const OWNER_ARGS = {
   friends: { userId: "list online send_request accept decline unfriend follow unfollow followers followings block unblock alias_set trusted" },
   messages: { userId: "chat_send" },
   play: { userId: "join_user" },
-  outfits: { groupId: "look_create", userId: "list looks" },
+  outfits: { userId: "list looks" },
   profile: { userId: "favorite_games username_history badge_dates" },
   group_settings: { groupId: "shout settings_get settings_set description rename icon social_links social_link_add social_link_update social_link_delete notification_pref primary_set delete_role change_owner deactivate claim", userId: "change_owner" },
   group_moderation: { userId: "decline_join ban unban assign_role unassign_role" },

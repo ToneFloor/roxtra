@@ -116,7 +116,6 @@ const CASES = [
   ["social.outfits", { action: "unpin", universeId: 3 }, "DELETE", `${AV}/v4/outfits/pin`, { universeId: "3" }],
   ["social.outfits", { action: "looks" }, "GET", `${LK}/v1/users/1/looks?limit=25`],
   ["social.outfits", { action: "looks", lookId: 8 }, "GET", `${LK}/v2/looks/8`],
-  ["social.outfits", { action: "look_create", name: "L", assetIds: [10] }, "POST", `${LK}/v1/looks/create`, { name: "L", description: "", assets: [{ id: 10 }], lookType: "Avatar" }],
   ["social.outfits", { action: "look_update", lookId: 8, description: "d" }, "PATCH", `${LK}/v1/looks/8`, { description: "d" }],
   ["social.outfits", { action: "look_delete", lookId: 8 }, "DELETE", `${LK}/v1/looks/8`],
 
@@ -231,10 +230,12 @@ test("enemy requests do not exist: refused before any request; a wrong notificat
   assert.match(bad.r.error, /channel must be 8/); assert.ok(!bad.calls.some((c) => c.url.startsWith(CN)));
 });
 
-test("look_preview is gone: Roblox answers 403 to every form of it", async () => {
-  const { r, calls } = await run("social.outfits", { action: "look_preview", assetIds: [10] });
-  assert.equal(r.ok, false); assert.equal(calls.length, 0);
-  assert.ok(!T.DEFS.find((d) => d.tool.name === "roxtra_outfits").schema.properties.action.enum.includes("look_preview"));
+test("look_preview and look_create are gone: Roblox answers 403 to the preview, and create sends the same body", async () => {
+  for (const action of ["look_preview", "look_create"]) {
+    const { r, calls } = await run("social.outfits", { action, name: "L", assetIds: [10] });
+    assert.equal(r.ok, false); assert.equal(calls.length, 0);
+    assert.ok(!T.DEFS.find((d) => d.tool.name === "roxtra_outfits").schema.properties.action.enum.includes(action));
+  }
 });
 
 test("dryRun: a write per tool returns the exact request and sends nothing", async () => {
