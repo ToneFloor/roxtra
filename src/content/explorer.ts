@@ -149,3 +149,8 @@ function contentView(m: RModel): HTMLElement {
       h("div", null, h("b", null, r.prop), " ", h("span", { class: "rx-ex-mut" }, r.path)), h("div", null, "Asset ", assetLink(r.id))));
   }));
 }
+
+/** Content references of a model file (the item page Texture / Mesh buttons use this for binary .rbxm files). */
+export function refsOf(bytes: Uint8Array): { prop: string; id: number }[] {
+  return contentRefs(parseModel(bytes));
+}

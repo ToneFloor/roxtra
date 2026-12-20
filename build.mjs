@@ -50,7 +50,8 @@ const manifest = (target) => ({
   options_ui: { page: "options/options.html", open_in_tab: true },
   web_accessible_resources: [{ resources: [...Object.keys(lazy).map(name => name + ".js"), ...Object.keys(lazyCss).map(name => name + ".css")], matches: [SITE] },
     { resources: ["options/settings-assets/Inter.woff2", ...Array.from({ length: 9 }, (_, i) => `options/settings-assets/outfit-${i}.png`)], matches: ["https://www.roblox.com/*"] },
-    { resources: ["options/switcher.html"], matches: ["https://www.roblox.com/*"] }], // the Switch Accounts window, framed on roblox.com only; accounts.html is never web-accessible
+    { resources: ["options/switcher.html"], matches: ["https://www.roblox.com/*"] },
+    { resources: ["content/explorer-ui.js"], matches: ["https://create.roblox.com/*"] }], // the Switch Accounts window, framed on roblox.com only; accounts.html is never web-accessible
   content_scripts: [
     // always-on: core = global + streamer + layout (start), coreidle = peek gate + Power Search hook + lazy gate for robuxconv / outfit rotator (idle); see src/content/core*.ts
     { matches: [SITE], js: ["content/core.js"], css: ["content/theme.css"], run_at: "document_start" },
@@ -72,6 +73,7 @@ const manifest = (target) => ({
     // pages with one feature keep their own script
     { matches: ["https://www.roblox.com/game-pass/*", "https://www.roblox.com/library/*"], js: ["content/buyhelpers.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/trades*"], js: ["content/trades.js"], run_at: "document_idle" },
+    { matches: ["https://create.roblox.com/*"], js: ["content/createstore.js"], run_at: "document_idle" }, // Download on Creator Store / creations pages (createStore.ts)
     { matches: ["https://www.roblox.com/banned-users/*", "https://www.roblox.com/request-error*"], js: ["content/banned.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/transactions*"], js: ["content/transactions.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/users/friends*", "https://www.roblox.com/users/*/friends*"], js: ["content/friends.js"], run_at: "document_idle" },
@@ -100,6 +102,7 @@ const idle = {
   "content/page-misc": "src/content/pages/misc.ts",
   "content/buyhelpers": "src/content/buyhelpers.ts",
   "content/trades": "src/content/trades.ts",
+  "content/createstore": "src/content/createStore.ts",
   "content/banned": "src/content/banned.ts",
   "content/transactions": "src/content/transactions.ts",
   "content/friends": "src/content/friends.ts",
