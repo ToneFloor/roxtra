@@ -16,8 +16,8 @@ import { Bad, MAX_BYTES, compare, parseSnapshot } from "./agent.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "roxtra-mcp"), HOST = join(HERE, "native-host.json"), HOST_NAME = "com.roxtra.roles";
-// RPC_TIMEOUT: the worker stops a job at 105 s; the rest is margin for the reply.
-const MAX_FRAME = 2 * 1024 * 1024, MAX_LINE = 65_536, IPC_MAX_LINE = 1024 * 1024, RPC_TIMEOUT = 120_000;
+// RPC_TIMEOUT: account calls queue one at a time with no worker deadline, so concurrent ones can wait well past the 105 s job limit.
+const MAX_FRAME = 2 * 1024 * 1024, MAX_LINE = 65_536, IPC_MAX_LINE = 1024 * 1024, RPC_TIMEOUT = 210_000;
 const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 const onlyKeys = (o, keys) => Object.keys(o).every((k) => keys.includes(k));
 
