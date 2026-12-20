@@ -5,11 +5,13 @@
 import { h } from "./dom";
 import { BUILTIN_PACKS } from "./themePacks";
 import { COLOR_TOKENS, PACK_CSS_KEY, PACK_KEY, checkCss, storedCss, validatePack, type ThemePack } from "./themePack";
-import type { Settings } from "./settingsCore";
+import { onLocalChanged, type Settings } from "./settingsCore";
 
-type Stored = { pack: ThemePack; source: string; allowCss: boolean };
+type Stored = { pack: ThemePack; source: string; allowCss: boolean; revision?: string };
+const revision = (value: Stored | null) => value?.revision ?? JSON.stringify(value);
 export type ThemePackUiOpts = {
   embedded: boolean;
+  signal: AbortSignal;
   toast: (msg: string) => void;
   settings: () => Settings;
 };
@@ -122,12 +124,17 @@ export function themePackPanel(o: ThemePackUiOpts): HTMLElement {
     return card;
   }));
 
-  function showActive() {
+  function showActive(value: Stored | null) {
+    active = value;
     for (const [id, c] of cards) c.setAttribute("aria-current", String(active?.source === id));
     if (!active) { activeEl.replaceChildren(h("span", null, "No theme pack: Roblox's own look.")); return; }
+    const remove = changeTheme();
+    const mode = active.pack.mode;
     activeEl.replaceChildren(h("span", null, "Active: ", h("b", null, active.pack.name), ` by ${active.pack.author}${active.allowCss && active.pack.css ? " (with its extra CSS)" : ""}`),
       h("button", { type: "button", class: "btn", onclick: () => void creator(active?.pack ?? null) }, "Edit in creator"),
-      h("button", { type: "button", class: "btn", onclick: remove }, "Remove"));
+      h("button", { type: "button", class: "btn", onclick: async (e: Event) => {
+        if (trusted(e) && await remove(null)) o.toast(mode !== "both" ? "Theme pack removed. Reload Roblox tabs to get your own light/dark mode back." : "Theme pack removed");
+      } }, "Remove"));
   }
 
   function check(input: unknown, source: string) {
@@ -140,6 +147,7 @@ export function themePackPanel(o: ThemePackUiOpts): HTMLElement {
       return;
     }
     const p = r.pack;
+    const save = changeTheme();
     const builtin = source.startsWith("builtin:");
     const cssBox = p.css && !builtin && !o.embedded ? h("input", { type: "checkbox" }) as HTMLInputElement : null;
     const n = (x: number, one: string) => `${x} ${one}${x === 1 ? "" : "s"}`;
@@ -154,7 +162,7 @@ export function themePackPanel(o: ThemePackUiOpts): HTMLElement {
       cssBox ? h("label", { class: "tp-chk" }, cssBox, h("span", null, "Also apply this pack's extra CSS. Only if you trust whoever made it: CSS can hide or move things on Roblox pages (never ROXTRA's own panels; external files and links are blocked).")) : null,
       h("div", { class: "tp-row" },
         h("button", { type: "button", class: "pri", onclick: (e: Event) => {
-          if (trusted(e)) void apply(p, source, !!cssBox?.checked);
+          if (trusted(e)) void apply(save, p, source, !!cssBox?.checked);
         } }, "Apply"),
         h("button", { type: "button", class: "btn", onclick: close }, "Cancel"))].filter((x): x is HTMLElement => !!x));
     prev.scrollIntoView({ block: "nearest" });
@@ -176,36 +184,56 @@ export function themePackPanel(o: ThemePackUiOpts): HTMLElement {
       return;
     }
     loadingCreator = true;
+    const save = changeTheme();
     try {
       const m = await import(/* @vite-ignore */ chrome.runtime.getURL("content/themecreator-ui.js")) as typeof import("./themeCreatorUi");
       const mode = o.settings()["theme.creatorMode"] === "classic" ? "classic" : "visual";
       const shut = () => { creatorHost.hidden = true; creatorHost.replaceChildren(); };
       creatorHost.replaceChildren(m.openCreator({ start, mode, embedded: o.embedded, toast: o.toast, close: shut,
-        apply: (p) => apply(p, "creator", !!(p.css && active?.allowCss && active.pack.css === p.css)) }));
+        apply: (p) => apply(save, p, "creator", !!(p.css && active?.allowCss && active.pack.css === p.css)) }));
       creatorHost.hidden = false; close();
       creatorHost.scrollIntoView({ block: "nearest" });
     } catch { o.toast("Could not open the theme creator (reload the page)"); }
     finally { loadingCreator = false; }
   }
 
-  async function apply(pack: ThemePack, source: string, approved: boolean) {
+  // Remember which theme the user saw when opening a preview, editor or Remove button.
+  function changeTheme() {
+    let expected = revision(active);
+    return async (next: Stored | null) => {
+      let port: chrome.runtime.Port | undefined;
+      try {
+        const lock = port = chrome.runtime.connect({ name: "rx-theme-write" });
+        await new Promise<void>((resolve, reject) => {
+          lock.onMessage.addListener(() => resolve());
+          lock.onDisconnect.addListener(() => reject(chrome.runtime.lastError));
+        });
+        const current = await readTheme();
+        if (revision(current) !== expected) {
+          expected = revision(current);
+          showActive(current);
+          o.toast("The theme changed in another tab. Review the active theme and try again.");
+          return false;
+        }
+        if (next) await chrome.storage.local.set({ [PACK_CSS_KEY]: storedCss(next.pack, next.allowCss), [PACK_KEY]: next });
+        else await chrome.storage.local.remove([PACK_CSS_KEY, PACK_KEY]);
+        expected = revision(next);
+        showActive(next);
+        return true;
+      } catch {
+        o.toast(next ? "Could not save the theme pack" : "Could not remove the theme pack");
+        return false;
+      } finally { port?.disconnect(); }
+    };
+  }
+
+  async function apply(save: ReturnType<typeof changeTheme>, pack: ThemePack, source: string, approved: boolean) {
     const allowCss = source.startsWith("builtin:") || (!o.embedded && approved);
-    const s = storedCss(pack, allowCss);
-    try {
-      await chrome.storage.local.set({ [PACK_CSS_KEY]: s, [PACK_KEY]: { pack, source, allowCss } satisfies Stored });
-    } catch { o.toast("Could not save the theme pack (too big?)"); return false; }
-    active = { pack, source, allowCss };
+    if (!await save({ pack, source, allowCss, revision: crypto.randomUUID() })) return false;
     if (source !== "creator") close();
-    showActive(); paste.hidden = checkBtn.hidden = true;
+    paste.hidden = checkBtn.hidden = true;
     o.toast(`${pack.name} applied to Roblox`);
     return true;
-  }
-  async function remove(e: Event) {
-    if (!trusted(e)) return;
-    try { await chrome.storage.local.remove([PACK_CSS_KEY, PACK_KEY]); } catch { o.toast("Could not remove the theme pack"); return; }
-    const had = active?.pack.mode;
-    active = null; showActive();
-    o.toast(had && had !== "both" ? "Theme pack removed. Reload Roblox tabs to get your own light/dark mode back." : "Theme pack removed");
   }
 
   file.addEventListener("change", async e => {
@@ -235,11 +263,14 @@ export function themePackPanel(o: ThemePackUiOpts): HTMLElement {
       exportBtn, file),
     paste, h("div", { class: "tp-row" }, checkBtn), prev, creatorHost);
 
-  void chrome.storage.local.get(PACK_KEY).then((g) => {
-    const s = g[PACK_KEY] as Stored | undefined;
-    active = s?.pack ? s : null;
-    showActive();
+  async function readTheme(): Promise<Stored | null> {
+    const s = (await chrome.storage.local.get(PACK_KEY))[PACK_KEY] as Stored | undefined;
+    return s?.pack ? s : null;
+  }
+  const stop = onLocalChanged(changes => {
+    if (changes[PACK_KEY]) showActive((changes[PACK_KEY].newValue as Stored) ?? null);
   });
-  showActive();
+  o.signal.addEventListener("abort", stop, { once: true });
+  void readTheme().then(showActive, () => o.toast("Could not load the active theme"));
   return panel;
 }

@@ -197,15 +197,21 @@ try {
   }));
   await opt.locator('.row[data-id="theme.amoled"] .sw').click();
   await sw1.click();
-  await opt.waitForFunction(async () => (await navigator.locks.query()).pending.filter(l => l.name === "roxtra.settings").length === 2, null, { timeout: 4000 });
+  // Playwright treats an async predicate as truthy even when it resolves to false.
+  let queued = 0;
+  for (let i = 0; i < 100 && queued < 2; i++) {
+    queued = await opt.evaluate(async () => (await navigator.locks.query()).pending.filter(l => l.name === "roxtra.settings").length);
+    if (queued < 2) await sleep(25);
+  }
   await opt.evaluate(() => window.release());
-  await opt.waitForFunction(async () => {
-    const saved = (await chrome.storage.local.get("roxtra.settings"))["roxtra.settings"];
-    return saved["peek.enabled"] === false && saved["theme.amoled"] === false;
-  }, null, { timeout: 4000 });
-  check("overlapping edits on the two settings pages both persist", !(await sw1.locator("input").isChecked()) && !(await opt.locator('.row[data-id="theme.amoled"] input').isChecked()));
+  let saved;
+  for (let i = 0; i < 100; i++) {
+    saved = await getS();
+    if (saved["peek.enabled"] === false && saved["theme.amoled"] === false) break;
+    await sleep(25);
+  }
+  check("overlapping edits on the two settings pages both persist", queued === 2 && saved["peek.enabled"] === false && saved["theme.amoled"] === false);
   await sw1.click();
-  await opt.close();
   // groups collapse, nesting, badges, presets, export/import/reset
   await page.fill("#q", ""); await sleep(150);
   await page.click("#nav-g-Home");
@@ -244,6 +250,19 @@ try {
   });
   await page.locator("#shell.ready").waitFor();
   check("reopening the creator and replacing the entire layout keep the draft", await name.isVisible() && await name.inputValue() === "Unfinished theme");
+  await opt.click("#nav-g-Home");
+  await opt.getByRole("button", { name: "Appearance", exact: true }).click();
+  await opt.click("#theme-packs > summary");
+  await opt.locator(".tp-card", { hasText: "Paper" }).getByRole("button", { name: "Preview" }).click();
+  await opt.locator(".tp-prev button", { hasText: "Apply" }).click();
+  await page.locator(".tp-active b", { hasText: "Paper" }).waitFor();
+  await page.locator("#rx-theme-creator").getByRole("button", { name: "Apply to Roblox" }).click();
+  await page.locator("#toast", { hasText: "changed in another tab" }).waitFor();
+  check("an older draft cannot silently overwrite the other page's theme",
+    (await getPack())["roxtra.themePack"].pack.name === "Paper" && await name.inputValue() === "Unfinished theme");
+  await remove.click();
+  await opt.locator(".tp-active b").waitFor({ state: "detached" });
+  await opt.close();
   check("children disabled when parent off and background badges rendered", await (async () => {
     await page.click("#nav-g-Avatar");
     await page.locator('#roxtra-panel .row[data-id="peek.enabled"] .sw').click(); await sleep(150);

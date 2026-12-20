@@ -49,13 +49,13 @@ const page = (container: HTMLElement, site?: Site): SettingsPage => (rows, refre
   changedButton.append(count);
   nav.append(h("h2", null, "All categories"));
   for (const { title: heading, hint, icon: name, groups } of topics) {
-    const available = groups.filter(group => groupsHere.has(group));
-    if (!available.length) continue;
-    const category = link("g-" + available[0], name, heading, site ? undefined : hint);
-    for (const group of available) {
+    let category: HTMLButtonElement | undefined;
+    for (const group of groups) {
+      if (!groupsHere.has(group)) continue;
       for (const [i, tab] of (sections[group] ?? [group]).entries()) {
         if (!sectionsHere.has(tab)) continue;
         const key = "g-" + group.replaceAll(" ", "-") + (i ? "-" + i : "");
+        category ??= link(key, name, heading, site ? undefined : hint);
         const tabButton = h("button", { type: "button", onclick: () => go(key) }, tab);
         routes.set(key, { tab, category, tabButton });
       }

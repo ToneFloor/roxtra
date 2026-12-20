@@ -130,10 +130,12 @@ export async function mountSettingsUi(container: HTMLElement, opts: {
     try {
       await (embedded ? saveSiteSettings : saveSettings)(patch);
       if (notify && embedded) toast("Saved");
+      return true;
     } catch {
       toast("Could not save");
-      cur = await loadSettings();
+      try { cur = await loadSettings(); } catch { return false; }
       syncAll(); filter();
+      return false;
     }
   }
 
@@ -142,9 +144,10 @@ export async function mountSettingsUi(container: HTMLElement, opts: {
     const preset = cur["streamer.preset"];
     if (patch["streamer.preset"] === "off" && preset !== "off") patch = { ...patch, "streamer.last": preset };
     Object.assign(cur, patch);
-    void persist(patch, singleEdit);
+    const saved = persist(patch, singleEdit);
     syncAll();
     if (!singleEdit || page.changed()) filter();
+    return saved;
   }
   function set(id: string, v: boolean | string | number) {
     const previous = cur[id];
@@ -480,7 +483,8 @@ export async function mountSettingsUi(container: HTMLElement, opts: {
     if (!real(e) || !confirm(embedded ? "Reset the Roxtra settings shown here to defaults?" : "Reset all Roxtra settings to defaults?")) return;
     if (embedded) { // only what this panel offers: the options-page-only settings keep their values
       const patch: Settings = {}; for (const o of offered) patch[o.id] = o.default;
-      commit(patch); toast("All settings shown here reset"); return;
+      if (await commit(patch)) toast("All settings shown here reset");
+      return;
     }
     try { await resetSettings(); } catch { toast("Could not reset"); return; }
     cur = { ...DEFAULTS }; syncAll(); filter(); toast("All settings reset");
@@ -497,9 +501,17 @@ export async function mountSettingsUi(container: HTMLElement, opts: {
   listen(C.importBtn, "click", (e) => { if (real(e)) file.click(); });
 
   let pendingCss: string | null = null;
-  listen(dlgCss, "click", (e) => {
+  const cssLabel = dlgCss.textContent;
+  listen(dlgCss, "click", async (e) => {
     if (pendingCss == null || embedded || !real(e)) return;
-    commit({ [CSS_ID]: pendingCss }); pendingCss = null; dlgCss.hidden = true;
+    dlgCss.disabled = true;
+    const saved = await commit({ [CSS_ID]: pendingCss });
+    dlgCss.disabled = false;
+    if (!saved) {
+      dlgCss.textContent = "Could not save CSS. Try again";
+      return;
+    }
+    pendingCss = null; dlgCss.hidden = true;
     dlgBody.querySelector(".css-box")?.replaceChildren(h("p", null, "Custom CSS applied."));
   });
   listen(file, "change", async (e) => {
@@ -509,9 +521,13 @@ export async function mountSettingsUi(container: HTMLElement, opts: {
     try { data = JSON.parse(await f.text()); } catch { toast("That is not a settings file"); return; }
     if (!data || typeof data !== "object" || Array.isArray(data)) { toast("That is not a settings file"); return; }
     const plan = planImport(OPTIONS, data, cur);
-    commit(onlyOffered(plan.apply));
+    const patch = onlyOffered(plan.apply);
+    const saved = !Object.keys(patch).length || await commit(patch);
     pendingCss = embedded ? null : plan.css;
+    dlgCss.textContent = cssLabel;
+    dlg.querySelector("#imp-title")!.textContent = saved ? "Import finished" : "Settings could not be imported";
     const body: (HTMLElement | null)[] = [h("p", null, `${plan.imported} setting${plan.imported === 1 ? "" : "s"} imported.` + (plan.ignored ? ` ${plan.ignored} entr${plan.ignored === 1 ? "y was" : "ies were"} skipped because ${plan.ignored === 1 ? "it was" : "they were"} unknown or not valid.` : ""))];
+    if (!saved) body[0] = h("p", { role: "alert" }, "Could not save the imported settings. Try importing the file again.");
     const fd = (data as Record<string, unknown>)[FRIEND_DATA_KEY];
     if (fd !== undefined) {
       let note = "The friend data in this file was not valid and was skipped.";
@@ -553,25 +569,33 @@ export async function mountSettingsUi(container: HTMLElement, opts: {
   }
 
   // ───────── start ─────────
-  for (const name of GROUPS) { const g = buildGroup(name); if (g) groups.push(g); }
-  // groups the registry uses but GROUPS forgot are still shown
-  for (const name of new Set(offered.map((o) => o.group))) if (!groups.some((g) => g.name === name)) { const g = buildGroup(name); if (g) groups.push(g); }
-  root.append(themePackPanel({ embedded, toast, settings: () => cur }));
-  root.append(...groups.map((g) => g.section), emptyEl, buildAbout());
-  if (opts.q) qEl.value = opts.q;
   const controller = new AbortController();
-  const page = opts.page(rows, filter, controller.signal);
-  cleanups.push(() => controller.abort());
-  syncAll();
-  filter();
-  C.shell.classList.add("ready");
-
-  // changes made elsewhere (another options tab, the other view, a test, a restore) show up here too
-  cleanups.push(watchSettings((next) => {
-    const same = Object.keys(next).every((key) => next[key] === cur[key]);
-    if (same) return;
-    cur = next; syncAll(); if (searching() || page.changed()) filter();
-  }));
-
-  return { refresh: filter, destroy() { cleanups.forEach((f) => f()); cleanups.length = 0; clearTimeout(toastT); cancelAnimationFrame(raf); } };
+  let page: ReturnType<SettingsPage>;
+  function destroy() {
+    controller.abort();
+    cleanups.splice(0).forEach(f => f());
+    clearTimeout(toastT);
+    cancelAnimationFrame(raf);
+  }
+  try {
+    for (const name of new Set([...GROUPS, ...offered.map(o => o.group)])) {
+      const group = buildGroup(name);
+      if (group) groups.push(group);
+    }
+    root.append(themePackPanel({ embedded, toast, settings: () => cur, signal: controller.signal }));
+    root.append(...groups.map((g) => g.section), emptyEl, buildAbout());
+    if (opts.q) qEl.value = opts.q;
+    page = opts.page(rows, filter, controller.signal);
+    syncAll();
+    filter();
+    cleanups.push(watchSettings((next) => {
+      if (Object.keys(next).every(key => next[key] === cur[key])) return;
+      cur = next; syncAll(); if (searching() || page.changed()) filter();
+    }));
+    C.shell.classList.add("ready");
+    return { refresh: filter, destroy };
+  } catch (error) {
+    destroy();
+    throw error;
+  }
 }

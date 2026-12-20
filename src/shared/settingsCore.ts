@@ -54,6 +54,11 @@ export async function saveSiteSettings(patch: Settings): Promise<void> {
   S.read = null;
 }
 
+// Toolbar and keyboard shortcuts have no settings panel to display a save error.
+export function siteSaveError(): void {
+  alert("Roxtra could not save this change. Reload the page and try again.");
+}
+
 // Where Web Locks are missing (Node 22 in unit tests; every supported browser has them) saves still run one at a time,
 // queued on a promise chain: that covers this context only, which is all such a host has.
 let queue: Promise<unknown> = Promise.resolve();
@@ -123,7 +128,8 @@ export function watchSettings(cb: (s: Settings) => void): () => void {
 }
 
 /** Any other `storage.local` change (not only the settings): runs on the tab's one shared listener instead of adding another. */
-export function onLocalChanged(cb: (changes: Changes) => void): void {
-  if (listen()) S.others.add(cb);
-  else chrome.storage.onChanged.addListener((changes: Changes, area: string) => { if (area === "local") cb(changes); });
+export function onLocalChanged(cb: (changes: Changes) => void): () => void {
+  if (!listen()) throw new Error("Storage events unavailable");
+  S.others.add(cb);
+  return () => S.others.delete(cb);
 }

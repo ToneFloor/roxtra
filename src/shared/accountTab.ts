@@ -31,11 +31,6 @@ export function isRoxtraHash(hash: string): boolean {
   return /^#!?\/roxtra(?:[/?].*)?$/i.test(hash);
 }
 
-/** The tab name of a Roblox settings hash (`#!/privacy` -> "privacy"), or "" when it is not a tab route. */
-export function tabOfHash(hash: string): string {
-  return /^#!\/([a-z0-9-]+)/i.exec(hash)?.[1]?.toLowerCase() ?? "";
-}
-
 /** Menu arrow-key navigation over `len` items, wrapping. `cur` is -1 when focus is not on an item. Null = not our key. */
 export function nextMenuIndex(len: number, cur: number, key: string): number | null {
   if (len <= 0) return null;

@@ -7,7 +7,7 @@
 //  - Game lists (Home, Charts): rows and their scrollers are tagged (data-rx-gl / data-rx-lock), the CSS matches only the tags.
 // No page-wide observers: short waitFor()s, one childList observer on the menu list (about 15 rows), re-scans of the game rows on scrollend.
 import { h, injectStyle, waitFor } from "../shared/dom";
-import { loadSettings, saveSiteSettings, watchSettings, type Settings } from "../shared/settingsCore";
+import { loadSettings, saveSiteSettings, siteSaveError, watchSettings, type Settings } from "../shared/settingsCore";
 import { rbx } from "../shared/api";
 import { metaViewerId } from "../shared/session";
 import { ageLabel, listCss, menuShown, ownsMenuButton, sidebarCss, voiceBan, voiceBanText, voiceBanTitle, type BarOpts } from "../shared/bars";
@@ -45,7 +45,7 @@ function hookClick(): void {
     if (!ownsMenuButton(o, innerWidth) || !(e.target as Element | null)?.closest?.(MENU_BTN)) return;
     e.stopPropagation();
     e.preventDefault();
-    void saveSiteSettings({ "bar.sidebarHidden": !o.hidden }); // watchSettings below re-applies the CSS
+    void saveSiteSettings({ "bar.sidebarHidden": !o.hidden }).catch(siteSaveError); // watchSettings below re-applies the CSS
   }, true);
   addEventListener("resize", syncButton, { passive: true });
 }

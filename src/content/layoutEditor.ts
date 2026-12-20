@@ -1,7 +1,7 @@
 // Layout editor panel (drag-free: up/down buttons, show/hide checkboxes, add link). An ES module (content/layout-ui.js)
 // that the always-on layout part (content/layout.ts, in core) pulls in with import() on the first "Layout" click.
 // It never applies anything itself: it saves, and the core part re-applies from chrome.storage.onChanged.
-import { saveSiteSettings } from "../shared/settingsCore";
+import { saveSiteSettings, siteSaveError } from "../shared/settingsCore";
 import { h, injectStyle, closeAnimated } from "../shared/dom";
 import { dock } from "../shared/dock";
 import { icon } from "../shared/icons";
@@ -56,9 +56,11 @@ export function createEditor(host: EditorHost): Editor {
     const s = host.settings();
     const wrap = document.querySelector<HTMLElement>("[data-rx-ho]") ?? sectionWrap(document.querySelector(".game-home-page-container .friend-carousel-container"));
     const live: HomeSection[] = wrap ? liveLabeled(wrap) : [];
+    const reset = (order: boolean) => saveSiteSettings({ "home.order": order })
+      .then(() => saveLayout({ ...host.cfg(), home: emptyList() })).catch(siteSaveError);
     const resetBar = h("div", { class: "rx-bar" },
-      h("button", { class: "rx-sm", type: "button", onclick: () => { void saveSiteSettings({ "home.order": false }); void saveLayout({ ...host.cfg(), home: emptyList() }); } }, "Reset to Roblox's order"),
-      h("button", { class: "rx-sm", type: "button", title: "Friends, Continue and Favorites first, the rest in Roblox's order", onclick: () => { void saveSiteSettings({ "home.order": true }); void saveLayout({ ...host.cfg(), home: emptyList() }); } }, "ROXTRA default"));
+      h("button", { class: "rx-sm", type: "button", onclick: () => reset(false) }, "Reset to Roblox's order"),
+      h("button", { class: "rx-sm", type: "button", title: "Friends, Continue and Favorites first, the rest in Roblox's order", onclick: () => reset(true) }, "ROXTRA default"));
     if (!live.length) {
       box.append(h("p", { class: "rx-note" }, "Open the Home page to arrange its sections. Your saved Home layout is kept."), resetBar);
       return box;
@@ -79,7 +81,7 @@ export function createEditor(host: EditorHost): Editor {
         h("label", { class: "rx-chk", title: "Show" },
           h("input", { type: "checkbox", checked: !e.hidden, "aria-label": `Show ${e.label}`, onchange: (ev: Event) => {
             const show = (ev.target as HTMLInputElement).checked;
-            if (e.key === "event") { void saveSiteSettings({ "home.hideEvent": !show }); return; } // the banner keeps its own switch
+            if (e.key === "event") { void saveSiteSettings({ "home.hideEvent": !show }).catch(siteSaveError); return; } // the banner keeps its own switch
             void save(entries.map((x) => (x.key === e.key ? { ...x, hidden: !show } : x)));
           } })),
         h("span", { class: "rx-lbl", title: e.label }, e.label),
@@ -148,7 +150,10 @@ export function createEditor(host: EditorHost): Editor {
     for (const k of host.retroKeys) {
       const label = k.replace("retro.", "");
       box.append(h("label", { class: "rx-chk" },
-        h("input", { type: "checkbox", checked: host.settings()?.[k] === true, onchange: (ev: Event) => saveSiteSettings({ [k]: (ev.target as HTMLInputElement).checked }) }),
+        h("input", { type: "checkbox", checked: host.settings()?.[k] === true, onchange: (ev: Event) => {
+          const box = ev.target as HTMLInputElement;
+          void saveSiteSettings({ [k]: box.checked }).catch(() => { box.checked = host.settings()?.[k] === true; siteSaveError(); });
+        } }),
         names[label] ?? label));
     }
     return box;

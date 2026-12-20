@@ -15,7 +15,7 @@ const sections: Record<string, string> = {
   "parental-controls": "Preferences", "app-permissions": "Preferences", "browser-preferences": "Preferences",
 };
 
-export function mount(list: HTMLElement, start: boolean, remount: () => void) {
+export function mount(list: HTMLElement, start: boolean) {
   injectStyle("roxtra-account-css", ACCOUNT_CSS);
   let layout = list.parentElement!;
   const host = h("div", { id: "roxtra-panel" });
@@ -106,14 +106,28 @@ export function mount(list: HTMLElement, start: boolean, remount: () => void) {
   const observer = new MutationObserver(watch);
   let menuList: HTMLElement | null;
   function watch(changes: MutationRecord[] = []) {
-    if (!layout.isConnected) return remount();
+    if (!layout.isConnected) {
+      // Keep the shadow tree and editor alive however long Roblox takes to rebuild its menu.
+      const next = document.querySelector<HTMLElement>("#settings-container " + LIST);
+      if (!next) {
+        menuList = null;
+        observer.disconnect();
+        observer.observe(document.body, { childList: true, subtree: true });
+        return;
+      }
+      detach();
+      layout = next.parentElement!;
+      menu(false);
+      attach();
+      return;
+    }
     const tabs = layout.querySelector<HTMLElement>(LIST);
     if (tabs === menuList && host.parentElement === layout && !changes.some(c => tabs?.contains(c.target))) return;
     observer.disconnect();
     menuList = tabs;
     if (tabs) decorate(tabs);
     // React can replace the menu or its wrapper without changing the URL.
-    for (let node: HTMLElement | null = layout; node && node !== document.body; node = node.parentElement) {
+    for (let node: HTMLElement | null = layout; node; node = node.parentElement) {
       observer.observe(node, { childList: true });
     }
     if (tabs) observer.observe(tabs, { childList: true, subtree: true, characterData: true, attributeFilter: ["href"] });
@@ -145,13 +159,7 @@ export function mount(list: HTMLElement, start: boolean, remount: () => void) {
   }
   attach();
   return {
-    get layout() { return layout; }, choose,
-    reattach(tabs: HTMLElement) {
-      detach();
-      layout = tabs.parentElement!;
-      menu(false);
-      attach();
-    },
+    choose,
     destroy() {
       removed = true;
       detach();
