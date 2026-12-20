@@ -44,6 +44,9 @@ assert.ok(plan.blocked.every((b) => b.label && b.risk));
 const plan2 = I.planImport(OPTIONS, { "trades.live": false, "groups.bulkLeave": true }, { ...DEFAULTS, "trades.live": true });
 assert.deepEqual(plan2.blocked.map((b) => b.id), ["groups.bulkLeave"]);
 assert.equal(plan2.imported, 1, "count the explicit off choice, not the refused request");
+const legacy = I.planImport(OPTIONS, { "store.psRegen": true }, DEFAULTS, true);
+assert.ok(legacy.skippedActions && !legacy.blocked.length && !Object.hasOwn(legacy.apply, "servers.psRegen"),
+  "a renamed account action still belongs in full settings");
 assert.equal(plan2.apply["trades.live"], false); assert.equal(plan2.apply["groups.bulkLeave"], false);
 // absent keys are untouched
 assert.deepEqual(I.planImport(OPTIONS, { "peek.enabled": false }, cur).apply, { "peek.enabled": false });

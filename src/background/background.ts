@@ -5,7 +5,7 @@ import { DEFAULTS, migrateSettings, resetSettings, saveSettings } from "../share
 import { ACCOUNT_ACTIONS } from "../shared/settingsDefaults";
 import { CSS_ID, validSettingValue } from "../shared/settingsImport";
 
-// Only our top-level Roblox content script can request a site edit. Reject the entire patch on any forbidden key.
+// Validate site edit messages here. This does not restrict direct storage access by extension code.
 const siteKey = (id: string) => Object.hasOwn(DEFAULTS, id) && id !== CSS_ID && !ACCOUNT_ACTIONS.includes(id);
 const onRoblox = (sender: chrome.runtime.MessageSender) =>
   sender.frameId === 0 && sender.url?.startsWith("https://www.roblox.com/");

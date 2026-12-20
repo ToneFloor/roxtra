@@ -77,7 +77,7 @@ const accountHtml = () => `<!doctype html><html><head><meta charset="utf-8"><tit
 <div id="react-user-account-base"><h1>Settings</h1><div id="settings-container"><div class="mobile-navigation-dropdown"></div>
 <div class="settings-left-navigation"><ul class="menu-vertical" role="tablist"></ul><div class="tab-content rbx-tab-content"></div></div></div></div></div></div>
 <script>(() => {
-  window.__loadMark = 1; window.__nav = []; navigation.addEventListener("navigate", (e) => window.__nav.push(e.destination.url));   // every same-document navigation, whoever makes it
+  window.__nav = []; navigation.addEventListener("navigate", (e) => window.__nav.push(e.destination.url));   // every same-document navigation, whoever makes it
   const TABS = ${JSON.stringify(TABS)};
   const known = (t) => TABS.some((x) => x[0] === t), tabOf = () => (/^#!\\/([a-z-]+)/.exec(location.hash) || [])[1] || "";
   const ul = () => document.querySelector("ul.menu-vertical"), box = () => document.querySelector("div.tab-content.rbx-tab-content");
@@ -465,11 +465,11 @@ try {
   await deep.click("#roblox"); await deep.click('a[href="#!/privacy"]'); await sleep(450);
   st = await state(deep);
   check("switching back to Roblox and choosing Privacy shows the native form", st.a === "false" && st.rbxActive === 1 && st.contentHidden === false && !st.panelVisible && st.hash === "#!/privacy" && st.contentText.includes("privacy"), JSON.stringify(st));
-  // in-place open (what the gear item does on this page)
-  // M1: the old "roxtra:open-settings" DOM event is gone: a page script firing it opens nothing. Fails before the fix.
+  const started = await deep.evaluate(() => performance.timeOrigin);
   await deep.evaluate(() => document.dispatchEvent(new CustomEvent("roxtra:open-settings", { cancelable: true })));
   await sleep(400);
-  check("M1: a page script's roxtra:open-settings event does not open the tab", !(await state(deep)).panelVisible && (await deep.evaluate(() => window.__loadMark)) === 1);
+  check("M1: a scripted settings event cannot open the panel or reload the page",
+    !(await state(deep)).panelVisible && await deep.evaluate(() => performance.timeOrigin) === started);
   check("no page errors on the deep-link page", derr.length === 0, derr.join("|"));
   await deep.close();
 

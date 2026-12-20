@@ -23,11 +23,14 @@ async function ensure() {
   waiting = true;
   try {
     const list = await waitFor<HTMLElement>(LIST, 10000);
-    if (!list || !enabled) return;
+    if (!enabled) return;
+    if (!list) return showRetry(document.querySelector("#settings-container"), ensure);
     const mod = await import(chrome.runtime.getURL("content/settings-header.js")) as typeof import("./accountHeader");
     if (!enabled) return;
-    const current = document.querySelector<HTMLElement>(LIST);
-    if (!current) return;
+    // Roblox may remove the original menu while the header downloads.
+    const current = await waitFor<HTMLElement>(LIST, 10000);
+    if (!enabled) return;
+    if (!current) return showRetry(document.querySelector("#settings-container"), ensure);
     panel = mod.mount(current, opening);
     notice?.remove();
     opening = false;

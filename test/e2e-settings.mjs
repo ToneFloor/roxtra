@@ -280,17 +280,19 @@ try {
   check("a later edit invalidates the earlier Undo", await o2.locator("#toast button").isHidden() && (await getS())["peek.delay"] === 900);
   await o2.click("#g-Avatar .gres");
   await waitForSave("peek.delay", 350);
-  // Queue Undo behind an edit that has not reached storage or the UI yet.
-  await o2.evaluate(() => new Promise(held => {
+  // Hold a newer edit ahead of the next action, before it reaches storage or the UI.
+  const holdEdit = patch => o2.evaluate(patch => new Promise(held => {
     void navigator.locks.request("roxtra.settings", async () => {
       await new Promise(release => { window.finishEdit = release; held(); });
       const data = await chrome.storage.local.get("roxtra.settings");
-      data["roxtra.settings"]["peek.delay"] = 800;
+      Object.assign(data["roxtra.settings"], patch);
       await chrome.storage.local.set(data);
     });
-  }));
+  }), patch);
+  const finishEdit = () => o2.evaluate(() => { window.finishEdit(); return navigator.locks.request("roxtra.settings", () => {}); });
+  await holdEdit({ "peek.delay": 800 });
   await o2.click("#toast button");
-  await o2.evaluate(() => { window.finishEdit(); return navigator.locks.request("roxtra.settings", () => {}); });
+  await finishEdit();
   check("queued Undo cannot replace a newer saved value", (await getS())["peek.delay"] === 800);
   const delaySlider = o2.locator('[data-id="peek.delay"] input');
   await putS({ "peek.delay": 400 });
@@ -320,7 +322,7 @@ try {
   }));
   await greeting.fill("");
   await o2.click("#toast button");
-  await o2.evaluate(() => { window.finishEdit(); return navigator.locks.request("roxtra.settings", () => {}); });
+  await finishEdit();
   check("Undo during autosave restores both the visible greeting and the stored text",
     await greeting.inputValue() === "Welcome" && (await getS())["home.greetingMine"] === "Welcome");
   await greeting.fill("Saved here");
@@ -376,6 +378,16 @@ try {
   check("import keeps the default switcher on without writing it", exported["accounts.enabled"] === true && !("accounts.enabled" in sI) && await o2.locator('.row[data-id="accounts.enabled"] input').isChecked());
   const summary = await o2.locator("#imp-body").textContent();
   check("import summary has no false warning", summary.includes("settings imported") && !await o2.locator("#imp-body li").count());
+  await o2.click("#imp-close");
+
+  await holdEdit({ "profile.copyOutfitCap": 100 });
+  fs.writeFileSync(expPath, JSON.stringify({ "profile.copyOutfitCap": 500 }));
+  await o2.setInputFiles("#file", expPath);
+  await o2.waitForFunction(() => document.querySelector('[data-id="profile.copyOutfitCap"] input').value === "500");
+  await finishEdit();
+  await o2.waitForSelector("#imp[open]");
+  check("a queued import cannot raise a newer purchase limit",
+    (await getS())["profile.copyOutfitCap"] === 100 && await capSlider.inputValue() === "100" && await o2.locator('#imp-body [role="alert"]').isVisible());
   await o2.click("#imp-close");
 
   // hostile file: risky switches on, bad types, CSS

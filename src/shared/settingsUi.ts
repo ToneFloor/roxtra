@@ -98,12 +98,13 @@ export async function mountSettingsUi(container: HTMLElement, opts: {
     undoExpected = action?.expected;
     toastEl.replaceChildren(h("span", null, msg));
     toastEl.classList.toggle("act", !!action);
-    if (action) toastEl.append(h("button", { type: "button", onclick: (e: Event) => {
+    if (action) toastEl.append(h("button", { type: "button", onclick: async (e: Event) => {
       if (!e.isTrusted) return;
       dismissToast();
       if (action.focus instanceof HTMLTextAreaElement) editing.delete(action.focus);
-      commit(action.undo, false, action.expected);
+      const restored = commit(action.undo, false, action.expected);
       action.focus?.focus();
+      if (!await restored) toast("Could not undo. Check the latest settings.");
     } }, "Undo"));
     toastEl.classList.add("on");
     // During a Roblox layout replacement, docking a detached toast would move it out of the panel.
@@ -120,7 +121,8 @@ export async function mountSettingsUi(container: HTMLElement, opts: {
   function showSaved(next: Settings) {
     confirmed = next;
     const merged: Settings = Object.assign({}, next, ...pending);
-    if (Object.keys(merged).every(key => merged[key] === cur[key])) return;
+    const keys = Object.keys(merged);
+    if (keys.length === Object.keys(cur).length && keys.every(key => merged[key] === cur[key])) return;
     cur = merged;
     syncAll();
     if (searching() || page.changed()) filter();
@@ -134,7 +136,7 @@ export async function mountSettingsUi(container: HTMLElement, opts: {
       return true;
     } catch {
       pending.delete(patch);
-      toast(expected ? "Could not undo. Check the latest settings." : "Could not save");
+      if (!expected) toast("Could not save"); // Undo and import report their own failures.
       showSaved(await loadSettings().catch(() => confirmed));
       return false;
     }
@@ -538,21 +540,15 @@ export async function mountSettingsUi(container: HTMLElement, opts: {
     let data: unknown;
     try { data = JSON.parse(await f.text()); } catch { toast("That is not a settings file"); return; }
     if (!data || typeof data !== "object" || Array.isArray(data)) { toast("That is not a settings file"); return; }
-    let skippedActions = false;
-    if (embedded) for (const o of OPTIONS) {
-      if (o.risk !== "acts-on-account" || !Object.hasOwn(data, o.id)) continue;
-      delete (data as Record<string, unknown>)[o.id];
-      skippedActions = true;
-    }
-    const plan = planImport(OPTIONS, data, cur);
+    const plan = planImport(OPTIONS, data, cur, embedded);
     const patch = onlyOffered(plan.apply);
-    const saved = !Object.keys(patch).length || await commit(patch);
+    const saved = !Object.keys(patch).length || await commit(patch, false, plan.expected);
     pendingCss = embedded ? null : plan.css;
     dlgCss.textContent = cssLabel;
     dlg.querySelector("#imp-title")!.textContent = saved ? "Import finished" : "Settings could not be imported";
     const body: (HTMLElement | null)[] = [h("p", null, `${plan.imported} setting${plan.imported === 1 ? "" : "s"} imported.` + (plan.ignored ? ` ${plan.ignored} entr${plan.ignored === 1 ? "y was" : "ies were"} skipped because ${plan.ignored === 1 ? "it was" : "they were"} unknown or not valid.` : ""))];
     if (!saved) body[0] = h("p", { role: "alert" }, "Could not save the imported settings. Try importing the file again.");
-    if (skippedActions) body.push(h("p", null, "Settings that act on your account stayed the same. You can change them in Full Roxtra settings."));
+    if (plan.skippedActions) body.push(h("p", null, "Settings that act on your account stayed the same. You can change them in Full Roxtra settings."));
     const fd = (data as Record<string, unknown>)[FRIEND_DATA_KEY];
     if (fd !== undefined) {
       let note = "The friend data in this file was not valid and was skipped.";

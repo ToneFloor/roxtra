@@ -89,9 +89,9 @@ export function saveSettings(patch: Settings, expected?: Settings): Promise<void
     // merge into what is stored, never into DEFAULTS: otherwise every default gets frozen into storage on the first save
     const got = await chrome.storage.local.get(KEY);
     const stored = (got[KEY] as Settings) ?? {};
-    // Undo may have waited behind a newer edit that the UI had not seen yet.
+    // An Undo or import may have waited behind a newer edit the UI had not seen yet.
     if (expected && Object.entries(expected).some(([id, v]) => (stored[id] ?? DEFAULTS[id]) !== v)) {
-      throw new Error("Settings changed before Undo");
+      throw new Error("Settings changed before saving");
     }
     await chrome.storage.local.set({ [KEY]: { ...stored, ...patch } });
     S.read = null;
