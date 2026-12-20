@@ -2,7 +2,7 @@
 
 Upgrades for the Roblox website. Everything is saved on your own computer: there's no ROXTRA server, no account and no tracking.
 
-> This repo is private and shared only with friends. Please don't re-upload it or post the zip publicly.
+> Shared with friends. Please don't re-upload it or post the zip publicly.
 
 ## Install (2 minutes)
 
@@ -27,7 +27,7 @@ Optional: click the puzzle-piece icon in the toolbar and pin ROXTRA.
 **Automatic updates for unpacked Chromium installs**
 
 Schedule the [local updater](scripts/update.py) hourly on the computer that runs your browser.
-It needs Python 3.9+ and the GitHub CLI (`gh`) signed in with read access to this private repo.
+It needs Python 3.9+ and the GitHub CLI (`gh`) signed in with read access to this repo.
 Pass the folder you picked in **Load unpacked**. For example, run this in the source checkout on Windows.
 
 ```powershell
@@ -144,7 +144,7 @@ After a new build, rerun the installer to update the helper, then use `room-cli 
 3. Choose **Agent JSON**. Give your agent just that file and ask what the second role adds or removes.
 
 The file includes your Roblox user ID, community ID, export time and the two roles with their visible permissions.
-Keep it private. Exporting sends nothing to an agent.
+Keep it to yourself. Exporting sends nothing to an agent.
 
 Any agent can read the JSON directly. For an offline comparison, download the optional
 [`agent.mjs` reader](../../releases/download/v0.5.2/agent.mjs) and run it with Node.js.

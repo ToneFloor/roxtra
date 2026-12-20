@@ -1,6 +1,6 @@
 # ROXTRA: feature list
 
-ROXTRA is a private extension for the Roblox website. The Firefox build still needs a browser check.
+ROXTRA is an extension for the Roblox website. The Firefox build still needs a browser check.
 ROXTRA keeps your settings and saved data on this device. Some features query Roblox and third-party services such as Rolimons.
 Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches for the current page. A new install opens a welcome card. Alt+Shift+S toggles Streamer mode.
 

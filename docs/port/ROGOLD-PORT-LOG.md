@@ -1,6 +1,6 @@
 # RoGold-derived code log
 
-The owner states the RoGold owner (Alrovi ApS) gave him full permission to use RoGold's code in ROXTRA (private, never published).
+The owner states the RoGold owner (Alrovi ApS) gave him full permission to use RoGold's code in ROXTRA.
 Source: the installed RoGold v2.1.2 build, pinned at `Roxtra-ref/rogold-2.1.2` (hashes in `Roxtra-ref/rogold-2.1.2.sha256`),
 deminified for reading into `Roxtra-ref/rogold-deob` (webcrack unminify + prettier). The deminified copy is never committed.
 

@@ -75,7 +75,7 @@ Checked, no overlap: Trading (one panel, children only), Roblox Plus (one tier s
 | Verified tag on profiles (`tags.verified`) | Roblox shows its own Verified badge next to the name. |
 | Friend tag on profiles (`tags.friend`) | Roblox's own profile button already says Friends. |
 | Mutual / New / Veteran tags on profiles (`tags.mutual`, `tags.new`, `tags.veteran`) | The profile pills already show mutual count and joined date. Keep the tags in friend requests only. |
-| Profile styles + "Style my profile" (`profile.styles`, `profile.styleEditor`) | Only other ROXTRA users can see a style. ROXTRA is private, so nobody else will. Unfinished (🔧). |
+| Profile styles + "Style my profile" (`profile.styles`, `profile.styleEditor`) | Only other ROXTRA users can see a style. ROXTRA is not on a store, so few others will. Unfinished (🔧). |
 | Event reminders section (`events.panel`, `events.reminders`, `events.reminderLead`) | Off by default because Roblox's own Events cards have Notify Me. Duplicate of Roblox. |
 | Community revenue in Spending (`transactions.groupTab`) | Same view as the Creator dashboard (B10). |
 | Bookmarks (`games.bookmarks`) | Merged into Playlists (B1). |

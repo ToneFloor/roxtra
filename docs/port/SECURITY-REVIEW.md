@@ -2,7 +2,7 @@
 
 Date: 2026-12-15. Scope: `src/**` and `build.mjs` as they stand on disk (static review, no build, no browser).
 Method: grep for every dangerous sink and every message, event and request path, then a read of each hit.
-Severity is for this threat model: a private extension running with the owner's logged-in Roblox session.
+Severity is for this threat model: an extension running with the owner's logged-in Roblox session.
 
 **Overall: no Critical or High findings.** No `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`,
 `eval` or `new Function` anywhere in `src/`. All attacker text (names, item, group and trade-partner names, Rolimons
@@ -147,7 +147,7 @@ so this is **not exploitable now**.
 
 ### L9. Minor items
 - **`webNavigation` permission** (`build.mjs:18`). It shows the "read your browsing history" install warning, although
-  the listener is filtered to `www.roblox.com` profile URLs (`bannedRoute.ts:9-16`). It is acceptable for a private
+  the listener is filtered to `www.roblox.com` profile URLs (`bannedRoute.ts:9-16`). It is acceptable for an unpublished
   build; note it if the extension is ever published.
 - **Social-link chips** (`profileextras.ts:181`). The visible text comes from the profile owner (`target`, 40 chars),
   so it can claim to be one site while linking to another. `rel="noopener noreferrer nofollow"` and the URL in `title`

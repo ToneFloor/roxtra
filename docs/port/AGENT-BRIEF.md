@@ -1,6 +1,6 @@
 # Agent brief (read fully before touching anything)
 
-Project: Roxtra, a free private Roblox web extension (MV3, TypeScript, esbuild, no framework) at `D:\AI Programs\Roxtra`.
+Project: Roxtra, a free Roblox web extension (MV3, TypeScript, esbuild, no framework) at `D:\AI Programs\Roxtra`.
 Features are being rebuilt after RoGold's feature set. Inventory + owner decisions: `docs/port/ROGOLD-INVENTORY.md`. Read it first.
 Architecture (read `HANDOFF.md` "Architecture" + "Gotchas"): one content-script bundle per feature, scoped by URL in `build.mjs`; settings registry `src/shared/settings.ts` (options page is generated from it; content scripts and the worker import `src/shared/settingsCore.ts` instead, whose defaults are generated from the registry by `scripts/gen-defaults.mjs` at build time; a unit test enforces both); tab-wide shared state across bundles (API cache, CSRF, viewer id/hasPlus, one `waitFor` observer) is `src/shared/shared.ts` + `src/shared/session.ts`; `src/shared/api.ts` (cached, deduped, 4-concurrent, CSRF) for all Roblox calls; `src/shared/dom.ts` (`h`, `injectStyle`, `waitFor`); pure logic goes in `src/shared/*.ts` with a unit test in `test/unit/*.test.mjs` (see `trade.test.mjs`). Good examples to copy the style of: `src/content/trades.ts`, `src/shared/trade.ts`, `test/e2e-trades.mjs`.
 

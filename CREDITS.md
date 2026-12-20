@@ -1,6 +1,6 @@
 # ROXTRA: credits and licence
 
-Roxtra is licensed under the **GNU General Public License v3.0** (see `LICENSE`). Private project; no store publishing.
+Roxtra is licensed under the **GNU General Public License v3.0** (see `LICENSE`). No store publishing.
 
 ## RoValra (GPL-3.0)
 Parts of Roxtra are copied or adapted from **RoValra** by Valra, https://github.com/NotValra/RoValra (GPL-3.0).
