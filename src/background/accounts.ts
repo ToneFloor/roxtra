@@ -677,7 +677,8 @@ const TOKEN_RE = /^[0-9a-f]{32}$/;
 const SWITCHER_URL = () => chrome.runtime.getURL(SWITCHER_PATH);
 /** Exactly one switcher.html document in the tab, and it is the sender. webNavigation does not list extension frames inside a web
  *  page, so the extension's own context list is read (runtime.getContexts, Chrome 116+). Without that API (Firefox) the
- *  per-window token alone decides. That the frame sits directly under the top page is checked by switcher.ts itself. */
+ *  per-window token alone decides. Vivaldi lists none: see the fallback inside. That the frame sits directly under the top page is
+ *  checked by switcher.ts itself. */
 async function soleWindowFrame(tabId: number, sender: chrome.runtime.MessageSender): Promise<boolean> {
   const rt = chrome.runtime as typeof chrome.runtime & { getContexts?: (f: object) => Promise<{ frameId: number; documentId?: string; documentUrl?: string }[]> };
   if (typeof rt.getContexts !== "function") return true;
@@ -685,6 +686,12 @@ async function soleWindowFrame(tabId: number, sender: chrome.runtime.MessageSend
     const base = SWITCHER_URL();
     const isSwitcher = (u = "") => u === base || u.startsWith(base + "?") || u.startsWith(base + "#");
     const ours = (await rt.getContexts({ contextTypes: ["TAB"], tabIds: [tabId] })).filter((c) => isSwitcher(c.documentUrl));
+    if (!ours.length) {
+      // Vivaldi (8.3) lists no documents inside tabs. The worker's client list does see them, but not their tab: so there it is one
+      // switcher.html in the whole browser (the sender, a live switcher frame, must be that one; a window open in a 2nd tab is refused too).
+      const cl = (globalThis as { clients?: { matchAll(o: object): Promise<{ url: string }[]> } }).clients;
+      return !!cl && (await cl.matchAll({ includeUncontrolled: true, type: "window" })).filter((c) => isSwitcher(c.url)).length === 1;
+    }
     return ours.length === 1 && ours[0].frameId === sender.frameId && ours[0].frameId > 0 && (!sender.documentId || ours[0].documentId === sender.documentId);
   } catch { return false; }
 }

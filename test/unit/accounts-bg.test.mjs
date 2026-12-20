@@ -615,6 +615,13 @@ await say({ ...CS, tab: { ...RBX, id: 4 } }, true); assert.equal((await ask(FRAM
   await shut("the one switcher frame is not the one asking");
   frames = () => [];
   await shut("no switcher frame listed");
+  // Vivaldi: getContexts lists nothing in tabs; the worker's client list (all tabs) must hold exactly one switcher.html
+  const client = (q) => ({ url: "chrome-extension://x/options/switcher.html?t=" + q });
+  let list = [client("dark")]; globalThis.clients = { matchAll: async () => list };
+  await opened("Vivaldi: the one switcher.html client");
+  list = [client("dark"), client("light")]; await shut("Vivaldi: a second switcher.html anywhere");
+  list = [{ url: "chrome-extension://x/options/accounts.html" }]; await shut("Vivaldi: no switcher.html client");
+  delete globalThis.clients;
   frames = () => [{ ...SWITCHER_FRAME, documentId: "D2" }];
   await shut("same frame id, another document", { ...FRAME, documentId: "D1" });
   frames = () => [{ ...SWITCHER_FRAME, documentId: "D1" }, { contextType: "TAB", frameId: 0, documentUrl: "chrome-extension://x/options/accounts.html" }];
