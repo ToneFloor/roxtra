@@ -76,6 +76,8 @@ const manifest = (target) => ({
     { matches: ["https://www.roblox.com/transactions*"], js: ["content/transactions.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/users/friends*", "https://www.roblox.com/users/*/friends*"], js: ["content/friends.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/communities*", "https://www.roblox.com/groups*"], js: ["content/groupextras.js"], run_at: "document_idle" },
+    // community page layout (groups.layout): ~2 KB, CSS only, before Roblox draws the page (src/content/communityEarly.ts)
+    { matches: ["https://www.roblox.com/communities*", "https://www.roblox.com/groups*"], js: ["content/communityearly.js"], run_at: "document_start" },
     { matches: ["https://www.roblox.com/users/*/inventory*", "https://www.roblox.com/users/*/favorites*"], js: ["content/inventory.js"], run_at: "document_idle" },
   ].map(withLocale),
   ...(target === "firefox"
@@ -107,6 +109,7 @@ const idle = {
 const standalone = {
   "content/core": "src/content/core.ts",
   "content/avatar-main": "src/content/avatarMain.ts", // MAIN world on /my/avatar (avatar.gridMulti)
+  "content/communityearly": "src/content/communityEarly.ts", // document_start on community pages: saved section order/hiding as CSS (groups.layout)
   "options/options": "src/options/main.ts",
   "options/popup": "src/options/popup.ts",
   "options/playtime": "src/options/playtime.ts",
@@ -146,6 +149,7 @@ const lazy = {
   "content/outfitrotator-ui": "src/content/outfitrotator.ts",
   "content/creator-ui": "src/content/creatorUi.ts",
   "content/grouplist-ui": "src/content/groupList.ts", // Communities list: folders, pins, sort, search, badges; imported by groupextras.ts
+  "content/grouplayout-ui": "src/content/groupLayoutUi.ts", // community page "Edit layout" button + editor (groups.layout); the CSS is applied by core (communityEarly.ts)
   "content/groupconfig-ui": "src/content/groupConfig.ts", // Configure page Community tools; imported by groupextras.ts on /communities/configure
   "content/revenue-ui": "src/content/revenueUi.ts", // /transactions Revenue analytics; imported by transactions.ts on "Show"
   "content/explorer-ui": "src/content/explorer.ts",

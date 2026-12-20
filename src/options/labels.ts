@@ -218,7 +218,8 @@ export const copy: Record<string, [title: string, summary: string, detail?: stri
   "groups.listTools": ["Search and sort communities", "Find communities as you type and reorder the list by name or membership."],
   "groups.configTools": ["Community management panel", "Add member filters, role comparisons and audit history to Configure."],
   "groups.configBulk": ["Change several memberships", "Select multiple members to change their roles or remove them from the community."],
-  "groups.folders": ["Community folders", "Group your communities into folders and drag them into your preferred order."],
+  "groups.layout": ["Community page layout", "Reorder or hide a community page’s sections with Edit layout, for every community or just one."],
+  "groups.folders": ["Community folders", "Group your communities into folders and drag them, or use Alt+Up and Alt+Down, into your preferred order."],
   "groups.bulkLeave": ["Leave several communities", "Add a button to select communities and review which ones you’ll leave."],
   // Profiles
   "profileExtras.enabled": ["More profile details", "Add friendship history, private notes and creator stats to player profiles."],

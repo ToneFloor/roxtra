@@ -10,32 +10,10 @@ import {
   removeLink, toggleHidden, type Entry, type LayoutCfg, type ListCfg, type Region,
 } from "../shared/layout";
 import { homeEntries, homeFrom, homePlan, liveLabeled, sectionWrap, toSaved, type HomeSection } from "../shared/homeLayout";
+import { panelCss, sortableRows } from "../shared/layoutPanel";
 import type { EditorHost, Editor } from "./layout";
 
-const PANEL_CSS = `
-#rx-lay .rx-lay-panel{width:min(380px,calc(100vw - 32px));max-height:78vh;overflow:auto;border-radius:var(--rx-r3);background:var(--rx-surface-1);box-shadow:var(--rx-shadow-2);padding:12px}
-#rx-lay h3{margin:0 0 8px;font-size:16px;display:flex;align-items:center;color:var(--rx-text-strong)}
-#rx-lay .rx-x{margin-left:auto;cursor:pointer;border:0;background:none;color:inherit;font-size:18px}
-#rx-lay .rx-tabs{display:flex;flex-wrap:wrap;gap:2px;margin-bottom:8px;border-bottom:1px solid var(--rx-line)}
-#rx-lay .rx-tab{cursor:pointer;border:0;background:none;color:inherit;padding:6px 8px;white-space:nowrap;font:inherit;font-weight:600;opacity:.65;border-bottom:2px solid transparent}
-#rx-lay .rx-tab[aria-selected=true]{opacity:1;border-bottom-color:var(--rx-emph)}
-#rx-lay .rx-row{display:flex;align-items:center;gap:6px;padding:4px 0;border-top:1px solid var(--rx-line)}
-#rx-lay .rx-row.rx-off .rx-lbl{opacity:.45;text-decoration:line-through}
-#rx-lay .rx-lbl{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#rx-lay .rx-sm{cursor:pointer;font:inherit;min-width:26px;padding:2px 6px;border-radius:var(--rx-r1);border:1px solid var(--rx-line);background:var(--rx-surface-2);color:inherit}
-#rx-lay .rx-sm:disabled{opacity:.35;cursor:default}
-#rx-lay input[type=text],#rx-lay textarea{font:inherit;width:100%;box-sizing:border-box;padding:5px 7px;border-radius:var(--rx-r1);border:1px solid var(--rx-line);background:var(--rx-surface-0);color:inherit;margin:3px 0}
-#rx-lay .rx-err{color:var(--rx-neg);min-height:1em;font-size:12px}
-#rx-lay .rx-note{font-size:12px;color:var(--rx-text-muted);margin:6px 0}
-#rx-lay .rx-bar{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-#rx-lay label.rx-chk{display:flex;gap:6px;align-items:center;padding:3px 0;cursor:pointer}
-#rx-lay input[type=checkbox]{accent-color:var(--rx-emph)}
-#rx-lay .rx-hl .rx-row{border-radius:var(--rx-r1);transition:background-color var(--rx-dur-1) var(--rx-ease),box-shadow var(--rx-dur-1) var(--rx-ease)}
-#rx-lay .rx-hl .rx-row[draggable=true]{cursor:grab}
-#rx-lay .rx-hl .rx-row.rx-drag{opacity:.5}
-#rx-lay .rx-hl .rx-row.rx-drop{box-shadow:inset 0 2px 0 var(--rx-emph)}
-#rx-lay .rx-grip{width:3px;height:14px;flex:none;opacity:.45;border-left:2px dotted currentColor;border-right:2px dotted currentColor}
-#rx-lay .rx-hl .rx-row:hover .rx-grip{opacity:.8}`;
+const PANEL_CSS = panelCss("#rx-lay");
 
 export function createEditor(host: EditorHost): Editor {
   injectStyle("roxtra-layout-panel", PANEL_CSS);
@@ -75,56 +53,29 @@ export function createEditor(host: EditorHost): Editor {
       change(home);
       return { home };
     });
-    let dragKey: string | undefined;
-    const dropBefore = (target?: string) => {
-      const key = dragKey;
-      if (!key || key === target) return;
+    box.append(h("p", { class: "rx-note" }, "Drag a row or use the arrows; untick to hide. Sections Roblox adds later appear below the ones you placed."));
+    const rowsEl = sortableRows(entries, {
+      move: (key, delta) => edit(home => { home.order = moveItem(home.order, key, delta); }),
       // A queued reset can change both positions before we get the lock.
-      void edit(home => {
+      drop: (key, target) => edit(home => {
         const order = home.order.filter(id => id !== key);
         const index = target === undefined ? order.length : order.indexOf(target);
         if (index < 0 || order.length === home.order.length) return;
         order.splice(index, 0, key);
         home.order = order;
-      });
-    };
-    box.append(h("p", { class: "rx-note" }, "Drag a row or use the arrows; untick to hide. Sections Roblox adds later appear below the ones you placed."));
-    entries.forEach((e, i) => {
-      const move = (delta: number) => edit(home => { home.order = moveItem(home.order, e.key, delta); });
-      const row = h("div", { class: "rx-row" + (e.hidden ? " rx-off" : ""), draggable: "true", "data-key": e.key },
-        h("span", { class: "rx-grip", "aria-hidden": "true" }),
-        h("label", { class: "rx-chk", title: "Show" },
-          h("input", { type: "checkbox", checked: !e.hidden, "aria-label": `Show ${e.label}`, onchange: async (ev: Event) => {
-            const input = ev.target as HTMLInputElement, show = input.checked;
-            if (e.key === "event") {
-              void saveSiteSettings({ "home.hideEvent": !show }).catch(() => {
-                input.checked = host.settings()?.["home.hideEvent"] === false;
-                siteSaveError();
-              });
-              return;
-            }
-            const saved = await edit(home => {
-              home.hidden = home.hidden.filter(key => key !== e.key);
-              if (!show) home.hidden.push(e.key);
-            });
-            if (!saved) input.checked = !e.hidden;
-          } })),
-        h("span", { class: "rx-lbl", title: e.label }, e.label),
-        h("button", { class: "rx-sm", type: "button", "aria-label": `Move ${e.label} up`, disabled: i === 0, onclick: () => move(-1) }, icon("chevron-up", 14)),
-        h("button", { class: "rx-sm", type: "button", "aria-label": `Move ${e.label} down`, disabled: i === entries.length - 1, onclick: () => move(1) }, icon("chevron-down", 14)));
-      row.addEventListener("dragstart", (ev) => { dragKey = e.key; row.classList.add("rx-drag"); ev.dataTransfer?.setData("text/plain", e.key); if (ev.dataTransfer) ev.dataTransfer.effectAllowed = "move"; });
-      row.addEventListener("dragend", () => { dragKey = undefined; row.classList.remove("rx-drag"); box.querySelectorAll(".rx-drop").forEach((n) => n.classList.remove("rx-drop")); });
-      row.addEventListener("dragover", (ev) => { if (!dragKey) return; ev.preventDefault(); row.classList.add("rx-drop"); });
-      row.addEventListener("dragleave", () => row.classList.remove("rx-drop"));
-      row.addEventListener("drop", (ev) => { ev.preventDefault(); row.classList.remove("rx-drop"); dropBefore(e.key); });
-      box.append(row);
+      }),
+      show: async (key, show) => {
+        if (key === "event") {
+          return saveSiteSettings({ "home.hideEvent": !show }).then(() => true, () => { siteSaveError(); return false; });
+        }
+        return edit(home => {
+          home.hidden = home.hidden.filter(k => k !== key);
+          if (!show) home.hidden.push(key);
+        });
+      },
     });
-    // a drop below the last row puts the section last
-    const end = h("div", { class: "rx-row", style: { minHeight: "10px", borderTop: "0" } });
-    end.addEventListener("dragover", (ev) => { if (!dragKey) return; ev.preventDefault(); end.classList.add("rx-drop"); });
-    end.addEventListener("dragleave", () => end.classList.remove("rx-drop"));
-    end.addEventListener("drop", (ev) => { ev.preventDefault(); end.classList.remove("rx-drop"); dropBefore(); });
-    box.append(end, resetBar);
+    box.append(rowsEl);
+    box.append(resetBar);
     return box;
   }
 

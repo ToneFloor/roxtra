@@ -458,6 +458,15 @@ function configure(s: Settings) {
   configUi.then((m) => m.mountConfig(s)).catch(() => { configUi = null; });
 }
 
+// ── Community page layout (groups.layout): the "Edit layout" button + editor are the lazy module content/grouplayout-ui.js;
+// the saved layout itself is applied as CSS by core (content/communityEarly.ts) before the page draws ──
+let layoutUi: Promise<typeof import("./groupLayoutUi")> | null = null;
+function layout(on: boolean) {
+  if (!on && !layoutUi) return;
+  layoutUi ??= import(/* @vite-ignore */ chrome.runtime.getURL("content/grouplayout-ui.js")) as Promise<typeof import("./groupLayoutUi")>;
+  layoutUi.then((m) => (on ? m.mountLayout() : m.unmountLayout())).catch(() => { layoutUi = null; });
+}
+
 async function main() {
   const s = await loadSettings();
   let gid: number | undefined;
@@ -466,6 +475,7 @@ async function main() {
     if (next === gid) return;
     gid = next;
     document.querySelectorAll(".rx-gx-created,.rx-gx-funds,.rx-gx-visits,.rx-gx-hidden,.rx-gx-check,#rx-gx-leave").forEach(el => { release(el); el.remove(); });
+    layout(!!gid && s["groups.layout"] !== false);
     if (gid) groupPage(gid, s);
     else if (isGroupListPath(location.pathname) && s["groups.bulkLeave"]) listPage();
     if (gid || isGroupListPath(location.pathname)) listExtras(s);
