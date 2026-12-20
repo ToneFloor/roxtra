@@ -25,6 +25,7 @@ type Grp = { name: string; section: HTMLElement; toggle: HTMLButtonElement; body
 // Navigation chooses which existing controls to show.
 export type SettingsPage = (rows: Map<string, Row>, refresh: () => void, signal: AbortSignal) => {
   scope(search: boolean): Set<string> | null;
+  search?(query: string, roxtraCount: number): number;
   changed(): boolean;
   home(): void;
   sync(settings: Settings, changed: number): void;
@@ -354,7 +355,7 @@ export async function mountSettingsUi(container: HTMLElement, opts: {
   }
   function updateStatus() {
     const filtering = searching() || page.changed();
-    if (searching()) statusEl.textContent = `${lastShown} ${embedded ? "Roxtra " : ""}${lastShown === 1 ? "match" : "matches"}`;
+    if (searching()) statusEl.textContent = `${lastShown} ${lastShown === 1 ? "match" : "matches"}`;
     else statusEl.textContent = filtering ? `Showing ${lastShown} of ${offered.length} settings`
       : `${offered.length} settings · ${lastChanged} changed`;
   }
@@ -423,12 +424,13 @@ export async function mountSettingsUi(container: HTMLElement, opts: {
       g.count.textContent = String(filtering ? n : g.rows.length);
       setOpen(g, !collapsed.has(g.name));
     }
-    lastShown = filtering ? total : offered.length;
-    const none = filtering && vis.size === 0;
+    const native = page.search?.(searchingNow ? q : "", total) ?? 0;
+    lastShown = filtering ? total + native : offered.length;
+    const none = filtering && !native && vis.size === 0;
     emptyEl.hidden = !none;
     if (none) {
       emptyEl.replaceChildren(emptyArt("search"),
-        h("b", null, toks.length ? `No ${embedded ? "Roxtra " : ""}settings match “${q.trim()}”` : "Nothing has been changed yet"),
+        h("b", null, toks.length ? `No settings match “${q.trim()}”` : "Nothing has been changed yet"),
         h("p", null, toks.length ? "Try a shorter or different word, like “trade”, “server” or “dark”." : "Every setting is still at its default."),
         h("button", { type: "button", class: "pri", onclick: () => {
           if (!toks.length) { page.home(); return; }

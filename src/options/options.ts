@@ -6,7 +6,7 @@ import { quick, sectionOf, sections, topics } from "./topics";
 import { actions, choiceNames, copy } from "./labels";
 import { examples } from "./examples";
 
-type Site = { select(): void; search(query: string): void };
+type Site = { select(): void; search(query: string, roxtraCount: number): number };
 
 const page = (container: HTMLElement, site?: Site): SettingsPage => (rows, refresh, signal) => {
   const root = container.querySelector<HTMLElement>("#root")!;
@@ -173,7 +173,6 @@ const page = (container: HTMLElement, site?: Site): SettingsPage => (rows, refre
       }
     },
     scope(searching) {
-      site?.search(searching ? search.value : "");
       const route = routes.get(current);
       changed = !searching && current === "changed";
       const managing = !searching && (current === "manage-settings" || current === "about");
@@ -223,6 +222,7 @@ const page = (container: HTMLElement, site?: Site): SettingsPage => (rows, refre
       if (route) for (const { o } of rows.values()) if (sectionOf(o) === route.tab) visible.add(o.id);
       return visible;
     },
+    search: site?.search,
     filtered: preview.filtered,
   };
 };

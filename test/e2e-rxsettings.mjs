@@ -71,7 +71,7 @@ const NAVBAR = (odd) => `<div id="navbar"><ul><li id="navbar-settings" class="na
   }, 60);
   btn.addEventListener("click", () => (wrap ? close() : open()));
 })();</script>`;
-const accountHtml = (mode) => `<!doctype html><html><head><meta charset="utf-8"><title>Settings</title><style>${THEME_CSS}</style></head>
+const accountHtml = () => `<!doctype html><html><head><meta charset="utf-8"><title>Settings</title><style>${THEME_CSS}</style></head>
 <body class="rbx-body theme-default dark-theme">${NAVBAR(false)}
 <div id="content"><div id="user-account" class="row page-content">
 <div id="react-user-account-base"><h1>Settings</h1><div id="settings-container"><div class="mobile-navigation-dropdown"></div>
@@ -98,7 +98,7 @@ const accountHtml = (mode) => `<!doctype html><html><head><meta charset="utf-8">
 })();</script></body></html>`;
 const plainHtml = (odd) => `<!doctype html><html><head><meta charset="utf-8"><title>Terms</title><style>${THEME_CSS}</style></head><body class="rbx-body theme-default light-theme">${NAVBAR(odd)}<main class="page-content"><h1>Some other Roblox page</h1></main></body></html>`;
 
-let pageMode = "real", oddMenu = false;
+let oddMenu = false;
 const moduleRequests = [];
 const leaks = [];
 ctx.on("request", (r) => { if (/settings-ui\.js/.test(r.url())) moduleRequests.push(r.url()); });
@@ -107,7 +107,7 @@ await ctx.route("https://www.roblox.com/**", (r) => {
   const req = r.request(), u = new URL(req.url());
   if (req.method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors });
   if (req.resourceType() === "document") {
-    if (u.pathname.startsWith("/my/account")) return r.fulfill({ status: 200, contentType: "text/html", body: accountHtml(pageMode) });
+    if (u.pathname.startsWith("/my/account")) return r.fulfill({ status: 200, contentType: "text/html", body: accountHtml() });
     return r.fulfill({ status: 200, contentType: "text/html", body: plainHtml(oddMenu) });
   }
   return r.fulfill({ status: 200, headers: { ...cors, "content-type": "application/json" }, body: JSON.stringify({ data: [] }) });
@@ -117,6 +117,7 @@ let [sw] = ctx.serviceWorkers(); sw ??= await ctx.waitForEvent("serviceworker");
 const id = new URL(sw.url()).host;
 const putS = (p) => sw.evaluate(async (p) => { const g = (await chrome.storage.local.get("roxtra.settings"))["roxtra.settings"] ?? {}; await chrome.storage.local.set({ "roxtra.settings": { ...g, ...p } }); }, p);
 const getS = () => sw.evaluate(async () => (await chrome.storage.local.get("roxtra.settings"))["roxtra.settings"] ?? {});
+const getPack = () => sw.evaluate(() => chrome.storage.local.get(["roxtra.themePack", "roxtra.themeCss"]));
 await sw.evaluate(() => chrome.storage.local.remove("roxtra.settings"));
 
 const ACCOUNT = "https://www.roblox.com/my/account";
@@ -143,7 +144,6 @@ try {
   check("one switcher, original Roblox menu intact", st.tabs === 1 && st.icons === TABS.length && st.a === "false");
   check("inactive at load: Roblox content visible, panel hidden, Roblox's own tab still active", st.contentHidden === false && st.panelVisible === false && st.rbxActive === 1 && snap0.includes("menu-option-content active|page"), JSON.stringify(st));
   check("the lazy settings module is NOT requested until the tab opens", moduleRequests.length === 0 && (await page.locator("#roxtra-panel #shell").count()) === 0, moduleRequests.join());
-  const ctRoblox = await page.locator("div.tab-content.rbx-tab-content").first().innerHTML();
   await page.screenshot({ path: path.join(OUT, "rxs-account-closed-dark.png") });
 
   // several hashchanges and clicks never add a second tab
@@ -151,11 +151,18 @@ try {
   check("tab still exactly once after route changes", (await state(page)).tabs === 1);
 
   // ─ activation ─
+  const draft = await page.evaluateHandle(() => {
+    const input = document.createElement("input");
+    document.querySelector(".rbx-tab-content .form-group").append(input);
+    input.value = "unsaved";
+    return input;
+  });
   await page.click("#roxtra"); await page.waitForSelector("#roxtra-panel #shell.ready .row", { state: "attached", timeout: 8000 });
   st = await state(page);
   check("activation selects Roxtra and keeps the native tab active in its own menu", st.a === "true" && st.rbxActive === 1, JSON.stringify(st));
   check("activation: Roblox content hidden (not removed or emptied), panel shown", st.contentHidden === true && st.contentText.length > 10 && st.panelVisible, JSON.stringify(st));
-  check("activation: Roblox content node untouched", (await page.locator("div.tab-content.rbx-tab-content").first().innerHTML()) === ctRoblox);
+  check("switching to Roxtra preserves the actual Roblox field and its unsaved value",
+    await draft.evaluate(input => input.isConnected && input.value === "unsaved"));
   check("the lazy module was requested exactly once, on open", moduleRequests.length === 1, moduleRequests.join());
   const rows = page.locator("#roxtra-panel .row[data-id]");
   const visible = () => page.locator("#roxtra-panel .row[data-id]:visible").evaluateAll(rs => rs.map(r => r.dataset.id));
@@ -184,7 +191,23 @@ try {
   await page.click("#nav-g-Home");
   await page.getByRole("button", { name: "Appearance", exact: true }).click();
   check("Appearance shows the shared controls", await page.locator('[data-id="theme.amoled"]').isVisible());
-  check("embedded nesting + badges: children disabled when parent off, risk and background badges rendered", await (async () => {
+  await page.click("#theme-packs > summary");
+  await page.getByRole("button", { name: "Paste JSON" }).click();
+  const css = ".game-card-name { font-weight: 700 }";
+  await page.getByLabel("Theme pack JSON").fill(JSON.stringify({ roxtraTheme: 1, name: "Sample", mode: "both", colors: { accent: "#4433aa" }, css }));
+  await page.getByRole("button", { name: "Check this pack" }).click();
+  const preview = page.locator("#rx-themepacks .tp-prev");
+  const cssOff = !await preview.locator("input").count() && (await preview.innerText()).includes("Extra CSS stays off");
+  await preview.getByRole("button", { name: "Apply" }).click();
+  const remove = page.locator(".tp-active button", { hasText: "Remove" });
+  await remove.waitFor();
+  const pack = await getPack();
+  check("an imported theme can apply its colors here, never its extra CSS", cssOff
+    && pack["roxtra.themePack"].allowCss === false && pack["roxtra.themeCss"].css.includes("#4433aa")
+    && !pack["roxtra.themeCss"].css.includes(css));
+  await remove.click();
+  await remove.waitFor({ state: "detached" });
+  check("children disabled when parent off and background badges rendered", await (async () => {
     await page.click("#nav-g-Avatar");
     await page.locator('#roxtra-panel .row[data-id="peek.enabled"] .sw').click(); await sleep(150);
     const dis = await page.locator('#roxtra-panel .row[data-id="peek.delay"] input').isDisabled();
@@ -232,7 +255,7 @@ try {
       const dt = new DataTransfer(); dt.items.add(new File([JSON.stringify({ "peek.enabled": false, "peek.delay": 100, "games.psConfirm": false })], "x.json", { type: "application/json" }));
       const f = q("#file"); f.files = dt.files; f.dispatchEvent(new Event("change", { bubbles: true }));
       await new Promise((r) => setTimeout(r, 400));
-      out.dialogs = window.__rxsDialogs ?? 0; out.imp = !!q("#imp[open]");
+      out.imp = !!q("#imp[open]");
       return out;
     });
     await sleep(300);
@@ -265,8 +288,16 @@ try {
   await page.evaluate(() => { document.body.classList.replace("light-theme", "dark-theme"); });
 
   // Opening a Roblox result must use the actual router and leave the embedded search.
+  await page.fill("#q", "2-step");
+  await page.locator("#site-results button", { hasText: "Security" }).waitFor();
+  check("a single Roblox result counts as a match", await page.locator("#status").innerText() === "1 match"
+    && !await page.locator("#root .empty").isVisible() && await page.locator("#site-results h2").count() === 1);
+  await page.evaluate(() => document.getElementById("security").remove());
+  await page.locator("#site-results").waitFor({ state: "hidden" });
+  await page.evaluate(() => window.__mock.replaceList());
+  await page.locator("#site-results button", { hasText: "Security" }).waitFor();
   await page.fill("#q", "privacy");
-  await page.locator("#site-results button").waitFor();
+  await page.locator("#site-results button", { hasText: "Privacy" }).waitFor();
   check("one search covers both sources", (await visible()).length > 0 && (await page.locator("#site-results h2").allTextContents()).join() === "Roblox,Roxtra");
   await page.locator("#site-results button").click();
   await page.waitForURL("**/account#!/privacy");
@@ -308,10 +339,13 @@ try {
   check("Space switches and saves", (await sw.isChecked()) !== was && (await getS())["theme.amoled"] === !was);
   await page.keyboard.press("Space"); await sleep(250);
   // The site sidebar can leave a wide browser with only a narrow column.
-  await page.locator("#content").evaluate(e => { e.style.maxWidth = "820px"; });
+  await page.locator("#content").evaluate(e => { e.style.maxWidth = "750px"; });
   await page.locator("#browse").waitFor();
   await page.locator(".example-dock").waitFor({ state: "hidden" });
-  check("a narrow Roblox column switches to Browse and inline previews", !await page.locator("#nav").isVisible()
+  await page.click('[data-id="peek.enabled"] summary');
+  const sample = page.locator('[data-id="peek.enabled"] .inline-example img').first();
+  await sample.evaluate(img => img.decode());
+  check("a narrow Roblox column switches to Browse and inline previews", await sample.isVisible() && !await page.locator("#nav").isVisible()
     && await page.locator("#q").isVisible() && await page.locator("#shell").evaluate(e => e.scrollWidth <= e.clientWidth));
   await page.locator("#content").evaluate(e => { e.style.maxWidth = ""; });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -360,7 +394,7 @@ try {
   await sleep(400);
   check("M1: a page script's roxtra:open-settings event does not open the tab", !(await state(deep)).panelVisible && (await deep.evaluate(() => window.__loadMark)) === 1);
   check("no page errors on the deep-link page", derr.length === 0, derr.join("|"));
-  await deep.close(); pageMode = "real";
+  await deep.close();
 
   // ─ settings.inRoblox off/on ─
   await putS({ "settings.inRoblox": false }); await sleep(500);

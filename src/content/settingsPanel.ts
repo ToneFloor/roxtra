@@ -7,6 +7,15 @@ import { icon } from "../shared/icons";
 import { matches, norm } from "../shared/optionsearch";
 import { PANEL_CSS } from "../shared/settingsUiCss";
 
+const keywords: Record<string, string> = {
+  info: "username display name password email phone birthday language",
+  security: "2 step two factor 2fa verification passkey sessions log out",
+  privacy: "blocked users chat messages visibility join",
+  billing: "credit card debit",
+  subscriptions: "premium membership",
+  "browser-preferences": "theme dark light",
+};
+
 type Site = {
   list(): HTMLElement | null;
   select(): void;
@@ -32,21 +41,29 @@ export async function mountPanel(frame: HTMLElement, body: HTMLElement, site: Si
   doc.querySelector("#reset")!.textContent = "Reset settings";
   const results = h("section", { id: "site-results", "aria-label": "Roblox settings", hidden: true });
   doc.querySelector("#tabs")!.before(results);
-  body.replaceChildren(h("style", null, styles), h("style", null, PANEL_CSS),
+  const css = styles.replace("settings-assets/Inter.woff2", chrome.runtime.getURL("options/settings-assets/Inter.woff2"));
+  body.replaceChildren(h("style", null, css), h("style", null, PANEL_CSS),
     shell, doc.getElementById("imp")!, doc.getElementById("toast")!);
 
   const ui = await mountOptions(frame, {
     select: site.select,
-    search(query) {
+    search(query, roxtraCount) {
       site.render();
       results.hidden = !query;
-      if (!query) return;
+      if (!query) return 0;
       const links = site.list()?.querySelectorAll<HTMLAnchorElement>("a.menu-option-content") ?? [];
-      const items = [...links].filter(a => /^#!\/[\w-]+$/.test(a.getAttribute("href") ?? "")
-        && matches(" " + norm(a.textContent ?? ""), query));
-      results.replaceChildren(...(items.length ? [h("h2", null, "Roblox")] : []),
-        ...items.map(a => h("button", { type: "button", onclick: () => site.open(a) }, a.textContent, icon("chevron-right", 16))),
-        h("h2", null, "Roxtra"));
+      const items = [];
+      for (const a of links) {
+        const href = a.getAttribute("href") ?? "";
+        if (!/^#!\/[\w-]+$/.test(href) || !matches(" " + norm(a.textContent ?? "") + " " + (keywords[href.slice(3)] ?? ""), query)) continue;
+        items.push(h("button", { type: "button", onclick: (e: Event) => {
+          if (e.isTrusted && site.list()?.contains(a) && a.getAttribute("href") === href) site.open(a);
+        } }, a.textContent, icon("chevron-right", 16)));
+      }
+      results.hidden = !items.length;
+      results.replaceChildren(h("h2", null, "Roblox"), ...items);
+      if (roxtraCount) results.append(h("h2", null, "Roxtra"));
+      return items.length;
     },
   });
   const full = h("button", { type: "button", id: "full-options", onclick: (e: Event) => {

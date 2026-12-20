@@ -106,12 +106,15 @@ export function exportPack(s: Settings, active: ThemePack | null): { pack: Recor
 
 export function themePackPanel(o: ThemePackUiOpts): HTMLElement {
   const tb = o.embedded ? " text-body-medium" : "";
+  const trusted = (e: Event) => !o.embedded || e.isTrusted;
   let active: Stored | null = null;
 
   const activeEl = h("div", { class: "tp-active", role: "status", "aria-live": "polite" });
   const file = h("input", { type: "file", accept: "application/json,.json", hidden: true }) as HTMLInputElement;
   const paste = h("textarea", { class: o.embedded ? "form-control input-field" : "", hidden: true, spellcheck: false, "aria-label": "Theme pack JSON", placeholder: "{ \"roxtraTheme\": 1, \"name\": \"...\", ... }" }) as HTMLTextAreaElement;
-  const checkBtn = h("button", { type: "button", class: o.btn("btn"), hidden: true, onclick: () => check(paste.value, "import") }, "Check this pack") as HTMLButtonElement;
+  const checkBtn = h("button", { type: "button", class: o.btn("btn"), hidden: true, onclick: (e: Event) => {
+    if (trusted(e)) check(paste.value, "import");
+  } }, "Check this pack") as HTMLButtonElement;
   const prev = h("div", { class: "tp-prev", hidden: true, "aria-label": "Theme pack preview" });
   const cards = new Map<string, HTMLElement>();
 
@@ -141,7 +144,7 @@ export function themePackPanel(o: ThemePackUiOpts): HTMLElement {
     }
     const p = r.pack;
     const builtin = source.startsWith("builtin:");
-    const cssBox = p.css && !builtin ? h("input", { type: "checkbox" }) as HTMLInputElement : null;
+    const cssBox = p.css && !builtin && !o.embedded ? h("input", { type: "checkbox" }) as HTMLInputElement : null;
     const n = (x: number, one: string) => `${x} ${one}${x === 1 ? "" : "s"}`;
     const counts = [n(Object.keys(p.colors).length + Object.keys(p.darkColors ?? {}).length, "colour"), n(Object.keys(p.images).length, "image"), n(Object.keys(p.icons).length, "icon"),
       p.fonts.body || p.fonts.heading ? "fonts" : "", p.css ? "extra CSS" : ""].filter(Boolean).join(" · ");
@@ -150,9 +153,12 @@ export function themePackPanel(o: ThemePackUiOpts): HTMLElement {
       p.mode === "both" ? h("div", { class: "tp-row" }, mock(p, "light"), mock(p, "dark")) : mock(p, p.mode),
       r.warnings.length ? h("ul", { class: "tp-notes" }, r.warnings.map((w) => h("li", { class: /below the 4.5/.test(w) ? "tp-warn" : "" }, w))) : null,
       p.mode !== "both" ? h("p", { class: "tp-mut" + tb }, `This pack is ${p.mode} only: it switches Roblox to ${p.mode} mode while it is on.`) : null,
+      p.css && !builtin && o.embedded ? h("p", { class: "tp-warn" }, "Extra CSS stays off here. Import in full Roxtra settings to include it.") : null,
       cssBox ? h("label", { class: "tp-chk" + tb }, cssBox, h("span", null, "Also apply this pack's extra CSS. Only if you trust whoever made it: CSS can hide or move things on Roblox pages (never ROXTRA's own panels; external files and links are blocked).")) : null,
       h("div", { class: "tp-row" },
-        h("button", { type: "button", class: o.btn("pri", true), onclick: () => apply(p, source, builtin || !!cssBox?.checked) }, "Apply"),
+        h("button", { type: "button", class: o.btn("pri", true), onclick: (e: Event) => {
+          if (trusted(e)) void apply(p, source, !!cssBox?.checked);
+        } }, "Apply"),
         h("button", { type: "button", class: o.btn("btn"), onclick: close }, "Cancel"))].filter((x): x is HTMLElement => !!x));
     prev.scrollIntoView({ block: "nearest" });
   }
@@ -163,6 +169,10 @@ export function themePackPanel(o: ThemePackUiOpts): HTMLElement {
   let loadingCreator = false;
   async function creator(start: ThemePack | null) {
     if (loadingCreator) return;
+    if (o.embedded && start?.css && active?.allowCss) {
+      o.toast("Edit this theme in full Roxtra settings to keep its extra CSS.");
+      return;
+    }
     loadingCreator = true;
     try {
       const m = await import(/* @vite-ignore */ chrome.runtime.getURL("content/themecreator-ui.js")) as typeof import("./themeCreatorUi");
@@ -176,7 +186,8 @@ export function themePackPanel(o: ThemePackUiOpts): HTMLElement {
     finally { loadingCreator = false; }
   }
 
-  async function apply(pack: ThemePack, source: string, allowCss: boolean) {
+  async function apply(pack: ThemePack, source: string, approved: boolean) {
+    const allowCss = source.startsWith("builtin:") || (!o.embedded && approved);
     const s = storedCss(pack, allowCss);
     try {
       await chrome.storage.local.set({ [PACK_CSS_KEY]: s, [PACK_KEY]: { pack, source, allowCss } satisfies Stored });
@@ -186,20 +197,23 @@ export function themePackPanel(o: ThemePackUiOpts): HTMLElement {
     showActive(); paste.hidden = checkBtn.hidden = true;
     o.toast(`${pack.name} applied to Roblox`);
   }
-  async function remove() {
+  async function remove(e: Event) {
+    if (!trusted(e)) return;
     try { await chrome.storage.local.remove([PACK_CSS_KEY, PACK_KEY]); } catch { o.toast("Could not remove the theme pack"); return; }
     const had = active?.pack.mode;
     active = null; showActive();
     o.toast(had && had !== "both" ? "Theme pack removed. Reload Roblox tabs to get your own light/dark mode back." : "Theme pack removed");
   }
 
-  file.addEventListener("change", async () => {
+  file.addEventListener("change", async e => {
+    if (!trusted(e)) return;
     const f = file.files?.[0]; file.value = "";
     if (!f) return;
     if (f.size > 1_100_000) { o.toast("That file is too big for a theme pack"); return; }
     check(await f.text(), "import");
   });
-  const exportBtn = h("button", { type: "button", class: o.btn("btn"), title: "Save the active pack with your Appearance settings as a theme pack file", onclick: () => {
+  const exportBtn = h("button", { type: "button", class: o.btn("btn"), title: "Save the active pack with your Appearance settings as a theme pack file", onclick: (e: Event) => {
+    if (!trusted(e)) return;
     const { pack, note } = exportPack(o.settings(), active?.pack ?? null);
     const url = URL.createObjectURL(new Blob([JSON.stringify(pack, null, 2)], { type: "application/json" }));
     h("a", { href: url, download: "roxtra-theme.json" }).click(); setTimeout(() => URL.revokeObjectURL(url), 1000);

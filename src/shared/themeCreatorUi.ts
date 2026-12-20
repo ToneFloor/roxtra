@@ -252,7 +252,8 @@ export function openCreator(o: CreatorOpts): HTMLElement {
     });
   }
 
-  const applyBtn = h("button", { type: "button", class: o.btn("pri", true), onclick: async () => {
+  const applyBtn = h("button", { type: "button", class: o.btn("pri", true), onclick: async (e: Event) => {
+    if (o.embedded && !e.isTrusted) return;
     const p = C.clonePack(st.pack); p.name = name.value.trim() || "My theme";
     const r = validatePack(p);
     if (!r.pack) { notes.hidden = false; notes.replaceChildren(...r.errors.map((e) => h("li", null, e))); return; }
@@ -262,7 +263,8 @@ export function openCreator(o: CreatorOpts): HTMLElement {
     start = C.clonePack(r.pack); // applied = nothing unsaved
     refresh("Applied to Roblox");
   } }, "Apply to Roblox");
-  const exportBtn = h("button", { type: "button", class: o.btn("btn"), onclick: () => {
+  const exportBtn = h("button", { type: "button", class: o.btn("btn"), onclick: (e: Event) => {
+    if (o.embedded && !e.isTrusted) return;
     const p = C.clonePack(st.pack); p.name = name.value.trim() || "My theme";
     const url = URL.createObjectURL(new Blob([JSON.stringify(p, null, 2)], { type: "application/json" }));
     h("a", { href: url, download: "roxtra-theme.json" }).click(); setTimeout(() => URL.revokeObjectURL(url), 1000);

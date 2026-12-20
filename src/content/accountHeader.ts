@@ -15,7 +15,7 @@ const sections: Record<string, string> = {
   "parental-controls": "Preferences", "app-permissions": "Preferences", "browser-preferences": "Preferences",
 };
 
-export function mount(list: HTMLElement, start: boolean) {
+export function mount(list: HTMLElement, start: boolean, remount: (active: boolean) => void) {
   injectStyle("roxtra-account-css", ACCOUNT_CSS);
   const layout = list.parentElement!;
   const host = h("div", { id: "roxtra-panel" });
@@ -48,6 +48,7 @@ export function mount(list: HTMLElement, start: boolean) {
     if (removed) return;
     const results = /[\p{L}\p{N}]/u.test(q.value);
     body.hidden = !results && !active;
+    browse.disabled = !body.hidden && !ui;
     layout.toggleAttribute("data-rx-view", !body.hidden);
     roblox.setAttribute("aria-pressed", String(!results && !active));
     roxtra.setAttribute("aria-pressed", String(!results && active));
@@ -81,6 +82,7 @@ export function mount(list: HTMLElement, start: boolean) {
         },
       });
       if (removed) ui.destroy();
+      else render();
     } catch {
       body.replaceChildren(h("p", { role: "alert" }, "Could not load Roxtra settings."),
         h("button", { type: "button", onclick: load }, "Try again"));
@@ -104,10 +106,15 @@ export function mount(list: HTMLElement, start: boolean) {
   const observer = new MutationObserver(watch);
   function watch() {
     observer.disconnect();
+    if (!layout.isConnected) return remount(active);
     decorate();
-    observer.observe(layout, { childList: true });
+    // React can replace the menu or its wrapper without changing the URL.
+    for (let node: HTMLElement | null = layout; node && node !== document.body; node = node.parentElement) {
+      observer.observe(node, { childList: true });
+    }
     const tabs = layout.querySelector(LIST);
-    if (tabs) observer.observe(tabs, { childList: true, subtree: true });
+    if (tabs) observer.observe(tabs, { childList: true, subtree: true, characterData: true, attributeFilter: ["href"] });
+    if (q.value) ui?.refresh();
   }
   const closeMenu = (e: Event) => { if ((e.target as Element)?.closest("a.menu-option-content")) menu(false); };
   layout.addEventListener("click", closeMenu, true);

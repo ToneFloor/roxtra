@@ -7,13 +7,12 @@ export const ACCOUNT_CSS = `
 #react-user-account-base:has([data-rx-account])>h1,#settings-container:has([data-rx-account])>.mobile-navigation-dropdown{display:none!important}
 [data-rx-account]{
   --rail:clamp(204px,17.2vw,245px);--space:clamp(28px,4vw,60px);--ui:RoxtraInter,"Builder Sans","Segoe UI",sans-serif;
-  --text:#202227;--dim:#555b66;--rule:#e1e3e7;--surface:#f6f7f8;--selected:#e3e5e9;
+  --text:var(--rx-text-strong);--dim:var(--rx-text-muted);--rule:var(--rx-line);
+  --surface:var(--rx-surface-1);--selected:var(--rx-surface-3);
   display:grid!important;grid-template-columns:var(--rail) minmax(0,1fr);column-gap:var(--space);align-items:start;
   width:100%!important;float:none!important;color-scheme:light
 }
-.dark-theme [data-rx-account],.color-mode-dark [data-rx-account]{
-  --text:#f7f7f8;--dim:#b9bec8;--rule:#303237;--surface:#1c1e22;--selected:#2d3035;color-scheme:dark
-}
+.dark-theme [data-rx-account],.color-mode-dark [data-rx-account]{color-scheme:dark}
 [data-rx-account]::before,[data-rx-account]::after{display:none!important}
 #roxtra-panel{grid-column:1/-1;min-width:0;text-align:left}
 [data-rx-account]>.tab-content.rbx-tab-content,[data-rx-account]>ul.menu-vertical{
@@ -41,7 +40,10 @@ export const ACCOUNT_CSS = `
 [data-rx-account]>ul.menu-vertical .menu-option>a.menu-option-content:hover{background:var(--surface)!important}
 [data-rx-account]>ul.menu-vertical .menu-option>a.menu-option-content:is(.active,[aria-current=page]){background:var(--selected)!important;font-weight:650}
 [data-rx-account]>ul.menu-vertical a:focus-visible{outline:2px solid var(--text);outline-offset:-3px}
-@container rx-settings (max-width:850px){
+@container rx-settings (max-width:900px){
+  [data-rx-account]{--rail:188px;--space:24px}
+}
+@container rx-settings (max-width:740px){
   [data-rx-account]{grid-template-columns:minmax(0,1fr)}
   [data-rx-account]:not([data-rx-browse])>ul.menu-vertical{display:none!important}
   [data-rx-account]>ul.menu-vertical{position:static;max-height:65dvh;margin-bottom:20px!important}
@@ -53,8 +55,8 @@ export const ACCOUNT_CSS = `
 // The shadow root keeps both sets of styles apart. The bar is available before the registry loads.
 export const BAR_CSS = `
 :host .settings{
-  --rail:clamp(204px,17.2vw,245px);--rx-font:var(--ui);--bg:light-dark(#fff,#121215);--card:var(--surface);--fg:var(--text);
-  --edge:light-dark(#b5bac2,#414349);--selected:light-dark(#e3e5e9,#2d3035);
+  --rail:inherit;--rx-font:var(--ui);--bg:var(--rx-surface-0);--card:var(--surface);--fg:var(--text);
+  --edge:var(--rx-line-strong);--selected:inherit;
   --mut:var(--dim);--line:var(--rule);--acc:var(--text);--on-acc:var(--bg);--field:var(--card);--acc-soft:var(--surface);
   --sw-off:light-dark(#737780,#868990);--mark:light-dark(#f6e29a,#5c4a10);--danger:var(--rx-neg);
   --risk-bg:light-dark(#fbf3df,#2e2410);--risk-fg:light-dark(#6b4500,#f0c768);--risk-line:light-dark(#e3c680,#5f4a1a);
@@ -69,7 +71,7 @@ export const BAR_CSS = `
 #bar [role=group]{display:flex;padding:4px;border:1px solid var(--rule);background:var(--surface);border-radius:14px}
 #bar button{background:transparent;border:0;cursor:pointer;justify-content:center;min-height:40px;min-width:126px;padding:8px 12px;border-radius:10px;font:580 15px var(--ui);letter-spacing:-.02em;color:var(--dim)}
 #bar button:hover{background:var(--selected);color:var(--text)}
-#bar button[aria-pressed=true]{background:light-dark(#fff,#3a3d43);color:var(--text);font-weight:660}
+#bar button[aria-pressed=true]{background:var(--rx-surface-2);color:var(--text);font-weight:660}
 #bar #roxtra svg{transform:rotate(-10deg)}
 #bar label{position:relative;display:flex;align-items:center;justify-self:end;min-width:0;width:min(100%,266px)}
 #bar label svg{position:absolute;left:15px;color:var(--dim)}
@@ -80,6 +82,10 @@ export const BAR_CSS = `
 #bar #browse{display:none}
 #view[hidden]{display:none!important}
 @container rx-settings (max-width:850px){
+  #bar{grid-template-columns:1fr auto minmax(252px,1fr)}
+  #bar button{min-width:102px}
+}
+@container rx-settings (max-width:740px){
   #bar{grid-template-columns:minmax(0,1fr) auto;gap:15px 8px;margin-bottom:24px;padding:12px 0;border:none}
   #bar h1{font-size:21px}
   #bar h1 .rb{display:none}
@@ -97,9 +103,10 @@ export const BAR_CSS = `
 `;
 
 export const PANEL_CSS = `
-#shell{gap:var(--space)}
+#toast.rx-docked{z-index:9999}
+#shell{display:grid;gap:var(--space)}
 #shell aside{background:none;border:none;padding:0;top:65px;height:auto;max-height:calc(100dvh - 78px);min-width:0}
-#shell #nav{gap:2px;padding:0}
+#shell #nav{display:flex;gap:2px;padding:0}
 #shell #nav h2{margin:22px 14px 7px}
 #shell #nav button{font-weight:560;padding:12px 14px;min-height:48px;border-radius:9px}
 #shell #nav button[aria-current]{font-weight:650}
@@ -124,7 +131,7 @@ export const PANEL_CSS = `
 #site-results h2{font-size:17px;margin:18px 0 0;letter-spacing:-.025em}
 #site-results button{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:none;border-radius:0;border-bottom:1px solid var(--line);padding:17px 0;font-size:15px}
 #site-results button:hover{background:var(--surface)}
-@container rx-settings (max-width:850px){
+@container rx-settings (max-width:740px){
   #shell{display:block}
   #shell aside{position:static;max-height:65dvh}
   #shell #nav:not(.open){display:none}

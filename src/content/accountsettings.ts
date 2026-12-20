@@ -18,7 +18,10 @@ async function ensure() {
     const current = document.querySelector<HTMLElement>(LIST);
     if (!current) return;
     panel?.destroy();
-    panel = mod.mount(current, opening);
+    panel = mod.mount(current, opening, active => {
+      opening = active;
+      void ensure();
+    });
     opening = false;
   } catch (error) {
     console.warn("Roxtra settings unavailable", error);
