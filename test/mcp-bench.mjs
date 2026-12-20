@@ -55,8 +55,7 @@ async function run(before) {
     const assigned = [], joined = [];
     globalThis.chrome = {
       runtime: { id: "local", onMessage: { addListener(f) { request = f; } }, connectNative: () => port },
-      // Trusted mode: the benchmark measures the bridge, not a person clicking Approve.
-      storage: { local: { set: async () => {}, get: async () => ({}), remove: async () => {} }, session: { set: async () => {}, get: async () => ({ "mcp.approval": "never" }) } }, cookies: { get: async () => ({ value: identity }) },
+      storage: { local: { set: async () => {}, get: async () => ({}), remove: async () => {} } }, cookies: { get: async () => ({ value: identity }) },
     };
     globalThis.fetch = async (url, init) => {
       const path = new URL(url).pathname, body = init.body && JSON.parse(init.body);

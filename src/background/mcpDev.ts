@@ -1,4 +1,4 @@
-// Developer read tools for ROXTRA's live MCP bridge (all GET, paginated, capped) and the dry-run / approval previews
+// Developer read tools for ROXTRA's live MCP bridge (all GET, paginated, capped) and the dry-run previews
 // for state-changing tools. Previews only read: they never write.
 import { bad, challengeOf, clampLimit, handleRobloxRpc, httpError, isObj, posInt, rbxRequest, requestError, type RbxResponse, type RpcResult } from "./mcpRoblox";
 import { handleCloudRpc } from "./mcpCloud";
@@ -111,7 +111,7 @@ function statRow(id: number, u: Obj | null, g: Obj | undefined, v: Obj | undefin
   };
 }
 
-// ── Previews (dry-run and approval) ─────────────────────────────────────────
+// ── Dry-run previews ─────────────────────────────────────────
 export type Change = { field: string; from: unknown; to: unknown };
 export type Preview = { title: string; target: string; changes: Change[]; request?: string; notes: string[]; undo: string };
 
@@ -127,9 +127,9 @@ async function memberRole(groupId: number, userId: number, f: typeof fetch): Pro
   return isObj(row) && isObj(row.role) ? `${str(row.role.name)} (rank ${row.role.rank})` : "not a member";
 }
 const fmtRole = (r: { name: string; rank: number } | null, id: number) => r ? `${r.name} (rank ${r.rank}, id ${id})` : `role ${id}`;
-/** Output trimming for tool results only (audit-log text). Never used in approval previews. */
+/** Output trimming for tool results only (audit-log text). Never used in previews. */
 const short = (v: unknown, n = 160) => { const s = typeof v === "string" ? v : JSON.stringify(v); return s && s.length > n ? s.slice(0, n) + "…" : s; };
-/** Full JSON for a value: approval previews never cut text (security report M4); the window scrolls instead. */
+/** Full JSON for a value: previews never cut text (security report M4). */
 const full = (v: unknown) => v === undefined ? "(none)" : typeof v === "string" ? v : JSON.stringify(v, null, 1);
 const selectorsOf = (p: Obj) => (["id", "userId", "name"] as const).filter((k) => p[k] !== undefined && p[k] !== null && p[k] !== "");
 
@@ -141,15 +141,9 @@ const UNDO: Record<string, string> = {
   "group.setRolePermissions": "Run roxtra_group_set_role_permissions with the 'from' values.",
   "group.setMemberRole": "Set the members back to their 'from' role with roxtra_group_set_member_role.",
   "group.exile": "Cannot be undone here: the user has to join again.",
-  "apikeys.create": "Revoke the new key with roxtra_apikey_revoke.",
-  "apikeys.update": "Run roxtra_apikey_update with the 'from' values.",
   "apikeys.revoke": "Permanent: create a new key and update anything that used this one.",
   "roblox.fetch": "Depends on the endpoint. Check it on Roblox.",
   "accounts.switch": "Switch back with roxtra_account_switch.",
-  "accounts.saveCurrent": "Remove the saved account in ROXTRA's account switcher.",
-  "accounts.recovery": "None: recovery restores or discards the pending session.",
-  "accounts.export": "None: exported login cookies cannot be recalled. Sign out of those sessions on Roblox to invalidate them.",
-  "accounts.unlock": "Lock the vault again in ROXTRA's account switcher.",
   batch: "See each step.",
 };
 export const undoHint = (op: string) => UNDO[op] ?? "Check the change on Roblox.";
@@ -159,8 +153,8 @@ export type PreviewCtx = {
   resolveAccount?: (sel: { id?: string; userId?: number; name?: string }) => Promise<{ id: string; userId: number; name: string; displayName?: string; label?: string; unverified?: boolean } | null>;
 };
 
-// Batch $ref resolution for the approval: earlier read steps (group.info / group.members) are run now, read-only, so
-// the approver sees the IDs a reference would use. References to write steps cannot be known before they run.
+// Batch $ref resolution for the preview: earlier read steps (group.info / group.members) are run now, read-only, so
+// the preview shows the IDs a reference would use. References to write steps cannot be known before they run.
 const BATCH_READS = new Set(["group.info", "group.members"]);
 const BATCH_TOOLS: Record<string, string> = Object.fromEntries(["info", "members", "join", "acceptJoin", "createRole", "updateRole", "setRolePermissions", "setMemberRole", "exile"]
   .map((n) => ["roxtra_group_" + n.replace(/[A-Z]/g, (c) => "_" + c.toLowerCase()), "group." + n]));
@@ -265,62 +259,6 @@ export async function previewAction(op: string, p: Obj, f: typeof fetch, ctx: Pr
         const u = posInt(p.userId)!;
         return base("Exile member", `community ${g}, user ${u}`, [{ field: `user ${u}`, from: await memberRole(g!, u, f), to: "removed" }], `DELETE groups/${g}/users/${u}`);
       }
-      case "apikeys.create": {
-        // Built from the handler's own dry run, so the preview is the body that would be sent (security report H2).
-        const { savePath, ...args } = p;
-        const dry = await handleCloudRpc("apikeys.create", { ...args, dryRun: true }, f);
-        if (!dry.ok) {
-          notes.push(`ROXTRA will refuse this call: ${dry.error}`);
-          return base("Create Open Cloud API key (invalid)", "nothing will be created");
-        }
-        const body = isObj(dry.data) && isObj(dry.data.body) ? dry.data.body : {};
-        const props = isObj(body.cloudAuthUserConfiguredProperties) ? body.cloudAuthUserConfiguredProperties : {};
-        let owner: string;
-        if (body.groupId !== undefined) {
-          owner = `community (group) ${full(body.groupId)}`;
-          notes.push("The key belongs to the community: whoever holds the secret acts for the community.");
-        } else {
-          const me = await rbxRequest(`${USERS}/users/authenticated`, {}, f).catch(() => null);
-          const id = me?.ok && isObj(me.data) ? posInt(me.data.id) : null;
-          owner = id ? `your signed-in account (user ${id}${isObj(me!.data) && typeof me!.data.name === "string" ? `, ${me!.data.name}` : ""})` : "your signed-in account";
-        }
-        const scopes = Array.isArray(props.scopes) ? props.scopes : [];
-        const KNOWN = new Set(["name", "description", "isEnabled", "allowedCidrs", "scopes", "expirationTime"]);
-        const changes: Change[] = [
-          { field: "owner", from: null, to: owner },
-          { field: "name", from: null, to: props.name ?? null },
-          { field: "description", from: null, to: props.description ?? "" },
-          { field: "enabled", from: null, to: props.isEnabled === undefined ? "not set" : props.isEnabled },
-          { field: "expires", from: null, to: props.expirationTime ? props.expirationTime : "never" },
-          { field: "allowed IPs (CIDRs)", from: null, to: props.allowedCidrs === undefined ? "not set" : full(props.allowedCidrs) },
-          ...scopes.map((sc, i): Change => ({ field: `scope ${i + 1}`, from: null, to: isObj(sc)
-            ? `${full(sc.scopeType)}\ntargets: ${full(sc.targetParts)}\noperations: ${full(sc.operations)}\nallowAllOperations: ${sc.allowAllOperations === true}${
-              Object.keys(sc).filter((k) => !["scopeType", "targetParts", "operations", "allowAllOperations"].includes(k)).map((k) => `\n${k}: ${full(sc[k])}`).join("")}`
-            : full(sc) })),
-          ...Object.keys(props).filter((k) => !KNOWN.has(k)).map((k) => ({ field: `other property ${k}`, from: null, to: full(props[k]) })),
-          ...Object.keys(body).filter((k) => k !== "cloudAuthUserConfiguredProperties" && k !== "groupId").map((k) => ({ field: `other field ${k}`, from: null, to: full(body[k]) })),
-        ];
-        if (!scopes.length) notes.push("No scopes.");
-        if (scopes.some((sc) => isObj(sc) && (sc.allowAllOperations === true || (Array.isArray(sc.targetParts) && sc.targetParts.includes("*")))))
-          notes.push("Broad key: at least one scope allows all operations or all targets.");
-        if (Array.isArray(props.allowedCidrs) && props.allowedCidrs.includes("0.0.0.0/0")) notes.push("Usable from any IP address (0.0.0.0/0).");
-        if ("rawBody" in args) notes.push("Sent exactly as the chat wrote it (rawBody).");
-        changes.push({ field: "secret goes to", from: null, to: typeof savePath === "string" && savePath ? `the file ${savePath} (written by the local MCP helper; the chat gets the key ID)` : "the AI chat" });
-        return base("Create Open Cloud API key", owner, changes, "POST cloud-authentication/v1/apiKey");
-      }
-      case "apikeys.update": {
-        const id = str(p.apiKeyId);
-        const cur = await rbxRequest(`${APIS}/cloud-authentication/v1/apiKey/${encodeURIComponent(id)}`, {}, f).catch(() => null);
-        const info = cur?.ok && isObj(cur.data) ? (isObj(cur.data.cloudAuthInfo) ? cur.data.cloudAuthInfo : cur.data) : null;
-        const before = isObj(info?.cloudAuthUserConfiguredProperties) ? info.cloudAuthUserConfiguredProperties : null;
-        const dry = await handleCloudRpc("apikeys.update", { ...p, dryRun: true }, f);
-        const after = dry.ok && isObj(dry.data) && isObj(dry.data.body) && isObj(dry.data.body.cloudAuthUserConfiguredProperties) ? dry.data.body.cloudAuthUserConfiguredProperties : null;
-        if (!before || !after) notes.push("Current key settings unavailable.");
-        const keys = [...new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})])];
-        const changes = keys.map((k) => ({ field: k, from: before?.[k] ?? null, to: after?.[k] ?? null })).filter((c) => JSON.stringify(c.from) !== JSON.stringify(c.to))
-          .map((c) => c.field === "scopes" ? { ...c, from: full(c.from), to: full(c.to) } : c);
-        return base("Update Open Cloud API key", `key ${id}${before ? ` "${str(before.name)}"` : ""}`, changes, "PATCH cloud-authentication/v1/apiKey");
-      }
       case "apikeys.revoke": {
         const id = str(p.apiKeyId);
         const cur = await rbxRequest(`${APIS}/cloud-authentication/v1/apiKey/${encodeURIComponent(id)}`, {}, f).catch(() => null);
@@ -362,14 +300,6 @@ export async function previewAction(op: string, p: Obj, f: typeof fetch, ctx: Pr
           { field: "reload Roblox tabs", from: null, to: p.reloadTabs === true },
         ], undefined);
       }
-      case "accounts.unlock":
-        notes.push("The chat supplied the vault passphrase (hidden here). While unlocked, the account tools can switch to and export saved logins (each still follows your approval setting).");
-        return base("Unlock the saved-accounts vault", "account vault");
-      case "accounts.saveCurrent": return base("Save the current session as a saved account", "account vault");
-      case "accounts.recovery": return base(`Account recovery: ${str(p.action)}`, "account vault");
-      case "accounts.export":
-        notes.push("The reply contains login cookies for every saved account. The AI chat will see them.");
-        return base("Export saved accounts with login cookies", "account vault");
       case "batch": {
         const n = Array.isArray(p.steps) ? p.steps.length : 0;
         if (p.stopOnError === false) notes.push("stopOnError is off: later steps run even if one fails.");

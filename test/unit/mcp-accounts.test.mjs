@@ -1,5 +1,5 @@
 // MCP bridge account functions (mcpAccounts in src/background/accounts.ts) against in-memory storage. Synthetic accounts only.
-// Security report 2026-12-19: fails if the bridge works while the switcher is turned off, or if the approval preview's
+// Security report 2026-12-19: fails if the bridge works while the switcher is turned off, or if the dry-run preview's
 // account lookup could pick a different account than the switch itself.
 import assert from "node:assert/strict";
 import { test } from "node:test";

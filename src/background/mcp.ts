@@ -8,7 +8,7 @@ import { loginMark } from "./accountSession";
 import { handleCloudRpc } from "./mcpCloud";
 import { handleRobloxRpc } from "./mcpRoblox";
 import { handleDevRpc, previewAction } from "./mcpDev";
-import { PREVIEW_DRY_RUN, approve, callProblem, dryRunValid, cachedRead, clearLog, decide, setMode, endSession, getMode, invalidate, listPending, needsApproval, record, targetOf, toolName } from "./mcpApproval";
+import { PREVIEW_DRY_RUN, callProblem, dryRunValid, cachedRead, clearLog, invalidate, isWrite, record, targetOf, toolName } from "./mcpLog";
 
 type RpcFail = { ok: false; error: string; code?: string; details?: unknown };
 type RpcOut = { ok: true; data: unknown } | RpcFail;
@@ -44,7 +44,7 @@ function closePort(disconnect: boolean) {
   port = null;
   stopPing();
   rejectPending();
-  endSession();
+  invalidate();
   if (disconnect) { try { p.disconnect(); } catch { /* already gone */ } }
 }
 
@@ -67,7 +67,7 @@ function openPort(): chrome.runtime.Port | null {
       port = null;
       stopPing();
       rejectPending();
-      endSession();
+      invalidate();
     });
     startPing();
     return p;
@@ -114,24 +114,19 @@ const PREVIEW_CTX = { resolveAccount: (sel: { id?: string; userId?: number; name
 async function handleRpc(msg: Record<string, unknown>) {
   const source = port;
   const op = typeof msg.op === "string" ? msg.op : "", started = Date.now();
-  let out: RpcOut, approval = "read";
-  const write = needsApproval(op, msg.params);
-  // savePath (apikeys.create) is the local helper's file for the secret: shown in the approval, never sent to Roblox.
+  let out: RpcOut, ran = false;
+  const write = isWrite(op, msg.params);
+  // savePath (apikeys.create) is the local helper's file for the secret: never sent to Roblox.
   let params = msg.params;
   if (op === "apikeys.create" && isObj(params) && "savePath" in params) { const { savePath: _sp, ...rest } = params; params = rest; }
   try {
-    if (op === "meta.capabilities") out = { ok: true, data: { approvalMode: await getMode(), pendingApprovals: listPending().length } };
+    if (op === "meta.capabilities") out = { ok: true, data: {} };
     else {
       const problem = callProblem(op, msg.params);
       if (problem) { out = { ok: false, code: "bad_params", error: problem }; throw out; }
       if (op === "accounts.unlock" && unlockBlocked()) { out = { ok: false, code: "rate_limited", error: "Too many wrong passphrases from the chat. Wait 10 minutes or unlock in ROXTRA's account switcher." }; throw out; }
-      if (write) {
-        // Wait for the user's click before any deadline starts. The helper allows 90 s for this on top of the job.
-        const d = await approve(op, msg.params as Record<string, unknown>, () => previewAction(op, msg.params as Record<string, unknown>, fetch, PREVIEW_CTX));
-        if (!d.ok) { out = { ok: false, code: d.code, error: d.error }; approval = d.code === "approval_denied" ? "denied" : d.code; throw out; }
-        approval = d.via;
-        invalidate();
-      }
+      ran = true;
+      if (write) invalidate();
       if (op.startsWith("accounts.")) out = await dispatchRpc(op, params);
       else {
         // Include queue time. Never start a write after the 120s native bridge deadline, a disconnect or a switch.
@@ -158,13 +153,13 @@ async function handleRpc(msg: Record<string, unknown>) {
     }
   }
   catch (e) { out = isObj(e) && e.ok === false ? e as RpcFail : { ok: false, error: errText(e) }; }
-  // A wrong passphrase (the unlock ran and failed) counts toward the bridge's limit; denials and refusals do not.
-  if (op === "accounts.unlock" && !out.ok && ["asked", "session", "trusted"].includes(approval)) unlockFails.push(Date.now());
+  // A wrong passphrase (the unlock ran and failed) counts toward the bridge's limit; refusals do not.
+  if (op === "accounts.unlock" && !out.ok && ran && write) unlockFails.push(Date.now());
   const dry = isObj(msg.params) && msg.params.dryRun === true;
   void record({
     t: new Date(started).toISOString(), tool: toolName(op), target: targetOf(op, msg.params),
-    result: approval === "denied" ? "denied" : !out.ok ? "error" : dry ? "dry-run" : "ok", ...(!out.ok && out.code ? { code: out.code } : {}),
-    approval: dry ? "dry-run" : approval, ...(write && out.ok ? { undo: undoText(op, out) } : {}), ms: Date.now() - started,
+    result: !out.ok ? "error" : dry ? "dry-run" : "ok", ...(!out.ok && out.code ? { code: out.code } : {}),
+    ...(write && out.ok ? { undo: undoText(op, out) } : {}), ms: Date.now() - started,
   }).catch(() => undefined);
   if (source !== port) return;
   const reply = { op: "rpc_result", id: msg.id, ...out };
@@ -194,10 +189,10 @@ function undoText(op: string, out: RpcOut): string {
 export async function dispatchRpc(opRaw: unknown, paramsRaw: unknown, fetchImpl: typeof fetch = fetch): Promise<RpcOut> {
   const op = typeof opRaw === "string" ? opRaw : "";
   if (isObj(paramsRaw) && paramsRaw.dryRun === true && PREVIEW_DRY_RUN.has(op)) {
-    // Dry run: describe the change from current values. Nothing is written and no approval is needed.
+    // Dry run: describe the change from current values. Nothing is written.
     const { dryRun: _, ...rest } = paramsRaw;
     if (!dryRunValid(op, rest)) return { ok: false, code: "bad_params", error: "A dry run needs a valid target (and a non-GET method for roblox.fetch)." };
-    return { ok: true, data: { dryRun: true, tool: toolName(op), ...await previewAction(op, rest, fetchImpl) } };
+    return { ok: true, data: { dryRun: true, tool: toolName(op), ...await previewAction(op, rest, fetchImpl, PREVIEW_CTX) } };
   }
   if (op.startsWith("accounts.")) {
     if (paramsRaw !== undefined && !isObj(paramsRaw)) return BAD_PARAMS;
@@ -365,7 +360,6 @@ async function disconnectFlow(): Promise<McpStatus> {
     // send() reopens a dropped port: the helper owns the shared report, so a dead port cannot prove it is gone
     const r = await send("disconnect");
     if (r.ok === true) {
-      endSession();
       closePort(true);
       await setConnected(false);
       return { ok: true, connected: false, hasReport: false, takenAt: null };
@@ -406,15 +400,11 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
   }
   if (msg.type !== MCP_RPC) return;
   if (sender.id !== chrome.runtime.id) return;
-  if (msg.op === "pending" || msg.op === "decide" || msg.op === "mode" || msg.op === "clearLog") {
-    // Only ROXTRA's own pages (popup, approval window) may see or answer approvals: never a content script.
+  if (msg.op === "clearLog") {
+    // Only ROXTRA's own pages (the popup) may clear the log: never a content script.
     const own = typeof sender.url === "string" && sender.url.startsWith(chrome.runtime.getURL?.("options/") ?? "\0");
     if (!own) { respond({ ok: false }); return; }
-    if (msg.op === "mode") { void setMode(msg.mode).then((ok) => respond({ ok })); return true; }
-    if (msg.op === "clearLog") { void clearLog().then(() => respond({ ok: true })); return true; }
-    if (msg.op === "decide") { respond({ ok: decide(msg.id, msg.allow), pending: listPending() }); return; }
-    // The popup reads the mode from here: it lives in session storage, which only the worker owns.
-    void getMode().then((mode) => respond({ ok: true, pending: listPending(), mode }));
+    void clearLog().then(() => respond({ ok: true }));
     return true;
   }
   void runtimeOp(msg, sender).then(respond);
@@ -432,4 +422,9 @@ chrome.permissions?.onRemoved?.addListener((perms) => {
     closePort(true);
     await setConnected(false);
   })();
+});
+
+// 0.6.5 and earlier kept an approval mode under this key (session storage, local before 0.6.2). Nothing reads it now: drop it once.
+chrome.runtime.onInstalled?.addListener(() => {
+  for (const area of [chrome.storage.local, chrome.storage.session]) void area?.remove?.("mcp.approval")?.catch?.(() => undefined);
 });

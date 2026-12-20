@@ -365,7 +365,7 @@ test("users.byNames, users.get, users.groups, and users.groupSearch return compa
   assert.equal(search.data.nextCursor, "nxt");
 });
 
-// Security report H2. Fails if rawBody can be combined with top-level fields (the approval would describe those while
+// Security report H2. Fails if rawBody can be combined with top-level fields (the dry run would describe those while
 // rawBody decides the key), or if a non-object rawBody is silently ignored.
 test("apikeys.create: rawBody cannot be mixed with other fields", async () => {
   const { handleCloudRpc } = await loadCloud();

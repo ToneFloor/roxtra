@@ -5,7 +5,7 @@ import { loadSettings, saveSettings } from "../shared/settingsCore";
 import { togglePreset } from "../shared/streamer";
 import { shortcutLabel } from "../shared/powersearchCfg";
 import { h } from "../shared/dom";
-import { MCP_LOG_KEY, MCP_PENDING, MCP_PERM, mcpApprovals, mcpCall, mcpSupported, type McpApproval, type McpLogEntry, type McpStatus } from "../shared/mcp";
+import { MCP_LOG_KEY, MCP_PERM, MCP_RPC, mcpCall, mcpSupported, type McpLogEntry, type McpStatus } from "../shared/mcp";
 
 /** Settings `page` values ("/games", "/profile", "/my/avatar") are path segments; a locale prefix (/de/) does not matter. */
 export function pageOptions(url: string) {
@@ -66,7 +66,7 @@ async function main() {
 async function mcpRow() {
   const row = document.getElementById("mcp")!, st = document.getElementById("mcp-st")!, b = document.getElementById("mcp-btn") as HTMLButtonElement;
   const OFF = "Nothing is shared until you connect.";
-  const ON = "Connected. Any chat with ROXTRA enabled can use your connected ROXTRA session: saved accounts, communities, roles, API keys and Roblox requests. Changes follow the approval setting below.";
+  const ON = "Connected. Any chat with ROXTRA enabled can use your connected ROXTRA session: saved accounts, communities, roles, API keys and Roblox requests. Every call runs right away and shows in the activity list below.";
   let connected = false;
   const show = (r: McpStatus, done = "") => {
     connected = r.ok && r.connected;
@@ -95,44 +95,21 @@ async function mcpRow() {
   void mcpExtras();
 }
 
-// Approval mode, waiting actions and the activity log. The worker owns the rules (src/background/mcpApproval.ts).
+// The activity log. The worker writes it (src/background/mcpLog.ts).
 async function mcpExtras() {
-  const more = document.getElementById("mcp-more")!, sel = document.getElementById("mcp-mode") as HTMLSelectElement;
-  const pend = document.getElementById("mcp-pend")!, pendSt = document.getElementById("mcp-pend-st")!, logList = document.getElementById("mcp-log-list")!;
+  const more = document.getElementById("mcp-more")!, logList = document.getElementById("mcp-log-list")!;
   const got = await chrome.storage.local.get([MCP_LOG_KEY]).catch(() => ({} as Record<string, unknown>));
-  // The mode lives in the worker's session storage (content scripts cannot write it); it resets to "ask" on browser restart.
-  sel.value = (await mcpApprovals({ op: "pending" })).mode ?? "ask";
-  const warn = document.getElementById("mcp-mode-sub")!;
-  const note = () => { warn.textContent = sel.value === "never" ? "Trusted until the browser restarts: chats change roles, keys and accounts without asking (cookie exports still ask)"
-    : sel.value === "session" ? "Until the browser restarts. Reads never ask" : "Reads never ask"; };
-  note();
-  sel.addEventListener("change", async () => {
-    if (!(await mcpApprovals({ op: "mode", mode: sel.value as McpApproval })).ok) sel.value = "ask";
-    note();
-  });
   const renderLog = (entries: unknown) => {
     const rows = (Array.isArray(entries) ? entries as McpLogEntry[] : []).slice().reverse();
     logList.replaceChildren(...(rows.length ? rows.map((e) => h("div", { class: "lg", title: e.undo ? "Undo: " + e.undo : "" },
       h("b", null, new Date(e.t).toLocaleTimeString()), " ", e.tool.replace(/^roxtra_/, ""), " ",
       h("span", { class: "r-" + e.result }, e.result + (e.code ? ` (${e.code})` : "")),
-      h("span", { class: "sub" }, [e.target, e.approval !== "read" ? e.approval : "", `${e.ms} ms`, e.undo ? "undo: " + e.undo : ""].filter(Boolean).join(" · "))))
+      h("span", { class: "sub" }, [e.target, `${e.ms} ms`, e.undo ? "undo: " + e.undo : ""].filter(Boolean).join(" · "))))
       : [h("p", { class: "sub" }, "No MCP calls yet.")]));
   };
   renderLog(got[MCP_LOG_KEY]);
   chrome.storage.onChanged.addListener((ch, area) => { if (area === "local" && ch[MCP_LOG_KEY]) renderLog(ch[MCP_LOG_KEY].newValue); });
-  document.getElementById("mcp-log-clear")!.addEventListener("click", () => void mcpApprovals({ op: "clearLog" }));
-  const refresh = async () => {
-    const r = await mcpApprovals({ op: "pending" });
-    const n = r.pending?.length ?? 0;
-    pend.hidden = !n;
-    pendSt.textContent = n ? `${n} change${n === 1 ? "" : "s"} waiting: ${r.pending![0].preview?.title ?? r.pending![0].tool}` : "";
-  };
-  document.getElementById("mcp-review")!.addEventListener("click", () => {
-    void chrome.windows.create({ url: chrome.runtime.getURL("options/mcpApprove.html"), type: "popup", width: 480, height: 620 });
-    window.close();
-  });
-  chrome.runtime.onMessage.addListener((m) => { if (m?.type === MCP_PENDING) void refresh(); });
-  await refresh();
+  document.getElementById("mcp-log-clear")!.addEventListener("click", () => void chrome.runtime.sendMessage({ type: MCP_RPC, op: "clearLog" }).catch(() => undefined));
   more.hidden = false;
 }
 void main();

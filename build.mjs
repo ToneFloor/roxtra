@@ -116,7 +116,6 @@ const standalone = {
   "options/activity": "src/options/activity.ts",
   "options/accounts": "src/options/accounts.ts",
   "options/switcher": "src/options/switcher.ts",
-  "options/mcpApprove": "src/options/mcpApprove.ts", // MCP per-action approval window
   background: "src/background/background.ts",
 };
 
@@ -221,7 +220,7 @@ for (const target of targets) {
   fs.mkdirSync(path.join(out, "rules"), { recursive: true });
   fs.writeFileSync(path.join(out, REGION_RULESET.path), JSON.stringify([REGION_RULE], null, 2));
   for (const s of [16, 32, 48, 128]) fs.writeFileSync(path.join(out, "icons", `${s}.png`), makeIcon(s));
-  for (const file of ["options.html", "popup.html", "options.css", "playtime.html", "activity.html", "accounts.html", "switcher.html", "mcpApprove.html"]) {
+  for (const file of ["options.html", "popup.html", "options.css", "playtime.html", "activity.html", "accounts.html", "switcher.html"]) {
     fs.copyFileSync(path.join("src/options", file), path.join(out, "options", file));
   }
   fs.cpSync("src/options/settings-assets", path.join(out, "options/settings-assets"), { recursive: true });

@@ -90,14 +90,14 @@ try {
   let t = tool("roxtra_status");
   assert.deepEqual([t.data.connected, t.data.hasReport, t.isError], [false, false, undefined]); assert.match(t.data.hint, /Connect MCP/);
   t = tool("roxtra_inspect_roles"); assert.equal(t.isError, true); assert.match(t.data.error, /not connected/); assert.equal(t.data.code, "not_connected");
-  // roxtra_help answers without the bridge: tools grouped, approvals marked, mode unknown, error codes listed.
+  // roxtra_help answers without the bridge: tools grouped, read-only marked, error codes listed, no approval talk.
   t = tool("roxtra_help");
-  assert.equal(t.isError, undefined); assert.equal(t.data.live, false); assert.equal(t.data.approvalMode, null);
+  assert.equal(t.isError, undefined); assert.equal(t.data.live, false);
   const helped = Object.values(t.data.tools).flat();
-  assert.equal(helped.find((x) => x.name === "roxtra_apikey_revoke").needsApproval, true);
+  assert.doesNotMatch(JSON.stringify(t.data), /approv|ask every/i, "nothing tells the chat to wait for a click");
   assert.equal(helped.find((x) => x.name === "roxtra_my_experiences").readOnly, true);
   assert.equal(helped.find((x) => x.name === "roxtra_accounts_export").readOnly, false, "cookie export is not presented as harmless");
-  assert.ok(t.data.errorCodes.approval_denied && t.data.errorCodes.rate_limited);
+  assert.ok(t.data.errorCodes.rate_limited);
   t = tool("roxtra_my_experiences", {}); assert.equal(t.isError, true); assert.equal(t.data.code, "not_connected");
 
   // ── native: share refused until connect; connect; bad input; partial frames ──
@@ -317,24 +317,24 @@ try {
   assert.deepEqual([rt.rpc.op, rt.rpc.params], ["dev.experiences", { groupId: 7, sort: "visits", limit: 5 }]);
   rt = await roundTrip(H, "roxtra_batch", { steps: [{ tool: "roxtra_group_exile", params: { groupId: 7, userId: 3 } }] }, { summary: { succeeded: 1 } });
   assert.equal(rt.rpc.op, "batch");
-  rt = await roundTrip(H, "roxtra_help", {}, { approvalMode: "session", pendingApprovals: 0 });
+  rt = await roundTrip(H, "roxtra_help", {}, {});
   assert.equal(rt.rpc.op, "meta.capabilities");
-  assert.equal(rt.result.structuredContent.approvalMode, "session"); assert.equal(rt.result.structuredContent.live, true);
-  // A denial from the browser reaches the chat as an error with its code.
+  assert.equal(rt.result.structuredContent.live, true);
+  // An error from the browser reaches the chat with its code.
   {
     const pending = mcpAsync([call("roxtra_apikey_revoke", { apiKeyId: "k9" })]);
     const rpc = await H.next();
-    H.send({ op: "rpc_result", id: rpc.id, ok: false, code: "approval_denied", error: "The user denied this action in ROXTRA." });
+    H.send({ op: "rpc_result", id: rpc.id, ok: false, code: "forbidden", error: "The signed-in account lacks permission." });
     const res = (await pending).replies[0].result;
-    assert.equal(res.isError, true); assert.equal(res.structuredContent.code, "approval_denied");
+    assert.equal(res.isError, true); assert.equal(res.structuredContent.code, "forbidden");
   }
 
-  // roxtra_apikey_create with savePath: forwarded for the approval window only (the worker strips it before Roblox),
+  // roxtra_apikey_create with savePath: forwarded to the browser (the worker strips it before Roblox),
   // file created/merged atomically by the helper, MCP reply omits the secret
   const keysFile = join(dir, "nested", "keys.json");
   rt = await roundTrip(H, "roxtra_apikey_create", { name: "Key A", creatorType: "User", creatorId: 222, savePath: keysFile }, { apiKeyId: "k1", key: "secret1-long-value" });
   assert.equal(rt.rpc.op, "apikeys.create");
-  assert.deepEqual(rt.rpc.params, { name: "Key A", creatorType: "User", creatorId: 222, savePath: keysFile }, "savePath reaches the browser so the approval can show it");
+  assert.deepEqual(rt.rpc.params, { name: "Key A", creatorType: "User", creatorId: 222, savePath: keysFile }, "savePath reaches the browser, which strips it");
   const saved = JSON.parse(rt.result.content[0].text);
   assert.deepEqual([saved.apiKeyId, saved.key, saved.savedTo, saved.savedCount], ["k1", undefined, keysFile, 1]);
   assert.ok(!JSON.stringify(rt.result).includes("secret1-long-value"));

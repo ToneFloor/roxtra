@@ -530,7 +530,7 @@ async function importAll(m: { text?: unknown }) {
 type McpPick = { id?: string; userId?: number; name?: string };
 const mcpOff = () => new AcctError("off", "The account switcher is turned off in Roxtra settings.");
 const mcpNeedOn = async () => { if ((await loadSettings())["accounts.enabled"] !== true) throw mcpOff(); };
-/** The saved account a switch would use: id first, then userId, then name or label (case-insensitive). The approval
+/** The saved account a switch would use: id first, then userId, then name or label (case-insensitive). The dry-run
  *  preview resolves through this too, so it always names the account the switch acts on. */
 function mcpPick(store: Store, opts: McpPick | undefined) {
   const nameQ = typeof opts?.name === "string" ? opts.name.trim().toLowerCase() : "";
@@ -544,7 +544,7 @@ export const mcpAccounts = {
     await mcpNeedOn();
     return (await readStore()).accounts.map(a => a.userId);
   },
-  /** Approval preview only: which saved account a switch would pick. Reads metadata; never unlocks, recovers or switches. */
+  /** Dry-run preview only: which saved account a switch would pick. Reads metadata; never unlocks, recovers or switches. */
   resolve: async (opts: McpPick) => {
     await mcpNeedOn();
     const a = mcpPick(await readStore(), opts);
