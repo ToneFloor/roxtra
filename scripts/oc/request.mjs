@@ -31,7 +31,7 @@ const fits = (k, scope, op, target) => k.scopes.some((s) => s?.scopeType === sco
 /** The exact roxtra_apikey_update call that adds the missing scope. */
 export const scopeFix = (apiKeyId, scope, op, target) => `roxtra_apikey_update ${JSON.stringify({ apiKeyId, scopes: [{ scopeType: scope, targetParts: [String(target ?? "*")], operations: [op] }], scopeMode: "merge" })}`;
 
-/** Picks a key: by apiKeyId, else the first saved key of this creator (groupId, or the user) whose scopes fit. */
+/** Picks a key: by apiKeyId, else the first saved key of this creator (groupId, or the only saved user) whose scopes fit. */
 export function pickKey({ apiKeyId, groupId, scope, op, target } = {}, file = KEYS_FILE) {
   const keys = loadKeys(file);
   if (apiKeyId !== undefined) {
@@ -40,6 +40,9 @@ export function pickKey({ apiKeyId, groupId, scope, op, target } = {}, file = KE
     return k;
   }
   const mine = keys.filter((k) => groupId ? k.creatorType === "Group" && String(k.creatorId) === String(groupId) : k.creatorType !== "Group");
+  // a key acts as its owner: with several accounts saved, the first one would be a silent guess
+  // (a key saved without its owner counts as a different account)
+  if (new Set(mine.map((x) => String(x.creatorId ?? x.id))).size > 1) throw new OcError("pick_key", `Keys of several accounts are saved. Pass apiKeyId: ${mine.map((x) => `${x.id} (${x.name}, user ${x.creatorId ?? "unknown"})`).join("; ")}.`);
   const k = scope ? mine.find((x) => fits(x, scope, op, target)) : mine[0];
   if (k) return k;
   const who = groupId ? `community ${groupId}` : "your user";
@@ -79,7 +82,7 @@ export async function ocRequest(key, opts, fetchImpl = fetch) {
     else if (buf.length) { const t = buf.toString("utf8"); try { data = JSON.parse(t); } catch { data = t.slice(0, 2000); } }
     if (res.ok) return { status: res.status, data, headers: res.headers };
     const details = { status: res.status, data };
-    if (res.status === 401) throw new OcError("key_rejected", `Roblox rejected key ${key.id}: expired, disabled, revoked, or this IP is not allowed.`, details);
+    if (res.status === 401) throw new OcError("key_rejected", `Roblox rejected key ${key.id}: ${data?.message || "expired, disabled, revoked, or this IP is not allowed."}`, details);
     if (res.status === 403) throw new OcError("missing_scope", scope
       ? `Key ${key.id} may lack ${scope}:${op}${target !== undefined ? ` on ${target}` : ""} (or the key's owner lacks access). Add it: ${scopeFix(key.id, scope, op, target)}`
       : `Key ${key.id} is not allowed to do this (missing scope or access).`, details);

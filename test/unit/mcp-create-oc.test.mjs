@@ -60,6 +60,7 @@ test("upload: a small file goes in one multipart POST with the key; dryRun sends
   assert.equal(seen.length, 0);
   const r = await cloudAssets({ action: "upload", assetType: "Image", file: path, name: "Logo", expectedFee: 0 }, { fetch: f });
   assert.equal(r.operationId, "op-9");
+  assert.match(r.next, /"operationId":"op-9","apiKeyId":"[^"]+"/, "the follow-up names the key that uploaded");
   const [s] = seen;
   assert.deepEqual([s.method, s.url, s.key], ["POST", `${AP}/assets/v1/assets`, "SECRET-1"]);
   assert.deepEqual(s.body.request, { assetType: "Image", displayName: "Logo", description: "", creationContext: { creator: { userId: "15" }, expectedPrice: 0 } });
