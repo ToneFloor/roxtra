@@ -56,4 +56,38 @@ const per = loop({ type: "rx-open-tabs", urls: [url] }, tab(1));
 assert.equal(per, 3, "rx-open-tabs: burst of 3 messages");
 assert.equal(loop({ type: "rx-open-tabs", urls: Array(100).fill(url) }, tab(3), 10), 3 * 25, "each allowed message still opens at most OPEN_ALL_MAX tabs");
 assert.equal(loop({ type: "rx-open-tabs", urls: [url] }, { ...tab(4), id: "evil" }), 0, "other extensions are still ignored");
+// Exercise the real listener. Reject an entire edit if any part is outside the site's allowed settings.
+function settingsRequest(message, sender = tab(1)) {
+  return new Promise(resolve => {
+    for (const fn of live.get("runtime.onMessage")) {
+      if (fn(message, { id: "x", ...sender }, resolve) === true) return;
+    }
+    resolve(undefined);
+  });
+}
+const save = (patch, sender, expected) => settingsRequest({ type: "rx-save-settings", patch, expected }, sender);
+const reset = { type: "rx-reset-settings" };
+const edit = { "peek.enabled": false };
+for (const sender of [{ id: "other" }, { frameId: 1 }, { url: "https://example.org/" }]) {
+  assert.equal(await save(edit, { ...tab(1), ...sender }), undefined);
+  assert.equal(await settingsRequest(reset, { ...tab(1), ...sender }), undefined);
+}
+for (const bad of [{ "catalog.quickBuy": true }, { "adv.customCss": "a{}" }, { "unknown.key": true },
+  { "peek.delay": "700" }, { "peek.delay": -1 }, { "theme.roundness": "invalid" }, { "theme.accent": "invalid" },
+  { "streamer.last": "custom" }, { "streamer.preset": "off", "streamer.last": "invalid" }]) {
+  assert.equal(await save({ ...edit, ...bad }), false);
+}
+const stored = async () => (await chrome.storage.local.get("roxtra.settings"))["roxtra.settings"];
+assert.equal(await stored(), undefined);
+const good = { ...edit, "peek.delay": 700, "streamer.preset": "off", "streamer.last": "custom" };
+assert.equal(await save(good), true);
+const undo = { "peek.delay": 350, "peek.enabled": true };
+assert.equal(await save(undo, tab(1), { "peek.delay": 800, ...edit }), false, "one stale value rejects the whole Undo");
+assert.deepEqual(await stored(), good);
+assert.equal(await save(undo, tab(1), { "peek.delay": 700, ...edit }), true);
+assert.deepEqual(await stored(), { ...good, ...undo });
+const restricted = { "catalog.quickBuy": true, "adv.customCss": "/* keep */" };
+await chrome.storage.local.set({ "roxtra.settings": { ...restricted, ...edit, "streamer.preset": "streaming", "streamer.last": "recording" } });
+assert.equal(await settingsRequest(reset), true);
+assert.deepEqual(await stored(), restricted, "reset clears the remembered preset and preserves options-only settings");
 console.log("msglimit.test.mjs: all assertions passed");

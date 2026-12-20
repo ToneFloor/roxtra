@@ -4,11 +4,27 @@
 // including Roxtra's confirm buttons).
 import type { Opt, Settings } from "./settings";
 import { foldMerged } from "./settingsCore";
+import { CHOICES, COLORS, DEFAULTS, RANGES } from "./settingsDefaults";
 
 /** The one option that holds CSS from the file; it is returned separately and applied only after an explicit click. */
 export const CSS_ID = "adv.customCss";
-/** Mirrors friendcat.ts FRIEND_DATA_KEY (kept literal so this file stays import-free; test/unit/friendcat.test.mjs checks they match). */
+/** Mirrors FRIEND_DATA_KEY without pulling friend data code into the worker. */
 export const FRIEND_DATA_KEY = "roxtra.friendData";
+
+/** File imports and individual site edits use the same registry limits. */
+export function validSettingValue(id: string, value: unknown, fallback = DEFAULTS[id]): value is boolean | string | number {
+  if (typeof value !== typeof fallback) return false;
+  if (typeof value === "number") {
+    const range = RANGES[id];
+    return !!range && Number.isFinite(value) && value >= range[0] && value <= range[1];
+  }
+  if (typeof value === "string") {
+    if (CHOICES[id]) return CHOICES[id].includes(value);
+    if (COLORS.includes(id)) return /^#[0-9a-f]{6}$/i.test(value);
+    return value.length <= 100_000;
+  }
+  return typeof value === "boolean";
+}
 
 /** Keep only known ids whose value has the right type (and, for selects, ranges and colours, a valid value). */
 export function sanitizeImport(opts: Opt[], data: unknown): Settings {
@@ -19,12 +35,7 @@ export function sanitizeImport(opts: Opt[], data: unknown): Settings {
   for (const o of opts) {
     if (!Object.prototype.hasOwnProperty.call(d, o.id)) continue;
     const v = d[o.id];
-    if (typeof v !== typeof o.default) continue;
-    if (o.type === "select" && o.choices && !o.choices.some((c) => c.value === v)) continue;
-    if (o.type === "range" && (!Number.isFinite(v as number) || (o.min != null && (v as number) < o.min) || (o.max != null && (v as number) > o.max))) continue;
-    if (o.type === "color" && !/^#[0-9a-f]{6}$/i.test(String(v))) continue;
-    if (o.type === "textarea" && String(v).length > 100_000) continue;
-    clean[o.id] = v as boolean | string | number;
+    if (validSettingValue(o.id, v, o.default)) clean[o.id] = v;
   }
   return clean;
 }
@@ -32,6 +43,9 @@ export function sanitizeImport(opts: Opt[], data: unknown): Settings {
 export type ImportPlan = {
   /** Values to save now. Risky toggles can only be turned off by an import. */
   apply: Settings;
+  /** Recheck the limits used to approve the file once we hold the settings lock. */
+  expected: Settings;
+  skippedActions: boolean;
   /** Risky options the file tried to turn on (or, for a select, set to anything but its default). */
   blocked: { id: string; label: string; risk: NonNullable<Opt["risk"]> }[];
   /** Safety prompts and limits the file tried to weaken: kept as they are. */
@@ -44,21 +58,25 @@ export type ImportPlan = {
   ignored: number;
 };
 
-export function planImport(opts: Opt[], data: unknown, current: Settings): ImportPlan {
+export function planImport(opts: Opt[], data: unknown, current: Settings, embedded = false): ImportPlan {
   const clean = sanitizeImport(opts, data);
   const apply: Settings = {};
+  const expected: Settings = {};
+  let skippedActions = false;
   const blocked: ImportPlan["blocked"] = [];
   const kept: ImportPlan["kept"] = [];
   let css: string | null = null;
   let imported = 0;
   for (const o of opts) {
     if (!(o.id in clean)) continue;
+    if (embedded && o.risk === "acts-on-account") { skippedActions = true; continue; }
     const v = clean[o.id];
     if (o.id === CSS_ID) { if (typeof v === "string" && v.trim() && v !== current[CSS_ID]) css = v; continue; }
     if (o.safety) {
       const now = current[o.id] ?? o.default;
       const weaker = o.safety === "keep-on" ? v !== true : typeof v !== "number" || typeof now !== "number" || v > now;
       if (weaker) { if (v !== now) kept.push({ id: o.id, label: o.label }); continue; }
+      if (o.safety === "keep-low") expected[o.id] = now;
       apply[o.id] = v; imported++;
       continue;
     }
@@ -74,11 +92,12 @@ export function planImport(opts: Opt[], data: unknown, current: Settings): Impor
       if (o.default === true && v === true && current[o.id] === true) continue;
       apply[o.id] = false;
       if (v === true) blocked.push({ id: o.id, label: o.label, risk: o.risk });
+      else imported++;
       continue;
     }
     apply[o.id] = v; imported++;
   }
   // the friend data section (friendcat.ts FRIEND_DATA_KEY) is not a setting: it is merged separately, so it is not counted as skipped
   const keys = data && typeof data === "object" && !Array.isArray(data) ? Object.keys(data as object).filter((k) => k !== FRIEND_DATA_KEY).length : 0;
-  return { apply, blocked, kept, css, imported, ignored: Math.max(0, keys - Object.keys(clean).length) };
+  return { apply, expected, skippedActions, blocked, kept, css, imported, ignored: Math.max(0, keys - Object.keys(clean).length) };
 }

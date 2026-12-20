@@ -46,8 +46,8 @@ html:has(.settings){scrollbar-gutter:auto;scroll-padding-top:16px}
 }
 .settings ::selection{background:var(--selected);color:var(--fg)}
 .settings :where(input,textarea){caret-color:var(--fg)}
-#shell{display:grid;grid-template-columns:var(--rail) minmax(0,1fr)}
-#shell:not(.ready) main{visibility:hidden}
+#shell{display:grid;grid-template-columns:var(--rail) minmax(0,1fr);visibility:hidden}
+#shell.ready{visibility:visible}
 .settings aside{position:sticky;top:0;height:100dvh;display:flex;flex-direction:column;background:var(--card);border-right:1px solid var(--line);padding:26px 7.5% 12px}
 .wordmark{display:flex;align-items:center;gap:10px;margin:0 0 22px 9px;font-size:20px;font-weight:810;letter-spacing:-.035em}
 .wordmark .logo{width:40px;height:40px}

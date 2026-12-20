@@ -4,7 +4,7 @@
 // Visual mode (theme.creatorMode = "visual"): a preview of a Roblox page; hover outlines a part with its name, click selects it and the
 // side panel lists that part's colours and sizes. Classic: the side panel lists every colour. Edits re-draw the preview at once;
 // Undo steps back one change. Apply runs the pack through validatePack() and hands it to the panel's own Apply.
-import { h, injectStyle } from "./dom";
+import { h } from "./dom";
 import { COLOR_TOKENS, SIZE_TOKENS, contrast, validatePack, type ThemePack } from "./themePack";
 import * as C from "./themeCreator";
 
@@ -12,10 +12,9 @@ export type CreatorOpts = {
   start: ThemePack | null;
   mode: C.CreatorMode;
   embedded: boolean;
-  btn: (own: string, pri?: boolean) => string;
   toast: (msg: string) => void;
   /** Apply a clean pack exactly as the panel's Apply does (storage + toast). */
-  apply: (pack: ThemePack) => Promise<void> | void;
+  apply: (pack: ThemePack) => Promise<boolean>;
   /** Close the creator (the caller removes the element). */
   close: () => void;
 };
@@ -30,7 +29,8 @@ const CSS = `
 .tc-seg button{border:0;background:none;color:inherit;font:inherit;font-size:12.5px;padding:4px 10px;cursor:pointer}
 .tc-seg button[aria-pressed=true]{background:var(--fg,var(--rx-text-strong));color:var(--bg,var(--rx-surface-0))}
 .tc-work{display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,300px);gap:12px;align-items:start}
-@media (max-width:820px){.tc-work{grid-template-columns:1fr}}
+.tc{container:theme-editor / inline-size;grid-template-columns:minmax(0,1fr)}
+@container theme-editor (max-width:680px){.tc-work{grid-template-columns:minmax(0,1fr)}}
 .tc-canvas{position:relative;border-radius:var(--rx-r1,6px);overflow:hidden;border:1px solid var(--line,var(--rx-line));font-size:12.5px;line-height:1.35;user-select:none}
 .tc-canvas[data-visual] [data-part]{cursor:pointer;outline:2px solid transparent;outline-offset:-2px;transition:outline-color var(--rx-dur-1,120ms) var(--rx-ease,ease)}
 .tc-canvas[data-visual] .tc-hot{outline:2px dashed color-mix(in srgb,currentColor 55%,transparent)}
@@ -40,6 +40,16 @@ const CSS = `
 .tm{display:grid;grid-template-columns:96px 1fr;grid-template-rows:34px auto;min-height:300px}
 .tm-top{grid-column:1/3;display:flex;align-items:center;gap:14px;padding:0 12px;font-weight:700}
 .tm-top .tm-in{margin-left:auto;width:38%;padding:4px 10px;font-weight:400}
+@container theme-editor (max-width:360px){
+  .tm-top>span:nth-child(2),.tm-top>span:nth-child(3){display:none}
+  .tm{grid-template-columns:72px minmax(0,1fr)}
+  .tm .tm-side,.tm .tm-main{padding:6px}
+  .tm .tm-side span{display:grid;gap:3px}
+  .tm .tm-cards{grid-template-columns:1fr}
+  .tm .tm-card{grid-template-columns:36px 1fr}
+  .tm .tm-card i{grid-row:span 2}
+  .tc-seg button{padding-inline:4px}
+}
 .tm-side{display:grid;gap:8px;align-content:start;padding:10px}
 .tm-main{display:grid;gap:10px;align-content:start;padding:12px}
 .tm-panel{display:grid;gap:4px;padding:10px}
@@ -70,21 +80,19 @@ const CSS = `
 type State = { pack: ThemePack; view: C.PreviewMode; sel: string | null; hist: C.History };
 
 export function openCreator(o: CreatorOpts): HTMLElement {
-  injectStyle("rx-tc-style", CSS);
   let start = o.start ? C.clonePack(o.start) : C.blankPack();
   const st: State = { pack: C.clonePack(start), view: start.mode === "dark" ? "dark" : "light", sel: o.mode === "visual" ? "page" : null, hist: C.newHistory() };
   const visual = o.mode === "visual";
-  const inputCls = o.embedded ? "form-control input-field" : "";
 
-  const name = h("input", { type: "text", class: inputCls, "aria-label": "Theme name", maxlength: 60, value: st.pack.name }) as HTMLInputElement;
+  const name = h("input", { type: "text", "aria-label": "Theme name", maxlength: 60, value: st.pack.name }) as HTMLInputElement;
   const modeSeg = h("div", { class: "tc-seg", role: "group", "aria-label": "Theme works in" });
   const viewSeg = h("div", { class: "tc-seg tc-view", role: "group", "aria-label": "Preview" });
-  const undoBtn = h("button", { type: "button", class: o.btn("btn"), disabled: true }, "Undo") as HTMLButtonElement;
+  const undoBtn = h("button", { type: "button", class: "btn", disabled: true }, "Undo") as HTMLButtonElement;
   const hist = h("span", { class: "tc-hist", role: "status", "aria-live": "polite" });
   const canvas = h("div", { class: "tc-canvas", "data-visual": visual ? "" : null, "aria-label": "Theme preview" });
   const label = h("span", { class: "tc-label", "aria-hidden": "true" });
-  const side = h("aside", { class: "tc-side", "aria-label": "Properties" });
-  const closeBtn = h("button", { type: "button", class: o.btn("btn") }, "Close") as HTMLButtonElement;
+  const side = h("section", { class: "tc-side", "aria-label": "Properties" });
+  const closeBtn = h("button", { type: "button", class: "btn" }, "Close") as HTMLButtonElement;
   const notes = h("ul", { class: "tp-notes", hidden: true });
 
   // ───── preview (inline colours from the pack; no pack CSS runs here) ─────
@@ -137,7 +145,7 @@ export function openCreator(o: CreatorOpts): HTMLElement {
     const cur = C.colorOf(st.pack, m, key);
     const set = C.isSet(st.pack, m, key);
     const pick = h("input", { type: "color", value: C.toHex(cur) || "#808080", "aria-label": `${key} colour` }) as HTMLInputElement;
-    const text = h("input", { type: "text", class: inputCls, value: set ? cur : "", placeholder: cur || "browser default", spellcheck: false, "aria-label": `${key} value` }) as HTMLInputElement;
+    const text = h("input", { type: "text", value: set ? cur : "", placeholder: cur || "browser default", spellcheck: false, "aria-label": `${key} value` }) as HTMLInputElement;
     const on = C.TEXT_ON[key];
     const ratio = on ? contrast(cur, C.colorOf(st.pack, m, on), C.colorOf(st.pack, m, "background")) : null;
     const hint = ratio != null ? h("small", { class: ratio < 4.5 ? "tc-warn" : "" }, `${ratio.toFixed(2)}:1 on ${on}${ratio < 4.5 ? " (below 4.5:1)" : ""}`) : null;
@@ -167,8 +175,9 @@ export function openCreator(o: CreatorOpts): HTMLElement {
   }
   function drawSide() {
     const keep = side.scrollTop;
-    const focusKey = (document.activeElement as HTMLElement | null)?.closest?.(".tc-f")?.getAttribute("data-field");
-    const focusType = (document.activeElement as HTMLInputElement | null)?.type;
+    const tree = side.getRootNode() as Document | ShadowRoot;
+    const focusKey = (tree.activeElement as HTMLElement | null)?.closest?.(".tc-f")?.getAttribute("data-field");
+    const focusType = (tree.activeElement as HTMLInputElement | null)?.type;
     if (visual) {
       const part = st.sel ? C.PARTS[st.sel] : null;
       side.replaceChildren(part
@@ -252,17 +261,19 @@ export function openCreator(o: CreatorOpts): HTMLElement {
     });
   }
 
-  const applyBtn = h("button", { type: "button", class: o.btn("pri", true), onclick: async () => {
+  const applyBtn = h("button", { type: "button", class: "pri", onclick: async (e: Event) => {
+    if (o.embedded && !e.isTrusted) return;
     const p = C.clonePack(st.pack); p.name = name.value.trim() || "My theme";
     const r = validatePack(p);
     if (!r.pack) { notes.hidden = false; notes.replaceChildren(...r.errors.map((e) => h("li", null, e))); return; }
     const warn = r.warnings.filter((w) => /below the 4.5/.test(w));
     notes.hidden = !warn.length; notes.replaceChildren(...warn.map((w) => h("li", { class: "tp-warn" }, w)));
-    await o.apply(r.pack);
+    if (!await o.apply(r.pack)) return;
     start = C.clonePack(r.pack); // applied = nothing unsaved
     refresh("Applied to Roblox");
   } }, "Apply to Roblox");
-  const exportBtn = h("button", { type: "button", class: o.btn("btn"), onclick: () => {
+  const exportBtn = h("button", { type: "button", class: "btn", onclick: (e: Event) => {
+    if (o.embedded && !e.isTrusted) return;
     const p = C.clonePack(st.pack); p.name = name.value.trim() || "My theme";
     const url = URL.createObjectURL(new Blob([JSON.stringify(p, null, 2)], { type: "application/json" }));
     h("a", { href: url, download: "roxtra-theme.json" }).click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -274,6 +285,7 @@ export function openCreator(o: CreatorOpts): HTMLElement {
   });
 
   const el = h("section", { class: "tc", id: "rx-theme-creator", "aria-label": "Theme creator" },
+    h("style", null, CSS),
     h("div", { class: "tc-bar" }, name, modeSeg, viewSeg, h("span", { class: "tc-sp" }), undoBtn, exportBtn, applyBtn, closeBtn),
     h("p", { class: "tp-mut" }, visual ? "Click any part of the preview to change its colours. Changes show at once; nothing reaches Roblox until you press Apply." : "Every colour of the pack, with the preview next to it. Nothing reaches Roblox until you press Apply."),
     h("div", { class: "tc-work" }, canvas, side), hist, notes);

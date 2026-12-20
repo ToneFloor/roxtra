@@ -1,89 +1,150 @@
-// Styles for the settings UI when it is embedded in roblox.com (/my/account, ROXTRA tab). Only Roblox theme tokens
-// (--color-*) and currentColor are used, so the panel follows whatever theme the user has. The standalone options
-// page has its own stylesheet (options.css); nothing here is shipped to it.
-export const EMBED_CSS_ID = "rxs-style";
-export const EMBED_CSS = `
-.rxs{display:block;width:100%;color:var(--rx-text)}
-.rxs *,.rxs *::before,.rxs *::after{box-sizing:border-box}
-.rxs [hidden]:not(.rxs-gbody){display:none!important}
-.rxs-gbody{display:grid;grid-template-rows:1fr;transition:grid-template-rows var(--rx-dur-3) var(--rx-ease),visibility 0s}
-.rxs-gin{min-height:0;overflow:hidden}
-.rxs-gbody[hidden]{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows var(--rx-dur-2) var(--rx-ease-out),visibility 0s linear var(--rx-dur-2)}
-.rxs h2{margin:0}
-.rxs-top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
-.rxs-top p{margin:4px 0 0;opacity:.7}
-.rxs-brand{display:flex;gap:12px;align-items:center}
-.rxs svg.rxs-logo{width:36px;height:36px}
-.rxs svg.rx-empty-art{width:96px;height:64px}
-.rxs-tile button svg{width:14px;height:14px}
-.rxs-actions,.rxs-presets{display:flex;gap:8px;flex-wrap:wrap}
-.rxs-bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
-.rxs-search{flex:1 1 220px;min-width:0;display:block}
-.rxs-search input{width:100%;max-width:100%;box-sizing:border-box;height:40px;margin:0}
-.rxs-chk{white-space:nowrap;flex:0 0 auto}
-.rxs-chk{display:flex;gap:6px;align-items:center;cursor:pointer}
-.rxs-status{opacity:.7}
-.rxs-grp .rxs-gh{display:flex;align-items:center;gap:8px;justify-content:space-between}
-.rxs-gh h2{flex:1;min-width:0}
-.rxs-gtoggle{display:flex;align-items:center;gap:8px;width:100%;padding:8px 0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
-.rxs-gtoggle .rxs-gc{margin-left:auto;color:var(--rx-text-muted);font-size:12px}
-.rxs-gtoggle .rxs-chev{transition:transform var(--rx-dur-2) var(--rx-ease)}
-.rxs-gtoggle[aria-expanded="false"] .rxs-chev{transform:rotate(-90deg)}
-.rxs button:focus-visible,.rxs a:focus-visible,.rxs select:focus-visible,.rxs textarea:focus-visible{outline:2px solid var(--rx-brand);outline-offset:2px}
-.rxs svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
-.rxs-row{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;padding:12px 0 12px calc(var(--d,0)*22px);border-top:1px solid var(--rx-line)}
-.rxs-row.rxs-stack{flex-direction:column;align-items:stretch}
-.rxs-row.rxs-off{opacity:.55}
-.rxs-row.rxs-ctx{opacity:.75}
-.rxs-chg{width:6px;height:6px;border-radius:50%;margin-top:8px;flex:none;background:transparent}
-.rxs-row.rxs-changed>.rxs-chg{background:var(--rx-text-muted)}
-.rxs-txt{flex:1;min-width:0}
-.rxs-ltop{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}
-.rxs-lbl{font-weight:700}
-.rxs-short,.rxs-meta,.rxs-more p{margin:2px 0 0;opacity:.8}
-.rxs-meta{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--rx-text-muted)}
-.rxs-more summary{cursor:pointer;margin-top:4px;color:var(--rx-text-strong);text-decoration:underline;text-underline-offset:3px}
-.rxs-ctl{flex:none;max-width:48%}
-.rxs-stack>.rxs-ctl{max-width:none}
-.rxs-ctl select,.rxs-ctl textarea{max-width:100%}
-.rxs-ctl textarea{width:100%;min-height:110px;font-family:monospace}
-.rxs-warn{margin:6px 0;padding:8px 10px;border:1px solid var(--rx-warn);border-radius:var(--rx-r2)}
-.rxs-badge{display:inline-flex;align-items:center;gap:4px;font-size:12px;padding:1px 8px;border-radius:var(--rx-pill);border:1px solid var(--rx-line-strong)}
-.rxs-badge svg{width:14px;height:14px}
-.rxs-badge.rxs-risk{border-color:var(--rx-warn);color:var(--rx-warn)}
-.rxs-rng{display:flex;gap:8px;align-items:center}
-.rxs-rng input{width:150px}
-.rxs-val{min-width:3ch;text-align:right}
-.rxs-sw{position:relative;width:44px;height:26px;flex:none;display:block}
-.rxs-sw input{opacity:0;position:absolute;inset:0;margin:0;width:100%;height:100%;cursor:pointer;z-index:1}
-.rxs-sw input:disabled{cursor:not-allowed}
-.rxs-sw i{position:absolute;inset:0;background:var(--rx-line-strong);border-radius:99px;transition:background-color var(--rx-dur-2) var(--rx-ease)}
-.rxs-sw i::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:var(--rx-surface-0);box-shadow:0 0 0 1px var(--rx-line-strong);transition:transform var(--rx-dur-2) var(--rx-ease),background-color var(--rx-dur-2) var(--rx-ease)}
-.rxs-sw input:checked+i{background:var(--rx-primary)}
-.rxs-sw input:checked+i::after{transform:translateX(18px);background:var(--rx-on-primary)}
-.rxs-sw input:focus-visible+i{outline:2px solid var(--rx-brand);outline-offset:3px}
-.rxs mark{background:color-mix(in srgb,var(--rx-warn) 30%,transparent);color:inherit;border-radius:2px}
-.rxs-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.rxs-empty{padding:24px 8px;text-align:center}
-.rxs-empty p{margin:6px 0 12px;opacity:.7}
-.rxs-wgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;margin:12px 0}
-.rxs-tile{display:flex;flex-direction:column;gap:6px;align-items:flex-start;padding:12px;border:1px solid var(--rx-line-strong);border-radius:var(--rx-r2)}
-.rxs-tile span{opacity:.8;flex:1}
-.rxs-wact{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.rxs-mut{opacity:.7}
-.rxs-about p{margin:6px 0}
-.rxs-btns{margin-top:8px}
-.rxs-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(8px);opacity:0;z-index:2147483000;display:none;gap:12px;align-items:center;max-width:90vw;padding:8px 14px;border-radius:var(--rx-r2);background:var(--rx-surface-3);color:var(--rx-text-strong);border:1px solid var(--rx-line-strong);box-shadow:var(--rx-shadow-2);transition:opacity var(--rx-dur-1) var(--rx-ease-out),transform var(--rx-dur-1) var(--rx-ease-out),display var(--rx-dur-1) allow-discrete}
-.rxs-toast.rxs-on{display:flex;opacity:1;transform:translateX(-50%);transition-duration:var(--rx-dur-2);transition-timing-function:var(--rx-ease)}
-@starting-style{.rxs-toast.rxs-on{opacity:0;transform:translateX(-50%) translateY(8px)}}
-.rxs-dlg{max-width:min(520px,92vw);padding:20px;border-radius:var(--rx-r3);background:var(--rx-surface-1);color:var(--rx-text);border:1px solid var(--rx-line-strong);box-shadow:var(--rx-shadow-2);opacity:0;transform:translateY(8px) scale(.98);transition:opacity var(--rx-dur-1) var(--rx-ease-out),transform var(--rx-dur-1) var(--rx-ease-out),overlay var(--rx-dur-1) allow-discrete,display var(--rx-dur-1) allow-discrete}
-.rxs-dlg[open]{opacity:1;transform:none;transition-duration:var(--rx-dur-3);transition-timing-function:var(--rx-ease)}
-@starting-style{.rxs-dlg[open]{opacity:0;transform:translateY(8px) scale(.98)}}
-.rxs-dlg::backdrop{background:var(--rx-scrim);opacity:0;transition:opacity var(--rx-dur-2) var(--rx-ease),overlay var(--rx-dur-2) allow-discrete,display var(--rx-dur-2) allow-discrete}
-.rxs-dlg[open]::backdrop{opacity:1}
-@starting-style{.rxs-dlg[open]::backdrop{opacity:0}}
-.rxs-dlg textarea{width:100%;min-height:90px;font-family:monospace}
-.rxs-dlg-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
-@media (max-width:640px){.rxs-row{flex-direction:column;align-items:stretch}.rxs-ctl{max-width:none}}
-@media (prefers-reduced-motion:reduce){.rxs *{transition:none!important}}
+// The native menu stays in Roblox's React tree. These rules stop applying as soon as Roxtra is disabled.
+export const ACCOUNT_CSS = `
+@font-face{font-family:RoxtraInter;src:url("${chrome.runtime.getURL("options/settings-assets/Inter.woff2")}") format("woff2");font-weight:100 900;font-display:swap}
+#content:has([data-rx-account]){width:100%;max-width:1412px;padding-inline:clamp(16px,3vw,36px);box-sizing:border-box}
+#user-account:has([data-rx-account]),#settings-container:has([data-rx-account]){width:100%;max-width:none;margin-inline:0;padding-inline:0}
+#settings-container:has([data-rx-account]){container:rx-settings / inline-size}
+#react-user-account-base:has([data-rx-account])>h1,#settings-container:has([data-rx-account])>.mobile-navigation-dropdown{display:none!important}
+[data-rx-account]{
+  --rail:clamp(204px,17.2vw,245px);--space:clamp(28px,4vw,60px);--ui:RoxtraInter,"Builder Sans","Segoe UI",sans-serif;
+  --text:var(--rx-text-strong);--dim:var(--rx-text-muted);--rule:var(--rx-line);
+  --surface:var(--rx-surface-1);--selected:var(--rx-surface-3);
+  display:grid!important;grid-template-columns:var(--rail) minmax(0,1fr);column-gap:var(--space);align-items:start;
+  width:100%!important;float:none!important;color-scheme:light
+}
+body:is(.dark-theme,.color-mode-dark:not(.light-theme)) [data-rx-account]{color-scheme:dark}
+[data-rx-account]::before,[data-rx-account]::after{display:none!important}
+#roxtra-panel{grid-column:1/-1;min-width:0;text-align:left}
+[data-rx-account]>.tab-content.rbx-tab-content,[data-rx-account]>ul.menu-vertical{
+  min-width:0;width:100%!important;margin:0!important;padding:0!important;float:none!important;box-sizing:border-box
+}
+[data-rx-account]>ul.menu-vertical{display:block!important;background:none!important;position:sticky;top:65px;max-height:calc(100dvh - 78px);overflow-y:auto;scrollbar-width:thin}
+[data-rx-account][data-rx-view]>:is(ul.menu-vertical,.tab-content.rbx-tab-content){display:none!important}
+[data-rx-account] .settings-v2-header h2{font:690 34px/1.3 var(--ui);letter-spacing:-.04em;margin:0 0 24px}
+[data-rx-account] .settings-container-v2>.setting-section{padding-block:10px 20px;border-bottom:1px solid var(--rule)}
+[data-rx-account] .settings-container-v2 .setting-section-header{font:620 19px/1.35 var(--ui);letter-spacing:-.025em}
+[data-rx-account]>ul.menu-vertical>.menu-option{width:100%;height:auto;background:none;border:none}
+[data-rx-account]>ul.menu-vertical>[data-rx-group]::before{
+  content:attr(data-rx-group);display:block;text-align:left;padding:22px 14px 8px;font:520 13px/1.4 var(--ui);color:var(--dim)
+}
+[data-rx-account]>ul.menu-vertical>li:first-child::before{padding-top:5px}
+[data-rx-account]>ul.menu-vertical .menu-option>a.menu-option-content{
+  display:flex!important;align-items:center;gap:13px;min-height:48px;height:auto;box-sizing:border-box;
+  padding:12px 14px!important;border:0!important;box-shadow:none!important;border-radius:9px;background:none!important;
+  color:var(--text);font:560 15px/1.38 var(--ui);letter-spacing:-.018em;text-decoration:none;text-align:left
+}
+[data-rx-account]>ul.menu-vertical .menu-option-content>.font-caption-header{font:inherit;color:inherit;white-space:normal;overflow-wrap:anywhere}
+[data-rx-account]>ul.menu-vertical .menu-option-content>.rx-section-icon{color:var(--dim)}
+[data-rx-account]>ul.menu-vertical .menu-option-content::before,[data-rx-account]>ul.menu-vertical .menu-option-content::after,
+[data-rx-account]>ul.menu-vertical .rbx-tab-subtitle:empty{display:none}
+[data-rx-account]>ul.menu-vertical .menu-option>a.menu-option-content:hover{background:var(--surface)!important}
+[data-rx-account]>ul.menu-vertical .menu-option>a.menu-option-content:is(.active,[aria-current=page]){background:var(--selected)!important;font-weight:650}
+[data-rx-account]>ul.menu-vertical a:focus-visible{outline:2px solid var(--text);outline-offset:-3px}
+@container rx-settings (max-width:900px){
+  [data-rx-account]{--rail:188px;--space:24px}
+}
+@container rx-settings (max-width:740px){
+  [data-rx-account]{grid-template-columns:minmax(0,1fr)}
+  [data-rx-account]:not([data-rx-browse])>ul.menu-vertical{display:none!important}
+  [data-rx-account]>ul.menu-vertical{position:static;max-height:65dvh;margin-bottom:20px!important}
+  [data-rx-account] .settings-container-v2>.settings-v2-header{display:block!important}
+  [data-rx-account] .settings-v2-header h2{font-size:26px}
+}
+`;
+
+// The shadow root keeps both sets of styles apart. The bar is available before the registry loads.
+export const BAR_CSS = `
+:host .settings{
+  --rail:inherit;--rx-font:var(--ui);--bg:var(--rx-surface-0);--card:var(--surface);--fg:var(--text);
+  --edge:var(--rx-line-strong);--selected:inherit;
+  --mut:var(--dim);--line:var(--rule);--acc:var(--text);--on-acc:var(--bg);--field:var(--card);--acc-soft:var(--surface);
+  --sw-off:light-dark(#737780,#868990);--mark:light-dark(#f6e29a,#5c4a10);--danger:var(--rx-neg);
+  --risk-bg:light-dark(#fbf3df,#2e2410);--risk-fg:light-dark(#6b4500,#f0c768);--risk-line:light-dark(#e3c680,#5f4a1a);
+  --bgd-bg:var(--surface);--bgd-fg:var(--dim);--bgd-line:var(--edge);--rx-r1:6px;--rx-r2:8px;--rx-r3:12px;
+  color:var(--text);font:15px/1.45 var(--ui);letter-spacing:-.015em
+}
+#bar,#bar *{box-sizing:border-box}
+#bar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:16px;border-bottom:1px solid var(--rule);padding:18px 0;margin-bottom:30px}
+#bar h1,#bar button{display:flex;align-items:center;gap:11px;margin:0;color:inherit}
+#bar h1{font:700 25px/1.3 var(--ui);letter-spacing:-.04em;gap:16px}
+.rb{display:inline-block;width:1em;height:1em;box-sizing:border-box;border:.36em solid currentColor;transform:rotate(14deg);margin-inline:2px}
+#bar [role=group]{display:flex;padding:4px;border:1px solid var(--rule);background:var(--surface);border-radius:14px}
+#bar button{background:transparent;border:0;cursor:pointer;justify-content:center;min-height:40px;min-width:126px;padding:8px 12px;border-radius:10px;font:580 15px var(--ui);letter-spacing:-.02em;color:var(--dim)}
+#bar button:hover{background:var(--selected);color:var(--text)}
+#bar button[aria-pressed=true]{background:var(--rx-surface-2);color:var(--text);font-weight:660}
+#bar #roxtra svg{transform:rotate(-10deg)}
+#bar label{position:relative;display:flex;align-items:center;justify-self:end;min-width:0;width:min(100%,266px)}
+#bar label svg{position:absolute;left:15px;color:var(--dim)}
+#bar input{width:100%;appearance:none;min-width:0;background:var(--surface);color:var(--text);border:1px solid var(--edge);border-radius:10px;padding:0 10px 0 42px;height:44px;font:14px var(--ui);letter-spacing:-.015em}
+#bar input::placeholder{color:var(--dim)}
+@container rx-settings (max-width:355px){#bar input{padding-left:31px;padding-right:5px;font-size:13px}#bar label svg{left:9px}}
+#bar :focus-visible{outline:2px solid var(--text);outline-offset:2px}
+#bar #browse{display:none}
+#view[hidden]{display:none!important}
+@container rx-settings (max-width:850px){
+  #bar{grid-template-columns:1fr auto minmax(252px,1fr)}
+  #bar button{min-width:102px}
+}
+@container rx-settings (max-width:740px){
+  #bar{grid-template-columns:minmax(0,1fr) auto;gap:15px 8px;margin-bottom:24px;padding:12px 0;border:none}
+  #bar h1{font-size:21px}
+  #bar h1 .rb{display:none}
+  #bar [role=group]{justify-self:end}
+  #bar button{font-size:13px;gap:7px;min-width:0;padding:7px 11px}
+  #bar label{width:calc(100% - 96px);grid-row:2;grid-column:1/-1;justify-self:start}
+  #bar #browse{display:flex;justify-self:end;grid-area:2/2;padding:6px 8px;color:var(--text);font-size:14px}
+}
+@container rx-settings (max-width:310px){
+  #bar button{padding:6px 8px}
+  #bar button :is(i,svg),#bar label svg{display:none}
+  #bar label{width:calc(100% - 75px)}
+  #bar input{padding-left:9px}
+}
+`;
+
+export const PANEL_CSS = `
+#toast.rx-docked{z-index:9999}
+#shell{display:grid;gap:var(--space)}
+#shell>aside{background:none;border:none;padding:0;top:65px;height:auto;max-height:calc(100dvh - 78px);min-width:0}
+#shell #nav{display:flex;gap:2px;padding:0}
+#shell #nav h2{margin:22px 14px 7px}
+#shell #nav button{font-weight:560;padding:12px 14px;min-height:48px;border-radius:9px}
+#shell #nav button[aria-current]{font-weight:650}
+#shell #nav .ct{background:var(--selected);color:var(--text);font-size:13px;padding:2px 7px;border-radius:7px}
+#shell #nav-manage-settings{margin-top:22px;padding-top:22px}
+#shell #nav #full-options{font-size:14px;font-weight:530;color:var(--dim);gap:8px}
+#nav p{font-size:13px;line-height:1.55;color:var(--dim);margin:0 14px 12px}
+#shell main{width:100%;padding:0 0 70px}
+#shell .heading{border:0;padding-bottom:18px}
+#shell .heading h1{font-size:34px;letter-spacing:-.04em}
+#shell #tabs:not([hidden]){flex-wrap:nowrap;overflow-x:auto;white-space:nowrap;scrollbar-width:thin}
+#shell #tabs button{flex:none;min-height:44px}
+#shell .with-examples .settings-panes{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:clamp(24px,3.6vw,54px)}
+#shell .example-dock{top:66px}
+#shell .previewing{background:transparent;box-shadow:none}
+#shell .previewing:is(:hover,:focus-within){background:var(--surface);border-radius:8px}
+#shell .example-dock .sample{padding:17px;gap:14px;border-radius:16px}
+#shell .example-dock .sample-line>img{width:56px;height:56px}
+/* Background tabs can resize before the preview's ResizeObserver runs. */
+@container rx-settings (width < 1000px){
+  #shell .settings-panes{display:block}
+  #shell .example-dock{display:none}
+}
+#shell .quick .row{min-height:93px}
+#shell .row{scroll-margin-top:72px}
+#shell .requires:disabled{opacity:1;color:var(--mut)}
+#site-results h2{font-size:17px;margin:18px 0 0;letter-spacing:-.025em}
+#site-results button{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:none;border-radius:0;border-bottom:1px solid var(--line);padding:17px 0;font-size:15px}
+#site-results button:hover{background:var(--surface)}
+@container rx-settings (max-width:740px){
+  #shell{display:block}
+  #shell>aside{position:static;max-height:65dvh}
+  #shell #nav:not(.open){display:none}
+  #shell #nav.open{margin:0 0 24px}
+  #shell .heading h1{font-size:26px}
+  #shell #saved{display:none}
+  #shell .quick .row{min-height:87px}
+  #shell .heading{padding-bottom:12px}
+  #shell .row{scroll-margin-top:60px}
+}
 `;

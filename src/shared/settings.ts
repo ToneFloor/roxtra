@@ -900,10 +900,10 @@ export const OPTIONS: Opt[] = [
   // ── Advanced ────────────────────────────────────────────
   { id: "settings.inRoblox", keywords: "roblox settings page tab account native inside", page: "/my/account", group: "Advanced", type: "toggle", default: true,
     label: "Roxtra settings inside Roblox",
-    desc: "Adds a ROXTRA tab to Roblox's own Settings page (roblox.com/my/account) with the same settings as this page. Nothing is loaded until you open the tab." },
+    desc: "Adds a Roblox and Roxtra switch to Settings. Search both from one field. Account actions and custom CSS stay on the full Roxtra settings page." },
   { id: "settings.gearItem", parent: "settings.inRoblox", keywords: "gear menu shortcut top bar", group: "Advanced", type: "toggle", default: true,
     label: "\"ROXTRA settings\" in the gear menu",
-    desc: "Adds a shortcut right under \"Settings\" in the gear menu at the top of every Roblox page. It opens the ROXTRA tab." },
+    desc: "Adds a shortcut to Roxtra settings under \"Settings\" in the gear menu on every Roblox page." },
   { id: "adv.customCss", keywords: "style code stylesheet", group: "Advanced", type: "textarea", default: "",
     label: "Custom CSS", desc: "Applied on every Roblox page. Stays on your machine." },
   { id: "items.hover", page: "/catalog", keywords: "emotes inventory marketplace 3d hover", group: "Items", type: "toggle", default: true,

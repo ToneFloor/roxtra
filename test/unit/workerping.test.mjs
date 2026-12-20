@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import * as esbuild from "esbuild";
 
 const entry = `
-export { WORKER_KEYS, pingWorker } from "./src/shared/workerPing";
+export { WORKER_KEYS, pingWorker, onPing } from "./src/shared/workerPing";
 export { K_ITEMS, K_EXTRA, K_PINS } from "./src/shared/notify";
 export { saveSettings, resetSettings } from "./src/shared/settingsCore";
 export { writeScoped, removeScoped } from "./src/shared/userScope";
@@ -38,4 +38,9 @@ assert.deepEqual(sent.pop(), { type: "rx-changed", keys: [m.K_PINS] }, "per-acco
 
 globalThis.chrome = {}; // orphaned content script: never throws
 m.pingWorker(["roxtra.settings"]);
+globalThis.chrome = { storage: { local }, runtime: { onMessage: { addListener() {} } } };
+const updates = [];
+m.onPing(keys => updates.push(keys));
+await m.saveSettings({ "ui.contextMenu": false });
+assert.deepEqual(updates, [["roxtra.settings"]], "a save inside the worker must notify its own listeners");
 console.log("workerping.test.mjs: all assertions passed");

@@ -1,8 +1,6 @@
 // Pure helpers for the ROXTRA tab on /my/account and the gear-menu item (no DOM, no chrome.*; unit-tested in
 // test/unit/accounttab.test.mjs).
 
-export const TAB_ID = "roxtra";
-export const TAB_HASH = "#!/roxtra";
 /** Roblox's settings router rewrites any hash it does not know to its first tab, so the deep link is a query parameter
  *  (its router ignores it); the content script reads it, opens the tab and removes it again. */
 export const TAB_QUERY = "roxtra=settings";
@@ -31,11 +29,6 @@ export function withoutRoxtraParam(search: string): string {
 /** True for `#!/roxtra` and its forms with a query or trailing slash (`#!/roxtra/`, `#!/roxtra?x=1`). */
 export function isRoxtraHash(hash: string): boolean {
   return /^#!?\/roxtra(?:[/?].*)?$/i.test(hash);
-}
-
-/** The tab name of a Roblox settings hash (`#!/privacy` -> "privacy"), or "" when it is not a tab route. */
-export function tabOfHash(hash: string): string {
-  return /^#!\/([a-z0-9-]+)/i.exec(hash)?.[1]?.toLowerCase() ?? "";
 }
 
 /** Menu arrow-key navigation over `len` items, wrapping. `cur` is -1 when focus is not on an item. Null = not our key. */

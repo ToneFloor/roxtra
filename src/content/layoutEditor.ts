@@ -1,13 +1,13 @@
 // Layout editor panel (drag-free: up/down buttons, show/hide checkboxes, add link). An ES module (content/layout-ui.js)
 // that the always-on layout part (content/layout.ts, in core) pulls in with import() on the first "Layout" click.
 // It never applies anything itself: it saves, and the core part re-applies from chrome.storage.onChanged.
-import { saveSettings } from "../shared/settingsCore";
+import { SETTINGS_KEY, saveSiteSettings, siteSaveError, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, closeAnimated } from "../shared/dom";
 import { dock } from "../shared/dock";
 import { icon } from "../shared/icons";
 import {
   LAYOUT_KEY, addLink, cssStr, emptyList, exportLayout, fromEntries, importLayout, mergeLive, moveItem, normalizeLayout,
-  removeLink, toggleHidden, type Entry, type LayoutCfg, type ListCfg, type LiveItem, type Region,
+  removeLink, toggleHidden, type Entry, type LayoutCfg, type ListCfg, type Region,
 } from "../shared/layout";
 import { homeEntries, homeFrom, homePlan, liveLabeled, sectionWrap, toSaved, type HomeSection } from "../shared/homeLayout";
 import type { EditorHost, Editor } from "./layout";
@@ -42,61 +42,88 @@ export function createEditor(host: EditorHost): Editor {
   let panel: HTMLElement | null = null;
   let tab: Region | "retro" | "share" = "sidebar";
 
-  const saveLayout = (next: LayoutCfg) => chrome.storage.local.set({ [LAYOUT_KEY]: normalizeLayout(next) });
-
-  function commit(region: Region, list: ListCfg, live: LiveItem[]): Promise<void> {
-    // Re-merge so removed Roblox items are forgotten and new ones are placed.
-    const merged = fromEntries(mergeLive(list, live), list.links);
-    return saveLayout({ ...host.cfg(), [region]: merged });
-  }
+  // A Home reset must finish before a later move, even in another Roblox tab.
+  type Change = (current: LayoutCfg, settings: Settings) => Partial<LayoutCfg> | null;
+  const saveLayout = (patch: Partial<LayoutCfg> | Change, homeOrder?: boolean) => navigator.locks.request(LAYOUT_KEY, async () => {
+    if (homeOrder !== undefined) await saveSiteSettings({ "home.order": homeOrder });
+    const data = await chrome.storage.local.get(typeof patch === "function" ? [LAYOUT_KEY, SETTINGS_KEY] : LAYOUT_KEY);
+    const current = normalizeLayout(data[LAYOUT_KEY]);
+    const next = typeof patch === "function" ? patch(current, (data[SETTINGS_KEY] ?? {}) as Settings) : patch;
+    if (!next) return false;
+    await chrome.storage.local.set({ [LAYOUT_KEY]: normalizeLayout({ ...current, ...next }) });
+    return true;
+  }).catch(() => { siteSaveError(); return false; });
 
   // ── Home: real sections (shared/homeLayout.ts keys), applied by the Home bundle from roxtra.layout `home` ──
   function renderHome(): HTMLElement {
     const box = h("div", { class: "rx-hl" });
-    const s = host.settings();
     const wrap = document.querySelector<HTMLElement>("[data-rx-ho]") ?? sectionWrap(document.querySelector(".game-home-page-container .friend-carousel-container"));
     const live: HomeSection[] = wrap ? liveLabeled(wrap) : [];
+    const reset = (order: boolean) => saveLayout({ home: emptyList() }, order);
     const resetBar = h("div", { class: "rx-bar" },
-      h("button", { class: "rx-sm", type: "button", onclick: () => { void saveSettings({ "home.order": false }); void saveLayout({ ...host.cfg(), home: emptyList() }); } }, "Reset to Roblox's order"),
-      h("button", { class: "rx-sm", type: "button", title: "Friends, Continue and Favorites first, the rest in Roblox's order", onclick: () => { void saveSettings({ "home.order": true }); void saveLayout({ ...host.cfg(), home: emptyList() }); } }, "ROXTRA default"));
+      h("button", { class: "rx-sm", type: "button", onclick: () => reset(false) }, "Reset to Roblox's order"),
+      h("button", { class: "rx-sm", type: "button", title: "Friends, Continue and Favorites first, the rest in Roblox's order", onclick: () => reset(true) }, "ROXTRA default"));
     if (!live.length) {
       box.append(h("p", { class: "rx-note" }, "Open the Home page to arrange its sections. Your saved Home layout is kept."), resetBar);
       return box;
     }
-    const entries = homeEntries(homePlan(homeFrom(host.cfg()), s?.["home.order"] !== false, s?.["home.hideEvent"] !== false), live);
-    const save = (list: typeof entries) => saveLayout({ ...host.cfg(), home: toSaved(list) });
-    const move = (from: number, to: number) => {
-      if (to < 0 || to >= entries.length || from === to) return;
-      const next = entries.slice();
-      next.splice(to, 0, ...next.splice(from, 1));
-      void save(next);
+    const rows = (cfg: LayoutCfg, s: Settings | null) =>
+      homeEntries(homePlan(homeFrom(cfg), s?.["home.order"] !== false, s?.["home.hideEvent"] !== false), live);
+    const entries = rows(host.cfg(), host.settings());
+    const edit = (change: (list: ListCfg) => void) => saveLayout((cfg, settings) => {
+      const home = toSaved(rows(cfg, settings));
+      change(home);
+      return { home };
+    });
+    let dragKey: string | undefined;
+    const dropBefore = (target?: string) => {
+      const key = dragKey;
+      if (!key || key === target) return;
+      // A queued reset can change both positions before we get the lock.
+      void edit(home => {
+        const order = home.order.filter(id => id !== key);
+        const index = target === undefined ? order.length : order.indexOf(target);
+        if (index < 0 || order.length === home.order.length) return;
+        order.splice(index, 0, key);
+        home.order = order;
+      });
     };
-    let dragFrom = -1;
     box.append(h("p", { class: "rx-note" }, "Drag a row or use the arrows; untick to hide. Sections Roblox adds later appear below the ones you placed."));
     entries.forEach((e, i) => {
+      const move = (delta: number) => edit(home => { home.order = moveItem(home.order, e.key, delta); });
       const row = h("div", { class: "rx-row" + (e.hidden ? " rx-off" : ""), draggable: "true", "data-key": e.key },
         h("span", { class: "rx-grip", "aria-hidden": "true" }),
         h("label", { class: "rx-chk", title: "Show" },
-          h("input", { type: "checkbox", checked: !e.hidden, "aria-label": `Show ${e.label}`, onchange: (ev: Event) => {
-            const show = (ev.target as HTMLInputElement).checked;
-            if (e.key === "event") { void saveSettings({ "home.hideEvent": !show }); return; } // the banner keeps its own switch
-            void save(entries.map((x) => (x.key === e.key ? { ...x, hidden: !show } : x)));
+          h("input", { type: "checkbox", checked: !e.hidden, "aria-label": `Show ${e.label}`, onchange: async (ev: Event) => {
+            const input = ev.target as HTMLInputElement, show = input.checked;
+            if (e.key === "event") {
+              void saveSiteSettings({ "home.hideEvent": !show }).catch(() => {
+                input.checked = host.settings()?.["home.hideEvent"] === false;
+                siteSaveError();
+              });
+              return;
+            }
+            const saved = await edit(home => {
+              home.hidden = home.hidden.filter(key => key !== e.key);
+              if (!show) home.hidden.push(e.key);
+            });
+            if (!saved) input.checked = !e.hidden;
           } })),
         h("span", { class: "rx-lbl", title: e.label }, e.label),
-        h("button", { class: "rx-sm", type: "button", "aria-label": `Move ${e.label} up`, disabled: i === 0, onclick: () => move(i, i - 1) }, icon("chevron-up", 14)),
-        h("button", { class: "rx-sm", type: "button", "aria-label": `Move ${e.label} down`, disabled: i === entries.length - 1, onclick: () => move(i, i + 1) }, icon("chevron-down", 14)));
-      row.addEventListener("dragstart", (ev) => { dragFrom = i; row.classList.add("rx-drag"); ev.dataTransfer?.setData("text/plain", e.key); if (ev.dataTransfer) ev.dataTransfer.effectAllowed = "move"; });
-      row.addEventListener("dragend", () => { dragFrom = -1; row.classList.remove("rx-drag"); box.querySelectorAll(".rx-drop").forEach((n) => n.classList.remove("rx-drop")); });
-      row.addEventListener("dragover", (ev) => { if (dragFrom < 0) return; ev.preventDefault(); row.classList.add("rx-drop"); });
+        h("button", { class: "rx-sm", type: "button", "aria-label": `Move ${e.label} up`, disabled: i === 0, onclick: () => move(-1) }, icon("chevron-up", 14)),
+        h("button", { class: "rx-sm", type: "button", "aria-label": `Move ${e.label} down`, disabled: i === entries.length - 1, onclick: () => move(1) }, icon("chevron-down", 14)));
+      row.addEventListener("dragstart", (ev) => { dragKey = e.key; row.classList.add("rx-drag"); ev.dataTransfer?.setData("text/plain", e.key); if (ev.dataTransfer) ev.dataTransfer.effectAllowed = "move"; });
+      row.addEventListener("dragend", () => { dragKey = undefined; row.classList.remove("rx-drag"); box.querySelectorAll(".rx-drop").forEach((n) => n.classList.remove("rx-drop")); });
+      row.addEventListener("dragover", (ev) => { if (!dragKey) return; ev.preventDefault(); row.classList.add("rx-drop"); });
       row.addEventListener("dragleave", () => row.classList.remove("rx-drop"));
-      row.addEventListener("drop", (ev) => { ev.preventDefault(); row.classList.remove("rx-drop"); if (dragFrom >= 0) move(dragFrom, dragFrom < i ? i - 1 : i); });
+      row.addEventListener("drop", (ev) => { ev.preventDefault(); row.classList.remove("rx-drop"); dropBefore(e.key); });
       box.append(row);
     });
     // a drop below the last row puts the section last
     const end = h("div", { class: "rx-row", style: { minHeight: "10px", borderTop: "0" } });
-    end.addEventListener("dragover", (ev) => { if (dragFrom < 0) return; ev.preventDefault(); end.classList.add("rx-drop"); });
+    end.addEventListener("dragover", (ev) => { if (!dragKey) return; ev.preventDefault(); end.classList.add("rx-drop"); });
     end.addEventListener("dragleave", () => end.classList.remove("rx-drop"));
-    end.addEventListener("drop", (ev) => { ev.preventDefault(); end.classList.remove("rx-drop"); if (dragFrom >= 0) move(dragFrom, entries.length - 1); });
+    end.addEventListener("drop", (ev) => { ev.preventDefault(); end.classList.remove("rx-drop"); dropBefore(); });
     box.append(end, resetBar);
     return box;
   }
@@ -111,17 +138,24 @@ export function createEditor(host: EditorHost): Editor {
       return box;
     }
     const entries: Entry[] = mergeLive(list, live);
-    const order = entries.map((e) => e.key);
+    const edit = (change: (list: ListCfg) => ListCfg | null) => saveLayout(cfg => {
+      const current = cfg[region];
+      const next = change(fromEntries(mergeLive(current, live), current.links));
+      return next && { [region]: next };
+    });
     entries.forEach((e, i) => {
-      const move = (d: number) => commit(region, { ...list, order: moveItem(order, e.key, d) }, live);
+      const move = (d: number) => edit(list => ({ ...list, order: moveItem(list.order, e.key, d) }));
       box.append(h("div", { class: "rx-row" + (e.hidden ? " rx-off" : "") },
         h("label", { class: "rx-chk", title: "Show" },
           h("input", { type: "checkbox", checked: !e.hidden, "aria-label": `Show ${e.label}`,
-            onchange: (ev: Event) => commit(region, toggleHidden({ ...list, order }, e.key, !(ev.target as HTMLInputElement).checked), live) })),
+            onchange: async (ev: Event) => {
+              const input = ev.target as HTMLInputElement, hide = !input.checked;
+              if (!await edit(list => toggleHidden(list, e.key, hide))) input.checked = !e.hidden;
+            } })),
         h("span", { class: "rx-lbl", title: e.url ?? e.key }, e.label, e.url ? [" ", icon("external", 12)] : ""),
         h("button", { class: "rx-sm", type: "button", "aria-label": `Move ${e.label} up`, disabled: i === 0, onclick: () => move(-1) }, icon("chevron-up", 14)),
         h("button", { class: "rx-sm", type: "button", "aria-label": `Move ${e.label} down`, disabled: i === entries.length - 1, onclick: () => move(1) }, icon("chevron-down", 14)),
-        e.url ? h("button", { class: "rx-sm", type: "button", "aria-label": `Remove ${e.label}`, onclick: () => commit(region, removeLink({ ...list, order }, e.key), live) }, icon("close", 14)) : null,
+        e.url ? h("button", { class: "rx-sm", type: "button", "aria-label": `Remove ${e.label}`, onclick: () => edit(list => removeLink(list, e.key)) }, icon("close", 14)) : null,
       ));
     });
     {
@@ -129,16 +163,19 @@ export function createEditor(host: EditorHost): Editor {
       const url = h("input", { type: "text", placeholder: "/trades or https://create.roblox.com/", "aria-label": "Link address" });
       const err = h("div", { class: "rx-err", role: "status" });
       const add = () => {
-        const r = addLink({ ...list, order }, name.value, url.value);
-        if (r.error) { err.textContent = r.error; return; }
-        commit(region, r.list, live);
+        const title = name.value, address = url.value;
+        void edit(list => {
+          const r = addLink(list, title, address);
+          if (r.error) { err.textContent = r.error; return null; }
+          return r.list;
+        });
       };
       box.append(h("form", { onsubmit: (ev: Event) => { ev.preventDefault(); add(); } },
         h("p", { class: "rx-note" }, "Add your own link (roblox.com only):"), name, url, err,
         h("button", { class: "rx-sm", type: "submit" }, "Add link")));
     }
     box.append(h("div", { class: "rx-bar" },
-      h("button", { class: "rx-sm", type: "button", onclick: () => saveLayout({ ...host.cfg(), [region]: emptyList() }) }, `Reset ${label.toLowerCase()}`)));
+      h("button", { class: "rx-sm", type: "button", onclick: () => saveLayout({ [region]: emptyList() }) }, `Reset ${label.toLowerCase()}`)));
     return box;
   }
 
@@ -148,7 +185,10 @@ export function createEditor(host: EditorHost): Editor {
     for (const k of host.retroKeys) {
       const label = k.replace("retro.", "");
       box.append(h("label", { class: "rx-chk" },
-        h("input", { type: "checkbox", checked: host.settings()?.[k] === true, onchange: (ev: Event) => saveSettings({ [k]: (ev.target as HTMLInputElement).checked }) }),
+        h("input", { type: "checkbox", checked: host.settings()?.[k] === true, onchange: (ev: Event) => {
+          const box = ev.target as HTMLInputElement;
+          void saveSiteSettings({ [k]: box.checked }).catch(() => { box.checked = host.settings()?.[k] === true; siteSaveError(); });
+        } }),
         names[label] ?? label));
     }
     return box;

@@ -318,7 +318,7 @@ export const copy: Record<string, [title: string, summary: string, detail?: stri
   "streamer.p.roxtra": ["Hide details in ROXTRA panels", "Mask sensitive information in spending, trade, friend and playtime tools."],
   "streamer.hotkey": ["Streamer mode shortcut", "Press Alt + Shift + S to turn your last privacy preset on or off."],
   // Advanced
-  "settings.inRoblox": ["Settings tab inside Roblox", "Add a ROXTRA tab to Roblox settings. Some sensitive controls stay on this extension page."],
+  "settings.inRoblox": ["Roxtra in Roblox settings", "Switch between Roblox and Roxtra settings and search both. Account actions and custom CSS stay on the full settings page."],
   "settings.gearItem": ["Settings shortcut", "Add a direct link to ROXTRA settings below Settings in Roblox’s gear menu."],
   "adv.customCss": ["Custom CSS", "Use your own CSS to change how Roblox pages look in this browser."],
 };

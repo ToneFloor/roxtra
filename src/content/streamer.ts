@@ -2,7 +2,7 @@
 // Zero observers, timers or network. One <style> built from the enabled parts (src/shared/streamer.ts), removed
 // entirely when off. A localStorage mirror of the last CSS is applied synchronously, so the page never paints
 // unprotected on a reload; chrome.storage then confirms (or clears) it a few milliseconds later.
-import { loadSettings, saveSettings, watchSettings, type Settings } from "../shared/settingsCore";
+import { loadSettings, saveSiteSettings, siteSaveError, watchSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle } from "../shared/dom";
 import { CACHE_KEY, PILL_ID, STYLE_ID, streamerCss, togglePreset } from "../shared/streamer";
 
@@ -17,14 +17,14 @@ async function toggle(): Promise<void> {
   const s = await loadSettings();
   const cur = s["streamer.preset"];
   const next = togglePreset(cur, s["streamer.last"]);
-  await saveSettings({ "streamer.preset": next, ...(cur !== "off" ? { "streamer.last": cur } : {}) });
+  await saveSiteSettings({ "streamer.preset": next, ...(cur !== "off" ? { "streamer.last": cur } : {}) });
 }
 
 function ensurePill(): void {
   if (document.getElementById(PILL_ID)) return;
   document.body.append(h("button", {
     id: PILL_ID, type: "button", "aria-label": "Streamer mode is on. Press to turn it off.", title: "Streamer mode is on. Click to turn it off.",
-    onclick: (e: Event) => { if (e.isTrusted) void toggle(); },
+    onclick: (e: Event) => { if (e.isTrusted) void toggle().catch(siteSaveError); },
   }, "Streamer mode"));
 }
 
@@ -59,5 +59,5 @@ watchSettings(refresh);
 document.addEventListener("keydown", (e) => {
   if (!settings?.["streamer.hotkey"] || !e.isTrusted || e.repeat || !e.altKey || !e.shiftKey || e.ctrlKey || e.metaKey || e.code !== "KeyS") return;
   e.preventDefault();
-  void toggle();
+  void toggle().catch(siteSaveError);
 }, true);

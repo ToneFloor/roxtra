@@ -9,6 +9,7 @@ export { DEFAULTS };
 export type Settings = Record<string, boolean | string | number>;
 
 const KEY = "roxtra.settings";
+export { KEY as SETTINGS_KEY };
 
 // One storage read per tab and ONE storage.onChanged listener for the tab (state lives on shared(), so every bundle uses the same).
 // The saved settings are read once and kept; the listener keeps that copy current and tells the watchers. Writers in this file drop the
@@ -47,8 +48,31 @@ async function read(): Promise<Settings> {
   return { ...DEFAULTS, ...((got[KEY] as Settings) ?? {}) };
 }
 
-// Saving is read-then-write, so overlapping saves would drop one change. One lock per origin covers every open Roblox tab.
-// shortcut: roblox.com and the extension's own pages are different origins and do not share it; send saves through the worker if that ever bites.
+// Web Locks are per origin. Run site edits in the worker so they share the extension pages' lock.
+export async function saveSiteSettings(patch: Settings | "reset", expected?: Settings): Promise<void> {
+  const ok = await chrome.runtime.sendMessage(patch === "reset"
+    ? { type: "rx-reset-settings" } : { type: "rx-save-settings", patch, expected });
+  if (ok !== true) throw new Error("Could not save settings");
+  S.read = null;
+}
+
+/** Hold the worker queue across a read and write without sending private data to another context. */
+export async function withPanelWrite<T>(write: () => Promise<T>): Promise<T> {
+  const port = chrome.runtime.connect({ name: "rx-panel-write" });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      port.onMessage.addListener(() => resolve());
+      port.onDisconnect.addListener(() => reject(chrome.runtime.lastError));
+    });
+    return await write();
+  } finally { port.disconnect(); }
+}
+
+// Toolbar and keyboard shortcuts have no settings panel to display a save error.
+export function siteSaveError(): void {
+  alert("Roxtra could not save this change. Reload the page and try again.");
+}
+
 // Where Web Locks are missing (Node 22 in unit tests; every supported browser has them) saves still run one at a time,
 // queued on a promise chain: that covers this context only, which is all such a host has.
 let queue: Promise<unknown> = Promise.resolve();
@@ -60,11 +84,16 @@ const locked = <T>(fn: () => Promise<T>): Promise<T> => {
   return run;
 };
 
-export function saveSettings(patch: Settings): Promise<void> {
+export function saveSettings(patch: Settings, expected?: Settings): Promise<void> {
   return locked(async () => {
     // merge into what is stored, never into DEFAULTS: otherwise every default gets frozen into storage on the first save
     const got = await chrome.storage.local.get(KEY);
-    await chrome.storage.local.set({ [KEY]: { ...((got[KEY] as Settings) ?? {}), ...patch } });
+    const stored = (got[KEY] as Settings) ?? {};
+    // An Undo or import may have waited behind a newer edit the UI had not seen yet.
+    if (expected && Object.entries(expected).some(([id, v]) => (stored[id] ?? DEFAULTS[id]) !== v)) {
+      throw new Error("Settings changed before saving");
+    }
+    await chrome.storage.local.set({ [KEY]: { ...stored, ...patch } });
     S.read = null;
   }).then(() => pingWorker([KEY])); // the worker re-checks its alarms and menus (it no longer watches storage)
 }
@@ -107,8 +136,17 @@ export function migrateSettings(risky: Settings = OLD_RISKY_DEFAULTS): Promise<v
   });
 }
 
-export function resetSettings(): Promise<void> {
-  return locked(async () => { await chrome.storage.local.remove(KEY); S.read = null; }).then(() => pingWorker([KEY]));
+export function resetSettings(ids?: string[]): Promise<void> {
+  return locked(async () => {
+    if (ids) {
+      const stored = (await chrome.storage.local.get(KEY))[KEY] as Settings | undefined;
+      if (stored) {
+        for (const id of ids) delete stored[id];
+        await chrome.storage.local.set({ [KEY]: stored });
+      }
+    } else await chrome.storage.local.remove(KEY);
+    S.read = null;
+  }).then(() => pingWorker([KEY]));
 }
 
 export function watchSettings(cb: (s: Settings) => void): () => void {
@@ -118,7 +156,8 @@ export function watchSettings(cb: (s: Settings) => void): () => void {
 }
 
 /** Any other `storage.local` change (not only the settings): runs on the tab's one shared listener instead of adding another. */
-export function onLocalChanged(cb: (changes: Changes) => void): void {
-  if (listen()) S.others.add(cb);
-  else chrome.storage.onChanged.addListener((changes: Changes, area: string) => { if (area === "local") cb(changes); });
+export function onLocalChanged(cb: (changes: Changes) => void): () => void {
+  if (!listen()) throw new Error("Storage events unavailable");
+  S.others.add(cb);
+  return () => S.others.delete(cb);
 }

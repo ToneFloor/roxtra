@@ -5,9 +5,6 @@ const A = await import("data:text/javascript;base64," + Buffer.from(js).toString
 
 for (const h of ["#!/roxtra", "#!/roxtra/", "#!/roxtra?x=1", "#!/ROXTRA", "#/roxtra"]) assert.equal(A.isRoxtraHash(h), true, h);
 for (const h of ["", "#", "#!/info", "#!/roxtrax", "#!/roxtra-extra", "#roxtra", "#!/my/roxtra"]) assert.equal(A.isRoxtraHash(h), false, h);
-assert.equal(A.tabOfHash("#!/privacy"), "privacy");
-assert.equal(A.tabOfHash("#!/parental-controls"), "parental-controls");
-assert.equal(A.tabOfHash("#nope"), "");
 
 // wrapping arrow navigation over 4 items (Settings, ROXTRA settings, Quick Sign In, ...)
 assert.equal(A.nextMenuIndex(4, 0, "ArrowDown"), 1);
