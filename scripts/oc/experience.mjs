@@ -13,6 +13,20 @@ const id = (a, k) => Number.isSafeInteger(a[k]) && a[k] > 0 ? a[k] : bad(`${k} m
 const INSTANCE = /^(?:root|[0-9a-f-]{1,64})$/;
 const inst = (a) => a.instanceId === undefined ? "root" : typeof a.instanceId === "string" && INSTANCE.test(a.instanceId) ? a.instanceId : bad("instanceId must be root or an instance id (hex with dashes).");
 const key = (a, scope, op, target) => pickKey({ apiKeyId: a.apiKeyId, groupId: a.groupId, scope, op, target });
+/** Stops unless the place belongs to the universe. Follows the place list to its end: "not found yet" is not "not in it". */
+async function inUniverse(ctx, u, p) {
+  const seen = new Set();
+  for (let cursor; ;) {
+    let d;
+    try { d = await ctx.bridge("dev.places", { universeId: u, all: true, ...(cursor ? { cursor } : {}) }); }
+    catch (e) { throw new OcError("lookup_failed", `Could not check that place ${p} is in universe ${u}: ${e?.message ?? "no answer"} Nothing was sent.`, { cause: e?.code, details: e?.details }); }
+    if (Array.isArray(d?.places) && d.places.some((x) => x?.placeId === p)) return;
+    cursor = d?.nextCursor;
+    if (!Array.isArray(d?.places) || (cursor && seen.has(cursor))) throw new OcError("lookup_failed", `Could not read the whole place list of universe ${u}, so place ${p} is not confirmed. Nothing was sent.`);
+    if (!cursor) throw new OcError("bad_request", `Place ${p} is not in universe ${u} (checked with roxtra_universe_places).`);
+    seen.add(cursor);
+  }
+}
 const preview = (method, path, extra) => ({ dryRun: true, action: extra.action, method, url: "https://apis.roblox.com" + path, ...extra.show });
 
 /** Key actions by tool. Each: (args, ctx, fetchImpl) => result. ctx.bridge runs worker ops (place membership check). */
@@ -23,8 +37,7 @@ export const KEY_ACTIONS = {
       const u = id(a, "universeId"), p = id(a, "placeId"), versionType = a.versionType ?? "Saved";
       if (!["Saved", "Published"].includes(versionType)) bad("versionType must be Saved or Published.");
       const info = await inspectFile(a.file, PLACE_FILE);
-      const places = await ctx.bridge("dev.places", { universeId: u, all: true });
-      if (!(places?.places ?? []).some((x) => x.placeId === p)) throw new OcError("bad_request", `Place ${p} is not in universe ${u} (checked with roxtra_universe_places).`);
+      await inUniverse(ctx, u, p);
       const path = `/universes/v1/${u}/places/${p}/versions`;
       if (a.dryRun === true) return preview("POST", `${path}?versionType=${versionType}`, { action: "publish", show: { file: { name: info.name, size: info.size, sha256: info.sha256 } } });
       const k = key(a, "universe-places", "write", u);
@@ -32,11 +45,13 @@ export const KEY_ACTIONS = {
         form: readFileSync(info.path), timeoutMs: 85_000, scope: "universe-places", op: "write", target: u }, f);
       return { universeId: u, placeId: p, versionType, versionNumber: r.data?.versionNumber ?? null };
     },
-    async rollback(a, _ctx, f) {
+    // Same endpoint and scope as roxtra_cloud_assets rollback: a place is an asset.
+    async rollback(a, ctx, f) {
       const u = id(a, "universeId"), p = id(a, "placeId"), n = id(a, "versionNumber");
+      await inUniverse(ctx, u, p);
       const path = `/assets/v1/assets/${p}/versions:rollback`, body = { assetVersion: `assets/${p}/versions/${n}` };
       if (a.dryRun === true) return preview("POST", path, { action: "rollback", show: { body } });
-      return (await ocRequest(key(a, "universe-places", "write", u), { method: "POST", path, body, scope: "universe-places", op: "write", target: u }, f)).data;
+      return (await ocRequest(key(a, "asset", "write"), { method: "POST", path, body, scope: "asset", op: "write" }, f)).data;
     },
     async instance_get(a, _ctx, f) {
       const u = id(a, "universeId");

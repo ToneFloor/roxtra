@@ -14,12 +14,18 @@ const load = async (entry) => {
   return import("data:text/javascript;base64," + Buffer.from(b.outputFiles[0].text).toString("base64"));
 };
 const O = await load("src/background/mcpOps.ts");
-const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
+const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", ...headers } });
 const AP = "https://apis.roblox.com";
 
+const LIST = `${AP}/ads-management/v1/campaigns?maxPageSize=100`;
+/** reply(url, method). The spend rule's own reads (who is signed in, the campaign list as method "LIST") are answered but not recorded. */
 async function call(op, p, reply = () => undefined) {
   const sent = [];
-  const f = async (url, init) => { sent.push({ url, method: init.method, body: typeof init.body === "string" ? JSON.parse(init.body) : undefined }); return reply(url, init.method) ?? json({ ok: 1 }); };
+  const f = async (url, init) => {
+    if (url === "https://users.roblox.com/v1/users/authenticated") return json({ id: 1 });
+    if (url === LIST) return reply(url, "LIST") ?? json({});
+    sent.push({ url, method: init.method, body: typeof init.body === "string" ? JSON.parse(init.body) : undefined }); return reply(url, init.method) ?? json({ ok: 1 });
+  };
   return { r: await O.handleOpsRpc(op, p, f), sent };
 }
 const one = async (op, p, method, url, body) => {
@@ -194,4 +200,133 @@ test("ads spend guards: a wrong or missing agreed total refuses and sends nothin
   assert.equal((await nothingSent(D, { action: "sponsor_create", body: sp, expectedPrice: 20 }, "price_changed")).details.live, 30);
   await nothingSent(D, { action: "sponsor_create", body: { ...sp, endDate: sp.startDate }, expectedPrice: 0 }, "bad_request");
   await one(D, { action: "sponsor_create", body: sp, expectedPrice: 30 }, "POST", "https://adconfiguration.roblox.com/v2/sponsored-campaigns/create", sp);
+});
+
+// ── Review findings of PR #23 ──
+const D = "ops.ads", ADS = `${AP}/ads-management/v1`;
+const camp = (over = {}) => ({ name: "W", objective: "PLAYS", targetUniverseId: "1", budget: { amountMicros: "1000000", type: "LIFETIME" }, schedule: { startTime: "2027-01-01T00:00:00Z", durationInDays: 7 }, ...over });
+const posts = (x) => x.sent.filter((s) => s.method !== "GET");
+const fresh = () => { delete store["mcp.jobs"]; };
+const down = (url, m) => m === "POST" || m === "PATCH" ? json({ message: "busy" }, 503) : undefined;
+
+test("campaign_create after a 503: the same campaign in any key order, name or budget is refused until force; another login or universe is not", async () => {
+  fresh();
+  const go = (body, p = {}, reply) => call(D, { action: "campaign_create", body, expectedTotalMicros: 1_000_000, ...p }, reply);
+  const first = await go(camp(), {}, down);
+  assert.deepEqual([first.r.code, posts(first).length], ["unknown_outcome", 1]);
+  assert.match(first.r.error, /force:true/);
+  const c = camp(), reordered = { schedule: c.schedule, budget: { type: "LIFETIME", amountMicros: "1000000" }, targetUniverseId: 1, name: "W", objective: "PLAYS" };
+  for (const [body, p] of [[camp(), {}], [reordered, {}], [camp({ name: "Other" }), {}], [camp({ budget: { amountMicros: "2000000", type: "LIFETIME" } }), { expectedTotalMicros: 2_000_000 }], [camp(), { dryRun: true }]]) {
+    const x = await go(body, p);
+    assert.deepEqual([x.r.code, posts(x).length], ["unknown_outcome", 0], JSON.stringify(x.r));
+  }
+  assert.equal(posts(await go(camp({ targetUniverseId: "2" }))).length, 1, "another universe is another purchase");
+  // Forced with the same body in another order: the same idempotency key, so Roblox can still drop a duplicate.
+  const forced = await go(reordered, { force: true });
+  assert.equal(forced.r.ok, true, JSON.stringify(forced.r));
+  assert.equal(posts(forced)[0].body.idempotencyKey, posts(first)[0].body.idempotencyKey);
+});
+
+test("campaign_create settles from the campaign list: only a campaign that was not there before proves it", async () => {
+  fresh();
+  const row = (id, over = {}) => ({ id, name: "W", targetUniverseId: "1", ...over });
+  let list = { campaigns: [row("old")] };
+  const reply = (status) => (url, m) => m === "LIST" ? json(list) : m === "POST" ? json({}, status) : undefined;
+  const go = (status = 200) => call(D, { action: "campaign_create", body: camp(), expectedTotalMicros: 1_000_000 }, reply(status));
+  assert.equal((await go(503)).r.code, "unknown_outcome");
+  assert.equal((await go()).r.code, "unknown_outcome", "the older campaign of that name proves nothing");
+  list = { campaigns: [row("old"), row("n2", { name: "Z" }), row("n3", { targetUniverseId: "9" })] };
+  assert.equal((await go()).r.code, "unknown_outcome");
+  list = { campaigns: [row("old"), row("new")] };
+  const done = await go();
+  assert.deepEqual([done.r.ok, done.r.data?.reconciled, done.r.data?.campaignId, posts(done).length], [true, true, "new", 0], JSON.stringify(done.r));
+  // A list that could not be read whole before the send never proves anything.
+  fresh(); list = { campaigns: [], nextPageToken: "n" };
+  await go(503); list = { campaigns: [row("old")] };
+  assert.equal((await go()).r.code, "unknown_outcome");
+});
+
+test("sponsor_create: one open try per promoted item, whatever the bid; an unreadable answer is not a success", async () => {
+  fresh();
+  const sp = { campaignTargetId: 5, campaignTargetType: 1, dailyBidAmountInRobux: 10, startDate: "2027-01-01T00:00:00Z", endDate: "2027-01-04T00:00:00Z" };
+  const go = (body, expectedPrice, reply, p = {}) => call(D, { action: "sponsor_create", body, expectedPrice, ...p }, reply);
+  const html = await go(sp, 30, (_u, m) => m === "POST" ? new Response("<html>", { status: 200 }) : undefined);
+  assert.equal(html.r.code, "unknown_outcome", JSON.stringify(html.r));
+  for (const body of [sp, { ...sp, dailyBidAmountInRobux: 20 }]) {
+    const x = await go(body, body.dailyBidAmountInRobux * 3);
+    assert.deepEqual([x.r.code, posts(x).length], ["unknown_outcome", 0]);
+  }
+  assert.equal(posts(await go({ ...sp, campaignTargetId: 6 }, 30)).length, 1);
+  assert.equal(posts(await go(sp, 30, undefined, { force: true })).length, 1);
+  // A clear refusal closes the job: the next call may send.
+  const no = await go({ ...sp, campaignTargetId: 7 }, 30, (_u, m) => m === "POST" ? json({ message: "low funds" }, 400) : undefined);
+  assert.equal(no.r.code, "http_error");
+  assert.equal((await go({ ...sp, campaignTargetId: 7 }, 30)).r.ok, true);
+});
+
+test("campaign_update and ad_toggle that can raise spend: refused while a try is open, settled by the live campaign or ad", async () => {
+  fresh();
+  let live = { id: "c1", budget: { amountMicros: "1000000", type: "LIFETIME" }, schedule: { durationInDays: 7 }, status: "PAUSED" }, ads = [];
+  const reply = (ok) => (url, m) => m === "GET" ? json(url.endsWith("/ads") ? { ads } : live) : json({}, ok ? 200 : 503);
+  const up = { action: "campaign_update", campaignId: "c1", body: { budget: { amountMicros: "3000000" } }, expectedTotalMicros: 3_000_000 };
+  assert.equal((await call(D, up, reply(false))).r.code, "unknown_outcome");
+  const again = await call(D, up, reply(true));
+  assert.deepEqual([again.r.code, posts(again).length], ["unknown_outcome", 0]);
+  live = { ...live, budget: { amountMicros: "3000000", type: "LIFETIME" } };
+  const done = await call(D, up, reply(true));
+  assert.deepEqual([done.r.data?.reconciled, posts(done).length], [true, 0], JSON.stringify(done.r));
+  const on = { action: "ad_toggle", campaignId: "c1", adId: "a1", status: "ACTIVE", expectedTotalMicros: 3_000_000 };
+  assert.equal((await call(D, on, reply(false))).r.code, "unknown_outcome");
+  assert.equal(posts(await call(D, on, reply(true))).length, 0);
+  ads = [{ id: "a1", status: "ACTIVE" }];
+  assert.equal((await call(D, on, reply(true))).r.data?.reconciled, true);
+  // Pausing stops spend and is never held back by an open try.
+  await call(D, { ...on, adId: "a2" }, reply(false));
+  assert.equal(posts(await call(D, { action: "ad_toggle", campaignId: "c1", adId: "a2", status: "PAUSED" }, reply(true))).length, 1);
+});
+
+test("dryRun shows the ad cost without the expected total, and saves no job", async () => {
+  fresh();
+  const sp = { campaignTargetId: 5, campaignTargetType: 1, dailyBidAmountInRobux: 10, startDate: "2027-01-01T00:00:00Z", endDate: "2027-01-04T00:00:00Z" };
+  const s = await call(D, { action: "sponsor_create", body: sp, dryRun: true });
+  assert.deepEqual([s.r.data?.quote?.robux, posts(s).length], [30, 0], JSON.stringify(s.r));
+  const c = await call(D, { action: "campaign_create", body: camp(), dryRun: true });
+  assert.deepEqual([c.r.data?.quote?.totalMicros, posts(c).length], [1_000_000, 0]);
+  for (const p of [{ action: "campaign_create", body: camp(), expectedTotalMicros: 1, dryRun: true }, { action: "sponsor_create", body: sp, expectedPrice: 1, dryRun: true }]) assert.equal((await call(D, p)).r.code, "price_changed");
+  assert.equal(store["mcp.jobs"], undefined);
+});
+
+test("ids in a URL path and conflicting targets are refused before any request, also for dryRun", async () => {
+  const b = { name: "x" }, u = { universeId: 1 }, h = { name: "n", url: "https://example.com/h" };
+  for (const v of ["../x", "..", ".", "a/b", "1?x=1", "a#b", "a%2fb"]) for (const [op, p, k] of [
+    ["ops.servers", { action: "logs", ...u, placeId: 2, placeVersion: 3 }, "jobId"], ["ops.servers", { action: "logs", ...u, placeId: 2, jobId: "j" }, "sessionId"], ["ops.servers", { action: "crash_dumps" }, "dumpId"],
+    ["ops.servers", { action: "matchmaking_set", kind: "server-attributes", remove: true }, "id"], ["ops.servers", { action: "matchmaking_set", kind: "server-attributes", body: b }, "id"],
+    ["ops.configs", { action: "publish", ...u, draftHash: "h" }, "repository"], ["ops.configs", { action: "restore", ...u, repository: "R" }, "revisionId"], ["ops.configs", { action: "experiment_start", ...u }, "experimentId"],
+    ["ops.analytics", { action: "alert_delete", ...u }, "alertId"], ["ops.analytics", { action: "dashboards", ...u }, "dashboardId"], ["ops.analytics", { action: "price_experiments", ...u }, "experimentId"], ["ops.analytics", { action: "review_report", category: "Spam" }, "reviewId"],
+    ["ops.webhooks", { action: "delete" }, "webhookId"], ["ops.webhooks", { action: "update", ...h }, "webhookId"],
+    [D, { action: "campaign_update", body: b }, "campaignId"], [D, { action: "ad_toggle", campaignId: "c1", status: "PAUSED" }, "adId"], [D, { action: "creative_update", body: b }, "creativeId"], [D, { action: "billing" }, "billingAccountId"],
+  ]) await nothingSent(op, { ...p, [k]: v, dryRun: true }, "bad_request");
+  await nothingSent("ops.servers", { action: "crash_dumps", ...u, dumpId: "d" }, "bad_request");
+  await nothingSent("ops.servers", { action: "matchmaking_set", kind: "server-attributes", id: "a", body: b, remove: true }, "bad_request");
+  await nothingSent("ops.analytics", { action: "reviews", ...u, assetId: 5 }, "bad_request");
+  await nothingSent(D, { action: "campaign_create", groupId: 7, body: camp(), expectedTotalMicros: 1_000_000 }, "bad_request");
+  await nothingSent(D, { action: "sponsor_create", groupId: 7, body: {}, expectedPrice: 1 }, "bad_request");
+});
+
+test("twoStepCode answers a 2-step challenge on webhooks, ads, configs, analytics and servers; it is never in a job, dry run or reply", async () => {
+  fresh();
+  const meta = Buffer.from(JSON.stringify({ userId: "55", challengeId: "in", actionType: "Generic" })).toString("base64");
+  const sp = { campaignTargetId: 5, campaignTargetType: 1, dailyBidAmountInRobux: 10, startDate: "2027-01-01T00:00:00Z", endDate: "2027-01-04T00:00:00Z" };
+  for (const [op, p] of [["ops.webhooks", { action: "delete", webhookId: "w1" }], [D, { action: "sponsor_create", body: sp, expectedPrice: 30 }], [D, { action: "campaign_create", body: camp(), expectedTotalMicros: 1_000_000 }],
+    [D, { action: "sponsor_stop", adSetId: 4 }], ["ops.configs", { action: "experiment_start", universeId: 1, experimentId: "e1" }], ["ops.analytics", { action: "alert_delete", universeId: 1, alertId: "a1" }],
+    ["ops.servers", { action: "shutdown_one", placeId: 2, jobId: "j1" }]]) {
+    let asked = 0;
+    const x = await call(op, { ...p, twoStepCode: "123456" }, (url, m) => url.includes("/authenticator/verify") ? json({ verificationToken: "vt" }) : url.endsWith("/challenge/v1/continue") ? json({})
+      : m !== "GET" && m !== "LIST" && !asked++ ? json({}, 403, { "rblx-challenge-id": "c", "rblx-challenge-type": "twostepverification", "rblx-challenge-metadata": meta }) : undefined);
+    assert.equal(x.r.ok, true, `${op} ${p.action}: ${JSON.stringify(x.r)}`);
+    assert.equal(x.sent.find((s) => s.url.includes("/verify")).body.code, "123456");
+    const dry = await call(op, { ...p, twoStepCode: "123456", dryRun: true });
+    assert.ok(!JSON.stringify([x.r, dry.r, store]).includes("123456"), `${op} ${p.action} leaks the code`);
+  }
+  await nothingSent("ops.webhooks", { action: "delete", webhookId: "w1", twoStepCode: "12" }, "bad_request");
 });

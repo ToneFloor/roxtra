@@ -1,6 +1,6 @@
 // Part C: Open Cloud data, ops and ads. Key actions run in node (scripts/oc/ops.mjs); cookie actions run in the worker as
 // ops.<tool> (src/background/mcpOps.ts). Every tool mixes reads and writes; writes honour dryRun.
-import { action, BOOL, CURSOR, ID, INT, live, needs, obj, ROBUX, STR } from "./shared.mjs";
+import { action, BOOL, CURSOR, FORCE, ID, INT, live, needs, obj, PATH_ID, ROBUX, STR, TWO_STEP } from "./shared.mjs";
 import { KEY, opsRun } from "../oc/ops.mjs";
 
 const ANY = {}, OBJ = { type: "object" }, NUM = { type: "number" };
@@ -19,7 +19,7 @@ const tool = (name, desc, props, need) => {
 export const DEFS = [
   tool("roxtra_datastores",
     "Data stores with an Open Cloud key (live player data). stores/deleted/undelete/snapshot; standard entries keys/get/versions/version/set/delete/increment " +
-    "(set and delete return `previous`, the value before the write); ordered_list/get/set/increment. scope defaults to global. A retry can double-count an increment: read first. " +
+    "(set and delete return `previous`, the value before the write; matchVersion, exclusiveCreate, attributes and userIds work with set only); ordered_list/get/set/increment. scope defaults to global. A retry can double-count an increment: read first. " +
     'Example {"action":"get","universeId":1,"datastore":"Coins","entryKey":"Player_1"}.',
     { action: action("stores", "deleted", "undelete", "snapshot", "keys", "get", "versions", "version", "set", "delete", "increment", "ordered_list", "ordered_get", "ordered_set", "ordered_increment"),
       universeId: ID, datastore: NAME, entryKey: { ...STR, maxLength: 50 }, scope: { ...STR, maxLength: 50 }, allScopes: BOOL, prefix: STR, filter: { ...STR, maxLength: 1000 },
@@ -31,7 +31,7 @@ export const DEFS = [
       ordered_get: [...U, "datastore", "entryKey"], ordered_set: [...U, "datastore", "entryKey", "value"], ordered_increment: [...U, "datastore", "entryKey", "amount"] }),
 
   tool("roxtra_memorystore",
-    "Memory stores with an Open Cloud key: sorted maps (sorted_*), queues (queue_add, queue_read reserves items, queue_discard), hash maps (hash_*), flush. " +
+    "Memory stores with an Open Cloud key: sorted maps (sorted_*), queues (queue_add, queue_read reserves items: never repeat one that failed until the invisibility window ends, queue_discard), hash maps (hash_*), flush. " +
     'name = the map or queue. Example {"action":"hash_get","universeId":1,"name":"Lobby","itemId":"host"}.',
     { action: action("sorted_list", "sorted_get", "sorted_set", "sorted_update", "sorted_delete", "queue_add", "queue_read", "queue_discard",
       "hash_list", "hash_get", "hash_set", "hash_update", "hash_delete", "flush"),
@@ -44,19 +44,19 @@ export const DEFS = [
 
   tool("roxtra_servers",
     "Live and test servers. Cookie: list_public (Public/Friend/VIP), shutdown_one (one server by jobId), managed_list, logs, crash_dumps, matchmaking_get/_set. " +
-    "Key: restart_all, test_start/test_get/test_stop, run_on_server (returns the task id at once) and server_task, publish_message. " +
+    "Key: restart_all (every place, or placeIds), test_start/test_get/test_stop, run_on_server (returns the task id at once) and server_task, publish_message. " +
     'Example {"action":"list_public","placeId":1818}.',
     { action: action("list_public", "shutdown_one", "restart_all", "managed_list", "test_start", "test_get", "test_stop", "run_on_server", "server_task",
       "logs", "crash_dumps", "publish_message", "matchmaking_get", "matchmaking_set"),
-    universeId: ID, placeId: ID, placeVersion: ID, placeIds: { type: "array", items: ID, minItems: 1, maxItems: 50 }, jobId: { ...STR, maxLength: 64 },
-    sessionId: { ...STR, maxLength: 64 }, taskId: { ...STR, maxLength: 64 }, dumpId: { ...STR, maxLength: 64 }, privateServerId: ID,
+    universeId: ID, placeId: ID, placeVersion: ID, placeIds: { type: "array", items: ID, minItems: 1, maxItems: 50 }, jobId: { ...PATH_ID, maxLength: 64 },
+    sessionId: PATH_ID, taskId: PATH_ID, dumpId: PATH_ID, privateServerId: ID,
     serverType: { ...STR, enum: ["Public", "Friend", "VIP", "TEAM_TEST", "TEAM_CREATE"] }, excludeFull: BOOL, closeAllVersions: BOOL, bleedOffMinutes: SECS(60),
     script: { ...STR, maxLength: 100_000 }, timeoutSeconds: SECS(300), logs: BOOL, topic: { ...STR, maxLength: 80 }, message: { ...STR, maxLength: 1024 },
-    kind: { ...STR, enum: ["player-attributes", "server-attributes", "scoring-configurations"] }, id: { ...STR, maxLength: 100 }, remove: BOOL, body: OBJ,
-    startTime: STR, endTime: STR, filter: { ...STR, maxLength: 1000 }, limit: LIMIT, cursor: CURSOR, ...KEYED },
+    kind: { ...STR, enum: ["player-attributes", "server-attributes", "scoring-configurations"] }, id: PATH_ID, remove: BOOL, body: OBJ,
+    startTime: STR, endTime: STR, filter: { ...STR, maxLength: 1000 }, limit: LIMIT, cursor: CURSOR, ...KEYED, twoStepCode: TWO_STEP },
     { list_public: ["placeId"], shutdown_one: ["placeId", "jobId"], restart_all: U, managed_list: [...U, "placeId", "placeVersion"],
       test_start: [...U, "placeId"], test_get: [...U, "placeId"], test_stop: [...U, "placeId", "jobId"], run_on_server: [...U, "placeId", "jobId", "script"],
-      server_task: [...U, "placeId", "jobId"], logs: [...U, "placeId", "jobId"], crash_dumps: ["universeId|dumpId"], publish_message: [...U, "topic", "message"],
+      server_task: [...U, "placeId", "jobId"], logs: [...U, "placeId", "jobId"], crash_dumps: ["universeId^dumpId"], publish_message: [...U, "topic", "message"],
       matchmaking_get: [...U, "kind"], matchmaking_set: ["kind", "body|remove"] }),
 
   tool("roxtra_luau",
@@ -79,8 +79,8 @@ export const DEFS = [
     'body = the request body Roblox documents for that action. Example {"action":"draft_get","universeId":1,"repository":"InExperienceConfig"}.',
     { action: action("get", "draft_get", "draft_update", "publish", "revisions", "restore", "experiments", "experiment_create", "experiment_schedule",
       "experiment_start", "experiment_complete", "experiment_stats", "experiment_mde"),
-    universeId: ID, repository: NAME, full: BOOL, draftHash: STR, revisionId: STR, experimentId: STR, startTime: STR, variantId: STR, message: { ...STR, maxLength: 500 },
-    body: OBJ, limit: LIMIT, dryRun: BOOL },
+    universeId: ID, repository: PATH_ID, full: BOOL, draftHash: STR, revisionId: PATH_ID, experimentId: PATH_ID, startTime: STR, variantId: STR, message: { ...STR, maxLength: 500 },
+    body: OBJ, limit: LIMIT, dryRun: BOOL, twoStepCode: TWO_STEP },
     { get: [...U, "repository"], draft_get: [...U, "repository"], draft_update: [...U, "repository", "draftHash", "body"], publish: [...U, "repository", "draftHash"],
       revisions: [...U, "repository"], restore: [...U, "repository", "revisionId"], experiments: U, experiment_create: [...U, "body"],
       experiment_schedule: [...U, "experimentId", "startTime"], experiment_start: [...U, "experimentId"], experiment_complete: [...U, "experimentId", "variantId"],
@@ -92,36 +92,37 @@ export const DEFS = [
     'body = the request body Roblox documents. Example {"action":"query","universeId":1,"body":{"metric":"DailyActiveUsers","granularity":"OneDay","startTime":"2026-12-01T00:00:00Z","endTime":"2026-12-08T00:00:00Z"}}.',
     { action: action("query", "result", "dimension_values", "benchmarks", "insights", "scorecard", "alerts", "alert_create", "alert_update", "alert_delete", "incidents",
       "dashboards", "dashboard_create", "play_sessions", "price_experiments", "product_volumes", "reviews", "review_report", "creator_stats"),
-    universeId: ID, operationId: STR, kind: { ...STR, enum: ["metrics", "dimension-values"] }, alertId: STR, dashboardId: STR, experimentId: STR, assetId: ID,
-    reviewId: STR, metric: STR, statType: STR, startTime: STR, endTime: STR, category: STR, description: { ...STR, maxLength: 1000 }, body: OBJ,
-    limit: LIMIT, cursor: CURSOR, ...KEYED },
+    universeId: ID, operationId: PATH_ID, kind: { ...STR, enum: ["metrics", "dimension-values"] }, alertId: PATH_ID, dashboardId: PATH_ID, experimentId: PATH_ID, assetId: ID,
+    reviewId: PATH_ID, metric: STR, statType: STR, startTime: STR, endTime: STR, category: STR, description: { ...STR, maxLength: 1000 }, body: OBJ,
+    limit: LIMIT, cursor: CURSOR, ...KEYED, twoStepCode: TWO_STEP },
     { query: [...U, "body"], result: [...U, "operationId"], dimension_values: [...U, "body"], benchmarks: [...U, "body"], insights: U, scorecard: U, alerts: U,
       alert_create: [...U, "body"], alert_update: [...U, "alertId", "body"], alert_delete: [...U, "alertId"], incidents: [...U, "startTime", "endTime"], dashboards: U,
       dashboard_create: [...U, "body"], play_sessions: [...U, "body"], price_experiments: [...U, "experimentId"], product_volumes: [...U, "body"],
-      reviews: ["assetId|universeId"], review_report: ["reviewId", "category"], creator_stats: [...U, "statType"] }),
+      reviews: ["assetId^universeId"], review_report: ["reviewId", "category"], creator_stats: [...U, "statType"] }),
 
   tool("roxtra_webhooks",
     "Webhooks of a user, community or experience (cookie). Give one of userId, groupId or universeId for list and create. update replaces the whole configuration. " +
     "test sends Roblox's sample event to url. Output never shows a webhook's full URL or its secret. " +
     'Example {"action":"create","universeId":1,"name":"Bans","url":"https://example.com/hook","eventTypes":["SampleNotification"]}.',
-    { action: action("list", "get", "create", "update", "delete", "test"), userId: ID, groupId: ID, universeId: ID, webhookId: STR, name: NAME,
+    { action: action("list", "get", "create", "update", "delete", "test"), userId: ID, groupId: ID, universeId: ID, webhookId: PATH_ID, name: NAME,
       url: { ...STR, maxLength: 2000 }, secret: { ...STR, maxLength: 200 }, enabled: BOOL, contentType: { ...STR, enum: ["Json", "FormUrlEncoded"] },
-      eventTypes: { type: "array", items: STR, minItems: 1, maxItems: 50 }, dryRun: BOOL },
-    { list: ["userId|groupId|universeId"], get: ["webhookId"], create: ["userId|groupId|universeId", "name", "url"], update: ["webhookId", "name", "url"],
+      eventTypes: { type: "array", items: STR, minItems: 1, maxItems: 50 }, dryRun: BOOL, twoStepCode: TWO_STEP },
+    { list: ["userId^groupId^universeId"], get: ["webhookId"], create: ["userId^groupId^universeId", "name", "url"], update: ["webhookId", "name", "url"],
       delete: ["webhookId"], test: ["name", "url"] }),
 
   tool("roxtra_ads",
     "Ad campaigns and sponsored items (cookie). Reads: campaigns, ads, advertisable, options, creatives, billing (card details hidden), validate, estimates, sponsor_targets. " +
     "Spending writes need the agreed total: campaign_create, campaign_update (budget, schedule, status ACTIVE or auto-reload) and ad_toggle to ACTIVE take " +
-    "expectedTotalMicros (micro-USD: budget × days for DAILY); sponsor_create takes expectedPrice (Robux: daily bid × days). Any difference refuses. dryRun shows the quote. " +
+    "expectedTotalMicros (micro-USD: budget × days for DAILY); sponsor_create takes expectedPrice (Robux: daily bid × days). Any difference refuses. dryRun:true shows the quote without them. " +
+    "With no clear answer from Roblox the same spend is refused (unknown_outcome): check that it did not go through, then repeat with force:true. " +
     'Example {"action":"validate","body":{"name":"Winter","objective":"PLAYS","targetUniverseId":"1","budget":{"amountMicros":"5000000","type":"DAILY"},"schedule":{"startTime":"2027-01-01T00:00:00Z","durationInDays":7},"creativeAssetIds":["2"],"paymentType":"ADS_CREDIT"}}.',
     { action: action("campaigns", "ads", "advertisable", "validate", "campaign_create", "campaign_update", "ad_toggle", "estimates", "options", "creatives",
       "creative_create", "creative_update", "billing", "sponsor_targets", "sponsor_create", "sponsor_stop"),
-    groupId: ID, universeId: ID, campaignId: STR, adId: STR, creativeId: STR, assetId: ID, billingAccountId: STR, ledger: { ...STR, enum: ["CARD", "AD_CREDIT"] },
+    groupId: ID, universeId: ID, campaignId: PATH_ID, adId: PATH_ID, creativeId: PATH_ID, assetId: ID, billingAccountId: PATH_ID, ledger: { ...STR, enum: ["CARD", "AD_CREDIT"] },
     status: { ...STR, enum: ["ACTIVE", "PAUSED", "CANCELLED"] }, kind: { ...STR, enum: ["audience", "performance"] }, objective: STR, archived: BOOL, adSetId: ID,
-    expectedTotalMicros: { ...INT, minimum: 0 }, expectedPrice: ROBUX, body: OBJ, limit: LIMIT, cursor: CURSOR, dryRun: BOOL },
-    { ads: ["campaignId"], validate: ["body"], campaign_create: ["body", "expectedTotalMicros"], campaign_update: ["campaignId", "body"], ad_toggle: ["campaignId", "adId", "status"],
-      estimates: ["kind", "body"], creative_create: ["assetId", "universeId"], creative_update: ["creativeId", "body"], sponsor_create: ["body", "expectedPrice"],
+    expectedTotalMicros: { ...INT, minimum: 0 }, expectedPrice: ROBUX, body: OBJ, limit: LIMIT, cursor: CURSOR, dryRun: BOOL, force: FORCE, twoStepCode: TWO_STEP },
+    { ads: ["campaignId"], validate: ["body"], campaign_create: ["body", "expectedTotalMicros|dryRun"], campaign_update: ["campaignId", "body"], ad_toggle: ["campaignId", "adId", "status"],
+      estimates: ["kind", "body"], creative_create: ["assetId", "universeId"], creative_update: ["creativeId", "body"], sponsor_create: ["body", "expectedPrice|dryRun"],
       sponsor_stop: ["adSetId"] }),
 
   tool("roxtra_secrets",

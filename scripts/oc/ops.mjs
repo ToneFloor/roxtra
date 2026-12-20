@@ -4,7 +4,8 @@
 import { createHash } from "node:crypto";
 import { OC, OcError, ocRequest, pickKey } from "./request.mjs";
 
-const e = encodeURIComponent;
+/** A value in a URL path. encodeURIComponent leaves dots alone, so "." and ".." would still change the path. */
+const e = (v) => { if (/^\.{1,2}$/.test(v)) throw new OcError("bad_params", `"${v}" cannot be used as a name or id in this call.`); return encodeURIComponent(v); };
 const U = (a) => `/cloud/v2/universes/${a.universeId}`;
 const sec = (n) => (n === undefined ? undefined : `${n}s`);
 const page = (a) => ({ maxPageSize: a.limit, pageToken: a.cursor });
@@ -28,7 +29,8 @@ const ban = (a, on) => ({ method: "PATCH", path: `${UR(a)}/${a.userId}`, query: 
   body: { gameJoinRestriction: on ? { active: true, duration: sec(a.durationSeconds), privateReason: a.privateReason, displayReason: a.displayReason, excludeAltAccounts: a.excludeAltAccounts } : { active: false } } });
 
 /** Key actions per tool. Each builds {method, path, query, body, headers, scope: "scopeType:operation"} plus optional
- *  before (a read whose result is returned as `previous`, the recovery copy), seal (secrets) and post (reshape). */
+ *  before (a read whose result is returned as `previous`, the recovery copy), seal (secrets), post (reshape),
+ *  once (never replayed) and unsure (added to the error when a once action may have run). */
 export const KEY = {
   datastores: {
     stores: (a) => ({ path: `${U(a)}/data-stores`, query: { ...page(a), filter: a.filter }, scope: "universe-datastores.control:list" }),
@@ -60,8 +62,8 @@ export const KEY = {
     sorted_update: (a) => ({ method: "PATCH", path: item(a, "sorted-maps"), query: { allowMissing: a.allowMissing }, body: msBody(a), scope: "memory-store.sorted-map:write" }),
     sorted_delete: (a) => ({ method: "DELETE", path: item(a, "sorted-maps"), scope: "memory-store.sorted-map:write" }),
     queue_add: (a) => ({ method: "POST", path: `${MS(a)}/queues/${e(a.name)}/items`, body: { data: a.value, ttl: sec(a.ttlSeconds), priority: a.priority }, scope: "memory-store.queue:add" }),
-    // Reading reserves the items for invisibilityWindow, so it is a write.
-    queue_read: (a) => ({ path: `${MS(a)}/queues/${e(a.name)}/items:read`, query: { count: a.limit, allOrNothing: a.allOrNothing, invisibilityWindow: sec(a.invisibilitySeconds) }, scope: "memory-store.queue:dequeue" }),
+    // Reading reserves the items for invisibilityWindow, so it is a write: sent once, and a lost answer may still have reserved items.
+    queue_read: (a) => ({ once: true, unsure: `The read may still have reserved items: they stay hidden from every reader until the invisibility window (${a.invisibilitySeconds ? `${a.invisibilitySeconds} seconds` : "Roblox's default"}) ends. Wait for that before reading this queue again.`, path: `${MS(a)}/queues/${e(a.name)}/items:read`, query: { count: a.limit, allOrNothing: a.allOrNothing, invisibilityWindow: sec(a.invisibilitySeconds) }, scope: "memory-store.queue:dequeue" }),
     queue_discard: (a) => ({ method: "POST", path: `${MS(a)}/queues/${e(a.name)}/items:discard`, body: { readId: a.readId }, scope: "memory-store.queue:discard" }),
     hash_list: (a) => ({ path: `${MS(a)}/hash-maps/${e(a.name)}/items`, query: page(a), scope: "memory-store.hash-map:read" }),
     hash_get: (a) => ({ path: item(a, "hash-maps"), scope: "memory-store.hash-map:read" }),
@@ -72,8 +74,11 @@ export const KEY = {
     flush: (a) => ({ method: "POST", path: `${MS(a)}:flush`, scope: "memory-store:flush" }),
   },
   servers: {
-    restart_all: (a) => ({ method: "POST", path: `${U(a)}:restartServers`, scope: "universe:write",
-      body: { placeIds: a.placeIds, closeAllVersions: a.closeAllVersions, ...(a.bleedOffMinutes ? { bleedOffServers: true, bleedOffDurationMinutes: a.bleedOffMinutes } : {}) } }),
+    restart_all: (a) => {
+      // Dropping these would restart every place of the game.
+      if (a.placeId !== undefined || a.jobId !== undefined) throw new OcError("bad_params", "restart_all restarts the whole universe, or the places in placeIds (a list). For one server use shutdown_one with placeId and jobId. Nothing was sent.");
+      return { method: "POST", path: `${U(a)}:restartServers`, scope: "universe:write", body: { placeIds: a.placeIds, closeAllVersions: a.closeAllVersions, ...(a.bleedOffMinutes ? { bleedOffServers: true, bleedOffDurationMinutes: a.bleedOffMinutes } : {}) } };
+    },
     test_start: (a) => {
       if (a.serverType !== undefined && !["TEAM_TEST", "TEAM_CREATE"].includes(a.serverType)) throw new OcError("bad_params", "test_start serverType is TEAM_TEST or TEAM_CREATE.");
       return { method: "POST", path: GR(a), body: { serverType: a.serverType ?? "TEAM_TEST" }, scope: `${LUAU_RUN}:write` };
@@ -140,11 +145,21 @@ async function send(key, req, a, fetchImpl) {
   return { data: req.post ? req.post(r.data) : r.data, ...(Object.keys(entry).length ? { entry } : {}) };
 }
 
+const PATH_INTS = ["universeId", "placeId", "placeVersion", "userId"];
+// Data store arguments that only one action sends. Dropping one silently would overwrite, delete or return the wrong version.
+const ONLY = { matchVersion: "set", exclusiveCreate: "set", attributes: "set", userIds: "set", versionId: "version" };
+function checkArgs(tool, a) {
+  for (const k of PATH_INTS) if (a[k] !== undefined && !(Number.isSafeInteger(a[k]) && a[k] > 0)) throw new OcError("bad_params", `${k} must be a positive integer.`);
+  if (tool === "datastores") for (const [k, only] of Object.entries(ONLY)) if (a[k] !== undefined && a.action !== only)
+    throw new OcError("bad_params", `${k} works only with action ${only}; Roblox's ${a.action} has no such option. Nothing was sent.`);
+}
+
 /** run(args, ctx) for an ops tool: key actions run here; the rest go to the worker op ops.<tool> (cookie). */
 export const opsRun = (tool) => async (a, ctx = {}) => {
   const build = KEY[tool]?.[a.action];
   try {
     if (!build) return await ctx.bridge(`ops.${tool}`, a);
+    checkArgs(tool, a);
     const req = { method: "GET", ...build(a) };
     if (a.dryRun === true && !KEY_READS.has(a.action)) {
       const body = req.seal ? { ...req.body, secret: "(the value, sealed with the universe public key at send time)", key_id: "(read at send time)" } : req.body;
@@ -163,7 +178,10 @@ export const opsRun = (tool) => async (a, ctx = {}) => {
       const pk = (await send(key, KEY.secrets.public_key(a), a, fetchImpl)).data;
       req.body = { ...req.body, secret: await seal(a.value, pk?.secret), key_id: pk?.key_id };
     }
-    const out = await send(key, req, a, fetchImpl);
+    const out = await send(key, req, a, fetchImpl).catch((err) => {
+      if (req.unsure && (err?.details?.status >= 500 || err?.code === "timeout" || err?.code === "network")) throw new OcError("unknown_outcome", `${err.message} ${req.unsure}`, err.details);
+      throw err;
+    });
     const data = tool === "secrets" ? (a.action === "public_key" ? { keyId: out.data?.key_id, publicKey: out.data?.secret } : strip(out.data)) : out.data;
     return { ok: true, ...out, data, ...(previous !== undefined ? { previous } : {}) };
   } catch (err) { return failOf(err); }

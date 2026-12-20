@@ -367,3 +367,104 @@ test("registry: 8 tools, all untrusted, write tools are not read-only", () => {
   assert.ok(T.DEFS.every((d) => d.tool.annotations.readOnlyHint === false));
   assert.equal(T.DEFS.find((d) => d.tool.name === "roxtra_group_settings").fileKind(), "Image");
 });
+
+// ── Review findings of PR #23 ──
+const GS = "social.group_settings", GM = "social.group_moderation";
+const META = ["configuration/metadata", "GET", { groupConfiguration: { cost: 100 }, groupNameChangeConfiguration: { cost: 100 } }];
+const fresh = () => { delete store["mcp.jobs"]; };
+const busy = () => json({}, 503);
+
+test("rename after a 503: refused whatever the name or price, settled by the live name, resent only with force", async () => {
+  fresh();
+  let name = "Old";
+  const routes = (status) => [META, ["/groups/7/name", "PATCH", () => json({}, status)], [G7, "GET", () => json({ id: 7, name })]];
+  const go = (p = {}, status = 200, meta) => run(GS, { action: "rename", groupId: 7, name: "New", expectedPrice: 100, ...p }, meta ? [meta, ...routes(status)] : routes(status));
+  const first = await go({}, 503);
+  assert.deepEqual([first.r.code, first.writes.length], ["unknown_outcome", 1]); assert.match(first.r.error, /force:true/);
+  const pricier = ["configuration/metadata", "GET", { groupNameChangeConfiguration: { cost: 200 } }];
+  for (const x of [await go(), await go({ name: "Newer" }), await go({ expectedPrice: 200 }, 200, pricier), await go({ dryRun: true })])
+    assert.deepEqual([x.r.code, x.writes.length], ["unknown_outcome", 0], JSON.stringify(x.r));
+  assert.equal((await go({ groupId: 8 })).writes.length, 1, "another community is another purchase");
+  name = "New";
+  const done = await go();
+  assert.deepEqual([done.r.data?.reconciled, done.r.data?.name, done.writes.length], [true, "New", 0], JSON.stringify(done.r));
+  name = "Old"; await go({}, 503);
+  assert.equal((await go({ force: true })).writes.length, 1);
+  // An answer that is not JSON confirms nothing.
+  const html = await run(GS, { action: "rename", groupId: 9, name: "N", expectedPrice: 100 }, [META, ["/name", "PATCH", () => new Response("<html>", { status: 200 })]]);
+  assert.equal(html.r.code, "unknown_outcome");
+});
+
+test("create_group after a 503: one open try per user, settled only by an owned community of that name created after it", async () => {
+  fresh();
+  let roles = [], created = new Date().toISOString();
+  const routes = (create) => [META, ["/groups/create", "POST", create], ["/users/1/groups/roles", "GET", () => json({ data: roles })], ["/v2/groups?groupIds=50", "GET", () => json({ data: [{ id: 50, created }] })]];
+  const go = (p = {}, create = () => json({ id: 50 })) => run(GS, { action: "create_group", name: "G", file: stage([1, 2, 3]), expectedPrice: 100, ...p }, routes(create));
+  assert.equal((await go({}, busy)).r.code, "unknown_outcome");
+  const refused = async (p) => { const x = await go(p); assert.deepEqual([x.r.code, x.writes.length], ["unknown_outcome", 0], JSON.stringify(x.r)); };
+  await refused(); await refused({ name: "Other" });
+  roles = [{ group: { id: 50, name: "G" }, role: { rank: 1 } }]; await refused(); // a member, not the owner
+  roles = [{ group: { id: 50, name: "G" }, role: { rank: 255 } }];
+  created = "2020-01-01T00:00:00Z"; await refused(); // an older community
+  created = new Date().toISOString();
+  const done = await go();
+  assert.deepEqual([done.r.data?.reconciled, done.r.data?.groupId, done.writes.length], [true, 50, 0], JSON.stringify(done.r));
+  assert.equal((await go()).writes.length, 1, "settled: the next one is a new purchase");
+});
+
+test("dryRun shows the community costs without expectedPrice; an unreadable cost still refuses", async () => {
+  fresh();
+  for (const p of [{ action: "rename", groupId: 7, name: "N" }, { action: "create_group", name: "G" }]) {
+    const go = (meta, extra = {}) => run(GS, { ...p, ...(p.action === "create_group" ? { file: stage([1]) } : {}), dryRun: true, ...extra }, [meta]);
+    const x = await go(META);
+    assert.deepEqual([x.r.data?.quote?.cost, x.writes.length], [100, 0], JSON.stringify(x.r));
+    assert.equal((await go(META, { expectedPrice: 5 })).r.code, "price_changed");
+    assert.equal((await go(["configuration/metadata", "GET", {}])).r.code, "price_unknown");
+    assert.equal((await go(META, { dryRun: undefined })).r.code, "bad_request", "a real call still needs the price");
+  }
+  assert.equal(store["mcp.jobs"], undefined);
+});
+
+test("moderation ids cannot reach another endpoint: the two reported triggers and every path id", async () => {
+  const T = { title: "T", content: "C" };
+  for (const p of [{ action: "announcement_publish", draftId: "../../deactivate#" }, { action: "announcement_delete", announcementId: "../rolesets/9" }]) {
+    const x = await run(GM, { groupId: 7, ...p });
+    assert.deepEqual([x.r.code, x.calls.length], ["bad_request", 0], JSON.stringify(x.r));
+  }
+  for (const v of ["../x", "..", ".", "a/b", "1?x=1", "a%2fb", ""]) for (const [p, k] of [[{ action: "forum_posts" }, "categoryId"], [{ action: "forum_comments", postId: "p" }, "categoryId"], [{ action: "forum_comments", categoryId: "c" }, "postId"],
+    [{ action: "announcement_publish" }, "draftId"], [{ action: "announcement_update", ...T }, "announcementId"], [{ action: "announcement_delete" }, "announcementId"]]) {
+    const x = await run(GM, { groupId: 7, ...p, [k]: v, dryRun: true });
+    assert.deepEqual([x.r.code, x.calls.length], ["bad_request", 0], JSON.stringify([p, v, x.r]));
+  }
+});
+
+test("conflicting targets refuse before any request", async () => {
+  for (const [op, p] of [["social.messages", { action: "chat_send", content: "x", conversationId: "c-1", userId: 5 }], [GM, { action: "decline_join", groupId: 7, userId: 5, userIds: [6] }],
+    ["social.outfits", { action: "looks", lookId: 8, userId: 5 }], ["social.outfits", { action: "update", outfitId: 4, assetIds: [10], fromCurrent: true }]]) {
+    const x = await run(op, p);
+    assert.deepEqual([x.r.code, x.calls.length], ["bad_request", 0], JSON.stringify([p, x.r]));
+  }
+});
+
+test("twoStepCode answers a 2-step challenge on every social write, and is never in a job, dry run or reply", async () => {
+  fresh();
+  const meta = Buffer.from(JSON.stringify({ userId: "55", challengeId: "in", actionType: "Generic" })).toString("base64");
+  for (const [op, p] of [["social.friends", { action: "follow", userId: 5 }], ["social.friends", { action: "alias_set", userId: 5, alias: "" }], ["social.messages", { action: "chat_send", conversationId: "c-1", content: "hi" }],
+    ["social.messages", { action: "chat_mark_read", conversationIds: ["a"] }], ["social.messages", { action: "inbox_mark", messageIds: [1], mark: "read" }], ["social.avatar", { action: "redraw" }], ["social.outfits", { action: "delete", outfitId: 4 }],
+    ["social.outfits", { action: "wear", outfitId: 4 }], ["social.profile", { action: "about_set", description: "x" }], ["social.profile", { action: "trade_privacy_set", tradePrivacy: "Friends" }], [GS, { action: "shout", groupId: 7, message: "m" }],
+    [GS, { action: "rename", groupId: 7, name: "N", expectedPrice: 100 }], [GM, { action: "ban", groupId: 7, userId: 5 }]]) {
+    let asked = 0, code;
+    const routes = [META, ["/authenticator/verify", "POST", (_u, i) => { code = JSON.parse(i.body).code; return json({ verificationToken: "vt" }); }], ["/challenge/v1/continue", "POST", {}],
+      ...["POST", "PATCH", "DELETE", "PUT"].map((m) => ["", m, () => asked++ ? json({}) : json({}, 403, { "rblx-challenge-id": "c", "rblx-challenge-type": "twostepverification", "rblx-challenge-metadata": meta })])];
+    const x = await run(op, { ...p, twoStepCode: "123456" }, routes);
+    assert.deepEqual([x.r.ok, code], [true, "123456"], `${op} ${p.action}: ${JSON.stringify(x.r)}`);
+    const d = await run(op, { ...p, twoStepCode: "123456", dryRun: true }, [META]);
+    assert.ok(!JSON.stringify([x.r, d.r, store]).includes("123456"), `${op} ${p.action} leaks the code`);
+  }
+});
+
+test("a refused community icon call does not keep its staged file", async () => {
+  const file = stage([7, 8, 9]);
+  assert.equal((await run(GS, { action: "icon", file })).r.code, "bad_request", "no groupId");
+  assert.equal((await run(GS, { action: "icon", groupId: 7, file })).r.code, "bad_file", "the file was taken by the first call");
+});
