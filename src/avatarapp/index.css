@@ -182,8 +182,14 @@ body {
     flex-direction: row;
 }
 
+/* ROXTRA: the avatar column grows with the window (RoAvatar: a fixed 420px), but stays short enough that the preview,
+   Save row and worn-items strip fit in the frame's height */
+:root {
+    --rx-left: clamp(420px, min(34vw, 100vh - 290px), 760px);
+}
+
 .main-left {
-    width: 420px;
+    width: var(--rx-left);
 }
 
 .main-left-top {
@@ -196,7 +202,7 @@ body {
 }
 
 .main-right {
-    width: calc(100% - 420px);
+    width: calc(100% - var(--rx-left));
     height: 100%;
 }
 
@@ -382,7 +388,7 @@ body {
     display: grid;
     /*grid-template-columns: repeat(auto-fit, minmax(145px, max-content));*/
     grid-auto-rows: min-content;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); /* ROXTRA: more columns on a wide window (RoAvatar: 6) */
     justify-content: center;
     width: calc(100% - 30px);
     gap: .6rem 5px;
@@ -2299,7 +2305,7 @@ textarea {
     z-index: 2;
 
     background-color: var(--container);
-    width: 420px;
+    width: var(--rx-left);
     height: 0;
     border-radius: 12px;
 

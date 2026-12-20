@@ -9,6 +9,7 @@ import ItemCardBundleDetails from "./itemCardBundleDetails";
 import { CONFIG } from "./generic/config";
 import { setSetting } from "./generic/settings";
 import { getItemURL } from "./categoryShared";
+import { localOutfitThumb } from "./localThumb";
 
 let itemScene: undefined | RBXRendererScene = undefined
 let itemOutfitRenderer: undefined | OutfitRenderer = undefined
@@ -147,7 +148,12 @@ export default function ItemCard({ auth, itemInfo, isWorn = false, forceIsWorn =
             if (imageUrl === "loading" && itemInfo.itemType !== "None") {
                 const thumbnailType = itemInfo.itemType === "Bundle" ? "BundleThumbnail" : itemInfo.itemType
                 API.Thumbnails.GetThumbnail(auth, thumbnailType, itemInfo.id, "150x150", itemInfo.headShape).then((result) => {
-                    if (!result) {
+                    if (!result && itemInfo.itemType === "Outfit") {
+                        // ROXTRA: no picture from Roblox (e.g. "content deleted"): draw it here; broken-avatar only if that fails too
+                        localOutfitThumb(auth, itemInfo.id, itemInfo.creatorId).then((local) => {
+                            setImageUrl(local ?? "../assets/broken-avatar-200px.png")
+                        })
+                    } else if (!result) {
                         if (itemInfo.itemType === "Bundle" || itemInfo.itemType === "Outfit") {
                             setImageUrl("../assets/broken-avatar-200px.png")
                         } else {

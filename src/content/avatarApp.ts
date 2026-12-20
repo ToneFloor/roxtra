@@ -10,6 +10,7 @@ const ATTR = "data-rx-avapp";
 const CSS = `
 html[${ATTR}] #avatar-react-container{display:none!important}
 html[${ATTR}=all] #content>:not(#rx-avapp){display:none!important}
+html[${ATTR}] .content:has(>#rx-avapp){max-width:none!important;width:100%!important}
 #rx-avapp{margin:0;font:14px/1.4 var(--rx-font);color:var(--rx-text)}
 #rx-avapp .rx-avapp-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 2px 8px}
 #rx-avapp .rx-avapp-bar b{color:var(--rx-text-strong);font-size:15px}

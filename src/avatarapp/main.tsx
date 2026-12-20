@@ -19,6 +19,18 @@ Response.prototype.arrayBuffer = async function arrayBuffer() {
   return structuredClone(await nativeArrayBuffer.call(this))
 }
 
+// ROXTRA: "Mute hat and item sounds" (s-mute-sounds). The renderer plays accessory Sounds through its own AudioContexts:
+// keep them in a list so muting also silences a sound that is already playing (looping hat sounds), not only new ones.
+const audioContexts: AudioContext[] = []
+const NativeAudioContext = window.AudioContext
+window.AudioContext = class extends NativeAudioContext {
+  constructor(o?: AudioContextOptions) { super(o); audioContexts.push(this); if (!FLAGS.AUDIO_ENABLED) void this.suspend() }
+} as typeof AudioContext
+function setMuted(muted: boolean) {
+  FLAGS.AUDIO_ENABLED = !muted
+  for (const c of audioContexts) void (muted ? c.suspend() : c.resume()).catch(() => {})
+}
+
 async function initEditor() {
   const urlParams = new URLSearchParams(window.location.search)
   const theme = urlParams.get("theme") === "light" ? "light" : "dark"
@@ -52,11 +64,13 @@ async function initEditor() {
   FLAGS.USE_POST_PROCESSING = postprocessingEnabled
   FLAGS.POST_PROCESSING_IS_DOUBLE_SIZE = postprocessingEnabled
 
+  setMuted(await getSetting("s-mute-sounds", false) as boolean)
   getSetting("s-rbfquality", false).then((result) => {
     FLAGS.RBF_PATCH_ENABLED = !result
   })
 
   OnSettingChange.Connect((name, value) => {
+    if (name === "s-mute-sounds") setMuted(!!value)
     if (name === "s-rbfquality") {
       FLAGS.RBF_PATCH_ENABLED = !value
       for (const renderDesc of RBXRenderer.firstScene.renderDescs.values()) {

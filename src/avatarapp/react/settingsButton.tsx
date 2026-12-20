@@ -107,6 +107,7 @@ export default function SettingsButton(): React.JSX.Element {
             <div className="dialog-line"></div>
             <SettingsToggle text={"High graphics (requires refresh)"} storage="s-postprocessing" defaultValue={false}/>
             <SettingsToggle text={"High layered clothing quality"} storage="s-rbfquality" defaultValue={false}/>
+            <SettingsToggle text={"Mute hat and item sounds"} storage="s-mute-sounds" defaultValue={false}/>
             <div className="dialog-line"></div>
             <SettingsToggle text={"Show last unsaved outfit when editor is opened"} storage="s-recovery-outfit" defaultValue={true}/>
             <SettingsToggle text={"Show worn item counters"} storage="s-show-accessory-counter" defaultValue={false}/>
