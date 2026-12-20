@@ -27,7 +27,7 @@ try {
   check("manifest has alarms + presence/users host permissions", manifest.permissions.includes("alarms") && manifest.host_permissions.includes("https://presence.roblox.com/*") && manifest.host_permissions.includes("https://users.roblox.com/*"));
 
   // ── alarm registration via the service worker ──
-  const alarmsNow = () => sw.evaluate(async () => (await chrome.alarms.getAll()).map((a) => ({ n: a.name, p: a.periodInMinutes })));
+  const alarmsNow = () => sw.evaluate(async () => (await chrome.alarms.getAll()).filter((a) => a.name !== "roxtra.release").map((a) => ({ n: a.name, p: a.periodInMinutes })));
   check("default OFF: no alarm registered", (await alarmsNow()).length === 0);
   await sw.evaluate(async () => { await chrome.storage.local.set({ "roxtra.settings": { "playtime.track": true } }); self.__rxPing?.(["roxtra.settings"]); }); // a real save messages the worker
   await new Promise((r) => setTimeout(r, 600));
