@@ -10,8 +10,6 @@ import type { Settings } from "./settingsCore";
 type Stored = { pack: ThemePack; source: string; allowCss: boolean };
 export type ThemePackUiOpts = {
   embedded: boolean;
-  /** button classes, as settingsUi's btnCls() */
-  btn: (own: string, pri?: boolean) => string;
   toast: (msg: string) => void;
   settings: () => Settings;
 };
@@ -105,14 +103,13 @@ export function exportPack(s: Settings, active: ThemePack | null): { pack: Recor
 }
 
 export function themePackPanel(o: ThemePackUiOpts): HTMLElement {
-  const tb = o.embedded ? " text-body-medium" : "";
   const trusted = (e: Event) => !o.embedded || e.isTrusted;
   let active: Stored | null = null;
 
   const activeEl = h("div", { class: "tp-active", role: "status", "aria-live": "polite" });
   const file = h("input", { type: "file", accept: "application/json,.json", hidden: true }) as HTMLInputElement;
-  const paste = h("textarea", { class: o.embedded ? "form-control input-field" : "", hidden: true, spellcheck: false, "aria-label": "Theme pack JSON", placeholder: "{ \"roxtraTheme\": 1, \"name\": \"...\", ... }" }) as HTMLTextAreaElement;
-  const checkBtn = h("button", { type: "button", class: o.btn("btn"), hidden: true, onclick: (e: Event) => {
+  const paste = h("textarea", { hidden: true, spellcheck: false, "aria-label": "Theme pack JSON", placeholder: "{ \"roxtraTheme\": 1, \"name\": \"...\", ... }" }) as HTMLTextAreaElement;
+  const checkBtn = h("button", { type: "button", class: "btn", hidden: true, onclick: (e: Event) => {
     if (trusted(e)) check(paste.value, "import");
   } }, "Check this pack") as HTMLButtonElement;
   const prev = h("div", { class: "tp-prev", hidden: true, "aria-label": "Theme pack preview" });
@@ -120,7 +117,7 @@ export function themePackPanel(o: ThemePackUiOpts): HTMLElement {
 
   const grid = h("div", { class: "tp-grid" }, BUILTIN_PACKS.map((b) => {
     const card = h("div", { class: "tp-card" }, swatches(b.pack), h("b", null, String(b.pack.name)), h("span", null, b.blurb),
-      h("div", { class: "tp-row" }, h("button", { type: "button", class: o.btn("btn"), onclick: () => check(b.pack, "builtin:" + b.id) }, "Preview")));
+      h("div", { class: "tp-row" }, h("button", { type: "button", class: "btn", onclick: () => check(b.pack, "builtin:" + b.id) }, "Preview")));
     cards.set("builtin:" + b.id, card);
     return card;
   }));
@@ -129,8 +126,8 @@ export function themePackPanel(o: ThemePackUiOpts): HTMLElement {
     for (const [id, c] of cards) c.setAttribute("aria-current", String(active?.source === id));
     if (!active) { activeEl.replaceChildren(h("span", null, "No theme pack: Roblox's own look.")); return; }
     activeEl.replaceChildren(h("span", null, "Active: ", h("b", null, active.pack.name), ` by ${active.pack.author}${active.allowCss && active.pack.css ? " (with its extra CSS)" : ""}`),
-      h("button", { type: "button", class: o.btn("btn"), onclick: () => void creator(active?.pack ?? null) }, "Edit in creator"),
-      h("button", { type: "button", class: o.btn("btn"), onclick: remove }, "Remove"));
+      h("button", { type: "button", class: "btn", onclick: () => void creator(active?.pack ?? null) }, "Edit in creator"),
+      h("button", { type: "button", class: "btn", onclick: remove }, "Remove"));
   }
 
   function check(input: unknown, source: string) {
@@ -138,7 +135,7 @@ export function themePackPanel(o: ThemePackUiOpts): HTMLElement {
     prev.hidden = false;
     if (!r.pack) {
       prev.replaceChildren(h("b", null, "This pack can't be used"), h("ul", { class: "tp-notes" }, r.errors.map((e) => h("li", null, e))),
-        h("div", { class: "tp-row" }, h("button", { type: "button", class: o.btn("btn"), onclick: close }, "Close")));
+        h("div", { class: "tp-row" }, h("button", { type: "button", class: "btn", onclick: close }, "Close")));
       prev.scrollIntoView({ block: "nearest" });
       return;
     }
@@ -152,14 +149,14 @@ export function themePackPanel(o: ThemePackUiOpts): HTMLElement {
       h("div", null, h("b", null, p.name), ` v${p.version} by ${p.author} · ${p.mode === "both" ? "light and dark" : p.mode + " only"}`, h("div", { class: "tp-mut" }, p.description ?? "", p.description ? " " : "", counts)),
       p.mode === "both" ? h("div", { class: "tp-row" }, mock(p, "light"), mock(p, "dark")) : mock(p, p.mode),
       r.warnings.length ? h("ul", { class: "tp-notes" }, r.warnings.map((w) => h("li", { class: /below the 4.5/.test(w) ? "tp-warn" : "" }, w))) : null,
-      p.mode !== "both" ? h("p", { class: "tp-mut" + tb }, `This pack is ${p.mode} only: it switches Roblox to ${p.mode} mode while it is on.`) : null,
+      p.mode !== "both" ? h("p", { class: "tp-mut" }, `This pack is ${p.mode} only: it switches Roblox to ${p.mode} mode while it is on.`) : null,
       p.css && !builtin && o.embedded ? h("p", { class: "tp-warn" }, "Extra CSS stays off here. Import in full Roxtra settings to include it.") : null,
-      cssBox ? h("label", { class: "tp-chk" + tb }, cssBox, h("span", null, "Also apply this pack's extra CSS. Only if you trust whoever made it: CSS can hide or move things on Roblox pages (never ROXTRA's own panels; external files and links are blocked).")) : null,
+      cssBox ? h("label", { class: "tp-chk" }, cssBox, h("span", null, "Also apply this pack's extra CSS. Only if you trust whoever made it: CSS can hide or move things on Roblox pages (never ROXTRA's own panels; external files and links are blocked).")) : null,
       h("div", { class: "tp-row" },
-        h("button", { type: "button", class: o.btn("pri", true), onclick: (e: Event) => {
+        h("button", { type: "button", class: "pri", onclick: (e: Event) => {
           if (trusted(e)) void apply(p, source, !!cssBox?.checked);
         } }, "Apply"),
-        h("button", { type: "button", class: o.btn("btn"), onclick: close }, "Cancel"))].filter((x): x is HTMLElement => !!x));
+        h("button", { type: "button", class: "btn", onclick: close }, "Cancel"))].filter((x): x is HTMLElement => !!x));
     prev.scrollIntoView({ block: "nearest" });
   }
   function close() { prev.hidden = true; prev.replaceChildren(); }
@@ -178,7 +175,7 @@ export function themePackPanel(o: ThemePackUiOpts): HTMLElement {
       const m = await import(/* @vite-ignore */ chrome.runtime.getURL("content/themecreator-ui.js")) as typeof import("./themeCreatorUi");
       const mode = o.settings()["theme.creatorMode"] === "classic" ? "classic" : "visual";
       const shut = () => { creatorHost.hidden = true; creatorHost.replaceChildren(); };
-      creatorHost.replaceChildren(m.openCreator({ start, mode, embedded: o.embedded, btn: o.btn, toast: o.toast, close: shut,
+      creatorHost.replaceChildren(m.openCreator({ start, mode, embedded: o.embedded, toast: o.toast, close: shut,
         apply: (p) => apply(p, "creator", !!(p.css && active?.allowCss && active.pack.css === p.css)) }));
       creatorHost.hidden = false; close();
       creatorHost.scrollIntoView({ block: "nearest" });
@@ -191,11 +188,12 @@ export function themePackPanel(o: ThemePackUiOpts): HTMLElement {
     const s = storedCss(pack, allowCss);
     try {
       await chrome.storage.local.set({ [PACK_CSS_KEY]: s, [PACK_KEY]: { pack, source, allowCss } satisfies Stored });
-    } catch { o.toast("Could not save the theme pack (too big?)"); return; }
+    } catch { o.toast("Could not save the theme pack (too big?)"); return false; }
     active = { pack, source, allowCss };
     if (source !== "creator") close();
     showActive(); paste.hidden = checkBtn.hidden = true;
     o.toast(`${pack.name} applied to Roblox`);
+    return true;
   }
   async function remove(e: Event) {
     if (!trusted(e)) return;
@@ -212,7 +210,7 @@ export function themePackPanel(o: ThemePackUiOpts): HTMLElement {
     if (f.size > 1_100_000) { o.toast("That file is too big for a theme pack"); return; }
     check(await f.text(), "import");
   });
-  const exportBtn = h("button", { type: "button", class: o.btn("btn"), title: "Save the active pack with your Appearance settings as a theme pack file", onclick: (e: Event) => {
+  const exportBtn = h("button", { type: "button", class: "btn", title: "Save the active pack with your Appearance settings as a theme pack file", onclick: (e: Event) => {
     if (!trusted(e)) return;
     const { pack, note } = exportPack(o.settings(), active?.pack ?? null);
     const url = URL.createObjectURL(new Blob([JSON.stringify(pack, null, 2)], { type: "application/json" }));
@@ -222,13 +220,13 @@ export function themePackPanel(o: ThemePackUiOpts): HTMLElement {
 
   const panel = h("section", { class: "tp", id: "rx-themepacks", "aria-labelledby": "rx-tp-h" },
     h("style", null, CSS),
-    h("h3", { id: "rx-tp-h", class: o.embedded ? "text-title-medium" : "" }, "Theme packs"),
-    h("p", { class: "tp-mut" + tb }, "Re-colour all of Roblox with one file: backgrounds, bars, buttons, text, images and icons. To make your own, give THEMING.md (in the ROXTRA folder, docs) to any AI chat and ask for \"a ROXTRA theme pack that looks like ...\", then import the file it gives you. Packs are checked before use; nothing is downloaded."),
+    h("h3", { id: "rx-tp-h" }, "Theme packs"),
+    h("p", { class: "tp-mut" }, "Re-colour all of Roblox with one file: backgrounds, bars, buttons, text, images and icons. To make your own, give THEMING.md (in the ROXTRA folder, docs) to any AI chat and ask for \"a ROXTRA theme pack that looks like ...\", then import the file it gives you. Packs are checked before use; nothing is downloaded."),
     activeEl, grid,
     h("div", { class: "tp-row" },
-      h("button", { type: "button", class: o.btn("btn"), onclick: () => void creator(null) }, "Create a theme"),
-      h("button", { type: "button", class: o.btn("btn"), onclick: () => file.click() }, "Import file"),
-      h("button", { type: "button", class: o.btn("btn"), onclick: () => { paste.hidden = checkBtn.hidden = !paste.hidden; if (!paste.hidden) paste.focus(); } }, "Paste JSON"),
+      h("button", { type: "button", class: "btn", onclick: () => void creator(null) }, "Create a theme"),
+      h("button", { type: "button", class: "btn", onclick: () => file.click() }, "Import file"),
+      h("button", { type: "button", class: "btn", onclick: () => { paste.hidden = checkBtn.hidden = !paste.hidden; if (!paste.hidden) paste.focus(); } }, "Paste JSON"),
       exportBtn, file),
     paste, h("div", { class: "tp-row" }, checkBtn), prev, creatorHost);
 

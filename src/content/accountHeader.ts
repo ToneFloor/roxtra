@@ -47,7 +47,9 @@ export function mount(list: HTMLElement, start: boolean, remount: (active: boole
   function render() {
     if (removed) return;
     const results = /[\p{L}\p{N}]/u.test(q.value);
-    body.hidden = !results && !active;
+    const hidden = !results && !active;
+    if (body.hidden !== hidden) menu(false);
+    body.hidden = hidden;
     browse.disabled = !body.hidden && !ui;
     layout.toggleAttribute("data-rx-view", !body.hidden);
     roblox.setAttribute("aria-pressed", String(!results && !active));
@@ -89,13 +91,11 @@ export function mount(list: HTMLElement, start: boolean, remount: (active: boole
     } finally { pending = false; }
   }
 
-  function decorate() {
-    const tabs = layout.querySelector<HTMLElement>(LIST);
-    if (!tabs) return;
+  function decorate(tabs: HTMLElement) {
     let prev = "";
     for (const a of tabs.querySelectorAll<HTMLAnchorElement>("a.menu-option-content")) {
       const li = a.parentElement!;
-      const section = sections[li.id] ?? "Account";
+      const section = sections[li.id] ?? (prev || "Account");
       if (prev !== section) li.dataset.rxGroup = section;
       else delete li.dataset.rxGroup;
       prev = section;
@@ -104,15 +104,18 @@ export function mount(list: HTMLElement, start: boolean, remount: (active: boole
     if (host.parentElement !== layout) layout.prepend(host);
   }
   const observer = new MutationObserver(watch);
-  function watch() {
-    observer.disconnect();
+  let menuList: HTMLElement | null;
+  function watch(changes: MutationRecord[] = []) {
     if (!layout.isConnected) return remount(active);
-    decorate();
+    const tabs = layout.querySelector<HTMLElement>(LIST);
+    if (tabs === menuList && host.parentElement === layout && !changes.some(c => tabs?.contains(c.target))) return;
+    observer.disconnect();
+    menuList = tabs;
+    if (tabs) decorate(tabs);
     // React can replace the menu or its wrapper without changing the URL.
     for (let node: HTMLElement | null = layout; node && node !== document.body; node = node.parentElement) {
       observer.observe(node, { childList: true });
     }
-    const tabs = layout.querySelector(LIST);
     if (tabs) observer.observe(tabs, { childList: true, subtree: true, characterData: true, attributeFilter: ["href"] });
     if (q.value) ui?.refresh();
   }

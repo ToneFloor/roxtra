@@ -19,7 +19,8 @@ const page = (container: HTMLElement, site?: Site): SettingsPage => (rows, refre
   const count = h("span", { class: "ct" });
   const packs = container.querySelector<HTMLElement>("#rx-themepacks")!;
   const themePacks = h("details", { id: "theme-packs" }, h("summary", null, "Theme packs and creator"));
-  packs.replaceWith(themePacks);
+  // Keep the interactive theme editor above both the settings list and its example column.
+  tabs.after(themePacks);
   themePacks.append(packs);
   manage.append(container.querySelector<HTMLElement>("#about")!);
   container.querySelector<HTMLElement>("#saved")!.prepend(icon("check", 17));

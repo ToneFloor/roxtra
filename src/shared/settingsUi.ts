@@ -329,9 +329,11 @@ export async function mountSettingsUi(container: HTMLElement, opts: {
         if (ch) gc++;
         if (r.hint) {
           const b = active ? undefined : blockingParent(o, cur, byId);
-          const parent = rows.get(b?.id ?? o.parent!);
+          const parentId = b?.id ?? o.parent!;
+          const parent = rows.get(parentId);
           if (!parent) {
-            r.hint.textContent = "Requires " + (b?.label ?? byId.get(o.parent!)?.label) + " in full Roxtra settings";
+            const label = opts.copy[parentId]?.[0] ?? byId.get(parentId)?.label;
+            r.hint.textContent = (active ? "Part of " : "Requires ") + label + " in full Roxtra settings";
             r.hint.disabled = true;
           } else {
             r.hint.disabled = false;
@@ -545,8 +547,7 @@ export async function mountSettingsUi(container: HTMLElement, opts: {
   for (const name of GROUPS) { const g = buildGroup(name); if (g) groups.push(g); }
   // groups the registry uses but GROUPS forgot are still shown
   for (const name of new Set(offered.map((o) => o.group))) if (!groups.some((g) => g.name === name)) { const g = buildGroup(name); if (g) groups.push(g); }
-  // Theme packs (themePackUi.ts) open the Appearance group. Not a registry row: search, counts and "Reset group" leave them alone.
-  groups.find((g) => g.name === "Appearance")?.body.firstElementChild?.prepend(themePackPanel({ embedded, btn: name => name, toast, settings: () => cur }));
+  root.append(themePackPanel({ embedded, toast, settings: () => cur }));
   root.append(...groups.map((g) => g.section), emptyEl, buildAbout());
   if (opts.q) qEl.value = opts.q;
   const controller = new AbortController();

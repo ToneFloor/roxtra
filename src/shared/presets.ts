@@ -55,23 +55,3 @@ export function presetPatch(opts: Opt[], name: PresetName, current: Settings): S
   for (const [id, on] of Object.entries(presetTarget(opts, name))) if (current[id] !== on) patch[id] = on;
   return patch;
 }
-
-/** The six features the welcome card offers. Each button turns the feature on (and the switches above it). */
-export const HEADLINES: { id: string; title: string; blurb: string }[] = [
-  { id: "peek.enabled", title: "Hover preview", blurb: "Hover a player's name to see what they are wearing, without joining their game." },
-  { id: "servers.enabled", title: "Server browser", blurb: "Sort and filter a game's servers by players, ping and lag, then join the one you like." },
-  { id: "trades.insights", title: "Trade insights", blurb: "See what each trade is worth and whether it is fair, right on the trades page." },
-  { id: "item.insights", title: "Price history", blurb: "A price chart and sales numbers on Limited item pages." },
-  { id: "search.enabled", title: "Power Search", blurb: "One search box for players, games, items and communities. The default shortcut is Ctrl+K." },
-  { id: "theme.amoled", title: "Black theme", blurb: "Pure black backgrounds in Roblox's dark mode. Easier on the eyes at night." },
-];
-
-/** Ids to switch on so that `id` really works: the option itself and every switch above it (parents first). */
-export function enableChain(opts: Opt[], id: string): string[] {
-  const map = byId(opts);
-  const chain: string[] = [];
-  for (let cur = map.get(id), n = 0; cur && n < 8; cur = cur.parent ? map.get(cur.parent) : undefined, n++) {
-    if (cur.type === "toggle") chain.unshift(cur.id);
-  }
-  return chain;
-}

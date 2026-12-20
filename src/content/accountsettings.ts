@@ -19,6 +19,8 @@ async function ensure() {
     if (!current) return;
     panel?.destroy();
     panel = mod.mount(current, opening, active => {
+      panel?.destroy();
+      panel = undefined;
       opening = active;
       void ensure();
     });

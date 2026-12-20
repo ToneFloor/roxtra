@@ -1,8 +1,6 @@
 // Pure helpers for the ROXTRA tab on /my/account and the gear-menu item (no DOM, no chrome.*; unit-tested in
 // test/unit/accounttab.test.mjs).
 
-export const TAB_ID = "roxtra";
-export const TAB_HASH = "#!/roxtra";
 /** Roblox's settings router rewrites any hash it does not know to its first tab, so the deep link is a query parameter
  *  (its router ignores it); the content script reads it, opens the tab and removes it again. */
 export const TAB_QUERY = "roxtra=settings";

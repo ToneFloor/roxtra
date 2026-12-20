@@ -60,8 +60,9 @@ try {
   await opt.goto(`chrome-extension://${id}/options/options.html#g-Appearance`);
   await opt.click("#theme-packs > summary");
   await opt.waitForSelector("#rx-themepacks");
-  const inAppearance = await opt.evaluate(() => document.querySelector("#rx-themepacks").closest("[data-group]")?.dataset.group);
-  check("Theme packs panel sits in the Appearance group", inAppearance === "Appearance", inAppearance);
+  const inAppearance = await opt.locator("#tabs [aria-current]").innerText();
+  check("Theme packs use the full Appearance width", inAppearance === "Appearance"
+    && await opt.locator("#theme-packs").evaluate(p => p.clientWidth >= document.querySelector(".settings-panes").clientWidth));
   check("four built-in packs listed", await opt.locator("#rx-themepacks .tp-card").count() >= 4);
   // a hostile pasted pack: imported with the dangerous parts removed and explained
   const hostile = { roxtraTheme: 1, name: "Bad <b>pack</b>", mode: "dark", colors: { background: "#000", textStrong: "#fff", text: "red;}*{display:none" },

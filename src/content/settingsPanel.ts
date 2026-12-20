@@ -49,20 +49,25 @@ export async function mountPanel(frame: HTMLElement, body: HTMLElement, site: Si
     select: site.select,
     search(query, roxtraCount) {
       site.render();
-      results.hidden = !query;
-      if (!query) return 0;
+      if (!query) { results.hidden = true; return 0; }
+      const focused = results.querySelector<HTMLButtonElement>("button:focus")?.dataset.route;
       const links = site.list()?.querySelectorAll<HTMLAnchorElement>("a.menu-option-content") ?? [];
       const items = [];
       for (const a of links) {
         const href = a.getAttribute("href") ?? "";
-        if (!/^#!\/[\w-]+$/.test(href) || !matches(" " + norm(a.textContent ?? "") + " " + (keywords[href.slice(3)] ?? ""), query)) continue;
-        items.push(h("button", { type: "button", onclick: (e: Event) => {
+        if (!/^#!\/[\w-]+$/.test(href)) continue;
+        if (!matches(" " + norm(a.textContent ?? "") + " " + (keywords[href.slice(3)] ?? ""), query)) continue;
+        items.push(h("button", { type: "button", "data-route": href, onclick: (e: Event) => {
           if (e.isTrusted && site.list()?.contains(a) && a.getAttribute("href") === href) site.open(a);
         } }, a.textContent, icon("chevron-right", 16)));
       }
       results.hidden = !items.length;
-      results.replaceChildren(h("h2", null, "Roblox"), ...items);
-      if (roxtraCount) results.append(h("h2", null, "Roxtra"));
+      results.replaceChildren();
+      if (items.length) {
+        results.append(h("h2", null, "Roblox"), ...items);
+        if (roxtraCount) results.append(h("h2", null, "Roxtra"));
+      }
+      if (focused) (items.find(item => item.dataset.route === focused) ?? frame.querySelector<HTMLInputElement>("#q"))?.focus({ preventScroll: true });
       return items.length;
     },
   });

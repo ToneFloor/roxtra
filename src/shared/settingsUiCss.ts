@@ -12,7 +12,7 @@ export const ACCOUNT_CSS = `
   display:grid!important;grid-template-columns:var(--rail) minmax(0,1fr);column-gap:var(--space);align-items:start;
   width:100%!important;float:none!important;color-scheme:light
 }
-.dark-theme [data-rx-account],.color-mode-dark [data-rx-account]{color-scheme:dark}
+body:is(.dark-theme,.color-mode-dark:not(.light-theme)) [data-rx-account]{color-scheme:dark}
 [data-rx-account]::before,[data-rx-account]::after{display:none!important}
 #roxtra-panel{grid-column:1/-1;min-width:0;text-align:left}
 [data-rx-account]>.tab-content.rbx-tab-content,[data-rx-account]>ul.menu-vertical{
@@ -105,7 +105,7 @@ export const BAR_CSS = `
 export const PANEL_CSS = `
 #toast.rx-docked{z-index:9999}
 #shell{display:grid;gap:var(--space)}
-#shell aside{background:none;border:none;padding:0;top:65px;height:auto;max-height:calc(100dvh - 78px);min-width:0}
+#shell>aside{background:none;border:none;padding:0;top:65px;height:auto;max-height:calc(100dvh - 78px);min-width:0}
 #shell #nav{display:flex;gap:2px;padding:0}
 #shell #nav h2{margin:22px 14px 7px}
 #shell #nav button{font-weight:560;padding:12px 14px;min-height:48px;border-radius:9px}
@@ -133,7 +133,7 @@ export const PANEL_CSS = `
 #site-results button:hover{background:var(--surface)}
 @container rx-settings (max-width:740px){
   #shell{display:block}
-  #shell aside{position:static;max-height:65dvh}
+  #shell>aside{position:static;max-height:65dvh}
   #shell #nav:not(.open){display:none}
   #shell #nav.open{margin:0 0 24px}
   #shell .heading h1{font-size:26px}
