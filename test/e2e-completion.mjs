@@ -1,6 +1,7 @@
 // Game completion on profiles (RX_OUT=dist-rogold node test/e2e-completion.mjs). Everything mocked: no request before Load,
 // one scan, totals from the public universe lists, expand shows earned / not earned, Stop, 7-day cache, setting off removes it.
 import { chromium } from "playwright";
+import { launchTempContext } from "./temp-profile.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -8,7 +9,7 @@ const results = []; const check = (n, ok, x = "") => { results.push(ok); console
 const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "content-type": "application/json" };
 const json = (route, body, status = 200) => route.fulfill({ status, headers: cors, body: JSON.stringify(body) });
 
-const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "rx-gc-")), { channel: "chromium", headless: true, viewport: { width: 1200, height: 1100 },
+const ctx = await launchTempContext("rx-gc-", { channel: "chromium", headless: true, viewport: { width: 1200, height: 1100 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
 const setSettings = (patch) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, patch);

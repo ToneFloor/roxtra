@@ -3,10 +3,11 @@
 // Case 5 is mocked: the logged-in 3D route (render POST polled Pending->Completed, CDN JSON/OBJ/MTL/PNG) + the WebGL viewer.
 import { makeIcon } from "../scripts/icons.mjs";
 import { chromium } from "playwright";
+import { launchTempContext } from "./temp-profile.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
-const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "rx-banned-")), { channel: "chromium", headless: true, viewport: { width: 1100, height: 900 },
+const ctx = await launchTempContext("rx-banned-", { channel: "chromium", headless: true, viewport: { width: 1100, height: 900 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${x}`); };
 const noRbx = (errs) => errs.filter((e) => !/rbxcdn\.com/.test(e));

@@ -5,13 +5,14 @@
 // Phase D (RoGold-derived additions, settings avatar.emotes / avatar.rotator / avatar.outfitPerGame): drag-to-add, layered order, emote slots,
 // outfit rotator (timers: ~2 minutes of real waiting), outfit per game on a mocked game page. Every state-changing action: nothing before Confirm, exact payload after.
 import { chromium } from "playwright";
+import { launchTempContext } from "./temp-profile.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 import { makeAvatarFixture } from "./fixtures/avatar3d/fixture.mjs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
 const FX = makeAvatarFixture(); // synthetic but realistic 3D-thumbnail fixture (OBJ/MTL/textures) for the live preview
 // swiftshader gives headless Chromium a WebGL context so the live 3D preview actually draws (same as e2e-view3d.mjs)
-const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "rx-av-")), { channel: "chromium", headless: true, viewport: { width: 1100, height: 1000 },
+const ctx = await launchTempContext("rx-av-", { channel: "chromium", headless: true, viewport: { width: 1100, height: 1000 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 // the confirm card fades out before it is removed: after Cancel/Close wait until it is gone (never read the next card while the old one is still leaving)
 const cancelC = async (p, sel) => { await p.click(sel); await p.waitForSelector("[data-rx=confirm]", { state: "detached", timeout: 3000 }); };

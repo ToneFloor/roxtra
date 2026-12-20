@@ -4,10 +4,11 @@
 // (Navigation bundle + stylesheet, read 2026-12-19), 150 friends and 300+ game tiles. Every roblox.com request except the stand-in page
 // and the mocked APIs is aborted and counted.
 import { chromium } from "playwright";
+import { launchTempContext } from "./temp-profile.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
-const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "rx-bars-")), { channel: "chromium", headless: true, viewport: { width: 1280, height: 900 },
+const ctx = await launchTempContext("rx-bars-", { channel: "chromium", headless: true, viewport: { width: 1280, height: 900 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
 const results = []; const check = (n, ok, x = "") => { results.push(!!ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${ok ? "" : x}`); };
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");

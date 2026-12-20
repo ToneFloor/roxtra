@@ -3,10 +3,11 @@
 // never overlaps the chat, the left menu or each other (src/shared/inpage.ts, src/shared/dock.ts). Every Roblox call is stubbed.
 // The chat markup is a stand-in: Roblox's real chat is only drawn logged in (docs/port/specs/live-selectors.md "Chat").
 import { chromium } from "playwright";
+import { launchTempContext } from "./temp-profile.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
-const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "rx-dock-")), { channel: "chromium", headless: true, viewport: { width: 1440, height: 800 },
+const ctx = await launchTempContext("rx-dock-", { channel: "chromium", headless: true, viewport: { width: 1440, height: 800 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
 const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${ok ? "" : x}`); };
 const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "content-type": "application/json" };

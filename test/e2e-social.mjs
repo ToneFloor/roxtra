@@ -1,11 +1,12 @@
 // Reused cards and late responses across social pages. All requests are intercepted, including writes.
 import { chromium } from "playwright";
+import { launchTempContext } from "./temp-profile.mjs";
 import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
 import assert from "node:assert/strict";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
-const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "rx-social-")), {
+const ctx = await launchTempContext("rx-social-", {
   channel: "chromium", headless: true, args: [
     "--disable-background-networking", "--host-resolver-rules=MAP * ~NOTFOUND", "--proxy-server=127.0.0.1:9",
     "--proxy-bypass-list=<-loopback>", "--disable-quic", `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`

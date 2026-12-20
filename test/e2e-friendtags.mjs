@@ -2,10 +2,11 @@
 // tabs and `tags.panel` were removed in WP3; pins and categories are edited on Roblox's own grid, see e2e-friendcat.mjs). Every Roblox call is stubbed: nothing real is touched.
 // (The real-data signals are proven separately in test/e2e-usertags.mjs.)
 import { chromium } from "playwright";
+import { launchTempContext } from "./temp-profile.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
-const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "rx-ft-")), { channel: "chromium", headless: true, viewport: { width: 1100, height: 1000 },
+const ctx = await launchTempContext("rx-ft-", { channel: "chromium", headless: true, viewport: { width: 1100, height: 1000 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
 const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${ok ? "" : x}`); };
 const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-expose-headers": "retry-after,x-csrf-token", "content-type": "application/json" };

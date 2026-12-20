@@ -2,10 +2,11 @@
 // Real, logged-out, read-only queries for the two public sources (Creator Docs search API, devforum.roblox.com through the
 // background worker). "~" is logged-in only, so it is MOCK ONLY here (never run against a real account). Needs an RX_OUT build.
 import { chromium } from "playwright";
+import { launchTempContext } from "./temp-profile.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
-const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "rx-pss-")), {
+const ctx = await launchTempContext("rx-pss-", {
   channel: "chromium", headless: true, viewport: { width: 1280, height: 860 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
 await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: "https://www.roblox.com" });

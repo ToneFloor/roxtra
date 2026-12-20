@@ -2,12 +2,13 @@
 // badges tab + tab order (gameMore.ts), and "Confirm before joining private server links" (core.ts + psConfirm.ts).
 // The game page and every Roblox API are stubbed (nothing reaches Roblox). Markup follows the live page (2026-12-18/19).
 import { chromium } from "playwright";
+import { launchTempContext } from "./temp-profile.mjs";
 import { mockLaunch, captureLaunches, isLaunch, TICKET } from "./launch-mock.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
 const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${ok ? "" : x}`); };
-const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "rx-ov-")), { channel: "chromium", headless: true, viewport: { width: 1280, height: 900 },
+const ctx = await launchTempContext("rx-ov-", { channel: "chromium", headless: true, viewport: { width: 1280, height: 900 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
 const setSettings = (patch) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, patch);

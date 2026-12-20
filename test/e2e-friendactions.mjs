@@ -1,10 +1,11 @@
 // Mocked-API test for the two profile safety nets (WP3): confirm before Roblox's own Unfriend, and "Cancel request" next to the greyed Pending button.
 // The profile header is a minimal stand-in (Roblox's real markup for these buttons was never seen: the script matches on button text). MOCK ONLY.
 import { chromium } from "playwright";
+import { launchTempContext } from "./temp-profile.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
-const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "rx-fa-")), { channel: "chromium", headless: true, viewport: { width: 1000, height: 700 },
+const ctx = await launchTempContext("rx-fa-", { channel: "chromium", headless: true, viewport: { width: 1000, height: 700 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
 const setSettings = (patch) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, patch);

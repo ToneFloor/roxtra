@@ -10,10 +10,11 @@
 //         toolbar filters / sorts those cards, adds the inline Plus line, and survives Roblox re-rendering the pane.
 //         (private servers moved to the server browser: see e2e-servers.mjs). Nothing touches a real account.
 import { chromium } from "playwright";
+import { launchTempContext } from "./temp-profile.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
-const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "rx-gs-")), { channel: "chromium", headless: true, viewport: { width: 1280, height: 1100 },
+const ctx = await launchTempContext("rx-gs-", { channel: "chromium", headless: true, viewport: { width: 1280, height: 1100 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
 const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${x}`); };
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");

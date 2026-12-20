@@ -8,10 +8,11 @@
 // does see Roblox's order with the feature off), per-community override, other tabs untouched, the chat bar never covered,
 // light + dark, broken storage, the setting off, no :has().
 import { chromium } from "playwright";
+import { launchTempContext } from "./temp-profile.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
-const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "rx-cl-")), { channel: "chromium", headless: true, viewport: { width: 1400, height: 900 },
+const ctx = await launchTempContext("rx-cl-", { channel: "chromium", headless: true, viewport: { width: 1400, height: 900 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
 const results = []; const check = (n, ok, x = "") => { results.push(!!ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${ok ? "" : x}`); };
 const ORIGIN = "https://www.roblox.com";

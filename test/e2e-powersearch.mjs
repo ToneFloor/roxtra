@@ -1,10 +1,11 @@
 // Power Search e2e, logged out, against the real www.roblox.com public pages and public APIs (users, experiences, items,
 // communities). Only read-only requests are made. Section "mock" stubs 429s and local storage. Needs RX_OUT build with powersearch.
 import { chromium } from "playwright";
+import { launchTempContext } from "./temp-profile.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
-const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "rx-ps-")), {
+const ctx = await launchTempContext("rx-ps-", {
   channel: "chromium", headless: true, viewport: { width: 1280, height: 860 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
 await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: "https://www.roblox.com" });

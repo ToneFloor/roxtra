@@ -5,10 +5,11 @@
 // Home copies the real friends-carousel tile markup ("/home"). The profile header is a minimal stand-in (.user-profile-header .stylistic-alts-username).
 // Every Roblox host is stubbed or aborted; the signed-in account is 10 (meta user-data); account 77 shares the browser with its own data.
 import { chromium } from "playwright";
+import { launchTempContext } from "./temp-profile.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
-const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "rx-fc-")), { channel: "chromium", headless: true, viewport: { width: 1180, height: 820 }, acceptDownloads: true,
+const ctx = await launchTempContext("rx-fc-", { channel: "chromium", headless: true, viewport: { width: 1180, height: 820 }, acceptDownloads: true,
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
 const results = []; const check = (n, ok, x = "") => { results.push(!!ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${ok ? "" : x}`); };
 const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "content-type": "application/json" };

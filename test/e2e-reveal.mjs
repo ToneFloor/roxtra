@@ -4,10 +4,11 @@
 // /users/<id>/profile. The native Friends page markup for a deleted friend is NOT verified (could not be loaded logged in): it uses a generic classic
 // avatar-card list. Every Roblox host is stubbed; anything not stubbed is aborted and counted.
 import { chromium } from "playwright";
+import { launchTempContext } from "./temp-profile.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
-const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "rx-reveal-")), { channel: "chromium", headless: true, viewport: { width: 1100, height: 700 },
+const ctx = await launchTempContext("rx-reveal-", { channel: "chromium", headless: true, viewport: { width: 1100, height: 700 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
 const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${x}`); };
 const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "content-type": "application/json" };

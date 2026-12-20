@@ -3,10 +3,11 @@
 // meta user-data carrying the (made-up) viewer's names; every Roblox API is mocked and anything else is aborted and counted.
 // RX_OUT=dist-motd node test/e2e-motd.mjs   (SHOTS=<dir> for the screenshots)
 import { chromium } from "playwright";
+import { launchTempContext } from "./temp-profile.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
-const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "rx-motd-")), { channel: "chromium", headless: true, viewport: { width: 1100, height: 800 },
+const ctx = await launchTempContext("rx-motd-", { channel: "chromium", headless: true, viewport: { width: 1100, height: 800 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
 const results = []; const check = (n, ok, x = "") => { results.push(!!ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${x}`); };
 const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "content-type": "application/json" };

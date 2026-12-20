@@ -1,10 +1,11 @@
 // Mocked e2e (MOCK ONLY, no live Roblox writes): the community hover card (peek.groups) in light and dark, and the Trusted friend control on a
 // profile (friends.trusted, default OFF): nothing is sent with the setting off, nothing without a confirm, and the live status is re-read first.
 import { chromium } from "playwright";
+import { launchTempContext } from "./temp-profile.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
-const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "rx-pg-")), { channel: "chromium", headless: true, viewport: { width: 1100, height: 760 },
+const ctx = await launchTempContext("rx-pg-", { channel: "chromium", headless: true, viewport: { width: 1100, height: 760 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
 // first install opens the options page (background.ts onInstalled): let it open and close it, so it cannot take over a test tab

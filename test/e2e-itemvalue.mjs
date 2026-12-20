@@ -3,12 +3,13 @@
 // own fetch is not routable from here), so no request reaches api.rolimons.com or roblox.com.
 // Run: RX_OUT=dist-itemval npm run build && RX_OUT=dist-itemval node test/e2e-itemvalue.mjs   (SHOTS=<dir> for screenshots)
 import { chromium } from "playwright";
+import { launchTempContext } from "./temp-profile.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 import { makeAvatarFixture } from "./fixtures/avatar3d/fixture.mjs";
 
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
-const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "rx-ival-")), { channel: "chromium", headless: true, viewport: { width: 1200, height: 1000 },
+const ctx = await launchTempContext("rx-ival-", { channel: "chromium", headless: true, viewport: { width: 1200, height: 1000 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${x}`); };
 const HOME = "https://www.roblox.com";

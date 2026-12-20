@@ -3,9 +3,10 @@
 // responses arrive in (stale first or stale last, fast or slow), the list must end on the LAST query's results, never
 // on "Nothing found" and never on the stale query's rows. Also: results that arrive while the module is still loading.
 import { chromium } from "playwright";
+import { launchTempContext } from "./temp-profile.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
-const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "rx-psr-")), {
+const ctx = await launchTempContext("rx-psr-", {
   channel: "chromium", headless: true, viewport: { width: 1280, height: 860 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
 const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${x}`); };

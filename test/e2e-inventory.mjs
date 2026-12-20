@@ -1,10 +1,11 @@
 // Inventory / favorites panel. Part A: a REAL public inventory, logged out (user 3, read-only GETs; user 1 is private).
 // Part B: mocked API for everything that needs a login (own account, archive, unfavorite DELETE: mock only).
 import { chromium } from "playwright";
+import { launchTempContext } from "./temp-profile.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
-const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "rx-inv-")), { channel: "chromium", headless: true, viewport: { width: 1200, height: 900 }, acceptDownloads: true,
+const ctx = await launchTempContext("rx-inv-", { channel: "chromium", headless: true, viewport: { width: 1200, height: 900 }, acceptDownloads: true,
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
 const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${x}`); };
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");

@@ -5,6 +5,7 @@
 // nothing reaches Roblox. Reported per run (medians printed): editor-ready ms, input delay of a native tab click made right when
 // the editor is ready, long tasks (count, total blocking time), ROXTRA requests before any click, extension scripts/modules fetched.
 import { chromium } from "playwright";
+import { launchTempContext } from "./temp-profile.mjs";
 import fs from "node:fs"; import os from "node:os"; import path from "node:path";
 
 // several builds can be compared in one go (comma-separated): their runs are interleaved, so machine load hits them alike
@@ -46,7 +47,7 @@ const median = (a) => { const s = [...a].sort((x, y) => x - y); return s.length 
 
 async function once(EXT) {
   const args = EXT ? [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] : [];
-  const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "rx-perf-")), { channel: "chromium", headless: true, viewport: { width: 1280, height: 900 }, args });
+  const ctx = await launchTempContext("rx-perf-", { channel: "chromium", headless: true, viewport: { width: 1280, height: 900 }, args });
   try {
     if (EXT) { const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker"); await sw.evaluate(() => chrome.storage.local.get(null)); }
     const page = await ctx.newPage();
