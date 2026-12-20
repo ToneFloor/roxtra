@@ -246,7 +246,7 @@ async function ads(p: Obj, a: string, f: typeof fetch): Promise<Req | RpcResult>
   const pageQ = () => ({ maxPageSize: lim(p), pageToken: optText(p, "cursor", 2000) });
   const cid = () => seg(p, "campaignId");
   switch (a) {
-    case "campaigns": return { url: p.campaignId !== undefined ? `${ADS}/campaigns/${cid()}` : `${ADS}/campaigns${qs({ groupId: optId(p, "groupId"), ...pageQ() })}` };
+    case "campaigns": single(p, "campaignId", "groupId"); return { url: p.campaignId !== undefined ? `${ADS}/campaigns/${cid()}` : `${ADS}/campaigns${qs({ groupId: optId(p, "groupId"), ...pageQ() })}` };
     case "ads": return { url: `${ADS}/campaigns/${cid()}/ads${qs(pageQ())}` };
     case "advertisable": return { url: `${ADS}/advertisable-universes${group()}` };
     case "validate": return { method: "POST", url: `${ADS}/campaigns:validate`, body: body(p) };
@@ -308,6 +308,7 @@ async function ads(p: Obj, a: string, f: typeof fetch): Promise<Req | RpcResult>
     case "creative_create": return { method: "POST", url: `${ADS}/creatives${group()}`, body: { assetId: String(id(p, "assetId")), universeId: String(id(p, "universeId")) } };
     case "creative_update": return { method: "PATCH", url: `${ADS}/creatives/${seg(p, "creativeId")}${group()}`, body: body(p) };
     case "billing": {
+      single(p, "billingAccountId", "groupId");
       if (p.billingAccountId === undefined) return { url: `${ADS}/billing-accounts${qs({ groupId: optId(p, "groupId"), ...pageQ() })}` };
       const acct = `${ADS}/billing-accounts/${seg(p, "billingAccountId")}`;
       return { url: p.ledger === undefined ? acct : `${acct}/payment-activities${qs({ ledger: oneOf(p, "ledger", ["CARD", "AD_CREDIT"] as const), ...pageQ() })}` };

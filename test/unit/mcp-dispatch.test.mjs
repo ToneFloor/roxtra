@@ -13,6 +13,7 @@ import { pathToFileURL } from "node:url";
 import * as esbuild from "esbuild";
 import { KEY, KEY_READS } from "../../scripts/oc/ops.mjs";
 import { KEY_ACTIONS } from "../../scripts/oc/experience.mjs";
+import { OWNER_ARGS } from "../../scripts/tools/shared.mjs";
 
 const UUID = "11111111-2222-3333-4444-555555555555";
 // Queries that Roblox only offers as POST: they change nothing. Every other non-GET fails the dry-run test.
@@ -215,21 +216,29 @@ test("a hostile id in any argument of any action never changes the endpoint: hel
 
 test("a groupId or userId that is passed is used or refused, never dropped for the signed-in user", { timeout: 240_000 }, async () => {
   file("shirt.png", png(585, 559)); file("place.rbxl", Buffer.from("<roblox!\x89\xff\r\n\x1a\n", "latin1")); routes = DRY_ROUTES;
-  const dropped = [], used = [], mark = 777777;
+  const dropped = [], used = [], untested = [], mark = 777777;
   for (const def of defs) for (const action of def.schema.properties.action.enum) for (const k of ["groupId", "userId"]) {
-    if (!(k in def.schema.properties)) continue;
-    const args = { ...dryArgs(def, action), [k]: mark }, shows = async (a) => {
+    const P = def.schema.properties, name = `${def.tool.name} ${action} ${k}`;
+    if (!(k in P)) continue;
+    const shows = async (a) => {
       const from = sent.length, logged = readFileSync(keyLog, "utf8").length, r = await call(def.tool.name, a);
-      if (/^(bad_params|bad_request|target_mismatch)$/.test(r.code ?? "")) return "refused";
-      return (sent.slice(from).map((c) => c.url + " " + (typeof c.body === "string" ? c.body : "")).join(" ") + readFileSync(keyLog, "utf8").slice(logged) + JSON.stringify(r)).includes(String(mark)) ? "used" : "dropped";
+      if ((sent.slice(from).map((c) => c.url + " " + (typeof c.body === "string" ? c.body : "")).join(" ") + readFileSync(keyLog, "utf8").slice(logged) + JSON.stringify(r)).includes(String(mark))) return "used";
+      // Only an error that names the argument refuses it; any other one means this call tested nothing.
+      return r.ok !== false ? "dropped" : String(r.error).includes(k) ? "refused" : "untested";
     };
-    let how = await shows(args);
+    const args = { ...dryArgs(def, action), [k]: mark }, keyed = (KEY[def.tool.name.slice(7)] ?? KEY_ACTIONS[def.tool.name])?.[action];
     // A key action's groupId picks the saved key, which only a real call does: there is none for this community, so nothing is sent.
-    if (how === "dropped" && (KEY[def.tool.name.slice(7)] ?? KEY_ACTIONS[def.tool.name])?.[action]) how = await shows({ ...args, dryRun: undefined });
-    (how === "dropped" ? dropped : how === "used" ? used : []).push(`${def.tool.name} ${action} ${k}`);
+    const see = async (a) => { const how = await shows(a); return how === "dropped" && keyed ? shows({ ...a, dryRun: undefined }) : how; };
+    const how = await see(args);
+    ({ dropped, used, untested })[how]?.push(name);
+    // The same action with one more argument can take another route (one item instead of the list), which must not drop it either.
+    if (OWNER_ARGS[def.tool.name.slice(7)]?.[k]?.split(" ").includes(action)) for (const [x, sx] of Object.entries(P)) {
+      if (/^(action|dryRun|force|twoStepCode|apiKeyId)$/.test(x) || (x in args && !sx.enum)) continue;
+      for (const v of sx.enum ?? [sample(x, sx)]) if (await see({ ...args, [x]: v }) === "dropped") dropped.push(`${name} with ${x}${sx.enum ? "=" + v : ""}`);
+    }
   }
   if (process.env.RX_SHOW) console.log(used.map((x) => "U " + x).join("\n"));
-  assert.deepEqual(dropped, []);
+  assert.deepEqual({ dropped, untested }, { dropped: [], untested: [] });
   assert.ok(used.length > 60, `${used.length} uses`);
 });
 
