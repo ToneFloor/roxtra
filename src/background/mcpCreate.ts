@@ -2,8 +2,8 @@
 // roxtra_cloud_assets / roxtra_creator_store; their key actions run in node: scripts/oc/create.mjs).
 // Every write honours dryRun (returns the exact request, sends nothing). Spends re-read the live fee or price first.
 import {
-  bad, challengeOf, findJob, floorGuard, getJob, httpError, isObj, posInt, priceGuard, rbxMultipart, rbxRequest, requestError, saveJob, takeFile,
-  clampLimit, type Failure, type Job, type RbxInit, type RpcResult, type StagedFile,
+  bad, byStatus, challengeOf, findJob, floorGuard, getJob, httpError, isObj, onlyOne, pathId, posInt, priceGuard, priorSpend, rbxMultipart, rbxRequest,
+  requestError, robux, saveJob, spend, takeFile, clampLimit, type Failure, type Job, type RbxInit, type RbxResponse, type RpcResult, type Spend, type StagedFile, type Verdict,
 } from "./mcpRoblox";
 import { readActions } from "./mcpLog";
 
@@ -37,11 +37,10 @@ const MODERATION: Record<number, string> = { 0: "invalid", 1: "pending", 2: "mod
 
 const ok = (data: unknown): RpcResult => ({ ok: true, data });
 const str = (v: unknown, max = 1000) => typeof v === "string" && v.length <= max ? v : undefined;
-const robux = (v: unknown) => Number.isSafeInteger(v) && (v as number) >= 0 ? v as number : null;
 const qs = (o: Obj) => new URLSearchParams(Object.entries(o).filter(([, v]) => v !== undefined && v !== null).map(([k, v]) => [k, String(v)])).toString();
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const isFail = (v: unknown): v is Failure => isObj(v) && v.ok === false;
-const idList = (v: unknown, max = 100) => Array.isArray(v) && v.length && v.length <= max && v.every((x) => posInt(x)) ? v as number[] : null;
+const idList = (v: unknown, max = 100) => Array.isArray(v) && v.length && v.length <= max && v.every((x) => posInt(x)) ? v.map((x) => posInt(x)!) : null;
 function need(p: Obj, k: string): number | Failure { return posInt(p[k]) ?? bad(`${k} must be a positive integer.`); }
 
 /** One Roblox call as an RpcResult. form = multipart fields (rbxMultipart); otherwise init.body is JSON. */
@@ -62,11 +61,13 @@ const describe = (form: Obj) => Object.fromEntries(Object.entries(form).filter((
 /** A write, or with dryRun the exact request (twoStepCode never echoed). */
 function write(p: Obj, f: F, method: string, url: string, body?: unknown, extra: Obj = {}, form?: Obj): Promise<RpcResult> {
   if (p.dryRun === true) return Promise.resolve(ok({ dryRun: true, method, url, ...(body !== undefined ? { body } : {}), ...(form ? { fields: describe(form) } : {}), ...extra }));
-  return send(f, url, { method, body, ...(typeof p.twoStepCode === "string" ? { twoStepCode: p.twoStepCode } : {}) }, form);
+  return send(f, url, { method, body, ...code(p) }, form);
 }
-/** Writes after which Roblox may or may not have acted (timeout, abort, 5xx): never retried blindly. */
-const unknownOutcome = (r: Failure) => ["timeout", "aborted", "error"].includes(r.code ?? "") || (r.code === "http_error" && Number((r.details as Obj)?.status) >= 500);
-const withJob = (r: Failure, jobId: string): Failure => ({ ...r, details: { ...(isObj(r.details) ? r.details : {}), jobId } });
+const code = (p: Obj) => typeof p.twoStepCode === "string" ? { twoStepCode: p.twoStepCode } : {};
+/** Verdict of a spend whose success must carry proof: a 2xx answer without it is unknown, not done. */
+const proven = (has: (d: Obj) => unknown) => (r: RbxResponse): Verdict => r.ok && !(isObj(r.data) && has(r.data)) ? "unknown" : byStatus(r);
+/** A quote needs a readable live price. */
+const unreadable = (live: unknown, what: string) => priceGuard(live, undefined, what, true);
 
 async function me(f: F): Promise<number | Failure> {
   const r = await getObj(f, "https://users.roblox.com/v1/users/authenticated");
@@ -76,13 +77,16 @@ async function file(p: Obj): Promise<StagedFile | Failure | null> { return p.fil
 const fileInfo = (x: StagedFile) => ({ name: x.name, size: x.size, sha256: x.sha256, ...(x.width ? { width: x.width, height: x.height } : {}) });
 
 export async function handleCreateRpc(op: string, p: Record<string, unknown>, fetchImpl: typeof fetch): Promise<RpcResult> {
+  // Take the staged file first, even for a dry run or a refusal, so it never sits in the browser's few staging slots.
+  const fl = isObj(p) ? await file(p) : null;
+  if (isFail(fl)) return fl;
   if (!isObj(p) || typeof p.action !== "string") return bad("action is required.");
   if (p.twoStepCode !== undefined && (typeof p.twoStepCode !== "string" || !/^\d{6}$/.test(p.twoStepCode))) return bad("twoStepCode must be 6 digits.");
   switch (op) {
-    case "create.upload": return upload(p, fetchImpl);
+    case "create.upload": return upload(p, fetchImpl, fl);
     case "create.listing": return listing(p, fetchImpl);
     case "create.creations": return creations(p, fetchImpl);
-    case "create.badge": return badge(p, fetchImpl);
+    case "create.badge": return badge(p, fetchImpl, fl);
     case "create.cloud_assets": return cloudAssets(p, fetchImpl);
     case "create.creator_store": return creatorStore(p, fetchImpl);
     default: return bad(`Unknown op ${op}.`);
@@ -90,16 +94,13 @@ export async function handleCreateRpc(op: string, p: Record<string, unknown>, fe
 }
 
 // ── roxtra_upload: Creator Hub's own cookie upload (clothing, images, decals, audio) ─────────────────────────────
-async function upload(p: Obj, f: F): Promise<RpcResult> {
+async function upload(p: Obj, f: F, fl: StagedFile | null): Promise<RpcResult> {
   if (p.action === "status") return uploadStatus(p, f);
   if (p.action !== "preflight" && p.action !== "upload") return bad("action must be preflight, upload or status.");
   const type = typeof p.assetType === "string" && UPLOAD_TYPES.includes(p.assetType) ? p.assetType : null;
   if (!type) return bad(`assetType must be one of ${UPLOAD_TYPES.join(", ")}.`);
   const G = p.groupId === undefined ? null : posInt(p.groupId);
   if (p.groupId !== undefined && !G) return bad("groupId must be a positive integer.");
-  // Take the staged file first, even for a dry run or a refusal, so it never sits in the browser's few staging slots.
-  const fl = await file(p);
-  if (isFail(fl)) return fl;
   const feeUrl = `${IC}/items/upload-fee?assetType=${ASSET_TYPE[type]}`;
 
   if (p.action === "preflight") {
@@ -108,13 +109,14 @@ async function upload(p: Obj, f: F): Promise<RpcResult> {
       get(f, `${IC}/collectibles/check-item-upload-access?${qs({ targetType: 0, groupId: G })}`),
       getObj(f, feeUrl),
     ]);
+    const noFee = fee.ok ? unreadable(fee.data.price, "upload fee") : fee;
     const rows = manage?.ok ? (Array.isArray(manage.data) ? manage.data : isObj(manage.data) && Array.isArray(manage.data.data) ? manage.data.data : []) : [];
     return ok({
       assetType: type, ...(G ? { groupId: G, canManageGroup: manage?.ok ? rows.some((g) => isObj(g) && g.id === G) : null } : {}),
       uploadAccess: access.ok ? access.data : { error: access.error, code: access.code },
-      fee: fee.ok ? { price: fee.data.price, canAfford: fee.data.canAfford, balance: fee.data.balance } : { error: fee.error, code: fee.code },
+      fee: fee.ok && !noFee ? { price: fee.data.price, canAfford: fee.data.canAfford, balance: fee.data.balance } : { error: noFee?.error, code: noFee?.code },
       ...(fl ? { file: fileInfo(fl) } : {}),
-      next: fee.ok ? `roxtra_upload {"action":"upload","assetType":"${type}",${G ? `"groupId":${G},` : ""}"file":"…","name":"…","expectedFee":${fee.data.price}}` : undefined,
+      next: fee.ok && !noFee ? `roxtra_upload {"action":"upload","assetType":"${type}",${G ? `"groupId":${G},` : ""}"file":"…","name":"…","expectedFee":${fee.data.price}}` : undefined,
     });
   }
 
@@ -123,56 +125,52 @@ async function upload(p: Obj, f: F): Promise<RpcResult> {
   if (!name) return bad("name is required (at most 100 characters).");
   const description = p.description === undefined ? "" : str(p.description, 1000);
   if (description === undefined) return bad("description is at most 1000 characters.");
-  const uid = G ? null : await me(f);
+  const uid = await me(f);
   if (isFail(uid)) return uid;
-  const creator = G ? `group:${G}` : `user:${uid}`;
-  // Same file, creator and type within a day: return that job instead of paying the fee again.
-  const dup = await findJob((j) => j.kind === "upload" && j.fileHash === fl.sha256 && j.creator === creator && j.ids?.assetType === type
-    && Date.now() - j.at < DAY && j.state !== "failed");
-  if (dup && !(dup.state === "sending" && p.force === true)) {
-    return ok({ deduped: true, jobId: dup.id, state: dup.state, ...dup.ids,
-      note: dup.state === "sending"
-        ? "An identical upload's outcome is unknown (timeout or server error). Check roxtra_creations list first; pass force:true to upload again."
-        : "This file was already uploaded to this creator in the last 24 hours. Nothing was spent. Use the status action with this jobId." });
-  }
+  const s: Spend = { uid, kind: "upload", target: `${type}:${G ? `group:${G}` : `user:${uid}`}:${fl.sha256}`,
+    check: `roxtra_creations {"action":"list","assetType":"${type}"${G ? `,"groupId":${G}` : ""}} (is the item there?) and the Robux balance.` };
+  const prior = await priorSpend(s, p);
+  if (prior) return prior;
+  // Same file, creator and type within a day: return that finished job instead of paying the fee again.
+  const dup = await findJob((j) => j.kind === "upload" && j.ids?.target === s.target && Date.now() - j.at < DAY && ["done", "processing", "created"].includes(j.state));
+  if (dup) return ok({ deduped: true, jobId: dup.id, state: dup.state, ...dup.ids,
+    note: "This file was already uploaded to this creator in the last 24 hours. Nothing was spent. Use the status action with this jobId." });
   const fee = await getObj(f, feeUrl);
   if (!fee.ok) return fee;
-  const guard = priceGuard(fee.data.price, p.expectedFee, "upload fee");
+  const guard = priceGuard(fee.data.price, p.expectedFee, "upload fee", p.dryRun);
   if (guard) return guard;
   if (fee.data.canAfford === false) return { ok: false, code: "insufficient_funds", error: `The upload fee is ${fee.data.price} Robux and the balance is ${fee.data.balance}. Nothing was spent.` };
   const url = `${AP}/assets/user-auth/v1/assets`;
   const request = { displayName: name, description, assetType: type, creationContext: { creator: G ? { groupId: G } : { userId: uid }, expectedPrice: fee.data.price } };
   const form = { request, fileContent: [fl.blob, fl.name, fl.sha256] };
   if (p.dryRun === true) return write(p, f, "POST", url, undefined, { quote: { fee: fee.data.price, canAfford: fee.data.canAfford, balance: fee.data.balance } }, form);
-  // The job exists before the request, so a timeout still dedupes the retry.
-  const job = await saveJob({ kind: "upload", state: "sending", creator, fileHash: fl.sha256, quote: fee.data.price, ids: { assetType: type } });
-  const r = await send(f, url, typeof p.twoStepCode === "string" ? { twoStepCode: p.twoStepCode } : {}, { request, fileContent: [fl.blob, fl.name] });
-  if (!r.ok) {
-    if (!unknownOutcome(r)) await saveJob({ id: job.id, kind: "upload", state: "failed" });
-    return withJob(r, job.id);
-  }
-  const d = isObj(r.data) ? r.data : {};
-  const operationId = typeof d.path === "string" ? d.path.split("/").pop() : typeof d.operationId === "string" ? d.operationId : undefined;
-  const assetId = isObj(d.response) ? posInt(d.response.assetId) : null;
-  await saveJob({ id: job.id, kind: "upload", state: assetId ? "created" : "processing", ids: { assetType: type, ...(operationId ? { operationId } : {}), ...(assetId ? { assetId } : {}) } });
-  return ok({ jobId: job.id, operationId, ...(assetId ? { assetId } : {}), feePaid: fee.data.price,
-    note: "The fee is not refunded if moderation rejects the item.", next: `roxtra_upload {"action":"status","jobId":"${job.id}","wait":30}` });
+  const opOf = (d: Obj) => pathId(typeof d.path === "string" ? d.path.split("/").pop() : d.operationId) ?? undefined;
+  const assetOf = (d: Obj) => isObj(d.response) ? posInt(d.response.assetId) : null;
+  const x = await spend({ ...s, quote: fee.data.price, ids: { assetType: type } }, p,
+    () => rbxMultipart(url, { request, fileContent: [fl.blob, fl.name] }, f, code(p)), proven((d) => opOf(d) || assetOf(d)));
+  if (!x.ok) return x;
+  const d = x.r.data as Obj, operationId = opOf(d), assetId = assetOf(d);
+  await saveJob({ id: x.jobId, kind: "upload", state: assetId ? "created" : "processing", ids: { target: s.target, assetType: type, ...(operationId ? { operationId } : {}), ...(assetId ? { assetId } : {}) } });
+  return ok({ jobId: x.jobId, operationId, ...(assetId ? { assetId } : {}), feePaid: fee.data.price,
+    note: "The fee is not refunded if moderation rejects the item.", next: `roxtra_upload {"action":"status","jobId":"${x.jobId}","wait":30}` });
 }
 
 async function uploadStatus(p: Obj, f: F): Promise<RpcResult> {
+  const clash = onlyOne(p, "jobId", "operationId", "assetId", "assetIds");
+  if (clash) return clash;
   const many = p.assetIds === undefined ? null : idList(p.assetIds);
   if (p.assetIds !== undefined && !many) return bad("assetIds must be 1-100 positive integers.");
   if (many) return send(f, `${IC}/creations/get-asset-details`, { method: "POST", body: { AssetIds: many } });
   let job: Job | null = null;
   if (p.jobId !== undefined) {
-    if (typeof p.jobId !== "string" || !(job = await getJob(p.jobId))) return { ok: false, code: "not_found", error: "No job with that jobId (jobs are kept 7 days)." };
+    if (typeof p.jobId !== "string" || !(job = await getJob(p.jobId)) || job.kind !== "upload") return { ok: false, code: "not_found", error: "No upload job with that jobId (jobs are kept 7 days)." };
   }
-  if (job?.state === "sending") return ok({ jobId: job.id, state: "unknown", note: "The upload request got no clear answer. Check roxtra_creations list before uploading again." });
+  if (job?.state === "sending" || job?.state === "unknown") return ok({ jobId: job.id, state: "unknown", note: "The upload request got no clear answer, so the fee may be paid. Check roxtra_creations list and the Robux balance. Only if the item is not there, upload again with force:true." });
   if (job?.state === "failed") return ok({ jobId: job.id, state: "failed" });
-  const opId = typeof job?.ids?.operationId === "string" ? job.ids.operationId : str(p.operationId, 200);
+  const opId = pathId(job ? job.ids?.operationId : p.operationId);
+  if (p.operationId !== undefined && !opId) return bad("operationId has the wrong format.");
   let A = posInt(job?.ids?.assetId) ?? (p.assetId === undefined ? null : posInt(p.assetId));
   if (!opId && !A) return bad("Give jobId, operationId, assetId or assetIds.");
-  if (opId && !/^[\w-]+$/.test(opId)) return bad("operationId has the wrong format.");
   const wait = p.wait === undefined ? 0 : Math.min(45, Math.max(0, Number(p.wait) || 0));
   // Stays well under the bridge's 90 s write stop: at most 45 s of polling, every 5 s.
   const end = Date.now() + wait * 1000;
@@ -206,6 +204,8 @@ async function uploadStatus(p: Obj, f: F): Promise<RpcResult> {
 // ── roxtra_listing: put an item on sale, reprice, take off sale, restock ──────────────────────────────────────
 type Target = { id: number; type: 0 | 1 };
 function target(p: Obj): Target | Failure {
+  const clash = onlyOne(p, "assetId", "bundleId");
+  if (clash) return clash;
   if (p.bundleId !== undefined) { const b = posInt(p.bundleId); return b ? { id: b, type: 1 } : bad("bundleId must be a positive integer."); }
   const a = posInt(p.assetId);
   return a ? { id: a, type: 0 } : bad("assetId (or bundleId) is required.");
@@ -265,12 +265,14 @@ async function listing(p: Obj, f: F): Promise<RpcResult> {
         t.type === 0 ? get(f, `${AP}/marketplace-publishing-requirements-api/v1/requirements?AssetId=${t.id}`) : null,
       ]);
       if (!fee.ok) return fee;
-      const floorPrice = floor.ok ? floor.data.priceFloorInRobux : undefined;
+      const noFee = unreadable(fee.data.publishingFeeInRobux, "publishing fee");
+      if (noFee) return noFee;
+      const floorPrice = floor.ok ? robux(floor.data.priceFloorInRobux) : null;
       const opt = (r: RpcResult | null) => r === null ? undefined : r.ok ? r.data : { error: r.error, code: r.code };
       return ok({
         target: t, publishAccess: access.ok ? access.data : { error: access.error, code: access.code },
-        priceFloor: floorPrice ?? { error: !floor.ok ? floor.error : "missing" },
-        publishingFee: fee.data.publishingFeeInRobux, ...(price !== undefined ? { price, belowFloor: Number.isSafeInteger(floorPrice) && price < (floorPrice as number) } : {}),
+        priceFloor: floorPrice ?? { error: !floor.ok ? floor.error : "Could not read the price floor." },
+        publishingFee: fee.data.publishingFeeInRobux, ...(price !== undefined ? { price, belowFloor: floorPrice === null ? null : price < floorPrice } : {}),
         regionalPrices: opt(regional), commissionRates: opt(rates), requirements: opt(reqs),
         expectedFee: fee.data.publishingFeeInRobux,
         note: "The publishing fee is an advance, returned through sale rebates. Pass expectedFee to publish.",
@@ -284,10 +286,19 @@ async function listing(p: Obj, f: F): Promise<RpcResult> {
       if (p.groupId !== undefined && !G) return bad("groupId must be a positive integer.");
       const uid = await me(f);
       if (isFail(uid)) return uid;
+      const s: Spend = { uid, kind: "publish", target: `${t.type}:${t.id}`,
+        check: `roxtra_listing {"action":"get","${t.type ? "bundleId" : "assetId"}":${t.id}} (a collectibleItemId or saleStatus on_sale means it went through) and the Robux balance.` };
+      // A listing that was not there before the earlier try proves that try went through.
+      const prior = await priorSpend(s, p, async (job) => {
+        const now = await readItem(f, t);
+        return now.ok && ((now.C && now.C !== job.ids?.C) || (now.item.saleStatus === 0 && job.ids?.onSale !== true))
+          ? { status: "published", collectibleItemId: now.C, price: now.item.price } : null;
+      });
+      if (prior) return prior;
       const [it, { floor, fee }] = await Promise.all([readItem(f, t), fees(f, t, c)]);
       if (!it.ok) return it;
       if (!fee.ok) return fee;
-      const guard = priceGuard(fee.data.publishingFeeInRobux, p.expectedFee, "publishing fee");
+      const guard = priceGuard(fee.data.publishingFeeInRobux, p.expectedFee, "publishing fee", p.dryRun);
       if (guard) return guard;
       if (!c.isFree) {
         if (!floor.ok) return floor;
@@ -297,12 +308,8 @@ async function listing(p: Obj, f: F): Promise<RpcResult> {
       const name = p.name === undefined ? str(it.item.name) : str(p.name, 100);
       const description = p.description === undefined ? str(it.item.description) ?? "" : str(p.description, 1000);
       if (!name || description === undefined) return bad("name (at most 100) or description (at most 1000) is invalid.");
-      const creator = G ? `group:${G}` : `user:${uid}`;
-      // One idempotency token per listing intent: a retry after a timeout reuses it, so Roblox publishes once.
-      const prev = await findJob((j) => j.kind === "publish" && j.ids?.target === `${t.type}:${t.id}` && j.state !== "done" && j.state !== "failed");
-      const token = prev?.token ?? crypto.randomUUID();
       const body = {
-        idempotencyToken: token, targetId: t.id, targetType: t.type, publishingType: c.publishingType,
+        targetId: t.id, targetType: t.type, publishingType: c.publishingType,
         ...(G ? { creatorGroupId: G, publisherUserId: uid } : { creatorUserId: uid }),
         agreedPublishingFee: fee.data.publishingFeeInRobux, quantity: c.quantity, quantityLimitPerUser: c.quantityLimitPerUser,
         resaleRestriction: c.resaleRestriction, priceInRobux: c.isFree ? 0 : price, priceOffset: 0, isFree: c.isFree,
@@ -310,17 +317,19 @@ async function listing(p: Obj, f: F): Promise<RpcResult> {
         ...(str(p.onSaleTime, 40) ? { onSaleTime: p.onSaleTime } : {}), ...(str(p.offSaleTime, 40) ? { offSaleTime: p.offSaleTime } : {}),
       };
       const url = `${IC}/collectibles`;
-      if (p.dryRun === true) return write(p, f, "POST", url, body, { quote: { publishingFee: fee.data.publishingFeeInRobux, priceFloor: floor.ok ? floor.data.priceFloorInRobux : null } });
-      const job = await saveJob({ ...(prev ? { id: prev.id } : {}), kind: "publish", state: "sending", creator, token, quote: fee.data.publishingFeeInRobux, ids: { target: `${t.type}:${t.id}` } });
-      const r = await write(p, f, "POST", url, body);
-      if (!r.ok) {
-        if (!unknownOutcome(r)) await saveJob({ id: job.id, kind: "publish", state: "failed" });
-        return withJob(r, job.id);
-      }
-      const status = isObj(r.data) ? r.data.status : undefined;
-      await saveJob({ id: job.id, kind: "publish", state: status === 1 ? "failed" : "done" });
-      return ok({ jobId: job.id, status: status === 0 ? "published" : status === 1 ? "failed" : status === 2 ? "in_progress" : status, result: r.data,
-        feePaid: fee.data.publishingFeeInRobux, next: `roxtra_listing {"action":"get","${t.type ? "bundleId" : "assetId"}":${t.id},"expectPrice":${body.priceInRobux}}` });
+      if (p.dryRun === true) return write(p, f, "POST", url, { idempotencyToken: "<set when sent>", ...body }, { quote: { publishingFee: fee.data.publishingFeeInRobux, priceFloor: floor.ok ? floor.data.priceFloorInRobux : null } });
+      // 200 with status 0 = published, 1 = failed, 2 = in progress. Anything else says nothing.
+      const x = await spend({ ...s, quote: fee.data.publishingFeeInRobux, ids: { C: it.C, onSale: it.item.saleStatus === 0 } }, p,
+        (token) => rbxRequest(url, { method: "POST", body: { idempotencyToken: token, ...body }, ...code(p) }, f), (r) => {
+          const status = isObj(r.data) ? r.data.status : undefined;
+          return !r.ok ? byStatus(r) : status === 0 ? "done" : status === 2 ? "pending"
+            : status === 1 ? { ok: false, code: "publish_failed", error: "Roblox reported that publishing failed.", details: { result: r.data } } : "unknown";
+        });
+      if (!x.ok) return x;
+      const next = `roxtra_listing {"action":"get","${t.type ? "bundleId" : "assetId"}":${t.id},"expectPrice":${body.priceInRobux}}`;
+      return ok(x.pending
+        ? { jobId: x.jobId, status: "in_progress", result: x.r.data, note: "Roblox is still publishing. Do not publish again: check with get.", next }
+        : { jobId: x.jobId, status: "published", result: x.r.data, feePaid: fee.data.publishingFeeInRobux, next });
     }
     case "get": {
       const kind = t.type ? "Bundle" : "Asset";
@@ -362,7 +371,7 @@ async function listing(p: Obj, f: F): Promise<RpcResult> {
       if (!Object.keys(body).length) return bad("Nothing to change: give onSale, price, isFree, limitPerUser, resellable, regionalPricing, saleLocation, onSaleTime or offSaleTime.");
       // Going on sale or changing the price sells at a price: the chat must know the live one.
       if (p.onSale === true || price !== undefined || p.isFree !== undefined) {
-        const guard = priceGuard(c.item.price, p.expectedPrice, "current price");
+        const guard = priceGuard(c.item.price, p.expectedPrice, "current price", p.dryRun);
         if (guard) return guard;
       }
       if (price !== undefined && p.isFree !== true) {
@@ -392,17 +401,44 @@ async function listing(p: Obj, f: F): Promise<RpcResult> {
     case "restock_quote": case "restock": {
       const add = posInt(p.quantity);
       if (!add) return bad("quantity (the number of copies to add) is required.");
+      const totalOf = (item: Obj) => isObj(item.collectibleDetails) ? robux(item.collectibleDetails.totalQuantity) : null;
+      let s: Spend | null = null, open = null as Job | null;
+      if (a === "restock") {
+        const uid = await me(f);
+        if (isFail(uid)) return uid;
+        s = { uid, kind: "restock", target: `${t.type}:${t.id}`,
+          check: `roxtra_listing {"action":"get","${t.type ? "bundleId" : "assetId"}":${t.id}} (collectibleDetails.totalQuantity) and the Robux balance.` };
+        // A restock sets an absolute total: a live total at or above it proves the earlier one went through.
+        const prior = await priorSpend(s, p, async (job) => {
+          open = job;
+          const now = await readItem(f, t), live = now.ok ? totalOf(now.item) : null, to = robux(job.ids?.to);
+          return live !== null && to !== null && live >= to
+            ? { newTotalQuantity: to, currentTotal: live, note: `The earlier restock to ${to} copies went through. Nothing new was sent. Call again to add more.` } : null;
+        });
+        if (prior) return prior;
+      }
       const c = await collectible(f, t);
       if (!c.ok) return c;
+      const total = totalOf(c.item);
+      // Never add a second increment on top of an open one: force resends the same total, and only from the same start.
+      if (open) {
+        const from = robux(open.ids?.from), to = robux(open.ids?.to);
+        if (from === null || to === null || total !== from) return { ok: false, code: "unknown_outcome", error: `The copies on sale changed since the open restock to ${to ?? "an unknown total"}. Nothing was sent. Finish that restock on Creator Hub, then call again.`, details: { jobId: open.id, from, to, currentTotal: total } };
+        if (add !== to - from) return bad(`The open restock adds ${to - from} copies (total ${to}). Force can only repeat that one: pass quantity:${to - from}.`);
+      }
       const [elig, fee] = await Promise.all([getObj(f, `${IC}/collectibles/${c.C}/restock-eligibility`), getObj(f, `${IC}/collectibles/${c.C}/restocking-fees?AdditionalQuantity=${add}`)]);
       if (!fee.ok) return fee;
-      const total = isObj(c.item.collectibleDetails) ? robux(c.item.collectibleDetails.totalQuantity) : null;
-      if (a === "restock_quote") return ok({ eligibility: elig.ok ? elig.data : { error: elig.error }, restockingFee: fee.data.restockingFeeInRobux, unitFee: fee.data.unitRestockingFeeInRobux, currentTotal: total, expectedFee: fee.data.restockingFeeInRobux });
+      const noFee = unreadable(fee.data.restockingFeeInRobux, "restocking fee");
+      if (noFee) return noFee;
+      if (!s) return ok({ eligibility: elig.ok ? elig.data : { error: elig.error }, restockingFee: fee.data.restockingFeeInRobux, unitFee: fee.data.unitRestockingFeeInRobux, currentTotal: total, expectedFee: fee.data.restockingFeeInRobux });
       if (elig.ok && elig.data.isEligible === false) return { ok: false, code: "not_eligible", error: "Roblox says this item cannot be restocked now.", details: elig.data };
-      const guard = priceGuard(fee.data.restockingFeeInRobux, p.expectedFee, "restocking fee");
+      const guard = priceGuard(fee.data.restockingFeeInRobux, p.expectedFee, "restocking fee", p.dryRun);
       if (guard) return guard;
       if (total === null) return { ok: false, code: "bad_response", error: "Could not read the item's current total quantity. Nothing was spent." };
-      return write(p, f, "POST", `${IC}/collectibles/${c.C}/restock`, { newTotalQuantity: total + add, agreedRestockingFee: fee.data.restockingFeeInRobux });
+      const url = `${IC}/collectibles/${c.C}/restock`, body = { newTotalQuantity: total + add, agreedRestockingFee: fee.data.restockingFeeInRobux };
+      if (p.dryRun === true) return write(p, f, "POST", url, body, { quote: { restockingFee: fee.data.restockingFeeInRobux, currentTotal: total } });
+      const x = await spend({ ...s, quote: fee.data.restockingFeeInRobux, ids: { from: total, to: total + add } }, p, () => rbxRequest(url, { method: "POST", body, ...code(p) }, f));
+      return x.ok ? ok({ jobId: x.jobId, newTotalQuantity: total + add, feePaid: fee.data.restockingFeeInRobux, result: x.r.data }) : x;
     }
     case "delist_permanently":
       return write(p, f, "POST", `${IC}/delist-item?TargetType=${t.type}&TargetId=${t.id}`, undefined, { warning: "Permanent: the item can never be sold again." });
@@ -410,23 +446,38 @@ async function listing(p: Obj, f: F): Promise<RpcResult> {
   }
 }
 
+/** Every field of a payload, nested ones too (Roblox reads the names without regard to case). */
+const fieldsOf = (v: unknown): [string, unknown][] => Array.isArray(v) ? v.flatMap(fieldsOf)
+  : isObj(v) ? Object.entries(v).flatMap(([k, x]): [string, unknown][] => [[k, x], ...fieldsOf(x)]) : [];
+/** JSON text that does not depend on the order of the keys. */
+const stable = (v: unknown) => JSON.stringify(v, (_, x) => isObj(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a < b ? -1 : 1)) : x);
 async function bulkUpdate(p: Obj, f: F): Promise<RpcResult> {
   const types = Array.isArray(p.assetTypes) && p.assetTypes.length ? p.assetTypes.map((x) => ASSET_TYPE[String(x)]) : null;
   if (!types || types.some((x) => !x)) return bad(`assetTypes must list asset type names (${Object.keys(ASSET_TYPE).slice(0, 12).join(", ")}, …).`);
   if (!isObj(p.payload) || !Object.keys(p.payload).length) return bad("payload (the fields to set on every item) is required.");
   const G = p.groupId === undefined ? undefined : posInt(p.groupId);
   if (G === null) return bad("groupId must be a positive integer.");
+  const fields = fieldsOf(p.payload);
+  if (p.resaleForever !== true && fields.some(([k, v]) => /resal|resell/i.test(k) && v !== 2 && v !== false)) {
+    return bad("payload turns on resale, which is permanent and ends restocking on every item. Pass resaleForever:true to confirm (resaleRestriction 2 = no resale).");
+  }
   // A bulk price has no single live value to compare: the chat confirms the exact price it sets instead.
-  if ("priceInRobux" in p.payload && p.payload.priceInRobux !== p.expectedPrice) return bad("payload sets priceInRobux: pass the same number as expectedPrice to confirm it.");
-  const key = JSON.stringify({ G, types, payload: p.payload });
-  const prev = await findJob((j) => j.kind === "bulk" && j.fileHash === key && j.state !== "done" && Date.now() - j.at < DAY);
-  const token = prev?.token ?? crypto.randomUUID();
-  const body = { idempotencyKey: token, ...(G ? { groupId: G } : {}), updateTargets: { assetType: types }, updatePayload: p.payload };
-  if (p.dryRun === true) return write(p, f, "PATCH", `${IC}/collectibles/bulk-update`, body);
-  const job = await saveJob({ ...(prev ? { id: prev.id } : {}), kind: "bulk", state: "sending", fileHash: key, token });
-  const r = await write(p, f, "PATCH", `${IC}/collectibles/bulk-update`, body);
-  if (r.ok || !unknownOutcome(r)) await saveJob({ id: job.id, kind: "bulk", state: r.ok ? "done" : "failed" });
-  return r;
+  const prices = fields.filter(([k]) => k.toLowerCase() === "priceinrobux").map(([, v]) => v);
+  if (prices.some((v) => robux(v) === null)) return bad("payload.priceInRobux must be a whole number of Robux.");
+  if (prices.some((v) => v !== p.expectedPrice) && !(p.dryRun === true && p.expectedPrice === undefined)) return bad("payload sets priceInRobux: pass the same number as expectedPrice to confirm it.");
+  const uid = await me(f);
+  if (isFail(uid)) return uid;
+  const s: Spend = { uid, kind: "bulk", target: `${G ? `group:${G}` : "own"}:${[...new Set(types)].sort((x, y) => x - y).join(",")}`,
+    check: `roxtra_creations {"action":"list"${G ? `,"groupId":${G}` : ""}} and roxtra_listing get on a few of the items (did the fields change?).` };
+  let open = null as Job | null;
+  const prior = await priorSpend(s, p, async (job) => { open = job; return null; });
+  if (prior) return prior;
+  const url = `${IC}/collectibles/bulk-update`, body = { ...(G ? { groupId: G } : {}), updateTargets: { assetType: types }, updatePayload: p.payload };
+  if (p.dryRun === true) return write(p, f, "PATCH", url, { idempotencyKey: "<set when sent>", ...body });
+  // The key belongs to one payload: a forced call with other fields gets a new key, or Roblox could take it for the old one.
+  const payload = stable(p.payload), key = open?.ids?.payload === payload ? open.ids.key : crypto.randomUUID();
+  const x = await spend({ ...s, ids: { payload, key } }, p, () => rbxRequest(url, { method: "PATCH", body: { idempotencyKey: key, ...body }, ...code(p) }, f));
+  return x.ok ? ok({ jobId: x.jobId, result: x.r.data }) : x;
 }
 
 // ── roxtra_creations: browse and organise created items, bundles, appeals ─────────────────────────────────────
@@ -434,8 +485,8 @@ async function creations(p: Obj, f: F): Promise<RpcResult> {
   const G = p.groupId === undefined ? undefined : posInt(p.groupId);
   if (G === null) return bad("groupId must be a positive integer.");
   const cursor = p.cursor === undefined ? undefined : str(p.cursor, 2000);
-  const folder = p.folderId === undefined ? undefined : str(p.folderId, 100);
-  if (folder !== undefined && !/^[\w-]+$/.test(folder)) return bad("folderId has the wrong format.");
+  const folder = p.folderId === undefined ? undefined : pathId(p.folderId);
+  if (folder === null) return bad("folderId has the wrong format.");
   const needFolder = () => folder ? null : bad("folderId is required.");
   const items = () => {
     const ids = idList(p.assetIds);
@@ -468,11 +519,13 @@ async function creations(p: Obj, f: F): Promise<RpcResult> {
     case "prefs_get": return get(f, `${IC}/preferences/publishing?${qs({ groupId: G })}`);
     case "prefs_set": {
       const cur = await getObj(f, `${IC}/preferences/publishing?${qs({ groupId: G })}`);
+      // Only a 404 means "no preferences yet"; any other failure hides the price this would replace.
+      if (!cur.ok && (cur.details as Obj | undefined)?.status !== 404) return cur;
       const exists = cur.ok && Object.keys(cur.data).length > 0;
       const price = p.price === undefined ? undefined : robux(p.price);
       if (price === null) return bad("price must be a whole number of Robux.");
-      if (price !== undefined && exists && cur.data.priceInRobux !== undefined) {
-        const guard = priceGuard(cur.data.priceInRobux, p.expectedPrice, "current default price");
+      if (price !== undefined && exists) {
+        const guard = priceGuard(cur.data.priceInRobux, p.expectedPrice, "current default price", p.dryRun);
         if (guard) return guard;
       }
       const loc = p.saleLocation === undefined ? undefined : SALE_LOCATION[String(p.saleLocation)];
@@ -488,8 +541,8 @@ async function creations(p: Obj, f: F): Promise<RpcResult> {
     case "prefs_clear": return write(p, f, "DELETE", `${IC}/preferences/publishing?${qs({ groupId: G })}`);
     case "bundle_quote": case "bundle_create": return bundle(p, f, G);
     case "bundle_status": {
-      const id = str(p.creationStatusId, 100);
-      return id && /^[\w-]+$/.test(id) ? get(f, `${IC}/bundles/status/${id}`) : bad("creationStatusId is required.");
+      const id = pathId(p.creationStatusId);
+      return id ? get(f, `${IC}/bundles/status/${id}`) : bad("creationStatusId is required.");
     }
     case "appeal_status": case "appeal_metadata": {
       const t = target(p);
@@ -514,46 +567,53 @@ async function bundle(p: Obj, f: F, G: number | undefined): Promise<RpcResult> {
   if (!fee.ok) return fee;
   const ctx = { bundleName: name, bundleDescription: description, bundleType: p.bundleType, ...(G ? { groupId: G } : {}),
     ...(isObj(p.assetQuantities) ? { assetQuantities: p.assetQuantities } : {}) };
+  const noFee = unreadable(fee.data.price, "bundle creation fee");
+  if (noFee) return noFee;
   if (p.action === "bundle_quote") {
     const c = await send(f, `${IC}/bundles/create-context`, { method: "POST", body: ctx });
     return ok({ creationFee: fee.data.price, canAfford: fee.data.canAfford, balance: fee.data.balance, context: c.ok ? c.data : { error: c.error, code: c.code }, expectedFee: fee.data.price });
   }
-  const guard = priceGuard(fee.data.price, p.expectedFee, "bundle creation fee");
+  const uid = await me(f);
+  if (isFail(uid)) return uid;
+  const s: Spend = { uid, kind: "bundle", target: `${G ? `group:${G}` : `user:${uid}`}:${p.bundleType}:${[...ids].sort((x, y) => x - y).join(",")}`,
+    check: `roxtra_creations {"action":"list"${G ? `,"groupId":${G}` : ""}} (is the bundle there?) and the Robux balance.` };
+  let open = null as Job | null;
+  const prior = await priorSpend(s, p, async (job) => { open = job; return null; });
+  if (prior) return prior;
+  const made = await findJob((j) => j.kind === "bundle" && j.ids?.target === s.target && (j.state === "done" || j.state === "created") && Date.now() - j.at < DAY);
+  if (made) return ok({ deduped: true, jobId: made.id, ...made.ids, note: "This bundle was already created. Nothing was spent." });
+  const guard = priceGuard(fee.data.price, p.expectedFee, "bundle creation fee", p.dryRun);
   if (guard) return guard;
-  const key = `${p.bundleType}:${[...ids].sort((x, y) => x - y).join(",")}`, creator = G ? `group:${G}` : "user";
-  const prev = await findJob((j) => j.kind === "bundle" && j.fileHash === key && j.creator === creator && j.state !== "failed" && Date.now() - j.at < DAY);
-  if (prev?.ids?.creationStatusId) return ok({ deduped: true, jobId: prev.id, ...prev.ids, note: "This bundle was already created. Nothing was spent." });
   const body = (operationId: unknown) => ({ bundleType: p.bundleType, name, description, assetIds: ids, operationId, agreedCreationFee: fee.data.price });
   if (p.dryRun === true) return write(p, f, "POST", `${IC}/bundles`, body("<from POST /v1/bundles/create-context>"), { first: { method: "POST", url: `${IC}/bundles/create-context`, body: ctx }, quote: { creationFee: fee.data.price } });
-  // The context's operationId is the idempotency key: a retry reuses it.
-  let operationId = prev?.token;
+  // The context's operationId is the idempotency key: a forced resend reuses it.
+  let operationId = open?.ids?.operationId;
   if (!operationId) {
     const c = await send(f, `${IC}/bundles/create-context`, { method: "POST", body: ctx });
     if (!c.ok) return c;
     operationId = isObj(c.data) && typeof c.data.operationId === "string" ? c.data.operationId : undefined;
     if (!operationId) return { ok: false, code: "bad_response", error: "Roblox did not return a bundle operationId. Nothing was spent." };
   }
-  const job = await saveJob({ ...(prev ? { id: prev.id } : {}), kind: "bundle", state: "sending", creator, fileHash: key, token: operationId, quote: fee.data.price });
-  const r = await write(p, f, "POST", `${IC}/bundles`, body(operationId));
-  if (!r.ok) {
-    if (!unknownOutcome(r)) await saveJob({ id: job.id, kind: "bundle", state: "failed" });
-    return withJob(r, job.id);
-  }
-  const creationStatusId = isObj(r.data) ? r.data.creationStatusId : undefined;
-  await saveJob({ id: job.id, kind: "bundle", state: "created", ids: { creationStatusId } });
-  return ok({ jobId: job.id, creationStatusId, feePaid: fee.data.price, next: `roxtra_creations {"action":"bundle_status","creationStatusId":"${creationStatusId}"}` });
+  const x = await spend({ ...s, quote: fee.data.price, ids: { operationId } }, p,
+    () => rbxRequest(`${IC}/bundles`, { method: "POST", body: body(operationId), ...code(p) }, f), proven((d) => pathId(d.creationStatusId)));
+  if (!x.ok) return x;
+  const creationStatusId = (x.r.data as Obj).creationStatusId;
+  await saveJob({ id: x.jobId, kind: "bundle", state: "created", ids: { target: s.target, creationStatusId } });
+  return ok({ jobId: x.jobId, creationStatusId, feePaid: fee.data.price, next: `roxtra_creations {"action":"bundle_status","creationStatusId":"${creationStatusId}"}` });
 }
 
 // Rejected items (violations) and their appeals: moderation-appeal-service, as Roblox's Violations & Appeals page calls it.
 // Source: that page's client code plus read-only live GETs (all 200). The appeal POST itself was never captured live.
 const MAS = `${AP}/moderation-appeal-service`;
 async function violations(p: Obj, f: F, cursor: string | undefined): Promise<RpcResult> {
+  const clash = onlyOne(p, "violationId", "assetId");
+  if (clash) return clash;
   const uid = await me(f);
   if (isFail(uid)) return uid;
   const A = p.assetId === undefined ? null : posInt(p.assetId);
   if (p.assetId !== undefined && !A) return bad("assetId must be a positive integer.");
-  const vid = p.violationId === undefined ? null : str(p.violationId, 100);
-  if (p.violationId !== undefined && !(vid && /^[\w-]+$/.test(vid))) return bad("violationId has the wrong format.");
+  const vid = pathId(p.violationId);
+  if (p.violationId !== undefined && !vid) return bad("violationId has the wrong format.");
   const page = (token?: string) => getObj(f, `${MAS}/v1/users/${uid}/violations?${qs({ page_size: clampLimit(p.limit, 50, 100), page_token: token })}`);
   const ofAsset = (v: unknown) => isObj(v) && isObj(v.content) && String(v.content.asset_id) === String(A);
   if (p.action === "violations") {
@@ -598,38 +658,41 @@ async function violations(p: Obj, f: F, cursor: string | undefined): Promise<Rpc
 // ── roxtra_badge ──────────────────────────────────────────────────────────────────────────────────────────────
 // Badges cost 100 Robux once the universe's free daily quota is used (creator-docs production/publishing/badges.md).
 const BADGE_FEE = 100;
-async function badge(p: Obj, f: F): Promise<RpcResult> {
-  const fl = await file(p);
-  if (isFail(fl)) return fl;
+const badgeFee = (quota: unknown) => robux(quota) === null ? null : (quota as number) > 0 ? 0 : BADGE_FEE;
+async function badge(p: Obj, f: F, fl: StagedFile | null): Promise<RpcResult> {
   switch (p.action) {
     case "quota": {
       const U = need(p, "universeId");
       if (isFail(U)) return U;
       const r = await get(f, `${BD}/universes/${U}/free-badges-quota`);
-      return r.ok ? ok({ freeBadgesLeft: r.data, createFee: Number(r.data) > 0 ? 0 : BADGE_FEE }) : r;
+      return r.ok ? unreadable(badgeFee(r.data), "badge fee") ?? ok({ freeBadgesLeft: r.data, createFee: badgeFee(r.data) }) : r;
     }
     case "create": {
       const U = need(p, "universeId");
       if (isFail(U)) return U;
       const name = str(p.name, 50), description = str(p.description ?? "", 1000);
       if (!name || description === undefined) return bad("name (at most 50 characters) is required; description at most 1000.");
+      const uid = await me(f);
+      if (isFail(uid)) return uid;
+      const s: Spend = { uid, kind: "badge", target: `${U}:${name}`, check: `roxtra_badges {"universeId":${U}} (is "${name}" there?) and the Robux balance.` };
+      // A badge of this name made since the earlier try proves that try went through (5 minutes for clocks that differ).
+      const prior = await priorSpend(s, p, async (job) => {
+        const l = await getObj(f, `${BD}/universes/${U}/badges?limit=100&sortOrder=Desc`);
+        const b = l.ok && Array.isArray(l.data.data) ? l.data.data.find((x) => isObj(x) && x.name === name && Date.parse(String(x.created)) > job.at - 300_000) : null;
+        return b ? { id: b.id, name } : null;
+      });
+      if (prior) return prior;
       const q = await get(f, `${BD}/universes/${U}/free-badges-quota`);
       if (!q.ok) return q;
-      const cost = Number.isSafeInteger(q.data) ? ((q.data as number) > 0 ? 0 : BADGE_FEE) : null;
-      const guard = priceGuard(cost, p.expectedFee, "badge fee");
+      const cost = badgeFee(q.data);
+      const guard = priceGuard(cost, p.expectedFee, "badge fee", p.dryRun);
       if (guard) return guard;
-      // Roblox does not charge twice for the same idempotencyKey; keep it in a job so a retry reuses it.
-      const key = `${U}:${name}:${fl?.sha256 ?? ""}`;
-      const prev = await findJob((j) => j.kind === "badge" && j.fileHash === key && j.state !== "done" && j.state !== "failed" && Date.now() - j.at < DAY);
-      const token = prev?.token ?? crypto.randomUUID();
-      const form = { name, description, paymentSourceType: p.paymentSource === "Group" ? 2 : 1, expectedCost: cost, isActive: p.enabled !== false,
-        idempotencyKey: token, ...(fl ? { files: [fl.blob, fl.name] } : {}) };
+      const form = { name, description, paymentSourceType: p.paymentSource === "Group" ? 2 : 1, expectedCost: cost, isActive: p.enabled !== false };
       const url = `${BD}/universes/${U}/badges`;
-      if (p.dryRun === true) return write(p, f, "POST", url, undefined, { quote: { badgeFee: cost } }, { ...form, ...(fl ? { files: [fl.blob, fl.name, fl.sha256] } : {}) });
-      const job = await saveJob({ ...(prev ? { id: prev.id } : {}), kind: "badge", state: "sending", fileHash: key, token, quote: cost });
-      const r = await write(p, f, "POST", url, undefined, {}, form);
-      if (r.ok || !unknownOutcome(r)) await saveJob({ id: job.id, kind: "badge", state: r.ok ? "done" : "failed" });
-      return r.ok ? ok({ ...(isObj(r.data) ? r.data : { data: r.data }), feePaid: cost }) : withJob(r, job.id);
+      if (p.dryRun === true) return write(p, f, "POST", url, undefined, { quote: { badgeFee: cost } }, { ...form, idempotencyKey: "<set when sent>", ...(fl ? { files: [fl.blob, fl.name, fl.sha256] } : {}) });
+      const x = await spend({ ...s, quote: cost }, p,
+        (token) => rbxMultipart(url, { ...form, idempotencyKey: token, ...(fl ? { files: [fl.blob, fl.name] } : {}) }, f, code(p)), proven((d) => posInt(d.id)));
+      return x.ok ? ok({ ...(x.r.data as Obj), jobId: x.jobId, feePaid: cost }) : x;
     }
     case "update": {
       const B = need(p, "badgeId");
@@ -665,9 +728,12 @@ async function badge(p: Obj, f: F): Promise<RpcResult> {
 // ── roxtra_cloud_assets, cookie actions (the key actions run in node) ─────────────────────────────────────────
 const SUBJECT: Record<string, string> = { User: "User", Group: "Group", Universe: "Universe" };
 async function cloudAssets(p: Obj, f: F): Promise<RpcResult> {
-  const A = posInt(p.assetId);
+  const clash = onlyOne(p, "assetId", "assetIds");
+  if (clash) return clash;
+  const A = posInt(p.assetId), version = posInt(p.version);
+  if (p.version !== undefined && !version) return bad("version must be a positive integer.");
   const needA = () => A ? null : bad("assetId is required.");
-  const source = () => ({ sourceAssetId: A, ...(posInt(p.version) ? { sourceAssetVersionNumber: p.version } : {}) });
+  const source = () => ({ sourceAssetId: A, ...(version ? { sourceAssetVersionNumber: version } : {}) });
   switch (p.action) {
     case "dependencies":
       return needA() ?? send(f, `${AP}/creator-asset-tooling-api/v1/dependencies`, { method: "POST", body: { sourceAssetIdentifier: source(), pageSize: clampLimit(p.limit, 50, 100), ...(str(p.cursor, 2000) ? { pageToken: p.cursor } : {}) } });
@@ -692,10 +758,10 @@ async function cloudAssets(p: Obj, f: F): Promise<RpcResult> {
       if (ids.length > 1) return bad("share_revoke takes one assetId.");
       return write(p, f, "DELETE", `${AP}/asset-permissions-api/v1/assets/${ids[0]}/permissions`, { requests: [{ subjectType, subjectId: String(subjectId), action }] });
     }
-    case "package_notes": return needA() ?? get(f, `${AP}/packages-api/v1/packages/assets/${A}/versions/notes${posInt(p.version) ? `?versionNumbers=${p.version}` : ""}`);
+    case "package_notes": return needA() ?? get(f, `${AP}/packages-api/v1/packages/assets/${A}/versions/notes${version ? `?versionNumbers=${version}` : ""}`);
     case "set_package_note": {
-      const v = posInt(p.version), message = str(p.message, 1000);
-      return needA() ?? (v && message ? write(p, f, "POST", `${AP}/packages-api/v1/packages/version-note/${A}/versions/${v}`, { message }) : bad("version and message are required."));
+      const message = str(p.message, 1000);
+      return needA() ?? (version && message ? write(p, f, "POST", `${AP}/packages-api/v1/packages/version-note/${A}/versions/${version}`, { message }) : bad("version and message are required."));
     }
     case "packages": {
       const U = need(p, "universeId");
@@ -710,6 +776,8 @@ const SEARCH_CATEGORY = ["Model", "Plugin", "Audio", "Decal", "MeshPart", "Video
 async function creatorStore(p: Obj, f: F): Promise<RpcResult> {
   switch (p.action) {
     case "search": {
+      const clash = onlyOne(p, "userId", "groupId");
+      if (clash) return clash;
       const cat = p.category === undefined ? "Model" : String(p.category);
       if (!SEARCH_CATEGORY.includes(cat)) return bad(`category must be one of ${SEARCH_CATEGORY.join(", ")}.`);
       return get(f, `${AP}/toolbox-service/v2/assets:search?${qs({ searchCategoryType: cat, query: str(p.query, 200), maxPageSize: clampLimit(p.limit, 30, 100), pageToken: str(p.cursor, 2000),

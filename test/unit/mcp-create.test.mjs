@@ -101,9 +101,12 @@ test("upload: a 5xx keeps the job as unknown so a retry does not pay twice; forc
     [/user-auth\/v1\/assets$/, () => { posts++; return posts === 1 ? json({}, 503) : json({ path: "operations/op-2" }); }, "POST"],
   ]);
   const p = () => ({ action: "upload", assetType: "Decal", file: stage(77), name: "D", expectedFee: 0 });
-  assert.equal((await run("create.upload", p(), f)).code, "http_error");
+  const first = await run("create.upload", p(), f);
+  assert.equal(first.code, "unknown_outcome");
   const dup = await run("create.upload", p(), f);
-  assert.equal(dup.data.deduped, true); assert.equal(dup.data.state, "sending"); assert.equal(posts, 1);
+  assert.deepEqual([dup.ok, dup.code, dup.details.jobId, posts], [false, "unknown_outcome", first.details.jobId, 1]);
+  const st = await run("create.upload", { action: "status", jobId: first.details.jobId }, f);
+  assert.equal(st.data.state, "unknown"); assert.match(st.data.note, /fee may be paid.*force:true/);
   const forced = await run("create.upload", { ...p(), force: true }, f);
   assert.equal(forced.data.operationId, "op-2"); assert.equal(posts, 2);
 });
@@ -124,9 +127,9 @@ test("listing quote reads access, floor, fee (with the sale settings), regional 
   assert.ok(seen.some((s) => s.url.includes("regional-pricing/preview?TargetType=0&TargetId=123&PublishingType=2&MinimumPrice=15&PriceOffset=0")));
 });
 
-test("listing publish: fee and floor guards send nothing; the body carries the agreed fee and price; a 5xx retry reuses the token", async () => {
+test("listing publish: fee and floor guards send nothing; the body carries the agreed fee and price; a forced resend after a 5xx reuses the token", async () => {
   let n = 0;
-  const { f, writes } = fake([...itemRoutes(), [/\/v1\/collectibles$/, () => (++n === 1 ? json({}, 500) : json({ status: 0 })), "POST"]]);
+  const { f, writes } = fake([...itemRoutes({ saleStatus: 1 }), [/\/v1\/collectibles$/, () => (++n === 1 ? json({}, 500) : json({ status: 0 })), "POST"]]);
   assert.equal((await run("create.listing", { action: "publish", assetId: 123, groupId: 7, price: 15, expectedFee: 9 }, f)).code, "price_changed");
   assert.equal((await run("create.listing", { action: "publish", assetId: 123, groupId: 7, price: 4, expectedFee: 10 }, f)).code, "price_floor");
   const d = await run("create.listing", { action: "publish", assetId: 123, groupId: 7, price: 15, expectedFee: 10, dryRun: true }, f);
@@ -134,12 +137,14 @@ test("listing publish: fee and floor guards send nothing; the body carries the a
   const body = d.data.body;
   assert.deepEqual([body.targetId, body.targetType, body.publishingType, body.creatorGroupId, body.publisherUserId, body.agreedPublishingFee, body.priceInRobux, body.priceOffset, body.resaleRestriction, body.name],
     [123, 0, 2, 7, 15, 10, 15, 0, 2, "Red"]);
-  assert.equal((await run("create.listing", { action: "publish", assetId: 123, groupId: 7, price: 15, expectedFee: 10 }, f)).code, "http_error");
-  const ok2 = await run("create.listing", { action: "publish", assetId: 123, groupId: 7, price: 15, expectedFee: 10 }, f);
+  assert.equal((await run("create.listing", { action: "publish", assetId: 123, groupId: 7, price: 15, expectedFee: 10 }, f)).code, "unknown_outcome");
+  assert.equal((await run("create.listing", { action: "publish", assetId: 123, groupId: 7, price: 15, expectedFee: 10 }, f)).code, "unknown_outcome");
+  assert.equal(writes().length, 1, "refused until checked");
+  const ok2 = await run("create.listing", { action: "publish", assetId: 123, groupId: 7, price: 15, expectedFee: 10, force: true }, f);
   assert.equal(ok2.data.status, "published");
   const [a, b2] = writes();
   assert.equal(a.url, `${IC}/collectibles`);
-  assert.equal(a.body.idempotencyToken, b2.body.idempotencyToken, "the retry reuses the idempotency token");
+  assert.equal(a.body.idempotencyToken, b2.body.idempotencyToken, "the forced resend reuses the idempotency token");
   assert.equal((await run("create.listing", { action: "publish", assetId: 123, resellable: true, price: 15, expectedFee: 10 }, f)).code, "bad_request", "resale needs resaleForever");
 });
 
@@ -340,4 +345,266 @@ test("write detection: listed reads are reads, every other action writes, dryRun
   assert.equal(M.isWrite("create.creations", { action: "violations" }), false);
   assert.equal(M.isWrite("create.creations", { action: "appeal_item" }), true);
   assert.equal(M.isWrite("create.badge", { action: "create" }), true);
+});
+
+// ── PR #23 review fixes ──
+const fresh = () => { store["mcp.jobs"] = {}; };
+const jobs = () => Object.values(store["mcp.jobs"] ?? {});
+const gone = () => { throw new DOMException("timed out", "TimeoutError"); };
+
+test("restock after a lost reply never adds a second increment (GPT 2)", async () => {
+  fresh();
+  let total = 10, reply = 503, applies = true;
+  const { f, writes } = fake([
+    [/items\?itemType=0&itemId=123/, () => json({ item: { collectibleDetails: { collectibleItemId: "c-1", totalQuantity: total } } })],
+    [/restock-eligibility/, () => json({ isEligible: true })], [/restocking-fees/, () => json({ restockingFeeInRobux: 20 })],
+    [/\/restock$/, (_, b) => { if (applies) total = b.newTotalQuantity; return json({}, reply); }, "POST"]]);
+  const go = (x = {}) => run("create.listing", { action: "restock", assetId: 123, quantity: 5, expectedFee: 20, ...x }, f);
+  const totals = () => writes().map((w) => w.body.newTotalQuantity);
+  // Applied, but the answer was a 503: the live total of 15 proves it, and nothing is sent again.
+  assert.equal((await go()).code, "unknown_outcome");
+  const again = await go();
+  assert.deepEqual([again.ok, again.data.reconciled, again.data.newTotalQuantity, again.data.currentTotal, totals()], [true, true, 15, 15, [15]]);
+  // Not applied: refused, also for another quantity; force sends the same total of 20.
+  applies = false;
+  assert.equal((await go()).code, "unknown_outcome");
+  assert.equal((await go()).code, "unknown_outcome");
+  assert.equal((await go({ quantity: 3 })).code, "unknown_outcome");
+  assert.equal((await go({ quantity: 3, force: true })).code, "bad_request");
+  assert.deepEqual(totals(), [15, 20]);
+  total = 17;
+  const moved = await go({ force: true });
+  assert.deepEqual([moved.code, moved.details.from, moved.details.to, moved.details.currentTotal], ["unknown_outcome", 15, 20, 17]);
+  total = 15; reply = 200; applies = true;
+  const forced = await go({ force: true });
+  assert.deepEqual([forced.ok, forced.data.newTotalQuantity, forced.data.feePaid, totals()], [true, 20, 20, [15, 20, 20]]);
+  assert.equal((await go()).data.newTotalQuantity, 25, "a settled restock does not block the next one");
+});
+
+test("publish: only a confirmed success reports feePaid; failed, in progress and unreadable answers do not (Gemini 6)", async () => {
+  let item = { name: "Red", description: "", saleStatus: 1 }, answer = { status: 1 };
+  const { f, writes } = fake([[/items\?itemType=0/, () => json({ item })], [/price-floor/, () => json({ priceFloorInRobux: 5 })], [/publishing-fees/, () => json({ publishingFeeInRobux: 10 })],
+    [/\/v1\/collectibles$/, () => json(answer), "POST"]]);
+  const go = (assetId, x = {}) => run("create.listing", { action: "publish", assetId, price: 15, expectedFee: 10, ...x }, f);
+  fresh();
+  const failed = await go(1);
+  assert.deepEqual([failed.ok, failed.code, jobs()[0].state], [false, "publish_failed", "failed"]);
+  assert.ok(!JSON.stringify(failed).includes("feePaid"));
+  answer = { status: 2 };
+  const slow = await go(2), token = writes().at(-1).body.idempotencyToken;
+  assert.deepEqual([slow.data.status, "feePaid" in slow.data], ["in_progress", false]);
+  assert.equal((await go(2)).code, "unknown_outcome", "an unfinished publish stays open");
+  answer = { status: 0 };
+  const done = await go(2, { force: true });
+  assert.deepEqual([done.data.status, done.data.feePaid, writes().at(-1).body.idempotencyToken], ["published", 10, token]);
+  for (const odd of [{}, { status: "0" }, null, { status: 9 }]) { fresh(); answer = odd; assert.equal((await go(3)).code, "unknown_outcome", JSON.stringify(odd)); }
+  // The listing appeared since: the open try went through, whatever price is asked now.
+  item = { ...item, saleStatus: 0, collectibleDetails: { collectibleItemId: "c-new" } };
+  const n = writes().length, live = await go(3, { price: 99 });
+  assert.deepEqual([live.data.reconciled, live.data.collectibleItemId, writes().length], [true, "c-new", n]);
+});
+
+test("publish: a listing that was there before the unclear try proves nothing", async () => {
+  fresh();
+  const { f, writes } = fake([...itemRoutes(), [/\/v1\/collectibles$/, () => json({}, 500), "POST"]]);
+  const go = () => run("create.listing", { action: "publish", assetId: 123, price: 15, expectedFee: 10 }, f);
+  await go();
+  assert.equal((await go()).code, "unknown_outcome");
+  assert.equal(writes().length, 1);
+});
+
+test("upload: an unclear group upload is refused, belongs to its user, and keeps no 2-step code", async () => {
+  fresh();
+  let uid = 15, answer = gone;
+  const { f, writes } = fake([[/authenticated/, () => json({ id: uid })], [/upload-fee/, () => json({ price: 80, canAfford: true })], [/user-auth/, () => answer(), "POST"]]);
+  const go = (x = {}) => run("create.upload", { action: "upload", assetType: "Shirt", groupId: 7, file: stage(9), name: "S", expectedFee: 80, twoStepCode: "123456", ...x }, f);
+  assert.equal((await go()).code, "unknown_outcome");
+  const r = await go({ name: "Other name" });
+  assert.deepEqual([r.ok, r.code, writes().length], [false, "unknown_outcome", 1]);
+  assert.ok(!JSON.stringify(store).includes("123456"));
+  uid = 16; answer = () => json({});
+  assert.equal((await go()).code, "unknown_outcome", "a 200 without an operation or asset is not a success");
+  assert.deepEqual(jobs().map((j) => j.creator).sort(), ["user:15", "user:16"]);
+  for (const j of jobs()) j.state = "done";
+  const n = writes().length;
+  assert.deepEqual([(await go()).data.deduped, writes().length], [true, n]);
+});
+
+test("bundle: an unclear create is refused; force reuses the operationId; the finished one is returned (one rule for spends)", async () => {
+  fresh();
+  let answer = gone, ctx = 0;
+  const { f, writes } = fake([[/upload-fee\?bundleType=3/, () => json({ price: 50 })], [/create-context/, () => json({ operationId: `op-${++ctx}` }), "POST"], [/\/v1\/bundles$/, () => answer(), "POST"]]);
+  const go = (x = {}) => run("create.creations", { action: "bundle_create", bundleType: "Shoes", name: "Kit", assetIds: [3, 4], expectedFee: 50, ...x }, f);
+  const sent = () => writes().filter((w) => w.url.endsWith("/bundles")).map((w) => w.body.operationId);
+  assert.equal((await go()).code, "unknown_outcome");
+  assert.equal((await go({ assetIds: [4, 3], name: "Renamed" })).code, "unknown_outcome");
+  assert.deepEqual(sent(), ["op-1"]);
+  answer = () => json({ creationStatusId: "cs-9" });
+  assert.equal((await go({ force: true })).data.creationStatusId, "cs-9");
+  assert.deepEqual(sent(), ["op-1", "op-1"]);
+  assert.deepEqual([(await go()).data.deduped, sent().length], [true, 2]);
+  // The browser stopped right after the payment, before the ids were saved: still paid, still not sent again.
+  for (const j of jobs()) Object.assign(j, { state: "done", ids: { target: j.ids.target } });
+  assert.deepEqual([(await go()).data.deduped, sent().length], [true, 2]);
+});
+
+test("badge: an unclear create is refused, settled by the live badge list, and force reuses the key", async () => {
+  fresh();
+  let rows = [{ id: 1, name: "Win", created: "2020-01-01T00:00:00Z" }], answer = gone;
+  const { f, writes } = fake([[/free-badges-quota/, () => json(0)], [/badges\?limit=100/, () => json({ data: rows })], [/universes\/9\/badges$/, () => answer(), "POST"]]);
+  const go = (x = {}) => run("create.badge", { action: "create", universeId: 9, name: "Win", expectedFee: 100, file: stage(), ...x }, f);
+  assert.equal((await go()).code, "unknown_outcome");
+  assert.equal((await go()).code, "unknown_outcome", "an old badge of the same name proves nothing; another icon is the same badge");
+  assert.equal(writes().length, 1);
+  answer = () => json({ id: 77 });
+  assert.equal((await go({ force: true })).data.id, 77);
+  assert.equal(writes()[0].body.idempotencyKey, writes()[1].body.idempotencyKey);
+  answer = gone; await go();
+  rows = [{ id: 78, name: "Win", created: new Date().toISOString() }];
+  const r = await go();
+  assert.deepEqual([r.data.reconciled, r.data.id, writes().length], [true, 78, 3]);
+});
+
+test("bulk_update: payload order does not change the call; other fields never reuse the old key; resale needs resaleForever (GPT 12)", async () => {
+  fresh();
+  let status = 503;
+  const { f, writes } = fake([[/bulk-update/, () => json({}, status), "PATCH"]]);
+  const go = (payload, x = {}) => run("create.listing", { action: "bulk_update", assetTypes: ["Shirt", "Pants"], payload, ...x }, f);
+  const key = (i) => writes().at(i).body.idempotencyKey;
+  for (const payload of [{ resaleRestriction: 1 }, { ResaleRestriction: 1 }, { saleStatus: 0, config: { resaleRestriction: 1 } }, { resaleRestriction: "1" }]) {
+    assert.equal((await go(payload)).code, "bad_request", JSON.stringify(payload));
+  }
+  assert.equal((await go({ PriceInRobux: 9 })).code, "bad_request", "a price in any letter case must be confirmed");
+  assert.equal((await go({ priceInRobux: "x" }, { expectedPrice: "x" })).code, "bad_request");
+  assert.equal(writes().length, 0);
+  assert.equal((await go({ saleStatus: 1, isFree: false })).code, "unknown_outcome");
+  assert.equal((await go({ isFree: false, saleStatus: 1 }, { assetTypes: ["Pants", "Shirt"] })).code, "unknown_outcome");
+  assert.equal(writes().length, 1);
+  await go({ isFree: false, saleStatus: 1 }, { force: true });
+  assert.equal(key(1), key(0));
+  await go({ saleStatus: 0 }, { force: true });
+  assert.notEqual(key(2), key(0));
+  status = 200;
+  assert.equal((await go({ saleStatus: 0 }, { force: true })).ok, true);
+  assert.equal(key(3), key(2));
+  assert.equal((await go({ resaleRestriction: 1 }, { resaleForever: true })).ok, true);
+});
+
+const ME = [/users\/authenticated/, () => json({ id: 15 })];
+const priced = (v) => [ME,
+  [/items\?itemType=0/, () => json({ item: { name: "Red", price: v.price, collectibleDetails: { collectibleItemId: "c-1", totalQuantity: v.total } } })],
+  [/price-floor/, () => json({ priceFloorInRobux: v.floor })], [/publishing-fees/, () => json({ publishingFeeInRobux: v.fee })],
+  [/restock-eligibility/, () => json({ isEligible: true })], [/restocking-fees/, () => json({ restockingFeeInRobux: v.fee })],
+  [/upload-fee/, () => json({ price: v.fee })], [/free-badges-quota/, () => json(v.quota)], [/preferences\/publishing/, () => json(v.prefs), "GET"], [/./, () => json({ isAllowed: true }), "GET"]];
+const PRICED = [
+  ["create.upload", { action: "upload", assetType: "Shirt", name: "S" }, (d) => d.quote.fee, 10, "fee"],
+  ["create.listing", { action: "publish", assetId: 123, price: 15 }, (d) => d.quote.publishingFee, 10, "fee"],
+  ["create.listing", { action: "restock", assetId: 123, quantity: 5 }, (d) => d.quote.restockingFee, 10, "fee"],
+  ["create.listing", { action: "update", assetId: 123, price: 15 }, (d) => d.current.price, 12, "price"],
+  ["create.listing", { action: "bulk_update", assetTypes: ["Shirt"], payload: { priceInRobux: 9 } }, (d) => d.body.updatePayload.priceInRobux, 9, null],
+  ["create.creations", { action: "bundle_create", bundleType: "Body", name: "K", assetIds: [1] }, (d) => d.quote.creationFee, 10, "fee"],
+  ["create.creations", { action: "prefs_set", price: 9 }, (d) => d.body.priceInRobux, 9, "prefs"],
+  ["create.badge", { action: "create", universeId: 9, name: "W" }, (d) => d.quote.badgeFee, 100, "quota"],
+];
+const LIVE_VALUES = { price: 12, total: 10, floor: 5, fee: 10, quota: 0, prefs: { priceInRobux: 4 } };
+const withFile = (op, p) => op === "create.upload" ? { ...p, file: stage() } : p;
+
+test("dryRun of every priced action returns the live quote without an expected price, and sends nothing", async () => {
+  fresh();
+  const { f, writes } = fake(priced(LIVE_VALUES));
+  for (const [op, p, quote, want] of PRICED) {
+    const r = await run(op, withFile(op, { ...p, dryRun: true }), f);
+    assert.deepEqual([r.ok, r.ok && quote(r.data)], [true, want], `${p.action}: ${JSON.stringify(r).slice(0, 200)}`);
+    if (p.action !== "bulk_update") assert.equal((await run(op, withFile(op, p), f)).code, "bad_request", `${p.action} still needs the expected price to run`);
+  }
+  assert.equal(writes().length, 0); assert.equal(jobs().length, 0);
+});
+
+test("unreadable live fees, floors, totals and prices refuse, in dry runs and quotes too", async () => {
+  fresh();
+  for (const odd of [undefined, null, "10", -1, 1.5]) {
+    for (const [op, p, , , field] of PRICED) {
+      if (!field) continue;
+      const { f, writes } = fake(priced({ ...LIVE_VALUES, [field]: field === "prefs" ? { priceInRobux: odd, isFree: false } : field === "quota" && odd === undefined ? null : odd }));
+      for (const extra of [{ dryRun: true }, { expectedFee: 0, expectedPrice: 0 }]) {
+        assert.equal((await run(op, withFile(op, { ...p, ...extra }), f)).code, "price_unknown", `${p.action} ${JSON.stringify(odd)}`);
+      }
+      assert.equal(writes().length, 0);
+    }
+    const noFee = fake(priced({ ...LIVE_VALUES, fee: odd, quota: odd ?? null })).f;
+    for (const [op, p] of [["create.listing", { action: "quote", assetId: 123 }], ["create.listing", { action: "restock_quote", assetId: 123, quantity: 5 }],
+      ["create.creations", { action: "bundle_quote", bundleType: "Body", name: "K", assetIds: [1] }], ["create.badge", { action: "quota", universeId: 9 }]]) {
+      assert.equal((await run(op, p, noFee)).code, "price_unknown", `${p.action} ${JSON.stringify(odd)}`);
+    }
+    assert.equal((await run("create.upload", { action: "preflight", assetType: "Shirt" }, noFee)).data.fee.code, "price_unknown");
+    const floor = fake(priced({ ...LIVE_VALUES, floor: odd }));
+    for (const action of ["publish", "update"]) {
+      assert.equal((await run("create.listing", { action, assetId: 123, price: 1, expectedFee: 10, expectedPrice: 12 }, floor.f)).code, "price_unknown", `${action} floor`);
+    }
+    const q = await run("create.listing", { action: "quote", assetId: 123, price: 1 }, floor.f);
+    assert.deepEqual([q.data.belowFloor, typeof q.data.priceFloor.error], [null, "string"]);
+    const total = fake(priced({ ...LIVE_VALUES, total: odd }));
+    assert.equal((await run("create.listing", { action: "restock", assetId: 123, quantity: 5, expectedFee: 10 }, total.f)).ok, false);
+    assert.equal(floor.writes().length + total.writes().length, 0);
+  }
+  const down = fake([[/preferences/, () => json({}, 403), "GET"], [/./, () => json({}), "POST"]]);
+  assert.equal((await run("create.creations", { action: "prefs_set", price: 9 }, down.f)).ok, false, "unreadable preferences are not 'no preferences'");
+  assert.equal(down.writes().length, 0);
+});
+
+test("conflicting targets are refused before any request (GPT 8)", async () => {
+  fresh();
+  const { f, seen } = fake([[/./, () => json({ item: { collectibleDetails: { collectibleItemId: "c" } } })]]);
+  const both = { assetId: 123, bundleId: 77 };
+  const refused = [
+    ...["quote", "publish", "get", "update", "unschedule", "rename", "restock_quote", "restock", "delist_permanently"].map((action) => ["create.listing", { action, ...both }]),
+    ["create.creations", { action: "appeal_metadata", ...both, metadataAppealType: 1 }], ["create.creations", { action: "appeal_item", violationId: "v1", assetId: 123 }],
+    ["create.creations", { action: "appeal_eligibility", violationId: "v1", assetId: 123 }],
+    ["create.upload", { action: "status", jobId: "j", assetId: 5 }], ["create.upload", { action: "status", operationId: "o", assetId: 5 }], ["create.upload", { action: "status", assetIds: [1], assetId: 5 }],
+    ["create.cloud_assets", { action: "share_grant", assetId: 5, assetIds: [6], subjectType: "User", subjectId: 2 }], ["create.cloud_assets", { action: "share_revoke", assetId: 5, assetIds: [6], subjectType: "User", subjectId: 2 }],
+    ["create.cloud_assets", { action: "audio_metadata", assetId: 5, assetIds: [6] }], ["create.creator_store", { action: "search", userId: 1, groupId: 2 }],
+  ];
+  for (const [op, p] of refused) for (const dryRun of [undefined, true]) {
+    const r = await run(op, { ...p, ...(dryRun ? { dryRun } : {}) }, f);
+    assert.deepEqual([r.ok, r.code, /only one of/.test(r.error)], [false, "bad_request", true], JSON.stringify(p));
+  }
+  assert.equal(seen.length, 0);
+});
+
+test("a refused call still frees the staged file (GPT 15, Gemini 5)", async () => {
+  const { f } = fake([]);
+  for (const [op, p] of [["create.upload", { action: "upload", assetType: "Nope" }], ["create.upload", { action: "upload", assetType: "Shirt", groupId: -1 }],
+    ["create.upload", { action: "status" }], ["create.badge", { action: "create", twoStepCode: "x" }], ["create.badge", { action: "nope" }], ["create.cloud_assets", { action: "share_get" }]]) {
+    assert.equal((await run(op, { ...p, file: stage() }, f)).ok, false);
+  }
+  stage(); // a full staging area would refuse this one
+});
+
+test("a browser upload gets 85 seconds, not 15 (Gemini 10)", async () => {
+  fresh();
+  const real = AbortSignal.timeout, ms = [];
+  AbortSignal.timeout = (n) => { ms.push(n); return real.call(AbortSignal, n); };
+  try {
+    const { f } = fake([[/upload-fee/, () => json({ price: 0 })], [/user-auth/, () => json({ operationId: "op" }), "POST"], [/quota/, () => json(1)], [/badges$/, () => json({ id: 5 }), "POST"]]);
+    assert.equal((await run("create.upload", { action: "upload", assetType: "Audio", file: stage(), name: "A", expectedFee: 0 }, f)).ok, true);
+    assert.equal(ms.at(-1), 85_000);
+    assert.equal((await run("create.badge", { action: "create", universeId: 9, name: "A", expectedFee: 0, file: stage() }, f)).ok, true);
+    assert.equal(ms.at(-1), 85_000);
+  } finally { AbortSignal.timeout = real; }
+});
+
+test("ids that would change a URL path are refused or sent as plain numbers", async () => {
+  const { f, seen } = fake([ME, [/./, () => json({})]]);
+  for (const x of ["../x", "..", ".", "a/b", "1?x=1", "%2e%2e", "", "1#x"]) {
+    for (const [op, p] of [["create.creations", { action: "folder_delete", folderId: x }], ["create.creations", { action: "folder_items", folderId: x }], ["create.creations", { action: "bundle_status", creationStatusId: x }],
+      ["create.creations", { action: "appeal_item", violationId: x }], ["create.upload", { action: "status", operationId: x }], ["create.upload", { action: "status", assetId: x }],
+      ["create.listing", { action: "delist_permanently", assetId: x }], ["create.badge", { action: "update", badgeId: x, enabled: true }], ["create.badge", { action: "quota", universeId: x }],
+      ["create.cloud_assets", { action: "share_get", assetId: x }], ["create.cloud_assets", { action: "package_notes", assetId: 5, version: x }], ["create.cloud_assets", { action: "packages", universeId: x }]]) {
+      const r = await run(op, p, f);
+      assert.equal(r.code, "bad_request", `${p.action} ${x}`);
+    }
+  }
+  assert.ok(seen.every((s) => s.url.endsWith("/users/authenticated")), "nothing but the login check was sent");
+  await run("create.cloud_assets", { action: "package_notes", assetId: 5, version: "0x10" }, f);
+  assert.match(seen.at(-1).url, /versionNumbers=16$/);
 });
