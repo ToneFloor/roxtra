@@ -11,6 +11,7 @@
 // the tab block; no observer, no request.
 import { loadSettings, type Settings } from "../../shared/settingsCore";
 import { h, injectStyle } from "../../shared/dom";
+import { GM_EVT } from "../../shared/gridMerge";
 
 type Studio = typeof import("../avatareditor");
 type Grid = typeof import("../avatarGrid");
@@ -100,9 +101,9 @@ loadSettings().then((s: Settings) => {
   };
   ugc(); addEventListener("hashchange", ugc);
 
-  // ── Equip multiple accessories in Roblox's own grid + the "Advanced" button under the preview: tiny hooks, logic in content/avatar-grid.js ──
-  // One capture listener on #content (not page-wide, no observer): a real click on an Asset card's picture is stopped and handed to the
-  // module, which wears it through set-wearing-assets or gives the click back to Roblox (an untrusted .click(), which passes this check).
+  // ── Equip multiple accessories in Roblox's own grid + the "Advanced" button under the preview: tiny hooks, logic elsewhere ──
+  // avatar.gridMulti: Roblox's own editor does every click; content/avatar-main.js (page world, src/content/avatarMain.ts) corrects the list it
+  // sends to set-wearing-assets and reports the real worn ids here, so content/avatar-grid.js can mark the cards Roblox's stale state got wrong.
   let G: Grid | undefined, gridP: Promise<Grid> | undefined, A: Aved | undefined;
   const grid = (): Promise<Grid> => (gridP ??= (import(/* @vite-ignore */ chrome.runtime.getURL(GRID)) as Promise<Grid>).then((m) => (G = m), (e) => { gridP = undefined; throw e; }));
   // "Advanced" under Roblox's Redraw line (content/avatar-grid.js, on idle) only while the ROXTRA avatar editor is off or could not mount
@@ -110,15 +111,28 @@ loadSettings().then((s: Settings) => {
   // ROXTRA avatar editor (avatar.aved, content/avatar-aved.js): imported on idle; while it is up it STAGES asset card clicks (nothing is sent until its Save)
   if (s["avatar.aved"]) idle(() => void (import(/* @vite-ignore */ chrome.runtime.getURL(AVED)) as Promise<Aved>).then((m) => m.mount(s).then((ok) => { if (ok) A = m; else adv(); })).catch(adv), 1500);
   else idle(adv);
-  if (s["avatar.gridMulti"] || s["avatar.aved"]) (document.getElementById("content") ?? document.body).addEventListener("click", (e) => {
+  const root = document.getElementById("content") ?? document.body;
+  const hook = (e: MouseEvent) => {
+    // the extension was reloaded or updated under this open page: this old script must not swallow Roblox's clicks any more
+    if (!chrome.runtime?.id) { root.removeEventListener("click", hook, true); return; }
     const t = e.target as HTMLElement, li = t.closest?.<HTMLElement>("li.item-card");
     if (!li || !e.isTrusted || e.button || !t.closest(".item-card-thumb-container,.item-card-thumb") || li.closest("#rx-av,#rx-adv")
-      || !/^asset$/i.test(li.querySelector("[data-thumbnail-type]")?.getAttribute("data-thumbnail-type") ?? "")) return;
-    const a = A?.claims(li);
-    if (!a && (!s["avatar.gridMulti"] || G?.claims(li) === false)) return;
+      || !/^asset$/i.test(li.querySelector("[data-thumbnail-type]")?.getAttribute("data-thumbnail-type") ?? "") || !A?.claims(li)) return;
     e.preventDefault(); e.stopPropagation();
-    if (a) void A!.card(li, t); else grid().then((m) => m.handle(li, t), () => t.click());
-  }, true);
+    void A.card(li, t);
+  };
+  if (s["avatar.aved"]) root.addEventListener("click", hook, true);
+  if (s["avatar.gridMulti"]) {
+    // page -> extension: only {t:"worn", ids: safe integers (<= 300), div, fix: booleans}; anything else is dropped
+    document.addEventListener(GM_EVT + "-p", (e) => {
+      let o: { t?: unknown; ids?: unknown; div?: unknown; fix?: unknown };
+      try { o = JSON.parse(String((e as CustomEvent).detail)); } catch { return; }
+      const ids = o?.ids;
+      if (o?.t !== "worn" || !Array.isArray(ids) || ids.length > 300 || !ids.every(Number.isSafeInteger) || typeof o.div !== "boolean" || typeof o.fix !== "boolean") return;
+      if ((o.div || G) && chrome.runtime?.id) grid().then((m) => m.sync(ids as number[], o.div as boolean, o.fix as boolean), () => 0);
+    });
+    document.dispatchEvent(new CustomEvent(GM_EVT + "-x", { detail: "on" }));
+  }
   if (!s["avatar.tools"]) return;
 
   // ── the ROXTRA entry in the editor's tab row ──

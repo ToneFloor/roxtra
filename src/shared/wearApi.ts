@@ -15,6 +15,7 @@ import { getCatalogDetails, rbx } from "./api";
 import { errMsg, runSteps } from "./avatarwear";
 import { AVATAR_URL, RULES_URL, layerSequence, lookFromAvatar, wearStep, type WAsset } from "./avatareditor";
 import { parseRefs } from "./ugcTester";
+import { gmRefresh } from "./gridMerge";
 import { addMany, gridCaps, moveLayer, placeLayer, toggleItem, withRefine, type GridRules, type Refine, type Toggle } from "./gridwear";
 
 let rulesV: GridRules | null = null, rulesP: Promise<GridRules | null> | null = null;
@@ -47,6 +48,7 @@ export type WearResult = { ok: true; assets: WAsset[] } | { ok: false; error: st
 export async function wearList(assets: WAsset[], label: string): Promise<WearResult> {
   try {
     const r = await runSteps([wearStep(assets, label)], (id) => assets.find((a) => a.id === id)?.name ?? names.get(id) ?? `#${id}`);
+    gmRefresh();
     return r.ok ? { ok: true, assets } : { ok: false, error: r.report.find((x) => !x.ok)?.text ?? "Roblox refused the change." };
   } catch (e) { return { ok: false, error: errMsg(e) }; }
 }
