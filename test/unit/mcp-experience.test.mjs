@@ -135,7 +135,7 @@ const CASES = [
   ["exp.game_store", "subscription_update", { ...u, subscriptionId: "EXP-1", basePriceId: "tier-2", expectedBasePriceId: "tier-1" }, "PATCH", `${SUB}/EXP-1`, { basePriceId: "tier-2" }],
   ["exp.game_store", "subscription_analytics", { ...u, query: { metric: "DeveloperSubscriptionSales", granularity: "Day" } }, "POST", `${SUB}/analytics`, { metric: "DeveloperSubscriptionSales" }],
   ["exp.game_store", "subscription_prices", u, "GET", `${SUB}/prices`],
-  ["exp.game_store", "commerce", u, "GET", `${AP}/commerce/v1/experiences/1/commerce-products`],
+  ["exp.game_store", "commerce", u, "GET", `${AP}/commerce/v1/experiences/1/commerce-products?limit=50`],
   ["exp.game_store", "commerce_status", { ...u, commerceProductId: 4, status: 2 }, "PUT", `${AP}/commerce/v1/experiences/1/commerce-products/4/status`, { newStatus: 2, commerceProductId: { id: 4 } }],
   ["exp.game_store", "shops", u, "GET", `${AP}/shops-api/v1/shops?scope.type=Universe&scope.scopeId=1`],
   ["exp.game_store", "affiliate_links", {}, "GET", `${AP}/affiliate-links/v1/links`],
@@ -168,7 +168,7 @@ const CASES = [
   ["exp.localization", "table_update", { tableId: "abc-1", entries: [{ identifier: { key: "k" } }] }, "PATCH", `${LT}/localization-table/tables/abc-1`, { entries: [{ identifier: { key: "k" } }] }],
   ["exp.localization", "localized_media", { kind: "badge", id: 3 }, "GET", `${GI}/badges/3/name-description`],
 
-  ["exp.experience_comms", "templates", u, "GET", `${NOTE}/experience-notifications-list?UniverseId=1`],
+  ["exp.experience_comms", "templates", u, "GET", `${NOTE}/experience-notifications-list?UniverseId=1&Count=50`],
   ["exp.experience_comms", "template_create", { ...u, name: "n", content: "c" }, "POST", `${NOTE}/create-notification`, { name: "n", content: "c", universeId: 1 }],
   ["exp.experience_comms", "template_update", { templateId: "t1", name: "n", content: "c" }, "POST", `${NOTE}/update-notification`, { id: "t1", name: "n" }],
   ["exp.experience_comms", "template_archive", { templateId: "t1" }, "POST", `${NOTE}/archive-notification`, { id: "t1" }],
@@ -186,7 +186,6 @@ const CASES = [
   ["exp.ownership_transfer", "cancel", { groupId: 7 }, "POST", `${OT}/transfers/cancel`, { resource: { resourceType: "Group", resourceId: 7 } }],
   ["exp.ownership_transfer", "reject", u, "POST", `${OT}/transfers/reject`, { resource: { resourceType: "Universe", resourceId: 1 } }],
   ["exp.ownership_transfer", "universe_eligibility", u, "GET", `${OT}/transfers/resource/universe/1/eligibility`],
-  ["exp.ownership_transfer", "universe_details", u, "GET", `${OT}/transfers/resource/universe/1/details`],
   ["exp.ownership_transfer", "invalid_targets", u, "POST", `${OT}/transfers/invalidTargets`, { resource: { resourceType: "Universe", resourceId: 1 } }],
   ["exp.ownership_transfer", "start", { ...u, currentCreatorType: "User", currentCreatorId: 1, targetCreatorType: "Group", targetCreatorId: 7 }, "POST", `${OT}/transfers`,
     { currentCreator: { creatorType: "User", creatorId: 1 }, targetCreator: { creatorType: "Group", creatorId: 7 }, resource: { resourceType: "Universe", resourceId: 1 } }],
@@ -201,6 +200,15 @@ test("every cookie action sends the right method, URL and body", async () => {
     assert.equal(r.ok, true, `${op} ${action}: ${JSON.stringify(r)}`);
     sent(f, method, url, body);
   }
+});
+
+test("commerce and templates pass a caller's limit, at most 100; universe_details is gone (403 for the owner too)", async () => {
+  for (const [op, action, key] of [["exp.game_store", "commerce", "limit"], ["exp.experience_comms", "templates", "Count"]]) for (const [limit, want] of [[10, "10"], [100, "100"], [900, "100"]]) {
+    const { f } = await run(op, { action, ...u, limit });
+    assert.equal(new URL(f.calls.at(-1).url).searchParams.get(key), want, `${action} ${limit}`);
+  }
+  const gone = await run("exp.ownership_transfer", { action: "universe_details", ...u });
+  assert.equal(gone.r.ok, false); assert.equal(gone.f.calls.length, 0);
 });
 
 test("every action of every tool is covered: by the cookie cases, a key test, or a named test below", () => {

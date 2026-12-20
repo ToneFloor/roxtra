@@ -112,12 +112,12 @@ export const DEFS = [
   })),
 
   needs(live("roxtra_ownership_transfer", "exp.ownership_transfer",
-    'Ownership transfers of an experience (universeId) or a community (groupId), cookie. Reads: eligibility (groupId), universe_eligibility, universe_details (universeId; owner only), groups (communities you may transfer to), '
+    'Ownership transfers of an experience (universeId) or a community (groupId), cookie. Reads: eligibility (groupId), universe_eligibility (universeId), groups (communities you may transfer to), '
     + 'latest (the current transfer), invalid_targets. Writes: start (currentCreatorType/Id = the owner now, targetCreatorType/Id = the new owner; User or Group), accept (a transfer sent to you), acknowledge (an expired one), cancel, reject. '
     + 'May need twoStepCode. dryRun:true shows the request. Example {"action":"start","universeId":123,"currentCreatorType":"User","currentCreatorId":1,"targetCreatorType":"Group","targetCreatorId":7,"dryRun":true}.',
-    obj({ action: action("eligibility", "universe_eligibility", "universe_details", "groups", "latest", "invalid_targets", "start", "accept", "acknowledge", "cancel", "reject"),
+    obj({ action: action("eligibility", "universe_eligibility", "groups", "latest", "invalid_targets", "start", "accept", "acknowledge", "cancel", "reject"),
       universeId: ID, groupId: ID, currentCreatorType: { ...STR, enum: ["User", "Group"] }, currentCreatorId: ID, targetCreatorType: { ...STR, enum: ["User", "Group"] }, targetCreatorId: ID, ...BASE }, ["action"])), {
-    eligibility: ["groupId"], universe_eligibility: ["universeId"], universe_details: ["universeId"], latest: ["universeId^groupId"], invalid_targets: ["universeId^groupId"],
+    eligibility: ["groupId"], universe_eligibility: ["universeId"], latest: ["universeId^groupId"], invalid_targets: ["universeId^groupId"],
     start: ["universeId^groupId", "currentCreatorType", "currentCreatorId", "targetCreatorType", "targetCreatorId"], accept: ["universeId^groupId"], acknowledge: ["universeId^groupId"],
     cancel: ["universeId^groupId"], reject: ["universeId^groupId"],
   }),

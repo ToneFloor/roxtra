@@ -221,29 +221,22 @@ test("listing get, update (guarded), unschedule, rename, restock, bulk update an
 });
 
 // ── roxtra_creations ──
-test("creations: lists, details, folders and publishing preferences hit the right endpoints", async () => {
-  let prefs = {};
-  const { f, writes, seen } = fake([[/preferences\/publishing/, () => json(prefs), "GET"], [/./, () => json({ ok: 1 }), "GET"], [/./, () => json({}), "POST"], [/./, () => json({}), "PATCH"], [/./, () => json({}), "DELETE"]]);
+test("creations: lists, details and folders hit the right endpoints", async () => {
+  const { f, writes, seen } = fake([[/./, () => json({ ok: 1 }), "GET"], [/./, () => json({}), "POST"], [/./, () => json({}), "PATCH"], [/./, () => json({}), "DELETE"]]);
   const c = (p) => run("create.creations", p, f);
   await c({ action: "list", assetType: "Shirt", groupId: 7, cursor: "n" });
   await c({ action: "list", groupId: 7 });
   await c({ action: "folders", groupId: 7 });
   await c({ action: "folder_items", folderId: "f-1" });
-  await c({ action: "prefs_get", groupId: 7 });
-  assert.deepEqual(seen.map((s) => s.url).filter((u) => !u.includes("preferences") || u.endsWith("groupId=7")).slice(0, 5), [
-    `${IC}/creations/get-assets?assetType=11&groupId=7&limit=50&cursor=n`, `${IC}/items/by-creator?groupId=7&limit=50`, `${IC}/folders?groupId=7`,
-    `${IC}/folders/f-1/items?limit=50`, `${IC}/preferences/publishing?groupId=7`]);
+  assert.deepEqual(seen.map((s) => s.url), [
+    `${IC}/creations/get-assets?assetType=11&groupId=7&limit=50&cursor=n`, `${IC}/items/by-creator?groupId=7&limit=25`, `${IC}/folders?groupId=7`,
+    `${IC}/folders/f-1/items?limit=50`]);
   await c({ action: "details", assetIds: [1, 2] });
   await c({ action: "folder_create", name: "Shirts", groupId: 7 });
   await c({ action: "folder_rename", folderId: "f-1", name: "Tops" });
   await c({ action: "folder_delete", folderId: "f-1" });
   await c({ action: "folder_add", folderId: "f-1", assetIds: [5] });
   await c({ action: "folder_remove", folderId: "f-1", assetIds: [5] });
-  await c({ action: "prefs_set", groupId: 7, price: 10, autoPublish: true });
-  prefs = { priceInRobux: 10 };
-  assert.equal((await c({ action: "prefs_set", groupId: 7, price: 12, expectedPrice: 9 })).code, "price_changed");
-  await c({ action: "prefs_set", groupId: 7, price: 12, expectedPrice: 10 });
-  await c({ action: "prefs_clear", groupId: 7 });
   const w = writes().map((x) => [x.method, x.url, x.body]);
   assert.deepEqual(w, [
     ["POST", `${IC}/creations/get-asset-details`, { AssetIds: [1, 2] }],
@@ -252,11 +245,24 @@ test("creations: lists, details, folders and publishing preferences hit the righ
     ["DELETE", `${IC}/folders/f-1`, undefined],
     ["POST", `${IC}/folders/f-1/items`, { items: [{ id: "5", itemType: "Asset" }] }],
     ["DELETE", `${IC}/folders/f-1/items`, { items: [{ id: "5", itemType: "Asset" }] }],
-    ["POST", `${IC}/preferences/publishing`, { creatorGroupId: 7, priceInRobux: 10, priceOffset: 0, autoPublishEnabled: true }],
-    ["PATCH", `${IC}/preferences/publishing`, { creatorGroupId: 7, priceInRobux: 12, priceOffset: 0 }],
-    ["DELETE", `${IC}/preferences/publishing?groupId=7`, undefined],
   ]);
   assert.equal((await c({ action: "folder_delete", folderId: "../x" })).code, "bad_request");
+});
+
+test("creations: list sizes stay inside what Roblox accepts", async () => {
+  const { f, seen } = fake([[/./, () => json({ ok: 1 }), "GET"]]), c = (p) => run("create.creations", p, f);
+  // Sizes Roblox accepts, read live 2026-12-20: 1-30 for all items, exactly 10/25/50/100 by type, 1-50 in a folder.
+  for (const [p, want] of [[{ action: "list", limit: 100 }, 30], [{ action: "list", assetType: "Shirt", limit: 30 }, 50], [{ action: "folder_items", folderId: "f-1", limit: 100 }, 50]]) {
+    await c(p); assert.equal(new URL(seen.at(-1).url).searchParams.get("limit"), String(want), JSON.stringify(p));
+  }
+});
+
+test("creations: the publishing preferences actions are gone and send nothing", async () => {
+  const { f, seen } = fake([[/./, () => json({ ok: 1 }), "GET"], [/./, () => json({}), "POST"], [/./, () => json({}), "DELETE"]]), c = (p) => run("create.creations", p, f);
+  // Roblox answers 500 to the preferences read, also on Creator Hub itself.
+  for (const action of ["prefs_get", "prefs_set", "prefs_clear"]) {
+    const n = seen.length; assert.equal((await c({ action })).ok, false, action); assert.equal(seen.length, n, action);
+  }
 });
 
 test("creations bundles: quote reads the fee; create is fee-guarded and posts the context's operationId", async () => {
@@ -543,7 +549,7 @@ const priced = (v) => [ME,
   [/items\?itemType=0/, () => json({ item: { name: "Red", price: v.price, collectibleDetails: { collectibleItemId: "c-1", totalQuantity: v.total } } })],
   [/price-floor/, () => json({ priceFloorInRobux: v.floor })], [/publishing-fees/, () => json({ publishingFeeInRobux: v.fee })],
   [/restock-eligibility/, () => json({ isEligible: true })], [/restocking-fees/, () => json({ restockingFeeInRobux: v.fee })],
-  [/upload-fee/, () => json({ price: v.fee })], [/free-badges-quota/, () => json(v.quota)], [/preferences\/publishing/, () => json(v.prefs), "GET"], [/./, () => json({ isAllowed: true }), "GET"]];
+  [/upload-fee/, () => json({ price: v.fee })], [/free-badges-quota/, () => json(v.quota)], [/./, () => json({ isAllowed: true }), "GET"]];
 const PRICED = [
   ["create.upload", { action: "upload", assetType: "Shirt", name: "S" }, (d) => d.quote.fee, 10, "fee"],
   ["create.listing", { action: "publish", assetId: 123, price: 15 }, (d) => d.quote.publishingFee, 10, "fee"],
@@ -551,10 +557,9 @@ const PRICED = [
   ["create.listing", { action: "update", assetId: 123, price: 15 }, (d) => d.current.price, 12, "price"],
   ["create.listing", { action: "bulk_update", assetTypes: ["Shirt"], payload: { priceInRobux: 9 } }, (d) => d.body.updatePayload.priceInRobux, 9, null],
   ["create.creations", { action: "bundle_create", bundleType: "Body", name: "K", assetIds: [1] }, (d) => d.quote.creationFee, 10, "fee"],
-  ["create.creations", { action: "prefs_set", price: 9 }, (d) => d.body.priceInRobux, 9, "prefs"],
   ["create.badge", { action: "create", universeId: 9, name: "W" }, (d) => d.quote.badgeFee, 100, "quota"],
 ];
-const LIVE_VALUES = { price: 12, total: 10, floor: 5, fee: 10, quota: 0, prefs: { priceInRobux: 4 } };
+const LIVE_VALUES = { price: 12, total: 10, floor: 5, fee: 10, quota: 0 };
 const withFile = (op, p) => op === "create.upload" ? { ...p, file: stage() } : p;
 
 test("dryRun of every priced action returns the live quote without an expected price, and sends nothing", async () => {
@@ -573,7 +578,7 @@ test("unreadable live fees, floors, totals and prices refuse, in dry runs and qu
   for (const odd of [undefined, null, "10", -1, 1.5]) {
     for (const [op, p, , , field] of PRICED) {
       if (!field) continue;
-      const { f, writes } = fake(priced({ ...LIVE_VALUES, [field]: field === "prefs" ? { priceInRobux: odd, isFree: false } : field === "quota" && odd === undefined ? null : odd }));
+      const { f, writes } = fake(priced({ ...LIVE_VALUES, [field]: field === "quota" && odd === undefined ? null : odd }));
       for (const extra of [{ dryRun: true }, { expectedFee: 0, expectedPrice: 0 }]) {
         assert.equal((await run(op, withFile(op, { ...p, ...extra }), f)).code, "price_unknown", `${p.action} ${JSON.stringify(odd)}`);
       }
@@ -595,9 +600,6 @@ test("unreadable live fees, floors, totals and prices refuse, in dry runs and qu
     assert.equal((await run("create.listing", { action: "restock", assetId: 123, quantity: 5, expectedFee: 10 }, total.f)).ok, false);
     assert.equal(floor.writes().length + total.writes().length, 0);
   }
-  const down = fake([[/preferences/, () => json({}, 403), "GET"], [/./, () => json({}), "POST"]]);
-  assert.equal((await run("create.creations", { action: "prefs_set", price: 9 }, down.f)).ok, false, "unreadable preferences are not 'no preferences'");
-  assert.equal(down.writes().length, 0);
 });
 
 test("conflicting targets are refused before any request (GPT 8)", async () => {

@@ -17,7 +17,7 @@ const DAY = 86_400_000;
 
 readActions("create.upload", ["preflight", "status"]);
 readActions("create.listing", ["quote", "get", "restock_quote"]);
-readActions("create.creations", ["list", "details", "folders", "folder_items", "prefs_get", "bundle_quote", "bundle_status", "appeal_status", "violations", "appeal_eligibility"]);
+readActions("create.creations", ["list", "details", "folders", "folder_items", "bundle_quote", "bundle_status", "appeal_status", "violations", "appeal_eligibility"]);
 readActions("create.badge", ["quota"]);
 readActions("create.cloud_assets", ["operation", "get", "download", "dependencies", "deep_copy_status", "quotas", "audio_metadata", "share_get", "package_notes", "packages"]);
 readActions("create.creator_store", ["get", "search", "seller_ledger"]);
@@ -509,10 +509,11 @@ async function creations(p: Obj, f: F): Promise<RpcResult> {
   };
   switch (p.action) {
     case "list": {
-      const limit = clampLimit(p.limit, 50, 100);
-      if (p.assetType === undefined) return get(f, `${IC}/items/by-creator?${qs({ groupId: G, cursor, limit })}`);
+      if (p.assetType === undefined) return get(f, `${IC}/items/by-creator?${qs({ groupId: G, cursor, limit: clampLimit(p.limit, 25, 30) })}`);
       const type = ASSET_TYPE[String(p.assetType)];
       if (!type) return bad("assetType is not a known asset type name.");
+      // This list takes exactly these sizes; the all-items list above takes 1-30.
+      const want = clampLimit(p.limit, 50, 100), limit = [10, 25, 50, 100].find((x) => x >= want);
       return get(f, `${IC}/creations/get-assets?${qs({ assetType: type, groupId: G, isArchived: p.archived === true ? true : undefined, limit, cursor })}`);
     }
     case "details": {
@@ -526,34 +527,11 @@ async function creations(p: Obj, f: F): Promise<RpcResult> {
     }
     case "folder_rename": { const name = str(p.name, 100); return needFolder() ?? (name ? write(p, f, "PATCH", `${IC}/folders/${folder}`, { name }) : bad("name is required.")); }
     case "folder_delete": return needFolder() ?? write(p, f, "DELETE", `${IC}/folders/${folder}`);
-    case "folder_items": return needFolder() ?? get(f, `${IC}/folders/${folder}/items?${qs({ limit: clampLimit(p.limit, 50, 100), cursor })}`);
+    case "folder_items": return needFolder() ?? get(f, `${IC}/folders/${folder}/items?${qs({ limit: clampLimit(p.limit, 50, 50), cursor })}`);
     case "folder_add": case "folder_remove": {
       const body = items();
       return needFolder() ?? (body ? write(p, f, p.action === "folder_add" ? "POST" : "DELETE", `${IC}/folders/${folder}/items`, body) : bad("assetIds must be 1-100 asset ids."));
     }
-    case "prefs_get": return get(f, `${IC}/preferences/publishing?${qs({ groupId: G })}`);
-    case "prefs_set": {
-      const cur = await getObj(f, `${IC}/preferences/publishing?${qs({ groupId: G })}`);
-      // Only a 404 means "no preferences yet"; any other failure hides the price this would replace.
-      if (!cur.ok && (cur.details as Obj | undefined)?.status !== 404) return cur;
-      const exists = cur.ok && Object.keys(cur.data).length > 0;
-      const price = p.price === undefined ? undefined : robux(p.price);
-      if (price === null) return bad("price must be a whole number of Robux.");
-      if (price !== undefined && exists) {
-        const guard = priceGuard(cur.data.priceInRobux, p.expectedPrice, "current default price", p.dryRun);
-        if (guard) return guard;
-      }
-      const loc = p.saleLocation === undefined ? undefined : SALE_LOCATION[String(p.saleLocation)];
-      if (loc === undefined && p.saleLocation !== undefined) return bad("saleLocation is invalid.");
-      const uid = G ? null : await me(f);
-      if (isFail(uid)) return uid;
-      const body = { ...(G ? { creatorGroupId: G } : { creatorUserId: uid }), ...(price !== undefined ? { priceInRobux: price, priceOffset: 0 } : {}),
-        ...(loc ? { saleLocationType: loc } : {}), ...(typeof p.isFree === "boolean" ? { isFree: p.isFree } : {}),
-        ...(typeof p.regionalPricing === "boolean" ? { enableRegionalPricing: p.regionalPricing } : {}),
-        ...(typeof p.autoPublish === "boolean" ? { autoPublishEnabled: p.autoPublish } : {}), ...(p.limited === true ? { publishingType: 1 } : {}) };
-      return write(p, f, exists ? "PATCH" : "POST", `${IC}/preferences/publishing`, body);
-    }
-    case "prefs_clear": return write(p, f, "DELETE", `${IC}/preferences/publishing?${qs({ groupId: G })}`);
     case "bundle_quote": case "bundle_create": return bundle(p, f, G);
     case "bundle_status": {
       const id = pathId(p.creationStatusId);

@@ -22,7 +22,7 @@ readActions("social.friends", ["list", "online", "requests", "request_count", "s
 readActions("social.messages", ["chats", "chat_unread", "chat_messages", "inbox", "inbox_get", "notifications", "notifications_unread", "creator_notifications"]);
 readActions("social.play", ["presence"]);
 readActions("social.avatar", ["get", "rules"]);
-readActions("social.outfits", ["list", "get", "pin_get", "looks", "look_preview"]);
+readActions("social.outfits", ["list", "get", "pin_get", "looks"]);
 readActions("social.profile", ["display_name_check", "favorite_games", "username_history", "badge_dates", "theme_get", "locale_get", "promotion_channels", "privacy_get", "trade_privacy_get", "security_get"]);
 readActions("social.group_settings", ["settings_get", "social_links", "pending"]);
 readActions("social.group_moderation", ["bans", "keywords", "forums", "forum_posts", "forum_comments", "announcements", "relationships"]);
@@ -48,8 +48,8 @@ const ids = (p: P, k: string, max = 100): number[] => {
 const pick = <T extends string>(p: P, k: string, list: readonly T[]): T => list.includes(p[k] as T) ? p[k] as T : no(`${k} must be one of ${list.join(", ")}.`);
 const cursor = (p: P) => optStr(p, "cursor", 2000, 1);
 const code2 = (p: P) => p.twoStepCode === undefined ? undefined : /^\d{6}$/.test(String(p.twoStepCode)) ? String(p.twoStepCode) : no("twoStepCode must be the 6-digit code.");
-/** Legacy list endpoints accept limit 10, 25, 50 or 100 only: the smallest that holds the asked number. */
-const lim = (p: P, def = 25) => { const n = clampLimit(p.limit, def); return [10, 25, 50, 100].find((x) => x >= n)!; };
+/** Legacy list endpoints accept limit 10, 25, 50 or 100 only (forums and announcements stop at 25): the smallest that holds the asked number. */
+const lim = (p: P, def = 25, max = 100) => { const n = clampLimit(p.limit, def, max); return [10, 25, 50, 100].find((x) => x >= n)!; };
 const qs = (o: Record<string, unknown>) => {
   const u = new URLSearchParams();
   for (const [k, v] of Object.entries(o)) if (v !== undefined && v !== null) for (const x of Array.isArray(v) ? v : [v]) u.append(k, String(x));
@@ -98,13 +98,29 @@ type Handler = (a: string, p: P, f: F) => Promise<RpcResult>;
 const unknownAction = (a: string): Failure => bad(`Unknown action ${a}.`);
 
 // ── roxtra_friends ─────────────────────────────────────────────────────────────────────────────────────
+/** Roblox leaves the names out of its friend lists: adds them with one lookup per 100 users. Without the lookup the ids stay, with a note. */
+async function named(url: string, f: F): Promise<RpcResult> {
+  const d = await call(GET(url), f), list = isObj(d) ? [d.data, d.PageItems].find(Array.isArray) : null;
+  const rows = (list ?? []).filter(isObj) as P[], idOf = (x: P) => posInt(x.id) ?? posInt(x.userId) ?? posInt(x.senderId);
+  const want = [...new Set(rows.filter((x) => !x.name).map(idOf))].filter((x): x is number => x !== null);
+  const found = new Map<unknown, P>();
+  try {
+    for (let i = 0; i < want.length; i += 100) {
+      const u = await call(R("POST", `${US}/users`, { userIds: want.slice(i, i + 100), excludeBannedUsers: false }), f);
+      for (const x of isObj(u) && Array.isArray(u.data) ? u.data : []) if (isObj(x) && x.name) found.set(x.id, x);
+    }
+  } catch { /* the ids are still useful; the note below says what is missing */ }
+  for (const x of rows) { const u = found.get(idOf(x)); if (u) Object.assign(x, { name: u.name, displayName: u.displayName }); }
+  const missing = want.filter((x) => !found.has(x)).length;
+  return { ok: true, data: missing ? { ...d as P, note: `Names are missing for ${missing} of ${rows.length} users: Roblox did not return them. The ids are right.` } : d };
+}
 const friends: Handler = async (a, p, f) => {
-  const page = () => qs({ limit: lim(p), cursor: cursor(p) });
+  const page = (max?: number) => qs({ limit: lim(p, 25, max), cursor: cursor(p) });
   switch (a) {
-    case "list": return send(GET(`${FR}/users/${await uidOr(p, f)}/friends`), p, f);
-    case "online": return send(GET(`${FR}/users/${await uidOr(p, f)}/friends/online`), p, f);
-    case "requests": return send(GET(`${FR}/my/friends/requests${page()}`), p, f);
-    case "request_count": return send(GET(`${FR}/my/new-friend-requests/count`), p, f);
+    case "list": return named(`${FR}/users/${await uidOr(p, f)}/friends`, f);
+    case "online": return named(`${FR}/users/${await uidOr(p, f)}/friends/online`, f);
+    case "requests": return named(`${FR}/my/friends/requests${page()}`, f);
+    case "request_count": return send(GET(`${FR}/user/friend-requests/count`), p, f);
     // friendshipOriginSourceType: what Roblox's profile page sends. Guess: other values are accepted too.
     case "send_request": return send(R("POST", `${FR}/users/${id(p, "userId")}/request-friendship`, { friendshipOriginSourceType: "UserProfile" }), p, f);
     case "accept": return send(R("POST", `${FR}/users/${id(p, "userId")}/accept-friend-request`, {}), p, f);
@@ -115,15 +131,17 @@ const friends: Handler = async (a, p, f) => {
     case "unfollow": return send(R("POST", `${FR}/users/${id(p, "userId")}/unfollow`, {}), p, f);
     case "followers": case "followings": {
       const base = `${FR}/users/${await uidOr(p, f)}/${a}`;
-      return send(GET(p.countOnly === true ? `${base}/count` : base + page()), p, f);
+      return p.countOnly === true ? send(GET(`${base}/count`), p, f) : named(base + page(), f);
     }
     case "trusted": {
       const kind = pick(p, "kind", ["candidates", "requests", "count", "status"] as const);
-      return send(GET(kind === "status" ? `${FR}/my/trusted-friends/${id(p, "userId")}/status` : `${FR}/my/trusted-friends/${kind}${kind === "count" ? "" : page()}`), p, f);
+      if (kind === "count") return send(GET(`${FR}/user/trusted-friend-requests/count`), p, f);
+      // candidates answers 400 to 100, although its error text lists it.
+      return kind === "status" ? send(GET(`${FR}/my/trusted-friends/${id(p, "userId")}/status`), p, f) : named(`${FR}/my/trusted-friends/${kind}${page(50)}`, f);
     }
     case "block": return send(R("POST", `${BLOCK}/${id(p, "userId")}/block-user`, {}), p, f);
     case "unblock": return send(R("POST", `${BLOCK}/${id(p, "userId")}/unblock-user`), p, f);
-    case "blocked": return send(GET(`${BLOCK}/get-blocked-users${qs({ count: clampLimit(p.limit, 50), cursor: cursor(p) })}`), p, f);
+    case "blocked": return send(GET(`${BLOCK}/get-blocked-users${qs({ count: clampLimit(p.limit, 50, 50), cursor: cursor(p) })}`), p, f);
     case "block_check": return send(R("POST", `${BLOCK}/batch-check-reciprocal-block`, { userIds: ids(p, "userIds"), requesterUserId: await me(f) }), p, f);
     case "alias_get": return send(R("POST", "https://contacts.roblox.com/v1/user/get-tags", { targetUserIds: ids(p, "userIds") }), p, f);
     case "alias_set": {
@@ -145,6 +163,8 @@ const friends: Handler = async (a, p, f) => {
 const CHAT = `${AP}/platform-chat-api/v1`, CONV = /^[\w:.-]{1,200}$/;
 const convId = (p: P) => CONV.test(String(p.conversationId)) && typeof p.conversationId === "string" ? p.conversationId : no("conversationId must be a conversation id from chats.");
 const CREATOR = (uid: number) => `${AP}/creator-notifications/v1/creator-stream-notifications/users/${uid}/notifications`;
+/** 8 is what Creator Hub's bell reads and marks; 7 is the only other number Roblox accepts (its meaning is not public). */
+const channel = (p: P) => p.channel === undefined ? 8 : p.channel === 7 || p.channel === 8 ? p.channel : no("channel must be 8 (Creator Hub's notification list) or 7.");
 const messages: Handler = async (a, p, f) => {
   switch (a) {
     case "chats": return send(GET(chatListUrl(cursor(p) ?? null)), p, f);
@@ -193,8 +213,8 @@ const messages: Handler = async (a, p, f) => {
     case "notifications_unread": return send(GET(`${NT}/unread-count`), p, f);
     case "notifications_clear": return send(R("POST", `${NT}/clear-unread`), p, f);
     case "creator_notifications":
-      return send(GET(CREATOR(await me(f)) + qs({ notificationChannel: id(p, "channel"), count: clampLimit(p.limit, 20, 50), cursor: cursor(p) })), p, f);
-    case "creator_notifications_read": return send(R("PUT", CREATOR(await me(f)), { "notification-channel": id(p, "channel") }), p, f);
+      return send(GET(CREATOR(await me(f)) + qs({ notificationChannel: channel(p), count: clampLimit(p.limit, 20, 50), cursor: cursor(p) })), p, f);
+    case "creator_notifications_read": return send(R("PUT", CREATOR(await me(f)), { "notification-channel": channel(p) }), p, f);
     default: return unknownAction(a);
   }
 };
@@ -357,7 +377,6 @@ const outfits: Handler = async (a, p, f) => {
     case "pin": return send(R("PUT", `${AV}/v4/outfits/pin`, { universeId: String(id(p, "universeId")), outfitId: String(id(p, "outfitId")) }), p, f);
     case "unpin": return send(R("DELETE", `${AV}/v4/outfits/pin`, { universeId: String(id(p, "universeId")), ...(p.outfitId !== undefined ? { outfitId: String(id(p, "outfitId")) } : {}) }), p, f);
     case "looks": single(p, "lookId", "userId"); return send(GET(p.lookId !== undefined ? `${LOOK}/v2/looks/${id(p, "lookId")}` : `${LOOK}/v1/users/${await uidOr(p, f)}/looks${qs({ limit: clampLimit(p.limit, 25, 50), cursor: cursor(p) })}`), p, f);
-    case "look_preview": return send(R("POST", `${LOOK}/v1/looks/preview`, { assets: ids(p, "assetIds", 50).map((x) => ({ id: x })), lookType: optStr(p, "lookType", 40, 1) ?? "Avatar" }), p, f);
     case "look_create":
       return send(R("POST", `${LOOK}/v1/looks/create`, { name: str(p, "name", 100), description: optStr(p, "description", 1000) ?? "", assets: ids(p, "assetIds", 50).map((x) => ({ id: x })), lookType: optStr(p, "lookType", 40, 1) ?? "Avatar", ...(p.groupId !== undefined ? { groupId: id(p, "groupId") } : {}) }), p, f);
     case "look_update": {
@@ -533,8 +552,9 @@ const groupSettings: Handler = async (a, p, f) => {
 
 // ── roxtra_group_moderation (assign_role / unassign_role run on the node side with an Open Cloud key) ────────────
 const groupModeration: Handler = async (a, p, f) => {
-  const g = id(p, "groupId"), G = `${GR}/groups/${g}`, page = () => qs({ limit: lim(p), cursor: cursor(p) });
+  const g = id(p, "groupId"), G = `${GR}/groups/${g}`, page = (max?: number) => qs({ limit: lim(p, 25, max), cursor: cursor(p) });
   const rel = () => pick(p, "relationship", ["allies", "enemies"] as const);
+  const relRequests = () => rel() === "allies" ? `${G}/relationships/allies/requests` : no("Only allies have requests: an enemy is set without one. Use relationship allies, or leave requests out.");
   switch (a) {
     case "decline_join":
       single(p, "userId", "userIds");
@@ -546,22 +566,22 @@ const groupModeration: Handler = async (a, p, f) => {
     case "keyword_add": return send(R("POST", `${G}/blocked-keywords`, { keywords: str(p, "keyword", 1000), isPrivate: bool(p, "isPrivate") ?? false }), p, f);
     case "keyword_update": return send(R("PATCH", `${G}/blocked-keywords/${id(p, "keywordId")}`, { keyword: str(p, "keyword", 100), isPrivate: bool(p, "isPrivate") ?? false }), p, f);
     case "keyword_delete": return send(R("DELETE", `${G}/blocked-keywords/${id(p, "keywordId")}`), p, f);
-    case "forums": return send(GET(`${G}/forums${qs({ archived: bool(p, "archived") ?? false, limit: lim(p), cursor: cursor(p) })}`), p, f);
+    case "forums": return send(GET(`${G}/forums${qs({ archived: bool(p, "archived") ?? false, limit: lim(p, 25, 25), cursor: cursor(p) })}`), p, f);
     case "forum_posts": {
       const base = `${G}/forums/${pid(p, "categoryId")}/posts${p.pinned === true ? "/pinned" : ""}`;
-      return send(GET(base + qs({ includeCommentCount: true, limit: lim(p), cursor: cursor(p) })), p, f);
+      return send(GET(base + qs({ includeCommentCount: true, limit: lim(p, 25, 25), cursor: cursor(p) })), p, f);
     }
-    case "forum_comments": return send(GET(`${G}/forums/${pid(p, "categoryId")}/posts/${pid(p, "postId")}/comments${page()}`), p, f);
-    case "announcements": return send(GET(`${G}/announcements${page()}`), p, f);
+    case "forum_comments": return send(GET(`${G}/forums/${pid(p, "categoryId")}/posts/${pid(p, "postId")}/comments${page(25)}`), p, f);
+    case "announcements": return send(GET(`${G}/announcements${page(25)}`), p, f);
     case "announcement_draft": return send(R("POST", `${G}/announcements/drafts`, { title: str(p, "title", 200), content: str(p, "content", 10000) }), p, f);
     case "announcement_publish": return send(R("POST", `${G}/announcements/drafts/${pid(p, "draftId")}/publish${qs({ sendNotifications: bool(p, "sendNotifications") ?? false })}`), p, f);
     case "announcement_update": return send(R("PATCH", `${G}/announcements/${pid(p, "announcementId")}`, { title: str(p, "title", 200), content: str(p, "content", 10000) }), p, f);
     case "announcement_delete": return send(R("DELETE", `${G}/announcements/${pid(p, "announcementId")}`), p, f);
     case "relationships":
-      return send(GET(`${G}/relationships/${rel()}${p.requests === true ? "/requests" : ""}${qs({ StartRowIndex: nat(p, "startIndex"), MaxRows: clampLimit(p.limit, 50) })}`), p, f);
+      return send(GET(`${p.requests === true ? relRequests() : `${G}/relationships/${rel()}`}${qs({ StartRowIndex: nat(p, "startIndex"), MaxRows: clampLimit(p.limit, 50) })}`), p, f);
     case "relationship_request": return send(R("POST", `${G}/relationships/${rel()}/${id(p, "otherGroupId")}`), p, f);
-    case "relationship_accept": return send(R("POST", `${G}/relationships/${rel()}/requests/${id(p, "otherGroupId")}`), p, f);
-    case "relationship_decline": return send(R("DELETE", `${G}/relationships/${rel()}/requests/${id(p, "otherGroupId")}`), p, f);
+    case "relationship_accept": return send(R("POST", `${relRequests()}/${id(p, "otherGroupId")}`), p, f);
+    case "relationship_decline": return send(R("DELETE", `${relRequests()}/${id(p, "otherGroupId")}`), p, f);
     case "relationship_remove": return send(R("DELETE", `${G}/relationships/${rel()}/${id(p, "otherGroupId")}`), p, f);
     default: return unknownAction(a);
   }

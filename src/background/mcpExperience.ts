@@ -44,7 +44,8 @@ const q = (url: string, query: Obj) => {
   for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== null && v !== "") u.searchParams.set(k, String(v));
   return u.toString();
 };
-const page = (p: Obj, max = 100) => ({ limit: posInt(p.limit) ? Math.min(p.limit as number, max) : undefined, cursor: typeof p.cursor === "string" ? p.cursor : undefined });
+/** def is for the lists that answer 400 without a limit. */
+const page = (p: Obj, max = 100, def?: number) => ({ limit: posInt(p.limit) ? Math.min(p.limit as number, max) : def, cursor: typeof p.cursor === "string" ? p.cursor : undefined });
 const get = (url: string, after?: Req["after"]): Req => ({ method: "GET", url, after });
 const ok = (data: unknown): RpcResult => ({ ok: true, data });
 async function read(url: string, f: F): Promise<Obj> {
@@ -253,7 +254,7 @@ const STORE: Record<string, Act> = {
   subscription_analytics: (p) => ({ method: "POST", url: `${SUBS(id(p, "universeId"))}/analytics`,
     body: settingsOf(p, ["metric", "startTime", "endTime", "granularity", "breakdown", "filter", "truncateProductBreakdown"], "query") }),
   subscription_prices: (p) => get(`${SUBS(id(p, "universeId"))}/prices`),
-  commerce: (p) => get(q(COMMERCE(id(p, "universeId")), { limit: page(p).limit, cursor: page(p).cursor })),
+  commerce: (p) => get(q(COMMERCE(id(p, "universeId")), { limit: page(p, 100, 50).limit, cursor: page(p).cursor })),
   commerce_status: (p) => {
     const u = id(p, "universeId"), c = id(p, "commerceProductId"), s = p.status;
     if (!Number.isSafeInteger(s) || (s as number) < 0 || (s as number) > 5) fail("status must be Roblox's status number (0-5).");
@@ -363,7 +364,7 @@ const LOCALIZE: Record<string, Act> = {
 const NOTE = `${AP}/notifications/v1/developer-configuration`, GUN = `${AP}/game-update-notifications/v1`;
 const EVENT_FIELDS = ["title", "subtitle", "description", "tagline", "startTime", "endTime", "visibility", "groupId", "placeId", "categories", "thumbnails", "scheduledConfigs", "featuringStatus"];
 const COMMS: Record<string, Act> = {
-  templates: (p) => get(q(`${NOTE}/experience-notifications-list`, { UniverseId: id(p, "universeId"), Count: page(p, 50).limit, Cursor: page(p).cursor })),
+  templates: (p) => get(q(`${NOTE}/experience-notifications-list`, { UniverseId: id(p, "universeId"), Count: page(p, 100, 50).limit, Cursor: page(p).cursor })),
   template_create: (p) => ({ method: "POST", url: `${NOTE}/create-notification`, body: { name: text(p, "name", 200), content: text(p, "content", 500), universeId: id(p, "universeId") } }),
   template_update: (p) => ({ method: "POST", url: `${NOTE}/update-notification`, body: { id: sid(p, "templateId"), name: text(p, "name", 200), content: text(p, "content", 500) } }),
   template_archive: (p) => ({ method: "POST", url: `${NOTE}/archive-notification`, body: { id: sid(p, "templateId") } }),
@@ -394,7 +395,6 @@ const creator = (p: Obj, side: "current" | "target") => {
 const TRANSFER: Record<string, Act> = {
   eligibility: (p) => get(`${OT}/transfers/resource/group/${id(p, "groupId")}/eligibility`),
   universe_eligibility: (p) => get(`${OT}/transfers/resource/universe/${id(p, "universeId")}/eligibility`),
-  universe_details: (p) => get(`${OT}/transfers/resource/universe/${id(p, "universeId")}/details`),
   groups: () => get(`${OT}/users/permissibleGroups`),
   latest: (p) => ({ method: "POST", url: `${OT}/transfers/resource`, body: resource(p) }),
   invalid_targets: (p) => ({ method: "POST", url: `${OT}/transfers/invalidTargets`, body: resource(p) }),
@@ -420,7 +420,7 @@ export const READS: Record<string, string[]> = {
   "exp.collaborators": ["list", "teamcreate_get", "teamcreate_members", "playtesters", "playtesters_check"],
   "exp.localization": ["languages", "source_language", "name_description", "auto_status", "table_get", "localized_media", "translate_text"],
   "exp.experience_comms": ["templates", "update_history", "update_filter", "events"],
-  "exp.ownership_transfer": ["eligibility", "universe_eligibility", "universe_details", "groups", "latest", "invalid_targets"],
+  "exp.ownership_transfer": ["eligibility", "universe_eligibility", "groups", "latest", "invalid_targets"],
 };
 for (const [op, acts] of Object.entries(READS)) readActions(op, acts);
 
