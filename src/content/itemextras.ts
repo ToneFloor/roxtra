@@ -14,7 +14,7 @@ import { icon } from "../shared/icons";
 import { ApiError, getFriends, getResaleData, rbx, thumb } from "../shared/api";
 import { viewerId } from "../shared/session";
 import { blockRow, injectBlockStyle, removeRow, syncPrices, BLOCK_ID } from "../shared/itemblock";
-import { FILE_CSS, dateText, filesRow, fullDate } from "../shared/itemfile";
+import { FILE_CSS, dateText, filesRow, fullDate, headerTools } from "../shared/itemfile";
 import { catalogCards } from "../shared/itemcards";
 import { wearControl } from "../shared/itemwear";
 import {
@@ -516,7 +516,13 @@ async function itemFacts(s: Settings, id: number, type: ItemType): Promise<void>
     }
     injectBlockStyle();
     const body = await blockRow("file", "File", 30);
-    if (body && !body.childElementCount) body.append(filesRow(id, name, econ.typeId, versionsFor));
+    const row = body && !body.childElementCount ? filesRow(id, name, econ.typeId, versionsFor) : null;
+    if (row && body) body.append(row);
+    const right = document.querySelector<HTMLElement>(".item-name-container > .right");
+    if (right && !right.querySelector(".rx-hdr-tools")) {
+      const say = (t: string) => { const n = row?.querySelector<HTMLElement>(".rx-bx-note"); if (n) n.textContent = t; else right.title = t; };
+      right.prepend(headerTools(id, name, econ.typeId, say));
+    }
   }
 }
 

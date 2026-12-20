@@ -23,12 +23,13 @@ for (const route of catalogRoutes.keys()) PAGES[route] = "https://www.roblox.com
 // Chrome, 2026-12-17. Raw bytes including the three universal files. Allow 5% growth. (avatar: 151997 before the Avatar Studio became a lazy module)
 const MEASURED = {
   home: ["page-home", 129718], game: ["page-game", 195925], profile: ["page-profile", 129347],
-  item: ["page-item", 147544], bundle: ["page-bundle", 133213], catalog: ["page-catalog", 131220], // +120 (2026-12-19): item RAP tip reads marketplace-sales resale-data (economy's froze 2025-01-31) and the sell calculator only on Limiteds; +368: Quick buy gate (src/content/quickBuyGate.ts, 2026-12-17); +400: security review 2026-12-19 (api.ts host guard: credentials + CSRF only to *.roblox.com)
+  item: ["page-item", 147544], bundle: ["page-bundle", 142927], catalog: ["page-catalog", 143003], // +120 (2026-12-19): item RAP tip reads marketplace-sales resale-data (economy's froze 2025-01-31) and the sell calculator only on Limiteds; +368: Quick buy gate (src/content/quickBuyGate.ts, 2026-12-17); +400: security review 2026-12-19 (api.ts host guard: credentials + CSRF only to *.roblox.com)
   avatar: ["page-avatar", 55100], // +100 (2026-12-19): avatar.quick hook (quick tools under the preview; UI is the lazy content/avatar-grid.js) + its default in core; +440 (2026-12-19): avatar-main.js 403-gated CSRF retry + rejected-fetch refresh + main universal growth; +5960 (2026-12-19): content/avatar-main.js, the page-world list fixer (PATCH v4/avatar + set-wearing-assets, click-matched) for Equip multiple accessories (6.5 KB, must be at document_start to see Roblox's first avatar read; the grid click hook it replaces is gone from page-avatar.js); +458 (2026-12-19): Equip multiple accessories click hook + "Advanced" button finder (~1.1 KB; logic is the lazy content/avatar-grid.js); core/idle had already used ~1.7 KB of the 5% since 48142; 2026-12-19 ROXTRA avatar editor: +~230 hook (content/avatar-aved.js is lazy), the Advanced button finder moved into lazy content/avatar-grid.js (-~560)
   account: ["page-account", 70695], discover: ["page-discover", 119498],
   friends: ["friends", 137920], inventory: ["inventory", 76687], communities: ["groupextras", 89055], // security review 2026-12-19: api.ts host guard (credentials + CSRF only to *.roblox.com); friends +434 (2026-12-19): neutral pending card while a banned-friend lookup runs, "On this page" label on the filter chips
   trades: ["trades", 112001], transactions: ["transactions", 80630], // security review 2026-12-19: api.ts host guard (credentials + CSRF only to *.roblox.com)
   buyhelpers: ["buyhelpers", 69329], banned: ["banned", 63538],
+  // bundle 142927, catalog 143003 (2026-12-20, both bundle itemextras.ts): File row learns the asset kind (Template / Audio / Image / Texture / Mesh buttons, shared/assetkind.ts) + the icon tools next to the cart (~3 KB, shared/itemfile.ts)
   messages: ["page-misc", 43414], privateserver: ["page-misc", 43414], // 2026-12-19: loader only (525 B); the views are lazy modules
 };
 // Extra scripts a route injects besides its page bundle. avatar-main.js is the ONLY page-world (world: "MAIN") script and the only other
@@ -65,6 +66,7 @@ function checkBudget(dir) {
   }
 
   // Catch extra injections outside sampled URLs and moves to an earlier phase.
+  expected.push("content/createstore.js"); // create.roblox.com only (Creator Store / creations Download, createStore.ts); never on www.roblox.com
   const injected = content_scripts.flatMap(cs => [...(cs.js ?? []), ...(cs.css ?? [])]);
   assert.deepEqual(injected.sort(), expected.sort());
   const itemGlobs = content_scripts.find(cs => cs.js[0] === "content/page-item.js").include_globs;

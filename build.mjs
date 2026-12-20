@@ -21,7 +21,7 @@ const SITE = "https://www.roblox.com/*";
 // Roblox sometimes prefixes the path with a language (/de/games/1, /pt-br/home). A match pattern has no one-character wildcard, so its
 // "/*/<path>" twin also covers deeper pages; include_globs ("?" = one character) keeps only the plain path and the language forms.
 const withLocale = (cs) => {
-  if (cs.matches.includes(SITE)) return cs;
+  if (cs.matches.includes(SITE) || !cs.matches.some((m) => m.startsWith("https://www.roblox.com/"))) return cs; // other hosts (create.roblox.com) have no locale paths
   const under = (dir) => cs.matches.map((m) => m.replace("https://www.roblox.com/", `https://www.roblox.com/${dir}/`));
   return { ...cs, matches: [...cs.matches, ...under("*")], include_globs: cs.include_globs ?? [...cs.matches, ...under("??"), ...under("??-??")] };
 };
@@ -50,7 +50,8 @@ const manifest = (target) => ({
   options_ui: { page: "options/options.html", open_in_tab: true },
   web_accessible_resources: [{ resources: [...Object.keys(lazy).map(name => name + ".js"), ...Object.keys(lazyCss).map(name => name + ".css")], matches: [SITE] },
     { resources: ["options/settings-assets/Inter.woff2", ...Array.from({ length: 9 }, (_, i) => `options/settings-assets/outfit-${i}.png`)], matches: ["https://www.roblox.com/*"] },
-    { resources: ["options/switcher.html"], matches: ["https://www.roblox.com/*"] }], // the Switch Accounts window, framed on roblox.com only; accounts.html is never web-accessible
+    { resources: ["options/switcher.html"], matches: ["https://www.roblox.com/*"] },
+    { resources: ["content/explorer-ui.js"], matches: ["https://create.roblox.com/*"] }], // the Switch Accounts window, framed on roblox.com only; accounts.html is never web-accessible
   content_scripts: [
     // always-on: core = global + streamer + layout (start), coreidle = peek gate + Power Search hook + lazy gate for robuxconv / outfit rotator (idle); see src/content/core*.ts
     { matches: [SITE], js: ["content/core.js"], css: ["content/theme.css"], run_at: "document_start" },
@@ -72,6 +73,7 @@ const manifest = (target) => ({
     // pages with one feature keep their own script
     { matches: ["https://www.roblox.com/game-pass/*", "https://www.roblox.com/library/*"], js: ["content/buyhelpers.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/trades*"], js: ["content/trades.js"], run_at: "document_idle" },
+    { matches: ["https://create.roblox.com/*"], js: ["content/createstore.js"], run_at: "document_idle" }, // Download on Creator Store / creations pages (createStore.ts)
     { matches: ["https://www.roblox.com/banned-users/*", "https://www.roblox.com/request-error*"], js: ["content/banned.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/transactions*"], js: ["content/transactions.js"], run_at: "document_idle" },
     { matches: ["https://www.roblox.com/users/friends*", "https://www.roblox.com/users/*/friends*"], js: ["content/friends.js"], run_at: "document_idle" },
@@ -111,6 +113,7 @@ const standalone = {
   "content/avatar-main": "src/content/avatarMain.ts", // MAIN world on /my/avatar (avatar.gridMulti)
   "content/communityearly": "src/content/communityEarly.ts", // document_start on community pages: saved section order/hiding as CSS (groups.layout)
   "options/options": "src/options/main.ts",
+  "content/createstore": "src/content/createStore.ts", // create.roblox.com (no core.js there): bundles its own settings reader
   "options/popup": "src/options/popup.ts",
   "options/playtime": "src/options/playtime.ts",
   "options/activity": "src/options/activity.ts",

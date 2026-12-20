@@ -27,7 +27,7 @@ try {
   check("Updated shows Nov 16, 2016 with an exact-time tooltip, in Roblox's row classes", /Updated Nov 16, 2016/.test(upd.t) && /2016/.test(upd.title) && /item-info-row-container/.test(upd.cls), JSON.stringify(upd));
   check("no Sales row when Roblox reports 0 sales", (await page.locator('[data-rx-row="sales"]').count()) === 0);
   const btns = await page.$$eval('#rx-more [data-rx-row="file"] button', (bs) => bs.map((b) => b.textContent.trim()));
-  check("File row: Download, Content, Explorer (no Versions logged out)", JSON.stringify(btns) === JSON.stringify(["Download", "Content", "Explorer"]), JSON.stringify(btns));
+  check("File row on a hat: Download, Texture, Mesh, Content, Explorer (no Versions logged out)", JSON.stringify(btns) === JSON.stringify(["Download", "Texture", "Mesh", "Content", "Explorer"]), JSON.stringify(btns));
   const createdTitle = await page.$eval("#item-details .item-info-row-container:not([data-rx-row])", () => [...document.querySelectorAll("#item-details .item-info-row-container")].find((r) => r.querySelector(".row-label")?.textContent.trim() === "Created")?.querySelector(".row-label + *")?.title ?? "");
   check("Roblox's Created value gets the exact time as a tooltip (text unchanged)", /2007/.test(createdTitle), createdTitle);
   // overlap: the File row stays inside the ROXTRA block (full width, under the price chart) and does not cover the next row
@@ -155,7 +155,7 @@ try {
   await pb.locator('#rx-more [data-rx-row="file"]').screenshot({ path: path.join(OUT, "btr-versions.png") });
   await pb.locator('#rx-more [data-rx-row="file"] button', { hasText: "Versions" }).evaluate((b) => b.click());
   await pb.waitForTimeout(300);
-  check("Versions button toggles the list shut again (no second request)", !(await pb.locator(".rx-bx-vers").isVisible()) && verCalls === 1);
+  check("Versions button toggles the list shut again (no second request)", !(await pb.locator(".rx-bx-vers").isVisible()) && verCalls === 1, `visible=${await pb.locator(".rx-bx-vers").isVisible()} calls=${verCalls}`);
 
   // stand-in Home page: player counts, presence link, exact Robux tooltip
   const tile = (u, p, name, players) => `<div id="collection-carousel-item"><div class="height-full"><div class="sdui-game-tile"><a class="sdui-game-tile-primary" href="https://www.roblox.com/games/${p}/${name}?placeId=${p}&amp;universeId=${u}"><div data-testid="sdui-tile-image-container" style="width:150px;height:150px;background:#ccc;border-radius:8px"></div><div data-sdui-text="true" class="text-title-medium">${name}</div></a><div class="sdui-game-tile-footer-row"><div class="sdui-game-tile-footer" style="display:flex;gap:8px"><div data-testid="tile-footer-left"><span data-sdui-text="true">90%</span></div>${players ? `<div data-testid="tile-footer-right"><span data-sdui-text="true">${players}</span></div>` : ""}</div></div></div></div></div>`;
