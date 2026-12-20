@@ -27,6 +27,7 @@ const MIME = {
   mp4: "video/mp4", mov: "video/mov", rbxl: "application/octet-stream", rbxlx: "application/xml",
 };
 
+const TGA_TYPES = [1, 2, 3, 9, 10, 11];
 /** Width and height of a PNG, JPEG, BMP or TGA header, or null. */
 export function imageSize(b, ext) {
   if (ext === "png") {
@@ -45,7 +46,7 @@ export function imageSize(b, ext) {
     return null;
   }
   if (ext === "bmp") return b.length >= 26 && b.toString("latin1", 0, 2) === "BM" ? { width: b.readInt32LE(18), height: Math.abs(b.readInt32LE(22)) } : null;
-  if (ext === "tga") return b.length >= 16 ? { width: b.readUInt16LE(12), height: b.readUInt16LE(14) } : null;
+  if (ext === "tga") return b.length >= 18 && TGA_TYPES.includes(b[2]) ? { width: b.readUInt16LE(12), height: b.readUInt16LE(14) } : null;
   return null;
 }
 
@@ -66,13 +67,11 @@ export async function inspectFile(path, kind = "Image") {
     const head = Buffer.alloc(Math.min(st.size, 256 * 1024)), fd = openSync(full, "r");
     try { readSync(fd, head, 0, head.length, 0); } finally { closeSync(fd); }
     const dim = imageSize(head, ext);
-    if (!dim && ext !== "tga") throw new FileError("bad_file", `${out.name} is not a readable ${ext.toUpperCase()} image.`);
-    if (dim) {
-      Object.assign(out, dim);
-      if (spec.maxDim && (dim.width > spec.maxDim || dim.height > spec.maxDim)) throw new FileError("bad_file", `${out.name} is ${dim.width}x${dim.height}; Roblox needs images smaller than 8000x8000.`);
-      if (spec.exact && (dim.width !== spec.exact[0] || dim.height !== spec.exact[1])) throw new FileError("bad_file", `${out.name} is ${dim.width}x${dim.height}; ${kind} templates must be ${spec.exact[0]}x${spec.exact[1]}.`);
-      if (spec.square && dim.width !== dim.height) out.warnings.push(`${kind} images are square (such as 512x512); this one is ${dim.width}x${dim.height}.`);
-    }
+    if (!(dim?.width > 0 && dim.height > 0)) throw new FileError("bad_file", `${out.name} is not a readable ${ext.toUpperCase()} image.`);
+    Object.assign(out, dim);
+    if (spec.maxDim && (dim.width > spec.maxDim || dim.height > spec.maxDim)) throw new FileError("bad_file", `${out.name} is ${dim.width}x${dim.height}; Roblox needs images smaller than 8000x8000.`);
+    if (spec.exact && (dim.width !== spec.exact[0] || dim.height !== spec.exact[1])) throw new FileError("bad_file", `${out.name} is ${dim.width}x${dim.height}; ${kind} templates must be ${spec.exact[0]}x${spec.exact[1]}.`);
+    if (spec.square && dim.width !== dim.height) out.warnings.push(`${kind} images are square (such as 512x512); this one is ${dim.width}x${dim.height}.`);
   }
   out.sha256 = await new Promise((ok, fail) => {
     const h = createHash("sha256");
