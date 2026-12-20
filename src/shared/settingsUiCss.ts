@@ -23,7 +23,7 @@ body:is(.dark-theme,.color-mode-dark:not(.light-theme)) [data-rx-account]{color-
 [data-rx-account] .settings-v2-header h2{font:690 34px/1.3 var(--ui);letter-spacing:-.04em;margin:0 0 24px}
 [data-rx-account] .settings-container-v2>.setting-section{padding-block:10px 20px;border-bottom:1px solid var(--rule)}
 [data-rx-account] .settings-container-v2 .setting-section-header{font:620 19px/1.35 var(--ui);letter-spacing:-.025em}
-[data-rx-account]>ul.menu-vertical>.menu-option{width:100%;height:auto;background:none;border:none}
+[data-rx-account]>ul.menu-vertical>.menu-option{width:100%;height:auto;background:none;border:none;box-shadow:none!important}
 [data-rx-account]>ul.menu-vertical>[data-rx-group]::before{
   content:attr(data-rx-group);display:block;text-align:left;padding:22px 14px 8px;font:520 13px/1.4 var(--ui);color:var(--dim)
 }
