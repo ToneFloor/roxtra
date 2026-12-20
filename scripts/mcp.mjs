@@ -592,7 +592,7 @@ async function help() {
       unknown_outcome: "A spend or payout got no clear answer and may have gone through. Check what the error names. Only if it did not go through, repeat the call with force:true.",
       login_changed: "The browser login changed while a file was being sent: nothing was uploaded. Check the account and call again.",
       price_floor: "The requested price is below Roblox's price floor, so Roblox would change it: nothing was changed.",
-      no_key: "No saved Open Cloud key fits: create or extend one (the error names the call).", missing_scope: "The key lacks a scope: the error gives the roxtra_apikey_update call.",
+      no_key: "No saved Open Cloud key fits: create or extend one (the error names the call).", pick_key: "Keys of several accounts are saved: pass the apiKeyId of the account to act as.", missing_scope: "The key lacks a scope: the error gives the roxtra_apikey_update call.",
       key_rejected: "The API key is expired, disabled, revoked or IP-restricted.", bad_file: "The local file is missing or the wrong type or size.", file_too_large: "The file is over Roblox's limit for this upload.",
       not_built: "This action is not available yet (the error says why).",
       rate_limited: "Roblox throttled the endpoint: wait about a minute, then continue with the cursor.", http_error: "Roblox answered an error status (see details.status).",
