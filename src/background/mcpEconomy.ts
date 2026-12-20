@@ -101,8 +101,10 @@ function purchase(r: RbxResponse): Verdict {
   const ch = challengeOf(r);
   if (ch) return ch;
   const out = readOutcome(r.status === 408 ? 0 : r.status, r.data);
-  return out.kind === "bought" ? "done" : out.kind === "unknown" ? "unknown" : fail("purchase_refused", out.message, { reason: out.code });
+  return out.kind === "bought" ? out.pending ? "pending" : "done" : out.kind === "unknown" ? "unknown" : fail("purchase_refused", out.message, { reason: out.code });
 }
+
+const boughtOr = (pending: boolean) => pending ? { bought: false, pending: true, note: "Roblox has not finished this purchase. Do not buy again: is_owned shows when it is done." } : { bought: true };
 
 // ── roxtra_wallet ─────────────────────────────────────────────────────────────
 /** Splits a cash-out over Roblox's rate tiers exactly like the DevEx page (create.roblox.com, chunk 3_l81-uo1m9js `A`):
@@ -128,21 +130,28 @@ export function devexQuote(amount: number, e: Obj) {
 }
 
 async function devexState(f: F, robuxWanted: number | null) {
-  const [info, eligibility, rate, eligibleRobux, est] = await Promise.all([
+  const [info, eligibility, rate, eligibleRobux, est, wallet] = await Promise.all([
     get(`${EC}/v1/developer-exchange/info`, f), get(`${BILL}/v1/developer-exchange/eligibility`, f), get(`${BILL}/v1/developer-exchange-rate`, f),
-    get(`${AP}/creator-devex-data-service/v1/devexEligibleRobux`, f), get(`${BILL}/v1/estimated-fiat?robuxAmount=0`, f)]);
+    get(`${AP}/creator-devex-data-service/v1/devexEligibleRobux`, f), get(`${BILL}/v1/estimated-fiat?robuxAmount=0`, f), get(`${EC}/v1/user/currency`, f)]);
   const i = info.ok && isObj(info.data) ? info.data : null;
-  const max = num(i?.maxRobuxCanCashOut), min = num(i?.minRobuxToCashOut);
+  const min = robux(i?.minRobuxToCashOut);
+  // maxRobuxCanCashOut is Roblox's limit per cash-out (20 billion), not what you have. The DevEx page takes the lower of it and the balance;
+  // the earned Robux that may be cashed out at all is eligibleRobux. All three must be readable.
+  const caps = [i?.maxRobuxCanCashOut, wallet.ok && isObj(wallet.data) ? wallet.data.robux : null, eligibleRobux.ok && isObj(eligibleRobux.data) ? eligibleRobux.data.eligibleRobux : null].map(robux);
+  const max = caps.some((x) => x === null) ? null : Math.min(...caps as number[]);
   const amount = robuxWanted ?? max;
   const quote = amount && est.ok && isObj(est.data) ? devexQuote(amount, est.data) : null;
   const val = (r: { ok: true; data: unknown } | Failure) => r.ok ? r.data : { error: r.error, code: r.code };
   return { i, max, min, amount, quote, eligibility, view: {
-    info: val(info), eligibility: val(eligibility), rate: val(rate), eligibleRobux: val(eligibleRobux), estimate: val(est), quote } };
+    info: val(info), eligibility: val(eligibility), rate: val(rate), eligibleRobux: val(eligibleRobux), balance: val(wallet), estimate: val(est), quote } };
 }
 
 async function wallet(a: string, p: Obj, f: F): Promise<RpcResult> {
+  const g = posInt(p.groupId);
+  if (p.groupId !== undefined && !g) return bad("groupId must be a positive integer.");
+  if (g && ["premium", "devex_info", "devex_request"].includes(a)) return bad(`${a} is about your own account: leave groupId out.`);
   switch (a) {
-    case "balance": return get(`${EC}/v1/user/currency`, f);
+    case "balance": return get(g ? `${EC}/v1/groups/${g}/currency` : `${EC}/v1/user/currency`, f);
     case "premium": {
       const uid = await me(f);
       if (isFail(uid)) return uid;
@@ -150,13 +159,14 @@ async function wallet(a: string, p: Obj, f: F): Promise<RpcResult> {
       return r.ok ? ok({ userId: uid, premium: r.data === true, note: "Premium only. It does not show whether Roblox Plus discounts apply." }) : r;
     }
     case "totals": {
+      const tf = ["Day", "Week", "Month", "Year"].includes(str(p.timeFrame)) ? str(p.timeFrame) : "Month";
+      if (g) return get(`${EC}/v1/groups/${g}/revenue/summary/${tf}`, f);
       const uid = await me(f);
       if (isFail(uid)) return uid;
-      const tf = ["Day", "Week", "Month", "Year"].includes(str(p.timeFrame)) ? str(p.timeFrame) : "Month";
       return get(`${AP}/transaction-records/v1/users/${uid}/transaction-totals${qs({ timeFrame: tf, transactionType: "summary" })}`, f);
     }
     case "transactions": case "sales_by_item": {
-      const g = posInt(p.groupId), type = a === "sales_by_item" ? "Sale" : str(p.transactionType) || "Purchase";
+      const type = a === "sales_by_item" ? "Sale" : str(p.transactionType) || "Purchase";
       if (!/^[A-Za-z]{2,40}$/.test(type)) return bad("transactionType must be a word like Sale, Purchase, GroupPayout or DevEx.");
       let owner = g ? `groups/${g}` : "";
       if (!owner) { const uid = await me(f); if (isFail(uid)) return uid; owner = `users/${uid}`; }
@@ -185,7 +195,9 @@ async function wallet(a: string, p: Obj, f: F): Promise<RpcResult> {
     }
     case "devex_info": {
       const s = await devexState(f, posInt(p.robux));
-      return ok({ ...s.view, cashableRobux: s.max, minRobux: s.min });
+      const can = s.eligibility.ok && isObj(s.eligibility.data) && isObj(s.eligibility.data.decision) && s.eligibility.data.decision.isEligible === true && s.i?.canProceedToCashout === true;
+      return ok({ ...s.view, cashableRobux: s.max, minRobux: s.min, canCashOutNow: can && s.max !== null && s.min !== null && s.max >= s.min,
+        note: "cashableRobux is the lowest of your balance, your eligible (earned) Robux and Roblox's limit per cash-out. null = one of them could not be read." });
     }
     case "devex_request": {
       const quoteOnly = p.dryRun === true && p.expectedCash === undefined;
@@ -207,7 +219,7 @@ async function wallet(a: string, p: Obj, f: F): Promise<RpcResult> {
       const elig = s.eligibility.ok && isObj(s.eligibility.data) && isObj(s.eligibility.data.decision) ? s.eligibility.data.decision : null;
       if (typeof elig?.isEligible !== "boolean" || s.min === null || s.max === null) return fail("price_unknown", "Could not read your DevEx eligibility or limits. Nothing was requested.", s.view);
       if (i.canProceedToCashout !== true || !elig.isEligible) return fail("not_eligible", "Roblox says this account cannot cash out now. Nothing was requested.", s.view);
-      if (!s.amount || s.amount > s.max || s.amount < s.min) return bad(`Cash-out must be between ${s.min} and ${s.max} Robux.`);
+      if (!s.amount || s.amount > s.max || s.amount < s.min) return bad(s.max < s.min ? `You can cash out ${s.max} Robux, below Roblox's minimum of ${s.min}. Nothing was requested.` : `Cash-out must be between ${s.min} and ${s.max} Robux. Nothing was requested.`);
       const g1 = priceGuard(s.amount, p.expectedRobux, "DevEx Robux amount", p.dryRun);
       if (g1) return g1;
       if (!s.quote || s.quote.cashUsd <= 0) return fail("price_unknown", "Could not read the cash value. Nothing was requested.", s.view);
@@ -217,7 +229,7 @@ async function wallet(a: string, p: Obj, f: F): Promise<RpcResult> {
       const body = { firstName, lastName, emailAddress: email, password: str(p.password), robuxAmount: s.amount, standardAmount: s.quote.standardAmount, o18Amount: s.quote.o18Amount };
       if (p.dryRun === true) return dry("POST", url, { ...body, password: "(read from passwordFile)" }, { quote: s.quote, eligibility: s.view.eligibility });
       const x = await spend({ ...sp, quote: s.amount }, p, () => rbxRequest(url, { method: "POST", body, ...ts }, f));
-      return x.ok ? ok({ done: true, robux: s.amount, cashUsd: s.quote.cashUsd, result: x.r.data }) : x;
+      return x.ok ? ok({ requested: true, robux: s.amount, cashUsd: s.quote.cashUsd, result: x.r.data, note: "Roblox reviews the request. Nothing is paid out until it approves: see lastImbursementStatus in devex_info." }) : x;
     }
   }
   return bad(`Unknown action ${a}.`);
@@ -393,7 +405,7 @@ async function buyItem(p: Obj, f: F): Promise<RpcResult> {
   const quote = { name: offer.name, price: offer.price, sellerId: offer.sellerId, sellerType: offer.sellerType };
   if (p.dryRun === true) { const q = purchaseRequest(offer, uid, crypto.randomUUID()); return dry("POST", q.url, q.body, { quote }); }
   const x = await spend({ ...s, quote: offer.price }, p, (token) => { const q = purchaseRequest(offer, uid, token); return rbxRequest(q.url, { method: "POST", body: q.body, ...ts }, f); }, purchase);
-  return x.ok ? ok({ bought: true, pending: isObj(x.r.data) && x.r.data.pending === true, ...quote }) : x;
+  return x.ok ? ok({ ...boughtOr(x.pending), ...quote }) : x;
 }
 
 async function buy(a: string, p: Obj, f: F): Promise<RpcResult> {
@@ -445,7 +457,7 @@ async function buy(a: string, p: Obj, f: F): Promise<RpcResult> {
       if (p.dryRun === true) { const q = resaleRequest(c, l, uid, crypto.randomUUID()); return dry("POST", q.url, q.body, { quote }); }
       const x = await spend({ ...s, quote: l.price, ids: { instance: l.collectibleItemInstanceId } }, p,
         (token) => { const q = resaleRequest(c, l, uid, token); return rbxRequest(q.url, { method: "POST", body: q.body, ...ts }, f); }, purchase);
-      return x.ok ? ok({ bought: true, pending: isObj(x.r.data) && x.r.data.pending === true, ...quote }) : x;
+      return x.ok ? ok({ ...boughtOr(x.pending), ...quote }) : x;
     }
   }
   return bad(`Unknown action ${a}.`);
@@ -577,7 +589,7 @@ async function privateServers(a: string, p: Obj, f: F): Promise<RpcResult> {
       const url = `${GM}/v1/games/vip-servers/${u}`, body = { name, expectedPrice: price, isPurchaseConfirmed: true };
       if (p.dryRun === true) return dry("POST", url, body, price === null ? { note: "ROXTRA cannot read this price. Look at the Servers tab of the experience and pass it as expectedPrice; Roblox refuses a different one." } : {});
       const x = await spend({ ...s, quote: price }, p, (idempotencyKey) => rbxRequest(url, { method: "POST", body: { ...body, idempotencyKey }, ...ts }, f));
-      return x.ok ? ok({ done: true, price, result: x.r.data }) : x;
+      return x.ok ? ok({ ...(isObj(x.r.data) && posInt(x.r.data.vipServerId) ? { done: true, pricePaid: price } : { agreedPrice: price, note: "Roblox did not name the new server. Check list_mine before another try." }), result: x.r.data }) : x;
     }
   }
   return bad(`Unknown action ${a}.`);

@@ -32,3 +32,34 @@ export const PATH_ID = { ...STR, maxLength: 100, pattern: "^[\\w-]+$" };
 /** Per-action required arguments, checked before anything runs: { upload: ["file", "groupId^userId", "expectedFee|dryRun"] }.
  *  "a|b" = at least one, "a^b" = exactly one (targets), "x|dryRun" = not needed for a dry run. */
 export const needs = (def, map) => ({ ...def, needs: map });
+/** The actions that use groupId or userId, for tools where not every action does. Any other action refuses the argument: dropping it
+ *  would silently answer for the signed-in user instead. test/unit/mcp-dispatch.test.mjs checks this list against what is really sent. */
+export const OWNER_ARGS = {
+  upload: { groupId: "preflight upload" },
+  listing: { groupId: "publish bulk_update" },
+  creations: { groupId: "list folders folder_create prefs_get prefs_set prefs_clear bundle_quote bundle_create" },
+  cloud_assets: { groupId: "upload operation get update rollback archive restore download quotas generate_speech", userId: "upload quotas" },
+  creator_store: { groupId: "get publish update search", userId: "search" },
+  experience: { groupId: "create" },
+  places: { groupId: "publish rollback instance_update instance_get instance_children instance_operation" },
+  game_store: { groupId: "subscription_analytics shops affiliate_links affiliate_create affiliate_update" },
+  collaborators: { userId: "teamcreate_remove" },
+  localization: { groupId: "translate_text" },
+  experience_comms: { groupId: "notify_user", userId: "notify_user" },
+  ownership_transfer: { groupId: "eligibility latest invalid_targets start accept acknowledge cancel reject" },
+  servers: { groupId: "restart_all test_start test_get test_stop run_on_server server_task logs publish_message" },
+  bans: { userId: "get set clear" },
+  analytics: { groupId: "query result dimension_values benchmarks" },
+  webhooks: { groupId: "list create", userId: "list create" },
+  ads: { groupId: "campaigns advertisable campaign_create creatives creative_create creative_update billing sponsor_create" },
+  trades: { userId: "can_trade tradable_items send counter accept" },
+  buy: { userId: "is_owned" },
+  inventory: { userId: "list collectibles can_view cloud_list" },
+  friends: { userId: "list online send_request accept decline unfriend follow unfollow followers followings block unblock alias_set trusted" },
+  messages: { userId: "chat_send" },
+  play: { userId: "join_user" },
+  outfits: { groupId: "look_create", userId: "list looks" },
+  profile: { userId: "favorite_games username_history badge_dates" },
+  group_settings: { groupId: "shout settings_get settings_set description rename icon social_links social_link_add social_link_update social_link_delete notification_pref primary_set delete_role change_owner deactivate claim", userId: "change_owner" },
+  group_moderation: { userId: "decline_join ban unban assign_role unassign_role" },
+};

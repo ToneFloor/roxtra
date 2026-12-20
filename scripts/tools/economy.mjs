@@ -13,8 +13,8 @@ const DRY = { dryRun: BOOL }, SPEND = { twoStepCode: TWO_STEP, force: FORCE, ...
 const OPEN = " An unknown_outcome answer means it may have gone through: check what the error names, and pass force:true only if it did not.";
 
 const wallet = needs(live("roxtra_wallet", "eco.wallet",
-  "Robux, transactions and DevEx. Reads: balance, transactions (transactionType Sale|Purchase|...), totals (timeFrame Day|Week|Month|Year), "
-  + "sales_by_item (Sale rows grouped by item and day, user or groupId), devex_info (eligibility, cashable Robux, rate, cash value of robux), premium. "
+  "Robux, transactions and DevEx. Reads: balance, transactions (transactionType Sale|Purchase|...), totals (timeFrame Day|Week|Month|Year); pass groupId for a community's. "
+  + "sales_by_item (Sale rows grouped by item and day, user or groupId), devex_info (eligibility, cashable Robux = the lowest of balance, eligible Robux and Roblox's limit, rate, cash value of robux), premium. "
   + "devex_request cashes Robux out for real money: pass expectedRobux and expectedCash (USD) exactly as devex_info showed them, your DevEx name and email, "
   + "and passwordFile (a local file holding your Roblox password; Roblox requires it, it never enters the chat). dryRun shows the quote first (no expected values needed)." + OPEN,
   obj({

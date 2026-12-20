@@ -11,6 +11,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import * as esbuild from "esbuild";
+import { KEY, KEY_READS } from "../../scripts/oc/ops.mjs";
+import { KEY_ACTIONS } from "../../scripts/oc/experience.mjs";
 
 const UUID = "11111111-2222-3333-4444-555555555555";
 // Queries that Roblox only offers as POST: they change nothing. Every other non-GET fails the dry-run test.
@@ -26,7 +28,7 @@ const sent = []; // every request of the worker: {method, url, body}
 const RICH = { id: 1, userId: 1, name: "n", displayName: "n", description: "d", price: 10, robux: 1000, priceInRobux: 10, priceFloorInRobux: 1, publishingFeeInRobux: 0, priceFloor: 1, canAfford: true, balance: 1000, cost: 0,
   owner: { id: 1, userId: 1, type: "User" }, creator: { id: 1, type: "User", name: "n" }, data: [], items: [], permissions: {}, status: "x", location: "https://assetdelivery.roblox.com/v1/file",
   restockingFeeInRobux: 5, priceInformation: { defaultPriceInRobux: 10 }, basePrice: { quantity: { significand: 299, exponent: -2 } }, groupMemberships: [{ path: "groups/5/memberships/m1" }], usersGroupPayoutEligibility: { 2: "Eligible" },
-  decision: { isEligible: true }, canProceedToCashout: true, minRobuxToCashOut: 1, maxRobuxCanCashOut: 1000, shouldDisplayEffectiveO18Robux: false, robuxAt35WatermarkRobux: 1000, robuxAt35ToUsdRate: 0.0035,
+  decision: { isEligible: true }, canProceedToCashout: true, minRobuxToCashOut: 1, maxRobuxCanCashOut: 1000, eligibleRobux: 1000, shouldDisplayEffectiveO18Robux: false, robuxAt35WatermarkRobux: 1000, robuxAt35ToUsdRate: 0.0035,
   game: { id: 5, rootPlace: { id: 5 } }, subscription: { active: true, price: 10 }, rootPlaceId: 5 };
 const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", ...headers } });
 globalThis.fetch = async (url, init = {}) => {
@@ -54,7 +56,7 @@ globalThis.chrome = over({
 
 // ── The helper, from a copy, with a preload that fakes fetch and process launches for the key tools ──
 const dir = mkdtempSync(join(tmpdir(), "rx-dispatch-")), keyLog = join(dir, "key-requests.log"), work = join(dir, "work");
-let server, defs = [], nextId = 1, isWrite, dispatchRpc;
+let server, defs = [], nextId = 1, isWrite, mcpBusy, dispatchRpc;
 const waiting = new Map();
 before(async () => {
   mkdirSync(work);
@@ -74,8 +76,8 @@ globalThis.fetch = async (u, i = {}) => { log((i.method ?? "GET").toUpperCase(),
   const scopes = [...new Set([...src.matchAll(/"([a-z][a-z.-]+)(?::[a-z]+)?"/g)].map((m) => m[1]))].map((scopeType) => ({ scopeType, targetParts: ["*"], allowAllOperations: true }));
   writeFileSync(join(dir, "keys.json"), JSON.stringify({ keys: [{ cloudAuthInfo: { id: "k-user", scopes }, apikeySecret: "S1" }, { creatorType: "Group", creatorId: 5, cloudAuthInfo: { id: "k-group", scopes }, apikeySecret: "S2" }] }));
 
-  const { outputFiles } = await esbuild.build({ stdin: { contents: 'export { dispatchRpc } from "./src/background/mcp.ts"; export { isWrite } from "./src/background/mcpLog.ts";', resolveDir: "." }, bundle: true, format: "esm", write: false });
-  ({ isWrite, dispatchRpc } = await import("data:text/javascript;base64," + Buffer.from(outputFiles[0].text).toString("base64")));
+  const { outputFiles } = await esbuild.build({ stdin: { contents: 'export { dispatchRpc } from "./src/background/mcp.ts"; export { isWrite, mcpBusy } from "./src/background/mcpLog.ts";', resolveDir: "." }, bundle: true, format: "esm", write: false });
+  ({ isWrite, mcpBusy, dispatchRpc } = await import("data:text/javascript;base64," + Buffer.from(outputFiles[0].text).toString("base64")));
   const env = { ...process.env, ROXTRA_KEYS: join(dir, "keys.json") };
   host = spawn(process.execPath, [join(dir, "mcp.mjs"), "--native", ORIGIN], { env });
   host.stdin.on("error", () => { /* closed by after() */ });
@@ -167,7 +169,6 @@ test("every action of all 40 tools with dryRun:true: accepted by the helper, and
   file("shirt.png", png(585, 559)); file("existing.bin", Buffer.from("keep me")); file("place.rbxl", Buffer.from("<roblox!\x89\xff\r\n\x1a\n", "latin1")); routes = DRY_ROUTES;
   const watches = [{ id: "w1", kind: "item", itemType: "Asset", targetId: 5, at: 0, last: { price: 1 } }];
   await local.set({ "eco.watches": watches });
-  const { KEY_READS } = await import(pathToFileURL(join(process.cwd(), "scripts", "oc", "ops.mjs")).href);
   const before = readdirSync(work), problems = [], silent = [], writesSeen = [];
   let calls = 0, keySeen = 0;
   for (const def of defs) for (const action of def.schema.properties.action.enum) {
@@ -212,11 +213,40 @@ test("a hostile id in any argument of any action never changes the endpoint: hel
   assert.ok(tried > 2000, `${tried} tries`);
 });
 
+test("a groupId or userId that is passed is used or refused, never dropped for the signed-in user", { timeout: 240_000 }, async () => {
+  file("shirt.png", png(585, 559)); file("place.rbxl", Buffer.from("<roblox!\x89\xff\r\n\x1a\n", "latin1")); routes = DRY_ROUTES;
+  const dropped = [], used = [], mark = 777777;
+  for (const def of defs) for (const action of def.schema.properties.action.enum) for (const k of ["groupId", "userId"]) {
+    if (!(k in def.schema.properties)) continue;
+    const args = { ...dryArgs(def, action), [k]: mark }, shows = async (a) => {
+      const from = sent.length, logged = readFileSync(keyLog, "utf8").length, r = await call(def.tool.name, a);
+      if (/^(bad_params|bad_request|target_mismatch)$/.test(r.code ?? "")) return "refused";
+      return (sent.slice(from).map((c) => c.url + " " + (typeof c.body === "string" ? c.body : "")).join(" ") + readFileSync(keyLog, "utf8").slice(logged) + JSON.stringify(r)).includes(String(mark)) ? "used" : "dropped";
+    };
+    let how = await shows(args);
+    // A key action's groupId picks the saved key, which only a real call does: there is none for this community, so nothing is sent.
+    if (how === "dropped" && (KEY[def.tool.name.slice(7)] ?? KEY_ACTIONS[def.tool.name])?.[action]) how = await shows({ ...args, dryRun: undefined });
+    (how === "dropped" ? dropped : how === "used" ? used : []).push(`${def.tool.name} ${action} ${k}`);
+  }
+  if (process.env.RX_SHOW) console.log(used.map((x) => "U " + x).join("\n"));
+  assert.deepEqual(dropped, []);
+  assert.ok(used.length > 60, `${used.length} uses`);
+});
+
 // ── 2. The real classifier, staging slots and login mark ──
 const challenge = (type) => new Response("{}", { status: 403, headers: { "rblx-challenge-id": "c1", "rblx-challenge-type": type, "rblx-challenge-metadata": btoa("{}") } });
 const reset = () => { routes = []; login = "login-a"; sent.length = 0; local.m.clear(); };
 const log = async () => { await new Promise((r) => setTimeout(r, 600)); // the log is written at most every 500 ms
   return local.m.get("mcp.log") ?? []; };
+
+test("while a call waits for Roblox, the release updater sees the bridge as busy", async () => {
+  reset();
+  let busy; const now = Date.now;
+  // 61 s later, so only the running call can count, not one that just ended.
+  routes = [["/user/currency", () => { Date.now = () => now() + 61_000; busy = mcpBusy(); Date.now = now; return json({ robux: 5 }); }]];
+  assert.equal((await call("roxtra_wallet", { action: "balance" })).robux, 5);
+  assert.equal(busy, true);
+});
 
 test("batch with stopOnError:false stops at a captcha: later writes are not sent", async () => {
   reset();

@@ -39,19 +39,57 @@ function stage(fill = randomBytes(1)[0], size = 40) {
 const IC = "https://itemconfiguration.roblox.com/v1";
 
 // ── roxtra_upload ──
-test("upload preflight reads group access, upload access and the live fee, and takes the file", async () => {
+const IDV = (...list) => [/core-content\/v1\/creator-eligibility\/15$/, () => json({ creatorEligibility: ["AgeEstimationVerified", "ModerationStatusOk", "Has2SVEnabled", ...list], creatorTier: "Trusted", ageBracket: "Over18", warnings: [] })];
+test("upload preflight reads group access, ID verification and the live fee, and takes the file", async () => {
   const { f, seen } = fake([
     [/canmanagegamesoritems/, () => json({ data: [{ id: 7, name: "G" }] })],
-    [/check-item-upload-access/, () => json({ isAllowed: true, deniedReason: 0 })],
+    IDV("IdVerified"),
     [/upload-fee/, () => json({ price: 80, canAfford: true, balance: 500 })],
   ]);
   const r = await run("create.upload", { action: "preflight", assetType: "Shirt", groupId: 7, file: stage() }, f);
   assert.equal(r.ok, true, JSON.stringify(r));
-  assert.deepEqual([r.data.canManageGroup, r.data.uploadAccess.isAllowed, r.data.fee.price, r.data.file.width], [true, true, 80, 585]);
+  assert.deepEqual([r.data.canManageGroup, r.data.idVerified, r.data.fee.price, r.data.file.width], [true, true, 80, 585]);
   assert.ok(seen.some((s) => s.url === "https://develop.roblox.com/v1/user/groups/canmanagegamesoritems"));
-  assert.ok(seen.some((s) => s.url === `${IC}/collectibles/check-item-upload-access?targetType=0&groupId=7`));
+  assert.ok(!("blocked" in r.data) && /"expectedFee":80/.test(r.data.next));
   assert.ok(seen.some((s) => s.url === `${IC}/items/upload-fee?assetType=11`));
   assert.ok(seen.every((s) => s.method === "GET"));
+});
+
+test("clothing without ID verification: preflight shows the block, and an upload stops before anything is sent", async () => {
+  const { f, writes } = fake([IDV(), [/upload-fee/, () => json({ canAfford: true, price: 80, balance: 881 })]]);
+  const pre = await run("create.upload", { action: "preflight", assetType: "Shirt", file: stage() }, f);
+  assert.deepEqual([pre.data.idVerified, pre.data.next], [false, undefined]); assert.match(pre.data.blocked, /ID verification/);
+  for (const dryRun of [true, undefined]) {
+    const r = await run("create.upload", { action: "upload", assetType: "Shirt", file: stage(), name: "S", expectedFee: 80, dryRun }, f);
+    assert.equal(r.code, "id_verification_required");
+  }
+  assert.equal(writes().length, 0);
+  const unread = await run("create.upload", { action: "preflight", assetType: "Shirt", file: stage() }, fake([[/creator-eligibility/, () => json({}, 500)], [/upload-fee/, () => json({ canAfford: true, price: 80, balance: 881 })]]).f);
+  assert.deepEqual([unread.data.idVerified, "blocked" in unread.data], [null, false], "unreadable is not a block");
+});
+
+test("upload: the fee is only agreed until Roblox finishes; a refused upload never reports it as paid", async () => {
+  let op = { done: false };
+  const { f } = fake([IDV("IdVerified"), [/upload-fee/, () => json({ canAfford: true, price: 80, balance: 881 })], [/user-auth\/v1\/assets$/, () => json({ path: "operations/op-9", operationId: "op-9", done: false }), "POST"],
+    [/operations\/op-9/, () => json({ path: "operations/op-9", operationId: "op-9", ...op })], [/items\?itemType=0&itemId=556/, () => json({ item: { moderationStatus: 1 } })]]);
+  const up = await run("create.upload", { action: "upload", assetType: "Shirt", file: stage(), name: "S", expectedFee: 80 }, f);
+  assert.deepEqual([up.ok, "feePaid" in up.data, up.data.agreedFee], [true, false, 80]);
+  const status = async () => (await run("create.upload", { action: "status", jobId: up.data.jobId }, f)).data;
+  assert.ok(!("feePaid" in await status()), "still running");
+  op = { done: true, response: { assetId: "556" } };
+  assert.equal((await status()).feePaid, 80);
+  op = { done: true, error: { code: "PermissionDenied", message: "ID Verification is required to upload avatar items.", details: [] } };
+  const two = await run("create.upload", { action: "upload", assetType: "Pants", file: stage(), name: "S", expectedFee: 80 }, f);
+  const st = (await run("create.upload", { action: "status", jobId: two.data.jobId }, f)).data;
+  assert.deepEqual([st.state, "feePaid" in st, st.error.code], ["failed", false, "PermissionDenied"]); assert.match(st.note, /check the balance/);
+});
+
+test("decals, images and audio have no upload fee to read: Creator Hub sends expectedPrice 0", async () => {
+  const { f, seen, writes } = fake([[/upload-fee/, () => json({ errors: [{ code: 3, message: "The provided asset type or bundle type is not allowed" }] }, 400)], [/user-auth\/v1\/assets$/, () => json({ operationId: "op-3" }), "POST"]]);
+  assert.equal((await run("create.upload", { action: "preflight", assetType: "Decal", file: stage() }, f)).data.fee.price, 0);
+  const r = await run("create.upload", { action: "upload", assetType: "Decal", file: stage(), name: "D", expectedFee: 0 }, f);
+  assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(JSON.parse(writes()[0].body.request).creationContext.expectedPrice, 0);
+  assert.ok(!seen.some((s) => /upload-fee|creator-eligibility/.test(s.url)));
 });
 
 test("upload: a fee that differs from expectedFee refuses and sends nothing; dryRun shows the exact request", async () => {
@@ -233,7 +271,7 @@ test("creations bundles: quote reads the fee; create is fee-guarded and posts th
   assert.equal((await run("create.creations", { action: "bundle_create", ...p, expectedFee: 50, dryRun: true }, f)).data.dryRun, true);
   assert.equal(writes().length, before, "guard and dry run send nothing");
   const r = await run("create.creations", { action: "bundle_create", ...p, expectedFee: 50 }, f);
-  assert.equal(r.data.creationStatusId, "cs-1");
+  assert.deepEqual([r.data.creationStatusId, r.data.agreedFee, "feePaid" in r.data], ["cs-1", 50, false], "bundle_status decides whether it was made");
   assert.deepEqual(writes().at(-1).body, { bundleType: "Body", name: "Kit", description: "", assetIds: [3, 4], operationId: "bop-1", agreedCreationFee: 50 });
   assert.equal((await run("create.creations", { action: "bundle_create", ...p, expectedFee: 50 }, f)).data.deduped, true);
   assert.equal((await run("create.creations", { action: "bundle_status", creationStatusId: "cs-1" }, f)).data.status, 2);
@@ -351,6 +389,16 @@ test("write detection: listed reads are reads, every other action writes, dryRun
 const fresh = () => { store["mcp.jobs"] = {}; };
 const jobs = () => Object.values(store["mcp.jobs"] ?? {});
 const gone = () => { throw new DOMException("timed out", "TimeoutError"); };
+
+test("restock: the fee counts as paid only when the new total shows", async () => {
+  let total = 10, shows = false;
+  const { f } = fake([[/items\?itemType=0&itemId=124/, () => json({ item: { collectibleDetails: { collectibleItemId: "c-2", totalQuantity: total } } })], [/restock-eligibility/, () => json({ isEligible: true })],
+    [/restocking-fees/, () => json({ restockingFeeInRobux: 20 })], [/\/restock$/, (_, b) => { if (shows) total = b.newTotalQuantity; return json({}); }, "POST"]]);
+  const go = () => run("create.listing", { action: "restock", assetId: 124, quantity: 5, expectedFee: 20 }, f);
+  const a = await go(); assert.deepEqual([a.data.agreedTotal, a.data.agreedFee, "feePaid" in a.data, "newTotalQuantity" in a.data], [15, 20, false, false]);
+  shows = true;
+  const b = await go(); assert.deepEqual([b.data.newTotalQuantity, b.data.feePaid], [15, 20]);
+});
 
 test("restock after a lost reply never adds a second increment (GPT 2)", async () => {
   fresh();

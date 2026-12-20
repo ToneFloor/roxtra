@@ -136,7 +136,7 @@ const FIAT = { robuxAt35WatermarkRobux: 10000, robuxAt38WatermarkRobux: 0, effec
 const DEVEX = [
   ["developer-exchange/info", { canProceedToCashout: true, minRobuxToCashOut: 30000, maxRobuxCanCashOut: 50000, lastImbursementSubmissionDate: "2026-01-01T00:00:00Z" }],
   ["developer-exchange/eligibility", { decision: { isEligible: true } }], ["developer-exchange-rate", { rate: 0.0038, "currency-code": "USD" }],
-  ["devexEligibleRobux", { eligibleRobux: 50000 }], ["estimated-fiat?robuxAmount=0", FIAT],
+  ["devexEligibleRobux", { eligibleRobux: 50000 }], ["estimated-fiat?robuxAmount=0", FIAT], ["/user/currency", { robux: 60000 }],
 ];
 test("devexQuote splits robux over the rate tiers like the DevEx page", () => {
   const q = E.devexQuote(50000, FIAT);
@@ -151,6 +151,34 @@ test("devex_info reads info, eligibility, rate, eligible robux and the estimate,
   for (const u of ["https://economy.roblox.com/v1/developer-exchange/info", "https://billing.roblox.com/v1/developer-exchange/eligibility", "https://billing.roblox.com/v1/developer-exchange-rate",
     "https://apis.roblox.com/creator-devex-data-service/v1/devexEligibleRobux", "https://billing.roblox.com/v1/estimated-fiat?robuxAmount=0"]) assert.ok(calls.some((c) => c.url === u), u);
   assert.equal(d.cashableRobux, 50000); assert.equal(d.quote.cashUsd, 187);
+});
+test("DevEx: Roblox's 20 billion limit per cash-out is never what you have; the lowest of limit, balance and eligible Robux counts", async () => {
+  // Live answers of 2026-12-20 on an account with 881 Robux, but with both of Roblox's own blocks lifted, so only the amount can refuse.
+  const info = { canProceedToCashout: true, minRobuxToCashOut: 30000, maxRobuxCanCashOut: 20000000000, lastImbursementSubmissionDate: null };
+  const real = [["developer-exchange/info", info], ["devexEligibleRobux", { eligibleRobux: 881, updatedUtc: "2026-12-18T00:00:00Z" }], ["/user/currency", { robux: 881 }], ...DEVEX];
+  const d = okData((await run("eco.wallet", { action: "devex_info" }, real)).r);
+  assert.deepEqual([d.cashableRobux, d.quote.robux, d.canCashOutNow], [881, 881, false]);
+  for (const p of [{}, { robux: 30000, expectedRobux: 30000 }, { robux: 20000000000, expectedRobux: 20000000000 }]) {
+    const { r, writes } = await run("eco.wallet", { ...DX, ...p }, real);
+    assert.deepEqual([r.ok, r.code, writes.length], [false, "bad_request", 0], JSON.stringify(r)); assert.match(r.error, /881 Robux, below/);
+  }
+  for (const [lower, cash] of [["/user/currency", { robux: 40000 }], ["devexEligibleRobux", { eligibleRobux: 40000 }]]) {
+    const { r, writes } = await run("eco.wallet", DX, [[lower, cash], ...DEVEX]);
+    assert.deepEqual([r.code, writes.length], ["price_changed", 0], lower);
+  }
+  for (const gone of [["/user/currency", {}], ["devexEligibleRobux", {}]]) {
+    const { r, writes } = await run("eco.wallet", DX, [gone, ...DEVEX]);
+    assert.deepEqual([r.code, writes.length], ["price_unknown", 0], gone[0]);
+  }
+});
+test("wallet groupId: balance and totals are the community's; actions about your own account refuse it", async () => {
+  const routes = [["/v1/groups/7/currency", { robux: 0 }], ["/v1/groups/7/revenue/summary/Week", { itemSaleRobux: 0 }], ["/user/currency", { robux: 881 }], ["transaction-totals", { salesTotal: 5 }]];
+  let { r, calls } = await run("eco.wallet", { action: "balance", groupId: 7 }, routes);
+  assert.deepEqual([okData(r), calls.map((c) => c.url)], [{ robux: 0 }, ["https://economy.roblox.com/v1/groups/7/currency"]]);
+  ({ r, calls } = await run("eco.wallet", { action: "totals", timeFrame: "Week", groupId: 7 }, routes));
+  assert.deepEqual([okData(r), calls.map((c) => c.url)], [{ itemSaleRobux: 0 }, ["https://economy.roblox.com/v1/groups/7/revenue/summary/Week"]]);
+  assert.equal(okData((await run("eco.wallet", { action: "balance" }, routes)).r).robux, 881);
+  for (const action of ["premium", "devex_info", "devex_request"]) { const x = await run("eco.wallet", { ...DX, action, groupId: 7 }, DEVEX); assert.deepEqual([x.r.code, x.calls.length], ["bad_request", 0], action); }
 });
 const DX = { action: "devex_request", expectedRobux: 50000, expectedCash: 187, firstName: "A", lastName: "B", email: "a@b.co", password: "pw-secret" };
 test("devex_request sends the page's body once, with the live amount and tier split", async () => {
@@ -288,6 +316,15 @@ test("buy: re-reads the price, checks ownership, sends the collectible purchase 
   assert.deepEqual([bd.expectedPrice, bd.expectedCurrency, bd.expectedSellerId, bd.expectedSellerType, bd.expectedPurchaserId, bd.collectibleProductId], [50, 1, 7, "Group", "1", P]);
   assert.match(bd.idempotencyKey, /^[0-9a-f-]{36}$/);
 });
+test("buy: a purchase Roblox has not finished is not reported as bought, and is not sent twice", async () => {
+  const routes = [["/v2/assets/55/details", { ...ASSET, AssetId: 55 }], ["is-owned", false], ["purchase-item", { purchased: true, pending: true, purchaseResult: "Purchase transaction success." }]];
+  const { r } = await run("eco.buy", { action: "buy", itemType: "Asset", id: 55, expectedPrice: 50 }, routes);
+  assert.deepEqual([okData(r).bought, r.data.pending], [false, true]);
+  const again = await run("eco.buy", { action: "buy", itemType: "Asset", id: 55, expectedPrice: 50 }, routes);
+  assert.deepEqual([again.r.code, again.writes.length], ["unknown_outcome", 0]);
+  const owned = await run("eco.buy", { action: "buy", itemType: "Asset", id: 55, expectedPrice: 50 }, [["/v2/assets/55/details", { ...ASSET, AssetId: 55 }], ["is-owned", true]]);
+  assert.equal(okData(owned.r).reconciled, true, "owning it settles the open purchase");
+});
 test("buy guard: a changed price refuses and sends nothing; dryRun quotes without sending", async () => {
   for (const expectedPrice of [49, 51]) {
     const { r, writes } = await run("eco.buy", { action: "buy", id: 5, expectedPrice }, [["/v2/assets/5/details", ASSET]]);
@@ -421,7 +458,7 @@ test("private server create: Roblox's expectedPrice guard and an idempotency key
   const no = await run("eco.private_servers", { ...p, expectedPrice: 120 }, [["vip-servers/2", { id: 55 }]]);
   assert.equal(no.r.code, "unknown_outcome"); assert.equal(no.writes.length, 0);
   const b2 = await run("eco.private_servers", { ...p, force: true }, [["vip-servers/2", { id: 55 }]]);
-  okData(b2.r); assert.equal(b2.writes[0].body.idempotencyKey, a.writes[0].body.idempotencyKey);
+  assert.deepEqual([okData(b2.r).agreedPrice, "pricePaid" in b2.r.data], [100, false], "no server id in the answer: no claim that it was paid"); assert.equal(b2.writes[0].body.idempotencyKey, a.writes[0].body.idempotencyKey);
   const q = await run("eco.private_servers", { action: "create", universeId: 2, name: "Other", dryRun: true });
   assert.ok(okData(q.r).note); assert.equal(q.writes.length, 0);
 });

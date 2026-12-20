@@ -94,6 +94,17 @@ export async function handleCreateRpc(op: string, p: Record<string, unknown>, fe
 }
 
 // ── roxtra_upload: Creator Hub's own cookie upload (clothing, images, decals, audio) ─────────────────────────────
+/** Clothing has an upload fee and needs ID verification. Creator Hub's upload page sends expectedPrice 0 for the rest, and Roblox has no fee to read for them. */
+const CLOTHING = ["Shirt", "Pants", "Tshirt"];
+const uploadFee = async (f: F, type: string) => CLOTHING.includes(type) ? getObj(f, `${IC}/items/upload-fee?assetType=${ASSET_TYPE[type]}`) : { ok: true as const, data: { price: 0 } as Obj };
+const NO_ID = "Roblox requires government ID verification to upload clothing (create.roblox.com/docs/marketplace/marketplace-policy), and this account does not have it.";
+/** Creator Hub's own account check; null when it cannot be read. */
+async function idVerified(f: F): Promise<boolean | null> {
+  const uid = await me(f);
+  if (isFail(uid)) return null;
+  const r = await getObj(f, `${AP}/core-content/v1/creator-eligibility/${uid}`);
+  return r.ok && Array.isArray(r.data.creatorEligibility) ? r.data.creatorEligibility.includes("IdVerified") : null;
+}
 async function upload(p: Obj, f: F, fl: StagedFile | null): Promise<RpcResult> {
   if (p.action === "status") return uploadStatus(p, f);
   if (p.action !== "preflight" && p.action !== "upload") return bad("action must be preflight, upload or status.");
@@ -101,22 +112,21 @@ async function upload(p: Obj, f: F, fl: StagedFile | null): Promise<RpcResult> {
   if (!type) return bad(`assetType must be one of ${UPLOAD_TYPES.join(", ")}.`);
   const G = p.groupId === undefined ? null : posInt(p.groupId);
   if (p.groupId !== undefined && !G) return bad("groupId must be a positive integer.");
-  const feeUrl = `${IC}/items/upload-fee?assetType=${ASSET_TYPE[type]}`;
 
   if (p.action === "preflight") {
-    const [manage, access, fee] = await Promise.all([
+    const [manage, id, fee] = await Promise.all([
       G ? get(f, `${DV}/user/groups/canmanagegamesoritems`) : null,
-      get(f, `${IC}/collectibles/check-item-upload-access?${qs({ targetType: 0, groupId: G })}`),
-      getObj(f, feeUrl),
+      CLOTHING.includes(type) ? idVerified(f) : undefined,
+      uploadFee(f, type),
     ]);
     const noFee = fee.ok ? unreadable(fee.data.price, "upload fee") : fee;
     const rows = manage?.ok ? (Array.isArray(manage.data) ? manage.data : isObj(manage.data) && Array.isArray(manage.data.data) ? manage.data.data : []) : [];
     return ok({
       assetType: type, ...(G ? { groupId: G, canManageGroup: manage?.ok ? rows.some((g) => isObj(g) && g.id === G) : null } : {}),
-      uploadAccess: access.ok ? access.data : { error: access.error, code: access.code },
+      ...(id === undefined ? {} : { idVerified: id }), ...(id === false ? { blocked: `${NO_ID} An upload would be refused.` } : {}),
       fee: fee.ok && !noFee ? { price: fee.data.price, canAfford: fee.data.canAfford, balance: fee.data.balance } : { error: noFee?.error, code: noFee?.code },
       ...(fl ? { file: fileInfo(fl) } : {}),
-      next: fee.ok && !noFee ? `roxtra_upload {"action":"upload","assetType":"${type}",${G ? `"groupId":${G},` : ""}"file":"…","name":"…","expectedFee":${fee.data.price}}` : undefined,
+      next: fee.ok && !noFee && id !== false ? `roxtra_upload {"action":"upload","assetType":"${type}",${G ? `"groupId":${G},` : ""}"file":"…","name":"…","expectedFee":${fee.data.price}}` : undefined,
     });
   }
 
@@ -135,7 +145,8 @@ async function upload(p: Obj, f: F, fl: StagedFile | null): Promise<RpcResult> {
   const dup = await findJob((j) => j.kind === "upload" && j.ids?.target === s.target && Date.now() - j.at < DAY && ["done", "processing", "created"].includes(j.state));
   if (dup) return ok({ deduped: true, jobId: dup.id, state: dup.state, ...dup.ids,
     note: "This file was already uploaded to this creator in the last 24 hours. Nothing was spent. Use the status action with this jobId." });
-  const fee = await getObj(f, feeUrl);
+  if (CLOTHING.includes(type) && await idVerified(f) === false) return { ok: false, code: "id_verification_required", error: `${NO_ID} Nothing was sent or spent.` };
+  const fee = await uploadFee(f, type);
   if (!fee.ok) return fee;
   const guard = priceGuard(fee.data.price, p.expectedFee, "upload fee", p.dryRun);
   if (guard) return guard;
@@ -151,8 +162,8 @@ async function upload(p: Obj, f: F, fl: StagedFile | null): Promise<RpcResult> {
   if (!x.ok) return x;
   const d = x.r.data as Obj, operationId = opOf(d), assetId = assetOf(d);
   await saveJob({ id: x.jobId, kind: "upload", state: assetId ? "created" : "processing", ids: { target: s.target, assetType: type, ...(operationId ? { operationId } : {}), ...(assetId ? { assetId } : {}) } });
-  return ok({ jobId: x.jobId, operationId, ...(assetId ? { assetId } : {}), feePaid: fee.data.price,
-    note: "The fee is not refunded if moderation rejects the item.", next: `roxtra_upload {"action":"status","jobId":"${x.jobId}","wait":30}` });
+  return ok({ jobId: x.jobId, operationId, ...(assetId ? { assetId, feePaid: fee.data.price } : { agreedFee: fee.data.price }),
+    note: assetId ? "The fee is not refunded if moderation rejects the item." : "Roblox took the file but has not finished: it can still refuse it. The status action says whether the item exists and the fee was paid.", next: `roxtra_upload {"action":"status","jobId":"${x.jobId}","wait":30}` });
 }
 
 async function uploadStatus(p: Obj, f: F): Promise<RpcResult> {
@@ -197,7 +208,8 @@ async function uploadStatus(p: Obj, f: F): Promise<RpcResult> {
   }
   if (job) await saveJob({ id: job.id, kind: job.kind, state: state === "failed" ? "failed" : A ? "created" : "processing", ids: { ...job.ids, ...(A ? { assetId: A } : {}) } });
   return ok({ ...(job ? { jobId: job.id } : {}), ...(opId ? { operationId: opId } : {}), ...(A ? { assetId: A } : {}), state, moderationStatus: moderation,
-    ...(opError ? { error: opError } : {}), done: !["processing", "pending"].includes(state),
+    ...(A && job ? { feePaid: job.quote } : {}),
+    ...(opError ? { error: opError, note: "Roblox refused the upload, so there is no item. It should charge nothing for that: check the balance with roxtra_wallet before another try." } : {}), done: !["processing", "pending"].includes(state),
     ...(state === "approved" ? { next: `roxtra_listing {"action":"quote","assetId":${A},"price":…}` } : {}) });
 }
 
@@ -438,7 +450,10 @@ async function listing(p: Obj, f: F): Promise<RpcResult> {
       const url = `${IC}/collectibles/${c.C}/restock`, body = { newTotalQuantity: total + add, agreedRestockingFee: fee.data.restockingFeeInRobux };
       if (p.dryRun === true) return write(p, f, "POST", url, body, { quote: { restockingFee: fee.data.restockingFeeInRobux, currentTotal: total } });
       const x = await spend({ ...s, quote: fee.data.restockingFeeInRobux, ids: { from: total, to: total + add } }, p, () => rbxRequest(url, { method: "POST", body, ...code(p) }, f));
-      return x.ok ? ok({ jobId: x.jobId, newTotalQuantity: total + add, feePaid: fee.data.restockingFeeInRobux, result: x.r.data }) : x;
+      if (!x.ok) return x;
+      const now = await collectible(f, t), have = now.ok ? totalOf(now.item) : null;
+      return ok({ jobId: x.jobId, ...(have === total + add ? { newTotalQuantity: have, feePaid: fee.data.restockingFeeInRobux }
+        : { agreedTotal: total + add, agreedFee: fee.data.restockingFeeInRobux, note: "Roblox accepted the restock, but the new total does not show yet. Check it with the get action." }), result: x.r.data });
     }
     case "delist_permanently":
       return write(p, f, "POST", `${IC}/delist-item?TargetType=${t.type}&TargetId=${t.id}`, undefined, { warning: "Permanent: the item can never be sold again." });
@@ -599,7 +614,8 @@ async function bundle(p: Obj, f: F, G: number | undefined): Promise<RpcResult> {
   if (!x.ok) return x;
   const creationStatusId = (x.r.data as Obj).creationStatusId;
   await saveJob({ id: x.jobId, kind: "bundle", state: "created", ids: { target: s.target, creationStatusId } });
-  return ok({ jobId: x.jobId, creationStatusId, feePaid: fee.data.price, next: `roxtra_creations {"action":"bundle_status","creationStatusId":"${creationStatusId}"}` });
+  return ok({ jobId: x.jobId, creationStatusId, agreedFee: fee.data.price,
+    note: "Roblox has not finished: bundle_status says whether the bundle was made. The fee counts as paid only then.", next: `roxtra_creations {"action":"bundle_status","creationStatusId":"${creationStatusId}"}` });
 }
 
 // Rejected items (violations) and their appeals: moderation-appeal-service, as Roblox's Violations & Appeals page calls it.

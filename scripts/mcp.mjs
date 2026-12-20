@@ -13,7 +13,7 @@ import net from "node:net";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Bad, MAX_BYTES, compare, parseSnapshot } from "./agent.mjs";
-import { BOOL, CURSOR, EXPIRY, FIELDS, ID, INT, NONE, PATH_STR, RANK, RO, STR, STR0, live, obj } from "./tools/shared.mjs";
+import { BOOL, CURSOR, EXPIRY, FIELDS, ID, INT, NONE, OWNER_ARGS, PATH_STR, RANK, RO, STR, STR0, live, obj } from "./tools/shared.mjs";
 import { BRIDGE_MAX, KINDS, inspectFile } from "./oc/file.mjs";
 import { KEYS_FILE } from "./oc/request.mjs";
 import * as createTools from "./tools/create.mjs";
@@ -436,6 +436,8 @@ function validateArgs(def, args, stepIndex) {
     if (e) return `${k} ${e}`;
   }
   // "a|b" = at least one of them; "a^b" = exactly one, for targets that must not conflict. dryRun only counts when true.
+  for (const [k, uses] of Object.entries(OWNER_ARGS[def.tool.name.slice(7)] ?? {}))
+    if (k in args && !uses.split(" ").includes(args.action)) return `action ${args.action} does not use ${k}: leave it out (the answer would not be about that ${k.slice(0, -2)})`;
   for (const need of def.needs?.[args.action] ?? []) {
     const alts = need.split(/[|^]/), given = alts.filter((k) => k === "dryRun" ? args.dryRun === true : k in args);
     if (!given.length) return `action ${args.action} needs ${alts.join(" or ")}`;
