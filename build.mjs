@@ -185,6 +185,8 @@ const lazy = {
   "content/gamemore-ui": "src/content/gameMore.ts", // small thumbnail, tab order, badges tab, hidden badges, top songs, all-ages notice (pages/game.ts)
   "content/psconfirm-ui": "src/content/psConfirm.ts", // confirm before a private server link launches (pages/game.ts, only when core.ts held one back)
   "content/messages-ui": "src/content/messages.ts", // clean messages view on /my/messages, imported by pages/misc.ts while messages.view is on
+  "content/profilemore-ui": "src/content/profileMore.ts", // social links, Follows you, ID verification, community roles on profiles (RoValra ports), imported by pages/profile.ts
+  "content/gametools-ui": "src/content/gameTools.ts", // ALT text, free badge quota, server restart/shutdown on game pages (RoValra ports), imported by pages/game.ts
   "content/privateserver-ui": "src/content/privateServer.ts", // private server overview on /private-server/configure, imported by pages/misc.ts while servers.privatePage is on
 };
 // Stylesheets pulled in with @import only while their setting is on (web_accessible, never in a manifest injection):
@@ -194,6 +196,7 @@ const lazyCss = {
   "content/classicicons": "src/content/css/classicicons.css", // "Classic default place icons" (ui.classicPlaceIcons), @import-ed by global.ts
   "content/lighter": "src/content/css/lighter.css", // "Lighter visuals" (perf.lighter), @import-ed by global.ts
   "content/robuxbonus": "src/content/css/robuxbonus.css", // "Hide the Buy Robux bonus banner" (ui.hideRobuxBonus), @import-ed by global.ts
+  "content/hide": "src/content/css/hide.css", // the hide.* Cleanup switches (RoValra ports), @import-ed by global.ts while one is on
 };
 
 // Only manifest idle scripts share core's isolated world. Keep the worker, extension

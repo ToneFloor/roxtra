@@ -57,7 +57,10 @@ ${BODY} :is(.btn-primary-md,.btn-secondary-md,.btn-control-md,.btn-cta-md,.btn-g
   }
   // Setting-gated stylesheets (src/content/css/*.css, build.mjs lazyCss), pulled in only while on. @import must come first in the sheet, hence unshift.
   // "Smoother animations" (motion.css) is off while "Reduce animations" is on. classicicons/lighter/robuxbonus: RoGold ports (docs/port/ROGOLD-PORT-LOG.md).
-  for (const [on, f] of [[!s["perf.reduceMotion"] && s["ui.smoothMotion"], "motion"], [s["ui.classicPlaceIcons"], "classicicons"], [s["perf.lighter"], "lighter"], [s["ui.hideRobuxBonus"], "robuxbonus"]]) {
+  // hide.* (RoValra ports): one sheet keyed on html[data-rx-hide~=<name>]
+  const hide = Object.keys(s).filter((k) => k.startsWith("hide.") && s[k]).map((k) => k.slice(5)).join(" ");
+  document.documentElement.dataset.rxHide = hide;
+  for (const [on, f] of [[!s["perf.reduceMotion"] && s["ui.smoothMotion"], "motion"], [s["ui.classicPlaceIcons"], "classicicons"], [s["perf.lighter"], "lighter"], [s["ui.hideRobuxBonus"], "robuxbonus"], [hide, "hide"]]) {
     if (on) css.unshift(`@import"${chrome.runtime.getURL(`content/${f}.css`)}";`);
   }
   if (s["perf.skipOffscreen"]) {

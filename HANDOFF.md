@@ -68,6 +68,8 @@ After a manual install, reload Roxtra in `vivaldi://extensions` and reopen the p
 - `src/shared/api.ts`: TTL cache (ttl 0 = not stored), in-flight dedupe, 4 requests at a time, 15 s timeout, CSRF refresh, 429 backoff.
 - Background worker (`src/background/`): playtime and notification polling (alarms, off until enabled), Rolimons cache, account switcher (swaps login cookies; needs a passphrase), context menus, banned-profile and DevForum routing, MCP bridge.
 
+- RoValra parity (2026-12-20): `docs/rovalra-parity.md` maps every RoValra setting (commit 4c2206d) to ROXTRA. Ported: `content/profilemore-ui.js` (src/content/profileMore.ts: social links, Follows you, ID verification, community roles), `content/gametools-ui.js` (src/content/gameTools.ts: ALT text, free badge quota, server restart/shutdown, default OFF) and the `hide.*` Cleanup switches (lazy `content/hide.css`, keyed on `html[data-rx-hide~=<name>]` set by global.ts: a new `hide.<name>` setting only needs its rule). Tests: `test/unit/rovalraports.test.mjs`, `test/e2e-rovalraports.mjs` (mocked).
+
 ## Known limits
 - Firefox: built, never tested.
 - The account-check restore marker holds the previous session in plain text for a moment (crash recovery needs it).

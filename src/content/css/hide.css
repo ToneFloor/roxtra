@@ -1,0 +1,29 @@
+/* Cleanup switches ported from RoValra ("hide.*" settings). @import-ed by global.ts only while one is on; each rule is keyed on
+   html[data-rx-hide~=<switch>], which global.ts sets from the settings, so one file serves every switch. Pure CSS: nothing is sent.
+   Adapted from RoValra (GPL-3.0) src/css/features/games/hidePlayInBrowser.scss, src/css/features/profile/hide_ignore_all_requests.scss,
+   src/css/features/sitewide/hideFriendRequestCount.scss, src/css/features/sitewide/hideMessageCount.scss and
+   src/content/features/sitewide/removeDownloadButton.js @4c2206d, https://github.com/NotValra/RoValra. Modified for Roxtra. */
+
+/* "Play in browser" beside Play on game pages; Play takes the freed width */
+html[data-rx-hide~=playInBrowser] #game-details-play-button-container .play-on-web-button-container{display:none!important}
+html[data-rx-hide~=playInBrowser] #game-details-play-button-container .stacked-play-buttons-container{flex:1 1 auto}
+
+/* "Ignore All" on the friend requests tab */
+html[data-rx-hide~=ignoreAll] .request-tab-header .ignore-button{display:none!important}
+
+/* the friend request count on the left menu's Friends link (new and legacy sidebars) */
+html[data-rx-hide~=friendCount] :is(.left-nav nav,#left-navigation-container) a[href*="/users/friends"] :is(.foundation-web-badge,.foundation-web-status-indicator,.notification,.nav-item-badge),
+html[data-rx-hide~=friendCount] :is(.left-nav nav,#left-navigation-container) li:has(a[href*="/users/friends"]) :is(.foundation-web-badge,.foundation-web-status-indicator,.notification,.nav-item-badge),
+html[data-rx-hide~=friendCount] #nav-friends :is(.foundation-web-badge,.foundation-web-status-indicator,.notification,.nav-item-badge){display:none!important}
+
+/* the unread message count on the left menu's Messages link (new and legacy sidebars) */
+html[data-rx-hide~=messageCount] :is(.left-nav nav,#left-navigation-container) a[href*="/messages"] :is(.foundation-web-badge,.foundation-web-status-indicator,.notification,.nav-item-badge),
+html[data-rx-hide~=messageCount] :is(.left-nav nav,#left-navigation-container) li:has(a[href*="/messages"]) :is(.foundation-web-badge,.foundation-web-status-indicator,.notification,.nav-item-badge),
+html[data-rx-hide~=messageCount] #nav-message :is(.foundation-web-badge,.foundation-web-status-indicator,.notification,.nav-item-badge){display:none!important}
+
+/* the "Download the app" entry in the navigation */
+html[data-rx-hide~=appButton] .download-app-nav-item{display:none!important}
+
+/* the "Add friends" tile at the start of the Home friends row (only the first tile, only when it has no profile link)
+   Adapted from RoValra (GPL-3.0) src/content/features/home/hideAddFriendsButton.js @4c2206d (its JS checks, as one selector). */
+html[data-rx-hide~=addFriends] #HomeContainer .friends-carousel-tile:first-child:has(.add-friends-icon-container):not(:has(a[href*="/users/"])){display:none!important}
