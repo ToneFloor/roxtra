@@ -6,7 +6,7 @@ import { DEFAULTS, GROUPS, OPTIONS, loadSettings, resetSettings, saveSettings, w
 import { h, injectStyle } from "./dom";
 import { dock } from "./dock";
 import { PRESET_INFO, HEADLINES, enableChain, presetPatch, type PresetName } from "./presets";
-import { blockingParent, haystack, highlightRanges, isActive, isChanged, matches, orderGroup, splitDesc, tokens } from "./optionsearch";
+import { blockingParent, haystack, highlightRanges, isActive, isChanged, matches, norm, orderGroup, splitDesc, tokens } from "./optionsearch";
 import { CSS_ID, planImport } from "./settingsImport";
 import { FRIEND_DATA_KEY, readFriendData, collectFriendData, mergeFriendData } from "./friendcat";
 import { EMBED_CSS, EMBED_CSS_ID } from "./settingsUiCss";
@@ -24,11 +24,19 @@ const svg = (name: string, cls = ""): SVGElement => {
 
 type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 type Row = { o: Opt; el: HTMLElement; hay: string; lbl: HTMLElement; short: HTMLElement; more: HTMLDetailsElement | null; moreP: HTMLElement | null; restText: string; ctl: Control; out: HTMLElement | null; hint: HTMLElement | null; autoOpen: boolean; group: Grp; hl: boolean };
-type Grp = { name: string; section: HTMLElement; toggle: HTMLButtonElement; body: HTMLElement; count: HTMLElement; reset: HTMLButtonElement; nav: HTMLAnchorElement | null; navCount: HTMLElement | null; rows: Row[] };
+type Grp = { name: string; section: HTMLElement; toggle: HTMLButtonElement; body: HTMLElement; count: HTMLElement; reset: HTMLButtonElement; rows: Row[] };
+
+// The full page chooses which existing controls to show. The embedded panel needs no navigation or preview bundle.
+export type SettingsPage = (rows: Map<string, Row>, refresh: () => void, signal: AbortSignal) => {
+  scope(search: boolean): Set<string> | null;
+  changed(): boolean;
+  sync(settings: Settings, changed: number): void;
+  filtered(): void;
+};
 
 /** The elements the UI drives: found in options.html (standalone) or built by this module (embedded). */
 type Chrome = {
-  root: HTMLElement; nav: HTMLElement | null; shell: HTMLElement | null; status: HTMLElement; q: HTMLInputElement; changed: HTMLInputElement;
+  root: HTMLElement; shell: HTMLElement | null; status: HTMLElement; q: HTMLInputElement; changed: HTMLInputElement | null;
   reset: HTMLElement; exportBtn: HTMLElement; importBtn: HTMLElement; file: HTMLInputElement; dlg: HTMLDialogElement; dlgBody: HTMLElement; dlgCss: HTMLButtonElement;
   toast: HTMLElement; recBtn: HTMLElement; minBtn: HTMLElement;
 };
@@ -48,7 +56,11 @@ const WELCOME_KEY = "roxtra.welcomeSeen";
  * Embedded: `container` is an empty element on roblox.com that the UI fills.
  * Resolves once the groups are built and the saved values are shown.
  */
-export async function mountSettingsUi(container: HTMLElement, opts: { embedded: boolean; q?: string }): Promise<SettingsUi> {
+export async function mountSettingsUi(container: HTMLElement, opts: { embedded: true; q?: string } | {
+  embedded: false; q?: string; page: SettingsPage; copy: Record<string, [string, string, string?]>;
+  actions: Record<string, string>;
+  choiceNames: Record<string, Record<string, string>>;
+}): Promise<SettingsUi> {
   const embedded = opts.embedded;
   const P = embedded ? "rxs-" : "";
   /** Class names: "row stack" -> "rxs-row rxs-stack" when embedded. */
@@ -95,15 +107,15 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
         h("div", { class: k("presets"), role: "group", "aria-label": "Presets" }, recBtn, minBtn), status),
       root, dlg, toast);
     dock(toast, "center"); // rises above Roblox's chat when a narrow window puts them on the same line (dock.ts)
-    return { root, nav: null, shell: null, status, q, changed, reset, exportBtn, importBtn, file, dlg, dlgBody, dlgCss, toast, recBtn, minBtn };
+    return { root, shell: null, status, q, changed, reset, exportBtn, importBtn, file, dlg, dlgBody, dlgCss, toast, recBtn, minBtn };
   }
   function findChrome(): Chrome {
     const $ = <T extends HTMLElement>(id: string) => container.querySelector<T>("#" + id)!;
-    return { root: $("root"), nav: $("nav"), shell: $("shell"), status: $("status"), q: $("q"), changed: $("changed"), reset: $("reset"), exportBtn: $("export"), importBtn: $("import"),
+    return { root: $("root"), shell: $("shell"), status: $("status"), q: $("q"), changed: null, reset: $("reset"), exportBtn: $("export"), importBtn: $("import"),
       file: $("file"), dlg: $("imp"), dlgBody: $("imp-body"), dlgCss: $("imp-css"), toast: $("toast"), recBtn: $("preset-recommended"), minBtn: $("preset-minimal") };
   }
   const C = embedded ? buildChrome() : findChrome();
-  const { root, nav, status: statusEl, q: qEl, changed: changedEl, toast: toastEl, dlg, dlgBody, dlgCss, file } = C;
+  const { root, status: statusEl, q: qEl, changed: changedEl, toast: toastEl, dlg, dlgBody, dlgCss, file } = C;
   const cleanups: (() => void)[] = [];
   const listen = <E extends EventTarget>(t: E, type: string, fn: (e: Event) => void, o?: AddEventListenerOptions) => { t.addEventListener(type, fn, o); cleanups.push(() => t.removeEventListener(type, fn, o)); };
 
@@ -127,24 +139,39 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
   const rows = new Map<string, Row>();
   const groups: Grp[] = [];
   let cur: Settings = { ...DEFAULTS };
+  let page: ReturnType<SettingsPage> | undefined;
+  const changesOnly = () => page?.changed() ?? !!changedEl?.checked;
   let welcomeEl: HTMLElement | null = null;
   let welcomeBtns: { id: string; btn: HTMLButtonElement }[] = [];
 
   // ───────── toast ─────────
   let toastT = 0;
-  function toast(msg: string, action?: { label: string; run: () => void }) {
+  let undoExpected: Settings | undefined;
+  function dismissToast() {
+    clearTimeout(toastT);
+    undoExpected = undefined;
+    toastEl.classList.remove(k("on"), k("act"));
+    if (toastEl.contains(document.activeElement)) root.focus({ preventScroll: true });
+    toastEl.querySelector("button")?.remove();
+  }
+  function toast(msg: string, action?: { label: string; run: () => void; expected?: Settings }) {
+    undoExpected = action?.expected;
     toastEl.replaceChildren(h("span", null, msg));
     toastEl.classList.toggle(k("act"), !!action);
-    if (action) toastEl.append(h("button", { type: "button", class: embedded ? btnCls("btn") : "", onclick: (e: Event) => { if (!e.isTrusted) return; toastEl.classList.remove(k("on"), k("act")); action.run(); } }, action.label));
+    if (action) toastEl.append(h("button", { type: "button", class: embedded ? btnCls("btn") : "", onclick: (e: Event) => {
+      if (!e.isTrusted) return;
+      dismissToast();
+      action.run();
+    } }, action.label));
     toastEl.classList.add(k("on"));
-    clearTimeout(toastT); toastT = window.setTimeout(() => toastEl.classList.remove(k("on"), k("act")), action ? 8000 : 1400);
+    clearTimeout(toastT); toastT = window.setTimeout(dismissToast, action ? 8000 : 1400);
   }
 
   // ───────── saving (saveSettings runs one at a time, in order) ─────────
   async function persist(patch: Settings, notify = false) {
     try {
       await saveSettings(patch);
-      if (notify) toast("Saved");
+      if (notify && embedded) toast("Saved");
     } catch {
       toast("Could not save");
       cur = await loadSettings();
@@ -153,15 +180,48 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
   }
 
   /** Apply a change to every open view and save it. */
-  function commit(patch: Settings, o: { filter?: boolean } = {}) {
+  function commit(patch: Settings, singleEdit = false) {
+    const preset = cur["streamer.preset"];
+    if (patch["streamer.preset"] === "off" && preset !== "off") patch = { ...patch, "streamer.last": preset };
     Object.assign(cur, patch);
-    void persist(patch);
+    void persist(patch, singleEdit);
     syncAll();
-    if (o.filter !== false) filter();
+    if (!singleEdit || page?.changed()) filter();
   }
-  const set = (id: string, v: boolean | string | number) => { cur[id] = v; void persist({ [id]: v }, true); syncAll(); };
+  function set(id: string, v: boolean | string | number) {
+    const previous = cur[id];
+    const patch: Settings = { [id]: v };
+    if (page?.changed() && previous !== v && v === DEFAULTS[id]) {
+      const row = rows.get(id)!;
+      const focused = row.el.contains(document.activeElement);
+      commit(patch);
+      toast(`${row.o.label} reset`, { label: "Undo", expected: { [id]: v }, run: () => {
+        commit({ [id]: previous });
+        row.ctl.focus();
+      } });
+      if (focused && row.el.hidden) toastEl.querySelector("button")?.focus({ preventScroll: true });
+      return;
+    }
+    commit(patch, true);
+  }
 
   // ───────── building the page (once) ─────────
+  function rangeLabel(id: string, value: string) {
+    if (embedded) return value;
+    switch (id) {
+      case "peek.delay": return (Number(value) / 1000).toFixed(2) + " s";
+      case "queueJoin.interval": return value + " s";
+      case "trades.fairBand":
+      case "layout.width": return value + "%";
+      case "profile.copyOutfitCap": return Number(value).toLocaleString("en-US") + " R$";
+      case "avatar.accessoryCap": return value + (value === "1" ? " item" : " items");
+      case "notify.quietFrom":
+      case "notify.quietTo": return value.padStart(2, "0") + ":00";
+      default: return value;
+    }
+  }
+
+  const pendingRanges = new Set<Control>();
   function control(o: Opt, labelId: string): { ctl: Control; wrap: HTMLElement; out: HTMLElement | null } {
     const v = cur[o.id];
     const fc = embedded ? "form-control input-field" : "";
@@ -182,7 +242,21 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
       case "range": {
         const out = h("span", { class: k("val") }, String(v));
         const r = h("input", { type: "range", min: o.min, max: o.max, step: o.step, "aria-labelledby": labelId,
-          oninput: (e: Event) => { if (real(e)) out.textContent = r.value; }, onchange: (e: Event) => { if (real(e)) set(o.id, Number(r.value)); else syncAll(); } });
+          oninput: (e: Event) => {
+            if (!real(e)) return;
+            pendingRanges.add(r);
+            out.textContent = rangeLabel(o.id, r.value);
+            r.setAttribute("aria-valuetext", out.textContent);
+          },
+          onchange: (e: Event) => {
+            pendingRanges.delete(r);
+            if (real(e)) set(o.id, Number(r.value)); else syncAll();
+          },
+          // A canceled drag may skip change. Touch sends change after capture ends.
+          onlostpointercapture: () => requestAnimationFrame(() => {
+            if (pendingRanges.delete(r)) syncAll();
+          }),
+        });
         return { ctl: r, wrap: h("span", { class: k("rng") }, r, out), out };
       }
       case "textarea": {
@@ -202,38 +276,57 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
   function buildRow(o: Opt, depth: number, g: Grp): Row {
     const lid = "l-" + o.id, sid = "s-" + o.id;
     const { ctl, wrap, out } = control(o, lid);
-    const { short, rest } = splitDesc(o.desc);
+    if (!embedded && o.type !== "toggle") ctl.addEventListener("blur", () => {
+      if (page?.changed() && !isChanged(o, cur)) filter();
+    });
+    const { short, rest } = !opts.embedded && opts.copy[o.id]
+      ? { short: opts.copy[o.id][1], rest: opts.copy[o.id][2] ?? o.desc ?? "" } : splitDesc(o.desc);
     const tb = embedded ? " text-body-medium" : "";
     const lbl = h("span", { class: k("lbl") + tb, id: lid }, o.label);
     const badges: HTMLElement[] = [];
-    if (o.risk === "acts-on-account") badges.push(h("span", { class: k("badge risk") }, svg("warn"), "Acts on your account: asks before doing anything"));
+    if (o.risk === "acts-on-account" && !opts.embedded) badges.push(h("span", { class: k("badge risk") }, svg("warn"),
+      opts.actions[o.id] ?? "Can change your account"));
     if (o.risk === "background") badges.push(h("span", { class: k("badge bgd") }, svg("bg"), "Runs in the background"));
-    if (o.risk === "launches") badges.push(h("span", { class: k("badge launch") }, svg("warn"), "Can start Roblox for you"));
+    if (o.risk === "launches") badges.push(h("span", { class: k("badge launch") }, svg("warn"), "Can launch Roblox"));
+    if (badges.length) badges[0].id = "risk-" + o.id;
     const shortEl = h("div", { class: k("short") + tb, id: sid }, short);
     let more: HTMLDetailsElement | null = null, moreP: HTMLElement | null = null;
-    if (rest) { moreP = h("p", { class: tb.trim() }, rest); more = h("details", { class: k("more") }, h("summary", null, "More details"), moreP) as HTMLDetailsElement; }
     const metaBits = [o.needs === "login" ? "Needs you to be logged in to Roblox" : "", o.page ? `Works on ${o.page}` : ""].filter(Boolean);
-    const hint = o.parent ? h("span", { class: k("sr"), id: "n-" + o.id }) : null;
+    if (rest || (!embedded && metaBits.length)) {
+      moreP = h("p", { class: tb.trim() }, rest);
+      const summary = embedded ? h("summary", null, "More details")
+        : h("summary", { title: "More details", "aria-label": "More about " + o.label }, icon("info", 16));
+      more = h("details", { class: k("more") }, summary, moreP);
+    }
+    const meta = metaBits.length ? h("div", { class: k("meta") }, metaBits.map((m) => h("span", null, m))) : null;
+    if (!embedded && meta) more!.append(meta);
+    const hint = !o.parent ? null : embedded ? h("span", { class: k("sr"), id: "n-" + o.id })
+      : h("button", { class: "requires", id: "n-" + o.id, type: "button", onclick: () => {
+        const parent = rows.get(blockingParent(o, cur, byId)?.id ?? o.parent!);
+        parent?.el.scrollIntoView({ block: "center" });
+        parent?.ctl.focus({ preventScroll: true });
+      } });
     const el = h("div", { class: k("row") + (o.type === "textarea" ? " " + k("stack") : "") + (depth ? " " + k("nest") : ""), "data-id": o.id },
       h("span", { class: k("chg"), title: "Changed from the default" }),
-      h("div", { class: k("txt") }, h("div", { class: k("ltop") }, lbl, badges), shortEl, more, metaBits.length ? h("div", { class: k("meta") }, metaBits.map((m) => h("span", null, m))) : null, hint),
+      h("div", { class: k("txt") }, h("div", { class: k("ltop") }, lbl, badges), shortEl, more, embedded ? meta : null, hint),
       h("div", { class: k("ctl") }, wrap));
     if (depth) el.style.setProperty("--d", String(depth));
     if (o.id === "adv.customCss") el.querySelector("." + k("ctl"))!.before(h("div", { class: k("warn") + tb }, "Careful: CSS from other people can hide or move buttons, including the ones that ask you to confirm. Only paste CSS you trust."));
-    ctl.setAttribute("aria-describedby", sid);
+    ctl.setAttribute("aria-describedby", badges.length ? sid + " " + badges[0].id : sid);
     return { o, el, hay: haystack(o), lbl, short: shortEl, more, moreP, restText: rest, ctl, out, hint, autoOpen: false, group: g, hl: false };
   }
 
-  // The options page remembers collapsed groups; inside Roblox every group starts collapsed (the list is long).
+  // Only the embedded panel persists collapsed groups across visits.
   const loadCollapsed = (): Set<string> => {
     try {
-      const raw = localStorage.getItem(COLLAPSE_KEY + (embedded ? ".rb" : ""));
-      if (raw == null && embedded) return new Set([...GROUPS, ...offered.map((o) => o.group)]);
+      if (!embedded) return new Set();
+      const raw = localStorage.getItem(COLLAPSE_KEY + ".rb");
+      if (raw == null) return new Set([...GROUPS, ...offered.map((o) => o.group)]);
       return new Set(JSON.parse(raw ?? "[]"));
     } catch { return new Set(); }
   };
   const collapsed = loadCollapsed();
-  const saveCollapsed = () => { try { localStorage.setItem(COLLAPSE_KEY + (embedded ? ".rb" : ""), JSON.stringify([...collapsed])); } catch { /* storage blocked: fine */ } };
+  const saveCollapsed = () => { if (!embedded) return; try { localStorage.setItem(COLLAPSE_KEY + ".rb", JSON.stringify([...collapsed])); } catch { /* storage blocked: fine */ } };
 
   function setOpen(g: Grp, open: boolean) {
     g.toggle.setAttribute("aria-expanded", String(open));
@@ -252,31 +345,23 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
     const inner = h("div", { class: k("gin") }); // the one grid item of the body: the open/close animation (grid-template-rows 0fr to 1fr) clips it
     const body = h("div", { class: k("gbody"), id: "gb-" + sid }, inner);
     const section = h("section", { class: (embedded ? "setting-section " : "") + k("grp"), id: (embedded ? P : "") + sid, "data-group": name }, h("div", { class: k("gh") }, h("h2", { class: embedded ? "text-title-large" : "" }, toggle), reset), body);
-    let navA: HTMLAnchorElement | null = null, navCount: HTMLElement | null = null;
-    if (nav) {
-      navCount = h("span", { class: "ct" }, String(gopts.length));
-      navA = h("a", { class: "nv", href: "#" + sid }, svg(name), h("span", { class: "nm" }, name), navCount) as HTMLAnchorElement;
-    }
-    const g: Grp = { name, section, toggle, body, count, reset, nav: navA, navCount, rows: [] };
+    const g: Grp = { name, section, toggle, body, count, reset, rows: [] };
     for (const { opt, depth } of orderGroup(gopts)) {
-      const r = buildRow(opt, depth, g);
+      const copy = !opts.embedded && opts.copy[opt.id];
+      const names = !opts.embedded && opts.choiceNames[opt.id];
+      const choices = names ? opt.choices?.map(c => ({ value: c.value, label: names[c.value] ?? c.label })) : opt.choices;
+      const r = buildRow(copy ? { ...opt, label: copy[0], choices } : opt, depth, g);
+      if (copy) r.hay += haystack({ ...opt, desc: copy.slice(1).join(" ") });
       g.rows.push(r); rows.set(opt.id, r); inner.append(r.el);
     }
     toggle.addEventListener("click", () => {
       const open = toggle.getAttribute("aria-expanded") !== "true";
       setOpen(g, open); if (open) collapsed.delete(name); else collapsed.add(name); saveCollapsed();
+      page?.filtered();
     });
     reset.addEventListener("click", (e) => { if (real(e)) resetGroup(g); });
-    navA?.addEventListener("click", (e) => { e.preventDefault(); goTo(g); });
     if (collapsed.has(name)) setOpen(g, false);
     return g;
-  }
-
-  function goTo(g: Grp) {
-    if (g.toggle.getAttribute("aria-expanded") !== "true") { setOpen(g, true); collapsed.delete(g.name); saveCollapsed(); }
-    g.section.scrollIntoView({ block: "start", behavior: reduceMotion() ? "auto" : "smooth" });
-    g.toggle.focus({ preventScroll: true });
-    if (!embedded) history.replaceState(null, "", "#" + g.section.id); // inside Roblox the hash belongs to Roblox's router
   }
 
   function resetGroup(g: Grp) {
@@ -285,21 +370,26 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
     const n = Object.keys(patch).length;
     if (!n) return;
     commit(patch);
-    toast(`${g.name}: ${n} setting${n === 1 ? "" : "s"} reset`, { label: "Undo", run: () => commit(undo) });
+    toast(`${g.name}: ${n} setting${n === 1 ? "" : "s"} reset`, { label: "Undo", expected: patch, run: () => commit(undo) });
   }
 
   // ───────── showing current values ─────────
   let lastChanged = 0, lastShown = offered.length;
   function syncAll() {
+    // A newer edit here or in another tab supersedes the pending Undo.
+    if (undoExpected && Object.entries(undoExpected).some(([id, value]) => cur[id] !== value)) dismissToast();
     let changed = 0;
     for (const g of groups) {
       let gc = 0;
       for (const r of g.rows) {
         const o = r.o, v = cur[o.id] ?? o.default;
         const active = isActive(o, cur, byId);
-        const focused = document.activeElement === r.ctl;
+        const editing = o.type === "textarea" ? document.activeElement === r.ctl : pendingRanges.has(r.ctl);
         if (o.type === "toggle") (r.ctl as HTMLInputElement).checked = v === true;
-        else if (!(focused && (o.type === "textarea" || o.type === "range"))) { (r.ctl as HTMLInputElement).value = String(v); if (r.out) r.out.textContent = String(v); }
+        else if (!editing) {
+          r.ctl.value = String(v);
+          if (r.out) { r.out.textContent = rangeLabel(o.id, String(v)); r.ctl.setAttribute("aria-valuetext", r.out.textContent); }
+        }
         r.ctl.disabled = !active;
         r.el.classList.toggle(k("off"), !active);
         const ch = isChanged(o, cur);
@@ -307,10 +397,21 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
         if (ch) gc++;
         if (r.hint) {
           const b = active ? undefined : blockingParent(o, cur, byId);
-          r.hint.textContent = b ? "Unavailable: the option above it is turned off." : "";
-          const d = ["s-" + o.id, b ? "n-" + o.id : ""].filter(Boolean).join(" ");
-          r.ctl.setAttribute("aria-describedby", d);
-          r.el.title = b ? `Turn on "${b.label}" first` : "";
+          if (embedded) {
+            const reason = !b ? "" : b.type === "toggle" ? `Turn on "${b.label}" first` : `Change "${b.label}" first`;
+            r.hint.textContent = reason;
+            r.el.title = reason;
+          } else {
+            const parent = rows.get(b?.id ?? o.parent!)!;
+            const label = parent.o.label;
+            const allowed = Array.isArray(o.parentValue) ? o.parentValue : [o.parentValue];
+            const choices = b && parent.ctl instanceof HTMLSelectElement
+              ? [...parent.ctl.options].filter(c => allowed.includes(c.value)).map(c => c.label).join(" or ") : "";
+            const message = !b ? "Part of " + label : choices ? "Choose " + choices + " in " + label : "Turn on " + label;
+            if (r.hint.textContent !== message) r.hint.replaceChildren(icon("arrow-up", 13), message);
+            r.hint.title = "Go to " + label;
+          }
+          r.ctl.setAttribute("aria-describedby", "s-" + o.id + (o.risk ? " risk-" + o.id : "") + (b || !embedded ? " n-" + o.id : ""));
         }
       }
       g.reset.disabled = gc === 0;
@@ -322,12 +423,13 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
       w.btn.classList.toggle(k("on"), on); w.btn.disabled = on;
     }
     lastChanged = changed;
+    page?.sync(cur, changed);
     updateStatus();
   }
   function updateStatus() {
-    const filtering = searching() || changedEl.checked;
-    statusEl.textContent = filtering
-      ? `Showing ${lastShown} of ${offered.length} settings`
+    const filtering = searching() || changesOnly();
+    if (page && searching()) statusEl.textContent = lastShown === 1 ? "1 match" : `${lastShown} matches`;
+    else statusEl.textContent = filtering ? `Showing ${lastShown} of ${offered.length} settings`
       : `${offered.length} settings · ${lastChanged} changed`;
   }
 
@@ -343,53 +445,72 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
   }
 
   const emptyEl = h("div", { class: k("empty"), hidden: true });
+  let resultView: string | boolean = false;
   function filter() {
-    const q = qEl.value, toks = tokens(q), onlyChanged = changedEl.checked, filtering = toks.length > 0 || onlyChanged;
+    const q = qEl.value, toks = tokens(q), searchingNow = toks.length > 0;
+    const scope = page?.scope(searchingNow);
+    const onlyChanged = changesOnly(), filtering = searchingNow || onlyChanged;
+    const view = searchingNow ? q : onlyChanged;
+    if (page && view !== resultView) collapsed.clear();
+    resultView = view;
     const vis = new Set<string>();
-    for (const g of groups) for (const r of g.rows) if (matches(r.hay, q) && (!onlyChanged || isChanged(r.o, cur))) vis.add(r.o.id);
+    for (const r of rows.values()) {
+      // Clearing text or crossing a default can be an intermediate step in an edit.
+      const editing = onlyChanged && r.o.type !== "toggle" && r.ctl === document.activeElement;
+      if (scope ? scope.has(r.o.id) : matches(r.hay, q) && (!onlyChanged || editing || isChanged(r.o, cur))) vis.add(r.o.id);
+    }
     const ctx = new Set<string>();
-    for (const id of vis) for (let p = byId.get(id)?.parent, n = 0; p && n < 8; p = byId.get(p)?.parent, n++) if (!vis.has(p) && rows.has(p)) ctx.add(p);
+    for (const id of vis) {
+      const o = byId.get(id);
+      if (o?.requires && !vis.has(o.requires) && rows.has(o.requires)) ctx.add(o.requires);
+      for (let p = o?.parent, n = 0; p && n < 8; p = byId.get(p)?.parent, n++) if (!vis.has(p) && rows.has(p)) ctx.add(p);
+    }
     let total = 0;
     for (const g of groups) {
-      let n = 0;
+      let n = 0, editingDefault = false;
       for (const r of g.rows) {
         const show = vis.has(r.o.id), isCtx = !show && ctx.has(r.o.id);
-        r.el.hidden = !(show || isCtx || !filtering);
+        r.el.hidden = !(show || isCtx);
         r.el.classList.toggle(k("ctx"), isCtx);
         const hl = show && toks.length > 0;
         if (hl || r.hl) {
           renderHL(r.lbl, r.o.label, q, hl);
-          const sp = splitDesc(r.o.desc);
-          renderHL(r.short, sp.short, q, hl);
+          let summary = (!opts.embedded && opts.copy[r.o.id]?.[1]) || splitDesc(r.o.desc).short;
+          if (hl && r.o.choices && !matches(" " + norm(r.o.label + " " + summary), q)) {
+            const choice = r.o.choices.find(c => matches(" " + norm(c.label), q));
+            if (choice) summary += ` Options include “${choice.label}”.`;
+          }
+          renderHL(r.short, summary, q, hl);
           if (r.moreP) {
             renderHL(r.moreP, r.restText, q, hl);
-            const hit = hl && highlightRanges(r.restText, q).length > 0 && !highlightRanges(sp.short, q).length;
+            const hit = hl && highlightRanges(r.restText, q).length > 0 && !highlightRanges(summary, q).length && !highlightRanges(r.o.label, q).length;
             if (hit && !r.more!.open) { r.more!.open = true; r.autoOpen = true; }
             else if (!hit && r.autoOpen) { r.more!.open = false; r.autoOpen = false; }
           }
           r.hl = hl;
         }
-        if (show) n++;
+        if (show && onlyChanged && !isChanged(r.o, cur)) editingDefault = true;
+        else if (show) n++;
       }
       total += n;
-      g.section.hidden = filtering && n === 0;
-      if (g.nav) g.nav.hidden = filtering && n === 0;
-      const shown = filtering ? n : g.rows.length;
-      g.count.textContent = String(shown); if (g.navCount) g.navCount.textContent = String(shown);
-      // while searching, every group with a hit opens (the saved collapsed state is untouched)
-      g.body.hidden = toks.length > 0 ? false : collapsed.has(g.name);
-      g.toggle.setAttribute("aria-expanded", String(!g.body.hidden));
+      g.section.hidden = (filtering || !!scope) && n === 0 && !editingDefault;
+      g.count.textContent = String(filtering ? n : g.rows.length);
+      setOpen(g, (!page && searchingNow) || !collapsed.has(g.name));
     }
     lastShown = filtering ? total : offered.length;
-    const none = filtering && total === 0;
+    const none = filtering && vis.size === 0;
     emptyEl.hidden = !none;
     if (none) {
       emptyEl.replaceChildren(emptyArt("search"),
         h("b", null, toks.length ? `No settings match “${q.trim()}”` : "Nothing has been changed yet"),
         h("p", null, toks.length ? "Try a shorter or different word, like “trade”, “server” or “dark”." : "Every setting is still at its default."),
-        h("button", { type: "button", class: btnCls("pri", true), onclick: () => { qEl.value = ""; changedEl.checked = false; filter(); qEl.focus(); } }, toks.length ? "Clear search" : "Show all settings"));
+        h("button", { type: "button", class: btnCls("pri", true), onclick: () => {
+          if (page && !toks.length) { location.hash = "quick"; return; }
+          qEl.value = ""; if (changedEl) changedEl.checked = false; filter(); qEl.focus();
+        } }, toks.length ? "Clear search" : page ? "Quick settings" : "Show all settings"));
     }
     updateStatus();
+    page?.filtered();
   }
   let raf = 0;
   const scheduleFilter = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(filter); };
@@ -401,7 +522,7 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
     if (!n) { toast(`${PRESET_INFO[name].title}: already set`); return; }
     const undo: Settings = {}; for (const id of ids) undo[id] = cur[id];
     commit(patch);
-    toast(`${PRESET_INFO[name].title}: ${n} setting${n === 1 ? "" : "s"} changed`, { label: "Undo", run: () => commit(undo) });
+    toast(`${PRESET_INFO[name].title}: ${n} setting${n === 1 ? "" : "s"} changed`, { label: "Undo", expected: patch, run: () => commit(undo) });
   }
 
   function buildWelcome(): HTMLElement {
@@ -442,7 +563,7 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
         h("p", { class: k("mut") + " " + tb }, "Some features are adapted from RoValra (GPL-3.0) by Valra. Roxtra's feature list was informed by studying RoGold's behaviour; no RoGold code is used."),
         h("p", { class: k("mut") + " " + tb }, "Ideas also from BTRoblox and RoSeal (no code). Roxtra is not affiliated with RoValra."),
         h("p", { class: k("priv") + " " + tb }, "Private build: not for distribution"),
-        h("div", { class: k("btns") }, h("button", { type: "button", id: "show-welcome", class: embedded ? btnCls("btn") : "", onclick: showWelcome }, "Show the welcome card again"))));
+        embedded ? h("div", { class: k("btns") }, h("button", { type: "button", id: "show-welcome", class: btnCls("btn"), onclick: showWelcome }, "Show the welcome card again")) : null));
   }
   function showWelcome() {
     if (!welcomeEl) { welcomeEl = buildWelcome(); root.prepend(welcomeEl); syncAll(); }
@@ -497,10 +618,11 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
       } catch { note = "The friend data in this file could not be saved."; }
       body.push(h("p", null, note));
     }
-    if (plan.blocked.length) body.push(h("p", null, `These ${plan.blocked.length} were not turned on because they act on your account, run in the background or can start Roblox:`),
-      h("ul", null, plan.blocked.map((b) => h("li", null, b.label))), h("p", null, "Turn them on yourself if you want them."));
-    if (plan.kept.length) body.push(h("p", null, `These ${plan.kept.length} safety prompt${plan.kept.length === 1 ? " was" : "s were"} kept as ${plan.kept.length === 1 ? "it was" : "they were"} (a file can never turn one off or loosen it):`),
-      h("ul", null, plan.kept.map((b) => h("li", null, b.label))));
+    const item = ({ id, label }: { id: string; label: string }) => h("li", null, rows.get(id)?.o.label ?? label);
+    if (plan.blocked.length) body.push(h("p", null, "An import cannot enable settings that act on your account, run in the background or start Roblox."),
+      h("ul", null, plan.blocked.map(item)), h("p", null, "You can enable these settings yourself."));
+    if (plan.kept.length) body.push(h("p", null, "Your safety settings stayed the same. An import cannot weaken them."),
+      h("ul", null, plan.kept.map(item)));
     if (plan.css && embedded) body.push(h("p", { class: k("warn") }, "This file also contains custom CSS. It has NOT been applied: custom CSS can only be set on the ROXTRA options page."));
     else if (plan.css) body.push(h("div", { class: k("css-box") },
       h("p", { class: k("warn") }, "This file also contains custom CSS. It has NOT been applied. CSS from someone else can hide or move buttons, including the ones that ask you to confirm."),
@@ -514,7 +636,7 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
   listen(C.recBtn, "click", (e) => { if (real(e)) applyPreset("recommended"); });
   listen(C.minBtn, "click", (e) => { if (real(e)) applyPreset("minimal"); });
   listen(qEl, "input", scheduleFilter);
-  listen(changedEl, "change", filter);
+  if (changedEl) listen(changedEl, "change", filter);
   listen(qEl, "keydown", (e) => { if ((e as KeyboardEvent).key === "Escape" && qEl.value) { qEl.value = ""; filter(); e.stopPropagation(); } });
   if (!embedded) {
     // "/" focuses the search (the options page only: on roblox.com the key belongs to the page)
@@ -528,7 +650,7 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
   }
 
   // ───────── start ─────────
-  const [s, seen] = await Promise.all([loadSettings(), chrome.storage.local.get(WELCOME_KEY)]);
+  const [s, seen] = await Promise.all([loadSettings(), embedded ? chrome.storage.local.get(WELCOME_KEY) : undefined]);
   cur = s;
   for (const name of GROUPS) { const g = buildGroup(name); if (g) groups.push(g); }
   // groups the registry uses but GROUPS forgot are still shown
@@ -536,35 +658,23 @@ export async function mountSettingsUi(container: HTMLElement, opts: { embedded: 
   // Theme packs (themePackUi.ts) open the Appearance group. Not a registry row: search, counts and "Reset group" leave them alone.
   groups.find((g) => g.name === "Appearance")?.body.firstElementChild?.prepend(themePackPanel({ embedded, btn: btnCls, toast, settings: () => cur }));
   const about = buildAbout();
-  // opened from a section's settings button (?q=): the search result comes first, not the welcome card
-  if (!seen[WELCOME_KEY] && !opts.q) { welcomeEl = buildWelcome(); root.append(welcomeEl); }
+  if (seen && !seen[WELCOME_KEY] && !opts.q) { welcomeEl = buildWelcome(); root.append(welcomeEl); }
   root.append(...groups.map((g) => g.section), emptyEl, about);
-  if (nav) nav.append(...groups.map((g) => g.nav!), h("a", { class: "nv sep", href: "#about", onclick: (e: Event) => { e.preventDefault(); about.scrollIntoView({ block: "start", behavior: reduceMotion() ? "auto" : "smooth" }); } }, svg("About"), h("span", { class: "nm" }, "About")));
-  syncAll();
-  (C.shell ?? container).classList.add("ready");
-  if (opts.q) { qEl.value = opts.q; filter(); }
-
-  if (!embedded) {
-    const hash = decodeURIComponent(location.hash.slice(1));
-    const target = groups.find((g) => g.section.id === hash);
-    if (target) goTo(target);
-
-    // highlight the group being read
-    const io = new IntersectionObserver((entries) => {
-      for (const en of entries) { const g = groups.find((x) => x.section === en.target); if (g) (g as Grp & { seen?: boolean }).seen = en.isIntersecting; }
-      const first = groups.find((g) => (g as Grp & { seen?: boolean }).seen && !g.section.hidden);
-      for (const g of groups) g.nav?.removeAttribute("aria-current");
-      first?.nav?.setAttribute("aria-current", "true");
-    }, { rootMargin: "-120px 0px -65% 0px" });
-    for (const g of groups) io.observe(g.section);
-    cleanups.push(() => io.disconnect());
+  if (opts.q) qEl.value = opts.q;
+  if (!opts.embedded) {
+    const controller = new AbortController();
+    page = opts.page(rows, filter, controller.signal);
+    cleanups.push(() => controller.abort());
   }
+  syncAll();
+  if (page || opts.q) filter();
+  (C.shell ?? container).classList.add("ready");
 
   // changes made elsewhere (another options tab, the other view, a test, a restore) show up here too
   cleanups.push(watchSettings((next) => {
     const same = Object.keys(next).every((key) => next[key] === cur[key]);
     if (same) return;
-    cur = next; syncAll(); if (searching() || changedEl.checked) filter();
+    cur = next; syncAll(); if (searching() || changesOnly()) filter();
   }));
 
   return { destroy() { cleanups.forEach((f) => f()); cleanups.length = 0; clearTimeout(toastT); cancelAnimationFrame(raf); } };

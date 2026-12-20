@@ -65,6 +65,7 @@ Vivaldi loads `dist/chrome`. After a build, reload the unpacked extension in Viv
 - The performance benchmarks simulate Roblox. They do not verify real account switches, visibility changes, or key writes.
 
 ## Gotchas
+- Launching Roblox: every ROXTRA Play/Join goes through `joinGame()` in `src/shared/launch.ts` (lazy `content/roblox-launch.js`): auth ticket (POST auth.roblox.com/v1/authentication-ticket, CSRF handshake, HBA bound token) -> `roblox-player:` URI -> hidden anchor click. Call it synchronously in the trusted click and pass lookups as a promise target (Chromium's user activation lasts 5 s). Never use `roblox://experiences/start` directly: the owner's `roblox:` protocol key went stale after a Roblox update (2026-12-19); it is only the no-ticket fallback. E2E: `test/launch-mock.mjs`.
 - `games.roblox.com/.../servers/Public` allows 3 requests per 60 s: never fetch it on page load.
 - Roblox's own scripts throw "Maximum call stack size exceeded" on game pages; tests ignore page errors from `rbxcdn.com`.
 - Roblox theme tokens are `--color-surface-0..300`, `--color-content-*` on `body.light-theme` / `body.dark-theme`; override with `body.rbx-body`.

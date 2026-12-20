@@ -67,7 +67,8 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 - ✅ Store tab with a sale filter for passes and developer products; the total you've spent in that game
 - ✅ Developer products show their dates in the Store tab
 - ✅ Quick-join menu on the Play button and an optional bot warning (off by default). Creator stats appear on profiles.
-- ✅ "Opening Roblox…" notice after ROXTRA's own Quick Play, server Join, quick join and Queue to join launches: the game, automatic or selected server, and a friend or region only when known (Streamer Mode hides names). It never says the game opened. After a server Join it lasts until Roblox's start page loads.
+- ✅ "Opening Roblox…" notice after ROXTRA's own Quick Play, server Join, quick join and Queue to join launches: the game, automatic or selected server, and a friend or region only when known (Streamer Mode hides names). It never says the game opened.
+- ✅ One game launcher for every ROXTRA Play/Join (Quick Play, tile Play and random server, server Join/quick join/dice/Join closest/default join mode, private server Join, private link confirm, Queue to join): Roblox's own launch (fresh auth ticket + `roblox-player:` URI, `src/shared/robloxLaunch.ts`), started inside the click; the `roblox://` deep link only if no ticket comes back.
 - ✅ Hidden or private games show their public details
 - ✅ Private servers block: pin, hide, save links people gave you; your own servers show renewal date, price and Copy invite link
 - ✅ Private server overview on the Configure Private Server page (on by default, read-only): game, status, renewal, price, friends access, link and allowed players; rename, on/off, friends, remove a player and renewal only with "Change private server settings from the overview" (off by default) and a confirm

@@ -40,6 +40,9 @@ for (const id of ids) {
 const streaming = m.streamerCss({ "streamer.preset": "streaming", [m.partKey("robux")]: false }); // toggles ignored outside Custom
 for (const id of ids) assert.ok(has(streaming, id), `streaming must hide ${id}`);
 const rec = m.streamerCss({ "streamer.preset": "recording" });
+// The hover card lives under body, outside the friend and community lists.
+assert.ok(rec.includes("#rx-peek[data-kind='player']") && !rec.includes("#rx-peek[data-kind='community']"));
+assert.ok(streaming.includes("#rx-peek[data-kind='community']"));
 for (const id of ["robux", "ownName", "friends", "chat"]) assert.ok(has(rec, id), `recording must hide ${id}`);
 for (const id of ["groups", "amounts", "trades", "servers", "personal", "roxtra"]) assert.ok(!has(rec, id), `recording must not hide ${id}`);
 assert.deepEqual(m.enabledParts({ "streamer.preset": "recording" }), ["robux", "ownName", "friends", "chat"]);

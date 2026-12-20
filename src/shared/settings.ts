@@ -18,9 +18,11 @@ export type Opt = {
   step?: number;
   /** Options page only: id of the option this one depends on. Disabled and nested under it while that option is off. */
   parent?: string;
+  /** A second switch required by this child, outside its parent chain. */
+  requires?: string;
   /** With `parent`: the parent is a select, and this option is active only while the select has this value (or one of these). */
   parentValue?: string | string[];
-  /** Options page only: "acts-on-account" changes the Roblox account (always after a confirm), "background" runs outside page loads,
+  /** Options page only: "acts-on-account" can change the Roblox account, "background" runs outside page loads,
    *  "launches" can start Roblox (or change where Play takes you) without Roblox's own Play. Presets and imports never enable any of them. */
   risk?: "acts-on-account" | "background" | "launches";
   /** A safety prompt or limit. A settings import can never weaken it: "keep-on" toggles are never turned off by an import,
@@ -78,7 +80,7 @@ export const OPTIONS: Opt[] = [
   { id: "avatar.advanced", risk: "acts-on-account", needs: "login", page: "/my/avatar", keywords: "advanced wear by id asset id layered order adjust accessory position rotation scale", group: "Avatar", type: "toggle", default: true,
     label: "\"Advanced\" button under the avatar preview",
     desc: "Adds an Advanced link under Roblox's \"Redraw\" line. It opens a small panel: wear items by asset ID or item link on top of your avatar, see what you wear with a Remove button per item, change the order of layered clothing (drag or arrows) and move, turn or resize accessories within Roblox's allowed range. Nothing loads until you click Advanced; each change is sent only when you click its button." },
-  { id: "avatar.aved", risk: "acts-on-account", needs: "login", page: "/my/avatar", keywords: "avatar editor redesign 3d preview gizmo move rotate scale accessory undo redo discard save currently wearing facial animation recently equipped added snap rogold", group: "Avatar", type: "toggle", default: true,
+  { id: "avatar.aved", risk: "acts-on-account", needs: "login", page: "/my/avatar", keywords: "avatar editor redesign 3d preview gizmo move rotate scale accessory undo redo discard save currently wearing facial animation recently equipped added snap rogold", group: "Avatar", type: "toggle", default: false,
     label: "ROXTRA avatar editor",
     desc: "Rebuilds roblox.com/my/avatar around a live 3D preview of your avatar. Click a worn accessory (in the preview or in Currently Wearing) to move, turn or resize it with a 3D gizmo or sliders, within Roblox's allowed range. Item clicks, layer order and facial animation are only staged: the preview shows them, Undo / Redo / Discard work, and nothing reaches your account until you click Save (one request with the whole worn list; Save as new outfit is in Save's menu). Also adds 2D / Thumbnail / Scene / Fullscreen views, a Currently Wearing panel with Off Sale badges, and Recently Equipped / Recently Added with search and a filter. Roblox's tabs and item grid stay; if anything fails to load, Roblox's own editor is left as it was." },
   // sub-switches use the short "aved." prefix: every boolean default ships in core.js on every page (bytebudget.test.mjs)
@@ -131,13 +133,13 @@ export const OPTIONS: Opt[] = [
     desc: "Sort by fewest/most players, ping, fps or health, hide full / near-empty / laggy servers, min and max players, one-click join. Loads only when you open the Servers tab. Roblox allows only 3 server lookups per minute, so everything else is sorted and filtered on the servers already loaded." },
   { id: "servers.quick", page: "/games", keywords: "join random smallest emptiest fullest", group: "Games", type: "toggle", default: true,
     label: "Quick join menu on the Play button",
-    desc: "A small arrow on Play opens a menu: random server, smallest, fullest with room, or emptiest with at least N players. Nothing joins by itself: you click, Roxtra picks from the servers it has loaded (one server lookup if it has none yet) and opens Roblox's normal join link." },
+    desc: "A small arrow on Play opens a menu: random server, smallest, fullest with room, or emptiest with at least N players. Nothing joins by itself: you click, Roxtra picks from the servers it has loaded (one server lookup if it has none yet) and opens Roblox's own launch." },
   { id: "servers.randomButton", parent: "servers.quick", page: "/games", keywords: "random server dice join", group: "Games", type: "toggle", default: true,
     label: "Random server button next to Play",
-    desc: "A dice button between Play and the quick-join arrow joins a random server with room. Only when you click it: one server lookup if none is loaded yet, then Roblox's normal join link." },
+    desc: "A dice button between Play and the quick-join arrow joins a random server with room. Only when you click it: one server lookup if none is loaded yet, then Roblox's own launch." },
   { id: "servers.joinMode", parent: "servers.quick", risk: "launches", needs: "login", page: "/games", keywords: "default join mode play button random closest smallest fullest", group: "Games", type: "select", default: "roblox",
     label: "What Play does",
-    desc: "Roblox's pick is Roblox's own Play. The others make Play join a server by that rule instead (one server lookup when needed, then Roblox's normal join link). Ctrl- or Shift-click Play for Roblox's own join.",
+    desc: "Roblox's pick is Roblox's own Play. The others make Play join a server by that rule instead (one server lookup when needed, then Roblox's own launch). Ctrl- or Shift-click Play for Roblox's own join.",
     choices: [{ value: "roblox", label: "Roblox's pick (normal Play)" }, { value: "random", label: "Random server" }, { value: "smallest", label: "Fewest players" }, { value: "fullest", label: "Fullest with room" }, { value: "closest", label: "Lowest ping" }] },  { id: "servers.health", parent: "servers.enabled", page: "/games", group: "Games", type: "toggle", default: true,
     label: "Server health chips",
     desc: "Colour chips and a Laggy warning on each server from the fps, ping and player count Roblox reports, plus the hide-laggy and hide-near-empty filters. Hints only: Roblox does not publish what its ping figure measures." },
@@ -454,19 +456,19 @@ export const OPTIONS: Opt[] = [
   { id: "trades.rolimons", parent: "trades.insights", page: "/trades", keywords: "value demand trend projected", group: "Trading", type: "toggle", default: true,
     label: "Rolimons values in trades",
     desc: "Adds Rolimons Value next to RAP for each side of a trade, demand and trend in the opened trade, a Projected warning, and an Open on Rolimons link. The first time you open Trade insights, Roxtra downloads Rolimons' public item list (about 60 KB compressed) through its background worker, at most once every 10 minutes, and keeps it on this device. Nothing about you or your trades is sent to Rolimons. Off = RAP only and no request to Rolimons." },
-  { id: "trades.valueBasis", parent: "trades.insights", page: "/trades", group: "Trading", type: "select", default: "value",
+  { id: "trades.valueBasis", parent: "trades.rolimons", page: "/trades", group: "Trading", type: "select", default: "value",
     label: "Judge trades by",
     desc: "Which number decides win, fair or lopsided. Value uses Rolimons Value, or its RAP for items it does not value, or Roblox RAP for items it does not list. Both totals are always shown when Rolimons is on. If Rolimons cannot be reached the trade falls back to RAP.",
     choices: [{ value: "value", label: "Rolimons Value (RAP where there is no Value)" }, { value: "rap", label: "RAP" }] },
-  { id: "trades.level", parent: "trades.insights", page: "/trades", keywords: "beginner advanced expert simple detail interface complexity", group: "Trading", type: "select", default: "advanced",
+  { id: "trades.level", parent: "trades.native", page: "/trades", keywords: "beginner advanced expert simple detail interface complexity", group: "Trading", type: "select", default: "advanced",
     label: "Trade view detail",
     desc: "How much the values on Roblox's trade page show. Beginner: the verdict and both totals. Advanced: also the win/loss bar, Value under each item and Projected warnings. Expert: also a full item table with Value, RAP, demand, trend, flags and serials.",
     choices: [{ value: "beginner", label: "Beginner: verdict and totals" }, { value: "advanced", label: "Advanced: bar, item values, warnings" }, { value: "expert", label: "Expert: everything, item table" }] },
-  { id: "trades.showSerials", parent: "trades.insights", page: "/trades", keywords: "serial number copy", group: "Trading", type: "toggle", default: true,
+  { id: "trades.showSerials", parent: "trades.level", parentValue: ["advanced", "expert"], page: "/trades", keywords: "serial number copy", group: "Trading", type: "toggle", default: true,
     label: "Show serial numbers in trades", desc: "Serial numbers of limited copies in the trade card's item table and tooltips, when Roblox lists them." },
-  { id: "trades.robuxAfterTax", parent: "trades.insights", page: "/trades", keywords: "robux tax fee 30%", group: "Trading", type: "toggle", default: true,
+  { id: "trades.robuxAfterTax", parent: "trades.native", page: "/trades", keywords: "robux tax fee 30%", group: "Trading", type: "toggle", default: true,
     label: "Count received Robux after Roblox's 30% fee", desc: "Robux you receive in a trade count as what you actually get after Roblox's fee. Off = the amount offered." },
-  { id: "trades.native", parent: "trades.insights", needs: "login", page: "/trades", keywords: "trade value rap win loss demand item cards total profit", group: "Trading", type: "toggle", default: true,
+  { id: "trades.native", parent: "trades.rolimons", needs: "login", page: "/trades", keywords: "trade value rap win loss demand item cards total profit", group: "Trading", type: "toggle", default: true,
     label: "Values on Roblox's trade page",
     desc: "On Roblox's own trade page: Value, RAP, demand, trend and Projected/Rare flags under each item, Value and RAP totals for each side, and a win or loss in Robux and percent (green for a gain, red for a loss). Trade list rows get a small W/L chip. Uses the same Rolimons list as Trade insights (at most one download per 10 minutes); list chips read each visible trade once (cached)." },
 
@@ -714,7 +716,7 @@ export const OPTIONS: Opt[] = [
   { id: "search.shortcut", parent: "search.enabled", keywords: "keyboard hotkey", group: "Search", type: "select", default: "ctrl+k",
     label: "Power Search shortcut",
     desc: "Works anywhere on Roblox, also while typing in a box. Plain keys never open it, so typing is never taken over.",
-    choices: [{ value: "ctrl+k", label: "Ctrl+K (Cmd+K on Mac)" }, { value: "alt+k", label: "Alt+K" }, { value: "ctrl+/", label: "Ctrl+/ (Cmd+/ on Mac)" }, { value: "off", label: "Off (use the button only)" }] },
+    choices: [{ value: "ctrl+k", label: "Ctrl+K (Cmd+K on Mac)" }, { value: "alt+k", label: "Alt+K" }, { value: "ctrl+/", label: "Ctrl+/ (Cmd+/ on Mac)" }, { value: "off", label: "No keyboard shortcut" }] },
   { id: "search.button", parent: "search.enabled", group: "Search", type: "toggle", default: true,
     label: "Search button in the top bar", desc: "A small magnifier button next to your account icons that opens Power Search." },
   { id: "search.users", parent: "search.enabled", group: "Search", type: "toggle", default: true,
@@ -740,7 +742,7 @@ export const OPTIONS: Opt[] = [
   { id: "search.navSuggest", keywords: "top bar search box dropdown suggestions friends users games autocomplete", group: "Search", type: "toggle", default: true,
     label: "Suggestions in Roblox's search box",
     desc: "As you type in Roblox's top-bar search, a list with pictures appears above Roblox's own \"in Games / Marketplace\" rows: your friends first, the exact username (banned accounts too), then users, experiences, communities and items. Arrow keys move through it; Enter without a pick keeps Roblox's normal search. Loads when you first click the search box; your friends list is read once per tab." },
-  { id: "search.navPower", parent: "search.navSuggest", keywords: "power search dropdown inline top bar", group: "Search", type: "toggle", default: true,
+  { id: "search.navPower", parent: "search.navSuggest", requires: "search.enabled", keywords: "power search dropdown inline top bar", group: "Search", type: "toggle", default: true,
     label: "\"Open in Power Search\" row in the suggestions",
     desc: "The suggestion list under Roblox's search box ends with a row that opens Power Search with what you typed (all sources, prefixes and keyboard navigation). Needs Power Search." },
   { id: "search.bannedUsers", keywords: "banned terminated deleted user people search find", group: "Search", type: "toggle", default: true,

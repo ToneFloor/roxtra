@@ -13,7 +13,7 @@ assert.equal(byId.get("accounts.enabled").risk, "acts-on-account");
 // 2026-12-18: Copy outfit button on (owner request); its Wear and Buy actions always confirm, and the buy confirm has no switch.
 // 2026-12-19: Equip multiple accessories in the editor + the Advanced button (owner request): each change is the user's own click on an item card or a ROXTRA button.
 // 2026-12-19: ROXTRA avatar editor (owner request): edits are staged locally; only its Save / Save as new outfit click writes.
-const ON_BY_OWNER = new Set(["accounts.enabled", "catalog.quickBuy", "chat.readAll", "profile.copyOutfit", "avatar.gridMulti", "avatar.advanced", "avatar.aved"]);
+const ON_BY_OWNER = new Set(["accounts.enabled", "catalog.quickBuy", "chat.readAll", "profile.copyOutfit", "avatar.gridMulti", "avatar.advanced"]);
 for (const o of acts) assert.equal(o.default, ON_BY_OWNER.has(o.id), o.id);
 for (const o of OPTIONS.filter((x) => x.risk === "background")) assert.equal(o.default, false, o.id + " runs in the background: default false");
 assert.equal(byId.get("friends.bulkUnfriend").default, false);

@@ -16,6 +16,7 @@ assert.ok(!S.matches(hay("peek.enabled"), "over"), "matches word starts, not the
 assert.ok(S.matches(hay("peek.enabled"), ""), "empty query matches all");
 assert.ok(S.matches(hay("peek.enabled"), "   "), "blank query matches all");
 assert.ok(S.matches(hay("theme.amoled"), "night"), "keywords are searched");
+assert.ok(S.matches(hay("theme.font"), "Verdana"), "dropdown choices are searched");
 assert.ok(S.matches(hay("theme.amoled"), "appearance"), "group name is searched");
 assert.ok(S.matches(hay("trades.insights"), "/trades") || S.matches(hay("trades.insights"), "trades"), "page is searched");
 assert.deepEqual(find("zzzzqqq"), [], "no results for nonsense");
@@ -78,6 +79,7 @@ assert.equal(S.isActive(byId.get("outfits.cost"), { ...cur, "profile.wearing": f
 assert.equal(S.isActive(byId.get("outfits.cost"), { ...cur, "profile.prices": false }, byId), false);
 assert.equal(S.blockingParent(byId.get("outfits.cost"), { ...cur, "profile.wearing": false }, byId).id, "profile.wearing");
 assert.equal(S.blockingParent(byId.get("peek.delay"), cur, byId), undefined);
+assert.equal(S.blockingParent(byId.get("search.navPower"), { ...cur, "search.enabled": false }, byId)?.id, "search.enabled");
 assert.equal(S.isActive(byId.get("peek.enabled"), { ...cur, "peek.enabled": false }, byId), true, "a root is never disabled");
 assert.equal(S.isActive(byId.get("streamer.p.robux"), { ...cur, "streamer.preset": "custom" }, byId), true);
 assert.equal(S.isActive(byId.get("streamer.p.robux"), { ...cur, "streamer.preset": "off" }, byId), false, "select-valued parent");

@@ -5,7 +5,8 @@
 // accessory's part on the client). Undo / Redo / Discard never send anything. Save is the ONE write: an explicit trusted click, one
 // POST v2/avatar/set-wearing-assets with the whole list (wearApi.wearList -> runSteps: whitelist + fresh account check), every adjusted
 // accessory re-clamped to avatar-rules' bounds first. "Save as new outfit" (Save's menu) is one whitelisted POST v3/outfits/create.
-// Roblox's own picture (+ Redraw line) is hidden while the editor is up; Roblox's tabs and item grid stay. Nothing mounts (Roblox's editor is
+// Roblox's own picture is hidden while the editor is up (the preview takes its place, same size); Roblox's sliders, Redraw line, tabs and item
+// grid stay. Every rule is scoped to ROXTRA's own elements; see hosts() for where each part goes. Nothing mounts (Roblox's editor is
 // left as it was) when the avatar cannot be read; a failed 3D build falls back to the 2D picture.
 import { h, injectStyle } from "../shared/dom";
 import { getCatalogDetails, rbx, thumb } from "../shared/api";
@@ -45,91 +46,94 @@ const TAB_SVG: Record<string, string> = {
 const tabCss = () => Object.entries(TAB_SVG).map(([k, p]) => `li[data-rx-ico="${k}"]{--rx-ico:url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='#000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'>${p}</svg>`)}")}`).join("");
 const CSS = `
 [data-rx-aved-hide]{display:none!important}
-#rx-aved-left,#rx-aved-right{font:13px/1.45 var(--rx-font);color:var(--rx-text);text-align:left;box-sizing:border-box}
-#rx-aved-left *,#rx-aved-right *{box-sizing:border-box}
-#rx-aved-left [hidden],#rx-aved-right [hidden]{display:none!important}
-#rx-aved-left{display:flex;flex-direction:column;gap:8px;margin:0 0 12px;min-width:0}
-#rx-aved-right{display:flex;flex-direction:column;gap:10px;margin:10px 0}
-.rx-ae-stage{position:relative;width:100%;aspect-ratio:1/1.08;min-height:280px;max-height:560px;border-radius:var(--rx-r3);overflow:hidden;background:var(--rx-surface-3);border:1px solid var(--rx-line)}
-.rx-ae-stage:fullscreen{aspect-ratio:auto;max-height:none;border-radius:0}
-.rx-ae-stage.rx-ae-scene{background:color-mix(in srgb,var(--rx-surface-3) 72%,#d8c7a8)}
-.rx-ae-stage.rx-ae-scene::before{content:"";position:absolute;left:0;right:0;bottom:0;height:34%;background:color-mix(in srgb,var(--rx-surface-3) 84%,#000);border-top:1px solid var(--rx-line-strong)}
-.rx-ae-stage>.rx-ae-v3d{position:absolute;inset:0;background:transparent}
-.rx-ae-stage>.rx-ae-v3d[data-pending]{visibility:hidden}
-.rx-ae-stage>img.rx-ae-2d{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
-.rx-ae-stage>svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
-.rx-ae-stage>svg [data-axis]{pointer-events:stroke;cursor:grab}
-.rx-ae-stage>svg rect[data-axis]{pointer-events:all}
-.rx-ae-note{position:absolute;left:8px;right:8px;bottom:8px;pointer-events:none;font-size:12px;color:var(--rx-text-muted);text-align:center;text-shadow:0 0 4px var(--rx-surface-3)}
-.rx-ae-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.rx-ae-row .rx-ae-grow{flex:1}
-.rx-ae-btn{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:32px;border:1px solid var(--rx-line-strong);border-radius:var(--rx-r2);padding:5px 10px;background:var(--rx-surface-1);color:var(--rx-text-strong);font:600 13px var(--rx-font);white-space:nowrap}
-.rx-ae-btn:hover:not(:disabled){background:var(--rx-hover)}
-.rx-ae-btn:disabled{opacity:.45;cursor:default}
-.rx-ae-btn[aria-pressed=true]{border-color:var(--rx-emph);box-shadow:inset 0 0 0 1px var(--rx-emph)}
-.rx-ae-btn.rx-ae-primary{background:var(--rx-primary);color:var(--rx-on-primary);border-color:transparent}
-.rx-ae-btn.rx-ae-primary:hover:not(:disabled){filter:brightness(1.08);background:var(--rx-primary)}
-.rx-ae-btn.rx-ae-sm{min-height:26px;padding:2px 8px;font-size:12px}
-.rx-ae-split{display:inline-flex}
-.rx-ae-split>.rx-ae-btn:first-child{border-top-right-radius:0;border-bottom-right-radius:0}
-.rx-ae-split>.rx-ae-btn+.rx-ae-btn{border-top-left-radius:0;border-bottom-left-radius:0;border-left:1px solid color-mix(in srgb,var(--rx-on-primary) 35%,transparent);padding:5px 7px}
-.rx-ae-menu{position:relative}
-.rx-ae-pop{position:absolute;right:0;top:calc(100% + 4px);z-index:5;min-width:220px;padding:6px;border:1px solid var(--rx-line-strong);border-radius:var(--rx-r2);background:var(--rx-surface-0);box-shadow:var(--rx-shadow-2)}
-.rx-ae-pop[hidden]{display:none}
-.rx-ae-pop input{width:100%;margin:4px 0;padding:5px 8px;border:1px solid var(--rx-line);border-radius:var(--rx-r1);background:var(--rx-surface-1);color:var(--rx-text);font:13px var(--rx-font)}
-.rx-ae-status{min-height:18px;font-size:12px;color:var(--rx-text-muted)}
-.rx-ae-status[data-kind=err]{color:var(--rx-neg);font-weight:600}
-.rx-ae-status[data-kind=ok]{color:var(--rx-pos);font-weight:600}
-.rx-ae-status[data-kind=dirty]{color:var(--rx-text-strong);font-weight:600}
-.rx-ae-panel{border:1px solid var(--rx-line);border-radius:var(--rx-r3);background:var(--rx-surface-1)}
-.rx-ae-head{display:flex;width:100%;align-items:center;gap:8px;padding:9px 12px;border:0;background:none;color:var(--rx-text-strong);font:700 14px var(--rx-font);cursor:pointer;text-align:left}
-.rx-ae-head .rx-ae-count{min-width:22px;padding:0 6px;border-radius:999px;background:var(--rx-surface-3);font:700 12px/20px var(--rx-font);text-align:center}
-.rx-ae-head .rx-ae-chev{margin-left:auto;transition:transform var(--rx-dur-1,.12s)}
-.rx-ae-head[aria-expanded=false] .rx-ae-chev{transform:rotate(-90deg)}
-.rx-ae-body{padding:0 12px 12px}
-.rx-ae-body[hidden]{display:none}
-.rx-ae-sub{margin:10px 0 6px;font:700 11px var(--rx-font);letter-spacing:.06em;text-transform:uppercase;color:var(--rx-text-muted)}
-.rx-ae-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(66px,1fr));gap:6px}
-.rx-ae-tile{position:relative;display:block;aspect-ratio:1;padding:0;border:1px solid var(--rx-line);border-radius:var(--rx-r2);background:var(--rx-surface-2);cursor:pointer;overflow:hidden;color:inherit}
-.rx-ae-tile:hover{border-color:var(--rx-line-strong)}
-.rx-ae-tile img{width:100%;height:100%;object-fit:contain;display:block}
-.rx-ae-tile .rx-ae-name{position:absolute;left:0;right:0;bottom:0;padding:1px 4px;font:600 10px/1.3 var(--rx-font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:color-mix(in srgb,var(--rx-surface-0) 78%,transparent);color:var(--rx-text-strong)}
-.rx-ae-tile[aria-current=true]{outline:2px solid var(--rx-emph);outline-offset:1px}
-.rx-ae-tile[data-worn]::after{content:"";position:absolute;top:4px;right:4px;width:20px;height:20px;background:${CHECK} center/contain no-repeat}
-.rx-ae-badge{position:absolute;left:3px;bottom:18px;padding:1px 4px;border-radius:4px;font:700 9px/1.3 var(--rx-font);text-transform:uppercase;background:var(--rx-warn-soft);color:var(--rx-warn)}
-.rx-ae-tile .rx-ae-x,.rx-ae-tile .rx-ae-gear{position:absolute;top:3px;width:20px;height:20px;display:grid;place-items:center;border-radius:50%;border:0;padding:0;background:color-mix(in srgb,var(--rx-surface-0) 85%,transparent);color:var(--rx-text-strong);font:700 12px/1 var(--rx-font);cursor:pointer;opacity:0}
-.rx-ae-tile .rx-ae-x{right:3px}.rx-ae-tile .rx-ae-gear{left:3px;opacity:.9}
-.rx-ae-tile:hover .rx-ae-x,.rx-ae-tile:focus-within .rx-ae-x{opacity:1}
-.rx-ae-switch{display:flex;align-items:center;gap:8px;padding:6px 0;font-weight:600;color:var(--rx-text-strong)}
-.rx-ae-switch input{accent-color:var(--rx-emph);width:16px;height:16px}
-.rx-ae-card{border:1px solid var(--rx-line-strong);border-radius:var(--rx-r3);background:var(--rx-surface-1);padding:10px 12px}
-.rx-ae-card[hidden]{display:none}
-.rx-ae-card-top{display:flex;align-items:center;gap:10px}
-.rx-ae-card-top img{width:44px;height:44px;border-radius:var(--rx-r2);background:var(--rx-surface-2);object-fit:contain}
-.rx-ae-card-title{flex:1;min-width:0}
-.rx-ae-card-title b{display:block;color:var(--rx-text-strong);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.rx-ae-card-title span{font-size:12px;color:var(--rx-text-muted)}
-.rx-ae-card details{border-top:1px solid var(--rx-line);margin-top:8px;padding-top:6px}
-.rx-ae-card summary{display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:700;color:var(--rx-text-strong);list-style:none}
-.rx-ae-card summary::-webkit-details-marker{display:none}
-.rx-ae-mod{padding:1px 7px;border-radius:999px;font:700 10px/1.5 var(--rx-font);letter-spacing:.04em;background:var(--rx-surface-3);color:var(--rx-text-strong)}
-.rx-ae-mod[hidden]{display:none}
-.rx-ae-sl{display:grid;grid-template-columns:minmax(96px,auto) 1fr 76px;gap:8px;align-items:center;padding:4px 0}
-.rx-ae-sl label{display:flex;align-items:center;gap:6px;font-size:12px}
-.rx-ae-sl input[type=range]{width:100%;accent-color:var(--rx-emph)}
-.rx-ae-sl input[type=number],.rx-ae-search,.rx-ae-filter,.rx-ae-adv textarea{width:100%;padding:4px 6px;border:1px solid var(--rx-line);border-radius:var(--rx-r1);background:var(--rx-surface-0);color:var(--rx-text);font:12px var(--rx-font)}
-.rx-ae-ax{display:inline-block;width:16px;height:16px;border-radius:4px;color:#fff;font:700 10px/16px var(--rx-font);text-align:center}
-.rx-ae-tabs{display:flex;gap:4px;border-bottom:1px solid var(--rx-line);margin-bottom:8px}
-.rx-ae-tabs button{cursor:pointer;border:0;background:none;padding:7px 10px;color:var(--rx-text-muted);font:600 13px var(--rx-font);box-shadow:inset 0 -2px 0 transparent}
-.rx-ae-tabs button[aria-selected=true]{color:var(--rx-text-strong);box-shadow:inset 0 -2px 0 var(--rx-emph)}
-.rx-ae-quick .rx-ae-tiles{max-height:236px;overflow:auto;padding:2px}
-.rx-ae-quick .rx-ae-row{margin-bottom:8px}
-.rx-ae-hint{font-size:12px;color:var(--rx-text-muted)}
-.rx-ae-adv{margin-top:10px;border-top:1px solid var(--rx-line);padding-top:8px}
-.rx-ae-adv[hidden]{display:none}
-.rx-ae-layer{display:flex;align-items:center;gap:6px;padding:3px 0;border-top:1px solid var(--rx-line)}
-.rx-ae-layer span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#rx-aved-left :focus-visible,#rx-aved-right :focus-visible{outline:2px solid var(--rx-emph);outline-offset:2px}
+#rx-aved-left,#rx-aved-right,#rx-aved-view{font:13px/1.45 var(--rx-font);color:var(--rx-text);text-align:left;box-sizing:border-box}
+#rx-aved-left *,#rx-aved-right *,#rx-aved-view *{box-sizing:border-box}
+#rx-aved-left [hidden],#rx-aved-right [hidden],#rx-aved-view [hidden]{display:none!important}
+#rx-aved-view{display:block;width:100%;max-width:100%;min-width:0}
+#rx-aved-left{display:flex;flex-direction:column;gap:8px;width:auto;max-width:100%;min-width:0;margin:10px 0 12px}
+#rx-aved-right{display:flex;flex-direction:column;gap:10px;width:auto;max-width:100%;min-width:0;margin:0 0 12px}
+#rx-aved-right:not(:has(>:not([hidden]))){display:none}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-stage{position:relative;width:100%;max-width:100%;aspect-ratio:1/1.08;min-height:240px;max-height:560px;border-radius:var(--rx-r3);overflow:hidden;background:var(--rx-surface-3);border:1px solid var(--rx-line)}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-stage:fullscreen{aspect-ratio:auto;max-height:none;border-radius:0}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-stage.rx-ae-scene{background:color-mix(in srgb,var(--rx-surface-3) 72%,#d8c7a8)}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-stage.rx-ae-scene::before{content:"";position:absolute;left:0;right:0;bottom:0;height:34%;background:color-mix(in srgb,var(--rx-surface-3) 84%,#000);border-top:1px solid var(--rx-line-strong)}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-stage>.rx-ae-v3d{position:absolute;inset:0;background:transparent}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-stage>.rx-ae-v3d[data-pending]{visibility:hidden}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-stage>img.rx-ae-2d{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-stage>svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-stage>svg [data-axis]{pointer-events:stroke;cursor:grab}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-stage>svg rect[data-axis]{pointer-events:all}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-note{position:absolute;left:8px;right:8px;bottom:8px;pointer-events:none;font-size:12px;color:var(--rx-text-muted);text-align:center;text-shadow:0 0 4px var(--rx-surface-3)}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-row .rx-ae-grow{flex:1}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-btn{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:32px;border:1px solid var(--rx-line-strong);border-radius:var(--rx-r2);padding:5px 10px;background:var(--rx-surface-1);color:var(--rx-text-strong);font:600 13px var(--rx-font);white-space:nowrap}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-btn:hover:not(:disabled){background:var(--rx-hover)}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-btn:disabled{opacity:.45;cursor:default}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-btn[aria-pressed=true]{border-color:var(--rx-emph);box-shadow:inset 0 0 0 1px var(--rx-emph)}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-btn.rx-ae-primary{background:var(--rx-primary);color:var(--rx-on-primary);border-color:transparent}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-btn.rx-ae-primary:hover:not(:disabled){filter:brightness(1.08);background:var(--rx-primary)}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-btn.rx-ae-sm{min-height:26px;padding:2px 8px;font-size:12px}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-split{display:inline-flex}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-split>.rx-ae-btn:first-child{border-top-right-radius:0;border-bottom-right-radius:0}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-split>.rx-ae-btn+.rx-ae-btn{border-top-left-radius:0;border-bottom-left-radius:0;border-left:1px solid color-mix(in srgb,var(--rx-on-primary) 35%,transparent);padding:5px 7px}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-menu{position:relative}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-pop{position:absolute;right:0;top:calc(100% + 4px);z-index:5;min-width:220px;padding:6px;border:1px solid var(--rx-line-strong);border-radius:var(--rx-r2);background:var(--rx-surface-0);box-shadow:var(--rx-shadow-2)}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-pop[hidden]{display:none}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-pop input{width:100%;margin:4px 0;padding:5px 8px;border:1px solid var(--rx-line);border-radius:var(--rx-r1);background:var(--rx-surface-1);color:var(--rx-text);font:13px var(--rx-font)}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-status{min-height:18px;font-size:12px;color:var(--rx-text-muted)}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-status[data-kind=err]{color:var(--rx-neg);font-weight:600}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-status[data-kind=ok]{color:var(--rx-pos);font-weight:600}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-status[data-kind=dirty]{color:var(--rx-text-strong);font-weight:600}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-panel{border:1px solid var(--rx-line);border-radius:var(--rx-r3);background:var(--rx-surface-1)}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-head{display:flex;width:100%;align-items:center;gap:8px;padding:9px 12px;border:0;background:none;color:var(--rx-text-strong);font:700 14px var(--rx-font);cursor:pointer;text-align:left}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-head .rx-ae-count{min-width:22px;padding:0 6px;border-radius:999px;background:var(--rx-surface-3);font:700 12px/20px var(--rx-font);text-align:center}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-head .rx-ae-chev{margin-left:auto;transition:transform var(--rx-dur-1,.12s)}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-head[aria-expanded=false] .rx-ae-chev{transform:rotate(-90deg)}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-body{padding:0 12px 12px}
+#rx-aved-left [data-rx=aved-wearing]{max-height:min(420px,55vh);overflow:auto;overscroll-behavior:contain}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-body[hidden]{display:none}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-sub{margin:10px 0 6px;font:700 11px var(--rx-font);letter-spacing:.06em;text-transform:uppercase;color:var(--rx-text-muted)}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(66px,1fr));gap:6px}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-tile{position:relative;display:block;aspect-ratio:1;padding:0;border:1px solid var(--rx-line);border-radius:var(--rx-r2);background:var(--rx-surface-2);cursor:pointer;overflow:hidden;color:inherit}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-tile:hover{border-color:var(--rx-line-strong)}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-tile img{width:100%;height:100%;object-fit:contain;display:block}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-tile .rx-ae-name{position:absolute;left:0;right:0;bottom:0;padding:1px 4px;font:600 10px/1.3 var(--rx-font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:color-mix(in srgb,var(--rx-surface-0) 78%,transparent);color:var(--rx-text-strong)}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-tile[aria-current=true]{outline:2px solid var(--rx-emph);outline-offset:1px}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-tile[data-worn]::after{content:"";position:absolute;top:4px;right:4px;width:20px;height:20px;background:${CHECK} center/contain no-repeat}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-badge{position:absolute;left:3px;bottom:18px;padding:1px 4px;border-radius:4px;font:700 9px/1.3 var(--rx-font);text-transform:uppercase;background:var(--rx-warn-soft);color:var(--rx-warn)}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-tile .rx-ae-x,:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-tile .rx-ae-gear{position:absolute;top:3px;width:20px;height:20px;display:grid;place-items:center;border-radius:50%;border:0;padding:0;background:color-mix(in srgb,var(--rx-surface-0) 85%,transparent);color:var(--rx-text-strong);font:700 12px/1 var(--rx-font);cursor:pointer;opacity:0}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-tile .rx-ae-x{right:3px}.rx-ae-tile .rx-ae-gear{left:3px;opacity:.9}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-tile:hover .rx-ae-x,:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-tile:focus-within .rx-ae-x{opacity:1}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-switch{display:flex;align-items:center;gap:8px;padding:6px 0;font-weight:600;color:var(--rx-text-strong)}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-switch input{accent-color:var(--rx-emph);width:16px;height:16px}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-card{border:1px solid var(--rx-line-strong);border-radius:var(--rx-r3);background:var(--rx-surface-1);padding:10px 12px}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-card[hidden]{display:none}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-card-top{display:flex;align-items:center;gap:10px}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-card-top img{width:44px;height:44px;border-radius:var(--rx-r2);background:var(--rx-surface-2);object-fit:contain}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-card-title{flex:1;min-width:0}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-card-title b{display:block;color:var(--rx-text-strong);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-card-title span{font-size:12px;color:var(--rx-text-muted)}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-card details{border-top:1px solid var(--rx-line);margin-top:8px;padding-top:6px}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-card summary{display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:700;color:var(--rx-text-strong);list-style:none}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-card summary::-webkit-details-marker{display:none}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-mod{padding:1px 7px;border-radius:999px;font:700 10px/1.5 var(--rx-font);letter-spacing:.04em;background:var(--rx-surface-3);color:var(--rx-text-strong)}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-mod[hidden]{display:none}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-sl{display:grid;grid-template-columns:minmax(96px,auto) 1fr 76px;gap:8px;align-items:center;padding:4px 0}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-sl label{display:flex;align-items:center;gap:6px;font-size:12px}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-sl input[type=range]{width:100%;accent-color:var(--rx-emph)}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-sl input[type=number],:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-search,:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-filter,:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-adv textarea{width:100%;padding:4px 6px;border:1px solid var(--rx-line);border-radius:var(--rx-r1);background:var(--rx-surface-0);color:var(--rx-text);font:12px var(--rx-font)}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-ax{display:inline-block;width:16px;height:16px;border-radius:4px;color:#fff;font:700 10px/16px var(--rx-font);text-align:center}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-tabs{display:flex;gap:4px;border-bottom:1px solid var(--rx-line);margin-bottom:8px}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-tabs button{cursor:pointer;border:0;background:none;padding:7px 10px;color:var(--rx-text-muted);font:600 13px var(--rx-font);box-shadow:inset 0 -2px 0 transparent}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-tabs button[aria-selected=true]{color:var(--rx-text-strong);box-shadow:inset 0 -2px 0 var(--rx-emph)}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-quick .rx-ae-tiles{max-height:236px;overflow:auto;padding:2px}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-quick .rx-ae-row{margin-bottom:8px}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-hint{font-size:12px;color:var(--rx-text-muted)}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-adv{margin-top:10px;border-top:1px solid var(--rx-line);padding-top:8px}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-adv[hidden]{display:none}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-layer{display:flex;align-items:center;gap:6px;padding:3px 0;border-top:1px solid var(--rx-line)}
+:is(#rx-aved-left,#rx-aved-right,#rx-aved-view) .rx-ae-layer span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#rx-aved-left :focus-visible,#rx-aved-right :focus-visible,#rx-aved-view :focus-visible{outline:2px solid var(--rx-emph);outline-offset:2px}
 li.item-card[data-rx-worn] :is(.item-card-equipped,.icon-check-selection,[class*=checkmark],[class*=check-selection],[class*=selected-icon]){display:none!important}
 li.item-card[data-rx-worn="1"] .item-card-thumb{position:relative}
 li.item-card[data-rx-worn="1"] .item-card-thumb::after{content:"";position:absolute;top:6px;right:6px;width:24px;height:24px;background:${CHECK} center/contain no-repeat;pointer-events:none}
@@ -144,7 +148,7 @@ const hist = new History<WAsset[]>();
 let editBefore: WAsset[] | null = null;
 let sel = 0, mode: Mode = "move", snap = false, view2d = false, thumbView = false;
 const thumbs = new Map<number, string | null>(), offSale = new Set<number>();
-let left: HTMLElement, right: HTMLElement, stage: HTMLElement, svg: SVGSVGElement, note: HTMLElement, statusEl: HTMLElement;
+let left: HTMLElement, right: HTMLElement, view: HTMLElement, stage: HTMLElement, svg: SVGSVGElement, note: HTMLElement, statusEl: HTMLElement;
 const hidden: HTMLElement[] = [];
 
 const say = (text: string, kind: "" | "ok" | "err" | "dirty" = "") => { if (!statusEl) return; statusEl.textContent = text; if (kind) statusEl.dataset.kind = kind; else delete statusEl.dataset.kind; };
@@ -201,7 +205,7 @@ async function save() {
     if (r.ok) {
       base = draft = list; say("Saved to your avatar.", "ok");
       // Roblox's own (hidden) picture and its server thumbnail: ask for a redraw so the profile picture follows
-      const rd = document.querySelector<HTMLElement>(".redraw-avatar button, .redraw-avatar a") ?? [...document.querySelectorAll<HTMLElement>("button, a, [role=button]")].find((e) => e.textContent?.trim() === "Redraw" && !e.closest("#rx-aved-left,#rx-aved-right,#rx-adv"));
+      const rd = document.querySelector<HTMLElement>(".redraw-avatar button, .redraw-avatar a") ?? [...document.querySelectorAll<HTMLElement>("button, a, [role=button]")].find((e) => e.textContent?.trim() === "Redraw" && !e.closest("#rx-aved-left,#rx-aved-right,#rx-aved-view,#rx-adv"));
       rd?.click();
     } else say(r.error, "err");
   } catch (e) { say(`Could not save: ${errMsg(e)}`, "err"); }
@@ -480,14 +484,17 @@ function buildLeft(): HTMLElement {
     h("span", { class: "rx-ae-grow" }), B("discard", "Discard", () => discard(), { title: "Throw away the unsaved changes" }),
     h("span", { class: "rx-ae-menu" }, h("span", { class: "rx-ae-split" }, saveBtn, more), pop));
   const row2 = h("div", { class: "rx-ae-row" },
-    B("view-2d", "2D", () => show2d(!view2d), { "aria-pressed": "false", title: "Your saved 2D picture" }),
-    B("view-thumb", "Thumbnail", () => { thumbView = !thumbView; bar["view-thumb"].setAttribute("aria-pressed", String(thumbView)); viewer?.setCamera(thumbView ? previewCamera("fullBody", defaultCam()) : null); }, { "aria-pressed": "false", title: "Frame it like your avatar thumbnail" }),
-    B("view-scene", "Scene", () => { const on = stage.classList.toggle("rx-ae-scene"); bar["view-scene"].setAttribute("aria-pressed", String(on)); }, { "aria-pressed": "false", title: "Backdrop and floor" }),
-    B("view-full", "Fullscreen", () => { if (document.fullscreenElement) void document.exitFullscreen(); else void stage.requestFullscreen?.().catch(() => undefined); }),
+    B("view-2d", "2D", () => show2d(!view2d), { "aria-pressed": "false", title: "Your saved 2D picture", class: "rx-ae-btn rx-ae-sm" }),
+    B("view-thumb", "Thumbnail", () => { thumbView = !thumbView; bar["view-thumb"].setAttribute("aria-pressed", String(thumbView)); viewer?.setCamera(thumbView ? previewCamera("fullBody", defaultCam()) : null); }, { "aria-pressed": "false", title: "Frame it like your avatar thumbnail", class: "rx-ae-btn rx-ae-sm" }),
+    B("view-scene", "Scene", () => { const on = stage.classList.toggle("rx-ae-scene"); bar["view-scene"].setAttribute("aria-pressed", String(on)); }, { "aria-pressed": "false", title: "Backdrop and floor", class: "rx-ae-btn rx-ae-sm" }),
+    B("view-full", "Fullscreen", () => { if (document.fullscreenElement) void document.exitFullscreen(); else void stage.requestFullscreen?.().catch(() => undefined); }, { class: "rx-ae-btn rx-ae-sm" }),
     h("span", { class: "rx-ae-grow" }),
-    B("view-reset", "↺", () => viewer?.resetView(), { "aria-label": "Reset the camera", title: "Reset the camera" }));
+    B("view-reset", "↺", () => viewer?.resetView(), { "aria-label": "Reset the camera", title: "Reset the camera", class: "rx-ae-btn rx-ae-sm" }));
   statusEl = h("div", { class: "rx-ae-status", role: "status", "aria-live": "polite", "data-rx": "aved-status" });
-  const root = h("div", { id: "rx-aved-left", "data-rx": "aved-left" }, stage, row1, statusEl, row2);
+  // the 3D preview goes INTO Roblox's picture box (.avatar-thumbnail), the toolbar + Currently Wearing under Roblox's Redraw line (mount)
+  view = h("div", { id: "rx-aved-view", "data-rx": "aved-view" }, stage);
+  view.addEventListener("keydown", keys);
+  const root = h("div", { id: "rx-aved-left", "data-rx": "aved-left" }, row1, statusEl, row2);
   if (S?.["aved.wear"] !== false) {
     wearOpen = localStorage.getItem("rx.aved.wear") !== "0";
     wearHead = h("button", { type: "button", class: "rx-ae-head", "aria-expanded": String(wearOpen), "data-rx": "aved-wear-head", onclick: () => {
@@ -687,7 +694,7 @@ function renderQuick() {
 
 // ── tab icons on Roblox's row ────────────────────────────────────────────────
 function tabIcons() {
-  const ul = document.querySelector(TAB_ROW);
+  const ul = document.querySelector("ul#horizontal-tabs") ?? document.querySelector(TAB_ROW);
   if (!ul) return;
   injectStyle("rx-aved-tabs-css", TAB_CSS + tabCss());
   const put = () => { for (const li of ul.querySelectorAll<HTMLElement>(":scope > li")) { if (li.classList.contains("rx-studio-tab")) continue; const k = tabIcon(li.textContent ?? ""); if (k && li.dataset.rxIco !== k) li.dataset.rxIco = k; } };
@@ -702,26 +709,28 @@ function renderAll() {
 }
 
 // ── mount / fallback ─────────────────────────────────────────────────────────
-function hosts(): { col: HTMLElement; before: HTMLElement; hide: HTMLElement[]; tabs: HTMLElement | null } | null {
-  const holder = document.querySelector<HTMLElement>(".thumbnail-holder");
-  if (!holder) return null;
-  const tabs = document.querySelector(TAB_ROW)?.closest<HTMLElement>("#horizontal-tabs, .rbx-tabs-horizontal") ?? null;
-  const grid = document.querySelector("ul.item-cards-stackable");
-  let col: HTMLElement = holder;
-  for (let p = col.parentElement; p && p.id !== "content" && p !== document.body && !(tabs && p.contains(tabs)) && !(grid && p.contains(grid)); p = p.parentElement) col = p;
-  // col = the topmost box that holds Roblox's picture but not the tabs or the grid. Hide its picture block and its Redraw line.
-  const childOf = (el: Element) => { let c: Element = el; while (c.parentElement && c.parentElement !== col) c = c.parentElement; return c as HTMLElement; };
-  if (col === holder) return { col: holder.parentElement!, before: holder, hide: [holder], tabs };
-  const pic = childOf(holder), hide = [pic];
-  const rd = [...col.querySelectorAll<HTMLElement>("button, a, [role=button]")].find((e) => e.textContent?.trim() === "Redraw");
-  if (rd) { const c = childOf(rd); if (!hide.includes(c)) hide.push(c); }
-  const adv = col.querySelector("[data-rx=advanced-btn]")?.parentElement;
-  if (adv && !hide.includes(adv)) hide.push(adv);
-  return { col, before: pic, hide, tabs };
+// Roblox's /my/avatar (live 2026-12-19): #avatar-react-container > div > .left-wrapper-placeholder > .left-wrapper > .section-content >
+// .avatar-back > .avatar-thumbnail > #UserAvatar.thumbnail-holder, .section-sliders, .redraw-avatar; and .right-panel > ... > .right-wrapper >
+// .tab-wrapper (ul#horizontal-tabs) + .tab-content (the item grid). The editor goes INSIDE those boxes and never replaces or restyles one:
+// the 3D preview into .avatar-thumbnail (Roblox's picture hidden, same size), the toolbar + Currently Wearing right under .redraw-avatar,
+// the accessory card + Recently Equipped / Added right above .tab-content. Any of them missing: no mount, Roblox's editor stays as it was.
+type Hosts = { thumbBox: HTMLElement; holder: HTMLElement; redraw: HTMLElement; tabContent: HTMLElement; hide: HTMLElement[] };
+function hosts(): Hosts | null {
+  const lw = document.querySelector<HTMLElement>(".left-wrapper"), rw = document.querySelector<HTMLElement>(".right-wrapper");
+  if (!lw || !rw || lw.contains(rw) || rw.contains(lw)) return null;
+  const thumbBox = lw.querySelector<HTMLElement>(".avatar-thumbnail"), holder = thumbBox?.querySelector<HTMLElement>(".thumbnail-holder");
+  const redraw = lw.querySelector<HTMLElement>(".redraw-avatar");
+  const tabContent = [...rw.children].find((c): c is HTMLElement => c.classList.contains("tab-content")) ?? null;
+  if (!thumbBox || !holder || !redraw || !tabContent || !rw.querySelector("ul#horizontal-tabs") || thumbBox.contains(redraw)) return null;
+  // hide: Roblox's picture (everything in .avatar-thumbnail) and its 2D/3D toggle next to it in .avatar-back; nothing else
+  const hide = [...thumbBox.children].filter((c): c is HTMLElement => c instanceof HTMLElement);
+  const back = thumbBox.parentElement;
+  if (back && back !== lw && !back.contains(redraw)) for (const c of back.children) if (c !== thumbBox && c instanceof HTMLElement && c.matches("button, .foundation-web-button")) hide.push(c);
+  return { thumbBox, holder, redraw, tabContent, hide };
 }
 function unmount() {
   mounted = false;
-  left?.remove(); right?.remove(); viewer?.destroy(); viewer = null;
+  view?.remove(); left?.remove(); right?.remove(); viewer?.destroy(); viewer = null;
   for (const el of hidden) el.removeAttribute("data-rx-aved-hide");
   hidden.length = 0;
   document.querySelectorAll("li.item-card[data-rx-worn]").forEach((li) => li.removeAttribute("data-rx-worn"));
@@ -742,10 +751,13 @@ export async function mount(s: Settings): Promise<boolean> {
   try {
     injectStyle("rx-aved-css", CSS);
     left = buildLeft(); right = buildRight();
-    H.col.insertBefore(left, H.before);
-    if (H.tabs) H.tabs.after(right); else left.append(right);
+    // same box as Roblox's picture: its measured height (the width follows .avatar-thumbnail); no height yet -> the stage's own aspect ratio
+    const ph = H.holder.getBoundingClientRect().height;
+    if (ph >= 160) stage.style.height = `${Math.round(Math.min(ph, 560))}px`;
+    H.thumbBox.append(view);
+    H.redraw.after(left);
+    H.tabContent.before(right);
     for (const el of H.hide) { el.setAttribute("data-rx-aved-hide", ""); hidden.push(el); }
-    H.col.setAttribute("data-rx-aved", "");
     mounted = true;
     tabIcons();
     renderAll();
@@ -757,7 +769,7 @@ export async function mount(s: Settings): Promise<boolean> {
     content.addEventListener("click", (e) => {
       remark();
       const t = e.target as Element;
-      if (!e.isTrusted || t.closest?.("#rx-aved-left,#rx-aved-right,#rx-av,#rx-adv") || t.closest?.(TAB_ROW)) return;
+      if (!e.isTrusted || t.closest?.("#rx-aved-left,#rx-aved-right,#rx-aved-view,#rx-av,#rx-adv") || t.closest?.(TAB_ROW)) return;
       if (t.closest?.("li.item-card, button, input, select, [role=slider], [role=button], [role=menuitem]")) later();
     }, { passive: true });
     addEventListener("scroll", remark, { passive: true });

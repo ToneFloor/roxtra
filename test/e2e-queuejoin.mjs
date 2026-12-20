@@ -1,6 +1,7 @@
 // J3 Queue to join (RX_OUT=dist-portB node test/e2e-queuejoin.mjs), everything mocked: zero gamejoin/play-with-user calls,
-// exactly one roblox:// launch, no repeat, cancel stops polling, default OFF.
+// exactly one launch (Roblox's own: ticket + roblox-player:, launch-mock.mjs), no repeat, cancel stops polling, default OFF.
 import { chromium } from "playwright";
+import { mockLaunch, captureLaunches, isLaunch, TICKET } from "./launch-mock.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -25,7 +26,8 @@ try {
     const pending = new Promise((resolve) => { releasePresence = resolve; });
     const bad = []; let presence = 0, mode = "offline";
     page.on("request", (r) => { if (/gamejoin|play-with-user|join-game-instance|join-game\b/i.test(r.url())) bad.push(r.method() + " " + r.url()); });
-    await page.addInitScript(() => { window.__launches = []; document.addEventListener("click", (e) => { const a = e.target?.closest?.("a"); if (a && /^roblox:/.test(a.href)) { window.__launches.push(a.href); e.preventDefault(); } }, true); });
+    await page.addInitScript(captureLaunches("__launches"));
+    const auth = await mockLaunch(page, { handshake: false });
     let viewer = "10", relation = "Friends", reads = 0;
     await page.route(/^https:\/\/www\.roblox\.com(?:\/fr|\/pt-br)?\/users\/42\/profile/, (r) =>
       r.fulfill({ status: 200, contentType: "text/html", body: stub.replace("userid='10'", "userid='" + viewer + "'") }));
@@ -100,9 +102,9 @@ try {
     mode = "joinable";
     await page.waitForFunction(() => window.__launches.length > 0, null, { timeout: 15000 });
     const L = await launches();
-    check("D: exactly one launch with the roblox:// link (placeId + server id)", L.length === 1 && L[0] === `roblox://experiences/start?placeId=111&gameInstanceId=${JOB}`, JSON.stringify(L));
+    check("D: exactly one launch: roblox-player: with a fresh ticket, RequestGameJob place 111 + the friend's server", L.length === 1 && isLaunch(L[0], { request: "RequestGameJob", placeId: "111", gameId: JOB }) && auth.tickets.length === 1, JSON.stringify(L).replace(TICKET, "<ticket>"));
     const notice = await page.textContent("#rx-qj [data-rx=notice]");
-    check("D: card keeps ONE manual link (same href), no second opening message", notice.trim() === "Nothing happened? Click here to join." && await page.$$eval("#rx-qj [data-rx=manual]", (a) => a.length === 1 && a[0].getAttribute("href")) === L[0]
+    check("D: card keeps ONE manual link (the deep link as href), no second opening message", notice.trim() === "Nothing happened? Click here to join." && await page.$$eval("#rx-qj [data-rx=manual]", (a) => a.length === 1 && a[0].getAttribute("href")) === `roblox://experiences/start?placeId=111&gameInstanceId=${JOB}`
       && !(await page.textContent("#rx-qj [data-rx=status]")).trim() && !(await page.$("#rx-qj [role=alert]")));
     await page.screenshot({ path: path.join(OUT, "queuejoin-D3-launched.png") });
     const pAtLaunch = presence;
@@ -110,6 +112,19 @@ try {
     check("D: no repeat: still ONE launch, polling stopped after launch", (await launches()).length === 1 && presence === pAtLaunch, `launches ${(await launches()).length}, presence ${presence} vs ${pAtLaunch}`);
     check("D: ZERO gamejoin / play-with-user requests in the whole run", bad.length === 0, bad.join(" | "));
 
+    // the manual link: a real click launches again through Roblox's own launch with a NEW ticket request; a script click does nothing
+    const tBefore = auth.tickets.length;
+    await page.evaluate(() => { window.__launches = []; document.querySelector("#rx-qj [data-rx=manual]").dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })); });
+    await page.waitForTimeout(500);
+    check("D: a script-made click on the manual link asks no ticket", auth.tickets.length === tBefore);
+    await page.evaluate(() => { window.__launches = []; });
+    const pAtManual = presence;
+    await page.click("#rx-qj [data-rx=manual]");
+    await page.waitForFunction(() => window.__launches.some((u) => u.startsWith("roblox-player:")), null, { timeout: 5000 }).catch(() => {});
+    const M = (await launches()).filter((u) => u.startsWith("roblox-player:"));
+    check("D: manual link click = one more roblox-player: launch with a fresh ticket", M.length === 1 && isLaunch(M[0], { request: "RequestGameJob", placeId: "111", gameId: JOB }) && auth.tickets.length === tBefore + 1, JSON.stringify(M).replace(TICKET, "<ticket>"));
+    check("D: the manual link starts no polling", presence === pAtManual);
+    await page.evaluate((first) => { window.__launches = [first]; }, L[0]); // the later checks count the queue's own launches
     // a new queue + cancel
     mode = "offline";
     await page.click("#rx-qj [data-rx=toggle]");

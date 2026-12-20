@@ -61,7 +61,7 @@ try {
   await page.click("#rx-gc [data-key=revenue]");
   // DevEx tile must not claim $0.00 before anything is loaded
   const early = await page.$$eval("#rx-gc .rx-an-tile", (e) => e.map((x) => x.textContent));
-  check("before data: no '$0.00' DevEx and no 'R$ 0' revenue claimed", !early.some((t) => /\$0\.00/.test(t)) && !early.some((t) => /^R\$ 0Revenue/.test(t)), early.join(" | "));
+  check("before data (429 retry pending): '…' placeholders, no '$0.00' DevEx and no 'R$ 0' revenue claimed", !early.some((t) => /\$0\.00/.test(t)) && !early.some((t) => /R\$ 0Revenue/.test(t)) && /…/.test(early[0]), early.join(" | "));
   await page.waitForFunction(() => /^[1-9]\d*(,\d+)* Sale records? loaded/.test(document.querySelector("#rx-gc .rx-an-note")?.textContent ?? ""), null, { timeout: 8000 }).catch(() => {});
   const tFirst = Math.round(await page.evaluate(() => (window.__t1 ?? Infinity) - window.__t0));
   const firstNote = await page.$eval("#rx-gc .rx-an-note", (e) => e.textContent).catch(() => "");
