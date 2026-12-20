@@ -1,0 +1,335 @@
+# RoValra -> ROXTRA parity (2026-12-20)
+
+RoValra source: `NotValra/RoValra@4c2206d` (GPL-3.0, same licence as ROXTRA). Rows follow RoValra's own settings list
+(`src/content/core/settings/settingConfig.js`), grouped by its categories. Child settings are folded into their parent row unless they
+are a feature of their own.
+
+Status: **has** = ROXTRA covers it (setting id given) · **partial** = covered in part (what is missing is said) · **missing** = not in ROXTRA
+yet, could be built · **ported** = added in this pass · **skip** = not built, with the reason.
+
+Skip reasons used below:
+- **backend**: works only through `apis.rovalra.com` / RoValra's servers (ROXTRA never calls them) and has no official Roblox API to rebuild it on.
+- **40%**: the "40% method" (refund/discount exploit). Not built, by rule.
+- **branding**: RoValra's own badges, art, store, team, donators or settings UI.
+- **dev**: RoValra developer/test toggles with no user value.
+
+## Summary
+
+Counted per table row (one row can fold several RoValra settings, e.g. a parent and its children). The Developer category
+(RoValra's own test switches) is listed at the end and not counted.
+
+| status | rows |
+|---|---|
+| has | 97 |
+| partial | 31 |
+| ported in this pass | 13 |
+| missing (could be built) | 40 |
+| skip | 27 |
+
+## Marketplace
+
+| RoValra setting | What it does | ROXTRA | Notes |
+|---|---|---|---|
+| betterGraphsEnabled | RAP + volume chart on Limiteds | has `item.insights` | |
+| SaveLotsRobuxEnabledv1 (+ RobuxPlaceId, configureGame, fortyMethodIndicatorEnabled, useSoberSupportDeeplinks) | 40% method | skip | 40% |
+| hiddenCatalogEnabled (+ detection fallback) | Rebuild hidden / moderated item pages | has `items.hidden` | |
+| marketplace3DRenderEnabledV2 (+ hover, post processing) | 3D item renderer + hover try-on | has `item3d.enabled`, `item3d.on`, `items.hover` | no bloom/AO post-processing |
+| EnableRobuxAfterPurchase | Balance after purchase | has `buy.balanceAfter` | |
+| recentlyViewedEnabled (+ price changes) | Recently viewed items | partial `items.recent` | price-change markers not shown |
+| heroUnitsEnabled | Restores Marketplace hero banners (marketplace-widgets API) | missing | official API exists |
+| bonusItemEnabled | Pick the bonus item on Buy Robux | missing | acts on purchase flow; would default OFF |
+| EnableItemDependencies | Meshes/textures an item uses | has `item.assetTools` (Content) | |
+| friendOwnershipEnabled (+ owned since) | Friends who own the item | partial `items.friendsOwn` | no "when they got it" |
+| priceFloorEnabled | Price floor | has `items.priceFloor` | |
+| ParentItemsEnabled | Bundles an item is part of | has `items.bundles` | |
+| PreviousPriceEnabled | Previous price on cards / item page | missing | look-api purchase-details; medium |
+| lastEquippedEnabled | Last equipped | has `items.owned` | |
+| ownedSinceEnabled | Owned since | has `items.owned` | |
+| improvedAttributesEnabled | Reworked item attribute rows | partial `item.updatedSales` | layout rework not copied |
+| ownedItemPriceEnabled | Price on owned items | has `items.ownedPrice` | |
+| itemTradingEnabled | Trading info + Rolimons link on Limiteds | has `item.rolimons`, `item.insights` | |
+
+## Games
+
+| RoValra setting | What it does | ROXTRA | Notes |
+|---|---|---|---|
+| gameBookmarksEnabled (+ card buttons) | Bookmarks | has `discover.playlists`, `discover.tilePlaylist` | |
+| PreferredRegionEnabled (+ region, latency, local search) | Join a preferred region | partial `servers.region` (Join closest) | RoValra's region data is backend; ROXTRA uses its own region rule |
+| hidePlayInBrowserEnabled | Hide Play in browser | ported `hide.playInBrowser` | |
+| QuickPlayEnable (+ private servers, paid price, play button region) | Quick Play | has `discover.quickPlay`, `games.paidPrice`, `servers.joinMode` | private servers not in the Quick Play menu |
+| wideGameTileStatsEnabled | Player counts on wide tiles | has `home.playerCounts` | |
+| whatamIJoiningEnabled (+ always get info, close on background) | Join info dialog | partial launch notice (`content/launch-notice`) | server info list not shown |
+| EnableImprovedEvents (+ events tab) | Better experience events | missing | official virtual-events API; medium |
+| EnableGameTrailer (+ autoplay) | Plays the trailer video in the carousel | missing | needs RoValra's HLS video streamer port; medium-large |
+| EnableDevProducts | Developer products | has `store.passes` | |
+| storeSaleFilterEnabled | Sale filter | has `store.saleFilter` | |
+| shopWidgetsEnabled / shopOffersEnabled | In-game shop / discounts | partial `store.passes` | in-game offer widgets not shown |
+| QuickOutfitsEnabled | Equip an outfit from the game page | partial `avatar.outfitPerGame` | no quick list on the game page |
+| privateGameViewerEnabled (+ fallback) | Private / moderated games | has `games.restricted` | |
+| gamePassViewerEnabled | Passes of private games | partial `games.restricted` | |
+| friendsPlayedEnabled | Friends who played | has `games.friendsPlayed` | |
+| underReviewPillEnabled | All-ages review status | has `games.allAges` | |
+| chartsLuckyRollEnabled | Random experience roll | has `discover.roulette` | |
+| botdataEnabled | Bot detector | has `games.botDetector` | |
+| subplacesEnabled (+ sorting) | Subplaces tab | has `games.subplaces` | |
+| hiddenBadgesEnabled | Hidden badges | has `games.hiddenBadges` | RoValra's uses backend; ROXTRA scans your own badges |
+| badgeLayoutToggleEnabled | Badge layout toggle | partial `games.badgeTab`, `games.badgePaging` | no grid/list switch |
+| badgeSortEnabled / badgeOwnershipEnabled / badgeEarnedDateEnabled | Badge extras | has `games.badgeSort`, `games.badgeOwnership`, `games.badgeDate` | |
+| freeBadgeQuotaEnabled | Free badges left today | ported `games.badgeQuota` | |
+| gameStatTimestampsEnabled | Exact created/updated | has `games.statTips`, `games.updatedAgo` | |
+| updateHistoryEnabled | Update history tab | skip | backend (version history recorded by RoValra's servers) |
+| recentServersEnabled | Recent servers | has `servers.recent` | |
+| TotalServersEnabled / GameVersionEnabled / OldestVersionEnabled | Server totals, place version, oldest version | skip | backend |
+| ServerFilterEnabled (+ region, uptime, version) | Server filters | partial `servers.enabled` | region/uptime/version filters are backend |
+| ServerlistmodificationsEnabled (+ grid, pin, share, uptime, region, version, full id, full, performance, misc, datacenter) | Server card extras | partial `servers.private`, `servers.health`, `servers.region` | uptime/version/datacenter are backend; full ID + pin + share link has |
+| HidePrivateServersEnabled | Hide private servers | has `servers.private` | |
+| PrivateQuickLinkCopy (+ friends toggle) | Copy / regenerate link, friends toggle | has `servers.private`, `servers.psRegen`, `servers.psQuick` | |
+| autoFriendsAllowedEnabled | Friends allowed on new private servers | missing | needs a page-world XHR hook on the purchase; acts on account (would default OFF) |
+| thumbnailAltTextEnabled | ALT text on thumbnails | ported `games.altText` | |
+| thumbnailAiDisclosureEnabled | AI disclosure on thumbnails | missing | economy v2 asset details; small |
+
+## Profile
+
+| RoValra setting | What it does | ROXTRA | Notes |
+|---|---|---|---|
+| userGamesEnabled | Hidden user experiences | has `banned.profile` + creator stats | partial for non-banned users |
+| avatarDownloadEnabled | Download avatar picture | missing | thumbnails API; small |
+| profilePronouns | Pronouns | skip | backend |
+| profileNotesEnabled (+ backup) | Notes | has `profileExtras.notes` | backup = settings export |
+| profileViewsEnabled | Profile views | skip | backend |
+| creatorStatsEnabled | Creator stats | has `profileExtras.creator` | |
+| socialLinksEnabled | Social links | ported `profile.socialLinks` | |
+| profileCustomizationEnabled / profileShowcaseEnabled | Custom profile | skip | backend |
+| profilePlaytimeEnabled (+ public) | Public playtime | partial `playtime.track` | public sharing is backend |
+| userSniperEnabled (+ deeplinks) | Instant joiner | has `queueJoin.enabled` | |
+| profile3DRenderEnabled (+ rotate, post processing) | 3D profile avatar | partial `peek.enabled` / Avatar Studio | no profile-header 3D |
+| groupFiltersEnabled | Community filters on profiles | missing | medium |
+| trustedConnectionsEnabledv3 | Trusted friends | has `friends.trusted` | |
+| lastOnlineEnabled | Last online | has `profileExtras.extras` | |
+| friendsSinceEnabled / mutualFriendsEnabled | Friends since / mutual | has `profileExtras.friends` | |
+| followsYouEnabled | Follows you | ported `profile.followsYou` | |
+| friendRequestFiltersEnabled / friendRequestCardsEnabled | Request filters / cards | has `friends.tools`, `tags.*` | |
+| hideIgnoreAllRequestsEnabled | Hide Ignore All | ported `hide.ignoreAll` | |
+| groupRoleEnabled | Role on community tiles | ported `profile.communityRoles` | |
+| groupJoinedDateEnabled | Community joined date | skip | Roblox does not publish it (RoValra reads member lists; unreliable) |
+| showFriendedFromEnabled | Where you friended someone | missing | friend origin field; small |
+| lastPlayedTogetherEnabled | Played together | has `profileExtras.extras` | |
+| bulkUnfriendEnabled | Bulk unfriend | has `friends.bulkUnfriend` | |
+| bulkBadgeRemoverEnabled | Bulk badge removal | missing | acts on account (default OFF); medium |
+| unfriendDetectorEnabled | Unfriend detector | has `friends.unfriendNotice` | |
+| PrivateServerBulkEnabled | Bulk private server actions | partial `servers.privatePage` | no bulk |
+| idVerificationBadgeEnabled | ID verified | ported `profile.idVerified` | |
+| ageVerificationBadgeEnabled | Age checked | partial `profileExtras.extras` (verified age band) | |
+| statusBubbleEnabled (+ home, images) | Status bubble | missing | large (789 lines) |
+| donationbuttonEnable | Donation button (passes in user games) | missing | read-only list; medium |
+| categorizeWearingEnabled (+ body, emotes, animations) | Categorised Currently Wearing | has `profile.wearing` | |
+| userRapEnabled (+ hide serial) | RAP / value | has `profile.rolimons`, `profile.limiteds` | |
+| useroutfitsEnabled | Outfits | has `profile.viewOutfits` | |
+| RoValraBadgesEnable (+ group, team, donator, custom) | RoValra badges | skip | branding |
+| profileBackgroundGradientEnabled | Profile gradient | skip | backend (shared with others via RoValra) |
+| bannedUserViewerEnabled (+ fallback) | Banned profiles | has `banned.profile` | |
+| avatarBorderEnabled / profileFrameEnabled | Borders / frames | skip | branding + backend |
+| improvedAvatarCard | Avatar card styling | missing | CSS only; tiny |
+| usernameColor | Username colour preview | missing | small |
+| displayNameGradientEnabled | Name gradient | skip | backend + donator |
+
+## Home
+
+| RoValra setting | What it does | ROXTRA | Notes |
+|---|---|---|---|
+| homeGreetingEnabled (+ custom) | Greeting | has `home.greeting` | |
+| AccurateContinueEnabled (+ auto refresh) | Accurate Continue | has `home.continueAccurate` | no auto refresh |
+| pinnedFriendsEnabled | Pin friends | has `home.pins` | |
+| underratedGamesEnabled | Underrated games | skip | backend |
+| friendsSecondRowEnabled | Second friends row | has `home.rows` | |
+| HideAddFriendsButton | Hide Add Friends tile | ported `hide.addFriends` | |
+| friendsCarouselRedesignEnabled | App-style friends carousel | missing | large |
+| friendLabelsEnabled | Friend labels | has `friends.titles` | |
+| friendUsernamesEnabled | Usernames on friend cards | has `home.usernames` | |
+| robloxAdminBadgesEnabled | Admin badges | has `tags.staff` | |
+| homeLayoutEnabled (+ button) | Home layout | has `home.customizeButton` | |
+| currentlyPlayingSubplaceEnabled (+ home, profile) | Subplace a friend is in | has `home.subplace` | |
+
+## Communities
+
+| RoValra setting | ROXTRA | Notes |
+|---|---|---|
+| groupGamesEnabled | has `groups.hiddenGames` | |
+| pendingRobuxEnabled | has `groups.configTools` (Revenue) | |
+| antibotsEnabled | has `groups.memberCheck` | |
+| QuickActionsEnabled | has `groups.listTools` (quick links) | |
+| draggableGroupsEnabled | has `groups.folders` | |
+| bulkLeaveGroupsEnabled | has `groups.bulkLeave` | |
+| pendingGroupsTabEnabled | has `groups.pendingRequests` | |
+| groupPlaceVisitsEnabled | has `groups.placeVisits` | |
+| groupCreateDateEnabled | has `groups.createdDate` | |
+| groupPendingFundsEnabled | has `groups.configTools` | |
+| groupFundsPillEnabled | has `groups.fundsPill` | |
+
+## Avatar
+
+| RoValra setting | ROXTRA | Notes |
+|---|---|---|
+| forceR6Enabled (remove R6 warning) | missing | dismisses Roblox's R6 dialog; small |
+| multiEquipEnabled | has `avatar.gridMulti` | |
+| stickyAvatarEnabled | partial `avatar.aved` | ROXTRA editor keeps the preview; Roblox's own preview is not made sticky |
+| avatarFiltersEnabled / searchbarEnabled | partial `aved.recent` (search/filter recent) | no search over Roblox's grid |
+| advancedAvatarTabEnabled | has `avatar.advanced`, `avatar.quick` | |
+| bodyColorsEnabled | has `avatar.bodyAdvanced` | |
+| bodyCategoriesEnabled | missing | extra body categories in Roblox's menu; needs page-world hook |
+| gameOutfitsEnabled | has `avatar.outfitPerGame` | |
+| avatarRotatorEnabled | has `avatar.rotator` | |
+
+## Transactions
+
+| RoValra setting | ROXTRA | Notes |
+|---|---|---|
+| robuxFiatEstimatesEnabled (+ currency, mode, styling) | has `money.mode`, `money.currency` | text styling options not copied |
+| devexEstimateEnabled (+ payout method) | has `transactions.analytics` (DevEx value) | |
+| totalspentEnabled / spendingEnabled | has `transactions.panel` | |
+| revenueEnabled / totalearnedEnabled | has `transactions.analytics` | |
+| pendingrobuxtrans | has `transactions.panel` (pending estimate) | |
+
+## Trading
+
+| RoValra setting | ROXTRA | Notes |
+|---|---|---|
+| tradeValuesEnabled (+ 7 display children) | has `trades.native`, `trades.rolimons`, `trades.level` | |
+| tradePreviewEnabled | partial `trades.insights` | no hover preview on rows |
+| tradeFilterEnabled / tradeSearchEnabled | has `trades.filter` | |
+| tradeCompletedDateEnabled | has `trades.completedDate` | |
+| confirmTradeEnabled (trade protection) | missing | warns before sending a losing trade; medium |
+| tradeProofEnabled | missing | proof screenshot of a completed trade; small-medium |
+| tradeRiskEnabled | has `trades.risk` | |
+| blockUserEnabled | has `trades.blockUser` | |
+| sendTradeEnabled | missing | Send Trade button on profiles (opens Roblox's own trade page, no write); small |
+| tradeRecentItemsEnabled | has `trades.recentItems` | |
+| tradeQuickActionsEnabled | partial `trades.rules` | no per-row quick actions |
+
+## Roblox Plus
+
+| RoValra setting | ROXTRA | Notes |
+|---|---|---|
+| reducePlusAds (+ remove all) | partial `bar.hidePlus` | only the sidebar link |
+| PlusPrivateServerTooltipEnabled | missing | small |
+| currencyTransferEnabled / sendRobuxEnabled (+ app button) | missing | acts on account (sends Robux); would default OFF; large |
+| plusStatsEnabled | missing | roblox-plus benefits API; small |
+| plusTransferLimitsEnabled | missing | medium |
+| plusReferralEnabled | skip | branding (RoValra referral) |
+
+## Navigation
+
+| RoValra setting | ROXTRA | Notes |
+|---|---|---|
+| privacyTogglesEnabled (+ 4 toggles, old icon) / qolTogglesEnabled | partial `home.privacy` | buttons on Home, not in the top bar |
+| accountSwitcherEnabled | has `accounts.enabled` | |
+| rovalraStoreSidebarLinkEnabled | skip | branding |
+| sidebarCollapseEnabled (+ hover) | has `bar.sidebarToggle`, `bar.sidebarTiny` | |
+| friendsNavbarButtonEnabled / messagesNavbarButtonEnabled | missing | top-bar shortcuts; small |
+| hideFriendRequestCountEnabled | ported `hide.friendCount` | |
+| hideMessageCountEnabled | ported `hide.messageCount` | |
+| sidebarLayoutEnabled / topbarLayoutEnabled | has `layout.editor` | |
+| voiceBanIndicatorEnabled | has `bar.voiceBan` | |
+| moreRobuxDigitsEnabled (+ digits) | has `ui.robuxPrecision` | |
+| ageKidsThemeEnabled / ageKidsTextEnabled (+ children) | partial `bar.ageGroup` | no age-based theme or custom badge text |
+| hideRoValraSettingsNavbarDropdown | has `settings.gearItem` | |
+| betaProgramsEnabled (+ previous) | missing | test-pilot API; acts on account (opt-in); medium |
+| transactionsSidebarLinkEnabled | has `layout.editor` (custom links) | |
+| quickSearchEnabled (+ user, game, friend, item) / searchHistoryEnabled | has `search.navSuggest`, `search.history` | |
+| GroupFundsEnabled (+ navbar total, combined, ids) | partial `groups.listTools`, `creator.enabled` | not in the top bar |
+| incidentTrackingEnabled | skip | backend (RoValra status); status.roblox.com could replace it later |
+| removeDownloadButton | ported `hide.appButton` | |
+
+## Miscellaneous
+
+| RoValra setting | ROXTRA | Notes |
+|---|---|---|
+| browserNotificationsEnabled (+ trades, pinned friends) | has `notify.trades`, `notify.friends`, `notify.friendsPinned` | |
+| updateChangelogHeaderEnabled | skip | branding |
+| richRobloxLinksEnabled | partial `peek.enabled`, `peek.groups` | hover cards, not inline link pills |
+| sidebarVerifiedBadgeEnabled | missing | CSS-ish fix; small |
+| disableThumbnailBackground / disableThumbnailProfileFrame | missing | CSS; small |
+| deeplinkLaunchOverrideEnabled | skip | ROXTRA's launcher already chooses auth-ticket launch (`src/shared/launch.ts`) |
+| ExplorerEnabled | has `item.assetTools` (Explorer) | |
+| ServerdataEnabled / ServerdataLegacyEnabled | skip | sends data to RoValra's servers |
+| playtimeEnabled | has `playtime.track` | |
+| loginBannerEnabled | missing | scam warning on the login page; small |
+| legacyThemeSwitcherEnabled | partial theme packs | |
+| modernIconsEnabled | skip | RoValra icon art |
+| cssfixesEnabled (+ 5 fixes) | partial `perf.*`, `ui.*` | individual site fixes not copied |
+| eastereggslinksEnabled | skip | branding |
+| useOldRovalraLogo | skip | branding |
+| MemoryleakFixEnabled | missing | needs investigation of the leak it patches |
+| firstAccountEnabled / trustedCreatorEnabled | missing | account settings info; small |
+| revertLogo (+ custom logo) | skip | changes Roblox client launch art |
+| settingChangeNote | skip | RoValra settings UI |
+| FunStuffEnabled (+ ban durations, reasons, appeals, captcha) | skip | informational text pages |
+
+## Anti account tracking
+
+| RoValra setting | ROXTRA | Notes |
+|---|---|---|
+| streamermode (+ settings page, hide Robux, reveal on click) | has `streamer` group | |
+| bulkUnblockEnabled | has `account.bulkUnblock` | |
+| spoofAsOffline / spoofAsStudio | missing | acts on presence; would default OFF; medium |
+
+## Website customization
+
+| RoValra setting | ROXTRA | Notes |
+|---|---|---|
+| CustomThemeBackgroundEnabled | partial theme packs (image slots) | |
+| roblox2016ThemeEnabled | partial `retro.*`, Classic 2012 pack | |
+| CustomThemeVariablesEnabled (+ Plus themes, saved) | has theme packs + Theme creator | |
+| customRobloxBannerEnabled (+ 6 children) | partial theme pack image slots | |
+| cursorBuddyEnabled | skip | oneko art (not ROXTRA's to ship) |
+| customScrollbarEnabled (+ 5 children) | missing | CSS; small |
+| customFaviconEnabled | missing | small |
+| Customfont (+ Google Fonts link) | partial `theme.font` | no remote font link |
+
+## Play
+
+| RoValra setting | ROXTRA | Notes |
+|---|---|---|
+| webclientinfo / webClientSidebarLinkEnabled | missing | web client info; small |
+| serverLocationOverlayEnabled | skip | backend (location) |
+| cloudPlayEnabled (+ sidebar link) | missing | depends on Roblox's cloud play rollout; unverified |
+
+## Public developer
+
+| RoValra setting | ROXTRA | Notes |
+|---|---|---|
+| exportSettings | has (options page export) | |
+| EnableRobloxApiDocsv2 (+ sidebar link) | skip | backend (RoValra API docs) |
+| serverControlsEnabled (+ restart, shutdown) | ported `games.serverControls` | |
+| viewIdEnabled | has `items.bundleIds` | |
+| copyIdEnabled / copyUniverseIdEnabled | has `ui.contextMenu` | |
+| DownloadCreateEnabled (+ asset name) | has create.roblox.com Download (`createStore.ts`) | |
+| AnimatedImageGifPreviewEnabled | missing | create.roblox.com; small |
+| FavoriteAssetEnabled | missing | acts on account (favourite); small |
+| DownloadVersionHistoryEnabled | partial `item.versions` | not on Creator Hub |
+| offSaleCreatePageEnabled | missing | small |
+
+## Developer (RoValra's own test switches)
+
+All skip (dev): info, alwaysShowDeveloperSettings, overwriteRemoteSettingLocks, channelOverlayEnabled, forceGuidelinesPopup,
+debugOverlayEnabled, alwaysShowAccountStandingTab, profileTestTabEnabled, EnablebannerTest, impersonateRobloxStaffSetting,
+EarlyAccessProgram, fakePreviousBetaProgramEnabled, EnableVideoTest, privateApiDocsEnabled, onboardingShown,
+simulate* (4), force* (4), import*Preview (2), rendererDeveloperToggles, forceFallbackAuth, profile3DRenderBypassCheck,
+disablePrivateGameRedirection, localStorageUsage, verboseDebug, spoofAsGame (LARP). homePlaytimeEnabled: has `home.playtime`.
+showUserAgeEnabled: has `profileExtras.extras` (age band).
+
+## Ported in this pass (2026-12-20)
+
+| ROXTRA setting | default | from RoValra | files |
+|---|---|---|---|
+| `profile.socialLinks` | on | features/profile/socialLinks.js | src/content/profileMore.ts, src/shared/profileMore.ts |
+| `profile.followsYou` | on | features/profile/header/followsYou.js | same |
+| `profile.idVerified` | on | features/profile/header/idVerificationBadge.js | same |
+| `profile.communityRoles` | on | features/profile/grouprole.js | same |
+| `games.altText` | on | features/games/thumbnails/altText.js | src/content/gameTools.ts, src/shared/gameTools.ts |
+| `games.badgeQuota` | off | features/games/freeBadgeQuota.js | same |
+| `games.serverControls` | off (acts on account) | features/games/serverControls.js | same |
+| `hide.playInBrowser`, `hide.ignoreAll`, `hide.friendCount`, `hide.messageCount`, `hide.appButton`, `hide.addFriends` | off | hidePlayInBrowser, hideIgnoreAllRequests, hideFriendRequestCount, hideMessageCount, removeDownloadButton, hideAddFriendsButton | src/content/css/hide.css, src/content/global.ts |
+
+Next candidates, most useful first: send trade button, trade protection, avatar download, thumbnail AI disclosure, R6 warning
+removal, previous price, community filters on profiles, bulk badge removal (default OFF), events, trailer.

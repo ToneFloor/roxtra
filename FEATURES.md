@@ -50,7 +50,7 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 - ✅ Outfits on profiles. About shows age band, most-played-together game and a join date when Roblox omits it.
 - ✅ View outfits on profiles: a button in the Currently Wearing header and an item in the profile's "..." menu open the player's public outfits in a dialog. Nothing loads until you click (stand-in test; needs a check on a real profile's "..." menu)
 - ✅ Copy outfit on profiles (next to View outfits, in the "..." menu, and on each outfit in View outfits): every item of the look with what you own, prices, Plus estimate, Limited resale price, balance after; Wear what I own (with an optional Save as new outfit) and Buy missing (one item at a time with a fresh price check, ticks per item, Limiteds only when ticked), each behind a confirm (mocked tests; live purchase not yet tried)
-- Missing from ROXTRA — profile social links (Discord, YouTube, Twitch and more). Native coverage is unverified.
+- ✅ Social links on profiles (YouTube, Twitch, X, Discord and more) as buttons under the bio, from Roblox's own profile data (signed in only); "Follows you" after the @username; "ID verified" / "Not ID verified" in the About dialog (read only when it opens); the player's role under each community tile. All on by default, read-only (RoValra ports 2026-12-20, stand-in tested; needs a signed-in check of the live header markup)
 - ✅ Private notes on any user; hover preview on players and communities (community card: emblem, owner, members, visits, description, shout)
 - ✅ Queue to join from a profile (off by default). ROXTRA waits up to an hour for a matching friend server with a confirmed opening. Full servers stay queued. Unknown capacity increases the delay and five consecutive failed checks stop the queue. A spot is not reserved.
 - ✅ Inventory section on profiles (accessories, clothing, heads and body, emotes, gear, places, creations; 25 per page; private inventories say so)
@@ -86,6 +86,7 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 - ✅ Off by default: Badges in their own tab, Organizable game tabs (drag), Smaller game thumbnail, Private server quick options (Active / Friends can join, changes your server)
 - ✅ Find hidden badges you earned (button, logged in), show friends who can join your private server, All-ages review notice (managers only)
 - ✅ Confirm before joining private server links (on by default): a ?privateServerLinkCode= link waits for Join before Roblox starts
+- ✅ ALT button on game pictures that carry a description (on by default, no request); "Free badges: 3 left today" in the stats row (off by default); "Restart servers for updates" / "Shut down all servers" in the game's ... menu on experiences you manage (off by default, asks first, Creator Hub's own request; stand-in tested only, never run against a real experience). RoValra ports 2026-12-20
 - ✅ Playtime tracking (off until you turn it on): a Playtime page with a heatmap and totals
 - ✅ "Played X h" chip on game pages: last 7 days from Roblox's own screen time; falls back to your tracked total
 
@@ -204,6 +205,7 @@ The read-only dashboard loads data on demand. Cache times range from 1 to 10 min
 - ✅ Smoother animations (off by default, Performance > "Smoother animations", may cost some performance): tiles lift 2 px on hover, menus/dropdowns/popovers slide in, dialogs fade and grow in, tab panes and page content fade in, buttons press, smooth page scrolling. Pure CSS (`content/motion.css`, opacity/translate/scale only, zero-specificity selectors so Roblox's own transitions win), @import-ed by core only while on; off under the system reduced-motion setting and while "Reduce animations" is on
 - ✅ Skip drawing off-screen sections, cache requests and share waits for page elements. Individual lists still watch for changes.
 - ✅ Lighter visuals (off by default): no background blur, looping profile effects held still, Roxtra 3D previews turn only while pointed at
+- ✅ Cleanup switches (all off by default, one CSS file loaded only while one is on): hide Play in browser, Ignore All on friend requests, the friend request and message counts in the left menu, the Download app link, and the Add friends tile on Home (RoValra ports 2026-12-20; selectors from RoValra, stand-in tested)
 - ✅ Classic default place icons (off by default), Date format for Roxtra's own panels (9 formats), Hide the Buy Robux bonus banner (off by default)
 
 ## Not done or not possible

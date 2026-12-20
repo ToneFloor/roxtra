@@ -4,7 +4,7 @@ Roxtra is licensed under the **GNU General Public License v3.0** (see `LICENSE`)
 
 ## RoValra (GPL-3.0)
 Parts of Roxtra are copied or adapted from **RoValra** by Valra, https://github.com/NotValra/RoValra (GPL-3.0).
-Where RoValra code is used, its copyright and licence notice stay with the file (see the header of each such file) and the origin is listed in `docs/port/RESUSE-LOG.md`.
+Where RoValra code is used, its copyright and licence notice stay with the file (see the header of each such file) and the origin is listed in `docs/port/RESUSE-LOG.md`. Feature-by-feature comparison and the 2026-12-20 ports (RoValra commit 4c2206d): `docs/rovalra-parity.md`.
 Not used, by RoValra's own notice: its logo, icons and donator-tier art (not GPL), and its `apis.rovalra.com` service (terms forbid replacement projects). Roxtra is not affiliated with or endorsed by RoValra.
 
 ## RoGold (Alrovi ApS)
