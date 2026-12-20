@@ -396,6 +396,13 @@ async function buyItem(p: Obj, f: F): Promise<RpcResult> {
   return x.ok ? ok({ bought: true, pending: isObj(x.r.data) && x.r.data.pending === true, ...quote }) : x;
 }
 
+/** Limiteds moved to collectible ids: the old routes by asset id answer 410 (resellers) or end in January 2025 (resale-data). */
+async function collectibleOf(asset: number, f: F): Promise<string | Failure> {
+  const r = await get(`${EC}/v2/assets/${asset}/details`, f);
+  if (!r.ok) return r;
+  return uuid(isObj(r.data) ? r.data.CollectibleItemId : null) ?? fail("not_collectible", `Asset ${asset} has no collectibleItemId, so it is not a Limited and has no resellers or resale data.`);
+}
+
 async function buy(a: string, p: Obj, f: F): Promise<RpcResult> {
   const c = uuid(p.collectibleItemId), asset = posInt(p.assetId), lim = clampLimit(p.limit, 25);
   const two = onlyOne(p, "collectibleItemId", "assetId") ?? onlyOne(p, "id", "ids", "gamePassId");
@@ -412,7 +419,8 @@ async function buy(a: string, p: Obj, f: F): Promise<RpcResult> {
     }
     case "resellers": case "resale_data": {
       const tail = a === "resellers" ? `resellers${qs({ limit: lim, cursor: p.cursor })}` : "resale-data";
-      return c ? get(`${MS}/${c}/${tail}`, f) : asset ? get(`${EC}/v1/assets/${asset}/${tail}`, f) : bad("Give collectibleItemId or assetId.");
+      const item = c ?? (asset ? await collectibleOf(asset, f) : bad("Give collectibleItemId or assetId."));
+      return isFail(item) ? item : get(`${MS}/${item}/${tail}`, f);
     }
     case "owners": return c ? get(`${IN}/v2/collectible-items/${c}/owners${qs({ limit: snap(p.limit, [10, 25, 50, 100], 25), cursor: p.cursor, sortOrder: "Asc" })}`, f) : bad("collectibleItemId must be a UUID.");
     case "is_owned": {

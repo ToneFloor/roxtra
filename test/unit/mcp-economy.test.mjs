@@ -53,9 +53,7 @@ const CASES = [
   ["eco.buy", { action: "details", ids: [5, 6] }, "POST", "https://catalog.roblox.com/v1/catalog/items/details", { items: [{ itemType: "Asset", id: 5 }, { itemType: "Asset", id: 6 }] }],
   ["eco.buy", { action: "details", gamePassId: 8 }, "GET", "https://apis.roblox.com/game-passes/v1/game-passes/8/product-info"],
   ["eco.buy", { action: "resellers", collectibleItemId: C }, "GET", `https://apis.roblox.com/marketplace-sales/v1/item/${C}/resellers?limit=25`],
-  ["eco.buy", { action: "resellers", assetId: 1029025 }, "GET", "https://economy.roblox.com/v1/assets/1029025/resellers?limit=25"],
   ["eco.buy", { action: "resale_data", collectibleItemId: C }, "GET", `https://apis.roblox.com/marketplace-sales/v1/item/${C}/resale-data`],
-  ["eco.buy", { action: "resale_data", assetId: 1029025 }, "GET", "https://economy.roblox.com/v1/assets/1029025/resale-data"],
   ["eco.buy", { action: "owners", collectibleItemId: C }, "GET", `https://inventory.roblox.com/v2/collectible-items/${C}/owners?limit=25&sortOrder=Asc`],
   ["eco.buy", { action: "is_owned", itemType: "Bundle", id: 5 }, "GET", "https://inventory.roblox.com/v1/users/1/items/Bundle/5/is-owned"],
   ["eco.inventory", { action: "list", assetTypeId: 8, userId: 9 }, "GET", "https://inventory.roblox.com/v2/users/9/inventory/8?limit=25&sortOrder=Desc"],
@@ -103,6 +101,19 @@ test("writes honour dryRun: the exact request comes back and nothing is sent", a
     assert.equal(writes.length, 0, `${op} ${params.action}`);
     assert.equal(d.method, method); assert.equal(d.url, url);
     if (body) assert.deepEqual(d.body, body);
+  }
+});
+
+test("resellers and resale_data by assetId go through the collectible id; an asset without one is refused", async () => {
+  const details = (extra) => [["/v2/assets/1029025/details", { AssetId: 1029025, ProductType: "Collectible Item", IsLimited: true, ...extra }]];
+  for (const [action, tail] of [["resellers", "resellers?limit=25"], ["resale_data", "resale-data"]]) {
+    const { r, calls } = await run("eco.buy", { action, assetId: 1029025 }, details({ CollectibleItemId: C }));
+    okData(r);
+    assert.deepEqual(calls.map((c) => c.url), ["https://economy.roblox.com/v2/assets/1029025/details", `https://apis.roblox.com/marketplace-sales/v1/item/${C}/${tail}`]);
+    for (const none of [{}, { CollectibleItemId: null }]) {
+      const x = await run("eco.buy", { action, assetId: 1029025 }, details(none));
+      assert.equal(x.r.code, "not_collectible"); assert.equal(x.calls.length, 1, "nothing asked after the details");
+    }
   }
 });
 

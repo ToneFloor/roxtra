@@ -53,7 +53,7 @@ const CASES = [
   ["social.friends", { action: "list", userId: 5 }, "GET", `${FR}/users/5/friends`],
   ["social.friends", { action: "online" }, "GET", `${FR}/users/1/friends/online`],
   ["social.friends", { action: "requests", limit: 30 }, "GET", `${FR}/my/friends/requests?limit=50`],
-  ["social.friends", { action: "request_count" }, "GET", `${FR}/my/new-friend-requests/count`],
+  ["social.friends", { action: "request_count" }, "GET", `${FR}/user/friend-requests/count`],
   ["social.friends", { action: "send_request", userId: 5 }, "POST", `${FR}/users/5/request-friendship`, { friendshipOriginSourceType: "UserProfile" }],
   ["social.friends", { action: "accept", userId: 5 }, "POST", `${FR}/users/5/accept-friend-request`, {}],
   ["social.friends", { action: "decline", userId: 5 }, "POST", `${FR}/users/5/decline-friend-request`, {}],
@@ -64,7 +64,7 @@ const CASES = [
   ["social.friends", { action: "followers", userId: 5, countOnly: true }, "GET", `${FR}/users/5/followers/count`],
   ["social.friends", { action: "followings" }, "GET", `${FR}/users/1/followings?limit=25`],
   ["social.friends", { action: "trusted", kind: "status", userId: 5 }, "GET", `${FR}/my/trusted-friends/5/status`],
-  ["social.friends", { action: "trusted", kind: "count" }, "GET", `${FR}/my/trusted-friends/count`],
+  ["social.friends", { action: "trusted", kind: "count" }, "GET", `${FR}/user/trusted-friend-requests/count`],
   ["social.friends", { action: "block", userId: 5 }, "POST", `${BL}/5/block-user`, {}],
   ["social.friends", { action: "unblock", userId: 5 }, "POST", `${BL}/5/unblock-user`],
   ["social.friends", { action: "blocked" }, "GET", `${BL}/get-blocked-users?count=50`],
@@ -83,8 +83,8 @@ const CASES = [
   ["social.messages", { action: "notifications" }, "GET", `${NT}/get-recent?startIndex=0&max=10`],
   ["social.messages", { action: "notifications_unread" }, "GET", `${NT}/unread-count`],
   ["social.messages", { action: "notifications_clear" }, "POST", `${NT}/clear-unread`],
-  ["social.messages", { action: "creator_notifications", channel: 2 }, "GET", `${CN}?notificationChannel=2&count=20`],
-  ["social.messages", { action: "creator_notifications_read", channel: 2 }, "PUT", CN, { "notification-channel": 2 }],
+  ["social.messages", { action: "creator_notifications" }, "GET", `${CN}?notificationChannel=8&count=20`],
+  ["social.messages", { action: "creator_notifications_read" }, "PUT", CN, { "notification-channel": 8 }],
 
   ["social.play", { action: "presence", userIds: [5] }, "POST", "https://presence.roblox.com/v1/presence/users", { userIds: [5] }],
 
@@ -116,7 +116,6 @@ const CASES = [
   ["social.outfits", { action: "unpin", universeId: 3 }, "DELETE", `${AV}/v4/outfits/pin`, { universeId: "3" }],
   ["social.outfits", { action: "looks" }, "GET", `${LK}/v1/users/1/looks?limit=25`],
   ["social.outfits", { action: "looks", lookId: 8 }, "GET", `${LK}/v2/looks/8`],
-  ["social.outfits", { action: "look_preview", assetIds: [10] }, "POST", `${LK}/v1/looks/preview`, { assets: [{ id: 10 }], lookType: "Avatar" }],
   ["social.outfits", { action: "look_create", name: "L", assetIds: [10] }, "POST", `${LK}/v1/looks/create`, { name: "L", description: "", assets: [{ id: 10 }], lookType: "Avatar" }],
   ["social.outfits", { action: "look_update", lookId: 8, description: "d" }, "PATCH", `${LK}/v1/looks/8`, { description: "d" }],
   ["social.outfits", { action: "look_delete", lookId: 8 }, "DELETE", `${LK}/v1/looks/8`],
@@ -191,6 +190,51 @@ test("every action: exact endpoint, method and body", async () => {
     assert.equal(last.url, url, what);
     assert.deepEqual(last.body, body, what);
   }
+});
+
+test("friend lists get their names from one lookup, and keep the ids with a note when it fails", async () => {
+  const US = "https://users.roblox.com/v1/users", blank = () => json({ data: [{ id: 5, name: "", displayName: "" }, { id: 6, name: "", displayName: "" }] });
+  const users = { data: [{ id: 5, name: "ann", displayName: "Ann", hasVerifiedBadge: false }, { id: 6, name: "bob", displayName: "Bob", hasVerifiedBadge: false }] };
+  const named = [{ id: 5, name: "ann", displayName: "Ann" }, { id: 6, name: "bob", displayName: "Bob" }];
+  const x = await run("social.friends", { action: "list" }, [["/users/1/friends", "GET", blank], [US, "POST", users]]);
+  assert.deepEqual(x.r, { ok: true, data: { data: named } });
+  assert.deepEqual(x.writes, [{ url: US, method: "POST", body: { userIds: [5, 6], excludeBannedUsers: false } }], "one lookup for the whole list");
+  // Followers and requests hold an id only; trusted candidates are PageItems with a userId.
+  for (const [p, part, answer, rows] of [[{ action: "followers" }, "/followers", { data: [{ id: 5 }, { id: 6 }] }, (d) => d.data], [{ action: "requests" }, "/friends/requests", { data: [{ friendRequest: { senderId: 5 }, id: 5 }] }, (d) => d.data],
+    [{ action: "trusted", kind: "candidates" }, "/candidates", { PageItems: [{ userId: 6, state: "None" }] }, (d) => d.PageItems]]) {
+    const { r } = await run("social.friends", p, [[part, "GET", answer], [US, "POST", users]]);
+    assert.ok(rows(r.data).every((u) => u.name && u.displayName), JSON.stringify(p)); assert.equal(r.data.note, undefined);
+  }
+  for (const down of [() => json({}, 500), () => json({ data: [] })]) {
+    const { r } = await run("social.friends", { action: "list" }, [["/users/1/friends", "GET", blank], [US, "POST", down]]);
+    assert.equal(r.ok, true); assert.deepEqual(r.data.data.map((u) => u.id), [5, 6]); assert.match(r.data.note, /^Names are missing for 2 of 2 users/);
+  }
+  const many = await run("social.friends", { action: "list" }, [["/users/1/friends", "GET", { data: Array.from({ length: 150 }, (_, i) => ({ id: i + 1, name: "" })) }]]);
+  assert.deepEqual(many.writes.map((w) => w.body.userIds.length), [100, 50]);
+});
+
+test("list sizes stay inside what Roblox accepts (live 2026-12-20)", async () => {
+  const size = async (op, p) => { const { calls } = await run(op, p); return Number(new URL(calls.at(-1).url).searchParams.get(p.action === "blocked" ? "count" : "limit")); };
+  for (const [p, max] of [[{ action: "trusted", kind: "candidates" }, 50], [{ action: "blocked" }, 50], [{ action: "followers" }, 100]]) assert.equal(await size("social.friends", { ...p, limit: 100 }), max, p.action);
+  for (const p of [{ action: "forums" }, { action: "forum_posts", categoryId: "c" }, { action: "forum_comments", categoryId: "c", postId: "p" }, { action: "announcements" }]) {
+    assert.equal(await size("social.group_moderation", { ...p, groupId: 7, limit: 100 }), 25, p.action);
+  }
+});
+
+test("enemy requests do not exist: refused before any request; a wrong notification channel too", async () => {
+  for (const [op, p] of [["social.group_moderation", { action: "relationships", groupId: 7, relationship: "enemies", requests: true }], ["social.group_moderation", { action: "relationship_accept", groupId: 7, relationship: "enemies", otherGroupId: 8 }],
+    ["social.group_moderation", { action: "relationship_decline", groupId: 7, relationship: "enemies", otherGroupId: 8 }]]) {
+    const { r, calls } = await run(op, p);
+    assert.equal(r.code, "bad_request", p.action); assert.match(r.error, /Only allies have requests/); assert.equal(calls.length, 0);
+  }
+  const bad = await run("social.messages", { action: "creator_notifications", channel: 2 });
+  assert.match(bad.r.error, /channel must be 8/); assert.ok(!bad.calls.some((c) => c.url.startsWith(CN)));
+});
+
+test("look_preview is gone: Roblox answers 403 to every form of it", async () => {
+  const { r, calls } = await run("social.outfits", { action: "look_preview", assetIds: [10] });
+  assert.equal(r.ok, false); assert.equal(calls.length, 0);
+  assert.ok(!T.DEFS.find((d) => d.tool.name === "roxtra_outfits").schema.properties.action.enum.includes("look_preview"));
 });
 
 test("dryRun: a write per tool returns the exact request and sends nothing", async () => {

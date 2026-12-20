@@ -51,7 +51,7 @@ const trades = needs(live("roxtra_trades", "eco.trades",
 
 const buy = needs(live("roxtra_buy", "eco.buy",
   "Catalog and buying. Reads: search (keyword, creatorType/creatorId, minPrice/maxPrice), details (itemType Asset|Bundle + id or ids; gamePassId), "
-  + "resellers / resale_data (collectibleItemId, or assetId for a classic Limited), owners (collectibleItemId), is_owned (itemType + id, userId default you). "
+  + "resellers / resale_data (collectibleItemId, or assetId of a Limited), owners (collectibleItemId), is_owned (itemType + id, userId default you). "
   + "Writes spend Robux: buy (itemType + id, or gamePassId; expectedPrice = the price details showed), buy_resale (collectibleItemId + expectedPrice of the cheapest "
   + "listing, optional expectedSellerId). Both re-read the live price and refuse price_changed on any difference; dryRun shows the quote and exact request (no expectedPrice needed)." + OPEN,
   obj({
