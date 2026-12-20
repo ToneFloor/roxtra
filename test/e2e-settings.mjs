@@ -92,6 +92,14 @@ try {
   const T0 = Date.now();
   await o2.goto(url2); await o2.waitForSelector("#shell.ready");
   const buildMs = await o2.evaluate(() => performance.now());
+  // Measure each load before the scripted changes. Reload resets the page's observer.
+  const loadShift = () => o2.evaluate(async () => {
+    await document.fonts.ready;
+    await Promise.all([...document.images].map(image => image.decode()));
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+    return window.__cls;
+  });
+  const initialShift = await loadShift();
   await o2.click("#nav-manage-settings");
   await o2.click("#reset"); await o2.waitForTimeout(300);
   await o2.click("#nav-quick");
@@ -119,6 +127,7 @@ try {
   await o2.getByRole("button", { name: "Appearance", exact: true }).click();
   check("quick switch saves and reflects on the topic", (await getS())["theme.amoled"] === true && await swc("Black background").isChecked() && await o2.locator(".appearance.black").isVisible());
   await o2.reload(); await o2.waitForSelector("#shell.ready");
+  const cls = Math.max(initialShift, await loadShift());
   check("the selected tab survives a reload", await o2.locator(".appearance").isVisible());
   await o2.click("#nav-quick");
 
@@ -384,7 +393,6 @@ try {
   const about = await o2.locator("#about").textContent();
   check("About: version, licence, credits, private line", about.includes(ver) && about.includes("GPL-3.0") && about.includes("RoValra") && about.includes("RoGold") && about.includes("Private build: not for distribution"));
   const filterMs = await o2.evaluate(async () => { const q = document.getElementById("q"); const t = performance.now(); q.value = "trade"; q.dispatchEvent(new Event("input")); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); return performance.now() - t; });
-  const cls = await o2.evaluate(() => window.__cls);
   console.log(`    build ${Math.round(buildMs)} ms (to first paint of ${EXPECTED_ROWS} rows), filter ${Math.round(filterMs)} ms, layout-shift ${cls.toFixed(4)}, whole section ${Date.now() - T0} ms`);
   check("fast: page built and filtered without jank", buildMs < 1500 && filterMs < 200, `build=${Math.round(buildMs)} filter=${Math.round(filterMs)}`);
   check("no layout shift while loading", cls < 0.02, String(cls));
