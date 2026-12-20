@@ -456,6 +456,11 @@ chrome.permissions?.onRemoved?.addListener((perms) => {
   })();
 });
 
+// An extension reload or a browser start drops the port. statusFlow() reopens it only for a bridge that was connected and still has
+// its permission: a disconnect clears the flag, so the owner's choice stays.
+chrome.runtime.onInstalled?.addListener(() => void statusFlow());
+chrome.runtime.onStartup?.addListener(() => void statusFlow());
+
 // 0.6.5 and earlier kept an approval mode under this key (session storage, local before 0.6.2). Nothing reads it now: drop it once.
 chrome.runtime.onInstalled?.addListener(() => {
   for (const area of [chrome.storage.local, chrome.storage.session]) void area?.remove?.("mcp.approval")?.catch?.(() => undefined);

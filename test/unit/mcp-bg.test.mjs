@@ -62,7 +62,7 @@ function makePort() {
 
 function makeEnv({ permission = false } = {}) {
   const storage = new Map();
-  const events = { message: makeEvent(), onAdded: makeEvent(), onRemoved: makeEvent() };
+  const events = { message: makeEvent(), onAdded: makeEvent(), onRemoved: makeEvent(), onInstalled: makeEvent(), onStartup: makeEvent() };
   const hosts = [], ports = [], accountsCalls = [], robloxCalls = [], cloudCalls = [];
   let perm = permission;
   const accounts = {
@@ -78,6 +78,8 @@ function makeEnv({ permission = false } = {}) {
       id: "ext",
       lastError: undefined,
       onMessage: events.message,
+      onInstalled: events.onInstalled,
+      onStartup: events.onStartup,
       connectNative(host) {
         hosts.push(host);
         const p = makePort();
@@ -395,3 +397,38 @@ test("permissions.onAdded with nativeMessaging starts connect and hello", async 
   await tick();
   assert.equal(env.storage.get("mcp.connected"), true);
 });
+
+// After a reload or a browser start: nobody is at the PC to open the popup. Fails if the worker stops reconnecting, or reconnects against the owner's choice.
+async function wake(event, { connected, permission }) {
+  const env = makeEnv({ permission });
+  if (connected !== undefined) env.storage.set("mcp.connected", connected);
+  await load(env);
+  env.events[event].emit({ reason: "update" });
+  for (let i = 0; i < 5; i++) await tick();
+  return env;
+}
+for (const [event, when] of [["onInstalled", "an extension reload"], ["onStartup", "a browser start"]]) {
+  test(`the bridge comes back by itself after ${when}`, async () => {
+    const env = await wake(event, { connected: true, permission: true }), port = env.ports[0];
+    assert.equal(env.ports.length, 1); assert.equal(port.sent[0].op, "connect");
+    reply(port, port.sent[0], { ok: true, connected: true, hasReport: false, takenAt: null });
+    await tick();
+    assert.equal(port.sent[1].op, "hello");
+    reply(port, port.sent[1], { ok: true, connected: true, live: true, hasReport: false, takenAt: null });
+    await tick();
+    const status = ask(env, { type: "rx-mcp", op: "status" });
+    await tick();
+    reply(port, port.sent.at(-1), { ok: true, connected: true, hasReport: false, takenAt: null });
+    assert.deepEqual([(await status).connected, env.ports.length], [true, 1], "live, on one port");
+  });
+  test(`after ${when}, a bridge the owner disconnected stays disconnected`, async () => {
+    const env = await wake(event, { connected: false, permission: true });
+    assert.equal(env.ports.length, 0); assert.equal(env.storage.get("mcp.connected"), false);
+  });
+  test(`after ${when}, a bridge that was never connected stays off`, async () => {
+    assert.equal((await wake(event, { permission: true })).ports.length, 0);
+  });
+  test(`after ${when}, a bridge without its permission stays off`, async () => {
+    assert.equal((await wake(event, { connected: true, permission: false })).ports.length, 0);
+  });
+}
