@@ -208,6 +208,7 @@ for (const target of targets) {
   for (const file of ["options.html", "popup.html", "options.css", "playtime.html", "activity.html", "accounts.html", "switcher.html", "mcpApprove.html"]) {
     fs.copyFileSync(path.join("src/options", file), path.join(out, "options", file));
   }
+  fs.cpSync("src/options/settings-assets", path.join(out, "options/settings-assets"), { recursive: true });
   fs.mkdirSync(path.join(out, "content"), { recursive: true });
   fs.writeFileSync(path.join(out, "content/theme.css"), theme.code);
   for (const [name, src] of Object.entries(lazyCss)) fs.writeFileSync(path.join(out, name + ".css"), (await esbuild.transform(fs.readFileSync(src, "utf8"), { loader: "css", minify: !watch })).code);

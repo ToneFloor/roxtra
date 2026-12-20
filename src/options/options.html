@@ -7,39 +7,51 @@
 <title>Roxtra settings</title>
 <link rel="stylesheet" href="options.css">
 </head>
-<body>
+<body class="settings">
 <a class="skip" href="#root">Skip to settings</a>
-<header class="top">
-  <svg class="logo" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect class="lt" x="7" y="7" width="50" height="50" rx="12" transform="rotate(-10 32 32)"/><rect class="lb" x="27" y="15" width="10" height="10"/><rect class="lb" x="21" y="27" width="10" height="10"/><rect class="lb" x="33" y="27" width="10" height="10"/><rect class="lb" x="15" y="39" width="10" height="10"/><rect class="lb" x="27" y="39" width="10" height="10"/><rect class="lb" x="39" y="39" width="10" height="10"/></svg>
-  <div class="brand"><h1>Roxtra</h1><p class="sub">Private build. Everything is stored on this device.</p></div>
-  <div class="actions">
-    <a id="playtime-link" class="link" href="playtime.html">Playtime</a>
-    <a id="activity-link" class="link" href="activity.html">Activity</a>
-    <a id="accounts-link" class="link" href="accounts.html">Accounts</a>
-    <button id="export" type="button" title="Save all your settings to a file">Export</button>
-    <button id="import" type="button" title="Load settings from a file you exported before">Import</button>
-    <button id="reset" type="button" class="danger" title="Put every setting back to how it came">Reset</button>
-    <input id="file" type="file" accept="application/json" hidden>
-  </div>
-</header>
-<div class="bar" role="search">
-  <div class="bar-in">
-    <label class="search">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/></svg>
-      <input id="q" type="search" placeholder="Search all settings" aria-label="Search settings" autocomplete="off" spellcheck="false">
-      <kbd aria-hidden="true">/</kbd>
-    </label>
-    <label class="chk"><input id="changed" type="checkbox"><span>Only show changed</span></label>
-    <div class="presets" role="group" aria-label="Presets">
-      <button id="preset-recommended" type="button" class="pri" title="Everyday features on. Your account switcher setting stays the same.">Recommended setup</button>
-      <button id="preset-minimal" type="button" title="Keep hover previews, Power Search, ad hiding and faster pages. Your account switcher setting stays the same.">Minimal</button>
+<div id="shell">
+  <aside>
+    <div class="rail-top">
+      <div class="wordmark">
+        <svg class="logo" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect class="lt" x="7" y="7" width="50" height="50" rx="12" transform="rotate(-10 32 32)"/><rect class="lb" x="27" y="15" width="10" height="10"/><rect class="lb" x="21" y="27" width="10" height="10"/><rect class="lb" x="33" y="27" width="10" height="10"/><rect class="lb" x="15" y="39" width="10" height="10"/><rect class="lb" x="27" y="39" width="10" height="10"/><rect class="lb" x="39" y="39" width="10" height="10"/></svg>
+        ROXTRA
+      </div>
+      <button id="browse" type="button" aria-controls="nav" aria-expanded="false">Categories</button>
+      <label class="search" role="search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7.5"/><path d="M16.5 16.5 21 21"/></svg>
+        <input id="q" type="search" placeholder="Search all settings" aria-label="Search all settings" autocomplete="off" spellcheck="false">
+        <kbd aria-hidden="true">/</kbd>
+      </label>
     </div>
-    <span id="status" role="status" aria-live="polite"></span>
-  </div>
-</div>
-<div class="shell" id="shell">
-  <nav id="nav" aria-label="Setting groups"></nav>
-  <main id="root" tabindex="-1"></main>
+    <nav id="nav" aria-label="Settings"></nav>
+  </aside>
+  <main id="root" tabindex="-1">
+    <header class="heading">
+      <h1></h1>
+      <span id="saved">Changes save automatically</span>
+      <span id="status" role="status"></span>
+    </header>
+    <nav id="tabs" aria-label="Sections"></nav>
+    <section id="manage" hidden>
+      <h2>ROXTRA pages</h2>
+      <div class="tools">
+        <a id="playtime-link" href="playtime.html">Playtime</a>
+        <a id="activity-link" href="activity.html">Activity</a>
+        <a id="accounts-link" href="accounts.html">Accounts</a>
+      </div>
+      <h2>Presets</h2>
+      <div class="action"><div><b>Recommended setup</b><p>Turn on everyday features and turn off account actions like Copy outfit. Keep your account switcher preference.</p></div><button id="preset-recommended" type="button"></button></div>
+      <div class="action"><div><b>Minimal</b><p>Keep outfit previews, Power Search, ad hiding and faster pages. Keep your account switcher preference.</p></div><button id="preset-minimal" type="button"></button></div>
+      <h2>Backup</h2>
+      <p>Export your settings and saved friend pins, categories and titles. Import merges these friend details with those on this device.</p>
+      <div class="tools">
+        <button id="export" type="button">Export</button>
+        <button id="import" type="button">Import</button>
+        <input id="file" type="file" accept="application/json" hidden>
+      </div>
+      <div class="action"><b>Restore all default settings</b><button id="reset" type="button" class="danger">Reset all settings</button></div>
+    </section>
+  </main>
 </div>
 <dialog id="imp" aria-labelledby="imp-title"><form method="dialog"><h2 id="imp-title">Import finished</h2><div id="imp-body"></div><div class="dlg-actions"><button id="imp-css" type="button" class="pri" hidden>Apply this custom CSS</button><button id="imp-close" class="pri" autofocus value="close">Close</button></div></form></dialog>
 <div id="toast" role="status" aria-live="polite"></div>

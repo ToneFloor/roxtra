@@ -9,7 +9,7 @@ export const tokens = (q: string): string[] => (norm(q) ? norm(q).split(" ") : [
 
 /** Everything a search looks at for one option, normalised once. A leading space lets us match word starts. */
 export function haystack(o: Opt): string {
-  return " " + norm([o.label, o.desc ?? "", o.keywords ?? "", o.group, o.page ?? ""].join(" "));
+  return " " + norm([o.label, o.desc, o.keywords, o.group, o.page, o.choices?.map(c => c.label).join(" ")].join(" "));
 }
 
 /** Every token must start a word somewhere in the option's text ("hov prev" finds "Hover preview"). Empty query matches everything. */
@@ -78,15 +78,13 @@ function parentOk(o: Opt, parent: Opt | undefined, cur: Settings): boolean {
 
 /** An option is usable only while every option above it is on (or has the value it needs). */
 export function isActive(o: Opt, cur: Settings, map: Map<string, Opt>): boolean {
-  for (let x: Opt | undefined = o, n = 0; x && x.parent && n < 8; x = map.get(x.parent), n++) {
-    if (!parentOk(x, map.get(x.parent), cur)) return false;
-  }
-  return true;
+  return !blockingParent(o, cur, map);
 }
 
-/** The nearest option above `o` that is off, for the "turn on X first" hint. */
+/** Show the outermost missing parent before any additional switch. */
 export function blockingParent(o: Opt, cur: Settings, map: Map<string, Opt>): Opt | undefined {
-  let blocker: Opt | undefined;
+  const required = o.requires && map.get(o.requires);
+  let blocker = required && !(cur[required.id] ?? required.default) ? required : undefined;
   for (let x: Opt | undefined = o, n = 0; x && x.parent && n < 8; x = map.get(x.parent), n++) {
     const p = map.get(x.parent);
     if (p && !parentOk(x, p, cur)) blocker = p; // keeps the top-most failing ancestor

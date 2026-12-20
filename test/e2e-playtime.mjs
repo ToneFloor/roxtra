@@ -213,8 +213,15 @@ try {
   check("no page errors on the Playtime page", errs.length === 0, errs.join("|"));
 
   // ── options page link + rows ──
-  const op = await ctx.newPage(); await op.goto(`chrome-extension://${id}/options/options.html`); await op.waitForSelector("section .row");
-  check("options page has Playtime link and both settings", (await op.locator("#playtime-link").count()) === 1 && (await op.locator(".row", { hasText: "Track my playtime" }).count()) === 1 && (await op.locator(".row", { hasText: "Played X h" }).count()) === 1);
+  const op = await ctx.newPage();
+  await op.goto(`chrome-extension://${id}/options/options.html#manage-settings`);
+  await op.waitForSelector("#shell.ready");
+  check("Manage settings links to Playtime", await op.locator('#playtime-link[href="playtime.html"]').isVisible());
+  await op.fill("#q", "playtime");
+  await op.waitForSelector("#root.results");
+  for (const key of ["playtime.track", "playtime.chip"]) {
+    check(`search shows the ${key} switch`, await op.locator(`[data-id="${key}"] [role="switch"]`).isVisible());
+  }
   const defaults = await op.evaluate(() => chrome.storage.local.get("roxtra.settings"));
   console.log("   note: settings in storage at end:", JSON.stringify(defaults["roxtra.settings"]));
 } catch (e) { console.log("FAIL exception:", e.stack); results.push(false); }

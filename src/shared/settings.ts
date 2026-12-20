@@ -18,9 +18,11 @@ export type Opt = {
   step?: number;
   /** Options page only: id of the option this one depends on. Disabled and nested under it while that option is off. */
   parent?: string;
+  /** A second switch required by this child, outside its parent chain. */
+  requires?: string;
   /** With `parent`: the parent is a select, and this option is active only while the select has this value (or one of these). */
   parentValue?: string | string[];
-  /** Options page only: "acts-on-account" changes the Roblox account (always after a confirm), "background" runs outside page loads,
+  /** Options page only: "acts-on-account" can change the Roblox account, "background" runs outside page loads,
    *  "launches" can start Roblox (or change where Play takes you) without Roblox's own Play. Presets and imports never enable any of them. */
   risk?: "acts-on-account" | "background" | "launches";
   /** A safety prompt or limit. A settings import can never weaken it: "keep-on" toggles are never turned off by an import,
@@ -454,19 +456,19 @@ export const OPTIONS: Opt[] = [
   { id: "trades.rolimons", parent: "trades.insights", page: "/trades", keywords: "value demand trend projected", group: "Trading", type: "toggle", default: true,
     label: "Rolimons values in trades",
     desc: "Adds Rolimons Value next to RAP for each side of a trade, demand and trend in the opened trade, a Projected warning, and an Open on Rolimons link. The first time you open Trade insights, Roxtra downloads Rolimons' public item list (about 60 KB compressed) through its background worker, at most once every 10 minutes, and keeps it on this device. Nothing about you or your trades is sent to Rolimons. Off = RAP only and no request to Rolimons." },
-  { id: "trades.valueBasis", parent: "trades.insights", page: "/trades", group: "Trading", type: "select", default: "value",
+  { id: "trades.valueBasis", parent: "trades.rolimons", page: "/trades", group: "Trading", type: "select", default: "value",
     label: "Judge trades by",
     desc: "Which number decides win, fair or lopsided. Value uses Rolimons Value, or its RAP for items it does not value, or Roblox RAP for items it does not list. Both totals are always shown when Rolimons is on. If Rolimons cannot be reached the trade falls back to RAP.",
     choices: [{ value: "value", label: "Rolimons Value (RAP where there is no Value)" }, { value: "rap", label: "RAP" }] },
-  { id: "trades.level", parent: "trades.insights", page: "/trades", keywords: "beginner advanced expert simple detail interface complexity", group: "Trading", type: "select", default: "advanced",
+  { id: "trades.level", parent: "trades.native", page: "/trades", keywords: "beginner advanced expert simple detail interface complexity", group: "Trading", type: "select", default: "advanced",
     label: "Trade view detail",
     desc: "How much the values on Roblox's trade page show. Beginner: the verdict and both totals. Advanced: also the win/loss bar, Value under each item and Projected warnings. Expert: also a full item table with Value, RAP, demand, trend, flags and serials.",
     choices: [{ value: "beginner", label: "Beginner: verdict and totals" }, { value: "advanced", label: "Advanced: bar, item values, warnings" }, { value: "expert", label: "Expert: everything, item table" }] },
-  { id: "trades.showSerials", parent: "trades.insights", page: "/trades", keywords: "serial number copy", group: "Trading", type: "toggle", default: true,
+  { id: "trades.showSerials", parent: "trades.level", parentValue: ["advanced", "expert"], page: "/trades", keywords: "serial number copy", group: "Trading", type: "toggle", default: true,
     label: "Show serial numbers in trades", desc: "Serial numbers of limited copies in the trade card's item table and tooltips, when Roblox lists them." },
-  { id: "trades.robuxAfterTax", parent: "trades.insights", page: "/trades", keywords: "robux tax fee 30%", group: "Trading", type: "toggle", default: true,
+  { id: "trades.robuxAfterTax", parent: "trades.native", page: "/trades", keywords: "robux tax fee 30%", group: "Trading", type: "toggle", default: true,
     label: "Count received Robux after Roblox's 30% fee", desc: "Robux you receive in a trade count as what you actually get after Roblox's fee. Off = the amount offered." },
-  { id: "trades.native", parent: "trades.insights", needs: "login", page: "/trades", keywords: "trade value rap win loss demand item cards total profit", group: "Trading", type: "toggle", default: true,
+  { id: "trades.native", parent: "trades.rolimons", needs: "login", page: "/trades", keywords: "trade value rap win loss demand item cards total profit", group: "Trading", type: "toggle", default: true,
     label: "Values on Roblox's trade page",
     desc: "On Roblox's own trade page: Value, RAP, demand, trend and Projected/Rare flags under each item, Value and RAP totals for each side, and a win or loss in Robux and percent (green for a gain, red for a loss). Trade list rows get a small W/L chip. Uses the same Rolimons list as Trade insights (at most one download per 10 minutes); list chips read each visible trade once (cached)." },
 
@@ -714,7 +716,7 @@ export const OPTIONS: Opt[] = [
   { id: "search.shortcut", parent: "search.enabled", keywords: "keyboard hotkey", group: "Search", type: "select", default: "ctrl+k",
     label: "Power Search shortcut",
     desc: "Works anywhere on Roblox, also while typing in a box. Plain keys never open it, so typing is never taken over.",
-    choices: [{ value: "ctrl+k", label: "Ctrl+K (Cmd+K on Mac)" }, { value: "alt+k", label: "Alt+K" }, { value: "ctrl+/", label: "Ctrl+/ (Cmd+/ on Mac)" }, { value: "off", label: "Off (use the button only)" }] },
+    choices: [{ value: "ctrl+k", label: "Ctrl+K (Cmd+K on Mac)" }, { value: "alt+k", label: "Alt+K" }, { value: "ctrl+/", label: "Ctrl+/ (Cmd+/ on Mac)" }, { value: "off", label: "No keyboard shortcut" }] },
   { id: "search.button", parent: "search.enabled", group: "Search", type: "toggle", default: true,
     label: "Search button in the top bar", desc: "A small magnifier button next to your account icons that opens Power Search." },
   { id: "search.users", parent: "search.enabled", group: "Search", type: "toggle", default: true,
@@ -740,7 +742,7 @@ export const OPTIONS: Opt[] = [
   { id: "search.navSuggest", keywords: "top bar search box dropdown suggestions friends users games autocomplete", group: "Search", type: "toggle", default: true,
     label: "Suggestions in Roblox's search box",
     desc: "As you type in Roblox's top-bar search, a list with pictures appears above Roblox's own \"in Games / Marketplace\" rows: your friends first, the exact username (banned accounts too), then users, experiences, communities and items. Arrow keys move through it; Enter without a pick keeps Roblox's normal search. Loads when you first click the search box; your friends list is read once per tab." },
-  { id: "search.navPower", parent: "search.navSuggest", keywords: "power search dropdown inline top bar", group: "Search", type: "toggle", default: true,
+  { id: "search.navPower", parent: "search.navSuggest", requires: "search.enabled", keywords: "power search dropdown inline top bar", group: "Search", type: "toggle", default: true,
     label: "\"Open in Power Search\" row in the suggestions",
     desc: "The suggestion list under Roblox's search box ends with a row that opens Power Search with what you typed (all sources, prefixes and keyboard navigation). Needs Power Search." },
   { id: "search.bannedUsers", keywords: "banned terminated deleted user people search find", group: "Search", type: "toggle", default: true,
