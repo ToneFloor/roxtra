@@ -18,5 +18,5 @@ Owner's bar: Roxtra must be as good or BETTER than RoGold/RoValra; where their f
 ## Added 2026-12-15 (owner decisions)
 - Read `docs/port/specs/roblox-current.md` before using any Roblox endpoint: it lists what is current and what was verified live.
 - When RoGold and RoValra both have a feature, build ONE version from whichever is better; never two. Guarding against an installed RoGold (`deferToRoGold`) is no longer required for new features: the owner does not care about running alongside other extensions.
-- The project is private forever: never publish, never make anything public, never put names, account ids or emails of the owner in files. Do not run any git command (the manager commits).
+- Never publish to a store, never put names, account ids or emails of the owner in files. Do not run any git command (the manager commits).
 - Do not build anything called the "40% method" (RoValra `40method.js`): the owner will discuss it first.

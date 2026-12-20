@@ -3,7 +3,7 @@
 Source: RoGold v2.1.2 (Alrovi ApS), pinned copy `D:\AI Programs\Roxtra-ref\rogold-2.1.2` (hashes: `Roxtra-ref\rogold-2.1.2.sha256`).
 Evidence tag: `[DATA]` = RoGold's own shipped UI strings (`locales/en-us.json`, 163 feature descriptions in `Roxtra-ref\rogold-feature-strings.txt`). No behaviour is verified yet; every row still needs its Roblox API call confirmed live before it is built.
 
-Method: read RoGold for what each feature does and which Roblox endpoints/constants it uses, then write Roxtra's own code. No bundle code is pasted. Credit goes in options + `CREDITS.md`. Private use only, no store publish.
+Method: read RoGold for what each feature does and which Roblox endpoints/constants it uses, then write Roxtra's own code. No bundle code is pasted. Credit goes in options + `CREDITS.md`. No store publish.
 Paid tiers ("Ultimate", "Developer Edition") are NOT gated in Roxtra; features are free.
 
 Needs: **P** = public Roblox API, testable logged out. **L** = needs the owner's logged-in session (mock in Playwright, owner confirms). **B** = RoGold's own backend (`rogold.live`): value data, levels/XP, reviews, themes gallery, weekly recap, event tracker, synced outfits. Cannot be copied; rebuild locally or drop.

@@ -114,7 +114,7 @@ Bugs found live:
 - 3D shader tinted textured parts by body colour (fixed, commit 81d6bd7).
 - Item page, logged in: `#asset-resale-data-container` also holds Owned Items + the full reseller list, so #rx-market/#rx-more land BELOW all resellers. Mount after the price-chart block instead.
 - Item page: ROXTRA's own "3D" pill duplicates Roblox's native "3D" and "Try On" buttons on the thumbnail; hide ours when the native buttons exist.
-- Manifest description still says "Free, fast Roblox website upgrades..." (should match the private wording).
+- Manifest description still says "Free, fast Roblox website upgrades..." (should match the README wording).
 
 ## /users/friends (Friends tab), 2026-12-16, logged in
 URL becomes `/users/friends#!/friends`. Headings "My Friends", "Friends (3)". Tabs: Friends, Following, Followers, Requests. Search input placeholder "Search Friends".
