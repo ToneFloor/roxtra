@@ -6,14 +6,15 @@ Upgrades for the Roblox website. Everything is saved on your own computer: there
 
 ## Install (2 minutes)
 
-Works in **Chrome, Brave and Edge** on Windows, Mac and Linux.
+Works in **Chrome, Brave, Vivaldi and Edge** on Windows, Mac and Linux.
 
-1. **Download** `roxtra-chrome.zip` from the [latest release](../../releases/latest). It's under *Assets* at the bottom.
+1. **Download** the `roxtra-chrome` ZIP from the [latest release](../../releases/latest). It's under *Assets* at the bottom.
 2. **Unzip it** into a folder you'll keep, for example `Documents\ROXTRA`.
    Don't put it in Downloads or a temp folder. The browser runs ROXTRA from that folder, so deleting the folder removes the extension.
 3. **Open the extensions page** by typing one of these in the address bar:
    - Chrome: `chrome://extensions`
    - Brave: `brave://extensions`
+   - Vivaldi: `vivaldi://extensions`
    - Edge: `edge://extensions`
 4. **Turn on Developer mode** (top-right switch; on Edge it's in the left sidebar).
 5. Click **Load unpacked** and pick the folder you unzipped. It's the folder that has `manifest.json` directly inside it.
@@ -23,7 +24,27 @@ Optional: click the puzzle-piece icon in the toolbar and pin ROXTRA.
 
 ### Updating
 
-1. Download the new zip from the [latest release](../../releases/latest).
+**Automatic updates for unpacked Chromium installs**
+
+Schedule the [local updater](scripts/update.py) hourly on the computer that runs your browser.
+It needs Python 3.9+ and the GitHub CLI (`gh`) signed in with read access to this private repo.
+Pass the folder you picked in **Load unpacked**. For example, run this in the source checkout on Windows.
+
+```powershell
+python -I scripts/update.py "$HOME\Documents\ROXTRA"
+```
+
+The helper checks the latest published release. It skips older and equal versions, drafts and previews.
+It verifies the ZIP against GitHub's digest and checks the files. Backups go in a sibling folder ending in `.roxtra-updates`.
+Releases requesting new permissions need a manual update. Pause the scheduled job to stop automatic downloads.
+
+Keep Developer mode on. Roxtra checks for a newer local version every 15 minutes. It waits while Roblox is active,
+a Roxtra page is open or the vault is unlocked. Refresh existing Roblox tabs when convenient.
+Older builds need one manual reload to pick up this feature.
+
+**Manual updates**
+
+1. Download the Chrome zip from the [latest release](../../releases/latest).
 2. Unzip it **over the same folder**, replacing the old files. Using the same folder keeps your settings.
 3. On the extensions page, click the **↻ reload** arrow on the ROXTRA card, then refresh any open Roblox tabs.
 
@@ -149,7 +170,8 @@ node --test test/unit/*.test.mjs
 node test/e2e-<feature>.mjs   # headless Chromium against real roblox.com pages
 ```
 
-- Load `dist/chrome` with *Load unpacked*.
+- Load `dist/chrome` with *Load unpacked*. If this folder has automatic updates enabled, builds go to `dist-dev`.
+  Set `RX_OUT=dist-dev` when running browser tests against those builds.
 - Manifest V3, plain TypeScript and esbuild, no framework.
 - Each feature is its own content-script bundle, scoped by URL, so pages that don't use a feature pay nothing for it.
 - `src/shared/api.ts` provides a TTL cache, de-duplication of in-flight requests, a concurrency cap, CSRF refresh and 429 back-off.

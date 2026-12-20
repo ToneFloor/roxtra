@@ -199,8 +199,15 @@ const reuseCore = {
 
 await genDefaults(); // slim settings defaults, derived from OPTIONS (scripts/gen-defaults.mjs)
 
+// Keep the unpacked extension at its original path so its ID and settings stay the same.
+let root = process.env.RX_OUT ?? "dist";
+if (!process.env.RX_OUT && fs.existsSync("dist/chrome.roxtra-updates")) {
+  root = "dist-dev";
+  console.log("Roxtra auto-updates are on. Building in dist-dev. Set RX_OUT=dist-dev for browser tests.");
+}
 for (const target of targets) {
-  const out = path.join(process.env.RX_OUT ?? "dist", target);
+  const out = path.join(root, target);
+  if (fs.existsSync(out + ".roxtra-updates")) throw new Error("Cannot overwrite an auto-updated install.");
   fs.rmSync(out, { recursive: true, force: true });
   fs.mkdirSync(path.join(out, "icons"), { recursive: true });
   fs.mkdirSync(path.join(out, "options"), { recursive: true });

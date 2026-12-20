@@ -16,3 +16,4 @@ import "./rolimons";
 import "./accounts";
 import "./contextmenu";
 import "./mcp";
+import "./updates";
