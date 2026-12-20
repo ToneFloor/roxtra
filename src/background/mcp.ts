@@ -6,7 +6,7 @@ import type { RoleSnapshot } from "../shared/groupadmin";
 import { mcpAccounts, serialAccountOp } from "./accounts";
 import { loginMark } from "./accountSession";
 import { handleCloudRpc } from "./mcpCloud";
-import { handleRobloxRpc, stageChunk } from "./mcpRoblox";
+import { dropFile, handleRobloxRpc, LOGIN_CHANGED, stageChunk, stagedLogin } from "./mcpRoblox";
 import { handleCreateRpc } from "./mcpCreate";
 import { handleExperienceRpc } from "./mcpExperience";
 import { handleOpsRpc } from "./mcpOps";
@@ -119,8 +119,10 @@ const PREVIEW_CTX = { resolveAccount: (sel: { id?: string; userId?: number; name
 async function handleRpc(msg: Record<string, unknown>) {
   const source = port;
   // Upload chunks only fill memory until the upload op takes them: no log entry and no wait in the login queue.
-  if (msg.op === "file.chunk") {
-    try { source?.postMessage({ op: "rpc_result", id: msg.id, ...stageChunk(msg.params) }); } catch { /* port closed */ }
+  if (msg.op === "file.chunk" || msg.op === "file.drop") {
+    let r: RpcOut = { ok: true, data: {} };
+    if (msg.op === "file.drop") dropFile(msg.params); else r = stageChunk(msg.params, await loginMark());
+    try { source?.postMessage({ op: "rpc_result", id: msg.id, ...r }); } catch { /* port closed */ }
     return;
   }
   // Node-side tools (Open Cloud keys) run in the helper, which reports each call here for the activity log.
@@ -154,7 +156,9 @@ async function handleRpc(msg: Record<string, unknown>) {
         // Leave the final 15 seconds for the last request and its result.
         const stopWrites = AbortSignal.timeout(90_000);
         // An extension-wide header rule cannot isolate concurrent jobs. Fetch with omitted credentials ignores renewals.
-        const mark = await loginMark();
+        const mark = await loginMark(), file = isObj(params) ? params.file : undefined, fileLogin = stagedLogin(file);
+        // The file belongs to the login it was sent under: never upload it as another account.
+        if (fileLogin !== undefined && fileLogin !== mark) throw LOGIN_CHANGED;
         const guarded: typeof fetch = async (url, init) => {
           if (mark === null || await loginMark() !== mark) throw new DOMException("Login unavailable or changed. Check the active account.", "AbortError");
           if (port !== source) throw new DOMException("Bridge disconnected.", "AbortError");
@@ -173,6 +177,7 @@ async function handleRpc(msg: Record<string, unknown>) {
     }
   }
   catch (e) { out = isObj(e) && e.ok === false ? e as RpcFail : { ok: false, error: errText(e) }; }
+  finally { if (isObj(msg.params)) dropFile(msg.params.file); }
   // A wrong passphrase (the unlock ran and failed) counts toward the bridge's limit; refusals do not.
   if (op === "accounts.unlock" && !out.ok && ran && write) unlockFails.push(Date.now());
   const dry = isObj(msg.params) && msg.params.dryRun === true;
@@ -332,7 +337,7 @@ async function batch(p: Record<string, unknown>, fetchImpl: typeof fetch): Promi
       bytes += new TextEncoder().encode(JSON.stringify(r)).length;
       steps.push(bytes < 1_900_000 ? r : invalid("Batch output too large. Use compact or fields. Check any writes before retrying."));
     }
-    if (bytes >= 1_900_000 || wave.some(r => !r.ok && (p.stopOnError !== false || r.code === "challenge" || r.code === "timeout" || r.code === "aborted"))) break;
+    if (bytes >= 1_900_000 || wave.some(r => !r.ok && (p.stopOnError !== false || r.code === "challenge" || r.code === "captcha" || r.code === "two_step_failed" || r.code === "timeout" || r.code === "aborted"))) break;
     i = end;
   }
   const failed = steps.filter(r => !r.ok).length;

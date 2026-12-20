@@ -22,6 +22,13 @@ type Obj = Record<string, unknown>;
 export const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
 export const bad = (error: string): Failure => ({ ok: false, code: "bad_request", error });
 
+/** Robux amounts and percentages: a whole number 0 or above, else null (never 0 for a missing field). */
+export const robux = (v: unknown): number | null => Number.isSafeInteger(v) && (v as number) >= 0 ? v as number : null;
+/** A caller-supplied id for a URL path or query: letters, digits, _ and - only, so it can never change the path. Else null. */
+export const pathId = (v: unknown): string | null => (typeof v === "string" && /^[\w-]{1,100}$/.test(v)) || posInt(v) ? String(v) : null;
+/** Refuses conflicting targets: at most one of these arguments may be given. */
+export const onlyOne = (p: Obj, ...keys: string[]): Failure | null => keys.filter((k) => p[k] !== undefined).length > 1 ? bad(`Give only one of ${keys.join(", ")}.`) : null;
+
 export function posInt(v: unknown): number | null {
   const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN;
   return Number.isSafeInteger(n) && n > 0 ? n : null;
@@ -55,11 +62,12 @@ export type RbxResponse = {
   data: unknown;
 };
 /** body: JSON value, or FormData (sent as multipart). twoStepCode: answers a 2-step challenge on this request; never stored. */
-export type RbxInit = { method?: string; body?: unknown; headers?: Record<string, string>; csrf?: boolean; twoStepCode?: string };
+export type RbxInit = { method?: string; body?: unknown; headers?: Record<string, string>; csrf?: boolean; twoStepCode?: string; timeoutMs?: number };
 
 export async function rbxRequest(rawUrl: string, init: RbxInit, fetchImpl: typeof fetch): Promise<RbxResponse> {
   const url = isRobloxUrl(rawUrl);
-  if (!url) throw new BadUrlError();
+  // "." and ".." segments would be folded into another path (encodeURIComponent leaves dots alone).
+  if (!url || /\/(\.|%2e){1,2}([/\\?#]|$)/i.test(rawUrl)) throw new BadUrlError();
   const method = (init.method ?? "GET").toUpperCase();
   const wantCsrf = init.csrf ?? method !== "GET";
   // FormData goes as-is so fetch writes the multipart boundary.
@@ -74,7 +82,7 @@ export async function rbxRequest(rawUrl: string, init: RbxInit, fetchImpl: typeo
     if (typeof bodyText === "string" && !headers["content-type"]) headers["content-type"] = "application/json";
     if (token) headers["x-csrf-token"] = token;
     const res = await fetchImpl(url.toString(), {
-      method, credentials: "include", cache: "no-store", redirect: "error", headers, body: bodyText, signal: AbortSignal.timeout(15_000),
+      method, credentials: "include", cache: "no-store", redirect: "error", headers, body: bodyText, signal: AbortSignal.timeout(init.timeoutMs ?? 15_000),
     });
     const fresh = res.headers.get("x-csrf-token"), retryAfter = res.headers.get("retry-after");
     const challengeId = res.headers.get("rblx-challenge-id"), challengeType = res.headers.get("rblx-challenge-type");
@@ -139,7 +147,7 @@ export function challengeOf(r: RbxResponse): Failure | null {
   if (r.twoStepError) return { ok: false, code: "two_step_failed", error: `${r.twoStepError} Ask the user for a fresh code and retry.`, details };
   if (r.status === 403 && (r.challengeId || r.challengeType)) {
     const type = r.challengeType ?? "";
-    if (/twostep|2step/i.test(type)) return { ok: false, code: "challenge", error: "Roblox wants 2-Step Verification for this action. Ask the user for the 6-digit code from their authenticator app and call again with twoStepCode.", details };
+    if (/twostep|2step/i.test(type)) return { ok: false, code: "challenge", error: "Roblox wants 2-Step Verification for this action. If this tool takes twoStepCode, ask the user for the 6-digit code from their authenticator app and call again with it. Otherwise the user does this action on roblox.com.", details };
     if (/captcha/i.test(type)) return { ok: false, code: "captcha", error: "Roblox wants a captcha for this action. It cannot be solved remotely: the user must do it on roblox.com.", details };
     return { ok: false, code: "challenge", error: `Roblox requires a verification challenge (${type || "unknown type"}) for this action.`, details };
   }
@@ -163,13 +171,19 @@ export function rbxMultipart(url: string, fields: Record<string, unknown>, fetch
     else if (v instanceof Blob) fd.append(k, v, k);
     else fd.append(k, typeof v === "string" ? v : JSON.stringify(v));
   }
-  return rbxRequest(url, { method: "POST", ...init, body: fd }, fetchImpl);
+  // Up to 20 MB: more than the default 15 s, but under the bridge's 105 s deadline.
+  return rbxRequest(url, { method: "POST", timeoutMs: 85_000, ...init, body: fd }, fetchImpl);
 }
 
 // Files arrive from the local helper in chunks (op file.chunk, 512 KiB each) and are taken once by the op that uploads them.
+export const LOGIN_CHANGED: Failure = { ok: false, code: "login_changed", error: "The browser login changed while the file was being sent. Nothing was uploaded. Check the active account and call again." };
 const FILE_CHUNK = 512 * 1024, FILE_MAX_CHUNKS = 40, STAGE_TTL = 10 * 60_000, STAGE_FILES = 4;
-const staged = new Map<string, { parts: Uint8Array[]; count: number; got: number; at: number }>();
-export function stageChunk(p: unknown): RpcResult {
+const staged = new Map<string, { parts: Uint8Array[]; count: number; got: number; at: number; login?: string | null }>();
+/** Frees a staged file that no op will take (failed transfer, or the op ended without it). */
+export const dropFile = (d: unknown) => { if (isObj(d) && typeof d.fileId === "string") staged.delete(d.fileId); };
+/** The login mark a staged file arrived under; undefined when it is not staged. */
+export const stagedLogin = (d: unknown) => isObj(d) && typeof d.fileId === "string" ? staged.get(d.fileId)?.login : undefined;
+export function stageChunk(p: unknown, login?: string | null): RpcResult {
   if (!isObj(p) || typeof p.fileId !== "string" || !/^[0-9a-f]{24}$/.test(p.fileId) || typeof p.data !== "string"
     || !Number.isSafeInteger(p.count) || (p.count as number) < 1 || (p.count as number) > FILE_MAX_CHUNKS
     || !Number.isSafeInteger(p.index) || (p.index as number) < 0 || (p.index as number) >= (p.count as number)) return bad("Bad file chunk.");
@@ -178,10 +192,11 @@ export function stageChunk(p: unknown): RpcResult {
   let e = staged.get(p.fileId);
   if (!e) {
     if (staged.size >= STAGE_FILES) return { ok: false, code: "busy", error: "Too many file uploads are waiting. Retry in a minute." };
-    e = { parts: new Array(p.count as number), count: p.count as number, got: 0, at: now };
+    e = { parts: new Array(p.count as number), count: p.count as number, got: 0, at: now, login };
     staged.set(p.fileId, e);
   }
   if (e.count !== p.count) return bad("Bad file chunk.");
+  if (e.login !== login) { staged.delete(p.fileId); return LOGIN_CHANGED; }
   let bytes: Uint8Array;
   try { bytes = Uint8Array.from(atob(p.data), (c) => c.charCodeAt(0)); } catch { return bad("Bad file chunk."); }
   if (bytes.length > FILE_CHUNK) return bad("Bad file chunk.");
@@ -216,31 +231,78 @@ export async function getJob(id: string): Promise<Job | null> { return (await re
 export async function findJob(match: (j: Job) => boolean): Promise<Job | null> {
   return Object.values(await readJobs()).filter(match).sort((a, b) => b.at - a.at)[0] ?? null;
 }
+const isOpen = (j: Job) => j.state === "sending" || j.state === "unknown";
 /** Creates or updates a job (merging fields); returns it. Prunes jobs older than 7 days and keeps the newest 200. */
 export async function saveJob(j: Partial<Job> & { kind: string; state: string }): Promise<Job> {
   const all = await readJobs(), now = Date.now();
   const id = j.id ?? crypto.randomUUID();
   const job: Job = { ...all[id], ...j, id, at: all[id]?.at ?? now };
   all[id] = job;
-  const keep = Object.values(all).filter((x) => now - x.at < JOB_TTL).sort((a, b) => b.at - a.at).slice(0, JOB_MAX);
+  // Unresolved spends outlive the 7 days and the cap: forgetting one would allow a second charge.
+  const keep = Object.values(all).filter((x) => isOpen(x) || now - x.at < JOB_TTL).sort((a, b) => Number(isOpen(b)) - Number(isOpen(a)) || b.at - a.at).slice(0, JOB_MAX);
   await chrome.storage.local.set({ [JOBS_KEY]: Object.fromEntries(keep.map((x) => [x.id, x])) });
   return job;
 }
 
+// ── One rule for every call that spends, pays out or cashes out ──────────────────────────────────────────────
+// The job is saved before the request, under user + action + target (never price, listing or payload order). With no clear answer
+// the same spend is refused until a live re-read proves it went through, or the caller passes force:true after checking.
+/** target: what is bought, paid or changed. check: what the caller must look at before force:true. */
+export type Spend = { uid: number; kind: string; target: string; check: string; quote?: unknown; ids?: Obj };
+const openSpend = (s: Spend) => findJob((j) => j.kind === s.kind && j.creator === `user:${s.uid}` && j.ids?.target === s.target && isOpen(j));
+const unresolved = (s: Spend, jobId: string, details: Obj = {}): Failure => ({
+  ok: false, code: "unknown_outcome", details: { jobId, ...details },
+  error: `Roblox gave no clear answer, so this may already have gone through. Check first: ${s.check} Until then the same call is refused. Only if it did not go through, repeat it with force:true: sending it twice can charge twice.`,
+});
+/** Run before any guard. Null = nothing is open (or force). Otherwise the reply: settled by a live re-read (settle returns proof), or refused. */
+export async function priorSpend(s: Spend, p: Obj, settle?: (job: Job) => Promise<Obj | null>): Promise<RpcResult | null> {
+  const job = await openSpend(s);
+  if (!job) return null;
+  const proof = settle ? await settle(job) : null;
+  if (proof) {
+    if (p.dryRun !== true) await saveJob({ ...job, state: "done" });
+    return { ok: true, data: { reconciled: true, jobId: job.id, note: "The earlier identical call did go through. Nothing new was sent.", ...proof } };
+  }
+  return p.force === true ? null : unresolved(s, job.id);
+}
+/** What an answer means: done, unknown, pending (accepted but not finished: stays open), or a Failure for a clear refusal. */
+export type Verdict = "done" | "unknown" | "pending" | Failure;
+export const byStatus = (r: RbxResponse): Verdict => r.ok ? "done" : r.status >= 500 || r.status === 408 ? "unknown" : challengeOf(r) ?? httpError(r);
+/** Saves the job, sends once, settles the job from the answer. post gets the idempotency token (the same one again after force). */
+export async function spend(s: Spend, p: Obj, post: (token: string) => Promise<RbxResponse>, verdict: (r: RbxResponse) => Verdict = byStatus): Promise<{ ok: true; r: RbxResponse; jobId: string; pending: boolean } | Failure> {
+  const open = await openSpend(s);
+  if (open && p.force !== true) return unresolved(s, open.id);
+  const job = await saveJob({ ...(open ? { id: open.id } : {}), kind: s.kind, creator: `user:${s.uid}`, state: "sending", token: open?.token ?? crypto.randomUUID(), quote: s.quote, ids: { ...s.ids, target: s.target } });
+  // A refused or unsent resend says nothing about the first try: that one stays open.
+  const end = (state: string) => saveJob({ ...job, state: state === "failed" && open ? "unknown" : state });
+  let r: RbxResponse;
+  try { r = await post(job.token!); } catch (e) {
+    if (e instanceof Error && e.name === "NotSentError" || e instanceof BadUrlError) { await end("failed"); return requestError(e); }
+    await end("unknown");
+    return unresolved(s, job.id, { cause: requestError(e).code });
+  }
+  const v = verdict(r);
+  if (v === "unknown") { await end("unknown"); return unresolved(s, job.id, { status: r.status }); }
+  if (typeof v === "object") { await end("failed"); return { ...v, details: { ...(isObj(v.details) ? v.details : {}), jobId: job.id } }; }
+  await end(v === "done" ? "done" : "unknown");
+  return { ok: true, r, jobId: job.id, pending: v === "pending" };
+}
+
 // Price guards: validation, not approval. Nothing is spent or changed when one refuses.
-/** Refuses unless the live price or fee equals the one the chat expects to pay or set. */
-export function priceGuard(live: unknown, expected: unknown, what = "price"): Failure | null {
-  if (!Number.isSafeInteger(expected) || (expected as number) < 0) return bad(`Pass the expected ${what} in Robux (read it with the quote action first).`);
-  if (!Number.isSafeInteger(live) || (live as number) < 0) return { ok: false, code: "price_unknown", error: `Could not read the live ${what}. Nothing was spent or changed.` };
+/** Refuses unless the live price or fee equals the one the chat expects to pay or set. A dry run may leave the expected one out: it is the quote. */
+export function priceGuard(live: unknown, expected: unknown, what = "price", dryRun?: unknown): Failure | null {
+  if (dryRun === true && expected === undefined) expected = live ?? 0;
+  else if (robux(expected) === null) return bad(`Pass the expected ${what} in Robux (read it with the quote action or dryRun:true first).`);
+  if (robux(live) === null) return { ok: false, code: "price_unknown", error: `Could not read the live ${what}. Nothing was spent or changed.` };
   return live === expected ? null : { ok: false, code: "price_changed", error: `The live ${what} is ${live} Robux, not the expected ${expected}. Nothing was spent or changed.`, details: { live, expected } };
 }
-/** Refuses a price below Roblox's floor: Roblox would raise it on its own. */
+/** Refuses a price below Roblox's floor (Roblox would raise it on its own), or when the floor cannot be read. */
 export function floorGuard(price: number, floor: unknown): Failure | null {
-  return Number.isSafeInteger(floor) && price < (floor as number)
+  if (robux(floor) === null) return { ok: false, code: "price_unknown", error: "Could not read Roblox's price floor. Nothing was changed." };
+  return price < (floor as number)
     ? { ok: false, code: "price_floor", error: `${price} Robux is below Roblox's price floor of ${floor} for this item; Roblox would change the price. Nothing was changed.`, details: { price, floor } }
     : null;
 }
-
 
 // ── permissions helpers ──────────────────────────────────────────────────────
 const leafOf = (k: string) => { const i = k.lastIndexOf("."); return i >= 0 ? k.slice(i + 1) : k; };

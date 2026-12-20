@@ -15,7 +15,7 @@ const stub = {
     b.onLoad({ filter: /.*/, namespace: "stub" }, (args) => ({
       contents: {
         accounts: "export const mcpAccounts = globalThis.__ax.accounts, serialAccountOp = f => f();",
-        mcpRoblox: "export const handleRobloxRpc = (...a) => globalThis.__ax.roblox(...a), stageChunk = (p) => ({ ok: true, data: { staged: p.index } });",
+        mcpRoblox: "export const handleRobloxRpc = (...a) => globalThis.__ax.roblox(...a), stageChunk = (p) => ({ ok: true, data: { staged: p.index } }), dropFile = () => {}, stagedLogin = () => undefined, LOGIN_CHANGED = {};",
         ...Object.fromEntries(AREA_MODULES.map((n) => [n, `export const handle${n.slice(3)}Rpc = (...a) => globalThis.__ax.area(...a);`])),
         mcpCloud: "export const handleCloudRpc = (...a) => globalThis.__ax.cloud(...a);",
         mcpDev: "export const handleDevRpc = (...a) => globalThis.__ax.dev(...a), previewAction = (...a) => globalThis.__ax.preview(...a);",

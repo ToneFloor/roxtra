@@ -25,5 +25,10 @@ export const live = (name, op, description, schema, readOnly = false) => ({ tool
  *  ctx.bridge(op, params) runs a worker op (a path in params.file is staged first) and returns its data, or throws {code, message}.
  *  Use for Open Cloud key actions; a thrown error with a string code becomes {ok:false, code, error}. */
 export const local = (name, run, description, schema, readOnly = false) => ({ tool: { name, description, inputSchema: schema, annotations: readOnly ? RO : RW }, run, schema, readOnly });
-/** Per-action required arguments, checked before anything runs: { upload: ["file", "groupId|userId"] } ("a|b" = one of). */
+/** Resend a spend whose earlier outcome is unknown, after checking that it did not go through. */
+export const FORCE = BOOL;
+/** An id that goes into a URL path (mirrors pathId in mcpRoblox.ts). */
+export const PATH_ID = { ...STR, maxLength: 100, pattern: "^[\\w-]+$" };
+/** Per-action required arguments, checked before anything runs: { upload: ["file", "groupId^userId", "expectedFee|dryRun"] }.
+ *  "a|b" = at least one, "a^b" = exactly one (targets), "x|dryRun" = not needed for a dry run. */
 export const needs = (def, map) => ({ ...def, needs: map });

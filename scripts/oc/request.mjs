@@ -49,10 +49,13 @@ export function pickKey({ apiKeyId, groupId, scope, op, target } = {}, file = KE
 }
 
 /** One Open Cloud call. opts: method, path (under https://apis.roblox.com) or url, query, body (JSON) or form (FormData),
- *  headers, raw (return the bytes as a Buffer), timeoutMs, and scope/op/target to name a missing permission.
+ *  headers, raw (return the bytes as a Buffer), timeoutMs, once (a GET that changes something: never replayed after a 5xx),
+ *  and scope/op/target to name a missing permission.
  *  Returns {status, data, headers}. Throws OcError: key_rejected, missing_scope, rate_limited, http_error, timeout. */
 export async function ocRequest(key, opts, fetchImpl = fetch) {
-  const { method = "GET", path, url, query, body, form, headers = {}, raw = false, timeoutMs = 30_000, scope, op, target } = opts;
+  const { method = "GET", path, url, query, body, form, headers = {}, raw = false, timeoutMs = 30_000, once = false, scope, op, target } = opts;
+  // "." and ".." segments would be folded into another path (encodeURIComponent leaves dots alone).
+  if (/\/(\.|%2e){1,2}([/\\?#]|$)/i.test(url ?? path)) throw new OcError("bad_request", "An id in this call has the wrong format.");
   const u = new URL(url ?? OC + path);
   if (u.protocol !== "https:" || !(u.hostname === "roblox.com" || u.hostname.endsWith(".roblox.com"))) throw new OcError("bad_url", "Open Cloud requests go to https://*.roblox.com only.");
   for (const [k, v] of Object.entries(query ?? {})) if (v !== undefined && v !== null) u.searchParams.set(k, String(v));
@@ -66,7 +69,7 @@ export async function ocRequest(key, opts, fetchImpl = fetch) {
       throw new OcError(e?.name === "TimeoutError" ? "timeout" : "network", e?.name === "TimeoutError" ? "Roblox did not answer in time. A write may still have run: check before retrying." : "Could not reach Roblox.");
     }
     // Retry throttles, and GET server errors, at most twice and only for short waits. Writes are never replayed after a 5xx.
-    if (attempt < 2 && (res.status === 429 || (method === "GET" && res.status >= 500))) {
+    if (attempt < 2 && (res.status === 429 || (method === "GET" && !once && res.status >= 500))) {
       const ra = Number(res.headers.get("retry-after")), ms = Number.isFinite(ra) && ra > 0 ? ra * 1000 : 500 * 2 ** attempt;
       if (ms <= 5000) { await new Promise((r) => setTimeout(r, ms)); continue; }
     }

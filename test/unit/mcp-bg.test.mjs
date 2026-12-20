@@ -22,7 +22,7 @@ const stub = {
           ? "export const handleCloudRpc = (...a) => globalThis.__rxCloud(...a);"
         : /^mcp(Create|Experience|Ops|Economy|Social)$/.test(args.path)
           ? `export const handle${args.path.slice(3)}Rpc = (...a) => globalThis.__rxArea(...a);`
-          : "export const handleRobloxRpc = (...a) => globalThis.__rxRoblox(...a), stageChunk = () => ({ ok: true, data: {} });",
+          : "export const handleRobloxRpc = (...a) => globalThis.__rxRoblox(...a), stageChunk = () => ({ ok: true, data: {} }), dropFile = () => {}, stagedLogin = () => undefined, LOGIN_CHANGED = {};",
       loader: "js",
     }));
   },

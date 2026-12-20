@@ -435,9 +435,11 @@ function validateArgs(def, args, stepIndex) {
     const e = badValue(v, def.schema.properties[k]);
     if (e) return `${k} ${e}`;
   }
+  // "a|b" = at least one of them; "a^b" = exactly one, for targets that must not conflict. dryRun only counts when true.
   for (const need of def.needs?.[args.action] ?? []) {
-    const alts = need.split("|");
-    if (!alts.some((k) => k in args)) return `action ${args.action} needs ${alts.join(" or ")}`;
+    const alts = need.split(/[|^]/), given = alts.filter((k) => k === "dryRun" ? args.dryRun === true : k in args);
+    if (!given.length) return `action ${args.action} needs ${alts.join(" or ")}`;
+    if (need.includes("^") && given.length > 1) return `action ${args.action} takes only one of ${alts.join(", ")}`;
   }
   if (def.op === "group.setMemberRole" && ("userId" in args) === ("userIds" in args)) return "give either userId or userIds";
   if (def.op === "group.acceptJoin" && ("userId" in args) === (args.all === true)) return "give either userId or all:true";
@@ -511,7 +513,10 @@ async function stageFile(path, kind) {
   const bytes = readFileSync(info.path), fileId = randomBytes(12).toString("hex"), count = Math.ceil(bytes.length / CHUNK);
   for (let index = 0; index < count; index++) {
     const r = await callBridge("file.chunk", { fileId, index, count, data: bytes.subarray(index * CHUNK, (index + 1) * CHUNK).toString("base64") }, 30_000);
-    if (r.ok !== true) return fail(r.code ?? "error", `File transfer to the browser failed: ${r.error ?? "no answer"}`);
+    if (r.ok !== true) {
+      void callBridge("file.drop", { fileId }, 2000);
+      return fail(r.code ?? "error", `File transfer to the browser failed: ${r.error ?? "no answer"}`);
+    }
   }
   const { name, mime, size, sha256, width, height, warnings } = info;
   return { ok: true, file: { fileId, name, mime, size, sha256, ...(width ? { width, height } : {}) }, warnings };
@@ -578,9 +583,12 @@ async function help() {
     errorCodes: {
       not_connected: "Live bridge is down: ask the user to click Connect MCP in the ROXTRA toolbar panel.",
       bad_params: "Fix the arguments.", bad_request: "Fix the arguments.", bad_url: "Only https://*.roblox.com URLs.",
-      forbidden: "The signed-in account lacks permission (owner or a role permission).", challenge: "Roblox wants a verification. For 2-step: call again with twoStepCode (the 6-digit authenticator code from the user). Other types: the user acts on Roblox.",
+      forbidden: "The signed-in account lacks permission (owner or a role permission).", challenge: "Roblox wants a verification. For 2-step on a tool with a twoStepCode argument: call again with it (the 6-digit authenticator code from the user). Otherwise the user acts on roblox.com.",
       two_step_failed: "Roblox refused the 2-step code (wrong or expired): ask the user for a fresh code.", captcha: "Roblox wants a captcha: it cannot be solved remotely. The user does this action on roblox.com.",
       price_changed: "The live price or fee differs from the expected one: nothing was spent. Re-quote, confirm the new amount, retry.",
+      price_unknown: "A live price, fee or amount could not be read: nothing was spent or changed. Retry later.",
+      unknown_outcome: "A spend or payout got no clear answer and may have gone through. Check what the error names. Only if it did not go through, repeat the call with force:true.",
+      login_changed: "The browser login changed while a file was being sent: nothing was uploaded. Check the account and call again.",
       price_floor: "The requested price is below Roblox's price floor, so Roblox would change it: nothing was changed.",
       no_key: "No saved Open Cloud key fits: create or extend one (the error names the call).", missing_scope: "The key lacks a scope: the error gives the roxtra_apikey_update call.",
       key_rejected: "The API key is expired, disabled, revoked or IP-restricted.", bad_file: "The local file is missing or the wrong type or size.", file_too_large: "The file is over Roblox's limit for this upload.",
@@ -645,7 +653,9 @@ async function callTool(name, args) {
   const savePath = name === "roxtra_apikey_create" ? args.savePath : undefined;
   if (def.run) {
     // Node-side tools (Open Cloud keys). ctx.bridge(op, params) runs a worker op and returns its data, or throws {code, message, details}.
+    let logged = false; // the worker already logs its own ops under this tool's name
     const bridge = async (op, params) => {
+      if (op === def.op) logged = true;
       const r = await bridgeCall(def, op, params);
       if (isObj(r) && r.ok === true) return r.data;
       throw Object.assign(new Error(typeof r?.error === "string" ? r.error : "bridge error"), { code: typeof r?.code === "string" ? r.code : "error", details: r?.details });
@@ -658,7 +668,7 @@ async function callTool(name, args) {
     const failed = isObj(r) && r.ok === false;
     // The worker keeps the activity log; node-side calls report there too (IDs and action only, never other arguments).
     const ids = Object.fromEntries(["action", "groupId", "universeId", "userId", "assetId", "badgeId", "placeId", "apiKeyId"].filter((k) => k in args).map((k) => [k, args[k]]));
-    void callBridge("meta.log", { tool: name, ...ids, result: failed ? "error" : args.dryRun === true ? "dry-run" : "ok", ...(failed && typeof r.code === "string" ? { code: r.code } : {}), ms: Date.now() - started }, 2000);
+    if (!logged) void callBridge("meta.log", { tool: name, ...ids, result: failed ? "error" : args.dryRun === true ? "dry-run" : "ok", ...(failed && typeof r.code === "string" ? { code: r.code } : {}), ms: Date.now() - started }, 2000);
     if (failed) return out({ ok: false, error: typeof r.error === "string" ? r.error : "failed", code: typeof r.code === "string" ? r.code : "error", ...(r.details !== undefined ? { details: r.details } : {}) }, true);
     return out(label(name, isObj(r) ? r : r === undefined ? { ok: true } : { data: r }));
   }
