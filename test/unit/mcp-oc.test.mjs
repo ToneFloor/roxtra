@@ -2,7 +2,7 @@
 // (scripts/oc/request.mjs), and chunked file staging through a real mcp.mjs and native host. Throwaway files; no network.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { copyFileSync, cpSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -80,8 +80,9 @@ test("mcp.mjs stages a local file in chunks before the op and hands the worker a
   for (const f of ["mcp.mjs", "agent.mjs"]) copyFileSync(join("scripts", f), join(d, f));
   for (const f of ["tools", "oc"]) cpSync(join("scripts", f), join(d, f), { recursive: true });
   // A test-only tool with a file argument stands in for the area tools.
-  writeFileSync(join(d, "tools", "create.mjs"), `import { live, obj, action, FILE, STR } from "./shared.mjs";
-export const DEFS = [live("roxtra_test_upload", "create.test_upload", "t", obj({ action: action("upload"), file: FILE, assetType: STR }, ["action"]))];
+  writeFileSync(join(d, "tools", "create.mjs"), `import { live, local, obj, action, FILE, STR } from "./shared.mjs";
+export const DEFS = [live("roxtra_test_upload", "create.test_upload", "t", obj({ action: action("upload"), file: FILE, assetType: STR }, ["action"])),
+  local("roxtra_test_throw", async () => { throw Object.assign(new Error("No saved key."), { code: "no_key", details: { a: 1 } }); }, "t", obj({}))];
 export const UNTRUSTED = []; export const HELP = [];`);
   const ORIGIN = `chrome-extension://${"a".repeat(32)}/`;
   writeFileSync(join(d, "native-host.json"), JSON.stringify({ name: "com.roxtra.roles", type: "stdio", path: "x.cmd", allowed_origins: [ORIGIN] }));
@@ -121,5 +122,10 @@ export const UNTRUSTED = []; export const HELP = [];`);
     server.stdin.end();
     await new Promise((r) => server.on("close", r));
     assert.equal(JSON.parse(out.trim()).result.structuredContent.jobId, "j1");
+    // A node-side tool that throws answers one flat failure with its code (fails if the error and code swap or nest).
+    const t = spawnSync(process.execPath, [join(d, "mcp.mjs")], { input: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "roxtra_test_throw", arguments: {} } }) + "\n", encoding: "utf8" });
+    const res = JSON.parse(t.stdout.trim()).result;
+    assert.equal(res.isError, true);
+    assert.deepEqual(res.structuredContent, { ok: false, error: "No saved key.", code: "no_key", details: { a: 1 } });
   } finally { host.stdin.end(); host.kill(); }
 });

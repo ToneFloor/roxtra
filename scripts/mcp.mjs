@@ -651,7 +651,8 @@ async function callTool(name, args) {
     };
     let r;
     try { r = await def.run(args, { bridge }); }
-    catch (e) { r = fail(typeof e?.code === "string" ? e.code : "error", e?.message ?? "failed", e?.details); }
+    // a thrown error becomes a failure here (callTool's own fail() wraps the reply, so build the object directly)
+    catch (e) { r = { ok: false, code: typeof e?.code === "string" ? e.code : "error", error: e?.message ?? "failed", details: e?.details }; }
     if (isObj(r) && r.ok === false) return out({ ok: false, error: typeof r.error === "string" ? r.error : "failed", code: typeof r.code === "string" ? r.code : "error", ...(r.details !== undefined ? { details: r.details } : {}) }, true);
     return out(label(name, isObj(r) ? r : r === undefined ? { ok: true } : { data: r }));
   }
