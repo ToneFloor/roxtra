@@ -64,6 +64,16 @@ try {
   await page.waitForSelector("#rx-navbal", { timeout: 8000 });
   check("12K+ becomes 12.34K", (await shown()).mine === "12.34K");
   await page.screenshot({ path: path.join(OUT, "navbal-dark.png") });
+  // Roblox draws its top bar again (live: /my/messages): the new balance button gets the precise number too
+  await page.evaluate(() => { const c = document.querySelector("#navigation-robux-container"); c.innerHTML = c.innerHTML.replace(/<span id="rx-navbal"[^>]*>[^<]*<\/span>/, "").replace(" data-rx-navbal=\"\"", ""); });
+  await page.waitForFunction(() => document.querySelector("#rx-navbal")?.previousElementSibling === document.querySelector("#nav-robux-amount"), null, { timeout: 5000 }).catch(() => {});
+  check("top bar drawn again: precise balance follows the new button", (await shown()).mine === "12.34K" && (await shown()).orig === "none", JSON.stringify(await shown()));
+  // a page without Roblox's user-data meta tag still gets it (asks who is signed in)
+  await page.route("https://users.roblox.com/v1/users/authenticated", (r) => r.fulfill({ status: 200, headers: cors, body: JSON.stringify({ id: 10, name: "me" }) }));
+  await page.route(/^https:\/\/www\.roblox\.com\/my\/messages/, (r) => r.fulfill({ status: 200, contentType: "text/html", body: stub().replace("<meta name='user-data' data-userid='10'>", "") }));
+  await page.goto("https://www.roblox.com/my/messages", { waitUntil: "load" });
+  await page.waitForSelector("#rx-navbal", { timeout: 8000 }).catch(() => {});
+  check("no user-data meta (/my/messages): still 12.34K", (await shown()).mine === "12.34K", JSON.stringify(await shown()));
 
   await setSettings({ "ui.robuxPrecision": "default" });
   const before = reqs;

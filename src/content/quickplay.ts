@@ -1,6 +1,6 @@
 // "Quick play": a small Play button on a game card (Home rows, Charts, Discover, Search), shown only while the pointer is over the card or
-// it has keyboard focus. A click opens roblox://experiences/start?placeId=<id> (start in any server) the way queuejoin.ts opens its
-// join link, so the page's own protocol prompt appears, plus the "Opening Roblox…" notice (shared/launch.ts). Real clicks only. The place is read from the card at click time, never from what
+// it has keyboard focus. A click starts the place in any server through Roblox's own launch (shared/launch.ts joinGame: auth ticket +
+// roblox-player:, the same launcher every ROXTRA Play uses), plus the "Opening Roblox…" notice. Real clicks only. The place is read from the card at click time, never from what
 // the pointer saw earlier: Roblox's SPA reuses card elements for other games.
 // Cost: one delegated pointerover + focusin listener per page, nothing at load; one ResizeObserver, only while a button exists (wide tiles
 // grow on hover). The button is added to the hovered card only, as one extra child of the card element (Roblox's own nodes are never moved);
@@ -12,7 +12,7 @@
 import { loadSettings, watchSettings } from "../shared/settingsCore";
 import { injectStyle } from "../shared/dom";
 import { rbx } from "../shared/api";
-import { showLaunch, shownThumb } from "../shared/launch";
+import { joinGame, showLaunch, shownThumb } from "../shared/launch";
 import { ownsPlay } from "./tileHover";
 
 const UNIT = 'li.game-card, li.grid-tile, div[id="collection-carousel-item"]';
@@ -36,15 +36,6 @@ let on = false;
 const placeOf = (a: Element | null) => /\/games\/(\d+)|[?&]placeId=(\d+)/.exec(a?.getAttribute("href") ?? "");
 const link = (card: Element) => card.querySelector('a[href*="/games/"], a[href*="placeId="]');
 const universeOf = (card: Element) => /[?&]universeId=(\d+)/.exec(link(card)?.getAttribute("href") ?? "")?.[1] ?? card.querySelector("a.game-card-link[id]")?.id ?? "";
-
-/** Open the link the way a click on a roblox:// link does (the page's own protocol prompt appears). */
-function launch(url: string) {
-  const a = document.createElement("a");
-  a.href = url; a.hidden = true; a.rel = "noopener";
-  document.body.append(a);
-  a.click();
-  a.remove();
-}
 
 /** Same columns as the title link (the card can be wider: padding), under the title on narrow cards. On wide tiles: over the bottom of the
  *  thumbnail, which does not move when the hover panel grows and keeps clear of the stats row and the "Sponsored" disclosure. */
@@ -117,7 +108,7 @@ document.addEventListener("click", (e) => {
   e.preventDefault(); e.stopPropagation(); // never also the card link
   const id = target(btn);
   if (!(e.isTrusted && on && id && /^\d+$/.test(id))) return;
-  launch(`roblox://experiences/start?placeId=${id}`);
+  void joinGame({ kind: "public", placeId: Number(id) }); // the place was resolved on hover (or is in the card link): nothing awaited before the launch
   // title and picture from the same card, read now (target() just checked it still shows this game)
   const card = btn.parentElement;
   showLaunch({ kind: "auto", title: card?.querySelector(TITLE)?.textContent ?? "", thumb: shownThumb(card?.querySelector<HTMLImageElement>(THUMB)) });

@@ -3,6 +3,7 @@
 // (servers, friends, private servers): quick join, recent servers, friends, health, one Private servers block (pin/hide, saved links, own-server renewal, copy link, regenerate). Nothing touches a real account;
 // the join link (games/start) is answered with 204 so the page never leaves.
 import { chromium } from "playwright";
+import { mockLaunch, parsePlayer, TICKET } from "./launch-mock.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -31,7 +32,15 @@ async function checkServerRow(page, friendId) {
   } finally { await rule.evaluate((el) => el.remove()); }
 }
 
-const joinedId = (u) => new URL(u).searchParams.get("gameInstanceId");
+// a launch is ROXTRA's roblox-player: URI (Roblox's own launch, mocked ticket); a games/start navigation would also count
+const joinedId = (u) => { const p = parsePlayer(u); return p ? (p.ticket === TICKET && p.request === "RequestGameJob" ? p.gameId : "bad-launch") : u ? new URL(u).searchParams.get("gameInstanceId") : ""; };
+/** The launcher's hidden anchor click, captured page-level (stands in for the protocol prompt) and reported to the test. */
+const hookLaunch = async (p, sink) => {
+  await mockLaunch(p, { handshake: false });
+  await p.exposeBinding("__rxLaunched", (_, u) => sink(u));
+  await p.addInitScript(() => document.addEventListener("click", (e) => { const a = e.target?.closest?.("a"), h = a?.getAttribute("href") ?? "";
+    if (/^roblox(-player)?:/.test(h)) { e.preventDefault(); window.__rxLaunched(h); } }, true));
+};
 // Roblox blocks a PC for ~10 min after too many page loads: the game page is loaded live ONCE, later loads replay its HTML.
 // RX_GAME_HTML=<file> keeps that copy between runs (read if it exists, written otherwise).
 const HTML_FILE = process.env.RX_GAME_HTML;
@@ -44,6 +53,7 @@ try {
   await replay(page);
   let apiCalls = 0, friendCalls = 0, startUrl = "", joinCallsA = 0; page.on("request", r => { if (/gamejoin\.roblox\.com/.test(r.url())) joinCallsA++; }); page.on("request", r => { const u = r.url(); if (/games\.roblox\.com\/v1\/games\/\d+\/servers\/Public/.test(u)) apiCalls++; if (/servers\/Friend|private-servers/.test(u)) friendCalls++; });
   await page.route(/roblox\.com\/games\/start/, (r) => { startUrl = r.request().url(); r.fulfill({ status: 204 }); });
+  await hookLaunch(page, (u) => { startUrl = u; });
   const resp0 = await page.goto(GAME, { waitUntil: "domcontentloaded" });
   if (!gameHtml) { gameHtml = await resp0.text(); if (HTML_FILE) fs.writeFileSync(HTML_FILE, gameHtml); }
   await page.waitForSelector("#rx-servers", { state: "attached", timeout: 20000 });
@@ -175,6 +185,7 @@ try {
   let thumbBatches = [];
   await b.route(/thumbnails\.roblox\.com\/v1\/batch/, (r) => { const q = r.request().postDataJSON(); thumbBatches.push(q.length); r.fulfill({ status: 200, headers: cors, body: JSON.stringify({ data: q.map((x) => ({ requestId: x.requestId, state: "Completed", imageUrl: face })) }) }); });
   await b.route(/roblox\.com\/games\/start/, (r) => { starts.push(r.request().url()); r.fulfill({ status: 204 }); });
+  await hookLaunch(b, (u) => starts.push(u));
   // gamejoin mock: like Roblox, a POST without a CSRF token gets 403 + token first; only token-carrying posts count as processed
   const gj = []; let gjHandshakes = 0; const gjFail = new Set(); const gjOnce429 = new Set();
   const gjAnswer = {
@@ -417,6 +428,12 @@ try {
   await b.waitForSelector("#rx-private .rx-line", { timeout: 8000 });
   check("private servers listed (one request, after the click)", privN === 1 && (await b.locator("#rx-private .rx-line").count()) === 3);
   check("private join link carries the access code", (await b.getAttribute('#rx-private .rx-line[data-pid="101"] a.rx-go', "href")).includes("accessCode=11111111-aaaa-bbbb-cccc-000000000001"));
+  { // a plain click on that Join: Roblox's own launch with the access code (RequestPrivateGame), the page stays
+    const n0 = starts.length, url0 = b.url();
+    await b.click('#rx-private .rx-line[data-pid="101"] a.rx-go'); await b.waitForTimeout(800);
+    const pl = parsePlayer(starts[starts.length - 1]);
+    check("private Join click launches RequestPrivateGame with the access code, page stays", starts.length === n0 + 1 && pl?.ticket === TICKET && pl.request === "RequestPrivateGame" && pl.placeId === PLACE && pl.accessCode === "11111111-aaaa-bbbb-cccc-000000000001" && b.url() === url0, JSON.stringify(pl && { ...pl, ticket: "-" }));
+  }
   await b.click('#rx-private .rx-line[data-pid="103"] .rx-pin');
   check("Pin moves Charlie to the top and marks it", (await b.$$eval("#rx-private .rx-line", (ls) => ls.map((l) => l.dataset.pid))).join() === "103,101,102" && (await b.locator('#rx-private .rx-line[data-pid="103"] .rx-chip').count()) === 1);
   await b.click('#rx-private .rx-line[data-pid="102"] .rx-hide');
@@ -531,7 +548,7 @@ try {
   await b.click("#rx-closest");
   await b.waitForTimeout(1500);
   const jcUrl = starts[starts.length - 1] ?? "";
-  const jcId = decodeURIComponent((jcUrl.match(/gameInstanceId=([^&]+)/) ?? [])[1] ?? "");
+  const jcId = jcUrl ? joinedId(jcUrl) ?? "" : "";
   const jcPing = jcId ? await b.evaluate((id) => Number((document.querySelector(`#rx-list .rx-row[data-id='${id}'] .rx-ping`)?.textContent ?? "").replace(/\D/g, "")) || null, jcId) : null;
   check("Join closest opens exactly one start link, for the open server with the lowest ping", starts.length === startsBeforeJc + 1 && jcPing === best, `id=${jcId} ping=${jcPing} best=${best}`);
   check("no page errors (part B)", errsB.length === 0, errsB.join("|"));

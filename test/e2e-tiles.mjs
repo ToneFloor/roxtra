@@ -3,6 +3,7 @@
 // + friends row, same mock markup as e2e-home.mjs) pages, and every Roblox API mocked. Anything not mocked is aborted and counted.
 // The pages carry a stand-in <meta name="user-data" data-userid="10">: hidden games and playlists are per account (key@10).
 import { chromium } from "playwright";
+import { mockLaunch, captureLaunches, isLaunch, TICKET } from "./launch-mock.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -49,6 +50,7 @@ const json = (route, body, status = 200) => route.fulfill({ status, headers: cor
 const api = (re, fn) => ctx.route(re, (r) => (r.request().method() === "OPTIONS" ? r.fulfill({ status: 204, headers: pre }) : fn(r)));
 try {
   await ctx.route(/(roblox\.com|rbxcdn\.com)/, (r) => { unexpected.push(r.request().method() + " " + r.request().url()); r.abort(); });
+  const auth = await mockLaunch(ctx); // auth.roblox.com ticket (Roblox's own launch path)
   await ctx.route(/^https:\/\/www\.roblox\.com\/charts/, (r) => r.fulfill({ status: 200, contentType: "text/html", body: CHARTS }));
   await ctx.route(/^https:\/\/www\.roblox\.com\/home/, (r) => r.fulfill({ status: 200, contentType: "text/html", body: HOME }));
   await ctx.route(/tr\.rbxcdn\.com\/mock\//, (r) => r.fulfill({ status: 200, contentType: "image/svg+xml", body: SVG("#5c6bc0") }));
@@ -78,8 +80,8 @@ try {
   await page.waitForSelector("li.game-card[data-rx-dc]", { timeout: 15000 });
   await page.waitForTimeout(600);
   check("nothing built or asked before a hover", (await page.locator(".rx-tb, #rx-tb-style").count()) === 0 && calls.friends + calls.presence + calls.servers + calls.user + calls.counts === 0, JSON.stringify(calls));
-  await page.evaluate(() => { window.__launch = []; window.__link = 0;
-    document.addEventListener("click", (e) => { const a = e.target?.closest?.("a"); if (a && /^roblox:/.test(a.href)) { window.__launch.push(a.href); e.preventDefault(); } }, true); // stands in for the protocol prompt
+  await page.evaluate(captureLaunches()); // stands in for the protocol prompt
+  await page.evaluate(() => { window.__link = 0;
     document.querySelectorAll("a.game-card-link").forEach((a) => a.addEventListener("click", (e) => { window.__link++; e.preventDefault(); })); });
 
   const t0 = page.locator("#row li.game-card").nth(0);
@@ -137,12 +139,14 @@ try {
   await page.mouse.move(600, 700);
   await page.waitForFunction(() => !document.querySelector("#rx-tb-card.rx-show"), null, { timeout: 3000 });
 
-  // Play: one roblox:// start link, no card-link navigation
+  // Play: Roblox's own launch (one fresh ticket, roblox-player: URI for place 10), no card-link navigation
   await t0.hover();
   await t0.locator('[data-act="play"]').click();
-  await page.waitForTimeout(400);
+  await page.waitForFunction(() => window.__launch.length >= 1, null, { timeout: 5000 }).catch(() => {});
+  await page.waitForTimeout(300);
   let L = await page.evaluate(() => ({ launch: window.__launch, link: window.__link }));
-  check("Play: exactly one roblox://experiences/start?placeId=10, the tile link is not followed", L.launch.length === 1 && L.launch[0] === "roblox://experiences/start?placeId=10" && L.link === 0, JSON.stringify(L));
+  check("Play: exactly one roblox-player: launch (RequestGame, place 10, fresh ticket), the tile link is not followed", L.launch.length === 1 && isLaunch(L.launch[0], { request: "RequestGame", placeId: "10" }) && L.link === 0, JSON.stringify(L).replace(TICKET, "<ticket>"));
+  check("Play: one ticket POST after the CSRF handshake, sent from www.roblox.com", auth.tickets.length === 2 && auth.tickets[1].csrf === "mock-csrf" && auth.tickets.every((t) => t.method === "POST" && t.origin === "https://www.roblox.com" && t.referer.startsWith("https://www.roblox.com/")), JSON.stringify(auth.tickets));
   check("Play: the \"Opening Roblox\" notice shows", await page.locator("#rx-launch").isVisible().catch(() => false));
   await page.evaluate(() => document.querySelector('.rx-tb [data-act="play"]').dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
   await page.waitForTimeout(200);
@@ -153,7 +157,16 @@ try {
   await t0.locator('[data-act="random"]').click();
   await page.waitForFunction(() => window.__launch.length === 2, null, { timeout: 5000 });
   L = await page.evaluate(() => window.__launch[1]);
-  check("Random server: one GET servers/Public for place 10, joins an open server by gameInstanceId", calls.servers === 1 && /games\/10\/servers\/Public\?/.test(calls.serverUrls[0]) && /^roblox:\/\/experiences\/start\?placeId=10&gameInstanceId=open-[12]$/.test(L), `${calls.serverUrls[0]} -> ${L}`);
+  check("Random server: one GET servers/Public for place 10, joins an open server by job id (RequestGameJob)", calls.servers === 1 && /games\/10\/servers\/Public\?/.test(calls.serverUrls[0]) && isLaunch(L, { request: "RequestGameJob", placeId: "10", gameId: /^open-[12]$/ }), `${calls.serverUrls[0]} -> ${L}`);
+
+  // ticket refused (signed out): the old roblox:// deep link opens instead
+  auth.fail = true;
+  await t0.hover();
+  await t0.locator('[data-act="play"]').click();
+  await page.waitForFunction(() => window.__launch.length === 3, null, { timeout: 5000 }).catch(() => {});
+  L = await page.evaluate(() => window.__launch[2]);
+  check("Play with no ticket falls back to roblox://experiences/start?placeId=10", L === "roblox://experiences/start?placeId=10", String(L));
+  auth.fail = false;
 
   // Info
   await t0.hover();
@@ -264,6 +277,14 @@ try {
   check("home SDUI tile: overlay on the tile item, over the picture, clear of the title", hl.parent && hl.onThumb && hl.clear, JSON.stringify(hl));
   check("home: friends stack drawn from the friends row's presence (the tile buttons asked nothing more)", homeAsked.presence >= 1 && calls.presence - before.presence === homeAsked.presence && calls.friends - before.friends === homeAsked.friends, JSON.stringify({ homeAsked, now: { friends: calls.friends - before.friends, presence: calls.presence - before.presence } }));
   await home.screenshot({ path: path.join(OUT, "tiles-home-dark.png"), clip: { x: 0, y: 0, width: 900, height: 600 } });
+  // the owner's live case (2026-12-19): Play on a Home tile opens Roblox through Roblox's own launch, not the roblox:// link
+  await home.evaluate(captureLaunches());
+  await h0.hover();
+  await h0.locator('[data-act="play"]').click();
+  await home.waitForFunction(() => window.__launch.length >= 1, null, { timeout: 5000 }).catch(() => {});
+  const HL = await home.evaluate(() => window.__launch);
+  check("home tile Play: one roblox-player: launch for place 10 with a fresh ticket", HL.length === 1 && isLaunch(HL[0], { request: "RequestGame", placeId: "10" }), JSON.stringify(HL).replace(TICKET, "<ticket>"));
+  check("home tile Play: the \"Opening Roblox\" notice shows", await home.locator("#rx-launch").isVisible().catch(() => false));
   check("home: no page errors", herrs.length === 0, herrs.join(" | "));
   await home.close();
 

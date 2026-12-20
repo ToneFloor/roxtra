@@ -14,7 +14,7 @@ import * as S from "../shared/servers";
 import { readMine, writeMine } from "../shared/userData";
 import { freshViewerId, viewerId } from "../shared/session";
 import { ensureStyle, popAt } from "../shared/discoverUi";
-import { showLaunch } from "../shared/launch";
+import { joinGame, showLaunch } from "../shared/launch";
 
 const CSS = `
 #game-instances:has(#rx-servers) #rbx-public-running-games,#game-instances:has(#rx-servers)>.section-content-off{display:none}
@@ -244,15 +244,18 @@ async function rememberJoin(serverId: string) {
     await writeMine(S.RECENT_KEY, S.addRecent(S.normalizeRecent(await readMine(S.RECENT_KEY)), placeId, serverId, Date.now())); // logged out: not saved
   } catch { /* storage unavailable: joining still works */ }
 }
-/** A click joins: remember the server, then open Roblox's normal join link. Never called without a click. */
-async function go(serverId: string, url = S.joinUrl(placeId, serverId)) {
-  noticeFor(serverId);
-  await rememberJoin(serverId);
-  location.href = url;
+/** A trusted click joins: Roblox's own launch (shared/launch.ts joinGame: auth ticket + roblox-player:) starts inside the click, the
+ *  server lookup (if `id` is still a promise) runs alongside the ticket; then the notice and the local history. Never called without a click. */
+function go(id: string | Promise<string | null>): Promise<unknown> {
+  return joinGame(Promise.resolve(id).then((sid) => {
+    if (!sid) return null;
+    noticeFor(sid);
+    void rememberJoin(sid);
+    return { kind: "server" as const, placeId, jobId: sid };
+  }));
 }
 /** "Opening Roblox…" with what this page already knows: friends Roblox listed in the server, a location the user already looked up.
- *  shortcut: the join link leaves this page, so the notice lasts only until Roblox's start page loads (its own launcher takes over); carrying it
- *  across would need storage, which this notice must not add. */
+ *  The launch stays on this page, so the notice runs its full time. */
 function noticeFor(serverId: string) {
   const a = opts.region ? book.get(serverId) : undefined;
   const d = a && S.describeAnswer(a);
@@ -271,7 +274,8 @@ function shareButton(serverId: string): HTMLButtonElement {
 function joinLink(s: { id: string }, cls = "rx-join", label = "Join"): HTMLAnchorElement {
   return h("a", { class: cls, href: S.joinUrl(placeId, s.id), onclick: (e: MouseEvent) => {
     if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; // let new-tab clicks through
-    e.preventDefault(); void go(s.id);
+    e.preventDefault();
+    if (e.isTrusted) void go(s.id); // a script-made click launches nothing
   } }, label);
 }
 
@@ -302,35 +306,40 @@ function plan(kind: Quick, n: number): { need: { kind: Kind; fresh: boolean } | 
   }
 }
 
-async function quickJoin(kind: Quick, n: number, say: (m: string) => void) {
+/** Started by a trusted click only (callers check). The join (and its ticket request) starts at once; the lookup answers it. */
+function quickJoin(kind: Quick, n: number, say: (m: string) => void) {
   if (busy) return;
   busy = true; notify();
-  try {
-    let p = plan(kind, n);
-    // stale data is refreshed (still one request); when Roblox says wait, stale data is better than nothing
-    if (!p.need && p.pick && cooldownLeft() === 0) {
-      const src: Kind = kind === "smallest" || kind === "emptiest" ? "Asc" : kind === "fullest" ? (lists.Open.loaded ? "Open" : "Desc") : "Open";
-      const stale = kind === "random" || kind === "closest" ? !(["Asc", "Desc", "Open"] as Kind[]).some(fresh) : !fresh(src);
-      if (stale) p = { pick: null, need: { kind: src, fresh: true } };
-    }
-    if (p.need) {
-      if (cooldownLeft() > 0) { say(coolMsg()); if (!p.pick) return; }
-      else {
-        say("Looking up servers…");
-        await fetchList(p.need.kind, p.need.fresh);
-        p = plan(kind, n); // the one request is spent: answer from what is loaded now
+  const find = (async (): Promise<string | null> => {
+    try {
+      let p = plan(kind, n);
+      // stale data is refreshed (still one request); when Roblox says wait, stale data is better than nothing
+      if (!p.need && p.pick && cooldownLeft() === 0) {
+        const src: Kind = kind === "smallest" || kind === "emptiest" ? "Asc" : kind === "fullest" ? (lists.Open.loaded ? "Open" : "Desc") : "Open";
+        const stale = kind === "random" || kind === "closest" ? !(["Asc", "Desc", "Open"] as Kind[]).some(fresh) : !fresh(src);
+        if (stale) p = { pick: null, need: { kind: src, fresh: true } };
       }
+      if (p.need) {
+        if (cooldownLeft() > 0) { say(coolMsg()); if (!p.pick) return null; }
+        else {
+          say("Looking up servers…");
+          await fetchList(p.need.kind, p.need.fresh);
+          p = plan(kind, n); // the one request is spent: answer from what is loaded now
+        }
+      }
+      if (!p.pick) {
+        say(kind === "emptiest" ? `No loaded server has ${n}+ players with room. Press again to look further.`
+          : kind === "closest" ? "No server with a ping yet. Try again." : kind === "random" || kind === "fullest" ? "Roblox lists no server with room right now." : "No server with room found.");
+        return null;
+      }
+      say(`Joining a ${p.pick.playing} / ${p.pick.max} server…`);
+      return p.pick.id;
+    } catch (e) {
+      say(e instanceof ApiError && e.status === 429 ? coolMsg() : "Couldn't load servers.");
+      return null;
     }
-    if (!p.pick) {
-      say(kind === "emptiest" ? `No loaded server has ${n}+ players with room. Press again to look further.`
-        : kind === "closest" ? "No server with a ping yet. Try again." : kind === "random" || kind === "fullest" ? "Roblox lists no server with room right now." : "No server with room found.");
-      return;
-    }
-    say(`Joining a ${p.pick.playing} / ${p.pick.max} server…`);
-    await go(p.pick.id);
-  } catch (e) {
-    say(e instanceof ApiError && e.status === 429 ? coolMsg() : "Couldn't load servers.");
-  } finally { busy = false; notify(); }
+  })();
+  void go(find).finally(() => { busy = false; notify(); });
 }
 
 /** A chevron on the right edge of Roblox's Play button; it opens the quick-join menu. */
@@ -347,10 +356,10 @@ function mountQuick(play: HTMLElement) {
     const say = (m: string) => { msg.textContent = m; };
     const nIn = h("input", { class: "rx-num", type: "text", inputmode: "numeric", value: String(n), "aria-label": "Minimum players",
       oninput: () => { const v = S.parseCount(nIn.value); if (v) { n = Math.min(99, v); try { localStorage.setItem(nKey, String(n)); } catch { /* ignore */ } } } });
-    const mk = (id: string, label: string, kind: Quick) => h("button", { id, class: "rx-dc-mi", type: "button", onclick: () => void quickJoin(kind, n, say) }, label);
+    const mk = (id: string, label: string, kind: Quick) => h("button", { id, class: "rx-dc-mi", type: "button", onclick: (e: MouseEvent) => { if (e.isTrusted) quickJoin(kind, n, say); } }, label);
     const btns = [mk("rx-q-random", "Random server", "random"), mk("rx-q-small", "Smallest server", "smallest"), mk("rx-q-full", "Fullest server", "fullest"), mk("rx-q-empty", "Emptiest with at least", "emptiest")];
-    nIn.addEventListener("keydown", (e) => { if (e.key === "Enter" && !btns[3].disabled) void quickJoin("emptiest", n, say); });
-    const emptyRow = h("div", { class: "rx-dc-mi rx-q-row", onclick: (e: Event) => { if (e.target === emptyRow) btns[3].click(); } }, btns[3], nIn, "players");
+    nIn.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.isTrusted && !btns[3].disabled) quickJoin("emptiest", n, say); });
+    const emptyRow = h("div", { class: "rx-dc-mi rx-q-row", onclick: (e: Event) => { if (e.target === emptyRow && e.isTrusted && !btns[3].disabled) quickJoin("emptiest", n, say); } }, btns[3], nIn, "players");
     const sync = () => {
       const left = cooldownLeft();
       for (const b of btns) b.disabled = busy || left > 0;
@@ -377,7 +386,7 @@ function mountQuick(play: HTMLElement) {
   const say = (m: string) => { stat.textContent = m; clearTimeout(clear); clear = window.setTimeout(() => { stat.textContent = ""; }, 6000); };
   if (opts.random) {
     const dice = h("button", { id: "rx-quick-rand", type: "button", class: "rx-qb bg-action-emphasis content-action-emphasis", title: "Join a random server", "aria-label": "Join a random server",
-      onclick: () => void quickJoin("random", n, say) }, icon("dice", 20));
+      onclick: (e: MouseEvent) => { if (e.isTrusted) quickJoin("random", n, say); } }, icon("dice", 20));
     const sync = () => { dice.disabled = busy || cooldownLeft() > 0; };
     listeners.add(sync); ticks.add(sync);
     play.insertBefore(dice, chev);
@@ -386,9 +395,9 @@ function mountQuick(play: HTMLElement) {
   const mode = opts.joinMode as Quick | "roblox";
   if (mode !== "roblox" && loggedIn()) play.addEventListener("click", (e) => {
     const b = (e.target as Element).closest("button");
-    if (!b || b.classList.contains("rx-qb") || b.parentElement !== play || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (!b || b.classList.contains("rx-qb") || b.parentElement !== play || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || !e.isTrusted) return;
     e.preventDefault(); e.stopImmediatePropagation();
-    void quickJoin(mode, n, say);
+    quickJoin(mode, n, say);
   }, true);
 }
 
@@ -427,7 +436,7 @@ const cardShell = (attrs: Record<string, string>, faces: (HTMLElement | null)[],
       h("div", { class: "rbx-public-game-server-details game-server-details" }, details)));
 const cardList = (id: string, cards: HTMLElement[]) => h("ul", { id, class: "card-list rbx-public-game-server-item-container" }, cards);
 
-/** Health, ping and fps badges of one server (none when Roblox sent neither and health is unknown). */
+/** Health, ping and fps badges of one server ("— ms" / "— fps" when Roblox did not send them). */
 function chipsOf(s: S.Srv): HTMLElement[] {
   const hl = S.health(s);
   const badges: HTMLElement[] = [];
@@ -435,8 +444,10 @@ function chipsOf(s: S.Srv): HTMLElement[] {
     if (hl.laggy) badges.push(h("span", { class: "rx-chip warn", title: `Laggy: server fps under ${S.FPS_LAGGY}, ping over ${S.PING_LAGGY} ms, or both weak (fps under ${S.FPS_OK} and ping over ${S.PING_OK} ms).` }, "Laggy"));
     else if (hl.level !== "unknown") badges.push(h("span", { class: `rx-chip ${hl.level}`, title: "Health: the worse of fps (60 is perfect) and ping. Hint only." }, hl.level === "good" ? "Good" : hl.level === "ok" ? "OK" : "Poor"));
   }
-  if (s.ping != null) badges.push(h("span", { class: "rx-chip info rx-ping", title: "Server ping" }, `${Math.round(s.ping)} ms`));
-  if (s.fps != null) badges.push(h("span", { class: "rx-chip info rx-fps", title: "Server fps (60 is perfect)" }, `${Math.round(s.fps)} fps`));
+  // Roblox leaves ping / fps out for a server that has not reported yet (often a new one): a "—" badge, not a card with nothing
+  const na = (what: string) => h("span", { class: "rx-chip info rx-na", title: `Roblox has not reported this server's ${what} yet; Refresh asks again` }, `— ${what}`);
+  badges.push(s.ping != null ? h("span", { class: "rx-chip info rx-ping", title: "Server ping" }, `${Math.round(s.ping)} ms`) : na("ms"));
+  badges.push(s.fps != null ? h("span", { class: "rx-chip info rx-fps", title: "Server fps (60 is perfect)" }, `${Math.round(s.fps)} fps`) : na("fps"));
   return badges;
 }
 
@@ -498,10 +509,10 @@ function mount(host: HTMLElement) {
   const rgMsg = h("span", { class: "rx-rgmsg", "aria-live": "polite" });
   const rgBtn = h("button", { id: "rx-rg-all", type: "button", title: `Asks Roblox for the location of up to ${S.REGION_BATCH_CAP} shown servers, one at a time, with a pause. ${REGION_TIP}.`, onclick: () => void runRegionBatch() }, "Show regions");
   const rgStop = h("button", { id: "rx-rg-stop", type: "button", class: "rx-on", onclick: () => { if (regionBatch) { regionBatch.stop = true; regionBatch.wake(); } } }, "Stop");
-  const closestBtn = h("button", { id: "rx-closest", type: "button", title: "Joins the open server with the lowest ping Roblox measured for you (Roxtra does not know where you are, so ping is the nearest signal there is). Only when you click.", onclick: () => {
+  const closestBtn = h("button", { id: "rx-closest", type: "button", title: "Joins the open server with the lowest ping Roblox measured for you (Roxtra does not know where you are, so ping is the nearest signal there is). Only when you click.", onclick: (e: MouseEvent) => {
     const pick = S.pickClosest(poolAll());
     if (!pick) { regionNote = "No loaded server has a ping yet. Load more servers first."; paintRegion(); return; }
-    void go(pick.id);
+    if (e.isTrusted) void go(pick.id);
   } }, "Join closest");
   const syncRegionBar = () => {
     rgBtn.disabled = !!regionBatch || regionLeft() > 0 || !shownRows.length;
@@ -748,7 +759,12 @@ function mount(host: HTMLElement) {
         h("div", { class: "text-info rbx-game-status" }, r.max ? `${r.playing} of ${r.max} people max` : `${r.playing} playing`),
         r.max ? gauge(r.playing, r.max) : null,
         pinned ? h("div", { class: "server-meta-icons" }, h("span", { class: "rx-chip info" }, "Pinned")) : null,
-        r.accessCode && !isHidden ? h("span", null, h("a", { class: "btn-full-width btn-control-xs rbx-private-game-server-join game-server-join-btn rx-go", href: S.privateJoinUrl(placeId, r.accessCode), title: "Opens Roblox's join link for this private server" }, "Join")) : null,
+        r.accessCode && !isHidden ? h("span", null, h("a", { class: "btn-full-width btn-control-xs rbx-private-game-server-join game-server-join-btn rx-go", href: S.privateJoinUrl(placeId, r.accessCode), title: "Joins this private server",
+          onclick: (e: MouseEvent) => { // middle/modified clicks keep the link; a plain trusted click launches with Roblox's own launch
+            if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+            e.preventDefault();
+            if (e.isTrusted && r.accessCode) void joinGame({ kind: "private", placeId, accessCode: r.accessCode }).then((x) => { if (x !== "none") showLaunch({ kind: "server", title: document.querySelector(".game-title-container h1")?.textContent ?? "", names: [] }); });
+          } }, "Join")) : null,
         h("div", { class: "rx-acts" },
           isHidden ? null : h("button", { type: "button", class: "rx-link rx-pin", onclick: () => void saveState(S.togglePin(priv.state, r.id)) }, pinned ? "Unpin" : "Pin"),
           h("button", { type: "button", class: "rx-link rx-hide", onclick: () => void saveState(S.toggleHide(priv.state, r.id)) }, isHidden ? "Unhide" : "Hide"),

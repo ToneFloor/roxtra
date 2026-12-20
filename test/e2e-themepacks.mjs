@@ -57,7 +57,8 @@ try {
 
   // ── options page: the panel, preview of a pasted pack, injection cases, built-in apply ──
   const opt = await ctx.newPage(); const optErrs = []; opt.on("pageerror", (e) => optErrs.push(e.message));
-  await opt.goto(`chrome-extension://${id}/options/options.html`);
+  await opt.goto(`chrome-extension://${id}/options/options.html#g-Appearance`);
+  await opt.click("#theme-packs > summary");
   await opt.waitForSelector("#rx-themepacks");
   const inAppearance = await opt.evaluate(() => document.querySelector("#rx-themepacks").closest("[data-group]")?.dataset.group);
   check("Theme packs panel sits in the Appearance group", inAppearance === "Appearance", inAppearance);

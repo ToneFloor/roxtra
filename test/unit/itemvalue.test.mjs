@@ -82,3 +82,12 @@ const d = (n) => new Date(Date.UTC(2026, 0, 1 + n)).toISOString();
   assert.deepEqual([null, 0, 2, 4, 9].map(m.demandBars), [0, 1, 3, 5, 5]);
 }
 console.log("itemvalue: ok");
+
+// ── yRange ignores a lone outlier sale (owner 2026-12-19: one "R$ 1" day stretched the axis to 0) ──
+{
+  const d2 = (i) => new Date(Date.UTC(2026, 6, 1) + i * 86_400_000).toISOString();
+  const pts = Array.from({ length: 60 }, (_, i) => ({ date: d2(i), value: 1000 + (i % 7) * 10 }));
+  pts[30] = { date: d2(30), value: 1 };
+  const y = m.yRange(m.mergeSeries(pts, []));
+  assert.ok(y.lo > 500 && y.hi < 1200, JSON.stringify(y));
+}

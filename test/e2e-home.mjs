@@ -4,6 +4,7 @@
 // div#collection-carousel-item > div.height-full > div.sdui-game-tile > a.sdui-game-tile-primary[?placeId=&universeId=] + footer); its section
 // wrapper and scroller classes are ASSUMED (only "H2 headings under .game-home-page-container" is verified). Anything not mocked is aborted and counted, so nothing real is ever reached.
 import { chromium } from "playwright";
+import { mockLaunch, captureLaunches, isLaunch, TICKET } from "./launch-mock.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -66,6 +67,7 @@ const json = (route, body, status = 200) => route.fulfill({ status, headers: cor
 const api = (re, fn) => ctx.route(re, (r) => (r.request().method() === "OPTIONS" ? r.fulfill({ status: 204, headers: pre }) : fn(r)));
 try {
   await ctx.route(/(roblox\.com|rbxcdn\.com)/, (r) => { unexpected.push(r.request().method() + " " + r.request().url()); r.abort(); });
+  await mockLaunch(ctx, { handshake: false }); // auth.roblox.com ticket for Quick play (Roblox's own launch path)
   await ctx.route("https://www.roblox.com/home*", (r) => r.fulfill({ status: 200, contentType: "text/html", body: HOME }));
   await ctx.route(/mock\.invalid\/head\d\.svg/, (r) => r.fulfill({ status: 200, contentType: "image/svg+xml", body: SVG(["#e57373", "#64b5f6", "#81c784", "#ffb74d", "#ba68c8"][Number(/head(\d)/.exec(r.request().url())[1])]) }));
   await ctx.route(/mock\.invalid\/icon\d+\.svg/, (r) => r.fulfill({ status: 200, contentType: "image/svg+xml", body: SVG("#5c6bc0") }));
@@ -342,8 +344,8 @@ try {
     await page.waitForFunction(() => !document.querySelector(".rx-tb"), null, { timeout: 5000 });
   }
   // ── Quick play: a Play button under the title of the hovered card (default ON, setting discover.quickPlay) ──
-  await page.evaluate(() => { window.__qpLaunch = []; window.__qpLink = 0;
-    document.addEventListener("click", (e) => { const a = e.target?.closest?.("a"); if (a && /^roblox:/.test(a.href)) { window.__qpLaunch.push(a.href); e.preventDefault(); } }, true); // stands in for the protocol prompt
+  await page.evaluate(captureLaunches("__qpLaunch")); // stands in for the protocol prompt
+  await page.evaluate(() => { window.__qpLink = 0;
     document.querySelectorAll("a.sdui-game-tile-primary").forEach((a) => a.addEventListener("click", (e) => { window.__qpLink++; e.preventDefault(); })); }); // a card-link navigation would land here
   await setSettings({ "discover.quickPlay": false });
   await page.waitForSelector(".rx-qp", { state: "detached", timeout: 3000 });
@@ -361,9 +363,10 @@ try {
   await qpTile.hover();
   const urlBefore = page.url();
   await page.locator("#cont-row .rx-qp").click();
-  await page.waitForTimeout(400);
+  await page.waitForFunction(() => window.__qpLaunch.length >= 1, null, { timeout: 5000 }).catch(() => {});
+  await page.waitForTimeout(300);
   const qpRes = await page.evaluate(() => ({ launch: window.__qpLaunch, link: window.__qpLink }));
-  check("Quick play: click = exactly one roblox://experiences/start?placeId=200, no card-link navigation", qpRes.launch.length === 1 && qpRes.launch[0] === "roblox://experiences/start?placeId=200" && qpRes.link === 0 && page.url() === urlBefore, JSON.stringify(qpRes));
+  check("Quick play: click = exactly one roblox-player: launch (RequestGame, place 200, fresh ticket), no card-link navigation", qpRes.launch.length === 1 && isLaunch(qpRes.launch[0], { request: "RequestGame", placeId: "200" }) && qpRes.link === 0 && page.url() === urlBefore, JSON.stringify(qpRes).replace(TICKET, "<ticket>"));
   await page.evaluate(() => document.querySelector("#cont-row .rx-qp").dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }))); // a script-made click is not a real click
   check("Quick play: script-made clicks do nothing", (await page.evaluate(() => window.__qpLaunch.length)) === 1);
   await setSettings({ "discover.quickPlay": false });

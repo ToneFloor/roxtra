@@ -15,7 +15,7 @@ const AV = "https://avatar.roblox.com/";
 const GET_RE = /^https:\/\/avatar\.roblox\.com\/(v1\/avatar|v2\/avatar\/avatar|v4\/avatar)(\?|$)/, RULES_RE = /^https:\/\/avatar\.roblox\.com\/v1\/avatar-rules(\?|$)/;
 const INV_RE = /^https:\/\/avatar\.roblox\.com\/v1\/avatar-inventory(\?|$)/;
 const WEAR_RE = /^https:\/\/avatar\.roblox\.com\/(v\d\/avatar\/set-wearing-assets|v4\/avatar)(\?|$)/, OTHER_RE = /^https:\/\/avatar\.roblox\.com\/v\d\/(avatar\/assets\/\d+\/(wear|remove)|outfits\/\d+\/wear)(\?|$)/;
-let last: [string, string, boolean] | null = null, on = false, truth: Item[] | null = null, rv: number[] | null = null, rules: unknown = null;
+let last: [string, string, boolean, number] | null = null, on = false, truth: Item[] | null = null, rv: number[] | null = null, rules: unknown = null;
 const types = new Map<number, number>();
 const oFetch = window.fetch;
 
@@ -34,15 +34,18 @@ function tell(fix: boolean) {
   document.dispatchEvent(new CustomEvent(GM_EVT + "-p", { detail: JSON.stringify({ t: "worn", ids, div, fix }) }));
 }
 /** The one request of our own: re-read what is worn (Roblox's belief is not touched). */
-const refresh = (): Promise<unknown> =>
-  oFetch.call(window, AV + "v2/avatar/avatar", { credentials: "include" }).then((r) => r.json()).then((j) => { const l = list(worn(j)); if (l) { learn(l); tell(false); } }, () => 0);
+const refresh = (): Promise<unknown> => {
+  last = null;
+  return oFetch.call(window, AV + "v2/avatar/avatar", { credentials: "include" }).then((r) => r.json()).then((j) => { const l = list(worn(j)); if (l) { learn(l); tell(false); } }, () => 0);
+};
 /** Roblox's own read was missed (or not done yet): read once before its first write, never at page load. */
 const needTruth = (method: string, url: string) => on && !truth && (method === "POST" || method === "PATCH") && WEAR_RE.test(url);
 /** The worn list in an avatar read: v1 / v2 {assets}, v4 {avatarModel:{assets}}. */
 const worn = (j: unknown) => { const o = j as { assets?: unknown; avatarModel?: { assets?: unknown } } | null; return o?.avatarModel?.assets ?? o?.assets; };
 
-type Hook = { body: unknown; done: (status: number, json: unknown) => void };
+type Hook = { body: unknown; on403?: () => void; done: (status: number, json: unknown) => void };
 const good = (s: number) => s >= 200 && s < 300;
+const okWrite = (s: number, j: unknown) => good(s) && (j as { success?: unknown })?.success !== false;
 /** Decide for one request; null = not ours (no wrapper work at all). */
 function hook(method: string, url: string, body: unknown): Hook | null {
   if (method === "GET" && GET_RE.test(url)) return { body, done: (s, j) => { const l = good(s) && list(worn(j)); if (l) { learn(l); tell(false); } } };
@@ -54,31 +57,35 @@ function hook(method: string, url: string, body: unknown): Hook | null {
   if (method === "GET" && RULES_RE.test(url)) return { body, done: (s, j) => { if (good(s) && j) rules = j; } };
   if (method === "POST" && OTHER_RE.test(url)) return { body, done: (s) => { if (good(s)) { rv = null; void refresh(); } } };
   if (!WEAR_RE.test(url) || typeof body !== "string" || method !== (url.includes("/v4/") ? "PATCH" : "POST")) return null;
-  // the same body again = Roblox's retry after the CSRF handshake: send exactly what was planned the first time
-  if (last && last[0] === body) { const [, again, fixed] = last; return { body: again, done: (s) => { if (good(s)) tell(fixed); } }; }
+  // the same body again right after a 403 = Roblox's retry after the CSRF handshake: send exactly what was planned the first time
+  if (last && last[0] === body && Date.now() - last[3] < 5000) {
+    const [, again, fixed] = last; last = null;
+    return { body: again, done: (s, j) => { if (okWrite(s, j)) tell(fixed); else void refresh(); } };
+  }
   let data: { assets?: unknown; assetIds?: unknown; avatarDefinition?: { updateAvatarModel?: { assets?: unknown } } };
   try { data = JSON.parse(body); } catch { return null; }
   // Roblox's editor (live 2026-12-19): PATCH v4/avatar {updateTypes:["UpdateAssets"], avatarDefinition:{updateAvatarModel:{assets:[{id}]}}}
   const um = data?.avatarDefinition?.updateAvatarModel, v4 = Array.isArray(um?.assets), v2 = !v4 && Array.isArray(data?.assets);
   const req = v4 ? list(um!.assets) : v2 ? list(data.assets) : Array.isArray(data?.assetIds) ? (data.assetIds as unknown[]).filter(Number.isSafeInteger).map((id) => ({ id: id as number })) : null;
   if (!req) return null;
+  last = null;
   for (const a of req) { const t = typeIn(a); if (t !== undefined) types.set(a.id, t); }
   // v4 sends ids only: an unknown added item is the type Roblox swapped out for it (all dropped items of one type)
   if (truth && rv) {
     const r = new Set(rv), q = new Set(req.map((a) => a.id)), add = req.filter((a) => !r.has(a.id)), drop = new Set(rv.filter((id) => !q.has(id)).map((id) => types.get(id)));
     if (add.length === 1 && !types.has(add[0].id) && drop.size === 1) { const t = [...drop][0]; if (t !== undefined) types.set(add[0].id, t); }
   }
-  while (clicks.length && Date.now() - clicks[0][1] > 4000) clicks.shift();
-  const c = clicks.shift()?.[0] ?? 0;
+  const c = click && Date.now() - click[1] <= 4000 ? click[0] : 0;
+  click = null;
   const m = on && truth ? merge(truth, rv ?? truth.map((a) => a.id), req, (id) => types.get(id), caps(rules as never), c) : null;
   // taken as the new state at once, so a quick second click (sent before this answer) is planned on top of this one
   truth = m ?? req; rv = req.map((a) => a.id);
   const out = m ? JSON.stringify(v4 ? { ...data, avatarDefinition: { ...data.avatarDefinition, updateAvatarModel: { ...um, assets: m } } } : v2 ? { ...data, assets: m } : { ...data, assetIds: m.map((a) => a.id) }) : body;
-  last = [body, out, !!m];
   return {
     body: out,
+    on403: () => { last = [body, out, !!m, Date.now()]; },
     done: (s, j) => {
-      if (good(s) && (j as { success?: unknown })?.success !== false) tell(!!m);
+      if (okWrite(s, j)) tell(!!m);
       else if (s !== 403) void refresh(); // refused: re-read the truth (403 = Roblox's CSRF handshake; it sends the same list again with the token)
     },
   };
@@ -99,7 +106,14 @@ window.fetch = function (input: RequestInfo | URL, init?: RequestInit): Promise<
     const h = hook(method, url, body);
     if (!h) return oFetch.call(window, input, init);
     const changed = h.body !== body;
-    const res = await oFetch.call(window, changed && req ? new Request(req, { body: h.body as string }) : input, changed ? { ...init, body: h.body as string } : init);
+    let res: Response;
+    try {
+      res = await oFetch.call(window, changed && req ? new Request(req, { body: h.body as string }) : input, changed ? { ...init, body: h.body as string } : init);
+    } catch (e) {
+      h.done(0, null);
+      throw e;
+    }
+    if (res.status === 403) h.on403?.();
     res.clone().json().then((j) => h.done(res.status, j), () => h.done(res.status, null));
     return res;
   };
@@ -107,34 +121,41 @@ window.fetch = function (input: RequestInfo | URL, init?: RequestInit): Promise<
 } as typeof fetch;
 
 // ── XMLHttpRequest ──
-const X = XMLHttpRequest.prototype, oOpen = X.open, oSend = X.send, seen = new WeakMap<XMLHttpRequest, [string, string]>();
+const X = XMLHttpRequest.prototype, oOpen = X.open, oSend = X.send;
+const seen = new WeakMap<XMLHttpRequest, { m: string; u: string; on403?: () => void }>(), wired = new WeakSet<XMLHttpRequest>();
 X.open = function (this: XMLHttpRequest, method: string, url: string | URL, ...rest: unknown[]) {
-  seen.set(this, [String(method).toUpperCase(), abs(String(url))]);
+  const u = abs(String(url));
+  seen.set(this, { m: String(method).toUpperCase(), u });
+  if (u.startsWith(AV) && !wired.has(this)) {
+    wired.add(this);
+    this.addEventListener("readystatechange", () => { if (this.readyState === 4 && this.status === 403) seen.get(this)?.on403?.(); });
+  }
   return (oOpen as (...a: unknown[]) => void).call(this, method, url, ...rest);
 } as typeof X.open;
 X.send = function (this: XMLHttpRequest, body?: Document | XMLHttpRequestBodyInit | null) {
   const m = seen.get(this);
-  if (!m || !m[1].startsWith(AV)) return oSend.call(this, body);
+  if (!m || !m.u.startsWith(AV)) return oSend.call(this, body);
   const run = () => {
-    const h = hook(m[0], m[1], body);
+    const h = hook(m.m, m.u, body);
     if (!h) return oSend.call(this, body);
+    m.on403 = h.on403;
     this.addEventListener("loadend", () => {
       let j: unknown = null;
       try { j = this.responseType === "json" ? this.response : (this.responseType === "" || this.responseType === "text") ? json(this.responseText) : null; } catch { /* unreadable */ }
       h.done(this.status, j);
-    });
+    }, { once: true });
     return oSend.call(this, h.body as XMLHttpRequestBodyInit);
   };
-  if (needTruth(m[0], m[1])) { void refresh().then(run); return; }
+  if (needTruth(m.m, m.u)) { void refresh().then(run); return; }
   return run();
 };
 
 // which asset card the user really clicked (capture on window: before Roblox's own handlers); the next write is matched to it (4 s)
-const clicks: [number, number][] = [];
+let click: [number, number] | null = null;
 addEventListener("click", (e) => {
   if (!on || !e.isTrusted) return;
   const th = (e.target as Element | null)?.closest?.("li.item-card")?.querySelector("[data-thumbnail-target-id]"), id = Number(th?.getAttribute("data-thumbnail-target-id"));
-  if (th && /^asset$/i.test(th.getAttribute("data-thumbnail-type") ?? "") && Number.isSafeInteger(id) && id > 0) clicks.push([id, Date.now()]);
+  if (th && /^asset$/i.test(th.getAttribute("data-thumbnail-type") ?? "") && Number.isSafeInteger(id) && id > 0) click = [id, Date.now()];
 }, true);
 
 document.addEventListener(GM_EVT + "-x", (e) => {

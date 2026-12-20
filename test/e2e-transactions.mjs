@@ -133,6 +133,7 @@ try {
   await pa.waitForFunction(() => /everything Roblox has/.test(document.querySelector("#rx-revenue .rx-an-note")?.textContent ?? ""), null, { timeout: 10000 });
   check("analytics asks for Sale records, newest first", aReqs.some(u => /transactions\?transactionType=Sale&limit=100&sortOrder=Desc/.test(u)), aReqs.join(" "));
   const at = await pa.$$eval("#rx-revenue .rx-an-tile", e => e.map(x => x.textContent));
+  check("analytics headline names the chosen type (Sales:), not all revenue", /^Sales:R\$ 150/.test(at[0]), at[0]);
   check("analytics tiles: 30-day revenue 150, previous 60, balance 777", /R\$ 150/.test(at[0]) && /\+150%/.test(at[0]) && /R\$ 60/.test(at[1]) && at.some(t => /R\$ 777/.test(t) && /balance/i.test(t)), at.join(" | "));
   const cats = await pa.textContent("#rx-revenue .rx-an-cols section:nth-child(1)");
   check("analytics categories: income only (no purchases)", /Sales of goods/.test(cats) && /Engagement payouts/.test(cats) && !/Purchases/.test(cats), cats.slice(0, 120));
