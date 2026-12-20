@@ -127,17 +127,25 @@ export async function mountSettingsUi(container: HTMLElement, opts: {
     syncAll();
     if (searching() || page.changed()) filter();
   }
+  async function refreshSaved() {
+    const before = confirmed;
+    const latest = await loadSettings().catch(() => confirmed);
+    if (confirmed === before) showSaved(latest); // A storage event during the read takes precedence.
+  }
   async function persist(patch: Settings, notify: boolean, expected?: Settings) {
     pending.add(patch);
     try {
       await (embedded ? saveSiteSettings : saveSettings)(patch, expected);
       pending.delete(patch);
-      if (notify && embedded && !pending.size && !undoExpected) toast("Saved");
+      // Another tab may have overwritten this edit while it was still covering incoming changes.
+      const matches = () => Object.keys(patch).every(id => confirmed[id] === patch[id]);
+      if (!matches()) await refreshSaved();
+      if (notify && embedded && !pending.size && !undoExpected && matches()) toast("Saved");
       return true;
     } catch {
       pending.delete(patch);
       if (!expected) toast("Could not save"); // Undo and import report their own failures.
-      showSaved(await loadSettings().catch(() => confirmed));
+      await refreshSaved();
       return false;
     }
   }

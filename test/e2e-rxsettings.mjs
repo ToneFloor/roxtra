@@ -212,6 +212,28 @@ try {
     await sleep(25);
   }
   check("overlapping edits on the two settings pages both persist", queued === 2 && saved["peek.enabled"] === false && saved["theme.amoled"] === false);
+  // Delay only the reply. The lock must already be free so the other page can overwrite the same key.
+  await opt.evaluate(() => {
+    const locks = navigator.locks, request = locks.request.bind(locks);
+    locks.request = async (...args) => {
+      const result = await request(...args);
+      if (args[0] === "roxtra.settings") {
+        delete locks.request;
+        await new Promise(resolve => { window.reply = resolve; });
+      }
+      return result;
+    };
+  });
+  const peek = '.row[data-id="peek.enabled"] input';
+  await opt.locator(peek).evaluate(i => i.click());
+  await opt.waitForFunction(() => !!window.reply);
+  await page.locator(peek + ":checked").waitFor({ state: "attached" });
+  await sw1.click();
+  for (let i = 0; i < 100 && (await getS())["peek.enabled"] !== false; i++) await sleep(25);
+  await opt.evaluate(() => window.reply());
+  for (let i = 0; i < 100 && await opt.locator(peek).isChecked(); i++) await sleep(25);
+  check("a late save reply keeps both views on the newer value of the same setting",
+    (await getS())["peek.enabled"] === false && !await page.locator(peek).isChecked() && !await opt.locator(peek).isChecked());
   await sw1.click();
   // groups collapse, nesting, badges, presets, export/import/reset
   await page.fill("#q", ""); await sleep(150);
@@ -571,7 +593,7 @@ try {
   await g.click("#navbar-settings button"); await g.waitForSelector("#radix-7", { timeout: 3000 }); await sleep(600);
   check("menu without a Settings item: nothing inserted, nothing breaks", (await g.locator("#radix-7 [data-rx-gear]").count()) === 0 && (await items()).length === 5 && gerr.length === 0, gerr.join("|"));
   oddMenu = false;
-  check("no requests left roblox.com mocks (no real traffic)", leaks.length === 0, leaks.join(" "));
+  check("no unexpected requests to monitored Roblox or CDN subdomains", leaks.length === 0, leaks.join(" "));
   check("no errors on the options page", oerr.length === 0, oerr.join("|"));
 } catch (e) { console.log("FAIL exception:", e.stack ?? e.message); results.push(false); }
 finally { await ctx.close(); fs.rmSync(userDir, { recursive: true, force: true }); }
