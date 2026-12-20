@@ -137,7 +137,18 @@ export async function listExtras(s: Settings) {
   const count = h("span", { class: "rx-gl-count", "aria-live": "polite" });
   const bar = h("div", { id: "rx-gl-bar", "data-rx-row": "1" }, search, h("div", { class: "rx-gl-row" }, sortSel, ownedBtn, compactBtn), count);
   function placeBar() {
-    if (!wantTools || bar.isConnected) return;
+    if (!wantTools) return;
+    // Roblox's list (2026-12-20): .groups-list-new > heading row, .groups-list-search (its own search box), .groups-list-items-container
+    // (the scrolling part). The bar goes right above the scrolling part, so it is always in view; Roblox's search box makes ours redundant.
+    const items = sidebar!.querySelector<HTMLElement>(".groups-list-items-container");
+    const own = !!sidebar!.querySelector(".groups-list-search");
+    search.hidden = own;
+    if (items?.parentElement && items.parentElement !== sidebar) {
+      if (bar.nextElementSibling !== items) items.before(bar);
+      bar.style.position = "static";
+      return;
+    }
+    if (bar.isConnected) return;
     const first = sidebar!.firstElementChild;
     if (first && first.id !== "rx-gx-leave" && !first.matches(ITEM) && !first.querySelector(ITEM)) first.after(bar); else sidebar!.prepend(bar);
   }
@@ -149,6 +160,9 @@ export async function listExtras(s: Settings) {
     if (!pin) {
       pin = h("button", { type: "button", class: "rx-gl-pin", "data-gid": String(id) }, "★");
       pin.addEventListener("click", (e) => { stop(e); prefs = togglePin(prefs, id); savePrefs(); });
+      // keep focus where it is: moving it would close another row's quick links (:focus-within) and shift this row under the pointer
+      // before mouseup, so the click would land on the row's link and open the community instead (found 2026-12-20)
+      pin.addEventListener("mousedown", (e) => e.preventDefault());
       el.append(pin);
     }
     const on = prefs.pins.includes(id);
@@ -237,7 +251,7 @@ export async function listExtras(s: Settings) {
       const visible = q ? hit(r.id) : !(r.folder && closed.has(r.folder));
       el.style.display = visible ? "" : "none";
       if (visible) shown++;
-      if (wantFolders) el.setAttribute("draggable", "true");
+      if (wantFolders) { el.setAttribute("draggable", "true"); el.setAttribute("aria-keyshortcuts", "Alt+ArrowUp Alt+ArrowDown"); }
       if (wantTools) decorate(el, r.id);
     });
     for (const [id, el] of folderEls) if (!live.has(id)) { el.remove(); folderEls.delete(id); }
@@ -259,8 +273,15 @@ export async function listExtras(s: Settings) {
   function apply() {
     obs.disconnect();
     try {
-      const items = [...sidebar!.querySelectorAll<HTMLElement>(ITEM)].filter((el) => !el.dataset.rxRow && !el.closest("[data-rx-row]"));
-      const listEl = items[0]?.parentElement ?? sidebar!.querySelector<HTMLElement>(".groups-list-items-container");
+      const all = [...sidebar!.querySelectorAll<HTMLElement>(ITEM)].filter((el) => !el.dataset.rxRow && !el.closest("[data-rx-row]"));
+      // Roblox (2026-12-20) draws a one-row "Primary" list above "My Communities": arrange only the list holding the most rows
+      // (a flex `order` only works among siblings), and leave the Primary row where Roblox put it.
+      const count = new Map<HTMLElement, number>();
+      for (const el of all) if (el.parentElement) count.set(el.parentElement, (count.get(el.parentElement) ?? 0) + 1);
+      let listEl: HTMLElement | null = null;
+      for (const [p, n] of count) if (!listEl || n > count.get(listEl)!) listEl = p;
+      listEl ??= sidebar!.querySelector<HTMLElement>(".groups-list-items-container");
+      const items = all.filter((el) => el.parentElement === listEl);
       if (!listEl) return;
       if (wantFolders || wantTools) drawRows(listEl, items);
       if (wantPending) drawPending(listEl);
@@ -340,6 +361,25 @@ export async function listExtras(s: Settings) {
       drag = null;
       org = p.next;
       save();
+    });
+
+    // Keyboard: Alt+Up / Alt+Down on a focused community moves it one place within its level (its folder, or the top level).
+    sidebar!.addEventListener("keydown", (e) => {
+      if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+      const el = rowOf(e.target);
+      const i = el ? info(el) : null;
+      if (!el || !i || i.k !== "item" || i.id === null || !el.hasAttribute("draggable")) return;
+      const me = rows.find((x): x is Extract<Row, { kind: "item" }> => x.kind === "item" && x.id === i.id);
+      if (!me) return;
+      e.preventDefault();
+      const level: (number | string)[] = rows.flatMap((x): (number | string)[] => (x.kind === "folder" ? (me.folder ? [] : [x.folder.id]) : x.folder === me.folder ? [x.id] : []));
+      const at = level.indexOf(me.id), to = at + (e.key === "ArrowUp" ? -1 : 1);
+      if (at < 0 || to < 0 || to >= level.length) return;
+      const before = e.key === "ArrowUp" ? level[to] : level[to + 1] ?? null;
+      const cur = rows.flatMap((x) => (x.kind === "item" ? [x.id] : []));
+      org = placeItem(org, me.id, { folder: me.folder, before }, cur);
+      save();
+      el.focus();
     });
 
     sidebar!.addEventListener("click", (e) => {

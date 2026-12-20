@@ -34,7 +34,10 @@ const MEASURED = {
 // Extra scripts a route injects besides its page bundle. avatar-main.js is the ONLY page-world (world: "MAIN") script and the only other
 // document_start one: it must wrap fetch/XHR before Roblox's editor reads the avatar (src/content/avatarMain.ts).
 const MAIN_JS = "content/avatar-main.js";
-const EXTRA = { avatar: [MAIN_JS] };
+// communityearly.js (2026-12-20, groups.layout): the community page's saved section order/hiding as CSS, at document_start on
+// /communities and /groups only, so the section order is right on the first paint without growing core.js for every page.
+const COMMUNITY_EARLY = "content/communityearly.js";
+const EXTRA = { avatar: [MAIN_JS], communities: [COMMUNITY_EARLY] };
 function budget(label, bytes, measured) {
   const max = Math.round(measured * 1.05);
   assert.ok(bytes > 0 && bytes <= max, `${label} injects ${bytes} bytes (max ${max})`);
@@ -68,7 +71,7 @@ function checkBudget(dir) {
   for (const cs of content_scripts) {
     const [file] = cs.js;
     assert.deepEqual(cs.js, [file]);
-    assert.equal(cs.run_at, file === start || file === MAIN_JS ? "document_start" : "document_idle", file);
+    assert.equal(cs.run_at, file === start || file === MAIN_JS || file === COMMUNITY_EARLY ? "document_start" : "document_idle", file);
     assert.equal(cs.world, file === MAIN_JS ? "MAIN" : undefined, file);
     if (file === start) assert.deepEqual(cs.css, [theme]);
     if (file === start || file === idle) {
