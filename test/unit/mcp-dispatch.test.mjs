@@ -1,6 +1,7 @@
 // The whole MCP path with only Roblox faked: chat -> scripts/mcp.mjs (validation, staging, key tools) -> native host -> the real worker
 // dispatch (src/background/mcp.ts with the real areas, account queue and answer classifier) -> a fake fetch. No network, no browser.
-// 1. Every action of every full-control tool runs with dryRun:true: it must pass validation and send nothing but reads.
+// 1. Every action of every full-control tool runs with dryRun:true: it must pass validation, send nothing but reads, and (for a write) show its request.
+//    A hostile id in any argument of any action must never change the endpoint.
 // 2. Batch, upload and spend cases that need the real classifier, staging slots and login mark.
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
@@ -15,14 +16,18 @@ const UUID = "11111111-2222-3333-4444-555555555555";
 // Queries that Roblox only offers as POST: they change nothing. Every other non-GET fails the dry-run test.
 const READ_POSTS = new RegExp("/(" + ["catalog/items/details", "creations/get-asset-details", "bundles/create-context", "creator-asset-tooling-api/v1/(dependencies|status)", "playtesters/eligibility",
   "universes/5:translateText", "game-update-notifications/v1/filter", "ownership-transfer/v1/transfers/(resource|invalidTargets)", "experiments:calculateMde", "play-sessions/query",
-  "product-transaction-volumes:batchGet", "ads-management/v1/(campaigns:validate|audience-estimates)", "v1/presence/users"].join("|") + ")$");
+  "product-transaction-volumes:batchGet", "ads-management/v1/(campaigns:validate|audience-estimates)", "v1/presence/users",
+  "analytics-query-api/v1/universes/5/(metrics|dimension-values)", "analytics-benchmark/v1/universes/5/benchmarks"].join("|") + ")$");
 
 // ── Fake Roblox for the worker ──
 let login = "login-a", routes = [];
 const sent = []; // every request of the worker: {method, url, body}
 /** One object that answers most lookups, so dry runs get past them. */
 const RICH = { id: 1, userId: 1, name: "n", displayName: "n", description: "d", price: 10, robux: 1000, priceInRobux: 10, priceFloorInRobux: 1, publishingFeeInRobux: 0, priceFloor: 1, canAfford: true, balance: 1000, cost: 0,
-  owner: { id: 1, userId: 1, type: "User" }, creator: { id: 1, type: "User", name: "n" }, data: [], items: [], permissions: {}, status: "x", location: "https://assetdelivery.roblox.com/v1/file" };
+  owner: { id: 1, userId: 1, type: "User" }, creator: { id: 1, type: "User", name: "n" }, data: [], items: [], permissions: {}, status: "x", location: "https://assetdelivery.roblox.com/v1/file",
+  restockingFeeInRobux: 5, priceInformation: { defaultPriceInRobux: 10 }, basePrice: { quantity: { significand: 299, exponent: -2 } }, groupMemberships: [{ path: "groups/5/memberships/m1" }], usersGroupPayoutEligibility: { 2: "Eligible" },
+  decision: { isEligible: true }, canProceedToCashout: true, minRobuxToCashOut: 1, maxRobuxCanCashOut: 1000, shouldDisplayEffectiveO18Robux: false, robuxAt35WatermarkRobux: 1000, robuxAt35ToUsdRate: 0.0035,
+  game: { id: 5, rootPlace: { id: 5 } }, subscription: { active: true, price: 10 }, rootPlaceId: 5 };
 const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", ...headers } });
 globalThis.fetch = async (url, init = {}) => {
   const u = String(url), method = (init.method ?? "GET").toUpperCase();
@@ -49,7 +54,7 @@ globalThis.chrome = over({
 
 // ── The helper, from a copy, with a preload that fakes fetch and process launches for the key tools ──
 const dir = mkdtempSync(join(tmpdir(), "rx-dispatch-")), keyLog = join(dir, "key-requests.log"), work = join(dir, "work");
-let server, defs = [], nextId = 1;
+let server, defs = [], nextId = 1, isWrite, dispatchRpc;
 const waiting = new Map();
 before(async () => {
   mkdirSync(work);
@@ -63,14 +68,14 @@ before(async () => {
 const log = (m, u) => appendFileSync(${JSON.stringify(keyLog)}, m + " " + u + "\\n");
 for (const k of ["spawn", "exec", "execFile"]) cp[k] = (...a) => { log("LAUNCH", a[0]); return { unref() {}, on() {} }; };
 syncBuiltinESMExports();
-globalThis.fetch = async (u, i = {}) => { log((i.method ?? "GET").toUpperCase(), String(u)); return new Response(${JSON.stringify(JSON.stringify(RICH))}, { status: 200, headers: { "content-type": "application/json" } }); };`);
+globalThis.fetch = async (u, i = {}) => { log((i.method ?? "GET").toUpperCase(), String(u)); if (/creator-store-products\\/6$/.test(u)) return new Response("{}", { status: 404 }); return new Response(${JSON.stringify(JSON.stringify(RICH))}, { status: 200, headers: { "content-type": "application/json" } }); };`);
   // One personal and one community key that may do everything, so key actions get past key picking.
-  const src = ["create", "experience", "ops"].map((f) => readFileSync(join("scripts", "oc", f + ".mjs"), "utf8")).join("\n") + readFileSync(join("scripts", "tools", "economy.mjs"), "utf8");
-  const scopes = [...new Set([...src.matchAll(/"([a-z][a-z.-]+)"/g)].map((m) => m[1]))].map((scopeType) => ({ scopeType, targetParts: ["*"], allowAllOperations: true }));
+  const src = ["create", "experience", "ops"].map((f) => readFileSync(join("scripts", "oc", f + ".mjs"), "utf8")).join("\n") + readFileSync(join("scripts", "tools", "economy.mjs"), "utf8") + '"group"';
+  const scopes = [...new Set([...src.matchAll(/"([a-z][a-z.-]+)(?::[a-z]+)?"/g)].map((m) => m[1]))].map((scopeType) => ({ scopeType, targetParts: ["*"], allowAllOperations: true }));
   writeFileSync(join(dir, "keys.json"), JSON.stringify({ keys: [{ cloudAuthInfo: { id: "k-user", scopes }, apikeySecret: "S1" }, { creatorType: "Group", creatorId: 5, cloudAuthInfo: { id: "k-group", scopes }, apikeySecret: "S2" }] }));
 
-  const { outputFiles } = await esbuild.build({ entryPoints: ["src/background/mcp.ts"], bundle: true, format: "esm", write: false });
-  await import("data:text/javascript;base64," + Buffer.from(outputFiles[0].text).toString("base64"));
+  const { outputFiles } = await esbuild.build({ stdin: { contents: 'export { dispatchRpc } from "./src/background/mcp.ts"; export { isWrite } from "./src/background/mcpLog.ts";', resolveDir: "." }, bundle: true, format: "esm", write: false });
+  ({ isWrite, dispatchRpc } = await import("data:text/javascript;base64," + Buffer.from(outputFiles[0].text).toString("base64")));
   const env = { ...process.env, ROXTRA_KEYS: join(dir, "keys.json") };
   host = spawn(process.execPath, [join(dir, "mcp.mjs"), "--native", ORIGIN], { env });
   host.stdin.on("error", () => { /* closed by after() */ });
@@ -101,6 +106,41 @@ const file = (name, bytes) => { const p = join(work, name); writeFileSync(p, byt
 // ── 1. Dry runs ──
 const TEXT = ["abc", "5", UUID, "a".repeat(64), "2026-12-20", "2026-12-20T00:00:00Z", "https://example.com/hook", "123456", "a@b.co", "en-us", "#ffffff"];
 const TASK = "universes/5/places/5/versions/1/luau-execution-sessions/s1/tasks/t1";
+/** What some actions need beyond their required arguments, so the dry run gets as far as the request it would send. */
+const OTHER = "22222222-3333-4444-5555-666666666666";
+const perms = { permissions: [{ action: "Edit", subjectType: "User", subjectId: 2 }] }, hook = { url: "https://example.com/hook" };
+const ARGS = {
+  "listing publish": { price: 10 }, "listing update": { price: 12 }, "listing restock": { quantity: 20 }, "listing bulk_update": { assetTypes: ["Hat"], payload: { isForSale: false } },
+  "badge update": { name: "b" }, "cloud_assets upload": { userId: 1 }, "cloud_assets update": { name: "b" }, "creator_store publish": { assetId: 6 }, "creator_store update": { priceCents: 499 },
+  "experience update": { settings: { name: "b" } }, "experience place_update": { settings: { name: "b" } }, "experience geo_restriction_set": { restrictedCountries: ["FR"] },
+  "places publish": { file: "place.rbxl" }, "game_store pass_update": { price: 12 }, "game_store product_update": { price: 12 }, "game_store subscription_update": { priceInRobux: 12 },
+  "collaborators grant": perms, "collaborators revoke": perms, "collaborators change": perms, "experience_comms event_create": { event: { title: "t" } }, "experience_comms event_update": { event: { title: "t" } },
+  "webhooks create": hook, "webhooks update": hook, "webhooks test": hook, "ads sponsor_create": { body: { dailyBidAmountInRobux: 5, startDate: "2030-01-01", endDate: "2030-01-03" } },
+  "wallet devex_request": { firstName: "a", lastName: "b", email: "a@b.co" }, "trades send": { userId: 2, give: [UUID], get: [OTHER] }, "trades counter": { give: [UUID], get: [OTHER] },
+  "group_payouts one_time": { recipients: [{ userId: 2, amount: 5 }] }, "group_payouts set_recurring": { recipients: [{ userId: 2, percent: 5 }] }, "watch add": { itemType: "Asset", id: 6 }, "watch remove": { watchId: "w1" },
+  "avatar body_colors": { bodyColors: Object.fromEntries(["head", "torso", "rightArm", "leftArm", "rightLeg", "leftLeg"].map((x) => [x + "Color", "#ffffff"])) },
+  "avatar scales": { scales: { height: 1, width: 1, head: 1, depth: 1, proportion: 0, bodyType: 0 } },
+  "avatar thumbnail_camera": { thumbnails: [{ thumbnailType: 1, emoteAssetId: 0, camera: { fieldOfViewDeg: 30, yRotDeg: 0, distanceScale: 1 } }] },
+  "outfits update": { name: "b" }, "outfits look_update": { name: "b" }, "profile promotion_channels_set": { twitter: "@b" }, "group_settings settings_set": { isApprovalRequired: true },
+  "group_settings change_owner": { userId: 2, expectedNewOwnerId: 2, expectedGroupName: "n" }, "group_settings deactivate": { expectedGroupName: "n" }, "group_settings claim": { expectedGroupName: "n" },
+};
+/** Live reads whose answer needs its own shape. */
+const DRY_ROUTES = [
+  [/itemconfiguration[^?]*\/items\?/, { item: { name: "n", price: 10, saleStatus: 0, collectibleDetails: { collectibleItemId: UUID, totalQuantity: 10 } } }],
+  ["free-badges-quota", 0],
+  [/source-language/, { languageCode: "en" }],
+  ["game-update-notifications/v1/filter", { isFiltered: false }],
+  [/\/trades\/5$/, { status: "Open", participantAOffer: { user: { id: 1 }, robux: 0, items: [{ collectibleItemInstanceId: UUID }] }, participantBOffer: { user: { id: 2 }, robux: 0, items: [{ collectibleItemInstanceId: OTHER }] } }],
+  [/resellable-instances/, { itemInstances: [{ collectibleInstanceId: UUID, collectibleProductId: UUID }] }],
+  [/tradableItems/, { items: [{ instances: [{ collectibleItemInstanceId: UUID }, { collectibleItemInstanceId: OTHER }] }] }],
+  [/\/resellers/, { data: [{ collectibleProductId: UUID, collectibleItemInstanceId: OTHER, seller: { sellerId: 2, sellerType: "User", name: "s" }, price: 10 }] }],
+  ["catalog/items/details", { data: [{ id: 6, itemType: "Asset", name: "n", price: 10 }] }],
+  ["v1/presence/users", { userPresences: [{ userId: 5, placeId: 5, gameId: UUID }] }],
+  ["groups/configuration/metadata", { groupConfiguration: { cost: 100 }, groupNameChangeConfiguration: { cost: 100 } }],
+  ["users/2/groups/roles", { data: [{ group: { id: 5 }, role: { rank: 1 } }] }],
+  [/v2\/assets\/5\/details/, { AssetId: 5, Name: "n", IsForSale: true, PriceInRobux: 10, ProductId: 5, Creator: { CreatorTargetId: 2, CreatorType: "User", Name: "s" } }],
+  [/universes\/5\/places/, { data: [{ id: 5, name: "n", universeId: 5 }] }],
+];
 /** A valid value for one argument, from its schema. */
 function sample(k, s) {
   if (k === "taskPath") return TASK;
@@ -119,13 +159,16 @@ function dryArgs(def, action) {
     if (n.includes("dryRun") || n.some((k) => k in args)) continue;
     args[n[0]] = /^(file|icon|image)$/i.test(n[0]) ? join(work, "shirt.png") : /^savePath$/.test(n[0]) ? join(work, "existing.bin") : sample(n[0], P[n[0]]);
   }
+  Object.assign(args, ARGS[`${def.tool.name.slice(7)} ${action}`]);
+  if (args.file === "place.rbxl") args.file = join(work, "place.rbxl");
   return args;
 }
 test("every action of all 40 tools with dryRun:true: accepted by the helper, and Roblox receives only reads", { timeout: 240_000 }, async () => {
-  file("shirt.png", png(585, 559)); file("existing.bin", Buffer.from("keep me"));
+  file("shirt.png", png(585, 559)); file("existing.bin", Buffer.from("keep me")); file("place.rbxl", Buffer.from("<roblox!\x89\xff\r\n\x1a\n", "latin1")); routes = DRY_ROUTES;
   const watches = [{ id: "w1", kind: "item", itemType: "Asset", targetId: 5, at: 0, last: { price: 1 } }];
   await local.set({ "eco.watches": watches });
-  const before = readdirSync(work), problems = [], previews = new Map();
+  const { KEY_READS } = await import(pathToFileURL(join(process.cwd(), "scripts", "oc", "ops.mjs")).href);
+  const before = readdirSync(work), problems = [], silent = [], writesSeen = [];
   let calls = 0, keySeen = 0;
   for (const def of defs) for (const action of def.schema.properties.action.enum) {
     const args = dryArgs(def, action), from = sent.length, label = `${def.tool.name} ${JSON.stringify(args)}`;
@@ -133,19 +176,40 @@ test("every action of all 40 tools with dryRun:true: accepted by the helper, and
     const r = await call(def.tool.name, args);
     calls++;
     if (r.code === "bad_params") problems.push(`${label}: ${r.error}`);
-    if (r.dryRun === true) previews.set(def.tool.name, (previews.get(def.tool.name) ?? 0) + 1);
+    if (isWrite(def.op, { action }) && !KEY_READS.has(action)) {
+      writesSeen.push(action);
+      if (r.dryRun !== true) silent.push(`${def.tool.name} ${action}: ${r.code ?? ""} ${r.error ?? JSON.stringify(r).slice(0, 120)}`);
+    }
     for (const w of writes(from)) problems.push(`${label}: sent ${w.method} ${w.url}`);
     const log = readFileSync(keyLog, "utf8").split("\n").filter(Boolean);
     for (const l of log.slice(keySeen)) if (!l.startsWith("GET ") && !READ_POSTS.test(l.split(" ")[1].split("?")[0])) problems.push(`${label}: key request ${l}`);
     keySeen = log.length;
   }
   assert.deepEqual(problems, []);
-  assert.equal(defs.length, 40);
+  assert.deepEqual(silent, [], "a write whose dry run never reached the request it would send proves nothing: give it ARGS or a DRY_ROUTES answer");
+  assert.equal(defs.length, 40); assert.ok(writesSeen.length > 200, `${writesSeen.length} write actions`);
   assert.ok(calls > 400, `${calls} calls`);
   assert.deepEqual(readdirSync(work), before); assert.equal(readFileSync(join(work, "existing.bin"), "utf8"), "keep me");
   assert.deepEqual(local.m.get("eco.watches"), watches, "a dry run moves no watch baseline");
   assert.equal((local.m.get("mcp.jobs") && Object.keys(local.m.get("mcp.jobs")).length) ?? 0, 0, "a dry run saves no job");
-  if (process.env.RX_SHOW) console.log(Object.fromEntries(defs.map((d) => [d.tool.name, `${previews.get(d.tool.name) ?? 0}/${d.schema.properties.action.enum.length}`])));
+});
+
+test("a hostile id in any argument of any action never changes the endpoint: helper, key tools and worker", { timeout: 240_000 }, async () => {
+  file("shirt.png", png(585, 559)); file("place.rbxl", Buffer.from("<roblox!\x89\xff\r\n\x1a\n", "latin1")); routes = DRY_ROUTES;
+  const problems = [], escaped = (u) => /\/(evil|\.\.)(\/|$)/.test(String(u).split(/[?#]/)[0]);
+  let tried = 0;
+  for (const def of defs) for (const action of def.schema.properties.action.enum) for (const [k, s] of Object.entries(def.schema.properties)) {
+    if (s.enum || !["string", "integer"].includes(s.type) || /^(file|icon|image|savePath|passwordFile)$/.test(k)) continue;
+    for (const v of ["x/../../evil?y=1", ".."]) {
+      const args = { ...dryArgs(def, action), [k]: v }, from = sent.length, logged = readFileSync(keyLog, "utf8").length;
+      tried++;
+      const replies = [await dispatchRpc(def.op, args), ...(s.type === "string" ? [await call(def.tool.name, args)] : [])];
+      const urls = [...sent.slice(from).map((c) => c.url), ...readFileSync(keyLog, "utf8").slice(logged).split("\n").map((l) => l.split(" ")[1]), ...[...JSON.stringify(replies).matchAll(/"url":"(https:[^"]*)"/g)].map((m) => m[1])];
+      for (const u of urls) if (escaped(u)) problems.push(`${def.tool.name} ${action} ${k}=${v}: ${u}`);
+    }
+  }
+  assert.deepEqual([...new Set(problems)], []);
+  assert.ok(tried > 2000, `${tried} tries`);
 });
 
 // ── 2. The real classifier, staging slots and login mark ──
