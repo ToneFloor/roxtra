@@ -99,7 +99,8 @@ async function roleRun(args, ctx, fetchImpl = fetch) {
   if (args.action !== "assign_role" && args.action !== "unassign_role") return ctx.bridge("social.group_moderation", args);
   const { groupId, userId, roleId } = args;
   if (![groupId, userId, roleId].every((x) => Number.isSafeInteger(x) && x > 0)) return { ok: false, code: "bad_params", error: "groupId, userId and roleId must be positive integers." };
-  const key = pickKey({ apiKeyId: args.apiKeyId, groupId, scope: "group", op: "write" });
+  // a user key on purpose: Roblox refuses community keys here ("Only OAuth tokens and User API keys are supported")
+  const key = pickKey({ apiKeyId: args.apiKeyId, scope: "group", op: "write" });
   const opts = { scope: "group", op: "write" };
   const list = await ocRequest(key, { path: `/cloud/v2/groups/${groupId}/memberships`, query: { maxPageSize: 1, filter: `user == 'users/${userId}'` }, ...opts }, fetchImpl);
   const path = list.data?.groupMemberships?.[0]?.path;

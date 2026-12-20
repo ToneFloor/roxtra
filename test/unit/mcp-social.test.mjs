@@ -364,7 +364,8 @@ test("bad params are refused before any request", async () => {
 // ── node side ──
 const dir = mkdtempSync(join(tmpdir(), "rx-social-"));
 process.env.ROXTRA_KEYS = join(dir, "keys.json");
-writeFileSync(process.env.ROXTRA_KEYS, JSON.stringify({ keys: [{ apiKeyId: "k-g", creatorType: "Group", creatorId: 7, apikeySecret: "s3cret", cloudAuthInfo: { id: "k-g", scopes: [{ scopeType: "group", operations: ["write"], targetParts: ["*"] }] } }] }));
+writeFileSync(process.env.ROXTRA_KEYS, JSON.stringify({ keys: [{ apiKeyId: "k-g", creatorType: "Group", creatorId: 7, apikeySecret: "s3cret", cloudAuthInfo: { id: "k-g", scopes: [{ scopeType: "group", operations: ["write"], targetParts: ["*"] }] } },
+  { creatorType: "User", creatorId: 5, apikeySecret: "u3cret", cloudAuthInfo: { id: "k-u", scopes: [{ scopeType: "group", operations: ["write"], targetParts: ["*"] }] } }] }));
 const T = await import("../../scripts/tools/social.mjs");
 
 test("roxtra_play run: opens the URI through the launcher only for a real join; not installed refuses before the bridge", async () => {
@@ -395,8 +396,8 @@ test("assign_role / unassign_role: finds the membership, then POSTs :assignRole 
   assert.equal(r.ok, true);
   assert.equal(new URL(seen[0].url).searchParams.get("filter"), "user == 'users/5'");
   assert.deepEqual([seen[1].method, seen[1].url, seen[1].body], ["POST", "https://apis.roblox.com/cloud/v2/groups/7/memberships/abc:assignRole", { role: "groups/7/roles/9" }]);
-  assert.equal(seen[1].key, "s3cret");
-  assert.equal(JSON.stringify(r).includes("s3cret"), false);
+  assert.equal(seen[1].key, "u3cret", "a user key: Roblox refuses community keys for roles");
+  assert.equal(JSON.stringify(r).includes("3cret"), false);
   seen.length = 0;
   const d = await T.roleRun({ action: "unassign_role", groupId: 7, userId: 5, roleId: 9, dryRun: true }, {}, f);
   assert.equal(d.url, "https://apis.roblox.com/cloud/v2/groups/7/memberships/abc:unassignRole");

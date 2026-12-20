@@ -183,7 +183,9 @@ export const opsRun = (tool) => async (a, ctx = {}) => {
       throw err;
     });
     const data = tool === "secrets" ? (a.action === "public_key" ? { keyId: out.data?.key_id, publicKey: out.data?.secret } : strip(out.data)) : out.data;
-    return { ok: true, ...out, data, ...(previous !== undefined ? { previous } : {}) };
+    // Roblox can send empty pages before the one that holds the items
+    const emptyPage = (data?.nextPageToken || data?.nextPageCursor) && !Object.values(data).some((v) => Array.isArray(v) && v.length);
+    return { ok: true, ...out, data, ...(emptyPage ? { note: "This page is empty, but the list is not finished: call again with cursor set to nextPageToken / nextPageCursor." } : {}), ...(previous !== undefined ? { previous } : {}) };
   } catch (err) { return failOf(err); }
 };
 

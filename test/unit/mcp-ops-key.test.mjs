@@ -333,3 +333,11 @@ test("mcp.mjs argument check for the experience, ops and social tools: ids, conf
   const wrong = all.flatMap((x, i) => off(replies.get(i)) === (i >= bad.length) ? [] : [[i < bad.length ? "should refuse" : "should pass", ...x, replies.get(i)]]);
   assert.deepEqual(wrong, []);
 });
+
+test("an empty page that is not the last one says so; a full or last page does not", async () => {
+  const list = async (body) => (await run("datastores", { action: "keys", universeId: 1, datastore: "Coins" }, () => json(body))).r;
+  assert.match((await list({ keys: [], nextPageCursor: "n" })).note, /nextPageCursor/);
+  assert.match((await list({ nextPageToken: "n" })).note, /not finished/);
+  assert.equal((await list({ keys: [{ key: "a" }], nextPageCursor: "n" })).note, undefined);
+  assert.equal((await list({ keys: [] })).note, undefined);
+});

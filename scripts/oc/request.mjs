@@ -82,7 +82,7 @@ export async function ocRequest(key, opts, fetchImpl = fetch) {
     else if (buf.length) { const t = buf.toString("utf8"); try { data = JSON.parse(t); } catch { data = t.slice(0, 2000); } }
     if (res.ok) return { status: res.status, data, headers: res.headers };
     const details = { status: res.status, data };
-    if (res.status === 401) throw new OcError("key_rejected", `Roblox rejected key ${key.id}: expired, disabled, revoked, or this IP is not allowed.`, details);
+    if (res.status === 401) throw new OcError("key_rejected", `Roblox rejected key ${key.id}: ${data?.message || "expired, disabled, revoked, or this IP is not allowed."}`, details);
     if (res.status === 403) throw new OcError("missing_scope", scope
       ? `Key ${key.id} may lack ${scope}:${op}${target !== undefined ? ` on ${target}` : ""} (or the key's owner lacks access). Add it: ${scopeFix(key.id, scope, op, target)}`
       : `Key ${key.id} is not allowed to do this (missing scope or access).`, details);
