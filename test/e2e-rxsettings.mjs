@@ -262,6 +262,13 @@ try {
     (await getPack())["roxtra.themePack"].pack.name === "Paper" && await name.inputValue() === "Unfinished theme");
   await remove.click();
   await opt.locator(".tp-active b").waitFor({ state: "detached" });
+  await page.bringToFront();
+  const optionsActive = () => opt.evaluate(async () => (await chrome.tabs.getCurrent()).active);
+  const wasActive = await optionsActive();
+  await page.click("#full-options");
+  for (let i = 0; i < 80 && !await optionsActive(); i++) await sleep(25);
+  check("Full Roxtra settings activates the extension options page", !wasActive && await optionsActive());
+  await page.bringToFront();
   await opt.close();
   check("children disabled when parent off and background badges rendered", await (async () => {
     await page.click("#nav-g-Avatar");
@@ -270,12 +277,9 @@ try {
     await page.locator('#roxtra-panel .row[data-id="peek.enabled"] .sw').click(); await sleep(150);
     return dis && (await page.locator("#roxtra-panel .badge.bgd").count()) > 0;
   })());
-  // M1 (security report 2026-12-19): inside roblox.com the panel offers no option that acts on the account and no Custom CSS,
-  // and links to the options page instead. Fails before the fix (every registry row was offered, CSS included).
-  check("M1: embedded panel offers no acts-on-account option and no Custom CSS; links to the options page", await (async () => {
-    const ids = await rows.evaluateAll(rs => rs.map(r => r.dataset.id));
-    return ids.length === eligible.length && eligible.every(o => ids.includes(o.id)) && await page.locator("#full-options").count() === 1;
-  })());
+  // Only the extension page may offer account actions and Custom CSS.
+  const ids = await rows.evaluateAll(rs => rs.map(r => r.dataset.id));
+  check("M1: embedded panel offers no account actions or Custom CSS", ids.length === eligible.length && eligible.every(o => ids.includes(o.id)));
   const seen = new Set();
   for (const category of await page.locator('#nav button[id^="nav-g-"]').all()) {
     await category.click();
@@ -453,7 +457,7 @@ try {
   check("typed #!/roxtra: opens, router rewrites it to #!/info, ROXTRA stays open; exactly 2 navigations (typed + router), none from us", st.a === "true" && st.rbxActive === 1 && st.contentHidden === true && st.panelVisible && st.hash === "#!/info" && after.length === 2, JSON.stringify({ st, after }));
   await deep.click("#roblox"); await deep.click('a[href="#!/privacy"]'); await sleep(450);
   st = await state(deep);
-  check("clicking a Roblox tab restores everything (content shown, panel hidden, Privacy active)", st.a === "false" && st.rbxActive === 1 && st.contentHidden === false && !st.panelVisible && st.hash === "#!/privacy" && st.contentText.includes("privacy"), JSON.stringify(st));
+  check("switching back to Roblox and choosing Privacy shows the native form", st.a === "false" && st.rbxActive === 1 && st.contentHidden === false && !st.panelVisible && st.hash === "#!/privacy" && st.contentText.includes("privacy"), JSON.stringify(st));
   // in-place open (what the gear item does on this page)
   // M1: the old "roxtra:open-settings" DOM event is gone: a page script firing it opens nothing. Fails before the fix.
   await deep.evaluate(() => document.dispatchEvent(new CustomEvent("roxtra:open-settings", { cancelable: true })));

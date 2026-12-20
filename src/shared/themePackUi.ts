@@ -5,7 +5,7 @@
 import { h } from "./dom";
 import { BUILTIN_PACKS } from "./themePacks";
 import { COLOR_TOKENS, PACK_CSS_KEY, PACK_KEY, checkCss, storedCss, validatePack, type ThemePack } from "./themePack";
-import { onLocalChanged, type Settings } from "./settingsCore";
+import { onLocalChanged, withPanelWrite, type Settings } from "./settingsCore";
 
 type Stored = { pack: ThemePack; source: string; allowCss: boolean; revision?: string };
 const revision = (value: Stored | null) => value?.revision ?? JSON.stringify(value);
@@ -206,29 +206,25 @@ export function themePackPanel(o: ThemePackUiOpts): HTMLElement {
     return async (next: Stored | null) => {
       if (saving) return false;
       saving = true;
-      let port: chrome.runtime.Port | undefined;
       try {
-        const lock = port = chrome.runtime.connect({ name: "rx-theme-write" });
-        await new Promise<void>((resolve, reject) => {
-          lock.onMessage.addListener(() => resolve());
-          lock.onDisconnect.addListener(() => reject(chrome.runtime.lastError));
+        return await withPanelWrite(async () => {
+          const current = await readTheme();
+          if (revision(current) !== expected) {
+            expected = revision(current);
+            showActive(current);
+            o.toast("The active theme changed. Review it and try again.");
+            return false;
+          }
+          if (next) await chrome.storage.local.set({ [PACK_CSS_KEY]: storedCss(next.pack, next.allowCss), [PACK_KEY]: next });
+          else await chrome.storage.local.remove([PACK_CSS_KEY, PACK_KEY]);
+          expected = revision(next);
+          showActive(next);
+          return true;
         });
-        const current = await readTheme();
-        if (revision(current) !== expected) {
-          expected = revision(current);
-          showActive(current);
-          o.toast("The active theme changed. Review it and try again.");
-          return false;
-        }
-        if (next) await chrome.storage.local.set({ [PACK_CSS_KEY]: storedCss(next.pack, next.allowCss), [PACK_KEY]: next });
-        else await chrome.storage.local.remove([PACK_CSS_KEY, PACK_KEY]);
-        expected = revision(next);
-        showActive(next);
-        return true;
       } catch {
         o.toast(next ? "Could not save the theme pack" : "Could not remove the theme pack");
         return false;
-      } finally { saving = false; port?.disconnect(); }
+      } finally { saving = false; }
     };
   }
 

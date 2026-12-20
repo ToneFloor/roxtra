@@ -9,6 +9,7 @@ export { DEFAULTS };
 export type Settings = Record<string, boolean | string | number>;
 
 const KEY = "roxtra.settings";
+export { KEY as SETTINGS_KEY };
 
 // One storage read per tab and ONE storage.onChanged listener for the tab (state lives on shared(), so every bundle uses the same).
 // The saved settings are read once and kept; the listener keeps that copy current and tells the watchers. Writers in this file drop the
@@ -53,6 +54,18 @@ export async function saveSiteSettings(patch: Settings | "reset", expected?: Set
     ? { type: "rx-reset-settings" } : { type: "rx-save-settings", patch, expected });
   if (ok !== true) throw new Error("Could not save settings");
   S.read = null;
+}
+
+/** Hold the worker queue across a read and write without sending private data to another context. */
+export async function withPanelWrite<T>(write: () => Promise<T>): Promise<T> {
+  const port = chrome.runtime.connect({ name: "rx-panel-write" });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      port.onMessage.addListener(() => resolve());
+      port.onDisconnect.addListener(() => reject(chrome.runtime.lastError));
+    });
+    return await write();
+  } finally { port.disconnect(); }
 }
 
 // Toolbar and keyboard shortcuts have no settings panel to display a save error.

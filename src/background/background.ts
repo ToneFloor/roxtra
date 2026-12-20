@@ -7,9 +7,10 @@ import { CSS_ID } from "../shared/settingsImport";
 
 // Only our top-level Roblox content script can request a site edit. Reject the entire patch on any forbidden key.
 const siteKey = (id: string) => Object.hasOwn(DEFAULTS, id) && id !== CSS_ID && !ACCOUNT_ACTIONS.includes(id);
+const onRoblox = (sender: chrome.runtime.MessageSender) =>
+  sender.frameId === 0 && sender.url?.startsWith("https://www.roblox.com/");
 chrome.runtime.onMessage.addListener((msg, sender, respond) => {
-  if ((msg?.type !== "rx-save-settings" && msg?.type !== "rx-reset-settings") || sender.id !== chrome.runtime.id || sender.frameId !== 0 ||
-      !sender.url?.startsWith("https://www.roblox.com/")) return;
+  if ((msg?.type !== "rx-save-settings" && msg?.type !== "rx-reset-settings") || sender.id !== chrome.runtime.id || !onRoblox(sender)) return;
   if (msg.type === "rx-reset-settings") {
     resetSettings(Object.keys(DEFAULTS).filter(siteKey)).then(() => respond(true), () => respond(false));
     return true;
@@ -28,19 +29,24 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
   saveSettings(patch, expected).then(() => respond(true), () => respond(false));
   return true;
 });
-// Both theme editors keep CSS local. A port holds their turn until the write finishes or the tab closes.
-let themeWrite = Promise.resolve();
+// Friend imports and theme edits hold their turn until the write finishes or the tab closes.
+let panelWrite = Promise.resolve();
 chrome.runtime.onConnect.addListener(port => {
-  if (port.name !== "rx-theme-write" || port.sender?.id !== chrome.runtime.id) return;
+  if (port.name !== "rx-panel-write") return;
+  const sender = port.sender;
+  if (sender?.id !== chrome.runtime.id || (!onRoblox(sender) &&
+      sender.url?.split(/[?#]/)[0] !== chrome.runtime.getURL("options/options.html"))) {
+    port.disconnect();
+    return;
+  }
   const closed = new Promise<void>(resolve => port.onDisconnect.addListener(() => resolve()));
-  themeWrite = themeWrite.then(() => {
+  panelWrite = panelWrite.then(() => {
     try { port.postMessage(true); } catch { return; } // closed while waiting
     return closed;
   });
 });
 
 // One-time work runs at install/update and browser start, not on every wake: stored settings only change shape with an update.
-// First install only: open the settings page, which greets new users with the welcome card (presets and the six headline features)
 chrome.runtime.onInstalled.addListener((d) => { void migrateSettings(); if (d.reason === "install") void chrome.runtime.openOptionsPage(); });
 chrome.runtime.onStartup.addListener(() => void migrateSettings());
 import "./bannedRoute";

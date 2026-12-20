@@ -35,7 +35,15 @@ export function mount(list: HTMLElement, start: boolean) {
       h("div", { role: "group", "aria-label": "Settings for" }, roblox, roxtra),
       h("label", { role: "search" }, icon("search", 17), q), browse), body);
   shadow.append(h("style", null, BAR_CSS), frame);
-  let active = start, pending = false, removed = false;
+  // Guard the header and all future panel contents, including the first load and retries.
+  for (const type of ["click", "change", "input", "submit", "keydown", "dblclick", "auxclick"]) {
+    frame.addEventListener(type, e => {
+      if (e.isTrusted) return;
+      if (type === "click" && e.target instanceof HTMLInputElement && e.target.type === "file") return;
+      e.preventDefault(); e.stopImmediatePropagation();
+    }, true);
+  }
+  let active = start, pending = false, failed = false, removed = false;
   let ui: SettingsUi | undefined;
 
   function menu(open: boolean) {
@@ -54,11 +62,12 @@ export function mount(list: HTMLElement, start: boolean) {
     layout.toggleAttribute("data-rx-view", !body.hidden);
     roblox.setAttribute("aria-pressed", String(!results && !active));
     roxtra.setAttribute("aria-pressed", String(!results && active));
-    if (!body.hidden && !ui && !pending) void load();
+    if (!body.hidden && !ui && !pending && !failed) void load();
   }
 
   function choose(on: boolean) {
     active = on;
+    if (on) failed = false;
     q.value = "";
     menu(false);
     render();
@@ -86,8 +95,11 @@ export function mount(list: HTMLElement, start: boolean) {
       if (removed) ui.destroy();
       else render();
     } catch {
+      failed = true;
       body.replaceChildren(h("p", { role: "alert" }, "Could not load Roxtra settings."),
-        h("button", { type: "button", onclick: load }, "Try again"));
+        h("button", { type: "button", onclick: (e: Event) => {
+          if (e.isTrusted) { failed = false; render(); }
+        } }, "Try again"));
     } finally { pending = false; }
   }
 

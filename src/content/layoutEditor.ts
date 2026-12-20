@@ -1,7 +1,7 @@
 // Layout editor panel (drag-free: up/down buttons, show/hide checkboxes, add link). An ES module (content/layout-ui.js)
 // that the always-on layout part (content/layout.ts, in core) pulls in with import() on the first "Layout" click.
 // It never applies anything itself: it saves, and the core part re-applies from chrome.storage.onChanged.
-import { saveSiteSettings, siteSaveError } from "../shared/settingsCore";
+import { SETTINGS_KEY, saveSiteSettings, siteSaveError, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, closeAnimated } from "../shared/dom";
 import { dock } from "../shared/dock";
 import { icon } from "../shared/icons";
@@ -43,9 +43,12 @@ export function createEditor(host: EditorHost): Editor {
   let tab: Region | "retro" | "share" = "sidebar";
 
   // A Home reset must finish before a later move, even in another Roblox tab.
-  const saveLayout = (patch: Partial<LayoutCfg>, homeOrder?: boolean) => navigator.locks.request(LAYOUT_KEY, async () => {
+  type Change = (current: LayoutCfg, settings: Settings) => Partial<LayoutCfg>;
+  const saveLayout = (patch: Partial<LayoutCfg> | Change, homeOrder?: boolean) => navigator.locks.request(LAYOUT_KEY, async () => {
     if (homeOrder !== undefined) await saveSiteSettings({ "home.order": homeOrder });
-    const current = (await chrome.storage.local.get(LAYOUT_KEY))[LAYOUT_KEY] as LayoutCfg | undefined;
+    const data = await chrome.storage.local.get(typeof patch === "function" ? [LAYOUT_KEY, SETTINGS_KEY] : LAYOUT_KEY);
+    const current = normalizeLayout(data[LAYOUT_KEY]);
+    if (typeof patch === "function") patch = patch(current, (data[SETTINGS_KEY] ?? {}) as Settings);
     await chrome.storage.local.set({ [LAYOUT_KEY]: normalizeLayout({ ...current, ...patch }) });
   }).catch(siteSaveError);
 
@@ -58,7 +61,6 @@ export function createEditor(host: EditorHost): Editor {
   // ── Home: real sections (shared/homeLayout.ts keys), applied by the Home bundle from roxtra.layout `home` ──
   function renderHome(): HTMLElement {
     const box = h("div", { class: "rx-hl" });
-    const s = host.settings();
     const wrap = document.querySelector<HTMLElement>("[data-rx-ho]") ?? sectionWrap(document.querySelector(".game-home-page-container .friend-carousel-container"));
     const live: HomeSection[] = wrap ? liveLabeled(wrap) : [];
     const reset = (order: boolean) => saveLayout({ home: emptyList() }, order);
@@ -69,13 +71,17 @@ export function createEditor(host: EditorHost): Editor {
       box.append(h("p", { class: "rx-note" }, "Open the Home page to arrange its sections. Your saved Home layout is kept."), resetBar);
       return box;
     }
-    const entries = homeEntries(homePlan(homeFrom(host.cfg()), s?.["home.order"] !== false, s?.["home.hideEvent"] !== false), live);
-    const save = (list: typeof entries) => saveLayout({ home: toSaved(list) });
+    const rows = (cfg: LayoutCfg, s: Settings | null) =>
+      homeEntries(homePlan(homeFrom(cfg), s?.["home.order"] !== false, s?.["home.hideEvent"] !== false), live);
+    const entries = rows(host.cfg(), host.settings());
+    const edit = (change: (list: ListCfg) => void) => saveLayout((cfg, settings) => {
+      const home = toSaved(rows(cfg, settings));
+      change(home);
+      return { home };
+    });
     const move = (from: number, to: number) => {
       if (to < 0 || to >= entries.length || from === to) return;
-      const next = entries.slice();
-      next.splice(to, 0, ...next.splice(from, 1));
-      void save(next);
+      void edit(home => { home.order = moveItem(home.order, entries[from].key, to - from); });
     };
     let dragFrom = -1;
     box.append(h("p", { class: "rx-note" }, "Drag a row or use the arrows; untick to hide. Sections Roblox adds later appear below the ones you placed."));
@@ -92,7 +98,10 @@ export function createEditor(host: EditorHost): Editor {
               });
               return;
             }
-            void save(entries.map((x) => (x.key === e.key ? { ...x, hidden: !show } : x)));
+            void edit(home => {
+              home.hidden = home.hidden.filter(key => key !== e.key);
+              if (!show) home.hidden.push(e.key);
+            });
           } })),
         h("span", { class: "rx-lbl", title: e.label }, e.label),
         h("button", { class: "rx-sm", type: "button", "aria-label": `Move ${e.label} up`, disabled: i === 0, onclick: () => move(i, i - 1) }, icon("chevron-up", 14)),

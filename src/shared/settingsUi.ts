@@ -1,6 +1,6 @@
 // The extension page and the Roblox panel share one registry, layout and set of controls.
 import { DEFAULTS, GROUPS, OPTIONS, loadSettings, resetSettings, saveSettings, watchSettings, type Opt, type Settings } from "./settings";
-import { saveSiteSettings } from "./settingsCore";
+import { saveSiteSettings, withPanelWrite } from "./settingsCore";
 import { h } from "./dom";
 import { dock } from "./dock";
 import { PRESET_INFO, presetPatch, type PresetName } from "./presets";
@@ -44,8 +44,6 @@ export type SettingsUi = { refresh(): void; destroy(): void };
 
 /** Not offered in the panel inside roblox.com (the options page only): Custom CSS and every option that acts on the account. */
 export const embeddedHidden = (o: Opt): boolean => o.id === CSS_ID || o.risk === "acts-on-account";
-/** Event types the embedded panel accepts only from real user input. */
-export const GUARDED_EVENTS = ["click", "change", "input", "submit", "keydown", "dblclick", "auxclick"] as const;
 
 export async function mountSettingsUi(container: HTMLElement, opts: {
   embedded: boolean; q?: string; page: SettingsPage; copy: Record<string, [string, string, string?]>;
@@ -74,20 +72,8 @@ export async function mountSettingsUi(container: HTMLElement, opts: {
   const cleanups: (() => void)[] = [];
   const listen = <E extends EventTarget>(t: E, type: string, fn: (e: Event) => void, o?: AddEventListenerOptions) => { t.addEventListener(type, fn, o); cleanups.push(() => t.removeEventListener(type, fn, o)); };
 
-  // ───────── page scripts (embedded) ─────────
-  // On roblox.com the page's own scripts share this DOM and can fire click, change or input on any control here. Only events the
-  // browser made from real user input (isTrusted) get through: a script-made one is stopped before any handler of the panel runs
-  // (capture on the container), and a script-made click is also cancelled, so a switch it "clicked" flips back unsaved.
-  // Exception: our own handlers call file.click() to open the file picker; that click is let through (the file it may pick
-  // arrives in a trusted change event; files set by a script come with an untrusted one, which is stopped).
-  /** Second line of defence in every handler that saves: embedded, only a real user event counts. */
+  // Keep checks on saving handlers even if a control moves outside the guarded frame.
   const real = (e: Event) => !embedded || e.isTrusted;
-  if (embedded) for (const type of GUARDED_EVENTS) listen(container, type, (e) => {
-    if (e.isTrusted) return;
-    const t = e.target as Element | null;
-    if (type === "click" && t instanceof HTMLInputElement && t.type === "file") return;
-    e.preventDefault(); e.stopImmediatePropagation();
-  }, { capture: true });
 
   // ───────── state ─────────
   const byId = new Map(OPTIONS.map((o) => [o.id, o]));
@@ -128,16 +114,27 @@ export async function mountSettingsUi(container: HTMLElement, opts: {
   }
 
   // ───────── saving (saveSettings runs one at a time, in order) ─────────
+  // An earlier save event must not undo a later click that is still queued.
+  const pending = new Set<Settings>();
+  function showSaved(next: Settings) {
+    confirmed = next;
+    const merged: Settings = Object.assign({}, next, ...pending);
+    if (Object.keys(merged).every(key => merged[key] === cur[key])) return;
+    cur = merged;
+    syncAll();
+    if (searching() || page.changed()) filter();
+  }
   async function persist(patch: Settings, notify: boolean, expected?: Settings) {
+    pending.add(patch);
     try {
       await (embedded ? saveSiteSettings : saveSettings)(patch, expected);
-      if (notify && embedded) toast("Saved");
+      pending.delete(patch);
+      if (notify && embedded && !pending.size && !undoExpected) toast("Saved");
       return true;
     } catch {
+      pending.delete(patch);
       toast(expected ? "Could not undo. Check the latest settings." : "Could not save");
-      try { confirmed = await loadSettings(); } catch { /* keep the last confirmed values */ }
-      cur = { ...confirmed };
-      syncAll(); filter();
+      showSaved(await loadSettings().catch(() => confirmed));
       return false;
     }
   }
@@ -158,12 +155,12 @@ export async function mountSettingsUi(container: HTMLElement, opts: {
     if (page.changed() && previous !== v && v === DEFAULTS[id]) {
       const row = rows.get(id)!;
       const focused = row.el.contains(tree.activeElement);
-      commit(patch);
+      const saved = commit(patch);
       toast(`${row.o.label} reset`, { undo: { [id]: previous }, expected: patch, focus: row.ctl });
       if (focused && row.el.hidden) toastEl.querySelector("button")?.focus({ preventScroll: true });
-      return;
+      return saved;
     }
-    commit(patch, true);
+    return commit(patch, true);
   }
 
   // ───────── building the page (once) ─────────
@@ -181,7 +178,7 @@ export async function mountSettingsUi(container: HTMLElement, opts: {
     }
   }
 
-  const pendingRanges = new Set<Control>();
+  const editing = new Set<Control>();
   function control(o: Opt, labelId: string): { ctl: Control; wrap: HTMLElement; out: HTMLElement | null } {
     const v = cur[o.id];
     switch (o.type) {
@@ -203,34 +200,53 @@ export async function mountSettingsUi(container: HTMLElement, opts: {
         const r = h("input", { type: "range", min: o.min, max: o.max, step: o.step, "aria-labelledby": labelId,
           oninput: (e: Event) => {
             if (!real(e)) return;
-            pendingRanges.add(r);
+            editing.add(r);
             out.textContent = rangeLabel(o.id, r.value);
             r.setAttribute("aria-valuetext", out.textContent);
           },
           onchange: (e: Event) => {
-            pendingRanges.delete(r);
+            editing.delete(r);
             if (real(e)) set(o.id, Number(r.value)); else syncAll();
           },
           // A canceled drag may skip change. Touch sends change after capture ends.
           onlostpointercapture: () => requestAnimationFrame(() => {
-            if (pendingRanges.delete(r)) syncAll();
+            if (editing.delete(r)) syncAll();
           }),
         });
         return { ctl: r, wrap: h("span", { class: "rng" }, r, out), out };
       }
       case "textarea": {
         let t = 0;
-        const flush = () => {
-          if (!t) return; // blur after autosave must not replay an old value
+        let draft: { value: string } | undefined;
+        const flush = async () => {
+          const attempt = draft;
+          if (!attempt) return;
           clearTimeout(t); t = 0;
-          if (ta.value !== cur[o.id]) set(o.id, ta.value);
+          error.hidden = true;
+          const saved = await set(o.id, attempt.value);
+          if (draft !== attempt) return;
+          if (!saved) { error.hidden = false; return; }
+          draft = undefined;
+          editing.delete(ta);
+          if (tree.activeElement !== ta) {
+            ta.value = String(cur[o.id] ?? o.default);
+            if (page.changed()) filter();
+          }
         };
         cleanups.push(() => clearTimeout(t));
+        const error = h("div", { role: "alert", hidden: true }, "Draft not saved. ",
+          h("button", { type: "button", onclick: (e: Event) => { if (real(e) && !ta.disabled) void flush(); } }, "Try again"));
         const ta = h("textarea", { spellcheck: false, placeholder: o.id === "adv.customCss" ? "/* your css */" : "One per line, e.g. {time}, {name}! Ready to play?", "aria-labelledby": labelId,
-          oninput: (e: Event) => { if (!real(e)) return; clearTimeout(t); t = window.setTimeout(flush, 500); },
-          onchange: (e: Event) => { if (real(e)) flush(); },
-          onblur: () => { if (!t) ta.value = String(cur[o.id] ?? o.default); } });
-        return { ctl: ta, wrap: ta, out: null };
+          oninput: (e: Event) => {
+            if (!real(e)) return;
+            draft = { value: ta.value };
+            editing.add(ta);
+            error.hidden = true;
+            clearTimeout(t); t = window.setTimeout(flush, 500);
+          },
+          onchange: (e: Event) => { if (real(e) && t) void flush(); },
+          onblur: () => { if (!draft) ta.value = String(cur[o.id] ?? o.default); } });
+        return { ctl: ta, wrap: h("div", { style: { width: "100%" } }, ta, error), out: null };
       }
     }
   }
@@ -332,9 +348,8 @@ export async function mountSettingsUi(container: HTMLElement, opts: {
       for (const r of g.rows) {
         const o = r.o, v = cur[o.id] ?? o.default;
         const active = isActive(o, cur, byId);
-        const editing = o.type === "textarea" ? tree.activeElement === r.ctl : pendingRanges.has(r.ctl);
         if (o.type === "toggle") (r.ctl as HTMLInputElement).checked = v === true;
-        else if (!editing) {
+        else if (!editing.has(r.ctl) && !(o.type === "textarea" && tree.activeElement === r.ctl)) {
           r.ctl.value = String(v);
           if (r.out) { r.out.textContent = rangeLabel(o.id, String(v)); r.ctl.setAttribute("aria-valuetext", r.out.textContent); }
         }
@@ -401,8 +416,8 @@ export async function mountSettingsUi(container: HTMLElement, opts: {
     const vis = new Set<string>();
     for (const r of rows.values()) {
       // Clearing text or crossing a default can be an intermediate step in an edit.
-      const editing = onlyChanged && r.o.type !== "toggle" && r.ctl === tree.activeElement;
-      if (scope ? scope.has(r.o.id) : matches(r.hay, q) && (!onlyChanged || editing || isChanged(r.o, cur))) vis.add(r.o.id);
+      const inProgress = r.o.type !== "toggle" && (r.ctl === tree.activeElement || editing.has(r.ctl));
+      if (scope ? scope.has(r.o.id) : matches(r.hay, q) && (!onlyChanged || inProgress || isChanged(r.o, cur))) vis.add(r.o.id);
     }
     const ctx = new Set<string>();
     for (const id of vis) {
@@ -533,8 +548,12 @@ export async function mountSettingsUi(container: HTMLElement, opts: {
     if (fd !== undefined) {
       let note = "The friend data in this file was not valid and was skipped.";
       try {
-        const m = mergeFriendData(await readFriendData(chrome.storage.local), fd); // merged, never replaced: nothing already here is lost
-        if (Object.keys(m.set).length) { await chrome.storage.local.set(m.set); pingWorker(Object.keys(m.set)); } // pins feed friend notifications
+        const m = await withPanelWrite(async () => {
+          const merged = mergeFriendData(await readFriendData(chrome.storage.local), fd);
+          const keys = Object.keys(merged.set);
+          if (keys.length) { await chrome.storage.local.set(merged.set); pingWorker(keys); }
+          return merged;
+        });
         note = m.accounts ? `Friend pins, Best friends, titles and categories merged for ${m.accounts} account${m.accounts === 1 ? "" : "s"}.` : fd && typeof fd === "object" ? "Friend data: nothing new to add." : note;
       } catch { note = "The friend data in this file could not be saved."; }
       body.push(h("p", null, note));
@@ -589,11 +608,7 @@ export async function mountSettingsUi(container: HTMLElement, opts: {
     page = opts.page(rows, filter, controller.signal);
     syncAll();
     filter();
-    cleanups.push(watchSettings((next) => {
-      confirmed = next;
-      if (Object.keys(next).every(key => next[key] === cur[key])) return;
-      cur = { ...next }; syncAll(); if (searching() || page.changed()) filter();
-    }));
+    cleanups.push(watchSettings(showSaved));
     C.shell.classList.add("ready");
     return { refresh: filter, destroy };
   } catch (error) {
