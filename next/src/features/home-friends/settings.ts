@@ -19,7 +19,7 @@ export default [
     keywords: "community group hover card preview members owner" },
   { id: "friends.tools", group: "Friends", type: "toggle", default: true, needs: "login", page: "/friends",
     label: "Friend requests: sent date, sort and filter",
-    desc: "On Roblox's Requests tab: \"Sent 3 days ago\" under each request, and a small panel (bottom right, that tab only) to sort and filter your inbound requests by newest, oldest, name, most mutual friends or notable people first, with tag chips and your own categories. Read-only.",
+    desc: "On Roblox's Requests tab: \"Sent 3 days ago\" under each request, and a side panel (that tab only) to sort and filter your inbound requests by newest, oldest, name, most mutual friends or notable people first, with tag chips and your own categories. Read-only.",
     keywords: "requests sort filter sent date inbound" },
   { id: "friends.bulkUnfriend", group: "Friends", type: "toggle", default: false, parent: "friends.categorize", risk: "acts-on-account", needs: "login", page: "/friends",
     label: "Bulk unfriend",
