@@ -18,4 +18,8 @@ const rowsFor = async (name: PageName): Promise<readonly Row[]> => LISTED.includ
 
 const first = rowsFor(page().name); // side by side with the settings read
 const runtime = createRuntime({ everywhere: EVERYWHERE, rowsFor, load: loader.load, page });
-void settingsReady().then(async () => runtime.start(await first));
+const started = settingsReady().then(async () => runtime.start(await first));
+chrome.runtime.onMessage.addListener((msg, sender, respond) => {
+  void started.then(() => runtime.deliver(String(msg?.type), msg?.data, sender)).then(respond, () => respond(null));
+  return true;
+});
