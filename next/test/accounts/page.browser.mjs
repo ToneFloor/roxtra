@@ -79,7 +79,7 @@ try {
   await said("Imported 2 new"); assert.deepEqual(await rows(), [101, 102]); await clean("after importing"); await shot("9-imported");
 
   // lock, a wrong passphrase, the right one
-  await $("#ax-locknow").click(); await $("#ax-unlock-pass").waitFor(); await shot("10-locked"); assert.equal(await $(".ax-row").count(), 0);
+  await $("#ax-locknow").click(); await $("#ax-unlock-pass").waitFor(); await shot("10-locked"); await until("the names are gone", async () => (await $(".ax-row").count()) === 0);
   await $("#ax-unlock-pass").fill("not this one"); await page.keyboard.press("Enter"); await until("the field says it is wrong", async () => (await $("#ax-unlock-pass").getAttribute("aria-invalid")) === "true"); await shot("11-wrong");
   await $("#ax-unlock-pass").fill(PASS); await page.keyboard.press("Enter"); await $("#ax-current").waitFor();
   // a saved login that has died: said, and the browser's login stays
