@@ -20,8 +20,6 @@ const shell = "<!doctype html><title>Page Not found</title><meta name='user-data
 const html = (r, s = 404) => r.fulfill({ status: s, contentType: "text/html", body: shell });
 const settle = (what, run, ms = 10000) => until(what, run, ms).catch(() => {}); // the check that follows reads it once more
 const WEAR = "#rx-banned [data-rx-section=wearing]";
-/** Friends, groups and games are asked for when they are almost on screen: go there, and wait for their cards or their sentence. */
-const showAll = async (page) => { for (const id of ["friends", "groups", "games"]) { const part = page.locator(`#rx-banned [data-rx-section=${id}]`); await part.waitFor({ timeout: 10000 }).catch(() => {}); await part.evaluate((e) => e.scrollIntoView({ block: "center", behavior: "instant" })).catch(() => {}); await part.locator("a.tile, p").first().waitFor({ timeout: 15000 }).catch(() => {}); } };
 /** What the page says. It is drawn in a shadow root, which the test build leaves open. */
 const read = (page) => page.evaluate(() => {
   const root = document.querySelector("#rx-banned")?.shadowRoot, all = (s) => [...(root?.querySelectorAll(s) ?? [])].filter((e) => !e.closest("[data-rx-leaving]")), one = (s) => all(s)[0];
@@ -33,6 +31,18 @@ const read = (page) => page.evaluate(() => {
     moreHidden: all("[data-rx-section=friends] .more button,[data-rx-section=groups] .more button").map((x) => x.hidden), face: { text: one(".face")?.textContent, img: !!one(".face img") },
     text: all(".page").map((x) => x.innerText).join("\n"), link: one(".page a")?.getAttribute("href"), wearing: !!one("[data-rx-section=wearing]"), profileWear: !!document.querySelector("#rx-wear"), title: document.title };
 });
+/** The whole page: friends, groups and games are asked for when they are almost on screen, and only cards near the screen are drawn. So each part is
+ *  read while it is in the middle of the screen, once `ready` likes its cards (or the time is up). */
+const readAll = async (page, ready = {}, ms = 15000) => {
+  const got = {};
+  for (const id of ["wearing", "friends", "groups", "games"]) {
+    const part = page.locator(`#rx-banned [data-rx-section=${id}]`), ok = ready[id] ?? ((l) => l.length > 0);
+    await part.waitFor({ timeout: 10000 }).catch(() => {});
+    await settle(id, async () => { await part.evaluate((e) => (e.querySelector(".more") ?? e).scrollIntoView({ block: "center", behavior: "instant" }), null, { timeout: 2000 }).catch(() => {}); await page.waitForTimeout(200); got[id] = (await read(page))[id === "wearing" ? "worn" : id]; return ok(got[id]); }, ms);
+  }
+  const d = await read(page);
+  return { ...d, worn: got.wearing, friends: got.friends, groups: got.groups, games: got.games };
+};
 
 try {
   // the worker registers the webNavigation listener; make sure it is up before the first navigation
@@ -49,12 +59,14 @@ try {
     await page.waitForURL(/\/banned-users\/83410246\/profile/, { timeout: 15000 }).catch(() => {});
     check("REAL: redirected to /banned-users/83410246/profile", /\/banned-users\/83410246\/profile/.test(page.url()), page.url());
     await page.locator(`${WEAR} a.tile`).first().waitFor({ timeout: 20000 }).catch(() => {});
-    // wait for the prices (they come after the items), the games and the pictures
-    await settle("a price", async () => (await read(page)).worn.some((x) => x.sub), 15000);
-    await showAll(page);
-    await page.waitForTimeout(2500);
-    const d = await read(page), counts = d.chips.map((c) => Number(/\((\d+)\)/.exec(c)[1]));
+    // the prices come after the items
+    const d = await readAll(page, { wearing: (l) => l.length >= 12 && l.some((x) => x.sub), friends: () => true, groups: () => true }), counts = d.chips.map((c) => Number(/\((\d+)\)/.exec(c)[1]));
     console.log("   ", JSON.stringify(d));
+    // "Show all" draws the rest: every worn item has its card
+    const more = page.locator(`${WEAR} .more button`), worn = new Set();
+    await press(more).catch(() => {});
+    await settle("all 21 cards", async () => { for (const l of [`${WEAR} h2`, `${WEAR} .more`]) { await page.locator(l).first().evaluate((e) => e.scrollIntoView({ block: "center", behavior: "instant" })); await page.waitForTimeout(150); for (const x of (await read(page)).worn) worn.add(x.href); } return worn.size >= 21; });
+    check("REAL: a card for each of the 21 worn items", worn.size === 21, String(worn.size));
     check("REAL: name + @user", d.name === "KT R0BIN");
     check("REAL: Banned tag, joined date, id chips", d.badges[0] === "Banned" && d.badges.includes("Joined Apr 22, 2015") && d.badges.includes("ID 83410246"), d.badges.join(","));
     check("REAL: 21 worn items (All pill)", /^All /.test(d.chips[0]) && counts[0] === 21, String(counts[0]));
@@ -116,9 +128,7 @@ try {
     await page.waitForURL(/\/banned-users\/777\/profile/, { timeout: 10000 }).catch(() => {});
     check("MOCK banned: redirected via request-error", /\/banned-users\/777\/profile/.test(page.url()), page.url());
     await page.locator(`${WEAR} a.tile`).first().waitFor({ timeout: 10000 }).catch(() => {});
-    await showAll(page);
-    await settle("names, prices and cards", async () => { const x = await read(page); return x.games.length === 2 && x.worn.length === 4 && x.worn.every((w) => w.sub) && x.groups.length === 2 && x.friends.length === 2 && x.friends.every((f) => !/^ID /.test(f.name)); });
-    const d = await read(page), row = (l) => l.map((x) => `${x.href}|${x.name}|${x.sub}`).join(";"), prices = d.worn.map((x) => x.sub), errorText = await page.evaluate(() => document.body.innerText.includes("Something went wrong"));
+    const d = await readAll(page, { wearing: (l) => l.length === 4 && l.every((x) => x.sub), friends: (l) => l.length === 2 && l.every((f) => f.sub && !/^ID /.test(f.name)), groups: (l) => l.length === 2, games: (l) => l.length === 2 }), row = (l) => l.map((x) => `${x.href}|${x.name}|${x.sub}`).join(";"), prices = d.worn.map((x) => x.sub), errorText = await page.evaluate(() => document.body.innerText.includes("Something went wrong"));
     console.log("   ", JSON.stringify(d));
     check("MOCK banned: name, tag, description, joined (UTC-stable)", d.name === "Mock Banned" && d.badges[0] === "Banned" && d.about === "hello from mock" && d.badges.includes("Joined Mar 5, 2019"), d.badges.join(","));
     check("MOCK banned: pills All(4)/Accessories(2)/Clothing(1)/Animations(1)", d.chips.join("|") === "All (4)|Accessories (2)|Clothing (1)|Animations & emotes (1)", d.chips.join("|"));
