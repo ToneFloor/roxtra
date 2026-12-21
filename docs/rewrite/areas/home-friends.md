@@ -621,6 +621,10 @@ After `node next/build.mjs --test`, with `RX_OUT=dist-next-test`, in `next/test/
 
 - All five run in steps now: a failed step prints `FAIL` with its error, the next one still runs, and the exit code is 1. A step that builds on a failed one fails too, so read the first `FAIL` first.
 
+- `requests` stopped on 22f9d81 with the panel still open after the tab changed. **Cause not found by reading**: the closing code is right when replayed in Node. The panel now also closes when Roblox's cards change, not only on the address, and a panel whose code is still loading no longer opens on the wrong tab. If the check stops again, its message says whether the panel was told to close.
+- `profile` counted two `following-exists` requests of the profile area ("Follows you"). It is a read that Roblox wants as a POST, so the mock answers it now; every other unanswered friends request still fails the script.
+- Settings that flip while a feature runs (`on: { any }` does not restart it): Cancel request and trusted friend each follow their own setting. The Unfriend question reads its setting at the press. The Friends row and Continue already watched all of theirs. The requests panel follows the tag settings while it is open.
+
 Old scripts: mine are done, see section 9. Partly mine: `e2e-homelayout`, `e2e-motd`, `e2e-reveal`, `e2e-peekgroups-trusted`, `e2e-bars`, `e2e-playtime`, `e2e-notify`, `e2e-tiles`. The new selectors:
 
 | Old | New |

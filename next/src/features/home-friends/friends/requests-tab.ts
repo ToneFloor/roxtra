@@ -41,7 +41,7 @@ export async function showRequests(ctx: Ctx): Promise<void> {
     busy = false; draw();
   };
   let due = false;
-  const soon = () => { if (due) return; due = true; queueMicrotask(() => { due = false; if (!ctx.signal.aborted) { draw(); void fill(); } }); };
+  const soon = () => { if (due) return; due = true; queueMicrotask(() => { due = false; if (!ctx.signal.aborted) { place(); draw(); void fill(); } }); }; // other cards can mean another tab
   ctx.each(CARD, (li) => {
     const c = { id: cardId(li), line: null as HTMLElement | null };
     if (!c.id) return;
@@ -59,7 +59,7 @@ export async function showRequests(ctx: Ctx): Promise<void> {
     const b = button({ label: "Sort and filter", icon: iFilter, size: "s", onPress: () => {
       if (close) return;
       b.set({ busy: true });
-      import("./requests-panel").then((m) => { const d = m.openRequests(ctx, me); close = () => d.close(); void d.closed.then(() => { close = null; }); }, () => { b.set({ label: "Could not open. Reload the page." }); }).finally(() => b.set({ busy: false }));
+      import("./requests-panel").then((m) => { if (!onRequests() || ctx.signal.aborted) return; const d = m.openRequests(ctx, me); close = () => d.close(); void d.closed.then(() => { close = null; }); }, () => { b.set({ label: "Could not open. Reload the page." }); }).finally(() => b.set({ busy: false }));
     } });
     root.box.append(b.el);
     away = ctx.place(host, { at: "#content h1", where: "last" });
