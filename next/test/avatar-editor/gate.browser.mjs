@@ -40,9 +40,14 @@ try { await checks("editor gate", async (check) => {
   await page.evaluate(() => document.getElementById("rx-avapp").remove()); await until("it is put back", () => page.evaluate(() => !!document.getElementById("rx-avapp"))); f = await ready(page); check("the editor comes back when the page throws it out", !!f);
   await f.getByText(/Last time you left/).waitFor(); check("and offers the unsaved change", true); await page.close();
 
-  // ── the avatar can't be read ──
-  w.broken = true; page = await b.open(); await page.waitForSelector("#rx-avapp[data-state=ready]", { state: "attached" }); f = frameOf(page); await f.getByText(/could not be loaded, so nothing can be changed/).waitFor();
-  check("unreadable avatar: it says so, and Save stays off", await save(f).isDisabled()); w.broken = false; await page.close();
+  // ── the avatar can't be read any more while the editor is open: the draft stays ──
+  page = await b.open(); f = await ready(page); await wear(f); await page.waitForTimeout(6000); const n = w.sent.length; w.broken = true; await save(f).click(); await f.getByText(/nothing was changed/).first().waitFor();
+  check("a later read fails: the editor and the draft stay, nothing is sent", !!frameOf(page) && await f.getByText("1 change not saved").isVisible() && w.sent.length === n, w.sent.length); await page.close();
+
+  // ── it can't be read at the start: Roblox's editor, and why ──
+  page = await b.open(); await until("the avatar can't be read: Roblox's editor comes back", () => robloxShown(page)); const line = page.locator("[data-rx=avapp-note] .n"); await line.waitFor();
+  check("unreadable avatar: no editor of ours, and one line saying why", !frameOf(page) && await page.locator("#rx-avapp").count() === 0 && /could not load your avatar.*error \(500\)/.test(await line.textContent()), await line.textContent());
+  w.broken = false; await line.getByRole("button", { name: "Open the ROXTRA editor" }).click(); f = await ready(page); check("and it opens again when Roblox answers", !!f); await page.close();
 
   check("no change went anywhere unknown", !b.leaks.some((l) => !l.startsWith("GET")), b.leaks);
 }); } finally { await b.close(); }

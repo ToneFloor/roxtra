@@ -17,7 +17,7 @@ export async function pressSave(e: Editor, bar: HTMLElement): Promise<void> {
     r = await save(e.ctx, e.me, r.now, r.want);
   }
   if (r.state === "clash") return e.say("Your avatar keeps changing somewhere else. Nothing was sent. Try again in a moment.", "bad");
-  if (r.state === "refused" || r.state === "unknown") {
+  if ("why" in r) { // refused or unknown
     if (r.now) store.follow(r.now, r.state === "unknown" ? mine : undefined);
     return e.say(r.why, "bad");
   }
