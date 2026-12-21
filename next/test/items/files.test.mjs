@@ -19,7 +19,7 @@ const server = (size, { status = 200, says } = {}) => { const seen = []; globalT
 test.after(() => { globalThis.fetch = realFetch; });
 let id = 0;
 const from = (answer, signal = never) => ({ signal, asked: 0, async ask(_url, o) { this.asked++; if (typeof answer === "number") throw { status: answer }; return o.parse(answer); } });
-const get = (answer, signal) => { const f = from(answer, signal); return m.fileBytes({ ask: f.ask.bind(f), signal: f.signal }, ++id); };
+const get = (answer, signal) => { const f = from(answer, signal); return m.fileBytes({ ask: () => f.ask.bind(f), signal: f.signal }, ++id); };
 const CDN = at("https://c0.rbxcdn.com/a");
 
 test("no cookies and no address of the page go with a download", async () => {
@@ -41,7 +41,7 @@ test("every failure has its own words", async () => {
   assert.equal(m.fileMessage(new m.NoImage()), "This item has no image inside it.");
 });
 test("the same file is fetched once; a failed one again; leaving the page stops it", async () => {
-  const seen = server(10), f = from(CDN), o = { ask: f.ask.bind(f), signal: never };
+  const seen = server(10), f = from(CDN), o = { ask: () => f.ask.bind(f), signal: never };
   await Promise.all([m.fileBytes(o, 900), m.fileBytes(o, 900)]); await m.fileBytes(o, 900);
   assert.equal(seen.length, 1);
   await m.fileBytes(o, 900, 2); assert.equal(seen.length, 2, "another version is another file");
@@ -49,6 +49,15 @@ test("the same file is fetched once; a failed one again; leaving the page stops 
   const stop = new AbortController(); globalThis.fetch = async (_u, i) => new Promise((_, no) => i.signal.addEventListener("abort", () => no(i.signal.reason)));
   const waiting = get(CDN, stop.signal); setTimeout(() => stop.abort(), 5);
   await assert.rejects(waiting, { name: "AbortError" });
+});
+
+test("closing the window ends its download, unless someone else waits for the same file", async () => { // breaks when the download belongs to the page
+  let wire; const open = []; globalThis.fetch = (_u, i) => new Promise((ok, no) => { wire = i.signal; open.push(ok); i.signal.addEventListener("abort", () => no(i.signal.reason)); });
+  const f = from(CDN), use = (c) => m.fileBytes({ ask: () => f.ask.bind(f), signal: c.signal }, 950), tick = () => new Promise((r) => setTimeout(r, 5));
+  const a = new AbortController(), alone = assert.rejects(use(a), { name: "AbortError" }); await tick(); a.abort(); await alone;
+  assert.equal(wire.aborted, true, "nobody waits: up to 16 MB saved");
+  const b = new AbortController(), c = new AbortController(), closed = assert.rejects(use(b), { name: "AbortError" }), saving = use(c); await tick(); b.abort(); await closed;
+  assert.equal(wire.aborted, false, "Download goes on"); open.at(-1)(new Response(new Uint8Array(4))); assert.equal((await saving).length, 4); assert.equal(open.length, 2);
 });
 
 // ── owned since ──

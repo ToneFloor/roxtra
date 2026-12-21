@@ -30,6 +30,10 @@ test("clear keeps what was opened after the press, and only empties one account"
   await m.changeRecent(10, { do: "clear", until: 200 });
   assert.deepEqual(saved(), { 10: [item(3, 300, { price: undefined })], 77: other, anon });
 });
+test("clear also takes an item saved while the clock was ahead", () => { // breaks when only the time of the press counts
+  const shown = [item(2, 9000), item(1, 100)], after = m.applyChange([item(3, 9500), ...shown], { do: "clear", until: m.clearUntil(shown, 500) });
+  assert.deepEqual(after.map((e) => e.id), [3]); assert.equal(m.clearUntil([], 500), 500);
+});
 test("a damaged list is never written over", async () => { // breaks when "can't read" becomes an empty list
   for (const bad of ["text", [1], { 10: "text", 77: [item(1)] }]) {
     fakeChrome({ local: { [KEY]: bad } });
