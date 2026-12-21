@@ -1,6 +1,6 @@
 # Communities and creator tools
 
-Owner key: `communities`. Status: phase 1 spec, no feature code yet. Old code read at 0.8.0 (`8921a19`).
+Owner key: `communities`. Status: built, see section 10. Sections 0 to 9 are the phase 1 spec; where they differ from section 10 or from the decisions in PLAN.md, those win. Old code read at 0.8.0 (`8921a19`).
 
 How each claim was checked:
 
@@ -487,9 +487,82 @@ Configure page markup, `/communities` for a member of several communities, real 
 | `test/unit/grouplist.test.mjs` | moves over |
 | `test/unit/peekgroups.test.mjs` | moves over |
 
-## 9. Decisions for the lead
+## 9. Questions to the lead, answered
 
-1. May the four files in section 0 move to the areas that use them?
-2. How do the browser scripts see into closed roots?
-3. At 50 own community layouts: refuse with a message (my plan), or raise the cap?
-4. Should "Leave communities" show on every community page? The setting text says "add a button to select communities", so I plan yes, still off by default.
+1. The four files move to the areas that use them (decision 18). Features 27 to 30 are theirs, 26 stay here.
+2. A test build opens closed roots (decision 19).
+3. A full list refuses with a message (decision 21).
+4. "Leave communities" stays on the bare `/communities` page (decision 22).
+
+## 10. Status
+
+**Built: 26 of 26 features.** Nothing was looked at in a browser: built, not yet checked in the app.
+
+### Files, in `next/src/features/communities/`
+
+- Community page: `layout.early`, `layout.feature`, `layout-editor`, `layout-parts`, `created`, `visits`, `funds`, `hidden-button`, `check-button` (each `.feature.ts`), `pill`, `hidden-games`, `member-check`.
+- List: `list.feature`, `list-rows`, `list-folders`, `pending.feature`, `leave.feature`, `leave`.
+- Configure: `configure.feature`, `config-tabs`, `config-members`, `config-bulk`, `config-roles`, `config-audit`, `config-revenue`.
+- Dashboard: `creator.feature`, `dashboard`, `dashboard-games`, `dashboard-money`.
+- Banned: `worker`, `messages`, `banned.feature`, `banned-page`, `banned-cards`, `banned-wearing`, `banned-api`, `banned-search.feature`.
+- Rules without a page, all unit-tested: `layout`, `folders`, `list`, `moves`, `games`, `members`, `roles`, `audit`, `suspects`, `outcome`, `leaving`, `runs`, `money`, `banned`, `visit`, `saved`, `pager`.
+- For others: `public.ts`. The hover card data (`loadGroup`, `groupIcon`) loads with the first card.
+
+### What works differently from 0.8.0, on purpose
+
+- The numbered bugs of section 4 are fixed, except 25 where only an address change can be noticed.
+- The dashboard has one "Owner" menu instead of a tab per community, because the kit's tabs can't grow and a menu holds any number. Experiences and Money are its two tabs.
+- "Find more communities" checks 25 at a time and goes on with the rest. A check that failed is asked again next time and is never called a "no".
+- A community that refuses its money says so in the Money tab. 0.8.0 removed the section.
+- Banned page: "Show all" instead of page arrows, so nothing is behind a page. A busy or failed list has "Try again". A refused one is not asked again.
+- The rebuilt picture in the People search card follows `friends.revealBanned`. 0.8.0 ignored that setting there.
+- Bulk exile and role change skip a member whose rank Roblox did not give. 0.8.0 read that as rank 0, so below everybody.
+- Closing the leave window stops the run, and a message still says what was done.
+
+### Private parts (streamer mode)
+
+- `robux`: funds pill, funds on list rows, dashboard income, DevEx value, funds, revenue and pending.
+- `amounts`: "Spent on purchases" and the latest transactions of a community.
+- `groups`: the dashboard's owner menu.
+- `friends`: friends of a banned player.
+- Tips never repeat a masked number.
+
+### Needs
+
+- Kit: `table` doesn't tell which column it is sorted by. The CSV reads that from the header's `aria-sort`.
+- Worker: `background.js` was 49 bytes under its limit after my part. The next area that adds to it will go over.
+- `/my/account` is at its limit (34.9 of 34.9 KB). My part there is about 0.5 KB.
+
+### FEATURES.md, to correct at cut-over
+
+- "Funds of communities you own": the first 8 owned ones only.
+- Dashboard: "up to 25 other communities" is now 25 per press.
+- Banned page: "Show all" instead of arrows.
+- Create page download, copy universe id, the "Whose data" picker and the sign-in link are missing there. They belong to `items`, `profile`, `settings-ui` and `accounts` now.
+
+### Old checks that changed
+
+| Old check | Now | Why |
+|---|---|---|
+| `u/communitylayout`: the 51st own layout drops the oldest | it is refused, all 50 stay | decision 21, bug 17 |
+| `u/groupextras`: no votes count as 0% | unknown, sorted last | decision 15, bug 15 |
+| `u/groupextras`: hidden games ratio `33` | `33.3%`, one format everywhere | one function instead of two |
+| `u/creator`: `earnedFromTotals("x")` is 0 | null | decision 15 |
+| `u/banned`: a game without a visit count has 0 visits | null, no text | decision 15 |
+| `u/banned`: `compactCount(-4)` is "0" | a negative count is unknown before it is formatted | core's `short` replaces it |
+| `u/bannedviews`: `Feed`, `createRow`, `perPage`, `pageState`, `nameFiller`, `iconFiller`, `initialOf`, `iconMap` | gone, with their checks | the kit's `list`, core's `batch`, `person` and `thumb` do this and have their own tests |
+| `u/bannedviews`: built page asks no outfit or inventory service | not ported | `banned.browser.mjs` lists every request that has no mock |
+| `u/bannedportrait` | not ported | it tests DOM order with stubs; the picture is swapped in on `load`, to be seen on the PC |
+| sequential runner tests | gone here | core's `bulk` and `write`; mine are in `runs.test.mjs` |
+
+Not covered by any check: the picture swap in the banned header, and that a page script can't press the pills (the kit's `real` guard has its own test).
+
+### Browser scripts, none of them run yet
+
+`node next/build.mjs --test`, then with `RX_OUT=dist-next-test`: `next/test/communities/{community,list,configure,creator,banned}.browser.mjs`.
+
+Old scripts that cover this area: `test/e2e-groupextras`, `e2e-communitylayout`, `e2e-groupconfig`, `e2e-creator`, `e2e-banned` (case 1 calls live Roblox), `e2e-peekgroups-trusted`, and the People search part of `e2e-navsuggest`. Expect failures on selectors only:
+
+- Kept: `#rx-cl-btn`, `#rx-cl-lay`, `[data-key]`, `.rx-gx-created`, `-visits`, `-funds`, `-hidden`, `-check`, `#rx-gl-bar`, `.rx-gl-pin`, `.rx-gx-folder`, `.rx-gx-add`, `.rx-gx-pend`, `#rx-gc`, `.rx-gc-jump`, `#rx-gx-leave`, `#rx-banned`, `#rx-sb-card`.
+- Gone: `.rx-gx-card`, `.rx-gx-modal`, `.rx-gx-row`, `.rx-gc-*`, `#rx-confirm`, `#rx-creator`, `.rx-cr-*`, `.rx-cf-*`, `#rx-banned-outfit`, `.rx-bp-*`, and every native select. The windows are the kit's dialogs.
+- The layout editor has grips and a keyboard way instead of arrow buttons. A folder is deleted from its "..." menu.
