@@ -35,6 +35,7 @@ export function readOutcome(status: number, body: unknown): Outcome {
   if (b && typeof b["failureReason"] === "string" && num(wait))
     return { kind: "refused", code: "EconomicRestriction", message: `Roblox is holding purchases on your account for about ${Math.max(1, Math.round(wait))} min. Nothing was bought.` };
   if (status >= 200 && status < 300 && b?.["purchased"] === true && !failed) return { kind: "bought", pending: b["pending"] === true };
+  if (b?.["purchased"] === true) return { kind: "unknown", message: `Roblox's answer contradicts itself. ${CHECK}` };
   const codes = [b?.["errorMessage"], b?.["reason"], b?.["purchaseResult"]].map(str).filter((c) => c && c !== "Success"), code = codes.find(known) ?? codes[0] ?? "", said = known(code);
   if (said) return { kind: "refused", code, ...said };
   if (b?.["pending"] === true) return { kind: "unknown", message: `Roblox is still working on this purchase. ${CHECK}` };

@@ -262,3 +262,47 @@ test("spendOf: only Roblox's purchase addresses", () => {
   assert.equal(M.spendOf("POST", "https://economy.roblox.com.evil.com/v1/purchases/products/5", null), null);
   assert.deepEqual(M.spendOf("POST", "https://economy.roblox.com/v1/purchases/products/5?x=1", null).ids, { product: 5 });
 });
+
+// ── found in review: slow answers and old confirms ──
+const REFUSED = { status: 200, body: { purchased: false, errorMessage: "InsufficientBalance" } }, DAY = Date.now;
+const at = async (ms, run) => { Date.now = () => DAY() + ms; try { return await run(); } finally { Date.now = DAY; } };
+
+test("a refusal that comes after a second try closes nothing", async () => { // breaks if the end is saved without looking at the other tries
+  let late; R.answer = () => new Promise((r) => { late = () => r(REFUSED); });
+  const slow = gate.pay((await gate.check(HAT)).order); await new Promise((r) => setTimeout(r, 20));
+  const { payment } = await tab2.check(HAT); R.answer = () => ({ status: 0, body: null });
+  await at(130_000, async () => { const c = await tab2.check(HAT, { again: payment }); assert.equal((await tab2.pay(c.order, { again: payment })).kind, "unknown"); });
+  late(); assert.equal((await slow).kind, "refused");
+  assert.equal((await gate.check(HAT)).reason, "open"); assert.equal(R.sent.length, 2); assert.equal(new Set(R.sent.map((s) => s.body.idempotencyKey)).size, 1);
+});
+test("a slow first try still blocks the second one after 60 s, also when one of two has ended", async () => { // breaks if the wait is shorter than a try can take, or one try ends the wait of another
+  R.answer = () => new Promise(() => {}); const c = await gate.check(HAT); void gate.pay(c.order); await new Promise((r) => setTimeout(r, 20));
+  const { payment } = await tab2.check(HAT);
+  assert.equal((await at(70_000, async () => tab2.pay((await tab2.check(HAT, { again: payment })).order, { again: payment }))).kind, "open");
+  await M.ledger.settle(10, payment.id, "unknown", U(9)); // another try's end
+  assert.equal((await tab2.pay((await tab2.check(HAT, { again: payment })).order, { again: payment })).kind, "open"); assert.equal(R.sent.length, 1);
+});
+test("two confirms open: after one is paid, the other sends nothing", async () => { // breaks if the second press only looks for open payments
+  const a = await gate.check(HAT), b = await tab2.check(HAT); await gate.pay(a.order);
+  const r = await tab2.pay(b.order); assert.deepEqual([r.kind, r.code, r.owned, R.sent.length], ["refused", "Paid", true, 1]);
+  const server = { viewer: 10, kind: "ps_renew", target: "91", name: "Base", price: 100, answer: "status", since: Date.now(), request: () => ({ url: "https://games.roblox.com/v1/vip-servers/91/subscription", body: {}, collectible: false }) };
+  assert.equal((await gate.pay(server)).kind, "bought"); const s = await tab2.pay(server); assert.deepEqual([s.kind, s.owned, R.sent.length], ["refused", false, 2]);
+  await new Promise((r) => setTimeout(r, 2)); assert.equal((await tab2.pay({ ...server, since: Date.now() })).kind, "bought", "read again: a wanted second one");
+});
+test("a confirm that was open for long reads the ownership again", async () => {
+  const c = await gate.check(HAT), old = { ...c.order, since: c.order.since - 10_000 };
+  R.owned["Asset:1"] = true; let r = await gate.pay(old); assert.deepEqual([r.kind, r.owned], ["refused", true]);
+  R.owned["Asset:1"] = new Error("500"); r = await gate.pay(old); assert.deepEqual([r.kind, r.code], ["refused", "Unreadable"]);
+  assert.deepEqual([R.sent.length, (await jobs()).length], [0, 0]);
+  R.owned["Asset:1"] = false; assert.equal((await gate.pay(old)).kind, "bought");
+});
+test("run: a tab that slept past its turn buys nothing while another one runs", async () => { // breaks if the turn is only taken at the start
+  const real = M.ledger.lease; let n = 0;
+  const g = M.createGate({ ...io(), ledger: { ...M.ledger, lease: (uid, id, on) => on && ++n > 1 ? Promise.resolve(false) : real(uid, id, on) } });
+  const r = await g.run(plan([1, 55], [2, 20]), { viewer: 10, signal: new AbortController().signal, progress() {} });
+  assert.deepEqual([r.bought, r.failed, r.notSent, R.sent.length], [[], "Asset:1", ["Asset:2"], 0]); assert.match(r.reason, /Another tab/);
+});
+test("an answer that contradicts itself is unknown", async () => {
+  for (const body of [{ purchased: true, statusCode: 500 }, { purchased: true, statusCode: 400, errorMessage: "PriceMismatch" }]) assert.equal(M.readOutcome(200, body).kind, "unknown");
+  assert.equal(M.readOutcome(400, { purchased: true }).kind, "unknown");
+});

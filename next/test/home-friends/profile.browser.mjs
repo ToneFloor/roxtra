@@ -1,0 +1,52 @@
+// The profile header in the built extension, everything mocked: node next/build.mjs --test && RX_OUT=dist-next-test node next/test/home-friends/profile.browser.mjs
+// Breaks if: Roblox's Unfriend, a cancelled request or a trusted friend request goes out before a real Yes or twice, the window names somebody the page made up,
+// or a control shows while its switch is off.
+import assert from "node:assert/strict";
+import { openBrowser } from "../browser.mjs";
+import { friendRoutes, homeRoutes, ME, profilePage, profileRoutes, put, stored, THEM, wrong } from "./mocks.mjs";
+
+const TRACK = `roxtra.friends.track@${ME}`, sentOnly = (log) => log.filter((l) => /^POST/.test(l));
+const b = await openBrowser();
+try {
+  await put(b, { [`roxtra.tags.cats@${ME}`]: { defs: [{ id: "c1", name: "Family", color: "#3d7fd9" }], assign: { [THEM]: ["best", "c1"] }, titles: { [THEM]: "brother" } }, [TRACK]: { snapshot: [{ id: THEM, name: "Them" }, { id: 43, name: "x" }], gone: [] } });
+  const log = [], world = { friend: true, status: "RequestSent", trust: "Friends" }, routes = { ...homeRoutes(log), ...friendRoutes(log), ...profileRoutes(log, world) };
+  let page = await b.page(`/users/${THEM}/profile`, profilePage(), routes);
+  const unfriended = () => page.evaluate(() => window.unfriended), ask = page.getByRole("alertdialog");
+  const row = page.locator("#rx-tags"); await row.getByText("Video Star").waitFor();
+  assert.match((await row.innerText()).replace(/\s+/g, " "), /brother.*Best friend.*Video Star.*Family/);
+  assert.equal(await page.locator('[data-rx="cancel-request"],[data-rx="trusted"]').count(), 0, "both are off by default");
+  assert.equal(log.some((l) => l.startsWith("live")), false, "and ask nothing");
+
+  // the question before Unfriend
+  await page.locator("#more").click(); await page.getByRole("menuitem").click(); await ask.waitFor();
+  const words = await ask.innerText(); assert.ok(words.includes("@them") && !words.includes("Someone else"), words);
+  assert.equal(await unfriended(), 0, "nothing before the answer");
+  await ask.getByRole("button", { name: "Cancel" }).click(); await ask.waitFor({ state: "detached" }); assert.equal(await unfriended(), 0);
+  await page.getByRole("menuitem").click(); await ask.getByRole("button", { name: "Unfriend" }).click();
+  await page.waitForFunction(() => window.unfriended > 0); await page.waitForTimeout(500);
+  assert.equal(await unfriended(), 1, "Roblox's own button, once");
+  assert.deepEqual((await stored(b, TRACK)).snapshot.map((f) => f.id), [43], "you did it: never listed as gone");
+
+  // trusted friend
+  await b.set({ "friends.trusted": true, "friends.cancelRequest": true });
+  await page.getByRole("button", { name: "Add trusted friend" }).click(); await ask.waitFor();
+  assert.deepEqual(sentOnly(log), []);
+  await ask.getByRole("button", { name: "Cancel" }).click(); await ask.waitFor({ state: "detached" }); assert.deepEqual(sentOnly(log), []);
+  await page.getByRole("button", { name: "Add trusted friend" }).click(); await ask.getByRole("button", { name: "Send request" }).click();
+  await page.waitForTimeout(1200);
+  assert.equal(sentOnly(log).length, 1); assert.match(sentOnly(log)[0], /send-trusted-friend-request/);
+  await page.close();
+
+  // cancel a request
+  log.length = 0;
+  page = await b.page(`/users/${THEM}/profile`, profilePage({ state: "pending" }), routes);
+  const ask2 = page.getByRole("alertdialog"), cancel = page.locator('[data-rx="cancel-request"]').getByRole("button");
+  await cancel.click(); await ask2.getByRole("button", { name: "Keep it" }).click(); await ask2.waitFor({ state: "detached" });
+  assert.deepEqual(sentOnly(log), []);
+  world.status = "Friends"; // they accepted meanwhile
+  await cancel.click(); await ask2.getByRole("button", { name: "Cancel request" }).click();
+  await page.getByText("They already answered. Reload the page.").waitFor();
+  assert.deepEqual([log.includes("live status"), sentOnly(log)], [true, []], "asked again, and a new friend is not removed");
+  assert.deepEqual(wrong(b), []);
+  console.log("PASS profile");
+} finally { await b.close(); }
