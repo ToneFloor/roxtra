@@ -3,7 +3,7 @@
 import { h, report, type Feature, type Start } from "../../core";
 import { button, enter, exit, mount } from "../../ui";
 import { progress, segments } from "../../ui/flow.shared";
-import { asAvatar3dError, buildItemAvatar, loadViewer, lookToV2, outfitLook, plainNote, playEmote, previewable, renderBody, wornLook, type V2Avatar, type ViewerHandle, type ViewerSource } from "../avatar/public.shared";
+import { asAvatar3dError, buildItemAvatar, loadViewer, lookToV2, outfitLook, plainNote, playEmote, previewable, renderBody, wornLook, type V2Avatar, type ViewerHandle, type ViewerSource } from "../avatar/public";
 import { sleep, viewer } from "../../core/net";
 import { asker, statusOf } from "./ask";
 import { detailsOf } from "./data";

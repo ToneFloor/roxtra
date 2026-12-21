@@ -1,6 +1,6 @@
 // The Avatar row: Wear / Take off for an item you own. The control, its question and the one request behind it are the avatar area's.
 import type { Feature, Start } from "../../core";
-import { wearControl } from "../avatar/public.shared";
+import { wearControl } from "../avatar/public";
 import { viewer } from "../../core/net";
 import { asker } from "./ask";
 import { detailsOf } from "./data";
