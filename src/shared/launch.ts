@@ -36,6 +36,7 @@ export function openUri(uri: string): void {
  *  opened: "player" (Roblox's own launch: ticket + roblox-player:), "fallback" (roblox:// link), "none" (no target). */
 export function joinGame(target: JoinTarget | null | PromiseLike<JoinTarget | null>, fallback?: (t: JoinTarget) => void): Promise<"player" | "fallback" | "none"> {
   const started = Date.now();
+  (globalThis as { __rxJoin?: unknown }).__rxJoin = Promise.resolve(target).catch(() => null); // what the launch notice says it is joining (content/joinInfo.ts)
   return Promise.resolve()
     .then(() => import(/* @vite-ignore */ chrome.runtime.getURL("content/roblox-launch.js")) as Promise<typeof import("./robloxLaunch")>)
     .then((m) => m.launch(target, { started, fallback }), async () => { // launcher unavailable (extension reloaded): the old link

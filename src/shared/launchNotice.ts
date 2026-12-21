@@ -70,7 +70,8 @@ function close() {
 }
 function onKey(e: KeyboardEvent) { if (e.key === "Escape" && !e.defaultPrevented) close(); } // no preventDefault: Esc still reaches the page
 
-function render(l: Launch, hideNames: boolean) {
+function render(l: Launch, hideNames: boolean, s?: Settings) {
+  const info = s?.["games.joinInfo"] === true, showMs = info ? 30_000 : SHOW_MS; // server details arrive after the game starts
   injectStyle("roxtra-launch", CSS);
   clearTimeout(closeT); clearTimeout(hintT);
   document.getElementById(ID)?.remove(); // one notice: a new launch replaces the old one at once
@@ -83,7 +84,7 @@ function render(l: Launch, hideNames: boolean) {
     h("button", { type: "button", class: "rx-ln-x", "aria-label": "Dismiss", title: "Dismiss (Esc)", onclick: close }),
     h("span", { class: "rx-ln-bar", "aria-hidden": "true" }));
   // hover or focus keeps it open; leaving starts the full time again
-  const arm = () => { clearTimeout(closeT); if (el.isConnected && !el.matches(":hover,:focus-within")) closeT = window.setTimeout(close, SHOW_MS); };
+  const arm = () => { clearTimeout(closeT); if (el.isConnected && !el.matches(":hover,:focus-within")) closeT = window.setTimeout(close, showMs); };
   el.addEventListener("pointerenter", () => clearTimeout(closeT));
   el.addEventListener("pointerleave", arm);
   el.addEventListener("focusin", () => clearTimeout(closeT));
@@ -93,9 +94,12 @@ function render(l: Launch, hideNames: boolean) {
   shown = l; rewatch();
   hintT = window.setTimeout(() => { hint.hidden = false; }, HINT_MS);
   arm();
+  const target = (globalThis as { __rxJoin?: PromiseLike<import("./launch").JoinTarget | null> }).__rxJoin;
+  if (info && s && target) void (import(/* @vite-ignore */ chrome.runtime.getURL("content/joininfo-ui.js")) as Promise<typeof import("../content/joinInfo")>)
+    .then((m) => m.attach(el, target, s)).catch(() => {});
 }
 
 /** Loaded through launch.ts. Never launches anything. Unreadable settings hide names (the safe side). */
 export function showLaunch(l: Launch): void {
-  void loadSettings().then((s) => render(l, namesHidden(s)), () => render(l, true));
+  void loadSettings().then((s) => render(l, namesHidden(s), s), () => render(l, true));
 }

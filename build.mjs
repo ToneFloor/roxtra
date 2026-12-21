@@ -188,6 +188,17 @@ const lazy = {
   "content/profilemore-ui": "src/content/profileMore.ts", // social links, Follows you, ID verification, community roles on profiles (RoValra ports), imported by pages/profile.ts
   "content/gametools-ui": "src/content/gameTools.ts", // ALT text, free badge quota, server restart/shutdown on game pages (RoValra ports), imported by pages/game.ts
   "content/privateserver-ui": "src/content/privateServer.ts", // private server overview on /private-server/configure, imported by pages/misc.ts while servers.privatePage is on
+  // RoValra ports, game pages (2026-12-21), each imported only while its setting is on:
+  "content/gameevents-ui": "src/content/gameEvents.ts", // events tab / section
+  "content/trailer-ui": "src/content/gameTrailer.ts", // trailer button + video streamer
+  "content/quickoutfits-ui": "src/content/quickOutfits.ts", // quick outfits dialog
+  "content/badgegrid-ui": "src/content/badgeGrid.ts", // badge List/Grid
+  "content/shopwidgets-ui": "src/content/shopWidgets.ts", // in-game shop + discounts in the Store tab
+  "content/passes-ui": "src/content/restrictedPasses.ts", // passes of private games, by buyhelpers.ts
+  "content/privatequick-ui": "src/content/quickPlayPrivate.ts", // private servers beside Quick Play
+  "content/psnew-ui": "src/content/psNew.ts", // friends allowed on a new private server
+  "content/psnew-hook": "src/content/psNewHook.ts", // its PAGE-world listener, a <script> tag added only while it is on
+  "content/joininfo-ui": "src/content/joinInfo.ts", // server details in the launch notice
 };
 // Stylesheets pulled in with @import only while their setting is on (web_accessible, never in a manifest injection):
 const lazyCss = {
