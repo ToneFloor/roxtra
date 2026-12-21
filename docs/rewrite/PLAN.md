@@ -86,3 +86,8 @@ Say what is done, what is not, and what you did not check. "Done" needs the comm
 7. **Presets keep their current contents**, "Recommended" included.
 8. **Anything from outside with a size** (files, lists, strings) gets a limit on time as well as bytes, and heavy parsing stays off the page's main thread.
 9. Closing or leaving a view cancels its pending requests, retries and countdowns.
+10. **One payment gate for everything that spends Robux** (quick buy, copy outfit, limiteds, MCP). `catalog-buying` owns it and lands it first in phase 2; the others use its `public.ts`. The gate saves "payment started" per account before it sends, so a payment with an unknown outcome blocks a repeat even after a reload or from a second tab. Failing to read the price, the balance or the ownership means stop, never "go ahead". Closing the panel stops the run before the next purchase. MCP keeps its tool answers. New storage keys are fine; old ones keep their shape.
+11. **Account actions take their target from the URL or Roblox's API, never from page elements.** The name shown in the confirm comes from the API for that same id. The request is tied to the account that saw the dialog. A timeout is reported as "may have worked", not as a failure.
+12. `discover-chat` owns moving old bookmarks over (`normalizeBookmarks`). `profile` keeps the bot check and the user data store, and shares them through its `public.ts`.
+13. Copy outfit stays on by default.
+14. Every Robux amount and private count we draw is masked in streamer mode.
