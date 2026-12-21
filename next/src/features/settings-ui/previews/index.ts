@@ -1,5 +1,6 @@
 // The examples: drawn from the settings as they are now, or as they would be with this one on. Nothing here saves anything.
-import { hiddenParts, togglePreset, type Get, type Part } from "../../look/public.shared";
+import { hiddenParts, type Get, type Part } from "../../look/public.shared";
+import { togglePreset } from "../streamer";
 import type { Opt, Value, Values } from "../model";
 import { blocker } from "../model";
 import type { Previews } from "../view/parts";
