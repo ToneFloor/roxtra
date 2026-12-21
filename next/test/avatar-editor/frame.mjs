@@ -18,11 +18,12 @@ export const look = (assets, over = {}) => ({ type: "R15", assets, colors: color
 let n = 0;
 /** The 3D engine is not needed to load a tool: an empty one keeps these tests quick. */
 const noEngine = { name: "no-engine", setup(b) { b.onResolve({ filter: /^(?:roavatar-renderer|three|rx:effects)$/ }, (a) => ({ path: a.path, namespace: "none" })); b.onLoad({ filter: /.*/, namespace: "none" }, () => ({ contents: "module.exports = {};", loader: "js" })); } };
-/** `code` as it runs in the frame: like kit.load, with the page's request file in the place of core/net. */
-export async function loadPage(code) {
+/** `code` as it runs in the frame: like kit.load, with the page's request file in the place of core/net. `stubs`: { "./file": code to use instead }. */
+export async function loadPage(code, stubs = {}) {
+  const stub = { name: "stubs", setup(b) { b.onResolve({ filter: /^\.\// }, (a) => stubs[a.path] ? { path: a.path, namespace: "stub" } : undefined); b.onLoad({ filter: /.*/, namespace: "stub" }, (a) => ({ contents: stubs[a.path], loader: "js" })); } };
   const t = await settingsTables();
   const r = await esbuild.build({ stdin: { contents: code, resolveDir: SRC, loader: "ts" }, bundle: true, format: "esm", target: "es2022", write: false, logLevel: "error", define: { __RX_TEST__: "true" },
-    plugins: [noEngine, tablesPlugin({ "rx:settings": t["rx:settings"], "rx:limits": t["rx:limits"] }), framePlugin, rulesPlugin] });
+    plugins: [stub, noEngine, tablesPlugin({ "rx:settings": t["rx:settings"], "rx:limits": t["rx:limits"] }), framePlugin, rulesPlugin] });
   return import(`data:text/javascript;base64,${Buffer.from(r.outputFiles[0].text).toString("base64")}#page${n++}`);
 }
 /** Roblox with a memory. `w.next`: how the next change is answered: { status, json }, "lost" (nothing arrives), "silent" (it worked, the answer is lost). */
