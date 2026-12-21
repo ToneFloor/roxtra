@@ -168,7 +168,7 @@ await send(openLog, { id: 5 });   // rejects with a text you can show
 
 ## Budgets
 
-The build fails when a page starts with more than half of 0.8.0's bytes, and prints every page. Counted: core, theme, early scripts, and all default-on features with `when` now, dom, idle or appears, with the shared files they need (the UI kit too). `node next/build.mjs` names the biggest files. Numbers: `next/budgets.json`.
+The build fails when a page starts with more than half of 0.8.0's bytes, and prints every page. Counted: core, theme, early scripts, and all default-on features with `when` now, dom, idle or appears, with the shared files they need (the UI kit too). `node next/build.mjs` names the biggest files. Numbers: `next/budgets.json`. The tight pages are messages, search, private server and other: the limit is 21 KB and the core with theme takes 19. The UI kit alone (15 KB) does not fit there at page start, so load it on `near`, `hover`, a message or a click.
 
 ## What web pages can see
 
