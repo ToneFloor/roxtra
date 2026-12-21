@@ -1,10 +1,10 @@
 // The Accounts page in the built extension, all mocked: node next/build.mjs --test && node next/test/accounts/page.browser.mjs
 // Breaks if: a login is stored without a passphrase or in plain text, a pasted login stays on the page or changes who is signed in, a dead login signs
-// anyone out, switching loses an unsaved account without asking, an erase or export works without its word, or a script outside gets an answer.
+// anyone out, switching loses an unsaved account without asking, an erase or export works without its word, or a script outside gets an answer, or a name can be read in Streamer mode.
 // SHOTS=<folder> also saves pictures.
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { agree, ask, LOGIN, MARKS, openAccounts, PASS, until } from "./mocks.mjs";
+import { agree, ask, LOGIN, MARKS, NAMES, openAccounts, PASS, readable, until } from "./mocks.mjs";
 
 const b = await openAccounts(), SHOTS = process.env.SHOTS, clean = async (why) => { const all = await b.everything(); for (const [n, m] of Object.entries(MARKS)) assert.ok(!all.includes(m), `${why}: ${n}'s login is readable in storage`); };
 try {
@@ -57,7 +57,7 @@ try {
   assert.equal(await b.jar(), "alice"); assert.deepEqual(await rows(), [101, 102, 103]);
   // somebody signed in elsewhere since the page was drawn
   await b.signIn("else"); await $('[data-user="102"] .ax-switch').click(); await page.getByRole("dialog").getByText("Someone Else").waitFor(); assert.equal(await b.jar(), "else");
-  await page.locator("dialog[open]").last().getByRole("button", { name: "Switch without saving" }).click(); await until("Bob is signed in", async () => (await b.jar()) === "bob"); await page.locator('[data-user="102"]').getByText("Signed in now").waitFor();
+  await page.locator("dialog[open]").last().getByRole("button", { name: "Switch without saving" }).click(); await page.getByRole("alertdialog").waitFor(); assert.equal(await b.jar(), "else", "the kit's confirm first"); await agree(page, "Switch without saving"); await until("Bob is signed in", async () => (await b.jar()) === "bob"); await page.locator('[data-user="102"]').getByText("Signed in now").waitFor();
 
   // edit, move with the keyboard, remove
   await page.getByRole("button", { name: "Edit Carol (@carol_c)" }).click(); await $('[data-user="103"] .ax-label').fill("Trading"); await page.keyboard.press("Enter");
@@ -86,6 +86,15 @@ try {
   await $("#ax-unlock-pass").fill(PASS); await page.keyboard.press("Enter"); await $("#ax-current").waitFor();
   // a saved login that has died: said, and the browser's login stays
   await b.ctx.clearCookies(); await b.signIn("alice"); b.roblox.silent = true; await $('[data-user="102"] .ax-switch').click(); await $("#ax-msg").waitFor(); assert.equal(await b.jar(), "alice"); await shot("12-refused"); b.roblox.silent = false;
+
+  // Streamer mode, turned on while the page is open: no name or picture can be read, not in the list, a confirm or a message, and the page still works
+  assert.ok((await page.evaluate(readable, NAMES)).length > 4, "control: off, names can be read");
+  await b.set({ "streamer.preset": "streaming" }); await $("#ax-refresh").click(); const bare = () => page.evaluate(readable, NAMES);
+  await until("the messages with names are gone", async () => !(await page.getByRole("status").count()), 9000); assert.deepEqual(await bare(), []); await shot("15-streamer");
+  await $('[data-user="102"] .ax-switch').click(); await said("Switched to this account"); assert.equal(await b.jar(), "bob"); assert.deepEqual(await bare(), []);
+  await page.reload(); await $(".ax-row").first().waitFor(); assert.deepEqual(await bare(), [], "masked from the first drawing on");
+  await page.getByRole("button", { name: "Edit this account" }).first().click(); await $('[data-user="101"] .ax-remove').click(); await page.getByRole("alertdialog").waitFor(); assert.deepEqual(await bare(), []); await agree(page, "Cancel");
+  await b.set({ "streamer.preset": "off" });
 
   // no other page, not even another one of ours, gets an answer
   assert.equal((await ask(page, "state")).ok, true, "control"); assert.equal((await ask(await b.own("options.html"), "state")).code, "sender", "another extension page is refused");

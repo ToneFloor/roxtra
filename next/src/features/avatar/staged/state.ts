@@ -19,20 +19,23 @@ export function makeStage(first: Look, rules: Rules, t: StageTools) {
   let base = first, draft: WAsset[] = first.assets, sel = 0, busy = false, before: WAsset[] | null = null;
   const hist = new History<WAsset[]>(), runs = new Set<() => void>();
   const changed = () => { if (sel && !draft.some((a) => a.id === sel)) sel = 0; for (const r of [...runs]) r(); };
+  const wait = (): boolean => { if (busy) t.say("Your avatar is being saved. One moment."); return busy; };
   const dirty = () => !sameLook(draft, base.assets);
   /** One finished change. */
   function commit(next: WAsset[]): void {
-    if (JSON.stringify(next) === JSON.stringify(draft)) return;
+    if (wait() || JSON.stringify(next) === JSON.stringify(draft)) return;
     hist.record(draft); draft = next; changed();
   }
   /** Roblox has something else than we thought: the user's changes go on top of it. */
   function take(l: Look): void {
     const same = sameLook(l.assets, base.assets) && JSON.stringify([l.type, l.colors, l.scales]) === JSON.stringify([base.type, base.colors, base.scales]);
     if (busy || same) return;
-    const kept = dirty();
+    const kept = dirty(), was = new Set(base.assets.map((a) => a.id)), added = draft.filter((a) => !was.has(a.id));
     draft = kept ? rebase(base.assets, draft, l.assets, rules) : l.assets;
     base = l; before = null; hist.clear();
-    if (kept) t.say("Your avatar changed on Roblox. Your unsaved changes are kept on top.");
+    const lost = added.filter((a) => !draft.some((x) => x.id === a.id));
+    if (lost.length) t.say(`Your avatar changed on Roblox and there is no room for ${lost.map((a) => a.name).join(", ")} any more. Your other changes are kept.`, "bad");
+    else if (kept) t.say("Your avatar changed on Roblox. Your unsaved changes are kept on top.");
     changed();
   }
   const edit: Edit = (cur) => {
@@ -48,6 +51,7 @@ export function makeStage(first: Look, rules: Rules, t: StageTools) {
     select(id: number): void { sel = draft.some((a) => a.id === id) ? id : 0; changed(); },
     /** false: it does not fit, and the user was told. */
     toggle(item: WAsset): boolean {
+      if (wait()) return false;
       const r = stageToggle(draft, item, rules);
       if ("error" in r) { t.say(`Not added. ${r.error}`, "bad"); return false; }
       commit(r.assets);
@@ -55,8 +59,8 @@ export function makeStage(first: Look, rules: Rules, t: StageTools) {
       return true;
     },
     // a slider or a handle: one undo step from the first move to the release
-    begin(): void { before ??= draft; },
-    refine(id: number, r: Refine): void { const w = withRefine(draft, id, r, rules); if ("assets" in w) { draft = w.assets; changed(); } },
+    begin(): void { if (!busy) before ??= draft; },
+    refine(id: number, r: Refine): void { if (busy) return; const w = withRefine(draft, id, r, rules); if ("assets" in w) { draft = w.assets; changed(); } },
     end(): void { const was = before; before = null; if (was && JSON.stringify(was) !== JSON.stringify(draft)) hist.record(was); changed(); },
     undo(): void { const p = busy ? undefined : hist.undo(draft); if (p) { draft = p; changed(); } },
     redo(): void { const n = busy ? undefined : hist.redo(draft); if (n) { draft = n; changed(); } },
@@ -67,7 +71,7 @@ export function makeStage(first: Look, rules: Rules, t: StageTools) {
       const r = await t.change(edit).catch((e: unknown): Outcome => ({ state: "refused", why: e instanceof Error ? e.message : "Nothing was sent. Try again." }));
       busy = false;
       const look = "look" in r ? r.look : null;
-      if (r.state === "done") { if (look) { base = look; draft = look.assets; } else base = { ...base, assets: draft }; t.say("Saved to your avatar.", "good"); t.saved(); }
+      if (r.state === "done") { if (look) { base = look; draft = look.assets; } else base = { ...base, assets: draft }; hist.clear(); t.say("Saved to your avatar.", "good"); t.saved(); } // an older step would take off what was added elsewhere
       else { if (look) take(look); t.say("why" in r ? r.why : "Your avatar changed on Roblox. Look again, then save.", "bad"); }
       changed();
     },

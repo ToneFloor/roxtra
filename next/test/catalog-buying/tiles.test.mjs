@@ -83,7 +83,7 @@ test("hidden tiles", async () => {
   const c = fakeChrome(), page = fakePage("https://www.roblox.com/home"), user = page.el("meta", { name: "user-data" }); user.dataset = { userid: "10" }; page.head.append(user);
   const row = page.el("div"), tile = (u) => page.el("li", { class: "game-card" }, page.el("a", { href: `https://www.roblox.com/games/1/A?placeId=1&universeId=${u}` }));
   const [five, fifty, none] = [tile(5), tile(55), tile("x")]; row.append(five, fifty, none); page.body.append(row); row.getBoundingClientRect = () => ({ top: 0, bottom: 10 });
-  const H = await load("", { code: 'export * from "./features/catalog-buying/tiles/hidden.shared"; export { hiddenList } from "./features/discover-chat/public";' });
+  const H = await load("", { code: 'export * from "./features/catalog-buying/tiles/gone.shared"; export { hiddenList } from "./features/discover-chat/public";' });
   const gone = () => [five, fifty, none].map((t) => t.getAttribute("data-rx-gone") !== null);
   for (const t of [five, fifty, none]) { t.hasAttribute = (k) => t.getAttribute(k) !== null; t.toggleAttribute = (k, on) => { if (on) t.setAttribute(k, ""); else t.removeAttribute(k); }; }
   const glide = (_, run) => run();

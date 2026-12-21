@@ -3,7 +3,6 @@
 // frame (pages/switcher.ts), and the worker answers only that page.
 import type { Feature, Start } from "../../../core";
 import { h } from "../../../core";
-import { mask } from "../../../ui";
 import { openDialog } from "../../../ui/window.shared";
 import { tellWindow } from "../link";
 import { gate } from "./gate";
@@ -22,8 +21,8 @@ function open(back: HTMLElement | null, closed: () => void): () => void {
   const win = openDialog({
     title: "Switch Accounts", size: "s", closed: true,
     css: ".k-wn>.k-bd{padding:0;overflow:hidden}iframe{display:block;width:100%;height:min(360px,calc(100dvh - 120px));border:0;border-radius:0 0 var(--rx-r3) var(--rx-r3);color-scheme:normal}",
-    // Tab past the end comes back to the Close button
-    body: [mask(frame, "ownName"), h("div", { tabindex: 0, onfocus: () => win.el.querySelector<HTMLElement>("header button")?.focus() })],
+    // never a filter or a fade on the frame: a confirm inside it would refuse every press. Names are masked inside. Tab past the end comes back to the Close button
+    body: [frame, h("div", { tabindex: 0, onfocus: () => win.el.querySelector<HTMLElement>("header button")?.focus() })],
     onClose: () => { shut = null; off.abort(); closed(); void tellWindow(false); },
   });
   win.root.host.id = ID;

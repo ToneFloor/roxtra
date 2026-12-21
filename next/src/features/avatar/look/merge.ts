@@ -43,6 +43,8 @@ export function merge(truth: Item[], rv: number[], req: Item[], typeOf: (id: num
     return out;
   };
   const count = (l: Item[], ids: number[]) => l.filter((x) => { const t = typeOf(x.id); return t !== undefined && ids.includes(t); }).length;
+  /** A shirt, a head: what is worn in the slot of the added one goes, also when the editor does not know it is there. */
+  const slot = (id: number, add: Item) => { const t = typeOf(add.id); return t !== undefined && !stack(add.id) && typeOf(id) === t; };
   const fits = (l: Item[]) => count(l, ACC) <= cap[0] && count(l, LAY) <= cap[1];
   let a: Item | undefined, off = 0;
   if (clicked && (qset.has(clicked) || rset.has(clicked) || tset.has(clicked))) {
@@ -55,12 +57,12 @@ export function merge(truth: Item[], rv: number[], req: Item[], typeOf: (id: num
   let out: Item[];
   if (off) out = build((id) => id === off);
   else if (a) {
-    const item0 = a, layered = LAY.includes(typeOf(a.id) ?? -1), kept = build((id) => id === item0.id || (removed.has(id) && !stack(id)));
+    const item0 = a, layered = LAY.includes(typeOf(a.id) ?? -1), kept = build((id) => id === item0.id || (removed.has(id) && !stack(id)) || slot(id, item0));
     // Roblox numbered the new layer from its stale list (the kept same-type layer gone): put it outermost, as RoGold does (max order + 1)
     const orders = kept.filter((x) => LAY.includes(typeOf(x.id) ?? -1)).map((x) => Number(x.meta?.order) || 0), top = Math.max(0, ...orders);
     const item = layered && a.meta && orders.length && !(Number(a.meta.order) > top) ? { ...a, meta: { ...a.meta, order: top + 1 } } : a;
     out = [...kept, item];
-    if (!fits(out)) { out = build((id) => id === item0.id || removed.has(id), a); if (!fits(out)) return null; }
+    if (!fits(out)) { out = build((id) => id === item0.id || removed.has(id) || slot(id, item0), a); if (!fits(out)) return null; }
   } else {
     const st = [...removed].filter(stack);
     out = build((id) => removed.has(id) && (!stack(id) || st.length === 1));

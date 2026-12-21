@@ -104,12 +104,13 @@ export function makeChanger(net: Net, turn: <T>(uid: number, run: () => Promise<
     /** What would happen. Changes nothing. */
     preview: make,
     /** `shown`: the preview the user agreed to. Without it, only for a change that is plain from the button itself (one item on or off). */
-    change: (ctx: Life, as: number, edit: Edit, o: { shown?: Preview; label?: string } = {}): Promise<Outcome> => turn(as, async (): Promise<Outcome> => {
+    change: (ctx: Life, as: number, edit: Edit, o: { shown?: Preview; label?: string; /** Asked last, right before the first request: false stops it. Once begun it finishes, half an outfit is worse. */ still?(): Promise<boolean> } = {}): Promise<Outcome> => turn(as, async (): Promise<Outcome> => {
       if (!await isSame(ctx, as)) return { state: "refused", why: SWITCHED };
       const p = await make(ctx, edit);
       if ("error" in p) return { state: "refused", why: p.error };
       if (o.shown && agreed(o.shown) !== agreed(p)) return { state: "changed", preview: p };
       if (p.diff.noop) return { state: "done", look: p.cur };
+      if (o.still && !await o.still().catch(() => false)) return { state: "refused", why: "Stopped before anything was sent." };
       const names = new Map([...p.cur.assets, ...p.out.assets].map((a) => [a.id, a.name]));
       const { sent, failed } = await sendAll(ctx, as, stepsFor(p, o.label), (id) => names.get(id) ?? `#${id}`);
       const look = await readBack(ctx);

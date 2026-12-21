@@ -1,8 +1,8 @@
 // The staged editor's rules: a draft on top of what you wear, undo and redo, what Save would send, and which part of the 3D model is which item.
 import { buildPlan, gridCaps, isAccessory, LAYERED_TYPES, toggleItem, type Toggle } from "./plan";
-import { canRefine, refineOf, withRefine } from "./refine";
+import { canRefine, mergeRefine, refineOf, withRefine } from "./refine";
 import { wearingPayload } from "./steps";
-import type { Rules, WAsset } from "./types";
+import type { Meta, Rules, WAsset } from "./types";
 import { stableStringify } from "../viewer/model.shared";
 
 /** Snapshots. One record per finished edit: a whole drag is one step. */
@@ -43,10 +43,23 @@ export function savePlan(draft: List, rules: Rules | null | undefined): WAsset[]
 /** The user's changes (`draft` against `oldBase`) made again on what is worn now. What was taken off stays off, what was added goes on under
  *  Roblox's limits, adjustments stay. Something changed elsewhere is kept. */
 export function rebase(oldBase: List, draft: List, fresh: List, rules?: Rules | null): WAsset[] {
-  const was = new Map(oldBase.map((a) => [a.id, a])), now = new Set(draft.map((a) => a.id)), json = (a?: WAsset) => JSON.stringify(a?.meta ?? null);
+  if (sameLook(oldBase, fresh)) return [...draft];
+  const was = new Map(oldBase.map((a) => [a.id, a])), mine = new Map(draft.map((a) => [a.id, a])), now = new Set(mine.keys());
   const removed = new Set([...was.keys()].filter((id) => !now.has(id))), added = draft.filter((a) => !was.has(a.id) && !fresh.some((f) => f.id === a.id));
-  const metaOf = new Map(draft.filter((a) => was.has(a.id) && json(a) !== json(was.get(a.id))).map((a) => [a.id, a.meta]));
-  return buildPlan(fresh, added, removed, rules, gridCaps(rules)).assets.map((a) => { const meta = metaOf.get(a.id); return meta ? { ...a, meta } : a; });
+  return buildPlan(fresh, added, removed, rules, gridCaps(rules)).assets.map((a) => {
+    const old = was.get(a.id), my = mine.get(a.id);
+    if (!my?.meta) return a;
+    return old ? withMyMeta(old, my, a) : { ...a, meta: my.meta }; // added by the user: its layer is the one they gave it
+  });
+}
+/** Only the extras the user changed, on top of the ones there now. */
+function withMyMeta(was: WAsset, mine: WAsset, now: WAsset): WAsset {
+  const json = (v: unknown) => stableStringify(v ?? null), old = was.meta ?? {}, my = mine.meta ?? {}, place = isPlaced(mine) ? mergeRefine(refineOf(was), refineOf(mine), refineOf(now)) : null;
+  const keys = Object.keys(my).filter((k) => (place && (PLACED as readonly string[]).includes(k) ? json(place[k as (typeof PLACED)[number]]) !== json(refineOf(now)[k as (typeof PLACED)[number]]) : json(my[k]) !== json(old[k]) && !(k === "version" && !was.meta)));
+  if (!keys.length) return now;
+  const meta: Meta = { version: 1, ...now.meta };
+  for (const k of keys) meta[k] = place && (PLACED as readonly string[]).includes(k) ? place[k as (typeof PLACED)[number]] : my[k];
+  return { ...now, meta };
 }
 
 // ── 3D ──

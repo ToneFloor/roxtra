@@ -421,6 +421,10 @@ Changed on purpose, for the user:
 - While locked, the Accounts page shows only the passphrase. 0.8.0 still let you relabel and remove there. The worker still allows it.
 - A second window (another tab) takes over; the first one then refuses. 0.8.0 refused both.
 - The account switcher does nothing in incognito windows.
+- "Switch without saving" asks once more, through the kit's confirm (decision 45). So do Remove, Erase, Restore, Discard, Export, Import and adding by cookie. A normal switch is still one click.
+- In the window, a press that signs in or out counts as it is only while the browser says the whole window is plainly visible. Otherwise (something lies over it, or it is still sliding in: about 0.25 s after the names appear) the kit's confirm asks first. Firefox can't tell and counts it as visible.
+
+**Streamer mode (decision 44): done.** The Accounts page and the framed window call `maskOwnPage()`, and nothing lies on the frame. Names, handles, labels and pictures are masked; confirms, messages and tooltips say "this account" instead. No name is drawn before the settings are read. Not masked: the label field while you edit it. Checked in both browser scripts: live, from the first drawing on, and in the confirm.
 
 ### Changed old checks
 
@@ -450,7 +454,7 @@ Unit (all others are ported with their assertions unchanged):
 
 - Page start: nothing on any page beyond one feature line each for the window and the gear menu. 0.8.0: 9.5 KB.
 - On first hover: 3.6 KB window, 2.1 KB gear menu, plus the kit's window part.
-- My own code, minified, without the kit: window content 11.7 KB (target was 7, 0.8.0 had 8.9); Accounts page 22.6 KB (target was 17, 0.8.0 had 33.7). Both miss my targets.
+- My own code, minified, without the kit: window content 13.0 KB (target was 7, 0.8.0 had 8.9); Accounts page 23.3 KB (target was 17, 0.8.0 had 33.7). Both miss my targets.
 - Worker: 30.3 KB, loaded when asked (0.8.0: 29.3 KB, always). My target of 22 KB is missed.
 
 ### Not proven

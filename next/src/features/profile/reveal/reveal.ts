@@ -4,7 +4,7 @@ import { h, type Ctx } from "../../../core";
 import { thumb } from "../../../core/lookups";
 import { read } from "../../../core/net";
 import { enter, mask } from "../../../ui";
-import { people } from "../page.shared";
+import { people } from "../people.shared";
 import type { Person } from "../parse.shared";
 import { noRealName } from "../person";
 import { CARDS, inspect, WATCHED, type Hit } from "./find";
