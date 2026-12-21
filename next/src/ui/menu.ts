@@ -1,41 +1,33 @@
 import type { Choice, Handle, MenuItem, OpenMenu, Select, SelectOptions, SelectState } from "./api";
-import { add, attr, focused, h, uid } from "./dom";
 import { float } from "./float";
-import { real } from "./guard";
-import { icon, iCheck, iDown } from "./icons";
-import { EASE, MS, run } from "./motion/engine";
-import { use } from "./style";
+import { iCheck, iDown } from "./icons";
+import { add, attr, EASE, focused, glide, h, icon, real, run, uid, use } from "./index";
 
 const CSS = `
-.mn{min-width:180px}
-.mn>.hl{position:absolute;left:6px;right:6px;top:0;border-radius:var(--rx-r2);background:var(--rx-hover);pointer-events:none}
-.mn>button{position:relative;display:flex;align-items:center;gap:10px;width:100%;min-height:36px;padding:6px 10px;border:0;border-radius:var(--rx-r2);background:none;color:var(--rx-text-strong);text-align:start;cursor:pointer;outline-offset:-2px}
-.mn>button:active{background:var(--rx-press)}
-.mn>button:disabled{opacity:.45;cursor:default}
-.mn>button.danger{color:var(--rx-neg)}
-.mn>button>.tx{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mn>button>.muted{font-size:12px}
-.mn>hr{height:1px;margin:6px 10px;border:0;background:var(--rx-line)}
-.se{display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 10px 0 12px;border:0;border-radius:var(--rx-r2);background:var(--rx-hover);color:var(--rx-text-strong);cursor:pointer;box-shadow:inset 0 0 0 1px var(--rx-line);transition:opacity var(--rx-dur-1) var(--rx-ease)}
-.se:disabled{opacity:.45;cursor:default}
-.se>.muted{white-space:nowrap}.se>.tx{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;text-align:start}
-.se>.ic{color:var(--rx-text-muted);transition:rotate var(--rx-dur-2) var(--rx-ease)}
-.se[aria-expanded=true]>.ic{rotate:180deg}`;
+.k-mn{min-width:180px}
+.k-mn>.k-hl{position:absolute;border-radius:var(--rx-r2);background:var(--rx-hover);pointer-events:none}
+.k-mn>button{position:relative;display:flex;align-items:center;gap:10px;width:100%;min-height:36px;padding:6px 10px;border:0;border-radius:var(--rx-r2);background:none;color:var(--rx-text-strong);text-align:start;cursor:pointer;outline-offset:-2px}
+.k-mn>button:active{background:var(--rx-press)}
+.k-mn>button:disabled{opacity:.45;cursor:default}
+.k-mn>button.k-danger{color:var(--rx-neg)}
+.k-mn>button>.k-tx{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.k-mn>button>.muted{font-size:12px}
+.k-mn>hr{height:1px;margin:6px 10px;border:0;background:var(--rx-line)}
+.k-se{display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 10px 0 12px;border:0;border-radius:var(--rx-r2);background:var(--rx-hover);color:var(--rx-text-strong);cursor:pointer;box-shadow:inset 0 0 0 1px var(--rx-line);transition:opacity var(--rx-dur-1) var(--rx-ease)}
+.k-se:disabled{opacity:.45;cursor:default}
+.k-se>.muted{white-space:nowrap}.k-se>.k-tx{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;text-align:start}
+.k-se>.k-ic{color:var(--rx-text-muted);transition:rotate var(--rx-dur-2) var(--rx-ease)}
+.k-se[aria-expanded=true]>.k-ic{rotate:180deg}`;
 
 interface Row { label: string; el: HTMLButtonElement }
 /** The shared part of a menu and a select list: arrows, Home, End, typing a name, and one highlight that slides to the focused row. */
 function rows(el: HTMLElement, list: readonly Row[], close: () => void): (i: number) => void {
-  const hl = h("div", { class: "hl", hidden: true });
+  const hl = h("div", { class: "k-hl", hidden: true });
   el.prepend(hl);
   const on = list.filter((r) => !r.el.disabled);
   let typed = "", t = 0;
   const go = (i: number) => { const r = on[(i + on.length) % on.length]; r?.el.focus({ preventScroll: true }); r?.el.scrollIntoView({ block: "nearest" }); };
-  el.addEventListener("focusin", (e) => {
-    const b = e.target as HTMLElement, y = b.offsetTop, was = hl.hidden ? null : parseFloat(hl.style.translate.split(" ")[1] ?? "0");
-    hl.hidden = false;
-    Object.assign(hl.style, { height: `${b.offsetHeight}px`, translate: `0 ${y}px` });
-    if (was !== null && was !== y) void run([{ el: hl, from: { y: was }, ms: MS.fast, ease: EASE.enter }]);
-  });
+  el.addEventListener("focusin", (e) => { hl.hidden = false; glide(hl, e.target as HTMLElement); });
   el.addEventListener("pointermove", (e) => { const b = e.target instanceof Element ? e.target.closest("button") : null; if (b && !b.disabled && b !== focused(el)) b.focus({ preventScroll: true }); });
   el.addEventListener("keydown", (e) => {
     const i = on.findIndex((r) => r.el === focused(el));
@@ -54,11 +46,11 @@ function rows(el: HTMLElement, list: readonly Row[], close: () => void): (i: num
 
 export const openMenu: OpenMenu = (anchor, o) => {
   use(CSS);
-  const el = h("div", { role: "menu", class: "mn", "aria-label": o.label }), list: Row[] = [];
+  const el = h("div", { role: "menu", class: "k-mn", "aria-label": o.label }), list: Row[] = [];
   for (const it of o.items) {
     if (it === "line") { el.append(h("hr", { role: "separator" })); continue; }
     const check = it.checked !== undefined;
-    const b = h("button", { type: "button", role: check ? "menuitemcheckbox" : "menuitem", tabindex: -1, class: it.danger ? "danger" : null, disabled: it.disabled, "aria-checked": check ? String(it.checked) : null }, it.icon ? icon(it.icon, 18) : null, h("span", { class: "tx" }, it.label), it.hint ? h("span", { class: "muted" }, it.hint) : null, it.checked ? icon(iCheck, 16) : null);
+    const b = h("button", { type: "button", role: check ? "menuitemcheckbox" : "menuitem", tabindex: -1, class: it.danger ? "k-danger" : null, disabled: it.disabled, "aria-checked": check ? String(it.checked) : null }, it.icon ? icon(it.icon, 18) : null, h("span", { class: "k-tx" }, it.label), it.hint ? h("span", { class: "muted" }, it.hint) : null, it.checked ? icon(iCheck, 16) : null);
     b.addEventListener("click", (e) => { if (!real(e)) return; f.close(); it.onPress(e); });
     el.append(b); list.push({ label: it.label, el: b });
   }
@@ -70,7 +62,7 @@ export const openMenu: OpenMenu = (anchor, o) => {
 export const select: Select = <V extends string>(o: SelectOptions<V>): Handle<SelectState<V>> => {
   use(CSS);
   const s: SelectState<V> = { value: o.value, choices: o.choices, disabled: o.disabled ?? false }, id = uid();
-  const text = h("span", { class: "tx" }), el = h("button", { type: "button", class: "se tint", "aria-haspopup": "listbox", "aria-expanded": "false" }, o.hideLabel ? null : h("span", { class: "muted" }, o.label), text, icon(iDown, 18));
+  const text = h("span", { class: "k-tx" }), el = h("button", { type: "button", class: "k-se tint", "aria-haspopup": "listbox", "aria-expanded": "false" }, o.hideLabel ? null : h("span", { class: "muted" }, o.label), text, icon(iDown, 18));
   const name = (): Choice<V> | undefined => s.choices.find((c) => c.value === s.value);
   const draw = (moved: boolean) => {
     const label = name()?.label ?? "";
@@ -79,10 +71,10 @@ export const select: Select = <V extends string>(o: SelectOptions<V>): Handle<Se
     el.disabled = s.disabled;
   };
   const open = () => {
-    const list = h("div", { role: "listbox", class: "mn", id, "aria-label": o.label });
+    const list = h("div", { role: "listbox", class: "k-mn", id, "aria-label": o.label });
     const all = s.choices.map((c): Row => {
       const now = c.value === s.value;
-      const b = h("button", { type: "button", role: "option", tabindex: -1, disabled: c.disabled, "aria-selected": String(now) }, c.icon ? icon(c.icon, 18) : null, h("span", { class: "tx" }, c.label), c.hint ? h("span", { class: "muted" }, c.hint) : null, now ? icon(iCheck, 16) : null);
+      const b = h("button", { type: "button", role: "option", tabindex: -1, disabled: c.disabled, "aria-selected": String(now) }, c.icon ? icon(c.icon, 18) : null, h("span", { class: "k-tx" }, c.label), c.hint ? h("span", { class: "muted" }, c.hint) : null, now ? icon(iCheck, 16) : null);
       b.addEventListener("click", (e) => { if (!real(e)) return; f.close(); if (c.value === s.value) return; s.value = c.value; draw(true); o.onChange(c.value); });
       add(list, b);
       return { label: c.label, el: b };

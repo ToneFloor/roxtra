@@ -1,22 +1,15 @@
-// The UI kit. Signatures: api.ts. Looks, motion and examples: docs/rewrite/DESIGN.md.
+// The base of the UI kit: one file, loaded once, by the first feature that draws something. The other parts are files of their own, so a page
+// pays only for what it uses. Signatures: api.ts. Looks, motion, which part holds what: docs/rewrite/DESIGN.md.
 export type * from "./api";
-export { mount } from "./style";
-export { h } from "./dom";
-export { real, seen, mask } from "./guard";
-export { setReduced } from "./motion/engine";
-export { enter, enterAll, exit, morph } from "./motion/enter";
-export { collapse, reorder, swap } from "./motion/layout";
-export { rollingNumber } from "./motion/number";
-export { sortable } from "./motion/sortable";
-export * from "./icons";
-export { button, iconButton } from "./button";
-export { checkbox, toggle } from "./check";
-export { searchField, slider, textField } from "./field";
-export { openMenu, select } from "./menu";
-export { openPopover, tooltip } from "./tooltip";
-export { confirm, openDialog } from "./dialog";
-export { toast } from "./toast";
-export { tabs } from "./tabs";
-export { list } from "./list";
-export { badge, card, disclosure, emptyState, skeleton } from "./content";
-export { progress } from "./progress";
+export { mount, pageCss, use, windows } from "./style";
+export { add, attr, focused, h, uid } from "./dom";
+export { mask, real, seen } from "./guard";
+export { EASE, moving, MS, pose, run, running, setReduced, still as isStill, type Job, type Pose } from "./motion/engine";
+export { AWAY, enter, exit, glide, onScreen } from "./motion/enter";
+export { icon } from "./icon";
+export { bar } from "./bar";
+export { button, iconButton, later } from "./button";
+
+import { motion } from "../core";
+import { exit } from "./motion/enter";
+motion.leave = (el) => exit(el, { remove: false }); // what a switched-off feature had on the page leaves like everything else

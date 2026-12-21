@@ -1,7 +1,5 @@
-import type { Child, Collapse, Reorder, Swap } from "../api";
-import { add, attr, focused, h } from "../dom";
-import { onScreen } from "./enter";
-import { EASE, MS, moving, pose, run, still, type Job } from "./engine";
+import type { Child, Collapse, EnterAll, Reorder, Swap } from "../api";
+import { add, attr, AWAY, EASE, focused, h, isStill as still, moving, MS, onScreen, pose, run, type Job } from "../index";
 
 const isEl = (n: Node): n is HTMLElement => n instanceof HTMLElement;
 const own = (c: Element) => !c.hasAttribute("data-rx-leaving");
@@ -26,7 +24,8 @@ export const reorder: Reorder = (parent, change) => {
   const after = kids().map((el) => { const r = el.getBoundingClientRect(), p = moving(el) ? pose(el) : null; return { el, r, p }; });
   for (const { el, r, p } of after) {
     const b = before.get(el);
-    if (!b) { if (onScreen(r)) jobs.push({ el, from: { o: 0, sx: 0.96, sy: 0.96 }, ease: EASE.enter, delay: Math.min(fresh++, 8) * 15 }); continue; }
+    if (!r.width) continue; // hidden by the change
+    if (!b?.r.width) { if (onScreen(r)) jobs.push({ el, from: { o: 0, sx: 0.96, sy: 0.96 }, ease: EASE.enter, delay: Math.min(fresh++, 8) * 15 }); continue; }
     if (!onScreen(r) && !onScreen(b.r)) continue;
     // `r` still holds what is left of an older glide: the true new place is without it
     const scaled = !!b.p && b.p.sx !== 1, from = place(b.r, scaled), to = place(r, scaled), dx = from.x - (to.x - (p?.x ?? 0)), dy = from.y - (to.y - (p?.y ?? 0));
@@ -78,11 +77,11 @@ export const collapse: Collapse = (el, open) => {
 };
 
 export const swap: Swap = (box, next, o = {}) => {
-  const pane = h("div", { class: "pane" }, next), old = [...box.children].filter(isEl).filter(own);
+  const pane = h("div", { class: "k-pane" }, next), old = [...box.children].filter(isEl).filter(own);
   const hadFocus = box.contains(focused(box)) && focused(box) !== box;
   for (const g of box.querySelectorAll(":scope > [data-rx-leaving]")) g.remove(); // a third press: only the last two are worth showing
   let last = old[0];
-  if (last && (old.length > 1 || !last.classList.contains("pane"))) { const wrap = h("div", { class: "pane" }, ...box.childNodes); box.append(wrap); last = wrap; }
+  if (last && (old.length > 1 || !last.classList.contains("k-pane"))) { const wrap = h("div", { class: "k-pane" }, ...box.childNodes); box.append(wrap); last = wrap; }
   if (still() || !last) { box.replaceChildren(pane); if (hadFocus) refocus(box); return still() ? Promise.resolve(true) : run([{ el: pane, from: { o: 0 }, ease: EASE.enter }]); }
   const leaving = last, r = leaving.getBoundingClientRect(), p = moving(leaving) ? pose(leaving) : null;
   const near = below(box), was = near.map((s) => s.getBoundingClientRect().top);
@@ -99,4 +98,11 @@ export const swap: Swap = (box, next, o = {}) => {
 function refocus(box: HTMLElement): void { box.tabIndex = -1; box.focus({ preventScroll: true }); }
 
 /** Fill `box` the first time, without motion: nothing animates on load. */
-export const fill = (box: HTMLElement, kid: Child): void => { const p = h("div", { class: "pane" }); add(p, kid); box.replaceChildren(p); };
+export const fill = (box: HTMLElement, kid: Child): void => { const p = h("div", { class: "k-pane" }); add(p, kid); box.replaceChildren(p); };
+
+const STEP = 15, WAIT = 8; // the last one lands after 8 * 15 + 180 = 300 ms, however long the list is
+export const enterAll: EnterAll = (els) => {
+  if (still()) return Promise.resolve(true);
+  const shown = [...els].filter((el) => onScreen(el.getBoundingClientRect()));
+  return run(shown.map((el, i) => ({ el, from: AWAY.down, ease: EASE.enter, delay: Math.min(i, WAIT) * STEP })));
+};

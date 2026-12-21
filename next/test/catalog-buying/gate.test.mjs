@@ -1,0 +1,264 @@
+// The payment gate with the real ledger, two tabs and MCP on one fake storage, and a fake Roblox. Each case names what breaks it.
+import assert from "node:assert/strict";
+import { beforeEach, test } from "node:test";
+import { fakeChrome, load } from "../kit.mjs";
+
+const M = await load("", { code: `export * from "./features/catalog-buying/public.worker.shared"; export { createGate } from "./features/catalog-buying/buy/gate";` });
+const U = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const asset = (id, price = 55, more = {}) => ({ AssetId: id, Name: `Hat ${id}`, PriceInRobux: price, IsForSale: true, ProductId: 9000 + id, Creator: { CreatorTargetId: 7, CreatorType: "User", Name: "Maker" }, CollectibleItemId: U(id), CollectibleProductId: U(500 + id), ...more });
+const BOUGHT = { status: 200, body: { purchased: true, purchaseResult: "Purchase transaction success.", pending: false } };
+let R, gate, tab2;
+/** fake Roblox: what it says, and every purchase it got */
+function roblox() {
+  return { viewer: 10, owned: {}, balance: { robux: 1000 }, items: { 1: asset(1), 2: asset(2, 20), 3: asset(3, 30) }, answer: () => BOUGHT, sent: [], reads: [], resellers: { data: [] } };
+}
+const io = () => ({
+  async read(url) {
+    R.reads.push(url);
+    const pick = (v) => { if (v instanceof Error) throw v; return structuredClone(v); };
+    let m;
+    if ((m = /assets\/(\d+)\/details/.exec(url))) return pick(R.items[m[1]] ?? new Error("404"));
+    if ((m = /items\/(\w+)\/(\d+)\/is-owned/.exec(url))) return pick(R.owned[`${m[1]}:${m[2]}`] ?? false);
+    if (url.endsWith("/currency")) return pick(R.balance);
+    if (url.includes("/resellers")) return pick(R.resellers);
+    throw new Error("unexpected " + url);
+  },
+  async send(r, as) { R.sent.push({ ...r, as }); const a = await R.answer(r); if (a instanceof Error) throw a; return a; },
+  viewer: async () => R.viewer,
+  ledger: M.ledger, payment: M.paymentOf,
+});
+const jobs = async () => Object.values((await chrome.storage.local.get("mcp.jobs"))["mcp.jobs"] ?? {});
+beforeEach(() => { fakeChrome(); R = roblox(); gate = M.createGate(io()); tab2 = M.createGate(io()); });
+const HAT = { kind: "Asset", id: 1 };
+const buy = async (g = gate, o) => { const c = await g.check(HAT, o); assert.equal(c.ok, true, c.message); return g.pay(c.order, o); };
+
+test("bought: one request, the price of the confirm, the record is closed", async () => {
+  const c = await gate.check(HAT);
+  assert.deepEqual([c.offer.name, c.order.price, c.balance], ["Hat 1", 55, 1000]);
+  let saved; R.answer = async () => { saved = await jobs(); return BOUGHT; };
+  assert.deepEqual(await gate.pay(c.order), { kind: "bought", pending: false });
+  assert.equal(R.sent.length, 1);
+  assert.equal(R.sent[0].body.expectedPrice, 55); assert.equal(R.sent[0].as, 10);
+  // breaks if "started" is saved after the request, or with another key than the one sent
+  assert.equal(saved.length, 1); assert.equal(saved[0].state, "sending"); assert.equal(saved[0].token, R.sent[0].body.idempotencyKey);
+  assert.deepEqual([saved[0].kind, saved[0].creator, saved[0].ids.target, saved[0].quote], ["buy", "user:10", "Asset:1", 55]);
+  assert.equal((await jobs())[0].state, "done");
+});
+
+for (const [name, answer] of Object.entries({
+  "a timeout": () => ({ status: 0, body: null }), "a lost connection": () => new Error("net"), 408: () => ({ status: 408, body: null }), 409: () => ({ status: 409, body: {} }), 500: () => ({ status: 500, body: null }),
+  "bad JSON": () => ({ status: 200, body: "<html>" }), "an empty answer": () => ({ status: 200, body: {} }), "pending without purchased": () => ({ status: 200, body: { purchased: false, pending: true } }),
+})) test(`${name} is unknown and blocks a repeat: same tab, second tab, after a reload, MCP`, async () => {
+  const c = await gate.check(HAT), other = await tab2.check(HAT); // tab 2 has its confirm open already
+  R.answer = answer;
+  assert.equal((await gate.pay(c.order)).kind, "unknown");
+  assert.equal(R.sent.length, 1);
+  R.answer = () => BOUGHT;
+  assert.equal((await gate.pay(c.order)).kind, "open", "same tab, same confirm");
+  assert.equal((await tab2.pay(other.order)).kind, "open", "second tab");
+  const again = await gate.check(HAT);
+  assert.deepEqual([again.ok, again.reason, again.payment.target, again.payment.price], [false, "open", "Asset:1", 55]);
+  const fresh = await load("", { code: `export * from "./features/catalog-buying/public.worker.shared"; export { createGate } from "./features/catalog-buying/buy/gate";` }); // a new worker and page: nothing in memory
+  const later = fresh.createGate({ ...io(), ledger: fresh.ledger, payment: fresh.paymentOf });
+  assert.equal((await later.check(HAT)).reason, "open", "after a reload");
+  assert.equal((await fresh.ledger.reserve({ uid: 10, kind: "buy", target: "Asset:1" })).ok, false, "MCP");
+  const raw = fresh.spendOf("POST", R.sent[0].url, R.sent[0].body);
+  assert.equal((await fresh.ledger.reserve({ uid: 10, ...raw })).ok, false, "a raw request to the same address");
+  assert.equal(R.sent.length, 1, "nothing was sent again");
+});
+
+test("a reload in the middle: 'sending' alone blocks", async () => {
+  const c = await gate.check(HAT);
+  R.answer = () => new Promise(() => {}); // the tab is gone before the answer
+  void gate.pay(c.order); await new Promise((r) => setTimeout(r, 20));
+  assert.equal((await jobs())[0].state, "sending");
+  assert.equal((await tab2.check(HAT)).reason, "open");
+  assert.equal((await tab2.pay(c.order)).kind, "open");
+  assert.equal(R.sent.length, 1);
+});
+
+test("two tabs confirm at the same moment: one request", async () => { // breaks without the lock around look-and-save
+  const [a, b] = [await gate.check(HAT), await tab2.check(HAT)];
+  const out = await Promise.all([gate.pay(a.order), tab2.pay(b.order)]);
+  assert.deepEqual(out.map((o) => o.kind).sort(), ["bought", "open"]);
+  assert.equal(R.sent.length, 1);
+});
+
+test("owned, balance or price that can't be read: stop, nothing sent", async () => {
+  for (const spoil of [() => { R.owned["Asset:1"] = new Error("500"); }, () => { R.owned["Asset:1"] = "false"; }, () => { R.owned["Asset:1"] = { errors: [] }; }, () => { R.balance = new Error("429"); }, () => { R.balance = {}; }, () => { R.balance = { robux: "1000" }; },
+    () => { R.items[1] = new Error("500"); }, () => { R.items[1] = asset(1, null); }, () => { R.items[1] = asset(2); }]) {
+    R = roblox(); spoil();
+    const c = await gate.check(HAT);
+    assert.equal(c.ok, false, String(spoil)); assert.match(c.message, /Nothing was bought/);
+  }
+  R = roblox(); R.owned["Asset:1"] = true;
+  assert.equal((await gate.check(HAT)).reason, "owned");
+});
+
+test("the account changed, or can't be read, after the confirm: nothing is sent or saved", async () => {
+  const c = await gate.check(HAT);
+  for (const v of [11, null]) { R.viewer = v; assert.equal((await gate.pay(c.order)).code, "Account"); }
+  assert.equal((await gate.check(HAT, { viewer: 10 })).ok, false);
+  assert.deepEqual([R.sent.length, (await jobs()).length], [0, 0]);
+  // the other account may buy it: the open payment of the first one is not its business
+  R.viewer = 10; R.answer = () => ({ status: 0, body: null }); await gate.pay(c.order);
+  R.viewer = 11; R.answer = () => BOUGHT; assert.equal((await buy()).kind, "bought");
+});
+
+test("the record can't be saved or read: nothing is sent", async () => { // breaks if the save is not awaited, or a bad record is replaced by an empty one
+  const c = await gate.check(HAT), { set } = chrome.storage.local;
+  chrome.storage.local.set = async () => { throw new Error("disk full"); };
+  assert.equal((await gate.pay(c.order)).code, "NotSent");
+  chrome.storage.local.set = set;
+  await set({ "mcp.jobs": "broken" });
+  assert.equal((await gate.pay(c.order)).code, "NotSent"); assert.equal((await gate.check(HAT)).reason, "unreadable");
+  assert.equal((await chrome.storage.local.get("mcp.jobs"))["mcp.jobs"], "broken");
+  assert.equal(R.sent.length, 0);
+});
+
+test("the end can't be saved: it stays open", async () => {
+  const c = await gate.check(HAT), { set } = chrome.storage.local;
+  R.answer = () => { chrome.storage.local.set = async () => { throw new Error("full"); }; return BOUGHT; };
+  assert.equal((await gate.pay(c.order)).kind, "bought");
+  chrome.storage.local.set = set;
+  assert.equal((await jobs())[0].state, "sending");
+});
+
+test("a clear refusal closes the record and the next try gets a new key", async () => {
+  R.answer = () => ({ status: 200, body: { purchased: false, errorMessage: "PriceMismatch" } });
+  assert.equal((await buy()).code, "PriceMismatch");
+  R.answer = () => BOUGHT;
+  assert.equal((await buy()).kind, "bought");
+  assert.notEqual(R.sent[0].body.idempotencyKey, R.sent[1].body.idempotencyKey);
+});
+
+test("'It did not go through': the second try uses the first key, and a refusal leaves the first one open", async () => {
+  R.answer = () => ({ status: 0, body: null }); await buy();
+  const { payment } = await gate.check(HAT);
+  assert.equal((await gate.check(HAT, { again: { ...payment, id: "another" } })).reason, "open", "only for the payment the user looked at");
+  R.answer = () => ({ status: 200, body: { purchased: false, errorMessage: "InsufficientBalance" } });
+  const c = await gate.check(HAT, { again: payment });
+  assert.equal((await gate.pay(c.order, { again: payment })).kind, "refused");
+  assert.equal((await gate.check(HAT)).reason, "open", "the first try is still unclear");
+  R.answer = () => BOUGHT;
+  assert.equal((await gate.pay(c.order, { again: payment })).kind, "bought");
+  assert.equal(new Set(R.sent.map((s) => s.body.idempotencyKey)).size, 1);
+  assert.equal((await gate.pay(c.order, { again: payment })).kind, "open", "settled meanwhile: look again, don't buy a second one");
+  assert.equal(R.sent.length, 3);
+});
+
+test("a second try while the first one still waits for its answer is refused", async () => {
+  R.answer = () => new Promise(() => {});
+  const c = await gate.check(HAT); void gate.pay(c.order); await new Promise((r) => setTimeout(r, 20));
+  const { payment } = await tab2.check(HAT);
+  assert.equal((await tab2.pay(c.order, { again: payment })).kind, "open"); assert.equal(R.sent.length, 1);
+});
+
+test("a request that never left closes the record; any other throw leaves it open", async () => {
+  R.answer = () => new M.NotSent("offline"); assert.equal((await buy()).code, "NotSent");
+  assert.equal((await jobs())[0].state, "failed");
+  await assert.rejects(M.through(M.ledger, { uid: 10, kind: "payout", target: "g" }, undefined, async () => { throw new Error("net"); }, () => "done"));
+  assert.equal((await jobs()).find((j) => j.kind === "payout").state, "unknown");
+});
+
+test("a read proves an open payment: recheck and check close it", async () => {
+  R.answer = () => ({ status: 504, body: null }); await buy();
+  const { payment } = await gate.check(HAT);
+  assert.equal(await gate.recheck(10, payment), "no");
+  R.owned["Asset:1"] = new Error("500"); assert.equal(await gate.recheck(10, payment), "unreadable");
+  R.owned["Asset:1"] = true; assert.equal(await gate.recheck(10, payment), "bought");
+  assert.equal((await jobs())[0].state, "done");
+});
+
+test("bought but pending stays open until a read confirms it", async () => {
+  R.answer = () => ({ status: 200, body: { purchased: true, pending: true } });
+  assert.deepEqual(await buy(), { kind: "bought", pending: true });
+  assert.equal((await gate.check(HAT)).reason, "open");
+  R.owned["Asset:1"] = true; assert.equal((await gate.check(HAT)).reason, "owned"); assert.equal((await jobs())[0].state, "done");
+});
+
+test("an open payment written by 0.8.0's MCP blocks the page, and unrelated jobs stay as they were", async () => {
+  const old = { id: "a", kind: "buy", at: Date.now() - 30 * 86_400_000, state: "unknown", creator: "user:10", token: U(77), quote: 55, ids: { target: "Asset:1" } };
+  const upload = { id: "b", kind: "upload", at: Date.now(), state: "processing", creator: "user:10", fileHash: "f", ids: { target: "t" } };
+  await chrome.storage.local.set({ "mcp.jobs": { a: old, b: upload } });
+  assert.equal((await gate.check(HAT)).reason, "open");
+  assert.equal((await gate.pay((await gate.check({ kind: "Asset", id: 2 })).order)).kind, "bought");
+  const now = Object.fromEntries((await jobs()).map((j) => [j.id, j]));
+  assert.deepEqual([now.a, now.b], [old, upload]);
+});
+
+test("the cap never drops an open payment", async () => {
+  const many = Object.fromEntries(Array.from({ length: 250 }, (_, i) => [`d${i}`, { id: `d${i}`, kind: "upload", at: Date.now() - i, state: "done" }]));
+  await chrome.storage.local.set({ "mcp.jobs": { ...many, old: { id: "old", kind: "buy", at: 1, state: "unknown", creator: "user:10", ids: { target: "Asset:9" } } } });
+  await M.saveJob({ kind: "upload", state: "done" });
+  const all = await jobs(); assert.equal(all.length, 200); assert.ok(all.some((j) => j.id === "old"));
+});
+
+test("ids that can't be used never reach a request", async () => {
+  R.items[1] = asset(1, 55, { CollectibleItemId: "../../evil" });
+  assert.equal((await gate.check(HAT)).ok, false);
+  assert.throws(() => M.purchaseRequest({ ...M.offerFromAsset(asset(1)).offer, collectibleItemId: "x/../y" }, 10, U(1)));
+});
+
+// ── runs (copy outfit) ──
+const plan = (...x) => x.map(([id, expected, resale = false]) => ({ key: `Asset:${id}`, kind: "Asset", id, name: `Hat ${id}`, expected, resale }));
+const go = async (lines, o = {}) => { const states = []; const r = await gate.run(lines, { viewer: 10, signal: new AbortController().signal, progress: (k, s) => states.push(`${k} ${s}`), ...o }); return { ...r, states }; };
+
+test("run: buys in order, skips owned, checks each item right before it", async () => {
+  R.owned["Asset:2"] = true;
+  const r = await go(plan([1, 55], [2, 20], [3, 30]));
+  assert.deepEqual([r.bought, r.skipped, r.reason], [["Asset:1", "Asset:3"], ["Asset:2"], null]);
+  assert.equal(R.sent.length, 2);
+});
+test("run: price change, unknown outcome, unreadable ownership: stop before the next one", async () => {
+  R.items[2] = asset(2, 25);
+  let r = await go(plan([1, 55], [2, 20], [3, 30]));
+  assert.deepEqual([r.bought, r.failed, r.notSent], [["Asset:1"], "Asset:2", ["Asset:3"]]); assert.match(r.reason, /price changed from R\$ 20 to R\$ 25/);
+  fakeChrome(); R = roblox(); R.answer = () => ({ status: 503, body: null });
+  r = await go(plan([1, 55], [2, 20])); assert.deepEqual([r.unknown, r.notSent, R.sent.length], ["Asset:1", ["Asset:2"], 1]); assert.match(r.reason, /may or may not have gone through/);
+  R.answer = () => BOUGHT;
+  r = await go(plan([1, 55], [2, 20])); assert.deepEqual([r.unknown, R.sent.length], ["Asset:1", 1], "a second run does not send it again");
+  fakeChrome(); R = roblox(); R.owned["Asset:1"] = new Error("500");
+  r = await go(plan([1, 55])); assert.deepEqual([r.failed, R.sent.length], ["Asset:1", 0]);
+});
+test("run: closing the panel stops before the next purchase", async () => { // breaks if the signal is only looked at once
+  const stop = new AbortController();
+  R.answer = () => { stop.abort(); return BOUGHT; };
+  const r = await go(plan([1, 55], [2, 20]), { signal: stop.signal });
+  assert.deepEqual([r.bought, r.notSent, r.stoppedByUser, R.sent.length], [["Asset:1"], ["Asset:2"], true, 1]);
+  assert.ok(!R.reads.some((u) => u.includes("/assets/2/")), "not even asked about");
+});
+test("run: one at a time per account, over all tabs", async () => {
+  let free; R.answer = () => new Promise((r) => { free = () => r(BOUGHT); });
+  const first = go(plan([1, 55])); await new Promise((r) => setTimeout(r, 20));
+  const second = await tab2.run(plan([2, 20]), { viewer: 10, signal: new AbortController().signal, progress() {} });
+  assert.match(second.reason, /Another tab/); assert.equal(R.sent.length, 1);
+  free(); assert.deepEqual((await first).bought, ["Asset:1"]);
+  R.answer = () => BOUGHT; assert.deepEqual((await tab2.run(plan([2, 20]), { viewer: 10, signal: new AbortController().signal, progress() {} })).bought, ["Asset:2"]);
+});
+test("run: a Limited only as the ticked resale, at the ticked price, and owning one does not clear an open resale", async () => {
+  R.items[4] = asset(4, null, { IsForSale: false, IsLimited: true });
+  R.resellers = { data: [{ price: 900, collectibleProductId: U(1), collectibleItemInstanceId: U(2), seller: { sellerId: 5, sellerType: "User" } }, { price: 100, collectibleProductId: U(3), collectibleItemInstanceId: U(4), seller: { sellerId: 6, sellerType: "User" } }] };
+  assert.equal((await go(plan([4, 100]))).failed, "Asset:4"); assert.equal(R.sent.length, 0);
+  assert.equal((await go(plan([1, 55, true]))).failed, "Asset:1", "not a Limited any more: not bought new either"); assert.equal(R.sent.length, 0);
+  R.answer = () => ({ status: 0, body: null });
+  assert.equal((await go(plan([4, 100, true]))).unknown, "Asset:4");
+  assert.match(R.sent[0].url, /purchase-resale$/); assert.equal(R.sent[0].body.collectibleItemInstanceId, U(4));
+  const c = await gate.check({ kind: "Asset", id: 4 }, { resale: true });
+  assert.equal(c.reason, "open"); R.owned["Asset:4"] = true; assert.equal(await gate.recheck(10, c.payment), "unreadable");
+});
+
+test("private servers: the status is the answer, and a proven renewal frees the next one", async () => {
+  const order = { viewer: 10, kind: "ps_renew", target: "321", name: "My server", price: 100, answer: "status", request: () => ({ url: "https://games.roblox.com/v1/vip-servers/321/subscription", method: "PATCH", collectible: false, body: { active: true, price: 100 } }) };
+  R.answer = () => ({ status: 502, body: null }); assert.equal((await gate.pay(order)).kind, "unknown");
+  R.answer = () => ({ status: 200, body: {} }); assert.equal((await gate.pay(order)).kind, "open"); assert.equal(R.sent.length, 1);
+  await gate.proven(10, await gate.open(10, "ps_renew", "321"));
+  assert.equal((await gate.pay(order)).kind, "bought");
+  assert.deepEqual(M.spendOf("patch", R.sent[0].url, { active: true }), { kind: "ps_renew", target: "321", ids: {} });
+  assert.equal(M.spendOf("PATCH", R.sent[0].url, { active: false }), null, "turning it off costs nothing");
+});
+test("spendOf: only Roblox's purchase addresses", () => {
+  assert.equal(M.spendOf("GET", "https://economy.roblox.com/v1/purchases/products/5", null), null);
+  assert.equal(M.spendOf("POST", "https://economy.roblox.com.evil.com/v1/purchases/products/5", null), null);
+  assert.deepEqual(M.spendOf("POST", "https://economy.roblox.com/v1/purchases/products/5?x=1", null).ids, { product: 5 });
+});

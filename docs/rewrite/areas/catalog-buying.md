@@ -404,6 +404,12 @@ Keyboard: Buy, tile buttons and previews react to focus as to hover. Results are
 
 From other areas: the hidden list and playlist menu (`discover-chat`), Plus quote (`trades-money`), 3D viewer (`items`), emote preview and avatar composing (`avatar`).
 
+**Phase 2 additions**
+
+11. **`import("./x.shared")` that loads when it is called.** Today the build counts it as needed at start. Until then my heavy parts start from a marker element (`door.shared.ts`), as `look` does. `near` features are outside the start budget, and nothing heavy loads early.
+12. **`write` must say whether the request left the browser.** The gate treats "account changed before sending" and "offline" as nothing sent, and everything else without a status as unknown.
+13. **Worker door.** `public.worker.shared.ts` is a second public file, for worker code only. One file for both would put the payment record on every page. Lead: please allow it in the import check.
+
 ### Needs from ui
 
 Checked against `next/src/ui/api.ts`. I use: `Mount`, `Real`, `Enter`, `Exit`, `Reorder`, `Swap`, `Button`, `IconButton`, `Toggle`, `Select`, `OpenDialog`, `Confirm`, `Toast`, `Tooltip`, `OpenPopover`, `RollingNumber`, `Skeleton`, `Badge`, `EmptyState`, `Private`.

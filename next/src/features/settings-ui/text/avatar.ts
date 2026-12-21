@@ -1,0 +1,38 @@
+// Avatar & outfits: what each setting is called on the settings page and in the popup. The area's own words stay searchable (index.ts).
+import type { Text } from "./index";
+
+export default {
+  // Avatar
+  "peek.enabled": { title: "Hover cards", short: "Hover over a player to see their outfit. This switch also controls community cards.", more: "Try a name or picture in Friends, a server list or search results. You can turn community cards off separately." },
+  "peek.delay": { title: "Time before a card opens", short: "Choose how long the pointer must stay over a name or picture.", more: "Increase the delay if cards open by accident as you move the pointer." },
+  "profile.wearing": { title: "Compact outfit list", short: "Show worn items in one row under a profile, with optional prices and totals." },
+  "profile.prices": { title: "Item prices", short: "Show the price or Limited status below each item on a profile." },
+  "outfits.cost": { title: "Total outfit cost", short: "Add up known Robux prices for the current look and each saved outfit you open." },
+  "profile.copyOutfit": { title: "Copy outfit button", short: "Review a player’s look, wear owned items or confirm a purchase for missing pieces.", does: "Can spend Robux" },
+  "profile.copyOutfitCap": { title: "Extra purchase confirmation", short: "Require a second confirmation above this Robux amount or for more than 30 items." },
+  "peek.outfits": { title: "Show outfits on player cards", short: "Add a button below worn items to browse that player’s saved looks." },
+  "peek.groups": { title: "Community cards", short: "Hover over a community link to see its owner, member count and latest shout." },
+  "banned.profile": { title: "Show unavailable profiles", short: "Replace a banned player’s error page with their public details and reconstructed avatar." },
+  "avatar.wrap": { title: "Wrap editor tabs", short: "Move extra tabs to a second line instead of scrolling sideways." },
+  "avatar.repair": { title: "Preview outfits with missing items", short: "Show the remaining pieces when deleted items prevent Roblox from drawing an outfit." },
+  "avatar.gridMulti": { title: "Stack accessories from the grid", short: "Click another accessory in the editor to add it without removing the first one.", does: "Equips accessories on click" },
+  "avatar.advanced": { title: "Advanced link below your avatar", short: "Open a panel under Redraw to equip items by link or ID.", does: "Can equip items" },
+  "avatar.quick": { title: "Quick tools below your avatar", short: "Save or update an outfit, copy IDs, wear by ID, switch R6/R15 and redraw, right under the preview.", does: "Saves outfits and equips items" },
+  "avatar.aved": { title: "Edit your avatar in 3D", short: "Try changes on a live model in the editor. Nothing changes on your account until you save.", does: "Changes avatar on save" },
+  "avatar.studio": { title: "Full ROXTRA Avatar Editor", short: "Replaces Roblox's editor with a live 3D editor. Switch back any time; nothing changes until you save.", does: "Changes avatar on save" },
+  "aved.gizmo": { title: "Move and resize handles", short: "Drag arrows, rings and handles on a selected accessory to position it." },
+  "aved.wear": { title: "Worn items below the model", short: "Group clothing, accessories, body parts and animations under the 3D preview." },
+  "aved.recent": { title: "Recent items above the grid", short: "Search or filter items you recently wore or added to your inventory." },
+  "avatar.tools": { title: "ROXTRA tools tab", short: "Add a separate tab to Roblox’s editor for outfits, body settings and emotes." },
+  "avatar.wearOutfit": { title: "Wear a saved outfit", short: "Add a Wear button that shows which items will change before you confirm.", does: "Replaces worn items" },
+  "avatar.multiEquip": { title: "Plan several changes at once", short: "Pick items to put on or take off, then apply the whole list together.", does: "Changes worn items" },
+  "avatar.saveOutfit": { title: "Save or replace an outfit", short: "Save your current look as a new outfit or overwrite one you choose after confirmation.", does: "Can overwrite an outfit" },
+  "avatar.bodyAdvanced": { title: "Exact body size and colors", short: "Enter precise scale values and colors on the Body tab.", does: "Changes your avatar" },
+  "avatar.studio3d": { title: "3D preview in the tools tab", short: "Rotate and zoom your model while trying a wear plan or adjusting body colors." },
+  "avatar.accessoryCap": { title: "Accessory limit per plan", short: "Choose how many accessories and layered clothes the wear plan can stack." },
+  "avatar.emotes": { title: "Edit emote slots", short: "Assign or clear the eight emotes available from your in-game menu.", does: "Changes equipped emotes" },
+  "avatar.thumbnailCamera": { title: "Profile picture pose and camera", short: "Adjust your avatar’s pose and framing before updating your profile picture.", does: "Changes your profile picture" },
+  "avatar.rotator": { title: "Rotate saved outfits", short: "Choose outfits and a schedule. Outfits change only after you start and confirm the rotation.", does: "Changes outfits on a schedule" },
+  "avatar.outfitPerGame": { title: "Outfits for specific games", short: "Choose a different saved outfit to wear when you play each game.", does: "Changes what you wear" },
+  "avatar.ugcTester": { title: "Try items by link or ID", short: "Preview items and bundles on a 3D avatar without buying them." },
+} satisfies Record<string, Text>;

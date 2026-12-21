@@ -1,18 +1,16 @@
 import type { RollingNumber } from "../api";
-import { h } from "../dom";
-import { use } from "../style";
-import { EASE, MS, run, still } from "./engine";
+import { EASE, h, isStill as still, MS, run, use } from "../index";
 
 const CSS = `
-.roll{display:inline-flex;font-variant-numeric:tabular-nums;white-space:pre}
-.roll>span{position:relative;display:inline-block;overflow:clip;overflow-clip-margin:1px}
-.roll i{display:block;font-style:normal}
-.roll i[data-out]{position:absolute;inset:0 auto auto 0}`;
+.k-roll{display:inline-flex;font-variant-numeric:tabular-nums;white-space:pre}
+.k-roll>span{position:relative;display:inline-block;overflow:clip;overflow-clip-margin:1px}
+.k-roll i{display:block;font-style:normal}
+.k-roll i[data-out]{position:absolute;inset:0 auto auto 0}`;
 
 /** Only the digits that change roll: up when the number grows, down when it shrinks. Screen readers get the plain number. */
 export const rollingNumber: RollingNumber = (value, format = (v) => v.toLocaleString("en-US")) => {
   use(CSS);
-  const cells = h("span", { class: "roll", "aria-hidden": "true" }), plain = h("span", { class: "sr" }, format(value));
+  const cells = h("span", { class: "k-roll", "aria-hidden": "true" }), plain = h("span", { class: "sr" }, format(value));
   const el = h("span", null, plain, cells);
   const cell = (c: string) => h("span", null, h("i", null, c));
   cells.append(...[...format(value)].map(cell));

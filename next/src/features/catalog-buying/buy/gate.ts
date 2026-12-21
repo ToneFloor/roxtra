@@ -1,0 +1,147 @@
+// The payment gate: check, save "started", send once, save the end. Every connection is passed in, so all of it runs in a test.
+import { balanceUrl, cheapestListing, detailsUrl, offerFromAsset, offerFromBundle, ownedUrl, posInt, purchaseRequest, resaleRequest, resellersUrl, row, uuid } from "./offer";
+import { NotSent, plainAnswer, readOutcome } from "./outcome";
+import type { Checked, Gate, Job, Ledger, NoOffer, Order, Outcome, PayResult, Payment, PurchaseRequest, Ref, RunResult, Spend } from "./types";
+
+export interface GateIO {
+  /** GET, never from a cache. */
+  read(url: string): Promise<unknown>;
+  /** Sends once, as `as`. Returns Roblox's status and body, 0 for no answer. Throws NotSent when nothing left the browser. */
+  send(r: PurchaseRequest, as: number): Promise<{ status: number; body: unknown }>;
+  /** Who is signed in, asked from Roblox now. */
+  viewer(): Promise<number | null>;
+  ledger: Ledger;
+  payment(j: Job): Payment;
+}
+
+const NOTHING = "Nothing was bought.";
+const WHY: Record<NoOffer["reason"], string> = { limited: `It is a Limited. ${NOTHING}`, offsale: `It is off sale. ${NOTHING}`, experiences: `It is only sold inside experiences. ${NOTHING}`, unknown: `Roblox did not return its price. ${NOTHING}` };
+const SWITCHED = `Your Roblox account changed. ${NOTHING}`;
+const OPEN = "An earlier payment for this has no clear answer yet. Check it first.";
+const R$ = (n: number): string => n === 0 ? "Free" : `R$ ${n.toLocaleString("en-US")}`;
+const whole = (v: unknown): number | null => typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : null;
+
+/** Save, send once, save the end. Also MCP's way in: its `send` does its own request and reading. A second try that is refused says
+ *  nothing about the first one, so that stays open. */
+export async function through<A extends { kind: string }>(ledger: Ledger, s: Spend, again: boolean | string | undefined, send: (token: string) => Promise<A>, end: (a: A) => "done" | "failed" | "unknown"): Promise<{ sent: A; id: string } | { open: Job }> {
+  const id = crypto.randomUUID();
+  let r;
+  try { r = await ledger.reserve(s, { id, ...(again === undefined ? {} : { again }) }); }
+  catch (e) { void ledger.settle(s.uid, id, "failed").catch(() => {}); throw new NotSent(e instanceof Error ? e.message : "The payment could not be saved"); }
+  if (!r.ok) return { open: r.open };
+  const job = r.job, second = r.again;
+  const close = async (how: "done" | "failed" | "unknown") => { const to = how === "failed" && second ? "unknown" : how; await ledger.settle(s.uid, job.id, to).catch(() => ledger.settle(s.uid, job.id, to)).catch(() => {}); }; // not saved: it stays open, the safe side
+  let a: A;
+  try { a = await send(job.token); } catch (e) { await close(e instanceof NotSent ? "failed" : "unknown"); throw e; }
+  await close(end(a));
+  return { sent: a, id: job.id };
+}
+/** bought and still pending stays open until a read confirms it. */
+export const endOf = (o: Outcome): "done" | "failed" | "unknown" => o.kind === "bought" ? o.pending ? "unknown" : "done" : o.kind === "unknown" ? "unknown" : o.owned ? "done" : "failed";
+
+export function createGate(io: GateIO): Gate {
+  const ask = (url: string) => io.read(url).then((v) => ({ v }), () => null);
+
+  const check: Gate["check"] = async (ref: Ref, o = {}): Promise<Checked> => {
+    const no = (reason: Exclude<Checked, { ok: true }>["reason"], message: string, name: string | null = null, payment?: Payment): Checked => ({ ok: false, reason, name, message, ...(payment ? { payment } : {}) });
+    const unread = (what: string, name: string | null = null) => no("unreadable", `Could not read ${what}. ${NOTHING}`, name);
+    const viewer = await io.viewer().catch(() => null);
+    if (!viewer) return no("loggedOut", `Could not read who is signed in. ${NOTHING}`);
+    if (o.viewer !== undefined && o.viewer !== viewer) return no("account", SWITCHED);
+    const [details, has, cash] = await Promise.all([ask(detailsUrl(ref.kind, ref.id)), ask(ownedUrl(viewer, ref.kind, ref.id)), ask(balanceUrl(viewer))]);
+    if (!details) return unread("this item");
+    const found = ref.kind === "Bundle" ? offerFromBundle(details.v) : offerFromAsset(details.v), name = found.ok ? found.offer.name : found.name;
+    if (found.ok && found.offer.id !== ref.id) return unread("this item");
+    const target = `${ref.kind}:${ref.id}`, sale = found.ok ? { item: found.offer.collectibleItemId, product: found.offer.productId } : null;
+    const ids: Record<string, string | number> = { ...(name ? { name } : {}), ...(sale?.item ? { item: sale.item } : {}), ...(sale?.product ? { product: sale.product } : {}) };
+    let open: Job | null;
+    try { open = await io.ledger.open({ uid: viewer, kind: "buy", target, ids }); } catch { return unread("your earlier payments", name); }
+    if (has?.v === true) {
+      if (open) await io.ledger.settle(viewer, open.id, "done").catch(() => {}); // the read proves it
+      return no("owned", `You already own ${name ?? "this"}.`, name);
+    }
+    if (has?.v !== false) return unread("whether you own this", name);
+    if (open && open.id !== o.again?.id) return no("open", OPEN, name, io.payment(open));
+    const balance = whole(row(cash?.v)?.["robux"]);
+
+    if (o.resale && !found.ok && found.reason === "limited") {
+      const item = uuid(row(details.v)?.["CollectibleItemId"]) ?? uuid(row(row(details.v)?.["collectibleItemDetail"])?.["collectibleItemId"]);
+      if (!item) return no("limited", `This Limited can only be bought on its item page. ${NOTHING}`, name);
+      let unclear: Job | null;
+      try { unclear = await io.ledger.open({ uid: viewer, kind: "buy_resale", target: item }); } catch { return unread("your earlier payments", name); }
+      if (unclear && unclear.id !== o.again?.id) return no("open", OPEN, name, io.payment(unclear));
+      const list = await ask(resellersUrl(item)), listing = cheapestListing(list?.v);
+      if (!list) return unread("who sells it", name);
+      if (!listing) return no("offsale", `No reseller has it for sale right now. ${NOTHING}`, name);
+      if (balance === null) return unread("your Robux balance", name);
+      const offer = { kind: ref.kind, id: ref.id, name: name ?? `#${ref.id}`, price: listing.price, sellerId: listing.sellerId, sellerType: listing.sellerType, sellerName: null, collectibleItemId: item, collectibleProductId: listing.collectibleProductId, productId: null };
+      return { ok: true, offer, listing, balance, order: { viewer, kind: "buy_resale", target: item, name: offer.name, price: listing.price, ids: { name: offer.name, instance: listing.collectibleItemInstanceId }, request: (t) => resaleRequest(item, listing, viewer, t) } };
+    }
+    if (!found.ok) return no(found.reason, WHY[found.reason], name);
+    if (balance === null) return unread("your Robux balance", name);
+    const { offer } = found;
+    return { ok: true, offer, listing: null, balance, order: { viewer, kind: "buy", target, name: offer.name, price: offer.price, ids, request: (t) => purchaseRequest(offer, viewer, t) } };
+  };
+
+  const pay: Gate["pay"] = async (order: Order, o = {}): Promise<PayResult> => {
+    const refuse = (code: string, message: string): Outcome => ({ kind: "refused", code, message });
+    if (!posInt(order.viewer) || !order.target || whole(order.price) === null) return refuse("Unreadable", `Something about this payment can't be read. ${NOTHING}`);
+    try { order.request(crypto.randomUUID()); } catch { return refuse("Ids", `Roblox's answer had ids we can't use. ${NOTHING}`); }
+    if (await io.viewer().catch(() => null) !== order.viewer) return refuse("Account", SWITCHED);
+    const read = order.answer === "status" ? plainAnswer : order.answer ?? readOutcome;
+    try {
+      const r = await through(io.ledger, { uid: order.viewer, kind: order.kind, target: order.target, quote: order.price, ids: { ...order.ids } }, o.again?.id, async (token): Promise<Outcome> => {
+        let a;
+        try { a = await io.send(order.request(token), order.viewer); } catch (e) { if (e instanceof NotSent) throw e; a = { status: 0, body: null }; }
+        return read(a.status, a.body);
+      }, endOf);
+      return "open" in r ? { kind: "open", payment: io.payment(r.open), message: OPEN } : r.sent;
+    } catch (e) {
+      return e instanceof NotSent ? refuse("NotSent", e.message.startsWith("Your Roblox account") ? SWITCHED : `The payment could not be started. ${NOTHING}`) : read(0, null);
+    }
+  };
+
+  const run: Gate["run"] = async (lines, { viewer, signal, progress }) => {
+    const res: RunResult = { bought: [], skipped: [], failed: null, unknown: null, notSent: [], stoppedByUser: false, reason: null };
+    const plan = lines.map((l) => ({ ...l })), me = crypto.randomUUID(); // fixed when the run starts
+    const rest = (i: number) => { for (const l of plan.slice(i)) { res.notSent.push(l.key); progress(l.key, "notsent", "Not sent"); } };
+    const stopped = (i: number) => { if (signal.aborted) { res.stoppedByUser = true; res.reason = "Stopped."; rest(i); } return signal.aborted; };
+    if (!await io.ledger.lease(viewer, me, true).catch(() => false)) { res.reason = "Another tab is buying right now. Nothing was bought here."; rest(0); return res; }
+    try {
+      for (const [i, l] of plan.entries()) {
+        if (stopped(i)) break;
+        const stop = (state: "failed" | "unknown", text: string) => { res[state] = l.key; res.reason = `${l.name}: ${text}`; progress(l.key, state, text); rest(i + 1); };
+        const skip = () => { res.skipped.push(l.key); progress(l.key, "skipped", "You own it already"); };
+        progress(l.key, "checking", "Checking price…");
+        if (i && !await io.ledger.lease(viewer, me, true).catch(() => false)) { stop("failed", `Another tab is buying right now. ${NOTHING}`); break; }
+        const c = await check({ kind: l.kind, id: l.id }, { viewer, resale: l.resale });
+        if (!c.ok && c.reason === "owned") { skip(); continue; }
+        if (!c.ok) { stop(c.reason === "open" ? "unknown" : "failed", c.message); break; }
+        if ((c.listing !== null) !== l.resale) { stop("failed", `How it is sold changed. ${NOTHING}`); break; }
+        if (c.order.price !== l.expected) { stop("failed", `The price changed from ${R$(l.expected)} to ${R$(c.order.price)}. ${NOTHING}`); break; }
+        if (c.balance < c.order.price) { stop("failed", `Not enough Robux (balance R$ ${c.balance.toLocaleString("en-US")}). ${NOTHING}`); break; }
+        if (stopped(i)) break;
+        progress(l.key, "buying", "Buying…");
+        const out = await pay(c.order);
+        if (out.kind === "bought") { res.bought.push(l.key); progress(l.key, "bought", out.pending ? "Bought (Roblox is finishing it)" : `Bought for ${R$(c.order.price)}`); continue; }
+        if (out.kind === "refused" && out.owned) { skip(); continue; }
+        stop(out.kind === "refused" ? "failed" : "unknown", out.message);
+        break;
+      }
+    } finally { void io.ledger.lease(viewer, me, false).catch(() => {}); }
+    return res;
+  };
+
+  return {
+    check, pay, run,
+    async open(viewer, kind, target) { const j = await io.ledger.open({ uid: viewer, kind, target }); return j && io.payment(j); },
+    async recheck(viewer, p) {
+      const m = p.kind === "buy" ? /^(Asset|Bundle):(\d+)$/.exec(p.target) : null; // a second copy of a Limited can be bought on purpose: owning one proves nothing
+      const v = m ? (await ask(ownedUrl(viewer, m[1] as Ref["kind"], Number(m[2]))))?.v : null;
+      if (v !== true) return v === false ? "no" : "unreadable";
+      await io.ledger.settle(viewer, p.id, "done");
+      return "bought";
+    },
+    proven: (viewer, p) => io.ledger.settle(viewer, p.id, "done"),
+  };
+}
