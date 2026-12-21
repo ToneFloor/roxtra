@@ -7,7 +7,7 @@ import { bar } from "./bar";
 import { use } from "./style";
 
 const CSS = `
-.k-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:0;height:40px;padding:0 16px;border:0;border-radius:var(--rx-r2);background:none;color:var(--rx-text-strong);font-weight:600;white-space:nowrap;text-decoration:none;cursor:pointer;user-select:none;transition:scale var(--rx-dur-1) var(--rx-ease),opacity var(--rx-dur-1) var(--rx-ease)}
+.k-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:0;height:40px;padding:0 16px;border:0;border-radius:var(--rx-r2);background:none;color:var(--rx-text-strong);font-weight:600;white-space:nowrap;text-decoration:none;cursor:pointer;user-select:none;transition:scale var(--rx-dur-1) var(--rx-ease)}
 .k-btn:active{scale:.97}
 .k-btn.k-s{height:32px;padding:0 12px;gap:6px;font-size:13px}
 .k-btn.k-normal{background:var(--color-action-standard-background,var(--rx-press))}
@@ -18,7 +18,8 @@ const CSS = `
 .k-btn.k-sq{width:40px;padding:0;border-radius:var(--rx-r2)}.k-btn.k-sq.k-s{width:32px}
 .k-btn.k-sq.k-quiet{color:var(--rx-text-muted)}.k-btn.k-sq.k-quiet:is(:hover,[aria-pressed=true],[aria-expanded=true]){color:var(--rx-text-strong)}
 .k-btn:is(:disabled,[aria-disabled=true]){cursor:default;scale:none}
-.k-btn:is(:disabled,[aria-disabled=true]):not([aria-busy]){opacity:.45}
+/* fades out, but is there at once when it can be pressed again: a click on a faded button does not count (guard.ts) */
+.k-btn:is(:disabled,[aria-disabled=true]):not([aria-busy]){opacity:.45;transition:opacity var(--rx-dur-1) var(--rx-ease)}
 .k-btn>.k-tx{overflow:hidden;text-overflow:ellipsis}
 .k-btn[aria-pressed=true]:not(.k-sq){background:var(--rx-surface-3);box-shadow:inset 0 0 0 1px var(--rx-line-strong)}
 .k-btn>.k-bar{position:absolute;inset:auto 10px 5px;--bar:currentColor;height:2px}`;
