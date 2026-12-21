@@ -60,6 +60,7 @@ export function sideways(row: HTMLElement, end?: () => void): { el: HTMLElement;
 /** A picture that fades in when it is there. */
 export function picture(src: Promise<string | null>, o: { alt?: string; class?: string } = {}): HTMLImageElement {
   const img = h("img", { alt: o.alt ?? "", class: o.class, loading: "lazy" });
+  img.addEventListener("error", () => img.removeAttribute("src")); // a picture that fails leaves what was under it, never a broken one
   void src.then((u) => { if (!u) return; img.src = u; void img.decode().then(() => enter(img, { from: "fade" }), () => {}); }, () => {});
   return img;
 }
