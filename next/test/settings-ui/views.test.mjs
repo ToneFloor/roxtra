@@ -95,6 +95,9 @@ test("examples: a sign-in check without an answer counts as failed, so it is tri
     fakeRoblox(() => ({ status: 401, json: {} }));
     const known = (await load("features/settings-ui/previews/ask.ts")).askRoblox(life);
     await assert.rejects(known.viewer());
+    const one = fakeRoblox(() => ({ status: 200, json: { id: 42, name: "abc", displayName: "" } }));
+    assert.deepEqual(await known.viewer(), { id: 42, name: "abc", display: "abc" });
+    assert.equal(one.length, 1, "the answer has the names: no second lookup");
     fakeChrome({ local: {} });
     const asked = fakeRoblox(() => ({ status: 401, json: {} }));
     assert.equal(await (await load("features/settings-ui/previews/ask.ts")).askRoblox(life).viewer(), null); assert.equal(asked.length, 0);

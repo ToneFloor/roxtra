@@ -103,3 +103,11 @@ for (const o of OPTIONS) {
 }
 assert.ok(S.matches(data.more["servers.joinMode"].words, "Roblox chooses"), "the page's own choice names are searched");
 assert.ok(!S.matches(data.more["peek.enabled"].words, "ards"), "still word starts only");
+
+// ── the words the old browser scripts type ──
+const found = (q) => OPTIONS.filter((o) => S.matches(data.more[o.id].words, q)).map((o) => o.id);
+for (const [q, id] of [["dry run", "trades.rules"], ["decline flagged", "trades.live"], ["magnifying glass", "search.button"], ["continue in power search", "search.navPower"], ["custom css", "adv.customCss"], ["hide ads", "ui.hideAds"], ["server", "servers.enabled"], ["hover", "peek.enabled"]])
+  assert.ok(found(q).includes(id), `"${q}" finds ${id}, got ${found(q).slice(0, 6)}`);
+assert.ok(found("privacy").length > 0);
+assert.equal(found("2-step").length, 0, "only Roblox's own security page is about that");
+assert.ok(found("hover").length < OPTIONS.length / 4, `"hover" stays narrow: ${found("hover").length}`);
