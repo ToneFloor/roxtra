@@ -38,7 +38,7 @@ export const start: Start = (ctx) => {
   let gone: (() => Promise<void>) | null = null;
   const both = () => {
     const on = ctx.get("servers.randomButton");
-    if (on && !gone) { roll.hidden = false; /* leaving hid it */ gone = ctx.place(roll, at); }
+    if (on && !gone) gone = ctx.place(roll, at);
     if (!on && gone) { void gone(); gone = null; }
   };
   both(); ctx.watch(["servers.randomButton"], both);

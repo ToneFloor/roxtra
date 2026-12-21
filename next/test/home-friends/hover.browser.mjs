@@ -3,10 +3,12 @@
 // or asks for outfits before the press.
 import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
+import { closeWelcome } from "../discover-chat/world.mjs";
 import { friendRoutes, homeRoutes, hoverRoutes, linksPage, profileRoutes, steps, wrong } from "./mocks.mjs";
 
 const b = await openBrowser();
 try {
+  await closeWelcome(b.ctx); // a tab over ours draws no frames, so nothing would fade in or out
   const log = [], page = await b.page("/home", linksPage(), { ...homeRoutes(log), ...friendRoutes(log), ...profileRoutes(log), ...hoverRoutes(log) });
   const card = page.locator("#rx-peek:popover-open"), out = async () => { await page.mouse.move(40, 870); await card.waitFor({ state: "hidden" }); };
   const covered = () => page.evaluate(() => { const j = document.querySelector("#join").getBoundingClientRect(), n = document.querySelector("#native").getBoundingClientRect(), c = document.querySelector("#rx-peek").shadowRoot.querySelector(".card").getBoundingClientRect(); return { join: document.elementFromPoint(j.x + j.width / 2, j.y + j.height / 2)?.id, meets: c.left < n.right && c.right > n.left && c.top < n.bottom && c.bottom > n.top, inView: c.left >= 0 && c.top >= 0 && c.right <= innerWidth && c.bottom <= innerHeight, side: c.left >= n.right ? "right" : c.right <= n.left ? "left" : "other" }; });
