@@ -17,3 +17,5 @@ lazyWhen("content/homeplus.js", (s) => !!(s["home.develop"] || s["home.friendsOr
 lazyWhen("content/privatequick-ui.js", (s) => !!s["discover.quickPlay"] && !!s["discover.quickPlayPrivate"], true); // private servers beside Quick Play (quickPlayPrivate.ts)
 // status bubble on hovering a friend (statusBubble.ts)
 lazyWhen("content/status-ui.js", (s) => !!(s["profile.status"] && s["profile.statusHome"]));
+// App-style arrows on the friends row (off by default): content/friendarrows.js.
+lazyWhen("content/friendarrows.js", (s) => s["home.friendsArrows"] === true, true);

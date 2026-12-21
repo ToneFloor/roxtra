@@ -193,6 +193,12 @@ const lazy = {
   "content/gametools-ui": "src/content/gameTools.ts", // ALT text, free badge quota, server restart/shutdown on game pages (RoValra ports), imported by pages/game.ts
   "content/rvtrade-ui": "src/content/rvTrade.ts", // RoValra trade lane: trade page tools, Send Trade / Send Robux, Plus page (coreidle.ts, pages/profile.ts, pages/game.ts)
   "content/rvnav-ui": "src/content/rvNav.ts", // RoValra trade lane: top-bar buttons, funds, age theme, imported by bars.ts
+  "content/sitemisc": "src/content/sitemisc.ts", // site-wide extras (scrollbar, favicon, Google font, background, login notice, verified badge...), imported by global.ts
+  "content/thumb-main": "src/content/thumbMain.ts", // PAGE world, added by sitemisc only while headshot backgrounds / profile frames are off
+  "content/richlinks": "src/content/richLinks.ts", // pill links in descriptions, imported by sitemisc
+  "content/presence-ui": "src/content/presenceUi.ts", // appear offline / in Studio (default OFF, asks first), imported by sitemisc
+  "content/accountmisc": "src/content/accountMisc.ts", // /my/account rows + theme switcher, imported by pages/account.ts
+  "content/friendarrows": "src/content/friendArrows.ts", // app-style friends row, imported by pages/home.ts
   "content/privateserver-ui": "src/content/privateServer.ts", // private server overview on /private-server/configure, imported by pages/misc.ts while servers.privatePage is on
   "content/hero-ui": "src/content/heroUnits.ts", // Marketplace hero banners (catalog.heroUnits), pages/catalog.ts
   "content/prevprice-ui": "src/content/previousPrice.ts", // previous price on item pages and off-sale cards, pages/item|bundle|catalog.ts

@@ -29,8 +29,11 @@ const CSS = `
 #${TIP_ID} .rx-rc-sub{margin-top:2px;font-size:12px;color:var(--rx-text)}
 #${TIP_ID} .rx-rc-money{font-weight:700;color:var(--rx-text-strong);font-variant-numeric:tabular-nums}
 #${TIP_ID} .rx-rc-note{margin-top:4px;font-size:12px;color:var(--rx-text-muted)}
+#${TIP_ID}.rx-rc-plain :is(.rx-rc-main,.rx-rc-money){font-weight:400}
+#${TIP_ID}.rx-rc-italic :is(.rx-rc-main,.rx-rc-money){font-style:italic}
 `;
 
+let style = "default";               // money.style
 let mode: Mode = "off";
 let exact = false;                  // ui.robuxExact
 let code = "USD";
@@ -122,6 +125,7 @@ async function show(host: Element): Promise<void> {
     tip.replaceChildren(h("div", { class: "rx-rc-main" }, t.main), h("div", { class: "rx-rc-sub" }, t.sub));
     if (t.note) tip.append(h("div", { class: "rx-rc-note" }, t.note));
   }
+  tip.className = `rx-rc-${style}`;
   place(host);
   tip.classList.add("rx-on");
 }
@@ -143,6 +147,7 @@ function apply(s: Settings): void {
   const m = s["money.mode"];
   mode = isMode(m) ? m : "off";
   exact = s["ui.robuxExact"] === true;
+  style = String(s["money.style"]);
   const c = s["money.currency"];
   code = currencyOk(c) ? c : "USD";
   hide();

@@ -85,6 +85,8 @@ ${BODY} :is(.btn-primary-md,.btn-secondary-md,.btn-control-md,.btn-cta-md,.btn-g
 const apply = (s: Settings) => {
   injectStyle("roxtra-global", buildCss(s));
   if (Object.keys(s).some((k) => /^(bar|list)\./.test(k) && s[k])) import(chrome.runtime.getURL("content/bars.js")).catch(String);
+  // site-wide extras (content/sitemisc.ts): a local file, it reads and watches the settings itself; a second import is a no-op
+  import(chrome.runtime.getURL("content/sitemisc.js")).catch(String);
 };
 
 loadSettings().then(apply);

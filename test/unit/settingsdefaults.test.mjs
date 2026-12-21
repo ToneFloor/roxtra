@@ -23,5 +23,6 @@ for (const f of fs.readdirSync("src/content", { recursive: true }).filter((f) =>
 }
 // and the runtime module stays small (labels/descriptions would push it far past this)
 const core = await bundle("src/shared/settingsCore.ts");
-assert.ok(core.length < 8000, "settingsCore bundle is " + core.length + " B");
+// 2026-12-21 rovalra wave 2: 8000 -> 8500, about 25 new site-wide settings (their defaults, choices and ranges)
+assert.ok(core.length < 8500, "settingsCore bundle is " + core.length + " B");
 console.log("settingsdefaults: ok (" + OPTIONS.length + " options, core " + core.length + " B)");
