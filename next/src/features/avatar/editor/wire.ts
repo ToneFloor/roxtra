@@ -48,3 +48,4 @@ export const itemFile = /* @__PURE__ */ message<{ id: number; format: string }, 
   } });
 /** Files come from Roblox's file server only. */
 export const isFileUrl = (v: unknown): v is string => { try { const u = new URL(v as string); return typeof v === "string" && u.protocol === "https:" && !u.port && !u.username && u.hostname.endsWith(".rbxcdn.com"); } catch { return false; } };
+export const modeKind = { move: "position", rotate: "rotation", scale: "scale" } as const;

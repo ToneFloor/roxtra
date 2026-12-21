@@ -87,7 +87,7 @@ void pop.closed.then(() => store(1));
 // tooltip: explains, never the only place for something important
 tooltip(save.el, "Ping is measured by Roblox, not by you.");
 tooltip(star.el, () => (star.el.ariaPressed === "true" ? "Remove" : "Add"));
-// openDialog: at "middle", "top" (search) or "side" (the page stays usable). `from` grows it out of a card
+// openDialog: at "middle", "top" (search) or "side" (on the left, clear of Roblox's chat; the page stays usable). `from` grows it out of a card
 const win = openDialog({ title: "Tower Climb", from: tile, body: h("p", null, "Text"), actions: [save.el] });
 void win.closed.then(() => store(1));
 // confirm: say what happens and that it can't be undone. `word` must be typed first

@@ -41,7 +41,7 @@ function palette(label: string, now: string, pick: (hex: string) => void): HTMLE
 
 export function openOrganize(ctx: Pick<Ctx, "undo" | "get">, anchor: HTMLElement, who: { me: number; id: number; name: string; /** Default true. false: only the categories, unless a pin or title is there to take away. */ friend?: boolean }): void {
   const { me, id, name } = who, box = h("div"), undo: (() => void)[] = [];
-  let cats: CategoryState = EMPTY_CATS, pins: number[] = [], open = true, commit = () => {}, follow = () => {};
+  let cats: CategoryState = EMPTY_CATS, pins: number[] = [], open = true, commit = () => {}, follow = () => {}, more: HTMLElement | null = null;
 
   // ── the person ──
   const main = (): HTMLElement => {
@@ -85,7 +85,7 @@ export function openOrganize(ctx: Pick<Ctx, "undo" | "get">, anchor: HTMLElement
       field = mask(f.el, "friends");
     }
     return h("div", { class: "col" }, tip(h("h3", null, mask(h("span", null, name), "friends")), "friends", name), own && [pin.el, best.el, h("div", { class: "sep" })], field, field && h("div", { class: "sep" }),
-      h("p", { class: "muted small" }, "Categories"), list, err, button({ label: "Manage categories", kind: "quiet", size: "s", wide: true, onPress: () => { commit(); show(manage(), "right"); } }).el);
+      h("p", { class: "muted small" }, "Categories"), list, err, (more = button({ label: "Manage categories", kind: "quiet", size: "s", wide: true, onPress: () => { commit(); show(manage(), "right"); } }).el));
   };
 
   // ── all categories: rename, colour, delete, add ──
@@ -138,7 +138,7 @@ export function openOrganize(ctx: Pick<Ctx, "undo" | "get">, anchor: HTMLElement
       add.set({ disabled: cats.defs.length >= MAX_CATS });
     };
     follow(); offer();
-    return h("div", null, h("div", { class: "head" }, iconButton({ icon: BACK, label: "Back", size: "s", onPress: () => show(main(), "left") }).el, h("h3", null, "Categories")),
+    return h("div", null, h("div", { class: "head" }, iconButton({ icon: BACK, label: "Back", size: "s", onPress: () => { show(main(), "left"); more?.focus({ preventScroll: true }); } }).el, h("h3", null, "Categories")),
       h("div", { class: "cats" }, rows), h("div", { class: "new" }, h("div", { class: "row" }, text.el, add.el), pick, err));
   };
 

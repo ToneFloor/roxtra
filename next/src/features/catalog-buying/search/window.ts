@@ -48,7 +48,8 @@ let shown: { d: Dialog; type(text: string): void; input: HTMLInputElement } | nu
 export function open(ctx: Ctx, text?: string): void {
   if (ctx.signal.aborted || !ctx.get("search.enabled")) return;
   if (shown) { if (text !== undefined) shown.type(text); shown.input.focus(); shown.input.select(); return; }
-  const me = viewer(), on = () => Object.fromEntries(SWITCHES.map((s) => [s, ctx.get(`search.${s}`)])) as Record<SourceSwitch, boolean>;
+  let me = viewer();
+  const on = () => Object.fromEntries(SWITCHES.map((s) => [s, ctx.get(`search.${s}`)])) as Record<SourceSwitch, boolean>;
   const mine = { bookmarks: [] as Awaited<ReturnType<typeof bookmarkedGames>>, viewed: [] as Awaited<ReturnType<typeof readRecent>>, history: [] as HistoryEntry[] };
   let parsed = parseQuery(""), net = new AbortController(), pause = () => {}, moved = false, active = "", order: GroupId[] = [], groups: Group[] = [], flat: Result[] = [], saving: Promise<unknown> = Promise.resolve();
   let pool = new Map<Source, Result[]>(), busy = new Set<Source>(), limited = false, login = false, failed = false;
@@ -149,6 +150,7 @@ export function open(ctx: Ctx, text?: string): void {
   function type(text: string): void { input.value = text; input.focus(); typed(); }
   function typed(): void {
     net.abort(); pause();
+    if (viewer() !== me) { me = viewer(); Object.assign(mine, { bookmarks: [], viewed: [], history: [] }); lists(); } // signed out, or somebody else: nothing private stays
     const life = net = new AbortController(), p = parsed = parseQuery(input.value), sources = enabledSources(p, on()), key = (s: Source) => `${me} ${s} ${p.text}`;
     drawn.get(active)?.el.setAttribute("aria-selected", "false");
     pool = new Map(); busy = new Set(sources); limited = login = failed = moved = false; active = ""; order = [];
@@ -164,7 +166,7 @@ export function open(ctx: Ctx, text?: string): void {
   input.addEventListener("input", typed);
 
   // ── doing ──
-  const change = (what: Parameters<typeof changeHistory>[1]) => { if (me) saving = changeHistory(me, what).then((l) => { mine.history = l; }, () => say("Couldn't save your recent searches.")); return saving; };
+  const change = (what: Parameters<typeof changeHistory>[1]) => { if (me && viewer() === me) saving = changeHistory(me, what).then((l) => { mine.history = l; }, () => say("Couldn't save your recent searches.")); return saving; };
   async function forget(q: string): Promise<void> { await change({ remove: q }); render(true); }
   /** Leave the page once the search is saved, but never wait long for it. */
   const go = (url: string) => { d.close(); void Promise.race([saving, new Promise((r) => setTimeout(r, 300))]).then(() => location.assign(url)); };
@@ -205,8 +207,13 @@ export function open(ctx: Ctx, text?: string): void {
 
   shown = { d, type, input };
   type(text ?? "");
-  // your own lists: per account, only read
-  if (me) for (const load of [ctx.get("search.history") && readHistory(me).then((l) => { mine.history = l; }), ctx.get("search.local") && bookmarkedGames().then((l) => { mine.bookmarks = l; }), ctx.get("search.local") && readRecent(me).then((l) => { mine.viewed = l; })])
-    if (load) void load.then(() => { if (shown?.d === d) render(); }, () => {});
+  lists();
+  /** Your own lists: per account, only read. An answer for an account that is gone is dropped. */
+  function lists(): void {
+    const uid = me, take = <T>(list: Promise<T>, put: (l: T) => void) => void list.then((l) => { if (shown?.d === d && uid === me) { put(l); render(); } }, () => {});
+    if (!uid) return;
+    if (ctx.get("search.history")) take(readHistory(uid), (l) => { mine.history = l; });
+    if (ctx.get("search.local")) { take(bookmarkedGames(), (l) => { mine.bookmarks = l; }); take(readRecent(uid), (l) => { mine.viewed = l; }); }
+  }
 }
 const domId = (k: string): string => k.replace(/[^\w-]/g, (c) => `_${c.charCodeAt(0)}`);

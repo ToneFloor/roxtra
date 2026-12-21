@@ -14,7 +14,7 @@ export function ghost(el: HTMLElement, parent: HTMLElement, r: DOMRect, p: DOMRe
 }
 
 export const reorder: Reorder = (parent, change) => {
-  if (still()) { change(); return Promise.resolve(true); }
+  if (still() || !parent.isConnected) { change(); return Promise.resolve(true); } // off the page every row looks removed
   const kids = () => [...parent.children].filter(isEl).filter(own);
   const before = new Map(kids().map((el) => [el, { r: el.getBoundingClientRect(), p: moving(el) ? pose(el) : null }]));
   change();
