@@ -1,0 +1,57 @@
+// Home before you see it: the order of its sections, the event banner, the heading, the width and the shape of the friends row.
+// All of it is CSS on tags we put on Roblox's sections in the frame it adds them. No element is moved, and no :has(): that froze a tab once.
+import type { Feature, Start } from "../../../core";
+import { homeCss, homeFrom, homePlan, sectionWrap, tagSections, watchLayout } from "../../look/public";
+import { FRIENDS, LIST, metaHeight, ROW } from "./dom";
+import { homeWidth } from "./row-model";
+import { move } from "./row-motion.shared";
+
+// always: a layout the user saved counts even with both switches off
+export const feature: Feature = { on: "always", pages: ["home"], when: "now" };
+
+const BOX = "[data-rx-ho]";
+const ROWS: Readonly<Record<string, string>> = {
+  2: "display:grid!important;grid-auto-flow:column!important;grid-template-rows:repeat(2,auto)!important;grid-auto-columns:max-content!important;overflow-x:auto!important;row-gap:14px!important",
+  wrap: "display:flex!important;flex-wrap:wrap!important;overflow:visible!important;transform:none!important;gap:14px 6px!important",
+};
+
+export const start: Start = (ctx) => {
+  let wrap: HTMLElement | null = null, saved: ReturnType<typeof homeFrom> | null = null, tagged = false;
+  const order = ctx.style(""), page = ctx.style(""), row = ctx.style("");
+
+  const orderText = () => homeCss(homePlan(saved, !!saved && ctx.get("home.order"), ctx.get("home.hideEvent")), BOX);
+  const pageText = () => {
+    const width = homeWidth(ctx.get("home.width"));
+    return (ctx.get("home.hideTitle") ? "#HomeContainer>.section>h1,#HomeContainer>div>h1{display:none!important}" : "") + (width ? `body.rbx-body .content{max-width:${width}!important}` : "");
+  };
+  const rowText = () => {
+    const shape = ROWS[ctx.get("home.rows")], tall = metaHeight(ctx.get("home.usernames"), ctx.get("home.status"));
+    return (shape ? `${ROW} ${LIST}{${shape};height:auto!important;max-height:none!important}` : "") + (tall ? `${ROW} #friend-tile-button>div:not([data-rx-in]){padding-bottom:${tall}px}` : "");
+  };
+  const tag = () => {
+    if (!wrap?.isConnected) wrap = sectionWrap(document.querySelector(FRIENDS));
+    if (!wrap || tagged) return;
+    tagged = true; queueMicrotask(() => { tagged = false; }); // once for everything Roblox added in this frame
+    wrap.setAttribute("data-rx-ho", "");
+    tagSections(wrap);
+  };
+
+  page(pageText()); row(rowText()); order(orderText());
+  // our own boxes wait in their places before their code is here: name them, so they stand where the user put them
+  ctx.each('[data-rx-slot="home-friends/develop"]', (el) => { el.id = "rx-dev"; tag(); });
+  ctx.each('[data-rx-slot="home-friends/greeting"]', (el) => { el.id = "rx-motd"; tag(); });
+  ctx.each(FRIENDS, tag);
+  // a section's name can come later than the section itself
+  ctx.each(`${BOX}>*,${BOX} [data-testid="section-header-title-subtitle-container"],${BOX} [data-testid="hero-unit"],${BOX} h2,${BOX} h3`, tag);
+
+  const reorder = () => { if (wrap?.isConnected) move(wrap, () => order(orderText())); else order(orderText()); };
+  ctx.watch(["home.order", "home.hideEvent"], reorder);
+  ctx.watch(["home.hideTitle", "home.width"], () => page(pageText()));
+  ctx.watch(["home.rows", "home.usernames", "home.status"], () => {
+    const list = document.querySelector<HTMLElement>(`${ROW} ${LIST}`);
+    if (list) move(list, () => row(rowText())); else row(rowText());
+  });
+  ctx.undo(() => { for (const el of document.querySelectorAll("[data-rx-hs],[data-rx-ho]")) { el.removeAttribute("data-rx-hs"); el.removeAttribute("data-rx-ho"); } });
+  // Can't read the saved layout: Roblox's own order stays, a guess would hide what the user chose. The editor itself animates its changes.
+  watchLayout(ctx, (raw) => { saved = homeFrom(raw); order(orderText()); }).catch(() => {});
+};

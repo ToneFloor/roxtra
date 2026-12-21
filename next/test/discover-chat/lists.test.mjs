@@ -294,3 +294,9 @@ test("data written by 0.8.0 reads back the same", () => {
   const hid = { version: 1, items: { 5: { universeId: 5, name: "Five", at: 9 } }, keywords: ["obby"], creators: [{ id: 1, type: "User", name: "" }, { id: null, type: null, name: "Dev" }] };
   assert.deepEqual(H.readHidden(structuredClone(hid)), hid);
 });
+
+test("50 playlists already: an old bookmark category still becomes a playlist, because its only copy is deleted afterwards", () => {
+  const lists = Array.from({ length: 50 }, (_, i) => ({ id: `p${i}`, name: `L${i}`, createdAt: 1, items: [] })), old = { categories: [{ id: "c", name: "Obby" }], bookmarks: { 5: { universeId: 5, rootPlaceId: 50, name: "G", categoryIds: ["c"], addedAt: 1 } } };
+  const s = B.mergeBookmarks({ version: 1, lists }, old, 1);
+  assert.deepEqual(s.lists.find((l) => l.name === "Obby")?.items.map((i) => i.universeId), [5]);
+});

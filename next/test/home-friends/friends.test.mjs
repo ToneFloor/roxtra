@@ -70,43 +70,17 @@ assert.equal(m.updateTracking(m.EMPTY_TRACKING, fr, 1, 2).gone.length, 0);
 assert.deepEqual(m.resolveSelection(fr, [4, 1, 999]).map((f) => f.id), [1, 4], "unknown ids dropped, list order kept");
 assert.deepEqual(m.resolveSelection(fr, []), []);
 
-// bulk sequencer
-const noSleep = () => { const log = []; return { log, sleep: async (ms) => { log.push(ms); } }; };
+// The run itself is core/bulk.ts now (next/test/core/helpers.test.mjs). Here: what the user is told after it.
 {
-  const { log, sleep } = noSleep(); const called = [];
-  const r = await m.runBulkUnfriend([5, 6, 5, 7], async (id) => { called.push(id); }, { sleep, delayMs: 50 });
-  assert.deepEqual(called, [5, 6, 7], "duplicates removed, order kept, each once");
-  assert.deepEqual(r.done, [5, 6, 7]); assert.deepEqual(log, [50, 50], "delay between calls, none before the first");
+  const ok = (item) => ({ item, outcome: { state: "done", value: null } }), no = (item, why, status = 0) => ({ item, outcome: { state: "refused", why, status, retryAfter: null } }), lost = (item) => ({ item, outcome: { state: "unknown", status: 0 } });
+  assert.deepEqual(m.bulkSummary([ok(1), ok(2)], 2), { text: "Removed 2 of 2.", good: true, unclear: [] });
+  const half = m.bulkSummary([ok(1), lost(2)], 3);
+  assert.equal(half.good, false); assert.deepEqual(half.unclear, [2], "an unknown outcome is never counted as removed or as failed");
+  assert.match(half.text, /^Removed 1 of 3\. 1 may have worked.*Stopped before the last 1\.$/);
+  assert.match(m.bulkSummary([ok(1), no(2, "account")], 4).text, /1 was not removed\. Another account is signed in now.*Stopped before the last 2\./);
+  assert.match(m.bulkSummary([no(1, "answer", 400), ok(2)], 2).text, /^Removed 1 of 2\. 1 was not removed\. Roblox said no\.$/);
+  assert.match(m.bulkSummary([], 5).text, /^Removed 0 of 5\. Stopped before the last 5\.$/);
 }
-{ // 429 backoff then success
-  const { log, sleep } = noSleep(); let n = 0;
-  const r = await m.runBulkUnfriend([1], async () => { if (n++ < 2) throw { status: 429, retryAfter: 0 }; }, { sleep });
-  assert.deepEqual(r.done, [1]); assert.equal(n, 3); assert.deepEqual(log, [2000, 4000], "exponential backoff");
-}
-{ // retryAfter honoured
-  const { log, sleep } = noSleep(); let n = 0;
-  await m.runBulkUnfriend([1], async () => { if (n++ === 0) throw { status: 429, retryAfter: 7 }; }, { sleep });
-  assert.deepEqual(log, [7000]);
-}
-{ // gives up after maxRetries, continues with next
-  const { sleep } = noSleep(); const seen = [];
-  const r = await m.runBulkUnfriend([1, 2], async (id) => { seen.push(id); if (id === 1) throw { status: 429 }; }, { sleep, maxRetries: 2 });
-  assert.deepEqual(r.failed, [{ id: 1, status: 429 }]); assert.deepEqual(r.done, [2]); assert.deepEqual(seen, [1, 1, 1, 2]);
-}
-{ // 401 aborts the rest, other errors do not
-  const { sleep } = noSleep(); const seen = [];
-  const r = await m.runBulkUnfriend([1, 2, 3], async (id) => { seen.push(id); if (id === 1) throw { status: 500 }; if (id === 2) throw { status: 401 }; }, { sleep });
-  assert.deepEqual(seen, [1, 2]); assert.deepEqual(r.skipped, [3]); assert.deepEqual(r.failed.map((f) => f.status), [500, 401]);
-}
-{ // closing the panel stops the run, between two people and during a 429 wait. Fails if `stopped` is ignored or checked only once per id.
-  const { sleep } = noSleep(); const seen = []; let closed = false;
-  const r = await m.runBulkUnfriend([1, 2, 3], async (id) => { seen.push(id); closed = true; }, { sleep, stopped: () => closed });
-  assert.deepEqual(seen, [1]); assert.deepEqual(r, { done: [1], failed: [], skipped: [2, 3] });
-  let tries = 0; closed = false;
-  const r2 = await m.runBulkUnfriend([1, 2], async () => { tries++; throw { status: 429 }; }, { sleep: async () => { closed = true; }, stopped: () => closed });
-  assert.equal(tries, 1); assert.deepEqual(r2, { done: [], failed: [], skipped: [1, 2] });
-}
-{ const r = await m.runBulkUnfriend([], async () => { throw new Error("never"); }); assert.deepEqual(r, { done: [], failed: [], skipped: [] }); }
 // ── categories by tag ──
 {
   const idx = new Map([[1, ["verified", "mutual"]], [2, ["staff", "verified"]], [3, ["star"]], [4, ["plus", "cat:f"]], [5, ["banned", "staff"]], [6, ["cat:f"]]]);

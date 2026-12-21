@@ -23,9 +23,9 @@ export function clampLimit(v: unknown, def: number, max = 100): number {
 }
 /** At most one of these targets may be given. */
 export const onlyOne = (p: Obj, ...keys: string[]): Failure | null => keys.filter((k) => p[k] !== undefined).length > 1 ? bad(`Give only one of ${keys.join(", ")}.`) : null;
-/** ?a=1&b=2 without the undefined ones. */
+/** ?a=1&b=2 without the empty ones. A list gives its key several times. */
 export const qs = (o: Record<string, unknown>): string => {
-  const s = new URLSearchParams(Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== "").map(([k, v]) => [k, String(v)])).toString();
+  const s = new URLSearchParams(Object.entries(o).flatMap(([k, v]) => (Array.isArray(v) ? v : [v]).filter((x) => x !== undefined && x !== null && x !== "").map((x) => [k, String(x)]))).toString();
   return s && "?" + s;
 };
 /** Run `one` over `list`, at most `width` at a time, answers in order. */

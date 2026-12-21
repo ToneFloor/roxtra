@@ -674,11 +674,9 @@ Actions that use a saved API key, not the browser login: all of `datastores`, `m
 
 ## 10. Needs (phase 2)
 
-1. **`catalog-buying`: the payment record's lock must hold across worker files. Blocks "never pay twice" between a page and a chat.** `buy/ledger.ts` queues
-   with a variable (`tail`), and `flying` is a variable too. Core gives every lazy worker file its own copy of what it imports, so the page's gate and MCP
-   would each have their own queue and both could see "nothing open". Fix: `navigator.locks.request("mcp.jobs", run)` instead of `tail`, and the time of
-   sending taken from the saved job instead of `flying`.
-2. **`accounts` and `catalog-buying`: a `public.ts`.** The build now accepts only that name between areas. MCP waits with `worker.wait.ts` until
-   `accounts/public.ts` exports `accountsForMcp` and `catalog-buying/public.ts` exports `ledger`, `saveJob`, `getJob`, `findJob`, `spendOf`. Then rename it to
-   `worker.ts` and correct the two paths in `areas.ts`. Tried with stand-ins: build, types and tests pass.
-3. **`accounts`: `provideAccounts(...)` must run in `background.js`** (its `worker.ts`), not in a lazy file, or MCP's copy never sees it.
+1. **`trades-money` and `servers`: readers a worker can use.** `trades-money/public.ts` imports the page core (`h`), and `servers/public.ts` leads to page
+   code, so the build refuses both in worker code. Until then `groups/economy/read.ts` has its own small readers for transactions, a private server and
+   Rolimons' table (it reads the table the pages saved, never writes it, and asks Rolimons at most once in ten minutes). Proposal for core: also accept
+   `public.worker.ts` between areas.
+
+Met: `accounts/public.ts` (`accountsForMcp`), `catalog-buying/public.ts` (`paymentRecord`, now under the browser's lock). `worker.ts` is active.
