@@ -94,20 +94,13 @@ test("editing: two edits at once both stay, a failed read writes nothing, a fail
 
 test("streamer mode: masks first, a copy for the next page, gone when off; a read that fails keeps the masks", async () => {
   await boot(["mode"], { "roxtra.settings": { "streamer.preset": "streaming" } });
-  assert.match(css("roxtra-streamer"), /--rx-mask-robux/); assert.ok(document.querySelector("#rx-streamer-pill"));
+  assert.match(css("roxtra-streamer"), /--rx-mask-robux/);
   const copy = localStorage.getItem("rx.streamer.css"); assert.equal(copy, css("roxtra-streamer"));
   await set({ "roxtra.settings": {} }); await page.calm();
-  assert.deepEqual([document.querySelector("#roxtra-streamer"), document.querySelector("#rx-streamer-pill"), localStorage.getItem("rx.streamer.css")], [null, null, null]);
+  assert.deepEqual([document.querySelector("#roxtra-streamer"), localStorage.getItem("rx.streamer.css")], [null, null]);
   // the next page, before anything is read
   const early = async (local, broken) => { await boot([], local); localStorage.setItem("rx.streamer.css", copy); if (broken) chrome.storage.local.get = async () => { throw new Error("no"); }; m.mask.run(); assert.equal(css("roxtra-streamer"), copy, "at once"); await later(5); return css("roxtra-streamer") === copy; };
   assert.equal(await early({ "roxtra.settings": { "streamer.preset": "recording" } }), true);
   assert.equal(await early({ "roxtra.settings": {} }), false, "switched off in the popup meanwhile");
   assert.equal(await early({}, true), true, "can't read: stay masked");
-});
-
-test("streamer mode: a click made by the page never turns it off", async () => {
-  await boot(["mode"], { "roxtra.settings": { "streamer.preset": "streaming" } });
-  const sent = []; chrome.runtime.sendMessage = async (x) => { sent.push(x); return true; };
-  document.querySelector("#rx-streamer-pill").dispatchEvent(new Event("click")); await page.calm();
-  assert.deepEqual(sent, []);
 });

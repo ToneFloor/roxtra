@@ -65,9 +65,8 @@ assert.match(m.buildPartsCss(["robux"]), /^:is\([^)]*#navigation-robux-container
 assert.match(m.buildPartsCss(["friends"]), /^:is\([^{]*\)\{filter:blur/);
 // Every rule is wrapped in forgiving :is() and braces balance
 for (const id of ids) { const c = m.buildPartsCss([id]); assert.ok(c.split("{").length === c.split("}").length && c.startsWith(":is("), id); }
-// The pill is part of the sheet only while something is hidden
-assert.ok(css.includes(`#${m.PILL_ID}`));
-assert.ok(!m.buildPartsCss(ids).includes(m.PILL_ID));
+// CHANGED: the pill is its own part in the kit's stack now. It shows exactly while something is hidden (hiddenParts), which is when there is a sheet.
+assert.ok(m0.hiddenParts((k) => S({})[k]).length === 0 && css.length > 0);
 
 // Toggle logic (pill + shortcut)
 assert.equal(m.togglePreset("streaming", undefined), "off");

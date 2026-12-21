@@ -1,6 +1,12 @@
 // The Layout editor: a side panel next to the page it changes. Opened from the gear menu and from "Customize Home" (openLayout).
 import { h, type Feature, type SettingId, type Start } from "../../../core";
-import { button, confirm, disclosure, iconButton, iClose, iGrip, icon, openDialog, reorder, sortable, tabs, textField, toast, toggle, type Child, type Dialog } from "../../../ui";
+import { button, icon, iconButton, type Child, type Dialog } from "../../../ui";
+import { disclosure, reorder, tabs } from "../../../ui/flow.shared";
+import { textField, toggle } from "../../../ui/forms.shared";
+import { iClose, iGrip } from "../../../ui/icons";
+import { sortable } from "../../../ui/list.shared";
+import { toast } from "../../../ui/toast.shared";
+import { confirm, openDialog } from "../../../ui/window.shared";
 import { addLink, emptyList, emptyLayout, exportLayout, importLayout, normalizeLayout, removeLink, type Entry, type LayoutCfg, type ListCfg, type Region } from "../layout/model";
 import { watchLayout, type LayoutTab } from "../public.shared";
 import { saveSettings } from "../save";

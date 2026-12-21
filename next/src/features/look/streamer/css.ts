@@ -4,7 +4,7 @@
 // Nothing here may ever react to :hover, and no mask fades in or out.
 import { hiddenParts, type Get, type Part } from "./parts";
 
-export const STYLE_ID = "roxtra-streamer", PILL_ID = "rx-streamer-pill";
+export const STYLE_ID = "roxtra-streamer";
 /** localStorage: the last sheet, so the next page is masked before anything is read. */
 export const CACHE_KEY = "rx.streamer.css";
 
@@ -39,16 +39,12 @@ export function buildPartsCss(ids: readonly Part[]): string {
   }
   return out.join("\n");
 }
-/** --rx-dock: the kit's messages stay above the pill. Our own UI, also inside closed roots: the kit's `mask` reads --rx-mask-<part>, which inherits. */
-const ours = (ids: readonly Part[]) => `:root{${ids.map((p) => `--rx-mask-${p}:${DIGITS.includes(p) ? "opacity(0)" : "blur(9px)"}!important`).join(";")};--rx-dock:36px}
+/** Our own UI, also inside closed roots: the kit's `mask` reads --rx-mask-<part>, which inherits. */
+const ours = (ids: readonly Part[]) => `:root{${ids.map((p) => `--rx-mask-${p}:${DIGITS.includes(p) ? "opacity(0)" : "blur(9px)"}!important`).join(";")}}
 ${rule(ids.map((p) => `[data-rx-private=${p}]`).join(","), "caret-color:transparent")}`;
-
-const PILL = `#${PILL_ID}{position:fixed;left:50%;bottom:10px;transform:translateX(-50%);z-index:2147483647;display:flex;gap:6px;align-items:center;margin:0;padding:6px 12px;border:0;border-radius:99px;` +
-  `background:#c0392b;color:#fff;font:700 12px/1.2 system-ui,sans-serif;cursor:pointer;user-select:none}#${PILL_ID}:hover{background:#a93226}#${PILL_ID}:focus-visible{outline:2px solid #fff;outline-offset:-4px}` +
-  `#${PILL_ID}::before{content:"";width:8px;height:8px;border-radius:50%;background:#fff}`;
 
 /** "" = streamer mode is off, or Custom with nothing ticked. */
 export function maskCss(get: Get): string {
   const ids = hiddenParts(get);
-  return ids.length ? `${buildPartsCss(ids)}\n${ours(ids)}\n${PILL}` : "";
+  return ids.length ? `${buildPartsCss(ids)}\n${ours(ids)}` : "";
 }
