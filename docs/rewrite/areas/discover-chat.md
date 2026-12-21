@@ -301,13 +301,14 @@ MV3 workers cannot use `import()`. "Only when on" in the worker means the code i
 - **Lists (1, 15):** every change is a function given to core's locked update. No feature writes a list it read earlier. The friend log waits for names first, then adds its rows.
 - **Unreadable data (16):** a missing key means empty. A key that is there but not understood is kept, shown as an error, and never written over.
 - **Import (2):** count what does not fit before writing. Show it and ask: import what fits, or cancel. Never cut existing data. Files over 5 MB are refused; parsing runs off the page's main thread with a time limit (decision 8).
+- **Full lists:** a full list refuses with a clear message and drops nothing (decision 21). This covers playlists, hidden games, keywords, creators and watched items.
 - **Unhide all (3):** a toast with Undo that puts the exact old list back, merged with anything hidden since.
 - **Trades (4, 5):** remember whether the list was cut off. A trade missing from a cut-off list is not "gone"; a trade older than the newest known one is not "new". Any detail error keeps the trade for the next wake, at most 6 tries. Guess: trade ids rise over time. If the live check says no, use the row's `created` date.
 - **Releases (6):** announce only when `itemCreatedUtc` is newer than the day the creator was added. Guess: this search returns that field; the inventory code reads it from a similar answer. Without it, compare with the highest known id of the same type.
 - **Streamer mode (7):** while streamer mode hides friends, chat or trades, the matching pop-up still comes but says only "Friend activity", "New message" or "Trade update". No name, game or text. This is what the `look` spec asks for. If the setting cannot be read, no names. "Recording" does not hide trades, but trade pop-ups name a person, so there the friends part counts too. The messages view and friend rows are marked private.
 - **Steps (8):** each step has its own turn and its own wait. 401 pauses all of them. 429 pauses that host only.
 - **Account check (10):** every write names the account it was shown for. A timeout says "may have worked, refresh to check" (decision 11). Leaving the view cancels its reads (decision 9).
-- **Chat (12):** says "40 of 60 marked" when it stops early, and "Newest 300 checked" at the page limit.
+- **Chat (12):** one run at a time, the list is fixed at the start, and a Stop button is checked before every request (decision 20). It says "40 of 60 marked" when it stops early, and "Newest 300 checked" at the page limit.
 
 ### How it gets at least twice as light
 | Part | Old bytes [ran] | Target | How |
@@ -350,6 +351,8 @@ All motion comes from the kit. All colours are kit tokens.
 - Message actions and chat marking also need: setting on, real press, account unchanged. Message actions add the kit's confirm.
 - Notification text is plain text. Click targets are built from checked numbers.
 - `rx-devforum-search` accepts this extension only, one host, checked query. New: a rate limit.
+- Every write ends as done, refused or unknown (decision 24).
+- Source lines for logic from RoGold and others stay in the new files and in CREDITS.md (decision 23).
 - No new manifest permission.
 
 ### Where every old file goes
@@ -421,7 +424,7 @@ Missing or unclear:
 | `test/e2e-messages.mjs` | 14, 15 | rows, tabs, confirm |
 | `test/e2e-notify.mjs` | 16-25, plus the Activity page (settings-ui) | Watch row; the test hooks `__rxNotify`, `__rxPlaytime` must exist |
 
-- Many checks use `document.querySelector` inside the page. That does not see into the kit's shadow boxes. Those lines need Playwright locators. Closed boxes cannot be read at all, so `Confirm` needs a test hook from the kit.
+- Many checks use `document.querySelector` inside the page. That does not see into the kit's shadow boxes. Those lines need Playwright locators. The test build flag and deep-query helper of decision 19 cover closed boxes such as `Confirm`.
 - Also touching this area: `e2e-tiles`, `e2e-gameextras`, `e2e-dock`, `e2e-servers`, `e2e-inventory` use class names from the old list windows.
 - No assertion is planned to change. Two may need the owner's view:
   - Minimum players and rating move into a popover; the script has to open it first.
