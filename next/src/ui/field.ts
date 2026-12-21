@@ -31,6 +31,8 @@ const CSS = `
 
 /** Typing counts only when it is the user's own, in a field they can see. */
 const own = (e: Event, el: Element) => e.isTrusted && seen(el);
+/** Typed while the field still fades in: heard as soon as it can be seen, or it would show text nobody knows about. */
+const typed = (e: Event, el: Element, go: () => void) => { if (own(e, el)) go(); else if (e.isTrusted) setTimeout(() => { if (seen(el)) go(); }, 250); };
 
 export const textField: TextField = (o) => {
   use(CSS);
@@ -39,7 +41,7 @@ export const textField: TextField = (o) => {
   const input = o.rows ? h("textarea", { ...same, rows: o.rows }) : h("input", { ...same, type: o.type === "number" ? "text" : o.type ?? "text", inputmode: o.type === "number" ? "decimal" : null });
   const box = h("label", { class: "k-in" }, input);
   const el = h("div", { class: "k-fd" }, o.hideLabel ? null : h("label", { class: "k-lb", for: id }, o.label), box, err);
-  input.addEventListener("input", (e) => { if (own(e, box)) o.onInput?.(input.value); });
+  input.addEventListener("input", (e) => typed(e, box, () => o.onInput?.(input.value)));
   (input as HTMLElement).addEventListener("keydown", (e) => { if (e.key === "Enter" && !o.rows && !e.isComposing && !e.repeat && own(e, box)) { e.preventDefault(); o.onSubmit?.(input.value); } });
   const set = (p: Partial<{ value: string; disabled: boolean; error: string | null }>) => {
     if (p.value !== undefined && p.value !== input.value) input.value = p.value;
@@ -66,7 +68,7 @@ export const searchField: SearchField = (o) => {
   const clear = iconButton({ icon: iClose, label: "Clear", size: "s", onPress: wipe });
   clear.el.hidden = last === "";
   const el = h("label", { class: "k-in" }, icon(iSearch, 18), input, clear.el);
-  input.addEventListener("input", (e) => { if (!own(e, el)) return; show(); clearTimeout(t); t = window.setTimeout(say, 120); });
+  input.addEventListener("input", (e) => typed(e, el, () => { show(); clearTimeout(t); t = window.setTimeout(say, 120); }));
   input.addEventListener("keydown", (e) => {
     if (!own(e, el)) return;
     if (e.key === "Enter") say();

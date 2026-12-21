@@ -238,6 +238,8 @@ const parts = {
   await p.keyboard.press("Escape"); await p.waitForTimeout(50); const one = await p.evaluate(() => [inner.floating(), !!document.querySelector("body>div:last-child").shadowRoot?.querySelector("dialog:modal")]);
   await p.keyboard.press("Escape"); await p.waitForTimeout(20); const back = await focus();
   check("Escape closes the list first, then the window, and the focus goes home", two === 1 && one[0] === 0 && one[1] && back === "Window", { two, one, back });
+  await p.evaluate(() => { window.theirs = (e) => { if (e.key === "Escape") e.preventDefault(); }; document.addEventListener("keydown", theirs, true); window.shut = 0; kit.openDialog({ title: "Over Roblox's", body: "x", onClose: () => { shut++; } }); }); await p.waitForTimeout(350);
+  await p.keyboard.press("Escape"); await p.waitForTimeout(50); check("Escape closes our window, also when an open window of Roblox's calls the key off", (await p.evaluate(() => { document.removeEventListener("keydown", theirs, true); return shut; })) === 1);
   await p.evaluate(() => { window.got = ""; window.w2 = kit.openDialog({ title: "Pick", body: window.s2 = kit.select({ label: "In", value: "a", choices: [{ value: "a", label: "Apple" }, { value: "b", label: "Banana" }], onChange: (v) => { got = v; } }).el }); }); await p.waitForTimeout(350);
   await p.locator("dialog .k-se").click(); await p.waitForTimeout(250); await p.mouse.click(...await p.evaluate(() => { const q = [...s2.getRootNode().querySelectorAll("[role=option],[role^=menuitem]")].at(-1).getBoundingClientRect(); return [q.left + 20, q.top + q.height / 2]; })); await p.waitForTimeout(50);
   check("a list inside a window can be used with the mouse", (await p.evaluate(() => got)) === "b", await p.evaluate(() => got)); await p.evaluate(() => { w2.close(); dlg.el.focus(); });
@@ -371,6 +373,8 @@ const parts = {
   await p.evaluate(() => sf.input.focus()); await p.keyboard.type("hat"); const early = await p.evaluate(() => log.length); await p.waitForTimeout(200); await p.keyboard.press("Escape"); await p.waitForTimeout(20);
   await p.evaluate(() => tf.input.focus()); await p.keyboard.type("x"); await p.keyboard.press("Enter");
   const r = await p.evaluate(() => log.join()); check("search waits for a pause, Escape clears at once; Enter submits a field", early === 0 && r === "s:hat,s:,t:x,ok:x", { early, r });
+  await p.evaluate(() => { log = []; tf.el.style.opacity = "0"; tf.input.focus(); }); await p.keyboard.type("y"); await p.waitForTimeout(60); const dark = await p.evaluate(() => { const l = log.join(); tf.el.style.opacity = ""; return l; }); await p.waitForTimeout(300);
+  check("typed while the field fades in: heard once it can be seen, not before", dark === "" && (await p.evaluate(() => log.join())) === "t:xy", { dark, now: await p.evaluate(() => log.join()) });
   await p.evaluate(() => { log = []; df.input.focus(); }); await p.keyboard.press("ArrowUp"); const d = await p.evaluate(() => [log.at(-1), df.input.value]); check("date field: keys change it, the value is year-month-day", /^d:\d{4}-\d\d-\d\d$/.test(d[0] ?? "") && d[1] !== "2026-01-05", d);
  },
  async side(p) {

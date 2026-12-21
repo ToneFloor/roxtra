@@ -55,7 +55,8 @@ function open(o: DialogOptions & { sealed?: boolean }): Dialog {
   el.addEventListener("cancel", (e) => { e.preventDefault(); if (e.target === el) close(); });
   el.addEventListener("close", () => { if (!el.open) close(); }); // closed by the browser itself
   scrim.addEventListener("pointerdown", (e) => { if (e.isTrusted && e.button === 0) close(); });
-  if (side) el.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); close(); } });
+  // not only through `cancel`: a window of Roblox's that is still open under ours takes the key first and calls it off
+  el.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); close(); } });
   el.addEventListener("keydown", (e) => { if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault(); }, true); // the key that opened it is still down
   root.box.append(el);
   // taken away or moved elsewhere by the page, or ended by the signal of whoever opened it: whoever waits for an answer gets one
