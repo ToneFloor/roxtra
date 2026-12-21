@@ -32,7 +32,7 @@ globalThis.chrome = {
 let auth = () => ({ id: 5, name: "me", displayName: "Me" }); // who Roblox says is signed in: a user, or a whole Response
 globalThis.fetch = async (url) => { const who = String(url).includes("authenticated") && await auth(); return who instanceof Response ? who : new Response(JSON.stringify(who || { data: [{ imageUrl: "https://tr.rbxcdn.com/a/150/150/AvatarHeadshot/Png" }] }), { status: 200 }); };
 let worker;
-const startWorker = async () => { worker = await load("features/accounts/worker/ops.ts"); void worker.start(); return worker; };
+const startWorker = async () => { worker = await load("features/accounts/worker/ops.ts", { worker: true }); void worker.start(); return worker; };
 const mcpAccounts = (await startWorker()).mcp;
 await new Promise((r) => setTimeout(r, 5));
 const loginMark = () => worker.mcp.loginMark();
@@ -710,9 +710,9 @@ assert.ok(r.recovery?.canRestore && live === null);
 assert.ok((await send("resolveRecovery", { ticket: r.recovery.ticket, action: "restore" })).ok);
 assert.ok(live.value === val("A1b2") && !local.d["rx.accounts.restore"]);
 
-// 7. Only switcher code may access the cookie API.
+// 7. Only switcher code may access the cookie API. (worker.ts only looks whether there is a marker.)
 const src = new URL("../../src/", import.meta.url), srcFiles = fs.readdirSync(src, { recursive: true }).map((f) => f.replace(/\\/g, "/")).filter((f) => /\.ts$/.test(f));
 const code = (f) => fs.readFileSync(new URL(f, src), "utf8").replace(/^\s*\/\/.*$/gm, "");
 assert.deepEqual(srcFiles.filter((f) => /\bcookies\??\.\w/.test(code(f))), ["features/accounts/worker/login.ts"], "cookies API outside the switcher");
 assert.deepEqual(srcFiles.filter((f) => /\b(getLive|setLive|removeLive|K_MARKER)\b/.test(code(f))).sort(),
-  ["login", "ops", "swap"].map((f) => `features/accounts/worker/${f}.ts`), "raw login helpers stay in the switcher");
+  ["worker", "worker/login", "worker/ops", "worker/swap"].map((f) => `features/accounts/${f}.ts`), "raw login helpers stay in the switcher");

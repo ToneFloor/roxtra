@@ -8,10 +8,10 @@
 // The marker goes away only when the browser holds the right login again. While it exists, loginMark() answers null.
 import { seal, unseal, keyFits, loginOf } from "../vault/crypto";
 import { type Account, AcctError, checkCookie, cleanProfile, packVault, parseVault, type Sealed, type Vault, type Who } from "../vault/format";
-import { beginSwap, changed, digest, endSwap, getLive, type Live, mustBe, removeLive, setLive } from "./login";
+import { beginSwap, changed, digest, endSwap, getLive, K_MARKER, type Live, mustBe, removeLive, setLive } from "./login";
 import { whoAmI } from "./roblox";
 
-export const K_VAULT = "rx.accounts", K_KEY = "rx.accounts.key", K_PENDING = "rx.accounts.pending", K_MARKER = "rx.accounts.restore";
+export const K_VAULT = "rx.accounts", K_KEY = "rx.accounts.key", K_PENDING = "rx.accounts.pending";
 const one = async (area: chrome.storage.StorageArea, key: string): Promise<unknown> => (await area.get(key))[key];
 
 // ── the vault in storage ──
