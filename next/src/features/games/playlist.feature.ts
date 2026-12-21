@@ -1,11 +1,12 @@
 // The Playlist button in Roblox's Favorite row. The window behind it is discover-chat's and loads when you point at the button.
 import { h, type Feature, type Start } from "../../core";
 import { viewer } from "../../core/net";
-import { LISTS, openAddToPlaylist } from "../discover-chat/public";
 import { gameOf } from "./game.shared";
 import { MUTED, STRONG } from "./words";
 
 const ROW = "ul.favorite-follow-vote-share";
+// The name of discover-chat's attribute, checked by its type: its file is not loaded before a press
+const LISTS: typeof import("../discover-chat/public").LISTS = "data-rx-lists";
 export const feature: Feature = { on: "discover.playlists", pages: ["game"], when: { appears: ROW } };
 
 export const start: Start = async (ctx) => {
@@ -20,7 +21,7 @@ export const start: Start = async (ctx) => {
   const word = h("span", null, "Playlist"), b = h("button", { id: "rx-gx-pl", type: "button", "aria-haspopup": "dialog", [LISTS]: "" }, svg, word);
   ctx.on(b, "click", (e) => {
     if (!e.isTrusted) return;
-    void openAddToPlaylist(b, { universeId: game.universeId, placeId: game.rootPlaceId, name: game.name }).catch((err: unknown) => {
+    void import("../discover-chat/public").then((m) => m.openAddToPlaylist(b, { universeId: game.universeId, placeId: game.rootPlaceId, name: game.name })).catch((err: unknown) => {
       word.textContent = "Try again"; b.title = err instanceof Error ? err.message : "";
       ctx.after(4000, () => { word.textContent = "Playlist"; b.title = ""; });
     });
