@@ -73,8 +73,8 @@ test("answers of the core: rate limit and refusals are clear, an account change 
 });
 
 test("the worker takes only a page's payments: no payouts, bad ids or foreign senders", async () => {
-  const spend = { uid: 10, kind: "buy", target: "Asset:1", quote: 55, ids: { name: "Hat", cookie: "x" } };
-  for (const bad of [{ ...spend, kind: "payout" }, { ...spend, uid: "10" }, { ...spend, target: "" }, { ...spend, quote: -1 }, { ...spend, ids: [] }]) await W.send("rx-pay-reserve", { spend: bad, id: U(5) });
+  const spend = { uid: 10, kind: "buy", target: "Asset:1", quote: 55, since: Date.now(), ids: { name: "Hat", cookie: "x" } };
+  for (const bad of [{ ...spend, kind: "payout" }, { ...spend, uid: "10" }, { ...spend, target: "" }, { ...spend, quote: -1 }, { ...spend, ids: [] }, { ...spend, since: undefined }]) await W.send("rx-pay-reserve", { spend: bad, id: U(5) });
   await W.send("rx-pay-reserve", { spend, id: "short" }); await W.send("rx-pay-reserve", { spend, id: U(5) }, { id: "roxtra-test", frameId: 0, url: "https://evil.example/", tab: { id: 1 } });
   assert.equal((await jobs()).length, 0);
   await W.send("rx-pay-reserve", { spend, id: U(5) });
