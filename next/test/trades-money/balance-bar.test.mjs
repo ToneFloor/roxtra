@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { fakeChrome, fakePage, fakeRoblox, later, load } from "../kit.mjs";
 import { old } from "./old.mjs";
 
-const P = "./features/trades-money/page/balance.feature.ts";
+const P = "./features/trades-money/page/balance.ts";
 async function world({ text = "12K+", uid = 7, preset = "off", precision = "2", answer = () => ({ json: { robux: 12345 } }) } = {}) {
   fakeChrome({ local: { "roxtra.settings": { "streamer.preset": preset, "ui.robuxPrecision": precision } } });
   const page = fakePage(), El = page.body.constructor, kept = new Map(), asked = fakeRoblox(answer);
@@ -14,7 +14,7 @@ async function world({ text = "12K+", uid = 7, preset = "off", precision = "2", 
   const meta = page.el("meta", { name: "user-data", "data-userid": uid }), own = page.el("span", { id: "nav-robux-amount", class: "rbx" }, text);
   Object.defineProperty(meta, "dataset", { get() { return { userid: this.getAttribute("data-userid") }; } });
   page.head.append(meta); page.body.append(page.el("li", { id: "navbar-robux" }, own));
-  const m = await load("", { code: `export { start } from "${P}"; export { settingsReady, setting } from "./core";` });
+  const m = await load("", { code: `export { barBalance as start } from "${P}"; export { settingsReady, setting } from "./core";` });
   await m.settingsReady();
   let end; const watch = []; const ctx = { get: m.setting, style() {}, watch: (_, f) => watch.push(f), on: (t, k, f) => t.addEventListener(k, f), each: (_, run) => { end = run(own); } };
   m.start(ctx); await later(30);

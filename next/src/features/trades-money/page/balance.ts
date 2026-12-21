@@ -1,12 +1,10 @@
 // The top bar's Robux with more digits, when Roblox rounds it. Our number stands right after Roblox's own, which is only hidden, never
-// changed. Asked at most once a minute, and only when the text no longer fits what we know. No kit here: this runs on every page.
+// changed. Asked at most once a minute, and only when the text no longer fits what we know. No kit here: top.feature.ts loads this on every page.
 // Idea from RoGold (CREDITS.md).
-import { h, hides, type Feature, type Start } from "../../../core";
+import { h, hides, type Ctx } from "../../../core";
 import { isAbort, viewer, whoIs } from "../net";
 import { balance } from "../transactions/api";
 import { fits, formatBalance, isPrecision, needsExact } from "./digits";
-
-export const feature: Feature = { on: { id: "ui.robuxPrecision", not: "default" }, pages: "*", when: { near: "#nav-robux-amount" } };
 
 type Known = { n: number; t: number };
 const MINUTE = 60_000, key = (uid: number) => `roxtra.navbal.${uid}`;
@@ -15,7 +13,7 @@ function known(uid: number): Known | null {
   try { const v = JSON.parse(sessionStorage.getItem(key(uid)) ?? "null") as Known | null; return v && Number.isSafeInteger(v.n) && v.n >= 0 && Date.now() - v.t < MINUTE && Date.now() >= v.t ? v : null; } catch { return null; }
 }
 
-export const start: Start = (ctx) => {
+export function barBalance(ctx: Ctx): void {
   ctx.style(`#nav-robux-amount[data-rx-navbal]{display:none!important}#rx-navbal{font-variant-numeric:tabular-nums}`);
   ctx.each<HTMLElement>("#nav-robux-amount", (own) => {
     const span = h("span", { id: "rx-navbal" }), life = new AbortController();
@@ -49,4 +47,4 @@ export const start: Start = (ctx) => {
     go();
     return () => { turn++; life.abort(); seen.disconnect(); off(); };
   });
-};
+}
