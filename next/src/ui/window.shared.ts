@@ -1,1 +1,1 @@
-export { confirm, openDialog } from "./dialog";
+export { confirm, openDialog, unzoom } from "./dialog";
