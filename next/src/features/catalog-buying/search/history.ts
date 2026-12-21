@@ -1,6 +1,6 @@
 // The last 50 searches of an account. Same key and shape as 0.8.0. Saving merges with what is stored at that moment, so neither a quick Enter
 // (before the list was read) nor another tab can cut it.
-import { readFor, updateFor } from "../../../core/store";
+import { adopt, readFor, updateFor } from "../../../core/store";
 import type { Result } from "./results";
 import { fold, matchScore } from "./text";
 
@@ -29,10 +29,12 @@ export const historyResults = (list: readonly HistoryEntry[], query: string): Re
 
 /** What is stored; rejects when it is not a list, so nothing writes over it. */
 const checked = (v: unknown): HistoryEntry[] => { if (v !== undefined && !Array.isArray(v)) throw new Error("the search history can't be read"); return sanitizeHistory(v); };
-export const readHistory = async (uid: number): Promise<HistoryEntry[]> => checked((await readFor(uid, [HISTORY_KEY]))[HISTORY_KEY]);
+/** The list 0.7 kept without an account moves to this one first. */
+export const readHistory = async (uid: number): Promise<HistoryEntry[]> => (await adopt(uid, "ps"), checked((await readFor(uid, [HISTORY_KEY]))[HISTORY_KEY]));
 /** Resolves to the new list. `at` in clear: what was searched later in another tab stays. */
 export async function changeHistory(uid: number, change: { add: string } | { remove: string } | { clear: number }): Promise<HistoryEntry[]> {
   let next: HistoryEntry[] = [];
+  await adopt(uid, "ps");
   await updateFor(uid, [HISTORY_KEY], (have) => {
     const list = checked(have[HISTORY_KEY]);
     next = "add" in change ? pushHistory(list, change.add) : "remove" in change ? removeHistory(list, change.remove) : list.filter((e) => e.at > change.clear);

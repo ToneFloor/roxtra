@@ -162,7 +162,7 @@ async function reloadTabs(): Promise<{ reloaded: number; of: number }> {
   return { reloaded: done.filter((r) => r.status === "fulfilled").length, of: tabs.length };
 }
 async function swapTo(a: Account, live: Live | null, key: string): Promise<Who> {
-  const who = (await tryLogin(await savedLogin(a.id, key), live, key, a))!; // read again: leaving may just have saved a renewed copy
+  const who = (await tryLogin(await savedLogin(a.id, key), live, key, a)).who!; // read again: leaving may just have saved a renewed copy
   await forget();
   refreshPicture(who.userId);
   return who;
@@ -192,10 +192,10 @@ type Pending = { ticket: string; enc: Sealed; info: Profile; t: number };
 async function preview(m: Input) {
   const { v, key } = await opened(), c = checkCookie(m.cookie);
   if (!c.ok) throw new AcctError("format", c.why);
-  const who = await tryLogin(c.value, await getLive(), key);
+  const { who, value } = await tryLogin(c.value, await getLive(), key);
   if (!who) throw new AcctError("invalid", "Roblox couldn't verify this login. Sign in on Roblox to check the account.");
   const info: Profile = { ...who, avatar: await headshot(who.userId) }, ticket = crypto.randomUUID();
-  await chrome.storage.session.set({ [K_PENDING]: { ticket, enc: await seal(key, c.value, "preview:" + ticket), info, t: Date.now() } satisfies Pending });
+  await chrome.storage.session.set({ [K_PENDING]: { ticket, enc: await seal(key, value, "preview:" + ticket), info, t: Date.now() } satisfies Pending });
   const already = v.accounts.some((a) => a.userId === info.userId);
   return { ticket, info, already, full: !already && v.accounts.length >= MAX_ACCOUNTS };
 }
@@ -238,8 +238,9 @@ async function newLock(v: Vault, pass: string, old: string | null) {
   const { lock, key } = await makeLock(pass), { vault, stuck } = await relock(v, lock, key, old);
   if (stuck.length) throw new AcctError("damaged", `These saved logins can't be opened, so the passphrase was not changed: ${stuck.join(", ")}. Remove them first.`);
   await writeVault(vault);
-  await chrome.storage.session.remove(K_PENDING); // sealed with the old key
-  await chrome.storage.session.set({ [K_KEY]: key });
+  // The new passphrase counts from here. If the browser refuses the rest we are only locked, and must not say that it failed.
+  await chrome.storage.session.remove(K_PENDING).catch(() => undefined); // sealed with the old key
+  await chrome.storage.session.set({ [K_KEY]: key }).catch(() => chrome.storage.session.remove(K_KEY)).catch(() => undefined);
   return {};
 }
 async function setLock(m: Input) {
@@ -397,7 +398,11 @@ export const mcp: AccountsForMcp = {
     await needOn(); await settle();
     const v = await readVault(), key = await keyFor(v), a = pick(v, o);
     if (!a) throw new AcctError("missing", "That account is not saved any more.");
-    const { live, who: here } = o.force === true ? { live: await getLive(), who: undefined } : await nothingToLose(v, key);
+    // force: an unsaved login may be lost. One that Roblox renewed for a saved account is still kept, and "changed" still stops.
+    const { live, who: here } = await nothingToLose(v, key).catch(async (e) => {
+      if (o.force !== true || (e instanceof AcctError && e.code === "changed")) throw e;
+      return { live: await getLive(), who: undefined };
+    });
     // Already there: writing the saved copy again could undo a renewal.
     const stay = here?.userId === a.userId && !a.unverified;
     if (stay) await mustBe(live?.value);
@@ -414,6 +419,7 @@ export const mcp: AccountsForMcp = {
   exportAll: (o) => alone(async () => {
     await needOn();
     if (o?.includeCookies === false) { const v = await readVault(); return { count: v.accounts.length, accounts: list(v) }; }
+    await settle();
     const { all, skipped } = await logins();
     return {
       count: all.length, ...(skipped.length ? { skipped } : {}),

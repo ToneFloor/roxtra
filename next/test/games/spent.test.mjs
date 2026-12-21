@@ -69,7 +69,8 @@ test("5 pages a click, 20 at most, and it says what is missing", async () => {
   for (let i = 0; i < 9; i++) await w.scan.more();
   assert.deepEqual([w.reads.length, w.scan.state, w.scan.totals().total], [20, "capped", 20]);
   assert.match(m.coverage("capped", w.scan.totals(), () => "May 2026"), /last 20 purchases, back to May 2026\. Older purchases are not/);
-  assert.match(m.coverage("done", w.scan.totals(), () => "May 2026"), /^Your whole history/);
+  assert.match(m.coverage("done", w.scan.totals(), () => "May 2026"), /^Read 20 purchases, back to May 2026\. That is your whole history\.$/);
+  assert.match(m.coverage("partial", w.scan.totals(), () => "May 2026"), /Older purchases are not included yet\.$/);
   assert.equal(m.coverage("failed", m.spentInGame([], ctx), () => ""), "Roblox didn't answer.");
 });
 

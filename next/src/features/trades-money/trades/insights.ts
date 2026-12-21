@@ -15,7 +15,7 @@ import type { Decision, Direction } from "./automation.shared";
 import { emptyFilter, isFiltering, rowMatches } from "./filter";
 import type { TradeRisk } from "./risk";
 import {
-  changed, detail, isAbort, isProjected, judging, listing, more, myId, onTrades, price, prices, robux, sidesOf, signed, sorry, statusOf, values, verdict, waitAfter, who,
+  changed, detail, isAbort, isKnown, isProjected, judging, listing, more, myId, onTrades, price, prices, robux, sidesOf, signed, sorry, statusOf, values, verdict, waitAfter, who,
   type Side, type Trade, type TradeAsset, type View,
 } from "./store.shared";
 
@@ -44,7 +44,7 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 export function openInsights(ctx: View): Dialog {
   const life = new AbortController(), view: View = { get: ctx.get, signal: life.signal };
   const on = { risk: ctx.get("trades.risk"), pills: ctx.get("trades.pills"), rules: ctx.get("trades.rules"), live: ctx.get("trades.rules") && ctx.get("trades.live"), rolimons: ctx.get("trades.rolimons"), dates: ctx.get("trades.completedDate") };
-  let spec = emptyFilter(), draw = () => {}, tab: Tab = "Inbound", auto: typeof Auto | null = null, done: typeof import("./completed") | null = null, note = "";
+  let spec = emptyFilter(), draw = () => {}, tab: Tab = "Inbound", auto: typeof Auto | null = null, done: typeof import("./completed") | null = null, note = "", scoreAfter = 0;
   const risks = new Map<number, TradeRisk | "busy">(), open = new Set<number>(), asked = new Set<number>(), broken = new Set<number>(), filling = new Set<ListTab>();
 
   // ── reading ──
@@ -66,10 +66,11 @@ export function openInsights(ctx: View): Dialog {
     for (const t of todo) risks.set(t.id, "busy");
     changed();
     const { riskOf } = await import("./sales");
-    let bad: unknown;
+    let bad: unknown, left = false;
     await Promise.all(todo.map(async (t) => {
-      try { await detail(view, t); const r = t.detail && await riskOf(view, t.detail); if (r) risks.set(t.id, r); else risks.delete(t.id); } catch (e) { risks.delete(t.id); if (!isAbort(e)) bad = e; }
+      try { await detail(view, t); const r = t.detail && await riskOf(view, t.detail); if (r) risks.set(t.id, r); else { risks.delete(t.id); left = true; } } catch (e) { risks.delete(t.id); left = true; if (!isAbort(e)) bad = e; }
     }));
+    if (left) scoreAfter = Date.now() + 60_000; // the risk filter asks by itself: not again at once
     note = bad ? statusOf(bad) === 429 ? "Roblox is limiting requests, so some trades have no risk score yet. Try again in a minute." : "Some sales could not be read, so some trades have no risk score." : "";
     changed();
   }
@@ -92,7 +93,7 @@ export function openInsights(ctx: View): Dialog {
   const total = (s: Side, rap: number, value: number | null) => [value === null ? `RAP ${robux(rap)}` : `Value ${robux(value)}`, value === null ? null : `RAP ${robux(rap)}`, s.unknownRobux ? "Robux not readable" : s.robux ? s.robuxNet === s.robux ? `with ${robux(s.robux)}` : `with ${robux(s.robuxNet)} after the 30% fee` : null].filter(Boolean).join(", ");
   function item(a: TradeAsset): HTMLElement {
     const it = values.items.get(a.assetId), rap = a.recentAveragePrice ? `RAP ${robux(a.recentAveragePrice)}` : "No RAP", d = demandLabel(it?.demand ?? null), t = trendLabel(it?.trend ?? null);
-    const more = [it?.value ? rap : null, on.rolimons && values.state === "ok" && !it ? "not on Rolimons" : null, d && `Demand: ${d}`, t && `Trend: ${t}`, it?.rare && "Rare", it?.hyped && "Hyped"].filter(Boolean).join(" · ");
+    const more = [it?.value ? rap : null, on.rolimons && values.state === "ok" && !it ? isKnown(a.assetId) ? "not on Rolimons" : "Rolimons value not loaded" : null, d && `Demand: ${d}`, t && `Trend: ${t}`, it?.rare && "Rare", it?.hyped && "Hyped"].filter(Boolean).join(" · ");
     return h("div", { class: "it", "data-asset": a.assetId }, h("a", { href: `/catalog/${a.assetId}`, target: "_blank", rel: "noopener" }, `${a.name || `Item ${a.assetId}`}${a.serialNumber ? ` #${a.serialNumber.toLocaleString("en-US")}` : ""}`),
       h("b", { class: "num" }, it?.value ? robux(it.value) : rap), on.rolimons ? h("a", { class: "ext", href: itemLink(a.assetId), target: "_blank", rel: "noopener noreferrer", "aria-label": `${a.name || a.assetId} on Rolimons`, title: "Open on Rolimons" }, icon(iExternal, 16)) : null,
       more || it?.projected ? h("div", { class: "small muted" }, it?.projected ? [badge("Projected", { tone: "bad" }), " "] : null, more) : null);
@@ -129,7 +130,7 @@ export function openInsights(ctx: View): Dialog {
     });
     const paint = () => {
       const s = verdict(view, t.shown), d = decide(t), r = riskFor(t), date = done?.dates.get(t.id), known = s && s.verdict !== "unknown";
-      const now = JSON.stringify([s?.verdict, s?.diff, values.state, r, risks.get(t.id) === "busy", d, date, t.failed, broken.has(t.id), !!t.detail, open.has(t.id)]);
+      const now = JSON.stringify([s?.verdict, s?.diff, values.state, !!t.shown && judging(view, t.shown), r, risks.get(t.id) === "busy", d, date, t.failed, broken.has(t.id), !!t.detail, open.has(t.id)]);
       if (now === last) return;
       last = now;
       const projected = values.state === "ok" && t.shown && sidesOf(t.shown, myId())?.theirs.userAssets.some((a) => isProjected(a.assetId));
@@ -156,7 +157,7 @@ export function openInsights(ctx: View): Dialog {
     draw = () => {
       if (!listing(type).busy) void fill(type);
       const all = l.rows, of = (t: Trade) => ({ tradeId: t.id, userName: t.user.name, displayName: t.user.displayName ?? "", detail: t.shown, verdict: verdict(view, t.shown)?.verdict ?? null, riskRank: riskFor(t)?.rank ?? null });
-      void price(view, all.flatMap((t) => (t.shown && !t.detail ? t.shown.offers.flatMap((o) => o.userAssets.map((a) => a.assetId)) : [])));
+      void price(view, all.flatMap((t) => (t.shown ? t.shown.offers.flatMap((o) => o.userAssets.map((a) => a.assetId)) : [])));
       const show = all.filter((t) => rowMatches(of(t), spec)), now = show.map((t) => t.id).join();
       for (const r of rows.values()) r.paint();
       if (now !== order) {
@@ -164,7 +165,7 @@ export function openInsights(ctx: View): Dialog {
         void reorder(box, () => box.replaceChildren(...show.map((t) => { let r = rows.get(t.id); if (!r) rows.set(t.id, r = row(t)); return r.el; })));
       }
       const decisions = all.map(decide), waiting = all.filter((t) => !t.shown && !t.failed).length, unscored = spec.minRisk ? all.filter((t) => !riskFor(t)).length : 0;
-      if (spec.minRisk) void score(all);
+      if (spec.minRisk && Date.now() > scoreAfter) void score(all);
       const words = [isFiltering(spec) ? `Showing ${show.length} of ${plural(all.length, "loaded trade")}.` : "", isFiltering(spec) && waiting ? `${waiting} still loading.` : "", unscored ? `${unscored} without a risk score.` : "", isFiltering(spec) && l.cursor ? "Only loaded trades are searched." : "", note].filter(Boolean).join(" ");
       if (words !== hintWas) hint.textContent = hintWas = words;
       if (type === "Completed") done?.paint(extra, all, view, (q) => { search?.set({ value: q }); spec = { ...spec, query: q }; draw(); });
@@ -201,7 +202,7 @@ export function openInsights(ctx: View): Dialog {
     if (out ? !a.rules.autoCancelOutbound : !a.rules.autoDeclineInbound) return ["off", () => [line(`Rules for ${out ? "outgoing" : "incoming"} trades are switched off (Rules tab).`)]];
     const flagged = all.flatMap((t, i) => { const d = decisions[i]; return d?.decline && t.detail ? [{ decision: d, seen: t.detail }] : []; }), left = decisions.filter((d) => d?.skippedProjected && !d.decline).length, paused = on.rolimons && values.state === "failed";
     const verb = out ? "Cancel" : "Decline";
-    return [JSON.stringify([on.live, flagged.map((f) => f.decision.tradeId), left, paused]), () => [
+    return [JSON.stringify([on.live, flagged.map((f) => f.decision), left, paused]), () => [
       line([on.live ? "Rules are live: nothing happens without your confirmation." : "Rules: dry run. Nothing is declined or cancelled.", flagged.length ? `${plural(flagged.length, "trade")} would be ${out ? "cancelled" : "declined"}.` : "",
         left ? `${plural(left, "trade")} left alone because you would receive a projected item.` : "", paused ? "Rules about value wait: Rolimons values are not available right now." : ""].filter(Boolean).join(" ")),
       ...(on.live && flagged.length && !paused ? [h("div", null, button({ label: `${verb} ${plural(flagged.length, "flagged trade")}…`, kind: "danger", size: "s",

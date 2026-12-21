@@ -85,8 +85,11 @@ export async function openPlaylists(ctx: Ctx): Promise<void> {
           const f = textField({ label: "Name", hideLabel: true, value: now().name, maxLength: MAX_NAME, onInput: () => f.set({ error: null }), onSubmit: (v) => changeLists({ type: "rename", id: l.id, name: v }).then((s) => draw(s, true), (e) => f.set({ error: say(e) })) });
           f.el.style.flex = "1"; title.replaceWith(f.el); f.input.focus(); (f.input as HTMLInputElement).select();
         } },
-        { label: "Delete", danger: true, onPress: () => {
-          const was = now(), to = state.lists.indexOf(was);
+        { label: "Delete", danger: true, onPress: async () => {
+          if (!await confirm({ title: `Delete ${now().name}?`, body: `The playlist goes, with ${many(now().items.length, "experience")} in it. You can undo this right after.`, confirm: "Delete", danger: true })) return;
+          const was = state.lists.find((x) => x.id === l.id);
+          if (!was) return; // another tab was faster
+          const to = state.lists.indexOf(was);
           void save({ type: "delete", id: l.id }).then((s) => { if (s) toast({ text: `${was.name} deleted`, ms: 8000, action: { label: "Undo", onPress: () => void save({ type: "putListBack", list: was, to }) } }); });
         } }] }) });
       head.append(menu.el);

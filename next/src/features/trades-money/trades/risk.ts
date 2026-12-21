@@ -125,7 +125,7 @@ export function assessTrade(t: TradeDetail, myId: number | null, items: Readonly
   }
   score = Math.max(0, Math.min(score, 1));
   const level = levelOf(score), rank = RISK_LEVELS.indexOf(level);
-  // when most of the value can't be judged, a low score means "we don't know"
-  const blind = got.length > 0 && rank < 2 && (total ? darkRap / total >= 0.5 : true);
+  // when most of the value can't be judged, or an item has no price at all, a low score means "we don't know"
+  const blind = got.length > 0 && rank < 2 && (total ? darkRap / total >= 0.5 || dark.some((i) => !i.rap) : true);
   return { score, level: blind ? UNKNOWN_RISK : level, rank: blind ? 1 : rank, reasons, scored: got.length - dark.length, unscored: dark.length };
 }

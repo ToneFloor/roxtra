@@ -85,3 +85,17 @@ test("missing details stay unknown and cause no more requests", async () => {
   assert.equal(rows[0].playing, null); assert.equal(rows[0].visits, null);
   assert.equal(asked.filter((q) => q.url.includes("/favorites/count")).length, 0);
 });
+
+test("money Roblox did not give is unknown, not 0 (break: {} or null amounts shown as 'R$ 0')", async () => {
+  assert.equal(m.earned({ salesTotal: null, groupPayoutsTotal: 0 }), null, "a zero beside an unreadable one"); assert.equal(m.unread({ salesTotal: null, groupPayoutsTotal: 0 }), 1); assert.equal(m.unread({ salesTotal: 5 }), 0);
+  const api = await load("features/communities/api.ts"), life = { signal: new AbortController().signal };
+  for (const [gid, json] of [[71, {}], [72, { itemSaleRobux: null, pendingRobux: null }]]) {
+    fakeRoblox(() => ({ json }));
+    await assert.rejects(api.groupRevenue(life, gid, "Month"), (e) => /No amounts/.test(`${e.message} ${e.cause?.message ?? ""}`) || assert.fail(e));
+  }
+  fakeRoblox(() => ({ json: { itemSaleRobux: 0, pendingRobux: 0 } }));
+  assert.deepEqual(await api.groupRevenue(life, 73, "Month"), { pending: 0, lines: [], total: 0 }, "real zeros stay 0");
+});
+test("payouts and purchases leave, whatever sign Roblox sends (break: 300 sold and 50 paid out shown as 350)", () => {
+  for (const n of [50, -50]) assert.deepEqual(m.outgoing({ itemSaleRobux: 300, groupPayoutRobux: n, purchasesTotal: n, note: "x" }), { itemSaleRobux: 300, groupPayoutRobux: -50, purchasesTotal: -50, note: "x" });
+});

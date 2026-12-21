@@ -104,6 +104,8 @@ export const start: Start = async (ctx) => {
       });
       if (!all) return void toast({ text: "Another removal is still running in this tab.", kind: "bad" });
       const said = bulkSummary(all, total);
+      // nobody knows about these: if they are gone, it was you. If they are still friends, the next visit puts them back on the list
+      if (said.unclear.length) forget(me, said.unclear).catch(() => {});
       toast({ text: said.text, kind: said.good ? "good" : "bad", ms: said.good ? 5000 : 0, ...(said.unclear.length ? { body: h("p", null, said.unclear.map((id, i) => [i ? ", " : "", h("a", { href: `https://www.roblox.com/users/${id}/profile`, target: "_blank", rel: "noopener" }, `User ${id}`)])) } : {}) });
     } finally { run = null; draw(); }
   };
