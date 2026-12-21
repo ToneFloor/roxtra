@@ -6,7 +6,7 @@ import { isObj } from "../look/types";
 import type { Life } from "../net";
 
 export type RenderFail = "login" | "rate" | "bad" | "state" | "timeout" | "cancelled" | "error";
-export type RenderResult = { url: string } | { fail: RenderFail; retryAfter?: number };
+export type RenderResult = { url: string } | { fail: RenderFail; retryAfter?: number; /** Roblox's word, for "state". */ state?: string };
 type Ask = (ctx: Life, url: string, o: { parse(raw: unknown): { state: string; url: string }; body: unknown; fresh: true; private: true; retry: false }) => Promise<{ state: string; url: string }>;
 const parse = (raw: unknown) => { const r = isObj(raw) ? raw : {}; return { state: String(r.state), url: typeof r.imageUrl === "string" ? r.imageUrl : "" }; };
 const hasMeta = (b: RenderBody) => b.avatarDefinition.assets.some((a) => "meta" in a);
@@ -29,7 +29,7 @@ export function makeRenderer(read: Ask, now = Date.now, delay = pollDelay) {
         return { fail: status === 401 || status === 403 ? "login" : status === 400 ? "bad" : "error" };
       }
       if (r.state === "Completed" && r.url) return { url: r.url };
-      if (r.state !== "Pending") return { fail: "state" };
+      if (r.state !== "Pending") return { fail: "state", state: r.state };
       const wait = delay(attempt++);
       if (wait === null) return { fail: "timeout" };
       await new Promise((go) => setTimeout(go, wait));

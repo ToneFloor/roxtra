@@ -47,6 +47,7 @@ try {
   await page.focus("#b"); await page.keyboard.press("Shift+Tab"); await page.keyboard.press("Tab"); await card.getByText("@zed").waitFor();
   await page.keyboard.press("ArrowDown"); assert.equal(await page.evaluate(() => document.activeElement.id), "rx-peek");
   await page.keyboard.press("Escape"); await card.waitFor({ state: "hidden" }); assert.equal(await page.evaluate(() => document.activeElement.id), "b");
+  await page.waitForTimeout(800); assert.equal(await card.count(), 0, "Escape means closed: the focus on the link does not open it again");
 
   // scrolling and the switches
   await page.hover("#a"); await card.waitFor(); await page.mouse.wheel(0, 200); await card.waitFor({ state: "hidden" }); await page.evaluate(() => scrollTo(0, 0));

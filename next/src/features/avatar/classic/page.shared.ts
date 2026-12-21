@@ -15,6 +15,9 @@ export const redrawLine = (): HTMLElement | null => document.querySelector<HTMLE
 /** Roblox's own "Redraw", so its picture shows the new look. */
 export const redraw = (): void => redrawButton()?.click();
 
+/** Shows the ROXTRA panel. Set by the tab (tools/tab.feature.ts) while it is there. */
+export const studio: { show: (() => void) | null } = { show: null };
+
 // Roblox's editor changed the avatar: whoever shows a worn list reads it again.
 const touchedBy = new Set<() => void>();
 export function onTouched(ctx: Ctx, run: () => void): void { touchedBy.add(run); ctx.undo(() => touchedBy.delete(run)); }

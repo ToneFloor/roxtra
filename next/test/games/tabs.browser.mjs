@@ -16,7 +16,7 @@ await checks(b, {
   async subplaces() {
     const places = list(), p = await b.page("/games/500/x", gamePage(), routes(places));
     await p.waitForSelector("#tab-rx-subplaces"); assert.equal(places.sent.length, 0, "nothing before the tab opens");
-    await p.click("#tab-rx-subplaces a"); await until(() => open(p), "tab-rx-subplaces,rx-subplaces", "one tab open");
+    await p.click("#tab-rx-subplaces a"); await until(() => open(p), "tab-rx-subplaces,rx-subplaces", "one tab open"); await p.waitForTimeout(500); assert.deepEqual([await open(p), new URL(p.url()).hash], ["tab-rx-subplaces,rx-subplaces", "#!/subplaces"], "still open once Roblox's page has written the address too");
     const names = () => p.locator("#rx-subplaces b").allInnerTexts().then((x) => x.join());
     await until(names, "Lobby,Arena,Boss room", "main place first"); await until(() => inside(p, "#rx-subplaces"), /v42/, "version");
     await p.getByRole("searchbox", { name: "Search subplaces" }).fill("ro"); await until(names, "Boss room", "search");

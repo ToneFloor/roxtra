@@ -603,7 +603,7 @@ Read these honestly: the friends grid, the friends row and my profile parts wait
 
 - **Nothing on real Roblox.** Home, the Friends page, requests and profiles were looked at once each in a mocked browser before the "no browser on Cloud" rule.
 - **The hover card was never seen in a browser.** Its placing rules have unit tests, its look has not been checked.
-- `friends`, `requests`, `profile` and `hover.browser.mjs` have never been run. A failure there may be the script.
+- `friends.browser.mjs` passes on the PC (build 1549aaf). `home`, `requests` and `profile` each stopped once and are fixed, not run again yet. `hover` has never been run.
 - The last small edits (forgetting unclear removals, the card's first placing) have no build or type check here.
 - **No second agent reviewed the account actions and saved data**: helpers were stopped. I read them again myself and fixed one thing: a removal without a clear answer could later show up as "no longer your friend".
 - Light theme, the privacy menu and its window: not looked at.
@@ -676,6 +676,8 @@ All nine are adapted and pass `node --check`. **None has run in this form.** Bui
 | Continue asked Roblox again after its switches went off and on | one visit id per page, so the answer is reused | `home/continue.feature.ts` |
 | Player counts repeated a request Roblox had refused | each game is asked for once; later tiles wait out the pause | `home/counts.feature.ts` |
 | A slow privacy answer opened its menu after you had moved on | a press anywhere, or Escape, takes the opening back | `home/privacy.feature.ts` |
+
+Found by the PC's run of my own checks, or while reading them: the requests panel showed "User 201" until the names came (it now waits for them), and Escape inside the hover card gave the focus back to the link, which opened the card again.
 
 Player counts now make their own request instead of sharing core's `experience`, because that one repeats after a rate limit.
 

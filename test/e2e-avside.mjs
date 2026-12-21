@@ -3,9 +3,10 @@
 // div.avatar-back > div.avatar-thumbnail > #UserAvatar, then div.section-sliders, then div.redraw-avatar ("Avatar isn't loading correctly? Redraw");
 // right: div.right-panel > div.right-wrapper > div.tab-wrapper > ul#horizontal-tabs > li.rbx-tab, then div.tab-content with the item grid.
 // Roblox's chat bar is a fixed box bottom-right. Every Roblox API outside www is stubbed; anything else is aborted and fails the run.
-// Run: RX_OUT=dist-side node test/e2e-avside.mjs   (Brave: RX_BROWSER=brave node --import ./test/brave-preload.mjs test/e2e-avside.mjs)
+// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-avside.mjs   (Brave: RX_BROWSER=brave node --import ./test/brave-preload.mjs test/e2e-avside.mjs)
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
+import { answer, closeWelcome, shown } from "../next/test/discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -14,6 +15,7 @@ const ctx = await launchTempContext("rx-avs-", { channel: "chromium", headless: 
 const results = []; const check = (n, ok, x = "") => { results.push(!!ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${ok ? "" : x}`); };
 const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token", "access-control-allow-methods": "GET,POST,PATCH,OPTIONS", "access-control-expose-headers": "x-csrf-token" };
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
+await closeWelcome(ctx);
 const setSettings = (patch) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, patch);
 
 // ── mock world ──
@@ -21,7 +23,8 @@ const AV = { playerAvatarType: "R15", bodyColor3s: { headColor3: "FFCC99", torso
   scales: { height: 1, width: 1, head: 1, depth: 1, proportion: 0, bodyType: 0 },
   assets: [{ id: 101, name: "Cool Cap", assetType: { id: 8, name: "Hat" }, currentVersionId: 1 }, { id: 104, name: "Old Shirt", assetType: { id: 11, name: "Shirt" }, currentVersionId: 2 }], emotes: [] };
 const OUTFITS = [{ id: 9001, name: "My Outfit", isEditable: true }, { id: 9002, name: "purp", isEditable: true }];
-const DETAILS = { 9002: { id: 9002, name: "purp", playerAvatarType: "R6", bodyColor3s: AV.bodyColor3s, scale: AV.scales,
+const DETAILS = { 9001: { id: 9001, name: "My Outfit", playerAvatarType: "R15", bodyColor3s: AV.bodyColor3s, scale: AV.scales, // "Replace" shows what is in it now
+  assets: [{ id: 103, name: "Older Shirt", assetType: { id: 11, name: "Shirt" }, currentVersionId: 3 }] }, 9002: { id: 9002, name: "purp", playerAvatarType: "R6", bodyColor3s: AV.bodyColor3s, scale: AV.scales,
   assets: [{ id: 135067339151450, name: "F6 1.0 Classic - Torso", assetType: { id: 27, name: "Torso" }, currentVersionId: 5 }, { id: 101, name: "Cool Cap", assetType: { id: 8, name: "Hat" }, currentVersionId: 1 }] } };
 const writes = [], leaks = [], errs = []; let assetThumbCalls = 0, avatarReads = 0;
 const card = (id, type, name, blocked = false) => `<li class="list-item item-card seven-column"><div class="item-card-container remove-panel"><div class="item-card-link"><a class="item-card-thumb-container"><div class="item-card-thumb" data-thumbnail-target-id="${id}" data-thumbnail-type="${type}">${blocked ? `<span class="thumbnail-2d-container float-left overflow-hidden icon-blocked"></span>` : `<span class="thumbnail-2d-container"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==" style="width:150px;height:150px"></span>`}</div></a><div class="item-card-caption"><a class="item-card-name-link"><div class="item-card-name">${name}</div></a></div></div></div></li>`;
@@ -78,12 +81,13 @@ const nW = (pred) => writes.filter(pred).length;
 const waitFor = async (p, fn, ms = 6000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await fn()) return true; await p.waitForTimeout(100); } return false; };
 
 try {
-  await setSettings({ "avatar.aved": false });
+  await setSettings({ "avatar.studio": false, "avatar.aved": false }); // the full editor would hide Roblox's
   await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: "https://www.roblox.com" });
   const page = await ctx.newPage();
   page.on("pageerror", (e) => errs.push(e.message));
   await setup(page);
   await open(page);
+  const side = page.locator("#rx-side"), btn = (name) => side.getByRole("button", { name, exact: true }), status = () => side.innerText();
 
   // ── placement ──
   const pos = await page.evaluate(() => {
@@ -91,7 +95,7 @@ try {
     const r = s?.getBoundingClientRect(), chat = document.getElementById("chat-container").getBoundingClientRect();
     return { after: red?.nextElementSibling === s, inLeft: !!s && left.contains(s), leftW: left.getBoundingClientRect().width, leftW0: window.__leftW,
       sideW: r?.width, overflow: s ? s.scrollWidth - s.clientWidth : -1, pageX: document.scrollingElement.scrollWidth - innerWidth,
-      chatHit: !!r && !(r.right <= chat.left || r.left >= chat.right || r.bottom <= chat.top || r.top >= chat.bottom), advBtn: !!document.querySelector("[data-rx=advanced-btn]") };
+      chatHit: !!r && !(r.right <= chat.left || r.left >= chat.right || r.bottom <= chat.top || r.top >= chat.bottom), advBtn: !!document.getElementById("rx-adv") };
   });
   check("mounts right after .redraw-avatar inside the left column", pos.after && pos.inLeft, JSON.stringify(pos));
   check("left column width unchanged; panel fits it", pos.leftW === pos.leftW0 && pos.sideW <= pos.leftW && pos.overflow <= 0, JSON.stringify(pos));
@@ -99,59 +103,61 @@ try {
   check("chat bar not covered", !pos.chatHit);
   check("the separate Advanced link is folded into the panel (no duplicate)", !pos.advBtn);
   check("load: no avatar read before the pointer reaches the block", avatarReads === 0, String(avatarReads));
-  await page.hover("#rx-side .rx-s-head");
-  check("R15 shown as the current avatar type (one read on hover)", await waitFor(page, () => page.$eval("[data-rx=side-r15]", (b) => b.getAttribute("aria-pressed") === "true")));
+  await btn("Save as outfit").hover();
+  check("R15 shown as the current avatar type (one read on hover)", await waitFor(page, async () => await side.getByRole("radio", { name: "R15" }).getAttribute("aria-checked") === "true"));
   check("load: nothing written", writes.length === 0, JSON.stringify(writes));
   await page.screenshot({ path: path.join(OUT, "avside-light.png") });
 
   // ── Save as outfit ──
-  await page.click("[data-rx=side-save]");
-  check("Save as outfit opens an inline name field (no write yet, no alert)", !!(await page.$("#rx-side [data-rx=side-save-name]")) && writes.length === 0);
-  await page.click("[data-rx=side-save-go]");
-  check("empty name is refused inline", writes.length === 0 && /name/i.test(await page.textContent("[data-rx=side-status]")));
-  await page.fill("[data-rx=side-save-name]", "ROXTRA test");
-  check("untrusted click on Save writes nothing", await page.evaluate(async () => { document.querySelector("[data-rx=side-save-go]").click(); await new Promise((r) => setTimeout(r, 600)); return true; }) && writes.length === 0);
-  await page.click("[data-rx=side-save-go]");
+  await btn("Save as outfit").click();
+  const nameField = side.getByLabel("Outfit name"); await nameField.waitFor(); await shown(btn("Save"));
+  check("Save as outfit opens an inline name field (no write yet, no alert)", await nameField.count() === 1 && writes.length === 0);
+  await btn("Save").click();
+  check("empty name is refused inline", await waitFor(page, async () => /name/i.test((await side.getByRole("alert").allInnerTexts()).join(" "))) && writes.length === 0);
+  await nameField.fill("ROXTRA test");
+  check("untrusted click on Save writes nothing", await btn("Save").evaluate(async (b) => { b.click(); await new Promise((r) => setTimeout(r, 600)); return true; }) && writes.length === 0);
+  await btn("Save").click();
   await waitFor(page, () => nW((w) => w.url.endsWith("/v3/outfits/create")) >= 1);
   await page.waitForTimeout(500);
   const cr = writes.filter((w) => w.url.endsWith("/v3/outfits/create"));
   check("Save sends exactly ONE create with the name and the worn look", cr.length === 1 && cr[0].body.name === "ROXTRA test" && cr[0].body.assets.map((a) => a.id).join() === "101,104" && cr[0].body.outfitType === 1, JSON.stringify(cr));
-  check("Save reports success", /Saved "ROXTRA test"/.test(await page.textContent("[data-rx=side-status]")));
+  check("Save reports success", await waitFor(page, async () => /Saved "ROXTRA test"/.test(await status())));
 
-  // ── Update outfit: two clicks ──
-  await page.click("[data-rx=side-update]");
-  await page.waitForSelector("[data-rx=side-upd-pick] option[value='9001']", { state: "attached" });
-  await page.selectOption("[data-rx=side-upd-pick]", "9001");
-  await page.click("[data-rx=side-upd-go]");
-  check("Update: first click only asks to confirm", nW((w) => w.method === "PATCH") === 0 && /Click again/.test(await page.textContent("[data-rx=side-status]")));
-  await page.click("[data-rx=side-upd-go]");
+  // ── Update outfit: pick, press, then a yes in our window ──
+  const ask = page.getByRole("alertdialog");
+  await btn("Update outfit").click();
+  await side.locator("button[aria-haspopup=listbox]").click(); await page.getByRole("option", { name: "My Outfit" }).click();
+  await btn("Replace it").click(); await ask.waitFor();
+  check("Update: first click only asks to confirm", nW((w) => w.method === "PATCH") === 0 && /Replace "My Outfit"\?/.test(await ask.innerText()) && /Older Shirt/.test(await ask.innerText()), await ask.innerText());
+  await answer(ask, "Replace");
   await waitFor(page, () => nW((w) => w.method === "PATCH") >= 1);
   const up = writes.filter((w) => w.method === "PATCH");
   check("Update: one PATCH v3/outfits/9001 keeping its name", up.length === 1 && up[0].url.endsWith("/v3/outfits/9001") && up[0].body.name === "My Outfit", JSON.stringify(up));
 
   // ── Copy IDs ──
-  await page.click("[data-rx=side-copy]");
-  await waitFor(page, async () => /Copied/.test(await page.textContent("[data-rx=side-status]")));
+  await waitFor(page, async () => /is now what you wear/.test(await status())); // one thing at a time
+  await btn("Copy ids").click();
+  await waitFor(page, async () => /Copied/.test(await status()));
   check("Copy IDs copies what you wear", (await page.evaluate(() => navigator.clipboard.readText().catch(() => ""))) === "101, 104", await page.evaluate(() => navigator.clipboard.readText().catch((e) => String(e))));
 
   // ── R6 ──
   const r0 = await page.evaluate(() => window.__redraws ?? 0);
-  await page.click("[data-rx=side-r6]");
+  await side.getByRole("radio", { name: "R6" }).click();
   await waitFor(page, () => nW((w) => w.url.endsWith("set-player-avatar-type")) >= 1);
   await page.waitForTimeout(300);
   const ty = writes.filter((w) => w.url.endsWith("set-player-avatar-type"));
   check("R6: one set-player-avatar-type {1}, Redraw pressed, R6 shown", ty.length === 1 && ty[0].body.playerAvatarType === 1 && (await page.evaluate(() => window.__redraws ?? 0)) > r0
-    && await page.$eval("[data-rx=side-r6]", (b) => b.getAttribute("aria-pressed") === "true"), JSON.stringify(ty));
+    && await waitFor(page, async () => await side.getByRole("radio", { name: "R6" }).getAttribute("aria-checked") === "true"), JSON.stringify(ty));
 
   // ── Wear by ID folds open the Advanced panel inside the block ──
-  await page.click("[data-rx=side-wear]");
-  check("Wear by ID opens the Advanced panel inside the quick tools", await waitFor(page, () => page.$("#rx-side details[open] #rx-adv [data-rx=adv-ids]").then(Boolean)));
-  check("worn list loads in it", await waitFor(page, () => page.$("#rx-side #rx-adv [data-rx=adv-item][data-id='101']").then(Boolean)));
-  check("Open ROXTRA studio button present", !!(await page.$("[data-rx=side-studio]")));
+  await btn("Wear by id, worn items, adjust").click();
+  check("Wear by ID opens the Advanced panel inside the quick tools", await waitFor(page, () => side.locator("[data-rx=advanced]").getByLabel("Wear by id").isVisible()));
+  check("worn list loads in it", await waitFor(page, () => side.locator("[data-rx=advanced] [data-rx=adv-item][data-id='101']").isVisible()));
+  check("Open ROXTRA studio button present", await btn("Open ROXTRA studio").isVisible());
 
   // ── Avatars tab: the block stays; the new outfit list is checked without a scroll; a 429 is retried ──
   await page.click("#avatars-tab");
-  check("Avatars tab: quick tools still visible", await page.isVisible("#rx-side [data-rx=side-save]"));
+  check("Avatars tab: quick tools still visible", await btn("Save as outfit").isVisible());
   const badged = await waitFor(page, () => page.$("#outfits [data-rx=outfit-unavailable]").then(Boolean), 30000);
   check("blocked outfit in a list drawn after a tab click gets its badge without any scroll, after a 429", badged && assetThumbCalls >= 5,
     `calls=${assetThumbCalls} ${await page.$eval("#outfits", (u) => u.innerHTML.slice(0, 300)).catch(() => "")}`);
@@ -160,9 +166,11 @@ try {
 
   // ── dark theme ──
   theme = "dark"; await open(page);
-  const dark = await page.evaluate(() => { const s = document.getElementById("rx-side"); const cs = getComputedStyle(s); return { bg: cs.backgroundColor, fg: cs.color, x: document.scrollingElement.scrollWidth - innerWidth }; });
+  // the block has no box of its own any more: a button on it shows the surface and the text colour
+  const look = () => btn("Update outfit").evaluate((b) => { const cs = getComputedStyle(b); return { bg: cs.backgroundColor, fg: cs.color, x: document.scrollingElement.scrollWidth - innerWidth }; });
+  const dark = await look();
   theme = "light"; await open(page);
-  const light = await page.evaluate(() => { const cs = getComputedStyle(document.getElementById("rx-side")); return { bg: cs.backgroundColor, fg: cs.color }; });
+  const light = await look();
   check("light and dark use the page theme (different surfaces, no horizontal scroll)", dark.bg !== light.bg && dark.fg !== light.fg && dark.x <= 0, JSON.stringify({ dark, light }));
   theme = "dark"; await open(page); await page.screenshot({ path: path.join(OUT, "avside-dark.png") }); theme = "light";
 
@@ -170,7 +178,7 @@ try {
   await setSettings({ "avatar.quick": false });
   await open(page); await page.waitForTimeout(1500);
   check("BREAK: avatar.quick off -> no quick tools (so the checks above can fail)", !(await page.$("#rx-side")));
-  check("off: the Advanced link is back", await waitFor(page, () => page.$("[data-rx=advanced-btn]").then(Boolean)));
+  check("off: the Advanced link is back", await waitFor(page, () => page.locator("#rx-adv").getByRole("button", { name: "Advanced" }).isVisible()));
   await setSettings({ "avatar.quick": true });
 
   const bad = leaks.filter((l) => !/rbxcdn/.test(l));

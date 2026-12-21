@@ -2,7 +2,7 @@
 // Every connection is passed in, so all of it runs in a test.
 import type { Outcome } from "../../../core/net";
 import type { Gate, Payment, PayResult } from "../../catalog-buying/public";
-import { applyChange, blocked, describe, normalizePs, requestFor, spends, type Change, type Ps } from "./model";
+import { applyChange, blocked, describe, normalizePs, requestFor, spends, whichServer, type Change, type Ps } from "./model";
 
 export type IO = {
   /** The server as Roblox has it now, never from a cache. null: can't be read. */
@@ -69,7 +69,7 @@ async function renew(io: IO, p: Ps, c: Change, as: number, since: number, end: (
   let r = await attempt();
   if ("state" in r) return r;
   if (r.kind === "open") { // an earlier try never got a clear answer. Roblox shows the server is not renewed, and only the user may pay again
-    const again = await io.confirm({ title: "Pay again?", confirm: "Pay again", danger: true, lines: [`"${p.name || "Private server"}"`, `An earlier renewal got no clear answer. Roblox still shows this server as not renewed. Check your transactions first: paying again could charge R$ ${p.sub.price.toLocaleString("en-US")} twice.`] });
+    const again = await io.confirm({ title: "Pay again?", confirm: "Pay again", danger: true, lines: [whichServer(p), `An earlier renewal got no clear answer. Roblox still shows this server as not renewed. Check your transactions first: paying again could charge R$ ${p.sub.price.toLocaleString("en-US")} twice.`] });
     if (!again || !io.allowed()) return end("cancelled", "", p);
     r = await attempt(r.payment);
     if ("state" in r) return r;

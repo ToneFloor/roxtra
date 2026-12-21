@@ -15,6 +15,7 @@ async function boot(features, local = {}, { path = "/home", body } = {}) {
   document.body.classList = classes("rbx-body");
   // what the shared fake page leaves out
   const El = globalThis.HTMLElement.prototype; globalThis.HTMLStyleElement = globalThis.HTMLElement;
+  for (const [k, where] of [["before", "beforebegin"], ["after", "afterend"]]) El[k] ??= function (el) { this.insertAdjacentElement(where, el); };
   Object.defineProperties(El, { id: { configurable: true, get() { return this.getAttribute("id") ?? ""; }, set(v) { this.setAttribute("id", v); } }, dataset: { configurable: true, get() { return {}; } },
     hasAttribute: { configurable: true, value(k) { return this.getAttribute(k) !== null; } }, firstElementChild: { configurable: true, get() { return this.children[0] ?? null; } }, className: { configurable: true, get() { return this.getAttribute("class") ?? ""; } } });
   body?.();

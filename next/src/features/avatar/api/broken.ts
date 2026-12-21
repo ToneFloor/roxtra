@@ -12,7 +12,7 @@ import { renderAvatar } from "./render.shared";
 
 /** Roblox's word for the picture of an item: "Completed", "Blocked", "Pending"... "Pending" is never kept. */
 const states = (kind: "users/outfits" | "assets", param: string) => batch<number, string>({ max: 100, wait: 40, maxAge: 600_000,
-  load: (life, ids) => read(life, `https://thumbnails.roblox.com/v1/${kind}?${param}=${ids.join(",")}&size=150x150&format=Webp`, { parse: parseStates, maxAge: 0, retry: false })
+  load: (life, ids) => read(life, `https://thumbnails.roblox.com/v1/${kind}?${param}=${ids.join(",")}&size=150x150&format=Webp`, { parse: parseStates, maxAge: 0 })
     .then((m) => new Map([...m].filter(([, s]) => s !== "Pending"))) });
 const outfitStates = states("users/outfits", "userOutfitIds"), assetStates = states("assets", "assetIds");
 /** null: not known (yet). */
@@ -37,7 +37,7 @@ export async function repairedPicture(life: Life, { outfit, bad }: Inspection, s
   const hit = sameDefinition(inTab(now), id, key) ?? sameDefinition(cleanImgStore((await readFor(uid, [KEY]).catch(() => ({} as Record<string, unknown>)))[KEY], now), id, key);
   if (hit) { keepInTab(putImage(inTab(now), id, key, hit, now)); return { url: hit }; }
   const r = await renderAvatar(life, body, stop);
-  if ("fail" in r) return { why: r.fail };
+  if ("fail" in r) return { why: r.state ? `state ${r.state.slice(0, 40)}` : r.fail };
   if (!imageOk(r.url)) return { why: "address" };
   keepInTab(putImage(inTab(now), id, key, r.url, now));
   await updateFor(uid, [KEY], (have) => ({ [KEY]: putImage(cleanImgStore(have[KEY], now), id, key, r.url, now) })).catch(() => null); // only a cache
