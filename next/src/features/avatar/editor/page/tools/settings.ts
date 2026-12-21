@@ -13,7 +13,7 @@ const ROWS: readonly [keyof Prefs, string, string][] = [
   ["recovery", "Keep unsaved changes", "If you leave without saving, the editor offers them the next time."],
 ];
 export const screen: Screen = (e, ctx) => {
-  const rows = ROWS.map(([k, label, about]) => { const t = toggle({ label, checked: e.prefs?.[k] ?? false, onChange: async (v) => { await e.setPref(k, v); const g = e.stage.engine; if (k === "muted") g?.options({ muted: v }); if (k === "exact") g?.options({ exact: v }); } }); return { k, t, el: h("div", null, t.el, about ? h("p", { class: "small muted" }, about) : null) }; });
+  const rows = ROWS.map(([k, label, about]) => { const t = toggle({ label, checked: e.prefs?.[k] ?? false, onChange: async (v) => { await e.setPref(k, v); const g = e.stage.engine; if (k === "muted") g?.options({ muted: v }); if (k === "exact") g?.options({ exact: v }); } }); return { k, t, el: h("div", { style: { display: "grid" } }, t.el, about ? h("p", { class: "small muted" }, about) : null) }; });
   void readPrefs().then((p) => { if (!ctx.signal.aborted) for (const r of rows) r.t.set({ checked: p[r.k] }); });
   return h("div", { class: "form" }, ...rows.map((r) => r.el),
     h("section", null, h("h3", null, "Roblox's editor"), h("p", { class: "muted" }, "Shows Roblox's own editor on this page. You can come back any time."), h("div", { class: "actions" }, button({ label: "Use Roblox's editor", onPress: () => void leave(e) }).el)),

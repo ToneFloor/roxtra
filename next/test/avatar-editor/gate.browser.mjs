@@ -1,10 +1,11 @@
 // What the editor must not do. Breaks if: Roblox's editor stays away after a failure, a frame made by a page script gets answers, a covered Save goes
-// through, another account is written to, a change from another tab is lost, or the switch in the settings does nothing.
+// through, another account is written to, a change from another tab is lost, the switch in the settings does nothing, or one deleted item takes the whole 3D view away.
 //   node next/build.mjs --test && RX_OUT=dist-next-test node next/test/avatar-editor/gate.browser.mjs
 import { checks, frameOf, ITEMS, ME, openEditorPage, ready, robloxShown, until } from "./mocks.mjs";
 
-const b = await openEditorPage();
-try { await checks("editor gate", async (check) => {
+// the page's own script gets hold of our frame the only way there is: from a message the frame sends
+const b = await openEditorPage({ script: 'addEventListener("message", (e) => { if (e.data?.rxEditor) window.frameSeen = e.source; })' });
+try { await checks("editor gate", b, async (check) => {
   const { w } = b, save = (f) => f.getByRole("button", { name: "Save", exact: true }), wear = async (f) => { await f.locator(".main").filter({ hasText: "Red Fedora" }).click(); await f.getByText("1 change not saved").waitFor(); };
 
   await b.set({ "avatar.studio": false }); let page = await b.open(); await page.waitForTimeout(1500);
@@ -22,11 +23,14 @@ try { await checks("editor gate", async (check) => {
   // ── something lies over the frame ──
   page = await b.open(); let f = await ready(page); await wear(f); await page.waitForTimeout(700);
   await page.evaluate(() => { const d = document.createElement("div"); d.id = "cover"; d.style.cssText = "position:fixed;inset:0;z-index:99999;background:#fff;opacity:.95;pointer-events:none"; document.body.append(d); }); await page.waitForTimeout(700);
-  await save(f).click(); await page.waitForTimeout(1200); check("Save under something else sends nothing", w.sent.length === 0, w.sent);
+  await save(f).click(); await f.getByText(/covers this button/).waitFor(); await page.waitForTimeout(700); check("Save under something else sends nothing, and says why", w.sent.length === 0, w.sent);
+  // only over Save now, and the page's own script says "look at that free place instead", as if it were the frame, and "it can be seen", as if it were us
+  await page.evaluate((origin) => { document.getElementById("cover").style.cssText += ";inset:auto auto 0 0;width:300px;height:200px"; for (let id = 0; id < 40; id++) { dispatchEvent(new MessageEvent("message", { data: { rxEditor: "bar", id, at: [700, 300, 60, 40] }, source: frameSeen, origin })); frameSeen.postMessage({ rxEditor: "seen", token: "0".repeat(32), id, ok: true }, "*"); } }, new URL(address).origin);
+  await page.waitForTimeout(6000); await save(f).click(); await f.getByText(/covers this button/).waitFor(); await page.waitForTimeout(700); check("a page script can't say that Save is visible", w.sent.length === 0, w.sent);
   await page.evaluate(() => document.getElementById("cover").remove()); await page.waitForTimeout(900);
 
   // ── another account signed in meanwhile ──
-  w.me = 11; await save(f).click(); await page.waitForTimeout(2000); check("another account is signed in: nothing is sent", w.sent.length === 0, w.sent); w.me = ME;
+  w.me = 11; await page.waitForTimeout(6000); await save(f).click(); await f.getByText(/You switched accounts/).waitFor(); await page.waitForTimeout(700); check("another account is signed in: nothing is sent, and it says why", w.sent.length === 0, w.sent); w.me = ME;
 
   // ── a hat put on in another tab stays on ──
   w.worn = { ...w.worn, assets: [...w.worn.assets, { id: 104, name: ITEMS[104][2], assetType: { id: 11, name: "Shirt" }, currentVersionId: 1 }] };
@@ -43,6 +47,9 @@ try { await checks("editor gate", async (check) => {
   // ── the avatar can't be read ──
   w.broken = true; page = await b.open(); await page.waitForSelector("#rx-avapp[data-state=ready]", { state: "attached" }); f = frameOf(page); await f.getByText(/could not be loaded, so nothing can be changed/).waitFor();
   check("unreadable avatar: it says so, and Save stays off", await save(f).isDisabled()); w.broken = false; await page.close();
+
+  // ── an item that Roblox deleted; the shirt from above has a file that is no shirt ──
+  w.gone = 101; page = await b.open(); f = await ready(page); await f.getByText(/Not shown.*Cool Cap, Old Shirt/).waitFor(); check("one deleted item and one with a broken file: the rest is still drawn in 3D", await f.evaluate(() => performance.getEntriesByName("rx-avatar-shown").length === 1)); w.gone = 0; await page.close();
 
   check("no change went anywhere unknown", !b.leaks.some((l) => !l.startsWith("GET")), b.leaks);
 }); } finally { await b.close(); }

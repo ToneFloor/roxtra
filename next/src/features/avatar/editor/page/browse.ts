@@ -2,15 +2,13 @@
 import { h, type Ctx } from "../../../../core";
 import { button, iconButton } from "../../../../ui";
 import { chip, emptyState, segments, skeleton, swap } from "../../../../ui/flow.shared";
-import { openPopover, select } from "../../../../ui/float.shared";
-import { searchField, textField, toggle } from "../../../../ui/forms.shared";
+import { searchField } from "../../../../ui/forms.shared";
 import { iFilter } from "../../../../ui/icons";
-import { list } from "../../../../ui/list.shared";
+import { list } from "../../../../ui/list";
 import { failed } from "../../view.shared";
-import { wearCard } from "./add";
 import type { Editor, Screen } from "./app";
 import { cardEl, cardPicture, mark, priceLine, worn } from "./cards";
-import { baseFilter, FAVORITES, INVENTORY, isFiltered, listOf, nextFilled, shopMenu, SORTS, type Card, type Category, type Filter, type Source, type Sub, type Tool } from "./lists";
+import { baseFilter, FAVORITES, INVENTORY, isFiltered, listOf, nextFilled, shopMenu, type Card, type Category, type Filter, type Source, type Sub, type Tool } from "./lists";
 import { part } from "./life";
 import { catalogLink, openTab } from "./worn";
 
@@ -28,19 +26,8 @@ export function browse(e: Editor, ctx: Ctx, at: Spot): HTMLElement {
   const menu = (): readonly Category[] | null => at.src === "Inventory" ? INVENTORY : at.src === "Favorites" ? FAVORITES : shop;
   const source = segments<Source>({ label: "Where from", value: at.src, choices: (["Inventory", "Marketplace", "Favorites"] as const).map((value) => ({ value, label: value })), onChange: (v) => { at.src = v; at.cat = at.sub = 0; at.filter = { ...baseFilter(v), q: "" }; find.set({ value: "" }); draw(); } });
   const find = searchField({ label: "Search", placeholder: "Search", value: at.filter.q, onSearch: (q) => { if (q === at.filter.q) return; at.filter = { ...at.filter, q }; show(); } });
-  const filter = iconButton({ icon: iFilter, label: "Filters", kind: "quiet", onPress: () => openFilters() });
+  const filter = iconButton({ icon: iFilter, label: "Filters", kind: "quiet", onPress: () => void import("./filters").then((m) => m.openFilters(filter.el, at, show)) });
 
-  function openFilters(): void {
-    let f = { ...at.filter };
-    const set = (p: Partial<Filter>) => { f = { ...f, ...p }; }, num = (v: string) => { const n = Number(v); return v.trim() && Number.isFinite(n) && n >= 0 ? Math.floor(n) : null; };
-    const use = () => { const own = { ...f, q: at.filter.q }; if (own.min !== null && own.max !== null && own.min > own.max) [own.min, own.max] = [own.max, own.min]; at.filter = own; pop.close(); show(); };
-    const pop = openPopover(filter.el, { label: "Filters", side: "down", body: h("div", { class: "form", style: { width: "280px" } },
-      toggle({ label: "Show items that are off sale", checked: f.offSale, onChange: (v) => set({ offSale: v }) }).el, toggle({ label: "Only Limiteds", checked: f.limited, onChange: (v) => set({ limited: v }) }).el,
-      at.src === "Marketplace" ? select({ label: "Sort by", value: String(f.sort), choices: SORTS.map((s) => ({ value: String(s.v), label: s.label })), onChange: (v) => set({ sort: Number(v) }) }).el : null,
-      textField({ label: "Creator", placeholder: "Name of a user or group", value: f.creator, onInput: (v) => set({ creator: v.trim() }), onSubmit: use }).el,
-      h("div", { class: "fields" }, textField({ label: "Lowest price", type: "number", value: f.min === null ? "" : String(f.min), onInput: (v) => set({ min: num(v) }), onSubmit: use }).el, textField({ label: "Highest price", type: "number", value: f.max === null ? "" : String(f.max), onInput: (v) => set({ max: num(v) }), onSubmit: use }).el),
-      h("div", { class: "actions" }, button({ label: "Clear", kind: "quiet", onPress: () => { f = { ...baseFilter(at.src), q: at.filter.q }; use(); } }).el, button({ label: "Show", onPress: use }).el)) });
-  }
   function draw(): void {
     const m = menu();
     if (!m) {
@@ -83,7 +70,7 @@ function items(e: Editor, ctx: Ctx, scroller: HTMLElement, next: ReturnType<type
   const own = src === "Inventory" && sub.name === "Creations", foot = h("div", { role: "status" }), all: Card[] = [];
   const grid = list<Card>({ label: sub.name, items: [], key: (c) => c.key, rowHeight: 162, minWidth: 116, gap: 12, scroller, signal: ctx.signal, row: (c) => cardEl(e, {
     name: c.name, line: priceLine(c) || (c.limited ? "Limited" : ""), on: worn(e, c), pic: cardPicture(ctx, c), key: c.key,
-    press: () => wearCard(e, c).then(() => { if (c.offSale && c.price === null && src !== "Inventory") e.say(`${c.name} is off sale. Save only works for things you own.`); }),
+    press: () => import("./add").then((m) => m.wearCard(e, c)).then(() => { if (c.offSale && c.price === null && src !== "Inventory") e.say(`${c.name} is off sale. Save only works for things you own.`); }),
     menu: () => [
       ...(c.kind === "Asset" ? [] : [{ label: "What is in it", onPress: () => void import("./tools/contents").then((m) => m.contents(e, c)) }]),
       ...(c.kind !== "Outfit" ? [{ label: "Item page", onPress: () => openTab(catalogLink(c.id, c.kind)) }] : []),

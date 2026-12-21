@@ -85,8 +85,23 @@ export async function startEngine(box: HTMLElement, o: Options, say: (s: Said) =
   // ── the figure ──
   let doc: Doc | null = null, fresh = false, main = "idle", held = false, frozen: Moment | null = null, outfit: OutfitRenderer | null = null;
   const rig = (): Instance | undefined => outfit?.currentRig, root = () => rig()?.FindFirstChild("HumanoidRootPart"), animator = (): AnimatorWrapper | undefined => outfit?.animatorW;
+  /** The same look without the items Roblox no longer serves, or serves broken. null: all are fine. */
+  const served = async (d: Doc): Promise<{ doc: Doc; gone: WAsset[] } | null> => {
+    const files = await Promise.all(d.look.assets.map((a) => API.Asset.GetRBX(`rbxassetid://${a.id}`).catch(() => null))), gone = d.look.assets.filter((_, i) => !files[i] || files[i] instanceof Response);
+    return gone.length ? { doc: { ...d, look: { ...d.look, assets: d.look.assets.filter((a) => !gone.includes(a)) } }, gone } : null;
+  };
+  let missing = "", tried: Doc | null = null;
+  /** One item that can't be loaded stops the engine: show the rest. */
+  async function without(d: Doc): Promise<void> {
+    tried = d;
+    const rest = await served(d).catch(() => null);
+    if (doc !== d || signal.aborted) return;
+    if (!rest) return say({ state: "error", text: "An item could not be loaded. It may be deleted, or the connection is bad." });
+    missing = `Not shown, because the file could not be loaded: ${rest.gone.map((a) => a.name).join(", ")}.`;
+    outfit?.setOutfitModel(toModel(rest.doc)); wake();
+  }
   const apply = () => {
-    fresh = false;
+    fresh = false; missing = ""; tried = null;
     if (!doc) return;
     say({ state: "loading" });
     const m = toModel(doc);
@@ -95,14 +110,17 @@ export async function startEngine(box: HTMLElement, o: Options, say: (s: Said) =
     outfit.doCameraUpdate = false; outfit.doCameraUpdateOnLoad = false;
     outfit.backgroundRenderer.affectSceneLighting = o.effects;
     outfit.onSuccess.Connect(() => { void outfit?.setMainAnimation(main); recentre(); wake(); });
-    outfit.onRenderSuccess.Connect(() => { say({ state: "ready" }); wake(); });
-    outfit.onError.Connect((kind: unknown) => { say({ state: "error", text: kind === "rig" ? "The body could not be loaded." : "An item could not be loaded. It may be deleted, or the connection is bad." }); });
+    outfit.onRenderSuccess.Connect(() => { say({ state: "ready", ...(missing ? { text: missing } : {}) }); wake(); });
+    outfit.onError.Connect((kind: unknown) => {
+      if (kind === "humanoidDescription" && doc && tried !== doc) return void without(doc);
+      say({ state: "error", text: kind === "rig" ? "The body could not be loaded." : "An item could not be loaded. It may be deleted, or the connection is bad." });
+    });
     outfit.setOutfitModel(m);
   };
   API.Events.OnLoadingAssets.Connect(() => wake());
 
   // ── camera ──
-  let locked = true, pose: Pose | null = null, studio: Studio | null = null, change: { from: CFrame; fov: number; at: number } | null = null, fov = FOV;
+  let locked = true, pose: Pose | null = null, studio: Studio | null = null, change: { from: CFrame; fov: number; at: number; to?: CFrame } | null = null, fov = FOV, before: Vector3 | null = null;
   const centre = (): Vector3 | null => { const p = root()?.Prop("Position") as Vec | undefined; return p ? new Vector3(p.X, p.Y + 0.5, p.Z) : null; };
   const recentre = () => { const c = centre(), { controls, camera } = scene; if (!c || !controls) return; camera.position.sub(controls.target).add(c); controls.target.copy(c); controls.update(); };
   const glide = () => { if (!isStill()) change = { from: RBXRenderer.getCameraCFrame(), fov, at: performance.now() }; wake(); };
@@ -121,7 +139,7 @@ export async function startEngine(box: HTMLElement, o: Options, say: (s: Said) =
     const to = cameraNow();
     fov = to.fov;
     if (change) {
-      const t = Math.min(1, (now - change.at) / 250), target = to.cf ?? RBXRenderer.getCameraCFrame();
+      const t = Math.min(1, (now - change.at) / 250), target = to.cf ?? change.to ?? RBXRenderer.getCameraCFrame();
       RBXRenderer.setCameraCFrame(lerpCFrame(change.from, target, smooth(t))); fov = change.fov + (to.fov - change.fov) * smooth(t);
       if (t === 1) change = null;
     } else if (to.cf) RBXRenderer.setCameraCFrame(to.cf);
@@ -254,7 +272,15 @@ export async function startEngine(box: HTMLElement, o: Options, say: (s: Said) =
     /** Called after each drawn frame, for things that sit on top of the figure. */
     onFrame(f: () => void): () => void { frames.add(f); wake(); return () => { frames.delete(f); }; },
     handles,
-    pose(p: Pose | null): void { if (!!p !== !!pose || p?.kind !== pose?.kind || p?.old !== pose?.old) glide(); pose = p; wake(); },
+    pose(p: Pose | null): void { if (!!p !== !!pose || p?.kind !== pose?.kind || p?.old !== pose?.old) glide();
+      const { camera, controls } = scene;
+      if (controls && p && !pose) before = camera.position.clone().sub(controls.target);
+      if (controls && !p && before) { // back to where the camera stood before the picture, not to a close-up without a head
+        controls.maxDistance = 25; camera.position.copy(controls.target).add(before); controls.update(); before = null;
+        if (change) change.to = RBXRenderer.getCameraCFrame();
+      }
+      pose = p; wake();
+    },
     studio: setStudio,
     stare(on: boolean): void { stare = on ? cameraAt() : null; wake(); },
     aim(which: "sun" | "moon", here: boolean): void { const l = which === "sun" ? scene.directionalLight : scene.directionalLight2, p = here ? new Vector3(0, 0, 15).applyQuaternion(scene.camera.quaternion).toArray() : which === "sun" ? DEFAULTS.SUN : DEFAULTS.MOON; l?.position.set(...p); wake(); },
@@ -285,9 +311,8 @@ export async function startEngine(box: HTMLElement, o: Options, say: (s: Said) =
       p = queue.then(async () => {
         const d = await get(), m = toModel(d), first = await small(m, quality);
         if (first) return first;
-        const gone = new Set<number>();
-        await Promise.all(d.look.assets.map(async (a) => { if (!(await API.Asset.GetAssetBuffer(`rbxassetid://${a.id}`).catch(() => null) instanceof ArrayBuffer)) gone.add(a.id); }));
-        return gone.size ? small(toModel({ ...d, look: { ...d.look, assets: d.look.assets.filter((a) => !gone.has(a.id)) } }), quality) : null;
+        const rest = await served(d);
+        return rest ? small(toModel(rest.doc), quality) : null;
       }).catch(() => null);
       queue = p; drawn.set(key, p);
       void p.then((v) => { if (!v) drawn.delete(key); });

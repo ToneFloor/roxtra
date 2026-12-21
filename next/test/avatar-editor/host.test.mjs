@@ -44,6 +44,17 @@ test("it fails: Roblox's editor", async () => { const w = await world(); w.say({
 test("the worker says no: Roblox's editor, and no frame is started", async () => { const w = await world({ answer: async () => false }); assert.equal(w.hidden(), false); assert.equal(w.notes.length, 1); assert.equal(w.posts.length, 0); });
 test("the part that opens it can't load: Roblox's editor", async () => { const w = await world({ stubs: { "./seat": "export const open = async () => { throw new Error('no'); }, stay = open;" } }); assert.equal(w.hidden(), false); assert.match(String(w.threw), /no/); });
 test("messages from anyone else are not believed", async () => { const w = await world(); w.say({ rxEditor: "roblox" }, { source: globalThis }); w.say({ rxEditor: "roblox" }, { origin: "https://www.roblox.com" }); await later(5); assert.equal(w.hidden(), true); });
+test("where a button is: only from a real message, answered with the code; \"covered\" is asked again, or Save would stay dead", async () => {
+  const w = await world(), all = [], io = globalThis.IntersectionObserver; w.box().append(w.root); // the stand-in root hangs loose
+  globalThis.IntersectionObserver = class { constructor(cb) { this.cb = cb; this.n = 0; all.push(this); } observe() { this.n++; } unobserve() {} disconnect() {} };
+  try {
+    w.say({ rxEditor: "bar", id: 1, at: [1, 2, 60, 40] }, { isTrusted: false }); w.say({ rxEditor: "bar", id: 1, at: [1, 2, 60] }, { isTrusted: true }); assert.equal(all.length, 0);
+    w.say({ rxEditor: "bar", id: 1, at: [1, 2, 60, 40] }, { isTrusted: true }); assert.equal(all.length, 1);
+    all[0].cb([{ isIntersecting: true, isVisible: false, intersectionRatio: 1 }]); const { data, to } = w.posts.at(-1); assert.deepEqual(data, { rxEditor: "seen", token: w.sent[0].data.token, id: 1, ok: false }); assert.equal(to, OWN);
+    const again = w.timers.at(-1); assert.equal(again.ms, 300); again.run(); assert.equal(all[0].n, 2);
+    all[0].cb([{ isIntersecting: true, isVisible: true, intersectionRatio: 1 }]); assert.equal(w.posts.at(-1).data.ok, true); assert.equal(w.timers.at(-1), again, "visible: no more asking");
+  } finally { globalThis.IntersectionObserver = io; }
+});
 test("back to Roblox's editor: at once, or with one reload after a Save", async () => {
   let w = await world(); w.say({ rxEditor: "roblox" }); await later(5); assert.equal(w.hidden(), false); assert.equal(w.reloads, 0); assert.equal(typeof w.notes[0].again, "function");
   w = await world(); w.say({ rxEditor: "saved" }); w.say({ rxEditor: "roblox" }); await later(5); assert.equal(w.reloads, 1);

@@ -32,7 +32,7 @@ export function makeStage(ctx: Ctx, me: number, prefs: Promise<Prefs>, dark: boo
     const e = await startEngine(box, { effects: p.effects, exact: p.exact, muted: p.muted, dark }, (s) => {
       if (s.state === "loading") return tell("Loading…", 500);
       if (s.state === "error") return tell(s.text ?? "");
-      tell("");
+      tell(s.text ?? "");
       if (!seen) { seen = true; still.classList.remove("on"); box.classList.add("on"); performance.mark("rx-avatar-shown"); }
     }, ctx.signal);
     engine = e;

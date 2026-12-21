@@ -14,9 +14,9 @@ const toRegex = (glob) => new RegExp("^" + glob.replace(/[.+^${}()|[\]\\?]/g, "\
 /** For evaluate(): every match, also inside open roots. `await page.evaluate(deep, ".rx-card")` gives their texts. */
 export const deep = (selector) => { const out = []; const go = (root) => { for (const e of root.querySelectorAll("*")) { if (e.matches(selector)) out.push(e.textContent); if (e.shadowRoot) go(e.shadowRoot); } }; go(document); return out; };
 
-export async function openBrowser({ settings = {}, ext = EXT, viewport = { width: 1280, height: 900 } } = {}) {
+export async function openBrowser({ settings = {}, ext = EXT, viewport = { width: 1280, height: 900 }, args = [] } = {}) {
   const ctx = await launchTempContext("rx-next-", { ...(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM, headless: false } : { channel: "chromium", headless: true }), viewport,
-    args: [...(process.env.CHROMIUM ? ["--headless=new", "--no-sandbox"] : []), `--disable-extensions-except=${ext}`, `--load-extension=${ext}`, "--host-resolver-rules=MAP * ~NOTFOUND"] });
+    args: [...(process.env.CHROMIUM ? ["--headless=new", "--no-sandbox"] : []), `--disable-extensions-except=${ext}`, `--load-extension=${ext}`, "--host-resolver-rules=MAP * ~NOTFOUND", ...args] });
   const worker = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker", { timeout: 25_000 });
   const leaks = [], errors = [];
   const set = (patch) => worker.evaluate(async (p) => { const k = "roxtra.settings", g = await chrome.storage.local.get(k); await chrome.storage.local.set({ [k]: { ...g[k], ...p } }); }, patch);

@@ -39,7 +39,7 @@ export const CSS = `
 .axis{display:grid;grid-template-columns:minmax(0,1fr) 92px;gap:var(--rx-s3);align-items:end}
 .order{display:grid;gap:var(--rx-s2)}.order>*{display:flex;align-items:center;gap:var(--rx-s3);padding:var(--rx-s2);border-radius:var(--rx-r2);background:var(--rx-surface-2)}.order .mini{width:44px;height:44px;cursor:default}.order .what{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .grip{border:0;background:none;color:inherit;cursor:grab;padding:var(--rx-s1);touch-action:none}
-.slots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--rx-s2)}.slots .slot{position:relative;padding:var(--rx-s2);border:0;border-radius:var(--rx-r2);background:var(--rx-surface-2);color:inherit;font:inherit;cursor:pointer;text-align:center}.slots .slot[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--rx-brand)}.slots .pic{margin-bottom:var(--rx-s1)}
+.slots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--rx-s2)}.slots>:only-child{grid-column:1/-1}.slots .slot{position:relative;display:block;width:100%;padding:var(--rx-s2);border:0;border-radius:var(--rx-r2);background:var(--rx-surface-2);color:inherit;font:inherit;cursor:pointer;text-align:center}.slots .slot[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--rx-brand)}.slots .pic{margin-bottom:var(--rx-s1)}
 .fields{display:flex;flex-wrap:wrap;gap:var(--rx-s3);align-items:end}.fields>*{flex:1 1 180px}.actions{display:flex;flex-wrap:wrap;gap:var(--rx-s2)}
 .view{display:block;width:100%;max-width:420px;border-radius:var(--rx-r3);background:var(--rx-surface-2)}
 .lines{margin:0;padding-inline-start:18px}
