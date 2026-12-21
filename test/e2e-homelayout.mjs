@@ -5,7 +5,7 @@
 // test measures that the page stays responsive while sections and tiles change.
 // Everything on roblox.com except the stand-in page is aborted and counted.
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome, deepPages, press, settled, soon } from "../next/test/look/page.mjs";
+import { closeWelcome, deepPages, overColour, parts, press, settled, soon } from "../next/test/look/page.mjs";
 import path from "node:path"; import fs from "node:fs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -19,6 +19,7 @@ const getSettings = () => sw.evaluate(async () => (await chrome.storage.local.ge
 const setLayout = (v) => sw.evaluate(async (v) => chrome.storage.local.set({ "roxtra.layout": v }), v);
 const getLayout = () => sw.evaluate(async () => (await chrome.storage.local.get("roxtra.layout"))["roxtra.layout"]);
 
+const part = parts(check, ctx);
 const FRIENDS = 160, FEED = 300;
 const friend = (i) => `<div><div class="friends-carousel-tile"><div><button id="friend-tile-button" class="options-dropdown" type="button"><div class="flex flex-col"><div class="avatar avatar-card-fullbody" data-testid="avatar-card-container"><a class="avatar-card-link" href="https://www.roblox.com/users/${1000 + i}/profile"><span class="thumbnail-2d-container avatar-card-image"><img alt=""></span></a><div class="avatar-status"></div></div><a data-testid="friends-carousel-tile-labels" href="https://www.roblox.com/users/${1000 + i}/profile"><div class="text-title-small"><span class="text-truncate-end">Friend ${i}</span></div></a></div></button></div></div></div>`;
 const gtile = (i) => `<div id="collection-carousel-item"><div class="height-full"><div class="sdui-game-tile sdui-game-tile-wrapper"><a class="sdui-game-tile-primary" href="https://www.roblox.com/games/${5000 + i}/G?placeId=${5000 + i}&universeId=${9000 + i}"><div data-testid="sdui-tile-image-container"><span class="thumbnail-2d-container"><img alt=""></span></div><div data-sdui-text="true" class="text-title-medium">Game ${i}</div></a><div class="sdui-game-tile-footer-row"><div data-testid="tile-footer-left"><span class="icon-filled-thumb-up"></span><span data-sdui-text="true">9${i % 10}%</span></div><div data-testid="tile-footer-right"><span class="icon-filled-person-play"></span><span data-sdui-text="true">${i}K</span></div></div></div></div></div>`;
@@ -64,130 +65,157 @@ try {
   const shown = (sel) => page.$eval(sel, (e) => e.offsetHeight > 0);
   const roundTrip = async () => { const t = Date.now(); await page.evaluate(() => 1); return Date.now() - t; };
 
-  // ── defaults (no saved layout): banner hidden, Continue + Favorites under the friends; sidebar promo hidden ──
-  await open();
-  const o1 = await settledOrder("friends", "sort:continue", "sort:favorites");
-  check("defaults: friends, Continue, Favorites, then Roblox's order", o1.slice(0, 3).join() === "friends,sort:continue,sort:favorites" && o1[3] === "text:recommended for you" && o1[4] === "sort:standoutgames", o1.join());
-  check("defaults: the event banner is hidden", !(await bannerShown(false)));
-  // the owner keeps the sidebar event card: off by default, then switched on to test the hiding
-  check("sidebar promo shown by default", await page.evaluate(() => getComputedStyle(document.querySelector('#left-navigation-container a[class="flex"]')).display !== "none"));
-  await setSettings({ "ui.hideSidebarPromo": true });
-  check("sidebar promo hidden when switched on, the menu links stay", await soon(() => page.evaluate(() => { const a = document.querySelector('#left-navigation-container a[class="flex"]'); return getComputedStyle(a).display === "none" && [...document.querySelectorAll("#left-navigation-container li > a:not([class=flex])")].every((x) => x.offsetHeight > 0); })));
-  check("all 300 feed tiles and 160 friends are on the page", await page.evaluate(() => document.querySelectorAll(".sdui-game-tile").length >= 300 + 12 + 24 && document.querySelectorAll(".friends-carousel-tile").length === 160));
-  const ourCss = await page.evaluate(() => rxDeep.css());
-  check("no :has() in any ROXTRA style on Home", !!ourCss && !ourCss.includes(":has("), ourCss.match(/[^\n{}]*:has\([^\n{]*/)?.[0] ?? "");
-
-  // ── Customize Home button: next to the title, native-looking, no overlap ──
-  await customize.waitFor({ timeout: 5000 }); await settled(customize);
-  const btn = await customize.evaluate((el) => { const b = el.getBoundingClientRect(), h = document.querySelector("#HomeContainer h1").getBoundingClientRect(); let inWrap = false;
-    for (let e = el; e; e = rxDeep.up(e)) inWrap ||= e.id === "sections";
-    return { sameRow: Math.abs((b.top + b.bottom) / 2 - (h.top + h.bottom) / 2) < 12, right: b.left > h.right, h: b.height, inWrap }; });
-  check("Customize Home sits on the title row, right of it, outside the sections", btn.sameRow && btn.right && btn.h <= 36 && !btn.inWrap, JSON.stringify(btn));
-  await openLayout();
-  const sel = await soon(() => lay.locator("[role=tab][aria-selected=true]").innerText(), (t) => t.trim() === "Home").then((t) => t.trim());
   const rows = () => lay.locator("[data-key]").evaluateAll((l) => l.map((e) => e.querySelector("b").textContent));
-  const r1 = await rows();
-  check("the editor opens on its Home tab and lists the real sections by name", sel === "Home" && JSON.stringify(r1) === JSON.stringify(["Friends", "Continue", "Favorites", "Event banner", "Recommended For You", "Standout Games", "Recommended For You (2)"]), sel + " " + JSON.stringify(r1));
-  check("the event banner row shows it hidden", !(await show("Event banner").isChecked()));
-  await page.screenshot({ path: path.join(OUT, "homelayout-editor-light.png") });
-
-  // ── arrange: Favorites to the top with the keyboard, hide Standout Games ──
   const grip = (name) => lay.getByRole("button", { name: `Move ${name}`, exact: true });
-  await settled(grip("Favorites")); await grip("Favorites").focus(); await page.keyboard.press("Space");
-  for (let i = 0; i < 2; i++) { await page.keyboard.press("ArrowUp"); await page.waitForTimeout(150); }
-  await page.keyboard.press("Space");
-  await press(show("Standout Games"));
-  const o2 = await soon(order, (o) => o[0] === "sort:favorites" && !o.includes("sort:standoutgames"));
-  check("Favorites first, Standout Games hidden, the rest kept", o2[0] === "sort:favorites" && o2[1] === "friends" && o2[2] === "sort:continue" && !o2.includes("sort:standoutgames") && o2.includes("text:recommended for you#2"), o2.join());
-  const saved = await soon(getLayout, (l) => l?.home?.order?.[0] === "sort:favorites" && l.home.hidden.includes("sort:standoutgames"));
-  check("stored as roxtra.layout home (keys + hidden)", saved?.home?.order?.[0] === "sort:favorites" && saved.home.hidden.includes("sort:standoutgames") && !saved.home.hidden.includes("event"), JSON.stringify(saved?.home));
-  check("Roblox's nodes were not moved", await page.evaluate(() => document.querySelector("#sections").firstElementChild.matches(".friend-carousel-container")));
 
-  // drag with the mouse: Recommended For You (2) onto the Friends row (just past its middle, so it lands above it)
-  const from = await grip("Recommended For You (2)").boundingBox(), to = await grip("Friends").boundingBox(), x = from.x + from.width / 2;
-  await page.mouse.move(x, from.y + from.height / 2); await page.mouse.down();
-  await page.mouse.move(x, to.y + to.height / 2 - 10, { steps: 12 }); await page.waitForTimeout(100); await page.mouse.up();
-  const o3 = await settledOrder("sort:favorites", "text:recommended for you#2", "friends");
-  check("drag a row: the long feed moves above the friends", o3[0] === "sort:favorites" && o3[1] === "text:recommended for you#2" && o3[2] === "friends", o3.join());
-
-  // the banner row writes its own switch
-  await press(show("Event banner"));
-  await bannerShown(true);
-  check("showing the banner in the editor turns home.hideEvent off", await shown(".sdui-feed-item-container") && await soon(async () => (await getSettings())["home.hideEvent"] === false));
-  await press(show("Event banner"));
-  check("hiding it again there hides it on the page", !(await bannerShown(false)));
-
-  // ── responsiveness on the big page: React-like churn in the sections, the feed and the friends row ──
-  const churn = await page.evaluate(async () => {
-    const wrap = document.getElementById("sections"), feed = document.querySelector('[data-testid="home-feed"] .grid'), friends = document.querySelector(".friends-carousel-list-container");
-    const t0 = performance.now(); let worst = 0;
-    for (let round = 0; round < 10; round++) {
-      const a = performance.now();
-      const c = wrap.querySelector(".game-sort-carousel-wrapper"); c.replaceWith(c.cloneNode(true));                 // a section redrawn
-      for (let i = 0; i < 30; i++) feed.append(feed.firstElementChild.cloneNode(true));                               // tiles streaming in
-      friends.append(friends.firstElementChild.cloneNode(true)); friends.firstElementChild.remove();                  // friends row churn
-      document.body.offsetHeight;                                                                                      // force style + layout now
-      worst = Math.max(worst, performance.now() - a);
-      await new Promise((r) => setTimeout(r, 30));
-    }
-    return { worst: Math.round(worst), total: Math.round(performance.now() - t0), tiles: document.querySelectorAll(".sdui-game-tile").length };
+  await part("defaults", async () => {
+    // ── defaults (no saved layout): banner hidden, Continue + Favorites under the friends; sidebar promo hidden ──
+    await open();
+    const o1 = await settledOrder("friends", "sort:continue", "sort:favorites");
+    check("defaults: friends, Continue, Favorites, then Roblox's order", o1.slice(0, 3).join() === "friends,sort:continue,sort:favorites" && o1[3] === "text:recommended for you" && o1[4] === "sort:standoutgames", o1.join());
+    check("defaults: the event banner is hidden", !(await bannerShown(false)));
+    // the owner keeps the sidebar event card: off by default, then switched on to test the hiding
+    check("sidebar promo shown by default", await page.evaluate(() => getComputedStyle(document.querySelector('#left-navigation-container a[class="flex"]')).display !== "none"));
+    await setSettings({ "ui.hideSidebarPromo": true });
+    check("sidebar promo hidden when switched on, the menu links stay", await soon(() => page.evaluate(() => { const a = document.querySelector('#left-navigation-container a[class="flex"]'); return getComputedStyle(a).display === "none" && [...document.querySelectorAll("#left-navigation-container li > a:not([class=flex])")].every((x) => x.offsetHeight > 0); })));
+    check("all 300 feed tiles and 160 friends are on the page", await page.evaluate(() => document.querySelectorAll(".sdui-game-tile").length >= 300 + 12 + 24 && document.querySelectorAll(".friends-carousel-tile").length === 160));
+    const ourCss = await page.evaluate(() => rxDeep.css());
+    check("no :has() in any ROXTRA style on Home", !!ourCss && !ourCss.includes(":has("), ourCss.match(/[^\n{}]*:has\([^\n{]*/)?.[0] ?? "");
   });
-  await page.waitForTimeout(400);
-  const rts = []; for (let i = 0; i < 5; i++) rts.push(await roundTrip());
-  check("page stays responsive after mutations (each style+layout pass < 100 ms, evaluate round-trip < 200 ms)", churn.worst < 100 && Math.max(...rts) < 200, JSON.stringify({ churn, rts }));
-  console.log(`    churn: worst pass ${churn.worst} ms, ${churn.tiles} tiles; round-trips ${rts.join("/")} ms`);
-  const o4 = await soon(order, (o) => o.indexOf("sort:continue") === 3);
-  check("the redrawn Continue row keeps its place", o4.indexOf("sort:continue") === 3, o4.join());
 
-  // a new section Roblox adds later lands below the placed ones, in Roblox's order
-  await page.evaluate(() => { const d = document.createElement("div"); d.className = "game-sort-carousel-wrapper"; d.innerHTML = '<div data-testid="section-header"><a data-testid="section-header-title-subtitle-container" aria-label="Today\'s Picks" href="https://www.roblox.com/charts/v2/TodaysPicks"><span class="section-title">Today\'s Picks</span></a></div><div style="height:60px"></div>'; document.getElementById("sections").prepend(d); });
-  await page.waitForFunction(() => document.querySelector('[data-rx-hs="sort:todayspicks"]'), null, { timeout: 3000 });
-  const o5 = await soon(order, (o) => o.indexOf("sort:todayspicks") > o.indexOf("sort:continue"));
-  check("a new section goes after the placed ones (not on top although Roblox put it first)", o5.indexOf("sort:todayspicks") > o5.indexOf("sort:continue") && o5[0] === "sort:favorites", o5.join());
-  await press(customize); // pressing Customize Home again refreshes the open editor
-  check("the editor lists the new section too", (await soon(rows, (l) => l.includes("Today's Picks"))).includes("Today's Picks"), JSON.stringify(await rows()));
+  await part("the button and the editor", async () => {
+    // ── Customize Home button: next to the title, native-looking, no overlap ──
+    await customize.waitFor({ timeout: 5000 }); await settled(customize);
+    const btn = await customize.evaluate((el) => { const b = el.getBoundingClientRect(), h = document.querySelector("#HomeContainer h1").getBoundingClientRect(); let inWrap = false;
+      for (let e = el; e; e = rxDeep.up(e)) inWrap ||= e.id === "sections";
+      return { sameRow: Math.abs((b.top + b.bottom) / 2 - (h.top + h.bottom) / 2) < 12, right: b.left > h.right, h: b.height, inWrap }; });
+    check("Customize Home sits on the title row, right of it, outside the sections", btn.sameRow && btn.right && btn.h <= 36 && !btn.inWrap, JSON.stringify(btn));
+    await openLayout();
+    const sel = await soon(() => lay.locator("[role=tab][aria-selected=true]").innerText(), (t) => t.trim() === "Home").then((t) => t.trim());
+    const r1 = await rows();
+    check("the editor opens on its Home tab and lists the real sections by name", sel === "Home" && JSON.stringify(r1) === JSON.stringify(["Friends", "Continue", "Favorites", "Event banner", "Recommended For You", "Standout Games", "Recommended For You (2)"]), sel + " " + JSON.stringify(r1));
+    check("the event banner row shows it hidden", !(await show("Event banner").isChecked()));
+    await page.screenshot({ path: path.join(OUT, "homelayout-editor-light.png") });
+  });
 
-  // ── dark theme look ──
-  theme = "dark"; await open();
-  await openLayout(); await settled(lay.locator("[data-key]").first());
-  const look = await customize.evaluate((el) => { const b = getComputedStyle(el);
-    // the panel itself is inside the editor's shadow root: the largest element there with a background
-    const size = (e) => { const r = e.getBoundingClientRect(); return r.width * r.height; }, all = rxDeep.all(document.getElementById("rx-lay"));
-    const p = all.filter((e) => e.getClientRects().length && !/^rgba\(.*, 0\)$/.test(getComputedStyle(e).backgroundColor)).sort((x, y) => size(y) - size(x))[0], r = p?.getBoundingClientRect(), h = el.getBoundingClientRect();
-    const blueish = (c) => { const m = c.match(/\d+/g)?.map(Number) ?? []; return m.length >= 3 && m[2] > m[0] + 40 && m[2] > m[1] + 20; }, panel = p ? getComputedStyle(p).backgroundColor : "";
-    return { btnBg: b.backgroundColor, btnFg: b.color, panel, blue: [b.backgroundColor, b.color, panel].some(blueish),
-      fits: !!r && r.width > 200 && r.right <= innerWidth && r.bottom <= innerHeight && (r.bottom < h.top || r.top > h.bottom || r.right < h.left || r.left > h.right) }; });
-  check("dark theme: button and panel use theme tokens, no blue/purple", !look.blue && look.btnBg !== "rgba(0, 0, 0, 0)" && look.panel !== "", JSON.stringify(look));
-  await page.screenshot({ path: path.join(OUT, "homelayout-editor-dark.png") });
-  check("the editor panel stays in the window and does not cover the button", look.fits, JSON.stringify(look));
+  await part("arrange with the keyboard", async () => {
+    // ── arrange: Favorites to the top with the keyboard, hide Standout Games ──
+    await settled(grip("Favorites")); await grip("Favorites").focus(); await page.keyboard.press("Space");
+    for (let i = 0; i < 2; i++) { await page.keyboard.press("ArrowUp"); await page.waitForTimeout(150); }
+    await page.keyboard.press("Space");
+    await press(show("Standout Games"));
+    const o2 = await soon(order, (o) => o[0] === "sort:favorites" && !o.includes("sort:standoutgames"));
+    check("Favorites first, Standout Games hidden, the rest kept", o2[0] === "sort:favorites" && o2[1] === "friends" && o2[2] === "sort:continue" && !o2.includes("sort:standoutgames") && o2.includes("text:recommended for you#2"), o2.join());
+    // a box of ours that is not on the page now (the greeting) keeps its place in the saved order: only what the editor lists counts here
+    const here = (l) => (l?.home?.order ?? []).filter((k) => !["greeting", "roxtra", "develop"].includes(k)), saved = await soon(getLayout, (l) => here(l)[0] === "sort:favorites" && l.home.hidden.includes("sort:standoutgames"));
+    check("stored as roxtra.layout home (keys + hidden)", here(saved)[0] === "sort:favorites" && here(saved)[1] === "friends" && saved.home.hidden.includes("sort:standoutgames") && !saved.home.hidden.includes("event"), JSON.stringify(saved?.home));
+    check("Roblox's nodes were not moved", await page.evaluate(() => document.querySelector("#sections").firstElementChild.matches(".friend-carousel-container")));
+  });
 
-  // ── reset buttons ──
-  await press(lay.getByRole("button", { name: "Roblox's order", exact: true }));
-  const o6 = await settledOrder("friends", "text:recommended for you", "sort:continue");
-  await soon(async () => !(await getLayout()).home.order.length);
-  check("Reset to Roblox's order: DOM order, layout cleared, banner switch untouched", o6[0] === "friends" && o6[1] === "text:recommended for you" && o6[2] === "sort:continue" && (await getSettings())["home.order"] === false && !(await getLayout()).home.order.length && !(await shown(".sdui-feed-item-container")), o6.join());
-  await press(lay.getByRole("button", { name: "ROXTRA's order", exact: true }));
-  check("ROXTRA default: Continue + Favorites under the friends again", (await settledOrder("friends", "sort:continue", "sort:favorites")).slice(0, 3).join() === "friends,sort:continue,sort:favorites", (await order()).join());
+  await part("drag", async () => {
+    // drag with the mouse: Recommended For You (2) onto the Friends row (just past its middle, so it lands above it)
+    const from = await grip("Recommended For You (2)").boundingBox(), to = await grip("Friends").boundingBox(), x = from.x + from.width / 2;
+    await page.mouse.move(x, from.y + from.height / 2); await page.mouse.down();
+    await page.mouse.move(x, to.y + to.height / 2 - 10, { steps: 12 }); await page.waitForTimeout(100); await page.mouse.up();
+    const o3 = await settledOrder("sort:favorites", "text:recommended for you#2", "friends");
+    check("drag a row: the long feed moves above the friends", o3[0] === "sort:favorites" && o3[1] === "text:recommended for you#2" && o3[2] === "friends", o3.join());
+  });
 
-  // ── migration: a layout saved by the old editor (wrong level, "text:" keys) leaves the defaults in charge ──
-  await setLayout({ v: 1, sidebar: { order: [], hidden: [], links: [] }, topbar: { order: [], hidden: [], links: [] }, home: { order: ["text:friends (160)"], hidden: ["text:friends (160)"], links: [] } });
-  theme = "light"; await open();
-  check("legacy Home layout ignored: defaults apply", (await settledOrder("friends", "sort:continue", "sort:favorites")).slice(0, 3).join() === "friends,sort:continue,sort:favorites" && !(await shown(".sdui-feed-item-container")));
+  await part("the event banner", async () => {
+    // the banner row writes its own switch
+    await press(show("Event banner"));
+    await bannerShown(true);
+    check("showing the banner in the editor turns home.hideEvent off", await shown(".sdui-feed-item-container") && await soon(async () => (await getSettings())["home.hideEvent"] === false));
+    await press(show("Event banner"));
+    check("hiding it again there hides it on the page", !(await bannerShown(false)));
+  });
 
-  // ── switches ──
-  await setSettings({ "home.customizeButton": false });
-  const titleRow = await soon(() => page.evaluate(() => document.querySelector("#HomeContainer h1").parentElement.outerHTML), (t) => t === '<div class="section"><h1>Home</h1></div>');
-  check("home.customizeButton off removes the button (title row as Roblox drew it)", (await customize.count()) === 0 && titleRow === '<div class="section"><h1>Home</h1></div>', titleRow);
-  await setSettings({ "home.customizeButton": true, "layout.editor": false }); await page.waitForTimeout(800); // long enough for a wrong button to show
-  check("no button while the Layout editor is off", (await customize.count()) === 0);
-  await setSettings({ "layout.editor": true, "ui.hideSidebarPromo": false });
-  check("sidebar promo back when its switch is off", await soon(() => page.$eval('#left-navigation-container a[class="flex"]', (a) => getComputedStyle(a).display !== "none")));
-  await customize.waitFor({ timeout: 5000 });
-  check("button back when both switches are on", true);
+  await part("redraws", async () => {
+    // ── responsiveness on the big page: React-like churn in the sections, the feed and the friends row ──
+    const churn = await page.evaluate(async () => {
+      const wrap = document.getElementById("sections"), feed = document.querySelector('[data-testid="home-feed"] .grid'), friends = document.querySelector(".friends-carousel-list-container");
+      const t0 = performance.now(); let worst = 0;
+      for (let round = 0; round < 10; round++) {
+        const a = performance.now();
+        const c = wrap.querySelector(".game-sort-carousel-wrapper"); c.replaceWith(c.cloneNode(true));                 // a section redrawn
+        for (let i = 0; i < 30; i++) feed.append(feed.firstElementChild.cloneNode(true));                               // tiles streaming in
+        friends.append(friends.firstElementChild.cloneNode(true)); friends.firstElementChild.remove();                  // friends row churn
+        document.body.offsetHeight;                                                                                      // force style + layout now
+        worst = Math.max(worst, performance.now() - a);
+        await new Promise((r) => setTimeout(r, 30));
+      }
+      return { worst: Math.round(worst), total: Math.round(performance.now() - t0), tiles: document.querySelectorAll(".sdui-game-tile").length };
+    });
+    await page.waitForTimeout(400);
+    const rts = []; for (let i = 0; i < 5; i++) rts.push(await roundTrip());
+    check("page stays responsive after mutations (each style+layout pass < 100 ms, evaluate round-trip < 200 ms)", churn.worst < 100 && Math.max(...rts) < 200, JSON.stringify({ churn, rts }));
+    console.log(`    churn: worst pass ${churn.worst} ms, ${churn.tiles} tiles; round-trips ${rts.join("/")} ms`);
+    const o4 = await soon(order, (o) => o.indexOf("sort:continue") === 3);
+    check("the redrawn Continue row keeps its place", o4.indexOf("sort:continue") === 3, o4.join());
+  });
+
+  await part("a new section", async () => {
+    // a new section Roblox adds later lands below the placed ones, in Roblox's order
+    await page.evaluate(() => { const d = document.createElement("div"); d.className = "game-sort-carousel-wrapper"; d.innerHTML = '<div data-testid="section-header"><a data-testid="section-header-title-subtitle-container" aria-label="Today\'s Picks" href="https://www.roblox.com/charts/v2/TodaysPicks"><span class="section-title">Today\'s Picks</span></a></div><div style="height:60px"></div>'; document.getElementById("sections").prepend(d); });
+    await page.waitForFunction(() => document.querySelector('[data-rx-hs="sort:todayspicks"]'), null, { timeout: 3000 });
+    const o5 = await soon(order, (o) => o.indexOf("sort:todayspicks") > o.indexOf("sort:continue"));
+    check("a new section goes after the placed ones (not on top although Roblox put it first)", o5.indexOf("sort:todayspicks") > o5.indexOf("sort:continue") && o5[0] === "sort:favorites", o5.join());
+    await press(customize); // pressing Customize Home again refreshes the open editor
+    check("the editor lists the new section too", (await soon(rows, (l) => l.includes("Today's Picks"))).includes("Today's Picks"), JSON.stringify(await rows()));
+  });
+
+  await part("dark theme", async () => {
+    // ── dark theme look ──
+    theme = "dark"; await open();
+    await openLayout(); await settled(lay.locator("[data-key]").first());
+    const look = await customize.evaluate((el) => { const b = getComputedStyle(el);
+      // the panel itself is inside the editor's shadow root: the largest element there with a background
+      const size = (e) => { const r = e.getBoundingClientRect(); return r.width * r.height; }, all = rxDeep.all(document.getElementById("rx-lay"));
+      const p = all.filter((e) => e.getClientRects().length && !/^rgba\(.*, 0\)$/.test(getComputedStyle(e).backgroundColor)).sort((x, y) => size(y) - size(x))[0], r = p?.getBoundingClientRect(), h = el.getBoundingClientRect();
+      const panel = p ? getComputedStyle(p).backgroundColor : "";
+      return { btnBg: b.backgroundColor, btnFg: b.color, panel, page: getComputedStyle(document.body).backgroundColor,
+        fits: !!r && r.width > 200 && r.right <= innerWidth && r.bottom <= innerHeight && (r.bottom < h.top || r.top > h.bottom || r.right < h.left || r.left > h.right) }; });
+    const blueish = (c) => { const m = c.match(/\d+/g).map(Number); return m[2] > m[0] + 40 && m[2] > m[1] + 20; };
+    look.blue = !look.panel || [look.btnBg, look.btnFg, look.panel].some((c) => blueish(overColour(c, look.page)));
+    check("dark theme: button and panel use theme tokens, no blue/purple", !look.blue && look.btnBg !== "rgba(0, 0, 0, 0)" && look.panel !== "", JSON.stringify(look));
+    await page.screenshot({ path: path.join(OUT, "homelayout-editor-dark.png") });
+    check("the editor panel stays in the window and does not cover the button", look.fits, JSON.stringify(look));
+  });
+
+  await part("reset", async () => {
+    // ── reset buttons ──
+    await press(lay.getByRole("button", { name: "Roblox's order", exact: true }));
+    const o6 = await settledOrder("friends", "text:recommended for you", "sort:continue");
+    await soon(async () => !(await getLayout()).home.order.length);
+    check("Reset to Roblox's order: DOM order, layout cleared, banner switch untouched", o6[0] === "friends" && o6[1] === "text:recommended for you" && o6[2] === "sort:continue" && (await getSettings())["home.order"] === false && !(await getLayout()).home.order.length && !(await shown(".sdui-feed-item-container")), o6.join());
+    await press(lay.getByRole("button", { name: "ROXTRA's order", exact: true }));
+    check("ROXTRA default: Continue + Favorites under the friends again", (await settledOrder("friends", "sort:continue", "sort:favorites")).slice(0, 3).join() === "friends,sort:continue,sort:favorites", (await order()).join());
+  });
+
+  await part("old layouts", async () => {
+    // ── migration: a layout saved by the old editor (wrong level, "text:" keys) leaves the defaults in charge ──
+    await setLayout({ v: 1, sidebar: { order: [], hidden: [], links: [] }, topbar: { order: [], hidden: [], links: [] }, home: { order: ["text:friends (160)"], hidden: ["text:friends (160)"], links: [] } });
+    theme = "light"; await open();
+    check("legacy Home layout ignored: defaults apply", (await settledOrder("friends", "sort:continue", "sort:favorites")).slice(0, 3).join() === "friends,sort:continue,sort:favorites" && !(await shown(".sdui-feed-item-container")));
+  });
+
+  await part("switches", async () => {
+    // ── switches ──
+    await setSettings({ "home.customizeButton": false });
+    const titleRow = await soon(() => page.evaluate(() => document.querySelector("#HomeContainer h1").parentElement.outerHTML), (t) => t === '<div class="section"><h1>Home</h1></div>');
+    check("home.customizeButton off removes the button (title row as Roblox drew it)", (await customize.count()) === 0 && titleRow === '<div class="section"><h1>Home</h1></div>', titleRow);
+    await setSettings({ "home.customizeButton": true, "layout.editor": false }); await page.waitForTimeout(800); // long enough for a wrong button to show
+    check("no button while the Layout editor is off", (await customize.count()) === 0);
+    await setSettings({ "layout.editor": true, "ui.hideSidebarPromo": false });
+    check("sidebar promo back when its switch is off", await soon(() => page.$eval('#left-navigation-container a[class="flex"]', (a) => getComputedStyle(a).display !== "none")));
+    await customize.waitFor({ timeout: 5000 });
+    check("button back when both switches are on", true);
+  });
+
   check("no page errors", errs.length === 0, errs.join("|"));
   // who-am-I (every bundle) and the paid-access badge lookup on game tiles (buyhelpers.ts) are other features' calls
   const stray = unexpected.filter((u) => !/users\.roblox\.com\/v1\/users\/authenticated|games\.roblox\.com\/v1\/games\?universeIds=/.test(u));
-  check("no other Roblox request was attempted (nothing from the section manager)", stray.length === 0, stray.slice(0, 5).join(" "));
+  check("no other Roblox request was attempted (nothing from the section manager)", stray.length === 0, [...new Set(stray)].slice(0, 12).join(" "));
 } catch (e) { console.log("FAIL  exception", e); results.push(false); }
 await ctx.close();
 const pass = results.filter(Boolean).length; console.log(`\n${pass}/${results.length} passed`);

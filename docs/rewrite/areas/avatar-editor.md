@@ -68,7 +68,7 @@ To storage on this computer:
 Tools menu (`tools/more.ts`): rotator, outfits per game, roller, look code, UGC Tester, wear by id. Each shows only while its own setting is on.
 
 Different from 0.8.0:
-- The old "View Others" link with `?avatarHistory` is not carried over.
+- The old "View Others" link: `?avatarHistory` opens "View others" in this editor (built by the avatar area).
 - "High graphics" counts from the next opening.
 - The roller tries looks on here, from the first page of each kind you own.
 - Going over a limit is allowed while trying on; Save then says what to take off.
