@@ -3,9 +3,9 @@ import { h, type Feature, type Start } from "../../core";
 import { communityId, parseRoles } from "./aboutParse";
 import { enter, memberships, pageCss } from "./page.shared";
 
-export const feature: Feature = { on: "profile.communityRoles", pages: ["profile"], when: { near: ".profile-communities,[class*='-carouselItem'] .base-tile" } };
-
+// a link to a community, not only the section: without one there is nobody to ask about
 const TILE = '#collection-carousel-item a:is([href*="/communities/"],[href*="/groups/"]),[class*="-carouselItem"] .base-tile a[href*="/communities/"]';
+export const feature: Feature = { on: "profile.communityRoles", pages: ["profile"], when: { near: TILE } };
 
 export const start: Start = async (ctx) => {
   if (!ctx.page.id) return;

@@ -17,29 +17,32 @@ export function readMessage(detail: unknown): Heard | Asked | null {
 }
 
 const parse = (t: string): unknown => { try { return JSON.parse(t); } catch { return null; } };
-const list = (x: unknown): Item[] | null => Array.isArray(x) ? x.filter((a): a is Item => isObj(a) && Number.isSafeInteger(a["id"])) : null;
+/** All of it or nothing: a row we can't read would be a row we take off. */
+const list = (x: unknown): Item[] | null => Array.isArray(x) && x.every((a) => isObj(a) && Number.isSafeInteger(a["id"])) ? x as Item[] : null;
 /** v1 and v2 answer { assets }, v4 { avatarModel: { assets } }. */
 const wornIn = (j: unknown): Item[] | null => { const o = isObj(j) ? j : {}, m = o["avatarModel"]; return list((isObj(m) ? m["assets"] : undefined) ?? o["assets"]); };
 const good = (s: number) => s >= 200 && s < 300;
-const RETRY = 5_000, CLICK = 4_000;
+const RETRY = 5_000, CLICK = 4_000, OLD = 10_000;
 
 export type Seen = { ids: number[]; /** Roblox's editor believes something else: its check marks are wrong. */ stale: boolean; /** We corrected its last save. */ fixed: boolean };
 export function makeStacker(o: { /** What is worn, from Roblox. null: could not be read. */ reread(): Promise<Item[] | null>; seen(s: Seen): void; now?(): number }) {
   const now = o.now ?? Date.now, types = new Map<number, number>(), sent = new Map<number, { body: string; out: string; fixed: boolean }>();
-  let truth: Item[] | null = null, rv: number[] | null = null, rules: unknown = null, click: [number, number] | null = null;
+  let truth: Item[] | null = null, truthAt = 0, rv: number[] | null = null, rules: unknown = null, click: [number, number] | null = null;
   let last: { body: string; out: string; fixed: boolean; at: number } | null = null, reading: Promise<void> | null = null;
 
   const learnTypes = (l: readonly Item[]) => { for (const a of l) { const t = typeIn(a); if (t !== undefined) types.set(a.id, t); } };
   /** `rv` is what the editor last SENT. A later read does not mean it took that list over: only its first read counts. */
-  const learn = (l: Item[]) => { learnTypes(l); truth = l; rv ??= l.map((a) => a.id); };
+  const learn = (l: Item[]) => { learnTypes(l); truth = l; truthAt = now(); rv ??= l.map((a) => a.id); };
   const tell = (fixed: boolean) => {
     if (!truth || !rv) return;
     const ids = truth.map((a) => a.id), r = new Set(rv);
     o.seen({ ids, stale: ids.length !== r.size || ids.some((id) => !r.has(id)), fixed });
   };
   /** Until the answer is here nothing is known, so nothing is corrected. */
-  const reread = (): Promise<void> => {
-    last = null; truth = null;
+  const reread = (): Promise<void> => { last = null; truth = null; return look(); };
+  const old = () => now() - truthAt > OLD;
+  /** The same without forgetting: if Roblox does not answer, what we knew still beats what its editor believes. */
+  const look = (): Promise<void> => {
     return reading ??= o.reread().catch(() => null).then((l) => { reading = null; if (l) { learn(l); tell(false); } });
   };
 
@@ -61,7 +64,7 @@ export function makeStacker(o: { /** What is worn, from Roblox. null: could not 
     click = null;
     const m = merge(truth, rv ?? truth.map((a) => a.id), req, (id) => types.get(id), caps(rules as Parameters<typeof caps>[0]), pressed);
     // taken as worn at once, so a quick second press is planned on top of this one
-    truth = m ?? req; rv = req.map((a) => a.id);
+    truth = m ?? req; truthAt = now(); rv = req.map((a) => a.id);
     const out = !m ? body : JSON.stringify(v4 ? { ...data, avatarDefinition: { ...(def as object), updateAvatarModel: { ...(model as object), assets: m } } } : v2 ? { ...data, assets: m } : { ...data, assetIds: m.map((a) => a.id) });
     sent.set(n, { body, out, fixed: !!m });
     if (sent.size > 50) sent.delete(sent.keys().next().value!);
@@ -72,13 +75,13 @@ export function makeStacker(o: { /** What is worn, from Roblox. null: could not 
     /** A real press on an item card. The next save within 4 s belongs to it. */
     clicked(id: number) { click = [id, now()]; },
     /** The pointer is over the items: have the answer ready. */
-    warm() { if (!truth) void reread(); },
+    warm() { if (!truth || old()) void look(); },
     /** Someone else may have changed the avatar. */
     reread,
     /** ROXTRA changed it: this is worn now, and the editor does not know. */
     own(l: Item[]) { learn(l); tell(false); },
     /** Corrected body, or null: send Roblox's own. At once when we know what is worn. */
-    ask: (n: number, body: string): string | null | Promise<string | null> => truth ? plan(n, body) : reread().then(() => plan(n, body)),
+    ask: (n: number, body: string): string | null | Promise<string | null> => truth && !old() ? plan(n, body) : look().then(() => plan(n, body)),
     heard(m: Heard): void {
       if (m.k === 1) {
         if (/(wear|remove)$/.test(m.u.replace(/\?.*/, ""))) { if (good(m.s)) { rv = null; void reread(); } return; }

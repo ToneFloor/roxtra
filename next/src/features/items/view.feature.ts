@@ -3,6 +3,7 @@
 import { h, report, type Feature, type Start } from "../../core";
 import { button, enter, exit, mount } from "../../ui";
 import { progress, segments } from "../../ui/flow.shared";
+import { openTester } from "../catalog-buying/public";
 import { asAvatar3dError, loadViewer, plainNote, playEmote, type ViewerHandle } from "../avatar/public";
 import { viewer } from "../../core/net";
 import { statusOf } from "./ask";
@@ -19,7 +20,7 @@ const CSS = `
 .stage{position:absolute;inset:0}.stage.behind{opacity:0;pointer-events:none}
 .bar{position:absolute;inset:8px 8px auto;display:flex;align-items:center;gap:8px;pointer-events:none}.bar>*{pointer-events:auto}.bar>.k-sg{margin-left:auto;background:var(--rx-surface-2)}.bar>.k-sg>button{height:26px;padding:0 10px;font-size:13px}.bar>.k-btn{background:var(--rx-surface-2)}
 .busy{width:56px;transition:opacity var(--rx-dur-1) var(--rx-ease)}.busy.off{opacity:0}
-.say{position:absolute;inset:48px 12px auto;text-align:right;pointer-events:none}
+.under{position:absolute;inset:48px 8px auto;display:flex;align-items:start;gap:8px;pointer-events:none}.under>.k-btn{flex:none;pointer-events:auto;background:var(--rx-surface-2)}.say{flex:1;text-align:right}
 .stop{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;padding:56px 24px 24px;text-align:center}.emote{position:absolute;inset:48px 24px 24px}`;
 
 export const feature: Feature = { on: "item3d.enabled", pages: ["item", "bundle"], when: { near: PICTURE } };
@@ -32,8 +33,12 @@ export const start: Start = async (ctx) => {
   const pill = button({ label: "3D", size: "s", onPress: () => show(false) }); pill.el.classList.add("open3d"); pill.el.title = "See this item in 3D, on your avatar";
   const back = button({ label: "2D", size: "s", onPress: () => close() }); back.el.title = "Back to the picture";
   const which = segments<Mode>({ label: "Show this item", value: mode, choices: [{ value: "me", label: "On my avatar" }, { value: "item", label: "Item only" }], onChange: (m) => { mode = m; void draw(false); } });
+  const test = button({ label: "Test on avatar", size: "s", onPress: () => { line.textContent = ""; openTester(ctx, [{ id: item.id, kind: item.type === "Bundle" ? "bundle" : "asset" }], test.el).catch(() => { line.textContent = "The UGC Tester did not open. Try again."; }); } });
+  test.el.title = "Try this item together with others in the UGC Tester. Nothing is worn or bought"; test.el.hidden = true;
+  const paintTest = () => { test.el.hidden = !ctx.get("avatar.ugcTester") || (kind?.is !== "asset" && kind?.is !== "bundle"); };
+  ctx.watch(["avatar.ugcTester"], paintTest);
   const busy = h("div", { class: "busy off" }, progress({ label: "Building the 3D model", value: null }).el), wait = h("div", { class: "wait", hidden: true }, progress({ label: "Loading 3D", value: null }).el);
-  const line = h("p", { class: "small muted say", role: "status" }), floor = h("div"), view = h("div", { class: "view", hidden: true }, floor, h("div", { class: "bar" }, back.el, busy, which.el), line);
+  const line = h("p", { class: "small muted say", role: "status" }), floor = h("div"), view = h("div", { class: "view", hidden: true }, floor, h("div", { class: "bar" }, back.el, busy, which.el), h("div", { class: "under" }, test.el, line));
   root.box.append(pill.el, wait, view);
   ctx.place(host, { at: () => document.querySelector(PICTURE), where: "last" });
   ctx.style(`${PICTURE}:has(>#rx-item-3d){position:relative}`);
@@ -78,7 +83,7 @@ export const start: Start = async (ctx) => {
     try {
       const k = await kindNow(signal);
       signal.throwIfAborted();
-      which.el.hidden = k.is === "emote";
+      which.el.hidden = k.is === "emote"; paintTest();
       if (k.is === "emote") {
         const e = h("div", { class: "emote" }); box.append(e);
         if (!await playEmote(e, item!.id, signal)) return fail("This emote has no preview.", false);

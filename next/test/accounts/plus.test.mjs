@@ -172,3 +172,50 @@ test("after a cut-off check another sign-in was seen: signing in to the checked 
   const s = await send("state");
   assert.equal(jar.value, login("Bb02")); assert.equal(s.recovery?.canRestore, true);
 });
+
+// ── from the review of 2026-12-21. 0.8.0 had all five ──
+const saved = async (i, k = key) => { const a = local()["rx.accounts"].accounts[i]; return V.unseal(k, a.enc, a.id); };
+/** Roblox renews the login of one person while it answers. */
+const renewing = (from, to) => { answer = () => { const w = who(jar?.value); if (jar?.value === login(from)) jar = cookie(to); return w ? Response.json(w) : new Response("{}", { status: 401 }); }; };
+
+test("MCP with force: a login Roblox renewed for a saved account is saved before it is replaced; an unsaved one may go", async () => {
+  jar = cookie("Ab11");
+  assert.equal((await W.mcp.switchTo({ id: "account0102", force: true })).userId, 102);
+  assert.equal(await saved(0), login("Ab11")); assert.equal(jar.value, login("Bb02"));
+  jar = cookie("Cc03");
+  await assert.rejects(W.mcp.switchTo({ id: "account0102" }), (e) => e.code === "unsaved"); assert.equal(jar.value, login("Cc03"));
+  assert.equal((await W.mcp.switchTo({ id: "account0101", force: true })).userId, 101); assert.equal(jar.value, login("Ab11"));
+});
+test("a pasted login that Roblox renews during its check never stays signed in, and the newer one is what gets saved", async () => {
+  local()["rx.accounts"].accounts.shift(); // account 101 is not saved here
+  for (const before of [null, cookie("Bb02")]) {
+    jar = before; renewing("Aa01", "Ab11");
+    const p = await send("preview", { cookie: login("Aa01") }); assert.equal(p.ok, true, p.error);
+    assert.equal(jar?.value, before?.value, "the browser has the login it had"); assert.equal(local()["rx.accounts.restore"], undefined);
+    assert.equal((await send("confirmAdd", { ticket: p.ticket })).ok, true);
+    assert.equal(await saved(1), login("Ab11")); local()["rx.accounts"].accounts.pop();
+  }
+});
+test("a cut-off switch, and the old account is still there with a renewed login: kept and saved, never offered to be put back", async () => {
+  const cutOff = async (now) => { jar = cookie(now); local()["rx.accounts.restore"] = { had: true, manual: true, target: "x", enc: await V.seal(key, login("Aa01"), "restore:x") }; await boot(); };
+  await cutOff("Ab11");
+  assert.ok(local()["rx.accounts.restore"], "control: still unfinished after the start");
+  const s = await send("state"); assert.equal(s.recovery, undefined); assert.equal(s.current.userId, 101);
+  assert.equal(jar.value, login("Ab11")); assert.equal(await saved(0), login("Ab11")); assert.equal(local()["rx.accounts.restore"], undefined);
+  // somebody else is signed in, or Roblox does not answer: still a question
+  local()["rx.accounts"].accounts[0] = await rec("Aa01"); await cutOff("Cc03");
+  assert.equal((await send("state")).recovery.canRestore, true); assert.equal(jar.value, login("Cc03"));
+  await cutOff("Ab11"); answer = () => new Response("{}", { status: 503 });
+  assert.equal((await send("state")).recovery.canRestore, true); assert.equal(await saved(0), login("Aa01"));
+});
+test("a new passphrase that was written is never called a failure", async () => {
+  const set = chrome.storage.session.set; chrome.storage.session.set = async () => { throw new Error("quota"); };
+  assert.equal((await send("changeLock", { old: PASS, pass: PASS + "2" })).ok, true); chrome.storage.session.set = set;
+  assert.equal((await send("state", { check: false })).unlocked, false, "locked, not broken");
+  assert.equal((await send("unlock", { pass: PASS + "2" })).ok, true); assert.equal(await saved(0, session()["rx.accounts.key"]), login("Aa01"));
+});
+test("MCP exports no logins while a cut-off check is unfinished", async () => {
+  local()["rx.accounts.restore"] = { had: true, manual: true, target: "x", enc: await V.seal(key, login("Aa01"), "restore:x") }; jar = cookie("Cc03"); await boot();
+  await assert.rejects(W.mcp.exportAll({}), (e) => e.code === "restore");
+  assert.equal((await W.mcp.exportAll({ includeCookies: false })).count, 2);
+});

@@ -39,6 +39,8 @@ export type Order = {
   /** "buy" (target "Asset:1", "Bundle:2"), "buy_resale" (target: collectible id), "ps_renew" (server id), "ps_create" ("<universe>:<name>"). */
   readonly kind: PageKind; readonly target: string;
   readonly name: string; readonly price: number;
+  /** When the reading behind the confirm began. The same thing paid for since then, in any tab, stops this one. */
+  readonly since?: number;
   readonly ids?: Readonly<Record<string, string | number>>;
   /** `token`: put it in the body where Roblox takes an idempotency key. */
   request(token: string): PurchaseRequest;
@@ -73,15 +75,17 @@ export interface Gate {
 // ── the worker's side ──
 /** One saved payment or upload, as 0.8.0's MCP wrote it under "mcp.jobs". */
 export type Job = { id: string; kind: string; at: number; state: string; creator?: string; fileHash?: string; quote?: unknown; token?: string; ids?: Record<string, unknown> };
-export type Spend = { uid: number; kind: string; target: string; quote?: unknown; ids?: Record<string, unknown> };
-export type Reserved = { ok: true; job: Job & { token: string }; /** It is a second try of an open payment. */ again: boolean } | { ok: false; open: Job };
+export type Spend = { uid: number; kind: string; target: string; quote?: unknown; ids?: Record<string, unknown>; since?: number };
+export type Reserved = { ok: true; job: Job & { token: string }; /** It is a second try of an open payment. */ again: boolean }
+  | { ok: false; /** state "done": it was paid for in the meantime. */ open: Job };
 /** done and failed close it. unknown keeps it open. */
 export type End = "done" | "failed" | "unknown";
 
 export interface Ledger {
-  /** Looks for an open payment for the same thing and saves "sending", in one step. `again`: true, or the id of the open payment to send again with its own token. */
+  /** Looks for an open payment for the same thing and saves "sending", in one step. `again`: true, or the id of the open payment to send again with its own token. `id`: this try. */
   reserve(s: Spend, o?: { again?: boolean | string; id?: string }): Promise<Reserved>;
-  settle(uid: number, id: string, end: End): Promise<void>;
+  /** `attempt`: the try that got this answer. Without it: something else proved the end. */
+  settle(uid: number, id: string, end: End, attempt?: string): Promise<void>;
   open(s: Pick<Spend, "uid" | "kind" | "target" | "ids">): Promise<Job | null>;
   /** One run of several purchases at a time per account. Call it again to keep it (90 s), with `on: false` to end it. */
   lease(uid: number, id: string, on: boolean): Promise<boolean>;

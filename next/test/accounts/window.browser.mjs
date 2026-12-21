@@ -1,8 +1,8 @@
 // "Switch Accounts" on www.roblox.com in the built extension, all mocked: node next/build.mjs --test && node next/test/accounts/window.browser.mjs
 // Breaks if: Roblox's own switcher opens too, a script's click or an invisible item opens ours, a frame made by the page gets the names or can switch,
-// a removed window still answers, a held Enter switches, an unsaved account is lost, or the setting off leaves something behind.
+// a removed window still answers, a window the page covered still switches, a name can be read in Streamer mode, a held Enter switches, an unsaved account is lost, or the setting off leaves something behind.
 import assert from "node:assert/strict";
-import { ask, openAccounts, PASS, until } from "./mocks.mjs";
+import { agree, ask, NAMES, openAccounts, PASS, readable, until } from "./mocks.mjs";
 
 const b = await openAccounts(), SHOTS = process.env.SHOTS, WIN = "#rx-acct-switcher";
 try {
@@ -17,7 +17,7 @@ try {
   const site = await b.site(); await site.bringToFront();
   const win = site.frameLocator(`${WIN} iframe`), native = () => site.evaluate(() => window.native), gear = async () => { await site.hover("#navbar-settings button"); await site.waitForTimeout(500); await site.click("#navbar-settings button"); await site.locator("#sw").waitFor(); };
   const shot = async (n) => { if (SHOTS) { await site.waitForTimeout(500); await site.screenshot({ path: `${SHOTS}/w-${n}.png` }); } };
-  const open = async () => { await gear(); await site.click("#sw"); await win.locator("#manage").waitFor(); }, gone = () => site.locator(WIN).waitFor({ state: "detached" });
+  const open = async () => { await gear(); await site.click("#sw"); await win.locator("#manage").waitFor(); await site.waitForTimeout(400); /* still sliding in: a press then asks first */ }, gone = () => site.locator(WIN).waitFor({ state: "detached" });
   const frames = () => site.frames().filter((f) => f.url().includes("switcher.html")), names = () => win.locator("[data-user]").evaluateAll((l) => l.map((x) => [Number(x.dataset.user), x.getAttribute("aria-current")]));
 
   await open(); await win.locator('[data-user="102"]').waitFor(); await shot("list");
@@ -62,11 +62,24 @@ try {
   await win.getByRole("button", { name: /Save/ }).first().waitFor(); await shot("ask"); assert.equal(await b.jar(), "carol", "nothing before the answer");
   await Promise.all([site.waitForEvent("load"), win.getByRole("button", { name: /Save.*switch/ }).click()]); assert.equal(await b.jar(), "alice"); assert.equal((await b.vault()).accounts.length, 3);
   await open(); await b.signIn("else"); await win.locator('[data-user="102"]').click(); await win.getByText("Someone Else").first().waitFor(); assert.equal(await b.jar(), "else");
-  await Promise.all([site.waitForEvent("load"), win.getByRole("button", { name: "Switch without saving" }).click()]); assert.equal(await b.jar(), "bob");
-  // streamer mode
-  await b.set({ "streamer.preset": "streaming" }); await site.reload(); await open(); await shot("streamer");
-  assert.notEqual(await site.evaluate((w) => { const f = document.querySelector(w).shadowRoot?.querySelector("iframe"); return f ? getComputedStyle(f).filter : "closed"; }, WIN), "none", "names are blurred");
-  await win.locator("#manage").focus(); await site.keyboard.press("Escape"); await gone(); await b.set({ "streamer.preset": "off" });
+  await win.locator("#root").getByRole("button", { name: "Switch without saving" }).click(); await Promise.all([site.waitForEvent("load"), agree(win, "Switch without saving")]); assert.equal(await b.jar(), "bob");
+  // Streamer mode: names and pictures are masked inside, nothing is laid on the frame, and it still works. Carol and Alice are saved, Bob is signed in
+  await b.signIn("else"); await site.reload(); await open(); await win.locator("#save").waitFor(); const inner = () => frames()[0], bare = () => inner().evaluate(readable, NAMES);
+  assert.ok((await bare()).length > 4, "control: off, names can be read");
+  await b.set({ "streamer.preset": "streaming" }); await until("the window masks its names while it is open", async () => !(await bare()).length); await shot("streamer");
+  assert.equal(await site.evaluate((w) => { let bad = 0; for (let e = document.querySelector(w).shadowRoot.querySelector("iframe"); e; e = e.parentElement ?? e.getRootNode().host) { const c = getComputedStyle(e); if (c.filter !== "none" || c.opacity !== "1") bad++; } return bad; }, WIN), 0, "no blur or fade on the frame (decision 44)");
+  await win.locator("#manage").focus(); await site.keyboard.press("Escape"); await gone(); await open(); await win.locator('[data-user="102"]').waitFor(); assert.deepEqual(await bare(), [], "masked from the first drawing on");
+  await win.locator('[data-user="102"]').click(); await win.getByRole("button", { name: "Save and switch" }).waitFor(); assert.deepEqual(await bare(), [], "the question too"); await shot("streamer-ask");
+  await win.locator("#root").getByRole("button", { name: "Switch without saving" }).click(); await shot("confirm"); assert.deepEqual(await bare(), [], "and the confirm");
+  await agree(win, "Cancel"); assert.equal(await b.jar(), "else", "no is no");
+  await win.locator("#root").getByRole("button", { name: "Switch without saving" }).click(); await Promise.all([site.waitForEvent("load"), agree(win, "Switch without saving")]); assert.equal(await b.jar(), "bob");
+  await b.set({ "streamer.preset": "off" });
+  // the page lays something over the window that lets the press through (fading its parent does nothing: a dialog is drawn on its own layer)
+  await site.reload(); await open(); await win.locator('[data-user="101"]').waitFor(); await site.waitForTimeout(500);
+  await site.evaluate(() => { const c = document.createElement("div"); c.popover = "manual"; c.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh;margin:0;border:0;background:#123;pointer-events:none"; document.body.append(c); c.showPopover(); }); await site.waitForTimeout(400);
+  const at = await win.locator('[data-user="101"]').boundingBox(); await site.mouse.click(at.x + 60, at.y + 20); await win.getByRole("alertdialog").waitFor(); await site.waitForTimeout(1000);
+  assert.equal(await b.jar(), "bob", "a covered window asks first and switches nobody"); assert.equal(await win.locator("dialog[open]").last().getByRole("button", { name: /^Switch to/ }).isDisabled(), true, "and the covered confirm stays asleep");
+  await site.reload();
 
   // add an account: signed out here only, the old login still saved. Then the setting off: Roblox's own is back at once
   await open(); await win.locator("#add").click(); await until("signed out here", async () => (await b.jar()) === null); assert.ok((await b.vault()).accounts.some((a) => a.userId === 102));

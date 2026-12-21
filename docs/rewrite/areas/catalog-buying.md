@@ -297,7 +297,7 @@ idle -> checking -> confirm -> sending -> bought | refused | unknown
 
 **The record** is the one MCP keeps today, `mcp.jobs`: same key, same shape, `kind: "buy"`, target `Asset:1`. MCP payments left open by 0.8.0 keep blocking. A resale copy can be bought twice on purpose, so is-owned proves nothing there: only the user can clear it.
 
-- `sending` older than 60 s counts as unknown (tab closed or navigated).
+- `sending` older than 2 minutes may be tried again, after the user says it did not go through. No request starts later than 60 s after the press.
 - **Runs of several items** (copy outfit): one run at a time per account, across tabs. The caller passes an abort signal. Closing the panel stops the run before the next purchase. An unknown outcome stops the whole run.
 - After a purchase the ownership cache is updated, the tick appears, and the balance event is sent.
 - "Not enough Robux" for a Plus member who can afford the Plus price offers **Open item page**, not Get Robux.
@@ -513,7 +513,7 @@ New browser checks (mocked): purchase with no answer, then reload; every setting
 
 ## 10. Status
 
-All 33 settings in the tables of section 1 are built, plus the payment gate and the exports for other areas. Checked: types, unit tests, build. **Not checked in a real browser or on a real account.** The new browser scripts have never run.
+All 33 settings in the tables of section 1 are built, plus the payment gate and the exports for other areas. Types and all 113 unit tests passed at `b590cc3`. After the review fixes only the two changed test files ran (39 pass). **Not checked in a real browser or on a real account.** The new browser scripts have never run.
 
 ### Built, but different from the spec
 
@@ -522,6 +522,26 @@ All 33 settings in the tables of section 1 are built, plus the payment gate and 
 - **Private server link.** The page-start half (`invite/hold.early.ts`) is mine now: no other area had built it.
 - **A purchase of a Plus member** is still sent at the full price (section 9). Roblox refuses when it charges another price, so nobody overpays.
 - `itemblock.ts` went to `items`, as section 0.3 says.
+
+### Review of money and saved data
+
+One other agent read it once. No way to pay from the wrong account or at another price than the confirm's. Seven findings, all fixed, each with a test (`gate.test.mjs`, `saved.test.mjs`):
+
+1. A late refusal closed a payment that had a second try. The end now belongs to one try; `ids.again` marks a payment with several.
+2. The wait before a second try was shorter than a slow request. Now 2 minutes, and no request starts after 60 s.
+3. A confirm left open could pay again after another tab had paid. Orders carry `since`; a payment that ended later (`ids.ended`) stops them. After 5 s, ownership is read again too.
+4. Searches kept by 0.7 without an account never showed. They move first now.
+5. A run in a sleeping tab went on without its turn. The turn is taken again before each item.
+6. Undo did nothing after a change of page type. It always saves now.
+7. `purchased: true` with an error next to it is unknown, not refused.
+
+The two new fields sit inside `ids` of a payment. Nothing else in "mcp.jobs" changed.
+
+Asked from others:
+
+- `servers`: put `since` (the time before your last read) into the renewal's order. You read again after the confirm, so the gap is small.
+- `mcp`: `spend()` calls `reserve` and `settle` without a try id, so finding 1 stays possible there. Pass the same new UUID as `id` to `reserve` and as the last argument of `settle`.
+- Not reviewed: how `servers/private` and `profile/copy` use the gate.
 
 ### For other areas (`public.ts`)
 
