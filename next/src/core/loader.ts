@@ -25,12 +25,10 @@ export function createLoader(core: Exports, fetchFile: (file: string) => Promise
     return x;
   };
   const use: Lookup = (file, name) => link(file)[name];
-  return {
-    use,
-    /** `needs`: every shared file `file` uses, also through others (the build knows them). */
-    async load(file: string, needs: readonly string[]): Promise<Exports> {
-      if (!ready.has(file)) await Promise.all([file, ...needs].map(get));
-      return link(file);
-    },
+  /** `needs`: every shared file `file` uses, also through others (the build knows them). */
+  const load = async (file: string, needs: readonly string[]): Promise<Exports> => {
+    if (!ready.has(file)) await Promise.all([file, ...needs].map(get));
+    return link(file);
   };
+  return { load, use: Object.assign(use, { load }) }; // the build turns a feature's import("./editor") into __rx.load("avatar/editor", [...])
 }

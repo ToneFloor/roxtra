@@ -35,6 +35,7 @@ Each part loads once, and only on pages with a feature that imports it. Import f
 ## Rules that keep people safe
 - `onPress` and every `on…` runs only for a real press on something the user can see. For your own elements: `if (!real(e)) return;`.
 - **Anything that spends, sends, deletes or changes the account asks `confirm`.** It sits above the page, in a closed root, in readable colours whatever the theme does.
+- In a frame on roblox.com the page around it could fade or cover us. `confirm` then refuses the press and says so. So never put `opacity` or a `filter` on such a frame: mask inside it. Firefox can't tell us, so there this one check is missing.
 - Private values go through `mask(el, "robux")`. Streamer mode then hides them, also in closed roots.
 - Everything takes a `signal` or lives in a `mount()` box. When that ends, nothing is left behind.
 
