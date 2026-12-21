@@ -92,7 +92,7 @@ console.log("streamer unit tests passed");
 // Breaks if: a part of our own UI is not masked, or a digit shows through a blur.
 for (const id of ids) {
   const css = m.streamerCss(S({ [m.partKey(id)]: true }));
-  assert.match(css, new RegExp(`:root\\{--rx-mask-${id}:(blur|opacity)\\([^)]*\\)!important;`), `${id}: the kit's mask switch`);
+  assert.match(css, new RegExp(`:root\\{--rx-mask-${id}:(blur|opacity)\\([^)]*\\)!important[;}]`), `${id}: the kit's mask switch`);
   assert.ok(css.includes(`[data-rx-private=${id}]`), `${id}: our marked elements`);
   for (const other of ids) if (other !== id) assert.ok(!css.includes(`--rx-mask-${other}:`), `${id} on: ${other} stays visible`);
 }
