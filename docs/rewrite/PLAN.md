@@ -74,3 +74,15 @@ A full rewrite of the extension, from scratch. Faster than 0.8.0, better looking
 ## Reports
 
 Say what is done, what is not, and what you did not check. "Done" needs the command you ran and its result.
+
+## Decisions (newest rules win over the text above and over your spec)
+
+1. **Sharing between areas.** An area may import from another only through that area's one public file, `next/src/features/<area>/public.ts`. Keep it small and typed, with no code that runs on import and no import cycles. Heavy parts behind it load on demand. The build fails on any other cross-area import.
+2. **Core owns** the signed-in viewer (`session.ts`) and per-account storage (`userScope.ts`), including a locked "read, change, write one list" helper. Two open tabs must never erase each other's data.
+3. **settings-ui owns** the ROXTRA header and tab on Roblox's settings page (`accountHeader.ts`, `accountsettings.ts`, `accountTab.ts`) and `optionsearch.ts`. `accounts` keeps the gear menu.
+4. **MCP login-recovery "status" becomes read-only.** The answer keeps its shape. Automatic recovery still runs at every worker start.
+5. **Always-on worker safety code** (login crash recovery) is exempt from "off costs zero" and from the size target. Keep its states as they are and port its tests first.
+6. **Bugs found in the old code get fixed in the new one**, each with a test when it touches money, logins, saved data or privacy. Behaviour a user would notice otherwise stays the same: note it, don't change it.
+7. **Presets keep their current contents**, "Recommended" included.
+8. **Anything from outside with a size** (files, lists, strings) gets a limit on time as well as bytes, and heavy parsing stays off the page's main thread.
+9. Closing or leaving a view cancels its pending requests, retries and countdowns.
