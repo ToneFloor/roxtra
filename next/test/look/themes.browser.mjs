@@ -7,7 +7,7 @@ import * as esbuild from "esbuild";
 import { chromium } from "playwright";
 import { SRC, tablesPlugin } from "../../build/plugins.mjs";
 import { settingsTables } from "../../build/tables.mjs";
-import { checks, closeWelcome, press, settled, style, until } from "./page.mjs";
+import { checks, press, settled, style, until } from "./page.mjs";
 
 const HARNESS = `import { mount } from "./ui"; import { h } from "./core"; import { settingsReady, setting } from "./core/settings/store"; import { swapIn } from "./core/lock"; import { themePacks } from "./features/look/pack/panel";
 const data = window.data = {}, hear = new Set(), tell = (c) => hear.forEach((f) => f(c, "local"));
@@ -33,7 +33,6 @@ const PACK = { roxtraTheme: 1, name: "Mine", mode: "dark", colors: { background:
 const field = (p, key) => p.locator(`[data-field="${key}"]`), colour = async (p, key, hex) => { const code = field(p, key).locator("input:not([type=color]):not([type=range])"); await settled(code); await code.fill(hex); };
 const part = (p, name) => p.locator(`#rx-theme-creator [data-part="${name}"]`).first();
 
-await closeWelcome(b.ctx);
 await checks(() => browser.close(), {
   async "look, apply, undo, take off"() {
     const p = await page(); await shot(p, "themes-dark");
