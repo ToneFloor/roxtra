@@ -1,6 +1,6 @@
 # Discover, chat, search and notifications (`discover-chat`)
 
-Spec for the rewrite. Old code read at `8921a19`. All 20 source files and 14 tests of this area were read in full.
+Spec for the rewrite. Old code read at `8921a19`. All 19 source files and 13 tests of this area were read in full, plus `bookmarkMove.ts` and the settings search, which the plan's newer decisions moved. Decision numbers below are PLAN's.
 
 How sure each statement is:
 - **[ran]** shown by running the old code in Node against fake storage and a mocked Roblox
@@ -12,7 +12,8 @@ Nothing here was checked on live Roblox. The browser scripts were not run (Cloud
 ## 0. Problems with the brief
 
 1. **`chat.readAll` breaks a PLAN rule.** PLAN says account actions are off by default and wait for a confirm click. This setting is on by default and acts on the first click. PLAN also locks defaults. Plan: keep it on and keep one click (it is what FEATURES.md promises). The owner has to pick if they want a confirm.
-2. **Three listed files are not really this area.** `msgLimit.ts` is the worker's message guard: core. `optionsearch.ts` only serves the settings page: settings-ui. `devforum*.ts` only serves Power Search: catalog-buying. Moving them is simpler than an export across areas. Section 5 says what happens if nobody takes them.
+2. **One listed file is not this area's.** `msgLimit.ts` is the worker's message guard. It belongs in core's message router. Section 5 has the fallback.
+   `owners.json` still lists `bookmarkMove.ts` and its test under home-friends, but decision 12 gives the move to this area. This spec builds it here.
 3. **Charts has two UIs for one job.** The tile overlay (catalog-buying) and the small + / X on chart cards do the same. The old code builds both and hides one with CSS (`tileHover.ts:37-39`). New: build the small ones only when the overlay's matching button is off.
 4. **"Tests are the proof" has a gap.** 115 lines of the Discover logic (events and calendar files, `shared/discover.ts:436-550`) have tests but no caller. The feature was cut. Dropped with its tests.
 
@@ -93,7 +94,7 @@ Nothing here was checked on live Roblox. The browser scripts were not run (Cloud
 | `rx.nt.meta` | `{lastTrades,lastItems,lastMsgs,backoffUntil,backoffStep,status,statusAt}` | all accounts |
 
 - Read only, owned by others: `roxtra.friends.pins@id`, `rx.us.last`, `rx.us.users`, migration marks.
-- Old keys without `@id` move to the signed-in account once: groups `dc` (hidden, playlists) and `nt`. `roxtra.gameBookmarks` moves into the Bookmarks list once (home-friends owns the move).
+- Old keys without `@id` move to the signed-in account once: groups `dc` (hidden, playlists) and `nt`. `roxtra.gameBookmarks` moves into the Bookmarks list once; this area owns that move (decision 12).
 - `roxtra.eventReminders`: no feature reads it. Leave the stored value alone. Do not delete it.
 - Page storage: `sessionStorage rx.nsd.friends.v2 {u,t,f}` for 30 minutes; `localStorage rx.msg.folded` `"1"` or `"0"`.
 - Export file: `{app:"roxtra",kind:"playlists",version:1,exportedAt,lists}` as `roxtra-playlists.json`. Unchanged.
@@ -103,7 +104,7 @@ Nothing here was checked on live Roblox. The browser scripts were not run (Cloud
 | Message | Use | Limit |
 |---|---|---|
 | `rx-changed {keys}` | wakes the worker after a settings, item or creator change | none |
-| `rx-devforum-search {q}` | DevForum search for Power Search | none today, see problem 18 |
+| `rx-devforum-search {q}` | DevForum search for Power Search | none today, see problem 21 |
 | `rx-open-tabs`, `rx-open-playtime` | guarded by `msgLimit` | 3, then one per 5 s |
 | `rx-open-page` | guarded by `msgLimit` | 5, then one per 2 s |
 | `rx-rolimons-player` | guarded by `msgLimit` | 20, then one per 1.5 s |
@@ -143,6 +144,9 @@ Wait after errors: 2, 4, 8, 16, 30 minutes, or `retry-after` when longer. Logged
 - Signed in: `div#collection-carousel-item` (the id repeats) `> .sdui-game-tile > a.sdui-game-tile-primary[href*=universeId]`. 494 items on 2026-12-15.
 - `/discover` redirects to `/charts` when logged out. Header: `.games-list-header`.
 
+### Old bookmarks: `roxtra.gameBookmarks@id`
+The old Bookmark button's data. It is moved once into the `bookmarks` list and marked with `bookmarksMigrated`. The old key goes only after a read-back shows every game in the new list.
+
 ## 3. Rules and edge cases
 
 Test names are short: `u:` is `test/unit/<name>.test.mjs`, `e:` is `test/e2e-<name>.mjs`.
@@ -161,6 +165,7 @@ Test names are short: `u:` is `test/unit/<name>.test.mjs`, `e:` is `test/e2e-<na
 | Hidden stays after reload; hiding twice keeps the first date | e:discover, u:discover |
 | Keywords match inside the name, lower case; a creator must be a Roblox link or plain name | e:discover, u:discover |
 | Bookmarks move: nothing lost, nothing doubled, 250 bookmarks survive the 200 cap | u:discover |
+| Bookmarks move: two tabs at once lose nothing; no old key means nothing is written; a marked list is never merged again | u:bookmarkmove |
 | Import merges by list name, adds only new games, the existing note wins | u:discover |
 | Garbage in storage is cleaned, never thrown on | u:discover |
 | Accounts do not see each other's lists | e:discover-sdui |
@@ -217,6 +222,7 @@ Test names are short: `u:` is `test/unit/<name>.test.mjs`, `e:` is `test/e2e-<na
 | Worker messages that open tabs are limited per tab | u:msglimit |
 | One bad value rejects a whole settings write | u:msglimit |
 | Streamer mode | untested, **not handled**, problem 7 |
+| Log deleted during a check | untested, problem 15 |
 
 ### DevForum
 Query check, result trimming, category names, no cookies, own sender only: no test in this area. Power Search's scripts may cover them; that belongs to catalog-buying.
@@ -239,19 +245,23 @@ Query check, result trimming, category names, no cookies, own sender only: no te
 13. **Turning Discover or suggestions off needs a reload. [read]** `content/discover.ts:370-388`, `navSuggest.ts` `attach`.
 14. **Missing suggestion pictures never retry. [read]** Ids are marked asked before the answer (`navSuggest.ts:191-192`). Only banned pictures try again.
 
+15. **"Delete all" on the friend log can come back. [read]** A check reads the log, waits for names, then writes the old log plus new rows (`background/notify.ts:80,91-96`). Found by settings-ui.
+16. **Saved lists that cannot be understood are replaced. [read]** The cleaner turns an unknown shape into an empty list, and the next change saves that (`shared/discover.ts:264-267,140-142`). Breaks decision 16.
+17. **Import has no size limit. [read]** Any file is read and parsed on the page (`discoverUi.ts:222-230`). Breaks decision 8.
+
 ### Slow paths
-15. **Every scroll and click scans all cards. [read]** `content/discover.ts:126-134,380-381`: up to about 490 cards, at most every 350 ms. Plus one observer registration per card and timed scans at 1.5 s and 4 s.
-16. **The creator block list asks for every card on the page**, not only those near the screen (`:122`). [read]
-17. **The playlists window redraws every row on each change [read]**, up to 2000, and asks for all icons again (`discoverUi.ts:238-275`). It uses the browser's `prompt` and `confirm`. A window replaced by a new one leaves its key listener behind.
-18. **DevForum: the first search waits up to 8 s for category names** (`devforumRoute.ts:21,27`), and the message has no rate limit. [read]
-19. **Friend checks write every minute even when nothing changed** (`background/notify.ts:84`). Each write wakes every open Roblox tab. [read]
-20. **Suggestions rebuild all rows on each answer [read]**, up to 6 requests per pause, outside the shared request layer (`navSuggest.ts`, `get`). The friends list loads on focus even if nothing is typed.
-21. **The Charts bundle is 81,701 bytes [ran]**, plus core. This area's own code is about 36,400 of that.
+18. **Every scroll and click scans all cards. [read]** `content/discover.ts:126-134,380-381`: up to about 490 cards, at most every 350 ms. Plus one observer registration per card and timed scans at 1.5 s and 4 s.
+19. **The creator block list asks for every card on the page**, not only those near the screen (`:122`). [read]
+20. **The playlists window redraws every row on each change [read]**, up to 2000, and asks for all icons again (`discoverUi.ts:238-275`). It uses the browser's `prompt` and `confirm`. A window replaced by a new one leaves its key listener behind.
+21. **DevForum: the first search waits up to 8 s for category names** (`devforumRoute.ts:21,27`), and the message has no rate limit. [read]
+22. **Friend checks write every minute even when nothing changed** (`background/notify.ts:84`). Each write wakes every open Roblox tab. [read]
+23. **Suggestions rebuild all rows on each answer [read]**, up to 6 requests per pause, outside the shared request layer (`navSuggest.ts`, `get`). The friends list loads on focus even if nothing is typed.
+24. **The Charts bundle is 81,701 bytes [ran]**, plus core. This area's own code is about 36,400 of that.
 
 ### Dead or double
-22. Events and calendar files, `placeIdFromHref`, `playlistsWith`, `hiddenIds`, the reminders key: no caller. `outCount` in the trade state is never used.
-23. HTML entity decoding exists twice (`messages.ts`, `msgnotify.ts`). `parseCreatorInput` and `creatorKey` exist twice (`discover.ts`, `notify.ts`).
-24. The trade setting's text says lists are read only when a count changed. The sent list is read on every wake (`background/notify.ts:117`).
+25. Events and calendar files, `placeIdFromHref`, `playlistsWith`, `hiddenIds`, the reminders key: no caller. `outCount` in the trade state is never used.
+26. HTML entity decoding exists twice (`messages.ts`, `msgnotify.ts`). `parseCreatorInput` and `creatorKey` exist twice (`discover.ts`, `notify.ts`).
+27. The trade setting's text says lists are read only when a count changed. The sent list is read on every wake (`background/notify.ts:117`).
 
 ## 5. New design
 
@@ -259,11 +269,13 @@ Query check, result trimming, category names, no cookies, own sender only: no te
 | File | Job | Loads |
 |---|---|---|
 | `index.ts` | registers pages, settings and triggers; no logic | with core |
+| `public.ts` | the only door for other areas (decision 1): see below | types and small lazy calls, nothing runs on import |
 | `charts/cards.ts` | reads both card markups; the only place with those selectors | Charts, when 4-8 has one on |
 | `charts/view.ts` | bar, sort, filter, hide, votes | same |
 | `charts/rules.ts` | pure: sort, filter, like ratio, block rules | same |
 | `lists/model.ts` | pure: playlist and hidden-list changes, cleaning, import, export | with the first list window or write |
-| `lists/store.ts` | read and change through core's atomic update | same |
+| `lists/store.ts` | read and change through core's locked update | same |
+| `lists/bookmarks.ts` | reads the old bookmark format and moves it once | only while the old key exists |
 | `lists/add.ts` | add-to-playlist popover, used by the overlay and game page | first press |
 | `lists/playlists.ts` | playlists window | first press |
 | `lists/hidden.ts` | Hidden popover and block list window | first press |
@@ -281,17 +293,20 @@ Query check, result trimming, category names, no cookies, own sender only: no te
 
 Badge hiding (13) is one CSS rule. It needs no code file.
 
+`public.ts` offers: open the add-to-playlist popover, open the block list, read and change the hidden list, read playlists, attach the suggestions to the search box, find a username (banned ones too), DevForum search, change the watch list and creators, and the message and chat readers MCP uses.
+
 MV3 workers cannot use `import()`. "Only when on" in the worker means the code is there but not run, unless core splits it another way.
 
 ### Fixes for the wrong behaviour
-- **Lists (1):** every change is a function given to core's atomic update. No feature writes a whole list it read earlier.
-- **Import (2):** count what does not fit before writing. Show it and ask: import what fits, or cancel. Never cut existing data.
+- **Lists (1, 15):** every change is a function given to core's locked update. No feature writes a list it read earlier. The friend log waits for names first, then adds its rows.
+- **Unreadable data (16):** a missing key means empty. A key that is there but not understood is kept, shown as an error, and never written over.
+- **Import (2):** count what does not fit before writing. Show it and ask: import what fits, or cancel. Never cut existing data. Files over 5 MB are refused; parsing runs off the page's main thread with a time limit (decision 8).
 - **Unhide all (3):** a toast with Undo that puts the exact old list back, merged with anything hidden since.
 - **Trades (4, 5):** remember whether the list was cut off. A trade missing from a cut-off list is not "gone"; a trade older than the newest known one is not "new". Any detail error keeps the trade for the next wake, at most 6 tries. Guess: trade ids rise over time. If the live check says no, use the row's `created` date.
 - **Releases (6):** announce only when `itemCreatedUtc` is newer than the day the creator was added. Guess: this search returns that field; the inventory code reads it from a similar answer. Without it, compare with the highest known id of the same type.
-- **Streamer mode (7):** pop-ups are held back whenever streamer mode is on and hides friends, chat or trades for that kind. The log still records. The messages view and the friends rows use the kit's `Private`.
+- **Streamer mode (7):** while streamer mode hides friends, chat or trades, the matching pop-up still comes but says only "Friend activity", "New message" or "Trade update". No name, game or text. This is what the `look` spec asks for. If the setting cannot be read, no names. "Recording" does not hide trades, but trade pop-ups name a person, so there the friends part counts too. The messages view and friend rows are marked private.
 - **Steps (8):** each step has its own turn and its own wait. 401 pauses all of them. 429 pauses that host only.
-- **Account check (10):** every write names the account it was shown for.
+- **Account check (10):** every write names the account it was shown for. A timeout says "may have worked, refresh to check" (decision 11). Leaving the view cancels its reads (decision 9).
 - **Chat (12):** says "40 of 60 marked" when it stops early, and "Newest 300 checked" at the page limit.
 
 ### How it gets at least twice as light
@@ -356,15 +371,17 @@ All motion comes from the kit. All colours are kit tokens.
 | `src/content/pages/discover.ts` | dropped: core's registry |
 | `src/content/pages/misc.ts` | dropped: core's registry (it also loads the private-server page: servers) |
 | `src/background/msgLimit.ts` | core's message router; if core says no: `notify/limit.ts` here |
-| `src/shared/devforum.ts`, `src/background/devforumRoute.ts` | hand to catalog-buying; if they say no: `search/devforum.ts` here |
-| `src/shared/optionsearch.ts` | hand to settings-ui; if they say no: `search/options.ts` here |
+| `src/shared/devforum.ts`, `src/background/devforumRoute.ts` | merged into `search/devforum.ts` (worker); Power Search calls it through `public.ts` |
+| `src/shared/bookmarkMove.ts`, `normalizeBookmarks` from `gameextras.ts` | rebuilt as `lists/bookmarks.ts` (decision 12) |
 | `src/assets/empty-search.svg` | dropped: generated by `scripts/icons.mjs` from `icons.ts`, no code loads the file; the kit's empty state replaces it |
-| 5 browser scripts, 9 unit tests | section 7 |
+| 5 browser scripts, 8 unit tests | section 7 |
+
+No longer in this area: `src/shared/optionsearch.ts` and its test (settings-ui, decision 3).
 
 ## 6. Needs
 
 ### From core
-1. **Atomic change per account:** `update(key, fn)`, in order across tabs and the worker. Without it problem 1 stays.
+1. **Locked change per account** (decision 2): in order across tabs and the worker, and over two keys at once for the bookmark move. Without it problem 1 stays.
 2. **Feature registry:** page match (with language prefix), setting on, signed in, and "first focus / first press" triggers. Live on and off, with cleanup.
 3. **Page observer:** added, removed and changed elements for a selector, including a changed link on a reused card; "near the screen" for a set of elements.
 4. **Requests:** abort, expected account, private (no shared cache), no-retry, pacing per source, and `retry-after` in the error.
@@ -384,11 +401,12 @@ Missing or unclear:
 5. **Removable chip.**
 
 ### From other areas
-- catalog-buying: says which tile overlay buttons are on; calls `lists/add.ts` and the hide change; Power Search's query reader, result reading and "open with text"; the item block row for Watch.
+- catalog-buying: says which tile overlay buttons are on; Power Search's query reader, result reading and "open with text".
+- items: the item block row for Watch.
 - servers: the once-a-minute presence check with a hook for more ids. One request for both.
 - profile: the rebuilt picture of a banned account.
-- home-friends: the one-time bookmark move, and pinned friends.
-- communities: tells me if they want the banned-user parsing from `search/rank.ts` or their own.
+- home-friends: pinned friends. Please agree that `bookmarkMove.ts` and its test come here.
+- communities: they use this area's username lookup through `public.ts`.
 - look: streamer mode must also cover the kit's `Private` in the messages view.
 - settings-ui: the Activity page reads `rx.nt.*` and calls the watch-list changes from `notify/model.ts`.
 
@@ -415,7 +433,7 @@ Missing or unclear:
 | `discover` | rules kept in `next/test/discover-chat/`; events and calendar cases dropped with the dead code |
 | `navsuggest`, `chatread`, `messages`, `msgnotify`, `notify`, `notify-bg` | every rule kept against the new files |
 | `msglimit` | goes with the message router (core) |
-| `optionsearch` | goes with settings-ui |
+| `bookmarkmove` | kept in full, against `lists/bookmarks.ts` |
 
 One rule in `notify-bg` changes on purpose: an error in one step no longer pauses the others. 401 still pauses all.
 
@@ -426,19 +444,21 @@ Data loss:
 3. Undo after Unhide all: the old list is back, and a game hidden in between stays.
 4. A change while logged out, or after switching accounts: nothing is written to the wrong key.
 5. Data written by 0.8.0 reads and writes back the same, for every key in section 2.
+6. A stored list in an unknown shape stays byte for byte after an add is tried.
+7. Log deleted while names load: old rows stay gone.
 
 Account actions:
-6. Chat and message writes stop when the account changed.
-7. Chat: failure after the first batch reports the true number.
-8. Messages: a failed batch stops the rest and only finished rows change.
+8. Chat and message writes stop when the account changed.
+9. Chat: failure after the first batch reports the true number.
+10. Messages: a failed batch stops the rest and only finished rows change.
 
 Wrong alerts:
-9. 26 waiting trades, newest closes: no "New trade".
-10. Trade detail 500 then fine: exactly one "Trade completed".
-11. An old item moves up in the search: no "New release".
-12. Trades down: messages and items are still checked on time.
-13. Streamer mode on: no pop-up, the log has the row.
-14. Unchanged presence: no storage write.
+11. 26 waiting trades, newest closes: no "New trade".
+12. Trade detail 500 then fine: exactly one "Trade completed".
+13. An old item moves up in the search: no "New release".
+14. Trades down: messages and items are still checked on time.
+15. Streamer mode on: the pop-up has no name, game or text; the log has the row.
+16. Unchanged presence: no storage write.
 
 Money: nothing in this area spends Robux. Watch prices are only shown.
 
