@@ -210,7 +210,7 @@ Sizes are minified bytes from a 0.8.0 build **[run]**.
 | `visit.feature.ts`, `recent.ts` | Writes the visit to the history; the history's rules and storage |
 | `block.feature.ts`, `cells.ts`, `bits.ts`, `bundleIds.ts`, `recentList.ts` | Details and History rows |
 | `owned.ts`, `friends.ts` | The two lookups after a press |
-| `market.*.ts` | Market insights on a Limited |
+| `market.feature.ts` | Market insights on a Limited |
 | `facts.feature.ts` | Updated, Sales, exact time on Created |
 | `wear.feature.ts` | The Avatar row, with `avatar`'s control |
 | `landing.feature.ts` | Recently viewed on `/catalog` |
@@ -395,18 +395,16 @@ This area spends nothing and stores no login. Its one account action, Wear, is o
 
 ## 9. Status (phase 2)
 
-### Built: 20 of 22 features
+### Built: 21 of 22 features
 
 Everything in section 1 except:
 
-- **14, Market insights: written, type-checked, not in the build.** It needs `trades-money`'s `valueCard`, and the build only allows another area's `public.ts`, which that area does not have yet. When it does: rename `market.waits.ts` to `market.feature.ts` and change its import to `../trades-money/public`. Until then a Limited has no Market insights, and the chart (`item.rolimons`) has no place.
 - **22, "Test on avatar": not built.** `catalog-buying` has no opener for the UGC Tester in its public file yet. The button belongs in the 3D view's bar.
 
 None of this was seen in a real browser. The browser checks below were written, not run.
 
 ### Needs
 
-- `trades-money`: `public.ts` with `valueCard`, `windowStats`, `trendPct`, `premiumPct`, `percent`.
 - `catalog-buying`: `openTester` in its public file; import `../../items/public` instead of `public.shared` in `catalog/facts.ts`, then `items/public.shared.ts` can go.
 - core: `download()` accepts only `*.rbxcdn.com`. Newer item files come from `contentdelivery.roblox.com`, and I need to tell "too large" from "no answer". So `files/fetch.shared.ts` keeps its own download, without cookies and limited to 16 MB and 60 s.
 
@@ -422,7 +420,7 @@ None of this was seen in a real browser. The browser checks below were written, 
 
 ### Browser checks to run on the owner's PC
 
-`node next/build.mjs --test`, then with `RX_OUT=dist-next-test`: `node next/test/items/card.browser.mjs`, `market.browser.mjs` (fails until 14 is in the build), `files.browser.mjs`, `view.browser.mjs`. All mocked.
+`node next/build.mjs --test`, then with `RX_OUT=dist-next-test`: `node next/test/items/card.browser.mjs`, `market.browser.mjs`, `files.browser.mjs`, `view.browser.mjs`. All mocked.
 
 Old scripts that cover this area: `e2e-view3d`, `e2e-item-layout`, `e2e-item-timing` (`ONLY=pending`, `item`, `copy`, `details`), and live, logged out: `e2e-itemextras`, `e2e-btrextras`, `e2e-item`. They need the new selectors: `#rx-item` (was `#rx-more`, `#rx-item-stack`), `#rx-item-3d` (`.rx-i3d-*`), `#rx-item-tools`, `#rx-recent`, `#rx-create-download`; the Explorer is the kit's dialog with `role=tree` (`.rx-ex*`).
 
