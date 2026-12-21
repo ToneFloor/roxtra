@@ -666,6 +666,7 @@ One other agent read every path that changes the account. 10 findings, all fixed
 - FEATURES.md says `avatar.aved` is on by default (it is off) and has no line for the full editor. Fix at cut-over.
 - Read from code, not from live answers: which 3D part belongs to which item, the shape of recent items, and an inventory request with several categories.
 - An outfit is worn in four steps, not one `PATCH`. One request would be safer, but nobody has tried it live.
-- Page start is close to the limit on the avatar page (27.6 of 28.7 KB) and the profile page (62.2 of 65.8 KB). Measured before the full editor's
-  starter and the outfit saving were added, so the avatar page may be over now.
+- Page start of the avatar page was 32,419 bytes on the PC (limit 29,406). Since then the editor's opener (`seat.ts`) and the tab row's CSS
+  (`tabRow.ts`) load later. Estimate: about 27,000 now, not measured. The profile page was 62.2 of 65.8 KB.
+  - With the full editor on, the tab row is wrapped when Roblox's editor shows again, so it can change shape for a moment then.
 - Not type-checked and not built since the full editor was wired in.
