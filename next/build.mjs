@@ -67,17 +67,23 @@ async function build() {
     const [meta] = Object.values(r.metafile.outputs);
     const used = Object.entries(meta.inputs).filter(([, v]) => v.bytesInOutput > 0).map(([k]) => k);
     const code = toFactory(r.outputFiles[0].text, name), file = `f/${name.replace("/", "-")}.js`;
-    if (out.has(file)) throw new Error(`${file} is written twice`);
-    out.set(file, code);
-    parts.set(name, { file, bytes: Buffer.byteLength(code), needs: used.filter((k) => k.startsWith("rx-link:")).map((k) => k.slice(8)).filter((n) => n !== "core"), inputs: new Map(used.filter((k) => !k.includes(":")).map((k) => [k, meta.inputs[k].bytesInOutput])) });
+    return () => {
+      if (out.has(file)) throw new Error(`${file} is written twice`);
+      out.set(file, code);
+      parts.set(name, { file, bytes: Buffer.byteLength(code), needs: used.filter((k) => k.startsWith("rx-link:")).map((k) => k.slice(8)).filter((n) => n !== "core"), inputs: new Map(used.filter((k) => !k.includes(":")).map((k) => [k, meta.inputs[k].bytesInOutput])) });
+    };
   };
-  for (const f of found.features) await one(f.name, `export { start } from ${JSON.stringify("./" + rel(f.file))};`);
-  for (let more = true; more;) { // a shared file or a part may need others
-    more = false;
-    for (const name of new Set([...parts.values()].flatMap((p) => p.needs).concat(...lazy.keys()))) if (!parts.has(name)) {
-      more = true;
-      await one(name, `export * from ${JSON.stringify("./" + rel(sharedFiles.get(name) ?? lazy.get(name)))};`);
-    }
+  /** Eight at a time, kept in the order of the list: the result never depends on which one is ready first. */
+  const make = async (list) => {
+    const made = []; let next = 0;
+    await Promise.all(Array.from({ length: 8 }, async () => { while (next < list.length) { const i = next++; made[i] = await one(...list[i]); } }));
+    for (const keep of made) keep();
+  };
+  await make(found.features.map((f) => [f.name, `export { start } from ${JSON.stringify("./" + rel(f.file))};`]));
+  for (;;) { // a shared file or a part may need others
+    const more = [...new Set([...parts.values()].flatMap((p) => p.needs).concat(...lazy.keys()))].filter((name) => !parts.has(name)).sort();
+    if (!more.length) break;
+    await make(more.map((name) => [name, `export * from ${JSON.stringify("./" + rel(sharedFiles.get(name) ?? lazy.get(name)))};`]));
   }
   const allNeeds = (name, seen = new Set()) => { for (const n of parts.get(name).needs) if (!seen.has(n)) { seen.add(n); allNeeds(n, seen); } return [...seen]; };
 
@@ -118,7 +124,7 @@ async function build() {
   // every import() is heard, also in a public.ts function the worker drops: only what is left in the code is a part
   const heard = new Map(), workerParts = new Map(), left = (code) => { for (const [name, file] of heard) if (code.includes(`"rx-part:${name}"`)) workerParts.set(name, file); return code; }, partCall = (code) => code.replace(/import\("rx-part:([^"]+)"\)/g, (_, n) => `__rxPart(${JSON.stringify(n)})`);
   const MODULES = found.workers.map((w, i) => `import { worker as w${i} } from ${JSON.stringify("./" + rel(w))};`).join("\n") + `\nexport const MODULES = [${found.workers.map((_, i) => "w" + i)}];\n`;
-  const background = async () => checkWorker("background.js", await bundle("background.js", { entryPoints: [path.join(SRC, "core/worker/main.ts")], extra: { "rx:worker": MODULES + `export const PARTS = ${JSON.stringify([...workerParts.keys()])};` } }, [workerPlugin(exportsOf, hear(heard))]));
+  const background = async () => checkWorker("background.js", await bundle("background.js", { entryPoints: [path.join(SRC, "core/worker/main.ts")], extra: { "rx:worker": MODULES + `export const PARTS = ${JSON.stringify([...workerParts.keys()].sort())};` } }, [workerPlugin(exportsOf, hear(heard))]));
   await background(); left(out.get("background.js"));
   for (let more = workerParts.size > 0; more;) {
     more = false;
