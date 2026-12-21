@@ -1,6 +1,7 @@
 // What other areas may import from communities. Small and typed; nothing runs on import. This file imports no other area, so it can't form a cycle.
-// Coming with core/net: `loadGroup` and `groupIcon`, with the signatures `LoadGroup` and `GroupIcon` below.
 import type { Ctx } from "../../core";
+import { thumb } from "../../core/lookups";
+import { read, type Life } from "../../core/net";
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : null);
@@ -31,11 +32,6 @@ export type GroupCard = {
   readonly shout: { readonly body: string; readonly poster: string; readonly updated: string } | null;
   /** The first 100 public games added up. */ readonly visits: number | null; readonly created: string | null;
 };
-/** Three public requests. null: Roblox's main answer can't be used. Rejects with ApiError when the main request fails. */
-export type LoadGroup = (ctx: Ctx, groupId: number) => Promise<GroupCard | null>;
-/** The community's picture on Roblox's image host, or null. */
-export type GroupIcon = (ctx: Ctx, groupId: number) => Promise<string | null>;
-
 /** groups/v1/groups/{id}, the games list (visits) and groups/v2 (creation date) in one card. The last two may be missing. */
 export function groupModel(groupId: number, info: unknown, games?: unknown, v2?: unknown): GroupCard | null {
   const g = obj(info);
@@ -53,6 +49,15 @@ export function groupModel(groupId: number, info: unknown, games?: unknown, v2?:
   };
 }
 
+/** Everything a card shows, in three public requests. null: Roblox's main answer can't be used. Rejects with ApiError when that request fails. */
+export async function loadGroup(life: Life, groupId: number): Promise<GroupCard | null> {
+  const ask = (url: string) => read(life, url, { keep: true, parse: (raw) => raw }), extra = (url: string) => ask(url).catch(() => undefined); // visits and date may be missing
+  const [info, games, v2] = await Promise.all([ask(`https://groups.roblox.com/v1/groups/${groupId}`), extra(`https://games.roblox.com/v2/groups/${groupId}/games?accessFilter=2&limit=100&sortOrder=Desc`), extra(`https://groups.roblox.com/v2/groups?groupIds=${groupId}`)]);
+  return groupModel(groupId, info, games, v2);
+}
+/** The community's picture on Roblox's image host, or null. */
+export const groupIcon = (life: Life, groupId: number): Promise<string | null> => thumb(life, "groups/icons", groupId).catch(() => null);
+
 // ── Configure page and the role report (read by mcp and scripts/agent.mjs) ──
 /** `/communities/configure`, with or without a language in front. */
 export const isConfigurePath = (path: string): boolean => new RegExp(`^${LOCALE}/(?:groups|communities)/configure/?$`, "i").test(path);
@@ -60,7 +65,7 @@ export const isConfigurePath = (path: string): boolean => new RegExp(`^${LOCALE}
 export const configureId = (search: string): number | null => id(new URLSearchParams(search).get("id")) || null;
 export type SnapRole = { readonly id: number; readonly name: string; readonly rank: number; /** null: Roblox did not show them. A missing key is unknown, never "off". */ readonly permissions: Readonly<Record<string, boolean>> | null };
 /** A public format: version 1 may not change. No member data in it. */
-export type RoleSnapshot = { readonly kind: "roxtra.roleCompare"; readonly version: 1; readonly takenAt: string; readonly groupId: number; readonly viewerId: number; readonly from: number; readonly to: number; readonly roles: readonly [SnapRole, SnapRole] };
+export type RoleSnapshot = { readonly kind: "roxtra.roleCompare"; readonly version: 1; readonly takenAt: string; readonly groupId: number; readonly viewerId: number; readonly from: number; readonly to: number; readonly roles: [SnapRole, SnapRole] };
 
 // ── creator dashboard (the gear menu opens it) ──
 export const CREATOR_URL = "https://www.roblox.com/my/account?roxtra=creator";
