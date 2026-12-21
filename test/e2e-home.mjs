@@ -69,6 +69,7 @@ const api = (re, fn) => ctx.route(re, (r) => (r.request().method() === "OPTIONS"
 try {
   await ctx.route(/(roblox\.com|rbxcdn\.com)/, (r) => { unexpected.push(r.request().method() + " " + r.request().url()); r.abort(); });
   await mockLaunch(ctx, { handshake: false }); // auth.roblox.com ticket for Quick play (Roblox's own launch path)
+  await api(/users\.roblox\.com\/v1\/users\/\d+$/, (r) => json(r, { id: 101, description: "" })); // profile.statusHome: About text of a hovered friend
   await ctx.route("https://www.roblox.com/home*", (r) => r.fulfill({ status: 200, contentType: "text/html", body: HOME }));
   await ctx.route(/mock\.invalid\/head\d\.svg/, (r) => r.fulfill({ status: 200, contentType: "image/svg+xml", body: SVG(["#e57373", "#64b5f6", "#81c784", "#ffb74d", "#ba68c8"][Number(/head(\d)/.exec(r.request().url())[1])]) }));
   await ctx.route(/mock\.invalid\/icon\d+\.svg/, (r) => r.fulfill({ status: 200, contentType: "image/svg+xml", body: SVG("#5c6bc0") }));
