@@ -3,18 +3,20 @@
 //   something changed elsewhere is never undone -> what would happen is still what the user agreed to -> each request is on the allow list and
 //   sent once -> what is worn now is read back and reported.
 // The press comes before: a kit button or confirm() (they only answer to the real thing). No requests of its own: `net` is handed in.
-import type { Ctx } from "../../../core";
 import { diffLooks, describeDiff, type Diff } from "../look/diff";
 import { parseEmoteResult } from "../look/emotes";
 import { readAvatar, UnreadableError } from "../look/read";
 import { assertAllowedStep, AVATAR_URL, colorsStep, errorText, parseWearResult, scalesStep, wearOutfitSteps, wearStep, type Step } from "../look/steps";
 import { parseThumbResult } from "../look/thumbcam";
 import { isObj, type Look } from "../look/types";
+import type { Life, Sent } from "../net";
 
 export type Net = {
-  read<T>(ctx: Ctx, url: string, o: { parse(raw: unknown): T; fresh?: boolean; private?: boolean; retry?: boolean }): Promise<T>;
-  write(ctx: Ctx, url: string, o: { as: number; method?: string; body?: unknown }): Promise<unknown>;
-  viewer(): Promise<number | null>;
+  read<T>(life: Life, url: string, o: { parse(raw: unknown): T; fresh?: boolean; private?: boolean; retry?: boolean }): Promise<T>;
+  /** core/net: checks who is signed in, sends once, never throws for a failure. */
+  write(life: Life, url: string, o: { as: number; method?: "POST" | "PATCH"; body?: unknown }): Promise<Sent<unknown>>;
+  /** Who Roblox says is signed in right now. */
+  viewer(life: Life): Promise<number | null>;
 };
 /** Your change, made on what is worn right now. */
 export type Edit = (cur: Look) => Look | { error: string };
@@ -34,13 +36,13 @@ export const SWITCHED = "You switched accounts. Reload the page to go on.";
 const NO_ANSWER = "Roblox did not answer, so this may have worked. Look at your avatar before you try again.";
 type Failure = { state: "refused" | "unknown"; why: string };
 
-/** A 4xx is a clear no. Anything else (no answer, a server error, a page that is closing) could have worked. */
-export function failure(e: unknown): Failure {
-  const x = isObj(e) || e instanceof Error ? e as { status?: unknown; body?: unknown; message?: unknown } : {};
-  if (typeof x.status === "number" && x.status >= 400 && x.status < 500 && x.status !== 408) {
-    return { state: "refused", why: x.status === 429 ? "Roblox wants us to wait a moment. Try again in a minute." : x.status === 401 ? "Roblox says you are not signed in. Reload the page." : errorText(x.body, "Roblox refused the change.") };
-  }
-  return { state: "unknown", why: NO_ANSWER };
+/** Why a write did not go through, in words. */
+export function failure(r: Exclude<Sent<unknown>, { state: "done" }>): Failure {
+  if (r.state === "unknown") return { state: "unknown", why: NO_ANSWER };
+  const why = { cancelled: "Stopped before anything was sent.", account: SWITCHED, unchecked: "Roblox could not say who is signed in, so nothing was changed. Try again.",
+    rate: r.retryAfter ? `Roblox wants us to wait ${Math.ceil(r.retryAfter)} seconds.` : "Roblox wants us to wait a moment. Try again in a minute.",
+    challenge: "Roblox wants a security check first. Change something in Roblox's own editor, then try again.", answer: "" }[r.why];
+  return { state: "refused", why: why || (r.status === 401 ? "Roblox says you are not signed in. Reload the page." : errorText(r.body, "Roblox refused the change.")) };
 }
 /** A 200 can still be a no. null: it worked. */
 export function refusal(step: Step, answer: unknown, nameOf: (id: number) => string): string | null {
@@ -72,11 +74,11 @@ const agreed = (p: Preview) => p.lines.join("\n") + p.diff.metaChanged.map((a) =
 
 export function makeChanger(net: Net, turn: <T>(uid: number, run: () => Promise<T>) => Promise<T>, after: (look: Look) => void = () => {}) {
   /** Always from Roblox, never from a cache. Rejects when it can't be read. */
-  const wornNow = (ctx: Ctx): Promise<Look> => net.read(ctx, AVATAR_URL, { parse: readAvatar, fresh: true, private: true, retry: false });
-  const readBack = async (ctx: Ctx): Promise<Look | null> => { try { const l = await wornNow(ctx); after(l); return l; } catch { return null; } };
-  const isSame = async (as: number) => as > 0 && await net.viewer().catch(() => null) === as;
+  const wornNow = (ctx: Life): Promise<Look> => net.read(ctx, AVATAR_URL, { parse: readAvatar, fresh: true, private: true, retry: false });
+  const readBack = async (ctx: Life): Promise<Look | null> => { try { const l = await wornNow(ctx); after(l); return l; } catch { return null; } };
+  const isSame = async (ctx: Life, as: number) => as > 0 && await net.viewer(ctx).catch(() => null) === as;
 
-  async function make(ctx: Ctx, edit: Edit): Promise<Preview | { error: string }> {
+  async function make(ctx: Life, edit: Edit): Promise<Preview | { error: string }> {
     let cur: Look;
     try { cur = await wornNow(ctx); } catch (e) { return { error: e instanceof UnreadableError ? e.message : "Your avatar could not be read, so nothing was changed. Try again." }; }
     const out = edit(cur);
@@ -84,16 +86,15 @@ export function makeChanger(net: Net, turn: <T>(uid: number, run: () => Promise<
     const diff = diffLooks(cur, out);
     return { cur, out, diff, lines: describeDiff(diff) };
   }
-  async function sendAll(ctx: Ctx, as: number, steps: readonly Step[], nameOf: (id: number) => string): Promise<{ sent: number; failed: Failure | null }> {
+  async function sendAll(ctx: Life, as: number, steps: readonly Step[], nameOf: (id: number) => string): Promise<{ sent: number; failed: Failure | null }> {
     let sent = 0;
     for (const s of steps) {
       assertAllowedStep(s);
-      if (!await isSame(as)) return { sent, failed: { state: "refused", why: SWITCHED } };
-      try {
-        const no = refusal(s, await net.write(ctx, s.url, { as, method: s.method, body: s.body }), nameOf);
-        if (no) return { sent, failed: { state: "refused", why: no } };
-        sent++;
-      } catch (e) { return { sent, failed: failure(e) }; }
+      const r = await net.write(ctx, s.url, { as, method: s.method, body: s.body });
+      if (r.state !== "done") return { sent, failed: failure(r) };
+      const no = refusal(s, r.value, nameOf);
+      if (no) return { sent, failed: { state: "refused", why: no } };
+      sent++;
     }
     return { sent, failed: null };
   }
@@ -103,8 +104,8 @@ export function makeChanger(net: Net, turn: <T>(uid: number, run: () => Promise<
     /** What would happen. Changes nothing. */
     preview: make,
     /** `shown`: the preview the user agreed to. Without it, only for a change that is plain from the button itself (one item on or off). */
-    change: (ctx: Ctx, as: number, edit: Edit, o: { shown?: Preview; label?: string } = {}): Promise<Outcome> => turn(as, async (): Promise<Outcome> => {
-      if (!await isSame(as)) return { state: "refused", why: SWITCHED };
+    change: (ctx: Life, as: number, edit: Edit, o: { shown?: Preview; label?: string } = {}): Promise<Outcome> => turn(as, async (): Promise<Outcome> => {
+      if (!await isSame(ctx, as)) return { state: "refused", why: SWITCHED };
       const p = await make(ctx, edit);
       if ("error" in p) return { state: "refused", why: p.error };
       if (o.shown && agreed(o.shown) !== agreed(p)) return { state: "changed", preview: p };
@@ -119,8 +120,8 @@ export function makeChanger(net: Net, turn: <T>(uid: number, run: () => Promise<
       return moved ? { state: "partly", why: failed.why, look, before: p.cur, target: p.out } : { state: "refused", why: failed.why };
     }),
     /** One request that does not touch the worn look: emotes, thumbnail camera, saving an outfit. `build` reads fresh and may refuse. */
-    send: (ctx: Ctx, as: number, build: () => Promise<Step | { error: string }>, nameOf: (id: number) => string = (id) => `#${id}`): Promise<{ state: "done" } | Failure> => turn(as, async () => {
-      if (!await isSame(as)) return { state: "refused", why: SWITCHED } as const;
+    send: (ctx: Life, as: number, build: () => Promise<Step | { error: string }>, nameOf: (id: number) => string = (id) => `#${id}`): Promise<{ state: "done" } | Failure> => turn(as, async () => {
+      if (!await isSame(ctx, as)) return { state: "refused", why: SWITCHED } as const;
       let step: Step | { error: string };
       try { step = await build(); } catch (e) { return { state: "refused", why: e instanceof UnreadableError ? e.message : "Roblox could not be asked what is saved now, so nothing was changed. Try again." } as const; }
       if ("error" in step) return { state: "refused", why: step.error } as const;

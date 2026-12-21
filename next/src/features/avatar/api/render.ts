@@ -1,20 +1,20 @@
 // Asking Roblox to build a picture or 3D model of an avatar: POST v1/avatar/render. It changes nothing. It answers "Pending" while it builds, and
 // is limited hard, so: one at a time, no repeat after "too many" until its time is over, and no more asking once nobody waits.
-import type { Ctx } from "../../../core";
 import { pollDelay, type RenderBody } from "../viewer/model.shared";
 import { cleanRenderBody } from "../viewer/rendermeta";
 import { isObj } from "../look/types";
+import type { Life } from "../net";
 
 export type RenderFail = "login" | "rate" | "bad" | "state" | "timeout" | "cancelled" | "error";
 export type RenderResult = { url: string } | { fail: RenderFail; retryAfter?: number };
-type Ask = (ctx: Ctx, url: string, o: { parse(raw: unknown): { state: string; url: string }; body: unknown; fresh: true; private: true; retry: false }) => Promise<{ state: string; url: string }>;
+type Ask = (ctx: Life, url: string, o: { parse(raw: unknown): { state: string; url: string }; body: unknown; fresh: true; private: true; retry: false }) => Promise<{ state: string; url: string }>;
 const parse = (raw: unknown) => { const r = isObj(raw) ? raw : {}; return { state: String(r.state), url: typeof r.imageUrl === "string" ? r.imageUrl : "" }; };
 const hasMeta = (b: RenderBody) => b.avatarDefinition.assets.some((a) => "meta" in a);
 const withoutMeta = (b: RenderBody): RenderBody => ({ ...b, avatarDefinition: { ...b.avatarDefinition, assets: b.avatarDefinition.assets.map(({ meta: _, ...a }) => a) } });
 
 export function makeRenderer(read: Ask, now = Date.now, delay = pollDelay) {
   let chain: Promise<unknown> = Promise.resolve(), blockedUntil = 0;
-  async function build(ctx: Ctx, body: RenderBody, stop: () => boolean): Promise<RenderResult> {
+  async function build(ctx: Life, body: RenderBody, stop: () => boolean): Promise<RenderResult> {
     let send = cleanRenderBody(body), plain = false;
     for (let attempt = 0; ;) {
       if (stop() || ctx.signal.aborted) return { fail: "cancelled" };
@@ -36,7 +36,7 @@ export function makeRenderer(read: Ask, now = Date.now, delay = pollDelay) {
     }
   }
   /** Never rejects. `stop`: nobody waits any more. */
-  return (ctx: Ctx, body: RenderBody, stop: () => boolean = () => false): Promise<RenderResult> => {
+  return (ctx: Life, body: RenderBody, stop: () => boolean = () => false): Promise<RenderResult> => {
     const p = chain.then(() => build(ctx, body, stop));
     chain = p.catch(() => {});
     return p;

@@ -1,6 +1,7 @@
 // The few things every page needs with default settings: no ads, long lists drawn when they come near, the user's theme pack.
 // It also starts the menu and top bar layout, but only for someone who saved one.
 import type { Feature, Start } from "../../core";
+import { isCurrent, PACK_CSS_KEY as PACK } from "./pack/stored";
 import { sheet } from "./sheet";
 import { summon } from "./summon";
 
@@ -13,7 +14,7 @@ const ADS = ".ads-container,.abp,.abp-container,.ad-slot,[id^=Skyscraper-Abp],[i
 const LATER = ":is(.container-list,.game-home-page-container>div,[data-testid=home-page-game-grid]){content-visibility:auto;contain-intrinsic-size:auto 320px}";
 
 type Pack = { css?: unknown; mode?: unknown } | undefined;
-const PACK = "roxtra.themeCss", LAYOUT = "roxtra.layout";
+const LAYOUT = "roxtra.layout";
 
 export const start: Start = async (ctx) => {
   const own = sheet(ctx, "roxtra-page", "roxtra-global"), theme = sheet(ctx, "roxtra-pack");
@@ -53,7 +54,11 @@ export const start: Start = async (ctx) => {
   ctx.undo(() => chrome.storage.onChanged.removeListener(changed));
   const got = await chrome.storage.local.get([PACK, LAYOUT]);
   if (ctx.signal.aborted) return;
-  if (!newer.has(PACK)) wear(got[PACK] as Pack);
+  if (!newer.has(PACK)) {
+    const worn = got[PACK] as Pack;
+    wear(worn);
+    if (typeof worn?.css === "string" && !isCurrent(worn.css)) summon("renew"); // made by an older ROXTRA
+  }
   arrange(got[LAYOUT]);
   ctx.each("body", (el) => { body = el; flip(); });
 };
