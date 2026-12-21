@@ -558,6 +558,7 @@ Fixed in the gate and the record, each with a test in `gate.test.mjs` that fails
 
 ### Asked of `discover-chat`
 
+- Search suggestions ask the same Roblox servers as Power Search. These sometimes stay silent for 15 seconds and answer a second try at once: `patient` in `search/sources.ts` shows how I handle it.
 - `charts/cards.feature.ts` does not notice that `discover.hide` changes while the page is open: point 13 under "Needs from core".
 - "Mark all as read" no longer says how many chats it marked (0.8.0: "25 marked read"). Tell me if the count comes back, then `e2e-quickbuy` asks for it again.
 
@@ -623,7 +624,7 @@ Gaps the old scripts showed, built in phase 3:
 - A hidden tile fades out before its row closes. It used to jump away.
 - On Home the friends on a tile come from the people in the friends row, as in 0.8.0. It used to ask for the whole friends list once more.
 - A closed game's card waits for Roblox's message to exist, not to be on screen. Roblox may draw it again while we wait.
-- Power Search asks a source once more when no answer came at all within 15 seconds. 0.8.0 had no time limit.
+- Power Search asks a source once more when no answer came at all for 6 seconds. 0.8.0 had no time limit. On the PC (build 74b382b) three Roblox servers were silent for 15 seconds at the same moment, though the requests had left the browser; the second try was answered at once. Why Roblox or the network does that is unknown.
 - Power Search forgets private rows (own experiences, bookmarks, recent) when the account on the page changes or signs out.
 
 ### Changed old test checks
@@ -632,7 +633,8 @@ Assertions with a new expected value:
 
 - `e2e-powersearch`, after a 429: 1 request instead of 2. People and experiences share one address, and the core sends nothing more to it after the first 429.
 - `e2e-buy`, live closed game: Roblox answers 404 for the old example (place 134080000) since December 2026. The check stays as it was and fails until you pass another closed game: `CLOSED_GAME=<place id>`. Name and maker are then compared with the place's public record, read without ROXTRA. The mocked closed games in the same script still prove every line of the card.
-- `e2e-powersearch`, "one request" per search: a try that got no answer at all in 15 seconds, and was then asked once more, is not counted. Every other extra request still fails the check. Seen in three PC runs in a row for "#adopt me", so it is open: the script now prints whether that request left the browser and how long each try took.
+- `e2e-powersearch`, "one request" per search: a try that got no answer at all for 6 seconds, and was then asked once more, is not counted; the same for "the exact lookup is the only POST". Every other extra request still fails the check. The script prints slow and lost ones.
+- `e2e-powersearch`, "opening made no search request": counts from the moment of opening. Before that the script types in Roblox's own search box, and on a slow run its suggestions (0.8.0 has them too) go out.
 - `e2e-quickbuy`, chat: the button ends on "All read" instead of "25 marked read". That is `discover-chat`'s new wording; the 25 marked ids are still checked one by one.
 - `e2e-quickbuy`, "two fast clicks open one dialog": a real double click instead of two separate ones. The second separate click would land on the backdrop, which closes a confirm.
 - `e2e-tiles`, fade of 120-180 ms: read from the running animation, not from the CSS transition.
