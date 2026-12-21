@@ -74,3 +74,42 @@ A full rewrite of the extension, from scratch. Faster than 0.8.0, better looking
 ## Reports
 
 Say what is done, what is not, and what you did not check. "Done" needs the command you ran and its result.
+
+## Decisions (newest rules win over the text above and over your spec)
+
+1. **Sharing between areas.** An area may import from another only through that area's one public file, `next/src/features/<area>/public.ts`. Keep it small and typed, with no code that runs on import and no import cycles. Heavy parts behind it load on demand. The build fails on any other cross-area import.
+2. **Core owns** the signed-in viewer (`session.ts`) and per-account storage (`userScope.ts`), including a locked "read, change, write one list" helper. Two open tabs must never erase each other's data.
+3. **settings-ui owns** the ROXTRA header and tab on Roblox's settings page (`accountHeader.ts`, `accountsettings.ts`, `accountTab.ts`) and `optionsearch.ts`. `accounts` keeps the gear menu.
+4. **MCP login-recovery "status" becomes read-only.** The answer keeps its shape. Automatic recovery still runs at every worker start.
+5. **Always-on worker safety code** (login crash recovery) is exempt from "off costs zero" and from the size target. Keep its states as they are and port its tests first.
+6. **Bugs found in the old code get fixed in the new one**, each with a test when it touches money, logins, saved data or privacy. Behaviour a user would notice otherwise stays the same: note it, don't change it.
+7. **Presets keep their current contents**, "Recommended" included.
+8. **Anything from outside with a size** (files, lists, strings) gets a limit on time as well as bytes, and heavy parsing stays off the page's main thread.
+9. Closing or leaving a view cancels its pending requests, retries and countdowns.
+10. **One payment gate for everything that spends Robux** (quick buy, copy outfit, limiteds, MCP). `catalog-buying` owns it and lands it first in phase 2; the others use its `public.ts`. The gate saves "payment started" per account before it sends, so a payment with an unknown outcome blocks a repeat even after a reload or from a second tab. Failing to read the price, the balance or the ownership means stop, never "go ahead". Closing the panel stops the run before the next purchase. MCP keeps its tool answers. New storage keys are fine; old ones keep their shape.
+11. **Account actions take their target from the URL or Roblox's API, never from page elements.** The name shown in the confirm comes from the API for that same id. The request is tied to the account that saw the dialog. A timeout is reported as "may have worked", not as a failure.
+12. `discover-chat` owns moving old bookmarks over (`normalizeBookmarks`). `profile` keeps the bot check and the user data store, and shares them through its `public.ts`.
+13. Copy outfit stays on by default.
+14. Every Robux amount and private count we draw is masked in streamer mode.
+15. **Unknown is never shown as zero, safe or fine.** A value we can't read, or a source that stopped updating, says so. The trade risk score never says "No Risk" on stale sales data, and trade rules don't judge a trade while its values are missing.
+16. **A failed read never leads to a write.** If saved data can't be read, keep it and stop. Never replace it with an empty default.
+17. `home-friends` owns `homePlus.ts` (it is Home page code).
+18. **Moved files:** `userPicker.ts` to `settings-ui` (shared through its `public.ts`), `copyUniverse.ts` to `profile`, `moderationLink.ts` to `accounts`, `createStore.ts` to `items`.
+19. **Tests see inside our UI** through a test build flag that opens closed roots, plus one deep-query helper. The release build contains neither, and the build checks that.
+20. **Bulk actions on the account:** one run at a time, the list is fixed when the run starts, and Stop is checked before every single request. Changing a filter never changes a running job.
+21. A full list (such as 50 saved community layouts) refuses with a clear message. It never drops an old entry silently.
+22. "Leave communities" stays where it is today. If Roblox no longer shows members that page, report it as a bug.
+23. **Credits survive.** Lists, labels, weights or logic taken from RoGold, RoValra, BTRoblox or RoAvatar keep their source line in the file and in CREDITS.md, with the same licence note as today.
+24. **The payment gate (10) also covers private server purchases and renewals.** Every write to Roblox ends as done, refused or unknown. A lost connection is unknown.
+25. **Queue to join may run in a hidden tab.** It is the one exception: the user started it, a visible notice shows it is running with a Stop button, it backs off on rate limits, and it ends when the tab closes. Only a real user click can arm it.
+26. Server region stays, with today's default. Server cards may use our own markup; list the one changed test check in your area file.
+27. **MCP arguments may only grow by optional ones.** Role creation may gain `expectedPrice`. No new `force`: after an unknown outcome, the tool reads Roblox (the role list, the outgoing trades) to settle it, and unblocks itself when nothing was sent. "All pages" may return `nextCursor` past its limit.
+28. **Raw MCP requests that spend** (`roxtra_roblox_fetch` to a known purchase address) still work, and go through the payment gate's record, so a repeat after an unknown outcome is blocked.
+29. **MCP endpoint facts** (method, path, body, limits, quirks) may be converted into the new table format by a script. All logic is written new. Port the old unit tests with their assertions unchanged first. `mcp` owns `test/mcp-bench.mjs`. The helper stays `.mjs`.
+30. **Worker code loads on demand** through core (`loadWorkerPart`), so MCP costs nothing while it is off. A part that fails to load gives a clear error. It must be proven on the owner's PC after a browser restart and after the updater's reload before anything ships on it.
+31. **Streamer mode has one list of private parts.** Core answers `privacy.hides(part)`, the kit draws `Private(el, part)`, and each area lists its private parts in its area file. This covers buy dialogs, earnings, the player card, private messages and desktop notifications.
+32. **Theme pack CSS can never cover, restyle or hide a confirm.** Text on an accent keeps a contrast of at least 4.5:1.
+33. `look` owns the page CSS from `global.ts` and the engine that applies saved layouts, Home included; each area declares its movable parts. A layout item that isn't on the page right now is remembered, never dropped. `items` owns `e2e-item-layout`, `games` owns `e2e-play-layout`.
+34. "Mark all chats as read" stays a single click and on by default, as today. `discover-chat` owns `bookmarkMove.ts`. An import that has to leave something out says exactly what.
+35. **Home sections:** `home-friends` keeps the code that finds Home's sections and applies the order before the page shows. `look` owns the saved layout format, the editor and the shared "apply an order" function it calls. Only `look` writes the saved layout.
+36. **Names come from core's one names and status service**, by user id. Roblox's friends answers can hold empty names, so test mocks must include that case. A person missing from a partial or failed answer is not "no longer a friend", and neither is someone the user removed.
