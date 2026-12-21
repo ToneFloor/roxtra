@@ -1,7 +1,5 @@
 import type { RollingNumber } from "../api";
-import { h } from "../dom";
-import { use } from "../style";
-import { EASE, MS, run, still } from "./engine";
+import { EASE, h, isStill as still, MS, run, use } from "../index";
 
 const CSS = `
 .k-roll{display:inline-flex;font-variant-numeric:tabular-nums;white-space:pre}

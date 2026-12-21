@@ -1,11 +1,6 @@
 import type { ColorField, SearchField, Slider, TextField } from "./api";
-import { attr, h, uid } from "./dom";
-import { seen } from "./guard";
-import { iconButton } from "./button";
-import { icon, iClose, iSearch } from "./icons";
-import { enter, exit } from "./motion/enter";
-import { collapse } from "./motion/layout";
-import { use } from "./style";
+import { iClose, iSearch } from "./icons";
+import { attr, enter, exit, h, icon, iconButton, seen, uid, use } from "./index";
 
 const CSS = `
 .k-fd{display:block}
@@ -19,6 +14,7 @@ const CSS = `
 .k-in>input::-webkit-search-cancel-button,.k-in>input::-webkit-inner-spin-button{display:none}
 .k-in>.k-ic{margin-left:12px;color:var(--rx-text-muted);pointer-events:none}.k-in>.k-ic+input{padding-left:8px}
 .k-in>.k-btn{margin-right:4px}
+.k-in>input[type=date]{color-scheme:inherit}
 .k-in[aria-disabled=true]{opacity:.45;cursor:default}
 .k-er{color:var(--rx-neg)}.k-er>span{display:block;padding-top:6px}
 .k-sl{position:relative;display:flex;align-items:center;height:32px}
@@ -51,7 +47,8 @@ export const textField: TextField = (o) => {
     if (p.error !== undefined) {
       if (p.error) msg.textContent = p.error;
       attr(input, "aria-invalid", p.error ? "true" : null); attr(input, "aria-describedby", p.error ? err.id : null);
-      if (el.isConnected) void collapse(err, !!p.error); else err.hidden = !p.error;
+      if (p.error && err.hidden) void enter(err, { from: "up" });
+      else if (!p.error) err.hidden = true;
     }
   };
   set(o);
@@ -71,6 +68,7 @@ export const searchField: SearchField = (o) => {
   const el = h("label", { class: "k-in" }, icon(iSearch, 18), input, clear.el);
   input.addEventListener("input", (e) => { if (!own(e, el)) return; show(); clearTimeout(t); t = window.setTimeout(say, 120); });
   input.addEventListener("keydown", (e) => {
+    if (!own(e, el)) return;
     if (e.key === "Enter") say();
     else if (e.key === "Escape" && input.value) { e.preventDefault(); e.stopPropagation(); wipe(); } // first Escape clears, the next one closes the window around it
   });

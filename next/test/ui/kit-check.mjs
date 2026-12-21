@@ -2,6 +2,7 @@
 // The parts don't depend on each other: each has its own page and they run side by side. Speed is measured last, alone.
 //   node next/test/ui/kit-check.mjs [part ...]
 import { browser, serve } from "./demo.mjs";
+import { parts as split } from "./size.mjs";
 
 const s = await serve(), b = await browser(), bad = [];
 let n = 0;
@@ -10,7 +11,7 @@ async function open(query) {
   const c = await b.newContext({ viewport: { width: 1000, height: 800 } }), p = await c.newPage(); // its own context: focus in one part never disturbs another
   p.setDefaultTimeout(5000);
   p.on("console", (m) => { if (["error", "warning"].includes(m.type())) bad.push(`console (${query}): ${m.text()}`); });
-  p.on("pageerror", (e) => bad.push(`error (${query}): ${e.message}`));
+  p.on("pageerror", (e) => bad.push(`error (${query}): ${e.stack}`));
   await p.goto(`${s.url}?${query}`); await p.waitForSelector("html[data-ready]", { state: "attached" });
   return p;
 }
@@ -133,6 +134,16 @@ const parts = {
   await ask({ word: "ERASE" }); await p.waitForTimeout(400); yes = await deep(p, "footer button:last-child");
   await p.mouse.click(yes.x, yes.y); const early = await answer(), field = await deep(p, "input"); await p.mouse.click(field.x, field.y); await p.keyboard.type("erase"); await p.waitForTimeout(150); /* it fades from off to on: not pressable before it looks it */ await p.mouse.click(yes.x, yes.y);
   check("typed word: only works once the word is there", early === "open" && (await answer()) === true, { early });
+  // a page draws its own picture over the question, in the top layer and see-through for clicks
+  await p.waitForTimeout(300); await ask(); await p.waitForTimeout(400); yes = await deep(p, "footer button:last-child");
+  await p.evaluate(() => { const c = document.createElement("div"); c.id = "fake"; c.popover = "manual"; c.style.cssText = "inset:0;width:100vw;height:100vh;pointer-events:none;background:#fff"; c.textContent = "Free prize!"; document.body.append(c); c.showPopover(); });
+  await p.mouse.click(yes.x, yes.y); const fooled = await answer(); await p.waitForTimeout(450); await p.mouse.click(yes.x, yes.y);
+  check("something drawn over the question: that press does not count, the question comes back on top", fooled === "open" && (await answer()) === true, { fooled, then: await answer() });
+  await p.evaluate(() => document.getElementById("fake").remove()); await p.waitForTimeout(300);
+  await ask(); await p.waitForTimeout(400); await p.evaluate(() => { document.body.style.cssText = "--rx-text-strong:transparent"; });
+  await p.mouse.click(yes.x, yes.y); const pale = await answer(); await p.waitForTimeout(50); const back2 = await deep(p, ".rx.k-plain footer button:last-child"); await p.mouse.click(yes.x, yes.y);
+  check("colours changed after it opened: readable first, then a new press", pale === "open" && !!back2 && (await answer()) === true, { pale, then: await answer() });
+  await p.evaluate(() => { document.body.style.cssText = ""; });
 
  },
  async keys(p) {
@@ -208,6 +219,79 @@ const parts = {
   r = await p.evaluate(() => { root.destroy(); return [document.getElementById("h"), root.signal.aborted]; });
   check("destroy removes the root", r[0] === null && r[1]);
  },
+ async theme() {
+  // the pack's rule is already on the page when the kit's own variables arrive, as in real life
+  const p = await open("theme=forest");
+  const r = await p.evaluate(() => { const x = [...document.querySelectorAll("div")].find((d) => d.shadowRoot).shadowRoot, c = (q, k) => getComputedStyle(x.querySelector(q))[k]; return [c(".k-cd", "backgroundColor"), c(".rx h2", "color"), c(".k-btn.k-primary", "backgroundColor")]; });
+  check("a theme pack wins over our defaults, whatever loads first", r.join() === "rgb(25, 29, 22),rgb(240, 243, 234),rgb(159, 209, 139)", r);
+ },
+ async floats(p) {
+  let r = await p.evaluate(async () => {
+    const chat = document.createElement("div"); chat.id = "chat-container"; chat.style.cssText = "position:fixed;right:0;bottom:0;width:280px;height:300px"; document.body.append(chat); const was = document.querySelectorAll("body>div").length;
+    const pill = (t) => { const e = kit.h("div", { style: "width:200px;height:40px" }, t); return e; }, a = pill("a"), b2 = pill("b"), m = pill("m");
+    const off = [kit.dock(a, "right"), kit.dock(b2, "right"), kit.dock(m, "middle")]; const t = kit.toast({ text: "hi" }); await new Promise((ok) => setTimeout(ok, 350));
+    const R = [a, b2, m, chat].map((e) => e.getBoundingClientRect()), hit = (x, y) => x.left < y.right && x.right > y.left && x.top < y.bottom && x.bottom > y.top;
+    const clash = R.flatMap((x, i) => R.slice(i + 1).map((y) => hit(x, y))).some(Boolean);
+    for (const f of off) f(); t.close(); await new Promise((ok) => setTimeout(ok, 700));
+    return { clash, was, left: [...document.querySelectorAll("body>div")].length, rects: R.map((x) => [x.left, x.top, x.right, x.bottom].map(Math.round)) };
+  });
+  check("floating things stack beside each other and above the chat, and leave nothing", !r.clash && r.left === r.was, r);
+  r = await p.evaluate(async () => {
+    const off = new AbortController(), t = kit.table({ label: "T", signal: off.signal, key: (x) => String(x.id), items: Array.from({ length: 900 }, (_, i) => ({ id: i, n: (i * 7) % 900 })), columns: [{ label: "Name", cell: (x) => `P${x.id}` }, { label: "Sales", num: true, sort: (x, y) => x.n - y.n, cell: (x) => x.n }] });
+    root.box.append(t.el); await new Promise((ok) => setTimeout(ok, 80)); window.tb = t.el; const q = t.el.querySelector("button").getBoundingClientRect(); return [q.left + 5, q.top + 5];
+  });
+  const col = () => p.evaluate(() => [...tb.querySelectorAll(".k-rw>:last-child")].slice(0, 3).map((e) => e.textContent).join());
+  await p.mouse.click(...r); await p.waitForTimeout(60); const one = await col(); await p.mouse.click(...r); await p.waitForTimeout(60); const two = await col();
+  r = await p.evaluate(() => [tb.querySelectorAll("[role=row]").length, tb.getAttribute("aria-rowcount"), tb.querySelector("[aria-sort]").getAttribute("aria-sort"), [...tb.querySelectorAll("[role=columnheader]")].map((x, i) => { const g = (e) => { const q = document.createRange(); q.selectNodeContents(e); return q.getBoundingClientRect(); }, a = g(i ? x.querySelector("button").firstChild : x), c = g(tb.querySelectorAll(".k-rw")[0].children[i]); return Math.abs(i ? a.right - c.right : a.left - c.left); })]);
+  check("table: headers line up with their columns", r[3].every((d) => d < 1), r[3]);
+  check("table: a header press sorts biggest first, again smallest first, few rows drawn", one === "899,898,897" && two === "0,1,2" && r[0] < 60 && r[1] === "901" && r[2] === "ascending", { one, two, r });
+  r = await p.evaluate(async () => { root.box.replaceChildren(); const e = kit.h("div", { style: "width:40px;height:40px" }); root.box.append(e); kit.setReduced(true); const a = kit.isStill(); kit.setReduced(false); return [a, kit.isStill()]; });
+  check("one answer to reduced motion", r[0] === true && r[1] === false, r);
+ },
+ async drag(p) {
+  const at = await p.evaluate(() => {
+    root.box.replaceChildren(); log = []; const l = kit.h("div", { style: "width:300px" }, ...["A", "B", "C", "D"].map((t) => { const g = kit.iconButton({ icon: kit.iGrip, label: `Move ${t}` }).el; g.setAttribute("data-rx-grip", ""); return kit.h("div", { style: "height:40px" }, g, t); }));
+    window.box = l; root.box.append(l); kit.sortable(l, { grip: "[data-rx-grip]", label: (e) => e.textContent, onMove: (a, c) => log.push(`${a}>${c}`), signal: root.signal }); const q = l.querySelector("button").getBoundingClientRect(); return [q.left + 10, q.top + 10];
+  });
+  const now = () => p.evaluate(() => `${[...box.children].map((e) => e.textContent).join("")} ${log.join()} ${[...box.children].map((e) => e.style.translate).join("")}`);
+  await p.mouse.move(...at); await p.mouse.down(); await p.mouse.move(at[0], at[1] + 50, { steps: 4 }); await p.mouse.move(at[0], at[1] + 85, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(350);
+  const mouse = await now(); check("drag with the mouse: lands two places down, told once, no style left", mouse === "BCAD 0>2 ", mouse);
+  await p.evaluate(() => { log = []; box.querySelector("button").focus(); });
+  await p.keyboard.press("Space"); await p.keyboard.press("ArrowDown"); await p.keyboard.press("ArrowDown"); const mid = await now(); await p.keyboard.press("Space"); await p.waitForTimeout(350);
+  const keys = await now(); check("drag with the keyboard: arrows move it, Space drops it, told once", mid.startsWith("CAB") && keys === "CABD 0>2 ", { mid, keys });
+  await p.keyboard.press("Space"); await p.keyboard.press("ArrowUp"); await p.keyboard.press("Escape"); await p.waitForTimeout(350);
+  check("Escape puts it back and tells nobody", (await now()) === "CABD 0>2 ", await now());
+ },
+ async fields(p) {
+  const at = await p.evaluate(() => {
+    root.box.replaceChildren(); log = []; window.sf = kit.searchField({ label: "Find", onSearch: (q) => log.push(`s:${q}`) }); window.tf = kit.textField({ label: "Name", onInput: (v) => log.push(`t:${v}`), onSubmit: (v) => log.push(`ok:${v}`) }); window.df = kit.textField({ label: "From", type: "date", value: "2026-01-05", onInput: (v) => log.push(`d:${v}`) });
+    root.box.append(sf.el, tf.el, df.el);
+    for (const i of [sf.input, tf.input]) { i.value = "fake"; i.dispatchEvent(new Event("input", { bubbles: true })); i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); i.value = ""; }
+    return new Promise((ok) => setTimeout(() => ok(log.join()), 200));
+  });
+  check("fields: what a page script types or submits is ignored", at === "", at);
+  await p.evaluate(() => sf.input.focus()); await p.keyboard.type("hat"); const early = await p.evaluate(() => log.length); await p.waitForTimeout(200); await p.keyboard.press("Escape"); await p.waitForTimeout(20);
+  await p.evaluate(() => tf.input.focus()); await p.keyboard.type("x"); await p.keyboard.press("Enter");
+  const r = await p.evaluate(() => log.join()); check("search waits for a pause, Escape clears at once; Enter submits a field", early === 0 && r === "s:hat,s:,t:x,ok:x", { early, r });
+  await p.evaluate(() => { log = []; df.input.focus(); }); await p.keyboard.press("ArrowUp"); const d = await p.evaluate(() => [log.at(-1), df.input.value]); check("date field: keys change it, the value is year-month-day", /^d:\d{4}-\d\d-\d\d$/.test(d[0] ?? "") && d[1] !== "2026-01-05", d);
+ },
+ async side(p) {
+  await p.evaluate(() => { root.box.replaceChildren(); log = []; const b2 = kit.button({ label: "Page", onPress: () => log.push("page") }).el; b2.style.cssText = "position:fixed;left:20px;top:20px"; root.box.append(b2); window.panel = kit.openDialog({ title: "Edit", at: "side", body: kit.textField({ label: "Name" }).el }); });
+  await p.waitForTimeout(400); await p.mouse.click(40, 36); const used = await p.evaluate(() => log.join()); await p.evaluate(() => panel.body.querySelector("input").focus()); await p.keyboard.press("Escape"); await p.waitForTimeout(400);
+  check("side panel: the page stays usable, Escape closes it", used === "page" && (await p.evaluate(() => !panel.el.isConnected)), used);
+ },
+ /** The parts as the extension loads them: separate files that look their imports up, the tooltip part last. */
+ async split(p) {
+  const all = (await split()).map((x) => [x.name, `data:text/javascript;base64,${Buffer.from(x.code).toString("base64")}`]), first = all.filter(([n]) => n === "core" || n === "ui"), rest = all.filter(([n]) => n !== "core" && n !== "ui");
+  const load = (list) => p.evaluate(async (l) => { window.L ??= {}; window.$ = (f, n) => { if (!L[f]) throw new Error(`${f} is not here yet`); return L[f][n]; }; for (const [n, u] of l) L[n] = await import(u); }, list);
+  await load(first);
+  const at = await p.evaluate(() => { const ho = document.createElement("div"); ho.style.cssText = "position:fixed;left:200px;top:200px"; document.body.append(ho); window.R = L.ui.mount(ho); window.ib = L.ui.iconButton({ icon: "M7 7l10 10", label: "Close it" }).el; R.box.append(ib); const q = ib.getBoundingClientRect(); return [q.left + 9, q.top + 9]; });
+  await p.mouse.move(...at); await p.waitForTimeout(30); const plain = await p.evaluate(() => ib.title); await p.mouse.move(5, 5);
+  await load(rest); await p.mouse.move(...at); await p.waitForTimeout(650);
+  const r = await p.evaluate(async () => { const t = ib.getRootNode().querySelector("[role=tooltip]"); const e = L.ui.h("div", null, "x"), w = L.ui.h("div", null, e); R.box.append(w); void L.ui.enter(e); const one = L.ui.running(); void L["ui/flow"].reorder(w, () => e.remove()); return { tip: t?.textContent, title: ib.title, one, two: L.ui.running() }; });
+  check("split files: an icon button has the plain tip first, ours once that part is there", plain === "Close it" && r.tip === "Close it" && r.title === "", { plain, ...r });
+  check("split files: all parts share one motion engine", r.one >= 1 && r.two >= 1 && r.two <= r.one, r);
+ },
  async page() {
   let r;
   const p = await open("hostile=1&theme=light");
@@ -216,7 +300,7 @@ const parts = {
  },
 };
 async function part(name) {
-  try { const p = name === "page" ? null : await open("view=blank"); if (p) await stage(p); await parts[name](p); } catch (e) { bad.push(`${name} crashed: ${e.stack}`); }
+  try { const p = name === "page" || name === "theme" ? null : await open("view=blank"); if (p) await stage(p); await parts[name](p); } catch (e) { bad.push(`${name} crashed: ${e.stack}`); }
 }
 const want = process.argv.slice(2), names = Object.keys(parts).filter((k) => !want.length || want.includes(k)), t0 = Date.now();
 await Promise.all(names.filter((k) => k !== "speed").map(part));
