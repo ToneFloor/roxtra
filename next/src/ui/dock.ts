@@ -8,7 +8,7 @@ const CSS = `
 .k-dk{position:fixed;inset:auto 0 0;display:grid;grid-template-columns:1fr auto 1fr;align-items:end;gap:16px;width:auto;margin:0;padding:0 16px 16px;border:0;background:none;color:inherit;overflow:visible;pointer-events:none}
 .k-dk>div{display:flex;flex-direction:column;align-items:center;gap:8px;min-width:0}.k-dk>:first-child{align-items:start}.k-dk>:last-child{align-items:end}
 .k-dk>div>*{pointer-events:auto;max-width:100%}`;
-type Stand = { el: HTMLElement; host: HTMLElement | null; watch: ResizeObserver | null };
+type Stand = { el: HTMLElement; host: HTMLElement | null; off: () => void };
 let page: Stand | null = null;
 const tops = new WeakMap<HTMLElement, Stand>();
 const COLUMN = { left: 0, middle: 1, right: 2 } as const;
@@ -25,7 +25,7 @@ function stand(): Stand {
   use(CSS);
   const top = windows.at(-1), old = top ? tops.get(top.box) : page;
   if (old?.el.isConnected) return old;
-  const el = h("div", { class: "k-dk", role: "region", "aria-label": "Messages from ROXTRA" }, h("div"), h("div"), h("div")), s: Stand = { el, host: null, watch: null };
+  const el = h("div", { class: "k-dk", role: "region", "aria-label": "Messages from ROXTRA" }, h("div"), h("div"), h("div")), s: Stand = { el, host: null, off: () => {} };
   if (top) {
     tops.set(top.box, s); top.box.append(el);
     // the window goes, its messages stay
@@ -35,7 +35,12 @@ function stand(): Stand {
     el.popover = "manual";
     mount(s.host).box.append(el);
     const chat = document.querySelector("#chat-container");
-    if (chat) { s.watch = new ResizeObserver(() => clear(s)); for (const c of [chat, ...chat.children]) s.watch.observe(c); }
+    if (chat) {
+      // a chat window is added when it opens, and its container has no size of its own
+      const size = new ResizeObserver(() => clear(s)), all = () => { for (const c of [chat, ...chat.children]) size.observe(c); }, kids = new MutationObserver(all);
+      all(); kids.observe(chat, { childList: true });
+      s.off = () => { size.disconnect(); kids.disconnect(); };
+    }
     page = s;
   }
   clear(s);
@@ -45,7 +50,7 @@ function stand(): Stand {
 /** Nothing left on the page: take the whole thing away again. */
 function tidy(): void {
   if (!page || [...page.el.children].some((c) => c.childElementCount)) return;
-  page.watch?.disconnect(); page.host?.remove(); page = null;
+  page.off(); page.host?.remove(); page = null;
 }
 
 export const dock: Dock = (el, side = "middle") => {

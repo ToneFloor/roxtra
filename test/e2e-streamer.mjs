@@ -201,7 +201,7 @@ try {
   await part("the bundle", async () => {
     // ── A8. No observers / timers in the bundle ──
     // the files that hide: the one before the first paint, the masks, the shortcut and the page styles. The pill comes later and only shows.
-    const src = ["content/early-look-first.js", "f/look-mode.js", "f/look-hotkey.js", "f/look-style.js"].map((n) => fs.readFileSync(path.join(EXT, n), "utf8")).join("\n");
+    const src = ["content/early-look-first.js", "f/look-mode.js", "f/look-hotkey.js", "f/look-toggle.js", "f/look-style.js"].map((n) => fs.readFileSync(path.join(EXT, n), "utf8")).join("\n");
     check("bundle has no MutationObserver, setInterval, setTimeout, fetch or XHR", !/MutationObserver|setInterval|setTimeout|fetch\(|XMLHttpRequest|IntersectionObserver/.test(src));
     check("no page errors (mock)", errs.length === 0, errs.join("|"));
   });

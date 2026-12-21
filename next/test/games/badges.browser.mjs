@@ -3,7 +3,7 @@
 // your own badges are read before you ask for the hidden ones.
 import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
-import { badge, checks, choose, gamePage, inside, record, ROUTES, until } from "./page.mjs";
+import { badge, checks, choose, gamePage, inside, press, record, ROUTES, until } from "./page.mjs";
 
 const b = await openBrowser(), many = Array.from({ length: 40 }, (_, i) => badge(i + 1));
 const DATES = "https://badges.roblox.com/v1/users/1/badges/awarded-dates*", LIST = "https://badges.roblox.com/v1/universes/7/badges*", MINE = "https://badges.roblox.com/v1/users/1/badges?*";
@@ -34,7 +34,7 @@ await checks(b, {
   async "a failed sort says so"() {
     const p = await show(gamePage(), { ...ROUTES, [LIST]: record((q, n) => n === 1 ? { status: 500 } : { json: { data: many, nextPageCursor: null } }) });
     await pick(p, "Name (A-Z)"); await until(() => inside(p, ".rx-bsort"), /Couldn't load all badges/, "message"); assert.equal(await p.locator(".game-badges-list > ul.stack-list").isVisible(), true);
-    await p.locator(".rx-bsort").getByRole("button", { name: "Retry" }).click(); await until(() => names(p).then((x) => x.length), 15, "after Retry");
+    await press(p.locator(".rx-bsort").getByRole("button", { name: "Retry" })); await until(() => names(p).then((x) => x.length), 15, "after Retry");
   },
   async "hidden badges"() {
     const mine = record({ data: [badge(1), badge(77, { enabled: false }), badge(78, { awarder: { id: 999, type: "Place" } })], nextPageCursor: null });

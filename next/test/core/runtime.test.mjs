@@ -110,6 +110,14 @@ test("reserved space is there before the feature, is filled by it, survives a re
   assert.equal(document.querySelector("[data-rx-slot=a]"), null);
 });
 
+test("an element taken away with the exit animation shows again when it is placed again", async () => {
+  let ctx; const one = page.el("div", { id: "again" }), at = { at: "body", where: "last" };
+  await boot({ a: ["games.badges", ["game"], "now", (c) => { ctx = c; }] });
+  core.motion.leave = async (el) => { el.hidden = true; };
+  await ctx.place(one, at)(); assert.equal(one.isConnected, false);
+  ctx.place(one, at); assert.deepEqual([one.isConnected, one.hidden, one.inert], [true, false, false]);
+});
+
 test("switching off lets the UI animate out, pressing it meanwhile is impossible, and a page change does not wait", async () => {
   const left = [];
   await boot({ a: ["games.badges", ["game"], "now", (ctx) => { ctx.place(page.el("div", { id: "ours" }), { at: "body", where: "last" }); }] });
