@@ -102,4 +102,4 @@ for (const o of OPTIONS) {
   assert.ok(S.matches(words, o.label), `${o.id} is found by its old label "${o.label}"`);
 }
 assert.ok(S.matches(data.more["servers.joinMode"].words, "Roblox chooses"), "the page's own choice names are searched");
-assert.ok(!S.matches(data.more["peek.enabled"].words, "over"), "still word starts only");
+assert.ok(!S.matches(data.more["peek.enabled"].words, "ards"), "still word starts only");
