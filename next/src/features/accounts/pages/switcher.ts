@@ -1,0 +1,155 @@
+// The content of the Switch Accounts window on www.roblox.com: our own page in a frame, so nothing about accounts passes through Roblox's page.
+// The worker lets it do only what the window needs. What it shows is decided in window/model.ts; here it is drawn.
+import { button, h, icon, mount, real } from "../../../ui";
+import { avatar, badge, enterAll, progress, reorder, skeleton, swap } from "../../../ui/flow.shared";
+import { textField } from "../../../ui/forms.shared";
+import { iCheck, iPlus, iWarn } from "../../../ui/icons";
+import { ownPage } from "../../../ui/own-page";
+import { ask, openAccounts } from "../link";
+import { type Action, type Row, switcher, type View } from "../window/model";
+import { frameToken, WWW } from "../window/token";
+
+ownPage(new URLSearchParams(location.search).get("t") === "light" ? "light" : "dark");
+const main = document.getElementById("root")!, host = h("div", { style: "height:100%" });
+main.append(host);
+const root = mount(host, { css: `
+.rx{height:100%}.rx>.k-pane{height:100%}
+.v{display:flex;flex-direction:column;height:100%}
+.scroll{flex:1;min-height:0;padding:0 16px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.foot{display:flex;gap:var(--rx-s2);padding:var(--rx-s3) var(--rx-s5) var(--rx-s4)}.foot>*{flex:1}
+.foot.col{flex-direction:column}.foot.col>*{flex:none}
+.note{display:flex;align-items:center;gap:var(--rx-s2);margin:0 var(--rx-s5) var(--rx-s2);color:var(--rx-text)}.note.bad,.say.bad .k-ic{color:var(--rx-neg)}.note>span{flex:1}
+li{position:relative;display:flex;align-items:center;gap:var(--rx-s2);border-radius:var(--rx-r2)}
+.row{display:flex;flex:1;align-items:center;gap:var(--rx-s3);min-width:0;min-height:64px;padding:var(--rx-s2);border:0;border-radius:var(--rx-r2);background:none;color:inherit;text-align:start;cursor:pointer}
+.row[aria-current]{cursor:default;--tint:transparent;--tint-press:transparent}
+.who{flex:1;min-width:0}.who>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.who>b{font-size:16px;line-height:22px}
+.tick{color:var(--rx-text-strong)}
+li>.k-btn{margin-right:var(--rx-s2)}li>.k-bar{position:absolute;inset:auto 8px 2px;height:2px}
+ul{transition:opacity var(--rx-dur-2) var(--rx-ease)}.v[data-busy] li:not([data-at]){opacity:.5}
+.wait{display:flex;align-items:center;gap:var(--rx-s3);min-height:64px;padding:var(--rx-s2)}.wait>:last-child{width:45%}
+.say{display:grid;align-content:center;justify-items:center;gap:var(--rx-s3);flex:1;padding:var(--rx-s4) var(--rx-s5);text-align:center;font-size:16px;line-height:24px}
+.lock{flex:1;display:grid;align-content:center;padding:0 var(--rx-s5)}` });
+const box = root.box;
+
+const close = () => parent.postMessage({ rxAcct: 1, close: true }, WWW);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") close();
+  if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault(); // the key that opened the window may still be down
+}, true);
+
+// ── drawing. The same kind of view is changed in place; another one slides in ──
+type Drawn = { kind: View["kind"]; el: HTMLElement; update(v: View): void; first?: HTMLElement };
+let drawn: Drawn | null = null, working: (() => void) | null = null;
+const buttons = new Map<Action, ReturnType<typeof button>>(), lines = new Map<Row, HTMLElement>();
+
+function press(a: Action, more: { wide?: boolean; size?: "s"; quiet?: boolean } = {}): HTMLElement {
+  const b = button({ label: a.label, kind: a.main ? "primary" : more.quiet ? "quiet" : "normal", wide: more.wide, size: more.size, icon: a.id === "add" ? iPlus : null, onPress: () => void a.run() });
+  if (a.id) b.el.id = a.id;
+  buttons.set(a, b);
+  return b.el;
+}
+const foot = (actions: Action[], col = false) => h("div", { class: `foot${col ? " col" : ""}` }, actions.map((a, i) => press(a, { quiet: i > 0 && !a.main })));
+
+function list(): Drawn {
+  const ul = h("ul", { "aria-label": "Saved accounts" }), notes = h("div", { "aria-live": "polite" }), end = h("div"), el = h("div", { class: "v" }, notes, h("div", { class: "scroll" }, ul), end);
+  type Line = { li: HTMLElement; hit: HTMLButtonElement; side: HTMLElement; row: Row; face: string };
+  const have = new Map<number, Line>(), wait = h("li", { class: "wait", "aria-hidden": "true" }, skeleton("circle", { width: 48 }), skeleton("text"));
+  function line(row: Row): Line {
+    const hit = h("button", { type: "button", class: "row tint", "data-user": row.who.userId }), side = h("span"), li = h("li", null, hit, side), l: Line = { li, hit, side, row, face: "" };
+    side.style.display = "contents";
+    hit.addEventListener("click", (e) => { if (real(e)) void l.row.press?.(); });
+    return l;
+  }
+  function fill(l: Line, row: Row, save: Action | null): void {
+    const { who } = row, name = who.displayName || who.name, face = JSON.stringify([name, who.name, row.avatar, row.label, row.color, !row.press]);
+    l.row = row; lines.set(row, l.li);
+    if (l.face !== face) {
+      l.face = face;
+      l.hit.replaceChildren(avatar({ name, src: row.avatar || null, size: 48 }), h("span", { class: "who" }, h("b", null, name), h("span", { class: "muted" }, "@" + who.name)), ...(row.label ? [badge(row.label, { color: row.color })] : []), ...(row.press ? [] : [h("span", { class: "tick", role: "img", "aria-label": "Signed in now" }, icon(iCheck, 24))]));
+    }
+    if (row.press) { l.hit.removeAttribute("aria-current"); l.hit.setAttribute("aria-label", `Switch to ${name}, @${who.name}`); }
+    else { l.hit.setAttribute("aria-current", "true"); l.hit.removeAttribute("aria-label"); }
+    l.side.replaceChildren(...(save ? [press(save, { size: "s" })] : []));
+  }
+  function update(v: View): void {
+    if (v.kind !== "list") return;
+    lines.clear();
+    const all = [...(v.now ? [v.now] : []), ...v.rows], keep = new Set(all.map((r) => r.who.userId));
+    const change = () => {
+      for (const [id, l] of have) if (!keep.has(id)) { l.li.remove(); have.delete(id); }
+      const kids = all.map((r) => { const l = have.get(r.who.userId) ?? line(r); have.set(r.who.userId, l); fill(l, r, r === v.now ? v.save : null); return l.li; });
+      if (v.checking) kids.unshift(wait); else wait.remove();
+      kids.forEach((k, i) => { if (ul.children[i] !== k) ul.insertBefore(k, ul.children[i] ?? null); });
+    };
+    if (el.isConnected) void reorder(ul, change); else change();
+    notes.replaceChildren(...(v.error ? [h("p", { class: "note bad", role: "alert" }, icon(iWarn, 20), h("span", null, v.error))] : []), ...(v.warn ? [h("p", { class: "note", role: "alert" }, icon(iWarn, 20), h("span", null, v.warn.text), press(v.warn.again, { size: "s" }))] : []),
+      ...(all.length || v.checking ? [] : [h("p", { class: "note" }, "No accounts saved yet.")]));
+    const at = root.box.querySelector<HTMLElement>(".foot :focus")?.id;
+    end.replaceChildren(foot(v.actions));
+    if (at) end.querySelector<HTMLElement>("#" + at)?.focus();
+  }
+  return { kind: "list", el, update };
+}
+function lock(): Drawn {
+  let send: (pass: string) => Promise<void> = async () => {};
+  const go = () => void send(pass.input.value), pass = textField({ label: "Passphrase", type: "password", onSubmit: go, onInput: () => pass.set({ error: null }) });
+  pass.input.setAttribute("data-ax", "pass");
+  const ok: Action = { label: "Unlock", main: true, run: async () => go() }, end = h("div");
+  const el = h("div", { class: "v" }, h("div", { class: "lock" }, pass.el), end);
+  return { kind: "lock", el, first: pass.input, update(v) {
+    if (v.kind !== "lock") return;
+    send = v.unlock; pass.set({ error: v.error || null });
+    end.replaceChildren(foot([ok, ...v.actions], true));
+    if (v.error) (pass.input as HTMLInputElement).select();
+  } };
+}
+function say(): Drawn {
+  const el = h("div", { class: "v" });
+  return { kind: "say", el, update(v) {
+    if (v.kind !== "say") return;
+    const main = v.actions.findIndex((a) => a.main), actions = main > 0 ? [v.actions[main]!, ...v.actions.filter((_, i) => i !== main)] : v.actions;
+    el.replaceChildren(h("div", { class: `say${v.bad ? " bad" : ""}`, role: v.bad ? "alert" : null }, v.bad ? icon(iWarn, 28) : null, h("p", null, v.text)), foot(actions, true));
+  } };
+}
+/** Never a button: a held Enter must not switch accounts. */
+const home = () => (drawn?.first ?? main).focus({ preventScroll: true });
+addEventListener("focus", () => { if (document.activeElement === document.body) home(); }); // the browser can hand us the focus late
+
+function show(v: View): void {
+  buttons.clear();
+  if (drawn?.kind === v.kind && v.kind !== "say") return drawn.update(v);
+  const from = !drawn ? "fade" : v.kind === "list" ? "left" : "right", next = v.kind === "list" ? list() : v.kind === "lock" ? lock() : say();
+  next.update(v); drawn = next;
+  void swap(box, next.el, { from });
+  if (v.kind === "list") void enterAll(next.el.querySelectorAll<HTMLElement>("li"));
+  home();
+}
+function busy(on: boolean, at: Action | Row | null): void {
+  working?.(); working = null;
+  const el = drawn?.el;
+  if (!on || !el) return;
+  const li = at && "who" in at ? lines.get(at) : undefined, b = at && !("who" in at) ? buttons.get(at) : at === null && drawn?.kind === "lock" ? [...buttons].find(([a]) => a.label === "Unlock")?.[1] : undefined;
+  const line = li ? progress({ label: "Switching", value: null }).el : null;
+  if (line) { li!.append(line); li!.setAttribute("data-at", ""); }
+  el.setAttribute("data-busy", ""); b?.set({ busy: true });
+  working = () => { el.removeAttribute("data-busy"); li?.removeAttribute("data-at"); line?.remove(); b?.set({ busy: false }); };
+}
+
+// ── the secret, then the list ──
+let token = "";
+const ui = switcher({
+  ask: async (op, input) => {
+    // the very first question can come before the worker knows this frame: the browser lists it a moment later
+    for (let i = 0; ; i++) try { return await ask(op, { ...input, token }); } catch (e) {
+      if ((e as { code?: string }).code !== "sender" || i > 2 || drawn) throw e;
+      await new Promise((r) => setTimeout(r, 60 * (i + 1)));
+    }
+  },
+  manage() { void openAccounts(); close(); }, show, busy,
+});
+const strange = () => show({ kind: "say", bad: true, text: "Close this window and open it again from the gear menu.", actions: [] });
+const start = (t: string) => { if (token) return; token = t; void ui.start(); };
+if (!frameToken({ parent, top, self: window, ancestors: location.ancestorOrigins, listen: (run) => addEventListener("message", run) }, start)) strange();
+else setTimeout(() => { if (!token) strange(); }, 5000);
+// The worker forgot this window: another tab opened one, or this page is gone.
+chrome.storage.session?.onChanged?.addListener((c) => { for (const [k, v] of Object.entries(c)) if (token && k.startsWith("rx.accounts.window.") && !v.newValue && (v.oldValue as { token?: string } | undefined)?.token === token) close(); });
