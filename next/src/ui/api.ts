@@ -16,7 +16,8 @@ export interface UiRoot { readonly host: HTMLElement; /** Append your UI here. *
 export type Mount = (host: HTMLElement, o?: MountOptions) => UiRoot;
 
 // ── guard ──────────────────────────────────────────────────────────────────────
-/** The element is on screen, at least 8x8 px, and its opacity including parents is `min` (default .5) or more. */
+/** The element is on screen, at least 8x8 px, nothing that takes clicks lies over all of it, and its opacity including parents is `min` (default .5) or more.
+ *  Not covered: a page element drawn on top with pointer-events:none. So account actions go through `confirm`, which sits in the browser's top layer. */
 export type Seen = (el: Element, min?: number) => boolean;
 /** A real user event on an element that is `seen`. Kit controls already check this. */
 export type Real = (e: Event, min?: number) => boolean;
@@ -26,16 +27,20 @@ export type Side = "up" | "down" | "left" | "right";
 /** true when it ran to the end, false when something newer took over. Never wait for it before doing the work. */
 export type Done = Promise<boolean>;
 export type SetReduced = (on: boolean) => void;                                   // the perf.reduceMotion setting; the system setting is read by the kit
+export type IsStill = () => boolean;                                               // true: skip your own motion too (3D views)
 export type Enter = (el: HTMLElement, o?: { from?: Side | "scale" | "fade"; delay?: number }) => Done;
 export type Exit = (el: HTMLElement, o?: { to?: Side | "scale" | "fade"; /** Default true. false: `hidden` instead of removed. */ remove?: boolean }) => Done;
 export type EnterAll = (els: Iterable<HTMLElement>) => Done;                       // staggered; only the first 8 wait, off screen ones just appear
-/** Measure the children, run `change` (add, remove, move them), then glide every child to its new place. New ones enter, removed ones leave. */
+/** Measure the children, run `change` (add, remove, move, hide, or set CSS `order`), then glide every child to its new place. New ones enter, removed ones leave.
+ *  Works on Roblox's own lists: nothing is moved in the page, no style stays behind, off screen children are left alone. */
 export type Reorder = (parent: HTMLElement, change: () => void) => Done;
 export type Collapse = (el: HTMLElement, open: boolean) => Done;                   // height open and close; what is below glides along
 /** `el` grows out of `from` (a card) into its own place. unmorph goes back. */
 export type Morph = (el: HTMLElement, from: Element) => Done;
 /** Replace everything in `box`: old content leaves, new content enters. Use it for tabs, pages, and loading to loaded. */
 export type Swap = (box: HTMLElement, next: Child, o?: { from?: Side | "fade" }) => Done;
+/** Slide a highlight (position:absolute, same parent) onto `target`. The first time it just appears there. */
+export type Glide = (highlight: HTMLElement, target: HTMLElement) => void;
 export interface SortableOptions { /** Selector of the grip inside an item. */ grip: string; onMove(from: number, to: number): void; label?(item: HTMLElement): string; signal?: AbortSignal }
 export type Sortable = (list: HTMLElement, o: SortableOptions) => void;            // drag with the mouse or a finger; Space, arrows, Space on the keyboard
 
@@ -46,6 +51,10 @@ export interface ButtonOptions extends Partial<ButtonState> { label: string; kin
 export type Button = (o: ButtonOptions) => Handle<ButtonState>;
 export interface IconButtonOptions extends Omit<ButtonOptions, "wide" | "kind"> { icon: IconPath; /** Shown as a tooltip and read out. */ label: string; kind?: "normal" | "quiet" | "danger" }
 export type IconButton = (o: IconButtonOptions) => Handle<ButtonState>;
+/** A small round button for Roblox's own tiles. Lives in the page itself: no shadow root per tile. */
+export type TileButton = (o: { icon: IconPath; label: string; pressed?: boolean; onPress(e: MouseEvent): void }) => Handle<{ icon: IconPath; label: string; pressed: boolean; disabled: boolean }>;
+/** A filter (onPress, pressed) or a tag that can go (onRemove). */
+export type Chip = (o: { label: string; count?: number; pressed?: boolean; onPress?(): void; onRemove?(): void }) => Handle<{ label: string; count: number; pressed: boolean }>;
 
 // ── inputs ─────────────────────────────────────────────────────────────────────
 export interface CheckState { checked: boolean; disabled: boolean }
@@ -61,8 +70,12 @@ export interface SliderState { value: number; disabled: boolean }
 export interface SliderOptions extends Partial<SliderState> { label: string; hideLabel?: boolean; min: number; max: number; step?: number; value: number; format?(v: number): string; /** While dragging. */ onInput?(v: number): void; /** When let go. */ onChange?(v: number): void }
 export type Slider = (o: SliderOptions) => Handle<SliderState>;
 export interface TextState { value: string; disabled: boolean; /** Shown under the field and read out. */ error: string | null }
-export interface TextOptions extends Partial<TextState> { label: string; hideLabel?: boolean; placeholder?: string; type?: "text" | "password" | "number"; maxLength?: number; onInput?(v: string): void; /** Enter. */ onSubmit?(v: string): void }
-export type TextField = (o: TextOptions) => Handle<TextState> & { readonly input: HTMLInputElement };
+export interface TextOptions extends Partial<TextState> { label: string; hideLabel?: boolean; placeholder?: string; type?: "text" | "password" | "number"; maxLength?: number; /** More than one line. */ rows?: number; onInput?(v: string): void; /** Enter. */ onSubmit?(v: string): void }
+export type TextField = (o: TextOptions) => Handle<TextState> & { readonly input: HTMLInputElement | HTMLTextAreaElement };
+/** The computer's own colour picker plus the code as text. `value` is always #rrggbb. */
+export type ColorField = (o: { label: string; value: string; onChange(hex: string): void }) => Handle<{ value: string }>;
+/** Two to five choices side by side with a sliding marker. */
+export type Segments = <V extends string>(o: { label: string; value: V; choices: readonly Choice<V>[]; onChange(v: V): void }) => Handle<{ value: V }>;
 export interface SearchOptions { label: string; placeholder?: string; value?: string; /** 120 ms after the last key; at once on clear. */ onSearch(q: string): void }
 export type SearchField = (o: SearchOptions) => Handle<{ value: string }> & { readonly input: HTMLInputElement };
 
@@ -72,16 +85,18 @@ export type Tabs = <V extends string>(o: TabsOptions<V>) => Handle<{ value: V }>
 export interface MenuItem { label: string; icon?: IconPath; hint?: string; danger?: boolean; disabled?: boolean; checked?: boolean; onPress(e: Event): void }
 export interface Floating { readonly el: HTMLElement; readonly closed: Promise<void>; close(): void }
 export type OpenMenu = (anchor: HTMLElement, o: { label: string; items: readonly (MenuItem | "line")[] }) => Floating;
+/** Focus goes in, Tab stays inside, and closing gives it back to the anchor. */
 export type OpenPopover = (anchor: HTMLElement, o: { label: string; body: Child; side?: Side }) => Floating;
 export type Tooltip = (anchor: HTMLElement, text: string | (() => string)) => void;
-export interface DialogOptions { title: string; body: Child; /** Right side, main one last. */ actions?: readonly HTMLElement[]; size?: "s" | "m" | "l"; /** Grow out of this card and go back into it. */ from?: Element; closed?: boolean; css?: string; onClose?(): void }
+export interface DialogOptions { title: string; body: Child; /** Right side, main one last. */ actions?: readonly HTMLElement[]; size?: "s" | "m" | "l"; /** "top": near the top, without a title bar (the title is read out). "side": a panel on the right that leaves the page usable. */ at?: "middle" | "top" | "side"; /** Grow out of this card and go back into it. */ from?: Element; closed?: boolean; css?: string; onClose?(): void }
 export interface Dialog extends Floating { readonly root: UiRoot; readonly body: HTMLElement }
 export type OpenDialog = (o: DialogOptions) => Dialog;
-/** Always in a closed root. Resolves true only for a real press on a confirm button the user could see. `word`: must be typed first. */
+/** Always in a closed root and in the browser's top layer, in colours that are checked to be readable. Focus starts on Cancel.
+ *  Resolves true only for a real press on a confirm button the user could see. `word`: must be typed first. */
 export interface ConfirmOptions { title: string; body: Child; confirm: string; cancel?: string; danger?: boolean; word?: string }
 export type Confirm = (o: ConfirmOptions) => Promise<boolean>;
-export interface ToastOptions { text: string; kind?: "info" | "good" | "bad"; action?: { label: string; onPress(): void }; /** Default 5000. 0 stays until closed. */ ms?: number }
-export type Toast = (o: ToastOptions) => { close(): void };
+export interface ToastOptions { text: string; /** Under the text: a second line, a picture, a progress bar. */ body?: Child; kind?: "info" | "good" | "bad"; action?: { label: string; onPress(): void }; /** Default 5000. 0 stays until closed. */ ms?: number }
+export type Toast = (o: ToastOptions) => { set(p: { text: string }): void; close(): void };
 
 // ── content ────────────────────────────────────────────────────────────────────
 export interface CardOptions { body: Child; /** Makes the whole card one button (or link) with this name. Controls inside still work. */ label?: string; href?: string; onPress?(e: MouseEvent): void }
@@ -95,8 +110,12 @@ export type RollingNumber = (value: number, format?: (v: number) => string) => H
 /** Grey blocks the size of what is coming, so nothing jumps. "text" rows, a "box", or a "circle". */
 export type Skeleton = (shape: "text" | "box" | "circle", o?: { width?: number | string; height?: number; count?: number }) => HTMLElement;
 export type EmptyState = (o: { title: string; text?: string; icon?: IconPath; action?: HTMLElement }) => HTMLElement;
-export type Badge = (text: string, o?: { tone?: "neutral" | "good" | "warn" | "bad"; icon?: IconPath; dot?: boolean }) => HTMLElement;
+export type Badge = (text: string, o?: { /** The user's own colour; the text stays readable. */ color?: string; tone?: "neutral" | "good" | "warn" | "bad"; icon?: IconPath; dot?: boolean }) => HTMLElement;
 /** `value` 0 to 1, or null when unknown. */
 export type Progress = (o: { label: string; value: number | null }) => Handle<{ value: number | null }>;
-/** Put on anything private: it is blurred in streamer mode, inside shadow roots too. */
-export type Mask = <E extends HTMLElement>(el: E) => E;
+/** The person's picture, or their initial while it loads or when there is none. */
+export type Avatar = (o: { name: string; src?: string | null; size?: number }) => HTMLElement;
+/** Blurs `el` while streamer mode hides that part, also inside closed roots. Whoever answers for privacy sets --rx-mask-<part> on <html>. */
+export type Mask = <E extends HTMLElement>(el: E, part: string) => E;
+/** Your rules for things that live in Roblox's own DOM, once per page, with the tokens ready to use. Prefix every selector with rx-. */
+export type PageCss = (css: string) => void;

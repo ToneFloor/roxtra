@@ -5,7 +5,7 @@ import { mount, use } from "./style";
 
 // Everything that floats next to a control: menu, select, popover, tooltip. The browser's top layer keeps it above Roblox's own z-indexes and out of reach of clipping parents.
 const CSS = `
-.fl{position:fixed;inset:auto;margin:0;padding:6px;border:0;border-radius:var(--rx-r3);background:var(--rx-surface-2);color:var(--rx-text);box-shadow:var(--rx-shadow-2);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;max-width:min(360px,calc(100vw - 16px))}`;
+.k-fl{position:fixed;inset:auto;margin:0;padding:6px;border:0;border-radius:var(--rx-r3);background:var(--rx-surface-2);color:var(--rx-text);box-shadow:var(--rx-shadow-2);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;max-width:min(360px,calc(100vw - 16px))}`;
 
 interface Open { el: HTMLElement; anchor: HTMLElement; close(): void }
 const stack: Open[] = [];
@@ -64,7 +64,7 @@ export function show(el: HTMLElement, anchor: HTMLElement, o: { side?: Side; mid
   wish.set(el, o);
   const at = home(anchor);
   goneOf.set(el, at.gone);
-  el.classList.add("fl");
+  el.classList.add("k-fl");
   el.popover = "manual";
   at.box.append(el);
   el.showPopover();
