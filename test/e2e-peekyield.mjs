@@ -56,52 +56,77 @@ try {
   });
   const hoverAvatar = async () => { await page.hover(".avatar-card-link"); await page.locator("#rx-peek:popover-open .name", { hasText: "Friend 101" }).waitFor(); await page.waitForTimeout(450); };
 
-  await visit();
-  await hoverAvatar();
-  let s = await state();
-  check("peek opens next to Roblox's card", s.shown && s.side === "right" && s.inView, JSON.stringify(s));
-  check("Join button not covered (elementFromPoint = Join)", s.joinHit && !s.overlap);
+  /** One run shows everything: when a wait throws, that step is counted as failed and the next one still runs. After the first failure nothing waits long. */
+  const step = async (what, run) => {
+    try { await run(); } catch (e) {
+      check(`step "${what}" ran to its end`, false, e.message);
+      ctx.setDefaultTimeout(8000); ctx.setDefaultNavigationTimeout(30_000);
+      for (const p of ctx.pages()) await p.keyboard.press("Escape").catch(() => {});
+    }
+  };
+  let s; // set in one step, used in another
+  await step("beside Roblox's card", async () => {
+    await visit();
+    await hoverAvatar();
+    s = await state();
+    check("peek opens next to Roblox's card", s.shown && s.side === "right" && s.inView, JSON.stringify(s));
+    check("Join button not covered (elementFromPoint = Join)", s.joinHit && !s.overlap);
+  });
 
-  await visit({ lateMs: 700 }); // Roblox opens its card after ours is already up
-  await hoverAvatar();
-  await page.waitForTimeout(700);
-  s = await state();
-  check("late Roblox card: peek moves out of the way", s.shown && s.joinHit && !s.overlap, JSON.stringify(s));
+  await step("Roblox's card comes late", async () => {
+    await visit({ lateMs: 700 }); // Roblox opens its card after ours is already up
+    await hoverAvatar();
+    await page.waitForTimeout(700);
+    s = await state();
+    check("late Roblox card: peek moves out of the way", s.shown && s.joinHit && !s.overlap, JSON.stringify(s));
+  });
 
-  await visit({ left: 1150 }); // no room on the right
-  await hoverAvatar();
-  s = await state();
-  check("right edge: peek goes left of Roblox's card, in view", s.shown && s.side === "left" && s.joinHit && s.inView, JSON.stringify(s));
+  await step("at the right edge", async () => {
+    await visit({ left: 1150 }); // no room on the right
+    await hoverAvatar();
+    s = await state();
+    check("right edge: peek goes left of Roblox's card, in view", s.shown && s.side === "left" && s.joinHit && s.inView, JSON.stringify(s));
+  });
 
-  await visit();
-  await hoverAvatar();
-  await page.hover("#join");
-  await page.waitForTimeout(350); // it fades out first
-  check("pointer into Roblox's card closes the peek", !(await state()).shown);
-  await page.click("#join");
-  check("Join click reaches Roblox", await page.evaluate(() => document.getElementById("join").dataset.clicked === "1"));
-  await page.hover("#pop a");
-  await page.waitForTimeout(500);
-  check("links inside Roblox's card don't open a peek", !(await state()).shown);
+  await step("the pointer goes into Roblox's card", async () => {
+    await visit();
+    await hoverAvatar();
+    await page.hover("#join");
+    await page.waitForTimeout(350); // it fades out first
+    check("pointer into Roblox's card closes the peek", !(await state()).shown);
+    await page.click("#join");
+    check("Join click reaches Roblox", await page.evaluate(() => document.getElementById("join").dataset.clicked === "1"));
+    await page.hover("#pop a");
+    await page.waitForTimeout(500);
+    check("links inside Roblox's card don't open a peek", !(await state()).shown);
+  });
 
-  await visit({ cls: "unknown-card" }); // Roblox renames its classes: a portaled floating card is still respected
-  await hoverAvatar();
-  s = await state();
-  check("unknown class, portaled card: still not covered", s.shown && s.joinHit && !s.overlap, JSON.stringify(s));
+  await step("a card of an unknown class", async () => {
+    await visit({ cls: "unknown-card" }); // Roblox renames its classes: a portaled floating card is still respected
+    await hoverAvatar();
+    s = await state();
+    check("unknown class, portaled card: still not covered", s.shown && s.joinHit && !s.overlap, JSON.stringify(s));
+  });
 
-  // Break tests: the probe must be able to fail. A card ROXTRA can't recognise (unknown class, not portaled) is covered
-  // (the old behaviour), and with no Roblox card the peek still opens straight below the avatar.
-  await visit({ cls: "unknown-card", wrap: true });
-  await hoverAvatar();
-  s = await state();
-  check("break test: unrecognised card IS covered (probe can fail)", s.shown && !s.joinHit && s.overlap, JSON.stringify(s));
-  await visit({ lateMs: 60000 });
-  await hoverAvatar();
-  check("no Roblox card: peek directly below avatar", await page.evaluate(() => {
-    const a = document.querySelector(".avatar-card-link").getBoundingClientRect(), p = document.getElementById("rx-peek").getBoundingClientRect();
-    return Math.abs(p.top - (a.bottom + 8)) < 2 && Math.abs(p.left - a.left) < 2;
-  }));
-  check("no page errors", !errors.length, errors.join(" | "));
+  await step("break test", async () => {
+    // Break tests: the probe must be able to fail. A card ROXTRA can't recognise (unknown class, not portaled) is covered
+    // (the old behaviour), and with no Roblox card the peek still opens straight below the avatar.
+    await visit({ cls: "unknown-card", wrap: true });
+    await hoverAvatar();
+    s = await state();
+    check("break test: unrecognised card IS covered (probe can fail)", s.shown && !s.joinHit && s.overlap, JSON.stringify(s));
+  });
+  await step("no Roblox card", async () => {
+    await visit({ lateMs: 60000 });
+    await hoverAvatar();
+    check("no Roblox card: peek directly below avatar", await page.evaluate(() => {
+      const a = document.querySelector(".avatar-card-link").getBoundingClientRect(), p = document.getElementById("rx-peek").getBoundingClientRect();
+      return Math.abs(p.top - (a.bottom + 8)) < 2 && Math.abs(p.left - a.left) < 2;
+    }));
+  });
+  await step("no errors", async () => {
+    check("no page errors", !errors.length, errors.join(" | "));
+  });
 } catch (e) {
   check("exception", false, e.message);
 } finally {

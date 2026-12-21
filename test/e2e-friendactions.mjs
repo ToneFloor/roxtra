@@ -38,62 +38,78 @@ try {
   await page.route(/www\.roblox\.com\/users\/103\/profile/, (r) => r.fulfill({ status: 200, contentType: "text/html", body: PROFILE("pending") }));
   await setSettings({ "friends.cancelRequest": true });   // acts on the account: default OFF, so the test opts in
 
-  // 1. confirm before Unfriend
-  await page.goto("https://www.roblox.com/users/102/profile", { waitUntil: "domcontentloaded" });
-  await page.waitForTimeout(1500);
-  await page.click("#unf");
-  await ask.waitFor();
-  check("Roblox's own Unfriend is held back: its handler has not run, nothing was sent", (await page.evaluate(() => window.unfClicks)) === 0 && posts.length === 0);
-  check("the dialog names the person", /Amy A/.test(await ask.innerText()));
-  await page.screenshot({ path: path.join(OUT, "friendactions-confirm.png") });
-  check("the safe choice has focus", await ask.getByRole("button", { name: "Cancel", exact: true }).evaluate((b) => b.getRootNode().activeElement === b));
-  await answer("Cancel");
-  check("Cancel: Roblox's handler never ran", (await page.evaluate(() => window.unfClicks)) === 0);
-  await page.click("#unf"); await ask.waitFor();
-  await page.keyboard.press("Escape"); await ask.waitFor({ state: "detached" });
-  check("Escape also cancels", (await page.evaluate(() => window.unfClicks)) === 0);
-  await page.click("#unf"); await ask.waitFor();
-  await answer("Unfriend");
-  await page.waitForFunction(() => window.unfClicks === 1);
-  check("Yes: Roblox's own Unfriend runs exactly once", (await page.evaluate(() => window.unfClicks)) === 1);
-  await page.waitForTimeout(300);
-  // a page script cannot confirm for the user
-  await page.click("#unf"); await ask.waitFor();
-  const yes = ask.getByRole("button", { name: "Unfriend", exact: true }); await until("Yes can be pressed", () => yes.isEnabled()); // it sleeps for half a second first
-  await yes.evaluate((b) => b.click());
-  await page.waitForTimeout(600);
-  check("a script-made click on Yes does nothing (only a real click confirms)", (await ask.count()) === 1 && (await page.evaluate(() => window.unfClicks)) === 1);
-  await answer("Cancel");
-  await setSettings({ "friends.confirmUnfriend": false });
-  await page.goto("https://www.roblox.com/users/102/profile", { waitUntil: "domcontentloaded" }); await page.waitForTimeout(1500);
-  await page.click("#unf"); await page.waitForTimeout(300);
-  check("friends.confirmUnfriend off: Roblox's button works at once", (await ask.count()) === 0 && (await page.evaluate(() => window.unfClicks)) === 1);
-  await setSettings({ "friends.confirmUnfriend": true });
+  /** One run shows everything: when a wait throws, that step is counted as failed and the next one still runs. After the first failure nothing waits long. */
+  const step = async (what, run) => {
+    try { await run(); } catch (e) {
+      check(`step "${what}" ran to its end`, false, e.message);
+      ctx.setDefaultTimeout(8000); ctx.setDefaultNavigationTimeout(30_000);
+      for (const p of ctx.pages()) await p.keyboard.press("Escape").catch(() => {});
+    }
+  };
+  await step("confirm before Unfriend", async () => {
+    // 1. confirm before Unfriend
+    await page.goto("https://www.roblox.com/users/102/profile", { waitUntil: "domcontentloaded" });
+    await page.waitForTimeout(1500);
+    await page.click("#unf");
+    await ask.waitFor();
+    check("Roblox's own Unfriend is held back: its handler has not run, nothing was sent", (await page.evaluate(() => window.unfClicks)) === 0 && posts.length === 0);
+    check("the dialog names the person", /Amy A/.test(await ask.innerText()));
+    await page.screenshot({ path: path.join(OUT, "friendactions-confirm.png") });
+    check("the safe choice has focus", await ask.getByRole("button", { name: "Cancel", exact: true }).evaluate((b) => b.getRootNode().activeElement === b));
+    await answer("Cancel");
+    check("Cancel: Roblox's handler never ran", (await page.evaluate(() => window.unfClicks)) === 0);
+    await page.click("#unf"); await ask.waitFor();
+    await page.keyboard.press("Escape"); await ask.waitFor({ state: "detached" });
+    check("Escape also cancels", (await page.evaluate(() => window.unfClicks)) === 0);
+    await page.click("#unf"); await ask.waitFor();
+    await answer("Unfriend");
+    await page.waitForFunction(() => window.unfClicks === 1);
+    check("Yes: Roblox's own Unfriend runs exactly once", (await page.evaluate(() => window.unfClicks)) === 1);
+    await page.waitForTimeout(300);
+  });
+  await step("a page script cannot confirm", async () => {
+    // a page script cannot confirm for the user
+    await page.click("#unf"); await ask.waitFor();
+    const yes = ask.getByRole("button", { name: "Unfriend", exact: true }); await until("Yes can be pressed", () => yes.isEnabled()); // it sleeps for half a second first
+    await yes.evaluate((b) => b.click());
+    await page.waitForTimeout(600);
+    check("a script-made click on Yes does nothing (only a real click confirms)", (await ask.count()) === 1 && (await page.evaluate(() => window.unfClicks)) === 1);
+    await answer("Cancel");
+    await setSettings({ "friends.confirmUnfriend": false });
+    await page.goto("https://www.roblox.com/users/102/profile", { waitUntil: "domcontentloaded" }); await page.waitForTimeout(1500);
+    await page.click("#unf"); await page.waitForTimeout(300);
+    check("friends.confirmUnfriend off: Roblox's button works at once", (await ask.count()) === 0 && (await page.evaluate(() => window.unfClicks)) === 1);
+    await setSettings({ "friends.confirmUnfriend": true });
+  });
 
-  // 2. cancel a request you sent
-  await page.goto("https://www.roblox.com/users/103/profile", { waitUntil: "domcontentloaded" });
-  await cancelReq.waitFor({ timeout: 8000 });
-  check("a Cancel request button sits right after the Pending button", await page.evaluate(() => document.querySelector('[data-rx="cancel-request"]').previousElementSibling.id === "pending"));
-  await pressCancel();
-  check("nothing sent before the dialog is answered", posts.length === 0);
-  await answer("Keep it");
-  check("Keep it: nothing sent", posts.length === 0);
-  await pressCancel();
-  await answer("Cancel request");
-  await cancelReq.getByText(/cancelled/i).waitFor();
-  check("Yes: the live status was asked first, then one POST to unfriend for that user, only", statusCalls.length === 1 && posts.join() === "103", posts.join());
-  // they accepted while the page still says Pending: the status says Friends -> NO unfriend call (BREAKS if the status check is dropped: an existing friend would be removed)
-  status = "Friends"; posts.length = 0;
-  await page.goto("about:blank"); await page.goto("https://www.roblox.com/users/103/profile", { waitUntil: "domcontentloaded" });
-  await cancelReq.waitFor({ timeout: 8000 });
-  await pressCancel(); await answer("Cancel request");
-  await cancelReq.getByText(/already answered/i).waitFor();
-  check("status Friends: zero unfriend calls, the button says they already answered", posts.length === 0, posts.join());
-  status = "RequestSent";
-  await setSettings({ "friends.cancelRequest": false });
-  await page.goto("https://www.roblox.com/users/103/profile", { waitUntil: "domcontentloaded" }); await page.waitForTimeout(1000);
-  check("friends.cancelRequest off: no button", (await cancelReq.count()) === 0);
-  check("no page errors", errs.length === 0, errs.join("|"));
+  await step("cancel a request you sent", async () => {
+    // 2. cancel a request you sent
+    await page.goto("https://www.roblox.com/users/103/profile", { waitUntil: "domcontentloaded" });
+    await cancelReq.waitFor({ timeout: 8000 });
+    check("a Cancel request button sits right after the Pending button", await page.evaluate(() => document.querySelector('[data-rx="cancel-request"]').previousElementSibling.id === "pending"));
+    await pressCancel();
+    check("nothing sent before the dialog is answered", posts.length === 0);
+    await answer("Keep it");
+    check("Keep it: nothing sent", posts.length === 0);
+    await pressCancel();
+    await answer("Cancel request");
+    await cancelReq.getByText(/cancelled/i).waitFor();
+    check("Yes: the live status was asked first, then one POST to unfriend for that user, only", statusCalls.length === 1 && posts.join() === "103", posts.join());
+  });
+  await step("they accepted while the page still says Pending", async () => {
+    // they accepted while the page still says Pending: the status says Friends -> NO unfriend call (BREAKS if the status check is dropped: an existing friend would be removed)
+    status = "Friends"; posts.length = 0;
+    await page.goto("about:blank"); await page.goto("https://www.roblox.com/users/103/profile", { waitUntil: "domcontentloaded" });
+    await cancelReq.waitFor({ timeout: 8000 });
+    await pressCancel(); await answer("Cancel request");
+    await cancelReq.getByText(/already answered/i).waitFor();
+    check("status Friends: zero unfriend calls, the button says they already answered", posts.length === 0, posts.join());
+    status = "RequestSent";
+    await setSettings({ "friends.cancelRequest": false });
+    await page.goto("https://www.roblox.com/users/103/profile", { waitUntil: "domcontentloaded" }); await page.waitForTimeout(1000);
+    check("friends.cancelRequest off: no button", (await cancelReq.count()) === 0);
+    check("no page errors", errs.length === 0, errs.join("|"));
+  });
 } catch (e) { console.log("FAIL exception:", e.message); results.push(false); }
 finally { await ctx.close(); }
 console.log(results.every(Boolean) ? "\nALL PASS" : "\nSOME FAILED"); process.exit(results.every(Boolean) ? 0 : 1);

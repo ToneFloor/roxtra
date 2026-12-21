@@ -603,7 +603,7 @@ Read these honestly: the friends grid, the friends row and my profile parts wait
 
 - **Nothing on real Roblox.** Home, the Friends page, requests and profiles were looked at once each in a mocked browser before the "no browser on Cloud" rule.
 - **The hover card was never seen in a browser.** Its placing rules have unit tests, its look has not been checked.
-- `friends.browser.mjs` passes on the PC (build 1549aaf). `home`, `requests` and `profile` each stopped once and are fixed, not run again yet. `hover` has never been run.
+- `friends.browser.mjs` passes on the PC (build 1549aaf). `home`, `requests` and `profile` each stopped once and are fixed, not run again yet. `hover` stopped on build 948f8c0 at Escape: the card opened again when the focus went back to its link. That fault was already fixed in 9fac3de, which that build does not have.
 - The last small edits (forgetting unclear removals, the card's first placing) have no build or type check here.
 - **No second agent reviewed the account actions and saved data**: helpers were stopped. I read them again myself and fixed one thing: a removal without a clear answer could later show up as "no longer your friend".
 - Light theme, the privacy menu and its window: not looked at.
@@ -618,6 +618,8 @@ After `node next/build.mjs --test`, with `RX_OUT=dist-next-test`, in `next/test/
 
 - `home.browser.mjs` failed on "@kit" because that tile is outside the row's scroll box, and tiles nobody sees are not dressed. The product is right; the check now scrolls there first.
 - Its later checks were read against the code too: the playtime text is now read inside its own layer, and places are read after the glide. Requests of other areas on the same page no longer fail my scripts; friend requests and errors of ours still do.
+
+- All five run in steps now: a failed step prints `FAIL` with its error, the next one still runs, and the exit code is 1. A step that builds on a failed one fails too, so read the first `FAIL` first.
 
 Old scripts: mine are done, see section 9. Partly mine: `e2e-homelayout`, `e2e-motd`, `e2e-reveal`, `e2e-peekgroups-trusted`, `e2e-bars`, `e2e-playtime`, `e2e-notify`, `e2e-tiles`. The new selectors:
 
@@ -662,7 +664,7 @@ To change there (section 1 has the reasons): the hover card is in this area; `ho
 
 ## 9. Phase 3: the old browser scripts
 
-All nine are adapted and pass `node --check`. **None has run in this form.** Build with `node next/build.mjs --test`, then `RX_OUT=dist-next-test node test/<name>.mjs`:
+All nine are adapted and pass `node --check`. They run in steps too: a wait that throws counts as one failed check (`step "..." ran to its end`) and the next part still runs. **None has run in this form.** Build with `node next/build.mjs --test`, then `RX_OUT=dist-next-test node test/<name>.mjs`:
 `e2e-friendactions`, `e2e-friendcat`, `e2e-friends`, `e2e-friendtags`, `e2e-home`, `e2e-homeorder`, `e2e-peekyield`, `e2e-social`, `e2e-usertags`. The last one reads public Roblox pages, logged out, so it needs the internet.
 
 ### Gaps the old scripts found, now built
