@@ -1,6 +1,5 @@
 // A stand-in Roblox for this area's browser checks. Everything is mocked; whatever is not fails and is listed. Nothing is ever bought.
 // Build first with open roots: node next/build.mjs --test && RX_OUT=dist-next-test node next/test/catalog-buying/<name>.browser.mjs
-import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
 
 export const still = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -13,6 +12,8 @@ export const closeWelcome = async (ctx) => { for (let i = 0; i < 50; i++) { cons
 export const deepQuery = () => { window.__qa = (sel, root = document) => { const out = []; const go = (r) => { for (const e of r.querySelectorAll("*")) { if (e.matches(sel)) out.push(e); if (e.shadowRoot) go(e.shadowRoot); } }; go(root); return out; }; window.__q = (sel) => window.__qa(sel)[0] ?? null; };
 /** Power Search for the old scripts: open it (a function that presses something), close it, and is it there. */
 export const searchBox = (p) => { const box = p.locator(".rx-ps-in"); return { open: async (press = () => p.keyboard.press("Control+K")) => { await press(); await box.waitFor({ timeout: 8000 }); }, gone: () => box.waitFor({ state: "detached", timeout: 5000 }), count: () => box.count() }; };
+/** No window left open by the step before. */
+export const noDialog = async (p) => { await p.bringToFront(); for (let i = 0; i < 6 && await p.locator("dialog").count(); i++) { await p.keyboard.press("Escape"); await still(450); } };
 /** The kit's confirm, for the old scripts too: its text, its two buttons, and gone. Its yes button sleeps for half a second; a click waits for that. */
 export const confirmOf = (p) => { const box = p.getByRole("alertdialog"); return { box, no: box.locator("footer button").first(), yes: box.locator("footer button").last(), words: async () => (await box.innerText()).replace(/\s+/g, " "), gone: () => box.waitFor({ state: "detached" }) }; };
 
@@ -50,13 +51,19 @@ export const charts = () => `${head("Charts", "ul{display:flex;list-style:none;p
 <script>window.opened=0;document.querySelectorAll("a.game-card-link").forEach((a)=>a.addEventListener("click",(e)=>{e.preventDefault();opened++}))</script></body></html>`;
 export const page = (title, body, css) => `${head(title, css)}<body class="rbx-body dark-theme">${TOP}${body}</body></html>`;
 
+/** `check` notes a wrong answer and goes on. `step` does the same for a wait that never ends: what stands after it still runs. Each step brings its own page into order first. */
 export async function run(name, settings, checks) {
   const b = await openBrowser({ settings: { "notify.items": false, ...settings } });
   let n = 0;
+  const bad = [], fail = (what, more) => { bad.push(what); process.exitCode = 1; console.log(`FAIL ${what} ${more}`); };
+  const check = (what, ok, more = "") => { n++; if (ok) console.log(`PASS ${what}`); else fail(what, typeof more === "string" ? more : JSON.stringify(more)); };
+  const step = async (what, go) => { try { await go(); } catch (e) { fail(`${what} (stopped)`, String(e?.stack ?? e).split("\n").filter((l) => !/node_modules|node:internal/.test(l)).slice(0, 7).join("\n     ")); } };
   try {
+    b.ctx.setDefaultTimeout(12_000);
     await closeWelcome(b.ctx);
-    await checks(b, (what, ok, more = "") => { n++; assert.ok(ok, `${what} ${typeof more === "string" ? more : JSON.stringify(more)}`); console.log(`PASS ${what}`); });
-    console.log(`PASS ${name}: ${n} checks. Not mocked, so refused: ${new Set(b.leaks).size}`); for (const l of new Set(b.leaks)) console.log(`  ${l}`);
+    await step(name, () => checks(b, check, step));
+    if (bad.length) for (const e of [...new Set(b.errors)].slice(0, 12)) console.log(`  console: ${e.slice(0, 300)}`);
+    console.log(`${bad.length ? `FAIL ${name}: ${bad.length} failed (${bad.join("; ")}),` : `PASS ${name}:`} ${n} checks. Not mocked, so refused: ${new Set(b.leaks).size}`); for (const l of new Set(b.leaks)) console.log(`  ${l}`);
   } finally { await b.close(); }
 }
 export const stored = (b, key) => b.worker.evaluate(async (k) => (await chrome.storage.local.get(k))[k], key);
