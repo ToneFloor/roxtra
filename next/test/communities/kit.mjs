@@ -52,13 +52,13 @@ export const table = (scope, label) => {
       return [...t.querySelectorAll(".k-rw")].filter((r) => !r.closest("[data-rx-leaving]")).map((r) => [r.getBoundingClientRect().top, [...r.querySelectorAll("[role=cell]")].map((c) => c.textContent.trim())]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
     }) };
 };
-/** The options of a drop-down, read and closed again. */
+/** The options of a drop-down, read, then closed by picking the one that was chosen. */
 export async function choices(page, scope, label) {
   await press(scope.getByRole("button", { name: new RegExp(`^${plain(label)}: `) }));
   const list = page.getByRole("listbox", { name: label, exact: true });
   await list.waitFor();
   const all = await list.getByRole("option").locator(".k-tx").allTextContents();
-  await page.keyboard.press("Escape");
+  await press(list.locator("[role=option][aria-selected=true]")); // the chosen one again: nothing changes
   await until("the list closes", async () => (await list.count()) === 0);
   return all;
 }

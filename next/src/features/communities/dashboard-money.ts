@@ -62,7 +62,7 @@ async function community(c: Desk, gid: number): Promise<HTMLElement> {
     return r ? h("div", null, mask(h("div", { class: "tiles" }, cash("Revenue", r.total), cash("Pending", r.pending)), "robux"), lines(r, "No revenue in this period.")) : h("p", { class: "muted" }, "Revenue is hidden for your role.");
   });
   const latest = part<string>(c, "Sale", async (type, life) => {
-    const page = await groupTransactions(life, gid, type, "");
+    const page = await groupTransactions(life, gid, type, "", LATEST);
     if (!page) return h("p", { class: "muted" }, "Transactions are hidden for your role.");
     const sent = (page.raw as { data: RawTx[] }).data, list = normaliseAll(sent).slice(0, LATEST), odd = sent.filter((r) => !normalise(r)).length;
     const note = odd > 0 && h("p", { class: "muted" }, `${full(odd)} of ${full(sent.length)} transactions could not be read.`);
