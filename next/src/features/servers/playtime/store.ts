@@ -1,5 +1,5 @@
 // Where playtime is kept. Every change is one step with its read, so a delete and a running check can't bring each other's data back.
-import { adopt, readFor, readKeys, update, updateFor } from "../../../core/store";
+import { adopt, readKeys, update, updateFor } from "../../../core/store";
 import { addTick, dayKey, expiredMonthKeys, K_GAMES, K_META, K_MONTH, K_RECENT, mergeMonths, monthKeysBack, monthOf, playtimeKeys, playtimeKeysOfUser, pruneDays, type DayMap, type GameInfo, type Meta, type Session, type Tick } from "./model";
 
 /** Playtime from before accounts were told apart goes to the first account seen, once. Not from a roblox.com script: too many keys. */
@@ -21,7 +21,6 @@ export async function readPlaytime(uid: number, today: string): Promise<Kept> {
   const got = await readKeys(playtimeKeys(today, uid));
   return { days: mergeMonths(got, uid), recent: list(got[`${K_RECENT}@${uid}`]), games: obj(got[`${K_GAMES}@${uid}`]) };
 }
-export const readGames = async (uid: number): Promise<Record<string, GameInfo>> => obj((await readFor(uid, [K_GAMES]))[K_GAMES]);
 export const readMeta = async (): Promise<Meta> => obj<Meta>((await readKeys([K_META]))[K_META]);
 
 /** All key names. Where the browser can't list names, everything is read, so do this rarely. */
