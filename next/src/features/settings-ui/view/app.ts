@@ -270,7 +270,7 @@ export async function mountApp(o: AppOptions): Promise<App> {
   TOPICS.forEach((t, i) => { const f = tabs.find((x) => x.topic === i); if (f) link(t.title, f.key, TOPIC_ICON[t.icon], t.title, inRoblox ? undefined : t.hint); });
   link("manage-settings", "manage-settings", iGear, "Manage settings");
   if (inRoblox) {
-    const full = button({ label: "Full Roxtra settings", icon: iExternal, size: "s", onPress: () => store.openFull("") }).el;
+    const full = button({ label: "Full Roxtra settings", icon: iExternal, kind: "quiet", onPress: () => store.openFull("") }).el;
     full.id = "full-options";
     nav.append(full, h("p", { class: "muted small" }, "Account actions and custom CSS are only in full Roxtra settings."));
   }
