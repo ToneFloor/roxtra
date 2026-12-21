@@ -307,6 +307,7 @@ Folder `next/src/features/servers/`. Tests in `next/test/servers/`.
 
 | New file | Job | Replaces |
 |---|---|---|
+| `public.ts` | The only file other areas may import | direct imports today |
 | `launch/launcher.ts` | The one way to open Roblox | `launch.ts`, `robloxLaunch.ts` |
 | `launch/ticket.ts` | Ticket and launch string | `robloxLaunch.ts` |
 | `launch/notice.ts` | The notice | `launchNotice.ts` |
@@ -350,7 +351,7 @@ Main-thread work, at least twice as light:
 
 ### 5.3 The launcher
 
-Other areas import only this:
+Other areas import only this, through `next/src/features/servers/public.ts` (plan decision 1). It has types and small functions, and the heavy parts load on demand:
 
 - `launch(target, { event, notice })`: target is a game, a server, a private server or a friend. Returns `opened`, `fallback`, `blocked` or `duplicate`. "Opened" means the link was handed over, never that the game runs.
 - `buildUri(target)`, `browserTrackerId()`, `ticketFrom()`, `validTarget()`: for the MCP worker code. No DOM.
@@ -370,13 +371,14 @@ One function for all six writes:
 
 1. The user confirms in the kit's closed dialog.
 2. Read the signed-in account again. Different: stop.
-3. For renewal: read the server again. If the price differs from the confirmed price, stop and show the new one.
+3. For renewal: read the server again. If the price cannot be read, or differs from the confirmed price, stop. Then go through the payment gate of `catalog-buying` (plan decision 10), which saves "payment started" before anything is sent.
 4. Send once. Only a CSRF answer may repeat it.
 5. Clear refusal: show Roblox's reason, allow another try.
-6. **No clear answer: say "We don't know if this went through."** Lock the button, read the server again, show what is true. ROXTRA never sends that renewal again, even if the read still shows the old date, because Roblox may be late. The text points to Roblox's own form on the same page.
+6. **No clear answer: say "This may have worked."** Lock the button, read the server again, show what is true. ROXTRA never sends that renewal again on its own, even if the read still shows the old date, because Roblox may be late. The text points to Roblox's own form on the same page.
 7. Success: read the server again and show the result.
 
-The lock from step 6 must survive a reload, or a reload would allow a second payment. It lives in `chrome.storage.session`, per account and server, until the read shows the renewal or the browser closes. Nothing new in `storage.local`.
+- The gate keeps the lock per account, across reloads and tabs. I add no lock of my own. Its rule for ending a lock must fit a monthly renewal: a renewal seen in a later read has to free the next one.
+- The server id comes from the page address, or from Roblox's list answer. The name in the confirm comes from Roblox's answer for that id, never from the page (plan decision 11).
 
 ### 5.5 Storage writes
 
@@ -393,7 +395,7 @@ All motion uses the kit. No feature writes its own transition. With reduced moti
 
 **Server list**
 - One quiet row on top: sort, a Filters button with a count, Refresh. Filters open in a popover, so the page starts clean.
-- Card: up to 5 heads and "+N", player count with a thin bar, one health badge, Join. Ping, fps, region, server id and Copy link sit behind a small "more" button. This changes the old layout, where all badges show at once: **Guess: better to scan. The tests on ping and fps badges then open "more" first.**
+- Card: up to 5 heads and "+N", player count with a thin bar, one health badge, Join. Ping, fps, region, server id and Copy link sit in a second, quieter line. Nothing that shows today gets hidden (plan decision 6).
 - Join is a normal button. The one filled button in the view stays Roblox's Play.
 - Loading shows 8 grey cards of the real size. They swap to real cards with a short stagger.
 - Sort and filter glide cards to their new place. New ones fade in, removed ones fade out.
@@ -412,6 +414,7 @@ All motion uses the kit. No feature writes its own transition. With reduced moti
 **Private server overview**
 - Name and status on top, facts in two columns, changes in one group below. The filled button is Copy link.
 - After a write the changed value swaps in place.
+- Renewal prices and the invite link are masked in streamer mode, here and in the private servers block.
 
 **Launch notice**
 - Bottom toast: game icon, name, where you are going, "Click here to join" and close. It slides up and leaves the same way.
@@ -496,7 +499,7 @@ All motion uses the kit. No feature writes its own transition. With reduced moti
 3. Request layer: one shared wait per endpoint after a 429, private cache per account, a "must be this account" option, a "fresh" option.
 4. **Three clear outcomes from a write: done, refused, unknown.** A timeout or lost connection is unknown. Writes are never repeated on their own, except after a CSRF answer.
 5. Signed-in user id, and a fresh read of it.
-6. Per-account storage: the old migration, and an atomic `update(key, fn)` that holds across tabs.
+6. Per-account storage: the old migration, and the locked "read, change, write" helper from plan decision 2.
 7. Page observer: wait for an element, inside a given parent, and again after Roblox redraws it. Element on screen as an event.
 8. Thumbnail batches, with player tokens too.
 9. Worker: alarms, checked messages, rate limit per sender, session values that survive a worker restart.
@@ -518,6 +521,7 @@ Missing or unclear:
 
 ### From other areas
 
+- `catalog-buying`: the payment gate, able to carry a private server renewal: account, server id, exact price, and a way to free the lock once a read shows the renewal.
 - `avatar`: per-game outfit hands the press to the launcher (4.9).
 - `look` (streamer mode): old masks list my class names. New UI uses the kit's `private`.
 - Settings text owner: new text for `servers.psQuick`, and no "search" keyword on `discover.quickPlay`.
@@ -540,7 +544,7 @@ No assertion gets weaker. Each change is confirmed when the new script exists.
 |---|---|---|
 | `e2e-servers` | Card and list selectors | Cards leave Roblox's markup (0.6) |
 | `e2e-servers` | "Every server is a Roblox card" becomes "every server is one card, badges inside" | The markup is the thing that changes. **Needs the owner's OK** |
-| `e2e-servers` | Open Filters or "more" before some checks | New layout |
+| `e2e-servers` | Open Filters before the filter checks | Filters move into a popover |
 | `e2e-servers`, `e2e-privateserver` | Confirm is found in the kit dialog | Closed root |
 | `e2e-playtime` | Delete: the kit confirm instead of the browser box | New dialog |
 
@@ -551,7 +555,7 @@ Each must fail when its rule is broken.
 **Money and account**
 - Renewal: changed price stops it. Changed account stops it.
 - Renewal: a timeout is "unknown", and a second press sends nothing.
-- Renewal: the lock holds after a reload.
+- Renewal: the lock holds after a reload and in a second tab. An unreadable price stops it.
 - Renewal of an expired server shows the new date.
 - All six writes need a confirm. A script-made click or change sends nothing.
 - Settings import cannot switch on play mode, the queue or any acting setting.
