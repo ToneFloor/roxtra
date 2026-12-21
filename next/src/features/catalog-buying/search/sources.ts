@@ -39,7 +39,9 @@ async function fetchSource(life: Life, src: Source, p: Parsed): Promise<Result[]
 /** Rejects with Limited while Roblox (or the forum) wants a pause, and with NeedLogin. */
 export async function ask(life: Life, src: Source, p: Parsed): Promise<Result[]> {
   if ((cool.get(src) ?? 0) > Date.now()) throw new Limited();
-  try { return await fetchSource(life, src, p); } catch (e) {
+  const go = () => fetchSource(life, src, p);
+  // no answer at all within the core's 15 seconds: asked once more, it only reads. 0.8.0 waited without an end
+  try { return await go().catch((e) => { if (e instanceof ApiError && !e.status && !life.signal.aborted) return go(); throw e; }); } catch (e) {
     const status = e instanceof ApiError ? e.status : 0;
     if (status === 401 && src === "mygames") throw new NeedLogin();
     if (status !== 429 && !(src === "devforum" && e instanceof Error && /slow down/i.test(e.message))) throw e;
