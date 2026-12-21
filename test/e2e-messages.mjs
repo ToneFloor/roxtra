@@ -4,7 +4,7 @@
 // nothing, no action buttons while messages.actions is off, with it on every write waits for a confirm (Cancel sends nothing), the
 // confirmed write sends exactly the ticked ids, and Hide folds the view.
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome, shown as whole, until } from "../next/test/discover-chat/world.mjs";
+import { answer as confirmWith, closeWelcome, shown as whole, steps, until } from "../next/test/discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -41,7 +41,8 @@ try {
   // our view is the first thing in #content; its rows, found by the subject in their name
   const view = page.locator("#content > [data-rx-slot]"), rows = view.locator(".row"), row = (subject) => rows.filter({ has: page.getByRole("button", { name: `: ${subject}` }) }), open = (subject) => view.getByRole("button", { name: `: ${subject}` }), pane = view.locator(".pane");
   const act = (name) => view.locator(".tools").getByRole("button", { name }), tick = (subject) => view.getByRole("checkbox", { name: `Tick ${subject}` });
-  const ask = page.getByRole("alertdialog"), answer = async (name) => { await ask.getByRole("button", { name, exact: true }).click(); await ask.waitFor({ state: "detached" }); };
+  const ask = page.getByRole("alertdialog"), answer = (name) => confirmWith(ask, name), step = steps(check, () => page);
+  const both = async () => { for (const subject of ["Hello there", "Trade offer"]) { await whole(tick(subject)); await tick(subject).check(); } }; // the rows fade in
   const three = async () => { await until("three messages", async () => (await rows.count()) === 3, 15000); };
   page.on("pageerror", e => { if (!ignorable(e.stack ?? e.message)) errs.push(e.message); });
   page.on("request", r => { const u = r.url(); if (/roblox\.com/.test(u) && !/www\.roblox\.com\/my\/messages/.test(u)) calls.push(r.method() + " " + u); if (/roblox\.com/.test(u) && !["GET", "OPTIONS"].includes(r.method())) writes.push(r.method() + " " + u); });
@@ -61,89 +62,103 @@ try {
     json(r, { failedMessages: [] });
   });
 
-  for (const t of ["dark", "light"]) {
-    theme = t;
-    await page.goto(`${ORIGIN}/my/messages?t=${t}#!/inbox`, { waitUntil: "domcontentloaded" });
+  await step("themes", async () => {
+    for (const t of ["dark", "light"]) {
+      theme = t;
+      await page.goto(`${ORIGIN}/my/messages?t=${t}#!/inbox`, { waitUntil: "domcontentloaded" });
+      await three();
+      check(`${t}: view is the first child of #content, Roblox's app still below`, await page.$eval("#content", c => c.firstElementChild?.hasAttribute("data-rx-slot") && !!c.querySelector("#roblox-messages-app")));
+      const unread = await view.locator(".row.new").getByRole("button").evaluateAll(l => l.map(x => x.getAttribute("aria-label")));
+      check(`${t}: unread rows marked, read rows not`, unread.join() === "Unread. User 1: Hello there,Unread. User 3: Group shout", unread.join());
+      const fg = [await view.getByRole("heading", { name: "Messages", exact: true }).evaluate(e => getComputedStyle(e).color), await view.locator(".card").evaluate(e => getComputedStyle(e).backgroundColor)];
+      check(`${t}: text and surface follow the theme`, t === "dark" ? fg[0] === "rgb(247, 247, 248)" && fg[1] === "rgb(25, 26, 31)" : fg[0] === "rgb(18, 18, 21)" && fg[1] === "rgb(247, 247, 248)", fg.join(" / "));
+      const dot = await view.locator(".row.new .dot").first().evaluate(e => getComputedStyle(e).backgroundColor);
+      check(`${t}: unread dot is there and not blue or purple`, notBlue(dot) && !/, 0\)$/.test(dot), dot);
+      await page.screenshot({ path: path.join(OUT, `messages-${t}.png`) });
+    }
+  });
+  await step("place", async () => {
+    check("in the page flow: nothing fixed or sticky", !["fixed", "sticky"].includes(await view.evaluate(e => getComputedStyle(e).position)) && await view.locator("*").evaluateAll(e => e.length > 20 && e.every(x => !["fixed", "sticky"].includes(getComputedStyle(x).position))));
+    const [va, vb] = [await view.boundingBox(), await page.locator("#chat-container").boundingBox()];
+    check("view does not sit under the chat bar", va.x + va.width <= vb.x || va.x >= vb.x + vb.width || va.y + va.height <= vb.y || va.y >= vb.y + vb.height, JSON.stringify([va, vb]));
+    check("no action buttons while messages.actions is off", (await view.getByRole("button", { name: /^(Mark|Archive|Move)/ }).count()) === 0 && (await view.getByRole("checkbox").count()) === 0);
+  });
+  await step("reading", async () => {
+    await page.waitForTimeout(500); // the pictures were asked for
+    const before = calls.length;
+    await open("Hello there").click();
+    await pane.getByRole("heading", { name: "Hello there" }).waitFor();
+    check("opening a message shows it", (await pane.innerText()).includes("second line"));
+    check("an open message has no action buttons either while messages.actions is off", (await pane.getByRole("button").count()) === 0);
+    await page.waitForTimeout(300);
+    check("opening a message sends nothing (not marked read)", calls.length === before && writes.length === 0, calls.slice(before).join(" "));
+    check("still unread after reading", (await view.locator(".row.new").filter({ has: open("Hello there") }).count()) === 1);
+  });
+  await step("pages and folders", async () => {
+    await view.getByRole("button", { name: "Next" }).click();
+    await open("Older one").waitFor();
+    check("Next loads page 2 (pageNumber=1)", calls.some(c => /messageTab=Inbox&pageNumber=1&pageSize=20/.test(c)));
+    for (const [tab, subject] of [["Sent", "My reply"], ["News", "Roblox news"], ["Archive", "Archived note"]]) {
+      await view.getByRole("tab", { name: tab }).click();
+      await open(subject).waitFor();
+      check(`${tab} tab lists its messages`, true);
+      if (tab === "Sent") check("Sent rows show the recipient", (await row(subject).locator(".tx > :first-child").textContent()) === "To User 1");
+    }
+  });
+  await step("ticking and Cancel", async () => {
+    // ── actions on: confirm gating ──
+    await setSettings({ "messages.actions": true });
+    await page.goto(`${ORIGIN}/my/messages?actions=1#!/inbox`, { waitUntil: "domcontentloaded" });
     await three();
-    check(`${t}: view is the first child of #content, Roblox's app still below`, await page.$eval("#content", c => c.firstElementChild?.hasAttribute("data-rx-slot") && !!c.querySelector("#roblox-messages-app")));
-    const unread = await view.locator(".row.new").getByRole("button").evaluateAll(l => l.map(x => x.getAttribute("aria-label")));
-    check(`${t}: unread rows marked, read rows not`, unread.join() === "Unread. User 1: Hello there,Unread. User 3: Group shout", unread.join());
-    const fg = [await view.getByRole("heading", { name: "Messages", exact: true }).evaluate(e => getComputedStyle(e).color), await view.locator(".card").evaluate(e => getComputedStyle(e).backgroundColor)];
-    check(`${t}: text and surface follow the theme`, t === "dark" ? fg[0] === "rgb(247, 247, 248)" && fg[1] === "rgb(25, 26, 31)" : fg[0] === "rgb(18, 18, 21)" && fg[1] === "rgb(247, 247, 248)", fg.join(" / "));
-    const dot = await view.locator(".row.new .dot").first().evaluate(e => getComputedStyle(e).backgroundColor);
-    check(`${t}: unread dot is there and not blue or purple`, notBlue(dot) && !/, 0\)$/.test(dot), dot);
-    await page.screenshot({ path: path.join(OUT, `messages-${t}.png`) });
-  }
-  check("in the page flow: nothing fixed or sticky", !["fixed", "sticky"].includes(await view.evaluate(e => getComputedStyle(e).position)) && await view.locator("*").evaluateAll(e => e.length > 20 && e.every(x => !["fixed", "sticky"].includes(getComputedStyle(x).position))));
-  const [va, vb] = [await view.boundingBox(), await page.locator("#chat-container").boundingBox()];
-  check("view does not sit under the chat bar", va.x + va.width <= vb.x || va.x >= vb.x + vb.width || va.y + va.height <= vb.y || va.y >= vb.y + vb.height, JSON.stringify([va, vb]));
-  check("no action buttons while messages.actions is off", (await view.getByRole("button", { name: /^(Mark|Archive|Move)/ }).count()) === 0 && (await view.getByRole("checkbox").count()) === 0);
-
-  await page.waitForTimeout(500); // the pictures were asked for
-  const before = calls.length;
-  await open("Hello there").click();
-  await pane.getByRole("heading", { name: "Hello there" }).waitFor();
-  check("opening a message shows it", (await pane.innerText()).includes("second line"));
-  check("an open message has no action buttons either while messages.actions is off", (await pane.getByRole("button").count()) === 0);
-  await page.waitForTimeout(300);
-  check("opening a message sends nothing (not marked read)", calls.length === before && writes.length === 0, calls.slice(before).join(" "));
-  check("still unread after reading", (await view.locator(".row.new").filter({ has: open("Hello there") }).count()) === 1);
-
-  await view.getByRole("button", { name: "Next" }).click();
-  await open("Older one").waitFor();
-  check("Next loads page 2 (pageNumber=1)", calls.some(c => /messageTab=Inbox&pageNumber=1&pageSize=20/.test(c)));
-  for (const [tab, subject] of [["Sent", "My reply"], ["News", "Roblox news"], ["Archive", "Archived note"]]) {
-    await view.getByRole("tab", { name: tab }).click();
-    await open(subject).waitFor();
-    check(`${tab} tab lists its messages`, true);
-    if (tab === "Sent") check("Sent rows show the recipient", (await row(subject).locator(".tx > :first-child").textContent()) === "To User 1");
-  }
-
-  // ── actions on: confirm gating ──
-  await setSettings({ "messages.actions": true });
-  await page.goto(`${ORIGIN}/my/messages?actions=1#!/inbox`, { waitUntil: "domcontentloaded" });
-  await three();
-  await until("ticks", async () => (await rows.getByRole("checkbox").count()) === 3);
-  check("with the option on, every message can be ticked; nothing ticked: no action yet", (await act(/^(Mark|Archive|Move)/).count()) === 0);
-  for (const subject of ["Hello there", "Trade offer"]) { await whole(tick(subject)); await tick(subject).check(); } // the rows fade in
-  const names = await act(/^(Mark|Archive|Move)/).allTextContents();
-  check("one read and one unread ticked: all three actions, each with how many it changes", names.map(x => x.trim()).join() === "Mark read (1),Mark unread (1),Archive (2)", names.join());
-  await act("Mark read (1)").click();
-  const cf = await ask.innerText();
-  check("Mark read confirm lists only the unread ticked message", /Mark 1 message as read\?/.test(cf) && cf.includes("Hello there") && !cf.includes("Trade offer"), cf);
-  await answer("Cancel");
-  await page.waitForTimeout(400);
-  check("Cancel sends nothing", writes.length === 0, writes.join(" "));
-  await act("Archive (2)").click();
-  await answer("Archive");
-  await until("both rows gone", async () => (await rows.count()) === 1 && (await open("Group shout").count()) === 1, 8000);
-  check("confirmed Archive sends exactly the ticked ids, once", posted.length === 1 && /\/archive$/.test(posted[0].url) && JSON.stringify(posted[0].body) === '{"messageIds":[1,2]}', JSON.stringify(posted));
-  await open("Group shout").click();
-  const one = pane.getByRole("button", { name: "Mark read", exact: true });
-  await whole(one); await one.click();
-  await answer("Mark read");
-  await until("read", async () => (await rows.count()) === 1 && (await view.locator(".row.new").count()) === 0, 8000);
-  check("single Mark read posts one id and updates the row", posted.length === 2 && /mark-read$/.test(posted[1].url) && JSON.stringify(posted[1].body) === '{"messageIds":[3]}');
-  check("every write followed a confirm (2 confirms, 2 writes + 1 csrf handshake)", writes.filter(w => w.startsWith("POST")).length === 3, writes.join(" "));
-  const left = pane.getByRole("button", { name: "Archive", exact: true });
-  await whole(left); await left.evaluate(e => e.click());
-  await page.waitForTimeout(300);
-  check("a page script click() does nothing", (await ask.count()) === 0 && posted.length === 2);
-
-  const card = view.locator(".card"), fold = (name) => view.getByRole("button", { name, exact: true });
-  await fold("Hide").click();
-  await card.waitFor({ state: "hidden" });
-  check("Hide folds the view to its header", (await fold("Show").getAttribute("aria-expanded")) === "false" && await view.getByRole("heading", { name: "Messages", exact: true }).isVisible());
-  const listed = () => calls.filter(c => /privatemessages/.test(c)).length, had = listed();
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await fold("Show").waitFor();
-  await page.waitForTimeout(500);
-  check("folded state is remembered, and nothing is asked while folded", !(await card.isVisible()) && listed() === had);
-  await fold("Show").click();
-  await card.waitFor();
-  await setSettings({ "messages.view": false });
-  await view.waitFor({ state: "detached", timeout: 5000 });
-  check("turning the option off removes the view", true);
+    await until("ticks", async () => (await rows.getByRole("checkbox").count()) === 3);
+    check("with the option on, every message can be ticked; nothing ticked: no action yet", (await act(/^(Mark|Archive|Move)/).count()) === 0);
+    await both();
+    const names = await act(/^(Mark|Archive|Move)/).allTextContents();
+    check("one read and one unread ticked: all three actions, each with how many it changes", names.map(x => x.trim()).join() === "Mark read (1),Mark unread (1),Archive (2)", names.join());
+    await act("Mark read (1)").click();
+    const cf = await ask.innerText();
+    check("Mark read confirm lists only the unread ticked message", /Mark 1 message as read\?/.test(cf) && cf.includes("Hello there") && !cf.includes("Trade offer"), cf);
+    await answer("Cancel");
+    await page.waitForTimeout(400);
+    check("Cancel sends nothing", writes.length === 0, writes.join(" "));
+  });
+  await step("archive", async () => {
+    await both(); await act("Archive (2)").click();
+    await answer("Archive");
+    await until("both rows gone", async () => (await rows.count()) === 1 && (await open("Group shout").count()) === 1, 8000);
+    check("confirmed Archive sends exactly the ticked ids, once", posted.length === 1 && /\/archive$/.test(posted[0].url) && JSON.stringify(posted[0].body) === '{"messageIds":[1,2]}', JSON.stringify(posted));
+  });
+  await step("mark one read", async () => {
+    const had = posted.length;
+    await open("Group shout").click();
+    const one = pane.getByRole("button", { name: "Mark read", exact: true });
+    await whole(one); await one.click();
+    await answer("Mark read");
+    await until("read", async () => (await view.locator(".row.new").filter({ has: open("Group shout") }).count()) === 0 && posted.length > had, 8000);
+    check("one message is left and nothing is unread", (await rows.count()) === 1 && (await view.locator(".row.new").count()) === 0);
+    check("single Mark read posts one id and updates the row", posted.length === had + 1 && /mark-read$/.test(posted.at(-1).url) && JSON.stringify(posted.at(-1).body) === '{"messageIds":[3]}');
+    check("every write followed a confirm (2 confirms, 2 writes + 1 csrf handshake)", writes.filter(w => w.startsWith("POST")).length === 3, writes.join(" "));
+    const left = pane.getByRole("button", { name: "Archive", exact: true });
+    await whole(left); await left.evaluate(e => e.click());
+    await page.waitForTimeout(300);
+    check("a page script click() does nothing", (await ask.count()) === 0 && posted.length === had + 1);
+  });
+  await step("fold and switch off", async () => {
+    const card = view.locator(".card"), fold = (name) => view.getByRole("button", { name, exact: true });
+    await fold("Hide").click();
+    await card.waitFor({ state: "hidden" });
+    check("Hide folds the view to its header", (await fold("Show").getAttribute("aria-expanded")) === "false" && await view.getByRole("heading", { name: "Messages", exact: true }).isVisible());
+    const listed = () => calls.filter(c => /privatemessages/.test(c)).length, had = listed();
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await fold("Show").waitFor();
+    await page.waitForTimeout(500);
+    check("folded state is remembered, and nothing is asked while folded", !(await card.isVisible()) && listed() === had);
+    await fold("Show").click();
+    await card.waitFor();
+    await setSettings({ "messages.view": false });
+    await view.waitFor({ state: "detached", timeout: 5000 });
+    check("turning the option off removes the view", true);
+  });
   check("no page errors", errs.length === 0, errs.join(" | "));
 } catch (e) { check("run", false, e.stack); }
 await ctx.close();

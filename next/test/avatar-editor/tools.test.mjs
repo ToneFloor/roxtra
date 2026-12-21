@@ -4,13 +4,13 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 import { fakePage, load } from "../kit.mjs";
-import { CODE, loadPage, ME, roblox, worker } from "./frame.mjs";
+import { A, CODE, loadPage, look, ME, roblox, worker } from "./frame.mjs";
 
 fakePage("https://www.roblox.com/my/avatar");
 await worker();
 const DIR = "./features/avatar/editor/page", FILES = ["adjust", "layers", "colors", "scale", "head", "emotes", "outfits", "device", "looks", "others", "picture", "shot", "render", "settings", "cart", "contents", "more", "play"];
 const m = await loadPage(FILES.map((f) => `export * as ${f} from "${DIR}/tools/${f}";`).join("\n") + `
-export * as lists from "${DIR}/lists"; export * as app from "${DIR}/app"; export * as browse from "${DIR}/browse"; export { setMe } from "${DIR}/net"; export { setCode } from "${DIR}/wire"; export { pressSave } from "${DIR}/save"; export { offerRecovery } from "${DIR}/recovery"; export { mayRead } from "./features/avatar/editor/allow";`);
+export * as lists from "${DIR}/lists"; export * as add from "${DIR}/add"; export { makeStore } from "${DIR}/state"; export * as app from "${DIR}/app"; export * as browse from "${DIR}/browse"; export { setMe } from "${DIR}/net"; export { setCode } from "${DIR}/wire"; export { pressSave } from "${DIR}/save"; export { offerRecovery } from "${DIR}/recovery"; export { mayRead } from "./features/avatar/editor/allow";`);
 m.setCode(CODE); m.setMe(ME);
 const app = fs.readFileSync(new URL("../../src/features/avatar/editor/page/app.ts", import.meta.url), "utf8");
 
@@ -36,6 +36,18 @@ test("the lists get their answers through the worker", async () => {
   await ask("Marketplace", { name: "Hair" }, { name: "All", taxonomy: "abc" }, { ...none, q: "a&b#c", creator: "x y", min: 0, max: 5 }); await ask("Marketplace", { name: "Avatars" }, { name: "All", taxonomy: m.lists.AVATAR_TAB });
   assert.ok(asked.length >= 8); for (const [method, url] of asked) assert.ok(m.mayRead(method, url), url); assert.equal(w.sent.length, 0);
   assert.ok(asked.some(([, u]) => u.includes("keyword=a%26b%23c") && u.includes("minPrice=0")));
+});
+const editor = (doc) => { const store = m.makeStore(doc); store.reset(doc); return { store, me: ME, ctx: { signal: new AbortController().signal }, stage: { act() {} } }; };
+test("add by link: a change made while it loads is kept, and what is worn stays on", async () => {
+  const e = editor({ look: look([A(1)]), bg: null });
+  globalThis.fetch = async (_, o) => { const { items } = JSON.parse(o.body); e.store.set({ look: look([A(1), A(2)]), bg: null }); return new Response(JSON.stringify({ data: items.map((i) => ({ id: i.id, itemType: "Asset", assetType: 8, name: `N${i.id}` })) })); };
+  const r = await m.add.addRefs(e, [{ id: 31, kind: "asset" }, { id: 1, kind: "asset" }]);
+  assert.deepEqual(r.failed, []); assert.deepEqual(e.store.look.assets.map((a) => a.id).sort((a, b) => a - b), [1, 2, 31]);
+});
+test("an outfit whose background Roblox does not name leaves yours on", async () => {
+  const e = editor({ look: look([A(1)]), bg: A(9, 92) });
+  globalThis.fetch = async (u) => String(u).includes("/v4/") ? new Response("{}", { status: 500 }) : new Response(JSON.stringify({ id: 5, name: "O", playerAvatarType: "R15", outfitType: "Avatar", assets: [A(3)], bodyColor3s: look([]).colors, scale: look([]).scales }));
+  await m.add.wearCard(e, { key: "Outfit 5", kind: "Outfit", id: 5, name: "O", type: 3 }); assert.deepEqual(e.store.look.assets.map((a) => a.id), [3]); assert.equal(e.store.doc.bg?.id, 9);
 });
 test("does the user own it: yes, no, or not known", async () => {
   const life = { signal: new AbortController().signal }, say = (text, status = 200) => { globalThis.fetch = async () => new Response(text, { status }); };

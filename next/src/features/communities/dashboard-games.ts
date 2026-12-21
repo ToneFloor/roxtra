@@ -10,7 +10,6 @@ import { owned, stats } from "./api";
 import type { Desk } from "./dashboard";
 import { compact, day, download, full, known, plural } from "./format";
 import { gamesCsv, gameUrl, hubUrl, likeRatio, ratioText, sortGames, totals, unread, type Game, type SortKey } from "./games";
-import { hasWords } from "./parse";
 import { picture } from "./picture";
 
 /** A number with its name. null is a dash. */
@@ -24,7 +23,7 @@ export async function games(c: Desk): Promise<HTMLElement> {
   const notes = [missing && `Roblox gave no numbers for ${plural(missing, "experience")}, so the totals are too low.`, publicOnly && "Public experiences only: Roblox did not list private ones for this account.", capped && `Only the first ${all.length} are shown. There are more.`].filter(Boolean);
 
   let q = "";
-  const shown = () => (q ? all.filter((g) => hasWords(g.name, q)) : all);
+  const shown = () => (q ? all.filter((g) => g.name.toLowerCase().includes(q)) : all); // the text as typed: "game 1" is not "Game 21"
   const num = (label: string, width: string, key: "playing" | "visits" | "favorites"): Column<Game> => ({ label, width, num: true, sort: (a, b) => (a[key] ?? -1) - (b[key] ?? -1), cell: (g) => h("span", { title: known(g[key], full) }, known(g[key])) });
   const date = (label: string, key: "created" | "updated"): Column<Game> => ({ label, width: "112px", sort: (a, b) => (a[key] ?? 0) - (b[key] ?? 0), cell: (g) => day(g[key]) || "–" });
   const KEYS: readonly SortKey[] = ["name", "playing", "visits", "favorites", "ratio", "created", "updated"]; // same order as the columns
@@ -45,7 +44,7 @@ export async function games(c: Desk): Promise<HTMLElement> {
   const save = button({ label: "Download CSV", onPress: () => download(`roxtra-experiences-${c.label.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-${day(Date.now())}.csv`, gamesCsv(sorted())) });
   const none = h("p", { class: "muted", hidden: true, style: { padding: "16px", textAlign: "center" } }, "No experience matches.");
   scroller.append(none);
-  const find = searchField({ label: "Filter experiences", placeholder: "Filter by name", onSearch: (v) => { q = v.trim(); const now = shown(); grid.items(now); none.hidden = now.length > 0; save.set({ disabled: !now.length }); } });
+  const find = searchField({ label: "Filter experiences", placeholder: "Filter by name", onSearch: (v) => { q = v.trim().toLowerCase(); const now = shown(); grid.items(now); none.hidden = now.length > 0; save.set({ disabled: !now.length }); } });
   return h("div", null, h("div", { class: "tiles" }, tile("Experiences", t.count, (n) => full(n) + (capped ? "+" : "")), tile("Playing now", t.playing), tile("Visits", t.visits), tile("Favourites", t.favorites), tile("Like ratio", t.ratio, ratioText, `${known(t.up, full)} likes, ${known(t.down, full)} dislikes`)),
     ...notes.map((n) => h("p", { class: "small muted say" }, n as string)), h("div", { class: "bar" }, h("div", { class: "grow" }, find.el), save.el), scroller);
 }

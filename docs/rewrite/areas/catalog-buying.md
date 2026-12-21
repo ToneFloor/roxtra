@@ -590,7 +590,16 @@ The new numbers leave out the shared kit; the old files had their own copy of it
 - `pages`: balance line, paid tags, hidden item, restricted game, private server link.
 - `tiles`, `search`, `tester`.
 
-First run on the owner's PC (build 4f06288): `cards` passed. `buy`, `pages`, `search` stopped on faults in the script. `tester` found a real bug: Enter in the id box did nothing, because the kit's `textField` ignores `onSubmit` with `rows`; the tester listens for Enter itself now. `tiles` stopped at the game info: cause not proven, see the message it prints next time. All five are changed and wait for a second run.
+First run on the owner's PC (build 4f06288): `cards` passed. `buy`, `pages`, `search` stopped on faults in the script. `tester` found a real bug: Enter in the id box did nothing, because the kit's `textField` ignores `onSubmit` with `rows`; the tester listens for Enter itself now. `tiles` stopped at the game info: cause not proven, see the message it prints next time.
+
+Second run (build 948f8c0, older than the phase 3 changes): `search` passed, and `tiles` got past the game info. The four stops were all faults in the scripts:
+
+- `pages`: Enter was pressed while the window still faded in. Such a press does not count, on purpose.
+- `tiles`: with the tile buttons off, Charts' own Hide (`discover.hide`) still keeps the game away. That is right: it is still on the Hidden list.
+- `buy`: "Not confirmed" stands on the card's button, which is only there while the card is pointed at.
+- `tester`: the kit's checkbox is a button, not an `input`.
+
+A failed check or step no longer ends a script: it goes on and lists all failures at the end.
 
 Old scripts of this area, rewritten for the new pages (phase 3), parsed but not run: `RX_OUT=dist-next-test node test/<name>.mjs` for `e2e-quickbuy`, `e2e-tiles`, `e2e-powersearch-race` (all mocked), `e2e-buy` (first half live), `e2e-powersearch` and `e2e-powersearch-sources` (live, except their mock parts). They share helpers in `next/test/catalog-buying/world.mjs`. Scripts of other areas that also touch this one: `e2e-btrextras`, `e2e-item-timing`, `e2e-item-layout`, `e2e-gameoverview`, `e2e-itemvalue`, `e2e-dock`, `e2e-navsuggest`.
 
