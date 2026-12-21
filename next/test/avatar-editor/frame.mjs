@@ -26,7 +26,8 @@ export async function loadPage(code, stubs = {}) {
     plugins: [stub, noEngine, tablesPlugin({ "rx:settings": t["rx:settings"], "rx:limits": t["rx:limits"] }), framePlugin, rulesPlugin] });
   return import(`data:text/javascript;base64,${Buffer.from(r.outputFiles[0].text).toString("base64")}#page${n++}`);
 }
-/** Roblox with a memory. `w.next`: how the next change is answered: { status, json }, "lost" (nothing arrives), "silent" (it worked, the answer is lost). */
+/** Roblox with a memory. `w.next`: how the next change is answered: { status, json }, "lost" (nothing arrives), "silent" (it worked, the answer is lost), "bare" (it worked, the
+ *  answer is empty). */
 export function roblox(over = {}) {
   const w = { me: ME, worn: { playerAvatarType: "R15", bodyColor3s: colors(), scales: { ...SCALES }, assets: [A(1), A(2, 41)] }, bg: 0, bgKnown: true, next: null, sent: [], before: null, ...over };
   w.asked = fakeRoblox((q) => {
@@ -39,7 +40,7 @@ export function roblox(over = {}) {
     }
     w.sent.push({ method: q.method, url: q.url, body: q.body });
     const a = w.next; w.next = null;
-    if (a && a !== "silent") return a;
+    if (a && a !== "silent" && a !== "bare") return a;
     if (path === "avatar/v4/avatar" && q.method === "PATCH") {
       const { updateTypes: t, avatarDefinition: { updateAvatarModel: m, updateAvatarConfig: c } } = q.body;
       if (t.includes("UpdateAssets")) w.worn = { ...w.worn, assets: m.assets };
@@ -48,7 +49,7 @@ export function roblox(over = {}) {
       if (t.includes("UpdateAvatarType")) w.worn = { ...w.worn, playerAvatarType: m.playerAvatarType };
       if (t.includes("UpdateBackground")) w.bg = c.backgroundRequestModel.id;
     }
-    return a === "silent" ? "lost" : { json: { success: true } };
+    return a === "silent" ? "lost" : { json: a === "bare" ? {} : { success: true } };
   });
   return w;
 }

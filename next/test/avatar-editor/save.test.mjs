@@ -45,6 +45,10 @@ test("the answer is lost but it worked: done, and not sent twice", async () => {
   const w = roblox({ next: "silent" }), r = await save(base(), { ...base(), look: look([A(1)]) });
   assert.equal(r.state, "done"); assert.equal(w.sent.length, 1);
 });
+test("the answer is empty but it worked: done", async () => {
+  const w = roblox({ next: "bare" }), r = await save(base(), { ...base(), look: look([A(1)]) });
+  assert.equal(r.state, "done"); assert.equal(w.sent.length, 1);
+});
 test("the answer is lost and nothing changed: says so, and does not send again", async () => {
   const w = roblox({ next: "lost" }), r = await save(base(), { ...base(), look: look([A(1)]) });
   assert.equal(r.state, "unknown"); assert.equal(w.sent.length, 1);
