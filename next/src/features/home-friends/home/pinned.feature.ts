@@ -5,7 +5,7 @@ import { enter, iconButton, mask, mount, pageCss } from "../../../ui";
 import { avatar, reorder } from "../../../ui/flow.shared";
 import { iPin } from "../../../ui/icons";
 import { toast } from "../../../ui/toast.shared";
-import { fullName, headshot, people, presences } from "../data/api.shared";
+import { fullName, headshot, people, presences, type Person } from "../data/api.shared";
 import { statusLine } from "../data/presence";
 import { onSaved, readPins, setPin, whyNot } from "../data/store.shared";
 import { LINK, linkId, ROW, TILE, wrapOf } from "./dom";
@@ -28,12 +28,12 @@ export const start: Start = async (ctx) => {
   const root = mount(host, { signal: ctx.signal, css: CSS }), row = h("div", { class: "row", role: "list" }), made = new Map<number, HTMLElement>(), wraps = new Map<Element, { id: number; wrap: HTMLElement }>();
   root.box.append(h("div", { class: "head muted small", "aria-hidden": "true" }, "Pinned"), row);
 
-  const build = (id: number): HTMLElement => {
+  const build = (id: number, names: Promise<ReadonlyMap<number, Person> | null>): HTMLElement => {
     const face = h("span"), name = mask(h("b", null, "\u00a0"), "friends"), line = mask(h("span", { class: "small muted" }, "\u00a0"), "friends"), link = h("a", { href: `/users/${id}/profile` }, mask(face, "friends"), name, line);
     const off = iconButton({ icon: iPin, label: "Unpin", size: "s", pressed: true, onPress: () => { setPin(me, id, false).catch((e) => { toast({ text: whyNot(e), kind: "bad" }); }); } });
     off.el.classList.add("pin");
     face.append(avatar({ name: "", size: 72 }));
-    void Promise.all([people(ctx, [id]).catch(() => null), headshot(ctx, id)]).then(([who, src]) => {
+    void Promise.all([names, headshot(ctx, id)]).then(([who, src]) => {
       const p = who?.get(id);
       name.textContent = p?.displayName || p?.name || `User ${id}`; link.title = fullName(p, id);
       face.replaceChildren(avatar({ name: name.textContent, src, size: 72 }));
@@ -50,9 +50,10 @@ export const start: Start = async (ctx) => {
     for (const { id, wrap } of wraps.values()) wrap.toggleAttribute("data-rx-pinned", show.includes(id));
     if (host.hidden && show.length) { host.hidden = false; void enter(host, { from: "fade" }); }
     const fresh = show.filter((id) => !made.has(id));
+    const names = fresh.length ? people(ctx, fresh).catch(() => null) : Promise.resolve(null);
     void reorder(row, () => {
       for (const [id, el] of made) if (!show.includes(id)) { el.remove(); made.delete(id); }
-      for (const id of fresh) made.set(id, build(id));
+      for (const id of fresh) made.set(id, build(id, names));
       show.forEach((id, i) => { const el = made.get(id)!; if (row.children[i] !== el) row.insertBefore(el, row.children[i] ?? null); });
     });
     if (!show.length) host.hidden = true;

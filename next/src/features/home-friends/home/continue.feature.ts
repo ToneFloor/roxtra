@@ -16,7 +16,7 @@ const SECTION = '[data-rx-hs="sort:continue"],[data-rx-hs="text:continue"]';
 export const feature: Feature = { on: { any: ["home.continueAccurate", "home.continuePrivate"] }, pages: ["home"], when: { near: SECTION } };
 
 const TILE = ".sdui-game-tile", ITEM = '[id="collection-carousel-item"]', LINK = "a.sdui-game-tile-primary", NAME = '[data-sdui-text="true"].text-title-medium';
-const CSS = `[data-rx-cont-off]{display:none!important}.rx-cont-foot{display:flex;align-items:center;gap:4px;min-height:18px;font-size:12px;line-height:18px;color:var(--rx-text-muted)}`;
+const CSS = `[data-rx-cont-off]{display:none!important}.rx-cont-foot{display:flex;align-items:center;gap:4px;min-height:18px;font-size:12px;line-height:18px;color:var(--rx-text-muted)}.rx-cont-foot>.k-ic{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}`;
 type Mine = Game & { wrap: HTMLElement };
 
 export const start: Start = async (ctx) => {

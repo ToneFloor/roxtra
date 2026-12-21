@@ -1,0 +1,80 @@
+// Home in the built extension, everything mocked: node next/build.mjs && node next/test/home-friends/home.browser.mjs
+// Breaks if: Roblox is asked before the row is near, names come from the (empty) friends list, a game's name is read as HTML, a script's click pins or
+// changes privacy, sections jump out of order, Continue loses one of Roblox's tiles, or switching everything off leaves something behind.
+import assert from "node:assert/strict";
+import { openBrowser } from "../browser.mjs";
+import { day, homePage, homeRoutes, ME, month, put, stored } from "./mocks.mjs";
+
+const PINS = `roxtra.friends.pins@${ME}`, SETTINGS = "https://apis.roblox.com/user-settings-api/v1/user-settings";
+const until = (page, run, arg) => page.waitForFunction(run, arg, { timeout: 8000 });
+const b = await openBrowser({ settings: {} });
+try {
+  await put(b, { [PINS]: [110], "roxtra.friends.pins@77": [101], [`roxtra.tags.cats@${ME}`]: { defs: [], assign: { 102: ["best"] }, titles: { 101: "brother" } }, [month()]: { [day()]: { 99: 40, 8800: 15 } }, [month(0, 77)]: { [day()]: { 99: 777 } } });
+  const log = [], posts = [], set = { join: "All", online: "AllUsers", refuse: false };
+  const options = (l) => l.map((optionValue) => ({ option: { optionValue } }));
+  const routes = homeRoutes(log, {
+    [`${SETTINGS}/settings-and-options`]: () => { log.push("privacy"); return { json: { whoCanJoinMeInExperiences: { currentValue: set.join, options: options(["All", "Friends", "NoOne"]) }, whoCanSeeMyOnlineStatus: { currentValue: set.online, options: options(["AllUsers", "Friends", "NoOne"]) } } }; },
+    [SETTINGS]: (q) => { posts.push(JSON.parse(q.postData())); return set.refuse ? { status: 400 } : { json: {} }; },
+  });
+
+  // far below: only what is on screen may ask
+  const far = await b.page("/home", homePage({ gap: 3000 }), routes);
+  await far.waitForTimeout(1500);
+  assert.deepEqual(log, [], "nothing is asked while the friends row is far below");
+  await far.close();
+
+  const page = await b.page("/home", homePage(), routes);
+  await until(page, () => document.querySelectorAll(".rx-home-meta").length > 5);
+  const lines = await page.$$eval(".friends-carousel-tile", (ts) => Object.fromEntries(ts.map((t) => [t.querySelector(".text-truncate-end").textContent, [...t.querySelectorAll(".rx-hm-title,.rx-home-meta>div")].map((n) => n.textContent)])));
+  assert.deepEqual(lines["Zed Z"], ["brother", "@zed", "Playing Adopt Me! · Nursery"]);
+  assert.deepEqual(lines["Bo"], ["@bo", "Playing Blox <b>Fruits</b> · Sea <i>One</i>"], "text, never HTML");
+  assert.deepEqual([lines["Fay"], lines["Kit"], lines["Add Friends"]], [["@fay", "Offline"], ["@kit"], []]);
+  assert.deepEqual([log.filter((l) => l.startsWith("names")).length, log.filter((l) => l.startsWith("status")).length, log.filter((l) => l.startsWith("places")).length], [1, 1, 1], "one request each");
+  const first = () => page.$$eval(".friends-carousel-tile", (ts) => ts.sort((x, y) => x.getBoundingClientRect().x - y.getBoundingClientRect().x).slice(0, 3).map((t) => t.querySelector(".text-truncate-end").textContent));
+  assert.deepEqual(await first(), ["Add Friends", "Ivy", "Zed Z"], "my pin first, the other account's pin nowhere");
+  assert.equal(await page.locator("#friend-tile-button .rx-pin").count(), 0, "no button inside Roblox's button");
+
+  // sections and Continue
+  const sections = await page.evaluate(() => [...document.querySelectorAll(".wrap>*")].filter((e) => e.getBoundingClientRect().height).sort((x, y) => x.getBoundingClientRect().y - y.getBoundingClientRect().y).map((e) => e.dataset.rxHs));
+  assert.deepEqual(sections, ["friends", "roxtra", "develop", "sort:continue", "sort:favorites", "sort:recommended"], "event banner hidden, Continue and Favorites under the friends");
+  await until(page, () => document.querySelectorAll("[data-rx-cont]").length === 2);
+  const cont = await page.$$eval("#Continue>*", (cs) => ({ all: cs.length, seen: cs.filter((c) => c.offsetWidth).sort((x, y) => x.getBoundingClientRect().x - y.getBoundingClientRect().x).map((c) => c.querySelector(".text-title-medium").textContent) }));
+  assert.deepEqual(cont, { all: 6, seen: ["Gamma", "Alpha", "Sevens <b>x</b>", "Test Place"] }, "played order, private game added, Roblox's four tiles still there");
+  assert.equal(await page.locator("#Recommended [style*=order]").count(), 0, "the same games elsewhere are left alone");
+  await until(page, () => /9K playing/.test(document.querySelector("#Recommended .rx-pc")?.textContent));
+  await page.evaluate(() => { document.querySelector('#Recommended [data-testid="tile-footer-right"]').innerHTML = '<span class="icon-filled-person-play"></span><span>8K</span>'; });
+  await until(page, () => !document.querySelector("#Recommended .rx-pc"));
+
+  // playtime and games you develop
+  assert.match(await page.locator('[data-rx="playtime"]').innerText(), /Today\s*55m/);
+  assert.equal(log.includes("develop"), false, "closed: nothing asked");
+  await page.locator("#rx-dev button").first().click();
+  await page.locator("#rx-dev h3").first().waitFor();
+  assert.deepEqual(await page.locator("#rx-dev h3").allInnerTexts(), ["New <i>one</i>", "Old one"], "newest first");
+
+  // pins: a script can't, a person can
+  await page.evaluate(() => document.querySelector('.friends-carousel-tile:has(a[href*="/101/"]) .rx-pin').click());
+  await page.waitForTimeout(300);
+  assert.deepEqual(await stored(b, PINS), [110], "a script's click pins nobody");
+  const zed = page.locator('.friends-carousel-tile:has(a[href*="/101/"])').first();
+  await zed.hover(); await zed.locator(".rx-pin").click();
+  await until(page, () => document.querySelector('.friends-carousel-tile:has(a[href*="/101/"]) .rx-pin').getAttribute("aria-pressed") === "true");
+  assert.deepEqual([await stored(b, PINS), await stored(b, "roxtra.friends.pins@77")], [[110, 101], [101]]);
+
+  // Roblox gives a tile another person: the old name and pin go
+  await page.evaluate(() => { for (const a of document.querySelectorAll('a[href*="/users/104/"]')) a.href = a.href.replace("104", "112"); });
+  await until(page, () => ![...document.querySelectorAll(".rx-hm-user")].some((n) => n.textContent === "@cy"));
+
+  // privacy: off by default; nothing before Yes
+  assert.equal(await page.locator('[data-rx="privacy"]').count(), 0);
+  await b.set({ "home.privacy": true });
+  await page.locator('[data-rx="privacy"]').waitFor();
+  assert.equal(log.includes("privacy"), false, "nothing read before a press");
+
+  // everything off: nothing left
+  await b.set(Object.fromEntries(["home.usernames", "home.status", "home.pins", "friends.categorize", "home.order", "home.hideEvent", "home.playtime", "home.develop", "home.playerCounts", "home.continueAccurate", "home.continuePrivate", "home.customizeButton", "home.privacy"].map((k) => [k, false])));
+  await page.waitForTimeout(1200);
+  assert.deepEqual(await page.evaluate(() => ({ left: document.querySelectorAll(".rx-home-meta,.rx-pin,.rx-hm-title,.rx-hm-best,.rx-pc,[data-rx-cont],[data-rx-cont-off],#rx-dev,#rx-home,#rx-hl-btn").length, styled: document.querySelectorAll('.game-home-page-container [style*="order"]').length })), { left: 0, styled: 0 });
+  assert.deepEqual([posts, b.leaks, b.errors], [[], [], []]);
+  console.log("PASS home", log.length, "requests");
+} finally { await b.close(); }

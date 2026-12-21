@@ -12,7 +12,7 @@ import { playingText, universeFromHref } from "./row-model";
 const TILES = [".sdui-game-tile", "li.hover-game-tile"].map((t) => `.game-home-page-container ${t}`).join(",");
 export const feature: Feature = { on: "home.playerCounts", pages: ["home"], when: { near: TILES } };
 
-const CSS = `.rx-pc{display:inline-flex;align-items:center;gap:3px;margin-left:auto;color:var(--rx-text-muted);font-size:12px;line-height:16px;white-space:nowrap}`;
+const CSS = `.rx-pc{display:inline-flex;align-items:center;gap:3px;margin-left:auto;color:var(--rx-text-muted);font-size:12px;line-height:16px;white-space:nowrap}.rx-pc>.k-ic{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}`;
 type Tile = { universe: number; chip: HTMLElement | null };
 
 export const start: Start = async (ctx) => {
@@ -34,8 +34,8 @@ export const start: Start = async (ctx) => {
     if (n === undefined || native(el)) { t.chip?.remove(); t.chip = null; return; }
     if (t.chip?.isConnected) return;
     const text = playingText(n);
-    t.chip = h("span", { class: "rx-pc", title: `${n.toLocaleString()} playing now` }, icon(iPerson, 14), text.replace(" playing", ""), h("span", { class: "sr-only" }, " playing"));
-    (el.querySelector(".sdui-game-tile-footer-row,.sdui-game-tile-footer,.wide-game-tile-metadata") ?? el).append(t.chip);
+    t.chip = h("span", { class: "rx-pc", title: `${n.toLocaleString()} playing now` }, icon(iPerson, 14), text);
+    (el.querySelector(".sdui-game-tile-footer,.wide-game-tile-metadata") ?? el).append(t.chip);
     void enter(t.chip, { from: "fade" });
   };
   const flush = () => {

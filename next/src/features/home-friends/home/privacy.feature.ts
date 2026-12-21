@@ -22,7 +22,7 @@ const unclear = (e: unknown): boolean => !(e instanceof ApiError) || e.status ==
 export const start: Start = async (ctx) => {
   const me = await viewer();
   if (!me) return;
-  const host = h("section", { "data-rx": "privacy", "aria-label": "Quick privacy" }), root = mount(host, { signal: ctx.signal, closed: true, css: ".line{display:flex;flex-wrap:wrap;gap:8px;padding:0 12px}" });
+  const host = h("section", { "data-rx": "privacy", "aria-label": "Quick privacy" }), root = mount(host, { signal: ctx.signal, closed: true, css: ".line{display:flex;flex-wrap:wrap;gap:8px;padding:0 4px}" });
   let all: PrivacySetting[] = [], busy = false;
   const label = (key: PrivacyKey) => { const now = all.find((s) => s.key === key)?.current; return now ? `${SHORT[key]}: ${privacyLabel(now)}` : SHORT[key]; };
   const names = () => { for (const [key, b] of buttons) b.set({ label: label(key) }); };
