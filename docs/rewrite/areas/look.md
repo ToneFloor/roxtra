@@ -574,9 +574,9 @@ Checks that differ, apart from selectors and waits:
 | `motd` | A line that is fading out is not read; "late picture" counts one request more than before | The old and the new line exist together for a moment; the count no longer hangs on the check before it |
 | `streamer` | The pill is the one that is not fading out | Same reason |
 | `streamer` | "No observer, timer or request" also reads `f/look-toggle.js` | The switching moved there from the shortcut's file |
+| `themepacks` | The example pack may have no note at all; removed parts are read in the note fold | Notes are folded |
 
 **Start bytes.** Every page pays for `look/page` and `look/hotkey`. So `look/worn` (watching the mode class, renewing an old pack) loads only when a pack is worn, and `look/toggle` with the first Alt+Shift+S. The first switch of the mode stays in `look/page`: before the first paint nothing may wait for another file.
-| `themepacks` | The example pack may have no note at all; removed parts are read in the note fold | Notes are folded |
 
 Gaps these scripts showed, now built:
 - Age group and voice notice asked Roblox again on every page. The answer is kept for the tab for 10 minutes again (`nav/fact.ts`, `next/test/look/fact.test.mjs`).
