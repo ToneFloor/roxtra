@@ -39,8 +39,9 @@ export type Order = {
   /** "buy" (target "Asset:1", "Bundle:2"), "buy_resale" (target: collectible id), "ps_renew" (server id), "ps_create" ("<universe>:<name>"). */
   readonly kind: PageKind; readonly target: string;
   readonly name: string; readonly price: number;
-  /** When the reading behind the confirm began. The same thing paid for since then, in any tab, stops this one. */
-  readonly since?: number;
+  /** Date.now() from right BEFORE your last read of the price and state (not after it, not when the page opened). The same thing paid for since
+   *  then, in any tab or by MCP, stops this one. Read again before you pay? Then this is the time of that read. */
+  readonly since: number;
   readonly ids?: Readonly<Record<string, string | number>>;
   /** `token`: put it in the body where Roblox takes an idempotency key. */
   request(token: string): PurchaseRequest;
@@ -60,8 +61,9 @@ export type RunResult = { bought: string[]; skipped: string[]; failed: string | 
 export interface Gate {
   /** Offer, owned and balance, all fresh. Anything unreadable stops. `again`: the user said that open payment did not go through. */
   check(ref: Ref, o?: { viewer?: number; resale?: boolean; again?: Payment }): Promise<Checked>;
-  /** Checks the account, saves "payment started", sends once, saves the end. Call it only after the user confirmed name and price. */
-  pay(order: Order, o?: { again?: Payment }): Promise<PayResult>;
+  /** Checks the account, saves "payment started", sends once, saves the end. Call it only after the user confirmed name and price.
+   *  `signal`: looked at last, right before the request goes out. Aborted by then: nothing is sent (refused, code "Stopped"). The ctx's own signal always counts. */
+  pay(order: Order, o?: { again?: Payment; signal?: AbortSignal }): Promise<PayResult>;
   /** Several items, one after the other: each is checked again right before it is bought. Aborting stops before the next one. */
   run(lines: readonly BuyLine[], o: { viewer: number; signal: AbortSignal; progress(key: string, state: LineState, text: string): void }): Promise<RunResult>;
   /** The open payment for this, if any. Throws when that can't be read: then don't offer to buy. */
@@ -75,7 +77,14 @@ export interface Gate {
 // ── the worker's side ──
 /** One saved payment or upload, as 0.8.0's MCP wrote it under "mcp.jobs". */
 export type Job = { id: string; kind: string; at: number; state: string; creator?: string; fileHash?: string; quote?: unknown; token?: string; ids?: Record<string, unknown> };
-export type Spend = { uid: number; kind: string; target: string; quote?: unknown; ids?: Record<string, unknown>; since?: number };
+export type Spend = {
+  /** Who asks. */
+  uid: number; kind: string; target: string; quote?: unknown; ids?: Record<string, unknown>;
+  /** Whose Robux, when it is not the asker's: "group:<id>". Everybody who may spend them shares one record. */
+  payer?: `group:${number}`;
+  /** As in Order: Date.now() from right before the last read of price and state. */
+  since: number;
+};
 export type Reserved = { ok: true; job: Job & { token: string }; /** It is a second try of an open payment. */ again: boolean }
   | { ok: false; /** state "done": it was paid for in the meantime. */ open: Job };
 /** done and failed close it. unknown keeps it open. */
@@ -84,9 +93,10 @@ export type End = "done" | "failed" | "unknown";
 export interface Ledger {
   /** Looks for an open payment for the same thing and saves "sending", in one step. `again`: true, or the id of the open payment to send again with its own token. `id`: this try. */
   reserve(s: Spend, o?: { again?: boolean | string; id?: string }): Promise<Reserved>;
-  /** `attempt`: the try that got this answer. Without it: something else proved the end. */
-  settle(uid: number, id: string, end: End, attempt?: string): Promise<void>;
-  open(s: Pick<Spend, "uid" | "kind" | "target" | "ids">): Promise<Job | null>;
+  /** `by`: the try that got this answer (the `id` given to reserve), or "proof": a read of Roblox showed the end. "failed" from a try closes only a
+   *  payment with no other try; without `by` it counts as a try. Nothing closes as failed while another try waits for its answer. */
+  settle(uid: number, id: string, end: End, by?: string): Promise<void>;
+  open(s: Pick<Spend, "uid" | "kind" | "target" | "ids" | "payer">): Promise<Job | null>;
   /** One run of several purchases at a time per account. Call it again to keep it (90 s), with `on: false` to end it. */
   lease(uid: number, id: string, on: boolean): Promise<boolean>;
 }

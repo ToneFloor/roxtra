@@ -1,58 +1,67 @@
 // The balance line in Roblox's dialog, paid tags, a hidden item, a restricted game and the private server confirm. See world.mjs.
 // Breaks if: a number is wrong or stale, Roblox's Confirm is pressed by us, or a private server link starts without a yes.
 import { captureLaunches, mockLaunch } from "../../../test/launch-mock.mjs";
-import { answers, charts, page as doc, run, still, until, world } from "./world.mjs";
+import { answers, charts, page as doc, run, settled, still, until, world } from "./world.mjs";
 
-await run("pages", {}, async (b, check) => {
+await run("pages", {}, async (b, check, step) => {
   const w = world({ robux: 1250 }), all = answers(w);
-  // ── the balance line ──
-  const dialog = (heading, price) => `<div class="unified-purchase-dialog-content" role="dialog"><div id="rbx-unified-purchase-heading"><span>Buy</span> <span class="text-robux">${heading}</span></div><div class="unified-modal-thumbnail-container"></div><div class="min-w-0"><span class="text-robux" id="price">${price}</span></div><button data-testid="purchase-confirm-button" onclick="window.yes=(window.yes||0)+1">Buy</button></div>`;
-  const p = await b.page("/game-pass/555/Pass", doc("Pass", `<div style="padding:60px"><button class="PurchaseButton" data-product-id="7">Buy</button> <button id="cart">Add to Cart</button></div>`), { ...all, "https://apis.roblox.com/user-profile-api/*": { profileDetails: [{ userId: 10, hasRobloxSubscription: false }] } });
-  const open = async (heading, price, button = ".PurchaseButton") => {
-    await p.evaluate(() => document.querySelector(".unified-purchase-dialog-content")?.remove());
-    await p.locator(button).click(); await p.evaluate((h) => document.body.insertAdjacentHTML("beforeend", h), dialog(heading, price));
-  };
-  const line = p.locator(".rx-after-main");
-  await open("1,000", "250"); await line.waitFor(); check("balance after, from the heading", (await line.innerText()) === "Balance after: R$ 750", await line.innerText());
-  await p.evaluate(() => { document.querySelector("#price").textContent = "900"; }); await until("the new price", async () => (await line.innerText()) === "Balance after: R$ 100"); check("the price changes: the line follows, once", await line.count() === 1);
-  await open("1.2K", "250"); await line.waitFor(); check("a shortened balance is looked up", (await line.innerText()) === "Balance after: R$ 1,000", await line.innerText());
-  await open("100", "250"); await line.waitFor(); check("short", /150 short/.test(await line.innerText()) && await p.locator(".rx-after.rx-warn").count() === 1);
-  await open("1,000", "250", "#cart"); await still(900); check("Add to Cart is no purchase", await line.count() === 0);
-  check("Roblox's Confirm was never pressed", await p.evaluate(() => window.yes ?? 0) === 0); await p.close();
+  await step("the balance line", async () => {
+    const dialog = (heading, price) => `<div class="unified-purchase-dialog-content" role="dialog"><div id="rbx-unified-purchase-heading"><span>Buy</span> <span class="text-robux">${heading}</span></div><div class="unified-modal-thumbnail-container"></div><div class="min-w-0"><span class="text-robux" id="price">${price}</span></div><button data-testid="purchase-confirm-button" onclick="window.yes=(window.yes||0)+1">Buy</button></div>`;
+    const p = await b.page("/game-pass/555/Pass", doc("Pass", `<div style="padding:60px"><button class="PurchaseButton" data-product-id="7">Buy</button> <button id="cart">Add to Cart</button></div>`), { ...all, "https://apis.roblox.com/user-profile-api/*": { profileDetails: [{ userId: 10, hasRobloxSubscription: false }] } });
+    const open = async (heading, price, button = ".PurchaseButton") => {
+      await p.evaluate(() => document.querySelector(".unified-purchase-dialog-content")?.remove());
+      await p.locator(button).click(); await p.evaluate((h) => document.body.insertAdjacentHTML("beforeend", h), dialog(heading, price));
+    };
+    const line = p.locator(".rx-after-main");
+    await open("1,000", "250"); await line.waitFor(); check("balance after, from the heading", (await line.innerText()) === "Balance after: R$ 750", await line.innerText());
+    await p.evaluate(() => { document.querySelector("#price").textContent = "900"; }); await until("the new price", async () => (await line.innerText()) === "Balance after: R$ 100"); check("the price changes: the line follows, once", await line.count() === 1);
+    await open("1.2K", "250"); await line.waitFor(); check("a shortened balance is looked up", (await line.innerText()) === "Balance after: R$ 1,000", await line.innerText());
+    await open("100", "250"); await line.waitFor(); check("short", /150 short/.test(await line.innerText()) && await p.locator(".rx-after.rx-warn").count() === 1);
+    await open("1,000", "250", "#cart"); await still(900); check("Add to Cart is no purchase", await line.count() === 0);
+    check("Roblox's Confirm was never pressed", await p.evaluate(() => window.yes ?? 0) === 0); await p.close();
+  });
 
-  // ── paid tags ──
-  let infos = 0;
-  const c = await b.page("/charts", charts(), { ...all, "https://games.roblox.com/v1/games?universeIds=*": async (q) => { infos++; return { json: { data: new URL(q.url()).searchParams.get("universeIds").split(",").map((id) => ({ id: +id, price: { 99: 25, 55: 400 }[id] ?? null })) } }; },
-    "https://games.roblox.com/v1/games/multiget-playability-status*": [{ universeId: 99, isPlayable: false }, { universeId: 55, isPlayable: true }] });
-  await c.locator(".rx-paid").first().waitFor(); await still(300);
-  check("only the game you still have to pay for has a price", (await c.locator(".rx-paid").allInnerTexts()).join() === "R$ 25" && await c.locator("li").nth(0).locator(".rx-paid").count() === 1); check("one request for all cards", infos === 1, infos);
-  await b.set({ "games.paidPrice": false }); await until("tags go", async () => await c.locator(".rx-paid").count() === 0); check("off, live", true); await c.close();
+  await step("paid tags", async () => {
+    let infos = 0;
+    const c = await b.page("/charts", charts(), { ...all, "https://games.roblox.com/v1/games?universeIds=*": async (q) => { infos++; return { json: { data: new URL(q.url()).searchParams.get("universeIds").split(",").map((id) => ({ id: +id, price: { 99: 25, 55: 400 }[id] ?? null })) } }; },
+      "https://games.roblox.com/v1/games/multiget-playability-status*": [{ universeId: 99, isPlayable: false }, { universeId: 55, isPlayable: true }] });
+    await c.locator(".rx-paid").first().waitFor(); await still(300);
+    check("only the game you still have to pay for has a price", (await c.locator(".rx-paid").allInnerTexts()).join() === "R$ 25" && await c.locator("li").nth(0).locator(".rx-paid").count() === 1); check("one request for all cards", infos === 1, infos);
+    await b.set({ "games.paidPrice": false }); await until("tags go", async () => await c.locator(".rx-paid").count() === 0); check("off, live", true); await c.close();
+  });
 
-  // ── an item Roblox hides ──
-  const h = await b.page("/catalog/1028604/x", doc("Page not found", `<div id="content"><div class="request-error-page-content"><h3>Page Not found</h3></div></div>`), { // the first route that fits answers: these stand before the general ones
-    "https://economy.roblox.com/v2/assets/1028604/details": { AssetId: 1028604, Name: "BaseballCap", Description: "", AssetTypeId: 4, IsForSale: false, Creator: { CreatorTargetId: 1, CreatorType: "User", Name: "Roblox" }, Created: "2007-05-30T00:00:00Z", Updated: "2007-05-30T00:00:00Z" },
-    "https://thumbnails.roblox.com/v1/assets*": { data: [{ targetId: 1028604, state: "Blocked", imageUrl: "" }] }, ...all });
-  await h.locator("#rx-hidden").waitFor(); const said = (await h.locator("#rx-hidden").innerText()).replace(/\s+/g, " ");
-  check("hidden item: name, maker, type, not for sale", ["BaseballCap", "Roblox", "Mesh", "Not for sale"].every((x) => said.includes(x)), said); await h.close();
+  await step("an item Roblox hides", async () => {
+    const h = await b.page("/catalog/1028604/x", doc("Page not found", `<div id="content"><div class="request-error-page-content"><h3>Page Not found</h3></div></div>`), { // the first route that fits answers: these stand before the general ones
+      "https://economy.roblox.com/v2/assets/1028604/details": { AssetId: 1028604, Name: "BaseballCap", Description: "", AssetTypeId: 4, IsForSale: false, Creator: { CreatorTargetId: 1, CreatorType: "User", Name: "Roblox" }, Created: "2007-05-30T00:00:00Z", Updated: "2007-05-30T00:00:00Z" },
+      "https://thumbnails.roblox.com/v1/assets*": { data: [{ targetId: 1028604, state: "Blocked", imageUrl: "" }] }, ...all });
+    await h.locator("#rx-hidden").waitFor(); const said = (await h.locator("#rx-hidden").innerText()).replace(/\s+/g, " ");
+    check("hidden item: name, maker, type, not for sale", ["BaseballCap", "Roblox", "Mesh", "Not for sale"].every((x) => said.includes(x)), said); await h.close();
+  });
 
-  // ── a game Roblox closes ──
-  const g = await b.page("/games/134/x", doc("Unavailable", `<div id="game-detail-meta-data" data-place-id="134" data-universe-id="77"></div><div id="game-details-unavailable-container" style="padding:60px"><div class="flex flex-col items-center"><p>Content not accessible</p></div></div>`), {
-    "https://games.roblox.com/v1/games?universeIds=77": { data: [{ id: 77, rootPlaceId: 0, name: "[TITLE UNAVAILABLE]", creator: { id: 0, name: "[UNKNOWN]" } }] }, "https://games.roblox.com/v1/games/multiget-playability-status*": [{ universeId: 77, isPlayable: false, playabilityStatus: "GameUnapproved", reasonProhibited: "Unrated" }],
-    "https://economy.roblox.com/v2/assets/134/details": { AssetId: 134, Name: "Tester's Place", AssetTypeId: 9, Creator: { CreatorTargetId: 9, CreatorType: "User", Name: "tester" }, Created: "2013-10-31T00:00:00Z", Updated: "2013-10-31T00:00:00Z" }, ...all });
-  await g.locator("#rx-restricted").waitFor(); const what = await g.locator("#rx-restricted").innerText();
-  check("restricted game: the place's own record, never the redacted one", /Tester's Place/.test(what) && !/UNAVAILABLE|UNKNOWN/.test(what), what);
-  check("Roblox's own message stays", await g.getByText("Content not accessible").isVisible()); await g.close();
+  await step("a game Roblox closes", async () => {
+    const g = await b.page("/games/134/x", doc("Unavailable", `<div id="game-detail-meta-data" data-place-id="134" data-universe-id="77"></div><div id="game-details-unavailable-container" style="padding:60px"><div class="flex flex-col items-center"><p>Content not accessible</p></div></div>`), {
+      "https://games.roblox.com/v1/games?universeIds=77": { data: [{ id: 77, rootPlaceId: 0, name: "[TITLE UNAVAILABLE]", creator: { id: 0, name: "[UNKNOWN]" } }] }, "https://games.roblox.com/v1/games/multiget-playability-status*": [{ universeId: 77, isPlayable: false, playabilityStatus: "GameUnapproved", reasonProhibited: "Unrated" }],
+      "https://economy.roblox.com/v2/assets/134/details": { AssetId: 134, Name: "Tester's Place", AssetTypeId: 9, Creator: { CreatorTargetId: 9, CreatorType: "User", Name: "tester" }, Created: "2013-10-31T00:00:00Z", Updated: "2013-10-31T00:00:00Z" }, ...all });
+    await g.locator("#rx-restricted").waitFor(); const what = await g.locator("#rx-restricted").innerText();
+    check("restricted game: the place's own record, never the redacted one", /Tester's Place/.test(what) && !/UNAVAILABLE|UNKNOWN/.test(what), what);
+    check("Roblox's own message stays", await g.getByText("Content not accessible").isVisible()); await g.close();
+  });
 
   // ── a private server link ──
   await b.ctx.addInitScript(captureLaunches());
   const LINK = "/games/1818/Crossroads?privateServerLinkCode=abc123", game = doc("Crossroads - Roblox", `<div class="game-title-container"><h1>Crossroads</h1></div><script>window.first=location.href</script>`);
   const s = await b.page(LINK, game, all), box = s.locator("dialog"), started = () => s.evaluate(() => window.__launch.length), join = box.getByRole("button", { name: "Join" });
   const auth = await mockLaunch(s, { handshake: false }); // after b.page: the newest route answers first
-  await box.waitFor(); check("Roblox never sees the code", !(await s.evaluate(() => window.first)).includes("abc123") && !s.url().includes("abc123"), s.url());
-  await join.evaluate((e) => e.click()); await still(500); check("a scripted Join starts nothing", await started() === 0 && await box.count() === 1 && auth.tickets.length === 0);
-  await box.getByRole("button", { name: "Cancel" }).click(); await box.waitFor({ state: "detached" }); check("Cancel stays on the page", await started() === 0 && !s.url().includes("abc123"));
-  await s.goto(`https://www.roblox.com${LINK}`); await box.waitFor(); await join.focus(); await s.keyboard.press("Enter"); await s.keyboard.press("Enter");
-  await until("the launch", async () => await started() > 0); await still(700); check("two quick Enters are one launch", await started() === 1);
+  await step("Join and Cancel", async () => {
+    await box.waitFor(); check("Roblox never sees the code", !(await s.evaluate(() => window.first)).includes("abc123") && !s.url().includes("abc123"), s.url());
+    await join.evaluate((e) => e.click()); await still(500); check("a scripted Join starts nothing", await started() === 0 && await box.count() === 1 && auth.tickets.length === 0);
+    await box.getByRole("button", { name: "Cancel" }).click(); await box.waitFor({ state: "detached" }); check("Cancel stays on the page", await started() === 0 && !s.url().includes("abc123"));
+  });
+  await step("two quick Enters", async () => {
+    await s.goto(`https://www.roblox.com${LINK}`); await settled(join); await join.focus(); // while it fades in, a key does not count
+    await s.keyboard.press("Enter"); await s.keyboard.press("Enter");
+    await until("the launch", async () => await started() > 0); await still(700); check("two quick Enters are one launch", await started() === 1, await s.evaluate(() => window.__launch.length));
+  });
   await b.set({ "games.psConfirm": false }); await s.goto(`https://www.roblox.com${LINK}`); await still(1200);
   check("setting off: Roblox's own link, no question", s.url().endsWith("abc123") && await box.count() === 0, s.url());
 });

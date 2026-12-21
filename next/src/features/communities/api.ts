@@ -53,8 +53,8 @@ const amounts = (r: unknown): Record<string, unknown> => { if (!isObj(r) || !Obj
 export const groupRevenue = (life: Life, gid: number, period: "Day" | "Week" | "Month" | "Year"): Promise<Revenue | null> => orHidden(read(life, `${ECONOMY}/groups/${gid}/revenue/summary/${period.toLowerCase()}`, { private: true, maxAge: MINUTE, parse: (r) => parseRevenue(outgoing(amounts(r))) }));
 /** The viewer's own totals: every kind of income and spending with its Robux. */
 export const myTotals = (life: Life, me: number, period: string): Promise<Record<string, unknown>> => read(life, `https://apis.roblox.com/transaction-records/v1/users/${me}/transaction-totals?timeFrame=${period}&transactionType=summary`, { private: true, maxAge: 2 * MINUTE, retry: false, parse: (r) => outgoing(amounts(r)) });
-/** One page of the community's transactions, as Roblox sends it. null: this role may not see them. */
-export const groupTransactions = (life: Life, gid: number, type: string, cursor: string): Promise<Page | null> => orHidden(readPage(life, `https://apis.roblox.com/transaction-records/v1/groups/${gid}/transactions?transactionType=${encodeURIComponent(type)}&limit=100&sortOrder=Desc`, cursor, { private: true, retry: false }));
+/** One page of the community's transactions, as Roblox sends it (`limit`: 10, 25, 50 or 100). null: this role may not see them. */
+export const groupTransactions = (life: Life, gid: number, type: string, cursor: string, limit = 100): Promise<Page | null> => orHidden(readPage(life, `https://apis.roblox.com/transaction-records/v1/groups/${gid}/transactions?transactionType=${encodeURIComponent(type)}&limit=${limit}&sortOrder=Desc`, cursor, { private: true, retry: false }));
 /** User id to ISO time, for the ones Roblox tells. */
 export const lastOnline = async (life: Life, ids: readonly number[]): Promise<Map<number, string>> => new Map((await Promise.all(chunks(ids, 100).map((c) =>
   read(life, "https://presence.roblox.com/v1/presence/users", { body: { userIds: c }, retry: false, parse: parseOnline })))).flatMap((m) => [...m]));

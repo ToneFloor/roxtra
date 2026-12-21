@@ -15,12 +15,22 @@ export type * from "./buy/types";
  *  if (!await confirm(... c.offer.name, c.order.price ...)) return;
  *  const r = await gate.pay(c.order);                        // bought | refused | unknown | open. Never call it again by yourself
  *
- *  Something else than an item (private servers): make your own Order with `answer: "status"`. */
+ *  Something else than an item (private servers): make your own Order with `answer: "status"`. You must pass
+ *    since    Date.now() from right BEFORE your last read of price and state. Read again after the confirm: take the time again too, and make a new
+ *             order for it. Without it, or with a later time, `pay` refuses: a payment made in between would not be seen.
+ *    signal   gate.pay(order, { signal }) when a window or a Stop button can end it. It is looked at last, right before the request goes out;
+ *             the signal of `ctx` counts by itself, and `gate.run` passes its own on. */
 export const payments = async (ctx: Pick<Ctx, "signal">): Promise<Gate> => (await import("./buy/pay")).gateFor(ctx);
 
 export { onPurchase } from "./buy/bought";
 
-/** For worker code (MCP): the same record of payments, `through`, `spendOf`, and the jobs of uploads. Everything in buy/record.ts. */
+/** For worker code (MCP): the same record of payments, `through`, `spendOf`, and the jobs of uploads. Everything in buy/record.ts.
+ *  Every spend must pass to `ledger.reserve`, and `through` does the second and third by itself:
+ *    payer    "group:<id>" when a group's Robux pay, also to `ledger.open`. All managers of the group then share one record. Kind "payout" is always
+ *             keyed by its target, the group.
+ *    id       a new uuid for each try, and the same one as the last argument of `ledger.settle`: a refusal closes only its own try.
+ *             "proof" there instead: only when a read of Roblox showed the end, never for an answer to a request.
+ *    since    Date.now() from right before the last read of price and state. `ok: false` with `open.state` "done": it was paid for since then. */
 export const paymentRecord = (): Promise<typeof import("./buy/record")> => import("./buy/record");
 
 /** Does the overlay's Play button sit on this game tile? Then Quick play keeps away from it. Ask again when a setting changes. */

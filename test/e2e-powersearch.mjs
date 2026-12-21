@@ -2,7 +2,7 @@
 // communities). Only read-only requests are made. Section "mock" stubs 429s and local storage.
 // Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-powersearch.mjs
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome, deepQuery, searchBox, until } from "../next/test/catalog-buying/world.mjs";
+import { closeWelcome, deepQuery, searchBox, until, partsOf } from "../next/test/catalog-buying/world.mjs";
 import path from "node:path"; import fs from "node:fs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -21,6 +21,7 @@ const setKey = (k, v, who = ME) => sw.evaluate(async ([key, val]) => { await chr
 const setRaw = (k, v) => sw.evaluate(async ([key, val]) => { await chrome.storage.local.set({ [key]: val }); }, [k, v]);
 const SRC = (u) => /usernames\/users/.test(u) ? "exact" : /verticalType=user/.test(u) ? "users" : /verticalType=game/.test(u) ? "games" : /search\/items\/details/.test(u) ? "items" : /groups\.roblox\.com\/v1\/groups\/search/.test(u) ? "groups" : null;
 const reqs = []; const writes = [];
+const part = partsOf(results); // one part that stops does not end the others
 try {
   await closeWelcome(ctx);
   await ctx.addInitScript(deepQuery);
@@ -54,6 +55,8 @@ try {
   await page.fill("#navbar-search-input", "").catch(() => {});
   await page.evaluate(() => document.activeElement?.blur());
 
+  let from, c, r, hd; // shared by the parts below
+  await part("open and empty", async () => {
   // ── open, empty state ───────────────────────────────────────────────────────
   await box.open();
   const win = page.getByRole("dialog", { name: "Power Search" }); // a real <dialog>: role and modality come from the browser, the name from its title
@@ -68,16 +71,18 @@ try {
   check("Esc gives focus back to the box you were in", await page.evaluate(() => document.activeElement?.id === "navbar-search-input"));
   await page.evaluate(() => document.activeElement?.blur());
 
+  });
+  await part("people", async () => {
   // ── users: exact lookup first, one request per source ───────────────────────
   await box.open();
-  let from = reqs.length;
+  from = reqs.length;
   await page.keyboard.type("builderman", { delay: 35 });
   await waitRows(() => ["Users", "Experiences", "Marketplace", "Communities"].every((g) => [...__qa("#rx-ps-list .rx-ps-hd span")].some((e) => e.textContent === g)), 45000);
   await page.waitForTimeout(1500); // thumbnails
-  let c = countSince(from);
+  c = countSince(from);
   check("typing fast sent each source exactly once (debounced)", c.exact === 1 && c.users === 1 && c.games === 1 && c.items === 1 && c.groups === 1, JSON.stringify(c));
   check("the exact lookup is the only POST", reqs.slice(from).filter((r) => r.m === "POST").length === 1);
-  let r = await rows(), hd = await headers();
+  r = await rows(), hd = await headers();
   check("exact user is the first row of the first group (Users)", hd[0] === "Users" && /^builderman/i.test(r[0].t) && /exact match/.test(r[0].s), JSON.stringify(r[0]));
   check("results grouped: users, experiences, marketplace, communities all present", ["Users", "Experiences", "Marketplace", "Communities"].every((x) => hd.includes(x)), hd.join("|"));
   check("first row selected, aria-activedescendant points at it", r[0].sel === "true" && await page.getAttribute(".rx-ps-in", "aria-activedescendant") === r[0].id);
@@ -123,6 +128,8 @@ try {
   const hist = await getKey("roxtra.searchHistory");
   check("search saved to local history", hist?.[0]?.q === "builderman");
 
+  });
+  await part("experiences, items, communities", async () => {
   // ── experiences, items, communities by prefix ───────────────────────────────
   await page.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" });
   await page.waitForSelector("#rx-ps-btn", { timeout: 15000 });
@@ -156,6 +163,8 @@ try {
   await waitRows(() => /Communities/.test(__q("#rx-ps-list")?.textContent ?? "") && __qa("#rx-ps-list [role=option]").length >= 2);
   r = await rows(); check("& searches communities with member counts", /members/.test(r[0].s) && /pinewood/i.test(r[0].t), r[0].t + " | " + r[0].s);
 
+  });
+  await part("local", async () => {
   // ── local: pages, id chooser, link paste ────────────────────────────────────
   await page.fill(".rx-ps-in", ""); from = reqs.length; await page.keyboard.type(">trad", { delay: 20 });
   await page.waitForTimeout(600);
@@ -170,6 +179,7 @@ try {
   r = await rows(); check("a pasted roblox.com link needs no request", countSince(from).games === undefined && r[0].t === "Open experience 920587237", r[0]?.t);
   await shot("6-id");
 
+  });
   // ── quick actions on the page level: no state-changing request anywhere ─────
   check("no request other than GET/POST/OPTIONS was made", writes.length === 0, writes.join(","));
   check("no page errors", errs.length === 0, errs.join(" | "));

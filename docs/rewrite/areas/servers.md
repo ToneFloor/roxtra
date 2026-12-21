@@ -377,7 +377,7 @@ One function for all six writes:
 6. **No clear answer: say "This may have worked."** Lock the button, read the server again, show what is true. ROXTRA never sends that renewal again on its own, even if the read still shows the old date, because Roblox may be late. The text points to Roblox's own form on the same page.
 7. Success: read the server again and show the result.
 
-- The gate keeps the lock per account, across reloads and tabs. I add no lock of my own. Its rule for ending a lock must fit a monthly renewal: a renewal seen in a later read has to free the next one.
+- The gate keeps the lock per account, across reloads and tabs. One lock of my own covers the last read and the payment (section 8). Its rule for ending a lock must fit a monthly renewal: a renewal seen in a later read has to free the next one.
 - The server id comes from the page address, or from Roblox's list answer. The name in the confirm comes from Roblox's answer for that id, never from the page (plan decision 11).
 
 ### 5.5 Storage writes
@@ -596,7 +596,7 @@ Each must fail when its rule is broken.
 - If a paid game's buy button sits in the Play box.
 - The exact answers of Roblox for private server writes. The old tests use made-up ones.
 
-## 8. Status (phase 2, 2026-12-21)
+## 8. Status (phase 3, 2026-12-21)
 
 Sections 0 to 7 are the phase 1 spec. Where they differ from this section, this one is true.
 
@@ -605,7 +605,8 @@ Sections 0 to 7 are the phase 1 spec. Where they differ from this section, this 
 ### Checked, and not checked
 
 - Unit tests: `node --test next/test/servers/*.test.mjs`, 33 pass on the last full run in Cloud. After it only the account check in `queue/card.ts` and its browser line were added. Those two never ran. The same goes for the two new questions before removing a link and clearing recents.
-- Browser scripts with mocks: `list`, `private`, `playtime` and `join` each passed once in Cloud, before later merges. They now run on the owner's PC only.
+- Browser scripts with mocks: `list`, `private`, `playtime` and `join` each passed once in Cloud, before later merges. They now run on the owner's PC only, and passed there on 2026-12-21: list 28, private 23, join 19, playtime 17. That was before the renewal fix below and the switch to the kit's `reorder`.
+- Outside review, fault 5: two tabs could both send the same renewal. Fixed on 2026-12-21, tried in unit tests only (`pschange.test.mjs`, 12 pass). See "Renewal in two tabs".
 - Nobody else reviewed the money, login and saved-data code. I reread it myself: `private/change.ts`, `private/io.ts`, `playtime/tracker.ts`, `playtime/store.ts`, `worker.ts`, `queue/card.ts`, `launch/*`. Found and fixed: the queue could open Roblox for another account when you switched while it waited.
 - Never checked on the real site: everything in 7.5, and all selectors of signed-in pages.
 
@@ -613,7 +614,7 @@ Sections 0 to 7 are the phase 1 spec. Where they differ from this section, this 
 
 `node next/build.mjs --test`, then `RX_OUT=dist-next-test node next/test/servers/<name>.browser.mjs` for `list`, `private`, `playtime`, `join`. `RX_SHOTS=<folder>` saves pictures.
 
-Old scripts that cover this area: `e2e-servers`, `e2e-queuejoin`, `e2e-playtime`, `e2e-privateserver`, `e2e-roulette`. They touch it too: `e2e-gameoverview`, `e2e-tiles`, `e2e-home`, `e2e-play-layout`, `e2e-streamer`, `e2e-accounts`, `e2e-settings`.
+Old scripts of this area: `RX_OUT=dist-next-test node test/e2e-<name>.mjs` for `servers`, `queuejoin`, `playtime`, `privateserver`, `roulette`. All five are rewritten for the new pages. Only `node --check` ran on them so far. `e2e-servers` part A loads one real game page, logged out: wait 45 seconds between runs, or set `RX_GAME_HTML`. These touch the area too: `e2e-gameoverview`, `e2e-tiles`, `e2e-home`, `e2e-play-layout`, `e2e-streamer`, `e2e-accounts`, `e2e-settings`.
 
 ### Different from the spec
 
@@ -624,27 +625,50 @@ Old scripts that cover this area: `e2e-servers`, `e2e-queuejoin`, `e2e-playtime`
 - Removing a saved private server link and clearing the recent servers ask first (decision 45). Forgetting one recent server does not.
 - The label under the game title has a plain browser tooltip. The kit's would cost 10 KB at page start.
 
+### Renewal in two tabs
+
+- The last read and the payment are one step under a browser lock per server. A second tab is told that another tab is renewing. It does not wait.
+- The order carries `since`: the time before the reading behind the confirm. The payment record refuses a renewal when the same one was paid after that. This is earlier than the last read on purpose: Roblox may still show the old state right after a payment.
+- The lock belongs to roblox.com, so a page script can hold it or take it away. Held: nothing is paid. Taken away: `since` still stops the second payment.
+- After "paid a moment ago" the server is not shown as expired.
+
+### Gaps the old scripts showed, built in phase 3
+
+- **Escape closes the "Opening Roblox…" notice again.** Not while a menu is open: then it closes the menu.
+- **The roulette comes up when the page loads with Simple Charts on.** It waited for the page title, which Simple Charts hides.
+- **Automatic region lookups ask only for cards that are really on screen.** They also asked for cards up to 300 px below it.
+- The playtime label leaves its old place before it takes the new one, when the overview strip is switched on or off.
+
 ### Old checks that changed
 
-| Old check | Now | Why |
-|---|---|---|
-| Server cards in Roblox's markup | One own card per server, in a closed root | 0.6 |
-| Sort select, filters in the bar, recents as a fold | Kit select, Filters window, a tab | New design |
-| 24 cards, 34 after Load more | Same counts | 0.5 |
-| Confirm found in the page | The kit's `alertdialog` | Closed root |
-| `notice`: an unknown streamer preset shows names | It hides them | The core's rule |
-| `playtime-bg`: alarm with `delayInMinutes` | Only `periodInMinutes` | The core sets alarms |
-| Playtime range buttons with `data-range` | Kit segments | New design |
-| Export and Delete as buttons | In the menu `#pt-more` | New design |
-| Roulette's own selects and buttons | Kit selects, `#rx-roul-spin`, `#rx-roul-go` | New design |
-| Queue elements in the page | `[data-rx]` inside the root of `#rx-qj` (open in test builds) | New design |
+Selectors, click paths and waits changed wherever the page did: own cards, kit menus and windows, everything in a shadow root. These checks now expect something else:
+
+| Script | Old check | Now | Why |
+|---|---|---|---|
+| servers | Cards in Roblox's markup | A whole own card: count, gauge, Join, badges | 0.6 |
+| servers | Panel is in the page before the tab opens | It is not there, and nothing is asked | Loads with the tab, 5.2 |
+| servers | Arrow is flush with Play | Dice and arrow, each flush with the one before | The dice is on by default |
+| servers | A friend's server is a full card | One line with players and one Join link | New design |
+| servers | At most 2 list builds | Exactly 20 cards made for 20 servers | Cards are kept now; stricter |
+| servers | Region answer has an icon named "US" | The text "US · Seattle, United States" | New design |
+| servers | Region button's tooltip | New words, same promise: it does not start the game | Wording |
+| servers | "Could not create" after a changed account or a lost connection | Account: nothing was changed. Connection: "No clear answer … may have worked" | After a lost answer nobody knows |
+| servers | Remove a saved link, Clear recents: at once | Both ask first; checked that nothing is gone before the yes | Decision 45 |
+| servers | Lookup mock takes any token | Only its own | The page's own token now goes along |
+| playtime | Accounts listed by id | Signed-in account first | settings-ui's account bar |
+| playtime | 5th number "played days" | "Played on 1 day" above the year | New design |
+| playtime | Label right under the title | In the overview strip; right under the title when that is off | games' strip has a place for it |
+| playtime | Label: weight 600, line 12 px, page font | 12 px, and weight, line and font of the kit | The shared chip style is gone |
+| playtime | Class for the streamer blur | `data-rx-private="roxtra"` | Core's masking |
+| playtime | Browser's own delete question | ROXTRA's window, which names the account | Kit confirm |
+| privateserver | Change buttons are not in the page while read-only | None can be seen | Drawn once, then hidden |
+| roulette | Banner and button have Roxtra classes for compact | The words are hidden, the button stays | New design |
+| `notice` (unit) | An unknown streamer preset shows names | It hides them | The core's rule |
+| `playtime-bg` (unit) | Alarm with `delayInMinutes` | Only `periodInMinutes` | The core sets alarms |
 
 ### Needs
 
-- **ui:** `reorder` on a list that is not in the page removes every row, because it takes "not connected" for "gone". I go through `servers/move.ts` until then.
 - **settings-ui:** the text of `servers.psQuick` in `text/games.ts` says "Each click takes effect immediately". Every tick asks first now.
-- **core (build), blocks friend notifications:** the worker build packs every `import("./x")` it meets in a `public.ts`, also in functions the worker never uses. `servers/public` has `import("./launch/join")`, which needs the UI kit, so `checkWorker` stops the build as soon as a worker file imports `servers/public`. CORE.md promises the opposite: "Page code in it that the worker does not use falls away". Fix in `next/build.mjs`, at `workerParts`: let `workerPlugin` report into a second map, and after each worker bundle move only the names whose `rx-part:<name>` is still in the output text to `workerParts`. Not tried, builds don't run on Cloud.
-- **discover-chat, after that fix:** one line at the top level of its `worker.ts`: `rideAlong(friendRider(() => asker(20_000)))`, with `rideAlong` from `../servers/public`. My side needs nothing more: `next/test/servers/friends.test.mjs` runs both sides joined exactly like that.
 - **avatar:** the per-game outfit should start the game through `pressPlay` from `servers/public`, so a play mode still counts.
 - **FEATURES.md:** add the 7 lines from section 1. The private server ticks now ask first.
 
