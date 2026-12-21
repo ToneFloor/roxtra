@@ -4,8 +4,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { event, fakeChrome, later, load, startWorker } from "../kit.mjs";
-const b = await load("features/communities/banned.ts"), p = await load("features/communities/public.ts"), f = await load("core/format.ts");
-const m = { ...p, ...b };
+const b = await load("features/communities/banned.ts"), p = await load("features/communities/public.ts"), f = await load("core/format.ts"), v = await load("features/communities/visit.ts");
+const m = { ...p, ...b, ...v };
 
 test("addresses", () => {
   assert.equal(m.profileUserId("/users/83410246/profile"), 83410246); assert.equal(m.profileUserId("/en/users/5/profile/"), 5); assert.equal(m.profileUserId("/users/friends"), 0); assert.equal(m.profileUserId("/users/abc/profile"), 0);

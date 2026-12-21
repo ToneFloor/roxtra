@@ -1,8 +1,8 @@
 // Remembers, per tab and for seconds, whose profile a tab is going to. For a banned player Roblox then shows an error page that doesn't say who it was.
 import { answer, readSettings, type WorkerModule } from "../../core/worker";
-import { freshVisit, type Visit } from "./banned";
 import { takeVisit } from "./messages";
 import { profileUserId } from "./public";
+import { freshVisit, type Visit } from "./visit";
 
 const key = (tab: number) => `rx.bp.${tab}`; // storage.session: gone when the browser closes
 

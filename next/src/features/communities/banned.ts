@@ -1,17 +1,8 @@
-// Banned players: which visit counts, what Roblox tells about them, and the words when it tells nothing. No page, no network.
+// Banned players: what Roblox tells about them, and the words when it tells nothing. No page, no network.
 import { short } from "../../core/format";
 import { utcDate } from "./format";
 import { count, obj, rows, str } from "./parse";
 import { isBannedUser } from "./public";
-
-export type Visit = { readonly uid: number; readonly t: number };
-/** Roblox answers a banned player's profile with a redirect to /request-error, which has no id in it. The worker saw the address just before.
- *  Only a visit of the last 20 seconds counts: an older one belongs to another error. */
-export function freshVisit(v: unknown, now: number, maxAge = 20_000): number {
-  const { uid, t } = obj(v);
-  if (typeof uid !== "number" || !Number.isSafeInteger(uid) || uid <= 0 || typeof t !== "number") return 0;
-  return now >= t && now - t <= maxAge ? uid : 0;
-}
 
 const strictId = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v > 0;
 export type Account = { readonly id: number; readonly name: string; readonly displayName: string; readonly about: string; readonly created: string; readonly banned: boolean };
