@@ -3,7 +3,7 @@
 import { csv } from "./format";
 import type { Role } from "./members";
 import { isObj, obj } from "./parse";
-import type { RoleSnapshot, SnapRole } from "./public.shared";
+import type { RoleSnapshot, SnapRole } from "./public";
 
 const AREAS: Readonly<Record<string, string>> = {
   groupPostsPermissions: "Posts", groupForumsPermissions: "Forums", groupContentModerationPermissions: "Moderation", groupMembershipPermissions: "Members",

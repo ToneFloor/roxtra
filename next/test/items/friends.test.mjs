@@ -16,6 +16,9 @@ assert.equal(m.friendsNote({ owners: [], checked: 97, total: 143 }), "Asked 100 
 assert.equal(m.friendsNote({ owners: [], checked: 39, total: 40 }), "1 has a private inventory.");
 assert.equal(m.friendsNote({ owners: [], checked: 8, total: 143, stopped: true }), "Checked 8 of 143 friends. Roblox asked us to slow down, so the rest were not checked.");
 assert.equal(m.friendsNote({ owners: [], checked: 0, total: 0 }), "You have no friends to check.");
+// 0.8.0 and the first version here said "No friend owns this" when nobody had answered
+const seen = (checked, total, owners = []) => m.friendsHeadline({ owners, checked, total });
+assert.deepEqual([seen(0, 20), seen(17, 20), seen(20, 20), seen(0, 0), seen(1, 20, [{ id: 1, name: "A" }])], ["Unknown", "None of the 17 checked", "No friend owns this", "No friends yet", "1 friend owns this"]);
 const fo = { owners: [{ id: 1, name: "A" }], checked: 3, total: 4 };
 const fraw = m.writeFriendsCache(null, 10, "Asset:1", fo, 1000);
 assert.deepEqual(m.readFriendsCache(fraw, 10, "Asset:1", 2000), fo);
