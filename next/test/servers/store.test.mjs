@@ -1,0 +1,59 @@
+// The one shared list of servers, which list a quick join may ask for, and the saved view.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { fakeChrome, fakePage, load } from "../kit.mjs";
+
+const P = await load("features/servers/game/plan.ts"), V = await load("features/servers/game/prefs.ts"), B = await load("features/servers/game/buttons.ts");
+const srv = (id, playing, max = 10, ping = 60, fps = 60) => ({ id, playing, max, ping, fps });
+const page = (servers, cursor = null, at = 1000) => ({ servers, cursor, at });
+
+test("a quick join asks for one list at most, and for none when the answer is loaded", () => {
+  const plan = (what, lists, { n = 3, now = 1000, can = true, friends = [] } = {}) => { const p = P.plan(what, n, lists, friends, now, can); return [p.pick?.id ?? null, p.need && `${p.need.kind}${p.need.fresh ? "" : "+"}`]; };
+  assert.deepEqual(plan("random", {}), [null, "Open"]);
+  assert.deepEqual(plan("smallest", {}), [null, "Asc"]);
+  assert.deepEqual(plan("smallest", { Asc: page([srv("dead", 0), srv("a", 1), srv("b", 4)]) }), ["a", null]);
+  assert.deepEqual(plan("emptiest", { Asc: page([srv("a", 1), srv("b", 4)]) }), ["b", null]);
+  assert.deepEqual(plan("emptiest", { Asc: page([srv("a", 1)], "p2") }), [null, "Asc+"], "nothing big enough yet: the next page");
+  assert.deepEqual(plan("emptiest", { Asc: page([srv("a", 1)]) }), [null, null], "no page left: no request");
+  assert.deepEqual(plan("fullest", { Desc: page([srv("a", 10)]) }), [null, "Open"], "only full ones loaded");
+  assert.deepEqual(plan("fullest", { Desc: page([srv("a", 10), srv("b", 9)]) }), ["b", null]);
+  assert.deepEqual(plan("closest", { Asc: page([srv("a", 1, 10, 90), srv("b", 2, 10, 30)]) }), ["b", null]);
+  assert.deepEqual(plan("random", {}, { friends: [srv("f", 2)] }), ["f", "Open"], "a friend's server is known, but no list is fresh");
+  // breaks if stale data is trusted, or if waiting for Roblox throws a usable answer away
+  assert.deepEqual(plan("smallest", { Asc: page([srv("a", 1)]) }, { now: 1000 + P.STALE_MS }), ["a", "Asc"]);
+  assert.deepEqual(plan("smallest", { Asc: page([srv("a", 1)]) }, { now: 1000 + P.STALE_MS, can: false }), ["a", null]);
+});
+
+test("the saved view: anything a page script writes there becomes a plain default", () => {
+  assert.deepEqual(V.readPrefs('{"sort":"ping","hideFull":true,"min":"5","max":"<b>"}'), { sort: "ping", hideFull: true, hideNearEmpty: false, hideLaggy: false, min: "5", max: "", friendsOnly: false });
+  for (const bad of [null, "", "[", "null", '"x"', '{"sort":"__proto__","hideFull":"yes"}']) assert.equal(V.readPrefs(bad).sort, "fewest");
+  const p = V.readPrefs('{"hideFull":true,"hideLaggy":true,"friendsOnly":true,"min":"2"}');
+  assert.equal(V.filtersOf(p, true, []).friendIds, null, "no friend known: friends only shows everything");
+  assert.equal(V.filtersOf(p, false, []).hideLaggy, false, "health is off: its filters are off");
+  assert.equal(V.filterCount(V.filtersOf(p, true, [])), 3);
+});
+
+test("only Roblox's Play is taken over by a play mode, never a Buy button", () => {
+  const b = (className, textContent = "", innerHTML = textContent, dataset = {}) => B.isPlay({ className, textContent, innerHTML, dataset });
+  assert.equal(b("btn-common-play-game-lg game-play-button-lg"), true);
+  assert.equal(b("btn-primary", "", "", { testid: "play-button" }), true);
+  assert.equal(b("btn-common-play-game-lg", "250", '<span class="icon-robux-white"></span>250'), false);
+  assert.equal(b("PurchaseButton btn-play-access", "Buy Access"), false);
+  assert.equal(b("btn-primary", "Join waitlist"), false);
+});
+
+test("the store: one request at a time, one shared wait, friends survive a failed answer", async () => {
+  fakeChrome(); fakePage("https://www.roblox.com/games/5/x");
+  const S = await load(null, { code: `import * as net from "./core/net"; export { ServerStore } from "./features/servers/game/store.shared"; export const ApiError = net.ApiError;` });
+  const store = new S.ServerStore(5), ctx = { undo() {} };
+  let told = 0; store.on(ctx, () => told++);
+  let release; const first = store.alone(() => new Promise((r) => { release = r; }));
+  assert.equal(await store.alone(async () => { throw new Error("must not run"); }), false);
+  release(); assert.equal(await first, true); assert.equal(store.busy, false); assert.ok(told >= 2);
+  await assert.rejects(store.limited(Promise.reject(new S.ApiError(429, "", 7))));
+  assert.ok(store.wait > 5 && store.wait <= 7, `waits ${store.wait}`);
+  await assert.rejects(store.limited(Promise.reject(new S.ApiError(500, "", null))));
+  store.friends = [{ ...srv("f", 2), friends: [{ id: 1, name: "a" }] }];
+  await store.loadFriends(ctx); // the request layer refuses: nobody is signed in
+  assert.equal(store.friends.length, 1);
+});

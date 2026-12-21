@@ -28,7 +28,9 @@ assert.equal(line({ kind: "friend", names: ["Maya Chen"] }, true), "Joining your
 for (const preset of [undefined, "off", "streaming", "recording", "custom", "bogus"])
   for (const on of [undefined, false, true]) {
     const s = { "streamer.preset": preset, [st.partKey("friends")]: on };
-    assert.equal(m.namesHidden(s), st.enabledParts(s).includes("friends"), JSON.stringify(s));
+    // changed on purpose: a preset nobody knows hides. The old code showed the names then
+    const unknown = preset === undefined || preset === "bogus";
+    assert.equal(m.namesHidden(s), unknown || st.enabledParts(s).includes("friends"), JSON.stringify(s));
   }
 
 // thumbnails: only an image the page already loaded from Roblox's CDN
