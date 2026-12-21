@@ -14,8 +14,8 @@ export class RbxmError extends Error {
 }
 const corrupt = (msg: string) => new RbxmError("corrupt", msg), tooBig = (msg: string) => new RbxmError("too-big", msg);
 
-/** chunk: one unpacked chunk. total: all of them together. ms: working time, all steps together. */
-export const LIMITS = { bytes: 16 * 1024 * 1024, chunk: 32 * 1024 * 1024, total: 96 * 1024 * 1024, instances: 20000, propLen: 2000, nameLen: 200, ms: 4000 };
+/** chunk: one unpacked chunk. total: all of them together. props: per instance. ms: working time, all steps together. */
+export const LIMITS = { bytes: 16 * 1024 * 1024, chunk: 32 * 1024 * 1024, total: 96 * 1024 * 1024, instances: 20000, props: 200, propLen: 2000, nameLen: 200, ms: 4000 };
 /** LZ4 can't make data more than 255 times larger: a file that says so lies. */
 export const lz4MaxOut = (n: number): number => n * 255 + 64;
 const MAGIC = [0x3c, 0x72, 0x6f, 0x62, 0x6c, 0x6f, 0x78, 0x21], SIGNATURE = [0x89, 0xff, 0x0d, 0x0a, 0x1a, 0x0a], ZSTD = [0x28, 0xb5, 0x2f, 0xfd];
@@ -23,15 +23,21 @@ const MAGIC = [0x3c, 0x72, 0x6f, 0x62, 0x6c, 0x6f, 0x78, 0x21], SIGNATURE = [0x8
 const KEEP = /(Id|Template|Texture|Content|Url|Image|Graphic)$/i;
 const startsWith = (b: Uint8Array, sig: readonly number[], at = 0) => sig.every((v, i) => b[at + i] === v);
 
+/** Work in steps: every `yield` is a moment to let the page draw. */
+type Steps<T> = Generator<void, T, void>;
+function finish<T>(steps: Steps<T>): T { for (;;) { const s = steps.next(); if (s.done) return s.value; } }
+
 /** One LZ4 block. Refuses any read, copy or look back outside the data. */
-export function lz4Block(src: Uint8Array, size: number): Uint8Array {
+export const lz4Block = (src: Uint8Array, size: number): Uint8Array => finish(unpack(src, size));
+function* unpack(src: Uint8Array, size: number): Steps<Uint8Array> {
   if (!Number.isSafeInteger(size) || size < 0 || size > LIMITS.chunk) throw tooBig("chunk too large");
   if (size > lz4MaxOut(src.length)) throw corrupt("declared length does not fit the data");
   const out = new Uint8Array(size), end = src.length;
   let i = 0, o = 0;
   const bad = () => corrupt("bad LZ4 data");
   const length = (n: number) => { if (n === 15) for (let b = 255; b === 255; n += b) { if (i >= end) throw bad(); b = src[i++]!; } return n; };
-  while (i < end) {
+  for (let parts = 1; i < end; parts++) {
+    if (parts % 16384 === 0) yield;
     const token = src[i++]!, plain = length(token >>> 4);
     if (i + plain > end || o + plain > size) throw bad();
     out.set(src.subarray(i, i + plain), o); i += plain; o += plain;
@@ -79,11 +85,8 @@ const addNode = (nodes: Nodes, ref: number, className: string): RNode => {
 };
 function setProp(node: RNode, prop: string, value: string): void {
   if (prop === "Name") node.name = value.slice(0, LIMITS.nameLen) || node.className;
-  else if (value && value.length <= LIMITS.propLen && KEEP.test(prop)) node.props.push([prop, value]);
+  else if (value && value.length <= LIMITS.propLen && node.props.length < LIMITS.props && KEEP.test(prop)) node.props.push([prop, value]);
 }
-
-/** Work in steps: every `yield` is a moment to let the page draw. */
-type Steps<T> = Generator<void, T, void>;
 
 function* parseBinary(b: Uint8Array): Steps<RModel> {
   if (!startsWith(b, SIGNATURE, 8)) throw new RbxmError("format", "not a Roblox model file");
@@ -106,7 +109,7 @@ function* parseBinary(b: Uint8Array): Steps<RModel> {
       if (packed && startsWith(raw, ZSTD)) throw new RbxmError("zstd", "this file uses Zstandard compression");
       if (packed && size > LIMITS.chunk) throw tooBig("chunk too large");
       if (packed && (unpacked += size) > LIMITS.total) throw tooBig("model too large when unpacked");
-      const c = new Reader(packed ? lz4Block(raw, size) : raw, text);
+      const c = new Reader(packed ? yield* unpack(raw, size) : raw, text);
       if (name === "PRNT") {
         c.u8();
         const n = c.u32(), kids = c.refs(n), parents = c.refs(n);
@@ -119,7 +122,8 @@ function* parseBinary(b: Uint8Array): Steps<RModel> {
         for (const ref of refs) addNode(nodes, ref, className);
       } else {
         const refs = classes.get(c.u32()), prop = c.str(LIMITS.nameLen);
-        if (refs && c.u8() === 1 && (prop === "Name" || KEEP.test(prop))) for (const ref of refs) { // 1: text
+        if (refs && c.u8() === 1 && (prop === "Name" || KEEP.test(prop))) for (const [i, ref] of refs.entries()) { // 1: text
+          if (i % 1024 === 1023) yield;
           const v = c.str(LIMITS.propLen + 1), node = nodes.get(ref);
           if (node) setProp(node, prop, v);
         }
@@ -163,11 +167,13 @@ function* parseXml(text: string): Steps<RModel> {
   let prop: { tag: string; name: string; text: string; depth: number } | null = null, depth = 0;
   /** From `from` to the next `end`. Without one the file is cut off: stop at once, and never search the rest again. */
   const until = (end: string, from: number) => { const at = text.indexOf(end, from); if (at < 0) throw corrupt("unexpected end of data"); return at; };
-  const say = (s: string) => { if (prop && prop.text.length <= LIMITS.propLen) prop.text += s.slice(0, LIMITS.propLen + 1); };
-  for (let i = 0, tokens = 0; i < text.length; ) {
-    if (++tokens % 4096 === 0) yield;
+  const full = () => !prop || prop.text.length > LIMITS.propLen;
+  const say = (s: string) => { if (!full()) prop!.text += s.slice(0, LIMITS.propLen + 1); };
+  const most = (LIMITS.propLen + 1) * 10; // "&#1114111;" is one sign: more than this is too long, whatever it says
+  for (let i = 0, tokens = 0, rested = 0; i < text.length; ) {
+    if (++tokens % 4096 === 0 || i - rested > 65536) { rested = i; yield; }
     const lt = text.indexOf("<", i);
-    if (prop) say(xmlText(text.slice(i, lt < 0 ? undefined : lt)));
+    if (!full()) say(xmlText(text.slice(i, Math.min(lt < 0 ? text.length : lt, i + most))));
     if (lt < 0) break;
     if (text.startsWith("<![CDATA[", lt)) { const e = until("]]>", lt + 9); say(text.slice(lt + 9, e)); i = e + 3; continue; }
     if (text.startsWith("<!--", lt)) { i = until("-->", lt + 4) + 3; continue; }
@@ -197,15 +203,13 @@ function* parseXml(text: string): Steps<RModel> {
   return link(nodes, parentOf, "xml");
 }
 
-function* parse(bytes: Uint8Array): Steps<RModel> {
+export function* parse(bytes: Uint8Array): Steps<RModel> {
   if (!bytes.length) throw new RbxmError("empty", "the file is empty");
   if (bytes.length > LIMITS.bytes) throw tooBig("the file is too large to show");
   return yield* startsWith(bytes, MAGIC) ? parseBinary(bytes) : parseXml(decoder().decode(bytes));
 }
 /** All at once, for tests and small files. Throws RbxmError. */
-export function parseModel(bytes: Uint8Array): RModel {
-  for (const steps = parse(bytes); ; ) { const s = steps.next(); if (s.done) return s.value; }
-}
+export const parseModel = (bytes: Uint8Array): RModel => finish(parse(bytes));
 /** In slices of about 8 ms. Rejects with RbxmError, or when `signal` stops it. */
 export async function readModel(bytes: Uint8Array, signal: AbortSignal): Promise<RModel> {
   const steps = parse(bytes);

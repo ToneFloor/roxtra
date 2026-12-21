@@ -37,7 +37,7 @@ export function regionPart(ctx: Ctx, store: ServerStore): RegionPart {
       next = h("span", { class: "rx-rg-val", title: d.kind === "region" ? "Roughly: the nearest big city of the server's address" : null, style: { display: "inline-flex", gap: "8px", alignItems: "center" } },
         h("span", null, d.view?.place ? `${d.view.place.cc.toUpperCase()} · ${d.text}` : d.text), d.kind === "region" && d.queue > 0 ? badge(`Queue ${d.queue}`) : null);
     } else {
-      const b = button({ label: key === "asking" ? "Asking Roblox…" : "Show region", kind: "quiet", size: "s", disabled: key !== "ask", onPress: () => void ask(id) });
+      const b = button({ label: key === "asking" ? "Asking Roblox…" : "Show region", kind: "quiet", size: "s", disabled: key !== "ask", onPress() { note = ""; void ask(id); } });
       b.el.classList.add("rx-rg-btn"); b.el.title = TIP; b.el.style.marginLeft = "-12px";
       next = b.el;
     }
@@ -48,7 +48,7 @@ export function regionPart(ctx: Ctx, store: ServerStore): RegionPart {
   /** null: nothing was sent. */
   async function ask(id: string): Promise<AskResult | null> {
     if (book.has(id) || asking.has(id) || wait()) return null;
-    note = ""; asking.add(id); draw(id); bars();
+    asking.add(id); draw(id); bars();
     // fresh: the answer holds a join ticket, so no cache may keep it
     const r = await book.ask(id, () => read(ctx, REGION_JOIN_URL, { body: joinProbeBody(store.placeId, id), fresh: true, retry: false, parse: (v) => v }));
     asking.delete(id);

@@ -1,0 +1,20 @@
+// Shared by this area's browser checks. Build with `node next/build.mjs --test`, then RX_OUT=dist-next-test node next/test/discover-chat/<name>.browser.mjs
+// Everything is mocked: what no route answers fails and is listed in `leaks`.
+import { openBrowser } from "../browser.mjs";
+
+export const ME = 10, OTHER = 77;
+const TOKENS = "<style>body.dark-theme{--color-surface-0:#121215;--color-surface-100:#191a1f;--color-surface-200:#202227;--color-content-default:#d5d7dd;--color-content-emphasis:#f7f7f8;--color-content-muted:#9a9ca3;background:#121215;color:#d5d7dd;margin:0;font:14px sans-serif}</style>";
+export const doc = (body, { signedIn = true } = {}) => `<!doctype html><html><head><title>mock</title>${signedIn ? `<meta name="user-data" data-userid="${ME}" data-name="me" data-displayname="me">` : ""}${TOKENS}</head><body class="rbx-body dark-theme">${body}</body></html>`;
+export const thumbs = { "https://thumbnails.roblox.com/*": { data: [] } };
+export const stored = (b, key) => b.worker.evaluate(async (k) => (await chrome.storage.local.get(k))[k], key);
+export const put = (b, items) => b.worker.evaluate((v) => chrome.storage.local.set(v), items);
+export const until = async (what, run, ms = 8000) => { const end = Date.now() + ms; for (;;) { const v = await run(); if (v) return v; if (Date.now() > end) throw new Error(`Never happened: ${what}`); await new Promise((r) => setTimeout(r, 50)); } };
+/** Runs one script and says what failed. `body(b, check)`. */
+export async function run(name, settings, body) {
+  const b = await openBrowser({ settings }), bad = [];
+  const check = (what, ok, more = "") => { console.log(`${ok ? "PASS" : "FAIL"}  ${what}`, ok ? "" : more); if (!ok) bad.push(what); };
+  try { await body(b, check); const writes = b.leaks.filter((l) => !/^(GET|OPTIONS) /.test(l)), errors = b.errors.filter((e) => !/Failed to load resource|ERR_FAILED|CORS/i.test(e)); // other areas ask for things nobody mocked here: refused, listed
+    check("nothing else was sent", writes.length === 0, writes); check("no errors on the page", errors.length === 0, errors); for (const l of new Set(b.leaks)) console.log(`  not mocked: ${l}`); } catch (e) { check(`${name} ran to its end`, false, e); } finally { await b.close(); }
+  console.log(bad.length ? `${name}: ${bad.length} failed` : `${name}: all passed`);
+  process.exitCode = bad.length ? 1 : 0;
+}

@@ -81,7 +81,7 @@ export function block(ctx: Ctx, store: ServerStore): HTMLElement {
 
   function serverRow(r: PrivRow): Row {
     const own = !!me && r.ownerId === me;
-    const marks = h("span", { style: { display: "flex", gap: "6px" } }), sub = h("span", { class: "muted small num" }), money = mask(h("span", { class: "muted small rx-renew" }), "robux"), extra = h("div", { hidden: true });
+    const marks = h("span", { style: { display: "flex", gap: "6px" } }), sub = h("span", { class: "muted small num" }), money = mask(h("span", { class: "muted small rx-renew" }), "robux"), extra = h("div", { hidden: true, style: { flex: "1 0 100%" } });
     const active = checkbox({ label: "Active", onChange: (on) => act(r, "servers.psQuick", { kind: "active", on }) }), open = checkbox({ label: "Friends can join", onChange: (on) => act(r, "servers.psQuick", { kind: "friends", on }) });
     const ticks = h("div", { class: "rx-psq", hidden: true, style: { display: "flex", gap: "16px" } }, active.el, open.el), who = mask(h("div", { class: "rx-psf", hidden: true, title: "Your friends can join this server" }), "friends");
     extra.append(ticks, who);
@@ -98,7 +98,7 @@ export function block(ctx: Ctx, store: ServerStore): HTMLElement {
       items.push({ label: hidden ? "Unhide" : "Hide", onPress: () => void put(r.id, "hidden", !hidden) });
       openMenu(more.el, { label: r.name, items });
     } });
-    const el = h("li", { class: "ln rx-line", "data-pid": r.id }, h("div", null, h("div", { style: { display: "flex", gap: "8px", alignItems: "center" } }, mask(h("b", null, r.name), "servers"), marks), sub, money, extra), go, more.el);
+    const el = h("li", { class: "ln rx-line", "data-pid": r.id, style: { flexWrap: "wrap" } }, h("div", null, h("div", { style: { display: "flex", gap: "8px", alignItems: "center" } }, mask(h("b", null, r.name), "servers"), marks), sub, money), go, more.el, extra);
     let faced = false;
     const draw = () => {
       const m = details.get(r.id), d = m?.d, hidden = state.hidden.includes(r.id), quick = ctx.get("servers.psQuick") && !!d && !d.expired && !hidden;

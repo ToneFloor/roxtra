@@ -75,3 +75,9 @@ export function accounts(host: HTMLElement): void {
   const rows = people.map(([n, u, tag, ring], i) => { const av = ui.avatar({ name: n, size: 40 }); if (ring) av.style.setProperty("--ring", ring); return h("button", { type: "button", class: "ac tint", "aria-current": i === 0 ? "true" : null }, av, h("span", { class: "who" }, h("b", null, n, tag ? ui.badge(tag) : null), h("span", null, `@${u}`)), i === 0 ? ui.badge("Signed in", { tone: "good", dot: true }) : null, h("span", { style: "width:32px;display:grid;place-items:center" }, i === 0 ? ui.icon(ui.iCheck) : null)); });
   ui.openDialog({ title: "Switch account", size: "s", css: CSS, body: [h("div", null, ...rows), h("div", { style: "height:8px" }), ui.button({ label: "Add account", icon: ui.iPlus, wide: true }).el, h("div", { class: "foot" }, ui.icon(ui.iLock, 16), "Locked with your passphrase", ui.button({ label: "Manage", kind: "quiet", size: "s" }).el)] });
 }
+
+/** The one window that takes nothing from the theme. */
+export function question(host: HTMLElement): void {
+  servers(host);
+  void ui.confirm({ title: "Buy Red Racing Helmet?", body: h("p", null, "It costs ", h("b", null, "250 Robux"), ". You keep 1,340 Robux after this."), confirm: "Buy for 250" });
+}
