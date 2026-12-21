@@ -590,7 +590,7 @@ Second run on the PC (build 22f9d81, without the two pushes that rewrote and spl
 - Scripts: `e2e-communitylayout` found every button of the open panel; `e2e-creator` read the middle of a long table; `e2e-groupconfig` expected other words for "still pending"; `e2e-groupextras` waited for a button that is pale until the mouse is on it; `e2e-banned` had half an avatar in its mocks.
 - `e2e-creator`, Spending button: nothing changed here. trades-money made it float clear of the chat after that build.
 
-Third run on the PC (build 253e7af): ten of eleven scripts passed. `e2e-groupconfig` passed 54 of 55; the last one is the trades-money line under Needs. The layout panel, the 3D view of a banned player and the worn items against Roblox's own answer passed in the browser.
+Third run on the PC (build 253e7af): nine scripts passed. `e2e-peekgroups-trusted` was not in this run's report; it passed in the second run. `e2e-groupconfig` passed 54 of 55; the last one is the trades-money line under Needs. The layout panel, the 3D view of a banned player and the worn items against Roblox's own answer passed in the browser.
 
 `e2e-banned`, `e2e-groupconfig` and `e2e-groupextras` print details only for a failed check now, so a cut report still shows each FAIL.
 
