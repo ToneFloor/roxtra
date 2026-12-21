@@ -1,0 +1,78 @@
+// The full editor from opening to Save. Prints the size and time of the first screen and of the first 3D picture.
+//   node next/build.mjs --test && RX_OUT=dist-next-test node next/test/avatar-editor/editor.browser.mjs
+// Breaks if: the 3D engine loads before the first screen, trying on sends something, a hat does not move in 3D, Save sends more than one request or more
+// than what changed, or Roblox's chat bar covers Save.
+import fs from "node:fs";
+import path from "node:path";
+import { checks, frameOf, openEditorPage, ready, robloxShown, until } from "./mocks.mjs";
+
+const SHOTS = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(SHOTS, { recursive: true });
+const b = await openEditorPage({ outfits: [{ id: 2001, name: "Beach look" }] });
+try { await checks("full editor", async (check) => {
+  const { w } = b, page = await b.open(), f = await ready(page), patches = () => w.sent.filter((s) => s.path === "avatar/v4/avatar");
+  const scripts = () => f.evaluate(() => { const shown = performance.getEntriesByName("rx-avatar-shown")[0]?.startTime ?? null, all = performance.getEntriesByType("resource").filter((r) => /\/avatar\/page\/[^/]+\.js$/.test(r.name)).map((r) => ({ name: r.name.split("/").pop(), at: Math.round(r.startTime), kb: Math.round(r.decodedBodySize / 1000) })); return { shown, all }; });
+  check("Roblox's editor is hidden, not removed", !await robloxShown(page) && await page.evaluate(() => !!document.querySelector("[data-mock=roblox]")));
+  check("our page does not leave its address in Roblox's page", await page.evaluate(() => !document.documentElement.innerHTML.includes("chrome-extension://")));
+  await until("the avatar is drawn in 3D", async () => (await scripts()).shown !== null, 45_000);
+  const s = await scripts(), before = s.all.filter((x) => x.at < s.shown), sum = (l) => l.reduce((n, x) => n + x.kb, 0);
+  console.log(`     first 3D picture after ${Math.round(s.shown)} ms, ${sum(before)} KB of script before it (0.8.0: 2,860 KB):`, before.map((x) => `${x.name} ${x.kb}`).join(", "));
+  check("less than half of 0.8.0's script before the avatar", sum(before) < 1430, String(sum(before)));
+  check("no Draco without a packed mesh", !s.all.some((x) => x.name.startsWith("draco")));
+  await page.screenshot({ path: path.join(SHOTS, "editor-dark.png") });
+
+  // ── try on, take off, undo ──
+  const card = (name) => f.getByRole("button", { name: new RegExp(`^${name}`) }).and(f.locator(".main")), pressed = (name) => card(name).getAttribute("aria-pressed");
+  await card("Red Fedora").click(); await until("worn", async () => await pressed("Red Fedora") === "true");
+  await f.getByText("1 change not saved").waitFor();
+  await card("Red Fedora").click(); await f.getByText("Everything is saved").waitFor();
+  await card("Red Fedora").click(); await f.getByText("1 change not saved").waitFor();
+  await f.getByRole("button", { name: "Undo (Ctrl+Z)" }).click(); await until("undone", async () => await pressed("Red Fedora") === "false");
+  await f.getByRole("button", { name: "Redo (Ctrl+Y)" }).click(); await until("on again", async () => await pressed("Red Fedora") === "true");
+  check("trying on sends nothing", w.sent.length === 0, w.sent);
+
+  // ── move a hat ──
+  await f.getByRole("button", { name: "Move, turn, resize" }).click();
+  await f.getByRole("button", { name: "Cool Cap", exact: true }).first().click();
+  const up = f.getByLabel("Up and down, exact"); await up.fill("9"); await up.press("Enter");
+  check("past Roblox's limit: not taken", await f.getByText(/0\.25/).count() > 0);
+  await up.fill("0.2"); await up.press("Enter"); await f.getByText("2 changes not saved").waitFor();
+  await page.screenshot({ path: path.join(SHOTS, "editor-adjust.png") });
+  await f.getByRole("button", { name: "Back to your items" }).click();
+
+  // ── Save ──
+  const save = f.getByRole("button", { name: "Save", exact: true }), at = await save.boundingBox(), chat = await page.locator("#chat-container").boundingBox();
+  check("the chat bar does not cover Save", at.x + at.width < chat.x || at.y + at.height < chat.y, { at, chat });
+  await save.evaluate((e) => e.click()); await page.waitForTimeout(800);
+  check("a script's click on Save does nothing", w.sent.length === 0);
+  await save.click(); await f.getByText("Your avatar is saved.").waitFor();
+  const [p] = patches(), hats = p.body.avatarDefinition.updateAvatarModel.assets;
+  check("one request, only the items", patches().length === 1 && w.sent.length === 1 && p.body.updateTypes.join() === "UpdateAssets", w.sent);
+  check("both hats, the moved one with its place", hats.length === 2 && hats.find((a) => a.id === 101).meta.position.Y === 0.2, hats);
+  await f.getByText("Everything is saved").waitFor(); check("nothing left to save", await save.isDisabled());
+
+  // ── every list and tool opens ──
+  for (const [tab, sub, text] of [["Body", "Skin colour", /Whole body|All|Head/], ["Body", "Size", /Height/], ["Head", "Head options", /./], ["Animations", "Emotes", /./], ["Avatars", "On this device", /Keep this avatar/], ["Avatars", "Published", /./], ["Avatars", "View others", /./]]) {
+    await f.getByRole("button", { name: tab, exact: true }).first().click(); await f.getByRole("button", { name: sub, exact: true }).first().click();
+    await f.locator(".scroll").getByText(text).first().waitFor(); check(`${tab} > ${sub} opens`, await f.getByText("This could not be loaded.").count() === 0);
+  }
+  for (const [button, title] of [["Layer order", "Layer order"], ["Profile picture", "Profile picture"], ["Settings", "Settings"], ["Tools", "Tools"], ["What it costs", /own|cost/i]]) {
+    await f.getByRole("button", { name: button, exact: true }).first().click(); await f.getByRole("heading", { name: title }).first().waitFor(); await page.waitForTimeout(400);
+    check(`${button} opens`, await f.getByText("This could not be loaded.").count() === 0); await f.getByRole("button", { name: "Back to your items" }).click();
+  }
+  for (const item of ["Screenshot", "Roblox's picture"]) { await f.getByRole("button", { name: "Pictures", exact: true }).click(); await f.getByRole("menuitem", { name: item }).click(); await f.getByRole("heading", { name: item }).waitFor(); check(`${item} opens`, true); await f.getByRole("button", { name: "Back to your items" }).click(); }
+
+  // ── an outfit: asks for a name, one request ──
+  await f.getByRole("button", { name: "Avatars", exact: true }).first().click(); await f.getByRole("button", { name: "Creations", exact: true }).click(); await f.getByText("Beach look").first().waitFor();
+  await f.getByRole("button", { name: "Save this avatar as an outfit" }).click(); const name = f.getByRole("dialog").getByRole("textbox"); await name.fill("My test"); await name.press("Enter");
+  await until("the outfit is made", () => w.outfits.some((o) => o.name === "My test")); check("the outfit is one request", w.sent.filter((x) => x.path === "avatar/v4/outfits/create").length === 1);
+
+  // ── back to Roblox's editor ──
+  await f.getByRole("button", { name: "Settings", exact: true }).click();
+  await Promise.all([page.waitForEvent("load"), f.getByRole("button", { name: "Use Roblox's editor" }).click()]);
+  await page.locator("[data-rx=avapp-note]").waitFor(); check("after a Save the page loads again and shows Roblox's editor", await robloxShown(page) && !frameOf(page));
+  await page.locator("[data-rx=avapp-reopen]").click(); await ready(page); check("and ours opens again from the note", !await robloxShown(page));
+  check("no change went anywhere unknown", !b.leaks.some((l) => !l.startsWith("GET")), b.leaks); if (b.leaks.length) console.log("     lookups without a mock:", [...new Set(b.leaks)].join(", "));
+  check("no script errors", !b.errors.length, b.errors);
+  await page.close();
+  b.w.light = true; const p2 = await b.open(); await ready(p2); await p2.waitForTimeout(3000); await p2.screenshot({ path: path.join(SHOTS, "editor-light.png") }); check("light theme", await frameOf(p2).evaluate(() => document.body.classList.contains("light-theme")));
+}); } finally { await b.close(); }

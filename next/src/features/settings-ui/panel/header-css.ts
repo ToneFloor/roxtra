@@ -9,10 +9,10 @@ svg{flex:none;display:block;fill:none;stroke:currentColor;stroke-width:2;stroke-
 button{display:flex;align-items:center;justify-content:center;gap:10px;min-width:0;height:40px;padding:0 14px;border:0;border-radius:8px;background:none;color:var(--dim);font:inherit;font-weight:600;cursor:pointer}
 button:hover,button[aria-pressed=true]{color:var(--text)}
 :focus-visible{outline:2px solid var(--text);outline-offset:2px}
-[role=group]{position:relative;display:grid;grid-template-columns:1fr 1fr;padding:4px;border-radius:12px;background:var(--card);box-shadow:inset 0 0 0 1px var(--line)}
-[role=group]>button{position:relative;min-width:120px;height:36px}
+[role=group]{position:relative;display:grid;grid-template-columns:1fr 1fr;padding:4px;border-radius:12px;background:var(--card);box-shadow:inset 0 0 0 1px var(--line);
+>button{position:relative;min-width:120px;height:36px}
+&:has(#roxtra[aria-pressed=true])>#pill{translate:100% 0}&:not(:has([aria-pressed=true]))>#pill{opacity:0}}
 #pill{position:absolute;inset:4px 50% 4px 4px;border-radius:8px;background:var(--bg);box-shadow:0 0 0 1px var(--line);transition:translate var(--rx-dur-2,.18s) var(--rx-ease,cubic-bezier(.2,0,0,1))}
-[role=group]:has(#roxtra[aria-pressed=true])>#pill{translate:100% 0}[role=group]:not(:has([aria-pressed=true]))>#pill{opacity:0}
 label{display:flex;align-items:center;gap:8px;justify-self:end;width:min(100%,280px);height:40px;padding:0 12px;border-radius:8px;background:var(--card);box-shadow:inset 0 0 0 1px var(--line);color:var(--dim);cursor:text}
 label:focus-within{outline:2px solid var(--text);outline-offset:-1px}
 input{flex:1;min-width:0;height:100%;padding:0;border:0;outline:0!important;background:none;color:var(--text);font:inherit;appearance:none}

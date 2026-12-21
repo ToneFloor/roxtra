@@ -1,3 +1,4 @@
+// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-friendcat.mjs
 // E2E for friend categorizing (friends.categorize / friends.titles) and the banned-friend reveal on the native Friends page. MOCK ONLY.
 // The Friends page copies the REAL logged-in markup (docs/port/specs/live-selectors.md "/users/friends", 2026-12-16): `div.friends-content.section >
 // ul.hlist.avatar-cards > li#<id>.list-item.avatar-card`, normal cards with links, banned cards with NO link (name div "Account Deleted", labels
@@ -6,6 +7,7 @@
 // Every Roblox host is stubbed or aborted; the signed-in account is 10 (meta user-data); account 77 shares the browser with its own data.
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
+import { closeWelcome, shown as whole, until } from "../next/test/discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -24,6 +26,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const PLACEHOLDER = "https://tr.rbxcdn.com/180DAY-87249609dae614261c1058785f217b72/150/150/UnapprovedImage/Webp/noFilter";
 const BANNED = { 6: ["qa", "QA Dn"], 17: ["test", "Test Dn"] };
+const KNOWN = { ...BANNED, 101: ["zed", "Zed Z"], 102: ["amy", "Amy A"], 103: ["bo", "bo"], 104: ["cy", "Cy"], 105: ["stranger", "Stranger"] }; // names come from the users service, as on the real site
 const SVG = (c, t = "") => `<svg xmlns="http://www.w3.org/2000/svg" width="150" height="150"><rect width="150" height="150" fill="${c}"/><circle cx="75" cy="40" r="22" fill="#fff" opacity=".85"/><rect x="48" y="66" width="54" height="64" rx="10" fill="#fff" opacity=".7"/><text x="75" y="145" font-size="12" text-anchor="middle" fill="#fff">${t}</text></svg>`;
 const FR = [[101, "Zed Z", "zed", "Offline"], [102, "Amy A", "amy", "Online"], [6], [103, "bo", "bo", "Offline"], [17], [104, "Cy", "cy", "Offline"]];
 // exact real markup
@@ -60,6 +63,7 @@ const PROFILE = (id, dn, un) => `<!doctype html><html><head><meta charset="utf-8
 let presenceCalls = [], usersPosts = [], renderPosts = 0, apiLog = [], fileSeen = false;
 const renderTry = {};
 try {
+  await closeWelcome(ctx);
   await ctx.route(/(roblox\.com|rbxcdn\.com)/, (r) => { apiLog.push("ABORT " + r.request().method() + " " + r.request().url()); r.abort(); });
   await ctx.route("https://www.roblox.com/users/friends*", (r) => r.fulfill({ status: 200, contentType: "text/html", body: FRIENDS_PAGE }));
   await ctx.route("https://www.roblox.com/home*", (r) => r.fulfill({ status: 200, contentType: "text/html", body: HOME }));
@@ -76,7 +80,7 @@ try {
   let trustedCalls = 0;
   await api(/friends\.roblox\.com\/v1\/users\/10\/trusted-friends$/, (r) => { track(r); trustedCalls++; json(r, { data: [{ id: 102 }, { id: 103 }] }); });
   await api(/friends\.roblox\.com\/v1\/users\/10\/friends$/, (r) => { track(r); json(r, { data: [{ id: 101, name: "zed", displayName: "Zed Z" }, { id: 102, name: "amy", displayName: "Amy A" }, { id: 103, name: "bo", displayName: "bo" }, { id: 104, name: "cy", displayName: "Cy" }] }); });
-  await api(/users\.roblox\.com\/v1\/users$/, (r) => { track(r); const b = JSON.parse(r.request().postData()); usersPosts.push(b.userIds); json(r, { data: b.userIds.filter((i) => BANNED[i]).map((i) => ({ id: i, name: BANNED[i][0], displayName: BANNED[i][1], hasVerifiedBadge: false })) }); });
+  await api(/users\.roblox\.com\/v1\/users$/, (r) => { track(r); const b = JSON.parse(r.request().postData()); usersPosts.push(b.userIds); json(r, { data: b.userIds.filter((i) => KNOWN[i]).map((i) => ({ id: i, name: KNOWN[i][0], displayName: KNOWN[i][1], hasVerifiedBadge: false })) }); });
   await api(/users\.roblox\.com\/v1\/users\/(\d+)$/, (r) => { track(r); const id = Number(/users\/(\d+)$/.exec(r.request().url())[1]); json(r, { id, name: "x", displayName: "X", isBanned: false, created: "2016-01-01T00:00:00Z" }); });
   await api(/avatar\.roblox\.com\/v2\/avatar\/users\/(\d+)\/avatar$/, (r) => { track(r); const id = Number(/users\/(\d+)\/avatar/.exec(r.request().url())[1]); json(r, { scales: { height: 1, width: 1, head: 1, depth: 1, proportion: 0, bodyType: 0 }, playerAvatarType: "R15", bodyColor3s: { headColor3: "F2F3F3", torsoColor3: "635F62", rightArmColor3: "F2F3F3", leftArmColor3: "F2F3F3", rightLegColor3: "6E99CA", leftLegColor3: "6E99CA" }, assets: [{ id: 9000 + id, name: "Hat", assetType: { id: 8, name: "Hat" }, currentVersionId: 1 }] }); });
   await api(/avatar\.roblox\.com\/v1\/users\/\d+\/avatar$/, (r) => { track(r); json(r, { playerAvatarType: "R15", bodyColors: {}, scales: {}, assets: [] }); }); // the hover peek (existing feature)
@@ -96,10 +100,26 @@ try {
   const S = (id) => `ul.avatar-cards > li[id="${id}"]`;
   const grid = () => page.$$eval("ul.avatar-cards > li", (ls) => ls.map((l) => ({
     id: Number(l.id), order: l.style.order, hidden: getComputedStyle(l).display === "none", title: l.querySelector(".rx-fc-title")?.textContent ?? null,
-    tags: [...l.querySelectorAll(".rx-fc-tags .rx-utag")].map((t) => t.textContent), star: !!l.querySelector(".rx-fc-star"), heart: !!l.querySelector(".rx-fc-heart"), btn: l.querySelectorAll(".rx-fc-btn").length })));
+    tags: [...l.querySelectorAll(".rx-fc-tags>span")].map((t) => t.textContent), star: !!l.querySelector(".rx-fc-star"), heart: !!l.querySelector(".rx-fc-heart"), btn: l.querySelectorAll(".rx-fc-btn").length })));
   const visible = async () => (await grid()).filter((c) => !c.hidden).sort((a, b) => Number(a.order) - Number(b.order)).map((c) => c.id);
-  const chips = () => page.$$eval("#rx-fc-bar .rx-fc-f", (bs) => bs.map((b) => `${b.querySelector(".rx-fc-fl").textContent}${b.querySelector(".rx-fc-n") ? " " + b.querySelector(".rx-fc-n").textContent : ""}${b.getAttribute("aria-pressed") === "true" ? "*" : ""}`));
-  const active = () => page.evaluate(() => { const a = document.activeElement; return a ? (a.dataset?.opt ?? a.id ?? "") + "|" + a.className + "|" + (a.getAttribute("aria-label") ?? "") + "|" + (a.textContent ?? "").trim().slice(0, 30) : ""; });
+  const chips = () => page.$$eval("#rx-fc-bar button[data-key]", (bs) => bs.map((b) => `${b.textContent.trim()}${b.getAttribute("aria-pressed") === "true" ? "*" : ""}`));
+  // the Organize box: a popover in a layer of its own. `active` is the name of what has the focus, also inside our layers
+  const pop = page.locator('[role=dialog][aria-label^="Organize "]'), box = (name) => pop.getByRole("checkbox", { name, exact: true }), title = pop.getByLabel(/^Title/), newName = pop.getByLabel("New category", { exact: true });
+  const organize = async (id) => { await page.hover(`${S(id)} .avatar-card-image`); const b = page.locator(`${S(id)} .rx-fc-btn`); await whole(b); await b.click(); await whole(pop); };
+  const checked = (name) => until(`${name} is ticked`, async () => (await box(name).getAttribute("aria-checked")) === "true" && !(await box(name).getAttribute("aria-busy")));
+  /** The box and its card in one picture. */
+  const popClip = async (id) => { const c = await page.$eval(S(id), (l) => { const r = l.getBoundingClientRect(); return { x: r.x, y: r.y, right: r.right, bottom: r.bottom }; }); return pop.evaluate((p, c) => { const r = p.getBoundingClientRect(), x = Math.max(0, Math.min(r.x, c.x) - 12), y = Math.max(0, Math.min(r.y, c.y) - 12); return { x, y, width: Math.max(r.right, c.right) - x + 12, height: Math.max(r.bottom, c.bottom) - y + 12 }; }, c); };
+  const closed = () => pop.waitFor({ state: "detached" });
+  /** Looks at every frame while the box is there: does it move in, and does it move out while nobody can use it any more? */
+  const watchMotion = () => page.evaluate(() => {
+    const m = window.__pop = { enter: false, exit: false }, look = () => {
+      for (const host of document.body.children) { const p = host.shadowRoot?.querySelector('[role=dialog][aria-label^="Organize "]'); if (p && p.getAnimations().some((a) => a.playState === "running")) m[p.inert ? "exit" : "enter"] = true; }
+      if (window.__pop === m) requestAnimationFrame(look);
+    };
+    look();
+  });
+  const motion = () => page.evaluate(() => window.__pop);
+  const active = () => page.evaluate(() => { let a = document.activeElement; while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement; return a ? (a.getAttribute("aria-label") ?? a.labels?.[0]?.textContent ?? a.textContent ?? "").trim() : ""; });
 
   // ════════ 1. Friends page: reveal of banned cards (NO links on those cards) ════════
   await page.goto("https://www.roblox.com/users/friends#!/friends", { waitUntil: "domcontentloaded" });
@@ -107,22 +127,24 @@ try {
   await page.waitForFunction(() => document.querySelectorAll("ul.avatar-cards img.rx-rv-full").length === 2, null, { timeout: 15000 });
   const rv = (id) => page.$eval(S(id), (l) => ({
     link: l.querySelector("a.rx-rv-link")?.textContent ?? null, href: l.querySelector("a.rx-rv-link")?.getAttribute("href") ?? null,
-    nameVisible: getComputedStyle(l.querySelector("div.avatar-name")).display !== "none", label1: l.querySelectorAll(".avatar-card-label")[0].textContent,
-    inactiveVisible: getComputedStyle(l.querySelectorAll(".avatar-card-label")[1]).display !== "none", chip: l.querySelector(".rx-rv-chip")?.textContent ?? null,
+    nameVisible: getComputedStyle(l.querySelector("div.avatar-name")).display !== "none", nameText: l.querySelector("div.avatar-name").textContent,
+    // our "@name" stands right after Roblox's own label, which is hidden and never edited
+    label1: [...l.querySelectorAll(".avatar-card-label")].find((e) => e.getClientRects().length)?.textContent ?? null,
+    inactiveVisible: [...l.querySelectorAll(".avatar-card-label")].some((e) => e.textContent === "Inactive" && e.getClientRects().length), chip: l.querySelector(".rx-rv-chip")?.textContent ?? null,
     chipVisible: !!l.querySelector(".rx-rv-chip")?.getClientRects().length, blocked: !!l.querySelector(".icon-blocked"), disabled: !!l.querySelector(".avatar-card-container.disabled"),
-    src: l.querySelector(".avatar-card-image img").getAttribute("src"), fit: getComputedStyle(l.querySelector(".avatar-card-image img")).objectFit,
+    ...(() => { const i = [...l.querySelectorAll(".avatar-card-image img")].filter((e) => e.getClientRects().length); return { pictures: i.length, src: i[0]?.getAttribute("src"), fit: i[0] && getComputedStyle(i[0]).objectFit }; })(),
     opacity: getComputedStyle(l.querySelector(".avatar-card-container")).opacity, menu: !!l.querySelector(".avatar-card-menu .btn-generic-more-sm") }));
   const b6 = await rv(6), b17 = await rv(17);
   check("Friends page banned card: real display name as a link to /users/<id>/profile", b6.link === "QA Dn" && b6.href === "/users/6/profile" && b17.link === "Test Dn" && b17.href === "/users/17/profile", JSON.stringify([b6, b17]));
-  check("...Roblox's 'Account Deleted' div hidden (not edited), '@username' in the first label", !b6.nameVisible && b6.label1 === "@qa" && b17.label1 === "@test", JSON.stringify(b6));
+  check("...Roblox's 'Account Deleted' div hidden (not edited), '@username' in the first label", !b6.nameVisible && b6.nameText === "Account Deleted" && b6.label1 === "@qa" && b17.label1 === "@test", JSON.stringify(b6));
   check("...'Inactive' replaced by the Banned tag", !b6.inactiveVisible && b6.chip === "Banned" && b6.chipVisible, JSON.stringify(b6));
-  check("...full-body picture rebuilt (no headshot crop), blocked/disabled look removed, Roblox's own menu kept", b6.src === "https://tr.rbxcdn.com/rv6/420/420/Avatar/Png" && b6.fit === "contain" && !b6.blocked && !b6.disabled && b6.opacity === "1" && b6.menu, JSON.stringify(b6));
+  check("...full-body picture rebuilt (no headshot crop), blocked/disabled look removed, Roblox's own menu kept", b6.pictures === 1 && b6.src === "https://tr.rbxcdn.com/rv6/420/420/Avatar/Png" && b6.fit === "contain" && !b6.blocked && !b6.disabled && b6.opacity === "1" && b6.menu, JSON.stringify(b6));
   check("...one users batch for exactly the two banned ids", usersPosts.length === 1 && JSON.stringify(usersPosts[0]) === "[6,17]", JSON.stringify(usersPosts));
   const n101 = await page.$eval(S(101), (l) => ({ name: l.querySelector("a.avatar-name").textContent, chip: !!l.querySelector(".rx-rv-chip"), link: !!l.querySelector(".rx-rv-link"), src: l.querySelector("img").getAttribute("src") }));
   check("normal cards untouched by the reveal", n101.name === "Zed Z" && !n101.chip && !n101.link && n101.src.startsWith("https://mock.invalid"), JSON.stringify(n101));
 
   // ════════ 2. Categorize: bar, card controls, per-account start state ════════
-  await page.waitForSelector("#rx-fc-bar .rx-fc-f", { timeout: 8000 });
+  await page.waitForSelector("#rx-fc-bar button[data-key]", { timeout: 8000 });
   const barPos = await page.evaluate(() => document.getElementById("rx-fc-bar").nextElementSibling?.matches("ul.hlist.avatar-cards"));
   check("filter/sort bar sits right above Roblox's grid", barPos);
   check("chips: All 6, Pinned 0, Best friends 0, Trusted, Online, In game, Banned 2 (account 77's category and pins not shown)", JSON.stringify(await chips()) === JSON.stringify(["All 6*", "Pinned 0", "Best friends 0", "Trusted", "Online", "In game", "Banned 2"]), JSON.stringify(await chips()));
@@ -140,52 +162,53 @@ try {
   // ════════ 3. Popover keyboard flow ════════
   await page.focus(`${S(102)} .rx-fc-btn`); await sleep(300); // opacity transition (--rx-dur-1)
   check("keyboard focus shows the button", (await opa(`${S(102)} .rx-fc-btn`)) === "1");
+  await watchMotion();
   await page.keyboard.press("Enter");
-  await page.waitForSelector("#rx-fc-pop[role=dialog]");
-  check("Enter opens the popover, aria-expanded set, focus on Pin", (await page.getAttribute(`${S(102)} .rx-fc-btn`, "aria-expanded")) === "true" && (await active()).startsWith("pin|"), await active());
-  const popAnim = await page.$eval("#rx-fc-pop", (p) => getComputedStyle(p).animationName);
-  check("popover enters with the shared motion (rx-pop-in)", popAnim === "rx-pop-in", popAnim);
-  await page.keyboard.press("Enter");
-  await page.waitForFunction(() => document.querySelector('#rx-fc-pop [data-opt="pin"]').getAttribute("aria-pressed") === "true");
-  await page.keyboard.press("Tab"); check("Tab -> Best friend", (await active()).startsWith("best|"), await active());
-  await page.keyboard.press("Space");
-  await page.waitForFunction(() => document.querySelector('#rx-fc-pop [data-opt="best"]').getAttribute("aria-pressed") === "true");
-  await page.keyboard.press("Tab"); check("Tab -> Title field", (await active()).startsWith("rx-fc-title-in|"), await active());
+  await whole(pop);
+  check("Enter opens the popover, aria-expanded set, focus on Pin", (await page.getAttribute(`${S(102)} .rx-fc-btn`, "aria-expanded")) === "true" && (await active()) === "Pin to top", await active());
+  check("popover enters with the shared motion", (await motion()).enter, JSON.stringify(await motion()));
+  await page.keyboard.press("Enter"); await checked("Pin to top");
+  await page.keyboard.press("Tab"); check("Tab -> Best friend", (await active()) === "Best friend", await active());
+  await page.keyboard.press("Space"); await checked("Best friend");
+  await page.keyboard.press("Tab"); check("Tab -> Title field", (await active()).startsWith("Title"), await active());
   await page.keyboard.type("  duo   partner  ");
   await page.keyboard.press("Enter");
   await page.waitForFunction((s) => document.querySelector(s + " .rx-fc-title")?.textContent === "duo partner", S(102));
-  await page.keyboard.press("Tab"); check("Tab -> Manage categories… (no categories yet)", (await active()).includes("rx-fc-manage"), await active());
-  check("'No categories yet.' shown", (await page.textContent("#rx-fc-pop .rx-fc-cats")).includes("No categories yet."));
-  await page.keyboard.press("Tab"); check("focus is trapped: Tab from the last control wraps to Pin", (await active()).startsWith("pin|"), await active());
-  await page.keyboard.press("Shift+Tab"); check("Shift+Tab wraps back to Manage", (await active()).includes("rx-fc-manage"), await active());
+  await page.keyboard.press("Tab"); check("Tab -> Manage categories (no categories yet)", (await active()) === "Manage categories", await active());
+  check("'No categories yet.' shown", (await pop.getByRole("group", { name: "Categories" }).innerText()).includes("No categories yet."));
+  await page.keyboard.press("Tab"); check("focus is trapped: Tab from the last control wraps to Pin", (await active()) === "Pin to top", await active());
+  await page.keyboard.press("Shift+Tab"); check("Shift+Tab wraps back to Manage", (await active()) === "Manage categories", await active());
   await page.keyboard.press("Enter");
-  await page.waitForSelector("#rx-fc-pop .rx-fc-back");
-  check("Manage view: focus on Back", (await active()).includes("rx-fc-back"), await active());
-  await page.keyboard.press("Tab"); check("Tab -> new category name", (await active()).includes("New category name"), await active());
+  await newName.waitFor();
+  check("Manage view: focus on Back", (await active()) === "Back", await active());
+  await page.keyboard.press("Tab"); check("Tab -> new category name", (await active()) === "New category", await active());
+  await whole(newName); // a key counts only in a field the user can see
   await page.keyboard.type("Best Friend"); await page.keyboard.press("Enter");
-  await page.waitForFunction(() => document.querySelector("#rx-fc-pop .rx-fc-err")?.textContent.length > 0);
-  check("the built-in name 'Best Friend' is refused with a message", /reserved/.test(await page.textContent("#rx-fc-pop .rx-fc-err")));
-  await page.fill("#rx-fc-pop [data-focus=new]", "Duo");
+  const refused = pop.getByRole("status").filter({ hasText: /\S/ }); await refused.waitFor();
+  check("the built-in name 'Best Friend' is refused with a message", /reserved/.test(await refused.innerText()));
+  await newName.fill("Duo");
   await page.keyboard.press("Enter");
-  await page.waitForSelector('#rx-fc-pop .rx-fc-mrow input[aria-label="Name of Duo"]');
-  check("Enter adds the category; focus back in the name field for the next one", (await active()).includes("New category name"), await active());
-  await page.fill("#rx-fc-pop [data-focus=new]", "School");
-  await page.click('#rx-fc-pop .rx-fc-new [role=radio][aria-label="Rose"]');
-  await page.click("#rx-fc-pop .rx-fc-add");
-  await page.waitForSelector('#rx-fc-pop .rx-fc-mrow input[aria-label="Name of School"]');
-  const sch = await page.$eval('#rx-fc-pop .rx-fc-mrow:has(input[aria-label="Name of School"]) .rx-fc-sw', (b) => getComputedStyle(b).backgroundColor);
+  await pop.getByLabel("Name of Duo", { exact: true }).waitFor(); await until("the name field is ready for the next one", async () => (await newName.inputValue()) === "" && (await active()) === "New category").catch(() => {});
+  check("Enter adds the category; focus back in the name field for the next one", (await active()) === "New category", await active());
+  await newName.fill("School");
+  await pop.getByRole("radiogroup", { name: "Colour of the new category" }).getByRole("radio", { name: "Rose" }).click();
+  await pop.getByRole("button", { name: "Add", exact: true }).click();
+  await pop.getByLabel("Name of School", { exact: true }).waitFor();
+  const sch = await pop.getByRole("button", { name: "Colour of School" }).evaluate((b) => getComputedStyle(b).backgroundColor);
   check("palette colour applied to the new category (Rose #be3455)", sch === "rgb(190, 52, 85)", sch);
-  await page.screenshot({ path: path.join(OUT, "fc-manage-light.png"), clip: await page.$eval("#rx-fc-pop", (p) => { const r = p.getBoundingClientRect(); return { x: r.x - 12, y: r.y - 12, width: r.width + 24, height: r.height + 24 }; }) });
-  await page.focus("#rx-fc-pop .rx-fc-back"); await page.keyboard.press("Enter");
-  await page.waitForSelector("#rx-fc-pop input[data-cat]");
-  check("Back returns to the main view, focus on Manage", (await active()).includes("rx-fc-manage"), await active());
-  await page.focus('#rx-fc-pop input[data-cat]'); await page.keyboard.press("Space");
-  await page.waitForFunction((s) => [...document.querySelectorAll(s + " .rx-fc-tags .rx-utag")].some((t) => t.textContent === "Duo"), S(102));
-  await page.screenshot({ path: path.join(OUT, "fc-popover-light.png"), clip: await page.$eval("#rx-fc-pop", (p) => { const r = p.getBoundingClientRect(); const c = document.querySelector('ul.avatar-cards > li[id="102"]').getBoundingClientRect(); const x = Math.min(r.x, c.x) - 12, y = Math.min(r.y, c.y) - 12; return { x, y, width: Math.max(r.right, c.right) - x + 12, height: Math.max(r.bottom, c.bottom) - y + 12 }; }) });
+  await sleep(300);
+  await page.screenshot({ path: path.join(OUT, "fc-manage-light.png"), clip: await pop.evaluate((p) => { const r = p.getBoundingClientRect(); return { x: r.x - 12, y: r.y - 12, width: r.width + 24, height: r.height + 24 }; }) });
+  await pop.getByRole("button", { name: "Back" }).focus(); await page.keyboard.press("Enter");
+  await box("Duo").waitFor();
+  check("Back returns to the main view, focus on Manage", (await active()) === "Manage categories", await active());
+  await whole(box("Duo")); await box("Duo").focus(); await page.keyboard.press("Space");
+  await page.waitForFunction((s) => [...document.querySelectorAll(s + " .rx-fc-tags>span")].some((t) => t.textContent === "Duo"), S(102));
+  await sleep(300);
+  await page.screenshot({ path: path.join(OUT, "fc-popover-light.png"), clip: await popClip(102) });
   await page.keyboard.press("Escape");
-  const closing = await page.evaluate(() => document.getElementById("rx-fc-pop")?.classList.contains("rx-closing") ?? "gone");
-  check("Escape closes with the shared exit motion (closeAnimated .rx-closing)", closing === true, String(closing));
-  await page.waitForFunction(() => !document.getElementById("rx-fc-pop"));
+  await closed();
+  check("Escape closes with the shared exit motion, out of reach while it leaves", (await motion()).exit, JSON.stringify(await motion()));
+  await page.evaluate(() => { window.__pop = null; });
   check("...popover removed, focus back on the card's button, aria-expanded false", (await page.evaluate(() => document.activeElement?.classList.contains("rx-fc-btn") && document.activeElement.closest("li").id)) === "102" && (await page.getAttribute(`${S(102)} .rx-fc-btn`, "aria-expanded")) === "false");
 
   g = await grid(); const c102 = g.find((c) => c.id === 102);
@@ -201,31 +224,30 @@ try {
   check("account 77's data untouched; no unscoped keys", JSON.stringify(store["roxtra.friends.pins@77"]) === "[104,103]" && store["roxtra.tags.cats@77"].titles[101] === "boss77" && !("roxtra.friends.pins" in store) && !("roxtra.tags.cats" in store));
 
   // ════════ 4. Title is plain text (HTML/script never becomes markup), capped ════════
-  await page.hover(`${S(101)} .avatar-card-image`); await page.click(`${S(101)} .rx-fc-btn`);
-  await page.waitForSelector("#rx-fc-pop #rx-fc-title-in");
+  await organize(101);
   const evil = `<img src=x onerror="window.__pwned=1">`;
-  await page.fill("#rx-fc-title-in", evil); await page.press("#rx-fc-title-in", "Enter");
+  await title.fill(evil); await title.press("Enter");
   await page.waitForFunction((s) => !!document.querySelector(s + " .rx-fc-title"), S(101));
   await sleep(300);
   const ev = await page.$eval(S(101), (l) => ({ text: l.querySelector(".rx-fc-title").textContent, kids: l.querySelector(".rx-fc-title").children.length, imgs: l.querySelectorAll(".rx-fc-title img").length, pwned: window.__pwned ?? null }));
   check("an HTML/script title is shown as text: no element created, nothing ran", ev.text === evil.slice(0, 24) && ev.kids === 0 && ev.imgs === 0 && ev.pwned === null, JSON.stringify(ev));
-  await page.fill("#rx-fc-title-in", "x".repeat(40));
-  check("title field caps at 24 characters as you type", (await page.inputValue("#rx-fc-title-in")).length === 24);
-  await page.fill("#rx-fc-title-in", "brother"); await page.press("#rx-fc-title-in", "Enter");
-  await page.click('#rx-fc-pop label.rx-fc-check:has(input[data-cat]) >> nth=1'); // School
-  await page.keyboard.press("Escape"); await page.waitForFunction(() => !document.getElementById("rx-fc-pop"));
+  await title.fill("x".repeat(40));
+  check("title field caps at 24 characters as you type", (await title.inputValue()).length === 24);
+  await title.fill("brother"); await title.press("Enter");
+  await box("School").click(); await checked("School");
+  await page.keyboard.press("Escape"); await closed();
   // a third person in Duo so the filters have something to tell apart
-  await page.hover(`${S(104)} .avatar-card-image`); await page.click(`${S(104)} .rx-fc-btn`);
-  await page.waitForSelector("#rx-fc-pop input[data-cat]");
-  await page.click('#rx-fc-pop label.rx-fc-check >> nth=0');
-  await page.click('#rx-fc-pop [data-opt="pin"]');
-  await page.waitForFunction(() => document.querySelector('#rx-fc-pop [data-opt="pin"]').getAttribute("aria-pressed") === "true");
+  await organize(104);
+  await box("Duo").click(); await checked("Duo");
+  await box("Pin to top").click(); await checked("Pin to top");
   await page.mouse.click(1100, 760); // outside click closes
-  await page.waitForFunction(() => !document.getElementById("rx-fc-pop"));
+  await closed();
   check("outside click closes the popover", true);
 
   // ════════ 5. Filters + sort ════════
-  const pick = async (label) => { await page.click(`#rx-fc-bar .rx-fc-f:has(.rx-fc-fl:text-is("${label}"))`); await sleep(120); };
+  const pick = async (label) => { await page.locator("#rx-fc-bar button[data-key]").filter({ hasText: new RegExp(`^${label}( \\d+)?$`) }).click(); await sleep(120); };
+  const sortBy = async (label) => { await page.locator("#rx-fc-bar").getByRole("button", { name: /^Sort: / }).click(); const it = page.getByRole("menuitemcheckbox", { name: label, exact: true }); await whole(it); await it.click(); await it.waitFor({ state: "detached" }); };
+  const pressed = (key) => page.waitForFunction((k) => document.querySelector("#rx-fc-bar").shadowRoot.querySelector('button[aria-pressed="true"]')?.dataset.key === k, key);
   check("chip counts follow the data", JSON.stringify(await chips()) === JSON.stringify(["All 6*", "Pinned 2", "Best friends 1", "Duo 2", "School 1", "Trusted", "Online", "In game", "Banned 2"]), JSON.stringify(await chips()));
   check("default sort: pinned first in pin order (Amy, Cy), then Roblox's order", (await visible()).join() === "102,104,101,6,103,17", (await visible()).join());
   const bar = page.locator("#rx-fc-bar");
@@ -253,17 +275,17 @@ try {
   await pick("Banned"); check("Banned filter", (await visible()).join() === "6,17", (await visible()).join());
   check("filtering hides with CSS only: all 6 Roblox li still in the DOM", (await page.$$eval("ul.avatar-cards > li", (l) => l.length)) === 6);
   await pick("All");
-  await page.selectOption("#rx-fc-bar select", "name");
+  await sortBy("Name");
   check("Sort by Name (A-Z, case-insensitive)", (await visible()).join() === "102,103,104,6,17,101", (await visible()).join());
   check("still no presence request", presenceCalls.length === 0);
   await pick("Online");
-  await page.waitForFunction(() => document.querySelector('#rx-fc-bar .rx-fc-f[aria-pressed="true"] .rx-fc-fl')?.textContent === "Online");
+  await pressed("online");
   check("Online: exactly ONE batched presence call for the ids on the page", presenceCalls.length === 1 && JSON.stringify([...presenceCalls[0]].sort((a, b) => a - b)) === "[6,17,101,102,103,104]", JSON.stringify(presenceCalls));
   check("Online filter (in game, Studio, online)", (await visible()).join() === "102,104,101", (await visible()).join());
   await pick("In game"); check("In game filter", (await visible()).join() === "101", (await visible()).join());
-  // Trusted friends (WP3): one call the first time the chip is used, then a plain filter. The endpoint is a Guess (see TRUSTED_URL in friendcatUi.ts), mocked here.
+  // Trusted friends (WP3): one call the first time the chip is used, then a plain filter. The endpoint is a Guess (see trustedFriends in friends/lookups.ts), mocked here.
   check("no Trusted request before the chip is used", trustedCalls === 0);
-  await pick("Trusted"); await page.waitForFunction(() => document.querySelector('#rx-fc-bar .rx-fc-f[aria-pressed="true"] .rx-fc-fl')?.textContent === "Trusted");
+  await pick("Trusted"); await pressed("trusted");
   check("Trusted filter: ONE call, exactly the trusted friends", trustedCalls === 1 && (await visible()).join() === "102,103", trustedCalls + " " + (await visible()).join());
   check("Trusted chip now carries its count", (await chips()).some((c) => c.startsWith("Trusted 2")), JSON.stringify(await chips()));
   await pick("All"); await pick("Trusted");
@@ -273,11 +295,11 @@ try {
   check("native Trusted clears the active fallback filter", await trusted.count() === 0 && (await visible()).length === 6 && trustedCalls === 1);
   check("focus follows Trusted to the native button", await page.locator("#native button:focus", { hasText: "Trusted" }).count() === 1);
   await removeNative(); await trusted.waitFor();
-  await pick("All"); await page.selectOption("#rx-fc-bar select", "recent");
+  await pick("All"); await sortBy("Recently online");
   check("Recently online: in game, Studio, online, then offline in Roblox's order", (await visible()).join() === "101,104,102,6,103,17", (await visible()).join());
   check("...no second presence call", presenceCalls.length === 1);
   check("Online / In game chips now carry counts", JSON.stringify((await chips()).slice(-3)) === JSON.stringify(["Online 3", "In game 1", "Banned 2"]), JSON.stringify(await chips()));
-  await page.selectOption("#rx-fc-bar select", "pinned");
+  await sortBy("Pinned first");
 
   // screenshots of the grid, light + dark
   const gridShot = async (name) => { const r = await page.$eval(".friends-content", (e) => { const b = e.getBoundingClientRect(); return { x: b.x - 8, y: b.y - 8, width: b.width + 16, height: b.height + 16 }; }); await page.screenshot({ path: path.join(OUT, name), clip: r }); };
@@ -285,9 +307,9 @@ try {
   await gridShot("fc-grid-light.png");
   await page.mouse.move(5, 5); await page.evaluate(() => { document.body.className = "rbx-body dark-theme"; }); await sleep(600);
   await gridShot("fc-grid-dark.png");
-  await page.hover(`${S(102)} .avatar-card-image`); await page.click(`${S(102)} .rx-fc-btn`); await page.waitForSelector("#rx-fc-pop input[data-cat]"); await sleep(300);
-  await page.screenshot({ path: path.join(OUT, "fc-popover-dark.png"), clip: await page.$eval("#rx-fc-pop", (p) => { const r = p.getBoundingClientRect(); const c = document.querySelector('ul.avatar-cards > li[id="102"]').getBoundingClientRect(); const x = Math.min(r.x, c.x) - 12, y = Math.min(r.y, c.y) - 12; return { x, y, width: Math.max(r.right, c.right) - x + 12, height: Math.max(r.bottom, c.bottom) - y + 12 }; }) });
-  await page.keyboard.press("Escape"); await page.waitForFunction(() => !document.getElementById("rx-fc-pop"));
+  await organize(102); await sleep(300);
+  await page.screenshot({ path: path.join(OUT, "fc-popover-dark.png"), clip: await popClip(102) });
+  await page.keyboard.press("Escape"); await closed();
   await page.evaluate(() => { document.body.className = "rbx-body light-theme"; });
 
   // ════════ 6. Roblox re-renders the list ════════
@@ -308,7 +330,7 @@ try {
   await page.evaluate((html) => { location.hash = "#!/following"; document.querySelector("ul.avatar-cards").innerHTML = html; }, FOLLOWING);
   await page.waitForFunction(() => !document.getElementById("rx-fc-bar"));
   await sleep(300);
-  const fol = await page.evaluate(() => ({ btn: document.querySelectorAll(".rx-fc-btn,.rx-fc-title,.rx-fc-tags,.rx-fc-marks").length, order: [...document.querySelectorAll("ul.avatar-cards > li")].some((l) => l.style.order), hide: document.querySelectorAll(".rx-fc-hide").length, grid: document.querySelector("ul.avatar-cards").classList.contains("rx-fc-grid") }));
+  const fol = await page.evaluate(() => ({ btn: document.querySelectorAll(".rx-fc-btn,.rx-fc-title,.rx-fc-tags,.rx-fc-marks").length, order: [...document.querySelectorAll("ul.avatar-cards > li")].some((l) => l.style.order), hide: document.querySelectorAll("li[data-rx-out]").length, grid: document.querySelector("ul.avatar-cards").hasAttribute("data-rx-flex") }));
   check("Following tab: no bar, no card controls, no order/hide, list back to Roblox's layout", fol.btn === 0 && !fol.order && fol.hide === 0 && !fol.grid, JSON.stringify(fol));
   await page.evaluate(() => { const ul = document.querySelector("ul.avatar-cards"); ul.insertAdjacentHTML("beforeend", ul.firstElementChild.outerHTML.replace('id="301"', 'id="303"')); });
   await sleep(400);
@@ -319,9 +341,9 @@ try {
 
   // ════════ 8. Reduced motion: instant close ════════
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.hover(`${S(103)} .avatar-card-image`); await page.click(`${S(103)} .rx-fc-btn`); await page.waitForSelector("#rx-fc-pop");
+  await organize(103);
   await page.keyboard.press("Escape");
-  check("prefers-reduced-motion: the popover closes instantly", await page.evaluate(() => !document.getElementById("rx-fc-pop")));
+  check("prefers-reduced-motion: the popover closes instantly", (await pop.count()) === 0);
   await page.emulateMedia({ reducedMotion: "no-preference" });
 
   // ════════ 9. Home: heart + Title on tiles (same store), live update, account separation ════════
@@ -346,29 +368,36 @@ try {
   check("no page errors on the Friends page and Home", errs.length === 0, errs.join(" | "));
   errs.length = 0; consoleOn = false; // the profile mock is a bare stand-in: other profile bundles log their aborted requests; only uncaught errors count there
 
-  // ════════ 10. Profile: Best friend + Title next to "+ Category" ════════
+  // ════════ 10. Profile: Best friend + Title beside the tags, changed in the same Organize box ════════
+  const tags = page.locator("#rx-tags .row"), words = () => tags.locator(":scope > *").allInnerTexts().then((t) => t.map((x) => x.trim()));
+  const says = (what, want) => until(what, async () => want(await words()));
   await page.goto("https://www.roblox.com/users/102/profile", { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("#rx-tags .rx-fc-pbest", { timeout: 15000 });
-  const prof = await page.$$eval("#rx-tags > *", (els) => els.map((e) => e.textContent.trim()));
-  check("profile of a friend: '+ Category', then Best friend (on), then the Title", prof.slice(-3).join("|") === "+ Category|Best friend|sis" && (await page.getAttribute("#rx-tags .rx-fc-pbest", "aria-pressed")) === "true", prof.join("|"));
-  await page.click("#rx-tags .rx-fc-pbest");
-  await page.waitForFunction(() => document.querySelector("#rx-tags .rx-fc-pbest")?.getAttribute("aria-pressed") === "false");
-  await page.click("#rx-tags .rx-fc-ptitle");
-  await page.waitForSelector("#rx-tags .rx-fc-ptin");
-  check("Title edit: inline field focused", await page.evaluate(() => document.activeElement?.classList.contains("rx-fc-ptin")));
-  await page.fill("#rx-tags .rx-fc-ptin", "  big   sis "); await page.press("#rx-tags .rx-fc-ptin", "Enter");
-  await page.waitForFunction(() => document.querySelector("#rx-tags .rx-fc-ptitle")?.textContent === "big sis");
+  await tags.getByRole("button", { name: "Organize" }).waitFor({ timeout: 15000 });
+  const prof = await words(), edit = tags.getByRole("button", { name: "Organize" }), openBox = async () => { await whole(edit); await edit.click(); await whole(pop); };
+  await openBox();
+  check("profile of a friend: the Title, Best friend (on), her category, then the button to change them", prof.join("|") === "sis|Best friend|Duo|Organize" && (await box("Best friend").getAttribute("aria-checked")) === "true", prof.join("|"));
+  await box("Best friend").click();
+  await says("the Best friend tag goes", (w) => !w.includes("Best friend"));
+  await box("Best friend").focus(); await page.keyboard.press("Tab");
+  check("Title edit: field focused", (await active()).startsWith("Title") && (await title.inputValue()) === "sis", await active());
+  await title.fill("  big   sis "); await title.press("Enter");
+  await says("the Title tag follows", (w) => w.includes("big sis"));
   store = await getStore(["roxtra.tags.cats@10"]);
   check("profile edits saved in the same per-account store (Best friend off, Title cleaned)", !store["roxtra.tags.cats@10"].assign[102]?.includes("best") && store["roxtra.tags.cats@10"].titles[102] === "big sis", JSON.stringify(store["roxtra.tags.cats@10"]));
-  await page.click("#rx-tags .rx-fc-pbest"); await page.waitForFunction(() => document.querySelector("#rx-tags .rx-fc-pbest")?.getAttribute("aria-pressed") === "true");
-  const pr = await page.$eval("#rx-tags", (r) => { const ks = [...r.children].map((c) => c.getBoundingClientRect()); return { sameRow: ks.every((k) => Math.abs(k.top - ks[0].top) < 2), heights: ks.map((k) => Math.round(k.height)) }; });
+  await box("Best friend").click(); await says("the Best friend tag is back", (w) => w.includes("Best friend"));
+  await page.keyboard.press("Escape"); await closed();
+  const pr = await tags.evaluate((r) => { const ks = [...r.children].map((c) => c.getBoundingClientRect()); return { sameRow: ks.every((k) => Math.abs(k.top - ks[0].top) < 2), heights: ks.map((k) => Math.round(k.height)) }; });
   check("profile controls share one row and one height with the tag chips", pr.sameRow && new Set(pr.heights).size === 1, JSON.stringify(pr));
   await (await page.$(".user-profile-header")).screenshot({ path: path.join(OUT, "fc-profile-light.png") });
   await page.evaluate(() => { document.body.className = "rbx-body dark-theme"; }); await sleep(400);
   await (await page.$(".user-profile-header")).screenshot({ path: path.join(OUT, "fc-profile-dark.png") });
   await page.goto("https://www.roblox.com/users/105/profile", { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("#rx-tags .rx-utag-btn", { timeout: 15000 }); await sleep(800);
-  check("profile of someone who is not a friend: no Best friend / Title controls", (await page.$$("#rx-tags .rx-fc-pbest, #rx-tags .rx-fc-ptitle")).length === 0);
+  const add = tags.getByRole("button", { name: "Category", exact: true });
+  await add.waitFor({ timeout: 15000 }); await sleep(800);
+  const strange = await words();
+  await whole(add); await add.click(); await whole(pop);
+  check("profile of someone who is not a friend: no Best friend / Title controls", strange.join("|") === "Category" && (await box("Duo").count()) === 1 && (await box("Best friend").count()) === 0 && (await box("Pin to top").count()) === 0 && (await title.count()) === 0, strange.join("|"));
+  await page.keyboard.press("Escape"); await closed();
 
   // ════════ 11. Settings export / import carry the friend data, per account ════════
   const opt = await ctx.newPage();

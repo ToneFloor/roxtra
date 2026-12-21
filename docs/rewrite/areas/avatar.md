@@ -610,7 +610,7 @@ None that block. Doubts are under Status.
 
 ## 10. Status
 
-Proof: types, unit tests and the build ran. **No browser check has run and nothing has been seen on roblox.com.**
+Proof: types, all unit tests and the build passed at `7181e10`. Later work only had its own test files run. **No browser check has run and nothing has been seen on roblox.com.**
 
 ### Built
 
@@ -621,10 +621,18 @@ Proof: types, unit tests and the build ran. **No browser check has run and nothi
 - Staged editor (`avatar.aved`).
 - 3D viewer and renders for the other areas (`public.ts`).
 
+- Save a look as a new outfit, for other areas: `offerLook(ctx, look, { title, note?, saveAs?, onSaved?(ok, text) })` in `public.ts`.
+  - `saveAs` is the outfit's name. After one yes the look is worn, then saved through the one writer, which checks the account.
+  - `onSaved` gives one sentence for the user. It returns "done", "cancelled", "refused" or "unknown". It can't save without wearing.
+- Full editor (`avatar.studio`, all 21 tools): written by its own thread in `editor/`; notes in `avatar-editor.md`, tests in `next/test/avatar-editor/`.
+  - I saw a screen in the code for each tool. I did not review it line by line.
+  - This area's build step and worker now use it. The steps 1 to 3 asked for there are done.
+  - It was built twice for a short time. The second copy (3D frame, Save, lists, device avatars) and its tests are removed. `public/avatar/assets/` stays.
+
 ### Not built
 
-- **The full editor (`avatar.studio`, all 21 tools).** It comes last, in `editor/`. Until then the setting does nothing and Roblox's editor shows with the classic tools.
-  - When it lands it must hide Roblox's editor with `display: none`, so the classic tools (`near`) never start under it.
+- No feature line is left out in the code, as far as reading it shows.
+- One lock for the page's tools and the editor's frame together (`avatar-editor.md`, step 4). Both read the avatar again before a change.
 
 ### Changed on purpose
 
@@ -644,6 +652,7 @@ Proof: types, unit tests and the build ran. **No browser check has run and nothi
 ### Browser scripts for the owner's PC
 
 - New, never run: `node next/build.mjs --test`, then `RX_OUT=dist-next-test node next/test/avatar/<name>.browser.mjs` for `classic`, `stack`, `tools`, `staged`, `timed`, `outfits`.
+- Full editor, new, never run: `next/test/avatar-editor/editor.browser.mjs` and `gate.browser.mjs`, started the same way.
 - Old scripts that cover this area: `avatareditor`, `avatargrid`, `aved`, `avside`, `avtabs`, `copyoutfit`, `outfitrepair`, `outfits`, `viewoutfits`, `accadjust`, `perf-avatar`. `view3d` belongs to `items`.
   - Six of them never turn `avatar.studio` off (section 0, item 8).
   - Scripts that press the staged editor's inner buttons need new selectors.
@@ -657,4 +666,7 @@ One other agent read every path that changes the account. 10 findings, all fixed
 - FEATURES.md says `avatar.aved` is on by default (it is off) and has no line for the full editor. Fix at cut-over.
 - Read from code, not from live answers: which 3D part belongs to which item, the shape of recent items, and an inventory request with several categories.
 - An outfit is worn in four steps, not one `PATCH`. One request would be safer, but nobody has tried it live.
-- The profile page is at its byte limit. Any area that adds there breaks the build.
+- Page start of the avatar page was 32,419 bytes on the PC (limit 29,406). Since then the editor's opener (`seat.ts`) and the tab row's CSS
+  (`tabRow.ts`) load later. Estimate: about 27,000 now, not measured. The profile page was 62.2 of 65.8 KB.
+  - With the full editor on, the tab row is wrapped when Roblox's editor shows again, so it can change shape for a moment then.
+- Not type-checked and not built since the full editor was wired in.

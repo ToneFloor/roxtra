@@ -6,7 +6,6 @@ import { iFolder, iStar } from "../../ui/icons";
 import { compact, full } from "./format";
 import { quickLinks, type Mine } from "./list";
 
-export const ITEM = ".groups-list-item";
 export const ROW_CSS = `[data-rx-flex]{display:flex!important;flex-direction:column}
 .groups-list-item[data-rx-gl]{position:relative}
 .rx-gl-meta{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;margin-top:2px;font:12px/16px var(--rx-font);color:var(--rx-text-muted)}

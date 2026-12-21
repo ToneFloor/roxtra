@@ -71,7 +71,7 @@ export const categoriesOf = (s: CategoryState, user: number): Category[] => { co
 export function nameProblem(s: CategoryState, name: string, except?: string): string | null {
   const n = nameOf(name);
   if (!n) return "Type a name first.";
-  if (isBestName(n)) return "Best friend is built in. Pick another name.";
+  if (isBestName(n)) return "Best friend is built in, so that name is reserved. Pick another one.";
   if (s.defs.some((d) => d.id !== except && same(d.name, n))) return "You already have a category with that name.";
   return except === undefined && s.defs.length >= MAX_CATS ? `You have ${MAX_CATS} categories, the most ROXTRA keeps. Delete one first.` : null;
 }

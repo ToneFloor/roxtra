@@ -1,4 +1,5 @@
-// Roblox Plus prices.
+// Roblox Plus prices. Run: node next/build.mjs --test && RX_OUT=dist-next-test node test/e2e-plus.mjs
+// New words: "R$ 15,300 with Plus saves R$ 1,700 (10%)". Where the percentage comes from is in the line's title (hover), and "assumed" in the line itself.
 // Phase A: live roblox.com, logged out, plus.showFor="always" (the Plus-subscriber path cannot be exercised live).
 //          Only 4 live page loads: Roblox throttles its own item-details calls if the same page is reloaded many times.
 // Settings/gating variations use a SYNTHETIC item page (DOM copied from the verified live structure) fulfilled through page.route.
@@ -27,6 +28,7 @@ const noteErr = (pg, e) => {
   console.log(`   page error (${ours ? "COUNTED" : "ignored: live Roblox page, not ROXTRA"}): ${rec}`);
 };
 const n = (s) => Number(s.replace(/,/g, ""));
+const said = (e) => `${e.innerText.replace(/\s+/g, " ").trim()} [${e.title}]`; // the line, then its source
 const floor = (p, pct) => Math.floor(p * (100 - pct) / 100); // independent of src/shared/plus.ts
 try {
   const page = await ctx.newPage();
@@ -36,9 +38,9 @@ try {
   await setSettings({ "plus.showFor": "always", "plus.tier": "auto" });
   await page.goto("https://www.roblox.com/bundles/192/Korblox-Deathspeaker", { waitUntil: "domcontentloaded" });
   await page.waitForSelector("#rx-plus", { timeout: 30000 });
-  const bundle = await page.$eval("#rx-plus", (e) => e.innerText.replace(/\s+/g, " "));
+  const bundle = await page.$eval("#rx-plus", said);
   const bp = n(await page.textContent(".price-row-container .text-robux-lg"));
-  const bm = /With Plus: R\$ ([\d,]+) \(save R\$ ([\d,]+), (\d+)%\) (.*)/.exec(bundle);
+  const bm = /^R\$ ([\d,]+) with Plus saves R\$ ([\d,]+) \((\d+)%, assumed: set yours in the settings\) (.*)$/.exec(bundle);
   check("bundle 192, always+auto: with-Plus = floor(90%), save = rest, 10%, assumed label", !!bm && n(bm[1]) === floor(bp, 10) && n(bm[1]) + n(bm[2]) === bp && bm[3] === "10" && /Plus \(10% assumed, set your tier in settings\)/.test(bm[4]), `${bp} -> ${bundle}`);
   await page.locator("#rx-plus").screenshot({ path: path.join(OUT, "plus-item.png") });
   await page.screenshot({ path: path.join(OUT, "plus-item-page.png"), clip: { x: 0, y: 150, width: 1280, height: 650 } });
@@ -61,8 +63,8 @@ try {
     return { total: cards.length, withLine: rows.filter((r) => r.plus).length, rows };
   });
   check("catalog grid is lazy: only cards near the viewport are priced", g1.withLine > 0 && g1.withLine < g1.total, `${g1.withLine} of ${g1.total}`);
-  const wrong = g1.rows.filter((r) => r.plus && (r.limited || r.price === null || !/^Plus ~R\$ [\d,]+$/.test(r.plus) || n(r.plus.replace("Plus ~R$ ", "")) !== floor(n(r.price), 10)));
-  check("every card line = floor(90%) of its price, marked '~' (assumed tier)", wrong.length === 0, JSON.stringify(wrong.slice(0, 3)));
+  const wrong = g1.rows.filter((r) => r.plus && (r.limited || r.price === null || !/^About R\$ [\d,]+ with Plus$/.test(r.plus) || n(r.plus.replace(/[^\d,]/g, "")) !== floor(n(r.price), 10)));
+  check("every card line = floor(90%) of its price, marked 'About' (assumed tier)", wrong.length === 0, JSON.stringify(wrong.slice(0, 3)));
   await page.screenshot({ path: path.join(OUT, "plus-grid.png"), clip: { x: 0, y: 0, width: 1280, height: 1000 } });
   await page.evaluate(() => window.scrollBy(0, 4000)); await page.waitForTimeout(1200);
   const g2 = await page.evaluate(() => document.querySelectorAll(".rx-plus-card").length);
@@ -79,22 +81,24 @@ try {
   let synth = { price: "17,000", label: "Price" };
   await ctx.route("https://www.roblox.com/bundles/192/Synthetic", (r) => r.fulfill({ status: 200, contentType: "text/html", body: synthHtml(synth.price, synth.label) }));
   const SYN = "https://www.roblox.com/bundles/192/Synthetic";
-  const lines = async (pg) => { await pg.goto(SYN, { waitUntil: "domcontentloaded" }); await pg.waitForSelector(".price-row-container .text-robux-lg", { timeout: 15000 }); await pg.waitForSelector("#rx-plus", { timeout: 6000 }).catch(() => {}); await pg.waitForTimeout(400); return pg.$$eval("#rx-plus", (e) => e.map((x) => x.innerText.replace(/\s+/g, " "))); };
+  // the line now needs the item's details to be sure the price is not a reseller's: answered here, so that these pages stay off live Roblox
+  await page.route("https://catalog.roblox.com/v1/catalog/items/192/details**", (r) => r.fulfill({ status: r.request().method() === "OPTIONS" ? 204 : 200, headers: cors, body: JSON.stringify({ id: 192, itemType: "Bundle", price: Number(synth.price.replace(/,/g, "")) || 0, itemRestrictions: [] }) }));
+  const lines = async (pg) => { await pg.goto(SYN, { waitUntil: "domcontentloaded" }); await pg.waitForSelector(".price-row-container .text-robux-lg", { timeout: 15000 }); await pg.waitForSelector("#rx-plus", { timeout: 6000 }).catch(() => {}); await pg.waitForTimeout(400); return pg.$$eval("#rx-plus", (e) => e.map((x) => `${x.innerText.replace(/\s+/g, " ").trim()} [${x.title}]`)); };
   await setSettings({ "plus.showFor": "member", "plus.tier": "auto" });
   check("default (only when I have Plus), logged out: no Plus line", (await lines(page)).length === 0);
   await setSettings({ "plus.showFor": "always", "plus.tier": "20" });
   let L = await lines(page);
-  check("always + tier 20: floor(80%), 20%, 'your setting' label", L.length === 1 && L[0].includes("With Plus: R$ 13,600 (save R$ 3,400, 20%)") && /Plus 20% \(your setting\)/.test(L[0]), L[0]);
+  check("always + tier 20: floor(80%), 20%, 'your setting' label", L.length === 1 && L[0].includes("R$ 13,600 with Plus saves R$ 3,400 (20%)") && /Plus 20% \(your setting\)/.test(L[0]), L[0]);
   await setSettings({ "plus.showFor": "always", "plus.tier": "off" });
   check("tier off: no line even with 'always'", (await lines(page)).length === 0);
   await setSettings({ "plus.showFor": "always", "plus.tier": "10" });
   synth = { price: "15", label: "Price" };
   L = await lines(page);
-  check("odd price: 15 at 10% -> R$ 13 (floor of 13.5, not 14)", L[0]?.includes("With Plus: R$ 13 (save R$ 2, 10%)"), L[0]);
+  check("odd price: 15 at 10% -> R$ 13 (floor of 13.5, not 14)", L[0]?.includes("R$ 13 with Plus saves R$ 2 (10%)"), L[0]);
   synth = { price: "1,000,001", label: "Price" }; check("price over 1,000,000: no line", (await lines(page)).length === 0);
   synth = { price: "Free", label: "Price" }; check("free: no line", (await lines(page)).length === 0);
   synth = { price: "1,000,000", label: "Price" }; L = await lines(page);
-  check("exactly 1,000,000 is still discounted (R$ 900,000)", L[0]?.includes("R$ 900,000 (save R$ 100,000, 10%)"), L[0]);
+  check("exactly 1,000,000 is still discounted (R$ 900,000)", L[0]?.includes("R$ 900,000 with Plus saves R$ 100,000 (10%)"), L[0]);
   synth = { price: "1,584", label: "Best Price" }; check("'Best Price' (reseller) row: no line", (await lines(page)).length === 0);
   synth = { price: "17,000", label: "Price" };
 
@@ -120,21 +124,21 @@ try {
     return json(r, { id: 192, itemType: "Bundle", price: detailsPrice, ...(discount ? { discountInformation: discount } : {}) });
   });
   const di = (campaign, pct, original) => ({ originalPrice: original, totalDiscountPercentage: pct, totalDiscountAmount: original - Math.floor(original * (100 - pct) / 100), discounts: [{ robuxDiscountAmount: 0, robuxDiscountPercentage: pct, discountCampaign: campaign, localizedDiscountAttribution: /plus/i.test(campaign) ? "Roblox Plus" : "Summer Sale" }] });
-  const lineAt = async () => { await mp.waitForSelector("#rx-plus", { timeout: 30000 }); return mp.$eval("#rx-plus", (e) => e.innerText.replace(/\s+/g, " ")); };
+  const lineAt = async () => { await mp.waitForSelector("#rx-plus", { timeout: 30000 }); return mp.$eval("#rx-plus", said); };
   const gotoItem = () => mp.goto(SYN, { waitUntil: "domcontentloaded" });
 
   await gotoItem();
   let t = await lineAt();
-  check("MOCK member, auto, Roblox sends no discount: 10% assumed with the required label", t.includes("With Plus: R$ 15,300 (save R$ 1,700, 10%)") && t.includes("Plus (10% assumed, set your tier in settings)"), t);
+  check("MOCK member, auto, Roblox sends no discount: 10% assumed with the required label", t.includes("R$ 15,300 with Plus saves R$ 1,700 (10%, assumed: set yours in the settings)") && t.includes("Plus (10% assumed, set your tier in settings)"), t);
   await mp.locator("#rx-plus").screenshot({ path: path.join(OUT, "plus-item-member-assumed.png") });
 
   discount = di("RobloxPlus", 20, 17000);
   await gotoItem(); t = await lineAt();
-  check("MOCK auto + discountInformation 20% (price not yet discounted): 20% from Roblox", t.includes("With Plus: R$ 13,600 (save R$ 3,400, 20%)") && t.includes("Plus 20% (from Roblox)"), t);
+  check("MOCK auto + discountInformation 20% (price not yet discounted): 20% from Roblox", t.includes("R$ 13,600 with Plus saves R$ 3,400 (20%)") && t.includes("Plus 20% (from Roblox)"), t);
 
   discount = di("RobloxPlus", 20, 21250); // page shows 17,000 but Roblox says original was 21,250 => already discounted
   await gotoItem(); t = await lineAt();
-  check("MOCK discount already applied by Roblox: price not discounted twice", t.includes("With Plus: R$ 17,000 (save R$ 4,250, 20%)") && /already shows the discounted price/.test(t), t);
+  check("MOCK discount already applied by Roblox: price not discounted twice", t.includes("R$ 17,000 with Plus is the price shown and saves R$ 4,250 (20%)"), t);
 
   discount = di("SummerSale", 30, 17000);
   await gotoItem(); t = await lineAt();
@@ -142,7 +146,7 @@ try {
 
   await setSettings({ "plus.tier": "20" }); discount = null;
   await gotoItem(); t = await lineAt();
-  check("MOCK manual 20%: used (manual tier wins)", t.includes("R$ 13,600 (save R$ 3,400, 20%)") && /Plus 20% \(your setting\)/.test(t), t);
+  check("MOCK manual 20%: used (manual tier wins)", t.includes("R$ 13,600 with Plus saves R$ 3,400 (20%)") && /Plus 20% \(your setting\)/.test(t), t);
 
   check("MOCK profile flag looked up once for the whole session (5 page loads)", calls.profiles === 1, `calls=${calls.profiles}`);
 
@@ -163,11 +167,11 @@ try {
   await mp.goto("https://www.roblox.com/my/avatar", { waitUntil: "domcontentloaded" });
   await mp.waitForSelector(".rx-plus-card", { timeout: 20000 }); await mp.waitForTimeout(500);
   const av = await mp.$$eval(".item-card-container", (cs) => cs.map((c) => c.querySelector(".rx-plus-card")?.textContent ?? null));
-  check("MOCK synthetic avatar editor: priced 1,584 -> 1,425; owned/limited/free get none; 15 -> 13 (floor)", JSON.stringify(av) === JSON.stringify(["Plus R$ 1,425", null, null, null, "Plus R$ 13"]), JSON.stringify(av));
+  check("MOCK synthetic avatar editor: priced 1,584 -> 1,425; owned/limited/free get none; 15 -> 13 (floor)", JSON.stringify(av) === JSON.stringify(["R$ 1,425 with Plus", null, null, null, "R$ 13 with Plus"]), JSON.stringify(av));
   await mp.evaluate(() => { document.querySelector("ul").insertAdjacentHTML("beforeend", `<li class="list-item item-card"><div class="item-card-container"><a class="item-card-link" href="/catalog/6/x"><div class="item-card-caption"><div class="item-card-price"><span class="text-robux-tile">1,000</span></div></div></a></div></li>`); window.scrollBy(0, 10); });
   await mp.waitForFunction(() => document.querySelectorAll(".rx-plus-card").length === 3, null, { timeout: 8000 }).then(() => check("MOCK card added later (infinite scroll) is priced after the next scroll scan", true)).catch(() => check("MOCK card added later (infinite scroll) is priced after the next scroll scan", false));
   await mp.evaluate(() => { const c = document.querySelectorAll(".item-card-container")[0]; c.querySelector("a").setAttribute("href", "/catalog/99/y"); c.querySelector(".text-robux-tile").textContent = "500"; window.scrollBy(0, 5); });
-  await mp.waitForFunction(() => document.querySelectorAll(".item-card-container")[0].querySelector(".rx-plus-card")?.textContent === "Plus R$ 450", null, { timeout: 8000 }).then(() => check("MOCK a card element reused for another item is re-priced (500 -> 450)", true)).catch(async () => check("MOCK a card element reused for another item is re-priced (500 -> 450)", false, await mp.$eval(".item-card-container", (c) => c.innerText)));
+  await mp.waitForFunction(() => document.querySelectorAll(".item-card-container")[0].querySelector(".rx-plus-card")?.textContent === "R$ 450 with Plus", null, { timeout: 8000 }).then(() => check("MOCK a card element reused for another item is re-priced (500 -> 450)", true)).catch(async () => check("MOCK a card element reused for another item is re-priced (500 -> 450)", false, await mp.$eval(".item-card-container", (c) => c.innerText)));
   await mp.screenshot({ path: path.join(OUT, "plus-avatar-mock.png"), clip: { x: 0, y: 0, width: 1280, height: 400 } });
 
   // no stray extra lines

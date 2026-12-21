@@ -2,8 +2,8 @@
 export const CSS = `
 :host{display:block;height:100%}
 .rx{height:100%;color:var(--rx-text);font:14px/20px var(--rx-font)}
-.app{box-sizing:border-box;height:100%;display:grid;grid-template:minmax(0,1fr) auto/minmax(300px,5fr) minmax(360px,7fr);gap:var(--rx-s3);padding:var(--rx-s1)}
-.left{min-height:0;display:grid;grid-template-rows:minmax(0,1fr) auto;gap:var(--rx-s3)}
+.app{box-sizing:border-box;height:100%;display:grid;grid-template:minmax(0,1fr)/minmax(300px,5fr) minmax(360px,7fr);gap:var(--rx-s3);padding:var(--rx-s1)}
+.left{min-height:0;display:grid;grid-template-rows:minmax(0,1fr) auto auto;gap:var(--rx-s3)}
 .stage{position:relative;min-height:220px;overflow:hidden;border-radius:var(--rx-r3);background:var(--rx-surface-1)}
 .canvas,.canvas>*,.handles{position:absolute;inset:0;width:100%;height:100%}
 .canvas{opacity:0;transition:opacity var(--rx-dur-3) var(--rx-ease);cursor:grab;outline-offset:-3px}.canvas.on{opacity:1}.canvas:active{cursor:grabbing}.canvas canvas{display:block}
@@ -23,7 +23,7 @@ export const CSS = `
 .page{flex:1;min-height:0;display:flex;flex-direction:column}
 .head{display:flex;align-items:center;gap:var(--rx-s2);padding:var(--rx-s3) var(--rx-s3) 0}.head h2{flex:1;margin:0;font:700 18px/24px var(--rx-font);color:var(--rx-text-strong)}.head .grow{flex:1;min-width:0}
 .cats{display:flex;flex-wrap:wrap;gap:var(--rx-s1);padding:var(--rx-s2) var(--rx-s3) 0}
-.scroll{flex:1;min-height:0;overflow:auto;padding:var(--rx-s3)}
+.scroll{flex:1;min-height:0;overflow:auto;padding:var(--rx-s3) var(--rx-s3) 56px}
 .items{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:var(--rx-s3)}.items.wide{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}
 .it{position:relative;min-width:0}.it>button.main{display:block;width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer;border-radius:var(--rx-r2)}
 .it .pic{transition:transform var(--rx-dur-2) var(--rx-ease),box-shadow var(--rx-dur-1) var(--rx-ease)}.it:hover .pic{transform:translateY(-2px)}
@@ -32,7 +32,7 @@ export const CSS = `
 .it .more{position:absolute;top:var(--rx-s1);right:var(--rx-s1);opacity:0;border-radius:var(--rx-r2);background:var(--rx-surface-2)}.it:is(:hover,:focus-within) .more{opacity:1}@media(hover:none){.it .more{opacity:1}}
 .it .name{display:block;margin-top:var(--rx-s1);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--rx-text-strong)}.it .sub{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .small{font-size:12px;line-height:16px}.muted{color:var(--rx-text-muted)}
-.bar{grid-column:1/-1;display:flex;align-items:center;gap:var(--rx-s2);padding:var(--rx-s2) var(--rx-s3);border-radius:var(--rx-r3);background:var(--rx-surface-2)}.bar .say{flex:1;min-width:0}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--rx-s2);padding:var(--rx-s2) var(--rx-s3);border-radius:var(--rx-r3);background:var(--rx-surface-2)}.bar .say{flex:1 0 100%;min-width:0}.bar .gap{flex:1}
 .bar .say.warn{color:var(--rx-warn)}.savebox{padding:2px}
 .form{display:grid;gap:var(--rx-s4);max-width:560px;align-content:start}.form h3{margin:0;font:600 15px/20px var(--rx-font);color:var(--rx-text-strong)}.form section{display:grid;gap:var(--rx-s3)}
 .swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(32px,1fr));gap:6px}.swatches button{aspect-ratio:1;padding:0;border:0;border-radius:50%;cursor:pointer;box-shadow:inset 0 0 0 1px var(--rx-line-strong)}.swatches button:is(:hover,:focus-visible){transform:scale(1.1)}.swatches button[aria-pressed=true]{outline:2px solid var(--rx-brand);outline-offset:2px}
@@ -44,5 +44,5 @@ export const CSS = `
 .view{display:block;width:100%;max-width:420px;border-radius:var(--rx-r3);background:var(--rx-surface-2)}
 .lines{margin:0;padding-inline-start:18px}
 :is(.main,.mini,.slot,.swatches button,.canvas):focus-visible{outline:2px solid var(--rx-focus);outline-offset:2px}
-@media(max-width:760px){.app{grid-template:minmax(220px,42vh) minmax(0,1fr) auto/minmax(0,1fr)}.left{grid-template-rows:minmax(0,1fr) auto}.wear{max-height:72px;flex-wrap:nowrap}.counts{display:none}}
+@media(max-width:760px){.app{grid-template:minmax(340px,58vh) minmax(0,1fr)/minmax(0,1fr)}.wear{max-height:72px;flex-wrap:nowrap}.counts{display:none}}
 @media(prefers-reduced-motion:reduce){.it:hover .pic,.swatches button:hover{transform:none}}`;
