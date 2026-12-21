@@ -10,7 +10,7 @@ import { iDown, iEdit, iFolder, iPlus, iTrash, iUp } from "../../ui/icons";
 import { toast } from "../../ui/toast.shared";
 import { funds as readFunds, myCommunities } from "./api";
 import { addFolder, clean as cleanOrg, MAX_FOLDERS, newFolderId, NONE, ORG_KEY, placeItem, removeFolder, renameFolder, restoreFolder, rowsOf, toggleFolder, type Org } from "./folders";
-import { arrange, canDrag, cleanPrefs, keepsOrder, matches, ownedFirst, PREFS_KEY, togglePin, type Mine, type Placed, type Prefs, type Sort } from "./list";
+import { arrange, canDrag, cleanPrefs, keepsOrder, matches, MAX_PINS, ownedFirst, PREFS_KEY, togglePin, type Mine, type Placed, type Prefs, type Sort } from "./list";
 import { addRow, folderRow, FOLDER_CSS, type FolderRow } from "./list-folders";
 import { dress, ITEM, ROW_CSS } from "./list-rows";
 import { dropOn, step, type Held, type Move, type Target } from "./moves";
@@ -48,7 +48,7 @@ async function run(page: Ctx, side: HTMLElement, me: number, tools: boolean, wan
 
   const [org0, prefs0] = await Promise.all([wantFolders ? saved(me, ORG_KEY, cleanOrg) : NONE, tools ? saved(me, PREFS_KEY, cleanPrefs) : cleanPrefs(null)]);
   if (over) return stop;
-  let org: Org = org0 ?? NONE, prefs: Prefs = prefs0 ?? cleanPrefs(null), info: ReadonlyMap<number, Mine> = new Map(), rows: Placed[] = [], query = "";
+  let org: Org = org0 ?? NONE, prefs: Prefs = prefs0 ?? cleanPrefs(null), info: ReadonlyMap<number, Mine> = new Map(), rows: Placed[] = [], live: readonly number[] = [], query = "";
   const locked = !org0 || !prefs0, funds = new Map<number, number>();
   const fail = (e: unknown) => { toast({ kind: "bad", text: sorrySaved(e) }); };
   const editOrg = (f: (o: Org) => Org) => change(me, ORG_KEY, cleanOrg, f).catch((e: unknown) => { fail(e); return null; }); // drawn when storage says so, in every tab
@@ -71,10 +71,10 @@ async function run(page: Ctx, side: HTMLElement, me: number, tools: boolean, wan
   const folderRows = new Map<string, FolderRow>(), dressed = new Map<HTMLElement, ReturnType<typeof dress>>();
   const add = addRow(ctx, (name) => { if (org.folders.length >= MAX_FOLDERS) toast({ kind: "bad", text: `${MAX_FOLDERS} folders is the most.` }); else void editOrg((o) => addFolder(o, name, newFolderId(o))); });
   const press = {
-    pin: (id: number) => editPrefs((p) => togglePin(p, id)),
+    pin: (id: number) => { if (prefs.pins.length >= MAX_PINS && !prefs.pins.includes(id)) toast({ kind: "bad", text: `${MAX_PINS} pins is the most. Unpin one first.` }); else editPrefs((p) => togglePin(p, id)); },
     folder(id: number, from: HTMLElement) {
-      const now = rows.find((r) => r.kind === "item" && r.id === id), at = now?.kind === "item" ? now.folder : null, cur = rows.flatMap((r) => (r.kind === "item" ? [r.id] : []));
-      const to = (folder: string | null) => () => { void editOrg((o) => placeItem(o, id, { folder }, cur)); };
+      const now = rows.find((r) => r.kind === "item" && r.id === id), at = now?.kind === "item" ? now.folder : null;
+      const to = (folder: string | null) => () => { void editOrg((o) => placeItem(o, id, { folder }, live)); };
       openMenu(from, { label: "Move to", items: [...org.folders.map((f) => ({ label: f.name, icon: iFolder, checked: f.id === at, onPress: to(f.id) })), ...(at ? [{ label: "Out of the folder", onPress: to(null) }] : []),
         ...(org.folders.length ? ["line" as const] : []), { label: "New folder", icon: iPlus, onPress: () => add.start() }] });
     },
@@ -110,7 +110,8 @@ async function run(page: Ctx, side: HTMLElement, me: number, tools: boolean, wan
     const byId = new Map<number, HTMLElement>();
     for (const r of all) if (r.parentElement === list) { const id = idOf(r); if (id && !byId.has(id)) byId.set(id, r); }
     for (const [r, d] of dressed) if (!r.isConnected || r.parentElement !== list) { d.off(); dressed.delete(r); }
-    rows = arrange(rowsOf(org, [...byId.keys()]), info, prefs);
+    live = [...byId.keys()]; // as Roblox lists them: what "Your order" starts from, whatever the sort on screen
+    rows = arrange(rowsOf(org, live), info, prefs);
     const roblox = !!theirs()?.value.trim(), q = query.trim(), hit = (id: number) => !q || matches(info.get(id)?.name ?? byId.get(id)?.textContent ?? "", q), searching = roblox || !!q;
     const own = wantFolders || !keepsOrder(prefs), closed = new Set(org.folders.filter((f) => !f.open).map((f) => f.id)), box = list;
     let shown = 0;

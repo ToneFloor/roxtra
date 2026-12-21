@@ -1,5 +1,5 @@
-// The inventory and favourites panel: one page of 100 at a time, 2,000 at most. Search, sort and filters work on what is loaded, and the
-// panel says so. Reads only, except "Remove from favourites" (off by default, own list, after a question). Follows RoGold's inventory page
+// The inventory and favorites panel: one page of 100 at a time, 2,000 at most. Search, sort and filters work on what is loaded, and the
+// panel says so. Reads only, except "Remove from favorites" (off by default, own list, after a question). Follows RoGold's inventory page
 // and RoValra's RAP overlay (CREDITS.md), rewritten for ROXTRA.
 import { h, type Ctx } from "../../../core";
 import { item } from "../../../core/lookups";
@@ -50,7 +50,7 @@ const copyOf = (r: Row): Collectible => ({ assetId: r.assetId, userAssetId: r.us
 /** `inline`: in the page, in place of Roblox's own list, which comes back on close. */
 export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, "close" | "closed"> {
   const { uid, mode } = env, life = new AbortController(), view = { signal: life.signal }, own = viewer() === uid, inv = mode === "inventory";
-  const hides = inv && ctx.get("inventory.archive"), values = inv && ctx.get("inventory.values"), what = inv ? "this inventory" : "these favourites";
+  const hides = inv && ctx.get("inventory.archive"), values = inv && ctx.get("inventory.values"), what = inv ? "this inventory" : "these favorites";
   let cats = categoriesFor(mode), cat: Category = cats.find((c) => c.id === DEFAULT_CATEGORY[mode]) ?? cats[0]!, sort: SortKey = inv ? "newest" : "api";
   let rows = new Map<string, Row>(), cursor: string | null = null, seen = new Set<string>(), looped = false, pages = 0, run = 0, busy = false, blocked = false, onlyLimiteds = false, error = "", noPrices = false, note = "";
   let text = "", limitedOnly = false, showHidden = false, archived: ReadonlySet<number> = new Set(), archiveOk = false, me: number | null = null;
@@ -81,7 +81,7 @@ export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, 
         h("div", { class: "line small muted" }, [r.serial !== null ? `#${whole(r.serial)}${r.stock ? ` of ${whole(r.stock)}` : ""}` : "", r.held ? "On hold" : "", r.creator ? `By ${r.creator}` : "", r.at !== null ? `${inv ? "Got" : "Made"} ${dayKey(r.at)}` : ""].filter(Boolean).join(" · "))),
       v ? h("div", { class: "marks small" }, worth(v), marks(v)) : null, r.limited && cat.id !== 0 ? h("div", { class: "lim" }, badge("Limited")) : null);
     const act = hides ? iconButton({ icon: off ? iEye : iEyeOff, label: off ? "Show again" : "Hide on this device", size: "s", kind: "quiet", disabled: !archiveOk, onPress: () => void hide(r, !off) })
-      : canUnfavorite(ctx.get("inventory.unfavorite"), me, uid, mode) ? iconButton({ icon: iTrash, label: "Remove from favourites", size: "s", kind: "quiet", onPress: () => void unfavourite(r) }) : null;
+      : canUnfavorite(ctx.get("inventory.unfavorite"), me, uid, mode) ? iconButton({ icon: iTrash, label: "Remove from favorites", size: "s", kind: "quiet", onPress: () => void unfavorite(r) }) : null;
     if (act) el.append(h("div", { class: "act" }, act.el));
     return el;
   }
@@ -189,16 +189,16 @@ export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, 
     try { await clearArchive(); archived = new Set(); archiveOk = true; note = "The archive is empty."; } catch { note = "That could not be saved, so nothing changed."; }
     draw(true);
   }
-  /** Changes the account: one favourite, my own, after a question that names it. */
+  /** Changes the account: one favorite, my own, after a question that names it. */
   let removing = false;
-  async function unfavourite(r: Row): Promise<void> {
+  async function unfavorite(r: Row): Promise<void> {
     const as = me;
     if (removing || !as || !canUnfavorite(ctx.get("inventory.unfavorite"), as, uid, mode)) return;
     removing = true;
     try {
-      if (!await confirm({ title: "Remove this favourite?", body: [h("p", null, h("b", null, r.name)), h("p", null, "It is removed from your favourites on Roblox. You can add it again on its page.")], confirm: "Remove", danger: true }) || life.signal.aborted) return;
+      if (!await confirm({ title: "Remove this favorite?", body: [h("p", null, h("b", null, r.name)), h("p", null, "It is removed from your favorites on Roblox. You can add it again on its page.")], confirm: "Remove", danger: true }) || life.signal.aborted) return;
       const o = await write(view, unfavoriteUrl(uid, r.assetId), { as, method: "DELETE" });
-      if (o.state === "done" || (o.state === "refused" && o.status === 409)) { rows.delete(r.key); note = `Removed ${r.name}.`; } // 409: it was no favourite any more
+      if (o.state === "done" || (o.state === "refused" && o.status === 409)) { rows.delete(r.key); note = `Removed ${r.name}.`; } // 409: it was no favorite any more
       else note = o.state === "unknown" ? `Roblox did not answer, so ${r.name} may be removed. Reload before you try again.` : o.why === "account" || o.why === "unchecked" ? "Could not confirm that you are still signed in to the same account. Nothing was changed." : o.why === "rate" ? "Roblox is limiting requests. Nothing was changed. Try again in a minute." : "Roblox refused. Nothing was changed.";
     } finally { removing = false; }
     draw();

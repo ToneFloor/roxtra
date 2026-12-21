@@ -26,7 +26,7 @@ const listing = (onSale: boolean): Action => async (p, f) => {
   if (price < min) stop("price_floor", `${price} Robux is below your minPrice of ${min}. Nothing was listed.`);
   const [params, data] = (await Promise.all([ask(`${SALES}/${item}/get-resale-parameters`, f), ask(`${SALES}/${item}/resale-data`, f)])).map(objectOf);
   check(floorGuard(price, params!.priceFloor));
-  return send(p, f, "PATCH", url, { price, isOnSale: true, ...seller }, { price, rap: num(data!.recentAveragePrice), priceFloor: params!.priceFloor, feePercent: params!.resalePercentageFee ?? null });
+  return send(p, f, "PATCH", url, { price, isOnSale: true, ...seller }, { price, rap: num(data!.recentAveragePrice), priceFloor: params!.priceFloor, feePercent: params!.resalePercentageFee });
 };
 const collection = (method: "POST" | "DELETE"): Action => (p, f) => {
   const id = posInt(p.id); if (!id || (p.itemType !== "Asset" && p.itemType !== "Bundle")) return wrong("Give itemType (Asset or Bundle) and id.");

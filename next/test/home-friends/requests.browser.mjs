@@ -1,0 +1,31 @@
+// The Requests tab in the built extension, everything mocked: node next/build.mjs --test && RX_OUT=dist-next-test node next/test/home-friends/requests.browser.mjs
+// Breaks if: Roblox is asked before the tab is open, a date lands on another person, a filter hides the wrong request, or the panel stays when the tab closes.
+import assert from "node:assert/strict";
+import { openBrowser } from "../browser.mjs";
+import { friendRoutes, homeRoutes, tabbedPage, wrong } from "./mocks.mjs";
+
+const b = await openBrowser();
+try {
+  const log = [], page = await b.page("/users/friends", tabbedPage(), homeRoutes(log, friendRoutes(log)));
+  await page.locator("#rx-fc-bar").waitFor();
+  assert.equal(log.some((l) => l.startsWith("requests")), false, "nothing is asked on the Friends tab");
+  await page.evaluate(() => { location.hash = "#!/friend-requests"; });
+  await page.waitForFunction(() => document.querySelectorAll(".rx-rq-sent").length === 4, null, { timeout: 8000 });
+  assert.equal(await page.locator("#rx-fc-bar").count(), 0, "the friends bar is gone");
+  const sent = await page.$$eval("li.avatar-card", (l) => Object.fromEntries(l.map((e) => [e.id, e.querySelector(".rx-rq-sent").textContent])));
+  assert.match(sent[201], /yesterday|1 day/i); assert.match(sent[202], /9 days|1 week/i);
+
+  await page.getByRole("button", { name: "Sort and filter" }).click();
+  const names = () => page.locator(".who a").allTextContents(), has = async (want) => { for (let i = 0; i < 40 && (await names()).join() !== want; i++) await page.waitForTimeout(100); assert.equal((await names()).join(), want); };
+  await page.locator(".who a").nth(3).waitFor();
+  const all = await names(); assert.equal(all.length, 4); assert.ok(all.every(Boolean), "names come from the users service: the requests list has none");
+  await page.getByRole("checkbox", { name: "Hide banned" }).click(); await has(all.filter((n) => !/banhammer/.test(n)).join());
+  await page.getByRole("button", { name: /^Roblox Staff/ }).click(); await has(all.filter((n) => /popular/.test(n)).join());
+
+  await page.evaluate(() => { location.hash = "#!/friends"; });
+  await page.locator("#rx-fc-bar").waitFor(); await page.waitForTimeout(600);
+  assert.deepEqual([await page.locator("dialog[open]").count(), await page.locator(".rx-rq-sent").count()], [0, 0], "the panel closes with its tab");
+  assert.equal(log.some((l) => /^POST/.test(l)), false, "reads only");
+  assert.deepEqual(wrong(b), []);
+  console.log("PASS requests");
+} finally { await b.close(); }

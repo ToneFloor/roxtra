@@ -1,7 +1,7 @@
 // Games on the Hidden list stay away on Home and Charts, from the first paint.
 import type { Feature, Start } from "../../../core";
 import { hiddenList, onHiddenList } from "../../discover-chat/public";
-import { GONE, mark, setStored, showAll } from "./hidden.shared";
+import { GONE, mark, setStored, showAll } from "./gone.shared";
 import { TILE } from "./logic";
 
 export const feature: Feature = { on: { all: ["discover.tileButtons", "discover.tileHide"] }, pages: ["home", "charts"], when: { appears: TILE } };
