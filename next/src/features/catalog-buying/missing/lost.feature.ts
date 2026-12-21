@@ -5,5 +5,5 @@ export const feature: Feature = { on: "items.hidden", pages: ["item", "bundle"],
 export const start: Start = (ctx) => {
   const nav = performance.getEntriesByType("navigation")[0] as (PerformanceNavigationTiming & { responseStatus?: number }) | undefined;
   if (nav?.responseStatus !== 404 || new URL(nav.name).pathname !== location.pathname) return;
-  ctx.after(6000, () => void import("./hidden").then((m) => m.show(ctx)));
+  ctx.after(6000, () => void import("./item-card").then((m) => m.show(ctx)));
 };
