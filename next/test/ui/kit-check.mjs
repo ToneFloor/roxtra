@@ -340,7 +340,7 @@ const parts = {
   // the computer's own preference is set here, and the frame (another process) hears of it a little later
   const auto = {}; for (const want of ["dark", "light", "dark"]) { await p.emulateMedia({ colorScheme: want }); await f.waitForFunction((w) => matchMedia(`(prefers-color-scheme: ${w})`).matches && document.body.classList.contains(`${w}-theme`), want, { timeout: 4000 }).then(() => { auto[want] = true; }, async () => { auto[want] = await f.evaluate(() => `${matchMedia("(prefers-color-scheme: dark)").matches} ${document.body.className}`); }); }
   check("our own page: light or dark as told, else like the computer", /#f7f7f8.*light-theme/.test(lit) && /#191a1f.*dark-theme/.test(dim) && auto.dark === true && auto.light === true, { lit, dim, auto });
-  await ask(); check("in a frame: a normal press says yes", (await press()) === true);
+  await ask(); await f.waitForFunction(() => [...document.querySelectorAll("body>div")].at(-1).shadowRoot?.querySelector("footer button:last-child:not(:disabled)"), null, { timeout: 3000 }).catch(() => {}); await p.waitForTimeout(130); check("in a frame: a normal press says yes", (await press()) === true);
   await p.evaluate(() => { document.getElementById("f").style.opacity = "0.02"; }); await p.waitForTimeout(250); await ask(); const faint = await press();
   await p.evaluate(() => { document.getElementById("f").style.opacity = ""; }); await p.waitForTimeout(350); const seen2 = await press(); check("in a frame the page made invisible: the press does not count until it can be seen", faint === "open" && seen2 === true, { faint, seen2 });
   await p.waitForTimeout(300); await ask(); await p.evaluate(() => { const d = document.createElement("div"); d.style.cssText = "position:fixed;inset:0;background:#fff;pointer-events:none"; d.textContent = "Free prize"; document.body.append(d); }); await p.waitForTimeout(350);
@@ -374,8 +374,8 @@ const parts = {
   await p.evaluate(() => { log = []; df.input.focus(); }); await p.keyboard.press("ArrowUp"); const d = await p.evaluate(() => [log.at(-1), df.input.value]); check("date field: keys change it, the value is year-month-day", /^d:\d{4}-\d\d-\d\d$/.test(d[0] ?? "") && d[1] !== "2026-01-05", d);
  },
  async side(p) {
-  await p.evaluate(() => { root.box.replaceChildren(); log = []; const b2 = kit.button({ label: "Page", onPress: () => log.push("page") }).el; b2.style.cssText = "position:fixed;left:20px;top:20px"; root.box.append(b2); window.panel = kit.openDialog({ title: "Edit", at: "side", body: kit.textField({ label: "Name" }).el }); });
-  await p.waitForTimeout(400); await p.mouse.click(40, 36); const used = await p.evaluate(() => log.join()); await p.evaluate(() => panel.body.querySelector("input").focus()); await p.keyboard.press("Escape"); await p.waitForTimeout(400);
+  await p.evaluate(() => { root.box.replaceChildren(); log = []; const b2 = kit.button({ label: "Page", onPress: () => log.push("page") }).el; b2.style.cssText = "position:fixed;right:20px;top:20px"; root.box.append(b2); window.panel = kit.openDialog({ title: "Edit", at: "side", body: kit.textField({ label: "Name" }).el }); });
+  await p.waitForTimeout(400); await p.mouse.click(960, 36); const used = await p.evaluate(() => log.join()); await p.evaluate(() => panel.body.querySelector("input").focus()); await p.keyboard.press("Escape"); await p.waitForTimeout(400);
   check("side panel: the page stays usable, Escape closes it", used === "page" && (await p.evaluate(() => !panel.el.isConnected)), used);
  },
  /** The parts as the extension loads them: separate files that look their imports up, the tooltip part last. */
