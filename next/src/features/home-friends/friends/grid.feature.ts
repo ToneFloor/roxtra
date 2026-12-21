@@ -8,7 +8,7 @@ import { iDown, iMore, iPin } from "../../../ui/icons";
 import { categoriesOf, EMPTY_CATS, HEART, isBest, titleOf } from "../data/cats";
 import { isObj } from "../data/read";
 import type { Kind } from "../data/presence";
-import { onSaved, readCats, readPins } from "../data/store.shared";
+import { onSaved, readCats, readPins } from "../data/saved.shared";
 import { readFor, watchFor, type Items } from "../../../core/store";
 import { avatarBox, CARD, cardId, cardName, GRID, isBanned, onFriends, ownPage, putLast, putUnderName } from "./cards";
 import { setGrid, type Grid } from "./tab.shared";
