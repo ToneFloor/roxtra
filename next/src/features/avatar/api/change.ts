@@ -51,7 +51,12 @@ export function refusal(step: Step, answer: unknown, nameOf: (id: number) => str
     return r.ok ? null : `Roblox did not wear ${r.invalid.map(nameOf).join(", ") || "some items"} (not owned, off sale or not wearable).`;
   }
   if (!step.url.endsWith("/v4/avatar")) return isObj(answer) && answer.success === false ? "Roblox refused the change." : null;
-  if ((step.body as { updateTypes: unknown[] }).updateTypes.includes("UpdateThumbnailCustomizations")) {
+  const types = (step.body as { updateTypes: unknown[] }).updateTypes;
+  if (!types.includes("UpdateEmotes") && !types.includes("UpdateThumbnailCustomizations")) { // a whole look
+    const { invalid } = parseEmoteResult(answer);
+    return invalid.length ? `Roblox did not accept ${invalid.map(nameOf).join(", ")} (not owned or not wearable).` : isObj(answer) && answer.success === false ? "Roblox refused the change." : null;
+  }
+  if (types.includes("UpdateThumbnailCustomizations")) {
     const r = parseThumbResult(answer);
     return r.ok ? null : `Roblox did not accept it${r.errors.length ? ` (${r.errors.join("; ")})` : ""}.`;
   }
@@ -72,6 +77,9 @@ export function stepsFor(p: Preview, label?: string): Step[] {
 /** What the user agreed to, as one text. */
 const agreed = (p: Preview) => p.lines.join("\n") + p.diff.metaChanged.map((a) => JSON.stringify(a.meta)).join();
 
+/** Another way to send the same change, with an allow list of its own: the full editor's one request (editor/save.ts). */
+export type Whole = { steps(p: Preview): Step[]; check(s: Step): Step };
+
 export function makeChanger(net: Net, turn: <T>(uid: number, run: () => Promise<T>) => Promise<T>, after: (look: Look) => void = () => {}) {
   /** Always from Roblox, never from a cache. Rejects when it can't be read. */
   const wornNow = (ctx: Life): Promise<Look> => net.read(ctx, AVATAR_URL, { parse: readAvatar, fresh: true, private: true, retry: false });
@@ -86,10 +94,10 @@ export function makeChanger(net: Net, turn: <T>(uid: number, run: () => Promise<
     const diff = diffLooks(cur, out);
     return { cur, out, diff, lines: describeDiff(diff) };
   }
-  async function sendAll(ctx: Life, as: number, steps: readonly Step[], nameOf: (id: number) => string): Promise<{ sent: number; failed: Failure | null }> {
+  async function sendAll(ctx: Life, as: number, steps: readonly Step[], nameOf: (id: number) => string, check = assertAllowedStep): Promise<{ sent: number; failed: Failure | null }> {
     let sent = 0;
     for (const s of steps) {
-      assertAllowedStep(s);
+      check(s);
       const r = await net.write(ctx, s.url, { as, method: s.method, body: s.body });
       if (r.state !== "done") return { sent, failed: failure(r) };
       const no = refusal(s, r.value, nameOf);
@@ -104,19 +112,20 @@ export function makeChanger(net: Net, turn: <T>(uid: number, run: () => Promise<
     /** What would happen. Changes nothing. */
     preview: make,
     /** `shown`: the preview the user agreed to. Without it, only for a change that is plain from the button itself (one item on or off). */
-    change: (ctx: Life, as: number, edit: Edit, o: { shown?: Preview; label?: string; /** Asked last, right before the first request: false stops it. Once begun it finishes, half an outfit is worse. */ still?(): Promise<boolean> } = {}): Promise<Outcome> => turn(as, async (): Promise<Outcome> => {
+    change: (ctx: Life, as: number, edit: Edit, o: { shown?: Preview; label?: string; /** Asked last, right before the first request: false stops it. Once begun it finishes, half an outfit is worse. */ still?(): Promise<boolean>; whole?: Whole } = {}): Promise<Outcome> => turn(as, async (): Promise<Outcome> => {
       if (!await isSame(ctx, as)) return { state: "refused", why: SWITCHED };
       const p = await make(ctx, edit);
       if ("error" in p) return { state: "refused", why: p.error };
       if (o.shown && agreed(o.shown) !== agreed(p)) return { state: "changed", preview: p };
-      if (p.diff.noop) return { state: "done", look: p.cur };
+      const steps = o.whole ? o.whole.steps(p) : p.diff.noop ? [] : stepsFor(p, o.label);
+      if (!steps.length) return { state: "done", look: p.cur };
       if (o.still && !await o.still().catch(() => false)) return { state: "refused", why: "Stopped before anything was sent." };
       const names = new Map([...p.cur.assets, ...p.out.assets].map((a) => [a.id, a.name]));
-      const { sent, failed } = await sendAll(ctx, as, stepsFor(p, o.label), (id) => names.get(id) ?? `#${id}`);
+      const { sent, failed } = await sendAll(ctx, as, steps, (id) => names.get(id) ?? `#${id}`, o.whole?.check);
       const look = await readBack(ctx);
       if (!failed) return { state: "done", look };
       // no answer, but the avatar is what we asked for: it worked
-      if (failed.state === "unknown") return look && diffLooks(look, p.out).noop ? { state: "done", look } : { state: "unknown", why: failed.why, look };
+      if (failed.state === "unknown") return look && diffLooks(look, p.out).noop && !steps.some((s) => s.unseen) ? { state: "done", look } : { state: "unknown", why: failed.why, look };
       const moved = sent > 0 || !look || !diffLooks(p.cur, look).noop;
       return moved ? { state: "partly", why: failed.why, look, before: p.cur, target: p.out } : { state: "refused", why: failed.why };
     }),

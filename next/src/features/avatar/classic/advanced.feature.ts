@@ -3,7 +3,7 @@ import { h, type Feature, type Start } from "../../../core";
 import { mount } from "../../../ui";
 import { disclosure } from "../../../ui/flow.shared";
 import { VIEW_CSS } from "../view.shared";
-import { advanced, ADVANCED_CSS, reporter } from "./advanced.shared";
+import { advanced, ADVANCED_CSS, reporter } from "./advancedPanel.shared";
 import { redrawLine } from "./page.shared";
 
 export const feature: Feature = { on: { all: ["avatar.advanced", { id: "avatar.quick", not: true }] }, pages: ["avatar"], when: { near: ".redraw-avatar, #avatar-react-container" } };

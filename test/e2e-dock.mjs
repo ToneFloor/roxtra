@@ -30,7 +30,7 @@ const measure = (page) => page.evaluate(() => {
   const R = (e) => { const r = e.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, w: r.width, h: r.height }; };
   const seen = (sel) => [...document.querySelectorAll(sel)].map(R).filter((r) => r.w > 1 && r.h > 1);
   const boxes = (e) => { if (!e.getClientRects().length && !e.shadowRoot) return []; const cs = getComputedStyle(e);
-    if (cs.pointerEvents !== "none" && cs.visibility === "visible" && !/(, 0\)|transparent)$/.test(cs.backgroundColor)) return [e];
+    if (cs.pointerEvents !== "none" && cs.visibility === "visible" && !/^(rgba\(.*, 0\)|transparent)$/.test(cs.backgroundColor)) return [e];
     return [...(e.shadowRoot?.children ?? []), ...e.children].filter((c) => !c.matches("style,script")).flatMap(boxes); };
   const isRoot = (e) => !!e.shadowRoot || e.id.startsWith("rx-"), roots = [...document.body.querySelectorAll("*")].filter((e) => { if (!isRoot(e)) return false; for (let p = e.parentElement; p; p = p.parentElement) if (isRoot(p)) return false; return true; });
   const rx = roots.flatMap((root) => { const words = rxDeep.text(root).replace(/\s+/g, " "); return boxes(root).map((e) => { let fixed = false; for (let p = e; p; p = rxDeep.up(p)) fixed ||= getComputedStyle(p).position === "fixed";

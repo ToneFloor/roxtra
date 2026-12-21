@@ -1,7 +1,7 @@
 // The messages view and the chat's "Mark all as read". See world.mjs for how to run it.
 // Breaks if: reading sends anything, an action goes out without the confirm or by a script's click, ids are sent that were not ticked, a message's
 // HTML is drawn, or the chat button marks more than what is unread or can't be stopped.
-import { doc, run, until } from "./world.mjs";
+import { doc, run, shown as whole, until } from "./world.mjs";
 
 const msg = (id, subject, isRead) => ({ id, subject, body: `Body of ${subject}<br><img src=x onerror="window.hacked=1">second line`, isRead, isSystemMessage: false, sender: { id: 20 + id, name: `user${id}`, displayName: `User ${id}` }, recipient: { id: 10, name: "me", displayName: "Me" }, created: `2026-12-0${id}T10:00:00Z` });
 const inbox = { collection: [msg(1, "Hello there", false), msg(2, "Trade offer", true), msg(3, "Group shout", false)], totalPages: 1 };
@@ -24,14 +24,16 @@ await run("messages", {}, async (b, check) => {
   check("Roblox's own page is still there", await page.locator("#own").isVisible());
 
   await b.set({ "messages.actions": true });
-  await page.getByRole("checkbox", { name: "Tick Hello there" }).check(); await page.getByRole("checkbox", { name: "Tick Trade offer" }).check();
+  const tick = async (subject) => { const t = page.getByRole("checkbox", { name: `Tick ${subject}` }); await whole(t); await t.check(); }; // new rows fade in, and the kit ignores a press on something half visible
+  await tick("Hello there"); await tick("Trade offer");
+  check("only the message is marked as open, and its tick box is small", await page.locator(".row:not([data-rx-leaving]) [aria-current=true]").getAttribute("aria-label") === "Unread. User 1: Hello there" && (await page.getByRole("checkbox", { name: "Tick Hello there" }).boundingBox()).width < 40);
   const read = page.getByRole("button", { name: "Mark read (1)" }); await read.waitFor();
   await read.evaluate((e) => e.click()); await page.waitForTimeout(300); check("a script's click does nothing", await page.getByRole("dialog").count() + await page.getByRole("alertdialog").count() === 0);
   await read.click(); await page.getByRole("button", { name: "Cancel" }).click(); await page.waitForTimeout(300); check("Cancel sends nothing", sent.length === 0, sent);
   check("no action twice for the ticked: only the open message has one without a number", await page.getByRole("button", { name: "Mark read", exact: true }).count() === 1);
   const ask = page.getByRole("alertdialog"); await read.click(); await ask.getByRole("button", { name: "Mark read", exact: true }).click();
   await until("sent", () => sent.length === 1); check("only the unread ticked one", JSON.stringify(sent[0]) === JSON.stringify(["mark-read", [1]]), sent);
-  await page.getByRole("button", { name: "Archive (1)" }).waitFor(); await ask.waitFor({ state: "detached" }); await page.getByRole("checkbox", { name: "Tick Hello there" }).check(); // done ones lose their tick
+  await page.getByRole("button", { name: "Archive (1)" }).waitFor(); await ask.waitFor({ state: "detached" }); await tick("Hello there"); // done ones lose their tick
   await page.getByRole("button", { name: "Archive (2)" }).click(); await ask.getByRole("button", { name: "Archive", exact: true }).click();
   await until("archived", () => sent.length === 2); check("exactly the ticked ids", JSON.stringify(sent[1]) === JSON.stringify(["archive", [1, 2]]), sent);
   await first.waitFor({ state: "detached" }); check("archived rows leave the list", true);

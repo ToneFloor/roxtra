@@ -4,7 +4,7 @@ import { mount } from "../../../ui";
 import { emptyState, skeleton, tabs } from "../../../ui/flow.shared";
 import { iClose } from "../../../ui/icons";
 import { button, iconButton } from "../../../ui";
-import { reporter } from "../classic/advanced.shared";
+import { reporter } from "../classic/advancedPanel.shared";
 import { viewer } from "../net";
 import { failed, VIEW_CSS } from "../view.shared";
 import { makeDesk, type Desk } from "./desk";
