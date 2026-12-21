@@ -2,6 +2,7 @@
 // Breaks if: Roblox is asked before the tab is open, a date lands on another person, a filter hides the wrong request, or the panel stays when the tab closes.
 import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
+import { shown as whole } from "../discover-chat/world.mjs";
 import { friendRoutes, homeRoutes, tabbedPage, wrong } from "./mocks.mjs";
 
 const b = await openBrowser();
@@ -17,8 +18,9 @@ try {
 
   await page.getByRole("button", { name: "Sort and filter" }).click();
   const names = () => page.locator(".who a").allTextContents(), has = async (want) => { for (let i = 0; i < 40 && (await names()).join() !== want; i++) await page.waitForTimeout(100); assert.equal((await names()).join(), want); };
-  await page.locator(".who a").nth(3).waitFor();
-  const all = await names(); assert.equal(all.length, 4); assert.ok(all.every(Boolean), "names come from the users service: the requests list has none");
+  await page.locator(".who a").first().waitFor(); assert.equal((await names()).some((n) => /^User \d/.test(n)), false, "no number stands in for a name that is on its way");
+  await page.locator(".who a").nth(3).waitFor(); await whole(page.locator(".who a").nth(3));
+  const all = await names(); assert.equal(all.length, 4); assert.ok(all.every((n) => n && !/^User \d/.test(n)), "names come from the users service: the requests list has none");
   await page.getByRole("checkbox", { name: "Hide banned" }).click(); await has(all.filter((n) => !/banhammer/.test(n)).join());
   await page.getByRole("button", { name: /^Roblox Staff/ }).click(); await has(all.filter((n) => /popular/.test(n)).join());
 

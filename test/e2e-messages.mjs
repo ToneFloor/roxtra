@@ -39,7 +39,7 @@ try {
   const page = await ctx.newPage(); const errs = [];
   page.setDefaultTimeout(10000);
   // our view is the first thing in #content; its rows, found by the subject in their name
-  const view = page.locator("#content > [data-rx-slot]"), rows = view.locator(".row"), row = (subject) => rows.filter({ has: page.getByRole("button", { name: `: ${subject}` }) }), open = (subject) => view.getByRole("button", { name: `: ${subject}` }), pane = view.locator(".pane");
+  const view = page.locator("#content > [data-rx-slot]"), rows = view.locator(".row"), row = (subject) => rows.filter({ has: page.getByRole("button", { name: `: ${subject}` }) }), unread = (subject) => row(subject).and(view.locator(".new")), open = (subject) => view.getByRole("button", { name: `: ${subject}` }), pane = view.locator(".pane");
   const act = (name) => view.locator(".tools").getByRole("button", { name }), tick = (subject) => view.getByRole("checkbox", { name: `Tick ${subject}` });
   const ask = page.getByRole("alertdialog"), answer = (name) => confirmWith(ask, name), step = steps(check, () => page);
   const both = async () => { for (const subject of ["Hello there", "Trade offer"]) { await whole(tick(subject)); await tick(subject).check(); } }; // the rows fade in
@@ -92,7 +92,7 @@ try {
     check("an open message has no action buttons either while messages.actions is off", (await pane.getByRole("button").count()) === 0);
     await page.waitForTimeout(300);
     check("opening a message sends nothing (not marked read)", calls.length === before && writes.length === 0, calls.slice(before).join(" "));
-    check("still unread after reading", (await view.locator(".row.new").filter({ has: open("Hello there") }).count()) === 1);
+    check("still unread after reading", (await unread("Hello there").count()) === 1);
   });
   await step("pages and folders", async () => {
     await view.getByRole("button", { name: "Next" }).click();
@@ -134,7 +134,7 @@ try {
     const one = pane.getByRole("button", { name: "Mark read", exact: true });
     await whole(one); await one.click();
     await answer("Mark read");
-    await until("read", async () => (await view.locator(".row.new").filter({ has: open("Group shout") }).count()) === 0 && posted.length > had, 8000);
+    await until("read", async () => (await unread("Group shout").count()) === 0 && posted.length > had, 8000);
     check("one message is left and nothing is unread", (await rows.count()) === 1 && (await view.locator(".row.new").count()) === 0);
     check("single Mark read posts one id and updates the row", posted.length === had + 1 && /mark-read$/.test(posted.at(-1).url) && JSON.stringify(posted.at(-1).body) === '{"messageIds":[3]}');
     check("every write followed a confirm (2 confirms, 2 writes + 1 csrf handshake)", writes.filter(w => w.startsWith("POST")).length === 3, writes.join(" "));

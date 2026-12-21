@@ -9,8 +9,7 @@ import { readKeys, update, unscoped, watchKeys } from "../../../core/store";
 import { saveSettings } from "../../../core/settings/save";
 import { button, iconButton, mask, mount } from "../../../ui";
 import { openMenu, select } from "../../../ui/float.shared";
-import { badge, emptyState, rollingNumber, segments, swap, tabs } from "../../../ui/flow.shared";
-import { move } from "../move";
+import { badge, emptyState, reorder, rollingNumber, segments, swap, tabs } from "../../../ui/flow.shared";
 import { toggle } from "../../../ui/forms.shared";
 import { iClock, iDownload, iMore, iTrash } from "../../../ui/icons";
 import { ownPage } from "../../../ui/own-page";
@@ -77,7 +76,7 @@ const topRows = new Map<string, Row & { minutes: number; max: number }>(), recen
 const link = (u: string, rp: number) => rp ? h("a", { href: `https://www.roblox.com/games/${rp}`, target: "_blank", rel: "noreferrer" }, nameOf(u)) : h("b", null, nameOf(u));
 /** Rows by key: kept ones only change, new ones enter, the order glides. */
 function rows<T, R extends Row>(list: HTMLElement, have: Map<string, R>, items: readonly T[], key: (t: T) => string, make: (t: T) => R, change?: (r: R, t: T) => void): void {
-  move(list, () => {
+  void reorder(list, () => {
     const keep = new Set(items.map(key));
     for (const [k, r] of have) if (!keep.has(k)) { have.delete(k); r.el.remove(); }
     for (const t of items) { let r = have.get(key(t)); if (!r) have.set(key(t), r = make(t)); change?.(r, t); r.draw(); list.append(r.el); }

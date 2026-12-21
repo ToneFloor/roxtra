@@ -7,7 +7,7 @@ import { isObj, type Look, type WAsset } from "../../look/types";
 import { read, type Life } from "../../net";
 import type { Editor } from "./app";
 import { lookUrl, OUTFIT_KIND, readLookRow, type Card } from "./lists";
-import { readBackground } from "./saved";
+import { readBackground } from "./now";
 import type { Doc } from "./state";
 import { animationFor, EMOTE, press, pressSet, wearAll, type SetKind } from "./wear";
 

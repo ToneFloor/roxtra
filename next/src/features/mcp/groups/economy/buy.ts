@@ -1,8 +1,8 @@
 // roxtra_buy.
 import type { Payments } from "../../areas";
 import { host } from "../../worker/host";
-import { type Answer, challengeOf, type Fetch, request } from "../../worker/roblox";
-import { priceGuard, priorSpend, type Spend, spend, type Verdict } from "../../worker/spend";
+import { type Fetch, request } from "../../worker/roblox";
+import { marketVerdict as verdict, priceGuard, priorSpend, type Spend, spend } from "../../worker/spend";
 import { clampLimit, fail, type Failure, isFail, isObj, type Obj, onlyOne, posInt, qs, robux } from "../../worker/value";
 import { ask, check, dry, get, idList, idOf, me, objectOf, pageSize, stop, str, type Tools, twoStep, userOr, uuid, wrong } from "../kit";
 import { myCopy } from "./inventory";
@@ -12,22 +12,20 @@ type Offer = Extract<Found, { ok: true }>["offer"];
 const CATALOG = "https://catalog.roblox.com", SALES = "https://apis.roblox.com/marketplace-sales/v1/item", PASSES = "https://apis.roblox.com/game-passes/v1/game-passes";
 const kindOf = (p: Obj): "Asset" | "Bundle" => p.itemType === "Bundle" ? "Bundle" : "Asset";
 
-/** What the marketplace's answer means: Roblox can answer 200 with a refusal inside. */
-function verdict(r: Answer): Verdict {
-  const wants = challengeOf(r); if (wants) return wants;
-  const out = host().pay.readOutcome(r.status === 408 ? 0 : r.status, r.data);
-  return out.kind === "bought" ? out.pending ? "pending" : "done" : out.kind === "unknown" ? "unknown" : fail("purchase_refused", out.message, { reason: out.code });
-}
 const bought = (pending: boolean): Obj => pending ? { bought: false, pending: true, note: "Roblox has not finished this purchase. Do not buy again: is_owned shows when it is done." } : { bought: true };
 
-/** What Roblox sells right now. A Failure instead of a throw: an open payment is looked at first. */
+const another = (kind: string, id: number, got: unknown): Failure => fail("bad_response", `Roblox answered about another item (${String(got ?? "no id")}) than ${kind} ${id}. Nothing was bought.`);
+/** What Roblox sells right now, for exactly this id: ownership was checked for the asked one. A Failure instead of a throw: an open payment is looked at first. */
 async function offerOf(kind: "Asset" | "Bundle" | "GamePass", id: number, f: Fetch): Promise<Offer | Failure> {
   const r = await ask(kind === "GamePass" ? `${PASSES}/${id}/product-info` : host().pay.detailsUrl(kind, id), f); if (!r.ok) return r;
   if (kind !== "GamePass") {
     const o = kind === "Bundle" ? host().pay.offerFromBundle(r.data) : host().pay.offerFromAsset(r.data);
+    if (o.ok && o.offer.id !== id) return another(kind, id, o.offer.id);
     return o.ok ? o.offer : fail("not_buyable", o.reason === "limited" ? "This is a Limited: use buy_resale." : `Not buyable on the website (${o.reason}).`, { name: o.name });
   }
   const d = objectOf(r), c = isObj(d.Creator) ? d.Creator : {}, price = robux(d.PriceInRobux), productId = posInt(d.ProductId), sellerId = posInt(c.CreatorTargetId) ?? posInt(c.Id);
+  const got = posInt(d.TargetId) ?? posInt(d.GamePassId) ?? posInt(d.AssetId); // TargetId is the pass id (read on Roblox, 2026-12-21; AssetId is 0). The other two in case it moves
+  if (got !== id) return another("game pass", id, got);
   if (d.IsForSale !== true) return fail("not_buyable", "This game pass is off sale.");
   if (price === null || !productId || !sellerId) return fail("price_unknown", "Could not read the game pass price.");
   return { kind: "Asset", id, name: str(d.Name), price, sellerId, sellerType: c.CreatorType === "Group" ? "Group" : "User", sellerName: str(c.Name) || null, collectibleItemId: null, collectibleProductId: null, productId };
@@ -60,10 +58,10 @@ export const buy: Tools[string] = {
   async buy(p, f) {
     oneTarget(p);
     const kind = p.gamePassId !== undefined ? "GamePass" : kindOf(p), id = posInt(p.gamePassId ?? p.id) ?? wrong("Give id (with itemType) or gamePassId.");
-    const code = twoStep(p), uid = await me(f);
+    const code = twoStep(p), uid = await me(f), since = Date.now();
     const [offer, owned] = await Promise.all([offerOf(kind, id, f), ask(host().pay.ownedUrl(uid, kind as "Asset", id), f)]);
     // the sale ids find a payment that was made by a raw request or from a page
-    const s: Spend = { uid, kind: "buy", target: `${kind}:${id}`, check: "your inventory and roxtra_wallet transactions (transactionType Purchase).",
+    const s: Spend = { uid, since, kind: "buy", target: `${kind}:${id}`, check: "your inventory and roxtra_wallet transactions (transactionType Purchase).",
       ids: isFail(offer) ? {} : { ...(offer.collectibleItemId ? { item: offer.collectibleItemId } : {}), ...(offer.productId ? { product: offer.productId } : {}) } };
     const prior = await priorSpend(s, p, async () => owned.ok && owned.data === true ? { bought: true, alreadyOwned: true } : null);
     if (prior) return prior;
@@ -80,7 +78,7 @@ export const buy: Tools[string] = {
 
   async buy_resale(p, f) {
     const item = itemId(p), code = twoStep(p), uid = await me(f);
-    const s: Spend = { uid, kind: "buy_resale", target: item, check: "roxtra_inventory resellable_copies and roxtra_wallet transactions (transactionType Purchase)." };
+    const s: Spend = { uid, since: Date.now(), kind: "buy_resale", target: item, check: "roxtra_inventory resellable_copies and roxtra_wallet transactions (transactionType Purchase)." };
     // Keyed by the item, not the copy: the next cheapest listing is another copy, so buying that would be a second purchase.
     const prior = await priorSpend(s, p, async (job) => { await myCopy(item, str(job.ids?.instance), uid, f); return { bought: true, collectibleItemInstanceId: job.ids?.instance }; });
     if (prior) return prior;

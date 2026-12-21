@@ -1,3 +1,4 @@
+// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-avatargrid.mjs
 // MOCK ONLY: "Equip multiple accessories in the editor" (avatar.gridMulti) and the "Advanced" panel (avatar.advanced) on a stand-in /my/avatar.
 // The page copies Roblox's card markup (live 2026-12-19: li.item-card > ... > a.item-card-thumb-container > .item-card-thumb + .item-card-caption >
 // a.item-card-name-link) and runs a small React-like stand-in for Roblox's editor: it reads v2/avatar/avatar once, keeps its OWN worn list,
@@ -6,6 +7,7 @@
 // the other accessories. Every avatar API is stubbed; anything else outside www is aborted and fails the run.
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
+import { answer, closeWelcome } from "../next/test/discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -14,6 +16,7 @@ const ctx = await launchTempContext("rx-avg-", { channel: "chromium", headless: 
 const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${ok ? "" : x}`); };
 const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token", "access-control-allow-methods": "GET,POST,PATCH,OPTIONS", "access-control-expose-headers": "x-csrf-token" };
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
+await closeWelcome(ctx);
 const setSettings = (patch) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, patch);
 
 // ── mock world ──
@@ -22,7 +25,8 @@ const ITEMS = { 101: [8, "Cool Cap"], 201: [8, "Red Fedora"], 202: [8, "Top Hat"
   ...Object.fromEntries([41, 42, 43, 44, 45, 46, 47, 8, 8].map((t, i) => [401 + i, [t, "Filler " + (i + 1)]])), 500: [43, "Eleventh Scarf"], 601: [8, "Ears"], 602: [8, "Traffic Cone"] };
 const asset = (id, extra = {}) => ({ id, name: ITEMS[id][1], assetType: { id: ITEMS[id][0], name: TYPES[ITEMS[id][0]] }, currentVersionId: id * 10, ...extra });
 const START = () => [asset(101), asset(104), asset(106, { meta: { order: 10, version: 1 } }), asset(107, { meta: { order: 12, version: 1 } })];
-const AV = { playerAvatarType: "R15", bodyColor3s: {}, scales: {}, assets: START(), emotes: [] };
+// whole, as Roblox answers: half an avatar is an error to the new build, never "no colours" (PLAN.md, decision 40)
+const AV = { playerAvatarType: "R15", bodyColor3s: Object.fromEntries(["head", "torso", "rightArm", "leftArm", "rightLeg", "leftLeg"].map((p) => [p + "Color3", "FFCC99"])), scales: { height: 1, width: 1, head: 1, depth: 1, proportion: 0, bodyType: 0 }, assets: START(), emotes: [] };
 const bound = (p, r, s) => ({ position: { xPosition: p, yPosition: p, zPosition: p }, rotation: { xRotation: r, yRotation: r, zRotation: r }, scale: { xScale: s, yScale: s, zScale: s } });
 const RULES = { wearableAssetTypes: [[2, 1], [8, 3], [11, 1], [12, 1], [41, 1], [42, 1], [43, 1], [44, 1], [45, 1], [46, 1], [47, 1], [61, 0], [64, 1], [65, 1], [66, 1], [67, 1], [68, 1], [69, 1], [70, 1], [71, 1], [72, 1]].map(([id, maxNumber]) => ({ id, name: TYPES[id] ?? "T" + id, maxNumber })),
   accessoryRefinementTypes: [8, 42, 43, 44, 45, 46], accessoryRefinementLowerBounds: { Hat: bound(-0.25, -30, 0.8) }, accessoryRefinementUpperBounds: { Hat: bound(0.25, 30, 1.2) } };
@@ -126,7 +130,7 @@ const marks = (p) => p.$$eval("#recent li.item-card", (l) => l.map((x) => x.data
 const accCount = () => AV.assets.filter((a) => [8, 41, 42, 43, 44, 45, 46, 47].includes(ITEMS[a.id]?.[0])).length;
 
 try {
-  await setSettings({ "avatar.aved": false, "avatar.quick": false }); // avatar.quick has its own suite (e2e-avside.mjs); this file tests Roblox's own grid + the Advanced panel; the staged ROXTRA editor is test/e2e-aved.mjs
+  await setSettings({ "avatar.studio": false, "avatar.aved": false, "avatar.quick": false }); // avatar.quick has its own suite (e2e-avside.mjs); this file tests Roblox's own grid + the Advanced panel; the staged ROXTRA editor is test/e2e-aved.mjs
   const page = await ctx.newPage();
   page.on("pageerror", (e) => errs.push(e.message));
   await setup(page);
@@ -218,39 +222,44 @@ try {
   await page.screenshot({ path: path.join(OUT, "avatargrid-cards.png") });
 
   // 8. Advanced panel
-  await page.waitForSelector("[data-rx=advanced-btn]", { timeout: 8000 }).catch(() => null);
-  const adv = await page.$("[data-rx=advanced-btn]");
-  const advPos = await page.evaluate(() => { const b = document.querySelector("[data-rx=advanced-btn]"); return { after: b?.parentElement?.previousElementSibling?.classList.contains("redraw-line"), cls: b?.className }; });
-  check("Advanced: button right under the Redraw line, with the Redraw link's classes", !!adv && advPos.after && advPos.cls === "text-link", JSON.stringify(advPos));
+  const panel = page.locator("#rx-adv"), adv = panel.getByRole("button", { name: "Advanced", exact: true }), ask = page.getByRole("alertdialog"), press = (name) => panel.getByRole("button", { name, exact: true }).click();
+  await adv.waitFor({ timeout: 8000 }).catch(() => null);
+  const advPos = await page.evaluate(() => { const b = document.querySelector("#rx-adv"); return { after: b?.previousElementSibling?.classList.contains("redraw-line") }; });
+  check("Advanced: button right under the Redraw line", await adv.isVisible() && advPos.after, JSON.stringify(advPos));
   AV.assets = START(); await open(page); const n3 = real().length;
-  await page.click("[data-rx=advanced-btn]"); await page.waitForSelector("#rx-adv [data-rx=adv-item]", { timeout: 8000 });
+  await adv.click(); await page.waitForSelector("#rx-adv [data-rx=adv-item]", { timeout: 8000 }); await page.waitForTimeout(400);
   check("Advanced: worn list shows 4 items, opening sent nothing", (await page.$$("#rx-adv [data-rx=adv-item]")).length === 4 && real().length === n3);
-  await page.fill("#rx-adv [data-rx=adv-ids]", "202, https://www.roblox.com/catalog/203/Round-Glasses 999999 https://www.roblox.com/bundles/77/x");
-  await page.click("#rx-adv [data-rx=adv-wear]"); await waitWrites(page, n3 + 1);
-  await page.waitForFunction(() => /Wearing/.test(document.querySelector("#rx-adv [role=status]")?.textContent ?? ""), null, { timeout: 5000 }).catch(() => {});
-  const st8 = await page.$eval("#rx-adv [role=status]", (e) => e.innerText);
+  await panel.getByLabel("Wear by id").fill("202, https://www.roblox.com/catalog/203/Round-Glasses 999999 https://www.roblox.com/bundles/77/x");
+  await press("Wear on top"); await ask.waitFor();
+  check("Wear by ID: asks first and names both items, nothing sent yet", /Top Hat/.test(await ask.innerText()) && /Round Glasses/.test(await ask.innerText()) && real().length === n3, await ask.innerText());
+  await answer(ask, "Wear on top"); await waitWrites(page, n3 + 1);
+  await panel.getByText(/^Wearing/).waitFor({ timeout: 5000 }).catch(() => {});
+  const st8 = await panel.innerText();
   check("Wear by ID: one write with both new items on top of the 4 worn", lastIds() === "101,104,106,107,202,203", lastIds());
   check("Wear by ID: names + errors for the unknown id and the bundle", /Wearing Top Hat, Round Glasses/.test(st8) && /#999999: not found/.test(st8) && /Bundle 77/.test(st8), st8);
   await page.waitForTimeout(300);
   check("Wear by ID: list refreshed (6 rows)", (await page.$$("#rx-adv [data-rx=adv-item]")).length === 6);
   // remove
-  await page.click('#rx-adv [data-rx=adv-item][data-id="203"] [data-rx=adv-remove]'); await waitWrites(page, n3 + 2);
+  await press("Take off Round Glasses"); await waitWrites(page, n3 + 2);
   check("Remove: only that item comes off", lastIds() === "101,104,106,107,202", lastIds());
   // layered order: tee (inner) moves outward
   await page.waitForTimeout(300);
-  await page.click('#rx-adv [data-rx=adv-item][data-id="106"] [data-rx=adv-out]'); await waitWrites(page, n3 + 3);
+  await panel.getByRole("button", { name: "Move Layered Tee", exact: true }).focus(); for (const k of ["Space", "ArrowDown", "Space"]) { await page.keyboard.press(k); await page.waitForTimeout(250); } // the grip, with the keyboard
+   await waitWrites(page, n3 + 3);
   const lw2 = real().at(-1).body.assets; const ord2 = (id) => lw2.find((a) => a.id === id)?.meta?.order;
   check("Layer order: tee now drawn over the jacket, full layered meta", ord2(106) > ord2(107) && lw2.find((a) => a.id === 106).meta.puffiness === 1, JSON.stringify(lw2));
   // accessory adjust: hat 101, values clamped to the avatar-rules bounds
   await page.waitForTimeout(300);
-  check("Adjust: offered for the hat, not for the shirt", !!(await page.$('#rx-adv [data-rx=adv-item][data-id="101"] [data-rx=adv-adjust-btn]')) && !(await page.$('#rx-adv [data-rx=adv-item][data-id="104"] [data-rx=adv-adjust-btn]')));
-  await page.click('#rx-adv [data-rx=adv-item][data-id="101"] [data-rx=adv-adjust-btn]');
-  await page.fill("#rx-adv [data-rx=adj-position-Y]", "0.1"); await page.fill("#rx-adv [data-rx=adj-rotation-Z]", "90"); await page.fill("#rx-adv [data-rx=adj-scale-X]", "1.1");
+  check("Adjust: offered for the hat, not for the shirt", await panel.getByRole("button", { name: "Adjust Cool Cap" }).count() === 1 && await panel.getByRole("button", { name: "Take off Old Shirt" }).count() === 1 && await panel.getByRole("button", { name: "Adjust Old Shirt" }).count() === 0);
+  await press("Adjust Cool Cap"); await page.waitForTimeout(500);
+  // the sliders with the keyboard: `n` steps, or End for as far as it goes
+  const slide = async (what, axis, key, n = 1) => { await panel.getByRole("radio", { name: what }).click(); await page.waitForTimeout(500); await panel.locator("input[type=range]").nth("XYZ".indexOf(axis)).focus(); for (let i = 0; i < n; i++) await page.keyboard.press(key); };
+  await slide("Move", "Y", "ArrowRight", 10); await slide("Turn", "Z", "End"); await slide("Size", "X", "ArrowRight", 10);
   const n4 = real().length;
-  await page.click("#rx-adv [data-rx=adj-apply]"); await waitWrites(page, n4 + 1);
+  await press("Apply"); await waitWrites(page, n4 + 1);
   const hat = real().at(-1).body.assets.find((a) => a.id === 101);
-  check("Adjust: v2 set-wearing-assets meta position/rotation/scale, clamped (rotation 90 -> 30)", JSON.stringify(hat.meta) === JSON.stringify({ version: 1, position: { X: 0, Y: 0.1, Z: 0 }, rotation: { X: 0, Y: 0, Z: 30 }, scale: { X: 1.1, Y: 1, Z: 1 } }), JSON.stringify(hat));
-  check("Advanced: no untrusted click can write (button.click() from the page)", await page.evaluate(async () => { const n = document.querySelectorAll("#rx-adv [data-rx=adv-remove]").length; document.querySelector("#rx-adv [data-rx=adv-remove]").click(); await new Promise((r) => setTimeout(r, 600)); return n; }) > 0 && real().length === n4 + 1);
+  check("Adjust: v2 set-wearing-assets meta position/rotation/scale, clamped (rotation ends at 30)", JSON.stringify(hat.meta) === JSON.stringify({ version: 1, position: { X: 0, Y: 0.1, Z: 0 }, rotation: { X: 0, Y: 0, Z: 30 }, scale: { X: 1.1, Y: 1, Z: 1 } }), JSON.stringify(hat));
+  check("Advanced: no untrusted click can write (button.click() from the page)", await panel.getByRole("button", { name: /^Take off / }).evaluateAll(async (l) => { l[0].click(); await new Promise((r) => setTimeout(r, 600)); return l.length; }) > 0 && real().length === n4 + 1);
   await page.screenshot({ path: path.join(OUT, "avatargrid-advanced.png") });
 
   // 11. BREAK TEST: the fix off (avatar.gridMulti false) -> Roblox's stale editor drops the first hat (this suite's checks would fail)
@@ -258,7 +267,7 @@ try {
   AV.assets = START(); await open(page); const n5 = real().length;
   await clickCard(page, 201); await waitWrites(page, n5 + 1);
   check("BREAK: without the fixer the 2nd hat REPLACES the first (proves the checks above can fail)", serverIds() === "104,106,107,201", serverIds());
-  check("off: no Advanced button, no ROXTRA marks", !(await page.$("[data-rx=advanced-btn]")) && !(await page.$("#recent li.item-card[data-rx-worn]")));
+  check("off: no Advanced button, no ROXTRA marks", !(await page.$("#rx-adv")) && !(await page.$("#recent li.item-card[data-rx-worn]")));
 
   check("every Roblox request outside www was stubbed", leaks.length === 0, leaks.join(" "));
   check("every write carried the whole list to the one endpoint", real().every((w) => Array.isArray(w.body.assets)));

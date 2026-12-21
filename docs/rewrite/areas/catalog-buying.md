@@ -543,6 +543,17 @@ Asked from others:
 - `mcp`: `spend()` calls `reserve` and `settle` without a try id, so finding 1 stays possible there. Pass the same new UUID as `id` to `reserve` and as the last argument of `settle`.
 - Not reviewed: how `servers/private` and `profile/copy` use the gate.
 
+### Outside review of the payment code
+
+Fixed in the gate and the record, each with a test in `gate.test.mjs` that fails on the old code:
+
+- A record belongs to who pays. A payout is keyed by the group, so its other managers are blocked too. Other spends of a group pass `payer`.
+- `since` (when the price was read) is required in every order. `pay` refuses an order without it.
+- A refusal closes only its own try. A payment that was tried twice closes as failed only by a read (`"proof"`), and never while a request is on its way.
+- The signal given to `gate.run` or `gate.pay` is looked at after the last lock check, after the record is saved, and by the core right before the request leaves. Stopped by then: "not sent". Once it left, it keeps its real or unknown end. `wire.test.mjs` stops at every single step.
+
+`servers` passes `since`. `mcp` keys community payouts to the community and gives each try an id. Still needed from `mcp`, in `worker/spend.ts`: `since` in `reserve` (the type check fails until then, and a payment made between its price read and its send is not seen), and `"proof"` as the last argument of `settle` where a read showed the end. What to pass stands in `public.ts`.
+
 ### Asked of `discover-chat`
 
 - "Mark all as read" no longer says how many chats it marked (0.8.0: "25 marked read"). Tell me if the count comes back, then `e2e-quickbuy` asks for it again.
@@ -590,7 +601,16 @@ The new numbers leave out the shared kit; the old files had their own copy of it
 - `pages`: balance line, paid tags, hidden item, restricted game, private server link.
 - `tiles`, `search`, `tester`.
 
-First run on the owner's PC (build 4f06288): `cards` passed. `buy`, `pages`, `search` stopped on faults in the script. `tester` found a real bug: Enter in the id box did nothing, because the kit's `textField` ignores `onSubmit` with `rows`; the tester listens for Enter itself now. `tiles` stopped at the game info: cause not proven, see the message it prints next time. All five are changed and wait for a second run.
+First run on the owner's PC (build 4f06288): `cards` passed. `buy`, `pages`, `search` stopped on faults in the script. `tester` found a real bug: Enter in the id box did nothing, because the kit's `textField` ignores `onSubmit` with `rows`; the tester listens for Enter itself now. `tiles` stopped at the game info: cause not proven, see the message it prints next time.
+
+Second run (build 948f8c0, older than the phase 3 changes): `search` passed, and `tiles` got past the game info. The four stops were all faults in the scripts:
+
+- `pages`: Enter was pressed while the window still faded in. Such a press does not count, on purpose.
+- `tiles`: with the tile buttons off, Charts' own Hide (`discover.hide`) still keeps the game away. That is right: it is still on the Hidden list.
+- `buy`: "Not confirmed" stands on the card's button, which is only there while the card is pointed at.
+- `tester`: the kit's checkbox is a button, not an `input`.
+
+A failed check or step no longer ends a script: it goes on and lists all failures at the end.
 
 Old scripts of this area, rewritten for the new pages (phase 3), parsed but not run: `RX_OUT=dist-next-test node test/<name>.mjs` for `e2e-quickbuy`, `e2e-tiles`, `e2e-powersearch-race` (all mocked), `e2e-buy` (first half live), `e2e-powersearch` and `e2e-powersearch-sources` (live, except their mock parts). They share helpers in `next/test/catalog-buying/world.mjs`. Scripts of other areas that also touch this one: `e2e-btrextras`, `e2e-item-timing`, `e2e-item-layout`, `e2e-gameoverview`, `e2e-itemvalue`, `e2e-dock`, `e2e-navsuggest`.
 

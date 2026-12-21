@@ -3,6 +3,7 @@
 // changes privacy, sections jump out of order, Continue loses one of Roblox's tiles, or switching everything off leaves something behind.
 import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
+import { shown as whole } from "../discover-chat/world.mjs";
 import { day, homePage, homeRoutes, ME, month, put, stored, wrong } from "./mocks.mjs";
 
 const PINS = `roxtra.friends.pins@${ME}`, SETTINGS = "https://apis.roblox.com/user-settings-api/v1/user-settings";
@@ -65,7 +66,7 @@ try {
   await page.waitForTimeout(300);
   assert.deepEqual(await stored(b, PINS), [110], "a script's click pins nobody");
   const zed = page.locator('.friends-carousel-tile:has(a[href*="/101/"])').first();
-  await zed.hover(); await zed.locator(".rx-pin").click();
+  await zed.hover(); await whole(zed.locator(".rx-pin")); await zed.locator(".rx-pin").click(); // it fades in, and a press on something half visible does not count
   await until(page, () => document.querySelector('.friends-carousel-tile:has(a[href*="/101/"]) .rx-pin').getAttribute("aria-pressed") === "true");
   assert.deepEqual([await stored(b, PINS), await stored(b, "roxtra.friends.pins@77")], [[110, 101], [101]]);
 

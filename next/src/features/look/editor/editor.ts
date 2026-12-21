@@ -1,7 +1,7 @@
 // The Layout editor: a side panel next to the page it changes. Opened from the gear menu and from "Customize Home" (openLayout).
 import { h, report, setting, watchSettings, type SettingId } from "../../../core";
 import { saveSettings } from "../../../core/settings/save";
-import { button, icon, iconButton, type Child, type Dialog } from "../../../ui";
+import { button, EASE, icon, iconButton, MS, run, type Child, type Dialog } from "../../../ui";
 import { disclosure, reorder, tabs } from "../../../ui/flow.shared";
 import { textField, toggle } from "../../../ui/forms.shared";
 import { iClose, iGrip } from "../../../ui/icons";
@@ -28,6 +28,8 @@ const CSS = `
 .bar>:first-child:last-child{margin-left:-12px}
 .line{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px}`;
 
+/** Where Roblox's left menu ends; 0 when it is not on the screen. */
+const menuEdge = (): number => Math.round(Math.max(0, ...["#left-navigation-container", "#left-navigation-container .left-nav"].map((s) => { const e = document.querySelector(s), r = e?.getBoundingClientRect(); return r && r.width > 40 && r.height > 100 && r.left > -8 && r.right < innerWidth / 2 && getComputedStyle(e!).visibility === "visible" ? r.right : 0; })));
 type Editor = { show(tab: LayoutTab): void };
 let opened: Promise<Editor> | null = null;
 /** Open the editor on this tab, or go to the tab when it is open. */
@@ -104,12 +106,22 @@ async function editor(tab: LayoutTab): Promise<Editor> {
       disclosure({ label: "Copy or import a layout", body: h("div", { class: "stack" }, text.el, h("div", { class: "bar" }, copy.el, load.el)) }).el, h("div", { class: "bar" }, all.el)];
   }
 
+  /** The panel opens at the left edge, on top of the menu. To arrange the menu you have to see it: then the panel stands next to it, when there is room. */
+  let box: Dialog | null = null;
+  const beside = (slide: boolean) => {
+    if (!box || box.el.style.left) return;
+    const x = menuEdge();
+    if (!x || x + 420 > innerWidth) return;
+    box.el.style.left = `${x}px`;
+    if (slide) void run([{ el: box.el, from: { x: -x }, ms: MS.slow, ease: EASE.enter }]);
+  };
   door.nav?.().catch((e) => report("layout", e)); // so the very first move already glides
   await watchLayout({ undo, signal: life.signal }, (raw) => { cfg = normalizeLayout(raw); redraw(); });
   const pages = tabs<LayoutTab>({ label: "Layout", value: tab, tabs: [{ value: "sidebar", label: "Sidebar" }, { value: "topbar", label: "Top bar" }, { value: "home", label: "Home" }, { value: "more", label: "More" }],
-    panel: (v) => h("div", null, ...[v === "more" ? moreTab() : listTab(v)].flat() as Child[] as Node[]) });
-  const box: Dialog = openDialog({ title: "Layout", at: "side", css: CSS, body: pages.el, onClose: () => { opened = null; life.abort(); } });
+    panel: (v) => { if (v === "sidebar") beside(true); return h("div", null, ...[v === "more" ? moreTab() : listTab(v)].flat() as Child[] as Node[]); } });
+  box = openDialog({ title: "Layout", at: "side", css: CSS, body: pages.el, onClose: () => { opened = null; life.abort(); } });
   box.root.host.id = "rx-lay";
-  undo(watchSettings((moved) => { if (!setting("layout.editor")) box.close(); else if (["home.order", "home.hideEvent", ...RETRO.map(([id]) => id)].some(moved)) redraw(); }));
+  if (tab === "sidebar") beside(false);
+  undo(watchSettings((moved) => { if (!setting("layout.editor")) box?.close(); else if (["home.order", "home.hideEvent", ...RETRO.map(([id]) => id)].some(moved)) redraw(); }));
   return { show: (to) => { pages.set({ value: to }); redraw(); } }; // also on the same tab: Roblox may have added a section
 }

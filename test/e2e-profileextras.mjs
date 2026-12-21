@@ -2,13 +2,14 @@
 // Stand-in page (fixtures/profile.mjs), every Roblox call stubbed, nothing real touched.
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { fixtureOpts, routeProfiles } from "./fixtures/profile.mjs";
+import { fixtureOpts, parts, routeProfiles, welcomed } from "./fixtures/profile.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
 const ctx = await launchTempContext("rx-pd-", { channel: "chromium", headless: true, viewport: { width: 1100, height: 900 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
 const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${ok ? "" : x}`); };
+const part = parts(results);
 const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "content-type": "application/json" };
 const pre = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token", "access-control-allow-methods": "GET,POST,OPTIONS" };
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
@@ -43,6 +44,7 @@ const state = { csrfSeen: 0, userDetails: 0 };
 
 try {
   await setSettings({ "profile.rolimons": false });
+  await welcomed(ctx);
   const page = await ctx.newPage(); const errs = [];
   page.on("pageerror", (e) => errs.push(e.message));
   const json = (route, body, status = 200, h = {}) => route.fulfill({ status, headers: { ...cors, ...h }, body: JSON.stringify(body) });
@@ -92,6 +94,7 @@ try {
   // a press on something still fading in does not count, so wait until it stands
   const editNote = async () => { await page.waitForFunction(() => document.querySelector("#rx-about").getAnimations({ subtree: true }).length === 0); await page.click("#rx-about .rx-note"); };
 
+  await part("friendship duration", async () => {
   // 1. Friendship duration, logged in as 10 viewing 42
   await load(); await page.waitForSelector('.rx-stat[data-rx="friends"]', { timeout: 10000 });
   check("only friendship duration follows the native counts, with exact date on hover",
@@ -99,6 +102,8 @@ try {
       e.textContent === "Friends for 1y 1m" && /^Friends since .*\d{4}/.test(e.title)));
   check("no About requests before opening", !state.userDetails && !calls.userGames && !calls.groups && !batches.length);
 
+  });
+  let ok = await part("the About dialog", async () => {
   // 2. the About dialog
   // R2a (C7): creator stats are fetched when the dialog opens and is on screen, not before (checked above: zero calls before the click)
   await about(); for (const k of ["joined", "online", "mutual", "age", "together", "creator", "note"]) await slot(k);
@@ -128,6 +133,9 @@ try {
   check("insights POST bodies", posts.length === 2 && posts[0].userIds[0] === "42" && posts[0].rankingStrategy === "tc_info_boost" && posts[1].rankingStrategy === "profile_info_boost", JSON.stringify(posts));
   check("CSRF handshake worked (insight retried after 403)", state.csrfSeen >= 1 && calls.insights >= 2);
   await page.screenshot({ path: path.join(OUT, "profileextras-about.png") });
+  });
+  if (!ok) { await load().catch(() => {}); await about().catch(() => {}); }
+  await part("closing and opening About again", async () => {
   await page.click("#close");
   await page.evaluate(() => {
     const more = document.querySelector(".more-btn"), open = more.onclick;
@@ -140,6 +148,8 @@ try {
   check("native join date suppresses the fallback", !(await visible("joined")));
   check("closing and reopening shows our sections once", await page.$$eval("#rx-about", (e) => e.length) === 1);
 
+  });
+  await part("notes", async () => {
   // 3. notes: add, persist, reload, other user untouched, clear
   await sw.evaluate(async () => { await chrome.storage.local.set({ "roxtra.profile.notes@77": { 42: "secret note by 77" } }); });
   await load(); await about(); await slot("note");
@@ -163,12 +173,16 @@ try {
   check("empty note deletes only this user's note", notes?.["42"] === undefined && notes?.["43"] === "other user", JSON.stringify(notes));
   check("account 77's notes are untouched and no unscoped key was written", (await getNotes(77))?.["42"] === "secret note by 77" && !(await sw.evaluate(async () => "roxtra.profile.notes" in (await chrome.storage.local.get(null)))));
 
+  });
+
   // 4. own profile, 5. logged out: no note, no friend data, no insights call; creator stats and Joined stay
   for (const [who, id] of [["own profile", 42], ["logged out", 0]]) {
+    await part(who, async () => {
     authed = id; const before = calls.insights;
     await load(); await about(); await slot("creator"); await slot("joined");
     check(`${who}: Joined and creator stats in About, no insights call`, await stats.count() === 0 &&
       !(await visible("note")) && !(await visible("mutual")) && !(await visible("online")) && calls.insights === before);
+    });
   }
 
   // 5b. The graph stays below the stats, including a disabled native Friends link.
@@ -178,12 +192,13 @@ try {
   const go = (id) => page.goto(`https://www.roblox.com/users/${id}/profile`, { waitUntil: "domcontentloaded" });
   const graph = page.locator(".user-profile-header > .flex-nowrap + a.rx-stat[data-rx=rolimons]");
   const duration = page.locator(".user-profile-header .flex-nowrap > .rx-stat[data-rx=friends]");
+  await part("Rolimon's line and a disabled Friends link", async () => {
   await go(42);
   await page.locator(".user-profile-header a.radius-circle").first().evaluate(a => a.setAttribute("aria-disabled", "true"));
   await graph.waitFor(); await duration.waitFor();
-  check("disabled native Friends stays disabled without dimming the duration", await duration.evaluate(e =>
-    e.textContent === "Friends since today" && getComputedStyle(e).opacity === "1" &&
-    e.parentElement.firstElementChild.getAttribute("aria-disabled") === "true"));
+  await page.waitForFunction(() => document.querySelector(".rx-stat[data-rx=friends]")?.getAnimations({ subtree: true }).length === 0); // it fades in
+  const friend = await duration.evaluate((e) => ({ text: e.textContent, opacity: getComputedStyle(e).opacity, off: e.parentElement.firstElementChild.getAttribute("aria-disabled") }));
+  check("disabled native Friends stays disabled without dimming the duration", friend.text === "Friends since today" && friend.opacity === "1" && friend.off === "true", JSON.stringify(friend));
   check("graph between stats and bio has both figures", await graph.evaluate(a =>
     a.textContent === "Rolimon's value 1,356,466,797 · RAP 432,413,636" && a.href === "https://www.rolimons.com/player/42" &&
     a.nextElementSibling.matches("p") && /graph/.test(a.title) && !a.classList.contains("radius-circle")));
@@ -192,27 +207,42 @@ try {
   check("redraw restores both elements once", await stats.count() === 2);
   check("one request for the profile view", rol.calls.length === 1 && rol.calls[0] === "/players/v1/playerinfo/42", rol.calls.join());
   await page.locator(".user-profile-header").screenshot({ path: path.join(OUT, "profile-rolimons.png") });
+  });
+  await part("Rolimon's from the cache", async () => {
   await setSettings({ "profileExtras.friends": false });
   await go(42); await graph.waitFor();
   check("opening the profile again uses the cached answer: no second request", rol.calls.length === 1, rol.calls.join());
+  });
+  await part("Rolimon's: private", async () => {
   rol.mode = "private"; await go(43); await page.waitForTimeout(1200);
   check("private inventory hides the graph", rol.calls.length === 2 && !(await page.$(".rx-stat")), rol.calls.join());
+  });
+  await part("Rolimon's: no answer", async () => {
   rol.mode = "fail"; await go(44); await page.waitForTimeout(1200);
   check("Rolimons fails without breaking the page", rol.calls.length === 3 && !(await page.$(".rx-stat")) && errs.length === 0, rol.calls.join());
+  });
+  await part("Rolimon's: RAP alone", async () => {
   rol.mode = "rap"; await go(46); await graph.waitFor();
   check("RAP alone is never called value", await graph.textContent() === "Rolimon's RAP 432,413,636");
+  });
+  await part("Rolimon's off", async () => {
   await setSettings({ "profile.rolimons": false }); rol.mode = "ok"; const r0 = rol.calls.length; await go(45); await page.waitForTimeout(1200);
   check("setting off: no graph, no request", rol.calls.length === r0 && !(await page.$(".rx-stat")));
-  await setSettings({ "profileExtras.extras": true, "profileExtras.friends": true, "profile.wearing": true, "profile.inventory": true, "tags.profile": true });
+  });
+  await setSettings({ "profile.rolimons": false, "profileExtras.extras": true, "profileExtras.friends": true, "profile.wearing": true, "profile.inventory": true, "tags.profile": true });
 
   // 6. settings off
+  await part("parts of the extras off", async () => {
   authed = 10; await setSettings({ "profileExtras.creator": false, "profileExtras.notes": false, "profileExtras.friends": false });
   const g0 = calls.userGames, batchesBefore = batches.length;
   await load(); await about(); await slot("age"); await page.waitForTimeout(500);
   check("sub-toggles off: no creator call, note, mutuals or Friends pill; age stays", calls.userGames === g0 && batches.length === batchesBefore && !(await visible("creator")) && !(await visible("note")) && !(await visible("mutual")) && await stats.count() === 0);
+  });
+  await part("the extras off", async () => {
   await setSettings({ "profileExtras.enabled": false });
   await page.goto("https://www.roblox.com/users/42/profile", { waitUntil: "domcontentloaded" }); await page.waitForTimeout(1200); await page.click(".more-btn"); await page.waitForTimeout(500);
   check("master toggle off: no pills, no sections", !(await page.$(".rx-stat, #rx-about")));
+  });
   check("no page errors", errs.length === 0, errs.join("|"));
 } catch (e) { console.log("FAIL  exception", e); results.push(false); }
 await ctx.close();

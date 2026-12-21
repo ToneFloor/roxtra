@@ -1,12 +1,19 @@
 // Between the framed editor and the worker. (What our script on the page sends is in open.ts.)
 import { message } from "../../../core/messages";
-import { cleanHeaders, type Method } from "./allow";
+import type { Method } from "./allow"; // only the type: the table of changes stays out of the first screen
 import { isObj, token } from "./open";
 export type { Method };
 
 const MAX_BODY = 1 << 20;
 export type Ask = { token: string; method: string; url: string; headers: Record<string, string>; body?: string };
 export type Told = { status: number; headers: Record<string, string>; text: string };
+/** Only headers a lookup needs. Never the token: the worker has its own. */
+const HEADERS = /^(?:accept|content-type|roblox-assetformat|roblox-place-id|roblox-browser-asset-request)$/;
+function cleanHeaders(h: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (h && typeof h === "object") for (const [k, v] of Object.entries(h)) if (typeof v === "string" && v.length < 300 && HEADERS.test(k.toLowerCase())) out[k.toLowerCase()] = v;
+  return out;
+}
 /** A lookup. The worker compares the address with its table. */
 export const ask = /* @__PURE__ */ message<Ask, Told>("rx-editor-ask", { from: "frame", limit: [400, 10], input: (v) => {
   if (!isObj(v) || !token(v.token) || typeof v.url !== "string" || typeof v.method !== "string" || (v.body !== undefined && (typeof v.body !== "string" || v.body.length > MAX_BODY))) return null;

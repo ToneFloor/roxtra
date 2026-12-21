@@ -603,7 +603,7 @@ Read these honestly: the friends grid, the friends row and my profile parts wait
 
 - **Nothing on real Roblox.** Home, the Friends page, requests and profiles were looked at once each in a mocked browser before the "no browser on Cloud" rule.
 - **The hover card was never seen in a browser.** Its placing rules have unit tests, its look has not been checked.
-- `friends`, `requests`, `profile` and `hover.browser.mjs` have never been run. A failure there may be the script.
+- `friends.browser.mjs` passes on the PC (build 1549aaf). `home`, `requests` and `profile` each stopped once and are fixed, not run again yet. `hover` has never been run.
 - The last small edits (forgetting unclear removals, the card's first placing) have no build or type check here.
 - **No second agent reviewed the account actions and saved data**: helpers were stopped. I read them again myself and fixed one thing: a removal without a clear answer could later show up as "no longer your friend".
 - Light theme, the privacy menu and its window: not looked at.
@@ -619,7 +619,7 @@ After `node next/build.mjs --test`, with `RX_OUT=dist-next-test`, in `next/test/
 - `home.browser.mjs` failed on "@kit" because that tile is outside the row's scroll box, and tiles nobody sees are not dressed. The product is right; the check now scrolls there first.
 - Its later checks were read against the code too: the playtime text is now read inside its own layer, and places are read after the glide. Requests of other areas on the same page no longer fail my scripts; friend requests and errors of ours still do.
 
-Old scripts: mine are `e2e-friendactions`, `e2e-friendcat`, `e2e-friends`, `e2e-friendtags`, `e2e-home`, `e2e-homeorder`, `e2e-peekyield`, `e2e-social`, `e2e-usertags`. Partly mine: `e2e-homelayout`, `e2e-motd`, `e2e-reveal`, `e2e-peekgroups-trusted`, `e2e-bars`, `e2e-playtime`, `e2e-notify`, `e2e-tiles`. They need new selectors:
+Old scripts: mine are done, see section 9. Partly mine: `e2e-homelayout`, `e2e-motd`, `e2e-reveal`, `e2e-peekgroups-trusted`, `e2e-bars`, `e2e-playtime`, `e2e-notify`, `e2e-tiles`. The new selectors:
 
 | Old | New |
 | --- | --- |
@@ -659,3 +659,62 @@ Old scripts: mine are `e2e-friendactions`, `e2e-friendcat`, `e2e-friends`, `e2e-
 ### FEATURES.md and the parity file
 
 To change there (section 1 has the reasons): the hover card is in this area; `home.continuePrivate` needs `playtime.track`; staff chips are not on Home; the requests panel opens at the side, not "bottom right" (the setting text is fixed).
+
+## 9. Phase 3: the old browser scripts
+
+All nine are adapted and pass `node --check`. **None has run in this form.** Build with `node next/build.mjs --test`, then `RX_OUT=dist-next-test node test/<name>.mjs`:
+`e2e-friendactions`, `e2e-friendcat`, `e2e-friends`, `e2e-friendtags`, `e2e-home`, `e2e-homeorder`, `e2e-peekyield`, `e2e-social`, `e2e-usertags`. The last one reads public Roblox pages, logged out, so it needs the internet.
+
+### Gaps the old scripts found, now built
+
+| Gap | Now | File |
+| --- | --- | --- |
+| Request tags stayed away when names came later | rows are painted again in place | `friends/requests-panel.ts` |
+| An empty answer of the account lookup looked like "nothing known" | counts as failed, and the panel says so | `data/facts.shared.ts` |
+| Back in "Manage categories" lost the keyboard's place | focus goes to that button | `friends/organize.ts` |
+| Tags and button on a profile had two heights | both 28 px | `profile/tags.feature.ts` |
+| Continue asked Roblox again after its switches went off and on | one visit id per page, so the answer is reused | `home/continue.feature.ts` |
+| Player counts repeated a request Roblox had refused | each game is asked for once; later tiles wait out the pause | `home/counts.feature.ts` |
+| A slow privacy answer opened its menu after you had moved on | a press anywhere, or Escape, takes the opening back | `home/privacy.feature.ts` |
+
+Found by the PC's run of my own checks, or while reading them: the requests panel showed "User 201" until the names came (it now waits for them), and Escape inside the hover card gave the focus back to the link, which opened the card again.
+
+Player counts now make their own request instead of sharing core's `experience`, because that one repeats after a rate limit.
+
+### Assertions changed on purpose
+
+| Script | Was | Is now | Why |
+| --- | --- | --- | --- |
+| friendactions | name in the window's heading | in its text | decisions 11, 45 |
+| friendcat | classes `rx-pop-in`, `rx-closing` | a running animation while it opens and closes | the kit moves it |
+| friendcat | "Manage categories…"; three controls on a profile | "Manage categories"; tags and one "Organize" button | one box for everything |
+| friendcat | the revealed name replaces Roblox's label | it stands beside the hidden label | profile's design |
+| friends | a "No longer friends" box | a closed line that opens at a press | one main thing per view |
+| friends | display names in the confirm | "@bo", "@dee" where both names are the same | names by id from Roblox |
+| friends, friendtags | panel hidden on another tab | button and panel are gone | nothing stays behind |
+| friendtags | one lookup for "verified" | none: the request itself says it. Batch size is checked on the account lookup | fewer requests |
+| friendtags | mutual friends as a chip; "Staff" | in the row's text; "Roblox Staff" | one look for tags |
+| home | exactly 1 friends-list request | 0, and exactly 1 for names | that list sends empty names |
+| home | the playtime line is there at once | when the friends row is near | nothing loads before it is needed |
+| home | "Top (30 days): …" | "Most played: …" | new words, same numbers |
+| home | classes for the row's shape | the shape itself | it is CSS now |
+| home | tooltip "Private experience", empty numbers | the word "Private" with a lock; no numbers | visible without a pointer |
+| home | the current privacy option is disabled | it is ticked, and choosing it asks and sends nothing | kit menu |
+| home | a refusal: at least one request | exactly one | stricter |
+| home | the page moves old playtime to the account | nobody's old minutes show until the minute check has moved them | servers' area: one place moves them. The script runs that check with a stand-in for Roblox |
+| peekyield | closed 100 ms after the pointer left | 350 ms | it fades out |
+| social | a script's press on the pin saves it | it saves nothing; a real press does | page scripts are not trusted |
+| social | the Organize button's `data-id` | the opened box shows that person's pin | the attribute is gone |
+| social | no loose gear icon on a narrow card | two named buttons, both inside the screen | there is no gear |
+| social | status alone skips the friends list | it skips names too | stricter |
+| usertags | the tag's colour is in its text | on its dot; the text keeps 4.5:1 | kit tags |
+| usertags | "Roblox has no chip" after 3 s | after the lookup landed | an empty row is removed, so waiting for it proves nothing |
+
+New checks: the unticked privacy choice, "nobody's old minutes", a script's press on a pin, the player shown before the link changes, and no pin on another friend's card.
+
+### Unsure
+
+- `e2e-social` counts how often one tile is watched. Another area that watches the same tile would make it 2.
+- `e2e-social` and `e2e-home` also touch communities, tiles and quick play. Their selectors come from those areas' Status and scripts.
+- In `e2e-home`, "nothing unmocked" fails on any new request of another area on Home. That is meant: name it to me.
+- The product changes above have had no build and no type check here.

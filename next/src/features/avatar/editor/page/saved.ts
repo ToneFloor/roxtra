@@ -1,31 +1,12 @@
-// What Roblox has saved, and the one request that changes it. All of it goes through the area's writer: it checks the account, runs build() with fresh
+// Save: the one request that changes what Roblox has. It goes through the area's writer: it checks the account, runs build() with fresh
 // data while no other change is running, compares the request with the table, sends it once.
-import { send, wornNow } from "../../api/avatar.shared";
+import { send } from "../../api/avatar.shared";
 import { UnreadableError } from "../../look/read";
-import { isObj, posInt, type WAsset } from "../../look/types";
-import { read, sleep, type Life } from "../../net";
+import { sleep, type Life } from "../../net";
 import { saveStep } from "../steps";
-import { BACKGROUND_TYPE, changedParts, issues, rebase, same, type Doc } from "./state";
+import { docNow } from "./now";
+import { changedParts, issues, rebase, same, type Doc } from "./state";
 
-export const V4_URL = "https://avatar.roblox.com/v4/avatar?selectionTypes=0&selectionTypes=1&selectionTypes=2&selectionTypes=3&selectionTypes=4&selectionTypes=5&selectionTypes=6";
-/** null: no background. undefined: the answer does not say. */
-export function readBackground(raw: unknown): WAsset | null | undefined {
-  const c = isObj(raw) ? raw.avatarConfigurations ?? raw.outfitConfigurations : null;
-  if (!isObj(c)) return undefined;
-  if (c.background === undefined || c.background === null) return null;
-  const a = isObj(c.background) ? c.background.backgroundAsset : undefined;
-  if (a === null) return null;
-  if (!isObj(a)) return undefined;
-  if (a.id === 0) return null;
-  const id = posInt(a.id);
-  return id ? { id, name: typeof a.name === "string" && a.name ? a.name.slice(0, 200) : `#${id}`, assetType: { id: BACKGROUND_TYPE, name: "AvatarBackground" } } : undefined;
-}
-export const v4Now = (life: Life): Promise<unknown> => read(life, V4_URL, { parse: (x) => x, fresh: true, private: true, retry: false });
-/** Strict on the look (it throws), modest on the background: that one is just left alone when unknown. */
-export async function docNow(life: Life): Promise<Doc> {
-  const [look, bg] = await Promise.all([wornNow(life), v4Now(life).then(readBackground, () => undefined)]);
-  return { look, bg };
-}
 export type SaveResult =
   | { state: "done"; doc: Doc; /** Roblox has something else than we sent. */ differs: string[] }
   | { state: "nothing"; doc: Doc }
