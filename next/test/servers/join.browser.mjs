@@ -1,5 +1,6 @@
 // Play on tiles, Discovery Roulette, Simple Charts and Queue to join:  node next/build.mjs --test && RX_OUT=dist-next-test node next/test/servers/join.browser.mjs
 // Breaks if: a reused tile starts the old game, roulette asks before it is opened, the queue starts without a press, opens Roblox twice or goes on after Leave.
+import fs from "node:fs";
 import { openBrowser } from "../browser.mjs";
 import { catchLaunches, checker, foreign, ME, ours, roblox, target } from "./mock.mjs";
 
@@ -60,6 +61,9 @@ try {
     "https://presence.roblox.com/v1/presence/users": () => { presence++; return { json: { userPresences: [mode === "offline" ? { userId: 42, userPresenceType: 0 } : { userId: 42, userPresenceType: 2, lastLocation: "Cool Game", placeId: 111, rootPlaceId: 100, gameId: JOB }] } }; },
     "https://games.roblox.com/v1/games/*/servers/Friend*": () => ({ json: { data: [{ id: JOB, playing: seat, maxPlayers: 5, players: [{ id: 42 }] }] } }),
   });
+  // held back while the profile page has no room for it (see Status in docs/rewrite/areas/servers.md)
+  if (!fs.existsSync(new URL("../../src/features/servers/queue/queue.feature.ts", import.meta.url))) console.log("SKIP  Queue to join: held back, not in this build");
+  else {
   const profile = page('<div class="profile-header-overlay" style="height:90px;background:#223"></div><div style="height:2400px"></div>');
   const off = await b.page("/users/42/profile", profile, q.routes); await off.waitForTimeout(900);
   check("off by default", await off.locator("#rx-qj").count() === 0); await off.close();
@@ -80,5 +84,6 @@ try {
   const at = presence; await p.waitForTimeout(6000);
   check("a free seat: Roblox opens once, and the checks stop", launched.length === 1 && last() === `server ${JOB}` && presence === at, launched.map(target));
   await p.click("#rx-qj [data-rx=manual]"); await p.waitForTimeout(700); check("the link starts it again", launched.length === 2 && last() === `server ${JOB}`);
+  }
   check("no other request of ours, no page errors", !ours(b).length && !b.errors.filter((e) => !foreign(e)).length, { leaks: ours(b), errors: b.errors });
 } finally { await b.close(); end(); }
