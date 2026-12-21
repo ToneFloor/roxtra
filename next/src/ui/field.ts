@@ -1,0 +1,94 @@
+import type { SearchField, Slider, TextField } from "./api";
+import { attr, h, uid } from "./dom";
+import { seen } from "./guard";
+import { iconButton } from "./button";
+import { icon, iClose, iSearch } from "./icons";
+import { enter, exit } from "./motion/enter";
+import { collapse } from "./motion/layout";
+import { use } from "./style";
+
+const CSS = `
+.fd{display:block}
+.fd>.lb{display:flex;justify-content:space-between;gap:12px;margin-bottom:6px;color:var(--rx-text-strong);font-weight:600}
+.fd>.lb>output{font-weight:400;color:var(--rx-text-muted);font-variant-numeric:tabular-nums}
+.in{position:relative;display:flex;align-items:center;height:40px;border-radius:var(--rx-r2);background:var(--rx-hover);color:var(--rx-text-strong);cursor:text;box-shadow:inset 0 0 0 1px var(--rx-line)}
+.in:focus-within{outline:2px solid var(--rx-focus);outline-offset:-1px}
+.in>input{flex:1;min-width:0;height:100%;padding:0 12px;border:0;outline:0!important;background:none;appearance:none}
+.in>input::placeholder{color:var(--rx-text-muted);opacity:1}
+.in>input::-webkit-search-cancel-button,.in>input::-webkit-inner-spin-button{display:none}
+.in>.ic{margin-left:12px;color:var(--rx-text-muted);pointer-events:none}.in>.ic+input{padding-left:8px}
+.in>.btn{margin-right:4px}
+.in[aria-disabled=true]{opacity:.45;cursor:default}
+.er{color:var(--rx-neg)}.er>span{display:block;padding-top:6px}
+.sl{position:relative;display:flex;align-items:center;height:32px}
+.sl>.tr{position:absolute;inset:14px 0;border-radius:var(--rx-pill);overflow:hidden;background:var(--rx-surface-3);box-shadow:inset 0 0 0 1px var(--rx-line)}
+.sl>.tr>i{position:absolute;inset:0 9px;background:var(--rx-emph)}
+.sl>.tr>i::before{content:"";position:absolute;inset:0 100% 0 -9px;width:9px;background:inherit}
+.sl>input{position:relative;width:100%;height:32px;background:none;appearance:none;cursor:pointer;outline:0!important}
+.sl>input::-webkit-slider-thumb{appearance:none;width:18px;height:18px;border-radius:50%;border:0;background:var(--rx-emph);box-shadow:0 0 0 3px var(--rx-surface-1);transition:scale var(--rx-dur-1) var(--rx-ease)}
+.sl>input::-moz-range-thumb{width:18px;height:18px;border-radius:50%;border:0;background:var(--rx-emph);box-shadow:0 0 0 3px var(--rx-surface-1);transition:scale var(--rx-dur-1) var(--rx-ease)}
+.sl>input:hover::-webkit-slider-thumb{scale:1.12}.sl>input:active::-webkit-slider-thumb{scale:1.25}
+.sl>input:hover::-moz-range-thumb{scale:1.12}.sl>input:active::-moz-range-thumb{scale:1.25}
+.sl:has(:focus-visible){outline:2px solid var(--rx-focus);outline-offset:2px;border-radius:var(--rx-r1)}
+.sl>input:disabled{opacity:.45;cursor:default}`;
+
+/** Typing counts only when it is the user's own, in a field they can see. */
+const own = (e: Event, el: Element) => e.isTrusted && seen(el);
+
+export const textField: TextField = (o) => {
+  use(CSS);
+  const id = uid(), msg = h("span"), err = h("div", { class: "er small", id: `${id}-e`, role: "alert", hidden: true }, msg);
+  const input = h("input", { id, type: o.type === "number" ? "text" : o.type ?? "text", inputmode: o.type === "number" ? "decimal" : null, placeholder: o.placeholder, maxlength: o.maxLength, autocomplete: "off", spellcheck: "false", "aria-label": o.hideLabel ? o.label : null });
+  const box = h("label", { class: "in" }, input);
+  const el = h("div", { class: "fd" }, o.hideLabel ? null : h("label", { class: "lb", for: id }, o.label), box, err);
+  input.addEventListener("input", (e) => { if (own(e, box)) o.onInput?.(input.value); });
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing && !e.repeat && own(e, box)) { e.preventDefault(); o.onSubmit?.(input.value); } });
+  const set = (p: Partial<{ value: string; disabled: boolean; error: string | null }>) => {
+    if (p.value !== undefined && p.value !== input.value) input.value = p.value;
+    if (p.disabled !== undefined) { input.disabled = p.disabled; attr(box, "aria-disabled", p.disabled ? "true" : null); }
+    if (p.error !== undefined) {
+      if (p.error) msg.textContent = p.error;
+      attr(input, "aria-invalid", p.error ? "true" : null); attr(input, "aria-describedby", p.error ? err.id : null);
+      if (el.isConnected) void collapse(err, !!p.error); else err.hidden = !p.error;
+    }
+  };
+  set(o);
+  return { el, input, set };
+};
+
+export const searchField: SearchField = (o) => {
+  use(CSS);
+  let t = 0, last = o.value ?? "";
+  const input = h("input", { type: "search", "aria-label": o.label, placeholder: o.placeholder ?? o.label, autocomplete: "off", spellcheck: "false" });
+  input.value = last;
+  const say = () => { clearTimeout(t); if (input.value !== last) o.onSearch((last = input.value)); };
+  const show = () => { const on = input.value !== "", is = !clear.el.hidden && !clear.el.inert; if (on !== is) void (on ? enter(clear.el, { from: "scale" }) : exit(clear.el, { to: "scale", remove: false })); };
+  const wipe = () => { input.value = ""; show(); say(); input.focus(); };
+  const clear = iconButton({ icon: iClose, label: "Clear", size: "s", onPress: wipe });
+  clear.el.hidden = last === "";
+  const el = h("label", { class: "in" }, icon(iSearch, 18), input, clear.el);
+  input.addEventListener("input", (e) => { if (!own(e, el)) return; show(); clearTimeout(t); t = window.setTimeout(say, 120); });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") say();
+    else if (e.key === "Escape" && input.value) { e.preventDefault(); e.stopPropagation(); wipe(); } // first Escape clears, the next one closes the window around it
+  });
+  return { el, input, set({ value }) { if (value === undefined || value === input.value) return; clearTimeout(t); input.value = last = value; show(); } };
+};
+
+export const slider: Slider = (o) => {
+  use(CSS);
+  const id = uid(), show = o.format ?? String, fill = h("i"), out = h("output", { for: id });
+  const input = h("input", { id, type: "range", min: o.min, max: o.max, step: o.step ?? 1, "aria-label": o.hideLabel ? o.label : null });
+  const draw = () => {
+    const v = Number(input.value), part = (v - o.min) / (o.max - o.min || 1);
+    fill.style.translate = `${(part - 1) * 100}% 0`;
+    out.textContent = show(v);
+    attr(input, "aria-valuetext", show(v));
+  };
+  const el = h("div", { class: "fd" }, h("label", { class: "lb", for: id, hidden: o.hideLabel }, o.label, out), h("div", { class: "sl" }, h("div", { class: "tr" }, fill), input));
+  input.addEventListener("input", (e) => { draw(); if (own(e, input)) o.onInput?.(Number(input.value)); });
+  input.addEventListener("change", (e) => { if (own(e, input)) o.onChange?.(Number(input.value)); });
+  const set = (p: Partial<{ value: number; disabled: boolean }>) => { if (p.value !== undefined) input.value = String(p.value); if (p.disabled !== undefined) input.disabled = p.disabled; draw(); };
+  set({ value: o.value, disabled: o.disabled });
+  return { el, set };
+};

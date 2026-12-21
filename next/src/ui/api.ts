@@ -86,7 +86,7 @@ export type Toast = (o: ToastOptions) => { close(): void };
 // ── content ────────────────────────────────────────────────────────────────────
 export interface CardOptions { body: Child; /** Makes the whole card one button (or link) with this name. Controls inside still work. */ label?: string; href?: string; onPress?(e: MouseEvent): void }
 export type Card = (o: CardOptions) => HTMLElement;
-export interface ListOptions<T> { label: string; items: readonly T[]; key(item: T): string; /** Called for rows on screen only. */ row(item: T, index: number): HTMLElement; rowHeight: number; gap?: number; /** Makes it a grid: at least this wide per cell. */ minWidth?: number; /** The element that scrolls. Default: the page. */ scroller?: HTMLElement; signal: AbortSignal }
+export interface ListOptions<T> { label: string; items: readonly T[]; key(item: T): string; /** Called for rows on screen only. */ row(item: T, index: number): HTMLElement; /** The same key came back with new data: change the drawn row in place (numbers roll, badges change). Without it the row is drawn again. */ update?(row: HTMLElement, item: T): void; rowHeight: number; gap?: number; /** Makes it a grid: at least this wide per cell. */ minWidth?: number; /** The element that scrolls. Default: the page. */ scroller?: HTMLElement; signal: AbortSignal }
 /** `items`: rows added, removed and moved are animated. `refresh`: draw the same rows again. */
 export type List = <T>(o: ListOptions<T>) => { readonly el: HTMLElement; items(next: readonly T[]): void; refresh(): void };
 export interface DisclosureOptions { label: string; body: Child | (() => Child); open?: boolean; onToggle?(open: boolean): void }
@@ -99,4 +99,4 @@ export type Badge = (text: string, o?: { tone?: "neutral" | "good" | "warn" | "b
 /** `value` 0 to 1, or null when unknown. */
 export type Progress = (o: { label: string; value: number | null }) => Handle<{ value: number | null }>;
 /** Put on anything private: it is blurred in streamer mode, inside shadow roots too. */
-export type Private = <E extends HTMLElement>(el: E) => E;
+export type Mask = <E extends HTMLElement>(el: E) => E;
