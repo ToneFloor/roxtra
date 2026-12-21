@@ -41,6 +41,15 @@ export type AppOptions = {
 };
 export type App = { go(key: string, quiet?: boolean): void; search(): void; /** What it shows from outside has changed: draw it again, right here. */ redraw(): void; menu(open: boolean): boolean; destroy(): void };
 
+/** Wait until `el` has drawn itself: the same height for three frames, 12 frames at most. A covered tab draws none, so a timer helps. */
+async function steady(el: HTMLElement): Promise<void> {
+  for (let i = 0, same = 0, was = 0; i < 12 && same < 3; i++) {
+    const now = el.offsetHeight;
+    same = now && now === was ? same + 1 : 0; was = now;
+    await new Promise<void>((next) => { const t = setTimeout(next, 50); requestAnimationFrame(() => { clearTimeout(t); next(); }); });
+  }
+}
+
 export async function mountApp(o: AppOptions): Promise<App> {
   const { inRoblox, all, store, signal } = o;
   const opts = inRoblox ? all.filter((x) => !fullPageOnly(x)) : all;
@@ -53,7 +62,8 @@ export async function mountApp(o: AppOptions): Promise<App> {
   const packs = h("div", { class: "themes", hidden: true }), manage = h("section", { id: "manage", hidden: true }), list = h("div", { class: "list" }), empty = h("div", { class: "empty", hidden: true });
   const dockBox = h("aside", { class: "example-dock", "aria-label": "Setting preview" });
   const native = h("section", { id: "site-results", "aria-label": "Roblox settings", hidden: true });
-  const root = h("main", { id: "root", tabindex: "-1" }, h("header", null, title, status), native, tabBar, packs, manage, h("div", { class: "panes" }, h("div", { class: "col" }, list, empty), dockBox));
+  const panes = h("div", { class: "panes" }, h("div", { class: "col" }, list, empty), dockBox);
+  const root = h("main", { id: "root", tabindex: "-1" }, h("header", null, title, status), native, tabBar, packs, manage, panes);
   const nav = h("nav", { id: "nav", "aria-label": "Settings" }), shell = h("div", { id: "shell" }, h("aside", { class: "rail" }, o.rail, nav), root);
 
   // ── where we are ──
@@ -292,8 +302,14 @@ export async function mountApp(o: AppOptions): Promise<App> {
     managed = m.mountManage(kit, { box: manage, signal, inRoblox, opts, store, friends: o.friends, values, defaults, apply, commit: saves.commit, offer: offerUndo, title: (id: string) => every.get(id)?.title ?? id });
   });
   const openThemes = once(async () => {
-    const el = (await o.themes()).themePacks({ get: ((id: string) => values()[id]) as Get, signal, embedded: inRoblox });
-    if (!signal.aborted) { packs.append(el); void enter(el, { from: "fade" }); }
+    packs.setAttribute("aria-busy", "true");
+    try {
+      const el = (await o.themes()).themePacks({ get: ((id: string) => values()[id]) as Get, signal, embedded: inRoblox });
+      if (signal.aborted) return;
+      packs.append(el);
+      await steady(el);
+      void enter(el, { from: "fade" });
+    } finally { packs.removeAttribute("aria-busy"); void enter(panes, { from: "fade" }); }
   });
   const dock = makeDock({ box: dockBox, root: shell, list, signal, values, map: every, row: (id) => rows.get(id)?.el ?? null, ask: o.ask });
 

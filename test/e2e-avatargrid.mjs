@@ -73,7 +73,7 @@ load();
 // like Roblox: Redraw re-reads the avatar, but the editor keeps its own worn list
 document.querySelector(".redraw-line a").addEventListener("click", () => io("GET", "https://avatar.roblox.com/" + (IO === "v4" ? "v4/avatar" : "v2/avatar/avatar")));
 </` + `script>`;
-const PAGE_HTML = `<!doctype html><title>Avatar</title><body style="font:16px sans-serif">
+const PAGE_HTML = `<!doctype html><title>Avatar</title><meta name="user-data" data-userid="10" data-name="me" data-displayname="me"><body style="font:16px sans-serif">
 <div id="content"><div class="avatar-preview"><div class="thumbnail-holder" style="width:300px;height:300px;background:#eee"></div>
 <div class="redraw-line text-secondary">Avatar isn't loading correctly? <a class="text-link" onclick="window.__redraws=(window.__redraws||0)+1">Redraw</a></div></div>
 <div id="horizontal-tabs" class="rbx-tabs-horizontal"><ul class="nav nav-tabs"><li>Recent</li><li>Accessories</li></ul></div>
@@ -259,7 +259,7 @@ try {
   check("Wear by ID: asks first and names both items, nothing sent yet", /Top Hat/.test(await ask.innerText()) && /Round Glasses/.test(await ask.innerText()) && real().length === n3, await ask.innerText());
   await answer(ask, "Wear on top"); await waitWrites(page, n3 + 1);
   await panel.getByText(/^Wearing/).waitFor({ timeout: 5000 }).catch(() => {});
-  const st8 = await panel.innerText();
+  const st8 = [...await panel.getByRole("status").allInnerTexts(), ...await panel.getByRole("alert").allInnerTexts()].join(" ");
   check("Wear by ID: one write with both new items on top of the 4 worn", lastIds() === "101,104,106,107,202,203", lastIds());
   check("Wear by ID: names + errors for the unknown id and the bundle", /Wearing Top Hat, Round Glasses/.test(st8) && /#999999: not found/.test(st8) && /Bundle 77/.test(st8), st8);
   await page.waitForTimeout(300);

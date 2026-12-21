@@ -2,8 +2,8 @@
 
 /** "1,234,567" */
 export const whole = (n: number): string => Math.round(n).toLocaleString("en-US");
-/** "R$ 1,234,567" */
-export const robux = (n: number): string => `R$ ${whole(n)}`;
+/** "R$ 1,234,567", "-R$ 50" */
+export const robux = (n: number): string => `${Math.round(n) < 0 ? "-" : ""}R$ ${whole(Math.abs(n))}`;
 const sign = (n: number): string => (n > 0 ? "+" : n < 0 ? "-" : "");
 /** "+R$ 1,200 (+12%)", "-R$ 300 (-5%)", "R$ 0 (0%)" */
 export const signed = (diff: number, pct: number | null): string =>

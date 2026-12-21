@@ -46,7 +46,21 @@ document.addEventListener("keydown", (e) => {
 let clear = false;
 const look = new IntersectionObserver((all) => { clear = (all.at(-1) as { isVisible?: boolean } | undefined)?.isVisible ?? true; }, { trackVisibility: true, delay: 100 } as IntersectionObserverInit);
 look.observe(main);
-const pressed = async (what: string, run: () => unknown) => { if (clear || await confirm({ title: `${what}?`, body: "Something on the page covered this window, so ROXTRA asks again.", confirm: what })) void run(); };
+// How big the frame is drawn, only our script outside can see. It says so in every frame; "too small" or silence counts as not seen.
+let last = 0, since = Infinity;
+addEventListener("message", (e) => {
+  const d = e.data as { rxAcct?: unknown; token?: unknown; full?: unknown } | null;
+  if (!token || e.source !== parent || e.origin !== WWW || d?.rxAcct !== 1 || d.token !== token) return;
+  const now = performance.now();
+  if (d.full !== true) since = Infinity; else if (since === Infinity || now - last > 120) since = now;
+  last = now;
+});
+const steady = () => performance.now() - last < 120 && performance.now() - since > 500;
+/** Right after the press nothing is known yet, so look again a moment later. */
+const plain = async () => { if (!clear || !steady()) return false; await new Promise((r) => setTimeout(r, 150)); return clear && steady(); };
+/** The kit's confirm waits that moment by itself. A yes at the wrong size is asked again. */
+const sure: typeof confirm = async (o) => { while (await confirm(o)) if (steady()) return true; return false; };
+const pressed = async (what: string, run: () => unknown) => { if (await plain() || await sure({ title: `${what}?`, body: "Something on the page covered this window, so ROXTRA asks again.", confirm: what })) void run(); };
 
 // ── drawing. The same kind of view is changed in place; another one slides in ──
 type Drawn = { kind: View["kind"]; el: HTMLElement; update(v: View): void; first?: HTMLElement };
@@ -163,7 +177,7 @@ const ui = switcher({
       await new Promise((r) => setTimeout(r, 60 * (i + 1)));
     }
   },
-  manage() { void openAccounts(); close(); }, sure: confirm, show, busy,
+  manage() { void openAccounts(); close(); }, sure, show, busy,
 });
 const strange = () => show({ kind: "say", bad: true, text: "Close this window and open it again from the gear menu.", actions: [] });
 const start = (t: string) => { if (token) return; token = t; void ready.then(() => ui.start(), () => show({ kind: "say", bad: true, text: "ROXTRA could not read its settings. Close this window and reload the page.", actions: [] })); };

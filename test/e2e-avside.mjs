@@ -89,7 +89,7 @@ try {
   page.on("pageerror", (e) => errs.push(e.message));
   await setup(page);
   await open(page);
-  const side = page.locator("#rx-side"), btn = (name) => side.getByRole("button", { name, exact: true }), status = () => side.innerText();
+  const side = page.locator("#rx-side"), btn = (name) => side.getByRole("button", { name, exact: true }), status = async () => (await side.getByRole("status").allInnerTexts()).join(" "); // innerText of the host itself is empty: its text is in our root
   let bad;
 
   // ── placement ──

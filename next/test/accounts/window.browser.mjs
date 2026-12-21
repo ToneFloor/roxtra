@@ -80,6 +80,20 @@ try {
   const at = await win.locator('[data-user="101"]').boundingBox(); await site.mouse.click(at.x + 60, at.y + 20); await win.getByRole("alertdialog").waitFor(); await site.waitForTimeout(1000);
   assert.equal(await b.jar(), "bob", "a covered window asks first and switches nobody"); assert.equal(await win.locator("dialog[open]").last().getByRole("button", { name: /^Switch to/ }).isDisabled(), true, "and the covered confirm stays asleep");
   await site.reload();
+  // the page zooms the window to nothing. Once: it is back at full size and works like always. In every frame: neither a switch nor a yes counts
+  const drawn = () => site.evaluate((w) => { const r = document.querySelector(w).shadowRoot.querySelector("iframe").getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width }; }, WIN);
+  await open(); await win.locator('[data-user="101"]').waitFor(); await site.evaluate(() => document.documentElement.style.setProperty("zoom", ".05", "important")); await site.waitForTimeout(1500);
+  assert.ok((await drawn()).w > 370, `zoomed out by the page, the window is still at full size: ${(await drawn()).w}`);
+  await site.evaluate((w) => { const x = document.querySelector(w), again = () => { x.style.setProperty("zoom", "1", "important"); requestAnimationFrame(again); }; again(); }, WIN); await site.waitForTimeout(700);
+  /** A press in the middle of something inside, where it is drawn now. */
+  const tiny = async (sel) => { const f = await drawn(), q = await frames()[0].evaluate((s) => { const all = [...document.querySelectorAll("*")].flatMap((e) => e.shadowRoot ? [...e.shadowRoot.querySelectorAll(s)] : []).at(-1).getBoundingClientRect(); return [(all.left + all.width / 2) / innerWidth, all.top + all.height / 2]; }, sel), k = f.w / await frames()[0].evaluate(() => innerWidth); await site.mouse.click(f.x + q[0] * f.w, f.y + q[1] * k); };
+  assert.ok((await drawn()).w < 40, "control: now the page keeps it small"); await tiny('[data-user="101"]'); await win.getByRole("alertdialog").waitFor(); assert.equal(await b.jar(), "bob", "too small to see: it asks first");
+  await site.waitForTimeout(1200); await tiny("dialog[open] footer button:last-child"); await site.waitForTimeout(1200); assert.equal(await b.jar(), "bob", "and a yes nobody could read switches nobody"); assert.equal(await win.getByRole("alertdialog").count(), 1, "it asks again");
+  await site.reload();
+  // it stops for a moment again and again: what is on screen then, nobody can say
+  await open(); await win.locator('[data-user="101"]').waitFor(); await site.waitForTimeout(700); const row = await win.locator('[data-user="101"]').boundingBox();
+  await site.evaluate(() => { const go = () => { const t = performance.now(); while (performance.now() - t < 200); requestAnimationFrame(() => setTimeout(go)); }; go(); }); await site.waitForTimeout(600); await site.mouse.click(row.x + 60, row.y + 20); await win.getByRole("alertdialog").waitFor(); assert.equal(await b.jar(), "bob", "a page that stands still: it asks first");
+  await site.reload();
 
   // add an account: signed out here only, the old login still saved. Then the setting off: Roblox's own is back at once
   await open(); await press(win.locator("#add")); await until("signed out here", async () => (await b.jar()) === null); assert.ok((await b.vault()).accounts.some((a) => a.userId === 102));

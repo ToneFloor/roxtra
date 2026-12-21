@@ -63,10 +63,10 @@ export function run(jobs: readonly Job[], end?: () => void): Done {
   if (!owner || still() || !owner.el.isConnected) { end?.(); return Promise.resolve(true); }
   return new Promise((resolve) => {
     const anims: Animation[] = [], mine = new Map<Element, Run>();
-    let open = 0, ok = true, over = false;
+    let open = 0, ok = true, over = false, longest = 0, late: ReturnType<typeof setTimeout> | undefined;
     const close = () => {
       if (over || open > 0) return;
-      over = true;
+      over = true; clearTimeout(late);
       if (ok) end?.();
       for (const [el, r] of mine) if (live.get(el) === r) live.delete(el);
       for (const a of anims) a.cancel(); // after `end`, so a leaving element never flashes back
@@ -77,6 +77,7 @@ export function run(jobs: readonly Job[], end?: () => void): Done {
       const ms = Math.max(MS.fast * 0.66, (j.ms ?? MS.base) * (at ? left(at, j) : 1));
       const frames = [...(at || j.from ? [frame({ ...j.from, ...at }, 0)] : []), ...(j.to ? [frame(j.to, 1)] : [])];
       const a = j.el.animate(frames, { duration: ms, delay: at ? 0 : j.delay ?? 0, easing: j.ease ?? EASE.move, fill: j.to ? "both" : "backwards" });
+      longest = Math.max(longest, ms + (at ? 0 : j.delay ?? 0));
       let counted = true;
       const done = () => { if (counted) { counted = false; open--; close(); } };
       const r: Run = {
@@ -87,5 +88,7 @@ export function run(jobs: readonly Job[], end?: () => void): Done {
       a.onfinish = done;
       anims.push(a); mine.set(j.el, r); live.set(j.el, r);
     });
+    // a covered window draws no frames, and then no animation ever ends: land without them, or a closed window would stay
+    late = setTimeout(() => { for (const r of [...mine.values()]) r.finish(); }, longest + 600);
   });
 }
