@@ -22,9 +22,30 @@ export async function until(read, want, what, ms = 4000) {
     if (Date.now() > end) assert.fail(`${what}: got ${last instanceof Error ? last.message : JSON.stringify(last)}, wanted ${want}`);
   }
 }
+/** Read until it is right, and give back what was read last, right or not: for a check that prints what it saw. */
+export async function soon(read, ok = Boolean, ms = 5000) {
+  for (const end = Date.now() + ms; ; await new Promise((r) => setTimeout(r, 50))) { const v = await read(); if (ok(v) || Date.now() > end) return v; }
+}
 /** Wait until it is fully there. The kit takes no press or typing on something still fading in, and a script is faster than any hand. */
 export const settled = (loc) => until(() => loc.evaluate((el) => { let o = 1; for (let e = el; e; e = e.assignedSlot ?? e.parentElement ?? e.getRootNode().host) o *= Number(getComputedStyle(e).opacity); return o; }), (o) => o > 0.99, "faded in");
 export const press = async (loc, o) => { await loc.waitFor(); await settled(loc); await loc.click(o); };
+/** A fresh install opens the settings page in its own tab, in front of ours. A covered tab draws nothing, so close it. */
+export async function closeWelcome(ctx, ms = 8000) {
+  for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 100))) {
+    const tab = ctx.pages().find((p) => /^chrome-extension:.*options\.html/.test(p.url()));
+    if (tab) return void await tab.close();
+  }
+}
+/** Gives every page `rxDeep`, for evaluate(): `all(root)` every element, also inside open roots; `up(el)` the parent, through a root to its host;
+ *  `text(root)` what is written there, one line per element; `css()` the text of every style element that is ours. */
+export const deepPages = (ctx) => ctx.addInitScript(() => {
+  const all = (root = document) => [...(root.shadowRoot ? all(root.shadowRoot) : []), ...[...root.querySelectorAll("*")].flatMap((e) => e.shadowRoot ? [e, ...all(e.shadowRoot)] : [e])];
+  globalThis.rxDeep = {
+    all, up: (e) => e.assignedSlot ?? e.parentElement ?? e.getRootNode().host ?? null,
+    text: (root) => (root ? all(root) : []).filter((e) => !e.matches("style,script")).map((e) => [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join("").trim()).filter(Boolean).join("\n"),
+    css: () => [...document.querySelectorAll('style[id^="roxtra-"],style[id^="rx-"],style[data-rx]')].map((e) => `${e.id || e.dataset.rx}:${e.textContent}`).join("\n"),
+  };
+});
 /** Runs every check, says which failed, and closes the browser. */
 export async function checks(close, list) {
   let bad = 0;
