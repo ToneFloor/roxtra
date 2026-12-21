@@ -2,9 +2,10 @@
 import assert from "node:assert/strict";
 
 const item = (href, name) => `<li><a href="${href}"><span class="icon"></span><span>${name}</span></a></li>`;
-/** Like Roblox: the menu is drawn when it opens and thrown away when it closes. */
-const GEAR = `<li id="navbar-settings"><button aria-controls="gear" data-state="closed" style="width:40px;height:40px">Gear</button><div id="gear"></div></li>`;
 const MENU = `<div role="menu"><a role="menuitem" href="/my/account"><span>Settings</span></a><a role="menuitem" href="/logout"><span>Log out</span></a></div>`;
+/** Like Roblox: the menu is drawn when it opens and thrown away when it closes. */
+export const GEAR = `<li id="navbar-settings"><button aria-controls="gear" data-state="closed" style="width:40px;height:40px">Gear</button><div id="gear"></div></li>
+<script>document.querySelector("#navbar-settings button").addEventListener("click", (e) => { const b = e.currentTarget, open = b.dataset.state !== "open"; b.dataset.state = open ? "open" : "closed"; document.getElementById("gear").innerHTML = open ? ${JSON.stringify(MENU).replace(/</g, "\\u003c")} : ""; });</script>`;
 export const sitePage = ({ content = "", mode = "dark", signedIn = true, css = "" } = {}) => `<!doctype html><html><head><title>mock</title>${signedIn ? `<meta name="user-data" data-userid="1" data-name="me">` : ""}
 <style>body{margin:0;--color-surface-0:#121215;background:#121215;color:#eee}ul{list-style:none;margin:0;padding:0}#header{position:fixed;inset:0 0 auto 0;height:44px;display:flex;gap:16px;background:#191a1f}#header ul{display:flex;gap:16px}
 #left-navigation-container{position:fixed;top:44px;left:0;width:289px;height:700px}#left-navigation-container nav>ul{display:flex;flex-direction:column}#left-navigation-container li{height:40px}.content{margin:60px 0 0 300px;min-height:1200px}${css}</style></head>
@@ -12,8 +13,7 @@ export const sitePage = ({ content = "", mode = "dark", signedIn = true, css = "
 <ul class="nav rbx-navbar"><li><a href="/charts">Charts</a></li><li><a href="/catalog">Marketplace</a></li><li><a href="/create">Create</a></li></ul>
 <ul><li id="navbar-robux"><span id="nav-robux-amount">1,234</span></li><li class="age-bracket-label"><span class="age-bracket-label-username">me</span></li>${GEAR}</ul></div>
 <div id="left-navigation-container"><div class="left-nav"><div><div><nav><ul>${item("/users/profile", "").replace("</a>", "<div><span>me</span></div></a>")}${item("/home", "Home")}${item("/users/friends", "Friends")}${item("/my/avatar", "Avatar")}${item("/trades", "Trade")}${item("/plus", "Plus")}</ul></nav></div></div></div></div>
-<div class="content">${content}</div>
-<script>document.querySelector("#navbar-settings button").addEventListener("click", (e) => { const b = e.currentTarget, open = b.dataset.state !== "open"; b.dataset.state = open ? "open" : "closed"; document.getElementById("gear").innerHTML = open ? ${JSON.stringify(MENU).replace(/</g, "\\u003c")} : ""; });</script></body></html>`;
+<div class="content">${content}</div></body></html>`;
 
 export async function until(read, want, what, ms = 4000) {
   let last;
