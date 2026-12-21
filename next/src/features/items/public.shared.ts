@@ -4,6 +4,7 @@
 //   const host = itemRow(ctx, "watch");                          // when you have something to show, or a skeleton of the same height
 //   mount(host, { signal: ctx.signal }).box.append(control.el);
 // The card, the label on the left, the order and the place on the page are done here, whoever comes first. The row goes when your feature stops.
+// Nothing to show after all: showRow(host, false).
 import { h, type Ctx } from "../../core";
 
 export type { ItemDetails, ItemRef, ItemType } from "./parse";
@@ -28,17 +29,23 @@ div:last-child{padding-bottom:0}
 b{font-weight:600;line-height:32px;color:var(--rx-text-strong)}
 @container (width<600px){div{display:block;padding:12px 0}b{display:block;line-height:24px}}`;
 
-let card: HTMLElement | null = null;
+const EMPTY = "data-rx-empty";
+let card: HTMLElement | null = null, refresh = () => {};
 function draw(): HTMLElement {
   const host = h("div", { id: "rx-item" }), title = h("h2", null, "ROXTRA");
-  const rows = Object.entries(ROWS).map(([key, label]) => {
-    const slot = h("slot", { name: key }), row = h("div", { class: label ? null : "wide", hidden: true }, label ? h("b", null, label) : null, slot);
-    slot.addEventListener("slotchange", () => { row.hidden = !slot.assignedElements().length; if (!label) title.hidden = !row.hidden; }); // the market part has a title of its own, as high as this one
-    return row;
-  });
-  host.attachShadow({ mode: "open" }).append(h("style", null, CSS), h("section", { "aria-label": "ROXTRA" }, title, ...rows));
+  const rows = Object.entries(ROWS).map(([key, label]) => { const slot = h("slot", { name: key }); return { slot, el: h("div", { class: label ? null : "wide", hidden: true }, label ? h("b", null, label) : null, slot) }; });
+  const all = h("section", { "aria-label": "ROXTRA", hidden: true }, title, ...rows.map((r) => r.el));
+  refresh = () => {
+    for (const { slot, el } of rows) el.hidden = !slot.assignedElements().some((x) => !x.hasAttribute(EMPTY));
+    title.hidden = !rows[0]!.el.hidden; // the market part has a title of its own, as high as this one
+    all.hidden = rows.every((r) => r.el.hidden);
+  };
+  for (const { slot } of rows) slot.addEventListener("slotchange", refresh);
+  host.attachShadow({ mode: "open" }).append(h("style", null, CSS), all);
   return host;
 }
+/** Hide a row that has nothing to say, label and all, or show it again. */
+export function showRow(host: HTMLElement, on: boolean): void { host.toggleAttribute(EMPTY, !on); refresh(); }
 
 /** Where the card goes. Signed in, Roblox puts the price chart, "Owned Items" and every reseller in one container: right under the chart, above
  *  the resellers. Signed out, or without that list: after the container. Not a Limited: at the end of the item's details. */
