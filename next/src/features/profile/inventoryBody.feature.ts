@@ -3,7 +3,8 @@ import { h, type Feature, type Start } from "../../core";
 import { read } from "../../core/net";
 import { thumb } from "../../core/lookups";
 import { box } from "./inventoryBox.shared";
-import { categories, denied, enter, enterAll, pageCss, picture, real } from "./page.shared";
+import { denied, enter, pageCss, real } from "./page.shared";
+import { categories, enterAll, picture } from "./row.shared";
 import { id, obj, rows, text } from "./parse.shared";
 
 export const feature: Feature = { on: "profile.inventory", pages: ["profile"], when: { near: "#rx-pinv-body" } };

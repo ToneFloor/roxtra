@@ -9,7 +9,6 @@ import type { Person } from "../parse.shared";
 import { noRealName } from "../person";
 import { CARDS, inspect, WATCHED, type Hit } from "./find";
 import { isGone, parseUser } from "./names";
-import { picture as rebuilt } from "./pictures";
 
 const CSS = `
 [data-rx-rv-was]{display:none!important}
@@ -60,7 +59,7 @@ export function reveal(ctx: Ctx): void {
       lose("icon-blocked"); lose("disabled");
     }
     async function picture(p: Who): Promise<void> {
-      const src = await (p.banned ? rebuilt(p.id) : thumb(ctx, "users/avatar", p.id)).catch(() => null), box = card.querySelector(".avatar-card-image");
+      const src = await (p.banned ? import("./pictures").then((m) => m.picture(p.id)) : thumb(ctx, "users/avatar", p.id)).catch(() => null), box = card.querySelector(".avatar-card-image");
       if (!src || !here) return;
       const look = hit!.bare ? "rx-rv-full" : "rx-rv-img", olds = hit!.pictures.filter((i) => i.isConnected), mine: HTMLImageElement[] = [];
       for (const old of olds.length ? olds : [null]) {

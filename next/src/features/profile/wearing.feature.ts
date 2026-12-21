@@ -4,7 +4,8 @@ import { h, type Feature, type Start } from "../../core";
 import { read } from "../../core/net";
 import { thumb } from "../../core/lookups";
 import { byCategory, parseWorn, type Worn } from "./looks";
-import { categories, enter, enterAll, HEADING, picture, sideways, WORN } from "./page.shared";
+import { enter, HEADING, WORN } from "./page.shared";
+import { categories, enterAll, picture, sideways } from "./row.shared";
 import { lookCost, offersUrl, parseOffers, priceOf, type Offer } from "./price";
 
 export const feature: Feature = { on: "profile.wearing", pages: ["profile"], when: { near: WORN } };
