@@ -431,9 +431,6 @@ Everything first asked for has landed. Open: nothing that blocks.
 
 ### 6.3 Needs from other areas
 
-- **Full editor (`editor/`, the lead's).** When the avatar can't be read, 0.8.0 went back to Roblox's editor by itself, with a notice. Ours stays, says so and keeps
-  Save off. `e2e-accadjust` G1 and G2 still ask for the old behaviour and will fail. Either `page/app.ts` tells the page `{ rxEditor: "fail" }` when the first read
-  fails (then change the last part of `gate.browser.mjs`), or a Decision says it stays. I changed neither.
 - **Kit.** `disclosure` can't change its label. 0.8.0 showed the number of worn items in the heading, also while folded; now it is the first line inside.
 
 Already done there: the UGC Tester opener and `#rx-ugc` (`catalog-buying`), outfit links on profiles (`profile`), the Wear row on item pages (`items`).
@@ -637,7 +634,6 @@ Proof: types, all unit tests and the build passed at `7181e10`. Later work only 
 ### Not built
 
 - No feature line is left out in the code, as far as reading it shows.
-- See 6.3: what the full editor does when the avatar can't be read.
 
 ### One change at a time
 
@@ -705,14 +701,15 @@ One other agent read every path that changes the account. 10 findings, all fixed
 The outside review of avatar saving (2026-12-21) found two faults in the one writer. Both are fixed, with tests in `change.test.mjs`:
 
 - What was agreed to is compared by item id, not by name. When the new question would read the same, it shows the ids.
-- A 200 with an `errors` list is a no, for every request. A change is "done" only when the avatar read afterwards shows it. Otherwise it says what did not take.
+- A 200 with an `errors` list is a no, for every request. A change is "done" only when the avatar read afterwards shows it. If not, it is read once more after 2 seconds, and only then
+  it says what did not take. The full editor's Save has its own second read, after 1.5 seconds (`editor/page/saved.ts`).
   An avatar that can't be read afterwards still counts as done, without a look: Roblox did say yes.
 
 The wait after a 429 on a picture or model is the one Roblox names, 5 minutes at most, 30 seconds when it names none. The minimum of 5 seconds was not in 0.8.0 and is gone.
 
 ### Doubts
 
-- Guess: Roblox's read right after a change is up to date. If it lags, a change that worked is reported as "did not take". Only a live account can show it.
+- Guess: Roblox's read is up to date 2 seconds after a change. If it lags longer, a change that worked is reported as "did not take". Only a live account can show it.
 - FEATURES.md says `avatar.aved` is on by default (it is off) and has no line for the full editor. Fix at cut-over.
 - Read from code, not from live answers: which 3D part belongs to which item, the shape of recent items, and an inventory request with several categories.
 - An outfit is worn in four steps, not one `PATCH`. One request would be safer, but nobody has tried it live.

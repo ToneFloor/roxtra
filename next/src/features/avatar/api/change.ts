@@ -90,10 +90,20 @@ function untaken({ cur, diff: d }: Preview, now: Look): string[] {
   ];
 }
 
-export function makeChanger(net: Net, turn: <T>(uid: number, run: () => Promise<T>) => Promise<T>, after: (look: Look) => void = () => {}) {
+/** Roblox can be a moment behind itself, so "it did not take" is said only after a second look. */
+const LOOK_AGAIN_MS = 2000;
+
+export function makeChanger(net: Net, turn: <T>(uid: number, run: () => Promise<T>) => Promise<T>, after: (look: Look) => void = () => {},
+  sleep: (ms: number) => Promise<void> = (ms) => new Promise((go) => { setTimeout(go, ms); })) {
   /** Always from Roblox, never from a cache. Rejects when it can't be read. */
   const wornNow = (ctx: Life): Promise<Look> => net.read(ctx, AVATAR_URL, { parse: readAvatar, fresh: true, private: true, retry: false });
-  const readBack = async (ctx: Life): Promise<Look | null> => { try { const l = await wornNow(ctx); after(l); return l; } catch { return null; } };
+  /** `settled`: does it show what was asked for? If not, one more look; if that one fails, the first counts. */
+  const readBack = async (ctx: Life, settled: (l: Look) => boolean): Promise<Look | null> => {
+    let l = await wornNow(ctx).catch(() => null);
+    if (l && !settled(l)) { await sleep(LOOK_AGAIN_MS); l = await wornNow(ctx).catch(() => null) ?? l; }
+    if (l) after(l);
+    return l;
+  };
   const isSame = async (ctx: Life, as: number) => as > 0 && await net.viewer(ctx).catch(() => null) === as;
 
   async function make(ctx: Life, edit: Edit): Promise<Preview | { error: string }> {
@@ -131,7 +141,7 @@ export function makeChanger(net: Net, turn: <T>(uid: number, run: () => Promise<
       if (o.still && !await o.still().catch(() => false)) return { state: "refused", why: "Stopped before anything was sent." };
       const names = new Map([...p.cur.assets, ...p.out.assets].map((a) => [a.id, a.name]));
       const { sent, failed } = await sendAll(ctx, as, stepsFor(p, o.label), (id) => names.get(id) ?? `#${id}`);
-      const look = await readBack(ctx);
+      const look = await readBack(ctx, (l) => !!failed || !untaken(p, l).length);
       if (!failed) {
         const no = look ? untaken(p, look) : [];
         if (!look || !no.length) return { state: "done", look };

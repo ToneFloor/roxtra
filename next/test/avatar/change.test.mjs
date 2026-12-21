@@ -11,7 +11,7 @@ const ctx = {}, ME = 7;
 const status = (s, body) => Object.assign(new Error("x"), { status: s, body });
 
 function setup(over = {}) {
-  const net = { me: ME, sent: [], raw: { playerAvatarType: "R15", assets: [A(1), A(2, 11)], bodyColor3s: HEX, scales: SC }, answer: null, reads: 0 };
+  const net = { me: ME, sent: [], slept: [], raw: { playerAvatarType: "R15", assets: [A(1), A(2, 11)], bodyColor3s: HEX, scales: SC }, answer: null, reads: 0 };
   const own = {
     viewer: async () => net.me,
     read: async (_c, url, o) => { net.reads++; assert.equal(o.fresh, true, "never from a cache"); assert.equal(url, m.AVATAR_URL); return o.parse(structuredClone(net.raw)); },
@@ -29,7 +29,7 @@ function setup(over = {}) {
   };
   let busy = 0;
   const turn = async (_u, run) => { assert.equal(busy++, 0, "one at a time"); try { return await run(); } finally { busy--; } };
-  return { net, c: m.makeChanger(own, turn) };
+  return { net, c: m.makeChanger(own, turn, (l) => net.told = l, async (ms) => { net.slept.push(ms); net.onSleep?.(); }) };
 }
 const add = (id, type) => (cur) => ({ ...cur, assets: [...cur.assets, A(id, type)] });
 const ids = (l) => l.assets.map((a) => a.id);
@@ -114,6 +114,17 @@ test("Roblox says yes but the avatar shows no change: said, never done", async (
   const { net, c } = setup(); net.answer = (_n, url) => (url.endsWith("set-scales") ? yes() : undefined);
   const r = await c.change(ctx, ME, (cur) => ({ ...add(3)(cur), scales: { ...SC, height: 0.95 } }));
   assert.equal(r.state, "partly"); assert.match(r.why, /body scales/); assert.deepEqual(ids(r.look), [1, 2, 3]); assert.deepEqual(ids(r.before), [1, 2]);
+});
+test("Roblox a moment behind: one more look after 2 seconds, and only then a verdict", async () => {
+  const late = () => { const s = setup(); s.net.answer = (_n, _u, o) => { s.net.next = o.body.assets; return { success: true }; }; return s; };
+  let { net, c } = late(); net.onSleep = () => { net.raw.assets = net.next; };
+  let r = await c.change(ctx, ME, add(3));
+  assert.equal(r.state, "done"); assert.deepEqual(ids(r.look), [1, 2, 3]); assert.deepEqual(ids(net.told), [1, 2, 3], "the old look is told to nobody"); assert.deepEqual(net.slept, [2000]); assert.equal(net.sent.length, 1, "looked again, not sent again");
+  ({ net, c } = late()); r = await c.change(ctx, ME, add(3));
+  assert.equal(r.state, "refused"); assert.equal(net.reads, 3, "before, after, once more"); assert.deepEqual(net.slept, [2000]);
+  ({ net, c } = late()); net.onSleep = () => { net.raw = null; }; r = await c.change(ctx, ME, add(3));
+  assert.equal(r.state, "refused", "a second look that fails is no proof that it worked");
+  ({ net, c } = setup()); await c.change(ctx, ME, add(3)); assert.deepEqual(net.slept, [], "no wait when it shows at once");
 });
 test("done stays done: rounded by Roblox, changed on the phone meanwhile, or not readable afterwards", async () => {
   let s = setup(); s.net.answer = (_n, _u, o) => { s.net.raw.scales = { ...o.body, height: 0.9512 }; s.net.raw.assets.push(A(9, 42)); return { success: true }; };
