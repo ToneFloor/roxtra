@@ -46,6 +46,10 @@ const L = look([A(1), A(2, 41)]), cam = { fieldOfViewDeg: 30, yRotDeg: 0, distan
 const good = () => [m.saveStep(L, 0, ["UpdateAssets", "UpdateBodyColors", "UpdateAvatarType", "UpdateScales", "UpdateBackground"]), m.newOutfitStep("A", L, 0), m.updateOutfitStep(5, "A", L, 3), m.renameOutfitStep(5, "B", L, 0), m.deleteOutfitStep(5), m.redrawStep(), m.publishStep("A", "", L), m.unpublishStep("ab-1"), m.pictureStep(1, 0, cam)];
 test("each request we build is on the table", () => { for (const s of good()) assert.doesNotThrow(() => m.allowed(s), s.label); });
 test("a part Roblox did not tell us is left out of the request", () => { const s = m.saveStep(look([A(1)], { colors: null, scales: null }), 0, ["UpdateAssets", "UpdateBodyColors", "UpdateScales"]); assert.deepEqual(s.body.updateTypes, ["UpdateAssets"]); assert.equal("bodyColors" in s.body.avatarDefinition.updateAvatarModel, false); });
+test("replacing an outfit never touches a background we don't know", () => {
+  for (const s of [m.updateOutfitStep(5, "A", L, null), m.renameOutfitStep(5, "B", L, null)]) { assert.ok(!s.body.updateTypes.includes("UpdateBackground")); assert.ok(!("updateOutfitConfig" in s.body.outfitDefinition)); assert.doesNotThrow(() => m.allowed(s)); }
+  assert.ok(m.updateOutfitStep(5, "A", L, 0).body.updateTypes.includes("UpdateBackground"), "0 means none, and is written");
+});
 test("anything bent is stopped", () => {
   const bend = (i, f) => { const s = structuredClone(good()[i]); f(s); assert.throws(() => m.allowed(s), undefined, `${s.label}: ${f}`); };
   bend(0, (s) => { delete s.body.avatarDefinition.updateAvatarModel.assets; }); bend(0, (s) => { s.body.updateTypes.push("UpdateEverything"); }); bend(0, (s) => { s.body.updateTypes = []; }); bend(0, (s) => { s.body.updateTypes.push("UpdateEmotes"); });

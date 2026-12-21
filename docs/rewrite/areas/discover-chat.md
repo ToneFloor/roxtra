@@ -532,6 +532,7 @@ One other agent read the saved-data, account and worker code once and found six 
 ### Browser checks to run on the owner's PC
 `node next/build.mjs --test`, then with `RX_OUT=dist-next-test`: `node next/test/discover-chat/{charts,search,messages,watch}.browser.mjs`. They were written without being run, so a first failure may be the script.
 Old ones of this area, with the same `RX_OUT`: `e2e-discover` (live public pages), `e2e-discover-sdui`, `e2e-navsuggest`, `e2e-messages`, `e2e-notify`. Not run yet either. Partly this area: `e2e-tiles`, `e2e-gameextras`, `e2e-dock`, `e2e-servers`, `e2e-inventory`.
+Run of 2026-12-21, build 948f8c0: `messages` stopped twice, both times on the script's timing (a confirm window still fading, Stop pressed after the next 20 had gone out). All nine scripts now run in steps: a step that stops is a FAIL and the next one starts, so one run shows everything. Not run since.
 
 ### Private parts (streamer mode)
 Friend rows in the suggestions: `friends`. Messages list and text: `chat`. Playlists window: `roxtra`. Pop-ups: friend, message and trade pop-ups lose name, game and text; item pop-ups stay.

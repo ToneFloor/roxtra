@@ -3,7 +3,7 @@
 // and RoValra's RAP overlay (CREDITS.md), rewritten for ROXTRA.
 import { h, type Ctx } from "../../../core";
 import { item } from "../../../core/lookups";
-import { button, iconButton, mount, type Dialog } from "../../../ui";
+import { button, iconButton, mask, mount, type Dialog } from "../../../ui";
 import { badge, collapse, emptyState, skeleton, swap } from "../../../ui/flow.shared";
 import { select } from "../../../ui/float.shared";
 import { checkbox, searchField } from "../../../ui/forms.shared";
@@ -58,7 +58,7 @@ export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, 
   let text = "", limitedOnly = false, showHidden = false, archived: ReadonlySet<number> = new Set(), archiveOk = false, me: number | null = null;
   let rol: Values | null = null, worthOf = new Map<string, Valued>(), full: Limiteds | null = null, counting = -1, asked = 0;
 
-  const root = h("div"), head = h("div", { class: "head" }), says = h("p", { class: "small muted says", role: "status" }), body = h("div");
+  const root = h("div"), head = h("div", { class: "head" }), says = h("p", { class: "small muted says", role: "status" }), rapOnly = h("p", { class: "small muted says num", hidden: true }), body = h("div");
   let scroller: HTMLElement | undefined, close: () => void, closed: Promise<void>;
   if (inline) {
     const host = h("div", { id: "rx-inv" }), show = ctx.style("#content h1~:not(#rx-inv,#rx-inv-open){display:none!important}");
@@ -79,9 +79,9 @@ export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, 
     const price = r.price !== null ? (r.price === 0 ? "Free" : robux(r.price)) : r.offSale ? "Off sale" : "";
     const el = h("div", { class: `card${off ? " off" : ""}`, "data-asset": r.assetId },
       h("a", { href: itemLink(cat, r.assetId), target: "_blank", rel: "noopener noreferrer", title: r.name }, picture(view, r.assetId), h("span", { class: "nm" }, r.name),
-        h("div", { class: "line num" }, [price, r.rap !== null && !(v && v.source !== "value") ? `RAP ${robux(r.rap)}` : ""].filter(Boolean).join(" · ") || "\u00a0"),
+        h("div", { class: "line num" }, [price, r.rap !== null ? `RAP ${robux(r.rap)}` : ""].filter(Boolean).join(" · ") || "\u00a0"),
         h("div", { class: "line small muted" }, [r.serial !== null ? `#${whole(r.serial)}${r.stock ? ` of ${whole(r.stock)}` : ""}` : "", r.held ? "On hold" : "", r.creator ? `By ${r.creator}` : "", r.at !== null ? `${inv ? "Got" : "Made"} ${dayKey(r.at)}` : ""].filter(Boolean).join(" · "))),
-      v ? h("div", { class: "marks small" }, worth(v), marks(v)) : null, r.limited && cat.id !== 0 ? h("div", { class: "lim" }, badge("Limited")) : null);
+      v ? h("div", { class: "marks small" }, v.source === "value" ? worth(v) : null, marks(v)) : null, r.limited && cat.id !== 0 ? h("div", { class: "lim" }, badge("Limited")) : null);
     const act = hides ? iconButton({ icon: off ? iEye : iEyeOff, label: off ? "Show again" : "Hide on this device", size: "s", kind: "quiet", disabled: !archiveOk, onPress: () => void hide(r, !off) })
       : canUnfavorite(ctx.get("inventory.unfavorite"), me, uid, mode) ? iconButton({ icon: iTrash, label: "Remove from favorites", size: "s", kind: "quiet", onPress: () => void unfavorite(r) }) : null;
     if (act) el.append(h("div", { class: "act" }, act.el));
@@ -112,6 +112,11 @@ export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, 
     }
     says.textContent = blocked ? "" : [note, state === "grid" && error, onlyLimiteds ? "This inventory is private, but Roblox still lists its Limiteds." : "", all.length ? `${whole(v.length)} of ${whole(all.length)} loaded items.` : "", gone ? `${gone} hidden by you.` : "", hides && !archiveOk && pages ? "Your hidden items could not be read, so hiding is off." : "",
       noPrices ? "Some prices could not be loaded." : "", !all.length ? "" : capped && cursor ? `That is the limit of ${whole(MOST_PAGES * 100)}.` : cursor ? "Search, sort and filters only look at what is loaded." : looped ? "Roblox repeated a page, so some may be missing." : "That is everything Roblox gave."].filter(Boolean).join(" ");
+    if (!values) { // without the value totals, RAP is still added up
+      const known = cat.id === 0 && !blocked ? all.filter((r) => r.rap !== null) : [];
+      rapOnly.hidden = !known.length;
+      rapOnly.textContent = `RAP total ${robux(known.reduce((s, r) => s + r.rap!, 0))} over ${whole(known.length)} items${cursor ? " loaded so far" : ""}.`;
+    }
     if (totals) {
       const on = cat.id === 0 && !!all.length && !blocked;
       if (head.hidden === on) void collapse(head, on);
@@ -209,7 +214,7 @@ export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, 
 
   root.append(h("div", { class: "bar" }, kind.el, order.el, searchField({ label: "Search", placeholder: "Name, creator or id", onSearch: (q) => { text = q; draw(); } }).el),
     h("div", { class: "ticks" }, checkbox({ label: "Limited only", onChange: (on) => { limitedOnly = on; draw(); } }).el, hides ? checkbox({ label: "Show hidden items", onChange: (on) => { showHidden = on; draw(); } }).el : null),
-    head, says, body, h("div", { class: "foot" }, more.el, prices.el, save.el, hides ? wipe.el : h("span")));
+    head, own ? mask(rapOnly, "robux") : rapOnly, says, body, h("div", { class: "foot" }, more.el, prices.el, save.el, hides ? wipe.el : h("span")));
   if (hides) { const stop = watchKeys([ARCHIVE], () => void readHidden().then(() => draw(true))); life.signal.addEventListener("abort", stop, { once: true }); }
   draw();
   void (async () => {
