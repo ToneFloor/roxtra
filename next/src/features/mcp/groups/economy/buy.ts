@@ -24,7 +24,7 @@ async function offerOf(kind: "Asset" | "Bundle" | "GamePass", id: number, f: Fet
     return o.ok ? o.offer : fail("not_buyable", o.reason === "limited" ? "This is a Limited: use buy_resale." : `Not buyable on the website (${o.reason}).`, { name: o.name });
   }
   const d = objectOf(r), c = isObj(d.Creator) ? d.Creator : {}, price = robux(d.PriceInRobux), productId = posInt(d.ProductId), sellerId = posInt(c.CreatorTargetId) ?? posInt(c.Id);
-  const got = posInt(d.TargetId) ?? posInt(d.GamePassId) ?? posInt(d.AssetId); // Guess: TargetId, as in Roblox's older product-info. The other two in case it moved
+  const got = posInt(d.TargetId) ?? posInt(d.GamePassId) ?? posInt(d.AssetId); // TargetId is the pass id (read on Roblox, 2026-12-21; AssetId is 0). The other two in case it moves
   if (got !== id) return another("game pass", id, got);
   if (d.IsForSale !== true) return fail("not_buyable", "This game pass is off sale.");
   if (price === null || !productId || !sellerId) return fail("price_unknown", "Could not read the game pass price.");

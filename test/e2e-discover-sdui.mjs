@@ -51,6 +51,7 @@ await ctx.route(/explore-api\/v1\/get-sorts/, (r) => { calls.sorts++; json(r, { 
 await ctx.route(/thumbnails\.roblox\.com\/v1\/games\/icons/, (r) => json(r, { data: [] }));
 
 const errs = [];
+await closeWelcome(ctx); // before our tab: it may open in an empty one
 const a = await ctx.newPage(); a.on("pageerror", (e) => errs.push(e.message));
 const names = (sel) => a.$$eval(`${sel} #collection-carousel-item`, (els) => els.filter((e) => getComputedStyle(e).display !== "none").map((e) => ({ n: e.querySelector(".text-title-medium").textContent, x: e.getBoundingClientRect().x })).sort((p, q) => p.x - q.x).map((o) => o.n));
 /** The kit's windows and menus are found by role and name. Run it on a `--test` build: there the closed boxes are open. */
@@ -64,7 +65,6 @@ const status = () => bar.getByRole("status").textContent();
 const RATIO = { 1001: "95.0% liked (950 up, 50 down)", 1002: "60.0% liked (600 up, 400 down)", 1003: "99.0% liked (990 up, 10 down)", 1004: "70.0% liked (700 up, 300 down)" };
 try {
   a.setDefaultTimeout(10000);
-  await closeWelcome(ctx);
   // Charts' own small + and X buttons are checked here; the tile hover buttons that replace them have e2e-tiles.mjs
   await sw.evaluate(async () => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), "discover.tileButtons": false } }); });
   await sw.evaluate(async () => { await chrome.storage.local.set({ "roxtra.hiddenGames@77": { version: 1, items: { 1002: { universeId: 1002, name: "Beta", at: 1 } } }, "roxtra.playlists@77": { version: 1, lists: [{ id: "l77", name: "Secret77", items: [] }] } }); });

@@ -682,7 +682,7 @@ To accounts: yes, recovery `status` may stop restoring (your 4.14).
 
 ## 11. Status
 
-**Built: all 84 tools with their 460 actions, connect, disconnect, the activity log, Share with MCP, dry runs, the helper and the offline reader.** Not looked at in a real browser yet.
+**Built: all 84 tools with their 460 actions, connect, disconnect, the activity log, Share with MCP, dry runs, the helper and the offline reader.** The `remote` browser check passes on the owner's PC.
 The popup row and list are drawn by settings-ui (`popup/remote.ts`), the Share button by communities (`config-roles.ts`). Both use `mcp/public.ts`.
 
 Where things are: `gate.ts` is the only part that is always loaded. `worker/` holds the bridge, queue, login check, spending rule, log and cache. `groups/<name>/<name>.ts` is
@@ -705,7 +705,7 @@ one tool group and loads with its first call: community, cloud, dev, create, exp
 **Limits that stay lower than the tool list says** (both answer with the real limit and send nothing): bundles take 50 assets, a blocked word 100 characters.
 
 **Guesses in the code**, each marked there: the ads list's shape, the review channel's asset id, `agent` as the payout's recipient, 50 people per private server request (0.8.0's number).
-Also: `TargetId` in a game pass's product-info. Without a matching id there the pass is not bought. Uploads, bundles and bulk edits don't settle by themselves; `force` is the way out.
+Uploads, bundles and bulk edits don't settle by themselves; `force` is the way out.
 
 **Sizes** (minified; the first two are the last build on Cloud, the new groups were not built): `background.js` 60,324 of 61,440 bytes, which is close and shared by all areas. Economy
 48.5, create 41.9, social 37.3 of 64 KB. Guess: ops, cloud and dev 15 to 25 KB each. At page start MCP loads 0 bytes, as in 0.8.0. In 0.8.0 its 227 KB ran at every worker start.
@@ -727,14 +727,14 @@ Also: `TargetId` in a game pass's product-info. Without a matching id there the 
    address, a username change, ad credit. Other spellings of an address (`%70urchase`, double slash, capitals) count as the same.
 6. Every try has its own id, given to `reserve` and `settle`. A call still in the air is never closed by "not there".
 8. An offer for another id than the asked one, or without an id, buys nothing.
-- Not changed: an ad campaign is still recorded per person, because a 0.8.0 test asks for exactly that. Two managers of one community can start the same campaign.
+- Ads follow fault 1 too: a community's campaign, a change to a campaign, turning an ad on and a sponsored item have one record for all managers. After a clear answer a second campaign is fine.
+  A person's own campaign still blocks only that person. Changed on purpose: the 0.8.0 test in `ops-worker.test.mjs` had "another login is not refused" in its title, but never checked it. The title lost it, and a new test asks for the opposite.
+- A game pass's product-info has its id in `TargetId`, read on real Roblox (four passes, signed out). No guess any more.
 - Changed assertions: `money` "the history settles it" asked for fault 2, so it now asks for the opposite. `create` "upload after a lost reply" let a second manager through (fault 1); now
   that one is refused, and the "200 without an operation" part uses another community. Set-up: the game pass in `economy` has its `TargetId`.
 
 **For the owner's PC**
-- `node next/build.mjs --test && RX_OUT=dist-next-test node next/test/mcp/remote.browser.mjs`: not passed yet. Connect, one call to each group, the list, streamer mode, Share, a failed and a good disconnect.
-  First run (948f8c0) stopped at the role choice. Cause read from the code, not seen: it pressed while the part was still fading in, and the kit drops such a press. Now every press
-  waits for the fade, and each part runs on its own (`PASS`, `FAIL` or `SKIP` per part). No assertion was dropped. Stricter now: the two Share texts and "Nothing is shared until you connect." must match in full.
+- `node next/build.mjs --test && RX_OUT=dist-next-test node next/test/mcp/remote.browser.mjs`: passes, 20 of 20 parts, 2026-12-21. Connect, one call to each group, the list, streamer mode, Share, a failed and a good disconnect.
 - `next/test/core/parts.browser.mjs`: parts after a browser restart and an update. MCP depends on it.
 - `RX_OUT=dist-next-test node test/e2e-groupconfig.mjs`: Share, from 0.8.0.
 - By hand: the installer over an installed 0.8.0, and one read and one dry run from a real chat.
