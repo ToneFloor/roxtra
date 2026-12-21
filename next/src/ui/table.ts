@@ -6,7 +6,7 @@ import { rows } from "./list";
 const CSS = `
 .k-tl{--pad:12px}
 .k-tl>.k-hr{position:sticky;top:0;z-index:1;display:grid;align-items:center;height:40px;background:var(--rx-surface-0);box-shadow:0 1px var(--rx-line);font-size:13px;color:var(--rx-text-muted)}
-.k-tl [role=row]>*{min-width:0;padding:0 var(--pad);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.k-tl :is(.k-hr,.k-rw)>*{min-width:0;padding:0 var(--pad);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .k-tl .k-n{justify-self:end;font-variant-numeric:tabular-nums}
 .k-tl .k-hr button{display:flex;align-items:center;gap:2px;height:32px;padding:0;border:0;background:none;font-weight:600;color:inherit;cursor:pointer}.k-tl .k-hr button:hover,.k-tl [aria-sort] button{color:var(--rx-text-strong)}
 .k-tl .k-hr .k-n button{flex-direction:row-reverse}
@@ -15,8 +15,7 @@ const CSS = `
 
 export const table: Table = <T>(o: { label: string; columns: readonly Column<T>[]; items: readonly T[]; key(item: T): string; rowHeight?: number; scroller?: HTMLElement; signal: AbortSignal }) => {
   use(CSS);
-  // a plain "2fr" grows with its content, so the header and the rows would not line up
-  const grid = `grid-template-columns:${o.columns.map(({ width = "1fr" }) => (width.endsWith("fr") ? `minmax(0,${width})` : width)).join(" ")}`;
+  const grid = `grid-template-columns:${o.columns.map((c) => c.width ?? "1fr").join(" ")}`;
   let all = o.items, by: Column<T> | null = null, down = true;
   const sorted = () => { const f = by?.sort; return f ? [...all].sort((a, b) => (down ? f(b, a) : f(a, b))) : all; };
   const heads = o.columns.map((c) => {

@@ -237,12 +237,12 @@ const parts = {
   });
   check("floating things stack beside each other and above the chat, and leave nothing", !r.clash && r.left === r.was, r);
   r = await p.evaluate(async () => {
-    const off = new AbortController(), t = kit.table({ label: "T", signal: off.signal, key: (x) => String(x.id), items: Array.from({ length: 900 }, (_, i) => ({ id: i, n: (i * 7) % 900 })), columns: [{ label: "Name", cell: (x) => `P${x.id}` }, { label: "Sales", num: true, sort: (x, y) => x.n - y.n, cell: (x) => x.n }] });
+    const off = new AbortController(), t = kit.table({ label: "T", signal: off.signal, key: (x) => String(x.id), items: Array.from({ length: 900 }, (_, i) => ({ id: i, n: (i * 7) % 900 })), columns: [{ label: "Name", width: "2fr", cell: (x) => `P${x.id}` }, { label: "Day", cell: () => "1 Dec" }, { label: "Sales", num: true, sort: (x, y) => x.n - y.n, cell: (x) => x.n }] });
     root.box.append(t.el); await new Promise((ok) => setTimeout(ok, 80)); window.tb = t.el; const q = t.el.querySelector("button").getBoundingClientRect(); return [q.left + 5, q.top + 5];
   });
   const col = () => p.evaluate(() => [...tb.querySelectorAll(".k-rw>:last-child")].slice(0, 3).map((e) => e.textContent).join());
   await p.mouse.click(...r); await p.waitForTimeout(60); const one = await col(); await p.mouse.click(...r); await p.waitForTimeout(60); const two = await col();
-  r = await p.evaluate(() => [tb.querySelectorAll("[role=row]").length, tb.getAttribute("aria-rowcount"), tb.querySelector("[aria-sort]").getAttribute("aria-sort"), [...tb.querySelectorAll("[role=columnheader]")].map((x, i) => { const g = (e) => { const q = document.createRange(); q.selectNodeContents(e); return q.getBoundingClientRect(); }, a = g(i ? x.querySelector("button").firstChild : x), c = g(tb.querySelectorAll(".k-rw")[0].children[i]); return Math.abs(i ? a.right - c.right : a.left - c.left); })]);
+  r = await p.evaluate(() => [tb.querySelectorAll("[role=row]").length, tb.getAttribute("aria-rowcount"), tb.querySelector("[aria-sort]").getAttribute("aria-sort"), [...tb.querySelectorAll("[role=columnheader]")].map((x, i) => { const g = (e) => { const q = document.createRange(); q.selectNodeContents(e); return q.getBoundingClientRect(); }, a = g(x.querySelector("button")?.firstChild ?? x), c = g(tb.querySelector(".k-rw").children[i]); return Math.abs(x.classList.contains("k-n") ? a.right - c.right : a.left - c.left); })]);
   check("table: headers line up with their columns", r[3].every((d) => d < 1), r[3]);
   check("table: a header press sorts biggest first, again smallest first, few rows drawn", one === "899,898,897" && two === "0,1,2" && r[0] < 60 && r[1] === "901" && r[2] === "ascending", { one, two, r });
   r = await p.evaluate(async () => { root.box.replaceChildren(); const e = kit.h("div", { style: "width:40px;height:40px" }); root.box.append(e); kit.setReduced(true); const a = kit.isStill(); kit.setReduced(false); return [a, kit.isStill()]; });
