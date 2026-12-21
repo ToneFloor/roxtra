@@ -381,3 +381,75 @@ Old unit tests move over with their assertions: `copyoutfit`, `unblock`, `reveal
 | `unit/e2e-profile-cleanup` | not about profiles: it guards the browser scripts' temp folders. Kept as is, moves with `test/` |
 
 Dropped: nothing. Credits stay in the new files' headers: RoGold (used with permission) for copy outfit and unblock; RoValra (GPL-3.0) for the profile extras.
+
+## 9. Status (phase 2)
+
+Sections 0 to 8 are the phase 1 spec. Where they differ from this section, this one is true.
+
+**Built: 23 of 24 features in full, one in part.** Everything in section 1 is there except one half of 19.
+
+- **Not built: "Save as new outfit" in Copy outfit (optional part of 19).** `avatar/public` has no way to save a look: `offerLook` takes only a title. It must not go missing: FEATURES.md promises it. As soon as `offerLook` takes a name, it is one text field in `copy/panel.ts`.
+
+### Needs
+
+- **avatar:** `offerLook(ctx, look, { title, saveAs? })`, which also saves the look as a new outfit after the same confirm. And a line of extra text in its confirm: which parts are left out or kept. Today my window says that.
+- **foundation:** the `rx-copy` message has no length limit. I refuse more than 300 letters on my side.
+- **core:** `core.js` is almost full. Every feature with `pages: "*"` adds a row to it.
+- **Everybody on the profile page:** the limit is shared and 3.5 KB are left.
+
+### What others may use (`public.ts`)
+
+`openCopy(ctx, { uid, outfit? })`, `bannedPicture(ctx, id)`, the bot picture check, the store per account (`readMine`, `changeMine`, `moveOld`, `storageKey`) and the small checks on a person (`profileId`, `isPlaceholderSrc`, `noRealName`, `isDeletedLabel`).
+
+### Private parts (streamer mode)
+
+- `robux`: your balance and the balance after, in the Copy outfit window and its confirm.
+- `friends`: the revealed names of banned friends, and the names of people you blocked, in the list and in the confirm.
+- Not masked: what others own or wear, and Rolimon's value of somebody else (decisions 14 and 39).
+
+### Parts that can move
+
+`#rx-wear`, `#rx-friends`, `#rx-pinv` and Roblox's own sections, all children of `.profile-content`. Their order is CSS `order` in `order.feature.ts`; `#rx-limiteds` and `#rx-gc` have their place there too.
+
+### Bytes
+
+| Page | 0.8.0 | Limit | Now, all areas |
+|---|---|---|---|
+| profile | 131.7 KB | 65.8 | 62.3 |
+| home | 132.9 KB | 66.4 | 24.5 |
+| friends | 141.6 KB | 70.8 | 21.7 |
+| account | 69.8 KB | 34.9 | 33.3 |
+
+Copy outfit: 19.4 KB of my own code on click, plus the kit's window and form parts and the files of avatar, buying and Plus prices. All of it together was not measured. Copy ID: 1.1 KB when the menu is used. Banned friends: 1.9 KB, the other 9 KB only when there is one.
+
+### Changed old checks
+
+Every other old assertion moved over as it was.
+
+- `reveal`: an unreadable answer (`null`, `{ data: "no" }`) now throws. Before it gave an empty list, which reads as "nobody". Reason: decision 16.
+- `reveal`: the checks of `lookupBatches`, `looksDeleted` and `normalizeFriends` are not ported. Core sends names in batches now, and the friends list belongs to home-friends.
+- `reveal`: the queue checks run with pictures built one at a time and a time check instead of a 90 s timer. The wait is the same.
+- `unblock`: the page limit is 200, not 20. The old limit cut the list at 1,000 people (old bug).
+- `unblock`: the runner is core's `bulk`. Too many requests without a time given: 30 s wait and 4 tries, before 2 s doubling and 5 tries. The exact 400 and 2000 ms waits and the first "waiting" status are not checked any more.
+- `profileextras`: `accountCreated` is gone, because Roblox's users answer has the date. `playedTogether` is a number. Unreadable insights, follows and ID checks throw instead of being empty. `insightsBody`, the game `count` and `links.type` are gone; a link is judged by its address.
+- `copyoutfit`: the checks of the purchase runner and the resale request live in `next/test/catalog-buying/gate.test.mjs`, with the gate.
+- `copyhelper`: the menu and frame check belongs to foundation. The check "an idle bundle ships no request code" is not ported: the code is a file of its own that loads with the first use.
+
+### Tests
+
+- Unit: `node --test next/test/profile/*.test.mjs`, 57 checks in 10 files.
+- Browser, **written and never run**: they need open roots. `node next/build.mjs --test`, then with `RX_OUT=dist-next-test`: `node next/test/profile/{profile,copy,reveal,unblock,copyid}.browser.mjs`. Expect to fix a selector or two on the first run.
+- Old scripts that cover me: `e2e-profile`, `e2e-profileextras`, `e2e-rovalraports`, `e2e-copyoutfit`, `e2e-reveal`, `e2e-unblock`, `e2e-btrextras`, `e2e-profile-requests` (reads the live site), and `unit/e2e-profile-cleanup`.
+- They need changes to run on the new build: roots are closed (use the test build); in Copy outfit the ticks (`co-pick`) moved from the confirm to the window, and `co-wearnow` and `co-save` are gone; `e2e-copyoutfit` must also clear the record of unclear payments between its parts; `#roxtra-profileextras` is no sign for "ready" any more.
+
+### FEATURES.md, for whoever edits it
+
+- "Copy outfit": the optional "Save as new outfit" is missing until avatar has it.
+- Missing there: the section order as a whole; links to one outfit (`#rx-outfit-<id>`), which now also work with Inventory off; banned friends' "Unavailable" cards; the second question above the Robux limit or 30 items.
+- `profile.wearing` in the old settings text says "two rows". It is one row. The new settings text is right.
+
+### Not checked
+
+- No live Roblox page, and no real purchase, unblock or avatar change. Guess: Roblox's markup is still the one captured on 2026-12-16.
+- Rolimon's line has no browser check of mine: the worker asks for it, and the mocks answer pages only.
+- Nobody else reviewed this code.

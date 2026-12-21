@@ -519,6 +519,11 @@ Old browser scripts:
 - `e2e-messages`: a row is a button; the ticked count is in the action's label ("Archive (2)").
 - `e2e-notify`: the Watch button is a switch, and the price saves on Enter or when the field is left.
 
+- Chat: a repeated cursor no longer counts as "all looked at", and at the page limit the button says "only the newest checked".
+
+### Review
+One other agent read the saved-data, account and worker code once and found six bugs. All six are fixed; five have a test that failed before the fix. The sixth (an import that no longer fits because another tab filled the list meanwhile) now says what was left out; that is window code, without a test.
+
 ### Browser checks to run on the owner's PC
 `node next/build.mjs --test`, then with `RX_OUT=dist-next-test`: `node next/test/discover-chat/{charts,search,messages,watch}.browser.mjs`. They were written without being run, so a first failure may be the script.
 Old ones that cover this area: `e2e-discover`, `e2e-discover-sdui`, `e2e-navsuggest`, `e2e-messages`, `e2e-notify`; partly `e2e-tiles`, `e2e-gameextras`, `e2e-dock`, `e2e-servers`, `e2e-inventory`.

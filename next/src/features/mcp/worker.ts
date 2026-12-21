@@ -1,5 +1,4 @@
-// Remote control's place in the background worker. Everything real loads on demand (gate.ts). Waits under this name until accounts and
-// catalog-buying have a public.ts (areas.ts); then it becomes worker.ts.
+// Remote control's place in the background worker. Everything real loads on demand (gate.ts).
 import { answer, type WorkerModule } from "../../core/worker";
 import { mcpBusy, mcpInstalled, mcpMessage, mcpPermission, mcpStart } from "./gate";
 import { MCP_RPC, MCP_SHARE, mcpAsk, type McpStatus, mcpShare } from "./messages";
