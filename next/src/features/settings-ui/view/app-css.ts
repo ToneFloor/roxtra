@@ -64,4 +64,6 @@ mark{background:var(--rx-warn-soft);color:inherit;border-radius:3px;box-shadow:0
   .row:not(.t-toggle){grid-template-columns:minmax(0,1fr)}.row:not(.t-toggle)>.ctl{justify-content:flex-start;max-width:none;margin-top:10px}
   .action{flex-wrap:wrap}
 }
-@media (max-height:840px){#nav .k-btn{min-height:40px}#nav small{display:none}}`;
+@media (max-height:840px){#nav .k-btn{min-height:40px}#nav small{display:none}}
+/* theme packs load when the tab opens: hold their place, so the rows below stay put */
+.themes{margin:12px 0 24px}.themes:empty{min-height:314px}`;

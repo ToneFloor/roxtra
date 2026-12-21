@@ -1,9 +1,8 @@
 // The examples: drawn from the settings as they are now, or as they would be with this one on. Nothing here saves anything.
-import { hiddenParts, type Get, type Part } from "../../look/public.shared";
-import { togglePreset } from "../streamer";
+import { hiddenParts, togglePreset, type Get, type Part } from "../../look/public";
 import type { Opt, Value, Values } from "../model";
 import { blocker } from "../model";
-import type { Previews } from "../view/parts";
+import { url, type Previews } from "../view/parts";
 import { createData, type AccountData, type Ask } from "./data";
 import { cast, h } from "./draw";
 import { sceneOf } from "./scenes";
@@ -37,7 +36,7 @@ export function previews({ map, signal, values, ask }: PreviewEnv): Previews {
   const data: AccountData | null = ask && createData(ask, again);
   /** Only when a sample is really shown. Without them the frames stay empty, which is fine. */
   const samples = () => {
-    if (!pictures && !fetching) { fetching = true; fetch(chrome.runtime.getURL("f/settings-pictures.json")).then((r) => r.json() as Promise<string[]>).then((p) => { pictures = p; again(); }, () => { fetching = false; }); }
+    if (!pictures && !fetching) { fetching = true; fetch(url("settings-pictures.json")).then((r) => r.json() as Promise<string[]>).then((p) => { pictures = p; again(); }, () => { fetching = false; }); }
     return pictures;
   };
   function paint(id: string, box: HTMLElement, cur: Values): void {
