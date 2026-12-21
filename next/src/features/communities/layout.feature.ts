@@ -1,12 +1,11 @@
 // "Edit layout" beside Roblox's "..." menu, and the layout itself while the page is open: other tabs, edits, the switch.
 import { h, type Feature, type Start } from "../../core";
 import { button, mount, moving, MS, pose, run, type Job } from "../../ui";
-import { open } from "./late.shared";
 import { clean, keep, KEY, listFor, paint } from "./layout";
-import { load, onChange } from "./store";
+import { load, onChange } from "./saved";
 
 const ROW = ".group-profile-header-info .actions-container";
-export const feature: Feature = { on: "groups.layout", pages: ["communities"], when: { appears: ROW } };
+export const feature: Feature = { on: "groups.layout", pages: ["communities"], when: { near: ROW } }; // the first paint is layout.early.ts; this can wait for the header
 const SLIDERS = "M4 7h10M18 7h2M4 17h2M10 17h10M18 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0M10 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0";
 const PARTS = ".group-profile-header>*,.group-details .tab-content>:not(ng-container),.group-details .tab-content>ng-container>*";
 
@@ -27,15 +26,15 @@ function glideParts(change: () => void): void {
 export const start: Start = async (ctx) => {
   const id = ctx.page.id;
   if (!id) return;
-  let all = clean(await load(KEY));
+  let all = clean(await load(null, KEY));
   if (ctx.signal.aborted) return;
   const draw = () => paint(listFor(all, String(id)));
   draw();
   ctx.url(draw);
-  onChange(ctx, KEY, (raw) => { all = clean(raw); keep(true, all); glideParts(draw); });
+  onChange(ctx, null, KEY, (raw) => { all = clean(raw); keep(true, all); glideParts(draw); });
   ctx.undo(() => { glideParts(() => paint(null)); if (!ctx.get("groups.layout")) keep(false, all); });
 
-  const host = h("div", { id: "rx-cl-btn" }), edit = button({ label: "Edit layout", icon: SLIDERS, onPress: () => open("layout", { groupId: id, anchor: edit.el }) });
+  const host = h("div", { id: "rx-cl-btn" }), edit = button({ label: "Edit layout", icon: SLIDERS, onPress: () => { import("./layout-editor").then((m) => m.editLayout(ctx, String(id), edit.el)).catch(() => edit.set({ label: "Reload the page to use this" })); } });
   mount(host, { signal: ctx.signal }).box.append(edit.el);
   ctx.place(host, { at: ROW, where: "first" });
 };
