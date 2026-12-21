@@ -1,7 +1,7 @@
 // "You own this": when you got it and when you last wore it, out of your own inventory list, only after a press.
 import { date } from "../../core/format";
 import type { Ask } from "./ask";
-import { agoText, findInInventory, mergeOwned, parseInventoryPage, type InvItem, type ItemDetails, type ItemRef } from "./parse";
+import { agoText, findInInventory, mergeOwned, parseInventoryPage, type InvItem, type ItemDetails, type ItemRef } from "./parse.shared";
 
 export const PAGES = 8, PAGE_SIZE = 100;
 type Sort = "recentAdded" | "recentEquipped";

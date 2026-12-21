@@ -7,8 +7,8 @@ import { asker } from "./ask";
 import { copyButton, CSS, fact } from "./bits";
 import { detailsOf, resaleOf } from "./data";
 import { itemOf, marketShows } from "./page.shared";
-import { isLimitedItem, listedPrice, resalePrice, robux } from "./parse";
-import { itemRow } from "./public";
+import { isLimitedItem, listedPrice, resalePrice, robux } from "./parse.shared";
+import { itemRow } from "./card.shared";
 
 const LOOK = `${CSS}
 .m{container-type:inline-size}

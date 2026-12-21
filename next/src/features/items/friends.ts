@@ -1,7 +1,7 @@
 // "Friends who own this". Roblox has no single question for it, so each friend's inventory is asked, only after a press: 100 friends at most, eight at a
 // time, and it stops when Roblox says "too many". The answer stays in this tab for 10 minutes (sessionStorage `rx.itm.friends`, shape as in 0.8.0).
 import { statusOf, type Ask } from "./ask";
-import { itemKey, posId, type ItemRef } from "./parse";
+import { itemKey, posId, type ItemRef } from "./parse.shared";
 
 export const FRIEND_CAP = 100;
 const AT_ONCE = 8, TTL = 10 * 60_000, KEY = "rx.itm.friends";

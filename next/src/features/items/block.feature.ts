@@ -9,8 +9,8 @@ import { IDS_CSS } from "./bundleIds";
 import { cells, CELLS, SELL_CSS } from "./cells";
 import { detailsOf } from "./data";
 import { DETAILS_ROW, itemOf, visited } from "./page.shared";
-import { currentPrice } from "./parse";
-import { itemRow, showRow } from "./public";
+import { currentPrice } from "./parse.shared";
+import { itemRow, showRow } from "./card.shared";
 import { changeRecent } from "./recent";
 import { recentList, RECENT_CSS } from "./recentList";
 

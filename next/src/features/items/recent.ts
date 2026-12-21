@@ -2,7 +2,7 @@
 // signed out, and one account never touches another's list (old versions also left an "anon" list: it stays as it is).
 // Every change goes through the core's update(), so two tabs never erase each other's items.
 import { readKeys, update } from "../../core/store";
-import type { ItemRef, ItemType } from "./parse";
+import type { ItemRef, ItemType } from "./parse.shared";
 
 export const RECENT_KEY = "roxtra.recentItems";
 export const RECENT_MAX = 30;

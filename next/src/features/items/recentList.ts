@@ -5,7 +5,7 @@ import { disclosure, emptyState, reorder, skeleton, swap } from "../../ui/flow.s
 import { iClose } from "../../ui/icons";
 import { thumb } from "../../core/lookups";
 import { asker } from "./ask";
-import { agoText, currentPrice, itemHref, itemKey, manyItems, robux, type ItemDetails } from "./parse";
+import { agoText, currentPrice, itemHref, itemKey, manyItems, robux, type ItemDetails } from "./parse.shared";
 import { changeRecent, priceChange, readRecent, type Recent } from "./recent";
 
 export const RECENT_CSS = `

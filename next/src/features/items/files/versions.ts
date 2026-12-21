@@ -4,7 +4,7 @@ import { button } from "../../../ui";
 import { collapse, enterAll } from "../../../ui/flow.shared";
 import { date } from "../../../core/format";
 import { asker, statusOf } from "../ask";
-import { fullDate, parseVersions } from "../parse";
+import { fullDate, parseVersions } from "../parse.shared";
 import { act, fromOf } from "./buttons";
 import { saveModel } from "./fetch.shared";
 

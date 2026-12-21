@@ -3,7 +3,7 @@ import { h, type Feature, type Start } from "../../../core";
 import { mount } from "../../../ui";
 import { asker } from "../ask";
 import { economyOf } from "../data";
-import { assetFacts, posId } from "../parse";
+import { assetFacts, posId } from "../parse.shared";
 import { jobButton, jobs, note } from "./buttons";
 
 export const assetOnPage = (path: string): number | null => posId(/^\/(?:store\/asset|dashboard\/creations\/(?:store|catalog|marketplace))\/(\d{1,20})(?:\/|$)/.exec(path)?.[1]);

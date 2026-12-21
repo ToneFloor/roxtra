@@ -1,6 +1,6 @@
 // What the features of one item page tell each other. Loaded once per page, and small: it is there from the start.
 import type { Ctx } from "../../core";
-import type { ItemRef } from "./parse";
+import type { ItemRef } from "./parse.shared";
 
 export const itemOf = (ctx: Ctx): ItemRef | null => (ctx.page.id ? { type: ctx.page.name === "bundle" ? "Bundle" : "Asset", id: ctx.page.id } : null);
 /** The empty Details row that start.feature.ts puts on the page: the bigger parts load when it is almost on screen. */

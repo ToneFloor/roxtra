@@ -5,8 +5,8 @@ import { viewer } from "../../../core/net";
 import { asker } from "../ask";
 import { economyOf } from "../data";
 import { itemOf } from "../page.shared";
-import { assetCreator, assetFacts, mayEdit } from "../parse";
-import { itemRow } from "../public";
+import { assetCreator, assetFacts, mayEdit } from "../parse.shared";
+import { itemRow } from "../card.shared";
 import { iSave, iTree, jobButton, jobIcon, jobs, note } from "./buttons";
 import { VERSIONS_CSS, versions } from "./versions";
 

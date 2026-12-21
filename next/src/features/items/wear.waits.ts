@@ -5,7 +5,7 @@ import { viewer } from "../../core/net";
 import { asker } from "./ask";
 import { detailsOf } from "./data";
 import { DETAILS_ROW, itemOf } from "./page.shared";
-import { itemRow, showRow } from "./public";
+import { itemRow, showRow } from "./card.shared";
 
 export const feature: Feature = { on: { all: ["items.extras", "items.wear"] }, pages: ["item"], when: { near: DETAILS_ROW } };
 export const start: Start = async (ctx) => {

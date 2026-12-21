@@ -4,7 +4,7 @@ import { date } from "../../core/format";
 import { asker } from "./ask";
 import { economyOf } from "./data";
 import { itemOf } from "./page.shared";
-import { assetFacts, fullDate, wasUpdated } from "./parse";
+import { assetFacts, fullDate, wasUpdated } from "./parse.shared";
 
 const ROW = "#item-details .item-info-row-container";
 const rows = () => [...document.querySelectorAll<HTMLElement>(ROW)].filter((r) => !r.hasAttribute("data-rx-row"));

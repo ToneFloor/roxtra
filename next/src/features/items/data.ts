@@ -1,6 +1,6 @@
 // The questions about an item that more than one part asks. The request layer sends the same question once.
 import type { Ask } from "./ask";
-import { oneItem, type ItemDetails, type ItemRef } from "./parse";
+import { oneItem, type ItemDetails, type ItemRef } from "./parse.shared";
 
 /** Rejects when Roblox does not answer, or answers with something else than this item. */
 export const detailsOf = async (ask: Ask, item: ItemRef): Promise<ItemDetails> => {

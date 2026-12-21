@@ -3,7 +3,7 @@
 import { h } from "../../core";
 import { disclosure } from "../../ui/flow.shared";
 import { copyButton } from "./bits";
-import type { ItemDetails } from "./parse";
+import type { ItemDetails } from "./parse.shared";
 
 export type BundlePart = { id: number; name: string; type: string; assetType?: number };
 /** Each id once, assets before anything else (a bundle can also hold a UserOutfit). */
