@@ -56,7 +56,7 @@ export const upload: Tools[string] = {
 
   async upload(p, f) {
     const type = typeOf(p), G = maybeGroup(p), file = needFile(p), displayName = text(p, "name", 100), description = maybeText(p, "description", 1000) ?? "", code = twoStep(p), uid = await me(f);
-    const s = await shared({ kind: "upload", target: `${type}:${G ? `group:${G}` : `user:${uid}`}:${file.sha256}`,
+    const s = await shared({ since: Date.now(), kind: "upload", target: `${type}:${G ? `group:${G}` : `user:${uid}`}:${file.sha256}`,
       check: `roxtra_creations {"action":"list","assetType":"${type}"${G ? `,"groupId":${G}` : ""}} (is the item there?) and the Robux balance.` });
     const prior = await priorSpend(s, p); if (prior) return prior;
     // the same file for the same creator within a day: the finished job instead of a second fee

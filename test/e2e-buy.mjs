@@ -93,16 +93,22 @@ try {
   });
   await part("live restricted experience", async () => {
   // A3 restricted experience (unrated: server renders the unavailable shell)
-  await page.goto("https://www.roblox.com/games/134080000", { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("#rx-restricted", { timeout: 30000 });
+  const seen = []; const look = (r) => { if (/roblox\.com\/(v1\/games|v2\/assets|universes)/.test(r.url())) seen.push(`${r.status()} ${r.url().slice(0, 110)}`); }; page.on("response", look);
+  const got = await page.goto("https://www.roblox.com/games/134080000", { waitUntil: "domcontentloaded" });
+  await page.waitForSelector("#rx-restricted", { timeout: 30000 }).catch(async () => { // say what Roblox sent: its page, or our card?
+    throw new Error("No restricted card: " + JSON.stringify({ http: got?.status(), url: page.url(), page: await page.evaluate(() => { const c = document.querySelector("#game-details-unavailable-container"), m = document.querySelector("#game-detail-meta-data"), b = c?.getBoundingClientRect(); return { title: document.title, shell: c ? [getComputedStyle(c).display, b.width, b.height, b.top] : null, meta: m ? { ...m.dataset } : null, card: !!document.querySelector("#rx-restricted"), text: document.querySelector("#content")?.innerText.slice(0, 160) }; }), seen }));
+  }).finally(() => page.off("response", look));
   const rs = await page.$eval("#rx-restricted", (e) => e.innerText.replace(/\s+/g, " "));
   check("live restricted experience 134080000: name, creator, status Unrated, created date, place and universe id (from the place's own record; Roblox redacts the experience record for guests)", /test103120131046am's Place/.test(rs) && /Creator\s*@test103120131046am/.test(rs) && /Status\s*Unrated/.test(rs) && /Created\s*31 Oct 2013/.test(rs) && /Universe id\s*1\b/.test(rs) && !/\[TITLE UNAVAILABLE\]|\[UNKNOWN\]/.test(rs), rs);
   check("live restricted experience: Roblox's own 'Content not accessible' message stays", /Content not accessible/.test(await page.textContent("#game-details-unavailable-container")));
   await page.screenshot({ path: path.join(OUT, "buy-live-restricted.png"), clip: { x: 0, y: 40, width: 1280, height: 700 } });
+  });
+  await part("live normal experience", async () => {
   await page.goto("https://www.roblox.com/games/1818/Crossroads", { waitUntil: "domcontentloaded" });
   await page.waitForSelector("#game-detail-meta-data", { state: "attached", timeout: 30000 }); await page.waitForTimeout(4000);
   check("live normal experience: no restricted card", (await page.locator("#rx-restricted").count()) === 0);
 
+  });
   // ── Phase B: MOCK ONLY ──────────────────────────────────────────────────────
   const leaks = [];
   const mp = await ctx.newPage();
@@ -118,7 +124,6 @@ try {
   await mp.route(/apis\.roblox\.com\/user-profile-api\/v1\/user\/profiles\/get-profiles/, (r) => { if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors }); calls.profiles++; json(r, { profileDetails: [{ userId: 10, hasRobloxSubscription: hasPlusFlag }] }); });
   await mp.route(/\/purchase/i, (r) => { calls.purchase++; r.abort(); });
 
-  });
   await part("purchase dialog", async () => {
   // B1 purchase dialog. Markup copied from the structure RoValra's purchase code expects (unverified against a real logged-in dialog).
   const dlgHtml = (s) => `<div class="unified-purchase-dialog-content" role="dialog" style="position:fixed;top:120px;left:380px;width:520px;padding:22px;background:#fff;border:1px solid #bbb;border-radius:12px;font:14px sans-serif">

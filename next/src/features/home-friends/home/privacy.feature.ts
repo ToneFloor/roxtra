@@ -50,9 +50,15 @@ export const start: Start = async (ctx) => {
     if (busy) return;
     b.set({ busy: true });
     // fresh: the user may have changed it on another device
-    all = await read(ctx, `${URL}/settings-and-options`, { private: true, fresh: true, parse: parsePrivacy }).catch(() => []);
+    // Pressed anywhere, this button too, or Escape while Roblox is slow: the user moved on, and no menu may jump up later
+    const left = new AbortController(), life = { signal: AbortSignal.any([ctx.signal, left.signal]) }, o = { capture: true, signal: life.signal };
+    document.addEventListener("pointerdown", () => left.abort(), o);
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") left.abort(); }, o);
+    const now = await read(life, `${URL}/settings-and-options`, { private: true, fresh: true, parse: parsePrivacy }).catch(() => []);
     if (ctx.signal.aborted) return;
-    b.set({ busy: false }); names();
+    if (left.signal.aborted) { ctx.after(300, () => b.set({ busy: false })); return; } // the end of that same press must not open it again
+    left.abort();
+    all = now; b.set({ busy: false }); names();
     const mine = all.find((s) => s.key === key);
     if (!mine) return void toast({ text: "Could not read your privacy settings. Nothing was changed.", kind: "bad" });
     openMenu(b.el, { label: settingTitle(key), items: selectable(mine, all.find((s) => s.key !== key)).map((o) => ({ label: o.label, checked: o.value === mine.current, onPress: () => { if (o.value !== mine.current) void change(key, o.value); } })) });

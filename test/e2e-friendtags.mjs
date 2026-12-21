@@ -95,80 +95,100 @@ try {
   const reset = () => { log.profile.length = 0; log.roles.length = 0; log.asked.length = 0; log.staffPages = log.starPages = log.insights = log.csrfBounce = 0; };
   await cleanAll(); await seedOther();
 
-  // 1. lazy: nothing about tags is requested before the panel opens
-  await page.goto("https://www.roblox.com/users/friends#!/friend-requests", { waitUntil: "domcontentloaded" });
-  await opener.waitFor(); await page.waitForTimeout(600);
-  await page.evaluate(() => { location.hash = "#!/friends"; }); await page.locator("#rx-friends").waitFor({ state: "detached", timeout: 2000 }).catch(() => {});
-  check("the panel's button is only for the Requests tab (gone on the Friends tab)", (await page.locator("#rx-friends").count()) === 0);
-  await page.evaluate(() => { location.hash = "#!/friend-requests"; }); await opener.waitFor(); await page.waitForTimeout(200);
-  check("no tag request before opening the panel", !log.profile.length && !log.roles.length && !log.staffPages && !log.insights);
+  /** One run shows everything: when a wait throws, that step is counted as failed and the next one still runs. After the first failure nothing waits long. */
+  const step = async (what, run) => {
+    try { await run(); } catch (e) {
+      check(`step "${what}" ran to its end`, false, e.message);
+      ctx.setDefaultTimeout(8000); ctx.setDefaultNavigationTimeout(30_000);
+      for (const p of ctx.pages()) await p.keyboard.press("Escape").catch(() => {});
+    }
+  };
+  await step("lazy", async () => {
+    // 1. lazy: nothing about tags is requested before the panel opens
+    await page.goto("https://www.roblox.com/users/friends#!/friend-requests", { waitUntil: "domcontentloaded" });
+    await opener.waitFor(); await page.waitForTimeout(600);
+    await page.evaluate(() => { location.hash = "#!/friends"; }); await page.locator("#rx-friends").waitFor({ state: "detached", timeout: 2000 }).catch(() => {});
+    check("the panel's button is only for the Requests tab (gone on the Friends tab)", (await page.locator("#rx-friends").count()) === 0);
+    await page.evaluate(() => { location.hash = "#!/friend-requests"; }); await opener.waitFor(); await page.waitForTimeout(200);
+    check("no tag request before opening the panel", !log.profile.length && !log.roles.length && !log.staffPages && !log.insights);
+  });
 
-  // 2. requests: chips, sort, filter, group
-  await open();
-  check("the panel has no Friends / Categories tabs any more", (await panel.getByRole("tab").count()) === 0 && (await panel.locator('[aria-label*="Pin" i]').count()) === 0);
-  await until("the staff tag of 303", async () => (await rowChips(303)).includes("Roblox Staff"), 8000).catch(() => {});
-  await page.waitForTimeout(500);
-  check("staff chip on 303 (per-user group lookup, 6 users < roster break-even)", (await rowChips(303)).includes("Roblox Staff"), (await rowChips(303)).join());
-  check("Video Star chip on 304", (await rowChips(304)).includes("Video Star"));
-  check("verified chip on 302 (from the request itself)", (await rowChips(302)).includes("Verified"));
-  check("banned chip on 306", (await rowChips(306)).includes("Banned"));
-  check("New account chip on 305 (insights, CSRF handshake)", (await rowChips(305)).includes("New account") && log.csrfBounce === 1, `bounce=${log.csrfBounce} chips=${(await rowChips(305)).join()}`);
-  check("Veteran chip on 301, mutual friends with count", (await rowChips(301)).includes("Veteran") && /· 2 mutual ·/.test(await row(301).innerText()), await row(301).innerText());
-  check("plain person 303 has no verified chip (known false is not tagged)", !(await rowChips(303)).includes("Verified"));
-  check("one account lookup for all 6 requests and no get-profiles (the request says who is verified); per-user roles for each, no roster", log.insights === 1 && log.profile.length === 0 && log.roles.length === 6 && new Set(log.roles).size === 6 && !log.staffPages && !log.starPages, `insights=${log.insights}, ${log.profile.length} profile calls, roles=${log.roles.length}, staffPages=${log.staffPages}`);
-  check("max batch size sent to the account lookup stays <= 100", log.asked.length === 1 && log.asked.every((n) => n <= 100), log.asked.join());
-  const counts = (await panel.getByRole("group", { name: "Tags" }).ariaSnapshot()).match(/button "[^"]+"/g) ?? [];
-  check("category counts on requests", ["All 6", "Roblox Staff 1", "Verified 2", "Video Star 1", "New account 1"].every((t) => counts.includes(`button "${t}"`)), counts.join());
-  const sort = panel.getByRole("button", { name: /^Sort: / }); await sort.click(); const notable = page.getByRole("option", { name: "Notable first" }); await whole(notable); await notable.click();
-  const notableFirst = await reads("staffy,starry,verifiedguy,plain,newbie,banverified");
-  check("Notable-first sort: staff, star, verified, then rest newest-first, banned last", notableFirst === "staffy,starry,verifiedguy,plain,newbie,banverified", notableFirst);
-  await page.waitForTimeout(400);
-  await page.screenshot({ path: path.join(OUT, "friendtags-requests.png") });
-  await tag(/^Verified/).click(); const onlyVerified = await reads("verifiedguy,banverified");
-  check("filter Verified", onlyVerified === "verifiedguy,banverified", onlyVerified);
-  await tag(/^Roblox Staff/).click(); const onlyStaff = await reads("staffy");
-  check("filter Staff", onlyStaff === "staffy", onlyStaff);
-  await tag(/^All/).click(); await reads("staffy,starry,verifiedguy,plain,newbie,banverified");
+  await step("requests", async () => {
+    // 2. requests: chips, sort, filter, group
+    await open();
+    check("the panel has no Friends / Categories tabs any more", (await panel.getByRole("tab").count()) === 0 && (await panel.locator('[aria-label*="Pin" i]').count()) === 0);
+    await until("the staff tag of 303", async () => (await rowChips(303)).includes("Roblox Staff"), 8000).catch(() => {});
+    await page.waitForTimeout(500);
+    check("staff chip on 303 (per-user group lookup, 6 users < roster break-even)", (await rowChips(303)).includes("Roblox Staff"), (await rowChips(303)).join());
+    check("Video Star chip on 304", (await rowChips(304)).includes("Video Star"));
+    check("verified chip on 302 (from the request itself)", (await rowChips(302)).includes("Verified"));
+    check("banned chip on 306", (await rowChips(306)).includes("Banned"));
+    check("New account chip on 305 (insights, CSRF handshake)", (await rowChips(305)).includes("New account") && log.csrfBounce === 1, `bounce=${log.csrfBounce} chips=${(await rowChips(305)).join()}`);
+    check("Veteran chip on 301, mutual friends with count", (await rowChips(301)).includes("Veteran") && /· 2 mutual ·/.test(await row(301).innerText()), await row(301).innerText());
+    check("plain person 303 has no verified chip (known false is not tagged)", !(await rowChips(303)).includes("Verified"));
+    check("one account lookup for all 6 requests and no get-profiles (the request says who is verified); per-user roles for each, no roster", log.insights === 1 && log.profile.length === 0 && log.roles.length === 6 && new Set(log.roles).size === 6 && !log.staffPages && !log.starPages, `insights=${log.insights}, ${log.profile.length} profile calls, roles=${log.roles.length}, staffPages=${log.staffPages}`);
+    check("max batch size sent to the account lookup stays <= 100", log.asked.length === 1 && log.asked.every((n) => n <= 100), log.asked.join());
+    const counts = (await panel.getByRole("group", { name: "Tags" }).ariaSnapshot()).match(/button "[^"]+"/g) ?? [];
+    check("category counts on requests", ["All 6", "Roblox Staff 1", "Verified 2", "Video Star 1", "New account 1"].every((t) => counts.includes(`button "${t}"`)), counts.join());
+    const sort = panel.getByRole("button", { name: /^Sort: / }); await sort.click(); const notable = page.getByRole("option", { name: "Notable first" }); await whole(notable); await notable.click();
+    const notableFirst = await reads("staffy,starry,verifiedguy,plain,newbie,banverified");
+    check("Notable-first sort: staff, star, verified, then rest newest-first, banned last", notableFirst === "staffy,starry,verifiedguy,plain,newbie,banverified", notableFirst);
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: path.join(OUT, "friendtags-requests.png") });
+    await tag(/^Verified/).click(); const onlyVerified = await reads("verifiedguy,banverified");
+    check("filter Verified", onlyVerified === "verifiedguy,banverified", onlyVerified);
+    await tag(/^Roblox Staff/).click(); const onlyStaff = await reads("staffy");
+    check("filter Staff", onlyStaff === "staffy", onlyStaff);
+    await tag(/^All/).click(); await reads("staffy,starry,verifiedguy,plain,newbie,banverified");
+  });
 
-  // 3. own categories: the Organize button on a request, filter by it, counts, persistence
-  const pop = page.locator('[role=dialog][aria-label^="Organize "]');
-  await row(301).getByRole("button", { name: "Organize plain" }).click(); await whole(pop);
-  await pop.getByRole("button", { name: "Manage categories" }).click();
-  const field = pop.getByLabel("New category", { exact: true }); await whole(field); await field.fill("Family"); await pop.getByRole("button", { name: "Add", exact: true }).click();
-  await pop.getByLabel("Name of Family", { exact: true }).waitFor();
-  await pop.getByRole("button", { name: "Back" }).click();
-  const family = pop.getByRole("checkbox", { name: "Family" }); await whole(family); await family.click();
-  await until("the Family chip on 301", async () => (await rowChips(301)).includes("Family"), 8000).catch(() => {});
-  check("request 301 now carries the Family chip", (await rowChips(301)).filter((t) => t === "Family").length === 1, (await rowChips(301)).join());
-  await page.keyboard.press("Escape"); await pop.waitFor({ state: "detached" });
-  check("Escape closes the box and leaves the panel open", (await panel.count()) === 1);
-  await tag("Family 1").waitFor({ timeout: 3000 }).catch(() => {});
-  check("Family filter shows count 1", (await tag("Family 1").count()) === 1);
-  await tag(/^Family/).click(); const onlyFamily = await reads("plain");
-  check("filter by Family", onlyFamily === "plain", onlyFamily);
-  check("categories persisted under this account's key", (await getStore("roxtra.tags.cats@10"))?.defs?.[0]?.name === "Family");
-  const other = await getStore("roxtra.tags.cats@77"), words = await panel.innerText();
-  check("account 77's category is never shown or used here (only Family exists, 303 untagged by it)", (await tag(/^Family/).count()) === 1 && !/Secret77/.test(words) && other?.defs?.length === 1 && other.defs[0].name === "Secret77" && other.assign[303]?.[0] === "c77" && (await getStore("roxtra.tags.cats")) === null, `${words} ${JSON.stringify(other)}`);
+  await step("own categories", async () => {
+    // 3. own categories: the Organize button on a request, filter by it, counts, persistence
+    const pop = page.locator('[role=dialog][aria-label^="Organize "]');
+    const edit = row(301).getByRole("button", { name: "Organize plain" }); await whole(edit); await edit.click(); await whole(pop); // the row fades back in after the filter, and a press on something half visible does not count
+    await pop.getByRole("button", { name: "Manage categories" }).click();
+    const field = pop.getByLabel("New category", { exact: true }); await whole(field); await field.fill("Family"); await pop.getByRole("button", { name: "Add", exact: true }).click();
+    await pop.getByLabel("Name of Family", { exact: true }).waitFor();
+    await pop.getByRole("button", { name: "Back" }).click();
+    const family = pop.getByRole("checkbox", { name: "Family" }); await whole(family); await family.click();
+    await until("the Family chip on 301", async () => (await rowChips(301)).includes("Family"), 8000).catch(() => {});
+    check("request 301 now carries the Family chip", (await rowChips(301)).filter((t) => t === "Family").length === 1, (await rowChips(301)).join());
+    await page.keyboard.press("Escape"); await pop.waitFor({ state: "detached" });
+    check("Escape closes the box and leaves the panel open", (await panel.count()) === 1);
+    await tag("Family 1").waitFor({ timeout: 3000 }).catch(() => {});
+    check("Family filter shows count 1", (await tag("Family 1").count()) === 1);
+    await tag(/^Family/).click(); const onlyFamily = await reads("plain");
+    check("filter by Family", onlyFamily === "plain", onlyFamily);
+    check("categories persisted under this account's key", (await getStore("roxtra.tags.cats@10"))?.defs?.[0]?.name === "Family");
+    const other = await getStore("roxtra.tags.cats@77"), words = await panel.innerText();
+    check("account 77's category is never shown or used here (only Family exists, 303 untagged by it)", (await tag(/^Family/).count()) === 1 && !/Secret77/.test(words) && other?.defs?.length === 1 && other.defs[0].name === "Secret77" && other.assign[303]?.[0] === "c77" && (await getStore("roxtra.tags.cats")) === null, `${words} ${JSON.stringify(other)}`);
+  });
 
-  // 4. rename / recolour / delete of categories lives in the Organize popover on Roblox's grid (e2e-friendcat.mjs); the store is the same one
-  check("the same per-account store still holds the category made from a request", (await getStore("roxtra.tags.cats@10"))?.defs?.[0]?.name === "Family");
+  await step("rename / recolour / delete of categories lives in the Organize popover on Roblox's grid", async () => {
+    // 4. rename / recolour / delete of categories lives in the Organize popover on Roblox's grid (e2e-friendcat.mjs); the store is the same one
+    check("the same per-account store still holds the category made from a request", (await getStore("roxtra.tags.cats@10"))?.defs?.[0]?.name === "Family");
+  });
 
-  // 6. oversized-batch guard: reload with a cold cache and a 'silent empty' Roblox: nothing tagged, no false tags, message shown
-  await cleanAll(); reset(); failProfiles = true;
-  await open(); await page.waitForTimeout(1500);
-  // Verified on a request comes from the request row itself (hasVerifiedBadge: 302 and 306), so it stays when Roblox's lookup answers empty; it must not appear for anyone else
-  const verifiedIds = []; for (const { id } of reqs) if ((await rowChips(id)).includes("Verified")) verifiedIds.push(id);
-  check("silent-empty reply from Roblox: Verified only where the request row says so (302, 306), none invented", verifiedIds.join() === "302,306", verifiedIds.join());
-  const note = await panel.getByRole("status").innerText();
-  check("...and the user is told some lookups failed", /failed/i.test(note), note);
-  failProfiles = false;
+  await step("oversized-batch guard", async () => {
+    // 6. oversized-batch guard: reload with a cold cache and a 'silent empty' Roblox: nothing tagged, no false tags, message shown
+    await cleanAll(); reset(); failProfiles = true;
+    await open(); await page.waitForTimeout(1500);
+    // Verified on a request comes from the request row itself (hasVerifiedBadge: 302 and 306), so it stays when Roblox's lookup answers empty; it must not appear for anyone else
+    const verifiedIds = []; for (const { id } of reqs) if ((await rowChips(id)).includes("Verified")) verifiedIds.push(id);
+    check("silent-empty reply from Roblox: Verified only where the request row says so (302, 306), none invented", verifiedIds.join() === "302,306", verifiedIds.join());
+    const note = await panel.getByRole("status").innerText();
+    check("...and the user is told some lookups failed", /failed/i.test(note), note);
+    failProfiles = false;
+  });
 
-  // 7. staff + star toggles off: no group lookups
-  await cleanAll(); reset();
-  await setSettings({ "tags.staff": false, "tags.star": false });
-  await open(); await page.waitForTimeout(1500);
-  check("staff+star toggles off: no group lookups at all (no per-user, no roster)", !log.roles.length && !log.staffPages && !log.starPages);
-  check("no page errors", errs.length === 0, errs.join("|"));
+  await step("staff + star toggles off", async () => {
+    // 7. staff + star toggles off: no group lookups
+    await cleanAll(); reset();
+    await setSettings({ "tags.staff": false, "tags.star": false });
+    await open(); await page.waitForTimeout(1500);
+    check("staff+star toggles off: no group lookups at all (no per-user, no roster)", !log.roles.length && !log.staffPages && !log.starPages);
+    check("no page errors", errs.length === 0, errs.join("|"));
+  });
 } catch (e) { console.log("FAIL exception:", e.message); results.push(false); }
 finally { await ctx.close(); }
 console.log(results.every(Boolean) ? "\nALL PASS" : "\nSOME FAILED"); process.exit(results.every(Boolean) ? 0 : 1);

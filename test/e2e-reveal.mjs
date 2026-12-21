@@ -6,12 +6,14 @@
 // Our name and picture stand NEXT to Roblox's own nodes, which are hidden. So every helper reads what is VISIBLE, never just the first match.
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
+import { parts, welcomed } from "./fixtures/profile.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
 const ctx = await launchTempContext("rx-reveal-", { channel: "chromium", headless: true, viewport: { width: 1100, height: 700 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
 const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${x}`); };
+const part = parts(results);
 const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "content-type": "application/json" };
 const pre = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token", "access-control-allow-methods": "GET,POST,OPTIONS" };
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
@@ -66,7 +68,8 @@ try {
   await api(/users\.roblox\.com\/v1\/users\/authenticated$/, (r) => json(r, { id: 10, name: "me" }));
   await api(/users\.roblox\.com\/v1\/users$/, (r) => {
     const b = JSON.parse(r.request().postData()); usersPosts.push(b);
-    json(r, { data: b.userIds.filter((i) => (BANNED[i] && b.excludeBannedUsers === false) || (ACTIVE[i] && !BATCH_MISS.includes(i))).map((i) => ({ hasVerifiedBadge: false, id: i, name: (BANNED[i] ?? ACTIVE[i])[0], displayName: (BANNED[i] ?? ACTIVE[i])[1] })) });
+    const pal = Object.fromEntries(NORMAL.map(([id, name]) => [id, [`pal${id}`, name]])); // Roblox knows the names of normal friends too
+    json(r, { data: b.userIds.filter((i) => (BANNED[i] && b.excludeBannedUsers === false) || (ACTIVE[i] && !BATCH_MISS.includes(i)) || pal[i]).map((i) => { const [name, displayName] = BANNED[i] ?? ACTIVE[i] ?? pal[i]; return { hasVerifiedBadge: false, id: i, name, displayName }; }) });
   });
   await api(/users\.roblox\.com\/v1\/users\/(\d+)$/, async (r) => { const id = Number(/users\/(\d+)$/.exec(r.request().url())[1]); userGets.push(id);
     if (UNRESOLVED.includes(id)) return json(r, { errors: [{ code: 3, message: "The user id is invalid." }] }, 404);
@@ -97,6 +100,7 @@ try {
   await ctx.route(/images\.rbxcdn\.com\/unavailable-mock|mock\.invalid\/missing/, (r) => r.abort()); // a placeholder at an unknown URL; a photo that never loads
   await api(/apis\.roblox\.com\/user-profile-api|profile-insights-api|groups\.roblox\.com/, (r) => json(r, {}));
 
+  await welcomed(ctx);
   const page = await ctx.newPage(); const errs = [];
   page.on("pageerror", (e) => errs.push(e.message)); page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|ERR_FAILED/.test(m.text())) errs.push("console: " + m.text()); });
   const tileSnap = (id) => page.$eval(`.friends-carousel-tile:has(a[href$="/users/${id}/profile"])`, (t) => {
@@ -107,8 +111,12 @@ try {
   });
   // The row's own @usernames come from the same names service now. Off, so the counts below are the reveal's alone; both together are checked in section 5.
   await setSettings({ "home.usernames": false });
+  /** A home page or friends list as new, for the part after one that stopped. */
+  const home = () => page.goto("https://www.roblox.com/home", { waitUntil: "domcontentloaded" }).catch(() => {});
+  let ok = true;
 
   // ════════ 1. Home: two deleted tiles on screen + one far off screen, normal tiles around them ════════
+  ok = await part("Home", async () => {
   const normalBefore = {};
   await page.goto("https://www.roblox.com/home", { waitUntil: "domcontentloaded" });
   await page.waitForSelector(".rx-rv-meta", { timeout: 15000 });
@@ -143,11 +151,16 @@ try {
   await shot("reveal-home-dark.png");
   await page.evaluate(() => { document.body.className = "rbx-body light-theme"; });
 
+  });
+  ok = await part("Home: a picture further along", async () => {
   // scroll the off-screen tile into view: its picture is rendered then (and only then)
   await page.evaluate(() => { document.getElementById("list").scrollLeft = 99999; });
   await page.waitForSelector(`.friends-carousel-tile:has(a[href$="/users/18/profile"]) ${OURS}[src*="rbxcdn.com/rv18"]`, { timeout: 15000 });
   check("scrolled into view: that picture is now rendered (2 POSTs), still one at a time", renderPosts.filter((p) => p.uid === 18).length === 2 && maxInflight === 1 && usersPosts.length === 1);
 
+  });
+  if (!ok) await home();
+  ok = await part("Home: Roblox draws the row again", async () => {
   // ── Roblox re-renders the whole row (React): fresh nodes, placeholder + "Account Deleted" again ──
   const before = { users: usersPosts.length, av: avatarGets.length, rn: renderPosts.length };
   await page.evaluate((html) => { document.getElementById("list").innerHTML = html; }, rowHtml(true));
@@ -164,7 +177,11 @@ try {
   const r17 = await tileSnap(17);
   check("a tile whose text/picture React reset in place is painted again, one meta block", r17.label === "Test Dn" && /^[^+]*\/rv17\/[^+]*$/.test(r17.src) && r17.nMeta === 1 && usersPosts.length === before.users && renderPosts.length === before.rn);
 
+  });
+  if (!ok) await home();
+
   // ════════ 2. Hover peek on a deleted tile ════════
+  ok = await part("Hover peek", async () => {
   const rn0 = renderPosts.length, av0 = avatarGets.length;
   await page.hover('.friends-carousel-tile:has(a[href$="/users/6/profile"]) a.avatar-card-link');
   const peek = page.locator("#rx-peek:popover-open"), said = (sel) => peek.locator(sel).first().textContent({ timeout: 1000 }).catch(() => null);
@@ -175,7 +192,11 @@ try {
   await page.screenshot({ path: path.join(OUT, "reveal-peek.png"), clip: { x: 0, y: 0, width: 1100, height: 520 } });
   await page.mouse.move(5, 650); await page.waitForTimeout(500);
 
+  });
+  if (!ok) await home();
+
   // ════════ 3. Reload: pictures come from the per-account cache, names from one new users lookup ════════
+  ok = await part("Reload", async () => {
   const stored = await sw.evaluate(async () => (await chrome.storage.local.get(null)));
   const keys = Object.keys(stored).filter((k) => k.startsWith("roxtra.reveal.img"));
   check("picture cache is per account (roxtra.reveal.img@10) holding the three ids; no unscoped key", keys.join() === "roxtra.reveal.img@10" && Object.keys(stored["roxtra.reveal.img@10"]).sort().join() === "17,18,6", keys.join());
@@ -188,7 +209,10 @@ try {
   await page.waitForFunction(() => document.querySelectorAll(".rx-rv-meta").length === 3 && [...document.querySelectorAll(".friends-carousel-tile img")].filter((i) => /rbxcdn\.com\/rv/.test(i.getAttribute("src"))).length === 2, null, { timeout: 10000 });
   check("reload: one more users batch (a page view), zero avatar definition fetches, zero renders", usersPosts.length === mark.users + 1 && avatarGets.length === mark.av && renderPosts.length === mark.rn, `users +${usersPosts.length - mark.users}, av +${avatarGets.length - mark.av}, render +${renderPosts.length - mark.rn}`);
 
+  });
+
   // ════════ 4. Setting OFF: the page is left exactly as Roblox serves it, nothing requested ════════
+  ok = await part("Setting off", async () => {
   await setSettings({ "friends.revealBanned": false });
   const m2 = { users: usersPosts.length, av: avatarGets.length, rn: renderPosts.length };
   await page.reload({ waitUntil: "domcontentloaded" });
@@ -206,22 +230,30 @@ try {
   check("turning it off restores the original label and picture", back.label === "Account Deleted" && back.src === PLACEHOLDER && back.mark === null, JSON.stringify(back));
   await setSettings({ "friends.revealBanned": true });
 
+  });
+  if (!ok) await setSettings({ "friends.revealBanned": true });
+
   // ════════ 5. No banned friend on the page: zero extra requests ════════
+  ok = await part("No banned friend", async () => {
   homeBanned = false;
   const m3 = { users: usersPosts.length, av: avatarGets.length, rn: renderPosts.length, th: thumbCalls };
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.waitForSelector("[data-rx-tile]", { timeout: 10000 }); await page.waitForTimeout(1500);
   check("only normal tiles: no users lookup, no avatar, no render", usersPosts.length === m3.users && avatarGets.length === m3.av && renderPosts.length === m3.rn && (await page.locator(".rx-rv-meta").count()) === 0);
+  });
   homeBanned = true;
 
   // ── only the reveal is on (every other Home feature off): it still works and leaves the row alone ──
+  await part("the reveal alone", async () => {
   await setSettings({ "home.usernames": false, "home.status": false, "home.pins": false, "home.privacy": false, "home.playtime": false, "home.continueAccurate": false, "home.continuePrivate": false, "home.develop": false, "friends.categorize": false });
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => document.querySelectorAll(".rx-rv-meta").length === 3, null, { timeout: 10000 });
   const decor = await page.$$eval("[data-rx-tile],.rx-pin,.rx-home-meta,#rx-home,#rx-dev", (e) => e.map((n) => n.className || n.id));
   check("reveal alone: names revealed, but no Home decoration (no tile classes, pin buttons, panel)", decor.length === 0 && (await tileSnap(6)).label === "QA Dn", JSON.stringify(decor.slice(0, 5)));
+  });
   await setSettings({ "home.usernames": true, "home.status": true, "home.pins": true, "home.playtime": true, "home.develop": true, "friends.categorize": true });
   // both features ask the names service: Roblox still gets one question per person, and the @username stands there once
+  await part("the reveal with the usernames", async () => {
   const m5 = usersPosts.length;
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => document.querySelectorAll(".rx-rv-meta").length === 3 && document.querySelectorAll(".rx-hm-user").length > 2, null, { timeout: 10000 });
@@ -229,7 +261,10 @@ try {
   const both = usersPosts.slice(m5).flatMap((b) => b.userIds), ats = await page.$eval('.friends-carousel-tile:has(a[href$="/users/6/profile"])', (t) => [...t.querySelectorAll("div")].filter((e) => !e.children.length && e.textContent === "@qa" && e.checkVisibility()).length);
   check("with the row's own @usernames on: every banned id is still asked for once, and @qa is shown once", [6, 17, 18].every((i) => both.filter((x) => x === i).length === 1) && usersPosts.slice(m5).every((b) => b.excludeBannedUsers === false) && ats === 1, JSON.stringify([both, ats]));
 
+  });
+
   // ════════ 6. Native Friends page (generic markup, UNVERIFIED) ════════
+  ok = await part("The Friends page", async () => {
   await sw.evaluate(async () => { const k = "roxtra.reveal.img@10"; await chrome.storage.local.remove(k); });
   const m4 = { users: usersPosts.length, rn: renderPosts.length, fl: friendsListCalls };
   await page.goto("https://www.roblox.com/users/friends", { waitUntil: "domcontentloaded" });
@@ -247,10 +282,15 @@ try {
   await page.evaluate(() => { document.body.className = "rbx-body light-theme"; });
   // (the floating panel no longer lists friends: WP3 removed its Friends tab, so there is no second list to reveal here)
 
+  });
+  const list = async () => { await page.goto("https://www.roblox.com/users/friends", { waitUntil: "domcontentloaded" }).catch(() => {}); await page.evaluate((css) => document.head.insertAdjacentHTML("beforeend", `<style>${css}</style>`), FCSS).catch(() => {}); };
+
   // ════════ 7. Banned Friends/Requests card (REAL markup, live 2026-12-17: no link on the picture): same picture link as a normal friend ════════
   // The avatar box is left unpositioned here so the extension's own CSS is what keeps the link inside it (off Accept/Ignore); Accept/Ignore are mocked.
   const fcard = (id) => `<li id="${id}" class="list-item avatar-card"><div class="avatar-card-container disabled"><div class="avatar-card-content"><div class="avatar avatar-card-fullbody"><span class="thumbnail-2d-container icon-blocked avatar-card-image"><img src="${PLACEHOLDER}" alt=""></span><div class="avatar-status"></div></div><div class="avatar-card-caption"><span><div class="avatar-name-container"><div class="text-overflow avatar-name">Account Deleted</div></div><div class="avatar-card-label">@Account Deleted</div><div class="avatar-card-label">Inactive</div></span></div><div class="avatar-card-btns"><button type="button">Accept</button><button type="button">Ignore</button></div></div></div></li>`;
   const FCSS = ".avatar-card-fullbody{width:100px;height:100px;margin:0 auto}.avatar-card-container.disabled{pointer-events:none}.avatar-card-btns{display:flex;justify-content:center;gap:4px}";
+  if (!ok) await list();
+  ok = await part("Banned cards", async () => {
   await page.evaluate(([html, css]) => { document.head.insertAdjacentHTML("beforeend", `<style>${css}</style>`); document.getElementById("flist").insertAdjacentHTML("beforeend", html); }, [fcard(18), FCSS]);
   const pic = (id) => page.$eval(`li[id="${id}"]`, (l) => {
     l.scrollIntoView(); const a = l.querySelector("a.rx-rv-pic"), box = l.querySelector(".avatar-card-fullbody"), b = box.getBoundingClientRect();
@@ -317,6 +357,9 @@ try {
   const p103 = await pic(103);
   check("recycled for a normal friend: our links and chip are gone, Roblox's own link takes the clicks", p103.n === 0 && p103.meta === 0 && p103.src.startsWith("https://mock.invalid") && p103.at === "@bo" && !(await page.$('li[id="103"][data-rx-rv], li[id="103"] [data-rx-rv-was], li[id="103"] [class*="rx-rv"], li[id="103"] [class*="rx-was-"]')) && p103.circle.every((c) => c === "avatar-card-link") && p103.btns.every(Boolean), JSON.stringify(p103));
 
+  });
+  if (!ok) await list();
+
   // ════════ 8. "Unavailable" cards (someone else's Friends tab, owner's screenshot 2026-12-17): grey, no links, "Unavailable" / "@Unavailable" /
   // "Offline", a placeholder picture at a URL we do not know. Unavailable is NOT banned: only users GET isBanned === true earns the Banned tag.
   const UNAV = "https://images.rbxcdn.com/unavailable-mock.png";
@@ -330,6 +373,7 @@ try {
       disabled: !!l.querySelector(".avatar-card-container.disabled"), mark: l.getAttribute("data-rx-rv") };
   });
   const intact = (u) => u.name === "Unavailable" && u.link === null && u.pic === null && u.at === "@Unavailable" && u.second === "Offline" && u.chip === null && u.src === UNAV && u.disabled && u.mark === null;
+  ok = await part("Unavailable cards", async () => {
   const g0 = userGets.length;
   await page.evaluate((html) => document.getElementById("flist").insertAdjacentHTML("beforeend", html),
     ucard(501, PLACEHOLDER) + ucard(18) + [502, 503, 504, 508].map((id) => ucard(id)).join("") + ucard(511).replace(/<img[^>]*>/, "") + card(505, "Unavailable", "https://mock.invalid/head4.svg") + card(506, "Amy Two", "https://mock.invalid/missing.png"));
@@ -369,9 +413,13 @@ try {
   const u510 = await ustate(510);
   check("delayed stale answer: the late 507 result never lands on the recycled card (now 510, unresolved)", intact(u510) && !(await page.$('#flist [data-rx-rv="507"]')), JSON.stringify(u510));
 
+  });
+  if (!ok) await list();
+
   // ════════ 9. Review fixes for the Unavailable cards ════════
   const pcard = (id, name, label, src) => ucard(id, src).replace(">Unavailable<", `>${name}<`).replace("@Unavailable", label);
   const add = (html) => page.evaluate((h) => document.getElementById("flist").insertAdjacentHTML("beforeend", h), html);
+  await part("Unavailable cards: more", async () => {
   const g9 = userGets.length;
   // (1) a users-batch hit (a normal linked card with a placeholder picture whose label is the real name: never revealed) is not a ban,
   // and a batch miss does not hold back the Unavailable card's own users GET
@@ -408,6 +456,7 @@ try {
   check("a placeholder picture under the user's real name is not relabelled", u522.name === "Pal Two2" && u522.link === null && u522.mark === null, JSON.stringify(u522));
   check("localized deleted card with the placeholder picture: still revealed as banned (users GET isBanned true)", u17.link === "Test Dn" && u17.chip === "Banned", JSON.stringify(u17));
 
+  });
   check("nothing unexpected requested from Roblox (anything not stubbed is aborted and listed)", unexpected.length === 0, unexpected.join(" | "));
   check("no page errors", errs.length === 0, errs.join(" | "));
 } catch (e) { console.log("FAIL  threw", e); results.push(false); }

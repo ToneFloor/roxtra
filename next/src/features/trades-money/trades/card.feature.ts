@@ -1,7 +1,7 @@
 // The result under Roblox's opened trade. One card for the page: when another trade is picked the number moves up or down and the bar slides.
 import { h, type Feature, type Start } from "../../../core";
 import { enter, mount } from "../../../ui";
-import { creditParts, itemLink, itemTitle, result, robux, short, signed, SITE, values, type ResultItem } from "./store.shared";
+import { barSplit, creditParts, itemLink, itemTitle, result, robux, short, signed, SITE, values, type ResultItem } from "./store.shared";
 
 export const feature: Feature = { on: { all: ["trades.native", "trades.rolimons", "trades.insights"] }, pages: ["trades"], when: { near: "[data-rx-tn=res]" } };
 
@@ -42,10 +42,11 @@ export const start: Start = (ctx) => {
     const most = Math.max(out.gave, out.got, 1);
     bar.hidden = level === "beginner"; bar.setAttribute("aria-label", `You give ${robux(out.gave)}, you get ${robux(out.got)}`);
     give.style.setProperty("--w", String(out.gave / most)); get.style.setProperty("--w", String(out.got / most));
+    const share = barSplit(out.gave, out.got), part = (side: "give" | "get") => (level === "beginner" || out.verdict === "unknown" ? "" : ` ${share[side]}%`);
     two.replaceChildren(...(["give", "get"] as const).map((side) => {
       const s = r.sums[side], gaps = out.basis === "value" ? s.unknownValue : s.unknownRap, value = s.value + s.robuxNet, rap = s.rap + s.robuxNet;
       const notes = [gaps > 0 && `${gaps} without a price`, s.unknownRobux ? "Robux amount not readable" : s.robuxNet !== s.robux ? `with ${robux(s.robuxNet)} after the 30% fee` : s.robux > 0 && `with ${robux(s.robux)}`].filter(Boolean).join(", ");
-      return h("div", { class: "num" }, h("div", { class: "muted small" }, side === "give" ? "You give" : "You get"), h("div", { title: robux(value) }, "Value ", h("b", null, `R$ ${short(value, 100_000)}`)),
+      return h("div", { class: "num" }, h("div", { class: "muted small" }, `${side === "give" ? "You give" : "You get"}${part(side)}`), h("div", { title: robux(value) }, "Value ", h("b", null, `R$ ${short(value, 100_000)}`)),
         h("div", { class: "muted", title: robux(rap) }, `RAP R$ ${short(rap, 100_000)}`), notes && h("div", { class: "small muted" }, notes));
     }));
     const bad = [...new Set(items.filter((i) => i.info.flags.includes("Projected")).map((i) => i.name))], no = (i: ResultItem) => (serials && i.serial ? `#${i.serial.toLocaleString("en-US")}` : "");

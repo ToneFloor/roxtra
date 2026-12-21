@@ -13,8 +13,9 @@ export type Tx = {
 };
 
 const OUT = " Purchase AdSpend DevEx IndividualToGroup RobloxSelectTransfer ";
-/** Roblox sends some purchases without a minus. For everything else its own sign counts: an adjustment or a sale can be taken back. */
-export const signedAmount = (type: string, n: number): number => (OUT.includes(` ${type} `) ? -Math.abs(n) : n);
+const IN = " Sale AffiliateSale AffiliatePayout GroupPayout PremiumStipend EngagementPayout GroupEngagementPayout AdsRevsharePayout GroupAdsRevsharePayout SubscriptionsRevsharePayout GroupSubscriptionsRevsharePayout PublishingAdvanceRebates LicensingPayment PrivateServerEngagementPayout ";
+/** A purchase is always spent and a sale always earned, whatever sign Roblox sends. For the rest, like adjustments and bought Robux, its own sign counts. */
+export const signedAmount = (type: string, n: number): number => (OUT.includes(` ${type} `) ? -Math.abs(n) : IN.includes(` ${type} `) ? Math.abs(n) : n);
 
 export function normalise(r: RawTx): Tx | null {
   const at = Date.parse(r?.created), n = r?.currency?.amount;

@@ -1,66 +1,47 @@
-// What Roblox has saved, and the one request that changes it. All of it goes through the area's writer: it checks the account, runs build() with fresh
+// Save: the one request that changes what Roblox has. It goes through the area's writer: it checks the account, runs build() with fresh
 // data while no other change is running, compares the request with the table, sends it once.
-import { send, wornNow } from "../../api/avatar.shared";
-import { UnreadableError } from "../../look/read";
-import { isObj, posInt, type WAsset } from "../../look/types";
-import { read, sleep, type Life } from "../../net";
-import { saveStep } from "../steps";
-import { BACKGROUND_TYPE, changedParts, issues, rebase, same, type Doc } from "./state";
+import { send } from "../../api/avatar.shared";
+import { sleep, type Life } from "../../net";
+import { saveStep, type Part } from "../steps";
+import { docNow } from "./now";
+import { changedParts, issues, landed, mineFirst, rebase, same, type Doc } from "./state";
 
-export const V4_URL = "https://avatar.roblox.com/v4/avatar?selectionTypes=0&selectionTypes=1&selectionTypes=2&selectionTypes=3&selectionTypes=4&selectionTypes=5&selectionTypes=6";
-/** null: no background. undefined: the answer does not say. */
-export function readBackground(raw: unknown): WAsset | null | undefined {
-  const c = isObj(raw) ? raw.avatarConfigurations ?? raw.outfitConfigurations : null;
-  if (!isObj(c)) return undefined;
-  if (c.background === undefined || c.background === null) return null;
-  const a = isObj(c.background) ? c.background.backgroundAsset : undefined;
-  if (a === null) return null;
-  if (!isObj(a)) return undefined;
-  if (a.id === 0) return null;
-  const id = posInt(a.id);
-  return id ? { id, name: typeof a.name === "string" && a.name ? a.name.slice(0, 200) : `#${id}`, assetType: { id: BACKGROUND_TYPE, name: "AvatarBackground" } } : undefined;
-}
-export const v4Now = (life: Life): Promise<unknown> => read(life, V4_URL, { parse: (x) => x, fresh: true, private: true, retry: false });
-/** Strict on the look (it throws), modest on the background: that one is just left alone when unknown. */
-export async function docNow(life: Life): Promise<Doc> {
-  const [look, bg] = await Promise.all([wornNow(life), v4Now(life).then(readBackground, () => undefined)]);
-  return { look, bg };
-}
 export type SaveResult =
   | { state: "done"; doc: Doc; /** Roblox has something else than we sent. */ differs: string[] }
   | { state: "nothing"; doc: Doc }
-  /** Someone changed the same things. Nothing was sent. Ask, then save again with `now` as the base. */
-  | { state: "clash"; what: string[]; now: Doc }
-  | { state: "refused"; why: string; now: Doc | null }
-  | { state: "unknown"; why: string; now: Doc | null };
+  /** Someone changed the same things. Nothing was sent. Ask, then save `want` with `now` as the base. */
+  | { state: "clash"; what: string[]; now: Doc; want: Doc }
+  /** `now`: the last thing Roblox said this account has on. null: it said nothing we can use. */
+  | { state: "refused" | "unknown"; why: string; now: Doc | null };
 export const PART_NAME = { UpdateAssets: "the items", UpdateBodyColors: "the colours", UpdateAvatarType: "R6 or R15", UpdateScales: "the body size", UpdateBackground: "the background" } as const;
+const NO_BACKGROUND = "Roblox did not say which background you have now, so nothing was sent. Try again, or undo your change of the background.";
 
-/** `base`: what the editor thought Roblox has. `mine`: what the user made of it. */
-export async function save(life: Life, me: number, base: Doc, mine: Doc): Promise<SaveResult> {
-  let clash: { what: string[]; now: Doc } | null = null, sent: Doc | null = null, had: Doc | null = null, nothing = false;
-  const names = new Map([...mine.look.assets, ...base.look.assets].map((a) => [a.id, a.name]));
+/** `base`: what Roblox had when `mine` was made of it. `tried`: an earlier Save that got no answer. */
+export async function save(life: Life, me: number, base: Doc, mine: Doc, tried: Doc | null = null): Promise<SaveResult> {
+  let clash: { what: string[]; now: Doc; want: Doc } | null = null, sent: Doc | null = null, parts: Part[] = [], had: Doc | null = null, nothing = false;
+  const names = new Map([...mine.look.assets, ...base.look.assets].map((a) => [a.id, a.name])), believe = (d: Doc) => mine.look.assets.length ? d : undefined; // the user took everything off: then an empty answer is fine
   const r = await send(life, me, async () => {
-    const now = await docNow(life);
-    had = now;
-    // our own worn list and Roblox's: the empty answer of a sick server must never become "take everything off"
-    if (!now.look.assets.length && base.look.assets.length) throw new UnreadableError("Roblox says you wear nothing. That is not what the editor loaded, so nothing was changed. Try again, or reload the page.");
-    const { doc, clash: what } = rebase(base, mine, now);
-    if (what.length) { clash = { what, now }; return { error: "clash" }; }
-    const parts = changedParts(now, doc);
+    const now = had = await docNow(life, me, believe(base)), from = tried ? landed(base, tried, now) : base, { doc, clash: what } = rebase(from, mine, now);
+    if (what.length) { clash = { what, now, want: mineFirst(mine, doc) }; return { error: "clash" }; }
+    if (now.bg === undefined && changedParts(from, mine).includes("UpdateBackground")) return { error: NO_BACKGROUND };
+    parts = changedParts(now, doc);
     if (!parts.length) { nothing = true; return { error: "nothing" }; }
     const wrong = issues(doc.look)[0]; // both sides together can be over a limit
     if (wrong) return { error: `Together with a change made somewhere else: ${wrong.text}` };
     sent = doc;
     return saveStep(doc.look, doc.bg?.id ?? 0, parts);
   }, (id) => names.get(id) ?? `#${id}`).catch((e: unknown) => ({ state: "refused" as const, why: e instanceof Error ? e.message : "Nothing was sent. Try again." }));
-  if (clash) return { state: "clash", ...(clash as { what: string[]; now: Doc }) };
+  if (clash) return { state: "clash", ...(clash as { what: string[]; now: Doc; want: Doc }) };
   if (nothing && had) return { state: "nothing", doc: had };
-  let now: Doc | null = sent ? await docNow(life).catch(() => null) : had;
-  if (r.state === "done") {
-    const want = sent!;
-    if (now && !same(now, want)) { await sleep(life, 1500).catch(() => {}); now = await docNow(life).catch(() => now); } // Roblox can be a moment behind itself
-    return { state: "done", doc: now ?? want, differs: now ? changedParts(now, want).map((p) => PART_NAME[p]) : [] };
+  const want = sent as Doc | null, again = () => docNow(life, me, believe(want!)).catch(() => null);
+  let now = want ? await again() : null;
+  if (want && r.state === "done") {
+    /** Roblox took it, so a background it does not name now is the one we sent. */
+    const seen = (d: Doc): Doc => d.bg === undefined ? { ...d, bg: want.bg } : d;
+    if (now && !same(seen(now), want)) { await sleep(life, 1500).catch(() => {}); now = await again() ?? now; } // Roblox can be a moment behind itself
+    return { state: "done", doc: now ? seen(now) : want, differs: now ? changedParts(seen(now), want).map((p) => PART_NAME[p]) : [] };
   }
-  if (now && sent && same(now, sent)) return { state: "done", doc: now, differs: [] }; // no answer, or one we can't read, but Roblox has what we asked for
-  return { state: r.state, why: r.why.replace("not owned or not an emote", "not owned, off sale or not wearable").replace("the emote change", "the avatar"), now };
+  // no answer, or one we can't read, but Roblox has all we asked for. What it does not say counts only when we did not ask for it
+  if (now && want && same(now.bg === undefined && !parts.includes("UpdateBackground") ? { ...now, bg: want.bg } : now, want)) return { state: "done", doc: now, differs: [] };
+  return { state: r.state === "unknown" ? "unknown" : "refused", why: "why" in r ? r.why.replace("not owned or not an emote", "not owned, off sale or not wearable").replace("the emote change", "the avatar") : "Nothing was sent. Try again.", now: now ?? had };
 }

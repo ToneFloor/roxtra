@@ -22,7 +22,7 @@ const CSS = `
 .pc{display:grid;gap:16px;container-type:inline-size}
 .pc-bar{display:flex;flex-wrap:wrap;gap:12px;align-items:end}.pc-bar>:first-child{flex:1 1 200px;max-width:320px}
 .pc-work{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,320px);gap:24px;align-items:start}
-@container (max-width:680px){.pc-work{grid-template-columns:minmax(0,1fr)}}
+@container (max-width:740px){.pc-work{grid-template-columns:minmax(0,1fr)}}
 .pc-view{position:relative;container-type:inline-size}
 .pc-view[data-visual] [data-part]{cursor:pointer}
 .pc-mark{position:absolute;pointer-events:none;border-radius:6px;box-shadow:0 0 0 2px var(--rx-surface-0),0 0 0 4px var(--rx-text-strong)}

@@ -1,9 +1,11 @@
 // How the old browser scripts of this area press the new controls. Everything waits until a thing is fully faded in: the kit ignores a press on something half visible.
 import { shown, until } from "../discover-chat/world.mjs";
-export { closeWelcome, shown, until } from "../discover-chat/world.mjs";
+export { answer, closeWelcome, put, run, shown, steps, stored, until } from "../discover-chat/world.mjs";
 
 const plain = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 export const press = async (at, o) => { await at.waitFor(); await shown(at); await at.click(o); };
+/** `check` for two values that must be the same. */
+export const sameAs = (check) => (what, got, want) => check(what, JSON.stringify(got) === JSON.stringify(want), `\n    got  ${JSON.stringify(got)}\n    want ${JSON.stringify(want)}`);
 /** The window on top. A closing one loses `open` at once, although it still fades. */
 export const win = (page) => page.locator("dialog[open]").last();
 export const noWindow = (page) => until("the window closes", async () => (await page.locator("dialog[open]").count()) === 0);

@@ -1,4 +1,5 @@
 // What the old item page scripts in test/ share on the real extension: a page, an answer for all of Roblox, and a way to hold an answer back.
+import { chromium } from "playwright";
 import { openBrowser } from "../browser.mjs";
 
 export const ME = 42;
@@ -45,9 +46,46 @@ export const soon = async (test, ms = 10_000) => { for (const end = Date.now() +
 
 /** The extension at one window size, with the settings and saved data of one part of a script. Starts from nothing every time. */
 export async function browser(viewport) {
-  const b = await openBrowser({ viewport }), errors = [];
+  // 3D needs WebGL: a headless browser without a graphics card only has it when it is asked for
+  const launch = chromium.launchPersistentContext;
+  chromium.launchPersistentContext = (dir, o) => launch.call(chromium, dir, { ...o, args: [...o.args, "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+  const b = await openBrowser({ viewport }).finally(() => { chromium.launchPersistentContext = launch; }), errors = [];
   b.ctx.on("weberror", (e) => errors.push(String(e.error()?.stack ?? e.error())));
   b.ctx.setDefaultTimeout(10_000);
   const fresh = (settings = {}, data = {}) => b.worker.evaluate(async ([s, d]) => { await chrome.storage.local.clear(); await chrome.storage.local.set({ "roxtra.settings": s, ...d }); }, [settings, data]);
   return { ...b, errors, fresh, stored: (key) => b.worker.evaluate(async (k) => (await chrome.storage.local.get(k))[k], key) };
 }
+
+/** For the scripts that read the real roblox.com.
+ *  `part(name, run)`: gets a new tab; one that stops does not stop the next. After many visits Roblox answers 429 and shows /request-error. That is not
+ *  ROXTRA's failure, and nothing was tested: the part starts again after a minute, at most twice, and only its last run counts.
+ *  `step(name, run)`: inside a part, for what the rest of the part does not need. `go`: a visit, never two within five seconds. */
+export function live(ctx, { rest = 60_000 } = {}) {
+  const results = [], errs = [], blank = ctx.pages()[0]; let now = results, refused = false, last = 0;
+  ctx.on("page", (p) => {
+    p.on("framenavigated", (f) => { if (f === p.mainFrame() && /\/request-error/.test(f.url())) refused = true; });
+    p.on("pageerror", (e) => { if (!/rbxcdn\.com/.test(e.stack || "")) errs.push(e.message); });
+  });
+  const check = (name, ok, more = "") => { now.push(!!ok); console.log(`${ok ? "PASS" : "FAIL"}  ${name} ${more}`); };
+  const step = async (name, run) => { try { await run(); } catch (e) { check(`${name}: ran to its end`, false, String(e.stack).split("\n").slice(0, 8).join("\n")); } };
+  const go = async (page, path) => { await new Promise((r) => setTimeout(r, Math.max(0, last + 5000 - Date.now()))); last = Date.now(); await page.goto(`https://www.roblox.com${path}`, { waitUntil: "domcontentloaded" }); };
+  const part = async (name, run) => {
+    for (let left = 2; ; left--) {
+      console.log(`── ${name}`); now = []; refused = false;
+      const page = await ctx.newPage();
+      await step(name, () => run(page));
+      for (const p of ctx.pages()) if (p !== blank) await p.close();
+      const bad = now.includes(false);
+      if (!bad || !refused || !left) { if (bad && refused) console.log("   Roblox still limits this computer: this part proves nothing yet. Run it again later"); break; }
+      console.log(`   Roblox limits this computer (429, /request-error), so this run of the part does not count. Again in ${rest / 1000} s`);
+      await new Promise((r) => setTimeout(r, rest));
+    }
+    results.push(...now); now = results;
+  };
+  return { check, step, part, go, results, errs };
+}
+/** Signed in, for a page of the real site: Roblox writes who you are in the head, before the page itself. */
+export const signIn = (page, id = 10) => page.addInitScript((me) => {
+  const add = () => { if (!document.head) return false; if (!document.querySelector('meta[name="user-data"]')) { const m = document.createElement("meta"); m.name = "user-data"; m.setAttribute("data-userid", String(me)); document.head.append(m); } return true; };
+  if (!add()) { const o = new MutationObserver(() => { if (add()) o.disconnect(); }); o.observe(document, { childList: true, subtree: true }); }
+}, id);

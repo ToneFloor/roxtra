@@ -65,3 +65,26 @@ export async function press(loc) {
   await soon(() => loc.evaluate((el) => { let o = 1; for (let e = el; e; e = e.assignedSlot ?? e.parentElement ?? e.getRootNode().host) o *= Number(getComputedStyle(e).opacity); return o; }), (o) => o > 0.99);
   await loc.click();
 }
+/** Runs one part of a script. When it stops, that is one FAIL line, `tidy` puts the page back, and the next part still runs. */
+export const steps = (results, tidy = async () => {}) => async (name, run) => {
+  try { await run(); return true; } catch (e) {
+    results.push(false); console.log(`FAIL  ${name}: it stopped here: ${String(e?.message ?? e).replace(/\u001b\[\d+m/g, "").split("\n").filter((l) => l.trim()).slice(0, 4).join(" | ")}`);
+    await tidy().catch(() => {});
+    return false;
+  }
+};
+/** A press beside everything: the kit closes its menus on it, and the page notices nothing. */
+export const pressBeside = (p) => p.evaluate(() => { document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, composed: true, clientX: 1, clientY: 1 })); });
+/** Escape closes `sel`. Gives false when it did not: then it prints why and closes it another way, so the script can go on. */
+export async function escape(p, sel) {
+  await p.evaluate(() => { window.__key = false; addEventListener("keydown", () => { window.__key = true; }, { capture: true, once: true }); });
+  await p.keyboard.press("Escape");
+  if (await soon(() => p.locator(sel).count(), (n) => n === 0, 3000) === 0) return true;
+  console.log(`    Escape left ${sel}:`, JSON.stringify(await p.locator(sel).first().evaluate(async (el) => {
+    const box = el.closest(".k-fl") ?? el, frame = await Promise.race([new Promise((r) => requestAnimationFrame(() => r(true))), new Promise((r) => setTimeout(() => r(false), 500))]), f = document.activeElement;
+    // key true: the page got it, so the kit did not take it. leaving true: the kit closed it, but its fade never ended
+    return { key: window.__key, leaving: box.inert, opacity: getComputedStyle(box).opacity, moves: box.getAnimations().map((a) => [a.playState, Math.round(Number(a.currentTime))]), frame, hidden: document.hidden, focused: document.hasFocus(), on: f && `${f.localName}#${f.id}` };
+  }).catch((e) => String(e))));
+  await pressBeside(p); await p.locator(sel).first().waitFor({ state: "detached", timeout: 3000 }).catch(() => {});
+  return false;
+}

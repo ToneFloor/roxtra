@@ -45,6 +45,7 @@ export async function open(ctx: Ctx, mark: Mark): Promise<void> {
     else if (m?.rxEditor === "saved") saved = true;
     else if (m?.rxEditor === "roblox") end("switch", "Showing Roblox's editor.");
     else if (m?.rxEditor === "fail") end("fail", failed);
+    else if (m?.rxEditor === "unread") end("fail", `The ROXTRA editor could not load your avatar, so this is Roblox's editor. ${m.why}`); // decision 46: an editor without an avatar is a dead end
     else if (m?.rxEditor === "tester") void import("./tester").then((t) => t.open(ctx, m.items)).catch(() => {});
   });
   // the worker answers the frame only once it knows the code
@@ -52,5 +53,6 @@ export async function open(ctx: Ctx, mark: Mark): Promise<void> {
   if (off.signal.aborted || ctx.signal.aborted) return;
   if (!ok) return end("fail", failed);
   ctx.undo(() => { if (!off.signal.aborted) { off.abort(); void send(closed, {}).catch(() => {}); } });
-  frame.src = `${chrome.runtime.getURL(PAGE)}?t=${theme}`;
+  const others = new URLSearchParams(location.search).get("avatarHistory"); // 0.8.0's link to "View others"
+  frame.src = `${chrome.runtime.getURL(PAGE)}?t=${theme}${others ? "&avatarHistory=1" : ""}`;
 }

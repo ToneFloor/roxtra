@@ -6,8 +6,8 @@ import { fakePage, later } from "../kit.mjs";
 import { loadPage } from "./frame.mjs";
 
 const OWN = "chrome-extension://roxtra-test";
-async function world({ login = "10", answer = async () => true, session = {}, stubs = {} } = {}) {
-  const page = fakePage("https://www.roblox.com/my/avatar"), sent = [], posts = [], notes = [], stop = new AbortController(), timers = [], undo = [], w = { reloads: 0, session, sent, posts, notes, timers };
+async function world({ address = "https://www.roblox.com/my/avatar", login = "10", answer = async () => true, session = {}, stubs = {} } = {}) {
+  const page = fakePage(address), sent = [], posts = [], notes = [], stop = new AbortController(), timers = [], undo = [], w = { reloads: 0, session, sent, posts, notes, timers };
   const proto = Object.getPrototypeOf(document.createElement("div")).constructor.prototype;
   proto.attachShadow = function () { const root = document.createElement("div"); w.root = root; return root; };
   proto.toggleAttribute ??= function (k, on) { if (on) this.setAttribute(k, ""); else this.removeAttribute(k); };
@@ -38,9 +38,18 @@ test("the worker knows the code before the frame starts, and only our own page i
   w.load(); assert.equal(w.posts.length, 1); assert.equal(w.posts[0].to, OWN); assert.equal(w.posts[0].data.token, w.sent[0].data.token); assert.equal(w.posts[0].data.me, 10); assert.equal(w.hidden(), true);
   assert.ok(!document.documentElement.textContent.includes(w.sent[0].data.token));
 });
+test("a link with ?avatarHistory is passed on, and nothing else of the address is", async () => {
+  const at = async (q) => new URL((await world({ address: `https://www.roblox.com/my/avatar${q}` })).frame().src).searchParams;
+  const a = await at("?avatarHistory=5&evil=1"); assert.equal(a.get("avatarHistory"), "1"); assert.equal(a.get("evil"), null);
+  for (const q of ["", "?avatarHistory=", "?x=avatarHistory"]) assert.equal((await at(q)).get("avatarHistory"), null, q);
+});
 test("30 seconds without an answer: Roblox's editor and a line", async () => { const w = await world(), t = w.timers.find((x) => x.ms === 30_000); t.run(); await later(5); assert.equal(w.hidden(), false); assert.equal(w.box(), null); assert.match(w.notes[0].text, /too long/); assert.equal(w.sent.at(-1).type, "rx-editor-close"); });
 test("once it is ready the 30 seconds don't matter", async () => { const w = await world(); w.say({ rxEditor: "ready" }); const t = w.timers.find((x) => x.ms === 30_000); assert.equal(t.on, false); t.run(); await later(5); assert.equal(w.hidden(), true); });
 test("it fails: Roblox's editor", async () => { const w = await world(); w.say({ rxEditor: "fail", why: "x" }); await later(5); assert.equal(w.hidden(), false); assert.match(w.notes[0].text, /could not load/); });
+test("the avatar can't be read: Roblox's editor, one line with the reason, and a way to try again", async () => {
+  const w = await world(); w.say({ rxEditor: "ready" }); w.say({ rxEditor: "unread", why: "Roblox did not answer." }); await later(5);
+  assert.equal(w.hidden(), false); assert.equal(w.box(), null); assert.equal(w.notes.length, 1); assert.match(w.notes[0].text, /could not load your avatar.*Roblox did not answer\.$/); assert.equal(typeof w.notes[0].again, "function"); assert.equal(w.reloads, 0);
+});
 test("the worker says no: Roblox's editor, and no frame is started", async () => { const w = await world({ answer: async () => false }); assert.equal(w.hidden(), false); assert.equal(w.notes.length, 1); assert.equal(w.posts.length, 0); });
 test("the part that opens it can't load: Roblox's editor", async () => { const w = await world({ stubs: { "./seat": "export const open = async () => { throw new Error('no'); }, stay = open;" } }); assert.equal(w.hidden(), false); assert.match(String(w.threw), /no/); });
 test("messages from anyone else are not believed", async () => { const w = await world(); w.say({ rxEditor: "roblox" }, { source: globalThis }); w.say({ rxEditor: "roblox" }, { origin: "https://www.roblox.com" }); await later(5); assert.equal(w.hidden(), true); });

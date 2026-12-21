@@ -408,6 +408,7 @@ From other areas: the hidden list and playlist menu (`discover-chat`), Plus quot
 
 11. **The worker build reads too much of `public.ts`.** It follows every `import("./x")` written there, also ones only pages use. So `buy/pay` (16.3 KB) ships as a worker part nobody loads, and page UI behind such an import breaks the build. My two windows go through `doors.shared.ts` for that reason. Wanted: build only the parts whose import is left in the output.
 12. **A float that opens on hover without taking the focus** (kit). The player card on a tile is my own box until then.
+13. **A feature that runs on `any` of several settings does not restart when only one of them changes** (`core/runtime.ts`, `sync`): the key says "runs on this page", not with which values. `CORE.md` promises "Your `on` settings restart you by themselves." Seen on the PC, build 3fa074d: turning `discover.hide` off on Charts leaves the hidden games away until a reload, because `charts/cards.feature.ts` (`discover-chat`) reads it once at the start and `discover.playlists` keeps it running. Best fixed once, in the core: put the values of the `on` settings into the key. Otherwise `discover-chat` watches it itself. The check "both off: the game is back at once" in `tiles.browser.mjs` stays red until then.
 
 Solved by the core since phase 1: messages and lock, requests with a clear "not sent" or "unknown", item batches, page observer, loading on demand, `mcp` on the shared record. `public.worker.shared.ts` and `public.shared.ts` are gone.
 
@@ -540,11 +541,24 @@ The two new fields sit inside `ids` of a payment. Nothing else in "mcp.jobs" cha
 Asked from others:
 
 - `servers`: put `since` (the time before your last read) into the renewal's order. You read again after the confirm, so the gap is small.
-- `mcp`: `spend()` calls `reserve` and `settle` without a try id, so finding 1 stays possible there. Pass the same new UUID as `id` to `reserve` and as the last argument of `settle`.
+- `mcp`: done, `spend()` gives each try its id.
 - Not reviewed: how `servers/private` and `profile/copy` use the gate.
+
+### Outside review of the payment code
+
+Fixed in the gate and the record, each with a test in `gate.test.mjs` that fails on the old code:
+
+- A record belongs to who pays. A payout is keyed by the group, so its other managers are blocked too. Other spends of a group pass `payer`.
+- `since` (when the price was read) is required in every order. `pay` refuses an order without it.
+- A refusal closes only its own try. A payment that was tried twice closes as failed only by a read (`"proof"`), and never while a request is on its way.
+- Private servers: a 2xx answer with `pending: true` is "unknown" and stays open until a read proves it. An order without a real read time (missing, empty, text, 0, future) is refused. User id 0 and the try id are kept in the record. `gate.test.mjs` has a test for each.
+- The signal given to `gate.run` or `gate.pay` is looked at after the last lock check, after the record is saved, and by the core right before the request leaves. Stopped by then: "not sent". Once it left, it keeps its real or unknown end. `wire.test.mjs` stops at every single step.
+
+`servers` and `mcp` pass `since`. `mcp` also keys community payouts to the community, gives each try an id, and passes `"proof"` when a read of Roblox showed the end. Nothing is open here for other areas.
 
 ### Asked of `discover-chat`
 
+- `charts/cards.feature.ts` does not notice that `discover.hide` changes while the page is open: point 13 under "Needs from core".
 - "Mark all as read" no longer says how many chats it marked (0.8.0: "25 marked read"). Tell me if the count comes back, then `e2e-quickbuy` asks for it again.
 
 ### For other areas (`public.ts`)
@@ -607,6 +621,8 @@ Gaps the old scripts showed, built in phase 3:
 
 - The tip with a friend's name on a game tile. Streamer mode shows no tip.
 - A hidden tile fades out before its row closes. It used to jump away.
+- On Home the friends on a tile come from the people in the friends row, as in 0.8.0. It used to ask for the whole friends list once more.
+- A closed game's card waits for Roblox's message to exist, not to be on screen. Roblox may draw it again while we wait.
 - Power Search forgets private rows (own experiences, bookmarks, recent) when the account on the page changes or signs out.
 
 ### Changed old test checks

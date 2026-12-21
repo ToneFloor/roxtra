@@ -1,9 +1,9 @@
 // The Store tab: node next/build.mjs --test && RX_OUT=dist-next-test node next/test/games/store.browser.mjs
 // Breaks if: something is asked before the tab opens, a pass shows twice, spending is read without a click, a failed page empties the total,
-// or a total looks complete when it is not.
+// a total looks complete when it is not, or switching one of the two parts off takes the other with it.
 import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
-import { checks, choose, gamePage, record, ROUTES, until } from "./page.mjs";
+import { checks, choose, gamePage, press, record, ROUTES, until } from "./page.mjs";
 
 const b = await openBrowser();
 const pass = (id, name, price, over = {}) => ({ id, name, displayName: name, displayDescription: "", displayIconImageAssetId: 0, isForSale: price !== null, price, isOwned: false, ...over });
@@ -40,11 +40,24 @@ await checks(b, {
     const p = await b.page("/games/500/x", gamePage(), { ...ROUTES, [PASSES]: passes(), [SPENT]: spent }); await p.click("#tab-store a"); await until(() => tiles(p), /Zebra/, "passes"); assert.equal(spent.sent.length, 0, "not before the click");
     await p.getByRole("button", { name: "Total I spent in this game" }).click(); const box = p.getByRole("region", { name: "Total I spent in this game" });
     await until(() => box.innerText(), /2 purchases in this game\. Roblox stopped answering\. So far: your last 3 purchases/, "a failed page keeps the total");
-    await box.getByRole("button", { name: "Try again" }).click(); await until(() => box.innerText(), /3 purchases in this game\. Read 4 purchases, back to .*\. That is your whole history/, "goes on, counts a repeat once");
+    await press(box.getByRole("button", { name: "Try again" })); await until(() => box.innerText(), /3 purchases in this game\. Read 4 purchases, back to .*\. That is your whole history/, "goes on, counts a repeat once");
     assert.match(await box.innerText(), /Sword[\s\S]*R\$ 100[\s\S]*Shield ×2[\s\S]*R\$ 57/); assert.equal(await box.locator("[data-rx-private=amounts]").count(), 1, "masked in streamer mode");
     assert.ok(spent.sent.every((s) => s.method === "GET" && /transactionType=Purchase&limit=100&sortOrder=Desc/.test(s.url)));
   },
+  async "one switch at a time"() {
+    const spent = record({ data: [buy(1, 100)], nextPageCursor: null }), p = await b.page("/games/500/x", gamePage(), { ...ROUTES, [PASSES]: passes(), [SPENT]: spent }); await p.click("#tab-store a"); await until(() => tiles(p), "Zebra,Apple,Mine", "passes");
+    const tools = () => p.locator("#rx-store .tools button").allInnerTexts().then((x) => x.join()), sum = () => p.locator("#rx-store .sum .sr").textContent();
+    await press(p.getByRole("button", { name: "Total I spent in this game" })); await until(sum, "R$ 100", "total");
+    await b.set({ "store.passes": false }); await until(tools, "Total I spent in this game", "only its own button is left"); await until(() => tiles(p), "", "passes gone"); assert.equal(await sum(), "R$ 100", "the total stays");
+    await b.set({ "store.passes": true }); await until(() => tiles(p), "Zebra,Apple,Mine", "passes back"); await until(tools, "Developer products,Total I spent in this game", "both buttons");
+    await b.set({ "store.spent": false }); await until(tools, "Developer products", "spent gone"); assert.equal(await tiles(p), "Zebra,Apple,Mine", "passes stay"); assert.equal(spent.sent.length, 1);
+    await b.set({ "store.spent": true });
+  },
   async "no Store tab"() {
     const p = await b.page("/games/500/x", gamePage({ store: null }), { ...ROUTES, [PASSES]: passes() }); await p.click("#tab-rx-store a"); await until(() => tiles(p), "Zebra,Apple,Mine", "in our own tab");
+  },
+  async "no Store tab, signed out"() {
+    const p = await b.page("/games/500/x", gamePage({ store: null, signedIn: false }), { ...ROUTES, [PASSES]: passes() }), tab = p.locator("#tab-rx-store"); await tab.waitFor();
+    await b.set({ "store.passes": false }); await until(() => tab.isVisible().then(String), "false", "spending alone needs an account"); await b.set({ "store.passes": true }); await until(() => tab.isVisible().then(String), "true", "back");
   },
 });

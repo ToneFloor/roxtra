@@ -24,7 +24,7 @@ async function offerOf(kind: "Asset" | "Bundle" | "GamePass", id: number, f: Fet
     return o.ok ? o.offer : fail("not_buyable", o.reason === "limited" ? "This is a Limited: use buy_resale." : `Not buyable on the website (${o.reason}).`, { name: o.name });
   }
   const d = objectOf(r), c = isObj(d.Creator) ? d.Creator : {}, price = robux(d.PriceInRobux), productId = posInt(d.ProductId), sellerId = posInt(c.CreatorTargetId) ?? posInt(c.Id);
-  const got = posInt(d.TargetId) ?? posInt(d.GamePassId) ?? posInt(d.AssetId); // Guess: TargetId, as in Roblox's older product-info. The other two in case it moved
+  const got = posInt(d.TargetId) ?? posInt(d.GamePassId) ?? posInt(d.AssetId); // TargetId is the pass id (read on Roblox, 2026-12-21; AssetId is 0). The other two in case it moves
   if (got !== id) return another("game pass", id, got);
   if (d.IsForSale !== true) return fail("not_buyable", "This game pass is off sale.");
   if (price === null || !productId || !sellerId) return fail("price_unknown", "Could not read the game pass price.");
@@ -58,10 +58,10 @@ export const buy: Tools[string] = {
   async buy(p, f) {
     oneTarget(p);
     const kind = p.gamePassId !== undefined ? "GamePass" : kindOf(p), id = posInt(p.gamePassId ?? p.id) ?? wrong("Give id (with itemType) or gamePassId.");
-    const code = twoStep(p), uid = await me(f);
+    const code = twoStep(p), uid = await me(f), since = Date.now();
     const [offer, owned] = await Promise.all([offerOf(kind, id, f), ask(host().pay.ownedUrl(uid, kind as "Asset", id), f)]);
     // the sale ids find a payment that was made by a raw request or from a page
-    const s: Spend = { uid, kind: "buy", target: `${kind}:${id}`, check: "your inventory and roxtra_wallet transactions (transactionType Purchase).",
+    const s: Spend = { uid, since, kind: "buy", target: `${kind}:${id}`, check: "your inventory and roxtra_wallet transactions (transactionType Purchase).",
       ids: isFail(offer) ? {} : { ...(offer.collectibleItemId ? { item: offer.collectibleItemId } : {}), ...(offer.productId ? { product: offer.productId } : {}) } };
     const prior = await priorSpend(s, p, async () => owned.ok && owned.data === true ? { bought: true, alreadyOwned: true } : null);
     if (prior) return prior;
@@ -78,7 +78,7 @@ export const buy: Tools[string] = {
 
   async buy_resale(p, f) {
     const item = itemId(p), code = twoStep(p), uid = await me(f);
-    const s: Spend = { uid, kind: "buy_resale", target: item, check: "roxtra_inventory resellable_copies and roxtra_wallet transactions (transactionType Purchase)." };
+    const s: Spend = { uid, since: Date.now(), kind: "buy_resale", target: item, check: "roxtra_inventory resellable_copies and roxtra_wallet transactions (transactionType Purchase)." };
     // Keyed by the item, not the copy: the next cheapest listing is another copy, so buying that would be a second purchase.
     const prior = await priorSpend(s, p, async (job) => { await myCopy(item, str(job.ids?.instance), uid, f); return { bought: true, collectibleItemInstanceId: job.ids?.instance }; });
     if (prior) return prior;

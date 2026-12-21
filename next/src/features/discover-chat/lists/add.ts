@@ -9,8 +9,9 @@ import type { Game } from "../public";
 import { MAX_NAME, type PlaylistState } from "./playlists";
 import { changeLists, playlists } from "./playlistStore";
 
-export async function openAdd(anchor: HTMLElement, game: Game, all: () => void): Promise<void> {
+export async function openAdd(signal: AbortSignal, anchor: HTMLElement, game: Game, all: () => void): Promise<void> {
   const state = await playlists();
+  if (signal.aborted) return;
   const item = { universeId: game.universeId, rootPlaceId: game.placeId, name: game.name }, rows = h("div"), foot = h("div"), error = h("p", { class: "small", role: "alert", style: { color: "var(--rx-neg)" } });
   const save = <T>(p: Promise<T>): Promise<T> => { error.textContent = ""; return p.catch((e: unknown) => { error.textContent = e instanceof Error ? e.message : "Could not save."; throw e; }); };
   const draw = (s: PlaylistState) => rows.replaceChildren(...s.lists.map((l) => {
@@ -30,5 +31,7 @@ export async function openAdd(anchor: HTMLElement, game: Game, all: () => void):
   } }).el;
   draw(state); foot.append(more());
   const pop = openPopover(anchor, { label: "Save to playlist", body: h("div", { style: { display: "grid", gap: "8px", width: "240px" } }, h("h3", null, "Save to playlist"), rows, foot, error,
-    button({ label: "All playlists", size: "s", wide: true, onPress: () => { pop.close(); all(); } }).el) });
+    button({ label: "All playlists", size: "s", wide: true, onPress: () => { pop.close(); all(); } }).el) }), close = () => pop.close();
+  signal.addEventListener("abort", close, { once: true });
+  void pop.closed.then(() => signal.removeEventListener("abort", close));
 }

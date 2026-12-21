@@ -568,12 +568,76 @@ One reviewer read everything that acts on the account, money and saved data. Ten
 
 Not covered by any check: the picture swap in the banned header, and that a page script can't press the pills (the kit's `real` guard has its own test).
 
-### Browser scripts, none of them run yet
+### Browser scripts
 
-`node next/build.mjs --test`, then with `RX_OUT=dist-next-test`: `next/test/communities/{community,list,configure,creator,banned}.browser.mjs`.
+First `node next/build.mjs --test`, then each with `RX_OUT=dist-next-test`:
 
-Old scripts that cover this area: `test/e2e-groupextras`, `e2e-communitylayout`, `e2e-groupconfig`, `e2e-creator`, `e2e-banned` (case 1 calls live Roblox), `e2e-peekgroups-trusted`, and the People search part of `e2e-navsuggest`. Expect failures on selectors only:
+- New: `next/test/communities/{community,list,configure,creator,banned}.browser.mjs`.
+- Old, all six ported: `test/e2e-communitylayout`, `e2e-groupextras`, `e2e-groupconfig`, `e2e-creator`, `e2e-banned` (its first case reads live Roblox, as before), `e2e-peekgroups-trusted`.
+- The old ones share `next/test/communities/kit.mjs`: press, pick, switch, drag, read a table, colours as people see them.
 
-- Kept: `#rx-cl-btn`, `#rx-cl-lay`, `[data-key]`, `.rx-gx-created`, `-visits`, `-funds`, `-hidden`, `-check`, `#rx-gl-bar`, `.rx-gl-pin`, `.rx-gx-folder`, `.rx-gx-add`, `.rx-gx-pend`, `#rx-gc`, `.rx-gc-jump`, `#rx-gx-leave`, `#rx-banned`, `#rx-sb-card`.
-- Gone: `.rx-gx-card`, `.rx-gx-modal`, `.rx-gx-row`, `.rx-gc-*`, `#rx-confirm`, `#rx-creator`, `.rx-cr-*`, `.rx-cf-*`, `#rx-banned-outfit`, `.rx-bp-*`, and every native select. The windows are the kit's dialogs.
-- The layout editor has grips and a keyboard way instead of arrow buttons. A folder is deleted from its "..." menu.
+First run on the PC (build 948f8c0): all five new scripts stopped at their first problem. By reading, all five causes were in the scripts:
+
+- The settings tab of a new install covered ours. A covered tab holds its requests and draws no lists (`banned`, probably `community`). It is closed first now.
+- A press in the moment a control fades in does not count, on purpose (`configure`, `creator`, maybe `community`). The scripts now wait for the fade.
+- `list` counted our own "New folder" row, which stands first on purpose, as one of Roblox's.
+
+Second run on the PC (build 22f9d81, without the two pushes that rewrote and split the scripts):
+
+- Passed: `configure`, `e2e-peekgroups-trusted`.
+- `banned`, `community`, `list` and `creator` in `next/test` stopped at lines that were already replaced. They need a run on a newer build.
+- Product, one fault: the layout panel opened downward over Roblox's chat bar. It opens upward now, or ends above the bar. Built, not yet checked in a browser.
+- Scripts: `e2e-communitylayout` found every button of the open panel; `e2e-creator` read the middle of a long table; `e2e-groupconfig` expected other words for "still pending"; `e2e-groupextras` waited for a button that is pale until the mouse is on it; `e2e-banned` had half an avatar in its mocks.
+- `e2e-creator`, Spending button: nothing changed here. trades-money made it float clear of the chat after that build.
+
+All eleven scripts now go on after a part that stops. In the five new ones a read without a mock is listed and no longer fails the script: other areas ask for things too. A write without a mock still fails it.
+
+### Phase 3: gaps the old scripts found, built
+
+- "Pending requests" stays the last thing in the list when Roblox adds rows or moves them to a nested list, and is not asked twice.
+- Folders and "New folder" move along when Roblox puts the rows in a nested list. Nothing of ours stays behind.
+- The layout editor ends above Roblox's chat bar and scrolls inside.
+- The dashboard asks for 25 transactions, not 100.
+- The dashboard's filter matches the text as typed: "game 1" is not "Game 21".
+- Banned page: the gaps between the cards and the crop and size of the portrait did not apply, because the kit's `swap` wraps what it draws.
+
+### Phase 3: assertions that changed
+
+| Script | Before | Now | Why |
+|---|---|---|---|
+| communitylayout | empty Events says "nothing to show" | "Events (empty now)" | new text in the editor |
+| communitylayout | Enter on an arrow button moves a part | Space and arrows on the grip, and the focus stays | arrow buttons are gone |
+| communitylayout | no `:has()` in one style of ours | in every style that has our class names | there is more than one style now |
+| communitylayout, peekgroups | a colour as written in the style | the colour people see, see-through ones laid over what is behind | the kit uses see-through colours |
+| groupextras | "+ New folder" | "New folder" with a plus icon | kit button |
+| groupextras | contrast of the delete x | contrast of the folder button and "Delete folder" | it is a menu item now |
+| groupextras | error 500 while leaving is "failed" | "may or may not have worked", with the name listed | decision 24: an unclear answer is not a "no" |
+| groupconfig | a closed card draws its tabs | it draws none and asks nothing, not even membership | stricter |
+| groupconfig | "bulk controls disabled" counts every button | the hidden Stop button is left out | it is not on screen |
+| groupconfig | "Choose a second role." | the same without the full stop | new text |
+| groupconfig | revenue tiles | one total, its change, one line of facts; same numbers | the view of trades-money |
+| groupconfig | "Pending in range", "Funds available" | "Pending", "Funds" | the same line of facts |
+| creator | a tab per owner | the owner menu | see "What works differently" |
+| creator | money is on the page | it has its own tab and is asked for only when opened | stricter |
+| creator | a community that hides its money has no money part | the tab says "Hidden for your role"; no amounts, no transactions asked | it says why |
+| creator | 26 rows with the head | 25 rows | the head is not a row of data |
+| creator | old tile names, "Group payouts" | Visits, At DevEx rate, Pending, Revenue; "Payouts" | new texts |
+| banned | all 21 worn items are drawn at once | the chip counts them all, 12 cards first, all of them after "Show all" | "Show all" instead of arrows |
+| banned | exactly 21 worn items | exactly the items in Roblox's own answer in that run, each id with its card, and more than 12 | this is a live account: 21 items on 2026-12-15, 20 cards in the second run. A dropped item still fails |
+| banned | page errors, except from Roblox's CDN scripts | also not those of Roblox's live error page, unless a frame of the extension is in them | that page comes through the faked redirect, and its scripts are stopped |
+| banned | one page has no arrows | a short list has no "Show all" | the same |
+| banned | game address ends after the id | it may go on with `/-` | the address our games use everywhere |
+| banned | the viewer comes before the grid in one parent | before it in the page, and above it on screen | the viewer has its own box |
+| peekgroups | a script click on the confirm sends nothing | the same, once the button is awake, and the window stays | else the half second of sleep would prove it |
+
+### Phase 3: stand-in pages that changed
+
+- groupextras: the funds part is signed in; plain `/communities` has the signed-in mark and the side list.
+- creator: the transactions page has `#transactions-web-app`.
+- banned: the mocked avatar has all six scales. It had one, and the avatar reader refuses half an answer on purpose.
+- banned: mocked pages carry Roblox's signed-in mark. Without it no portrait and no 3D is asked for.
+- banned and peekgroups: a request without a mock is stopped. It never reaches live Roblox.
+
+### Phase 3: Needs, words I can't see from here
+
+None left. The second run on the PC proved the words of trades-money and home-friends.

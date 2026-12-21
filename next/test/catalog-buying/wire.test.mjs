@@ -5,7 +5,7 @@ import { fakeChrome, fakePage, fakeRoblox, later, load, startWorker } from "../k
 
 const U = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const HAT = { kind: "Asset", id: 1 };
-let R, asked, W, page;
+let R, asked, W, page, step = () => {}, buyAnswer = null;
 const buys = () => asked.filter((q) => /purchase/.test(q.url));
 const jobs = async () => Object.values((await chrome.storage.local.get("mcp.jobs"))["mcp.jobs"] ?? {});
 async function tab(uid = 10) { // a page script with its own state, like a second tab or a reload
@@ -13,20 +13,22 @@ async function tab(uid = 10) { // a page script with its own state, like a secon
   const ctx = { signal: new AbortController().signal };
   return { ...M, gate: M.gateFor(ctx), uid };
 }
-beforeEach(async () => {
+const world = async () => {
   fakeChrome(); page = fakePage("https://www.roblox.com/catalog");
   R = { uid: 10, owned: false, buy: () => ({ json: { purchased: true, purchaseResult: "Purchase transaction success.", pending: false } }) };
   const user = page.el("meta", { name: "user-data" }); user.dataset = { userid: "10" }; page.head.append(user);
   asked = fakeRoblox((q) => {
+    step(q.url);
     if (q.url.includes("/users/authenticated")) return R.uid ? { json: { id: R.uid } } : { status: 401 };
     if (q.url.includes("/is-owned")) return R.owned instanceof Object ? R.owned : { json: R.owned };
     if (q.url.endsWith("/currency")) return { json: { robux: 1000 } };
     if (/assets\/1\/details/.test(q.url)) return { json: { AssetId: 1, Name: "Hat 1", PriceInRobux: 55, IsForSale: true, ProductId: 9001, Creator: { CreatorTargetId: 7, CreatorType: "User", Name: "Maker" }, CollectibleItemId: U(1), CollectibleProductId: U(51) } };
-    if (/purchase/.test(q.url)) return R.buy(q);
+    if (/purchase/.test(q.url)) return (buyAnswer ?? R.buy)(q);
     return { status: 404 };
   });
   W = await startWorker('export { worker } from "./features/catalog-buying/worker";');
-});
+};
+beforeEach(world);
 
 test("bought through page, worker and storage: one request, and the record is closed", async () => {
   const { gate } = await tab(), c = await gate.check(HAT);
@@ -73,8 +75,8 @@ test("answers of the core: rate limit and refusals are clear, an account change 
 });
 
 test("the worker takes only a page's payments: no payouts, bad ids or foreign senders", async () => {
-  const spend = { uid: 10, kind: "buy", target: "Asset:1", quote: 55, ids: { name: "Hat", cookie: "x" } };
-  for (const bad of [{ ...spend, kind: "payout" }, { ...spend, uid: "10" }, { ...spend, target: "" }, { ...spend, quote: -1 }, { ...spend, ids: [] }]) await W.send("rx-pay-reserve", { spend: bad, id: U(5) });
+  const spend = { uid: 10, kind: "buy", target: "Asset:1", quote: 55, since: Date.now(), ids: { name: "Hat", cookie: "x" } };
+  for (const bad of [{ ...spend, kind: "payout" }, { ...spend, uid: "10" }, { ...spend, target: "" }, { ...spend, quote: -1 }, { ...spend, ids: [] }, { ...spend, since: undefined }]) await W.send("rx-pay-reserve", { spend: bad, id: U(5) });
   await W.send("rx-pay-reserve", { spend, id: "short" }); await W.send("rx-pay-reserve", { spend, id: U(5) }, { id: "roxtra-test", frameId: 0, url: "https://evil.example/", tab: { id: 1 } });
   assert.equal((await jobs()).length, 0);
   await W.send("rx-pay-reserve", { spend, id: U(5) });
@@ -95,4 +97,36 @@ test("onPurchase: another tab hears of a purchase once, not of a refused one, an
   undo.forEach((f) => f()); R.buy = () => ({ json: { purchased: true, pending: false } });
   await gate.pay((await gate.check(HAT)).order); await later(20);
   assert.deepEqual(heard, [10]);
+});
+
+// ── the signal is given to the gate only: the page itself stays open, so nothing else can stop the request ──
+const line = { key: "Asset:1", kind: "Asset", id: 1, name: "Hat 1", expected: 55, resale: false };
+/** Buys once. `at`: the signal ends with that request or message, counted from the first one of `run` or `pay`. */
+async function stopAt(how, at) {
+  await world();
+  const { gate } = await tab(), stop = new AbortController(), steps = [], post = chrome.runtime.sendMessage;
+  const c = how === "pay" ? await gate.check(HAT) : null;
+  step = (what) => { if (steps.push(what) - 1 === at) stop.abort(); };
+  chrome.runtime.sendMessage = (m) => { step(m.type); return post(m); };
+  const end = c ? await gate.pay(c.order, { signal: stop.signal }) : await gate.run([line], { viewer: 10, signal: stop.signal, progress() {} });
+  step = () => {};
+  return { end, steps, aborted: stop.signal.aborted };
+}
+for (const how of ["run", "pay"]) test(`gate.${how}: stopped at any step before the request leaves, nothing is sent and nothing stays open`, async () => { // breaks if the signal does not reach the request itself, or a check after it is missing
+  const { steps } = await stopAt(how, -1), leaves = steps.findIndex((u) => /purchase/.test(u));
+  assert.ok(steps.slice(0, leaves).includes("rx-pay-reserve") && /authenticated/.test(steps[leaves - 1]), steps.join()); // the core's own look at the account is the last step
+  for (let k = 0; k < leaves; k++) {
+    const { end, aborted } = await stopAt(how, k), where = `step ${k}, ${steps[k]}`;
+    assert.ok(aborted, where); assert.equal(buys().length, 0, where);
+    if (how === "run") assert.deepEqual([end.bought, end.failed, end.unknown, end.notSent, end.stoppedByUser, end.reason], [[], null, null, ["Asset:1"], true, "Stopped."], where);
+    else assert.deepEqual([end.kind, end.code], ["refused", "Stopped"], where);
+    assert.ok((await jobs()).every((j) => j.state === "failed"), where);
+  }
+});
+test("stopped after the request left: it keeps its real end, or stays unknown", async () => { // breaks if a stop is reported as "not sent" without looking
+  const { steps } = await stopAt("run", -1), left = steps.findIndex((u) => /purchase/.test(u));
+  let r = await stopAt("run", left); assert.ok(r.aborted); assert.deepEqual([r.end.bought, r.end.notSent, buys().length, (await jobs())[0].state], [["Asset:1"], [], 1, "done"]);
+  buyAnswer = () => "lost";
+  try { r = await stopAt("run", left); } finally { buyAnswer = null; }
+  assert.ok(r.aborted); assert.deepEqual([r.end.unknown, r.end.notSent, buys().length, (await jobs())[0].state], ["Asset:1", [], 1, "unknown"]);
 });

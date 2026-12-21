@@ -84,6 +84,7 @@ export const profileRoutes = (log = [], world = { friend: true, status: "Request
   "https://users.roblox.com/v1/users": { data: [{ id: THEM, name: "them", displayName: "Them" }] },
   "https://groups.roblox.com/v1/users/*/groups/roles*": { data: [{ group: { id: 4199740 }, role: { name: "Video Star", rank: 1 } }] },
   "https://friends.roblox.com/v1/users/10/friends/statuses*": () => { log.push("live status"); return { json: { data: [{ id: THEM, status: world.status }] } }; },
+  "https://friends.roblox.com/v1/user/following-exists": { followings: [] }, // the profile area's "Follows you": a read, though Roblox wants a POST
   "https://friends.roblox.com/v1/my/trusted-friends/42/status": () => { log.push("live trust"); return { json: { status: world.trust } }; },
   "https://friends.roblox.com/v1/users/42/*trusted-friend*": (q) => { log.push(`POST ${q.url().split("/").at(-1)}`); return { json: {} }; },
 });
@@ -103,3 +104,19 @@ export const hoverRoutes = (log = []) => ({
 });
 /** Other areas run on these pages too, and their requests are not answered here. What must stay empty: friend requests of ours, and errors in our files. */
 export const wrong = (b) => [...b.leaks.filter((l) => !l.startsWith("GET") && l.includes("//friends.roblox.com/")), ...b.errors.filter((e) => /home-friends/.test(e))];
+
+/** One run shows everything: a step that fails is said, and the next one still runs. `clean` puts the page back after a failure (close what is open, pointer away).
+ *  A step that later ones can't do without is given `must`: then the script ends there. */
+export function steps(name, b, clean = async () => {}) {
+  b.ctx.setDefaultTimeout(10_000);
+  let bad = 0;
+  const step = async (what, run, { must = false } = {}) => {
+    try { await run(); console.log(`PASS  ${name}: ${what}`); } catch (e) {
+      bad++; process.exitCode = 1;
+      console.log(`FAIL  ${name}: ${what}\n${String(e?.stack ?? e).split("\n").slice(0, 25).join("\n")}`);
+      if (must) throw new Error(`${name}: stopped, the rest needs "${what}"`);
+      await clean().catch(() => {});
+    }
+  };
+  return { step, done: () => console.log(bad ? `${name}: ${bad} failed` : `${name}: all passed`) };
+}

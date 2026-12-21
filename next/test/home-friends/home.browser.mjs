@@ -3,7 +3,8 @@
 // changes privacy, sections jump out of order, Continue loses one of Roblox's tiles, or switching everything off leaves something behind.
 import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
-import { day, homePage, homeRoutes, ME, month, put, stored, wrong } from "./mocks.mjs";
+import { shown as whole } from "../discover-chat/world.mjs";
+import { day, homePage, homeRoutes, ME, month, put, stored, steps, wrong } from "./mocks.mjs";
 
 const PINS = `roxtra.friends.pins@${ME}`, SETTINGS = "https://apis.roblox.com/user-settings-api/v1/user-settings";
 const until = (page, run, arg) => page.waitForFunction(run, arg, { timeout: 8000 });
@@ -16,73 +17,93 @@ try {
     [`${SETTINGS}/settings-and-options`]: () => { log.push("privacy"); return { json: { whoCanJoinMeInExperiences: { currentValue: set.join, options: options(["All", "Friends", "NoOne"]) }, whoCanSeeMyOnlineStatus: { currentValue: set.online, options: options(["AllUsers", "Friends", "NoOne"]) } } }; },
     [SETTINGS]: (q) => { posts.push(JSON.parse(q.postData())); return set.refuse ? { status: 400 } : { json: {} }; },
   });
+  const { step, done } = steps("home", b, async () => { await page?.keyboard.press("Escape"); await page?.mouse.move(2, 2); });
+  let page;
 
-  // far below: only what is on screen may ask
-  const far = await b.page("/home", homePage({ gap: 3000 }), routes);
-  await far.waitForTimeout(1500);
-  assert.deepEqual(log, [], "nothing is asked while the friends row is far below");
-  await far.close();
+  await step("nothing is asked far above the row", async () => {
+    // far below: only what is on screen may ask
+    const far = await b.page("/home", homePage({ gap: 3000 }), routes);
+    await far.waitForTimeout(1500);
+    assert.deepEqual(log, [], "nothing is asked while the friends row is far below");
+    await far.close();
+  });
 
-  const page = await b.page("/home", homePage(), routes);
-  await until(page, () => document.querySelectorAll(".rx-home-meta").length > 5);
-  // the last friend is outside the row's own scroll box: untouched until someone scrolls there
-  const kit = page.locator('.friends-carousel-tile:has(a[href*="/112/"])');
-  assert.equal(await kit.locator(".rx-home-meta").count(), 0, "a tile nobody can see is not dressed");
-  await kit.evaluate((t) => { t.closest(".friends-carousel-list-container-not-full").scrollLeft = 9999; });
-  await kit.locator(".rx-hm-user").waitFor();
-  await kit.evaluate((t) => { t.closest(".friends-carousel-list-container-not-full").scrollLeft = 0; });
-  const lines = await page.$$eval(".friends-carousel-tile", (ts) => Object.fromEntries(ts.map((t) => [t.querySelector(".text-truncate-end").textContent, [...t.querySelectorAll(".rx-hm-title,.rx-home-meta>div")].map((n) => n.textContent)])));
-  assert.deepEqual(lines["Zed Z"], ["brother", "@zed", "Playing Adopt Me! · Nursery"]);
-  assert.deepEqual(lines["Bo"], ["@bo", "Playing Blox <b>Fruits</b> · Sea <i>One</i>"], "text, never HTML");
-  assert.deepEqual([lines["Fay"], lines["Kit"], lines["Add Friends"]], [["@fay", "Offline"], ["@kit"], []]);
-  assert.deepEqual([log.filter((l) => l.startsWith("names")).length, log.filter((l) => l.startsWith("status")).length, log.filter((l) => l.startsWith("places")).length], [1, 1, 1], "one request each");
-  const first = () => page.$$eval(".friends-carousel-tile", (ts) => ts.sort((x, y) => x.getBoundingClientRect().x - y.getBoundingClientRect().x).slice(0, 3).map((t) => t.querySelector(".text-truncate-end").textContent));
-  assert.deepEqual(await first(), ["Add Friends", "Ivy", "Zed Z"], "my pin first, the other account's pin nowhere");
-  assert.equal(await page.locator("#friend-tile-button .rx-pin").count(), 0, "no button inside Roblox's button");
+  await step("the friends row", async () => {
+    page = await b.page("/home", homePage(), routes);
+    await until(page, () => document.querySelectorAll(".rx-home-meta").length > 5);
+    // the last friend is outside the row's own scroll box: untouched until someone scrolls there
+    const kit = page.locator('.friends-carousel-tile:has(a[href*="/112/"])');
+    assert.equal(await kit.locator(".rx-home-meta").count(), 0, "a tile nobody can see is not dressed");
+    await kit.evaluate((t) => { t.closest(".friends-carousel-list-container-not-full").scrollLeft = 9999; });
+    await kit.locator(".rx-hm-user").waitFor();
+    await kit.evaluate((t) => { t.closest(".friends-carousel-list-container-not-full").scrollLeft = 0; });
+    const lines = await page.$$eval(".friends-carousel-tile", (ts) => Object.fromEntries(ts.map((t) => [t.querySelector(".text-truncate-end").textContent, [...t.querySelectorAll(".rx-hm-title,.rx-home-meta>div")].map((n) => n.textContent)])));
+    assert.deepEqual(lines["Zed Z"], ["brother", "@zed", "Playing Adopt Me! · Nursery"]);
+    assert.deepEqual(lines["Bo"], ["@bo", "Playing Blox <b>Fruits</b> · Sea <i>One</i>"], "text, never HTML");
+    assert.deepEqual([lines["Fay"], lines["Kit"], lines["Add Friends"]], [["@fay", "Offline"], ["@kit"], []]);
+    assert.deepEqual([log.filter((l) => l.startsWith("names")).length, log.filter((l) => l.startsWith("status")).length, log.filter((l) => l.startsWith("places")).length], [1, 1, 1], "one request each");
+    const first = () => page.$$eval(".friends-carousel-tile", (ts) => ts.sort((x, y) => x.getBoundingClientRect().x - y.getBoundingClientRect().x).slice(0, 3).map((t) => t.querySelector(".text-truncate-end").textContent));
+    assert.deepEqual(await first(), ["Add Friends", "Ivy", "Zed Z"], "my pin first, the other account's pin nowhere");
+    assert.equal(await page.locator("#friend-tile-button .rx-pin").count(), 0, "no button inside Roblox's button");
+  });
 
-  // sections and Continue. Places are read after everything has glided there
-  await page.locator('[data-rx="playtime"] .line').waitFor();
-  await until(page, () => document.querySelectorAll("[data-rx-cont]").length === 2);
-  await page.waitForTimeout(700);
-  const sections = await page.evaluate(() => [...document.querySelectorAll(".wrap>*")].filter((e) => e.getBoundingClientRect().height).sort((x, y) => x.getBoundingClientRect().y - y.getBoundingClientRect().y).map((e) => e.dataset.rxHs));
-  assert.deepEqual(sections, ["friends", "roxtra", "develop", "sort:continue", "sort:favorites", "sort:recommended"], "event banner hidden, Continue and Favorites under the friends");
-  const cont = await page.$$eval("#Continue>*", (cs) => ({ all: cs.length, seen: cs.filter((c) => c.offsetWidth).sort((x, y) => x.getBoundingClientRect().x - y.getBoundingClientRect().x).map((c) => c.querySelector(".text-title-medium").textContent) }));
-  assert.deepEqual(cont, { all: 6, seen: ["Gamma", "Alpha", "Sevens <b>x</b>", "Test Place"] }, "played order, private game added, Roblox's four tiles still there");
-  assert.equal(await page.locator("#Recommended [style*=order]").count(), 0, "the same games elsewhere are left alone");
-  await until(page, () => /9K playing/.test(document.querySelector("#Recommended .rx-pc")?.textContent));
-  await page.evaluate(() => { document.querySelector('#Recommended [data-testid="tile-footer-right"]').innerHTML = '<span class="icon-filled-person-play"></span><span>8K</span>'; });
-  await until(page, () => !document.querySelector("#Recommended .rx-pc"));
+  await step("sections and Continue", async () => {
+    // sections and Continue. Places are read after everything has glided there
+    await page.locator('[data-rx="playtime"] .line').waitFor();
+    await until(page, () => document.querySelectorAll("[data-rx-cont]").length === 2);
+    await page.waitForTimeout(700);
+    const sections = await page.evaluate(() => [...document.querySelectorAll(".wrap>*")].filter((e) => e.getBoundingClientRect().height).sort((x, y) => x.getBoundingClientRect().y - y.getBoundingClientRect().y).map((e) => e.dataset.rxHs));
+    assert.deepEqual(sections, ["friends", "roxtra", "develop", "sort:continue", "sort:favorites", "sort:recommended"], "event banner hidden, Continue and Favorites under the friends");
+    const cont = await page.$$eval("#Continue>*", (cs) => ({ all: cs.length, seen: cs.filter((c) => c.offsetWidth).sort((x, y) => x.getBoundingClientRect().x - y.getBoundingClientRect().x).map((c) => c.querySelector(".text-title-medium").textContent) }));
+    assert.deepEqual(cont, { all: 6, seen: ["Gamma", "Alpha", "Sevens <b>x</b>", "Test Place"] }, "played order, private game added, Roblox's four tiles still there");
+    assert.equal(await page.locator("#Recommended [style*=order]").count(), 0, "the same games elsewhere are left alone");
+  });
 
-  // playtime and games you develop
-  assert.equal(await page.locator('[data-rx="playtime"] .num .sr').first().textContent(), "55m", "today, of this account only");
-  assert.equal(log.includes("develop"), false, "closed: nothing asked");
-  await page.locator("#rx-dev button").first().click();
-  await page.locator("#rx-dev h3").first().waitFor();
-  assert.deepEqual(await page.locator("#rx-dev h3").allInnerTexts(), ["New <i>one</i>", "Old one"], "newest first");
+  await step("player counts", async () => {
+    await until(page, () => /9K playing/.test(document.querySelector("#Recommended .rx-pc")?.textContent));
+    await page.evaluate(() => { document.querySelector('#Recommended [data-testid="tile-footer-right"]').innerHTML = '<span class="icon-filled-person-play"></span><span>8K</span>'; });
+    await until(page, () => !document.querySelector("#Recommended .rx-pc"));
+  });
 
-  // pins: a script can't, a person can
-  await page.evaluate(() => document.querySelector('.friends-carousel-tile:has(a[href*="/101/"]) .rx-pin').click());
-  await page.waitForTimeout(300);
-  assert.deepEqual(await stored(b, PINS), [110], "a script's click pins nobody");
-  const zed = page.locator('.friends-carousel-tile:has(a[href*="/101/"])').first();
-  await zed.hover(); await zed.locator(".rx-pin").click();
-  await until(page, () => document.querySelector('.friends-carousel-tile:has(a[href*="/101/"]) .rx-pin').getAttribute("aria-pressed") === "true");
-  assert.deepEqual([await stored(b, PINS), await stored(b, "roxtra.friends.pins@77")], [[110, 101], [101]]);
+  await step("playtime and games you develop", async () => {
+    assert.equal(await page.locator('[data-rx="playtime"] .num .sr').first().textContent(), "55m", "today, of this account only");
+    assert.equal(log.includes("develop"), false, "closed: nothing asked");
+    await page.locator("#rx-dev button").first().click();
+    await page.locator("#rx-dev h3").first().waitFor();
+    assert.deepEqual(await page.locator("#rx-dev h3").allInnerTexts(), ["New <i>one</i>", "Old one"], "newest first");
+  });
 
-  // Roblox gives a tile another person: the old name and pin go
-  await page.evaluate(() => { for (const a of document.querySelectorAll('a[href*="/users/104/"]')) a.href = a.href.replace("104", "112"); });
-  await until(page, () => ![...document.querySelectorAll(".rx-hm-user")].some((n) => n.textContent === "@cy"));
+  await step("pins", async () => {
+    // pins: a script can't, a person can
+    await page.evaluate(() => document.querySelector('.friends-carousel-tile:has(a[href*="/101/"]) .rx-pin').click());
+    await page.waitForTimeout(300);
+    assert.deepEqual(await stored(b, PINS), [110], "a script's click pins nobody");
+    const zed = page.locator('.friends-carousel-tile:has(a[href*="/101/"])').first();
+    await zed.hover(); await whole(zed.locator(".rx-pin")); await zed.locator(".rx-pin").click(); // it fades in, and a press on something half visible does not count
+    await until(page, () => document.querySelector('.friends-carousel-tile:has(a[href*="/101/"]) .rx-pin').getAttribute("aria-pressed") === "true");
+    assert.deepEqual([await stored(b, PINS), await stored(b, "roxtra.friends.pins@77")], [[110, 101], [101]]);
+  });
 
-  // privacy: off by default; nothing before Yes
-  assert.equal(await page.locator('[data-rx="privacy"]').count(), 0);
-  await b.set({ "home.privacy": true });
-  await page.locator('[data-rx="privacy"]').waitFor();
-  assert.equal(log.includes("privacy"), false, "nothing read before a press");
+  await step("a tile becomes another person", async () => {
+    // Roblox gives a tile another person: the old name and pin go
+    await page.evaluate(() => { for (const a of document.querySelectorAll('a[href*="/users/104/"]')) a.href = a.href.replace("104", "112"); });
+    await until(page, () => ![...document.querySelectorAll(".rx-hm-user")].some((n) => n.textContent === "@cy"));
+  });
 
-  // everything off: nothing left
-  await b.set(Object.fromEntries(["home.usernames", "home.status", "home.pins", "friends.categorize", "home.order", "home.hideEvent", "home.playtime", "home.develop", "home.playerCounts", "home.continueAccurate", "home.continuePrivate", "home.customizeButton", "home.privacy"].map((k) => [k, false])));
-  await page.waitForTimeout(1200);
-  assert.deepEqual(await page.evaluate(() => ({ left: document.querySelectorAll(".rx-home-meta,.rx-pin,.rx-hm-title,.rx-hm-best,.rx-pc,[data-rx-cont],[data-rx-cont-off],#rx-dev,#rx-home,#rx-hl-btn").length, styled: document.querySelectorAll('.game-home-page-container [style*="order"]').length })), { left: 0, styled: 0 });
-  assert.deepEqual([posts, wrong(b)], [[], []]);
-  console.log("PASS home", log.length, "requests");
+  await step("privacy is off, and reads nothing before a press", async () => {
+    // privacy: off by default; nothing before Yes
+    assert.equal(await page.locator('[data-rx="privacy"]').count(), 0);
+    await b.set({ "home.privacy": true });
+    await page.locator('[data-rx="privacy"]').waitFor();
+    assert.equal(log.includes("privacy"), false, "nothing read before a press");
+  });
+
+  await step("everything off leaves nothing", async () => {
+    // everything off: nothing left
+    await b.set(Object.fromEntries(["home.usernames", "home.status", "home.pins", "friends.categorize", "home.order", "home.hideEvent", "home.playtime", "home.develop", "home.playerCounts", "home.continueAccurate", "home.continuePrivate", "home.customizeButton", "home.privacy"].map((k) => [k, false])));
+    await page.waitForTimeout(1200);
+    assert.deepEqual(await page.evaluate(() => ({ left: document.querySelectorAll(".rx-home-meta,.rx-pin,.rx-hm-title,.rx-hm-best,.rx-pc,[data-rx-cont],[data-rx-cont-off],#rx-dev,#rx-home,#rx-hl-btn").length, styled: document.querySelectorAll('.game-home-page-container [style*="order"]').length })), { left: 0, styled: 0 });
+    assert.deepEqual([posts, wrong(b)], [[], []]);
+  });
+  done();
 } finally { await b.close(); }
