@@ -90,7 +90,8 @@ export function openEditor(ctx: Ctx, hello: Hello, host: (s: Say) => void): void
     line.classList.toggle("warn", !!wrong.length);
     line.textContent = wrong.length ? wrong[0]!.text : n ? `${n} ${n === 1 ? "change" : "changes"} not saved` : "Everything is saved";
   };
-  box.append(h("div", { class: "app" }, h("div", { class: "left" }, stage.el, wornList(e)), right, h("div", { class: "bar" }, undo.el, redo.el, line, cart.el, drop.el, saveBox)));
+  // Save is far left: Roblox's chat bar lies over the bottom right corner, our own messages over the middle, and a covered Save does nothing
+  box.append(h("div", { class: "app" }, h("div", { class: "left" }, stage.el, wornList(e), h("div", { class: "bar" }, line, saveBox, drop.el, h("span", { class: "gap" }), undo.el, redo.el, cart.el)), right));
   e.home();
 
   // ── one change, three places to show it ──

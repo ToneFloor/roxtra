@@ -1,11 +1,11 @@
-// Purchase and visibility helpers (src/content/buyhelpers.ts).
+// Purchase and visibility helpers (catalog-buying: buy/balance, cards/paid, missing/).
 // Phase A: LIVE roblox.com, logged out: paid-access badge on /charts, hidden item /catalog/1028604, restricted experience /games/134080000.
 // Phase B: MOCK ONLY: the purchase dialog (needs a login to open for real), Plus lines, laziness/batching of the card lookup, a hidden bundle,
 //          a moderated (Blocked) thumbnail, a restricted experience with no public record, settings switches. Nothing is ever confirmed or bought.
-// Run: RX_OUT=dist-buy node build.mjs chrome && RX_OUT=dist-buy node test/e2e-buy.mjs   (SHOTS=<dir> for screenshots)
-import { chromium } from "playwright";
+// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-buy.mjs   (SHOTS=<dir> for screenshots)
 import { launchTempContext } from "./temp-profile.mjs";
-import path from "node:path"; import fs from "node:fs"; import os from "node:os";
+import { closeWelcome } from "../next/test/catalog-buying/world.mjs";
+import path from "node:path"; import fs from "node:fs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
 const ctx = await launchTempContext("rx-buy-", { channel: "chromium", headless: true, viewport: { width: 1280, height: 900 },
@@ -20,8 +20,9 @@ const html = (route, body, status = 200) => route.fulfill({ status, contentType:
 const num = (s) => Number(String(s).replace(/[^\d]/g, ""));
 
 try {
+  await closeWelcome(ctx);
   const page = await ctx.newPage();
-  page.on("pageerror", (e) => { if (/buyhelpers|page-(game|item|bundle|home|discover)/.test(e.stack || "")) errs.push(e.message); });
+  page.on("pageerror", (e) => { if (/chrome-extension:/.test(e.stack || "")) errs.push(e.message); });
 
   // ── Phase A: live, logged out ───────────────────────────────────────────────
   // A1 paid-access badge on the live charts page. The expected prices come from an independent fetch of the same public API.
@@ -98,8 +99,8 @@ try {
   // ── Phase B: MOCK ONLY ──────────────────────────────────────────────────────
   const leaks = [];
   const mp = await ctx.newPage();
-  mp.on("pageerror", (e) => { if (/buyhelpers|page-(game|item|bundle|home|discover)/.test(e.stack || "")) errs.push(e.message); });
-  mp.on("console", (m) => { if (m.type() === "error" && /Uncaught|buyhelpers|rx-/.test(m.text() + (m.location().url || ""))) console.log("   [page console.error]", m.text().slice(0, 200)); });
+  mp.on("pageerror", (e) => { if (/chrome-extension:/.test(e.stack || "")) errs.push(e.message); });
+  mp.on("console", (m) => { if (m.type() === "error" && /Uncaught|chrome-extension:|rx-/.test(m.text() + (m.location().url || ""))) console.log("   [page console.error]", m.text().slice(0, 200)); });
   await mp.addInitScript(() => {
     const add = () => { if (!document.head) return false; const m = document.createElement("meta"); m.name = "user-data"; m.setAttribute("data-userid", "10"); document.head.append(m); return true; };
     if (!add()) { const o = new MutationObserver(() => { if (add()) o.disconnect(); }); o.observe(document, { childList: true, subtree: true }); }
@@ -382,7 +383,7 @@ try {
   await setSettings({ "games.restricted": true });
 
   check("no extension page errors", errs.length === 0, errs.join("|"));
-  console.log("    non-www roblox requests blocked in the mock pages (unstubbed):", leaks.length);
+  console.log("    non-www roblox requests blocked in the mock pages (unstubbed):", leaks.length, [...new Set(leaks)].join("\n      "));
 } catch (e) { console.log("FAIL exception:", e.message); results.push(false); try { const pg = ctx.pages().at(-1); console.log("   url:", pg.url(), "title:", await pg.title()); await pg.screenshot({ path: path.join(OUT, "buy-failure.png") }); } catch {} }
 finally { await ctx.close(); }
 console.log(results.every(Boolean) ? "\nALL PASS" : "\nSOME FAILED"); process.exit(results.every(Boolean) ? 0 : 1);

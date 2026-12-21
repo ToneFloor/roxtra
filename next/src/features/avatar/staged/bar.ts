@@ -1,19 +1,22 @@
 // Under the staged editor's picture: undo, redo, views, Save.
 import { h, type Ctx } from "../../../core";
-import { button, iconButton, type MenuItem } from "../../../ui";
+import { button, iconButton } from "../../../ui";
 import { openMenu, openPopover } from "../../../ui/float.shared";
 import { textField } from "../../../ui/forms.shared";
 import { iDown, iEye, iFull, iRedo, iUndo } from "../../../ui/icons";
-import { checkOutfitName, createOutfitStep, preview, send, viewer, type Look, type Step } from "../api/avatar.shared";
+import { checkOutfitName, createOutfitStep, preview, send, viewer } from "../api/avatar.shared";
 import type { Report } from "../classic/advancedPanel.shared";
+import type { Model } from "./model";
 import type { Stage } from "./state";
 
-/** `el`: what fills the screen. `outfit`: another way to save one, with its own check. */
-export type BarOf = { el: HTMLElement; menu(): readonly (MenuItem | "line")[]; outfit?: { step(name: string, look: Look): Step; check(s: Step): Step } };
-export function makeBar(ctx: Ctx, s: Stage, m: BarOf, say: Report): HTMLElement {
+export function makeBar(ctx: Ctx, s: Stage, m: Model, say: Report): HTMLElement {
   const undo = iconButton({ icon: iUndo, label: "Undo", kind: "quiet", onPress: () => s.undo() }), redo = iconButton({ icon: iRedo, label: "Redo", kind: "quiet", onPress: () => s.redo() });
   const discard = button({ label: "Discard", kind: "quiet", onPress: () => s.discard() }), save = button({ label: "Save", kind: "primary", onPress: () => { void s.save(); } });
-  const views = iconButton({ icon: iEye, label: "View", kind: "quiet", onPress: () => { openMenu(views.el, { label: "View", items: m.menu() }); } });
+  const views = iconButton({ icon: iEye, label: "View", kind: "quiet", onPress: () => { openMenu(views.el, { label: "View", items: [
+    { label: "Saved 2D picture", checked: m.isFlat(), onPress: () => m.flatten(!m.isFlat()) },
+    { label: "Framed like the thumbnail", checked: m.isFramed(), onPress: () => m.frame(!m.isFramed()) },
+    { label: "Backdrop and floor", checked: m.el.classList.contains("scene"), onPress: () => { m.el.classList.toggle("scene"); } }, "line",
+    { label: "Reset the camera", onPress: () => m.reset() }] }); } });
   const full = iconButton({ icon: iFull, label: "Full screen", kind: "quiet", onPress: () => { if (document.fullscreenElement) void document.exitFullscreen(); else void m.el.requestFullscreen().catch(() => {}); } });
   const more = iconButton({ icon: iDown, label: "More ways to save", onPress: () => {
     const name = textField({ label: "Save this look as a new outfit", placeholder: "Outfit name", maxLength: 100, onInput: () => name.set({ error: null }), onSubmit: () => { void make(); } });
@@ -22,7 +25,7 @@ export function makeBar(ctx: Ctx, s: Stage, m: BarOf, say: Report): HTMLElement 
       const wrong = checkOutfitName(name.input.value), me = viewer(), text = name.input.value.trim();
       if (wrong || !me) { name.set({ error: wrong ?? "Sign in to Roblox first." }); return; }
       go.set({ busy: true });
-      const r = await send(ctx, me, async () => { const p = await preview(ctx, s.edit); return "error" in p ? p : (m.outfit?.step ?? createOutfitStep)(text, p.out); }, undefined, m.outfit?.check).finally(() => go.set({ busy: false }));
+      const r = await send(ctx, me, async () => { const p = await preview(ctx, s.edit); return "error" in p ? p : createOutfitStep(text, p.out); }).finally(() => go.set({ busy: false }));
       pop.close();
       if (r.state === "done") say(`Saved the outfit "${text}".${s.dirty() ? " Your avatar itself is not saved yet." : ""}`, "good");
       else say(r.state === "unknown" ? "Roblox did not answer, so the outfit may be saved. Look in Avatars before you try again." : r.why, "bad");

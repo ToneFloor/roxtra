@@ -1,4 +1,4 @@
-// What other areas and the 3D frame ask of this area: saving a look they offered, and where an item's file is.
+// What others ask of this area: saving a look they offered, and one worker that answers both the page tools and the full editor.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fakeChrome, fakePage, fakeRoblox, load, ROBLOX_TAB, startWorker } from "../kit.mjs";
@@ -19,16 +19,9 @@ test("save as a new outfit: only while the agreed look is still worn, once, with
   const lost = await save([A(1)], [A(1)], "lost"); assert.equal(lost.r.ok, false); assert.match(lost.r.text, /may be saved/); assert.equal(lost.sent.length, 1);
 });
 
-test("an item's file: only an address on Roblox's file server, only for our own frame", async () => {
-  fakeChrome(); let location = "https://c0.rbxcdn.com/abc", status = 200;
-  const asked = fakeRoblox((q) => /assetdelivery/.test(q.url) ? { status, json: { locations: [{ location }] } } : { json: {} });
-  const w = await startWorker(`export { worker } from "./features/avatar/worker";`), frame = { id: "roxtra-test", frameId: 3, url: "chrome-extension://roxtra-test/avatar/page/index.html", origin: "chrome-extension://roxtra-test", tab: { id: 7 } };
-  const ask = (data, from = frame) => w.send("rx-avatar-file", data, from), files = () => asked.filter((q) => /assetdelivery/.test(q.url));
-  const a = await ask({ id: 12, format: "avatar_meshpart_head" });
-  assert.match(JSON.stringify(a), /c0\.rbxcdn\.com\/abc/); assert.equal(files()[0].url, "https://assetdelivery.roblox.com/v2/asset?id=12"); assert.equal(files()[0].method, "GET"); assert.equal(files()[0].headers["roblox-assetformat"], "avatar_meshpart_head");
-  for (const bad of ["https://evil.io/x", "http://c0.rbxcdn.com/x", "https://c0.rbxcdn.com.evil.io/x", 5]) { location = bad; assert.doesNotMatch(JSON.stringify(await ask({ id: 13, format: "" })), /url/); }
-  status = 403; assert.match(JSON.stringify(await ask({ id: 14, format: "" })), /403/);
-  const n = files().length;
-  for (const [data, from] of [[{ id: 12, format: "" }, ROBLOX_TAB], [{ id: "12", format: "" }], [{ id: 12, format: "other" }], [null]]) await ask(data, from);
-  assert.equal(files().length, n);
+test("the area's worker opens item pages and answers the full editor", async () => {
+  fakeChrome(); fakeRoblox(() => ({ json: {} }));
+  const w = await startWorker(`export { worker } from "./features/avatar/worker";`), open = (token) => w.send("rx-editor-open", { token }, ROBLOX_TAB);
+  await w.send("rx-open-tabs", ["https://www.roblox.com/catalog/12"], ROBLOX_TAB); assert.deepEqual(globalThis.chrome.tabs.opened, ["https://www.roblox.com/catalog/12"]);
+  assert.deepEqual(await open("a".repeat(32)), { ok: true, value: true }); assert.equal((await open("short")).ok, false);
 });
