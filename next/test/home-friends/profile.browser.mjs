@@ -30,8 +30,9 @@ try {
     assert.equal(await unfriended(), 0, "nothing before the answer");
     await ask.getByRole("button", { name: "Cancel" }).click(); await ask.waitFor({ state: "detached" }); assert.equal(await unfriended(), 0);
     await page.getByRole("menuitem").click(); await ask.getByRole("button", { name: "Unfriend" }).click();
-    await page.waitForFunction(() => window.unfriended > 0); await page.waitForTimeout(500);
-    assert.equal(await unfriended(), 1, "Roblox's own button, once");
+    await page.getByText(/^Unfriended\./).waitFor(); await page.waitForTimeout(500);
+    assert.deepEqual([sentOnly(log), await unfriended()], [["POST unfriend 42"], 0], "sent once for the person in the question; Roblox's button may belong to somebody else and is never pressed");
+    log.length = 0;
     assert.deepEqual((await stored(b, TRACK)).snapshot.map((f) => f.id), [43], "you did it: never listed as gone");
   });
 

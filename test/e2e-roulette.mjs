@@ -5,7 +5,7 @@
 // shrinks the banner to one button, and with both settings off the module is never loaded.
 // Run: node next/build.mjs --test && RX_OUT=dist-next-test node test/e2e-roulette.mjs
 import { launchTempContext } from "./temp-profile.mjs";
-import { press, soon } from "../next/test/servers/mock.mjs";
+import { press, soon, steps } from "../next/test/servers/mock.mjs";
 import path from "node:path"; import fs from "node:fs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -62,9 +62,12 @@ async function choices(p, n) {
 }
 const openWindow = async (p) => { await press(p.locator("#rx-roul-banner button")); await p.waitForSelector("#rx-roul-spin:not([disabled])", { timeout: 8000 }); };
 const hit = (a, b) => a && b && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+const step = steps(results);
 try {
+  let p;
   // ── default: roulette on, simple off ──
-  let p = await open("light");
+  await step("roulette, light", async () => {
+  p = await open("light");
   await p.waitForSelector("#rx-roul-banner button", { timeout: 8000 });
   const placed = await p.evaluate(() => { const b = document.getElementById("rx-roul-banner"); return b.previousElementSibling?.classList.contains("filters-container") && getComputedStyle(b).position === "static"; });
   check("banner sits in the page flow right under the filter pills", placed);
@@ -85,10 +88,19 @@ try {
   await choose(p, 1, "Top 10");
   const goDisabled = await p.locator("#rx-roul-go").isDisabled();
   check("Open game is disabled before a spin", goDisabled);
+  // written down inside the page as it happens: a slow computer may look only after the show is over
+  await p.locator("#rx-roul .stage").evaluate((stage) => {
+    const seen = window.__roll = { order: [], turned: false }, t0 = performance.now();
+    new MutationObserver((list) => { for (const m of list) {
+      if (m.type === "attributes") { if (m.target.matches(".roll > .k-ic.on")) seen.turned = true; continue; }
+      for (const n of m.addedNodes) if (n.nodeType === 1 && m.target === stage) seen.order.push([n.querySelector(".rx-roul-name") ? "result" : n.querySelector(".roll") ? "dice" : "other", Math.round(performance.now() - t0)]);
+    } }).observe(stage, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+  });
   await press(p.locator("#rx-roul-spin"));
-  const rolling = await p.waitForSelector("#rx-roul .roll > .k-ic.on", { state: "attached", timeout: 2000 }).then(() => p.locator("#rx-roul .rx-roul-name").count(), () => -1);
-  check("Spin rolls the dice first", rolling === 0, `results next to the dice: ${rolling}`);
-  await p.waitForSelector("#rx-roul .rx-roul-name", { timeout: 4000 });
+  await p.waitForSelector("#rx-roul .rx-roul-name", { timeout: 6000 });
+  const rolled = await p.evaluate(() => window.__roll), [d1, r1] = rolled.order;
+  // breaks if the result comes at once, or the dice does not turn
+  check("Spin rolls the dice first, the result comes after it", rolled.order.length === 2 && d1[0] === "dice" && r1[0] === "result" && r1[1] - d1[1] >= 600 && rolled.turned, JSON.stringify(rolled));
   const res = await p.$eval("#rx-roul .rx-roul-name", (a) => ({ name: a.textContent, href: a.getAttribute("href") }));
   const n = Number(/Game (\d+)/.exec(res.name)?.[1]);
   check("result comes from the Top 10 of the chosen chart", n >= 1 && n <= 10 && res.href === `/games/${n * 10}`, JSON.stringify(res));
@@ -107,9 +119,11 @@ try {
   await Promise.all([p.waitForURL(/\/games\/\d+/, { timeout: 8000 }), press(p.locator("#rx-roul-go"))]);
   check("Open game goes to that game's page", p.url() === "https://www.roblox.com" + href2 && /\/games\/10[1-5]0$/.test(href2), p.url());
   check("get-sorts not asked again in the visit", log.sorts.length === 2);
-  await p.close();
+  });
+  await p?.close();
 
   // ── dark + Escape ──
+  await step("roulette, dark", async () => {
   p = await open("dark");
   await p.waitForSelector("#rx-roul-banner button");
   await openWindow(p);
@@ -119,9 +133,11 @@ try {
   await p.screenshot({ path: path.join(OUT, "roulette-modal-dark.png") });
   await p.keyboard.press("Escape");
   check("Escape closes the roulette", await p.locator("#rx-roul").waitFor({ state: "detached", timeout: 2500 }).then(() => true, () => false));
-  await p.close();
+  });
+  await p?.close();
 
   // ── Simple mode ──
+  await step("Simple Charts", async () => {
   await setSettings({ "discover.simple": true });
   p = await open("light");
   await p.waitForSelector("#rx-roul-banner button", { timeout: 8000 }); // the title it stood under is hidden from the start
@@ -136,16 +152,19 @@ try {
   await setSettings({ "discover.roulette": false });
   await p.waitForTimeout(300);
   check("turning the roulette off live removes the banner", !(await p.$("#rx-roul-banner")));
-  await p.close();
+  });
+  await p?.close();
 
   // ── both off: module never loaded ──
+  await setSettings({ "discover.simple": false, "discover.roulette": false }); // also when a part above stopped
   check("the watcher sees the roulette files while it is on", rouletteFiles().length > 0, loads.slice(0, 5).join(" "));
   loads.length = 0;
   p = await open("light");
   await p.waitForTimeout(1200);
   check("both off: no banner, no roulette module, page as Roblox made it", !(await p.$("#rx-roul-banner")) && rouletteFiles().length === 0 && await p.locator(".games-list-header").isVisible() && await p.locator(".filters-container").isVisible(), rouletteFiles().join(" "));
   await p.close();
-} finally { await ctx.close(); }
+} catch (e) { check("the script ran to its end", false, e.message); }
+finally { await ctx.close(); }
 const bad = results.filter((r) => !r).length;
 console.log(`\n${results.length - bad}/${results.length} passed`);
 process.exit(bad ? 1 : 0);
