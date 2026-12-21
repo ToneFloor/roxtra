@@ -29,9 +29,9 @@ export const start: Start = async (ctx) => {
     if (history) return showRow(history.host, true);
     const host = itemRow(ctx, "history");
     history = { host };
-    // the visit is written first, so the list holds this item too; without a visit it opens after a moment anyway
+    // the visit is written first, so the list holds this item too; it opens after a moment anyway, and a later visit is added to it
     const ready = new Promise<void>((done) => { visited.hear(ctx, () => done()); ctx.after(1500, done); });
-    mount(host, { signal: ctx.signal, css: RECENT_CSS }).box.append(recentList(ctx, me, ready));
+    mount(host, { signal: ctx.signal, css: RECENT_CSS }).box.append(recentList(ctx, me, ready, (again) => visited.hear(ctx, again)));
   };
   drawHistory();
   ctx.watch(["items.recent"], drawHistory);

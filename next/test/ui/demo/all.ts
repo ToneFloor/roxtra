@@ -8,3 +8,4 @@ export * from "../../../src/ui/list.shared";
 export * from "../../../src/ui/icons";
 export * from "../../../src/ui/own-page";
 export { TOKENS } from "../../../src/ui/tokens";
+export { settingsReady } from "../../../src/core";

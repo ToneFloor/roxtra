@@ -137,7 +137,8 @@ export type Badge = (text: string, o?: { /** The user's own colour; the text sta
 export type Progress = (o: { label: string; value: number | null }) => Handle<{ value: number | null }>;
 /** The person's picture, or their initial while it loads or when there is none. */
 export type Avatar = (o: { name: string; src?: string | null; size?: number }) => HTMLElement;
-/** Blurs `el` while streamer mode hides that part, also inside closed roots. Whoever answers for privacy sets --rx-mask-<part> on <html>. */
+/** Blurs `el` while streamer mode hides that part, also inside closed roots. Whoever answers for privacy sets --rx-mask-<part> on <html>.
+ *  In a `confirm` the kit asks the setting itself: a page can set that name too. */
 export type Mask = <E extends HTMLElement>(el: E, part: string) => E;
 /** Your rules for things that live in Roblox's own DOM, once per page, with the tokens ready to use. Prefix every selector with rx-. */
 export type PageCss = (css: string) => void;

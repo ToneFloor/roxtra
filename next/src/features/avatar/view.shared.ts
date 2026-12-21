@@ -26,6 +26,8 @@ export const VIEW_CSS = `
 .stack{display:grid;gap:var(--rx-s3);align-content:start}
 .err{color:var(--rx-neg)}.ok{color:var(--rx-pos)}`;
 
+/** Out of sight and out of reach, but still laid out. Not `visibility`: every root of the kit starts afresh, so a 3D model inside would stay in sight. */
+export function away(el: HTMLElement, on: boolean): void { el.style.opacity = on ? "0" : ""; el.inert = on; }
 // ── pictures ──
 /** Runs once, when `el` is almost on screen. */
 export function whenNear(life: Life, el: Element, run: () => void): void {
@@ -33,10 +35,12 @@ export function whenNear(life: Life, el: Element, run: () => void): void {
   io.observe(el);
   life.signal.addEventListener("abort", () => io.disconnect(), { once: true });
 }
-export function picture(life: Life, kind: ThumbKind, id: number, size = "150x150", alt = ""): HTMLElement {
+/** `now`: for a few in a small scrolling box, where "almost on screen" can't be seen. */
+export function picture(life: Life, kind: ThumbKind, id: number, size = "150x150", alt = "", now = false): HTMLElement {
   const img = h("img", { alt, decoding: "async" }), box = h("span", { class: "pic" }, img);
   img.addEventListener("load", () => img.classList.add("on"), { once: true });
-  whenNear(life, box, () => { thumb(life, kind, id, size).then((src) => { if (src) img.src = src; }, () => {}); });
+  const load = () => { thumb(life, kind, id, size).then((src) => { if (src) img.src = src; }, () => {}); };
+  if (now) load(); else whenNear(life, box, load);
   return box;
 }
 

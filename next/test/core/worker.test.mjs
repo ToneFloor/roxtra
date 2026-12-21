@@ -51,7 +51,7 @@ test("errors reach the asker; one broken module does not stop the others; two an
 test("the foundation part: menus follow the setting, copy goes to the right tab, pages open", async () => {
   const { send } = await startWorker(), items = () => chrome.contextMenus.items.map((i) => i.title), click = async (info) => { chrome.tabs.sent.length = 0; chrome.contextMenus.onClicked.fire(info, { id: 7 }); await later(); return chrome.tabs.sent[0]; };
   chrome.runtime.onInstalled.fire({ reason: "install" }); await later(10);
-  assert.deepEqual(chrome.tabs.opened, ["options"]);
+  assert.match(chrome.tabs.opened.join(), /^chrome-extension:[^,]*options\.html$/, "a new install opens the settings, once"); // a release build: openOptionsPage()
   assert.deepEqual(items(), ["Copy ID", "Copy clean link", "Copy this page's ID", "Copy universe ID", "Copy universe ID"]);
   const pageUrl = "https://www.roblox.com/home";
   assert.deepEqual(await click({ menuItemId: "rx-copy-id", pageUrl, linkUrl: "https://www.roblox.com/de/catalog/12/x?ref=1" }), [7, { type: "rx-copy", data: { text: "12", what: "ID" } }, { frameId: 0 }]);

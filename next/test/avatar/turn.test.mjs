@@ -43,6 +43,20 @@ for (const [name, first, second] of [["the tool first", fromTool, fromFrame], ["
   assert.equal(x.state, "done", JSON.stringify(x)); assert.equal(y.state, "done", JSON.stringify(y)); assert.equal(ids(w), "1,2,3,4");
   const i = w.log.indexOf("write"), j = w.log.lastIndexOf("write"); assert.ok(w.log.slice(i, j).includes("read"), `the second one read again: ${w.log}`);
 });
+test("the outfit list and an outfit are asked again after a change of ours, not before", async () => {
+  const names = ["Old"]; let asked = 0;
+  fakeRoblox((q) => {
+    const path = new URL(q.url).pathname;
+    if (/users\/authenticated/.test(path)) return { json: { id: ME, name: "x", displayName: "x" } };
+    if (/users\/\d+\/outfits/.test(path)) { asked++; return { json: { data: names.map((name, i) => ({ id: i + 1, name, isEditable: true, outfitType: "Avatar" })), paginationToken: "" } }; }
+    if (/create$/.test(path)) { names.push(q.body.name); return { json: {} }; }
+    return { json: {} };
+  });
+  const list = async () => (await tool.outfitPage(life(), ME)).data.map((o) => o.name).join();
+  assert.equal(await list(), "Old"); assert.equal(await list(), "Old"); assert.equal(asked, 1, "kept while nothing changed");
+  next = "page"; await later(2); assert.equal((await tool.send(life(), ME, async () => tool.createOutfitStep("New", look([A(1)])))).state, "done");
+  assert.equal(await list(), "Old,New"); assert.equal(asked, 2);
+});
 const ID = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const ask = (n, from = TOP, uid = ME) => shell.post({ type: "rx-avatar-turn", data: { uid, id: ID(n) } }, from), leave = (n, from = TOP) => shell.post({ type: "rx-avatar-turn-hold", data: { id: ID(n), on: false } }, from);
 test("the first one does not finish: the second says why and sends nothing, and later ones go on", async (t) => {

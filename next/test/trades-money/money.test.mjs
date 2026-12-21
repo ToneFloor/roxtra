@@ -26,6 +26,7 @@ test("card, chip and panel say the same about one trade, with and without a Roli
 });
 test("the 30% fee: only on what I receive, always rounded down", () => {
   assert.deepEqual([0, 1, 3, 10, 99, 1_000_001].map(S.robuxAfterTax), [0, 0, 2, 7, 69, 700_000]);
+  assert.deepEqual([1234, -50, 0, -0.2].map(N.robux), ["R$ 1,234", "-R$ 50", "R$ 0", "R$ 0"]);
   const s = S.summarize(trade([], [], 1000, 1000), 10);
   assert.deepEqual([s.giveTotal, s.getTotal], [1000, 700]);
   assert.equal(S.summarize(trade([], [], 1000, 1000), 10, 5, { afterTax: false }).getTotal, 1000, "the user counts without the fee");

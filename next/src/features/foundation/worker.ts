@@ -26,7 +26,8 @@ export const worker: WorkerModule = {
     }),
   ],
   async started(reason) {
-    if (reason === "install") void chrome.runtime.openOptionsPage();
+    // in a test build it opens behind the page under test: a covered tab draws no frames
+    if (reason === "install") void (__RX_TEST__ ? chrome.tabs.create({ url: chrome.runtime.getURL("options/options.html"), active: false }) : chrome.runtime.openOptionsPage());
     await migrateSettings();
   },
   menus: {

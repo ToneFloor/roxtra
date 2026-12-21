@@ -40,8 +40,9 @@ try {
   const headers = () => page.$$eval("#rx-ps-list .rx-ps-hd span", (els) => els.map((e) => e.textContent));
   const waitRows = (fn, ms = 20000) => page.waitForFunction(fn, null, { timeout: ms });
   // real answers of the real site: when they stay away, say what Roblox said and what the window shows
-  const said = []; page.on("response", (r) => { if (SRC(r.url())) said.push(`${r.status()} ${SRC(r.url())}`); }); page.on("requestfailed", (r) => { if (SRC(r.url())) said.push(`${r.failure()?.errorText} ${SRC(r.url())}`); });
-  const found = (fn, ms) => waitRows(fn, ms).catch(async () => { throw new Error("No results: " + JSON.stringify({ asked: reqs.slice(from).map((x) => x.u.slice(0, 140)), said: said.slice(-6), box: await page.inputValue(".rx-ps-in", { timeout: 1000 }).catch(() => null), focused: await page.evaluate(() => { const i = __q(".rx-ps-in"); return !!i && i.getRootNode().activeElement === i; }), hidden: await page.evaluate(() => document.visibilityState), status: await page.locator(".rx-ps-status").allInnerTexts(), rows: (await rows()).slice(0, 4).map((x) => x.t) })); });
+  const said = []; page.on("response", (r) => { if (SRC(r.url())) said.push(`${r.status()} ${SRC(r.url())}`); }); page.on("requestfailed", (r) => { if (SRC(r.url())) said.push(`${r.failure()?.errorText} ${SRC(r.url())} after ${Date.now() - (reqs.findLast((x) => x.u === r.url())?.t ?? 0)} ms`); });
+  const found = (fn, ms) => waitRows(fn, ms).catch(async () => { const last = reqs.slice(from).at(-1), t0 = Date.now(), alone = last?.m === "GET" ? await ctx.request.get(last.u, { timeout: 30000 }).then(async (x) => `${x.status()} after ${Date.now() - t0} ms, ${(await x.text()).length} characters`, (e) => `nothing after ${Date.now() - t0} ms: ${String(e.message).slice(0, 60)}`) : "-";
+    throw new Error("No results: " + JSON.stringify({ status: await page.locator(".rx-ps-status").allInnerTexts(), sinceAsked: last ? t0 - last.t : null, sameRequestWithoutUs: alone, asked: reqs.slice(from).map((x) => x.u.slice(0, 140)), said: said.slice(-6), box: await page.inputValue(".rx-ps-in", { timeout: 1000 }).catch(() => null), focused: await page.evaluate(() => { const i = __q(".rx-ps-in"); return !!i && i.getRootNode().activeElement === i; }), hidden: await page.evaluate(() => document.visibilityState), rows: (await rows()).slice(0, 4).map((x) => x.t) })); });
 
   // ── idle cost ───────────────────────────────────────────────────────────────
   await page.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" });
@@ -151,7 +152,7 @@ try {
   await ready();
   from = reqs.length;
   await page.keyboard.type("#adopt me", { delay: 30 });
-  await found(() => /Experiences/.test(__q("#rx-ps-list")?.textContent ?? "") && __qa("#rx-ps-list [role=option]").length >= 3);
+  await found(() => /Experiences/.test(__q("#rx-ps-list")?.textContent ?? "") && __qa("#rx-ps-list [role=option]").length >= 3, 40000);
   await page.waitForTimeout(1500);
   c = countSince(from); r = await rows(); hd = await headers();
   check("# searches experiences only (one request)", JSON.stringify(c) === '{"games":1}' && hd.length === 1 && hd[0] === "Experiences", JSON.stringify(c) + hd);

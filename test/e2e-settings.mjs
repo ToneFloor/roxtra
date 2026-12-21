@@ -82,7 +82,7 @@ try {
   const o2 = await ctx.newPage(); const errs2 = [];
   o2.on("pageerror", (e) => errs2.push(e.message)); o2.on("console", (m) => { if (m.type() === "error") errs2.push(m.text()); });
   await o2.emulateMedia({ colorScheme: "light", reducedMotion: "no-preference" });
-  await o2.addInitScript(() => { window.__cls = 0; new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__cls += e.value; }).observe({ type: "layout-shift", buffered: true }); });
+  await o2.addInitScript(() => { window.__cls = 0; window.__moved = []; const at = (r) => [r.x, r.y, r.width, r.height].map(Math.round).join(","); new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) { window.__cls += e.value; window.__moved.push(`${Math.round(e.startTime)} ms ${e.value.toFixed(3)} ${e.sources.slice(0, 2).map((s) => `${at(s.previousRect)} > ${at(s.currentRect)}`).join(" + ")}`); } }).observe({ type: "layout-shift", buffered: true }); });
   const url2 = `chrome-extension://${id}/options/options.html`;
   const getS = () => o2.evaluate(async () => (await chrome.storage.local.get("roxtra.settings"))["roxtra.settings"] ?? {});
   const putS = (p) => o2.evaluate(async (p) => { const g = (await chrome.storage.local.get("roxtra.settings"))["roxtra.settings"] ?? {}; await chrome.storage.local.set({ "roxtra.settings": { ...g, ...p } }); }, p);
@@ -121,22 +121,25 @@ try {
     await o2.bringToFront(); await o2.setViewportSize({ width: 1280, height: 900 }); await o2.emulateMedia({ colorScheme: "light" });
     await o2.goto(url2); await o2.locator("#shell.all").waitFor(); await go(o2, "#nav-quick");
   };
-  let cls = NaN;
+  let cls = NaN; const moved = []; // what moved while loading: when, how much, from and to (x, y, width, height)
   const T0 = Date.now();
   await o2.goto(url2); await o2.waitForSelector("#shell.ready");
   const buildMs = await o2.evaluate(() => performance.now());
   // Measure each load before the scripted changes. Reload resets the page's observer.
-  const loadShift = async () => {
+  const loadShift = async (where) => {
     await o2.locator("#shell.all").waitFor();
     await o2.locator(".example-dock img").first().waitFor();
     await o2.locator("img").evaluateAll(async images => { await document.fonts.ready; await Promise.all(images.filter(image => image.complete || image.loading !== "lazy").map(image => image.decode())); });
-    return o2.evaluate(async () => {
+    await still(o2); // the theme packs come a moment later
+    const load = await o2.evaluate(async () => {
       await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
-      return window.__cls;
+      return { sum: window.__cls, moved: window.__moved };
     });
+    moved.push(...load.moved.map((m) => `${where} ${m}`));
+    return load.sum;
   };
   await part("Quick settings", async () => {
-    cls = await loadShift();
+    cls = await loadShift("Quick");
     await go(o2, "#nav-manage-settings");
     await resetAll();
     await go(o2, "#nav-quick");
@@ -169,7 +172,7 @@ try {
     await o2.locator(".appearance.black").first().waitFor({ timeout: 5000 }).catch(() => {});
     check("quick switch saves and reflects on the topic", (await getS())["theme.amoled"] === true && await swc("Black background").isChecked() && await o2.locator(".appearance.black").first().isVisible());
     await o2.reload(); await o2.waitForSelector("#shell.ready");
-    cls = Math.max(cls, await loadShift());
+    cls = Math.max(cls, await loadShift("Appearance"));
     check("the selected tab survives a reload", await o2.locator(".appearance").isVisible());
   }, tidy);
 
@@ -418,7 +421,7 @@ try {
     await waitForSave("trades.level", "advanced"); // the default
     await arrow(o2, "ArrowUp");
     await waitForSave("trades.level", "beginner");
-    check("Your changes keeps focus across a dropdown default", await focused(level) && /: Beginner/.test(await level.getAttribute("aria-label")));
+    check("Your changes keeps focus across a dropdown default", await focused(level) && /: Beginner/.test(await level.getAttribute("aria-label")), `focused=${await focused(level)} ${await level.getAttribute("aria-label")}`);
   }, tidy);
 
   await part("the preview follows the keyboard", async () => {
@@ -550,7 +553,7 @@ try {
     const filterMs = await o2.evaluate(() => Promise.race([window.filtered, new Promise((r) => setTimeout(r, 5000, 5000))]));
     console.log(`    build ${Math.round(buildMs)} ms (to first paint of ${EXPECTED_ROWS} rows), filter ${Math.round(filterMs)} ms, layout-shift ${cls.toFixed(4)}, whole section ${Date.now() - T0} ms`);
     check("fast: page built and filtered without jank", buildMs < 1500 && filterMs < 200, `build=${Math.round(buildMs)} filter=${Math.round(filterMs)}`);
-    check("no layout shift while loading", cls < 0.02, String(cls));
+    check("no layout shift while loading", cls < 0.02, `${cls} ${moved.join(" | ")}`);
     await search(o2, "");
   }, tidy);
 

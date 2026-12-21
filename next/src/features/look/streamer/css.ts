@@ -3,6 +3,7 @@
 // CSS only, so nothing can lag behind Roblox drawing again. Names are blurred; short text a blur can give away (digits, e-mail) is invisible.
 // Nothing here may ever react to :hover, and no mask fades in or out.
 import { setting, watchSettings } from "../../../core";
+import { DIGITS } from "../../../core/digits";
 import { hiddenParts, type Get, type Part } from "./parts";
 
 export const STYLE_ID = "roxtra-streamer";
@@ -27,7 +28,6 @@ const ROBLOX: Readonly<Record<Part, Masks>> = {
   roxtra: { blur: "#rx-spend > :not(.rx-pill),#rx-trades > :not(.rx-pill),#rx-friends > :not(.rx-pill),.rx-stat,#rx-about,.rx-playtime-chip,.rx-gx-funds" },
 };
 
-const DIGITS: readonly Part[] = ["robux", "personal", "amounts"];
 /** :is() forgives: one selector the browser refuses can't switch the whole rule off. */
 const rule = (list: string, look: string) => `:is(${list}){${look}!important;-webkit-user-select:none!important;user-select:none!important;pointer-events:none!important;}`;
 

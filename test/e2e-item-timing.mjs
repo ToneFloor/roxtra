@@ -108,7 +108,9 @@ await section("inventory", async () => {
   await box.getByRole("button", { name: "Hide on this device" }).click();
   check(await soon(async () => await cards.count() === 0), "archiving hides that item");
   await box.getByRole("checkbox", { name: "Show hidden items" }).click(); await box.getByRole("button", { name: "Show again" }).click();
-  check(await soon(async () => await cards.count() === 1 && await box.getByRole("button", { name: "Hide on this device" }).isVisible()), "restore returns the card");
+  const left = () => cards.evaluateAll((all) => all.map((c) => `${c.className}${c.closest("[data-rx-leaving]") ? " (leaving)" : ""}: ${c.innerText.replace(/\s+/g, " ")}`));
+  check(await soon(() => box.locator(".card:not(.off)").filter({ has: page.getByRole("button", { name: "Hide on this device" }) }).first().isVisible()), "restore returns the card", await left());
+  check(await soon(async () => await cards.count() === 1), "and it is there once, with nothing left of the old one", await left());
   await page.keyboard.press("Escape"); await box.waitFor({ state: "detached" });
   check(await soon(() => hasFocus(open), 2000), "Escape returns focus to inventory launcher");
 });
@@ -118,7 +120,7 @@ const narrow = () => avatarPage({ me: ME }).replaceAll("width:970px", "max-width
 await section("avatar", async () => {
   await b.fresh({ ...avatarOff, "avatar.tools": true, "avatar.multiEquip": true, "avatar.bodyAdvanced": true, "avatar.studio3d": true });
   const w = setups(), g = gate(), fx = makeAvatarFixture(), built = []; w.worn.assets = [];
-  const page = await b.page("/my/avatar", narrow(), held(w.routes({ "https://avatar.roblox.com/v1/avatar/render": (q) => { built.push(q.postDataJSON()); return { json: { state: "Completed", imageUrl: "https://t1.rbxcdn.com/model" } }; } }), /ItemSubType=8(&|$)/, g.shut));
+  const page = await b.page("/my/avatar", narrow(), held({ ...w.routes(), "https://avatar.roblox.com/v1/avatar/render": (q) => { built.push(q.postDataJSON()); return { json: { state: "Completed", imageUrl: "https://t1.rbxcdn.com/model" } }; } }, /ItemSubType=8(&|$)/, g.shut));
   const files = { model: JSON.stringify(fx.manifest), [fx.manifest.obj]: fx.obj, [fx.manifest.mtl]: fx.mtl, ...fx.textures };
   await page.route("https://*.rbxcdn.com/*", (r) => { const f = files[new URL(r.request().url()).pathname.slice(1)]; return f ? r.fulfill({ headers: { "access-control-allow-origin": "*" }, body: f }) : r.fallback(); });
   const tab = page.locator("[data-rx=studio-tab]"), box = page.locator("#rx-av"), go = (name) => box.getByRole("tab", { name }).click(); await tab.click();
@@ -134,10 +136,12 @@ await section("avatar", async () => {
     check(await box.evaluate((e) => e.getBoundingClientRect().left >= 0), "avatar panel fits 360px");
   });
   await step("a late category", async () => {
-    const kind = box.getByLabel("Kind"), pick = async (name) => { await kind.click(); await page.getByText(name, { exact: true }).last().click(); };
+    // a kit select: the button says "Kind: Hat", and its list needs a moment to go away
+    const kind = box.getByRole("button", { name: /^Kind/ }), lists = page.getByRole("listbox");
+    const pick = async (name) => { await kind.click(); await lists.last().getByRole("option", { name, exact: true }).click(); await soon(async () => await lists.count() === 0, 3000); };
     await go("Owned items"); await pick("Hat"); await pick("Shirt"); await box.locator('[data-item="50"]').waitFor(); g.open(); await pause(500);
     await capture(page, "owned");
-    check(/Shirt/.test(await kind.evaluate((e) => e.value || e.textContent)) && await box.locator('[data-item="13"]').count() === 0 && await box.locator('[data-item="50"]').isVisible(), "late category cannot change selection");
+    check(/Shirt/.test(await kind.innerText()) && await box.locator('[data-item="13"]').count() === 0 && await box.locator('[data-item="50"]').isVisible(), "late category cannot change selection");
   });
   g.open(); // also when the step above stopped early
   await step("the roller", async () => {

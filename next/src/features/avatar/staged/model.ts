@@ -8,7 +8,7 @@ import { lookToV2 } from "../look/groups";
 import { AXES, canRefine, refineBounds, refineOf, REFINE_DEFAULT, type Refine } from "../look/refine";
 import { defaultCam, previewCamera } from "../look/thumbcam";
 import { loadViewer } from "../public";
-import { picture } from "../view.shared";
+import { away, picture } from "../view.shared";
 import { asAvatar3dError, definitionKey, plainNote, renderBody } from "../viewer/model.shared";
 import type { PartInfo, ViewerHandle } from "../viewer/types";
 import type { Stage } from "./state";
@@ -54,7 +54,7 @@ export function makeModel(ctx: Ctx, s: Stage, tool: Tool, gizmo: boolean) {
     try {
       const api = await loadViewer();
       if (mine !== key || ctx.signal.aborted) return;
-      if (!first) next.style.visibility = "hidden";
+      if (!first) away(next, true);
       el.insertBefore(next, svg);
       made = api.mountViewer(ctx, next, b.body, { parts: true, bare: true, autoRotate: false, rateLimitUi: false, orbit: v?.orbit() ?? null, camera: framed ? previewCamera("fullBody", defaultCam()) : null });
       await made.ready;
@@ -72,7 +72,7 @@ export function makeModel(ctx: Ctx, s: Stage, tool: Tool, gizmo: boolean) {
     v?.destroy(); box?.remove();
     v = made; box = next; note.textContent = "";
     if (first && flat) flatten(false);
-    next.style.visibility = flat ? "hidden" : "";
+    away(next, !!flat);
     if (framed) v.setCamera(previewCamera("fullBody", defaultCam()));
     const all = v.parts();
     parts = new Map(all.map((p) => [p.name, p])); partOf = mapParts(all.map((p) => p.name), b.assets); shown = new Map(b.assets.map((a) => [a.id, refineOf(a)]));
@@ -87,7 +87,7 @@ export function makeModel(ctx: Ctx, s: Stage, tool: Tool, gizmo: boolean) {
     flat?.remove(); flat = null;
     const uid = me();
     if (on && uid) el.insertBefore(flat = picture(ctx, "users/avatar", uid, "420x420", "Your saved avatar"), svg);
-    if (box) box.style.visibility = on ? "hidden" : "";
+    if (box) away(box, on);
     note.textContent = on ? why || "This is what is saved. Changes show in 3D." : "";
     handles();
   }

@@ -65,5 +65,5 @@ mark{background:var(--rx-warn-soft);color:inherit;border-radius:3px;box-shadow:0
   .action{flex-wrap:wrap}
 }
 @media (max-height:840px){#nav .k-btn{min-height:40px}#nav small{display:none}}
-/* theme packs load when the tab opens: hold their place, so the rows below stay put */
-.themes{margin:12px 0 24px}.themes:empty{min-height:314px}`;
+/* theme packs load when the tab opens. The rows below wait for them, so nothing jumps */
+.themes{margin:12px 0 24px}.themes[aria-busy],.themes[aria-busy]:not([hidden])~.panes{opacity:0}`;

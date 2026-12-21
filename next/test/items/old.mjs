@@ -84,8 +84,24 @@ export function live(ctx, { rest = 60_000 } = {}) {
   };
   return { check, step, part, go, results, errs };
 }
-/** Signed in, for a page of the real site: Roblox writes who you are in the head, before the page itself. */
+/** Signed in, for a page of the real site: Roblox writes who you are in the head, before the page itself. The sign-in is made up, so Roblox opens its
+ *  login dialog over the page. That goes away, with everything it does to the page behind it: hidden from screen readers, deaf to the mouse. */
 export const signIn = (page, id = 10) => page.addInitScript((me) => {
   const add = () => { if (!document.head) return false; if (!document.querySelector('meta[name="user-data"]')) { const m = document.createElement("meta"); m.name = "user-data"; m.setAttribute("data-userid", String(me)); document.head.append(m); } return true; };
   if (!add()) { const o = new MutationObserver(() => { if (add()) o.disconnect(); }); o.observe(document, { childList: true, subtree: true }); }
+  const tidy = () => {
+    document.querySelectorAll(".foundation-web-dialog-overlay").forEach((e) => e.remove());
+    document.querySelectorAll("[data-aria-hidden], body > [aria-hidden=true], body > [inert]").forEach((e) => { for (const a of ["data-aria-hidden", "aria-hidden", "inert"]) e.removeAttribute(a); });
+    if (document.body?.style.pointerEvents === "none") document.body.style.pointerEvents = "";
+  };
+  new MutationObserver(tidy).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-aria-hidden", "aria-hidden", "inert", "style"] });
 }, id);
+/** Waits for a button of ours. When it does not come: what the card says, and whether something hides it from screen readers (then no role finds it). */
+export const shows = async (page, at, card = "#rx-item", timeout = 30_000) => {
+  try { await at.waitFor({ timeout }); }
+  catch (e) {
+    const hidden = await page.evaluate((s) => { const out = []; for (let x = document.querySelector(s); x; x = x.parentElement) if (x.matches("[aria-hidden=true],[inert]")) out.push(`${x.tagName}#${x.id}`); return out; }, card).catch(() => "page gone");
+    console.log("   not there on", page.url(), "| hidden by", JSON.stringify(hidden), "| the card says:", await words(page, card).catch(() => "(no card)"));
+    throw e;
+  }
+};
