@@ -73,9 +73,9 @@ export async function editLayout(ctx: Ctx, id: string, anchor: HTMLElement): Pro
   }
   draw();
   const body = h("div", { class: "rc-le", id: "rx-cl-lay" }, h("h3", null, "Community layout"), h("div", null, own.el, note), top.box, home.box, h("p", null, "Sections Roblox adds later appear below the ones you placed."), h("div", null, reset.el));
-  const fit = () => { const a = anchor.getBoundingClientRect(), up = a.top, down = innerHeight - a.bottom; body.style.maxHeight = `${Math.max(120, Math.round(up > down ? up - 34 : down - 18 - CHAT))}px`; }; // the panel's own edge and gap are in these numbers
+  const fit = () => { const a = anchor.getBoundingClientRect(), up = a.top, down = innerHeight - a.bottom; body.style.maxHeight = `${Math.max(120, Math.round(up > down ? up - 54 : down - 38 - CHAT))}px`; }; // the panel's padding (32) and its gaps are in these numbers
   fit();
-  const pop = openPopover(anchor, { label: "Community layout", body });
+  const pop = openPopover(anchor, { label: "Community layout", body, side: "up" }); // away from the chat bar; down only when there is more room, and then the height above keeps clear of it
   for (const type of ["scroll", "resize"]) addEventListener(type, fit, { capture: true, passive: true, signal: gone.signal });
   onChange({ undo: (run) => gone.signal.addEventListener("abort", run, { once: true }) }, null, KEY, (raw) => { all = clean(raw); draw(); });
   ctx.url(() => { ctx.after(300, () => { if (!gone.signal.aborted) draw(); }); }); // the sections come and go with Roblox's tabs

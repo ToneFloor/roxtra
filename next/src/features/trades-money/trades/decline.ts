@@ -75,6 +75,6 @@ export async function blockTrader(view: View, t: Trade, decision: Decision | nul
     if (r.declined === "done") { gone(t.id); drop(t.id); }
     const name = `@${known}`;
     if (r.blocked !== "done") return note("Not blocked", r.blocked === "unknown" ? `Roblox did not answer, so ${name} may be blocked. Look at your Roblox privacy settings before you try again.` : r.blocked === "account" ? "Could not confirm that you are still signed in to the same account. Nothing was sent." : r.blocked === "limited" ? "Roblox is limiting requests. Nothing was sent; try again in a minute." : `Roblox refused, so ${name} is not blocked.`);
-    note("Blocked", `Blocked ${name}.${{ "": "", done: " The trade is declined.", skipped: " The trade changed or closed, so it was left alone.", failed: " The trade could not be declined.", unknown: " Roblox did not answer about the trade: it may be declined." }[r.declined]}`);
+    note("Blocked", `Blocked ${name}.${{ "": "", done: " The trade is declined.", skipped: " The trade changed or closed, so it was left alone.", failed: " The trade could not be declined.", account: " Could not confirm your account any more, so the trade was not declined.", unknown: " Roblox did not answer about the trade: it may be declined." }[r.declined]}`);
   } finally { running = false; }
 }

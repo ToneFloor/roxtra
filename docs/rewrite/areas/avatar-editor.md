@@ -9,9 +9,9 @@ From the avatar area:
 
 1. Done: `avatar/build.mjs` and `avatar/worker.ts` use this editor. A second 3D frame and Save, written here at the same time, are gone.
    `public/avatar/assets/` stays: this editor uses those files.
-2. **Open. Lock**: `turn` in `api/avatar.shared.ts` uses the locks of roblox.com; in the editor's frame the same line uses the extension's locks. So a tool on
-   the page and the editor's frame do not take turns with each other. Both read the avatar again before a change. The worker sends one editor write at a time;
-   a shared lock would need a message.
+2. Done: one lock for the page's tools and this editor. `turn` in `api/turn.ts` asks the worker (`turns.ts`), on the page and in the frame alike. The editor never
+   names the lock: its writes call `send`, and `send` takes the turn, so nothing about it is needed in `public.ts`.
+   A tab that closes gives its turn back only when the worker has sent that tab's change (`ended.then(idle)` in `turns.ts`, added by the avatar area).
 3. **Open. CREDITS.md** (not mine to edit): the line for RoAvatar and roavatar-renderer (GPL-3.0) should name `next/src/features/avatar/editor/`.
 
 The editor's build gives `api/change.ts` the editor's own table of allowed changes (`page/door.ts`) and its own request file in the place of `core/net`.
@@ -25,10 +25,51 @@ The editor's build gives `api/change.ts` the editor's own table of allowed chang
 - `worker.ts` answers only that frame, in that tab, while the Roblox page that opened it is still there. `allow.ts` lists the lookups, `steps.ts` the changes.
 - Save: `page/saved.ts` through `send` of `api/avatar.shared.ts`: account, what is worn now, my changes on top of it part by part, limits, table, one request,
   read back. The same thing changed in two places asks first. An answer nobody can read sends nothing.
+- The draft and its undo steps are whole avatars made on top of `saved`, what Roblox had. `saved` never moves alone: `took` (after a Save) and `follow` (read again)
+  in `page/state.ts` put what came from elsewhere into the draft and into every undo step. So Save, Undo and a second try only ever send the user's own changes.
+  A Save without an answer is remembered (`tried`): what of it came through counts as saved, and can be undone.
+- `docNow` in `page/now.ts` is the only read of the own avatar. It throws when another account is signed in, or when nothing is worn all of a sudden.
+- When that read fails at the start, the frame says `unread` with the reason, and `seat.ts` brings back Roblox's editor with one line saying why (decision 46).
+  A read that fails later changes nothing: the draft stays and the editor stays open. Both are in `page/reads.ts`.
+- A background Roblox does not name is never written and never counts as saved. A changed one then stops the Save, with the reason.
 - Save, emote slots and the profile picture also need the bar around the button to be visible (`page/visible.ts`). Firefox has no such check.
-- Order of loading: `main.js` (the whole first screen, with Roblox's own small picture), then the engine, then each tool when it is opened. Draco loads with the
+- Order of loading: `main.js` (the whole first screen, with Roblox's own small picture), then the engine, then the avatar area's writer once the avatar is
+  read, then each tool when it is opened and `page/add.ts` with the first press on a card. Draco loads with the
   first packed mesh, the effects only while "High graphics" is on. `cut.mjs` takes them out of the package and stops the build when the package changes.
 - No React: the kit does it all.
+
+- Leaving with "Use Roblox's editor" waits for a change that is on its way (`settled` in `page/net.ts`), then reloads the page when anything was sent.
+
+## What writes, for a review
+
+Reviewed once from outside (2026-12-21). The faults in this folder are fixed, each with a test in `review.test.mjs` or `review-tools.test.mjs`. All paths are in `next/src/features/avatar/editor/`.
+
+To the account at Roblox. Each one through `send` of `api/avatar.shared.ts`:
+
+- `page/saved.ts`, `page/save.ts`: Save (items, colours, R6 or R15, size, background), and the question when both sides changed the same thing.
+- `page/tools/outfits.ts`: new outfit, replace, rename, delete. Replace and delete read the whole outfit again right before the request, and ask again when it changed.
+- `page/tools/emotes.ts`: emote slots. `page/tools/picture.ts`: both profile pictures, and "draw again".
+- `page/tools/looks.ts`: publish a look on the Marketplace, take it down.
+- `page/tools/more.ts` opens the area's own panes for the rotator and outfits per game; their code is not in this folder.
+
+What decides whether and how it goes out:
+
+- `steps.ts` (the table of changes and what builds them), `allow.ts` (compares), `worker.ts` (who may ask, sends), `page/net.ts`, `page/wire.ts`, `messages.ts`.
+- `build.mjs` and `page/door.ts`: inside the frame they put `page/net.ts` in the place of `core/net`, and our own table in the place of the area's.
+- `page/now.ts`: the fresh read a Save is based on.
+- `page/reads.ts`: when the avatar is read, and what happens when that fails.
+- `page/state.ts` (`rebase`, `changedParts`, `mineFirst`, `issues`), `page/visible.ts` (is the button really visible), `link.ts`, `open.ts`, `seat.ts` (the code).
+
+`page/tools/render.ts` asks Roblox for a drawing with a POST. It changes nothing.
+
+To storage on this computer:
+
+- `page/recovery.ts`: `rxav.recovery-outfit@<user id>`, and beside it `rxav.recovery-base@<user id>`: what Roblox had then, in the same shape. So "Bring back" puts
+  only the changes on what is worn now. 0.8.0's one copy for everybody (no user id) moves to its owner once; someone else's is left alone.
+- `page/tools/device.ts`: `localOutfits`, shape unchanged. `id` is now different for each avatar; old ones get theirs when the list opens.
+  All of these read and write in one step with `update` of `core/lock.ts`.
+- `page/app.ts` (`setPref`): the editor's five switches, one key each, a plain write.
+- `worker.ts`: `rx.editor.open.<tab>` in session storage. `seat.ts`, `host.feature.ts`: one mark in the page's `sessionStorage`.
 
 ## The 21 tools
 
@@ -38,21 +79,21 @@ The editor's build gives `api/change.ts` the editor's own table of allowed chang
 Tools menu (`tools/more.ts`): rotator, outfits per game, roller, look code, UGC Tester, wear by id. Each shows only while its own setting is on.
 
 Different from 0.8.0:
-- The old "View Others" link with `?avatarHistory` is not carried over.
+- The old "View Others" link: `?avatarHistory` opens "View others" in this editor (built by the avatar area).
 - "High graphics" counts from the next opening.
 - The roller tries looks on here, from the first page of each kind you own.
 - Going over a limit is allowed while trying on; Save then says what to take off.
 
 ## Tests
 
-- `node --test next/test/avatar-editor/*.test.mjs`: Save, the worker's gate, the look and its table, device avatars, tools and lists, the host, sizes.
-  `size.test.mjs` bundles the page: PC only.
+- `node --test next/test/avatar-editor/*.test.mjs`: Save, taking turns (`lock`), what the review found (`review`, `review-tools`), the worker's gate, the look and its table, device avatars, tools and lists, the host, sizes.
+  `size.test.mjs` bundles only this page and prints what the first screen is made of.
 - After `node next/build.mjs --test`, with `RX_OUT=dist-next-test`: `node next/test/avatar-editor/editor.browser.mjs` and `gate.browser.mjs`.
 - `test/unit/avapp*` and `test/unit/gpose*`, named in the task, do not exist. `test/e2e-accadjust.mjs` is covered by the two browser scripts.
 
 ## Not known yet
 
-- Never built, type-checked or run in a browser. Sizes of our own code are not measured; the engine was: 1,093 KB (0.8.0: 2,860 KB before the avatar).
+- Measured with `size.test.mjs`: first screen 148 KB (limit 160), 1,264 KB before the avatar shows (0.8.0: 2,860 KB), 2,482 KB with every tool.
 - Whether Roblox takes a rename that carries the outfit's real look (0.8.0 sent an empty one).
 - Reading `meta` of a published look, and the pictures of the head shapes, follow the package's code, not a real answer.
 - The browser's list of loaded resources may show the frame's address to the page. It is of no use without the code.

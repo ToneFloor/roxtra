@@ -3,7 +3,7 @@
 // friends who played, the Bookmarks playlist (old bookmark key moved in), and the bot chip (mocked identical headshots). Nothing here touches a real account.
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { choose, until } from "../next/test/games/page.mjs";
+import { choose, until, whole } from "../next/test/games/page.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os"; import zlib from "node:zlib";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -37,9 +37,7 @@ const pre = { "access-control-allow-origin": "https://www.roblox.com", "access-c
 const json = (route, body, status = 200) => route.request().method() === "OPTIONS" ? route.fulfill({ status: 204, headers: pre }) : route.fulfill({ status, headers: cors, body: JSON.stringify(body) });
 /** Wait for a state, then let the check itself say what is wrong: a state that never comes is a FAIL of that check, not an exception. */
 const settle = (get, want, ms = 8000) => until(get, want, "", ms).catch(() => {});
-/** The kit refuses a press on something that is still fading in: wait until it is fully there. */
-const whole = async (at) => { await at.waitFor(); await until(() => at.evaluate((e) => { let o = 1; for (let x = e; x; x = x.assignedSlot ?? x.parentElement ?? x.getRootNode().host) o *= Number(getComputedStyle(x).opacity); return String(o); }), "1", "fully visible"); };
-ctx.setDefaultTimeout(12000);
+ctx.setDefaultTimeout(12000); ctx.setDefaultNavigationTimeout(60000); // the live page can take long to answer
 /** One part of the page. When it can't go on, that is one FAIL and the next part starts from the page itself. */
 const step = async (name, page, run) => {
   try { await run(); } catch (e) {
@@ -272,10 +270,10 @@ try {
     const saved = (await getPl()).lists.find((l) => l.id === "bookmarks").items.find((i) => i.universeId === 383310974);
     check("ticking Bookmarks saves name and root place locally", saved && saved.rootPlaceId === 920587237 && /Adopt Me/.test(saved.name), JSON.stringify(saved));
   });
-  await b.reload({ waitUntil: "domcontentloaded" });
-  await b.addStyleTag({ content: "#navigation-container{display:none!important}" });
-  await b.waitForSelector("#rx-gx-pl", { timeout: 30000 }).catch(() => {}); // the next part says so
   await step("after a reload", b, async () => {
+    await b.reload({ waitUntil: "domcontentloaded" });
+    await b.addStyleTag({ content: "#navigation-container{display:none!important}" });
+    await b.waitForSelector("#rx-gx-pl", { timeout: 30000 });
     await openPop();
     await box("Bookmarks", { checked: true }).waitFor({ timeout: 30000 });
     check("bookmark survives reload, and the move did not run twice", (await getPl()).lists.find((l) => l.id === "bookmarks").items.length === 3);
@@ -303,10 +301,17 @@ try {
   });
   const gap = () => pop.evaluate((e) => Math.round(e.getBoundingClientRect().top - document.getElementById("rx-gx-pl").getBoundingClientRect().bottom));
   await step("where the popover is", b, async () => {
-    await ready();
+    // Open it with the button in the middle of the window: the kit closes a popover whose button has left the window, and Playwright may
+    // have scrolled the button right to its edge. When it closes all the same, say where the button was.
+    if (await pop.isVisible()) { await b.keyboard.press("Escape"); await pop.waitFor({ state: "detached" }); }
+    await b.evaluate(() => document.getElementById("rx-gx-pl").scrollIntoView({ block: "center", behavior: "instant" }));
+    await openPop();
+    const there = async (when) => { if (await pop.isVisible()) return; throw new Error(`the popover is gone ${when}: ${JSON.stringify(await b.evaluate(() => { const e = document.getElementById("rx-gx-pl"), r = e?.getBoundingClientRect();
+      return { button: r && [Math.round(r.top), Math.round(r.bottom)], window: innerHeight, scrolled: scrollY, expanded: e?.getAttribute("aria-expanded"), hiddenByPage: document.querySelectorAll("body > [aria-hidden=true], body > [inert]").length, focus: document.activeElement?.id || document.activeElement?.localName }; }))}`); };
     check("the popover stays clear of the page's scrollbar", await pop.evaluate((e) => e.getBoundingClientRect().right <= document.body.clientWidth));
     const gap0 = await gap();
-    await b.evaluate(() => scrollBy(0, 60)); await b.waitForTimeout(200);
+    await b.evaluate(() => scrollBy({ top: 60, behavior: "instant" })); await b.waitForTimeout(200);
+    await there("after scrolling 60 px");
     check("the popover follows its button when the page scrolls", gap0 === 6 && (await gap()) === 6, `${gap0} -> ${await gap()}`);
   });
   await step("playlists window", b, async () => {

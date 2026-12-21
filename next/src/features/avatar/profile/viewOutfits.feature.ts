@@ -32,6 +32,8 @@ export const start: Start = async (ctx) => {
 
   const own = ctx.get("profile.wearing"), spot = own ? "#rx-wear .rx-wr-acts" : ".profile-currently-wearing h2";
   if (!await ctx.find(spot, 3_600_000)) return; // it comes when somebody scrolls there
+  if (!own && ctx.get("profile.copyOutfit")) await ctx.find("[data-rx=copy-outfit]", 2000); // both go right after the heading: the last one put there comes first
+  if (ctx.signal.aborted) return;
   const b = h("button", { type: "button", class: "btn-control-xs", "data-rx": "view-outfits" }, "View outfits");
   b.addEventListener("click", press);
   ctx.place(b, { at: spot, where: own ? "first" : "after" });

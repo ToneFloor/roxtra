@@ -25,6 +25,9 @@ test("too many: nothing is sent until the time is over, for anybody", async () =
   assert.deepEqual(await q.go(ctx, body), { fail: "rate", retryAfter: 40 }); assert.equal(q.sent.length, 1);
   t = 40_000; assert.ok("url" in await q.go(ctx, body));
 });
+test("too many: the wait is the one Roblox names, 30 seconds when it names none", async () => {
+  for (const [said, wait] of [[3, 3], [null, 30], [999, 300]]) assert.deepEqual(await queue([err(429, said)]).go(ctx, body), { fail: "rate", retryAfter: wait });
+});
 test("one at a time; a waiting one that nobody wants is dropped", async () => {
   let open, busy = 0, most = 0, sent = 0;
   const go = m.makeRenderer(async (_c, _u, o) => { sent++; most = Math.max(most, ++busy); await new Promise((r) => { open = r; }); busy--; return o.parse(DONE); });

@@ -1,7 +1,8 @@
 // roxtra_ads. Whatever can make an advertiser pay more goes through the spending rule: the total is agreed first, saved, then sent once.
 import { type Answer, type Fetch } from "../../worker/roblox";
-import { byStatus, priceGuard, priorSpend, type Spend, spend, type Verdict } from "../../worker/spend";
+import { byStatus, priceGuard, priorSpend, shared, type Spend, spend, type Verdict } from "../../worker/spend";
 import { bad, type Failure, fail, isObj, type Obj, pathId, posInt, qs, type Result, stable } from "../../worker/value";
+import type { Job } from "../../areas";
 import { host } from "../../worker/host";
 import { cursor, maybeId, maybeText, oneOf, single, wordId } from "../args";
 import { type Action, askObject, call, check, idOf, me, must, objectOf, type Req, req, str, transmit, twoStep, unsent, wrong } from "../kit";
@@ -57,16 +58,19 @@ async function create(p: Obj, f: Fetch): Promise<unknown> {
   if (p.groupId !== undefined) wrong("campaign_create does not send groupId. Name the advertiser in body.");
   const b = moneyBody(p), cost = total(b); check(agreed(cost, p));
   const uid = await me(f), universe = posInt(b.targetUniverseId), by = posInt(b.groupId) ?? undefined;
-  const s: Spend = { uid, kind: "ads.campaign_create", target: `${by ? `group:${by}` : "user"}:${universe ?? "other"}`, check: "the campaign list (roxtra_ads campaigns) and billing.", quote: quote(cost) };
+  const what = { since: Date.now(), kind: "ads.campaign_create", target: `${by ? `group:${by}` : "user"}:${universe ?? "other"}`, check: "the campaign list (roxtra_ads campaigns) and billing.", quote: quote(cost) };
+  const s: Spend = by ? await shared(what) : { ...what, uid }; // a community's campaign: one record for all its managers
   const prior = await priorSpend(s, p, async ({ ids = {} }) => { // proof: a campaign that was not there before
     const before = ids.before, now = Array.isArray(before) ? await sameCampaigns(ids, f) : null, made = now?.find((x) => !(before as unknown[]).includes(x));
     return made ? { campaignId: made, name: ids.name } : null;
   });
   if (prior) return prior;
   // Roblox remembers the key for 24 hours: the same campaign again, with its fields in any order, takes the same key and so cannot be made twice.
-  const hash = await sha256(stable(b)), same = await host().findJob((j) => j.kind === s.kind && j.creator === `user:${uid}` && j.ids?.hash === hash && Date.now() - j.at < DAY - 3_600_000);
+  // Another manager gets the old key only while that try is open. After a clear answer theirs is a campaign of its own.
+  const mine = (j: Job) => j.creator === `user:${uid}` || j.ids?.sender === uid || (!!by && (j.state === "sending" || j.state === "unknown"));
+  const hash = await sha256(stable(b)), same = await host().findJob((j) => j.kind === s.kind && mine(j) && j.ids?.hash === hash && Date.now() - j.at < DAY - 3_600_000);
   const key = str(b.idempotencyKey) || str(same?.ids?.key) || same?.token;
-  if (p.dryRun !== true) { const who = { name: b.name, universe, group: by }; s.ids = { hash, key, ...who, before: await sameCampaigns(who, f) }; }
+  if (p.dryRun !== true) { const who = { name: b.name, universe, group: by }; s.ids = { hash, key, sender: uid, ...who, before: await sameCampaigns(who, f) }; }
   return pay(s, p, f, (token) => req("POST", `${ADS}/campaigns`, { ...b, idempotencyKey: key ?? token }));
 }
 
@@ -78,7 +82,8 @@ async function update(p: Obj, f: Fetch): Promise<unknown> {
   const dearer = "budget" in b || "schedule" in b || b.autoReloadAdCreditEnabled === true || ("status" in b && b.status !== "PAUSED" && b.status !== "CANCELLED");
   if (!dearer) return call(() => request)(p, f, "");
   const want = Object.fromEntries(MONEY.filter((k) => k in b).map((k) => [k, b[k]]));
-  const s: Spend = { uid: await me(f), kind: "ads.campaign_update", target: id, check: "the campaign's live budget, schedule and status (roxtra_ads campaigns with campaignId).", ids: { want } };
+  await me(f); // signed in? The record is the campaign's, whoever asks
+  const s = await shared({ since: Date.now(), kind: "ads.campaign_update", target: id, check: "the campaign's live budget, schedule and status (roxtra_ads campaigns with campaignId).", ids: { want } });
   const prior = await priorSpend(s, p, async (job) => covers(await live(url, f), job.ids?.want) ? { campaignId: id, applied: job.ids?.want } : null);
   if (prior) return prior;
   const now = await live(url, f), cost = total({ budget: { ...o(now.budget), ...o(b.budget) }, schedule: { ...o(now.schedule), ...o(b.schedule) } }); check(agreed(cost, p));
@@ -87,7 +92,8 @@ async function update(p: Obj, f: Fetch): Promise<unknown> {
 async function toggle(p: Obj, f: Fetch): Promise<unknown> {
   const status = oneOf(p, "status", ["ACTIVE", "PAUSED"]), url = campaign(p), adId = wordId(p, "adId"), request = req("PATCH", `${url}/ads/${adId}`, { status });
   if (status === "PAUSED") return call(() => request)(p, f, "");
-  const s: Spend = { uid: await me(f), kind: "ads.ad_toggle", target: `${wordId(p, "campaignId")}:${adId}`, check: "the ad's live status (roxtra_ads ads with campaignId)." };
+  await me(f); // signed in?
+  const s = await shared({ since: Date.now(), kind: "ads.ad_toggle", target: `${wordId(p, "campaignId")}:${adId}`, check: "the ad's live status (roxtra_ads ads with campaignId)." });
   const prior: Result | null = await priorSpend(s, p, async () => { const { ads } = await live(`${url}/ads`, f); return Array.isArray(ads) && ads.some((x) => isObj(x) && String(x.id) === adId && x.status === "ACTIVE") ? { adId, status } : null; });
   if (prior) return prior;
   const cost = total(await live(url, f)); check(agreed(cost, p));
@@ -100,8 +106,9 @@ async function sponsor(p: Obj, f: Fetch): Promise<unknown> {
   const b = body(p), dailyBid = b.dailyBidAmountInRobux as number, days = Math.ceil((Date.parse(String(b.endDate)) - Date.parse(String(b.startDate))) / DAY);
   if (!Number.isSafeInteger(dailyBid) || dailyBid < 1 || !(days > 0)) wrong("body needs dailyBidAmountInRobux (whole Robux) and a startDate before endDate.");
   check(priceGuard(dailyBid * days, p.expectedPrice, "total bid (daily bid × days)", p.dryRun));
-  const s: Spend = { uid: await me(f), kind: "ads.sponsor_create", target: `${posInt(b.campaignTargetType) ?? "other"}:${posInt(b.campaignTargetId) ?? "other"}`,
-    check: "sponsored items in Ads Manager on create.roblox.com, and your Robux transactions (roxtra_wallet).", quote: { robux: dailyBid * days, dailyBid, days } };
+  await me(f); // signed in?
+  const s = await shared({ since: Date.now(), kind: "ads.sponsor_create", target: `${posInt(b.campaignTargetType) ?? "other"}:${posInt(b.campaignTargetId) ?? "other"}`,
+    check: "sponsored items in Ads Manager on create.roblox.com, and your Robux transactions (roxtra_wallet).", quote: { robux: dailyBid * days, dailyBid, days } });
   return await priorSpend(s, p) ?? pay(s, p, f, () => req("POST", `${SPONSOR}/create`, b));
 }
 

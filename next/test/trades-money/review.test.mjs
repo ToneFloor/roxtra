@@ -65,3 +65,11 @@ test("an inbox answer without its page count is an error, not the last page", as
   fakeChrome(); fakePage();
   const { inboxPage } = await load("features/trades-money/trades/api.ts"); fakeRoblox(() => ({ json: { collection: [] } })); await assert.rejects(inboxPage(life(), 0));
 });
+
+// Breaks if a row's words are glued together: "LoserPending" matches no partner, and no row of Roblox's trade list gets its result.
+test("rows whose spans touch still find their partner", async () => {
+  const { rowText } = await load("features/trades-money/trades/page.ts"), { matchRows } = await load("features/trades-money/trades/reading.ts");
+  const word = (textContent) => ({ nodeType: 3, textContent, childNodes: [] }), box = (...childNodes) => ({ nodeType: 1, childNodes });
+  const row = (name) => box(box(), box(box(word(name)), box(word("Pending"))), box(word("Dec 1, 2026")));
+  assert.deepEqual([...matchRows([row("Loser"), row("Fair Pal")].map(rowText), [{ id: 1, user: { name: "loser" } }, { id: 2, user: { name: "fp", displayName: "Fair Pal" } }])], [[0, 1], [1, 2]]);
+});

@@ -148,6 +148,12 @@ const openPage = async (url, st, { reduce = true, html = htmlFor } = {}) => {
   await page.goto(url, { waitUntil: "domcontentloaded" });
   return { page, errs };
 };
+/** A part that stops does not stop the next one. */
+async function part(name, run) {
+  console.log(`── ${name}`);
+  try { await run(); } catch (e) { check(`${name} ran to its end`, false, e.stack); }
+  for (const p of ctx.pages().slice(1)) await p.close();
+}
 const distinct = (st) => new Set(st.renderPosts).size;
 
 try {
@@ -157,11 +163,12 @@ try {
   await setSettings({ "item3d.on": "click" }); // sections A-D: the 3D view opens on the pill only (section E covers opening by itself)
   const built = (f) => fs.readFileSync(path.join(EXT, f), "utf8"), scripts = ["content", "f"].flatMap((d) => fs.readdirSync(path.join(EXT, d)).filter((f) => f.endsWith(".js")).map((f) => `${d}/${f}`));
   check("viewer bundle is built as a web-accessible ES module", scripts.includes("f/avatar-viewer.js") && JSON.parse(built("manifest.json")).web_accessible_resources.some((w) => w.resources.includes("f/*")));
-  check("the content bundles do not contain the viewer (lazy)", /WEBGL_lose_context/.test(built("f/avatar-viewer.js")) && scripts.filter((f) => f !== "f/avatar-viewer.js").every((f) => !/WEBGL_lose_context|createShader/.test(built(f))));
+  const carry = scripts.filter((f) => /WEBGL_lose_context|createShader/.test(built(f)));
+  check("the content bundles do not contain the viewer (lazy)", carry.join() === "f/avatar-viewer.js", `WebGL code is in: ${carry.join(", ") || "no file"}`);
   check("the item 3D UI is its own lazy module (every other file carries only the hook)", built("f/items-view.js").includes("rx-item-3d") && scripts.filter((f) => f !== "f/items-view.js").every((f) => !built(f).includes("rx-item-3d")));
 
   // ═══ A. The shared viewer (item page overlay): framing, drag, zoom, touch, DPR, context loss ═══
-  {
+  await part("A", async () => {
     const st = {}; const { page, errs } = await openPage(`${HOME}/catalog/1028606/Red-Baseball-Cap`, st);
     await page.waitForSelector(PILL, { timeout: 15000 }); await page.click(PILL);
     await page.waitForSelector(DRAWN, { timeout: 20000 }).catch(() => {}); await sleep(500);
@@ -226,10 +233,10 @@ try {
     check("A viewer: survives a lost + restored WebGL context (canvas kept, draws again, still textured)", lostSeen && f1 > f0 && aR.orange > 300 && aR.n > 800, `frames ${f0}->${f1} orange=${aR.orange}`);
     check("A viewer: no page errors", noRbx(errs).length === 0, noRbx(errs).join("|"));
     await page.close();
-  }
+  });
 
   // ═══ B. Rendering rules: auto-rotate, off-screen / hidden-tab pause, auto-rotate stops by itself ═══
-  {
+  await part("B", async () => {
     const st = {}; const { page, errs } = await openPage(`${HOME}/catalog/1028606/Red-Baseball-Cap`, st, { reduce: false });
     await page.waitForSelector(PILL, { timeout: 15000 }); await page.click(PILL);
     await page.waitForSelector(DRAWN, { timeout: 20000 }); await page.locator(OV).scrollIntoViewIfNeeded(); await sleep(300);
@@ -248,10 +255,10 @@ try {
     check("B auto-rotate stops by itself after ~20 s: toggle shows paused and the loop is idle", (await pressed()) === "false" && e1.frames === e0.frames, `pressed=${await pressed()} frames ${e0.frames}->${e1.frames}`);
     check("B no page errors", noRbx(errs).length === 0, noRbx(errs).join("|"));
     await page.close();
-  }
+  });
 
   // ═══ B2. Roblox's own model of the item (a JSON address instead of a render): hidden tab, destroy, failure guards ═══
-  {
+  await part("B2", async () => {
     await setSettings({ "item3d.on": "item" });
     const st = { model: "mockjson" }; const { page, errs } = await openPage(`${HOME}/catalog/1028606/Red-Baseball-Cap`, st, { reduce: false });
     await page.waitForSelector(DRAWN, { timeout: 20000 }); await page.locator(OV).scrollIntoViewIfNeeded(); await sleep(400);
@@ -285,10 +292,10 @@ try {
     }
     console.log("   failure kinds:", JSON.stringify(kinds));
     check("B2 failure guards: 404 -> error, no WebGL -> nowebgl, manifest without obj -> error (all reject, none hang)", /^Couldn't build the 3D model/.test(kinds["404"]) && /WebGL is off/.test(kinds.nogl) && /^Couldn't build the 3D model/.test(kinds.noobj), JSON.stringify(kinds));
-  }
+  });
 
   // ═══ D. Item page: 3D pill, mannequin / my avatar, caching, 429 countdown ═══
-  {
+  await part("D", async () => {
     const st = {}; const { page, errs } = await openPage(`${HOME}/catalog/1028606/Red-Baseball-Cap`, st);
     await page.waitForSelector(PILL, { timeout: 15000 });
     const placed = await page.evaluate(() => { const host = document.querySelector("#rx-item-3d"), p = host.shadowRoot.querySelector(".open3d"); const t = document.querySelector(".item-details-thumbnail-container"); const r = p.getBoundingClientRect(), tr = t.getBoundingClientRect(); return { inside: t.contains(host), dx: r.x - tr.x, dy: r.y - tr.y, text: p.textContent }; });
@@ -319,9 +326,9 @@ try {
     check("D item: reopening re-uses the cached model (still no new render POST)", st.renderPosts.length === nPosts, `posts=${st.renderPosts.length}`);
     check("D item: no page errors", noRbx(errs).length === 0, noRbx(errs).join("|"));
     await page.close();
-  }
+  });
   // D2. item without the page data attribute: type comes from one catalog call; a shirt replaces my worn shirt; animation items are refused
-  {
+  await part("D2", async () => {
     const st = { max429: 1, retryAfter: 3 }; const { page, errs } = await openPage(`${HOME}/catalog/5555/Mock-Shirt`, st);
     await page.waitForSelector(PILL, { timeout: 15000 }); await sleep(2500);
     const cat0 = st.catalog;
@@ -341,10 +348,10 @@ try {
     check("D2 item: an animation item shows 'not available' and never calls the render route", /not available for this kind of item/.test(await p2.page.textContent(STOP, { timeout: 5000 }).catch(() => "")) && st2.renderPosts.length === 0 && st2.csrfHandshakes === 0, `posts=${st2.renderPosts.length}`);
     await p2.page.close();
     check("D2 no page errors", noRbx(errs).length === 0, noRbx(errs).join("|"));
-  }
+  });
   // D3. 429 on the render route: remaining wait shown, no automatic retry, Try again works after the wait
-  {
-    const st = { renderMode: "429", max429: 1, retryAfter: 3 }; const { page, errs } = await openPage(`${HOME}/catalog/1028606/Red-Baseball-Cap`, st);
+  await part("D3", async () => {
+    const st = { renderMode: "429", max429: 1, retryAfter: 6 }; // Roblox's own number: the avatar area never waits less than 5 s, so a smaller one can't be told from that const { page, errs } = await openPage(`${HOME}/catalog/1028606/Red-Baseball-Cap`, st);
     await page.waitForSelector(PILL); await page.click(PILL);
     await page.locator(WAIT).filter({ hasText: /Try again in \d+ s/ }).waitFor({ timeout: 15000 }).catch(() => {});
     const m1 = await page.locator(WAIT).evaluate((e) => ({ t: e.textContent, dis: e.querySelector("button")?.disabled })).catch(() => ({}));
@@ -352,28 +359,28 @@ try {
     await page.screenshot({ path: path.join(OUT, "item3d-429.png"), clip: { x: 0, y: 0, width: 1100, height: 520 } });
     await sleep(1300);
     const wait2 = Number(/in (\d+) s/.exec(await page.textContent(WAIT))?.[1]);
-    check("D3 429: shows 'Try again in N s' counting down, button disabled while waiting", wait1 >= 2 && wait1 <= 3 && m1.dis === true && wait2 < wait1, `${wait1} -> ${wait2} disabled=${m1.dis}`);
+    check("D3 429: shows 'Try again in N s' counting down, button disabled while waiting", wait1 >= 5 && wait1 <= 6 && m1.dis === true && wait2 < wait1, `${wait1} -> ${wait2} disabled=${m1.dis}`);
     check("D3 429: no automatic retry (one rejected request only)", st.n429 === 1 && st.renderPosts.length === 0);
-    await sleep(2200);
-    const en = await page.locator(`${WAIT} button`).isDisabled();
+    for (let i = 0; i < 60 && await page.locator(`${WAIT} button`).isDisabled(); i++) await sleep(100);
+    await sleep(500); const en = await page.locator(`${WAIT} button`).isDisabled();
     check("D3 429: after the wait the button is enabled but still nothing was re-sent", en === false && st.renderPosts.length === 0 && st.n429 === 1);
     await page.click(`${WAIT} button`);
     await page.waitForSelector(DRAWN, { timeout: 20000 }).catch(() => {});
     check("D3 429: Try again builds the model (2 POSTs Pending->Completed)", (await page.locator(DRAWN).count()) === 1 && st.renderPosts.length === 2, `posts=${st.renderPosts.length}`);
     check("D3 no page errors", noRbx(errs).length === 0, noRbx(errs).join("|"));
     await page.close();
-  }
+  });
   // D4. logged out on an item page: log-in note, no render
-  {
+  await part("D4", async () => {
     const st = { renderMode: "login" }; const { page } = await openPage(`${HOME}/catalog/1028606/Red-Baseball-Cap`, st);
     await page.waitForSelector(PILL); await page.click(PILL); await sleep(2500);
     check("D4 logged out: 'Log in to Roblox to see 3D models' inside the thumbnail overlay", /^Log in to Roblox to see 3D models/.test(await page.textContent(STOP, { timeout: 5000 }).catch(() => "")), "");
     await page.screenshot({ path: path.join(OUT, "item3d-logged-out.png"), clip: { x: 0, y: 0, width: 1100, height: 520 } });
     await page.close();
-  }
+  });
   // ═══ E. Item page opens in 3D by itself, on my avatar (default setting); Roblox's own 3D button; logged out; lazy load; bundles ═══
   await setSettings({ "item3d.on": "me" });
-  {
+  await part("E1", async () => {
     // E1: logged in, a hat with page data: no click; the 2D picture stays until the first frame, then the 3D view is shown, no layout shift
     let release; const st = { hold: new Promise((go) => { release = go; }) }; const { page, errs } = await openPage(`${HOME}/catalog/1028606/Red-Baseball-Cap`, st);
     const box = () => page.evaluate(() => { const r = document.querySelector(".item-details-thumbnail-container").getBoundingClientRect(), i = document.querySelector(".info").getBoundingClientRect(); return [r.x, r.y, r.width, r.height, i.x, i.y, document.documentElement.scrollHeight].map(Math.round).join(); });
@@ -401,8 +408,8 @@ try {
     check("E1: 2D is one click away (viewer gone, picture back, pill shown)", (await page.locator(CV).count()) === 0 && (await page.locator(PILL).isVisible()));
     check("E1 no page errors", noRbx(errs).length === 0, noRbx(errs).join("|"));
     await page.close();
-  }
-  {
+  });
+  await part("E2", async () => {
     // E2: dark theme + Roblox's own 3D button (logged-in pages have it): ours hides, Roblox's opens ROXTRA's view (on my avatar), Roblox's handler does not run
     const st = {}; const { page, errs } = await openPage(`${HOME}/catalog/1028606/Red-Baseball-Cap?dark`, st, { html: (u) => htmlFor(u).replace('<div class="thumbnail-holder">', '<button class="enable-three-dee" onclick="window.__native=(window.__native||0)+1" style="position:absolute;right:8px;bottom:8px;z-index:5">3D</button><div class="thumbnail-holder">').replace('class="rbx-body light-theme"', 'class="rbx-body dark-theme"') });
     await page.waitForSelector(DRAWN, { timeout: 20000 }).catch(() => {}); await sleep(600);
@@ -414,15 +421,15 @@ try {
     check("E2 native: Roblox's 3D button opens ROXTRA's 3D view on my avatar, from the cache (Roblox's own handler not run, no new render)", (await page.locator(DRAWN).count()) === 1 && !(await page.evaluate(() => window.__native)) && st.renderPosts.length === n0, `native=${await page.evaluate(() => window.__native)} posts ${n0}->${st.renderPosts.length}`);
     check("E2 no page errors", noRbx(errs).length === 0, noRbx(errs).join("|"));
     await page.close();
-  }
-  {
+  });
+  await part("E3", async () => {
     // E3: logged out: nothing opens by itself, nothing is rendered or read; the pill is there
     const st = { loggedOut: true }; const { page } = await openPage(`${HOME}/catalog/1028606/Red-Baseball-Cap`, st);
     await page.waitForSelector(PILL, { timeout: 15000 }); await sleep(2500);
     check("E3 logged out: stays 2D, no render, no avatar read, pill shown", (await page.locator(CV).count()) === 0 && st.renderPosts.length === 0 && st.v2.length === 0 && (await page.locator(PILL).isVisible()), `posts=${st.renderPosts.length} v2=${st.v2.length}`);
     await page.close();
-  }
-  {
+  });
+  await part("E4", async () => {
     // E4: the picture below the fold: the 3D module is not even loaded until it scrolls into view
     const st = {}; const { page } = await openPage(`${HOME}/catalog/1028606/Red-Baseball-Cap`, st, { html: (u) => htmlFor(u).replace('<div id="item-thumbnail-container-frontend"', '<div style="height:1800px"></div><div id="item-thumbnail-container-frontend"') });
     await sleep(3000);
@@ -431,8 +438,8 @@ try {
     await page.waitForSelector(DRAWN, { timeout: 20000 }).catch(() => {});
     check("E4 lazy: nothing of the 3D view (no module, no request) until the picture is on screen; then it opens", !off && st.renderPosts.length > 0 && (await page.locator(DRAWN).count()) === 1, `before=${off} posts=${st.renderPosts.length}`);
     await page.close();
-  }
-  {
+  });
+  await part("E5", async () => {
     // E5: a bundle page: my avatar with every part of the bundle (its head and body parts replace mine; my body colours stay); Item only = the bundle's own outfit
     const st = {}; const { page, errs } = await openPage(`${HOME}/bundles/9100/Mock-Bundle`, st, { html: () => itemHtml(9100, false).replace("Mock item 9100", "Mock bundle") });
     const B = (id, t, n) => ({ id, name: n, assetType: { id: t, name: n } });
@@ -449,7 +456,7 @@ try {
     check("E5 bundle 'Item only' = the bundle's own outfit (its colours and scale)", !!own && own.avatarDefinition.assets.some((x) => x.id === 901) && own.avatarDefinition.scales.height === 1.05, JSON.stringify(own?.avatarDefinition.assets.map((x) => x.id)));
     check("E5 no page errors", noRbx(errs).length === 0, noRbx(errs).join("|"));
     await page.close();
-  }
+  });
 } catch (e) { console.log("FAIL exception:", e.stack); results.push(false); }
 finally { await ctx.close(); }
 console.log(results.every(Boolean) ? "\nALL PASS" : `\nSOME FAILED (${results.filter((x) => !x).length} of ${results.length})`); process.exit(results.every(Boolean) ? 0 : 1);

@@ -2,13 +2,14 @@
 import { h, type Ctx } from "../../../../core";
 import { button, iconButton } from "../../../../ui";
 import { chip, emptyState, segments, skeleton, swap } from "../../../../ui/flow.shared";
-import { searchField } from "../../../../ui/forms.shared";
+import { openPopover, select } from "../../../../ui/float.shared";
+import { searchField, textField, toggle } from "../../../../ui/forms.shared";
 import { iFilter } from "../../../../ui/icons";
-import { list } from "../../../../ui/list";
+import { list } from "../../../../ui/list.shared";
 import { failed } from "../../view.shared";
 import type { Editor, Screen } from "./app";
 import { cardEl, cardPicture, mark, priceLine, worn } from "./cards";
-import { baseFilter, FAVORITES, INVENTORY, isFiltered, listOf, nextFilled, shopMenu, type Card, type Category, type Filter, type Source, type Sub, type Tool } from "./lists";
+import { baseFilter, FAVORITES, INVENTORY, isFiltered, listOf, nextFilled, shopMenu, SORTS, type Card, type Category, type Filter, type Source, type Sub, type Tool } from "./lists";
 import { part } from "./life";
 import { catalogLink, openTab } from "./worn";
 
@@ -17,7 +18,11 @@ const TOOLS: Readonly<Record<Tool, () => Promise<{ screen: Screen }>>> = {
 };
 /** Where the lists were, so coming back from a tool lands in the same place. */
 export type Spot = { src: Source; cat: number; sub: number; filter: Filter };
-export const firstSpot = (): Spot => ({ src: "Inventory", cat: 0, sub: 0, filter: baseFilter("Inventory") });
+/** `others`: start at "View others" (a link with ?avatarHistory). */
+export function firstSpot(others = false): Spot {
+  const at = (c: Category) => c.subs.findIndex((s) => s.tool === "others"), cat = others ? INVENTORY.findIndex((c) => at(c) >= 0) : 0;
+  return { src: "Inventory", cat, sub: others ? at(INVENTORY[cat]!) : 0, filter: baseFilter("Inventory") };
+}
 
 export function browse(e: Editor, ctx: Ctx, at: Spot): HTMLElement {
   const cats = h("div", { class: "cats", role: "toolbar", "aria-label": "Categories" }), subs = h("div", { class: "cats", role: "toolbar", "aria-label": "Kinds" }), scroll = h("div", { class: "scroll" }), box = h("div");
@@ -26,8 +31,19 @@ export function browse(e: Editor, ctx: Ctx, at: Spot): HTMLElement {
   const menu = (): readonly Category[] | null => at.src === "Inventory" ? INVENTORY : at.src === "Favorites" ? FAVORITES : shop;
   const source = segments<Source>({ label: "Where from", value: at.src, choices: (["Inventory", "Marketplace", "Favorites"] as const).map((value) => ({ value, label: value })), onChange: (v) => { at.src = v; at.cat = at.sub = 0; at.filter = { ...baseFilter(v), q: "" }; find.set({ value: "" }); draw(); } });
   const find = searchField({ label: "Search", placeholder: "Search", value: at.filter.q, onSearch: (q) => { if (q === at.filter.q) return; at.filter = { ...at.filter, q }; show(); } });
-  const filter = iconButton({ icon: iFilter, label: "Filters", kind: "quiet", onPress: () => void import("./filters").then((m) => m.openFilters(filter.el, at, show)) });
+  const filter = iconButton({ icon: iFilter, label: "Filters", kind: "quiet", onPress: () => openFilters() });
 
+  function openFilters(): void {
+    let f = { ...at.filter };
+    const set = (p: Partial<Filter>) => { f = { ...f, ...p }; }, num = (v: string) => { const n = Number(v); return v.trim() && Number.isFinite(n) && n >= 0 ? Math.floor(n) : null; };
+    const use = () => { const own = { ...f, q: at.filter.q }; if (own.min !== null && own.max !== null && own.min > own.max) [own.min, own.max] = [own.max, own.min]; at.filter = own; pop.close(); show(); };
+    const pop = openPopover(filter.el, { label: "Filters", side: "down", body: h("div", { class: "form", style: { width: "280px" } },
+      toggle({ label: "Show items that are off sale", checked: f.offSale, onChange: (v) => set({ offSale: v }) }).el, toggle({ label: "Only Limiteds", checked: f.limited, onChange: (v) => set({ limited: v }) }).el,
+      at.src === "Marketplace" ? select({ label: "Sort by", value: String(f.sort), choices: SORTS.map((s) => ({ value: String(s.v), label: s.label })), onChange: (v) => set({ sort: Number(v) }) }).el : null,
+      textField({ label: "Creator", placeholder: "Name of a user or group", value: f.creator, onInput: (v) => set({ creator: v.trim() }), onSubmit: use }).el,
+      h("div", { class: "fields" }, textField({ label: "Lowest price", type: "number", value: f.min === null ? "" : String(f.min), onInput: (v) => set({ min: num(v) }), onSubmit: use }).el, textField({ label: "Highest price", type: "number", value: f.max === null ? "" : String(f.max), onInput: (v) => set({ max: num(v) }), onSubmit: use }).el),
+      h("div", { class: "actions" }, button({ label: "Clear", kind: "quiet", onPress: () => { f = { ...baseFilter(at.src), q: at.filter.q }; use(); } }).el, button({ label: "Show", onPress: use }).el)) });
+  }
   function draw(): void {
     const m = menu();
     if (!m) {

@@ -5,7 +5,7 @@ export type Hello = { rxEditor: "open"; token: string; me: number; theme: "dark"
 /** Page to frame: whether that place can be seen. Only our script knows the code. */
 export type Seen = { rxEditor: "seen"; token: string; id: number; ok: boolean };
 /** Frame to page. */
-export type Say = { rxEditor: "ready" } | { rxEditor: "fail"; why: string } | { rxEditor: "saved" } | { rxEditor: "roblox" }
+export type Say = { rxEditor: "ready" } | { rxEditor: "fail"; why: string } | /** The avatar could not be read, `why` in one sentence for the user. */ { rxEditor: "unread"; why: string } | { rxEditor: "saved" } | { rxEditor: "roblox" }
   /** Where a bar with a button that sends is now: left, top, width, height. null: gone. */
   | { rxEditor: "bar"; id: number; at: [number, number, number, number] | null }
   | { rxEditor: "tester"; items: { id: number; kind: "asset" | "bundle" }[] };
@@ -22,7 +22,7 @@ export function readSay(v: unknown): Say | null {
   const m = v as { rxEditor?: unknown; why?: unknown; items?: unknown } | null;
   if (!m || typeof m !== "object") return null;
   if (m.rxEditor === "ready" || m.rxEditor === "saved" || m.rxEditor === "roblox") return { rxEditor: m.rxEditor };
-  if (m.rxEditor === "fail") return { rxEditor: "fail", why: String(m.why ?? "").slice(0, 300) };
+  if (m.rxEditor === "fail" || m.rxEditor === "unread") return { rxEditor: m.rxEditor, why: String(m.why ?? "").slice(0, 300) };
   if (m.rxEditor === "bar") {
     const { id, at } = m as { id?: unknown; at?: unknown };
     if (!Number.isSafeInteger(id)) return null;

@@ -2,23 +2,26 @@
 // The outfits live in the profile's Inventory section. Stand-in profile page (fixtures/profile.mjs); real: thumbnails.
 // Recorded real responses (avatar.roblox.com, see test/fixtures/outfits/mock.mjs) because logged out that host allows ~1 request/min.
 // MOCK: outfit-list page 2 ("Mock ..." outfits) and the synthetic details of outfits with no recording.
-import { chromium } from "playwright";
+// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-outfits.mjs   (SHOTS=<dir> for screenshots)
+// The gallery and the hover card stand in open shadow roots of a --test build: locators see into them, document.querySelector does not.
 import path from "node:path";
 import fs from "node:fs";
-import os from "node:os";
+import { launchTempContext } from "./temp-profile.mjs";
+import { closeWelcome, shown, steps, until } from "../next/test/discover-chat/world.mjs";
 import { installAvatarMocks } from "./fixtures/outfits/mock.mjs";
-import { routeProfiles } from "./fixtures/profile.mjs";
+import { press, routeProfiles } from "./fixtures/profile.mjs";
 
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots");
 fs.mkdirSync(OUT, { recursive: true });
-const userDir = fs.mkdtempSync(path.join(os.tmpdir(), "rx-outf-"));
-const ctx = await chromium.launchPersistentContext(userDir, {
+const ctx = await launchTempContext("rx-outf-", {
   channel: "chromium", headless: true, viewport: { width: 1280, height: 1100 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, "--host-resolver-rules=MAP www.roblox.com 127.0.0.1:9" /* routes miss the tabs the extension opens: no live page loads */],
 });
+ctx.setDefaultTimeout(15_000); ctx.setDefaultNavigationTimeout(30_000);
 const results = [];
 const check = (name, ok, extra = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${name} ${extra}`); };
+const step = steps(check, () => ctx.pages().at(-1)); // a step that stops is one FAIL, and the next one starts
 const stats = {};
 
 try {
@@ -29,7 +32,10 @@ try {
   await routeProfiles(ctx);
   await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: "https://www.roblox.com" });
 
+  await closeWelcome(ctx);
   const page = await ctx.newPage();
+  const inv = page.locator("#rx-pinv"), cards = inv.locator("button.tile[data-id]"), names = () => cards.locator(".name").allTextContents();
+  const btn = (name) => inv.getByRole("button", { name, exact: true }), search = inv.getByRole("searchbox", { name: "Search outfits" });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   let outfitThumbReqs = 0, outfitThumbIds = 0;
@@ -42,20 +48,23 @@ try {
   await page.goto("https://www.roblox.com/users/156/profile", { waitUntil: "domcontentloaded", timeout: 45000 });
   await page.waitForSelector("#rx-pinv", { timeout: 30000 });
   await page.click("#rx-pinv .rx-sec-head");
+  await inv.locator(".rx-cats button").first().waitFor({ timeout: 15000 });
   await page.waitForTimeout(800);
   check("no outfit request before the Outfits tab is opened", !stats.list && !stats.details && outfitThumbReqs === 0, JSON.stringify(stats));
+  let dname, cost;
 
   // (1) gallery
-  await page.click("#rx-pinv .rx-cats button:last-child");
-  await page.waitForSelector("#rx-pinv .rx-ocard", { timeout: 20000 });
+  await step("(1) gallery", async () => {
+  await press(inv.locator(".rx-cats button").last());
+  await cards.first().waitFor({ timeout: 20000 });
   await page.waitForTimeout(3000);
-  const g = await page.evaluate(() => ({
-    cards: document.querySelectorAll("#rx-pinv .rx-ocard").length,
-    withImg: [...document.querySelectorAll("#rx-pinv .rx-ocard img")].filter((i) => i.src).length,
-    names: [...document.querySelectorAll("#rx-pinv .rx-ocard .rx-name")].map((e) => e.textContent),
-    tab: document.querySelector("#rx-pinv .rx-cats button:last-child")?.textContent,
-    more: !!([...document.querySelectorAll("#rx-pinv button")].find((b) => /Load more/.test(b.textContent))),
-  }));
+  const g = {
+    cards: await cards.count(),
+    withImg: await cards.locator("img.on").count(), // "on": the picture has loaded
+    names: await names(),
+    tab: await inv.locator(".rx-cats button").last().textContent(),
+    more: await btn("Load more").count() === 1,
+  };
   console.log("   ", JSON.stringify(g));
   check("gallery shows 5 real outfit cards with names", g.cards === 5 && g.names.includes("2007") && g.names.includes("Early 2011"));
   check("every visible card has its rendered thumbnail", g.withImg === g.cards, `${g.withImg}/${g.cards}`);
@@ -64,48 +73,58 @@ try {
   check("no outfit detail fetched yet", !stats.details);
   await page.locator("#rx-pinv").scrollIntoViewIfNeeded();
   await page.screenshot({ path: path.join(OUT, "outfits-gallery.png") });
+  });
 
   // paging (page 2 is MOCK)
-  await page.click("text=Load more outfits");
-  await page.waitForFunction(() => document.querySelectorAll("#rx-pinv .rx-ocard").length === 8, null, { timeout: 15000 });
-  check("Load more appends page 2 (mock) and removes the button", await page.evaluate(() => !([...document.querySelectorAll("#rx-pinv button")].find((b) => /Load more/.test(b.textContent)))));
+  await step("paging (page 2 is MOCK)", async () => {
+  await press(btn("Load more"));
+  await until("8 cards", async () => await cards.count() === 8, 15000);
+  check("Load more appends page 2 (mock) and removes the button", await btn("Load more").count() === 0);
+  });
 
   // search by name
-  await page.fill("#rx-pinv .rx-search", "2011");
+  await step("search by name", async () => {
+  await search.fill("2011");
   await page.waitForTimeout(400);
-  const byName = await page.evaluate(() => [...document.querySelectorAll("#rx-pinv .rx-ocard .rx-name")].map((e) => e.textContent));
+  const byName = await names();
   check("search by name", byName.length === 2 && byName.every((n) => n.includes("2011")), JSON.stringify(byName));
+  });
   // search by item: nothing until indexed
-  await page.fill("#rx-pinv .rx-search", "Turbo");
+  await step("search by item: nothing until indexed", async () => {
+  await search.fill("Turbo");
   await page.waitForTimeout(400);
-  check("item search finds nothing before indexing (and fetched no details)", (await page.locator("#rx-pinv .rx-ocard").count()) === 0 && !stats.details);
-  await page.click("text=Search inside outfits");
-  await page.waitForFunction(() => document.querySelectorAll("#rx-pinv .rx-ocard").length >= 1, null, { timeout: 20000 });
-  const byItem = await page.evaluate(() => [...document.querySelectorAll("#rx-pinv .rx-ocard .rx-name")].map((e) => e.textContent));
+  check("item search finds nothing before indexing (and fetched no details)", (await cards.count()) === 0 && !stats.details);
+  await press(btn("Search inside outfits"));
+  await cards.first().waitFor({ timeout: 20000 });
+  const byItem = await names();
   check("search inside outfits finds the (real) outfits wearing the Turbo hat, not the mock ones", byItem.includes("2015") && !byItem.some((n) => n.startsWith("Mock")), JSON.stringify(byItem));
   check("indexing loaded each outfit once, one at a time", stats.details === 8 && new Set(stats.detailIds).size === 8, `details=${stats.details}`);
   await page.screenshot({ path: path.join(OUT, "outfits-search.png"), clip: { x: 0, y: 0, width: 1280, height: 700 } });
-  await page.fill("#rx-pinv .rx-search", "");
+  await search.fill("");
   await page.waitForTimeout(400);
+  });
 
   // (2) detail
+  await step("(2) detail", async () => {
   const before = stats.details;
-  await page.locator("#rx-pinv .rx-ocard", { hasText: "2015" }).click();
-  await page.waitForSelector("#rx-pinv .rx-dname", { timeout: 15000 });
+  await press(cards.filter({ hasText: "2015" }));
+  dname = inv.locator(".head h2"), cost = inv.locator(".cost");
+  await dname.waitFor({ timeout: 15000 });
   check("opening an outfit adds no extra request (already indexed, cached)", stats.details === before);
-  await page.waitForFunction(() => /R\$/.test(document.querySelector("#rx-pinv .rx-costbox .rx-big")?.textContent ?? ""), null, { timeout: 25000 });
+  await cost.locator("b").filter({ hasText: /R\$/ }).waitFor({ timeout: 25000 });
   await page.waitForTimeout(2500);
-  const d = await page.evaluate(() => ({
-    name: document.querySelector("#rx-pinv .rx-dname")?.textContent,
-    chips: [...document.querySelectorAll("#rx-pinv .rx-dinfo .rx-chip")].map((e) => e.textContent),
-    scale: [...document.querySelectorAll("#rx-pinv .rx-dinfo .rx-hint")].map((e) => e.textContent).join("|"),
-    big: document.querySelector("#rx-pinv .rx-costbox .rx-big")?.textContent,
-    sub: [...document.querySelectorAll("#rx-pinv .rx-costbox .rx-sub")].map((e) => e.textContent).join(" || "),
-    render: !!document.querySelector("#rx-pinv .rx-render img")?.src,
-    groups: [...document.querySelectorAll("#rx-pinv h3")].map((e) => e.textContent),
-    prices: [...document.querySelectorAll("#rx-pinv .rx-tile .rx-price")].map((e) => e.textContent),
-    swatches: document.querySelectorAll("#rx-pinv .rx-dinfo .rx-swatch").length,
-  }));
+  const all = (at) => inv.locator(at).allTextContents();
+  const d = {
+    name: await dname.textContent(),
+    chips: (await inv.locator(".info > .row").first().innerText()).split("·").map((t) => t.trim()),
+    scale: (await all(".info > .small")).join("|"),
+    big: await cost.locator("b").textContent(),
+    sub: (await all(".cost .small")).join(" || "),
+    render: await inv.locator(".shot img.on").count() === 1,
+    groups: await all("h3"),
+    prices: await all(".group .tile .small"),
+    swatches: await inv.locator(".info .dots i").count(),
+  };
   console.log("   ", JSON.stringify(d));
   check("detail: name, R6 chip, 5 items (body parts excluded)", d.name === "2015" && d.chips.includes("R6") && d.chips.includes("5 items"), JSON.stringify(d.chips));
   check("detail: scale line + 6 body colours", /Height \d+%/.test(d.scale) && d.swatches === 6, d.scale);
@@ -116,53 +135,63 @@ try {
   check("detail: off-sale items are never labelled Free", d.prices.length > 0 && !d.prices.includes("Free") && d.prices.includes("Off sale"), JSON.stringify(d.prices));
   await page.locator("#rx-pinv").scrollIntoViewIfNeeded();
   await page.screenshot({ path: path.join(OUT, "outfits-detail.png") });
+  });
 
   // (3) actions
   // Clipboard content is not read back (headless clipboard is not a real proof); the text builders are unit tested.
+  await step("(3) actions", async () => {
   const clickCopy = async (label) => {
-    await page.locator("#rx-pinv .rx-dhead button", { hasText: label }).click();
+    await press(btn(label));
     await page.waitForTimeout(250);
-    return page.evaluate(() => [...document.querySelectorAll("#rx-pinv .rx-dhead button")].map((b) => b.textContent));
+    return inv.locator(".info button").allTextContents();
   };
-  let texts = await clickCopy("Copy asset IDs");
-  check("copy asset IDs button confirms", texts.includes("Copied!"), JSON.stringify(texts));
-  await page.waitForTimeout(1800); // label resets
-  texts = await clickCopy("Copy item list");
-  check("copy item list button confirms", texts.includes("Copied!"), JSON.stringify(texts));
-  await page.waitForTimeout(1800);
+  let texts = await clickCopy("Copy ids");
+  check("copy asset IDs button confirms", texts.some((t) => t.trim() === "Copied"), JSON.stringify(texts));
+  await btn("Copy ids").waitFor(); // label resets
+  texts = await clickCopy("Copy list");
+  check("copy item list button confirms", texts.some((t) => t.trim() === "Copied"), JSON.stringify(texts));
+  await btn("Copy list").waitFor();
 
   await page.locator("#rx-pinv").scrollIntoViewIfNeeded();
 
-  await page.click("text=Compare with what they wear now");
-  await page.waitForSelector("#rx-pinv .rx-cmp h4, #rx-pinv .rx-cmp strong", { timeout: 15000 });
+  await press(btn("Compare with now"));
+  const cmp = inv.locator("div", { has: page.locator("p", { hasText: /in common|The same as/ }) }).last();
+  await cmp.waitFor({ timeout: 15000 });
   await page.waitForTimeout(2500);
-  const cmpTxt = await page.evaluate(() => document.querySelector("#rx-pinv .rx-cmp")?.innerText);
+  const cmpTxt = await cmp.innerText();
   console.log("   ", JSON.stringify(cmpTxt?.slice(0, 200)));
   check("compare: shows only-in-outfit / only-worn lists", /Only in this outfit \(\d+\)/.test(cmpTxt) && /Only worn now \(\d+\)/.test(cmpTxt), cmpTxt?.slice(0, 80));
-  await page.locator("#rx-pinv .rx-cmp").scrollIntoViewIfNeeded();
+  await cmp.scrollIntoViewIfNeeded();
   await page.screenshot({ path: path.join(OUT, "outfits-compare.png") });
 
   const pagesBefore = ctx.pages().length;
-  await page.locator("#rx-pinv .rx-dhead button", { hasText: "Open 5 items" }).click();
+  await press(btn("Open 5 items"));
   await page.waitForTimeout(2500);
   console.log("    pages after open-all:", ctx.pages().map((p) => p.url()).join(" , "));
   const opened = (await sw.evaluate(() => chrome.tabs.query({}))).map((t) => t.pendingUrl || t.url).filter((u) => /roblox\.com\/catalog\//.test(u));
   check("open all items: 5 catalog tabs requested via the background worker", opened.length === 5 && opened.every((u) => /\/catalog\/\d+(\/|$)/.test(u)), JSON.stringify(opened));
   for (const p of ctx.pages()) if (p !== page) await p.close().catch(() => {});
+  await page.bringToFront();
+  });
 
   // back to list keeps state
-  await page.getByRole("button", { name: "All outfits", exact: true }).click();
-  await page.waitForSelector("#rx-pinv .rx-ocard", { timeout: 5000 });
-  check("back returns to the gallery with item counts now known", await page.evaluate(() => /\d+ items/.test(document.querySelector("#rx-pinv .rx-ometa")?.textContent ?? "")));
+  await step("back to list keeps state", async () => {
+  await press(btn("All outfits"));
+  await cards.first().waitFor({ timeout: 5000 });
+  check("back returns to the gallery with item counts now known", /\d+ items/.test(await cards.locator(".meta").first().textContent()));
+  });
 
   // deep link (used by the hover peek)
+  await step("deep link (used by the hover peek)", async () => {
   await page.goto("about:blank");
   stats.details = 0; stats.detailIds = [];
   await page.goto("https://www.roblox.com/users/156/profile#rx-outfit-24477562", { waitUntil: "domcontentloaded", timeout: 45000 });
-  await page.waitForSelector("#rx-pinv .rx-dname", { timeout: 30000 });
-  check("deep link #rx-outfit-ID opens that outfit", (await page.textContent("#rx-pinv .rx-dname")) === "Mock outfit" || stats.detailIds.includes(24477562), JSON.stringify(stats.detailIds));
+  await dname.waitFor({ timeout: 30000 });
+  check("deep link #rx-outfit-ID opens that outfit", (await dname.textContent()) === "Mock outfit" || stats.detailIds.includes(24477562), JSON.stringify(stats.detailIds));
+  });
 
   // (4) hover peek outfits row (user 261: list not loaded before click)
+  await step("(4) hover peek outfits row (user 261: list not loaded before click)", async () => {
   await page.evaluate(() => {
     const a = document.createElement("a");
     a.href = "/users/261/profile"; a.textContent = "hover me"; a.id = "t-link";
@@ -171,30 +200,31 @@ try {
   });
   stats.list = 0;
   await page.hover("#t-link");
-  await page.waitForSelector("#rx-peek.rx-show .rx-obtn", { timeout: 20000 });
+  const peek = page.locator("#rx-peek:popover-open"), show = peek.getByRole("button", { name: "Show outfits", exact: true }), tiles = peek.locator('a.tile[href*="#rx-outfit-"]');
+  await show.waitFor({ timeout: 20000 });
   await page.waitForTimeout(1500);
   check("peek: outfits row present, no outfit list requested until clicked", stats.list === 0);
-  await page.click("#rx-peek .rx-obtn");
-  await page.waitForSelector("#rx-peek .rx-orow .rx-tile", { timeout: 15000 });
+  await shown(show); await show.click();
+  await tiles.first().waitFor({ timeout: 15000 });
   await page.waitForTimeout(2500);
-  const pk = await page.evaluate(() => ({
-    head: document.querySelector("#rx-peek .rx-orow div")?.textContent,
-    tiles: document.querySelectorAll("#rx-peek .rx-orow .rx-tile").length,
-    imgs: [...document.querySelectorAll("#rx-peek .rx-orow .rx-tile img")].filter((i) => i.src).length,
-    href: document.querySelector("#rx-peek .rx-orow .rx-tile")?.getAttribute("href"),
-  }));
+  const pk = {
+    head: await peek.getByText(/^Outfits/).first().textContent(),
+    tiles: await tiles.count(),
+    imgs: await tiles.locator("img.on").count(),
+    href: await tiles.first().getAttribute("href"),
+  };
   console.log("   ", JSON.stringify(pk));
   check("peek: Outfits (N+) with first thumbnails after click, one list request", /^Outfits \(5\+\)$/.test(pk.head) && pk.tiles === 5 && pk.imgs === 5 && stats.list === 1, JSON.stringify(pk));
   check("peek: tile links deep-link to the outfit", /\/users\/261\/profile#rx-outfit-\d+$/.test(pk.href));
   await page.screenshot({ path: path.join(OUT, "outfits-peek.png"), clip: { x: 0, y: 80, width: 520, height: 560 } });
 
   check("no uncaught page errors", errors.length === 0, errors.join(" | "));
+  });
 } catch (e) {
   console.log("FAIL  exception:", e.message); results.push(false);
   await ctx.pages().at(-1)?.screenshot({ path: path.join(OUT, "outfits-failure.png") }).catch(() => {});
 } finally {
   await ctx.close();
-  fs.rmSync(userDir, { recursive: true, force: true });
 }
 console.log(results.every(Boolean) ? "\nALL PASS" : "\nSOME FAILED");
 process.exit(results.every(Boolean) ? 0 : 1);

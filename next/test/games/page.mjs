@@ -5,8 +5,10 @@ const ago = (ms) => new Date(Date.now() - ms).toISOString();
 const stat = (label, value) => `<li class="game-stat"><p class="text-label">${label}</p><p class="text-lead">${value}</p></li>`;
 const badgeRow = (id) => `<li class="stack-row badge-row"><div class="badge-image"><a href="https://www.roblox.com/badges/${id}/x">b</a></div><div class="badge-content"><div class="badge-data-container"><div class="badge-name">Badge ${id}</div></div>
   <ul class="badge-stats-container"><li><div class="text-label">Rarity</div><div class="badge-stats-info">0.3% (Impossible)</div></li><li><div class="text-label">Won Ever</div><div class="badge-stats-info">1569583</div></li></ul></div></li>`;
-// Like Roblox's page: an address it doesn't know opens About, a moment later
-const TABS = `<script>addEventListener("hashchange", () => setTimeout(() => { const to = document.getElementById("tab-" + location.hash.slice(3)), li = to?.hasAttribute("data-own") ? to : document.getElementById("tab-about");
+// Like Roblox's page: a press on any tab writes "#!/" and what its link says after "#" (also for a tab it doesn't know), and an address it
+// doesn't know opens About, a moment later
+const TABS = `<script>addEventListener("click", (e) => { const a = e.target.closest("#horizontal-tabs > li:not([data-own]) a"); if (a) setTimeout(() => { location.hash = "#!/" + a.getAttribute("href").slice(1); }, 5); }, true);
+addEventListener("hashchange", () => setTimeout(() => { const to = document.getElementById("tab-" + location.hash.slice(3)), li = to?.hasAttribute("data-own") ? to : document.getElementById("tab-about");
   for (const x of document.querySelectorAll("#horizontal-tabs > li, .tab-pane")) x.classList.toggle("active", x === li || x.id === li.id.slice(4)); }, 15));
 addEventListener("click", (e) => { const li = e.target.closest("#horizontal-tabs > li[data-own]"); if (!li) return; e.preventDefault();
   for (const x of document.querySelectorAll("#horizontal-tabs > li, .tab-pane")) x.classList.toggle("active", x === li || x.id === li.id.slice(4)); });</script>`;
@@ -52,6 +54,12 @@ export async function until(get, want, what, ms = 8000) {
   for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 60))) { got = await get().catch((e) => String(e)); if (want instanceof RegExp ? want.test(got) : got === want) return; }
   assert.fail(`${what}: wanted ${want}, got ${JSON.stringify(got)}`);
 }
+/** Wait until it is fully there: the kit ignores a press on something that is still fading in, and Playwright presses as soon as it stands still. */
+export async function whole(at) {
+  await at.waitFor();
+  await until(() => at.evaluate((e) => { let o = 1; for (let x = e; x; x = x.assignedSlot ?? x.parentElement ?? x.getRootNode().host) o *= Number(getComputedStyle(x).opacity); return String(o); }), "1", "fully visible");
+}
+export const press = async (at) => { await whole(at); await at.click(); };
 /** Pick from one of the kit's menus, once it can be seen: the kit refuses a press on something that is still fading in. */
 export async function choose(p, at, label, option) {
   await p.locator(at).getByRole("button", { name: label }).click();

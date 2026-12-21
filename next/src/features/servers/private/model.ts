@@ -42,10 +42,12 @@ export function requestFor(p: Ps, c: Change): Request {
     case "renew": return patch({ active: c.on, price: p.sub.price }, "/subscription");
   }
 }
+/** Which server a question is about, in Roblox's words. A name Roblox did not send is its id. */
+export const whichServer = (p: Ps): string => `${p.name.trim() ? `"${p.name}"` : `Private server ${p.id}`} (${p.game.name || (p.game.rootPlaceId > 0 ? `place ${p.game.rootPlaceId}` : `server ${p.id}`)})`;
 /** The confirm. `lines` ends with the exact request. */
 export function describe(p: Ps, c: Change, format?: string): { title: string; lines: string[]; confirm: string; danger: boolean } {
   const r = requestFor(p, c), day = date(p.sub.expirationDate, format), price = `R$ ${p.sub.price.toLocaleString("en-US")}`;
-  const ask = (title: string, confirm: string, danger: boolean, ...words: string[]) => ({ title, confirm, danger, lines: [`"${p.name || "Private server"}" (${p.game.name || "experience"})`, ...words, `${r.method} ${r.url.replace("https://", "")} ${JSON.stringify(r.body)}`] });
+  const ask = (title: string, confirm: string, danger: boolean, ...words: string[]) => ({ title, confirm, danger, lines: [whichServer(p), ...words, `${r.method} ${r.url.replace("https://", "")} ${JSON.stringify(r.body)}`] });
   switch (c.kind) {
     case "name": return ask("Rename this private server?", "Rename", false, `New name: "${c.name.trim()}"`);
     case "active": return c.on ? ask("Turn this private server on?", "Turn on", false, "Players you allowed (and friends, if allowed) can join it again.")

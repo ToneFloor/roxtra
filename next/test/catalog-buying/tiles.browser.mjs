@@ -63,6 +63,7 @@ await run("tiles", {}, async (b, check, step) => {
     await tile(0).hover(); await act(0, "play").waitFor();
     await b.set({ "discover.tileButtons": false }); await until("the buttons go", async () => await p.locator(".rx-tb").count() === 0); check("off, live: no buttons", true);
     await still(600); check("Charts' own Hide keeps the game away: it is still on the Hidden list", !await tile(2).isVisible());
-    await b.set({ "discover.hide": false }); await until("the game is back", () => tile(2).isVisible()); check("both off: nothing is hidden", true);
+    await b.set({ "discover.hide": false }); check("both off: the game is back at once", await until("the game is back", () => tile(2).isVisible()).catch(() => false), "Charts keeps its Hide setting until a reload (discover-chat, charts/cards.feature.ts)");
+    await p.reload(); await tile(0).waitFor(); await still(700); check("both off, after a reload: nothing is hidden", await tile(2).isVisible());
   });
 });

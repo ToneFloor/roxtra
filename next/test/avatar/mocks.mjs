@@ -3,6 +3,7 @@
 //   node next/build.mjs --test && RX_OUT=dist-next-test node next/test/avatar/<name>.browser.mjs
 import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
+import { steps } from "../discover-chat/world.mjs";
 
 export const ME = 10, PNG = "https://t0.rbxcdn.com/mock.png", GREY = "https://tr.rbxcdn.com/180DAY-87249609dae614261c1058785f217b72/150/150/UnapprovedImage/Webp/noFilter";
 export const asset = (id, type, typeName, name) => ({ id, name, assetType: { id: type, name: typeName }, currentVersionId: id * 10 });
@@ -68,16 +69,18 @@ export async function until(page, what, test, ms = 6000) { for (let t = 0; t < m
 export const asked = (page) => page.getByRole("alertdialog");
 export const yes = async (page, name) => { await asked(page).waitFor(); await asked(page).getByRole("button", { name }).click(); };
 
-/** Opens the built extension and runs the checks. `avatar.studio` is off: these are the tools around Roblox's own editor. */
+/** Opens the built extension and runs the checks. A failed check does not stop the script; a stop ends only its `step(name, run)`. `avatar.studio` is off: these are the tools around Roblox's own editor. */
 export async function run(name, settings, checks) {
   const b = await openBrowser({ settings: { "avatar.studio": false, ...settings } });
   b.ctx.setDefaultTimeout(6000); b.ctx.setDefaultNavigationTimeout(15_000);
-  let n = 0;
-  const check = (what, ok, more = "") => { n++; assert.ok(ok, `${what} ${typeof more === "string" ? more : JSON.stringify(more)}`); console.log(`PASS ${what}`); };
+  let n = 0, bad = 0;
+  const check = (what, ok, more = "") => { n++; if (!ok) bad++; console.log(`${ok ? "PASS" : "FAIL"} ${what}`, ok ? "" : typeof more === "string" ? more : JSON.stringify(more)); };
+  const step = steps(check, () => b.ctx.pages().at(-1)); // the page opened last
   try {
-    await checks(b, check);
+    await step(name, () => checks(b, check, step));
     const writes = b.leaks.filter((l) => !/^(GET|OPTIONS) /.test(l) && /avatar\.roblox\.com/.test(l));
     check("no change was asked for without a mock", !writes.length, writes);
-    console.log(`PASS ${name}: ${n} checks`);
+    console.log(bad ? `FAIL ${name}: ${bad} of ${n} checks` : `PASS ${name}: ${n} checks`);
+    if (bad) process.exitCode = 1;
   } finally { await b.close(); }
 }

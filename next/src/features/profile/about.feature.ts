@@ -4,8 +4,9 @@ import { h, type Child, type Ctx, type Feature, type Start } from "../../core";
 import { read, viewer } from "../../core/net";
 import { thumb } from "../../core/lookups";
 import { noteBox, readNote, saveNote } from "./note";
-import { ABOUT_HEAD, dateText, enter, insights, memberships, MORE, pageCss } from "./page.shared";
+import { ABOUT_HEAD, dateText, enter, exit, insights, memberships, MORE, pageCss } from "./page.shared";
 import { picture } from "./row.shared";
+import { pieces } from "./pieces";
 import { compact, parseGameIds, parseGameStats, parseOnline, parseOwned, parseVerified } from "./aboutParse";
 import { id, rows, span, text } from "./parse.shared";
 
@@ -55,42 +56,69 @@ function mutuals(ctx: Ctx, all: readonly { id: number; name: string }[]): Child 
   return [list, all.length > 40 ? `and ${all.length - 40} more` : null];
 }
 
-/** Fills one About dialog. Every section has its place from the start, so the order never depends on which answer comes first. */
-function fill(ctx: Ctx, root: HTMLElement, host: Element, dialog: Element, uid: number, me: number | null): () => void {
-  const other = me !== null && me !== uid, extras = ctx.get("profileExtras.enabled"), friends = extras && ctx.get("profileExtras.friends"), more = extras && ctx.get("profileExtras.extras");
+/** Fills one About dialog. Every section has its place from the start, so the order never depends on which answer comes first.
+ *  Returns what to call after a setting changed, and with `true` when the dialog is gone. */
+function fill(ctx: Ctx, root: HTMLElement, host: Element, dialog: Element, uid: number, me: number | null): (over?: boolean) => void {
+  const other = me !== null && me !== uid, extra = (id: "friends" | "extras" | "creator" | "notes") => ctx.get("profileExtras.enabled") && ctx.get(`profileExtras.${id}`);
   const quiet = (p: Promise<unknown>) => void p.catch(() => {}); // a section whose answer fails stays away
-  const slot = (key: string, title: string) => {
+  const slot = (key: string, title: string, mark?: string) => {
     const body = h("div", { class: "text-body-medium" }), el = h("div", { class: "gap-small flex flex-col", "data-rx": key, hidden: true }, h("h3", { class: "group-description-dialog-body-header text-heading-small block" }, title), body);
     root.append(el);
-    return (kid: Child) => { if (!root.isConnected) host.append(root); body.replaceChildren(); for (const k of [kid].flat() as (Node | string | null)[]) if (k) body.append(k); root.hidden = false; void enter(el); return el; };
+    return {
+      show(kid: Child) { if (!root.isConnected) host.append(root); body.replaceChildren(); for (const k of [kid].flat() as (Node | string | null)[]) if (k) body.append(k); if (mark) el.id = mark; root.hidden = false; void enter(el); },
+      hide() {
+        if (!el.hidden) void exit(el, { remove: false }).then(() => {
+          if (!el.hidden) return; // it came back meanwhile
+          body.replaceChildren(); el.removeAttribute("id");
+          root.hidden = [...root.children].every((x) => (x as HTMLElement).hidden);
+        });
+      },
+    };
   };
   const joined = slot("joined", "Joined"), online = slot("online", "Last online"), mutual = slot("mutual", "Mutual friends"), age = slot("age", "Verified age"),
-    together = slot("together", "You play together most"), made = slot("creator", "Creator"), note = slot("note", "Private note"), verified = slot("verified", "ID verification");
-  let flush = () => {};
+    together = slot("together", "You play together most"), made = slot("creator", "Creator"), note = slot("note", "Private note"), verified = slot("verified", "ID verification", "rx-idv");
+  const shown = () => !!dialog.querySelector("[data-testid*=join-date i],.profile-join-date") || [...dialog.querySelectorAll("span,dt,h3")].some((e) => !root.contains(e) && /^(?:join(?:ed)? date|date joined|joined)\b/i.test(e.textContent?.trim() ?? ""));
+  let box: ReturnType<typeof noteBox> | null = null;
 
-  if (more) {
-    const shown = () => !!dialog.querySelector("[data-testid*=join-date i],.profile-join-date") || [...dialog.querySelectorAll("span,dt,h3")].some((e) => !root.contains(e) && /^(?:join(?:ed)? date|date joined|joined)\b/i.test(e.textContent?.trim() ?? ""));
-    if (!shown()) quiet(read(ctx, `https://users.roblox.com/v1/users/${uid}`, { maxAge: 300_000, parse: (r) => Date.parse(text((r as { created?: unknown } | null)?.created, 40)) }).then((at) => { if (at > 0 && !shown()) joined(`${dateText(at)} (${span(at, Date.now()) || "today"})`); }));
-    if (other) quiet(read(ctx, "https://presence.roblox.com/v1/presence/users", { body: { userIds: [uid] }, maxAge: 20_000, retry: false, parse: (r) => parseOnline(r, uid, Date.now()) }).then((t) => { if (t) online(t); }));
-  }
-  if (other && (friends || more)) quiet(insights(ctx, uid, "tc_info_boost").then(async (i) => {
-    if (friends && i.mutual.length) mutual(mutuals(ctx, i.mutual));
-    if (more && i.ageBand) age(i.ageBand);
-    if (!more || !i.friendsSince) return;
-    const { playedTogether: u } = await insights(ctx, uid, "profile_info_boost");
-    if (!u) return;
-    const game = await read(ctx, `https://games.roblox.com/v1/games?universeIds=${u}`, { maxAge: 300_000, parse: (r) => { const g = rows(r).find((x) => x["id"] === u), place = id(g?.["rootPlaceId"]); return place ? { place, name: text(g?.["name"], 100) || "Untitled experience" } : null; } });
-    if (game) together(h("a", { href: `/games/${game.place}/-` }, game.name));
-  }));
-  if (extras && ctx.get("profileExtras.creator")) quiet(creator(ctx, uid).then((t) => { if (t) made(t); }));
-  if (extras && other && ctx.get("profileExtras.notes")) void readNote(me, uid).then((n) => {
-    const box = noteBox(n, (t) => saveNote(me, uid, t));
-    flush = box.flush; note(box.el);
-  }, () => note("Your notes can't be read right now. They are not changed."));
-  if (me !== null && ctx.get("profile.idVerified")) quiet(read(ctx, `https://apis.roblox.com/talent/v1/users/verification?userIds=${uid}`, { maxAge: 600_000, retry: false, parse: (r) => parseVerified(r, uid) }).then((v) => {
-    if (v !== null) verified(h("div", { class: v && "rx-idv-on" }, v ? "ID verified" : "Not ID verified")).id = "rx-idv";
-  }));
-  return () => flush();
+  return pieces([{
+    on: () => extra("extras"),
+    load(live) {
+      if (!shown()) quiet(read(ctx, `https://users.roblox.com/v1/users/${uid}`, { maxAge: 300_000, parse: (r) => Date.parse(text((r as { created?: unknown } | null)?.created, 40)) }).then((at) => { if (live() && at > 0 && !shown()) joined.show(`${dateText(at)} (${span(at, Date.now()) || "today"})`); }));
+      if (!other) return;
+      quiet(read(ctx, "https://presence.roblox.com/v1/presence/users", { body: { userIds: [uid] }, maxAge: 20_000, retry: false, parse: (r) => parseOnline(r, uid, Date.now()) }).then((t) => { if (live() && t) online.show(t); }));
+      quiet(insights(ctx, uid, "tc_info_boost").then(async (i) => {
+        if (live() && i.ageBand) age.show(i.ageBand);
+        if (!live() || !i.friendsSince) return;
+        const { playedTogether: u } = await insights(ctx, uid, "profile_info_boost");
+        if (!live() || !u) return;
+        const game = await read(ctx, `https://games.roblox.com/v1/games?universeIds=${u}`, { maxAge: 300_000, parse: (r) => { const g = rows(r).find((x) => x["id"] === u), place = id(g?.["rootPlaceId"]); return place ? { place, name: text(g?.["name"], 100) || "Untitled experience" } : null; } });
+        if (live() && game) together.show(h("a", { href: `/games/${game.place}/-` }, game.name));
+      }));
+    },
+    clear() { for (const s of [joined, online, age, together]) s.hide(); },
+  }, {
+    on: () => other && extra("friends"),
+    load: (live) => quiet(insights(ctx, uid, "tc_info_boost").then((i) => { if (live() && i.mutual.length) mutual.show(mutuals(ctx, i.mutual)); })),
+    clear: () => mutual.hide(),
+  }, {
+    on: () => extra("creator"),
+    load: (live) => quiet(creator(ctx, uid).then((t) => { if (live() && t) made.show(t); })),
+    clear: () => made.hide(),
+  }, {
+    on: () => other && extra("notes"),
+    load(live) {
+      if (me === null) return;
+      if (box) return note.show(box.el); // the same box again: it may hold text that could not be saved
+      void readNote(me, uid).then((n) => { if (live()) note.show((box = noteBox(n, (t) => saveNote(me, uid, t))).el); }, () => { if (live()) note.show("Your notes can't be read right now. They are not changed."); });
+    },
+    clear() { box?.flush(); note.hide(); }, // a note that was being typed is kept
+  }, {
+    on: () => me !== null && ctx.get("profile.idVerified"),
+    load: (live) => quiet(read(ctx, `https://apis.roblox.com/talent/v1/users/verification?userIds=${uid}`, { maxAge: 600_000, retry: false, parse: (r) => parseVerified(r, uid) }).then((v) => {
+      if (live() && v !== null) verified.show(h("div", { class: v && "rx-idv-on" }, v ? "ID verified" : "Not ID verified"));
+    })),
+    clear: () => verified.hide(),
+  }]);
 }
 
 export const start: Start = async (ctx) => {
@@ -99,13 +127,15 @@ export const start: Start = async (ctx) => {
   const me = viewer();
   pageCss(CSS);
   // Roblox builds this dialog anew every time. Our box goes in with its first section: when there is nothing to say, nothing is added
-  const filled = new WeakSet<Element>();
+  const filled = new WeakSet<Element>(), open = new Set<() => void>();
+  ctx.watch(["profileExtras.enabled", "profileExtras.friends", "profileExtras.extras", "profileExtras.creator", "profileExtras.notes", "profile.idVerified"], () => { for (const update of open) update(); });
   ctx.each(ABOUT_HEAD, (head) => {
     const host = head.parentElement?.parentElement;
     if (!host || head.closest("#rx-about") || filled.has(host)) return;
     filled.add(host);
     const root = h("div", { id: "rx-about", class: "gap-xxlarge flex flex-col", hidden: true });
-    const flush = fill(ctx, root, host, host.closest(".foundation-web-dialog-content") ?? host, uid, me);
-    return () => { flush(); root.remove(); filled.delete(host); }; // closing the dialog keeps a note that was being typed
+    const set = fill(ctx, root, host, host.closest(".foundation-web-dialog-content") ?? host, uid, me), update = () => set();
+    open.add(update); update();
+    return () => { open.delete(update); root.remove(); set(true); filled.delete(host); };
   });
 };

@@ -20,7 +20,7 @@ let n = 0;
 const noEngine = { name: "no-engine", setup(b) { b.onResolve({ filter: /^(?:roavatar-renderer|three|rx:effects)$/ }, (a) => ({ path: a.path, namespace: "none" })); b.onLoad({ filter: /.*/, namespace: "none" }, () => ({ contents: "module.exports = {};", loader: "js" })); } };
 /** `code` as it runs in the frame: like kit.load, with the page's request file in the place of core/net. `stubs`: { "./file": code to use instead }. */
 export async function loadPage(code, stubs = {}) {
-  const stub = { name: "stubs", setup(b) { b.onResolve({ filter: /^\.\// }, (a) => stubs[a.path] ? { path: a.path, namespace: "stub" } : undefined); b.onLoad({ filter: /.*/, namespace: "stub" }, (a) => ({ contents: stubs[a.path], loader: "js" })); } };
+  const stub = { name: "stubs", setup(b) { b.onResolve({ filter: /^\.\.?\// }, (a) => stubs[a.path] ? { path: a.path, namespace: "stub" } : undefined); b.onLoad({ filter: /.*/, namespace: "stub" }, (a) => ({ contents: stubs[a.path], loader: "js" })); } };
   const t = await settingsTables();
   const r = await esbuild.build({ stdin: { contents: code, resolveDir: SRC, loader: "ts" }, bundle: true, format: "esm", target: "es2022", write: false, logLevel: "error", define: { __RX_TEST__: "true" },
     plugins: [stub, noEngine, tablesPlugin({ "rx:settings": t["rx:settings"], "rx:limits": t["rx:limits"] }), framePlugin, rulesPlugin] });
@@ -53,11 +53,11 @@ export function roblox(over = {}) {
   });
   return w;
 }
-/** The worker with the editor's part, and the code already handed over by "our script". */
+/** The worker with this area's parts (the editor's, and whose turn it is to change the avatar), and the code already handed over by "our script". */
 export async function worker() {
   fakeChrome();
   chrome.webNavigation = { getFrame: async () => ({ documentId: "top1" }) };
-  const shell = await startWorker(`export { editorWorker as worker } from "./features/avatar/editor/worker";`);
+  const shell = await startWorker(`export { worker } from "./features/avatar/worker";`);
   await shell.send("rx-editor-open", { token: CODE }, TOP);
   chrome.runtime.sendMessage = (msg) => shell.post(msg, FRAME);
   return shell;

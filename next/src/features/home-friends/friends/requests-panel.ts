@@ -24,17 +24,18 @@ const CSS = `.top{display:grid;gap:12px;margin-bottom:12px}.line{display:flex;fl
 
 export function openRequests(ctx: Ctx, me: number): Dialog {
   const life = new AbortController(), stop = () => life.abort();
-  const on = Object.fromEntries([...TAG_KINDS.map((t) => [t.kind, ctx.get(t.setting)]), ["custom", ctx.get("tags.custom")]]) as Record<TagKind, boolean>;
+  const read = () => Object.fromEntries([...TAG_KINDS.map((t) => [t.kind, ctx.get(t.setting)]), ["custom", ctx.get("tags.custom")]]) as Record<TagKind, boolean>;
+  let on = read();
   let cache: Cache = {}, cats = EMPTY_CATS, sort: RequestSort = "newest", tag = "all", query = "", mutual = false, hideBanned = false, note = "", loading = true;
   const names = new Map<number, Person>(), checked = new Set<number>(), checkedRoles = new Set<number>();
 
   // ── what is known ──
   const rows = (): FriendRequest[] => inbox().all.map((r) => { const p = names.get(r.id); return p ? { ...r, name: p.name, displayName: p.displayName, verified: r.verified || p.verified } : { ...r }; }); // new objects: the list looks at a row again only then
   const tagsOf = (r: FriendRequest): Tag[] => computeTags({ ...factsOf(cache, r.id), ...(r.verified ? { verified: true } : {}), ...(r.banned ? { banned: true } : {}), mutual: r.mutual.length }, { now: Date.now(), on, cats });
-  const need = on.staff || on.star || on.new || on.veteran;
+  const need = () => on.staff || on.star || on.new || on.veteran;
   const lookAll = async (everyone: boolean) => {
     const roles = on.staff || on.star, ids = inbox().all.map((r) => r.id).filter((i) => !checked.has(i) || (everyone && roles && !checkedRoles.has(i)));
-    if (!need || !ids.length) return;
+    if (!need() || !ids.length) return;
     for (const i of ids) checked.add(i);
     const got = await lookUp({ signal: life.signal }, ids, { groups: roles, everyone, account: on.new || on.veteran ? "many" : null }, draw).catch(() => ({ failed: true, skipped: false }));
     if (life.signal.aborted) return;
@@ -58,11 +59,11 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
     let name = "", sig = "";
     const link = h("a", { href: `https://www.roblox.com/users/${first.id}/profile`, target: "_blank", rel: "noopener" }), under = h("p", { class: "muted small" }), marks = h("div", { class: "tags" });
     const more = iconButton({ icon: iFolder, label: "Organize", size: "s", onPress: () => { import("./organize").then((m) => m.openOrganize(ctx, more.el, { me, id: first.id, name, friend: false }), () => {}); } });
-    const el = h("div", { class: "who" }, h("div", null, mask(link, "friends"), under, marks), on.custom && more.el);
+    const el = h("div", { class: "who" }, h("div", null, mask(link, "friends"), under, marks), more.el);
     const draw = (r: FriendRequest) => {
-      const tags = tagsOf(r).filter((t) => t.kind !== "mutual"), now = JSON.stringify([r, tags]);
+      const tags = tagsOf(r).filter((t) => t.kind !== "mutual"), now = JSON.stringify([r, tags, on.custom]);
       if (now === sig) return;
-      sig = now; name = r.displayName || r.name || `User ${r.id}`;
+      sig = now; more.el.hidden = !on.custom; name = r.displayName || r.name || `User ${r.id}`;
       link.textContent = name; more.set({ label: `Organize ${name}` });
       under.textContent = [r.name && `@${r.name}`, r.mutual.length ? `${r.mutual.length} mutual` : "", requestSentText(r.sentAt, Date.now()) || "Date unknown"].filter(Boolean).join(" · ");
       tip(under, "friends", [r.sentAt ? dateTime(r.sentAt) : "", r.mutual.join(", ")].filter(Boolean).join("\n"));
@@ -89,7 +90,7 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
     } else for (const k of kinds) pills.get(k.key)?.set({ ...(k.n === undefined ? {} : { count: k.n }), pressed: k.key === tag });
 
     const shown = sortRequests(filterByTag(base, index, tag), sort, (id) => priorityRank(index.get(id))), known = people.filter((r) => checkedRoles.has(r.id) || (checked.has(r.id) && !(on.staff || on.star))).length;
-    const left = need && !loading && known < people.length;
+    const left = need() && !loading && known < people.length;
     info.textContent = [loading ? `Loading ${people.length}…` : `${shown.length} of ${people.length}`, inbox().full && `Only the newest ${MOST} are listed`, left && `Tags known for ${known}`, note].filter(Boolean).join(". ");
     every.el.hidden = !left;
     // a filter that hides everybody, or nobody there at all
@@ -99,19 +100,26 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
     shownList.items(shown);
   }
 
+  /** Roblox often sends no names. They are asked for before the rows are drawn, so nobody is "User 201" for a moment first. */
+  const asked = new Set<number>();
+  const nameAll = async () => {
+    const blank = inbox().all.filter((r) => !r.name && !asked.has(r.id)).map((r) => r.id);
+    for (const i of blank) asked.add(i);
+    if (blank.length) for (const [id, p] of await people({ signal: life.signal }, blank)) names.set(id, p);
+  };
+
   // ── start ──
   void (async () => {
     [cache, cats] = await Promise.all([loadCache(), readCats(me).catch(() => EMPTY_CATS)]);
     if (life.signal.aborted) return;
     onSaved(ctx, me, { cats(c) { cats = c; draw(); } });
-    draw();
-    try { for (let i = inbox(); !i.complete && !i.full && !life.signal.aborted; ) { i = await moreRequests({ signal: life.signal }); draw(); } }
+    await nameAll(); draw();
+    try { for (let i = inbox(); !i.complete && !i.full && !life.signal.aborted; ) { i = await moreRequests({ signal: life.signal }); await nameAll(); draw(); } }
     catch { if (life.signal.aborted) return; note = inbox().all.length ? "Roblox stopped answering, so the list is not complete" : "Could not load your friend requests"; }
     loading = false; draw();
-    const blank = inbox().all.filter((r) => !r.name).map((r) => r.id); // Roblox often sends no names
-    if (blank.length) { for (const [id, p] of await people({ signal: life.signal }, blank)) names.set(id, p); draw(); }
     await lookAll(false);
   })().catch(() => {});
+  ctx.watch([...TAG_KINDS.map((t) => t.setting), "tags.custom"], () => { on = read(); checked.clear(); checkedRoles.clear(); draw(); if (!loading && !life.signal.aborted) void lookAll(false); });
   ctx.undo(() => d.close());
   return d;
 }

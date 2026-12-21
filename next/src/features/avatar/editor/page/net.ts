@@ -25,10 +25,20 @@ const net = createNet({
 });
 export const { read, batch, pages, download, freshViewer, sleep } = net;
 
+const going = new Set<Promise<unknown>>();
+let sent = false;
+/** Resolves when no change is on its way to Roblox any more. true: at least one went out since the editor opened. */
+export async function settled(): Promise<boolean> { while (going.size) await Promise.allSettled([...going]); return sent; }
 /** Changes go to the worker as they are: it checks its table, asks Roblox who is signed in, and sends once. */
-export async function write<T = unknown>(life: Life, url: string, o: WriteOptions<T>): Promise<Outcome<T>> {
+export function write<T = unknown>(life: Life, url: string, o: WriteOptions<T>): Promise<Outcome<T>> {
+  const p = pass(life, url, o);
+  going.add(p); void p.finally(() => going.delete(p)).catch(() => {});
+  return p;
+}
+async function pass<T>(life: Life, url: string, o: WriteOptions<T>): Promise<Outcome<T>> {
   if (life.signal.aborted) return { state: "refused", why: "cancelled", status: 0, retryAfter: null };
   const data: Put = { token: getCode(), as: o.as, method: (o.method ?? "POST") as Put["method"], url, body: o.body ?? "" };
+  sent = true;
   const reply: unknown = await chrome.runtime.sendMessage({ type: put.name, data }).catch(() => null);
   if (!isReply(reply)) return { state: "unknown", status: 0 }; // the worker went away: it may have sent it
   if (!reply.ok) return { state: "refused", why: "answer", status: 0, retryAfter: null, body: { errors: [{ message: reply.error }] } }; // it said no before sending

@@ -484,7 +484,33 @@ Assertions that changed, with the reason:
 - Cause: the window's stop signal reached the gate's loop, but not the purchase request. `copy/run.ts` now gives it to both, so the core looks at it right before a request leaves.
 - A line that was stopped is told as "Not bought", never as bought. A purchase that had already left still tells its true end; an unknown end stays open and blocked.
 - `next/test/profile/copyrun.test.mjs` closes at every step before the purchase. It fails when the gate gets the page's signal only.
-- Needs, `catalog-buying`: `gate.run` must look at its own `signal` after the last `lease` and right before `io.send`, and report that line in `notSent`. Any other caller that passes a signal only to `run` still has the fault.
+- `catalog-buying` has added its own last look at the signal, right before the request goes out (ce846d5).
+
+### After round 11 (22f9d81)
+
+- About read its six settings once per dialog. Each section now belongs to one setting (`pieces.ts`): a flip loads or takes away that section only. An answer that comes after its section went off is not drawn. Switching notes off saves what was being typed.
+- `next/test/profile/pieces.test.mjs` tests that rule; `profile.browser.mjs` flips settings with the dialog open.
+- Order reads no setting: the whole order stands while either of its two is on, as in 0.8.0. Nothing to watch.
+- `e2e-reveal`, focus ring: a fault of ours. The colours are only put on a page by the kit, and on the Friends page nothing did, so the ring had no colour and was not drawn. `reveal`, `since` and `rolimons` now use `pageCss`.
+- `e2e-reveal`, usernames: the script answered only for banned friends, so there were never more than two names. It now knows the normal friends too.
+- `e2e-profile`, Outfits tab: guess, pressed while still fading in. It waits for that now.
+- None of this has run in a browser yet.
+
+### After the PC run of 3fa074d
+
+- `profile` passes (27). `copy` stopped at its second window: guess, "Copy outfit" was pressed while it still faded in, and such a press does not count. It waits for the button now.
+- An unclear payment of one part stayed in the record and blocked the same item two parts later. Each part starts with an empty record now.
+- In `mocks.mjs` a failed check no longer ends a script, and `part` lets the rest run after a stop. One step may take 15 s. Not run yet.
+
+### After the PC run of a5561b1
+
+- `profile` and `e2e-profile-requests` pass. The other five stopped on faults of the scripts, not of the pages. The fixes are not run yet.
+- `e2e-profileextras`: read the pill while it still faded in. `e2e-unblock`: counted two rows that were still fading out.
+- `e2e-unblock`, no confirm after a press: guess, the press came in the first moment a button woke up, when it is under half visible and the kit ignores it. If it stops again, the line now says what was on screen.
+- `e2e-profile`: Game completion now sits in one place with Limiteds and loads at the end of the page, so the script scrolls there first. The private inventory was read before its content had loaded.
+- `e2e-reveal`: the settings tab of a new install took over the blank tab. All five scripts wait for it now.
+- `e2e-copyoutfit`: the "save as new outfit" box counts as a button, and the wearer's name is asked for and answered.
+- Each script runs in parts now (`parts` in `test/fixtures/profile.mjs`): one that stops is one FAIL, and the rest still runs.
 
 ### Not checked
 

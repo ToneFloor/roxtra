@@ -55,6 +55,8 @@ export function under(o: Record<SideName, PageSide>): { at: Element; where: "las
 }
 
 // ── the list ──
+/** All words in a row, with a space between two elements: Roblox writes "<span>Bob</span><span>Pending</span>", and "BobPending" is nobody's name. */
+export const rowText = (el: Node): string => [...el.childNodes].map((n) => (n.nodeType === 3 ? n.textContent ?? "" : rowText(n))).join(" ");
 const TABS = '[role="tab"],button,a';
 export type Tabs = { els: Element[]; open: TradeList | null };
 export function tabsIn(root: ParentNode): Tabs | null {

@@ -20,7 +20,7 @@ test("a new edit ends redo", () => { const s = store(); s.set(D([A(1), A(2)])); 
 test("order, letter case and rounding are not changes; position is", () => {
   assert.deepEqual(m.changedParts(D([A(1), A(2)]), D([A(2), A(1)], { colors: colors("#ffcc99"), scales: { ...SCALES, height: 1.0001 } })), []);
   assert.deepEqual(m.changedParts(D([A(1, 8, { version: 1 })]), D([A(1, 8, { version: 1, position: { X: 0.1, Y: 0, Z: 0 } })])), ["UpdateAssets"]);
-  assert.deepEqual(m.changedParts({ ...D([]), bg: undefined }, D([], {}, A(9, 92))), [], "an unknown background is never a change");
+  assert.deepEqual(m.changedParts(D([], {}, A(9, 92)), { ...D([]), bg: undefined }), [], "what a side does not know is never a change"); assert.deepEqual(m.changedParts({ ...D([]), bg: undefined }, D([], {}, A(9, 92))), ["UpdateBackground"], "one that was chosen is");
 });
 test("two shirts, one from each side: a clash, and mine wins after a yes", () => {
   const base = D([]), mine = D([A(1, 11)]), r = m.rebase(base, mine, D([A(2, 11), A(3)]));

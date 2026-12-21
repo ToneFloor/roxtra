@@ -13,7 +13,7 @@ import { ageLabel, demandLabel, itemLink, SITE, trendLabel } from "../rolimons/t
 import type * as Auto from "./automation.shared";
 import type { Decision, Direction } from "./automation.shared";
 import { emptyFilter, isFiltering, rowMatches } from "./filter";
-import type { TradeRisk } from "./risk";
+import type { TradeRisk, UNKNOWN_RISK } from "./risk";
 import {
   changed, detail, isAbort, isKnown, isProjected, judging, listing, more, myId, onTrades, price, prices, robux, sidesOf, signed, sorry, statusOf, values, verdict, waitAfter, who,
   type Side, type Trade, type TradeAsset, type View,
@@ -21,7 +21,7 @@ import {
 
 const CSS = `
 .bar{display:flex;gap:8px;margin-bottom:12px}.bar>:first-child{flex:1;min-width:0}
-.head{display:grid;gap:8px;margin-bottom:12px}.head:empty{display:none}.note:empty{display:none}.note{margin-bottom:8px}
+.head{display:grid;gap:8px;margin-bottom:12px}.head:empty{display:none}.said{display:flex;flex-wrap:wrap;align-items:center;gap:0 8px;margin-bottom:8px}.said:has(>.note:empty){display:none}
 .row{border-top:1px solid var(--rx-line)}.row:first-child{border-top:0}
 .top{display:grid;grid-template-columns:minmax(0,1fr) auto 20px;gap:4px 8px;align-items:center;width:100%;padding:12px 0;border:0;background:none;color:var(--rx-text);text-align:start;cursor:pointer;border-radius:var(--rx-r1);outline-offset:-2px}
 .top:hover .nm{text-decoration:underline}.nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.top>.k-ic{color:var(--rx-text-muted);transition:rotate var(--rx-dur-2) var(--rx-ease)}.top[aria-expanded=true]>.k-ic{rotate:180deg}
@@ -38,7 +38,9 @@ const CSS = `
 type Tab = "Inbound" | "Outbound" | "Completed" | "Rules";
 type ListTab = Exclude<Tab, "Rules">;
 const VERDICT = { win: "In your favour", fair: "Fair", loss: "Against you", unknown: "Incomplete prices" } as const, TONE = { win: "good", loss: "bad", fair: "neutral", unknown: "neutral" } as const;
+const NOT_JUDGED: typeof UNKNOWN_RISK = "Not enough sales data"; // the risk code loads later
 const day = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? "?" : d.toLocaleString([], { dateStyle: "medium", timeStyle: "short" }); };
+const titled = (title: string, el: HTMLElement) => { el.title = title; return el; };
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 export function openInsights(ctx: View): Dialog {
@@ -93,7 +95,7 @@ export function openInsights(ctx: View): Dialog {
   const total = (s: Side, rap: number, value: number | null) => [value === null ? `RAP ${robux(rap)}` : `Value ${robux(value)}`, value === null ? null : `RAP ${robux(rap)}`, s.unknownRobux ? "Robux not readable" : s.robux ? s.robuxNet === s.robux ? `with ${robux(s.robux)}` : `with ${robux(s.robuxNet)} after the 30% fee` : null].filter(Boolean).join(", ");
   function item(a: TradeAsset): HTMLElement {
     const it = values.items.get(a.assetId), rap = a.recentAveragePrice ? `RAP ${robux(a.recentAveragePrice)}` : "No RAP", d = demandLabel(it?.demand ?? null), t = trendLabel(it?.trend ?? null);
-    const more = [it?.value ? rap : null, on.rolimons && values.state === "ok" && !it ? isKnown(a.assetId) ? "not on Rolimons" : "Rolimons value not loaded" : null, d && `Demand: ${d}`, t && `Trend: ${t}`, it?.rare && "Rare", it?.hyped && "Hyped"].filter(Boolean).join(" · ");
+    const more = [it?.value ? rap : it ? `No Value${it.defaultValue ? ` (Rolimons RAP ${robux(it.defaultValue)})` : ""}` : null, on.rolimons && values.state === "ok" && !it ? isKnown(a.assetId) ? "not on Rolimons" : "Rolimons value not loaded" : null, d && `Demand: ${d}`, t && `Trend: ${t}`, it?.rare && "Rare", it?.hyped && "Hyped"].filter(Boolean).join(" · ");
     return h("div", { class: "it", "data-asset": a.assetId }, h("a", { href: `/catalog/${a.assetId}`, target: "_blank", rel: "noopener" }, `${a.name || `Item ${a.assetId}`}${a.serialNumber ? ` #${a.serialNumber.toLocaleString("en-US")}` : ""}`),
       h("b", { class: "num" }, it?.value ? robux(it.value) : rap), on.rolimons ? h("a", { class: "ext", href: itemLink(a.assetId), target: "_blank", rel: "noopener noreferrer", "aria-label": `${a.name || a.assetId} on Rolimons`, title: "Open on Rolimons" }, icon(iExternal, 16)) : null,
       more || it?.projected ? h("div", { class: "small muted" }, it?.projected ? [badge("Projected", { tone: "bad" }), " "] : null, more) : null);
@@ -103,10 +105,11 @@ export function openInsights(ctx: View): Dialog {
     if (!sides || !s) return t.failed || broken.has(t.id) ? h("p", null, "Could not load this trade. ", button({ label: "Try again", size: "s", kind: "quiet", onPress: () => { t.failed = false; asked.add(t.id); void readOne(t); changed(); } }).el) : skeleton("text", { count: 4 });
     const gaps = (x: Side) => (s.basis === "value" ? x.unknownValue : x.unknownRap), missing = gaps(s.give) + gaps(s.get);
     const side = (name: string, x: Side, rap: number, value: number | null, items: TradeAsset[]) => h("section", { class: "side", "data-side": name === "You give" ? "give" : "get" }, h("header", null, h("b", null, name), h("span", { class: "small muted" }, plural(x.items, "item"))), h("div", { class: "small num" }, total(x, rap, value)), items.map(item));
+    const basis = s.giveValueTotal === null ? null : h("p", { class: "small muted", "data-basis": s.basis }, s.basis === "value" ? "Results use Value, or RAP where an item has none." : "Results use RAP (your setting). Value is only shown.");
     return [
       side("You give", s.give, s.giveRapTotal, s.giveValueTotal, sides.mine.userAssets), side("You get", s.get, s.getRapTotal, s.getValueTotal, sides.theirs.userAssets),
-      missing ? h("p", { class: "small muted" }, `${plural(missing, "item")} without a price: this trade can't be judged.`) : null,
-      on.risk ? h("div", { class: "risk small", "data-risk": typeof r === "object" ? r.level : r ?? "none" }, r === "busy" ? "Checking the sales of the items you receive…" : r ? [h("b", null, `${r.level}`), " for the items you receive", h("ul", null, r.reasons.map((x) => h("li", null, x)))]
+      basis, missing ? h("p", { class: "small muted" }, `${plural(missing, "item")} without a price: this trade can't be judged.`) : null,
+      on.risk ? h("div", { class: "risk small", "data-risk": typeof r === "object" ? r.level : r ?? "none" }, r === "busy" ? "Checking the sales of the items you receive…" : r ? [h("b", null, r.level === NOT_JUDGED ? r.level : `${r.level} (score ${r.score.toFixed(2)})`), " for the items you receive", h("ul", null, r.reasons.map((x) => h("li", null, x)))]
         : button({ label: "Score the risk", size: "s", kind: "quiet", onPress: () => void score([t]) }).el) : null,
       d?.notes.length ? h("p", { class: "small muted" }, d.notes.join(" ")) : null,
       ctx.get("trades.blockUser") && t.list === "Inbound" ? h("div", null, button({ label: `Block ${t.user.displayName || t.user.name}…`, size: "s", onPress: () => void block(t, d) }).el) : null,
@@ -138,7 +141,7 @@ export function openInsights(ctx: View): Dialog {
       top.replaceChildren(h("b", { class: "nm" }, t.user.displayName || t.user.name),
         known ? h("span", { class: `sum num${on.pills ? s.diff > 0 ? " win" : s.diff < 0 ? " loss" : "" : ""}` }, signed(s.diff, s.diffPct)) : h("span"), icon(iDown, 20),
         h("span", { class: "tags" }, t.failed ? badge("Unavailable") : s ? badge(VERDICT[s.verdict], { tone: TONE[s.verdict] }) : badge("Loading…"),
-          on.pills && r ? badge(r.level, { tone: r.level === "No Risk" || r.level === "Low Risk" ? "good" : r.rank >= 3 ? "bad" : r.level === "Medium Risk" ? "warn" : "neutral" }) : null, projected ? badge("Projected item", { tone: "bad" }) : null),
+          on.pills && r ? titled(r.reasons.join("\n"), badge(r.level, { tone: r.level === "No Risk" || r.level === "Low Risk" ? "good" : r.rank >= 3 ? "bad" : r.level === "Medium Risk" ? "warn" : "neutral" })) : null, projected ? badge("Projected item", { tone: "bad" }) : null),
         t.list === "Completed" && on.dates ? h("span", { class: "wide small muted" }, `${date?.direction === "received" ? "Received" : date?.direction === "sent" ? "Sent" : "Created"} ${day(t.created)}${date ? ` · Completed ${day(date.completed)}` : date === null ? " · Completed: not found" : ""}`) : "",
         d?.decline ? h("span", { class: "wide small would" }, `Would ${d.direction === "outbound" ? "cancel" : "decline"}: ${d.reasons.join("; ")}`) : "");
       if (open.has(t.id)) body.replaceChildren(h("div", { style: "display:contents" }, ...[inside(t, d)].flat().filter((x): x is Node => x instanceof Node)));
@@ -151,9 +154,10 @@ export function openInsights(ctx: View): Dialog {
 
   // ── one list ──
   function list(type: ListTab): Child {
-    const rows = new Map<number, Row>(), box = h("div", { "data-list": type }), head = h("div", { class: "head" }), hint = h("div", { class: "note small muted", role: "status" }), foot = h("div", { class: "foot" }), extra = h("div");
+    const rows = new Map<number, Row>(), box = h("div", { "data-list": type }), head = h("div", { class: "head" }), hint = h("div", { class: "note small muted", role: "status" }), clear = button({ label: "Clear filters", size: "s", kind: "quiet", onPress: () => { spec = emptyFilter(); search?.set({ value: "" }); filters.set({ pressed: false }); draw(); } }), foot = h("div", { class: "foot" }), extra = h("div");
     let order = "", headWas = "", footWas = "", hintWas = "";
     const l = listing(type);
+    clear.el.hidden = true;
     draw = () => {
       if (!listing(type).busy) void fill(type);
       const all = l.rows, of = (t: Trade) => ({ tradeId: t.id, userName: t.user.name, displayName: t.user.displayName ?? "", detail: t.shown, verdict: verdict(view, t.shown)?.verdict ?? null, riskRank: riskFor(t)?.rank ?? null });
@@ -168,6 +172,7 @@ export function openInsights(ctx: View): Dialog {
       if (spec.minRisk && Date.now() > scoreAfter) void score(all);
       const words = [isFiltering(spec) ? `Showing ${show.length} of ${plural(all.length, "loaded trade")}.` : "", isFiltering(spec) && waiting ? `${waiting} still loading.` : "", unscored ? `${unscored} without a risk score.` : "", isFiltering(spec) && l.cursor ? "Only loaded trades are searched." : "", note].filter(Boolean).join(" ");
       if (words !== hintWas) hint.textContent = hintWas = words;
+      if (clear.el.hidden === isFiltering(spec)) { clear.el.hidden = !isFiltering(spec); if (!clear.el.hidden) void enter(clear.el, { from: "fade" }); }
       if (type === "Completed") done?.paint(extra, all, view, (q) => { search?.set({ value: q }); spec = { ...spec, query: q }; draw(); });
       else {
         const [key, make] = rulesHead(type, all, decisions);
@@ -191,7 +196,7 @@ export function openInsights(ctx: View): Dialog {
     if (!l.started && !l.busy) void more(view, type);
     if (type === "Completed") { if (!done) void import("./completed").then(async (m) => { await m.load(view); done = m; changed(); }).catch(() => undefined); head.append(extra); }
     draw();
-    return [hint, head, box, foot];
+    return [h("div", { class: "said" }, hint, clear.el), head, box, foot];
   }
   /** What the rules say about this list, and the one button that may act on it. */
   function rulesHead(type: "Inbound" | "Outbound", all: Trade[], decisions: (Decision | null)[]): [string, () => HTMLElement[]] {
@@ -212,11 +217,12 @@ export function openInsights(ctx: View): Dialog {
 
   // ── search and filters ──
   const search = ctx.get("trades.filter") ? searchField({ label: "Search your trades", placeholder: "Player, item or trade number", onSearch: (q) => { spec = { ...spec, query: q }; draw(); } }) : null;
+  const scoreAll = (rows: Trade[]) => { const n = rows.filter((t) => !risks.has(t.id)).length, b = button({ label: n ? `Score the risk of ${plural(n, "trade")}` : "Every loaded trade has a risk score", size: "s", disabled: !n, onPress: () => { b.set({ disabled: true }); void score(rows); } }); return b.el; };
   const filters = iconButton({ icon: iFilter, label: "Filters", pressed: false, onPress: () => {
     const set = (p: Partial<typeof spec>) => { spec = { ...spec, ...p }; filters.set({ pressed: spec.verdict !== "all" || spec.minRisk > 0 }); draw(); };
     openPopover(filters.el, { label: "Filters", body: h("div", { class: "pop" },
       select({ label: "Result", value: spec.verdict, choices: [{ value: "all", label: "Any result" }, ...(["win", "fair", "loss", "unknown"] as const).map((v) => ({ value: v, label: VERDICT[v] }))], onChange: (verdict) => set({ verdict }) }).el,
-      on.risk ? select({ label: "Risk of what you receive", value: String(spec.minRisk), choices: ["Any risk", "Low or higher", "Medium or higher", "High or higher", "Insane"].map((label, i) => ({ value: String(i), label })), onChange: (v) => set({ minRisk: Number(v) }) }).el : null, on.risk && tab !== "Rules" ? button({ label: "Score all loaded trades", size: "s", onPress: () => { if (tab !== "Rules") void score(listing(tab).rows); } }).el : null) });
+      on.risk ? select({ label: "Risk of what you receive", value: String(spec.minRisk), choices: ["Any risk", "Low or higher", "Medium or higher", "High or higher", "Insane"].map((label, i) => ({ value: String(i), label })), onChange: (v) => set({ minRisk: Number(v) }) }).el : null, on.risk && tab !== "Rules" ? scoreAll(listing(tab).rows) : null) });
   } });
   const toolbar = search ? h("div", { class: "bar" }, search.el, filters.el) : null, credit = h("p", { class: "credit small muted" });
   const painter = () => {

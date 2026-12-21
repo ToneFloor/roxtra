@@ -5,15 +5,15 @@ import { skeleton, swap } from "../../../../ui/flow.shared";
 import { openMenu } from "../../../../ui/float.shared";
 import { iBolt, iCamera, iCart, iGear, iLayers, iLeft, iMove, iPerson, iPlay, iRedo, iUndo } from "../../../../ui/icons";
 import { toast } from "../../../../ui/toast.shared";
-import { getRules, onWorn } from "../../api/avatar.shared";
 import type { Rules } from "../../look/types";
 import { failed, VIEW_CSS, waitText } from "../../view.shared";
 import type { Hello, Say } from "../link";
 import { browse, firstSpot } from "./browse";
 import { part } from "./life";
-import { docNow } from "./saved";
+import { rulesNow } from "./now";
+import { reader } from "./reads";
 import { makeStage, readPrefs, type Prefs, type Stage } from "./stage";
-import { changeCount, issues, makeStore, type Issue, type Store } from "./state";
+import { changeCount, issues, makeStore, onto, type Issue, type Store } from "./state";
 import { CSS } from "./style";
 import { watchBar } from "./visible";
 import { wornList } from "./worn";
@@ -46,7 +46,7 @@ export function openEditor(ctx: Ctx, hello: Hello, host: (s: Say) => void): void
   const root = h("div", { style: { height: "100%" } });
   document.body.append(root);
   const { box } = mount(root, { signal: ctx.signal, closed: true, css: VIEW_CSS + CSS });
-  const prefs = readPrefs(), store = makeStore(structuredClone(EMPTY) as never), stage = makeStage(ctx, hello.me, prefs, hello.theme === "dark"), prefRuns = new Set<() => void>(), spot = firstSpot(), right = h("div", { class: "right" });
+  const prefs = readPrefs(), store = makeStore(structuredClone(EMPTY) as never), stage = makeStage(ctx, hello.me, prefs, hello.theme === "dark"), prefRuns = new Set<() => void>(), spot = firstSpot(!!new URLSearchParams(location.search).get("avatarHistory")), right = h("div", { class: "right" });
   let view = part(ctx);
   const e: Editor = {
     ctx, me: hello.me, hello, store, stage, rules: null, prefs: null, host,
@@ -76,19 +76,20 @@ export function openEditor(ctx: Ctx, hello: Hello, host: (s: Say) => void): void
 
   // ── the bar ──
   const undo = iconButton({ icon: iUndo, label: "Undo (Ctrl+Z)", kind: "quiet", disabled: true, onPress: () => store.undo() }), redo = iconButton({ icon: iRedo, label: "Redo (Ctrl+Y)", kind: "quiet", disabled: true, onPress: () => store.redo() });
-  const line = h("div", { class: "say", role: "status" }, "Loading your avatar…"), cart = button({ label: "What it costs", icon: iCart, kind: "quiet", disabled: true, onPress: () => e.view("cart") }), drop = button({ label: "Discard", kind: "quiet", disabled: true, onPress: () => { const was = store.doc; store.set(store.saved); e.say("Your changes are gone.", "info", { label: "Undo", onPress: () => store.set(was) }); } });
+  const line = h("div", { class: "say", role: "status" }, "Loading your avatar…"), cart = button({ label: "What it costs", icon: iCart, kind: "quiet", disabled: true, onPress: () => e.view("cart") }), drop = button({ label: "Discard", kind: "quiet", disabled: true, onPress: () => { const was = store.doc, from = store.saved; store.set(from); e.say("Your changes are gone.", "info", { label: "Undo", onPress: () => store.set(onto(from, was, store.saved)) }); } });
   const saveBox = watchBar(h("div", { class: "savebox" }), ctx.signal);
+  const reads = reader(ctx, hello.me, store, host);
   let saving = false;
-  const save = button({ label: "Save", kind: "primary", disabled: true, onPress: () => { if (saving) return; saving = true; save.set({ busy: true }); void import("./save").then((m) => m.pressSave(e, saveBox)).catch((x: unknown) => e.oops("Nothing was sent.", x)).finally(() => { saving = false; save.set({ busy: false }); bar(); }); } });
+  const save = button({ label: "Save", kind: "primary", disabled: true, onPress: () => { if (saving) return; saving = true; reads.stale(); save.set({ busy: true }); void import("./save").then((m) => m.pressSave(e, saveBox)).catch((x: unknown) => e.oops("Nothing was sent.", x)).finally(() => { saving = false; save.set({ busy: false }); bar(); }); } });
   save.el.dataset["rx"] = "rxav-save";
   saveBox.append(save.el);
   const bar = () => {
     if (!store.ready) return;
     const n = changeCount(store.saved, store.doc), wrong = e.issues();
     undo.set({ disabled: !store.canUndo }); redo.set({ disabled: !store.canRedo }); drop.set({ disabled: !n }); cart.set({ disabled: false });
-    save.set({ disabled: !n || !!wrong.length });
+    save.set({ disabled: !n && !store.unsure || !!wrong.length });
     line.classList.toggle("warn", !!wrong.length);
-    line.textContent = wrong.length ? wrong[0]!.text : n ? `${n} ${n === 1 ? "change" : "changes"} not saved` : "Everything is saved";
+    line.textContent = wrong.length ? wrong[0]!.text : n ? `${n} ${n === 1 ? "change" : "changes"} not saved` : store.unsure ? "The last Save got no answer. Save again to be sure." : "Everything is saved";
   };
   // Save is far left: Roblox's chat bar lies over the bottom right corner, our own messages over the middle, and a covered Save does nothing
   box.append(h("div", { class: "app" }, h("div", { class: "left" }, stage.el, wornList(e), h("div", { class: "bar" }, line, saveBox, drop.el, h("span", { class: "gap" }), undo.el, redo.el, cart.el)), right));
@@ -107,22 +108,13 @@ export function openEditor(ctx: Ctx, hello: Hello, host: (s: Say) => void): void
   });
 
   // ── the avatar ──
-  const load = async (): Promise<void> => {
-    try {
-      const [doc, rules] = await Promise.all([docNow(ctx), getRules(ctx).catch(() => null)]);
-      e.rules = rules;
-      store.reset(doc); show();
-      const { offerRecovery } = await import("./recovery");
-      void offerRecovery(e);
-    } catch (x) {
-      if (ctx.signal.aborted) return;
-      report("avatar editor", x);
-      stage.say("");
-      line.replaceChildren(failed("Your avatar could not be loaded, so nothing can be changed.", x, () => { line.textContent = "Loading your avatar…"; void load(); }));
-    }
+  const begin = async (): Promise<void> => {
+    if (!await reads.first(rulesNow(ctx).then((r) => { e.rules = r; }, () => {}))) return;
+    void import("./recovery").then((m) => m.offerRecovery(e)).catch((x: unknown) => report("avatar editor", x));
+    // a tool of the Tools menu changed what is worn. The code that changes anything comes after the avatar, so it is there before Save is pressed
+    const { onWorn } = await import("../../api/avatar.shared");
+    onWorn(ctx, (look) => { host({ rxEditor: "saved" }); if (!saving) void reads.again(look.assets.length ? store.saved : undefined); });
   };
-  void load();
-  // a tool of the Tools menu changed what is worn
-  onWorn(ctx, (look) => { if (!store.ready) return; const now = { look, bg: store.saved.bg }, clean = !store.dirty.length; if (clean) store.reset(now); else store.markSaved(now); host({ rxEditor: "saved" }); });
-  ctx.on(document, "visibilitychange", () => { if (!document.hidden && store.ready && !store.dirty.length && !saving) void docNow(ctx).then((d) => { if (!store.dirty.length) { store.markSaved(d); if (changeCount(store.doc, d)) store.reset(d); } }, () => {}); });
+  void begin().catch((x: unknown) => { if (!ctx.signal.aborted) report("avatar editor", x); });
+  ctx.on(document, "visibilitychange", () => { if (!document.hidden && !saving) void reads.again(store.saved); });
 }

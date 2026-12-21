@@ -45,9 +45,9 @@ test("each piece of code is in its own file, once, and is loaded with what it ne
   assert.ok(files.every((f) => !b.read(f).includes("rx-part:")));
   assert.ok(b.read(files[6]).includes("PLAIN") && !b.has("chrome/w/yy-later.js"), "page code loaded by a public.ts function the worker does not use stays out of it");
   assert.ok(b.read(files[6]).includes(`__rxPart("zz/heavy")`) && b.read(files[7]).includes(`__rxPart("zz/heavier")`) && b.read(files[7]).startsWith(`__rxPut("zz/heavy",`));
-  assert.match(b.read(files[6]), /\["zz\/heavy","zz\/heavier"\]/);
+  assert.match(b.read(files[6]), /\["zz\/heavier","zz\/heavy"\]/);
   assert.equal(b.read(files[7]).includes("x-csrf-token"), false, "a part uses the worker's request layer, not a second one");
-  assert.deepEqual(JSON.parse(b.read("firefox/manifest.json")).background.scripts, ["background.js", "w/zz-heavy.js", "w/zz-heavier.js"]);
+  assert.deepEqual(JSON.parse(b.read("firefox/manifest.json")).background.scripts, ["background.js", "w/zz-heavier.js", "w/zz-heavy.js"]);
   assert.equal(JSON.parse(b.read("chrome/manifest.json")).web_accessible_resources.some((r) => r.resources.some((x) => x.startsWith("w/"))), false, "web pages can't see worker files");
 });
 

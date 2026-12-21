@@ -15,6 +15,7 @@ async function boot(features, local = {}, { path = "/home", body } = {}) {
   document.body.classList = classes("rbx-body");
   // what the shared fake page leaves out
   const El = globalThis.HTMLElement.prototype; globalThis.HTMLStyleElement = globalThis.HTMLElement;
+  for (const [k, where] of [["before", "beforebegin"], ["after", "afterend"]]) El[k] ??= function (el) { this.insertAdjacentElement(where, el); };
   Object.defineProperties(El, { id: { configurable: true, get() { return this.getAttribute("id") ?? ""; }, set(v) { this.setAttribute("id", v); } }, dataset: { configurable: true, get() { return {}; } },
     hasAttribute: { configurable: true, value(k) { return this.getAttribute(k) !== null; } }, firstElementChild: { configurable: true, get() { return this.children[0] ?? null; } }, className: { configurable: true, get() { return this.getAttribute("class") ?? ""; } } });
   body?.();
@@ -51,6 +52,33 @@ test("a theme pack saved by 0.8.0 is worn, switches Roblox's mode, and taking it
   assert.deepEqual([css("roxtra-pack"), document.body.classList.text()], ["", "rbx-body dark-theme"]);
 });
 
+test("nothing flashes: the page file itself does the first switch of the mode, before the file for a worn pack is there, and also when that one never comes", async () => {
+  const log = console.error, warn = console.warn; console.error = console.warn = () => {};
+  await boot(["page"], { "roxtra.themeCss": { css: "x", mode: "dark", name: "Midnight" } }, { body: () => {
+    document.body.classList = classes("rbx-body light-theme");
+    const all = document.querySelectorAll; document.querySelectorAll = function (sel) { if (sel === "#roxtra-pack,#roxtra-custom") throw new Error("not loaded"); return all.call(this, sel); };
+  } });
+  console.error = log; console.warn = warn;
+  assert.equal(document.body.classList.text(), "rbx-body dark-theme");
+});
+
+test("a page that writes its own mode class later is switched again; its newest choice comes back when the pack goes; no endless fight", async () => {
+  const roblox = (text) => { document.body.classList = classes(text); document.body.setAttribute("class", text); }, now = () => document.body.classList.text();
+  await boot(["page"], { "roxtra.themeCss": { css: "x", mode: "dark", name: "Midnight" } }, { body: () => { document.body.classList = classes("rbx-body"); } });
+  roblox("rbx-body color-mode-light light-theme"); await page.calm();
+  assert.equal(now(), "rbx-body color-mode-light dark-theme", "the class came after the page did");
+  roblox("theme-default light-theme"); await page.calm();
+  assert.equal(now(), "theme-default dark-theme", "written again");
+  await set({ "roxtra.themeCss": { css: "x", mode: "light", name: "Paper" } }); await page.calm(); assert.equal(now(), "theme-default light-theme");
+  roblox("theme-default dark-theme"); await page.calm(); assert.equal(now(), "theme-default light-theme");
+  await chrome.storage.local.remove("roxtra.themeCss"); await page.calm();
+  assert.equal(now(), "theme-default dark-theme", "Roblox's newest choice, not the first one");
+  roblox("theme-default light-theme"); await page.calm(); assert.equal(now(), "theme-default light-theme", "no pack: hands off");
+  await set({ "roxtra.themeCss": { css: "x", mode: "dark", name: "Midnight" } }); await page.calm();
+  for (let i = 0; i < 40; i++) { roblox("light-theme"); await page.calm(); }
+  assert.equal(now(), "light-theme", "it gives up");
+});
+
 test("a theme pack is there before the page file, which then takes the same element over; no pack leaves nothing behind", async () => {
   const styles = () => [...document.querySelectorAll("style")].filter((e) => e.id === "roxtra-pack").map((e) => e.textContent);
   const run = async (local, broken) => { await boot([], local); const get = chrome.storage.local.get; if (broken) chrome.storage.local.get = async () => { throw new Error("no"); }; m.first.run(); await later(5); chrome.storage.local.get = get; return styles(); };
@@ -59,8 +87,12 @@ test("a theme pack is there before the page file, which then takes the same elem
   const start = async (local) => { await boot(["page"], local, { body: () => { const el = document.createElement("style"); el.id = "roxtra-pack"; el.textContent = "early"; document.documentElement.append(el); } }); return styles(); };
   assert.deepEqual(await start({ "roxtra.themeCss": worn }), ["body{--x:1}"], "one element, not two");
   assert.deepEqual(await start({}), [], "taken off a moment ago");
+  // the same CSS: the very element stays, so its pictures are not decoded again. Not when it stands behind the user's own CSS
+  let early; const again = async (custom) => { await boot(["page"], { "roxtra.themeCss": worn }, { body: () => { const put = (id, text) => { const el = document.createElement("style"); el.id = id; el.textContent = text; document.documentElement.append(el); return el; }; if (custom) put("roxtra-custom", "own"); early = put("roxtra-pack", worn.css); } }); return document.querySelector("#roxtra-pack") === early; };
+  assert.equal(await again(false), true); assert.equal(await again(true), false);
+  assert.deepEqual([...document.querySelectorAll("#roxtra-pack,#roxtra-custom")].map((e) => e.id), ["roxtra-pack", "roxtra-custom"]);
 });
-function classes(text) { let l = text.split(" "); return { get value() { return l.join(" "); }, contains: (c) => l.includes(c), replace: (a, b) => { l = l.map((x) => x === a ? b : x); }, text: () => l.join(" ") }; }
+function classes(text) { let l = text.split(" "); return { get value() { return l.join(" "); }, contains: (c) => l.includes(c), replace: (a, b) => { const had = l.includes(a); l = l.map((x) => x === a ? b : x); return had; }, text: () => l.join(" ") }; }
 
 const menu = (...rows) => page.el("div", { id: "left-navigation-container" }, page.el("nav", {}, page.el("ul", {}, ...rows)));
 // the fake page has no ">" selectors: the two lists are found by a plain path here

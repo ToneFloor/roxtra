@@ -40,12 +40,12 @@ export const servers: Tools[string] = {
   },
   /** Renewal on: spends the live price each period. Off: spends nothing. */
   async subscription(p, f) {
-    const url = `${at(p)}/subscription`, { active } = p; if (typeof active !== "boolean") return wrong("active must be true or false.");
+    const since = Date.now(), url = `${at(p)}/subscription`, { active } = p; if (typeof active !== "boolean") return wrong("active must be true or false.");
     const raw = await get(at(p), f), ps = privateServer(raw) ?? stop("bad_response", "Could not read this private server.");
     const price = robux(((raw as Obj).subscription as Obj).price) ?? stop("price_unknown", "Could not read the renewal price. Nothing was changed."); // privateServer turns a missing price into 0
     const body = { active, price }, extra = { renewalPrice: price };
     if (!active) return send(p, f, "PATCH", url, body, extra);
-    const code = twoStep(p), s: Spend = { uid: await me(f), kind: "ps_renew", target: String(posInt(p.privateServerId)), quote: price, check: "roxtra_private_servers get (subscription) and roxtra_wallet transactions (transactionType Purchase)." };
+    const code = twoStep(p), s: Spend = { uid: await me(f), since, kind: "ps_renew", target: String(posInt(p.privateServerId)), quote: price, check: "roxtra_private_servers get (subscription) and roxtra_wallet transactions (transactionType Purchase)." };
     const prior = await priorSpend(s, p, async () => ps.sub.active === true ? { active: true } : null); if (prior) return prior;
     check(priceGuard(price, p.expectedPrice, "renewal price", p.dryRun));
     if (p.dryRun === true) return dry("PATCH", url, body, extra);
@@ -55,7 +55,7 @@ export const servers: Tools[string] = {
   async create(p, f) {
     const universe = posInt(p.universeId), name = nameOf(p.name), price = robux(p.expectedPrice), dryRun = p.dryRun === true;
     if (!universe || !name || (price === null && !(dryRun && p.expectedPrice === undefined))) return wrong(`Give universeId, name (1-${NAME_MAX} characters) and expectedPrice.`);
-    const code = twoStep(p), s: Spend = { uid: await me(f), kind: "ps_create", target: `${universe}:${name}`, check: "roxtra_private_servers list_mine (a server with this name) and roxtra_wallet transactions (transactionType Purchase)." };
+    const code = twoStep(p), s: Spend = { uid: await me(f), since: Date.now(), kind: "ps_create", target: `${universe}:${name}`, check: "roxtra_private_servers list_mine (a server with this name) and roxtra_wallet transactions (transactionType Purchase)." };
     const prior = await priorSpend(s, p); if (prior) return prior;
     // Roblox shows a buyer no price to read again, so its own expectedPrice check is the guard.
     const url = `${GAMES}/games/vip-servers/${universe}`, body = { name, expectedPrice: price, isPurchaseConfirmed: true };

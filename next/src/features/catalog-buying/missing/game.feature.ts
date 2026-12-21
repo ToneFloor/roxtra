@@ -5,8 +5,8 @@ import { robux } from "../buy/words";
 import { date, factsCard, link, maker } from "./facts-card";
 import { gamePathPlaceId, normalizeAsset, normalizeGame, playabilityOf, thumbState } from "./records";
 
-const SHELL = "#game-details-unavailable-container"; // seen live 2026-12-15, with HTTP 200
-export const feature: Feature = { on: "games.restricted", pages: ["game"], when: { near: SHELL } };
+const SHELL = "#game-details-unavailable-container"; // seen live 2026-12-15, with HTTP 200. Not `near`: that waits for this one element to be on screen, and Roblox may draw it again
+export const feature: Feature = { on: "games.restricted", pages: ["game"], when: { appears: SHELL } };
 
 export const start: Start = async (ctx) => {
   const meta = document.querySelector<HTMLElement>("#game-detail-meta-data"), place = Number(meta?.dataset["placeId"]) || gamePathPlaceId(location.pathname), o = { maxAge: 300_000, retry: false };
