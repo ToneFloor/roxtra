@@ -21,7 +21,7 @@ export function clean(raw: unknown): Layout {
   const per = Object.entries(r.per && typeof r.per === "object" ? r.per : {}).filter(([id]) => /^\d{1,15}$/.test(id)).slice(0, MAX_PER);
   return { v: 1, global: cleanList(r.global), per: Object.fromEntries(per.map(([id, l]) => [id, cleanList(l)])) };
 }
-export const hasOwn = (c: Layout, id: string): boolean => Object.prototype.hasOwnProperty.call(c.per, id);
+export const hasOwn = (c: Layout, id: string): boolean => Object.hasOwn(c.per, id);
 /** The list a community uses: its own, else the one for all. */
 export const listFor = (c: Layout, id: string): List => (hasOwn(c, id) ? c.per[id]! : c.global);
 /** Give a community its own list, or take it away (null). Returns null when MAX_PER others have one: nothing is ever dropped to make room. */
@@ -32,21 +32,20 @@ export function setOwn(c: Layout, id: string, list: List | null): Layout | null 
 }
 
 const TAB = "html[data-rx-cab] .group-details .tab-content", HEAD = ".group-profile-header";
-const IN_HEAD: Readonly<Record<string, string>> = { stats: ">.profile-insights-container", about: ">.description-container", cards: ">div:not([class])" };
-const selector = (k: string) => (IN_HEAD[k] ? HEAD + IN_HEAD[k] : `${TAB}>ng-container>${k},${TAB}>${k}`);
+const IN_HEAD: Readonly<Record<string, string>> = { cover: ".group-cover-photo-fullwidth", stats: HEAD + ">.profile-insights-container", about: HEAD + ">.description-container", cards: HEAD + ">div:not([class])" };
+const selector = (k: string) => IN_HEAD[k] ?? `${TAB}>ng-container>${k},${TAB}>${k}`;
 /** "" leaves Roblox's page alone. Placed parts get order 1..n, all others n+1, which keeps Roblox's own order below them. */
 export function css({ order, hidden }: List): string {
-  const placed = order.filter((k) => k !== "cover"), out: string[] = [];
-  if (placed.length) {
-    out.push(`${TAB}{display:flex;flex-direction:column}${TAB}>ng-container{display:contents}${TAB}>*,${TAB}>ng-container>*,${HEAD}>*{order:${placed.length + 1}}${HEAD}>.group-profile-header-info{order:-1}`);
-    placed.forEach((k, i) => out.push(`${selector(k)}{order:${i + 1}}`));
-  }
-  if (hidden.length) out.push(`${hidden.map((k) => (k === "cover" ? ".group-cover-photo-fullwidth" : selector(k))).join(",")}{display:none!important}`);
-  if (hidden.includes("cover")) out.push(".profile-header-with-cover{margin-top:0!important}"); // the header was pulled up over the cover
-  return out.join("\n");
+  const placed = order.filter((k) => k !== "cover"), n = placed.length + 1;
+  return [
+    n > 1 && `${TAB}{display:flex;flex-direction:column}${TAB}>ng-container{display:contents}${TAB}>*,${TAB}>ng-container>*,${HEAD}>*{order:${n}}${HEAD}>.group-profile-header-info{order:-1}`,
+    ...placed.map((k, i) => `${selector(k)}{order:${i + 1}}`),
+    hidden[0] && hidden.map(selector).join() + "{display:none!important}",
+    hidden.includes("cover") && ".profile-header-with-cover{margin-top:0!important}", // the header was pulled up over the cover
+  ].filter(Boolean).join("\n");
 }
 /** The Home tab: no hash, #!/about, or a hash that is not a tab. */
-export const isHome = (hash: string): boolean => /^#!?\/?about\b/i.test(hash) || !/^#!?\//.test(hash);
+export const isHome = (hash: string): boolean => !/^#!?\/(?!about\b)/i.test(hash);
 
 export type Part = { readonly key: string; readonly hidden: boolean };
 /** The parts on this page in the order they show: placed ones first, then the rest as Roblox has them. */
@@ -58,4 +57,24 @@ export function entries<T extends { readonly key: string }>(list: List, live: re
 export function save(list: List, parts: readonly Part[], others: readonly Part[] = []): List {
   const shown = [...parts, ...others], live = new Set(shown.map((p) => p.key)), away = (l: readonly string[]) => l.filter((k) => !live.has(k));
   return cleanList({ order: [...shown.map((p) => p.key), ...away(list.order)], hidden: [...shown.filter((p) => p.hidden).map((p) => p.key), ...away(list.hidden)] });
+}
+
+// ── drawing it ──
+const STYLE = "rx-cl", CACHE = "rx.cl";
+/** The community in this address. Only asked on community pages, so what is in front does not matter. */
+export const groupIn = (path: string): string | null => /\/(?:communities|groups)\/(\d{1,15})(?:\/|$)/i.exec(path)?.[1] ?? null;
+/** The list for one community straight from what is stored, whatever that is. */
+export function pick(raw: unknown, id: string): List { const r = raw as Partial<Layout> | null | undefined, per = r?.per; return cleanList(per && Object.hasOwn(per, id) ? per[id] : r?.global); }
+/** One style element, and a mark on <html> while the Home tab is open. null takes both away. */
+export function paint(list: List | null): void {
+  const root = document.documentElement, text = list ? css(list) : "";
+  root.toggleAttribute("data-rx-cab", !!list && isHome(location.hash));
+  let el = document.getElementById(STYLE);
+  if (!el && text) { el = document.createElement("style"); el.id = STYLE; (document.head ?? root).append(el); }
+  if (el && el.textContent !== text) el.textContent = text;
+}
+/** A copy the page's own storage can hand over before the first paint. Only layout keys, nothing about the account. The page can change it: read it with `pick`. */
+export function keep(on: boolean, cfg: unknown): void { try { localStorage.setItem(CACHE, JSON.stringify({ on, cfg })); } catch { /* full or blocked: the next visit draws a moment later */ } }
+export function kept(id: string): List | null {
+  try { const c = JSON.parse(localStorage.getItem(CACHE)!); return c && c.on !== false ? pick(c.cfg, id) : null; } catch { return null; }
 }

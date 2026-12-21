@@ -1,7 +1,5 @@
 import type { Floating, Side } from "./api";
-import { attr, focused, h, uid } from "./dom";
-import { EASE, MS, pose, run, type Pose } from "./motion/engine";
-import { mount, use } from "./style";
+import { attr, EASE, focused, h, mount, MS, pose, run, uid, use, type Pose } from "./index";
 
 // Everything that floats next to a control: menu, select, popover, tooltip. The browser's top layer keeps it above Roblox's own z-indexes and out of reach of clipping parents.
 const CSS = `
