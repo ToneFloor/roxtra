@@ -316,7 +316,7 @@ Proof is the check name in the old script, shortened. "Unit" is `test/unit/<name
 **P21.** Keyboard: "+ Category" is a `span` with only a click handler (`content/usertags.ts:89-90`). Its menu has no Escape and no focus handling (`shared/usertagsUi.ts:25`). The hover card opens for a mouse only and does not close when an inner list scrolls (`content/peek.ts:275`).
 **P22.** Two different category editors: one on Friends, one on profiles and requests.
 **P23.** The tag cache is last-writer-wins between tabs. It is only a cache; the cost is a repeated lookup.
-**P24.** `rx.motd.head` accepts a picture from any https host, and page scripts can write it.
+**P24.** `rx.motd.head` accepts a picture from any https host, and page scripts can write it. New code: same user, under a day old, https `*.rbxcdn.com` only (`home/head.ts`).
 
 ### Tried, nothing found
 

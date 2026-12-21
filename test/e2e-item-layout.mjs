@@ -65,11 +65,12 @@ await section("a late history, then the whole card", async () => {
   await value.scrollIntoViewIfNeeded(); const plot = value.getByRole("slider").first(), tip = value.locator(".t-tip").first(); await plot.waitFor(); await soon(async () => /300K/.test(await words(page, "[data-rx-value]")));
   await plot.hover(); await tip.waitFor({ timeout: 3000 }).catch(() => {});
   const tipText = (await tip.innerText().catch(() => "")).replace(/\s+/g, " ");
-  match(tipText, /av(g|erage)[^R]*R\$ [\d,]+/i, "chart: the average price of a day"); match(tipText, /RAP[^R]*R\$ [\d,]+/, "chart: RAP of that day"); match(tipText, /Value[^R]*R\$ 300,000/, "chart: today's value, exact"); match(tipText, /sold\s+\d/i, "chart: how many were sold");
+  match(tipText, /(sale|average) price[^R]*R\$ [\d,]+/i, "chart: the average price of a day"); match(tipText, /RAP[^R]*R\$ [\d,]+/, "chart: RAP of that day"); match(tipText, /Value[^R]*R\$ 300,000/, "chart: today's value, exact"); match(tipText, /sold\s+\d/i, "chart: how many were sold");
   const strip = (await words(page, "[data-rx-value]")).replaceAll("−", "-");
   match(strip, /Value[^R]*R\$ 300K/, "Rolimons value"); match(strip, /\+8\.7%/, "value over RAP in percent"); match(strip, /\+R\$ 24K/, "and in Robux"); match(strip, /-5(\.0)?%/, "best price under the value");
   match(strip, /Demand\s+Normal/, "demand"); match(strip, /Raising/, "trend"); match(strip, /projected.*\brare\b.*limited u/i, "its flags, in order"); match(strip, /Rolimons.*updated|updated.*Rolimons/i, "where the values are from, and how old");
-  check(await market.getByTitle(/300,000/).count() > 0, "the exact value on hover");
+  await value.locator(".f").first().hover(); const exact = page.getByRole("tooltip").filter({ hasText: "R$ 300,000" }); // the kit's own tooltip, no title any more
+  check(await soon(async () => await exact.count() > 0, 3000), "the exact value on hover", await page.getByRole("tooltip").allInnerTexts()); await page.mouse.move(2, 2);
   check(await market.locator('a[href="https://www.rolimons.com/item/100024"]').count() === 1, "a link to Rolimons");
   check(await value.locator("svg [stroke-dasharray]").count() === 1, "one dashed Value line");
   const range = (name) => value.getByRole("radio", { name }).or(value.getByRole("button", { name })).first(), bars = () => value.locator("svg rect").count();
@@ -101,7 +102,7 @@ await section("typing while the history is late", async () => {
   const t = await open({}, { late: HISTORY });
   await t.input.fill("500"); t.release();
   check(await has(t, "276,900"), "the late history arrives"); await pause(500);
-  check(await t.input.inputValue() === "500" && await hasFocus(t.input), "what was typed and the focus stay"); match(await t.text(), /R\$ 350\b/, "sell at 500: 350");
+  check(await t.input.inputValue() === "500" && await hasFocus(t.input), "what was typed and the focus stay"); check(await soon(async () => /R\$ 350\b/.test(await t.card.locator(".sell").innerText()), 3000), "sell at 500: 350", await t.card.locator(".sell").innerText());
 });
 await section("without Market insights and the RAP estimate", async () => {
   const t = await open({ "item.insights": false, "items.rapAfter": false }, { details: { price: 100 } });
@@ -157,7 +158,7 @@ await section("stock and Owned on recycled cards", async () => {
     return { data: items.map(({ id }) => ({ id, itemType: "Asset", name: "Studio Headphones", owned: id !== 2, itemRestrictions: ["Collectible"], unitsAvailableForConsumption: id === 2 ? 0 : 1693, totalQuantity: 2000 })) };
   }));
   await page.setViewportSize({ width: 480, height: 420 });
-  const card = page.locator(".catalog-item-container").first(), hide = page.locator("#rx-hide-owned"), left = () => card.locator(".rx-left").allTextContents().then((t) => t.map((x) => x.trim()).join()), bar = () => words(page, ".catalog-search-options-filters");
+  const card = page.locator(".catalog-item-container").first(), hide = page.locator("#rx-hide-owned"), left = () => card.locator(".rx-left").allTextContents().then((t) => t.map((x) => x.trim()).join()), bar = async () => `${(await hide.innerText()).replace(/\s+/g, " ").trim()} | ${await hide.getAttribute("title")}`; // the count is a number in the button, its title says of what
   await card.locator(".rx-own").waitFor(); await page.locator(".rx-left").nth(1).waitFor();
   await card.locator(".item-card-thumb-container").hover(); await pause(300);
   await capture(page, "catalog");
@@ -167,11 +168,11 @@ await section("stock and Owned on recycled cards", async () => {
   const reuse = (id) => card.locator("a").first().evaluate((a, n) => { a.href = `https://www.roblox.com/catalog/${n}/Demo`; }, id);
   for (const first of [".rx-left", ".rx-own"]) {
     await card.locator(first).evaluate((e) => e.parentElement.prepend(e)); // Roblox may shuffle what is on the picture
-    check(await soon(async () => /\b1 owned\b/.test(await bar()), 3000), "1 owned on this page", await bar());
+    check(await soon(async () => await bar() === "Hide owned 1 | 1 you own on this page", 3000), "1 owned on this page", await bar());
     await hide.click(); check(await soon(() => card.isHidden(), 3000), "Hide owned hides it");
     await reuse(2); check(await soon(() => card.isVisible(), 3000), "used again for something you don't own: it is back");
     check(await soon(async () => await left() === "Sold out" && await card.locator(".rx-own").count() === 0, 3000), "with the new item's stock and no Owned", await left());
-    check(await soon(async () => !/\d+ owned/.test(await bar()), 3000), "nothing owned is left to count", await bar());
+    check(await soon(async () => await bar() === "Hide owned | Hide the items you already own", 3000), "nothing owned is left to count", await bar());
     await hide.click(); await reuse(1); await card.locator(".rx-own").waitFor();
   }
   await pause(500); // let the marks settle, so that only the address changes

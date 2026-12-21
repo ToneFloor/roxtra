@@ -12,9 +12,9 @@ import { checkOutfitName, replaceOutfit, saveOutfit } from "../api/outfits.share
 import { assetIdsText } from "../look/text";
 import { copyText, VIEW_CSS } from "../view.shared";
 import { advanced, ADVANCED_CSS, reporter } from "./advancedPanel.shared";
-import { redraw, redrawLine } from "./page.shared";
+import { redraw, redrawLine, studio } from "./page.shared";
 
-export const feature: Feature = { on: "avatar.quick", pages: ["avatar"], when: { near: ".redraw-avatar, #avatar-react-container" } };
+export const feature: Feature = { on: "avatar.quick", pages: ["avatar"], when: { near: ".redraw-avatar, #avatar-react-container, #horizontal-tabs" } };
 
 const CSS = `${VIEW_CSS}${ADVANCED_CSS}
 .side{display:grid;gap:var(--rx-s2);margin-top:var(--rx-s3);padding-top:var(--rx-s3);border-top:1px solid var(--rx-line);text-align:start}
@@ -103,6 +103,7 @@ export const start: Start = (ctx) => {
 
   root.box.append(h("div", { class: "side" }, save.el, h("div", { class: "two" }, update.el, copy.el), form,
     h("div", { class: "two" }, typeBox, button({ label: "Redraw", size: "s", onPress: () => redraw() }).el), status,
+    ctx.get("avatar.tools") ? button({ label: "Open ROXTRA studio", size: "s", onPress: () => { if (studio.show) studio.show(); else say("The ROXTRA tab is still loading. Try again in a moment.", "bad"); } }).el : null,
     disclosure({ label: "Wear by id, worn items, adjust", body: () => advanced(ctx, say) }).el));
   ctx.place(host, { at: redrawLine });
 };

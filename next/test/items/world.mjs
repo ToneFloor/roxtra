@@ -40,13 +40,17 @@ const usual = (item) => ({
 /** Only the item pages' settings matter here: the 3D view would load a viewer in every check. */
 export async function run(name, settings, checks) {
   const b = await openBrowser({ settings: { "item3d.enabled": false, "notify.items": false, ...settings } });
-  let n = 0;
+  let n = 0; const failed = [];
+  const check = (what, ok, more = "") => { n++; if (ok) return console.log(`PASS ${what}`); failed.push(what); console.log(`FAIL ${what} ${typeof more === "string" ? more : JSON.stringify(more)}`); };
+  /** A part whose failure doesn't stop the next one. */
+  const part = async (what, test) => { try { await test(); } catch (e) { check(`${what}: ran to its end`, false, e.stack); } };
   try {
-    await checks(b, (what, ok, more = "") => { n++; assert.ok(ok, `${what} ${typeof more === "string" ? more : JSON.stringify(more)}`); console.log(`PASS ${what}`); });
+    await part(name, () => checks(b, check, part));
     const writes = b.leaks.filter((l) => !/^(GET|OPTIONS) /.test(l) && /purchase|wear|set-|delete/i.test(l));
     assert.deepEqual(writes, [], "nothing on the account was changed");
-    console.log(`PASS ${name}: ${n} checks. Not mocked, so refused: ${b.leaks.length}`); for (const l of new Set(b.leaks)) console.log(`  ${l}`);
+    console.log(`${failed.length ? `SOME FAILED (${failed.length})` : "PASS"} ${name}: ${n} checks. Not mocked, so refused: ${b.leaks.length}`); for (const l of new Set(b.leaks)) console.log(`  ${l}`);
   } finally { await b.close(); }
+  if (failed.length) process.exitCode = 1;
 }
 export const stored = (b, key) => b.worker.evaluate(async (k) => (await chrome.storage.local.get(k))[k], key);
 /** The labels of the card's visible rows, top to bottom. */

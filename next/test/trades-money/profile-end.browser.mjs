@@ -5,7 +5,7 @@ import { html, run, stored, until, usual } from "./world.mjs";
 const badge = (id, place) => ({ id, name: `Badge ${id}`, enabled: true, statistics: { awardedCount: 100, winRatePercentage: 0.1 }, awarder: { id: place } }), list = (data, next = null) => ({ data, nextPageCursor: next });
 const routes = (o = {}) => ({ ...o, "https://inventory.roblox.com/v1/users/21/can-view-inventory": { canView: true }, "https://inventory.roblox.com/v1/users/21/assets/collectibles*": list([{ userAssetId: 1, assetId: 1, name: "Item 1", recentAveragePrice: 1000 }]),
   "https://badges.roblox.com/v1/users/21/badges/awarded-dates*": { data: [{ badgeId: 1, awardedDate: "2026-01-02T00:00:00Z" }] }, "https://badges.roblox.com/v1/users/21/badges?*": list([badge(1, 11), badge(2, 11)]),
-  "https://badges.roblox.com/v1/universes/*": list([badge(1, 11), badge(2, 11), badge(3, 11), badge(4, 11)]), "https://games.roblox.com/v1/games/multiget-place-details*": [{ placeId: 11, universeId: 111, name: "Obby" }], ...usual });
+  "https://badges.roblox.com/v1/universes/*": list([badge(1, 11), badge(2, 11), badge(3, 11), badge(4, 11)]), "https://games.roblox.com/v1/games/multiget-place-details*": [{ placeId: 11, universeId: 111, name: "Obby" }], ...usual, ...o }); // `o` again: a key in both must keep the caller's answer
 const profile = html(`<div class="profile-content"><div style="height:3000px">Roblox</div></div>`);
 await run("profile end", {}, async (b, check) => {
   const asked = []; b.ctx.on("request", (r) => { if (/collectibles|badges\.roblox/.test(r.url())) asked.push(r.url()); });

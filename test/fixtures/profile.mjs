@@ -32,7 +32,7 @@ export async function welcomed(ctx) {
 export const parts = (results) => async (name, run) => {
   try { await run(); return true; } catch (e) {
     results.push(false);
-    const at = String(e.stack).split("\n").find((l) => /e2e-[\w-]+\.mjs:\d+/.test(l))?.trim() ?? "";
+    const at = String(e.stack).split("\n").find((l) => /(?:e2e-[\w-]+|[\w-]+\.browser)\.mjs:\d+/.test(l))?.trim() ?? "";
     console.log(`FAIL  stopped in "${name}": ${String(e.message).split("\n").slice(0, 5).join(" ")} ${at}`);
     return false;
   }

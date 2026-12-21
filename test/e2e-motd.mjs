@@ -122,7 +122,7 @@ try {
 
   await part("a late picture", async () => {
     // ── no layout shift while the avatar loads ──
-    await page.evaluate(() => { for (const k of Object.keys(sessionStorage)) if (k.startsWith("rx.c.")) sessionStorage.removeItem(k); }); headDelay = 1500; // forget the kept address
+    await page.evaluate(() => localStorage.removeItem("rx.motd.head")); headDelay = 1500; // forget the kept address
     const asked = heads;
     await go(); await when((m) => m.hi); const early = (await motd()).img?.ready;
     const y0 = await page.evaluate(() => document.querySelector(".friend-carousel-container").getBoundingClientRect().top);

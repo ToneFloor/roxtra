@@ -4,9 +4,10 @@
 // answers 400 when it is sent meta it does not take (ASSUMED rule: the route's exact validation was not seen live), and stays Pending for
 // 8 polls (the old loop gave up after 8). Checks: the broken card's img ends up with the rendered picture; the body sent is cleaned; a
 // failed render records why on the card (data-rx-ob-err) and is asked again later.
-// Run: RX_OUT=dist-item3d node test/e2e-outfitrepair.mjs
+// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-outfitrepair.mjs
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
+import { closeWelcome } from "../next/test/discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -14,7 +15,8 @@ const results = []; const check = (n, ok, x = "") => { results.push(ok); console
 const ctx = await launchTempContext("rx-orp-", { channel: "chromium", headless: true, viewport: { width: 1280, height: 900 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
-await sw.evaluate(async () => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), "avatar.repair": true } }); });
+await closeWelcome(ctx);
+await sw.evaluate(async () => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), "avatar.studio": false, "avatar.repair": true } }); });
 const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token", "access-control-allow-methods": "GET,POST,OPTIONS", "access-control-expose-headers": "x-csrf-token" };
 const json = (route, body, status = 200, extra = {}) => route.fulfill({ status, headers: { ...cors, ...extra }, body: JSON.stringify(body) });
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");

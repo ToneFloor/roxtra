@@ -551,6 +551,39 @@ The lead's three requests are in: the bonus-banner switch, the price chart and v
 - `inventory`: a full archive refuses the new item. It used to drop the oldest one.
 - `rolimons-worker`: a stored table is answered at once and refreshed behind it.
 
+### Old e2e checks that changed, and why
+
+No check was dropped. Fewer hits for `check(` in a file are old calls that ticked a box. Everywhere: new selectors, new wording, stubs that have Roblox's `#content`.
+
+- `navbal`: no longer "module not loaded". One small file holds balance and tips. It still proves no request and Roblox's own number.
+- `robuxconv`: the tip is one line. The kit's tip may be pointed at, so the check is "inside the window, never over the price".
+- `plus`: "About" instead of "~". The source of the tier is in the line's title.
+- `itemvalue`: item details are one shared request. The chart has three dates and its readout gives price and sales. Bad items cannot be ticked.
+- `limiteds`: one sideways row with none hidden, instead of two rows. "2 copies" instead of "x2". No box at all while nothing is loaded.
+- `completion`: a game opens in its own window, not in the row. An unknown total says so. Stop keeps the last full result.
+- `inventory`: totals and exact amounts by tip. Clear archive and unfavorite ask in the kit's confirm. Only cards near the screen are drawn, so the script walks the list. Private is a disabled category menu.
+- `transactions`: one total and a line of facts instead of tiles. A server whose renewal is unknown says "Paid until".
+- `pending`: a tab instead of a section. Extra: a finished estimate survives closing the window.
+- `revenueload`: dollars are left out until the rate is known (was "-"). The earlier period is an exact amount.
+- `trades-native`: the bar is drawn in proportion, shares are in the side titles. In the expert table the item's name is the Rolimons link, without a column of its own.
+- `trades`:
+  - The sales stub answers the endpoint that is still updated. Trade stubs have a status, as Roblox's do: a trade that is not open is never declined.
+  - The page stub has Roblox's `user-data` tag. A decline needs it.
+  - Filters are in a popover. Risk details and Block are in the opened trade. Dates, totals and log lines have new wording; percent is rounded.
+  - Phase H presses Stop in the run's window: that window covers the panel, so the panel can't be closed. Trade reads take 0.3 s there.
+  - Block writes "blocked", then "declined", and the log is newest first. The check has that order.
+  - The contrast check paints see-through colours over what is behind them. Before, it dropped the see-through part.
+
+### Gaps the old scripts showed, built
+
+- `trades`: "Clear filters", the number of trades without a risk score, the score itself, the reasons as a tip on the risk badge.
+- `trades`: "No Value (Rolimons RAP ...)", which price the result uses, and why the decline after a block stopped (unit test in `act.test.mjs`).
+- `trades-native`: each side's share in percent.
+- `robuxconv`: a tip on the Robux icon too. A refused DevEx rate is not asked again for 10 minutes.
+- `plus`: "is the price shown and saves ..." when Roblox shows the lower price. Catalog cards are priced near the screen only. Display uses a copy of the tier for 10 minutes; buying asks fresh.
+- `inventory`: exact RAP on each card, the RAP total with values off, and how long to wait after a rate limit.
+- `pending`, `revenueload`: the finished estimate is kept; the chosen kind, the earlier amount and "Stopped." are shown.
+
 ### The outside review, 17 findings, all fixed
 
 Tested, in `next/test/trades-money/review.test.mjs` and `act.test.mjs`:
@@ -600,13 +633,12 @@ None open.
 New, syntax-checked only, never run:
 `node next/build.mjs --test`, then `RX_OUT=dist-next-test node next/test/trades-money/<name>.browser.mjs` for `trades`, `money`, `inventory`, `profile-end`, `transactions`, `value`.
 
-Old, same way with `test/e2e-<name>.mjs`: `trades`, `trades-native`, `transactions`, `pending`, `revenueload`, `inventory`, `limiteds`, `itemvalue`, `navbal`, `plus`, `robuxconv`, `completion`. They need changes first:
-- Panels are dialogs in a shadow root, and ids changed. The result card is in a shadow root too.
-- The trades stub must also answer `apis.roblox.com/marketplace-sales/v1/item/{cid}/resale-data`.
-- Each decline makes one more trade read. The checks on declines sent stay the same.
+Old, same way with `node test/e2e-<name>.mjs`. All 12 fit the new pages now, `node --check` only, never run: `navbal`, `robuxconv`, `plus`, `itemvalue`, `limiteds`, `completion`, `inventory`, `transactions`, `pending`, `revenueload`, `trades-native`, `trades`. `inventory`, `plus` and `robuxconv` have parts on live Roblox pages, signed out. Shared steps: `next/test/trades-money/steps.mjs`.
 
 ### Doubts
 
 - Bonus-banner selectors, `#header` and `.profile-content` were never seen live in this phase.
 - Whether Roblox rounds Plus prices down is undocumented.
-- The new browser checks may need small fixes at their first run.
+- The new browser checks may need small fixes at their first run. So may the old scripts.
+- Date boxes are typed in the order of the browser's own language (`typeDate`). A PC with another order could trip `transactions`.
+- `limiteds`, `trades` and `trades-native` say "nothing unmocked was asked". A request by another area's feature on the same page would fail them.
