@@ -1,4 +1,14 @@
-// Every signature of the UI kit in one file: types only, 0 bytes in the build. Import from "../../ui" (index.ts).
+// Every signature of the UI kit in one file: types only, 0 bytes in the build.
+// Where to import from. Each line is one file that loads once, and only on pages that use it:
+//   "../../ui"                mount pageCss h real seen mask  enter exit glide setReduced isStill  icon button iconButton
+//   "../../ui/flow.shared"    reorder collapse swap enterAll rollingNumber  tabs segments disclosure shelf  card badge chip avatar skeleton emptyState progress tileButton
+//   "../../ui/forms.shared"   toggle checkbox textField searchField slider colorField
+//   "../../ui/float.shared"   openMenu select openPopover tooltip
+//   "../../ui/window.shared"  openDialog confirm
+//   "../../ui/toast.shared"   toast dock
+//   "../../ui/list.shared"    list table sortable
+//   "../../ui/icons"          iClose iCheck ... (plain strings, only the ones you use are packed)
+//   "../../ui/own-page"       ownPage: for our own extension pages and frames
 // Rules for all of it:
 //  - Every on...() callback runs only for a real press by the user on something they can see (guard.ts). A page script's click() does nothing.
 //  - A control returns { el, set(patch) }. Append `el` inside a mount() box. `set` changes what is shown and never calls your callback.
@@ -70,7 +80,7 @@ export interface SliderState { value: number; disabled: boolean }
 export interface SliderOptions extends Partial<SliderState> { label: string; hideLabel?: boolean; min: number; max: number; step?: number; value: number; format?(v: number): string; /** While dragging. */ onInput?(v: number): void; /** When let go. */ onChange?(v: number): void }
 export type Slider = (o: SliderOptions) => Handle<SliderState>;
 export interface TextState { value: string; disabled: boolean; /** Shown under the field and read out. */ error: string | null }
-export interface TextOptions extends Partial<TextState> { label: string; hideLabel?: boolean; placeholder?: string; type?: "text" | "password" | "number"; maxLength?: number; /** More than one line. */ rows?: number; onInput?(v: string): void; /** Enter. */ onSubmit?(v: string): void }
+export interface TextOptions extends Partial<TextState> { label: string; hideLabel?: boolean; placeholder?: string; /** "date": the value is yyyy-mm-dd, the computer's own calendar opens. */ type?: "text" | "password" | "number" | "date"; maxLength?: number; /** More than one line. */ rows?: number; onInput?(v: string): void; /** Enter. */ onSubmit?(v: string): void }
 export type TextField = (o: TextOptions) => Handle<TextState> & { readonly input: HTMLInputElement | HTMLTextAreaElement };
 /** The computer's own colour picker plus the code as text. `value` is always #rrggbb. */
 export type ColorField = (o: { label: string; value: string; onChange(hex: string): void }) => Handle<{ value: string }>;
@@ -96,14 +106,25 @@ export type OpenDialog = (o: DialogOptions) => Dialog;
 export interface ConfirmOptions { title: string; body: Child; confirm: string; cancel?: string; danger?: boolean; word?: string }
 export type Confirm = (o: ConfirmOptions) => Promise<boolean>;
 export interface ToastOptions { text: string; /** Under the text: a second line, a picture, a progress bar. */ body?: Child; kind?: "info" | "good" | "bad"; action?: { label: string; onPress(): void }; /** Default 5000. 0 stays until closed. */ ms?: number }
+/** Put anything that floats over the page here (status pill, launch notice): one stack per side, never over Roblox's chat or each other. Returns: take it away. */
+export type Dock = (el: HTMLElement, side?: "left" | "middle" | "right") => () => void;
 export type Toast = (o: ToastOptions) => { set(p: { text: string }): void; close(): void };
 
 // ── content ────────────────────────────────────────────────────────────────────
 export interface CardOptions { body: Child; /** Makes the whole card one button (or link) with this name. Controls inside still work. */ label?: string; href?: string; onPress?(e: MouseEvent): void }
 export type Card = (o: CardOptions) => HTMLElement;
 export interface ListOptions<T> { label: string; items: readonly T[]; key(item: T): string; /** Called for rows on screen only. */ row(item: T, index: number): HTMLElement; /** The same key came back with new data: change the drawn row in place (numbers roll, badges change). Without it the row is drawn again. */ update?(row: HTMLElement, item: T): void; rowHeight: number; gap?: number; /** Makes it a grid: at least this wide per cell. */ minWidth?: number; /** The element that scrolls. Default: the page. */ scroller?: HTMLElement; signal: AbortSignal }
-/** `items`: rows added, removed and moved are animated. `refresh`: draw the same rows again. */
+/** Also for a tree: hand it the open rows as one flat list, set aria-level and the indent in `row`, and call `items` when one opens.
+ *  `items`: rows added, removed and moved are animated. `refresh`: draw the same rows again. */
 export type List = <T>(o: ListOptions<T>) => { readonly el: HTMLElement; items(next: readonly T[]): void; refresh(): void };
+/** `width` is one CSS grid track ("120px", "2fr"). `num`: right aligned, digits of equal width. `sort`: the header becomes a button. */
+export interface Column<T> { label: string; width?: string; num?: boolean; sort?(a: T, b: T): number; cell(item: T): Child }
+/** Sticky header, visible rows only, sorted rows glide to their place. */
+export type Table = <T>(o: { label: string; columns: readonly Column<T>[]; items: readonly T[]; key(item: T): string; rowHeight?: number; scroller?: HTMLElement; signal: AbortSignal }) => { readonly el: HTMLElement; items(next: readonly T[]): void };
+/** One row of cards that scrolls sideways, with arrows that know when there is no more. */
+export type Shelf = (o: { label: string; items: readonly HTMLElement[]; gap?: number }) => HTMLElement;
+/** Our own pages and frames have no Roblox theme: follow the computer, or what the frame was told. Returns a way to change it. */
+export type OwnPage = (mode?: "dark" | "light") => (mode?: "dark" | "light") => void;
 export interface DisclosureOptions { label: string; body: Child | (() => Child); open?: boolean; onToggle?(open: boolean): void }
 export type Disclosure = (o: DisclosureOptions) => Handle<{ open: boolean }>;
 export type RollingNumber = (value: number, format?: (v: number) => string) => Handle<{ value: number }>;

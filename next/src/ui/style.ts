@@ -34,6 +34,9 @@ export const pageCss: PageCss = (css) => {
   (document.head ?? document.documentElement).append(h("style", null, css));
 };
 
+/** Open windows, last one on top. Messages move into the top one, because everything outside a modal window is out of reach. */
+export const windows: { box: HTMLElement; closing: Set<() => void> }[] = [];
+
 declare const __RX_TEST__: boolean | undefined; // the test build opens closed roots (plan, decision 19)
 const OPEN = typeof __RX_TEST__ !== "undefined" && __RX_TEST__;
 
