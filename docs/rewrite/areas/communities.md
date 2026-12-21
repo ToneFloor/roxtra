@@ -501,7 +501,7 @@ Configure page markup, `/communities` for a member of several communities, real 
 ### Files, in `next/src/features/communities/`
 
 - Community page: `layout.early`, `layout.feature`, `layout-editor`, `layout-parts`, `created`, `visits`, `funds`, `hidden-button`, `check-button` (each `.feature.ts`), `pill`, `hidden-games`, `member-check`.
-- List: `list.feature`, `list-rows`, `list-folders`, `pending.feature`, `leave.feature`, `leave`.
+- List: `list.feature`, `list-rows`, `list-folders`, `pending.feature`, `leave.feature`, `leave-window`.
 - Configure: `configure.feature`, `config-tabs`, `config-members`, `config-bulk`, `config-roles`, `config-audit`, `config-revenue`.
 - Dashboard: `creator.feature`, `dashboard`, `dashboard-games`, `dashboard-money`.
 - Banned: `worker`, `messages`, `banned.feature`, `banned-page`, `banned-cards`, `banned-wearing`, `banned-api`, `banned-search.feature`.
@@ -518,7 +518,17 @@ Configure page markup, `/communities` for a member of several communities, real 
 - Banned page: "Show all" instead of page arrows, so nothing is behind a page. A busy or failed list has "Try again". A refused one is not asked again.
 - The rebuilt picture in the People search card follows `friends.revealBanned`. 0.8.0 ignored that setting there.
 - Bulk exile and role change skip a member whose rank Roblox did not give. 0.8.0 read that as rank 0, so below everybody.
-- Closing the leave window stops the run, and a message still says what was done.
+- Closing the leave window stops the run, and a message still says what was done. The same goes for bulk exile and role change: closing the card, another tab of it, another community or the setting ends the run.
+- A member whose change may have worked is unticked, so it is not sent again by accident.
+- The 51st pin is refused with a message. 0.8.0 dropped it in silence.
+- Saved folders, pins or layouts of a newer version, or with a part of another kind, are shown as empty and never written over.
+- A community where Roblox gives neither your rank nor an owner is not offered for leaving.
+- An answer without any amount is "could not load", not "R$ 0". Payouts always count as money that leaves. The `mcp` answer keeps Roblox's own sign.
+- Transactions that can't be read are counted in a line above the list.
+
+### Review
+
+One reviewer read everything that acts on the account, money and saved data. Ten findings, all real, all fixed. Unit tests cover 4 and 6 to 9; `list` and `configure.browser.mjs` cover 1, 2 and 4. By reading only: 3 (the setting switched while the page is open), 5 (unticking) and 10 (the line about unreadable transactions).
 
 ### Private parts (streamer mode)
 

@@ -520,3 +520,9 @@ test("grant: Roblox accepted it, only the look afterwards failed: done, with a n
   const { r } = await run("exp.collaborators", { action: "grant", ...u, permissions: grant }, roblox({ "/v2/universes/1/permissions": (m) => m === "GET" ? json({}, 500) : json({}) }));
   assert.equal(r.ok, true, JSON.stringify(r)); assert.match(r.data.note, /could not be read again/);
 });
+
+// Break: send the text although dryRun was asked (0.8.0).
+test("translate_text with dryRun shows its request and sends nothing", async () => {
+  const r = await KEY_ACTIONS.roxtra_localization.translate_text({ universeId: 1, text: "Hello", targetLanguageCodes: ["fr"], dryRun: true }, {}, () => assert.fail("sent"));
+  assert.equal(r.dryRun, true); assert.match(JSON.stringify(r), /1:translateText/);
+});

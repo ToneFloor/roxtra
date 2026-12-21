@@ -1,7 +1,7 @@
 // The Playtime page and the label on game pages:  node next/build.mjs --test && RX_OUT=dist-next-test node next/test/servers/playtime.browser.mjs
 // Breaks if: totals mix two accounts, a new minute closes a menu, delete touches another account, or a web page's click opens the page.
 import { openBrowser } from "../browser.mjs";
-import { checker, foreign, gamePage, ME, ours, PLACE, roblox } from "./mock.mjs";
+import { checker, foreign, gamePage, ME, ours, PLACE, press, roblox } from "./mock.mjs";
 
 const { check, end } = checker(), shots = process.env.RX_SHOTS;
 const b = await openBrowser({ settings: {} });
@@ -41,9 +41,9 @@ try {
   if (shots) await p.screenshot({ path: `${shots}/playtime-recent.png`, fullPage: true });
   check("recent sessions, newest first", (await p.locator("#pt-recent > li").allTextContents())[0]?.startsWith("Pet Shop"), await p.locator("#pt-recent > li").allTextContents());
 
-  await p.click("#vu-bar button"); await p.getByRole("option", { name: /Alt/ }).click(); await p.waitForTimeout(900);
+  await p.click("#vu-bar button"); await press(p.getByRole("option", { name: /Alt/ })); await p.waitForTimeout(900);
   check("the other account: only its own minutes", await stat(0) === "17m" && await stat(3) === "17m", await stat(3));
-  await p.click("#pt-more"); await p.getByRole("menuitem", { name: /Delete/ }).click(); await p.getByRole("alertdialog").waitFor(); await p.waitForTimeout(700);
+  await p.click("#pt-more"); await press(p.getByRole("menuitem", { name: /Delete/ })); await p.getByRole("alertdialog").waitFor(); await p.waitForTimeout(700);
   check("delete names the account", /Alt \(@alt\)/.test(await p.getByRole("alertdialog").textContent()));
   await p.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click(); await p.waitForTimeout(800);
   const left = await b.worker.evaluate(() => chrome.storage.local.getKeys ? chrome.storage.local.getKeys() : chrome.storage.local.get(null).then(Object.keys));

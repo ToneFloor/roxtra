@@ -26,7 +26,19 @@ try {
   page = await b.page("/communities", listPage, all);
   await page.waitForFunction(() => { const y = (id) => document.querySelector(`a.groups-list-item[href*="/${id}/"]`).getBoundingClientRect().y; return y(604) < y(603); });
 
-  // leaving
+  // "Move to" while the list is sorted by name: only that community moves, the others keep Roblox's order in "Your order"
+  const put = (o) => b.worker.evaluate((x) => chrome.storage.local.set(x), o), org = () => b.worker.evaluate(async (k) => (await chrome.storage.local.get(k))[k], `rx.groups.org@${ME}`);
+  await put({ [`rx.groups.org@${ME}`]: { v: 1, top: ["fa"], folders: [{ id: "fa", name: "Friends", ids: [], open: true }] }, [`rx.groups.list@${ME}`]: { v: 1, pins: [], sort: "name", ownedFirst: false, compact: false } });
+  await page.close();
+  page = await b.page("/communities", listPage, all);
+  await page.getByText("Friends", { exact: true }).waitFor();
+  const wanted = (await page.$$eval("a.groups-list-item", (l) => l.map((x) => Number(/\/(\d+)\//.exec(x.getAttribute("href"))[1])))).filter((x) => x !== 604 && x !== 701); // 701 stands in Roblox's own "Primary" list
+  const row = page.locator('a.groups-list-item[href*="/604/"]'); await row.hover();
+  await row.getByRole("button", { name: /folder/i }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Friends" }).click();
+  await page.waitForFunction(() => document.querySelector('a.groups-list-item[href*="/604/"]').dataset.rxFold === "fa");
+  assert.deepEqual((await org()).top.filter((x) => x !== "fa"), wanted, "Roblox's order, not the sorted one");
+
   const open = page.locator("#rx-gx-leave button");
   await open.waitFor();
   await page.evaluate(() => document.querySelector("#rx-gx-leave").shadowRoot.querySelector("button").click());

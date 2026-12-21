@@ -15,7 +15,7 @@ export const start: Start = async (ctx) => {
       if (!first?.parentElement || first.parentElement.querySelector("[data-rx=co-item]")) return;
       const item = h("button", { type: "button", role: "menuitem", class: first.className, "data-rx": "co-item", tabindex: "-1", style: { width: "100%" } }, "Copy outfit");
       item.addEventListener("click", (c) => { press(c); document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); }); // Roblox closes its menu
-      first.parentElement.append(item);
+      requestAnimationFrame(() => first.parentElement?.append(item)); // after "View outfits", whichever of the two was ready first
     });
   }, { capture: true });
 
