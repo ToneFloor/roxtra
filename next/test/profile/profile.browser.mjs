@@ -53,16 +53,15 @@ await run("profile", {}, async (b, check) => {
   await page.locator('#rx-pinv [aria-label="Next page"]').click();
   await until(page, "page 2 has 3 items", async () => await page.locator("#rx-pinv .rx-pi-card").count() === 3);
   check("the last page has no next", await page.locator('#rx-pinv [aria-label="Next page"]').isDisabled() && await page.locator("#rx-pinv .rx-pi-pager").innerText() === "Page 2");
-  await page.locator("#rx-pinv .rx-cats button", { hasText: "Outfits" }).click();
-  await page.getByText("Beach Fit").first().waitFor();
-  check("outfits are asked when their tab opens", count("outfits") > 0);
 
   // About
   check("About asks nothing before somebody points at it", ["joined", "verified", "made"].every((w) => !count(w)), log);
   await page.locator(".more-btn").click();
   const about = page.locator("#rx-about"), row = (key) => about.locator(`[data-rx="${key}"]`);
   await row("creator").waitFor(); await row("together").waitFor(); await row("note").waitFor(); await about.locator("#rx-idv").waitFor();
-  const keys = await about.locator("[data-rx]:visible").evaluateAll((es) => es.map((e) => e.dataset.rx));
+  const now = () => about.locator("[data-rx]:visible").evaluateAll((es) => es.map((e) => e.dataset.rx));
+  await until(page, "all eight sections", async () => (await now()).length === 8);
+  const keys = await now();
   check("sections in their fixed order", keys.join() === "joined,online,mutual,age,together,creator,note,verified", keys);
   check("mutual friends as text", (await row("mutual").innerText()).includes("Amy <i>A</i>") && (await row("mutual").innerText()).includes("bo"));
   check("creator line", /200 playing now · 1\.2M visits · 2 experiences · owns 1 community \(1\.2K members\)/.test(await row("creator").innerText()), await row("creator").innerText());
@@ -94,12 +93,6 @@ await run("profile", {}, async (b, check) => {
   await down.getByText("Couldn't load the inventory. Try again in a moment.").waitFor(); await down.close();
   check("private and unreadable are told apart", true);
 
-  // an outfit link opens that outfit, even with the section closed
-  await put(b, { profileInventoryOpen: false });
-  const link = await b.page(`${PROFILE}#rx-outfit-5`, profilePage(), profileRoutes());
-  await link.getByText("Beach Fit").first().waitFor(); await link.close();
-  check("an outfit link opens the Outfits tab", true);
-
   // everything of ours off
   await b.set(Object.fromEntries(["profileExtras.enabled", "profile.idVerified", "profile.wearing", "profile.friendsRow", "profile.inventory", "profile.socialLinks", "profile.followsYou", "profile.communityRoles", "profile.copyOutfit"].map((k) => [k, false])));
   const log3 = [], off = await b.page(PROFILE, profilePage(), profileRoutes(log3));
@@ -107,4 +100,22 @@ await run("profile", {}, async (b, check) => {
   const asked = log3.filter((w) => ["social", "follows", "friends", "roles", "inventory", "worn", "insights", "verified", "made"].includes(w));
   check("all off: nothing drawn, nothing asked", asked.length === 0 && await off.locator("#rx-wear,#rx-friends,#rx-pinv,#rx-about,.rx-social,.rx-crole").count() === 0, asked);
   await off.close();
+
+  // Outfits, last: the avatar area draws them, so a fault there hides nothing above
+  await b.set({ "profile.inventory": true });
+  await put(b, { profileInventoryOpen: true });
+  const log4 = [], fits = await b.page(PROFILE, profilePage(), profileRoutes(log4));
+  await fits.locator("#rx-pinv").scrollIntoViewIfNeeded();
+  await fits.locator("#rx-pinv .rx-pi-card").first().waitFor();
+  check("outfits wait for their tab", !log4.includes("outfits"));
+  await fits.locator("#rx-pinv .rx-cats button", { hasText: "Outfits" }).click();
+  await fits.getByText("Beach Fit").first().waitFor();
+  check("the Outfits tab lists them", log4.includes("outfits"));
+  await fits.close();
+  // the link names one outfit: that one must be open, and still be open when the list has come too
+  await put(b, { profileInventoryOpen: false });
+  const link = await b.page(`${PROFILE}#rx-outfit-5`, profilePage(), profileRoutes());
+  await link.getByRole("heading", { name: "Beach Fit" }).waitFor(); await link.waitForTimeout(1000);
+  check("an outfit link opens that outfit, even with the section closed", await link.getByRole("heading", { name: "Beach Fit" }).isVisible());
+  await link.close();
 });
