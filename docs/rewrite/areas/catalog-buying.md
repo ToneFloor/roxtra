@@ -1,13 +1,13 @@
 # Catalog, search and buying (`catalog-buying`)
 
-Phase 1 spec. Read against the old code at `8921a19`. Line numbers are in the old files.
+Phase 1 spec. Read against the old code at `8921a19`, and the PLAN decisions of `948d1f5`. Line numbers are in the old files.
 "Run" = I ran it here with mocks. "Read" = seen in the code only.
 
 ## 0. Problems in the brief (decide before phase 2)
 
 1. **`catalog.quickBuy` is on by default, and it acts on the account.** PLAN "Safety" says such things are off by default; PLAN rule 1 says defaults do not change. This spec keeps it **on**: nothing is spent without the confirm. Lead decides.
-2. **The money code has three owners.** `shared/quickbuy.ts` is mine, but `mcpEconomy.ts` (mcp) and `copyOutfit.ts` (profile) also buy with it. My folder is the wrong home. It should be one module in core (section 6). Without that, the "outcome unknown" fix covers only one of three buy paths.
-3. **`shared/itemblock.ts` has no user in my area.** Only `item.ts`, `itemextras.ts` (items) and `watch.ts` (discover-chat) call it. Move it to `items`. Its test, `itemblock.test.mjs`, tests `itemanchor.ts` (items) and `itemwear.ts` (avatar), not `itemblock.ts`.
+2. **The payment gate is wider than the four callers in PLAN decision 10.** Servers renews private servers for Robux, and its spec keeps its own lock until the browser closes. MCP also pays fees (publishing, restocking, uploads) and group payouts through `spend()`. The gate's record must be able to hold all of these. Lead: should `servers` use it too? I say yes.
+3. **`shared/itemblock.ts` has no user in my area.** Only `item.ts`, `itemextras.ts` (items) and `watch.ts` (discover-chat) call it. Move it to `items` (their spec proposes the same). Its test, `itemblock.test.mjs`, tests `itemanchor.ts` (items) and `itemwear.ts` (avatar), not `itemblock.ts`.
 4. **The search features are split.** Top-bar suggestions and the DevForum route belong to `discover-chat`, banned users in People search to `communities`, `combo.ts` to `avatar`, the right-click menu to `foundation`. I own only Power Search and the loader that starts the first two.
 5. **Three old scripts read live Roblox:** `e2e-powersearch.mjs`, `e2e-powersearch-sources.mjs` and phase A of `e2e-buy.mjs`. They are logged out and read only, but must not run from Cloud. They can also fail because Roblox changed, not us.
 
@@ -88,7 +88,7 @@ Also read, not owned: `plus.tier`, `plus.showFor`, `creator.enabled`, `ui.dateFo
 | `rx.btr.owned` | session | `{uid, at, v: {"Asset:1": true}}`, 10 min, max 2000 | read, write |
 | `rx.paid.v2@<uid>` | session | `{<universe>: [price, savedAt]}`, 10 min, price 0 = no tag | read, write |
 | `rx.psInvite`, `rx.psAllow` | session | full link / one-time code, shared with the page-start script | read, remove / write |
-| **new** `roxtra.openBuys@<uid>` | local | `[{item: "Asset:1", name, price, at, state: "sending" or "unknown"}]`, max 50 | section 5.1. Additive; not in the settings export |
+| `mcp.jobs` | local | `{<id>: {id, kind, at, state, creator: "user:<uid>", token, quote, ids: {target, ...}}}`, 7 days, max 200, open payments kept longer | today only MCP. The gate uses the same record and shape (section 5.1), so no new key |
 
 `sessionStorage` is writable by the page. It may only drive looks, never a purchase check.
 Logged out: nothing per-account is read or saved.
@@ -277,26 +277,41 @@ Tests: QB = `e2e-quickbuy`, qb = `unit/quickbuy`, BUY = `e2e-buy`, buy = `unit/b
 
 ## 5. New design
 
-### 5.1 Buying: one state machine
+### 5.1 The payment gate (`public.ts`, lands first)
+
+Used by quick buy, copy outfit, limiteds and MCP. One state machine:
 
 ```
 idle -> checking -> confirm -> sending -> bought | refused | unknown
 ```
 
-1. **Check.** Details, owned and balance, fresh. Any unreadable answer stops: "Could not check. Nothing was bought." That includes owned.
-2. **Confirm.** Core's dialog: picture, name, seller, exact price, Plus estimate, balance, balance after. The safe button has focus.
-3. **Account.** Ask Roblox who is signed in. Different or unreadable: stop.
-4. **Reserve.** Save the purchase in `roxtra.openBuys` as `sending` **before** the request. The save must succeed. It is one step in the worker, so two tabs cannot both pass.
+1. **Check.** Offer, owned and balance, fresh, by the id from the link. Name, seller and price come from Roblox's API, never from the card. Any unreadable answer stops: "Could not check. Nothing was bought." That includes owned.
+2. **Confirm.** The kit's closed dialog: picture, name, seller, exact price, Plus estimate, balance, balance after. MCP has its own expected-price rule instead.
+3. **Account.** Ask Roblox who is signed in. Not the account that saw the dialog, or unreadable: stop.
+4. **Reserve.** The worker looks for an open payment for this account and item, then saves `sending`, as one locked step. No save, no request. Two tabs, or a tab and MCP, cannot both pass.
 5. **Send once.** Only a CSRF refusal may resend, with the same key. A challenge is not a CSRF refusal.
-6. **Read the answer.** Unknown = no answer, 408, 409, 5xx, unreadable, or pending without `purchased`. Clear refusal or success removes the entry.
+6. **Read the answer.** Unknown = no answer, 408, 409, 5xx, unreadable, or pending. Clear refusals and successes close the record. Pending shows as bought and stays open until a read confirms it.
 7. **Unknown.** The card says "Not confirmed". We read is-owned after 3 s and when the tab becomes visible, at most 3 times. Owned = bought. We never send again by ourselves.
 
-While an entry is open, Buy on that item does not buy, in any tab, after a reload too. It opens a small dialog: what was sent and when, **Check again** (reads only) and **Open transactions**. The user can press "It did not go through" to clear the entry; that buys nothing, and a new purchase starts from step 1 with a full confirm.
+**While a payment is open,** Buy on that item does not buy, in any tab, after a reload too. It opens a small dialog: what was sent and when, **Check again** (reads only) and **Open transactions**. "It did not go through" is a separate button. It buys nothing: it only allows a new purchase, from step 1, with a full confirm and the **same** key as the first try. MCP's `force:true` already works this way.
 
-- `sending` entries older than 60 s count as unknown (tab closed or navigated).
-- After a purchase the ownership cache is updated and the tick appears.
+**The record** is the one MCP keeps today, `mcp.jobs`: same key, same shape, `kind: "buy"`, target `Asset:1`. MCP payments left open by 0.8.0 keep blocking. A resale copy can be bought twice on purpose, so is-owned proves nothing there: only the user can clear it.
+
+- `sending` older than 60 s counts as unknown (tab closed or navigated).
+- **Runs of several items** (copy outfit): one run at a time per account, across tabs. The caller passes an abort signal. Closing the panel stops the run before the next purchase. An unknown outcome stops the whole run.
+- After a purchase the ownership cache is updated, the tick appears, and the balance event is sent.
 - "Not enough Robux" for a Plus member who can afford the Plus price offers **Open item page**, not Get Robux.
-- Buy listens only to real, visible clicks, on the card and in the confirm.
+
+```ts
+check(ref, viewer): Promise<Offer | Stop>
+buy(offer, { viewer, signal }): Promise<Outcome>     // steps 3 to 6
+run(offers, { viewer, signal, onStep }): Promise<RunResult>
+openPayment(viewer, target): Promise<Payment | null>
+recheck(payment), release(payment)                   // read only; user says it did not go through
+reserve(payment), settle(payment, outcome)           // worker only: MCP, fees, payouts
+```
+
+The page part only sends messages. The worker part is a separate small file, so the worker does not load page code.
 
 ### 5.2 Files (`next/src/features/catalog-buying/`)
 
@@ -306,7 +321,9 @@ While an entry is open, Buy on that item does not buy, in any tab, after a reloa
 | `catalog/cards.ts` | one card index: ids, one batch for ticks, stock and creators | first card on screen, if one of them is on | `itemcards`, `catalogblock` |
 | `catalog/badges.ts` | draws ticks, stock, Hide owned, block pill | with `cards.ts` | same |
 | `buy/card.ts` | Buy button and flow | first card hover, logged in, setting on | `quickBuy` |
-| `buy/offer.ts`, `buy/outcome.ts` | pure: offer, request, answer. Go to core if section 6 is accepted | with `card.ts` | `shared/quickbuy` |
+| `public.ts` | the typed door for other areas: payment gate, `openTester`, `parseRefs`, search matcher, `openSearchWith`. Nothing runs on import | when imported | new |
+| `buy/gate.ts`, `buy/offer.ts`, `buy/outcome.ts` | check, confirm, send; pure offer, request and answer | first purchase check | `shared/quickbuy` |
+| `buy/record.ts` | locked open-payment record | worker, on the first message | `openSpend`, `saveJob` and `spend` in `mcpRoblox.ts` (with `mcp`) |
 | `buy/dialog.ts` | balance line in Roblox's dialog | first click on a buy button | `buyhelpers` part 1 |
 | `buy/plus-line.ts` | shared Plus and balance text | with the two above | `shared/buyhelpers` part 1 |
 | `cards/paid.ts` | paid-access tags | first game card on screen, setting on | `buyhelpers` part 2 |
@@ -374,14 +391,14 @@ Keyboard: Buy, tile buttons and previews react to focus as to hover. Results are
 
 ### Needs from core
 
-1. **Money module** used by quick buy, copy outfit and MCP: `offer`, `request`, `outcome`, `reserve`, `settle`, `openFor(item)`. `reserve` runs in the worker. If refused, I build it in my folder and the other two paths keep problems 1 to 4.
-2. **Confirm dialog** (with ui) that a page script cannot read, restyle or click: closed shadow root, real clicks only, visible and on top at the moment of the click, click ignored while closing.
+1. **Worker messages** for the gate (reserve, settle, read), accepted only from our own scripts on roblox.com, and a lock around the `mcp.jobs` record.
+2. **The `mcp` area** switches `spend()` to the gate's record. Until both sides use the same lock, they can overwrite each other.
 3. **Request layer:** abort signal; 15 s limit; `fresh`; `expectedViewer`; per-endpoint minimum gap and cool-down (12 a minute, 4 a second) shared by all callers; 403 with a challenge is never a CSRF retry; errors that say "not sent" or "sent, no answer".
 4. **Item details batcher:** `itemDetails(ref)`, 120 per call, shared with `items`, `avatar` and `trades-money`.
 5. **Page observer:** "cards matching X were added, changed or removed", before paint, plus "near the screen".
 6. **Lazy loader** for features: on hover intent, focus or click, with stop on setting change.
 7. **Settings and storage:** live settings; per-account read, merge-write and change event; the old migrations.
-8. **Session:** current viewer, viewer fresh from Roblox, has Plus.
+8. **Session:** current viewer, viewer fresh from Roblox, has Plus. Streamer-mode state.
 9. **Parsers:** item link to id, game link to ids, Robux text to number. Now copied in four places.
 10. The page-start hold of private server links, and the Roblox launcher (`servers`).
 
@@ -389,7 +406,15 @@ From other areas: the hidden list and playlist menu (`discover-chat`), Plus quot
 
 ### Needs from ui
 
-Button (filled, outline, round icon, busy), dialog with body slot, toast with action, tooltip, popover, pill, segmented control, list with keyed add, remove and reorder motion, number roll, skeleton, placement clear of Roblox's chat, "put this in Roblox's row or float" helper, icons: search, dice, list-plus, close, play, info, tick, verified, history, hash, doc, post, external, command.
+Checked against `next/src/ui/api.ts`. I use: `Mount`, `Real`, `Enter`, `Exit`, `Reorder`, `Swap`, `Button`, `IconButton`, `Toggle`, `Select`, `OpenDialog`, `Confirm`, `Toast`, `Tooltip`, `OpenPopover`, `RollingNumber`, `Skeleton`, `Badge`, `EmptyState`, `Private`.
+
+Missing or unclear there:
+
+1. **`Seen` does not say "on top".** It checks size and opacity. A page element drawn over our Buy or Confirm would pass. Ask for a check of what is at the press position.
+2. **`Confirm` does not say where focus starts.** It must be Cancel, and presses must be ignored while it closes.
+3. **Placement:** put a control in Roblox's row, or float it clear of Roblox's chat when the row is missing.
+4. **A dialog without a title bar, near the top,** for Power Search. The selection glide is mine to build from the motion helpers.
+5. Icons: search, dice, list-plus, close, play, info, tick, verified, history, hash, doc, post, external, command.
 
 ## 7. Test plan
 
@@ -413,8 +438,13 @@ The same goes for `#rx-psc`, `#rx-tb-toast` and `#rx-ugc-modal` if the kit's dia
 
 Money:
 - 408, 409, no answer, bad JSON, empty body, pending without purchased: all "unknown". Break: treat one as refused.
-- Unknown, then Buy again, then reload, then a second tab: 0 more requests. Break: drop the open entry.
-- The entry is saved before the request; a failed save sends nothing. Break: swap the order.
+- Unknown, then Buy again, then reload, then a second tab, then MCP: 0 more requests. Break: drop the open record.
+- An open MCP payment written by 0.8.0 blocks the card. Break: read another key.
+- The record is saved before the request; a failed save sends nothing. Break: swap the order.
+- Two reserves at the same moment: one passes. Break: remove the lock.
+- After "It did not go through" the new try uses the first key. Break: make a new key.
+- A run stops before the next item on close, and after an unknown outcome. Break: ignore the signal.
+- Name and price in the confirm come from the API when the card says something else.
 - Owned unreadable: stops. Break: treat `null` as "not owned".
 - Account changed after the confirm, or unreadable: 0 requests.
 - 403 with a challenge and a CSRF header: 1 request, "verify on the item page". 403 with only the CSRF header: 2 requests, same key.
@@ -456,11 +486,11 @@ New browser checks (mocked): purchase with no answer, then reload; every setting
 | `src/shared/buyhelpers.ts` | split between `buy/plus-line`, `cards/paid`, `missing/*`; number and date helpers to core |
 | `src/shared/itemblock.ts` | hand to `items` (section 0.3) |
 | `src/shared/itemcards.ts` | merged into `catalog/cards` and `badges` |
-| `src/shared/powersearch.ts` | split: `search/match`, `sources`, `history`. `discover-chat` uses the matcher |
+| `src/shared/powersearch.ts` | split: `search/match`, `sources`, `history`. `discover-chat` gets the matcher through `public.ts` |
 | `src/shared/powersearchCfg.ts` | merged into `search/start`; the shortcut label is also used by the settings UI |
-| `src/shared/quickbuy.ts` | core money module, or `buy/offer` and `buy/outcome` |
+| `src/shared/quickbuy.ts` | split: `buy/offer`, `buy/outcome`, behind `public.ts` |
 | `src/shared/tiles.ts` | rewritten as `tiles/logic` |
-| `src/shared/ugcTester.ts` | rewritten as `tester/look`. `parseRefs` is also used by `avatar`: belongs with core's parsers |
+| `src/shared/ugcTester.ts` | rewritten as `tester/look`. `avatar` gets `parseRefs` through `public.ts` |
 | `test/e2e-buy.mjs`, `e2e-powersearch.mjs`, `e2e-powersearch-race.mjs`, `e2e-powersearch-sources.mjs`, `e2e-quickbuy.mjs`, `e2e-tiles.mjs` | used as they are (section 7) |
 | `test/unit/buyhelpers`, `cardpreview`, `powersearch`, `quickbuy`, `tiles`, `ugctester` | cases moved to the new modules |
 | `test/unit/itemblock.test.mjs` | hand to `items`; its Wear cases to `avatar` |

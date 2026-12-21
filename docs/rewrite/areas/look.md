@@ -8,7 +8,7 @@ Nothing here was checked on a signed-in Roblox page. Most signed-in selectors be
 
 1. **`src/content/global.ts` belongs to `foundation`, but it is all look CSS** (accent, AMOLED, corners, font, width, hide switches, custom CSS, pack injection). Proposal: `look` owns the CSS, core only injects a string.
 2. **Home sections are split.** The model and editor are mine, the code that applies them (`homeSections.ts`) is `home-friends`. Two owners write one data shape. Proposal: `look` owns model, apply and editor. `home-friends` only puts `data-rx-hs="<key>"` on the boxes it inserts.
-3. **The retro greeting is split** the same way: message rules mine, box `home-friends`. Proposal: I build `motd.ts` and the message list as a small module with no UI; `home-friends` imports it.
+3. **The retro greeting is split** the same way: message rules mine, box `home-friends`. Proposal: I build `motd.ts` and the message list as a small module with no UI; `home-friends` uses it through my `public.ts`.
 4. **Three files are shared infrastructure, not look:** `shared/dock.ts` (used by 9+ features), `shared/layoutPanel.ts` (also used by communities), `shared/theme.ts` (all tokens). They should be `ui`. My rules for them are in 3.5 and 6.
 5. **Two tests are not mine:** `e2e-item-layout.mjs` tests buy helpers and item values (`catalog-buying`, `trades-money`). `e2e-play-layout.mjs` tests Quick Play (`servers`).
 6. **No owner at all:** `docs/THEMING.md`, `docs/theme-pack.schema.json`, `messages/motd.txt`. I will treat them as mine unless told otherwise. A unit test ties the first two to the code.
@@ -334,6 +334,7 @@ If anything fails, the page keeps Roblox's own look. Streamer mode does not depe
 
 | File | Job | Loads |
 |---|---|---|
+| `public.ts` | The only file others import: open the editor, themes block for `settings-ui`, streamer part ids and preset switch, Home model, greeting messages. Types and lazy imports only | nothing runs on import |
 | `boot.ts` | Inject cache and pack, mode class, streamer mirror, open the editor | with core, target 3 KB or less |
 | `compile.ts`, `hideRules.ts` | Settings and layout to CSS, small sheets inlined | after a change |
 | `classicicons.css` | 60 KB of pictures, stays a file | only while on |
@@ -363,11 +364,12 @@ How it gets lighter (targets, to be measured in phase 2):
 - **Sidebar and top bar:** each row gets `data-rx-key` from its link. CSS uses only that tag, so it is built from the saved layout alone. Rows are tagged in the shared page observer, which runs before the next paint, so late rows obey and no `:has()` is needed. The same tags serve hide counts and Roblox Plus.
 - **Saving a layout:** keys that are not on the page keep their place (after their old neighbour) and their hidden state. Only Reset or the 60-item cap removes them.
 - **Streamer mode:** core reads the mirror synchronously and injects it. Then settings confirm or clear it. If settings cannot be read, the mask stays. Masks are never animated in or out.
-- **One marker for our own UI:** `data-rx-private="<part>"`. Every area marks its private nodes; streamer mode needs no list of our ids any more. In frames and shadow roots the host is marked.
+- **One marker for our own UI:** the kit's `Private(el)`, but with a part: `Private(el, "robux")`, which writes `data-rx-private="robux"`. **As drafted in `next/src/ui/api.ts` it takes no part.** Then Recording and Custom could only mask all of our UI or none of it, and the ticks would stop working for our panels. With the part, streamer mode needs no list of our ids any more.
 - **One question for code:** `privacy.hides(part)` replaces the text search and the copied rule.
 - **Icons:** `validatePack` accepts our own SVG addresses on icon slots only, decodes them and cleans them again. Export writes `{svg, mono}`, which 0.8.0 can read too.
 - **Accent text:** black or white, whichever has more contrast.
 - **Mode class:** switch as soon as `<body>` exists, remember Roblox's class, put it back on removal.
+- **Big files:** a pack is refused by size before it is parsed. Checking runs in our own settings page or on "Import", one icon at a time with pauses, and stops after 2 seconds with a clear message. The SVG cleaner needs `DOMParser`, which workers do not have, so it cannot leave the main thread completely.
 - **Clicks:** every control that saves checks for a real user click, also in the editor. The open event only opens.
 
 ### 5.4 The UI and how it moves
@@ -403,20 +405,25 @@ All motion comes from `ui/motion`. With reduced motion everything is instant.
 9. Lazy modules that share code (format, layout model) instead of copying it.
 10. Permission to own the CSS from `global.ts` and the Home apply step (section 0).
 
-**From ui**
+**From ui** (checked against the first `next/src/ui/api.ts`)
 
-1. All `--rx-*` names from `shared/theme.ts` kept as they are, including `--rx-lite`, `--rx-radius`, `--rx-accent-on`, `--rx-font`. Stored packs use them.
-2. Side sheet, tabs, switch, segmented control, buttons, text field, colour field, slider, toast with Undo.
-3. Sortable list: drag, keyboard, fixed rows, notes, glide. Communities needs the same one.
-4. Floating stack with the rules in 3.5, including bottom centre.
-5. **Confirm dialogs in the browser's top layer** (`showModal`), so pack CSS cannot paint over them (4, bug 9).
-6. Section title button slot for "Customize Home".
+Used as drafted: `Mount`, `Tabs`, `Toggle`, `Select`, `Slider`, `TextField`, `Button`, `IconButton`, `Sortable`, `Reorder`, `Swap`, `Collapse`, `Card`, `Disclosure`, `Toast` (Undo), `Confirm`, `SetReduced`.
+
+Missing or to change:
+
+1. `Private(el, part)` with the ten part ids (5.3). Privacy, so first.
+2. The floating stack with the rules in 3.5, including bottom centre and "never over the chat". Toasts, the pill and other areas' boxes need one shared stack.
+3. A side sheet: the editor must not cover the page it changes. `OpenDialog` is centred.
+4. A colour field (picker, text, alpha) and a multi-line text field (paste a pack, pack CSS).
+5. `Confirm` in the browser's top layer (`showModal`), so pack CSS cannot paint over it (4, bug 9). The draft says "closed root", which does not stop that.
+6. All `--rx-*` names from `shared/theme.ts` kept as they are, including `--rx-lite`, `--rx-radius`, `--rx-accent-on`, `--rx-font`. Stored packs use them.
 
 **From other areas**
 
-- Everyone: `data-rx-private` on balances (`robux`), other people (`friends`), communities (`groups`), chats and messages (`chat`), money tables (`amounts`), server links (`servers`), the rest (`roxtra`).
+- Everyone (plan decision 14): `Private(el, part)` on balances (`robux`), other people (`friends`), communities (`groups`), chats and messages (`chat`), money tables (`amounts`), server links (`servers`), the rest (`roxtra`).
 - `discover-chat`: desktop notifications without names while `friends`, `trades` or `chat` is hidden.
-- `accounts`: the gear-menu "Layout" item calls the editor, not a page event.
+- `accounts`: the gear-menu "Layout" item opens the editor through my `public.ts`, not a page event.
+- `profile` asked for streamer rules on Copy outfit and the blocked list; `games` and `items` on the spent total and friends' names. The marker covers all of them.
 - `home-friends`: `data-rx-hs` on its boxes.
 
 ## 7. Tests
@@ -442,6 +449,7 @@ All motion comes from `ui/motion`. With reduced motion everything is instant.
 - Privacy: settings read fails, mask stays. Every part has a marker rule. `privacy.hides` agrees with the CSS for all presets. A source scan fails when a node that prints a balance has no marker.
 - Safety: stored pack CSS that breaks a newer rule is dropped at compile. Page-made clicks save nothing. An SVG address inside a hostile pack is cleaned again.
 - Cache: a changed setting, layout or version changes the stamp; equal input does not.
+- Outside files: a pack at every size limit finishes or is refused inside the time limit.
 - Small: accent text contrast; "Curlz MT" accepted; pack removal restores the mode class.
 
 Money and logins: this area makes no purchase and reads no login. Its only risks are lost layouts and themes, and showing private data.
@@ -501,6 +509,7 @@ Money and logins: this area makes no purchase and reads no login. Its only risks
 
 ## 9. Unsure
 
+- Plan decision 14 says every Robux amount we draw is masked. I read that as amounts that belong to the user (balance, spent, earnings, funds), not public prices.
 - Every signed-in selector: sidebar rows, trades, transactions, chat, account settings. A wrong one means streamer mode silently hides nothing there.
 - Whether the shared observer can always tag top-bar rows before the first paint. To measure.
 - Whether one stored string beats compiling on each page by enough. If compiling takes under 1 ms, drop the cache and keep only the lazy import.

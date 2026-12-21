@@ -216,7 +216,8 @@ next/src/features/mcp/
   gate.ts            always in the worker: messages, permission, reconnect
   runtime.ts         port, calls, deadlines, queue
   log.ts             activity log
-  spend.ts           open spends, exact price, job storage
+  spend.ts           MCP's side of the shared payment gate: old jobs, `force`, settle, answers
+  public.ts          what other areas may import: `shareSnapshot`, popup row data
   staging.ts         files coming from the helper
   contract/          one table per tool group: actions, read or write, limits, needs, owner arguments
   ops/               groups, accounts, cloud, dev, create, experience, ops, economy, social
@@ -244,6 +245,7 @@ The targets are budgets to enforce in the build, not measurements.
 - Reads run together, at most 6. Writes, batches with a write, and account switches run alone.
 - The login is checked before each request, as now.
 - A call that only waits (upload status, backoff) gives its place back, then checks the login again.
+- **Every spend goes through the shared payment gate** (plan decision 10, owned by `catalog-buying`). Section 6 lists what MCP needs from it.
 - Spends keep one lock from the open-spend check until the job is saved and settled. Without it, parallel calls would break the "never twice" rule.
 - Job, log and watch writes each go through one chain.
 - The helper answers reads as they finish and keeps writes in order.
@@ -273,11 +275,11 @@ The targets are budgets to enforce in the build, not measurements.
 All motion comes from the shared kit. No transition is written here.
 
 - **Popup row.** One line: "Remote control", a state word, one button. States: Off, Connecting, Connected, Problem. The state word cross-fades and the button label swaps in place with a fixed width. The long explanation moves behind "?".
-- **Connect** is the only filled button in the row. "Disconnect + revoke" is plain.
+- Both buttons are plain. The popup's one filled button is "All settings", and settings-ui puts MCP behind "More".
 - **Failure** shows one sentence under the row. Its space opens with the kit's expand motion, and the button works at once.
 - **Activity list.** Behind an "Activity" tab or fold. A row has time, tool, result and target. A new row slides in at the top and the rest move down. Clear fades the rows and shows "No MCP calls yet." At most 100 rows, and only visible ones are built.
 - **Results** use words as well as colour: ok, error, dry run.
-- **Streamer mode** masks targets, because they hold user and community ids. The old popup does not do this.
+- **Streamer mode** masks targets and Robux amounts, because targets hold user and community ids. The old popup does not do this.
 - **Share with MCP.** Same place and same trusted-click check. The label goes Share, Sharing, Shared. The button cannot be clicked while it fades in.
 - Reduced motion: every change is instant.
 - Texts that the old tests read stay the same.
@@ -293,7 +295,6 @@ All motion comes from the shared kit. No transition is written here.
 - **Storage:** an atomic "read, change, write" for one key, with the old shapes.
 - **Updater:** a "busy" check that MCP can join. Today `updates.ts` calls `mcpBusy`.
 - **Build:** a size budget per part, `helper/` copied unbundled, and `tools/*.mjs` written from the contract.
-- **Shared Roblox code:** purchase request, trade parsing, Rolimons values, private server parsing and player launch links. They have other users too.
 
 ### Needs from ui
 
@@ -305,7 +306,16 @@ All motion comes from the shared kit. No transition is written here.
 
 ### From other areas
 
-- The popup page belongs to settings-ui. I deliver a `mountMcp(row)` part, and they give it a place.
+- **Payment gate (`catalog-buying`).** MCP needs more than a buy button does:
+  - It works in the worker, with no page and no confirm dialog.
+  - It covers any spend, not only catalog items: uploads, badges, payouts, ads, DevEx, role creation. The key is account, action and target. The unit is Robux or micro-dollars.
+  - `force` sends again with the same token. A settle function proves a payment from a live re-read. A payment can stay "pending".
+  - An unknown outcome from a page blocks the same buy through MCP, and the other way round.
+  - Open entries in the old `mcp.jobs` still block after the update. The old shape stays.
+  - If the gate lands without these, MCP spends wait. I do not build a second gate.
+- **Accounts:** yes to recovery `status` becoming read-only (plan decision 4), and to export without logins while the vault is locked. Recovery at worker start is not part of the lazy MCP code.
+- **Trades-money:** Rolimons values and the fee maths for trades. **Servers:** the launch link and private server parser.
+- The popup page belongs to settings-ui. They draw the row from my status and log calls. If they prefer, I deliver the row as one part.
 - The Share button belongs to communities. They call one function, `shareSnapshot(snapshot)`, which returns `{ok}` or `{ok: false, error}`.
 
 ## 7. Test plan
@@ -324,7 +334,7 @@ Money:
 1. Role creation: 504, then the same call. One POST only.
 2. Trade send and counter: timeout, then retry. One POST only.
 3. Two equal buys at the same moment. One POST only.
-4. A spend while six reads run. The order stays check, save, send.
+4. An unknown buy from a page, then the same buy through MCP, and the reverse. Both are refused. Also: a spend while six reads run. The order stays check, save, send.
 5. A price check never comes from the cache.
 6. Open jobs written by 0.8.0 still block a second payment.
 
@@ -365,6 +375,7 @@ Contract:
 3. **Helper as `.mjs`:** fine with the lead?
 4. **`test/mcp-bench.mjs`:** may I own it?
 5. **All pages:** the old call throws rows away past page 20. May it return them with `nextCursor`? My pick: yes.
+6. **`roxtra_roblox_fetch`** can still spend with a raw POST, outside the payment gate. Decision 10 says "everything that spends". Blocking known purchase addresses there would change the tool. My pick: leave it and say so in its help text only if the contract allows.
 
 ## 9. Every owned file
 
@@ -380,7 +391,7 @@ Contract:
 | `scripts/tools/create.mjs`, `economy.mjs`, `experience.mjs`, `ops.mjs`, `social.mjs`, `shared.mjs` | written by the build from `contract/`, same installed names |
 | `src/background/mcp.ts` | split into `gate.ts`, `runtime.ts`, `staging.ts` |
 | `src/background/mcpLog.ts` | `log.ts`. The cache goes to core, the read/write class to `contract/` |
-| `src/background/mcpRoblox.ts` | requests go to core, money to `spend.ts`, community actions to `ops/groups.ts` |
+| `src/background/mcpRoblox.ts` | requests go to core, money to the shared gate and `spend.ts`, community actions to `ops/groups.ts` |
 | `src/background/mcpCloud.ts` | `ops/cloud.ts` |
 | `src/background/mcpDev.ts` | `ops/dev.ts`. Its own backoff is dropped for core's |
 | `src/background/mcpCreate.ts` | `ops/create.ts` |
