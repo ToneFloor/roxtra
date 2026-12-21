@@ -7,6 +7,7 @@ import { checkbox, textField } from "../../../ui/forms.shared";
 import { iTrash } from "../../../ui/icons";
 import { CAT_PALETTE, cleanTitle, EMPTY_CATS, isBest, MAX_CATS, TITLE_MAX, titleOf, type Category, type CategoryState } from "../data/cats";
 import { changeCategory, newCategory, onSaved, readCats, readPins, removeCategory, saveTitle, setBest, setInCategory, setPin, whyNot } from "../data/store.shared";
+import { tip } from "../data/tip";
 
 const COLOURS = ["Grey", "Blue", "Teal", "Green", "Olive", "Orange", "Rust", "Rose", "Purple", "Indigo"]; // CAT_PALETTE, same order
 const BACK = "M15 6l-6 6 6 6";
@@ -83,7 +84,7 @@ export function openOrganize(ctx: Pick<Ctx, "undo" | "get">, anchor: HTMLElement
       f.input.addEventListener("blur", () => commit());
       field = mask(f.el, "friends");
     }
-    return h("div", { class: "col" }, h("h3", { title: name }, mask(h("span", null, name), "friends")), own && [pin.el, best.el, h("div", { class: "sep" })], field, field && h("div", { class: "sep" }),
+    return h("div", { class: "col" }, tip(h("h3", null, mask(h("span", null, name), "friends")), "friends", name), own && [pin.el, best.el, h("div", { class: "sep" })], field, field && h("div", { class: "sep" }),
       h("p", { class: "muted small" }, "Categories"), list, err, button({ label: "Manage categories", kind: "quiet", size: "s", wide: true, onPress: () => { commit(); show(manage(), "right"); } }).el);
   };
 

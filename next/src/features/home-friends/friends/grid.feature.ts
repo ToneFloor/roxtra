@@ -13,8 +13,9 @@ import { readFor, watchFor, type Items } from "../../../core/store";
 import { avatarBox, CARD, cardId, cardName, GRID, isBanned, onFriends, ownPage, putLast, putUnderName } from "./cards";
 import { setGrid, type Grid } from "./tab.shared";
 import { countAll, isOnline, needsPresence, plan, readView, seenText, SORTS, validKey, type Card, type Data, type FilterKey, type SortKey, type View } from "./plan";
+import { tip } from "../data/tip";
 
-export const feature: Feature = { on: "friends.categorize", pages: ["friends"], when: "dom" };
+export const feature: Feature = { on: "friends.categorize", pages: ["friends"], when: { near: CARD } };
 
 const VIEW = "rx.fc.view"; // sessionStorage: the filter and sort of this tab
 const SEEN = "rx.nt.lastSeen"; // written by the Notifications check (discover-chat), only read here
@@ -78,13 +79,13 @@ export const start: Start = async (ctx) => {
     part(e, "marks", `${pinned ? "p" : ""}${best ? "b" : ""}`, () => mask(h("div", { class: "rx-fc-marks" },
       pinned && h("span", { class: "rx-fc-star", role: "img", "aria-label": "Pinned", title: "Pinned" }, icon(iPin, 12)),
       best && h("span", { class: "rx-fc-heart", role: "img", "aria-label": "Best friend", title: "Best friend" }, icon(HEART, 12))), "friends"), (el) => box.append(el));
-    part(e, "title", title, () => mask(h("div", { class: "rx-fc-title", title }, title), "friends"), (el) => putUnderName(li, el));
+    part(e, "title", title, () => mask(tip(h("div", { class: "rx-fc-title" }, title), "friends", title), "friends"), (el) => putUnderName(li, el));
     const at = ctx.get("friends.lastSeen") && !isOnline(doing.get(id)) ? seenText(seen[id], Date.now()) : "";
     part(e, "seen", at && `${at}${title}`, () => h("div", { class: "rx-fc-seen", title: "From the last time the Notifications check saw them online" }, at), (el) => { const t = e.parts.get("title")?.el; if (t) t.after(el); else putUnderName(li, el); });
     part(e, "tags", mine.map((c) => `${c.id}:${c.name}:${c.color}`).join("|"), () => {
       const more = mine.slice(2);
-      return mask(h("div", { class: "rx-fc-tags" }, mine.slice(0, 2).map((c) => h("span", { style: `--c:${c.color}`, title: `Your category: ${c.name}` }, c.name)),
-        more.length > 0 && h("span", { title: more.map((c) => c.name).join(", ") }, `+${more.length}`)), "friends");
+      return mask(h("div", { class: "rx-fc-tags" }, mine.slice(0, 2).map((c) => tip(h("span", { style: `--c:${c.color}` }, c.name), "friends", `Your category: ${c.name}`)),
+        more.length > 0 && tip(h("span", null, `+${more.length}`), "friends", more.map((c) => c.name).join(", "))), "friends");
     }, (el) => { putLast(li, el); lineUp(el); });
   };
   const sides = new Map<string, string>(); // the caption's classes -> where its text stands. Read once, not once per card

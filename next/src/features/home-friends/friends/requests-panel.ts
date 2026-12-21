@@ -12,9 +12,10 @@ import { people, type Person } from "../data/api.shared";
 import { EMPTY_CATS } from "../data/cats";
 import { factsOf, loadCache, lookUp } from "../data/facts.shared";
 import { onSaved, readCats } from "../data/saved.shared";
-import { computeTags, TAG_KINDS, type Cache, type Tag, type TagKind } from "../data/tags";
+import { computeTags, TAG_KINDS, type Cache, type Tag, type TagKind } from "../data/tagrules.shared";
 import { inbox, moreRequests, MOST } from "./inbox.shared";
 import { countTags, filterByTag, filterRequests, priorityRank, requestSentText, sortRequests, type FriendRequest, type RequestSort } from "./requests-model";
+import { tip } from "../data/tip";
 
 const SORTS = [["newest", "Newest first"], ["oldest", "Oldest first"], ["name", "Name"], ["mutual", "Most mutual friends"], ["priority", "Notable first"]] as const;
 const CSS = `.top{display:grid;gap:12px;margin-bottom:12px}.line{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px}.chips{display:flex;flex-wrap:wrap;gap:6px}
@@ -56,7 +57,7 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
     const more = iconButton({ icon: iFolder, label: `Organize ${name}`, size: "s", onPress: () => { import("./organize").then((m) => m.openOrganize(ctx, more.el, { me, id: r.id, name, friend: false }), () => {}); } });
     return h("div", { class: "who" }, h("div", null,
       mask(h("a", { href: `https://www.roblox.com/users/${r.id}/profile`, target: "_blank", rel: "noopener" }, name), "friends"),
-      h("p", { class: "muted small", title: [r.sentAt ? dateTime(r.sentAt) : "", r.mutual.join(", ")].filter(Boolean).join("\n") }, [r.name && `@${r.name}`, r.mutual.length ? `${r.mutual.length} mutual` : "", sent || "Date unknown"].filter(Boolean).join(" · ")),
+      tip(h("p", { class: "muted small" }, [r.name && `@${r.name}`, r.mutual.length ? `${r.mutual.length} mutual` : "", sent || "Date unknown"].filter(Boolean).join(" · ")), "friends", [r.sentAt ? dateTime(r.sentAt) : "", r.mutual.join(", ")].filter(Boolean).join("\n")),
       h("div", { class: "tags" }, tags.filter((t) => t.kind !== "mutual").map((t) => { const b = badge(t.label, { color: t.color }); b.title = t.tooltip; return b; }))), on.custom && more.el);
   };
   const shownList = list<FriendRequest>({ label: "Friend requests", items: [], key: (r) => String(r.id), row, rowHeight: 76, scroller: d.body, signal: life.signal });

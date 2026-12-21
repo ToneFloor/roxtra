@@ -7,8 +7,9 @@ import { iPlus } from "../../../ui/icons";
 import { EMPTY_CATS, HEART, isBest, titleOf } from "../data/cats";
 import { factsOf, loadCache, lookUp } from "../data/facts.shared";
 import { onSaved, readCats } from "../data/saved.shared";
-import { computeTags, parseHeaderRelation, type Cache } from "../data/tags";
+import { computeTags, parseHeaderRelation, type Cache } from "../data/tagrules.shared";
 import { target } from "./header";
+import { tip } from "../data/tip";
 
 const NAME = ".user-profile-header .stylistic-alts-username", LINE = ".user-profile-header :has(>.stylistic-alts-username)";
 export const feature: Feature = { on: "tags.profile", pages: ["profile"], when: { near: NAME }, slot: { at: LINE, where: "after", height: 32 } };
@@ -44,7 +45,7 @@ export const start: Start = async (ctx) => {
     const want: [key: string, make: () => HTMLElement][] = [
       ...(title ? [[`title:${title}`, () => mask(h("span", { class: "tag own", title: "The title you gave this friend" }, title), "friends")] as [string, () => HTMLElement]] : []),
       ...(best ? [["best", () => mask(h("span", { class: "tag", title: "One of your best friends" }, icon(HEART, 12), "Best friend"), "friends")] as [string, () => HTMLElement]] : []),
-      ...computeTags(factsOf(cache, user), { now: Date.now(), on, cats }).map((t) => [`${t.key}:${t.label}:${t.color}`, () => { const el = h("span", { class: "tag", "data-tag": t.key, title: t.tooltip }, h("i", { style: `--c:${t.color}` }), t.label); return t.kind === "custom" ? mask(el, "friends") : el; }] as [string, () => HTMLElement]),
+      ...computeTags(factsOf(cache, user), { now: Date.now(), on, cats }).map((t) => [`${t.key}:${t.label}:${t.color}`, () => { const el = h("span", { class: "tag", "data-tag": t.key }, h("i", { style: `--c:${t.color}` }), t.label); if (t.kind !== "custom") el.title = t.tooltip; return t.kind === "custom" ? mask(tip(el, "friends", t.tooltip), "friends") : el; }] as [string, () => HTMLElement]),
     ];
     for (const [key, el] of chips) if (!want.some(([k]) => k === key)) { el.remove(); chips.delete(key); }
     for (const [key, make] of want) { let el = chips.get(key); const fresh = !el; el ??= make(); chips.set(key, el); row.append(el); if (fresh && !first) void enter(el, { from: "fade" }); }

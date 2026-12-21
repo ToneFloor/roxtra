@@ -7,7 +7,7 @@ import { load } from "../kit.mjs";
 const F = await load("", { code: "export * from \"./features/home-friends/friends/plan.ts\";export * from \"./features/home-friends/data/friendData.ts\";export * from \"./features/home-friends/data/pins.ts\";" });
 const FR = await load("", { code: "export * from \"./features/home-friends/friends/requests-model.ts\";export * from \"./features/home-friends/data/track.ts\";" });
 const A = await load("features/home-friends/profile/labels.ts");
-const T = await load("", { code: "export * from \"./features/home-friends/data/cats.ts\";export * from \"./features/home-friends/data/tags.ts\";" });
+const T = await load("", { code: "export * from \"./features/home-friends/data/cats.ts\";export * from \"./features/home-friends/data/tagrules.shared.ts\";" });
 
 // ── pins and categories: the shared stores did not change when the panel's Friends / Categories tabs were removed ──
 {
