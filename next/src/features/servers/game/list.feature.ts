@@ -3,7 +3,8 @@
 // Adapted from RoValra (GPL-3.0) content/features/games/serverlist/recentservers.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 import { h, type Feature, type Start } from "../../../core";
 import { button, enter, type Floating, iconButton, mount } from "../../../ui";
-import { chip, collapse, disclosure, emptyState, reorder, skeleton } from "../../../ui/flow.shared";
+import { chip, collapse, disclosure, emptyState, skeleton } from "../../../ui/flow.shared";
+import { move } from "../move";
 import { checkbox, textField } from "../../../ui/forms.shared";
 import { openPopover, select } from "../../../ui/float.shared";
 import { iClose, iRefresh, iServer } from "../../../ui/icons";
@@ -85,7 +86,7 @@ export const start: Start = async (ctx) => {
   const picture = heads(ctx, (token, src) => { for (const c of cards.values()) c.face(token, src); });
   function drawCards(rows: readonly Srv[]): void {
     const names = new Map(friends().map((f) => [f.id, f.friends.map((x) => x.name)])), healthy = ctx.get("servers.health"), fresh: string[] = [];
-    void reorder(list, () => {
+    move(list, () => {
       const keep = new Set(rows.map((s) => s.id));
       for (const [id, c] of cards) if (!keep.has(id)) { cards.delete(id); c.el.remove(); } // one that comes back is drawn anew: this one is still fading out
       let at = list.firstElementChild;
@@ -110,7 +111,7 @@ export const start: Start = async (ctx) => {
     if (friends().length === 0 === !only.el.hidden) { only.el.hidden = !friends().length; if (!only.el.hidden) void enter(only.el, { from: "scale" }); }
     if (key !== friendKey) {
       friendKey = key;
-      if (away.length) { friendTitle.textContent = `Friends' servers (${away.length})`; void reorder(friendList, () => friendList.replaceChildren(...away.map((f) => line({ id: f.id, title: friendLabel(f.friends.map((x) => x.name)), private: "friends", class: "rx-fr", sub: `${f.playing} of ${f.max} people max${f.ping === null ? "" : ` · ${Math.round(f.ping)} ms`}`, end: [joinButton(f.id, "Join")] })))); }
+      if (away.length) { friendTitle.textContent = `Friends' servers (${away.length})`; move(friendList, () => friendList.replaceChildren(...away.map((f) => line({ id: f.id, title: friendLabel(f.friends.map((x) => x.name)), private: "friends", class: "rx-fr", sub: `${f.playing} of ${f.max} people max${f.ping === null ? "" : ` · ${Math.round(f.ping)} ms`}`, end: [joinButton(f.id, "Join")] })))); }
     }
     show(friendBox, away.length > 0);
   }
@@ -130,7 +131,7 @@ export const start: Start = async (ctx) => {
     if (key !== recentKey && rows.length) {
       recentKey = key;
       const title = recents.el.querySelector("button>span"); if (title) title.textContent = `Recent servers (${rows.length})`;
-      void reorder(recentList, () => {
+      move(recentList, () => {
         const old = new Map([...recentList.children].map((e) => [(e as HTMLElement).dataset["key"], e]));
         recentList.replaceChildren(...rows.map((r) => {
           const k = JSON.stringify([r.id, r.live, agoText(now, r.t)]), same = old.get(k);

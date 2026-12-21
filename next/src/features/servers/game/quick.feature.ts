@@ -2,7 +2,6 @@
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-1.js:112756-112800 + 145127 (Random Server Button).
 import { h, type Feature, type Start } from "../../../core";
 import { chevron, dice, PLAY_BOX } from "./buttons";
-import { quickJoin, serverStore } from "./store.shared";
 
 export const feature: Feature = { on: "servers.quick", pages: ["game"], when: { appears: `${PLAY_BOX} > button` } };
 
@@ -15,19 +14,26 @@ ${PLAY_BOX}:has(>#rx-quick-chev)>button:not(.rx-qb){flex:1;min-width:0;border-to
 .rx-qb>svg{transition:rotate var(--rx-dur-2,200ms) var(--rx-ease,ease)}.rx-qb[aria-expanded=true]>svg{rotate:180deg}.rx-qb:active>svg{scale:.9}`;
 
 export const start: Start = (ctx) => {
-  const store = serverStore(ctx);
-  if (!store) return;
+  if (!ctx.page.id) return;
   ctx.style(CSS);
   const at = { at: PLAY_BOX, where: "last" } as const, look = "rx-qb bg-action-emphasis content-action-emphasis";
   const arrow = h("button", { id: "rx-quick-chev", type: "button", class: look, "aria-haspopup": "dialog", "aria-expanded": "false", "aria-label": "More ways to join", title: "More ways to join" }, chevron());
-  ctx.on(arrow, "click", (e) => { if (e.isTrusted) void import("./menu").then((m) => { if (!ctx.signal.aborted) m.toggle(ctx, store, arrow); }, () => {}); });
-
   const roll = h("button", { id: "rx-quick-rand", type: "button", class: look, "aria-label": "Join a random server", title: "Join a random server" }, dice());
+
+  // the servers' store comes when the pointer or the focus does, so it is there for the press
+  const load = async () => {
+    const m = await import("./store.shared"), store = m.serverStore(ctx)!;
+    store.watch(ctx, () => { roll.disabled = store.busy || store.wait > 0; roll.title = store.wait ? store.waitText : "Join a random server"; });
+    return { store, quickJoin: m.quickJoin };
+  };
+  let loaded: ReturnType<typeof load> | null = null;
+  const need = () => loaded ??= load().catch((e) => { loaded = null; throw e; }), early = () => { need().catch(() => {}); };
+  for (const b of [arrow, roll]) { ctx.on(b, "pointerenter", early); ctx.on(b, "focus", early); }
+  ctx.on(arrow, "click", (e) => { if (e.isTrusted) void Promise.all([import("./menu"), need()]).then(([m, { store }]) => { if (!ctx.signal.aborted) m.toggle(ctx, store, arrow); }, () => {}); });
   ctx.on(roll, "click", (e) => {
     if (!e.isTrusted) return;
-    void quickJoin(ctx, store, "random", 0, e, (text, failed) => { if (failed) void import("../launch/join").then((j) => j.say(text)); });
+    void need().then(({ store, quickJoin }) => quickJoin(ctx, store, "random", 0, e, (text, failed) => { if (failed) void import("../launch/join").then((j) => j.say(text)); }), () => {});
   });
-  store.watch(ctx, () => { roll.disabled = store.busy || store.wait > 0; roll.title = store.wait ? store.waitText : "Join a random server"; });
 
   let gone: (() => Promise<void>) | null = null;
   const both = () => {
