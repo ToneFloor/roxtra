@@ -586,9 +586,13 @@ Second run on the PC (build 22f9d81, without the two pushes that rewrote and spl
 
 - Passed: `configure`, `e2e-peekgroups-trusted`.
 - `banned`, `community`, `list` and `creator` in `next/test` stopped at lines that were already replaced. They need a run on a newer build.
-- Product, one fault: the layout panel opened downward over Roblox's chat bar. It opens upward now, or ends above the bar. Built, not yet checked in a browser.
+- Product, one fault: the layout panel opened downward over Roblox's chat bar. It opens upward now, or ends above the bar. Passed in the third run.
 - Scripts: `e2e-communitylayout` found every button of the open panel; `e2e-creator` read the middle of a long table; `e2e-groupconfig` expected other words for "still pending"; `e2e-groupextras` waited for a button that is pale until the mouse is on it; `e2e-banned` had half an avatar in its mocks.
 - `e2e-creator`, Spending button: nothing changed here. trades-money made it float clear of the chat after that build.
+
+Third run on the PC (build 253e7af): nine scripts passed. `e2e-peekgroups-trusted` was not in this run's report; it passed in the second run. `e2e-groupconfig` passed 54 of 55; the last one is the trades-money line under Needs. The layout panel, the 3D view of a banned player and the worn items against Roblox's own answer passed in the browser.
+
+`e2e-banned`, `e2e-groupconfig` and `e2e-groupextras` print details only for a failed check now, so a cut report still shows each FAIL.
 
 All eleven scripts now go on after a part that stops. In the five new ones a read without a mock is listed and no longer fails the script: other areas ask for things too. A write without a mock still fails it.
 
@@ -640,4 +644,5 @@ All eleven scripts now go on after a part that stops. In the five new ones a rea
 
 ### Phase 3: Needs, words I can't see from here
 
-None left. The second run on the PC proved the words of trades-money and home-friends.
+- trades-money: a negative amount reads "R$ -50" in the revenue view. 0.8.0 showed "-R$ 50", and `signed` in the same file still does. The cause is `robux` in `trades-money/money/format.ts`; it needs the minus in front, like `robux` in our `format.ts`. Until then `e2e-groupconfig` fails one check: "by category from Roblox's summary". The check is right and stays.
+- Correction: after the second run this list said that all words of the revenue view were proven. They were not. The report was cut after 22 lines, and this failure was below the cut.

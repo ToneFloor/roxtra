@@ -126,7 +126,7 @@ try {
   // tooltip
   await t0.locator('[data-act="hide"]').hover();
   await settled(page.locator(".k-tip"));
-  await page.waitForTimeout(250);
+  await page.waitForFunction(() => { const t = document.querySelector(".k-tip"); return t && getComputedStyle(t).opacity === "1"; }, null, { timeout: 3000 }).catch(() => {}); // its fade ends when the PC has drawn it, not after a fixed time
   const tip = await page.locator(".k-tip").evaluate((t) => { const b = document.querySelector('.rx-tb [data-act="hide"]').getBoundingClientRect(), r = t.getBoundingClientRect(); return { text: t.textContent, above: r.bottom <= b.top, op: getComputedStyle(t).opacity }; });
   check('tooltip reads exactly "Hide from recommendations", above the button', tip.text === "Hide from recommendations" && tip.above && tip.op === "1", JSON.stringify(tip));
   check("hide button has the same accessible name", (await t0.locator('[data-act="hide"]').getAttribute("aria-label")) === "Hide from recommendations");
