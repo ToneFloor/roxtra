@@ -18,6 +18,19 @@ export function rowKey(row: unknown, where: string): string {
 }
 
 type Row = { key: string; row: unknown };
+/** The keys of one page. A row without an id goes by its whole content, time included, and how many times this page has it: the same row on
+ *  the next page is the same purchase, two alike on one page are two. */
+function pageKeys(rows: readonly unknown[], page: number): Row[] {
+  const alike = new Map<string, number>();
+  return rows.map((row, i) => {
+    const key = rowKey(row, "");
+    if (key !== "at:") return { key, row };
+    if (time(rec(row)?.created) === null) return { key: `at:${page}:${i}`, row };
+    const text = JSON.stringify(row), n = alike.get(text) ?? 0;
+    alike.set(text, n + 1);
+    return { key: `row:${n}:${text}`, row };
+  });
+}
 /** Robux paid on `Purchase` rows of this game. The sign does not matter; another currency does not count. */
 function add(rows: Iterable<Row>, ctx: SpentCtx): SpentTotals {
   const seen = new Set<string>(), items = new Map<string, { name: string; count: number; total: number }>();
@@ -45,13 +58,14 @@ export const PAGES_A_CLICK = 5, MAX_PAGES = 20;
 
 /**
  * Reads the purchase history a few pages per click.
- * partial: more to read. capped: the most we read, older purchases are not in the total. done: the whole history, never read again by `more`.
+ * partial: more to read. capped: the most we read, or as far as Roblox let us; older purchases are not in the total. done: the whole history, never read again by `more`.
  * failed: the pages before it stay, the next `more` goes on there. Another account: everything is thrown away.
  */
 export function spentScan(o: { ctx: SpentCtx; account: number; viewer: () => number | null; page: (cursor: string | null) => Promise<TxPage>; changed?: () => void }) {
+  const seen = new Set<string>();
   let rows: Row[] = [], cursor: string | null = null, pages = 0, state: SpentState = "idle", run = 0;
   const set = (s: SpentState) => { state = s; o.changed?.(); };
-  const reset = () => { run++; rows = []; cursor = null; pages = 0; set("idle"); };
+  const reset = () => { run++; rows = []; seen.clear(); cursor = null; pages = 0; set("idle"); };
   const mine = () => o.viewer() === o.account || (reset(), false);
   const more = async (): Promise<void> => {
     if (state === "reading" || state === "done" || state === "capped") return;
@@ -62,11 +76,10 @@ export function spentScan(o: { ctx: SpentCtx; account: number; viewer: () => num
       let got: TxPage;
       try { got = await o.page(cursor); } catch { if (me === run && mine()) set("failed"); return; }
       if (me !== run || !mine()) return;
-      const page = pages++;
-      got.rows.forEach((row, n) => rows.push({ key: rowKey(row, `${page}:${n}`), row }));
-      if (!got.next || got.next === cursor) return set("done");
-      cursor = got.next;
-      if (pages >= MAX_PAGES) return set("capped");
+      rows.push(...pageKeys(got.rows, pages++));
+      if (!got.next) return set("done");
+      if (seen.has(got.next) || pages >= MAX_PAGES) return set("capped"); // Roblox sends us round in circles: not the whole history
+      seen.add(cursor = got.next);
       o.changed?.();
     }
     set("partial");
