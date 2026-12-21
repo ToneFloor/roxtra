@@ -1,6 +1,6 @@
 // The questions about an item that more than one part asks. The request layer sends the same question once.
-import type { Ask } from "./ask";
-import { oneItem, type ItemDetails, type ItemRef } from "./parse.shared";
+import { statusOf, type Ask } from "./ask";
+import { itemKey, manyItems, oneItem, type ItemDetails, type ItemRef } from "./parse.shared";
 
 /** Rejects when Roblox does not answer, or answers with something else than this item. */
 export const detailsOf = async (ask: Ask, item: ItemRef): Promise<ItemDetails> => {
@@ -8,6 +8,13 @@ export const detailsOf = async (ask: Ask, item: ItemRef): Promise<ItemDetails> =
   if (d.id !== item.id) throw new Error("another item");
   return d;
 };
+/** The same from Roblox's list question, when the question about one item fails: the prices of a Limited are worth a second way. Not when Roblox says "too many". */
+export const detailsAnyway = (ask: Ask, item: ItemRef): Promise<ItemDetails> => detailsOf(ask, item).catch(async (e: unknown) => {
+  if (statusOf(e) === 429 || (e as Error | null)?.name === "AbortError") throw e;
+  const d = (await ask("https://catalog.roblox.com/v1/catalog/items/details", { parse: manyItems, body: { items: [{ itemType: item.type, id: item.id }] }, private: true, maxAge: 120_000 })).get(itemKey(item));
+  if (!d) throw e;
+  return d;
+});
 /** Creator, dates and sales of an asset. */
 export const economyOf = (ask: Ask, id: number): Promise<unknown> => ask(`https://economy.roblox.com/v2/assets/${id}/details`, { parse: (x) => { if (!x || typeof x !== "object") throw new Error("not an asset"); return x; }, maxAge: 300_000 });
 

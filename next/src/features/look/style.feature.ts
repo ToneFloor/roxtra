@@ -10,8 +10,8 @@ export const feature: Feature = {
 };
 
 export const start: Start = (ctx) => {
-  const put = sheet(ctx, "roxtra-global", "roxtra-pack"), root = document.documentElement;
-  const draw = () => { put(lookCss(ctx.get)); root.toggleAttribute("data-rx-still", ctx.get("perf.reduceMotion")); }; // the kit's own switch for "no motion"
+  const put = sheet(ctx, "roxtra-global"), own = sheet(ctx, "roxtra-custom"), root = document.documentElement;
+  const draw = () => { put(lookCss(ctx.get)); own(ctx.get("adv.customCss").trim()); root.toggleAttribute("data-rx-still", ctx.get("perf.reduceMotion")); }; // the kit's own switch for "no motion"
   draw();
   ctx.watch(LOOK_IDS, draw);
   ctx.undo(() => root.removeAttribute("data-rx-still"));

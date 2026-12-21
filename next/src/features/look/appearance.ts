@@ -89,8 +89,6 @@ ${B} :is(.btn-primary-md,.btn-cta-md,.btn-growth-md){background-color:${a}!impor
   for (const [id, rules] of RETRO) if (get(id)) css.push(rules);
   for (const [id, list] of GONE) if (get(id)) css.push(`:is(${list}){display:none!important}`);
   if (get("hide.playInBrowser")) css.push("#game-details-play-button-container .stacked-play-buttons-container{flex:1 1 auto}");
-  const own = get("adv.customCss");
-  if (own.trim()) css.push(own);
   return css.join("\n");
 }
 export const LOOK_IDS = ["theme.amoled", "theme.accentOn", "theme.accent", "theme.roundness", "theme.font", "layout.width", "perf.reduceMotion", "ui.smoothMotion", "perf.lighter", "adv.customCss", ...RETRO.map((x) => x[0]), ...GONE.map((x) => x[0])] as const;
