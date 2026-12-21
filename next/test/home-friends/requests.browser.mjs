@@ -2,11 +2,12 @@
 // Breaks if: Roblox is asked before the tab is open, a date lands on another person, a filter hides the wrong request, or the panel stays when the tab closes.
 import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
-import { shown as whole } from "../discover-chat/world.mjs";
+import { closeWelcome, shown as whole } from "../discover-chat/world.mjs";
 import { friendRoutes, homeRoutes, tabbedPage, steps, wrong } from "./mocks.mjs";
 
 const b = await openBrowser();
 try {
+  await closeWelcome(b.ctx); // a tab over ours draws no frames, so nothing would fade in or out
   const log = [], page = await b.page("/users/friends", tabbedPage(), homeRoutes(log, friendRoutes(log)));
   const { step, done } = steps("requests", b);
   let names, has, all = [];
@@ -44,8 +45,12 @@ try {
     await page.evaluate(() => { location.hash = "#!/friends"; });
     await page.locator("#rx-fc-bar").waitFor(); await page.waitForTimeout(600);
     const left = page.getByRole("dialog", { name: "Friend requests" }), n = await left.count();
-    // still there: `inert` means it was told to close and its fade never ended, a button that is still there means the change of tab was not noticed
-    const why = n ? `inert ${await left.first().evaluate((d) => d.inert)}, button ${await page.locator("#rx-friends").count()}, hidden page ${await page.evaluate(() => document.hidden)}` : "";
+    // still there: `inert` means it was told to close and its fade never ended, a button that is still there means the change of tab was not noticed, no frames means another tab covers ours
+    const why = n ? JSON.stringify({
+      inert: await left.first().evaluate((d) => d.inert), button: await page.locator("#rx-friends").count(), tabs: b.ctx.pages().map((p) => p.url().slice(0, 60)),
+      frames: await page.evaluate(() => new Promise((ok) => { const t = setTimeout(() => ok(false), 1000); requestAnimationFrame(() => { clearTimeout(t); ok(true); }); })),
+      fade: await left.first().evaluate((d) => d.querySelector(".k-wn").getAnimations().map((a) => [a.playState, a.currentTime, a.effect.getTiming().duration])), warnings: b.errors.slice(-3),
+    }) : "";
     assert.deepEqual([n, await page.locator(".rx-rq-sent").count()], [0, 0], `the panel closes with its tab. ${why}`);
     assert.equal(log.some((l) => /^POST/.test(l)), false, "reads only");
     assert.deepEqual(wrong(b), []);

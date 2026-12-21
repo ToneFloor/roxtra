@@ -67,12 +67,13 @@ button.options-dropdown{all:unset;display:block}a{color:inherit;text-decoration:
 ${grid("Recommended For You", 0, 12)}${sort("Continue", "Continue", 100)}${sort("StandoutGames", "Standout Games", 200)}<div data-testid="home-feed">${grid("Recommended For You", 1000, FEED)}</div>${sort("Favorites", "Favorites", 300)}
 </div></div></div></div></div></main></div><div id="chat-container"></div>
 <script>
-// React stand-ins: the menu button toggles Roblox's drawer state through the root listener; a wheel handler on the root counts
+// React stand-ins: the menu button toggles Roblox's drawer state through the root listener; a wheel handler on the root counts.
+// It is not passive, like one that turns the wheel sideways: with only passive ones the browser scrolls first and then looks what is under the pointer, which is no longer the row
 window.drawerToggles = 0; window.rootWheels = 0;
 const nav = document.querySelector(".left-nav");
 document.getElementById("navigation-container").addEventListener("click", (e) => { if (e.target.closest(".menu-button")) document.dispatchEvent(new CustomEvent("headerMenuIconClick")); });
 document.addEventListener("headerMenuIconClick", () => { window.drawerToggles++; const open = nav.classList.contains("visible"); nav.classList.toggle("visible", !open); nav.classList.toggle("invisible", open); nav.classList.toggle("[transform:translateX(-100%)]", open); });
-document.getElementById("wrap").addEventListener("wheel", (e) => { window.rootWheels++; window.lastWheel = e.deltaX + "," + e.deltaY + " on " + e.target.tagName + "." + e.target.className; }, { passive: true });
+document.getElementById("wrap").addEventListener("wheel", (e) => { window.rootWheels++; window.lastWheel = e.deltaX + "," + e.deltaY + " on " + e.target.tagName + "#" + e.target.id + "." + e.target.className; }, { passive: false });
 </script></body></html>`;
 
 let theme = "light"; const unexpected = []; let voiceCalls = 0, ageCalls = 0, presenceCalls = 0, gamesCalls = 0;

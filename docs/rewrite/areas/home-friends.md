@@ -583,6 +583,7 @@ The hover card's starter went in once `core.js` had room (17,249 of 17,408 bytes
 
 ### Needs from ui
 
+- **`openDialog` has no time limit on its fade-out.** `close()` removes the window only when the fade ends. Without frames it stays, unreachable (`inert`). Core's own leave has a 400 ms limit; the same here would do. Seen in `requests.browser.mjs` on 253e7af; not confirmed as the cause.
 1. `reorder` on a parent that is not in the page removes all its children. I check `isConnected` first.
 2. A popover should place itself again when its content grows (Organize, then "Manage categories").
 3. `chip` has no colour dot. I use `button` with a dot from my own CSS.
@@ -621,7 +622,7 @@ After `node next/build.mjs --test`, with `RX_OUT=dist-next-test`, in `next/test/
 
 - All five run in steps now: a failed step prints `FAIL` with its error, the next one still runs, and the exit code is 1. A step that builds on a failed one fails too, so read the first `FAIL` first.
 
-- `requests` stopped on 22f9d81 with the panel still open after the tab changed. **Cause not found by reading**: the closing code is right when replayed in Node. The panel now also closes when Roblox's cards change, not only on the address, and a panel whose code is still loading no longer opens on the wrong tab. If the check stops again, its message says whether the panel was told to close.
+- `requests` stopped on 22f9d81 and 253e7af with the panel still there after the tab changed. On 253e7af it said: told to close, its fade never ended. The same closing passes in `e2e-friends`. **Guess:** the settings tab of a new install came up over ours, and a covered tab draws no frames. The old scripts close that tab first; my five checks do now too. If it stops again, its message says whether frames were drawn, how far the fade is, and which tabs are open. The panel now also closes when Roblox's cards change, and one whose code is still loading no longer opens on the wrong tab.
 - `profile` counted two `following-exists` requests of the profile area ("Follows you"). It is a read that Roblox wants as a POST, so the mock answers it now; every other unanswered friends request still fails the script.
 - Settings that flip while a feature runs (`on: { any }` does not restart it): Cancel request and trusted friend each follow their own setting. The Unfriend question reads its setting at the press. The Friends row and Continue already watched all of theirs. The requests panel follows the tag settings while it is open.
 
