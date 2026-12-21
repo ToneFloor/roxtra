@@ -623,7 +623,7 @@ Proof: types, all unit tests and the build passed at `7181e10`. Later work only 
 
 - Offered looks can be saved as an outfit too (`offerLook`, asked by the profile area).
 - Full editor (`avatar.studio`, all 21 tools): written by its own thread in `editor/`; notes in `avatar-editor.md`, tests in `next/test/avatar-editor/`.
-  - I saw a screen in the code for each tool. I did not review it line by line, and it has no browser script yet.
+  - I saw a screen in the code for each tool. I did not review it line by line.
   - This area's build step and worker now use it. The steps 1 to 3 asked for there are done.
   - It was built twice for a short time. The second copy (3D frame, Save, lists, device avatars) and its tests are removed. `public/avatar/assets/` stays.
 
@@ -650,6 +650,7 @@ Proof: types, all unit tests and the build passed at `7181e10`. Later work only 
 ### Browser scripts for the owner's PC
 
 - New, never run: `node next/build.mjs --test`, then `RX_OUT=dist-next-test node next/test/avatar/<name>.browser.mjs` for `classic`, `stack`, `tools`, `staged`, `timed`, `outfits`.
+- Full editor, new, never run: `next/test/avatar-editor/editor.browser.mjs` and `gate.browser.mjs`, started the same way.
 - Old scripts that cover this area: `avatareditor`, `avatargrid`, `aved`, `avside`, `avtabs`, `copyoutfit`, `outfitrepair`, `outfits`, `viewoutfits`, `accadjust`, `perf-avatar`. `view3d` belongs to `items`.
   - Six of them never turn `avatar.studio` off (section 0, item 8).
   - Scripts that press the staged editor's inner buttons need new selectors.
