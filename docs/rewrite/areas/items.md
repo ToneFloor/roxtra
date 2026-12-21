@@ -447,7 +447,7 @@ Seven findings, all real, all fixed: 3D and Explorer requests that outlived thei
 
 ## 10. Phase 3: the old browser scripts
 
-Written on Cloud, **not run yet**: the owner's PC runs them.
+First run on the owner's PC: build `a5561b1`. What it found is fixed below, **not run again yet**.
 
 ### How to run
 
@@ -463,6 +463,25 @@ Written on Cloud, **not run yet**: the owner's PC runs them.
 | `e2e-btrextras` | live and mocked parts |
 
 Shared helpers: `next/test/items/old.mjs`. The two scripts that used to test loose modules (`timing`, `layout`) now test the built extension.
+
+### First run: what was wrong
+
+Product, fixed:
+- The owned price stayed in the row, hidden, when the market part was drawn first. Now it is not drawn, and a row left empty goes away.
+- "Sell at" lost what was typed while the row faded in: the kit ignores typing then. The calculator now listens itself. It only does a sum.
+
+Test, fixed:
+- `e2e-item`, `e2e-item-layout`: the chart says "Sale price", not "average". The exact value is the kit's tooltip, not a `title`.
+- `e2e-item-layout`: the owned count is a number in the Hide owned button. "Nothing owned is left" could not fail before; now it can.
+- `e2e-itemextras`: the made-up sign-in came after our card was drawn. Now it is in the head before the page, as on Roblox.
+- `e2e-btrextras`: Roblox limited the PC (`/request-error`). The live scripts now visit at most once per 5 s, and a limited part starts again after a minute, twice at most.
+- `e2e-btrextras`: ticks come from Roblox's list first. The one-by-one question is tested with a list that leaves `owned` out.
+- `e2e-view3d`: the avatar area waits 5 s at least after a 429, so the mock now asks for 6.
+- `e2e-item-timing`: a kit checkbox is found by role; the roller by its words; WebGL is asked for in the browser start (guess: that is why no preview was drawn).
+
+Not explained: `e2e-view3d`, "content bundles do not contain the viewer". The source has WebGL code in the viewer only, and an older build here passes. The check now names the file.
+
+Every part goes on after another one fails: `part`/`step` in `old.mjs`, `part` in `world.mjs`.
 
 ### Gaps built (0.8.0 did it, the new code did not)
 
@@ -507,10 +526,9 @@ Shared helpers: `next/test/items/old.mjs`. The two scripts that used to test loo
 
 ### Needs, phase 3
 
-- `avatar`: confirm the names I use. `data-rx=roller-empty, roll-one, roll-apply, roll-lock, roll-winner, roll-all`; a tab called "roll…"; the look-code text on "My avatar"; the confirm's line "Put on (1): …"; "Open N items" in the outfit gallery. Does the per-game outfit window show while the check is still pending?
+- `avatar`: is 5 s the shortest wait after a 429 on purpose? 0.8.0 waited what Roblox said. Confirm the confirm's line "Put on (1): …"; "Open N items" in the outfit gallery. Does the per-game outfit window show while the check is still pending?
 - `trades-money`: confirm the words on the value card (RAP, Value, Demand, flags), the "All" range, "Oldest" in the inventory sort, and the exact-value tooltip "R$ 12,345".
-- `home-friends`: which element is the game link in a friend's status? Its area file has no Status section.
-- `catalog-buying`: where does the "1 owned" count stand, and do owned answers survive a reload? The script allows 2 new questions.
+- `trades-money`: `inventory.browser.mjs` looks for "Show hidden items" by label. A kit checkbox needs `getByRole("checkbox")`, so it will stop there too.
 
 ### Not checked
 
