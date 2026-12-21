@@ -15,7 +15,7 @@ import { actionsFor, afterAction, confirmText, doneText, statusLabel, type Trust
 
 export const feature: Feature = { on: { any: ["friends.cancelRequest", "friends.trusted"] }, pages: ["profile"], when: { near: HEADER } };
 
-const NATIVE = "button,a,[role=button]", STYLE = "display:inline-flex;vertical-align:middle;margin-left:8px";
+const NATIVE = "button,a,[role=button]", STYLE = "display:inline-flex;vertical-align:middle;margin:0 8px";
 const SHORT: Readonly<Record<TrustAction, string>> = { add: "Add trusted friend", accept: "Accept trusted friend", decline: "Decline", remove: "Remove trusted" };
 
 export const start: Start = async (ctx) => {
@@ -29,7 +29,7 @@ export const start: Start = async (ctx) => {
   // ── cancel a request you sent ──
   if (ctx.get("friends.cancelRequest")) {
     let done = false;
-    const { host, root } = make("cancel-request", ""), box = h("div");
+    const { host, root } = make("cancel-request", "p{display:flex;align-items:center;min-height:36px;margin:0}"), box = h("div");
     const b = small({ label: "Cancel request", onPress: () => void ask() });
     box.append(h("div", null, b.el)); root.box.append(box);
     const ask = async () => {

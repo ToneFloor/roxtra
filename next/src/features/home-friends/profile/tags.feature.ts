@@ -3,7 +3,7 @@
 import { h, type Feature, type Start } from "../../../core";
 import { read, whoIs } from "../../../core/net";
 import { button, enter, icon, mask, mount } from "../../../ui";
-import { iPlus } from "../../../ui/icons";
+import { iMore, iPlus } from "../../../ui/icons";
 import { EMPTY_CATS, HEART, isBest, titleOf } from "../data/cats";
 import { factsOf, loadCache, lookUp } from "../data/facts.shared";
 import { onSaved, readCats } from "../data/saved.shared";
@@ -50,7 +50,7 @@ export const start: Start = async (ctx) => {
     for (const [key, el] of chips) if (!want.some(([k]) => k === key)) { el.remove(); chips.delete(key); }
     for (const [key, make] of want) { let el = chips.get(key); const fresh = !el; el ??= make(); chips.set(key, el); row.append(el); if (fresh && !first) void enter(el, { from: "fade" }); }
     const can = mine() || friendly();
-    edit.set({ label: friendly() ? "Organize" : "Category" });
+    edit.set(friendly() ? { label: "Organize", icon: iMore } : { label: "Category", icon: iPlus });
     edit.el.title = "Only you see this. It is saved on this device.";
     if (can) row.append(edit.el); else edit.el.remove();
     first = false;
