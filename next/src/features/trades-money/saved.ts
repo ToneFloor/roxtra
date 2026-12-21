@@ -1,6 +1,5 @@
 // This area's saved lists, one key per account. Every change is made on what is saved now (the core's store), so two tabs never lose each
 // other's edit. What has a shape we never save is left alone: the change is refused, never replaced by an empty one.
-import type { Ctx } from "../../core";
 import { adopt, readFor, updateFor, watchFor } from "../../core/store";
 
 export class Unreadable extends Error { override name = "Unreadable"; }
@@ -26,4 +25,4 @@ export async function change<T extends object>(uid: number | null, key: string, 
   return out;
 }
 /** `run` after a change in any tab, this one too. */
-export const onSaved = (ctx: Pick<Ctx, "undo">, uid: number, key: string, run: (raw: unknown) => void): void => ctx.undo(watchFor(uid, [key], (now) => run(now[key])));
+export const onSaved = (ctx: { undo(run: () => void): void }, uid: number, key: string, run: (raw: unknown) => void): void => ctx.undo(watchFor(uid, [key], (now) => run(now[key])));

@@ -14,7 +14,7 @@
 // THEME PACKS. `root.box.append((await themes()).themePacks({ get, signal, embedded }))` in the Appearance settings, once the user opens it.
 //
 // LAYOUT. Tag the children of a box, then `ctx.style(orderCss(plan, box))`. Our own Home boxes keep their ids (#rx-motd, #rx-home, #rx-dev).
-import { setting, watchKeys, readKeys, type Ctx } from "../../core";
+import { readKeys, report, setting, watchKeys, type Ctx } from "../../core";
 
 export { hiddenParts, PARTS, togglePreset, type Get, type Part } from "./streamer/parts";
 export { keepUnseen, numberKeys, orderCss, type OrderOptions, type Plan } from "./layout/order";
@@ -50,9 +50,8 @@ export async function watchLayout(ctx: Pick<Ctx, "undo" | "signal">, run: (raw: 
 }
 
 export type LayoutTab = "sidebar" | "topbar" | "home" | "more";
-/** Open the Layout editor (gear menu "Layout", "Customize Home"). Call it from a real press. Does nothing while `layout.editor` is off.
- *  Rejects when it can't be loaded: the page is older than an update. */
-export async function openLayout(tab: LayoutTab = "sidebar"): Promise<void> { if (setting("layout.editor")) (await import("./editor/editor")).open(tab); }
+/** Open the Layout editor (gear menu "Layout", "Customize Home"). Call it from a real press. Does nothing while `layout.editor` is off. */
+export function openLayout(tab: LayoutTab = "sidebar"): void { if (setting("layout.editor")) import("./editor/editor").then((m) => m.open(tab)).catch((e) => report("layout", e)); }
 
 /** The theme pack block for the settings. It carries the pack format, so ask for it when it is opened. */
 export const themes = (): Promise<typeof import("./pack/panel")> => import("./pack/panel");
