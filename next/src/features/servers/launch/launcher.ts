@@ -6,11 +6,11 @@ import { browserTrackerId, fallbackUrl, playerUri, validTarget, type JoinTarget,
  *  the link; ask for a new one. None of these says the game opened: browsers don't tell. */
 export type LaunchResult = "player" | "fallback" | "none" | "late";
 export interface LaunchOptions {
-  started?: number;
+  started?: number | undefined;
   /** Instead of the roblox:// link, when there is no ticket. */
-  fallback?(t: JoinTarget): void;
+  fallback?: ((t: JoinTarget) => void) | undefined;
   /** Queue to join: the user armed it earlier, there is no fresh click to wait for. */
-  armed?: boolean;
+  armed?: boolean | undefined;
 }
 
 /** What Roblox put on the page for its own launcher. */

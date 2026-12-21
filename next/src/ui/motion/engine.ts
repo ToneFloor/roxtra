@@ -12,11 +12,11 @@ export interface Job { el: HTMLElement; from?: Pose; to?: Pose; exact?: boolean;
 
 interface Run { stop(): void; finish(): void }
 const live = new Map<Element, Run>(); // only what moves right now
-let setting = false, wired = false;
+let wired = false;
 let system: MediaQueryList | undefined;
 
-/** Reduced motion, or a tab nobody looks at: everything lands at once. */
-export const still = (): boolean => setting || document.hidden || !!system?.matches;
+/** The one answer to "may things move?": the ROXTRA setting (an attribute on <html>, so it costs no script), the system setting, or a tab nobody looks at. */
+export const still = (): boolean => document.documentElement.hasAttribute("data-rx-still") || document.hidden || (system ??= matchMedia("(prefers-reduced-motion: reduce)")).matches;
 export const moving = (el: Element): boolean => live.has(el);
 export const running = (): number => live.size;
 
@@ -24,13 +24,12 @@ const settle = () => { if (still()) for (const r of [...live.values()]) r.finish
 function wire(): void {
   if (wired) return;
   wired = true;
-  system = matchMedia("(prefers-reduced-motion: reduce)");
-  system.addEventListener("change", settle);
+  still();
+  system?.addEventListener("change", settle);
   document.addEventListener("visibilitychange", settle);
 }
 export const setReduced: SetReduced = (on) => {
-  setting = on;
-  document.documentElement.toggleAttribute("data-rx-still", on); // tokens.ts: the CSS transitions follow
+  document.documentElement.toggleAttribute("data-rx-still", on);
   settle();
 };
 

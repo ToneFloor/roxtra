@@ -1,8 +1,6 @@
 import type { CheckOptions, CheckState, Handle, Checkbox, Toggle } from "./api";
-import { attr, h } from "./dom";
-import { real } from "./guard";
-import { icon, iCheck } from "./icons";
-import { use } from "./style";
+import { iCheck } from "./icons";
+import { attr, h, icon, real, use } from "./index";
 
 const CSS = `
 .k-ck{display:inline-flex;align-items:center;gap:10px;min-height:32px;padding:0;border:0;background:none;color:var(--rx-text-strong);text-align:start;cursor:pointer;user-select:none;transition:opacity var(--rx-dur-1) var(--rx-ease)}

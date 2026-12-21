@@ -1,7 +1,6 @@
 import type { OpenPopover, Tooltip } from "./api";
-import { attr, focused, h, uid } from "./dom";
 import { float, hide, show } from "./float";
-import { use } from "./style";
+import { attr, focused, h, later, uid, use } from "./index";
 
 const CSS = `
 .k-fl.k-tip{padding:6px 10px;border-radius:var(--rx-r1);background:var(--rx-text-strong);color:var(--rx-surface-0);font-size:12px;line-height:16px;box-shadow:none;max-width:260px;overflow-wrap:anywhere}
@@ -14,7 +13,7 @@ export const tooltip: Tooltip = (anchor, text) => {
   const keys = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); off(); } };
   const on = () => {
     const words = typeof text === "function" ? text() : text;
-    if (el || !words || !anchor.isConnected) return;
+    if (el || !words || !anchor.isConnected || anchor.closest("[data-rx-lifted]")) return;
     use(CSS);
     el = h("div", { class: "k-tip", role: "tooltip", id: uid() }, words);
     // stays while the pointer is on it, so long texts can be read and zoomed
@@ -37,7 +36,11 @@ export const tooltip: Tooltip = (anchor, text) => {
   anchor.addEventListener("focus", () => { if (anchor.matches(":focus-visible")) on(); });
   anchor.addEventListener("blur", off);
   anchor.addEventListener("pointerdown", off);
+  anchor.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") off(); });
 };
+
+// icon buttons made before or after this part arrived
+later.tooltip = (anchor, text, e) => { tooltip(anchor, text); if (e) anchor.dispatchEvent(e instanceof PointerEvent ? new PointerEvent(e.type, e) : new FocusEvent(e.type)); };
 
 export const openPopover: OpenPopover = (anchor, o) => {
   use(CSS);

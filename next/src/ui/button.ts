@@ -1,12 +1,10 @@
-import type { Button, ButtonOptions, ButtonState, Chip, Handle, IconButton, TileButton } from "./api";
+import type { Button, ButtonOptions, ButtonState, Handle, IconButton, Tooltip } from "./api";
 import { attr, h } from "./dom";
 import { real } from "./guard";
-import { icon, iClose } from "./icons";
+import { icon } from "./icon";
 import { EASE, run } from "./motion/engine";
-import { bar } from "./progress";
-import { rollingNumber } from "./motion/number";
-import { pageCss, use } from "./style";
-import { tooltip } from "./tooltip";
+import { bar } from "./bar";
+import { use } from "./style";
 
 const CSS = `
 .k-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:0;height:40px;padding:0 16px;border:0;border-radius:var(--rx-r2);background:none;color:var(--rx-text-strong);font-weight:600;white-space:nowrap;text-decoration:none;cursor:pointer;user-select:none;transition:scale var(--rx-dur-1) var(--rx-ease),opacity var(--rx-dur-1) var(--rx-ease)}
@@ -29,6 +27,9 @@ const CSS = `
 function safe(href: string): string | null {
   try { return /^(https?|roblox|roblox-player|chrome-extension|moz-extension):$/.test(new URL(href, location.href).protocol) ? href : null; } catch { return null; }
 }
+
+/** Filled in by parts that may load later. */
+export const later: { tooltip?: (...a: [...Parameters<Tooltip>, e?: Event]) => void } = {};
 
 function make(o: ButtonOptions, square: boolean): Handle<ButtonState> {
   use(CSS);
@@ -70,35 +71,9 @@ function make(o: ButtonOptions, square: boolean): Handle<ButtonState> {
 export const button: Button = (o) => make(o, false);
 export const iconButton: IconButton = (o) => {
   const b = make(o, true);
-  tooltip(b.el, () => b.el.getAttribute("aria-label") ?? "");
+  const name = () => b.el.getAttribute("aria-label") ?? "";
+  // our own tip when the float part is on the page, the browser's plain one until then
+  const tip = (e: Event) => { if (!later.tooltip) { b.el.title = name(); return; } b.el.removeAttribute("title"); for (const t of ["pointerenter", "focus"]) b.el.removeEventListener(t, tip); later.tooltip(b.el, name, e); };
+  for (const t of ["pointerenter", "focus"]) b.el.addEventListener(t, tip);
   return b;
-};
-
-export const chip: Chip = (o) => {
-  use(`.k-ch{display:inline-flex;align-items:center;height:32px;border-radius:var(--rx-pill);background:var(--rx-hover);box-shadow:inset 0 0 0 1px var(--rx-line)}
-.k-ch>.k-btn{height:32px;border-radius:inherit;font-size:13px;gap:6px}.k-ch>.k-btn[aria-pressed=true]{background:var(--rx-emph);color:var(--rx-surface-0);box-shadow:none}
-.k-ch>.k-tx{padding-left:12px;font-size:13px;font-weight:600;color:var(--rx-text-strong)}.k-ch>.k-btn.k-sq{width:32px}`);
-  const n = o.count === undefined ? null : rollingNumber(o.count);
-  const b = o.onPress ? button({ label: o.label, kind: "quiet", size: "s", pressed: o.pressed ?? null, onPress: () => o.onPress?.() }) : null, text = h("span", { class: "k-tx" }, o.label);
-  (b?.el ?? text).append(...(n ? [" ", n.el] : []));
-  const gone = o.onRemove ? iconButton({ icon: iClose, label: `Remove ${o.label}`, size: "s", onPress: () => o.onRemove?.() }).el : null;
-  return { el: h("span", { class: "k-ch" }, b?.el ?? text, gone), set(p) { if (p.label !== undefined && !b) text.firstChild!.textContent = p.label; b?.set({ ...(p.label === undefined ? {} : { label: p.label }), ...(p.pressed === undefined ? {} : { pressed: p.pressed }) }); if (p.count !== undefined) n?.set({ value: p.count }); } };
-};
-
-// In Roblox's own DOM, so its styles reach this one: every rule is under our class and marked important.
-export const tileButton: TileButton = (o) => {
-  pageCss(`.rx-tile{all:unset!important;box-sizing:border-box!important;display:inline-grid!important;place-items:center!important;width:32px!important;height:32px!important;border-radius:50%!important;background:var(--rx-surface-2)!important;color:var(--rx-text-strong)!important;box-shadow:var(--rx-shadow-1),0 0 0 1px var(--rx-line)!important;cursor:pointer!important;transition:scale var(--rx-dur-1) var(--rx-ease),opacity var(--rx-dur-1) var(--rx-ease)!important}
-@media (hover:hover){.rx-tile:hover{scale:1.08!important}}.rx-tile:active{scale:.94!important}.rx-tile:focus-visible{outline:2px solid var(--rx-focus)!important;outline-offset:2px!important}.rx-tile:disabled{opacity:.45!important;cursor:default!important}
-.rx-tile>.k-ic{display:block!important;fill:none;stroke:currentColor!important;stroke-width:2!important;stroke-linecap:round;stroke-linejoin:round}.rx-tile[aria-pressed=true]>.k-ic{fill:currentColor!important}`);
-  const el = h("button", { type: "button", class: "rx-tile" });
-  const set = (p: Partial<{ icon: string; label: string; pressed: boolean; disabled: boolean }>) => {
-    if (p.icon !== undefined) el.replaceChildren(icon(p.icon, 18));
-    if (p.label !== undefined) { attr(el, "aria-label", p.label); attr(el, "title", p.label); }
-    if (p.pressed !== undefined) attr(el, "aria-pressed", String(p.pressed));
-    if (p.disabled !== undefined) el.disabled = p.disabled;
-  };
-  set(o);
-  // the tile around it is one of Roblox's links: a press on the button must not open it
-  el.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); if (real(e)) o.onPress(e); });
-  return { el, set };
 };
