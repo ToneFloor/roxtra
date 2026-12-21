@@ -2,7 +2,7 @@
 // Stand-in page (fixtures/profile.mjs), every Roblox call stubbed, nothing real touched.
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { routeProfiles } from "./fixtures/profile.mjs";
+import { fixtureOpts, routeProfiles } from "./fixtures/profile.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -46,14 +46,17 @@ try {
   const page = await ctx.newPage(); const errs = [];
   page.on("pageerror", (e) => errs.push(e.message));
   const json = (route, body, status = 200, h = {}) => route.fulfill({ status, headers: { ...cors, ...h }, body: JSON.stringify(body) });
+  await page.route(/^https:\/\/[a-z0-9.-]+\.(roblox|rbxcdn)\.com\//, (r) => r.abort()); // what no line below answers never leaves this computer
   await routeProfiles(page);
   const batches = [];
-  const portrait = id => `data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="${id}" height="${id}"/>`;
+  const portrait = id => `https://tr.rbxcdn.com/face-${id}.svg`; // pictures come from Roblox's own servers only
+  await page.route(/^https:\/\/tr\.rbxcdn\.com\/face-\d+\.svg$/, r => { const id = /face-(\d+)/.exec(r.request().url())[1]; return r.fulfill({ contentType: "image/svg+xml", body: `<svg xmlns="http://www.w3.org/2000/svg" width="${id}" height="${id}"/>` }); });
+  await page.route("https://tr.rbxcdn.com/broken.png", r => r.fulfill({ contentType: "image/png", body: Buffer.from("AA==", "base64") }));
   await page.route("https://thumbnails.roblox.com/v1/users/avatar-headshot?*", r => {
     const ids = new URL(r.request().url()).searchParams.get("userIds").split(",").map(Number);
     batches.push(ids.join());
     return json(r, { data: ids.reverse().filter(id => id !== 8).map(targetId => ({
-      targetId, state: "Completed", imageUrl: targetId === 11 ? "data:image/png;base64,AA==" : portrait(targetId),
+      targetId, state: "Completed", imageUrl: targetId === 11 ? "https://tr.rbxcdn.com/broken.png" : portrait(targetId),
     })) });
   });
   await page.route("https://users.roblox.com/v1/users/authenticated", (r) => { calls.authed++; authed ? json(r, { id: authed, name: "me" }) : json(r, { errors: [] }, 401); });
@@ -80,11 +83,14 @@ try {
   const visible = async (k) => page.$eval(`#rx-about [data-rx="${k}"]`, (e) => !e.hidden && e.offsetHeight > 0).catch(() => false);
   const stats = page.locator(".rx-stat");
   const load = async () => {
+    fixtureOpts.me = authed;
     await page.goto("https://www.roblox.com/users/42/profile", { waitUntil: "domcontentloaded" });
-    await page.waitForSelector("#roxtra-profileextras", { state: "attached", timeout: 10000 });
+    await page.waitForSelector('style[data-rx="profile/order"]', { state: "attached", timeout: 10000 }); // our features run
   };
   const about = async () => { await page.click(".more-btn"); await page.waitForSelector("#rx-about", { state: "attached", timeout: 10000 }); };
   const slot = (k) => page.waitForSelector(`#rx-about [data-rx=${k}]:not([hidden])`, { timeout: 10000 });
+  // a press on something still fading in does not count, so wait until it stands
+  const editNote = async () => { await page.waitForFunction(() => document.querySelector("#rx-about").getAnimations({ subtree: true }).length === 0); await page.click("#rx-about .rx-note"); };
 
   // 1. Friendship duration, logged in as 10 viewing 42
   await load(); await page.waitForSelector('.rx-stat[data-rx="friends"]', { timeout: 10000 });
@@ -102,13 +108,13 @@ try {
     !!document.querySelector(".body > div > span.group-description-dialog-body-header")));
   check("last online", /Last online.*3 hours? ago/i.test(await rowText("online")) || /3h ago/.test(await rowText("online")), await rowText("online"));
   const links = page.locator("#rx-about .rx-list a");
-  await links.locator("img").nth(1).waitFor();
+  await page.waitForFunction(() => { const has = [...document.querySelectorAll("#rx-about .rx-list img")].filter((i) => i.hasAttribute("src")); return has.length === 2 && has.every((i) => i.complete); }); // the broken one is gone again
   const mut = await links.evaluateAll(as => as.map(a => `${a.textContent}|${a.getAttribute("href")}`));
   check("mutuals keep distinct links in order, even with identical names",
     mut.join(",") === "Amy A|/users/7/profile,bo|/users/8/profile,Amy A|/users/9/profile,LongDisplayNameHere|/users/11/profile", mut.join(","));
   check("one batch maps reversed headshots by ID and keeps missing or failed images out",
     batches.length === 1 && batches[0] === "7,8,9,11" && await links.evaluateAll(as =>
-      as.map(a => a.querySelector("img")?.naturalWidth).join() === "7,,9," &&
+      as.map(a => { const i = a.querySelector("img"); return i.checkVisibility() ? i.naturalWidth : undefined; }).join() === "7,,9," &&
       as.every(a => a.title === a.textContent && a.querySelector(".rx-face").offsetWidth === as[0].querySelector("img").offsetWidth)));
   await links.first().focus();
   await page.keyboard.press("Tab");
@@ -138,7 +144,7 @@ try {
   await sw.evaluate(async () => { await chrome.storage.local.set({ "roxtra.profile.notes@77": { 42: "secret note by 77" } }); });
   await load(); await about(); await slot("note");
   check("note shows the placeholder (account 77's note about the same user is not shown)", /Add a private note/.test(await rowText("note")) && !/secret note by 77/.test(await page.$eval("#rx-about", (e) => e.textContent)));
-  await page.click("#rx-about .rx-note"); await page.fill("#rx-about textarea", "  met in Obby Fun  "); await page.keyboard.press("Control+Enter");
+  await editNote(); await page.fill("#rx-about textarea", "  met in Obby Fun  "); await page.keyboard.press("Control+Enter");
   await page.waitForFunction(() => /met in Obby Fun/.test(document.querySelector("#rx-about .rx-note")?.textContent ?? ""));
   await page.waitForTimeout(300);
   let notes = await getNotes();
@@ -146,12 +152,12 @@ try {
   await sw.evaluate(async () => { const g = (await chrome.storage.local.get("roxtra.profile.notes@10"))["roxtra.profile.notes@10"]; await chrome.storage.local.set({ "roxtra.profile.notes@10": { ...g, 43: "other user" } }); });
   await load(); await about(); await slot("note");
   check("note persists after reload", /met in Obby Fun/.test(await rowText("note")));
-  await page.click("#rx-about .rx-note"); await page.fill("#rx-about textarea", "x".repeat(400)); await page.keyboard.press("Escape");
+  await editNote(); await page.fill("#rx-about textarea", "x".repeat(400)); await page.keyboard.press("Escape");
   check("Escape cancels the edit", /met in Obby Fun/.test(await rowText("note")) && (await getNotes())["42"] === "met in Obby Fun");
-  await page.click("#rx-about .rx-note"); await page.fill("#rx-about textarea", "<img src=x onerror=alert(1)>"); await page.keyboard.press("Control+Enter");
+  await editNote(); await page.fill("#rx-about textarea", "<img src=x onerror=alert(1)>"); await page.keyboard.press("Control+Enter");
   await page.waitForFunction(() => /<img/.test(document.querySelector("#rx-about .rx-note")?.textContent ?? ""));
   check("note text is text, not HTML", !(await page.$("#rx-about [data-rx=note] img")));
-  await page.click("#rx-about .rx-note"); await page.fill("#rx-about textarea", "   "); await page.keyboard.press("Control+Enter");
+  await editNote(); await page.fill("#rx-about textarea", "   "); await page.keyboard.press("Control+Enter");
   await page.waitForFunction(() => /Add a private note/.test(document.querySelector("#rx-about .rx-note")?.textContent ?? "")); await page.waitForTimeout(300);
   notes = await getNotes();
   check("empty note deletes only this user's note", notes?.["42"] === undefined && notes?.["43"] === "other user", JSON.stringify(notes));
@@ -166,7 +172,7 @@ try {
   }
 
   // 5b. The graph stays below the stats, including a disabled native Friends link.
-  authed = 10;
+  authed = fixtureOpts.me = 10;
   insightsResp.userInsights[0].profileInsights[1].friendshipAgeInsight.friendsSinceDateTime.seconds = Math.floor(now / 1000);
   await setSettings({ "profile.rolimons": true, "profileExtras.extras": false, "profile.wearing": false, "profile.inventory": false, "tags.profile": false });
   const go = (id) => page.goto(`https://www.roblox.com/users/${id}/profile`, { waitUntil: "domcontentloaded" });
