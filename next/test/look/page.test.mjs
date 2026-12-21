@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fakeChrome, fakePage, later, load } from "../kit.mjs";
 
-const CODE = `export * as page from "./features/look/page.feature"; export * as nav from "./features/look/nav/nav.feature"; export * as mode from "./features/look/streamer/mode.feature"; export * as mask from "./features/look/streamer/mask.early";
-export { createRuntime } from "./core/runtime"; export { settingsReady } from "./core/settings/store"; export { readPage } from "./core/pages"; export { PATTERN } from "rx:features"; export * from "./features/look/public.shared"; export { editLayout } from "./features/look/editor/store";`;
+const CODE = `export * as page from "./features/look/page.feature"; export * as mode from "./features/look/streamer/mode.feature"; export * as mask from "./features/look/streamer/mask.early";
+export { createRuntime } from "./core/runtime"; export { settingsReady } from "./core/settings/store"; export { readPage } from "./core/pages"; export { PATTERN } from "rx:features"; export { swapIn } from "./core/lock"; export * from "./features/look/public"; export { editLayout } from "./features/look/editor/store";`;
 let m, page, chrome, css;
 async function boot(features, local = {}, { path = "/home", body } = {}) {
   page = fakePage("https://www.roblox.com" + path);
@@ -21,6 +21,7 @@ async function boot(features, local = {}, { path = "/home", body } = {}) {
   m = await load(null, { code: CODE });
   const rows = features.map((n) => ["look/" + n, m[n].feature.on, "*", m[n].feature.when, []]);
   const rt = m.createRuntime({ everywhere: rows, rowsFor: async () => [], page: () => m.readPage(location, m.PATTERN), load: async (f) => m[f.slice(5)] });
+  chrome.runtime.sendMessage = async ({ type, data }) => { try { return { ok: true, value: type === "swap" ? await m.swapIn(data) : undefined }; } catch (e) { return { ok: false, error: e.message }; } }; // the worker's side
   await m.settingsReady(); rt.start([]); await page.calm(40);
   css = (id) => document.querySelector("#" + id)?.textContent ?? "";
   return rt;
@@ -57,7 +58,7 @@ const plain = () => { const p = Object.getPrototypeOf(document); for (const k of
 
 test("no saved layout: the menu code never starts. One is saved: rows get keys, also rows Roblox draws later, and links stay", async () => {
   let ul;
-  await boot(["page", "nav"], {}, { body: () => { plain(); const n = menu(row("/users/profile", "Me"), row("https://www.roblox.com/home", "Home"), row("https://www.roblox.com/plus", "Plus")); ul = n.children[0].children[0]; document.body.append(n); } });
+  await boot(["page"], {}, { body: () => { plain(); const n = menu(row("/users/profile", "Me"), row("https://www.roblox.com/home", "Home"), row("https://www.roblox.com/plus", "Plus")); ul = n.children[0].children[0]; document.body.append(n); } });
   assert.equal(ul.children[1].getAttribute("data-rx-key"), null, "untouched");
   await set({ "roxtra.layout": layout({ sidebar: list(["/plus#2", "/home", "/trades"], ["/trades"], [{ key: "custom:1", label: "Hub", url: "/hub" }]) }) }); await page.calm(40);
   assert.deepEqual(ul.children.map((l) => l.getAttribute("data-rx-key")), ["", "/home", "/plus", "custom:1"]);

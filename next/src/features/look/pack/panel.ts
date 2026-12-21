@@ -1,17 +1,15 @@
-// "Theme packs" for the Appearance settings: pick, import, look, apply, take off, export, create. For `settings-ui`:
-//   root.box.append(themePacks({ get, signal, embedded }))       inside a mount() box, once the user opens it. This file loads the pack format, so import it late.
+// "Theme packs" in the Appearance settings: pick, import, look, apply, take off, export, create. Reach it through `themes()` in public.ts.
 // A pack comes from a stranger: validatePack() rebuilds it first, and its own CSS stays off until the user ticks the box, which only our own page offers.
-import { h } from "../../core";
-import { button, use } from "../../ui";
-import { badge, card, collapse, disclosure, swap } from "../../ui/flow.shared";
-import { checkbox, textField } from "../../ui/forms.shared";
-import { toast } from "../../ui/toast.shared";
-import { openCreator } from "./pack/creator";
-import { exportLook } from "./pack/current";
-import { BUILTIN_PACKS, isLow, PACK_KEY, validatePack, type ThemePack } from "./pack/pack.shared";
-import { picture } from "./pack/picture";
-import { Changed, readWorn, wear, wornFrom, type Worn } from "./pack/store";
-import type { Get } from "./streamer/parts";
+import { h, watchKeys } from "../../../core";
+import { button, use } from "../../../ui";
+import { badge, card, collapse, disclosure, swap } from "../../../ui/flow.shared";
+import { checkbox, textField } from "../../../ui/forms.shared";
+import { toast } from "../../../ui/toast.shared";
+import { exportLook } from "./current";
+import { BUILTIN_PACKS, isLow, PACK_KEY, validatePack, type ThemePack } from "./pack.shared";
+import { picture } from "./picture";
+import { Changed, readWorn, wear, wornFrom, type Worn } from "./store";
+import type { Get } from "../streamer/parts";
 
 export interface ThemePacksOptions { get: Get; signal: AbortSignal; /** Inside Roblox's page: a pack's own CSS can't be allowed there. */ embedded: boolean }
 
@@ -68,7 +66,7 @@ export function themePacks(o: ThemePacksOptions): HTMLElement {
     exporter.set({ disabled: false });
     for (const c of cards) c.show();
     status.replaceChildren(now ? h("p", null, h("b", null, now.pack.name), ` by ${now.pack.author} is on${now.allowCss && now.pack.css && !now.source.startsWith("builtin:") ? ", with its own CSS" : ""}.`) : h("p", { class: "muted" }, "No theme pack: Roblox's own look."),
-      ...(now ? [button({ label: "Edit", size: "s", onPress: () => create(now) }).el,
+      ...(now ? [button({ label: "Edit", size: "s", onPress: () => void create(now) }).el,
         button({ label: "Take off", size: "s", kind: "quiet", onPress: () => void save(now, null, now.pack.mode === "both" ? "Theme pack taken off." : "Theme pack taken off. Reload Roblox tabs if they keep the wrong light or dark mode.") }).el] : []));
   }
 
@@ -105,24 +103,23 @@ export function themePacks(o: ThemePacksOptions): HTMLElement {
   const paste = h("div", { hidden: true }, h("div", { class: "pp-paste" }, json.el, button({ label: "Look at this pack", onPress: () => check(json.input.value, "import") }).el));
 
   // ── making one ──
-  function create(from: Worn | null): void {
+  async function create(from: Worn | null): Promise<void> {
     const seen = worn, trusted = from?.allowCss === true ? from.pack.css : undefined;
     if (o.embedded && trusted && !from?.source.startsWith("builtin:")) { bad("Edit this theme in the full ROXTRA settings to keep its own CSS."); return; }
-    let mine = seen;
-    void swap(el, openCreator({ start: from?.pack ?? null, mode: o.get("theme.creatorMode") === "classic" ? "classic" : "visual", save: (f) => { download(f); toast({ text: "Theme pack saved." }); }, close: () => void swap(el, home, { from: "left" }),
+    let mine = seen, make: typeof import("./creator");
+    try { make = await import("./creator"); } catch { bad("Could not open the theme creator. Reload the page and try again."); return; }
+    void swap(el, make.openCreator({ start: from?.pack ?? null, mode: o.get("theme.creatorMode") === "classic" ? "classic" : "visual", save: (f) => { download(f); toast({ text: "Theme pack saved." }); }, close: () => void swap(el, home, { from: "left" }),
       apply: async (p) => { const ok = await put(mine, p, "creator", !!p.css && p.css === trusted); mine = worn; return ok; } }), { from: "right" });
     el.scrollIntoView({ block: "nearest" });
   }
 
   const exporter = button({ label: "Export current look", kind: "quiet", disabled: true, onPress: () => { const { file: f, note } = exportLook(o.get, worn?.pack ?? null); download(f); toast({ text: note || "Theme pack saved." }); } });
-  const home = h("div", { class: "pp" }, status, h("div", { class: "pp-grid" }, ...cards.map((c) => c.el)), h("div", null, look, h("div", { class: "pp-row pp-tools" }, button({ label: "Create a theme", kind: "quiet", onPress: () => create(null) }).el, button({ label: "Import a file", kind: "quiet", onPress: () => file.click() }).el,
+  const home = h("div", { class: "pp" }, status, h("div", { class: "pp-grid" }, ...cards.map((c) => c.el)), h("div", null, look, h("div", { class: "pp-row pp-tools" }, button({ label: "Create a theme", kind: "quiet", onPress: () => void create(null) }).el, button({ label: "Import a file", kind: "quiet", onPress: () => file.click() }).el,
       button({ label: "Paste a pack", kind: "quiet", onPress: () => { const open = !!paste.hidden; void collapse(paste, open); if (open) json.input.focus({ preventScroll: true }); } }).el, exporter.el, file)), paste,
     h("p", { class: "small muted" }, "To make one with an AI chat, give it THEMING.md from ROXTRA's docs folder and say what it should look like. Then import the file you get. Every pack is checked, and nothing is downloaded."));
   el.append(home);
 
-  const changed = (c: Record<string, chrome.storage.StorageChange>, area: string) => { if (area === "local" && c[PACK_KEY]) show(wornFrom(c[PACK_KEY].newValue)); };
-  chrome.storage.onChanged.addListener(changed);
-  o.signal.addEventListener("abort", () => chrome.storage.onChanged.removeListener(changed), { once: true });
+  o.signal.addEventListener("abort", watchKeys([PACK_KEY], (c) => show(wornFrom(c[PACK_KEY]))), { once: true });
   const read = (): void => void readWorn().then((w) => { if (!known) show(w); }, () => { // a change may have come in first
     if (!known) status.replaceChildren(h("p", null, "Could not read which theme is on."), button({ label: "Try again", size: "s", onPress: read }).el);
   });
