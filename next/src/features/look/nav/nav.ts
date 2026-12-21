@@ -1,13 +1,11 @@
 // The user's own order of the left menu and the top bar, with their own links. page.feature.ts starts it once such a layout is stored.
 // Roblox's rows are never moved: they get a key, and the CSS does the rest. A row that Roblox draws later obeys before anyone sees it.
-import { h, type Feature, type Start } from "../../../core";
+import { h, type Start } from "../../../core";
 import { LISTS, tagRows, type Bar } from "../layout/live";
 import { emptyLayout, isEmpty, normalizeLayout, type ListCfg } from "../layout/model";
 import { orderCss } from "../layout/order";
-import { watchLayout } from "../public.shared";
+import { watchLayout } from "../public";
 import { sheet } from "../sheet";
-
-export const feature: Feature = { on: "always", pages: "*", when: { hover: "#rx-want-nav" } };
 
 const BARS = Object.keys(LISTS) as Bar[];
 const css = (bar: Bar, cfg: ListCfg) => isEmpty(cfg) ? "" : `${orderCss(cfg, LISTS[bar])}\n${LISTS[bar]}>[data-rx-key=""]{order:0}`;
