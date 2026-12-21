@@ -1,0 +1,29 @@
+// "Copy outfit": a button by Currently Wearing and a line in the profile's "..." menu. The panel itself is copy/panel.feature.
+import { h, type Feature, type Start } from "../../core";
+import { openCopy } from "./copy.shared";
+import { enter, real } from "./page.shared";
+
+export const feature: Feature = { on: "profile.copyOutfit", pages: ["profile"], when: "idle" };
+
+export const start: Start = async (ctx) => {
+  const uid = ctx.page.id;
+  if (!uid) return;
+  const press = (e: Event) => { if (real(e)) openCopy({ uid }); };
+  // Roblox's menu exists only while it is open
+  ctx.on(document, "click", (e) => {
+    if (!(e.target as Element | null)?.closest?.("#user-profile-header-contextual-menu-button")) return;
+    void ctx.find('[role="menu"] [role="menuitem"]', 2000).then((first) => {
+      if (!first?.parentElement || first.parentElement.querySelector("[data-rx=copy-outfit]")) return;
+      const item = h("button", { type: "button", role: "menuitem", class: first.className, "data-rx": "copy-outfit", tabindex: "-1", style: { width: "100%" } }, "Copy outfit");
+      item.addEventListener("click", (c) => { press(c); document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); }); // Roblox closes its menu
+      first.parentElement.append(item);
+    });
+  }, { capture: true });
+
+  const spot = ctx.get("profile.wearing") ? "#rx-wear .rx-wr-acts" : ".profile-currently-wearing h2";
+  if (!await ctx.find(spot)) return;
+  const b = h("button", { type: "button", class: "btn-control-xs", "data-rx": "copy-outfit" }, "Copy outfit");
+  b.addEventListener("click", press);
+  ctx.place(b, ctx.get("profile.wearing") ? { at: spot, where: "last" } : { at: spot, where: "after" });
+  void enter(b, { from: "fade" });
+};
