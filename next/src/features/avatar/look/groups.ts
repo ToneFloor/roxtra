@@ -1,6 +1,6 @@
 // How a look's items are sorted for people.
 import { COLOR_KEYS, type ColorKey, type Colors, type Look } from "./types";
-import type { V2Avatar } from "../viewer/model";
+import type { V2Avatar } from "../viewer/model.shared";
 
 type Typed = { assetType: { id: number } };
 const GROUPS: readonly (readonly [string, readonly number[]])[] = [

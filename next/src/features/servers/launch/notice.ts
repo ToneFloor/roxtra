@@ -1,6 +1,8 @@
 // What the user sees after a press on any ROXTRA join button: where it goes, never that the game opened (browsers don't tell).
 import { h } from "../../../core";
-import { mask, progress, toast } from "../../../ui";
+import { mask } from "../../../ui";
+import { progress } from "../../../ui/flow.shared";
+import { toast } from "../../../ui/toast.shared";
 import { hideNames, launchLine, type LaunchNotice } from "./words";
 
 const HINT_MS = 3000;
