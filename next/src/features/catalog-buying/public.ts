@@ -21,3 +21,6 @@ export const paymentRecord = (): Promise<typeof import("./buy/record")> => impor
 
 /** Does the overlay's Play button sit on this game tile? Then Quick play keeps away from it. Ask again when a setting changes. */
 export const tileHasPlay = (get: Ctx["get"], tile: Element): boolean => get("discover.tileButtons") && get("discover.tilePlay") && !!tile.querySelector(THUMB);
+
+/** Power Search with this text already typed. Nothing happens while `search.enabled` is off. Rejects when it can't load. */
+export const openSearchWith = async (ctx: Ctx, text: string): Promise<void> => { (await import("./search/window")).open(ctx, text); };
