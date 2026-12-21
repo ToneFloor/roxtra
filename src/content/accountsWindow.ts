@@ -32,7 +32,8 @@ export function open(back: HTMLElement | null, closed: () => void): () => void {
   // A fresh secret per window: the worker answers only the switcher frame that sends it back. It goes to the frame by postMessage,
   // addressed to the extension's origin, so roblox.com's scripts never see it (they share this DOM, so a URL parameter would leak).
   const token = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
-  frame.addEventListener("load", () => { frame.contentWindow?.postMessage({ rxAcct: 1, token }, new URL(src).origin); frame.focus(); });
+  // the empty frame fires its own load before src is set: only the switcher page gets the token
+  frame.addEventListener("load", () => { if (!frame.getAttribute("src")) return; frame.contentWindow?.postMessage({ rxAcct: 1, token }, new URL(src).origin); frame.focus(); });
   addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopImmediatePropagation(); unmount?.(); } }, opt);
   addEventListener("message", (e) => {
     if (e.source !== frame.contentWindow || e.origin !== new URL(src).origin || e.data?.rxAcct !== 1) return;

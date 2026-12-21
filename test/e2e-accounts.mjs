@@ -527,9 +527,9 @@ try {
   await rb2.evaluate((w) => { const f = document.querySelector(w + " iframe"), g = document.createElement("iframe"); g.src = f.src; f.replaceWith(g); }, WIN); await rb2.waitForTimeout(500);
   check("M2: the page swapping the frame inside the window closes it", (await rb2.$(WIN)) === null && (await winKeys()).length === 0);
 
-  // Fails if switcher.html is offered to more sites, or the full Accounts page becomes frameable.
-  const war = manifest.web_accessible_resources.filter((w) => w.resources.some((x) => /options|\*|html/.test(x)));
-  check("manifest: only switcher.html is framable, on www.roblox.com only", JSON.stringify(war) === JSON.stringify([{ resources: ["options/switcher.html"], matches: ["https://www.roblox.com/*"] }]), JSON.stringify(war));
+  // Fails if switcher.html is offered to more sites, or another page (like the full Accounts page) becomes frameable.
+  const war = manifest.web_accessible_resources.filter((w) => w.resources.some((x) => /\*|html/.test(x)));
+  check("manifest: only switcher.html and the avatar editor are framable, on www.roblox.com only", JSON.stringify(war) === JSON.stringify([{ resources: ["options/switcher.html"], matches: ["https://www.roblox.com/*"] }, { resources: ["avatar/page/index.html"], matches: ["https://www.roblox.com/*"] }]), JSON.stringify(war));
   const framed = async (site, src) => { await rb2.goto(site); await rb2.evaluate((x) => { const f = document.createElement("iframe"); f.src = x; document.body.append(f); }, src); await rb2.waitForTimeout(700); return rb2.frames().some((f) => f.url().startsWith(src)); };
   const fram = [await framed(HOME, SWP), await framed("https://evil.example/", SWP), await framed(HOME, ACC)];
   check("browser: roblox.com can frame the switcher; another site cannot; nobody can frame the Accounts page", fram.join() === "true,false,false", fram.join());
