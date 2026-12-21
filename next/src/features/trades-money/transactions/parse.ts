@@ -13,28 +13,33 @@ export type Tx = {
 };
 
 const OUT = " Purchase AdSpend DevEx IndividualToGroup RobloxSelectTransfer ";
-const IN = " Sale AffiliateSale AffiliatePayout GroupPayout CurrencyPurchase PremiumStipend EngagementPayout GroupEngagementPayout CSAdjustment AdsRevsharePayout GroupAdsRevsharePayout SubscriptionsRevsharePayout GroupSubscriptionsRevsharePayout PublishingAdvanceRebates LicensingPayment PrivateServerEngagementPayout ";
-/** Roblox sends some purchases without a minus. For types that go both ways its own sign counts. */
-export const signedAmount = (type: string, n: number): number => (OUT.includes(` ${type} `) ? -Math.abs(n) : IN.includes(` ${type} `) ? Math.abs(n) : n);
+/** Roblox sends some purchases without a minus. For everything else its own sign counts: an adjustment or a sale can be taken back. */
+export const signedAmount = (type: string, n: number): number => (OUT.includes(` ${type} `) ? -Math.abs(n) : n);
 
 export function normalise(r: RawTx): Tx | null {
   const at = Date.parse(r?.created), n = r?.currency?.amount;
   if (typeof r?.transactionType !== "string" || !Number.isFinite(at) || typeof n !== "number" || !Number.isFinite(n)) return null;
   const d = r.details;
   return {
-    key: r.idHash || String(r.id ?? `${r.transactionType}|${r.created}|${d?.id ?? ""}|${n}`), at, type: r.transactionType, subtype: r.transactionSubtype ?? "",
+    key: r.idHash || String(r.id || `${r.transactionType}|${r.created}|${d?.id ?? ""}|${n}`), at, type: r.transactionType, subtype: r.transactionSubtype ?? "",
     name: d?.name ?? "", itemId: typeof d?.id === "number" ? d.id : null, itemType: d?.type ?? "", counterparty: r.agent?.name ?? "", place: d?.place?.name ?? "",
     amount: signedAmount(r.transactionType, n), currency: r.currency?.type ?? "", pending: !!r.isPending,
   };
 }
 /** Two sales can share time and amount, so only Roblox's own id says that a row came twice. */
 export function firstTransaction(r: RawTx, seen: Set<string | number>): boolean {
-  const id = r.idHash || r.id;
-  if (id === null || id === undefined) return true;
+  const id = r.idHash || r.id; // 0 is no id
+  if (!id) return true;
   return !seen.has(id) && !!seen.add(id);
 }
 /** Newest first, without doubles. */
 export function normaliseAll(list: readonly RawTx[]): Tx[] {
-  const seen = new Set<string | number>();
-  return list.flatMap((r) => { const t = normalise(r); return t && firstTransaction(r, seen) ? [t] : []; }).sort((a, b) => b.at - a.at);
+  const seen = new Set<string | number>(), keys = new Map<string, number>();
+  return list.flatMap((r) => {
+    const t = normalise(r);
+    if (!t || !firstTransaction(r, seen)) return [];
+    const n = (keys.get(t.key) ?? 0) + 1; // rows without an id can look the same: each still needs its own key
+    keys.set(t.key, n);
+    return [n > 1 ? { ...t, key: `${t.key}#${n}` } : t];
+  }).sort((a, b) => b.at - a.at);
 }

@@ -5,7 +5,7 @@ import { h, type Ctx, type Feature, type Start } from "../../../core";
 import { enter, pageCss } from "../../../ui";
 import { appOf, chipPlace, MARK, openedTrade, rowsIn, tabsIn, under, type ListRow, type PageSide } from "./page";
 import {
-  chipLabel, detail, isAbort, itemInfo, itemLink, itemTitle, listing, matchRows, more, myId, onTrades, outcome, partnerNames, price, result, robux, short, sidesOf, sideSum, signed, tabOfStatus, values, verdict, waitAfter, who,
+  chipLabel, detail, isAbort, isKnown, itemInfo, itemLink, itemTitle, listing, matchRows, more, myId, onTrades, outcome, partnerNames, price, result, robux, short, sidesOf, sideSum, signed, tabOfStatus, values, verdict, waitAfter, who,
   type ItemInfo, type Outcome, type Side, type Trade, type TradeDetail, type TradeList,
 } from "./store.shared";
 
@@ -42,7 +42,8 @@ export const start: Start = async (ctx) => {
   function paintOpened(o: Both<PageSide>): void {
     const ids = [...o.give.cards, ...o.get.cards].map((c) => c.id);
     void price(ctx, ids);
-    if (values.state !== "ok") return;
+    // never the last trade's result, and never RAP in the place of a value that didn't come
+    if (values.state !== "ok" || !ids.every(isKnown)) return host.remove();
     const match = sameItems(o), known = match?.shown ? sidesOf(match.shown, myId()) : null, level = ctx.get("trades.level");
     const sums = {} as Both<Side>, infos = {} as Both<ItemInfo[]>;
     for (const side of SIDES) {

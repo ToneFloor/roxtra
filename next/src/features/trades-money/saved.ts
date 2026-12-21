@@ -13,9 +13,11 @@ export async function saved(uid: number, key: string, group?: string): Promise<R
   if (group) await adopt(uid, group, [key]);
   return record((await readFor(uid, [key]))[key]);
 }
-/** `edit` gets what is saved now and may run twice. The same object back, or null, saves nothing. Resolves to what is saved after it. */
-export async function change<T extends object>(uid: number | null, key: string, clean: (raw: Raw) => T, edit: (now: T) => T | null): Promise<T> {
+/** `edit` gets what is saved now and may run twice. The same object back, or null, saves nothing. Resolves to what is saved after it.
+ *  `group`: as in saved(). When that move fails nothing is written, or the old data would never move. */
+export async function change<T extends object>(uid: number | null, key: string, clean: (raw: Raw) => T, edit: (now: T) => T | null, group?: string): Promise<T> {
   if (!uid) throw new Unreadable("Nobody is signed in");
+  if (group) await adopt(uid, group, [key]);
   let out!: T;
   await updateFor(uid, [key], (have) => {
     const now = clean(record(have[key])), next = edit(now);
