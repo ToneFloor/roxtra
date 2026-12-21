@@ -36,7 +36,7 @@ await run("charts", {}, async (b, check) => {
   await alpha.hover(); const x = page.getByRole("button", { name: "Hide Alpha" }); await x.waitFor();
   await x.evaluate((e) => e.click()); await page.waitForTimeout(300);
   check("a script's click hides nothing", !(await stored(b, H)).items[101]);
-  await x.click(); await same("hidden", ["Bravo", "Delta", "Casino Night"]);
+  await whole(x); await x.click(); await same("hidden", ["Bravo", "Delta", "Casino Night"]);
   await page.getByRole("button", { name: "Undo" }).click(); await same("Undo", ["Bravo", "Delta", "Alpha", "Casino Night"]);
 
   await bar.getByRole("button", { name: /^Hidden/ }).click(); await page.getByRole("button", { name: "Unhide all" }).click();
