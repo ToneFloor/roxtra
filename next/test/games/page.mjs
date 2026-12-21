@@ -38,6 +38,7 @@ export const ROUTES = {
   "https://games.roblox.com/v2/users/9/games*": { data: [] },
   "https://apis.roblox.com/music-discovery/*": { songs: [] },
   "https://thumbnails.roblox.com/*": { data: [] },
+  "https://apis.roblox.com/user-profile-api/v1/user/profiles/get-profiles": { profileDetails: [{ userId: USER, hasRobloxSubscription: false }] },
   "https://users.roblox.com/v1/users/authenticated": { id: USER, name: "me", displayName: "me" },
 };
 /** Answers and counts: `const r = record({ a: 1 })`, `r.sent` lists the requests. */
@@ -48,10 +49,21 @@ export async function until(get, want, what, ms = 8000) {
   for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 60))) { got = await get().catch((e) => String(e)); if (want instanceof RegExp ? want.test(got) : got === want) return; }
   assert.fail(`${what}: wanted ${want}, got ${JSON.stringify(got)}`);
 }
+/** Pick from one of the kit's menus, once it can be seen: the kit refuses a press on something that is still fading in. */
+export async function choose(p, at, label, option) {
+  await p.locator(at).getByRole("button", { name: label }).click();
+  const it = p.getByRole("option", { name: option, exact: true });
+  await until(() => it.evaluate((e) => getComputedStyle(e.closest("[role=listbox]")).opacity), "1", `the menu "${label}" is open`);
+  await it.click();
+}
+/** The text in our own box. innerText of the element that holds it is empty: what we draw is in its shadow root. */
+export const inside = (p, at) => p.locator(`${at} .rx`).first().innerText();
 /** Run the parts one after the other in one browser and say which passed. */
 export async function checks(b, parts) {
   let bad = 0;
-  for (const [name, run] of Object.entries(parts)) { try { await run(); console.log(`PASS ${name}`); } catch (e) { bad++; console.log(`FAIL ${name}: ${e.message}`); } for (const p of b.ctx.pages().slice(1)) await p.close(); }
+  b.ctx.setDefaultTimeout(8000);
+  for (const [name, run] of Object.entries(parts)) { try { await run(); console.log(`PASS ${name}`); } catch (e) { bad++; console.log(`FAIL ${name}: ${e.message}`); } for (const p of b.ctx.pages().slice(1)) { await p.evaluate(() => localStorage.clear()).catch(() => {}); await p.close(); } // a saved sort must not reach the next part
+  }
   if (b.leaks.length) console.log("not mocked:", [...new Set(b.leaks)].slice(0, 12));
   const ours = b.errors.filter((e) => !/Failed to load resource|net::ERR/.test(e)); if (ours.length) { bad++; console.log("FAIL errors on the page:", ours.slice(0, 5)); }
   await b.close();

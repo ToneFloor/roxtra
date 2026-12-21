@@ -60,7 +60,7 @@ export function planBulk(picked: readonly Member[], me: Me, action: Action): Pla
   } else if (!me.remove) return no("Your role cannot remove members from this community.");
   const ok: Member[] = [], skipped: { m: Member; why: string }[] = [];
   for (const m of new Map(picked.map((x) => [x.userId, x])).values()) {
-    const why = m.userId === me.userId ? "you" : m.rank >= me.rank || m.rank >= 255 ? "same or higher rank than you" : action.kind === "role" && m.roleId === action.role.id ? "already in that role" : "";
+    const why = m.userId === me.userId ? "you" : m.rank < 1 ? "rank not known" : m.rank >= me.rank || m.rank >= 255 ? "same or higher rank than you" : action.kind === "role" && m.roleId === action.role.id ? "already in that role" : "";
     if (why) skipped.push({ m, why }); else ok.push(m);
   }
   if (ok.length > BULK_MAX) return no(`Select at most ${BULK_MAX} members per run.`);

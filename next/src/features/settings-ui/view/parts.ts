@@ -1,7 +1,8 @@
 // The pieces both views load when they are first needed. Each is one file in f/ (build.mjs), so the full page and the panel share them.
 import type { More, Opt, Values } from "../model";
 
-const url = (file: string) => chrome.runtime.getURL(`f/${file}`);
+/** On our own page a plain path: getURL answers with a changing address there (use_dynamic_url), which the page's own script rules refuse. */
+export const url = (file: string) => location.protocol.endsWith("extension:") ? `/f/${file}` : chrome.runtime.getURL(`f/${file}`);
 async function json<T>(file: string): Promise<T> {
   const r = await fetch(url(file));
   if (!r.ok) throw new Error(`${file}: ${r.status}`);

@@ -1,5 +1,5 @@
 // One small picture per kind of setting. Each reads the settings it is about, so it changes as you change them.
-import type { Part } from "../../look/public.shared";
+import type { Part } from "../../look/public";
 import type { Values } from "../model";
 import { agoText } from "../../games/public.shared";
 import { short } from "./data";

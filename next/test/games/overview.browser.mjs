@@ -13,7 +13,7 @@ await checks(b, {
     const p = await b.page("/games/500/x", gamePage(), { ...ROUTES, [NUMBERS]: numbers }), top = () => p.locator("#game-details-play-button-container").evaluate((e) => e.getBoundingClientRect().top);
     await p.waitForSelector("#rx-ov"); await until(async () => numbers.sent.length, 1, "asked");
     const before = await top(); answer();
-    await until(() => p.locator('[data-rx-fig="playing"] b').innerText(), "1,234", "players now");
+    await until(() => p.locator('[data-rx-fig="playing"] b').innerText(), "1.2K", "players now, short as in 0.8.0");
     assert.equal(await top(), before, "Play stays where it was");
     assert.match(await p.locator(".rx-ov-like").innerText(), /90\.0% liked/);
     assert.match(await p.locator(".rx-ov-meta").innerText(), /12 per server · Obby · Created .* · Updated 12 minutes ago/);
