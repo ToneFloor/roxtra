@@ -6,7 +6,7 @@ import { logo } from "../logo";
 import * as friends from "../friends";
 import { settingsStore } from "../store";
 import { mountApp, type App } from "../view/app";
-import CSS from "../view/app.css";
+import CSS from "../view/app-css";
 import { loadSettings } from "../view/parts";
 
 ownPage();

@@ -1,3 +1,5 @@
+// The settings page, on our own page and in the panel. In a kit mount, so only the kit's names and ours.
+export default `
 .rx{container:rx/inline-size;font-size:15px;line-height:22px}
 #shell{display:grid;grid-template-columns:clamp(232px,22cqw,300px) minmax(0,1fr)}
 .rail{position:sticky;top:0;height:100dvh;display:flex;flex-direction:column;min-width:0;padding:24px 16px 12px;background:var(--rx-surface-1);box-shadow:inset -1px 0 var(--rx-line)}
@@ -62,4 +64,4 @@ mark{background:var(--rx-warn-soft);color:inherit;border-radius:3px;box-shadow:0
   .row:not(.t-toggle){grid-template-columns:minmax(0,1fr)}.row:not(.t-toggle)>.ctl{justify-content:flex-start;max-width:none;margin-top:10px}
   .action{flex-wrap:wrap}
 }
-@media (max-height:840px){#nav .k-btn{min-height:40px}#nav small{display:none}}
+@media (max-height:840px){#nav .k-btn{min-height:40px}#nav small{display:none}}`;

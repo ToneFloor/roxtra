@@ -1,5 +1,5 @@
 // Friend pins, categories and titles in a settings file. `home-friends` owns their shape and the merge; this reads and writes them.
-import { CATS, collectFriendData, isFriendDataKey, mergeFriendData, PINS } from "../home-friends/public.shared";
+import { CATS, collectFriendData, isFriendDataKey, mergeFriendData, PINS } from "../home-friends/public";
 import { readKeys, update } from "../../core/store";
 
 /** Names only: the rest of the storage (saved logins among it) has no business in this page's memory. */
