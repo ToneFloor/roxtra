@@ -5,7 +5,7 @@ import { button, mount } from "../../../ui";
 import { iDice } from "../../../ui/icons";
 
 const HEADER = ".games-page-container .games-list-header", FILTERS = ".games-page-container .filters-container";
-export const feature: Feature = { on: "discover.roulette", pages: ["charts"], when: { appears: HEADER }, slot: { at: FILTERS, where: "after", height: 56 } };
+export const feature: Feature = { on: "discover.roulette", pages: ["charts"], when: { near: HEADER }, slot: { at: FILTERS, where: "after", height: 56 } };
 
 export const start: Start = (ctx) => {
   const host = ctx.slot ?? h("div"), root = mount(host, { signal: ctx.signal, css: ".row{display:flex;align-items:center;gap:12px;min-height:56px}" });
