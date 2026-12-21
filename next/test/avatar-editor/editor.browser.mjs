@@ -4,7 +4,7 @@
 // than what changed, or Roblox's chat bar covers Save.
 import fs from "node:fs";
 import path from "node:path";
-import { checks, frameOf, openEditorPage, ready, robloxShown, until } from "./mocks.mjs";
+import { chat, checks, frameOf, openEditorPage, ready, robloxShown, until } from "./mocks.mjs";
 
 const SHOTS = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(SHOTS, { recursive: true });
 const b = await openEditorPage({ outfits: [{ id: 2001, name: "Beach look" }] });
@@ -41,8 +41,8 @@ try { await checks("full editor", b, async (check) => {
   await f.getByRole("button", { name: "Back to your items" }).click();
 
   // ── Save ──
-  const save = f.getByRole("button", { name: "Save", exact: true }), at = await save.boundingBox(), chat = await page.locator("#chat-container").boundingBox();
-  check("the chat bar does not cover Save", at.x + at.width < chat.x || at.y + at.height < chat.y, { at, chat });
+  const save = f.getByRole("button", { name: "Save", exact: true }), under0 = await chat(page, false), at = await save.boundingBox(), over = await page.locator("#chat-container").boundingBox();
+  check("the chat bar lies over the frame, not over Save", under0 > 0 && (at.x + at.width < over.x || at.y + at.height < over.y), { under0, at, over });
   await save.evaluate((e) => e.click()); await page.waitForTimeout(800);
   check("a script's click on Save does nothing", w.sent.length === 0);
   await save.click(); await f.getByText("Your avatar is saved.").waitFor();
@@ -50,6 +50,11 @@ try { await checks("full editor", b, async (check) => {
   check("one request, only the items", patches().length === 1 && w.sent.length === 1 && p.body.updateTypes.join() === "UpdateAssets", w.sent);
   check("both hats, the moved one with its place", hats.length === 2 && hats.find((a) => a.id === 101).meta.position.Y === 0.2, hats);
   await f.getByText("Everything is saved").waitFor(); check("nothing left to save", await save.isDisabled());
+
+  // ── a chat window opens after the editor: Save still works ──
+  const under = await chat(page, true), had = patches().length; await f.locator(".main").filter({ hasText: "Red Fedora" }).click(); await f.getByText("1 change not saved").waitFor(); await page.waitForTimeout(6000); // the message of the last Save is gone
+  await page.screenshot({ path: path.join(SHOTS, "editor-chat.png") }); await save.click(); await until("Save with a chat window open", () => patches().length > had);
+  check("Save goes through with a chat window over the frame", under > 0 && patches().length === had + 1, { under, sent: patches().length - had }); await f.getByText("Everything is saved").waitFor(); await chat(page, false);
 
   // ── every list and tool opens ──
   for (const [tab, sub, text] of [["Body", "Skin colour", /Whole body|All|Head/], ["Body", "Size", /Height/], ["Head", "Head options", /./], ["Animations", "Emotes", /./], ["Avatars", "On this device", /Keep this avatar/], ["Avatars", "Published", /./], ["Avatars", "View others", /./]]) {

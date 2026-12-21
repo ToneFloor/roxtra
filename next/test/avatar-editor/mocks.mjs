@@ -20,7 +20,7 @@ const HAT = (name, color) => `<roblox version="4"><Item class="Accessory" refere
 /** Files that are read as a model: the default movements (nothing plays) and the default shirts and trousers (one of each, by skin colour). Every other file is a body part. */
 const EMPTY = new Set([507765000, 507765644, 507766388, 507766666, 507767968, 507768375, 913376220, 913384386, 913402848, 11600209531, 14366558676, 855776103, 855760101, 855766176, 855777286, 855768342, 855779323, 855773575, 855778084, 855783877, 855780360, 855781078, 855782781, 855781508, 855785499, 855782253, 855784936]);
 const PAGE = (w) => `<!doctype html><html><head><title>Avatar</title>${w.shown ? `<meta name="user-data" data-userid="${w.shown}" data-name="tester">` : ""}<style>body{margin:0;font:16px sans-serif;background:#121215;color:#d5d7dd}#content{max-width:1260px;margin:0 auto;padding:0 0 60px}
-#chat-container{position:fixed;right:6px;bottom:0;width:260px;height:40px;background:#444;z-index:1060}</style></head><body class="rbx-body ${w.light ? "light-theme" : "dark-theme"}"><div id="header" style="height:56px"></div><div class="content"><div id="content"><div id="avatar-react-container"><h1>Avatar Editor</h1><p data-mock="roblox">Roblox's own editor</p></div></div></div><div id="chat-container"></div><script>${w.script}</script></body></html>`;
+#chat-container{position:fixed;right:24px;bottom:0;width:260px;height:40px;background:#444;z-index:1060}</style></head><body class="rbx-body ${w.light ? "light-theme" : "dark-theme"}"><div id="header" style="height:56px"></div><div class="content"><div id="content"><div id="avatar-react-container"><h1>Avatar Editor</h1><p data-mock="roblox">Roblox's own editor</p></div></div></div><div id="chat-container"></div><script>${w.script}</script></body></html>`;
 
 /** `w.shown`: the account the page was drawn for. `w.me`: who is signed in. `w.sent`: every change that arrived. `w.next`: the next change is answered with this. */
 export async function openEditorPage(over = {}, settings = {}) {
@@ -89,6 +89,13 @@ export async function ready(page) {
   await until("the avatar is read", () => (f = frameOf(page))?.getByText("Everything is saved").isVisible().catch(() => false));
   return f;
 }
+/** Roblox's chat with a window open, or only its bar again. Gives how much of our frame lies under it, in pixels: 0 would test nothing. */
+export const chat = (page, open) => page.evaluate((on) => {
+  scrollTo(0, 0); // scrolled down, the frame ends above the bar
+  const c = document.getElementById("chat-container"); c.style.width = on ? "360px" : "260px"; c.style.height = on ? "520px" : "40px";
+  const a = c.getBoundingClientRect(), r = document.getElementById("rx-avapp").getBoundingClientRect();
+  return Math.max(0, Math.min(a.right, r.right) - Math.max(a.left, r.left)) * Math.max(0, Math.min(a.bottom, r.bottom) - Math.max(a.top, r.top));
+}, open);
 export const robloxShown = (page) => page.evaluate(() => { const e = document.getElementById("avatar-react-container"); return !!e && getComputedStyle(e).display !== "none"; });
 /** What the editor says right now, for a check that fails. */
 async function words(b) {

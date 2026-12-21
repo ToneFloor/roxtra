@@ -1,7 +1,7 @@
 // What the editor must not do. Breaks if: Roblox's editor stays away after a failure, a frame made by a page script gets answers, a covered Save goes
 // through, another account is written to, a change from another tab is lost, the switch in the settings does nothing, or one deleted item takes the whole 3D view away.
 //   node next/build.mjs --test && RX_OUT=dist-next-test node next/test/avatar-editor/gate.browser.mjs
-import { checks, frameOf, ITEMS, ME, openEditorPage, ready, robloxShown, until } from "./mocks.mjs";
+import { chat, checks, frameOf, ITEMS, ME, openEditorPage, ready, robloxShown, until } from "./mocks.mjs";
 
 // the page's own script gets hold of our frame the only way there is: from a message the frame sends
 const b = await openEditorPage({ script: 'addEventListener("message", (e) => { if (e.data?.rxEditor) window.frameSeen = e.source; })' });
@@ -34,11 +34,12 @@ try { await checks("editor gate", b, async (check) => {
 
   // ── a hat put on in another tab stays on ──
   w.worn = { ...w.worn, assets: [...w.worn.assets, { id: 104, name: ITEMS[104][2], assetType: { id: 11, name: "Shirt" }, currentVersionId: 1 }] };
-  await save(f).click(); await until("saved", () => w.sent.length === 1); check("what another tab put on stays on", w.worn.assets.map((a) => a.id).sort().join() === "101,104,201", w.worn.assets);
+  const under = await chat(page, true); await page.waitForTimeout(900);
+  await save(f).click(); await until("saved, with a chat window open", () => w.sent.length === 1); check("a chat window over the frame, not over Save: Save goes through", under > 0, under); const bar = await chat(page, false); check("what another tab put on stays on", w.worn.assets.map((a) => a.id).sort().join() === "101,104,201", w.worn.assets);
 
   // ── Roblox says no, then does not answer ──
   await f.getByText("Everything is saved").waitFor(); await f.locator(".main").filter({ hasText: "Red Fedora" }).click(); await f.getByText("1 change not saved").waitFor(); await page.waitForTimeout(6000); // the message is gone, Save is free
-  w.next = { status: 400, json: { errors: [{ code: 3, message: "Not today" }] } }; await save(f).click(); await until("refused", () => w.sent.length === 2); await page.waitForTimeout(1500); check("refused: still unsaved, not sent again", await f.getByText("1 change not saved").isVisible() && w.sent.length === 2);
+  w.next = { status: 400, json: { errors: [{ code: 3, message: "Not today" }] } }; await save(f).click(); await until("refused", () => w.sent.length === 2); check("and it goes through with only the chat bar there", bar > 0, bar); await page.waitForTimeout(1500); check("refused: still unsaved, not sent again", await f.getByText("1 change not saved").isVisible() && w.sent.length === 2);
 
   // ── the frame is thrown out by the page ──
   await page.evaluate(() => document.getElementById("rx-avapp").remove()); await until("it is put back", () => page.evaluate(() => !!document.getElementById("rx-avapp"))); f = await ready(page); check("the editor comes back when the page throws it out", !!f);
