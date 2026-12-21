@@ -169,7 +169,9 @@ test("pages: complete only when Roblox says so", async () => {
 test("a file download stops at its limit and only comes from Roblox's file servers", async () => {
   roblox(() => ({ text: "x".repeat(5000) }));
   assert.equal((await net.download(life, "https://c0.rbxcdn.com/a", 6000)).length, 5000);
-  await assert.rejects(net.download(life, "https://c0.rbxcdn.com/a", 4000), /larger/);
+  await assert.rejects(net.download(life, "https://c0.rbxcdn.com/a", 4000), (e) => e.status === 413 && /larger/.test(e.message));
+  assert.equal((await net.download(life, "https://contentdelivery.roblox.com/v1/a", 6000)).length, 5000);
+  await assert.rejects(net.download(life, "https://www.roblox.com/a", 9000), /file address/);
   await assert.rejects(net.download(life, "https://rbxcdn.com.evil.test/a", 9000), /file address/);
 });
 

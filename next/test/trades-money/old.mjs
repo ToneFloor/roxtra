@@ -17,6 +17,6 @@ const CODE = {
   tradeNative: all("money/sum", "money/format", "trades/reading", "trades/history") + `import { short } from "${F}money/format.ts"; export const shortAmount = (n) => short(n, 100_000);`,
   values: all("inventory/values") + `import { short } from "${F}money/format.ts"; export const abbr = (n) => short(n); export { robux as exact } from "${F}money/format.ts"; export { barSplit } from "${F}money/sum.ts";`,
   itemValue: all("item/series", "money/format") + `export { percent as pct } from "${F}money/format.ts";`,
-  navbal: all("page/digits"), inventory: all("inventory/rows", "inventory/categories"), unpending: all("transactions/pending"), revenue: all("transactions/revenue"), completion: all("completion/scan"),
+  navbal: all("page/digits"), inventory: all("inventory/rows", "inventory/categories"), unpending: all("transactions/pending"), revenue: all("transactions/revenue", "chart.shared"), completion: all("completion/scan"),
 };
 export const old = (name) => load("", { code: CODE[name] });

@@ -27,7 +27,7 @@ export const start: Start = (ctx) => {
       const ask = (url: string) => read(life, url, { fresh: true, private: true, parse: (v) => v });
       const total = readTotal(await ask(metaUrl).catch(() => null)), found = total === 0 ? { ids: [], all: true } : await findUnread((cursor) => ask(listUrl(cursor)), total);
       const end = await markAll(found.ids, {
-        send: (body) => done(write(ctx, markUrl, { as: me, body, parse: (v) => v })), // Stop is checked between two requests; one that is on its way is waited for
+        send: (body) => done(write(life, markUrl, { as: me, body, parse: (v) => v })), // Stop also ends one that still waits to be sent; one that is on its way is waited for
         stop: () => life.signal.aborted, pause: (ms) => new Promise((ok) => void ctx.after(ms, () => ok(null))), mayHaveWorked,
         step: (n, all) => show(`Stop (${n} of ${all})`, STOP),
       });

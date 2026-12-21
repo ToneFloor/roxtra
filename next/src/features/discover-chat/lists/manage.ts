@@ -128,7 +128,8 @@ export async function openPlaylists(ctx: Ctx): Promise<void> {
       const incoming = readFile(await f.text()), left = leftOut((await previewImport(incoming)).left);
       if (left && !await confirm({ title: "Not everything fits", body: `${left} The rest can be imported. Nothing you have is removed.`, confirm: "Import the rest" })) return;
       const done = await importLists(incoming);
-      toast({ text: `Imported ${many(done.addedLists, "playlist")} and ${many(done.addedItems, "experience")}`, kind: "good" });
+      const missed = leftOut(done.left); // worked out again at the save: another tab may have filled a list since the question
+      toast({ text: `Imported ${many(done.addedLists, "playlist")} and ${many(done.addedItems, "experience")}`, kind: missed && missed !== left ? "bad" : "good", ...(missed ? { body: missed, ms: 12_000 } : {}) });
     })().catch(bad);
   });
   const save2 = () => {
