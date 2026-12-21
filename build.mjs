@@ -190,6 +190,8 @@ const lazy = {
   "content/status-ui": "src/content/statusBubble.ts", // status bubble on profiles and Home (RoValra port), imported by pages/profile.ts and pages/home.ts
   "content/friendorigin-ui": "src/content/friendOrigin.ts", // "Friended from ..." (RoValra port), imported by pages/profile.ts and friends.ts
   "content/invbulk-ui": "src/content/invBulk.ts", // bulk badge removal / private servers on your inventory (default OFF), imported by inventory.ts
+  "content/avatarplus-ui": "src/content/avatarPlus.ts", // sticky preview, grid search/filters, R6 warning on Roblox's own editor (RoValra ports), imported by pages/avatar.ts
+  "content/profileplaytime-ui": "src/content/profilePlaytime.ts", // your tracked playtime on your own profile (RoValra port), imported by pages/profile.ts
   "content/gametools-ui": "src/content/gameTools.ts", // ALT text, free badge quota, server restart/shutdown on game pages (RoValra ports), imported by pages/game.ts
   "content/rvtrade-ui": "src/content/rvTrade.ts", // RoValra trade lane: trade page tools, Send Trade / Send Robux, Plus page (coreidle.ts, pages/profile.ts, pages/game.ts)
   "content/rvnav-ui": "src/content/rvNav.ts", // RoValra trade lane: top-bar buttons, funds, age theme, imported by bars.ts
