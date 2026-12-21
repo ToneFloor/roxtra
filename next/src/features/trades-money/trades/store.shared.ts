@@ -4,7 +4,8 @@ import type { Ctx } from "../../../core";
 import { itemWorth, type RolimonsItem } from "../rolimons/table";
 import { rolimonsValues } from "../rolimons/client";
 import { sidesOf, summarize, type ItemInfo, type Outcome, type PriceOpts, type Side, type Summary, type TradeAsset, type TradeDetail, type TradeUser } from "../money/sum";
-import { ApiError, isAbort, sorry, statusOf, viewer } from "../net";
+import { ApiError, isAbort, sorry, statusOf, whoIs } from "../net";
+import type { Life } from "../net";
 import { trade, tradePage, users, type TradeRow } from "./api";
 import { namelessUsers, type TradeList } from "./reading";
 
@@ -42,7 +43,7 @@ export function changed(): void {
   requestAnimationFrame(() => { told = false; for (const run of [...heard]) run(); });
 }
 export const myId = (): number | null => me;
-export const who = (): Promise<number | null> => asked ??= viewer().then((id) => { me = id; if (id) recall(id); else asked = null; return id; }, (e: unknown) => { asked = null; throw e; });
+export const who = (ctx: Life): Promise<number | null> => asked ??= whoIs(ctx).then((id) => { me = id; if (id) recall(id); else asked = null; return id; }, (e: unknown) => { asked = null; throw e; });
 
 export function listing(list: TradeList): Listing {
   let l = lists.get(list);
@@ -56,7 +57,7 @@ export async function more(ctx: Ctx, list: TradeList): Promise<void> {
   if (l.busy || (l.started && !l.cursor)) return;
   l.busy = true; l.error = ""; cursors.set(list, seen); changed();
   try {
-    await who();
+    await who(ctx);
     const p = await tradePage(ctx, list, l.cursor ?? "");
     await nameAll(ctx, p.rows);
     if (l.cursor) seen.add(l.cursor);
