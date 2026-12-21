@@ -1,6 +1,6 @@
 // roxtra_roblox_fetch may send a purchase by hand. It stays allowed, but it leaves the same record as the tool for it: while a payment has no
 // known outcome, the same one is refused here and there.
-import { spendOf } from "../../areas";
+import { host } from "../../worker/host";
 import { type Answer, type Fetch, request } from "../../worker/roblox";
 import { priorSpend, type Spend, spend } from "../../worker/spend";
 import { type Failure, isFail, isObj, type Obj, qs, type Result } from "../../worker/value";
@@ -21,7 +21,7 @@ const TOOL: Readonly<Record<string, string>> = { buy: "roxtra_buy", buy_resale: 
   payout: "roxtra_group_payouts one_time", "group.create": "roxtra_group_settings create_group", "group.rename": "roxtra_group_settings rename" };
 /** What a raw request pays for, or null. */
 export function paidBy(url: URL, method: string, body: unknown): Paid | null {
-  const known = spendOf(method, url.href, body); if (known) return known;
+  const known = host().pay.spendOf(method, url.href, body); if (known) return known;
   const at = url.hostname + url.pathname;
   for (const [verb, re, make] of RULES) { const m = verb === method ? re.exec(at) : null; if (m) return make(m); }
   return null;

@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import * as esbuild from "esbuild";
 
-const out = await esbuild.build({ entryPoints: ["next/src/features/mcp/messages.ts"], bundle: true, format: "esm", write: false });
+const out = await esbuild.build({ entryPoints: ["next/src/features/mcp/worker/share.ts"], bundle: true, format: "esm", write: false });
 const { shareRequest } = await import("data:text/javascript;base64," + Buffer.from(out.outputFiles[0].text).toString("base64"));
 
 const dir = mkdtempSync(join(tmpdir(), "rx-mcp-"));

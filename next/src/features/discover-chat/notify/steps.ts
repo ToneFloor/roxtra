@@ -106,7 +106,7 @@ async function releases(job: Job): Promise<void> {
   const { user, now, ask } = job, got = await load(user, K.creators, K.known, K.seenReleases), creators = cleanCreators(got[K.creators]);
   if (!creators.length) return;
   const old = obj(got[K.known]), next: Record<string, unknown> = {}, events: ReleaseEvent[] = [];
-  let stop: unknown;
+  let stop: unknown, failed: unknown, bad = 0;
   for (const c of creators) {
     const k = creatorKey(c);
     if (Array.isArray(old[k])) next[k] = old[k];
@@ -114,11 +114,11 @@ async function releases(job: Job): Promise<void> {
     try {
       const d = diffReleases(old[k], must(parseReleases(await ask(creatorSearchUrl(c))), "creator search"), Math.max(c.added, now - 30 * DAY));
       next[k] = d.known; events.push(...d.events);
-    } catch (e) { if (stops(e)) stop = e; } // one creator's odd answer doesn't hold up the others
+    } catch (e) { bad++; failed = e; if (stops(e)) stop = e; } // one creator's odd answer doesn't hold up the others
   }
   const d = dedupe(events, got[K.seenReleases], now);
   await tell(job, K.seenReleases, d.fresh, d.fresh.map((e) => releaseNote(e, now)), { [K.known]: next, [K.seenReleases]: d.seen });
-  if (stop) throw stop;
+  if (stop ?? bad === creators.length) throw stop ?? failed; // none could be asked: say so and wait
 }
 export async function items(job: Job): Promise<void> {
   let failed: unknown;
