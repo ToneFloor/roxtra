@@ -15,3 +15,5 @@ lazyWhen("content/homelayout.js", () => true);
 // Games you develop + Edit in Studio, friends order / pinned row / wheel, Home title and width (RoGold ports): content/homeplus.js (homePlus.ts).
 lazyWhen("content/homeplus.js", (s) => !!(s["home.develop"] || s["home.friendsOrder"] || s["home.pinnedRow"] || s["home.friendsWheel"] || s["home.hideTitle"] || s["home.width"]), true);
 lazyWhen("content/privatequick-ui.js", (s) => !!s["discover.quickPlay"] && !!s["discover.quickPlayPrivate"], true); // private servers beside Quick Play (quickPlayPrivate.ts)
+// status bubble on hovering a friend (statusBubble.ts)
+lazyWhen("content/status-ui.js", (s) => !!(s["profile.status"] && s["profile.statusHome"]));

@@ -186,6 +186,10 @@ const lazy = {
   "content/psconfirm-ui": "src/content/psConfirm.ts", // confirm before a private server link launches (pages/game.ts, only when core.ts held one back)
   "content/messages-ui": "src/content/messages.ts", // clean messages view on /my/messages, imported by pages/misc.ts while messages.view is on
   "content/profilemore-ui": "src/content/profileMore.ts", // social links, Follows you, ID verification, community roles on profiles (RoValra ports), imported by pages/profile.ts
+  "content/profiletools-ui": "src/content/profileTools.ts", // download picture, 3D avatar, passes, hidden experiences, community sort, avatar card, name colour (RoValra ports), imported by pages/profile.ts
+  "content/status-ui": "src/content/statusBubble.ts", // status bubble on profiles and Home (RoValra port), imported by pages/profile.ts and pages/home.ts
+  "content/friendorigin-ui": "src/content/friendOrigin.ts", // "Friended from ..." (RoValra port), imported by pages/profile.ts and friends.ts
+  "content/invbulk-ui": "src/content/invBulk.ts", // bulk badge removal / private servers on your inventory (default OFF), imported by inventory.ts
   "content/gametools-ui": "src/content/gameTools.ts", // ALT text, free badge quota, server restart/shutdown on game pages (RoValra ports), imported by pages/game.ts
   "content/privateserver-ui": "src/content/privateServer.ts", // private server overview on /private-server/configure, imported by pages/misc.ts while servers.privatePage is on
   "content/hero-ui": "src/content/heroUnits.ts", // Marketplace hero banners (catalog.heroUnits), pages/catalog.ts

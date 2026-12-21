@@ -16,6 +16,7 @@ async function main() {
   const where = parsePath(location.pathname);
   if (!where) return;
   const s = await loadSettings();
+  if (s["inventory.bulkBadges"] || s["servers.privateBulk"]) import(chrome.runtime.getURL("content/invbulk-ui.js")).catch(String);
   if (!s["inventory.panel"]) return;
   injectStyle("rx-inv-btn", ".rx-inv-open{margin:6px 0 10px;cursor:pointer;font:600 14px var(--rx-font);padding:7px 16px;border-radius:var(--rx-r2);border:0;background:var(--rx-primary);color:var(--rx-on-primary)}.rx-inv-open.rx-docked{border-radius:99px;box-shadow:var(--rx-shadow-2)}");
   const h1 = await waitFor<HTMLElement>("#content h1", 8000);

@@ -147,6 +147,7 @@ async function main() {
   // (not someone else's /users/<id>/friends)
   if (!onOwnFriendsPage()) return;
   if (s["friends.categorize"] !== false) void startCategorize(s);
+  if (s["profile.friendedFrom"]) import(chrome.runtime.getURL("content/friendorigin-ui.js")).catch(String);
   if (!s["friends.tools"]) return;
   injectStyle("roxtra-friends", CSS);
   startSentDates();
