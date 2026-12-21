@@ -6,6 +6,7 @@ import { swap } from "../../../ui/flow.shared";
 import { greetings } from "../../look/public";
 import { headshot, people } from "../data/api.shared";
 import { FRIENDS } from "./dom";
+import { tip } from "../data/tip";
 
 export const feature: Feature = { on: "home.greeting", pages: ["home"], when: { appears: FRIENDS }, slot: { at: FRIENDS, where: "before", height: 112 } };
 
@@ -32,7 +33,7 @@ export const start: Start = async (ctx) => {
       from = key;
       try { line = words.nextMessage(source, mine, localStorage.getItem(LAST)); if (line) localStorage.setItem(LAST, line); } catch { line = words.nextMessage(source, mine, null); }
     }
-    const said = line ? words.fillMessage(line, { displayName, username, hour: new Date().getHours() }) : "", say = said ? h("p", { class: "say", title: said }, said) : null, pic = h("span", { class: "pic" });
+    const said = line ? words.fillMessage(line, { displayName, username, hour: new Date().getHours() }) : "", say = said ? tip(h("p", { class: "say" }, said), "ownName", said) : null, pic = h("span", { class: "pic" });
     if (face) { const img = h("img", { alt: "", src: face }); img.onload = () => { pic.append(img); void enter(img, { from: "fade" }); }; }
     return h("div", { class: "in" }, ctx.get("home.greetingAvatar") ? mask(pic, "ownName") : null, h("div", { class: "text" },
       mask(h("h2", { class: "hi" }, `Hello, ${displayName || username || "friend"}!`), "ownName"),

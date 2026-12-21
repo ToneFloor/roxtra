@@ -1,7 +1,7 @@
 // Ported from test/unit/usertags.test.mjs, assertions unchanged.
 import assert from "node:assert/strict";
 import { load } from "../kit.mjs";
-const m = await load("", { code: "export * from \"./features/home-friends/data/cats.ts\";export * from \"./features/home-friends/data/tags.ts\";export * from \"./features/home-friends/data/read.ts\";" });
+const m = await load("", { code: "export * from \"./features/home-friends/data/cats.ts\";export * from \"./features/home-friends/data/tagrules.shared.ts\";export * from \"./features/home-friends/data/read.ts\";" });
 
 const DAY = 86_400_000, NOW = Date.UTC(2026, 11, 15);
 const kinds = (tags) => tags.map((t) => t.kind);

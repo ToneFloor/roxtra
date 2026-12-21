@@ -8,7 +8,7 @@ import { emptyState, skeleton } from "../../../ui/flow.shared";
 import { checkbox, searchField } from "../../../ui/forms.shared";
 import { list as rowsOf } from "../../../ui/list.shared";
 import { confirm, openDialog } from "../../../ui/window.shared";
-import { people } from "../page.shared";
+import { people } from "../people.shared";
 import { diffAfter, PAGE_SIZE, readBlockedList, resolveSelection, runBulkUnblock, stopReason, type State } from "./run";
 
 export const feature: Feature = { on: "account.bulkUnblock", pages: ["account"], when: "idle" };
