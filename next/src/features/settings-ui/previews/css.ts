@@ -1,3 +1,5 @@
+// How the examples look: the kit's tokens, small versions of Roblox's own cards.
+export default `
 .example-title{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:12px;color:var(--rx-text-muted);font-size:13px}
 .example-title b{font-size:15px}
 .mask-note{margin-top:10px;color:var(--rx-text-muted);font-size:12px;line-height:16px}
@@ -35,4 +37,4 @@
 .appearance>:is(img,.s-pic){width:48px;height:48px;border-radius:var(--c);background:#2a2b31;object-fit:cover}
 .s-accent{display:grid;justify-items:center;gap:4px;margin-left:auto;font-size:12px}.s-accent::before{content:"";width:34px;height:34px;border-radius:var(--c);background:var(--example-color,#f7f7f8)}
 .appearance[data-corners=square]{--c:0px;border-radius:0}.appearance[data-corners=sharp]{--c:2px;border-radius:2px}.appearance[data-corners=round]{--c:18px;border-radius:20px}
-.appearance[data-font=verdana]{font-family:Verdana,sans-serif}.appearance[data-font=system]{font-family:system-ui,sans-serif}.appearance[data-font=mono]{font-family:ui-monospace,Consolas,monospace}
+.appearance[data-font=verdana]{font-family:Verdana,sans-serif}.appearance[data-font=system]{font-family:system-ui,sans-serif}.appearance[data-font=mono]{font-family:ui-monospace,Consolas,monospace}`;

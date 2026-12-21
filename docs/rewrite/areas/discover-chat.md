@@ -468,3 +468,74 @@ Money: nothing in this area spends Robux. Watch prices are only shown.
 ### Not covered by any test, needs a signed-in look by the owner
 - Chat button place and whether Roblox's own unread count refreshes. The old code sends a fake focus event for that; Guess: it may not reach Roblox's code.
 - Signed-in Charts tiles, real trade lists over 25, the release date field, and message writes.
+
+## 8. Status (phase 2)
+
+"Built" means: written, types and build pass, and the logic has unit tests. **No browser check was run and nothing was tried on live Roblox** (Cloud rule).
+
+### Built: 24 of 25 features
+| # | Where |
+|---|---|
+| 1, 2, 3 | `lists/manage.ts` (window), `lists/add.ts` (popover), `lists/playlistStore.ts`, `lists/bookmarks.ts` (the one-time move) |
+| 4, 5 | `charts/bar`, `charts/tools`, `charts/view.shared.ts` |
+| 6, 7 | `charts/cards`, `charts/tile`, `lists/hide.ts`, `lists/store.shared.ts` |
+| 8 | `charts/rate.ts` |
+| 9, 10 | `search/suggest`, `search/friends.ts`, `search/exact.ts` |
+| 12, 13 | `chat/read`, `chat/badges` |
+| 14, 15 | `messages/reader` |
+| 16 to 19 | `notify/friends.ts`, `notify/steps.ts`. **They run only once `servers` calls `friendIds` and `friendsSeen`** (`public.ts`) from its presence check |
+| 20, 21, 22, 24, 25 | `notify/tick.ts`, `steps.ts`, `show.ts`, `worker.ts` |
+| 23 | `notify/watch` |
+
+Also: DevForum search for Power Search (`searchDevforum`), and the Activity page's reads and changes (`readActivity`, `changeActivity`, `onActivity`).
+
+### Not built, and why
+- **11, "Open in Power Search":** waits for `openSearchWith(text)` in `catalog-buying/public.ts`. It is one row in `search/suggest.feature.ts`.
+- **Suggestions:** no grey waiting rows and no sliding highlight. The list grows as answers come; the picked row changes colour.
+- **Charts bar:** name search and direction sit in the Filter popover and the Sort menu, not in the bar. Counts don't roll.
+- **Playlists over 200 games:** moved by menu (top, up, down), not by dragging. The kit's `sortable` can't work with rows that are not drawn.
+- **Reading an import file** happens on the page's own thread, at most 10 MB, and only after the user picks a file. Our own largest export is bigger than the 5 MB this spec named.
+
+### Needs
+- `catalog-buying`: `openSearchWith(text)` in `public.ts`.
+- `servers`: call `friendIds` and `friendsSeen` once a minute with one shared presence request.
+- `settings-ui`: use `changeActivity` for every change to `rx.nt.*`, never a whole list from memory.
+- core: `viewer()` without the rest of `core/net`. A page that only wants to know whose list to read loads 10 KB of request code for it.
+- build: two features with the same file name in different folders overwrite each other without an error (it happened here with `charts/view` and `messages/view`).
+
+### Changed old checks
+Unit tests, on purpose:
+- Saved data that can't be read is an error. It used to read as empty (decision 16).
+- Search answers that are no answer are an error, not "nothing found" (decision 40). Same for DevForum.
+- One background check that fails no longer pauses the others. Signed out still pauses all.
+- The 5-minute alarm follows the settings alone, not whether the watch list is empty. Its first run is after 5 minutes, not 1 (core's `setAlarm`).
+- `migrateBookmarks` with nothing to move plans no write.
+- The bookmark race test checks core's locked update instead of the old retry loop.
+- Not ported: events and calendar (dead code), Catalog makers (catalog-buying), playtime, CSRF and login cookie (servers, core), the message limiter (core).
+
+Old browser scripts:
+- `e2e-discover`, `e2e-discover-sdui`: ids are gone (`#rx-dc-*`); use roles and names in the test build. Minimum players, minimum rating and the name filter are in the Filter popover. + and X appear on the card that is pointed at or focused, not on every card.
+- `e2e-navsuggest`: rows are `[role=option]` inside the kit's box. The picked row is read out by a status line, because Roblox's field can't point into our box. The Power Search row waits (see above).
+- `e2e-messages`: a row is a button; the ticked count is in the action's label ("Archive (2)").
+- `e2e-notify`: the Watch button is a switch, and the price saves on Enter or when the field is left.
+
+- Chat: a repeated cursor no longer counts as "all looked at", and at the page limit the button says "only the newest checked".
+
+### Review
+One other agent read the saved-data, account and worker code once and found six bugs. All six are fixed; five have a test that failed before the fix. For Stop in the chat, the test covers the count, not that a waiting request is dropped. The import that no longer fits, because another tab filled the list meanwhile, now says what was left out; it has no test.
+
+### Browser checks to run on the owner's PC
+`node next/build.mjs --test`, then with `RX_OUT=dist-next-test`: `node next/test/discover-chat/{charts,search,messages,watch}.browser.mjs`. They were written without being run, so a first failure may be the script.
+Old ones that cover this area: `e2e-discover`, `e2e-discover-sdui`, `e2e-navsuggest`, `e2e-messages`, `e2e-notify`; partly `e2e-tiles`, `e2e-gameextras`, `e2e-dock`, `e2e-servers`, `e2e-inventory`.
+
+### Private parts (streamer mode)
+Friend rows in the suggestions: `friends`. Messages list and text: `chat`. Playlists window: `roxtra`. Pop-ups: friend, message and trade pop-ups lose name, game and text; item pop-ups stay.
+
+### Bytes at page start, whole page
+| Page | 0.8.0 | New | Limit |
+|---|---|---|---|
+| Charts | 122.3 KB | 47.1 KB | 61.2 KB |
+| Messages | 43.1 KB | 20.4 KB | 21.5 KB |
+| Search and every other page | 42.6 KB | 20.2 KB | 21.3 KB |
+
+On demand: playlists, hidden and block windows 21.3 KB (one file), suggestions 14.2, messages view 13.2, background checks 15.7, Watch row 7.4, chat button 4.0. The Watch row and the windows are above section 5's targets; both carry their own copy of the saved-list code.

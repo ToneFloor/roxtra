@@ -57,7 +57,7 @@ test("the page limit is reported", async () => {
   let i = 0;
   const r = await m.findUnread(async () => ({ conversations: [conv("a" + ++i)], next_cursor: "c" + i }), null);
   assert.deepEqual([r.ids.length, r.all], [m.MAX_PAGES, false]);
-  assert.match(m.markedText({ done: 15, total: 15, end: "all" }, r.all), /newest 300 checked/);
+  assert.match(m.markedText({ done: 15, total: 15, end: "all" }, r.all), /only the newest checked/);
   assert.equal((await m.findUnread(async () => ({ conversations: [conv("a")] }), null)).all, true);
 });
 const ids = Array.from({ length: 60 }, (_, i) => "c" + i);
@@ -79,3 +79,14 @@ test("a request that may have worked is not called a failure", async () => {
   assert.match(m.markedText(r, true), /check the rest/);
 });
 test("all done", async () => { const r = await run({}); assert.deepEqual([r.done, r.end, r.sent], [60, "all", 3]); assert.equal(m.markedText(r, true), "All read"); });
+
+test("a page that comes back twice is not the end of the list: never 'All read'", async () => {
+  const r = await m.findUnread(async () => ({ conversations: [conv("a", 1)], next_cursor: "same" }), 5);
+  assert.deepEqual(r, { ids: ["a"], all: false });
+  assert.doesNotMatch(m.markedText({ done: 1, total: 1, end: "all" }, r.all), /All read/);
+});
+test("stopped while a batch still waited to be sent: stopped, not refused", async () => {
+  let stop = false;
+  const r = await m.markAll(["a"], { send: async () => { stop = true; throw new Error("cancelled"); }, stop: () => stop, pause: async () => {}, mayHaveWorked: () => false });
+  assert.deepEqual([r.done, r.end, m.markedText(r, true)], [0, "stopped", "0 of 1 marked"]);
+});

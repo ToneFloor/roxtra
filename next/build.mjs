@@ -1,4 +1,5 @@
 // node next/build.mjs [chrome|firefox|all] [--watch]     builds into dist-next/ (or RX_OUT)
+// node next/build.mjs --sizes                            also lists the size of every file
 // node next/build.mjs --test                             a build for tests, into dist-next-test/ (or RX_OUT): closed roots are open. Never ship it.
 // How the pieces are loaded, and what an area puts where: docs/rewrite/CORE.md.
 import * as esbuild from "esbuild";
@@ -6,10 +7,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { checkBudgets } from "./build/budget.mjs";
 import { manifest } from "./build/manifest.mjs";
-import { linkPlugin, NEXT, rel, rulesPlugin, sharedName, SRC, tablesPlugin, workerPlugin } from "./build/plugins.mjs";
+import { checkWorker, linkPlugin, NEXT, rel, rulesPlugin, sharedName, SRC, tablesPlugin, workerPlugin } from "./build/plugins.mjs";
 import { pageTables, scan, settingsTables } from "./build/tables.mjs";
 
-const args = process.argv.slice(2), watch = args.includes("--watch"), test = args.includes("--test");
+const args = process.argv.slice(2), watch = args.includes("--watch"), sizes = args.includes("--sizes"), test = args.includes("--test");
 const targets = ["chrome", "firefox"].filter((t) => args.includes(t));
 if (!targets.length) targets.push("chrome", "firefox");
 const ROOT = path.resolve(NEXT, ".."), root = path.resolve(process.env.RX_OUT ?? path.join(ROOT, test ? "dist-next-test" : "dist-next"));
@@ -61,7 +62,7 @@ async function build() {
     const code = toFactory(r.outputFiles[0].text, name), file = `f/${name.replace("/", "-")}.js`;
     if (out.has(file)) throw new Error(`${file} is written twice`);
     out.set(file, code);
-    parts.set(name, { file, bytes: Buffer.byteLength(code), needs: used.filter((k) => k.startsWith("rx-link:")).map((k) => k.slice(8)).filter((n) => n !== "core"), inputs: used.filter((k) => !k.includes(":")) });
+    parts.set(name, { file, bytes: Buffer.byteLength(code), needs: used.filter((k) => k.startsWith("rx-link:")).map((k) => k.slice(8)).filter((n) => n !== "core"), inputs: new Map(used.filter((k) => !k.includes(":")).map((k) => [k, meta.inputs[k].bytesInOutput])) });
   };
   for (const f of found.features) await one(f.name, `export { start } from ${JSON.stringify("./" + rel(f.file))};`);
   for (let more = true; more;) { // a shared file or a part may need others
@@ -88,6 +89,7 @@ async function build() {
     const r = await esbuild.build({ ...base, format: "iife", outdir: "x", ...options, plugins: [tablesPlugin({ ...tables, "rx:features": { EVERYWHERE, LISTED, PATTERN: pages.all },
       ...extra }), rulesPlugin, ...plugins] });
     out.set(file, r.outputFiles[0].text);
+    return Object.values(r.metafile.outputs)[0].inputs;
   };
   await bundle("content/core.js", { ...testing, entryPoints: [path.join(SRC, "core/boot.ts")] });
   const early = [];
@@ -101,16 +103,17 @@ async function build() {
   // ── the worker, and its parts: w/<area>-<name>.js, each putting one factory where core/worker/parts.ts finds it ──
   const workerParts = new Map(), partCall = (code) => code.replace(/import\("rx-part:([^"]+)"\)/g, (_, n) => `__rxPart(${JSON.stringify(n)})`);
   const MODULES = found.workers.map((w, i) => `import { worker as w${i} } from ${JSON.stringify("./" + rel(w))};`).join("\n") + `\nexport const MODULES = [${found.workers.map((_, i) => "w" + i)}];\n`;
-  const background = () => bundle("background.js", { entryPoints: [path.join(SRC, "core/worker/main.ts")], extra: { "rx:worker": MODULES + `export const PARTS = ${JSON.stringify([...workerParts.keys()])};` } }, [workerPlugin(exportsOf, hear(workerParts))]);
+  const background = async () => checkWorker("background.js", await bundle("background.js", { entryPoints: [path.join(SRC, "core/worker/main.ts")], extra: { "rx:worker": MODULES + `export const PARTS = ${JSON.stringify([...workerParts.keys()])};` } }, [workerPlugin(exportsOf, hear(workerParts))]));
   await background();
   for (let more = workerParts.size > 0; more;) {
     more = false;
     for (const [name, file] of [...workerParts]) if (!parts.has("worker " + name)) {
       more = true;
       const r = await esbuild.build({ ...base, stdin: { contents: `export * from ${JSON.stringify("./" + rel(file))};`, resolveDir: SRC, loader: "ts" }, format: "esm", outdir: "x", plugins: [tablesPlugin(tables), rulesPlugin, workerPlugin(exportsOf, hear(workerParts), true)] });
+      checkWorker(name, Object.values(r.metafile.outputs)[0].inputs);
       const code = `__rxPut(${JSON.stringify(name)},${partCall(toFactory(r.outputFiles[0].text, name)).replace(/^export default /, "").replace(/;\n$/, "")});\n`, at = `w/${name.replace("/", "-")}.js`;
       out.set(at, code);
-      parts.set("worker " + name, { file: at, bytes: Buffer.byteLength(code), needs: [], inputs: [] });
+      parts.set("worker " + name, { file: at, bytes: Buffer.byteLength(code), needs: [], inputs: new Map() });
     }
   }
   if (workerParts.size) await background(); // again, now that every part is known
@@ -143,7 +146,7 @@ async function build() {
     for (const f of listed) if (!has(f)) throw new Error(`The manifest lists ${f}, which nobody built`);
     fs.writeFileSync(path.join(dir, "manifest.json"), JSON.stringify(m, null, 2));
   }
-  checkBudgets({ out, parts, limits: found.limits, features: found.features, early, pages: Object.keys(pages.PAGES), settings: settings.all, needs: allNeeds, strict: !watch && !test, dir: path.join(root, targets[0]) });
+  checkBudgets({ out, parts, limits: found.limits, sizes, features: found.features, early, pages: Object.keys(pages.PAGES), settings: settings.all, needs: allNeeds, strict: !watch && !test, dir: path.join(root, targets[0]) });
   console.log(`built ${targets.join(", ")} in ${path.relative(process.cwd(), root) || root}`);
 }
 

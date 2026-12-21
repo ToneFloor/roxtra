@@ -31,15 +31,27 @@ export async function updateFor(uid: number, keys: readonly string[], change: (h
 }
 export const watchFor = (uid: number, keys: readonly string[], run: (now: Items) => void): () => void => watchKeys(keys.map((k) => scoped(k, uid)), (now) => run(strip(uid, now)));
 
-/** 0.8.0 and older kept some lists without an account. Give them to `uid`, once per group (the mark is the same as before). A value the account
- *  already has always wins, and then the old one stays where it is: nothing is ever dropped. */
-export async function adopt(uid: number, group: string, keys: readonly string[], now = Date.now()): Promise<void> {
-  const mark = `rx.us.mig.${group}`;
-  if ((await readKeys([mark]))[mark] !== undefined) return;
-  await update([mark, ...keys, ...keys.map((k) => scoped(k, uid))], (have) => {
+/** Lists that 0.7 kept without an account, by the name of their mark ("rx.us.mig.<name>"). A family moves as a whole: once its mark is set, a
+ *  list that was left out would never move. Names and keys are on people's computers: never change them. */
+const FAMILIES: Readonly<Record<string, readonly string[]>> = {
+  fr: ["roxtra.friends.pins", "roxtra.friends.track"], bm: ["roxtra.gameBookmarks"], dc: ["roxtra.hiddenGames", "roxtra.playlists"], ev: ["roxtra.eventReminders"], ps: ["roxtra.searchHistory"],
+  pn: ["roxtra.profile.notes"], tg: ["roxtra.tags.cats"], sv: ["roxtra.servers.recent", "roxtra.servers.private"], td: ["roxtra.tradeDates"], tr: ["roxtra.tradeRules"], of: ["roxtra.outfitRotator", "roxtra.gameOutfits"],
+  nt: ["pres", "lastSeen", "log", "seen", "seen.t", "seen.i", "friends", "trades", "items", "isnap"].map((k) => "rx.nt." + k), pt: ["rx.pt.recent", "rx.pt.games"],
+};
+/** Give a family's old lists to `uid`, the signed-in account, once. Call it before the first read. `more`: keys the table can't know (playtime's
+ *  months). A value the account already has always wins, and then the old one stays where it is: nothing is ever dropped. */
+export async function adopt(uid: number, family: string, more: readonly string[] = [], now = Date.now()): Promise<void> {
+  const mark = `rx.us.mig.${family}`, keys = [...new Set([...FAMILIES[family] ?? [], ...more])];
+  const first = await readKeys([mark, ...keys]);
+  if (first[mark] !== undefined) return;
+  // outfits belong to the account that started the rotator, not to whoever opens a page first
+  const to = (family === "of" ? userId((first["roxtra.outfitRotator"] as { userId?: unknown } | null | undefined)?.userId) : null) ?? uid;
+  const old = keys.filter((k) => first[k] !== undefined);
+  // all of it in one write, mark included: stopped halfway, the rest would go to whoever signs in next
+  await update([mark, ...old, ...old.map((k) => scoped(k, to))], (have) => {
     if (have[mark] !== undefined) return null;
-    const next: Items = { [mark]: { to: uid, at: now } };
-    for (const k of keys) if (have[k] !== undefined && have[scoped(k, uid)] === undefined) { next[scoped(k, uid)] = have[k]; next[k] = null; }
+    const next: Items = { [mark]: { to, at: now } };
+    for (const k of old) if (have[k] !== undefined && have[scoped(k, to)] === undefined) { next[scoped(k, to)] = have[k]; next[k] = null; }
     return next;
   });
 }

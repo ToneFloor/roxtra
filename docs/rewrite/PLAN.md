@@ -68,7 +68,7 @@ A full rewrite of the extension, from scratch. Faster than 0.8.0, better looking
 
 ## Cloud limits
 
-- Cloud agents write and review code, and run the type check, the unit tests and the build. Nothing heavier: no job over 2 minutes of full CPU, no video encoding, no browser test suites. Name the command in your report and it gets run on the owner's PC.
+- Cloud agents write and review code, and run the type check, the unit tests and the build. Your own `*.browser.mjs` checks are fine too, one file at a time, each under a minute. Nothing heavier: no job over 2 minutes of full CPU, no video encoding, no old e2e suites. Name the command in your report and it gets run on the owner's PC.
 - Leave no background job or idle sandbox running.
 
 ## Reports
@@ -121,3 +121,4 @@ Say what is done, what is not, and what you did not check. "Done" needs the comm
 42. **Small pages** (messages, search, private server, other) have about 2 KB of room. Features there load the UI kit when the user first needs it, never at page start.
 43. The area's shared file is `public.ts`. A `public.shared.ts` that only passes it on is removed once nobody imports it.
 44. No blur, fade or filter on a frame that can ask for a confirm: the kit refuses presses it can't see clearly. Mask inside the frame instead.
+45. **Buying, sending, deleting, unfriending, leaving and account switching always go through the kit's `confirm`**, never a plain button. Its press button is asleep for the first half second: tests wait until it is enabled.

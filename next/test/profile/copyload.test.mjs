@@ -1,0 +1,55 @@
+// Copy outfit, the asking part. Breaks if an answer that never came counts as "not owned", "not for sale" or "no Robux": then it could be bought.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { fakeChrome, fakeRoblox, load } from "../kit.mjs";
+
+const ITEMS = [{ id: 1, name: "Hat", typeId: 8 }, { id: 2, name: "Shirt", typeId: 11 }, { id: 3, name: "Torso", typeId: 27 }];
+const life = () => ({ signal: new AbortController().signal });
+const DOWN = { status: 400 };
+/** Hat owned, shirt R$ 5, torso only in bundle 9 for R$ 170. `over(url)` may answer instead. */
+const world = async (over = () => null) => {
+  fakeChrome();
+  globalThis.location = { protocol: "chrome-extension:" };
+  globalThis.document = { hidden: false, addEventListener() {}, querySelector: (s) => s.includes("user-data") ? { dataset: { userid: "5" } } : s.includes("csrf") ? { dataset: { token: "t" } } : null };
+  const asked = fakeRoblox((q) => over(q.url, q) ?? (
+    q.url.includes("/is-owned") ? { json: q.url.includes("/Asset/1/") }
+      : q.url.includes("/items/details") ? { json: { data: q.body.items.map((i) => i.itemType === "Bundle" ? { id: 9, itemType: "Bundle", name: "Knight", price: 170 } : i.id === 3 ? { id: 3, itemType: "Asset", name: "Torso", isOffSale: true, priceStatus: "Off Sale" } : { id: i.id, itemType: "Asset", name: `Real ${i.id}`, price: 5 }) } }
+        : q.url.includes("/bundles") ? { json: { data: [{ id: 9, name: "Knight", bundleType: "BodyParts", items: [{ id: 3, type: "Asset" }] }] } }
+          : q.url.includes("/currency") ? { json: { robux: 40 } } : DOWN));
+  const L = await load("features/profile/copy/load.ts", { code: `export * from "./features/profile/copy/load"; export { buyPlan } from "./features/profile/copy/lines";` });
+  const stages = async (viewer = 5) => { const seen = []; await L.lines(life(), ITEMS, viewer, (l, checking) => seen.push({ checking, l })); return seen; };
+  return { ...L, asked, stages, plan: (l) => L.buyPlan(l, new Set(), new Set()).map((x) => `${x.key} ${x.expected}`) };
+};
+
+test("prices come first and offer nothing yet; then what is owned, and the bundle", async () => {
+  const w = await world(), seen = await w.stages(), end = seen.at(-1);
+  assert.deepEqual(seen.map((s) => s.checking), [true, false]);
+  assert.deepEqual(seen[0].l.map((l) => l.owned), [null, null, null]);
+  assert.deepEqual(w.plan(seen[0].l), [], "nothing can be bought before ownership is known");
+  assert.deepEqual(end.l.map((l) => [l.key, l.status]), [["Asset:1", "owned"], ["Asset:2", "onsale"], ["Asset:3", "inbundle"], ["Bundle:9", "onsale"]]);
+  assert.deepEqual(w.plan(end.l), ["Asset:2 5", "Bundle:9 170"]);
+});
+test("ownership that can't be read is unknown, never 'no'", async () => {
+  for (const bad of [DOWN, { json: null }, { json: "true" }, { json: { owned: false } }]) {
+    const w = await world((u) => u.includes("/Asset/2/is-owned") ? bad : null), l = (await w.stages()).at(-1).l;
+    assert.equal(l.find((x) => x.id === 2).owned, null);
+    assert.deepEqual(w.plan(l), ["Bundle:9 170"]);
+  }
+  const w = await world((u) => u.includes("/Bundle/9/is-owned") ? DOWN : null);
+  assert.deepEqual(w.plan((await w.stages()).at(-1).l), ["Asset:2 5"], "the same for a bundle");
+});
+test("prices that can't be read: nothing to buy, and not called off sale", async () => {
+  const w = await world((u) => u.includes("/items/details") ? DOWN : null), l = (await w.stages()).at(-1).l;
+  assert.deepEqual(l.map((x) => x.status), ["owned", "unknown", "unknown"]);
+  assert.deepEqual(w.plan(l), []);
+});
+test("the balance is a number Roblox sent, or unknown", async () => {
+  assert.equal(await (await world()).balance(life(), 5), 40);
+  for (const bad of [DOWN, { json: {} }, { json: { robux: "40" } }, { json: { robux: -1 } }, { json: { robux: 1.5 } }]) assert.equal(await (await world((u) => u.includes("/currency") ? bad : null)).balance(life(), 5), null);
+});
+test("logged out: prices only, no question about an account", async () => {
+  const w = await world(), seen = await w.stages(null);
+  assert.deepEqual(seen.map((s) => s.checking), [false]);
+  assert.ok(!w.asked.some((q) => /is-owned|currency/.test(q.url)));
+  assert.deepEqual(w.plan(seen[0].l), []);
+});

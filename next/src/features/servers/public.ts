@@ -25,3 +25,7 @@ export { NAME_MAX, normalizePs, type Ps } from "./private/parse";
 
 // ── playtime ──
 export { addDays, dayKey, dayTotals, formatDuration, formatHours, mergeMonths, playtimeKeys, topGames, totalInWindow, universeForPlace, type DayMap, type GameInfo } from "./playtime/model";
+/** Opens the Playtime page: `send(openPlaytime)` from core/messages. */
+export { openPlaytime } from "./playtime/messages";
+/** Worker only, at the top level of your worker.ts: put ids into the once-a-minute presence check and get its answer. */
+export { rideAlong, type Rider } from "./playtime/riders";

@@ -10,7 +10,7 @@ export async function me(f: Fetch): Promise<number | Failure> {
   const r = await request("https://users.roblox.com/v1/users/authenticated", {}, f);
   if (!r.ok) return refusal(r);
   const id = isObj(r.data) ? posInt(r.data.id) : null;
-  if (!id) return fail("signed_out", "Could not tell which account is signed in to Roblox in the browser.");
+  if (!id) return fail("logged_out", "No Roblox login in the browser.");
   if (mark && mark === await loginMark()) known = { mark, id };
   return id;
 }

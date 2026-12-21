@@ -1,5 +1,7 @@
 // Saved data. What breaks: one tab erasing another's change, a failed read turning into an empty list, one account seeing another's list.
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import * as esbuild from "esbuild";
 import { beforeEach, test } from "node:test";
 import { fakeChrome, fakePage, load, startWorker } from "../kit.mjs";
 
@@ -51,6 +53,30 @@ test("lists from before accounts existed go to one account, once, and never over
   Object.assign(data, { "rx.a": 1, "rx.b": 2, "rx.b@7": "mine" });
   await (await tab()).adopt(7, "g", ["rx.a", "rx.b"], 5); await (await tab()).adopt(8, "g", ["rx.a", "rx.b"], 6);
   assert.deepEqual(data, { "rx.a@7": 1, "rx.b": 2, "rx.b@7": "mine", "rx.us.mig.g": { to: 7, at: 5 } });
+});
+
+test("a family moves whole, whoever asks first and for whatever list; outfits go to the account that started the rotator", async () => {
+  Object.assign(data, { "roxtra.friends.pins": [1], "roxtra.friends.track": [2], "roxtra.outfitRotator": { userId: 9 }, "roxtra.gameOutfits": { a: 1 } });
+  const a = await tab();
+  await a.adopt(7, "fr", ["roxtra.friends.track"], 5); await a.adopt(7, "of", [], 5);
+  assert.deepEqual([data["roxtra.friends.pins@7"], data["roxtra.friends.track@7"], data["roxtra.gameOutfits@9"], data["roxtra.gameOutfits@7"], data["rx.us.mig.of"]], [[1], [2], { a: 1 }, undefined, { to: 9, at: 5 }]);
+  // two years of playtime, in ONE write: split up, a browser that closes halfway leaves the rest for whoever signs in next
+  const months = Array.from({ length: 24 }, (_, i) => `rx.pt.m.${i}`), set = chrome.storage.local.set, writes = [];
+  for (const k of ["rx.pt.recent", "rx.pt.games", ...months]) data[k] = k;
+  chrome.storage.local.set = (v) => { writes.push(Object.keys(v).length); return set.call(chrome.storage.local, v); };
+  await a.adopt(7, "pt", months, 5);
+  assert.deepEqual(writes, [27]);
+  assert.ok(months.every((k) => data[`${k}@7`] === k && !(k in data)) && data["rx.us.mig.pt"]);
+});
+
+test("0.8.0 knows the same families", { skip: !fs.existsSync("src/shared/userStores.ts") }, async () => {
+  const r = await esbuild.build({ stdin: { contents: `export { ALL_GROUPS } from "./userStores"; export { NT_USER_BASES } from "./notify"; export { PT_USER_BASES } from "./playtime";`, resolveDir: "src/shared", loader: "ts" }, bundle: true, format: "esm", write: false, logLevel: "error" });
+  const old = await import("data:text/javascript;base64," + Buffer.from(r.outputFiles[0].text).toString("base64")), a = await tab();
+  for (const { name, bases } of [...old.ALL_GROUPS, { name: "nt", bases: old.NT_USER_BASES }, { name: "pt", bases: old.PT_USER_BASES }]) {
+    for (const k of bases) data[k] = { v: k };
+    await a.adopt(3, name);
+    for (const k of bases) assert.deepEqual([data[k], data[`${k}@3`]], [undefined, { v: k }], k);
+  }
 });
 
 test("watchers hear their own keys only, from any tab, until they stop", async () => {
