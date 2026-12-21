@@ -1,5 +1,5 @@
 import { report, type Feature, type Start } from "../../../core";
-import { saveSettings } from "../save";
+import { saveSettings } from "../../../core/settings/save";
 import { MENU_BTN, menuShown, ownsMenuButton, sidebarCss, type BarOpts } from "./sidebar";
 
 export const feature: Feature = { on: { any: ["bar.sidebarTiny", "bar.sidebarToggle", "bar.sidebarPinned"] }, pages: "*", when: "now" };

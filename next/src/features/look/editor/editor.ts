@@ -1,5 +1,6 @@
 // The Layout editor: a side panel next to the page it changes. Opened from the gear menu and from "Customize Home" (openLayout).
-import { h, type Feature, type SettingId, type Start } from "../../../core";
+import { h, report, setting, watchSettings, type SettingId } from "../../../core";
+import { saveSettings } from "../../../core/settings/save";
 import { button, icon, iconButton, type Child, type Dialog } from "../../../ui";
 import { disclosure, reorder, tabs } from "../../../ui/flow.shared";
 import { textField, toggle } from "../../../ui/forms.shared";
@@ -8,13 +9,10 @@ import { sortable } from "../../../ui/list.shared";
 import { toast } from "../../../ui/toast.shared";
 import { confirm, openDialog } from "../../../ui/window.shared";
 import { addLink, emptyList, emptyLayout, exportLayout, importLayout, normalizeLayout, removeLink, type Entry, type LayoutCfg, type ListCfg, type Region } from "../layout/model";
-import { watchLayout, type LayoutTab } from "../public.shared";
-import { saveSettings } from "../save";
-import { summon } from "../summon";
+import { watchLayout, type LayoutTab } from "../public";
+import { door } from "../door.shared";
 import { away, entries, liveItems, moved, shown } from "./lists";
 import { editLayout } from "./store";
-
-export const feature: Feature = { on: "layout.editor", pages: "*", when: { hover: "#rx-want-editor" } };
 
 const NAMES: Readonly<Record<Region, string>> = { sidebar: "Sidebar", topbar: "Top bar", home: "Home" };
 const RETRO: readonly (readonly [SettingId & `retro.${string}`, string])[] = [["retro.header", "Classic blue top bar"], ["retro.flat", "Flat bordered buttons"], ["retro.compact", "Tighter spacing"]];
@@ -30,8 +28,18 @@ const CSS = `
 .bar>:first-child:last-child{margin-left:-12px}
 .line{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px}`;
 
-export const start: Start = async (ctx) => {
-  let cfg = emptyLayout(), open: Dialog | null = null, tab: LayoutTab = "sidebar", redraw = () => {};
+type Editor = { show(tab: LayoutTab): void };
+let opened: Promise<Editor> | null = null;
+/** Open the editor on this tab, or go to the tab when it is open. */
+export async function open(tab: LayoutTab): Promise<void> {
+  if (opened) return (await opened).show(tab);
+  opened = editor(tab);
+  try { await opened; } catch { opened = null; toast({ kind: "bad", text: "Could not read your saved layout. Reload the page and try again." }); }
+}
+
+async function editor(tab: LayoutTab): Promise<Editor> {
+  const life = new AbortController(), undo = (run: () => void) => life.signal.addEventListener("abort", run, { once: true });
+  let cfg = emptyLayout(), redraw = () => {};
   const failed = (e: unknown) => { toast({ kind: "bad", text: e instanceof Error && e.message ? e.message : "Could not save this change." }); throw e; };
   /** Save an edit. With `said`: tell it, with a way back. */
   const edit = async (change: (now: LayoutCfg) => Partial<LayoutCfg> | null, said?: string): Promise<void> => {
@@ -44,13 +52,13 @@ export const start: Start = async (ctx) => {
     let live = liveItems(r);
     const list = h("ul", { class: "rows", "aria-label": NAMES[r] }), rows = new Map<string, { el: HTMLElement; show(e: Entry): void }>(), rest = h("p", { class: "note muted small", role: "status" });
     const row = (e: Entry) => {
-      const on = toggle({ label: `Show ${e.label}`, hideLabel: true, checked: !e.hidden, onChange: (v) => r === "home" && e.key === "event" ? saveSettings({ "home.hideEvent": !v }).catch(failed) : edit((now) => ({ [r]: shown(r, now, live, ctx.get, e.key, v) })) });
+      const on = toggle({ label: `Show ${e.label}`, hideLabel: true, checked: !e.hidden, onChange: (v) => r === "home" && e.key === "event" ? saveSettings({ "home.hideEvent": !v }).catch(failed) : edit((now) => ({ [r]: shown(r, now, live, setting, e.key, v) })) });
       const el = h("li", { class: "row", "data-key": e.key }, h("span", { class: "grip", role: "button", tabindex: 0, "aria-label": `Move ${e.label}` }, icon(iGrip)), h("b", { title: e.url }, e.label),
         e.url ? iconButton({ icon: iClose, label: `Remove ${e.label}`, size: "s", onPress: () => quiet(edit((now) => ({ [r]: removeLink(now[r], e.key) }), `Removed ${e.label}.`)) }).el : null, on.el);
       return { el, show: (x: Entry) => { on.set({ checked: !x.hidden }); el.classList.toggle("off", x.hidden); } };
     };
     const draw = () => {
-      const want = entries(r, cfg, live, ctx.get), keys = new Set(want.map((e) => e.key)), left = away(r, cfg, live);
+      const want = entries(r, cfg, live, setting), keys = new Set(want.map((e) => e.key)), left = away(r, cfg, live);
       for (const k of [...rows.keys()]) if (!keys.has(k)) rows.delete(k);
       for (const e of want) { if (!rows.has(e.key)) rows.set(e.key, row(e)); rows.get(e.key)!.show(e); }
       const els = want.map((e) => rows.get(e.key)!.el), now = [...list.children].filter((c) => !c.hasAttribute("data-rx-leaving"));
@@ -58,9 +66,9 @@ export const start: Start = async (ctx) => {
       rest.textContent = left ? `${left} saved ${left === 1 ? "row is" : "rows are"} not on this page right now. ${left === 1 ? "It keeps its" : "They keep their"} place.` : "";
       rest.hidden = !left;
     };
-    sortable(list, { grip: ".grip", signal: ctx.signal, label: (el) => el.querySelector("b")?.textContent ?? "", onMove: (_, to) => {
+    sortable(list, { grip: ".grip", signal: life.signal, label: (el) => el.querySelector("b")?.textContent ?? "", onMove: (_, to) => {
       const order = [...list.children].filter((c) => !c.hasAttribute("data-rx-leaving")).map((c) => c.getAttribute("data-key")!), key = order[to]; // the row is there already
-      if (key) quiet(edit((now) => { const next = moved(r, now, live, ctx.get, key, order[to + 1] ?? null); return next && { [r]: next }; }).finally(draw));
+      if (key) quiet(edit((now) => { const next = moved(r, now, live, setting, key, order[to + 1] ?? null); return next && { [r]: next }; }).finally(draw));
     } });
     redraw = () => { const fresh = liveItems(r); if (fresh.length) live = fresh; draw(); };
     draw();
@@ -85,8 +93,8 @@ export const start: Start = async (ctx) => {
   }
 
   function moreTab(): Child {
-    const switches = RETRO.map(([id, label]) => ({ id, t: toggle({ label, checked: ctx.get(id), onChange: (v) => saveSettings({ [id]: v }).catch(failed) }) }));
-    redraw = () => { for (const { id, t } of switches) t.set({ checked: ctx.get(id) }); };
+    const switches = RETRO.map(([id, label]) => ({ id, t: toggle({ label, checked: setting(id), onChange: (v) => saveSettings({ [id]: v }).catch(failed) }) }));
+    redraw = () => { for (const { id, t } of switches) t.set({ checked: setting(id) }); };
     const text = textField({ label: "Layout as text", rows: 6 });
     const copy = button({ label: "Copy my layout", size: "s", onPress: () => { const t = exportLayout(cfg); text.set({ value: t, error: null }); navigator.clipboard.writeText(t).then(() => toast({ kind: "good", text: "Layout copied." }), () => { text.input.focus(); text.input.select(); toast({ text: "Press Ctrl+C to copy the text." }); }); } });
     const load = button({ label: "Import", kind: "primary", size: "s", onPress: () => { const { cfg: next, error } = importLayout(text.input.value); text.set({ error: error ?? null }); if (next) quiet(edit(() => next, "Layout imported.")); } });
@@ -96,21 +104,12 @@ export const start: Start = async (ctx) => {
       disclosure({ label: "Copy or import a layout", body: h("div", { class: "stack" }, text.el, h("div", { class: "bar" }, copy.el, load.el)) }).el, h("div", { class: "bar" }, all.el)];
   }
 
-  let pages: ReturnType<typeof tabs<LayoutTab>> | null = null;
-  const show = (to: string) => {
-    if (to === "sidebar" || to === "topbar" || to === "home" || to === "more") tab = to;
-    if (open) { pages?.set({ value: tab }); redraw(); return; }
-    pages = tabs<LayoutTab>({ label: "Layout", value: tab, tabs: [{ value: "sidebar", label: "Sidebar" }, { value: "topbar", label: "Top bar" }, { value: "home", label: "Home" }, { value: "more", label: "More" }],
-      panel: (v) => { tab = v; return h("div", null, ...[v === "more" ? moreTab() : listTab(v)].flat() as Child[] as Node[]); } });
-    open = openDialog({ title: "Layout", at: "side", css: CSS, body: pages.el, onClose: () => { open = null; redraw = () => {}; } });
-    open.root.host.id = "rx-lay";
-  };
-
-  summon("nav"); // so the very first move already glides
-  ctx.undo(() => open?.close());
-  ctx.on(document, "pointerover", (e) => { if (e.target instanceof HTMLElement && e.target.id === "rx-want-editor") show(e.target.dataset.rxTab ?? ""); }, { capture: true });
-  ctx.watch(["home.order", "home.hideEvent", ...RETRO.map(([id]) => id)], () => redraw());
-  const first = ctx.hit instanceof HTMLElement ? ctx.hit.dataset.rxTab ?? "" : "";
-  try { await watchLayout(ctx, (raw) => { cfg = normalizeLayout(raw); redraw(); }); } catch { toast({ kind: "bad", text: "Could not read your saved layout. Reload the page and try again." }); return; }
-  show(first);
-};
+  door.nav?.().catch((e) => report("layout", e)); // so the very first move already glides
+  await watchLayout({ undo, signal: life.signal }, (raw) => { cfg = normalizeLayout(raw); redraw(); });
+  const pages = tabs<LayoutTab>({ label: "Layout", value: tab, tabs: [{ value: "sidebar", label: "Sidebar" }, { value: "topbar", label: "Top bar" }, { value: "home", label: "Home" }, { value: "more", label: "More" }],
+    panel: (v) => h("div", null, ...[v === "more" ? moreTab() : listTab(v)].flat() as Child[] as Node[]) });
+  const box: Dialog = openDialog({ title: "Layout", at: "side", css: CSS, body: pages.el, onClose: () => { opened = null; life.abort(); } });
+  box.root.host.id = "rx-lay";
+  undo(watchSettings((moved) => { if (!setting("layout.editor")) box.close(); else if (["home.order", "home.hideEvent", ...RETRO.map(([id]) => id)].some(moved)) redraw(); }));
+  return { show: (to) => pages.set({ value: to }) };
+}
