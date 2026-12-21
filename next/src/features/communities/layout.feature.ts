@@ -5,7 +5,7 @@ import { clean, keep, KEY, listFor, paint } from "./layout";
 import { load, onChange } from "./saved";
 
 const ROW = ".group-profile-header-info .actions-container";
-export const feature: Feature = { on: "groups.layout", pages: ["communities"], when: { appears: ROW } };
+export const feature: Feature = { on: "groups.layout", pages: ["communities"], when: { near: ROW } }; // the first paint is layout.early.ts; this can wait for the header
 const SLIDERS = "M4 7h10M18 7h2M4 17h2M10 17h10M18 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0M10 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0";
 const PARTS = ".group-profile-header>*,.group-details .tab-content>:not(ng-container),.group-details .tab-content>ng-container>*";
 
