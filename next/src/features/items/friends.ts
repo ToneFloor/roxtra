@@ -9,6 +9,12 @@ const AT_ONCE = 8, TTL = 10 * 60_000, KEY = "rx.itm.friends";
 export type FriendOwners = { owners: { id: number; name: string }[]; checked: number; total: number; hidden?: number; failed?: number; stopped?: boolean };
 
 export const friendsOwnText = (n: number): string => (n <= 0 ? "No friend owns this" : n === 1 ? "1 friend owns this" : `${n.toLocaleString("en-US")} friends own this`);
+/** The headline. "No friend" only when every friend answered: an unknown is never a no. */
+export function friendsHeadline(f: FriendOwners): string {
+  if (!f.total) return "No friends yet";
+  if (f.owners.length || f.checked >= f.total) return friendsOwnText(f.owners.length);
+  return f.checked ? `None of the ${f.checked.toLocaleString("en-US")} checked` : "Unknown";
+}
 /** Up to three names. Friends' names are private: always drawn with the "friends" mask. */
 export const ownerNames = (f: Pick<FriendOwners, "owners">): string => (f.owners.length ? `${f.owners.slice(0, 3).map((o) => o.name).join(", ")}${f.owners.length > 3 ? ` and ${f.owners.length - 3} more` : ""}.` : "");
 /** What the number does not cover, and why. */

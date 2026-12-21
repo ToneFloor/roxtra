@@ -1,12 +1,15 @@
 // The only file that can change something about trades: decline (which also cancels an outgoing one) and block. Accepting, sending and
 // countering are not here and nowhere else in this area. Everything it needs is passed in, so every rule below has a test.
+import { sleep, viewer, write, type Life, type Outcome } from "../../../core/net";
 import { sidesOf, type TradeDetail } from "../money/sum";
+import { trade } from "./api";
 import { auditFor, backoffMs, DECLINE_MAX_RETRIES, DECLINE_PACE_MS, doneOutcome, isOpenTrade, type AuditEntry, type Decision, type Direction } from "./rules";
 
-/** done: Roblox said yes. refused: it said no, nothing changed. limited: too many requests, nothing changed. unknown: no answer, it may have worked. */
-export type Answer = { kind: "done" | "refused" | "limited" | "unknown"; status?: number; waitMs?: number };
+/** done: Roblox said yes. refused: it said no, nothing changed. limited: too many requests, nothing changed. unknown: no answer, it may have worked.
+ *  account: someone else is signed in, or that could not be checked. stopped: the view closed first. In both nothing was sent. */
+export type Answer = { kind: "done" | "refused" | "limited" | "unknown" | "account" | "stopped"; status?: number; waitMs?: number };
 export type ActIO = {
-  /** Who is signed in, asked now and not remembered. */
+  /** Who this page is for. The write itself asks Roblox once more, right before it is sent. */
   viewer(): Promise<number | null>;
   /** The trade as it is now, not a copy. */
   trade(tradeId: number): Promise<TradeDetail>;
@@ -18,6 +21,18 @@ export type ActIO = {
   /** Stop was pressed, or the window is gone. Asked before every request that changes something. */
   stopped(): boolean;
 };
+const answer = (o: Outcome<unknown>): Answer => o.state !== "refused" ? { kind: o.state, ...(o.state === "unknown" ? { status: o.status } : {}) }
+  : o.why === "rate" ? { kind: "limited", waitMs: (o.retryAfter ?? 0) * 1000 } : o.why === "account" || o.why === "unchecked" ? { kind: "account" } : o.why === "cancelled" ? { kind: "stopped" } : { kind: "refused", status: o.status };
+/** The real thing. `log`: missing when the rules are off, then there is no log to keep. */
+export const roblox = (life: Life, log?: (list: AuditEntry[]) => Promise<unknown>): ActIO => ({
+  viewer: () => Promise.resolve(viewer()),
+  trade: (id) => trade(life, id, true),
+  decline: (id, as) => write(life, `https://trades.roblox.com/v1/trades/${id}/decline`, { as, body: {} }).then(answer),
+  block: (id, as) => write(life, `https://apis.roblox.com/user-blocking-api/v1/users/${id}/block-user`, { as, body: {} }).then(answer),
+  log: async (e) => { await log?.([e]); },
+  sleep: (ms) => sleep(life, ms).catch(() => undefined), // stopped: asked right after
+  stopped: () => life.signal.aborted,
+});
 /** What the user saw and agreed to. */
 export type Agreed = { decision: Decision; seen: TradeDetail };
 export type Step = { tradeId: number; what: "done" | "skipped" | "failed" | "unknown" };
@@ -52,6 +67,7 @@ export async function declineAll(list: readonly Agreed[], direction: Direction, 
       await io.sleep(backoffMs(++hits, (answer.waitMs ?? 0) / 1000)); // refused before anything happened: asking again is safe
       if (io.stopped()) return end("stopped");
     }
+    if (answer?.kind === "account" || answer?.kind === "stopped") return end(answer.kind);
     run.left--;
     const what: Step["what"] = skip ? "skipped" : answer?.kind === "done" ? "done" : answer?.kind === "unknown" ? "unknown" : "failed";
     const why = skip || (what === "unknown" ? "No answer from Roblox: it may have worked. Check it before you try again" : answer?.kind === "limited" ? "Roblox is limiting requests" : `Roblox refused (${answer?.status ?? "?"})`);
@@ -64,7 +80,7 @@ export async function declineAll(list: readonly Agreed[], direction: Direction, 
   return run;
 }
 
-export type Blocked = { blocked: Answer["kind"] | "account"; declined: "" | "done" | "skipped" | "failed" | "unknown" };
+export type Blocked = { blocked: Answer["kind"]; declined: "" | "done" | "skipped" | "failed" | "unknown" };
 /** Block one person and, when asked, decline the trade it was about. */
 export async function blockTrader(o: { seen: TradeDetail; decision: Decision; alsoDecline: boolean }, me: number, io: ActIO): Promise<Blocked> {
   const them = sidesOf(o.seen, me)?.theirs.user;

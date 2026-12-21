@@ -1,7 +1,7 @@
 // The server list, quick join, dice and play mode in the built extension:  node next/build.mjs && node next/test/servers/list.browser.mjs
 // Breaks if: something is asked before the tab opens, sorting asks again, one press asks twice, a script-made click launches, or Play does nothing.
 import { openBrowser } from "../browser.mjs";
-import { catchLaunches, checker, gamePage, ME, PLACE, roblox, target } from "./mock.mjs";
+import { catchLaunches, checker, foreign, gamePage, ME, ours, PLACE, roblox, target } from "./mock.mjs";
 
 const { check, end } = checker(), shots = process.env.RX_SHOTS;
 const b = await openBrowser({ settings: {} });
@@ -90,5 +90,5 @@ try {
   await four.waitForSelector("#rx-quick-chev"); await four.waitForTimeout(300);
   await four.click("#rbx-play"); await four.waitForTimeout(500);
   check("a Buy button stays Roblox's", launched.length === 0, launched.map(target));
-  check("no leaks, no page errors", !b.leaks.length && !b.errors.filter((e) => !/Failed to load resource|429/.test(e)).length, { leaks: b.leaks, errors: b.errors });
+  check("no other request of ours, no page errors", !ours(b).length && !b.errors.filter((e) => !foreign(e)).length, { leaks: ours(b), errors: b.errors });
 } finally { await b.close(); end(); }

@@ -1,7 +1,7 @@
 // The one way ROXTRA changes a private server: confirm, check again, send once, read what is true now.
 // Every connection is passed in, so all of it runs in a test.
 import type { Outcome } from "../../../core/net";
-import type { Gate } from "./gate";
+import type { Gate } from "../../catalog-buying/public";
 import { applyChange, blocked, describe, normalizePs, requestFor, spends, type Change, type Ps } from "./model";
 
 export type IO = {

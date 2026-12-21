@@ -16,7 +16,8 @@ export async function serve(port = 0) {
 }
 export async function browser() {
   const { chromium } = await import("playwright");
-  return chromium.launch({ executablePath: process.env.CHROME ?? (fs.existsSync("/usr/bin/chromium") ? "/usr/bin/chromium" : undefined) });
+  const exe = process.env.CHROME ?? (fs.existsSync("/usr/bin/chromium") ? "/usr/bin/chromium" : null);
+  return chromium.launch(exe ? { executablePath: exe } : { channel: "chromium" }); // the full browser: the cut-down headless one crashes on some PCs
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -24,12 +25,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   else {
     const s = await serve(), b = await browser(), dir = path.join(root, "docs/rewrite/shots"), bad = [];
     fs.mkdirSync(dir, { recursive: true });
-    const shots = [["kit-dark", "theme=dark", true], ["kit-light", "theme=light", true], ["kit-forest", "theme=forest", true], ["settings-dark", "view=settings"], ["settings-light", "view=settings&theme=light"], ["servers-dark", "view=servers"], ["servers-light", "view=servers&theme=light"], ["accounts-dark", "view=accounts"], ["accounts-light", "view=accounts&theme=light"]];
+    const shots = [["kit-dark", "theme=dark", true], ["kit-light", "theme=light", true], ["kit-forest", "theme=forest", true], ["settings-dark", "view=settings"], ["settings-light", "view=settings&theme=light"], ["servers-dark", "view=servers"], ["servers-light", "view=servers&theme=light"], ["confirm-dark", "view=question"], ["confirm-light", "view=question&theme=light"], ["accounts-dark", "view=accounts"], ["accounts-light", "view=accounts&theme=light"]];
     await Promise.all(shots.map(async ([name, query, full]) => {
       const p = await b.newPage({ viewport: { width: 1280, height: 860 } });
       p.on("console", (m) => { if (m.type() === "error" || m.type() === "warning") bad.push(`${name}: ${m.text()}`); });
       p.on("pageerror", (e) => bad.push(`${name}: ${e.message}`));
-      await p.goto(`${s.url}?${query}`); await p.waitForSelector("html[data-ready]"); await p.evaluate(() => document.fonts.ready); if (full) await p.setViewportSize({ width: 1280, height: await p.evaluate(() => document.documentElement.scrollHeight) }); await p.waitForTimeout(500);
+      await p.goto(`${s.url}?${query}`); await p.waitForSelector("html[data-ready]"); await p.evaluate(() => document.fonts.ready); if (full) await p.setViewportSize({ width: 1280, height: await p.evaluate(() => document.documentElement.scrollHeight) }); await p.waitForTimeout(800);
       await p.screenshot({ path: path.join(dir, `${name}.png`) });
       await p.close();
     }));

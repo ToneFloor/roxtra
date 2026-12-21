@@ -1,5 +1,5 @@
 {
- "//": "old: bytes 0.8.0 injects per page (commit 8921a19, node scripts/page-bytes.mjs on its build). A page may cost half of that. core, theme and early: limits for those files. worker: background.js. part: any feature, shared or lazy file; an area sets its own in features/<area>/budgets.json, e.g. { \"avatar/editor\": 90000 }.",
+ "//": "old: bytes 0.8.0 injects per page (commit 8921a19, node scripts/page-bytes.mjs on its build). A page may cost half of that. core, theme and early: limits for those files. worker: background.js. part: any feature, shared or lazy file. An area sets its own in features/<area>/budgets.json: { \"avatar/editor\": 90000, \"worker mcp/runtime\": 20000, \"avatar/stacking\": 4000 } (a file, a worker part, an early script).",
  "core": 17408,
  "theme": 4096,
  "early": 2048,

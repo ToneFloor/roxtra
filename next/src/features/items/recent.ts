@@ -34,6 +34,8 @@ export type RecentChange =
   | { do: "remove"; item: ItemRef }
   /** Clears what the list held when you pressed it: an item opened later in another tab stays. */
   | { do: "clear"; until: number };
+/** For "Clear": now, or later when the clock was ahead while an item was saved. */
+export const clearUntil = (shown: readonly Recent[], now: number): number => Math.max(now, ...shown.map((e) => e.at));
 export function applyChange(list: readonly Recent[], c: RecentChange): Recent[] {
   switch (c.do) {
     case "view": return pushRecent(list, { id: c.item.id, type: c.item.type, name: c.name.slice(0, 120), price: list.find((e) => same(e, c.item))?.price, at: c.at });

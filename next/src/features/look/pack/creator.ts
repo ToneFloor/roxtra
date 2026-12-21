@@ -106,7 +106,8 @@ export function openCreator(o: CreatorOptions): HTMLElement {
       if (!el) { void exit(hot, { to: "fade", remove: false }); return; }
       tag.textContent = partName(el.dataset.part);
       tag.style.top = el.offsetTop < 24 ? "4px" : ""; tag.style.left = el.offsetTop < 24 ? "4px" : "";
-      if (hot.hidden) { hot.style.width = ""; hot.hidden = false; void enter(hot, { from: "fade" }); }
+      hot.style.width = ""; // it appears on the next part: a sliding box would stretch the name in it
+      if (hot.hidden) { hot.hidden = false; void enter(hot, { from: "fade" }); }
       glide(hot, el);
     });
     view.addEventListener("pointerleave", () => { over = null; if (!hot.hidden) void exit(hot, { to: "fade", remove: false }); });
