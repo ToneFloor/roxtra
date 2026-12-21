@@ -614,7 +614,7 @@ Sections 0 to 7 are the phase 1 spec. Where they differ from this section, this 
 
 `node next/build.mjs --test`, then `RX_OUT=dist-next-test node next/test/servers/<name>.browser.mjs` for `list`, `private`, `playtime`, `join`. `RX_SHOTS=<folder>` saves pictures.
 
-Old scripts of this area: `RX_OUT=dist-next-test node test/e2e-<name>.mjs` for `servers`, `queuejoin`, `playtime`, `privateserver`, `roulette`. All five are rewritten for the new pages. `e2e-privateserver` passes 25 of 25 on the owner's PC, with the renewal fix in. The other four still have failures there. `e2e-servers` part A loads one real game page, logged out: wait 45 seconds between runs, or set `RX_GAME_HTML`. These touch the area too: `e2e-gameoverview`, `e2e-tiles`, `e2e-home`, `e2e-play-layout`, `e2e-streamer`, `e2e-accounts`, `e2e-settings`.
+Old scripts of this area: `RX_OUT=dist-next-test node test/e2e-<name>.mjs` for `servers`, `queuejoin`, `playtime`, `privateserver`, `roulette`. All five are rewritten for the new pages. `e2e-privateserver` passes 25 of 25 on the owner's PC, with the renewal fix in. Failures in the other old scripts are still to be worked on. `e2e-servers` part A loads one real game page, logged out: wait 45 seconds between runs, or set `RX_GAME_HTML`. These touch the area too: `e2e-gameoverview`, `e2e-tiles`, `e2e-home`, `e2e-play-layout`, `e2e-streamer`, `e2e-accounts`, `e2e-settings`.
 
 ### Different from the spec
 
