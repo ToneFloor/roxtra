@@ -33,10 +33,11 @@ export type Page = {
   readonly path: string;
 };
 
+let made: RegExp | undefined;
 /** `pattern`: rx:features PATTERN, one named group per page. */
 export function readPage(url: URL | Location, pattern: string): Page {
   const { pathname } = url, id = Number(/\/(\d+)(?:\/|$)/.exec(pathname)?.[1]);
-  const groups = new RegExp(pattern, "i").exec(pathname)?.groups ?? {};
+  const groups = (made ??= new RegExp(pattern, "i")).exec(pathname)?.groups ?? {};
   const name = url.hostname === "create.roblox.com" ? "create" : (Object.keys(groups).find((k) => groups[k]) ?? "other") as PageName;
   // "/my" looks like a language but is not one: "/my/avatar"
   return { name, id: id > 0 && Number.isSafeInteger(id) ? id : null, path: pathname.replace(/^\/(?!my\/)[a-z]{2}(-[a-z]{2})?(?=\/)/i, "") };

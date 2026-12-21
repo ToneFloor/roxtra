@@ -54,9 +54,10 @@ export function spentScan(o: { ctx: SpentCtx; account: number; viewer: () => num
   const reset = () => { run++; rows = []; cursor = null; pages = 0; set("idle"); };
   const mine = () => o.viewer() === o.account || (reset(), false);
   const more = async (): Promise<void> => {
-    if (state === "reading" || state === "done" || state === "capped" || !mine()) return;
+    if (state === "reading" || state === "done" || state === "capped") return;
     const me = ++run;
     set("reading");
+    if (!mine()) return;
     for (let i = 0; i < PAGES_A_CLICK; i++) {
       let got: TxPage;
       try { got = await o.page(cursor); } catch { if (me === run && mine()) set("failed"); return; }

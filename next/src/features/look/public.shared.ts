@@ -11,6 +11,8 @@
 //   roxtra    everything else only the viewer should see: playtime, saved outfits, codes, lists
 // Public prices of items are not private.
 //
+// THEME PACKS. The block for the Appearance settings is `themePacks` in "../look/packs.shared"; import it late, it carries the pack format.
+//
 // LAYOUT. Tag the children of a box, then `ctx.style(orderCss(plan, box))`. Our own Home boxes keep their ids (#rx-motd, #rx-home, #rx-dev).
 import type { Ctx } from "../../core";
 import { summon } from "./summon";

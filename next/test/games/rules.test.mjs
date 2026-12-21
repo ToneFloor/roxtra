@@ -48,10 +48,10 @@ test("statRange", () => {
 });
 
 const pass = (id, name) => ({ id, name });
-test("store cards: by link, else by a name only one card and one pass have", () => {
-  const passes = [pass(1, "Gold"), pass(2, "Gold"), pass(3, "VIP"), pass(4, "Pet"), pass(5, "Car")];
-  const cards = [{ id: 2, name: "Gold" }, { id: null, name: "Gold" }, { id: null, name: " VIP " }, { id: null, name: "Pet" }, { id: null, name: "Pet" }, { id: 99, name: "Car" }];
-  assert.deepEqual([...m.matchCards(cards, passes)], [[2, 0], [3, 2]]);
+test("store cards: by link, else by a name only one pass has", () => {
+  const passes = [pass(1, "Gold"), pass(2, "Gold"), pass(3, "VIP"), pass(4, "Pet")];
+  const found = [{ id: null, text: "Pet" }, { id: 2, text: "" }, { id: null, text: "gold" }, { id: null, text: " vip " }, { id: null, text: "VIP" }, { id: 99, text: "Pet" }];
+  assert.deepEqual([...m.matchCards(found, passes)].sort(), [[2, 1], [3, 3], [4, 0]], "Gold is skipped: two passes have that name");
 });
 
 test("the game's name must come from the row of that universe", () => {
