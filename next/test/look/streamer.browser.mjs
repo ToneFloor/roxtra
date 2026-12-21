@@ -5,6 +5,7 @@ import { openBrowser } from "../browser.mjs";
 import { checks, no, sitePage, store, stored, style, until } from "./page.mjs";
 
 const b = await openBrowser({ settings: { "streamer.preset": "streaming" } });
+b.ctx.setDefaultTimeout(5000);
 const HTML = sitePage({ content: `<div id="chat-container">Hi, it's Bo</div><input id="account-field-phone" value="+49 1"><div id="late"></div>` });
 const page = () => b.page("/home", HTML);
 const robux = (p) => p.locator("#nav-robux-amount"), pill = (p) => p.locator("#rx-streamer-pill"), preset = () => stored(b, "roxtra.settings").then((s) => s["streamer.preset"]);

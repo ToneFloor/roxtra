@@ -9,16 +9,16 @@ export const feature: Feature = { on: "always", pages: "*", when: "now" };
 
 // Guess: the notification, phone and app-banner names come from other extensions' lists, not from a live page. A wrong one hides nothing.
 const ADS = ".ads-container,.abp,.abp-container,.ad-slot,[id^=Skyscraper-Abp],[id^=Leaderboard-Abp],[id^=Footer-Abp],.game-ads-container,.profile-ads-container,.sdk-ad,.rbx-ad,.ad-container," +
-  "#notification-stream-popover :is([class*=advertis i],[class*=sponsor i],.ad-container){display:none!important}";
+  "#notification-stream-popover :is([class*=advertis i],[class*=sponsor i]){display:none!important}";
 // Never the plain `.section`: it wraps whole pages, and this makes it the frame of everything fixed inside it
-const LATER = ":is(.container-list,.game-home-page-container>div,[data-testid=home-page-game-grid]){content-visibility:auto;contain-intrinsic-size:auto 320px}";
+const LATER = "body.rbx-body :is(.container-list,.game-home-page-container>div,[data-testid=home-page-game-grid]){content-visibility:auto;contain-intrinsic-size:auto 320px}";
 
 type Pack = { css?: unknown; mode?: unknown } | undefined;
 const LAYOUT = "roxtra.layout";
 
 export const start: Start = async (ctx) => {
   const own = sheet(ctx, "roxtra-page", "roxtra-global"), theme = sheet(ctx, "roxtra-pack");
-  const draw = () => own((ctx.get("ui.hideAds") ? ADS : "") + (ctx.get("perf.skipOffscreen") ? "body.rbx-body " + LATER : ""));
+  const draw = () => own((ctx.get("ui.hideAds") ? ADS : "") + (ctx.get("perf.skipOffscreen") ? LATER : ""));
   draw();
   ctx.watch(["ui.hideAds", "perf.skipOffscreen"], draw);
 
@@ -26,7 +26,7 @@ export const start: Start = async (ctx) => {
   /** A pack made for one mode also switches Roblox's own mode class, so its pictures match. Taking the pack away puts it back. */
   const flip = () => {
     if (!body) return;
-    const { classList } = body, now = classList.contains("dark-theme") ? "dark" : classList.contains("light-theme") ? "light" : "";
+    const { classList } = body, now = /(?:^|\s)(dark|light)-theme(?!\S)/.exec(classList.value)?.[1];
     if (!now) return;
     const want = mode || was || now;
     if (mode) was ||= now; else was = "";
@@ -34,7 +34,7 @@ export const start: Start = async (ctx) => {
   };
   const wear = (p: Pack) => {
     theme(typeof p?.css === "string" ? p.css : "");
-    mode = p?.mode === "light" || p?.mode === "dark" ? p.mode : "";
+    mode = ["light", "dark"].includes(p?.mode as string) ? p?.mode as string : "";
     flip();
   };
   let nav: Promise<void> | null = null;
