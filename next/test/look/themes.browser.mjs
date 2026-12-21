@@ -7,7 +7,7 @@ import * as esbuild from "esbuild";
 import { chromium } from "playwright";
 import { SRC, tablesPlugin } from "../../build/plugins.mjs";
 import { settingsTables } from "../../build/tables.mjs";
-import { checks, closeWelcome, press, settled, style, until } from "./page.mjs";
+import { checks, press, settled, style, until } from "./page.mjs";
 
 const HARNESS = `import { mount } from "./ui"; import { h } from "./core"; import { settingsReady, setting } from "./core/settings/store"; import { swapIn } from "./core/lock"; import { themePacks } from "./features/look/pack/panel";
 const data = window.data = {}, hear = new Set(), tell = (c) => hear.forEach((f) => f(c, "local"));
@@ -26,6 +26,8 @@ async function page({ mode = "dark", embedded = false, creator = "visual", width
   await p.getByText("Roblox's own look").waitFor(); return p;
 }
 const btn = (p, name) => p.getByRole("button", { name, exact: true }), worn = (p) => p.evaluate(() => window.data["roxtra.themePack"] ?? null), css = (p) => p.evaluate(() => window.data["roxtra.themeCss"]?.css ?? "");
+/** Type a pack into the box. After an Apply the box still folds away for a moment: `folded` waits for that, or the typing lands in a box that is leaving. */
+const folded = (p) => until(() => p.locator("textarea").isVisible(), false, "the box folded away", 5000);
 const paste = async (p, pack) => { if (!await p.getByLabel("Theme pack", { exact: true }).last().isVisible()) await press(btn(p, "Paste a pack")); await p.locator("textarea").fill(JSON.stringify(pack)); await press(btn(p, "Look at this pack")); };
 const shot = async (p, name) => { if (process.env.SHOTS) { fs.mkdirSync(process.env.SHOTS, { recursive: true }); await p.waitForTimeout(500); await p.screenshot({ path: path.join(process.env.SHOTS, `${name}.png`), fullPage: true }); } };
 const NS = "xmlns='http://www.w3.org/2000/svg'";
@@ -33,7 +35,6 @@ const PACK = { roxtraTheme: 1, name: "Mine", mode: "dark", colors: { background:
 const field = (p, key) => p.locator(`[data-field="${key}"]`), colour = async (p, key, hex) => { const code = field(p, key).locator("input:not([type=color]):not([type=range])"); await settled(code); await code.fill(hex); };
 const part = (p, name) => p.locator(`#rx-theme-creator [data-part="${name}"]`).first();
 
-await closeWelcome(b.ctx);
 await checks(() => browser.close(), {
   async "look, apply, undo, take off"() {
     const p = await page(); await shot(p, "themes-dark");
@@ -47,7 +48,7 @@ await checks(() => browser.close(), {
     await paste(p, { ...PACK, name: "Bad <b>x</b>", images: { pageBackground: "https://evil.example/a.png" }, icons: { navHome: `<svg ${NS} onload='alert(1)'><script>alert(1)</script><path d='M0 0' fill='currentColor'/></svg>` }, colors: { ...PACK.colors, text: "red;}*{display:none" } });
     await press(p.getByRole("button", { name: /note/ })); await p.getByText(/pageBackground: the image must be/).waitFor(); await press(btn(p, "Apply")); await until(() => worn(p).then((w) => w?.pack.name), "Bad bx/b", "name cleaned");
     const text = await css(p), icons = [...text.matchAll(/base64,([\w+/=]+)/g)].map((m) => atob(m[1])).join(); assert.ok(!/evil|display:none|letter-spacing/.test(text) && icons && !/script|onload/.test(icons));
-    await paste(p, PACK); await press(p.getByRole("checkbox", { name: /own CSS/ })); await press(btn(p, "Apply")); await until(async () => /@scope[^{]*\{\s*h1\{letter-spacing:1px\}/.test(await css(p)), true, "ticked"); await p.close();
+    await folded(p); await paste(p, PACK); await press(p.getByRole("checkbox", { name: /own CSS/ })); await press(btn(p, "Apply")); await until(async () => /@scope[^{]*\{\s*h1\{letter-spacing:1px\}/.test(await css(p)), true, "ticked"); await p.close();
     const q = await page({ embedded: true }); await paste(q, PACK); await q.getByText(/stays off here/).waitFor(); assert.equal(await q.getByRole("checkbox").count(), 0); await press(btn(q, "Apply")); await until(() => worn(q).then((w) => w?.allowCss), false, "no CSS from Roblox's page"); await q.close();
   },
   async "nonsense and a broken storage are said, nothing is written"() {

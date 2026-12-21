@@ -3,6 +3,15 @@
 import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
 
+export const still = (ms) => new Promise((r) => setTimeout(r, ms));
+export const until = async (what, test, ms = 8000) => { const end = Date.now() + ms; for (;;) { const v = await test(); if (v) return v; if (Date.now() > end) throw new Error(`Never happened: ${what}`); await still(50); } };
+/** Until it is fully faded in: a press on something half visible does not count, and a script is faster than any hand. */
+export const settled = async (loc) => { await loc.waitFor(); await until("fully shown", () => loc.evaluate((e) => { let o = 1; for (let x = e; x; x = x.assignedSlot ?? x.parentElement ?? x.getRootNode().host) o *= Number(getComputedStyle(x).opacity); return o > 0.99; })); return loc; };
+/** A new install opens the settings in a tab over ours. A covered tab draws no frames and holds its requests: close it first. */
+export const closeWelcome = async (ctx) => { for (let i = 0; i < 50; i++) { const p = ctx.pages().find((x) => /^chrome-extension:.*options\.html/.test(x.url())); if (p) { await p.close(); return; } await still(100); } };
+/** The kit's confirm, for the old scripts too: its text, its two buttons, and gone. Its yes button sleeps for half a second; a click waits for that. */
+export const confirmOf = (p) => { const box = p.getByRole("alertdialog"); return { box, no: box.locator("footer button").first(), yes: box.locator("footer button").last(), words: async () => (await box.innerText()).replace(/\s+/g, " "), gone: () => box.waitFor({ state: "detached" }) }; };
+
 export const ME = 10, U = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const head = (title, css = "", me = ME) => `<!doctype html><html><head><title>${title}</title>${me ? `<meta name="user-data" data-userid="${me}" data-name="Tester">` : ""}<meta name="csrf-token" data-token="t"><style>body{margin:0;font:14px sans-serif;background:#121215;color:#ddd}a{color:inherit}${css}</style></head>`;
 const TOP = `<div id="right-navigation-header" style="position:fixed;top:0;left:0;right:0;height:40px;z-index:9"><div class="navbar-search" style="width:300px"><input id="navbar-search-input"></div></div>`;
@@ -41,11 +50,10 @@ export async function run(name, settings, checks) {
   const b = await openBrowser({ settings: { "notify.items": false, ...settings } });
   let n = 0;
   try {
+    await closeWelcome(b.ctx);
     await checks(b, (what, ok, more = "") => { n++; assert.ok(ok, `${what} ${typeof more === "string" ? more : JSON.stringify(more)}`); console.log(`PASS ${what}`); });
     console.log(`PASS ${name}: ${n} checks. Not mocked, so refused: ${new Set(b.leaks).size}`); for (const l of new Set(b.leaks)) console.log(`  ${l}`);
   } finally { await b.close(); }
 }
 export const stored = (b, key) => b.worker.evaluate(async (k) => (await chrome.storage.local.get(k))[k], key);
 export const put = (b, items) => b.worker.evaluate((i) => chrome.storage.local.set(i), items);
-export const until = async (what, test, ms = 8000) => { const end = Date.now() + ms; for (;;) { const v = await test(); if (v) return v; if (Date.now() > end) throw new Error(`Never happened: ${what}`); await new Promise((r) => setTimeout(r, 50)); } };
-export const still = (ms) => new Promise((r) => setTimeout(r, ms));

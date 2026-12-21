@@ -39,7 +39,7 @@ export type AppOptions = {
   /** The topic list opened or closed. Narrow screens open it from a button above the list. */
   menu?(open: boolean): void;
 };
-export type App = { go(key: string, quiet?: boolean): void; search(): void; menu(open: boolean): boolean; destroy(): void };
+export type App = { go(key: string, quiet?: boolean): void; search(): void; /** What it shows from outside has changed: draw it again, right here. */ redraw(): void; menu(open: boolean): boolean; destroy(): void };
 
 export async function mountApp(o: AppOptions): Promise<App> {
   const { inRoblox, all, store, signal } = o;
@@ -84,9 +84,9 @@ export async function mountApp(o: AppOptions): Promise<App> {
   async function set(id: string, v: Value): Promise<boolean> {
     const was = values()[id], row = rows.get(id);
     if (was === v) return true;
-    const reset = where() === "changed" && was !== undefined && v === defaults[id] && row?.o.type === "toggle";
+    const reset = where() === "changed" && was !== undefined && v === defaults[id];
     const saving = saves.commit({ [id]: v });
-    if (reset) { offerUndo(`${row.o.title} reset`, { undo: { [id]: was }, expected: { [id]: v } }, row); draw(); }
+    if (reset && row) offerUndo(`${row.o.title} reset`, { undo: { [id]: was }, expected: { [id]: v } }, row);
     const ok = await saving;
     if (!ok) { if (row?.o.type !== "textarea") toast({ text: "Could not save", kind: "bad" }); }
     else if (inRoblox && !reset && !saves.busy && !openUndo) toast({ text: "Saved", kind: "good", ms: 1400 });
@@ -187,7 +187,7 @@ export async function mountApp(o: AppOptions): Promise<App> {
   function sync(ids: readonly string[]): void {
     const hit = new Set(ids);
     for (const r of rows.values()) if (hit.has(r.o.id) || r.o.parent || r.o.requires) paint(r);
-    if (where() === "changed" && ids.length > 1) draw(); else counts();
+    if (where() === "changed") draw(); else counts(); // a setting changed in another tab gets its row here; one being edited keeps its own
     if (hit.has("search.shortcut") || hit.has("search.enabled")) shortcut();
     dock.sync(values()); managed?.sync();
   }
@@ -315,6 +315,7 @@ export async function mountApp(o: AppOptions): Promise<App> {
       if (!next || Object.keys(more).length) return run();
       loadMore().then((m) => { more = m; if (!signal.aborted) run(); }, () => toast({ text: "Search could not be loaded. Try again.", kind: "bad" }));
     },
+    redraw: draw,
     menu(open) { const was = nav.classList.contains("open"); nav.classList.toggle("open", open); if (was !== open) { o.menu?.(open); if (open) void enter(nav, { from: "up" }); } return was; },
     destroy() { openUndo?.(); },
   };

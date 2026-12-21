@@ -9,6 +9,7 @@ export const CSS = `
 .cp-sum dt{color:var(--rx-text-muted)}.cp-sum dd{margin:0;font-weight:600;color:var(--rx-text-strong);font-variant-numeric:tabular-nums}
 .cp-sum .cp-bad,.cp-said.cp-bad{color:var(--rx-neg)}
 .cp-hint{font-size:12px;line-height:16px;color:var(--rx-text-muted)}.cp-hint:empty,.cp-said:empty{display:none}
+.cp-save{display:grid;gap:8px}.cp-save[hidden]{display:none}
 .cp-said{color:var(--rx-text-strong)}
 .cp-list{min-width:0;min-height:320px}
 .cp-list h3{margin:16px 0 4px;font-size:14px;line-height:20px;font-weight:600;color:var(--rx-text-strong)}.cp-list h3:first-child{margin-top:0}

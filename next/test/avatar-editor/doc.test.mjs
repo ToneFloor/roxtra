@@ -1,0 +1,55 @@
+// The look being edited: undo, what counts as changed, merging with a change from somewhere else, wearing, limits, and the table of requests.
+// Breaks if: a drag makes many undo steps, undoing back still says "unsaved", a set leaves its old parts on, a limit is not noticed before Save, or a
+// request with a missing or extra part gets through.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { A, colors, loadPage, look, SCALES } from "./frame.mjs";
+
+const m = await loadPage(["page/state", "page/wear", "steps"].map((f) => `export * from "./features/avatar/editor/${f}";`).join("\n"));
+const D = (assets, over, bg = null) => ({ look: look(assets, over), bg }), ids = (d) => d.look.assets.map((a) => a.id);
+const store = (d = D([A(1)])) => { const s = m.makeStore(d); s.reset(d); return s; };
+
+test("nothing can be edited before the avatar was read", () => { const s = m.makeStore(D([])); s.set(D([A(1)])); s.live(D([A(2)])); assert.deepEqual(ids(s.doc), []); });
+test("a drag is one step; undoing it means nothing to save", () => {
+  const s = store(); for (const h of [0.99, 0.98, 0.97]) s.live(D([A(1)], { scales: { ...SCALES, height: h } })); s.set(D([A(1)], { scales: { ...SCALES, height: 0.97 } }));
+  assert.deepEqual(s.dirty, ["UpdateScales"]); s.undo(); assert.equal(s.doc.look.scales.height, 1); assert.equal(s.canUndo, false); assert.deepEqual(s.dirty, []);
+  s.redo(); assert.equal(s.doc.look.scales.height, 0.97);
+});
+test("a drag that is given up leaves nothing behind", () => { const s = store(); s.live(D([A(1), A(2)])); s.drop(); assert.deepEqual(ids(s.doc), [1]); assert.equal(s.canUndo, false); });
+test("a new edit ends redo", () => { const s = store(); s.set(D([A(1), A(2)])); s.undo(); s.set(D([A(3)])); assert.equal(s.canRedo, false); });
+test("order, letter case and rounding are not changes; position is", () => {
+  assert.deepEqual(m.changedParts(D([A(1), A(2)]), D([A(2), A(1)], { colors: colors("#ffcc99"), scales: { ...SCALES, height: 1.0001 } })), []);
+  assert.deepEqual(m.changedParts(D([A(1, 8, { version: 1 })]), D([A(1, 8, { version: 1, position: { X: 0.1, Y: 0, Z: 0 } })])), ["UpdateAssets"]);
+  assert.deepEqual(m.changedParts({ ...D([]), bg: undefined }, D([], {}, A(9, 92))), [], "an unknown background is never a change");
+});
+test("two shirts, one from each side: a clash, and mine wins after a yes", () => {
+  const base = D([]), mine = D([A(1, 11)]), r = m.rebase(base, mine, D([A(2, 11), A(3)]));
+  assert.deepEqual(r.clash.sort(), ["Item 1", "Item 2"]); assert.deepEqual(ids(m.mineFirst(mine, r.doc)).sort(), [1, 3]);
+});
+test("taking off here what was moved there is a clash", () => { assert.deepEqual(m.rebase(D([A(1)]), D([]), D([A(1, 8, { position: { X: 1, Y: 0, Z: 0 } })])).clash, ["Item 1"]); });
+
+test("a press puts on, a second one takes off; one shirt at a time", () => {
+  let d = m.press(D([A(1, 11)]), A(2, 11)); assert.deepEqual(ids(d), [2]); d = m.press(d, A(2, 11)); assert.deepEqual(ids(d), []);
+  assert.equal(m.press(d, A(5, 61)), null, "an emote is played, not worn"); d = m.press(d, A(7, 92)); assert.equal(d.bg.id, 7); assert.equal(m.press(d, A(7, 92)).bg, null);
+});
+test("more than the limit may be tried, and says so before Save", () => {
+  let d = D([]); for (let i = 1; i <= 12; i++) d = m.press(d, A(i)); assert.equal(ids(d).length, 12);
+  const [i] = m.issues(d.look); assert.match(i.text, /12 accessories.*allows 10/); assert.equal(i.ids.length, 2); assert.deepEqual(m.issues(D(Array.from({ length: 10 }, (_, k) => A(k + 1))).look), []);
+  assert.match(m.issues(D([A(1, 11), A(2, 11)]).look)[0].text, /Two of the same kind/); assert.match(m.issues(D([A(1, 999)]).look, [8])[0].text, /can't be worn/);
+});
+test("a head replaces the old head with its face; a second press takes the set off", () => {
+  const head = look([A(20, 79), A(21, 78)]), d = m.pressSet(D([A(10, 79), A(11, 78), A(1)]), head, "DynamicHead"); assert.deepEqual(ids(d).sort((a, b) => a - b), [1, 20, 21]); assert.deepEqual(ids(m.pressSet(d, head, "DynamicHead")), [1]);
+});
+test("what an outfit does not say stays as it was", () => { const d = m.wearAll(D([A(1)], {}, A(9, 92)), look([A(2)], { type: null, colors: null, scales: null })); assert.equal(d.look.type, "R15"); assert.deepEqual(d.look.colors, colors()); assert.equal(d.bg.id, 9); });
+
+const L = look([A(1), A(2, 41)]), cam = { fieldOfViewDeg: 30, yRotDeg: 0, distanceScale: 1 };
+const good = () => [m.saveStep(L, 0, ["UpdateAssets", "UpdateBodyColors", "UpdateAvatarType", "UpdateScales", "UpdateBackground"]), m.newOutfitStep("A", L, 0), m.updateOutfitStep(5, "A", L, 3), m.renameOutfitStep(5, "B", L, 0), m.deleteOutfitStep(5), m.redrawStep(), m.publishStep("A", "", L), m.unpublishStep("ab-1"), m.pictureStep(1, 0, cam)];
+test("each request we build is on the table", () => { for (const s of good()) assert.doesNotThrow(() => m.allowed(s), s.label); });
+test("a part Roblox did not tell us is left out of the request", () => { const s = m.saveStep(look([A(1)], { colors: null, scales: null }), 0, ["UpdateAssets", "UpdateBodyColors", "UpdateScales"]); assert.deepEqual(s.body.updateTypes, ["UpdateAssets"]); assert.equal("bodyColors" in s.body.avatarDefinition.updateAvatarModel, false); });
+test("anything bent is stopped", () => {
+  const bend = (i, f) => { const s = structuredClone(good()[i]); f(s); assert.throws(() => m.allowed(s), undefined, `${s.label}: ${f}`); };
+  bend(0, (s) => { delete s.body.avatarDefinition.updateAvatarModel.assets; }); bend(0, (s) => { s.body.updateTypes.push("UpdateEverything"); }); bend(0, (s) => { s.body.updateTypes = []; }); bend(0, (s) => { s.body.updateTypes.push("UpdateEmotes"); });
+  bend(0, (s) => { s.body.avatarDefinition.updateAvatarModel.assets[0].id = "1"; }); bend(0, (s) => { s.body.avatarDefinition.updateAvatarModel.assets.push(s.body.avatarDefinition.updateAvatarModel.assets[0]); });
+  bend(0, (s) => { s.body.avatarDefinition.updateAvatarModel.bodyColors.headColor = "red"; }); bend(0, (s) => { s.body.avatarDefinition.updateAvatarModel.scale.height = NaN; }); bend(0, (s) => { s.url += "?x=1"; }); bend(0, (s) => { s.method = "POST"; });
+  bend(1, (s) => { s.body.outfitDefinition.updateOutfitModel.name = " "; }); bend(2, (s) => { s.url = s.url.replace("/5", "/0"); }); bend(3, (s) => { s.body.updateTypes = ["UpdateName", "UpdateAssets"]; }); bend(4, (s) => { s.body = { x: 1 }; }); bend(6, (s) => { s.body.name = "x".repeat(51); }); bend(7, (s) => { s.url += "/../5"; });
+});
