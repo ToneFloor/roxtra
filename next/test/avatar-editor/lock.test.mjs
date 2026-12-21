@@ -8,7 +8,7 @@ import { A, loadPage, look, ME, roblox, worker } from "./frame.mjs";
 
 globalThis.document ??= { hidden: false, addEventListener() {}, querySelector: () => null };
 await worker();
-const p = await loadPage(`export * from "./features/avatar/editor/page/saved"; export { send } from "./features/avatar/api/avatar.shared"; export { deleteOutfitStep } from "./features/avatar/editor/steps";
+const p = await loadPage(`export * from "./features/avatar/editor/page/saved"; export { send } from "./features/avatar/api/avatar.shared"; export { deleteOutfitStep } from "./features/avatar/editor/steps"; export * from "./features/avatar/editor/page/now"; export { AVATAR_URL, RULES_URL } from "./features/avatar/look/steps";
   export { setMe, settled } from "./features/avatar/editor/page/net"; export { setCode } from "./features/avatar/editor/page/wire";`);
 p.setCode("0123456789abcdef0123456789abcdef"); p.setMe(ME);
 const life = () => ({ signal: new AbortController().signal }), base = () => ({ look: look([A(1), A(2, 41)]), bg: null });
@@ -37,6 +37,7 @@ for (const [what, go, done] of [
   const r = await going;
   assert.equal(r.state, "done", JSON.stringify(r)); done(w);
 });
+test("the first screen reads the same addresses as the area's writer", () => { assert.equal(p.WORN_URL, p.AVATAR_URL); assert.equal(p.LIMITS_URL, p.RULES_URL); });
 test("two Saves at once: the second starts after the first is through", async () => {
   const w = roblox(), [a, b] = await Promise.all([save(), save()]);
   assert.equal(a.state, "done"); assert.equal(b.state, "nothing"); assert.equal(w.sent.length, 1);

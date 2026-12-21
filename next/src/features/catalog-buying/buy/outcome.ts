@@ -46,8 +46,10 @@ export function readOutcome(status: number, body: unknown): Outcome {
   return { kind: "unknown", message: `Roblox's answer could not be read. ${CHECK}` };
 }
 
-/** For writes where the HTTP status is the answer (private servers): 2xx is done, 4xx refused, the rest unknown. */
+/** For writes where the HTTP status is the answer (private servers): 2xx is done, 4xx refused, the rest unknown. Also a 2xx that is still pending:
+ *  Roblox took it and it can go through later, so it is no "done" until a read shows it. */
 export function plainAnswer(status: number, body: unknown): Outcome {
+  if (status >= 200 && status < 300 && row(body)?.["pending"] === true) return { kind: "unknown", message: "Roblox is still working on this payment. Check before you try again." };
   if (status >= 200 && status < 300) return { kind: "bought", pending: false };
   if (unclear(status) || status < 400) return { kind: "unknown", message: "No clear answer from Roblox, so this may have worked. Check before you try again." };
   return { kind: "refused", ...refusal(status, body) };

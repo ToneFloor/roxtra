@@ -121,7 +121,7 @@ Pages: "all" = every `https://www.roblox.com/*` page (not `create.roblox.com`, n
 | `roxtra.themePack` | `storage.local` | `{pack, source, allowCss, revision?}`. `source`: `import`, `creator` or `builtin:<id>`. No `revision` in old saves: the JSON text is the revision |
 | `roxtra.themeCss` | `storage.local` | `{css, mode:""\|"light"\|"dark", name}` |
 | `rx.streamer.css` | page `localStorage` | Last streamer CSS, for a synchronous start |
-| `rx.motd.last`, `rx.motd.head` | page `localStorage` | Last message template; `{uid,url,t}` headshot (owned by the greeting) |
+| `rx.motd.last`, `rx.motd.head` | page `localStorage` | Last message template; `{uid,url,t}` headshot, kept a day (owned by the greeting). Used only for the same user and an https `*.rbxcdn.com` address |
 
 Limits of a layout: 60 items per list, 12 links, label 40, key 200, url 500 characters. `home.links` is always empty.
 Item keys: link path in lower case, numbers as `*`, other hosts keep the host (`/users/*/profile`, `blog.roblox.com/`). Repeats get `#2`. Others: `#<id>`, `text:<label>`, `custom:<n>`.
@@ -231,7 +231,7 @@ Sizes set `--rxt-radius --rx-radius --radius-medium --radius-large`, `--radius-s
 | Pack CSS cannot leave its `@scope` or reach dialogs and our panels | same |
 | Pack CSS off unless ticked; never tickable inside the Roblox settings tab; built-in packs always on | `e2e-themepacks` 92-96; tab half untested here |
 | Stored CSS is re-checked at compile | **untested** |
-| Pack is in the page before `DOMContentLoaded`. Light-only or dark-only switches Roblox's body class | `e2e-themepacks` 119-121 (live, PC only) |
+| Pack is in the page before `DOMContentLoaded`. Light-only or dark-only switches Roblox's body class, again when the page writes it later (at most 20 times) | `next/test/look/page.test.mjs`, `e2e-themepacks` 119-121 (live, PC only) |
 | Order: settings CSS, then pack, then the user's own CSS. AMOLED still wins | `appearance.browser`, `sheet.test`. In 0.8.0 the pack came after the user's CSS and won when both were equally specific |
 | A pack changed in another tab while a preview is open: not overwritten, user told | **untested by my scripts** |
 | Creator: light and dark edited apart, undo, clamp, keep alpha, two clicks to discard, no colour lost | `unit/themecreator`, `e2e-themecreator` |
@@ -400,7 +400,6 @@ The core and the kit now cover almost everything this list asked for. Still open
 - **home-friends:** apply the saved Home order (`watchLayout`, `homeFrom`, `homePlan`, `homeCss`, `tagSections`), "Hide the event banner", the "Customize Home" button (`openLayout("home")`) and the greeting itself (`greetings()`).
 - **trades-money:** `ui.hideRobuxBonus`.
 - **trades-money**, for `e2e-dock`: without Roblox's title there is no "Spending" button at all. 0.8.0 let it float above the chat bar. The check "without Roblox's title the Spending button is still there" fails until it does; the position checks after it are skipped and say so.
-- **core**, for `e2e-motd`: a picture's address is only remembered for one page (`core/lookups.ts`). 0.8.0 kept it, so nine Home loads asked once. The check "headshot URL cached" stays and fails until a finished address is kept for the tab.
 - **ui:** `dock` or `reorder` on an element that is still fading out leaves it `inert`. The streamer pill now makes a new one each time; others can fall into it too.
 - **ui:** the floating stack only watches the chat boxes that exist when it is made. A chat window added later does not lift the right column. Nothing of ours stands there today.
 - **Everyone:** mark private values with `mask(el, part)`. A scan that finds a balance without a mark is not written.

@@ -2,6 +2,8 @@
 import { h, type Ctx } from "../../core";
 
 const TABS = "#horizontal-tabs", PANES = ".tab-content.rbx-tab-content";
+/** Roblox's page writes the address of a pressed tab itself: "#!/" and what its link says after "#". A link that already had "!/" came out as "#!/!/subplaces" (live, 2026-12-21). */
+export const tabName = (hash: string): string => hash.replace(/^#(?:!\/)*/, "");
 type Open = { close(giveBack: boolean): void };
 let current: Open | null = null;
 
@@ -9,9 +11,10 @@ export type TabOptions = { /** The pane's id; the tab's is `tab-<id>` unless `ta
 /** null when the page has no tabs. The pane is empty; fill it in `open`. */
 export async function addTab(ctx: Ctx, o: TabOptions): Promise<HTMLElement | null> {
   const [tabs, panes] = await Promise.all([ctx.find(TABS, 20_000), ctx.find(PANES, 20_000)]);
+  const name = tabName(o.hash), here = () => tabName(location.hash) === name;
   const tabId = o.tab ?? `tab-${o.id}`;
   if (!tabs || !panes || document.getElementById(tabId)) return null;
-  const li = h("li", { id: tabId, class: `rbx-tab tab-${o.id}` }, h("a", { class: "rbx-tab-heading", href: o.hash }, h("span", { class: "text-lead" }, o.label)));
+  const li = h("li", { id: tabId, class: `rbx-tab tab-${o.id}` }, h("a", { class: "rbx-tab-heading", href: `#${name}` }, h("span", { class: "text-lead" }, o.label)));
   const pane = h("div", { id: o.id, class: `tab-pane ${o.id}` });
   ctx.style(`${TABS}{display:flex!important;flex-wrap:nowrap}${TABS}>li{flex:1 1 auto!important;width:auto!important;min-width:0;float:none!important}`);
   ctx.place(li, { at: TABS, where: "last" });
@@ -28,7 +31,7 @@ export async function addTab(ctx: Ctx, o: TabOptions): Promise<HTMLElement | nul
   } };
   // Roblox's page follows the address too and opens a tab of its own for one it doesn't know, after our press: take ours back
   const hold = () => {
-    if (current !== me || location.hash !== o.hash) return;
+    if (current !== me || !here()) return;
     for (const el of active()) if (el !== li && el !== pane) el.classList.remove("active");
     li.classList.add("active"); pane.classList.add("active");
   };
@@ -42,8 +45,9 @@ export async function addTab(ctx: Ctx, o: TabOptions): Promise<HTMLElement | nul
     li.classList.add("active"); pane.classList.add("active");
     o.open(pane);
     for (const ms of [50, 300]) ctx.after(ms, hold);
+    ctx.after(300, () => { if (current === me && here() && location.hash !== o.hash) history.replaceState(history.state, "", o.hash); }); // once, never a fight over the address
   };
-  const follow = () => { if (location.hash === o.hash) open(); else me.close(true); };
+  const follow = () => { if (here()) open(); else me.close(true); };
 
   ctx.on(li, "click", (e) => {
     e.preventDefault(); e.stopPropagation();

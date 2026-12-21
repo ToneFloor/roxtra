@@ -21,6 +21,7 @@ export function routes(log = [], writes = [], over = {}) {
   const all = {
     "https://users.roblox.com/v1/users/authenticated": { id: ME, name: "bob" },
     "https://groups.roblox.com/v1/users/*/groups/roles*": { data: MINE.map(([id, name, rank, role]) => ({ group: { id, name, memberCount: id }, role: { id: rank, name: role, rank } })) },
+    "https://groups.roblox.com/v1/user/groups/pending": { data: [] }, "https://users.roblox.com/v1/users": { data: [] },
     "https://groups.roblox.com/v2/groups?*": (_, u) => ({ json: { data: [{ id: Number(u.searchParams.get("groupIds")), created: "2014-10-31T12:00:00Z" }] } }),
     "https://groups.roblox.com/v1/groups/*/membership": { userRole: { role: ROLES[2] }, permissions: { groupMembershipPermissions: { changeRank: true, removeMembers: true }, groupManagementPermissions: { viewAuditLogs: true }, groupEconomyPermissions: { spendGroupFunds: true } } },
     "https://groups.roblox.com/v1/groups/*/settings": { areGroupFundsVisible: false },

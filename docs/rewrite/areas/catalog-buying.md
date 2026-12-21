@@ -540,7 +540,7 @@ The two new fields sit inside `ids` of a payment. Nothing else in "mcp.jobs" cha
 Asked from others:
 
 - `servers`: put `since` (the time before your last read) into the renewal's order. You read again after the confirm, so the gap is small.
-- `mcp`: `spend()` calls `reserve` and `settle` without a try id, so finding 1 stays possible there. Pass the same new UUID as `id` to `reserve` and as the last argument of `settle`.
+- `mcp`: done, `spend()` gives each try its id.
 - Not reviewed: how `servers/private` and `profile/copy` use the gate.
 
 ### Outside review of the payment code
@@ -550,9 +550,10 @@ Fixed in the gate and the record, each with a test in `gate.test.mjs` that fails
 - A record belongs to who pays. A payout is keyed by the group, so its other managers are blocked too. Other spends of a group pass `payer`.
 - `since` (when the price was read) is required in every order. `pay` refuses an order without it.
 - A refusal closes only its own try. A payment that was tried twice closes as failed only by a read (`"proof"`), and never while a request is on its way.
+- Private servers: a 2xx answer with `pending: true` is "unknown" and stays open until a read proves it. An order without a real read time (missing, empty, text, 0, future) is refused. User id 0 and the try id are kept in the record. `gate.test.mjs` has a test for each.
 - The signal given to `gate.run` or `gate.pay` is looked at after the last lock check, after the record is saved, and by the core right before the request leaves. Stopped by then: "not sent". Once it left, it keeps its real or unknown end. `wire.test.mjs` stops at every single step.
 
-`servers` passes `since`. `mcp` keys community payouts to the community and gives each try an id. Still needed from `mcp`, in `worker/spend.ts`: `since` in `reserve` (the type check fails until then, and a payment made between its price read and its send is not seen), and `"proof"` as the last argument of `settle` where a read showed the end. What to pass stands in `public.ts`.
+`servers` and `mcp` pass `since`. `mcp` also keys community payouts to the community, gives each try an id, and passes `"proof"` when a read of Roblox showed the end. Nothing is open here for other areas.
 
 ### Asked of `discover-chat`
 
