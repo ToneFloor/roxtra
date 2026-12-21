@@ -1,9 +1,11 @@
 // Banned-user profile. Case 1 is REAL (public logged-out roblox.com + APIs, user xg7a 83410246, banned, 21 avatar assets).
 // Cases 2-4 are mocked (page.route): banned via redirect chain, not-banned stays put, direct visit to a non-banned id.
 // Case 5 is mocked: the logged-in 3D route (render POST polled Pending->Completed, CDN JSON/OBJ/MTL/PNG) + the WebGL viewer.
+// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-banned.mjs
 import { makeIcon } from "../scripts/icons.mjs";
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
+import { closeWelcome, press, until } from "../next/test/communities/kit.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -13,13 +15,30 @@ const results = []; const check = (n, ok, x = "") => { results.push(ok); console
 const noRbx = (errs) => errs.filter((e) => !/rbxcdn\.com/.test(e));
 const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token", "access-control-allow-methods": "GET,POST,OPTIONS", "content-type": "application/json" };
 const json = (route, body, status = 200) => route.fulfill({ status, headers: cors, body: JSON.stringify(body) });
-const shell = "<!doctype html><title>Page Not found</title><body class='rbx-body light-theme' style='font:16px sans-serif;background:#e4e4e8'><div id='content' class='content'><h2>Something went wrong</h2><p>404 | Page Not found</p></div></body>";
+// only for the mocked cases, which model a signed-in viewer: Roblox says who that is in the head of every page
+const shell = "<!doctype html><title>Page Not found</title><meta name='user-data' data-userid='1' data-name='mockviewer'><body class='rbx-body light-theme' style='font:16px sans-serif;background:#e4e4e8'><div id='content' class='content'><h2>Something went wrong</h2><p>404 | Page Not found</p></div></body>";
 const html = (r, s = 404) => r.fulfill({ status: s, contentType: "text/html", body: shell });
+const settle = (what, run, ms = 10000) => until(what, run, ms).catch(() => {}); // the check that follows reads it once more
+const WEAR = "#rx-banned [data-rx-section=wearing]";
+/** Friends, groups and games are asked for when they are almost on screen: go there, and wait for their cards or their sentence. */
+const showAll = async (page) => { for (const id of ["friends", "groups", "games"]) { const part = page.locator(`#rx-banned [data-rx-section=${id}]`); await part.waitFor({ timeout: 10000 }).catch(() => {}); await part.evaluate((e) => e.scrollIntoView({ block: "center", behavior: "instant" })).catch(() => {}); await part.locator("a.tile, p").first().waitFor({ timeout: 15000 }).catch(() => {}); } };
+/** What the page says. It is drawn in a shadow root, which the test build leaves open. */
+const read = (page) => page.evaluate(() => {
+  const root = document.querySelector("#rx-banned")?.shadowRoot, all = (s) => [...(root?.querySelectorAll(s) ?? [])].filter((e) => !e.closest("[data-rx-leaving]")), one = (s) => all(s)[0];
+  const tiles = (id) => all(`[data-rx-section=${id}] a.tile`).map((a) => ({ href: a.getAttribute("href"), title: a.title, name: a.querySelector(".t").textContent, sub: a.querySelector("span.small").textContent, img: !!a.querySelector("img")?.src }));
+  return { name: one("h1")?.textContent, badges: all(".tags > *").map((b) => b.textContent), about: one(".about")?.textContent,
+    chips: all("[data-rx-section=wearing] .k-ch button").map((b) => `${b.querySelector(".k-tx").textContent} (${b.querySelector(".sr").textContent})`), // the digits are drawn apart for the eye: the plain number is read
+    type: one("[data-rx-section=wearing] .bar.top .k-bg")?.textContent, swatches: all(".dots i").length, note: one("[data-rx-section=wearing] p[role=status]")?.textContent, view3d: !!one(".view")?.checkVisibility() && one(".view").offsetHeight > 1,
+    worn: tiles("wearing"), friends: tiles("friends"), groups: tiles("groups"), games: tiles("games"), heads: all(".card h2").map((x) => x.textContent), tabs: all("[role=tab],[role=tablist]").length,
+    moreHidden: all("[data-rx-section=friends] .more button,[data-rx-section=groups] .more button").map((x) => x.hidden), face: { text: one(".face")?.textContent, img: !!one(".face img") },
+    text: all(".page").map((x) => x.innerText).join("\n"), link: one(".page a")?.getAttribute("href"), wearing: !!one("[data-rx-section=wearing]"), profileWear: !!document.querySelector("#rx-wear"), title: document.title };
+});
 
 try {
   // the worker registers the webNavigation listener; make sure it is up before the first navigation
   if (!ctx.serviceWorkers().length) await ctx.waitForEvent("serviceworker", { timeout: 10000 }).catch(() => {});
   check("extension service worker is running", ctx.serviceWorkers().length > 0);
+  await closeWelcome(ctx); // a covered tab draws no frames
   // harness quirk: a navigation fired within ~1s of worker start can beat the browser-side listener registration
   await new Promise((r) => setTimeout(r, 1500));
   // ── Case 1: REAL, full redirect chain /users/83410246/profile -> 302 -> request-error -> /banned-users/83410246/profile
@@ -29,36 +48,22 @@ try {
     await page.goto("https://www.roblox.com/users/83410246/profile", { waitUntil: "domcontentloaded" }).catch(() => {});
     await page.waitForURL(/\/banned-users\/83410246\/profile/, { timeout: 15000 }).catch(() => {});
     check("REAL: redirected to /banned-users/83410246/profile", /\/banned-users\/83410246\/profile/.test(page.url()), page.url());
-    await page.waitForSelector("#rx-banned-outfit .rx-tile", { timeout: 20000 }).catch(() => {});
-    // wait for the price badges (second render after the catalog lookup) and thumbnails
-    await page.waitForFunction(() => document.querySelectorAll("#rx-banned-outfit .rx-price").length > 0, null, { timeout: 15000 }).catch(() => {});
-    await page.waitForFunction(() => document.querySelectorAll("#rx-banned .rx-games .rx-game").length > 0, null, { timeout: 15000 }).catch(() => {});
+    await page.locator(`${WEAR} a.tile`).first().waitFor({ timeout: 20000 }).catch(() => {});
+    // wait for the prices (they come after the items), the games and the pictures
+    await settle("a price", async () => (await read(page)).worn.some((x) => x.sub), 15000);
+    await showAll(page);
     await page.waitForTimeout(2500);
-    const d = await page.evaluate(() => ({
-      name: document.querySelector("#rx-banned h1")?.textContent,
-      tag: document.querySelector(".rx-banned-tag")?.textContent,
-      chips: [...document.querySelectorAll("#rx-banned .rx-head .rx-chip")].map((c) => c.textContent),
-      tiles: Number(/\((\d+)\)/.exec([...document.querySelectorAll("#rx-banned-outfit .rx-cats button")].map((b) => `${b.firstChild.textContent} (${b.querySelector("b").textContent})`)[0] ?? "")?.[1]), // the All pill: the row itself shows one page
-      groups: [...document.querySelectorAll("#rx-banned-outfit .rx-cats button")].map((b) => `${b.firstChild.textContent} (${b.querySelector("b").textContent})`).slice(1),
-      prices: document.querySelectorAll("#rx-banned-outfit .rx-price").length,
-      imgs: [...document.querySelectorAll("#rx-banned-outfit .rx-tile img")].filter((i) => i.src).length,
-      swatches: document.querySelectorAll("#rx-banned-outfit .rx-swatch").length,
-      note: document.querySelector("#rx-banned-outfit .rx-note")?.textContent,
-      view3d: !!document.querySelector("#rx-banned-outfit .rx-3d"),
-      games: [...document.querySelectorAll("#rx-banned .rx-game")].map((g) => g.title + "|" + g.getAttribute("href") + "|" + g.querySelector(".rx-visits")?.textContent + "|img:" + !!g.querySelector("img")?.src),
-      wearing: !!document.querySelector("#rx-wear"),
-      title: document.title,
-    }));
+    const d = await read(page), counts = d.chips.map((c) => Number(/\((\d+)\)/.exec(c)[1]));
     console.log("   ", JSON.stringify(d));
     check("REAL: name + @user", d.name === "KT R0BIN");
-    check("REAL: Banned tag, joined date, id chips", d.tag === "Banned" && d.chips.includes("Joined Apr 22, 2015") && d.chips.includes("ID 83410246"), d.chips.join(","));
-    check("REAL: 21 worn items (All pill)", d.tiles === 21, String(d.tiles));
-    check("REAL: category pills (>=4, counts sum to 21)", d.groups.length >= 4 && d.groups.reduce((n, g) => n + Number(/\((\d+)\)/.exec(g)[1]), 0) === 21, d.groups.join(" / "));
-    check("REAL: price badges loaded", d.prices > 0, String(d.prices));
+    check("REAL: Banned tag, joined date, id chips", d.badges[0] === "Banned" && d.badges.includes("Joined Apr 22, 2015") && d.badges.includes("ID 83410246"), d.badges.join(","));
+    check("REAL: 21 worn items (All pill)", /^All /.test(d.chips[0]) && counts[0] === 21, String(counts[0]));
+    check("REAL: category pills (>=4, counts sum to 21)", d.chips.length >= 5 && counts.slice(1).reduce((n, c) => n + c, 0) === 21, d.chips.join(" / "));
+    check("REAL: prices loaded", d.worn.some((x) => x.sub), d.worn.map((x) => x.sub).join());
     check("REAL: body colour swatches (6)", d.swatches === 6);
-    check("REAL logged-out: 3D needs login -> one-line note, viewer removed, grid kept", /^Log in to Roblox to see this avatar in 3D/.test(d.note ?? "") && !d.view3d && d.tiles === 21, d.note);
-    check("REAL: games grid has the public game", d.games.length === 1 && /roblox boombox test/.test(d.games[0]) && /\/games\/7080954857\|801 visits/.test(d.games[0]), d.games.join(";"));
-    check("REAL: the profile's Currently Wearing did not mount", !d.wearing);
+    check("REAL logged-out: 3D needs login -> one-line note, viewer removed, grid kept", /^Log in to Roblox to see this avatar in 3D/.test(d.note ?? "") && !d.view3d && d.worn.length === 12, d.note); // the first 12; "Show all 21" has the rest
+    check("REAL: games grid has the public game", d.games.length === 1 && /roblox boombox test/.test(d.games[0].name) && /\/games\/7080954857(\/|$)/.test(d.games[0].href) && d.games[0].sub === "801 visits", JSON.stringify(d.games));
+    check("REAL: the profile's Currently Wearing did not mount", !d.profileWear);
     check("REAL: no page errors", noRbx(errs).length === 0, noRbx(errs).join("|"));
     await page.screenshot({ path: path.join(OUT, "banned-real.png"), fullPage: true });
     await page.close();
@@ -66,6 +71,7 @@ try {
 
   // ── Mocked cases
   const mockApis = async (page, { banned, assets, games }) => {
+    await page.route(/^https?:/, (r) => r.abort()); // the first route is asked last: what nobody answers below never reaches Roblox
     // the glob also matches /v1/users/authenticated (shared/session.ts viewer lookup on a page without <meta user-data>); the handler
     // crashed on its non-numeric id. The mocked cases model a SIGNED-IN viewer (portraits render only for one, shared/revealApi.ts)
     await page.route("https://users.roblox.com/v1/users/*", (r) => /\/v1\/users\/\d+$/.test(r.request().url()) ? json(r, { id: Number(/users\/(\d+)/.exec(r.request().url())[1]), name: "mockbanned", displayName: "Mock Banned", created: "2019-03-05T23:59:00Z", isBanned: banned, description: "hello from mock" }) : json(r, { id: 1, name: "mockviewer", displayName: "Mock Viewer" }));
@@ -109,36 +115,25 @@ try {
     await page.goto("https://www.roblox.com/users/777/profile", { waitUntil: "domcontentloaded" }).catch(() => {});
     await page.waitForURL(/\/banned-users\/777\/profile/, { timeout: 10000 }).catch(() => {});
     check("MOCK banned: redirected via request-error", /\/banned-users\/777\/profile/.test(page.url()), page.url());
-    await page.waitForFunction(() => document.querySelectorAll("#rx-banned .rx-game").length === 2 && document.querySelectorAll("#rx-banned-outfit .rx-price").length > 0
-      && document.querySelectorAll("#rx-banned-groups .rx-tile").length === 2 && [...document.querySelectorAll("#rx-banned-friends .rx-name")].every((n) => !/^ID /.test(n.textContent)), null, { timeout: 10000 }).catch(() => {});
-    const d = await page.evaluate(() => ({
-      name: document.querySelector("#rx-banned h1")?.textContent, tag: document.querySelector(".rx-banned-tag")?.textContent,
-      desc: document.querySelector(".rx-desc")?.textContent, joined: [...document.querySelectorAll(".rx-head .rx-chip")].map((c) => c.textContent),
-      groups: [...document.querySelectorAll("#rx-banned-outfit .rx-cats button")].map((b) => `${b.firstChild.textContent} (${b.querySelector("b").textContent})`),
-      prices: [...document.querySelectorAll("#rx-banned-outfit .rx-price")].map((x) => x.textContent),
-      type: document.querySelector("#rx-banned-outfit .rx-top .rx-chip")?.textContent,
-      games: [...document.querySelectorAll("#rx-banned .rx-game .rx-name")].map((x) => x.textContent), visits: [...document.querySelectorAll(".rx-visits")].map((x) => x.textContent),
-      errorText: document.body.innerText.includes("Something went wrong"),
-      tabs: document.querySelectorAll("#rx-banned [role=tab],#rx-banned [role=tablist]").length,
-      heads: [...document.querySelectorAll("#rx-banned > .rx-card h2")].map((x) => x.textContent),
-      friends: [...document.querySelectorAll("#rx-banned-friends .rx-tile")].map((c) => `${c.getAttribute("href")}|${c.querySelector(".rx-name").textContent}|${c.querySelector(".rx-price")?.textContent ?? ""}`),
-      groupCards: [...document.querySelectorAll("#rx-banned-groups .rx-tile")].map((c) => `${c.getAttribute("href")}|${c.querySelector(".rx-name").textContent}|${c.querySelector(".rx-price")?.textContent ?? ""}`),
-      pagersHidden: [...document.querySelectorAll("#rx-banned-friends .rx-bp-pager,#rx-banned-groups .rx-bp-pager")].map((x) => x.hidden),
-    }));
+    await page.locator(`${WEAR} a.tile`).first().waitFor({ timeout: 10000 }).catch(() => {});
+    await showAll(page);
+    await settle("names, prices and cards", async () => { const x = await read(page); return x.games.length === 2 && x.worn.length === 4 && x.worn.every((w) => w.sub) && x.groups.length === 2 && x.friends.length === 2 && x.friends.every((f) => !/^ID /.test(f.name)); });
+    const d = await read(page), row = (l) => l.map((x) => `${x.href}|${x.name}|${x.sub}`).join(";"), prices = d.worn.map((x) => x.sub), errorText = await page.evaluate(() => document.body.innerText.includes("Something went wrong"));
     console.log("   ", JSON.stringify(d));
-    check("MOCK banned: name, tag, description, joined (UTC-stable)", d.name === "Mock Banned" && d.tag === "Banned" && d.desc === "hello from mock" && d.joined.includes("Joined Mar 5, 2019"), d.joined.join(","));
-    check("MOCK banned: pills All(4)/Accessories(2)/Clothing(1)/Animations(1)", d.groups.join("|") === "All (4)|Accessories (2)|Clothing (1)|Animations & emotes (1)", d.groups.join("|"));
-    check("MOCK banned: price badges incl. Limited + Off sale", d.prices.includes("R$ 75") && d.prices.some((p) => /^Limited/.test(p)) && d.prices.includes("Off sale"), d.prices.join(","));
+    check("MOCK banned: name, tag, description, joined (UTC-stable)", d.name === "Mock Banned" && d.badges[0] === "Banned" && d.about === "hello from mock" && d.badges.includes("Joined Mar 5, 2019"), d.badges.join(","));
+    check("MOCK banned: pills All(4)/Accessories(2)/Clothing(1)/Animations(1)", d.chips.join("|") === "All (4)|Accessories (2)|Clothing (1)|Animations & emotes (1)", d.chips.join("|"));
+    check("MOCK banned: price badges incl. Limited + Off sale", prices.includes("R$ 75") && prices.some((p) => /^Limited/.test(p)) && prices.includes("Off sale"), prices.join(","));
     check("MOCK banned: R15 chip", d.type === "R15");
-    check("MOCK banned: games sorted by visits, K/M format", d.games.join("|") === "Top game|Zero visits" && d.visits.join("|") === "1.2M visits|0 visits", d.visits.join("|"));
-    check("MOCK banned: Roblox error text replaced", !d.errorText);
+    check("MOCK banned: games sorted by visits, K/M format", d.games.map((x) => x.name).join("|") === "Top game|Zero visits" && d.games.map((x) => x.sub).join("|") === "1.2M visits|0 visits", row(d.games));
+    check("MOCK banned: Roblox error text replaced", !errorText);
     check("MOCK banned: no tabs; Currently Wearing, Friends, Groups, Games sections in order", d.tabs === 0 && d.heads.join("|") === "Currently Wearing|Friends (2)|Groups (2)|Games (2)", d.heads.join("|"));
-    check("MOCK banned: friends by id get names, round-card links", d.friends.join(";") === "/users/31/profile|Buddy|@buddy;/users/32/profile|Pal|@pal", d.friends.join(";"));
-    check("MOCK banned: groups link to communities, role only when given", d.groupCards.join(";") === "/communities/41/|Builders|Owner;/communities/42/|Fans|", d.groupCards.join(";"));
-    check("MOCK banned: one-page Friends/Groups have no pager", d.pagersHidden.length === 2 && d.pagersHidden.every(Boolean), String(d.pagersHidden));
+    check("MOCK banned: friends by id get names, round-card links", row(d.friends) === "/users/31/profile|Buddy|@buddy;/users/32/profile|Pal|@pal", row(d.friends));
+    check("MOCK banned: groups link to communities, role only when given", row(d.groups) === "/communities/41/|Builders|Owner;/communities/42/|Fans|", row(d.groups));
+    check("MOCK banned: short Friends/Groups lists have no \"Show all\"", d.moreHidden.length === 2 && d.moreHidden.every(Boolean), String(d.moreHidden));
     check("MOCK banned: no Outfits/Inventory requests", removed === 0, String(removed));
-    const ph = await page.evaluate(() => { const e = document.querySelector("#rx-banned .rx-head .rx-ph"); return { text: e?.textContent, img: !!e?.querySelector("img"), pic: e?.classList.contains("rx-ph-pic") }; });
-    check("MOCK banned: portrait render failed -> initial kept, no empty frame", r2d777 >= 1 && ph.text === "M" && !ph.img && !ph.pic, JSON.stringify({ ...ph, r2d777 }));
+    await settle("the portrait was tried", async () => r2d777 >= 1); await page.waitForTimeout(500);
+    const ph = (await read(page)).face;
+    check("MOCK banned: portrait render failed -> initial kept, no empty frame", r2d777 >= 1 && ph.text === "M" && !ph.img, JSON.stringify({ ...ph, r2d777 }));
     check("MOCK banned: no page errors", noRbx(errs).length === 0, noRbx(errs).join("|"));
     await page.screenshot({ path: path.join(OUT, "banned-mock.png"), fullPage: true });
     await page.close();
@@ -162,10 +157,10 @@ try {
     let r2d55 = 0; page.on("request", (q) => { if (/avatar\/render/.test(q.url()) && /"2d"/.test(q.postData() ?? "")) r2d55++; });
     await page.goto("https://www.roblox.com/banned-users/55/profile", { waitUntil: "domcontentloaded" });
     await page.waitForSelector("#rx-banned", { timeout: 8000 });
-    await page.waitForFunction(() => /isn't banned/.test(document.querySelector("#rx-banned")?.innerText ?? ""), null, { timeout: 5000 }).catch(() => {});
-    const t = await page.evaluate(() => ({ text: document.querySelector("#rx-banned")?.innerText, tag: !!document.querySelector(".rx-banned-tag"), link: document.querySelector("#rx-banned a")?.getAttribute("href"), outfit: !!document.querySelector("#rx-banned-outfit"), pic: !!document.querySelector("#rx-banned .rx-ph img") }));
-    check("MOCK direct visit, not banned: message + link, no Banned tag/outfit", /isn't banned/.test(t.text) && !t.tag && !t.outfit && t.link === "/users/55/profile", JSON.stringify(t));
-    check("MOCK direct visit, not banned: no portrait, no 2D render", !t.pic && r2d55 === 0, `pic=${t.pic} renders=${r2d55}`);
+    await settle("the message", async () => /isn't banned/.test((await read(page)).text ?? ""), 5000);
+    const t = await read(page);
+    check("MOCK direct visit, not banned: message + link, no Banned tag/outfit", /isn't banned/.test(t.text) && !t.badges.includes("Banned") && !t.wearing && t.link === "/users/55/profile", JSON.stringify(t));
+    check("MOCK direct visit, not banned: no portrait, no 2D render", !t.face.img && r2d55 === 0, `pic=${t.face.img} renders=${r2d55}`);
     await page.close();
   }
 
@@ -210,19 +205,21 @@ try {
     });
     await page.route("https://www.roblox.com/banned-users/888/profile", (r) => html(r));
     await page.goto("https://www.roblox.com/banned-users/888/profile", { waitUntil: "domcontentloaded" });
-    await page.waitForSelector("#rx-banned-outfit .rx-3d canvas[data-frames]", { timeout: 15000 }).catch(() => {});
-    await page.waitForTimeout(800);
-    const s0 = await page.evaluate(() => { const c = document.querySelector("#rx-banned-outfit .rx-3d canvas"); const b = document.querySelector("#rx-banned-outfit .rx-3d button[aria-pressed]");
-      return { ok: !!c, tris: c?.dataset.tris, frames: Number(c?.dataset.frames), yaw: c?.dataset.yaw, dist: c?.dataset.dist, pressed: b?.getAttribute("aria-pressed"), note: document.querySelector("#rx-banned-outfit .rx-note")?.textContent, tiles: document.querySelectorAll("#rx-banned-outfit .rx-tile").length,
-        order: [...document.querySelector("#rx-banned-outfit").children].map((e) => e.className) }; });
+    const view = page.locator(`${WEAR} .view`), cv = view.locator("canvas"), turn = view.locator("button[aria-pressed]:has-text('rotat')");
+    await view.locator("canvas[data-frames]").waitFor({ timeout: 15000 }).catch(() => {});
+    await settle("the note", async () => /items/.test((await read(page)).note ?? "") && !/Building/.test((await read(page)).note));
+    await cv.scrollIntoViewIfNeeded(); await page.waitForTimeout(800);
+    const has = (await cv.count()) === 1, c0 = has ? await cv.evaluate((c) => ({ ...c.dataset })) : {}, s5 = await read(page);
+    const s0 = { ok: has, tris: c0.tris, frames: Number(c0.frames), yaw: c0.yaw, dist: c0.dist, pressed: await turn.getAttribute("aria-pressed", { timeout: 3000 }).catch(() => null), note: s5.note, tiles: s5.worn.length,
+      above: await view.evaluate((v) => { const first = v.getRootNode().querySelector("[data-rx-section=wearing] a.tile"); return !!first && !!(v.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING) && v.getBoundingClientRect().bottom <= first.getBoundingClientRect().top; }) };
     console.log("   ", JSON.stringify(s0), "cdn:", cdnHits.join(","));
     check("MOCK 3D: render polled Pending->Completed (2 POSTs), 3d config, hex colours, asset ids", renders === 2 && renderBody?.thumbnailConfig?.thumbnailType === "3d" && renderBody?.avatarDefinition?.bodyColors?.headColor === "#AF9483" && renderBody?.avatarDefinition?.assets?.map((a) => a.id).join() === "1001,1003", `renders=${renders}`);
     check("MOCK 3D: CDN manifest/obj/mtl/texture fetched (hash -> tN host)", ["t1.rbxcdn.com/mockjson", "objhash", "mtlhash", "texhash"].every((k) => cdnHits.some((h) => h.endsWith(k))), cdnHits.join(","));
     check("MOCK 3D: canvas drew 84 triangles", s0.ok && s0.tris === "84" && s0.frames > 0, JSON.stringify(s0));
-    check("MOCK 3D: viewer above the item grid, grid kept, success note", s0.order.findIndex((c) => c.split(" ").includes("rx-3d")) >= 0 && s0.order.findIndex((c) => c.split(" ").includes("rx-3d")) < s0.order.length - 1 && s0.tiles === 2 && /^Rebuilt by Roblox/.test(s0.note ?? ""), s0.order.join("|"));
-    check("MOCK 3D: reduced motion -> auto-rotate off, no frames while idle", s0.pressed === "false" && Number(await page.getAttribute("#rx-banned-outfit canvas", "data-frames")) === s0.frames);
+    check("MOCK 3D: viewer above the item grid, grid kept, success note", s0.above && s0.tiles === 2 && /^Rebuilt by Roblox/.test(s0.note ?? ""), JSON.stringify(s0));
+    check("MOCK 3D: reduced motion -> auto-rotate off, no frames while idle", s0.pressed === "false" && Number(await cv.getAttribute("data-frames")) === s0.frames);
     // pixels: the model covers a real part of the view (not blank / not a sliver)
-    const cover = async () => { const png = await page.locator("#rx-banned-outfit .rx-3d").screenshot();
+    const cover = async () => { const png = await view.screenshot();
       return page.evaluate(async (b64) => { const img = new Image(); img.src = "data:image/png;base64," + b64; await img.decode();
         const c = document.createElement("canvas"); c.width = img.width; c.height = img.height; const x = c.getContext("2d"); x.drawImage(img, 0, 0);
         const d = x.getImageData(0, 0, c.width, c.height).data; const o = (14 * c.width + 14) * 4; const bg = [d[o], d[o + 1], d[o + 2]]; let n = 0;
@@ -230,22 +227,24 @@ try {
         return n / (d.length / 4); }, png.toString("base64")); };
     const cov = await cover();
     check("MOCK 3D: model visible (5%-60% of the view differs from background)", cov > 0.05 && cov < 0.6, cov.toFixed(3));
-    await page.locator("#rx-banned-outfit .rx-3d").screenshot({ path: path.join(OUT, "banned-3d-front.png") });
-    const cv = page.locator("#rx-banned-outfit canvas"); const bb = await cv.boundingBox();
+    await view.screenshot({ path: path.join(OUT, "banned-3d-front.png") });
+    const bb = await cv.boundingBox();
     await page.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await page.mouse.down(); await page.mouse.move(bb.x + bb.width / 2 - 120, bb.y + bb.height / 2 + 10, { steps: 4 }); await page.mouse.up();
     await page.mouse.wheel(0, 300); await page.waitForTimeout(300);
-    const s1 = await page.evaluate(() => { const c = document.querySelector("#rx-banned-outfit canvas"); return { yaw: c.dataset.yaw, dist: c.dataset.dist }; });
+    const s1 = await cv.evaluate((c) => ({ yaw: c.dataset.yaw, dist: c.dataset.dist }));
     check("MOCK 3D: drag rotates, wheel zooms out", Number(s1.yaw) > Number(s0.yaw) + 0.5 && Number(s1.dist) > Number(s0.dist), `${s0.yaw}->${s1.yaw} ${s0.dist}->${s1.dist}`);
-    await page.locator("#rx-banned-outfit canvas").evaluate((c) => c.scrollIntoView({ block: "center" }));
-    await page.locator("#rx-banned-outfit .rx-3d").screenshot({ path: path.join(OUT, "banned-3d-turned.png") });
+    await cv.evaluate((c) => c.scrollIntoView({ block: "center" }));
+    await view.screenshot({ path: path.join(OUT, "banned-3d-turned.png") });
     const f0 = Number(await cv.getAttribute("data-frames"));
-    await page.click("#rx-banned-outfit .rx-3d button[aria-pressed]"); await page.waitForTimeout(600);
+    await press(turn); await page.waitForTimeout(600);
     const f1 = Number(await cv.getAttribute("data-frames"));
-    check("MOCK 3D: auto-rotate toggle starts the loop", (await cv.getAttribute("data-frames")) && f1 > f0 + 5 && (await page.getAttribute("#rx-banned-outfit .rx-3d button[aria-pressed]", "aria-pressed")) === "true", `${f0}->${f1}`);
-    await page.waitForSelector("#rx-banned .rx-ph.rx-ph-pic img", { timeout: 8000 }).catch(() => {});
-    const pp = await page.evaluate(() => { const e = document.querySelector("#rx-banned .rx-head .rx-ph"), i = e?.querySelector("img"), r = e?.getBoundingClientRect();
-      return { src: i?.getAttribute("src"), ok: !!i && i.complete && i.naturalWidth > 0, crop: i?.classList.contains("rx-rv-img"), opacity: e && getComputedStyle(e).opacity, w: Math.round(r?.width ?? 0), h: Math.round(r?.height ?? 0) }; });
-    check("MOCK 3D: header portrait rebuilt (2D render polled), loaded, cropped, full opacity, 96px slot", pp.src === "https://t2.rbxcdn.com/portrait" && pp.ok && pp.crop && pp.opacity === "1" && pp.w === 96 && pp.h === 96 && portraitRenders === 2, JSON.stringify({ ...pp, portraitRenders }));
+    check("MOCK 3D: auto-rotate toggle starts the loop", (await cv.getAttribute("data-frames")) && f1 > f0 + 5 && (await turn.getAttribute("aria-pressed")) === "true", `${f0}->${f1}`);
+    const face = page.locator("#rx-banned .face");
+    await face.locator("img").waitFor({ timeout: 8000 }).catch(() => {});
+    await settle("it has faded in", () => face.evaluate((e) => { const i = e.querySelector("img"); return !!i && getComputedStyle(i.parentElement).opacity === "1"; }), 3000);
+    const pp = await face.evaluate((e) => { const i = e.querySelector("img"), r = i?.getBoundingClientRect(), box = e.getBoundingClientRect(); let o = 1; for (let x = i; x; x = x.parentElement) o *= Number(getComputedStyle(x).opacity);
+      return { src: i?.getAttribute("src"), ok: !!i && i.complete && i.naturalWidth > 0, crop: !!i && getComputedStyle(i).objectViewBox !== "none", opacity: String(o), w: Math.round(box.width), h: Math.round(box.height), fills: !!r && Math.round(r.width) === 96 && Math.round(r.height) === 96 }; });
+    check("MOCK 3D: header portrait rebuilt (2D render polled), loaded, cropped, full opacity, 96px slot", pp.src === "https://t2.rbxcdn.com/portrait" && pp.ok && pp.crop && pp.opacity === "1" && pp.w === 96 && pp.h === 96 && pp.fills && portraitRenders === 2, JSON.stringify({ ...pp, portraitRenders }));
     check("MOCK 3D: no page errors", noRbx(errs).length === 0, noRbx(errs).join("|"));
     await page.screenshot({ path: path.join(OUT, "banned-3d-page.png") });
     await page.close();

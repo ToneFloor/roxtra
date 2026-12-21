@@ -55,7 +55,7 @@ export async function wearing(ctx: Ctx, at: HTMLElement, who: Account): Promise<
     const { mountViewer } = await loadViewer();
     if (ctx.signal.aborted) return;
     await mountViewer(ctx, view, renderBody(lookToV2(look))).ready;
-    note.textContent = "Built by Roblox from this player's current items. Their own picture is blocked.";
+    note.textContent = "Rebuilt by Roblox from this player's current items. Their own picture is blocked.";
   } catch (e) {
     if (ctx.signal.aborted) return;
     const why = asAvatar3dError(e); // signed out, no WebGL, or Roblox is busy: the items stay
