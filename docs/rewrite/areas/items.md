@@ -407,6 +407,7 @@ None of this was seen in a real browser. The browser checks below were written, 
 
 - `catalog-buying`: `openTester` in its public file; import `../../items/public` instead of `public.shared` in `catalog/facts.ts`, then `items/public.shared.ts` can go.
 - core: `download()` accepts only `*.rbxcdn.com`. Newer item files come from `contentdelivery.roblox.com`, and I need to tell "too large" from "no answer". So `files/fetch.shared.ts` keeps its own download, without cookies and limited to 16 MB and 60 s.
+- `trades-money`: the feature that fills `valueCard` is not on the branch yet, so the chart's place in Market insights stays empty. An unknown RAP is handed over as 0, because its type has no `null`: it must read 0 as unknown.
 
 ### Private parts (decision 31)
 

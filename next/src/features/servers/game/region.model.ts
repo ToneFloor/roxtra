@@ -2,7 +2,7 @@
 // The question is "can this account join server X", the one the Play button asks first. The answer names the data centre. It also holds a join
 // ticket: that is never kept, shown or used. Nothing is ever launched from here.
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-deferred/chunk-210.js (body ~8190, status and queue ~9819-9860), src/main-1.js 56983-57052 (the answer), 174601 (22 = queue).
-import { isFull, isServerId, type Srv } from "./model";
+import { isFull, isServerId, type Srv } from "./model.shared";
 import { findPlace, viewPlace, type Place, type RegionView } from "./regionTable";
 
 export const joinProbeBody = (placeId: number, serverId: string) => ({ placeId, gameId: serverId });
