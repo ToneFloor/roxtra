@@ -431,10 +431,6 @@ Everything first asked for has landed. Open: nothing that blocks.
 
 ### 6.3 Needs from other areas
 
-- **Full editor (`editor/`), Guess, to be proven by the next run of `accadjust` E1.** Save sent nothing there. `page/visible.ts` asks Chrome if the bar is visible. For a
-  frame of another origin Chrome says no as soon as anything of the page lies over any part of the frame, and Roblox's chat bar always lies over its corner. Then
-  Save, and the kit's confirm in the frame, never work on the real page. The script now prints what the editor says and tries once more without the chat bar.
-  A way out: a frame (`seat.ts`) that ends above the chat bar.
 - **Kit.** `disclosure` can't change its label. 0.8.0 showed the number of worn items in the heading, also while folded; now it is the first line inside.
 
 Already done there: the UGC Tester opener and `#rx-ugc` (`catalog-buying`), outfit links on profiles (`profile`), the Wear row on item pages (`items`).
@@ -691,8 +687,11 @@ list; a confirm before "Save as new outfit"; exact numbers for the camera; both 
 
 ### Browser scripts for the owner's PC
 
-- On the owner's PC, build 253e7af: `timed`, `stack`, `tools`, `avtabs`, `outfitrepair` and `viewoutfits` pass (`classic`, `staged`, `outfits` passed on 3fa074d).
-  Six old scripts had stops. All are answered, none has run again since:
+- On the owner's PC, build 4939fb1: `timed`, `tools`, `avatargrid`, `aved`, `avside`, `outfits` (the old one) and `avatareditor` pass. `outfits.browser.mjs` stopped at
+  its last page. Guess, from reading: the script pressed "View outfits" while it still faded in, and the kit ignores such a press. It waits now, and each part has a
+  page of its own. Not run again since. Passed on earlier builds: `classic`, `staged`, `stack`, `avtabs`, `outfitrepair`, `viewoutfits`.
+  Not reported since its stop on build 253e7af: `accadjust` (Save under the chat bar was fixed in the editor).
+  What the stops on build 253e7af were:
   - Product: a saved outfit was not in the list for 5 minutes (`api/avatar.shared.ts` now forgets the list after a change of ours); a hidden 3D model stayed drawn
     behind the 2D picture (`away` in `view.shared.ts`); the outfits in the hover card were one column of big pictures, now three.
   - Test: `avatargrid` had no signed-in user; `avside` read the text of a host, which is always empty; `avatareditor` wanted the pictures asked for in one order;

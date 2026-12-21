@@ -44,6 +44,28 @@ export const hasFocus = (at) => at.evaluate((el) => { let a = document.activeEle
 /** true as soon as `test` holds, false when the time is over: for check(), which then says what is missing. */
 export const soon = async (test, ms = 10_000) => { for (const end = Date.now() + ms; ;) { if (await test()) return true; if (Date.now() > end) return false; await new Promise((r) => setTimeout(r, 50)); } };
 
+/** A press waits until the control is really to be seen. The kit drops a press on something that is still less than half faded in, on purpose, and
+ *  Playwright counts that as visible already. The same limit as in the kit's guard, so a control that stays faint still fails. */
+export function patient(ctx) {
+  const teach = (page) => {
+    const kind = Object.getPrototypeOf(page.locator("html")), click = kind.click;
+    if (kind.patient) return;
+    kind.patient = true;
+    kind.click = async function (o = {}) {
+      for (const end = Date.now() + 3000; Date.now() < end; await new Promise((r) => setTimeout(r, 50))) {
+        const shown = await this.evaluate((el) => {
+          let sum = 1;
+          for (let e = el; e; e = e.assignedSlot ?? e.parentElement ?? e.getRootNode().host) { sum *= Number(getComputedStyle(e).opacity); if (e.matches(":modal,:popover-open")) break; }
+          return el.isConnected && sum >= 0.5;
+        }, null, { timeout: o.timeout }).catch((e) => { if (e.name === "TimeoutError" || /strict mode/.test(e.message)) throw e; return false; });
+        if (shown) break;
+      }
+      return click.call(this, o);
+    };
+  };
+  if (ctx.pages()[0]) teach(ctx.pages()[0]); else ctx.once("page", teach);
+}
+
 /** The extension at one window size, with the settings and saved data of one part of a script. Starts from nothing every time. */
 export async function browser(viewport) {
   // 3D needs WebGL: a headless browser without a graphics card only has it when it is asked for
@@ -51,36 +73,41 @@ export async function browser(viewport) {
   chromium.launchPersistentContext = (dir, o) => launch.call(chromium, dir, { ...o, args: [...o.args, "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
   const b = await openBrowser({ viewport }).finally(() => { chromium.launchPersistentContext = launch; }), errors = [];
   b.ctx.on("weberror", (e) => errors.push(String(e.error()?.stack ?? e.error())));
-  b.ctx.setDefaultTimeout(10_000);
+  b.ctx.setDefaultTimeout(10_000); patient(b.ctx);
   const fresh = (settings = {}, data = {}) => b.worker.evaluate(async ([s, d]) => { await chrome.storage.local.clear(); await chrome.storage.local.set({ "roxtra.settings": s, ...d }); }, [settings, data]);
   return { ...b, errors, fresh, stored: (key) => b.worker.evaluate(async (k) => (await chrome.storage.local.get(k))[k], key) };
 }
 
 /** For the scripts that read the real roblox.com.
- *  `part(name, run)`: gets a new tab; one that stops does not stop the next. After many visits Roblox answers 429 and shows /request-error. That is not
- *  ROXTRA's failure, and nothing was tested: the part starts again after a minute, at most twice, and only its last run counts.
+ *  `part(name, run)`: gets a new tab; one that stops does not stop the next. After many visits Roblox answers 429: to the page (/request-error), or to
+ *  single questions, and then the parts of the card that need them stay away. That is not ROXTRA's failure: a part that failed that way starts again
+ *  after a minute, at most twice, and only its last run counts. The names of what failed are said once more at the very end.
  *  `step(name, run)`: inside a part, for what the rest of the part does not need. `go`: a visit, never two within five seconds. */
 export function live(ctx, { rest = 60_000 } = {}) {
-  const results = [], errs = [], blank = ctx.pages()[0]; let now = results, refused = false, last = 0;
+  const results = [], errs = [], blank = ctx.pages()[0]; let now = results, refused = "", last = 0, lost = [];
+  const failed = [];
+  process.on("exit", () => { for (const name of failed) console.log(`  FAILED: ${name}`); });
+  patient(ctx);
   ctx.on("page", (p) => {
-    p.on("framenavigated", (f) => { if (f === p.mainFrame() && /\/request-error/.test(f.url())) refused = true; });
+    p.on("framenavigated", (f) => { if (f === p.mainFrame() && /\/request-error/.test(f.url())) refused = "/request-error"; });
+    p.on("response", (r) => { const u = new URL(r.url()); if (r.status() === 429 && u.hostname.endsWith(".roblox.com")) refused ||= u.host + u.pathname; });
     p.on("pageerror", (e) => { if (!/rbxcdn\.com/.test(e.stack || "")) errs.push(e.message); });
   });
-  const check = (name, ok, more = "") => { now.push(!!ok); console.log(`${ok ? "PASS" : "FAIL"}  ${name} ${more}`); };
+  const check = (name, ok, more = "") => { now.push(!!ok); if (!ok) (now === results ? failed : lost).push(name); console.log(`${ok ? "PASS" : "FAIL"}  ${name} ${more}`); };
   const step = async (name, run) => { try { await run(); } catch (e) { check(`${name}: ran to its end`, false, String(e.stack).split("\n").slice(0, 8).join("\n")); } };
   const go = async (page, path) => { await new Promise((r) => setTimeout(r, Math.max(0, last + 5000 - Date.now()))); last = Date.now(); await page.goto(`https://www.roblox.com${path}`, { waitUntil: "domcontentloaded" }); };
   const part = async (name, run) => {
     for (let left = 2; ; left--) {
-      console.log(`── ${name}`); now = []; refused = false;
+      console.log(`── ${name}`); now = []; lost = []; refused = "";
       const page = await ctx.newPage();
       await step(name, () => run(page));
       for (const p of ctx.pages()) if (p !== blank) await p.close();
       const bad = now.includes(false);
-      if (!bad || !refused || !left) { if (bad && refused) console.log("   Roblox still limits this computer: this part proves nothing yet. Run it again later"); break; }
-      console.log(`   Roblox limits this computer (429, /request-error), so this run of the part does not count. Again in ${rest / 1000} s`);
+      if (!bad || !refused || !left) { if (bad && refused) console.log(`   Roblox still limits this computer (429 for ${refused}): this part proves nothing yet. Run it again later`); break; }
+      console.log(`   Roblox limits this computer (429 for ${refused}), so this run of the part does not count. Again in ${rest / 1000} s`);
       await new Promise((r) => setTimeout(r, rest));
     }
-    results.push(...now); now = results;
+    results.push(...now); failed.push(...lost); now = results;
   };
   return { check, step, part, go, results, errs };
 }

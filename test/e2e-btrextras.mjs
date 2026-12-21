@@ -26,7 +26,7 @@ const cards = (pg) => pg.locator(".catalog-item-container").evaluateAll((all) =>
 // ── Phase A: live, logged out ──
 await part("an item's own rows, its file and the Explorer", async (page) => {
   await go(page, "/catalog/1028606/Red-Baseball-Cap");
-  await fileButton(page, "Download").waitFor({ timeout: 30000 }); await page.waitForSelector('[data-rx-row="updated"]', { timeout: 15000 });
+  await shows(page, fileButton(page, "Download")); await page.waitForSelector('[data-rx-row="updated"]', { timeout: 15000 });
   const rows = await page.$$eval("#item-details .item-info-row-container", (rs) => rs.map((r) => (r.dataset.rxRow ? "rx:" + r.dataset.rxRow : r.querySelector(".row-label")?.textContent.trim())));
   check("Updated row sits right after Roblox's Created row; the File row is in the ROXTRA block, not in this list", rows.indexOf("rx:updated") === rows.indexOf("Created") + 1 && !rows.includes("rx:files"), JSON.stringify(rows));
   const upd = await page.$eval('[data-rx-row="updated"]', (r) => ({ t: r.innerText.replace(/\s+/g, " "), title: r.lastElementChild.title, cls: r.className }));
@@ -173,7 +173,7 @@ await part("versions of your own item", async (pb) => {
   await pb.route(/economy\.roblox\.com\/v2\/assets\/1028606\/details/, (r) => json(r, { TargetId: 1028606, AssetId: 1028606, Name: "Red Baseball Cap", AssetTypeId: 8, Sales: 0, Created: "2007-05-30T07:25:25Z", Updated: "2016-11-16T20:10:01Z", Creator: { Id: 10, Name: "me", CreatorType: "User", CreatorTargetId: 10 } }));
   await pb.route(/develop\.roblox\.com\/v1\/assets\/1028606\/saved-versions/, (r) => { verCalls++; return json(r, { data: [{ assetVersionNumber: 1, created: "2007-05-30T07:25:25Z" }, { assetVersionNumber: 2, created: "2016-11-16T20:10:01Z", isPublished: true }], nextPageCursor: null }); });
   await go(pb, "/catalog/1028606/Red-Baseball-Cap");
-  await fileButton(pb, "Download").waitFor({ timeout: 30000 }); await pb.locator(FILE).scrollIntoViewIfNeeded(); // whose item it is, is asked when the row is on screen
+  await shows(pb, fileButton(pb, "Download")); await pb.locator(FILE).scrollIntoViewIfNeeded(); // whose item it is, is asked when the row is on screen
   await shows(pb, fileButton(pb, "Versions"));
   check("Versions button only on your own item, nothing loaded before the click", verCalls === 0);
   const list = pb.locator(`${FILE} .vers`), saves = pb.locator(FILE).getByRole("button", { name: /^Save version \d+$/ });

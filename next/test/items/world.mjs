@@ -2,6 +2,7 @@
 // Build first with open roots: node next/build.mjs --test && RX_OUT=dist-next-test node next/test/items/<name>.browser.mjs
 import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
+import { patient } from "./old.mjs";
 
 const DAY = 86_400_000, ago = (days) => new Date(Date.now() - days * DAY).toISOString();
 export const ME = 10;
@@ -40,6 +41,7 @@ const usual = (item) => ({
 /** Only the item pages' settings matter here: the 3D view would load a viewer in every check. */
 export async function run(name, settings, checks) {
   const b = await openBrowser({ settings: { "item3d.enabled": false, "notify.items": false, ...settings } });
+  patient(b.ctx);
   let n = 0; const failed = [];
   const check = (what, ok, more = "") => { n++; if (ok) return console.log(`PASS ${what}`); failed.push(what); console.log(`FAIL ${what} ${typeof more === "string" ? more : JSON.stringify(more)}`); };
   /** A part whose failure doesn't stop the next one. */
