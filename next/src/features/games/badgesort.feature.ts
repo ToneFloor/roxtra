@@ -23,7 +23,7 @@ export const start: Start = async (ctx) => {
   const paged = () => ctx.get("games.badgePaging");
 
   ctx.style(`${BOX}>.container-header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
-${BOX}[data-rx-sorted]>:not(.container-header,.rx-sorted-list,.rx-bmore,.rx-badge-progress){display:none!important}.rx-sorted-list{position:relative}.rx-sorted-list .rx-pic{display:block;width:100%;aspect-ratio:1}`);
+${BOX}[data-rx-sorted]>:not(.container-header,.rx-sorted-list,.rx-bmore,.rx-badge-progress){display:none!important}.rx-sorted-list{position:relative}.rx-sorted-list .rx-pic{display:block;width:100%;max-width:150px;aspect-ratio:1}`);
   const menuHost = h("div", { class: "rx-bsort" }), menu = mount(menuHost, { signal: ctx.signal });
   const pick = select({ label: "Sort badges", hideLabel: true, value: sort, choices: BADGE_SORTS, onChange: (v) => {
     sort = v;
