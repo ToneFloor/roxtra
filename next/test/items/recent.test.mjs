@@ -1,7 +1,7 @@
 // The saved history: data the user would lose.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fakeChrome, load } from "../kit.mjs";
+import { fakeChrome, fakePage, load, startWorker } from "../kit.mjs";
 
 const KEY = "roxtra.recentItems";
 // one lock per name, like a browser's, shared by all "tabs" of the test
@@ -19,7 +19,7 @@ test("two tabs: removing in one keeps what the other added", async () => { // br
   assert.deepEqual((await m.changeRecent(10, { do: "remove", item: open[1] })).map((e) => e.id), [3, 2]);
   assert.deepEqual(saved()[10].map((e) => e.id), [3, 2]);
 });
-test("ten tabs at the same moment lose nothing", async () => { // breaks without the lock
+test("ten tabs at the same moment lose nothing", async () => { // breaks without the core's update()
   fakeChrome();
   await Promise.all(Array.from({ length: 10 }, (_, i) => m.changeRecent(10, view(i + 1, i))));
   assert.equal(saved()[10].length, 10);
@@ -48,4 +48,13 @@ test("a second visit keeps the price from the first, so the change can be shown"
   assert.equal((await m.changeRecent(10, view(1, 9)))[0].price, 70);
   assert.equal((await m.changeRecent(10, { do: "price", item: { type: "Asset", id: 1 }, price: null }))[0].price, null);
   assert.equal((await m.changeRecent(10, { do: "price", item: { type: "Bundle", id: 1 }, price: 5 }))[0].price, null, "bundle 1 is another item");
+});
+test("on roblox.com the worker does the writing", async () => { // breaks when the key may not be changed from a page
+  fakeChrome({ local: { [KEY]: { 77: [item(1)] } } });
+  await startWorker();
+  fakePage("https://www.roblox.com/catalog/3/x");
+  try {
+    await Promise.all([m.changeRecent(10, view(3, 3)), m.changeRecent(10, view(4, 4))]);
+    assert.deepEqual(saved()[10].map((e) => e.id).sort(), [3, 4]); assert.deepEqual(saved()[77], [item(1)]);
+  } finally { delete globalThis.document; }
 });

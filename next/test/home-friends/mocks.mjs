@@ -1,0 +1,50 @@
+// A stand-in for Roblox's Home and Friends pages and the answers behind them. Markup as in test/e2e-home.mjs and test/e2e-friendcat.mjs.
+// Roblox's friends list has sent EMPTY names since December 2026: so does this one. Names come from the users service.
+export const ME = 10;
+const ago = (ms) => new Date(Date.now() - ms).toISOString(), HOUR = 3_600_000;
+/** id, @name, display name, presence type, game, place, root place, universe, last online */
+export const FRIENDS = [
+  [101, "zed", "Zed Z", 2, "Adopt Me!", 11, 10, 99], [102, "amy", "Amy", 2, "Adopt Me!", 12, 10, 99], [103, "bo", "Bo", 2, "Blox <b>Fruits</b>", 21, 20, 55],
+  [104, "cy", "Cy", 3, "My Obby"], [105, "dee", "Dee", 1, "Website"], [106, "eve", "Eve", 0, "", 0, 0, 0, ago(3 * HOUR)], [107, "fay", "Fay", 0, "", 0, 0, 0, "0001-01-01T00:00:00Z"],
+  [108, "gus", "Gus", 2, "Blox <b>Fruits</b>", 22, 20, 55], [109, "hal", "Hal", 0, "", 0, 0, 0, ago(48 * HOUR)], [110, "ivy", "Ivy", 1, "Website"], [111, "jo", "Jo", 0, "", 0, 0, 0, ago(16 * 24 * HOUR)], [112, "kit", "Kit", null],
+];
+const tile = ([id, , shown]) => `<div><div class="friends-carousel-tile"><div><button id="friend-tile-button" class="options-dropdown" type="button"><div class="flex flex-col"><div class="avatar avatar-card-fullbody"><a class="avatar-card-link" href="https://www.roblox.com/users/${id}/profile"><span class="thumbnail-2d-container avatar-card-image"></span></a></div><a data-testid="friends-carousel-tile-labels" href="https://www.roblox.com/users/${id}/profile"><div class="text-title-small"><span class="text-truncate-end">${shown}</span></div></a></div></button></div></div></div>`;
+const ADD = `<div><div class="friends-carousel-tile"><div><div class="flex flex-col"><div class="add-friends-icon-container">+</div><a data-testid="friends-carousel-tile-labels" href="/users/friends"><div class="text-title-small"><span class="text-truncate-end">Add Friends</span></div></a></div></div></div></div>`;
+const game = ([u, p, name, players]) => `<div id="collection-carousel-item" class="ci"><div class="height-full"><div class="sdui-game-tile"><a class="sdui-game-tile-primary" href="https://www.roblox.com/games/${p}/x?placeId=${p}&amp;universeId=${u}"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="><div data-sdui-text="true" class="text-title-medium">${name}</div></a><div class="sdui-game-tile-footer-row"><div class="sdui-game-tile-footer"><div data-testid="tile-footer-left"><span data-sdui-text="true">90%</span></div><div data-testid="tile-footer-right">${players ? `<span class="icon-filled-person-play"></span><span data-sdui-text="true">${players}</span>` : ""}</div></div></div></div></div></div>`;
+const section = (sort, title, games) => `<div class="${sort.toLowerCase()}-section"><div data-testid="section-header-title-subtitle-container" href="/charts/v2/${sort}" aria-label="${title}"><h2>${title}</h2></div><div class="scroller" id="${sort}">${games.map(game).join("")}</div></div>`;
+const CSS = `body{margin:0;font:14px/20px Arial,sans-serif;background:#121215;color:#d5d7dd}#HomeContainer{max-width:980px;margin:0 auto;padding:12px}h2{font-size:20px;margin:16px 0 8px}
+.friends-carousel-container,.friends-carousel-list-container-not-full,.scroller{display:flex;gap:12px}.friends-carousel-list-container-not-full,.scroller{overflow-x:auto;padding:4px;flex:1}.friends-carousel-tile{width:92px;text-align:center}
+.avatar-card-image,.add-friends-icon-container{display:block;width:92px;height:92px;border-radius:50%;background:#33353d}.flex{display:flex}.flex-col{flex-direction:column}button.options-dropdown{all:unset;display:block}a{color:inherit;text-decoration:none}
+.text-truncate-end{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}.ci{flex:none;width:150px}.ci img{display:block;width:150px;height:150px;border-radius:8px;background:#33353d}.sdui-game-tile-footer{display:flex;gap:10px;font-size:12px}`;
+export const CONTINUE = [[1, 100, "Alpha", "12K"], [2, 200, "Beta", ""], [3, 300, "Gamma", "1.2M"], [4, 400, "Delta", "45K"]];
+/** `gap`: empty pixels above the friends row, to test that nothing is asked while it is far below. */
+export const homePage = ({ gap = 0, friends = FRIENDS } = {}) => `<!doctype html><html><head><title>Home</title><meta name="user-data" data-userid="${ME}" data-name="me" data-displayname="Me"><style>${CSS}</style></head><body class="rbx-body dark-theme"><div class="content"><div id="HomeContainer"><div class="section"><h1>Home</h1></div><div><div style="height:${gap}px"></div><div class="game-home-page-container"><div class="wrap">
+<div class="sdui-feed-item-container"><div data-testid="hero-unit" style="height:120px">Event</div></div>${section("Recommended", "Recommended For You", [[9, 900, "Zeta", ""], [3, 300, "Gamma", "1.2M"]])}
+<div class="friend-carousel-container"><div><div class="react-friends-carousel-container"><h2>Friends (${friends.length})</h2><div class="friends-carousel-container"><div class="friends-carousel-list-container-not-full">${ADD}${friends.map(tile).join("")}</div></div></div></div></div>
+${section("Continue", "Continue", CONTINUE)}${section("Favorites", "Favorites", [[4, 400, "Delta", "45K"]])}</div></div></div></div></div></body></html>`;
+
+const PIXEL = "https://tr.rbxcdn.com/x.webp";
+/** Answers for everything Home may ask. `log` gets "path ids" for each request; `over` replaces or adds routes. */
+export function homeRoutes(log = [], over = {}) {
+  const ids = (q, key) => { const l = JSON.parse(q.postData() ?? "{}")[key] ?? []; return l; };
+  const url = (q) => new URL(q.url());
+  return {
+    "https://users.roblox.com/v1/users/authenticated": { id: ME, name: "me", displayName: "Me" },
+    "https://users.roblox.com/v1/users": (q) => { const l = ids(q, "userIds"); log.push(`names ${l}`); return { json: { data: FRIENDS.filter((f) => l.includes(f[0])).map(([id, name, displayName]) => ({ id, name, displayName })) } }; },
+    [`https://friends.roblox.com/v1/users/${ME}/friends`]: () => { log.push("friends"); return { json: { data: FRIENDS.map(([id]) => ({ id, name: "", displayName: "" })) } }; },
+    "https://presence.roblox.com/v1/presence/users": (q) => { const l = ids(q, "userIds"); log.push(`status ${l}`); return { json: { userPresences: FRIENDS.filter((f) => f[3] !== null && l.includes(f[0])).map(([userId, , , userPresenceType, lastLocation, placeId, rootPlaceId, universeId, lastOnline]) => ({ userId, userPresenceType, lastLocation, placeId, rootPlaceId, universeId, gameId: null, lastOnline })) } }; },
+    "https://games.roblox.com/v1/games/multiget-place-details*": (q) => { const l = url(q).searchParams.getAll("placeIds").map(Number); log.push(`places ${l}`); return { json: l.flatMap((placeId) => { const name = { 11: "Nursery", 12: "Adopt Me!", 21: "Sea <i>One</i>" }[placeId]; return name ? [{ placeId, name }] : []; }) }; },
+    "https://apis.roblox.com/search-landing-page-api/v1*": () => { log.push("recent"); return { json: { sorts: [{ sortId: "RecentlyVisited", games: [{ universeId: 3, rootPlaceId: 300, name: "Gamma" }, { universeId: 1, rootPlaceId: 100, name: "Alpha" }, { universeId: 7, rootPlaceId: 700, name: "Sevens <b>x</b>" }] }] } }; },
+    "https://develop.roblox.com/v1/universes/multiget*": (q) => { log.push("private"); return { json: { data: url(q).searchParams.getAll("ids").map(Number).filter((id) => id === 8800).map((id) => ({ id, name: "Test Place", rootPlaceId: 88000, privacyType: "Private" })) } }; },
+    "https://games.roblox.com/v1/games?universeIds=*": (q) => { const l = url(q).searchParams.get("universeIds").split(",").map(Number); log.push(`games ${l}`); return { json: { data: l.map((id) => ({ id, name: { 99: "Adopt Me!", 55: "Blox Fruits" }[id] ?? `Game ${id}`, playing: id * 1000 })) } }; },
+    [`https://games.roblox.com/v2/users/${ME}/games*`]: () => { log.push("develop"); return { json: { data: [{ id: 71, name: "Old one", rootPlace: { id: 710 }, placeVisits: 12, updated: "2026-01-01T00:00:00Z" }, { id: 72, name: "New <i>one</i>", rootPlace: { id: 720 }, placeVisits: 1_234_567, updated: "2026-12-01T00:00:00Z" }], nextPageCursor: null } }; },
+    "https://thumbnails.roblox.com/*": (q) => { const u = url(q); return { json: { data: (u.searchParams.get("userIds") ?? u.searchParams.get("universeIds") ?? "").split(",").filter(Boolean).map((id) => ({ targetId: Number(id), state: "Completed", imageUrl: PIXEL })) } }; },
+    "https://tr.rbxcdn.com/*": {},
+    ...over,
+  };
+}
+export const put = (b, data) => b.worker.evaluate((d) => chrome.storage.local.set(d), data);
+export const stored = (b, key) => b.worker.evaluate(async (k) => (await chrome.storage.local.get(k))[k], key);
+/** Local day n days back, and the storage key of its month for the mock account. */
+export const day = (n = 0) => { const d = new Date(); d.setDate(d.getDate() - n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+export const month = (n = 0, who = ME) => `rx.pt.m.${day(n).slice(0, 7)}@${who}`;
