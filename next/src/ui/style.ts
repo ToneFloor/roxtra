@@ -1,5 +1,6 @@
 import type { Mount, PageCss } from "./api";
 import { h } from "./dom";
+import { still } from "./motion/engine";
 import { BASE, TOKENS } from "./tokens";
 
 // One parsed sheet per CSS text, shared by every root on the page: 100 cards cost one parse.
@@ -7,7 +8,12 @@ const parsed = new Map<string, CSSStyleSheet>();
 const kit: string[] = [];
 const roots = new Set<WeakRef<ShadowRoot>>();
 
+// A sealed root shares no name with the page. Page CSS can set or @property any --name it knows, so there every --name gets a random one.
+const sealed = new WeakSet<ShadowRoot>(), KEY = `--k${crypto.getRandomValues(new Uint32Array(2)).join("")}-`;
+const OWN = TOKENS.replace(":where(body){", ".rx{direction:ltr;").replace(":where(body.dark-theme){", ".rx.k-dark{").replace("html[data-rx-still] body{", ".rx.k-still{").replace("reduce){body{", "reduce){.rx{").replace(/--rx-font:[^;]+/, "--rx-font:system-ui,sans-serif");
+
 function adopt(root: ShadowRoot, css: string): void {
+  if (sealed.has(root)) css = css.replace(/--(?=[a-z])/g, KEY);
   try {
     let s = parsed.get(css);
     if (!s) { s = new CSSStyleSheet(); s.replaceSync(css); parsed.set(css, s); }
@@ -42,8 +48,9 @@ const OPEN = typeof __RX_TEST__ !== "undefined" && __RX_TEST__;
 
 export const mount: Mount = (host, o = {}) => {
   ensureTokens();
-  const root = host.attachShadow({ mode: o.closed && !OPEN ? "closed" : "open" });
+  const root = host.attachShadow({ mode: (o.closed || o.sealed) && !OPEN ? "closed" : "open" });
   const ref = new WeakRef(root), off = new AbortController(), box = h("div", { class: "rx" });
+  if (o.sealed) { sealed.add(root); adopt(root, OWN); box.classList.toggle("k-dark", document.body.classList.contains("dark-theme")); box.classList.toggle("k-still", still()); }
   adopt(root, `@layer base,kit;@layer base{${BASE}}`);
   for (const css of kit) adopt(root, css);
   if (o.css) adopt(root, o.css);

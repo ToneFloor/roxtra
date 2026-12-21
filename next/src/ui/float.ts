@@ -49,7 +49,7 @@ export function place(el: HTMLElement, anchor: HTMLElement): void {
 
 /** Where a float for `anchor` is put: its own kit root, or a new root when the anchor is one of Roblox's elements. */
 function home(anchor: HTMLElement): { box: HTMLElement; gone(): void } {
-  const near = anchor.closest<HTMLElement>(".rx");
+  const near = anchor.closest<HTMLElement>(".k-wn,.rx");
   if (near && near.getRootNode() instanceof ShadowRoot) return { box: near, gone() {} };
   const host = h("div");
   (anchor.closest("dialog") ?? document.body).append(host);

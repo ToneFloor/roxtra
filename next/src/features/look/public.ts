@@ -2,7 +2,9 @@
 //
 // STREAMER MODE. Everything private carries one of the ten parts. In the page or in the kit: `mask(el, "friends" satisfies Part)`, from "../../ui".
 // Nothing else is needed: the masks switch by themselves. In code (a tooltip, a notification, a document title): `hides("friends")` from the
-// core, in the worker `hides("friends", (await readSettings()).get)`. If settings can't be read, treat it as hidden. Which part:
+// core, in the worker `hides("friends", (await readSettings()).get)`. If settings can't be read, treat it as hidden.
+// Our own pages and frames: call `maskOwnPage()` once, then `mask` works in them too. Never `mask` the frame itself: it may ask for a confirm.
+// Which part:
 //   robux     the viewer's balance, also "balance after"; money they earned, community funds they can see
 //   amounts   what they spent or sold for, transaction rows           trades    trade partners, items and values
 //   friends   any other player's name, picture or status, also notes  chat      chats and private messages, names in them included
@@ -16,6 +18,7 @@
 // LAYOUT. Tag the children of a box, then `ctx.style(orderCss(plan, box))`. Our own Home boxes keep their ids (#rx-motd, #rx-home, #rx-dev).
 import { readKeys, report, setting, watchKeys, type Ctx } from "../../core";
 
+export { maskOwnPage } from "./streamer/css";
 export { hiddenParts, PARTS, togglePreset, type Get, type Part } from "./streamer/parts";
 export { keepUnseen, numberKeys, orderCss, type OrderOptions, type Plan } from "./layout/order";
 export { homeCss, homeFrom, homePlan, sectionWrap, tagSections } from "./home/sections";
