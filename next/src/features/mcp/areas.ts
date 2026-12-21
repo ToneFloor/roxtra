@@ -1,11 +1,9 @@
-// Everything MCP takes from other areas' worker code, in one place.
+// Everything MCP takes from other areas, in one place. Only files that also work without a page may be named here.
+import { paymentRecord } from "../catalog-buying/public";
+
 export { accountsForMcp } from "../accounts/public";
 export type { AccountsForMcp } from "../accounts/public";
-export { findJob, getJob, ledger, saveJob, spendOf } from "../catalog-buying/public.worker.shared";
-export type { Job, Ledger } from "../catalog-buying/public.worker.shared";
-// Pure readers of Roblox's and Rolimons' answers, and Rolimons' table (one copy of its "one request in ten minutes" rule).
-export { cheapestListing, detailsUrl, type Offer, offerFromAsset, offerFromBundle, ownedUrl, purchaseRequest, readOutcome, resaleRequest } from "../catalog-buying/public.worker.shared";
-export { rolimonsRows } from "../trades-money/rolimons/serve";
-export { parseRolimonsRow } from "../trades-money/rolimons/table";
-export { normalise, normaliseAll, type RawTx } from "../trades-money/transactions/parse";
-export { NAME_MAX, normalizePs } from "../servers/private/parse";
+export { paymentRecord };
+/** The payment record and the readers of Roblox's price answers. It keeps nothing in variables. */
+export type Payments = Awaited<ReturnType<typeof paymentRecord>>;
+export type Job = NonNullable<Awaited<ReturnType<Payments["getJob"]>>>;

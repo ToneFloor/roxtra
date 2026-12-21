@@ -1,27 +1,30 @@
 // roxtra_buy.
-import { cheapestListing, detailsUrl, type Offer, offerFromAsset, offerFromBundle, ownedUrl, purchaseRequest, readOutcome, resaleRequest } from "../../areas";
+import type { Payments } from "../../areas";
+import { host } from "../../worker/host";
 import { type Answer, challengeOf, type Fetch, request } from "../../worker/roblox";
 import { priceGuard, priorSpend, type Spend, spend, type Verdict } from "../../worker/spend";
 import { clampLimit, fail, type Failure, isFail, isObj, type Obj, onlyOne, posInt, qs, robux } from "../../worker/value";
 import { ask, check, dry, get, idList, idOf, me, objectOf, pageSize, stop, str, type Tools, twoStep, userOr, uuid, wrong } from "../kit";
 import { myCopy } from "./inventory";
 
+type Found = ReturnType<Payments["offerFromAsset"]>;
+type Offer = Extract<Found, { ok: true }>["offer"];
 const CATALOG = "https://catalog.roblox.com", SALES = "https://apis.roblox.com/marketplace-sales/v1/item", PASSES = "https://apis.roblox.com/game-passes/v1/game-passes";
 const kindOf = (p: Obj): "Asset" | "Bundle" => p.itemType === "Bundle" ? "Bundle" : "Asset";
 
 /** What the marketplace's answer means: Roblox can answer 200 with a refusal inside. */
 function verdict(r: Answer): Verdict {
   const wants = challengeOf(r); if (wants) return wants;
-  const out = readOutcome(r.status === 408 ? 0 : r.status, r.data);
+  const out = host().pay.readOutcome(r.status === 408 ? 0 : r.status, r.data);
   return out.kind === "bought" ? out.pending ? "pending" : "done" : out.kind === "unknown" ? "unknown" : fail("purchase_refused", out.message, { reason: out.code });
 }
 const bought = (pending: boolean): Obj => pending ? { bought: false, pending: true, note: "Roblox has not finished this purchase. Do not buy again: is_owned shows when it is done." } : { bought: true };
 
 /** What Roblox sells right now. A Failure instead of a throw: an open payment is looked at first. */
 async function offerOf(kind: "Asset" | "Bundle" | "GamePass", id: number, f: Fetch): Promise<Offer | Failure> {
-  const r = await ask(kind === "GamePass" ? `${PASSES}/${id}/product-info` : detailsUrl(kind, id), f); if (!r.ok) return r;
+  const r = await ask(kind === "GamePass" ? `${PASSES}/${id}/product-info` : host().pay.detailsUrl(kind, id), f); if (!r.ok) return r;
   if (kind !== "GamePass") {
-    const o = kind === "Bundle" ? offerFromBundle(r.data) : offerFromAsset(r.data);
+    const o = kind === "Bundle" ? host().pay.offerFromBundle(r.data) : host().pay.offerFromAsset(r.data);
     return o.ok ? o.offer : fail("not_buyable", o.reason === "limited" ? "This is a Limited: use buy_resale." : `Not buyable on the website (${o.reason}).`, { name: o.name });
   }
   const d = objectOf(r), c = isObj(d.Creator) ? d.Creator : {}, price = robux(d.PriceInRobux), productId = posInt(d.ProductId), sellerId = posInt(c.CreatorTargetId) ?? posInt(c.Id);
@@ -52,13 +55,13 @@ export const buy: Tools[string] = {
   resellers: async (p, f) => get(`${SALES}/${await collectible(p, f)}/resellers${qs({ limit: clampLimit(p.limit, 25), cursor: p.cursor })}`, f),
   resale_data: async (p, f) => get(`${SALES}/${await collectible(p, f)}/resale-data`, f),
   owners: (p, f) => get(`https://inventory.roblox.com/v2/collectible-items/${itemId(p)}/owners${qs({ limit: pageSize(p.limit, [10, 25, 50, 100], 25), cursor: p.cursor, sortOrder: "Asc" })}`, f),
-  is_owned: async (p, f) => { oneTarget(p); return get(ownedUrl(await userOr(p, f), kindOf(p), idOf(p, "id")), f); },
+  is_owned: async (p, f) => { oneTarget(p); return get(host().pay.ownedUrl(await userOr(p, f), kindOf(p), idOf(p, "id")), f); },
 
   async buy(p, f) {
     oneTarget(p);
     const kind = p.gamePassId !== undefined ? "GamePass" : kindOf(p), id = posInt(p.gamePassId ?? p.id) ?? wrong("Give id (with itemType) or gamePassId.");
     const code = twoStep(p), uid = await me(f);
-    const [offer, owned] = await Promise.all([offerOf(kind, id, f), ask(ownedUrl(uid, kind as "Asset", id), f)]);
+    const [offer, owned] = await Promise.all([offerOf(kind, id, f), ask(host().pay.ownedUrl(uid, kind as "Asset", id), f)]);
     // the sale ids find a payment that was made by a raw request or from a page
     const s: Spend = { uid, kind: "buy", target: `${kind}:${id}`, check: "your inventory and roxtra_wallet transactions (transactionType Purchase).",
       ids: isFail(offer) ? {} : { ...(offer.collectibleItemId ? { item: offer.collectibleItemId } : {}), ...(offer.productId ? { product: offer.productId } : {}) } };
@@ -70,8 +73,8 @@ export const buy: Tools[string] = {
     if (owned.data === true) return { bought: false, alreadyOwned: true };
     if (owned.data !== false) stop("bad_response", "Could not read whether you own this. Nothing was bought.");
     const quote = { name: offer.name, price: offer.price, sellerId: offer.sellerId, sellerType: offer.sellerType };
-    if (p.dryRun === true) { const q = purchaseRequest(offer, uid, crypto.randomUUID()); return dry("POST", q.url, q.body, { quote }); }
-    const x = await spend({ ...s, quote: offer.price }, p, (token) => { const q = purchaseRequest(offer, uid, token); return request(q.url, { method: "POST", body: q.body, ...code }, f); }, verdict);
+    if (p.dryRun === true) { const q = host().pay.purchaseRequest(offer, uid, crypto.randomUUID()); return dry("POST", q.url, q.body, { quote }); }
+    const x = await spend({ ...s, quote: offer.price }, p, (token) => { const q = host().pay.purchaseRequest(offer, uid, token); return request(q.url, { method: "POST", body: q.body, ...code }, f); }, verdict);
     return x.ok ? { ...bought(x.pending), ...quote } : x;
   },
 
@@ -81,12 +84,12 @@ export const buy: Tools[string] = {
     // Keyed by the item, not the copy: the next cheapest listing is another copy, so buying that would be a second purchase.
     const prior = await priorSpend(s, p, async (job) => { await myCopy(item, str(job.ids?.instance), uid, f); return { bought: true, collectibleItemInstanceId: job.ids?.instance }; });
     if (prior) return prior;
-    const l = cheapestListing(await get(`${SALES}/${item}/resellers?limit=100`, f)) ?? stop("not_buyable", "No resale listing right now. Nothing was bought.");
+    const l = host().pay.cheapestListing(await get(`${SALES}/${item}/resellers?limit=100`, f)) ?? stop("not_buyable", "No resale listing right now. Nothing was bought.");
     check(priceGuard(l.price, p.expectedPrice, "cheapest resale price", p.dryRun));
     if (p.expectedSellerId !== undefined && l.sellerId !== p.expectedSellerId) stop("price_changed", `The cheapest seller is now ${l.sellerId}, not ${p.expectedSellerId}. Nothing was bought.`);
     const quote = { price: l.price, sellerId: l.sellerId, collectibleItemInstanceId: l.collectibleItemInstanceId };
-    if (p.dryRun === true) { const q = resaleRequest(item, l, uid, crypto.randomUUID()); return dry("POST", q.url, q.body, { quote }); }
-    const x = await spend({ ...s, quote: l.price, ids: { instance: l.collectibleItemInstanceId } }, p, (token) => { const q = resaleRequest(item, l, uid, token); return request(q.url, { method: "POST", body: q.body, ...code }, f); }, verdict);
+    if (p.dryRun === true) { const q = host().pay.resaleRequest(item, l, uid, crypto.randomUUID()); return dry("POST", q.url, q.body, { quote }); }
+    const x = await spend({ ...s, quote: l.price, ids: { instance: l.collectibleItemInstanceId } }, p, (token) => { const q = host().pay.resaleRequest(item, l, uid, token); return request(q.url, { method: "POST", body: q.body, ...code }, f); }, verdict);
     return x.ok ? { ...bought(x.pending), ...quote } : x;
   },
 };

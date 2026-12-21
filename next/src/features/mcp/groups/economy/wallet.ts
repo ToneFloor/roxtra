@@ -1,9 +1,9 @@
 // roxtra_wallet, without DevEx (devex.ts).
-import { normalise, normaliseAll, type RawTx } from "../../areas";
 import type { Fetch } from "../../worker/roblox";
 import { clampLimit, isObj, type Obj, posInt, qs } from "../../worker/value";
 import { type Action, get, idOf, me, more, pages, pageSize, str, type Tools, wrong } from "../kit";
 import { devexInfo, devexRequest } from "./devex";
+import { transactions } from "./read";
 
 const EC = "https://economy.roblox.com/v1", TX = "https://apis.roblox.com/transaction-records/v1";
 const group = (p: Obj): number | null => p.groupId === undefined ? null : idOf(p, "groupId");
@@ -15,8 +15,8 @@ async function records(p: Obj, f: Fetch, type: string, limit: number, defPages: 
   if (!/^[A-Za-z]{2,40}$/.test(type)) wrong("transactionType must be a word like Sale, Purchase, GroupPayout or DevEx.");
   const g = group(p), owner = g ? `groups/${g}` : `users/${await me(f)}`;
   const r = await pages(`${TX}/${owner}/transactions${qs({ transactionType: type, limit, sortOrder: "Desc" })}`, f, clampLimit(p.pages, defPages, 10), str(p.cursor));
-  const unreadable = r.rows.filter((x) => !normalise(x as unknown as RawTx)).length;
-  return { tx: normaliseAll(r.rows as unknown as RawTx[]), complete: !r.nextCursor, note: { ...(unreadable ? { unreadableRows: unreadable } : {}), ...more(r) } };
+  const { tx, unreadable } = transactions(r.rows);
+  return { tx, complete: !r.nextCursor, note: { ...(unreadable ? { unreadableRows: unreadable } : {}), ...more(r) } };
 }
 
 export const wallet: Tools[string] = {

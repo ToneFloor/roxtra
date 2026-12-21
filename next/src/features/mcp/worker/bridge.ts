@@ -11,7 +11,7 @@ export { mcpBusy } from "./busy";
 export { clearLog } from "./log";
 
 /** Before anything else here. `accounts` comes from background.js, where the switcher lives. */
-export const begin = (accounts: () => AccountsForMcp): void => use(makeHost(accounts));
+export const begin = async (accounts: () => AccountsForMcp): Promise<void> => use(await makeHost(accounts));
 
 const DOWN: McpStatus = { ok: false, error: "The MCP helper is not installed or did not answer." };
 export const NOT_CONNECTED: McpStatus = { ok: false, error: "Connect MCP in the ROXTRA toolbar panel first." };

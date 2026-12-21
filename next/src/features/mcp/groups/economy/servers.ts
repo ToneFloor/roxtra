@@ -1,9 +1,9 @@
 // roxtra_private_servers.
-import { NAME_MAX, normalizePs } from "../../areas";
 import { type Fetch, request } from "../../worker/roblox";
 import { priceGuard, priorSpend, type Spend, spend } from "../../worker/spend";
 import { isObj, type Obj, posInt, qs, robux } from "../../worker/value";
 import { check, dry, get, idList, idOf, me, reads, send, stop, str, type Tools, twoStep, wrong } from "../kit";
+import { NAME_MAX, privateServer } from "./read";
 
 const GAMES = "https://games.roblox.com/v1";
 const at = (p: Obj): string => `${GAMES}/vip-servers/${idOf(p, "privateServerId")}`;
@@ -13,7 +13,7 @@ const PER_REQUEST = 50; // Roblox takes this many people each way at once
 export const servers: Tools[string] = {
   list_game: reads((p) => `${GAMES}/games/${idOf(p, "placeId")}/private-servers${qs({ limit: 100, cursor: p.cursor })}`),
   list_mine: reads((p) => `${GAMES}/private-servers/my-private-servers${qs({ privateServersTab: p.tab === 1 ? 1 : 0, itemsPerPage: 25, cursor: p.cursor })}`),
-  async get(p, f) { const raw = await get(at(p), f); return { server: normalizePs(raw), raw }; },
+  async get(p, f) { const raw = await get(at(p), f); return { server: privateServer(raw), raw }; },
   update(p, f) {
     const url = at(p), body: Obj = {};
     if (p.name !== undefined) body.name = nameOf(p.name) ?? wrong(`name must be 1-${NAME_MAX} characters.`);
@@ -41,8 +41,8 @@ export const servers: Tools[string] = {
   /** Renewal on: spends the live price each period. Off: spends nothing. */
   async subscription(p, f) {
     const url = `${at(p)}/subscription`, { active } = p; if (typeof active !== "boolean") return wrong("active must be true or false.");
-    const raw = await get(at(p), f), ps = normalizePs(raw) ?? stop("bad_response", "Could not read this private server.");
-    const price = robux(((raw as Obj).subscription as Obj).price) ?? stop("price_unknown", "Could not read the renewal price. Nothing was changed."); // normalizePs turns a missing price into 0
+    const raw = await get(at(p), f), ps = privateServer(raw) ?? stop("bad_response", "Could not read this private server.");
+    const price = robux(((raw as Obj).subscription as Obj).price) ?? stop("price_unknown", "Could not read the renewal price. Nothing was changed."); // privateServer turns a missing price into 0
     const body = { active, price }, extra = { renewalPrice: price };
     if (!active) return send(p, f, "PATCH", url, body, extra);
     const code = twoStep(p), s: Spend = { uid: await me(f), kind: "ps_renew", target: String(posInt(p.privateServerId)), quote: price, check: "roxtra_private_servers get (subscription) and roxtra_wallet transactions (transactionType Purchase)." };

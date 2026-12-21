@@ -1,9 +1,9 @@
 // roxtra_trades. Sending and countering go through the payment record: after a lost answer the trade lists show whether it went out.
-import { parseRolimonsRow, rolimonsRows } from "../../areas";
 import { type Fetch, request } from "../../worker/roblox";
 import { priorSpend, type Spend, spend } from "../../worker/spend";
 import { clampLimit, isObj, type Obj, posInt, qs, robux } from "../../worker/value";
 import { type Action, dry, get, idList, idOf, me, num, pages, pageSize, send as write, stop, str, type Tools, twoStep, userOr, uuid, wrong } from "../kit";
+import { rolimons } from "./read";
 
 const TR = "https://trades.roblox.com", VALUE = "https://accountsettings.roblox.com/v1/trade-value";
 const typeOf = (p: Obj): string => ["Inbound", "Outbound", "Completed", "Inactive"].includes(str(p.tradeType)) ? str(p.tradeType) : wrong("tradeType must be Inbound, Outbound, Completed or Inactive.");
@@ -27,10 +27,6 @@ const copies = (v: unknown): string[] | null => v === undefined ? [] : Array.isA
 async function tradable(uid: number, f: Fetch): Promise<Set<unknown>> {
   const { rows } = await pages(`${TR}/v2/users/${uid}/tradableItems${qs({ limit: 50 })}`, f, 10, "", "items");
   return new Set(rows.flatMap((r) => Array.isArray(r.instances) ? r.instances : []).filter((x) => isObj(x) && x.isOnHold !== true).map((x) => x.collectibleItemInstanceId));
-}
-async function values(ids: number[], f: Fetch) {
-  const r = await rolimonsRows(ids, { fetch: f });
-  return new Map(ids.flatMap((id) => { const it = r.ok ? parseRolimonsRow(id, r.rows[String(id)]) : null; return it ? [[id, { value: it.value, rap: it.rap, name: it.name }] as const] : []; }));
 }
 
 type Deal = { other: number; give: string[]; want: string[]; robuxGive: number; robuxGet: number };
@@ -89,7 +85,7 @@ export const trades: Tools[string] = {
     const tradeId = idOf(p, "tradeId"), [uid, raw] = await Promise.all([me(f), get(`${TR}/v2/trades/${tradeId}`, f)]), s = sides(raw, uid);
     if (!s) return { tradeId, raw, note: "Some items or Robux amounts of this trade could not be read, so it cannot be checked or accepted here. Open it on roblox.com." };
     const asset = (i: Obj) => isObj(i.itemTarget) && i.itemTarget.itemType === "Asset" ? posInt(i.itemTarget.targetId) : null;
-    const v = await values([...s.mine.items, ...s.theirs.items].flatMap((i) => asset(i) ?? []), f);
+    const v = await rolimons([...s.mine.items, ...s.theirs.items].flatMap((i) => asset(i) ?? []), f);
     const sum = (list: (number | null)[]) => list.includes(null) ? null : (list as number[]).reduce((a, b) => a + b, 0); // one unknown makes the total unknown, never smaller
     const view = (o: Offer) => {
       const items = o.items.map((i) => ({ collectibleItemInstanceId: i.collectibleItemInstanceId, name: i.itemName, assetId: asset(i), serial: i.serialNumber, rap: num(i.recentAveragePrice), value: v.get(asset(i) ?? 0)?.value ?? null }));
@@ -101,7 +97,7 @@ export const trades: Tools[string] = {
   tradable_items: async (p, f) => get(`${TR}/v2/users/${await userOr(p, f)}/tradableItems${qs({ limit: clampLimit(p.limit, 50), cursor: p.cursor })}`, f),
   async values(p, f) {
     const ids = idList(p, "assetIds"); if (!ids.length) wrong("assetIds must list asset ids.");
-    const v = await values(ids, f);
+    const v = await rolimons(ids, f);
     return { source: "Rolimons", items: ids.map((assetId) => ({ assetId, ...(v.get(assetId) ?? { value: null, rap: null, name: null }) })) };
   },
   value_settings_get: (_, f) => get(VALUE, f),

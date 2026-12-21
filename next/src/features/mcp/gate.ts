@@ -3,11 +3,10 @@ import { accountsForMcp } from "./areas";
 import { MCP_RPC, MCP_SHARE, type McpStatus, shareRequest } from "./messages";
 import { isObj } from "./worker/value";
 
-let loaded: typeof import("./worker/bridge") | null = null;
-async function bridge() {
-  if (!loaded) { const b = await import("./worker/bridge"); if (!loaded) { b.begin(accountsForMcp); loaded = b; } }
-  return loaded;
-}
+type Bridge = typeof import("./worker/bridge");
+let loaded: Bridge | null = null, loading: Promise<Bridge> | null = null;
+/** One start for everybody who asks at once. A load that failed is tried again by the next one. */
+const bridge = (): Promise<Bridge> => loading ??= import("./worker/bridge").then(async (b) => { await b.begin(accountsForMcp); return loaded = b; }).catch((e: unknown) => { loading = null; throw e; });
 const REFUSED: McpStatus = { ok: false, error: "The MCP helper did not accept the request." };
 const DONE: McpStatus = { ok: true, connected: false, hasReport: false, takenAt: null };
 type Sender = chrome.runtime.MessageSender;
