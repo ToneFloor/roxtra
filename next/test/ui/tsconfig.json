@@ -1,1 +1,1 @@
-{ "extends": "../../src/ui/tsconfig.json", "include": ["demo"] }
+{ "extends": "../../tsconfig.json", "include": ["demo", "../../src/core/virtual.d.ts"] }

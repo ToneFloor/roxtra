@@ -1,16 +1,10 @@
 // What other areas may use of the settings area. Nothing runs on import and it brings no UI kit along: hand yours to accountBar.
-// accounts: SETTINGS_TAB, openInPlace and nextMenuIndex for the gear menu. servers: accountBar for the Playtime page.
+// accounts: SETTINGS_TAB and nextMenuIndex for the gear menu. servers: accountBar for the Playtime page.
 import { h } from "../../core";
 import type { Badge, Select } from "../../ui/api";
 
 /** Roblox's settings router rewrites a hash it does not know, so the way in is a query, which it ignores. The header reads and removes it. */
 export const SETTINGS_TAB = "https://www.roblox.com/my/account?roxtra=settings";
-
-let hook: ((e: Event) => boolean) | undefined;
-/** Set by the header while it is on the page. This file is loaded once per page, and page scripts can't reach it. */
-export const setOpenHook = (run: ((e: Event) => boolean) | undefined): void => { hook = run; };
-/** On /my/account: open ROXTRA's settings without a reload. false: not handled, follow the link. Only a real click counts. */
-export const openInPlace = (e: Event): boolean => e.isTrusted && (hook?.(e) ?? false);
 
 /** Arrow keys in a menu of `len` items, around the ends. `cur` is -1 when no item has the focus. null: not one of our keys. */
 export function nextMenuIndex(len: number, cur: number, key: string): number | null {

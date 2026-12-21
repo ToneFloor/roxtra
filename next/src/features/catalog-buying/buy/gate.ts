@@ -1,6 +1,6 @@
 // The payment gate: check, save "started", send once, save the end. Every connection is passed in, so all of it runs in a test.
 import { balanceUrl, cheapestListing, detailsUrl, offerFromAsset, offerFromBundle, ownedUrl, posInt, purchaseRequest, resaleRequest, resellersUrl, row, uuid } from "./offer";
-import { NotSent, readOutcome } from "./outcome";
+import { NotSent, plainAnswer, readOutcome } from "./outcome";
 import type { Checked, Gate, Job, Ledger, NoOffer, Order, Outcome, PayResult, Payment, PurchaseRequest, Ref, RunResult, Spend } from "./types";
 
 export interface GateIO {
@@ -88,7 +88,7 @@ export function createGate(io: GateIO): Gate {
     if (!posInt(order.viewer) || !order.target || whole(order.price) === null) return refuse("Unreadable", `Something about this payment can't be read. ${NOTHING}`);
     try { order.request(crypto.randomUUID()); } catch { return refuse("Ids", `Roblox's answer had ids we can't use. ${NOTHING}`); }
     if (await io.viewer().catch(() => null) !== order.viewer) return refuse("Account", SWITCHED);
-    const read = order.answer ?? readOutcome;
+    const read = order.answer === "status" ? plainAnswer : order.answer ?? readOutcome;
     try {
       const r = await through(io.ledger, { uid: order.viewer, kind: order.kind, target: order.target, quote: order.price, ids: { ...order.ids } }, o.again?.id, async (token): Promise<Outcome> => {
         let a;
