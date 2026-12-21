@@ -461,7 +461,11 @@ Firefox, the live Roblox settings page (the stand-in markup was last compared on
 
 Rewritten for the new pages: `e2e-settings`, `e2e-rxsettings`, `e2e`, `e2e-rovalraports`. Run with `node next/build.mjs --test`, then `RX_OUT=dist-next-test node test/<name>.mjs`. Presses shared by the first two are in `next/test/settings-ui/page.mjs`.
 
-First run on the PC, build a5561b1 (2026-12-21). What came after a stop has never run.
+Second run on the PC, build 253e7af (2026-12-21): `rxsettings` passes (95). `settings` ran to its end, 82 passed, 2 failed. Both were product, fixed, not run again yet:
+- "Your changes": a list at its default was opened again, the focus went into the open list, and the row left the page under it. The focus was lost after choosing. The row now stays while its list is open.
+- Loading the page on the Appearance tab moved the rows (0.105, limit 0.02). Likely cause, not measured: the place held for the theme packs was 314 px high, the size of the old panel. Now the rows stay out of sight until the packs are drawn, then both fade in. If it fails again, the check says which load moved, when, and from where to where.
+
+First run, build a5561b1 (2026-12-21).
 
 | Script | Passed | Stopped at | Cause |
 |---|---|---|---|
@@ -469,7 +473,7 @@ First run on the PC, build a5561b1 (2026-12-21). What came after a stop has neve
 | rxsettings | 29 | after the theme pack checks, probably at the second press on "Create a theme" | Guess, the log was cut: test. Look's Status says the creator takes the panel's place, so the button is gone while it is open |
 | e2e, rovalraports | ? | nothing reported | |
 
-Changed after it, only syntax-checked:
+Changed after it:
 - `still` waits until nothing fades any more. It runs after every change of topic or tab, and before key presses.
 - The three long scripts run in parts. A part that stops is one failure with its line number, the page is put back to a known state, and the next part runs. A step that stops costs 10 seconds, not 30.
 - A passing check prints only its name. A failing one says why on one line, and all failures stand together at the end.
@@ -504,6 +508,7 @@ Changed after it, only syntax-checked:
 Every reset is followed by a press in the kit's window (decision 45). The mocks of `rovalraports` answer three more reads: the game's id, its name, and who is signed in. The new page asks Roblox for these instead of believing the page.
 
 ### Can't tell from here
+- **look:** when has the theme pack panel drawn itself? We take three frames of the same height, 12 at most. A promise from `themePacks()` would be exact.
 - **games:** the title "Shut down all servers?" and the danger button are 0.8.0's words. Your Status does not give yours.
 - **profile:** the text of `#rx-idv` in Roblox's About window.
 - **home-friends:** that the hover card shows the display name as an element of its own, and item pictures inside links to the catalog.
