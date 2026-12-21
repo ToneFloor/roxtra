@@ -5,12 +5,13 @@
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
-import { routeProfiles } from "./fixtures/profile.mjs";
+import { parts, press, routeProfiles, welcomed } from "./fixtures/profile.mjs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
 const ctx = await launchTempContext("rx-co-", { channel: "chromium", headless: true, viewport: { width: 1280, height: 900 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
 const results = []; const check = (n, ok, x = "") => { results.push(!!ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${ok ? "" : x}`); };
+const part = parts(results);
 const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token", "access-control-allow-methods": "GET,POST,PATCH,OPTIONS", "access-control-expose-headers": "x-csrf-token" };
 const json = (r, body, status = 200, extra = {}) => r.fulfill({ status, contentType: "application/json", headers: { ...cors, ...extra }, body: JSON.stringify(body) });
 const PX = "https://tr.rbxcdn.com/px.gif"; // pictures come from Roblox's own servers only
@@ -56,6 +57,7 @@ await ctx.route(/^https:\/\/[a-z0-9-]+\.(roblox|rbxcdn)\.com\/(?!users\/\d+\/pro
   if (host === "tr.rbxcdn.com") return r.fulfill({ contentType: "image/gif", body: Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64") });
   if (host === "users.roblox.com" && p === "/v1/users/authenticated") return json(r, { id: 10, name: "viewer", displayName: "viewer" });
   if (host === "users.roblox.com" && /^\/v1\/users\/42$/.test(p)) return json(r, { id: 42, name: "target", displayName: "Target", hasVerifiedBadge: false, created: "2020-01-01" });
+  if (host === "users.roblox.com" && p === "/v1/users" && m === "POST") return json(r, { data: (JSON.parse(req.postData() || "{}").userIds ?? []).filter((id) => id === 42).map((id) => ({ id, name: "target", displayName: "Target", hasVerifiedBadge: false })) });
   if (host === "avatar.roblox.com" && p === "/v2/avatar/users/42/avatar") { calls.userAvatar++; return json(r, TARGET); }
   if (host === "avatar.roblox.com" && p === "/v1/users/42/avatar") return json(r, { ...TARGET, bodyColors: {} });
   if (host === "avatar.roblox.com" && /\/avatar\/users\/42\/outfits/.test(p)) return json(r, { data: [{ id: 5, name: "Beach Fit", isEditable: true, outfitType: "Avatar" }], paginationToken: "" });
@@ -111,6 +113,7 @@ try {
   const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
   const setSettings = (p) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, p);
   await setSettings({ "plus.showFor": "always" }); // show the Plus estimate (assumed 10%) for a non-member
+  await welcomed(ctx);
   const page = await ctx.newPage(); const errs = [];
   page.on("pageerror", (e) => errs.push(e.message));
   page.on("dialog", (d) => d.dismiss());
@@ -138,8 +141,13 @@ try {
   const ALL = ["Asset:1002", "Asset:1003", "Asset:1009", "Bundle:192"];
   // ROXTRA keeps "no clear answer yet" payments so that they are never sent twice. Each part below starts as a new user
   const forget = () => sw.evaluate(() => chrome.storage.local.remove("mcp.jobs"));
+  const fresh = async () => { reset(); await forget(); await closePanel(); await goProfile(); await openPanel(); };
+  let ok = true;
+
+  const isCopyPost = (b) => b.items?.some((i) => i.id === 1009 || i.itemType === "Bundle"); // Currently Wearing's own price POST (profile.prices) has no emote
 
   // ── the button ──
+  await part("the button", async () => {
   await goProfile(); await page.waitForSelector("#rx-wear [data-rx=view-outfits]");
   const b = await page.evaluate(() => {
     const c = document.querySelector("#rx-wear [data-rx=copy-outfit]"), v = document.querySelector("#rx-wear [data-rx=view-outfits]");
@@ -148,12 +156,16 @@ try {
   });
   check("Copy outfit button sits right after View outfits in the Currently Wearing header, Roblox's control class, no overlap", b.text === "Copy outfit" && b.cls.includes("btn-control-xs") && b.afterView && !b.overlap && b.inside, JSON.stringify(b));
   await page.waitForTimeout(500);
-  const isCopyPost = (b) => b.items?.some((i) => i.id === 1009 || i.itemType === "Bundle"); // Currently Wearing's own price POST (profile.prices) has no emote
   check("nothing loaded before the click (no panel module, no target look, no copy catalog POST)", !scripts.has("profile-panel.js") && calls.userAvatar === 0 && !calls.catalogPost.some(isCopyPost), JSON.stringify({ s: [...scripts], a: calls.userAvatar }));
 
+  });
+
   // ── the panel ──
+  await part("the panel", async () => {
   await openPanel();
   const tx = await totals();
+  const what = await win.locator(".cp-what").innerText();
+  check("the window says whose look it is", what === "What Target wears now", what);
   const cant = await win.locator("[data-rx=co-cant]").innerText();
   check("totals: own 1 of 7, 4 missing on sale R$ 238 (shirt 5 + pants 8 + emote 55 + Korblox bundle 170), Plus estimate, balance and after, 1 can't be bought",
     /You own 1 of 7/.test(tx) && /Chosen to buy R\$ 238/.test(tx) && /With Plus \(estimate\) ~R\$ 213/.test(tx) && /Your balance R\$ 1,000/.test(tx) && /Balance after R\$ 762/.test(tx) && cant === "Can't be bought (1): Retired Scarf" && /Limiteds, only by resale 1/.test(tx), tx + " " + cant);
@@ -167,13 +179,13 @@ try {
   check("one batched catalog POST for the assets (+ one for the bundle), no purchase or avatar write on open", calls.catalogPost.filter(isCopyPost).length === 2 && calls.catalogPost.filter(isCopyPost)[0].items.length === 7 && calls.purchase.length + calls.resale.length + calls.writes.length === 0, JSON.stringify(calls.catalogPost));
   const look = await win.evaluate((w) => {
     const box = w.querySelector(".k-wn").getBoundingClientRect(), vw = innerWidth, vh = innerHeight, root = w.getRootNode();
-    const btns = [...w.querySelectorAll("[data-rx^=co-]:is(button)")].filter((b) => b.checkVisibility()).map((b) => { const r = b.getBoundingClientRect(); const top = root.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return b === top || b.contains(top); });
+    const all = [...w.querySelectorAll("[data-rx^=co-]:is(button)")].filter((b) => b.checkVisibility()), btns = all.map((b) => { const r = b.getBoundingClientRect(); const top = root.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return b === top || b.contains(top); });
     // as it is seen: the kit's hover and line colours are Roblox's navy at 8 to 12 percent, which is a light grey on white
     const hue = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?/.exec(c); if (!m || m[4] === "0") return null; const a = Number(m[4] ?? 1), [r, g, b] = [m[1], m[2], m[3]].map((x) => (x * a + 255 * (1 - a)) / 255); const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; if (d < 0.15) return null; let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h *= 60; if (h < 0) h += 360; return h; };
     const blue = [w, ...w.querySelectorAll("*")].flatMap((e) => { const cs = getComputedStyle(e); return [cs.color, cs.backgroundColor, cs.borderTopColor].map(hue).filter((h) => h !== null && h > 195 && h < 320).map((h) => (e.getAttribute("class") ?? e.tagName) + ":" + Math.round(h)); });
-    return { inView: box.left >= 0 && box.right <= vw && box.top >= 0 && box.bottom <= vh, buttons: btns.length, btnsOnTop: btns.every(Boolean), blue: blue.slice(0, 5) };
+    return { inView: box.left >= 0 && box.right <= vw && box.top >= 0 && box.bottom <= vh, buttons: all.map((b) => b.dataset.rx).join(), btnsOnTop: btns.every(Boolean), blue: blue.slice(0, 5) };
   });
-  check("panel inside the viewport, every action button clickable on top (chat bar mock present), no blue/purple anywhere", look.inView && look.buttons === 3 && look.btnsOnTop && look.blue.length === 0, JSON.stringify(look));
+  check("panel inside the viewport, every action button clickable on top (chat bar mock present), no blue/purple anywhere", look.inView && look.buttons === "co-save,co-wear,co-buywear,co-buy" && look.btnsOnTop && look.blue.length === 0, JSON.stringify(look));
   await page.screenshot({ path: path.join(OUT, "copyoutfit-light.png") });
   await page.evaluate(() => { document.body.classList.replace("light-theme", "dark-theme"); });
   await page.waitForTimeout(250);
@@ -182,14 +194,17 @@ try {
   await page.screenshot({ path: path.join(OUT, "copyoutfit-dark.png") });
   await page.evaluate(() => { document.body.classList.replace("dark-theme", "light-theme"); });
 
+  });
+
   // ── Wear what I own ──
+  ok = await part("Wear what I own", async () => {
   await wearBtn.evaluate((e) => e.click()); // scripted click
   await page.waitForTimeout(600);
   check("a scripted click on Wear does nothing (no confirm, no request)", await ask.count() === 0 && calls.writes.length === 0);
   const save = win.locator("[data-rx=co-save]");
   check("Save as new outfit is offered", await save.count() === 1);
   await save.click();
-  await wearBtn.click();
+  await press(wearBtn);
   await ask.waitFor({ timeout: 8000 });
   const wc = await asked();
   check("wear confirm lists what changes, what is left out and what is kept", /Put on \(1\): Owned Cap/.test(wc) && /Take off \(1\): My Hat/.test(wc) && /Avatar type: R6 to R15/.test(wc) && /Left out, you don't own them \(5\)/.test(wc) && /Kept from your avatar for those slots: My Torso/.test(wc), wc);
@@ -198,8 +213,8 @@ try {
   check("no avatar write while the confirm is open / after a scripted confirm click", calls.writes.length === 0 && await ask.isVisible());
   await no.click(); await ask.waitFor({ state: "detached" }); await page.waitForTimeout(400);
   check("Cancel: no avatar write", calls.writes.length === 0);
-  await wearBtn.click(); await ask.waitFor();
-  await yes.click();
+  await press(wearBtn); await ask.waitFor();
+  await press(yes);
   const worn = await until(async () => /^Done\./.test(await said.innerText()), 8000);
   check("it says it is done", worn, await said.innerText());
   const wear = calls.writes.find((w) => w.p.endsWith("/set-wearing-assets"));
@@ -208,7 +223,11 @@ try {
     && wear.body.assets.map((a) => a.id).join(",") === "1001,2027" && calls.writes[1].body.torsoColor3 === "#1B2A35", JSON.stringify(calls.writes.map((w) => [w.p, w.body?.assets?.map?.((a) => a.id)])));
   check("no purchase from wearing", calls.purchase.length + calls.resale.length === 0);
 
+  });
+
   // ── Buy missing ──
+  if (!ok) await fresh().catch(() => {});
+  await part("Buy missing", async () => {
   calls.writes = [];
   await buyBtn.evaluate((e) => e.click());
   await page.waitForTimeout(500);
@@ -216,7 +235,7 @@ try {
   // the ticks are in the window now, next to each price; the confirm repeats exactly the ticked lines
   const ticks = async (keys) => (await Promise.all(keys.map(async (k) => `${k}:${await tick(k).getAttribute("aria-checked")}`))).join();
   const boxes = { all: await win.locator(".rx-co-row [role=checkbox]").count(), shop: await ticks(ALL), lim: await ticks(["Asset:1004"]), resale: await chip("Asset:1004").textContent() };
-  await buyBtn.click();
+  await press(buyBtn);
   await ask.locator("[data-rx=co-pick]").waitFor({ timeout: 8000 });
   const bc = { ...boxes, text: await asked(), list: await ask.locator("[data-rx=co-pick] li").allInnerTexts(), limited: await ask.locator("[data-rx=co-pick-limited]").count(), yes: await yes.innerText() };
   check("buy confirm: every line ticked with its price, the Limited separate and NOT ticked, total and balance after, Buy 4 for R$ 238",
@@ -228,10 +247,10 @@ try {
   await tick("Asset:1003").click();
   const yes2 = await buyBtn.innerText();
   check("unticking a line updates the total", yes2 === "Buy 3 for R$ 230", yes2);
-  await buyBtn.click(); await ask.waitFor();
+  await press(buyBtn); await ask.waitFor();
   await yes.evaluate((e) => e.click()); await page.waitForTimeout(400);
   check("scripted confirm click buys nothing", calls.purchase.length === 0);
-  await yes.click();
+  await press(yes);
   await ended();
   const ids = calls.purchase.map((b) => b.collectibleItemId);
   check("confirmed: exactly ONE purchase request per ticked line (shirt, emote, bundle), none for the unticked pants, no resale",
@@ -246,68 +265,86 @@ try {
   check("panel totals refresh after buying (own 4 of 7, only the pants left, new balance)", kept === "false" && left === 2 && /You own 4 of 7/.test(after) && /Chosen to buy R\$ 8(?!\d)/.test(after) && /Your balance R\$ 770/.test(after) && (await buyBtn.innerText()) === "Buy 1 for R$ 8", `${kept} ${left} ${after}`);
   await win.locator(".k-wn").screenshot({ path: path.join(OUT, "copyoutfit-progress.png") });
 
+  });
+
   // ── resale only with its tick, and the big-purchase second confirm ──
+  await part("resale and the second confirm", async () => {
   state.balance = 100000; reset(); state.balance = 100000;
   await closePanel(); await goProfile(); await openPanel();
   for (const k of ["Asset:1002", "Asset:1009", "Bundle:192"]) await tick(k).click();
   await tick("Asset:1004").click();
-  await buyBtn.click(); await ask.locator("[data-rx=co-pick-limited]").waitFor();
+  await press(buyBtn); await ask.locator("[data-rx=co-pick-limited]").waitFor();
   const yes3 = await yes.innerText();
-  await yes.click();
+  await press(yes);
   const big = page.getByRole("alertdialog").filter({ hasText: "That is a big purchase" });
   await big.waitFor({ timeout: 5000 }).catch(() => {});
   const cap = (await big.innerText()).replace(/\s+/g, " ");
   check("ticked Limited: total includes its resale price, and over the R$ 1,000 limit a second confirm appears before anything is bought",
     yes3 === "Buy 2 for R$ 25,008" && /That is a big purchase/.test(cap) && /more than your limit of R\$ 1,000/.test(cap) && calls.purchase.length + calls.resale.length === 0, yes3 + " " + cap);
-  await page.waitForTimeout(400); await big.getByRole("button", { name: /^Yes, buy/ }).click();
+  await press(big.getByRole("button", { name: /^Yes, buy/ }));
   await ended();
   check("then: pants via purchase-item, the Limited via ONE purchase-resale at the cheapest listing", calls.purchase.length === 1 && calls.purchase[0].collectibleItemId === uuid(1003) && calls.resale.length === 1
     && calls.resale[0].expectedPrice === 25000 && calls.resale[0].collectibleItemInstanceId === uuid(8004) && calls.resale[0].expectedSellerId === 99 && calls.resale[0].collectibleItemId === uuid(1004), JSON.stringify(calls.resale));
 
+  });
+
   // ── price changed between the panel and the purchase: stop there ──
+  await part("a price that changed", async () => {
   reset(); await forget();
   await closePanel(); await goProfile(); await openPanel();
   state.econPrice[1009] = 60; // emote went up from 55 after the panel loaded
-  await buyBtn.click(); await ask.waitFor(); await yes.click();
+  await press(buyBtn); await ask.waitFor(); await press(yes);
   await ended();
   const pc = (await progress(ALL)).split("|").map((x) => x.split(":")[0]).join(","), head = await said.innerText();
   check("price change: lines before it bought, it is not bought, nothing after it sent", calls.purchase.map((b) => b.collectibleItemId).join() === [uuid(1002), uuid(1003)].join() && pc === "bought,bought,failed,notsent" && /price changed from R\$ 55 to R\$ 60/.test(head), pc + " " + head);
 
+  });
+
   // ── 5xx: never retried, stop ──
+  await part("a purchase without a clear answer", async () => {
   reset(); await forget();
   await closePanel(); await goProfile(); await openPanel();
   state.failPurchase = uuid(1003);
-  await buyBtn.click(); await ask.waitFor(); await yes.click();
+  await press(buyBtn); await ask.waitFor(); await press(yes);
   await ended();
   const fx = calls.purchase.map((b) => b.collectibleItemId);
   const head5 = await said.innerText();
   check("HTTP 500 on a purchase: sent once, never retried, nothing after it sent, says it may have gone through", fx.join() === [uuid(1002), uuid(1003)].join() && /may or may not have gone through/.test(head5), fx.join() + " " + head5);
 
+  });
+
   // ── Stop ──
+  await part("Stop", async () => {
   reset(); await forget();
   await closePanel(); await goProfile(); await openPanel();
   state.slow = 1200;
-  await buyBtn.click(); await ask.waitFor(); await yes.click();
+  await press(buyBtn); await ask.waitFor(); await press(yes);
   await win.locator("[data-rx=co-stop]").waitFor(); await until(async () => calls.purchase.length === 1); await page.waitForTimeout(300);
   await win.locator("[data-rx=co-stop]").click();
   await ended();
   check("Stop: the item in flight finishes, nothing after it is sent", calls.purchase.length === 1, String(calls.purchase.length));
 
+  });
+
   // ── Buy missing + wear: buys, then the wear confirm (still asks) ──
+  await part("buy, then wear", async () => {
   reset(); await forget();
   await closePanel(); await goProfile(); await openPanel();
-  await win.locator("[data-rx=co-buywear]").click(); await ask.locator("[data-rx=co-pick]").waitFor(); await yes.click();
+  await win.locator("[data-rx=co-buywear]").click(); await ask.locator("[data-rx=co-pick]").waitFor(); await press(yes);
   const wearAsk = ask.filter({ hasText: "This changes your Roblox avatar" });
   await wearAsk.waitFor({ timeout: 15000 }).catch(() => {});
   const bw = (await wearAsk.innerText().catch(() => "")).replace(/\s+/g, " ");
   check("Buy missing + wear: 4 bought, then the wear confirm lists the bought items, no avatar write yet", calls.purchase.length === 4 && /Put on \(\d\): .*Plaid Shirt/.test(bw) && /Korblox Torso/.test(bw) && calls.writes.length === 0, `${calls.purchase.length} ${bw}`);
-  await page.waitForTimeout(400); await wearAsk.getByRole("button", { name: "Wear it" }).click();
+  await press(wearAsk.getByRole("button", { name: "Wear it" }));
   await until(async () => /^Done\./.test(await said.innerText()), 8000);
   const w2 = calls.writes.find((w) => w.p.endsWith("/set-wearing-assets"));
   check("then worn: every owned item now, the Limited still left out", !!w2 && w2.body.assets.map((a) => a.id).sort().join() === "1001,1002,1003,1006", JSON.stringify(w2?.body?.assets?.map((a) => a.id)));
 
+  });
+
   // ── per outfit in View outfits, and the "..." menu ──
   reset();
+  ok = await part("one saved outfit", async () => {
   await closePanel(); await goProfile();
   await page.click("[data-rx=view-outfits]");
   const fits = page.locator("[data-rx=outfits-dialog]");
@@ -320,7 +357,9 @@ try {
   await win.waitFor({ timeout: 10000 }).catch(() => {}); await ready();
   const ot = { title: await win.getByRole("heading", { name: "Copy outfit" }).count(), what: await win.locator(".cp-what").innerText(), tot: await totals(), onTop: await buyBtn.evaluate((e) => { const r = e.getBoundingClientRect(); return e.contains(e.getRootNode().elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }) };
   check("copying a saved outfit opens the panel on that outfit, above the Outfits dialog", ot.title === 1 && ot.what === "Beach Fit" && ot.onTop && /You own 1 of 2/.test(ot.tot), JSON.stringify(ot));
-  await closePanel(); await page.keyboard.press("Escape");
+  });
+  await part("the menu", async () => {
+  if (ok) { await closePanel(); await page.keyboard.press("Escape"); } else await goProfile();
   await addMenu(page); await page.click("#user-profile-header-contextual-menu-button");
   await page.waitForSelector("[data-rx=co-item]", { timeout: 4000 }).catch(() => {}); await page.waitForSelector("[data-rx=vo-item]", { timeout: 4000 }).catch(() => {});
   const mi = await page.evaluate(() => [...document.querySelectorAll("#menu [role=menuitem]")].map((i) => i.textContent));
@@ -330,12 +369,16 @@ try {
   check("menu item opens the panel", await win.locator("[data-rx=co-totals]").isVisible());
   await closePanel();
 
+  });
+
   // ── setting off ──
+  await part("setting off", async () => {
   await setSettings({ "profile.copyOutfit": false });
   await page.goto("https://www.roblox.com/users/42/profile", { waitUntil: "domcontentloaded" });
   await page.waitForSelector("#rx-wear [data-rx=view-outfits]", { timeout: 10000 });
   await addMenu(page); await page.click("#user-profile-header-contextual-menu-button"); await page.waitForTimeout(700);
   check("setting off: no button, no menu item", !(await page.$("[data-rx=copy-outfit]")) && !(await page.$("[data-rx=co-item]")));
+  });
   // other profile features (profile insights, the Limiteds card) read their own endpoints; none of them is a purchase or avatar write
   const leaks = calls.leaks.filter((l) => !/profile-insights-api|can-view-inventory|assets\/collectibles|profile-platform-api|following-exists/.test(l));
   check("no unmocked requests from Copy outfit", leaks.length === 0, leaks.join(" | "));

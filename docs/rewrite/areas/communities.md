@@ -570,10 +570,56 @@ Not covered by any check: the picture swap in the banned header, and that a page
 
 ### Browser scripts, none of them run yet
 
-`node next/build.mjs --test`, then with `RX_OUT=dist-next-test`: `next/test/communities/{community,list,configure,creator,banned}.browser.mjs`.
+First `node next/build.mjs --test`, then each with `RX_OUT=dist-next-test`:
 
-Old scripts that cover this area: `test/e2e-groupextras`, `e2e-communitylayout`, `e2e-groupconfig`, `e2e-creator`, `e2e-banned` (case 1 calls live Roblox), `e2e-peekgroups-trusted`, and the People search part of `e2e-navsuggest`. Expect failures on selectors only:
+- New: `next/test/communities/{community,list,configure,creator,banned}.browser.mjs`.
+- Old, all six ported: `test/e2e-communitylayout`, `e2e-groupextras`, `e2e-groupconfig`, `e2e-creator`, `e2e-banned` (its first case reads live Roblox, as before), `e2e-peekgroups-trusted`.
+- The old ones share `next/test/communities/kit.mjs`: press, pick, switch, drag, read a table, colours as people see them.
 
-- Kept: `#rx-cl-btn`, `#rx-cl-lay`, `[data-key]`, `.rx-gx-created`, `-visits`, `-funds`, `-hidden`, `-check`, `#rx-gl-bar`, `.rx-gl-pin`, `.rx-gx-folder`, `.rx-gx-add`, `.rx-gx-pend`, `#rx-gc`, `.rx-gc-jump`, `#rx-gx-leave`, `#rx-banned`, `#rx-sb-card`.
-- Gone: `.rx-gx-card`, `.rx-gx-modal`, `.rx-gx-row`, `.rx-gc-*`, `#rx-confirm`, `#rx-creator`, `.rx-cr-*`, `.rx-cf-*`, `#rx-banned-outfit`, `.rx-bp-*`, and every native select. The windows are the kit's dialogs.
-- The layout editor has grips and a keyboard way instead of arrow buttons. A folder is deleted from its "..." menu.
+### Phase 3: gaps the old scripts found, built
+
+- "Pending requests" stays the last thing in the list when Roblox adds rows or moves them to a nested list, and is not asked twice.
+- Folders and "New folder" move along when Roblox puts the rows in a nested list. Nothing of ours stays behind.
+- The layout editor ends above Roblox's chat bar and scrolls inside.
+- The dashboard asks for 25 transactions, not 100.
+- The dashboard's filter matches the text as typed: "game 1" is not "Game 21".
+- Banned page: the gaps between the cards and the crop and size of the portrait did not apply, because the kit's `swap` wraps what it draws.
+
+### Phase 3: assertions that changed
+
+| Script | Before | Now | Why |
+|---|---|---|---|
+| communitylayout | empty Events says "nothing to show" | "Events (empty now)" | new text in the editor |
+| communitylayout | Enter on an arrow button moves a part | Space and arrows on the grip, and the focus stays | arrow buttons are gone |
+| communitylayout | no `:has()` in one style of ours | in every style that has our class names | there is more than one style now |
+| communitylayout, peekgroups | a colour as written in the style | the colour people see, see-through ones laid over what is behind | the kit uses see-through colours |
+| groupextras | "+ New folder" | "New folder" with a plus icon | kit button |
+| groupextras | contrast of the delete x | contrast of the folder button and "Delete folder" | it is a menu item now |
+| groupextras | error 500 while leaving is "failed" | "may or may not have worked", with the name listed | decision 24: an unclear answer is not a "no" |
+| groupconfig | a closed card draws its tabs | it draws none and asks nothing, not even membership | stricter |
+| groupconfig | "bulk controls disabled" counts every button | the hidden Stop button is left out | it is not on screen |
+| groupconfig | "Choose a second role." | the same without the full stop | new text |
+| groupconfig | revenue tiles | one total, its change, one line of facts; same numbers | the view of trades-money |
+| groupconfig | "Pending in range", "Funds available" | "Pending", "Funds" | the same line of facts |
+| creator | a tab per owner | the owner menu | see "What works differently" |
+| creator | money is on the page | it has its own tab and is asked for only when opened | stricter |
+| creator | a community that hides its money has no money part | the tab says "Hidden for your role"; no amounts, no transactions asked | it says why |
+| creator | 26 rows with the head | 25 rows | the head is not a row of data |
+| creator | old tile names, "Group payouts" | Visits, At DevEx rate, Pending, Revenue; "Payouts" | new texts |
+| banned | all 21 worn items are drawn at once | the chip says 21, 12 cards first, all 21 after "Show all" | "Show all" instead of arrows |
+| banned | one page has no arrows | a short list has no "Show all" | the same |
+| banned | game address ends after the id | it may go on with `/-` | the address our games use everywhere |
+| banned | the viewer comes before the grid in one parent | before it in the page, and above it on screen | the viewer has its own box |
+| peekgroups | a script click on the confirm sends nothing | the same, once the button is awake, and the window stays | else the half second of sleep would prove it |
+
+### Phase 3: stand-in pages that changed
+
+- groupextras: the funds part is signed in; plain `/communities` has the signed-in mark and the side list.
+- creator: the transactions page has `#transactions-web-app`.
+- banned: mocked pages carry Roblox's signed-in mark. Without it no portrait and no 3D is asked for.
+- banned and peekgroups: a request without a mock is stopped. It never reaches live Roblox.
+
+### Phase 3: Needs, words I can't see from here
+
+- trades-money, for `e2e-groupconfig` part 6: the tab name for best sellers, how pending is written in the facts, "Chart CSV", the weekly choice, and whether the chart is a `slider`.
+- home-friends, for `e2e-peekgroups-trusted`: "Request sent", "changed" after a stale status, "no longer a trusted friend", "stay your friend" in the question, and that `#rx-own` counts as a panel of ours.
