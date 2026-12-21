@@ -1,6 +1,6 @@
 // The servers you joined with ROXTRA's buttons. Shape and limits are 0.8.0's: { "<place>": [{ id, t }] }, newest first.
 // Adapted from RoValra (GPL-3.0) content/features/games/serverlist/recentservers.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
-import { isServerId, rows, type Srv } from "./model";
+import { isServerId, rows, type Srv } from "./model.shared";
 
 export const RECENT_KEY = "roxtra.servers.recent", RECENT_PER_PLACE = 15, RECENT_PLACES = 40;
 export type RecentEntry = { id: string; t: number };
@@ -33,4 +33,9 @@ export function removeRecent(state: RecentState, placeId: number, serverId?: str
 export function recentRows(entries: readonly RecentEntry[], pool: readonly Srv[]): (RecentEntry & { live: Srv | null })[] {
   const by = new Map(pool.map((s) => [s.id, s]));
   return entries.map((e) => ({ ...e, live: by.get(e.id) ?? null }));
+}
+/** What is stored, for a change to it. Something we can't read is never saved over. */
+export function openRecent(raw: unknown): RecentState {
+  if (raw !== undefined && (raw === null || typeof raw !== "object" || Array.isArray(raw))) throw new Error("Recent servers can't be read");
+  return normalizeRecent(raw);
 }

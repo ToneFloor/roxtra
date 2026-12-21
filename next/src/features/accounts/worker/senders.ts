@@ -1,5 +1,5 @@
 // Who may ask for what. Web pages and our own content scripts can't reach an account operation at all.
-import { readSettings } from "../../../core/settings/store";
+import { readSettings } from "../../../core/worker";
 import { WWW } from "./login";
 
 export const PAGE = "/options/accounts.html";

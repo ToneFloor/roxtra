@@ -1,0 +1,21 @@
+// Roblox's own editor on /my/avatar, as seen by the tools around it.
+import type { Ctx } from "../../../core";
+
+/** A card in Roblox's grids and the thing it shows. */
+export const THUMB = ".item-card-thumb[data-thumbnail-target-id]", CARD = "li.item-card, li.list-item, .item-card-container";
+export const thumbOf = (card: Element): HTMLElement | null => card.querySelector<HTMLElement>(THUMB);
+export const assetOf = (card: Element): number | null => {
+  const t = thumbOf(card), id = Number(t?.dataset["thumbnailTargetId"]);
+  return t && /^asset$/i.test(t.dataset["thumbnailType"] ?? "Asset") && Number.isSafeInteger(id) && id > 0 ? id : null;
+};
+const redrawButton = (): HTMLElement | null => document.querySelector<HTMLElement>(".redraw-avatar button, .redraw-avatar a")
+  ?? [...document.querySelectorAll<HTMLElement>("button, a, [role=button]")].find((e) => e.textContent?.trim() === "Redraw") ?? null;
+/** The line under the preview that says "Redraw". Our blocks go after it. */
+export const redrawLine = (): HTMLElement | null => document.querySelector<HTMLElement>(".redraw-avatar") ?? redrawButton()?.parentElement ?? null;
+/** Roblox's own "Redraw", so its picture shows the new look. */
+export const redraw = (): void => redrawButton()?.click();
+
+// Roblox's editor changed the avatar: whoever shows a worn list reads it again.
+const touchedBy = new Set<() => void>();
+export function onTouched(ctx: Ctx, run: () => void): void { touchedBy.add(run); ctx.undo(() => touchedBy.delete(run)); }
+export const touched = (): void => { for (const run of [...touchedBy]) run(); };

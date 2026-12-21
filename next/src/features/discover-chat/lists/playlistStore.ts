@@ -1,12 +1,12 @@
 // The playlists of the signed-in account. The first use also moves the old Bookmark button's games into the Bookmarks list.
-import { viewer } from "../net";
+import { viewer } from "../../../core/net";
 import { allMoved, BOOKMARKS_KEY, mergeBookmarks } from "./bookmarks";
 import { change, follow, load } from "./keep";
 import { changePlaylists, planImport, PLAYLISTS_KEY, readPlaylists, withBookmarks, type ImportPlan, type Playlist, type PlaylistOp, type PlaylistState } from "./playlists";
 
 const KEYS = [PLAYLISTS_KEY, BOOKMARKS_KEY];
 async function me(): Promise<number> {
-  const id = await viewer();
+  const id = viewer();
   if (!id) throw new Error("Sign in to Roblox to use playlists.");
   return id;
 }
@@ -16,13 +16,13 @@ export async function moveBookmarks(user: number): Promise<boolean> {
   if ((await load(user, BOOKMARKS_KEY))[BOOKMARKS_KEY] === undefined) return false;
   const saved = await change(user, KEYS, (now) => { const s = mergeBookmarks(now[PLAYLISTS_KEY], now[BOOKMARKS_KEY]); return s && { [PLAYLISTS_KEY]: s }; });
   if (!saved) return false; // moved before: a list marked as moved is never merged again
-  const gone = await change(user, KEYS, (now) => now[BOOKMARKS_KEY] !== undefined && allMoved(now[PLAYLISTS_KEY], now[BOOKMARKS_KEY]) ? { [BOOKMARKS_KEY]: undefined } : null);
+  const gone = await change(user, KEYS, (now) => now[BOOKMARKS_KEY] !== undefined && allMoved(now[PLAYLISTS_KEY], now[BOOKMARKS_KEY]) ? { [BOOKMARKS_KEY]: null } : null);
   return !!gone;
 }
 
 /** With Bookmarks first, also when nothing is stored yet. */
 export async function playlists(): Promise<PlaylistState> {
-  const user = await viewer();
+  const user = viewer();
   if (!user) return withBookmarks({ version: 1, lists: [] });
   await moveBookmarks(user);
   return withBookmarks(readPlaylists((await load(user, PLAYLISTS_KEY))[PLAYLISTS_KEY]));
@@ -41,6 +41,6 @@ export async function importLists(lists: readonly Playlist[]): Promise<ImportPla
   return plan;
 }
 export async function onPlaylists(run: (s: PlaylistState) => void): Promise<() => void> {
-  const user = await viewer();
+  const user = viewer();
   return user ? follow(user, PLAYLISTS_KEY, (raw) => { try { run(withBookmarks(readPlaylists(raw))); } catch { /* not readable: what is on screen stays */ } }) : () => {};
 }

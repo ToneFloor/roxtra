@@ -1,4 +1,5 @@
 // Names and shapes both sides of the bridge use. The strings are frozen: the installed helper and 0.8.0's stored data know them.
+import { message } from "../../core/messages";
 import { isObj, posInt } from "./worker/value";
 
 export const MCP_HOST = "com.roxtra.roles";
@@ -18,6 +19,11 @@ export function toStatus(r: unknown, refused: string): McpStatus {
   if (!isObj(r) || r.ok !== true) return { ok: false, error: isObj(r) && typeof r.error === "string" && r.error ? r.error : refused };
   return { ok: true, connected: r.connected === true, hasReport: r.hasReport === true, takenAt: typeof r.takenAt === "string" ? r.takenAt : null, live: r.live === true };
 }
+
+/** From our own pages. clearLog empties the activity list. */
+export const mcpAsk = /* @__PURE__ */ message<{ op: "connect" | "status" | "disconnect" | "clearLog" }, McpStatus>(MCP_RPC, { from: "extension", input: (v) => isObj(v) && typeof v.op === "string" ? v as never : null });
+/** From our script on a community's Configure page. shareRequest() below checks the page and the report. */
+export const mcpShare = /* @__PURE__ */ message<{ snapshot: RoleSnapshot }, McpStatus>(MCP_SHARE, { from: "roblox", input: (v) => isObj(v) ? v as never : null, limit: [5, 2_000] });
 
 type Sender = { id?: string; frameId?: number; url?: string; tab?: unknown };
 const CONFIGURE = /^(?:\/[a-z]{2}(?:-[a-z]{2})?)?\/(?:groups|communities)\/configure\/?$/i;

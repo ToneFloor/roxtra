@@ -1,7 +1,8 @@
 // Recently viewed items: `roxtra.recentItems` in chrome.storage.local, { "<user id>": Recent[] }. Same shape as 0.8.0. Nothing is read or written while
 // signed out, and one account never touches another's list (old versions also left an "anon" list: it stays as it is).
-// Every change is "read, change my own entry, write", one tab at a time, so two tabs never erase each other's items.
-import type { ItemRef, ItemType } from "./parse";
+// Every change goes through the core's update(), so two tabs never erase each other's items.
+import { readKeys, update } from "../../core/store";
+import type { ItemRef, ItemType } from "./parse.shared";
 
 export const RECENT_KEY = "roxtra.recentItems";
 export const RECENT_MAX = 30;
@@ -43,21 +44,22 @@ export function applyChange(list: readonly Recent[], c: RecentChange): Recent[] 
 }
 
 type Store = Record<string, unknown>;
-async function stored(): Promise<Store> {
-  const all = (await chrome.storage.local.get(RECENT_KEY))[RECENT_KEY];
-  if (all === undefined) return {};
-  if (!all || typeof all !== "object" || Array.isArray(all)) throw new Error("the saved history can't be read"); // keep it: writing would erase it
-  return all as Store;
+/** What is stored, or a throw: writing over something we can't read would erase it. */
+function checked(all: unknown, user: number): { all: Store; mine: Recent[] } {
+  if (all === undefined) return { all: {}, mine: [] };
+  const mine = all && typeof all === "object" && !Array.isArray(all) ? (all as Store)[String(user)] : null;
+  if (mine !== undefined && !Array.isArray(mine)) throw new Error("the saved history can't be read");
+  return { all: all as Store, mine: sanitizeRecent(mine) };
 }
-export const readRecent = async (user: number): Promise<Recent[]> => sanitizeRecent((await stored())[String(user)]);
+export const readRecent = async (user: number): Promise<Recent[]> => checked((await readKeys([RECENT_KEY]))[RECENT_KEY], user).mine;
 
-/** Resolves to the new list. Rejects, and changes nothing, when what is stored can't be read. */
-export function changeRecent(user: number, change: RecentChange): Promise<Recent[]> {
-  return navigator.locks.request(`rx:${RECENT_KEY}`, async () => {
-    const all = await stored(), mine = all[String(user)];
-    if (mine !== undefined && !Array.isArray(mine)) throw new Error("the saved history can't be read");
-    const next = applyChange(sanitizeRecent(mine), change);
-    await chrome.storage.local.set({ [RECENT_KEY]: { ...all, [String(user)]: next } });
-    return next;
+/** Resolves to the new list. Rejects, and changes nothing, when what is stored can't be read or written. */
+export async function changeRecent(user: number, change: RecentChange): Promise<Recent[]> {
+  let next: Recent[] = [];
+  await update([RECENT_KEY], (have) => {
+    const { all, mine } = checked(have[RECENT_KEY], user);
+    next = applyChange(mine, change);
+    return JSON.stringify(next) === JSON.stringify(mine) ? null : { [RECENT_KEY]: { ...all, [String(user)]: next } };
   });
+  return next;
 }

@@ -1,0 +1,153 @@
+// The trades of this page: one list, one set of details, names, values and verdicts, for Roblox's own view and for Trade insights. They
+// can't disagree because both ask here. Nothing in here changes anything on Roblox.
+import type { Ctx } from "../../../core";
+import { itemWorth, type RolimonsItem } from "../rolimons/table";
+import { rolimonsValues } from "../rolimons/client";
+import { sidesOf, summarize, type ItemInfo, type Outcome, type PriceOpts, type Side, type Summary, type TradeAsset, type TradeDetail, type TradeUser } from "../money/sum";
+import { ApiError, isAbort, sorry, statusOf, whoIs } from "../net";
+import type { Life } from "../net";
+import { trade, tradePage, users, type TradeRow } from "./api";
+import { namelessUsers, type TradeList } from "./reading";
+
+// Loaded once with the store, for every part of the trades page.
+export { creditParts, itemLink, SITE } from "../rolimons/table";
+export { chipLabel, itemInfo, itemTitle, outcome, sidesOf, sideSum, type ItemInfo, type Outcome, type Side, type TradeAsset, type TradeDetail, type TradeUser } from "../money/sum";
+export { robux, short, signed } from "../money/format";
+export { matchRows, partnerNames, tabOfStatus, type TradeList } from "./reading";
+export { isAbort };
+/** How long Roblox asks us to wait, in ms; 0 when it doesn't say. */
+export const waitAfter = (e: unknown): number => (e instanceof ApiError ? (e.retryAfter ?? 0) * 1000 : 0);
+
+/** The result card under Roblox's opened trade: native.feature.ts works it out, card.feature.ts draws it. */
+export type ResultItem = { side: "give" | "get"; id: number; info: ItemInfo; name: string; serial: number | null };
+export type Result = { out: Outcome; sums: { give: Side; get: Side }; items: ResultItem[] };
+export const result: { now: Result | null; draw: ((host: HTMLElement) => void) | null } = { now: null, draw: null };
+
+/** detail: read on this page. shown: that, or the short copy this tab kept, which is good enough to look at and never to act on. */
+export type Trade = TradeRow & { list: TradeList; detail: TradeDetail | null; shown: TradeDetail | null; failed: boolean };
+export type Listing = { rows: Trade[]; cursor: string | null; started: boolean; busy: boolean; error: string; /** Roblox gave the same page twice. */ looped: boolean };
+/** off: the setting. failed: Rolimons can't be reached and nothing is saved. */
+export type ValueState = "off" | "waiting" | "ok" | "failed";
+
+const lists = new Map<TradeList, Listing>(), byId = new Map<number, Trade>(), names = new Map<number, TradeUser>(), heard = new Set<() => void>();
+const loading = new Map<number, Promise<void>>();
+export const values = { items: new Map<number, RolimonsItem>(), at: 0, stale: false, state: "waiting" as ValueState };
+const known = new Set<number>();
+let me: number | null = null, asked: Promise<number | null> | null = null, lastTry = 0, pricing = 0, told = false;
+
+/** `run` when anything here changed, at most once per frame. */
+export function onTrades(ctx: Ctx, run: () => void): void { heard.add(run); ctx.undo(() => heard.delete(run)); }
+export function changed(): void {
+  if (told) return;
+  told = true;
+  requestAnimationFrame(() => { told = false; for (const run of [...heard]) run(); });
+}
+export const myId = (): number | null => me;
+export const who = (ctx: Life): Promise<number | null> => asked ??= whoIs(ctx).then((id) => { me = id; if (id) recall(id); else asked = null; return id; }, (e: unknown) => { asked = null; throw e; });
+
+export function listing(list: TradeList): Listing {
+  let l = lists.get(list);
+  if (!l) lists.set(list, l = { rows: [], cursor: null, started: false, busy: false, error: "", looped: false });
+  return l;
+}
+const cursors = new Map<TradeList, Set<string>>();
+/** The next page of a list, names included. Never two at a time. */
+export async function more(ctx: Ctx, list: TradeList): Promise<void> {
+  const l = listing(list), seen = cursors.get(list) ?? new Set<string>();
+  if (l.busy || (l.started && !l.cursor)) return;
+  l.busy = true; l.error = ""; cursors.set(list, seen); changed();
+  try {
+    await who(ctx);
+    const p = await tradePage(ctx, list, l.cursor ?? "");
+    await nameAll(ctx, p.rows);
+    if (l.cursor) seen.add(l.cursor);
+    l.looped = !!p.next && seen.has(p.next);
+    l.cursor = l.looped ? null : p.next;
+    l.started = true;
+    for (const r of p.rows) {
+      if (l.rows.some((x) => x.id === r.id)) continue;
+      const old = byId.get(r.id), t: Trade = { ...r, list, detail: old?.detail ?? null, shown: old?.shown ?? short.get(r.id) ?? null, failed: false };
+      byId.set(r.id, t); l.rows.push(t);
+    }
+  } catch (e) { if (!isAbort(e)) l.error = sorry(e, "trades"); } finally { l.busy = false; changed(); }
+}
+async function nameAll(ctx: Ctx, rows: TradeRow[]): Promise<void> {
+  const need = namelessUsers(rows).filter((id) => !names.has(id));
+  for (let i = 0; i < need.length; i += 100) for (const u of await users(ctx, need.slice(i, i + 100)).catch((e: unknown) => { if (isAbort(e)) throw e; return []; })) names.set(u.id, u);
+  for (const r of rows) { const u = names.get(r.user.id), name = r.user.name || u?.name || `User ${r.user.id}`; r.user = { ...r.user, name, displayName: r.user.displayName || u?.displayName || name }; }
+}
+/** It is gone: declined, cancelled or closed. */
+export function drop(tradeId: number): void {
+  for (const l of lists.values()) l.rows = l.rows.filter((r) => r.id !== tradeId);
+  byId.delete(tradeId); changed();
+}
+
+/** Reads one trade once. A trade that can't be read is marked and can be asked for again. */
+export function detail(ctx: Ctx, t: Trade): Promise<void> {
+  if (t.detail) return Promise.resolve();
+  let p = loading.get(t.id);
+  if (!p) loading.set(t.id, p = (async () => {
+    try {
+      const d = await trade(ctx, t.id);
+      if (!sidesOf(d, me)) throw new Error("Not my trade");
+      for (const o of d.offers) { const u = names.get(o.user.id); if (u) o.user = { ...o.user, name: o.user.name || u.name, displayName: o.user.displayName || u.displayName || u.name }; }
+      t.detail = t.shown = d; t.failed = false;
+      remember(d);
+      await price(ctx, d.offers.flatMap((o) => o.userAssets.map((a) => a.assetId)));
+    } catch (e) { if (!isAbort(e)) t.failed = !t.shown; if (statusOf(e) === 429) throw e; } finally { loading.delete(t.id); changed(); }
+  })());
+  return p;
+}
+
+/** Gets Rolimons' values for these items. Ids are done only once an answer came, so one failure is asked again (after half a minute). */
+export async function price(ctx: Ctx, ids: readonly number[]): Promise<void> {
+  if (!ctx.get("trades.rolimons")) { values.state = "off"; return; }
+  if (values.state === "off") values.state = "waiting";
+  const need = ids.filter((id) => !known.has(id));
+  if (!need.length || (values.state === "failed" && Date.now() - lastTry < 30_000)) return;
+  lastTry = Date.now();
+  pricing++;
+  const r = await rolimonsValues(need).finally(() => { pricing--; });
+  if (!r) { if (values.state === "waiting") values.state = "failed"; changed(); return; }
+  for (const id of need) known.add(id);
+  for (const [id, it] of r.items) values.items.set(id, it);
+  Object.assign(values, { at: r.at, stale: r.stale, state: "ok" });
+  changed();
+}
+const missing = (d: TradeDetail): boolean => d.offers.some((o) => o.userAssets.some((a) => !known.has(a.assetId)));
+/** Do we have what the user wants this trade judged by? Without this no rule may say anything about value. */
+export const judging = (ctx: Ctx, d: TradeDetail): boolean => !ctx.get("trades.rolimons") || (values.state === "ok" && !missing(d));
+export const worthOf = (a: TradeAsset): number => itemWorth(values.items.get(a.assetId), a.recentAveragePrice).amount;
+export const isProjected = (assetId: number): boolean => values.items.get(assetId)?.projected === true;
+export const prices = (ctx: Ctx): PriceOpts => ({ afterTax: ctx.get("trades.robuxAfterTax"), ...(ctx.get("trades.rolimons") && values.state === "ok" ? { worthOf, basis: ctx.get("trades.valueBasis") === "rap" ? "rap" : "value" } : {}) });
+/** null while its details or its values are on the way. */
+export function verdict(ctx: Ctx, d: TradeDetail | null): Summary | null {
+  return d && (!ctx.get("trades.rolimons") || (values.state !== "waiting" && !(pricing && missing(d)))) ? summarize(d, me, ctx.get("trades.fairBand"), prices(ctx)) : null;
+}
+
+// Short copies in this tab's sessionStorage, so a reload doesn't read every trade again. Roblox's scripts can edit them: for looking only.
+type SlimItem = [assetId: number, rap: number | null, serial: number | null, name: string];
+type Slim = { g: SlimItem[]; gr: number | null; t: SlimItem[]; tr: number | null };
+const short = new Map<number, TradeDetail>(), KEPT = 300;
+let slims: Record<string, Slim> = {}, saving = false;
+const key = () => `rx.tn.d.${me ?? 0}`;
+function recall(uid: number): void {
+  try { slims = JSON.parse(sessionStorage.getItem(key()) ?? "{}") as Record<string, Slim>; } catch { slims = {}; }
+  const items = (l: SlimItem[]) => l.map(([assetId, rap, serial, name]): TradeAsset => ({ id: 0, assetId, recentAveragePrice: rap, serialNumber: serial, name }));
+  for (const [id, s] of Object.entries(slims)) {
+    try { short.set(Number(id), { id: Number(id), offers: [{ user: { id: uid, name: "" }, userAssets: items(s.g), robux: s.gr }, { user: { id: -1, name: "" }, userAssets: items(s.t), robux: s.tr }] }); } catch { delete slims[id]; }
+  }
+}
+function remember(d: TradeDetail): void {
+  const s = sidesOf(d, me);
+  if (!s) return;
+  const items = (l: TradeAsset[]) => l.map((a): SlimItem => [a.assetId, a.recentAveragePrice || null, a.serialNumber || null, a.name.slice(0, 60)]);
+  slims[d.id] = { g: items(s.mine.userAssets), gr: s.mine.robux, t: items(s.theirs.userAssets), tr: s.theirs.robux };
+  if (saving) return;
+  saving = true;
+  setTimeout(() => {
+    saving = false;
+    slims = Object.fromEntries(Object.entries(slims).slice(-KEPT));
+    try { sessionStorage.setItem(key(), JSON.stringify(slims)); } catch { /* full: this page still has them */ }
+  }, 500);
+}
