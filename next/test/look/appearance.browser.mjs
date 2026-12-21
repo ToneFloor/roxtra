@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
 import { load } from "../kit.mjs";
-import { checks, no, sitePage, store, stored, style, until } from "./page.mjs";
+import { checks, closeWelcome, no, sitePage, store, stored, style, until } from "./page.mjs";
 
 const T = await load("features/look/pack/pack.shared.ts");
 const b = await openBrowser(), body = (p) => p.locator("body"), token = (p, n) => body(p).evaluate((e, k) => getComputedStyle(e).getPropertyValue(k).trim(), n);
@@ -12,6 +12,7 @@ b.ctx.setDefaultTimeout(5000);
 const HTML = sitePage({ content: `<div class="ads-container">Ad</div><button class="btn-primary-md">Buy</button><button class="btn-control-md">Follow</button><img id="ph" src="https://tr.rbxcdn.com/GameIcon3/150/150/Image/Png"><div class="game-home-page-container"><div>Row</div></div>` });
 const IMG = { "https://tr.rbxcdn.com/*": {} };
 const wear = (name) => { const pack = T.validatePack(T.BUILTIN_PACKS.find((x) => x.id === name).pack, { svg: () => null }).pack; return store(b, { "roxtra.themePack": { pack, source: `builtin:${name}`, allowCss: true, revision: name }, "roxtra.themeCss": T.storedCss(pack, true) }); };
+await closeWelcome(b.ctx);
 await checks(() => b.close(), {
   async "defaults: no ads, long lists drawn late, nothing else"() {
     const p = await b.page("/x", HTML, IMG); await until(() => p.locator(".ads-container").isVisible(), false, "no ads"); await until(() => style(p.locator(".game-home-page-container>div"), "content-visibility"), "auto", "drawn late");

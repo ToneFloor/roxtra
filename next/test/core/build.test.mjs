@@ -25,10 +25,10 @@ const good = build({
   "features/zz/a.feature.ts": feature(`ctx.on(document, "click", async () => { const m = await import("./big"); m.open(shared()); }); hello(); void read; void setting("games.badges");`, `import { shared } from "./s.shared";\nimport { hello } from "../yy/public";\nimport { read } from "../../core/net";\nimport { setting } from "../../core";`),
   "features/zz/s.shared.ts": `export const shared = () => "SHARED_CODE";`,
   "features/zz/big.ts": `import { shared } from "./s.shared"; import { number } from "../../core/format"; export const open = (x: string) => document.title = x + "BIG_CODE" + shared() + number(1);`,
-  "features/yy/public.ts": `export const hello = () => console.log("HELLO_CODE"); export const other = () => import("./later");`,
+  "features/yy/public.ts": `export const hello = () => console.log("HELLO_CODE"); export const other = () => import("./later"); export const plain = "PLAIN";`,
   "features/yy/later.ts": `import { mount, button } from "../../ui"; export const later = () => [mount, button, "LATER_CODE", import("../zz/public")];`, // a circle through import() is fine
   "features/zz/public.ts": `import { hello } from "../yy/public"; export const zz = () => hello();`,
-  "features/zz/worker.ts": `import { answer, message, read, type WorkerModule } from "../../core/worker"; import { rule } from "./rule";\nexport const worker: WorkerModule = { on: [answer(message("zz", { from: "any", input: () => undefined }), async () => (await import("./heavy")).run(rule))] }; void read;`,
+  "features/zz/worker.ts": `import { answer, message, read, type WorkerModule } from "../../core/worker"; import { rule } from "./rule"; import { plain } from "../yy/public";\nexport const worker: WorkerModule = { on: [answer(message("zz", { from: "any", input: () => undefined }), async () => (await import("./heavy")).run(rule + plain))] }; void read;`,
   "features/zz/heavy.ts": `import { read, updateFor } from "../../core/worker"; import { person } from "../../core/lookups"; export const run = async (x: string) => ["HEAVY_CODE", x, read, updateFor, person, (await import("./heavier")).more];`,
   "features/zz/heavier.ts": `export const more = "HEAVIER_CODE";`, "features/zz/rule.ts": `export const rule = "RULE";`,
 }, "--test");
@@ -43,6 +43,7 @@ test("each piece of code is in its own file, once, and is loaded with what it ne
   const row = (0, eval)(/ROWS:(.*)\}\);/.exec(b.read("chrome/f/page-game.js"))[1]).find((r) => r[0] === "zz/a");
   assert.deepEqual(row[4].sort(), ["net", "yy/public", "zz/s"]);
   assert.ok(files.every((f) => !b.read(f).includes("rx-part:")));
+  assert.ok(b.read(files[6]).includes("PLAIN") && !b.has("chrome/w/yy-later.js"), "page code loaded by a public.ts function the worker does not use stays out of it");
   assert.ok(b.read(files[6]).includes(`__rxPart("zz/heavy")`) && b.read(files[7]).includes(`__rxPart("zz/heavier")`) && b.read(files[7]).startsWith(`__rxPut("zz/heavy",`));
   assert.match(b.read(files[6]), /\["zz\/heavy","zz\/heavier"\]/);
   assert.equal(b.read(files[7]).includes("x-csrf-token"), false, "a part uses the worker's request layer, not a second one");

@@ -28,6 +28,17 @@ try {
   await box.getByText(/not done\.$/).waitFor();
   assert.ok(writes.length >= 1 && writes.length < 3, writes.join()); assert.match(writes[0], /^DELETE \/v1\/groups\/609\/users\/1[234]$/);
 
+  // closing the card hides Stop: the run ends, and what was done is still said
+  await box.getByRole("button", { name: "Select shown" }).click();
+  await box.getByRole("button", { name: /Exile/ }).click();
+  const n = writes.length;
+  await page.locator("dialog[open]").last().getByRole("button", { name: /^Exile \d member/ }).click();
+  await page.waitForTimeout(300);
+  await box.getByRole("button", { name: "Community tools" }).click();
+  await page.getByText(/^Exiled \d of \d.*not done\.$/).filter({ visible: true }).first().waitFor();
+  assert.equal(writes.length, n + 1, "nothing is sent once Stop is out of sight");
+  await box.getByRole("button", { name: "Community tools" }).click();
+
   for (const [tab, text] of [["Roles", "Role ID"], ["Audit log", "spammer"], ["Revenue analytics", "Funds"]]) { await box.getByRole("tab", { name: tab }).click(); await page.locator("#rx-gc").getByText(text).first().waitFor(); }
   assert.deepEqual(b.leaks, []); assert.deepEqual(b.errors, []);
   console.log("configure: ok");

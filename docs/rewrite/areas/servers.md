@@ -604,7 +604,7 @@ Sections 0 to 7 are the phase 1 spec. Where they differ from this section, this 
 
 ### Checked, and not checked
 
-- Unit tests: `node --test next/test/servers/*.test.mjs`, 33 pass on the last full run in Cloud. After it only the account check in `queue/card.ts` and its browser line were added. Those two never ran.
+- Unit tests: `node --test next/test/servers/*.test.mjs`, 33 pass on the last full run in Cloud. After it only the account check in `queue/card.ts` and its browser line were added. Those two never ran. The same goes for the two new questions before removing a link and clearing recents.
 - Browser scripts with mocks: `list`, `private`, `playtime` and `join` each passed once in Cloud, before later merges. They now run on the owner's PC only.
 - Nobody else reviewed the money, login and saved-data code. I reread it myself: `private/change.ts`, `private/io.ts`, `playtime/tracker.ts`, `playtime/store.ts`, `worker.ts`, `queue/card.ts`, `launch/*`. Found and fixed: the queue could open Roblox for another account when you switched while it waited.
 - Never checked on the real site: everything in 7.5, and all selectors of signed-in pages.
@@ -621,6 +621,7 @@ Old scripts that cover this area: `e2e-servers`, `e2e-queuejoin`, `e2e-playtime`
 - The queue asks Roblox who is signed in before it opens anything. Another account, or no answer: Roblox stays closed and a link says why.
 - Playtime from before accounts were told apart is taken over by the minute check or the Playtime page, not by the label under the game title. A page on roblox.com may not move that many keys.
 - Dice and arrow load the server code on the first point, focus or press, not at page start.
+- Removing a saved private server link and clearing the recent servers ask first (decision 45). Forgetting one recent server does not.
 - The label under the game title has a plain browser tooltip. The kit's would cost 10 KB at page start.
 
 ### Old checks that changed
@@ -642,7 +643,8 @@ Old scripts that cover this area: `e2e-servers`, `e2e-queuejoin`, `e2e-playtime`
 
 - **ui:** `reorder` on a list that is not in the page removes every row, because it takes "not connected" for "gone". I go through `servers/move.ts` until then.
 - **settings-ui:** the text of `servers.psQuick` in `text/games.ts` says "Each click takes effect immediately". Every tick asks first now.
-- **discover-chat:** call `rideAlong` from `servers/public` at the top of your `worker.ts` for friends' presence. Then one request a minute serves both.
+- **core (build), blocks friend notifications:** the worker build packs every `import("./x")` it meets in a `public.ts`, also in functions the worker never uses. `servers/public` has `import("./launch/join")`, which needs the UI kit, so `checkWorker` stops the build as soon as a worker file imports `servers/public`. CORE.md promises the opposite: "Page code in it that the worker does not use falls away". Fix in `next/build.mjs`, at `workerParts`: let `workerPlugin` report into a second map, and after each worker bundle move only the names whose `rx-part:<name>` is still in the output text to `workerParts`. Not tried, builds don't run on Cloud.
+- **discover-chat, after that fix:** one line at the top level of its `worker.ts`: `rideAlong(friendRider(() => asker(20_000)))`, with `rideAlong` from `../servers/public`. My side needs nothing more: `next/test/servers/friends.test.mjs` runs both sides joined exactly like that.
 - **avatar:** the per-game outfit should start the game through `pressPlay` from `servers/public`, so a play mode still counts.
 - **FEATURES.md:** add the 7 lines from section 1. The private server ticks now ask first.
 

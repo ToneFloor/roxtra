@@ -4,12 +4,12 @@ import { h } from "../../core";
 import { mask } from "../../ui";
 import { select } from "../../ui/float.shared";
 import { emptyState, segments, skeleton, swap } from "../../ui/flow.shared";
-import { convert, devexRate, formatMoney, normaliseAll, type RawTx } from "../trades-money/public";
+import { convert, devexRate, formatMoney, normalise, normaliseAll, type RawTx } from "../trades-money/public";
 import { funds, groupRevenue, groupTransactions, isAbort, myTotals, sorry } from "./api";
 import type { Desk } from "./dashboard";
 import { tile } from "./dashboard-games";
-import { day, robux } from "./format";
-import { earned, PERIODS, signedFor, spent, type Period } from "./money";
+import { day, full, robux } from "./format";
+import { earned, PERIODS, signedFor, spent, unread, type Period } from "./money";
 import { parseRevenue, type Revenue } from "./public";
 
 const TYPES = [["Sale", "Sales"], ["Purchase", "Purchases"], ["GroupPayout", "Payouts"], ["AdSpend", "Ad spend"], ["EngagementPayout", "Engagement payouts"]] as const;
@@ -44,8 +44,8 @@ const periods = (go: (p: Period) => void) => segments<Period>({ label: "Period",
 
 function mine(c: Desk): HTMLElement {
   const p = part<Period>(c, "Month", async (period, life) => {
-    const t = await myTotals(life, c.me, period), income = earned(t);
-    return h("div", null, mask(h("div", { class: "tiles" }, cash("Creator income", income, "Sales, payouts and revenue shares. Not bought Robux, stipends or trades."), ...(income == null ? [] : [await devex(c, income)])), "robux"),
+    const t = await myTotals(life, c.me, period), income = earned(t), low = unread(t) ? " Roblox left out a part, so this may be too low." : "";
+    return h("div", null, mask(h("div", { class: "tiles" }, cash("Creator income", income, income == null ? "Roblox did not say" : `Sales, payouts and revenue shares. Not bought Robux, stipends or trades.${low}`), ...(income == null ? [] : [await devex(c, income)])), "robux"),
       mask(h("div", { class: "tiles" }, cash("Spent on purchases", spent(t))), "amounts"), lines(parseRevenue(t), "Nothing in this period."));
   });
   return h("div", null, h("div", { class: "bar" }, periods(p.go).el), p.box);
@@ -64,8 +64,9 @@ async function community(c: Desk, gid: number): Promise<HTMLElement> {
   const latest = part<string>(c, "Sale", async (type, life) => {
     const page = await groupTransactions(life, gid, type, "");
     if (!page) return h("p", { class: "muted" }, "Transactions are hidden for your role.");
-    const list = normaliseAll((page.raw as { data: RawTx[] }).data).slice(0, LATEST);
-    return list.length ? mask(h("div", { class: "rows tx" }, ...list.map((t) => { const n = signedFor(t.type, t.amount); return h("div", null, h("span", { class: "muted" }, day(t.at)), h("span", null, t.name || t.type, t.pending && " (pending)"), h("span", null, t.counterparty), h("span", { class: n < 0 ? "out" : "in" }, `${n > 0 ? "+" : ""}${robux(n)}`)); })), "amounts") : h("p", { class: "muted" }, "No transactions of this kind yet.");
+    const sent = (page.raw as { data: RawTx[] }).data, list = normaliseAll(sent).slice(0, LATEST), odd = sent.filter((r) => !normalise(r)).length;
+    const note = odd > 0 && h("p", { class: "muted" }, `${full(odd)} of ${full(sent.length)} transactions could not be read.`);
+    return list.length ? h("div", null, note, mask(h("div", { class: "rows tx" }, ...list.map((t) => { const n = signedFor(t.type, t.amount); return h("div", null, h("span", { class: "muted" }, day(t.at)), h("span", null, t.name || t.type, t.pending && " (pending)"), h("span", null, t.counterparty), h("span", { class: n < 0 ? "out" : "in" }, `${n > 0 ? "+" : ""}${robux(n)}`)); })), "amounts")) : note || h("p", { class: "muted" }, "No transactions of this kind yet.");
   });
   const kind = select<string>({ label: "Kind", hideLabel: true, value: "Sale", choices: TYPES.map(([value, label]) => ({ value, label })), onChange: latest.go });
   return h("div", null, top, h("h3", { class: "sub" }, "Revenue"), h("div", { class: "bar" }, periods(revenue.go).el), revenue.box, h("h3", { class: "sub" }, "Latest transactions"), h("div", { class: "bar" }, kind.el), latest.box);
