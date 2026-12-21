@@ -40,7 +40,7 @@ const counts = (p, sel = `${ROWS} .rx-count`) => p.$$eval(sel, (l) => l.map((e) 
 const statusText = (p) => p.textContent("#rx-servers .rx-msg");
 // Force just one health row to wrap, even when the test viewport is wide.
 async function checkServerRow(page, friendId) {
-  const friend = page.locator("#rx-servers .rx-row[data-id='" + friendId + "'] a.rx-join");
+  const friend = page.locator("#rx-servers .rx-row:not([data-rx-leaving])[data-id='" + friendId + "'] a.rx-join");
   check("one visible Join per friend server", await friend.count() === 1 && await friend.isVisible());
   await page.evaluate(() => { const st = document.createElement("style"); st.id = "narrow"; st.textContent = "#rx-list > li:nth-child(2) .rx-chips{flex-wrap:wrap;width:100px}"; document.getElementById("rx-servers").shadowRoot.append(st); });
   try {
@@ -74,7 +74,10 @@ const openQuick = async (p) => {
 const replay = (p) => p.route((u) => u.href === GAME, (r) => gameHtml ? r.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: gameHtml }) : r.continue());
 try {
   // ───────────── Part A: default settings, logged out (live server list) ─────────────
-  const page = tab = await ctx.newPage(); page.setDefaultTimeout(10_000); const errs = []; page.on("pageerror", e => { if (!ignorable(e)) errs.push(e.message); });
+  const page = tab = await ctx.newPage(); page.setDefaultTimeout(10_000);
+  // a fresh install opens the settings in front of this tab, and a tab in the back draws no frames: no fade ever ends there
+  await (await soon(() => ctx.pages().find((p) => p.url().startsWith("chrome-extension:")), Boolean, 5000))?.close(); await page.bringToFront();
+  const errs = []; page.on("pageerror", e => { if (!ignorable(e)) errs.push(e.message); });
   await replay(page);
   let apiCalls = 0, friendCalls = 0, startUrl = "", joinCallsA = 0; page.on("request", r => { if (/gamejoin\.roblox\.com/.test(r.url())) joinCallsA++; }); page.on("request", r => { const u = r.url(); if (/games\.roblox\.com\/v1\/games\/\d+\/servers\/Public/.test(u)) apiCalls++; if (/servers\/Friend|private-servers/.test(u)) friendCalls++; });
   await page.route(/roblox\.com\/games\/start/, (r) => { startUrl = r.request().url(); r.fulfill({ status: 204 }); });
@@ -95,10 +98,10 @@ try {
     check("menu has Random, Smallest, Fullest and Emptiest", (await page.$$eval("#rx-quick button", (b) => b.map((x) => x.textContent).join("|"))) === "Random server|Smallest server|Fullest server|Emptiest with at least");
     check("Esc closes the menu and focus goes back to the arrow", await escape(page, "#rx-quick") && await page.evaluate(() => document.activeElement?.id === "rx-quick-chev" && document.activeElement.getAttribute("aria-expanded") === "false"));
   });
-  let rows = 0, limited = 0;
+  let rows = 0, limited = 0, listAt = 0; // a list older than 90 s is asked for again, by design
   await step("A: the Servers tab", async () => {
     await page.click('a[href="#game-instances"]');
-    await page.waitForSelector("#rx-servers .rx-row, #rx-servers .rx-msg:has-text('Try again')", { timeout: 30000 });
+    await page.waitForSelector("#rx-servers .rx-row, #rx-servers .rx-msg:has-text('Try again')", { timeout: 30000 }); listAt = Date.now();
     await page.waitForTimeout(800);
     check("logged out: no private-servers button, no friends request", !(await page.locator("#rx-priv-btn").isVisible()) && friendCalls === 0);
     rows = await page.locator("#rx-servers .rx-row").count();
@@ -161,7 +164,7 @@ try {
       await page.locator("#rx-quick .rx-qmsg", { hasText: /Joining/ }).waitFor({ timeout: 5000 });
       await page.waitForTimeout(600);
       const picked = joinable.find((j) => j.id === (startUrl ? joinedId(startUrl) : ""));
-      check("Join smallest opens the games/start link of a server with the fewest players, with zero new requests", !!picked && picked.n === minN && apiCalls === 1, `url=${startUrl} min=${minN} picked=${picked?.n} calls=${apiCalls}`);
+      check("Join smallest opens the games/start link of a server with the fewest players, with zero new requests", !!picked && picked.n === minN && apiCalls === 1, `min=${minN} picked=${picked?.n} calls=${apiCalls} cards=${joinable.length} seconds since the list came=${Math.round((Date.now() - listAt) / 1000)} server=${joinedId(startUrl)}`);
     });
     const keysA = await sw.evaluate(async () => Object.keys(await chrome.storage.local.get(null)).filter((k) => k.startsWith("roxtra.servers.")));
     check("logged out: the join is NOT remembered (recent servers are per account, there is none) - nothing stored for anyone", keysA.length === 0, keysA.join());
@@ -293,9 +296,9 @@ try {
   await step("B: friends", async () => {
     const fl = await b.$$eval("#rx-friends > li:not([data-rx-leaving])", (rs) => rs.map((r) => [r.dataset.id, r.querySelector(".rx-fr")?.textContent]));
     check("only off-page friends need shortcuts", fl.length === 1 && fl[0][0] === "f-offpage" && /cat/.test(fl[0][1]), JSON.stringify(fl));
-    check("the friend server in the main list is marked", /Friends: Ann, ben/.test((await b.textContent('#rx-list .rx-row[data-id="a05"] .rx-fr')) ?? ""));
-    check("friend line stays above the aligned count and gauge", await b.locator("#rx-list .rx-fr:not([hidden]) + div > .rx-count + [role=progressbar]").count() === 1);
-    check("only that row is marked in the main list", (await b.locator("#rx-list .rx-row.rx-friend").count()) === 1);
+    check("the friend server in the main list is marked", /Friends: Ann, ben/.test((await b.textContent('#rx-list .rx-row:not([data-rx-leaving])[data-id="a05"] .rx-fr')) ?? ""));
+    check("friend line stays above the aligned count and gauge", await b.locator("#rx-list > li:not([data-rx-leaving]) .rx-fr:not([hidden]) + div > .rx-count + [role=progressbar]").count() === 1);
+    check("only that row is marked in the main list", (await b.locator("#rx-list .rx-row.rx-friend:not([data-rx-leaving])").count()) === 1);
     await friendsOnly(b);
     check("Friends only filter keeps just the friend server", (await ids()).join() === "a05");
     await friendsOnly(b);
@@ -303,16 +306,16 @@ try {
 
   // health + filters (client side)
   await step("B: faces and badges", async () => {
-    const chipText = async (id) => b.$$eval(`#rx-list .rx-row[data-id="${id}"] .rx-chips .k-bg`, (cs) => cs.map((c) => c.textContent));
+    const chipText = async (id) => b.$$eval(`#rx-list .rx-row:not([data-rx-leaving])[data-id="${id}"] .rx-chips .k-bg`, (cs) => cs.map((c) => c.textContent));
     // Headshots: break = tokens not looked up, or the answer never reaches the card's <img> (only "+N" / grey circles left).
-    await soon(() => b.locator('#rx-list .rx-row[data-id="a05"] [data-tok] img').evaluateAll((l) => l.filter((i) => i.complete && i.naturalWidth > 0).length), (n) => n === 5, 8000);
-    const a05f = await b.$eval('#rx-list .rx-row[data-id="a05"] .faces', (c) => ({ imgs: [...c.querySelectorAll("img")].filter((i) => i.naturalWidth > 0).length, plus: c.textContent.trim() }));
+    await soon(() => b.locator('#rx-list .rx-row:not([data-rx-leaving])[data-id="a05"] [data-tok] img').evaluateAll((l) => l.filter((i) => i.complete && i.naturalWidth > 0).length), (n) => n === 5, 8000);
+    const a05f = await b.$eval('#rx-list .rx-row:not([data-rx-leaving])[data-id="a05"] .faces', (c) => ({ imgs: [...c.querySelectorAll("img")].filter((i) => i.naturalWidth > 0).length, plus: c.textContent.trim() }));
     check("a card with players shows 5 headshot images, then +N for the rest", a05f.imgs === 5 && a05f.plus === "+1", JSON.stringify(a05f));
     check("headshots come in batches of 100 or fewer", thumbBatches.length > 0 && thumbBatches.every((n) => n <= 100), JSON.stringify(thumbBatches));
     // Break = no tokens (logged out) leaves an empty top area instead of grey circles.
-    const a01f = await b.$eval('#rx-list .rx-row[data-id="a01"] .faces', (c) => ({ circles: [...c.children].filter((x) => !x.classList.contains("more") && x.getBoundingClientRect().width > 0 && getComputedStyle(x).borderRadius === "50%").length, imgs: c.querySelectorAll("img").length }));
+    const a01f = await b.$eval('#rx-list .rx-row:not([data-rx-leaving])[data-id="a01"] .faces', (c) => ({ circles: [...c.children].filter((x) => !x.classList.contains("more") && x.getBoundingClientRect().width > 0 && getComputedStyle(x).borderRadius === "50%").length, imgs: c.querySelectorAll("img").length }));
     check("a card without tokens shows one grey circle per player (2), no images", a01f.circles === 2 && a01f.imgs === 0, JSON.stringify(a01f));
-    const badges = await b.$$eval('#rx-list .rx-row[data-id="a01"] .rx-chips > *', (cs) => cs.map((c) => c.textContent));
+    const badges = await b.$$eval('#rx-list .rx-row:not([data-rx-leaving])[data-id="a01"] .rx-chips > *', (cs) => cs.map((c) => c.textContent));
     check("a card carries its health, ping and fps badges", badges.join() === "Laggy,120 ms,25 fps", badges.join());
     check("fps 25 -> Laggy", (await chipText("a01")).join() === "Laggy", (await chipText("a01")).join());
     check("fps 38 + ping 280 -> Laggy", (await chipText("a04")).includes("Laggy"));
@@ -401,7 +404,7 @@ try {
   // a plain click on a row's Join link goes through the same path
   await step("B: Join on a card", async () => {
   if (await b.locator("#rx-quick").count()) check("Esc closes the menu on Play (signed in)", await escape(b, "#rx-quick"));
-  await tap(b, '#rx-list .rx-row[data-id="a12"] a.rx-join'); await soon(() => joinedId(lastStart()), (x) => x === "a12"); await b.waitForTimeout(400);
+  await tap(b, '#rx-list .rx-row:not([data-rx-leaving])[data-id="a12"] a.rx-join'); await soon(() => joinedId(lastStart()), (x) => x === "a12"); await b.waitForTimeout(400);
   check("row Join click opens the link and records it", joinedId(lastStart()) === "a12" && (await store("roxtra.servers.recent@777"))[PLACE][0].id === "a12");
 
   });
@@ -423,14 +426,14 @@ try {
   mode429 = false;
   await step("B: after the rate limit", async () => {
   await soon(() => b.locator("#rx-refresh").isEnabled(), Boolean, 8000);
-  check("cooldown ends and the buttons come back", (await b.locator("#rx-refresh").isEnabled()) && (await b.locator("#rx-quick button").count()) === 4 && (await b.locator("#rx-quick button:disabled").count()) === 0);
+  check("cooldown ends and the buttons come back", (await b.locator("#rx-refresh").isEnabled()) && (await b.locator("#rx-quick button").count()) === 4 && (await b.locator("#rx-quick button:disabled").count()) === 0, `buttons=${await b.locator("#rx-quick button").count()} disabled=${await b.locator("#rx-quick button:disabled").count()}`);
   await escape(b, "#rx-quick");
   });
   await step("B: most players", async () => {
   await sortBy(b, "fewest"); await sortBy(b, "most");
   await soon(async () => (await ids()).length, (n) => n > 5, 8000);
   check("Most players: the Descending page is fetched once; 30 full servers plus the 3 with room fetched earlier", (await shownOf()) === 33 && pub.length === beforeRl + 2, `servers=${await shownOf()} reqs=${pub.length - beforeRl}`);
-  const fullRow = await b.$eval('#rx-list .rx-row[data-id="d00"]', (r) => { const a = r.querySelector("a.rx-join");
+  const fullRow = await b.$eval('#rx-list .rx-row:not([data-rx-leaving])[data-id="d00"]', (r) => { const a = r.querySelector("a.rx-join");
     return { href: a?.getAttribute("href"), text: a?.textContent, label: a?.getAttribute("aria-label"), count: `${r.querySelector(".rx-count .sr")?.textContent} ${r.querySelector(".rx-count .muted")?.textContent}`, gauge: !!r.querySelector("[role=progressbar]"), disabled: r.querySelectorAll("button:disabled").length }; });
   check("a full server keeps its count and gauge and has the same Join link to that server", fullRow.href === `https://www.roblox.com/games/start?placeId=${PLACE}&gameInstanceId=d00`
     && fullRow.text === "Join" && fullRow.label === "Join server with 35 of 35 players" && fullRow.count === "35 of 35 people max" && fullRow.gauge && !fullRow.disabled, JSON.stringify(fullRow));
@@ -446,27 +449,27 @@ try {
   await step("B: region of one server", async () => {
   const nBtns = await b.locator(`${ROWS} .rx-rg-btn`).count();
   check("signed in: every card has a Show region button, none asked yet (zero gamejoin requests so far)", nBtns === 24 && gj.length === 0 && gjHandshakes === 0, `btns=${nBtns} gj=${gj.length}`);
-  check("button tooltip says what it does", (await b.getAttribute("#rx-list .rx-row[data-id='a05'] .rx-rg-btn", "title")) === rgTip);
+  check("button tooltip says what it does", (await b.getAttribute("#rx-list .rx-row:not([data-rx-leaving])[data-id='a05'] .rx-rg-btn", "title")) === rgTip);
   await sortBy(b, "ping"); await sortBy(b, "fewest"); await limits(b, "2", ""); await limits(b, "", "");
   check("sorting and filtering ask nothing", gj.length === 0);
-  await tap(b, "#rx-list .rx-row[data-id='a05'] .rx-rg-btn");
-  await b.waitForSelector("#rx-list .rx-row[data-id='a05'] .rx-rg-val", { timeout: 8000 });
-  const a05 = await b.textContent("#rx-list .rx-row[data-id='a05'] .rx-rg-val");
+  await tap(b, "#rx-list .rx-row:not([data-rx-leaving])[data-id='a05'] .rx-rg-btn");
+  await b.waitForSelector("#rx-list .rx-row:not([data-rx-leaving])[data-id='a05'] .rx-rg-val", { timeout: 8000 });
+  const a05 = await b.textContent("#rx-list .rx-row:not([data-rx-leaving])[data-id='a05'] .rx-rg-val");
   check("one click: exactly ONE processed request, body is {placeId, gameId}, sent to the tagged URL (?rxdc=1) the network rule matches", gj.length === 1 && gj[0].url.endsWith("/v1/join-game-instance?rxdc=1") && JSON.stringify(gj[0].body) === '{"placeId":920587237,"gameId":"a05"}' && gjHandshakes === 1, JSON.stringify(gj.map((g) => g.body)) + " hs=" + gjHandshakes);
   check("answer: country code + city + country from the bundled table", a05.trim() === "US · Seattle, United States", a05);
-  await gone(b.locator('.rx-row[data-id="a05"] .rx-rg-btn'));
-  check("location appears on the single visible friend row", (await b.locator('.rx-row[data-id="a05"] .rx-rg-val').count()) === 1 && !(await b.locator('.rx-row[data-id="a05"] .rx-rg-btn').count()));
+  await gone(b.locator('.rx-row:not([data-rx-leaving])[data-id="a05"] .rx-rg-btn'));
+  check("location appears on the single visible friend row", (await b.locator('.rx-row:not([data-rx-leaving])[data-id="a05"] .rx-rg-val').count()) === 1 && !(await b.locator('.rx-row:not([data-rx-leaving])[data-id="a05"] .rx-rg-btn').count()));
   await sortBy(b, "health"); await sortBy(b, "fewest"); await tap(b, "#rx-refresh");
   await b.waitForTimeout(300); await soon(() => b.locator("#rx-refresh").isEnabled(), Boolean, 8000);
-  check("re-render + Refresh keep the answer and ask nothing more", gj.length === 1 && /Seattle/.test(await b.textContent("#rx-list .rx-row[data-id='a05'] .rx-rg-val")), `gj=${gj.length}`);
-  check("only the clicked row changed", (await b.locator("#rx-list .rx-rg-val").count()) === 1 && (await b.locator(`${ROWS} .rx-rg-btn`).count()) === (await ids()).length - 1);
+  check("re-render + Refresh keep the answer and ask nothing more", gj.length === 1 && /Seattle/.test(await b.textContent("#rx-list .rx-row:not([data-rx-leaving])[data-id='a05'] .rx-rg-val")), `gj=${gj.length}`);
+  check("only the clicked row changed", (await b.locator(`${ROWS} .rx-rg-val`).count()) === 1 && (await b.locator(`${ROWS} .rx-rg-btn`).count()) === (await ids()).length - 1);
   });
-  const rgText = async (id) => (await b.textContent(`#rx-list .rx-row[data-id='${id}'] .rx-rg-val`)).trim();
+  const rgText = async (id) => (await b.textContent(`#rx-list .rx-row:not([data-rx-leaving])[data-id='${id}'] .rx-rg-val`)).trim();
   await step("B: region of more servers", async () => {
-  await tap(b, "#rx-more"); await b.waitForSelector("#rx-list .rx-row[data-id='b00']", { timeout: 8000 });
-  check("Load more adds page 2; its rows have buttons, a05 keeps its answer, still one gamejoin request", gj.length === 1 && (await ids()).length === 34 && (await b.locator(`${ROWS} .rx-rg-btn`).count()) === 33 && /Seattle/.test(await b.textContent("#rx-list .rx-row[data-id='a05'] .rx-rg-val")));
-  for (const id of ["a06", "a09", "a10", "a11"]) await tap(b, `#rx-list .rx-row[data-id='${id}'] .rx-rg-btn`);
-  await soon(() => b.locator("#rx-list .rx-rg-val").count(), (n) => n === 5, 8000);
+  await tap(b, "#rx-more"); await b.waitForSelector("#rx-list .rx-row:not([data-rx-leaving])[data-id='b00']", { timeout: 8000 });
+  check("Load more adds page 2; its rows have buttons, a05 keeps its answer, still one gamejoin request", gj.length === 1 && (await ids()).length === 34 && (await b.locator(`${ROWS} .rx-rg-btn`).count()) === 33 && /Seattle/.test(await b.textContent("#rx-list .rx-row:not([data-rx-leaving])[data-id='a05'] .rx-rg-val")));
+  for (const id of ["a06", "a09", "a10", "a11"]) await tap(b, `#rx-list .rx-row:not([data-rx-leaving])[data-id='${id}'] .rx-rg-btn`);
+  await soon(() => b.locator(`${ROWS} .rx-rg-val`).count(), (n) => n === 5, 8000);
   check("unmapped data centre -> Unknown (data centre 99), nothing guessed", (await rgText("a06")) === "Unknown (data centre 99)", await rgText("a06"));
   check("queue position is shown (status 22)", /position 5/.test(await rgText("a09")), await rgText("a09"));
   check("private/reserved answer shows Roblox's message", /reserved server/.test(await rgText("a10")), await rgText("a10"));
@@ -477,16 +480,16 @@ try {
   // 429: cool-down message, everything region-related disabled, nothing sent while it runs
   await step("B: region rate limit", async () => {
   gjOnce429.add("b00");
-  await tap(b, "#rx-list .rx-row[data-id='b00'] .rx-rg-btn");
+  await tap(b, "#rx-list .rx-row:not([data-rx-leaving])[data-id='b00'] .rx-rg-btn");
   await b.waitForSelector("#rx-region-bar .rx-rgmsg:has-text('Try again')", { timeout: 6000 });
   const afterRl = gj.length;
-  await soon(() => b.locator("#rx-list .rx-rg-btn:not(:disabled)").count(), (n) => n === 0, 2000);
-  check("429: cool-down message, buttons and Show regions disabled", /Roblox limits region lookups/.test(await b.textContent("#rx-region-bar .rx-rgmsg")) && (await b.locator("#rx-rg-all").isDisabled()) && (await b.locator("#rx-list .rx-rg-btn:not(:disabled)").count()) === 0, await b.textContent("#rx-region-bar .rx-rgmsg"));
+  await soon(() => b.locator(`${ROWS} .rx-rg-btn:not(:disabled)`).count(), (n) => n === 0, 2000);
+  check("429: cool-down message, buttons and Show regions disabled", /Roblox limits region lookups/.test(await b.textContent("#rx-region-bar .rx-rgmsg")) && (await b.locator("#rx-rg-all").isDisabled()) && (await b.locator(`${ROWS} .rx-rg-btn:not(:disabled)`).count()) === 0, await b.textContent("#rx-region-bar .rx-rgmsg"));
   await b.locator("#rx-servers").screenshot({ path: path.join(OUT, "servers-b-region-cooldown.png") });
   await soon(() => b.locator("#rx-rg-all").isEnabled(), Boolean, 8000); await b.waitForTimeout(300);
-  check("cool-down ends by itself, with no request sent while it ran", gj.length === afterRl && (await b.locator("#rx-list .rx-rg-btn:not(:disabled)").count()) > 0);
-  await tap(b, "#rx-list .rx-row[data-id='b00'] .rx-rg-btn");
-  await b.waitForSelector("#rx-list .rx-row[data-id='b00'] .rx-rg-val", { timeout: 6000 });
+  check("cool-down ends by itself, with no request sent while it ran", gj.length === afterRl && (await b.locator(`${ROWS} .rx-rg-btn:not(:disabled)`).count()) > 0);
+  await tap(b, "#rx-list .rx-row:not([data-rx-leaving])[data-id='b00'] .rx-rg-btn");
+  await b.waitForSelector("#rx-list .rx-row:not([data-rx-leaving])[data-id='b00'] .rx-rg-val", { timeout: 6000 });
   check("after the cool-down b00 can be asked again (the 429 was not remembered)", /Frankfurt, Germany/.test(await rgText("b00")) && gj.length === afterRl + 1);
   });
   // batch: capped at 10 per click, one at a time with a pause, visible Stop
@@ -495,7 +498,7 @@ try {
   await tap(b, "#rx-rg-all");
   await b.locator("#rx-rg-stop").waitFor({ timeout: 4000 });
   check("while a run is going the Stop button is visible and Show regions is disabled", await b.locator("#rx-rg-all").isDisabled());
-  await soon(() => b.locator("#rx-list .rx-rg-val").count(), (n) => n >= 6 + 3, 15000);
+  await soon(() => b.locator(`${ROWS} .rx-rg-val`).count(), (n) => n >= 6 + 3, 15000);
   const seen2 = gj.length - base0; const spent = Date.now() - t0;
   check("asks one at a time with a pause (3 answers need at least ~3 s)", spent >= 2800, `${seen2} requests in ${spent} ms`);
   await tap(b, "#rx-rg-stop");
@@ -543,7 +546,7 @@ try {
   await step("B: copy a server's link", async () => {
   // Copy link on a public server card: the same address Join opens, copied on click only, nothing launched
   const startsBeforeShare = starts.length;
-  await press(b.locator("#rx-list .rx-row[data-id='a05']").getByRole("button", { name: "Copy a link to this server" }));
+  await press(b.locator("#rx-list .rx-row:not([data-rx-leaving])[data-id='a05']").getByRole("button", { name: "Copy a link to this server" }));
   await toast("Copied").first().waitFor({ timeout: 5000 });
   const START = `https://www.roblox.com/games/start?placeId=${PLACE}&gameInstanceId=a05`;
   check("Copy link copies the server's start link and launches nothing", (await clip(START)) === START && starts.length === startsBeforeShare);
@@ -638,8 +641,8 @@ try {
   });
   const other888 = [await store("roxtra.servers.recent@888"), await store("roxtra.servers.private@888")], unscoped = await sw.evaluate(async () => Object.keys(await chrome.storage.local.get(["roxtra.servers.recent", "roxtra.servers.private"])));
   check("account 888's recent/pin/hide data is untouched and nothing was stored unscoped", other888[0]?.[PLACE]?.[0]?.id === "a07" && other888[1]?.pinned?.[0] === "101" && other888[1]?.hidden?.[0] === "103" && unscoped.length === 0, JSON.stringify([other888, unscoped]));
-  await b.waitForSelector("#rx-list .rx-row[data-id='a05']", { timeout: 15000 }).catch(() => {});
-  check("reload of the page: answers come back from the tab's session storage, ZERO new gamejoin requests", gj.length === gjFinal && /Seattle/.test((await b.textContent("#rx-list .rx-row[data-id='a05'] .rx-rg-val").catch(() => "")) ?? "") && (await b.locator("#rx-list .rx-row[data-id='a05'] .rx-rg-btn").count()) === 0, `gj=${gj.length} final=${gjFinal}`);
+  await b.waitForSelector("#rx-list .rx-row:not([data-rx-leaving])[data-id='a05']", { timeout: 15000 }).catch(() => {});
+  check("reload of the page: answers come back from the tab's session storage, ZERO new gamejoin requests", gj.length === gjFinal && /Seattle/.test((await b.textContent("#rx-list .rx-row:not([data-rx-leaving])[data-id='a05'] .rx-rg-val").catch(() => "")) ?? "") && (await b.locator("#rx-list .rx-row:not([data-rx-leaving])[data-id='a05'] .rx-rg-btn").count()) === 0, `gj=${gj.length} final=${gjFinal}`);
   // ── lazy lookups (servers.regionAuto) and Join closest ──
   const seenBefore = gj.length, startsBeforeAuto = starts.length;
   await sw.evaluate(async () => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), "servers.regionAuto": true } }); });
@@ -676,7 +679,7 @@ try {
   await b.waitForTimeout(1500);
   const jcUrl = starts[starts.length - 1] ?? "";
   const jcId = jcUrl ? joinedId(jcUrl) ?? "" : "";
-  const jcPing = jcId ? Number((await b.locator(`#rx-list .rx-row[data-id='${jcId}'] .rx-ping`).textContent().catch(() => "")).replace(/\D/g, "")) || null : null;
+  const jcPing = jcId ? Number((await b.locator(`#rx-list .rx-row:not([data-rx-leaving])[data-id='${jcId}'] .rx-ping`).textContent().catch(() => "")).replace(/\D/g, "")) || null : null;
   check("Join closest opens exactly one start link, for the open server with the lowest ping", starts.length === startsBeforeJc + 1 && jcPing === best, `id=${jcId} ping=${jcPing} best=${best}`);
   });
   check("no page errors (part B)", errsB.length === 0, errsB.join("|"));

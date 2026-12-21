@@ -3,13 +3,14 @@
 // changes privacy, sections jump out of order, Continue loses one of Roblox's tiles, or switching everything off leaves something behind.
 import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
-import { shown as whole } from "../discover-chat/world.mjs";
+import { closeWelcome, shown as whole } from "../discover-chat/world.mjs";
 import { day, homePage, homeRoutes, ME, month, put, stored, steps, wrong } from "./mocks.mjs";
 
 const PINS = `roxtra.friends.pins@${ME}`, SETTINGS = "https://apis.roblox.com/user-settings-api/v1/user-settings";
 const until = (page, run, arg) => page.waitForFunction(run, arg, { timeout: 8000 });
 const b = await openBrowser({ settings: {} });
 try {
+  await closeWelcome(b.ctx); // a tab over ours draws no frames, so nothing would fade in or out
   await put(b, { [PINS]: [110], "roxtra.friends.pins@77": [101], [`roxtra.tags.cats@${ME}`]: { defs: [], assign: { 102: ["best"] }, titles: { 101: "brother" } }, [month()]: { [day()]: { 99: 40, 8800: 15 } }, [month(0, 77)]: { [day()]: { 99: 777 } } });
   const log = [], posts = [], set = { join: "All", online: "AllUsers", refuse: false };
   const options = (l) => l.map((optionValue) => ({ option: { optionValue } }));

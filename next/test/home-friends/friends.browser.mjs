@@ -3,13 +3,14 @@
 // come back as "no longer your friends", or a removal sends more, or other, requests than the window showed.
 import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
-import { shown as whole } from "../discover-chat/world.mjs";
+import { closeWelcome, shown as whole } from "../discover-chat/world.mjs";
 import { friendRoutes, friendsPage, homeRoutes, ME, put, stored, steps, wrong } from "./mocks.mjs";
 
 const PINS = `roxtra.friends.pins@${ME}`, CATS = `roxtra.tags.cats@${ME}`, TRACK = `roxtra.friends.track@${ME}`;
 const until = (page, run, arg) => page.waitForFunction(run, arg, { timeout: 8000 });
 const b = await openBrowser({ settings: { "friends.bulkUnfriend": true } });
 try {
+  await closeWelcome(b.ctx); // a tab over ours draws no frames, so nothing would fade in or out
   await put(b, {
     [PINS]: [110, 103], [`rx.nt.lastSeen@${ME}`]: { 106: Date.now() - 3 * 3_600_000 },
     [TRACK]: { snapshot: [{ id: 101, name: "Zed Z" }, { id: 901, name: "Old Pal" }], gone: [{ id: 902, name: "", at: Date.now() - 86_400_000 }] },

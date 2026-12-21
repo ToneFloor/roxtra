@@ -32,10 +32,10 @@ export class ServerStore {
 
   /** `run` after anything changed. */
   on(ctx: Pick<Ctx, "undo">, run: () => void): () => void { const off = () => { this.#seen.delete(run); }; this.#seen.add(run); ctx.undo(off); return off; }
-  /** The same, and once a second while Roblox makes us wait. */
+  /** The same, and once a second while Roblox makes us wait. The first one to see the end tells everybody, so all buttons come back together. */
   watch(ctx: Pick<Ctx, "undo" | "every">, run: () => void): () => void {
     let stop: (() => void) | null = null;
-    const go = () => { run(); if (this.wait && !stop) stop = ctx.every(1000, () => { if (!this.wait) { stop?.(); stop = null; } run(); }); };
+    const go = () => { run(); if (this.wait) stop ??= ctx.every(1000, () => { if (this.wait) run(); else this.tell(); }); else { stop?.(); stop = null; } };
     const off = this.on(ctx, go);
     go();
     return () => { off(); stop?.(); };
