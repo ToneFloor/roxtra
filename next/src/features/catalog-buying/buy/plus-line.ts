@@ -1,7 +1,7 @@
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant ("Balance After Purchase").
 // Adapted from RoValra (GPL-3.0) content/features/catalog/purchasePrompt.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // The line under the price in Roblox's own purchase dialog. Pure.
-import { plusEligibility, plusPrice, type Tier } from "../../trades-money/public.shared";
+import { plusEligibility, plusPrice, type Tier } from "../../trades-money/public";
 import { robux } from "./words";
 
 /** An exact amount: "1,234", "R$ 12", "50". "1.2K" and "Free" give null: a shortened number can't be used to calculate. */

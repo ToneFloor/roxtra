@@ -1,7 +1,7 @@
 // The moving preview on one item card: 3D, an emote, or clothes on a mannequin. Roblox's still picture stays until our first frame is drawn
 // and comes back the moment anything about the card changes.
-import { cardItem, type ItemRef } from "../../items/public.shared";
-import { ASSET_NAME, buildItemAvatar, previewable, renderBody, type V2Avatar, type ViewerOpts, type ViewerSource } from "../../avatar/public.shared";
+import { cardItem, type ItemRef } from "../../items/public";
+import { ASSET_NAME, buildItemAvatar, previewable, renderBody, type V2Avatar, type ViewerOpts, type ViewerSource } from "../../avatar/public";
 
 export type PreviewIO = {
   /** A public read of Roblox's API, already parsed as JSON. */

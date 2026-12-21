@@ -1,8 +1,6 @@
-// What other areas may use from catalog, search and buying, on a page. Nothing runs on import; the code behind a function loads when it is
-// called. Worker code (MCP) imports public.worker.shared.ts instead.
+// What other areas may use from catalog, search and buying. Nothing runs on import; the code behind a function loads when it is called.
 import type { Ctx } from "../../core";
 import type { Gate } from "./buy/types";
-import { want } from "./door.shared";
 
 export type * from "./buy/types";
 
@@ -15,4 +13,7 @@ export type * from "./buy/types";
  *  const r = await gate.pay(c.order);                        // bought | refused | unknown | open. Never call it again by yourself
  *
  *  Something else than an item (private servers): make your own Order with `answer: "status"`. */
-export const payments = async (ctx: Ctx): Promise<Gate> => (await want<(ctx: Ctx) => Gate>("pay"))(ctx);
+export const payments = async (ctx: Pick<Ctx, "signal">): Promise<Gate> => (await import("./buy/pay")).gateFor(ctx);
+
+/** For worker code (MCP): the same record of payments, `through`, `spendOf`, and the jobs of uploads. Everything in buy/record.ts. */
+export const paymentRecord = (): Promise<typeof import("./buy/record")> => import("./buy/record");
