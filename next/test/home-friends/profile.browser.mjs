@@ -36,6 +36,16 @@ try {
     assert.deepEqual((await stored(b, TRACK)).snapshot.map((f) => f.id), [43], "you did it: never listed as gone");
   });
 
+  await step("the Unfriend question follows its setting on the same page", async () => {
+    // friends.unfriendNotice stays on, so the feature is not started again
+    await b.set({ "friends.confirmUnfriend": false }); await page.waitForTimeout(300);
+    await page.getByRole("menuitem").click(); await page.waitForTimeout(600);
+    assert.deepEqual([await ask.count(), await unfriended(), sentOnly(log)], [0, 1, []], "off: Roblox's own button works at once and we send nothing");
+    await b.set({ "friends.confirmUnfriend": true }); await page.waitForTimeout(300);
+    await page.getByRole("menuitem").click(); await ask.waitFor();
+    await ask.getByRole("button", { name: "Cancel" }).click(); await ask.waitFor({ state: "detached" }); assert.equal(await unfriended(), 1, "on again: it asks again");
+  });
+
   await step("trusted friend", async () => {
     await b.set({ "friends.trusted": true, "friends.cancelRequest": true });
     await press(page.getByRole("button", { name: "Add trusted friend" })); await ask.waitFor();
@@ -53,6 +63,16 @@ try {
     ask2 = page.getByRole("alertdialog"), cancel = page.locator('[data-rx="cancel-request"]').getByRole("button");
     await press(cancel); await ask2.getByRole("button", { name: "Keep it" }).click(); await ask2.waitFor({ state: "detached" });
     assert.deepEqual(sentOnly(log), []);
+  });
+
+  await step("each button follows its own setting on the same page", async () => {
+    const trusted = page.locator('[data-rx="trusted"]').getByRole("button", { name: "Add trusted friend" });
+    await trusted.waitFor();
+    await b.set({ "friends.cancelRequest": false }); await cancel.waitFor({ state: "detached" }); assert.equal(await trusted.count(), 1, "the other one stays");
+    await b.set({ "friends.cancelRequest": true }); await cancel.waitFor();
+    await b.set({ "friends.trusted": false }); await trusted.waitFor({ state: "detached" }); assert.equal(await cancel.count(), 1, "the other one stays");
+    await b.set({ "friends.trusted": true }); await trusted.waitFor(); await whole(trusted);
+    assert.deepEqual(sentOnly(log), [], "a flip sends nothing");
   });
 
   await step("cancel a request: they accepted meanwhile", async () => {

@@ -28,7 +28,7 @@ export const pane: Pane = (ctx, d) => {
     const l = d.look;
     if (!l) return;
     const p = d.plan(l), c = d.caps(), add = [...d.draft.add.values()], bad = warnings(p);
-    facts.replaceChildren(h("p", null, h("b", null, `Accessories ${p.limits.accessories} of ${c.accessories}`), " · ", h("b", null, `Layered clothing ${p.limits.layered} of ${c.layered}`)),
+    facts.replaceChildren(h("p", null, h("b", { class: p.limits.accessories >= c.accessories ? "warn" : "" }, `Accessories ${p.limits.accessories} of ${c.accessories}`), " · ", h("b", { class: p.limits.layered >= c.layered ? "warn" : "" }, `Layered clothing ${p.limits.layered} of ${c.layered}`)),
       h("p", { class: "small muted" }, "Your limit is in the ROXTRA settings, under Avatar."), ...(bad.length ? [h("ul", { class: "lines warn" }, bad.map((x) => h("li", null, x)))] : []));
     worn.replaceChildren(...(l.assets.length ? l.assets.map((a) => h("div", { class: "entry low", "data-asset": a.id }, checkbox({ label: `Take off ${a.name}`, checked: d.draft.remove.has(a.id), onChange: (on) => { if (on) d.draft.remove.add(a.id); else d.draft.remove.delete(a.id); d.changed(); } }).el, kind(a))) : [emptyState({ title: "Nothing worn" })]));
     adds.replaceChildren(...(add.length ? add.map((a) => h("div", { class: "entry low", "data-asset": a.id }, h("span", { class: "what" }, h("span", null, a.name)), kind(a),

@@ -6,9 +6,9 @@ import { likeExact, likePercent, readMakers, readPercent, readVotes } from "./ru
 import { apply, getView, hasCreatorRules, makers, meet, onView, votes } from "./view.shared";
 
 const GAMES = "https://games.roblox.com/v1/games", LIKE = "rx-dc-like";
-/** Gives back: `see` a card that came near, `gone` for one that left. */
-export function rates(ctx: Ctx): { see(card: Element): void; gone(card: Element): void } {
-  const hides = ctx.get("discover.hide"), likes = ctx.get("discover.likeRatio"), near = new Map<Element, number>();
+/** Gives back: `see` a card that came near, `gone` for one that left, `again` after a setting changed. */
+export function rates(ctx: Ctx): { see(card: Element): void; gone(card: Element): void; again(): void } {
+  const likes = () => ctx.get("discover.likeRatio"), near = new Map<Element, number>(), changed = new Map<Element, { ours: string; theirs: string }>();
   ctx.style(`.${LIKE}{margin-right:6px}`);
   /** An id is asked once; a failed one again when its card comes back. */
   const lookup = <T>(max: number, known: Map<number, T>, url: string, parse: ReadOptions<Map<number, T>>["parse"], got: () => void) => {
@@ -33,20 +33,28 @@ export function rates(ctx: Ctx): { see(card: Element): void; gone(card: Element)
     if (own && !own.classList.contains(LIKE)) {
       own.title = tip;
       const shown = readPercent(text); // Roblox's number can be older than the votes: show what we sort by
-      if (shown !== null && shown !== pct) own.textContent = text.replace(/\d{1,3}\s*%/, `${pct}%`);
+      if (shown !== null && shown !== pct) { own.textContent = text.replace(/\d{1,3}\s*%/, `${pct}%`); changed.set(card, { ours: own.textContent, theirs: text }); }
     } else if (!card.querySelector(`.${LIKE}`)) footerOf(card)?.prepend(h("span", { class: LIKE, title: tip }, `${pct}%`));
   };
-  const wantVotes = lookup(100, votes, `${GAMES}/votes?universeIds=`, readVotes, () => { for (const [card, id] of near) rate(card, id); if (getView().sort === "rating") apply(); });
+  const unrate = (card: Element, back: boolean) => {
+    card.querySelector(`.${LIKE}`)?.remove();
+    const own = ratingOf(card), was = changed.get(card);
+    own?.removeAttribute("title"); changed.delete(card);
+    if (back && own && was && own.textContent === was.ours) own.textContent = was.theirs; // else Roblox has written there since
+  };
+  const wantVotes = lookup(100, votes, `${GAMES}/votes?universeIds=`, readVotes, () => { if (likes()) for (const [card, id] of near) rate(card, id); if (getView().sort === "rating") apply(); });
   const wantMakers = lookup(50, makers, `${GAMES}?universeIds=`, readMakers, () => { for (const card of near.keys()) meet(card); });
-  if (hides) ctx.undo(onView(() => { if (hasCreatorRules()) for (const id of near.values()) wantMakers(id); })); // a creator was blocked just now
+  ctx.undo(onView(() => { if (hasCreatorRules()) for (const id of near.values()) wantMakers(id); })); // a creator was blocked just now. Hiding off: no rules
+  const see = (card: Element) => {
+    const id = universeOf(card); // read now: the card may show another game than when it came
+    if (!id) return;
+    near.set(card, id);
+    if (hasCreatorRules()) wantMakers(id);
+    if (likes()) { if (votes.has(id)) rate(card, id); else wantVotes(id); }
+  };
   return {
-    see(card) {
-      const id = universeOf(card); // read now: the card may show another game than when it came
-      if (!id) return;
-      near.set(card, id);
-      if (hides && hasCreatorRules()) wantMakers(id);
-      if (likes) { if (votes.has(id)) rate(card, id); else wantVotes(id); }
-    },
-    gone(card) { near.delete(card); card.querySelector(`.${LIKE}`)?.remove(); ratingOf(card)?.removeAttribute("title"); },
+    see,
+    gone(card) { near.delete(card); unrate(card, false); },
+    again() { for (const card of [...near.keys()]) if (likes()) see(card); else unrate(card, true); },
   };
 }
