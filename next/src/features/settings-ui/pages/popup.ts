@@ -5,7 +5,7 @@ import { button, enter, mount } from "../../../ui";
 import { disclosure, emptyState } from "../../../ui/flow.shared";
 import { toggle } from "../../../ui/forms.shared";
 import { ownPage } from "../../../ui/own-page";
-import { togglePreset } from "../streamer";
+import { togglePreset } from "../../look/public";
 import { mcpSupported } from "../../mcp/public";
 import { logo } from "../logo";
 import { switchesFor, type PageSwitch } from "../popup/match";

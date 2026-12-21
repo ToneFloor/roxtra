@@ -1,5 +1,7 @@
 // What the tool groups are built from. A read gives Roblox's data or throws the finished answer (a Failure), so an action reads top to bottom
 // and stops at the first thing that is wrong. Never use the throwing reads inside spend(): there only `request` may be called.
+import type { StagedFile } from "../worker/files";
+import { host } from "../worker/host";
 import { type Answer, type Fetch, form, type Init, refusal, request, requestError } from "../worker/roblox";
 import { bad, clampLimit, fail, type Failure, isFail, isObj, type Obj, ok, posInt, type Result } from "../worker/value";
 import { me as whoAmI } from "../worker/who";
@@ -15,6 +17,14 @@ export const runner = (tools: Tools) => async (op: string, p: Obj, f: Fetch): Pr
   if (!Object.hasOwn(tools[op]!, p.action)) return bad(`Unknown action ${p.action}.`);
   try { const r = await tools[op]![p.action]!(p, f, p.action); return isResult(r) ? r : ok(r); } catch (e) { return isFail(e) ? e : requestError(e); }
 };
+
+/** For groups that take a file: the staged file first, even for a dry run or a call that is refused, so it never keeps a place. `p.file` is then the file. */
+export const withFile = (run: ReturnType<typeof runner>): ReturnType<typeof runner> => async (op, p, f) => {
+  if (!isObj(p) || p.file === undefined) return run(op, p, f);
+  const file = await host().takeFile(p.file);
+  return isFail(file) ? file : run(op, { ...p, file }, f);
+};
+export const fileOf = (p: Obj): StagedFile | null => isObj(p.file) && p.file.blob instanceof Blob ? p.file as StagedFile : null;
 
 export function stop(code: string, error: string, details?: unknown): never { throw fail(code, error, details); }
 /** The arguments are wrong. */
@@ -46,6 +56,11 @@ export function twoStep(p: Obj): { twoStepCode?: string } {
 export async function ask(url: string, f: Fetch, init: Init = {}): Promise<{ ok: true; data: unknown } | Failure> {
   let r: Answer; try { r = await request(url, init, f); } catch (e) { return requestError(e); }
   return r.ok ? { ok: true, data: r.data } : refusal(r);
+}
+/** The answer must be an object. Still a Failure and not a throw: some reads may fail without ending the action. */
+export async function askObject(url: string, f: Fetch, init?: Init): Promise<{ ok: true; data: Obj } | Failure> {
+  const r = await ask(url, f, init);
+  return !r.ok ? r : isObj(r.data) ? { ok: true, data: r.data } : fail("bad_response", "Roblox did not return the expected object.");
 }
 export async function get(url: string, f: Fetch, init?: Init): Promise<unknown> { const r = await ask(url, f, init); if (!r.ok) throw r; return r.data; }
 export const objectOf = (r: { ok: boolean; data?: unknown }): Obj => r.ok && isObj(r.data) ? r.data : {};
