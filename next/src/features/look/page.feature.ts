@@ -1,9 +1,9 @@
 // The few things every page needs with default settings: no ads, long lists drawn when they come near, the user's theme pack.
 // It also starts the menu and top bar layout, but only for someone who saved one.
-import type { Feature, Start } from "../../core";
+import { readKeys, report, watchKeys, type Feature, type Start } from "../../core";
+import { door } from "./door.shared";
 import { isCurrent, PACK_CSS_KEY as PACK } from "./pack/stored";
 import { sheet } from "./sheet";
-import { summon } from "./summon";
 
 export const feature: Feature = { on: "always", pages: "*", when: "now" };
 
@@ -37,28 +37,20 @@ export const start: Start = async (ctx) => {
     mode = p?.mode === "light" || p?.mode === "dark" ? p.mode : "";
     flip();
   };
-  let summoned = false;
+  let nav: Promise<void> | null = null;
+  door.nav = () => nav ??= import("./nav/nav").then((m) => m.start(ctx));
+  ctx.undo(() => { door.nav = null; });
   const arrange = (raw: unknown) => {
     const l = raw as Record<string, Record<string, unknown[]> | undefined> | undefined;
-    if (summoned || !["sidebar", "topbar"].some((r) => ["order", "hidden", "links"].some((k) => l?.[r]?.[k]?.length))) return;
-    summoned = true;
-    summon("nav");
+    if (["sidebar", "topbar"].some((r) => ["order", "hidden", "links"].some((k) => l?.[r]?.[k]?.length))) door.nav?.().catch((e) => { nav = null; report("layout", e); });
   };
-  const newer = new Set<string>();
-  const changed = (c: Record<string, chrome.storage.StorageChange>, area: string) => {
-    if (area !== "local") return;
-    if (c[PACK]) { newer.add(PACK); wear(c[PACK].newValue as Pack); }
-    if (c[LAYOUT]) arrange(c[LAYOUT].newValue);
-  };
-  chrome.storage.onChanged.addListener(changed);
-  ctx.undo(() => chrome.storage.onChanged.removeListener(changed));
-  const got = await chrome.storage.local.get([PACK, LAYOUT]);
+  let newer = false;
+  ctx.undo(watchKeys([PACK], (c) => { newer = true; wear(c[PACK] as Pack); }));
+  ctx.undo(watchKeys([LAYOUT], (c) => arrange(c[LAYOUT])));
+  const got = await readKeys([PACK, LAYOUT]), worn = got[PACK] as Pack;
   if (ctx.signal.aborted) return;
-  if (!newer.has(PACK)) {
-    const worn = got[PACK] as Pack;
-    wear(worn);
-    if (typeof worn?.css === "string" && !isCurrent(worn.css)) summon("renew"); // made by an older ROXTRA
-  }
+  if (!newer) wear(worn);
   arrange(got[LAYOUT]);
   ctx.each("body", (el) => { body = el; flip(); });
+  if (typeof worn?.css === "string" && !isCurrent(worn.css)) await (await import("./pack/store")).renew(); // made by an older ROXTRA
 };
