@@ -1,31 +1,29 @@
-// This area's saved data. Every change is "read, change, save" under one lock over all tabs, so two tabs never lose each other's edit.
-// What can't be read is left alone and the edit is refused: it is never replaced by an empty one.
+// This area's saved lists, one key per account. Every change is made on what is saved now (the core's store), so two tabs never lose each
+// other's edit. What has a shape we never save is left alone: the change is refused, never replaced by an empty one.
 import type { Ctx } from "../../core";
+import { adopt, readFor, updateFor, watchFor } from "../../core/store";
 
 export class Unreadable extends Error { override name = "Unreadable"; }
-export function mine(key: string, uid: number | null): string {
-  if (!uid || !Number.isSafeInteger(uid) || uid < 1) throw new Unreadable("Nobody is signed in");
-  return `${key}@${uid}`;
+type Raw = Record<string, unknown> | undefined;
+const record = (v: unknown): Raw => {
+  if (v !== undefined && (v === null || typeof v !== "object" || Array.isArray(v))) throw new Unreadable("Saved data has another shape");
+  return v as Raw;
+};
+/** undefined when nothing was saved yet. `group`: 0.8.0's name for its one-time move of what was saved before accounts existed. */
+export async function saved(uid: number, key: string, group?: string): Promise<Raw> {
+  if (group) await adopt(uid, group, [key]);
+  return record((await readFor(uid, [key]))[key]);
 }
-const isRecord = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
-/** undefined when nothing was saved yet. Rejects when it can't be read, or holds something we never save. */
-export async function saved(key: string): Promise<Record<string, unknown> | undefined> {
-  const v: unknown = (await chrome.storage.local.get(key))[key];
-  if (v !== undefined && !isRecord(v)) throw new Unreadable("Saved data has another shape");
-  return v;
-}
-/** `edit` gets what is saved now. The same object back, or null, saves nothing. Resolves to what is saved after it. */
-export function change<T extends object>(key: string, clean: (raw: Record<string, unknown> | undefined) => T, edit: (now: T) => T | null): Promise<T> {
-  return navigator.locks.request(key, { signal: AbortSignal.timeout(5000) }, async () => {
-    const now = clean(await saved(key)), next = edit(now);
-    if (!next || next === now) return now;
-    await chrome.storage.local.set({ [key]: next });
-    return next;
-  }) as Promise<T>;
+/** `edit` gets what is saved now and may run twice. The same object back, or null, saves nothing. Resolves to what is saved after it. */
+export async function change<T extends object>(uid: number | null, key: string, clean: (raw: Raw) => T, edit: (now: T) => T | null): Promise<T> {
+  if (!uid) throw new Unreadable("Nobody is signed in");
+  let out!: T;
+  await updateFor(uid, [key], (have) => {
+    const now = clean(record(have[key])), next = edit(now);
+    out = next ?? now;
+    return !next || next === now ? null : { [key]: next };
+  });
+  return out;
 }
 /** `run` after a change in any tab, this one too. */
-export function onSaved(ctx: Pick<Ctx, "undo">, key: string, run: (raw: unknown) => void): void {
-  const heard = (c: Record<string, chrome.storage.StorageChange>, area: string) => { if (area === "local" && c[key]) run(c[key].newValue); };
-  chrome.storage.onChanged.addListener(heard);
-  ctx.undo(() => chrome.storage.onChanged.removeListener(heard));
-}
+export const onSaved = (ctx: Pick<Ctx, "undo">, uid: number, key: string, run: (raw: unknown) => void): void => ctx.undo(watchFor(uid, [key], (now) => run(now[key])));

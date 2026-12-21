@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { load } from "../kit.mjs";
-const P = await load("features/settings-ui/public.shared.ts"), U = await load("features/settings-ui/account-url.ts");
+const P = await load("features/settings-ui/public.ts"), U = await load("features/settings-ui/account-url.ts");
 
 test("the tab's address", () => {
   for (const h of ["#!/roxtra", "#!/roxtra/", "#!/roxtra?x=1", "#!/ROXTRA", "#/roxtra"]) assert.equal(U.isTabHash(h), true, h);
