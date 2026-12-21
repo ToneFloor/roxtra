@@ -1,7 +1,6 @@
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-1.js:203858-203880
 // (hover button set, one switch per button), src/main-1.js:144774-144789 (random server), src/main-deferred/chunk-169.js (rows of the hover controls).
 // The rules of the buttons on game tiles. Pure.
-import type { Presence } from "../../home-friends/public";
 
 /** Classic card, Roblox's newer tile, wide card. */
 export const TILE = 'li.game-card, li.grid-tile, div[id="collection-carousel-item"]';
@@ -27,8 +26,10 @@ export function tileIds(href: string | null | undefined, linkId?: string | null)
   return { placeId: q("placeId") || posId(/\/games\/(\d+)(?:[/?#]|$)/.exec(h)?.[1]), universeId: q("universeId") || (linkId && /^\d+$/.test(linkId) ? posId(linkId) : 0) };
 }
 
+/** Presence as core and Home give it. */
+type Where = { readonly userId: number; readonly kind: string; readonly placeId: number | null; readonly rootPlaceId: number | null; readonly universeId: number | null; readonly gameId: string | null };
 /** Friends in this game: same universe, or the same place when Roblox hides the universe. Joinable ones first, then by id, so the row never shuffles. */
-export const friendsInGame = (all: Iterable<Presence>, g: { placeId: number; universeId: number }): Presence[] => [...all]
+export const friendsInGame = <P extends Where>(all: Iterable<P>, g: { placeId: number; universeId: number }): P[] => [...all]
   .filter((p) => p.kind === "ingame" && ((g.universeId && p.universeId === g.universeId) || (g.placeId && (p.rootPlaceId === g.placeId || p.placeId === g.placeId))))
   .sort((a, b) => Number(!!b.gameId) - Number(!!a.gameId) || a.userId - b.userId);
 export const stackOf = <T>(list: readonly T[], max = 3): { shown: T[]; more: number } => ({ shown: list.slice(0, max), more: Math.max(0, list.length - max) });
@@ -47,11 +48,14 @@ export function shortCount(n: number | null | undefined): string {
   return `${v < 100 ? Math.floor(v * 10) / 10 : Math.floor(v)}${s}`;
 }
 
-/** Hide and Undo for one game, one save at a time. Whatever was pressed last is what ends up stored. */
+/** Hide and Undo for one game, one save at a time. Whatever was pressed last is what ends up stored. Rejects when the last wish could not be saved. */
 export function lastWins(save: (hidden: boolean) => Promise<unknown>, stored = false): (hidden: boolean) => Promise<void> {
   let want = stored, now = stored, run: Promise<void> | null = null;
-  return (hidden) => {
-    want = hidden;
-    return run ??= (async () => { while (now !== want) { const next = want; await save(next); now = next; } })().finally(() => { run = null; });
+  const work = async () => {
+    while (now !== want) {
+      const next = want;
+      try { await save(next); now = next; } catch (e) { if (want === next) { want = now; throw e; } } // not saved, and already unwanted: nothing to do
+    }
   };
+  return (hidden) => { want = hidden; return run ??= work().finally(() => { run = null; }); };
 }

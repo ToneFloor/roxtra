@@ -1,6 +1,7 @@
 // What other areas may use from catalog, search and buying. Nothing runs on import; the code behind a function loads when it is called.
 import type { Ctx } from "../../core";
 import type { Gate } from "./buy/types";
+import { THUMB } from "./tiles/logic";
 
 export type * from "./buy/types";
 
@@ -17,3 +18,6 @@ export const payments = async (ctx: Pick<Ctx, "signal">): Promise<Gate> => (awai
 
 /** For worker code (MCP): the same record of payments, `through`, `spendOf`, and the jobs of uploads. Everything in buy/record.ts. */
 export const paymentRecord = (): Promise<typeof import("./buy/record")> => import("./buy/record");
+
+/** Does the overlay's Play button sit on this game tile? Then Quick play keeps away from it. Ask again when a setting changes. */
+export const tileHasPlay = (get: Ctx["get"], tile: Element): boolean => get("discover.tileButtons") && get("discover.tilePlay") && !!tile.querySelector(THUMB);
