@@ -30,7 +30,7 @@ export function homeRoutes(log = [], over = {}) {
   const url = (q) => new URL(q.url());
   return {
     "https://users.roblox.com/v1/users/authenticated": { id: ME, name: "me", displayName: "Me" },
-    "https://users.roblox.com/v1/users": (q) => { const l = ids(q, "userIds"); log.push(`names ${l}`); return { json: { data: FRIENDS.filter((f) => l.includes(f[0])).map(([id, name, displayName]) => ({ id, name, displayName })) } }; },
+    "https://users.roblox.com/v1/users": (q) => { const l = ids(q, "userIds"); log.push(`names ${l}`); return { json: { data: [...FRIENDS, ...REQUESTS.map((r) => [r.id, r.person, r.person])].filter((f) => l.includes(f[0])).map(([id, name, displayName]) => ({ id, name, displayName })) } }; },
     [`https://friends.roblox.com/v1/users/${ME}/friends`]: () => { log.push("friends"); return { json: { data: FRIENDS.map(([id]) => ({ id, name: "", displayName: "" })) } }; },
     "https://presence.roblox.com/v1/presence/users": (q) => { const l = ids(q, "userIds"); log.push(`status ${l}`); return { json: { userPresences: FRIENDS.filter((f) => f[3] !== null && l.includes(f[0])).map(([userId, , , userPresenceType, lastLocation, placeId, rootPlaceId, universeId, lastOnline]) => ({ userId, userPresenceType, lastLocation, placeId, rootPlaceId, universeId, gameId: null, lastOnline })) } }; },
     "https://games.roblox.com/v1/games/multiget-place-details*": (q) => { const l = url(q).searchParams.getAll("placeIds").map(Number); log.push(`places ${l}`); return { json: l.flatMap((placeId) => { const name = { 11: "Nursery", 12: "Adopt Me!", 21: "Sea <i>One</i>" }[placeId]; return name ? [{ placeId, name }] : []; }) }; },
@@ -60,5 +60,13 @@ export const friendsPage = ({ friends = FRIENDS } = {}) => `<!doctype html><html
 <div class="friends-content section"><div class="container-header"><h2>Friends (${friends.length})</h2><div class="chip-filters-container"></div></div><ul class="hlist avatar-cards">${cards(friends)}</ul></div></div></body></html>`;
 /** What the parts on the Friends page may send. `status`: Roblox's answer per person, default 200. */
 export const friendRoutes = (log = [], status = {}) => ({
+  "https://friends.roblox.com/v1/my/friends/requests*": (q) => { const next = new URL(q.url()).searchParams.get("cursor"); log.push(`requests ${next ?? "first"}`); return { json: next ? { data: REQUESTS.slice(3), nextPageCursor: null } : { data: REQUESTS.slice(0, 3), nextPageCursor: "p2" } }; },
+  "https://groups.roblox.com/v1/users/*/groups/roles*": (q) => { const id = q.url().match(/users\/(\d+)/)[1]; log.push(`roles ${id}`); return { json: { data: id === "202" ? [{ group: { id: 1200769 }, role: { name: "Admin", rank: 10 } }] : [] } }; },
+  "https://apis.roblox.com/profile-insights-api/v1/multiProfileInsights": (q) => { log.push("created"); return { json: { userInsights: JSON.parse(q.postData()).userIds.map((id) => ({ targetUser: id, profileInsights: [{ insightCase: 4, accountCreationDateInsight: { accountCreatedDateTime: { seconds: id === "201" ? Math.floor(Date.now() / 1000) - 5 * 86400 : 1200000000 } } }] })) } }; },
   "https://friends.roblox.com/v1/users/*/unfriend": (q) => { const id = q.url().match(/users\/(\d+)/)[1]; log.push(`${q.method()} unfriend ${id}`); return { status: status[id] ?? 200, json: {} }; },
 });
+const request = (id, name, daysAgo, mutual = [], extra = {}) => ({ id, name: "", displayName: "", friendRequest: { sentAt: ago(daysAgo * 24 * HOUR) }, mutualFriendsList: mutual, ...extra, person: name });
+export const REQUESTS = [request(201, "newbie", 1), request(202, "popular", 9, ["amy", "bo", "cy"]), request(203, "banhammer", 12, ["amy"], { isBanned: true }), request(204, "oldie", 40)];
+const requestCard = (r) => card([r.id, r.person, r.person, 1]);
+/** The Friends page as one app: the hash decides which cards are there, as on Roblox. */
+export const tabbedPage = () => friendsPage().replace("</body>", `<script>const F=document.querySelector("ul.avatar-cards").innerHTML,R=${JSON.stringify(REQUESTS.map(requestCard).join(""))};const draw=()=>{document.querySelector("ul.avatar-cards").innerHTML=location.hash.includes("friend-requests")?R:F};draw();addEventListener("hashchange",draw)</script></body>`);

@@ -3,9 +3,10 @@ import { h } from "../../core";
 import { button, type Child, type Handle, type ButtonState } from "../../ui";
 import { skeleton } from "../../ui/flow.shared";
 
+/** ".fact .v", not ".fact>.v": the kit's swap puts a late answer in a box of its own. */
 export const CSS = `
 .facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(184px,1fr));gap:16px 24px}
-.fact{min-width:0}.fact>.small{color:var(--rx-text-muted)}.fact>.v{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:24px;font-size:16px;line-height:24px;font-weight:600;color:var(--rx-text-strong)}
+.fact{min-width:0}.fact .small{color:var(--rx-text-muted)}.fact .v{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:24px;font-size:16px;line-height:24px;font-weight:600;color:var(--rx-text-strong)}
 .pos{color:var(--rx-pos)}.warn{color:var(--rx-warn)}
 .links{display:flex;flex-wrap:wrap;gap:8px;padding-top:4px}.links a{max-width:100%}
 .split{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:start}.split>.k-btn{margin-top:8px}`;
