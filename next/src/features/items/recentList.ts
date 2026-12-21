@@ -6,7 +6,7 @@ import { iClose } from "../../ui/icons";
 import { thumb } from "../../core/lookups";
 import { asker } from "./ask";
 import { agoText, currentPrice, itemHref, itemKey, manyItems, robux, type ItemDetails } from "./parse.shared";
-import { changeRecent, priceChange, readRecent, type Recent } from "./recent";
+import { changeRecent, clearUntil, priceChange, readRecent, type Recent } from "./recent";
 
 export const RECENT_CSS = `
 .rec{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px 16px}
@@ -56,7 +56,7 @@ export function recentList(ctx: Ctx, me: number, ready: Promise<unknown>): HTMLE
     if (!next.length) return void swap(box, nothing());
     for (const e of next) { const el = row(e); rows.set(itemKey(e), el); list.append(el); }
     prices(new Map());
-    const body: Child = [h("div", { class: "top" }, count, button({ label: "Clear history", kind: "quiet", size: "s", onPress: () => void change({ do: "clear", until: Date.now() }) }).el), list];
+    const body: Child = [h("div", { class: "top" }, count, button({ label: "Clear history", kind: "quiet", size: "s", onPress: () => void change({ do: "clear", until: clearUntil(shown, Date.now()) }) }).el), list];
     void swap(box, body);
     // one question for all of them, only now that the list is open
     const now = await ask("https://catalog.roblox.com/v1/catalog/items/details", { parse: manyItems, body: { items: next.map((e) => ({ itemType: e.type, id: e.id })) }, private: true, maxAge: 120_000 }).catch(() => null);

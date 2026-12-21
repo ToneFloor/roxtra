@@ -6,9 +6,10 @@ import { emptyState, skeleton, swap, tabs } from "../../../ui/flow.shared";
 import { list } from "../../../ui/list.shared";
 import { openDialog } from "../../../ui/window.shared";
 import { thumb } from "../../../core/lookups";
+import { asker } from "../ask";
 import { fromOf, iSave } from "./buttons";
 import { fileBytes, fileMessage, saveModel } from "./fetch.shared";
-import { assetIdsIn, contentRefs, RbxmError, readModel, type RModel, type RNode } from "./rbxm";
+import { assetIdsIn, contentRefs, LIMITS, RbxmError, readModel, type RModel, type RNode } from "./rbxm";
 import type { Ref } from "./kind";
 import { openRows, type Row } from "./tree";
 
@@ -39,7 +40,7 @@ export function open(ctx: Ctx, o: { id: number; name: string; tab: "explorer" | 
   ctx.signal.addEventListener("abort", () => w.close(), { once: true, signal: stop.signal });
   void (async () => {
     try {
-      const bytes = await fileBytes(fromOf(ctx), o.id);
+      const bytes = await fileBytes({ ask: asker, signal }, o.id);
       save.set({ disabled: false });
       const m = await readModel(bytes, signal);
       foot.textContent = `${m.count.toLocaleString("en-US")} instance${m.count === 1 ? "" : "s"} · ${m.format === "xml" ? "XML" : "binary"} file · ${(bytes.length / 1024).toFixed(1)} KB`;
@@ -76,6 +77,7 @@ function tree(m: RModel, signal: AbortSignal): HTMLElement {
     if (top < side.scrollTop) side.scrollTop = top; else if (top + 28 > side.scrollTop + side.clientHeight) side.scrollTop = top + 28 - side.clientHeight;
     const dl = h("dl", null, h("dt", null, "Class"), h("dd", null, r.node.className), h("dt", null, "Name"), h("dd", null, r.node.name));
     for (const [k, v] of r.node.props) { const [asset] = assetIdsIn(v); dl.append(h("dt", null, k), h("dd", null, asset ? link(asset) : v)); }
+    if (r.node.props.length === LIMITS.props) dl.append(h("dt", null, "More"), h("dd", null, `Only the first ${LIMITS.props} are shown.`));
     if (r.node.children.length) dl.append(h("dt", null, "Children"), h("dd", null, r.node.children.length.toLocaleString("en-US")));
     props.replaceChildren(dl); void enter(dl, { from: "fade" });
   };

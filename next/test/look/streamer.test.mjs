@@ -1,6 +1,6 @@
 // Ported from test/unit/streamer.test.mjs, assertions unchanged but one (marked "changed").
 import assert from "node:assert/strict";
-import { load } from "../kit.mjs";
+import { fakeChrome, fakePage, load } from "../kit.mjs";
 const m0 = await load("", { code: `export * from "./features/look/streamer/parts"; export * from "./features/look/streamer/css"; export { default as ALL } from "./features/look/settings"; export { hides } from "./core/privacy";` });
 // The old names the assertions use. Labels and entries live in settings.ts now.
 const get = (s) => (k) => s[k] ?? (k === "streamer.preset" ? "off" : false); // like the core: a missing setting is its default
@@ -111,4 +111,15 @@ for (const preset of ["off", "streaming", "recording", "custom", "bogus"]) for (
     for (const r of [/\bmask\([^;\n]*?,\s*"([\w-]+)"\s*\)/g, /data-rx-private"?\s*[:=,]\s*"([\w-]+)"/g]) for (const x of text.matchAll(r)) if (!ids.includes(x[1])) bad.push(`${f}: "${x[1]}"`);
   }
   assert.deepEqual(bad, [], "unknown streamer mode parts");
+}
+
+// Breaks if: a frame that asks for a confirm is blurred from outside (the kit then refuses the press), or our own pages show what is hidden.
+assert.ok(!/iframe/.test(m0.maskCss(get({ "streamer.preset": "streaming" }))));
+{
+  const page = fakePage("chrome-extension://x/options/accounts.html"), c = fakeChrome({ local: { "roxtra.settings": { "streamer.preset": "recording" } } });
+  const own = await load("", { code: `export { maskOwnPage } from "./features/look/public"; export { settingsReady } from "./core/settings/store";` });
+  await own.settingsReady(); own.maskOwnPage();
+  const css = () => document.head.children.at(-1).textContent;
+  assert.match(css(), /--rx-mask-ownName:blur/); assert.ok(!css().includes("--rx-mask-trades"));
+  await c.storage.local.set({ "roxtra.settings": {} }); await page.calm(); assert.equal(css(), "", "follows the setting");
 }

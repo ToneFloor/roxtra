@@ -33,8 +33,10 @@ export function planImport(file: unknown, current: Stored, embedded = false): Im
     else if (id === CSS_ID) { if (typeof v === "string" && v.trim() && v !== now) css = v; }
     else if (safety) {
       if (safety === "keep-on" ? v !== true : !(typeof v === "number" && typeof now === "number" && v <= now)) { if (v !== now) kept.push(id); continue; }
+      imported++;
+      if (v === now) continue;
       if (safety === "keep-low") expected[id] = now; // the limit this was checked against must still be the limit when it is saved
-      apply[id] = v; imported++;
+      apply[id] = v;
     } else if (risk && typeof start !== "boolean") {
       if (v === start) { apply[id] = v; imported++; } else if (v !== now) blocked.push(id);
     } else if (risk) {
@@ -42,7 +44,7 @@ export function planImport(file: unknown, current: Stored, embedded = false): Im
       if (start === true && v === true && current[id] === true) continue;
       apply[id] = false;
       if (v === true) blocked.push(id); else imported++;
-    } else { imported++; if (v !== now) apply[id] = v; }
+    } else { imported++; if (v !== now) apply[id] = v; } // storing what is set already would freeze today's default for this user
   }
   const all = Object.keys(data).filter((k) => k !== FRIEND_DATA_KEY).length;
   return { apply, expected, skippedActions, blocked, kept, css, imported, ignored: Math.max(0, all - known) };
