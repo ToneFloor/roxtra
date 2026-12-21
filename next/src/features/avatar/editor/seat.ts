@@ -45,10 +45,10 @@ export async function open(ctx: Ctx, mark: Mark): Promise<void> {
   if (box.id !== ROBLOX) mark("all");
   const end = (why: "switch" | "fail", text: string) => {
     if (off.signal.aborted) return;
-    off.abort(); clearAll(); void take(); mark(null); void send(closed, {}).catch(() => {});
+    off.abort(); clearAll(); void send(closed, {}).catch(() => {});
     // Roblox's hidden editor still shows the avatar from before a Save
     if (why === "switch" && saved) { sessionStorage.setItem(BACK, "1"); location.reload(); return; }
-    void note(ctx, text, mark);
+    void take().then(() => { mark(null); return note(ctx, text, mark); }); // after ours left: beside it, Roblox's would start a screen lower and jump up
   };
   const failed = "The ROXTRA editor could not load, so this is Roblox's editor.", late = ctx.after(WAIT, () => { if (el.dataset["state"] !== "ready") end("fail", "The ROXTRA editor took too long to load, so this is Roblox's editor."); });
   frame.addEventListener("load", () => { // also when Roblox redraws the page and the frame starts again
