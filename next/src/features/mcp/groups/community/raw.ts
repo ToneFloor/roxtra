@@ -1,26 +1,29 @@
 // roxtra_roblox_fetch may send a purchase by hand. It stays allowed, but it leaves the same record as the tool for it: while a payment has no
 // known outcome, the same one is refused here and there.
+import { spendOf } from "../../../catalog-buying/public.worker.shared";
 import { type Answer, type Fetch, request } from "../../worker/roblox";
 import { priorSpend, type Spend, spend } from "../../worker/spend";
 import { type Failure, isFail, isObj, type Obj, qs, type Result } from "../../worker/value";
 import { me } from "../../worker/who";
 import { roleSpend, settleRole } from "./role";
 
-type Paid = { kind: string; target: string; tool?: string; body?: Obj };
-const RULES: readonly [method: string, address: RegExp, (m: RegExpExecArray, body: Obj) => Paid][] = [
-  ["POST", /^apis\.roblox\.com\/marketplace-sales\/v1\/item\/([\w-]+)\/purchase-resale\/?$/, (m) => ({ kind: "buy_resale", target: m[1]!, tool: "roxtra_buy buy_resale" })],
-  ["PATCH", /^games\.roblox\.com\/v1\/vip-servers\/(\d+)\/subscription\/?$/, (m) => ({ kind: "ps_renew", target: m[1]!, tool: "roxtra_private_servers subscription" })],
-  ["POST", /^games\.roblox\.com\/v1\/games\/vip-servers\/(\d+)\/?$/, (m, b) => ({ kind: "ps_create", target: `${m[1]}:${String(b.name ?? "").trim()}`, tool: "roxtra_private_servers create" })],
-  ["POST", /^groups\.roblox\.com\/v1\/groups\/(\d+)\/payouts\/?$/, (m) => ({ kind: "payout", target: m[1]!, tool: "roxtra_group_payouts one_time" })],
-  ["POST", /^groups\.roblox\.com\/v1\/groups\/create\/?$/, () => ({ kind: "group.create", target: "new", tool: "roxtra_group_settings create_group" })],
-  ["PATCH", /^groups\.roblox\.com\/v1\/groups\/(\d+)\/name\/?$/, (m) => ({ kind: "group.rename", target: m[1]!, tool: "roxtra_group_settings rename" })],
-  ["POST", /^(?:economy\.roblox\.com\/v\d+\/(?:purchases\/products\/|user-products\/.*purchase)|apis\.roblox\.com\/(?:marketplace-sales|game-passes|developer-products|marketplace-fiat-service|creator-marketplace-purchasing-service)\/.*(?:purchase|products\/\d+))/i,
-    (m) => ({ kind: "raw", target: m.input })],
+type Paid = { kind: string; target: string; ids?: Obj };
+/** What the payment gate does not know: community money and odd marketplace addresses. */
+const RULES: readonly [method: string, address: RegExp, (m: RegExpExecArray) => Paid][] = [
+  ["POST", /^groups\.roblox\.com\/v1\/groups\/(\d+)\/payouts\/?$/i, (m) => ({ kind: "payout", target: m[1]! })],
+  ["POST", /^groups\.roblox\.com\/v1\/groups\/create\/?$/i, () => ({ kind: "group.create", target: "new" })],
+  ["PATCH", /^groups\.roblox\.com\/v1\/groups\/(\d+)\/name\/?$/i, (m) => ({ kind: "group.rename", target: m[1]! })],
+  ["POST", /^(?:economy\.roblox\.com\/.*purchase|apis\.roblox\.com\/(?:marketplace-sales|game-passes|developer-products|marketplace-fiat-service|creator-marketplace-purchasing-service)\/.*(?:purchase|products\/\d+))/i,
+    (m) => ({ kind: "raw", target: m.input.toLowerCase() })],
 ];
+/** The tool that can send it again with force. */
+const TOOL: Readonly<Record<string, string>> = { buy: "roxtra_buy", buy_resale: "roxtra_buy buy_resale", ps_renew: "roxtra_private_servers subscription", ps_create: "roxtra_private_servers create",
+  payout: "roxtra_group_payouts one_time", "group.create": "roxtra_group_settings create_group", "group.rename": "roxtra_group_settings rename" };
 /** What a raw request pays for, or null. */
 export function paidBy(url: URL, method: string, body: unknown): Paid | null {
-  const at = url.hostname + url.pathname, b = isObj(body) ? body : {};
-  for (const [verb, re, make] of RULES) { const m = verb === method ? re.exec(at) : null; if (m) return make(m, b); }
+  const known = spendOf(method, url.href, body); if (known) return known;
+  const at = url.hostname + url.pathname;
+  for (const [verb, re, make] of RULES) { const m = verb === method ? re.exec(at) : null; if (m) return make(m); }
   return null;
 }
 
@@ -48,8 +51,8 @@ export async function rawSpend(url: URL, method: string, body: unknown, send: ()
   } else {
     const paid = paidBy(url, method, body); if (!paid) return send();
     const uid = await me(f); if (isFail(uid)) return uid;
-    s = { uid, kind: paid.kind, target: paid.target, noForce: true, check: "Look at roxtra_wallet transactions (transactionType Purchase)." + (paid.tool ? ` If it did not go through, ${paid.tool} takes force:true.` : " Call again after three minutes: the purchase history is read first, and nothing is sent when it is there.") };
-    settle = paid.kind === "payout" ? undefined : settleByHistory(uid, paid.kind === "buy_resale" || (paid.kind === "raw" && !paid.target.includes("fiat")), f);
+    s = { uid, kind: paid.kind, target: paid.target, ids: paid.ids, noForce: true, check: "Look at roxtra_wallet transactions (transactionType Purchase)." + (TOOL[paid.kind] ? ` If it did not go through, ${TOOL[paid.kind]} takes force:true.` : " Call again after three minutes: the purchase history is read first, and nothing is sent when it is there.") };
+    settle = paid.kind === "payout" ? undefined : settleByHistory(uid, paid.kind.startsWith("buy") || (paid.kind === "raw" && !paid.target.includes("fiat")), f);
   }
   const prior = await priorSpend(s, {}, settle); if (prior) return prior as Failure;
   const x = await spend(s, {}, send);

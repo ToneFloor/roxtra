@@ -1,5 +1,5 @@
 // One op to the code that does it. No queue, cache or log here: call.ts wraps this.
-import { mcpAccounts } from "./accounts";
+import { accountsForMcp } from "./accounts";
 import { callProblem, dryRunValid, GROUP_READS, PREVIEWED, stepOp, toolName } from "./calls";
 import { loadGroup, loadPreview } from "./parts";
 import type { Fetch } from "./roblox";
@@ -15,17 +15,17 @@ const given = <T extends Obj>(o: T): T => Object.fromEntries(Object.entries(o).f
 /** The account switcher's six ops. They wait in its own queue. null: no such op. */
 async function accountOp(op: string, p: Obj): Promise<Result | null> {
   switch (op) {
-    case "accounts.list": return ok(await mcpAccounts.list(given({ check: flag(p.check) })));
-    case "accounts.unlock": return text(p.passphrase) ? ok(await mcpAccounts.unlock(p.passphrase as string)) : { ok: false, error: "passphrase is required." };
+    case "accounts.list": return ok(await accountsForMcp().list(given({ check: flag(p.check) })));
+    case "accounts.unlock": return text(p.passphrase) ? ok(await accountsForMcp().unlock(p.passphrase as string)) : { ok: false, error: "passphrase is required." };
     case "accounts.switch": {
       const problem = callProblem(op, p); if (problem) return badParams(problem);
       const pick = given({ id: text(p.id), userId: Number.isSafeInteger(p.userId) ? p.userId as number : undefined, name: text(p.name) });
-      return Object.keys(pick).length ? ok(await mcpAccounts.switchTo(given({ ...pick, force: flag(p.force), reloadTabs: flag(p.reloadTabs) }))) : { ok: false, error: "Provide id, userId or name." };
+      return Object.keys(pick).length ? ok(await accountsForMcp().switchTo(given({ ...pick, force: flag(p.force), reloadTabs: flag(p.reloadTabs) }))) : { ok: false, error: "Provide id, userId or name." };
     }
-    case "accounts.saveCurrent": return ok(await mcpAccounts.saveCurrent());
-    case "accounts.export": return ok(await mcpAccounts.exportAll(given({ includeCookies: flag(p.includeCookies) })));
+    case "accounts.saveCurrent": return ok(await accountsForMcp().saveCurrent());
+    case "accounts.export": return ok(await accountsForMcp().exportAll(given({ includeCookies: flag(p.includeCookies) })));
     case "accounts.recovery":
-      return p.action === "status" || p.action === "restore" || p.action === "discard" ? ok(await mcpAccounts.recovery(p.action)) : { ok: false, error: "Provide action: status, restore or discard." };
+      return p.action === "status" || p.action === "restore" || p.action === "discard" ? ok(await accountsForMcp().recovery(p.action)) : { ok: false, error: "Provide action: status, restore or discard." };
     default: return null;
   }
 }
@@ -34,7 +34,7 @@ export async function dispatch(op: string, params: unknown, f: Fetch): Promise<R
   if (isObj(params) && params.dryRun === true && PREVIEWED.has(op)) {
     const { dryRun: _, ...rest } = params;
     if (!dryRunValid(op, rest)) return badParams("A dry run needs a valid target (and a non-GET method for roblox.fetch).");
-    return ok({ dryRun: true, tool: toolName(op), ...await (await loadPreview())(op, rest, f, { resolveAccount: (sel) => mcpAccounts.resolve(sel) }) });
+    return ok({ dryRun: true, tool: toolName(op), ...await (await loadPreview())(op, rest, f, { resolveAccount: (sel) => accountsForMcp().resolve(sel) }) });
   }
   if (op.startsWith("accounts.")) {
     if (params !== undefined && !isObj(params)) return NOT_OBJECT;
@@ -45,7 +45,7 @@ export async function dispatch(op: string, params: unknown, f: Fetch): Promise<R
   let p = params;
   if (op === "users.groups" && p.savedAccounts === true) {
     if (p.userId || p.userIds) return NOT_OBJECT;
-    p = { ...p, userIds: await mcpAccounts.savedUserIds() };
+    p = { ...p, userIds: await accountsForMcp().savedUserIds() };
   }
   const run = await loadGroup(op);
   return run ? run(op, p, f) : fail("unknown_op", "Unknown MCP operation.");

@@ -114,3 +114,17 @@ test("a raw request that shares a tool's payment is blocked by it; free writes a
   const again = await R.handleRobloxRpc("group.createRole", role, roblox({ [LIST]: json({ roles: [] }) }).f);
   assert.equal(again.code, "unknown_outcome", "the tool sees the raw try");
 });
+// Break: compare the target only. roxtra_buy and the page know "Asset:1", a raw request only Roblox's sale id.
+test("a raw purchase of an item with an open payment from the page or roxtra_buy is refused", async () => {
+  store["mcp.jobs"] = { a: { id: "a", kind: "buy", at: Date.now(), state: "sending", creator: "user:1", ids: { target: "Asset:1", product: 77 } } };
+  const r = roblox({ "GET /v1/users/authenticated": json({ id: 1 }) });
+  assert.equal((await R.handleRobloxRpc("roblox.fetch", { url: "https://economy.roblox.com/v1/purchases/products/77", method: "POST", body: {} }, r.f)).code, "unknown_outcome");
+  assert.deepEqual(r.writes(), []);
+});
+// Break: count a dropped connection or a timeout as "not sent". The request may have arrived.
+test("a connection that drops, or a timeout, leaves the payment open", async () => {
+  for (const [i, e] of [new TypeError("Failed to fetch"), new DOMException("late", "TimeoutError"), new DOMException("gone", "AbortError")].entries()) {
+    let sent = 0; const s = { uid: 1, kind: "buy", target: "Asset:9" + i, check: "x" }, post = async () => { sent++; throw e; };
+    assert.equal((await R.spend(s, {}, post)).code, "unknown_outcome", e.name); assert.equal((await R.spend(s, {}, post)).code, "unknown_outcome"); assert.equal(sent, 1);
+  }
+});

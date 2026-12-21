@@ -4,14 +4,13 @@ import { SRC } from "../../build/plugins.mjs";
 
 const M = "./features/mcp";
 const NAMES = `
-import { useAccounts } from "${M}/worker/accounts";
+import { provideAccounts } from "./features/accounts/public.shared";
 import * as Community from "${M}/groups/community";
 import { mcpInstalled, mcpMessage, mcpPermission, mcpStart } from "${M}/gate";
 import { dispatch } from "${M}/worker/dispatch";
-export { useAccounts };
 export { request as rbxRequest, form as rbxMultipart, challengeOf, httpError, requestError, isRobloxUrl } from "${M}/worker/roblox";
 export { priceGuard, floorGuard, priorSpend, spend } from "${M}/worker/spend";
-export { saveJob, getJob, findJob } from "${M}/worker/jobs";
+export { saveJob, getJob, findJob } from "./features/catalog-buying/public.worker.shared";
 export { stageChunk, takeFile, dropFile, stagedLogin } from "${M}/worker/files";
 export { isWrite, toolName, targetOf } from "${M}/worker/calls";
 export { mcpBusy } from "${M}/worker/busy";
@@ -32,12 +31,16 @@ export function listen() {
   chrome.runtime.onStartup?.addListener(() => void mcpStart());
 }
 const names = ["savedUserIds", "resolve", "list", "unlock", "switchTo", "saveCurrent", "saveCurrentQueued", "exportAll", "recovery"];
-/** Stands in for the accounts area: \`globalThis.__accounts\` is asked at every call, one operation at a time as in the real queue. */
-let tail = Promise.resolve();
-export const serial = (run) => { const p = tail.then(run, run); tail = p.catch(() => {}); return p; };
-useAccounts({
-  accounts: Object.fromEntries(names.map((n) => [n, (...a) => globalThis.__accounts[n](...a)])), serial,
-  mark: async () => { try { return (await chrome.cookies.get({}))?.value ?? ""; } catch { return null; } },
+/** Stands in for the accounts area: \`globalThis.__accounts\` is asked at every call. The lock: first come first served, readers next to each other. */
+let tail = Promise.resolve(), group = null;
+export const serial = (run) => { group = null; const p = tail.then(run, run); tail = p.catch(() => {}); return p; };
+const together = (run) => {
+  if (!group) { const g = group = { before: tail, all: [] }; tail = g.before.then(async () => { for (let i = 0; i < g.all.length; i++) await g.all[i]; if (group === g) group = null; }); }
+  const p = group.before.then(run); group.all.push(p.catch(() => {})); return p;
+};
+provideAccounts({
+  ...Object.fromEntries(names.map((n) => [n, (...a) => globalThis.__accounts[n](...a)])), alone: serial, together,
+  loginMark: async () => { try { return (await chrome.cookies.get({}))?.value ?? ""; } catch { return null; } },
 });
 `;
 /** \`groups\`: { group: run, dev: run, ..., preview } stand in for the tool groups, read at every call. */

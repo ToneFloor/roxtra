@@ -1,5 +1,5 @@
 // roxtra_group_create_role. It costs Robux, so it goes through the payment record: a try without an answer is settled by reading the roles.
-import type { Job } from "../../worker/jobs";
+import type { Job } from "../../../catalog-buying/public.worker.shared";
 import { type Fetch, request } from "../../worker/roblox";
 import { priceGuard, priorSpend, type Spend, spend } from "../../worker/spend";
 import { bad, isObj, type Obj, ok, type Result } from "../../worker/value";
@@ -15,7 +15,7 @@ export async function roleCost(f: Fetch): Promise<number | null> {
   return isObj(c) && typeof c.cost === "number" ? c.cost : null;
 }
 export function roleSpend(groupId: number, name: string, rank: number): Spend {
-  return { uid: 0, who: `group:${groupId}`, kind: "role_create", target: `${name.trim()} rank ${rank}`, noForce: true,
+  return { uid: 0, kind: "role_create", target: `${groupId} ${name.trim()} rank ${rank}`, noForce: true,
     check: "The role is not in the community's role list yet. Wait half a minute and call again: the list is read first, and a new role is only created when this one is not there.", ids: { groupId, name: name.trim(), rank } };
 }
 /** The role itself = it went through. Not in a readable list after half a minute = it did not. Anything else: unknown. */

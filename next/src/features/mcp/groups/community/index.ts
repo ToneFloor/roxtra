@@ -152,7 +152,7 @@ async function rawFetch(p: Obj, f: Fetch): Promise<Result> {
   if (p.all === true) { const { r, next } = await pages(p.url, f); return next ? tooMany(next, select(r.data, p.fields)) : r.challengeId || r.challengeType ? refusal(r) : show(r); }
   const send = () => request(p.url as string, { method, body: p.body, headers: isObj(p.headers) ? p.headers as Record<string, string> : {}, csrf }, f);
   const r = method === "GET" ? await send() : await rawSpend(url, method, p.body, send, f);
-  if (r.ok === false && !("status" in r)) return r;
+  if (!("status" in r)) return r; // from the payment record, not from Roblox
   const a = r as Answer, why = a.ok ? null : refusal(a);
   return why && why.code !== "http_error" ? why : show(a);
 }
