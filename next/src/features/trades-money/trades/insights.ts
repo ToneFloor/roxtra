@@ -133,7 +133,8 @@ export function openInsights(ctx: View): Dialog {
     });
     const paint = () => {
       const s = verdict(view, t.shown), d = decide(t), r = riskFor(t), date = done?.dates.get(t.id), known = s && s.verdict !== "unknown";
-      const now = JSON.stringify([s?.verdict, s?.diff, values.state, !!t.shown && judging(view, t.shown), r, risks.get(t.id) === "busy", d, date, t.failed, broken.has(t.id), !!t.detail, open.has(t.id)]);
+      // JSON writes undefined as null: a date that was looked for and not found (null) must differ from one nobody looked for
+      const now = JSON.stringify([s?.verdict, s?.diff, values.state, !!t.shown && judging(view, t.shown), r, risks.get(t.id) === "busy", d, date === undefined ? 0 : date, t.failed, broken.has(t.id), !!t.detail, open.has(t.id)]);
       if (now === last) return;
       last = now;
       const projected = values.state === "ok" && t.shown && sidesOf(t.shown, myId())?.theirs.userAssets.some((a) => isProjected(a.assetId));

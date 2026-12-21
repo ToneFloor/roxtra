@@ -99,6 +99,12 @@ try {
   await page.route("https://t0.rbxcdn.com/mock.png", r => r.fulfill({ status: 200, contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64") }));
   await page.route("https://www.roblox.com/trades**", r => r.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>t</title><meta name='user-data' data-userid='10' data-name='me'><body style='font:16px sans-serif'><div id='content'><h1>Trades (stub)</h1></div></body>" }));
   let viewer = me;
+  // people Roblox's list gives without a display name are looked up. No token in the answer: the handshake counts below are the other stubs'
+  await page.route("https://users.roblox.com/v1/users", r => {
+    if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors });
+    const all = Object.keys(trades).map((id) => who(id));
+    json(r, { data: r.request().postDataJSON().userIds.flatMap((id) => { const u = all.find((x) => x.id === id); return u ? [{ id, name: u.name, displayName: u.displayName ?? u.name }] : []; }) });
+  });
   await page.route("https://users.roblox.com/v1/users/authenticated", r => json(r, viewer));
   // Rules, audit log and completed-date cache are per Roblox account (key@<id>). The mock viewer is 10; account 77 shares the browser and has its own
   // (a date for trade 13 that nobody found for account 10, and an audit row for trade 999): none of it may show up or change.
@@ -402,7 +408,7 @@ try {
   check("valueBasis=RAP: trade 1 is fair again (RAP +1%), Value totals still listed, still one fetch", /Fair Pal\|Fair\|\+R\$ 10 \(\+1%\)/.test(onRap[0]) && /Value R\$ 1,500/.test(await side(1, "give")) && /use RAP \(your setting\)/.test(await basis(1)) && rolCalls.length === 1, onRap[0]);
   check("projected warning is independent of the basis", await projectedRow(3));
   await clearSettings(["trades.valueBasis"]);
-  check("Rolimons phase: nothing but the one mocked request left the sandbox", leaks.length === 0 && rolCalls.length === 1, leaks.join(" "));
+  check("Rolimons phase: nothing but the one mocked request left the sandbox", leaks.length === 0 && rolCalls.length === 1, [...new Set(leaks)].join(" "));
   });
   await setSettings({ "trades.rolimons": false });
   let auto;
@@ -608,7 +614,7 @@ try {
   await goTab("Inbound", 4);
   const all3 = (await soon(would, (l) => l.length === 3)).map((x) => x[0]).join();
   check("G: with 'leave projected alone' off, trade 7 is flagged too", all3 === "1,2,7", all3);
-  check("G/F: no decline request in phase G without a confirm, nothing but mocks left the sandbox", declineAttempts.length === 0 && leaks.length === 0, leaks.join(" "));
+  check("G/F: no decline request in phase G without a confirm, nothing but mocks left the sandbox", declineAttempts.length === 0 && leaks.length === 0, [...new Set(leaks)].join(" "));
   inIds = [1, 2, 3]; outIds = [5]; await setSettings({ "trades.rolimons": false });
   });
   await step("H: Stop", async () => {
@@ -642,7 +648,7 @@ try {
   await page.screenshot({ path: path.join(OUT, "trades-extras-off.png") });
   await openRow(11);
   check("with the setting off there was no further Rolimons request, no line, no Rolimons link or badge", rolCalls.length === 1 && (await credit()) === "" && await count(P.locator(".ext")) === 0 && !(await rows()).some((r) => r.tags.includes("Projected item")));
-  check("every Roblox request outside www was stubbed (nothing left the sandbox)", leaks.length === 0, leaks.join(" "));
+  check("every Roblox request outside www was stubbed (nothing left the sandbox)", leaks.length === 0, [...new Set(leaks)].join(" "));
   const o77 = await sw.evaluate(async () => { const g = await chrome.storage.local.get(null); return { dates: g["roxtra.tradeDates@77"], rules: g["roxtra.tradeRules@77"], unscoped: ["roxtra.tradeDates", "roxtra.tradeRules"].filter((k) => k in g) }; });
   check("account 77's dates, rules and audit log are untouched; nothing stored unscoped; account 10's log never has trade 999", o77.dates?.[13]?.completed === "2026-11-22T00:00:00.000Z" && o77.rules?.audit?.length === 1 && o77.rules.audit[0].tradeId === 999 && o77.unscoped.length === 0 && !JSON.stringify((await getAuto())?.audit ?? []).includes("999"), JSON.stringify(o77));
   check("no page errors", errs.length === 0, errs.join("|"));

@@ -572,6 +572,7 @@ No check was dropped. Each script is cut into parts: one that stops is a FAIL an
 - `trades-native`: the bar is drawn in proportion, shares are in the side titles. In the expert table the item's name is the Rolimons link, without a column of its own.
 - `trades`:
   - The sales stub answers the endpoint that is still updated. Trade stubs have a status, as Roblox's do: a trade that is not open is never declined.
+  - The user lookup is a stub: people without a display name in Roblox's list are now looked up here too, as on Roblox's own page. The checks that nothing else is asked are the same.
   - The page stub has Roblox's `user-data` tag. A decline needs it.
   - Filters are in a popover. Risk details and Block are in the opened trade. Dates, totals and log lines have new wording; percent is rounded.
   - Phase H presses Stop in the run's window: that window covers the panel, so the panel can't be closed. Trade reads take 0.3 s there.
