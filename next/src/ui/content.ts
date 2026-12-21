@@ -1,10 +1,8 @@
-import type { Avatar, Badge, Card, Child, Disclosure, EmptyState, Skeleton } from "./api";
-import { button } from "./button";
-import { add, attr, h, uid } from "./dom";
-import { real } from "./guard";
-import { icon, iDown } from "./icons";
+import type { Avatar, Badge, Card, Child, Chip, Disclosure, EmptyState, Shelf, Skeleton, TileButton } from "./api";
+import { iClose, iDown } from "./icons";
+import { add, attr, button, enter, exit, h, icon, iconButton, isStill, pageCss, real, uid, use } from "./index";
 import { collapse } from "./motion/layout";
-import { use } from "./style";
+import { rollingNumber } from "./motion/number";
 
 const CARD = `
 .k-cd{position:relative;isolation:isolate;padding:16px;border-radius:var(--rx-r3);background:var(--rx-surface-1);box-shadow:inset 0 0 0 1px var(--rx-line);transition:translate var(--rx-dur-2) var(--rx-ease),scale var(--rx-dur-1) var(--rx-ease)}
@@ -79,4 +77,46 @@ export const avatar: Avatar = (o) => {
     el.append(img);
   }
   return el;
+};
+
+export const chip: Chip = (o) => {
+  use(`.k-ch{display:inline-flex;align-items:center;height:32px;border-radius:var(--rx-pill);background:var(--rx-hover);box-shadow:inset 0 0 0 1px var(--rx-line)}
+.k-ch>.k-btn{height:32px;border-radius:inherit;font-size:13px;gap:6px}.k-ch>.k-btn[aria-pressed=true]{background:var(--rx-emph);color:var(--rx-surface-0);box-shadow:none}
+.k-ch>.k-tx{padding-left:12px;font-size:13px;font-weight:600;color:var(--rx-text-strong)}.k-ch>.k-btn.k-sq{width:32px}`);
+  const n = o.count === undefined ? null : rollingNumber(o.count);
+  const b = o.onPress ? button({ label: o.label, kind: "quiet", size: "s", pressed: o.pressed ?? null, onPress: () => o.onPress?.() }) : null, text = h("span", { class: "k-tx" }, o.label);
+  (b?.el ?? text).append(...(n ? [" ", n.el] : []));
+  const gone = o.onRemove ? iconButton({ icon: iClose, label: `Remove ${o.label}`, size: "s", onPress: () => o.onRemove?.() }).el : null;
+  return { el: h("span", { class: "k-ch" }, b?.el ?? text, gone), set(p) { if (p.label !== undefined && !b) text.firstChild!.textContent = p.label; b?.set({ ...(p.label === undefined ? {} : { label: p.label }), ...(p.pressed === undefined ? {} : { pressed: p.pressed }) }); if (p.count !== undefined) n?.set({ value: p.count }); } };
+};
+
+// In Roblox's own DOM, so its styles reach this one: every rule is under our class and marked important.
+export const tileButton: TileButton = (o) => {
+  pageCss(`.rx-tile{all:unset!important;box-sizing:border-box!important;display:inline-grid!important;place-items:center!important;width:32px!important;height:32px!important;border-radius:50%!important;background:var(--rx-surface-2)!important;color:var(--rx-text-strong)!important;box-shadow:var(--rx-shadow-1),0 0 0 1px var(--rx-line)!important;cursor:pointer!important;transition:scale var(--rx-dur-1) var(--rx-ease),opacity var(--rx-dur-1) var(--rx-ease)!important}
+@media (hover:hover){.rx-tile:hover{scale:1.08!important}}.rx-tile:active{scale:.94!important}.rx-tile:focus-visible{outline:2px solid var(--rx-focus)!important;outline-offset:2px!important}.rx-tile:disabled{opacity:.45!important;cursor:default!important}
+.rx-tile>.k-ic{display:block!important;fill:none;stroke:currentColor!important;stroke-width:2!important;stroke-linecap:round;stroke-linejoin:round}.rx-tile[aria-pressed=true]>.k-ic{fill:currentColor!important}`);
+  const el = h("button", { type: "button", class: "rx-tile" });
+  const set = (p: Partial<{ icon: string; label: string; pressed: boolean; disabled: boolean }>) => {
+    if (p.icon !== undefined) el.replaceChildren(icon(p.icon, 18));
+    if (p.label !== undefined) { attr(el, "aria-label", p.label); attr(el, "title", p.label); }
+    if (p.pressed !== undefined) attr(el, "aria-pressed", String(p.pressed));
+    if (p.disabled !== undefined) el.disabled = p.disabled;
+  };
+  set(o);
+  // the tile around it is one of Roblox's links: a press on the button must not open it
+  el.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); if (real(e)) o.onPress(e); });
+  return { el, set };
+};
+
+export const shelf: Shelf = (o) => {
+  use(`.k-sh{position:relative}.k-sh>div{display:flex;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none;padding:2px 0}.k-sh>div>*{flex:none;scroll-snap-align:start}
+.k-sh>.k-btn{position:absolute;top:50%;margin-top:-20px;border-radius:50%;background:var(--rx-surface-2)!important;box-shadow:var(--rx-shadow-2);z-index:1}`);
+  const row = h("div", { role: "group", "aria-label": o.label, style: `gap:${o.gap ?? 12}px` }, ...o.items);
+  const move = (d: number) => row.scrollBy({ left: d * Math.max(200, row.clientWidth - 80), behavior: isStill() ? "instant" : "smooth" });
+  const arrow = (d: 1 | -1) => { const b = iconButton({ icon: d > 0 ? "M10 7l5 5-5 5" : "M14 7l-5 5 5 5", label: d > 0 ? "Next" : "Back", onPress: () => move(d) }).el; b.style.cssText = d > 0 ? "right:-12px" : "left:-12px"; b.hidden = true; return b; };
+  const back = arrow(-1), next = arrow(1);
+  const draw = () => { for (const [b, on] of [[back, row.scrollLeft > 4], [next, row.scrollLeft < row.scrollWidth - row.clientWidth - 4]] as const) if (on !== (!b.hidden && !b.inert)) void (on ? enter(b, { from: "fade" }) : exit(b, { to: "fade", remove: false })); };
+  row.addEventListener("scroll", draw, { passive: true });
+  new ResizeObserver(draw).observe(row);
+  return h("div", { class: "k-sh" }, back, row, next);
 };
