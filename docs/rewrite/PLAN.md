@@ -110,3 +110,4 @@ Say what is done, what is not, and what you did not check. "Done" needs the comm
 31. **Streamer mode has one list of private parts.** Core answers `privacy.hides(part)`, the kit draws `Private(el, part)`, and each area lists its private parts in its area file. This covers buy dialogs, earnings, the player card, private messages and desktop notifications.
 32. **Theme pack CSS can never cover, restyle or hide a confirm.** Text on an accent keeps a contrast of at least 4.5:1.
 33. `look` owns the page CSS from `global.ts` and the engine that applies saved layouts, Home included; each area declares its movable parts. A layout item that isn't on the page right now is remembered, never dropped. `items` owns `e2e-item-layout`, `games` owns `e2e-play-layout`.
+34. "Mark all chats as read" stays a single click and on by default, as today. `discover-chat` owns `bookmarkMove.ts`. An import that has to leave something out says exactly what.
