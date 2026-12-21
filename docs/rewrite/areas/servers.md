@@ -614,7 +614,7 @@ Sections 0 to 7 are the phase 1 spec. Where they differ from this section, this 
 
 `node next/build.mjs --test`, then `RX_OUT=dist-next-test node next/test/servers/<name>.browser.mjs` for `list`, `private`, `playtime`, `join`. `RX_SHOTS=<folder>` saves pictures.
 
-Old scripts of this area: `RX_OUT=dist-next-test node test/e2e-<name>.mjs` for `servers`, `queuejoin`, `playtime`, `privateserver`, `roulette`. All five are rewritten for the new pages. `e2e-privateserver` passes 25 of 25 on the owner's PC, with the renewal fix in. Failures in the other old scripts are still to be worked on. `e2e-servers` part A loads one real game page, logged out: wait 45 seconds between runs, or set `RX_GAME_HTML`. These touch the area too: `e2e-gameoverview`, `e2e-tiles`, `e2e-home`, `e2e-play-layout`, `e2e-streamer`, `e2e-accounts`, `e2e-settings`.
+Old scripts of this area: `RX_OUT=dist-next-test node test/e2e-<name>.mjs` for `servers`, `queuejoin`, `playtime`, `privateserver`, `roulette`. All five are rewritten for the new pages. On the owner's PC, build 3fa074d (before the renewal fix): `e2e-privateserver` passes 25 of 25, the other four stopped. See "Stops on the PC". They go on after a part that stops now. `e2e-servers` part A loads one real game page, logged out: wait 45 seconds between runs, or set `RX_GAME_HTML`. These touch the area too: `e2e-gameoverview`, `e2e-tiles`, `e2e-home`, `e2e-play-layout`, `e2e-streamer`, `e2e-accounts`, `e2e-settings`.
 
 ### Different from the spec
 
@@ -635,6 +635,15 @@ Old scripts of this area: `RX_OUT=dist-next-test node test/e2e-<name>.mjs` for `
 ### Names in a question
 
 The confirm for active, friends and link took the game's name from the page title, which any page script can change (outside review). Server and game now come only from Roblox's answer about that server id. A missing name shows as an id. Tried in a unit test only.
+
+### Stops on the PC, build 3fa074d
+
+| Script | Stop | Cause | Now |
+|---|---|---|---|
+| playtime | Pressing the label opens nothing | Product: `ctx.place`'s exit hides the element, and the label was placed again while still hidden | It is shown again. The script checks that you can see it |
+| queuejoin | The manual link, then the queue | Test (from reading): the script-made click stayed inside the shadow root, so nothing kept the page from opening a `roblox:` link, and Windows asked over the page | The click is composed, like a real one |
+| roulette | A result beside the dice | Test (from reading): it looked from outside, after the show was over | The page writes down the order and the time |
+| servers | Escape leaves the menu on Play open, on the live page only | **Not known.** `list` passes the same step on a mock page | The script prints who got the key, and goes on |
 
 ### Gaps the old scripts showed, built in phase 3
 
@@ -672,6 +681,7 @@ Selectors, click paths and waits changed wherever the page did: own cards, kit m
 
 ### Needs
 
+- **core:** after its result is called, `ctx.place` leaves the element with `hidden` on. Placing the same element again shows nothing. Clear it in `leave` (`core/runtime.ts`), where `inert` is cleared. I clear it myself in two places until then.
 - **settings-ui:** the text of `servers.psQuick` in `text/games.ts` says "Each click takes effect immediately". Every tick asks first now.
 - **avatar:** the per-game outfit should start the game through `pressPlay` from `servers/public`, so a play mode still counts.
 - **FEATURES.md:** add the 7 lines from section 1. The private server ticks now ask first.
