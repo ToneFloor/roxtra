@@ -1,17 +1,19 @@
 // The examples' own data comes from the signed-in account, read-only and never stored.
-import { person, thumb } from "../../../core/lookups";
-import { freshViewer, type Life, read } from "../../../core/net";
+import { thumb } from "../../../core/lookups";
+import { type Life, read, viewer } from "../../../core/net";
 import { readFor, readKeys } from "../../../core/store";
 import { posId, type Ask } from "./data";
 
 export const askRoblox = (life: Life): Ask => ({
   async viewer() {
     // nobody ever signed in while ROXTRA was here: don't ask Roblox just because the settings are open
-    if (!posId((await readKeys(["rx.us.last"]))["rx.us.last"])) return null;
-    const id = await freshViewer(life);
-    if (!id) throw new Error("signed out, or no answer"); // the core can't tell which: a failed look is tried again after 30 s
-    const p = await person(life, id);
-    return p ? { id: p.id, name: p.name, display: p.displayName } : null;
+    if (!viewer() && !posId((await readKeys(["rx.us.last"]))["rx.us.last"])) return null;
+    // signed out rejects like no answer does: a failed look is tried again after 30 s
+    return read(life, "https://users.roblox.com/v1/users/authenticated", { private: true, maxAge: 0, retry: false, parse: (raw) => {
+      const { id, name, displayName } = raw as Record<string, unknown>, uid = posId(id);
+      if (!uid || typeof name !== "string") throw new Error("not a user");
+      return { id: uid, name, display: typeof displayName === "string" && displayName ? displayName : name };
+    } });
   },
   read: (url, { parse, body }) => read(life, url, { parse, private: true, retry: false, ...(body ? { body } : {}) }),
   thumb: (kind, id) => thumb(life, kind, id),
