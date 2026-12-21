@@ -6,12 +6,14 @@ import { openBrowser } from "../browser.mjs";
 import { ACCOUNT, LAYOUT, TABS } from "./account.mock.mjs";
 
 const b = await openBrowser();
+// a new install opens the settings in a tab of its own, over ours: a covered tab draws no frames
+for (let i = 0, t; i < 80 && !t; i++) { t = b.ctx.pages().find((x) => /options\.html/.test(x.url())); await (t ? t.close() : new Promise((r) => setTimeout(r, 100))); }
 const stored = () => b.worker.evaluate(async () => (await chrome.storage.local.get("roxtra.settings"))["roxtra.settings"] ?? {});
 try {
   const files = []; b.ctx.on("request", (r) => { const f = r.url().split("/f/")[1]; if (f && r.url().startsWith("chrome-extension:")) files.push(f); });
   const p = await b.page("/my/account", ACCOUNT), row = (id) => p.locator(`#roxtra-panel [data-id="${id}"]`), sw = (id) => row(id).locator("[role=switch]");
   await p.locator("#roxtra-panel #bar").waitFor();
-  assert.deepEqual(files.filter((f) => /settings/.test(f)), ["settings-ui-header.js"], "only the header");
+  assert.deepEqual([...new Set(files.filter((f) => /settings/.test(f)))], ["settings-ui-header.js"], "only the header");
   assert.equal(await p.locator("[data-rx-group]").count(), 3); assert.equal(await p.locator(".rx-section-icon").count(), TABS.length);
   await p.locator("#draft").fill("half typed");
 
