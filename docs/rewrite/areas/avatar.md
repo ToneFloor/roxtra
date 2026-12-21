@@ -431,6 +431,10 @@ Everything first asked for has landed. Open: nothing that blocks.
 
 ### 6.3 Needs from other areas
 
+- **Full editor (`editor/`), Guess, to be proven by the next run of `accadjust` E1.** Save sent nothing there. `page/visible.ts` asks Chrome if the bar is visible. For a
+  frame of another origin Chrome says no as soon as anything of the page lies over any part of the frame, and Roblox's chat bar always lies over its corner. Then
+  Save, and the kit's confirm in the frame, never work on the real page. The script now prints what the editor says and tries once more without the chat bar.
+  A way out: a frame (`seat.ts`) that ends above the chat bar.
 - **Kit.** `disclosure` can't change its label. 0.8.0 showed the number of worn items in the heading, also while folded; now it is the first line inside.
 
 Already done there: the UGC Tester opener and `#rx-ugc` (`catalog-buying`), outfit links on profiles (`profile`), the Wear row on item pages (`items`).
@@ -687,7 +691,12 @@ list; a confirm before "Save as new outfit"; exact numbers for the camera; both 
 
 ### Browser scripts for the owner's PC
 
-- On the owner's PC, build 3fa074d: `classic`, `stack`, `tools`, `staged` and `outfits` pass. `timed` stopped at its first press (its own mistake, fixed, not run since).
+- On the owner's PC, build 253e7af: `timed`, `stack`, `tools`, `avtabs`, `outfitrepair` and `viewoutfits` pass (`classic`, `staged`, `outfits` passed on 3fa074d).
+  Six old scripts had stops. All are answered, none has run again since:
+  - Product: a saved outfit was not in the list for 5 minutes (`api/avatar.shared.ts` now forgets the list after a change of ours); a hidden 3D model stayed drawn
+    behind the 2D picture (`away` in `view.shared.ts`); the outfits in the hover card were one column of big pictures, now three.
+  - Test: `avatargrid` had no signed-in user; `avside` read the text of a host, which is always empty; `avatareditor` wanted the pictures asked for in one order;
+    `accadjust` had a body of one colour, so the engine asked for default clothes, got a mesh and dropped the figure.
   Start them with `node next/build.mjs --test`, then `RX_OUT=dist-next-test node next/test/avatar/<name>.browser.mjs` for `classic`, `stack`, `tools`, `staged`, `timed`, `outfits`.
 - Full editor, new, never run: `next/test/avatar-editor/editor.browser.mjs` and `gate.browser.mjs`, started the same way.
 - Old scripts that cover this area: `avatareditor`, `avatargrid`, `aved`, `avside`, `avtabs`, `copyoutfit`, `outfitrepair`, `outfits`, `viewoutfits`, `accadjust`, `perf-avatar`. `view3d` belongs to `items`.

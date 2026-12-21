@@ -393,7 +393,7 @@ try {
   await ok("handles", async () => (await axes.count()) === 3);
   check("J the handles are there before", (await axes.count()) === 3);
   await view("Saved 2D picture");
-  check("J 2D: the saved picture is shown, gizmo hidden", await stage.getByRole("img", { name: "Your saved avatar" }).count() === 1 && (await stage.locator("svg *").count()) === 0 && await canvas.evaluate((c) => getComputedStyle(c).visibility) === "hidden");
+  check("J 2D: the saved picture is shown, gizmo hidden", await stage.getByRole("img", { name: "Your saved avatar" }).count() === 1 && (await stage.locator("svg *").count()) === 0 && await canvas.evaluate((c) => { let o = 1; for (let x = c; x; x = x.parentElement ?? x.getRootNode().host) o *= getComputedStyle(x).visibility === "hidden" ? 0 : Number(getComputedStyle(x).opacity); return o; }) === 0); // what is seen: a hidden box does not hide a kit root inside it
   await view("Saved 2D picture");
   await press(discard);
   await view("Backdrop and floor");

@@ -44,7 +44,9 @@ export function report() {
 export async function still(p) {
   const moving = () => p.evaluate(() => {
     const roots = (r) => [r, ...[...r.querySelectorAll("*")].flatMap((e) => e.shadowRoot ? roots(e.shadowRoot) : [])];
-    return roots(document).flatMap((r) => r.getAnimations()).filter((a) => a.playState === "running" && Number(a.effect?.getComputedTiming().endTime) < 3000).length;
+    const all = roots(document);
+    if (all.some((r) => r.querySelector(".themes[aria-busy]:not([hidden])"))) return 1; // the rows stay out of sight until the theme packs are there
+    return all.flatMap((r) => r.getAnimations()).filter((a) => a.playState === "running" && Number(a.effect?.getComputedTiming().endTime) < 3000).length;
   });
   await sleep(50); // a part that loads first starts to move a moment later
   for (let quiet = 0, end = Date.now() + 4000; quiet < 2 && Date.now() < end; await sleep(40)) quiet = await moving() ? 0 : quiet + 1;

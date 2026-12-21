@@ -12,7 +12,12 @@ const seenBy = new Set<(look: Look) => void>();
 export function onWorn(ctx: Ctx, run: (look: Look) => void): void { seenBy.add(run); ctx.undo(() => seenBy.delete(run)); }
 
 const tell = (look: Look) => { for (const run of [...seenBy]) run(look); };
-export const { wornNow, preview, change, send } = makeChanger({ read, write, viewer: freshViewer }, turn, tell);
+const changer = makeChanger({ read, write, viewer: freshViewer }, turn, tell);
+export const { wornNow, preview, change } = changer;
+let sentAt = 0;
+/** What was kept of the outfits before our own last request is old. */
+const sinceSent = (ms: number) => Math.min(ms, Date.now() - sentAt);
+export const send: typeof changer.send = async (...a) => { const r = await changer.send(...a); if (r.state !== "refused") sentAt = Date.now(); return r; };
 /** Only R6 or R15, nothing else. */
 export async function setType(ctx: Life, as: number, t: AvatarType): ReturnType<typeof send> {
   const r = await send(ctx, as, () => Promise.resolve(typeStep(t)));
@@ -26,8 +31,8 @@ let latest: Rules | null = null;
 export const getRules = async (ctx: Life): Promise<Rules> => latest ??= await read(ctx, RULES_URL, { parse: readRules, maxAge: 3_600_000, retry: false });
 export const rulesNow = (): Rules | null => latest;
 
-export const getOutfit = (ctx: Life, id: number, fresh = false): Promise<Outfit> => read(ctx, outfitDetailsUrl(id), { parse: (raw) => readOutfit(raw, id), maxAge: 600_000, fresh, retry: false });
-export const outfitPage = (ctx: Life, uid: number, token = ""): Promise<{ data: OutfitRef[]; next: string }> => read(ctx, outfitsUrl(uid, token), { parse: readOutfitPage, maxAge: 300_000, retry: false });
+export const getOutfit = (ctx: Life, id: number, fresh = false): Promise<Outfit> => read(ctx, outfitDetailsUrl(id), { parse: (raw) => readOutfit(raw, id), maxAge: sinceSent(600_000), fresh, retry: false });
+export const outfitPage = (ctx: Life, uid: number, token = ""): Promise<{ data: OutfitRef[]; next: string }> => read(ctx, outfitsUrl(uid, token), { parse: readOutfitPage, maxAge: sinceSent(300_000), retry: false });
 
 // The rules come along, so a feature that shows or changes a look loads them once: import everything from this file.
 export * from "../look/diff";

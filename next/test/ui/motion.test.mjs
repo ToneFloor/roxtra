@@ -39,6 +39,13 @@ test("leaving halfway in starts from the place on screen, takes less time, and t
   el.last.onfinish(); assert.equal(await b, true); assert.equal(el.removed, true); assert.equal(M.running(), 0);
 });
 
+test("a window that draws no frames: the leaving element still goes, once its time is well over", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const el = new El(), out = M.exit(el);
+  t.mock.timers.tick(500); assert.equal(el.removed, false);
+  t.mock.timers.tick(300); assert.equal(await out, true); assert.equal(el.removed, true); assert.equal(M.running(), 0);
+});
+
 test("coming back halfway out keeps the element", async () => {
   const el = new El(), out = M.exit(el);
   el.now = { translate: "0px 4px", scale: "none", opacity: "0.4" };

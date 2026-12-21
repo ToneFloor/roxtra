@@ -28,7 +28,7 @@ const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-
 const json = (route, body, status = 200, extra = {}) => route.fulfill({ status, headers: { ...cors, "content-type": "application/json", ...extra }, body: JSON.stringify(body) });
 const ITEMS = { 101: [8, "Hat", "Cool Cap"], 201: [8, "Hat", "Red Fedora"], 104: [11, "Shirt", "Old Shirt"] };
 const assetJson = (id, meta) => ({ id, name: ITEMS[id][2], assetType: { id: ITEMS[id][0], name: ITEMS[id][1] }, currentVersionId: id * 10, ...(meta ? { meta } : {}) });
-const COLORS = { headColor3: "FFCC99", torsoColor3: "FFCC99", rightArmColor3: "FFCC99", leftArmColor3: "FFCC99", rightLegColor3: "FFCC99", leftLegColor3: "FFCC99" };
+const COLORS = { headColor3: "FFCC99", torsoColor3: "FFCC99", rightArmColor3: "FFCC99", leftArmColor3: "FFCC99", rightLegColor3: "1B2A35", leftLegColor3: "1B2A35" }; // other legs: on a body of one colour the engine puts default clothes, and one file it can't read takes the whole figure away
 // what is worn, with a memory: the editor reads it back after a Save
 const WORN = { playerAvatarType: "R15", scales: { height: 1, width: 1, head: 1, depth: 1, proportion: 0, bodyType: 0 }, bodyColor3s: COLORS, assets: [assetJson(101)] };
 const AVATAR = () => ({ avatarModel: WORN, avatarConfigurations: { emotes: [], profileFrame: null } });
@@ -213,7 +213,12 @@ await back();
 // ── E: Save = one PATCH v4/avatar ──
 await step("E: Save = one PATCH v4/avatar", async () => {
 await press(save);
-check("E1 Save went through", await waitFor(() => st.writes.length >= 1, 10000));
+const said = new Set(), told = f.getByText(/covers this button|Nothing was sent|nothing was (sent|changed)|Try again|Reload the page/i);
+check("E1 Save went through", await waitFor(async () => { for (const t of await told.allInnerTexts().catch(() => [])) said.add(t); return st.writes.length >= 1; }, 10000), JSON.stringify([...said]));
+if (!st.writes.length) { // still a FAIL. Once more without Roblox's chat bar, to know if that is why, and so that the steps below have a saved avatar
+  await page.evaluate(() => { document.getElementById("chat-container").style.display = "none"; }); await sleep(1500);
+  await press(save); console.log(`      without the chat bar over the frame's corner, Save goes out: ${await waitFor(() => st.writes.length >= 1, 10000)}`);
+}
 check("E1 and the editor says so", await waitFor(() => f.getByText("Your avatar is saved.").isVisible().catch(() => false)));
 await sleep(1500);
 const w = st.writes[0] ?? {};
@@ -246,7 +251,7 @@ await page.close();
   await btn(f2, "Use Roblox's editor").click();
   await waitFor(() => robloxVisible(p2), 3000);
   check("F3 without a Save the switch is instant (no reload)", await robloxVisible(p2) && Date.now() - t < 1000 && await p2.evaluate(() => window.__same === true && !document.getElementById("rx-avapp")));
-  check("F4 a note offers to open the ROXTRA editor again", await p2.locator("[data-rx=avapp-reopen]").isVisible());
+  check("F4 a note offers to open the ROXTRA editor again", await waitFor(() => p2.locator("[data-rx=avapp-reopen]").isVisible(), 5000)); // its code loads now
   await press(p2.locator("[data-rx=avapp-reopen]"));
   check("F5 …and it comes back", await waitReady(p2) && !(await robloxVisible(p2)));
   await p2.close();
@@ -255,13 +260,13 @@ await page.close();
 
 // ── G: the editor fails (avatar unreadable) → Roblox's editor by itself ──
 await step("G: the editor fails (avatar unreadable) → Roblox's editor by itself", async () => {
-st.avatarStatus = 500;
+st.avatarStatus = 500; const sentBefore = st.writes.length;
 {
   const p3 = await open();
   check("G1 failure: Roblox's editor shown again by itself", await waitFor(() => robloxVisible(p3), 32000) && await p3.evaluate(() => !document.getElementById("rx-avapp")));
   check("G2 with a short notice", /could not load/.test(await p3.locator("[data-rx=avapp-note] .n").textContent({ timeout: 3000 }).catch(() => "")));
   await p3.screenshot({ path: path.join(OUT, `avapp-fallback-${TAG}.png`) });
-  check("G3 nothing was sent for an avatar nobody could read", st.writes.length === 1);
+  check("G3 nothing was sent for an avatar nobody could read", st.writes.length === sentBefore);
   await p3.close();
 }
 st.avatarStatus = 200;

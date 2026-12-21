@@ -57,3 +57,22 @@ test("the store: one request at a time, one shared wait, friends survive a faile
   await store.loadFriends(ctx); // the request layer refuses: nobody is signed in
   assert.equal(store.friends.length, 1);
 });
+
+test("the wait is over for everybody at once, whoever sees it first", async () => {
+  fakeChrome(); fakePage("https://www.roblox.com/games/5/x");
+  const S = await load(null, { code: `import * as net from "./core/net"; export { ServerStore } from "./features/servers/game/store.shared"; export const ApiError = net.ApiError;` });
+  const store = new S.ServerStore(5), real = Date.now, timers = new Set(), locked = {};
+  const ctx = { undo() {}, every(_, run) { timers.add(run); return () => timers.delete(run); } };
+  let now = real();
+  Date.now = () => now;
+  try {
+    for (const who of ["list", "menu"]) store.watch(ctx, () => { locked[who] = store.wait > 0; });
+    await assert.rejects(store.limited(Promise.reject(new S.ApiError(429, "", 4))));
+    assert.deepEqual([locked, timers.size], [{ list: true, menu: true }, 2]);
+    const [first] = timers;
+    now += 1000; first(); assert.deepEqual([locked, timers.size], [{ list: true, menu: true }, 2]);
+    now += 3000; first();
+    assert.deepEqual(locked, { list: false, menu: false }, "breaks if each one waits for its own next second");
+    assert.equal(timers.size, 0, "nobody goes on counting");
+  } finally { Date.now = real; }
+});
