@@ -7,7 +7,7 @@ export type LaunchNotice = { kind: "auto" | "server" | "friend"; title?: string;
 const clean = (t: string | undefined) => (t ?? "").replace(/\s+/g, " ").trim();
 
 /** Streamer mode hides friends' names. Settings that can't be read hide them too. */
-export const namesHidden = (s: Readonly<Record<string, unknown>>): boolean => hides("friends", ((id: string) => s[id]) as never);
+export const namesHidden = (s: Readonly<Record<string, unknown>>): boolean => hides("friends", ((id: string) => s[id]) as never) === true;
 export const hideNames = (): boolean => hides("friends");
 
 /** "auto" never claims a place or a person: Roblox has not told us. */

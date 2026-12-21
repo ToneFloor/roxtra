@@ -1,8 +1,10 @@
 // The one way ROXTRA changes a private server: nothing without a yes, a renewal only at the price that was shown, and never twice by itself.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { load } from "../kit.mjs";
-const { changeServer } = await load("features/servers/private/change.ts");
+import { fakeChrome, fakePage, load } from "../kit.mjs";
+fakeChrome(); fakePage("https://www.roblox.com/games/2/x");
+const { changeServer, settingsReady } = await load(null, { code: `export { changeServer } from "./features/servers/private/change"; export { settingsReady } from "./core/settings/store";` });
+await settingsReady();
 const { arrangePrivate, openPrivate } = await load("features/servers/private/saved.ts");
 
 const ps = (sub = {}, o = {}) => ({ id: 9, name: "Hangout", active: true, link: "L", joinCode: "", game: { id: 1, name: "Obby", rootPlaceId: 2 }, friendsAllowed: false, users: [], ...o,
