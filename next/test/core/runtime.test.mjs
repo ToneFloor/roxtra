@@ -1,0 +1,150 @@
+// The life of a feature on a page. Each test names what breaks for the user if it fails.
+import assert from "node:assert/strict";
+import { beforeEach, test } from "node:test";
+import { fakeChrome, fakePage, later, load } from "../kit.mjs";
+
+const CODE = `export { createRuntime, motion, isOn } from "./core/runtime"; export { settingsReady, setting } from "./core/settings/store";
+export { readPage } from "./core/pages"; export { PATTERN } from "rx:features"; export * as dom from "./core/dom";`;
+let page, chrome, core, loads, started, stopped;
+const save = (patch) => chrome.storage.local.set({ "roxtra.settings": { ...chrome.storage.local.data["roxtra.settings"], ...patch } });
+
+/** rows: { name: [on, pages, when, start(ctx)?, slot?] } */
+async function boot(rows, { path = "/games/1818/Crossroads", stored = {} } = {}) {
+  page = fakePage("https://www.roblox.com" + path); chrome = fakeChrome({ local: { "roxtra.settings": stored } });
+  core = await load(null, { code: CODE }); loads = []; started = []; stopped = [];
+  const all = Object.entries(rows).map(([name, [on, pages, when, , slot]]) => [name, on, pages, when, [], ...(slot ? [slot] : [])]);
+  const rt = core.createRuntime({
+    everywhere: all.filter((r) => r[2] === "*"), rowsFor: async (p) => all.filter((r) => r[2] !== "*" && r[2].includes(p)), page: () => core.readPage(location, core.PATTERN),
+    load: async (file) => { loads.push(file); return { start: (ctx) => { started.push(`${file} ${ctx.page.name}:${ctx.page.id}`); ctx.undo(() => stopped.push(file)); return rows[file][3]?.(ctx); } }; },
+  });
+  await core.settingsReady();
+  rt.start(all.filter((r) => r[2] !== "*" && r[2].includes(core.readPage(location, core.PATTERN).name)));
+  await page.calm();
+  return rt;
+}
+
+test("pages: language prefixes, /my, item against list, and lookalikes", async () => {
+  core = await load(null, { code: CODE });
+  const at = (u) => { const p = core.readPage(new URL(u, "https://www.roblox.com"), core.PATTERN); return `${p.name}:${p.id}:${p.path}`; };
+  for (const [url, want] of [
+    ["/games/1818/Classic", "game:1818:/games/1818/Classic"], ["/de/games/1818", "game:1818:/games/1818"], ["/pt-br/home", "home:null:/home"], ["/my/avatar", "avatar:null:/my/avatar"], ["/fr/my/avatar", "avatar:null:/my/avatar"],
+    ["/catalog/123/x?a=/catalog", "item:123:/catalog/123/x"], ["/catalog?Keyword=/catalog/1", "catalog:null:/catalog"], ["/catalog/", "catalog:null:/catalog/"], ["/users/156/profile", "profile:156:/users/156/profile"],
+    ["/users/friends", "friends:null:/users/friends"], ["/users/1/friends", "friends:1:/users/1/friends"], ["/communities/7/a", "communities:7:/communities/7/a"], ["/upgrades/robux", "other:null:/upgrades/robux"], ["/", "other:null:/"],
+    ["https://create.roblox.com/store/asset/5/x", "create:5:/store/asset/5/x"],
+  ]) assert.equal(at(url), want, url);
+});
+
+test("a feature that is off, or for another page, is never loaded", async () => {
+  await boot({ a: ["games.badges", ["game"], "now"], b: ["games.updatedAgo", ["game"], "now"], c: ["games.updatedAgo", ["home"], "now"], d: ["games.updatedAgo", "*", "idle"] }, { stored: { "games.badges": false } });
+  assert.deepEqual(loads.sort(), ["b", "d"]);
+});
+
+test("switching live starts and stops it, with everything undone, and a quick double switch runs it once", async () => {
+  let clicks = 0, ticks = 0, seen = 0;
+  await boot({ a: ["games.badges", ["game"], "now", (ctx) => {
+    ctx.on(document, "click", () => clicks++); ctx.every(5, () => ticks++); ctx.each(".card", () => { seen++; return () => stopped.push("card"); });
+    ctx.place(page.el("div", { id: "ours" }), { at: "#host" }); ctx.style(".x{}");
+  }] }, { stored: { "games.badges": false } });
+  page.body.append(page.el("div", { id: "host" }), page.el("div", { class: "card" }));
+  assert.deepEqual(loads, []);
+  await save({ "games.badges": true }); await page.calm();
+  page.body.dispatchEvent(new Event("click"));
+  assert.deepEqual([started.length, clicks, seen, !!document.querySelector("#ours"), page.head.children.length], [1, 1, 1, true, 1]);
+  assert.ok(ticks > 0);
+  await save({ "games.badges": false }); await page.calm();
+  const before = ticks;
+  page.body.dispatchEvent(new Event("click")); page.body.append(page.el("div", { class: "card" })); await page.calm();
+  assert.deepEqual([clicks, ticks, seen, document.querySelector("#ours"), page.head.children.length, stopped.sort().join()], [1, before, 1, null, 0, "a,card"]);
+  assert.equal(page.stats.observers, 0, "nobody waits: the page is not watched");
+  await save({ "games.badges": true }); await save({ "games.badges": false }); await save({ "games.badges": true }); await page.calm();
+  assert.equal(started.length, 2);
+});
+
+test("another setting of a running feature reaches it without a restart", async () => {
+  const got = [];
+  await boot({ a: ["peek.enabled", "*", "now", (ctx) => ctx.watch(["peek.delay"], () => got.push(ctx.get("peek.delay")))] });
+  await save({ "peek.delay": 600 }); await save({ "peek.groups": false }); await page.calm();
+  assert.deepEqual([got, started.length], [[600], 1]);
+});
+
+test("in-page navigation: page features restart after Roblox drew, features for every page stay, tabs only report the address", async () => {
+  const urls = [];
+  await boot({ a: ["games.badges", ["game"], "now", (ctx) => { ctx.url((u) => urls.push(u.hash)); void ctx.find(".never").then((x) => urls.push(x)); }], all: ["games.badges", "*", "now"], h: ["games.badges", ["home"], "now"] });
+  page.go("/games/1818/Crossroads#!/store"); await page.calm();
+  assert.deepEqual([urls, started.length], [["#!/store"], 2]);
+  page.go("/games/99/Other");
+  assert.deepEqual([stopped, started.length], [["a"], 2], "stopped at once, and not started on the old page's elements");
+  page.body.append(page.el("main")); await page.calm();
+  assert.deepEqual(started.slice(2), ["a game:99"]);
+  page.go("/home"); page.body.append(page.el("main")); await page.calm();
+  assert.deepEqual([started.at(-1), stopped], ["h home:null", ["a", "a"]]);
+  assert.deepEqual(urls.filter((u) => u === null), [null, null], "a wait ends with null when its feature stops");
+});
+
+test("moments: near, hover and appears load nothing before; a hidden tab loads nothing at all", async () => {
+  await boot({ n: ["games.badges", ["game"], { near: "#n" }, (ctx) => assert.equal(ctx.hit.id, "n")], h: ["games.badges", ["game"], { hover: ".link" }, (ctx) => assert.equal(ctx.hit.localName, "a")], p: ["games.badges", ["game"], { appears: "#p" }] });
+  assert.deepEqual(loads, []);
+  const n = page.el("div", { id: "n" }), link = page.el("a", { class: "link" }, page.el("span"));
+  page.body.append(n, link); await page.calm();
+  assert.deepEqual(loads, []);
+  page.scrollTo(n); await page.calm(); assert.deepEqual(loads, ["n"]);
+  link.children[0].dispatchEvent(new Event("pointerover")); link.dispatchEvent(new Event("pointerover")); await page.calm(); assert.deepEqual(started.at(-1), "h game:1818");
+  page.show(false); page.body.append(page.el("i", { id: "p" })); await page.calm(); assert.equal(loads.length, 2);
+  page.show(true); await page.calm(); assert.deepEqual(loads, ["n", "h", "p"]);
+});
+
+test("reserved space is there before the feature, is filled by it, survives a redraw, and goes when there is nothing to show", async () => {
+  const slot = { at: "#head", where: "after", height: 48 };
+  let go; const gate = new Promise((r) => { go = r; });
+  await boot({ a: ["games.badges", ["game"], "now", async (ctx) => { await gate; ctx.slot.append(page.el("b")); }, slot], empty: ["games.updatedAgo", ["game"], "now", async () => { await gate; }, slot] });
+  const main = page.el("main", {}, page.el("div", { id: "head" }));
+  page.body.append(main); await page.calm();
+  const box = document.querySelector("[data-rx-slot=a]");
+  assert.equal(box.style.minHeight, "48px");
+  assert.equal(main.children.length, 3);
+  go(); await page.calm();
+  assert.deepEqual([box.children.length, document.querySelector("[data-rx-slot=empty]")], [1, null]);
+  main.remove(); page.body.append(page.el("main", {}, page.el("div", { id: "head" }))); await page.calm();
+  assert.equal(document.querySelector("[data-rx-slot=a]"), box, "Roblox redrew: our box is back");
+  await save({ "games.badges": false }); await page.calm();
+  assert.equal(document.querySelector("[data-rx-slot=a]"), null);
+});
+
+test("switching off lets the UI animate out, pressing it meanwhile is impossible, and a page change does not wait", async () => {
+  const left = [];
+  await boot({ a: ["games.badges", ["game"], "now", (ctx) => { ctx.place(page.el("div", { id: "ours" }), { at: "body", where: "last" }); }] });
+  core.motion.leave = async (el) => { left.push(el.inert); await later(30); };
+  await save({ "games.badges": false }); await page.calm(10);
+  assert.ok(document.querySelector("#ours")?.inert, "still leaving");
+  await page.calm(40); assert.equal(document.querySelector("#ours"), null);
+  await save({ "games.badges": true }); await page.calm();
+  page.go("/home"); assert.equal(document.querySelector("#ours"), null);
+  assert.deepEqual(left, [true]);
+});
+
+test("one broken feature does not stop the others, and work after its stop changes nothing", async () => {
+  const warn = console.warn, said = []; console.warn = (...a) => said.push(a[0]);
+  let late;
+  try {
+    await boot({ bad: ["games.badges", ["game"], "now", () => { throw new Error("x"); }], ok: ["games.updatedAgo", ["game"], "now", (ctx) => { late = ctx; }] });
+    assert.deepEqual([started.length, said], [2, ["[ROXTRA] bad"]]);
+    page.go("/home");
+    late.place(page.el("div", { id: "zombie" }), { at: "body", where: "last" }); late.on(document, "click", () => said.push("zombie")); late.style("x{}"); late.each("body", () => { said.push("zombie"); });
+    document.body.dispatchEvent(new Event("click")); await page.calm();
+    assert.deepEqual([said.length, document.querySelector("#zombie"), page.head.children.length, await late.find("body")], [1, null, 0, null]);
+  } finally { console.warn = warn; }
+});
+
+test("each: attrs re-runs for a recycled card, once per change", async () => {
+  const log = [];
+  await boot({ a: ["games.badges", ["game"], "now", (ctx) => ctx.each("a", (el) => { log.push("+" + el.getAttribute("href")); return () => log.push("-"); }, { attrs: ["href"] })] });
+  const a = page.el("a", { href: "1" }); page.body.append(a); await page.calm();
+  a.setAttribute("href", "2"); a.setAttribute("title", "t"); await page.calm();
+  a.remove(); await page.calm();
+  assert.deepEqual(log, ["+1", "-", "+2", "-"]);
+});
+
+test("conditions: switch, choice, not, all, any", async () => {
+  const { isOn } = await load("core/runtime.ts"), get = (id) => ({ t: true, f: false, off: "off", def: "default", empty: "", "10": "10", n: 100 })[id];
+  assert.deepEqual(["t", "f", "off", "def", "empty", "10", { id: "n", not: 100 }, { id: "n", not: 5 }, { all: ["t", "f"] }, { any: ["f", "10"] }, "always"].map((x) => isOn(x, get)), [true, false, false, false, false, true, false, true, false, true, true]);
+});
