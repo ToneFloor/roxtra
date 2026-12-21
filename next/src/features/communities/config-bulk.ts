@@ -1,17 +1,15 @@
 // Bulk role change and exile. Off twice: the setting, then a tick on the page. Every run is confirmed with all names, goes one member at a time,
 // and before each request the community on screen is checked here and the signed-in account by core's write().
 import { h } from "../../core";
-import { bulk, type BulkResult } from "../../core/bulk";
-import { write, type Outcome } from "../../core/net";
 import { button } from "../../ui";
 import { select } from "../../ui/float.shared";
 import { checkbox } from "../../ui/forms.shared";
 import { confirm } from "../../ui/window.shared";
-import { memberUrl } from "./api";
 import { here, type Tools } from "./config-tabs";
 import { full, plural } from "./format";
 import { assignable, BULK_GAP, planBulk, type Action, type Me, type Member, type Role } from "./members";
 import { afterRun, tally } from "./outcome";
+import { changeMembers } from "./runs";
 
 type Data = { picked: Set<number>; all(): readonly Member[]; shown(): Member[]; draw(): void; edit(f: (all: readonly Member[]) => readonly Member[]): void };
 export type BulkBar = { readonly el: HTMLElement; on(): boolean; running(): boolean; draw(): void };
@@ -48,16 +46,11 @@ export function bulkBar(c: Tools, me: Me, roles: readonly Role[], data: Data): B
   async function go(action: Action, list: readonly Member[]): Promise<void> {
     const mine = run = new AbortController(), life = { signal: AbortSignal.any([c.life.signal, mine.signal]) };
     data.draw(); say.textContent = `0 of ${full(list.length)}…`;
-    const send = (m: Member): Promise<Outcome<unknown>> => {
-      // another community in the address, or nobody can see Stop any more: end it before this request
-      if (!here(c) || !el.isConnected) { mine.abort(); return Promise.resolve({ state: "refused", why: "cancelled", status: 0, retryAfter: null }); }
-      return write(life, memberUrl(c.gid, m.userId), action.kind === "role" ? { as: me.userId, method: "PATCH", body: { roleId: action.role.id } } : { as: me.userId, method: "DELETE" });
-    };
-    const got: BulkResult<Member>[] = []; // kept here, so nothing that was done is forgotten if the run breaks off
-    const ran = await bulk(life, list, send, { gap: BULK_GAP, onResult: (x, n, all) => { got.push(x); say.textContent = `${full(n)} of ${full(all)}…`; }, onWait: (s) => { say.textContent = `Roblox is limiting requests. Going on in ${Math.ceil(s)} s…`; } }).catch(() => got);
+    // another community in the address, or nobody can see Stop any more: the run ends before the next request
+    const ran = await changeMembers(life, { gid: c.gid, me: me.userId, here: () => here(c) && el.isConnected }, action, list, { gap: BULK_GAP, onResult: (_, n, all) => { say.textContent = `${full(n)} of ${full(all)}…`; }, onWait: (s) => { say.textContent = `Roblox is limiting requests. Going on in ${Math.ceil(s)} s…`; } });
     run = null;
     if (!ran) { say.textContent = "Another run is still going in this tab."; data.draw(); return; }
-    const t = tally(list, got);
+    const t = tally(list, ran);
     for (const m of t.done) data.picked.delete(m.userId);
     say.textContent = afterRun(action.kind === "role" ? "Changed" : "Exiled", list.length, t, (m) => `@${m.username}`);
     const done = new Set(t.done.map((m) => m.userId));

@@ -3,7 +3,7 @@
 // saved order loses a tab that is not on this page.
 import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
-import { badge, checks, gamePage, record, ROUTES, until } from "./page.mjs";
+import { badge, checks, gamePage, inside, record, ROUTES, until } from "./page.mjs";
 
 const b = await openBrowser({ settings: { "games.tabOrder": true, "games.badgeTab": true } });
 const place = (id, name, updated) => ({ id, universeId: 7, name, isRootPlace: id === 500, created: "2025-01-01T00:00:00Z", updated });
@@ -18,7 +18,7 @@ await checks(b, {
     await p.waitForSelector("#tab-rx-subplaces"); assert.equal(places.sent.length, 0, "nothing before the tab opens");
     await p.click("#tab-rx-subplaces a"); await until(() => open(p), "tab-rx-subplaces,rx-subplaces", "one tab open");
     const names = () => p.locator("#rx-subplaces b").allInnerTexts().then((x) => x.join());
-    await until(names, "Lobby,Arena,Boss room", "main place first"); await until(() => p.locator("#rx-subplaces").innerText(), /v42/, "version");
+    await until(names, "Lobby,Arena,Boss room", "main place first"); await until(() => inside(p, "#rx-subplaces"), /v42/, "version");
     await p.getByRole("searchbox", { name: "Search subplaces" }).fill("ro"); await until(names, "Boss room", "search");
     assert.equal(places.sent.length, 1, "search asks nothing");
     await p.goBack(); await until(() => open(p), "tab-about,about", "Back closes it");
