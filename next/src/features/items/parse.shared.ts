@@ -114,7 +114,7 @@ export function rapAfter(rap: number, price: number): number | null {
 }
 
 // ── time ──
-const UNITS: readonly [number, string][] = [[365 * 86400, "year"], [30 * 86400, "month"], [86400, "day"], [3600, "hour"], [60, "minute"]];
+const UNITS: readonly [number, string][] = [[31_536_000, "year"], [2_592_000, "month"], [86_400, "day"], [3_600, "hour"], [60, "minute"]];
 export function agoText(iso: string, now = Date.now()): string {
   const t = Date.parse(iso);
   if (!Number.isFinite(t)) return "unknown";
@@ -132,7 +132,6 @@ export function saleTimer(d: Pick<ItemDetails, "offSaleDeadline">, now = Date.no
   const at = d.offSaleDeadline, t = typeof at === "string" ? Date.parse(at) : NaN;
   return Number.isFinite(t) && t > now ? { at: at!, ms: t - now, text: remainingText(t - now) } : null;
 }
-export const dateText = (iso: string): string => new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 export const fullDate = (iso: string): string => new Date(iso).toLocaleString(undefined, { dateStyle: "full", timeStyle: "short" });
 
 // ── owned since, last equipped ──
