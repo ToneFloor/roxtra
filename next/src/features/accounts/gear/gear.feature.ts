@@ -1,8 +1,8 @@
 // "ROXTRA settings", "Creator dashboard" and "Layout" in the gear menu, under Roblox's own "Settings". Roblox draws that menu when it opens,
 // so each time ours are copies of its Settings item: same classes, hover and focus as the rest.
 import type { Feature, Start } from "../../../core";
-import { openLayout } from "../../look/public.shared";
-import { nextMenuIndex, SETTINGS_TAB } from "../../settings-ui/public.shared";
+import { openLayout } from "../../look/public";
+import { nextMenuIndex, SETTINGS_TAB } from "../../settings-ui/public";
 import { type GearItem, gearOpener } from "../public";
 
 const GEAR = "#navbar-settings button", ACCOUNT = /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?my\/account\/*$/i;
