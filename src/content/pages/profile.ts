@@ -11,5 +11,6 @@ import { lazyWhen } from "./lazy";
 lazyWhen("content/queuejoin-ui.js", (s) => !!s["queueJoin.enabled"]);
 lazyWhen("content/completion-ui.js", (s) => !!s["completion.enabled"]);
 lazyWhen("content/limiteds-ui.js", (s) => !!s["profile.limiteds"]);
+lazyWhen("content/rvtrade-ui.js", (s) => !!s["profile.sendTrade"] || !!s["plus.sendRobux"]); // Send Trade / Send Robux buttons (RoValra ports, rvTrade.ts)
 // social links, Follows you, ID verification, community roles (RoValra ports, profileMore.ts)
 lazyWhen("content/profilemore-ui.js", (s) => ["profile.socialLinks", "profile.followsYou", "profile.idVerified", "profile.communityRoles"].some((k) => !!s[k]));

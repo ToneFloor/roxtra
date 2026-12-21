@@ -187,6 +187,8 @@ const lazy = {
   "content/messages-ui": "src/content/messages.ts", // clean messages view on /my/messages, imported by pages/misc.ts while messages.view is on
   "content/profilemore-ui": "src/content/profileMore.ts", // social links, Follows you, ID verification, community roles on profiles (RoValra ports), imported by pages/profile.ts
   "content/gametools-ui": "src/content/gameTools.ts", // ALT text, free badge quota, server restart/shutdown on game pages (RoValra ports), imported by pages/game.ts
+  "content/rvtrade-ui": "src/content/rvTrade.ts", // RoValra trade lane: trade page tools, Send Trade / Send Robux, Plus page (coreidle.ts, pages/profile.ts, pages/game.ts)
+  "content/rvnav-ui": "src/content/rvNav.ts", // RoValra trade lane: top-bar buttons, funds, age theme, imported by bars.ts
   "content/privateserver-ui": "src/content/privateServer.ts", // private server overview on /private-server/configure, imported by pages/misc.ts while servers.privatePage is on
 };
 // Stylesheets pulled in with @import only while their setting is on (web_accessible, never in a manifest injection):

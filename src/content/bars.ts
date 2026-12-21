@@ -162,8 +162,18 @@ function startLists(): void {
 }
 
 // ── apply ────────────────────────────────────────────────────────────────────
+// top-bar buttons, community funds, age theme and badge (RoValra ports, content/rvNav.ts): loaded once one of them is set
+let nav: Promise<typeof import("./rvNav")> | null = null;
+const navOn = () => ["friendsButton", "messagesButton", "privacy", "betaPrograms", "groupFunds", "ageTheme", "ageBadge"].some((k) => s?.[`bar.${k}`]);
+function applyNav(next: Settings): void {
+  if (!nav && !navOn()) return;
+  nav ??= import(chrome.runtime.getURL("content/rvnav-ui.js"));
+  void nav.then((m) => m.apply(next)).catch(() => { nav = null; });
+}
+
 function apply(next: Settings): void {
   s = next;
+  applyNav(next);
   const o = opts();
   injectStyle("rx-bars", sidebarCss(o));
   if (on("bar.voiceBan") || on("bar.ageGroup")) injectStyle("rx-bars-ui", CSS);

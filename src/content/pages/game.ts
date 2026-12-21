@@ -14,4 +14,5 @@ lazyWhen("content/overview-ui.js", (s) => !!s["games.overview"] || !!s["games.li
 lazyWhen("content/gamemore-ui.js", (s) => ["games.smallThumb", "games.tabOrder", "games.badgeTab", "games.hiddenBadges", "games.topSongs", "games.allAges"].some((k) => !!s[k])); // gameMore.ts
 // a private server link core.ts held back at document_start: ask before Roblox launches it (psConfirm.ts)
 if (sessionStorage.getItem("rx.psInvite")) lazyWhen("content/psconfirm-ui.js", () => true);
+lazyWhen("content/rvtrade-ui.js", (s) => !!s["plus.psTooltip"]); // original price of a free Plus private server (rvPlus.ts)
 lazyWhen("content/gametools-ui.js", (s) => ["games.altText", "games.badgeQuota", "games.serverControls"].some((k) => !!s[k])); // ALT text, free badge quota, server controls (RoValra ports, gameTools.ts)
