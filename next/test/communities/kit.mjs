@@ -1,6 +1,6 @@
 // How the old browser scripts of this area press the new controls. Everything waits until a thing is fully faded in: the kit ignores a press on something half visible.
 import { shown, until } from "../discover-chat/world.mjs";
-export { answer, closeWelcome, put, run, shown, stored, until } from "../discover-chat/world.mjs";
+export { answer, closeWelcome, put, run, shown, steps, stored, until } from "../discover-chat/world.mjs";
 
 const plain = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 export const press = async (at, o) => { await at.waitFor(); await shown(at); await at.click(o); };
