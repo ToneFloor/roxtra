@@ -1,8 +1,11 @@
 // One quiet line under the friends row: how long you played today, this week and this month, and your top games. Only numbers kept on this device.
 import { h, type Feature, type Start } from "../../../core";
 import { whoIs } from "../../../core/net";
-import { mask, mount } from "../../../ui";
+import { send } from "../../../core/messages";
+import { button, mask, mount } from "../../../ui";
 import { rollingNumber } from "../../../ui/flow.shared";
+import { toast } from "../../../ui/toast.shared";
+import { openPage } from "../../foundation/public";
 import { dayKey, formatDuration } from "../../servers/public";
 import { games } from "../data/api.shared";
 import { homeBox } from "./box";
@@ -13,7 +16,7 @@ import { myDays, onMyDays } from "./playtime-store";
 export const feature: Feature = { on: "home.playtime", pages: ["home"], when: { near: FRIENDS } };
 
 const CSS = `.line{display:flex;flex-wrap:wrap;align-items:center;gap:4px 20px;min-height:40px;padding:0 16px;color:var(--rx-text-muted)}
-.top{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}`;
+.top{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.end{margin-left:auto}`;
 
 export const start: Start = async (ctx) => {
   const me = await whoIs(ctx);
@@ -26,7 +29,8 @@ export const start: Start = async (ctx) => {
     const host = h("section", { "data-rx": "playtime", "aria-label": "Your playtime" }), root = mount(host, { signal: ctx.signal, css: CSS });
     const spans = (["today", "week", "month"] as const).map((k) => ({ k, n: rollingNumber(sum![k], formatDuration) })), top = h("span", { class: "top" });
     root.box.append(mask(h("div", { class: "line" }, h("b", null, "Your playtime"),
-      spans.map(({ k, n }) => h("span", null, { today: "Today ", week: "7 days ", month: "30 days " }[k], h("b", { class: "num" }, n.el))), top), "roxtra"));
+      spans.map(({ k, n }) => h("span", null, { today: "Today ", week: "7 days ", month: "30 days " }[k], h("b", { class: "num" }, n.el))), top,
+      h("span", { class: "end" }, button({ label: "Open Playtime", kind: "quiet", size: "s", onPress: () => { send(openPage, { page: "playtime" }).catch((e: Error) => { toast({ text: e.message, kind: "bad" }); }); } }).el)), "roxtra"));
     homeBox(ctx, host);
     shown = (s) => {
       for (const { k, n } of spans) n.set({ value: s[k] });

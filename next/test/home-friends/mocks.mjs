@@ -39,6 +39,7 @@ export function homeRoutes(log = [], over = {}) {
     "https://games.roblox.com/v1/games?universeIds=*": (q) => { const l = url(q).searchParams.get("universeIds").split(",").map(Number); log.push(`games ${l}`); return { json: { data: l.map((id) => ({ id, name: { 99: "Adopt Me!", 55: "Blox Fruits" }[id] ?? `Game ${id}`, playing: id * 1000 })) } }; },
     [`https://games.roblox.com/v2/users/${ME}/games*`]: () => { log.push("develop"); return { json: { data: [{ id: 71, name: "Old one", rootPlace: { id: 710 }, placeVisits: 12, updated: "2026-01-01T00:00:00Z" }, { id: 72, name: "New <i>one</i>", rootPlace: { id: 720 }, placeVisits: 1_234_567, updated: "2026-12-01T00:00:00Z" }], nextPageCursor: null } }; },
     "https://thumbnails.roblox.com/*": (q) => { const u = url(q); return { json: { data: (u.searchParams.get("userIds") ?? u.searchParams.get("universeIds") ?? "").split(",").filter(Boolean).map((id) => ({ targetId: Number(id), state: "Completed", imageUrl: PIXEL })) } }; },
+    "https://tr.rbxcdn.com/*": {},
     ...over,
   };
 }
