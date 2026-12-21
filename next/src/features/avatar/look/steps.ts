@@ -4,7 +4,7 @@ import { COLOR_KEYS, isObj, needId, SCALE_KEYS, type AvatarType, type Colors, ty
 import { typeCode } from "./read";
 import { applyLayerMeta, layerSequence } from "./plan";
 
-export type Step = { label: string; method: "POST" | "PATCH"; url: string; body: unknown; /** Also changes something a Look does not hold (the backdrop): reading the avatar back can't prove it. */ unseen?: true };
+export type Step = { label: string; method: "POST" | "PATCH" | "DELETE"; url: string; body: unknown; /** Also changes something a Look does not hold (the backdrop): reading the avatar back can't prove it. */ unseen?: true };
 const AV = "https://avatar.roblox.com";
 export const AVATAR_URL = `${AV}/v2/avatar/avatar`, RULES_URL = `${AV}/v1/avatar-rules`;
 export const outfitDetailsUrl = (id: number): string => `${AV}/v3/outfits/${needId(id, "outfit")}/details`;

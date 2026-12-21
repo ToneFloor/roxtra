@@ -40,6 +40,7 @@ export async function lookUp(life: Life, users: readonly number[], want: Want, s
     }
     step();
   };
+  // Roblox answers a request it does not like with 200 and an empty list: that is no answer about anybody
   const account = async () => {
     const need = stale(c, users, "u", now);
     if (!need.length || !want.account) return;
@@ -47,7 +48,7 @@ export async function lookUp(life: Life, users: readonly number[], want: Want, s
       const user = need[0]!;
       await read(life, `https://users.roblox.com/v1/users/${user}`, { parse: parsed(parseUserRow) }).then((u) => { Object.assign(slot(user), { u: now, b: u.banned ? 1 : 0 }, u.created === null ? {} : { c: u.created }); }, lost);
     } else await Promise.all(chunk(need, 100).map((part) => read(life, "https://apis.roblox.com/profile-insights-api/v1/multiProfileInsights", { body: { userIds: part.map(String), rankingStrategy: "tc_info_boost" }, retry: false, parse: parseCreated })
-      .then((got) => { for (const [user, at] of got) Object.assign(slot(user), { u: now, c: at }); }, lost)));
+      .then((got) => { if (!got.size) lost(); for (const [user, at] of got) Object.assign(slot(user), { u: now, c: at }); }, lost)));
     step();
   };
   await Promise.all([want.groups ? groups() : null, account()]);

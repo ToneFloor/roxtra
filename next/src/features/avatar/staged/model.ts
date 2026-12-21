@@ -154,10 +154,13 @@ export function makeModel(ctx: Ctx, s: Stage, tool: Tool, gizmo: boolean) {
 
   s.watch(draw);
   return {
-    el, handles, flatten, isFlat: () => !!flat, isFramed: () => framed,
-    /** Framed like the profile picture. */
-    frame(on: boolean): void { framed = on; v?.setCamera(on ? previewCamera("fullBody", defaultCam()) : null); },
-    reset(): void { v?.resetView(); },
+    el, handles,
+    /** The bar's View menu. */
+    menu: () => [
+      { label: "Saved 2D picture", checked: !!flat, onPress: () => flatten(!flat) },
+      { label: "Framed like the thumbnail", checked: framed, onPress: () => { framed = !framed; v?.setCamera(framed ? previewCamera("fullBody", defaultCam()) : null); } },
+      { label: "Backdrop and floor", checked: el.classList.contains("scene"), onPress: () => { el.classList.toggle("scene"); } }, "line" as const,
+      { label: "Reset the camera", onPress: () => { v?.resetView(); } }],
     canMove: (id: number): boolean => partOf.has(id),
   };
 }

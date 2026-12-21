@@ -11,11 +11,12 @@ import { iCheck } from "../../../ui/icons";
 import { toast } from "../../../ui/toast.shared";
 import { confirm, openDialog } from "../../../ui/window.shared";
 import { colorList, offerLook } from "../../avatar/public";
-import { payments, type LineState } from "../../catalog-buying/public";
+import { payments } from "../../catalog-buying/public";
 import { plusQuote, plusTier, type Tier } from "../../trades-money/public";
 import type { CopyTarget } from "../public";
 import { BUNDLE_TYPES, buyPlan, GROUPS, overCap, ownedLook, planRobux, totals, type Line } from "./lines";
 import { balance as readBalance, lines as loadLines, wanted, wearing, type Wanted } from "./load";
+import { buyRun, type Ended } from "./run";
 import { CSS } from "./style";
 
 const R = (n: number) => n === 0 ? "Free" : `R$ ${n.toLocaleString("en-US")}`;
@@ -177,18 +178,16 @@ function panel(page: Ctx, t: CopyTarget): Panel {
 
     stop = new AbortController();
     running(true); ends.clear();
-    const word: Partial<Record<LineState, string>> = { unknown: "Check your inventory", failed: "Not bought" }; // the whole sentence stands below the totals
-    let end: Awaited<ReturnType<Awaited<ReturnType<typeof payments>>["run"]>>;
-    try { end = await (await payments(page)).run(buying, { viewer: who, signal: stop.signal, progress: (key, state, text) => { ends.set(key, [state, word[state] ?? text]); say(key, ...ends.get(key)!); } }); }
+    let end: Ended;
+    try { end = await buyRun(page, buying, { viewer: who, signal: stop.signal, say: (key, state, text) => { ends.set(key, [state, text]); say(key, state, text); } }); }
     finally { stop = null; running(false); }
     const got = new Set([...end.bought, ...end.skipped]);
     all = all.map((l) => got.has(l.key) || (l.via && got.has(l.via)) ? { ...l, owned: true, status: "owned" } : l.key === end.unknown ? { ...l, locked: true } : l);
-    const text = `Bought ${end.bought.length} of ${buying.length}.${end.skipped.length ? ` You already had ${end.skipped.length}.` : ""}${end.reason ? ` ${end.reason}` : ""}`, bad = !!(end.failed ?? end.unknown);
     if (end.bought.length || end.unknown) window.dispatchEvent(new Event("navigation-update-user-currency")); // Roblox's top bar reads the balance again
-    if (!open) { last?.close(); toast({ text, kind: bad ? "bad" : "info", ms: 10_000 }); return; }
+    if (!open) { last?.close(); toast({ text: end.text, kind: end.bad ? "bad" : "info", ms: 10_000 }); return; }
     cash = await readBalance(ctx, who);
     if (!open) return;
-    paint(); tell(text, bad);
+    paint(); tell(end.text, end.bad);
     if (thenWear && !end.failed && !end.unknown && !end.stoppedByUser && !end.notSent.length) await tryOn();
   }
   function running(on: boolean): void {
