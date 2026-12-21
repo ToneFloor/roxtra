@@ -161,7 +161,7 @@ async function build() {
     for (const [file, data] of out) { fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); fs.writeFileSync(path.join(dir, file), data); }
     for (const hook of found.hooks) await (await import(new URL(`file://${hook.replace(/\\/g, "/")}`).href)).build({ out: dir, target, esbuild, watch, base });
     const has = (f) => fs.existsSync(path.join(dir, f));
-    const m = manifest(target, { version, early, pages: pages.PAGES, has, shared: [...out.keys()].some((f) => f.startsWith("f/")), workerParts: [...out.keys()].filter((f) => f.startsWith("w/")) });
+    const m = manifest(target, { version, early, pages: pages.PAGES, has, shared: [...out.keys()].some((f) => f.startsWith("f/")), workerParts: [...out.keys()].filter((f) => f.startsWith("w/")).sort() });
     // Chrome refuses the whole extension, without a word in the tests, when one of these is missing
     const listed = [m.action.default_popup, m.options_ui.page, ...Object.values(m.icons), ...m.content_scripts.flatMap((c) => [...c.js, ...(c.css ?? [])]), m.background.service_worker ?? m.background.scripts[0]];
     for (const f of listed) if (!has(f)) throw new Error(`The manifest lists ${f}, which nobody built`);
