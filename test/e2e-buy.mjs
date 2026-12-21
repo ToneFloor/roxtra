@@ -4,7 +4,7 @@
 //          a moderated (Blocked) thumbnail, a restricted experience with no public record, settings switches. Nothing is ever confirmed or bought.
 // Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-buy.mjs   (SHOTS=<dir> for screenshots)
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome } from "../next/test/catalog-buying/world.mjs";
+import { closeWelcome, partsOf } from "../next/test/catalog-buying/world.mjs";
 import path from "node:path"; import fs from "node:fs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -19,12 +19,15 @@ const json = (route, body, status = 200, extra = {}) => route.fulfill({ status, 
 const html = (route, body, status = 200) => route.fulfill({ status, contentType: "text/html", body });
 const num = (s) => Number(String(s).replace(/[^\d]/g, ""));
 
+const part = partsOf(results); // one part that stops does not end the others
 try {
   await closeWelcome(ctx);
   const page = await ctx.newPage();
   page.on("pageerror", (e) => { if (/chrome-extension:/.test(e.stack || "")) errs.push(e.message); });
 
   // ── Phase A: live, logged out ───────────────────────────────────────────────
+  let universe, paidPrice, OWNED, reqs, playReqs, t; // shared by the parts below
+  await part("live charts", async () => {
   // A1 paid-access badge on the live charts page. The expected prices come from an independent fetch of the same public API.
   const gamesReqs = [];
   page.on("request", (r) => { if (/games\.roblox\.com\/v1\/games\?universeIds=/.test(r.url())) gamesReqs.push(r.url()); });
@@ -67,6 +70,8 @@ try {
     await page.screenshot({ path: path.join(OUT, "buy-live-charts.png") });
   }
 
+  });
+  await part("live hidden item", async () => {
   // A2 hidden item (HTTP 404 + Roblox error page), then a normal item
   const itemReqs = [];
   page.on("request", (r) => { if (/economy\.roblox\.com\/v2\/assets\/\d+\/details/.test(r.url())) itemReqs.push(r.url()); });
@@ -85,6 +90,8 @@ try {
   await page.waitForSelector(".price-row-container, #item-container", { timeout: 30000 }); await page.waitForTimeout(3500);
   check("live normal item (HTTP 200): no hidden card and no economy details request from us", (await page.locator("#rx-hidden").count()) === 0 && itemReqs.length === 0, itemReqs.join(","));
 
+  });
+  await part("live restricted experience", async () => {
   // A3 restricted experience (unrated: server renders the unavailable shell)
   await page.goto("https://www.roblox.com/games/134080000", { waitUntil: "domcontentloaded" });
   await page.waitForSelector("#rx-restricted", { timeout: 30000 });
@@ -111,6 +118,8 @@ try {
   await mp.route(/apis\.roblox\.com\/user-profile-api\/v1\/user\/profiles\/get-profiles/, (r) => { if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors }); calls.profiles++; json(r, { profileDetails: [{ userId: 10, hasRobloxSubscription: hasPlusFlag }] }); });
   await mp.route(/\/purchase/i, (r) => { calls.purchase++; r.abort(); });
 
+  });
+  await part("purchase dialog", async () => {
   // B1 purchase dialog. Markup copied from the structure RoValra's purchase code expects (unverified against a real logged-in dialog).
   const dlgHtml = (s) => `<div class="unified-purchase-dialog-content" role="dialog" style="position:fixed;top:120px;left:380px;width:520px;padding:22px;background:#fff;border:1px solid #bbb;border-radius:12px;font:14px sans-serif">
     <div id="rbx-unified-purchase-heading" style="display:flex;justify-content:space-between"><span class="text-heading-medium" style="font-size:20px;font-weight:700">Buy Item</span><span><span class="icon-robux-16x16"></span> <span class="text-robux">${s.heading}</span></span></div>
@@ -190,11 +199,13 @@ try {
   const confirmed = await mp.evaluate(() => window.__confirmed ?? 0);
   check("NEVER confirms: Confirm button never clicked, no purchase request made", confirmed === 0 && calls.purchase === 0, `confirmed=${confirmed} purchase=${calls.purchase}`);
 
+  });
+  await part("paid tags", async () => {
   // B2 card lookups on a synthetic /charts: laziness, 50-id batches, owned, cache, failure
-  const universe = (i) => 1000 + i; const paidPrice = (i) => (i % 7 === 0 ? 100 + i : null); const OWNED = 14;
+  universe = (i) => 1000 + i; paidPrice = (i) => (i % 7 === 0 ? 100 + i : null); OWNED = 14;
   const cardHtml = (i) => `<li class="list-item game-card game-tile" style="height:230px"><div class="game-card-container" data-testid="game-tile"><a class="game-card-link" id="${universe(i)}" href="https://www.roblox.com/games/${9000 + i}/g${i}?universeId=${universe(i)}"><div class="game-card-thumb-container" style="width:150px;height:150px;background:#ccd"><span class="thumbnail-2d-container game-card-thumb"></span></div><div class="game-card-name">${i === 7 ? "Robux Tycoon" : `Game ${i}`}</div></a></div></li>`;
   await mp.route("https://www.roblox.com/charts", (r) => html(r, `<!doctype html><html><head><title>Charts</title></head><body class="light-theme"><ul class="hlist games game-cards game-tile-list" style="list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(8,170px)">${Array.from({ length: 160 }, (_, i) => cardHtml(i)).join("")}</ul></body></html>`));
-  const reqs = []; const playReqs = []; let failNext = false;
+  reqs = []; playReqs = []; let failNext = false;
   await mp.route(/games\.roblox\.com\/v1\/games\?universeIds=/, (r) => {
     if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors });
     const ids = r.request().url().split("universeIds=")[1].split(",").map(Number); reqs.push(ids);
@@ -271,6 +282,8 @@ try {
   check("MOCK charts: setting off -> no lookup, no badge", reqs.length === 0 && (await mp.locator(".rx-paid").count()) === 0);
   await setSettings({ "games.paidPrice": true });
 
+  });
+  await part("SDUI tiles", async () => {
   // B2b logged-in SDUI tiles (markup from docs/port/specs/live-selectors.md: no a.game-card-link at all)
   const tileHtml = (i) => `<div id="collection-carousel-item" style="height:240px"><div class="height-full"><div class="sdui-game-tile sdui-game-tile-wrapper" style="width:170px"><a class="sdui-game-tile-primary" href="https://www.roblox.com/games/${9000 + i}/g${i}?appliedFilters=x&placeId=${9000 + i}&universeId=${universe(i)}&position=${i}&sortPos=1&isAd=false" style="display:block"><div data-testid="sdui-tile-image-container" style="width:150px;height:150px;background:#cdd"><span class="thumbnail-2d-container"><img alt="" width="150" height="150" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></span></div><div data-sdui-text="true" class="text-title-medium">Game ${i}</div></a><div class="sdui-game-tile-footer-row"><div class="sdui-game-tile-footer"><span data-testid="tile-footer-left">93%</span> <span data-testid="tile-footer-right">1.2K</span></div></div></div></div></div>`;
   await mp.route("https://www.roblox.com/charts", (r) => html(r, `<!doctype html><html><head><title>Charts</title></head><body class="light-theme"><div style="display:grid;grid-template-columns:repeat(8,175px)">${Array.from({ length: 160 }, (_, i) => tileHtml(i)).join("")}</div></body></html>`));
@@ -289,6 +302,8 @@ try {
   check("MOCK SDUI tiles: an already-playable paid tile gets no badge", (await mp.locator(`a.sdui-game-tile-primary[href*="universeId=${universe(OWNED)}&"] .rx-paid`).count()) === 0 && playReqs.flat().includes(universe(OWNED)));
   await mp.evaluate(() => sessionStorage.clear());
 
+  });
+  await part("hidden items", async () => {
   // B3 hidden items
   const errHtml = `<!doctype html><html><head><title>Roblox</title></head><body class="light-theme"><div id="content"><div class="request-error-page-content" style="text-align:center;padding:40px 0"><div class="default-error-page section-content"><h3>Something went wrong</h3><p>404 | Page Not found</p><button>Back</button> <button>Home</button></div></div></div></body></html>`;
   const itemCalls = { econ: 0, thumb: 0, resale: 0, bundle: 0 }; let thumbMode = "ok"; let thumbPending = 0;
@@ -317,7 +332,7 @@ try {
   });
   await mp.route(/^https:\/\/tr\.rbxcdn\.com\/mock\//, (r) => r.fulfill({ status: 200, contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="420" height="420"><rect width="420" height="420" fill="#8a9"/><text x="60" y="220" font-size="60">thumb</text></svg>' }));
   const hidden = async (u) => { await mp.goto(u, { waitUntil: "domcontentloaded" }); await mp.waitForSelector("#rx-hidden", { timeout: 11000 }).catch(() => {}); return mp.$eval("#rx-hidden", (e) => e.innerText.replace(/\s+/g, " ")).catch(() => null); };
-  let t = await hidden("https://www.roblox.com/catalog/7001/Hidden-Mock");
+  t = await hidden("https://www.roblox.com/catalog/7001/Hidden-Mock");
   check("MOCK moderated item (thumbnail Blocked): last known price, group creator, 'image removed' note, no picture", !!t && /Mock Hat/.test(t) && /Creator\s*MockStudio/.test(t) && /Type\s*Hat/.test(t) && /Last known price\s*R\$ 150 \(not for sale\)/.test(t) && /Created\s*2 Mar 2019/.test(t) && /removed this item's image/i.test(t) && (await mp.locator("#rx-hidden img").count()) === 0, t);
   check("MOCK moderated item: group creator links to /communities/77", (await mp.getAttribute("#rx-hidden a", "href")) === "/communities/77");
   await mp.screenshot({ path: path.join(OUT, "buy-hidden-mock-blocked.png"), clip: { x: 0, y: 0, width: 1280, height: 520 } });
@@ -343,6 +358,8 @@ try {
   check("MOCK items.hidden off: no card and no request", t === null && itemCalls.econ === 0);
   await setSettings({ "items.hidden": true });
 
+  });
+  await part("restricted games", async () => {
   // B4 restricted experiences
   const gcalls = { place: 0, games: 0, play: 0 }; let gameRows = [];
   const unavailable = (withMeta, text, place = 555, uni = 8800) => `<!doctype html><html><head><title>Roblox</title></head><body class="light-theme"><div id="content">${withMeta ? `<div id="game-detail-meta-data" data-universe-id="${uni}" data-place-id="${place}" data-place-name="[TITLE UNAVAILABLE]"></div>` : ""}<div id="game-details-unavailable-container"><div class="min-height-[70vh] flex items-center justify-center text-center"><div class="flex flex-col items-center gap-medium" style="display:flex;flex-direction:column;align-items:center"><h3 class="text-heading-small">Content not accessible</h3><h4 data-testid="play-error">${text}</h4><a href="/charts">Charts</a></div></div></div></div></body></html>`;
@@ -383,6 +400,7 @@ try {
   await setSettings({ "games.restricted": true });
 
   check("no extension page errors", errs.length === 0, errs.join("|"));
+  });
   console.log("    non-www roblox requests blocked in the mock pages (unstubbed):", leaks.length, [...new Set(leaks)].join("\n      "));
 } catch (e) { console.log("FAIL exception:", e.message); results.push(false); try { const pg = ctx.pages().at(-1); console.log("   url:", pg.url(), "title:", await pg.title()); await pg.screenshot({ path: path.join(OUT, "buy-failure.png") }); } catch {} }
 finally { await ctx.close(); }

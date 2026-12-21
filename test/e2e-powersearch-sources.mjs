@@ -3,7 +3,7 @@
 // background worker). "~" is logged-in only, so it is MOCK ONLY here (never run against a real account).
 // Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-powersearch-sources.mjs
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome, deepQuery, searchBox, until } from "../next/test/catalog-buying/world.mjs";
+import { closeWelcome, deepQuery, searchBox, until, partsOf } from "../next/test/catalog-buying/world.mjs";
 import path from "node:path"; import fs from "node:fs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -27,6 +27,7 @@ await sw.evaluate(() => {
 });
 const devStat = () => sw.evaluate(() => self.__dev);
 const devLimit = (on) => sw.evaluate((v) => { self.__dev.limited = v; }, on);
+const part = partsOf(results); // one part that stops does not end the others
 try {
   await closeWelcome(ctx);
   await ctx.addInitScript(deepQuery);
@@ -45,6 +46,8 @@ try {
   const waitRows = (fn, ms = 25000) => page.waitForFunction(fn, null, { timeout: ms });
   const retype = async (q) => { await page.fill(".rx-ps-in", ""); await page.keyboard.type(q, { delay: 30 }); };
 
+  let from, r, hd; // shared by the parts below
+  await part("Creator Docs", async () => {
   // ── real, logged out: Creator Docs (/) ───────────────────────────────────────
   await page.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" });
   await page.waitForSelector("#rx-ps-btn", { timeout: 15000 });
@@ -58,11 +61,11 @@ try {
   const help = await page.$$eval("#rx-ps-list .chips button", (b) => b.map((x) => x.textContent));
   check("the empty-state help lists the three new prefixes", ["~my experiences", "/Creator Docs", "?DevForum"].every((x) => help.includes(x)), help.join("|"));
   await shot("0-help");
-  let from = reqs.length;
+  from = reqs.length;
   await page.keyboard.type("/datastore", { delay: 30 });
   await waitRows(() => /Creator Docs/.test(__q("#rx-ps-list")?.textContent ?? "") && __qa("#rx-ps-list [role=option]").length >= 3);
   await page.waitForTimeout(500);
-  let r = await rows(), hd = await headers();
+  r = await rows(), hd = await headers();
   check("`/` asks the docs API exactly once for a fast-typed word, with a POST, and nothing else", cnt("docs", from) === 1 && reqs.slice(from).length === 1 && reqs[from].m === "POST", JSON.stringify(reqs.slice(from).map((x) => x.s + x.m)));
   check("one group, Creator Docs, mode chip shows it", hd.length === 1 && hd[0] === "Creator Docs" && await page.textContent(".rx-ps-mode") === "Creator Docs", hd.join("|"));
   check("first row is the DataStore page (exact title lifted)", r[0].t === "DataStore", r.slice(0, 4).map((x) => x.t).join("|"));
@@ -83,6 +86,8 @@ try {
   from = reqs.length; await page.fill(".rx-ps-in", ""); await page.keyboard.type("/datastore", { delay: 20 }); await page.waitForTimeout(700);
   check("same query again is served from the cache (no request)", cnt("docs", from) === 0 && (await rows()).length >= 3);
 
+  });
+  await part("DevForum", async () => {
   // ── real, logged out: DevForum (?) through the worker ────────────────────────
   const d0 = (await devStat()).n; from = reqs.length;
   await retype("?datastore");
@@ -100,6 +105,8 @@ try {
   check("a direct read from the page is blocked by CORS (the reason for the worker route)", direct === "blocked", direct);
   check("category names came from one categories.json request (once per worker life) and show in the rows", (await devStat()).cats === 1 && r.slice(0, 5).some((x) => !/^\d+ repl|^\d+ (min|h|d|mo|y) ago|^just now/.test(x.s)), `cats ${(await devStat()).cats} | ${r[0].s}`);
 
+  });
+  await part("DevForum 429", async () => {
   // ── DevForum 429: cool-down, no retry storm ──────────────────────────────────
   await devLimit(true); const n1 = (await devStat()).n;
   await retype("?ratelimit test");
@@ -111,6 +118,8 @@ try {
   await devLimit(false);
   await shut();
 
+  });
+  await part("My experiences, logged out", async () => {
   // ── My experiences (~), logged out: a polite note, no request ────────────────
   await box.open(); from = reqs.length;
   await page.keyboard.type("~obby", { delay: 30 });
@@ -120,6 +129,7 @@ try {
   await shut();
   check("no page errors so far", errs.length === 0, errs.join(" | "));
 
+  });
   // ── My experiences (~), MOCK ONLY: logged in as user 777 owning one community ─
   const mk = (id, place, name, extra = {}) => ({ id, name, description: null, isArchived: false, rootPlaceId: place, privacyType: "Public", creatorType: "User", creatorTargetId: 777, creatorName: "me", created: "2026-01-01T00:00:00Z", updated: "2026-12-01T00:00:00Z", ...extra });
   await ctx.route(/www\.roblox\.com\/charts/, (rt) => rt.fulfill({ status: 200, contentType: "text/html", body: html(777) }));

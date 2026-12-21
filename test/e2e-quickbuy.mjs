@@ -4,7 +4,7 @@
 // Nothing real is ever bought or marked read.
 // Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-quickbuy.mjs   (SHOTS=<dir> for screenshots)
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome, confirmOf, settled, until } from "../next/test/catalog-buying/world.mjs";
+import { closeWelcome, confirmOf, settled, until, partsOf } from "../next/test/catalog-buying/world.mjs";
 import path from "node:path"; import fs from "node:fs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -101,6 +101,8 @@ const chatHtml = `<div id="chat-container"><div class="react-chat-root"><section
 const pageHtml = (theme) => `<!doctype html><html><head><title>Marketplace</title><style>${robloxCss}</style></head><body class="${theme}"><div id="catalog-react-container"><div class="catalog-revamp"><div id="results" class="results-container"><ul class="hlist item-cards-stackable">
 ${ITEMS.map((it) => card(it)).join("")}${card(BUNDLE, "bundles")}</ul></div></div></div>${chatHtml}<script>${cardScript}</script></body></html>`;
 
+const part = partsOf(results); // one part that stops does not end the others
+ctx.setDefaultTimeout(12_000);
 try {
   await closeWelcome(ctx);
   const page = await ctx.newPage();
@@ -172,9 +174,11 @@ try {
 
   check("nothing requested before any hover (no details, owned, currency or purchase calls)", calls.details + calls.owned + calls.currency + calls.purchaseAll.length === 0, JSON.stringify(calls));
 
+  let buy, t, read; // shared by the parts below
+  await part("card, confirm and purchase", async () => {
   // ── layout: Buy + Roblox's own cart button, inside the picture, clear of the card text ──
   const A1 = ITEMS[0];
-  let buy = await hoverBuy(A1.id);
+  buy = await hoverBuy(A1.id);
   await page.waitForTimeout(400); // Roblox's .3s opacity transition
   const geo = await page.evaluate((s) => {
     const c = document.querySelector(s); const r = (e) => e && e.getBoundingClientRect();
@@ -220,7 +224,7 @@ try {
   await clearToasts();
   buy = await hoverBuy(A1.id); await buy.click(); await ask.box.waitFor();
   await ask.yes.click();
-  let t = await toastText();
+  t = await toastText();
   await page.waitForTimeout(500);
   const sent = calls.purchase[0];
   check("after confirm: exactly ONE purchase processed (plus at most the CSRF handshake), toast says bought", calls.purchase.length === 1 && calls.purchaseAll.length <= 2 && /Bought Jamal Brazil Groove for R\$ 55/.test(t), `${calls.purchase.length}/${calls.purchaseAll.length} ${t}`);
@@ -242,6 +246,8 @@ try {
   t = await toastText(); await page.waitForTimeout(800);
   check("bundle: exactly one purchase for a double click, bundle collectible ids sent", calls.purchase.length === before + 1 && calls.purchase.at(-1).collectibleItemId === uuid(7) && calls.purchase.at(-1).expectedPrice === 170 && calls.purchase.at(-1).expectedSellerId === 1, `${calls.purchase.length - before} ${JSON.stringify(calls.purchase.at(-1))}`);
 
+  });
+  await part("errors", async () => {
   // ── errors ──
   await clearToasts();
   let n = calls.purchase.length;
@@ -271,9 +277,11 @@ try {
   await page.keyboard.press("Escape"); await ask.gone();
   check("never the legacy products endpoint for collectible items", calls.legacy === 0);
 
+  });
+  await part("chat", async () => {
   // ── chat: Mark all as read ──
   // the button lives in a small root of its own, in a host element right after the title
-  const read = page.locator("#chat-container [role=button] button:not(.mock-pencil)");
+  read = page.locator("#chat-container [role=button] button:not(.mock-pencil)");
   await settled(read);
   const cg = await read.evaluate((b) => {
     const head = document.querySelector('#chat-container [role=button]'); const host = [...head.children].find((c) => c === b || c.contains(b.getRootNode().host ?? b)); const r = (e) => e.getBoundingClientRect();
@@ -303,6 +311,8 @@ try {
   check("chat: button removed when its setting is off", (await read.count()) === 0);
   await setSettings({ "chat.readAll": true });
 
+  });
+  await part("dark theme", async () => {
   // ── dark theme look ──
   theme = "dark-theme";
   await page.goto("https://www.roblox.com/catalog", { waitUntil: "domcontentloaded" }); await page.waitForTimeout(1200);
@@ -316,11 +326,14 @@ try {
   await settled(read);
   await page.locator("#chat-container").screenshot({ path: path.join(OUT, "quickbuy-chat-dark.png") });
 
+  });
+  await part("setting off", async () => {
   // ── setting off ──
   await setSettings({ "catalog.quickBuy": false }); await page.waitForTimeout(500);
   await page.mouse.move(5, 5); await page.hover(`${sel(ITEMS[5].id)} .item-card-thumb-container`); await page.waitForTimeout(900);
   check("setting off: no Buy button, Roblox's own Add stays", (await page.locator(".rx-qb-buy").count()) === 0 && (await page.locator(`${sel(ITEMS[5].id)} button.add-to-cart`).count()) === 1);
 
+  });
   check("purchases total: exactly 3 processed (two buys + one refused for price change), all after a real confirm", calls.purchase.length === 3, String(calls.purchase.length));
   check("no extension page errors", errs.length === 0, errs.join("|"));
   console.log("    blocked unstubbed requests:", leaks.length, [...new Set(leaks)].join("\n      "));
