@@ -17,13 +17,14 @@ function setup(over = {}) {
     read: async (_c, url, o) => { net.reads++; assert.equal(o.fresh, true, "never from a cache"); assert.equal(url, m.AVATAR_URL); return o.parse(structuredClone(net.raw)); },
     write: async (_c, url, o) => {
       net.sent.push({ url: url.replace("https://avatar.roblox.com", ""), as: o.as, body: o.body });
+      if (net.me !== o.as) { net.sent.pop(); return { state: "refused", why: "account", status: 0, retryAfter: null }; } // as core/net does
       const r = await net.answer?.(net.sent.length, url, o);
-      if (r !== undefined) return r;
+      if (r !== undefined) return r.state ? r : { state: "done", value: r };
       if (url.endsWith("set-wearing-assets")) net.raw.assets = o.body.assets;
       if (url.endsWith("set-body-colors")) net.raw.bodyColor3s = o.body;
       if (url.endsWith("set-player-avatar-type")) net.raw.playerAvatarType = o.body.playerAvatarType;
       if (url.endsWith("set-scales")) net.raw.scales = o.body;
-      return { success: true };
+      return { state: "done", value: { success: true } };
     }, ...over,
   };
   let busy = 0;
@@ -82,8 +83,9 @@ test("a 200 that says no: refused, and the next step does not run", async () => 
   assert.equal(back.state, "done"); assert.equal(net.raw.bodyColor3s.headColor3, "#111111", "gone back");
 });
 test("4xx is a no; no answer is unknown and is never sent twice", async () => {
-  for (const [e, state] of [[status(403), "refused"], [status(400, { errors: [{ code: 7, message: "Required meta" }] }), "refused"], [status(429), "refused"], [status(500), "unknown"], [status(0), "unknown"], [new Error("aborted"), "unknown"], [status(408), "unknown"]]) {
-    const { net, c } = setup(); net.answer = () => { throw e; };
+  const no = (why, s, body) => ({ state: "refused", why, status: s, retryAfter: null, body }), lost = (s) => ({ state: "unknown", status: s });
+  for (const [e, state] of [[no("answer", 403), "refused"], [no("answer", 400, { errors: [{ code: 7, message: "Required meta" }] }), "refused"], [no("rate", 429), "refused"], [no("unchecked", 0), "refused"], [no("cancelled", 0), "refused"], [no("challenge", 403), "refused"], [lost(500), "unknown"], [lost(0), "unknown"], [lost(408), "unknown"]]) {
+    const { net, c } = setup(); net.answer = () => e;
     const r = await c.change(ctx, ME, add(3));
     assert.equal(r.state, state, String(e.status)); assert.equal(net.sent.length, 1);
     if (e.status === 400) assert.equal(r.why, "Required meta (code 7)");
@@ -91,7 +93,7 @@ test("4xx is a no; no answer is unknown and is never sent twice", async () => {
 });
 test("no answer, but it did work: done", async () => {
   const { net, c } = setup();
-  net.answer = (_n, _u, o) => { net.raw.assets = o.body.assets; throw status(504); };
+  net.answer = (_n, _u, o) => { net.raw.assets = o.body.assets; return { state: "unknown", status: 504 }; };
   assert.equal((await c.change(ctx, ME, add(3))).state, "done");
 });
 test("only what differs is sent; a new body type sends everything, type first", async () => {
