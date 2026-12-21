@@ -109,10 +109,10 @@ function shop(ctx: Ctx, o: ShopOptions): HTMLElement {
   return el;
 }
 
-/** "Owned", "20% off", "With Plus R$ 270": what Roblox's own card does not say. */
+/** "Owned", "20% off", "With Plus R$ 270", "Already 20% off for you" (Plus takes nothing more off that): what Roblox's own card does not say. */
 function facts(i: StoreItem, tier: Tier | null): string {
   const q = plusFor(i, tier);
-  return [i.owned ? "Owned" : "", i.forSale && i.discountPct !== null ? `${i.discountPct}% off` : "", q && !q.applied ? `With Plus ${tier!.assumed ? "~" : ""}${robux(q.plus)}` : ""].filter(Boolean).join(" · ");
+  return [i.owned ? "Owned" : "", q?.applied ? `Already ${q.pct}% off for you` : i.forSale && i.discountPct !== null ? `${i.discountPct}% off` : "", q && !q.applied ? `With Plus ${tier!.assumed ? "~" : ""}${robux(q.plus)}` : ""].filter(Boolean).join(" · ");
 }
 function tile(ctx: Ctx, i: StoreItem, tier: Tier | null, dates: boolean): HTMLElement {
   const price = !i.forSale || i.price === null ? h("span", { class: "muted" }, "Off sale") : h("span", null, i.base !== null && i.base > i.price ? [h("s", null, robux(i.base)), " "] : null, i.price === 0 ? "Free" : robux(i.price));

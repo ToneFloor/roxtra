@@ -77,16 +77,23 @@ async function build() {
   for (const p of parts.values()) out.set(p.file, out.get(p.file).replace(/import\("rx-part:([^"]+)"\)/g, (_, n) => `__rx.load(${JSON.stringify(n)},${JSON.stringify(allNeeds(n))})`));
 
   // ── the core, the scripts that run first, the worker ──
+  /** A list as code, each string that repeats written once: rows name the same files, pages and settings again and again. */
+  const short = (value) => {
+    const seen = new Map(), code = (v, text) => Array.isArray(v) ? `[${v.map((x) => code(x, text))}]` : v && typeof v === "object" ? `{${Object.entries(v).map(([k, x]) => `${JSON.stringify(k)}:${code(x, text)}`)}}` : typeof v === "string" ? text(v) : JSON.stringify(v);
+    code(value, (s) => { seen.set(s, (seen.get(s) ?? 0) + 1); return ""; });
+    const often = [...seen].filter(([s, n]) => (n - 1) * (s.length + 2) > 3 * n + 4).sort((a, b) => b[1] - a[1]).map(([s]) => s), as = new Map(often.map((s, i) => [s, "$" + i.toString(36)]));
+    return `((${[...as.values()]})=>${code(value, (s) => as.get(s) ?? JSON.stringify(s))})(${often.map((s) => JSON.stringify(s))})`;
+  };
   const row = (f) => [f.name, f.on, f.pages, f.when, allNeeds(f.name), ...(f.slot ? [f.slot] : [])];
   const EVERYWHERE = found.features.filter((f) => f.pages === "*").map(row), LISTED = [];
   for (const page of [...Object.keys(pages.PAGES), "other", "create"]) {
     const list = found.features.filter((f) => f.pages !== "*" && f.pages.includes(page)).map(row);
     if (!list.length) continue;
     LISTED.push(page);
-    out.set(`f/page-${page}.js`, `export default()=>({ROWS:${JSON.stringify(list)}});\n`);
+    out.set(`f/page-${page}.js`, `export default()=>({ROWS:${short(list)}});\n`);
   }
   const bundle = async (file, { extra = {}, ...options }, plugins = []) => {
-    const r = await esbuild.build({ ...base, format: "iife", outdir: "x", ...options, plugins: [tablesPlugin({ ...tables, "rx:features": { EVERYWHERE, LISTED, PATTERN: pages.all },
+    const r = await esbuild.build({ ...base, format: "iife", outdir: "x", ...options, plugins: [tablesPlugin({ ...tables, "rx:features": `export const EVERYWHERE = ${short(EVERYWHERE)}, LISTED = ${JSON.stringify(LISTED)}, PATTERN = ${JSON.stringify(pages.all)};`,
       ...extra }), rulesPlugin, ...plugins] });
     out.set(file, r.outputFiles[0].text);
     return Object.values(r.metafile.outputs)[0].inputs;

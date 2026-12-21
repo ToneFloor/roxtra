@@ -85,6 +85,17 @@ export async function recover(ask = false): Promise<Question | undefined> {
     }
     if (old && !m?.enc && key) await writeMarker(m = { had: true, enc: await seal(key, old, "restore:") });
     if (!ask) return undefined;
+    // Somebody is signed in. When it is still the account we would put back, with a login Roblox renewed meanwhile, the old one must not win.
+    if (old && live && key) {
+      const v = await readVault();
+      for (const a of v.accounts) {
+        if (a.unverified || (await loginOf(a, key).catch(() => null))?.reveal() !== old) continue;
+        const now = await renewedFor(a.userId).catch(() => null);
+        if (now) { await confirmSaved(a.id, key, now.value, a); await finish(); return undefined; }
+        break;
+      }
+      live = await getLive();
+    }
     question = { ticket: crypto.randomUUID(), digest: await snapshot(m, live) };
     return { ticket: question.ticket, canRestore: !!old, signedIn: !!live };
   } catch (e) {
@@ -133,8 +144,8 @@ async function confirmSaved(id: string, key: string, renewed: string | undefined
 }
 
 /** Puts `value` in the browser, asks Roblox whose it is, and puts `before` back. Only with `target`, and only when it is that account's,
- *  does the new login (or the newer one Roblox renewed it to) stay. */
-export async function tryLogin(value: string, before: Live | null, key: string, target?: Account): Promise<Who | null> {
+ *  does the new login stay. `value` in the answer: that login, or the newer one Roblox renewed it to meanwhile. */
+export async function tryLogin(value: string, before: Live | null, key: string, target?: Account): Promise<{ who: Who | null; value: string }> {
   if (before && !key) throw new AcctError("needpass", "Set a passphrase first to protect your current login.");
   const mark = await digest(value);
   const marker: Marker = before ? { had: true, target: mark, enc: await seal(key, before.value, "restore:" + mark) } : { had: false, target: mark };
@@ -148,7 +159,7 @@ export async function tryLogin(value: string, before: Live | null, key: string, 
     await mustBe(value);
     const who = await whoAmI(target ? "switch" : "current");
     if ((await getLive())?.value !== value) {
-      const now = target && who?.userId === target.userId ? await renewedFor(target.userId) : null;
+      const now = who && (!target || who.userId === target.userId) ? await renewedFor(who.userId) : null;
       if (!now) throw changed();
       mine = now.value;
     }
@@ -160,7 +171,7 @@ export async function tryLogin(value: string, before: Live | null, key: string, 
       await finish(); // the way back stays until here
       keep = true;
     }
-    return who;
+    return { who, value: mine };
   } catch (e) {
     conflict = e instanceof AcctError && e.code === "changed";
     throw e;
