@@ -6,7 +6,7 @@ import { fold, isUsername, matchScore } from "./text";
 export type Friend = { id: number; name: string; displayName: string };
 export type Account = { id: number; name: string; displayName: string; verified: boolean };
 export type Sug = {
-  key: string; kind: "user" | "game" | "item" | "bundle" | "group"; id: number; title: string; sub: string; score: number; href: string;
+  key: string; kind: "user" | "game" | "item" | "bundle" | "group" | "power"; id: number; title: string; sub: string; score: number; href: string;
   thumb?: { type: "headshot" | "game" | "asset" | "bundle" | "group"; id: number }; badge?: string; friend?: boolean; banned?: boolean; exact?: boolean;
 };
 

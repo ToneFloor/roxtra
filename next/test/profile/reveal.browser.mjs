@@ -5,11 +5,11 @@
 import { ME, PIXEL, profileRoutes, run, until } from "./mocks.mjs";
 
 const GREY = "https://tr.rbxcdn.com/180DAY-87249609dae614261c1058785f217b72/150/150/UnapprovedImage/Webp/noFilter";
-const NAMES = { 6: ["qa", "QA <b>Dn</b>"], 17: ["test", "Test Dn"], 101: ["zed", "Zed Z"] };
+const NAMES = { 6: ["qa", "QA <b>Dn</b>"], 17: ["test", "Test Dn"], 101: ["zed", "Zed Z"], 18: ["", ""] }; // 18: the names service answers without a name (decision 36)
 const tile = (id, name, src) => `<div class="friends-carousel-tile" data-t="${id}" style="width:92px"><div class="avatar avatar-card-fullbody"><a class="avatar-card-link" href="https://www.roblox.com/users/${id}/profile"><span class="avatar-card-image"><img src="${src}" width="90" height="90" alt=""></span></a></div>
   <a data-testid="friends-carousel-tile-labels" href="https://www.roblox.com/users/${id}/profile"><div class="text-title-small"><span class="text-truncate-end">${name}</span></div></a></div>`;
 const page = (tiles) => `<!doctype html><html><head><title>Friends</title><meta name="user-data" data-userid="${ME}" data-name="me"></head><body class="rbx-body dark-theme"><div id="HomeContainer"><div class="friends-carousel-container" style="display:flex;gap:12px">${tiles}</div></div><div id="content"></div></body></html>`;
-const LIVING = tile(101, "Zed Z", PIXEL), GONE = tile(6, "Account Deleted", GREY) + tile(17, "Account Deleted", GREY);
+const LIVING = tile(101, "Zed Z", PIXEL), GONE = [6, 17, 18].map((id) => tile(id, "Account Deleted", GREY)).join("");
 
 await run("banned friends", {}, async (b, check) => {
   let busy = 0, most = 0;
@@ -28,6 +28,7 @@ await run("banned friends", {}, async (b, check) => {
   const home = await b.page("/home", page(LIVING + GONE), routes);
   await until(home, "both chips", async () => await home.locator(".rx-rv-chip").count() === 2);
   check("the real name, as text", (await home.locator('[data-t="6"] .rx-rv-name').innerText()) === "QA <b>Dn</b>" && (await home.locator('[data-t="6"] .rx-rv-user').innerText()) === "@qa");
+  check("no name from Roblox: its own words stay, no chip, and nothing is hidden", await home.locator('[data-t="18"]').getByText("Account Deleted").isVisible() && await home.locator('[data-t="18"] [class*=rx-rv]').count() === 0);
   check("the living friend is left alone", await home.locator('[data-t="101"] [class*=rx-rv]').count() === 0);
   await until(home, "both pictures", async () => await home.locator("img.rx-rv-img").count() === 2);
   check("pictures are built one at a time, once each", most === 1 && renders.length === 2, { most, renders: renders.length });

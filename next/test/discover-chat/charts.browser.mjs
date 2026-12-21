@@ -1,10 +1,10 @@
 // Charts: the row of tools, sort and filter, hiding, the block list, playlists. See world.mjs for how to run it.
 // Breaks if: a hidden card is painted, sorting moves Roblox's elements, a lookup asks card by card, a script's click hides a game, the other
 // account's lists change, or Undo does not bring everything back.
-import { doc, ME, OTHER, put, run, stored, until } from "./world.mjs";
+import { doc, ME, OTHER, put, run, shown as whole, stored, until } from "./world.mjs";
 
 const GAMES = [["Alpha", 101, 500, 90], ["Bravo", 102, 9000, 70], ["Casino Night", 103, 20, 99], ["Delta", 104, 3000, null], ["Echo", 105, 1200, 80]];
-const card = ([name, u, players, up]) => `<li class="game-card" style="width:150px;height:220px"><div class="game-card-container"><a class="game-card-link" id="${u}" href="https://www.roblox.com/games/refer?PlaceId=${u + 900}&universeId=${u}"><div style="height:140px;background:#333"></div><div class="game-card-name" title="${name}">${name}</div>
+const card = ([name, u, players, up]) => `<li class="game-card" style="width:150px;height:220px"><div class="game-card-container"><a class="game-card-link" id="${u}" href="https://www.roblox.com/games/${u + 900}/x?placeId=${u + 900}&universeId=${u}"><div style="height:140px;background:#333"></div><div class="game-card-name" title="${name}">${name}</div>
 <div class="game-card-info">${up === null ? "" : `<span class="info-label vote-percentage-label">${up}%</span>`}<span class="info-label playing-counts-label">${players >= 1000 ? `${players / 1000}K` : players}</span></div></a></div></li>`;
 const body = `<div id="content"><div class="games-list-header"><h1>Charts</h1></div><ul style="display:flex;gap:8px;list-style:none;padding:0">${GAMES.map(card).join("")}</ul></div>`;
 const H = `roxtra.hiddenGames@${ME}`, P = `roxtra.playlists@${ME}`;
@@ -43,13 +43,14 @@ await run("charts", {}, async (b, check) => {
   await until("nothing hidden", async () => !Object.keys((await stored(b, H)).items).length);
   await page.getByRole("button", { name: "Undo" }).click(); await until("all back", async () => !!(await stored(b, H)).items[105]);
   check("Unhide all can be undone", true);
-  await page.getByRole("button", { name: /^Block list/ }).click(); await page.getByLabel("Keyword").fill("casino"); await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Unhide all" }).waitFor({ state: "hidden" }); await bar.getByRole("button", { name: /^Hidden/ }).click(); // the press on Undo closed the list
+  await page.getByRole("button", { name: /^Block list/ }).click(); const word = page.getByRole("textbox", { name: "Keyword" }); await whole(word); await word.fill("casino"); await page.keyboard.press("Enter");
   await same("a blocked word hides its games behind the window", ["Bravo", "Delta", "Alpha"]);
   await page.keyboard.press("Escape");
 
   // playlists
-  await alpha.hover(); await page.getByRole("button", { name: "Add Alpha to a playlist" }).click();
-  await page.getByRole("button", { name: "New playlist" }).click(); await page.getByPlaceholder("Name, then Enter").fill("Evening"); await page.keyboard.press("Enter");
+  await alpha.hover(); const plus = page.getByRole("button", { name: "Add Alpha to a playlist" }); await whole(plus); await plus.click();
+  await page.getByRole("button", { name: "New playlist" }).click(); const title = page.getByPlaceholder("Name, then Enter"); await whole(title); await title.fill("Evening"); await page.keyboard.press("Enter");
   await until("saved", async () => (await stored(b, P))?.lists.some((l) => l.name === "Evening" && l.items[0]?.universeId === 101));
   await page.getByRole("button", { name: "All playlists" }).click();
   await page.getByRole("dialog").getByRole("button", { name: /^Evening/ }).click();

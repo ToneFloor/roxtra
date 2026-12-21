@@ -15,7 +15,7 @@ await run("messages", {}, async (b, check) => {
     "https://users.roblox.com/v1/users/authenticated": { id: 10 }, "https://thumbnails.roblox.com/*": { data: [] },
     "https://apis.roblox.com/platform-chat-api/v1/get-conversation-metadata": { global_unread_message_count: 25 },
     "https://apis.roblox.com/platform-chat-api/v1/get-user-conversations*": (q) => { const second = q.url().includes("cursor=two"); return { json: { conversations: ids.slice(second ? 20 : 0, second ? 25 : 20).map((id) => ({ id, unread_message_count: 1 })), next_cursor: second ? "" : "two" } }; },
-    "https://apis.roblox.com/platform-chat-api/v1/mark-conversations": async (q) => { marked.push(q.postDataJSON().conversation_ids); await new Promise((r) => setTimeout(r, 400)); return { json: {} }; },
+    "https://apis.roblox.com/platform-chat-api/v1/mark-conversations": async (q) => { marked.push(q.postDataJSON().conversation_ids); await new Promise((r) => setTimeout(r, 700)); return { json: {} }; },
   });
   const first = page.getByRole("button", { name: /Hello there/ });
   await first.click(); await page.getByRole("heading", { name: "Hello there" }).waitFor();
@@ -28,18 +28,20 @@ await run("messages", {}, async (b, check) => {
   const read = page.getByRole("button", { name: "Mark read (1)" }); await read.waitFor();
   await read.evaluate((e) => e.click()); await page.waitForTimeout(300); check("a script's click does nothing", await page.getByRole("dialog").count() + await page.getByRole("alertdialog").count() === 0);
   await read.click(); await page.getByRole("button", { name: "Cancel" }).click(); await page.waitForTimeout(300); check("Cancel sends nothing", sent.length === 0, sent);
-  await read.click(); await page.waitForTimeout(700); await page.getByRole("button", { name: "Mark read", exact: true }).click();
+  check("no action twice for the ticked: only the open message has one without a number", await page.getByRole("button", { name: "Mark read", exact: true }).count() === 1);
+  const ask = page.getByRole("alertdialog"); await read.click(); await ask.getByRole("button", { name: "Mark read", exact: true }).click();
   await until("sent", () => sent.length === 1); check("only the unread ticked one", JSON.stringify(sent[0]) === JSON.stringify(["mark-read", [1]]), sent);
-  await page.getByRole("button", { name: "Archive (2)" }).click(); await page.waitForTimeout(700); await page.getByRole("button", { name: "Archive", exact: true }).last().click();
+  await page.getByRole("button", { name: "Archive (1)" }).waitFor(); await ask.waitFor({ state: "detached" }); await page.getByRole("checkbox", { name: "Tick Hello there" }).check(); // done ones lose their tick
+  await page.getByRole("button", { name: "Archive (2)" }).click(); await ask.getByRole("button", { name: "Archive", exact: true }).click();
   await until("archived", () => sent.length === 2); check("exactly the ticked ids", JSON.stringify(sent[1]) === JSON.stringify(["archive", [1, 2]]), sent);
   await first.waitFor({ state: "detached" }); check("archived rows leave the list", true);
   await page.getByRole("tab", { name: "Archive" }).click(); await page.getByText("You have no archived messages.").waitFor(); check("tabs change the address Roblox uses", page.url().includes("#!/archive"), page.url());
-  await page.getByRole("button", { name: "Hide" }).click(); await page.getByRole("tab", { name: "Inbox" }).waitFor({ state: "hidden" }); check("folded", await page.evaluate(() => localStorage.getItem("rx.msg.folded")) === "1");
+  await page.getByRole("button", { name: "Hide", exact: true }).click(); await page.getByRole("tab", { name: "Inbox" }).waitFor({ state: "hidden" }); check("folded", await page.evaluate(() => localStorage.getItem("rx.msg.folded")) === "1");
 
   // chat
   const all = page.getByRole("button", { name: "Mark all as read" });
   await all.evaluate((e) => e.click()); await page.waitForTimeout(300); check("a script's click marks nothing", marked.length === 0);
-  await all.click(); await page.getByRole("button", { name: /^Stop/ }).click();
+  await all.click(); await until("the first 20 are on their way", () => marked.length === 1); await page.getByRole("button", { name: /^(Looking|Stop)/ }).click();
   await page.getByRole("button", { name: "20 of 25 marked" }).waitFor(); check("Stop: no second request", marked.length === 1 && marked[0].length === 20, marked);
   check("the chat itself did not open or close", await page.evaluate(() => window.toggled) === undefined);
   await all.waitFor(); await all.click(); await page.getByRole("button", { name: "All read" }).waitFor();

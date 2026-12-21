@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fakeChrome, fakePage, later, load } from "../kit.mjs";
 
-const CODE = `export * as page from "./features/look/page.feature"; export * as mode from "./features/look/streamer/mode.feature"; export * as mask from "./features/look/streamer/mask.early";
+const CODE = `export * as page from "./features/look/page.feature"; export * as mode from "./features/look/streamer/mode.feature"; export * as first from "./features/look/first.early";
 export { createRuntime } from "./core/runtime"; export { settingsReady } from "./core/settings/store"; export { readPage } from "./core/pages"; export { PATTERN } from "rx:features"; export { swapIn } from "./core/lock"; export * from "./features/look/public"; export { editLayout } from "./features/look/editor/store";`;
 let m, page, chrome, css;
 async function boot(features, local = {}, { path = "/home", body } = {}) {
@@ -50,7 +50,17 @@ test("a theme pack saved by 0.8.0 is worn, switches Roblox's mode, and taking it
   await set({ "roxtra.themeCss": { css: "x", mode: "light", name: "Paper" } }); await chrome.storage.local.remove("roxtra.themeCss"); await page.calm();
   assert.deepEqual([css("roxtra-pack"), document.body.classList.text()], ["", "rbx-body dark-theme"]);
 });
-function classes(text) { let l = text.split(" "); return { contains: (c) => l.includes(c), replace: (a, b) => { l = l.map((x) => x === a ? b : x); }, text: () => l.join(" ") }; }
+
+test("a theme pack is there before the page file, which then takes the same element over; no pack leaves nothing behind", async () => {
+  const styles = () => [...document.querySelectorAll("style")].filter((e) => e.id === "roxtra-pack").map((e) => e.textContent);
+  const run = async (local, broken) => { await boot([], local); const get = chrome.storage.local.get; if (broken) chrome.storage.local.get = async () => { throw new Error("no"); }; m.first.run(); await later(5); chrome.storage.local.get = get; return styles(); };
+  const worn = { css: "body{--x:1}", mode: "", name: "Paper" };
+  assert.deepEqual(await run({}), []); assert.deepEqual(await run({ "roxtra.themeCss": worn }, true), []); assert.deepEqual(await run({ "roxtra.themeCss": worn }), ["body{--x:1}"]);
+  const start = async (local) => { await boot(["page"], local, { body: () => { const el = document.createElement("style"); el.id = "roxtra-pack"; el.textContent = "early"; document.documentElement.append(el); } }); return styles(); };
+  assert.deepEqual(await start({ "roxtra.themeCss": worn }), ["body{--x:1}"], "one element, not two");
+  assert.deepEqual(await start({}), [], "taken off a moment ago");
+});
+function classes(text) { let l = text.split(" "); return { get value() { return l.join(" "); }, contains: (c) => l.includes(c), replace: (a, b) => { l = l.map((x) => x === a ? b : x); }, text: () => l.join(" ") }; }
 
 const menu = (...rows) => page.el("div", { id: "left-navigation-container" }, page.el("nav", {}, page.el("ul", {}, ...rows)));
 // the fake page has no ">" selectors: the two lists are found by a plain path here
@@ -100,7 +110,7 @@ test("streamer mode: masks first, a copy for the next page, gone when off; a rea
   await set({ "roxtra.settings": {} }); await page.calm();
   assert.deepEqual([document.querySelector("#roxtra-streamer"), localStorage.getItem("rx.streamer.css")], [null, null]);
   // the next page, before anything is read
-  const early = async (local, broken) => { await boot([], local); localStorage.setItem("rx.streamer.css", copy); if (broken) chrome.storage.local.get = async () => { throw new Error("no"); }; m.mask.run(); assert.equal(css("roxtra-streamer"), copy, "at once"); await later(5); return css("roxtra-streamer") === copy; };
+  const early = async (local, broken) => { await boot([], local); localStorage.setItem("rx.streamer.css", copy); if (broken) chrome.storage.local.get = async () => { throw new Error("no"); }; m.first.run(); assert.equal(css("roxtra-streamer"), copy, "at once"); await later(5); return css("roxtra-streamer") === copy; };
   assert.equal(await early({ "roxtra.settings": { "streamer.preset": "recording" } }), true);
   assert.equal(await early({ "roxtra.settings": {} }), false, "switched off in the popup meanwhile");
   assert.equal(await early({}, true), true, "can't read: stay masked");

@@ -106,9 +106,14 @@ for (const preset of ["off", "streaming", "recording", "custom", "bogus"]) for (
 // Every mask(el, "part") in every area names a real part. Breaks if: a misspelled part is never hidden while streaming.
 {
   const fs = await import("node:fs"), path = await import("node:path"), dir = path.resolve("next/src/features"), bad = [];
+  /** What stands between this bracket and its own closing one; brackets inside texts don't count. */
+  const call = (text, from) => { let deep = 1; for (const x of text.slice(from).matchAll(/"(?:[^"\\\n]|\\.)*"|[()]/g)) { if (x[0] === "(") deep++; else if (x[0] === ")" && !--deep) return text.slice(from, from + x.index); } return ""; };
+  assert.equal(call('mask(h("b", null, "a)"), "robux"), "x")', 5), 'h("b", null, "a)"), "robux"');
   for (const f of fs.readdirSync(dir, { recursive: true }).map(String).filter((f) => f.endsWith(".ts"))) {
     const text = fs.readFileSync(path.join(dir, f), "utf8");
-    for (const r of [/\bmask\([^;\n]*?,\s*"([\w-]+)"\s*\)/g, /data-rx-private"?\s*[:=,]\s*"([\w-]+)"/g]) for (const x of text.matchAll(r)) if (!ids.includes(x[1])) bad.push(`${f}: "${x[1]}"`);
+    const names = [...text.matchAll(/data-rx-private"?\s*[:=,]\s*"([\w-]+)"/g)].map((x) => x[1]);
+    for (const x of text.matchAll(/\bmask\(/g)) names.push(...(/,\s*"([\w-]+)"\s*$/.exec(call(text, x.index + x[0].length))?.slice(1) ?? []));
+    for (const n of names) if (!ids.includes(n)) bad.push(`${f}: "${n}"`);
   }
   assert.deepEqual(bad, [], "unknown streamer mode parts");
 }
