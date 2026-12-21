@@ -421,7 +421,7 @@ try {
     await waitForSave("trades.level", "advanced"); // the default
     await arrow(o2, "ArrowUp");
     await waitForSave("trades.level", "beginner");
-    check("Your changes keeps focus across a dropdown default", await focused(level) && /: Beginner/.test(await level.getAttribute("aria-label")), `focused=${await focused(level)} ${await level.getAttribute("aria-label")}`);
+    check("Your changes keeps focus across a dropdown default", await focused(level) && /: Verdict and totals$/.test(await level.getAttribute("aria-label")), `focused=${await focused(level)} ${await level.getAttribute("aria-label")}`);
   }, tidy);
 
   await part("the preview follows the keyboard", async () => {

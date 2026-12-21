@@ -461,9 +461,13 @@ Firefox, the live Roblox settings page (the stand-in markup was last compared on
 
 Rewritten for the new pages: `e2e-settings`, `e2e-rxsettings`, `e2e`, `e2e-rovalraports`. Run with `node next/build.mjs --test`, then `RX_OUT=dist-next-test node test/<name>.mjs`. Presses shared by the first two are in `next/test/settings-ui/page.mjs`.
 
-Second run on the PC, build 253e7af (2026-12-21): `rxsettings` passes (95). `settings` ran to its end, 82 passed, 2 failed. Both were product, fixed, not run again yet:
+Third run on the PC, build 4939fb1 (2026-12-21): `rxsettings` passes (95). `settings` 82 passed, the same 2 failed, now with details. Fixed, not run again yet:
+- Test: the check looked for "Beginner". That choice has been called "Verdict and totals" since 0.8.0. The focus was right.
+- Product: at the first paint the list took the whole width, and the column for the examples came after it (0.105 at 39 ms on Quick settings). The room is now measured before the first paint.
+
+Second run, build 253e7af (2026-12-21): `settings` 82 passed, 2 failed. What was changed then did not fix these two:
 - "Your changes": a list at its default was opened again, the focus went into the open list, and the row left the page under it. The focus was lost after choosing. The row now stays while its list is open.
-- Loading the page on the Appearance tab moved the rows (0.105, limit 0.02). Likely cause, not measured: the place held for the theme packs was 314 px high, the size of the old panel. Now the rows stay out of sight until the packs are drawn, then both fade in. If it fails again, the check says which load moved, when, and from where to where.
+- Loading the page on the Appearance tab moved the rows (0.105, limit 0.02). This guess was wrong, see the third run. The change stays: nothing moved on Appearance in that run. The place held for the theme packs was 314 px high, the size of the old panel. Now the rows stay out of sight until the packs are drawn, then both fade in. If it fails again, the check says which load moved, when, and from where to where.
 
 First run, build a5561b1 (2026-12-21).
 
