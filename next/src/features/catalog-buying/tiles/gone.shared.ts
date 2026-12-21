@@ -24,7 +24,7 @@ export function setStored(ids: Iterable<number>): void { stored = new Set(ids); 
 export async function setGone(g: { universeId: number; name: string }, on: boolean, move: (row: HTMLElement, change: () => void) => unknown): Promise<void> {
   const id = g.universeId;
   let save = saves.get(id);
-  if (!save) saves.set(id, save = lastWins((hidden) => changeHidden(hidden ? { type: "hide", universeId: id, name: g.name } : { type: "unhide", universeId: id }), stored.has(id)));
+  if (!save) saves.set(id, save = lastWins((hidden) => changeHidden(hidden ? { type: "hide", universeId: id, name: g.name } : { type: "unhide", universeId: id }), !on)); // the first press is always saved: what this page knows can be old, or gone with the feature
   wish.set(id, on);
   markAll(move);
   try { await save(on); if (wish.get(id) === on) { stored = new Set(on ? [...stored, id] : [...stored].filter((x) => x !== id)); } }

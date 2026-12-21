@@ -648,6 +648,10 @@ Proof: types, unit tests and the build ran. **No browser check has run and nothi
   - Six of them never turn `avatar.studio` off (section 0, item 8).
   - Scripts that press the staged editor's inner buttons need new selectors.
 
+### Reviewed
+
+One other agent read every path that changes the account. 10 findings, all fixed, one test each in `review.test.mjs`. Not fixed: "Equip multiple" corrects Roblox's own request, so it has no account check of its own.
+
 ### Doubts
 
 - FEATURES.md says `avatar.aved` is on by default (it is off) and has no line for the full editor. Fix at cut-over.
