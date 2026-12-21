@@ -3,6 +3,7 @@
 // friends who played, the Bookmarks playlist (old bookmark key moved in), and the bot chip (mocked identical headshots). Nothing here touches a real account.
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
+import { choose, until } from "../next/test/games/page.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os"; import zlib from "node:zlib";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -34,6 +35,10 @@ const BOT_PNG = (() => {
 const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "content-type": "application/json" };
 const pre = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token,roblox-universe-id", "access-control-allow-methods": "GET,POST,OPTIONS" };
 const json = (route, body, status = 200) => route.request().method() === "OPTIONS" ? route.fulfill({ status: 204, headers: pre }) : route.fulfill({ status, headers: cors, body: JSON.stringify(body) });
+/** Wait for a state, then let the check itself say what is wrong: a state that never comes is a FAIL of that check, not an exception. */
+const settle = (get, want, ms = 8000) => until(get, want, "", ms).catch(() => {});
+/** The kit refuses a press on something that is still fading in: wait until it is fully there. */
+const whole = async (at) => { await at.waitFor(); await until(() => at.evaluate((e) => { let o = 1; for (let x = e; x; x = x.assignedSlot ?? x.parentElement ?? x.getRootNode().host) o *= Number(getComputedStyle(x).opacity); return String(o); }), "1", "fully visible"); };
 const ignorable = (e) => /rbxcdn\.com/.test(e.stack || "");
 try {
   // ───────────── Part A: live, logged out ─────────────
@@ -51,7 +56,6 @@ try {
   const iconStatus = []; a.on("response", (r) => { if (/thumbnails\.roblox\.com\/v1\/places\/gameicons/.test(r.url())) iconStatus.push(r.status()); });
   await a.goto(GAME, { waitUntil: "domcontentloaded" });
   await a.waitForSelector("#tab-rx-subplaces", { timeout: 30000 });
-  await a.waitForSelector("#rx-gx", { state: "attached", timeout: 15000 });
   // Store tools no longer add a tab when Roblox has its own Store tab (they sit inside #store since 2026-12-19, e2e-gamestore.mjs):
   // 3 native tabs (About, Store, Servers) + Subplaces = 4, and no #tab-rx-store
   check("subplaces tab added next to the native tabs", (await a.locator("#horizontal-tabs > li:not([id^='tab-rx-'])").count()) === 3 && (await a.locator("#horizontal-tabs > li#tab-rx-subplaces").count()) === 1);
@@ -63,33 +67,40 @@ try {
   check("lazy: no subplaces or badge-universe call before use", calls.places === 0 && calls.badgesU === 0, JSON.stringify(calls));
 
   // bot scan runs once (setting on) against REAL data and reports through data-rx-bot
-  await a.waitForFunction(() => document.getElementById("rx-gx")?.dataset.rxBot, null, { timeout: 60000 }).catch(() => {});
-  const bot = await a.getAttribute("#rx-gx", "data-rx-bot");
+  await a.waitForFunction(() => document.getElementById("rx-gx")?.dataset.rxBot, null, { timeout: 60000 }).catch(() => {}); // the box is only made once there is something to say
+  const bot = await a.evaluate(() => document.getElementById("rx-gx")?.dataset.rxBot ?? null);
   const m = /^(none|some|lots|unknown|error):(\d+):(\d+)$/.exec(bot ?? "") ?? [];
   console.log("    bot scan result:", bot, "servers calls:", calls.servers);
   check("logged out: Roblox sends no player tokens, so exactly one servers call, no verdict, no chip, no error", m[1] === "unknown" && Number(m[2]) === 0 && calls.servers === 1 && (await a.locator("#rx-gx-bots").count()) === 0, `result=${bot}`);
 
   // subplaces
   await a.click("#tab-rx-subplaces a");
-  await a.waitForSelector("#rx-subplaces .rx-gx-card", { timeout: 20000 });
+  // one kit list in our shadow root: cells in reading order, those that are leaving left out
+  const cells = a.locator("#rx-subplaces [role=listitem]"), field = a.getByRole("searchbox", { name: "Search subplaces" });
+  const texts = (what) => cells.evaluateAll((els, q) => els.filter((e) => e.checkVisibility({ opacityProperty: true })).sort((x, y) => x.ariaPosInSet - y.ariaPosInSet).map((e) => e.querySelector(q).textContent), what);
+  await cells.first().waitFor({ timeout: 20000 });
+  await whole(field);
   check("one places request for the whole list", calls.places === 1, `places=${calls.places}`);
-  const names = await a.$$eval("#rx-subplaces .rx-gx-card .nm", (e) => e.map((x) => x.textContent));
-  const metas = await a.$$eval("#rx-subplaces .rx-gx-card small", (e) => e.map((x) => x.textContent));
-  check("subplaces listed, main place first", names.length >= 3 && /^Main place/.test(metas[0]), `${names.length}: ${names.join(" | ")}`);
+  const names = await texts("b"), metas = await texts("small"), total = Number(await cells.first().getAttribute("aria-setsize"));
+  check("subplaces listed, main place first", names.length >= 3 && /^Main place/.test(metas[0]), `${names.length} of ${total}: ${names.join(" | ")}`);
   check("hash set and tab active", (await a.evaluate(() => location.hash)) === "#!/subplaces" && (await a.locator("#tab-rx-subplaces.active").count()) === 1 && (await a.locator("#rx-subplaces.active").count()) === 1);
   check("native About pane no longer active", (await a.locator("#about.active").count()) === 0);
-  await a.selectOption("#rx-subplaces select >> nth=0", "name"); await a.selectOption("#rx-subplaces select >> nth=1", "asc");
-  const sorted = await a.$$eval("#rx-subplaces .rx-gx-card .nm", (e) => e.map((x) => x.textContent));
-  check("sort by name ascending, client-side (no extra request)", sorted.join("|") === [...names].sort((x, y) => x.localeCompare(y)).join("|") && calls.places === 1, sorted.join("|"));
-  await a.fill("#rx-subplaces input[type=search]", "hub v2");
-  check("search filters", (await a.locator("#rx-subplaces .rx-gx-card").count()) === 1);
-  await a.fill("#rx-subplaces input[type=search]", "");
+  await choose(a, "#rx-subplaces", "Sort subplaces", "Name (A-Z)"); // one menu now: what to sort by and the direction together
+  const byName = [...names].sort((x, y) => x.localeCompare(y)).join("|");
+  await settle(() => texts("b").then((x) => x.join("|")), byName);
+  const sorted = await texts("b");
+  check("sort by name ascending, client-side (no extra request)", sorted.join("|") === byName && calls.places === 1, sorted.join("|"));
+  await field.fill("hub v2");
+  await settle(() => cells.count().then(String), "1");
+  check("search filters", (await cells.count()) === 1 && /hub v2/i.test((await texts("b"))[0] ?? ""), (await texts("b")).join("|"));
+  await field.fill("");
+  await settle(() => cells.count().then(String), String(names.length));
   await a.locator("#rx-subplaces").scrollIntoViewIfNeeded();
   await a.waitForTimeout(1500);
   await a.screenshot({ path: path.join(OUT, "gx-subplaces.png") });
   // live thumbnails: give a slow answer up to 10 s more; a 429 / 5xx from Roblox is a network flake, not a Roxtra bug (reported, skipped)
-  await a.waitForSelector("#rx-subplaces .rx-gx-card img", { state: "attached", timeout: 10000 }).catch(() => {});
-  const icons = await a.locator("#rx-subplaces .rx-gx-card img").count();
+  await a.waitForSelector("#rx-subplaces .pic img", { state: "attached", timeout: 10000 }).catch(() => {});
+  const icons = await a.locator("#rx-subplaces .pic img").count();
   if (!icons && iconStatus.some((st) => st === 429 || st >= 500)) console.log(`SKIP  place icons loaded (Roblox thumbnails answered ${iconStatus.join(",")}: live rate limit / outage)`);
   else check("place icons loaded", icons >= 1, `icons=${icons} gameicons statuses=${iconStatus.join(",") || "none"}`);
   // switching to a native tab hands the view back
@@ -102,15 +113,18 @@ try {
 
   // badge sort
   await a.locator(".game-badges-list").scrollIntoViewIfNeeded();
-  check("sort menu on the badge list", (await a.locator(".game-badges-list select.rx-bsort").count()) === 1);
-  await a.selectOption(".game-badges-list select.rx-bsort", "mostWon");
-  await a.waitForSelector(".game-badges-list.rx-sorted .rx-sorted-list .badge-row", { timeout: 25000 });
+  const menu = a.locator(".game-badges-list .rx-bsort").getByRole("button", { name: "Sort badges" });
+  await menu.waitFor({ timeout: 15000 }).catch(() => {});
+  check("sort menu on the badge list", (await menu.count()) === 1);
+  await choose(a, ".game-badges-list .rx-bsort", "Sort badges", "Most won");
+  await a.waitForSelector(".game-badges-list[data-rx-sorted] .rx-sorted-list .badge-row", { timeout: 25000 });
   await a.waitForTimeout(1200);
-  const won = await a.$$eval(".rx-sorted-list .badge-row", (rows) => rows.map((r) => Number([...r.querySelectorAll(".badge-stats-container li")].find((li) => /Won Ever/.test(li.textContent))?.querySelector(".badge-stats-info")?.textContent.replace(/,/g, ""))));
+  const won = await a.$$eval(".rx-sorted-list .badge-row", (rows) => rows.map((r) => Number([...r.querySelectorAll(".badge-stats-container li")].find((li) => /Won Ever/.test(li.textContent))?.querySelector(".badge-stats-info")?.textContent.replace(/\D/g, ""))));
   check("badges sorted by most won (descending)", won.length >= 5 && won.every((v, i) => i === 0 || won[i - 1] >= v), won.slice(0, 8).join(","));
   check("native list hidden while sorted", await a.$eval(".game-badges-list > ul.stack-list:not(.rx-sorted-list)", (e) => getComputedStyle(e).display === "none"));
   await a.screenshot({ path: path.join(OUT, "gx-badges-sorted.png"), clip: await a.locator(".game-badges-list").boundingBox() });
-  await a.selectOption(".game-badges-list select.rx-bsort", "default");
+  await choose(a, ".game-badges-list .rx-bsort", "Sort badges", "Default order");
+  await settle(() => a.locator(".game-badges-list > ul.stack-list").isVisible().then(String), "true");
   check("default order shows the native list again", await a.$eval(".game-badges-list > ul.stack-list:not(.rx-sorted-list)", (e) => getComputedStyle(e).display !== "none"));
   await a.evaluate(() => scrollTo(0, 0)); await a.waitForTimeout(300);
   await a.screenshot({ path: path.join(OUT, "gx-top.png"), clip: { x: 0, y: 150, width: 1280, height: 520 } });
@@ -129,9 +143,12 @@ try {
   const b = await ctx.newPage(); const errsB = []; let uniHeader = "";
   b.on("pageerror", (e) => { if (!ignorable(e)) errsB.push(e.message); });
   await b.addInitScript(() => { try { localStorage.removeItem("rx.bot.920587237"); } catch {} });
-  await b.addInitScript(() => document.addEventListener("DOMContentLoaded", () => {
+  // as on Roblox's own signed-in page: the meta is there as soon as the head is, before anything below it
+  await b.addInitScript(() => new MutationObserver((_, seen) => {
+    if (!document.head) return;
+    seen.disconnect();
     const m = document.createElement("meta"); m.name = "user-data"; m.dataset.userid = "777"; document.head.append(m);
-  }));
+  }).observe(document, { childList: true, subtree: true }));
   let batchCalls = 0, serversB = 0, awardedUrl = "";
   await b.route(/badges\.roblox\.com\/v1\/users\/777\/badges\/awarded-dates/, (r) => { awardedUrl = r.request().url(); json(r, { data: [{ badgeId: 2124439922, awardedDate: "2023-05-06T10:00:00Z" }] }); });
   await b.route(/friends\.roblox\.com\/v1\/users\/777\/friendsWhoPlayed/, (r) => { uniHeader = r.request().headers()["roblox-universe-id"] ?? ""; json(r, { data: [
@@ -150,7 +167,8 @@ try {
   await b.goto(GAME, { waitUntil: "domcontentloaded" });
   await b.addStyleTag({ content: "#navigation-container{display:none!important}" }); // the faked user-data meta makes Roblox open its signed-in sidebar over the content
   await b.waitForSelector("#rx-gx-pl", { timeout: 30000 });
-  // badge ownership + date
+  // badge ownership + date (asked once the badges are near the screen)
+  await b.locator(".game-badges-list").scrollIntoViewIfNeeded();
   await b.waitForSelector(".game-badges-list .rx-badge-earned", { timeout: 20000 });
   const rowsState = await b.$$eval(".game-badges-list > ul.stack-list:not(.rx-sorted-list) .badge-row", (rows) => rows.map((r) => ({ id: /badges\/(\d+)/.exec(r.querySelector("a").href)[1], unowned: r.classList.contains("rx-badge-unowned"), line: r.querySelector(".rx-badge-earned")?.textContent ?? "" })));
   const mine = rowsState.find((r) => r.id === "2124439922");
@@ -158,23 +176,28 @@ try {
   check("other badges are dimmed and have no date", rowsState.filter((r) => r.id !== "2124439922").every((r) => r.unowned && !r.line) && rowsState.length >= 2, JSON.stringify(rowsState.map((r) => [r.id, r.unowned])));
   check("ONE batched awarded-dates request for all listed badges", /badgeIds=[\d,]{20,}/.test(awardedUrl) && awardedUrl.includes("2124439922"), awardedUrl);
   // sorted list also gets dates
-  await b.selectOption(".game-badges-list select.rx-bsort", "name");
+  await choose(b, ".game-badges-list .rx-bsort", "Sort badges", "Name (A-Z)");
   await b.waitForSelector(".rx-sorted-list .badge-row", { timeout: 25000 });
   await b.waitForSelector(".rx-sorted-list .rx-badge-earned", { timeout: 15000 }).catch(() => {});
-  const sortedOwned = await b.$$eval(".rx-sorted-list .badge-row", (rows) => rows.filter((r) => !r.classList.contains("rx-badge-unowned")).length);
+  const owned = () => b.$$eval(".rx-sorted-list .badge-row", (rows) => rows.filter((r) => !r.classList.contains("rx-badge-unowned")).length);
+  await settle(() => owned().then(String), "1");
+  const sortedOwned = await owned();
   check("sorted list is decorated too (1 owned)", sortedOwned === 1, `owned=${sortedOwned}`);
-  await b.selectOption(".game-badges-list select.rx-bsort", "default");
+  await choose(b, ".game-badges-list .rx-bsort", "Sort badges", "Default order");
   // friends who played
   await b.waitForSelector("#rx-gx-friends", { timeout: 15000 });
   check("friends line counts 3 and sends the universe header", /3 friends played/.test(await b.textContent("#rx-gx-friends")) && uniHeader === "383310974", `header=${uniHeader}`);
+  await b.hover("#rx-gx-friends"); // the list's code loads when you point at the line
   await b.click("#rx-gx-friends");
-  await b.waitForSelector(".rx-gx-modal .rx-gx-li", { timeout: 5000 });
-  const fl = await b.$$eval(".rx-gx-modal .rx-gx-li .tx", (e) => e.map((x) => x.textContent));
+  const people = b.getByRole("dialog", { name: "3 friends played this" }), lines = () => people.getByRole("listitem").allTextContents();
+  await people.waitFor({ timeout: 8000 });
+  await settle(() => lines().then((x) => x.join(" | ")), /^Ben.*\| Ann.*\| Cat/); // names come after the rows
+  const fl = await lines();
   check("friends list: newest first, names + last played", fl.length === 3 && /^Ben/.test(fl[0]) && /^Ann/.test(fl[1]) && /^Cat/.test(fl[2]) && /Last played/.test(fl[0]) && !/Last played/.test(fl[2]), fl.join(" | "));
   await b.screenshot({ path: path.join(OUT, "gx-friends.png") });
   await b.keyboard.press("Escape");
-  await b.waitForSelector(".rx-gx-modal", { state: "detached", timeout: 3000 }); // the modal fades out before it is removed
-  check("Esc closes the modal", (await b.locator(".rx-gx-modal").count()) === 0);
+  await people.waitFor({ state: "detached", timeout: 3000 }); // the window fades out before it is removed
+  check("Esc closes the modal", (await people.count()) === 0);
   // bot chip (mock: identical headshots)
   await b.waitForSelector("#rx-gx-bots", { timeout: 20000 });
   const botTxt = await b.textContent("#rx-gx-bots");
@@ -192,44 +215,58 @@ try {
 
   // the move of the old key into the Bookmarks playlist
   await b.waitForTimeout(1500);
-  await b.click("#rx-gx-pl");
-  await b.waitForSelector("[data-rx-add] input[data-list=bookmarks]");
+  // the popover is discover-chat's, drawn with the kit: a dialog with one checkbox per playlist
+  const pop = b.getByRole("dialog", { name: "Save to playlist" }), box = (name, more = {}) => pop.getByRole("checkbox", { name, exact: true, ...more });
+  const openPop = async () => { await b.hover("#rx-gx-pl"); await b.click("#rx-gx-pl"); await whole(pop); };
+  await openPop();
+  await box("Bookmarks").waitFor();
   const moved = await getPl();
   const mainList = moved?.lists?.find((l) => l.id === "bookmarks");
   check("old bookmarks moved into the Bookmarks playlist, once each, oldest first", moved?.bookmarksMigrated === true && mainList?.name === "Bookmarks" && JSON.stringify(mainList.items.map((i) => i.universeId)) === "[111,222]", JSON.stringify(moved));
   check("the old category became a playlist", moved.lists.some((l) => l.name === "Obby" && l.items.length === 1 && l.items[0].universeId === 111));
   check("the old key is gone after the move, account 888's is untouched", (await getBm()) === undefined && (await getBm(888))?.bookmarks?.[383310974]?.name === "Adopt Me! (888)", JSON.stringify(await getBm()));
-  check("account 888's bookmark of this game is not shown to account 777", !(await b.$eval("[data-rx-add] input[data-list=bookmarks]", (i) => i.checked)));
-  await b.check("[data-rx-add] input[data-list=bookmarks]");
+  check("account 888's bookmark of this game is not shown to account 777", !(await box("Bookmarks").isChecked()));
+  await box("Bookmarks").check();
   await b.waitForTimeout(500);
   const saved = (await getPl()).lists.find((l) => l.id === "bookmarks").items.find((i) => i.universeId === 383310974);
   check("ticking Bookmarks saves name and root place locally", saved && saved.rootPlaceId === 920587237 && /Adopt Me/.test(saved.name), JSON.stringify(saved));
   await b.reload({ waitUntil: "domcontentloaded" });
   await b.addStyleTag({ content: "#navigation-container{display:none!important}" });
   await b.waitForSelector("#rx-gx-pl", { timeout: 30000 });
-  await b.click("#rx-gx-pl");
-  await b.waitForSelector("[data-rx-add] input[data-list=bookmarks]:checked", { timeout: 30000 });
+  await openPop();
+  await box("Bookmarks", { checked: true }).waitFor({ timeout: 30000 });
   check("bookmark survives reload, and the move did not run twice", (await getPl()).lists.find((l) => l.id === "bookmarks").items.length === 3);
-  await b.uncheck("[data-rx-add] input[data-list=bookmarks]");
+  await box("Bookmarks").uncheck();
   await b.waitForTimeout(300);
   await b.click("#rx-gx-pl"); // close the menu again
-  await b.click("#rx-gx-pl");
-  await b.click("[data-rx-add] [data-rx-new]");
-  await b.fill("[data-rx-add] .rx-dc-in", "Faves");
-  await b.press("[data-rx-add] .rx-dc-in", "Enter");
-  await b.waitForSelector("[data-rx-add] input[type=checkbox]:checked");
-  await b.focus("[data-rx-add] input[type=checkbox]:checked");
+  await pop.waitFor({ state: "detached" });
+  await openPop();
+  await pop.getByRole("button", { name: "New playlist" }).click();
+  const newName = pop.getByRole("textbox", { name: "New playlist" });
+  await whole(newName);
+  await newName.fill("Faves");
+  await newName.press("Enter");
+  await box("Faves", { checked: true }).waitFor();
+  await box("Faves").focus();
   await b.keyboard.press("Space");
-  await b.waitForSelector("[data-rx-add] input[type=checkbox]:not(:checked)");
-  check("ticking a playlist keeps the keyboard on it", await b.evaluate(() => document.activeElement?.matches("[data-rx-add] input[type=checkbox]")));
-  const gap = () => b.evaluate(() => Math.round(document.querySelector("[data-rx-add]").getBoundingClientRect().top - document.getElementById("rx-gx-pl").getBoundingClientRect().bottom));
-  check("the popover stays clear of the page's scrollbar", await b.evaluate(() => document.querySelector("[data-rx-add]").getBoundingClientRect().right <= document.body.clientWidth));
+  await box("Faves", { checked: false }).waitFor();
+  await until(() => box("Faves").getAttribute("aria-busy").then(String), "null", "saved");
+  check("ticking a playlist keeps the keyboard on it", await box("Faves").evaluate((e) => e.getRootNode().activeElement === e));
+  const gap = () => pop.evaluate((e) => Math.round(e.getBoundingClientRect().top - document.getElementById("rx-gx-pl").getBoundingClientRect().bottom));
+  check("the popover stays clear of the page's scrollbar", await pop.evaluate((e) => e.getBoundingClientRect().right <= document.body.clientWidth));
   const gap0 = await gap();
   await b.evaluate(() => scrollBy(0, 60)); await b.waitForTimeout(200);
   check("the popover follows its button when the page scrolls", gap0 === 6 && (await gap()) === 6, `${gap0} -> ${await gap()}`);
-  await b.click(".rx-dc-pop[data-rx-add] button:has-text('All playlists')");
-  await b.waitForSelector(".rx-dc-modal .rx-dc-chips");
-  check("Bookmarks is the first playlist and cannot be renamed or deleted", /^Bookmarks/.test(await b.textContent(".rx-dc-chips button:first-child")) && (await b.locator(".rx-dc-modal button:has-text('Delete playlist'), .rx-dc-modal button:has-text('Rename')").count()) === 0);
+  await pop.getByRole("button", { name: "All playlists" }).click();
+  const win = b.getByRole("dialog", { name: "Playlists", exact: true }), tabs = win.getByRole("group", { name: "Playlists" }).getByRole("button");
+  await whole(tabs.first());
+  const acts = (name) => win.getByRole("button", { name: `More for ${name}`, exact: true }); // Rename and Delete live in this menu, beside the list's name
+  const first = await tabs.first().innerText(), none = (await acts("Bookmarks").count()) === 0 && (await win.getByRole("button", { name: /^(Rename|Delete)/ }).count()) === 0;
+  await tabs.filter({ hasText: "Faves" }).click();
+  await acts("Faves").waitFor({ timeout: 5000 }).catch(() => {});
+  const others = await acts("Faves").count(); // a list of your own does have the menu, so its absence above means something
+  await tabs.first().click();
+  check("Bookmarks is the first playlist and cannot be renamed or deleted", /^Bookmarks/.test(first) && none && others === 1, JSON.stringify({ first, none, others }));
   await b.screenshot({ path: path.join(OUT, "gx-bmlist.png") });
   const other = await getBm(888), strays = await sw.evaluate(async () => "roxtra.gameBookmarks" in (await chrome.storage.local.get("roxtra.gameBookmarks")) || "roxtra.playlists" in (await chrome.storage.local.get("roxtra.playlists")));
   check("account 888's bookmark is untouched and no unscoped key was written", other?.bookmarks?.[383310974]?.name === "Adopt Me! (888)" && !strays, JSON.stringify(other));
