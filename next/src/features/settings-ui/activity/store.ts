@@ -1,13 +1,15 @@
 // The Activity page's changes. Each reads the newest list, changes one entry and saves, as one step under the lock everybody uses: two quick
 // clicks, the item page and the worker can't undo each other. The account is the one that was shown when the button was pressed.
 import { adopt, update, updateFor } from "../../../core/store";
-import { addCreator, addFriend, addNames, type Creator, creatorsOf, idsOf, itemsOf, K, keyOf, MAX_CREATORS, MAX_FRIENDS, MAX_ITEMS, NAMES, namesOf, putBack, type Watch } from "./model";
+import { addCreator, addFriend, addNames, type Creator, creatorsOf, idsOf, itemsOf, K, keyOf, MAX_CREATORS, MAX_FRIENDS, MAX_ITEMS, NAMES, namesOf, putBack, Refused, type Watch } from "./model";
 
-const change = (uid: number, key: string, run: (now: unknown) => unknown): Promise<void> => updateFor(uid, [key], (have) => ({ [key]: run(have[key]) })).then(() => {});
+/** What is no list at all is not "empty": it stays as it is, and the user hears about it. */
+const listed = (v: unknown): unknown => { if (v !== undefined && v !== null && !Array.isArray(v)) throw new Refused("The saved list could not be read. Nothing was changed."); return v; };
+const change = (uid: number, key: string, run: (now: unknown) => unknown): Promise<void> => updateFor(uid, [key], (have) => ({ [key]: run(listed(have[key])) })).then(() => {});
 export type Back = () => Promise<void>;
 
 export async function watchFriend(uid: number, usePins: () => boolean, who: { id: number; n: string; u: string }): Promise<void> {
-  await updateFor(uid, [K.friends, K.pins], (have) => ({ [K.friends]: addFriend(idsOf(have[K.friends]), idsOf(have[K.pins]), usePins(), who.id) }));
+  await updateFor(uid, [K.friends, K.pins], (have) => ({ [K.friends]: addFriend(idsOf(listed(have[K.friends])), idsOf(have[K.pins]), usePins(), who.id) }));
   // only a nicer label: not knowing it is no reason to say the choice was not saved
   if (who.n || who.u) await update([NAMES], (have) => ({ [NAMES]: addNames(namesOf(have[NAMES]), [who]) })).catch(() => {});
 }

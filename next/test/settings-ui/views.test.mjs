@@ -86,3 +86,17 @@ test("examples: nobody signed in asks nothing more; a failure is not kept for ev
   const bad = D.createData({ ...ask, viewer: async () => ({ id: 1, name: "a", display: "A" }) }, () => {});
   assert.equal(bad.get("me"), "wait"); await tick(); assert.equal(bad.get("me"), null); assert.equal(bad.get("me"), null); assert.equal(asked, 1);
 });
+test("examples: a sign-in check without an answer counts as failed, so it is tried again later; nobody ever signed in is not asked", async () => {
+  const { fakeChrome, fakeRoblox } = await import("../kit.mjs");
+  const life = { signal: new AbortController().signal };
+  globalThis.document = { querySelector: () => null, hidden: false, addEventListener() {} };
+  try {
+    fakeChrome({ local: { "rx.us.last": 42 } });
+    fakeRoblox(() => ({ status: 401, json: {} }));
+    const known = (await load("features/settings-ui/previews/ask.ts")).askRoblox(life);
+    await assert.rejects(known.viewer());
+    fakeChrome({ local: {} });
+    const asked = fakeRoblox(() => ({ status: 401, json: {} }));
+    assert.equal(await (await load("features/settings-ui/previews/ask.ts")).askRoblox(life).viewer(), null); assert.equal(asked.length, 0);
+  } finally { delete globalThis.document; }
+});
