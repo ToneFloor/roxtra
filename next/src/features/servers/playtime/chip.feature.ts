@@ -33,6 +33,6 @@ export const start: Start = async (ctx) => {
 
   // in the overview strip while that is on, else under the title
   let gone: (() => Promise<void>) | null = null;
-  const put = () => { void gone?.(); gone = ctx.place(host, ctx.get("games.overview") ? { at: PLAYTIME_SPOT, where: "last" } : { at: ".game-title-container .game-title-row, .game-title-container", where: "last" }); };
-  put(); ctx.watch(["games.overview"], put);
+  const put = async () => { await gone?.(); gone = ctx.place(host, ctx.get("games.overview") ? { at: PLAYTIME_SPOT, where: "last" } : { at: ".game-title-container .game-title-row, .game-title-container", where: "last" }); };
+  void put(); ctx.watch(["games.overview"], () => void put());
 };
