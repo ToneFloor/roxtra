@@ -29,11 +29,27 @@ const newPage = async () => { const p = await ctx.newPage();
   await p.addInitScript(() => { const add = () => { if (!document.head) return false; const m = document.createElement("meta"); m.setAttribute("name", "user-data"); m.dataset.userid = "10"; document.head.append(m);
     const st = document.createElement("style"); st.textContent = "#navigation-container{display:none!important}"; document.head.append(st); return true; };
     if (!add()) { const o = new MutationObserver(() => { if (add()) o.disconnect(); }); o.observe(document, { childList: true, subtree: true }); } });
+  await p.addLocatorHandler(p.locator(LOGIN).first(), () => clear(p), { noWaitAfter: true }); // it may also come later: closed before the next press
   p.on("pageerror", (e) => { if (!ignorable(e)) errs.push(e.message); }); return p; };
+/** Roblox opens its login window over the page, because the made-up account is not signed in. While it is open the rest of the page is hidden from
+ *  screen readers (so from getByRole) and takes no presses. Close it like a visitor: its X, then Escape. Only if it stays: put it out of the way. */
+const LOGIN = '.foundation-web-dialog-overlay[data-state="open"]';
+const uncover = (p) => p.evaluate(() => { for (const e of document.querySelectorAll("body>[aria-hidden=true],body>[inert]")) { e.removeAttribute("aria-hidden"); e.removeAttribute("inert"); } });
+const clear = async (p) => {
+  if (await p.locator("#e2e-no-login").count()) { await uncover(p); return; } // it did not close before: it is out of sight on this page
+  const it = p.locator(LOGIN); if (!(await it.count())) return;
+  const says = (await it.first().innerText({ timeout: 2000 }).catch(() => "")).replace(/\s+/g, " ").slice(0, 80), gone = () => it.first().waitFor({ state: "detached", timeout: 1500 }).then(() => true, () => false);
+  let how = "X"; await it.getByRole("button", { name: /^(close|dismiss)/i }).first().click({ timeout: 1500 }).catch(() => {});
+  if (!(await gone())) { how = "Escape"; await p.keyboard.press("Escape"); if (!(await gone())) { how = "force";
+    await p.evaluate(() => { const st = document.createElement("style"); st.id = "e2e-no-login"; st.textContent = ".foundation-web-dialog-overlay{display:none!important}body{pointer-events:auto!important}"; document.head.append(st); }); await uncover(p); } }
+  console.log(`   note: Roblox's own window closed (${how}): ${says}`);
+};
+/** Until `at` shows, with Roblox's window closed whenever it comes. */
+const shows = async (p, at, ms = 40000) => { for (const end = Date.now() + ms; ;) { await clear(p); if (await at.waitFor({ timeout: 1000 }).then(() => true, () => false)) return; if (Date.now() > end) { await at.waitFor({ timeout: 1000 }); return; } } };
 /** The kit's windows and menus, found by role and name. */
 const kit = (p) => { const menu = p.getByRole("menu"), pop = p.getByRole("dialog", { name: "Save to playlist" });
   return { pop,
-    async choose(button, name, role = "menuitem") { await button.click(); await menu.getByRole(role, { name, exact: true }).click(); await menu.waitFor({ state: "detached" }); },
+    async choose(button, name, role = "menuitem") { const it = menu.getByRole(role, { name, exact: true }); await whole(button); await button.click(); await whole(it); await it.click(); await menu.waitFor({ state: "detached" }); },
     /** "New playlist" in the popover: the text box only appears after the press. */
     async create(name) { const b = pop.getByRole("button", { name: "New playlist" }), t = pop.getByPlaceholder("Name, then Enter"); await whole(b); await b.click(); await whole(t); await t.fill(name); await t.press("Enter"); const box = pop.getByRole("checkbox", { name: new RegExp(`^${name}`) }); await box.waitFor(); await until("ticked", () => box.isChecked()); },
     async close(at) { await p.keyboard.press("Escape"); await at.waitFor({ state: "detached" }); } }; };
@@ -55,9 +71,9 @@ try {
     const bar = a.locator("[data-rx-tools]"), K = kit(a), CARD = "li.game-card", sort = bar.getByRole("button", { name: /^Sort/ });
     const pick = (name) => K.choose(sort, name, "menuitemcheckbox");
     // a live page: when it doesn't work, say whether Roblox's part or ours is missing
-    await a.waitForSelector(CARD, { timeout: 40000 }).then(() => sort.waitFor({ timeout: 40000 })).catch(async (e) => { throw new Error(`${e.message}\nThe page: ${JSON.stringify(await a.evaluate(() => {
+    await a.waitForSelector(CARD, { timeout: 40000 }).then(() => shows(a, sort)).catch(async (e) => { throw new Error(`${e.message}\nThe page: ${JSON.stringify(await a.evaluate(() => {
       const n = (s) => document.querySelectorAll(s).length, first = document.querySelector('li.game-card,div[id="collection-carousel-item"]')?.getBoundingClientRect();
-      return { url: location.href, title: document.title, covered: document.hidden, header: n(".games-list-header"), cards: n("li.game-card"), signedInCards: n('div[id="collection-carousel-item"]'), first: first && [first.x, first.y, first.width, first.height].map(Math.round), slots: [...document.querySelectorAll("[data-rx-slot]")].map((x) => x.getAttribute("data-rx-slot")), row: n("[data-rx-tools]") };
+      return { url: location.href, title: document.title, covered: document.hidden, header: n(".games-list-header"), cards: n("li.game-card"), signedInCards: n('div[id="collection-carousel-item"]'), first: first && [first.x, first.y, first.width, first.height].map(Math.round), slots: [...document.querySelectorAll("[data-rx-slot]")].map((x) => x.getAttribute("data-rx-slot")), row: n("[data-rx-tools]"), buttons: [...document.querySelector("[data-rx-tools]")?.shadowRoot?.querySelectorAll("button") ?? []].map((x) => `${x.textContent}${x.hidden ? " (off)" : ""}`), hiddenBy: document.querySelector("[data-rx-tools]")?.closest("[aria-hidden=true],[inert]")?.id ?? null, windows: [...document.querySelectorAll("[role=dialog],.foundation-web-dialog-overlay")].map((x) => x.textContent.slice(0, 80)) };
     }))}`); });
     check("/discover (logged out) lands on /charts and the bar mounts", /\/charts\?/.test(a.url()), a.url());
     check("bar sits right after the Charts header", await a.evaluate(() => !!document.querySelector(".games-list-header")?.nextElementSibling?.hasAttribute("data-rx-tools")));
@@ -146,6 +162,8 @@ try {
     const comes = (u) => until("every copy is back", async () => (await shownCopies(u)) === (await copies(u).count())).then(() => true, () => false);
     const first = a.locator(CARD).first(), hiddenList = a.getByRole("dialog", { name: "Hidden experiences" });
     const hid = await idOf(first);
+    // a step that stopped half-way must not take the first card away from the next ones
+    if (!(await bar.getByRole("button", { name: "Filter", exact: true }).count())) { await go(a, a.url()); await shows(a, sort); }
     await step("hide", async () => {
       // hide
       await press(first, /^Hide /);
@@ -154,16 +172,17 @@ try {
       check("hidden list stored locally", !!hstore?.items?.[hid], JSON.stringify(hstore).slice(0, 120));
       check("button counts it", (await bar.getByRole("button", { name: "Hidden (1)", exact: true }).count()) === 1);
       await go(a, a.url());
-      await bar.getByRole("button", { name: "Hidden (1)", exact: true }).waitFor({ timeout: 40000 });
+      await shows(a, bar.getByRole("button", { name: "Hidden (1)", exact: true }));
       await a.waitForTimeout(500);
       check("still hidden after a reload", await goes(hid));
       await bar.getByRole("button", { name: /^Hidden/ }).click();
       await hiddenList.waitFor();
       await a.screenshot({ path: path.join(OUT, "dc-hidden.png") });
-      await hiddenList.getByRole("button", { name: "Unhide", exact: true }).click();
+      const back = hiddenList.getByRole("button", { name: "Unhide", exact: true }); await whole(back); await back.click();
       check("Unhide brings it back and empties the stored list", (await comes(hid)) && Object.keys((await get("roxtra.hiddenGames"))?.items ?? {}).length === 0);
       await K.close(hiddenList);
     });
+    await del("roxtra.hiddenGames");
     await step("block list", async () => {
       // block list (keyword + creator rules kept next to the hidden games; same key)
       const nm = await first.evaluate((l) => l.querySelector(".game-card-name")?.getAttribute("title") ?? "");
@@ -173,7 +192,7 @@ try {
         await bar.getByRole("button", { name: /^Hidden/ }).click();
         const open = hiddenList.getByRole("button", { name: /^Block list/ }); await open.waitFor();
         check("Block list opens from the Hidden menu", (await open.count()) === 1);
-        await open.click();
+        await whole(open); await open.click();
         const win = a.getByRole("dialog", { name: "Block list" }), kw = win.getByRole("textbox", { name: "Keyword" }), cr = win.getByRole("textbox", { name: "Creator" });
         await whole(kw); await kw.fill(blockWord); await kw.press("Enter");
         check("the card whose name gave the keyword is hidden", await goes(hid), `word="${blockWord}" name="${nm}" stored=${JSON.stringify((await get("roxtra.hiddenGames"))?.keywords)}`);
@@ -193,6 +212,7 @@ try {
         await K.close(win);
       }
     });
+    await del("roxtra.hiddenGames");
     await step("playlists from cards", async () => {
       // playlists from cards. The built-in Bookmarks list is first in every popup and may or may not be stored yet: always address a list by NAME, never by position.
       await press(first, /^Add .* to a playlist$/);
@@ -281,12 +301,12 @@ try {
     await b.route(/rsvps\/counters/, (r) => api(r, { counters: { going: 1234 } }));
     await b.setViewportSize({ width: 1280, height: 420 }); // Description is below the fold
     await go(b, GAME);
-    await b.waitForSelector("#rx-gx-pl", { timeout: 40000 });
+    await shows(b, b.locator("#rx-gx-pl"));
     await b.locator(".game-description-container").scrollIntoViewIfNeeded(); await b.waitForTimeout(2500);
     check("Event reminders section is gone: nothing added to About, no events request", (await b.locator("#rx-ev").count()) === 0 && calls2.events === 0, JSON.stringify(calls2));
     // add to playlist from the game page
     const G = kit(b);
-    await b.click("#rx-gx-pl");
+    await clear(b); await b.click("#rx-gx-pl");
     await G.create("From game page");
     const st = await get("roxtra.playlists");
     const gp = st.lists.find((l) => l.name === "From game page")?.items?.[0];

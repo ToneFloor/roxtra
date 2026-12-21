@@ -84,6 +84,7 @@ export const profileRoutes = (log = [], world = { friend: true, status: "Request
   "https://users.roblox.com/v1/users": { data: [{ id: THEM, name: "them", displayName: "Them" }] },
   "https://groups.roblox.com/v1/users/*/groups/roles*": { data: [{ group: { id: 4199740 }, role: { name: "Video Star", rank: 1 } }] },
   "https://friends.roblox.com/v1/users/10/friends/statuses*": () => { log.push("live status"); return { json: { data: [{ id: THEM, status: world.status }] } }; },
+  "https://friends.roblox.com/v1/user/following-exists": { followings: [] }, // the profile area's "Follows you": a read, though Roblox wants a POST
   "https://friends.roblox.com/v1/my/trusted-friends/42/status": () => { log.push("live trust"); return { json: { status: world.trust } }; },
   "https://friends.roblox.com/v1/users/42/*trusted-friend*": (q) => { log.push(`POST ${q.url().split("/").at(-1)}`); return { json: {} }; },
 });

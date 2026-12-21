@@ -182,6 +182,7 @@ function makeCtx(name: string, page: Page, hit: Element | null, slot: HTMLElemen
     p.el.inert = true; // on its way out: it can't be pressed any more
     if (motion.leave && p.el.isConnected && !document.hidden) await Promise.race([motion.leave(p.el).catch(() => {}), wait(400)]);
     p.out(); p.el.inert = false;
+    p.el.hidden &&= p.el.isConnected; // the exit hid it: placed again later, it must show. A slot stays hidden until its own removal
   };
   return {
     name, page, signal, hit, slot,

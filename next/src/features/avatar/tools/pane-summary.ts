@@ -30,7 +30,7 @@ export const pane: Pane = (ctx, d) => {
     if (!mine.length) return;
     void rapOf(ctx, mine.map((a) => a.id)).then((rap) => {
       const v = limitedValue(mine as WAsset[], prices, rap), known = v.lines.filter((x) => x.source !== "none").length;
-      line.replaceChildren("Value of your Limiteds: ", mask(h("b", { class: "num" }, known ? formatRobux(v.total) + (known < v.lines.length ? "+" : "") : "unknown"), "robux"), known < v.lines.length ? ` (${v.lines.length - known} without a price)` : "");
+      line.replaceChildren(`Value of your ${v.lines.length === 1 ? "Limited" : `${v.lines.length} Limiteds`}: `, mask(h("b", { class: "num" }, known ? formatRobux(v.total) + (known < v.lines.length ? "+" : "") : "unknown"), "robux"), known < v.lines.length ? ` (${v.lines.length - known} without a price)` : "");
       line.title = v.lines.map((x) => `${x.name}: ${x.source === "none" ? "no price" : formatRobux(x.value) + (x.source === "rap" ? " average price" : " cheapest listing")}`).join("\n");
     });
   }
@@ -44,7 +44,7 @@ export const pane: Pane = (ctx, d) => {
         ctx.get("avatar.multiEquip") ? button({ label: "Put into the wear plan", size: "s", onPress: () => toPlan(l) }).el : null)] : []),
       h("p", null, h("b", null, [l.type, items(l.assets.length)].filter(Boolean).join(" · "))),
       costBox(ctx, l.assets, { prices: true, own: !foreign, onPrices: (p) => { groups.price(p); if (!foreign) limiteds(l, p, value); } }), value,
-      ...(l.colors ? [h("div", { class: "row" }, colorList(l.colors).map((c) => h("span", { class: "row small", title: c.hex }, h("span", { class: "dots" }, h("i", { style: { background: c.hex } })), c.label)))] : []),
+      ...(l.colors ? [h("div", { class: "row" }, colorList(l.colors).map((c) => h("span", { class: "row small", "data-color": "" }, h("span", { class: "dots" }, h("i", { style: { background: c.hex } })), c.label, h("span", { class: "muted" }, c.hex))))] : []),
       ...(l.scales ? [h("p", { class: "small muted" }, SCALE_KEYS.map((k) => `${k === "bodyType" ? "body type" : k} ${Math.round(l.scales![k] * 100)}%`).join(" · "))] : []),
       h("div", { class: "row" }, copyButton("Copy ids", () => assetIdsText(l)), copyButton("Copy list", () => itemListText(l)), copyButton("Copy look code", () => encodeLook(l))));
     list.replaceChildren(groups.el);

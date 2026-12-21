@@ -145,7 +145,7 @@ try {
   await step("own categories", async () => {
     // 3. own categories: the Organize button on a request, filter by it, counts, persistence
     const pop = page.locator('[role=dialog][aria-label^="Organize "]');
-    await row(301).getByRole("button", { name: "Organize plain" }).click(); await whole(pop);
+    const edit = row(301).getByRole("button", { name: "Organize plain" }); await whole(edit); await edit.click(); await whole(pop); // the row fades back in after the filter, and a press on something half visible does not count
     await pop.getByRole("button", { name: "Manage categories" }).click();
     const field = pop.getByLabel("New category", { exact: true }); await whole(field); await field.fill("Family"); await pop.getByRole("button", { name: "Add", exact: true }).click();
     await pop.getByLabel("Name of Family", { exact: true }).waitFor();

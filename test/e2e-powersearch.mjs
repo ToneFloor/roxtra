@@ -39,6 +39,9 @@ try {
   const rows = () => page.$$eval("#rx-ps-list [role=option]", (els) => els.map((e) => ({ id: e.id, sel: e.getAttribute("aria-selected"), t: e.querySelector(".rx-ps-t")?.textContent ?? "", s: e.querySelector(".rx-ps-s")?.textContent ?? "", img: !!e.querySelector("img") })));
   const headers = () => page.$$eval("#rx-ps-list .rx-ps-hd span", (els) => els.map((e) => e.textContent));
   const waitRows = (fn, ms = 20000) => page.waitForFunction(fn, null, { timeout: ms });
+  // real answers of the real site: when they stay away, say what Roblox said and what the window shows
+  const said = []; page.on("response", (r) => { if (SRC(r.url())) said.push(`${r.status()} ${SRC(r.url())}`); }); page.on("requestfailed", (r) => { if (SRC(r.url())) said.push(`${r.failure()?.errorText} ${SRC(r.url())}`); });
+  const found = (fn, ms) => waitRows(fn, ms).catch(async () => { throw new Error("No results: " + JSON.stringify({ asked: reqs.slice(from).map((x) => x.u.slice(0, 140)), said: said.slice(-6), box: await page.inputValue(".rx-ps-in", { timeout: 1000 }).catch(() => null), focused: await page.evaluate(() => { const i = __q(".rx-ps-in"); return !!i && i.getRootNode().activeElement === i; }), hidden: await page.evaluate(() => document.visibilityState), status: await page.locator(".rx-ps-status").allInnerTexts(), rows: (await rows()).slice(0, 4).map((x) => x.t) })); });
 
   // ── idle cost ───────────────────────────────────────────────────────────────
   await page.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" });
@@ -129,20 +132,26 @@ try {
   check("search saved to local history", hist?.[0]?.q === "builderman");
 
   });
-  await part("experiences, items, communities", async () => {
+  await part("recent searches", async () => {
   // ── experiences, items, communities by prefix ───────────────────────────────
   await page.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" });
   await page.waitForSelector("#rx-ps-btn", { timeout: 15000 });
   await page.click("#rx-ps-btn");
   // the window is loaded when it is needed: opening is async on the first click of a page
   check("the header button opens it", !!(await page.waitForSelector(".rx-ps-in", { timeout: 3000 }).catch(() => null)));
+  check("opened by the button, the box has the focus", !!(await until("focus", () => page.evaluate(() => { const i = __q(".rx-ps-in"); return !!i && i.getRootNode().activeElement === i; }), 2000).catch(() => false)));
   // empty state shows the remembered search
   await waitRows(() => __qa("#rx-ps-list [role=option]").length >= 1);
   r = await rows(); check("empty state lists recent searches", (await headers())[0] === "Recent searches" && r[0].t === "builderman");
   await shot("3-recent");
+  });
+  // each of these three stands on its own: its own text in the open window
+  const ready = async () => { if (!/\/charts/.test(page.url())) await page.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" }); if (!await box.count()) { await page.waitForSelector("#rx-ps-btn", { timeout: 15000 }); await box.open(); } await page.fill(".rx-ps-in", ""); await page.focus(".rx-ps-in"); };
+  await part("experiences", async () => {
+  await ready();
   from = reqs.length;
   await page.keyboard.type("#adopt me", { delay: 30 });
-  await waitRows(() => /Experiences/.test(__q("#rx-ps-list")?.textContent ?? "") && __qa("#rx-ps-list [role=option]").length >= 3);
+  await found(() => /Experiences/.test(__q("#rx-ps-list")?.textContent ?? "") && __qa("#rx-ps-list [role=option]").length >= 3);
   await page.waitForTimeout(1500);
   c = countSince(from); r = await rows(); hd = await headers();
   check("# searches experiences only (one request)", JSON.stringify(c) === '{"games":1}' && hd.length === 1 && hd[0] === "Experiences", JSON.stringify(c) + hd);
@@ -150,21 +159,25 @@ try {
   const mode = await page.textContent(".rx-ps-mode"); check("mode chip shows Experiences", mode === "Experiences");
   await shot("4-experiences");
 
-  await page.fill(".rx-ps-in", ""); await page.keyboard.type("$dominus", { delay: 30 });
-  from = reqs.length;
-  await waitRows(() => /Marketplace/.test(__q("#rx-ps-list")?.textContent ?? "") && __qa("#rx-ps-list [role=option]").length >= 3, 40000);
+  });
+  await part("items", async () => {
+  await ready(); from = reqs.length; await page.keyboard.type("$dominus", { delay: 30 });
+  await found(() => /Marketplace/.test(__q("#rx-ps-list")?.textContent ?? "") && __qa("#rx-ps-list [role=option]").length >= 3, 40000);
   await page.waitForTimeout(1200);
   r = await rows(); hd = await headers();
   check("$ searches marketplace items", hd[0] === "Marketplace" && r.some((x) => /Dominus/i.test(x.t)), r.slice(0, 3).map((x) => x.t).join("|"));
   check("item request count for this query is at most one", (countSince(from).items ?? 0) <= 1, JSON.stringify(countSince(from)));
   await shot("5-items");
 
-  await page.fill(".rx-ps-in", ""); await page.keyboard.type("&pinewood", { delay: 30 });
-  await waitRows(() => /Communities/.test(__q("#rx-ps-list")?.textContent ?? "") && __qa("#rx-ps-list [role=option]").length >= 2);
+  });
+  await part("communities", async () => {
+  await ready(); await page.keyboard.type("&pinewood", { delay: 30 });
+  await found(() => /Communities/.test(__q("#rx-ps-list")?.textContent ?? "") && __qa("#rx-ps-list [role=option]").length >= 2);
   r = await rows(); check("& searches communities with member counts", /members/.test(r[0].s) && /pinewood/i.test(r[0].t), r[0].t + " | " + r[0].s);
 
   });
   await part("local", async () => {
+  await ready();
   // ── local: pages, id chooser, link paste ────────────────────────────────────
   await page.fill(".rx-ps-in", ""); from = reqs.length; await page.keyboard.type(">trad", { delay: 20 });
   await page.waitForTimeout(600);

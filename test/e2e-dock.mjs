@@ -126,7 +126,8 @@ try {
 
   // 2b. What floats on every page: the streamer pill, and the layout editor from the gear menu (page scripts must not open it)
   await part("floaters", async () => {
-    await setSettings({ "streamer.preset": "recording" });
+    // only one part is hidden, and not the chat: Streaming and Recording mask the chat, and a masked chat takes no clicks on purpose
+    await setSettings({ "streamer.preset": "custom", ...Object.fromEntries(["robux", "ownName", "friends", "chat", "groups", "amounts", "trades", "servers", "personal", "roxtra"].map((p) => [`streamer.p.${p}`, p === "servers"])) });
     await go("https://www.roblox.com/transactions", PAGE(`<div id="content"><h1>My Transactions</h1></div>`, { nav: true }));
     const pill = page.locator("#rx-streamer-pill:not([data-rx-leaving])"), lay = page.locator("#rx-lay"), floats = (m, what) => check(`${what}: the streamer pill was measured`, m.rx.some((r) => /Streamer mode/.test(r.id) && r.fixed), JSON.stringify(m.rx.map((r) => r.id)));
     await pill.waitFor();

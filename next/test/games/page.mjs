@@ -54,6 +54,12 @@ export async function until(get, want, what, ms = 8000) {
   for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 60))) { got = await get().catch((e) => String(e)); if (want instanceof RegExp ? want.test(got) : got === want) return; }
   assert.fail(`${what}: wanted ${want}, got ${JSON.stringify(got)}`);
 }
+/** Wait until it is fully there: the kit ignores a press on something that is still fading in, and Playwright presses as soon as it stands still. */
+export async function whole(at) {
+  await at.waitFor();
+  await until(() => at.evaluate((e) => { let o = 1; for (let x = e; x; x = x.assignedSlot ?? x.parentElement ?? x.getRootNode().host) o *= Number(getComputedStyle(x).opacity); return String(o); }), "1", "fully visible");
+}
+export const press = async (at) => { await whole(at); await at.click(); };
 /** Pick from one of the kit's menus, once it can be seen: the kit refuses a press on something that is still fading in. */
 export async function choose(p, at, label, option) {
   await p.locator(at).getByRole("button", { name: label }).click();

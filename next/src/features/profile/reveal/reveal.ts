@@ -3,7 +3,7 @@
 import { h, type Ctx } from "../../../core";
 import { thumb } from "../../../core/lookups";
 import { ApiError, read } from "../../../core/net";
-import { enter, mask } from "../../../ui";
+import { enter, mask, pageCss } from "../../../ui";
 import { people } from "../people.shared";
 import type { Person } from "../parse.shared";
 import { noRealName } from "../person";
@@ -24,7 +24,7 @@ a.rx-rv-pic{position:absolute;inset:0;border-radius:50%;pointer-events:auto}a.rx
 type Who = Person & { banned: boolean };
 
 export function reveal(ctx: Ctx): void {
-  ctx.style(CSS);
+  pageCss(CSS); // brings the colours too: on the Friends page nothing else of ours may be there to do it
   let turn: Promise<unknown> = Promise.resolve(); // blank cards are asked about one by one
   const asked = new Map<number, Promise<Who | null>>(); // one question per person: Roblox redraws its cards all the time
   const user = (id: number): Promise<Who | null> => {

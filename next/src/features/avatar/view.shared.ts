@@ -56,7 +56,7 @@ export async function pricesOf(life: Life, ids: readonly number[]): Promise<Map<
 }
 const priceText = (d?: PriceInfo): string => {
   const { kind, price } = classify(d);
-  return kind === "free" ? "Free" : kind === "unknown" ? "" : price === null ? (kind === "limited" ? "Limited, none for sale" : "Off sale") : formatRobux(price);
+  return kind === "free" ? "Free" : kind === "unknown" ? "" : price === null ? (kind === "limited" ? "Limited, none for sale" : "Off sale") : (kind === "limited" ? "Limited · " : "") + formatRobux(price);
 };
 
 // ── a look ──

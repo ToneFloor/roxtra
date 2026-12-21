@@ -247,7 +247,7 @@ Proof is the check name in the old script, shortened. "Unit" is `test/unit/<name
 
 | Rule | Proof |
 | --- | --- |
-| Roblox's Unfriend is held back until a real Yes, then runs once | e2e-friendactions |
+| Roblox's Unfriend is held back until a real Yes, then one unfriend is sent for the id in the question. Roblox's button is never pressed for the user | `account-actions.test.mjs`, e2e-friendactions |
 | A script-made click on Yes does nothing | e2e-friendactions |
 | Cancel has focus; Escape cancels | e2e-friendactions |
 | Account changed while the box is open: no replay | e2e-social "account switch prevents native replay" |
@@ -398,7 +398,7 @@ New:
 - Selecting a person needs a real press on a visible card.
 - A call with no clear answer says "This may have worked", with a link to the profile. It is not sent again.
 - Bulk removal saves progress per person, so a closed tab does not lose who was removed.
-- If Roblox's Unfriend button is gone after Yes, say: "Roblox closed its menu. Open it and press Unfriend again." (P7)
+- Unfriend on a profile is sent by us for the id in the question, never by pressing Roblox's button: its page swaps profiles without a reload, so that button may still belong to somebody else. This also ends P7. A message with "Reload" says why Roblox's buttons still show the old state. Cancel request and trusted friend never pressed a button of Roblox; they send by id too.
 
 ### Home: look and motion
 
@@ -621,6 +621,10 @@ After `node next/build.mjs --test`, with `RX_OUT=dist-next-test`, in `next/test/
 
 - All five run in steps now: a failed step prints `FAIL` with its error, the next one still runs, and the exit code is 1. A step that builds on a failed one fails too, so read the first `FAIL` first.
 
+- `requests` stopped on 22f9d81 with the panel still open after the tab changed. **Cause not found by reading**: the closing code is right when replayed in Node. The panel now also closes when Roblox's cards change, not only on the address, and a panel whose code is still loading no longer opens on the wrong tab. If the check stops again, its message says whether the panel was told to close.
+- `profile` counted two `following-exists` requests of the profile area ("Follows you"). It is a read that Roblox wants as a POST, so the mock answers it now; every other unanswered friends request still fails the script.
+- Settings that flip while a feature runs (`on: { any }` does not restart it): Cancel request and trusted friend each follow their own setting. The Unfriend question reads its setting at the press. The Friends row and Continue already watched all of theirs. The requests panel follows the tag settings while it is open.
+
 Old scripts: mine are done, see section 9. Partly mine: `e2e-homelayout`, `e2e-motd`, `e2e-reveal`, `e2e-peekgroups-trusted`, `e2e-bars`, `e2e-playtime`, `e2e-notify`, `e2e-tiles`. The new selectors:
 
 | Old | New |
@@ -687,6 +691,7 @@ Player counts now make their own request instead of sharing core's `experience`,
 
 | Script | Was | Is now | Why |
 | --- | --- | --- | --- |
+| friendactions, social | after Yes, Roblox's own Unfriend runs exactly once | exactly one unfriend request for the person in the question, and Roblox's button is not pressed | an old profile behind that button would lose the wrong friend |
 | friendactions | name in the window's heading | in its text | decisions 11, 45 |
 | friendcat | classes `rx-pop-in`, `rx-closing` | a running animation while it opens and closes | the kit moves it |
 | friendcat | "Manage categories…"; three controls on a profile | "Manage categories"; tags and one "Organize" button | one box for everything |

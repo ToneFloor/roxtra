@@ -20,4 +20,10 @@ await run("transactions", {}, async (b, check) => {
 
   await b.set({ "streamer.preset": "off" }); const bad = await b.page("/transactions", body, routes({ [`${BASE}transactions?*`]: async () => ({ json: { data: null } }) })); await bad.getByRole("button", { name: "Spending" }).click();
   await bad.getByText(/Could not load your transactions/).first().waitFor(); check("an answer that makes no sense is an error, not an empty list", await bad.getByRole("button", { name: "Try again" }).count() > 0);
+  await bad.close();
+  // no title from Roblox: the button floats, right above where the chat bar would be, and goes to the title when that comes after all
+  const bare = await b.page("/transactions", html("<p>unknown markup</p>"), routes()), spend = bare.getByRole("button", { name: "Spending" }); await spend.waitFor();
+  const r = await spend.boundingBox(); check("without a title the button floats at the bottom right", r.y > 900 - 80 && r.x + r.width > 1280 - 60, r);
+  await bare.evaluate(() => document.querySelector("#content").prepend(Object.assign(document.createElement("h1"), { textContent: "My Transactions" })));
+  await until(bare, "one button, on the title's line", async () => await spend.count() === 1 && (await spend.boundingBox())?.y < 200); check("a late title still gets it", true);
 });

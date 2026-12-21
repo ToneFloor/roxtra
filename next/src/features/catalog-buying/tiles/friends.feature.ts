@@ -1,5 +1,5 @@
 // Friends who are in this game now, on its tile. One friends list and one presence lookup on the first hover, asked again on a later hover after
-// two minutes, never on a timer. What Home's friends row already asked is used as it is.
+// two minutes, never on a timer. On Home the people in Roblox's friends row are taken, so what Home already asked is used as it is.
 import { h, hides, type Feature, type Start } from "../../../core";
 import { person, presence, rows, thumb, id, type Presence } from "../../../core/lookups";
 import { read, viewer } from "../../../core/net";
@@ -11,6 +11,8 @@ import { complete, gameOf, tilePart, type Game } from "./overlay.shared";
 import type { PlayerCard } from "./player";
 
 const MAX = 400, DWELL = 450;
+/** Whoever stands in Home's friends row: Roblox puts friends who are playing first there. */
+const inRow = () => [...new Set([...document.querySelectorAll('.friends-carousel-tile a[href*="/users/"]')].flatMap((a) => id(Number(/\/users\/(\d+)/.exec(a.getAttribute("href") ?? "")?.[1])) ?? []))];
 export const feature: Feature = { on: { all: ["discover.tileButtons", "discover.tileFriends"] }, pages: ["home", "charts"], when: { hover: TILE } };
 export const start: Start = (ctx) => {
   ctx.style(`.rx-tb-fr{display:flex;margin-top:auto;padding-left:6px;min-width:0}.rx-tb-av.rx-tb-av,.rx-tb-more.rx-tb-more{flex:none;display:grid!important;place-items:center;width:var(--b)!important;height:var(--b)!important;min-width:0!important;margin:0 0 0 -6px!important;padding:0!important;border:0!important;border-radius:50%!important;background:var(--rx-surface-2)!important;box-shadow:0 0 0 2px var(--rx-surface-0);color:var(--rx-text-strong)!important;font:600 11px/1 var(--rx-font)!important;overflow:hidden;cursor:pointer;pointer-events:auto}.rx-tb-more{cursor:default}.rx-tb-av img{display:block;width:100%;height:100%;object-fit:cover}`);
@@ -20,7 +22,7 @@ export const start: Start = (ctx) => {
   const load = () => asking ??= (async () => {
     const me = viewer();
     if (!me) return;
-    const list = await read(ctx, `https://friends.roblox.com/v1/users/${me}/friends`, { private: true, retry: false, parse: (v) => rows(v).flatMap((r) => id(r["id"]) ?? []) });
+    const row = inRow(), list = row.length ? row : await read(ctx, `https://friends.roblox.com/v1/users/${me}/friends`, { private: true, retry: false, parse: (v) => rows(v).flatMap((r) => id(r["id"]) ?? []) });
     seen = (await Promise.all(list.slice(0, MAX).map((f) => presence(ctx, f)))).filter((p) => p !== null);
   })().catch(() => { /* no list: no friends on the tile, asked again after two minutes */ }).finally(() => { asking = null; at = Date.now(); });
 
