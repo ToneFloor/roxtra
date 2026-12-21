@@ -1,13 +1,13 @@
 // Payments: nothing is paid twice, whatever happens to the answer. Each test names the break that makes it fail.
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
-import { loadOld } from "./old.mjs";
+import { area, loadOld } from "./old.mjs";
 
 let store;
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
 beforeEach(() => {
   store = {};
-  globalThis.chrome = { cookies: { get: async () => ({ value: "login-a" }) }, storage: { local: { // slow on purpose, like the real one
+  globalThis.chrome = { cookies: { get: async () => ({ value: "login-a" }) }, storage: { session: area(), local: { // slow on purpose, like the real one
     get: async (k) => { await new Promise((r) => setTimeout(r, 3)); return structuredClone(k in store ? { [k]: store[k] } : {}); },
     set: async (o) => { await new Promise((r) => setTimeout(r, 3)); Object.assign(store, structuredClone(o)); },
   } } };

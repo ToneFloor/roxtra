@@ -1,14 +1,16 @@
 // Each tool group is its own file, with its own copy of everything it imports. What must exist only once is handed over here: the switcher's
 // lock, the payment record and the files that arrived.
 import type { AccountsForMcp } from "../areas";
-import type { Job, Ledger } from "../areas";
+import type { Job, Payments } from "../areas";
 import type { StagedFile } from "./files";
 import type { Failure } from "./value";
 
 export type Host = {
   /** Throws while the switcher is not there: the call fails and nothing is sent. */
   accounts(): AccountsForMcp;
-  ledger: Ledger;
+  /** The payment record, and the readers of prices and purchase answers. */
+  pay: Payments;
+  ledger: Payments["ledger"];
   getJob(id: string): Promise<Job | null>;
   findJob(match: (j: Job) => boolean): Promise<Job | null>;
   saveJob(j: Partial<Job> & { kind: string; state: string }): Promise<Job>;
