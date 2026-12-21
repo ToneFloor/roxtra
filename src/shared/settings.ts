@@ -420,7 +420,7 @@ export const OPTIONS: Opt[] = [
   { id: "games.altText", page: "/games", keywords: "alt text thumbnail picture description accessibility image caption", group: "Games", type: "toggle", default: true,
     label: "ALT button on game pictures",
     desc: "Game pictures that carry a description get a small ALT button in their corner; click it to read the description over the picture. Pictures whose description is just the game's name are skipped. Nothing is loaded." },
-  { id: "games.aiThumbNotice", page: "/games", keywords: "ai generated thumbnail build disclosure", group: "Games", type: "toggle", default: true,
+  { id: "games.aiThumbNotice", page: "/games", keywords: "ai generated thumbnail build disclosure", group: "Games", type: "toggle", default: false,
     label: "AI thumbnail notice",
     desc: "Says under the maturity label when a game thumbnail was likely made with Roblox Build. An educated guess, not a confirmation. Reads up to 5 thumbnail records once the label is on screen." },
   { id: "games.badgeQuota", page: "/games", keywords: "free badge quota create badges left today developer", group: "Games", type: "toggle", default: false,

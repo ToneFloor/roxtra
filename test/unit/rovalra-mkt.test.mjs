@@ -63,6 +63,6 @@ test("attributes from class names, sold-in-experiences flag", () => {
 
 test("registry: new switches, defaults, all read-only", () => {
   const by = Object.fromEntries(OPTIONS.map((o) => [o.id, o]));
-  const want = { "catalog.heroUnits": false, "items.previousPrice": true, "items.friendsOwnSince": true, "items.recentChanges": true, "games.aiThumbNotice": true, "item.attributes": true };
+  const want = { "catalog.heroUnits": false, "items.previousPrice": true, "items.friendsOwnSince": true, "items.recentChanges": true, "games.aiThumbNotice": false, "item.attributes": true }; // aiThumbNotice OFF: it labels a creator's work on a guess (owner decides)
   for (const [id, def] of Object.entries(want)) { assert.equal(by[id]?.default, def, id); assert.equal(by[id].risk, undefined, id); }
 });

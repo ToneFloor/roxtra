@@ -23,14 +23,16 @@ for (const route of catalogRoutes.keys()) PAGES[route] = "https://www.roblox.com
 // Chrome, 2026-12-17. Raw bytes including the three universal files. Allow 5% growth. (avatar: 151997 before the Avatar Studio became a lazy module)
 // 2026-12-21 rovalra wave 2: core.js carries 14 new setting defaults + their account-action ids (home, discover, friends, transactions);
 // home/discover also carry the lazyWhen line for content/privatequick-ui.js (games lane).
+// 2026-12-21 rovalra wave 2 (66 RoValra ports merged): re-measured from the merged build. core.js +1.3 KB = ~60 new setting
+// defaults; each page bundle at most +1.5 KB of lazyWhen loaders (the features are lazy modules). Pages also carry main's growth since 2026-12-17.
 const MEASURED = {
-  home: ["page-home", 130500], game: ["page-game", 195925], profile: ["page-profile", 129347],
+  home: ["page-home", 139073], game: ["page-game", 195925], profile: ["page-profile", 136799],
   item: ["page-item", 147544], bundle: ["page-bundle", 142927], catalog: ["page-catalog", 143003], // +120 (2026-12-19): item RAP tip reads marketplace-sales resale-data (economy's froze 2025-01-31) and the sell calculator only on Limiteds; +368: Quick buy gate (src/content/quickBuyGate.ts, 2026-12-17); +400: security review 2026-12-19 (api.ts host guard: credentials + CSRF only to *.roblox.com)
   avatar: ["page-avatar", 58130], // 58130 (2026-12-20): avatar.studio hook (the ROXTRA Avatar Editor, RoAvatar-based, is the extension page avatar/page/ + lazy content/avatar-app.js) + main merges; +100 (2026-12-19): avatar.quick hook (quick tools under the preview; UI is the lazy content/avatar-grid.js) + its default in core; +440 (2026-12-19): avatar-main.js 403-gated CSRF retry + rejected-fetch refresh + main universal growth; +5960 (2026-12-19): content/avatar-main.js, the page-world list fixer (PATCH v4/avatar + set-wearing-assets, click-matched) for Equip multiple accessories (6.5 KB, must be at document_start to see Roblox's first avatar read; the grid click hook it replaces is gone from page-avatar.js); +458 (2026-12-19): Equip multiple accessories click hook + "Advanced" button finder (~1.1 KB; logic is the lazy content/avatar-grid.js); core/idle had already used ~1.7 KB of the 5% since 48142; 2026-12-19 ROXTRA avatar editor: +~230 hook (content/avatar-aved.js is lazy), the Advanced button finder moved into lazy content/avatar-grid.js (-~560)
-  account: ["page-account", 70695], discover: ["page-discover", 120200],
-  friends: ["friends", 138500], inventory: ["inventory", 76687], communities: ["groupextras", 89055], // +280 (2026-12-20, RoValra ports): friends carries core.js, which grew by 12 new setting defaults + the hide.* attribute (the sheet itself is the lazy content/hide.css); security review 2026-12-19: api.ts host guard (credentials + CSRF only to *.roblox.com); friends +434 (2026-12-19): neutral pending card while a banned-friend lookup runs, "On this page" label on the filter chips
-  trades: ["trades", 112001], transactions: ["transactions", 81000], // +170 (2026-12-20, RoValra ports): core.js carries 12 new setting defaults + the hide.* attribute; security review 2026-12-19: api.ts host guard (credentials + CSRF only to *.roblox.com)
-  buyhelpers: ["buyhelpers", 69329], banned: ["banned", 63538],
+  account: ["page-account", 70695], discover: ["page-discover", 127312],
+  friends: ["friends", 146563], inventory: ["inventory", 76687], communities: ["groupextras", 89055], // +280 (2026-12-20, RoValra ports): friends carries core.js, which grew by 12 new setting defaults + the hide.* attribute (the sheet itself is the lazy content/hide.css); security review 2026-12-19: api.ts host guard (credentials + CSRF only to *.roblox.com); friends +434 (2026-12-19): neutral pending card while a banned-friend lookup runs, "On this page" label on the filter chips
+  trades: ["trades", 118513], transactions: ["transactions", 86229], // +170 (2026-12-20, RoValra ports): core.js carries 12 new setting defaults + the hide.* attribute; security review 2026-12-19: api.ts host guard (credentials + CSRF only to *.roblox.com)
+  buyhelpers: ["buyhelpers", 72947], banned: ["banned", 63538],
   // bundle 142927, catalog 143003 (2026-12-20, both bundle itemextras.ts): File row learns the asset kind (Template / Audio / Image / Texture / Mesh buttons, shared/assetkind.ts) + the icon tools next to the cart (~3 KB, shared/itemfile.ts)
   messages: ["page-misc", 43414], privateserver: ["page-misc", 43414], // 2026-12-19: loader only (525 B); the views are lazy modules
 };
@@ -54,9 +56,9 @@ function checkBudget(dir) {
   const universal = [start, theme, idle];
   assert.deepEqual(pages.other.files, universal);
   const size = (file) => fs.statSync(path.join(dir, file)).size;
-  budget("document_start JS", size(start), 22104);
+  budget("document_start JS", size(start), 24227);
   budget("document_start CSS", size(theme), 7373);
-  budget("document_idle JS on every page", size(idle), 13570); // +298 (2026-12-19, security M1/M2): Switch Accounts only inside the open gear menu and only when visible; gear item opens settings through an isolated-world hook
+  budget("document_idle JS on every page", size(idle), 14320); // +298 (2026-12-19, security M1/M2): Switch Accounts only inside the open gear menu and only when visible; gear item opens settings through an isolated-world hook
 
   const expected = [...universal];
   for (const [route, [name, bytes]] of Object.entries(MEASURED)) {

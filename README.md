@@ -4,6 +4,8 @@ Upgrades for the Roblox website. Everything is saved on your own computer: there
 
 > Shared with friends. Please don't re-upload it or post the zip publicly.
 
+Many features use code from [RoValra](https://github.com/NotValra/RoValra) (GPL-3.0). All credits: [CREDITS.md](CREDITS.md).
+
 ## Install (2 minutes)
 
 Works in **Chrome, Brave, Vivaldi and Edge** on Windows, Mac and Linux.
