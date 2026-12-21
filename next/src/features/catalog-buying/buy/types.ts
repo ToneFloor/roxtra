@@ -42,8 +42,8 @@ export type Order = {
   readonly ids?: Readonly<Record<string, string | number>>;
   /** `token`: put it in the body where Roblox takes an idempotency key. */
   request(token: string): PurchaseRequest;
-  /** Default: the marketplace's answers. Use `plainAnswer` when the HTTP status says it all. */
-  answer?(status: number, body: unknown): Outcome;
+  /** Default: the marketplace's answers. "status": the HTTP status says it all (private servers). */
+  answer?: "status" | ((status: number, body: unknown) => Outcome);
 };
 export type PageKind = "buy" | "buy_resale" | "ps_renew" | "ps_create";
 
