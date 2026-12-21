@@ -49,7 +49,7 @@ export function dedupe<T extends Keyed>(events: readonly T[], seen: unknown, now
 
 // ── pop-ups ──
 export type Note = { id: string; title: string; message: string };
-const ID = "rxn:";
+export const ID = "rxn:";
 export const noteId = (kind: "g" | "u" | "t" | "i" | "b" | "pm", a: number, now: number, b?: number): string => `${ID}${kind}:${a}:${b === undefined ? "" : `${b}:`}${now}`;
 export const robux = (n: number): string => `R$ ${Math.round(n).toLocaleString("en-US")}`;
 /** While streaming: that something happened, and nothing else. The click still goes to the right page. */
