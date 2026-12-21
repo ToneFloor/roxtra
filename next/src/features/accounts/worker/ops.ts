@@ -1,18 +1,18 @@
 // What the Accounts page, the Switch Accounts window and MCP can do with saved accounts.
 // Everything runs in one queue (login.ts): a check puts another login in the browser for a moment, so two must never overlap.
 // Lists, errors and answers never carry a login. The one exception is the export the user asked for.
-import { readSettings } from "../../../core/settings/store";
-import type { AccountsForMcp, AccountPick } from "../public.shared";
+import { forget as forgetViewer, readSettings } from "../../../core/worker";
+import type { AccountsForMcp, AccountPick } from "../public";
 import { loginOf, makeLock, passphraseProblem, relock, seal, unlockKey, unseal } from "../vault/crypto";
 import {
   type Account, AcctError, checkCookie, Damaged, dropAccount, makeAccount, MAX_ACCOUNTS, moveAccount, patchAccount, type Profile, type PublicAccount, putAccount, redact, scrub, type Sealed, type Vault, type Who,
 } from "../vault/format";
 import { exportJson, parseImport } from "../vault/transfer";
-import { alone, changed, digest, endSwap, getLive, isSwapping, type Live, loginMark, mustBe, removeLive, together, WWW } from "./login";
-import { forgetViewer, headshot, whoAmI } from "./roblox";
+import { alone, changed, digest, endSwap, getLive, isSwapping, K_MARKER, type Live, loginMark, mustBe, removeLive, together, useState, WWW } from "./login";
+import { headshot, whoAmI } from "./roblox";
 import { isOurWindow, mayAsk, ownUrl, PAGE, windowMoved } from "./senders";
 import {
-  answerQuestion, dropQuestion, K_KEY, K_MARKER, K_PENDING, K_VAULT, keyFor, lookAtMarker, type Question, rawVault, readMarker, readVault, recover, renewedFor, savedLogin, tryLogin, unfinished, writeVault,
+  answerQuestion, dropQuestion, K_KEY, K_PENDING, K_VAULT, keyFor, lookAtMarker, type Question, rawVault, readMarker, readVault, recover, renewedFor, savedLogin, tryLogin, unfinished, writeVault,
 } from "./swap";
 
 type Sender = chrome.runtime.MessageSender;
@@ -34,6 +34,9 @@ async function settle(): Promise<void> {
   await recover();
   if (isSwapping()) throw unfinished();
 }
+
+/** Another account may be signed in from here on. The switch itself is done, so this never fails it. */
+const forget = (): Promise<void> => forgetViewer().catch(() => undefined);
 
 // ── saving ──
 async function sealed(v: Vault, p: Profile, cookie: string, key: string): Promise<Account> {
@@ -160,7 +163,7 @@ async function reloadTabs(): Promise<{ reloaded: number; of: number }> {
 }
 async function swapTo(a: Account, live: Live | null, key: string): Promise<Who> {
   const who = (await tryLogin(await savedLogin(a.id, key), live, key, a))!; // read again: leaving may just have saved a renewed copy
-  await forgetViewer();
+  await forget();
   refreshPicture(who.userId);
   return who;
 }
@@ -179,7 +182,7 @@ async function addAnother(_: Input, sender: Sender) {
   if (live && who) await saveLogin(v, key, live, who);
   await mustBe(live?.value);
   await removeLive(live?.value);
-  await forgetViewer();
+  await forget();
   await chrome.tabs.update(sender.tab!.id!, { url: WWW + "login" });
   return {};
 }
@@ -322,7 +325,7 @@ export const OPS: Record<string, (m: Input, sender: Sender) => Promise<object>> 
   state, switch: switchTo, unlock, saveCurrent, addAnother, preview, confirmAdd, cancelPending: async (m) => { await takePending(m.ticket); return {}; },
   patch: (m) => edit(m, (v, id) => patchAccount(v, id, m)), move: async (m) => move(m), remove: (m) => edit(m, dropAccount), dropUnreadable,
   setLock, changeLock, lockNow, wipe, exportAll, importAll, resetRecovery,
-  resolveRecovery: async (m) => { await answerQuestion(m.ticket, m.action); await forgetViewer(); return {}; },
+  resolveRecovery: async (m) => { await answerQuestion(m.ticket, m.action); await forget(); return {}; },
 };
 /** These work while a cut-off check is unfinished. Everything else tidies up first, or stops. */
 const DURING = new Set(["state", "unlock", "lockNow", "cancelPending", "resolveRecovery", "resetRecovery", "wipe"]);
@@ -356,8 +359,9 @@ export async function openPage(): Promise<void> {
   await chrome.tabs.update(t.id, { active: true });
   await chrome.windows.update(t.windowId, { focused: true }).catch(() => undefined);
 }
-/** At every start of the worker, before anybody asks who is signed in. Until it is done loginMark() answers null. */
+/** After a start of the worker that finds a marker. Until it is done loginMark() answers null. */
 export const start = (): Promise<unknown> => alone(() => recover()).catch(() => undefined); // the next operation tries again
+export { useState };
 
 // ── MCP ──
 const needOn = async (): Promise<void> => { if (!await isOn()) throw off(); };
@@ -429,7 +433,7 @@ export const mcp: AccountsForMcp = {
     if (!isSwapping()) return { resolved: true, action: "auto" };
     if (!q) throw unfinished();
     await answerQuestion(q.ticket, action);
-    await forgetViewer();
+    await forget();
     return { resolved: true, action };
   }),
 };
