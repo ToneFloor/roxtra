@@ -188,6 +188,11 @@ const lazy = {
   "content/profilemore-ui": "src/content/profileMore.ts", // social links, Follows you, ID verification, community roles on profiles (RoValra ports), imported by pages/profile.ts
   "content/gametools-ui": "src/content/gameTools.ts", // ALT text, free badge quota, server restart/shutdown on game pages (RoValra ports), imported by pages/game.ts
   "content/privateserver-ui": "src/content/privateServer.ts", // private server overview on /private-server/configure, imported by pages/misc.ts while servers.privatePage is on
+  "content/hero-ui": "src/content/heroUnits.ts", // Marketplace hero banners (catalog.heroUnits), pages/catalog.ts
+  "content/prevprice-ui": "src/content/previousPrice.ts", // previous price on item pages and off-sale cards, pages/item|bundle|catalog.ts
+  "content/friendsince-ui": "src/content/friendSince.ts", // "When did they get it?", imported by itemextras.ts once friends who own it are shown
+  "content/aithumb-ui": "src/content/aiThumb.ts", // "likely AI generated with Build" notice, pages/game.ts
+  "content/attrs-ui": "src/content/itemAttributes.ts", // extra item attributes, pages/item.ts
 };
 // Stylesheets pulled in with @import only while their setting is on (web_accessible, never in a manifest injection):
 const lazyCss = {

@@ -52,6 +52,9 @@ const CSS = `
 #rx-more .rx-rec img,#rx-more .rx-rec .rx-ph{width:36px;height:36px;border-radius:var(--rx-r1);flex:none;background:var(--rx-surface-3)}
 #rx-more .rx-rec a{color:var(--rx-link);font-weight:600;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
 #rx-more .rx-rec .rx-meta{min-width:0;flex:1;font-size:12px}
+#rx-more .rx-chg{display:inline-block;margin:0 0 0 4px;padding:0 6px;border-radius:99px;background:var(--rx-surface-3);font-weight:700}
+#rx-more .rx-chg.rx-down,#rx-more .rx-chg.rx-back{color:var(--rx-pos)}#rx-more .rx-chg.rx-up,#rx-more .rx-chg.rx-off{color:var(--rx-neg)}
+#rx-more .rx-since{margin-top:4px;font-size:12px}
 #rx-more .rx-x{cursor:pointer;border:0;background:none;color:inherit;opacity:.6;font-size:16px}
 `;
 
@@ -107,6 +110,8 @@ async function saveRecent(uid: number | null, list: Recent[]): Promise<void> {
 const slug = (s: string) => encodeURIComponent(s.replace(/[^\w]+/g, "-").replace(/^-|-$/g, "") || "item");
 const hrefOf = (e: { id: number; type: ItemType; name: string }) => `/${e.type === "Bundle" ? "bundles" : "catalog"}/${e.id}/${slug(e.name)}`;
 
+const CHANGE = { cheaper: ["rx-down", "\u2193 down"], pricier: ["rx-up", "\u2191 up"], offSale: ["rx-off", "now off sale"], backOnSale: ["rx-back", "back on sale"] } as const;
+let showChanges = true; // items.recentChanges
 let recorded: Promise<void> = Promise.resolve(); // list reads and price updates wait for this visit to be written first
 function recentSection(uid: number | null, open = false): HTMLElement {
   const list = h("div", { class: "rx-list" });
@@ -119,14 +124,15 @@ function recentSection(uid: number | null, open = false): HTMLElement {
       const d = changes.get(`${e.type}:${e.id}`);
       const now = d ? currentPrice(d) : undefined;
       const ch = d && e.price !== undefined && now !== undefined ? priceChange(e.price, now) : null;
-      const chipText = !ch || ch.kind === "same" ? "" : ch.kind === "cheaper" ? `down ${R(ch.diff)}` : ch.kind === "pricier" ? `up ${R(ch.diff)}` : ch.kind === "offSale" ? "now off sale" : "back on sale";
+      const mark = showChanges && ch && ch.kind !== "same" ? CHANGE[ch.kind] : null;
+      const chip = mark ? h("span", { class: `rx-chg ${mark[0]}`, title: "Since you last looked" }, ch!.diff ? `${mark[1]} ${R(ch!.diff)}` : mark[1]) : null;
       const pic = h("div", { class: "rx-ph" });
       if (e.type === "Asset") thumb("assets", e.id, "150x150").then((u) => { if (u) pic.replaceWith(h("img", { src: u, alt: "" })); });
       return h("div", { class: "rx-rec" },
         pic,
         h("div", { class: "rx-meta" },
           h("a", { href: hrefOf(e), title: e.name }, e.name),
-          h("div", null, now !== undefined ? (now === null ? "Off sale" : R(now)) : e.price != null ? R(e.price) : "", chipText ? ` · ${chipText}` : "", ` · ${agoText(new Date(e.at).toISOString())}`)),
+          h("div", null, now !== undefined ? (now === null ? "Off sale" : R(now)) : e.price != null ? R(e.price) : "", chip, ` · ${agoText(new Date(e.at).toISOString())}`)),
         h("button", { class: "rx-x", title: "Remove from history", onclick: async () => { entries = removeRecent(entries, e.id, e.type); await saveRecent(uid, entries); draw(changes); count(); } }, icon("close", 14)));
     }));
   };
@@ -307,12 +313,18 @@ async function soldIn(d: Details): Promise<{ id: number; name: string; placeId: 
 }
 
 /** Friends cell: the cached answer when there is one, else a small link that runs the lookup on click (nothing is requested before). */
-function friendsCell(uid: number, id: number, type: ItemType): HTMLElement {
+function friendsCell(uid: number, id: number, type: ItemType, d: Details, since: boolean): HTMLElement {
   const v = h("div", { class: "rx-v" });
   const sub = h("div", { class: "rx-sub", role: "status" });
   const label = h("div", { class: "rx-k" }, "Friends");
   label.hidden = true;
-  const show = (f: FriendOwners) => { label.hidden = false; v.textContent = friendsOwnText(f.owners.length); sub.textContent = friendsOwnSub(f); };
+  // bundles are dated through their first asset (they are bought together)
+  const asset = type === "Asset" ? { id, assetType: d.assetType } : d.bundledItems?.find((i) => i.type === "Asset" && i.assetType);
+  const show = (f: FriendOwners) => {
+    label.hidden = false; v.textContent = friendsOwnText(f.owners.length); sub.textContent = friendsOwnSub(f);
+    if (since && f.owners.length && asset?.assetType) void (import(/* @vite-ignore */ chrome.runtime.getURL("content/friendsince-ui.js")) as Promise<typeof import("./friendSince")>)
+      .then((m) => sub.after(m.sinceLink(f.owners, asset.id, asset.assetType!))).catch(() => {});
+  };
   const hit = cachedFriends(uid, id, type);
   if (hit) show(hit);
   else {
@@ -392,7 +404,7 @@ async function fill(row: HTMLElement, cells: HTMLElement, strip: HTMLElement, id
       cells.prepend(cell("Price floor", R(f.priceFloor), line || "lowest price Roblox lets creators set", st ? `rx-${st.status}` : ""));
     })());
   }
-  if (s["items.friendsOwn"] && uid) cells.append(friendsCell(uid, id, type));
+  if (s["items.friendsOwn"] && uid) cells.append(friendsCell(uid, id, type, d, s["items.friendsOwnSince"] === true));
   if (s["items.soldIn"]) {
     tasks.push(soldIn(d).then((games) => {
       if (!games.length) return;
@@ -435,6 +447,7 @@ async function fill(row: HTMLElement, cells: HTMLElement, strip: HTMLElement, id
 async function mountItem(route: { id: number; type: ItemType }, s: Settings) {
   const { id, type } = route;
   const uid = await viewerId();
+  showChanges = s["items.recentChanges"] !== false;
   if (s["items.recent"]) { recorded = recordView(uid, id, type).catch(() => {}); }
 
   injectBlockStyle();
@@ -527,6 +540,7 @@ async function itemFacts(s: Settings, id: number, type: ItemType): Promise<void>
 }
 
 async function mountLanding(s: Settings) {
+  showChanges = s["items.recentChanges"] !== false;
   const uid = await viewerId();
   if (!uid) return; // logged out: no history is kept for anyone, so no section
   const anchor = await waitFor<HTMLElement>(".catalog-results, #catalog-container", 10000);

@@ -1,0 +1,16 @@
+# RoValra wave 2: Marketplace / items lane (mkt)
+
+| RoValra setting | ROXTRA id | Default | Status | Files | Verified | Check live, logged in |
+|---|---|---|---|---|---|---|
+| heroUnitsEnabled | `catalog.heroUnits` | OFF (large banners) | done | `src/content/heroUnits.ts`, `pages/catalog.ts` | unit + mocked e2e. The widgets route answers 401 logged out, so its real shape follows RoValra's code | https://www.roblox.com/catalog (turn on; banners above results, gone after picking a filter) |
+| bonusItemEnabled | none | - | skipped: RoValra itself locks it ("Roblox patched this"); it swaps hard-coded payment session ids inside the purchase flow | - | RoValra `settingConfig.js` | - |
+| PreviousPriceEnabled | `items.previousPrice` | ON | done (item / bundle pages, Marketplace and recommendation cards) | `src/content/previousPrice.ts` | unit + mocked e2e | https://www.roblox.com/catalog/1028606 (line under the price) and https://www.roblox.com/catalog (off-sale cards show "was R$") |
+| friendOwnershipEnabled (owned since) | `items.friendsOwnSince` | ON | done, on click only: up to 10 owners, newest 500 items of that type each, older or private shows "date not available" | `src/content/friendSince.ts`, `itemextras.ts` | unit + mocked e2e. Friend inventory dates not tried live with a real login | any item a friend owns, e.g. https://www.roblox.com/catalog/1028606: "Check which friends own this", then "When did they get it?" |
+| recentlyViewedEnabled (price changes) | `items.recentChanges` (under `items.recent`) | ON | done: the existing grey text is now coloured arrow markers | `itemextras.ts` | mocked e2e | https://www.roblox.com/catalog > Recently viewed |
+| thumbnailAiDisclosureEnabled | `games.aiThumbNotice` | ON | done. It is RoValra's guess (name + dates of the thumbnail image), worded "likely"; reads at most 5 thumbnails | `src/content/aiThumb.ts`, `pages/game.ts` | unit + mocked e2e | a game with Build-made thumbnails, https://www.roblox.com/games/... (line under the maturity label) |
+| improvedAttributesEnabled | `item.attributes` | ON | partial: particles, scripts, sounds, lights, fire, sparkles, smoke, beam, trail, can't-be-sold-in-experiences. PBR / emissive / transparency left to Roblox's own row (our rbxm reader reads class names, not those values); files it cannot parse (zstd) show nothing | `src/content/itemAttributes.ts`, `pages/item.ts` | unit + mocked e2e; `item.updatedSales` row still drawn | https://www.roblox.com/catalog/<a hat with particles> (Attributes row) |
+| marketplace3DRenderEnabledV2 post-processing | none | - | skipped: the item viewer is our own small WebGL viewer drawing Roblox's finished OBJ; bloom / AO would need a new render pipeline | - | `src/content/view3d.ts` | - |
+
+Shared-file edits: `build.mjs` (5 lazy modules), `pages/{item,bundle,catalog,game}.ts`, `settings.ts`, `labels.ts`, `settingsDefaults.ts` (generated), `itemextras.ts`.
+
+Checks: `tsc` (both projects) clean, `RX_OUT=dist-mkt npm run build` OK, 523 unit tests + 6 new pass (byte budgets unchanged), `test/e2e-rovalra-mkt.mjs` 14/14, `e2e-rovalraports` 26/26, `e2e-item-timing` and `e2e-item-layout` pass. `e2e-itemextras` (live site + mocked logged-in) ALL PASS on the second run; the first stopped on Roblox's own rate-limit page (request-error).

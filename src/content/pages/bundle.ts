@@ -6,3 +6,4 @@ import "../item3d";
 import { lazyWhen } from "./lazy";
 
 lazyWhen("content/watch-ui.js", (s) => s["notify.items"] === true, true);
+lazyWhen("content/prevprice-ui.js", (s) => !!s["items.previousPrice"]);
