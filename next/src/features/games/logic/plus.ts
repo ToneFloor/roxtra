@@ -1,5 +1,5 @@
 // The price with Roblox Plus for one pass or product.
-import { plusQuote, type Quote, type Tier } from "../../trades-money/public.shared";
+import { plusQuote, type Quote, type Tier } from "../../trades-money/public";
 import type { StoreItem } from "./items";
 
 /** null: Plus does not apply (off sale, owned, free, too expensive, no tier). A price Roblox already cut is never cut twice. */

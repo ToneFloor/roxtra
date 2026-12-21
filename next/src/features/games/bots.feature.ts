@@ -2,7 +2,7 @@
 // Adapted from RoValra (GPL-3.0) content/features/games/about/botDetector.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 import { h, type Ctx, type Feature, type Start } from "../../core";
 import { read } from "../../core/net";
-import { aHash, grayGrid, scoreBots, type BotScore } from "../profile/public.shared";
+import { aHash, grayGrid, scoreBots, type BotScore } from "../profile/public";
 import { addLine, creatorLine, gameOf, lineBox } from "./game.shared";
 import { readBots, saveBots } from "./logic/botcache";
 import { rec, rows, str } from "./logic/read";

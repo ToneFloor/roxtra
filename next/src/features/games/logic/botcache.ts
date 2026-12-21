@@ -1,5 +1,5 @@
 // The remembered result of the bot check, in Roblox's page storage: read as untrusted, and cleaned up.
-import type { BotScore } from "../../profile/public.shared";
+import type { BotScore } from "../../profile/public";
 import { count, num, rec } from "./read";
 
 const PREFIX = "rx.bot.", LEVELS = ["none", "some", "lots", "unknown"] as const;

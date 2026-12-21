@@ -1,7 +1,7 @@
 // The Playlist button in Roblox's Favorite row. The window behind it is discover-chat's and loads when you point at the button.
 import { h, type Feature, type Start } from "../../core";
 import { viewer } from "../../core/net";
-import { LISTS, openAddToPlaylist } from "../discover-chat/public.shared";
+import { LISTS, openAddToPlaylist } from "../discover-chat/public";
 import { gameOf } from "./game.shared";
 import { MUTED, STRONG } from "./words";
 

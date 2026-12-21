@@ -10,7 +10,7 @@ import { select } from "../../ui/float.shared";
 import { card, rollingNumber, skeleton, swap } from "../../ui/flow.shared";
 import { searchField } from "../../ui/forms.shared";
 import { list } from "../../ui/list.shared";
-import { plusTier, type Tier } from "../trades-money/public.shared";
+import { plusTier, type Tier } from "../trades-money/public";
 import { gameOf, type Game } from "./game.shared";
 import { countItems, filterItems, mergeItems, normalizePasses, normalizeProductDates, normalizeProducts, sortItems, type SaleMode, type StoreItem, type StoreSort } from "./logic/items";
 import { plusFor } from "./logic/plus";
