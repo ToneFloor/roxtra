@@ -28,7 +28,8 @@ try {
   const plot = page.locator(`${CHART} [role=slider]`).first(); await plot.waitFor({ timeout: 15000 }); await plot.scrollIntoViewIfNeeded(); await page.waitForTimeout(400);
   const box = await plot.boundingBox(); let read = "";
   await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.4);
-  const shown = await soon(async () => /\d{4}.*avg R\$ [\d,]+ · \d+ sold/.test(read = await words(page, CHART)), 2000);
+  const tip = page.locator(`${CHART} .t-tip`).first(); // date, average price, sold: one line each now
+  const shown = await soon(async () => { read = await tip.isVisible() ? await words(page, `${CHART} .t-tip`) : ""; return /\d{4}/.test(read) && /av(era)?ge?[^R]*R\$ [\d,]+/i.test(read) && /sold\D*\d+|\d+ sold/i.test(read); }, 2000);
   check("hover readout shows date, price, sold", shown, read);
   await page.screenshot({ path: path.join(OUT, "item-insights.png") });
 

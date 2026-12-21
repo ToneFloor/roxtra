@@ -5,7 +5,7 @@ import { badge } from "../../ui/flow.shared";
 import { percent, premiumPct, trendPct, valueCard, windowStats } from "../trades-money/public";
 import { asker } from "./ask";
 import { copyButton, CSS, fact } from "./bits";
-import { detailsOf, resaleOf } from "./data";
+import { detailsAnyway, resaleOf } from "./data";
 import { itemOf, marketShows } from "./page.shared";
 import { isLimitedItem, listedPrice, resalePrice, robux } from "./parse.shared";
 import { itemRow } from "./card.shared";
@@ -24,7 +24,7 @@ export const feature: Feature = { on: "item.insights", pages: ["item"], when: { 
 export const start: Start = async (ctx) => {
   const item = itemOf(ctx), ask = asker(ctx);
   if (!item) return;
-  const d = await detailsOf(ask, item);
+  const d = await detailsAnyway(ask, item);
   if (!isLimitedItem(d)) return;
   const r = await resaleOf(ask, item.id, d);
   if (!r.prices.length || ctx.signal.aborted) return;

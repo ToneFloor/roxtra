@@ -118,7 +118,7 @@ function friends({ ctx, ask, item, signal }: Need, me: number): HTMLElement {
   const box = h("div", { class: "fact" });
   const answer = (f: FriendOwners): Child => {
     const names = ownerNames(f), note = friendsNote(f);
-    return [...fact("Friends", friendsHeadline(f), [names ? mask(h("span", null, names), "friends") : null, names && note ? " " : null, note]).childNodes];
+    return [...fact("Who owns this", friendsHeadline(f), [names ? mask(h("span", null, names), "friends") : null, names && note ? " " : null, note]).childNodes];
   };
   const kept = cachedFriends(me, item);
   if (kept) { box.append(...answer(kept) as Node[]); return box; }
@@ -130,7 +130,7 @@ function friends({ ctx, ask, item, signal }: Need, me: number): HTMLElement {
     catch (e) { if (signal.aborted) return; report("items", e); b.set({ busy: false, label: "Try again" }); say.textContent = "Roblox did not answer."; }
   } });
   b.el.title = "Asks Roblox about up to 100 of your friends, a few at a time";
-  box.append(h("div", { class: "small" }, "Friends"), h("div", { class: "v" }, b.el), say);
+  box.append(h("div", { class: "small" }, "Who owns this"), h("div", { class: "v" }, b.el), say);
   return box;
 }
 
