@@ -1,10 +1,14 @@
 // The content of the Switch Accounts window on www.roblox.com: our own page in a frame, so nothing about accounts passes through Roblox's page.
 // The worker lets it do only what the window needs. What it shows is decided in window/model.ts; here it is drawn.
-import { button, h, icon, mount, real } from "../../../ui";
+import { hides } from "../../../core";
+import { settingsReady } from "../../../core/settings/store";
+import { button, h, icon, mask, mount, real } from "../../../ui";
 import { avatar, badge, enterAll, progress, reorder, skeleton, swap } from "../../../ui/flow.shared";
 import { textField } from "../../../ui/forms.shared";
 import { iCheck, iPlus, iWarn } from "../../../ui/icons";
 import { ownPage } from "../../../ui/own-page";
+import { confirm } from "../../../ui/window.shared";
+import { maskOwnPage } from "../../look/public";
 import { ask, openAccounts } from "../link";
 import { type Action, type Row, switcher, type View } from "../window/model";
 import { frameToken, WWW } from "../window/token";
@@ -37,13 +41,20 @@ document.addEventListener("keydown", (e) => {
   if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault(); // the key that opened the window may still be down
 }, true);
 
+// The page around this frame can fade it or lay something over it, and only the browser can tell (Firefox can't: there it counts as seen).
+// A press that signs somebody in or out counts as it is only while all of the window is plainly visible. Otherwise the kit's confirm asks first.
+let clear = false;
+const look = new IntersectionObserver((all) => { clear = (all.at(-1) as { isVisible?: boolean } | undefined)?.isVisible ?? true; }, { trackVisibility: true, delay: 100 } as IntersectionObserverInit);
+look.observe(main);
+const pressed = async (what: string, run: () => unknown) => { if (clear || await confirm({ title: `${what}?`, body: "Something on the page covered this window, so ROXTRA asks again.", confirm: what })) void run(); };
+
 // ── drawing. The same kind of view is changed in place; another one slides in ──
 type Drawn = { kind: View["kind"]; el: HTMLElement; update(v: View): void; first?: HTMLElement };
 let drawn: Drawn | null = null, working: (() => void) | null = null;
 const buttons = new Map<Action, ReturnType<typeof button>>(), lines = new Map<Row, HTMLElement>();
 
 function press(a: Action, more: { wide?: boolean; size?: "s"; quiet?: boolean } = {}): HTMLElement {
-  const b = button({ label: a.label, kind: a.main ? "primary" : more.quiet ? "quiet" : "normal", wide: more.wide, size: more.size, icon: a.id === "add" ? iPlus : null, onPress: () => void a.run() });
+  const b = button({ label: a.label, kind: a.main ? "primary" : more.quiet ? "quiet" : "normal", wide: more.wide, size: more.size, icon: a.id === "add" ? iPlus : null, onPress: () => void (a.signs ? pressed(a.label, a.run) : a.run()) });
   if (a.id) b.el.id = a.id;
   buttons.set(a, b);
   return b.el;
@@ -57,7 +68,7 @@ function list(): Drawn {
   function line(row: Row): Line {
     const hit = h("button", { type: "button", class: "row tint", "data-user": row.who.userId }), side = h("span"), li = h("li", null, hit, side), l: Line = { li, hit, side, row, face: "" };
     side.style.display = "contents";
-    hit.addEventListener("click", (e) => { if (real(e)) void l.row.press?.(); });
+    hit.addEventListener("click", (e) => { const run = l.row.press; if (run && real(e)) void pressed(hides("ownName") ? "Switch to this account" : `Switch to @${l.row.who.name}`, run); });
     return l;
   }
   function fill(l: Line, row: Row, save: Action | null): void {
@@ -65,7 +76,7 @@ function list(): Drawn {
     l.row = row; lines.set(row, l.li);
     if (l.face !== face) {
       l.face = face;
-      l.hit.replaceChildren(avatar({ name, src: row.avatar || null, size: 48 }), h("span", { class: "who" }, h("b", null, name), h("span", { class: "muted" }, "@" + who.name)), ...(row.label ? [badge(row.label, { color: row.color })] : []), ...(row.press ? [] : [h("span", { class: "tick", role: "img", "aria-label": "Signed in now" }, icon(iCheck, 24))]));
+      l.hit.replaceChildren(mask(avatar({ name, src: row.avatar || null, size: 48 }), "ownName"), mask(h("span", { class: "who" }, h("b", null, name), h("span", { class: "muted" }, "@" + who.name)), "ownName"), ...(row.label ? [mask(badge(row.label, { color: row.color }), "ownName")] : []), ...(row.press ? [] : [h("span", { class: "tick", role: "img", "aria-label": "Signed in now" }, icon(iCheck, 24))]));
     }
     if (row.press) { l.hit.removeAttribute("aria-current"); l.hit.setAttribute("aria-label", `Switch to ${name}, @${who.name}`); }
     else { l.hit.setAttribute("aria-current", "true"); l.hit.removeAttribute("aria-label"); }
@@ -103,12 +114,18 @@ function lock(): Drawn {
     if (v.error) (pass.input as HTMLInputElement).select();
   } };
 }
+/** The text with its account names masked. */
+function masked(text: string, names: string[] = []): (string | HTMLElement)[] {
+  const out: (string | HTMLElement)[] = [];
+  for (const n of names) { const i = text.indexOf(n); if (i < 0) continue; out.push(text.slice(0, i), mask(h("span", null, n), "ownName")); text = text.slice(i + n.length); }
+  return [...out, text];
+}
 function say(): Drawn {
   const el = h("div", { class: "v" });
   return { kind: "say", el, update(v) {
     if (v.kind !== "say") return;
     const main = v.actions.findIndex((a) => a.main), actions = main > 0 ? [v.actions[main]!, ...v.actions.filter((_, i) => i !== main)] : v.actions;
-    el.replaceChildren(h("div", { class: `say${v.bad ? " bad" : ""}`, role: v.bad ? "alert" : null }, v.bad ? icon(iWarn, 28) : null, h("p", null, v.text)), foot(actions, true));
+    el.replaceChildren(h("div", { class: `say${v.bad ? " bad" : ""}`, role: v.bad ? "alert" : null }, v.bad ? icon(iWarn, 28) : null, h("p", null, masked(v.text, v.names))), foot(actions, true));
   } };
 }
 /** Never a button: a held Enter must not switch accounts. */
@@ -136,6 +153,7 @@ function busy(on: boolean, at: Action | Row | null): void {
 }
 
 // ── the secret, then the list ──
+const ready = settingsReady().then(maskOwnPage); // no name is drawn before we know whether to mask it
 let token = "";
 const ui = switcher({
   ask: async (op, input) => {
@@ -145,10 +163,10 @@ const ui = switcher({
       await new Promise((r) => setTimeout(r, 60 * (i + 1)));
     }
   },
-  manage() { void openAccounts(); close(); }, show, busy,
+  manage() { void openAccounts(); close(); }, sure: confirm, show, busy,
 });
 const strange = () => show({ kind: "say", bad: true, text: "Close this window and open it again from the gear menu.", actions: [] });
-const start = (t: string) => { if (token) return; token = t; void ui.start(); };
+const start = (t: string) => { if (token) return; token = t; void ready.then(() => ui.start(), () => show({ kind: "say", bad: true, text: "ROXTRA could not read its settings. Close this window and reload the page.", actions: [] })); };
 if (!frameToken({ parent, top, self: window, ancestors: location.ancestorOrigins, listen: (run) => addEventListener("message", run) }, start)) strange();
 else setTimeout(() => { if (!token) strange(); }, 5000);
 // The worker forgot this window: another tab opened one, or this page is gone.

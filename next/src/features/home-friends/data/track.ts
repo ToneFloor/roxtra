@@ -27,9 +27,6 @@ export function diffFriends(prev: readonly FriendRef[], current: readonly { id: 
   return prev.filter((f) => !now.has(f.id));
 }
 
-/** Five people and a tenth of the list at once: more likely half an answer than half your friends. */
-const doubtful = (missing: number, before: number): boolean => missing >= 5 && missing * 10 > before;
-
 /** Fold a freshly loaded friends list in. The first visit reports nobody. An empty answer is ignored. Roblox often sends no names: a name
  *  we know is never replaced by an empty one. */
 export function updateTracking(state: Tracking, current: readonly FriendRef[], now: number, cap = GONE_MAX): Tracking {

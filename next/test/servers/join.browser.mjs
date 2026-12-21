@@ -53,8 +53,9 @@ try {
   await c.close();
 
   // queue
-  const JOB = "a1b2c3d4-1111-4222-8333-444455556666"; let mode = "offline", presence = 0, seat = 5;
+  const JOB = "a1b2c3d4-1111-4222-8333-444455556666"; let mode = "offline", presence = 0, seat = 5, who = ME;
   const q = roblox({
+    "https://users.roblox.com/v1/users/authenticated": () => ({ json: { id: who, name: "me", displayName: "Me" } }),
     "https://friends.roblox.com/v1/users/*/friends/statuses*": { data: [{ id: 42, status: "Friends" }] },
     "https://users.roblox.com/v1/users": { data: [{ id: 42, name: "kim", displayName: "Kim" }] },
     "https://presence.roblox.com/v1/presence/users": () => { presence++; return { json: { userPresences: [mode === "offline" ? { userId: 42, userPresenceType: 0 } : { userId: 42, userPresenceType: 2, lastLocation: "Cool Game", placeId: 111, rootPlaceId: 100, gameId: JOB }] } }; },
@@ -80,5 +81,7 @@ try {
   const at = presence; await p.waitForTimeout(6000);
   check("a free seat: Roblox opens once, and the checks stop", launched.length === 1 && last() === `server ${JOB}` && presence === at, launched.map(target));
   await p.click("#rx-qj [data-rx=manual]"); await p.waitForTimeout(700); check("the link starts it again", launched.length === 2 && last() === `server ${JOB}`);
+  who = 77; await p.waitForTimeout(2500); await p.click("#rx-qj [data-rx=toggle]"); await p.waitForTimeout(3000);
+  check("another account by now: Roblox stays closed, and the card says why", launched.length === 2 && /account changed/.test(await p.evaluate(() => document.querySelector("#rx-qj").shadowRoot.querySelector("[data-rx=notice]").textContent)), launched.map(target));
   check("no other request of ours, no page errors", !ours(b).length && !b.errors.filter((e) => !foreign(e)).length, { leaks: ours(b), errors: b.errors });
 } finally { await b.close(); end(); }
