@@ -2,10 +2,11 @@
 // Breaks if: a setting needs a reload, a lookup runs before its press, a friend's name is readable in streamer mode, the history of another account
 // changes, or a fact is wrong.
 import { isDeepStrictEqual } from "node:util";
+import { hasFocus } from "./old.mjs";
 import { hat, itemPage, ME, rows, routes, run, stored, until } from "./world.mjs";
 
 const KEY = "roxtra.recentItems", other = [{ id: 9, type: "Asset", name: "Theirs", price: 1, at: 1 }];
-await run("card", {}, async (b, check) => {
+await run("card", {}, async (b, check, part) => {
   await b.worker.evaluate(([k, v]) => chrome.storage.local.set({ [k]: v }), [KEY, { [ME]: [{ id: 6, type: "Asset", name: "Old hat", price: 70, at: 1 }], 77: other }]);
   const asked = []; b.ctx.on("request", (r) => asked.push(r.url()));
   const item = { ...hat, owned: true, offSaleDeadline: new Date(Date.now() + 2 * 86_400_000 + 60_000).toISOString(), saleLocation: { universeIds: [55] } };
@@ -66,4 +67,15 @@ await run("card", {}, async (b, check) => {
   await c3.getByRole("button", { name: "Items in this bundle (2)" }).click();
   check("bundle: its items with their ids", await c3.getByRole("link", { name: "Arm" }).getAttribute("href") === "/catalog/1");
   check("bundle: no file row", !(await rows(p3)).includes("File"), await rows(p3));
+
+  await part("a name that Roblox draws late", async () => {
+    const late = await b.page("/catalog/8/Late-hat", itemPage().replace("<h1>Blue hat</h1>", ""), routes({ ...hat, id: 8, name: "Late hat" })), c4 = late.locator("#rx-item"), names = () => c4.locator(".rec > li a").allTextContents();
+    await c4.getByRole("button", { name: "Recently viewed" }).click();
+    const keep = c4.getByRole("button", { name: "Remove Blue hat from the list" }).first(); await keep.waitFor(); await keep.focus();
+    check("the list opens before this visit is saved", !(await names()).includes("Late hat"), await names());
+    await late.evaluate(() => document.querySelector(".item-details-name-row").insertAdjacentHTML("afterbegin", "<h1>Late hat</h1>"));
+    await until(late, "the visit joins the open list", async () => (await names())[0] === "Late hat");
+    check("a late visit joins the open list, first and once; the focus stays", (await names()).filter((n) => n === "Late hat").length === 1 && await hasFocus(keep), await names());
+    await late.close();
+  });
 });

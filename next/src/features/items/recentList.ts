@@ -23,21 +23,34 @@ export function priceWords(e: Pick<Recent, "price">, now: ItemDetails | undefine
   return [words === "now off sale" ? "" : price === null ? "Off sale" : robux(price), words].filter(Boolean).join(" · ");
 }
 
-export function recentList(ctx: Ctx, me: number, ready: Promise<unknown>): HTMLElement {
-  const ask = asker(ctx), box = h("div", null, skeleton("box", { height: 56 })), list = h("ul", { class: "rec" }), count = h("span", { class: "muted" });
-  let shown: Recent[] = [];
+/** `saved`: calls back when something was added after `ready`. Roblox may draw an item's name seconds after the list was opened. */
+export function recentList(ctx: Ctx, me: number, ready: Promise<unknown>, saved?: (again: () => void) => void): HTMLElement {
+  const ask = asker(ctx), box = h("div", null, skeleton("box", { height: 56 })), count = h("span", { class: "muted" });
+  let shown: Recent[] = [], list: HTMLElement | null = null, now: ReadonlyMap<string, ItemDetails> = new Map();
   const say = () => { count.textContent = `${shown.length} item${shown.length === 1 ? "" : "s"}, kept on this computer only`; };
   const nothing = () => emptyState({ title: "Nothing here yet", text: "Items you open are listed here, on this computer only." });
-  const lines = new Map<string, HTMLElement>();
-  /** Shows what is stored now: also items another tab added. */
+  const lines = new Map<string, HTMLElement>(), rows = new Map<string, HTMLElement>();
+  /** Shows what is stored now: also items another tab added. Rows that stay in their order are not touched, so the focus stays too. */
   const show = (next: Recent[]) => {
-    const left = new Set(next.map(itemKey)), gone = shown.some((e) => !left.has(itemKey(e)));
     shown = next; say();
-    if (!next.length) return void swap(box, nothing());
-    if (gone) void reorder(list, () => { for (const [k, el] of rows) if (!left.has(k)) { el.remove(); rows.delete(k); } });
+    if (!next.length) { list = null; rows.clear(); lines.clear(); return void swap(box, nothing()); }
+    const fresh = !list, ul = list ??= h("ul", { class: "rec" }), left = new Set(next.map(itemKey));
+    const put = () => {
+      for (const [k, el] of rows) if (!left.has(k)) { el.remove(); rows.delete(k); lines.delete(k); }
+      next.forEach((e, i) => {
+        const k = itemKey(e), el = rows.get(k) ?? row(e), at = ul.children[i] ?? null;
+        rows.set(k, el);
+        if (at !== el) ul.insertBefore(el, at);
+      });
+    };
+    if (fresh) {
+      put();
+      const body: Child = [h("div", { class: "top" }, count, button({ label: "Clear history", kind: "quiet", size: "s", onPress: () => void change({ do: "clear", until: clearUntil(shown, Date.now()) }) }).el), ul];
+      void swap(box, body);
+    } else void reorder(ul, put);
+    prices();
   };
   const change = (c: Parameters<typeof changeRecent>[1]) => changeRecent(me, c).then(show, (e: unknown) => { report(ctx.name, e); count.textContent = "The list could not be changed. Try again."; });
-  const rows = new Map<string, HTMLElement>();
   const row = (e: Recent): HTMLElement => {
     const pic = h("div", { class: "pic" }), line = h("span", { class: "small muted" });
     if (e.type === "Asset") void thumb(ctx, "assets", e.id, "150x150").then((src) => { if (src) pic.replaceWith(h("img", { class: "pic", alt: "", src, loading: "lazy" })); }, () => {});
@@ -45,23 +58,25 @@ export function recentList(ctx: Ctx, me: number, ready: Promise<unknown>): HTMLE
     return h("li", null, pic, h("div", { class: "txt" }, h("a", { href: itemHref(e, e.name), title: e.name }, e.name), line),
       iconButton({ icon: iClose, label: `Remove ${e.name} from the list`, size: "s", onPress: () => void change({ do: "remove", item: e }) }).el);
   };
-  const prices = (now: ReadonlyMap<string, ItemDetails>) => { for (const e of shown) { const l = lines.get(itemKey(e)); if (l) l.textContent = [priceWords(e, now.get(itemKey(e))), agoText(new Date(e.at).toISOString())].filter(Boolean).join(" · "); } };
+  const prices = () => { for (const e of shown) { const l = lines.get(itemKey(e)); if (l) l.textContent = [priceWords(e, now.get(itemKey(e))), agoText(new Date(e.at).toISOString())].filter(Boolean).join(" · "); } };
 
-  const load = async () => {
-    await ready; // so the page you are on is in it
+  /** Reads the list and shows it. false: it could not be read. */
+  const load = async (): Promise<boolean> => {
     let next: Recent[];
-    try { next = await readRecent(me); } catch (e) { report(ctx.name, e); return void swap(box, h("p", { class: "muted" }, "Your list could not be read. Nothing was changed.")); }
-    if (ctx.signal.aborted) return;
-    shown = next; say();
-    if (!next.length) return void swap(box, nothing());
-    for (const e of next) { const el = row(e); rows.set(itemKey(e), el); list.append(el); }
-    prices(new Map());
-    const body: Child = [h("div", { class: "top" }, count, button({ label: "Clear history", kind: "quiet", size: "s", onPress: () => void change({ do: "clear", until: clearUntil(shown, Date.now()) }) }).el), list];
-    void swap(box, body);
-    // one question for all of them, only now that the list is open
-    const now = await ask("https://catalog.roblox.com/v1/catalog/items/details", { parse: manyItems, body: { items: next.map((e) => ({ itemType: e.type, id: e.id })) }, private: true, maxAge: 120_000 }).catch(() => null);
-    if (now) prices(now);
+    try { next = await readRecent(me); } catch (e) { report(ctx.name, e); void swap(box, h("p", { class: "muted" }, "Your list could not be read. Nothing was changed.")); return false; }
+    if (!ctx.signal.aborted) show(next);
+    return true;
   };
-  let asked = false;
-  return disclosure({ label: "Recently viewed", body: mask(box, "roxtra"), onToggle: (open) => { if (open && !asked) { asked = true; void load(); } } }).el;
+  let first: Promise<boolean> | null = null;
+  const open = () => {
+    first = ready.then(load); // `ready`: so the page you are on is in it
+    void first.then(async () => {
+      if (!shown.length || ctx.signal.aborted) return;
+      // one question for all of them, only now that the list is open
+      const got = await ask("https://catalog.roblox.com/v1/catalog/items/details", { parse: manyItems, body: { items: shown.map((e) => ({ itemType: e.type, id: e.id })) }, private: true, maxAge: 120_000 }).catch(() => null);
+      if (got) { now = got; prices(); }
+    });
+  };
+  saved?.(() => void first?.then((read) => { if (read && !ctx.signal.aborted) void load(); }));
+  return disclosure({ label: "Recently viewed", body: mask(box, "roxtra"), onToggle: (on) => { if (on && !first) open(); } }).el;
 }
