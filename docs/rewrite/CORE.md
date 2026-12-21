@@ -1,10 +1,9 @@
 # The core: what an area owner needs
 
 Everything here is in `next/`. Build: `node next/build.mjs` (writes `dist-next/`, or `RX_OUT`). Types: `npx tsc -p next`.
-Everything below is in and tested. New since the first version: requests, saved data, worker, `import()`, `public.ts`, test build. `ttl` is now `maxAge`.
+Everything here is in and tested. Newest: the answers to your "Needs from core" at the end, `adopt`, frames, `--sizes`, limits for early scripts and worker parts.
 
 ## Your folder
-
 `next/src/features/<area>/`. The build finds files by name; there is no list to edit.
 
 | File | What it is |
@@ -12,10 +11,10 @@ Everything below is in and tested. New since the first version: requests, saved 
 | `settings.ts` | Your settings. The words are yours. Ids, types, defaults, choices, ranges, risk and safety are frozen (a test compares them with 0.8.0). |
 | `<name>.feature.ts` | One feature: `feature` (when it runs) and `start` (what it does). Any subfolder. |
 | `<name>.shared.ts` | Code or state used by several of your features. Loaded once per page. Any other file is **copied into each file that imports it**, so state in it is not shared. |
-| `public.ts` | The only file other areas may import. Also loaded once per page. Importing it must do nothing. |
+| `public.ts` | The only file other areas may import, on pages and in the worker. Also loaded once per page. Importing it must do nothing: write `/* @__PURE__ */` before a call at the top, like `message(...)`. |
 | `<name>.early.ts` | Must run before the first paint. See "Early". |
 | `worker.ts` | Your part of the background worker. |
-| `budgets.json` | `{ "avatar/editor": 90000 }`: your own limit for a file above 64 KB. |
+| `budgets.json` | Your own limits in bytes: `{ "avatar/editor": 90000, "worker mcp/runtime": 20000, "avatar/stack": 4000 }` (a file above 64 KB, a worker part, an early script above 2 KB). |
 | `pages/<name>.html` (+ `.ts`, `.css`) | An extension page. Becomes `options/<name>.html`. Load `<name>.js` and `<name>.css` in it. |
 | `public/` | Copied as is into the extension, e.g. `public/rules/region.json`. |
 | `build.mjs` | `export async function build({ out, target, esbuild, watch, base })` for what the build can't do, like the avatar editor. |
@@ -25,7 +24,6 @@ Names must be unique in your area.
 **Load on demand:** `const { open } = await import("./editor")` makes `editor.ts` its own file, fetched at that moment. Works in features, shared files and the worker. Wrap it in `try`: a load can fail. A circle between two areas: use `await import("../avatar/public")` on one side.
 
 ## A feature
-
 ```ts
 // next/src/features/games/updated.feature.ts
 import { h, type Feature, type Start } from "../../core";
@@ -56,11 +54,10 @@ Rules:
 - Use `ctx` for every listener, timer, observer and element. Anything else: `ctx.undo(() => ...)`.
 - After `await`, `ctx.find` gives `null` and requests reject once the feature stopped. Just return; the core ignores that rejection.
 - To run in a hidden tab (only the armed queue may): plain `setTimeout` with `ctx.undo`, and `hidden: true` on requests.
-- Nothing goes on `window`, and no `chrome-extension://` address goes into Roblox's page (it would give ROXTRA away).
+- Nothing goes on `window`, and no `chrome-extension://` address goes into Roblox's page (it would give ROXTRA away). Only exception: a frame in a closed root, see "Frames".
 
 ### `on`
-- `"id"`: the switch is on, or the choice or text is not `""`, `"off"` or `"default"`.
-- `{ id, not: value }`, `{ all: [...] }`, `{ any: [...] }`, nested as you like, or `"always"`.
+- `"id"`: the switch is on, or the choice or text is not `""`, `"off"` or `"default"`. Also `{ id, not: value }`, `{ all: [...] }`, `{ any: [...] }`, nested as you like, or `"always"`.
 - A `parent` setting is not checked for you. If 0.8.0 checked it, write `{ all: ["avatar.tools", "avatar.rotator"] }`.
 
 ### `pages`
@@ -77,7 +74,6 @@ Pick the latest one that works. Only the first four count against the page budge
 `slot: { at: "#game-details", where: "after", height: 48 }` puts an empty 48 px box there **before** your code loads. Fill `ctx.slot`. Nothing in it when `start` ends: the box goes away. Use it whenever your UI pushes Roblox's content.
 
 ## `ctx`
-
 | | |
 | --- | --- |
 | `get(id)` | A setting, typed, always current. |
@@ -97,7 +93,6 @@ Pick the latest one that works. Only the first four count against the page budge
 `find` and `each` look once per frame at what Roblox added, before it is painted. `each` sees elements when they are **added**, not when a class changes later.
 
 ## With the UI kit
-
 `import { mount, button } from "../../ui"` loads one shared file, once. The core places a host in the page, the kit draws inside it:
 
 ```ts
@@ -110,7 +105,6 @@ root.box.append(button({ label: "Sort", onPress }).el);
 For the design lead: `next/src/ui/index.ts` is the kit's one entry. Set `motion.leave = (el) => ...` (from `"../core"`) and the core plays it on everything placed when a setting is switched off, up to 400 ms, with the element `inert`. `next/src/ui/theme.css`, if it exists, is on every page before the first paint. Import `h` from `"../core"`.
 
 ## Requests (`"../../core/net"`)
-
 - `read(ctx, url, { parse, maxAge?, body?, headers?, fresh?, private?, keep?, retry?, gap?, hidden? })`: anything that changes nothing, also lookups by POST. Equal requests at the same time are sent once. An answer up to `maxAge` ms old is fine (default 2 min; 0 still shares a running request). A 429 holds the whole endpoint and is retried; `retry: false` fails at once. `ctx` can be any `{ signal }`: pass the view's own signal, and closing the view cancels everything.
   - `private: true` for the viewer's own data: kept for that account and this page only. `keep: true`: public data, also for the next page of this tab. Roblox's scripts can edit that copy: never decide money on it. `fresh: true`: for a price or balance you act on.
   - Errors: `ApiError` with `status` (0: no answer) and `retryAfter` (seconds, or `null`: Roblox did not say). A stopped one rejects with `AbortError`.
@@ -119,26 +113,24 @@ For the design lead: `next/src/ui/index.ts` is the kit's one entry. Set `motion.
   - `{ state: "refused", why, status, retryAfter, body }`: nothing happened. `why`: `cancelled`, `account`, `unchecked`, `rate`, `challenge` (Roblox wants a security check), `answer` (Roblox said no).
   - `{ state: "unknown", status }`: it may have worked. Look first, never offer a plain "try again".
 - `viewer()`: the account this page shows, or `null`. `whoIs(ctx)`: the same, but asks Roblox when the page does not say. `freshViewer(ctx)`: always asks.
-- `batch({ max, load(life, ids) })`: single lookups, few requests. `pages(ctx, url, { max, parse })`: follows a cursor; `complete` is true only when Roblox said so. `download(ctx, url, maxBytes)`: files from rbxcdn, without cookies.
+- `batch({ max, load(life, ids) })`: single lookups, few requests. `pages(ctx, url, { max, parse })`: follows a cursor; `complete` is true only when Roblox said so. `download(ctx, url, maxBytes)`: files from Roblox's file servers, without cookies; status 413: too large.
 
 **Shared lookups** (`"../../core/lookups"`), one by one, sent in groups: `person` (names, by user id), `presence`, `thumb(ctx, kind, id, size?)`, `item(ctx, "Asset:12")`, `experience`, `votes`, `hasPlus(ctx)`. `null` means Roblox did not say, never "gone" or "none". A failed request rejects.
 
 **Many account changes** (`"../../core/bulk"`): `bulk(ctx, list, (x) => write(...), { gap, onResult, onWait })`. One run per tab, list fixed at the start, Stop (`ctx.signal`) checked before each send, only a 429 is tried again.
 
 ## Saved data (`"../../core/store"`)
-
 - Change a list only like this. Two tabs can't erase each other's change:
   `await updateFor(uid, ["roxtra.tags"], (have) => ({ "roxtra.tags": add(have["roxtra.tags"]) }))`
   `have` is what is stored now. Return the keys to write (`null` removes one), or `null` to leave all. It may run twice, so it only computes. Rejects, with nothing written, when the read or write fails: tell the user.
-- `readFor(uid, keys)`, `watchFor(uid, keys, run)`. Keys are the plain 0.8.0 names; `@<user id>` is added for you. `adopt(uid, group, keys)`: 0.8.0's one-time move of lists from before accounts existed, same marks.
+- `readFor(uid, keys)`, `watchFor(uid, keys, run)`. Keys are the plain 0.8.0 names; `@<user id>` is added for you. `adopt(uid, "fr")`: 0.8.0's one-time move of a family of lists from before accounts existed. Call it before the first read, only with the signed-in account. The families are in `store.ts` and always move whole.
 - For data without an account: `update(keys, change)`, `readKeys`, `watchKeys`.
 - A page script can change `rx.*` and `roxtra.*` keys, but not the settings or `rx.accounts*`. Each change wakes the worker. For a cache that only one place writes, `chrome.storage.local.set` is fine.
-- Settings: `saveSettings(patch, expected?)` and `resetSettings()` from `"../../core/settings/save"`. From roblox.com they can't touch custom CSS or what acts on the account. File import: `planImport` from `"../../core/settings/import"`.
+- Settings: `saveSettings(patch, expected?)` and `resetSettings(ids?)` from `"../../core/settings/save"`. From roblox.com they can't touch custom CSS or what acts on the account. File import: `planImport` from `"../../core/settings/import"`.
 
 **Other helpers:** `hides("robux")` from `"../../core"` (streamer mode; call it again in `ctx.watch`), `linkTarget(link)` from `"../../core/links"`, `date`, `dateTime`, `number`, `short`, `robux`, `csv`, `download` from `"../../core/format"`.
 
 ## Worker and messages
-
 ```ts
 // messages.ts: imported by both sides
 import { message } from "../../core/messages";
@@ -158,26 +150,49 @@ await send(openLog, { id: 5 });   // rejects with a text you can show
 - `from`: `"roblox"` (our script, top frame of www.roblox.com), `"extension"` (our page in a tab or the popup), `"any"` of the two, `"frame"` (our page inside another page), `"worker"` (to a page: `toPage(tabId, message, data)` there, `ctx.receive` here), or your own `(sender) => boolean`. Anyone else is refused before `input` runs. `input` returns the checked data, or `null` to refuse.
 - More fields: `top()` (every worker start, first, no `await`; also the place for a browser event the shell lacks), `started(reason)`, `changed: { keys, run }`, `ports`, `menus`, `busy()` (the updater waits).
 - `"../../core/worker"` also has `read`, `write`, `raw`, `account(life)`, `known()`, `updateFor`, `readSettings`, `hides(part, s.get)`. `lookups`, `store`, `bulk` and `net` work in the worker too. There is no page: `setting()` throws and `viewer()` is `null`; use `readSettings()` and `account()`.
+- A worker file may import an area's `public.ts`. Page code in it that the worker does not use falls away; the build fails when some is left.
 - A worker part has its **own copy** of what it imports, except `core/worker`. Hand state over as arguments.
 - The worker sleeps after 30 s: nothing in a variable is safe.
 - Accounts: set `login.mark` and `login.revision` in `top()`, call `forget()` after a swap. For one login at a time use `navigator.locks.request("rx.login", { mode: "shared" | "exclusive" }, ...)`.
 
 ## Early
-
 `export const early: Early = { pages: ["communities"] }` and `export function run() {}`. It is loaded on its pages **even when the setting is off**, so keep it under 2 KB and only for what the first paint needs. `world: "MAIN"` runs in Roblox's own world: no core, no `chrome`, and Roblox can see and change everything it does. Settings are not read yet in an early script: `setting()` throws.
 
 ## Budgets
+The build fails when a page starts with more than half of 0.8.0's bytes, and prints every page. Counted: core, theme, early scripts, and all default-on features with `when` now, dom, idle or appears, with the shared files they need (the UI kit too). `node next/build.mjs --sizes` lists every file. Numbers: `next/budgets.json`. The tight pages are messages, search, private server and other: the limit is 21.3 KB, about 1 KB is left for all areas together. The UI kit alone (15 KB) does not fit there at page start, so load it on `near`, `hover`, a message or a click.
 
-The build fails when a page starts with more than half of 0.8.0's bytes, and prints every page. Counted: core, theme, early scripts, and all default-on features with `when` now, dom, idle or appears, with the shared files they need (the UI kit too). `node next/build.mjs` names the biggest files. Numbers: `next/budgets.json`. The tight pages are messages, search, private server and other: the limit is 21 KB and the core with theme takes 19. The UI kit alone (15 KB) does not fit there at page start, so load it on `near`, `hover`, a message or a click.
-
-## What web pages can see
-
-Feature files are listed as web-accessible, because a feature that is off may not be loaded and the only other way to load later needs a new permission. In Chromium they sit behind an address that changes every session, so a page cannot look for ROXTRA by its extension id. A page that learns the address gets public source code that does nothing without the core. The core, settings and `chrome` are in a private world pages cannot reach. Pages can still notice our elements in the DOM.
+## Frames, and what web pages can see
+- Only `options/switcher.html` and `avatar/page/index.html` can be shown inside roblox.com: `chrome.runtime.getURL(...)` in an `<iframe>` in a closed root. In there `chrome` works and there is no `ctx` and no Roblox login. Talk to the worker with `from: "frame"` messages. `"extension"` messages refuse a frame.
+- Never `parent.postMessage` from a frame: it tells Roblox's page our extension id. Any page that learns the address can show the frame too, so an account action in it needs its own confirm. No blur, fade or filter on a frame that can ask for one (plan decision 44).
+- Feature files are web-accessible, because loading them later in any other way needs a new permission. In Chromium their address changes every session, so a page can't look for ROXTRA by its id. A page that learns one gets public source code that does nothing without the core. The core, settings and `chrome` live in a private world. Pages can still notice our elements.
 
 ## Tests
-
 - Logic: `next/test/<area>/<name>.test.mjs` with `import { load } from "../kit.mjs"`; `const { agoText } = await load("features/games/updated.ts")`. Run `node --test next/test/<area>/*.test.mjs`.
 - Requests: `fakeRoblox((q) => ({ json }))` answers every fetch and lists what was sent; `"lost"` breaks the connection. Storage: `fakeChrome({ local })`. Worker: `startWorker('export { worker } from "./features/<area>/worker"')` gives `send(name, data, sender?)`. Examples: `next/test/core/`.
 - A feature in a real browser, everything mocked: `openBrowser()` from `../browser.mjs`; see `next/test/foundation/autoplay.browser.mjs`. Whatever you did not mock fails and is in `leaks`.
 - Closed roots: `node next/build.mjs --test` writes `dist-next-test/`, where they are open, so Playwright's `page.locator()` sees inside; in `evaluate` use `deep`: `import { deep } from "../browser.mjs"`. Never ship it: a release build that contains test code fails.
 - Old e2e scripts, on the owner's PC: `node next/build.mjs --test && RX_OUT=dist-next-test node test/e2e-<name>.mjs`.
+
+## Answers to "Needs from core"
+Not named here: it is in the core as you asked, see above. **No** means: use what stands behind it. For everybody:
+- `session.ts` and `userScope.ts` from the plan are `viewer`/`whoIs`/`freshViewer` in `core/net` and `updateFor`/`readFor`/`watchFor`/`adopt` in `core/store`. Move your own locks and `storage.onChanged` listeners onto them: two different locks around one key protect nothing.
+- A locked update covers several keys at once, objects as well as lists, and all tabs, extension pages and the worker. From roblox.com it goes through the worker, because Roblox's scripts can hold a web lock of their own site.
+- Stop on leaving a view: pass the view's own `{ signal }`. It also ends waits, retries and a `bulk` run. A write already sent is not taken back.
+- Real-click check, reduced motion, dialogs: the UI kit (`real`, `seen`). Paying: `payments(ctx)` from `catalog-buying/public`.
+- **No** registry of named openers or page slots: export a function from your `public.ts`, the other area calls `await import("../avatar/public")`. **No** storage helper with a validator: check what you read in your own small parse function, and let it throw on nonsense.
+
+**By area**
+- **accounts:** `top()` runs first at every worker start. `from: (sender) => ...` gets the untouched sender before anything else runs. `login.mark` returning `null` stops `account()` during a swap; `forget()` is your `forgetUserId`. The core never caches, logs or exports `rx.accounts*` and never opens session storage to pages. Key names: `chrome.storage.local.getKeys()`, with your own fallback for older browsers. Idle on every page: `pages: "*"`, `when: "idle"`. Gear items: your own `public.ts`. Updater: `busy()`.
+- **avatar:** the framed page sends everything through worker messages with `from: "frame"`. A 429 on `avatar/render` holds it for all your features in that tab; use `retry: false` there. `update(["localOutfits"], ...)` works from your own page and the worker, not from roblox.com. Owned checks: your own `batch`. Keep the one-time code: a page that learns the frame's address can frame it too. Limit for the early script: `"avatar/stack"` in `budgets.json`.
+- **catalog-buying:** all messages end in the one worker, so a queue there guards `mcp.jobs`; use `update` for the record itself. `refused` means nothing happened, also for "account changed" and a security check. No connection is `unknown`: the browser can't prove that nothing left. `import("./x.shared")` loads when called and does not count at page start. **No** `public.worker.shared.ts`: `public.ts` serves the worker too, as your `paymentRecord()` does; delete the bridges once nobody imports them.
+- **communities:** a new `?id=` comes through `ctx.url`, it does not restart the feature. "Signed in only": `if (!await whoIs(ctx)) return` in `start`. Icons: `thumb(ctx, "groups/icons", id)`. Navigation listener: add it in `top()` with a URL filter and check the setting inside. One added later is lost when the worker sleeps.
+- **discover-chat:** first focus or press: `when: { hover: selector }`. Parent rule: `{ all: ["notify.items", "notify.newReleases"] }`. Limits per sender: `limit` in the message. Last account: `known()`. One `updateFor` over both keys for the bookmark move.
+- **games:** "nothing older than 60 s": `maxAge: 60_000`, which shares a running request. `near` starts at 300 px, **no** other margin. **No** click trigger: a small feature with a listener that calls `import()`. Space for the strip: `slot`, or CSS with `when: "now"` and `ctx.style`. The playtime chip: your `PLAYTIME_SPOT`.
+- **home-friends:** `presence`, `person`, `bulk` as asked. After an import in the worker: `changed: { keys, run }`. To follow the text of one small element, your own `MutationObserver` with `ctx.undo` is fine.
+- **items:** `download` now takes `contentdelivery.roblox.com` too. Status 413: too large. 0: no answer. So `files/fetch.shared.ts` can drop its copy. create.roblox.com: `pages: ["create"]`. **No** "on screen" helper: your own `IntersectionObserver` with `ctx.undo`, as `near` fires once.
+- **look:** **no** single start read for settings and layout: `readKeys([...])` in one call. The mirror: an early script. `rx-panel-write` is gone: `update()`. Hotkeys: `ctx.on(document, "keydown", ...)`. Hidden parts: `hides(part)` in `ctx.watch`.
+- **mcp:** `loadWorkerPart(name)` is `await import("./name")`; a failed load rejects. "Not after this time": `AbortSignal.timeout(ms)` in the life you pass. Login changed: abort in `onForget`. Status and headers: `raw`. Files: `write` with `FormData` and `timeout`. Size per part: `"worker mcp/runtime"` in `budgets.json`. `helper/` and the tools: your `build.mjs`. Jobs and payments: `catalog-buying/public`.
+- **profile:** the families live in `adopt(uid, "fr")`, so `userStore.ts` needs no list and no lock of its own. Copy ID: `copy` from `foundation/public` with `ctx.receive`. Record of open payments: yes, and it is `catalog-buying`'s.
+- **servers:** pictures by player token: your own `batch`. Values that survive a sleeping worker: `chrome.storage.session`. Armed queue: `hidden: true` and a plain `setTimeout`. Page: `pages/playtime.html`. Sizes: `--sizes`.
+- **settings-ui:** `saveSettings`, `resetSettings(ids?)` and `planImport` are in the core. The import no longer stores a value that is set already. JSON for the panel: write it to `f/` in your `build.mjs`. `openPage`: `foundation/public`. `enabledParts`, `togglePreset`: `look/public`. `mcpCall`: `mcp/public`.
+- **trades-money:** `retryAfter` is `null` when Roblox did not say. `item` is the shared details call. "A purchase happened": an export of `catalog-buying/public`, not there yet; ask that owner. Rules, log and judged ids in one object: one `updateFor`.
