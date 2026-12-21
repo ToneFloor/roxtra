@@ -4,7 +4,7 @@ import { h, type Ctx } from "../../../core";
 import { mount } from "../../../ui";
 import { change, getRules, onWorn, viewer, wornNow, type Look, type Rules } from "../api/avatar.shared";
 import { findItems } from "../api/items.shared";
-import { reporter } from "../classic/advanced.shared";
+import { reporter } from "../classic/advancedPanel.shared";
 import { assetOf, onTouched, redraw } from "../classic/page.shared";
 import { tabIcon } from "../look/recent";
 import { VIEW_CSS } from "../view.shared";

@@ -1,0 +1,48 @@
+// Dynamic heads: does the face move, and which shape does the head have.
+import { h } from "../../../../../core";
+import { item as itemRow, rows, text } from "../../../../../core/lookups";
+import { emptyState, skeleton } from "../../../../../ui/flow.shared";
+import { toggle } from "../../../../../ui/forms.shared";
+import { read, type Life } from "../../../net";
+import type { Meta } from "../../../look/types";
+import { failed } from "../../../view.shared";
+import type { Screen } from "../app";
+import { cardEl } from "../cards";
+import { DYNAMIC_HEAD } from "../wear";
+
+const shapes = (life: Life): Promise<string[]> => read(life, "https://avatar.roblox.com/v1/avatar-inventory?sortOption=1&itemCategories[0].ItemSubType=1&itemCategories[0].ItemType=headshape", { private: true, maxAge: 300_000, parse: (raw) => rows(raw, "avatarInventoryItems").flatMap((r) => { const s = text(r["headShape"], 60); return s ? [s] : []; }) });
+const spaced = (s: string) => s.replace(/([a-z])([A-Z])/g, "$1 $2");
+export const screen: Screen = (e, ctx) => {
+  const { store } = e, el = h("div", { class: "form", style: { maxWidth: "none" } }), head = () => store.look.assets.find((a) => a.assetType.id === DYNAMIC_HEAD);
+  let id = 0;
+  const meta = (change: Meta) => { const a = head(); if (!a) return; const m: Meta = { version: 1, ...a.meta, ...change }; for (const k of Object.keys(m)) if (m[k] === undefined) delete m[k]; store.edit({ assets: store.look.assets.map((x) => x === a ? { ...a, meta: m } : x) }); };
+  let marks: (() => void) = () => {};
+  function draw(): void {
+    const a = head();
+    if (a?.id === id && el.childNodes.length) return marks();
+    id = a?.id ?? 0;
+    if (!a) { el.replaceChildren(emptyState({ title: "You wear a classic head", text: "Only dynamic heads can be changed here. Put one on from \"Dynamic heads\"." })); return; }
+    const face = toggle({ label: "The face moves", checked: a.meta?.["staticFacialAnimation"] !== true, onChange: (on) => meta({ staticFacialAnimation: !on }) }), box = h("div", null, skeleton("box", { height: 160 }));
+    marks = () => face.set({ checked: head()?.meta?.["staticFacialAnimation"] !== true });
+    el.replaceChildren(face.el, h("section", null, h("h3", null, "Head shape"), box));
+    const load = () => Promise.all([itemRow(ctx, `Asset:${a.id}`), shapes(ctx), import("../engine")]).then(([row, mine, m]) => {
+      if (ctx.signal.aborted || head()?.id !== a.id) return;
+      if (row?.["supportsHeadShapes"] !== true) { box.replaceChildren(h("p", { class: "muted" }, "This head has only one shape.")); return; }
+      const all: [string | undefined, string, string][] = [[undefined, "As it is", ""], ...mine.map((s): [string, string, string] => [s, spaced(s), "Yours"]), ...m.HEAD_SHAPES.filter((s) => !mine.includes(s)).map((s): [string, string, string] => [s, spaced(s), "Just to look at"])];
+      const cards = all.map(([v, name, line]) => ({ v, el: cardEl(e, { name, line, pic: shapePicture(a.id, v), press: () => meta({ headShape: head()?.meta?.["headShape"] === v ? undefined : v }) }) }));
+      const paint = () => { const now = head()?.meta?.["headShape"]; for (const c of cards) { c.el.classList.toggle("on", (now || undefined) === c.v); c.el.querySelector("button")!.setAttribute("aria-pressed", String((now || undefined) === c.v)); } };
+      const before = marks; marks = () => { before(); paint(); };
+      box.replaceChildren(h("div", { class: "items" }, cards.map((c) => c.el))); paint();
+    }, (x: unknown) => { if (!ctx.signal.aborted) box.replaceChildren(failed("The head shapes could not be loaded.", x, () => { box.replaceChildren(skeleton("box", { height: 160 })); void load(); })); });
+    void load();
+  }
+  const shapePicture = (n: number, shape?: string) => {
+    const img = h("img", { alt: "" }), box = h("span", { class: "pic" }, img);
+    img.addEventListener("load", () => img.classList.add("on"), { once: true });
+    void read(ctx, "https://thumbnails.roblox.com/v1/batch", { body: [{ requestId: "s", type: "Asset", targetId: n, size: "150x150", format: "webp", ...(shape ? { headShape: shape } : {}) }], maxAge: 600_000, parse: rows }).then((r) => { const u = r[0]?.["imageUrl"]; if (typeof u === "string" && u) img.src = u; }, () => {});
+    return box;
+  };
+  store.on(draw, ctx.signal);
+  draw();
+  return el;
+};

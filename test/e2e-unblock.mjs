@@ -1,4 +1,5 @@
 // Mocked-API test for bulk unblock on /my/account#!/privacy. Every Roblox call is stubbed: nothing real is touched.
+// The page has one button, "Choose people". The list, the run and the result are in a window; the confirm is a window of its own on top of it.
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
@@ -45,6 +46,16 @@ try {
     json(r, { data: U.filter((u) => ids.includes(u[0])).map((u) => ({ id: u[0], name: u[1], displayName: u[2] })) });
   });
 
+  // ── the new window ── (it has to stop moving first: the kit ignores a press on something that is still fading in, hence the 400 ms after it opens)
+  const start = page.getByRole("button", { name: "Choose people" }), win = page.getByRole("dialog", { name: "Unblock people" }), rows = win.locator(".ub-row"), row = (id) => win.locator(`.ub-row[data-id="${id}"]`);
+  const tick = (id) => row(id).getByRole("checkbox"), every = win.getByRole("checkbox", { name: "Choose all shown" }), ticked = win.locator('.ub-row [role=checkbox][aria-checked="true"]');
+  const go = win.locator("footer").getByRole("button", { name: /^Unblock/ }), search = win.getByRole("searchbox"), said = win.locator(".ub-said"), back = win.getByRole("button", { name: "Back to the list" });
+  const ask = page.getByRole("alertdialog"), yes = ask.getByRole("button", { name: /^Unblock \d+$/ }), no = ask.getByRole("button", { name: "Cancel" });
+  const focused = (l) => l.evaluate((e) => e === e.getRootNode().activeElement), text = async (l) => (await l.innerText()).replace(/\s+/g, " ");
+  const until = async (ok, ms = 5000) => { for (const end = Date.now() + ms; Date.now() < end; await page.waitForTimeout(50)) if (await ok()) return true; return false; };
+  // the run is over when the way back is offered
+  const ended = (ms = 8000) => back.waitFor({ timeout: ms });
+
   // 1. default OFF: nothing appears, nothing is requested
   await page.goto("https://www.roblox.com/my/account#!/privacy", { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(1200);
@@ -53,63 +64,64 @@ try {
   // 2. opt in, reload
   await setSettings({ "account.bulkUnblock": true });
   await page.goto("https://www.roblox.com/my/account#!/privacy", { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("#rx-unblock .rx-pill", { timeout: 8000 });
+  await start.waitFor({ timeout: 8000 });
   await page.waitForTimeout(500);
-  check("ON: pill visible on the privacy tab, nothing fetched yet", (await page.isVisible("#rx-unblock .rx-pill")) && roblox.length === 0 && listCalls === 0);
+  check("ON: button visible on the privacy tab, nothing fetched yet", (await page.locator("#rx-unblock").isVisible()) && (await start.isVisible()) && roblox.length === 0 && listCalls === 0);
 
   // 3. open: list loads (2 pages), names resolved
-  await page.click("#rx-unblock .rx-pill");
-  await page.waitForSelector("#rx-unblock .rx-sel", { timeout: 8000 });
-  check("list read through both pages", listCalls === 2 && (await page.locator("#rx-unblock .rx-sel").count()) === 7, `calls=${listCalls}`);
-  const txt0 = await page.textContent("#rx-unblock");
-  check("display names shown", /Zed Z \(@zed\)/.test(txt0) && /Fox \(@fox\)/.test(txt0) && /7 blocked/.test(txt0), txt0.slice(0, 160));
+  await page.bringToFront(); // see choose() below
+  await start.click();
+  await rows.first().waitFor({ timeout: 8000 }); await page.waitForTimeout(400);
+  check("list read through both pages", listCalls === 2 && (await rows.getByRole("checkbox").count()) === 7, `calls=${listCalls}`);
+  const txt0 = await text(win);
+  check("display names shown", /Zed Z \(@zed\)/.test(txt0) && /Fox \(@fox\)/.test(txt0) && /7 people/.test(txt0), txt0.slice(0, 160));
   check("read-only so far (only GETs)", roblox.every((x) => x.startsWith("GET")) && posts.length === 0);
-  check("unblock button disabled with nothing selected", await page.isDisabled("#rx-unblock .rx-bulk"));
+  check("unblock button disabled with nothing selected", await go.isDisabled());
   await page.screenshot({ path: path.join(OUT, "unblock-1-list.png") });
 
   // 4. search + select 3 (one gets a 429 first, one always fails)
   // typed key by key, not filled: guards against the search box losing focus or the caret after each letter
-  await page.click("#rx-unblock input[type=text]"); await page.keyboard.type("ay"); await page.keyboard.press("ArrowLeft"); await page.keyboard.type("m");
-  const typed = await page.$eval("#rx-unblock input[type=text]", (e) => ({ v: e.value, caret: e.selectionStart, focus: document.activeElement === e }));
+  await search.click(); await page.keyboard.type("ay"); await page.keyboard.press("ArrowLeft"); await page.keyboard.type("m");
+  const typed = await search.evaluate((e) => ({ v: e.value, caret: e.selectionStart, focus: e.getRootNode().activeElement === e }));
   check("search keeps focus and caret while typing", typed.v === "amy" && typed.caret === 2 && typed.focus, JSON.stringify(typed));
-  check("search narrows", (await page.locator("#rx-unblock .rx-sel").count()) === 1);
-  await page.fill("#rx-unblock input[type=text]", "");
-  for (const id of [901, 902, FAIL_ID]) await page.check(`#rx-unblock .rx-r[data-id="${id}"] .rx-sel`);
-  check("button shows the count", /Unblock selected \(3\)/.test(await page.textContent("#rx-unblock .rx-bulk")));
-  await page.click("#rx-unblock .rx-bulk");
-  const conf = await page.textContent("#rx-unblock .rx-confirm");
+  check("search narrows", await until(async () => (await rows.count()) === 1) && (await row(902).count()) === 1);
+  await search.fill(""); await until(async () => (await rows.count()) === 7);
+  for (const id of [901, 902, FAIL_ID]) await tick(id).click();
+  check("button shows the count", (await go.innerText()) === "Unblock 3 people");
+  await go.click(); await ask.waitFor();
+  const conf = await text(ask);
   check("confirm lists exactly the three people", /Unblock 3 people/.test(conf) && /Zed Z \(@zed\)/.test(conf) && /@amy/.test(conf) && /@cy/.test(conf) && !/@bo\b/.test(conf), conf);
   check("nothing sent before confirm", posts.length === 0);
-  check("keyboard focus starts on Cancel", await page.locator(".rx-confirm-no").evaluate(b => b === document.activeElement));
+  check("keyboard focus starts on Cancel", await focused(no));
   await page.screenshot({ path: path.join(OUT, "unblock-2-confirm.png") });
-  await page.click("#rx-unblock .rx-confirm-no");
-  check("cancel returns to the list with the selection kept", (await page.locator("#rx-unblock .rx-sel:checked").count()) === 3 && posts.length === 0);
-  check("Cancel returns keyboard focus to selection", await page.locator(".rx-bulk").evaluate(b => b === document.activeElement));
-  await page.click("#rx-unblock .rx-bulk"); await page.click("#rx-unblock .rx-confirm-yes");
+  await no.click(); await ask.waitFor({ state: "detached" });
+  check("cancel returns to the list with the selection kept", (await ticked.count()) === 3 && posts.length === 0);
+  check("Cancel returns keyboard focus to selection", await focused(go));
+  await go.click(); await yes.click();
 
   // 5. live status while running, then the result from the re-read
-  await page.waitForSelector("#rx-unblock .rx-result", { timeout: 25000 });
+  await ended(25000);
   console.log("initial confirmed run", { identityReads, listCalls, posts: posts.length });
-  const sum = await page.textContent("#rx-unblock .rx-result");
-  check("summary from the re-read: 2 unblocked, 1 still blocked", /Unblocked 2\./.test(sum) && /1 could not be unblocked/.test(sum), sum);
+  const sum = await text(said);
+  check("summary from the re-read: 2 unblocked, 1 still blocked", sum === "Unblocked 2 of 3." && (await win.locator(".ub-row span[data-s=failed]").count()) === 1, sum);
   check("posts one at a time, in order, 429 retried", JSON.stringify(posts) === JSON.stringify([901, 902, 902, FAIL_ID]), JSON.stringify(posts));
   check("pause between people (>= 400 ms)", postTimes.every((t, i) => i === 0 || t - postTimes[i - 1] >= 380), postTimes.map((t, i) => i ? t - postTimes[i - 1] : 0).join(","));
-  const st = await page.$$eval("#rx-unblock .rx-r .rx-st", (els) => els.map((e) => e.dataset.status + ":" + e.textContent));
-  check("per-person status", st[0].startsWith("done:Unblocked") && st[1].startsWith("done:") && st[2].startsWith("failed:") && /still blocked/.test(st[2]), st.join(" | "));
+  const st = await win.locator(".ub-row span[data-s]").evaluateAll((els) => els.map((e) => e.dataset.s + ":" + e.textContent));
+  check("per-person status", st[0].startsWith("done:Unblocked") && st[1].startsWith("done:") && st[2].startsWith("failed:") && /still blocked/i.test(st[2]), st.join(" | "));
   check("only unblock-user POSTs for the chosen ids", roblox.filter((x) => x.startsWith("POST")).every((x) => /^POST \/v1\/users\/(901|902|904)\/unblock-user$/.test(x)));
   await page.screenshot({ path: path.join(OUT, "unblock-3-result.png") });
 
   // 6. back to the list: 5 left (903, 904, 905, 906, 907)
-  await page.click("#rx-unblock .rx-back");
-  await page.waitForSelector("#rx-unblock .rx-sel");
-  const left = await page.$$eval("#rx-unblock .rx-r", (els) => els.map((e) => e.dataset.id));
+  await back.click();
+  await rows.getByRole("checkbox").first().waitFor();
+  const left = await rows.evaluateAll((els) => els.map((e) => e.dataset.id));
   check("list no longer has the two unblocked", JSON.stringify(left) === JSON.stringify(["903", "904", "905", "906", "907"]), left.join(","));
   await page.screenshot({ path: path.join(OUT, "unblock-4-after.png") });
 
   // 7. hidden off the privacy tab
   await page.evaluate(() => { location.hash = "#!/info"; });
-  await page.waitForTimeout(300);
-  check("hidden on other settings tabs", !(await page.isVisible("#rx-unblock")));
+  await page.waitForTimeout(500);
+  check("hidden on other settings tabs", !(await page.isVisible("#rx-unblock")) && !(await win.isVisible()));
   await page.evaluate(() => { location.hash = "#!/privacy"; });
   await page.waitForTimeout(300);
   check("visible again on privacy", await page.isVisible("#rx-unblock"));
@@ -118,58 +130,54 @@ try {
     // Chromium then gives this background tab 1 animation frame per second, so Playwright's "stable" check held the Close click
     // for about 2 s, and every queued unblock went out before the click was even dispatched (the product stops at once on Close).
     await page.bringToFront();
-    await page.mouse.move(1, 1); await page.evaluate(() => dispatchEvent(new Event("scroll"))); await page.waitForTimeout(250);
-    if (await page.isVisible("#rx-unblock .rx-pill")) await page.click("#rx-unblock .rx-pill");
-    await page.check("#rx-unblock .rx-all");
-    await page.click("#rx-unblock .rx-bulk");
+    await start.click(); await rows.first().waitFor({ timeout: 8000 }); await page.waitForTimeout(400);
+    await every.click();
+    await go.click(); await ask.waitFor();
   };
-  // the panel sits in the page now: a pointer left on a profile link keeps ROXTRA's hover card over the pill (it closes on scroll)
-  await page.mouse.move(1, 1); await page.evaluate(() => dispatchEvent(new Event("scroll"))); await page.waitForTimeout(250);
-  if (await page.isVisible("#rx-unblock .rx-pill")) await page.click("#rx-unblock .rx-pill");
-  await page.check('#rx-unblock .rx-r[data-id="903"] .rx-sel');
-  await page.click("#rx-unblock .rx-bulk");
+  await start.click(); await rows.first().waitFor({ timeout: 8000 }); await page.waitForTimeout(400);
+  await tick(903).click();
+  await go.click(); await ask.waitFor();
   verify = false;
-  await page.click("#rx-unblock .rx-confirm-yes");
-  await page.waitForSelector("#rx-unblock .rx-result");
-  check("incomplete verification never labels someone unblocked", !/Unblocked/.test(await page.innerText("#rx-unblock .rx-st")));
+  await yes.click(); await ended();
+  check("incomplete verification never labels someone unblocked", (await row(903).locator("span[data-s]").count()) === 1 && !/Unblocked/.test(await row(903).innerText()) && !/^Unblocked/.test(await said.innerText()), await text(said));
   await page.screenshot({ path: path.join(OUT, "unblock-unverified.png") });
   verify = true;
   await page.reload();
   await choose();
   viewer = 102;
   const count = posts.length;
-  await page.click("#rx-unblock .rx-confirm-yes");
-  await page.waitForSelector("#rx-unblock .rx-result");
-  check("changed login stops all writes", posts.length === count);
+  await yes.click(); await ended();
+  check("changed login stops all writes", posts.length === count && /account changed/.test(await said.innerText()), await text(said));
   await page.screenshot({ path: path.join(OUT, "unblock-changed-login.png") });
   viewer = 101;
   blocked = U.map((u) => u[0]);
   await page.reload();
   await choose();
-  const start = posts.length;
-  await Promise.all([page.waitForResponse(r => r.request().method() === "POST" && r.url().endsWith("/unblock-user")), page.click("#rx-unblock .rx-confirm-yes")]);
+  const before = posts.length;
+  await Promise.all([page.waitForResponse(r => r.request().method() === "POST" && r.url().endsWith("/unblock-user")), yes.click()]);
   await page.evaluate(() => { location.hash = "#!/info"; });
   await page.waitForTimeout(900);
-  check("leaving Privacy stops queued writes", posts.length === start + 1);
+  check("leaving Privacy stops queued writes", posts.length === before + 1);
   blocked = U.map((u) => u[0]);
   await page.goto("https://www.roblox.com/my/account#!/privacy");
   await page.reload();
   await choose();
   const onClose = posts.length;
-  await Promise.all([page.waitForResponse(r => r.request().method() === "POST" && r.url().endsWith("/unblock-user")), page.click("#rx-unblock .rx-confirm-yes")]);
-  await page.click("#rx-unblock .rx-x");
+  await Promise.all([page.waitForResponse(r => r.request().method() === "POST" && r.url().endsWith("/unblock-user")), yes.click()]);
+  await win.getByRole("button", { name: "Close" }).click();
   await page.waitForTimeout(900);
-  check("Close stops queued writes", posts.length === onClose + 1 && await page.isVisible("#rx-unblock .rx-pill"));
+  check("Close stops queued writes", posts.length === onClose + 1 && await start.isVisible() && !(await win.isVisible()));
   await page.reload();
   await choose();
   const atPrompt = posts.length;
-  await page.dispatchEvent("#rx-unblock .rx-confirm-yes", "click");
+  await until(() => yes.isEnabled()); // it sleeps for half a second: only then does this prove something
+  await yes.dispatchEvent("click");
   await page.waitForTimeout(500);
-  check("only user input confirms unblocking", posts.length === atPrompt && await page.isVisible("#rx-unblock .rx-confirm"));
+  check("only user input confirms unblocking", posts.length === atPrompt && await ask.isVisible());
   await page.reload();
   await choose();
   const onDisable = posts.length;
-  await Promise.all([page.waitForResponse(r => r.request().method() === "POST" && r.url().endsWith("/unblock-user")), page.click("#rx-unblock .rx-confirm-yes")]);
+  await Promise.all([page.waitForResponse(r => r.request().method() === "POST" && r.url().endsWith("/unblock-user")), yes.click()]);
   await setSettings({ "account.bulkUnblock": false });
   await page.waitForTimeout(800);
   check("disabled means no further writes", posts.length === onDisable + 1);
