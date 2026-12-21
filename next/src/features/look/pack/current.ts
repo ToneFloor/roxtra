@@ -1,5 +1,5 @@
 // "Export current look": the pack worn now, with the user's own Appearance settings laid over it.
-import { CORNERS, FONTS } from "../appearance";
+import { CORNERS, FONTS } from "../shapes";
 import type { Get } from "../streamer/parts";
 import { blankPack, clonePack } from "./model";
 import { checkCss, contrast, packFile, type ThemePack } from "./pack.shared";

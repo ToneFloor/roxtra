@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import { fakeChrome, load } from "../kit.mjs";
 
-const M = await load("", { code: `export * from "./features/catalog-buying/public.worker.shared"; export { createGate } from "./features/catalog-buying/buy/gate";` });
+const M = await load("", { code: `export * from "./features/catalog-buying/buy/record"; export { createGate } from "./features/catalog-buying/buy/gate";` });
 const U = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const asset = (id, price = 55, more = {}) => ({ AssetId: id, Name: `Hat ${id}`, PriceInRobux: price, IsForSale: true, ProductId: 9000 + id, Creator: { CreatorTargetId: 7, CreatorType: "User", Name: "Maker" }, CollectibleItemId: U(id), CollectibleProductId: U(500 + id), ...more });
 const BOUGHT = { status: 200, body: { purchased: true, purchaseResult: "Purchase transaction success.", pending: false } };
@@ -58,7 +58,7 @@ for (const [name, answer] of Object.entries({
   assert.equal((await tab2.pay(other.order)).kind, "open", "second tab");
   const again = await gate.check(HAT);
   assert.deepEqual([again.ok, again.reason, again.payment.target, again.payment.price], [false, "open", "Asset:1", 55]);
-  const fresh = await load("", { code: `export * from "./features/catalog-buying/public.worker.shared"; export { createGate } from "./features/catalog-buying/buy/gate";` }); // a new worker and page: nothing in memory
+  const fresh = await load("", { code: `export * from "./features/catalog-buying/buy/record"; export { createGate } from "./features/catalog-buying/buy/gate";` }); // a new worker and page: nothing in memory
   const later = fresh.createGate({ ...io(), ledger: fresh.ledger, payment: fresh.paymentOf });
   assert.equal((await later.check(HAT)).reason, "open", "after a reload");
   assert.equal((await fresh.ledger.reserve({ uid: 10, kind: "buy", target: "Asset:1" })).ok, false, "MCP");

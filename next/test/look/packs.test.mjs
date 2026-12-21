@@ -55,13 +55,13 @@ test("an update turns the pack into CSS again, once", async () => {
   // 0.8.0 wrote this shape. Breaks if: the pack is lost, or a page keeps CSS from before a safety rule
   const pack = { roxtraTheme: 1, name: "Old", author: "me", version: "1.0", mode: "dark", colors: { background: "#101010", accent: "#ffee00", accentText: "#ffffff" }, sizes: {}, fonts: {}, images: {}, icons: {}, css: "h1{letter-spacing:1px}" };
   const c = fakeChrome({ local: { "roxtra.themePack": { pack, source: "import", allowCss: false, revision: "r" }, "roxtra.themeCss": { css: "/* ROXTRA theme pack: Old */\nold", mode: "dark", name: "Old" } } });
-  const { start } = await load("features/look/pack/renew.feature.ts"), get = () => c.storage.local.data["roxtra.themeCss"];
-  await start({});
+  const { renew } = await load("features/look/pack/store.ts"), get = () => c.storage.local.data["roxtra.themeCss"];
+  await renew();
   assert.ok(T.isCurrent(get().css) && get().css.includes("--rx-accent-on:#000000") && !get().css.includes("letter-spacing"), get().css.slice(0, 200));
   assert.deepEqual([get().mode, get().name, Object.keys(get())], ["dark", "Old", ["css", "mode", "name"]]);
   assert.deepEqual(c.storage.local.data["roxtra.themePack"], { pack, source: "import", allowCss: false, revision: "r" }, "the pack itself is not touched");
   let wrote = 0; c.storage.onChanged.addListener(() => wrote++);
-  await start({}); assert.equal(wrote, 0, "only once");
+  await renew(); assert.equal(wrote, 0, "only once");
   assert.equal(T.isCurrent("/* ROXTRA theme pack: a (2) */".replace("(2)", "2")), false);
   assert.ok(!T.isCurrent(T.compilePack(clean({ name: "x (2) */" })).replace(/ \(2\) \*\/\n/, " */\n")), "a name can't pretend");
 });
@@ -101,5 +101,5 @@ test("Export current look: settings over the pack, and a file that comes back th
 
 test("the panel file for the settings has one door", async () => {
   // Breaks if: something in it runs on import (settings-ui loads it late, also on our own page)
-  assert.deepEqual(Object.keys(await load("features/look/packs.shared.ts")), ["themePacks"]);
+  assert.deepEqual(Object.keys(await load("features/look/pack/panel.ts")), ["themePacks"]);
 });
