@@ -447,7 +447,9 @@ Seven findings, all real, all fixed: 3D and Explorer requests that outlived thei
 
 ## 10. Phase 3: the old browser scripts
 
-First run on the owner's PC: build `a5561b1`. What it found is fixed below, **not run again yet**.
+Runs on the owner's PC: build `a5561b1`, then `253e7af`. What the second one found is fixed below, **not run again yet**.
+
+Passing in the second run: `items/market`, `card`, `files`, `view`, `e2e-item-layout`, `e2e-item`. `card` has a new check since.
 
 ### How to run
 
@@ -477,9 +479,25 @@ Test, fixed:
 - `e2e-btrextras`: Roblox limited the PC (`/request-error`). The live scripts now visit at most once per 5 s, and a limited part starts again after a minute, twice at most.
 - `e2e-btrextras`: ticks come from Roblox's list first. The one-by-one question is tested with a list that leaves `owned` out.
 - `e2e-view3d`: the avatar area waits 5 s at least after a 429, so the mock now asks for 6.
-- `e2e-item-timing`: a kit checkbox is found by role; the roller by its words; WebGL is asked for in the browser start (guess: that is why no preview was drawn).
+- `e2e-item-timing`: a kit checkbox is found by role; the roller by its words; WebGL is asked for in the browser start, because the viewer needs it (it was not why no preview was drawn, see below).
 
-Not explained: `e2e-view3d`, "content bundles do not contain the viewer". The source has WebGL code in the viewer only, and an older build here passes. The check now names the file.
+### Second run: what was wrong
+
+Product, fixed:
+- "Recently viewed", opened before Roblox drew the item's name, never got that item. Now it joins the open list, and the focus stays. Mocked check: `card.browser.mjs`, "a name that Roblox draws late".
+
+Product, not mine, check kept (it fails until then):
+- `e2e-view3d`, "content bundles do not contain the viewer": `f/avatar-gallery.js` has a second copy of the viewer. See Needs.
+
+Test, fixed:
+- `e2e-view3d` D3: a comment in the middle of a line swallowed the code after it.
+- `e2e-item-timing`, preview and single-slot roll: the avatar mocks' own render answer won over this script's, so no model was built.
+- `e2e-item-timing`, late category: the kind is chosen through the kit's button and its list. "The other slots are rolled" failed only because of this.
+- `e2e-item-timing`, "restore returns the card": split in two. The card is back (0.8.0's check), and it is there once. Cause not certain. Guess: a fading copy hung because the covered page drew no frames; the kit now limits that time (`fe01175`). A failure prints the cards.
+- `e2e-btrextras`, window centred: measured the full-size dialog element, not the window in it.
+- `e2e-btrextras`, badge stats: now scrolls to the badge list itself, as the feature starts near it. Cause not certain. A failure now prints what the page had.
+- `e2e-btrextras`, versions: the item's facts are fully mocked, so a limit at Roblox can't stop it.
+- `e2e-itemextras`, `e2e-btrextras`, buttons not found by role. Guess: Roblox's login dialog hides the page behind it from screen readers. `signIn` now undoes that. If a button is still missing, `shows` prints the reason.
 
 Every part goes on after another one fails: `part`/`step` in `old.mjs`, `part` in `world.mjs`.
 
@@ -526,12 +544,13 @@ Every part goes on after another one fails: `part`/`step` in `old.mjs`, `part` i
 
 ### Needs, phase 3
 
+- `avatar`: `pieces/gallery.ts` imports `./viewer` directly, so the gallery part carries its own copy of the 3D viewer. Use `loadViewer()`, as the other places do.
 - `avatar`: is 5 s the shortest wait after a 429 on purpose? 0.8.0 waited what Roblox said. Confirm the confirm's line "Put on (1): …"; "Open N items" in the outfit gallery. Does the per-game outfit window show while the check is still pending?
 - `trades-money`: confirm the words on the value card (RAP, Value, Demand, flags), the "All" range, "Oldest" in the inventory sort, and the exact-value tooltip "R$ 12,345".
 - `trades-money`: `inventory.browser.mjs` looks for "Show hidden items" by label. A kit checkbox needs `getByRole("checkbox")`, so it will stop there too.
 
 ### Not checked
 
-- Types, build, sizes and the other unit tests after the last changes in `cells.ts`, `data.ts` and `market.feature.ts`.
-- Any browser script in this phase. Nobody else reviewed it.
+- Types, build, sizes and unit tests after the last changes in `recentList.ts` and `block.feature.ts`.
+- The scripts changed after the second run. In `e2e-btrextras`, the output after "versions" (Home, right-click menu) was not seen. Nobody else reviewed this phase.
 - Last build, before those changes: item page 42.8 KB of 73.1, bundle 42.0 of 69.9, catalog 22.6 of 70.0. Not close. Close, but not mine: `core.js` (about 5 bytes left) and the profile page (2.5 to 3.6 KB left).

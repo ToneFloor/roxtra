@@ -3,6 +3,7 @@
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
 import { press, soon, whole } from "../next/test/trades-money/steps.mjs";
+import { closeWelcome } from "../next/test/discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -20,6 +21,7 @@ const pages = {
   "GroupPayout:": { data: [row(7, 5 * D, 1000, true, "GroupPayout"), row(8, 12 * D, 20, false, "GroupPayout")], nextPageCursor: null },
 };
 const reqs = []; let totalsCalls = 0, typesCalls = 0; const nonGet = [];
+await closeWelcome(ctx); // a covered tab draws one frame a second
 try {
   const page = await ctx.newPage(); const errs = [];
   page.on("pageerror", e => errs.push(e.message));

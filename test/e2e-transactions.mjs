@@ -3,7 +3,8 @@
 // Spending is a kit window with tabs now. Its table draws only the rows near the screen, so counts come from the line that says them.
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { choose, press, soon, typeDate, whole } from "../next/test/trades-money/steps.mjs";
+import { inParts, choose, press, soon, typeDate, whole } from "../next/test/trades-money/steps.mjs";
+import { closeWelcome } from "../next/test/discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -22,6 +23,8 @@ page1[3] = mk(3, { details: { id: 999, name: '=HYPERLINK("http://x"),evil', type
 page1[5] = mk(5, { details: { id: 998, name: "Hat, Red", type: "Asset" } });
 const page2 = Array.from({ length: 50 }, (_, i) => mk(100 + i));
 const reqs = []; const nonGet = [];
+await closeWelcome(ctx); // a covered tab draws one frame a second
+const step = inParts(check);
 try {
   const page = await ctx.newPage(); const errs = [];
   page.on("pageerror", e => errs.push(e.message));
@@ -48,13 +51,15 @@ try {
   await page.goto("https://www.roblox.com/transactions", { waitUntil: "domcontentloaded" });
   const P = page.locator("dialog.k-md"), btn = (name) => P.getByRole("button", { name, exact: true }), info = () => P.getByRole("tabpanel").getByRole("status").innerText(), tab = (name) => press(P.getByRole("tab", { name }));
   const says = (re) => soon(info, (t) => re.test(t)), bars = () => P.locator(".t-ch svg rect").count();
+  let line;
+  await step("the list", async () => {
   await whole(page.locator("#rx-spend button"));
   await page.waitForTimeout(600);
   check("nothing fetched before the button is pressed", reqs.length === 0 && !totalsUrl);
   await press(page.locator("#rx-spend button"));
   await soon(() => P.getByRole("row").count(), (n) => n > 5);
   check("page 1 only (limit=100), no auto page 2", reqs.length === 1 && /limit=100/.test(reqs[0]) && /transactionType=Purchase/.test(reqs[0]), reqs.join(" "));
-  let line = await says(/100 of 100 loaded/);
+  line = await says(/100 of 100 loaded/);
   check("shows '100 of 100 loaded'", /^100 of 100 loaded transactions/.test(line), line);
   const spent0 = await P.locator(".gone .sr").textContent();
   const expSpent1 = page1.reduce((a, r) => a + Math.abs(r.currency.amount), 0);
@@ -66,6 +71,8 @@ try {
   check("chart labels stay outside the scaling graphic", await P.locator(".t-ch .t-xx").count() === 1 && await P.locator(".t-ch .t-gr span").count() === 3 && await P.locator(".t-ch svg text, .t-ch svg span").count() === 0);
   check("Load more fetched page 2 with cursor", reqs.length === 2 && /cursor=c1/.test(reqs[1]), reqs[1]);
   check("Load more disabled when no cursor", await btn("Load more").isDisabled());
+  });
+  await step("search", async () => {
   // search
   const search = P.getByRole("searchbox", { name: "Search transactions" });
   await search.fill("item 11");
@@ -74,22 +81,29 @@ try {
   check("search narrows list", new RegExp(`^${expSearch} of 150 `).test(line) && expSearch > 0 && expSearch < 150, `${line} (expected ${expSearch})`);
   await search.fill("");
   await says(/^150 of 150/);
+  });
+  let all, from;
+  await step("dates", async () => {
   // date filter: local day keys, as the panel uses them
   const dayOf = r => { const d = new Date(r.created); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
-  const all = [...page1, ...page2];
+  all = [...page1, ...page2];
   const fromDay = dayOf(all[10]);
-  const from = P.getByLabel("From", { exact: true });
+  from = P.getByLabel("From", { exact: true });
   await typeDate(page, from, fromDay);
   const expFrom = all.filter(r => dayOf(r) >= fromDay).length;
   line = await says(new RegExp(`^${expFrom} of 150`));
   check("from-date filter", new RegExp(`^${expFrom} of 150 `).test(line) && expFrom < 150, `${line} (expected ${expFrom}, box ${await from.inputValue()} for ${fromDay})`);
   await typeDate(page, from, "");
   await says(/^150 of 150/);
+  });
+  await step("per month", async () => {
   // month grain
   const dayBars = await bars();
   await press(P.getByRole("radio", { name: "Per month" }));
   const monthBars = await soon(bars, (n) => n < dayBars);
   check("month chart renders", monthBars >= 1 && monthBars < dayBars, `${dayBars} -> ${monthBars}`);
+  });
+  await step("CSV", async () => {
   // CSV
   const [dl] = await Promise.all([page.waitForEvent("download"), press(btn("Download CSV"))]);
   const file = path.join(OUT, "tx.csv"); await dl.saveAs(file);
@@ -101,6 +115,9 @@ try {
   check("csv: filename", /^roxtra-transactions-Purchase-\d{4}-\d\d-\d\d\.csv$/.test(dl.suggestedFilename()), dl.suggestedFilename());
   // totals + private servers lazy
   check("totals not fetched until opened", totalsUrl === "");
+  });
+  let body;
+  await step("totals and private servers", async () => {
   await tab("Roblox totals");
   const sums = P.getByRole("tabpanel").locator(".line");
   await whole(sums.first());
@@ -109,15 +126,19 @@ try {
   check("totals list shows nonzero + humanised unknown key", /Purchases/.test(tt) && /Robux stipends/.test(tt) && /Weird New/.test(tt) && !/Sales of goods/.test(tt), tt.slice(0, 160));
   await tab("Private servers");
   await whole(P.getByText("My VIP"));
-  const body = (await P.getByRole("tabpanel").innerText()).replace(/\s+/g, " ");
+  body = (await P.getByRole("tabpanel").innerText()).replace(/\s+/g, " ");
   console.log("   body tail:", body.slice(-300));
   check("private servers: mine shown, someone else's hidden", /My VIP Cool Game R\$ 100 a month Renews 2027-01-05/.test(body) && /Date Only R\$ 33 a month Paid until 2027-02-28/.test(body) && !/Friend VIP|Inactive/.test(body));
   await page.screenshot({ path: path.join(OUT, "transactions-2.png") });
+  });
+  await step("another kind", async () => {
   // switching type resets
   await tab("Transactions");
   await choose(page, P, /^Kind/, "Sales");
   await says(/^0 of 0 loaded/);
   check("type switch refetches", /transactionType=Sale/.test(reqs[reqs.length - 1]), reqs[reqs.length - 1]);
+  });
+  await step("revenue analytics", async () => {
   // ── Revenue analytics: a section under Roblox's Summary table (selector from RoValra), nothing loads before Show ──
   const pa = await ctx.newPage(); const aReqs = [];
   pa.on("pageerror", e => errs.push(e.message));
@@ -156,6 +177,7 @@ try {
   check("Hide collapses the section", await soon(() => V.isVisible(), (v) => !v, 3000) === false);
   check("only GET requests to roblox.com", nonGet.length === 0, nonGet.join("|"));
   check("no page errors", errs.length === 0, errs.join("|"));
+  });
 } catch (e) { console.log("FAIL exception:", e.message); results.push(false); }
 finally { await ctx.close(); }
 console.log(results.every(Boolean) ? "\nALL PASS" : "\nSOME FAILED"); process.exit(results.every(Boolean) ? 0 : 1);

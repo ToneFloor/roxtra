@@ -19,6 +19,7 @@ const CSS = `
 .line{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;margin:12px 0 0}.line a{color:var(--rx-link)}.line>:last-child{margin-inline-start:auto}
 .range{display:flex;justify-content:flex-end;margin:16px 0 8px}`;
 const day = (d: string, year = false) => new Date(`${d}T00:00:00Z`).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC", ...(year ? { year: "numeric" } : {}) });
+const FLAGS = ["Projected", "Hyped", "Rare"]; // what makes its price doubtful comes first
 const WHY: Record<string, string> = { Projected: "Recent sales pushed its RAP above what it is worth. Go by the value, not by RAP.", Hyped: "Its price is driven by short-term attention.", Rare: "Few copies are around." };
 
 const fact = (label: string, value: Child, sub: Child, tip = "") => { const el = h("div", { class: "f" }, h("span", { class: "small muted" }, label), h("b", { class: "num" }, value), h("span", { class: "small muted", style: "display:block" }, sub || "\u00a0")); if (tip) tooltip(el, tip); return el; };
@@ -34,7 +35,7 @@ function facts(o: ValueCard, v: Values, it: RolimonsItem | undefined, best: numb
     fact(`Cheapest copy vs ${basis}`, best ? change(f.bestVsWorth, -1) : asked ? "None for sale" : "Unknown", [best ? `R$ ${short(best)}` : "", sellers ? resellerText(sellers) : ""].filter(Boolean).join(" · "), best ? `The cheapest copy costs ${robux(best)}` : ""),
     fact("Demand", demand ? [demand, h("span", { class: "met", "aria-hidden": "true" }, [0, 1, 2, 3, 4].map((i) => h("i", { class: i < n ? "on" : "" })))] : "Not rated", demand ? `${n} of 5` : ""),
     fact("Trend", trend ?? "Not rated", "")),
-    h("div", { class: "line small muted" }, flagsOf(it).map((x) => { const b = badge(x, { tone: x === "Rare" ? "good" : "warn" }); tooltip(b, WHY[x] ?? x); return b; }), it ? badge(it.version === 2 ? "Limited U" : "Limited") : null,
+    h("div", { class: "line small muted" }, flagsOf(it).sort((a, b) => FLAGS.indexOf(a) - FLAGS.indexOf(b)).map((x) => { const b = badge(x, { tone: x === "Rare" ? "good" : "warn" }); tooltip(b, WHY[x] ?? x); return b; }), it ? badge(it.version === 2 ? "Limited U" : "Limited") : null,
       h("span", null, lead, h("a", { href: itemLink(o.assetId), target: "_blank", rel: "noopener noreferrer" }, name), tail)));
 }
 

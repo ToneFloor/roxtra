@@ -5,7 +5,8 @@
 // loaded item walks the whole list (`everyCard`).
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { choose, press, soon, tick, tipOn, whole } from "../next/test/trades-money/steps.mjs";
+import { inParts, choose, press, soon, tick, tipOn, whole } from "../next/test/trades-money/steps.mjs";
+import { closeWelcome } from "../next/test/discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -34,8 +35,9 @@ async function everyCard(page) {
   const got = new Map(), box = panel(page).locator(".k-bd");
   await box.evaluate((e) => { e.scrollTop = 0; });
   for (let end = false, i = 0; i < 200; i++) {
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); // the list draws in the next frame
     await page.waitForTimeout(120);
-    for (const [at, c] of await panel(page).locator("[role=listitem][aria-posinset]").evaluateAll((l) => l.map((x) => { const [price, sub] = [...x.querySelectorAll(".line")].map((e) => e.textContent); return [Number(x.getAttribute("aria-posinset")), { name: x.querySelector(".nm").textContent, price, sub, limited: !!x.querySelector(".lim"), text: x.textContent }]; }))) got.set(at, c);
+    for (const [at, c] of await panel(page).locator("[role=listitem][aria-posinset]:not([data-rx-leaving])").evaluateAll((l) => l.map((x) => { const [price, sub] = [...x.querySelectorAll(".line")].map((e) => e.textContent); return [Number(x.getAttribute("aria-posinset")), { name: x.querySelector(".nm").textContent, price, sub, limited: !!x.querySelector(".lim"), text: x.textContent }]; }))) got.set(at, c);
     if (end) break;
     end = await box.evaluate((e) => { e.scrollTop += e.clientHeight * 0.8; return e.scrollTop + e.clientHeight >= e.scrollHeight - 2; });
   }
@@ -43,6 +45,8 @@ async function everyCard(page) {
   return [...got].sort((a, b) => a[0] - b[0]).map(([, c]) => c);
 }
 const sortedCopy = (a, cmp) => a.slice().sort(cmp);
+await closeWelcome(ctx); // a covered tab draws one frame a second
+const step = inParts(check, async () => { const p = ctx.pages().at(-1); if (await alert_(p).count()) await p.keyboard.press("Escape"); });
 try {
   // ════════════ Part A: live, logged out ════════════
   const live = await ctx.newPage(); const errs = [];
@@ -53,6 +57,8 @@ try {
     if (/inventory\.roblox\.com|catalog\.roblox\.com\/v1\/favorites/.test(u) && !/urlLocale/.test(u)) ours.push(u);
     if (/(inventory|catalog|economy|users|friends|trades|games|avatar)\.roblox\.com/.test(u) && !["GET", "HEAD", "OPTIONS"].includes(r.method()) && !/catalog\.roblox\.com\/v1\/catalog\/items\/details/.test(u)) liveNonGet.push(r.method() + " " + u);
   });
+  let sums, exact;
+  await step("live: Limiteds", async () => {
   await live.goto("https://www.roblox.com/users/3/inventory/", { waitUntil: "domcontentloaded" });
   await whole(live.locator(`${OPEN} button`), 20000);
   const mount = await live.evaluate((id) => { const b = document.querySelector(id), h = document.querySelector("#content h1"), a = b.getBoundingClientRect(), t = h.getBoundingClientRect(); return { inContent: !!b.closest("#content"), beside: b.parentElement === h.parentElement, line: a.top < t.bottom + 8 && a.bottom > t.top - 8 }; }, OPEN);
@@ -67,12 +73,14 @@ try {
   await soon(() => panel(live).locator(".sums").isVisible(), (v) => v);
   const priced = (await everyCard(live)).map((c) => c.price);
   check("live: limiteds show RAP", priced.length > 0 && priced.every((t) => /RAP R\$ [\d,]+/.test(t)), priced.slice(0, 2).join(" | "));
-  const sums = (page) => panel(page).locator(".sums > div"), exact = async (page, i) => tipOn(page, sums(page).nth(i)); // the exact amount is in the tip of the total
+  sums = (page) => panel(page).locator(".sums > div"), exact = async (page, i) => tipOn(page, sums(page).nth(i)); // the exact amount is in the tip of the total
   const rapTip = await exact(live, 1), overAll = await sums(live).nth(2).locator(".sr").textContent();
   const rapsDom = priced.map((t) => Number(/RAP R\$ ([\d,]+)/.exec(t)[1].replace(/,/g, "")));
   check("live: RAP total equals the sum of the card RAPs", Number(rapTip?.replace(/\D/g, "")) === rapsDom.reduce((a, b) => a + b, 0) && Number(overAll.replace(/,/g, "")) === rapsDom.length, `${rapTip} over ${overAll}, cards ${rapsDom.length}`);
   await soon(async () => await panel(live).locator(".card .pic[src]").count() > 3 && /R\$ [\d,]+ · RAP/.test(await cards(live).first().locator(".line").first().textContent()), (v) => v, 20000);
   await live.screenshot({ path: path.join(OUT, "inventory-live-limiteds.png") });
+  });
+  await step("live: sorting", async () => {
   // sort by name
   await choose(live, panel(live), /^Sort/, "Name");
   const byName = (await everyCard(live)).map((c) => c.name);
@@ -81,14 +89,20 @@ try {
   await choose(live, panel(live), /^Sort/, "Highest RAP");
   const rapOrder = (await everyCard(live)).map((c) => Number(/RAP R\$ ([\d,]+)/.exec(c.price)?.[1].replace(/,/g, "") ?? -1));
   check("live: RAP high to low order", JSON.stringify(rapOrder) === JSON.stringify(sortedCopy(rapOrder, (a, b) => b - a)), rapOrder.slice(0, 4).join(","));
+  });
+  let first, total;
+  await step("live: search", async () => {
   // search
-  const first = (await names(live))[0].split(/\s+/)[0];
-  const total = (await loaded(live)).all;
+  first = (await names(live))[0].split(/\s+/)[0];
+  total = (await loaded(live)).all;
   await search(live, first.toLowerCase());
   await live.waitForTimeout(700);
   const hit = (await everyCard(live)).map((c) => c.name);
   check("live: search narrows to matching names", hit.length > 0 && hit.length <= total && hit.every((n) => n.toLowerCase().includes(first.toLowerCase())), `${first}: ${hit.length}/${total}`);
   await search(live, "");
+  });
+  let nLim, nAll;
+  await step("live: head accessories", async () => {
   // Head accessories (v2 inventory, acquired dates, catalog prices)
   await choose(live, panel(live), /^Category/, /^Head accessories/);
   await soon(() => panel(live).locator(".card .small", { hasText: /Got \d/ }).count(), (n) => n >= 5, 25000);
@@ -102,7 +116,7 @@ try {
   check("live: default order is newest acquired first", JSON.stringify(gotSorted) === JSON.stringify(sortedCopy(gotSorted, (a, b) => (a < b ? 1 : a > b ? -1 : 0))), gotSorted.slice(0, 3).join(","));
   const offCard = headCards.find((c) => c.name.includes("Next Level Blue Headphones"))?.text ?? null;
   check("live: an off-sale item reads 'Off sale', not 'Free' (Roblox sends price 0 for it)", offCard != null && /Off sale/.test(offCard) && !/Free/.test(offCard), (offCard ?? "card not found").slice(0, 70));
-  const nLim = headCards.filter((c) => c.limited).length, nAll = headCards.length;
+  nLim = headCards.filter((c) => c.limited).length, nAll = headCards.length;
   check("live: catalog marks some items LIMITED", nLim > 0 && nLim < nAll && nAll === (await loaded(live)).all, `${nLim}/${nAll} of ${(await loaded(live)).all}`);
   await tick(panel(live), "Limited only", true);
   await live.waitForTimeout(500);
@@ -111,26 +125,35 @@ try {
   await tick(panel(live), "Limited only", false);
   await soon(() => panel(live).locator(".card .pic[src]").count(), (n) => n > 0, 15000);
   await live.screenshot({ path: path.join(OUT, "inventory-live-head.png") });
+  });
+  let csv;
+  await step("live: CSV", async () => {
   const [dl] = await Promise.all([live.waitForEvent("download"), press(btn(live, "Download CSV"))]);
   const file = path.join(OUT, "inv.csv"); await dl.saveAs(file);
-  const csv = fs.readFileSync(file, "utf8").replace(/^﻿/, "");
+  csv = fs.readFileSync(file, "utf8").replace(/^﻿/, "");
   check("live: CSV has header + every shown row", csv.startsWith("Name,Asset ID,") && (csv.match(/\r\n/g) ?? []).length === nAll + 1, `lines=${(csv.match(/\r\n/g) ?? []).length} cards=${nAll}`);
   check("live: no non-GET requests (except catalog details lookup)", liveNonGet.length === 0, liveNonGet.join("|"));
+  });
+  let only;
+  await step("live: private with Limiteds", async () => {
   // user 1: can-view says false but the limiteds are still listed (real collectibles call; can-view answer is mocked to avoid its 1/min limit)
   await live.route(/inventory\.roblox\.com\/v1\/users\/1\/can-view-inventory/, (r) => r.fulfill({ status: 200, headers: { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "content-type": "application/json" }, body: '{"canView":false}' }));
   await live.goto("https://www.roblox.com/users/1/inventory/", { waitUntil: "domcontentloaded" });
   await press(live.locator(`${OPEN} button`), 20000);
   await soon(() => cards(live).count(), (n) => n >= 5, 25000);
   // one category is no choice: the menu says which one and can't be opened
-  const only = async (page) => { const c = panel(page).getByRole("button", { name: /^Category/ }); return await c.isDisabled() && /Limiteds/.test(await c.getAttribute("aria-label")); };
+  only = async (page) => { const c = panel(page).getByRole("button", { name: /^Category/ }); return await c.isDisabled() && /Limiteds/.test(await c.getAttribute("aria-label")); };
   check("live: private inventory with public limiteds = banner + limiteds only", await only(live) && /private/i.test(await info(live)), await info(live));
   await live.screenshot({ path: path.join(OUT, "inventory-live-private-limiteds.png") });
+  });
+  await step("live: private", async () => {
   // user 2: nothing visible at all (real 403)
   await live.goto("https://www.roblox.com/users/2/inventory/", { waitUntil: "domcontentloaded" });
   await press(live.locator(`${OPEN} button`), 20000);
   await whole(panel(live).getByText("This inventory is private"), 20000);
   check("live: fully private inventory shows a clear message and no cards", (await cards(live).count()) === 0 && (await btn(live, "Load more").isDisabled()));
   await live.screenshot({ path: path.join(OUT, "inventory-live-private.png") });
+  });
   check("live: no page errors", errs.length === 0, errs.join("|"));
   await live.close();
 
@@ -216,6 +239,8 @@ try {
   const P = panel(mine), cardsN = () => cards(mine).count(), cardOf = (name) => cards(mine).filter({ hasText: name });
   const waitCards = (n, ms) => soon(cardsN, (k) => k === n, ms);
   const HIDE = "Hide on this device", SHOW = "Show again", BIN = "Remove from favorites";
+  let stat;
+  await step("Limiteds", async () => {
 
   // limiteds (default) + private + paging
   await mine.goto("https://www.roblox.com/users/10/inventory/", { waitUntil: "domcontentloaded" });
@@ -239,7 +264,7 @@ try {
   check("mock: Load more disabled at the end", await btn(mine, "Load more").isDisabled());
   // Rolimons values in the Limiteds view (inventory.values, default on)
   await soon(() => sums(mine).first().locator(".sr").textContent(), (t) => t === "39K");
-  const stat = async (i) => [await sums(mine).nth(i).locator(".muted").textContent(), await sums(mine).nth(i).locator(".sr").textContent()];
+  stat = async (i) => [await sums(mine).nth(i).locator(".muted").textContent(), await sums(mine).nth(i).locator(".sr").textContent()];
   const vals = { stats: [[...await stat(0), await exact(mine, 0)], [...await stat(1), await exact(mine, 1)], await stat(2)],
     best: await P.locator(".best .tile > a:first-child").evaluateAll((l) => l.map((a) => /catalog\/(\d+)/.exec(a.href)?.[1])), rol: await P.locator(".best .tile > a.ext").evaluateAll((l) => l.map((a) => a.href)),
     count: await btn(mine, "Count all").isVisible(), num: await sums(mine).first().locator("b").evaluate((e) => getComputedStyle(e).fontVariantNumeric) };
@@ -247,12 +272,17 @@ try {
   check("mock: best items strip by Value (projected F first, then A), each with a Rolimons link", JSON.stringify(vals.best) === JSON.stringify(["206", "201", "205", "204", "203", "202"]) && vals.rol.length === 6 && vals.rol.every((h) => /^https:\/\/www\.rolimons\.com\/item\/\d+$/.test(h)) && !vals.count, JSON.stringify(vals));
   const chipsA = await cardOf("Limited A").locator(".marks > *").allTextContents();
   check("mock: per-card Value + demand chips", JSON.stringify(chipsA) === JSON.stringify(["Value 5K", "High demand"]), JSON.stringify(chipsA));
+  });
+  await step("sort by value", async () => {
   await choose(mine, P, /^Sort/, "Highest value");
   const byValue = ["Limited F", "Limited A", "Limited E", "Limited D", "Limited C", "Limited B"], vn = await namesAre(mine, byValue);
   check("mock: Value sort (F 20K, A 5K, E 5K by RAP, D, C, B)", same(vn, byValue), vn.join(" | "));
   check("mock: Rolimons table read through the worker once", rolCalls === 1, String(rolCalls));
   await choose(mine, P, /^Sort/, "Newest first");
   await mine.screenshot({ path: path.join(OUT, "inventory-mock-limiteds.png") });
+  });
+  let n;
+  await step("head accessories", async () => {
 
   // head accessories: paging, acquired sort, server order flip, price sort, limited filter
   await choose(mine, P, /^Category/, /^Head accessories/);
@@ -261,7 +291,7 @@ try {
   await soon(() => P.locator(".card .lim").count(), (n) => n === 1);
   check("mock: one catalog lookup for that page (5 ids), Limited badge from it", detPosts.length === 3 && detPosts.at(-1).length === 5 && JSON.stringify(detPosts.at(-1)) === "[101,102,103,104,105]", JSON.stringify(detPosts));
   await mine.waitForTimeout(500);
-  let n = await names(mine);
+  n = await names(mine);
   check("mock: traded limited (#105, updated 2026-08) is the NEWEST acquisition", n[0] === "Gamma Limited" && (await cards(mine).first().textContent()).includes("Got 2026-08-15"), n.join(" | "));
   await press(btn(mine, "Load more"));
   await waitCards(8);
@@ -269,6 +299,9 @@ try {
   await mine.waitForTimeout(500); // cards on their way out are still there for a moment
   n = await names(mine);
   check("mock: newest-acquired order over all 8", JSON.stringify(n) === JSON.stringify(["Gamma Limited", "Zeta Hat", "alpha Cap", '=HYPERLINK("http://x"),evil', "Beta, Red", "Delta", "Epsilon Limited", "Eta Free"]), n.join(" | "));
+  });
+  let before;
+  await step("sorting", async () => {
   await choose(mine, P, /^Sort/, "Most expensive first");
   await mine.waitForTimeout(500); // cards on their way out are still there for a moment
   n = await names(mine);
@@ -279,7 +312,7 @@ try {
   await mine.waitForTimeout(500); // cards on their way out are still there for a moment
   n = await names(mine);
   check("mock: name sort is case-insensitive (punctuation first, then alpha, Beta, Delta)", n[0].startsWith("=HYPERLINK") && n[1] === "alpha Cap" && n[2] === "Beta, Red" && n[3] === "Delta", n.slice(0, 4).join(" | "));
-  const before = invReqs2.length;
+  before = invReqs2.length;
   await choose(mine, P, /^Sort/, "Oldest first");
   await waitCards(5);
   check("mock: Oldest reloads from Roblox in Asc order (so the loaded set really starts at the oldest)", invReqs2.length === before + 1 && /sortOrder=Asc/.test(invReqs2.at(-1)), invReqs2.at(-1));
@@ -288,6 +321,8 @@ try {
   check("mock: oldest-acquired first = Eta Free", n[0] === "Eta Free" && n[1] === "Epsilon Limited", n.join(" | "));
   await choose(mine, P, /^Sort/, "Newest first"); await waitCards(5);
   await press(btn(mine, "Load more")); await waitCards(8);
+  });
+  await step("filters", async () => {
   await tick(P, "Limited only", true);
   await mine.waitForTimeout(500); // cards on their way out are still there for a moment
   n = await names(mine);
@@ -297,6 +332,8 @@ try {
   check("mock: multi-word search is case-insensitive", JSON.stringify(await names(mine)) === JSON.stringify(["Beta, Red"]));
   await search(mine, "");
   await mine.waitForTimeout(300);
+  });
+  await step("hidden items", async () => {
 
   // archive (local only)
   check("mock: archive buttons present, no Unfavorite on inventory", (await cards(mine).getByRole("button", { name: HIDE }).count()) === 8 && (await P.getByRole("button", { name: BIN }).count()) === 0);
@@ -311,12 +348,16 @@ try {
   await mine.screenshot({ path: path.join(OUT, "inventory-mock-head.png") });
   // csv of the filtered view, with guards
   await tick(P, "Show hidden items", true);
+  });
+  await step("CSV", async () => {
   const [dl2] = await Promise.all([mine.waitForEvent("download"), press(btn(mine, "Download CSV"))]);
   const f2 = path.join(OUT, "inv2.csv"); await dl2.saveAs(f2);
   const csv2 = fs.readFileSync(f2, "utf8").replace(/^﻿/, "");
   check("mock: CSV header + 8 rows, formula guarded, comma quoted, archived flag", csv2.startsWith("Name,Asset ID,") && (csv2.match(/\r\n/g) ?? []).length === 9 && csv2.includes(`"'=HYPERLINK(""http://x""),evil"`) && csv2.includes('"Beta, Red"') && /Delta,106,5106,,,2022-01-01T12:00:00.000Z,70,,false,false,,true\r\n/.test(csv2), csv2.split("\r\n")[6]);
   check("mock: filename", /^roxtra-inventory-head-accessories-\d{4}-\d\d-\d\d\.csv$/.test(dl2.suggestedFilename()), dl2.suggestedFilename());
   await tick(P, "Show hidden items", false);
+  });
+  await step("hidden items after a reload", async () => {
   // survives reload
   await openPanel("https://www.roblox.com/users/10/inventory/");
   await choose(mine, P, /^Category/, /^Head accessories/);
@@ -330,6 +371,8 @@ try {
   // Clear archive (RoGold #189): two clicks, every account's archive on this device
   await tick(P, "Show hidden items", false);
   await press(cardOf("Delta").getByRole("button", { name: HIDE }));
+  });
+  await step("clearing the archive", async () => {
   await sw.evaluate(async () => { const k = "roxtra.inventory.archive"; const g = (await chrome.storage.local.get(k))[k] ?? {}; await chrome.storage.local.set({ [k]: { ...g, 77: [1, 2] } }); });
   await waitCards(7);
   await press(btn(mine, "Clear archive"));
@@ -339,6 +382,8 @@ try {
   await press(alert_(mine).getByRole("button", { name: "Clear archive" }));
   await soon(getArchive, (a) => a === undefined); await waitCards(8);
   check("mock: the confirm clears every account's archive, Delta is back", (await getArchive()) === undefined && (await names(mine)).includes("Delta"), JSON.stringify(await getArchive()));
+  });
+  await step("other people's inventories", async () => {
   // private (mock) + escape
   await mine.keyboard.press("Escape");
   await P.waitFor({ state: "detached", timeout: 3000 }).catch(() => {}); // the panel fades out before it is removed
@@ -352,6 +397,8 @@ try {
   await whole(P.getByText("This inventory is private"));
   check("mock: collectibles 403 = clear private message, no cards, banner hidden, Load more disabled", invReqs2.length === invBefore && (await cardsN()) === 0 && (await btn(mine, "Load more").isDisabled()) && (await info(mine)) === "");
   await mine.screenshot({ path: path.join(OUT, "inventory-mock-private.png") });
+  });
+  await step("favorites", async () => {
 
   // favorites: unfavorite OFF by default
   await mine.goto("https://www.roblox.com/users/10/favorites/", { waitUntil: "domcontentloaded" });
@@ -375,12 +422,16 @@ try {
   await waitCards(1);
   check("mock: favorites Limited only", (await cardsN()) === 1); await tick(P, "Limited only", false);
   check("mock: no archive control on favorites", (await P.getByRole("checkbox", { name: "Show hidden items" }).count()) === 0);
+  });
+  await step("a rate limit", async () => {
   await choose(mine, P, /^Category/, /^Classic shirts/);
   await whole(P.getByRole("alert"));
   const rl = await P.getByRole("alert").innerText();
   check("mock: 429 shows a wait message with Retry-After", /limiting requests/.test(rl) && /about 17 seconds/.test(rl), rl.slice(0, 120));
   await choose(mine, P, /^Category/, /^Head accessories/); await waitCards(3, 25000); // nothing is asked before the 17 seconds are over
   await mine.screenshot({ path: path.join(OUT, "inventory-mock-favorites.png") });
+  });
+  await step("removing a favorite", async () => {
 
   // unfavorite ON
   await setSettings({ "inventory.unfavorite": true });
@@ -409,11 +460,15 @@ try {
   await waitCards(2);
   check("mock: confirm sends ONE DELETE for that item (after the CSRF handshake) and removes the card", deletes.length === 1 && deletes[0].id === 301 && deletes[0].method === "DELETE" && deletes[0].token === "tok123" && unfavAttempts === 1, JSON.stringify(deletes));
   check("mock: the other favorites were not touched", JSON.stringify(await names(mine)).includes("Fav Limited Two") && JSON.stringify(await names(mine)).includes("Fav Gone Three"));
+  });
+  await step("other people's favorites", async () => {
   // someone else's favorites: no buttons even with the setting on
   await openPanel("https://www.roblox.com/users/99/favorites/");
   await waitCards(3);
   await mine.waitForTimeout(500);
   check("mock: another user's favorites never get an Unfavorite button", (await P.getByRole("button", { name: BIN }).count()) === 0);
+  });
+  await step("prices that fail", async () => {
   // price lookup failing is visible and retryable
   failDetails = true;
   await openPanel("https://www.roblox.com/users/10/inventory/");
@@ -426,6 +481,8 @@ try {
   await press(again);
   const filled = await soon(() => cards(mine).first().textContent(), (t) => /R\$ 950 · RAP R\$ 1,000/.test(t));
   check("mock: Try prices again fills the prices in and hides the warning", /R\$ 950 · RAP R\$ 1,000/.test(filled) && !(await again.isVisible()) && !/prices could not be loaded/.test(await info(mine)), filled);
+  });
+  await step("Count all", async () => {
   // Count all: the full limiteds list once (10 pages at most), totals over everything
   await mine.keyboard.press("Escape");
   await openPanel("https://www.roblox.com/users/10/inventory/");
@@ -438,6 +495,8 @@ try {
   check("mock: Count all totals all 6 limiteds", same(counted, [["Value", "39K"], ["Limiteds", "6"]]) && !await btn(mine, "Count all").isVisible(), JSON.stringify(counted));
   await mine.screenshot({ path: path.join(OUT, "inventory-mock-values.png") });
   await mine.keyboard.press("Escape");
+  });
+  await step("in the page", async () => {
   // Page mode (inventory.redesign, off by default): the panel in place of Roblox's page content, Close brings it back
   await setSettings({ "inventory.redesign": true });
   await mine.goto("https://www.roblox.com/users/10/inventory/", { waitUntil: "domcontentloaded" });
@@ -448,6 +507,7 @@ try {
   await press(mine.locator(`${OPEN} button`)); // the button in the title line opens and closes it
   await mine.locator("#rx-inv").waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
   check("mock: closing page mode brings Roblox's page back", (await mine.locator("#rx-inv").count()) === 0 && (await mine.isVisible("#content p")) && (await mine.locator(`${OPEN} button`).isVisible()));
+  });
   await setSettings({ "inventory.redesign": false });
   check("mock: no unexpected state-changing requests", other.length === 0, other.join("|"));
   check("mock: no page errors", merrs.length === 0, merrs.join("|"));

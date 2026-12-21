@@ -14,11 +14,10 @@ import { assetIdList, diffAssets, filterOutfits, itemLinksText, openAllUrls, sca
 import type { Look, WAsset } from "../look/types";
 import { openItems } from "../messages";
 import { viewer } from "../net";
-import type { OutfitsOpts } from "../public";
+import { loadViewer, type OutfitsOpts } from "../public";
 import { plainNote, asAvatar3dError, renderBody } from "../viewer/model.shared";
 import { colorDots, copyButton, CUBE, costBox, failed, itemGroups, itemTile, picture, VIEW_CSS } from "../view.shared";
 import { worn } from "./reads";
-import { viewer as viewer3d } from "./viewer";
 
 const CSS = `${VIEW_CSS}
 .bar{display:flex;flex-wrap:wrap;gap:var(--rx-s3);align-items:center;margin-bottom:var(--rx-s4)}.bar>:first-child{flex:1 1 220px;max-width:360px}
@@ -37,9 +36,9 @@ function header(ctx: Ctx, l: Look, o: { pic: HTMLElement; title: string | null; 
     turn.set({ busy: true });
     const box = h("div", { style: { position: "absolute", inset: "0" } });
     shot.append(box);
-    const v = viewer3d().mountViewer(ctx, box, renderBody(lookToV2(l)));
-    v.ready.then(() => { o.pic.style.visibility = "hidden"; turn.el.remove(); }, (e: unknown) => {
-      v.destroy(); box.remove(); turn.set({ busy: false });
+    // the one viewer of the page, loaded now: importing it here would pack a second copy into this file
+    loadViewer().then((api) => ctx.signal.aborted ? undefined : api.mountViewer(ctx, box, renderBody(lookToV2(l))).ready).then(() => { o.pic.style.visibility = "hidden"; turn.el.remove(); }, (e: unknown) => {
+      box.remove(); turn.set({ busy: false });
       const err = asAvatar3dError(e); note.textContent = plainNote(err.kind, err.retryAfter);
     });
   } }), note = h("span", { class: "small muted", role: "status" });

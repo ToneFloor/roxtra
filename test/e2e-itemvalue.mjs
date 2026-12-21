@@ -4,7 +4,8 @@
 // Run: node next/build.mjs --test && RX_OUT=dist-next-test node test/e2e-itemvalue.mjs   (SHOTS=<dir> for screenshots)
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { press, soon, whole } from "../next/test/trades-money/steps.mjs";
+import { inParts, press, soon, whole } from "../next/test/trades-money/steps.mjs";
+import { closeWelcome } from "../next/test/discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 import { makeAvatarFixture } from "./fixtures/avatar3d/fixture.mjs";
 
@@ -83,11 +84,15 @@ await ctx.route("https://*.rbxcdn.com/*", (r) => { const k = new URL(r.request()
 const errs = [];
 // the value card's own box inside "Market insights", and the try-on window
 const CARD = "#rx-item [data-rx-value]", FACTS = `${CARD} .four`, PLOT = `${CARD} .t-pl`;
+await closeWelcome(ctx); // a covered tab draws one frame a second
+const step = inParts(check);
 try {
   const page = await ctx.newPage();
   page.on("pageerror", (e) => errs.push(e.message));
   const scripts = [];
   page.on("request", (q) => { if (/^chrome-extension:.*(valueView|catalog-buying-panel)[^/]*\.js/.test(q.url())) scripts.push(q.url().split("/").pop()); });
+  let strip, parts, drawn;
+  await step("value card", async () => {
 
   // ── A: value card ──
   await page.goto(`${HOME}/catalog/1028606/Red-Baseball-Cap`, { waitUntil: "domcontentloaded" });
@@ -95,13 +100,14 @@ try {
   check("value module not fetched while the panel is far below the screen", !scripts.some((s) => /valueView/.test(s)) || (await page.evaluate(() => document.querySelector("#rx-item [data-rx-value]").getBoundingClientRect().top < innerHeight + 300)));
   await page.locator(CARD).scrollIntoViewIfNeeded();
   await whole(page.locator(FACTS), 15000);
-  const strip = await page.locator(FACTS).innerText();
+  strip = await page.locator(FACTS).innerText();
   check("Rolimons strip: value, value vs RAP, best vs value, demand, trend", /R\$ 300K/.test(strip) && /\+8\.7%/.test(strip) && /-5\.0%/.test(strip) && /High/.test(strip) && /Raising/.test(strip), JSON.stringify(strip));
-  check("flags: projected, hyped, rare, Limited U", JSON.stringify((await page.locator(`${CARD} .k-bg`).allInnerTexts()).map((x) => x.toUpperCase())) === JSON.stringify(["PROJECTED", "HYPED", "RARE", "LIMITED U"]));
+  const flags = (await page.locator(`${CARD} .k-bg`).allInnerTexts()).map((x) => x.trim().toUpperCase());
+  check("flags: projected, hyped, rare, Limited U", JSON.stringify(flags) === JSON.stringify(["PROJECTED", "HYPED", "RARE", "LIMITED U"]), JSON.stringify(flags));
   check("the cheapest copy shows the reseller count (100+ style when there is another page)", /R\$ 285K · 3\+ resellers/.test(strip) && st.resellers === 1, `${JSON.stringify(strip)} asked ${st.resellers}`);
   check("one catalog details read for the panel", st.itemReads === 1, `reads=${st.itemReads}`); // a GET by id now; it was a POST
-  const parts = async () => ({ lines: await page.locator(`${PLOT} svg path:not([stroke-dasharray])`).count(), dashed: await page.locator(`${PLOT} svg path[stroke-dasharray]`).count(), bars: await page.locator(`${PLOT} svg rect`).count() });
-  let drawn = await soon(parts, (p) => p.dashed === 1);
+  parts = async () => ({ lines: await page.locator(`${PLOT} svg path:not([stroke-dasharray])`).count(), dashed: await page.locator(`${PLOT} svg path[stroke-dasharray]`).count(), bars: await page.locator(`${PLOT} svg rect`).count() });
+  drawn = await soon(parts, (p) => p.dashed === 1);
   check("chart: price, RAP, value line and volume bars", drawn.lines === 2 && drawn.dashed === 1 && drawn.bars > 100, JSON.stringify(drawn));
   const box = await page.locator(PLOT).boundingBox();
   await page.mouse.move(box.x + box.width * 0.4, box.y + 60);
@@ -119,7 +125,11 @@ try {
   check("30 days range redraws with 30 days", drawn.bars === 30, JSON.stringify(drawn));
   await page.mouse.move(0, 0);
   await page.locator("#rx-item").screenshot({ path: path.join(OUT, "itemvalue-light.png") });
-  check("no purple or blue in the card", await page.$$eval("#rx-item *", (all) => all.length > 50 && all.every((e) => { const c = getComputedStyle(e); return [c.color, c.backgroundColor, c.stroke, c.fill, c.borderTopColor].every((v) => { const m = /rgba?\((\d+), (\d+), (\d+)/.exec(v); if (!m) return true; const [r, g, b] = m.slice(1).map(Number); return !(b > r + 40 && b > g + 20); }); })));
+  // what the eye sees: Roblox's own line colour is navy at 12%, which is a light grey on white
+  const blue = await page.$$eval("#rx-item *", (all) => all.length <= 50 ? ["too few elements"] : all.flatMap((e) => { const c = getComputedStyle(e); return ["color", "backgroundColor", "stroke", "fill", "borderTopColor"].filter((k) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?/.exec(c[k]); if (!m) return false; const a = Number(m[4] ?? 1), [r, g, b] = m.slice(1, 4).map((v) => Number(v) * a + 255 * (1 - a)); return b > r + 40 && b > g + 20; }).map((k) => `${e.tagName}.${e.getAttribute("class") ?? ""} ${k} ${c[k]}`); }));
+  check("no purple or blue in the card", blue.length === 0, blue.slice(0, 5).join(" | "));
+  });
+  await step("dark, and without Rolimons", async () => {
 
   // dark + Rolimons off: no strip, no link, chart still there
   await page.goto(`${HOME}/catalog/1028606/Red-Baseball-Cap?dark`, { waitUntil: "domcontentloaded" });
@@ -135,11 +145,14 @@ try {
   await page.waitForTimeout(1200); // long enough for a value that should not come
   drawn = await parts();
   check("item.rolimons off: chart stays, no strip, no link, no value line", (await page.locator(FACTS).count()) === 0 && (await page.locator('#rx-item a[href*="rolimons"]').count()) === 0 && drawn.lines === 2 && drawn.dashed === 0, JSON.stringify(drawn));
+  });
   await setSettings({ "item.rolimons": true });
+  let view, box3, ids;
+  await step("tester on an item page", async () => {
 
   // ── B: UGC Tester from the item page's 3D view ──
   await page.goto(`${HOME}/catalog/1028606/Red-Baseball-Cap`, { waitUntil: "domcontentloaded" });
-  const view = page.locator("#rx-item-3d"), box3 = page.locator("dialog");
+  view = page.locator("#rx-item-3d"), box3 = page.locator("dialog");
   await press(view.getByRole("button", { name: "3D", exact: true }), 20000);
   await press(view.getByRole("button", { name: "Test on avatar" }), 15000);
   await box3.locator("li[data-id='1028606']").waitFor({ timeout: 15000 });
@@ -156,7 +169,7 @@ try {
   await box3.locator("li[data-id='7777']").waitFor({ timeout: 15000 });
   const names = await box3.locator("li[data-id]").evaluateAll((ls) => ls.map((l) => l.dataset.id + (l.querySelector("[role=checkbox]:disabled") ? "!" : ""))); // what can't be worn can't be ticked
   check("pasted ids, links and a bundle resolve; emote and animation flagged", JSON.stringify(names) === JSON.stringify(["1028606", "5555", "9101", "9102!", "6666!", "7777"]), JSON.stringify(names));
-  const ids = wears(await sees((d) => wears(d) === "712,5555,7777,9101,1028606"));
+  ids = wears(await sees((d) => wears(d) === "712,5555,7777,9101,1028606"));
   check("mixed look: shirt replaced, torso + layered jacket added, emote/animation skipped", ids === "712,5555,7777,9101,1028606", ids);
   await press(box3.getByRole("radiogroup", { name: "Rig" }).getByRole("radio", { name: "R6", exact: true }));
   await press(box3.getByRole("button", { name: "Body colour #A05F35" }));
@@ -174,6 +187,8 @@ try {
   await page.keyboard.press("Escape");
   await box3.waitFor({ state: "detached", timeout: 5000 });
   check("Escape closes the dialog", true);
+  });
+  await step("tester on the avatar page", async () => {
 
   // ── C: /my/avatar#rx-ugc=ids opens it as a page tool; Avatar Studio tab exists in the studio module ──
   await page.goto(`${HOME}/my/avatar#rx-ugc=5556`, { waitUntil: "domcontentloaded" });
@@ -181,6 +196,7 @@ try {
   check("/my/avatar#rx-ugc=5556 opens the tester with that item", true);
   check("no page errors", errs.length === 0, errs.join(" | "));
   console.log("   lazy modules fetched:", JSON.stringify([...new Set(scripts)]), "render posts:", st.renderPosts.length);
+  });
 } catch (e) { console.log("FAIL exception:", e.message); results.push(false); }
 finally { await ctx.close(); }
 console.log(results.every(Boolean) ? "\nALL PASS" : "\nSOME FAILED"); process.exit(results.every(Boolean) ? 0 : 1);

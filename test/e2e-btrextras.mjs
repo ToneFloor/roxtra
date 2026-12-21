@@ -4,7 +4,7 @@
 // Phase A: live roblox.com, logged out (public APIs only): item Updated row + File row + Explorer/Content window + Download,
 //          bundle page untouched, compact badge stats, settings off, catalog without ticks.
 // Phase B: logged-in parts MOCKED: injected <meta name="user-data">, stubbed is-owned / versions / Home APIs, a stand-in Home page.
-import { live, signIn, soon } from "../next/test/items/old.mjs";
+import { live, shows, signIn, soon } from "../next/test/items/old.mjs";
 import { launchTempContext } from "./temp-profile.mjs";
 import path from "node:path"; import fs from "node:fs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist-next-test", "chrome");
@@ -63,8 +63,8 @@ await part("an item's own rows, its file and the Explorer", async (page) => {
   await box.getByRole("tab", { name: "Content" }).click(); await box.locator(".asset").first().waitFor({ timeout: 5000 });
   check("Content tab lists the mesh and the texture", (await box.locator(".asset").count()) === 2);
   await page.waitForTimeout(1200); await box.screenshot({ path: path.join(OUT, "btr-content.png") });
-  // centred in the visible area (the window minus Roblox's scrollbar)
-  const modalGeo = await box.evaluate((e) => { const r = e.getBoundingClientRect(); return { cx: Math.round(r.left + r.width / 2), w: document.documentElement.clientWidth, top: r.top, bottom: r.bottom, h: innerHeight }; });
+  // centred in the visible area (the window minus Roblox's scrollbar). The dialog element fills that area; the window is the part inside it
+  const modalGeo = await box.locator(".k-wn").evaluate((e) => { const r = e.getBoundingClientRect(); return { cx: Math.round(r.left + r.width / 2), w: document.documentElement.clientWidth, top: r.top, bottom: r.bottom, h: innerHeight }; });
   check("window centred and fully on screen", Math.abs(modalGeo.cx - modalGeo.w / 2) <= 2 && modalGeo.top >= 0 && modalGeo.bottom <= modalGeo.h, JSON.stringify(modalGeo));
   await page.keyboard.press("Escape");
   await box.waitFor({ state: "detached", timeout: 3000 });
@@ -81,8 +81,11 @@ await part("a bundle", async (page) => {
 await part("badge stats", async (page) => {
   await go(page, "/games/920587237/Adopt-Me");
   await page.waitForTimeout(5000);
+  // the list is read when it comes near the screen, so go to it as a person would
+  const there = page.locator(".game-badges-list .badge-row").first(), found = () => page.evaluate(() => JSON.stringify({ lists: document.querySelectorAll(".game-badges-list").length, rows: document.querySelectorAll(".badge-row").length, rowsInList: document.querySelectorAll(".game-badges-list .badge-row").length, stats: [...document.querySelectorAll(".badge-stats-info")].slice(0, 4).map((e) => [e.textContent, e.title, e.checkVisibility()]), y: scrollY, h: document.documentElement.scrollHeight }));
   await page.evaluate(() => window.scrollTo(0, 3000));
-  await page.waitForSelector(".badge-stats-info[title]", { timeout: 25000 });
+  try { await there.waitFor({ state: "attached", timeout: 25000 }); await there.scrollIntoViewIfNeeded(); await page.waitForSelector(".badge-stats-info[title]", { timeout: 15000 }); }
+  catch (e) { console.log("   badges on", page.url(), await found().catch(() => "page gone")); throw e; }
   const stats = await page.$$eval(".badge-row", (rs) => rs.slice(0, 3).map((r) => [...r.querySelectorAll(".badge-stats-info")].map((e) => [e.textContent, e.title])));
   const rare = stats.map((s) => s[0]);
   check("rarity shows only the percent, the word moves to the tooltip", rare.every(([t, ti]) => /^\d+(\.\d+)?%$/.test(t) && /\(\d/.test(ti)), JSON.stringify(rare));
@@ -167,10 +170,11 @@ await part("owned, stock and Hide owned on the catalog", async (pb) => {
 await part("versions of your own item", async (pb) => {
   await signedIn(pb);
   let verCalls = 0;
-  await pb.route(/economy\.roblox\.com\/v2\/assets\/1028606\/details/, async (r) => { const res = await r.fetch(); const j = await res.json(); j.Creator = { ...j.Creator, Id: 10, CreatorTargetId: 10, CreatorType: "User" }; return json(r, j); });
+  await pb.route(/economy\.roblox\.com\/v2\/assets\/1028606\/details/, (r) => json(r, { TargetId: 1028606, AssetId: 1028606, Name: "Red Baseball Cap", AssetTypeId: 8, Sales: 0, Created: "2007-05-30T07:25:25Z", Updated: "2016-11-16T20:10:01Z", Creator: { Id: 10, Name: "me", CreatorType: "User", CreatorTargetId: 10 } }));
   await pb.route(/develop\.roblox\.com\/v1\/assets\/1028606\/saved-versions/, (r) => { verCalls++; return json(r, { data: [{ assetVersionNumber: 1, created: "2007-05-30T07:25:25Z" }, { assetVersionNumber: 2, created: "2016-11-16T20:10:01Z", isPublished: true }], nextPageCursor: null }); });
   await go(pb, "/catalog/1028606/Red-Baseball-Cap");
-  await fileButton(pb, "Versions").waitFor({ timeout: 30000 });
+  await fileButton(pb, "Download").waitFor({ timeout: 30000 }); await pb.locator(FILE).scrollIntoViewIfNeeded(); // whose item it is, is asked when the row is on screen
+  await shows(pb, fileButton(pb, "Versions"));
   check("Versions button only on your own item, nothing loaded before the click", verCalls === 0);
   const list = pb.locator(`${FILE} .vers`), saves = pb.locator(FILE).getByRole("button", { name: /^Save version \d+$/ });
   await press(pb, fileButton(pb, "Versions"));

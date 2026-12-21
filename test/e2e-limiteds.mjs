@@ -5,6 +5,7 @@
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
 import { soon, tipOn, whole } from "../next/test/trades-money/steps.mjs";
+import { closeWelcome } from "../next/test/discover-chat/world.mjs";
 import { routeProfiles } from "./fixtures/profile.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
@@ -51,6 +52,7 @@ const SLOT = "[data-rx-slot$=end]", CARD = "#rx-limiteds";
 const reach = async (page) => { await page.waitForSelector(SLOT, { state: "attached", timeout: 10000 }); await page.$eval(SLOT, (e) => e.scrollIntoView({ block: "center" })); };
 const gone = (page) => soon(() => page.locator(`${SLOT},${CARD}`).count(), (n) => n === 0, 8000);
 
+await closeWelcome(ctx); // a covered tab draws one frame a second
 try {
   // other profile features off: this test only looks at the Limiteds card and its requests
   await setSettings({ "profile.rolimons": false, "profile.inventory": false, "completion.enabled": false, "profileExtras.enabled": false, "profile.friendsRow": false });

@@ -2,7 +2,7 @@
 // Run: node next/build.mjs --test && RX_OUT=dist-next-test node test/e2e-itemextras.mjs   (SHOTS=<dir> for screenshots)
 // Phase A: live roblox.com, logged out (public APIs): placement, fee maths, calculator, bundles, recently viewed, no price floor / owned.
 // Phase B: logged-in features are MOCKED (price floor, owned-since / last-equipped, recent price change): stubbed APIs + injected user-data meta.
-import { live, signIn, soon, words } from "../next/test/items/old.mjs";
+import { live, shows, signIn, soon, words } from "../next/test/items/old.mjs";
 import { rows } from "../next/test/items/world.mjs";
 import { launchTempContext } from "./temp-profile.mjs";
 import path from "node:path"; import fs from "node:fs";
@@ -25,7 +25,7 @@ const facts = async (page) => { await page.waitForTimeout(400); return page.loca
 const sell = (page) => page.locator(`${CARD} .sell`).evaluate((e) => { const out = [], go = (n) => n.nodeType === 3 ? void out.push(n.data) : n.nodeType === 1 && (n.hidden || n.getAttribute("aria-hidden") === "true") ? undefined : void n.childNodes.forEach(go); go(e); return out.join(" ").replace(/\s+/g, " ").trim(); });
 /** Roblox's own login dialog covers the page under the made-up user-data. Our buttons take real presses only. */
 const clear = (page) => page.evaluate(() => document.querySelectorAll(".foundation-web-dialog-overlay").forEach((e) => e.remove()));
-const press = async (page, at) => { await clear(page); await at.click(); };
+const press = async (page, at) => { await clear(page); await shows(page, at, CARD); await at.click(); };
 /** The kit's confirm. Its yes button wakes up after half a second; Playwright waits for that. */
 const asked = (page) => page.getByRole("alertdialog"), yes = (page) => asked(page).getByRole("button").filter({ hasNotText: "Cancel" }).last();
 // on a timeout, say what the page did have: the block needs #asset-resale-data-container (or the details container) to mount under
@@ -94,15 +94,19 @@ await part("recently viewed", async (pr) => {
   await reveal(pr);
   await press(pr, button(pr, "Recently viewed"));
   const seen = pr.locator(`${CARD} .rec > li`); await seen.first().waitFor({ timeout: 15000 });
+  // this page's own visit is saved when Roblox has drawn the heading, up to 6 s later: then it joins the open list
+  await soon(async () => await seen.count() >= 2, 10_000);
   const recs = (await seen.locator("a").allTextContents()).map((t) => t.trim());
   check("recently viewed lists both items, newest first (not account 77's or the old anon entry)", recs.length === 2 && /Korblox/.test(recs[0]) && /Baseball/.test(recs[1]), JSON.stringify(recs));
   await pr.waitForTimeout(2500); await strip(pr).screenshot({ path: path.join(OUT, "itemextras-bundles-recent.png") });
+  await step("Remove and Clear", async () => {
   await press(pr, button(pr, /^Remove .* from the list$/).first());
   check("remove button drops an entry from the list and from storage", await soon(async () => (await seen.count()) === 1 && ((await getRecent())["10"] ?? []).length === 1, 3000));
   await press(pr, button(pr, "Clear history"));
   await soon(async () => ((await getRecent())["10"] ?? []).length === 0, 3000);
   const after = await getRecent();
   check("clear history empties account 10's storage only (77 and anon untouched)", (after["10"] ?? []).length === 0 && after["77"]?.[0]?.name === "Secret77 Hat" && after.anon?.[0]?.name === "Old Anon Hat", JSON.stringify(after));
+  });
   await go(pr, "/catalog");
   check("catalog landing page shows the recently viewed section (signed in)", await pr.locator("#rx-recent").getByRole("button", { name: "Recently viewed" }).waitFor({ timeout: 20000 }).then(() => true).catch(() => false));
 });

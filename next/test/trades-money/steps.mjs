@@ -38,10 +38,25 @@ export async function tick(scope, name, on = true) {
   if (await box.first().isChecked() !== on) await box.first().click();
   return soon(() => box.first().isChecked(), (v) => v === on, 3000);
 }
-/** A date into one of the kit's date boxes, typed like a person does: the kit takes no input that a script made. "" empties it. */
+/** A date into one of the kit's date boxes. The kit takes no input that a script made, and the order of day, month and year is the computer's
+ *  own. So the date is put there by the script, and a real key moves it one up and one down again. "" empties it. */
 export async function typeDate(page, input, day) {
   await input.focus();
   if (!day) { await page.keyboard.press("Backspace"); return; }
-  const [year, month, date] = day.split("-"), order = await page.evaluate(() => new Intl.DateTimeFormat().formatToParts(new Date()).map((p) => p.type).filter((t) => /day|month|year/.test(t)));
-  for (const part of order) { await page.keyboard.type({ year, month, day: date }[part], { delay: 30 }); if (part === "year") await page.keyboard.press("ArrowRight"); }
+  await input.evaluate((e, v) => { e.value = v; }, day);
+  await page.keyboard.press("ArrowUp"); await page.keyboard.press("ArrowDown");
 }
+/** Open a real Roblox page and wait for `ready`. Roblox now and then sends a visitor to its error page: tried three times, 20 s apart. */
+export async function visit(page, url, ready) {
+  for (let i = 1; ; i++) {
+    try { await page.goto(url, { waitUntil: "domcontentloaded" }); await page.waitForSelector(ready, { timeout: 30000 }); return; } catch (e) {
+      if (i === 3) throw new Error(`Roblox did not show ${url}: it stopped at ${page.url()} (${String(e.message).split("\n")[0]})`);
+      await page.waitForTimeout(20000);
+    }
+  }
+}
+/** Parts of an old script: `await step("name", async () => {...})`. One that stops is a FAIL and the next one still runs. `again` puts the page back
+ *  in a state the next part can start from. */
+export const inParts = (check, again) => async (what, run) => {
+  try { await run(); } catch (e) { check(`${what}: ran to its end`, false, String(e?.stack ?? e).split("\n").slice(0, 10).join("\n")); await again?.().catch(() => {}); }
+};

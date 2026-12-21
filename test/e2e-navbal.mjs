@@ -3,6 +3,7 @@
 // 1.23M for Roblox's "1M+", one request, exact numbers left alone, "full" and "default" choices, Streamer mode hides it.
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
+import { closeWelcome } from "../next/test/discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -16,6 +17,7 @@ let navText = "1M+", robux = 1_239_999, reqs = 0, theme = "light";
 const stub = () => `<!doctype html><title>x</title><meta name='user-data' data-userid='10'><body class='${theme}-theme' style='margin:0;background:${theme === "dark" ? "#121215" : "#fff"};color:${theme === "dark" ? "#fff" : "#000"}'>
 <div id='header' style='height:56px;display:flex;align-items:center;justify-content:flex-end;padding:0 24px;font:600 16px sans-serif'>
 <div id='navigation-robux-container'><button id='navbar-robux' style='background:none;border:0;color:inherit;font:inherit'><span class='icon-robux-28x28'>R$</span> <span id='nav-robux-amount' class='rbx-text-navbar-right text-header'>${navText}</span></button></div></div></body>`;
+await closeWelcome(ctx); // a covered tab draws one frame a second
 try {
   const page = await ctx.newPage(); const errs = [];
   page.on("pageerror", (e) => errs.push(e.message));

@@ -7,7 +7,8 @@
 // The card is the communities area's ("Community tools"), the view in its "Revenue analytics" tab is ours.
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { choose, press, soon, whole } from "../next/test/trades-money/steps.mjs";
+import { inParts, choose, press, soon, whole } from "../next/test/trades-money/steps.mjs";
+import { closeWelcome } from "../next/test/discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const ctx = await launchTempContext("rx-rl-", { channel: "chromium", headless: true, viewport: { width: 1280, height: 1000 },
@@ -33,6 +34,8 @@ const expect30 = ROWS.filter((r) => Date.parse(r.created) >= NOW - 30 * D);
 const sum30 = expect30.reduce((a, r) => a + r.currency.amount, 0);
 
 let reqs = [], mode = "normal", n429 = 0; const rlDone = new Set();
+await closeWelcome(ctx); // a covered tab draws one frame a second
+const step = inParts(check);
 try {
   const page = await ctx.newPage(); const errs = [];
   page.on("pageerror", (e) => { if (!/rbxcdn\.com|Maximum call stack/.test(e.stack ?? e.message)) errs.push(e.message); });
@@ -61,6 +64,7 @@ try {
   await page.goto(`${ORIGIN}/communities/configure?id=${GID}#!/members`, { waitUntil: "domcontentloaded" });
   const box = page.locator("#rx-gc"), V = page.locator("[data-rx-revenue]"), note = () => V.locator(".says [role=status]").innerText(), btn = (name) => V.getByRole("button", { name, exact: true });
   const top = async () => ({ total: await V.locator(".big .k-roll").isVisible() ? await V.locator(".big .sr").textContent() : "", big: await V.locator(".big").innerText(), change: await V.locator(".big + span").innerText(), facts: await V.locator(".facts").innerText() });
+  await step("the first page", async () => {
   await press(box.getByRole("button", { name: "Community tools" }), 15000);
   await whole(box.getByRole("tab", { name: "Revenue analytics" }));
   const t0 = Date.now(); // from before the press, so the press itself counts too
@@ -73,6 +77,8 @@ try {
   check("records asked newest first (sortOrder=Desc)", reqs.length > 0 && reqs.every((r) => r.sort === "Desc"));
   check("chart drawn from the first page, not 'Loading records…'", await V.locator(".t-ch svg rect").count() > 0);
   check("note says still loading while pages come in", /Reading more/.test(firstNote), firstNote);
+  });
+  await step("a rate limit, and the totals", async () => {
   // the second 429 (page 4) is shown with a countdown
   const rl = await soon(note, (t) => /limiting requests.*Going on in \d+ s/.test(t), 10000);
   check("429 shown as 'Roblox is limiting requests. Going on in N s'", /limiting requests.*Going on in \d+ s/.test(rl), rl);
@@ -86,6 +92,8 @@ try {
   check(`DevEx value = ${dvExpect} for the range, with funds`, end.facts.includes(`${dvExpect} at the DevEx rate`) && /Funds: R\$ 78,515/.test(end.facts), end.facts);
   check("stopped once 60 days were covered (not all 15 pages)", new Set(reqs.filter((r) => !r.rl).map((r) => r.cursor)).size < 15, String(reqs.length));
   check("only one request per page besides the two 429 retries", reqs.length === new Set(reqs.map((r) => r.cursor)).size + 2, String(reqs.length));
+  });
+  await step("Stop", async () => {
 
   // Stop: a 365-day load halts when asked
   mode = "slow";
@@ -96,6 +104,8 @@ try {
   const nStop = reqs.length; await sleep(800);
   check("Stop halts loading", reqs.length <= nStop + 1, `${nStop} -> ${reqs.length}`);
   check("Load older offered after Stop", await btn("Load older").isVisible());
+  });
+  await step("an error", async () => {
 
   // An error is shown, never an endless "Loading records…"
   mode = "error";
@@ -107,6 +117,7 @@ try {
   const back = await soon(note, (t) => /back to/.test(t));
   check("Try again loads again", /back to/.test(back), back);
   check("no page errors from the extension", errs.length === 0, errs.join(" | "));
+  });
 } catch (e) { console.log("FAIL  exception", e.message); results.push(false); }
 await ctx.close();
 console.log(`\n${results.filter(Boolean).length}/${results.length} passed`);

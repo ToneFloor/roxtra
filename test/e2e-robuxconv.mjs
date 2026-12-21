@@ -6,7 +6,8 @@
 // The tip is the kit's own now: .k-tip in a layer of its own at the end of <body>, one line "main. sub. note.", 0.4 s after the hover.
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { soon, tipOn, tipText } from "../next/test/trades-money/steps.mjs";
+import { inParts, soon, tipOn, tipText, visit } from "../next/test/trades-money/steps.mjs";
+import { closeWelcome } from "../next/test/discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -21,6 +22,8 @@ const PRICE = ".text-robux-lg", TILE = ".text-robux-tile";
 const errs = [];
 let devexCalls = 0, devexAnswer = { status: 200, body: { conversionPercent: 0.0035 } };
 
+await closeWelcome(ctx); // a covered tab draws one frame a second
+const step = inParts(check);
 try {
   const page = await ctx.newPage();
   page.on("pageerror", (e) => { if (/chrome-extension:/.test(e.stack || "")) errs.push(e.message); });
@@ -30,26 +33,28 @@ try {
     return route.fulfill({ status: devexAnswer.status, headers: cors, body: JSON.stringify(devexAnswer.body) });
   });
   const priceBlock = ".item-price-value";
+  await step("live item page, off", async () => {
 
   // 1. default: off. A live item page gets no tip and no stray elements from this feature.
-  await page.goto("https://www.roblox.com/catalog/1192464705/x", { waitUntil: "domcontentloaded" });
-  await page.waitForSelector(".text-robux-lg", { timeout: 30000 });
+  await visit(page, "https://www.roblox.com/catalog/1192464705/x", PRICE);
   await page.hover(PRICE); await page.waitForTimeout(1500); // the tip waits 0.4 s, and its file has to load
   check("live item page, default setting: no tip appears", (await page.$(TIP)) === null);
   check("live item page, default setting: no style or element added by the feature", (await page.$("[id^=rx-robuxconv]")) === null && (await page.$eval(PRICE, (e) => !e.hasAttribute("aria-describedby"))));
+  });
+  let t, after, top;
+  await step("live item page, buy mode", async () => {
 
   // 2. buy mode on a live item page (100 Robux = $1.25), layout untouched
   await setSettings({ "money.mode": "buy", "money.currency": "USD" });
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await page.waitForSelector(".text-robux-lg", { timeout: 30000 });
+  await visit(page, "https://www.roblox.com/catalog/1192464705/x", PRICE);
   await page.waitForTimeout(800);
   const before = await page.$eval(priceBlock, (e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(","); });
   // record every element added from here on, so a failure of the check below names what was added (the tip, or the page itself)
   await page.evaluate(() => { window.__rxAdded = []; new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) window.__rxAdded.push(`${n.tagName.toLowerCase()}${n.id ? "#" + n.id : ""}${n.className && typeof n.className === "string" ? "." + n.className.trim().split(/\s+/)[0] : ""}${n.querySelectorAll ? "+" + n.querySelectorAll("*").length : ""}`); }).observe(document, { childList: true, subtree: true }); });
   const domBefore = await page.evaluate(() => document.querySelectorAll("*").length);
-  let t = await tipOn(page, page.locator(PRICE).first());
+  t = await tipOn(page, page.locator(PRICE).first());
   check("live item page, buy mode: tip says $1.25 for 100 Robux with the rate", t === "$1.25. Cost to buy these Robux: R$ 1 = $0.0125.", String(t));
-  const after = await page.$eval(priceBlock, (e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(","); });
+  after = await page.$eval(priceBlock, (e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(","); });
   check("live item page: the price block does not move or resize", before === after, `${before} -> ${after}`);
   const domAfter = await page.evaluate(() => document.querySelectorAll("*").length);
   // the tip's words are in its layer's shadow root, so the page itself may only gain that one element and one style
@@ -58,7 +63,7 @@ try {
   check("live item page: the page's own price text is unchanged", priceText.trim() === "100", priceText);
   const box = await page.$eval(TIP, (e) => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; });
   const at = await page.$eval(PRICE, (e) => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; });
-  const top = await page.evaluate(({ l, t, r, b }) => { const x = document.elementFromPoint((l + r) / 2, (t + b) / 2); return !!x?.closest(".text-robux-lg"); }, at);
+  top = await page.evaluate(({ l, t, r, b }) => { const x = document.elementFromPoint((l + r) / 2, (t + b) / 2); return !!x?.closest(".text-robux-lg"); }, at);
   // the kit's tips can be pointed at on purpose (long ones are read and zoomed), so "ignores the pointer" became "never lies over the price"
   check("tip is inside the window and leaves the price free for the pointer", box.l >= 0 && box.t >= 0 && box.r <= 1280 && box.b <= 900 && (box.b <= at.t || box.t >= at.b || box.r <= at.l || box.l >= at.r) && top, JSON.stringify({ box, at, top }));
   await page.waitForTimeout(300); // let the fade-in finish before the picture
@@ -73,10 +78,11 @@ try {
   const colors = await page.$eval(TIP, (e) => { const c = getComputedStyle(e); return { bg: c.backgroundColor, fg: c.color }; });
   console.log("    dark tip colors:", JSON.stringify(colors));
   await page.evaluate(() => { document.body.classList.remove("dark-theme"); document.body.classList.add("light-theme"); });
+  });
+  await step("live catalog", async () => {
 
   // 3. live catalog grid tiles: hover a tile price, EUR, and a Premium mode switch without reload
-  await page.goto("https://www.roblox.com/catalog?Category=1&salesTypeFilter=1", { waitUntil: "domcontentloaded" });
-  await page.waitForSelector(".text-robux-tile", { timeout: 30000 });
+  await visit(page, "https://www.roblox.com/catalog?Category=1&salesTypeFilter=1", TILE);
   const tilePrice = await page.$eval(".text-robux-tile", (e) => Number(e.textContent.replace(/[^\d]/g, "")));
   t = await tipOn(page, page.locator(TILE).first());
   const want = (tilePrice * 0.0125).toFixed(2);
@@ -89,6 +95,8 @@ try {
   t = await tipOn(page, page.locator(TILE).first());
   check("live catalog tile: premium mode switches without a reload and uses the premium rate", !!t && /Premium bonus: R\$ 1 = \$0\.01136/.test(t), String(t));
   check("no Developer Exchange request in buy or premium mode", devexCalls === 0, `calls=${devexCalls}`);
+  });
+  await step("game pass and balance", async () => {
 
   // 4. MOCK: a game-pass store card and the navbar balance injected into a real game page; DevEx with a mocked Roblox answer
   await setSettings({ "money.mode": "devex", "money.currency": "USD" });
@@ -114,6 +122,8 @@ try {
   check("still one Developer Exchange request after four hovers", devexCalls === 1, `calls=${devexCalls}`);
   await page.waitForTimeout(300);
   await page.screenshot({ path: path.join(OUT, "money-pass-light.png"), clip: { x: 0, y: 130, width: 520, height: 280 } });
+  });
+  await step("no DevEx rate", async () => {
 
   // 5. MOCK: logged-out style 401 on the DevEx endpoint falls back to the default rate, says so, and is not retried
   devexAnswer = { status: 401, body: { errors: [{ code: 9002, message: "Authentication token is missing" }] } };
@@ -124,19 +134,21 @@ try {
     return route.fulfill({ status: 401, headers: cors, body: JSON.stringify(devexAnswer.body) });
   });
   const callsBefore = devexCalls;
-  await p2.goto("https://www.roblox.com/catalog/1192464705/x", { waitUntil: "domcontentloaded" });
-  await p2.waitForSelector(".text-robux-lg", { timeout: 30000 });
+  await visit(p2, "https://www.roblox.com/catalog/1192464705/x", PRICE);
   t = await tipOn(p2, p2.locator(PRICE).first());
   check("devex answered 401: default rate used ($0.38 for 100 Robux) and admitted in the note", !!t && t.startsWith("$0.38") && /Default rate/.test(t), String(t));
   await tipOn(p2, p2.locator(PRICE).first()); await p2.waitForTimeout(300);
   check("devex 401 is asked once per tab, not on every hover", devexCalls - callsBefore === 1, `calls=${devexCalls - callsBefore}`);
   await p2.close();
+  });
+  await step("switched off", async () => {
 
   // 6. turning it off removes the tip and the listeners
   await setSettings({ "money.mode": "off" }); await page.waitForTimeout(400);
   await page.mouse.move(5, 5); await page.waitForTimeout(300); await page.hover("#t-pass .text-robux"); await page.waitForTimeout(900);
   check("switching the setting off removes the tip live", (await page.$(TIP)) === null);
   check("no page errors from the feature", errs.length === 0, errs.join(" | "));
+  });
 } catch (e) {
   console.log("ERROR", e.stack || e); results.push(false);
 } finally {

@@ -156,7 +156,8 @@ export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, 
     if (mine !== run || life.signal.aborted) return;
     noPrices = all.some((r) => r.status === "rejected");
     prices.set({ busy: false });
-    for (const r of mergeDetails(of, got)) if (rows.has(r.key)) rows.set(r.key, r);
+    // onto the rows as they are now: their values may have come while we waited
+    for (const r of mergeDetails(of.flatMap((o) => rows.get(o.key) ?? []), got)) rows.set(r.key, r);
     draw(true);
   }
   async function loadValues(mine: number): Promise<void> {

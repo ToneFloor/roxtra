@@ -351,7 +351,9 @@ try {
   });
   // D3. 429 on the render route: remaining wait shown, no automatic retry, Try again works after the wait
   await part("D3", async () => {
-    const st = { renderMode: "429", max429: 1, retryAfter: 6 }; // Roblox's own number: the avatar area never waits less than 5 s, so a smaller one can't be told from that const { page, errs } = await openPage(`${HOME}/catalog/1028606/Red-Baseball-Cap`, st);
+    // Roblox's own number: the avatar area never waits less than 5 s, so a smaller one can't be told from that
+    const st = { renderMode: "429", max429: 1, retryAfter: 6 };
+    const { page, errs } = await openPage(`${HOME}/catalog/1028606/Red-Baseball-Cap`, st);
     await page.waitForSelector(PILL); await page.click(PILL);
     await page.locator(WAIT).filter({ hasText: /Try again in \d+ s/ }).waitFor({ timeout: 15000 }).catch(() => {});
     const m1 = await page.locator(WAIT).evaluate((e) => ({ t: e.textContent, dis: e.querySelector("button")?.disabled })).catch(() => ({}));
