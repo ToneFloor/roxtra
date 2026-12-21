@@ -1,7 +1,7 @@
 // Copy outfit (profile.copyOutfit): header button, "..." item, per-outfit button in View outfits, the panel, Wear what I own, Buy missing.
 // MOCK ONLY: stand-in profile (fixtures/profile.mjs). EVERY Roblox API is mocked here, including every purchase and avatar write;
 // any unmocked request is recorded as a leak and refused. Nothing real is ever bought or worn.
-// Run: RX_OUT=dist-copyfit npm run build && RX_OUT=dist-copyfit node test/e2e-copyoutfit.mjs   (SHOTS=<dir> for screenshots)
+// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-copyoutfit.mjs   (SHOTS=<dir> for screenshots)
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
@@ -13,7 +13,7 @@ const ctx = await launchTempContext("rx-co-", { channel: "chromium", headless: t
 const results = []; const check = (n, ok, x = "") => { results.push(!!ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${ok ? "" : x}`); };
 const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token", "access-control-allow-methods": "GET,POST,PATCH,OPTIONS", "access-control-expose-headers": "x-csrf-token" };
 const json = (r, body, status = 200, extra = {}) => r.fulfill({ status, contentType: "application/json", headers: { ...cors, ...extra }, body: JSON.stringify(body) });
-const PX = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+const PX = "https://tr.rbxcdn.com/px.gif"; // pictures come from Roblox's own servers only
 const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
 // ── fixtures: the target wears 6 items + 1 emote ──
@@ -44,23 +44,33 @@ const CUR = { playerAvatarType: "R6", scales: { height: 1, width: 1, head: 1, de
   bodyColor3s: { headColor3: "FFFFFF", torsoColor3: "FFFFFF", rightArmColor3: "FFFFFF", leftArmColor3: "FFFFFF", rightLegColor3: "FFFFFF", leftLegColor3: "FFFFFF" },
   assets: [A(2001, "My Hat", 8, "Hat"), A(2027, "My Torso", 27, "Torso")] };
 
-const state = { owned: new Set([1001]), balance: 1000, econPrice: {}, failPurchase: null, slow: 0 };
+const state = { owned: new Set([1001]), balance: 1000, econPrice: {}, failPurchase: null, slow: 0, now: CUR };
 const calls = { userAvatar: 0, catalogPost: [], purchase: [], resale: [], resellers: 0, writes: [], leaks: [] };
-const reset = () => { state.owned = new Set([1001]); state.balance = 1000; state.econPrice = {}; state.failPurchase = null; state.slow = 0; for (const k of ["catalogPost", "purchase", "resale", "writes", "leaks"]) calls[k] = []; calls.userAvatar = 0; calls.resellers = 0; };
+const reset = () => { state.owned = new Set([1001]); state.balance = 1000; state.econPrice = {}; state.failPurchase = null; state.slow = 0; state.now = CUR; for (const k of ["catalogPost", "purchase", "resale", "writes", "leaks"]) calls[k] = []; calls.userAvatar = 0; calls.resellers = 0; };
 const pathId = (u, re) => Number(re.exec(u)[1]);
 
 await routeProfiles(ctx);
 await ctx.route(/^https:\/\/[a-z0-9-]+\.(roblox|rbxcdn)\.com\/(?!users\/\d+\/profile)/, async (r) => {
   const req = r.request(), u = new URL(req.url()), m = req.method(), p = u.pathname, host = u.hostname;
   if (m === "OPTIONS") return r.fulfill({ status: 204, headers: cors });
+  if (host === "tr.rbxcdn.com") return r.fulfill({ contentType: "image/gif", body: Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64") });
   if (host === "users.roblox.com" && p === "/v1/users/authenticated") return json(r, { id: 10, name: "viewer", displayName: "viewer" });
   if (host === "users.roblox.com" && /^\/v1\/users\/42$/.test(p)) return json(r, { id: 42, name: "target", displayName: "Target", hasVerifiedBadge: false, created: "2020-01-01" });
   if (host === "avatar.roblox.com" && p === "/v2/avatar/users/42/avatar") { calls.userAvatar++; return json(r, TARGET); }
   if (host === "avatar.roblox.com" && p === "/v1/users/42/avatar") return json(r, { ...TARGET, bodyColors: {} });
   if (host === "avatar.roblox.com" && /\/avatar\/users\/42\/outfits/.test(p)) return json(r, { data: [{ id: 5, name: "Beach Fit", isEditable: true, outfitType: "Avatar" }], paginationToken: "" });
   if (host === "avatar.roblox.com" && p === "/v3/outfits/5/details") return json(r, { id: 5, name: "Beach Fit", assets: [A(1001, "Owned Cap", 8, "Hat"), A(1002, "Plaid Shirt", 11, "Shirt")], bodyColor3s: TARGET.bodyColor3s, scale: TARGET.scales, playerAvatarType: "R15" });
-  if (host === "avatar.roblox.com" && p === "/v2/avatar/avatar") return json(r, CUR);
-  if (host === "avatar.roblox.com" && m !== "GET") { calls.writes.push({ m, p, body: JSON.parse(req.postData() || "null") }); return json(r, p.endsWith("/set-wearing-assets") ? { success: true, invalidAssetIds: [] } : p.endsWith("/create") ? { id: 77, name: "x" } : { success: true }); }
+  if (host === "avatar.roblox.com" && p === "/v2/avatar/avatar") return json(r, state.now);
+  if (host === "avatar.roblox.com" && m !== "GET") {
+    const body = JSON.parse(req.postData() || "null"), known = [...TARGET.assets, ...CUR.assets];
+    calls.writes.push({ m, p, body });
+    // the avatar really changes: ROXTRA reads it back before it says "done"
+    if (p.endsWith("/set-player-avatar-type")) state.now = { ...state.now, playerAvatarType: body.playerAvatarType === 1 || body.playerAvatarType === "R6" ? "R6" : "R15" };
+    if (p.endsWith("/set-body-colors")) state.now = { ...state.now, bodyColor3s: body };
+    if (p.endsWith("/set-scales")) state.now = { ...state.now, scales: body };
+    if (p.endsWith("/set-wearing-assets")) state.now = { ...state.now, assets: body.assets.map((a) => ({ ...known.find((k) => k.id === a.id), ...(a.meta ? { meta: a.meta } : {}) })) };
+    return json(r, p.endsWith("/set-wearing-assets") ? { success: true, invalidAssetIds: [] } : p.endsWith("/create") ? { id: 77, name: "x" } : { success: true });
+  }
   if (host === "catalog.roblox.com" && p === "/v1/catalog/items/details") {
     const body = JSON.parse(req.postData() || "{}"); calls.catalogPost.push(body);
     return json(r, { data: (body.items ?? []).map((i) => i.itemType === "Bundle" ? { id: i.id, itemType: "Bundle", name: BUNDLE.name, price: 170 } : CAT(i.id)) });
@@ -110,12 +120,27 @@ try {
     if (!add()) { const o = new MutationObserver(() => { if (add()) o.disconnect(); }); o.observe(document, { childList: true, subtree: true }); }
   });
   const goProfile = async () => { await page.goto("https://www.roblox.com/users/42/profile", { waitUntil: "domcontentloaded" }); await page.waitForSelector("#rx-wear [data-rx=copy-outfit]", { timeout: 15000 }); await chat(page); };
-  const openPanel = async () => { await page.click("#rx-wear [data-rx=copy-outfit]"); await page.waitForSelector("[data-rx=copy-outfit] [data-rx=co-totals]", { timeout: 15000 }); await page.waitForTimeout(300); };
-  const closePanel = async () => { await page.keyboard.press("Escape"); await page.waitForFunction(() => !document.querySelector(".rx-co-ov"), null, { timeout: 3000 }).catch(() => {}); };
-  const totals = () => page.$eval("[data-rx=co-totals]", (d) => d.innerText.replace(/\s+/g, " "));
+  // The window is a dialog in a shadow root, open in the --test build. It is ready when the balance is read: that comes last
+  const win = page.locator("[data-rx=copy-window]"), buyBtn = win.locator("[data-rx=co-buy]"), wearBtn = win.locator("[data-rx=co-wear]");
+  const totals = async () => (await win.locator("[data-rx=co-totals]").innerText()).replace(/\s+/g, " ");
+  const until = async (test, ms = 15000) => { for (const end = Date.now() + ms; Date.now() < end; await page.waitForTimeout(50)) if (await test().catch(() => false)) return true; return false; };
+  const ready = () => until(async () => /Your balance R\$ [\d,]+/.test(await totals()));
+  const openPanel = async () => { await page.click("#rx-wear [data-rx=copy-outfit]"); await ready(); await page.waitForTimeout(400); };
+  const closePanel = async () => { await page.keyboard.press("Escape"); await win.waitFor({ state: "detached", timeout: 3000 }).catch(() => {}); };
+  // the kit's confirm: a dialog of its own above the window
+  const ask = page.getByRole("alertdialog"), yes = ask.getByRole("button").last(), no = ask.getByRole("button", { name: "Cancel" });
+  const asked = async () => (await ask.innerText()).replace(/\s+/g, " ");
+  const tick = (key) => win.locator(`[data-key="${key}"] [role=checkbox]`);
+  const chip = (key) => win.locator(`.rx-co-row[data-key="${key}"] .rx-co-st`);
+  /** How each line of the plan ended: "bought:Bought for R$ 5|...". */
+  const progress = async (keys) => (await Promise.all(keys.map((k) => chip(k).evaluate((e) => `${e.dataset.s}:${e.textContent}`)))).join("|");
+  const said = win.locator(".cp-said"), ended = () => until(async () => /^Bought \d+ of \d+/.test(await said.innerText()));
+  const ALL = ["Asset:1002", "Asset:1003", "Asset:1009", "Bundle:192"];
+  // ROXTRA keeps "no clear answer yet" payments so that they are never sent twice. Each part below starts as a new user
+  const forget = () => sw.evaluate(() => chrome.storage.local.remove("mcp.jobs"));
 
   // ── the button ──
-  await goProfile();
+  await goProfile(); await page.waitForSelector("#rx-wear [data-rx=view-outfits]");
   const b = await page.evaluate(() => {
     const c = document.querySelector("#rx-wear [data-rx=copy-outfit]"), v = document.querySelector("#rx-wear [data-rx=view-outfits]");
     const rc = c.getBoundingClientRect(), rv = v.getBoundingClientRect(), hd = c.parentElement.getBoundingClientRect();
@@ -124,53 +149,60 @@ try {
   check("Copy outfit button sits right after View outfits in the Currently Wearing header, Roblox's control class, no overlap", b.text === "Copy outfit" && b.cls.includes("btn-control-xs") && b.afterView && !b.overlap && b.inside, JSON.stringify(b));
   await page.waitForTimeout(500);
   const isCopyPost = (b) => b.items?.some((i) => i.id === 1009 || i.itemType === "Bundle"); // Currently Wearing's own price POST (profile.prices) has no emote
-  check("nothing loaded before the click (no panel module, no target look, no copy catalog POST)", !scripts.has("copyoutfit-ui.js") && calls.userAvatar === 0 && !calls.catalogPost.some(isCopyPost), JSON.stringify({ s: [...scripts], a: calls.userAvatar }));
+  check("nothing loaded before the click (no panel module, no target look, no copy catalog POST)", !scripts.has("profile-panel.js") && calls.userAvatar === 0 && !calls.catalogPost.some(isCopyPost), JSON.stringify({ s: [...scripts], a: calls.userAvatar }));
 
   // ── the panel ──
   await openPanel();
   const tx = await totals();
+  const cant = await win.locator("[data-rx=co-cant]").innerText();
   check("totals: own 1 of 7, 4 missing on sale R$ 238 (shirt 5 + pants 8 + emote 55 + Korblox bundle 170), Plus estimate, balance and after, 1 can't be bought",
-    /You own 1 of 7/.test(tx) && /Missing on sale 4 items, R\$ 238/.test(tx) && /With Plus \(estimate\) ~R\$ 213/.test(tx) && /Your balance R\$ 1,000/.test(tx) && /Balance after R\$ 762/.test(tx) && /Can't be bought 1: Retired Scarf/.test(tx) && /Limiteds \(resale, optional\) 1/.test(tx), tx);
-  const pn = await page.evaluate(() => {
-    const st = (k) => document.querySelector(`.rx-co-row[data-key="${k}"] .rx-co-st`)?.textContent;
-    return { groups: [...document.querySelectorAll(".rx-co-g")].map((g) => g.textContent), owned: st("Asset:1001"), shirt: st("Asset:1002"), valk: st("Asset:1004"), scarf: st("Asset:1005"), torso: st("Asset:1006"), bundle: st("Bundle:192"),
-      meta: document.querySelector(".rx-co-meta").innerText, swatches: document.querySelectorAll(".rx-co-sw").length, buy: document.querySelector("[data-rx=co-buy]").textContent };
+    /You own 1 of 7/.test(tx) && /Chosen to buy R\$ 238/.test(tx) && /With Plus \(estimate\) ~R\$ 213/.test(tx) && /Your balance R\$ 1,000/.test(tx) && /Balance after R\$ 762/.test(tx) && cant === "Can't be bought (1): Retired Scarf" && /Limiteds, only by resale 1/.test(tx), tx + " " + cant);
+  const pn = await win.evaluate((w) => {
+    const st = (k) => w.querySelector(`.rx-co-row[data-key="${k}"] .rx-co-st`)?.textContent;
+    return { groups: [...w.querySelectorAll(".cp-list h3")].map((g) => `${g.firstChild.textContent} (${g.querySelector("small").textContent})`), owned: st("Asset:1001"), tick: !!w.querySelector('[data-key="Asset:1001"] .rx-co-st svg'), shirt: st("Asset:1002"), valk: st("Asset:1004"), scarf: st("Asset:1005"), torso: st("Asset:1006"), bundle: st("Bundle:192"),
+      meta: `${w.querySelector(".cp-look").innerText} ${w.querySelector("[data-rx=co-sizes]").innerText}`, swatches: w.querySelectorAll(".cp-look i").length, buy: w.querySelector("[data-rx=co-buy]").textContent };
   });
-  check("items grouped (Accessories, Clothing, Body, Emotes, Bundles) with a status each", pn.groups.join("|") === "Accessories (3)|Clothing (2)|Body (1)|Emotes (1)|Bundles (1)" && pn.owned === "✓ You own it" && pn.shirt === "R$ 5 · ~R$ 4 Plus" && pn.valk === "Limited · resale R$ 25,000" && pn.scarf === "Off sale" && pn.torso === "In bundle below" && pn.bundle === "R$ 170 · ~R$ 153 Plus", JSON.stringify(pn));
-  check("avatar type, 6 body colours and scales shown; Buy button carries the total", /R15/.test(pn.meta) && /Height 105%/.test(pn.meta) && pn.swatches === 6 && pn.buy === "Buy missing (R$ 238)", JSON.stringify(pn));
+  check("items grouped (Accessories, Clothing, Body, Emotes, Bundles) with a status each", pn.groups.join("|") === "Accessories (3)|Clothing (2)|Body (1)|Emotes (1)|Bundles (1)" && pn.owned === "You own it" && pn.tick && pn.shirt === "R$ 5 · ~R$ 4 Plus" && pn.valk === "Resale R$ 25,000" && pn.scarf === "Off sale" && pn.torso === "In the bundle below" && pn.bundle === "R$ 170 · ~R$ 153 Plus", JSON.stringify(pn));
+  check("avatar type, 6 body colours and scales shown; Buy button carries the total", /R15/.test(pn.meta) && /Height 105%/.test(pn.meta) && pn.swatches === 6 && pn.buy === "Buy 4 for R$ 238", JSON.stringify(pn));
   check("one batched catalog POST for the assets (+ one for the bundle), no purchase or avatar write on open", calls.catalogPost.filter(isCopyPost).length === 2 && calls.catalogPost.filter(isCopyPost)[0].items.length === 7 && calls.purchase.length + calls.resale.length + calls.writes.length === 0, JSON.stringify(calls.catalogPost));
-  const look = await page.evaluate(() => {
-    const box = document.querySelector(".rx-co-box").getBoundingClientRect(), vw = innerWidth, vh = innerHeight;
-    const btns = [...document.querySelectorAll(".rx-co-acts button")].map((b) => { const r = b.getBoundingClientRect(); const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return b === top || b.contains(top); });
-    const hue = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?/.exec(c); if (!m || m[4] === "0") return null; const [r, g, b] = [m[1], m[2], m[3]].map((x) => x / 255); const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; if (d < 0.15) return null; let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h *= 60; if (h < 0) h += 360; return h; };
-    const blue = [...document.querySelectorAll(".rx-co-box, .rx-co-box *")].flatMap((e) => { const cs = getComputedStyle(e); return [cs.color, cs.backgroundColor, cs.borderTopColor].map(hue).filter((h) => h !== null && h > 195 && h < 320).map((h) => e.className + ":" + Math.round(h)); });
-    return { inView: box.left >= 0 && box.right <= vw && box.top >= 0 && box.bottom <= vh, btnsOnTop: btns.every(Boolean), blue: blue.slice(0, 5), ownedColor: getComputedStyle(document.querySelector('.rx-co-row[data-key="Asset:1001"] .rx-co-st')).color };
+  const look = await win.evaluate((w) => {
+    const box = w.querySelector(".k-wn").getBoundingClientRect(), vw = innerWidth, vh = innerHeight, root = w.getRootNode();
+    const btns = [...w.querySelectorAll("[data-rx^=co-]:is(button)")].filter((b) => b.checkVisibility()).map((b) => { const r = b.getBoundingClientRect(); const top = root.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return b === top || b.contains(top); });
+    // as it is seen: the kit's hover and line colours are Roblox's navy at 8 to 12 percent, which is a light grey on white
+    const hue = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?/.exec(c); if (!m || m[4] === "0") return null; const a = Number(m[4] ?? 1), [r, g, b] = [m[1], m[2], m[3]].map((x) => (x * a + 255 * (1 - a)) / 255); const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; if (d < 0.15) return null; let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h *= 60; if (h < 0) h += 360; return h; };
+    const blue = [w, ...w.querySelectorAll("*")].flatMap((e) => { const cs = getComputedStyle(e); return [cs.color, cs.backgroundColor, cs.borderTopColor].map(hue).filter((h) => h !== null && h > 195 && h < 320).map((h) => (e.getAttribute("class") ?? e.tagName) + ":" + Math.round(h)); });
+    return { inView: box.left >= 0 && box.right <= vw && box.top >= 0 && box.bottom <= vh, buttons: btns.length, btnsOnTop: btns.every(Boolean), blue: blue.slice(0, 5) };
   });
-  check("panel inside the viewport, every action button clickable on top (chat bar mock present), no blue/purple anywhere", look.inView && look.btnsOnTop && look.blue.length === 0, JSON.stringify(look));
+  check("panel inside the viewport, every action button clickable on top (chat bar mock present), no blue/purple anywhere", look.inView && look.buttons === 3 && look.btnsOnTop && look.blue.length === 0, JSON.stringify(look));
   await page.screenshot({ path: path.join(OUT, "copyoutfit-light.png") });
   await page.evaluate(() => { document.body.classList.replace("light-theme", "dark-theme"); });
   await page.waitForTimeout(250);
-  const darkOk = await page.evaluate(() => { const b = getComputedStyle(document.querySelector(".rx-co-box")).backgroundColor; const m = /(\d+), (\d+), (\d+)/.exec(b); return m && Number(m[1]) < 80; });
+  const darkOk = await win.locator(".k-wn>.k-sheet").evaluate((e) => { const b = getComputedStyle(e).backgroundColor; const m = /(\d+), (\d+), (\d+)/.exec(b); return m && Number(m[1]) < 80; });
   check("dark theme follows Roblox's body class", darkOk);
   await page.screenshot({ path: path.join(OUT, "copyoutfit-dark.png") });
   await page.evaluate(() => { document.body.classList.replace("dark-theme", "light-theme"); });
 
   // ── Wear what I own ──
-  await page.evaluate(() => document.querySelector("[data-rx=co-wear]").click()); // scripted click
+  await wearBtn.evaluate((e) => e.click()); // scripted click
   await page.waitForTimeout(600);
-  check("a scripted click on Wear does nothing (no confirm, no request)", !(await page.$("#rx-confirm")) && calls.writes.length === 0);
-  await page.check("[data-rx=co-save]");
-  await page.click("[data-rx=co-wear]");
-  await page.waitForSelector("#rx-confirm", { timeout: 8000 });
-  const wc = await page.$eval("#rx-confirm", (d) => d.innerText.replace(/\s+/g, " "));
-  check("wear confirm lists what changes, what is left out, what is kept, the save, and the requests", /Put on \(1\): Owned Cap/.test(wc) && /Take off \(1\): My Hat/.test(wc) && /Avatar type: R6 to R15/.test(wc) && /Left out, you don't own them \(5\)/.test(wc) && /Kept from your avatar for those slots: My Torso/.test(wc) && /saved as a new outfit/.test(wc) && /POST \/v2\/avatar\/set-wearing-assets/.test(wc), wc);
-  await page.evaluate(() => document.querySelector("#rx-confirm .rx-cf-yes").click()); await page.waitForTimeout(400);
-  check("no avatar write while the confirm is open / after a scripted confirm click", calls.writes.length === 0 && !!(await page.$("#rx-confirm")));
-  await page.click("#rx-confirm .rx-cf-no"); await page.waitForTimeout(400);
+  check("a scripted click on Wear does nothing (no confirm, no request)", await ask.count() === 0 && calls.writes.length === 0);
+  const save = win.locator("[data-rx=co-save]");
+  check("Save as new outfit is offered", await save.count() === 1); // waits for the avatar area's part (docs/rewrite/areas/profile.md, Needs)
+  if (await save.count()) await save.click();
+  await wearBtn.click();
+  await ask.waitFor({ timeout: 8000 });
+  // what is left out and kept stands in the window, the changes stand in the confirm: both are on screen now
+  const wc = `${await asked()} ${(await said.innerText()).replace(/\s+/g, " ")}`;
+  check("wear confirm lists what changes, what is left out and what is kept", /Put on \(1\): Owned Cap/.test(wc) && /Take off \(1\): My Hat/.test(wc) && /Avatar type: R6 to R15/.test(wc) && /Left out, you don't own them \(5\)/.test(wc) && /Kept from your avatar for those slots: My Torso/.test(wc), wc);
+  check("and that it is saved as a new outfit", /saved as a new outfit/.test(wc), wc);
+  await yes.evaluate((e) => e.click()); await page.waitForTimeout(400);
+  check("no avatar write while the confirm is open / after a scripted confirm click", calls.writes.length === 0 && await ask.isVisible());
+  await no.click(); await ask.waitFor({ state: "detached" }); await page.waitForTimeout(400);
   check("Cancel: no avatar write", calls.writes.length === 0);
-  await page.click("[data-rx=co-wear]"); await page.waitForSelector("#rx-confirm");
-  await page.click("#rx-confirm .rx-cf-yes");
-  await page.waitForSelector("[data-rx=co-wear-done]", { timeout: 8000 }).catch(() => {});
+  await wearBtn.click(); await ask.waitFor();
+  await yes.click();
+  const worn = await until(async () => /^Done\./.test(await said.innerText()), 8000);
+  check("it says it is done", worn, await said.innerText());
   const wear = calls.writes.find((w) => w.p.endsWith("/set-wearing-assets"));
   check("confirmed: type, colours, owned items (+ kept torso), scales, then Save as new outfit, in order; no emote, nothing unowned",
     calls.writes.map((w) => w.p).join(",") === "/v1/avatar/set-player-avatar-type,/v2/avatar/set-body-colors,/v2/avatar/set-wearing-assets,/v1/avatar/set-scales,/v3/outfits/create"
@@ -179,90 +211,99 @@ try {
 
   // ── Buy missing ──
   calls.writes = [];
-  await page.evaluate(() => document.querySelector("[data-rx=co-buy]").click());
+  await buyBtn.evaluate((e) => e.click());
   await page.waitForTimeout(500);
-  check("a scripted click on Buy does nothing", !(await page.$("#rx-confirm")));
-  await page.click("[data-rx=co-buy]");
-  await page.waitForSelector("#rx-confirm [data-rx=co-pick]", { timeout: 8000 });
-  const bc = await page.evaluate(() => ({ text: document.querySelector("#rx-confirm").innerText.replace(/\s+/g, " "), shop: [...document.querySelectorAll("#rx-confirm [data-rx=co-pick] input")].map((i) => i.dataset.key + ":" + i.checked), lim: [...document.querySelectorAll("#rx-confirm [data-rx=co-pick-limited] input")].map((i) => i.dataset.key + ":" + i.checked), yes: document.querySelector("#rx-confirm .rx-cf-yes").textContent }));
+  check("a scripted click on Buy does nothing", await ask.count() === 0);
+  // the ticks are in the window now, next to each price; the confirm repeats exactly the ticked lines
+  const ticks = async (keys) => (await Promise.all(keys.map(async (k) => `${k}:${await tick(k).getAttribute("aria-checked")}`))).join();
+  const boxes = { all: await win.locator(".rx-co-row [role=checkbox]").count(), shop: await ticks(ALL), lim: await ticks(["Asset:1004"]), resale: await chip("Asset:1004").textContent() };
+  await buyBtn.click();
+  await ask.locator("[data-rx=co-pick]").waitFor({ timeout: 8000 });
+  const bc = { ...boxes, text: await asked(), list: await ask.locator("[data-rx=co-pick] li").allInnerTexts(), limited: await ask.locator("[data-rx=co-pick-limited]").count(), yes: await yes.innerText() };
   check("buy confirm: every line ticked with its price, the Limited separate and NOT ticked, total and balance after, Buy 4 for R$ 238",
-    bc.shop.join() === "Asset:1002:true,Asset:1003:true,Asset:1009:true,Bundle:192:true" && bc.lim.join() === "Asset:1004:false" && /resale R\$ 25,000/.test(bc.text) && /Total 4 items, R\$ 238/.test(bc.text) && /Balance after R\$ 762/.test(bc.text) && /Can't be bought \(1\): Retired Scarf/.test(bc.text) && bc.yes === "Buy 4 for R$ 238", JSON.stringify(bc));
-  await page.waitForTimeout(300); await page.locator("#rx-confirm").screenshot({ path: path.join(OUT, "copyoutfit-buyconfirm.png") });
+    bc.all === 5 && bc.shop === "Asset:1002:true,Asset:1003:true,Asset:1009:true,Bundle:192:true" && bc.lim === "Asset:1004:false" && bc.limited === 0 && bc.resale === "Resale R$ 25,000"
+    && bc.list.map((l) => l.replace(/\s+/g, " ").trim()).join("|") === "Plaid Shirt R$ 5|Cargo Pants R$ 8|Groove R$ 55|Korblox Deathspeaker R$ 170" && /Buy 4 items\?/.test(bc.text) && /Balance after: R\$ 762/.test(bc.text) && /Can't be bought \(1\): Retired Scarf/.test(bc.text) && bc.yes === "Buy 4 for R$ 238", JSON.stringify(bc));
+  await page.waitForTimeout(300); await ask.screenshot({ path: path.join(OUT, "copyoutfit-buyconfirm.png") });
   check("no purchase request while the confirm is open", calls.purchase.length + calls.resale.length === 0);
-  await page.uncheck('#rx-confirm input[data-key="Asset:1003"]');
-  const yes2 = await page.textContent("#rx-confirm .rx-cf-yes");
+  await no.click(); await ask.waitFor({ state: "detached" });
+  await tick("Asset:1003").click();
+  const yes2 = await buyBtn.innerText();
   check("unticking a line updates the total", yes2 === "Buy 3 for R$ 230", yes2);
-  await page.evaluate(() => document.querySelector("#rx-confirm .rx-cf-yes").click()); await page.waitForTimeout(400);
+  await buyBtn.click(); await ask.waitFor();
+  await yes.evaluate((e) => e.click()); await page.waitForTimeout(400);
   check("scripted confirm click buys nothing", calls.purchase.length === 0);
-  await page.click("#rx-confirm .rx-cf-yes");
-  await page.waitForSelector("[data-rx=co-wearnow]", { timeout: 15000 }).catch(() => {});
+  await yes.click();
+  await ended();
   const ids = calls.purchase.map((b) => b.collectibleItemId);
   check("confirmed: exactly ONE purchase request per ticked line (shirt, emote, bundle), none for the unticked pants, no resale",
     calls.purchase.length === 3 && ids.join() === [uuid(1002), uuid(1009), uuid(192)].join() && !ids.includes(uuid(1003)) && calls.resale.length === 0 && calls.resellers === 0, JSON.stringify(ids));
   check("each purchase: own idempotency key, expected price, purchaser = viewer", new Set(calls.purchase.map((b) => b.idempotencyKey)).size === 3 && calls.purchase.every((b) => b.expectedPurchaserId === "10") && calls.purchase.map((b) => b.expectedPrice).join() === "5,55,170");
-  const pg = await page.$eval("[data-rx=co-progress]", (l) => [...l.querySelectorAll(".rx-co-st")].map((s) => s.dataset.s + ":" + s.textContent).join("|"));
-  check("progress list shows each line bought, then Wear it now", /bought:Bought for R\$ 5\|bought:Bought for R\$ 55\|bought:Bought for R\$ 170/.test(pg) && !!(await page.$("[data-rx=co-wearnow]")), pg);
+  const pg = await progress(["Asset:1002", "Asset:1009", "Bundle:192"]);
+  check("each line shows it was bought, and what you own can be worn now", pg === "bought:Bought for R$ 5|bought:Bought for R$ 55|bought:Bought for R$ 170" && await wearBtn.isEnabled(), pg);
   check("buying wrote nothing to the avatar", calls.writes.length === 0);
-  const after = await totals();
-  check("panel totals refresh after buying (own 4 of 7, only the pants left, new balance)", /You own 4 of 7/.test(after) && /Missing on sale 1 item, R\$ 8/.test(after) && /Your balance R\$ 770/.test(after) && (await page.textContent("[data-rx=co-buy]")) === "Buy missing (R$ 8)", after);
-  await page.locator(".rx-co-box").screenshot({ path: path.join(OUT, "copyoutfit-progress.png") });
+  const kept = await tick("Asset:1003").getAttribute("aria-checked");
+  await tick("Asset:1003").click(); await page.waitForTimeout(400); // it was unticked by hand above, and stays so
+  const after = await totals(), left = await win.locator(".rx-co-row [role=checkbox]").count();
+  check("panel totals refresh after buying (own 4 of 7, only the pants left, new balance)", kept === "false" && left === 2 && /You own 4 of 7/.test(after) && /Chosen to buy R\$ 8(?!\d)/.test(after) && /Your balance R\$ 770/.test(after) && (await buyBtn.innerText()) === "Buy 1 for R$ 8", `${kept} ${left} ${after}`);
+  await win.locator(".k-wn").screenshot({ path: path.join(OUT, "copyoutfit-progress.png") });
 
   // ── resale only with its tick, and the big-purchase second confirm ──
   state.balance = 100000; reset(); state.balance = 100000;
   await closePanel(); await goProfile(); await openPanel();
-  await page.click("[data-rx=co-buy]"); await page.waitForSelector("#rx-confirm [data-rx=co-pick-limited]");
-  for (const k of ["Asset:1002", "Asset:1009", "Bundle:192"]) await page.uncheck(`#rx-confirm input[data-key="${k}"]`);
-  await page.check('#rx-confirm input[data-key="Asset:1004"]');
-  const yes3 = await page.textContent("#rx-confirm .rx-cf-yes");
-  await page.click("#rx-confirm .rx-cf-yes");
-  await page.waitForFunction(() => document.querySelector("#rx-confirm-title")?.textContent === "That is a big purchase", null, { timeout: 5000 }).catch(() => {});
-  const cap = await page.$eval("#rx-confirm", (d) => d.innerText.replace(/\s+/g, " "));
+  for (const k of ["Asset:1002", "Asset:1009", "Bundle:192"]) await tick(k).click();
+  await tick("Asset:1004").click();
+  await buyBtn.click(); await ask.locator("[data-rx=co-pick-limited]").waitFor();
+  const yes3 = await yes.innerText();
+  await yes.click();
+  const big = page.getByRole("alertdialog").filter({ hasText: "That is a big purchase" });
+  await big.waitFor({ timeout: 5000 }).catch(() => {});
+  const cap = (await big.innerText()).replace(/\s+/g, " ");
   check("ticked Limited: total includes its resale price, and over the R$ 1,000 limit a second confirm appears before anything is bought",
     yes3 === "Buy 2 for R$ 25,008" && /That is a big purchase/.test(cap) && /more than your limit of R\$ 1,000/.test(cap) && calls.purchase.length + calls.resale.length === 0, yes3 + " " + cap);
-  await page.click("#rx-confirm .rx-cf-yes");
-  await page.waitForSelector("[data-rx=co-wearnow]", { timeout: 15000 }).catch(() => {});
+  await page.waitForTimeout(400); await big.getByRole("button", { name: /^Yes, buy/ }).click();
+  await ended();
   check("then: pants via purchase-item, the Limited via ONE purchase-resale at the cheapest listing", calls.purchase.length === 1 && calls.purchase[0].collectibleItemId === uuid(1003) && calls.resale.length === 1
     && calls.resale[0].expectedPrice === 25000 && calls.resale[0].collectibleItemInstanceId === uuid(8004) && calls.resale[0].expectedSellerId === 99 && calls.resale[0].collectibleItemId === uuid(1004), JSON.stringify(calls.resale));
 
   // ── price changed between the panel and the purchase: stop there ──
-  reset();
+  reset(); await forget();
   await closePanel(); await goProfile(); await openPanel();
   state.econPrice[1009] = 60; // emote went up from 55 after the panel loaded
-  await page.click("[data-rx=co-buy]"); await page.waitForSelector("#rx-confirm [data-rx=co-pick]"); await page.click("#rx-confirm .rx-cf-yes");
-  await page.waitForSelector("[data-rx=co-wearnow]", { timeout: 15000 }).catch(() => {});
-  const pc = await page.$eval("[data-rx=co-progress]", (l) => [...l.querySelectorAll(".rx-co-st")].map((s) => s.dataset.s).join(","));
-  const head = await page.textContent(".rx-co-prog .rx-co-g");
+  await buyBtn.click(); await ask.waitFor(); await yes.click();
+  await ended();
+  const pc = (await progress(ALL)).split("|").map((x) => x.split(":")[0]).join(","), head = await said.innerText();
   check("price change: lines before it bought, it is not bought, nothing after it sent", calls.purchase.map((b) => b.collectibleItemId).join() === [uuid(1002), uuid(1003)].join() && pc === "bought,bought,failed,notsent" && /price changed from R\$ 55 to R\$ 60/.test(head), pc + " " + head);
 
   // ── 5xx: never retried, stop ──
-  reset();
+  reset(); await forget();
   await closePanel(); await goProfile(); await openPanel();
   state.failPurchase = uuid(1003);
-  await page.click("[data-rx=co-buy]"); await page.waitForSelector("#rx-confirm [data-rx=co-pick]"); await page.click("#rx-confirm .rx-cf-yes");
-  await page.waitForSelector("[data-rx=co-wearnow]", { timeout: 15000 }).catch(() => {});
+  await buyBtn.click(); await ask.waitFor(); await yes.click();
+  await ended();
   const fx = calls.purchase.map((b) => b.collectibleItemId);
-  const head5 = await page.textContent(".rx-co-prog .rx-co-g");
+  const head5 = await said.innerText();
   check("HTTP 500 on a purchase: sent once, never retried, nothing after it sent, says it may have gone through", fx.join() === [uuid(1002), uuid(1003)].join() && /may or may not have gone through/.test(head5), fx.join() + " " + head5);
 
   // ── Stop ──
-  reset();
+  reset(); await forget();
   await closePanel(); await goProfile(); await openPanel();
   state.slow = 1200;
-  await page.click("[data-rx=co-buy]"); await page.waitForSelector("#rx-confirm [data-rx=co-pick]"); await page.click("#rx-confirm .rx-cf-yes");
-  await page.waitForSelector("[data-rx=co-stop]"); await page.waitForTimeout(300);
-  await page.click("[data-rx=co-stop]");
-  await page.waitForSelector("[data-rx=co-wearnow]", { timeout: 15000 }).catch(() => {});
+  await buyBtn.click(); await ask.waitFor(); await yes.click();
+  await win.locator("[data-rx=co-stop]").waitFor(); await until(async () => calls.purchase.length === 1); await page.waitForTimeout(300);
+  await win.locator("[data-rx=co-stop]").click();
+  await ended();
   check("Stop: the item in flight finishes, nothing after it is sent", calls.purchase.length === 1, String(calls.purchase.length));
 
   // ── Buy missing + wear: buys, then the wear confirm (still asks) ──
-  reset();
+  reset(); await forget();
   await closePanel(); await goProfile(); await openPanel();
-  await page.click("[data-rx=co-buywear]"); await page.waitForSelector("#rx-confirm [data-rx=co-pick]"); await page.click("#rx-confirm .rx-cf-yes");
-  await page.waitForSelector("#rx-confirm [data-rx=co-wear-diff]", { timeout: 15000 }).catch(() => {});
-  const bw = await page.evaluate(() => document.querySelector("#rx-confirm")?.innerText.replace(/\s+/g, " ") ?? "");
+  await win.locator("[data-rx=co-buywear]").click(); await ask.locator("[data-rx=co-pick]").waitFor(); await yes.click();
+  const wearAsk = ask.filter({ hasText: "This changes your Roblox avatar" });
+  await wearAsk.waitFor({ timeout: 15000 }).catch(() => {});
+  const bw = (await wearAsk.innerText().catch(() => "")).replace(/\s+/g, " ");
   check("Buy missing + wear: 4 bought, then the wear confirm lists the bought items, no avatar write yet", calls.purchase.length === 4 && /Put on \(\d\): .*Plaid Shirt/.test(bw) && /Korblox Torso/.test(bw) && calls.writes.length === 0, `${calls.purchase.length} ${bw}`);
-  await page.click("#rx-confirm .rx-cf-yes");
-  await page.waitForSelector("[data-rx=co-wear-done]", { timeout: 8000 }).catch(() => {});
+  await page.waitForTimeout(400); await wearAsk.getByRole("button", { name: "Wear it" }).click();
+  await until(async () => /^Done\./.test(await said.innerText()), 8000);
   const w2 = calls.writes.find((w) => w.p.endsWith("/set-wearing-assets"));
   check("then worn: every owned item now, the Limited still left out", !!w2 && w2.body.assets.map((a) => a.id).sort().join() === "1001,1002,1003,1006", JSON.stringify(w2?.body?.assets?.map((a) => a.id)));
 
@@ -270,22 +311,24 @@ try {
   reset();
   await closePanel(); await goProfile();
   await page.click("[data-rx=view-outfits]");
-  await page.waitForSelector("[data-rx=outfits-dialog] .rx-ocard", { timeout: 10000 });
-  await page.click("[data-rx=outfits-dialog] .rx-ocard");
-  await page.waitForSelector("[data-rx=outfits-dialog] .rx-co-open", { timeout: 8000 }).catch(() => {});
-  check("View outfits: an outfit's detail view has Copy outfit", !!(await page.$("[data-rx=outfits-dialog] .rx-co-open")));
-  await page.click("[data-rx=outfits-dialog] .rx-co-open");
-  await page.waitForSelector("[data-rx=copy-outfit] [data-rx=co-totals]", { timeout: 10000 }).catch(() => {});
-  const ot = await page.evaluate(() => ({ title: document.querySelector("#rx-co-title")?.textContent, tot: document.querySelector("[data-rx=co-totals]")?.innerText.replace(/\s+/g, " ") }));
-  check("copying a saved outfit opens the panel on that outfit, above the Outfits dialog", ot.title === "Copy outfit: Beach Fit" && /You own 1 of 2/.test(ot.tot ?? ""), JSON.stringify(ot));
+  const fits = page.locator("[data-rx=outfits-dialog]");
+  await fits.locator("button.tile[data-id]").first().waitFor({ timeout: 10000 });
+  await fits.locator("button.tile[data-id]").first().click();
+  const copyOne = fits.getByRole("button", { name: "Copy outfit" });
+  await copyOne.waitFor({ timeout: 8000 }).catch(() => {});
+  check("View outfits: an outfit's detail view has Copy outfit", await copyOne.count() === 1);
+  await page.waitForTimeout(400); await copyOne.click();
+  await win.waitFor({ timeout: 10000 }).catch(() => {}); await ready();
+  const ot = { title: await win.getByRole("heading", { name: "Copy outfit" }).count(), what: await win.locator(".cp-what").innerText(), tot: await totals(), onTop: await buyBtn.evaluate((e) => { const r = e.getBoundingClientRect(); return e.contains(e.getRootNode().elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }) };
+  check("copying a saved outfit opens the panel on that outfit, above the Outfits dialog", ot.title === 1 && ot.what === "Beach Fit" && ot.onTop && /You own 1 of 2/.test(ot.tot), JSON.stringify(ot));
   await closePanel(); await page.keyboard.press("Escape");
   await addMenu(page); await page.click("#user-profile-header-contextual-menu-button");
-  await page.waitForSelector("[data-rx=co-item]", { timeout: 4000 }).catch(() => {});
+  await page.waitForSelector("[data-rx=co-item]", { timeout: 4000 }).catch(() => {}); await page.waitForSelector("[data-rx=vo-item]", { timeout: 4000 }).catch(() => {});
   const mi = await page.evaluate(() => [...document.querySelectorAll("#menu [role=menuitem]")].map((i) => i.textContent));
   check("'...' menu: View outfits and Copy outfit items", mi.join("|") === "Block|View outfits|Copy outfit", mi.join("|"));
   await page.click("[data-rx=co-item]");
-  await page.waitForSelector("[data-rx=copy-outfit] [data-rx=co-totals]", { timeout: 10000 }).catch(() => {});
-  check("menu item opens the panel", !!(await page.$("[data-rx=copy-outfit] [data-rx=co-totals]")));
+  await win.locator("[data-rx=co-totals]").waitFor({ timeout: 10000 }).catch(() => {});
+  check("menu item opens the panel", await win.locator("[data-rx=co-totals]").isVisible());
   await closePanel();
 
   // ── setting off ──
@@ -295,7 +338,7 @@ try {
   await addMenu(page); await page.click("#user-profile-header-contextual-menu-button"); await page.waitForTimeout(700);
   check("setting off: no button, no menu item", !(await page.$("[data-rx=copy-outfit]")) && !(await page.$("[data-rx=co-item]")));
   // other profile features (profile insights, the Limiteds card) read their own endpoints; none of them is a purchase or avatar write
-  const leaks = calls.leaks.filter((l) => !/profile-insights-api|can-view-inventory|assets\/collectibles/.test(l));
+  const leaks = calls.leaks.filter((l) => !/profile-insights-api|can-view-inventory|assets\/collectibles|profile-platform-api|following-exists/.test(l));
   check("no unmocked requests from Copy outfit", leaks.length === 0, leaks.join(" | "));
   check("no page errors", errs.length === 0, errs.join(" | "));
 } catch (e) { console.error(e); results.push(false); }
