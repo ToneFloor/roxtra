@@ -1,8 +1,8 @@
 // What every background check gets from the worker: requests, settings, storage and pop-ups.
-import type { Get, Part } from "../../look/public.shared";
-import { hides } from "../../look/public.shared";
+import { hides, type Part, type Snapshot } from "../../../core/worker";
 import { hidden, inQuietHours, limitNotes, type Note } from "./model";
 
+export type Get = Snapshot["get"];
 export type Job = {
   user: number; now: number; get: Get;
   /** A request that changes nothing, with the user's own session. Rejects with an ApiError. `body`: sent as POST. */
@@ -14,7 +14,7 @@ const PRIVATE: Record<Kind, readonly Part[]> = { friend: ["friends"], message: [
 const MAX_SHOWN = 5;
 
 /** Streamer mode covers this kind. When that can't be found out it counts as covered: better no name than one on a stream. */
-function covered(get: Get, kind: Kind): boolean { try { return PRIVATE[kind].some((p) => hides(get, p)); } catch { return true; } }
+function covered(get: Get, kind: Kind): boolean { try { return PRIVATE[kind].some((p) => hides(p, get)); } catch { return true; } }
 
 /** Everything was saved before this runs, so a worker that is shut down here can miss a pop-up but never show one twice. */
 export async function show({ get, now }: Job, kind: Kind, notes: readonly Note[]): Promise<void> {
