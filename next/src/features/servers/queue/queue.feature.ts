@@ -1,5 +1,4 @@
 // "Queue to join" on a friend's profile. Off by default. The card and the queue itself are in card.ts.
-// HELD: the profile page has no room for this feature's line in the list (65 bytes). Rename to queue.feature.ts to switch it on.
 import type { Feature, Start } from "../../../core";
 import { read, viewer } from "../../../core/net";
 

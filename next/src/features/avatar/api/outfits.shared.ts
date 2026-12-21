@@ -23,14 +23,16 @@ export async function replaceOutfit(life: Life, o: OutfitRef): Promise<Saved> {
   if (!me) return { ok: false, text: LOGIN };
   const [now, old] = await Promise.all([preview(life, (c) => c), getOutfit(life, o.id, true).catch(() => null)]);
   if ("error" in now) return { ok: false, text: now.error };
-  const d = old && diffLooks(old.look, now.cur);
-  if (d?.noop) return { ok: true, text: `"${o.name}" already is what you wear.` };
-  if (!await confirm({ title: `Replace "${o.name}"?`, confirm: "Replace", danger: true, body: h("div", null, h("p", null, "What you wear now takes its place. What was saved in this outfit is gone."),
-    d ? h("ul", null, describeDiff(d, { add: "Added to the outfit", remove: "Gone from the outfit" }).map((l) => h("li", null, l))) : h("p", null, "What is in it now could not be loaded.")) })) return { ok: false, text: "" };
+  if (!old) return { ok: false, text: `What is in "${o.name}" now could not be loaded, so nothing was replaced. Try again.` };
+  const d = diffLooks(old.look, now.cur);
+  if (d.noop) return { ok: true, text: `"${old.name}" already is what you wear.` };
+  if (!await confirm({ title: `Replace "${old.name}"?`, confirm: "Replace", danger: true, body: h("div", null, h("p", null, "What you wear now takes its place. What was saved in this outfit is gone."),
+    h("ul", null, describeDiff(d, { add: "Added to the outfit", remove: "Gone from the outfit" }).map((l) => h("li", null, l)))) })) return { ok: false, text: "" };
   const r = await send(life, me, async () => {
-    const p = await preview(life, (c) => c);
+    const [p, is] = await Promise.all([preview(life, (c) => c), getOutfit(life, o.id, true)]);
     if ("error" in p) return p;
-    return diffLooks(now.cur, p.cur).noop ? overwriteOutfitStep(o.id, o.name, p.cur) : { error: "You changed your avatar in the meantime. Nothing was saved. Try again." };
+    if (is.name !== old.name || !diffLooks(old.look, is.look).noop) return { error: `"${old.name}" was changed somewhere else in the meantime. Nothing was replaced. Look at it, then try again.` };
+    return diffLooks(now.cur, p.cur).noop ? overwriteOutfitStep(o.id, is.name, p.cur) : { error: "You changed your avatar in the meantime. Nothing was saved. Try again." };
   });
-  return r.state === "done" ? { ok: true, text: `"${o.name}" is now what you wear.` } : { ok: false, text: r.state === "unknown" ? "Roblox did not answer, so the outfit may be replaced. Look at it before you try again." : r.why };
+  return r.state === "done" ? { ok: true, text: `"${old.name}" is now what you wear.` } : { ok: false, text: r.state === "unknown" ? "Roblox did not answer, so the outfit may be replaced. Look at it before you try again." : r.why };
 }
