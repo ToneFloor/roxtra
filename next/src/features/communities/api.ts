@@ -3,6 +3,7 @@
 import type { Ctx } from "../../core";
 import { ApiError, read } from "./net";
 import { hiddenOnly, merge, noFavorites, parseList, type Game, type Listed } from "./games";
+import { parsePending, type Pending } from "./folders";
 import { parseMine, type Mine } from "./list";
 import { parseMe, parseRoles, type Me, type Role } from "./members";
 import { count, id, image, listed, obj, rows, str } from "./parse";
@@ -50,6 +51,9 @@ export const fundsPublic = (ctx: Ctx, gid: number): Promise<boolean | null> => r
 
 // ── communities of a user ──
 export const myCommunities = (ctx: Ctx, me: number, fresh = false): Promise<Map<number, Mine>> => read(ctx, `${GROUPS}/users/${me}/groups/roles?includeLocked=true`, { private: true, fresh, parse: (r) => parseMine(listed(r), me) });
+
+/** Join requests the viewer is still waiting on. */
+export const pendingRequests = (ctx: Ctx): Promise<Pending[]> => read(ctx, `${GROUPS}/user/groups/pending`, { private: true, parse: parsePending });
 
 // ── experiences ──
 const groupGames = (ctx: Ctx, gid: number, access: 1 | 2, pages: number, seen?: (n: number) => void) => readAll(ctx, `${GAMES}/v2/groups/${gid}/gamesV2?accessFilter=${access}&limit=50&sortOrder=Desc`, parseList, pages, { ttl: 2 * MINUTE, seen });
