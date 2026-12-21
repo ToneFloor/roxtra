@@ -26,3 +26,5 @@ export function onChange(ctx: Pick<Ctx, "undo">, key: string, run: (raw: unknown
   chrome.storage.onChanged.addListener(changed);
   ctx.undo(() => chrome.storage.onChanged.removeListener(changed));
 }
+/** Why a change of saved data did not happen, for the user. */
+export const sorrySaved = (e: unknown): string => (e instanceof Unreadable ? "Your saved data can't be read, so nothing was changed." : "Couldn't save that. Nothing was changed. Try again.");
