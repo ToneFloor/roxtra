@@ -32,10 +32,12 @@ function wake(): void {
   if (observer) return;
   observer = new MutationObserver((records) => {
     for (const r of records) {
-      if (r.removedNodes.length) removed = true;
-      if (!all) for (const n of r.addedNodes) if (n.nodeType === 1) added.push(n as Element);
+      if (all && removed) break; // nothing more to learn: the next look sees everything
+      removed ||= r.removedNodes.length > 0;
+      if (all) continue;
+      for (let list = r.addedNodes, i = 0; i < list.length; i++) if (list[i]!.nodeType === 1) added.push(list[i] as Element);
+      if (added.length > 100) { all = true; added = []; } // a whole page at once, or a hidden tab: one full look is cheaper, and nothing is held
     }
-    if (added.length > 100) { all = true; added = []; } // a whole page at once, or a hidden tab: one full look is cheaper, and nothing is held
     if ((all || removed || added.length) && !frame) frame = requestAnimationFrame(look);
   });
   observer.observe(document, { childList: true, subtree: true });
@@ -59,14 +61,16 @@ const lose = (l: Live, el: Element) => { const undo = l.seen.get(el); l.seen.del
 
 function look(): void {
   frame = 0;
-  const roots: (Element | Document)[] = all ? [document] : added, gone = removed, grew = all || added.length > 0;
+  const whole = all, roots: (Element | Document)[] = all ? [document] : added, gone = removed, grew = all || added.length > 0;
   added = []; all = removed = false;
   if (gone) {
     for (const l of lives) for (const el of [...l.seen.keys()]) if (!el.isConnected) lose(l, el);
   }
   if (gone || grew) for (const p of [...placed]) if (!p.el.isConnected) p.put();
-  if (grew) {
-    for (const l of [...lives]) for (const r of roots) {
+  if (grew && lives.size) {
+    // most of what Roblox adds is of no interest to anybody: ask that once per element, not once per listener
+    const any = [...lives].map((l) => l.sel).join(), some = whole ? roots : (roots as Element[]).filter((r) => r.isConnected && (r.matches(any) || r.querySelector(any)));
+    for (const l of [...lives]) for (const r of some) {
       if (!r.isConnected) continue;
       if (r !== document && (r as Element).matches(l.sel)) meet(l, r as Element);
       for (const el of r.querySelectorAll(l.sel)) meet(l, el);
@@ -106,8 +110,9 @@ export function each(sel: string, add: Live["add"], filter?: readonly string[]):
       for (const el of [...l.seen.keys()]) if (records.some((r) => el.contains(r.target))) { lose(l, el); if (el.isConnected && el.matches(sel)) meet(l, el); }
     });
   }
+  const here = document.querySelectorAll(sel); // throws for a bad selector, before it can spoil the shared question in look()
   lives.add(l); wake();
-  for (const el of document.querySelectorAll(sel)) meet(l, el);
+  for (const el of here) meet(l, el);
   return () => { lives.delete(l); l.attrs?.disconnect(); for (const el of [...l.seen.keys()]) lose(l, el); rest(); };
 }
 
