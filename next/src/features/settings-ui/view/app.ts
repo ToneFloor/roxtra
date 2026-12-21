@@ -285,7 +285,7 @@ export async function mountApp(o: AppOptions): Promise<App> {
   const openManage = once(async () => {
     const m = await loadManage();
     if (signal.aborted) return;
-    managed = m.mountManage(kit, { box: manage, signal, inRoblox, opts, all, store, friends: o.friends, values, defaults, apply, commit: saves.commit, offer: offerUndo, title: (id: string) => every.get(id)?.title ?? id });
+    managed = m.mountManage(kit, { box: manage, signal, inRoblox, opts, store, friends: o.friends, values, defaults, apply, commit: saves.commit, offer: offerUndo, title: (id: string) => every.get(id)?.title ?? id });
   });
   const dock = makeDock({ box: dockBox, root: shell, list, signal, values, map: every, row: (id) => rows.get(id)?.el ?? null, ask: o.ask });
 

@@ -671,3 +671,14 @@ Actions that use a saved API key, not the browser login: all of `datastores`, `m
   - Needs: `decline_join(userId^userIds); ban(userId); unban(userId); keyword_add(keyword); keyword_update(keywordId, keyword); keyword_delete(keywordId); forum_posts(categoryId); forum_comments(categoryId, postId); announcement_draft(title, content); announcement_publish(draftId); announcement_update(announcementId, title, content); announcement_delete(announcementId); relationships(relationship); relationship_request(relationship, otherGroupId); relationship_accept(relationship, otherGroupId); relationship_decline(relationship, otherGroupId); relationship_remove(relationship, otherGroupId); assign_role(userId, roleId); unassign_role(userId, roleId)`
   - Args: `groupId*:int; userId:int; userIds:[int]1..100; roleId:int; apiKeyId:str≤100; keyword:str≤1000; keywordId:int; isPrivate:bool; archived:bool; categoryId:str/^[\w-]+$/≤100; postId:str/^[\w-]+$/≤100; pinned:bool; title:str≤200; content:str≤10000; draftId:str/^[\w-]+$/≤100; announcementId:str/^[\w-]+$/≤100; sendNotifications:bool; relationship:allies|enemies; requests:bool; otherGroupId:int; startIndex:int0..; cursor:str≤2000; limit:int1..100; dryRun:bool; twoStepCode:str/^[0-9]{6}$/≤6`
 - `roxtra_help` (read): no arguments
+
+## 10. Needs (phase 2)
+
+1. **`catalog-buying`: the payment record's lock must hold across worker files. Blocks "never pay twice" between a page and a chat.** `buy/ledger.ts` queues
+   with a variable (`tail`), and `flying` is a variable too. Core gives every lazy worker file its own copy of what it imports, so the page's gate and MCP
+   would each have their own queue and both could see "nothing open". Fix: `navigator.locks.request("mcp.jobs", run)` instead of `tail`, and the time of
+   sending taken from the saved job instead of `flying`.
+2. **`accounts` and `catalog-buying`: a `public.ts`.** The build now accepts only that name between areas. MCP waits with `worker.wait.ts` until
+   `accounts/public.ts` exports `accountsForMcp` and `catalog-buying/public.ts` exports `ledger`, `saveJob`, `getJob`, `findJob`, `spendOf`. Then rename it to
+   `worker.ts` and correct the two paths in `areas.ts`. Tried with stand-ins: build, types and tests pass.
+3. **`accounts`: `provideAccounts(...)` must run in `background.js`** (its `worker.ts`), not in a lazy file, or MCP's copy never sees it.

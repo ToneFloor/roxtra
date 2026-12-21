@@ -12,11 +12,10 @@ export type Tx = {
   amount: number; currency: string; pending: boolean;
 };
 
-const OUT = new Set("Purchase AdSpend DevEx IndividualToGroup RobloxSelectTransfer".split(" "));
-const IN = new Set("Sale AffiliateSale AffiliatePayout GroupPayout CurrencyPurchase PremiumStipend EngagementPayout GroupEngagementPayout CSAdjustment AdsRevsharePayout GroupAdsRevsharePayout SubscriptionsRevsharePayout GroupSubscriptionsRevsharePayout PublishingAdvanceRebates LicensingPayment PrivateServerEngagementPayout".split(" "));
-export const TX_TYPES: readonly string[] = [...OUT, ...IN, "TradeRobux", "CurrencyTransfer"];
+const OUT = " Purchase AdSpend DevEx IndividualToGroup RobloxSelectTransfer ";
+const IN = " Sale AffiliateSale AffiliatePayout GroupPayout CurrencyPurchase PremiumStipend EngagementPayout GroupEngagementPayout CSAdjustment AdsRevsharePayout GroupAdsRevsharePayout SubscriptionsRevsharePayout GroupSubscriptionsRevsharePayout PublishingAdvanceRebates LicensingPayment PrivateServerEngagementPayout ";
 /** Roblox sends some purchases without a minus. For types that go both ways its own sign counts. */
-export const signedAmount = (type: string, n: number): number => (OUT.has(type) ? -Math.abs(n) : IN.has(type) ? Math.abs(n) : n);
+export const signedAmount = (type: string, n: number): number => (OUT.includes(` ${type} `) ? -Math.abs(n) : IN.includes(` ${type} `) ? Math.abs(n) : n);
 
 export function normalise(r: RawTx): Tx | null {
   const at = Date.parse(r?.created), n = r?.currency?.amount;
