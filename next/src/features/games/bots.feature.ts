@@ -16,7 +16,7 @@ export const start: Start = async (ctx) => {
   let s: BotScore | null = null;
   try { s = readBots(localStorage, game.placeId, Date.now()); } catch { /* blocked: check again */ }
   if (!s) {
-    s = await scan(ctx, game.placeId);
+    try { s = await scan(ctx, game.placeId); } catch (e) { if (!ctx.signal.aborted) lineBox()?.setAttribute("data-rx-bot", "error"); throw e; }
     try { saveBots(localStorage, game.placeId, s, Date.now()); } catch { /* full or blocked */ }
   }
   lineBox()?.setAttribute("data-rx-bot", `${s.level}:${s.sampled}:${Math.round(s.pct)}`);
