@@ -1,7 +1,7 @@
 // Places of an experience, the creator's other games, tab order, songs, friends and the avatar note. Pure.
 // Adapted from RoValra (GPL-3.0) content/features/games/tab/Subplaces.js and friendsPlayed.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // orderTabs and songTime derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant.
-import { count, dataRows, positiveId, rec, str, time } from "./read";
+import { count, dataRows, positiveId, rec, rows, str, time } from "./read";
 
 export const placeIdFromPath = (path: string): number | null => positiveId(/\/games\/(\d+)/.exec(path)?.[1]);
 
@@ -10,9 +10,9 @@ export type PlaceSort = "default" | "updated" | "created" | "name";
 export type Order = "asc" | "desc";
 
 /** Rows of `develop/v2/universes/{id}/places`: bad rows and double ids dropped. */
-export function normalizePlaces(rows: unknown): Place[] {
+export function normalizePlaces(list: unknown): Place[] {
   const out = new Map<number, Place>();
-  for (const raw of Array.isArray(rows) ? rows : []) {
+  for (const raw of Array.isArray(list) ? list : []) {
     const r = rec(raw), id = positiveId(r?.id);
     if (r && id && !out.has(id)) out.set(id, { id, name: str(r.name) || `Place ${id}`, isRootPlace: r.isRootPlace === true, created: str(r.created), updated: str(r.updated) });
   }
@@ -52,6 +52,16 @@ export function creatorGames(resp: unknown, exceptUniverse: number, max = 12): M
   return out.sort((a, b) => b.visits - a.visits).slice(0, max);
 }
 
+export type Song = { id: number; title: string; artist: string; seconds: number; art: number | null };
+/** `apis/music-discovery/v1/experience-songs`. */
+export function parseSongs(resp: unknown, max = 6): Song[] {
+  const out = new Map<number, Song>();
+  for (const raw of rows(resp, "songs")) {
+    const r = rec(raw), id = positiveId(r?.assetId);
+    if (r && id && !out.has(id)) out.set(id, { id, title: str(r.title) || `Track ${id}`, artist: str(r.artist), seconds: count(r.duration) ?? 0, art: positiveId(r.albumArtAssetId) });
+  }
+  return [...out.values()].slice(0, max);
+}
 /** 237 -> "3:57". */
 export const songTime = (sec: number): string => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, "0")}`;
 
@@ -93,6 +103,10 @@ export function normalizeFriendsPlayed(resp: unknown): FriendPlayed[] {
   return [...out.values()].sort((a, b) => b.ms - a.ms || a.id - b.id);
 }
 
+/** `avatar/v1/game-start-info`: the type the game forces, or null when players choose or the answer is unreadable. */
+export const parseStartType = (resp: unknown): "R6" | "R15" | null => { const t = rec(resp)?.gameAvatarType; return t === "MorphToR6" ? "R6" : t === "MorphToR15" ? "R15" : null; };
+/** `avatar/v1/users/{id}/avatar`: only its type. */
+export const parseAvatarType = (resp: unknown): string | null => str(rec(resp)?.playerAvatarType) || null;
 /** Only when the game forces a type and yours is the other one. */
 export function avatarTypeNote(game: string | null, mine: string | null): string | null {
   const known = (t: string | null) => t === "R6" || t === "R15";

@@ -48,19 +48,20 @@ export const PAGES_A_CLICK = 5, MAX_PAGES = 20;
  * partial: more to read. capped: the most we read, older purchases are not in the total. done: the whole history, never read again by `more`.
  * failed: the pages before it stay, the next `more` goes on there. Another account: everything is thrown away.
  */
-export function spentScan(o: { ctx: SpentCtx; account: number; viewer: () => number | null; page: (cursor: string | null) => Promise<TxPage>; changed?: () => void }) {
+export function spentScan(o: { ctx: SpentCtx; account: number; viewer: () => Promise<number | null>; page: (cursor: string | null) => Promise<TxPage>; changed?: () => void }) {
   let rows: Row[] = [], cursor: string | null = null, pages = 0, state: SpentState = "idle", run = 0;
   const set = (s: SpentState) => { state = s; o.changed?.(); };
   const reset = () => { run++; rows = []; cursor = null; pages = 0; set("idle"); };
-  const mine = () => o.viewer() === o.account || (reset(), false);
+  const mine = async () => await o.viewer().catch(() => null) === o.account || (reset(), false);
   const more = async (): Promise<void> => {
-    if (state === "reading" || state === "done" || state === "capped" || !mine()) return;
+    if (state === "reading" || state === "done" || state === "capped") return;
     const me = ++run;
     set("reading");
+    if (!await mine()) return;
     for (let i = 0; i < PAGES_A_CLICK; i++) {
       let got: TxPage;
-      try { got = await o.page(cursor); } catch { if (me === run && mine()) set("failed"); return; }
-      if (me !== run || !mine()) return;
+      try { got = await o.page(cursor); } catch { if (me === run && await mine()) set("failed"); return; }
+      if (me !== run || !await mine()) return;
       const page = pages++;
       got.rows.forEach((row, n) => rows.push({ key: rowKey(row, `${page}:${n}`), row }));
       if (!got.next || got.next === cursor) return set("done");

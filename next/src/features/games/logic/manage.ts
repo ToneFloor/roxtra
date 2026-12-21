@@ -46,7 +46,7 @@ export function serverActionRequest(action: ServerAction, universeId: number): {
 export type ServerDeps = {
   /** From the address, never from the page. */
   placeId: () => number | null;
-  viewer: () => number | null;
+  viewer: () => Promise<number | null>;
   universeOf: (placeId: number) => Promise<number>;
   mayManage: (universeId: number) => Promise<boolean>;
   nameOf: (universeId: number) => Promise<string | null>;
@@ -59,7 +59,7 @@ export type ServerResult = { kind: "done" | "refused" | "unknown" | "cancelled";
 /** Restart or shut down. Everything shown and sent comes from the address and Roblox's own answers; page elements are never asked. */
 export async function runServerAction(action: ServerAction, d: ServerDeps): Promise<ServerResult> {
   const refused = (text: string): ServerResult => ({ kind: "refused", text }), nothing = "Nothing was sent.";
-  const as = d.viewer(), placeId = d.placeId();
+  const placeId = d.placeId(), as = await d.viewer().catch(() => null);
   if (as === null || placeId === null) return refused(`Couldn't tell which experience this is. ${nothing}`);
   let universeId: number, name: string | null;
   try {
@@ -70,7 +70,7 @@ export async function runServerAction(action: ServerAction, d: ServerDeps): Prom
   } catch { return refused(`Roblox didn't answer. ${nothing}`); }
   if (!name) return refused(`Couldn't check the experience's name. ${nothing}`);
   if (!await d.ask(action, name, universeId)) return { kind: "cancelled", text: "" };
-  if (d.viewer() !== as) return refused(`You switched accounts. ${nothing}`);
+  if (await d.viewer().catch(() => null) !== as) return refused(`You switched accounts. ${nothing}`);
   if (d.placeId() !== placeId) return refused(`You left the page. ${nothing}`);
   const { url, body } = serverActionRequest(action, universeId);
   try { await d.send(url, body, as); } catch (e) {

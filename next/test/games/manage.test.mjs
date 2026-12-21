@@ -51,7 +51,7 @@ test("compact badge text", () => {
 function world(over = {}) {
   const w = { sent: [], asked: [], as: 1, place: 500 };
   w.deps = {
-    placeId: () => w.place, viewer: () => w.as,
+    placeId: () => w.place, viewer: async () => w.as,
     universeOf: async (p) => { assert.equal(p, 500, "the universe is looked up from the address"); return 7; },
     mayManage: async (u) => G.canManage({ data: [{ universeId: 7, canManage: true }] }, u),
     nameOf: async () => "Real name",
@@ -75,7 +75,8 @@ test("nothing is asked or sent without a clear yes", async () => {
     "permission unreadable": { mayManage: async () => { throw new Error("x"); } },
     "no universe": { universeOf: async () => G.parseUniverse({ universeId: null }) },
     "no name": { nameOf: async () => null },
-    "signed out": { viewer: () => null },
+    "signed out": { viewer: async () => null },
+    "session unreadable": { viewer: async () => { throw new Error("x"); } },
     "no place in the address": { placeId: () => null },
   };
   for (const [name, over] of Object.entries(cases)) {
