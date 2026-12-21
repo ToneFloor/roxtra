@@ -16,6 +16,7 @@ const label = (g: HiddenGame) => g.name || `Experience ${g.universeId}`;
 
 export async function openHidden(ctx: Ctx, anchor: HTMLElement): Promise<void> {
   let state = await hiddenList(), q = "";
+  if (ctx.signal.aborted) return;
   const end = new AbortController(), signal = AbortSignal.any([ctx.signal, end.signal]);
   const scroller = h("div", { style: { maxHeight: "288px", overflow: "auto", overscrollBehavior: "contain" } }), none = emptyState({ title: "Nothing hidden", text: "The X on a card hides that experience on this device only." });
   const shown = () => Object.values(state.items).filter((g) => label(g).toLowerCase().includes(q)).sort((a, b) => b.at - a.at);
@@ -37,13 +38,15 @@ export async function openHidden(ctx: Ctx, anchor: HTMLElement): Promise<void> {
   }
   scroller.append(rows.el); draw(state);
   const pop = openPopover(anchor, { label: "Hidden experiences", body: h("div", { style: { display: "grid", gap: "12px", width: "300px" } }, h("h3", null, "Hidden experiences"), search.el, scroller, none, h("div", { style: { display: "flex", justifyContent: "space-between" } }, block.el, all.el)) });
-  const stop = onHiddenList(draw);
-  void pop.closed.then(() => { stop(); end.abort(); });
+  const stop = onHiddenList(draw), close = () => pop.close();
+  ctx.signal.addEventListener("abort", close, { once: true });
+  void pop.closed.then(() => { stop(); end.abort(); ctx.signal.removeEventListener("abort", close); });
 }
 
 type Tab = "keywords" | "creators";
 export async function openBlock(ctx: Ctx): Promise<void> {
   let state = await hiddenList();
+  if (ctx.signal.aborted) return;
   const chips: Partial<Record<Tab, HTMLElement>> = {}, drawn = new Map<string, HTMLElement>();
   const tag = (key: string, text: string, op: HiddenOp) => { let el = drawn.get(key); if (!el) drawn.set(key, el = chip({ label: text, onRemove: () => void changeHidden(op).then(draw, bad) }).el); return el; };
   const tags = (t: Tab) => t === "keywords" ? state.keywords.map((k) => tag(`k:${k}`, k, { type: "unblockKeyword", keyword: k }))

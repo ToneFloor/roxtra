@@ -72,6 +72,21 @@ await run("charts", {}, async (b, check, step) => {
     check("a removed game can be put back", true);
     await page.keyboard.press("Escape");
   });
+  await step("one switch at a time, live", async () => {
+    // breaks if: a setting that flips while its neighbours stay on waits for a reload
+    const was = await shown(), like = page.locator('li:has([title="Delta"]) .rx-dc-like'), row = async () => (await bar.getByRole("button").allTextContents()).map((t) => /^\w+/.exec(t)[0]).join(), mine = async () => { await page.mouse.move(5, 5); await alpha.hover(); return page.getByRole("button", { name: /^(Hide Alpha|Add Alpha to a playlist)$/ }).evaluateAll((l) => l.map((x) => x.getAttribute("aria-label")[0]).join("")); }; // A: add, H: hide
+    const bad = [], now = async (what, patch, want) => { await b.set(patch); const all = async () => { for (const [n, run, is] of want) { const got = await run(); if (JSON.stringify(got) !== JSON.stringify(is)) return `${what}, ${n}: ${JSON.stringify(got)}`; } return ""; }; await until(what, async () => !await all()).catch(async () => { const x = await all(); if (x) bad.push(x); }); };
+    const games = async () => [...await shown()].sort(), sorted = () => page.$$eval("li.game-card", (l) => l.some((c) => c.style.order));
+    await now("hide off", { "discover.hide": false }, [["games", games, GAMES.map((g) => g[0]).sort()], ["row", row, "Sort,Filter,Playlists"], ["card", mine, "A"]]);
+    await now("hide on", { "discover.hide": true }, [["games", games, [...was].sort()], ["row", row, "Sort,Filter,Playlists,Hidden"], ["card", mine, "AH"]]);
+    await now("playlists off", { "discover.playlists": false }, [["row", row, "Sort,Filter,Hidden"], ["card", mine, "H"]]);
+    await now("playlists on", { "discover.playlists": true }, [["row", row, "Sort,Filter,Playlists,Hidden"], ["card", mine, "AH"]]);
+    await now("ratings off", { "discover.likeRatio": false }, [["rating", () => like.count(), 0]]);
+    await now("ratings on", { "discover.likeRatio": true }, [["rating", () => like.count(), 1]]);
+    await now("tools off", { "discover.chartTools": false }, [["row", row, "Playlists,Hidden"], ["order", sorted, false]]);
+    await now("tools on", { "discover.chartTools": true }, [["row", row, "Sort,Filter,Playlists,Hidden"]]);
+    check("each of the four goes off and on at once, and takes only its own piece", !bad.length, bad);
+  });
   await step("switched off", async () => {
     await b.set({ "discover.playlists": false, "discover.chartTools": false, "discover.hide": false, "discover.likeRatio": false });
     await until("all off", async () => (await shown()).length === 5 && !await page.locator("[data-rx-tools],.rx-dc-like,.rx-dc-tb").count());

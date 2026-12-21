@@ -34,6 +34,7 @@ let open: { show(id?: string): void } | null = null;
 export async function openPlaylists(ctx: Ctx): Promise<void> {
   if (open) { open.show(); return; }
   let state = await playlists(), at = state.lists[0]!.id;
+  if (ctx.signal.aborted) return;
   const end = new AbortController(), signal = AbortSignal.any([ctx.signal, end.signal]);
   const nav = h("div", { class: "lists", role: "group", "aria-label": "Playlists" }), right = h("div");
   const now = () => state.lists.find((l) => l.id === at) ?? state.lists[0]!;
