@@ -26,8 +26,8 @@ export const bundleQuote: Action = async (p, f) => {
   return { creationFee: fee.price, canAfford: fee.canAfford, balance: fee.balance, context: orError(context), expectedFee: fee.price };
 };
 export const bundleCreate: Action = async (p, f) => {
-  const b = parts(p), code = twoStep(p), { price } = await feeOf(b.bundleType, f), uid = await me(f);
-  const s = await shared({ kind: "bundle", target: `${b.G ? `group:${b.G}` : `user:${uid}`}:${b.bundleType}:${[...b.assetIds].sort((x, y) => x - y).join(",")}`,
+  const since = Date.now(), b = parts(p), code = twoStep(p), { price } = await feeOf(b.bundleType, f), uid = await me(f);
+  const s = await shared({ since, kind: "bundle", target: `${b.G ? `group:${b.G}` : `user:${uid}`}:${b.bundleType}:${[...b.assetIds].sort((x, y) => x - y).join(",")}`,
     check: `roxtra_creations {"action":"list"${b.G ? `,"groupId":${b.G}` : ""}} (is the bundle there?) and the Robux balance.` });
   let open = null as Job | null;
   const prior = await priorSpend(s, p, async (job) => { open = job; return null; }); if (prior) return prior;

@@ -239,19 +239,22 @@ try {
 
   // ── 6. revenue analytics; the hash picks the tab ──
   await page.evaluate(() => { location.hash = "#!/revenue/summary"; });
-  // The view is trades-money's (`revenueView`): it is read by its words, its tabs and the keyboard control of its chart, not by its class names.
-  const rev = gc.locator("[data-rx-revenue]"), revText = () => says(rev), chart = rev.getByRole("slider");
-  await chart.waitFor({ timeout: 10000 });
-  await until("all records are read", async () => { const t = await revText(); return /back to/.test(t) && !/still loading|retrying/i.test(t); }, 10000);
+  // The view is trades-money's (`revenueView`): the names used here are the ones their own e2e-revenueload.mjs and e2e-transactions.mjs use.
+  const rev = gc.locator("[data-rx-revenue]"), revText = () => says(rev), drawn = rev.locator(".t-ch"), chart = rev.getByRole("slider");
+  await drawn.locator("svg").first().waitFor({ state: "attached", timeout: 10000 });
+  await until("all records are read", async () => { const t = await revText(); return /back to/.test(t) && !/Reading more|Going on in/i.test(t); }, 10000);
   check("the Revenue hash selects the Revenue analytics tab", (await tab("Revenue analytics").getAttribute("aria-selected")) === "true");
   check("records loaded for 2x the range (page 2 needed for the compare)", calls.some(c => /transactions\?transactionType=Sale&limit=100&sortOrder=Desc&cursor=t2/.test(c)));
-  const all = await revText();
-  check("last 30 days revenue = 360, -28% vs the 500 before", /R\$ 360(?![\d,.])/.test(all) && /-28%/.test(all), all.slice(0, 300));
-  check("pending and funds tiles", /Pending/.test(all) && /R\$ 100(?![\d,.])/.test(all) && /R\$ 12,345/.test(all) && /Funds available/.test(all), all.slice(0, 600));
-  check("DevEx value tile", /DevEx[\s\S]{0,80}\$ ?\d|\$ ?\d[\s\S]{0,80}DevEx/.test(all));
-  const steps = async () => Number(await chart.getAttribute("aria-valuemax")) - Number(await chart.getAttribute("aria-valuemin")) + 1;
-  check("30 daily bars area drawn", (await steps()) >= 30 && (await rev.locator("svg").locator("rect,path").count()) >= 4, String(await steps()));
-  const openPart = async (name) => { const t = rev.getByRole("tab", { name }); if (await t.count()) await press(t); };
+  // one number with its change under it, then a line of facts: they were tiles
+  const sums = async () => ({ total: await rev.locator(".big .sr").textContent(), change: await rev.locator(".big + span").innerText(), facts: await rev.locator(".facts").innerText() });
+  await until("the comparison and the funds", async () => { const x = await sums(); return /before/.test(x.change) && /Funds/.test(x.facts); }, 10000).catch(() => {});
+  const all = await sums();
+  check("last 30 days revenue = 360, -28% vs the 500 before", all.total === "R$ 360" && /^[-\u2212]28(\.0)?% against R\$ 500 in the 30 days before/.test(all.change), JSON.stringify(all));
+  check("pending in range 100, funds 12,345", /Pending[^\d]*R\$ 100(?![\d,.])|R\$ 100(?![\d,.]) pending/i.test(all.facts) && /Funds: R\$ 12,345/.test(all.facts), all.facts);
+  check("DevEx value", /\$[\d.,]+ at the DevEx rate/.test(all.facts), all.facts);
+  const steps = async () => !(await chart.count()) ? NaN : Number(await chart.getAttribute("aria-valuemax")) - Number(await chart.getAttribute("aria-valuemin")) + 1;
+  check("30 daily bars area drawn", (await steps()) >= 30 && (await drawn.locator("svg rect").count()) >= 4, String(await steps()));
+  const openPart = async (name) => press(rev.getByRole("tab", { name }));
   await openPart(/best sellers/i);
   await until("the best sellers", async () => /VIP[\s\S]*Coins/.test(await revText())).catch(() => {});
   const best = await revText();
@@ -260,8 +263,13 @@ try {
   await until("the categories", async () => /Sales of goods/.test(await revText())).catch(() => {});
   const cats = await revText();
   check("by category from Roblox's summary, pending listed apart", /Sales of goods/.test(cats) && /Community payouts[\s\S]{0,40}-R\$ 50/.test(cats) && /Pending/.test(cats), cats.slice(-500));
-  await chart.scrollIntoViewIfNeeded(); await chart.hover();
-  check("hovering a bar shows its tooltip", /R\$/.test((await chart.getAttribute("aria-valuetext")) ?? "") || /\d{4}-\d\d-\d\d[\s\S]{0,60}R\$/.test(await revText()));
+  // the tip is the kit's, or text of the chart itself: either way it must be new, and only because the mouse is there
+  const tip = async () => [...await page.locator(".k-tip:not([inert])").allInnerTexts(), await drawn.first().innerText(), (await chart.count()) ? (await chart.getAttribute("aria-valuetext")) ?? "" : ""].join(" | ");
+  await drawn.first().scrollIntoViewIfNeeded(); await page.mouse.move(2, 2); await page.waitForTimeout(500);
+  const noTip = await tip();
+  await drawn.first().hover();
+  const tipped = await until("the tip", async () => { const t = await tip(); return t !== noTip && /R\$/.test(t) && t; }, 4000).catch(() => "");
+  check("hovering a bar shows its tooltip", !!tipped, noTip);
   const rcsv = await readDownload(page, () => press(rev.getByRole("button", { name: "Chart CSV" })));
   check("chart CSV: header + 30 days", rcsv.startsWith("Day,Robux,Pending Robux,Transactions") && rcsv.trim().split("\r\n").length >= 31);
   await page.screenshot({ path: path.join(OUT, "groupconfig-revenue.png"), fullPage: true });

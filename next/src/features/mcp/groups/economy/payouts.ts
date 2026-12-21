@@ -20,7 +20,7 @@ function recipients(p: Obj, field: "amount" | "percent"): [number, number][] {
 const oneTime: Action = async (p, f) => {
   const g = idOf(p, "groupId"), code = twoStep(p), rows = recipients(p, "amount"), total = rows.reduce((s, [, n]) => s + n, 0); await me(f); // signed in?
   // Keyed by the community alone: while one payout is open, another manager, order, amount or recipient does not make it a new one.
-  const s = await shared({ kind: "payout", target: String(g), ids: { paid: rows.map((r) => r.join("=")) }, quote: total, check: `roxtra_wallet transactions (groupId ${g}, transactionType GroupPayout) and the community's funds.` });
+  const s = await shared({ since: Date.now(), kind: "payout", target: String(g), ids: { paid: rows.map((r) => r.join("=")) }, quote: total, check: `roxtra_wallet transactions (groupId ${g}, transactionType GroupPayout) and the community's funds.` });
   const prior = await priorSpend(s, p, async (job) => {
     const { rows: tx } = await pages(`https://apis.roblox.com/transaction-records/v1/groups/${g}/transactions${qs({ transactionType: "GroupPayout", limit: 100, sortOrder: "Desc" })}`, f, 1);
     // Guess: agent is the recipient. If it is not, nothing matches and the payout stays open.

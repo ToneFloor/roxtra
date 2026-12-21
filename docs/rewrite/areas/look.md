@@ -395,15 +395,14 @@ All motion comes from `ui/motion`. With reduced motion everything is instant.
 The core and the kit now cover almost everything this list asked for. Still open:
 
 - **ui:** `mask` could take the ten part ids as its type. Inside a closed root it only sets the filter, so masked text there can still be selected and copied.
-- **ui:** the side window sits on the right, over Roblox's chat. The spec wanted it clear of the chat.
 - **settings-ui:** host the theme packs with `themes()` from `look/public.ts`. `previews/index.ts` and `previews/scenes.ts` still import the old `public.shared.ts`.
 - **accounts:** call `maskOwnPage()` in the Accounts page and its frame. Without it nothing in there is masked. Take `mask` off the frame itself (decision 44). `gear.ts` still imports the old `public.shared.ts`.
 - **home-friends:** apply the saved Home order (`watchLayout`, `homeFrom`, `homePlan`, `homeCss`, `tagSections`), "Hide the event banner", the "Customize Home" button (`openLayout("home")`) and the greeting itself (`greetings()`).
 - **trades-money:** `ui.hideRobuxBonus`.
-- **ui**, known failure: `e2e-dock` "fallback + layout editor" and "the chat bar can still be clicked" fail as long as the side window covers the chat. The checks stay.
-- **trades-money**, for `e2e-dock`: I could not tell these from the Status. I look for buttons named "Spending" and "... insights", the first directly after the `h1`, its panel in the page, with a line that starts with "Spent". Without an `h1` the button has to float above the chat bar.
-- **home-friends**, for `e2e-dock`, `e2e-bars`, `e2e-motd`, `e2e-homelayout`: I look for "Sort and filter" on the requests tab; in `#rx-dev` a first button that opens the list, and a card with a background; in `#rx-pinrow` profile links and a button with "pin" in its name; in `#rx-motd` (112 px high) "Hello, name!", "@name" and one more line; "Customize Home" in the title row, which is left as Roblox drew it when the button goes.
-- **catalog-buying**, for `e2e-dock`: a button named "Block list" in Roblox's filter row, as high as Roblox's own.
+- **trades-money**, for `e2e-dock`: without Roblox's title there is no "Spending" button at all. 0.8.0 let it float above the chat bar. The check "without Roblox's title the Spending button is still there" fails until it does; the position checks after it are skipped and say so.
+- **core**, for `e2e-motd`: a picture's address is only remembered for one page (`core/lookups.ts`). 0.8.0 kept it, so nine Home loads asked once. The check "headshot URL cached" stays and fails until a finished address is kept for the tab.
+- **ui:** `dock` or `reorder` on an element that is still fading out leaves it `inert`. The streamer pill now makes a new one each time; others can fall into it too.
+- **ui:** the floating stack only watches the chat boxes that exist when it is made. A chat window added later does not lift the right column. Nothing of ours stands there today.
 - **Everyone:** mark private values with `mask(el, part)`. A scan that finds a balance without a mark is not written.
 
 ## 7. Tests
@@ -565,6 +564,16 @@ Checks that differ, apart from selectors and waits:
 | `streamer` | "No observer, timer or request" reads the four built files that hide things | `src/content` is not in the new build |
 | `themecreator` | "Active, with Edit" is checked after closing the creator | The creator takes the panel's place |
 | `themecreator` | The neutral-colour check covers the whole creator, not three elements | Stricter |
+| all six below | A part that breaks off is one failed check, and the next part still runs. A single wait is 10 s at most | One run shows everything |
+| `dock` | "Spending" stands on the title's own line, before the `h1`; it was after it | `trades-money` floats it there, so nothing below moves |
+| `dock` | "Spending" opens as a modal window in view, and the page behind stays; it was a box in the page | `trades-money`'s design. It covers the chat on purpose, so it is closed before the overlap checks |
+| `dock` | The overlap checks with chat and menu use the streamer pill and the layout editor | They float on every page; the Spending button does not |
+| `homelayout` | "Stored" compares the sections that are on the page | The greeting is not on the page and keeps its place in the saved order (decision 33) |
+| `homelayout`, `bars`, `themecreator` | "No blue" judges a see-through colour as seen on the page's background | Roblox's own greys are blue at 8%; the limits are the same |
+| `bars` | Each press on "Edit in Studio" gets its own tab | The browser's "open this app?" question blocks the tab |
+| `bars`, `motd` | Friends' names, and in `bars` their pictures, are answered by the mock | Home asks for them by design; before, they counted as stray requests |
+| `motd` | A line that is fading out is not read; "late picture" counts one request more than before | The old and the new line exist together for a moment; the count no longer hangs on the check before it |
+| `streamer` | The pill is the one that is not fading out | Same reason |
 | `themepacks` | The example pack may have no note at all; removed parts are read in the note fold | Notes are folded |
 
 Gaps these scripts showed, now built:

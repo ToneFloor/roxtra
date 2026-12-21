@@ -7,6 +7,7 @@ const { changeServer, settingsReady } = await load(null, { code: `export { chang
 await settingsReady();
 const { alone } = await load("features/servers/private/io.ts");
 const M = await load(null, { code: `export { ledger, paymentOf } from "./features/catalog-buying/buy/record"; export { createGate } from "./features/catalog-buying/buy/gate";` });
+const { seenServer } = await load("features/servers/private/details.ts");
 const { arrangePrivate, openPrivate } = await load("features/servers/private/saved.ts");
 
 const ps = (sub = {}, o = {}) => ({ id: 9, name: "Hangout", active: true, link: "L", joinCode: "", game: { id: 1, name: "Obby", rootPlaceId: 2 }, friendsAllowed: false, users: [], ...o,
@@ -117,6 +118,26 @@ async function twoTabs({ lock, lag = false }) {
   go();
   return { a: await a, b, sent };
 }
+
+test("the question names the server and game of Roblox's answer, whatever the page's title says", async () => {
+  const el = document.createElement("div"), title = document.createElement("h1");
+  el.setAttribute("class", "game-title-container"); title.textContent = "Another game"; el.append(title); document.body.append(el);
+  assert.equal(document.querySelector(".game-title-container h1")?.textContent, "Another game", "the trap is set");
+  const raw = { id: 9, name: "Hangout", active: true, link: "", game: { id: 1, name: "Obby", rootPlace: { id: 2 } }, subscription: { active: true, expired: false, price: 100 }, permissions: { friendsAllowed: false } };
+  const first = async (answer, c) => {
+    const w = world({ says: [false] }), seen = seenServer(answer, "9");
+    await changeServer(w.io, seen.ps, c, 7);
+    assert.doesNotMatch(JSON.stringify(w.log.asked), /Another game/, "breaks if the name is read from the page");
+    return w.log.asked[0].lines[0];
+  };
+  for (const c of [{ kind: "active", on: false }, { kind: "friends", on: true }, { kind: "link" }]) {
+    assert.equal(await first(raw, c), '"Hangout" (Obby)');
+    assert.equal(await first({ ...raw, game: { id: 1, rootPlace: { id: 2 } } }, c), '"Hangout" (place 2)', "no name: the id");
+    assert.equal(await first({ ...raw, name: undefined, game: undefined }, c), "Private server 9 (server 9)");
+  }
+  assert.equal(seenServer({ ...raw, id: 10 }, "9"), null, "an answer about another server");
+  el.remove();
+});
 
 test("two tabs, one renewal: the second tab can't start while the first is between its price check and the payment", async () => {
   const { a, b, sent } = await twoTabs({ lock: alone });

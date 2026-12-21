@@ -1,11 +1,10 @@
 // "12K playing" on Home's game tiles that show no count. As soon as Roblox shows its own, ours goes.
 // The idea comes from BTRoblox; code, look and icons are ROXTRA's own.
 import { h, type Feature, type Start } from "../../../core";
-import { whoIs } from "../../../core/net";
+import { ApiError, read, whoIs } from "../../../core/net";
 import { enter, icon, pageCss } from "../../../ui";
 import { iPerson } from "../../../ui/icons";
-import { games } from "../data/api.shared";
-import { num } from "../data/read";
+import { chunk, isObj, list, num } from "../data/read";
 import { playingText, universeFromHref } from "./row-model";
 
 // two kinds of tile: the new ones carry the game in their link, the classic ones in their id
@@ -13,13 +12,14 @@ const TILES = [".sdui-game-tile", "li.hover-game-tile"].map((t) => `.game-home-p
 export const feature: Feature = { on: "home.playerCounts", pages: ["home"], when: { near: TILES } };
 
 const CSS = `.rx-pc{display:inline-flex;align-items:center;gap:3px;margin-left:auto;color:var(--rx-text-muted);font-size:12px;line-height:16px;white-space:nowrap}.rx-pc>.k-ic{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}`;
+const parse = (raw: unknown) => list(isObj(raw) ? raw["data"] : null).filter(isObj).flatMap((r) => { const u = num(r["id"]), n = r["playing"]; return u && typeof n === "number" && n >= 0 ? [[u, n] as const] : []; });
 type Tile = { universe: number; chip: HTMLElement | null };
 
 export const start: Start = async (ctx) => {
   if (!(await whoIs(ctx)) || ctx.signal.aborted) return;
   pageCss(CSS);
-  const tiles = new Map<Element, Tile>(), counts = new Map<number, number>(), want = new Set<Element>();
-  let flushing: (() => void) | null = null;
+  const tiles = new Map<Element, Tile>(), counts = new Map<number, number>(), want = new Set<Element>(), asked = new Set<number>();
+  let flushing: (() => void) | null = null, hold = 0;
 
   /** Roblox shows a count of its own. */
   const native = (el: Element): boolean => {
@@ -39,12 +39,17 @@ export const start: Start = async (ctx) => {
     void enter(t.chip, { from: "fade" });
   };
   const flush = () => {
+    const left = hold - Date.now();
+    if (left > 0) { flushing = ctx.after(left, flush); return; } // Roblox asked for a pause: the tiles seen since then wait for it together
     flushing = null;
-    const now = [...want].filter((el) => tiles.has(el) && !native(el)), ids = [...new Set(now.map((el) => tiles.get(el)!.universe))].filter((u) => !counts.has(u));
+    const now = [...want].filter((el) => tiles.has(el) && !native(el)), ids = [...new Set(now.map((el) => tiles.get(el)!.universe))].filter((u) => !asked.has(u));
     want.clear();
-    (ids.length ? games(ctx, ids) : Promise.resolve(new Map())).then((got) => {
-      for (const [u, g] of got) if (g.playing !== null) counts.set(u, g.playing);
-      for (const el of now) { paint(el); const t = tiles.get(el); if (t?.chip) late.observe(el, { childList: true, subtree: true, characterData: true }); }
+    for (const u of ids) asked.add(u);
+    // A count is only decoration: each game is asked for once, and never again when Roblox refused or left it out
+    Promise.all(chunk(ids, 50).map((part) => read(ctx, `https://games.roblox.com/v1/games?universeIds=${part.join(",")}`, { retry: false, maxAge: 60_000, parse })
+      .then((got) => { for (const [u, n] of got) counts.set(u, n); }, (e: unknown) => { if (e instanceof ApiError && e.status === 429) hold = Date.now() + (e.retryAfter ?? 2) * 1000 + 100; }))).then(() => {
+      if (ctx.signal.aborted) return;
+      for (const [el, t] of tiles) { paint(el); if (t.chip) late.observe(el, { childList: true, subtree: true, characterData: true }); }
     }).catch(() => {}); // no count is better than a wrong one
   };
   // Roblox may fill in its own number later. Only tiles with our chip are watched.
