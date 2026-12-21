@@ -22,6 +22,7 @@ import { viewer as viewer3d } from "./viewer";
 
 const CSS = `${VIEW_CSS}
 .bar{display:flex;flex-wrap:wrap;gap:var(--rx-s3);align-items:center;margin-bottom:var(--rx-s4)}.bar>:first-child{flex:1 1 220px;max-width:360px}
+.meta{display:block;min-height:20px}
 .more{display:flex;justify-content:center;margin-top:var(--rx-s4)}
 .head{display:flex;flex-wrap:wrap;gap:var(--rx-s5);margin-top:var(--rx-s3)}.shot{position:relative;width:224px;height:224px;flex:none}.shot .pic{height:100%}.info{flex:1 1 260px}`;
 const COMPACT = 6;
@@ -70,7 +71,7 @@ export function panel(ctx: Ctx, host: HTMLElement, o: OutfitsOpts): { open(outfi
   function cardOf(x: OutfitRef): HTMLElement {
     let c = cards.get(x.id);
     if (!c) {
-      const body = [picture(ctx, "users/outfits", x.id), h("span", { class: "name" }, x.name)];
+      const body = [picture(ctx, "users/outfits", x.id), h("span", { class: "name" }, x.name), o.compact ? null : h("span", { class: "small muted meta" })];
       if (o.compact) c = h("a", { class: "tile", title: x.name, href: `/users/${o.userId}/profile#rx-outfit-${x.id}` }, body);
       else { c = h("button", { type: "button", class: "tile", title: x.name, "data-id": x.id }, body); c.addEventListener("click", () => show(x.id, x.name, c)); }
       cards.set(x.id, c);
@@ -80,6 +81,7 @@ export function panel(ctx: Ctx, host: HTMLElement, o: OutfitsOpts): { open(outfi
   function draw(): void {
     const shown = o.compact ? list.slice(0, COMPACT) : filterOutfits(list, query, items());
     grid.replaceChildren(...shown.map(cardOf));
+    for (const [id, x] of known) { const m = cards.get(id)?.querySelector(".meta"); if (m) m.textContent = count(real(x.look.assets).length, "item"); } // once it was opened
     if (o.compact) { more.replaceChildren(...(list.length > COMPACT || next ? [h("a", { href: `/users/${o.userId}/profile#rx-outfits` }, "All outfits")] : [])); return; }
     if (query.trim() && !shown.length) grid.replaceChildren(h("p", { class: "muted", style: { gridColumn: "1 / -1" } }, "No outfit matches. \"Search inside outfits\" also looks at the items."));
     if (!inside) hint.textContent = query.trim() ? `${shown.length} of ${list.length}` : next ? `${list.length} loaded` : count(list.length, "outfit");
@@ -124,6 +126,7 @@ export function panel(ctx: Ctx, host: HTMLElement, o: OutfitsOpts): { open(outfi
   const back = () => button({ label: "All outfits", icon: iLeft, kind: "quiet", size: "s", onPress: () => {
     open.abort(); one = false;
     if (!loaded) { start(); return; }
+    draw();
     void swap(view, whole(), { from: "left" }); view.ownerDocument.scrollingElement?.scrollTo({ top: place });
   } }).el;
   function show(id: number, name = "", _from?: HTMLElement): void {

@@ -31,7 +31,7 @@ await run("trades", { settings: { "trades.rules": true, "trades.live": true } },
   check("the table was downloaded once", b.rol.asked === 1, b.rol.asked);
   // insights
   await page.getByRole("button", { name: "Trade insights" }).click();
-  const panel = page.getByRole("dialog", { name: "Trade insights" }); await panel.getByText("Loser").waitFor();
+  const panel = page.getByRole("dialog", { name: "Trade insights" }); await panel.getByText("Loser", { exact: true }).waitFor(); // its rule line names them too
   await panel.getByRole("searchbox").fill("winner"); await until(page, "the search filters", async () => await panel.locator(".row:visible").count() === 1); check("search finds one trade", true); await panel.getByRole("searchbox").fill("");
   const go = panel.getByRole("button", { name: /^Decline 2 flagged trades/ }); await go.waitFor();
   await go.evaluate((e) => e.click()); await page.waitForTimeout(500); check("a script's click opens nothing", await page.getByRole("button", { name: "Decline 2", exact: true }).count() === 0);

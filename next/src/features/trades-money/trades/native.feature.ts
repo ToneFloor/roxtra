@@ -3,7 +3,7 @@
 // GPL grant. Nothing here sends anything to Roblox.
 import { h, type Ctx, type Feature, type Start } from "../../../core";
 import { enter, pageCss } from "../../../ui";
-import { appOf, chipPlace, MARK, openedTrade, rowsIn, tabsIn, under, type ListRow, type PageSide } from "./page";
+import { appOf, chipPlace, MARK, openedTrade, rowsIn, rowText, tabsIn, under, type ListRow, type PageSide } from "./page";
 import {
   chipLabel, detail, isAbort, isKnown, itemInfo, itemLink, itemTitle, listing, matchRows, more, myId, onTrades, outcome, partnerNames, price, result, robux, short, sidesOf, sideSum, signed, tabOfStatus, values, verdict, waitAfter, who,
   type ItemInfo, type Outcome, type Side, type Trade, type TradeDetail, type TradeList,
@@ -85,7 +85,7 @@ export const start: Start = async (ctx) => {
       if (!l.started) { if (l.error) return; await more(ctx, type); }
       const bar = tabsIn(document.querySelector("#content") ?? document);
       if (ctx.signal.aborted || !bar || (open && bar.open !== open)) return;
-      const rows = rowsIn(app, partnerNames(l.rows), bar, openedTrade(app)), found = matchRows(rows.map((r) => r.el.textContent ?? ""), l.rows);
+      const rows = rowsIn(app, partnerNames(l.rows), bar, openedTrade(app)), found = matchRows(rows.map((r) => rowText(r.el)), l.rows);
       if (!found.size) continue;
       if (!open) {
         const says = rows.map((r) => [...r.el.querySelectorAll("span,div,p")].map((e) => tabOfStatus(e.textContent ?? "")).find((x) => x)).filter((x) => x);

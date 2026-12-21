@@ -6,7 +6,7 @@ import { html, ME, run, stored, until, usual } from "./world.mjs";
 const iso = (d) => `${d}T12:00:00.000Z`, things = [[101, "Zeta Hat", "2026-06-01", 100], [102, "alpha Cap", "2026-05-01", 50], [104, "Beta Red", "2024-03-01", null], [108, "Eta Free", "2020-01-01", 0]];
 const lims = [[1, "Item 1", 1000], [2, "Item 2", 800], [4, "Item 4", 900]].map(([id, name, rap]) => ({ userAssetId: 9000 + id, assetId: id, name, serialNumber: id === 1 ? 42 : null, recentAveragePrice: rap, assetStock: 5000, isOnHold: false }));
 const details = async (q) => ({ json: { data: q.postDataJSON().items.map(({ id }) => { const t = things.find((x) => x[0] === id); return { id, itemType: "Asset", name: "x", price: t?.[3] ?? 0, priceStatus: t && t[3] === null ? "Off Sale" : null, isOffSale: t?.[3] === null, itemRestrictions: t ? [] : ["Limited"], lowestResalePrice: t ? 0 : 950 }; }) } });
-const routes = (o = {}) => ({ ...o, "https://inventory.roblox.com/v1/users/*/can-view-inventory": { canView: true },
+const routes = () => ({ "https://inventory.roblox.com/v1/users/*/can-view-inventory": { canView: true },
   "https://inventory.roblox.com/v1/users/*/assets/collectibles*": async (q) => ({ json: /cursor=b/.test(q.url()) ? { data: lims.slice(2), nextPageCursor: null } : { data: lims.slice(0, 2), nextPageCursor: "b" } }),
   "https://inventory.roblox.com/v2/users/*/inventory/8*": { data: things.map(([assetId, assetName, d]) => ({ userAssetId: 5000 + assetId, assetId, assetName, created: iso(d), updated: iso(d) })), nextPageCursor: null },
   "https://catalog.roblox.com/v1/catalog/items/details": details, ...usual });
@@ -22,7 +22,7 @@ await run("inventory", { settings: { "inventory.unfavorite": true } }, async (b,
   await d.getByLabel("Sort").click(); await page.getByRole("option", { name: "Name" }).click(); await until(page, "sorted", async () => (await names(d))[0] === "alpha Cap"); check("sorted by name", true);
   await d.locator(".card", { hasText: "Zeta Hat" }).getByRole("button", { name: "Hide on this device" }).click(); await until(page, "hidden", async () => !(await names(d)).includes("Zeta Hat"));
   check("hidden, and saved for this inventory only", JSON.stringify(await stored(b, "roxtra.inventory.archive")) === `{"${ME}":[101]}`, await stored(b, "roxtra.inventory.archive"));
-  await d.getByLabel("Show hidden items").check({ force: true }); await d.locator(".card", { hasText: "Zeta Hat" }).getByRole("button", { name: "Show again" }).click(); await until(page, "gone from the archive", async () => !(await stored(b, "roxtra.inventory.archive"))); check("shown again", true);
+  await d.getByRole("checkbox", { name: "Show hidden items" }).click(); await d.locator(".card", { hasText: "Zeta Hat" }).getByRole("button", { name: "Show again" }).click(); await until(page, "gone from the archive", async () => !(await stored(b, "roxtra.inventory.archive"))); check("shown again", true);
   await page.close();
 
   const deleted = [], fav = await b.page(`/users/${ME}/favorites`, page_("me's Favorites"), { "https://catalog.roblox.com/v1/favorites/users/10/assets/301/favorite": async (q) => { deleted.push(q.method()); return { json: {} }; },
