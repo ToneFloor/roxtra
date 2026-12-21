@@ -6,7 +6,7 @@ export function logo(size: number): SVGSVGElement {
   const rect = (o: Record<string, string>, fill: string) => { const r = document.createElementNS(NS, "rect"); for (const [k, v] of Object.entries(o)) r.setAttribute(k, v); r.style.fill = fill; s.append(r); };
   for (const [k, v] of [["viewBox", "0 0 64 64"], ["width", size], ["height", size], ["aria-hidden", "true"]] as const) s.setAttribute(k, String(v));
   s.style.flex = "none";
-  rect(TILE, "var(--rx-brand)");
-  for (const [x, y] of BRICKS) rect({ x: String(x), y: String(y), width: "10", height: "10" }, "var(--rx-on-brand)");
+  rect(TILE, "var(--rx-brand,light-dark(#c8161d,#ff6b63))");
+  for (const [x, y] of BRICKS) rect({ x: String(x), y: String(y), width: "10", height: "10" }, "var(--rx-on-brand,light-dark(#fff,#121215))");
   return s;
 }

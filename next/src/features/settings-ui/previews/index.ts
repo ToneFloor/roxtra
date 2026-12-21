@@ -7,7 +7,7 @@ import type { Previews } from "../view/parts";
 import { createData, type AccountData, type Ask } from "./data";
 import { cast, h } from "./draw";
 import { sceneOf } from "./scenes";
-import CSS from "./previews.css";
+import CSS from "./css";
 
 export type PreviewEnv = { map: ReadonlyMap<string, Opt>; signal: AbortSignal; values(): Values; ask: Ask | null };
 
