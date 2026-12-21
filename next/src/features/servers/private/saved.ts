@@ -1,7 +1,7 @@
 // The private servers block: Roblox's rows, plus what only this device knows (pins, hidden ones, links people gave you).
 // Storage shape is 0.8.0's: { pinned: [], hidden: [], links: [{ placeId, url, name, at }] }.
 // Adapted from RoValra (GPL-3.0) content/features/games/pinPrivateServers.js and hidePrivateServers.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
-import { isServerId, rows } from "../game/model";
+import { isServerId, rows } from "../game/model.shared";
 
 export const PRIVATE_KEY = "roxtra.servers.private", PRIVATE_CAP = 200, LINK_CAP = 100;
 /** `ownerId` null: Roblox did not say, so it is not treated as yours. */

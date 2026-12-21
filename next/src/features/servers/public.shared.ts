@@ -1,22 +1,25 @@
 // What other areas may use from servers, joining and playtime. Everything else in this folder is private to it.
 
 // ── joining ──
-import type { JoinOptions, JoinResult } from "./launch/join.shared";
+import { have, want } from "./late.shared";
+import type { JoinOptions, JoinResult } from "./launch/guard";
 import type { JoinTarget } from "./launch/uri";
 export type { JoinOptions, JoinResult };
 /** Start Roblox: `join({ kind: "public", placeId }, { press: event, notice: { kind: "auto", title, thumb } })`. Inside the press, never after
  *  an await: a server that still has to be looked up goes in as a promise. The same target twice within 2 seconds starts once. */
 export async function join(target: JoinTarget | null | PromiseLike<JoinTarget | null>, o: JoinOptions): Promise<JoinResult> {
   const started = Date.now();
-  return (await import("./launch/join.shared")).join(target, { started, ...o });
+  return (await want("join")).join(target, { started, ...o });
 }
+/** What Play does on this game's page: the user's play mode when one is set, else a normal join. For code that held the Play button's click. */
+export const pressPlay = (placeId: number, o: JoinOptions): Promise<JoinResult> => have("play")?.play(o.press) ?? join({ kind: "public", placeId }, o);
 export type { LaunchNotice } from "./launch/words";
 export { shownThumb } from "./launch/thumb";
 /** The address Roblox's own launcher builds, for the MCP worker. The ticket in it is a login credential: never log, store or return it. */
 export { browserTrackerId, playerUri, TICKET_URL, ticketFrom, validTarget, type JoinTarget, type LaunchInfo } from "./launch/uri";
 
 // ── servers ──
-export { normalizeServers, pickRandom, type Srv } from "./game/model";
+export { normalizeServers, pickRandom, type Srv } from "./game/model.shared";
 export { NAME_MAX, normalizePs, type Ps } from "./private/parse";
 
 // ── playtime ──

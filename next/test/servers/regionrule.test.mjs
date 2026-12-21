@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { load } from "../kit.mjs";
 const R = await load("features/servers/game/regionRule.ts");
-const S = await load(null, { code: ["game/model", "game/region.model", "game/regionRule"].map((f) => `export * from "./features/servers/${f}";`).join("\n") });
+const S = await load(null, { code: ["game/model.shared", "game/region.model", "game/regionRule"].map((f) => `export * from "./features/servers/${f}";`).join("\n") });
 
 // What Chrome would do with the rule's condition: all of regexFilter, requestDomains, requestMethods and resourceTypes must hold.
 const c = R.REGION_RULE.condition;
