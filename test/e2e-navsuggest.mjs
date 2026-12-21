@@ -69,7 +69,7 @@ await ctx.route(/^https:\/\/(?!www\.)[a-z0-9-]+\.(roblox|rbxcdn)\.com\//, async 
   if (/\/v1\/groups\/search/.test(u.pathname)) return json(r, { data: [{ id: 7, name: "Nod Club", memberCount: 40 }] });
   if (/\/v1\/search\/items\/details/.test(u.pathname)) return json(r, { data: [{ id: 55, itemType: "Asset", name: "Nod Hat", creatorName: "Roblox", price: 50 }] });
   if (/\/v2\/avatar\/users\/68\/avatar/.test(u.pathname)) return json(r, { errors: [{ code: 0 }] }, 400);
-  if (/\/v2\/avatar\/users\/66\/avatar/.test(u.pathname)) return json(r, { assets: [{ id: 1, name: "Hat", assetType: { id: 8, name: "Hat" }, currentVersionId: 1 }], bodyColor3s: {}, scales: { height: 1, width: 1, head: 1, depth: 1, proportion: 0, bodyType: 0 }, playerAvatarType: "R15", emotes: [] });
+  if (/\/v2\/avatar\/users\/66\/avatar/.test(u.pathname)) return json(r, { assets: [{ id: 1, name: "Hat", assetType: { id: 8, name: "Hat" }, currentVersionId: 1 }], bodyColor3s: Object.fromEntries(["head", "torso", "rightArm", "leftArm", "rightLeg", "leftLeg"].map((p) => [`${p}Color3`, "F8D95C"])), scales: { height: 1, width: 1, head: 1, depth: 1, proportion: 0, bodyType: 0 }, playerAvatarType: "R15", emotes: [] });
   if (u.pathname === "/v1/avatar/render") { calls.render++; return json(r, { state: "Completed", imageUrl: "https://tr.rbxcdn.com/30DAY-Avatar-banned/420/420/Avatar/Webp/noFilter" }); }
   // the banned profile page opened by the Enter check (content/banned.ts): nothing to show
   if (/^\/v1\/users\/\d+\/avatar$|^\/v2\/users\/\d+\/games$|^\/v1\/users\/\d+\/(friends|groups)/.test(u.pathname) || /\/v1\/users\/\d+\/groups\/roles/.test(u.pathname)) return json(r, { data: [], assets: [] });
