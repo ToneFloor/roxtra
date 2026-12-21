@@ -1,9 +1,9 @@
 // "Opening Roblox…" notice: the detail line says only what the caller knows, Streamer Mode hides friend names, thumbnails only from the page.
 import assert from "node:assert/strict";
 import { load } from "../kit.mjs";
-const m = await load("features/servers/launch/notice.ts");
+const m = await load("features/servers/launch/words.ts");
 const st = await load("../../src/shared/streamer.ts");
-const ld = m;
+const ld = await load("features/servers/launch/thumb.ts");
 
 const line = (l, hide = false) => m.launchLine(l, hide);
 // automatic matchmaking never names a place or a person, whatever the caller passes
