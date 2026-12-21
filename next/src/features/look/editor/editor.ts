@@ -111,5 +111,5 @@ async function editor(tab: LayoutTab): Promise<Editor> {
   const box: Dialog = openDialog({ title: "Layout", at: "side", css: CSS, body: pages.el, onClose: () => { opened = null; life.abort(); } });
   box.root.host.id = "rx-lay";
   undo(watchSettings((moved) => { if (!setting("layout.editor")) box.close(); else if (["home.order", "home.hideEvent", ...RETRO.map(([id]) => id)].some(moved)) redraw(); }));
-  return { show: (to) => pages.set({ value: to }) };
+  return { show: (to) => { pages.set({ value: to }); redraw(); } }; // also on the same tab: Roblox may have added a section
 }

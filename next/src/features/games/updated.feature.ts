@@ -11,7 +11,9 @@ export const start: Start = async (ctx) => {
   const { numbers } = feedsOf(game.universeId), show = ownValue(ctx, "rx-upd");
   const paint = () => {
     const g = numbers.value?.stats, row = g && statsOf(g).get("updated");
-    if (g?.updated && row) show(row, agoText(g.updated, Date.now())).title = exactText(g.updated);
+    if (!g?.updated || !row) return;
+    const el = show(row, agoText(g.updated, Date.now()));
+    el.title = `Updated ${exactText(g.updated)}`; el.dataset.rxTime = new Date(g.updated).toISOString();
   };
   numbers.follow(ctx, 5 * MINUTE, paint); // catches a new upload
   ctx.every(30_000, paint);
