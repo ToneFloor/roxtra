@@ -1,4 +1,5 @@
 // Community page layout. Ported from test/unit/communitylayout.test.mjs; only the check of the 50 limit changed (decision 21).
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { load } from "../kit.mjs";
 const f = await load("features/communities/layout.ts");
@@ -59,3 +60,14 @@ assert.deepEqual(saved, { order: ["group-payouts", "group-games", "about", "grou
 // a layout saved by 0.8.0 goes through unchanged
 const saved080 = { v: 1, global: { order: ["stats", "group-games"], hidden: ["cover"] }, per: { "77": { order: ["group-events"], hidden: [] } } };
 assert.deepEqual(m.clean(saved080), saved080);
+
+// ── the first paint ──
+test("pick reads one community from anything stored; the page's own copy is never trusted", async () => {
+  const { pick, groupIn } = await load("features/communities/layout.ts");
+  const per = { 7: { order: ["group-games", "x{}", 5], hidden: ["cover"] } }, global = { order: ["stats"], hidden: [] };
+  assert.deepEqual(pick({ v: 1, global, per }, "7"), { order: ["group-games"], hidden: ["cover"] });
+  assert.deepEqual(pick({ v: 1, global, per }, "8"), global);
+  for (const bad of [undefined, null, 5, "abc", [], { per: "abc" }, { per: null, global: "x" }, { global: { order: "stats" } }]) assert.deepEqual(pick(bad, "1"), { order: [], hidden: [] });
+  assert.deepEqual(pick({ global, per: {} }, "constructor"), global); // not a key of our own
+  assert.deepEqual(["/communities/12/Name", "/groups/12", "/de/communities/12", "/communities/configure", "/communities/12x"].map(groupIn), ["12", "12", "12", null, null]);
+});
