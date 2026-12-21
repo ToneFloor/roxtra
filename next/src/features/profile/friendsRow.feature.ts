@@ -2,7 +2,7 @@
 // hides ours (`#rx-friends` rule below).
 import { h, type Ctx, type Feature, type Start } from "../../core";
 import { read, thumb } from "../../core/net";
-import { id, rows, text } from "./parse";
+import { id, rows, text } from "./parse.shared";
 import { CONTENT, enter, enterAll, FRIENDS, HEADING, people, picture, sideways } from "./page.shared";
 
 export const feature: Feature = { on: "profile.friendsRow", pages: ["profile"], when: "dom" };
@@ -45,7 +45,7 @@ export const start: Start = async (ctx) => {
     return add;
   };
   more(20);
-  const side = sideways(row, () => { if (left.length) void enterAll(more(20)); });
+  const side = sideways(row, () => { if (left.length) enterAll(more(20)); });
   const section = h("section", { id: "rx-friends" }, h("div", { class: "rx-wr-head" }, h("a", { href: `https://www.roblox.com/users/${uid}/friends` }, h("h2", { class: HEADING }, "Friends", h("span", { class: "friends-count" }, `(${list.length})`)))), side.el);
   ctx.place(section, { at: CONTENT, where: "last" });
   side.check(); void enter(section, { from: "fade" });

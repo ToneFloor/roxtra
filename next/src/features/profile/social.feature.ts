@@ -1,7 +1,7 @@
 // The social links a player added, under their bio. Roblox sends them to signed-in viewers only.
 import { h, type Feature, type Start } from "../../core";
 import { read, viewer } from "../../core/net";
-import { parseSocial } from "./parse";
+import { parseSocial } from "./parse.shared";
 import { enter, MORE, pageCss } from "./page.shared";
 
 export const feature: Feature = { on: "profile.socialLinks", pages: ["profile"], when: "dom" };

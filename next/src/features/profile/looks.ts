@@ -1,5 +1,5 @@
 // Worn items: reading Roblox's answer and sorting them into the categories of Roblox's own editor.
-import { id, obj, rows, text } from "./parse";
+import { id, obj, rows, text } from "./parse.shared";
 
 export type Worn = { id: number; name: string; type: number; typeName: string };
 /** Throws when Roblox sent something else than an avatar: that is not an empty look. */

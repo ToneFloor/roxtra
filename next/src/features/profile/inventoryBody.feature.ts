@@ -3,7 +3,7 @@ import { h, type Feature, type Start } from "../../core";
 import { read, thumb } from "../../core/net";
 import { box } from "./inventoryBox.shared";
 import { categories, denied, enter, enterAll, pageCss, picture, real } from "./page.shared";
-import { id, obj, rows, text } from "./parse";
+import { id, obj, rows, text } from "./parse.shared";
 
 export const feature: Feature = { on: "profile.inventory", pages: ["profile"], when: { near: "#rx-pinv-body" } };
 
@@ -61,7 +61,7 @@ export const start: Start = (ctx) => {
       if (!r.items.length) say(page ? "No more items." : `No ${tab.toLowerCase()} to show.`);
       else {
         const cards = r.items.map((i) => h("a", { class: "rx-pi-card", href: link(i), title: i.name, "data-asset-type": i.type }, h("div", { class: "rx-pi-pic" }, picture(thumb(ctx, "assets", i.id))), h("div", { class: "rx-pi-name" }, i.name)));
-        grid.replaceChildren(...cards); void enterAll(cards);
+        grid.replaceChildren(...cards); enterAll(cards);
       }
     } catch (e) {
       if (my !== turn || ctx.signal.aborted) return;

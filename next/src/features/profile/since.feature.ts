@@ -1,7 +1,7 @@
 // "Friends for 1y 1m" beside the friend counts, with the exact date on hover.
 import { h, type Feature, type Start } from "../../core";
 import { viewer } from "../../core/net";
-import { span } from "./parse";
+import { span } from "./parse.shared";
 import { COUNTS, dateText, enter, insights } from "./page.shared";
 
 export const feature: Feature = { on: { all: ["profileExtras.enabled", "profileExtras.friends"] }, pages: ["profile"], when: "dom" };

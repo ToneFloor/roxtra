@@ -1,7 +1,7 @@
 // "Follows you" after the @username of somebody who follows you.
 import { h, type Feature, type Start } from "../../core";
 import { read, viewer } from "../../core/net";
-import { parseFollows } from "./parse";
+import { parseFollows } from "./parse.shared";
 import { enter, pageCss, USERNAME } from "./page.shared";
 
 export const feature: Feature = { on: "profile.followsYou", pages: ["profile"], when: "dom" };

@@ -51,7 +51,7 @@ export const start: Start = async (ctx) => {
     row.scrollTo({ left: 0, behavior: "instant" }); side.check();
   };
   show(all);
-  const tabs = groups.size > 1 ? categories("Item category", ["All", ...groups.keys()], "All", (name) => { const list = groups.get(name) ?? all; show(list); void enterAll(list.map((i) => cards.get(i.id)!)); }).el : null;
+  const tabs = groups.size > 1 ? categories("Item category", ["All", ...groups.keys()], "All", (name) => { const list = groups.get(name) ?? all; show(list); enterAll(list.map((i) => cards.get(i.id)!)); }).el : null;
   const cost = h("span", { class: "rx-wr-cost" });
   // the last box is for buttons: Copy outfit, and View outfits from the avatar area
   const section = h("section", { id: "rx-wear" }, h("div", { class: "rx-wr-head" }, h("h2", { class: HEADING }, "Currently Wearing"), cost, h("div", { class: "rx-wr-acts" })), tabs, side.el);

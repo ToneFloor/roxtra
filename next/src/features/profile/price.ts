@@ -1,5 +1,5 @@
 // What an item costs, from a catalog row. Rows mislead: an off-sale item often says price 0, and a Limited says the shop's old price.
-import { id, rows } from "./parse";
+import { id, rows } from "./parse.shared";
 
 export type Offer = { id: number; price: number | null; lowest: number | null; status: string; limited: boolean; unique: boolean; offSale: boolean | null };
 const robux = (v: unknown): number | null => typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : null;

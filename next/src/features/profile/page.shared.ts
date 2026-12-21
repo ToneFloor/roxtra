@@ -1,16 +1,12 @@
 // Shared by everything that draws on a profile page: Roblox's markup, the few kit parts we need, category tabs and the sideways row.
-// The kit parts come from their own files: the whole kit (64 KB) is more than a profile may cost at its start. See Needs in profile.md.
 import type { Ctx } from "../../core";
 import { h } from "../../core";
 import { ApiError, read } from "../../core/net";
-import { icon } from "../../ui/icons";
-import { real } from "../../ui/guard";
-import { enter, enterAll } from "../../ui/motion/enter";
-import { glide } from "../../ui/motion/layout";
-import { still } from "../../ui/motion/engine";
-import { pageCss } from "../../ui/style";
-import { parseInsights, parsePeople, type Insights, type Person } from "./parse";
-export { enter, enterAll, icon, pageCss, real, still };
+import { enter, glide, icon, isStill as still, pageCss, real } from "../../ui";
+import { parseInsights, parsePeople, type Insights, type Person } from "./parse.shared";
+export { enter, icon, pageCss, real, still };
+/** A few new cards come in one after the other; the rest are simply there. (The kit's own enterAll sits in a 2nd file no profile needs at its start.) */
+export const enterAll = (els: readonly HTMLElement[]): void => { els.slice(0, 8).forEach((el, i) => void enter(el, { delay: i * 30 })); };
 
 // ── Roblox's markup. A change on their side is an edit here ──
 export const CONTENT = ".profile-content", WORN = ".profile-content>.profile-currently-wearing", FRIENDS = ".profile-content>.react-friends-carousel-container";

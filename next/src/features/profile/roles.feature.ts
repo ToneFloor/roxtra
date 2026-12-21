@@ -1,6 +1,6 @@
 // This person's role under each community on their profile.
 import { h, type Feature, type Start } from "../../core";
-import { communityId, parseRoles } from "./parse";
+import { communityId, parseRoles } from "./parse.shared";
 import { enter, memberships, pageCss } from "./page.shared";
 
 export const feature: Feature = { on: "profile.communityRoles", pages: ["profile"], when: { near: ".profile-communities,[class*='-carouselItem'] .base-tile" } };

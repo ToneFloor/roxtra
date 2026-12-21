@@ -4,7 +4,7 @@ import { h, type Child, type Ctx, type Feature, type Start } from "../../core";
 import { read, thumb, viewer } from "../../core/net";
 import { noteBox, readNote, saveNote } from "./note";
 import { ABOUT_HEAD, dateText, enter, insights, memberships, MORE, pageCss, picture } from "./page.shared";
-import { compact, id, parseGameIds, parseGameStats, parseOnline, parseOwned, parseVerified, rows, span, text } from "./parse";
+import { compact, id, parseGameIds, parseGameStats, parseOnline, parseOwned, parseVerified, rows, span, text } from "./parse.shared";
 
 export const feature: Feature = {
   on: { any: [{ all: ["profileExtras.enabled", { any: ["profileExtras.friends", "profileExtras.extras", "profileExtras.creator", "profileExtras.notes"] }] }, "profile.idVerified"] },

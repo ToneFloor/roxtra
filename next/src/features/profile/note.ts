@@ -1,7 +1,7 @@
 // The private note in About: text that turns into a text box. It stays in this browser. Adapted from RoValra (GPL-3.0) profileNotes.js. Modified for Roxtra.
 import { h } from "../../core";
 import { enter, real } from "./page.shared";
-import { cleanNote, obj, parseNotes, withNote, type Notes } from "./parse";
+import { cleanNote, obj, parseNotes, withNote, type Notes } from "./parse.shared";
 import { changeMine, readMine } from "./public.shared";
 
 const KEY = "roxtra.profile.notes";

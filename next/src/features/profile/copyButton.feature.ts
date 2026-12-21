@@ -13,8 +13,8 @@ export const start: Start = async (ctx) => {
   ctx.on(document, "click", (e) => {
     if (!(e.target as Element | null)?.closest?.("#user-profile-header-contextual-menu-button")) return;
     void ctx.find('[role="menu"] [role="menuitem"]', 2000).then((first) => {
-      if (!first?.parentElement || first.parentElement.querySelector("[data-rx=copy-outfit]")) return;
-      const item = h("button", { type: "button", role: "menuitem", class: first.className, "data-rx": "copy-outfit", tabindex: "-1", style: { width: "100%" } }, "Copy outfit");
+      if (!first?.parentElement || first.parentElement.querySelector("[data-rx=co-item]")) return;
+      const item = h("button", { type: "button", role: "menuitem", class: first.className, "data-rx": "co-item", tabindex: "-1", style: { width: "100%" } }, "Copy outfit");
       item.addEventListener("click", (c) => { press(c); document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); }); // Roblox closes its menu
       first.parentElement.append(item);
     });
