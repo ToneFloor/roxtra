@@ -55,7 +55,7 @@ export const start: Start = (ctx) => {
     const say = h("span", { class: "muted small num", role: "status" }), again = iconButton({ icon: iRefresh, label: "Refresh", size: "s", onPress: () => void load(page) });
     const prev = button({ label: "Previous", kind: "quiet", size: "s", onPress: () => void load(page - 1) }), next = button({ label: "Next", kind: "quiet", size: "s", onPress: () => void load(page + 1) });
 
-    // the row of actions: made once per setting, then only switched on and off
+    // the row of actions: made once per setting. Each shows only while it fits something ticked: the open message has its own, with the same names
     let all: ReturnType<typeof checkbox> | null = null, doers: [M.Action, ReturnType<typeof button>][] = [];
     function makeActs(): void {
       const can = canAct();
@@ -67,7 +67,7 @@ export const start: Start = (ctx) => {
     function tools(): void {
       const now = chosen(), n = entries().length, last = data?.totalPages ?? 1;
       all?.set({ checked: n > 0 && now.length === n, disabled: busy || !n });
-      for (const [a, b] of doers) { const hits = M.targets(a, now).length; b.set({ disabled: busy || !hits, label: hits ? `${M.ACTION_LABEL[a]} (${hits})` : M.ACTION_LABEL[a] }); }
+      for (const [a, b] of doers) { const hits = M.targets(a, now).length; b.el.hidden = !hits; b.set({ disabled: busy || !hits, label: `${M.ACTION_LABEL[a]} (${hits})` }); }
       again.set({ disabled: busy }); prev.set({ disabled: busy || page <= 1 }); next.set({ disabled: busy || page >= last });
       prev.el.hidden = next.el.hidden = last <= 1 && page <= 1;
       say.textContent = data && last > 1 ? `Page ${page} of ${last}` : "";
