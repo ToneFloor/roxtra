@@ -27,7 +27,7 @@ try {
   const open = async () => {
     ctx = await chromium.launchPersistentContext(profile, { ...(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM, headless: false } : { channel: "chromium", headless: true }),
       args: [...(process.env.CHROMIUM ? ["--headless=new", "--no-sandbox"] : []), `--disable-extensions-except=${ext}`, `--load-extension=${ext}`, "--host-resolver-rules=MAP * ~NOTFOUND"] });
-    if (!ctx.serviceWorkers().length) await ctx.waitForEvent("serviceworker", { timeout: 8000 });
+    if (!ctx.serviceWorkers().length) await ctx.waitForEvent("serviceworker", { timeout: 25_000 });
     // Without developer mode Chromium switches an unpacked extension off when it reloads. Windows ignores that setting in a profile file, so set it here.
     const p = await ctx.newPage(); await p.goto("chrome://extensions"); await p.evaluate(() => chrome.developerPrivate.updateProfileConfiguration({ inDeveloperMode: true })); await p.close();
     await wait(1000); // the settings page opens itself after an install

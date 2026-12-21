@@ -3,7 +3,7 @@
 // was not chosen is unblocked, a refused person counts as unblocked, or Stop lets the next request out.
 import { ME, profileRoutes, run, until } from "./mocks.mjs";
 
-const API = "https://apis.roblox.com/user-blocking-api/v1/users", U = { 901: ["zed", "Zed Z"], 902: ["amy", "Amy"], 903: ["bo", "Bo"], 904: ["cy", "Cy"], 905: ["dee", "Dee"], 906: ["eve", "Eve"] };
+const API = "https://apis.roblox.com/user-blocking-api/v1/users", U = { 901: ["zed", "Zed Z"], 902: ["amy", "Amy"], 903: ["bo", "Bo"], 904: ["cy", "Cy"], 905: ["dee", "Dee"], 906: ["", ""] }; // 906: the names service answers without a name (decision 36)
 const PRIVACY = "/my/account#!/privacy";
 const html = `<!doctype html><html><head><title>Settings</title><meta name="user-data" data-userid="${ME}" data-name="me"><meta name="csrf-token" data-token="t"></head><body class="rbx-body dark-theme"><div id="settings-container"><div class="tab-content rbx-tab-content"><p>Roblox's own privacy settings</p></div></div></body></html>`;
 
@@ -31,18 +31,18 @@ await run("unblock", {}, async (b, check) => {
   await start.click();
   const row = (id) => page.locator(`.ub-row[data-id="${id}"]`), go = page.getByRole("button", { name: /^Unblock( \d+ (person|people))?$/ });
   await row(906).waitFor();
-  check("both pages of the list, by name", (await row(901).innerText()).includes("Zed Z (@zed)") && reads === 2);
+  check("both pages of the list, by name, and by number when Roblox sends no name", (await row(901).innerText()).includes("Zed Z (@zed)") && (await row(906).innerText()).includes("User 906") && reads === 2, { first: await row(901).innerText(), last: await row(906).innerText(), reads });
 
-  await page.getByRole("textbox").fill("amy"); await until(page, "the search", async () => await page.locator(".ub-row").count() === 1);
+  await page.getByRole("searchbox").fill("amy"); await until(page, "the search", async () => await page.locator(".ub-row").count() === 1);
   await row(902).getByRole("checkbox").click();
-  await page.getByRole("textbox").fill(""); await row(904).getByRole("checkbox").click();
+  await page.getByRole("searchbox").fill(""); await row(904).getByRole("checkbox").click();
   check("two chosen", await go.innerText() === "Unblock 2 people");
   await go.evaluate((e) => e.click()); await page.waitForTimeout(300);
   check("a script's click does nothing", await page.getByText("They can find you and write to you again.").count() === 0 && sent.length === 0);
   await go.click(); await page.getByText("They can find you and write to you again.").waitFor();
   check("the confirm names them", await page.getByText("Amy (@amy), Cy (@cy)").isVisible() && sent.length === 0);
   await page.getByRole("button", { name: "Unblock 2", exact: true }).click();
-  await page.locator(".ub-said", { hasText: "Unblocked 1 of 2." }).waitFor({ timeout: 30_000 });
+  await page.locator(".ub-said", { hasText: "Unblocked 1 of 2." }).waitFor();
   check("only the chosen ones, and the refused one still counts as blocked", new Set(sent).size === 2 && sent.includes(902) && sent.includes(904) && (await row(902).innerText()).includes("Unblocked") && (await row(904).innerText()).includes("Still blocked"), sent);
 
   // Stop
@@ -53,7 +53,7 @@ await run("unblock", {}, async (b, check) => {
   await go.click(); await page.getByRole("button", { name: "Unblock 3", exact: true }).click();
   await until(page, "the first one is sent", () => sent.length === 1);
   await page.getByRole("button", { name: "Stop", exact: true }).click();
-  await page.locator(".ub-said", { hasText: "Unblocked 1 of 3." }).waitFor({ timeout: 30_000 });
+  await page.locator(".ub-said", { hasText: "Unblocked 1 of 3." }).waitFor();
   check("Stop: nobody after the one in flight", sent.length === 1, sent);
   await page.close();
 });

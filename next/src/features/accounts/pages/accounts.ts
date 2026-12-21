@@ -191,10 +191,11 @@ function line(first: PublicAccount): Line {
 function mainView(): Main {
   // who is signed in, and Save while that account isn't saved: then it is the one filled button
   const now = h("div", { class: "now", id: "ax-current" }), nowText = h("div", { class: "who", id: "ax-cur" });
-  const save = press("Save", "ax-save-cur", (b) => void act(b, async () => { const r = await ask<Saved>("saveCurrent", { from: st?.current?.userId }); return `${r.action === "added" ? "Saved" : "Updated"} ${who(r.account)}.`; }, { check: true }), { kind: "primary" });
+  const keep = (b: Button) => void act(b, async () => { const r = await ask<Saved>("saveCurrent", { from: st?.current?.userId }); return `${r.action === "added" ? "Saved" : "Updated"} ${who(r.account)}.`; }, { check: true });
+  const save = press("Save", "ax-save-cur", keep, { kind: "primary" }), renew = press("Update", "ax-update-cur", keep); // an imported login is never replaced without being asked; every other one follows by itself
   const recheck = iconButton({ icon: iRefresh, label: "Check again", onPress: () => void act(null, async () => {}, { check: true }) });
   recheck.el.id = "ax-refresh";
-  now.append(h("span", { class: "face" }), nowText, save.el, recheck.el);
+  now.append(h("span", { class: "face" }), nowText, save.el, renew.el, recheck.el);
 
   const ul = h("ul", { id: "ax-list", "aria-label": "Saved accounts" }), count = h("span", { class: "muted num" }), none = h("div"), odd = h("div"), lines = new Map<string, Line>();
   sortable(ul, { grip: "[data-rx-grip]", label: (el) => el.querySelector("b")?.textContent ?? "Account", signal, onMove: (_, to) => {
@@ -208,17 +209,17 @@ function mainView(): Main {
   let shown = "";
   function update(): void {
     const s = st!, cur = s.current ?? (checking ? s.accounts.find((a) => a.userId === s.likely) : undefined) ?? null, saved = cur && s.accounts.find((a) => a.userId === cur.userId);
-    const text = checking && !cur && s.signedIn ? null : cur ? [h("b", null, cur.displayName || cur.name), h("span", { class: "muted" }, saved ? `Signed in now as @${cur.name}` : `Signed in now as @${cur.name}. Save it before you switch, so you can come back.`)]
+    const text = checking && !cur && s.signedIn ? null : cur ? [h("b", null, cur.displayName || cur.name), h("span", { class: "muted" }, saved ? `Signed in now as @${cur.name}${saved.unverified ? ". The saved login was never checked. Update replaces it with the one in use." : ""}` : `Signed in now as @${cur.name}. Save it before you switch, so you can come back.`)]
       : s.signedIn ? [h("b", null, "Not sure who is signed in"), h("span", { class: "muted" }, "Roblox did not say, or the login has expired. You can still switch to a saved account.")]
         : [h("b", null, "Nobody is signed in"), h("span", { class: "muted" }, "Switch to a saved account, or sign in on roblox.com and come back to save it.")];
-    const key = JSON.stringify([cur, saved?.avatar, s.signedIn, checking && !cur]);
+    const key = JSON.stringify([cur, saved?.avatar, saved?.unverified, s.signedIn, checking && !cur]);
     if (key !== shown) {
       shown = key;
       now.firstElementChild!.replaceChildren(cur ? avatar({ name: cur.displayName || cur.name, src: saved?.avatar || null, size: 56 }) : text ? avatar({ name: "?", size: 56 }) : skeleton("circle", { width: 56 }));
       nowText.replaceChildren(...(text ?? [skeleton("text", { count: 2, width: 180 })]));
       if (text) void enter(nowText, { from: "fade" });
     }
-    save.el.hidden = !cur || !!saved || checking;
+    save.el.hidden = !cur || !!saved || checking; renew.el.hidden = !saved?.unverified || checking;
     recheck.set({ disabled: checking });
     count.textContent = `${s.accounts.length} of ${s.max}`;
     const change = () => {

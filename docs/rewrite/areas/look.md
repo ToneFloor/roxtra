@@ -496,7 +496,13 @@ Money and logins: this area makes no purchase and reads no login. Its only risks
 
 **Built: 33 of the 38 lines in section 1.** The other five are `home.order`, `home.hideEvent`, `home.customizeButton`, `home.greeting` and `ui.hideRobuxBonus`. Their rules, messages and the editor are here; showing them on the page belongs to `home-friends` and `trades-money` (section 6).
 
-**Not checked:** nothing here was looked at in a browser, and no browser script was run. Selectors for signed-in pages were never checked on the real site.
+**Checked on the PC (Chromium, mocks, 2026-12-21):** `streamer` 6/6 and `svg` 7/7 pass. `appearance`, `layout` and `themes` had failures. Their fixes are in and wait for the next run:
+- Product: a worn theme pack came after the settings and the page file. `first.early.ts` (it was `streamer/mask.early.ts`) now also puts it in at document start, and `page.feature.ts` takes it over.
+- Test: a script presses or types while something is still fading in, and the kit refuses that. The scripts now wait with `settled` and `press`.
+- Test: the made-up gear menu was always in the page. Roblox draws it on opening, and `accounts` waits for that.
+- Test: the ads and long-list check looked once, right after loading. It now waits.
+
+**Not checked:** selectors for signed-in pages were never checked on the real site.
 
 **Different from the spec**
 - No stored CSS string (5.1): building all of it takes 0.6 ms, so there is nothing to save.
