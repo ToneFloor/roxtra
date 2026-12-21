@@ -4,9 +4,6 @@
 //   const host = itemRow(ctx, "watch");                          // when you have something to show, or a skeleton of the same height
 //   mount(host, { signal: ctx.signal }).box.append(control.el);
 // The card, the label on the left, the order and the place on the page are done here, whoever comes first. The row goes when your feature stops.
-//
-// The value card and the chart of a Limited:
-//   whenMarket(ctx, (m) => { mount(m.card, ...); mount(m.chart, ...); });
 import { h, type Ctx } from "../../core";
 
 export type { ItemDetails, ItemRef, ItemType } from "./parse";
@@ -70,29 +67,4 @@ export function itemRow(ctx: Ctx, row: ItemRow): HTMLElement {
   // Roblox draws the resale part later than the rest: then the card moves up to it
   ctx.each("#asset-resale-data-container, #price-chart, #asset-resale-data-container :is(h1,h2,h3,h4)", () => { putCard(); });
   return host;
-}
-
-// ── the market part ──
-export type MarketPoint = { readonly value: number; readonly date: string };
-/** What the item page already knows about a Limited. `card` and `chart` are empty elements for `mount()`; they are gone when the page changes. */
-export type Market = {
-  readonly id: number; readonly collectibleItemId: string | null; readonly name: string;
-  readonly rap: number | null; readonly lowest: number | null;
-  /** Oldest first. */ readonly prices: readonly MarketPoint[]; readonly volumes: readonly MarketPoint[];
-  readonly card: HTMLElement; readonly chart: HTMLElement;
-};
-let market: Market | null = null;
-const waiting = new Set<(m: Market) => void>();
-/** `run` once, now or as soon as the market part is there. Never on items that are not Limited. */
-export function whenMarket(ctx: Ctx, run: (m: Market) => void): void {
-  if (market) return run(market);
-  waiting.add(run);
-  ctx.undo(() => { waiting.delete(run); });
-}
-/** For the item pages only. */
-export function openMarket(ctx: Ctx, m: Market): void {
-  market = m;
-  ctx.undo(() => { if (market === m) market = null; });
-  const all = [...waiting]; waiting.clear();
-  for (const run of all) run(m);
 }
