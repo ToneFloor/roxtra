@@ -18,7 +18,7 @@ import { BUNDLE_TYPES, buyPlan, GROUPS, overCap, ownedLook, planRobux, totals, t
 import { balance as readBalance, lines as loadLines, wanted, wearing, type Wanted } from "./load";
 import { CSS } from "./style";
 
-export const feature: Feature = { on: "profile.copyOutfit", pages: "*", when: { near: lateMark("copy") } };
+export const feature: Feature = { on: "profile.copyOutfit", pages: ["profile"], when: { near: lateMark("copy") } };
 
 const R = (n: number) => n === 0 ? "Free" : `R$ ${n.toLocaleString("en-US")}`;
 const many = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;

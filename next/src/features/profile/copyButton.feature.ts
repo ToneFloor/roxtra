@@ -21,7 +21,7 @@ export const start: Start = async (ctx) => {
   }, { capture: true });
 
   const spot = ctx.get("profile.wearing") ? "#rx-wear .rx-wr-acts" : ".profile-currently-wearing h2";
-  if (!await ctx.find(spot)) return;
+  if (!await ctx.find(spot, 3_600_000)) return; // it comes when somebody scrolls there
   const b = h("button", { type: "button", class: "btn-control-xs", "data-rx": "copy-outfit" }, "Copy outfit");
   b.addEventListener("click", press);
   ctx.place(b, ctx.get("profile.wearing") ? { at: spot, where: "last" } : { at: spot, where: "after" });

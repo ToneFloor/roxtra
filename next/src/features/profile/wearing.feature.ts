@@ -6,7 +6,7 @@ import { byCategory, parseWorn, type Worn } from "./looks";
 import { categories, enter, enterAll, HEADING, picture, sideways, WORN } from "./page.shared";
 import { lookCost, offersUrl, parseOffers, priceOf, type Offer } from "./price";
 
-export const feature: Feature = { on: "profile.wearing", pages: ["profile"], when: "dom" };
+export const feature: Feature = { on: "profile.wearing", pages: ["profile"], when: { near: WORN } };
 
 const CSS = `
 .profile-currently-wearing:has(>#rx-wear)>.profile-carousel{display:none}
