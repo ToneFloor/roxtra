@@ -431,7 +431,7 @@ Watched items and creators stay readable: they are public.
 1, 2, 3, 4, 6, 8, 9, 10, 11, 12, 13, 14 and 15 to 21. Number 7: Reset has Undo. Number 5: fixed for ordinary settings, see Needs for safety settings. New: a saved list that is no list is left alone instead of being replaced.
 
 ### Erase and reset (decision 45)
-These ask in the kit's `confirm` first: Reset all, Reset group, Reset on one setting, Remove and Stop watching on the Activity page, Delete all, Clear alerts, and Clear activity in the popup. All but the last three also offer Undo. "Disconnect + revoke" does not ask, although it deletes the shared report: it is the way to stop remote control, and that should take one press.
+These ask in the kit's `confirm` first: Reset all, Reset group, Reset on one setting, Remove and Stop watching on the Activity page, Delete all, Clear alerts, and Clear activity in the popup. All but the last three also offer Undo. "Disconnect + revoke" does not ask, although it deletes the shared report: it is the way to stop remote control, and that should take one press. The owner agreed.
 
 ### Changed old checks
 Unit tests: the assertions of `presets`, `optionsearch`, `notify` (this page's part), `accounttab` were ported; the ones for saving, defaults, locks and import live with the core now.
@@ -456,3 +456,41 @@ Also there, with the changes above: `e2e-settings`, `e2e-rxsettings`, `e2e-notif
 
 ### Not checked
 Firefox, the live Roblox settings page (the stand-in markup was last compared on 2026-12-16), a screen reader, reduced motion, and connecting remote control for real. The popup was only checked without a Roblox tab behind it; which switches it offers per page is a unit test.
+
+## 10. Phase 3: the old browser scripts
+
+Rewritten for the new pages: `e2e-settings`, `e2e-rxsettings`, `e2e`, `e2e-rovalraports`. Run with `node next/build.mjs --test`, then `RX_OUT=dist-next-test node test/<name>.mjs`. Presses shared by the first two are in `next/test/settings-ui/page.mjs`. **None of them has run yet**: written in Cloud, by reading script and code side by side.
+
+### Gaps they showed, now built
+- "Your changes" shows a setting that another tab changed. Before, only the counter moved.
+- Undo is offered there for every kind of setting that goes back to its default, not only for switches.
+- Leaving a text field while it saves no longer counts as a second, successful save. A failed save kept no text in that case.
+- An import that could not be saved says so in a line marked as an alert.
+- Panel: Roblox's results follow Roblox's menu when it changes during a search. Emptying the search acts at once, and Escape empties it in Firefox too.
+- Examples: one request says who is signed in and gives the name. The second lookup is gone, and a first visit to the panel shows the own account.
+
+### Assertions changed
+| Script | Before | Now | Why |
+|---|---|---|---|
+| settings | after an import, a refused value is stored as its default (`layout.width` 100, risky switches `false`) | the value that counts, stored or default, is the same | what a file leaves alone is not written any more (section 4, number 5) |
+| settings | filter time from a made-up `input` event | from real typing to the painted list, less the 120 ms pause. Limit still 200 ms | the kit ignores made-up events |
+| settings | nine pictures in `document.images` | the same pictures, found inside our roots | the page draws in a shadow root |
+| settings | Undo and import against a held lock | the same, and the save must be seen waiting in line first | the worker saves now, so the order has to be certain |
+| rxsettings | a script's click on the options page's switch saves | a real click saves | made-up clicks are refused on every page of ours |
+| rxsettings | late reply: the page's lock is held | the worker's reply is held | the worker saves |
+| rxsettings | files counted per request | counted per file | Chromium can ask twice for one file. With the setting off it is still no request at all |
+| rxsettings | made-up events save nothing | also: open no list and no question | stricter |
+| rovalraports | the notice is at the top | it is all in view and clear of the chat bar | every message stands at the bottom in the middle now |
+| rovalraports | `data-rx-hide` on the page lists four names | gone; the four hidden things are still checked one by one | the styles are only there when a switch is on |
+| rovalraports | "ID verificationID verified" | the same words, spaces ignored | the row is drawn differently |
+
+Every reset is followed by a press in the kit's window (decision 45). The mocks of `rovalraports` answer three more reads: the game's id, its name, and who is signed in. The new page asks Roblox for these instead of believing the page.
+
+### Can't tell from here
+- **look:** does "Create a theme" stay there while the creator is open, and does a second press keep the name that was typed? And is "Take off" still there then? `e2e-rxsettings` needs both, as 0.8.0 did.
+- **games:** the title "Shut down all servers?" and the danger button are 0.8.0's words. Your Status does not give yours.
+- **profile:** the text of `#rx-idv` in Roblox's About window.
+- **home-friends:** that the hover card shows the display name as an element of its own, and item pictures inside links to the catalog.
+
+### Size
+The header grew by about 0.25 KB (a guess, not built). The account page had 0.3 KB left, so look there first if the build refuses.
