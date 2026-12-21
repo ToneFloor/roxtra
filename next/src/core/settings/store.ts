@@ -1,5 +1,6 @@
 // Reading settings, everywhere. Stored under one key as {id: value} with only what the user changed: a missing id means its default.
 import { ON, VALUES } from "rx:settings";
+import { readKeys, watchKeys } from "./keys";
 import type { SettingId, SettingValue } from "./registry";
 
 export const KEY = "roxtra.settings";
@@ -15,16 +16,15 @@ export function valueIn(stored: Stored, id: string): boolean | string | number {
   return typeof v === typeof d ? v as typeof d : d;
 }
 const asStored = (v: unknown): Stored => v && typeof v === "object" && !Array.isArray(v) ? v as Stored : {};
-export const readStored = async (): Promise<Stored> => asStored((await chrome.storage.local.get(KEY))[KEY]);
+export const readStored = async (): Promise<Stored> => asStored((await readKeys([KEY]))[KEY]);
 
+/** A fixed picture of one stored value. */
+export const snapshot = (stored: Stored): Snapshot => ({ get: (id) => valueIn(stored, id) as never });
 /** What is stored right now. The worker uses this: it never listens to storage, which would wake it for every write of any tab. */
-export async function readSettings(): Promise<Snapshot> {
-  const stored = await readStored();
-  return { get: (id) => valueIn(stored, id) as never };
-}
+export const readSettings = async (): Promise<Snapshot> => snapshot(await readStored());
 
 // ── live copy, for page scripts and extension pages ──
-let now: Stored = {};
+let now: Stored | null = null;
 let first: Promise<void> | undefined;
 const watchers = new Set<(changed: (id: string) => boolean) => void>();
 
@@ -32,17 +32,20 @@ const watchers = new Set<(changed: (id: string) => boolean) => void>();
 export function settingsReady(): Promise<void> {
   return first ??= (() => {
     let newer = false;
-    chrome.storage.onChanged.addListener((c, area) => {
-      if (area !== "local" || !c[KEY]) return;
+    watchKeys([KEY], (c) => {
       newer = true;
-      const old = now;
-      now = asStored(c[KEY].newValue);
-      for (const w of [...watchers]) w((id) => valueIn(old, id) !== valueIn(now, id));
+      const old = now ?? {};
+      const next = now = asStored(c[KEY]);
+      for (const w of [...watchers]) w((id) => valueIn(old, id) !== valueIn(next, id));
     });
     return readStored().then((s) => { if (!newer) now = s; });
   })();
 }
-export const setting = <K extends SettingId>(id: K): SettingValue<K> => valueIn(now, id) as SettingValue<K>;
+/** Throws before settingsReady(), and in the worker: guessing the default here could show something the user hides. */
+export function setting<K extends SettingId>(id: K): SettingValue<K> {
+  if (!now) throw new Error("Settings are not read yet: await settingsReady() first. In the worker use readSettings()");
+  return valueIn(now, id) as SettingValue<K>;
+}
 /** `run` after every save; ask `changed(id)` what moved. Returns the way to stop. */
 export function watchSettings(run: (changed: (id: string) => boolean) => void): () => void {
   watchers.add(run);
