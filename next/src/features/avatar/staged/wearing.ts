@@ -16,7 +16,7 @@ import type { Stage } from "./state";
 const OPEN = "rx.aved.wear";
 const remembered = (): boolean => { try { return localStorage.getItem(OPEN) !== "0"; } catch { return true; } };
 export function makeWearing(ctx: Ctx, s: Stage): HTMLElement {
-  const groups = h("div"), layers = h("div", { role: "list" }), layerBox = h("div", null, h("h4", null, "Layers"), h("p", { class: "small muted" }, "The first lies closest to your body."), layers), off = new Set<number>(), asked = new Set<number>();
+  const count = h("p", { class: "small muted", "data-rx": "aved-count" }), groups = h("div"), layers = h("div", { role: "list" }), layerBox = h("div", null, h("h4", null, "Layers"), h("p", { class: "small muted" }, "The first lies closest to your body."), layers), off = new Set<number>(), asked = new Set<number>();
   const face = toggle({ label: "Facial animation", checked: false, onChange: (on) => s.commit(withFacial(s.draft, on)) });
   let was = "", seq: number[] = [];
 
@@ -29,6 +29,7 @@ export function makeWearing(ctx: Ctx, s: Stage): HTMLElement {
     const d = s.draft, f = facialOn(d), key = JSON.stringify([d.map((a) => [a.id, a.meta?.["order"]]), s.sel, f, s.busy, [...off]]);
     if (key === was) return; // a slider moves: nothing here changes
     was = key;
+    count.textContent = d.length === 1 ? "1 item" : `${d.length} items`;
     face.set({ checked: f === true, disabled: f === null || s.busy });
     face.el.title = f === null ? "Wear a head that can move its face to use this" : "";
     groups.replaceChildren(...(d.length ? groupWorn(d).map((g) => h("section", null, h("h4", null, g.label), h("div", { class: "tiles" }, g.items.map(tile)))) : [emptyState({ title: "Nothing worn" })]));
@@ -58,7 +59,7 @@ export function makeWearing(ctx: Ctx, s: Stage): HTMLElement {
   }, () => ids.set({ error: "The items could not be looked up. Try again." })).finally(() => add.set({ busy: false })); } });
 
   const box = disclosure({ label: "Currently wearing", open: remembered(), onToggle: (on) => { try { localStorage.setItem(OPEN, on ? "1" : "0"); } catch { /* storage is blocked */ } },
-    body: () => h("div", { class: "stack" }, face.el, groups, disclosure({ label: "Advanced", body: () => h("div", { class: "stack" }, ids.el, h("div", null, add.el), layerBox) }).el) });
+    body: () => h("div", { class: "stack" }, count, face.el, groups, disclosure({ label: "Advanced", body: () => h("div", { class: "stack" }, ids.el, h("div", null, add.el), layerBox) }).el) });
   s.watch(draw);
   return box.el;
 }

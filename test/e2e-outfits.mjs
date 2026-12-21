@@ -7,7 +7,7 @@
 import path from "node:path";
 import fs from "node:fs";
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome, shown, until } from "../next/test/discover-chat/world.mjs";
+import { closeWelcome, shown, steps, until } from "../next/test/discover-chat/world.mjs";
 import { installAvatarMocks } from "./fixtures/outfits/mock.mjs";
 import { press, routeProfiles } from "./fixtures/profile.mjs";
 
@@ -18,8 +18,10 @@ const ctx = await launchTempContext("rx-outf-", {
   channel: "chromium", headless: true, viewport: { width: 1280, height: 1100 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, "--host-resolver-rules=MAP www.roblox.com 127.0.0.1:9" /* routes miss the tabs the extension opens: no live page loads */],
 });
+ctx.setDefaultTimeout(15_000); ctx.setDefaultNavigationTimeout(30_000);
 const results = [];
 const check = (name, ok, extra = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${name} ${extra}`); };
+const step = steps(check, () => ctx.pages().at(-1)); // a step that stops is one FAIL, and the next one starts
 const stats = {};
 
 try {
@@ -49,8 +51,10 @@ try {
   await inv.locator(".rx-cats button").first().waitFor({ timeout: 15000 });
   await page.waitForTimeout(800);
   check("no outfit request before the Outfits tab is opened", !stats.list && !stats.details && outfitThumbReqs === 0, JSON.stringify(stats));
+  let dname, cost;
 
   // (1) gallery
+  await step("(1) gallery", async () => {
   await press(inv.locator(".rx-cats button").last());
   await cards.first().waitFor({ timeout: 20000 });
   await page.waitForTimeout(3000);
@@ -69,18 +73,24 @@ try {
   check("no outfit detail fetched yet", !stats.details);
   await page.locator("#rx-pinv").scrollIntoViewIfNeeded();
   await page.screenshot({ path: path.join(OUT, "outfits-gallery.png") });
+  });
 
   // paging (page 2 is MOCK)
+  await step("paging (page 2 is MOCK)", async () => {
   await press(btn("Load more"));
   await until("8 cards", async () => await cards.count() === 8, 15000);
   check("Load more appends page 2 (mock) and removes the button", await btn("Load more").count() === 0);
+  });
 
   // search by name
+  await step("search by name", async () => {
   await search.fill("2011");
   await page.waitForTimeout(400);
   const byName = await names();
   check("search by name", byName.length === 2 && byName.every((n) => n.includes("2011")), JSON.stringify(byName));
+  });
   // search by item: nothing until indexed
+  await step("search by item: nothing until indexed", async () => {
   await search.fill("Turbo");
   await page.waitForTimeout(400);
   check("item search finds nothing before indexing (and fetched no details)", (await cards.count()) === 0 && !stats.details);
@@ -92,11 +102,13 @@ try {
   await page.screenshot({ path: path.join(OUT, "outfits-search.png"), clip: { x: 0, y: 0, width: 1280, height: 700 } });
   await search.fill("");
   await page.waitForTimeout(400);
+  });
 
   // (2) detail
+  await step("(2) detail", async () => {
   const before = stats.details;
   await press(cards.filter({ hasText: "2015" }));
-  const dname = inv.locator(".head h2"), cost = inv.locator(".cost");
+  dname = inv.locator(".head h2"), cost = inv.locator(".cost");
   await dname.waitFor({ timeout: 15000 });
   check("opening an outfit adds no extra request (already indexed, cached)", stats.details === before);
   await cost.locator("b").filter({ hasText: /R\$/ }).waitFor({ timeout: 25000 });
@@ -123,9 +135,11 @@ try {
   check("detail: off-sale items are never labelled Free", d.prices.length > 0 && !d.prices.includes("Free") && d.prices.includes("Off sale"), JSON.stringify(d.prices));
   await page.locator("#rx-pinv").scrollIntoViewIfNeeded();
   await page.screenshot({ path: path.join(OUT, "outfits-detail.png") });
+  });
 
   // (3) actions
   // Clipboard content is not read back (headless clipboard is not a real proof); the text builders are unit tested.
+  await step("(3) actions", async () => {
   const clickCopy = async (label) => {
     await press(btn(label));
     await page.waitForTimeout(250);
@@ -158,20 +172,26 @@ try {
   check("open all items: 5 catalog tabs requested via the background worker", opened.length === 5 && opened.every((u) => /\/catalog\/\d+(\/|$)/.test(u)), JSON.stringify(opened));
   for (const p of ctx.pages()) if (p !== page) await p.close().catch(() => {});
   await page.bringToFront();
+  });
 
   // back to list keeps state
+  await step("back to list keeps state", async () => {
   await press(btn("All outfits"));
   await cards.first().waitFor({ timeout: 5000 });
   check("back returns to the gallery with item counts now known", /\d+ items/.test(await cards.locator(".meta").first().textContent()));
+  });
 
   // deep link (used by the hover peek)
+  await step("deep link (used by the hover peek)", async () => {
   await page.goto("about:blank");
   stats.details = 0; stats.detailIds = [];
   await page.goto("https://www.roblox.com/users/156/profile#rx-outfit-24477562", { waitUntil: "domcontentloaded", timeout: 45000 });
   await dname.waitFor({ timeout: 30000 });
   check("deep link #rx-outfit-ID opens that outfit", (await dname.textContent()) === "Mock outfit" || stats.detailIds.includes(24477562), JSON.stringify(stats.detailIds));
+  });
 
   // (4) hover peek outfits row (user 261: list not loaded before click)
+  await step("(4) hover peek outfits row (user 261: list not loaded before click)", async () => {
   await page.evaluate(() => {
     const a = document.createElement("a");
     a.href = "/users/261/profile"; a.textContent = "hover me"; a.id = "t-link";
@@ -199,6 +219,7 @@ try {
   await page.screenshot({ path: path.join(OUT, "outfits-peek.png"), clip: { x: 0, y: 80, width: 520, height: 560 } });
 
   check("no uncaught page errors", errors.length === 0, errors.join(" | "));
+  });
 } catch (e) {
   console.log("FAIL  exception:", e.message); results.push(false);
   await ctx.pages().at(-1)?.screenshot({ path: path.join(OUT, "outfits-failure.png") }).catch(() => {});

@@ -138,7 +138,11 @@ try {
     const game1 = await rowOf("Game 1"), game3 = await rowOf("Game 3");
     check("Creator Hub link per game", game1?.hub === "https://create.roblox.com/dashboard/creations/experiences/1001/overview", game1?.hub);
     check("private experiences tagged", game3?.marks === 1 && game1?.marks === 0);
-    const firstName = async () => (await grid.rows(), grid.at.locator(".k-rw").evaluateAll((l) => l.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0].querySelector(".game a").textContent));
+    // the top row: only the rows on screen are drawn, so the table goes back to its start first (`grid.rows()` would show the middle of 60 rows)
+    const firstName = () => grid.at.evaluate(async (t) => {
+      t.parentElement.scrollTop = 0; for (let i = 0; i < 4; i++) await new Promise((go) => requestAnimationFrame(go));
+      return [...t.querySelectorAll(".k-rw")].sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0]?.querySelector(".game a:not(.hub)")?.textContent;
+    });
     check("default sort: most playing first", (await firstName()) === "Game 59", await firstName());
     await press(grid.at.getByRole("columnheader", { name: "Visits" }).getByRole("button"));
     await settle("sorted by visits", async () => (await firstName()) === "Game 42", 3000);

@@ -269,7 +269,7 @@ try {
     await until("the comparison and the funds", async () => { const x = await sums(); return /before/.test(x.change) && /Funds/.test(x.facts); }, 10000).catch(() => {});
     const all = await sums();
     check("last 30 days revenue = 360, -28% vs the 500 before", all.total === "R$ 360" && /^[-\u2212]28(\.0)?% against R\$ 500 in the 30 days before/.test(all.change), JSON.stringify(all));
-    check("pending in range 100, funds 12,345", /Pending[^\d]*R\$ 100(?![\d,.])|R\$ 100(?![\d,.]) pending/i.test(all.facts) && /Funds: R\$ 12,345/.test(all.facts), all.facts);
+    check("pending in range 100, funds 12,345", /(^|[^\d,.])R\$ 100 still pending/.test(all.facts) && /Funds: R\$ 12,345/.test(all.facts), all.facts);
     check("DevEx value", /\$[\d.,]+ at the DevEx rate/.test(all.facts), all.facts);
     const steps = async () => !(await chart.count()) ? NaN : Number(await chart.getAttribute("aria-valuemax")) - Number(await chart.getAttribute("aria-valuemin")) + 1;
     check("30 daily bars area drawn", (await steps()) >= 30 && (await drawn.locator("svg rect").count()) >= 4, String(await steps()));

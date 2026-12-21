@@ -8,14 +8,17 @@ import { checkOutfitName } from "../../../look/steps";
 import { deleteOutfitStep, NAME_MAX, newOutfitStep, renameOutfitStep, updateOutfitStep } from "../../steps";
 import { outfitDoc } from "../add";
 import type { Editor } from "../app";
+import { alike, changedParts } from "../state";
 
 const UNSURE = "Roblox did not answer, so it may have worked. Look at your outfits before you try again.";
-async function go(e: Editor, build: () => Promise<Step | { error: string }>, good: string, after: () => void): Promise<boolean> {
-  const r = await send(e.ctx, e.me, build).catch((x: unknown) => ({ state: "refused" as const, why: x instanceof Error ? x.message : "Nothing was sent. Try again." }));
+type Sent = Awaited<ReturnType<typeof send>>;
+const run = (e: Editor, build: () => Promise<Step | { error: string }>): Promise<Sent> => send(e.ctx, e.me, build).catch((x: unknown) => ({ state: "refused" as const, why: x instanceof Error ? x.message : "Nothing was sent. Try again." }));
+function tell(e: Editor, r: Sent, good: string, after: () => void): boolean {
   e.say(r.state === "done" ? good : r.state === "unknown" ? UNSURE : r.why, r.state === "done" ? "good" : "bad");
   if (r.state !== "refused") { e.host({ rxEditor: "saved" }); after(); } // Roblox's own list is old now
   return r.state !== "refused";
 }
+const go = async (e: Editor, build: () => Promise<Step | { error: string }>, good: string, after: () => void): Promise<boolean> => tell(e, await run(e, build), good, after);
 /** Asks for a name. The window stays open until it worked. */
 export function askName(title: string, label: string, first: string, max: number, note: string | null, run: (name: string) => Promise<boolean>, check: (name: string) => string | null = (n) => n.trim() ? null : "Type a name."): void {
   let busy = false;
@@ -42,25 +45,34 @@ export function rename(e: Editor, id: number, now: string, after: () => void): v
 /** null: not known. 0: none. */
 const bgId = (bg: { id: number } | null | undefined): number | null => bg === undefined ? null : bg?.id ?? 0;
 const lines = (l: readonly string[]) => h("ul", { class: "lines" }, l.map((x) => h("li", null, x)));
+type Outfit = Awaited<ReturnType<typeof outfitDoc>>;
+const CHANGED = "It was changed somewhere else just now, so nothing was sent. Look again:";
+/** Asks, and right before the request reads the whole outfit again: name, items, body and background. Is it not what the user said yes to, it asks again. */
+async function agreed(e: Editor, id: number, ask: (o: Outfit, again: boolean) => Promise<boolean>, step: (o: Outfit) => Step, good: (o: Outfit) => string, after: () => void): Promise<void> {
+  let o = await outfitDoc(e.ctx, id, true);
+  for (let again = false; await ask(o, again); again = true) {
+    let other: Outfit | null = null;
+    const r = await run(e, async () => { const now = await outfitDoc(e.ctx, id, true); if (now.name === o.name && alike(now, o)) return step(now); other = now; return { error: CHANGED }; });
+    if (!other) return void tell(e, r, good(o), after);
+    o = other;
+  }
+}
 export async function replace(e: Editor, id: number, after: () => void): Promise<void> {
   const wrong = e.issues()[0], d = e.store.doc;
   if (!e.store.ready) return;
   if (wrong) return e.say(wrong.text, "bad");
   try {
-    const old = await outfitDoc(e.ctx, id, true), diff = diffLooks(old.look, d.look), back = d.bg !== undefined && bgId(old.bg) !== bgId(d.bg);
-    if (diff.noop && !back) return e.say(`"${old.name}" already is this avatar.`, "good");
-    if (!await confirm({ title: `Replace "${old.name}"?`, confirm: "Replace", danger: true, body: h("div", null, h("p", null, "The avatar in the editor takes its place. What was in this outfit is gone."), lines([...describeDiff(diff, { add: "New in it", remove: "Gone from it" }), ...(back ? [`Background: ${d.bg?.name ?? "none"}`] : [])])) })) return;
-    await go(e, async () => {
-      const now = await outfitDoc(e.ctx, id, true);
-      if (now.name !== old.name || !diffLooks(old.look, now.look).noop) return { error: "This outfit was changed somewhere else in the meantime. Nothing was sent. Try again." };
-      return updateOutfitStep(id, now.name, d.look, bgId(d.bg));
-    }, `"${old.name}" is replaced.`, after);
+    await agreed(e, id, async (o, again) => {
+      const parts = changedParts(o, d), diff = diffLooks(o.look, d.look);
+      if (!parts.length) { e.say(`"${o.name}" already is this avatar.`, "good"); return false; }
+      return confirm({ title: `Replace "${o.name}"?`, confirm: "Replace", danger: true, body: h("div", null, again ? h("p", null, CHANGED) : null, h("p", null, "The avatar in the editor takes its place. What was in this outfit is gone."),
+        lines([...(diff.noop ? [] : describeDiff(diff, { add: "New in it", remove: "Gone from it" })), ...(parts.includes("UpdateBackground") ? [`Background: ${d.bg?.name ?? "none"}${o.bg === undefined ? " (Roblox did not say which one it has now)" : ` instead of ${o.bg?.name ?? "none"}`}`] : [])])) });
+    }, (o) => updateOutfitStep(id, o.name, d.look, bgId(d.bg)), (o) => `"${o.name}" is replaced.`, after);
   } catch (x) { e.oops("The outfit could not be read, so nothing was changed.", x); }
 }
 export async function remove(e: Editor, id: number, after: () => void): Promise<void> {
   try {
-    const o = await outfitDoc(e.ctx, id, true);
-    if (!await confirm({ title: `Delete "${o.name}"?`, confirm: "Delete", danger: true, body: h("p", null, `This outfit with ${o.look.assets.length} ${o.look.assets.length === 1 ? "item" : "items"} is gone for good. You keep the items.`) })) return;
-    await go(e, () => Promise.resolve(deleteOutfitStep(id)), `"${o.name}" is deleted.`, after);
+    await agreed(e, id, (o, again) => confirm({ title: `Delete "${o.name}"?`, confirm: "Delete", danger: true, body: h("div", null, again ? h("p", null, CHANGED) : null, again ? lines(o.look.assets.map((a) => a.name)) : null,
+      h("p", null, `This outfit with ${o.look.assets.length} ${o.look.assets.length === 1 ? "item" : "items"} is gone for good. You keep the items.${o.bg === undefined ? " Roblox did not say which background it has." : ""}`)) }), () => deleteOutfitStep(id), (o) => `"${o.name}" is deleted.`, after);
   } catch (x) { e.oops("The outfit could not be read, so nothing was deleted.", x); }
 }

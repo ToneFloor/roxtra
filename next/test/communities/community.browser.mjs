@@ -23,7 +23,7 @@ await run("community", {}, async (b, check, step) => {
 
   const upside = () => { const y = (t) => document.querySelector(t).getBoundingClientRect().y; return y("group-games") < y("group-announcements"); };
   await step("editing the layout", async () => {
-    await press(page.locator("#rx-cl-btn button"));
+    await press(page.locator("#rx-cl-btn").getByRole("button", { name: "Edit layout", exact: true }));
     const pop = page.locator("#rx-cl-lay");
     await pop.locator('[data-key="group-payouts"]').getByText("Payouts").waitFor();
     await press(pop.getByRole("switch", { name: "Show Payouts" }));

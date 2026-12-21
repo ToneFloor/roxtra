@@ -10,13 +10,15 @@
 // scrolls in, a healthy card keeps Roblox's own click, the broken one shows the unavailable items and wears the rest only after the confirm.
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { answer, closeWelcome } from "../next/test/discover-chat/world.mjs";
+import { answer, closeWelcome, steps } from "../next/test/discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
 const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${ok ? "" : x}`); };
+const step = steps(check, () => ctx.pages().at(-1)); // a step that stops is one FAIL, and the next one starts
 const ctx = await launchTempContext("rx-avt-", { channel: "chromium", headless: true, viewport: { width: 1280, height: 900 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
+ctx.setDefaultTimeout(15_000); ctx.setDefaultNavigationTimeout(30_000);
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
 await closeWelcome(ctx);
 const setSettings = (patch) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, patch);
@@ -121,14 +123,18 @@ const tabLayout = (page) => page.evaluate(() => {
 const rowsOf = (lis) => [...new Set(lis.map((x) => x.top))];
 
 try {
+  let page, ask, L;
   // ── Part 1a: setting OFF (the probe must see the problem) ──
+  await step("Part 1a: setting OFF (the probe must see the problem)", async () => {
   await setSettings({ "avatar.studio": false, "avatar.wrap": false, "avatar.repair": false }); // the full editor would hide Roblox's
-  let page = await ctx.newPage(), ask = page.getByRole("alertdialog"); await setup(page); await open(page);
-  let L = await tabLayout(page);
+  page = await ctx.newPage(), ask = page.getByRole("alertdialog"); await setup(page); await open(page);
+  L = await tabLayout(page);
   check("off: 9 tabs incl. ROXTRA, and the probe sees tabs hidden behind the scroller", L.lis.length === 9 && L.lis.at(-1).t === "ROXTRA" && L.lis.some((x) => x.r > L.uR + 1 || !x.visible) && L.ulSW > L.ulW && L.arrow !== "none", JSON.stringify(L.lis.map((x) => [x.t, x.r, x.visible])));
   await page.close();
+  });
 
   // ── Part 1b: setting ON (default) ──
+  await step("Part 1b: setting ON (default)", async () => {
   await setSettings({ "avatar.wrap": true, "avatar.repair": true });
   page = await ctx.newPage(); ask = page.getByRole("alertdialog"); await setup(page); await open(page);
   L = await tabLayout(page);
@@ -148,13 +154,17 @@ try {
   check("on: the ROXTRA tab looks like the others (same height and font) with a brand-red dot", rx.dot && /rgb\(200, 22, 29\)/.test(rx.bg) && rx.h === rx.oh && rx.font, JSON.stringify(rx));
   await page.screenshot({ path: path.join(OUT, "avtabs-row-light.png"), clip: { x: 140, y: 0, width: 960, height: 70 } });
   check("on: active underline is still on the active tab's heading, at its bottom", /inset/.test(L.active) && L.lis[2].hb === L.lis[2].b, `${L.active} ${L.lis[2].hb}/${L.lis[2].b}`);
+  });
   // narrower row: wraps onto more rows, still nothing hidden
+  await step("narrower row: wraps onto more rows, still nothing hidden", async () => {
   await page.evaluate(() => { document.querySelector(".avatar-tabs-scroller").style.width = "560px"; });
   const N = await tabLayout(page);
   check("narrow (560 px): tabs wrap onto 2+ rows, all visible, no overflow", rowsOf(N.lis).length >= 2 && N.lis.every((x) => x.visible && x.r <= N.uR + 0.5) && N.ulSW <= N.ulW, JSON.stringify(N.lis.map((x) => [x.t, x.top, Math.round(x.r)])));
   await page.screenshot({ path: path.join(OUT, "avtabs-narrow.png"), clip: { x: 0, y: 0, width: 1000, height: 260 } });
   await page.evaluate(() => { document.querySelector(".avatar-tabs-scroller").style.width = ""; });
+  });
   // sub-category menu of a tab at the right end: columns wrap into a grid inside the tab block, no sideways scrolling
+  await step("sub-category menu of a tab at the right end: columns wrap into a grid ", async () => {
   await page.click("#horizontal-tabs > li:nth-child(8) .rbx-tab-heading");
   await page.waitForTimeout(300);
   const M = await page.evaluate(() => {
@@ -165,7 +175,9 @@ try {
   check("menu: the Animations menu stays inside the tab block, columns stack into a grid, no horizontal scroll", M.l >= M.bl - 1 && M.r <= M.br + 1 && M.sw <= M.cw && M.docSW <= M.docW, JSON.stringify(M));
   await page.screenshot({ path: path.join(OUT, "avtabs-menu-light.png"), clip: { x: 0, y: 0, width: 1000, height: 420 } });
   await page.click("#horizontal-tabs > li:nth-child(8) .rbx-tab-heading");
+  });
   // same menu in a 560 px block: the five 200 px columns no longer fit side by side, so they stack into rows
+  await step("same menu in a 560 px block: the five 200 px columns no longer fit sid", async () => {
   await page.evaluate(() => { document.querySelector(".avatar-tabs-scroller").style.width = "560px"; });
   await page.click("#horizontal-tabs > li:nth-child(8) .rbx-tab-heading"); await page.waitForTimeout(300);
   const M2 = await page.evaluate(() => {
@@ -176,8 +188,10 @@ try {
   await page.screenshot({ path: path.join(OUT, "avtabs-menu-narrow.png"), clip: { x: 0, y: 0, width: 1000, height: 600 } });
   await page.click("#horizontal-tabs > li:nth-child(8) .rbx-tab-heading");
   await page.evaluate(() => { document.querySelector(".avatar-tabs-scroller").style.width = ""; });
+  });
 
   // ── Part 2: outfits with deleted items ──
+  await step("Part 2: outfits with deleted items", async () => {
   await page.waitForSelector("[data-rx=outfit-unavailable]", { timeout: 15000 });
   await page.waitForSelector("img[data-rx=outfit-repaired]", { timeout: 15000 });
   const B = await page.evaluate(() => {
@@ -193,11 +207,15 @@ try {
   check("healthy outfit and asset cards untouched; nothing asked for them (their picture is fine)", B.healthy && B.asset && !reads.outfitStates.flat().includes(2002) && !reads.outfitStates.flat().includes(3001), JSON.stringify(reads.outfitStates));
   check("off-screen broken card not looked at yet (no state, no details)", B.far && !reads.outfitStates.flat().includes(2004) && !reads.details.includes(2004), JSON.stringify({ s: reads.outfitStates, d: reads.details }));
   check("requests batched: 1 outfit-state GET, 1 asset-state GET, 1 details GET so far", reads.outfitStates.length === 1 && reads.assetStates.length === 1 && reads.details.join() === "2001", JSON.stringify(reads));
+  });
 
   // a healthy card keeps Roblox's own click (wear)
+  await step("a healthy card keeps Roblox's own click (wear)", async () => {
   await page.click('li[data-id="2002"] .item-card-thumb');
   check("healthy outfit: Roblox's own click still runs, no ROXTRA dialog", (await page.evaluate(() => window.__robloxWear ?? [])).join() === "2002" && await ask.count() === 0);
+  });
   // broken card: Roblox's click is stopped, the dialog lists the unavailable items; Cancel sends nothing
+  await step("broken card: Roblox's click is stopped, the dialog lists the unavailab", async () => {
   await page.click('li[data-id="2001"] .item-card-thumb');
   await ask.waitFor({ timeout: 10000 });
   const D = { t: await ask.innerText(), roblox: await page.evaluate(() => window.__robloxWear ?? []) };
@@ -214,16 +232,20 @@ try {
   const wear = writes.find((w) => w.url.endsWith("set-wearing-assets"));
   check("Wear the rest: set-wearing-assets with only the remaining items (13, 14), never 11 or 12", !!wear && wear.body.assets.map((a) => a.id).join() === "13,14" && !JSON.stringify(writes).match(/"id":1[12]\b/), JSON.stringify(writes));
   check("after wearing: badge says so, Roblox's preview redrawn", (await page.$eval('li[data-id="2001"] .rx-ob-badge', (e) => e.textContent)) === "Worn without them" && (await page.evaluate(() => window.__redraws)) === 1);
+  });
 
   // scrolling the far card into view checks it then (IntersectionObserver)
+  await step("scrolling the far card into view checks it then (IntersectionObserver)", async () => {
   await page.evaluate(() => document.querySelector('li[data-id="2004"]').scrollIntoView());
   await page.waitForSelector('li[data-id="2004"] [data-rx=outfit-unavailable]', { timeout: 15000 });
   check("off-screen card: looked at once it scrolls into view", reads.outfitStates.flat().includes(2004) && reads.details.includes(2004) && (await page.$eval('li[data-id="2004"] .rx-ob-badge', (e) => e.textContent)) === "1 item unavailable");
   const fixed = await page.evaluate(() => [...document.querySelectorAll("[class*=rx-]")].filter((e) => getComputedStyle(e).position === "fixed").map((e) => e.className));
   check("nothing fixed on the page (nothing can cover the chat bar)", fixed.length === 0, fixed.join());
   await page.close();
+  });
 
   // reload (dark theme): the picture comes from the cache, no new render
+  await step("reload (dark theme): the picture comes from the cache, no new render", async () => {
   theme = "dark"; const renders = new Set(reads.render).size;
   page = await ctx.newPage(); await setup(page); await open(page);
   await page.waitForSelector('li[data-id="2001"] img[data-rx=outfit-repaired]', { timeout: 15000 });
@@ -235,6 +257,7 @@ try {
   await page.close();
 
   check("no Roblox request escaped the mocks", leaks.length === 0, leaks.join(" "));
+  });
   check("no page errors", errs.length === 0, errs.join(" | "));
 } catch (e) { console.error(e); results.push(false); }
 await ctx.close();

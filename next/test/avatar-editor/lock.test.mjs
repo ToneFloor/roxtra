@@ -26,7 +26,7 @@ const untouched = await p.settled(), names = await held();
 test("a Save holds one lock, for this account only", () => { assert.equal(names.length, 1, names.join()); assert.match(names[0], new RegExp(`\\b${ME}$`)); });
 for (const [what, go, done] of [
   ["Save", save, (w) => assert.deepEqual(w.worn.assets.map((a) => a.id).sort(), [1, 2, 5, 9])],
-  ["an outfit", () => p.send(life(), ME, async () => { await p.docNow(life()); return p.deleteOutfitStep(3); }), (w) => assert.equal(w.sent.length, 1)],
+  ["an outfit", () => p.send(life(), ME, async () => { await p.docNow(life(), ME); return p.deleteOutfitStep(3); }), (w) => assert.equal(w.sent.length, 1)],
 ]) test(`${what} waits for the change that is running, asks Roblox nothing before that, then starts from what it left`, async () => {
   const w = roblox(); let going;
   await navigator.locks.request(names[0], async () => {
@@ -52,7 +52,7 @@ test("leaving waits for a change that is on its way, and knows that there was on
   answer({ json: { success: true } }); await going; await later();
   assert.equal(left, true);
 });
-test("the tab is closed while a change is on its way: the next change waits for it", { todo: "one line in the avatar area's turns.ts, see Needs in avatar-editor.md" }, async () => {
+test("the tab is closed while a change is on its way: the next change waits for it", async () => {
   const w = roblox(), real = chrome.runtime.sendMessage; let id, answer;
   chrome.runtime.sendMessage = (m) => { if (m.type === "rx-avatar-turn") id ??= m.data.id; return real(m); };
   w.next = new Promise((ok) => { answer = ok; });

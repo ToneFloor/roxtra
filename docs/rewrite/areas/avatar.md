@@ -431,7 +431,12 @@ Everything first asked for has landed. Open: nothing that blocks.
 
 ### 6.3 Needs from other areas
 
-Nothing open. Already done there: the UGC Tester opener and `#rx-ugc` (`catalog-buying`), outfit links on profiles (`profile`), the Wear row on item pages (`items`).
+- **Full editor (`editor/`, the lead's).** When the avatar can't be read, 0.8.0 went back to Roblox's editor by itself, with a notice. Ours stays, says so and keeps
+  Save off. `e2e-accadjust` G1 and G2 still ask for the old behaviour and will fail. Either `page/app.ts` tells the page `{ rxEditor: "fail" }` when the first read
+  fails (then change the last part of `gate.browser.mjs`), or a Decision says it stays. I changed neither.
+- **Kit.** `disclosure` can't change its label. 0.8.0 showed the number of worn items in the heading, also while folded; now it is the first line inside.
+
+Already done there: the UGC Tester opener and `#rx-ugc` (`catalog-buying`), outfit links on profiles (`profile`), the Wear row on item pages (`items`).
 
 ### 6.4 What `public.ts` gives
 
@@ -632,7 +637,15 @@ Proof: types, all unit tests and the build passed at `7181e10`. Later work only 
 ### Not built
 
 - No feature line is left out in the code, as far as reading it shows.
-- One lock for the page's tools and the editor's frame together (`avatar-editor.md`, step 4). Both read the avatar again before a change.
+- See 6.3: what the full editor does when the avatar can't be read.
+
+### One change at a time
+
+- Every change to an avatar takes a turn first (`api/turn.ts`, `turns.ts`): page tools, rotator, outfits per game and the full editor, in every tab. The avatar is
+  read again inside the turn, so the second of two saves is made on top of the first, or says why not. Tests: `turn.test.mjs`, `lock.test.mjs`.
+- Not `locked` of `core/lock.ts`. That is one lock for all saved data, a page script can't take it, and an avatar change of some seconds would hold up every setting.
+  It is a browser lock of its own per account, held by the worker.
+- The turn also waits for a change the editor's worker part is still sending when its tab closes.
 
 ### Changed on purpose
 
@@ -640,7 +653,9 @@ Proof: types, all unit tests and the build passed at `7181e10`. Later work only 
 - "Update outfit" asks in the confirm window, not by a second click.
 - Dragging an item to the plan and an emote to a slot became buttons (DESIGN.md).
 - Layer arrows became the kit's sortable grip, which works with the keyboard too.
-- The staged editor's views sit in one "View" menu.
+- The staged editor's views sit in one "View" menu. Its adjust card shows one of Move, Turn and Resize at a time.
+- "Wear it and play" sends only what differs. 0.8.0 always sent everything.
+- The old "View others" link (`?avatarHistory`) works again.
 
 ### Old test checks changed
 
@@ -649,13 +664,38 @@ Proof: types, all unit tests and the build passed at `7181e10`. Later work only 
 - `gridmerge`: new harness, because the page script is now two halves. Same assertions.
 - `avatarstore`: calls name the account. Same assertions. `aved`: unchanged.
 
+### Old browser scripts changed (Phase 3)
+
+All nine run on a `--test` build and never ran yet. Each is a row of steps: one that stops is a FAIL with its name, and the next one starts. Those for the classic tools switch `avatar.studio` off. Mocks answer a whole avatar, because reading is strict
+(decision 40). Confirm windows are the kit's. Checks whose meaning changed, and why:
+
+- `avside`: the first press on Update opens a confirm window that names the outfit and what is lost. It was "Click again" on the button.
+- `avatargrid`: Wear by id asks first (one check more). Layers move with the kit's grip and the keyboard. Advanced is the kit's fold-out, so it has no Roblox class.
+- `viewoutfits`: the focus goes to the window itself, and Close must be visible. The late file is `avatar-gallery.js`.
+- `outfits`: "Copied" and no "!". Type and number of items are one line, "R6 · 5 items".
+- `avatareditor`:
+  - Confirm windows name the changes, not the web addresses. Addresses and contents are still compared exactly, in any key order.
+  - Body type, sizes and colours are one draft, reviewed together. The button is off while a value is wrong.
+  - "Load items and costs" can end in "+": some prices are not known. "Left out" now says why.
+  - "Wear it and play" sends one request, not three. The UGC Tester is a button. Dragging became buttons (DESIGN.md). The camera pane starts on Headshot.
+- `aved`: one of Move, Turn, Resize at a time, so "Changed" is checked for the one shown. Views are in the menu. The fallback checks wait past the last retry.
+  New: the handles must be there before the 2D view hides them, and saving an outfit says the avatar itself is not saved.
+- `accadjust`: there is no `window.outfit` or `RBXRenderer`. What is worn is read from the screen, and where a hat stands from its handles, which sit on its part in
+  the 3D scene. A value past the limit is put at the limit and the limits are named; it was ignored. The chat bar may lie over the frame but over no button of the bar.
+  The colour check could not fail; now it can. New: a frame that keeps starting again gives Roblox's editor back.
+
+Lost in the new code, found by these scripts and built: "N items" on outfit cards; place of "View outfits"; Limited and resale price on plan tiles; number of
+Limiteds in the value line; colour codes in the summary; "Preview only" note; why an item is left out of the plan; items, cost and distance for the whole outfit
+list; a confirm before "Save as new outfit"; exact numbers for the camera; both pictures on a camera reset; the number of worn items in the staged editor.
+
 ### Browser scripts for the owner's PC
 
-- New, never run: `node next/build.mjs --test`, then `RX_OUT=dist-next-test node next/test/avatar/<name>.browser.mjs` for `classic`, `stack`, `tools`, `staged`, `timed`, `outfits`.
+- On the owner's PC, build 3fa074d: `classic`, `stack`, `tools`, `staged` and `outfits` pass. `timed` stopped at its first press (its own mistake, fixed, not run since).
+  Start them with `node next/build.mjs --test`, then `RX_OUT=dist-next-test node next/test/avatar/<name>.browser.mjs` for `classic`, `stack`, `tools`, `staged`, `timed`, `outfits`.
 - Full editor, new, never run: `next/test/avatar-editor/editor.browser.mjs` and `gate.browser.mjs`, started the same way.
 - Old scripts that cover this area: `avatareditor`, `avatargrid`, `aved`, `avside`, `avtabs`, `copyoutfit`, `outfitrepair`, `outfits`, `viewoutfits`, `accadjust`, `perf-avatar`. `view3d` belongs to `items`.
-  - Six of them never turn `avatar.studio` off (section 0, item 8).
-  - Scripts that press the staged editor's inner buttons need new selectors.
+  - Nine of them fit the new pages (above). `copyoutfit` and `perf-avatar` were not given to this area in Phase 3.
+  - `accadjust` failed in 0.8.0 too (7 checks passed). Its last check wants every request mocked: a new request of another area's feature on this page would fail it.
 
 ### Reviewed
 

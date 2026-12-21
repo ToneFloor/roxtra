@@ -27,7 +27,7 @@ export type Tool = { mode: Mode; snap: boolean };
 export function makeModel(ctx: Ctx, s: Stage, tool: Tool, gizmo: boolean) {
   const svg = svgEl("svg", { "aria-hidden": "true" }), note = h("p", { class: "note", role: "status" }), el = h("div", { class: "stage", "data-rx": "aved-stage" }, svg, note);
   let v: ViewerHandle | null = null, box: HTMLElement | null = null, key = "", want = "", timer: (() => void) | null = null, flat: HTMLElement | null = null, framed = false;
-  let partOf = new Map<number, string>(), parts = new Map<string, PartInfo>(), shown = new Map<number, Refine>(), basis: Basis = basisFrom([0, 0, 0]);
+  let partOf = new Map<number, string>(), parts = new Map<string, PartInfo>(), shown = new Map<number, Refine>(), basis: Basis = basisFrom([0, 0, 0]), built = () => {};
   const find = (id: number) => s.draft.find((a) => a.id === id), partFor = (id: number) => parts.get(partOf.get(id) ?? "");
 
   // ── the model ──
@@ -78,8 +78,9 @@ export function makeModel(ctx: Ctx, s: Stage, tool: Tool, gizmo: boolean) {
     parts = new Map(all.map((p) => [p.name, p])); partOf = mapParts(all.map((p) => p.name), b.assets); shown = new Map(b.assets.map((a) => [a.id, refineOf(a)]));
     const mid = (k: 0 | 1 | 2) => (all.length ? (Math.min(...all.map((p) => p.min[k])) + Math.max(...all.map((p) => p.max[k]))) / 2 : 0);
     basis = basisFrom([mid(0), mid(1), mid(2)], v.cameraPos());
+    el.dataset["parts"] = String(partOf.size); // for the browser checks
     v.onDraw = handles; v.onTap = pick;
-    draw();
+    draw(); built();
   }
   /** The saved picture instead of the model. */
   function flatten(on: boolean, why = ""): void {
@@ -159,6 +160,8 @@ export function makeModel(ctx: Ctx, s: Stage, tool: Tool, gizmo: boolean) {
     frame(on: boolean): void { framed = on; v?.setCamera(on ? previewCamera("fullBody", defaultCam()) : null); },
     reset(): void { v?.resetView(); },
     canMove: (id: number): boolean => partOf.has(id),
+    /** After every new model: `canMove` can have changed. */
+    onBuilt(run: () => void): void { built = run; },
   };
 }
 export type Model = ReturnType<typeof makeModel>;

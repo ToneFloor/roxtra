@@ -9,28 +9,33 @@ export const MAX_STEPS = 100, BACKGROUND_TYPE = 92;
 
 const metaKey = (m?: Meta) => JSON.stringify(Object.entries(m ?? {}).filter(([k, v]) => k !== "version" && v !== undefined && v !== null).sort(([a], [b]) => a < b ? -1 : 1));
 const near = (a: number, b: number) => Math.abs(a - b) < 0.0005;
-/** Which parts differ. Compares what is worn, not how it was written down, so undoing to the saved look is "nothing to save" again. */
+const sameItem = (a?: WAsset, b?: WAsset) => !!a === !!b && metaKey(a?.meta) === metaKey(b?.meta);
+const byId = (d: Doc) => new Map(d.look.assets.map((a) => [a.id, a]));
+/** What `b` has that `a` has not. A part `b` does not know is not in the list. Compares what is worn, not how it was written down, so undoing to the saved look is "nothing to save" again. */
 export function changedParts(a: Doc, b: Doc): Part[] {
   const x = a.look, y = b.look, out: Part[] = [], ids = new Map(x.assets.map((i) => [i.id, i]));
   if (x.assets.length !== y.assets.length || y.assets.some((i) => { const o = ids.get(i.id); return !o || metaKey(o.meta) !== metaKey(i.meta); })) out.push("UpdateAssets");
   if (x.colors && y.colors ? COLOR_KEYS.some((k) => x.colors![k].toUpperCase() !== y.colors![k].toUpperCase()) : !!y.colors) out.push("UpdateBodyColors");
   if (y.type && x.type !== y.type) out.push("UpdateAvatarType");
   if (x.scales && y.scales ? SCALE_KEYS.some((k) => !near(x.scales![k], y.scales![k])) : !!y.scales) out.push("UpdateScales");
-  if (a.bg !== undefined && b.bg !== undefined && (a.bg?.id ?? 0) !== (b.bg?.id ?? 0)) out.push("UpdateBackground");
+  if (b.bg !== undefined && (a.bg === undefined || (a.bg?.id ?? 0) !== (b.bg?.id ?? 0))) out.push("UpdateBackground"); // not known before, known now: somebody chose it
   return out;
 }
 export const same = (a: Doc, b: Doc): boolean => changedParts(a, b).length === 0;
+/** The same, and what one side does not know the other does not know either. */
+export const alike = (a: Doc, b: Doc): boolean => same(a, b) && same(b, a);
 
 /** `mine` was made from `base`. Someone changed the avatar to `now` in the meantime: put my changes on top of that, part by part.
  *  `clash`: things both changed, in words. Then nothing may be sent before the user has said which one counts. */
 export function rebase(base: Doc, mine: Doc, now: Doc): { doc: Doc; clash: string[] } {
-  const clash: string[] = [], me = new Set(changedParts(base, mine)), other = new Set(changedParts(base, now)), both = (p: Part) => me.has(p) && other.has(p);
+  const clash: string[] = [], me = new Set(changedParts(base, mine)), other = new Set(changedParts(base, now)), still = new Set(changedParts(mine, now)), both = (p: Part) => me.has(p) && other.has(p) && still.has(p);
+  if (base.bg === undefined) other.delete("UpdateBackground"); // told for the first time, not changed by anyone
   let assets = me.has("UpdateAssets") ? mine.look.assets : now.look.assets;
   if (both("UpdateAssets")) {
-    const by = (l: Look) => new Map(l.assets.map((a) => [a.id, a])), b = by(base.look), m = by(mine.look), n = by(now.look), out: WAsset[] = [];
+    const b = byId(base), m = byId(mine), n = byId(now), out: WAsset[] = [];
     for (const id of new Set([...m.keys(), ...n.keys()])) {
-      const was = b.get(id), a = m.get(id), c = n.get(id), mineMoved = !!a !== !!was || !!a && metaKey(a.meta) !== metaKey(was?.meta), theirs = !!c !== !!was || !!c && metaKey(c.meta) !== metaKey(was?.meta);
-      if (mineMoved && theirs && (!!a !== !!c || metaKey(a?.meta) !== metaKey(c?.meta))) clash.push((a ?? c)!.name);
+      const was = b.get(id), a = m.get(id), c = n.get(id), mineMoved = !sameItem(a, was);
+      if (mineMoved && !sameItem(c, was) && !sameItem(a, c)) clash.push((a ?? c)!.name);
       const keep = mineMoved ? a : c;
       if (keep) out.push(keep);
     }
@@ -38,7 +43,7 @@ export function rebase(base: Doc, mine: Doc, now: Doc): { doc: Doc; clash: strin
     for (const a of out) if (ONE.includes(a.assetType.id) && out.some((o) => o !== a && o.assetType.id === a.assetType.id) && !clash.includes(a.name)) clash.push(a.name);
     assets = out;
   }
-  const part = <T>(p: Part, words: string, get: (d: Doc) => T): T => { if (both(p) && JSON.stringify(get(mine)) !== JSON.stringify(get(now))) clash.push(words); return get(me.has(p) ? mine : now); };
+  const part = <T>(p: Part, words: string, get: (d: Doc) => T): T => { if (both(p)) clash.push(words); return get(me.has(p) ? mine : now); };
   return { clash, doc: { bg: part("UpdateBackground", "Background", (d) => d.bg), look: { assets, colors: part("UpdateBodyColors", "Body colours", (d) => d.look.colors), type: part("UpdateAvatarType", "R6 or R15", (d) => d.look.type), scales: part("UpdateScales", "Body size", (d) => d.look.scales) } } };
 }
 
@@ -47,21 +52,40 @@ export function mineFirst(mine: Doc, merged: Doc): Doc {
   const own = new Set(mine.look.assets.map((a) => a.id)), all = merged.look.assets;
   return { ...merged, look: { ...merged.look, assets: all.filter((a) => own.has(a.id) || !ONE.includes(a.assetType.id) || !all.some((o) => o !== a && own.has(o.id) && o.assetType.id === a.assetType.id)) } };
 }
+/** `d` was made while Roblox had `from`. The same changes on top of `now`; what both changed stays as it is in `d`. */
+export const onto = (from: Doc, d: Doc, now: Doc): Doc => mineFirst(d, rebase(from, d, now).doc);
+/** A Save of `tried` got no answer. Where Roblox now has just that, it came through: the user's next changes count from there, also "take it off again". */
+export function landed(base: Doc, tried: Doc, now: Doc): Doc {
+  const off = new Set([...changedParts(tried, now), ...changedParts(now, tried)]), from = (p: Part) => off.has(p) ? base : tried, b = byId(base), t = byId(tried), n = byId(now);
+  const assets = [...new Set([...b.keys(), ...t.keys()])].flatMap((id) => (sameItem(t.get(id), n.get(id)) ? t : b).get(id) ?? []);
+  return { bg: from("UpdateBackground").bg, look: { assets, colors: from("UpdateBodyColors").look.colors, type: from("UpdateAvatarType").look.type, scales: from("UpdateScales").look.scales } };
+}
 
 export type Store = ReturnType<typeof makeStore>;
+/** The draft and its undo steps are whole avatars, all made on top of `saved`: what Roblox had when they were made. So `saved` never moves alone. */
 export function makeStore(start: Doc) {
-  let doc = start, saved = start, past: Doc[] = [], future: Doc[] = [], held: Doc | null = null;
+  let doc = start, saved = start, past: Doc[] = [], future: Doc[] = [], held: Doc | null = null, unsure: Doc | null = null;
   const seers = new Set<(d: Doc, why: Why) => void>(), tell = (why: Why) => { for (const f of [...seers]) f(doc, why); };
   type Why = "edit" | "live" | "undo" | "saved";
   let ready = false;
+  /** Roblox has `now`, of which `from` is known to the draft. The rest came from somewhere else: it goes into the draft and into every undo step, so
+   *  neither Save nor Undo takes it away again. */
+  const move = (now: Doc, from: Doc) => {
+    const d = now.bg === undefined ? { ...now, bg: from.bg } : now;
+    if (!alike(from, d)) { const up = (x: Doc) => onto(from, x, d); past = past.map(up); future = future.map(up); doc = up(doc); held &&= up(held); unsure &&= up(unsure); }
+    saved = d; tell("saved");
+  };
   return {
     /** The avatar has been read. Before that nothing can be changed. */
     get ready() { return ready; },
     /** Start again from what Roblox has. */
-    reset(d: Doc) { ready = true; doc = saved = d; past = []; future = []; held = null; tell("saved"); },
+    reset(d: Doc) { ready = true; doc = saved = d; past = []; future = []; held = unsure = null; tell("saved"); },
     get doc() { return doc; }, get saved() { return saved; },
     get look() { return doc.look; },
-    get dirty() { return changedParts(saved, doc); },
+    /** The last Save got no answer, and the draft is something else than what it sent: only another Save can tell. */
+    get unsure() { return unsure && !same(unsure, doc) ? unsure : null; },
+    get tried() { return unsure; },
+    get dirty() { const d = changedParts(saved, doc); return d.length || !unsure ? d : changedParts(unsure, doc); },
     get canUndo() { return past.length > 0; }, get canRedo() { return future.length > 0; },
     on(run: (d: Doc, why: Why) => void, signal?: AbortSignal) { seers.add(run); signal?.addEventListener("abort", () => seers.delete(run), { once: true }); return () => { seers.delete(run); }; },
     /** One step the user can undo. */
@@ -72,8 +96,14 @@ export function makeStore(start: Doc) {
     drop() { if (held) { doc = held; held = null; tell("live"); } },
     undo() { if (held) return this.drop(); const d = past.pop(); if (!d) return; future.push(doc); doc = d; tell("undo"); },
     redo() { const d = future.pop(); if (!d) return; past.push(doc); doc = d; tell("undo"); },
-    /** This is what Roblox has now. */
-    markSaved(d: Doc) { saved = d; tell("saved"); },
+    /** `mine` was saved, and Roblox now has `now`. */
+    took(now: Doc, mine: Doc) { unsure = null; move(now, mine); },
+    /** What Roblox has was read again. When the user and someone else changed the same thing, nothing moves: the next Save asks. `sent`: this went out and got no answer. */
+    follow(now: Doc, sent?: Doc) {
+      const from = unsure ? landed(saved, unsure, now) : saved, clash = rebase(from, doc, now).clash.length > 0;
+      if (sent) unsure = sent;
+      if (!clash) move(now, from);
+    },
     edit(change: Partial<Look>) { this.set({ ...doc, look: { ...doc.look, ...change } }); },
     editLive(change: Partial<Look>) { this.live({ ...doc, look: { ...doc.look, ...change } }); },
   };
@@ -95,4 +125,4 @@ export function issues(l: Look, wearable?: readonly number[]): Issue[] {
 }
 
 /** How many things differ, for "You had 3 unsaved changes". */
-export const changeCount = (a: Doc, b: Doc): number => { const d = diffLooks(a.look, b.look); return d.added.length + d.removed.length + d.metaChanged.length + (d.colors.length ? 1 : 0) + (d.scales.length ? 1 : 0) + (d.type ? 1 : 0) + ((a.bg?.id ?? 0) !== (b.bg?.id ?? 0) ? 1 : 0); };
+export const changeCount = (a: Doc, b: Doc): number => { const d = diffLooks(a.look, b.look); return d.added.length + d.removed.length + d.metaChanged.length + (d.colors.length ? 1 : 0) + (d.scales.length ? 1 : 0) + (d.type ? 1 : 0) + (changedParts(a, b).includes("UpdateBackground") ? 1 : 0); };
