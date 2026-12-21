@@ -1,12 +1,11 @@
 // Every look setting as CSS. Pure: settings in, one string out. `body.rbx-body` makes a rule stronger than Roblox's own.
 import type { SettingId, SettingValue } from "../../core";
+import { CORNERS, FONTS } from "./shapes";
 import { onColor } from "./color";
 
 type Get = <K extends SettingId>(id: K) => SettingValue<K>;
 const B = "body.rbx-body";
 
-export const FONTS: Readonly<Record<string, string>> = { system: 'system-ui,-apple-system,"Segoe UI",sans-serif', verdana: 'Verdana,Tahoma,"Segoe UI",sans-serif', mono: "ui-monospace,Consolas,monospace" };
-export const CORNERS: Readonly<Record<string, string>> = { square: "0", sharp: "2px", round: "18px" };
 
 const BUTTONS = ".btn-primary-md,.btn-secondary-md,.btn-control-md,.btn-cta-md,.btn-growth-md";
 // Guess: the phone and app banner names come from other extensions' lists, not from a live page. A wrong one hides nothing.
