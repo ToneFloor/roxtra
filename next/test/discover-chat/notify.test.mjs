@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { load } from "../kit.mjs";
 const m = { ...await load("features/discover-chat/notify/model.ts"), ...await load("features/discover-chat/notify/friends.ts"), ...await load("features/discover-chat/notify/trades.ts"), ...await load("features/discover-chat/notify/items.ts") };
+Object.assign(m, { K_CREATORS: m.K.creators, K_CSNAP: m.K.known, K_SEEN_R: m.K.seenReleases, K_PREFIX: "rx.nt." }); // the keys have one table now
 
 test("notification rules (ported)", async () => {
 const at = (h, min = 0, d = 15) => new Date(2026, 11, d, h, min).getTime();
