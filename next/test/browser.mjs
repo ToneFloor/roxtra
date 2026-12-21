@@ -11,6 +11,9 @@ const EXT = path.resolve(process.env.RX_OUT ?? "dist-next", "chrome");
 const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token", "access-control-allow-methods": "GET,POST,PATCH,DELETE", "access-control-expose-headers": "x-csrf-token" };
 const toRegex = (glob) => new RegExp("^" + glob.replace(/[.+^${}()|[\]\\?]/g, "\\$&").replace(/\*/g, ".*") + "$");
 
+/** For evaluate(): every match, also inside open roots. `await page.evaluate(deep, ".rx-card")` gives their texts. */
+export const deep = (selector) => { const out = []; const go = (root) => { for (const e of root.querySelectorAll("*")) { if (e.matches(selector)) out.push(e.textContent); if (e.shadowRoot) go(e.shadowRoot); } }; go(document); return out; };
+
 export async function openBrowser({ settings = {}, ext = EXT, viewport = { width: 1280, height: 900 } } = {}) {
   const ctx = await launchTempContext("rx-next-", { ...(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM, headless: false } : { channel: "chromium", headless: true }), viewport,
     args: [...(process.env.CHROMIUM ? ["--headless=new", "--no-sandbox"] : []), `--disable-extensions-except=${ext}`, `--load-extension=${ext}`, "--host-resolver-rules=MAP * ~NOTFOUND"] });

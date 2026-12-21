@@ -6,7 +6,7 @@ const HOSTS = ["presence", "users", "games", "thumbnails"].map((h) => `https://$
 /** A page's globs as match patterns, with and without a language in front. Slightly too wide: the script itself checks the exact path. */
 const matchPage = (globs) => ({ matches: [...new Set(globs.map((g) => g.replace(/[#*].*$/, "") + "*").flatMap((p) => [`https://www.roblox.com${p}`, `https://www.roblox.com/*${p}`]))] });
 
-export function manifest(target, { version, early, pages, has, shared }) {
+export function manifest(target, { version, early, pages, has, shared, workerParts }) {
   const at = (globs) => globs === "*" ? { matches: [SITE] } : matchPage(globs);
   const frames = ["options/switcher.html", "avatar/page/index.html"].filter(has); // extension pages shown inside roblox.com
   const fonts = has("options/settings-assets/Inter.woff2") ? ["options/settings-assets/*"] : [];
@@ -36,7 +36,7 @@ export function manifest(target, { version, early, pages, has, shared }) {
       ...early.map((e) => ({ ...at(e.pages === "*" ? "*" : e.pages.flatMap((p) => pages[p])), js: [e.out], run_at: "document_start", ...(e.world ? { world: e.world } : {}) })),
     ],
     ...(target === "firefox"
-      ? { background: { scripts: ["background.js"] }, browser_specific_settings: { gecko: { id: "roxtra@localhost", strict_min_version: "128.0" } } }
+      ? { background: { scripts: ["background.js", ...workerParts] }, browser_specific_settings: { gecko: { id: "roxtra@localhost", strict_min_version: "128.0" } } }
       : { background: { service_worker: "background.js" }, optional_permissions: ["nativeMessaging"] }), // asked for on the popup's Connect MCP click
   };
 }

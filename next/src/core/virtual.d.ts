@@ -10,6 +10,8 @@ declare module "rx:limits" {
   export const COLORS: readonly string[];
   export const ACCOUNT: readonly string[];
   export const SWITCHES: readonly string[];
+  export const RISK: Readonly<Record<string, "acts-on-account" | "background" | "launches">>;
+  export const SAFETY: Readonly<Record<string, "keep-on" | "keep-low">>;
 }
 declare module "rx:features" {
   /** Features for every page. The others are in one small file per page (f/page-<name>.js), so no page carries another page's list. */
@@ -20,5 +22,9 @@ declare module "rx:features" {
   export const PATTERN: string;
 }
 declare module "rx:worker" {
-  export const MODULES: readonly import("./worker/shell").WorkerModule[];
+  export const MODULES: readonly (import("./worker/shell").WorkerModule | readonly import("./worker/shell").WorkerModule[])[];
+  /** Names of the worker parts, "area/name". */
+  export const PARTS: readonly string[];
 }
+/** true only in `node next/build.mjs --test`: closed roots are open and tests can reach in. The release build fails if any of that is in it. */
+declare const __RX_TEST__: boolean;
