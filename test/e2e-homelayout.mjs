@@ -98,6 +98,7 @@ try {
   await page.keyboard.press("Space");
   await press(show("Standout Games"));
   const o2 = await soon(order, (o) => o[0] === "sort:favorites" && !o.includes("sort:standoutgames"));
+  check("Favorites first, Standout Games hidden, the rest kept", o2[0] === "sort:favorites" && o2[1] === "friends" && o2[2] === "sort:continue" && !o2.includes("sort:standoutgames") && o2.includes("text:recommended for you#2"), o2.join());
   const saved = await soon(getLayout, (l) => l?.home?.order?.[0] === "sort:favorites" && l.home.hidden.includes("sort:standoutgames"));
   check("stored as roxtra.layout home (keys + hidden)", saved?.home?.order?.[0] === "sort:favorites" && saved.home.hidden.includes("sort:standoutgames") && !saved.home.hidden.includes("event"), JSON.stringify(saved?.home));
   check("Roblox's nodes were not moved", await page.evaluate(() => document.querySelector("#sections").firstElementChild.matches(".friend-carousel-container")));
