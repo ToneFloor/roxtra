@@ -8,26 +8,14 @@ import { select } from "../../../ui/float.shared";
 import { list } from "../../../ui/list.shared";
 import { typeChoices } from "../api/avatar.shared";
 import { classify, formatRobux, type PriceInfo } from "../look/cost";
-import { autoLoadAllowed, filterItems, inventoryUrl, type OwnedItem } from "../look/owned";
+import { autoLoadAllowed, filterItems, type OwnedItem } from "../look/owned";
 import { catalogUrl } from "../look/text";
-import { isObj, posInt } from "../look/types";
-import { read } from "../net";
 import { picture, toPrice, waitText } from "../view.shared";
 import type { Pane } from "./panel";
+import { ownedPage } from "./ownedPage";
 import { preview } from "./preview";
 
 type Kind = { token: string | null; pages: number; auto: number; busy: boolean };
-/** Roblox's page of owned items. Strict: rows we can't read are an error, not a shorter list. */
-function readPage(raw: unknown): { rows: { id: number; name: string }[]; next: string | null } {
-  const l = isObj(raw) ? raw["avatarInventoryItems"] : null, next = isObj(raw) ? raw["nextPageToken"] : null;
-  if (!Array.isArray(l)) throw new Error("This list could not be read");
-  return { next: typeof next === "string" && next ? next : null, rows: l.map((x: unknown) => {
-    const id = isObj(x) ? posInt(x["itemId"]) : null;
-    if (!isObj(x) || !id) throw new Error("This list could not be read");
-    return { id, name: typeof x["itemName"] === "string" ? x["itemName"] : "" };
-  }) };
-}
-
 export const pane: Pane = (ctx, d) => {
   const plan = ctx.get("avatar.multiEquip"), view = plan ? preview(ctx, { height: 260 }) : null, kinds = new Map<number, Kind>(), prices = new Map<number, PriceInfo>();
   const filter = { q: "", typeId: 0, creator: "" }, all = typeChoices(d.rules).flatMap((g) => g.types.map((t) => ({ value: String(t.id), label: t.name, hint: g.group })));
@@ -56,7 +44,7 @@ export const pane: Pane = (ctx, d) => {
     k.busy = true; draw();
     let wrong = "";
     try {
-      const p = await read(ctx, inventoryUrl(typeId, k.token), { parse: readPage, private: true, maxAge: 60_000, retry: false });
+      const p = await ownedPage(ctx, typeId, k.token);
       const info = await Promise.all(p.rows.map((x) => itemRow(ctx, `Asset:${x.id}`).catch(() => null)));
       p.rows.forEach((x, n) => {
         const r = info[n], text = (v: unknown) => (typeof v === "string" && v ? v : "");
