@@ -1,0 +1,88 @@
+// The payment gate's words. Types only.
+export type Kind = "Asset" | "Bundle";
+export type Ref = { readonly kind: Kind; readonly id: number };
+
+/** What Roblox sells right now, read from Roblox's own answer for that id. */
+export type Offer = {
+  kind: Kind; id: number; name: string;
+  /** Exact Robux for a new copy, 0 = free. Sent as expectedPrice: Roblox refuses when it differs. */
+  price: number;
+  sellerId: number; sellerType: "User" | "Group"; sellerName: string | null;
+  collectibleItemId: string | null; collectibleProductId: string | null; productId: number | null;
+};
+export type NoOffer = { reason: "limited" | "offsale" | "experiences" | "unknown"; name: string | null };
+export type OfferResult = { ok: true; offer: Offer } | ({ ok: false } & NoOffer);
+/** One reseller's copy of a Limited. */
+export type Listing = { price: number; collectibleProductId: string; collectibleItemInstanceId: string; sellerId: number; sellerType: "User" | "Group" };
+
+export type PurchaseRequest = { url: string; body: Record<string, unknown>; collectible: boolean; method?: "POST" | "PATCH" };
+
+/** What an answer means. unknown: it may have gone through, so it is never sent again by itself. */
+export type Outcome =
+  | { kind: "bought"; pending: boolean }
+  | { kind: "refused"; code: string; message: string; owned?: boolean; openPage?: boolean }
+  | { kind: "unknown"; message: string };
+
+/** A payment that was started and has no clear end. It blocks the same payment for this account: other tabs, after a reload, and MCP. */
+export type Payment = {
+  readonly id: string; readonly kind: string; readonly target: string; readonly name: string | null; readonly price: number | null;
+  /** When the first try was sent. */
+  readonly at: number;
+};
+/** `open`: nothing was sent, because an earlier payment for the same thing is still unclear. */
+export type PayResult = Outcome | { kind: "open"; payment: Payment; message: string };
+
+/** Everything that spends Robux from a page goes through `pay` as one of these. */
+export type Order = {
+  /** The account that saw the confirm. */
+  readonly viewer: number;
+  /** "buy" (target "Asset:1", "Bundle:2"), "buy_resale" (target: collectible id), "ps_renew" (server id), "ps_create" ("<universe>:<name>"). */
+  readonly kind: PageKind; readonly target: string;
+  readonly name: string; readonly price: number;
+  readonly ids?: Readonly<Record<string, string | number>>;
+  /** `token`: put it in the body where Roblox takes an idempotency key. */
+  request(token: string): PurchaseRequest;
+  /** Default: the marketplace's answers. "status": the HTTP status says it all (private servers). */
+  answer?: "status" | ((status: number, body: unknown) => Outcome);
+};
+export type PageKind = "buy" | "buy_resale" | "ps_renew" | "ps_create";
+
+export type Checked =
+  | { ok: true; order: Order; offer: Offer; listing: Listing | null; balance: number }
+  | { ok: false; reason: NoOffer["reason"] | "owned" | "open" | "loggedOut" | "account" | "unreadable"; name: string | null; message: string; payment?: Payment };
+
+export type BuyLine = { key: string; kind: Kind; id: number; name: string; /** The price the user confirmed. */ expected: number; resale: boolean };
+export type LineState = "checking" | "buying" | "bought" | "skipped" | "failed" | "notsent" | "unknown";
+export type RunResult = { bought: string[]; skipped: string[]; failed: string | null; unknown: string | null; notSent: string[]; stoppedByUser: boolean; reason: string | null };
+
+export interface Gate {
+  /** Offer, owned and balance, all fresh. Anything unreadable stops. `again`: the user said that open payment did not go through. */
+  check(ref: Ref, o?: { viewer?: number; resale?: boolean; again?: Payment }): Promise<Checked>;
+  /** Checks the account, saves "payment started", sends once, saves the end. Call it only after the user confirmed name and price. */
+  pay(order: Order, o?: { again?: Payment }): Promise<PayResult>;
+  /** Several items, one after the other: each is checked again right before it is bought. Aborting stops before the next one. */
+  run(lines: readonly BuyLine[], o: { viewer: number; signal: AbortSignal; progress(key: string, state: LineState, text: string): void }): Promise<RunResult>;
+  /** The open payment for this, if any. Throws when that can't be read: then don't offer to buy. */
+  open(viewer: number, kind: PageKind, target: string): Promise<Payment | null>;
+  /** Only reads: do you own it now? "bought" closes the payment. */
+  recheck(viewer: number, payment: Payment): Promise<"bought" | "no" | "unreadable">;
+  /** Your own read proved that it went through (a renewed server, a new private server). */
+  proven(viewer: number, payment: Payment): Promise<void>;
+}
+
+// ── the worker's side ──
+/** One saved payment or upload, as 0.8.0's MCP wrote it under "mcp.jobs". */
+export type Job = { id: string; kind: string; at: number; state: string; creator?: string; fileHash?: string; quote?: unknown; token?: string; ids?: Record<string, unknown> };
+export type Spend = { uid: number; kind: string; target: string; quote?: unknown; ids?: Record<string, unknown> };
+export type Reserved = { ok: true; job: Job & { token: string }; /** It is a second try of an open payment. */ again: boolean } | { ok: false; open: Job };
+/** done and failed close it. unknown keeps it open. */
+export type End = "done" | "failed" | "unknown";
+
+export interface Ledger {
+  /** Looks for an open payment for the same thing and saves "sending", in one step. `again`: true, or the id of the open payment to send again with its own token. */
+  reserve(s: Spend, o?: { again?: boolean | string; id?: string }): Promise<Reserved>;
+  settle(uid: number, id: string, end: End): Promise<void>;
+  open(s: Pick<Spend, "uid" | "kind" | "target" | "ids">): Promise<Job | null>;
+  /** One run of several purchases at a time per account. Call it again to keep it (90 s), with `on: false` to end it. */
+  lease(uid: number, id: string, on: boolean): Promise<boolean>;
+}
