@@ -1,35 +1,36 @@
 // Everything here can change the account. Each test names the break it catches.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { load } from "../kit.mjs";
+import { fakeChrome, fakePage, fakeRoblox, load } from "../kit.mjs";
 
 const bulk = await load("features/home-friends/friends/bulk-run.ts"), privacy = await load("features/home-friends/home/privacy-model.ts");
-const sleep = async () => {}, refuse = (status) => { throw Object.assign(new Error("x"), { status }); };
+const refuse = (status) => { throw Object.assign(new Error("x"), { status }); };
+/** Removes `users` as account 10 while Roblox answers `answer(user)`. `who`: the account Roblox says is signed in. */
+async function remove(users, answer = () => ({ json: {} }), { who = () => 10, life = new AbortController(), step } = {}) {
+  fakePage(); fakeChrome(); globalThis.performance.getEntriesByType ??= () => [];
+  const sent = [], gone = [];
+  fakeRoblox((q) => { const user = Number(/users\/(\d+)\/unfriend$/.exec(q.url)?.[1]); if (!user) return { json: { id: who(sent), name: "me" } }; sent.push(user); return answer(user, life); });
+  const { removeFriends } = await load("features/home-friends/friends/unfriend.ts");
+  const all = await removeFriends(life, 10, users, { gap: 1, gone: (id) => gone.push(id), step });
+  return { sent, gone, states: all.map((r) => [r.item, r.outcome.state]) };
+}
 
-test("no clear answer: said as unknown, sent once, the run goes on (break: a blind retry)", async () => {
-  const sent = [];
-  const r = await bulk.runBulkUnfriend([1, 2], async (id) => { sent.push(id); if (id === 1) throw new TypeError("Failed to fetch"); }, { sleep });
-  assert.deepEqual(sent, [1, 2]);
-  assert.deepEqual(r, { done: [2], failed: [], unknown: [1], skipped: [] });
+test("each person once, in order, and saved at once (break: a person sent twice, or saved without Roblox's yes)", async () => {
+  const at = [], r = await remove([5, 6, 5, 7], (id) => (id === 6 ? { status: 500 } : { json: {} }), { step: (d, n) => at.push(`${d}/${n}`) });
+  assert.deepEqual(r.sent, [5, 6, 7]); assert.deepEqual(r.gone, [5, 7]); assert.deepEqual(at, ["1/3", "2/3", "3/3"]);
 });
-
-test("another account signed in: the rest is skipped (break: going on with the wrong account)", async () => {
-  const sent = [];
-  const r = await bulk.runBulkUnfriend([1, 2, 3], async (id) => { if (id === 2) refuse(401); sent.push(id); }, { sleep });
-  assert.deepEqual(sent, [1]); assert.deepEqual(r.skipped, [3]);
+test("no clear answer: said as unknown, sent once, not saved as removed, the run goes on (break: a blind retry)", async () => {
+  const r = await remove([1, 2], (id) => (id === 1 ? "lost" : { json: {} }));
+  assert.deepEqual(r.sent, [1, 2]); assert.deepEqual(r.states, [[1, "unknown"], [2, "done"]]); assert.deepEqual(r.gone, [2]);
 });
-
-test("Stop is asked right before every request, also after the wait between people", async () => {
-  const sent = []; let stop = false;
-  const r = await bulk.runBulkUnfriend([1, 2], async (id) => { sent.push(id); }, { sleep: async () => { stop = true; }, stopped: () => stop });
-  assert.deepEqual(sent, [1]); assert.deepEqual(r.skipped, [2]);
+test("another account signed in: nothing more is sent (break: going on with the wrong account)", async () => {
+  assert.deepEqual((await remove([1, 2, 3], undefined, { who: () => 11 })).sent, []);
+  const r = await remove([1, 2, 3], undefined, { who: (sent) => (sent.length ? 11 : 10) });
+  assert.deepEqual(r.sent, [1]); assert.deepEqual(r.states, [[1, "done"], [2, "refused"]]);
 });
-
-test("each removed person is saved at once, and a failed save does not count as a refused removal", async () => {
-  const saved = [];
-  await bulk.runBulkUnfriend([1, 2, 3], async (id) => { if (id === 2) refuse(500); }, { sleep, onDone: (id) => { saved.push(id); } });
-  assert.deepEqual(saved, [1, 3]);
-  await assert.rejects(bulk.runBulkUnfriend([1], async () => {}, { sleep, onDone: async () => { throw new Error("disk"); } }), /disk/);
+test("Stop: nothing is sent after it (break: Stop only checked at the start)", async () => {
+  const r = await remove([1, 2, 3], (id, life) => { if (id === 2) setTimeout(() => life.abort()); return { json: {} }; });
+  assert.ok(!r.sent.includes(3), `sent ${r.sent}`); assert.deepEqual(r.gone[0], 1);
 });
 
 test("the people come from Roblox's list, never from the ids alone; changing the picks later changes nothing", async () => {

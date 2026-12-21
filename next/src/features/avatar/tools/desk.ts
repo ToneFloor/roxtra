@@ -32,13 +32,17 @@ export type Desk = {
   /** The viewer's outfits. `more` adds the next page. */
   readonly outfits: { rows: OutfitRef[]; next: string | null; load(more?: boolean): Promise<void>; name(id: number): string };
   getOutfit: typeof getOutfit;
+  /** A draft that stays while you look at another pane. */
+  keep<T>(key: string, make: () => T): T;
 };
 export const asItem = (i: OwnedItem): WAsset => ({ id: i.id, name: i.name, assetType: { id: i.typeId, name: i.typeName } });
 
 export function makeDesk(ctx: Ctx, uid: number, say: Report): Desk {
   const runs = new Set<() => void>(), draft: Draft = { add: new Map(), remove: new Set(), orders: new Map() };
   const changed = () => { for (const r of [...runs]) r(); };
+  const kept = new Map<string, unknown>();
   const desk: Desk = {
+    keep<T>(key: string, make: () => T): T { if (!kept.has(key)) kept.set(key, make()); return kept.get(key) as T; },
     ctx, uid, say, look: null, rules: null, draft, items: [], recent: [], changed, getOutfit,
     caps: () => capsFrom(ctx.get("avatar.accessoryCap")),
     plan(l) { const p = buildPlan(l.assets, [...draft.add.values()], draft.remove, desk.rules, desk.caps()); return { ...p, assets: applyOrders(p.assets, draft.orders) }; },
