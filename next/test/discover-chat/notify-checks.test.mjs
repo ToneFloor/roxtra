@@ -39,7 +39,7 @@ async function ask(url, body) {
 }
 const who = async () => (await ask("https://users.roblox.com/v1/users/authenticated")).id;
 const ntick = async (now, { online = true } = {}) => { const s = await N.tick({ now, online, get, user: who, ask }); calls = calls.filter((c) => !c.url.includes("authenticated")); return s; };
-const ensureNotifyAlarm = async () => { await N.forget(get); await setAlarm(N.ALARM, await N.needed(get, async () => 42) ? 5 : null); };
+const ensureNotifyAlarm = async () => { await N.forget(get); await setAlarm("rx-notify", await N.needed(get, async () => 42) ? 5 : null); };
 /** The playtime check of `servers` with only the friends in it. */
 const tick = async (now) => {
   const user = await who(), ids = await N.friendIds({ user, get });
@@ -76,7 +76,7 @@ const switchTo = async (id, extra) => { behave = asUser(id, extra); };
 
 
 const { setAlarm } = await load("core/worker/shell.ts");
-test.before(async () => { reset(); N = await loadFaked("notify/tick.ts", "notify/steps.ts", "notify/model.ts"); ApiError = globalThis.__net.ApiError; });
+test.before(async () => { reset(); N = await loadFaked("notify/tick.ts", "notify/forget.ts", "notify/steps.ts", "notify/model.ts"); ApiError = globalThis.__net.ApiError; });
 
 test("friends: quiet hours, refused pop-ups, names, repeats, log limits", async () => {
 const friendRun = async (cfg) => {

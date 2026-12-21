@@ -1,6 +1,7 @@
-// The avatar area in the background worker: opening item pages, and where an item's file is.
-import { answer, ApiError, read, type WorkerModule } from "../../core/worker";
+// The avatar area in the background worker: opening item pages, where an item's file is, and avatars saved on this device.
+import { answer, ApiError, read, update, type WorkerModule } from "../../core/worker";
 import { openItems } from "./messages";
+import { applyOp, deviceChange, keepLast, keepOption, OPTIONS, OUTFITS, RECOVERY, type DeviceDone } from "./editor/device";
 import { isFileUrl, itemFile } from "./editor/wire";
 import { isObj } from "./look/types";
 
@@ -17,5 +18,9 @@ export const worker: WorkerModule = {
       const url = await read({ signal: AbortSignal.timeout(20_000) }, `https://assetdelivery.roblox.com/v2/asset?id=${id}`, { parse: fileOf, private: true, ...(format ? { headers: { "roblox-assetformat": format } } : {}) });
       return url ? { url } : { status: 404 };
     } catch (e) { return { status: (e instanceof ApiError && e.status) || 500 }; }
-  })],
+  }), answer(deviceChange, async (op) => {
+    let r: DeviceDone = { done: 0, left: 0 };
+    await update([OUTFITS], (have) => { const { list, ...rest } = applyOp(have[OUTFITS], op); r = rest; return list && { [OUTFITS]: list }; });
+    return r;
+  }), answer(keepLast, async ({ row }) => { await update([RECOVERY], () => ({ [RECOVERY]: row })); }), answer(keepOption, async ({ name, on }) => { await update([OPTIONS[name]], () => ({ [OPTIONS[name]]: on })); })],
 };

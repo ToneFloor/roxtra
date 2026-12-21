@@ -24,7 +24,7 @@ const isFile = (v: unknown): v is Record<string, unknown> => !!v && typeof v ===
 const some = (n: number) => `${n} setting${n === 1 ? "" : "s"}`;
 
 /** A file merged into this browser. Split from the drawing, so a test can run it. */
-export async function importFile(text: string, e: Pick<ManageEnv, "opts" | "inRoblox" | "values" | "commit" | "friends" | "title">): Promise<{ title: string; lines: (string | string[])[]; css: string | null } | null> {
+export async function importFile(text: string, e: Pick<ManageEnv, "opts" | "inRoblox" | "values" | "commit" | "friends" | "title">): Promise<{ title: string; lines: (string | string[])[]; css: string | null; saved: boolean } | null> {
   let data: unknown;
   try { data = JSON.parse(text); } catch { return null; }
   if (!isFile(data)) return null;
@@ -40,7 +40,7 @@ export async function importFile(text: string, e: Pick<ManageEnv, "opts" | "inRo
       if (left.length) friends.push("These did not fit and were left out:", [...left]);
     } catch { friends.push("The friend data in this file could not be saved."); }
   }
-  return { ...importReport(plan, saved, friends, e.title, e.inRoblox), css: e.inRoblox ? null : plan.css };
+  return { ...importReport(plan, saved, friends, e.title, e.inRoblox), css: e.inRoblox ? null : plan.css, saved };
 }
 
 export function mountManage(kit: typeof Kit, e: ManageEnv): { sync(): void; about(): void } {
@@ -93,7 +93,7 @@ export function mountManage(kit: typeof Kit, e: ManageEnv): { sync(): void; abou
   }, { signal: e.signal });
 
   function report(r: NonNullable<Awaited<ReturnType<typeof importFile>>>): void {
-    const { css } = r, body = h("div", null, r.lines.map((l) => (Array.isArray(l) ? h("ul", { class: "changes" }, l.map((x) => h("li", null, x))) : h("p", null, l))));
+    const { css } = r, body = h("div", null, r.lines.map((l, i) => (Array.isArray(l) ? h("ul", { class: "changes" }, l.map((x) => h("li", null, x))) : h("p", { role: i || r.saved ? null : "alert" }, l))));
     const close = id("imp-close", button({ label: "Close", kind: css === null ? "primary" : "normal", onPress: () => d.close() })), actions = [close.el];
     if (css !== null) {
       const see = textField({ label: "Custom CSS from the file (read only)", rows: 6, value: css });

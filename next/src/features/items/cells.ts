@@ -51,7 +51,7 @@ export function cells(n: Need, onEmpty: () => void): Child {
   if (on("items.rapAfter") && item.type === "Asset" && isLimitedItem(d) && resalePrice(d)) lateFact("Estimated RAP if you buy", rap(n));
   if (on("items.friendsOwn") && me) add(friends(n, me));
   if (on("items.owned") && me && d.owned) add(owned(n));
-  if (on("items.fee") && isLimitedItem(d)) more.append(sellAt(n));
+  if (on("items.fee") && (isLimitedItem(d) || resalePrice(d) !== null)) more.append(sellAt(n)); // only what can be sold again
   if (on("items.soldIn")) lateList(games(n));
   if (on("items.bundles") && item.type === "Asset") lateList(bundles(n));
   if (on("items.bundleIds") && item.type === "Bundle") { const ids = bundleIds(d.bundledItems); if (ids) more.append(ids); }
@@ -84,17 +84,22 @@ function mine({ ctx, d }: Need): HTMLElement | null {
   return el;
 }
 
-async function rap({ ctx, ask, item, d }: Need): Promise<HTMLElement | null> {
+/** "Price (you own this)" already says the lowest resale: then the other facts don't say that number again. */
+const saidResale = ({ ctx, me, d }: Need): boolean => !!me && !!ctx.get("items.ownedPrice") && ownedPrice(d) !== null && ownedPrice(d) === resalePrice(d);
+
+async function rap(n: Need): Promise<HTMLElement | null> {
+  const { ctx, ask, item, d } = n, said = saidResale(n);
   const price = resalePrice(d), now = (await resaleOf(ask, item.id, d)).rap, after = now && price ? rapAfter(now, price) : null;
   if (after === null) return null;
-  const note = h("span"), words = (low: number | null, shown: number | null) => `at the lowest resale${low === price ? "" : `, ${robux(price!)}`}.${shown === now ? "" : ` RAP now ${robux(now!)}.`}`;
+  const note = h("span"), words = (low: number | null, shown: number | null) => `at the lowest resale${said || low === price ? "" : `, ${robux(price!)}`}.${shown === now ? "" : ` RAP now ${robux(now!)}.`}`;
   note.textContent = words(null, null);
   marketShows.hear(ctx, (m) => { note.textContent = words(m.low, m.rap); });
   return fact("Estimated RAP if you buy", robux(after), note, "An estimate: it assumes RAP moves a tenth of the way to each sale price. Roblox does not publish how RAP moves.");
 }
 
-function sellAt({ ctx, d }: Need): HTMLElement {
-  const base = resalePrice(d), out = rollingNumber(0, robux), none = h("span", null, "-"), fee = h("span", { class: "small muted" }), basis = base === null ? null : h("span", { class: "small muted" }, `Lowest resale: ${robux(base)}`);
+function sellAt(n: Need): HTMLElement {
+  const { ctx, d } = n;
+  const base = resalePrice(d), out = rollingNumber(0, robux), none = h("span", null, "-"), fee = h("span", { class: "small muted" }), basis = base === null || saidResale(n) ? null : h("span", { class: "small muted" }, `Lowest resale: ${robux(base)}`);
   const show = (typed: string) => {
     const price = typed.trim() ? parsePrice(typed) : base, f = price === null ? null : afterFee(price);
     if (f) out.set({ value: f.receive });
@@ -113,7 +118,7 @@ function friends({ ctx, ask, item, signal }: Need, me: number): HTMLElement {
   const box = h("div", { class: "fact" });
   const answer = (f: FriendOwners): Child => {
     const names = ownerNames(f), note = friendsNote(f);
-    return [...fact("Friends", friendsHeadline(f), [names ? mask(h("span", null, names), "friends") : null, names && note ? " " : null, note]).childNodes];
+    return [...fact("Who owns this", friendsHeadline(f), [names ? mask(h("span", null, names), "friends") : null, names && note ? " " : null, note]).childNodes];
   };
   const kept = cachedFriends(me, item);
   if (kept) { box.append(...answer(kept) as Node[]); return box; }
@@ -125,7 +130,7 @@ function friends({ ctx, ask, item, signal }: Need, me: number): HTMLElement {
     catch (e) { if (signal.aborted) return; report("items", e); b.set({ busy: false, label: "Try again" }); say.textContent = "Roblox did not answer."; }
   } });
   b.el.title = "Asks Roblox about up to 100 of your friends, a few at a time";
-  box.append(h("div", { class: "small" }, "Friends"), h("div", { class: "v" }, b.el), say);
+  box.append(h("div", { class: "small" }, "Who owns this"), h("div", { class: "v" }, b.el), say);
   return box;
 }
 

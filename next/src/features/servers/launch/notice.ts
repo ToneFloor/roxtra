@@ -7,7 +7,9 @@ import { hideNames, launchLine, type LaunchNotice } from "./words";
 
 const HINT_MS = 3000;
 let open: { close(): void } | null = null;
-const only = (t: { close(): void }) => { open?.close(); open = t; };
+/** Escape closes it, unless something on top of the page took that press. */
+const onKey = (e: KeyboardEvent) => { if (!e.isTrusted || e.key !== "Escape" || e.defaultPrevented) return; document.removeEventListener("keydown", onKey); open?.close(); open = null; };
+const only = (t: { close(): void }) => { open?.close(); open = t; document.addEventListener("keydown", onKey); };
 
 export function showLaunch(l: LaunchNotice): void {
   const title = (l.title ?? "").trim(), line = h("div", { class: "muted small" }, launchLine(l, hideNames()));
