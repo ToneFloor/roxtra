@@ -5,6 +5,8 @@ import { fakeChrome, fakePage, load } from "../kit.mjs";
 fakeChrome(); fakePage("https://www.roblox.com/games/2/x");
 const { changeServer, settingsReady } = await load(null, { code: `export { changeServer } from "./features/servers/private/change"; export { settingsReady } from "./core/settings/store";` });
 await settingsReady();
+const { alone } = await load("features/servers/private/io.ts");
+const M = await load(null, { code: `export { ledger, paymentOf } from "./features/catalog-buying/buy/record"; export { createGate } from "./features/catalog-buying/buy/gate";` });
 const { arrangePrivate, openPrivate } = await load("features/servers/private/saved.ts");
 
 const ps = (sub = {}, o = {}) => ({ id: 9, name: "Hangout", active: true, link: "L", joinCode: "", game: { id: 1, name: "Obby", rootPlaceId: 2 }, friendsAllowed: false, users: [], ...o,
@@ -21,7 +23,7 @@ function world({ reads = [ps()], says = [true], pays = [{ kind: "bought" }], wri
       if (!gate) throw new Error("Not ready. Nothing was paid.");
       return { async pay(o, again) { log.orders.push([o, again]); return next(pays); }, async open() { return waiting; }, async proven() { log.proven++; } };
     },
-    allowed,
+    allowed, alone: (_, run) => run(),
   };
   return { io, log };
 }
@@ -97,6 +99,44 @@ test("an earlier unclear payment: a second one needs its own yes and one more re
 test("paid but still read as expired: not shown as expired, which would invite a second payment", async () => {
   const w = world({ reads: [ps()] }), r = await changeServer(w.io, ps(), renew, 7);
   assert.equal(r.state, "done"); assert.equal(r.server.sub.expired, false); assert.equal(r.server.sub.active, true);
+});
+
+/** Two tabs with the real gate and payment record. Tab A stops right after its last price check; tab B renews from start to end; A goes on. */
+async function twoTabs({ lock, lag = false }) {
+  fakeChrome();
+  let paid = false; const sent = [];
+  const tab = (pause) => {
+    let reads = 0;
+    const gate = M.createGate({ async read() { throw new Error("not for a server"); }, async send(r) { sent.push(r); paid = true; return { status: 200, body: {} }; }, viewer: async () => 7, ledger: M.ledger, payment: M.paymentOf });
+    return { read: async () => { const now = paid && !lag ? live : ps(); if (++reads === 2) await pause?.(); return now; }, confirm: async () => true, write: async () => assert.fail("money only goes through the gate"), gate: async () => gate, allowed: () => true, alone: lock };
+  };
+  let checked, go; const stopped = new Promise((r) => checked = r), wait = new Promise((r) => go = r);
+  const a = changeServer(tab(() => { checked(); return wait; }), ps(), renew, 7);
+  await stopped;
+  const b = await changeServer(tab(), ps(), renew, 7);
+  go();
+  return { a: await a, b, sent };
+}
+
+test("two tabs, one renewal: the second tab can't start while the first is between its price check and the payment", async () => {
+  const { a, b, sent } = await twoTabs({ lock: alone });
+  assert.equal(sent.length, 1, "breaks if the last read is outside the lock");
+  assert.equal(a.state, "done"); assert.equal(b.state, "refused"); assert.match(b.text, /Another tab is renewing/);
+});
+
+test("two tabs, and the page broke the lock: the payment record refuses the second, also while Roblox still shows the old state", async () => {
+  for (const lag of [false, true]) {
+    const { a, b, sent } = await twoTabs({ lock: (_, run) => run(), lag });
+    assert.equal(sent.length, 1, "breaks if the order has no `since`");
+    assert.equal(b.state, "done"); assert.equal(a.state, "refused"); assert.match(a.text, /You paid for this a moment ago/); assert.equal(a.server.sub.expired, false, "not shown as expired, which would invite a third try");
+  }
+});
+
+test("the lock taken away by the page: the answer of the payment still arrives", async () => {
+  let go; const run = alone(5, () => new Promise((r) => go = r));
+  while (!go) await new Promise((r) => setTimeout(r));
+  await navigator.locks.request("roxtra-renew@5", { steal: true }, () => {});
+  go("paid"); assert.equal(await run, "paid", "breaks if a lost lock is reported as nothing sent");
 });
 
 test("saved pins and links: unreadable data stops a change instead of being saved over", () => {

@@ -13,7 +13,7 @@ const UNSURE = "Roblox did not answer, so it may have worked. Look at your outfi
 async function go(e: Editor, build: () => Promise<Step | { error: string }>, good: string, after: () => void): Promise<boolean> {
   const r = await send(e.ctx, e.me, build).catch((x: unknown) => ({ state: "refused" as const, why: x instanceof Error ? x.message : "Nothing was sent. Try again." }));
   e.say(r.state === "done" ? good : r.state === "unknown" ? UNSURE : r.why, r.state === "done" ? "good" : "bad");
-  if (r.state !== "refused") after();
+  if (r.state !== "refused") { e.host({ rxEditor: "saved" }); after(); } // Roblox's own list is old now
   return r.state !== "refused";
 }
 /** Asks for a name. The window stays open until it worked. */
@@ -34,24 +34,26 @@ export function create(e: Editor, after: () => void): void {
   const wrong = e.issues()[0], d = e.store.doc;
   if (!e.store.ready) return;
   if (wrong) return e.say(wrong.text, "bad");
-  askName("Save as a new outfit", "Save", "Untitled Avatar", NAME_MAX, null, (name) => go(e, () => Promise.resolve(newOutfitStep(name, d.look, d.bg?.id ?? 0)), `"${name}" is saved.`, after), checkOutfitName);
+  askName("Save as a new outfit", "Save", "Untitled Avatar", NAME_MAX, d.bg === undefined ? "Roblox did not say which background you use, so the outfit has none." : null, (name) => go(e, () => Promise.resolve(newOutfitStep(name, d.look, d.bg?.id ?? 0)), `"${name}" is saved.`, after), checkOutfitName);
 }
 export function rename(e: Editor, id: number, now: string, after: () => void): void {
-  askName("Rename this outfit", "Rename", now, NAME_MAX, null, (name) => go(e, async () => { const o = await outfitDoc(e.ctx, id, true); return renameOutfitStep(id, name, o.look, o.bg?.id ?? 0); }, `It is called "${name}" now.`, after), checkOutfitName);
+  askName("Rename this outfit", "Rename", now, NAME_MAX, null, (name) => go(e, async () => { const o = await outfitDoc(e.ctx, id, true); return renameOutfitStep(id, name, o.look, bgId(o.bg)); }, `It is called "${name}" now.`, after), checkOutfitName);
 }
+/** null: not known. 0: none. */
+const bgId = (bg: { id: number } | null | undefined): number | null => bg === undefined ? null : bg?.id ?? 0;
 const lines = (l: readonly string[]) => h("ul", { class: "lines" }, l.map((x) => h("li", null, x)));
 export async function replace(e: Editor, id: number, after: () => void): Promise<void> {
   const wrong = e.issues()[0], d = e.store.doc;
   if (!e.store.ready) return;
   if (wrong) return e.say(wrong.text, "bad");
   try {
-    const old = await outfitDoc(e.ctx, id, true), diff = diffLooks(old.look, d.look), back = old.bg !== undefined && d.bg !== undefined && (old.bg?.id ?? 0) !== (d.bg?.id ?? 0);
+    const old = await outfitDoc(e.ctx, id, true), diff = diffLooks(old.look, d.look), back = d.bg !== undefined && bgId(old.bg) !== bgId(d.bg);
     if (diff.noop && !back) return e.say(`"${old.name}" already is this avatar.`, "good");
     if (!await confirm({ title: `Replace "${old.name}"?`, confirm: "Replace", danger: true, body: h("div", null, h("p", null, "The avatar in the editor takes its place. What was in this outfit is gone."), lines([...describeDiff(diff, { add: "New in it", remove: "Gone from it" }), ...(back ? [`Background: ${d.bg?.name ?? "none"}`] : [])])) })) return;
     await go(e, async () => {
       const now = await outfitDoc(e.ctx, id, true);
       if (now.name !== old.name || !diffLooks(old.look, now.look).noop) return { error: "This outfit was changed somewhere else in the meantime. Nothing was sent. Try again." };
-      return updateOutfitStep(id, now.name, d.look, d.bg === undefined ? now.bg?.id ?? 0 : d.bg?.id ?? 0);
+      return updateOutfitStep(id, now.name, d.look, bgId(d.bg));
     }, `"${old.name}" is replaced.`, after);
   } catch (x) { e.oops("The outfit could not be read, so nothing was changed.", x); }
 }

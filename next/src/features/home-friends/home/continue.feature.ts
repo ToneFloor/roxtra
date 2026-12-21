@@ -18,12 +18,12 @@ export const feature: Feature = { on: { any: ["home.continueAccurate", "home.con
 const TILE = ".sdui-game-tile", ITEM = '[id="collection-carousel-item"]', LINK = "a.sdui-game-tile-primary", NAME = '[data-sdui-text="true"].text-title-medium';
 const CSS = `[data-rx-cont-off]{display:none!important}.rx-cont-foot{display:flex;align-items:center;gap:4px;min-height:18px;font-size:12px;line-height:18px;color:var(--rx-text-muted)}.rx-cont-foot>.k-ic{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}`;
 type Mine = Game & { wrap: HTMLElement };
+const session = crypto.randomUUID(); // Roblox's own page sends one per visit. Kept when the switches go off and on: the last answer still counts
 
 export const start: Start = async (ctx) => {
   pageCss(CSS);
   const me = await whoIs(ctx), box = ctx.hit;
   if (!me || !box) return;
-  const session = crypto.randomUUID(); // Roblox's own page sends one per visit
   const added = new Map<number, HTMLElement>();
   let recent: Game[] | null = null, priv: Game[] | null = null, days: ReadonlyMap<number, string> = new Map(), ready = false, waiting = false;
 

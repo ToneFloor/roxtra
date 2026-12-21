@@ -2,7 +2,7 @@
 import type { Job } from "../../areas";
 import { host } from "../../worker/host";
 import type { Fetch } from "../../worker/roblox";
-import { priceGuard, priorSpend, type Spend, spend } from "../../worker/spend";
+import { priceGuard, priorSpend, shared, spend } from "../../worker/spend";
 import { isObj, type Obj, pathId } from "../../worker/value";
 import { ids, maybeText, oneOf, text } from "../args";
 import { type Action, ask, askObject, check, get, me, must, req, stop, str, transmit, twoStep } from "../kit";
@@ -27,8 +27,8 @@ export const bundleQuote: Action = async (p, f) => {
 };
 export const bundleCreate: Action = async (p, f) => {
   const b = parts(p), code = twoStep(p), { price } = await feeOf(b.bundleType, f), uid = await me(f);
-  const s: Spend = { uid, kind: "bundle", target: `${b.G ? `group:${b.G}` : `user:${uid}`}:${b.bundleType}:${[...b.assetIds].sort((x, y) => x - y).join(",")}`,
-    check: `roxtra_creations {"action":"list"${b.G ? `,"groupId":${b.G}` : ""}} (is the bundle there?) and the Robux balance.` };
+  const s = await shared({ kind: "bundle", target: `${b.G ? `group:${b.G}` : `user:${uid}`}:${b.bundleType}:${[...b.assetIds].sort((x, y) => x - y).join(",")}`,
+    check: `roxtra_creations {"action":"list"${b.G ? `,"groupId":${b.G}` : ""}} (is the bundle there?) and the Robux balance.` });
   let open = null as Job | null;
   const prior = await priorSpend(s, p, async (job) => { open = job; return null; }); if (prior) return prior;
   const made = await host().findJob((j) => j.kind === "bundle" && j.ids?.target === s.target && (j.state === "done" || j.state === "created") && Date.now() - j.at < DAY);

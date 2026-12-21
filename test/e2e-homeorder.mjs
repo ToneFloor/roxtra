@@ -1,8 +1,10 @@
+// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-homeorder.mjs
 // Home order: friends row, Continue, Favorites, then the rest; the Event banner hidden. CSS only, so a React re-render must not undo it.
 // MOCK ONLY: stand-in page at https://www.roblox.com/home with the section wrappers captured live on 2026-12-16 (docs/port/specs/live-selectors.md);
 // everything else on roblox.com is aborted and counted. The "Favorites" row's markup is ASSUMED from the Continue row (same header link, other name).
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
+import { closeWelcome } from "../next/test/discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -26,6 +28,7 @@ const unexpected = [];
 await ctx.route(/(roblox\.com|rbxcdn\.com)/, (r) => { unexpected.push(r.request().url()); r.abort(); });
 await ctx.route("https://www.roblox.com/home*", (r) => r.fulfill({ status: 200, contentType: "text/html", body: HOME }));
 try {
+  await closeWelcome(ctx);
   // every other Home feature off: this test is only about order and the banner
   await setSettings({ "home.usernames": false, "home.status": false, "home.pins": false, "home.privacy": false, "home.playtime": false, "home.continueAccurate": false, "home.continuePrivate": false, "friends.revealBanned": false, "friends.categorize": false, "home.rows": "1" });
   const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message));

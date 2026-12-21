@@ -249,11 +249,11 @@ test("run: a Limited only as the ticked resale, at the ticked price, and owning 
 });
 
 test("private servers: the status is the answer, and a proven renewal frees the next one", async () => {
-  const order = { viewer: 10, kind: "ps_renew", target: "321", name: "My server", price: 100, answer: "status", request: () => ({ url: "https://games.roblox.com/v1/vip-servers/321/subscription", method: "PATCH", collectible: false, body: { active: true, price: 100 } }) };
+  const read = () => ({ viewer: 10, kind: "ps_renew", target: "321", name: "My server", price: 100, answer: "status", since: Date.now(), request: () => ({ url: "https://games.roblox.com/v1/vip-servers/321/subscription", method: "PATCH", collectible: false, body: { active: true, price: 100 } }) }), order = read();
   R.answer = () => ({ status: 502, body: null }); assert.equal((await gate.pay(order)).kind, "unknown");
   R.answer = () => ({ status: 200, body: {} }); assert.equal((await gate.pay(order)).kind, "open"); assert.equal(R.sent.length, 1);
   await gate.proven(10, await gate.open(10, "ps_renew", "321"));
-  assert.equal((await gate.pay(order)).kind, "bought");
+  await new Promise((r) => setTimeout(r, 2)); assert.equal((await gate.pay(read())).kind, "bought");
   assert.deepEqual(M.spendOf("patch", R.sent[0].url, { active: true }), { kind: "ps_renew", target: "321", ids: {} });
   assert.equal(M.spendOf("PATCH", R.sent[0].url, { active: false }), null, "turning it off costs nothing");
 });
@@ -305,4 +305,52 @@ test("run: a tab that slept past its turn buys nothing while another one runs", 
 test("an answer that contradicts itself is unknown", async () => {
   for (const body of [{ purchased: true, statusCode: 500 }, { purchased: true, statusCode: 400, errorMessage: "PriceMismatch" }]) assert.equal(M.readOutcome(200, body).kind, "unknown");
   assert.equal(M.readOutcome(400, { purchased: true }).kind, "unknown");
+});
+
+// ── found by an outside review ──
+const PAYOUT = (uid, more = {}) => ({ uid, kind: "payout", target: "77", quote: 100, since: Date.now(), ...more });
+test("a payout without an answer blocks every manager of the group, not only the one who sent it", async () => { // breaks if the record is keyed by who asks
+  const sent = [], pay = (uid, again) => M.through(M.ledger, PAYOUT(uid), again, async (token) => { sent.push(token); throw new Error("net"); }, () => "done");
+  await assert.rejects(pay(10));
+  assert.ok((await pay(11)).open, "another manager"); assert.ok(await M.ledger.open({ uid: 11, kind: "payout", target: "77" })); assert.equal(sent.length, 1);
+  assert.equal(await M.ledger.open({ uid: 11, kind: "payout", target: "78" }), null, "another group");
+  await assert.rejects(pay(11, true)); assert.equal(new Set(sent).size, 1, "a wanted second try has the first one's key");
+  await M.ledger.settle(11, (await jobs())[0].id, "done", "proof"); assert.equal((await jobs())[0].state, "done", "any manager's read can close it");
+  assert.equal((await M.ledger.reserve(PAYOUT(12, { since: 0 }))).open.state, "done", "paid since the last read, by another manager");
+});
+test("other spends of a group share a record by `payer`, and one saved without it still blocks its sender", async () => {
+  const ad = (uid, payer) => ({ uid, kind: "ads.campaign_create", target: "group:5:9", since: Date.now(), ...(payer ? { payer } : {}) });
+  assert.equal((await M.ledger.reserve(ad(10))).ok, true); assert.equal((await M.ledger.reserve(ad(10, "group:5"))).ok, false);
+  fakeChrome(); await M.ledger.reserve(ad(10, "group:5")); assert.equal((await M.ledger.reserve(ad(11, "group:5"))).ok, false); assert.equal((await M.ledger.reserve(ad(11))).ok, true, "somebody else, with their own Robux");
+});
+test("an order that does not say when it was read is refused, and so is one from the future", async () => { // breaks if `since` is optional again: a payment in between is not seen
+  const { since, ...order } = (await gate.check(HAT)).order;
+  for (const bad of [order, { ...order, since: NaN }, { ...order, since: since + 60_000 }]) assert.deepEqual([(await gate.pay(bad)).code, R.sent.length], ["Unreadable", 0]);
+});
+test("a late refusal without a try id, as MCP sent it, does not close a payment that was tried again", async () => { // breaks if only refusals with a try id are looked at
+  const s = { uid: 10, kind: "ps_renew", target: "91" }, first = await M.ledger.reserve({ ...s, since: Date.now() });
+  await at(121_000, async () => {
+    const again = await tab2.open(10, "ps_renew", "91"); R.answer = () => ({ status: 0, body: null });
+    const r = await tab2.pay({ viewer: 10, kind: "ps_renew", target: "91", name: "Base", price: 100, answer: "status", since: Date.now(), request: () => ({ url: "https://games.roblox.com/v1/vip-servers/91/subscription", body: {}, collectible: false }) }, { again });
+    assert.equal(r.kind, "unknown");
+    await M.ledger.settle(10, first.job.id, "failed"); assert.equal((await jobs())[0].state, "unknown");
+    assert.equal((await M.ledger.reserve({ ...s, since: Date.now() })).ok, false, "no third renewal");
+    await M.ledger.settle(10, first.job.id, "failed", "proof"); assert.equal((await jobs())[0].state, "failed", "a read may close it");
+  });
+});
+test("a read closes nothing as failed while a request is on its way", async () => {
+  const { job } = await M.ledger.reserve({ uid: 10, kind: "ps_renew", target: "91", since: Date.now() }, { id: U(8) });
+  await M.ledger.settle(10, job.id, "failed", "proof"); assert.equal((await jobs())[0].state, "unknown");
+  await M.ledger.settle(10, job.id, "failed", U(8)); assert.equal((await jobs())[0].state, "failed", "its own refusal does");
+});
+for (const [when, on] of [["the last look at whose turn it is", "lease"], ["the record is saved", "reserve"]]) test(`run: closed while ${when}: nothing is sent`, async () => { // breaks if the signal is not looked at after that await
+  const stop = new AbortController(), real = M.ledger[on]; let n = 0;
+  const g = M.createGate({ ...io(), ledger: { ...M.ledger, [on]: async (...a) => { const r = await real(...a); if (++n === (on === "lease" ? 2 : 1)) stop.abort(); return r; } } });
+  const r = await g.run(plan([1, 55], [2, 20]), { viewer: 10, signal: stop.signal, progress() {} });
+  assert.deepEqual([r.bought, r.failed, r.notSent, r.stoppedByUser, R.sent.length], [[], null, ["Asset:1", "Asset:2"], true, 0]);
+  assert.ok((await jobs()).every((j) => j.state === "failed"), "nothing left, so nothing stays open");
+});
+test("one payment: a signal of its own, and the page's, stop it before it is sent", async () => {
+  const stop = AbortSignal.abort(), c = await gate.check(HAT);
+  assert.equal((await gate.pay(c.order, { signal: stop })).code, "Stopped"); assert.equal((await M.createGate({ ...io(), signal: stop }).pay(c.order)).code, "Stopped"); assert.equal(R.sent.length, 0);
 });

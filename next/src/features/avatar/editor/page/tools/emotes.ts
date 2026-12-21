@@ -39,6 +39,7 @@ export const screen: Screen = (e, ctx) => {
       note.textContent = "Saving…";
       let other: EmoteSlots | null = null;
       const r = await send(ctx, e.me, async () => { const now = await slotsNow(ctx); if (diffEmotes(before, now).length) { other = now; return { error: "Your slots were changed somewhere else, so nothing was sent. They are up to date now: press again." }; } return emoteStep(setEmoteSlot(now, slot, x)); }, (id) => x?.assetId === id ? x.name : `#${id}`);
+      if (r.state !== "refused") e.host({ rxEditor: "saved" });
       if (r.state === "done") { have = setEmoteSlot(before, slot, x); const free = have.findIndex((s) => !s); if (x && free >= 0) at = free + 1; note.textContent = x ? `${x.name} is in slot ${slot}.` : `Slot ${slot} is empty.`; }
       else { note.textContent = r.why; have = other ?? await slotsNow(ctx).catch(() => before); }
       draw();

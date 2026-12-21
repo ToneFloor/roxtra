@@ -1,5 +1,5 @@
 // roxtra_badge. A badge costs 100 Robux once the game's free ones for the day are used.
-import { priceGuard, priorSpend, type Spend, spend } from "../../worker/spend";
+import { priceGuard, priorSpend, shared, spend } from "../../worker/spend";
 import { isObj, type Obj, posInt, robux } from "../../worker/value";
 import { given, ids, maybeFlag, maybeText, some, text } from "../args";
 import { askObject, check, fileOf, get, idOf, me, must, req, stop, type Tools, transmit, twoStep, wrong } from "../kit";
@@ -14,7 +14,8 @@ export const badge: Tools[string] = {
   async quota(p, f) { const left = await get(`${ofGame(p)}/free-badges-quota`, f); check(unreadable(feeFor(left), "badge fee")); return { freeBadgesLeft: left, createFee: feeFor(left) }; },
   async create(p, f) {
     const at = ofGame(p), name = text(p, "name", 50), description = maybeText(p, "description", 1000) ?? "", icon = fileOf(p), code = twoStep(p);
-    const s: Spend = { uid: await me(f), kind: "badge", target: `${p.universeId as number}:${name}`, check: `roxtra_badges {"universeId":${p.universeId as number}} (is "${name}" there?) and the Robux balance.` };
+    await me(f); // signed in?
+    const s = await shared({ kind: "badge", target: `${p.universeId as number}:${name}`, check: `roxtra_badges {"universeId":${p.universeId as number}} (is "${name}" there?) and the Robux balance.` });
     // a badge of this name made since the first try proves it; five minutes for clocks that differ
     const prior = await priorSpend(s, p, async (job) => {
       const { data } = must(await askObject(`${at}/badges?limit=100&sortOrder=Desc`, f)).data, b = (Array.isArray(data) ? data as unknown[] : []).find((x): x is Obj => isObj(x) && x.name === name && Date.parse(String(x.created)) > job.at - 300_000);
