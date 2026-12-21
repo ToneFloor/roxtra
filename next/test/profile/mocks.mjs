@@ -45,11 +45,10 @@ const PRICES = { 1001: { price: 100 }, 1002: { price: 5 }, 1003: { price: 8 }, 1
 export const nameOf = (id) => LOOK.assets.find((a) => a.id === id)?.name ?? `Item ${id}`;
 const url = (q) => new URL(q.url()), body = (q) => JSON.parse(q.postData() ?? "{}");
 
-/** `log` gets one word per request that a check counts. `over` wins, also over a wildcard here. */
+/** `log` gets one word per request that a check counts. `over` wins, over the same address here and over a wildcard. */
 export function profileRoutes(log = [], over = {}) {
   const say = (word, json) => (q) => { log.push(word); return { json: typeof json === "function" ? json(q) : json }; };
-  return {
-    ...over,
+  const usual = {
     "https://users.roblox.com/v1/users/authenticated": { id: ME, name: "me", displayName: "Me" },
     [`https://users.roblox.com/v1/users/${THEM}`]: say("joined", { id: THEM, name: "target", displayName: "Target", created: "2020-03-01T00:00:00Z" }),
     "https://users.roblox.com/v1/users": (q) => ({ json: { data: (body(q).userIds ?? []).map((id) => ({ id, name: `user${id}`, displayName: id === THEM ? "Target" : `Friend ${id}` })) } }),
@@ -77,11 +76,13 @@ export function profileRoutes(log = [], over = {}) {
     "https://thumbnails.roblox.com/*": (q) => ({ json: { data: ([...url(q).searchParams].find(([k]) => /Ids$/.test(k))?.[1] ?? "").split(",").filter(Boolean).map((id) => ({ targetId: Number(id), state: "Completed", imageUrl: PIXEL })) } }),
     "https://tr.rbxcdn.com/*": {},
   };
+  return { ...over, ...Object.fromEntries(Object.entries(usual).filter(([address]) => !(address in over))) }; // the first match answers
 }
 
 /** Opens the built extension, runs the checks, and fails when anything the page asked could have changed the account without a mock for it. */
 export async function run(name, settings, checks) {
   const b = await openBrowser({ settings });
+  b.ctx.setDefaultTimeout(5000); b.ctx.setDefaultNavigationTimeout(15_000);
   let n = 0;
   const check = (what, ok, more = "") => { n++; assert.ok(ok, `${what} ${typeof more === "string" ? more : JSON.stringify(more)}`); console.log(`PASS ${what}`); };
   try {
@@ -95,4 +96,4 @@ export async function run(name, settings, checks) {
 export const put = (b, data) => b.worker.evaluate((d) => chrome.storage.local.set(d), data);
 export const stored = (b, key) => b.worker.evaluate(async (k) => (await chrome.storage.local.get(k))[k], key);
 /** Waits for `test` to give something true, and fails when it never does. */
-export const until = async (page, what, test, ms = 10_000) => { for (const end = Date.now() + ms; ;) { const v = await test(); if (v) return v; if (Date.now() > end) throw new Error(`Never happened: ${what}`); await page.waitForTimeout(100); } };
+export const until = async (page, what, test, ms = 5000) => { for (const end = Date.now() + ms; ;) { const v = await test(); if (v) return v; if (Date.now() > end) throw new Error(`Never happened: ${what}`); await page.waitForTimeout(100); } };

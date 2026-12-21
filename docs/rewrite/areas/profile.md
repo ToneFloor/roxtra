@@ -393,6 +393,10 @@ Sections 0 to 8 are the phase 1 spec. Where they differ from this section, this 
 ### Needs
 
 - **avatar:** `offerLook(ctx, look, { title, saveAs? })`, which also saves the look as a new outfit after the same confirm. And a line of extra text in its confirm: which parts are left out or kept. Today my window says that.
+- **avatar, blocks the Outfits tab, outfit links and View outfits:** the outfit gallery is not in the build. `pieces/outfits.ts` and `api/outfits.shared.ts` both get the name `avatar/outfits`, and the shared one wins, so `outfitsPanel` finds no `panel`. Renaming `pieces/outfits.ts` (tried in a throwaway copy as `gallery.ts`) puts it back.
+- **avatar, by reading only:** in `pieces/outfits.ts`, `page()` shows the list when its first answer comes, also over an outfit that `open(id)` has already opened. So a link to one outfit ends on the list.
+- **catalog-buying:** the same name clash. `missing/hidden.ts` and `tiles/hidden.shared.ts` are both `catalog-buying/hidden`, so the page for hidden or removed items finds no `show`.
+- **core:** the build should stop on this. `hear` in `next/build.mjs` compares on-demand files with each other, but not with `sharedFiles`.
 - **foundation:** the `rx-copy` message has no length limit. I refuse more than 300 letters on my side.
 - **core:** `core.js` is almost full. Every feature with `pages: "*"` adds a row to it.
 - **Everybody on the profile page:** the limit is shared and 2.5 KB are left.
@@ -438,7 +442,7 @@ Every other old assertion moved over as it was.
 ### Tests
 
 - Unit: `node --test next/test/profile/*.test.mjs`, 57 checks in 10 files.
-- Browser, **written and never run**: they need open roots. `node next/build.mjs --test`, then with `RX_OUT=dist-next-test`: `node next/test/profile/{profile,copy,reveal,unblock,copyid}.browser.mjs`. Expect to fix a selector or two on the first run.
+- Browser, on the owner's PC only: `node next/build.mjs --test`, then with `RX_OUT=dist-next-test`: `node next/test/profile/{profile,copy,reveal,unblock,copyid}.browser.mjs`. Run at fe7318b: `copy` 14 of 14 and `copyid` 6 of 6 pass. `reveal` and `unblock` stopped on a fault in `mocks.mjs` (its own names replaced the ones of the check). `profile` stopped on the missing outfit gallery (see Needs). The mocks are fixed and wait for a new run; the two outfit checks at the end of `profile` fail until avatar has fixed both points.
 - Old scripts that cover me: `e2e-profile`, `e2e-profileextras`, `e2e-rovalraports`, `e2e-copyoutfit`, `e2e-reveal`, `e2e-unblock`, `e2e-btrextras`, `e2e-profile-requests` (reads the live site), and `unit/e2e-profile-cleanup`.
 - They need changes to run on the new build: roots are closed (use the test build); in Copy outfit the ticks (`co-pick`) moved from the confirm to the window, and `co-wearnow` and `co-save` are gone; `e2e-copyoutfit` must also clear the record of unclear payments between its parts; `#roxtra-profileextras` is no sign for "ready" any more.
 
