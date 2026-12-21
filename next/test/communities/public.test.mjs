@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { load } from "../kit.mjs";
-const m = await load("features/communities/public.shared.ts");
+const m = await load("features/communities/public.ts");
 
 test("community links", () => {
   assert.equal(m.groupIdOf("https://www.roblox.com/communities/123/Some-Name"), 123);
