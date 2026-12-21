@@ -97,7 +97,8 @@ assert.equal(ref(429, null).code, "Flooded");
 assert.match(ref(200, { failureReason: "x", expirationTimeInMinutes: 30 }).message, /30 min/);
 assert.equal(ref(200, { purchased: false, purchaseResult: "Something new" }).kind, "refused");
 assert.match(ref(200, { purchased: false, purchaseResult: "Something new" }).message, /Something new/);
-assert.equal(ref(200, { purchased: true, statusCode: 500 }).kind, "refused", "an error status inside a 200 is not a success");
+// 0.8.0 called this "refused: Nothing was bought", which nobody can know: Buy then worked again with a new key. "unknown" keeps it on record.
+assert.equal(ref(200, { purchased: true, statusCode: 500 }).kind, "unknown", "an error status inside a 200 is not a success, and not a promise that nothing was bought");
 assert.equal(ref(403, { errors: [{ code: 0, message: "Challenge is required to authorize the request" }] }).openPage, true);
 assert.equal(ref(401, null).code, "LoggedOut");
 assert.match(ref(400, { errors: [{ code: 1, message: "Bad <b>thing</b>" }] }).message, /Bad <b>thing<\/b>/, "Roblox text is passed through as text (h() renders text nodes)");

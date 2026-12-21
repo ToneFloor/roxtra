@@ -130,12 +130,12 @@ export function makeChanger(net: Net, turn: <T>(uid: number, run: () => Promise<
       return moved ? { state: "partly", why: failed.why, look, before: p.cur, target: p.out } : { state: "refused", why: failed.why };
     }),
     /** One request that does not touch the worn look: emotes, thumbnail camera, saving an outfit. `build` reads fresh and may refuse. */
-    send: (ctx: Life, as: number, build: () => Promise<Step | { error: string }>, nameOf: (id: number) => string = (id) => `#${id}`): Promise<{ state: "done" } | Failure> => turn(as, async () => {
+    send: (ctx: Life, as: number, build: () => Promise<Step | { error: string }>, nameOf: (id: number) => string = (id) => `#${id}`, /** Another allow list, for a request this one does not know. */ check?: (s: Step) => Step): Promise<{ state: "done" } | Failure> => turn(as, async () => {
       if (!await isSame(ctx, as)) return { state: "refused", why: SWITCHED } as const;
       let step: Step | { error: string };
       try { step = await build(); } catch (e) { return { state: "refused", why: e instanceof UnreadableError ? e.message : "Roblox could not be asked what is saved now, so nothing was changed. Try again." } as const; }
       if ("error" in step) return { state: "refused", why: step.error } as const;
-      return (await sendAll(ctx, as, [step], nameOf)).failed ?? { state: "done" } as const;
+      return (await sendAll(ctx, as, [step], nameOf, check)).failed ?? { state: "done" } as const;
     }),
   };
 }

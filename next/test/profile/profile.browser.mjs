@@ -7,9 +7,11 @@ import { ME, profilePage, profileRoutes, put, run, stored, THEM, until } from ".
 const PROFILE = `/users/${THEM}/profile`, NOTES = `roxtra.profile.notes@${ME}`;
 const order = (page) => page.$$eval(".profile-content>*", (es) => es.filter((e) => e.offsetHeight).map((e) => [e.id || e.className, e.getBoundingClientRect().top]).sort((a, b) => a[1] - b[1]).map((e) => e[0]));
 
-// Limiteds and the tags under the name ask Roblox the same questions as Inventory and About ("may he see it", "who is this"). They are other areas' parts
+// Limiteds, the tags under the name and the hover card ask Roblox the same questions as Inventory and About ("may he see it", "who is this"). They are other areas' parts
 // with checks of their own. Off here, so every question in the log is one of ours.
-const NEIGHBOURS = { "profile.limiteds": false, "completion.enabled": false, "tags.profile": false };
+const NEIGHBOURS = { "profile.limiteds": false, "completion.enabled": false, "tags.profile": false, "peek.enabled": false };
+/** Until nothing in it fades or slides any more: a press on something still half visible does not count (the kit's rule). */
+const still = (page, sel) => until(page, `${sel} stands still`, () => page.locator(sel).evaluate((e) => e.getAnimations({ subtree: true }).length === 0));
 await run("profile", NEIGHBOURS, async (b, check) => {
   await put(b, { "roxtra.profile.notes@77": { [THEM]: "the other account's note" } });
   const log = [], page = await b.page(PROFILE, profilePage(), profileRoutes(log)), count = (w) => log.filter((l) => l === w).length;
@@ -71,7 +73,7 @@ await run("profile", NEIGHBOURS, async (b, check) => {
   check("the other account's note is nowhere", !(await page.locator("body").innerText()).includes("other account's note"));
 
   // the note
-  await row("note").locator(".rx-note").click();
+  await still(page, "#rx-about"); await row("note").locator(".rx-note").click();
   await row("note").locator("textarea").fill("met in Tower Climb <3");
   await page.locator("#close").click(); // closing keeps what was typed
   await until(page, "the note is stored for this account", async () => (await stored(b, NOTES))?.[THEM] === "met in Tower Climb <3");
@@ -111,7 +113,7 @@ await run("profile", NEIGHBOURS, async (b, check) => {
   await fits.locator("#rx-pinv").scrollIntoViewIfNeeded();
   await fits.locator("#rx-pinv .rx-pi-card").first().waitFor();
   check("outfits wait for their tab", !log4.includes("outfits"));
-  await fits.locator("#rx-pinv .rx-cats button", { hasText: "Outfits" }).click();
+  await still(fits, "#rx-pinv-body"); await fits.locator("#rx-pinv .rx-cats button", { hasText: "Outfits" }).click();
   await fits.getByText("Beach Fit").first().waitFor();
   check("the Outfits tab lists them", log4.includes("outfits"));
   await fits.close();

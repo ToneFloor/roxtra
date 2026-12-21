@@ -29,7 +29,7 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
   const names = new Map<number, Person>(), checked = new Set<number>(), checkedRoles = new Set<number>();
 
   // ── what is known ──
-  const rows = (): FriendRequest[] => inbox().all.map((r) => { const p = names.get(r.id); return p ? { ...r, name: p.name, displayName: p.displayName, verified: r.verified || p.verified } : r; });
+  const rows = (): FriendRequest[] => inbox().all.map((r) => { const p = names.get(r.id); return p ? { ...r, name: p.name, displayName: p.displayName, verified: r.verified || p.verified } : { ...r }; }); // new objects: the list looks at a row again only then
   const tagsOf = (r: FriendRequest): Tag[] => computeTags({ ...factsOf(cache, r.id), ...(r.verified ? { verified: true } : {}), ...(r.banned ? { banned: true } : {}), mutual: r.mutual.length }, { now: Date.now(), on, cats });
   const need = on.staff || on.star || on.new || on.veteran;
   const lookAll = async (everyone: boolean) => {
@@ -39,7 +39,7 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
     const got = await lookUp({ signal: life.signal }, ids, { groups: roles, everyone, account: on.new || on.veteran ? "many" : null }, draw).catch(() => ({ failed: true, skipped: false }));
     if (life.signal.aborted) return;
     if (got.failed) for (const i of ids) checked.delete(i); else if (!got.skipped) for (const i of ids) checkedRoles.add(i);
-    note = got.failed ? "Some tags could not be loaded." : "";
+    note = got.failed ? "Some tags failed to load." : "";
     draw();
   };
 
@@ -52,15 +52,26 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
     chips, h("div", { class: "line" }, info, every.el));
   const d = openDialog({ title: "Friend requests", at: "side", body: [top, all], css: CSS, onClose: stop });
 
-  const row = (r: FriendRequest): HTMLElement => {
-    const name = r.displayName || r.name || `User ${r.id}`, tags = tagsOf(r), sent = requestSentText(r.sentAt, Date.now());
-    const more = iconButton({ icon: iFolder, label: `Organize ${name}`, size: "s", onPress: () => { import("./organize").then((m) => m.openOrganize(ctx, more.el, { me, id: r.id, name, friend: false }), () => {}); } });
-    return h("div", { class: "who" }, h("div", null,
-      mask(h("a", { href: `https://www.roblox.com/users/${r.id}/profile`, target: "_blank", rel: "noopener" }, name), "friends"),
-      tip(h("p", { class: "muted small" }, [r.name && `@${r.name}`, r.mutual.length ? `${r.mutual.length} mutual` : "", sent || "Date unknown"].filter(Boolean).join(" · ")), "friends", [r.sentAt ? dateTime(r.sentAt) : "", r.mutual.join(", ")].filter(Boolean).join("\n")),
-      h("div", { class: "tags" }, tags.filter((t) => t.kind !== "mutual").map((t) => { const b = badge(t.label, { color: t.color }); b.title = t.tooltip; return b; }))), on.custom && more.el);
+  /** One row stays the same element while it is there: tags arrive later, and the Organize box may be open on its button. */
+  const paint = new WeakMap<Element, (r: FriendRequest) => void>();
+  const row = (first: FriendRequest): HTMLElement => {
+    let name = "", sig = "";
+    const link = h("a", { href: `https://www.roblox.com/users/${first.id}/profile`, target: "_blank", rel: "noopener" }), under = h("p", { class: "muted small" }), marks = h("div", { class: "tags" });
+    const more = iconButton({ icon: iFolder, label: "Organize", size: "s", onPress: () => { import("./organize").then((m) => m.openOrganize(ctx, more.el, { me, id: first.id, name, friend: false }), () => {}); } });
+    const el = h("div", { class: "who" }, h("div", null, mask(link, "friends"), under, marks), on.custom && more.el);
+    const draw = (r: FriendRequest) => {
+      const tags = tagsOf(r).filter((t) => t.kind !== "mutual"), now = JSON.stringify([r, tags]);
+      if (now === sig) return;
+      sig = now; name = r.displayName || r.name || `User ${r.id}`;
+      link.textContent = name; more.set({ label: `Organize ${name}` });
+      under.textContent = [r.name && `@${r.name}`, r.mutual.length ? `${r.mutual.length} mutual` : "", requestSentText(r.sentAt, Date.now()) || "Date unknown"].filter(Boolean).join(" · ");
+      tip(under, "friends", [r.sentAt ? dateTime(r.sentAt) : "", r.mutual.join(", ")].filter(Boolean).join("\n"));
+      marks.replaceChildren(...tags.map((t) => { const b = badge(t.label, { color: t.color }); b.title = t.tooltip; return b; }));
+    };
+    paint.set(el, draw); draw(first);
+    return el;
   };
-  const shownList = list<FriendRequest>({ label: "Friend requests", items: [], key: (r) => String(r.id), row, rowHeight: 76, scroller: d.body, signal: life.signal });
+  const shownList = list<FriendRequest>({ label: "Friend requests", items: [], key: (r) => String(r.id), row, update: (el, r) => paint.get(el)?.(r), rowHeight: 76, scroller: d.body, signal: life.signal });
   all.append(skeleton("box", { height: 60, count: 5 }));
 
   let drawn = "", pills = new Map<string, ReturnType<typeof chip>>();

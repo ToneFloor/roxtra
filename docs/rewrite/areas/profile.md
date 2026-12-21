@@ -479,6 +479,13 @@ Assertions that changed, with the reason:
 - Missing there: the section order as a whole; links to one outfit (`#rx-outfit-<id>`), which now also work with Inventory off; banned friends' "Unavailable" cards; the second question above the Robux limit or 30 items.
 - `profile.wearing` in the old settings text says "two rows". It is one row. The new settings text is right.
 
+### Payment review, fault 7: closing Copy outfit could still buy
+
+- Cause: the window's stop signal reached the gate's loop, but not the purchase request. `copy/run.ts` now gives it to both, so the core looks at it right before a request leaves.
+- A line that was stopped is told as "Not bought", never as bought. A purchase that had already left still tells its true end; an unknown end stays open and blocked.
+- `next/test/profile/copyrun.test.mjs` closes at every step before the purchase. It fails when the gate gets the page's signal only.
+- Needs, `catalog-buying`: `gate.run` must look at its own `signal` after the last `lease` and right before `io.send`, and report that line in `notSent`. Any other caller that passes a signal only to `run` still has the fault.
+
 ### Not checked
 
 - Phase 3 was written without a build, a type check or a browser (the owner's rule for Cloud). The types of the last edits in `copy/panel.ts` and `reveal/reveal.ts` were only read through.

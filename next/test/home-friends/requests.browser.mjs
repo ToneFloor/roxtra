@@ -24,7 +24,7 @@ try {
 
   await page.evaluate(() => { location.hash = "#!/friends"; });
   await page.locator("#rx-fc-bar").waitFor(); await page.waitForTimeout(600);
-  assert.deepEqual([await page.locator("dialog[open]").count(), await page.locator(".rx-rq-sent").count()], [0, 0], "the panel closes with its tab");
+  assert.deepEqual([await page.getByRole("dialog", { name: "Friend requests" }).count(), await page.locator(".rx-rq-sent").count()], [0, 0], "the panel closes with its tab");
   assert.equal(log.some((l) => /^POST/.test(l)), false, "reads only");
   assert.deepEqual(wrong(b), []);
   console.log("PASS requests");
