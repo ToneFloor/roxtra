@@ -400,11 +400,15 @@ The core and the kit now cover almost everything this list asked for. Still open
 - **accounts:** call `maskOwnPage()` in the Accounts page and its frame. Without it nothing in there is masked. Take `mask` off the frame itself (decision 44). `gear.ts` still imports the old `public.shared.ts`.
 - **home-friends:** apply the saved Home order (`watchLayout`, `homeFrom`, `homePlan`, `homeCss`, `tagSections`), "Hide the event banner", the "Customize Home" button (`openLayout("home")`) and the greeting itself (`greetings()`).
 - **trades-money:** `ui.hideRobuxBonus`.
+- **ui**, known failure: `e2e-dock` "fallback + layout editor" and "the chat bar can still be clicked" fail as long as the side window covers the chat. The checks stay.
+- **trades-money**, for `e2e-dock`: I could not tell these from the Status. I look for buttons named "Spending" and "... insights", the first directly after the `h1`, its panel in the page, with a line that starts with "Spent". Without an `h1` the button has to float above the chat bar.
+- **home-friends**, for `e2e-dock`, `e2e-bars`, `e2e-motd`, `e2e-homelayout`: I look for "Sort and filter" on the requests tab; in `#rx-dev` a first button that opens the list, and a card with a background; in `#rx-pinrow` profile links and a button with "pin" in its name; in `#rx-motd` (112 px high) "Hello, name!", "@name" and one more line; "Customize Home" in the title row, which is left as Roblox drew it when the button goes.
+- **catalog-buying**, for `e2e-dock`: a button named "Block list" in Roblox's filter row, as high as Roblox's own.
 - **Everyone:** mark private values with `mask(el, part)`. A scan that finds a balance without a mark is not written.
 
 ## 7. Tests
 
-**Old browser scripts that cover me** (run on the owner's PC with `RX_OUT=dist-next`):
+**Old browser scripts that cover me** (run on the owner's PC with `RX_OUT=dist-next-test`; what changed in them is in section 10):
 `e2e-streamer`, `e2e-layout`, `e2e-homelayout`, `e2e-bars`, `e2e-motion`, `e2e-lookextras`, `e2e-themepacks`, `e2e-themecreator`, `e2e-motd`, `e2e-dock`. Also `e2e-rovalraports` (hide switches), and streamer checks in `e2e-accounts`, `e2e-navbal`, `e2e-btrextras`, `e2e-settings`.
 `e2e-streamer` part B and `e2e-themepacks` open live logged-out Roblox pages. `unit/themepack-svg` starts Chromium. None of these three run in Cloud.
 
@@ -415,7 +419,7 @@ The core and the kit now cover almost everything this list asked for. Still open
 | `unit/layout` "fromEntries forgets removed items" | Expect the key to stay | It protects bug 3 |
 | `e2e-lookextras` 40-66, `e2e-motion` 53-75 "imports" | Check the rule's effect, not the `@import` line | Small sheets are inlined; the effect checks stay |
 | `e2e-streamer` mock of our panels | Add `data-rx-private` | New marker; same expectations |
-| `e2e-streamer` A8 | Build the new `boot.ts` | Path. Still no observer, timer or request |
+| `e2e-streamer` A8 | Read the four built files that hide things | Path. Still no observer, timer or request |
 | `e2e-btrextras` 208 | Turn the real setting on | It fakes our style tag |
 | `e2e-layout`, `e2e-homelayout`, `e2e-dock` | Editor selectors | New UI |
 
@@ -539,6 +543,32 @@ SHOTS=<folder> node next/test/look/themes.browser.mjs
 node --test next/test/look/svg.browser.mjs
 ```
 
-**Old e2e scripts that cover this area:** `e2e-streamer`, `e2e-layout`, `e2e-homelayout`, `e2e-bars`, `e2e-motion`, `e2e-lookextras`, `e2e-themepacks`, `e2e-themecreator`, `e2e-motd`, `e2e-dock`, `e2e-rovalraports`, and parts of `e2e-accounts`, `e2e-navbal`, `e2e-btrextras`, `e2e-settings`. Those that open the layout editor, the theme packs or the creator look for the old UI's class names and need new selectors; the four new scripts check the same behaviour.
+**Old browser scripts (phase 3).** All ten of mine fit the new pages: `e2e-bars`, `dock`, `homelayout`, `layout`, `lookextras`, `motd`, `motion`, `streamer`, `themecreator`, `themepacks`. Syntax-checked only, never run. Same build, then `RX_OUT=dist-next-test node test/e2e-<name>.mjs`. `layout`, `themepacks` and part B of `streamer` open live logged-out Roblox pages.
+
+- They share `closeWelcome` (the settings tab of a fresh install lies over the page), `press`, `soon` and `deepPages` from `next/test/look/page.mjs`.
+- `e2e-rovalraports` and the streamer checks in `e2e-accounts`, `e2e-navbal`, `e2e-btrextras` and `e2e-settings` belong to other areas.
+
+Checks that differ, apart from selectors and waits:
+
+| Script | Now | Why |
+|---|---|---|
+| `motion`, `lookextras` | "The rules are in our style elements" instead of "the file is imported" | There are no separate files any more. Every effect check stays |
+| `dock` | Distance to the chat bar at most 16 px, was 10 (and exactly 8) | The kit has one spacing |
+| `dock` | The editor opens from the gear menu, not from the page event `roxtra:toggle-layout` | Page events are not trusted |
+| `dock` | New: with everything open, the chat bar can be clicked | It was only implied by the script going on |
+| `layout`, `homelayout` | Rows move with Space and the arrows, or by dragging the grip. Focus stays on the grip | The up and down buttons are gone |
+| `bars` | "No `:has()`" reads every style element of ours, not five | Stricter |
+| `bars` | A real mouse wheel, and the page has to scroll | A made-up wheel event proves less |
+| `bars` | "After a reload" is now "on the next page" | F5 asks for new answers on purpose |
+| `bars` | "Edit in Studio" may be a button: it is pressed, and the address it opens is checked | The kit's button takes no `roblox-studio:` links |
+| `streamer` | New: one element per part with the kit's own mark. Digits are gone (`opacity(0)`), names are blurred | New marker. The old class names are still checked |
+| `streamer` | "No observer, timer or request" reads the four built files that hide things | `src/content` is not in the new build |
+| `themecreator` | "Active, with Edit" is checked after closing the creator | The creator takes the panel's place |
+| `themecreator` | The neutral-colour check covers the whole creator, not three elements | Stricter |
+| `themepacks` | The example pack may have no note at all; removed parts are read in the note fold | Notes are folded |
+
+Gaps these scripts showed, now built:
+- Age group and voice notice asked Roblox again on every page. The answer is kept for the tab for 10 minutes again (`nav/fact.ts`, `next/test/look/fact.test.mjs`).
+- Pressing Customize Home again did not refresh an open editor.
 
 **For FEATURES.md at cut-over** (decision 41): section 1.5, all lines.

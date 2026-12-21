@@ -35,7 +35,7 @@ export const start: Start = (ctx) => {
           ctx.get("discover.tileServers") && button({ label: "View Servers", size: "s", href: serversUrl(g.placeId) }).el) : null) });
       el.removeAttribute("aria-busy");
       await pop.closed;
-    } finally { el.removeAttribute("aria-busy"); free(); }
+    } catch (e) { if (!ctx.signal.aborted) { say("Couldn't show this game's details."); throw e; } } finally { el.removeAttribute("aria-busy"); free(); }
   });
   tooltip(el, "Game info");
   tilePart(ctx, { row: "bottom", order: 1, el });

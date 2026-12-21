@@ -66,7 +66,7 @@ test("block: the person comes from the trade; the decline only after a block tha
   const o = (alsoDecline) => ({ seen: trade(1), decision: decision(1), alsoDecline });
   const w = world(); assert.deepEqual(await blockTrader(o(true), ME, w.io), { blocked: "done", declined: "done" }); assert.deepEqual(w.blocked, [[21, ME]]); assert.deepEqual(w.log.map((e) => e.outcome), ["blocked", "declined"]);
   const no = world(); await blockTrader(o(false), ME, no.io); assert.equal(no.sent.length, 0, "box not ticked");
-  const bad = world({ block: () => ({ kind: "unknown" }) }); assert.deepEqual(await blockTrader(o(true), ME, bad.io), { blocked: "unknown", declined: "" }); assert.equal(bad.sent.length, 0);
+  const bad = world({ block: () => ({ kind: "unknown" }) }); assert.deepEqual(await blockTrader(o(true), ME, bad.io), { blocked: "unknown", declined: "" }); assert.equal(bad.sent.length, 0); assert.deepEqual(bad.log.map((e) => [e.outcome, /may have worked/.test(e.error)]), [["failed", true]], "a block that may have worked leaves a trace");
   const other = world({ viewer: () => 99 }); assert.equal((await blockTrader(o(true), ME, other.io)).blocked, "account"); assert.equal(other.blocked.length, 0);
 });
 test("sameTrade: a copy, another item or not my trade", () => { assert.ok(sameTrade(trade(1), trade(1), ME)); assert.ok(!sameTrade(trade(1), trade(2), ME)); assert.ok(!sameTrade(trade(1), trade(1), 999)); });

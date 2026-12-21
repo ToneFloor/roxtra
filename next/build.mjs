@@ -108,17 +108,18 @@ async function build() {
     early.push({ ...e, out: file, bytes: Buffer.byteLength(out.get(file)) });
   }
   // ── the worker, and its parts: w/<area>-<name>.js, each putting one factory where core/worker/parts.ts finds it ──
-  const workerParts = new Map(), partCall = (code) => code.replace(/import\("rx-part:([^"]+)"\)/g, (_, n) => `__rxPart(${JSON.stringify(n)})`);
+  // every import() is heard, also in a public.ts function the worker drops: only what is left in the code is a part
+  const heard = new Map(), workerParts = new Map(), left = (code) => { for (const [name, file] of heard) if (code.includes(`"rx-part:${name}"`)) workerParts.set(name, file); return code; }, partCall = (code) => code.replace(/import\("rx-part:([^"]+)"\)/g, (_, n) => `__rxPart(${JSON.stringify(n)})`);
   const MODULES = found.workers.map((w, i) => `import { worker as w${i} } from ${JSON.stringify("./" + rel(w))};`).join("\n") + `\nexport const MODULES = [${found.workers.map((_, i) => "w" + i)}];\n`;
-  const background = async () => checkWorker("background.js", await bundle("background.js", { entryPoints: [path.join(SRC, "core/worker/main.ts")], extra: { "rx:worker": MODULES + `export const PARTS = ${JSON.stringify([...workerParts.keys()])};` } }, [workerPlugin(exportsOf, hear(workerParts))]));
-  await background();
+  const background = async () => checkWorker("background.js", await bundle("background.js", { entryPoints: [path.join(SRC, "core/worker/main.ts")], extra: { "rx:worker": MODULES + `export const PARTS = ${JSON.stringify([...workerParts.keys()])};` } }, [workerPlugin(exportsOf, hear(heard))]));
+  await background(); left(out.get("background.js"));
   for (let more = workerParts.size > 0; more;) {
     more = false;
     for (const [name, file] of [...workerParts]) if (!parts.has("worker " + name)) {
       more = true;
-      const r = await esbuild.build({ ...base, stdin: { contents: `export * from ${JSON.stringify("./" + rel(file))};`, resolveDir: SRC, loader: "ts" }, format: "esm", outdir: "x", plugins: [tablesPlugin(tables), rulesPlugin, workerPlugin(exportsOf, hear(workerParts), true)] });
+      const r = await esbuild.build({ ...base, stdin: { contents: `export * from ${JSON.stringify("./" + rel(file))};`, resolveDir: SRC, loader: "ts" }, format: "esm", outdir: "x", plugins: [tablesPlugin(tables), rulesPlugin, workerPlugin(exportsOf, hear(heard), true)] });
       checkWorker(name, Object.values(r.metafile.outputs)[0].inputs);
-      const code = `__rxPut(${JSON.stringify(name)},${partCall(toFactory(r.outputFiles[0].text, name)).replace(/^export default /, "").replace(/;\n$/, "")});\n`, at = `w/${name.replace("/", "-")}.js`;
+      const code = `__rxPut(${JSON.stringify(name)},${partCall(toFactory(left(r.outputFiles[0].text), name)).replace(/^export default /, "").replace(/;\n$/, "")});\n`, at = `w/${name.replace("/", "-")}.js`;
       out.set(at, code);
       parts.set("worker " + name, { file: at, bytes: Buffer.byteLength(code), needs: [], inputs: new Map() });
     }

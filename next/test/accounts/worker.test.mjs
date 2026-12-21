@@ -564,7 +564,7 @@ for (const write of [async () => null, async (c) => ({ ...c })]) {
   assert.equal(calls, 0); assert.equal(live.value, val("A1b2")); assert.equal(local.d["rx.accounts.restore"], undefined);
 }
 chrome.cookies.set = writeCookie; auth = byJar;
-for (const [label, tag, status] of [["removed on rejection", null, 401], ["rotated", "R0ta", 200], ["changed despite network error", "Fr4k", 503]]) {
+for (const [label, tag, status] of [["removed on rejection", null, 401], ["changed despite network error", "Fr4k", 503]]) {
   live = as("A1b2"); auth = () => { live = tag ? as(tag) : null; return new Response(JSON.stringify(PEOPLE.B0b2), { status }); };
   const [failed, queued] = await Promise.all([send("preview", { cookie: val("B0b2") }), send("preview", { cookie: val("Fr4k") })]);
   assert.equal(failed.ok, false, label); assert.equal(queued.ok, false, label);
@@ -573,6 +573,20 @@ for (const [label, tag, status] of [["removed on rejection", null, 401], ["rotat
   assert.equal((await send("resolveRecovery", { ticket: r.recovery.ticket, action: "restore" })).ok, true);
   assert.equal(live.value, val("A1b2"));
 }
+
+// Changed from 0.8.0 (its case "rotated"): the pasted login was replaced by a newer one of the same person, as Roblox does when it renews. 0.8.0 left
+// that person signed in. Now the browser gets back the login it had, and the newer one is what "Save" keeps.
+live = as("A1b2"); auth = () => { live = as("R0ta"); return PEOPLE.B0b2; };
+r = await send("preview", { cookie: val("B0b2") });
+assert.equal(r.ok, true, r.error); assert.equal(r.info.userId, PEOPLE.B0b2.id);
+assert.equal(live.value, val("A1b2")); assert.equal(local.d["rx.accounts.restore"], undefined);
+await send("cancelPending", { ticket: r.ticket });
+// Replaced by somebody else's login: that is a sign-in in another tab. Still refused, still theirs, still a question.
+live = as("A1b2"); let first = true; auth = () => { if (!first) return byJar(); first = false; live = as("Fr4k"); return PEOPLE.B0b2; };
+r = await send("preview", { cookie: val("B0b2") });
+assert.equal(r.code, "changed"); assert.equal(live.value, val("Fr4k"));
+auth = byJar; r = await send("state"); assert.ok(r.recovery?.canRestore);
+assert.equal((await send("resolveRecovery", { ticket: r.recovery.ticket, action: "restore" })).ok, true); assert.equal(live.value, val("A1b2"));
 
 // A conflict observed by the first check stays ambiguous even if the candidate reappears before cleanup.
 const readCookie = chrome.cookies.get;

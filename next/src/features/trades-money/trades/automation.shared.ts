@@ -2,7 +2,7 @@
 // saved now: a second tab keeps its rules, and a failed read never leads to a save.
 import { change, onSaved, saved } from "../saved";
 import type { View } from "./store.shared";
-import { addAudit, auditFor, markEvaluated, normalizeRules, parseAutomation, skippedAudit, wouldOutcome, type AuditEntry, type Automation, type Decision, type Rules } from "./rules";
+import { addAudit, auditFor, markEvaluated, mergeRules, normalizeRules, parseAutomation, skippedAudit, wouldOutcome, type AuditEntry, type Automation, type Decision, type Rules } from "./rules";
 
 // Loaded once with it: every part of the panel that judges or logs uses these.
 export { evaluateTrade, hasAnyRule, isOpenTrade, normalizeRules, timeAgo, type AuditEntry, type Decision, type Direction, type Rules } from "./rules";
@@ -20,10 +20,10 @@ export async function loadAutomation(view: View, me: number | null, run: () => v
   uid = me;
   try { if (!me) throw new Error("Nobody is signed in"); set(parseAutomation(await saved(me, KEY, "tr"))); onSaved({ undo }, me, KEY, (raw) => { set(parseAutomation(raw)); }); } catch { automation.error = "Your trade rules could not be read. Nothing is judged and nothing is saved."; run(); }
 }
-const edit = (f: (a: Automation) => Automation | null) => change<Automation>(uid, KEY, parseAutomation, f).then((a) => { set(a); return a; });
+const edit = (f: (a: Automation) => Automation | null) => change<Automation>(uid, KEY, parseAutomation, f, "tr").then((a) => { set(a); return a; });
 
-/** New rules: every trade is judged again. */
-export const saveRules = (raw: unknown): Promise<unknown> => edit((a) => ({ ...a, rules: normalizeRules(raw), evaluated: [] }));
+/** Saves what differs between the form and what it showed (`was`). Every trade is judged again. */
+export const saveRules = (form: unknown, was: unknown): Promise<unknown> => edit((a) => ({ ...a, rules: mergeRules(a.rules, normalizeRules(was), normalizeRules(form)), evaluated: [] }));
 export const addLog = (list: readonly AuditEntry[]): Promise<unknown> => edit((a) => ({ ...a, audit: addAudit(a.audit, list) }));
 export const clearLog = (): Promise<unknown> => edit((a) => ({ ...a, audit: [], evaluated: [] }));
 /** What a dry run would have done, once per trade. Only for the rules they were judged by: another tab may have saved new ones. */

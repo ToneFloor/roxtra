@@ -1,10 +1,11 @@
-// Clean messages view (content/messages.ts) on a stand-in /my/messages page with every Roblox API mocked: no live page load, no live call.
+// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-messages.mjs
+// The messages view (discover-chat/messages) on a stand-in /my/messages page with every Roblox API mocked: no live page load, no live call.
 // Checks: mounts at the top of #content (in the page flow, clear of the chat bar), light + dark, tabs and paging, opening a message sends
 // nothing, no action buttons while messages.actions is off, with it on every write waits for a confirm (Cancel sends nothing), the
 // confirmed write sends exactly the ticked ids, and Hide folds the view.
-import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import path from "node:path"; import fs from "node:fs"; import os from "node:os";
+import { closeWelcome, shown as whole, until } from "../next/test/discover-chat/world.mjs";
+import path from "node:path"; import fs from "node:fs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
 const ctx = await launchTempContext("rx-msg-", { channel: "chromium", headless: true, viewport: { width: 1280, height: 1000 },
@@ -34,7 +35,14 @@ const calls = []; const writes = []; const posted = []; let haveToken = false;
 const ignorable = (m) => /rbxcdn\.com|Maximum call stack/.test(m);
 const notBlue = (c) => { const [r, g, b] = c.match(/\d+(\.\d+)?/g).map(Number); return !(b > r + 40 && b > g + 20); };
 try {
+  await closeWelcome(ctx);
   const page = await ctx.newPage(); const errs = [];
+  page.setDefaultTimeout(10000);
+  // our view is the first thing in #content; its rows, found by the subject in their name
+  const view = page.locator("#content > [data-rx-slot]"), rows = view.locator(".row"), row = (subject) => rows.filter({ has: page.getByRole("button", { name: `: ${subject}` }) }), open = (subject) => view.getByRole("button", { name: `: ${subject}` }), pane = view.locator(".pane");
+  const act = (name) => view.locator(".tools").getByRole("button", { name }), tick = (subject) => view.getByRole("checkbox", { name: `Tick ${subject}` });
+  const ask = page.getByRole("alertdialog"), answer = async (name) => { await ask.getByRole("button", { name, exact: true }).click(); await ask.waitFor({ state: "detached" }); };
+  const three = async () => { await until("three messages", async () => (await rows.count()) === 3, 15000); };
   page.on("pageerror", e => { if (!ignorable(e.stack ?? e.message)) errs.push(e.message); });
   page.on("request", r => { const u = r.url(); if (/roblox\.com/.test(u) && !/www\.roblox\.com\/my\/messages/.test(u)) calls.push(r.method() + " " + u); if (/roblox\.com/.test(u) && !["GET", "OPTIONS"].includes(r.method())) writes.push(r.method() + " " + u); });
   await ctx.route(u => u.protocol !== "chrome-extension:", r => r.abort());
@@ -56,74 +64,85 @@ try {
   for (const t of ["dark", "light"]) {
     theme = t;
     await page.goto(`${ORIGIN}/my/messages?t=${t}#!/inbox`, { waitUntil: "domcontentloaded" });
-    await page.waitForFunction(() => document.querySelectorAll("#rx-msg li[data-id]").length === 3, null, { timeout: 15000 });
-    check(`${t}: view is the first child of #content, Roblox's app still below`, await page.$eval("#content", c => c.firstElementChild?.id === "rx-msg" && !!c.querySelector("#roblox-messages-app")));
-    check(`${t}: unread rows marked, read rows not`, (await page.$$eval("#rx-msg li.rx-unread", e => e.map(x => x.dataset.id))).join() === "1,3");
-    const fg = await page.$eval("#rx-msg h2", e => [getComputedStyle(e).color, getComputedStyle(document.querySelector("#rx-msg .rx-mbox")).backgroundColor]);
+    await three();
+    check(`${t}: view is the first child of #content, Roblox's app still below`, await page.$eval("#content", c => c.firstElementChild?.hasAttribute("data-rx-slot") && !!c.querySelector("#roblox-messages-app")));
+    const unread = await view.locator(".row.new").getByRole("button").evaluateAll(l => l.map(x => x.getAttribute("aria-label")));
+    check(`${t}: unread rows marked, read rows not`, unread.join() === "Unread. User 1: Hello there,Unread. User 3: Group shout", unread.join());
+    const fg = [await view.getByRole("heading", { name: "Messages", exact: true }).evaluate(e => getComputedStyle(e).color), await view.locator(".card").evaluate(e => getComputedStyle(e).backgroundColor)];
     check(`${t}: text and surface follow the theme`, t === "dark" ? fg[0] === "rgb(247, 247, 248)" && fg[1] === "rgb(25, 26, 31)" : fg[0] === "rgb(18, 18, 21)" && fg[1] === "rgb(247, 247, 248)", fg.join(" / "));
-    check(`${t}: unread dot is not blue or purple`, notBlue(await page.$eval("#rx-msg li.rx-unread .rx-dot", e => getComputedStyle(e).backgroundColor)));
+    const dot = await view.locator(".row.new .dot").first().evaluate(e => getComputedStyle(e).backgroundColor);
+    check(`${t}: unread dot is there and not blue or purple`, notBlue(dot) && !/, 0\)$/.test(dot), dot);
     await page.screenshot({ path: path.join(OUT, `messages-${t}.png`) });
   }
-  check("in the page flow: nothing fixed or sticky", await page.$$eval("#rx-msg, #rx-msg *", e => e.every(x => !["fixed", "sticky"].includes(getComputedStyle(x).position))));
-  const ov = await page.evaluate(() => { const a = document.querySelector("#rx-msg").getBoundingClientRect(), b = document.querySelector("#chat-container").getBoundingClientRect(); return !(a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom); });
-  check("view does not sit under the chat bar", !ov);
-  check("no action buttons while messages.actions is off", !(await page.$("#rx-msg [data-act], #rx-msg [data-one], #rx-msg li input[type=checkbox]")));
+  check("in the page flow: nothing fixed or sticky", !["fixed", "sticky"].includes(await view.evaluate(e => getComputedStyle(e).position)) && await view.locator("*").evaluateAll(e => e.length > 20 && e.every(x => !["fixed", "sticky"].includes(getComputedStyle(x).position))));
+  const [va, vb] = [await view.boundingBox(), await page.locator("#chat-container").boundingBox()];
+  check("view does not sit under the chat bar", va.x + va.width <= vb.x || va.x >= vb.x + vb.width || va.y + va.height <= vb.y || va.y >= vb.y + vb.height, JSON.stringify([va, vb]));
+  check("no action buttons while messages.actions is off", (await view.getByRole("button", { name: /^(Mark|Archive|Move)/ }).count()) === 0 && (await view.getByRole("checkbox").count()) === 0);
 
+  await page.waitForTimeout(500); // the pictures were asked for
   const before = calls.length;
-  await page.click("#rx-msg li[data-id='1']");
-  await page.waitForSelector("#rx-msg .rx-pane h3");
-  check("opening a message shows it", (await page.$eval("#rx-msg .rx-pane", e => e.textContent)).includes("second line"));
+  await open("Hello there").click();
+  await pane.getByRole("heading", { name: "Hello there" }).waitFor();
+  check("opening a message shows it", (await pane.innerText()).includes("second line"));
+  check("an open message has no action buttons either while messages.actions is off", (await pane.getByRole("button").count()) === 0);
+  await page.waitForTimeout(300);
   check("opening a message sends nothing (not marked read)", calls.length === before && writes.length === 0, calls.slice(before).join(" "));
-  check("still unread after reading", await page.$eval("#rx-msg li[data-id='1']", e => e.classList.contains("rx-unread")));
+  check("still unread after reading", (await view.locator(".row.new").filter({ has: open("Hello there") }).count()) === 1);
 
-  await page.click("#rx-msg [data-nav=next]");
-  await page.waitForFunction(() => document.querySelector("#rx-msg li[data-id='4']"), null, { timeout: 8000 });
+  await view.getByRole("button", { name: "Next" }).click();
+  await open("Older one").waitFor();
   check("Next loads page 2 (pageNumber=1)", calls.some(c => /messageTab=Inbox&pageNumber=1&pageSize=20/.test(c)));
-  for (const [tab, id] of [["sent", "6"], ["news", "7"], ["archive", "5"]]) {
-    await page.click(`#rx-msg [role=tab][data-tab=${tab}]`);
-    await page.waitForFunction((i) => document.querySelector(`#rx-msg li[data-id='${i}']`), id, { timeout: 8000 });
+  for (const [tab, subject] of [["Sent", "My reply"], ["News", "Roblox news"], ["Archive", "Archived note"]]) {
+    await view.getByRole("tab", { name: tab }).click();
+    await open(subject).waitFor();
     check(`${tab} tab lists its messages`, true);
-    if (tab === "sent") check("Sent rows show the recipient", (await page.$eval("#rx-msg li[data-id='6'] .rx-who", e => e.textContent)) === "To User 1");
+    if (tab === "Sent") check("Sent rows show the recipient", (await row(subject).locator(".tx > :first-child").textContent()) === "To User 1");
   }
 
   // ── actions on: confirm gating ──
   await setSettings({ "messages.actions": true });
   await page.goto(`${ORIGIN}/my/messages?actions=1#!/inbox`, { waitUntil: "domcontentloaded" });
-  await page.waitForFunction(() => document.querySelectorAll("#rx-msg li[data-id] input[type=checkbox]").length === 3, null, { timeout: 15000 });
-  check("with the option on, ticks and actions appear", (await page.$$eval("#rx-msg [data-act]", e => e.map(x => x.dataset.act))).join() === "read,unread,archive");
-  await page.click("#rx-msg li[data-id='1'] input[type=checkbox]");
-  await page.click("#rx-msg li[data-id='2'] input[type=checkbox]");
-  await page.click("#rx-msg [data-act=read]");
-  await page.waitForSelector("#rx-confirm");
-  const cf = await page.$eval("#rx-confirm", e => e.textContent);
+  await three();
+  await until("ticks", async () => (await rows.getByRole("checkbox").count()) === 3);
+  check("with the option on, every message can be ticked; nothing ticked: no action yet", (await act(/^(Mark|Archive|Move)/).count()) === 0);
+  for (const subject of ["Hello there", "Trade offer"]) { await whole(tick(subject)); await tick(subject).check(); } // the rows fade in
+  const names = await act(/^(Mark|Archive|Move)/).allTextContents();
+  check("one read and one unread ticked: all three actions, each with how many it changes", names.map(x => x.trim()).join() === "Mark read (1),Mark unread (1),Archive (2)", names.join());
+  await act("Mark read (1)").click();
+  const cf = await ask.innerText();
   check("Mark read confirm lists only the unread ticked message", /Mark 1 message as read\?/.test(cf) && cf.includes("Hello there") && !cf.includes("Trade offer"), cf);
-  await page.click("#rx-confirm .rx-cf-no");
+  await answer("Cancel");
   await page.waitForTimeout(400);
   check("Cancel sends nothing", writes.length === 0, writes.join(" "));
-  await page.click("#rx-msg [data-act=archive]");
-  await page.waitForSelector("#rx-confirm");
-  await page.click("#rx-confirm .rx-cf-yes");
-  await page.waitForFunction(() => !document.querySelector("#rx-msg li[data-id='1']") && !document.querySelector("#rx-msg li[data-id='2']"), null, { timeout: 8000 });
+  await act("Archive (2)").click();
+  await answer("Archive");
+  await until("both rows gone", async () => (await rows.count()) === 1 && (await open("Group shout").count()) === 1, 8000);
   check("confirmed Archive sends exactly the ticked ids, once", posted.length === 1 && /\/archive$/.test(posted[0].url) && JSON.stringify(posted[0].body) === '{"messageIds":[1,2]}', JSON.stringify(posted));
-  await page.click("#rx-msg li[data-id='3']");
-  await page.click("#rx-msg [data-one=read]");
-  await page.waitForSelector("#rx-confirm");
-  await page.click("#rx-confirm .rx-cf-yes");
-  await page.waitForFunction(() => !document.querySelector("#rx-msg li[data-id='3']").classList.contains("rx-unread"), null, { timeout: 8000 });
+  await open("Group shout").click();
+  const one = pane.getByRole("button", { name: "Mark read", exact: true });
+  await whole(one); await one.click();
+  await answer("Mark read");
+  await until("read", async () => (await rows.count()) === 1 && (await view.locator(".row.new").count()) === 0, 8000);
   check("single Mark read posts one id and updates the row", posted.length === 2 && /mark-read$/.test(posted[1].url) && JSON.stringify(posted[1].body) === '{"messageIds":[3]}');
   check("every write followed a confirm (2 confirms, 2 writes + 1 csrf handshake)", writes.filter(w => w.startsWith("POST")).length === 3, writes.join(" "));
-  await page.evaluate(() => document.querySelector("#rx-msg [data-one]")?.click());
+  const left = pane.getByRole("button", { name: "Archive", exact: true });
+  await whole(left); await left.evaluate(e => e.click());
   await page.waitForTimeout(300);
-  check("a page script click() does nothing", !(await page.$("#rx-confirm")) && posted.length === 2);
+  check("a page script click() does nothing", (await ask.count()) === 0 && posted.length === 2);
 
-  await page.click("#rx-msg .rx-fold");
-  check("Hide folds the view to its header", await page.$eval("#rx-msg", e => e.classList.contains("rx-folded") && !e.querySelector(".rx-mbox")));
+  const card = view.locator(".card"), fold = (name) => view.getByRole("button", { name, exact: true });
+  await fold("Hide").click();
+  await card.waitFor({ state: "hidden" });
+  check("Hide folds the view to its header", (await fold("Show").getAttribute("aria-expanded")) === "false" && await view.getByRole("heading", { name: "Messages", exact: true }).isVisible());
+  const listed = () => calls.filter(c => /privatemessages/.test(c)).length, had = listed();
   await page.reload({ waitUntil: "domcontentloaded" });
-  await page.waitForSelector("#rx-msg .rx-fold");
-  check("folded state is remembered", await page.$eval("#rx-msg", e => e.classList.contains("rx-folded")));
-  await page.click("#rx-msg .rx-fold");
+  await fold("Show").waitFor();
+  await page.waitForTimeout(500);
+  check("folded state is remembered, and nothing is asked while folded", !(await card.isVisible()) && listed() === had);
+  await fold("Show").click();
+  await card.waitFor();
   await setSettings({ "messages.view": false });
-  await page.waitForFunction(() => !document.querySelector("#rx-msg"), null, { timeout: 5000 });
+  await view.waitFor({ state: "detached", timeout: 5000 });
   check("turning the option off removes the view", true);
   check("no page errors", errs.length === 0, errs.join(" | "));
 } catch (e) { check("run", false, e.stack); }

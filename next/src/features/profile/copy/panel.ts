@@ -6,7 +6,7 @@ import { freshViewer, whoIs } from "../../../core/net";
 import { thumb } from "../../../core/lookups";
 import { button, enter, icon, mask } from "../../../ui";
 import { rollingNumber, skeleton } from "../../../ui/flow.shared";
-import { checkbox } from "../../../ui/forms.shared";
+import { checkbox, textField } from "../../../ui/forms.shared";
 import { iCheck } from "../../../ui/icons";
 import { toast } from "../../../ui/toast.shared";
 import { confirm, openDialog } from "../../../ui/window.shared";
@@ -48,9 +48,12 @@ function panel(page: Ctx, t: CopyTarget): Panel {
   const halt = button({ label: "Stop", onPress: () => { stop?.abort(); halt.set({ label: "Stopping after this item", disabled: true }); } });
   for (const [b, name] of [[wear, "co-wear"], [both, "co-buywear"], [pay, "co-buy"], [halt, "co-stop"]] as const) b.el.setAttribute("data-rx", name);
   halt.el.hidden = true;
+  const name = textField({ label: "Name of the new outfit", hideLabel: true, maxLength: 100 }), save = checkbox({ label: "Also save as a new outfit", checked: false, onChange: (on) => { name.el.hidden = !on; if (on) void enter(name.el, { from: "up" }); } });
+  save.el.setAttribute("data-rx", "co-save"); name.el.setAttribute("data-rx", "co-save-name"); name.el.hidden = true;
+  const keep = h("div", { class: "cp-save", hidden: true }, save.el, name.el);
   const win = openDialog({
     title: "Copy outfit", size: "l", closed: true, css: CSS, actions: [halt.el, wear.el, both.el, pay.el],
-    body: h("div", { class: "cp" }, h("div", { class: "cp-side" }, pic, what, look, sizes, sums, cant, hint, said), list),
+    body: h("div", { class: "cp" }, h("div", { class: "cp-side" }, pic, what, look, sizes, sums, cant, hint, keep, said), list),
     onClose() {
       open = false; view.abort();
       if (!stop) return;
@@ -117,7 +120,8 @@ function panel(page: Ctx, t: CopyTarget): Panel {
   const never = () => { const no = totals(all, null).cantBuy.filter((l) => l.status !== "unknown"); return no.length ? `Can't be bought (${no.length}): ${names(no)}` : ""; };
   function count(): void {
     const buying = plan(), sum = planRobux(buying), shop = totals(all.filter((l) => !left.has(l.key)), cash, (price) => { const q = tier && plusQuote({ price, tier }); return q ? { plus: q.plus, assumed: tier?.assumed ?? false } : null; });
-    const sure = !!me && !checking, parts = all.filter((l) => l.kind === "Asset"), blind = parts.filter((l) => l.owned === null), rest = cash === null ? null : cash - sum;
+    const sure = !!me && !checking; keep.hidden = !sure;
+    const parts = all.filter((l) => l.kind === "Asset"), blind = parts.filter((l) => l.owned === null), rest = cash === null ? null : cash - sum;
     n.own.textContent = sure ? `${parts.filter((l) => l.status === "owned").length} of ${parts.length}${blind.length ? "+" : ""}` : me ? "Checking…" : "Log in to see";
     n.cost.set({ value: sum });
     n.plus.textContent = shop.plusRobux === null ? "" : `${shop.plusAssumed ? "~" : ""}${R(shop.plusRobux + sum - shop.missingRobux)}`; atPlus.hidden = shop.plusRobux === null; atPlus.querySelector("dt")!.textContent = shop.plusAssumed ? "With Plus (estimate)" : "With Plus";
@@ -148,11 +152,12 @@ function panel(page: Ctx, t: CopyTarget): Panel {
     if (!want) return;
     if (await freshViewer(ctx) !== me) throw new Error("Your Roblox account changed. Nothing was changed. Close this and open it again.");
     const own = new Set(all.filter((l) => l.kind === "Asset" && l.status === "owned").map((l) => l.id)), { look: next, left: out, kept } = ownedLook(want.look, own, await wearing(ctx));
-    tell([out.length && `Left out, you don't own them (${out.length}): ${names(out)}.`, kept.length && `Kept from your avatar for those slots: ${names(kept)}.`].filter(Boolean).join(" ")); // offerLook has no room for it yet
-    const end = await offerLook(page, next, { title: "Wear what you own of this look?" });
-    if (!open) return;
-    if (end === "cancelled") return tell("");
-    tell({ done: "Done. Your avatar now wears what you own of this look.", refused: "Roblox did not accept the change.", unknown: "Roblox did not answer, so it may have worked. Look at your avatar before you try again." }[end], end !== "done");
+    const note = [out.length && `Left out, you don't own them (${out.length}): ${names(out)}.`, kept.length && `Kept from your avatar for those slots: ${names(kept)}.`].filter(Boolean).join(" ");
+    let saved: { ok: boolean; text: string } | null = null as { ok: boolean; text: string } | null;
+    const end = await offerLook(page, next, { title: "Wear what you own of this look?", ...(note ? { note } : {}), ...(name.el.hidden ? {} : { saveAs: name.input.value, onSaved: (ok: boolean, text: string) => { saved = { ok, text }; } }) });
+    if (!open || end === "cancelled") return;
+    if (end === "refused" && saved) return tell(saved.text, true); // the name can't be used: nothing was sent
+    tell([{ done: "Done. Your avatar now wears what you own of this look.", refused: "Roblox did not accept the change.", unknown: "Roblox did not answer, so it may have worked. Look at your avatar before you try again." }[end], saved?.text].filter(Boolean).join(" "), end !== "done" || saved?.ok === false);
   }
 
   async function buy(thenWear: boolean): Promise<void> {
@@ -197,7 +202,7 @@ function panel(page: Ctx, t: CopyTarget): Panel {
   async function load(): Promise<void> {
     me = await whoIs(ctx);
     want = await wanted(ctx, t);
-    what.textContent = want.title;
+    what.textContent = want.title; name.set({ value: want.title.replace(/^What (.+) wears now$/, "$1's look").replace(/^What they wear now$/, "Copied look").slice(0, 60) });
     void want.picture.then((u) => { if (u) { pic.src = u; void enter(pic, { from: "fade" }); } }, () => {});
     look.replaceChildren(want.look.type ?? "", ...(want.look.colors ? colorList(want.look.colors) : []).map((c) => h("i", { role: "img", "aria-label": `${c.label} ${c.hex}`, title: `${c.label} ${c.hex}`, style: { background: c.hex } })));
     const s = want.look.scales, pct = (v: number) => `${Math.round(v * 100)}%`;

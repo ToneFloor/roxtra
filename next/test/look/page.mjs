@@ -2,9 +2,10 @@
 import assert from "node:assert/strict";
 
 const item = (href, name) => `<li><a href="${href}"><span class="icon"></span><span>${name}</span></a></li>`;
-/** Like Roblox: the menu is drawn when it opens and thrown away when it closes. */
-const GEAR = `<li id="navbar-settings"><button aria-controls="gear" data-state="closed" style="width:40px;height:40px">Gear</button><div id="gear"></div></li>`;
 const MENU = `<div role="menu"><a role="menuitem" href="/my/account"><span>Settings</span></a><a role="menuitem" href="/logout"><span>Log out</span></a></div>`;
+/** Like Roblox: the menu is drawn when it opens and thrown away when it closes. */
+export const GEAR = `<li id="navbar-settings"><button aria-controls="gear" data-state="closed" style="width:40px;height:40px">Gear</button><div id="gear"></div></li>
+<script>document.querySelector("#navbar-settings button").addEventListener("click", (e) => { const b = e.currentTarget, open = b.dataset.state !== "open"; b.dataset.state = open ? "open" : "closed"; document.getElementById("gear").innerHTML = open ? ${JSON.stringify(MENU).replace(/</g, "\\u003c")} : ""; });</script>`;
 export const sitePage = ({ content = "", mode = "dark", signedIn = true, css = "" } = {}) => `<!doctype html><html><head><title>mock</title>${signedIn ? `<meta name="user-data" data-userid="1" data-name="me">` : ""}
 <style>body{margin:0;--color-surface-0:#121215;background:#121215;color:#eee}ul{list-style:none;margin:0;padding:0}#header{position:fixed;inset:0 0 auto 0;height:44px;display:flex;gap:16px;background:#191a1f}#header ul{display:flex;gap:16px}
 #left-navigation-container{position:fixed;top:44px;left:0;width:289px;height:700px}#left-navigation-container nav>ul{display:flex;flex-direction:column}#left-navigation-container li{height:40px}.content{margin:60px 0 0 300px;min-height:1200px}${css}</style></head>
@@ -12,8 +13,7 @@ export const sitePage = ({ content = "", mode = "dark", signedIn = true, css = "
 <ul class="nav rbx-navbar"><li><a href="/charts">Charts</a></li><li><a href="/catalog">Marketplace</a></li><li><a href="/create">Create</a></li></ul>
 <ul><li id="navbar-robux"><span id="nav-robux-amount">1,234</span></li><li class="age-bracket-label"><span class="age-bracket-label-username">me</span></li>${GEAR}</ul></div>
 <div id="left-navigation-container"><div class="left-nav"><div><div><nav><ul>${item("/users/profile", "").replace("</a>", "<div><span>me</span></div></a>")}${item("/home", "Home")}${item("/users/friends", "Friends")}${item("/my/avatar", "Avatar")}${item("/trades", "Trade")}${item("/plus", "Plus")}</ul></nav></div></div></div></div>
-<div class="content">${content}</div>
-<script>document.querySelector("#navbar-settings button").addEventListener("click", (e) => { const b = e.currentTarget, open = b.dataset.state !== "open"; b.dataset.state = open ? "open" : "closed"; document.getElementById("gear").innerHTML = open ? ${JSON.stringify(MENU).replace(/</g, "\\u003c")} : ""; });</script></body></html>`;
+<div class="content">${content}</div></body></html>`;
 
 export async function until(read, want, what, ms = 4000) {
   let last;
@@ -22,9 +22,30 @@ export async function until(read, want, what, ms = 4000) {
     if (Date.now() > end) assert.fail(`${what}: got ${last instanceof Error ? last.message : JSON.stringify(last)}, wanted ${want}`);
   }
 }
+/** Read until it is right, and give back what was read last, right or not: for a check that prints what it saw. */
+export async function soon(read, ok = Boolean, ms = 5000) {
+  for (const end = Date.now() + ms; ; await new Promise((r) => setTimeout(r, 50))) { const v = await read(); if (ok(v) || Date.now() > end) return v; }
+}
 /** Wait until it is fully there. The kit takes no press or typing on something still fading in, and a script is faster than any hand. */
 export const settled = (loc) => until(() => loc.evaluate((el) => { let o = 1; for (let e = el; e; e = e.assignedSlot ?? e.parentElement ?? e.getRootNode().host) o *= Number(getComputedStyle(e).opacity); return o; }), (o) => o > 0.99, "faded in");
 export const press = async (loc, o) => { await loc.waitFor(); await settled(loc); await loc.click(o); };
+/** A fresh install opens the settings page in its own tab, in front of ours. A covered tab draws nothing, so close it. */
+export async function closeWelcome(ctx, ms = 8000) {
+  for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 100))) {
+    const tab = ctx.pages().find((p) => /^chrome-extension:.*options\.html/.test(p.url()));
+    if (tab) return void await tab.close();
+  }
+}
+/** Gives every page `rxDeep`, for evaluate(): `all(root)` every element, also inside open roots; `up(el)` the parent, through a root to its host;
+ *  `text(root)` what is written there, one line per element; `css()` the text of every style element that is ours. */
+export const deepPages = (ctx) => ctx.addInitScript(() => {
+  const all = (root = document) => [...(root.shadowRoot ? all(root.shadowRoot) : []), ...[...root.querySelectorAll("*")].flatMap((e) => e.shadowRoot ? [e, ...all(e.shadowRoot)] : [e])];
+  globalThis.rxDeep = {
+    all, up: (e) => e.assignedSlot ?? e.parentElement ?? e.getRootNode().host ?? null,
+    text: (root) => (root ? all(root) : []).filter((e) => !e.matches("style,script")).map((e) => [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join("").trim()).filter(Boolean).join("\n"),
+    css: () => [...document.querySelectorAll('style[id^="roxtra-"],style[id^="rx-"],style[data-rx]')].map((e) => `${e.id || e.dataset.rx}:${e.textContent}`).join("\n"),
+  };
+});
 /** Runs every check, says which failed, and closes the browser. */
 export async function checks(close, list) {
   let bad = 0;

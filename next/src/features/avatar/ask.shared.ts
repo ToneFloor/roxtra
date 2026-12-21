@@ -5,7 +5,7 @@ import type { Life } from "./net";
 import type { WearOutcome } from "./public";
 import { confirm } from "../../ui/window.shared";
 
-export type Answer = { state: WearOutcome; /** One sentence for the user. */ text: string; look: Look | null };
+export type Answer = { state: WearOutcome; /** One sentence for the user. */ text: string; look: Look | null; /** Nothing was asked or sent: it is worn already. */ same?: true };
 export type Ask = { title: string; confirm: string; edit: Edit; /** Above the list of changes. */ note?: string | HTMLElement; label?: string; danger?: boolean };
 const MAX_ASKS = 3;
 const body = (p: Preview, note?: string | HTMLElement, first?: string) => h("div", null, first ? h("p", null, first) : null, note ? h("div", null, note) : null,
@@ -18,7 +18,7 @@ export async function askAndWear(life: Life, o: Ask): Promise<Answer> {
   let p = await preview(life, o.edit), again = "";
   for (let i = 0; i < MAX_ASKS; i++) {
     if ("error" in p) return { state: "refused", text: p.error, look: null };
-    if (p.diff.noop) return { state: "done", text: "You already wear this.", look: p.cur };
+    if (p.diff.noop) return { state: "done", text: "You already wear this.", look: p.cur, same: true };
     if (!await confirm({ title: o.title, body: body(p, o.note, again), confirm: o.confirm, ...(o.danger ? { danger: true } : {}) })) return { state: "cancelled", text: "", look: p.cur };
     const r = await change(life, me, o.edit, { shown: p, ...(o.label ? { label: o.label } : {}) }).catch(failedTurn);
     if (r.state !== "changed") return finish(life, me, r);
