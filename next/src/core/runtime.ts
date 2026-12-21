@@ -2,6 +2,7 @@
 import { each, find, h, layout, near, place, report, settled } from "./dom";
 import type { Page, PageName } from "./pages";
 import { isOn } from "./on";
+export { isOn };
 import type { Row, Start, Ctx } from "./types";
 import type { Message } from "./messages";
 import { setting, watchSettings } from "./settings/store";

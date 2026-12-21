@@ -40,7 +40,7 @@ export function sharedName(file) {
   const r = rel(file), core = /^core\/([a-z]+)\.ts$/.exec(r)?.[1];
   if (core) return core === "index" ? "core" : CORE_FILES.includes(core) ? core : null;
   if (r === "ui/index.ts") return "ui";
-  const m = /^features\/([^/]+)\/(?:public|(?:.*\/)?([^/]+)\.shared)\.ts$/.exec(r);
+  const m = /^features\/([^/]+)\/(?:public|(?:.*\/)?([^/]+)\.shared)\.ts$/.exec(r) ?? /^(ui)\/(?:.*\/)?([^/]+)\.shared\.ts$/.exec(r);
   return m ? `${m[1]}/${m[2] ?? "public"}` : null;
 }
 const areaOf = (file) => /^features\/([^/]+)\//.exec(rel(file))?.[1];

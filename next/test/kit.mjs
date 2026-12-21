@@ -4,6 +4,7 @@
 //   startWorker(modules)                    the real worker shell with your module, and page.send() to talk to it as a page script would
 // For anything that depends on layout, focus or Roblox's real markup use a real browser: next/test/browser.mjs.
 import * as esbuild from "esbuild";
+import fs from "node:fs";
 import path from "node:path";
 import { SRC, tablesPlugin, workerPlugin } from "../build/plugins.mjs";
 import { pageTables, settingsTables } from "../build/tables.mjs";
@@ -16,6 +17,10 @@ export async function load(file, { code, extra = {}, worker = false } = {}) {
   return import(`data:text/javascript;base64,${Buffer.from(r.outputFiles[0].text).toString("base64")}#${n++}`);
 }
 let n = 0;
+/** Copy next/src without the areas' own code (only their settings), to try the build on small made-up areas: RX_SRC=<to> node next/build.mjs. */
+export function copyCore(to) {
+  fs.cpSync(SRC, to, { recursive: true, filter: (f) => { const m = /^features[\\/]([^\\/]+)(?:[\\/](.+))?$/.exec(path.relative(SRC, f)); return !m || m[1] === "foundation" || !m[2] || m[2] === "settings.ts"; } });
+}
 const aliasNet = { name: "alias", setup(b) { b.onResolve({ filter: /\/net$/ }, (a) => path.resolve(a.resolveDir, a.path) === path.join(SRC, "core/net") ? { path: path.join(SRC, "core/worker/net.ts") } : undefined); } };
 export const later = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 

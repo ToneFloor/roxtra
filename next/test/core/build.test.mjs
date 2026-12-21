@@ -6,6 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
+import { copyCore } from "../kit.mjs";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "rx-build-"));
 after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -13,7 +14,7 @@ let n = 0;
 /** files: { "features/zz/a.feature.ts": code }. Gives { ok, text, read(file), has(file) }. */
 async function build(files, ...args) {
   const dir = path.join(root, String(n++)), src = path.join(dir, "src"), out = path.join(dir, "out");
-  fs.cpSync("next/src", src, { recursive: true });
+  copyCore(src);
   for (const [f, code] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(src, f)), { recursive: true }); fs.writeFileSync(path.join(src, f), code); }
   return new Promise((done) => execFile(process.execPath, ["next/build.mjs", ...args], { env: { ...process.env, RX_SRC: src, RX_OUT: out } }, (e, so, se) =>
     done({ ok: !e, text: so + se, read: (f) => fs.readFileSync(path.join(out, f), "utf8"), has: (f) => fs.existsSync(path.join(out, f)) })));

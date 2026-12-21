@@ -7,6 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { chromium } from "playwright";
+import { copyCore } from "../kit.mjs";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rx-parts-")), src = path.join(dir, "src"), ext = path.join(dir, "out/chrome"), profile = path.join(dir, "profile"), wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const files = {
@@ -20,7 +21,7 @@ const files = {
 };
 let ctx;
 try {
-  fs.cpSync("next/src", src, { recursive: true }); fs.mkdirSync(path.join(src, "features/zz"));
+  copyCore(src); fs.mkdirSync(path.join(src, "features/zz"));
   for (const [f, code] of Object.entries(files)) fs.writeFileSync(path.join(src, "features/zz", f), code);
   execFileSync(process.execPath, ["next/build.mjs", "chrome"], { env: { ...process.env, RX_SRC: src, RX_OUT: path.join(dir, "out") } });
   // without developer mode Chromium switches an unpacked extension off when it reloads
