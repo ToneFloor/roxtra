@@ -52,7 +52,7 @@ test("leaving waits for a change that is on its way, and knows that there was on
   answer({ json: { success: true } }); await going; await later();
   assert.equal(left, true);
 });
-test("the tab is closed while a change is on its way: the next change waits for it", { todo: "one line in the avatar area's turns.ts, see Needs in avatar-editor.md" }, async () => {
+test("the tab is closed while a change is on its way: the next change waits for it", async () => {
   const w = roblox(), real = chrome.runtime.sendMessage; let id, answer;
   chrome.runtime.sendMessage = (m) => { if (m.type === "rx-avatar-turn") id ??= m.data.id; return real(m); };
   w.next = new Promise((ok) => { answer = ok; });
