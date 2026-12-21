@@ -7,6 +7,7 @@ import { blockText, childrenOf, pick, type Picked, type Where } from "./pick";
 import { fullPageOnly, isChanged, order, QUICK, tabOf, tabsOf, TOPICS, type Opt, type Tab, type Value, type Values } from "../model";
 import { createSaves, resetPlan, undoOf, type Patch, type Undo } from "../save";
 import { tokens } from "../search";
+import type { Get, themes } from "../../look/public";
 import type { FriendData } from "../friends";
 import type { Ask } from "../previews/data";
 import type { SettingsStore } from "../store";
@@ -29,6 +30,7 @@ export type AppOptions = {
   search: { get(): string; set(q: string): void; focus(): void };
   /** Goes above the topics: the page's name and search box. The panel has its own header. */
   rail?: HTMLElement;
+  themes(): ReturnType<typeof themes>;
   /** Where to begin, and what to do when the user goes somewhere. */
   start: string;
   went(key: string): void;
@@ -48,10 +50,10 @@ export async function mountApp(o: AppOptions): Promise<App> {
 
   // ── the frame ──
   const title = h("h1", null), status = h("p", { id: "status", class: "muted", role: "status" }), tabBar = h("nav", { id: "tabs", "aria-label": "Sections", hidden: true });
-  const themes = h("div", { id: "rx-themepacks", hidden: true }), manage = h("section", { id: "manage", hidden: true }), list = h("div", { class: "list" }), empty = h("div", { class: "empty", hidden: true });
+  const packs = h("div", { class: "themes", hidden: true }), manage = h("section", { id: "manage", hidden: true }), list = h("div", { class: "list" }), empty = h("div", { class: "empty", hidden: true });
   const dockBox = h("aside", { class: "example-dock", "aria-label": "Setting preview" });
   const native = h("section", { id: "site-results", "aria-label": "Roblox settings", hidden: true });
-  const root = h("main", { id: "root", tabindex: "-1" }, h("header", null, title, status), native, tabBar, themes, manage, h("div", { class: "panes" }, h("div", { class: "col" }, list, empty), dockBox));
+  const root = h("main", { id: "root", tabindex: "-1" }, h("header", null, title, status), native, tabBar, packs, manage, h("div", { class: "panes" }, h("div", { class: "col" }, list, empty), dockBox));
   const nav = h("nav", { id: "nav", "aria-label": "Settings" }), shell = h("div", { id: "shell" }, h("aside", { class: "rail" }, o.rail, nav), root);
 
   // ── where we are ──
@@ -229,9 +231,10 @@ export async function mountApp(o: AppOptions): Promise<App> {
     root.className = [now === "quick" && "quick", grouped && "results", now === "changed" && "changes", now === "manage" && "managing"].filter(Boolean).join(" ");
     mark(q ? null : now === "tab" ? TOPICS[t!.topic]!.title : now === "manage" ? "manage-settings" : key);
     drawTabs(now === "tab" ? t : undefined);
-    themes.hidden = now !== "tab" || t?.name !== "Appearance";
+    packs.hidden = now !== "tab" || t?.name !== "Appearance";
+    if (!packs.hidden) openThemes().catch(() => toast({ text: "Theme packs could not be loaded. Open this tab again to retry.", kind: "bad" }));
     manage.hidden = now !== "manage";
-    if (now === "manage") void openManage();
+    if (now === "manage") openManage().catch(() => { if (where() === "manage") manage.replaceChildren(emptyState({ title: "This page could not be loaded", text: "Nothing was changed.", action: button({ label: "Try again", kind: "primary", onPress: draw }).el })); });
     for (const id of QUICK) fold(id);
     shortcut(); counts();
     dock.show(now === "manage" ? [] : place.filter((id) => picked.show.has(id)));
@@ -286,6 +289,10 @@ export async function mountApp(o: AppOptions): Promise<App> {
     const m = await loadManage();
     if (signal.aborted) return;
     managed = m.mountManage(kit, { box: manage, signal, inRoblox, opts, store, friends: o.friends, values, defaults, apply, commit: saves.commit, offer: offerUndo, title: (id: string) => every.get(id)?.title ?? id });
+  });
+  const openThemes = once(async () => {
+    const el = (await o.themes()).themePacks({ get: ((id: string) => values()[id]) as Get, signal, embedded: inRoblox });
+    if (!signal.aborted) { packs.append(el); void enter(el, { from: "fade" }); }
   });
   const dock = makeDock({ box: dockBox, root: shell, list, signal, values, map: every, row: (id) => rows.get(id)?.el ?? null, ask: o.ask });
 
