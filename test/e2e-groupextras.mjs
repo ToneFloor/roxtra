@@ -1,10 +1,12 @@
 // Group tools on a stand-in community page (test/fixtures/community.mjs) with every Roblox API stubbed: no live page load,
 // no live call (Roblox rate-limits this PC). Part A: logged-out pills, hidden games, layout. Part B: member check, funds, bulk leave.
 // Part C: the Communities list (pending join requests, folders and drag order; the list must stay beside the header).
+// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-groupextras.mjs
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 import { routeCommunities, listOverlapsHeader } from "./fixtures/community.mjs";
+import { closeWelcome, flip, noWindow, pick, picked, press, until, win } from "../next/test/communities/kit.mjs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
 const ctx = await launchTempContext("rx-gx-", { channel: "chromium", headless: true, viewport: { width: 1200, height: 1000 },
@@ -15,6 +17,9 @@ const cors = { "access-control-allow-origin": ORIGIN, "access-control-allow-cred
 const pre = { "access-control-allow-origin": ORIGIN, "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token", "access-control-allow-methods": "GET,POST,DELETE,OPTIONS" };
 const json = (route, body, status = 200, h = {}) => route.fulfill({ status, headers: { ...cors, ...h }, body: JSON.stringify(body) });
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
+await closeWelcome(ctx); // a covered tab draws no frames
+// Rows glide and answers come late: wait for what is wanted, then the check below reads it once more.
+const settle = (what, run, ms = 5000) => until(what, run, ms).catch(() => {});
 const setSettings = (patch) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, patch);
 const ignorable = (m) => /rbxcdn\.com|Maximum call stack/.test(m);
 try {
@@ -43,19 +48,22 @@ try {
   check("pills and buttons sit inside Roblox's pill row", !!(await page.$(".profile-insights-container .rx-gx-visits")) && !!(await page.$(".profile-insights-container .rx-gx-hidden")) && !!(await page.$(".profile-insights-container .rx-gx-check")));
   await page.screenshot({ path: path.join(OUT, "groups-header.png") });
 
-  await page.click(".rx-gx-hidden");
-  await page.waitForSelector(".rx-gx-card", { timeout: 30000 });
-  const hiddenInfo = await page.textContent(".rx-gx-modal .rx-gx-sub");
+  await press(page.locator(".rx-gx-hidden"));
+  const games = win(page);
+  await games.locator("a.game").first().waitFor({ timeout: 30000 });
+  const hiddenInfo = await games.locator("p.say").textContent();
   check("hidden-games count = all minus public", hiddenInfo.startsWith("3 hidden games"), hiddenInfo);
-  check("cards shown", (await page.$$eval(".rx-gx-modal .rx-gx-card b", els => els.length)) === 3);
-  await page.selectOption(".rx-gx-modal select >> nth=0", "name"); await page.selectOption(".rx-gx-modal select >> nth=1", "asc");
-  await page.waitForTimeout(500);
-  const names = await page.$$eval(".rx-gx-modal .rx-gx-card b", els => els.map(e => e.textContent));
+  const gameNames = () => games.locator("a.game b").allTextContents();
+  check("cards shown", (await gameNames()).length === 3);
+  await pick(page, games, "Sort by", "Name"); await press(games.getByRole("button", { name: "Highest first" })); // the button says what it is now: a press turns it round
+  await games.getByRole("button", { name: "Lowest first" }).waitFor();
+  await settle("sorted by name", async () => (await gameNames())[0] === "Hidden C");
+  const names = await gameNames();
   check("sort by name ascending is alphabetical, case-insensitive", JSON.stringify(names) === JSON.stringify(["Hidden C", "secret a", "Secret B"]), names.join("|"));
   await page.screenshot({ path: path.join(OUT, "groups-hidden.png") });
   await page.keyboard.press("Escape");
-  await page.waitForSelector(".rx-gx-back", { state: "detached", timeout: 3000 }); // the overlay fades out before it is removed
-  check("Escape closes the overlay", !(await page.$(".rx-gx-back")));
+  await settle("the window closes", async () => (await page.locator("dialog").count()) === 0, 3000); // it fades out before it is removed
+  check("Escape closes the overlay", (await page.locator("dialog").count()) === 0);
 
   // ── B1. mocked: member check finds a clearly seeded bot ring ──────────────────────────────────
   const svg = (inner) => `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48">${inner}</svg>`;
@@ -82,20 +90,24 @@ try {
   await page.waitForTimeout(500);
   check("member list not fetched before the click", memberCalls === 0);
   const writes = []; const onReq = (r) => { if ((/^(DELETE|PUT|PATCH)$/.test(r.method()) || (r.method() === "POST" && /groups\.roblox\.com/.test(r.url()) && !/\/realtime\/token/.test(r.url()))) && /roblox\.com/.test(r.url())) writes.push(r.method() + " " + r.url()); }; page.on("request", onReq);
-  await page.click(".rx-gx-check"); await page.selectOption(".rx-gx-modal select", "100"); await page.click(".rx-gx-modal .rx-gx-bar2 button");
-  await page.waitForFunction(() => /Scanned/.test(document.querySelector(".rx-gx-modal .rx-gx-msg")?.textContent ?? ""), null, { timeout: 20000 });
-  const rows = await page.$$eval(".rx-gx-row", els => els.map(e => ({ uid: e.dataset.uid, score: e.querySelector(".rx-gx-score").textContent, why: e.textContent })));
+  await press(page.locator(".rx-gx-check"));
+  const members2 = win(page);
+  await press(members2.getByRole("radio", { name: "Newest 100" })); await press(members2.getByRole("button", { name: "Scan", exact: true }));
+  await until("the scan ends", async () => /Scanned/.test((await members2.locator("p[role=status]").textContent()) ?? ""), 20000);
+  await members2.locator("[data-uid]").first().waitFor();
+  const rows = await members2.locator("[data-uid]").evaluateAll(els => els.map(e => ({ uid: e.dataset.uid, score: /Score \d+/.exec(e.textContent)?.[0], why: e.textContent })));
   check("exactly the 7 seeded bots are flagged, incl. one in a second rank-1 role (not Alice/Bob/Cara, not the Admin)", rows.length === 7 && rows.every(r => [1,2,3,4,5,6,11].includes(Number(r.uid))), JSON.stringify(rows.map(r => r.uid)));
   check("score = name 7x (35) + 7 identical avatars (30) = 65", rows.every(r => r.score === "Score 65"), rows[0]?.score);
   check("reason text names both signals", /display name used by 7/.test(rows[0].why) && /near-identical to 6 others/.test(rows[0].why), rows[0].why);
   page.off("request", onReq);
   check("scan is read-only (no DELETE/PUT/PATCH, no POST to the groups API)", writes.length === 0, writes.join(","));
   await page.screenshot({ path: path.join(OUT, "groups-members-mock.png") });
-  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape"); await noWindow(page);
 
   // ── B2. mocked: funds pill ───────────────────────────────────────────
   let membership = { userRole: { role: { name: "Admin", rank: 250 } }, permissions: { groupEconomyPermissions: { spendGroupFunds: true, viewGroupPayouts: false } } };
   let fundsCalls = 0;
+  await routeCommunities(page, 10); // a role needs a signed-in page: logged out, money is not even asked for
   await page.route(/groups\.roblox\.com\/v1\/groups\/1200769\/membership/, r => json(r, membership));
   await page.route(/economy\.roblox\.com\/v1\/groups\/1200769\/currency/, r => { fundsCalls++; json(r, { robux: 12345 }); });
   await page.route(/groups\.roblox\.com\/v1\/groups\/1200769\/settings/, r => json(r, { areGroupFundsVisible: false }));
@@ -174,20 +186,21 @@ try {
   await page.fill(".rx-gx-edit", "Fun"); await page.keyboard.press("Enter");
   await page.waitForSelector(".rx-gx-folder", { timeout: 4000 });
   check("new folder row shows its name and 0 communities", (await page.textContent(".rx-gx-folder .rx-gx-fname")) === "Fun" && (await page.textContent(".rx-gx-folder .rx-gx-count")) === "0");
-  check("the add row comes back after creating a folder", (await page.textContent(".rx-gx-add")).trim() === "+ New folder");
+  check("the add row comes back after creating a folder", (await page.textContent(".rx-gx-add")).trim() === "New folder" && (await page.locator(".rx-gx-add svg").count()) === 1); // the plus is an icon now
   const href = (n) => `.groups-list-item[href^="/communities/${n}/"]`;
   await page.dragAndDrop(href(103), ".rx-gx-folder");
   await page.waitForFunction(() => document.querySelector(".rx-gx-folder .rx-gx-count")?.textContent === "1", null, { timeout: 4000 });
   check("dragging a community onto the folder puts it inside (indented, listed right after the folder)", await page.$eval(href(103), e => e.dataset.rxFold !== undefined));
+  await settle("the row has moved to the right", () => page.evaluate(({ m, o }) => document.querySelector(m).getBoundingClientRect().left - document.querySelector(o).getBoundingClientRect().left >= 12, { m: href(103), o: href(101) }));
   const lefts = await page.evaluate(({ m, o }) => [document.querySelector(m).getBoundingClientRect().left, document.querySelector(o).getBoundingClientRect().left, getComputedStyle(document.querySelector(m)).borderLeftWidth], { m: href(103), o: href(101) });
   check("folder member row sits visibly further right (>= 12px) than a loose row, with a 2px line on its left", lefts[0] - lefts[1] >= 12 && lefts[2] === "2px", lefts.join(" "));
-  const xBox = await page.$eval(".rx-gx-x2", e => { const r = e.getBoundingClientRect(); return [r.width, r.height]; });
-  check("folder delete x has a real target (>= 24px wide and tall)", xBox[0] >= 24 && xBox[1] >= 24, xBox.join("x"));
+  const xBox = await page.$eval(".rx-gx-more", e => { const r = e.getBoundingClientRect(); return [r.width, r.height]; });
+  check("the folder's own button (its menu has Delete) has a real target (>= 24px wide and tall)", xBox[0] >= 24 && xBox[1] >= 24, xBox.join("x"));
   const order1 = await page.$$eval(".groups-list-sidebar .groups-list-items-container > *:not(.rx-gx-add)", els => els.sort((a, b) => Number(a.style.order) - Number(b.style.order)).map(e => e.classList.contains("rx-gx-folder") ? "F" : Number(/communities\/(\d+)/.exec(e.getAttribute("href"))[1])));
   check("folder row, then its community, then the rest in Roblox's order", JSON.stringify(order1) === JSON.stringify([101, 102, 104, 105, 106, "F", 103]) || JSON.stringify(order1) === JSON.stringify(["F", 103, 101, 102, 104, 105, 106]), JSON.stringify(order1));
   // reorder: 106 dropped on the upper half of 101 goes right before it
   await page.dragAndDrop(href(106), href(101), { targetPosition: { x: 20, y: 2 } });
-  await page.waitForTimeout(400);
+  await settle("106 is before 101", async () => { const o = await rowsInOrder(); return o.indexOf(106) === o.indexOf(101) - 1; });
   const order2 = (await rowsInOrder()).filter(id => id !== 103);
   check("drag order: 106 dropped on the top of 101 sits just before it, nothing lost", order2.indexOf(106) === order2.indexOf(101) - 1 && order2.length === 5 && new Set(order2).size === 5, order2.join(","));
   await page.click(".rx-gx-folder");
@@ -210,7 +223,11 @@ try {
   await routeCommunities(page, 10);
   await openList(); await page.waitForSelector(".rx-gx-folder", { timeout: 8000 });
   // delete the folder: every community stays
-  await page.hover(".rx-gx-folder"); await page.click(".rx-gx-x2");
+  await page.hover(".rx-gx-folder"); await press(page.locator(".rx-gx-more"));
+  const del = page.getByRole("menuitem", { name: /^Delete folder/ });
+  await del.waitFor(); const delBox = await del.boundingBox();
+  check("Delete folder in the menu has a real target (>= 24px wide and tall)", delBox.width >= 24 && delBox.height >= 24, `${delBox.width}x${delBox.height}`);
+  await press(del);
   await page.waitForSelector(".rx-gx-folder", { state: "detached", timeout: 4000 });
   const left = await rowsInOrder();
   check("deleting a folder keeps all 6 communities, each once, and shows them", left.length === 6 && new Set(left).size === 6 && (await page.$$eval(".groups-list-item:not([data-rx-row])", e => e.every(x => x.style.display !== "none" && x.dataset.rxFold === undefined))), left.join(","));
@@ -229,6 +246,7 @@ try {
   const fundsCalled = [];
   await page.route(/groups\.roblox\.com\/v1\/users\/10\/groups\/roles/, r => json(r, myRoles));
   await page.route(/economy\.roblox\.com\/v1\/groups\/(\d+)\/currency/, r => { const id = Number(/groups\/(\d+)\//.exec(r.request().url())[1]); fundsCalled.push(id); json(r, { robux: id === 101 ? 4321 : 7 }); });
+  const tools = page.locator("#rx-gl-bar");
   const writes3 = []; const onReq3 = (r) => { if (r.method() !== "GET" && r.method() !== "OPTIONS" && /roblox\.com/.test(r.url())) writes3.push(r.method() + " " + r.url()); }; page.on("request", onReq3);
   await openList();
   await page.waitForSelector("#rx-gl-bar input", { timeout: 8000 });
@@ -242,29 +260,33 @@ try {
   check("default view keeps Roblox's order and does not touch the rows' order", JSON.stringify(await rowsInOrder()) === "[101,102,103,104,105,106]" && !(await page.$("[data-rx-flex]")));
   await page.fill("#rx-gl-bar input", "community 3");
   const vis = () => page.$$eval(".groups-list-item:not([data-rx-row])", els => els.filter(e => e.style.display !== "none").map(e => Number(/communities\/(\d+)/.exec(e.getAttribute("href"))[1])));
-  check("search matches as you type", JSON.stringify(await vis()) === "[103]" && /1 of 6 match/.test(await page.textContent("#rx-gl-bar .rx-gl-count")), JSON.stringify(await vis()));
+  await settle("one row is left", async () => JSON.stringify(await vis()) === "[103]");
+  check("search matches as you type", JSON.stringify(await vis()) === "[103]" && /1 of 6 match/.test(await tools.locator("[role=status]").textContent()), JSON.stringify(await vis()));
   await page.fill("#rx-gl-bar input", "");
+  await settle("every row is back", async () => (await vis()).length === 6);
   check("clearing the search shows every row again", (await vis()).length === 6);
-  await page.selectOption("#rx-gl-bar select", "members");
-  await page.waitForTimeout(200);
+  const ordered = (want) => settle(`order ${want}`, async () => JSON.stringify(await rowsInOrder()) === want);
+  await pick(page, tools, "Sort communities", "Members");
+  await ordered("[105,102,106,104,103,101]");
   check("sort by members: biggest first", JSON.stringify(await rowsInOrder()) === "[105,102,106,104,103,101]", JSON.stringify(await rowsInOrder()));
-  await page.click("#rx-gl-bar .rx-gl-tog >> nth=0");
-  await page.waitForTimeout(200);
+  await press(tools.getByRole("button", { name: "Owned first", exact: true }));
+  await ordered("[104,101,105,102,106,103]");
   check("owned first, then by members", JSON.stringify(await rowsInOrder()) === "[104,101,105,102,106,103]", JSON.stringify(await rowsInOrder()));
   await page.hover(href(106)); await page.click(`${href(106)} .rx-gl-pin`);
-  await page.waitForTimeout(200);
-  check("a pinned community goes to the very top and is marked", (await rowsInOrder())[0] === 106 && await page.$eval(href(106), e => e.dataset.rxPin === "1" && e.querySelector(".rx-gl-pin").getAttribute("aria-pressed") === "true"));
+  await settle("106 is on top", async () => (await rowsInOrder())[0] === 106);
+  check("a pinned community goes to the very top and is marked", (await rowsInOrder())[0] === 106 && await page.$eval(href(106), e => e.hasAttribute("data-rx-pin") && e.querySelector(".rx-gl-pin").getAttribute("aria-pressed") === "true"));
   const links = await page.$$eval(`${href(101)} .rx-gl-links span`, els => els.map(e => e.textContent + "=" + e.dataset.href));
   check("owned row has the four quick links", JSON.stringify(links) === JSON.stringify(["Configure=/communities/configure?id=101", "Revenue=/communities/configure?id=101#!/revenue/summary", "Members=/communities/configure?id=101#!/members", "Audit log=/communities/configure?id=101#!/auditLog"]), links.join(" "));
   check("no quick links on a community you do not own", !(await page.$(`${href(102)} .rx-gl-links`)));
   await page.hover(href(101));
   check("quick links show on hover", await page.$eval(`${href(101)} .rx-gl-links`, e => getComputedStyle(e).display === "flex"));
-  await page.click("#rx-gl-bar .rx-gl-tog >> nth=1");
+  await press(tools.getByRole("button", { name: "Compact", exact: true }));
+  await settle("compact", () => page.$eval(".groups-list-sidebar", e => e.hasAttribute("data-rx-compact")));
   check("compact mode marks the list", await page.$eval(".groups-list-sidebar", e => e.hasAttribute("data-rx-compact")));
   check("Communities list still beside the header with the tools on", !(await listOverlapsHeader(page)));
   await page.screenshot({ path: path.join(OUT, "groups-list-tools.png") });
   await openList(); await page.waitForSelector("#rx-gl-bar", { timeout: 8000 }); await page.waitForTimeout(600);
-  check("reload keeps the pin, sort, owned-first and compact choices", (await rowsInOrder())[0] === 106 && (await page.$eval("#rx-gl-bar select", e => e.value)) === "members" && await page.$eval(".groups-list-sidebar", e => e.hasAttribute("data-rx-compact")));
+  check("reload keeps the pin, sort, owned-first and compact choices", (await rowsInOrder())[0] === 106 && (await picked(tools, "Sort communities")) === "Members" && (await tools.getByRole("button", { name: "Owned first", exact: true }).getAttribute("aria-pressed")) === "true" && await page.$eval(".groups-list-sidebar", e => e.hasAttribute("data-rx-compact")));
   page.off("request", onReq3);
   check("list tools send no write request", writes3.length === 0, writes3.join(","));
   await setSettings({ "groups.listTools": false });
@@ -273,7 +295,8 @@ try {
   await setSettings({ "groups.listTools": true });
 
   // ── B3. mocked: bulk leave ──────────────────────────────────────────────────────────────────────
-  const stub = "<!doctype html><title>c</title><body style='font:16px sans-serif'><h1>My communities (stub)</h1></body>";
+  // signed in, with the Communities list the button stands in, as on the real page
+  const stub = "<!doctype html><title>c</title><meta name='user-data' data-userid='10'><body class='rbx-body dark-theme' style='font:16px sans-serif'><h1>My communities (stub)</h1><div class='groups-list-sidebar' style='width:327px'><div class='groups-list-items-container'></div></div></body>";
   await page.route(`${ORIGIN}/communities`, r => r.fulfill({ status: 200, contentType: "text/html", body: stub }));
   await page.route("https://users.roblox.com/v1/users/authenticated", r => json(r, { id: 10, name: "me" }));
   const row = (id, name, rank, rn) => ({ group: { id, name }, role: { rank, name: rn } });
@@ -297,33 +320,37 @@ try {
   await page.waitForSelector("#rx-gx-leave button", { timeout: 8000 });
   await page.waitForTimeout(400);
   check("nothing requested before click", deletes.length === 0);
-  await page.click("#rx-gx-leave button"); await page.waitForSelector(".rx-gx-pick");
-  const listed = await page.$$eval(".rx-gx-pick b", e => e.map(x => x.textContent));
+  await press(page.locator("#rx-gx-leave button"));
+  const leave = page.locator("dialog[open]").first(), boxes = leave.getByRole("checkbox"), go = leave.getByRole("button", { name: "Leave selected…" });
+  await boxes.first().waitFor();
+  const listed = await boxes.allTextContents();
   check("owned community is not listed; others A-Z", JSON.stringify(listed) === JSON.stringify(["Alpha Crew", "Beta Fans", "Gamma Guild", "Zeta Club"]), listed.join("|"));
-  check("Leave button disabled with nothing selected", await page.$eval(".rx-gx-go", b => b.disabled));
+  check("Leave button disabled with nothing selected", await go.isDisabled());
   await page.screenshot({ path: path.join(OUT, "groups-leave-list.png") });
   // pick Alpha(105), Beta(103), Gamma(104); leave Zeta(101) unselected
-  for (const gid of [105, 103, 104]) await page.check(`.rx-gx-pick[data-gid="${gid}"] input`);
-  check("counter updates", (await page.textContent(".rx-gx-bar2 .rx-gx-sub")) === "3 of 4 selected");
-  await page.click(".rx-gx-go");
-  await page.waitForSelector(".rx-gx-confirm");
-  const conf = await page.$$eval(".rx-gx-confirm li", e => e.map(x => x.textContent));
+  for (const name of ["Alpha Crew", "Beta Fans", "Gamma Guild"]) await flip(leave, name, true, "checkbox");
+  check("counter updates", (await leave.locator("span[role=status]").textContent()) === "3 of 4 selected");
+  const ask = page.locator("dialog[open][role=alertdialog]"), yes = ask.getByRole("button", { name: "Leave 3 communities" });
+  await press(go);
+  await yes.waitFor();
+  const conf = await ask.locator("li").allTextContents();
   check("confirm lists exactly the 3 chosen", JSON.stringify(conf) === JSON.stringify(["Alpha Crew (id 105)", "Beta Fans (id 103)", "Gamma Guild (id 104)"]), conf.join("|"));
   await page.screenshot({ path: path.join(OUT, "groups-leave-confirm.png") });
-  await page.click(".rx-gx-no"); await page.waitForTimeout(300);
-  check("Cancel -> still nothing sent, and the selection is kept", deletes.length === 0 && (await page.$$eval(".rx-gx-pick input:checked", e => e.length)) === 3);
-  await page.click(".rx-gx-go"); await page.waitForSelector(".rx-gx-yes"); await page.click(".rx-gx-yes");
-  await page.waitForSelector(".rx-gx-result", { timeout: 30000 });
-  const res = await page.textContent(".rx-gx-result");
+  await press(ask.getByRole("button", { name: "Cancel" })); await page.waitForTimeout(300);
+  check("Cancel -> still nothing sent, and the selection is kept", deletes.length === 0 && (await ask.count()) === 0 && (await leave.locator("[role=checkbox][aria-checked=true]").count()) === 3);
+  await press(go); await press(yes); // asleep for its first half second: the click waits for it
+  await leave.getByRole("button", { name: "Reload the page" }).waitFor({ timeout: 30000 });
+  const res = await leave.locator("p[role=status]").textContent();
   const order = deletes.map(d => d.id);
   check("only the confirmed groups are DELETEd, in list order, 103 retried after 429", JSON.stringify(order) === JSON.stringify([105, 103, 103, 104]), order.join(","));
   check("never touched unselected 101 or owned 102", !order.includes(101) && !order.includes(102));
   check("DELETE verb with the csrf token from the handshake", deletes.every(d => d.method === "DELETE" && d.tok === "tok123"));
   const gaps = deletes.slice(1).map((d, i) => d.t - deletes[i].t);
   check("calls spaced: >=1.3s between different groups, >= retry-after (1s) between a 429 and its retry", gaps.every((g, i) => deletes[i + 1].id === deletes[i].id ? g >= 950 : g >= 1300), gaps.join(","));
-  check("summary: 2 of 3 left, 1 failed", /Left 2 of 3\. 1 failed\./.test(res), res);
-  const lis = await page.$$eval(".rx-gx-modal li", e => e.map(x => x.textContent));
-  check("result names who left and who failed", lis.includes("Left: Alpha Crew") && lis.includes("Left: Beta Fans") && lis.includes("Failed (500): Gamma Guild"), lis.join("|"));
+  // plan decision 24: an error 500 may still have worked, so it is not called a failure, and it is never sent again (the list of calls above)
+  check("summary: 2 of 3 left, 1 unclear and named", res === "Left 2 of 3. 1 may or may not have worked, check them on Roblox: Gamma Guild.", res);
+  const lis = await leave.locator("li").evaluateAll(e => e.map(x => `${x.querySelector("span").textContent}: ${x.firstChild.textContent}`));
+  check("result names who left and who did not for sure", lis.length === 3 && lis.includes("Left: Alpha Crew") && lis.includes("Left: Beta Fans") && lis.includes("May have worked: Gamma Guild"), lis.join("|"));
   await page.screenshot({ path: path.join(OUT, "groups-leave-result.png") });
 
   check("no page errors from the extension", errs.length === 0, errs.join(" | "));
