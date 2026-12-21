@@ -7,7 +7,10 @@ import { ME, profilePage, profileRoutes, put, run, stored, THEM, until } from ".
 const PROFILE = `/users/${THEM}/profile`, NOTES = `roxtra.profile.notes@${ME}`;
 const order = (page) => page.$$eval(".profile-content>*", (es) => es.filter((e) => e.offsetHeight).map((e) => [e.id || e.className, e.getBoundingClientRect().top]).sort((a, b) => a[1] - b[1]).map((e) => e[0]));
 
-await run("profile", {}, async (b, check) => {
+// Limiteds and the tags under the name ask Roblox the same questions as Inventory and About ("may he see it", "who is this"). They are other areas' parts
+// with checks of their own. Off here, so every question in the log is one of ours.
+const NEIGHBOURS = { "profile.limiteds": false, "completion.enabled": false, "tags.profile": false };
+await run("profile", NEIGHBOURS, async (b, check) => {
   await put(b, { "roxtra.profile.notes@77": { [THEM]: "the other account's note" } });
   const log = [], page = await b.page(PROFILE, profilePage(), profileRoutes(log)), count = (w) => log.filter((l) => l === w).length;
 
@@ -43,7 +46,7 @@ await run("profile", {}, async (b, check) => {
   check("roles as text, never HTML", (await page.locator(".rx-crole").allTextContents()).join() === "Boss <b>x</b>,Member" && await page.locator(".rx-crole b").count() === 0);
 
   // Inventory
-  check("closed Inventory asks nothing", count("inventory") === 0 && count("may-see") === 0 && count("outfits") === 0);
+  check("closed Inventory asks nothing", count("inventory") === 0 && count("may-see") === 0 && count("outfits") === 0, log);
   await page.evaluate(() => document.querySelector("#rx-pinv .rx-pi-tg").click());
   await page.waitForTimeout(300);
   check("a script's click does not open it", await page.locator("#rx-pinv-body").count() === 0 && await stored(b, "profileInventoryOpen") !== true);
