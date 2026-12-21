@@ -5,9 +5,9 @@ import { ghost } from "./motion/layout";
 import { use } from "./style";
 
 const CSS = `
-.vl{position:relative;contain:layout style}
-.vl>div{position:absolute;inset:0 auto auto 0;contain:layout style}
-.vl>div>*{height:100%}`;
+.k-vl{position:relative;contain:layout style}
+.k-vl>div{position:absolute;inset:0 auto auto 0;contain:layout style}
+.k-vl>div>*{height:100%}`;
 
 /** Which items are drawn: those in view plus half a screen on both sides. */
 export function range(top: number, viewTop: number, viewBottom: number, step: number, cols: number, count: number): [number, number] {
@@ -20,7 +20,7 @@ interface Cell<T> { el: HTMLElement; item: T; at: number }
 
 export const list: List = <T>(o: ListOptions<T>) => {
   use(CSS);
-  const el = h("div", { class: "vl", role: "list", "aria-label": o.label }), gap = o.gap ?? 0, step = o.rowHeight + gap;
+  const el = h("div", { class: "k-vl", role: "list", "aria-label": o.label }), gap = o.gap ?? 0, step = o.rowHeight + gap;
   const cells = new Map<string, Cell<T>>();
   let all = o.items, width = 0, cols = 1, due = 0;
   const cellWidth = () => (width - gap * (cols - 1)) / cols;

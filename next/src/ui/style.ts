@@ -1,4 +1,4 @@
-import type { Mount } from "./api";
+import type { Mount, PageCss } from "./api";
 import { h } from "./dom";
 import { BASE, TOKENS } from "./tokens";
 
@@ -27,9 +27,19 @@ export function ensureTokens(): void {
   if (!document.getElementById("rx-tokens")) (document.head ?? document.documentElement).append(h("style", { id: "rx-tokens" }, TOKENS));
 }
 
+const placed = new Set<string>();
+export const pageCss: PageCss = (css) => {
+  if (placed.has(css)) return;
+  placed.add(css); ensureTokens();
+  (document.head ?? document.documentElement).append(h("style", null, css));
+};
+
+declare const __RX_TEST__: boolean | undefined; // the test build opens closed roots (plan, decision 19)
+const OPEN = typeof __RX_TEST__ !== "undefined" && __RX_TEST__;
+
 export const mount: Mount = (host, o = {}) => {
   ensureTokens();
-  const root = host.attachShadow({ mode: o.closed ? "closed" : "open" });
+  const root = host.attachShadow({ mode: o.closed && !OPEN ? "closed" : "open" });
   const ref = new WeakRef(root), off = new AbortController(), box = h("div", { class: "rx" });
   adopt(root, `@layer base,kit;@layer base{${BASE}}`);
   for (const css of kit) adopt(root, css);

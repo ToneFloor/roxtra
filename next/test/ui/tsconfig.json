@@ -1,0 +1,1 @@
+{ "extends": "../../src/ui/tsconfig.json", "include": ["demo"] }

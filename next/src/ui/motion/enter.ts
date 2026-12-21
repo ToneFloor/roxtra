@@ -26,7 +26,7 @@ export const enterAll: EnterAll = (els) => {
 
 // Card to window. The window's `.sheet` (its background, nothing else in it) stretches out of the card's box; the text on top only fades, so it is never squashed.
 function growth(el: HTMLElement, card: Element): { sheet: HTMLElement | null; rest: HTMLElement[]; pose: Pose } {
-  const sheet = el.querySelector<HTMLElement>(":scope > .sheet"), c = card.getBoundingClientRect(), r = el.getBoundingClientRect();
+  const sheet = el.querySelector<HTMLElement>(":scope > .k-sheet"), c = card.getBoundingClientRect(), r = el.getBoundingClientRect();
   if (!sheet) return { sheet, rest: [el], pose: AWAY.scale };
   return { sheet, rest: [...el.children].filter((k): k is HTMLElement => k instanceof HTMLElement && k !== sheet), pose: { x: c.left - r.left, y: c.top - r.top, sx: c.width / r.width, sy: c.height / r.height } };
 }

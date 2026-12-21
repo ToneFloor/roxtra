@@ -1,11 +1,11 @@
 import type { OpenPopover, Tooltip } from "./api";
-import { attr, h, uid } from "./dom";
+import { attr, focused, h, uid } from "./dom";
 import { float, hide, show } from "./float";
 import { use } from "./style";
 
 const CSS = `
-.tip{padding:6px 10px;border-radius:var(--rx-r1);background:var(--rx-text-strong);color:var(--rx-surface-0);font-size:12px;line-height:16px;box-shadow:none;max-width:260px;overflow-wrap:anywhere}
-.pp{padding:16px;min-width:200px}`;
+.k-fl.k-tip{padding:6px 10px;border-radius:var(--rx-r1);background:var(--rx-text-strong);color:var(--rx-surface-0);font-size:12px;line-height:16px;box-shadow:none;max-width:260px;overflow-wrap:anywhere}
+.k-fl.k-pp{padding:16px;min-width:200px}`;
 
 let lastHid = 0; // moving along a row of buttons: after the first, the next one comes at once
 
@@ -16,7 +16,7 @@ export const tooltip: Tooltip = (anchor, text) => {
     const words = typeof text === "function" ? text() : text;
     if (el || !words || !anchor.isConnected) return;
     use(CSS);
-    el = h("div", { class: "tip", role: "tooltip", id: uid() }, words);
+    el = h("div", { class: "k-tip", role: "tooltip", id: uid() }, words);
     // stays while the pointer is on it, so long texts can be read and zoomed
     el.addEventListener("pointerenter", () => clearTimeout(t));
     el.addEventListener("pointerleave", () => later(off, 80));
@@ -41,6 +41,12 @@ export const tooltip: Tooltip = (anchor, text) => {
 
 export const openPopover: OpenPopover = (anchor, o) => {
   use(CSS);
-  const el = h("div", { class: "pp", role: "dialog", "aria-label": o.label, tabindex: -1 }, o.body);
-  return float(anchor, el, { popup: "dialog", side: o.side, focus: () => (el.querySelector<HTMLElement>("button:not(:disabled),input:not(:disabled),a[href],[tabindex='0']") ?? el).focus({ preventScroll: true }) });
+  const el = h("div", { class: "k-pp", role: "dialog", "aria-label": o.label, tabindex: -1 }, o.body);
+  const stops = () => [...el.querySelectorAll<HTMLElement>("button:not(:disabled),input:not(:disabled),textarea,a[href],[tabindex='0']")].filter((s) => s.tabIndex >= 0 && s.checkVisibility());
+  el.addEventListener("keydown", (e) => {
+    if (e.key !== "Tab") return;
+    const all = stops(), edge = e.shiftKey ? all[0] : all.at(-1), now = focused(el);
+    if (!all.length || now === edge || now === el) { e.preventDefault(); (e.shiftKey ? all.at(-1) : all[0])?.focus(); }
+  });
+  return float(anchor, el, { popup: "dialog", side: o.side, focus: () => (stops()[0] ?? el).focus({ preventScroll: true }) });
 };

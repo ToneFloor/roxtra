@@ -16,6 +16,13 @@ export const seen: Seen = (el, min = 0.5) => {
   return true;
 };
 
-export const real: Real = (e, min) => e.isTrusted && e.currentTarget instanceof Element && seen(e.currentTarget, min);
+/** Something that takes clicks lies over all five points: the user can't be looking at this control. */
+function covered(el: Element): boolean {
+  const all = el.getBoundingClientRect(), root = el.getRootNode() as Document | ShadowRoot;
+  const left = Math.max(0, all.left), top = Math.max(0, all.top), w = Math.min(innerWidth, all.right) - left, hh = Math.min(innerHeight, all.bottom) - top; // the part inside the window
+  return ![[0.5, 0.5], [0.15, 0.25], [0.85, 0.25], [0.15, 0.75], [0.85, 0.75]].some(([x = 0, y = 0]) => { const hit = root.elementFromPoint(left + w * x, top + hh * y); return !!hit && el.contains(hit); });
+}
 
-export const mask: Mask = (el) => { el.setAttribute("data-rx-private", ""); return el; };
+export const real: Real = (e, min) => e.isTrusted && e.currentTarget instanceof Element && seen(e.currentTarget, min) && !covered(e.currentTarget);
+
+export const mask: Mask = (el, part) => { el.setAttribute("data-rx-private", part); el.style.filter = `var(--rx-mask-${part.replace(/[^a-z-]/gi, "")},none)`; return el; };
