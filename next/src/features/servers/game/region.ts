@@ -80,6 +80,13 @@ export function regionPart(ctx: Ctx, store: ServerStore): RegionPart {
     } catch { /* the page is gone */ } finally { pumping = false; }
   }
 
+  // really on screen: ctx.near also counts the row below it, and every lookup is a request about the account
+  const eyes = new IntersectionObserver((list) => {
+    for (const { isIntersecting, target } of list) if (isIntersecting) { eyes.unobserve(target); const id = (target as HTMLElement).dataset["rid"]!; if (!book.has(id) && !queue.includes(id)) queue.push(id); }
+    void pump();
+  });
+  ctx.undo(() => eyes.disconnect());
+
   // ── the buttons above the list ──
   async function batch(): Promise<void> {
     if (run) return;
@@ -123,7 +130,7 @@ export function regionPart(ctx: Ctx, store: ServerStore): RegionPart {
     cell(s) {
       const el = h("div", { class: "rx-region", "data-rid": s.id, style: { minHeight: "32px", fontSize: "13px", display: "flex", alignItems: "center" } });
       cells.set(s.id, { el, full: isFull(s), was: "" }); draw(s.id);
-      if (!book.has(s.id)) ctx.near(el, () => { if (!book.has(s.id) && !queue.includes(s.id)) queue.push(s.id); void pump(); });
+      if (!book.has(s.id)) eyes.observe(el);
       return el;
     },
     shown(list) { rows = list; queue = queue.filter((id) => list.some((s) => s.id === id)); bars(); },
