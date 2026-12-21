@@ -674,7 +674,8 @@ Actions that use a saved API key, not the browser login: all of `datastores`, `m
    code, so the build refuses both in worker code. Until then `groups/economy/read.ts` has its own small readers for transactions, a private server and
    Rolimons' table (it reads the table the pages saved, never writes it, and asks Rolimons at most once in ten minutes). Two copies of the same rules can
    drift apart. Proposal: split the pure readers into a file without `h` that `public.ts` passes on.
-2. **settings-ui:** the popup row is yours and stays yours. `MCP_PERM` and `MCP_LOG_KEY` are in `mcp/public.ts` now, so your copies can go.
+2. **catalog-buying:** `plainAnswer` calls a 2xx with `pending: true` done, so a private server paid from a page would close too early. Keep `reserve({ id })`, `settle(…, attempt)` and `uid` 0.
+3. **settings-ui:** the popup row is yours and stays yours. `MCP_PERM` and `MCP_LOG_KEY` are in `mcp/public.ts` now, so your copies can go.
 
 Met: `accounts/public.ts` (`accountsForMcp`), `catalog-buying/public.ts` (`paymentRecord`, now under the browser's lock), `communities/public.ts` (revenue).
 To accounts: yes, recovery `status` may stop restoring (your 4.14).
@@ -704,7 +705,7 @@ one tool group and loads with its first call: community, cloud, dev, create, exp
 **Limits that stay lower than the tool list says** (both answer with the real limit and send nothing): bundles take 50 assets, a blocked word 100 characters.
 
 **Guesses in the code**, each marked there: the ads list's shape, the review channel's asset id, `agent` as the payout's recipient, 50 people per private server request (0.8.0's number).
-After an unknown purchase, any purchase of that item at about that time counts as "went through". Uploads, bundles and bulk edits don't settle by themselves; `force` is the way out.
+Also: `TargetId` in a game pass's product-info. Without a matching id there the pass is not bought. Uploads, bundles and bulk edits don't settle by themselves; `force` is the way out.
 
 **Sizes** (minified; the first two are the last build on Cloud, the new groups were not built): `background.js` 60,324 of 61,440 bytes, which is close and shared by all areas. Economy
 48.5, create 41.9, social 37.3 of 64 KB. Guess: ops, cloud and dev 15 to 25 KB each. At page start MCP loads 0 bytes, as in 0.8.0. In 0.8.0 its 227 KB ran at every worker start.
@@ -716,6 +717,19 @@ After an unknown purchase, any purchase of that item at about that time counts a
 - Changed set-up, not assertions: helper (the too long line is 17 million characters, as the limit is 16 MiB now; lock tests patch `oc/state.mjs`; the damaged keys file is damaged after the
   call started), economy (a new login per run; item 9 has its own sale id), social and dispatch (Roblox answers with a real avatar, outfit and "is owned"; 0.8.0's test had answers that the
   avatar bug B2 accepted), create (the second user has a second login), money (the fake browser has session storage).
+
+**Outside review of the payments** (six faults, each reproduced; tests in `money`, `economy` and `create.test.mjs` fail without the fix)
+1. Payout, rename, restock, publish, badge, bundle and upload keep one record per community, item or game, whoever asks (`shared()` in `worker/spend.ts`). Open records under one manager are still found.
+2. A purchase in the history no longer settles a raw payment: the rows name no request. Owning the item does. Only a readable history with no purchase at all in the three minutes after a single
+   raw try counts as "not bought". Else it stays open, and the tool for it takes `force`. An address without a tool then has to be finished on Roblox.
+3. `pending: true` stays open for every payment (`ids.pending`), and an empty history never closes it.
+4. Raw restock, publish, bundle, upload, badge, cash-out, trade send, counter and accept, ad campaigns and sponsored ads are refused with `use_tool`. Recorded now: any POST with "purchase" in its
+   address, a username change, ad credit. Other spellings of an address (`%70urchase`, double slash, capitals) count as the same.
+6. Every try has its own id, given to `reserve` and `settle`. A call still in the air is never closed by "not there".
+8. An offer for another id than the asked one, or without an id, buys nothing.
+- Not changed: an ad campaign is still recorded per person, because a 0.8.0 test asks for exactly that. Two managers of one community can start the same campaign.
+- Changed assertions: `money` "the history settles it" asked for fault 2, so it now asks for the opposite. `create` "upload after a lost reply" let a second manager through (fault 1); now
+  that one is refused, and the "200 without an operation" part uses another community. Set-up: the game pass in `economy` has its `TargetId`.
 
 **For the owner's PC**
 - `node next/build.mjs --test && RX_OUT=dist-next-test node next/test/mcp/remote.browser.mjs`: not passed yet. Connect, one call to each group, the list, streamer mode, Share, a failed and a good disconnect.

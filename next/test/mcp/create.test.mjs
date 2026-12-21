@@ -434,6 +434,25 @@ test("restock after a lost reply never adds a second increment (GPT 2)", async (
   assert.equal((await go()).data.newTotalQuantity, 25, "a settled restock does not block the next one");
 });
 
+// Break: keep what belongs to the item or the game under the manager who sent it.
+test("restock, publish, badge and community bundle after a lost reply: another manager's repeat sends nothing", async () => {
+  const C = "11111111-2222-3333-4444-555555555555", was = login;
+  const cases = [["create.listing", { action: "restock", assetId: 124, quantity: 5, expectedFee: 20 }], ["create.listing", { action: "publish", assetId: 125, price: 9, expectedFee: 10 }],
+    ["create.badge", { action: "create", universeId: 5, name: "Winner", expectedFee: 100 }], ["create.creations", { action: "bundle_create", groupId: 7, bundleType: "Shoes", name: "Kit", assetIds: [3, 4], expectedFee: 50 }]];
+  try {
+    for (const [op, p] of cases) {
+      fresh(); let uid = 15; login = `${op} 15`;
+      const { f, writes } = fake([[/authenticated/, () => json({ id: uid })], [/itemId=124/, () => json({ item: { collectibleDetails: { collectibleItemId: C, totalQuantity: 10 } } })], [/itemId=125/, () => json({ item: { name: "Red", description: "", saleStatus: 1 } })],
+        [/restock-eligibility/, () => json({ isEligible: true })], [/restocking-fees/, () => json({ restockingFeeInRobux: 20 })], [/price-floor/, () => json({ priceFloorInRobux: 5 })], [/publishing-fees/, () => json({ publishingFeeInRobux: 10 })],
+        [/free-badges-quota/, () => json(0)], [/\/badges\?/, () => json({ data: [] })], [/upload-fee/, () => json({ price: 50 })], [/create-context/, () => json({ operationId: "op-1" }), "POST"], [/./, () => json({}, 503), "POST"]]);
+      const paid = () => writes().filter((w) => !w.url.endsWith("/create-context")).length;
+      assert.deepEqual([(await run(op, p, f)).code, paid()], ["unknown_outcome", 1], `${op} ${p.action}`);
+      uid = 16; login = `${op} 16`;
+      assert.deepEqual([(await run(op, p, f)).code, paid()], ["unknown_outcome", 1], `${op} ${p.action}: second manager`);
+    }
+  } finally { login = was; }
+});
+
 test("publish: only a confirmed success reports feePaid; failed, in progress and unreadable answers do not (Gemini 6)", async () => {
   let item = { name: "Red", description: "", saleStatus: 1 }, answer = { status: 1 };
   const { f, writes } = fake([[/items\?itemType=0/, () => json({ item })], [/price-floor/, () => json({ priceFloorInRobux: 5 })], [/publishing-fees/, () => json({ publishingFeeInRobux: 10 })],
@@ -476,8 +495,9 @@ test("upload: an unclear group upload is refused, belongs to its user, and keeps
   assert.deepEqual([r.ok, r.code, writes().length], [false, "unknown_outcome", 1]);
   assert.ok(!JSON.stringify(store).includes("123456"));
   uid = 16; login = "other-login"; answer = () => json({});
-  assert.equal((await go()).code, "unknown_outcome", "a 200 without an operation or asset is not a success");
-  assert.deepEqual(jobs().map((j) => j.creator).sort(), ["user:15", "user:16"]);
+  assert.deepEqual([(await go()).code, writes().length], ["unknown_outcome", 1], "another manager of the community: the same upload, not a new one");
+  assert.equal((await go({ groupId: 8 })).code, "unknown_outcome", "a 200 without an operation or asset is not a success");
+  assert.deepEqual([jobs().length, writes().length], [2, 2]);
   for (const j of jobs()) j.state = "done";
   const n = writes().length;
   assert.deepEqual([(await go()).data.deduped, writes().length], [true, n]);
