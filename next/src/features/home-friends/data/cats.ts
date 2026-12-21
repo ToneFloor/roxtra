@@ -6,6 +6,7 @@ export const CATS = "roxtra.tags.cats";
 export type Category = { id: string; name: string; color: string };
 export type CategoryState = { defs: Category[]; assign: Record<string, string[]>; titles?: Record<string, string> };
 
+export const EMPTY_CATS: CategoryState = { defs: [], assign: {} };
 export const BEST_ID = "best", BEST_LABEL = "Best friend";
 export const MAX_CATS = 30, MAX_CAT_NAME = 24, TITLE_MAX = 24, MAX_TITLES = 3000;
 export const DEFAULT_CATEGORY_COLOR = "#59606b";

@@ -10,5 +10,7 @@ export const id = (v: unknown): number | null => (typeof v === "number" && Numbe
 /** A user id written as a key in stored data. */
 export const isIdKey = (k: string): boolean => /^[1-9]\d{0,14}$/.test(k);
 export const chunk = <T>(a: readonly T[], n: number): T[][] => { const out: T[][] = []; for (let i = 0; i < a.length; i += n) out.push(a.slice(i, i + n)); return out; };
+/** The first of every key. */
+export const once = <T>(a: readonly T[], key: (x: T) => unknown): T[] => { const seen = new Set(); return a.filter((x) => { const k = key(x); return !seen.has(k) && seen.add(k); }); };
 /** Saved data that is not in a shape we know. It is never replaced by an empty value (plan, decision 16). */
 export class Unreadable extends Error { override name = "Unreadable"; }

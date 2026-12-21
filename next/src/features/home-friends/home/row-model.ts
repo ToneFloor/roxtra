@@ -1,7 +1,7 @@
 // The friends row on Home: places inside games, the order by status, and "Games you develop". Rules only.
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-1.js:112157-112182 (friends order), src/main-deferred/chunk-153.js:296-345 (place names)
 import { subplaceId, type Kind, type Presence } from "../data/presence";
-import { isObj, list, num, text } from "../data/read";
+import { isObj, list, num, once, text } from "../data/read";
 
 /** `/users/123/profile`, any host and language, -> 123. */
 export const userIdFromHref = (href: string): number | null => num(/\/users\/(\d+)(?:\/|$|\?)/.exec(href)?.[1]) || null;
@@ -41,7 +41,7 @@ export type DevGame = { universeId: number; placeId: number; name: string; visit
 export function normalizeDevGames(rows: unknown): DevGame[] {
   const all = list(rows).filter(isObj).map((r) => ({ universeId: num(r["id"]), placeId: isObj(r["rootPlace"]) ? num(r["rootPlace"]["id"]) : 0, name: text(r["name"]).trim(), visits: typeof r["placeVisits"] === "number" && r["placeVisits"] >= 0 ? r["placeVisits"] : null, updated: text(r["updated"]) }));
   const at = (g: DevGame) => Date.parse(g.updated) || 0;
-  return [...new Map(all.filter((g) => g.universeId && g.name).reverse().map((g) => [g.universeId, g])).values()].sort((a, b) => at(b) - at(a) || a.universeId - b.universeId);
+  return once(all.filter((g) => g.universeId && g.name), (g) => g.universeId).sort((a, b) => at(b) - at(a) || a.universeId - b.universeId);
 }
 /** 1234 -> "1.2K". Rounded down, so it never says more than there is. */
 export function compact(n: number): string {

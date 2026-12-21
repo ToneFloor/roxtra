@@ -30,7 +30,7 @@ export function confirmText(a: TrustAction, name: string): { title: string; body
 export const doneText = (a: TrustAction, name: string): string => ({ add: `Trusted friend request sent to ${name}`, accept: `${name} is now a trusted friend`, decline: "Request declined", remove: `${name} is no longer a trusted friend` })[a];
 
 /** "changed": the live status no longer allows it, or could not be read. Then nothing was sent. */
-export async function runAction(_user: number, a: TrustAction, _me: number, read: () => Promise<TrustStatus | null>, send: () => Promise<unknown>): Promise<"sent" | "changed"> {
+export async function runAction(a: TrustAction, read: () => Promise<TrustStatus | null>, send: () => Promise<unknown>): Promise<"sent" | "changed"> {
   const st = await read().catch(() => null);
   if (!actionsFor(st).includes(a)) return "changed";
   await send();

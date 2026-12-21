@@ -1,9 +1,9 @@
 // The Continue row: Roblox's own "recently visited" order, plus private games by the day you last played them. Rules only.
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-1.js:195217-195384 (accurate Continue, private games)
-import { isObj, list, num, text } from "../data/read";
+import { isObj, list, num, once as onceBy, text } from "../data/read";
 
 export type Game = { universeId: number; placeId: number; name: string };
-const once = <T extends Game>(games: readonly T[]): T[] => [...new Map([...games].reverse().map((g) => [g.universeId, g])).values()].reverse();
+const once = <T extends Game>(games: readonly T[]) => onceBy(games, (g) => g.universeId);
 
 /** The RecentlyVisited list of the search landing page. null: no usable list, so the row stays as it is. */
 export function parseRecentlyVisited(raw: unknown): Game[] | null {
