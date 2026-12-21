@@ -23,7 +23,7 @@ export const homePage = ({ gap = 0, friends = FRIENDS } = {}) => `<!doctype html
 <div class="friend-carousel-container"><div><div class="react-friends-carousel-container"><h2>Friends (${friends.length})</h2><div class="friends-carousel-container"><div class="friends-carousel-list-container-not-full">${ADD}${friends.map(tile).join("")}</div></div></div></div></div>
 ${section("Continue", "Continue", CONTINUE)}${section("Favorites", "Favorites", [[4, 400, "Delta", "45K"]])}</div></div></div></div></div></body></html>`;
 
-const PIXEL = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
+const PIXEL = "https://tr.rbxcdn.com/x.webp";
 /** Answers for everything Home may ask. `log` gets "path ids" for each request; `over` replaces or adds routes. */
 export function homeRoutes(log = [], over = {}) {
   const ids = (q, key) => { const l = JSON.parse(q.postData() ?? "{}")[key] ?? []; return l; };

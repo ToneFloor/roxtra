@@ -1,7 +1,7 @@
 // "12K playing" on Home's game tiles that show no count. As soon as Roblox shows its own, ours goes.
 // The idea comes from BTRoblox; code, look and icons are ROXTRA's own.
 import { h, type Feature, type Start } from "../../../core";
-import { viewer } from "../../../core/net";
+import { whoIs } from "../../../core/net";
 import { enter, icon, pageCss } from "../../../ui";
 import { iPerson } from "../../../ui/icons";
 import { games } from "../data/api.shared";
@@ -16,7 +16,7 @@ const CSS = `.rx-pc{display:inline-flex;align-items:center;gap:3px;margin-left:a
 type Tile = { universe: number; chip: HTMLElement | null };
 
 export const start: Start = async (ctx) => {
-  if (!(await viewer()) || ctx.signal.aborted) return;
+  if (!(await whoIs(ctx)) || ctx.signal.aborted) return;
   pageCss(CSS);
   const tiles = new Map<Element, Tile>(), counts = new Map<number, number>(), want = new Set<Element>();
   let flushing: (() => void) | null = null;

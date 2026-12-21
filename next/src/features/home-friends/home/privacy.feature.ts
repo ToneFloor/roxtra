@@ -2,12 +2,13 @@
 // Nothing is read before a press. Nothing is changed before the confirm window, which lists every change it makes.
 // Adapted from RoValra (GPL-3.0) content/features/navigation/privacyToggles/{joinStatus,onlineStatus}.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 import { h, type Feature, type Start } from "../../../core";
-import { ApiError, read, viewer, write } from "../../../core/net";
+import { read, whoIs, write } from "../../../core/net";
 import { button, mount } from "../../../ui";
 import { openMenu } from "../../../ui/float.shared";
 import { iDown } from "../../../ui/icons";
 import { toast } from "../../../ui/toast.shared";
 import { confirm } from "../../../ui/window.shared";
+import { must, NotDone } from "../data/outcome";
 import { homeBox } from "./box";
 import { FRIENDS } from "./dom";
 import { JOIN, ONLINE, parsePrivacy, planPrivacy, privacyLabel, privacyResult, runPrivacy, selectable, settingTitle, type PrivacyKey, type PrivacySetting } from "./privacy-model";
@@ -16,11 +17,9 @@ export const feature: Feature = { on: "home.privacy", pages: ["home"], when: { n
 
 const URL = "https://apis.roblox.com/user-settings-api/v1/user-settings";
 const SHORT: Readonly<Record<PrivacyKey, string>> = { [JOIN]: "Who can join me", [ONLINE]: "Who sees me online" };
-/** No answer at all, or an error on Roblox's side: the change may have gone through. */
-const unclear = (e: unknown): boolean => !(e instanceof ApiError) || e.status === 0 || e.status >= 500;
 
 export const start: Start = async (ctx) => {
-  const me = await viewer();
+  const me = await whoIs(ctx);
   if (!me) return;
   const host = h("section", { "data-rx": "privacy", "aria-label": "Quick privacy" }), root = mount(host, { signal: ctx.signal, closed: true, css: ".line{display:flex;flex-wrap:wrap;gap:8px;padding:0 4px}" });
   let all: PrivacySetting[] = [], busy = false;
@@ -36,10 +35,10 @@ export const start: Start = async (ctx) => {
       if (!yes || ctx.signal.aborted) return;
       for (const [, b] of buttons) b.set({ busy: true });
       // `write` checks before each request that this account is still the one signed in
-      const run = await runPrivacy(plan, (c) => write(ctx, URL, { as: me, method: "POST", body: { [c.key]: c.to } }));
+      const run = await runPrivacy(plan, async (c) => must(await write(ctx, URL, { as: me, method: "POST", body: { [c.key]: c.to } })));
       for (const c of run.done) { const s = all.find((x) => x.key === c.key); if (s) s.current = c.to; }
       if (run.stopped) all = []; // not sure any more: the next press reads again
-      const said = privacyResult(run, unclear(run.error));
+      const said = privacyResult(run, run.error instanceof NotDone ? run.error : null);
       toast({ text: said.text, kind: said.good ? "good" : "bad", ms: said.good ? 5000 : 0 });
     } finally {
       busy = false;

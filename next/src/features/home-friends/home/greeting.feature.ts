@@ -1,9 +1,9 @@
 // "Hello, <name>!" at the top of Home, with a line that changes on every visit.
 import { h, type Feature, type Start } from "../../../core";
-import { viewer } from "../../../core/net";
+import { whoIs } from "../../../core/net";
 import { enter, mask, mount } from "../../../ui";
 import { swap } from "../../../ui/flow.shared";
-import { greetings } from "../../look/public.shared";
+import { greetings } from "../../look/public";
 import { headshot, people } from "../data/api.shared";
 import { FRIENDS } from "./dom";
 
@@ -16,7 +16,7 @@ const CSS = `.in{display:flex;align-items:center;justify-content:center;gap:16px
 const LAST = "rx.motd.last"; // the line shown last time, so the next visit gets another one. A page script can change it: it is only text we compare with
 
 export const start: Start = async (ctx) => {
-  const me = await viewer(), slot = ctx.slot;
+  const me = await whoIs(ctx), slot = ctx.slot;
   if (!me || !slot) return;
   const meta = document.querySelector<HTMLElement>('meta[name="user-data"]')?.dataset;
   let displayName = meta?.["displayname"]?.trim() ?? "", username = meta?.["name"]?.trim() ?? "";

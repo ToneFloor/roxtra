@@ -1,9 +1,9 @@
 // One quiet line under the friends row: how long you played today, this week and this month, and your top games. Only numbers kept on this device.
 import { h, type Feature, type Start } from "../../../core";
-import { viewer } from "../../../core/net";
+import { whoIs } from "../../../core/net";
 import { mask, mount } from "../../../ui";
 import { rollingNumber } from "../../../ui/flow.shared";
-import { dayKey, formatDuration } from "../../servers/public.shared";
+import { dayKey, formatDuration } from "../../servers/public";
 import { games } from "../data/api.shared";
 import { homeBox } from "./box";
 import { FRIENDS } from "./dom";
@@ -16,7 +16,7 @@ const CSS = `.line{display:flex;flex-wrap:wrap;align-items:center;gap:4px 20px;m
 .top{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}`;
 
 export const start: Start = async (ctx) => {
-  const me = await viewer();
+  const me = await whoIs(ctx);
   if (!me) return; // there is no account whose playtime this could be
   const read = async () => { const today = dayKey(Date.now()); return playtimeSummary(await myDays(me), today); };
   let sum = await read(), shown: ((s: PlaytimeSummary) => void) | null = null;

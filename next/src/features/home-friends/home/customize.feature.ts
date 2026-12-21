@@ -1,6 +1,6 @@
 // "Customize Home": beside Roblox's heading, or a thin line above the sections when something else shares the heading's row.
 import { h, type Feature, type Start } from "../../../core";
-import { openLayout } from "../../look/public.shared";
+import { openLayout } from "../../look/public";
 
 export const feature: Feature = { on: { all: ["layout.editor", "home.customizeButton"] }, pages: ["home"], when: { appears: "#HomeContainer .game-home-page-container" } };
 

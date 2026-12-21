@@ -1,7 +1,7 @@
 // Home before you see it: the order of its sections, the event banner, the heading, the width and the shape of the friends row.
 // All of it is CSS on tags we put on Roblox's sections in the frame it adds them. No element is moved, and no :has(): that froze a tab once.
 import type { Feature, Start } from "../../../core";
-import { homeCss, homeFrom, homePlan, sectionWrap, tagSections, watchLayout } from "../../look/public.shared";
+import { homeCss, homeFrom, homePlan, sectionWrap, tagSections, watchLayout } from "../../look/public";
 import { FRIENDS, LIST, metaHeight, ROW } from "./dom";
 import { homeWidth } from "./row-model";
 import { move } from "./row-motion.shared";

@@ -3,7 +3,7 @@
 // Adapted from RoValra (GPL-3.0) content/features/home/friendsCarouselRedesign.js and content/features/sitewide/{friendUsernames,pinnedFriends}.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Subplaces and the order by status are derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant.
 import { h, type Feature, type Start } from "../../../core";
-import { viewer } from "../../../core/net";
+import { whoIs } from "../../../core/net";
 import { enter, icon, mask, pageCss, real } from "../../../ui";
 import { reorder, tileButton } from "../../../ui/flow.shared";
 import { iPin } from "../../../ui/icons";
@@ -45,7 +45,7 @@ const CSS = `
 type Tile = { readonly id: number; readonly el: HTMLElement; readonly wrap: HTMLElement; shown: boolean; pin: ReturnType<typeof tileButton> | null; parts: Map<string, { sig: string; el: HTMLElement }> };
 
 export const start: Start = async (ctx) => {
-  const me = await viewer();
+  const me = await whoIs(ctx);
   if (!me || ctx.signal.aborted) return; // pins and titles belong to an account
   pageCss(CSS);
   ctx.undo(useMotion(reorder));

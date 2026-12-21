@@ -1,11 +1,11 @@
 // The Continue row in the order you really played, with your private games in it. Roblox's own tiles are reused and never removed.
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-1.js:195217-195384 (accurate Continue, private games)
 import { h, type Feature, type Start } from "../../../core";
-import { read, viewer } from "../../../core/net";
+import { read, whoIs } from "../../../core/net";
 import { icon, mask, pageCss } from "../../../ui";
 import { reorder } from "../../../ui/flow.shared";
 import { iLock } from "../../../ui/icons";
-import { dayKey } from "../../servers/public.shared";
+import { dayKey } from "../../servers/public";
 import { gameIcon } from "../data/api.shared";
 import { lastPlayedDays } from "./playtime-model";
 import { myDays } from "./playtime-store";
@@ -21,7 +21,7 @@ type Mine = Game & { wrap: HTMLElement };
 
 export const start: Start = async (ctx) => {
   pageCss(CSS);
-  const me = await viewer(), box = ctx.hit;
+  const me = await whoIs(ctx), box = ctx.hit;
   if (!me || !box) return;
   const session = crypto.randomUUID(); // Roblox's own page sends one per visit
   const added = new Map<number, HTMLElement>();
@@ -80,11 +80,11 @@ export const start: Start = async (ctx) => {
     if (!now) return;
     const accurate = ctx.get("home.continueAccurate"), mine = ctx.get("home.continuePrivate");
     const [visited, played] = await Promise.all([
-      accurate ? read(ctx, `https://apis.roblox.com/search-landing-page-api/v1?sessionId=${session}`, { private: true, ttl: 300_000, parse: parseRecentlyVisited }).catch(() => null) : null,
+      accurate ? read(ctx, `https://apis.roblox.com/search-landing-page-api/v1?sessionId=${session}`, { private: true, maxAge: 300_000, retry: false, parse: parseRecentlyVisited }).catch(() => null) : null,
       mine ? myDays(me).then((d) => lastPlayedDays(d, dayKey(Date.now()))).catch(() => null) : null,
     ]);
     const ask = played ? privateCandidates(played, new Set([...now, ...(visited ?? [])].map((g) => g.universeId))) : [];
-    const hidden = ask.length ? await read(ctx, `https://develop.roblox.com/v1/universes/multiget?${ask.map((u) => `ids=${u}`).join("&")}`, { private: true, ttl: 300_000, parse: (raw) => parsePrivateUniverses(raw, ask) }).catch(() => null) : null;
+    const hidden = ask.length ? await read(ctx, `https://develop.roblox.com/v1/universes/multiget?${ask.map((u) => `ids=${u}`).join("&")}`, { private: true, maxAge: 300_000, retry: false, parse: (raw) => parsePrivateUniverses(raw, ask) }).catch(() => null) : null;
     if (my !== turn || ctx.signal.aborted) return;
     recent = visited; days = played ?? new Map(); priv = hidden; ready = true;
     apply();

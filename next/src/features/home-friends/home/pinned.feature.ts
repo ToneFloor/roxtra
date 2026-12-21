@@ -1,6 +1,6 @@
 // Pinned friends in a row of their own above the others. Small tiles of ours, each one link to the profile. Roblox's tiles of these friends step aside.
 import { h, type Feature, type Start } from "../../../core";
-import { viewer } from "../../../core/net";
+import { whoIs } from "../../../core/net";
 import { enter, iconButton, mask, mount, pageCss } from "../../../ui";
 import { avatar, reorder } from "../../../ui/flow.shared";
 import { iPin } from "../../../ui/icons";
@@ -18,7 +18,7 @@ const CSS = `.head{margin:0 0 8px;font-weight:600}.row{display:flex;gap:8px;over
 .pin{position:absolute;top:0;right:0;opacity:0;transition:opacity var(--rx-dur-1) var(--rx-ease)}.one:is(:hover,:focus-within)>.pin{opacity:1}@media (hover:none){.pin{opacity:1}}`;
 
 export const start: Start = async (ctx) => {
-  const me = await viewer();
+  const me = await whoIs(ctx);
   if (!me || ctx.signal.aborted) return;
   pageCss("[data-rx-pinned]{display:none!important}");
   let pins = await readPins(me).catch(() => [] as number[]), waiting = false;

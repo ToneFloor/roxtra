@@ -1,7 +1,7 @@
 // "Games you develop": a closed line under the friends row. Nothing is asked before you open it.
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-deferred/chunk-244.js:1731-1760
 import { h, type Feature, type Start } from "../../../core";
-import { read, viewer } from "../../../core/net";
+import { read, whoIs } from "../../../core/net";
 import { button, enter, mount } from "../../../ui";
 import { card, disclosure, emptyState, enterAll, skeleton, swap } from "../../../ui/flow.shared";
 import { iEdit } from "../../../ui/icons";
@@ -19,7 +19,7 @@ const CSS = `.box{padding:0 16px;border-radius:var(--rx-r3);background:var(--rx-
 .k-cd{padding:12px}.edit{margin-top:8px}`;
 
 export const start: Start = async (ctx) => {
-  const me = await viewer(), slot = ctx.slot;
+  const me = await whoIs(ctx), slot = ctx.slot;
   if (!me || !slot) return;
   const root = mount(slot, { signal: ctx.signal, css: CSS });
 
