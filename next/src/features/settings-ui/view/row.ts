@@ -43,7 +43,8 @@ function control(o: Opt, env: RowEnv): Control {
   }
   if (o.type === "select") {
     const s = select({ label, hideLabel: true, value: String(o.default), choices: o.choices ?? [], onChange: save });
-    return { ...idle, el: s.el, draw: (v) => s.set({ value: String(v) }), able: (on) => s.set({ disabled: !on }) };
+    // the open list has the focus, not this row: without `calm` a row at its default left "Your changes" under the open list, and the focus with it
+    return { ...idle, el: s.el, draw: (v) => s.set({ value: String(v) }), able: (on) => s.set({ disabled: !on }), calm: () => s.el.getAttribute("aria-expanded") !== "true" };
   }
   if (o.type === "range") {
     const say = (v: number) => { out.textContent = rangeText(o.id, v); };

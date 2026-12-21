@@ -576,7 +576,7 @@ Checks that differ, apart from selectors and waits:
 | `streamer` | "No observer, timer or request" also reads `f/look-toggle.js` | The switching moved there from the shortcut's file |
 | `themepacks` | The example pack may have no note at all; removed parts are read in the note fold | Notes are folded |
 | `dock` | The streamer pill is shown with only "servers" hidden | Streaming and Recording mask the chat, and a masked chat takes no clicks on purpose, as in 0.8.0 |
-| `bars` | The wheel is turned once the row's own scroll style is there; a failure says what reached the page | The wheel feature is a file of its own and can come after the pinned row |
+| `bars` | The mock's wheel handler is not passive, and the wheel is turned once the row's own scroll style is there | With only passive handlers the browser scrolls the page first and then picks the target: the box below the row. A handler that turns the wheel sideways can't be passive |
 
 **Start bytes.** Every page pays for `look/page` and `look/hotkey`. So `look/worn` (watching the mode class, renewing an old pack) loads only when a pack is worn, and `look/toggle` with the first Alt+Shift+S. The first switch of the mode stays in `look/page`: before the first paint nothing may wait for another file.
 
