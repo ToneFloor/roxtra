@@ -451,8 +451,8 @@ Browser scripts of 0.8.0, `e2e-settings`, `e2e-rxsettings`, `e2e-notify`:
 - `rovalra-parity.md`: notes backup is marked as covered by the settings export. The file does not hold private notes.
 
 ### Checks
-Run in Cloud, both pass: `node next/build.mjs --test`, then with `RX_OUT=dist-next-test`: `node next/test/settings-ui/panel.browser.mjs` and `node next/test/settings-ui/pages.browser.mjs`.
-Left for the owner's PC, with the changes above: `e2e-settings`, `e2e-rxsettings`, `e2e-notify`. Partly covering this area: `e2e-friendcat`, `e2e-playtime`, `e2e-themepacks`, `e2e-themecreator`, `e2e-accounts`, `e2e-social`.
+Browser checks run on the owner's PC only, never in Cloud: `node next/build.mjs --test`, then with `RX_OUT=dist-next-test`: `node next/test/settings-ui/panel.browser.mjs` and `node next/test/settings-ui/pages.browser.mjs`. Both passed in Cloud at `b98cc54`, before that rule.
+Also there, with the changes above: `e2e-settings`, `e2e-rxsettings`, `e2e-notify`. Partly covering this area: `e2e-friendcat`, `e2e-playtime`, `e2e-themepacks`, `e2e-themecreator`, `e2e-accounts`, `e2e-social`.
 
 ### Not checked
 Firefox, the live Roblox settings page (the stand-in markup was last compared on 2026-12-16), a screen reader, reduced motion, and connecting remote control for real. The popup was only checked without a Roblox tab behind it; which switches it offers per page is a unit test.

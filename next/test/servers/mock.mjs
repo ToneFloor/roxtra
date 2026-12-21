@@ -47,7 +47,7 @@ export function target(uri = "") {
   return { RequestGameJob: () => `server ${q.get("gameId")}`, RequestGame: () => `public ${q.get("placeId")}`, RequestPrivateGame: () => `private ${q.get("accessCode") ?? q.get("linkCode")}`, RequestFollowUser: () => `follow ${q.get("userId")}` }[q.get("request")]?.() ?? uri;
 }
 /** Requests nothing answered that this area could have sent. Other areas ask for their own things on the same page. */
-export const ours = (b) => b.leaks.filter((l) => /servers|gamejoin|authentication-ticket|presence|friends\.roblox|badges|\/sorts/.test(l));
+export const ours = (b) => b.leaks.filter((l) => /servers|gamejoin|authentication-ticket|presence|friends\/statuses|badges|\/sorts/.test(l));
 /** A console line that is not about this area: an answer this mock left out, or another area's own message. */
 export const foreign = (e) => /Failed to load resource/.test(e) || /^\[ROXTRA\] (?!servers)/.test(e);
 export function checker() {

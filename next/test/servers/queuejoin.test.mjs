@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { load } from "../kit.mjs";
-const m = await load("features/servers/queue.model.ts");
+const m = await load("features/servers/queue/model.ts");
 
 const T0 = 1_000_000;
 const pres = (o, capacity = "open") => ({ ok: true, presence: o, capacity });

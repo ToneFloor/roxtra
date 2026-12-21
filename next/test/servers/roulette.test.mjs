@@ -1,7 +1,7 @@
 // Discovery Roulette, the pure half. The old file's date format checks belong to whoever owns dateFormat (the core).
 import assert from "node:assert/strict";
 import { load } from "../kit.mjs";
-const R = await load("features/servers/roulette.model.ts");
+const R = await load("features/servers/charts/model.ts");
 
 // ── parseSorts: only Games sorts with playable rows; sponsored, duplicate and broken rows dropped ──
 const g = (u, extra = {}) => ({ universeId: u, rootPlaceId: u * 10, name: "G" + u, playerCount: u, totalUpVotes: 9, totalDownVotes: 1, isSponsored: false, ...extra });
