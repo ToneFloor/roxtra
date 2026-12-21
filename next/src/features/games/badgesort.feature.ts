@@ -99,5 +99,5 @@ function row(ctx: Ctx, b: BadgeInfo, sort: BadgeSort): HTMLElement {
     h("div", { class: "badge-image" }, h("a", { href: `https://www.roblox.com/badges/${b.id}` }, h("span", { class: "thumbnail-2d-container badge-image-container" }, picture))),
     h("div", { class: "badge-content" },
       h("div", { class: "badge-data-container" }, h("div", { class: "font-header-2 badge-name" }, b.name), h("p", { class: "para-overflow" }, b.description), day && h("div", { class: "small" }, `${day[0]}: `, h("b", null, date(day[1]!)))),
-      h("ul", { class: "badge-stats-container" }, stat("Rarity", `${b.winRate.toFixed(1)}% (${rarityLabel(b.winRate)})`), stat("Won Yesterday", whole(b.pastDay)), stat("Won Ever", whole(b.awarded)))));
+      h("ul", { class: "badge-stats-container" }, stat("Rarity", b.winRate === null ? "–" : `${b.winRate.toFixed(1)}% (${rarityLabel(b.winRate)})`), stat("Won Yesterday", b.pastDay === null ? "–" : whole(b.pastDay)), stat("Won Ever", b.awarded === null ? "–" : whole(b.awarded)))));
 }

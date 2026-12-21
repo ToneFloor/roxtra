@@ -5,7 +5,7 @@ import { count, dataRows, positiveId, rec, str, time } from "./read";
 
 export const badgeIdFromHref = (href: string): number | null => positiveId(/\/badges\/(\d+)/i.exec(href)?.[1]);
 
-export type BadgeInfo = { id: number; name: string; description: string; created: string; updated: string; awarded: number; pastDay: number; winRate: number };
+export type BadgeInfo = { id: number; name: string; description: string; created: string; updated: string; /** null: Roblox did not say. */ awarded: number | null; pastDay: number | null; winRate: number | null };
 export type BadgeSort = "default" | "updated" | "newest" | "oldest" | "mostWon" | "leastWon" | "wonYesterday" | "rarest" | "easiest" | "name";
 export const BADGE_SORTS: readonly { value: BadgeSort; label: string }[] = [
   { value: "default", label: "Default order" }, { value: "updated", label: "Recently updated" },
@@ -26,22 +26,24 @@ export function normalizeBadges(rows: unknown): BadgeInfo[] {
     out.set(id, {
       id, name: str(r.displayName) || str(r.name) || `Badge ${id}`, description: str(r.displayDescription ?? r.description),
       created: str(r.created), updated: str(r.updated),
-      awarded: count(s?.awardedCount) ?? 0, pastDay: count(s?.pastDayAwardedCount) ?? 0, winRate: count(s?.winRatePercentage) ?? 0,
+      awarded: count(s?.awardedCount), pastDay: count(s?.pastDayAwardedCount), winRate: count(s?.winRatePercentage),
     });
   }
   return [...out.values()];
 }
 
 const at = (v: string): number => time(v) ?? 0;
+/** Smallest first, unknown last either way. */
+const up = (a: number | null, b: number | null): number => (a ?? Infinity) === (b ?? Infinity) ? 0 : (a ?? Infinity) - (b ?? Infinity), down = (a: number | null, b: number | null): number => up(a === null ? null : -a, b === null ? null : -b);
 const ORDER: Record<Exclude<BadgeSort, "default">, (a: BadgeInfo, b: BadgeInfo) => number> = {
   updated: (a, b) => at(b.updated) - at(a.updated),
   newest: (a, b) => at(b.created) - at(a.created),
   oldest: (a, b) => at(a.created) - at(b.created),
-  mostWon: (a, b) => b.awarded - a.awarded,
-  leastWon: (a, b) => a.awarded - b.awarded,
-  wonYesterday: (a, b) => b.pastDay - a.pastDay,
-  rarest: (a, b) => a.winRate - b.winRate,
-  easiest: (a, b) => b.winRate - a.winRate,
+  mostWon: (a, b) => down(a.awarded, b.awarded),
+  leastWon: (a, b) => up(a.awarded, b.awarded),
+  wonYesterday: (a, b) => down(a.pastDay, b.pastDay),
+  rarest: (a, b) => up(a.winRate, b.winRate),
+  easiest: (a, b) => down(a.winRate, b.winRate),
   name: (a, b) => a.name.localeCompare(b.name),
 };
 /** Stable; "default" and unknown names keep Roblox's order. Never mutates. */
