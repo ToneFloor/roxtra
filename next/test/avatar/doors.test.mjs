@@ -11,6 +11,7 @@ test("save as a new outfit: only while the agreed look is still worn, once, with
     for (const m of document.head.children) m.dataset = { userid: "5" };
     const asked = fakeRoblox((q) => /users\/authenticated/.test(q.url) ? { json: { id: 5, name: "x", displayName: "x" } } : /avatar-rules/.test(q.url) ? { json: { wearableAssetTypes: [{ id: 8, name: "Hat", maxNumber: 3 }] } }
       : /outfits\/create/.test(q.url) ? create : { json: { playerAvatarType: "R15", assets: worn, bodyColor3s: colors, scales } });
+    await startWorker(`export { worker } from "./features/avatar/worker";`);
     const m = await load("features/avatar/api/outfits.shared.ts"), r = await m.saveOutfit({ signal: new AbortController().signal }, " Copied ", { type: "R15", assets: agreed, colors, scales });
     return { r, sent: asked.filter((q) => q.method !== "GET" && /outfits/.test(q.url)) };
   };

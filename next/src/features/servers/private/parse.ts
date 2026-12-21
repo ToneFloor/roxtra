@@ -17,6 +17,11 @@ const obj = (v: unknown): Obj | null => v && typeof v === "object" && !Array.isA
 const text = (v: unknown): string => typeof v === "string" ? v : "";
 const id = (v: unknown): number => { const n = Number(v); return Number.isSafeInteger(n) && n > 0 ? n : 0; };
 
+/** The game as Roblox names it in this answer. Missing: "" and 0, never a guess from the page, which any script there can change. */
+export function gameOf(json: unknown): Ps["game"] {
+  const game = obj(obj(json)?.["game"]);
+  return { id: id(game?.["id"]), name: text(game?.["name"]).trim(), rootPlaceId: id(obj(game?.["rootPlace"])?.["id"]) };
+}
 /** null: a part is missing, so nothing may be shown or changed from it. */
 export function normalizePs(json: unknown): Ps | null {
   const o = obj(json), game = obj(o?.["game"]), root = obj(game?.["rootPlace"]), sub = obj(o?.["subscription"]), perm = obj(o?.["permissions"]);
@@ -26,7 +31,7 @@ export function normalizePs(json: unknown): Ps | null {
   const price = Number(sub["price"]);
   return {
     id: id(o["id"]), name: text(o["name"]), active: o["active"] === true, link: text(o["link"]), joinCode: text(o["joinCode"]),
-    game: { id: id(game["id"]), name: text(game["name"]), rootPlaceId: Number(root["id"]) },
+    game: gameOf(o),
     sub: { active: sub["active"] === true, expired: sub["expired"] === true, expirationDate: text(sub["expirationDate"]), price: Number.isFinite(price) && price > 0 ? price : 0,
       canRenew: sub["canRenew"] === true, insufficient: sub["hasInsufficientFunds"] === true, priceChanged: sub["hasPriceChanged"] === true },
     friendsAllowed: perm["friendsAllowed"] === true, users,

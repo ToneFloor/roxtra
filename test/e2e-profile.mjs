@@ -3,12 +3,13 @@
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
-import { routeProfiles, fixtureOpts } from "./fixtures/profile.mjs";
+import { routeProfiles, fixtureOpts, parts, welcomed } from "./fixtures/profile.mjs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
 const ctx = await launchTempContext("rx-prof-", { channel: "chromium", headless: true, viewport: { width: 1280, height: 1000 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
 const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${ok ? "" : x}`); };
+const part = parts(results);
 const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token", "access-control-allow-methods": "GET,POST,OPTIONS" };
 const json = (r, body, status = 200) => r.fulfill({ status, contentType: "application/json", headers: cors, body: JSON.stringify(body) });
 const PX = "https://tr.rbxcdn.com/px.gif"; // pictures come from Roblox's own servers only
@@ -52,27 +53,32 @@ await ctx.route(/^https:\/\/[a-z]+\.roblox\.com\/(?!users\/\d+\/profile)/, (r) =
 try {
   const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
   const setSettings = (p) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, p);
-  // the welcome tab takes over a blank tab: let it open first
-  for (let i = 0; i < 50 && !ctx.pages().some((p) => p.url().startsWith("chrome-extension:")); i++) await new Promise((r) => setTimeout(r, 100));
+  await welcomed(ctx);
   const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message));
   const open = async (ready = "#rx-wear") => { inv.length = 0; await page.goto("about:blank"); await page.goto("https://www.roblox.com/users/42/profile", { waitUntil: "domcontentloaded" }); await page.waitForSelector(ready, { timeout: 15000 }); };
   const shown = () => page.$$eval("#rx-wear .item-card", (cs) => cs.length);
 
+  // really on screen, not just the hidden attribute. Arrows fade in 180 ms, so the answer is taken once nothing in that row moves any more
+  const vis = (sel) => page.$eval(sel, async (e) => { await new Promise(requestAnimationFrame); await Promise.allSettled(e.getAnimations().map((a) => a.finished)); return e.checkVisibility({ visibilityProperty: true, opacityProperty: true }); });
+  const mid = (sel) => page.$eval(sel, (e) => { const b = e.getBoundingClientRect(); return b.top + b.height / 2; });
+
+  await part("Currently Wearing", async () => {
   // Currently Wearing
   await open(); await page.waitForSelector("#rx-pinv"); await page.waitForSelector("#rx-wear .rx-wr-cost", { timeout: 10000 });
   await page.waitForTimeout(500); await page.screenshot({ path: path.join(OUT, "profile-top.png"), fullPage: true });
-  const order = await page.$$eval(".profile-content>*", (es) => es.map((e) => [e.id || e.className, e.getBoundingClientRect().top]).sort((a, b) => a[1] - b[1]).map((e) => e[0].replace("profile-", "")).filter((x) => x !== "rx-limiteds")); // the Limiteds card has its own test (e2e-limiteds.mjs)
+  // Limiteds and Game completion share one place, which fills when the end of the page is near. The Limiteds card has its own test (e2e-limiteds.mjs)
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight)); await page.waitForSelector("#rx-gc", { timeout: 12000 }).catch(() => {});
+  const order = await page.$$eval(".profile-content>*", (es) => es.flatMap((e) => e.id === "rx-limiteds" ? [...e.children].filter((x) => x.getAttribute("aria-label") !== "Limiteds") : [e])
+    .map((e) => [e.id || e.className, e.getBoundingClientRect().top]).sort((a, b) => a[1] - b[1]).map((e) => e[0].replace("profile-", "")));
   check("section order", order.join() === "currently-wearing,react-friends-carousel-container,communities,favorite-experiences,carousel,rx-gc,rx-pinv", order.join()); // rx-gc: Game completion (completion.enabled, on by default)
+  await page.evaluate(() => scrollTo(0, 0)); await page.waitForTimeout(200);
   check("Roblox's own carousel is hidden, not removed", await page.$eval(".profile-currently-wearing>.profile-carousel", (e) => getComputedStyle(e).display === "none"));
   const tabs = await page.$$eval("#rx-wear .rx-cats button", (bs) => bs.map((b) => b.textContent));
   check("tabs: only categories in use, layered clothes under Clothing", tabs.join() === "All,Accessories,Clothing,Body", tabs.join());
-  // really on screen, not just the hidden attribute. Arrows fade in 180 ms, so the answer is taken once nothing in that row moves any more
-  const vis = (sel) => page.$eval(sel, async (e) => { await new Promise(requestAnimationFrame); await Promise.allSettled(e.getAnimations().map((a) => a.finished)); return e.checkVisibility({ visibilityProperty: true, opacityProperty: true }); });
   check("one row: every item on the same line, wider than the box", await page.$$eval("#rx-wear .item-card", (cs) => new Set(cs.map((c) => c.offsetTop)).size === 1 && cs.length === 20) && await page.$eval("#rx-wear .rx-wr-row", (r) => r.scrollWidth > r.clientWidth));
   check("at the start: right arrow only", !(await vis("#rx-wear .rx-prev")) && await vis("#rx-wear .rx-next"));
   await page.click("#rx-wear .rx-next"); await page.waitForFunction(() => document.querySelector("#rx-wear .rx-wr-row").scrollLeft > 100);
   check("after one click: both arrows", await vis("#rx-wear .rx-prev") && await vis("#rx-wear .rx-next"));
-  const mid = (sel) => page.$eval(sel, (e) => { const b = e.getBoundingClientRect(); return b.top + b.height / 2; });
   check("Currently Wearing arrow is centred on the thumbnails", Math.abs(await mid("#rx-wear .rx-next") - await mid("#rx-wear .thumbnail-2d-container")) < 2, `${await mid("#rx-wear .rx-next")} vs ${await mid("#rx-wear .thumbnail-2d-container")}`);
   await page.$eval("#rx-wear .rx-wr-row", (r) => { r.style.scrollBehavior = "auto"; r.scrollLeft = 1e6; }); await page.waitForTimeout(150);
   check("at the end: left arrow only", await vis("#rx-wear .rx-prev") && !(await vis("#rx-wear .rx-next")));
@@ -97,8 +103,12 @@ try {
       card.icons === Number(/^\d/.test(price)) && card.labels.length === Number(!!label) && card.labels[0] === label, JSON.stringify(card));
   }
 
+  });
+  await part("Roblox's own Friends section", async () => {
   // Friends: Roblox's own section when it has one (we add nothing), else one row of ours between Currently Wearing and Communities
   check("Roblox's own Friends section shown: no row of ours, no friends request", !(await page.$("#rx-friends")) && fr.calls === 0, String(fr.calls));
+  });
+  await part("our Friends row", async () => {
   fixtureOpts.friends = false; await open("#rx-friends"); await page.waitForSelector("#rx-friends .rx-fr-tile", { timeout: 15000 }); await page.waitForTimeout(500);
   await page.screenshot({ path: path.join(OUT, "profile-friends-row.png"), fullPage: true });
   const ord2 = await page.$$eval(".profile-content>*", (es) => es.filter((e) => e.offsetHeight > 0).map((e) => [e.id || e.className, e.getBoundingClientRect().top]).sort((a, b) => a[1] - b[1]).map((e) => e[0].replace("profile-", "")));
@@ -113,38 +123,58 @@ try {
   await page.evaluate(() => { const d = document.createElement("div"); d.className = "react-friends-carousel-container"; d.textContent = "Friends (Roblox)"; document.querySelector(".profile-content").append(d); });
   await page.waitForTimeout(200);
   check("Roblox's section shows up later: ours is hidden", await page.$eval("#rx-friends", (e) => getComputedStyle(e).display === "none"));
+  });
+  await part("no friends", async () => {
+  fixtureOpts.friends = false;
   fr.n = 0; await open(".profile-content"); await page.waitForTimeout(7500);
   check("no friends: no row", !(await page.$("#rx-friends")));
+  });
+  await part("Friends row off", async () => {
   await setSettings({ "profile.friendsRow": false }); fr.n = 12; const c0 = fr.calls; await open(".profile-content"); await page.waitForTimeout(7500);
   check("setting off: no row, no request", !(await page.$("#rx-friends")) && fr.calls === c0);
-  await setSettings({ "profile.friendsRow": true }); fixtureOpts.friends = true; await open();
+  });
+  await setSettings({ "profile.friendsRow": true }); fixtureOpts.friends = true; fr.n = 12;
 
   // Inventory
+  await part("Inventory opens and pages", async () => {
+  await open();
   await page.waitForTimeout(600);
   check("Inventory starts collapsed and requests nothing", inv.length === 0 && await page.$eval("#rx-pinv", (e) => e.offsetHeight < 60 && e.querySelector(".rx-pi-tg").getAttribute("aria-expanded") === "false"), JSON.stringify(inv));
   await page.click("#rx-pinv h2"); await page.waitForSelector("#rx-pinv .rx-pi-card", { timeout: 10000 });
   check("a click on the header opens it: 25 cards, page 1", await page.$eval("#rx-pinv", (e) => e.querySelectorAll(".rx-pi-card").length === 25 && e.querySelector(".rx-pi-pager").textContent === "Page 1"));
   await page.waitForTimeout(400); await page.locator("#rx-pinv").screenshot({ path: path.join(OUT, "profile-inventory.png") });
   await page.locator("#rx-pinv .rx-pi-foot button", { hasText: "Next" }).click();
-  await page.waitForFunction(() => document.querySelector("#rx-pinv .rx-pi-pager").textContent === "Page 2" && document.querySelectorAll("#rx-pinv .rx-pi-card").length === 3, null, { timeout: 10000 });
+  await page.waitForFunction(() => document.querySelector("#rx-pinv .rx-pi-pager")?.textContent === "Page 2" && document.querySelectorAll("#rx-pinv .rx-pi-card").length === 3, null, { timeout: 10000 });
   await page.locator("#rx-pinv .rx-cats button", { hasText: "Gear" }).click();
-  await page.waitForFunction(() => document.querySelector("#rx-pinv .rx-pi-pager").textContent === "Page 1" && document.querySelector('#rx-pinv .rx-cats button[aria-pressed="true"]').textContent === "Gear", null, { timeout: 10000 });
+  await page.waitForFunction(() => document.querySelector("#rx-pinv .rx-pi-pager")?.textContent === "Page 1" && document.querySelector('#rx-pinv .rx-cats button[aria-pressed="true"]').textContent === "Gear", null, { timeout: 10000 });
   check("paging works and a category switch goes back to page 1", true);
+  });
+  await part("Inventory after a 429", async () => {
   // a rate-limited "can I view this" check must not read as "private"
   canView = () => [{}, 429]; await open("#rx-pinv"); await page.locator("#rx-pinv").scrollIntoViewIfNeeded();
   check("stays open on the next page load, and a 429 is not 'private'", !!(await page.waitForSelector("#rx-pinv .rx-pi-card", { timeout: 10000 }).catch(() => null)));
+  });
+  await part("private Inventory", async () => {
   canView = () => [{ canView: false }]; await open("#rx-pinv"); await page.locator("#rx-pinv").scrollIntoViewIfNeeded();
-  await page.waitForFunction(() => /private/.test(document.querySelector("#rx-pinv .rx-pi-grid").textContent), null, { timeout: 10000 });
+  await page.waitForFunction(() => /private/.test(document.querySelector("#rx-pinv .rx-pi-grid")?.textContent ?? ""), null, { timeout: 10000 });
   await page.locator("#rx-pinv .rx-cats button", { hasText: "Outfits" }).click();
   check("private inventory: the Outfits tab still works", !!(await page.waitForSelector("#rx-pinv button.tile[data-id]", { timeout: 10000 }).catch(() => null)));
+  });
+  await part("Inventory closed again", async () => {
   await page.click("#rx-pinv .rx-pi-tg"); await page.waitForTimeout(300); await open("#rx-pinv"); await page.waitForTimeout(600);
   check("closed again: remembered, nothing requested", inv.length === 0 && await page.$eval("#rx-pinv", (e) => e.classList.contains("rx-min")));
 
   // fallbacks and switches
+  });
+  await part("the avatar request fails", async () => {
   avatarFails = true; await open("#rx-pinv"); await page.waitForTimeout(1500);
   check("avatar request fails: Roblox's own section stays", !(await page.$("#rx-wear")) && await page.$eval(".profile-currently-wearing>.profile-carousel", (e) => e.offsetHeight > 0));
-  avatarFails = false; await setSettings({ "profile.wearing": false, "profile.inventory": false }); await open(".profile-content"); await page.waitForTimeout(1500);
+  });
+  avatarFails = false;
+  await part("settings off", async () => {
+  await setSettings({ "profile.wearing": false, "profile.inventory": false }); await open(".profile-content"); await page.waitForTimeout(1500);
   check("settings off: neither section", !(await page.$("#rx-wear, #rx-pinv")));
+  });
   check("no page errors", errs.length === 0, errs.join("|"));
 } catch (e) { console.log("FAIL  exception", e); results.push(false); }
 await ctx.close();

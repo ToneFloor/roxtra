@@ -13,7 +13,7 @@ import { mcpInstalled, mcpMessage, mcpPermission, mcpStart } from "${M}/gate";
 import { dispatch } from "${M}/worker/dispatch";
 export { request as rbxRequest, form as rbxMultipart, challengeOf, httpError, requestError, isRobloxUrl } from "${M}/worker/roblox";
 export { priceGuard, floorGuard, priorSpend, spend } from "${M}/worker/spend";
-export { saveJob, getJob, findJob } from "./features/catalog-buying/buy/record";
+export { saveJob, getJob, findJob, ledger as paymentLedger } from "./features/catalog-buying/buy/record";
 export { stageChunk, takeFile, dropFile, stagedLogin } from "${M}/worker/files";
 export { isWrite, toolName, targetOf } from "${M}/worker/calls";
 export { mcpBusy } from "${M}/worker/busy";

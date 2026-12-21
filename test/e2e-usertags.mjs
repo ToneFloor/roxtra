@@ -1,4 +1,5 @@
 // User tag chips on profiles, against REAL public Roblox data, logged out (read-only GETs / public POST lookups only).
+// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-usertags.mjs   (needs the internet)
 // Real accounts (verified live 2026-12-15, see docs/port/specs/usertags.md):
 //   26542 Guru        member of "Official Group of Roblox" (Team Member)          -> Roblox Staff only
 //   3991272 Pokediger1 verified + member of "Roblox Video Stars" (Video Star)       -> Video Star only
@@ -10,6 +11,7 @@
 // that is the only thing that makes the extension see "account 10": the page itself stays a logged-out public page, and account 77 has its own data.
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
+import { closeWelcome, shown as whole, until } from "../next/test/discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -25,16 +27,18 @@ await ctx.addInitScript(() => {
 const getStore = (k) => sw.evaluate(async (key) => (await chrome.storage.local.get(key))[key] ?? null, k);
 const cacheOf = () => sw.evaluate(async () => (await chrome.storage.local.get("roxtra.tags.cache"))["roxtra.tags.cache"] ?? {});
 try {
+  await closeWelcome(ctx);
   const page = await ctx.newPage(); const errs = [];
   page.on("pageerror", (e) => { if (!/rbxcdn\.com/.test(e.stack ?? "")) errs.push(e.message); });
-  const chips = () => page.$$eval("#rx-tags .rx-utag[data-tag]", (els) => els.map((e) => e.dataset.tag));
+  const chips = () => page.$$eval("#rx-tags .tag[data-tag]", (els) => els.map((e) => e.dataset.tag));
   const settle = async (want) => { // wait until chips stop changing (lookups are async), max 12 s
     let last = "", stable = 0;
     for (let i = 0; i < 48 && stable < 6; i++) { await page.waitForTimeout(250); const c = (await chips()).join(); stable = c === last && c.length >= want ? stable + 1 : 0; last = c; }
     return chips();
   };
+  // a row with nothing to say is taken away again, so the header is what every visit waits for
   const visit = async (id) => { // roblox.com occasionally times out from this machine: retry the navigation, never the assertions
-    for (let a = 0; ; a++) { try { await page.goto(`https://www.roblox.com/users/${id}/profile`, { waitUntil: "domcontentloaded", timeout: 45000 }); await page.waitForSelector("#rx-tags", { state: "attached", timeout: 25000 }); return; } catch (e) { if (a >= 2) throw e; await page.waitForTimeout(3000); } }
+    for (let a = 0; ; a++) { try { await page.goto(`https://www.roblox.com/users/${id}/profile`, { waitUntil: "domcontentloaded", timeout: 45000 }); await page.waitForSelector(".user-profile-header .stylistic-alts-username", { state: "attached", timeout: 25000 }); return; } catch (e) { if (a >= 2) throw e; await page.waitForTimeout(3000); } }
   };
 
   // users.roblox.com (account age) times out now and then from this machine; chips that depend on it are retried by revisiting
@@ -46,16 +50,17 @@ try {
   check("Guru (Official Group of Roblox, Team Member) gets the Roblox Staff chip", guru.includes("staff"), guru.join());
   check("Guru has no Video Star chip", !guru.includes("star"), guru.join());
   check("Guru (account made 2007) has no Veteran / New / Friend / mutual / Verified chip on a profile", guru.join() === "staff", guru.join());
-  // Tags are soft-tinted (tag colour mixed into the text, translucent fill): check ROXTRA's colour is the one applied
+  // Tags are neutral with a dot in their own colour: check ROXTRA's colour is the one applied
   // (Roblox's own CSS must not override it) and that the text stays readable on the real page background.
   const tagInfo = await page.$eval('#rx-tags [data-tag="staff"]', (e) => {
     const page = getComputedStyle(document.body).backgroundColor;
     const px = (c) => { const g = document.createElement("canvas").getContext("2d"); g.fillStyle = page; g.fillRect(0, 0, 1, 1); g.fillStyle = c; g.fillRect(0, 0, 1, 1); return [...g.getImageData(0, 0, 1, 1).data].slice(0, 3); };
     const lum = (v) => { const l = v.map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2]; };
-    const cs = getComputedStyle(e), a = lum(px(cs.color)), b = lum(px(cs.backgroundColor));
-    return { varSet: /^--tg:#[0-9a-f]{3,8}$/i.test(e.getAttribute("style") ?? ""), mixed: /color-mix|srgb/.test(cs.color) || !/^rgb\(255, 255, 255\)$/.test(cs.color), contrast: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) };
+    const cs = getComputedStyle(e), a = lum(px(cs.color)), b = lum(px(cs.backgroundColor)), dot = e.querySelector("i"), want = document.createElement("i");
+    want.style.color = dot.style.getPropertyValue("--c");
+    return { varSet: /^--c:\s*#[0-9a-f]{3,8};?$/i.test(dot.getAttribute("style") ?? ""), dot: !!want.style.color && getComputedStyle(dot).backgroundColor === want.style.color && dot.offsetWidth >= 6, contrast: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) };
   });
-  check("chip colour is ROXTRA's (tag colour variable applied, not overridden by Roblox CSS) and readable (>= 4.5:1)", tagInfo.varSet && tagInfo.mixed && tagInfo.contrast >= 4.5, JSON.stringify(tagInfo));
+  check("chip colour is ROXTRA's (the tag's own colour on its dot, not overridden by Roblox CSS) and readable (>= 4.5:1)", tagInfo.varSet && tagInfo.dot && tagInfo.contrast >= 4.5, JSON.stringify(tagInfo));
   const staffTip = await page.getAttribute('#rx-tags [data-tag="staff"]', "title");
   check("staff tooltip names the role and does not claim employment", /Team Member/.test(staffTip ?? "") && /not proof/i.test(staffTip ?? ""), staffTip);
   const mountOk = await page.evaluate(() => { const r = document.querySelector("#rx-tags"); const u = document.querySelector(".user-profile-header .stylistic-alts-username"); return !!r && r.previousElementSibling === u?.parentElement && !!r.closest(".user-profile-header-info"); });
@@ -76,8 +81,8 @@ try {
   check("chips still present 3 s later", (await chips()).includes("star"));
 
   // 3. verified, neither staff nor star (guards against 'everything is tagged')
-  await visit(1);
-  await page.waitForTimeout(3000);
+  for (let a = 0; a < 4 && !(await cacheOf())[1]?.g; a++) { await visit(1); await until("the lookup landed", async () => (await cacheOf())[1]?.g, 8000).catch(() => {}); } // no chip must mean "asked, and there is none"
+  await page.waitForTimeout(1000);
   const rb = await chips();
   check("Roblox account: no chip at all (verified is not a profile chip; not staff, not star)", rb.length === 0, rb.join());
 
@@ -89,7 +94,7 @@ try {
 
   // 6. second visit of a cached user makes no tag lookups of ours. users.roblox.com/v1/users/{id} is ALSO called by Roblox's own page,
   //    so the baseline (our tags switched off) is measured first and our extra calls must be zero beyond it.
-  const mine = /groups\.roblox\.com\/v2\/users\/\d+\/groups\/roles|users\.roblox\.com\/v1\/users\/\d+$/;
+  const mine = /groups\.roblox\.com\/v[12]\/users\/\d+\/groups\/roles|users\.roblox\.com\/v1\/users\/\d+$/;
   const countCalls = async () => { const calls = []; const f = (r) => { if (mine.test(r.url())) calls.push(r.url().replace(/https:\/\/[^/]+/, "")); }; page.on("request", f); await page.goto("https://www.roblox.com/users/3991272/profile", { waitUntil: "domcontentloaded" }); await page.waitForSelector(".user-profile-header .stylistic-alts-username", { timeout: 20000 }); await page.waitForTimeout(3500); page.off("request", f); return calls; };
   await setSettings({ "tags.profile": false });
   const base = await countCalls();
@@ -99,18 +104,23 @@ try {
   const probe = await page.$("#rx-tags"); check("...and the chips still render from the cache", !!probe && (await chips()).includes("star"));
 
   // 7a. logged out: categories belong to an account, so there is no button and nothing is stored
-  check("logged out: no '+ Category' button", (await page.locator("#rx-tags .rx-utag-btn").count()) === 0);
+  check("logged out: no '+ Category' button", (await page.locator("#rx-tags").getByRole("button").count()) === 0);
   check("logged out: no categories key at all", (await sw.evaluate(async () => Object.keys(await chrome.storage.local.get(null)).filter((k) => k.startsWith("roxtra.tags.cats")))).length === 0);
 
   // 7. as account 10 (stand-in meta tag): own category via the chip menu, persists across reload; account 77's category is never shown
   await sw.evaluate(async () => { await chrome.storage.local.set({ "roxtra.tags.cats@77": { defs: [{ id: "c77", name: "Secret77", color: "#ff0000" }], assign: { 3991272: ["c77"] } } }); });
   await page.evaluate(() => sessionStorage.setItem("rxTestUser", "10"));
   await visit(3991272); await settle(3);
-  check("account 10 does not see account 77's category on the same player", !(await chips()).some((c) => c.startsWith("cat:")) && !/Secret77/.test(await page.textContent("#rx-tags")), (await chips()).join());
-  await page.click("#rx-tags .rx-utag-btn");
-  await page.waitForSelector(".rx-utag-menu");
-  await page.fill('.rx-utag-menu input[type="text"]', "Favourite creator");
-  await page.click(".rx-utag-menu .rx-add");
+  check("account 10 does not see account 77's category on the same player", !(await chips()).some((c) => c.startsWith("cat:")) && !/Secret77/.test(await page.locator("#rx-tags .row").innerText()), (await chips()).join());
+  // the same box as on the Friends page: make the category under "Manage categories", then tick it
+  const add = page.locator("#rx-tags").getByRole("button", { name: "Category", exact: true }), pop = page.locator('[role=dialog][aria-label^="Organize "]');
+  await whole(add); await add.click(); await whole(pop);
+  const manage = pop.getByRole("button", { name: "Manage categories" }); await whole(manage); await manage.click();
+  const name = pop.getByLabel("New category", { exact: true }); await name.waitFor(); await whole(name);
+  await name.fill("Favourite creator"); await pop.getByRole("button", { name: "Add", exact: true }).click();
+  await pop.getByLabel("Name of Favourite creator", { exact: true }).waitFor();
+  const back = pop.getByRole("button", { name: "Back" }); await whole(back); await back.click();
+  const tick = pop.getByRole("checkbox", { name: "Favourite creator", exact: true }); await tick.waitFor(); await whole(tick); await tick.click();
   await page.waitForSelector('#rx-tags [data-tag^="cat:"]');
   check("new category appears as a chip", (await page.textContent('#rx-tags [data-tag^="cat:"]')) === "Favourite creator");
   await page.screenshot({ path: path.join(OUT, "tags-profile-category.png"), clip: { x: 40, y: 380, width: 800, height: 110 } });

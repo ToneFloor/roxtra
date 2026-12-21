@@ -48,7 +48,7 @@ const settle = (d: Deal, uid: number, f: Fetch) => async (job: { at: number }): 
 };
 async function offer(p: Obj, f: Fetch, d: Deal, uid: number, url: string, kind: string) {
   const code = twoStep(p), body = { senderOffer: { userId: uid, robux: d.robuxGive, collectibleItemInstanceIds: d.give }, recipientOffer: { userId: d.other, robux: d.robuxGet, collectibleItemInstanceIds: d.want } };
-  const s: Spend = { uid, kind, target: `${d.other}:${[...d.give].sort()}:${[...d.want].sort()}:${d.robuxGive}:${d.robuxGet}`, noForce: true,
+  const s: Spend = { uid, since: Date.now(), kind, target: `${d.other}:${[...d.give].sort()}:${[...d.want].sort()}:${d.robuxGive}:${d.robuxGet}`, noForce: true,
     check: "No such trade is in your trade lists yet. Wait a minute and call again: the lists are read first, and the trade is only sent when it is in none of them." };
   const prior = await priorSpend(s, p, settle(d, uid, f)); if (prior) return prior;
   const [mine, theirs] = await Promise.all([tradable(uid, f), tradable(d.other, f)]);

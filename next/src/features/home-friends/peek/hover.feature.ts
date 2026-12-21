@@ -11,7 +11,7 @@ const ours = (el: Element) => el.getRootNode() instanceof ShadowRoot || !!el.clo
 
 export const start: Start = (ctx) => {
   type Card = import("./card").Card;
-  let part: Promise<Card> | null = null, card: Card | null = null, link: HTMLElement | null = null, timer = 0, turn = 0;
+  let part: Promise<Card> | null = null, card: Card | null = null, link: HTMLElement | null = null, timer = 0, turn = 0, back = false;
   const wait = () => clearTimeout(timer);
   const watch = new MutationObserver(() => close()); // Roblox gives the same link to another person: never show the one before
   ctx.undo(() => { wait(); turn++; watch.disconnect(); card?.gone(); });
@@ -44,6 +44,7 @@ export const start: Start = (ctx) => {
     leave();
   };
   const focused = (e: FocusEvent) => {
+    if (back) return; // Escape put the focus back on the link: that must not open the card again
     const { inCard, a } = at(e);
     if (inCard) return wait();
     if (a?.matches(":focus-visible")) over(a, ctx.get("peek.delay")); else if (link && document.activeElement !== link) leave();
@@ -55,7 +56,7 @@ export const start: Start = (ctx) => {
   ctx.on(document, "scroll", close, { capture: true, passive: true }); // also a list inside the page. Scrolling in the card itself stays in the card
   ctx.on(document, "keydown", (e) => {
     if (!link || !card?.isOpen()) return;
-    if (e.key === "Escape") { const back = card.focused() ? link : null; e.preventDefault(); close(); back?.focus({ preventScroll: true }); }
+    if (e.key === "Escape") { const to = card.focused() ? link : null; e.preventDefault(); close(); back = true; to?.focus({ preventScroll: true }); back = false; }
     else if (e.key === "ArrowDown" && document.activeElement === link && card.enter()) e.preventDefault();
   }, { capture: true });
   ctx.url(close);
