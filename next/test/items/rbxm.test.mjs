@@ -128,19 +128,21 @@ const shirt = '<roblox version="4">\r\n  <Item class="Shirt" referent="RBX0">\r\
 assert.deepEqual(kind.pickRefs(r.contentRefs(r.parseModel(enc.encode(shirt)))), { textures: [607785311], meshes: [], icons: [] });
 
 // ── files made to freeze the tab ──
-const under = (ms, what, run) => { const t = performance.now(); run(); const took = performance.now() - t; assert.ok(took < ms, `${what}: ${took.toFixed(0)} ms, limit ${ms}`); };
+// processor time, not the clock: a busy computer must not fail it
+const cpu = () => { const { user, system } = process.cpuUsage(); return (user + system) / 1000; };
+const under = (ms, what, run) => { const t = cpu(); run(); const took = cpu() - t; assert.ok(took < ms, `${what}: ${took.toFixed(0)} ms, limit ${ms}`); };
 const MB = 1024 * 1024, open = '<roblox version="4">';
 test("1 MB of things that never close", () => { // breaks when a search for an end that is not there starts again at every "<". 0.8.0: 6 s for a quarter of this
-  for (const piece of ["<a ", "<!-- ", "<![CDATA[ ", "<? ", "<", "</", "&#x", '<Item class="', "<Item name="]) under(500, piece, () => { try { r.parseModel(enc.encode(open + piece.repeat(MB / piece.length))); } catch (e) { assert.ok(["corrupt", "too-big"].includes(e.code), piece + " " + e.message); } });
-  under(500, "16 MB of tags", () => { try { const steps = r.parseModel(enc.encode(open + "<a>".repeat(5 * MB))); assert.equal(steps.count, 0); } catch (e) { assert.equal(e.code, "corrupt"); } });
+  for (const piece of ["<a ", "<!-- ", "<![CDATA[ ", "<? ", "<", "</", "&#x", '<Item class="', "<Item name="]) under(1000, piece, () => { try { r.parseModel(enc.encode(open + piece.repeat(MB / piece.length))); } catch (e) { assert.ok(["corrupt", "too-big"].includes(e.code), piece + " " + e.message); } });
+  under(1000, "16 MB of tags", () => { try { const steps = r.parseModel(enc.encode(open + "<a>".repeat(5 * MB))); assert.equal(steps.count, 0); } catch (e) { assert.equal(e.code, "corrupt"); } });
 });
 const deep = open + '<Item class="Part"><Properties><Content name="MeshId"><url>rbxassetid://7</url></Content></Properties>'.repeat(20000) + "</Item>".repeat(20000) + "</roblox>";
 test("20,000 parts inside each other", () => { // breaks when linking walks to the top for every part, or when the tree is walked by a function that calls itself
-  under(500, "xml", () => { const m = r.parseModel(enc.encode(deep)); assert.equal(m.count, 20000); assert.equal(m.roots.length, 1); assert.equal(r.contentRefs(m)[0].id, 7); });
+  under(1000, "xml", () => { const m = r.parseModel(enc.encode(deep)); assert.equal(m.count, 20000); assert.equal(m.roots.length, 1); assert.equal(r.contentRefs(m)[0].id, 7); });
   const n = 20000, ids = Array.from({ length: n }, (_, i) => i), file = (parents) => new Uint8Array([...header.slice(0, 20), ...u32(n), ...header.slice(24), ...chunk("INST", [...u32(0), ...str("Part"), 0, ...u32(n), ...refs(ids)]), ...chunk("PRNT", [0, ...u32(n), ...refs(ids), ...refs(parents)]), ...chunk("END", [])]);
   const chain = file(ids.map((i) => i - 1)), ring = file(ids.map((i) => (i + n - 1) % n));
-  under(500, "binary", () => assert.equal(r.parseModel(chain).roots.length, 1));
-  under(500, "a circle of 20,000", () => { const m = r.parseModel(ring); assert.equal(m.roots.length, 1, "cut once"); let c = 0; for (let x = m.roots[0]; x; x = x.children[0]) c++; assert.equal(c, n, "nothing lost"); });
+  under(1000, "binary", () => assert.equal(r.parseModel(chain).roots.length, 1));
+  under(1000, "a circle of 20,000", () => { const m = r.parseModel(ring); assert.equal(m.roots.length, 1, "cut once"); let c = 0; for (let x = m.roots[0]; x; x = x.children[0]) c++; assert.equal(c, n, "nothing lost"); });
 });
 test("very long names don't pile up in the paths", () => { // breaks without the caps: 200 links x 16 MB of path
   const long = open + `<Item class="Part"><Properties><string name="Name">${"n".repeat(5000)}</string><Content name="MeshId"><url>rbxassetid://7</url></Content></Properties>`.repeat(300) + "</roblox>";

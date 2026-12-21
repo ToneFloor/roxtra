@@ -1,7 +1,8 @@
 // Adapted from RoValra (GPL-3.0) content/features/avatar/advanced/assetLogic.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-deferred/chunk-97.js (equip toggle ~4399-4460).
 // Roblox's wearing rules: what fits, what replaces what, and in which order layers lie. Lists in, lists out; nothing is sent from here.
-import type { Rules, WAsset, WearableType } from "./types";
+import { describeDiff, diffLooks } from "./diff";
+import type { Look, Rules, WAsset, WearableType } from "./types";
 
 export const ACCESSORY_TYPES: readonly number[] = [8, 41, 42, 43, 44, 45, 46, 47];
 export const LAYERED_TYPES: readonly number[] = [64, 65, 66, 67, 68, 69, 70, 71, 72];
@@ -171,4 +172,16 @@ export function typeChoices(rules?: Rules | null): { group: string; types: Weara
   const out = TYPE_GROUPS.map(([group, ids]) => ({ group, types: ids.flatMap((id) => all.find((t) => t.id === id) ?? []) }));
   out.push({ group: "Other", types: all.filter((t) => !TYPE_GROUPS.some(([, ids]) => ids.includes(t.id))) });
   return out.filter((g) => g.types.length);
+}
+
+// ── Wear / Take off on an item page ──
+export type WearTarget = { id: number; name: string; assetTypeId: number };
+export const isWorn = (cur: Look, id: number): boolean => cur.assets.some((a) => a.id === id);
+/** The worn list after wearing or taking off `t`, with the lines for a confirm, or the reason it can't be done. */
+export function planWear(cur: Look, t: WearTarget, wear: boolean, rules: Rules | null, caps: Caps = DEFAULT_CAPS): { assets: WAsset[]; lines: string[] } | { error: string } {
+  const item: WAsset = { id: t.id, name: t.name, assetType: { id: t.assetTypeId, name: rules?.wearableAssetTypes?.find((x) => x.id === t.assetTypeId)?.name ?? "Unknown" } };
+  const plan = wear ? buildPlan(cur.assets, [item], new Set(), rules, caps) : buildPlan(cur.assets, [], new Set([t.id]), rules, caps);
+  if (plan.errors.length) return { error: plan.errors.join(" ") };
+  const diff = diffLooks(cur, { ...cur, assets: plan.assets });
+  return diff.noop ? { error: wear ? "You are already wearing this item." : "You are not wearing this item." } : { assets: plan.assets, lines: describeDiff(diff) };
 }
