@@ -1,0 +1,30 @@
+// A Limited: Market insights, where the card goes, and one price said once. See world.mjs for how to run it.
+// Breaks if: the card covers or passes the resellers, a number is wrong, "Sell at" keeps an old answer, or switching off leaves something behind.
+import { itemPage, limited, rows, routes, run, until } from "./world.mjs";
+
+await run("market", {}, async (b, check) => {
+  const page = await b.page("/catalog/5/Blue-hat", itemPage({ limited: true }), routes(limited)), card = page.locator("#rx-item");
+  await card.getByRole("heading", { name: "Market insights" }).waitFor(); await card.getByText("Sell at").waitFor();
+  const market = page.locator("#rx-item > [slot=market]"), text = (await market.innerText()).replace(/\s+/g, " ");
+  for (const words of ["Lowest listing R$ 900", "Recent average price (RAP) R$ 1,000", "5,000 made", "10% under RAP", "30 days", "90 days", "180 days"]) check(words, text.includes(words), text);
+  check("under Roblox's chart, above Owned Items and the resellers", await page.evaluate(() => { const c = document.querySelector("#rx-item"), after = (a, x) => !!(a.compareDocumentPosition(x) & Node.DOCUMENT_POSITION_FOLLOWING); return after(document.querySelector("#price-chart"), c) && after(c, document.querySelector("#own")); }));
+  check("Market first, then Details", (await rows(page)).slice(0, 2).join() === "Market,Details", await rows(page));
+  check("one title: the card does not say ROXTRA over it", !await card.getByRole("heading", { name: "ROXTRA" }).isVisible());
+  await until(page, "the owned price steps aside", async () => await card.getByText("Price (you own this)").count() === 0); check("the price is said once", true);
+  await card.getByText("R$ 990").waitFor(); check("estimated RAP after buying at 900: 990", true);
+
+  const box = card.getByPlaceholder("Lowest resale");
+  await box.fill("90"); await until(page, "63", async () => (await card.locator(".sell").innerText()).includes("R$ 63")); check("sell at 90: you receive 63, not 62", true);
+  await box.fill(""); await until(page, "630", async () => (await card.locator(".sell").innerText()).includes("R$ 630")); check("empty again: from the lowest resale", true);
+  await page.setViewportSize({ width: 360, height: 800 });
+  check("fits a phone", await card.evaluate((e) => e.getBoundingClientRect().right <= innerWidth));
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await b.set({ "item.insights": false }); await until(page, "the market part goes", async () => !(await rows(page)).includes("Market")); check("off, live: the rest stays", (await rows(page)).includes("Details"));
+  await page.close();
+
+  // Roblox draws the resale part late: the card moves up to it
+  const late = await b.page("/catalog/5/Blue-hat", itemPage(), routes(limited));
+  await late.locator("#rx-item").getByText("Sell at").waitFor();
+  await late.evaluate(() => document.querySelector("#content").insertAdjacentHTML("beforeend", '<div id="asset-resale-data-container"><div id="price-chart">chart</div><div id="own"><h2>Owned Items</h2></div></div>'));
+  await until(late, "the card moves", () => late.evaluate(() => document.querySelector("#own").previousElementSibling?.id === "rx-item")); check("a late resale part: the card moves under the chart", true);
+});

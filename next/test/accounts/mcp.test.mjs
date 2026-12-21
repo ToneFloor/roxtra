@@ -20,7 +20,7 @@ globalThis.chrome = {
   webNavigation: { onCommitted: ev },
 };
 globalThis.fetch = async () => new Response("{}", { status: 200 });
-const { mcp: mcpAccounts, start } = await load("features/accounts/worker/ops.ts");
+const { mcp: mcpAccounts, start } = await load("features/accounts/worker/ops.ts", { worker: true });
 await start(); // the shell does this at every start of the worker
 
 // Synthetic login in the shape the store accepts (same fixture style as accounts-bg.test.mjs).

@@ -172,3 +172,41 @@ test("a file download stops at its limit and only comes from Roblox's file serve
   await assert.rejects(net.download(life, "https://c0.rbxcdn.com/a", 4000), /larger/);
   await assert.rejects(net.download(life, "https://rbxcdn.com.evil.test/a", 9000), /file address/);
 });
+
+test("a write that had to wait checks the account when it goes, not when it was asked", async () => {
+  const asked = roblox(() => ({ json: 1 })), w = () => net.write(life, PAY, { as: ME, gap: 60 }), one = w(), two = w();
+  setTimeout(() => { shown = null; live = 43; }, 20);
+  assert.equal((await one).state, "done");
+  const r = await two;
+  assert.deepEqual([r.state, r.why, writes(asked).length], ["refused", "account", 1]);
+});
+
+test("a login that changes between the check and the send: the old token is refused, and nothing goes out for the new account", async () => {
+  // what Roblox does (not proven against the live site): a token belongs to one login
+  const asked = roblox((q) => q.headers["x-csrf-token"] === "t1" && live === ME ? { json: 1 } : { status: 403, headers: { "x-csrf-token": "for-43" } });
+  shown = null;
+  const real = globalThis.fetch; globalThis.fetch = async (...a) => { const r = await real(...a); if (String(a[0]) === WHO) live = 43; return r; };
+  const r = await net.write(life, PAY, { as: ME });
+  assert.deepEqual([r.state, r.why, writes(asked).map((q) => q.headers["x-csrf-token"])], ["refused", "account", ["t1"]]);
+});
+
+test("one standing in line sees a rate limit that came meanwhile; many writes at once don't lock each other out", async () => {
+  const hold = []; let n = 0;
+  const asked = roblox((q) => q.url.includes("/items/") ? new Promise((ok) => hold.push(ok)) : { json: ++n });
+  const list = [0, 1, 2, 3, 4].map((i) => net.read(life, `https://catalog.roblox.com/v1/items/${i}`, { parse: id, maxAge: 0, retry: i !== 4 }));
+  list.forEach((p) => p.catch(() => {}));
+  await later(5);
+  hold[0]({ status: 429, headers: { "retry-after": "60" } });
+  await assert.rejects(list[4], { status: 429, retryAfter: 60 });
+  assert.equal(asked.length, 4, "the fifth never left");
+  life.abort(); life = new AbortController(); hold.forEach((ok) => ok({ json: 1 })); await later(5);
+  const all = await Promise.all(Array.from({ length: 9 }, (_, i) => net.write(life, `https://friends.roblox.com/v1/a${"bcdefghij"[i]}`, { as: ME })));
+  assert.ok(all.every((r) => r.state === "done"));
+});
+
+test("a write during a rate limit is refused at once; its own gap only makes it wait", async () => {
+  roblox(() => ({ status: 429, headers: { "retry-after": "30" } }));
+  await net.write(life, PAY, { as: ME, gap: 5 });
+  const asked = roblox(() => ({ json: 1 })), r = await net.write(life, PAY, { as: ME, gap: 5 });
+  assert.deepEqual([r.state, r.why, r.retryAfter, writes(asked).length], ["refused", "rate", 30, 0]);
+});
