@@ -121,7 +121,8 @@ test("changes from any tab arrive until the feature stops", async () => {
   await s.setPin(ME, 4, true); await s.saveTitle(ME, 4, "x"); await s.setPin(77, 5, true);
   assert.deepEqual(got, [[4], { 4: "x" }]);
   undo.forEach((f) => f());
-  assert.equal(chrome.storage.onChanged.size(), 0);
+  await s.setPin(ME, 6, true);
+  assert.equal(got.length, 2, "nothing after the stop"); // core keeps its one listener per page
 });
 
 test("an import says what it left out, and leaves unreadable data alone", async () => {

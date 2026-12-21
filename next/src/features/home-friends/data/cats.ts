@@ -7,6 +7,8 @@ export type Category = { id: string; name: string; color: string };
 export type CategoryState = { defs: Category[]; assign: Record<string, string[]>; titles?: Record<string, string> };
 
 export const EMPTY_CATS: CategoryState = { defs: [], assign: {} };
+/** The Best friend heart, as a 24x24 path. */
+export const HEART = "M12 20.5s-7.5-4.6-9.3-9A5.2 5.2 0 0 1 12 6.6a5.2 5.2 0 0 1 9.3 4.9c-1.8 4.4-9.3 9-9.3 9Z";
 export const BEST_ID = "best", BEST_LABEL = "Best friend";
 export const MAX_CATS = 30, MAX_CAT_NAME = 24, TITLE_MAX = 24, MAX_TITLES = 3000;
 export const DEFAULT_CATEGORY_COLOR = "#59606b";
