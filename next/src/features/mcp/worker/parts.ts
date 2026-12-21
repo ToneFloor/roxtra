@@ -9,9 +9,10 @@ const later: Group = async () => ({ use, run: async () => fail("not_built", "Thi
 const community: Group = () => import("../groups/community/community");
 const economy: Group = () => import("../groups/economy/economy");
 const create: Group = () => import("../groups/create/create");
+const exp: Group = () => import("../groups/exp/exp");
 const social: Group = () => import("../groups/social/social");
 /** First part of an op -> its group. */
-const GROUPS: Record<string, Group> = { roblox: community, group: community, apikeys: later, universes: later, users: later, dev: later, create, exp: later, ops: later, eco: economy, social };
+const GROUPS: Record<string, Group> = { roblox: community, group: community, apikeys: later, universes: later, users: later, dev: later, create, exp, ops: later, eco: economy, social };
 export async function loadGroup(op: string): Promise<Run | null> {
   const area = op.slice(0, op.indexOf("."));
   if (!Object.hasOwn(GROUPS, area)) return null;
