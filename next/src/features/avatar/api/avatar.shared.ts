@@ -30,3 +30,12 @@ export const rulesNow = (): Rules | null => latest;
 
 export const getOutfit = (ctx: Ctx, id: number, fresh = false): Promise<Outfit> => read(ctx, outfitDetailsUrl(id), { parse: (raw) => readOutfit(raw, id), ttl: 600_000, fresh, retry: false });
 export const outfitPage = (ctx: Ctx, uid: number, token = ""): Promise<{ data: OutfitRef[]; next: string }> => read(ctx, outfitsUrl(uid, token), { parse: readOutfitPage, ttl: 300_000, retry: false });
+
+// The rules come along, so a feature that shows or changes a look loads them once: import everything from this file.
+export * from "../look/diff";
+export * from "../look/plan";
+export { COLOR_LABEL, colorList, groupAssets, lookToV2 } from "../look/groups";
+export { normHex, readOutfitLook, UnreadableError, type Outfit, type OutfitRef } from "../look/read";
+export { createOutfitStep, checkOutfitName, errorText, overwriteOutfitStep, wearStep, type Step } from "../look/steps";
+export * from "../look/types";
+export type { Edit, Outcome, Preview } from "./change";

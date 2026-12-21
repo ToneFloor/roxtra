@@ -1,4 +1,5 @@
 // What an area writes for one feature. See docs/rewrite/CORE.md.
+import type { Message } from "./messages";
 import type { PageName, Page } from "./pages";
 import type { SettingId, SettingValue } from "./settings/registry";
 
@@ -58,6 +59,9 @@ export type Ctx = {
   each<E extends Element = HTMLElement>(selector: string, run: (el: E) => void | (() => void), o?: { attrs?: readonly string[] }): void;
   /** `run` once, when `el` is less than 300 px from the screen. */
   near(el: Element, run: () => void): void;
+
+  /** Answer a message from the worker (`from: "worker"`). With `when: { message: name }` the feature is loaded when the first one comes. */
+  receive<I, O>(m: Message<I, O>, run: (data: I) => O | Promise<O>): void;
 
   /** Add CSS to the page. Call the result to change it. */
   style(css: string): (css: string) => void;

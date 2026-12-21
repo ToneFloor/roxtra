@@ -248,6 +248,22 @@ const parts = {
   r = await p.evaluate(async () => { root.box.replaceChildren(); const e = kit.h("div", { style: "width:40px;height:40px" }); root.box.append(e); kit.setReduced(true); const a = kit.isStill(); kit.setReduced(false); return [a, kit.isStill()]; });
   check("one answer to reduced motion", r[0] === true && r[1] === false, r);
  },
+ /** Our window in a frame, inside a page that is not ours (another origin). */
+ async frame(p) {
+  await p.setContent(`<body style="margin:0"><iframe id="f" src="${s.url.replace("127.0.0.1", "localhost")}?view=blank" style="border:0;position:absolute;left:100px;top:50px;width:600px;height:500px"></iframe>`);
+  const f = await (await p.waitForSelector("#f")).contentFrame(); await f.waitForSelector("html[data-ready]", { state: "attached" });
+  await f.evaluate(() => { const real = Element.prototype.attachShadow; Element.prototype.attachShadow = function () { return real.call(this, { mode: "open" }); }; }); // only so this test finds the button
+  const ask = async () => { await f.evaluate(() => { window.answer = "open"; kit.confirm({ title: "Remove Mika?", body: "Erases the login.", confirm: "Remove", danger: true }).then((v) => { answer = v; }); }); await p.waitForTimeout(550); };
+  const press = async () => { const q = await f.evaluate(() => { const r = [...document.querySelectorAll("body>div")].at(-1).shadowRoot?.querySelector("footer button:last-child")?.getBoundingClientRect() ?? new DOMRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }); await p.mouse.click(100 + q[0], 50 + q[1]); await p.waitForTimeout(60); return f.evaluate(() => answer); };
+  const page = () => f.evaluate(() => getComputedStyle(document.body).getPropertyValue("--rx-surface-1").trim() + document.body.className);
+  await f.evaluate(() => { document.getElementById("page-css")?.remove(); window.mode = kit.ownPage("light"); kit.mount(document.body.appendChild(document.createElement("div"))); }); const lit = await page(); await f.evaluate(() => mode("dark")); const dim = await page(); await f.evaluate(() => mode()); await p.emulateMedia({ colorScheme: "dark" }); await p.waitForTimeout(30); const auto = await page(); await p.emulateMedia({ colorScheme: "light" }); await p.waitForTimeout(30);
+  check("our own page: light or dark as told, else like the computer", /#f7f7f8.*light-theme/.test(lit) && /#191a1f.*dark-theme/.test(dim) && /dark-theme/.test(auto) && /light-theme/.test(await page()), { lit, dim, auto });
+  await ask(); check("in a frame: a normal press says yes", (await press()) === true);
+  await p.evaluate(() => { document.getElementById("f").style.opacity = "0.02"; }); await p.waitForTimeout(250); await ask(); const faint = await press();
+  await p.evaluate(() => { document.getElementById("f").style.opacity = ""; }); await p.waitForTimeout(350); const seen2 = await press(); check("in a frame the page made invisible: the press does not count until it can be seen", faint === "open" && seen2 === true, { faint, seen2 });
+  await p.waitForTimeout(300); await ask(); await p.evaluate(() => { const d = document.createElement("div"); d.style.cssText = "position:fixed;inset:0;background:#fff;pointer-events:none"; d.textContent = "Free prize"; document.body.append(d); }); await p.waitForTimeout(350);
+  const over = await press(); check("in a frame with a picture drawn over it: the press does not count", over === "open", over);
+ },
  async drag(p) {
   const at = await p.evaluate(() => {
     root.box.replaceChildren(); log = []; const l = kit.h("div", { style: "width:300px" }, ...["A", "B", "C", "D"].map((t) => { const g = kit.iconButton({ icon: kit.iGrip, label: `Move ${t}` }).el; g.setAttribute("data-rx-grip", ""); return kit.h("div", { style: "height:40px" }, g, t); }));

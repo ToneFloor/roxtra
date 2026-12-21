@@ -1,6 +1,6 @@
 // Outfits with deleted items. Roblox draws a grey placeholder for them (thumbnail state "Blocked" or "Error"), yet still lists every item.
 // An item is gone when its name is Roblox's marker or its own thumbnail is "Blocked"; "Pending" and "Error" on an item prove nothing.
-import { renderBody, type RenderBody } from "../viewer/model";
+import { renderBody, type RenderBody } from "../viewer/model.shared";
 import { lookToV2 } from "./groups";
 import type { Look, WAsset } from "./types";
 

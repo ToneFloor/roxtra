@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import { fakeChrome, fakePage, later, load } from "../kit.mjs";
 
-const CODE = `export { createRuntime, motion, isOn } from "./core/runtime"; export { settingsReady, setting } from "./core/settings/store";
+const CODE = `export { createRuntime, motion } from "./core/runtime"; export { settingsReady, setting } from "./core/settings/store";
 export { readPage } from "./core/pages"; export { PATTERN } from "rx:features"; export * as dom from "./core/dom";`;
 let page, chrome, core, loads, started, stopped;
 const save = (patch) => chrome.storage.local.set({ "roxtra.settings": { ...chrome.storage.local.data["roxtra.settings"], ...patch } });
@@ -145,6 +145,6 @@ test("each: attrs re-runs for a recycled card, once per change", async () => {
 });
 
 test("conditions: switch, choice, not, all, any", async () => {
-  const { isOn } = await load("core/runtime.ts"), get = (id) => ({ t: true, f: false, off: "off", def: "default", empty: "", "10": "10", n: 100 })[id];
+  const { isOn } = await load("core/on.ts"), get = (id) => ({ t: true, f: false, off: "off", def: "default", empty: "", "10": "10", n: 100 })[id];
   assert.deepEqual(["t", "f", "off", "def", "empty", "10", { id: "n", not: 100 }, { id: "n", not: 5 }, { all: ["t", "f"] }, { any: ["f", "10"] }, "always"].map((x) => isOn(x, get)), [true, false, false, false, false, true, false, true, false, true, true]);
 });
