@@ -1,0 +1,106 @@
+// The look area's page code on a fake page: what is stored, what Roblox draws, in which order. Each test names what breaks if it fails.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { fakeChrome, fakePage, later, load } from "../kit.mjs";
+
+const CODE = `export * as page from "./features/look/page.feature"; export * as nav from "./features/look/nav/nav.feature"; export * as mode from "./features/look/streamer/mode.feature"; export * as mask from "./features/look/streamer/mask.early";
+export { createRuntime } from "./core/runtime"; export { settingsReady } from "./core/settings/store"; export { readPage } from "./core/pages"; export { PATTERN } from "rx:features"; export * from "./features/look/public.shared"; export { editLayout } from "./features/look/editor/store";`;
+let m, page, chrome, css;
+async function boot(features, local = {}, { path = "/home", body } = {}) {
+  page = fakePage("https://www.roblox.com" + path);
+  chrome = fakeChrome({ local });
+  const box = new Map(); globalThis.localStorage = { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => void box.set(k, v), removeItem: (k) => void box.delete(k) };
+  document.getElementById = (id) => document.querySelector("#" + id);
+  document.hidden = false; globalThis.matchMedia = () => ({ matches: true, addEventListener() {} });
+  document.body.classList = classes("rbx-body");
+  // what the shared fake page leaves out
+  const El = globalThis.HTMLElement.prototype; globalThis.HTMLStyleElement = globalThis.HTMLElement;
+  Object.defineProperties(El, { id: { configurable: true, get() { return this.getAttribute("id") ?? ""; }, set(v) { this.setAttribute("id", v); } }, dataset: { configurable: true, get() { return {}; } },
+    hasAttribute: { configurable: true, value(k) { return this.getAttribute(k) !== null; } }, firstElementChild: { configurable: true, get() { return this.children[0] ?? null; } }, className: { configurable: true, get() { return this.getAttribute("class") ?? ""; } } });
+  body?.();
+  m = await load(null, { code: CODE });
+  const rows = features.map((n) => ["look/" + n, m[n].feature.on, "*", m[n].feature.when, []]);
+  const rt = m.createRuntime({ everywhere: rows, rowsFor: async () => [], page: () => m.readPage(location, m.PATTERN), load: async (f) => m[f.slice(5)] });
+  await m.settingsReady(); rt.start([]); await page.calm(40);
+  css = (id) => document.querySelector("#" + id)?.textContent ?? "";
+  return rt;
+}
+const set = (o) => chrome.storage.local.set(o);
+const list = (order = [], hidden = [], links = []) => ({ order, hidden, links });
+const layout = (p) => ({ v: 1, sidebar: list(), topbar: list(), home: list(), ...p });
+const row = (href, text) => page.el("li", {}, page.el("a", { href, class: "link" }, page.el("span", {}, text)));
+
+test("defaults: ads hidden, long lists drawn late; both switches work live", async () => {
+  await boot(["page"]);
+  assert.match(css("roxtra-page"), /\.ads-container.*display:none!important.*content-visibility:auto/s);
+  assert.ok(!/\.section[\s,{:)]/.test(css("roxtra-page")), "never the plain .section");
+  await set({ "roxtra.settings": { "ui.hideAds": false } }); await page.calm();
+  assert.ok(!css("roxtra-page").includes("ads-container"));
+  await set({ "roxtra.settings": { "ui.hideAds": false, "perf.skipOffscreen": false } }); await page.calm();
+  assert.equal(css("roxtra-page"), "");
+});
+
+test("a theme pack saved by 0.8.0 is worn, switches Roblox's mode, and taking it off gives the mode back without a reload", async () => {
+  await boot(["page"], { "roxtra.themeCss": { css: "body{--x:1}", mode: "light", name: "Paper" } }, { body: () => { document.body.classList = classes("rbx-body dark-theme"); } });
+  assert.equal(css("roxtra-pack"), "body{--x:1}");
+  assert.equal(document.body.classList.text(), "rbx-body light-theme");
+  await set({ "roxtra.themeCss": { css: "body{--x:2}", mode: "", name: "Both" } }); await page.calm();
+  assert.deepEqual([css("roxtra-pack"), document.body.classList.text()], ["body{--x:2}", "rbx-body dark-theme"]);
+  await set({ "roxtra.themeCss": { css: "x", mode: "light", name: "Paper" } }); await chrome.storage.local.remove("roxtra.themeCss"); await page.calm();
+  assert.deepEqual([css("roxtra-pack"), document.body.classList.text()], ["", "rbx-body dark-theme"]);
+});
+function classes(text) { let l = text.split(" "); return { contains: (c) => l.includes(c), replace: (a, b) => { l = l.map((x) => x === a ? b : x); }, text: () => l.join(" ") }; }
+
+const menu = (...rows) => page.el("div", { id: "left-navigation-container" }, page.el("nav", {}, page.el("ul", {}, ...rows)));
+// the fake page has no ">" selectors: the two lists are found by a plain path here
+const plain = () => { const p = Object.getPrototypeOf(document); for (const k of ["matches", "querySelectorAll", "querySelector"]) { const old = p[k]; if (old.plain) continue; p[k] = function (sel) { return old.call(this, sel.replace(/:scope>/g, "").replace(/li:not\(\[data-rx-custom\]\)/g, "li").replace(/>/g, " ")); }; p[k].plain = true; } };
+
+test("no saved layout: the menu code never starts. One is saved: rows get keys, also rows Roblox draws later, and links stay", async () => {
+  let ul;
+  await boot(["page", "nav"], {}, { body: () => { plain(); const n = menu(row("/users/profile", "Me"), row("https://www.roblox.com/home", "Home"), row("https://www.roblox.com/plus", "Plus")); ul = n.children[0].children[0]; document.body.append(n); } });
+  assert.equal(ul.children[1].getAttribute("data-rx-key"), null, "untouched");
+  await set({ "roxtra.layout": layout({ sidebar: list(["/plus#2", "/home", "/trades"], ["/trades"], [{ key: "custom:1", label: "Hub", url: "/hub" }]) }) }); await page.calm(40);
+  assert.deepEqual(ul.children.map((l) => l.getAttribute("data-rx-key")), ["", "/home", "/plus", "custom:1"]);
+  assert.match(css("roxtra-layout-sidebar"), /\[data-rx-key="\/trades"\]\{display:none!important\}/, "the rule is there before the row is");
+  ul.append(row("/trades", "Trade"), row("/plus", "Get Plus")); await page.calm(40);
+  assert.deepEqual(ul.children.map((l) => l.getAttribute("data-rx-key")), ["", "/home", "/plus", "custom:1", "/trades", "/plus#2"], "late rows obey");
+  // Roblox throws the list away and draws a new one
+  const nav = ul.parentElement; ul.remove(); ul = page.el("ul", {}, row("/users/profile", "Me"), row("/home", "Home")); nav.append(ul); await page.calm(40);
+  assert.deepEqual(ul.children.map((l) => l.getAttribute("data-rx-key")), ["", "/home", "custom:1"], "our link is back");
+  await chrome.storage.local.remove("roxtra.layout"); await page.calm(40);
+  assert.deepEqual([ul.children.length, css("roxtra-layout-sidebar")], [2, ""], "Roblox's own menu again");
+});
+
+test("editing: two edits at once both stay, a failed read writes nothing, a failed write puts the page back", async () => {
+  const raw = layout({ sidebar: list(["/a", "/b"]), home: list(["friends"]) });
+  await boot(["page"], { "roxtra.layout": raw });
+  document.querySelector = () => null; document.querySelectorAll = () => [];
+  let chain = Promise.resolve();
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: { locks: { request: (_, f) => { const p = chain.then(f); chain = p.catch(() => {}); return p; } } } });
+  await Promise.all([m.editLayout((c) => ({ sidebar: { ...c.sidebar, hidden: [...c.sidebar.hidden, "/a"] } })), m.editLayout((c) => ({ sidebar: { ...c.sidebar, hidden: [...c.sidebar.hidden, "/b"] } }))]);
+  assert.deepEqual(chrome.storage.local.data["roxtra.layout"].sidebar.hidden, ["/a", "/b"]);
+  assert.deepEqual(chrome.storage.local.data["roxtra.layout"].home.order, ["friends"], "the other lists are not touched");
+  const seen = []; await m.watchLayout({ undo() {}, signal: new AbortController().signal }, (r) => seen.push(r.sidebar.order.join()));
+  const { get, set: put } = chrome.storage.local;
+  chrome.storage.local.set = async () => { throw new Error("full"); };
+  await assert.rejects(m.editLayout(() => ({ sidebar: list(["/b"]) })), /full/);
+  assert.deepEqual(seen, ["/a,/b", "/b", "/a,/b"], "shown at once, then back");
+  let wrote = false; chrome.storage.local.set = async () => { wrote = true; }; chrome.storage.local.get = async () => { throw new Error("no"); };
+  await assert.rejects(m.editLayout(() => ({ sidebar: list() })), /no/);
+  assert.equal(wrote, false);
+  chrome.storage.local.get = get; chrome.storage.local.set = put;
+  await assert.rejects(m.editLayout(() => ({ sidebar: list(Array.from({ length: 201 }, (_, i) => "/" + i)) })), /more rows/, "refused, not cut short");
+});
+
+test("streamer mode: masks first, a copy for the next page, gone when off; a read that fails keeps the masks", async () => {
+  await boot(["mode"], { "roxtra.settings": { "streamer.preset": "streaming" } });
+  assert.match(css("roxtra-streamer"), /--rx-mask-robux/);
+  const copy = localStorage.getItem("rx.streamer.css"); assert.equal(copy, css("roxtra-streamer"));
+  await set({ "roxtra.settings": {} }); await page.calm();
+  assert.deepEqual([document.querySelector("#roxtra-streamer"), localStorage.getItem("rx.streamer.css")], [null, null]);
+  // the next page, before anything is read
+  const early = async (local, broken) => { await boot([], local); localStorage.setItem("rx.streamer.css", copy); if (broken) chrome.storage.local.get = async () => { throw new Error("no"); }; m.mask.run(); assert.equal(css("roxtra-streamer"), copy, "at once"); await later(5); return css("roxtra-streamer") === copy; };
+  assert.equal(await early({ "roxtra.settings": { "streamer.preset": "recording" } }), true);
+  assert.equal(await early({ "roxtra.settings": {} }), false, "switched off in the popup meanwhile");
+  assert.equal(await early({}, true), true, "can't read: stay masked");
+});

@@ -47,7 +47,8 @@ export async function pageTables() {
 }
 
 export async function scan(settings, pages) {
-  const files = walk(FEATURES), ids = new Set(settings.all.map((s) => s.id)), names = [...Object.keys(pages.PAGES), "other", "create"];
+  // the UI kit's parts load like any other shared file
+  const files = [...walk(FEATURES), ...walk(path.join(SRC, "ui")).filter((f) => f.endsWith(".shared.ts"))], ids = new Set(settings.all.map((s) => s.id)), names = [...Object.keys(pages.PAGES), "other", "create"];
   const nameOf = (file, end) => { const [area, ...rest] = path.relative(FEATURES, file).split(path.sep); return `${area}/${path.basename(rest.at(-1), end)}`; };
   const metas = async (end, key) => {
     const list = files.filter((f) => f.endsWith(end));
