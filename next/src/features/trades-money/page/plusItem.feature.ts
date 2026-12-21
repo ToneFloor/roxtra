@@ -21,15 +21,15 @@ export const start: Start = (ctx) => {
     const draw = async (): Promise<void> => {
       const mine = ++turn, shown = parseRobuxAmount(el.textContent), row = el.closest(".price-row-container");
       const gone = () => { line?.remove(); line = null; said = ""; };
-      if (!shown || shown.approx || !row || looksResale(row.textContent ?? "") || !await tierFor(ctx, null)) { if (mine === turn) gone(); return; }
-      const d = await details(), found = detectPlusDiscount(d, shown.value), tier = await tierFor(ctx, found);
+      if (!shown || shown.approx || !row || looksResale(row.textContent ?? "") || !await tierFor(ctx, null, true)) { if (mine === turn) gone(); return; }
+      const d = await details(), found = detectPlusDiscount(d, shown.value), tier = await tierFor(ctx, found, true);
       if (mine !== turn || !el.isConnected) return;
       const q = tier && plusQuote({ price: shown.value, resale: isResale(d, found?.alreadyApplied ? found.original ?? 0 : shown.value), tier, detected: found });
       if (!q || !tier) return gone();
       const text = `${q.plus}|${q.save}|${tier.label}`;
       if (text === said) return;
       gone(); said = text;
-      line = h("div", { id: "rx-plus", title: tier.label }, h("b", null, `${robux(q.plus)} with Plus`), ` ${q.applied ? "is the price shown" : `saves ${robux(q.save)}`} (${q.pct}%${tier.assumed ? ", assumed: set yours in the settings" : ""})`);
+      line = h("div", { id: "rx-plus", title: tier.label }, h("b", null, `${robux(q.plus)} with Plus`), ` ${q.applied ? "is the price shown and " : ""}saves ${robux(q.save)} (${q.pct}%${tier.assumed ? ", assumed: set yours in the settings" : ""})`);
       (el.closest(".item-price-value") ?? el).after(line);
       void enter(line, { from: "up" });
     };

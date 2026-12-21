@@ -1,9 +1,10 @@
-// Limited value card (content/itemvalue-ui.js) and UGC Tester (content/ugctester-ui.js), in the built extension. ALL MOCK: pages,
+// Limited value card (trades-money, inside the items area's Market insights) and UGC Tester (catalog-buying), in the built extension. ALL MOCK: pages,
 // Roblox APIs, the render route and the CDN are page.route mocks; the Rolimons table is seeded into the worker's storage (the worker's
 // own fetch is not routable from here), so no request reaches api.rolimons.com or roblox.com.
-// Run: RX_OUT=dist-itemval npm run build && RX_OUT=dist-itemval node test/e2e-itemvalue.mjs   (SHOTS=<dir> for screenshots)
+// Run: node next/build.mjs --test && RX_OUT=dist-next-test node test/e2e-itemvalue.mjs   (SHOTS=<dir> for screenshots)
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
+import { press, soon, whole } from "../next/test/trades-money/steps.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 import { makeAvatarFixture } from "./fixtures/avatar3d/fixture.mjs";
 
@@ -29,7 +30,7 @@ await sw.evaluate(async () => {
 });
 await setSettings({ "item3d.on": "click" });
 
-const st = { renderPosts: [], resellers: 0, catalogPosts: 0, details: [] };
+const st = { renderPosts: [], resellers: 0, catalogPosts: 0, details: [], itemReads: 0 };
 const points = Array.from({ length: 180 }, (_, i) => ({ date: new Date(Date.UTC(2026, 5, 20 + i)).toISOString(), value: 250000 + 150 * i + Math.round(6000 * Math.sin(i / 9)) }));
 points[100] = { ...points[100], value: 1 }; // one fat-finger sale
 const stale = Array.from({ length: 180 }, (_, i) => ({ date: new Date(Date.UTC(2024, 7, 5 + i)).toISOString(), value: 100 }));
@@ -52,7 +53,7 @@ await ctx.route((u) => /(^|\.)roblox\.com$/.test(u.hostname), async (r) => {
   // collectible id from the GET details) has the current days. A lone R$ 1 sale must not stretch the y axis to 0.
   if (u.hostname === "economy.roblox.com" && /\/v1\/assets\/1028606\/resale-data/.test(u.pathname))
     return json(r, { recentAveragePrice: 1, priceDataPoints: stale, volumeDataPoints: stale.map(({ date }) => ({ date, value: 1 })) });
-  if (u.hostname === "catalog.roblox.com" && u.pathname === "/v1/catalog/items/1028606/details") return json(r, { id: 1028606, collectibleItemId: CID, itemRestrictions: ["Collectible"] });
+  if (u.hostname === "catalog.roblox.com" && u.pathname === "/v1/catalog/items/1028606/details") { st.itemReads++; return json(r, { id: 1028606, itemType: "Asset", assetType: 8, name: "Mock item 1028606", collectibleItemId: CID, itemRestrictions: ["Collectible"], lowestResalePrice: 285000, totalQuantity: 12500 }); }
   if (u.hostname === "apis.roblox.com" && u.pathname === `/marketplace-sales/v1/item/${CID}/resale-data`)
     return json(r, { recentAveragePrice: 276000, priceDataPoints: [...points].reverse(), volumeDataPoints: points.map(({ date }, i) => ({ date, value: (i % 4) + 1 })).reverse() });
   if (u.hostname === "economy.roblox.com" && /\/v1\/assets\/\d+\/resale-data/.test(u.pathname)) return json(r, { priceDataPoints: [], volumeDataPoints: [] });
@@ -80,93 +81,103 @@ const files = { mockjson: ["application/json", JSON.stringify(FX.manifest)], [FX
 await ctx.route("https://*.rbxcdn.com/*", (r) => { const k = new URL(r.request().url()).pathname.slice(1); const hit = files[k]; return hit ? r.fulfill({ status: 200, headers: { "access-control-allow-origin": "*", "content-type": hit[0] }, body: hit[1] }) : r.fulfill({ status: 404, body: "" }); });
 
 const errs = [];
+// the value card's own box inside "Market insights", and the try-on window
+const CARD = "#rx-item [data-rx-value]", FACTS = `${CARD} .four`, PLOT = `${CARD} .t-pl`;
 try {
   const page = await ctx.newPage();
   page.on("pageerror", (e) => errs.push(e.message));
   const scripts = [];
-  page.on("request", (q) => { if (/^chrome-extension:.*\/content\/(itemvalue|ugctester)-ui\.js/.test(q.url())) scripts.push(q.url().split("/").pop()); });
+  page.on("request", (q) => { if (/^chrome-extension:.*(valueView|catalog-buying-panel)[^/]*\.js/.test(q.url())) scripts.push(q.url().split("/").pop()); });
 
   // ── A: value card ──
   await page.goto(`${HOME}/catalog/1028606/Red-Baseball-Cap`, { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("#rx-market .rx-metric", { timeout: 20000 });
-  check("value module not fetched while the panel is far below the screen", !scripts.includes("itemvalue-ui.js") || (await page.evaluate(() => document.getElementById("rx-market").getBoundingClientRect().top < innerHeight + 300)));
-  await page.locator("#rx-market").scrollIntoViewIfNeeded();
-  await page.waitForSelector("#rx-market [data-rx=value]", { timeout: 15000 });
-  const strip = await page.locator("#rx-market [data-rx=value]").innerText();
-  check("Rolimons strip: value, value vs RAP, best vs value, demand, trend", /R\$ 300K/.test(strip) && /\+8\.7%/.test(strip) && /−5\.0%/.test(strip) && /High/.test(strip) && /Raising/.test(strip), JSON.stringify(strip));
-  check("flags: projected, hyped, rare, Limited U", JSON.stringify(await page.locator("#rx-market .rx-flag").allInnerTexts()) === JSON.stringify(["PROJECTED", "HYPED", "RARE", "LIMITED U"]));
-  await page.waitForSelector("#rx-market .rx-resellers", { timeout: 10000 });
-  check("lowest listing card shows the reseller count (100+ style when there is another page)", (await page.locator("#rx-market .rx-low").innerText()).includes("3+ resellers") && st.resellers === 1);
-  check("one catalog details POST for the panel", st.details.filter((i) => i === 1028606).length >= 1);
-  check("chart: price, RAP, value line and volume bars", await page.evaluate(() => { const s = document.querySelector("#rx-market .rx-plot svg"); return !!s && s.querySelectorAll("path").length === 2 && s.querySelectorAll("line[stroke-dasharray]").length === 1 && s.querySelectorAll("g rect").length > 100; }));
-  const box = await page.locator("#rx-market .rx-plot svg").boundingBox();
+  await page.locator("#rx-item").getByRole("heading", { name: "Market insights" }).waitFor({ timeout: 20000 });
+  check("value module not fetched while the panel is far below the screen", !scripts.some((s) => /valueView/.test(s)) || (await page.evaluate(() => document.querySelector("#rx-item [data-rx-value]").getBoundingClientRect().top < innerHeight + 300)));
+  await page.locator(CARD).scrollIntoViewIfNeeded();
+  await whole(page.locator(FACTS), 15000);
+  const strip = await page.locator(FACTS).innerText();
+  check("Rolimons strip: value, value vs RAP, best vs value, demand, trend", /R\$ 300K/.test(strip) && /\+8\.7%/.test(strip) && /-5\.0%/.test(strip) && /High/.test(strip) && /Raising/.test(strip), JSON.stringify(strip));
+  check("flags: projected, hyped, rare, Limited U", JSON.stringify((await page.locator(`${CARD} .k-bg`).allInnerTexts()).map((x) => x.toUpperCase())) === JSON.stringify(["PROJECTED", "HYPED", "RARE", "LIMITED U"]));
+  check("the cheapest copy shows the reseller count (100+ style when there is another page)", /R\$ 285K · 3\+ resellers/.test(strip) && st.resellers === 1, `${JSON.stringify(strip)} asked ${st.resellers}`);
+  check("one catalog details read for the panel", st.itemReads === 1, `reads=${st.itemReads}`); // a GET by id now; it was a POST
+  const parts = async () => ({ lines: await page.locator(`${PLOT} svg path:not([stroke-dasharray])`).count(), dashed: await page.locator(`${PLOT} svg path[stroke-dasharray]`).count(), bars: await page.locator(`${PLOT} svg rect`).count() });
+  let drawn = await soon(parts, (p) => p.dashed === 1);
+  check("chart: price, RAP, value line and volume bars", drawn.lines === 2 && drawn.dashed === 1 && drawn.bars > 100, JSON.stringify(drawn));
+  const box = await page.locator(PLOT).boundingBox();
   await page.mouse.move(box.x + box.width * 0.4, box.y + 60);
-  const tip = await page.locator("#rx-market .rx-tipbox").innerText();
-  check("tooltip with exact numbers", /Avg sale price\s+R\$ [\d,]{7}/.test(tip) && /RAP \(est\.\)\s+R\$ [\d,]{7}/.test(tip) && /Value \(today\)\s+R\$ 300,000/.test(tip), JSON.stringify(tip));
-  check("readout keeps the 'avg ... sold' line", /avg R\$ [\d,]+ · \d+ sold/.test(await page.locator("#rx-market .rx-read").innerText()));
-  check("Open on Rolimons link (link only)", (await page.locator("#rx-market h2 a.rx-rl").getAttribute("href")) === "https://www.rolimons.com/item/1028606");
-  const axis = await page.evaluate(() => ({ x: [...document.querySelectorAll("#rx-market .rx-xax span")].map((e) => e.textContent), y: [...document.querySelectorAll("#rx-market .rx-ax")].map((e) => e.textContent) }));
+  await page.locator(`${CARD} .t-tip`).waitFor();
+  const tip = await page.locator(`${CARD} .t-tip`).innerText();
+  check("tooltip with exact numbers", /Sale price\s+R\$ [\d,]{7}/.test(tip) && /RAP \(our estimate\)\s+R\$ [\d,]{7}/.test(tip) && /Value today\s+R\$ 300,000/.test(tip), JSON.stringify(tip));
+  check("readout keeps the day's average price and how many were sold", /Sale price\s+R\$ [\d,]+/.test(tip) && /Sold\s+\d+/.test(tip), JSON.stringify(tip));
+  check("Open on Rolimons link (link only)", (await page.locator(`${CARD} a[href*="rolimons.com"]`).first().getAttribute("href")) === "https://www.rolimons.com/item/1028606");
+  const axis = { x: await page.locator(`${CARD} .t-xx span`).allTextContents(), y: await page.locator(`${CARD} .t-gr span`).allTextContents() };
   const md = (d) => new Date(d).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
-  check("chart reads marketplace-sales' current days (not economy's frozen 2024-25 copy), oldest left", axis.x.join() === [md(points[0].date), md(points[179].date)].join(), JSON.stringify(axis.x));
-  check("one R$ 1 sale does not stretch the y axis to 0", !axis.y.includes("0") && axis.y.every((t) => /K$/.test(t)), JSON.stringify(axis.y));
-  await page.locator("#rx-market .rx-seg button", { hasText: "30D" }).click();
-  check("30D range redraws with 30 days", (await page.locator("#rx-market .rx-plot svg g rect").count()) === 30);
+  check("chart reads marketplace-sales' current days (not economy's frozen 2024-25 copy), oldest left", axis.x.join() === [md(points[0].date), md(points[89].date), md(points[179].date)].join(), JSON.stringify(axis.x));
+  check("one R$ 1 sale does not stretch the y axis to 0", axis.y.length === 3 && !axis.y.includes("0") && axis.y.every((t) => /K$/.test(t)), JSON.stringify(axis.y));
+  await press(page.locator(CARD).getByRole("radio", { name: "30 days", exact: true }));
+  drawn = await soon(parts, (p) => p.bars === 30);
+  check("30 days range redraws with 30 days", drawn.bars === 30, JSON.stringify(drawn));
   await page.mouse.move(0, 0);
-  await page.locator("#rx-more").screenshot({ path: path.join(OUT, "itemvalue-light.png") });
-  check("no purple or blue in the card", await page.evaluate(() => [...document.querySelectorAll("#rx-market *")].every((e) => { const c = getComputedStyle(e); return [c.color, c.backgroundColor, c.stroke, c.fill, c.borderTopColor].every((v) => { const m = /rgba?\((\d+), (\d+), (\d+)/.exec(v); if (!m) return true; const [r, g, b] = m.slice(1).map(Number); return !(b > r + 40 && b > g + 20); }); })));
+  await page.locator("#rx-item").screenshot({ path: path.join(OUT, "itemvalue-light.png") });
+  check("no purple or blue in the card", await page.$$eval("#rx-item *", (all) => all.length > 50 && all.every((e) => { const c = getComputedStyle(e); return [c.color, c.backgroundColor, c.stroke, c.fill, c.borderTopColor].every((v) => { const m = /rgba?\((\d+), (\d+), (\d+)/.exec(v); if (!m) return true; const [r, g, b] = m.slice(1).map(Number); return !(b > r + 40 && b > g + 20); }); })));
 
   // dark + Rolimons off: no strip, no link, chart still there
   await page.goto(`${HOME}/catalog/1028606/Red-Baseball-Cap?dark`, { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("#rx-market [data-rx=value]", { timeout: 20000 }).catch(() => {});
-  await page.locator("#rx-market").scrollIntoViewIfNeeded();
-  await page.waitForSelector("#rx-market [data-rx=value]", { timeout: 15000 });
-  await page.locator("#rx-more").screenshot({ path: path.join(OUT, "itemvalue-dark.png") });
+  await page.locator(CARD).waitFor({ state: "attached", timeout: 20000 });
+  await page.locator("#rx-item").scrollIntoViewIfNeeded();
+  await whole(page.locator(FACTS), 15000);
+  await page.locator("#rx-item").screenshot({ path: path.join(OUT, "itemvalue-dark.png") });
   await setSettings({ "item.rolimons": false });
   await page.goto(`${HOME}/catalog/1028606/Red-Baseball-Cap`, { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("#rx-market .rx-metric", { timeout: 20000 });
-  await page.locator("#rx-market").scrollIntoViewIfNeeded();
-  await page.waitForSelector("#rx-market .rx-plot svg", { timeout: 15000 });
-  check("item.rolimons off: chart stays, no strip, no link, no value line", (await page.locator("#rx-market [data-rx=value], #rx-market .rx-rl, #rx-market .rx-vbox").count()) === 0 && (await page.locator("#rx-market svg line[stroke-dasharray]").count()) === 0);
+  await page.locator(CARD).waitFor({ state: "attached", timeout: 20000 });
+  await page.locator("#rx-item").scrollIntoViewIfNeeded();
+  await page.locator(`${PLOT} svg path`).first().waitFor({ state: "attached", timeout: 15000 });
+  await page.waitForTimeout(1200); // long enough for a value that should not come
+  drawn = await parts();
+  check("item.rolimons off: chart stays, no strip, no link, no value line", (await page.locator(FACTS).count()) === 0 && (await page.locator('#rx-item a[href*="rolimons"]').count()) === 0 && drawn.lines === 2 && drawn.dashed === 0, JSON.stringify(drawn));
   await setSettings({ "item.rolimons": true });
 
   // ── B: UGC Tester from the item page's 3D view ──
   await page.goto(`${HOME}/catalog/1028606/Red-Baseball-Cap`, { waitUntil: "domcontentloaded" });
-  await page.click(".rx-i3d-pill", { timeout: 20000 });
-  await page.click("[data-rx=ugc-open]", { timeout: 15000 });
-  await page.waitForSelector("#rx-ugc-modal [data-rx=ugc-tester] li[data-id='1028606']", { timeout: 15000 });
+  const view = page.locator("#rx-item-3d"), box3 = page.locator("dialog");
+  await press(view.getByRole("button", { name: "3D", exact: true }), 20000);
+  await press(view.getByRole("button", { name: "Test on avatar" }), 15000);
+  await box3.locator("li[data-id='1028606']").waitFor({ timeout: 15000 });
   check("Test on avatar opens the tester with this item", true);
-  await page.waitForFunction(() => document.querySelector("#rx-ugc-modal .rx-ugc-st canvas"), null, { timeout: 15000 });
+  await box3.locator(".stage canvas").first().waitFor({ state: "attached", timeout: 15000 });
   const n0 = st.renderPosts.length;
   const last = () => st.renderPosts[st.renderPosts.length - 1]?.avatarDefinition;
+  const sees = (test) => soon(async () => last(), (d) => !!d && test(d), 6000); // a change waits 0.7 s for the next one, then asks for a model
+  const wears = (d) => d.assets.map((a) => a.id).sort((a, b) => a - b).join();
+  await sees((d) => wears(d) === "710,712,1028606"); // the canvas can be there before its model is asked for
   check("first render: my avatar + the item", last() && last().assets.map((a) => a.id).sort().join() === "1028606,710,712", JSON.stringify(last()?.assets?.map((a) => a.id)));
-  await page.fill("#rx-ugc-modal textarea", "5555 https://www.roblox.com/bundles/900/x 6666\nrbxassetid://7777");
-  await page.press("#rx-ugc-modal textarea", "Enter");
-  await page.waitForSelector("#rx-ugc-modal li[data-id='7777']", { timeout: 15000 });
-  const names = await page.$$eval("#rx-ugc-modal .rx-ugc-list li", (ls) => ls.map((l) => l.dataset.id + (l.classList.contains("rx-bad") ? "!" : "")));
+  await box3.locator("textarea").fill("5555 https://www.roblox.com/bundles/900/x 6666\nrbxassetid://7777");
+  await box3.locator("textarea").press("Enter");
+  await box3.locator("li[data-id='7777']").waitFor({ timeout: 15000 });
+  const names = await box3.locator("li[data-id]").evaluateAll((ls) => ls.map((l) => l.dataset.id + (l.querySelector("[role=checkbox]:disabled") ? "!" : ""))); // what can't be worn can't be ticked
   check("pasted ids, links and a bundle resolve; emote and animation flagged", JSON.stringify(names) === JSON.stringify(["1028606", "5555", "9101", "9102!", "6666!", "7777"]), JSON.stringify(names));
-  await page.waitForTimeout(1200);
-  const ids = last().assets.map((a) => a.id).sort((a, b) => a - b).join();
+  const ids = wears(await sees((d) => wears(d) === "712,5555,7777,9101,1028606"));
   check("mixed look: shirt replaced, torso + layered jacket added, emote/animation skipped", ids === "712,5555,7777,9101,1028606", ids);
-  await page.click("#rx-ugc-modal .rx-ugc-seg[aria-label=Rig] button[data-v=R6]");
-  await page.click("#rx-ugc-modal .rx-ugc-sw button[data-c='A05F35']");
-  await page.waitForTimeout(1200);
+  await press(box3.getByRole("radiogroup", { name: "Rig" }).getByRole("radio", { name: "R6", exact: true }));
+  await press(box3.getByRole("button", { name: "Body colour #A05F35" }));
+  await sees((d) => d.playerAvatarType.playerAvatarType === "R6" && Object.values(d.bodyColors).every((c) => c === "#A05F35"));
   check("R6 + one body colour in the render body", last().playerAvatarType.playerAvatarType === "R6" && Object.values(last().bodyColors).every((c) => c === "#A05F35") && Object.keys(last().bodyColors).length === 6);
-  check("R6 warns about layered clothing", /R15/.test(await page.locator("#rx-ugc-modal .rx-ugc-tip").innerText()));
-  await page.click("#rx-ugc-modal .rx-ugc-seg[aria-label=Body] button[data-v=plain]");
-  await page.waitForTimeout(1200);
+  check("R6 warns about layered clothing", await box3.getByText(/Layered clothing does not show on R6 bodies: switch Rig to R15/).isVisible());
+  await press(box3.getByRole("radiogroup", { name: "Body" }).getByRole("radio", { name: "Mannequin" }));
+  await sees((d) => !d.assets.some((a) => a.id === 710 || a.id === 712));
   check("mannequin base drops my own items", !last().assets.some((a) => a.id === 710 || a.id === 712));
-  await page.click("#rx-ugc-modal li[data-id='7777'] .rx-rm");
-  await page.waitForTimeout(1200);
+  await press(box3.getByRole("button", { name: "Remove Mock item 7777" }));
+  await sees((d) => !d.assets.some((a) => a.id === 7777));
   check("remove an item re-renders without it", !last().assets.some((a) => a.id === 7777));
   check("only render POSTs and reads: no avatar-changing request", st.renderPosts.length > n0);
-  await page.locator("#rx-ugc-modal .rx-ugc-dlg").screenshot({ path: path.join(OUT, "ugctester-light.png") });
+  await box3.locator(".k-wn").screenshot({ path: path.join(OUT, "ugctester-light.png") });
   await page.keyboard.press("Escape");
-  await page.waitForSelector("#rx-ugc-modal", { state: "detached", timeout: 5000 });
+  await box3.waitFor({ state: "detached", timeout: 5000 });
   check("Escape closes the dialog", true);
 
   // ── C: /my/avatar#rx-ugc=ids opens it as a page tool; Avatar Studio tab exists in the studio module ──
   await page.goto(`${HOME}/my/avatar#rx-ugc=5556`, { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("#rx-ugc-modal li[data-id='5556']", { timeout: 15000 });
+  await box3.locator("li[data-id='5556']").waitFor({ timeout: 15000 });
   check("/my/avatar#rx-ugc=5556 opens the tester with that item", true);
   check("no page errors", errs.length === 0, errs.join(" | "));
   console.log("   lazy modules fetched:", JSON.stringify([...new Set(scripts)]), "render posts:", st.renderPosts.length);

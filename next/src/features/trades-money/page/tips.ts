@@ -10,13 +10,14 @@ import { viewer, whoIs } from "../net";
 import { balance } from "../transactions/api";
 
 const BALANCE = "#navbar-robux,#nav-robux-amount,#rx-navbal,#nav-robux-balance", PRICE = ".text-robux-lg,.text-robux-tile,.text-robux,#nav-funds-balance", ICON = ".icon-robux-16x16,.icon-robux-gray-16x16";
-type Found = { el: HTMLElement; mine: boolean };
+/** `at`: what is pointed at, the number or the Robux icon beside it. `el`: the number. */
+type Found = { at: HTMLElement; el: HTMLElement; mine: boolean };
 function amountAt(t: EventTarget | null): Found | null {
   if (!(t instanceof Element)) return null;
   const b = t.closest<HTMLElement>(BALANCE);
-  if (b) return { el: b.closest<HTMLElement>("button,a") ?? b, mine: true };
-  const el = t.closest<HTMLElement>(PRICE) ?? t.closest(ICON)?.nextElementSibling;
-  return el instanceof HTMLElement && el.matches(PRICE) ? { el, mine: false } : null;
+  if (b) { const el = b.closest<HTMLElement>("button,a") ?? b; return { at: el, el, mine: true }; }
+  const at = t.closest<HTMLElement>(PRICE) ?? t.closest<HTMLElement>(ICON), el = at?.matches(PRICE) ? at : at?.nextElementSibling;
+  return at && el instanceof HTMLElement && el.matches(PRICE) ? { at, el, mine: false } : null;
 }
 
 /** What the user's chosen way says an amount is worth; "" when that is off. */
@@ -26,7 +27,7 @@ async function worth(ctx: Ctx, amount: { value: number; approx: boolean } | null
   const c = convert(amount.value, mode, currencyOk(cur) ? cur : "USD", mode === "devex" ? await devexRate(ctx) : null), t = c && describe(c, amount.approx, navigator.language || "en-US");
   return t ? `${t.main}. ${[t.sub, t.note].filter(Boolean).join(". ")}.` : "";
 }
-export async function words(ctx: Ctx, { el, mine }: Found): Promise<string> {
+export async function words(ctx: Ctx, { el, mine }: Omit<Found, "at">): Promise<string> {
   if (!mine) return hides("robux") && el.id === "nav-funds-balance" ? "" : worth(ctx, parseRobuxAmount(el.textContent));
   if (hides("robux")) return "";
   const uid = ctx.get("ui.robuxExact") ? viewer() ?? await whoIs(ctx) : null, n = uid ? await balance(ctx, uid).catch(() => null) : null;
@@ -40,7 +41,7 @@ export function amountTips(ctx: Ctx, first: Element): void {
   const says = new WeakMap<HTMLElement, string>();
   let on: HTMLElement | null = null, turn = 0;
   const over = async (t: EventTarget | null, focus: boolean): Promise<void> => {
-    const f = amountAt(t), el = f?.el ?? null;
+    const f = amountAt(t), el = f?.at ?? null;
     if (el === on) return;
     on = el;
     const mine = ++turn;

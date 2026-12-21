@@ -11,7 +11,8 @@ import { clean, entries, hasOwn, KEY, listFor, MAX_PER, save, setOwn, type Layou
 import { homeParts, topParts, type LivePart } from "./layout-parts";
 import { change, load, onChange, opened, sorrySaved } from "./saved";
 
-const CSS = `.rc-le{display:grid;gap:12px;width:min(320px,calc(100vw - 40px));padding:10px}.rc-le h3,.rc-le h4,.rc-le p{margin:0}
+const CHAT = 48; // Roblox's chat bar in the bottom right corner: the panel ends above it, or its last rows and the chat are both out of reach
+const CSS = `.rc-le{display:grid;gap:12px;width:min(320px,calc(100vw - 40px));padding:10px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}.rc-le h3,.rc-le h4,.rc-le p{margin:0}
 .rc-le h4{margin-bottom:4px;font-size:13px;color:var(--rx-text-muted)}.rc-le p{font-size:13px;color:var(--rx-text-muted)}
 .rc-lr{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 4px;border-radius:var(--rx-r2);background:var(--rx-surface-2)}
 .rc-lr>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--rx-text-strong)}.rc-lr small{color:var(--rx-text-muted)}
@@ -71,7 +72,11 @@ export async function editLayout(ctx: Ctx, id: string, anchor: HTMLElement): Pro
     top.draw(); home.draw();
   }
   draw();
-  const pop = openPopover(anchor, { label: "Community layout", body: h("div", { class: "rc-le", id: "rx-cl-lay" }, h("h3", null, "Community layout"), h("div", null, own.el, note), top.box, home.box, h("p", null, "Sections Roblox adds later appear below the ones you placed."), h("div", null, reset.el)) });
+  const body = h("div", { class: "rc-le", id: "rx-cl-lay" }, h("h3", null, "Community layout"), h("div", null, own.el, note), top.box, home.box, h("p", null, "Sections Roblox adds later appear below the ones you placed."), h("div", null, reset.el));
+  const fit = () => { const a = anchor.getBoundingClientRect(), up = a.top, down = innerHeight - a.bottom; body.style.maxHeight = `${Math.max(120, Math.round(up > down ? up - 34 : down - 18 - CHAT))}px`; }; // the panel's own edge and gap are in these numbers
+  fit();
+  const pop = openPopover(anchor, { label: "Community layout", body });
+  for (const type of ["scroll", "resize"]) addEventListener(type, fit, { capture: true, passive: true, signal: gone.signal });
   onChange({ undo: (run) => gone.signal.addEventListener("abort", run, { once: true }) }, null, KEY, (raw) => { all = clean(raw); draw(); });
   ctx.url(() => { ctx.after(300, () => { if (!gone.signal.aborted) draw(); }); }); // the sections come and go with Roblox's tabs
   ctx.undo(() => pop.close());

@@ -12,14 +12,17 @@ import { funds as readFunds, myCommunities } from "./api";
 import { addFolder, clean as cleanOrg, MAX_FOLDERS, newFolderId, NONE, ORG_KEY, placeItem, removeFolder, renameFolder, restoreFolder, rowsOf, toggleFolder, type Org } from "./folders";
 import { arrange, canDrag, cleanPrefs, keepsOrder, matches, MAX_PINS, ownedFirst, PREFS_KEY, togglePin, type Mine, type Placed, type Prefs, type Sort } from "./list";
 import { addRow, folderRow, FOLDER_CSS, type FolderRow } from "./list-folders";
-import { dress, ITEM, ROW_CSS } from "./list-rows";
+import { biggest, BOX, followRows, ITEM, SIDE, theirRows } from "./list-box";
+import { dress, ROW_CSS } from "./list-rows";
 import { dropOn, step, type Held, type Move, type Target } from "./moves";
 import { groupIdOf } from "./public";
 import { change, load, onChange, opened, sorrySaved } from "./saved";
 
-const SIDE = ".groups-list-sidebar", BOX = ".groups-list-items-container", FUNDS = 8; // owned communities whose funds are read, one request each
+const FUNDS = 8; // owned communities whose funds are read, one request each
 export const feature: Feature = { on: { any: ["groups.listTools", "groups.folders"] }, pages: ["communities"], when: { near: SIDE } };
 
+/** Takes the place, folder and drag marks off one of Roblox's rows. */
+const bare = (r: HTMLElement) => { r.style.order = r.style.display = ""; for (const a of ["data-rx-fold", "data-rx-drop", "draggable", "aria-keyshortcuts"]) r.removeAttribute(a); };
 const idOf = (row: Element): number | null => { const a = row.closest("a[href]") ?? row.querySelector("a[href]"); try { return a ? groupIdOf(new URL(a.getAttribute("href")!, location.origin).pathname) : null; } catch { return null; } };
 
 export const start: Start = async (ctx) => {
@@ -99,14 +102,14 @@ async function run(page: Ctx, side: HTMLElement, me: number, tools: boolean, wan
   // ── drawing ──
   let first = true, due = false, list: HTMLElement | null = null;
   const theirs = () => side.querySelector<HTMLInputElement>(".groups-list-search input");
-  /** Roblox draws a one-row "Primary" list above "My Communities". Only the list with the most rows is arranged: `order` works among siblings only. */
-  const biggest = (all: readonly HTMLElement[]) => { const n = new Map<HTMLElement, number>(); for (const r of all) if (r.parentElement) n.set(r.parentElement, (n.get(r.parentElement) ?? 0) + 1); let best: HTMLElement | null = null; for (const [p, c] of n) if (!best || c >= n.get(best)!) best = p; return best ?? side.querySelector<HTMLElement>(BOX); };
   function draw(): void {
     due = false;
     if (over) return;
-    const all = [...side.querySelectorAll<HTMLElement>(ITEM)].filter((r) => !r.closest("[data-rx-row]"));
-    list = biggest(all);
+    const all = theirRows(side);
+    const old = list;
+    list = biggest(side, all);
     if (!list) return;
+    if (old !== list) { old?.removeAttribute("data-rx-flex"); for (const r of all) if (r.parentElement !== list) bare(r); } // Roblox moved the rows: nothing of ours stays in the list they left
     const byId = new Map<number, HTMLElement>();
     for (const r of all) if (r.parentElement === list) { const id = idOf(r); if (id && !byId.has(id)) byId.set(id, r); }
     for (const [r, d] of dressed) if (!r.isConnected || r.parentElement !== list) { d.off(); dressed.delete(r); }
@@ -152,12 +155,12 @@ async function run(page: Ctx, side: HTMLElement, me: number, tools: boolean, wan
   function soon(): void { if (!due && !over) { due = true; queueMicrotask(draw); } }
 
   ctx.undo(() => {
-    const paint = () => { for (const f of folderRows.values()) f.el.remove(); add.el.remove(); list?.removeAttribute("data-rx-flex"); for (const r of side.querySelectorAll<HTMLElement>(ITEM)) { r.style.order = r.style.display = ""; for (const a of ["data-rx-fold", "data-rx-drop", "draggable", "aria-keyshortcuts"]) r.removeAttribute(a); } };
+    const paint = () => { for (const f of folderRows.values()) f.el.remove(); add.el.remove(); list?.removeAttribute("data-rx-flex"); for (const r of theirRows(side)) bare(r); };
     for (const d of dressed.values()) d.off();
     side.removeAttribute("data-rx-compact");
     if (list?.isConnected) void reorder(list, paint); else paint();
   });
-  page.each<HTMLElement>(`${SIDE} ${ITEM}`, (r) => { if (r.closest("[data-rx-row]")) return; soon(); return soon; }, { attrs: ["href"] });
+  followRows(page, soon);
   const box = theirs(); if (box) ctx.on(box, "input", () => { ctx.after(0, soon); }); // after Roblox filtered its rows
   if (wantFolders) onChange(ctx, me, ORG_KEY, (raw) => { org = cleanOrg(raw); soon(); });
   if (tools) onChange(ctx, me, PREFS_KEY, (raw) => { prefs = cleanPrefs(raw); soon(); });

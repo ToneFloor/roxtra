@@ -12,7 +12,7 @@ import type { Stage } from "./state";
 
 const NAMES: Record<"position" | "rotation", Record<Axis, string>> = { position: { X: "Left and right", Y: "Up and down", Z: "Forward and back" }, rotation: { X: "Tilt", Y: "Turn", Z: "Roll" } };
 const KIND: Record<Mode, keyof Refine> = { move: "position", rotate: "rotation", scale: "scale" };
-export function makeAdjust(ctx: Ctx, s: Stage, m: Model, tool: Tool): HTMLElement {
+export function makeAdjust(ctx: Ctx, s: Stage, m: Pick<Model, "handles" | "canMove">, tool: Tool): HTMLElement {
   const el = h("section", { class: "adjust stack", "aria-label": "Adjust accessory", hidden: true });
   let shown = 0, fill = (_r: Refine) => {};
   const value = (): Refine | null => { const a = s.draft.find((x) => x.id === shown); return a ? refineOf(a) : null; };
