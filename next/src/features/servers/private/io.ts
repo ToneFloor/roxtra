@@ -2,8 +2,8 @@
 import { h, type Ctx } from "../../../core";
 import { read, write } from "../../../core/net";
 import { confirm } from "../../../ui/window.shared";
+import { payments } from "../../catalog-buying/public";
 import { changeServer, type IO, type Result } from "./change";
-import { payments } from "./gate";
 import { normalizePs, psUrl, type Change, type Ps } from "./model";
 
 /** `now`: reads the server again, when the page can do more with the answer than the overview's strict reader. */

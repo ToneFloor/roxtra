@@ -21,15 +21,15 @@ export type IconPath = string;
 export interface Handle<State> { readonly el: HTMLElement; set(patch: Partial<State>): void }
 
 // ── mount ──────────────────────────────────────────────────────────────────────
-export interface MountOptions { /** Page scripts can't reach inside. For anything that acts on the account. */ closed?: boolean; /** Your area's own rules. Use tokens only. */ css?: string; signal?: AbortSignal }
+export interface MountOptions { /** Closed, and no colour, font or variable of the page or a theme gets in. What `confirm` uses. */ sealed?: boolean; /** Page scripts can't reach inside. For anything that acts on the account. */ closed?: boolean; /** Your area's own rules. Use tokens only. */ css?: string; signal?: AbortSignal }
 export interface UiRoot { readonly host: HTMLElement; /** Append your UI here. */ readonly box: HTMLElement; readonly signal: AbortSignal; destroy(): void }
 export type Mount = (host: HTMLElement, o?: MountOptions) => UiRoot;
 
 // ── guard ──────────────────────────────────────────────────────────────────────
-/** The element is on screen, at least 8x8 px, nothing that takes clicks lies over all of it, and its opacity including parents is `min` (default .5) or more.
- *  Not covered: a page element drawn on top with pointer-events:none. So account actions go through `confirm`, which sits in the browser's top layer. */
+/** The element is on screen, at least 8x8 px, and its opacity including parents is `min` (default .5) or more. */
 export type Seen = (el: Element, min?: number) => boolean;
-/** A real user event on an element that is `seen`. Kit controls already check this. */
+/** A real user event, at the place where the element is, and it is `seen`. Kit controls already check this.
+ *  Not enough for anything that spends, sends or deletes: a page can still draw a picture over a control that lets clicks through. Only `confirm` notices that. */
 export type Real = (e: Event, min?: number) => boolean;
 
 // ── motion ─────────────────────────────────────────────────────────────────────
@@ -101,8 +101,9 @@ export type Tooltip = (anchor: HTMLElement, text: string | (() => string)) => vo
 export interface DialogOptions { title: string; body: Child; /** Right side, main one last. */ actions?: readonly HTMLElement[]; size?: "s" | "m" | "l"; /** "top": near the top, without a title bar (the title is read out). "side": a panel on the right that leaves the page usable. */ at?: "middle" | "top" | "side"; /** Grow out of this card and go back into it. */ from?: Element; closed?: boolean; css?: string; onClose?(): void }
 export interface Dialog extends Floating { readonly root: UiRoot; readonly body: HTMLElement }
 export type OpenDialog = (o: DialogOptions) => Dialog;
-/** Always in a closed root and in the browser's top layer, in colours that are checked to be readable. Focus starts on Cancel.
- *  Resolves true only for a real press on a confirm button the user could see. `word`: must be typed first. */
+/** In the browser's top layer, with its own colours and font: no theme or page style gets in. Focus starts on Cancel.
+ *  Its button works once the window has been fully visible for a moment, and again after anything covered or moved it. True only for a real press on it. `word`: must be typed by hand first.
+ *  In `body` use plain text and kit parts; never `mask` the price or the name. */
 export interface ConfirmOptions { title: string; body: Child; confirm: string; cancel?: string; danger?: boolean; word?: string }
 export type Confirm = (o: ConfirmOptions) => Promise<boolean>;
 export interface ToastOptions { text: string; /** Under the text: a second line, a picture, a progress bar. */ body?: Child; kind?: "info" | "good" | "bad"; action?: { label: string; onPress(): void }; /** Default 5000. 0 stays until closed. */ ms?: number }

@@ -1,0 +1,51 @@
+// Suggestions in Roblox's search box. See world.mjs for how to run it.
+// Breaks if: something is asked before the box has focus, a friend's empty name is shown, one press of a key is one request, an old answer beats a
+// newer one, Enter without a pick stops Roblox's search, or friends' names are readable in streamer mode.
+import { doc, ME, run, until } from "./world.mjs";
+
+// Roblox's own list is fixed under the box and open while the box has focus and text (2026-12-17)
+const nav = `<div id="header" style="height:60px;padding:12px 20px"><div class="navbar-search" role="search" style="width:420px"><form onsubmit="event.preventDefault();window.sent=(window.sent||0)+1"><input id="navbar-search-input" type="search" style="width:400px;height:36px"></form>
+<ul class="new-dropdown-menu" style="display:none;position:fixed;top:60px;left:20px;width:600px;z-index:1020;margin:0;background:#222"><li style="height:40px"><a href="/discover/?keyword=x">in Games</a></li></ul></div></div><div id="content" style="height:600px"></div>
+<script>const i=document.getElementById("navbar-search-input"),u=document.querySelector(".new-dropdown-menu"),s=()=>{u.style.display=document.activeElement===i&&i.value?"block":"none"};for(const t of["input","focus","blur"])i.addEventListener(t,()=>setTimeout(s));</script>`;
+const FRIENDS = [{ id: 11, name: "nodwick", displayName: "Noda" }, { id: 12, name: "zed", displayName: "Zed" }];
+
+await run("search", {}, async (b, check) => {
+  const asked = [], note = (what, json) => (q) => { asked.push(what); return { json: typeof json === "function" ? json(new URL(q.url()), q) : json }; };
+  const page = await b.page("/home", doc(nav), {
+    [`https://friends.roblox.com/v1/users/${ME}/friends*`]: note("friends", { data: FRIENDS.map((f) => ({ id: f.id, name: "", displayName: "" })) }),
+    "https://users.roblox.com/v1/usernames/users": note("exact", (_, q) => { const [name] = q.postDataJSON().usernames; return { data: name === "BannedGuy" ? [{ id: 66, name, displayName: "Banned Guy" }] : [] }; }),
+    "https://users.roblox.com/v1/users/66": { id: 66, name: "BannedGuy", displayName: "Banned Guy", isBanned: true },
+    "https://users.roblox.com/v1/users": note("names", { data: FRIENDS }),
+    "https://apis.roblox.com/search-api/omni-search*": async (q) => { const u = new URL(q.url()), text = u.searchParams.get("searchQuery"), user = u.searchParams.get("verticalType") === "user"; asked.push(`${user ? "users" : "games"}:${text}`); if (text === "slow") await new Promise((r) => setTimeout(r, 1500));
+      return { json: { searchResults: [{ contents: user ? [{ contentType: "User", contentId: 300, username: `${text}_fan`, displayName: `${text} fan` }] : [{ contentType: "Game", rootPlaceId: 5, universeId: 6, name: `${text} Simulator`, playerCount: 1200, totalUpVotes: 9, totalDownVotes: 1 }] }] } }; },
+    "https://groups.roblox.com/v1/groups/search*": { data: [{ id: 7, name: "Nod Club", memberCount: 40 }] }, "https://catalog.roblox.com/v1/search/items/details*": { data: [{ id: 55, itemType: "Asset", name: "Nod Hat", price: 50 }] },
+    "https://thumbnails.roblox.com/*": { data: [] }, "https://avatar.roblox.com/*": { errors: [] }, "https://apis.roblox.com/*": { errors: [] },
+  });
+  const input = page.locator("#navbar-search-input"), rows = page.getByRole("option"), texts = () => rows.allInnerTexts();
+  await page.waitForTimeout(800); check("nothing is asked before the box is used", asked.length === 0, asked);
+  await input.click(); await input.pressSequentially("nod", { delay: 30 });
+  await until("all sources", async () => (await rows.count()) >= 5);
+  const t = await texts();
+  check("friends first, with the name that was looked up", /Noda[\s\S]*@nodwick/.test(t[0]), t);
+  check("one search per source, not per letter", asked.filter((a) => a.startsWith("users:")).join() === "users:nod" && asked.filter((a) => a === "friends").length === 1, asked);
+  const ours = await page.getByRole("listbox", { name: "Suggestions" }).boundingBox();
+  await until("Roblox's rows below ours", async () => (await page.locator(".new-dropdown-menu").boundingBox()).y >= ours.y + ours.height - 2);
+  check("Roblox's own rows stay visible below ours", await page.getByText("in Games").isVisible());
+  await b.set({ "streamer.preset": "recording" });
+  await until("masked", () => rows.first().evaluate((e) => getComputedStyle(e).filter !== "none"));
+  check("streamer mode hides friends", true); await b.set({ "streamer.preset": "off" });
+
+  await page.keyboard.press("Enter"); check("Enter without a pick is Roblox's search", await page.evaluate(() => window.sent) === 1);
+  await page.keyboard.press("ArrowDown"); check("arrow down picks our first row", await rows.first().getAttribute("aria-selected") === "true");
+  for (let i = await rows.count(); i; i--) await page.keyboard.press("ArrowDown");
+  check("past the last row nothing of ours is picked", await page.locator("[role=option][aria-selected=true]").count() === 0);
+
+  await input.fill("slow"); await page.waitForTimeout(350); await input.fill("fast");
+  await until("the newer answer", async () => (await texts()).some((x) => x.includes("fast Simulator"))); await page.waitForTimeout(1600);
+  check("an old answer never replaces a newer one", !(await texts()).some((x) => x.includes("slow")), await texts());
+  await input.fill("BannedGuy"); await page.getByText("Banned", { exact: true }).waitFor();
+  check("a banned account has a tag and leads to its own page", /\/banned-users\/66\/profile$/.test(await rows.first().getAttribute("href")));
+  await page.keyboard.press("Escape"); await page.getByRole("listbox", { name: "Suggestions" }).waitFor({ state: "hidden" });
+  await b.set({ "search.navSuggest": false }); await until("gone", async () => !await page.locator(".rx-nsd-on").count());
+  check("switched off without a reload", true);
+});
