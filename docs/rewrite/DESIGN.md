@@ -26,15 +26,16 @@ Easing: `enter` starts fast and lands softly, `exit` leaves quickly, `move` for 
 
 ## Which file holds what
 Each part loads once, and only on pages with a feature that imports it. Import from `"../../ui"` or `"../../ui/<part>.shared"`. KB minified / zipped:
-- `ui` 14.6 / 5.9: `mount pageCss h real seen mask enter exit glide isStill setReduced icon button iconButton`
+- `ui` 15.2 / 6.1: `mount pageCss h real seen mask enter exit glide isStill setReduced icon button iconButton`
 - `flow` 17.3 / 6.4: `reorder collapse swap enterAll rollingNumber tabs segments disclosure shelf card badge chip avatar skeleton emptyState progress tileButton`
 - `forms` 8.9 / 3.1: `toggle checkbox textField searchField slider colorField` · `float` 9.9 / 4.1: `openMenu select openPopover tooltip`
-- `window` 6.7 / 3.1: `openDialog confirm` · `toast` 3.3 / 1.7: `toast dock`, needs flow · `list` 8.2 / 3.8: `list table sortable`, needs flow
+- `window` 6.7 / 3.2: `openDialog confirm` · `toast` 3.3 / 1.7: `toast dock`, needs flow · `list` 8.2 / 3.8: `list table sortable`, needs flow
 - `ui/icons` (plain strings, only what you use) and `ui/own-page` (our own pages and frames: `ownPage("dark")`) are copied into your file.
 
 ## Rules that keep people safe
 - `onPress` and every `on…` runs only for a real press on something the user can see. For your own elements: `if (!real(e)) return;`.
-- **Anything that spends, sends, deletes or changes the account asks `confirm`.** It sits above the page, in a closed root, in readable colours whatever the theme does.
+- **Anything that spends, sends, deletes or changes the account asks `confirm`.** A normal button is not proof: a page can draw a picture over it.
+- `confirm` has its own colours and font, so no theme or page style reaches it. Its button sleeps for half a second after it opened, moved, or was covered. Tests wait until it is enabled. In its body: plain text and kit parts, never `mask` the price or the name.
 - In a frame on roblox.com the page around it could fade or cover us. `confirm` then refuses the press and says so. So never put `opacity` or a `filter` on such a frame: mask inside it. Firefox can't tell us, so there this one check is missing.
 - Private values go through `mask(el, "robux")`. Streamer mode then hides them, also in closed roots.
 - Everything takes a `signal` or lives in a `mount()` box. When that ends, nothing is left behind.
@@ -137,7 +138,7 @@ void collapse(box, false); void enter(card1, { from: "down" }); void exit(card1)
 - **A dice turn:** CSS `rotate` with `--rx-dur-3`. **Fixed ids in `confirm`:** find the button by its text through the test build.
 
 ## Needs from others
-- `foundation`: load a shared part on demand, so a menu costs nothing until pressed. Define `__RX_TEST__` in the test build (it opens closed roots) and own the one deep-query helper. **Core 13.5 + base 14.6 KB is over the 21.3 KB limit of the `search`, `other`, `messages` and `privateServer` pages:** there, start on `near`, `hover` or a message, or give the kit its own allowance.
+- `foundation`: load a shared part on demand, so a menu costs nothing until pressed. Define `__RX_TEST__` in the test build (it opens closed roots) and own the one deep-query helper. **Core 13.5 + base 15.2 KB is over the 21.3 KB limit of the `search`, `other`, `messages` and `privateServer` pages:** there, start on `near`, `hover` or a message, or give the kit its own allowance.
 - `look`: a small feature that sets `data-rx-still` on `<html>` for `perf.reduceMotion`, and `--rx-mask-<part>` (a CSS filter) for streamer mode. An accent needs `--rx-accent-on` with a contrast of 4.5 or more.
 
 ## Checks

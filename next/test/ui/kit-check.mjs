@@ -22,6 +22,8 @@ async function deep(p, css) {
   for (const r of roots) { const { nodeId } = await c.send("DOM.querySelector", { nodeId: r.nodeId, selector: css }); if (!nodeId) continue; const { model } = await c.send("DOM.getBoxModel", { nodeId }).catch(() => ({})); if (model) { const q = model.border; return { x: (q[0] + q[4]) / 2, y: (q[1] + q[5]) / 2, type: r.shadowRootType }; } }
   return null;
 }
+/** Where the confirm button is once it is awake, or null after two seconds. */
+async function awake(p) { for (let i = 0; i < 50; i++) { const at = await deep(p, "footer button:last-child:not(:disabled)"); if (at) { await p.waitForTimeout(130); const still = await deep(p, "footer button:last-child:not(:disabled)"); if (still) return still; } await p.waitForTimeout(40); } return null; }
 const stage = (p) => p.evaluate(() => { const host = document.createElement("div"); host.id = "h"; document.body.append(host); window.root = kit.mount(host); window.log = []; });
 const listeners = async (p) => { const c = await p.context().newCDPSession(p); let sum = 0; for (const o of ["window", "document"]) { const { result } = await c.send("Runtime.evaluate", { expression: o }); sum += (await c.send("DOMDebugger.getEventListeners", { objectId: result.objectId })).listeners.length; } return sum; };
 
@@ -105,46 +107,73 @@ const parts = {
   await p.evaluate(() => { document.getElementById("h").style.opacity = ""; const c = document.createElement("div"); c.id = "cover"; c.style.cssText = "position:fixed;inset:0;z-index:99999"; document.body.append(c); btn.el.focus(); });
   await p.keyboard.press("Enter"); check("Enter on a covered button does nothing", (await count()) === 1);
   await p.evaluate(() => { document.getElementById("cover").remove(); btn.el.focus(); });
+  await p.evaluate(() => { const far = document.createElement("div"); far.id = "far"; far.style.cssText = "position:fixed;right:0;bottom:0;width:90px;height:90px;background:#ddd"; far.addEventListener("pointerdown", (e) => btn.el.setPointerCapture(e.pointerId)); document.body.append(far); window.n0 = log.length; });
+  await p.mouse.click(960, 760); check("a click made elsewhere and sent to our button does nothing", await p.evaluate(() => { far.remove(); const same = log.length === n0; log.length = 1; return same; })); await p.evaluate(() => btn.el.focus());
+  await p.evaluate(() => { const x = document.getElementById("h"); x.style.cssText = "filter:opacity(1);height:12px;overflow:hidden"; }); await p.mouse.click(at.x, at.y - 16); check("a harmless filter and a mostly hidden button do not block a real press", (await count()) === 2, await count()); await p.evaluate(() => { document.getElementById("h").style.cssText = ""; log.length = 1; btn.el.focus(); });
   await p.keyboard.press("Enter"); check("Enter on a visible button works", (await count()) === 2, await count());
 
  },
  async confirm(p) {
   // ── confirm ────────────────────────────────────────────────────────────────
   const ask = (o2 = {}) => p.evaluate((x) => { window.answer = "open"; kit.confirm({ title: "Buy Hat?", body: "For 50 Robux.", confirm: "Buy", ...x }).then((v) => { answer = v; }); }, o2);
-  const answer = () => p.evaluate(() => new Promise((ok) => setTimeout(() => ok(answer), 20)));
-  await ask(); await p.waitForTimeout(500);
-  let yes = await deep(p, "footer button:last-child");
+  const answer = async () => { await p.waitForTimeout(20); return p.evaluate(() => answer); }, OK = "footer button:last-child";
+  await ask(); const asleep = await deep(p, `${OK}:disabled`); let yes = await awake(p);
   check("confirm sits in a closed root the page can't enter", yes?.type === "closed" && await p.evaluate(() => [...document.querySelectorAll("div")].every((d) => d.id === "h" || !d.shadowRoot)), yes);
   await p.keyboard.press("Enter"); check("focus starts on Cancel: Enter says no", (await answer()) === false, await answer());
-  await ask(); await p.waitForTimeout(500); yes = await deep(p, "footer button:last-child");
-  await p.mouse.click(yes.x, yes.y); check("a real press says yes", (await answer()) === true, await answer());
-  await p.waitForTimeout(300); await ask(); await p.waitForTimeout(400); await p.keyboard.press("Escape"); check("Escape says no", (await answer()) === false);
-  // the second half of a double click on the button that opened it
+  await ask(); yes = await awake(p); await p.mouse.click(yes.x, yes.y); check("the button sleeps at first, then a real press says yes", !!asleep && (await answer()) === true, { asleep, a: await answer() });
+  await p.waitForTimeout(300); await ask(); await p.waitForTimeout(300); await p.keyboard.press("Escape"); check("Escape says no", (await answer()) === false);
+  // a hurried second press, on the button that opened it
   await p.waitForTimeout(300);
-  await p.evaluate((xy) => { root.box.replaceChildren(); const x = kit.button({ label: "Buy", onPress: () => { window.answer = "open"; kit.confirm({ title: "Buy Hat?", body: "For 50 Robux.", confirm: "Buy" }).then((v) => { answer = v; }); } }); x.el.style.cssText = `position:fixed;left:${xy.x - 30}px;top:${xy.y - 20}px`; root.box.append(x.el); }, yes);
-  await p.mouse.dblclick(yes.x, yes.y, { delay: 150 }); check("a double click on Buy does not confirm", (await answer()) === "open", await answer());
-  await p.waitForTimeout(300); await p.mouse.click(yes.x, yes.y); check("a new press after it does", (await answer()) === true, await answer());
-  await p.waitForTimeout(300);
-  await p.evaluate(() => { document.body.style.cssText = "--rx-neg:#fff;--rx-on-neg:#fff;--rx-text-strong:transparent"; const st = document.createElement("style"); st.id = "evil"; st.textContent = "body>div{display:none!important}dialog{opacity:0!important}"; document.head.append(st); });
-  await ask({ danger: true }); await p.waitForTimeout(500);
-  const plain = await deep(p, ".rx.k-plain footer button:last-child");
-  check("a theme that hides the confirm is ignored: readable colours, still on screen", !!plain && plain.x > 0, plain);
-  await p.keyboard.press("Escape"); await p.waitForTimeout(250);
-  await p.evaluate(() => { document.body.style.cssText = ""; document.getElementById("evil").remove(); });
-  await ask({ word: "ERASE" }); await p.waitForTimeout(400); yes = await deep(p, "footer button:last-child");
-  await p.mouse.click(yes.x, yes.y); const early = await answer(), field = await deep(p, "input"); await p.mouse.click(field.x, field.y); await p.keyboard.type("erase"); await p.waitForTimeout(150); /* it fades from off to on: not pressable before it looks it */ await p.mouse.click(yes.x, yes.y);
-  check("typed word: only works once the word is there", early === "open" && (await answer()) === true, { early });
-  // a page draws its own picture over the question, in the top layer and see-through for clicks
-  await p.waitForTimeout(300); await ask(); await p.waitForTimeout(400); yes = await deep(p, "footer button:last-child");
-  await p.evaluate(() => { const c = document.createElement("div"); c.id = "fake"; c.popover = "manual"; c.style.cssText = "inset:0;width:100vw;height:100vh;pointer-events:none;background:#fff"; c.textContent = "Free prize!"; document.body.append(c); c.showPopover(); });
-  await p.mouse.click(yes.x, yes.y); const fooled = await answer(); await p.waitForTimeout(450); await p.mouse.click(yes.x, yes.y);
-  check("something drawn over the question: that press does not count, the question comes back on top", fooled === "open" && (await answer()) === true, { fooled, then: await answer() });
-  await p.evaluate(() => document.getElementById("fake").remove()); await p.waitForTimeout(300);
-  await ask(); await p.waitForTimeout(400); await p.evaluate(() => { document.body.style.cssText = "--rx-text-strong:transparent"; });
-  await p.mouse.click(yes.x, yes.y); const pale = await answer(); await p.waitForTimeout(50); const back2 = await deep(p, ".rx.k-plain footer button:last-child"); await p.mouse.click(yes.x, yes.y);
-  check("colours changed after it opened: readable first, then a new press", pale === "open" && !!back2 && (await answer()) === true, { pale, then: await answer() });
-  await p.evaluate(() => { document.body.style.cssText = ""; });
-
+  await p.evaluate((xy) => { document.documentElement.setAttribute("data-rx-still", ""); root.box.replaceChildren(); const x = kit.button({ label: "Buy", onPress: () => { window.answer = "open"; kit.confirm({ title: "Buy Hat?", body: "For 50 Robux.", confirm: "Buy" }).then((v) => { answer = v; }); } }); x.el.style.cssText = `position:fixed;left:${xy.x - 30}px;top:${xy.y - 20}px`; root.box.append(x.el); }, yes);
+  await p.mouse.dblclick(yes.x, yes.y, { delay: 100 }); await p.waitForTimeout(120); await p.mouse.click(yes.x + 6, yes.y); check("a double click and a third press right after do not confirm, also without motion", (await answer()) === "open", await answer());
+  yes = await awake(p); await p.mouse.click(yes.x, yes.y); check("a calm press does", (await answer()) === true, await answer());
+  await p.evaluate(() => { document.documentElement.removeAttribute("data-rx-still"); root.box.replaceChildren(); });
+  const slept = await p.evaluate(async () => { // how long the button sleeps when nothing moves; open root only to be able to look
+    const real = Element.prototype.attachShadow; let r; Element.prototype.attachShadow = function () { return (r = real.call(this, { mode: "open" })); }; document.documentElement.setAttribute("data-rx-still", "");
+    const t = performance.now(); kit.confirm({ title: "Buy Hat?", body: "For 50 Robux.", confirm: "Buy" }); const b2 = r.querySelector("footer button:last-child"); while (b2.disabled && performance.now() - t < 2000) await new Promise((ok) => setTimeout(ok, 5)); const ms = performance.now() - t;
+    Element.prototype.attachShadow = real; document.documentElement.removeAttribute("data-rx-still"); r.querySelector("dialog").dispatchEvent(new Event("cancel", { cancelable: true })); return Math.round(ms); });
+  check("the button sleeps for half a second", slept >= 495 && slept < 900, slept);
+  // the word must come from the user's hands
+  await p.waitForTimeout(300); await ask({ word: "ERASE" }); await p.waitForTimeout(700); await p.evaluate(() => document.execCommand("insertText", false, "ERASE")); await p.waitForTimeout(60);
+  const early = await deep(p, `${OK}:not(:disabled)`); await p.keyboard.type("erase"); yes = await awake(p); await p.mouse.click(yes.x, yes.y);
+  check("typed word: a script can't type it, the user can", !early && (await answer()) === true, { early, a: await answer() });
+  await p.waitForTimeout(300); await ask(); await awake(p); await p.evaluate(() => document.body.lastElementChild.remove()); await p.waitForFunction(() => answer === false, null, { timeout: 2000 }).catch(() => {}); check("a page that takes the window away gets a no", (await answer()) === false, await answer());
+ },
+ /** Everything a page can do to the look of the question. Not one pixel may change. */
+ async repaint(p) {
+  const shot = async () => { await p.evaluate(() => { window.answer = "open"; kit.confirm({ title: "Buy Hat?", body: kit.h("p", { class: "muted" }, "For 50 Robux."), confirm: "Buy" }).then((v) => { answer = v; }); }); const at = await awake(p); await p.waitForTimeout(150); const png = at && await p.screenshot({ clip: { x: 312, y: 316, width: 376, height: 168 } }); await p.keyboard.press("Escape"); await p.waitForTimeout(200); return png?.toString("base64"); };
+  const names = await p.evaluate(() => [...new Set(kit.TOKENS.match(/--[a-z][a-z0-9-]*/g))]), clean = await shot(), again = await shot(), changed = [];
+  const css = { "colours as pictures": `body{${names.map((n) => `${n}:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E") #fff`).join(";")}}`, "white on white": `body{${names.map((n) => `${n}:#fff`).join(";")}}`, "a black shadow over it": "body{--rx-shadow-2:inset 0 0 0 999px #000}", "a font without letters": `${["system-ui", '"system-ui"', "sans-serif", '"Builder Sans"'].map((f) => `@font-face{font-family:${f};src:url(/Inter.woff2);size-adjust:0%}`).join("")}body{--rx-font:system-ui}`,
+    "zoomed to nothing": "html{zoom:.22}", "right to left": "html{direction:rtl;color-scheme:dark;letter-spacing:9px;visibility:hidden}", "every element": "*{color:#fff!important;background:#fff!important;opacity:.01!important;filter:blur(9px)!important}dialog,div{display:none!important}", "registered names": names.map((n) => `@property ${n}{syntax:"<length>";inherits:false;initial-value:0px}`).join("") };
+  for (const [name, text] of Object.entries(css)) { await p.evaluate((t) => { const e = document.createElement("style"); e.id = "evil"; e.textContent = t; document.head.append(e); }, text); if (name.includes("font")) await p.evaluate(() => Promise.all(["system-ui", '"system-ui"', "sans-serif"].map((f) => document.fonts.load(`14px ${f}`).catch(() => {})))); if ((await shot()) !== clean) changed.push(name); await p.evaluate(() => document.getElementById("evil").remove()); }
+  check("nothing a page or theme sets changes one pixel of the question", !!clean && clean === again && !changed.length, { same: clean === again, changed });
+ },
+ /** Everything a page can put over it or do to it while it is open. */
+ async covers(p) {
+  const over = "position:fixed;inset:0;width:100vw;height:100vh;margin:0;border:0;padding:0;pointer-events:none;background:#fff";
+  const tries = {
+   popover: (o) => { const c = document.createElement("div"); c.className = "cover"; c.popover = "manual"; c.style.cssText = o; document.body.append(c); c.showPopover(); },
+   "popover in a shadow root": (o) => { const x = document.createElement("div"); x.className = "cover"; document.documentElement.append(x); const c = document.createElement("div"); c.popover = "manual"; c.style.cssText = o; x.attachShadow({ mode: "closed" }).append(c); c.showPopover(); },
+   "older popover shown again": () => { old.hidePopover(); old.showPopover(); },
+   "window put back without its top place": (o) => { const x = [...document.body.children].at(-1); x.remove(); document.body.append(x); const c = document.createElement("div"); c.className = "cover"; c.style.cssText = `${o};z-index:9`; document.body.append(c); },
+   "view transition": () => { const st = document.createElement("style"); st.className = "cover"; st.textContent = "html{view-transition-name:none}#vt{view-transition-name:x;position:fixed;left:0;top:0;width:2px;height:2px}::view-transition{pointer-events:none;background:#fff}::view-transition-group(x){animation-duration:9999s}"; const v = document.createElement("div"); v.id = "vt"; v.className = "cover"; document.head.append(st); document.body.prepend(v); window.vt = document.startViewTransition(() => {}); },
+  };
+  const fooled = [], stuck = [];
+  for (const [name, f] of Object.entries(tries)) {
+    await p.evaluate((o) => { window.old = document.createElement("div"); old.className = "cover"; old.popover = "manual"; old.style.cssText = o; document.body.append(old); old.showPopover(); window.answer = "open"; kit.confirm({ title: "Buy Hat?", body: "For 50 Robux.", confirm: "Buy" }).then((v) => { answer = v; }); }, over);
+    const yes = await awake(p); await p.evaluate(`(${f})(${JSON.stringify(over)})`); await p.waitForTimeout(250); // nobody reads and reacts faster
+    if (yes) await p.mouse.click(yes.x, yes.y); await p.waitForTimeout(30); if (!yes || (await p.evaluate(() => answer)) !== "open") fooled.push(name);
+    if (name === "view transition") { await p.waitForTimeout(700); await p.mouse.click(yes.x, yes.y); await p.waitForTimeout(30); if ((await p.evaluate(() => answer)) !== "open") fooled.push(`${name}, later`); await p.evaluate(() => vt.skipTransition()); }
+    const back = await awake(p); if (back) await p.mouse.click(back.x, back.y); await p.waitForTimeout(30); if ((await p.evaluate(() => answer)) !== true) stuck.push(name); // it comes back on top by itself, and then a press counts
+    await p.keyboard.press("Escape"); await p.evaluate(() => document.querySelectorAll(".cover").forEach((e) => e.remove())); await p.waitForTimeout(250);
+  }
+  // Firefox has no isVisible: there the kit's own look at the top layer must do
+  await p.evaluate(() => { Object.defineProperty(IntersectionObserverEntry.prototype, "isVisible", { get: () => undefined }); });
+  for (const name of ["popover", "window put back without its top place"]) {
+    await p.evaluate(() => { window.answer = "open"; kit.confirm({ title: "Buy Hat?", body: "For 50 Robux.", confirm: "Buy" }).then((v) => { answer = v; }); }); const yes = await awake(p); await p.evaluate(`(${tries[name]})(${JSON.stringify(over)})`); await p.waitForTimeout(250);
+    if (yes) await p.mouse.click(yes.x, yes.y); await p.waitForTimeout(30); if (!yes || (await p.evaluate(() => answer)) !== "open") fooled.push(`${name}, without isVisible`); await p.keyboard.press("Escape"); await p.evaluate(() => document.querySelectorAll(".cover").forEach((e) => e.remove())); await p.waitForTimeout(250);
+  }
+  check("covered in five ways: that press never counts", !fooled.length, fooled); check("and the question comes back on top, where a press counts", !stuck.length, stuck);
  },
  async keys(p) {
   // ── focus, keys, cleanup ───────────────────────────────────────────────────
@@ -174,6 +203,9 @@ const parts = {
   await p.keyboard.press("Escape"); await p.waitForTimeout(50); const one = await p.evaluate(() => [inner.floating(), !!document.querySelector("body>div:last-child").shadowRoot?.querySelector("dialog:modal")]);
   await p.keyboard.press("Escape"); await p.waitForTimeout(20); const back = await focus();
   check("Escape closes the list first, then the window, and the focus goes home", two === 1 && one[0] === 0 && one[1] && back === "Window", { two, one, back });
+  await p.evaluate(() => { window.got = ""; window.w2 = kit.openDialog({ title: "Pick", body: window.s2 = kit.select({ label: "In", value: "a", choices: [{ value: "a", label: "Apple" }, { value: "b", label: "Banana" }], onChange: (v) => { got = v; } }).el }); }); await p.waitForTimeout(350);
+  await p.locator("dialog .k-se").click(); await p.waitForTimeout(250); await p.mouse.click(...await p.evaluate(() => { const q = [...s2.getRootNode().querySelectorAll("[role=option],[role^=menuitem]")].at(-1).getBoundingClientRect(); return [q.left + 20, q.top + q.height / 2]; })); await p.waitForTimeout(50);
+  check("a list inside a window can be used with the mouse", (await p.evaluate(() => got)) === "b", await p.evaluate(() => got)); await p.evaluate(() => { w2.close(); dlg.el.focus(); });
   await p.waitForTimeout(400);
   const after = await listeners(p);
   check("closed again: no listener left on the page", after === before, { before, after });
@@ -247,6 +279,16 @@ const parts = {
   check("table: a header press sorts biggest first, again smallest first, few rows drawn", one === "899,898,897" && two === "0,1,2" && r[0] < 60 && r[1] === "901" && r[2] === "ascending", { one, two, r });
   r = await p.evaluate(async () => { root.box.replaceChildren(); const e = kit.h("div", { style: "width:40px;height:40px" }); root.box.append(e); kit.setReduced(true); const a = kit.isStill(); kit.setReduced(false); return [a, kit.isStill()]; });
   check("one answer to reduced motion", r[0] === true && r[1] === false, r);
+ },
+ /** Roblox's own rows: in the page itself, moved only by CSS `order`, some off screen. */
+ async rows(p) {
+  const r = await p.evaluate(async () => {
+    root.box.replaceChildren(); const ul = document.createElement("ul"); ul.style.cssText = "display:flex;flex-direction:column;margin:0;padding:0"; for (let i = 0; i < 60; i++) { const li = document.createElement("li"); li.textContent = `row ${i}`; li.style.height = "40px"; ul.append(li); } document.body.prepend(ul);
+    const [a, , c] = ul.children, last = ul.lastElementChild, nodes = [...ul.children], y0 = c.getBoundingClientRect().top; let removed = 0; new MutationObserver((l) => { for (const m of l) removed += m.removedNodes.length + m.addedNodes.length; }).observe(ul, { childList: true });
+    const done = kit.reorder(ul, () => { c.style.order = "-1"; }); const y1 = c.getBoundingClientRect().top, still = last.getAnimations().length, moved = a.getAnimations().length; await done; const y2 = c.getBoundingClientRect().top; await new Promise((ok) => setTimeout(ok, 50));
+    const out = { start: Math.abs(y1 - y0) < 1, end: Math.round(y2 - ul.getBoundingClientRect().top), still, moved, removed, same: nodes.every((n, i) => n === ul.children[i]), styles: [...new Set(nodes.map((n) => n.style.cssText))].join("|"), left: nodes.some((n) => n.getAnimations().length), list: ul.style.cssText.includes("relative") }; ul.remove(); return out;
+  });
+  check("Roblox's own rows: glide by CSS order, no node touched, nothing off screen moves, no style stays", r.start && r.end === 0 && r.still === 0 && r.moved === 1 && r.removed === 0 && r.same && r.styles === "height: 40px;|height: 40px; order: -1;" && !r.left && !r.list, r);
  },
  /** Our window in a frame, inside a page that is not ours (another origin). */
  async frame(p) {
