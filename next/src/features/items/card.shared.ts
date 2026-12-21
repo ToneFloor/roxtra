@@ -8,7 +8,7 @@ const CSS = `
 :host{display:block;clear:both;container-type:inline-size}
 section{margin:16px 0;padding:16px;border-radius:var(--rx-r3,12px);background:var(--rx-surface-1);color:var(--rx-text);font:400 14px/20px var(--rx-font)}
 h2{margin:0 0 4px;font:700 20px/26px var(--rx-font);color:var(--rx-text-strong)}
-[hidden]{display:none}
+[hidden]{display:none!important}
 div{display:grid;grid-template-columns:76px minmax(0,1fr);gap:12px;padding:12px 0;border-top:1px solid var(--rx-line)}
 div.wide{display:block;padding:0 0 12px;border:0}
 div:last-child{padding-bottom:0}

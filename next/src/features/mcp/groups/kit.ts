@@ -1,6 +1,6 @@
 // What the tool groups are built from. A read gives Roblox's data or throws the finished answer (a Failure), so an action reads top to bottom
 // and stops at the first thing that is wrong. Never use the throwing reads inside spend(): there only `request` may be called.
-import { type Answer, type Fetch, type Init, refusal, request, requestError } from "../worker/roblox";
+import { type Answer, type Fetch, form, type Init, refusal, request, requestError } from "../worker/roblox";
 import { bad, clampLimit, fail, type Failure, isFail, isObj, type Obj, ok, posInt, type Result } from "../worker/value";
 import { me as whoAmI } from "../worker/who";
 
@@ -79,3 +79,28 @@ export async function send(p: Obj, f: Fetch, method: string, url: string, body?:
 }
 /** One request, as an action. */
 export const reads = (url: (p: Obj) => string): Action => (p, f) => get(url(p), f);
+
+// ── requests as data: one table line per action ──
+export type Req = { method: string; url: string; body?: unknown; /** Sent as multipart. A file is [Blob, name]. */ form?: Obj };
+export const req = (method: string, url: string, body?: unknown): Req => ({ method, url, ...(body === undefined ? {} : { body }) });
+export const transmit = (r: Req, f: Fetch, code: { twoStepCode?: string } = {}): Promise<Answer> => r.form ? form(r.url, r.form, f, { method: r.method, ...code }) : request(r.url, { method: r.method, body: r.body, ...code }, f);
+/** The exact request, unsent; a file only by its name. */
+export const unsent = (r: Req, extra: Obj = {}): Obj => r.form
+  ? { dryRun: true, method: r.method, url: r.url, form: Object.fromEntries(Object.entries(r.form).map(([k, v]) => [k, Array.isArray(v) && v[0] instanceof Blob ? `<file ${String(v[1])}>` : v])), ...extra }
+  : dry(r.method, r.url, r.body, extra);
+/** Sends and gives Roblox's own answer. */
+export async function sent(r: Req, p: Obj, f: Fetch): Promise<unknown> { const a = await transmit(r, f, twoStep(p)); if (!a.ok) throw refusal(a); return a.data ?? {}; }
+/** The action is one request. dryRun shows it, unless it only reads. */
+export const call = (make: (p: Obj, f: Fetch) => Req | Promise<Req>): Action => async (p, f) => { const r = await make(p, f); return p.dryRun === true && r.method !== "GET" ? unsent(r) : sent(r, p, f); };
+/** The same for several requests, one after the other. `end` makes the answer from all of theirs. */
+export const calls = (make: (p: Obj) => Req[], end: (p: Obj, answers: unknown[]) => unknown): Action => async (p, f) => {
+  const list = make(p), answers: unknown[] = [];
+  if (p.dryRun === true) return { dryRun: true, requests: list };
+  for (const r of list) {
+    try { answers.push(await sent(r, p, f)); } catch (e) { // say what is done already
+      if (!answers.length) throw e;
+      const x = isFail(e) ? e : requestError(e); throw { ...x, error: `${x.error} ${answers.length} of ${list.length} parts were done before this.` };
+    }
+  }
+  return end(p, answers);
+};

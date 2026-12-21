@@ -19,8 +19,8 @@ export const hat = { id: 5, itemType: "Asset", name: "Blue hat", assetType: 8, p
 export const limited = { ...hat, price: null, lowestPrice: 900, lowestResalePrice: 900, itemRestrictions: ["Collectible"], collectibleItemId: "11111111-2222-3333-4444-555555555555", totalQuantity: 5000, owned: true };
 const points = (value, spread) => Array.from({ length: 180 }, (_, i) => ({ value: value + (i % 5) * spread, date: ago(i + 1) }));
 /** Every question the item pages ask, with its answer. `more` wins. */
-export const routes = (item = hat, more = {}) => ({
-  ...more,
+export const routes = (item = hat, more = {}) => ({ ...more, ...Object.fromEntries(Object.entries(usual(item)).filter(([url]) => !(url in more))) }); // the first match answers
+const usual = (item) => ({
   [`https://catalog.roblox.com/v1/catalog/items/${item.id}/details*`]: item,
   "https://catalog.roblox.com/v1/catalog/items/details": async (q) => ({ json: { data: q.postDataJSON().items.map((i) => ({ ...hat, ...i, name: `Item ${i.id}`, price: 60, lowestPrice: 60 })) } }),
   "https://catalog.roblox.com/v1/assets/5/bundles*": { data: [{ id: 22, name: "Winter", items: [1, 2], product: { priceInRobux: 250, isForSale: true } }] },
@@ -51,5 +51,7 @@ export async function run(name, settings, checks) {
 export const stored = (b, key) => b.worker.evaluate(async (k) => (await chrome.storage.local.get(k))[k], key);
 /** The labels of the card's visible rows, top to bottom. */
 export const rows = (page) => page.evaluate(() => [...(document.querySelector("#rx-item")?.shadowRoot.querySelectorAll("section>div") ?? [])].filter((d) => d.checkVisibility()).map((d) => d.querySelector("b")?.textContent ?? "Market"));
+/** The words someone sees in a part of the card: innerText of the part itself leaves out what is in its shadow root. */
+export const seen = async (part) => (await part.evaluate((e) => [...(e.shadowRoot?.children ?? [])].map((x) => x.innerText ?? "").join(" "))).replace(/\s+/g, " ");
 /** Fails when the wait ends without it. */
 export const until = async (page, what, test, ms = 10_000) => { const end = Date.now() + ms; for (;;) { const v = await test(); if (v) return v; if (Date.now() > end) throw new Error(`Never happened: ${what}`); await page.waitForTimeout(100); } };
