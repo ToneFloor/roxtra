@@ -27,6 +27,11 @@ The editor's build gives `api/change.ts` the editor's own table of allowed chang
 - `worker.ts` answers only that frame, in that tab, while the Roblox page that opened it is still there. `allow.ts` lists the lookups, `steps.ts` the changes.
 - Save: `page/saved.ts` through `send` of `api/avatar.shared.ts`: account, what is worn now, my changes on top of it part by part, limits, table, one request,
   read back. The same thing changed in two places asks first. An answer nobody can read sends nothing.
+- The draft and its undo steps are whole avatars made on top of `saved`, what Roblox had. `saved` never moves alone: `took` (after a Save) and `follow` (read again)
+  in `page/state.ts` put what came from elsewhere into the draft and into every undo step. So Save, Undo and a second try only ever send the user's own changes.
+  A Save without an answer is remembered (`tried`): what of it came through counts as saved, and can be undone.
+- `docNow` in `page/now.ts` is the only read of the own avatar. It throws when another account is signed in, or when nothing is worn all of a sudden.
+- A background Roblox does not name is never written and never counts as saved. A changed one then stops the Save, with the reason.
 - Save, emote slots and the profile picture also need the bar around the button to be visible (`page/visible.ts`). Firefox has no such check.
 - Order of loading: `main.js` (the whole first screen, with Roblox's own small picture), then the engine, then the avatar area's writer once the avatar is
   read, then each tool when it is opened and `page/add.ts` with the first press on a card. Draco loads with the
@@ -37,12 +42,12 @@ The editor's build gives `api/change.ts` the editor's own table of allowed chang
 
 ## What writes, for a review
 
-Not reviewed by anyone yet. All paths are in `next/src/features/avatar/editor/`.
+Reviewed once from outside (2026-12-21). The faults in this folder are fixed, each with a test in `review.test.mjs` or `review-tools.test.mjs`. All paths are in `next/src/features/avatar/editor/`.
 
 To the account at Roblox. Each one through `send` of `api/avatar.shared.ts`:
 
 - `page/saved.ts`, `page/save.ts`: Save (items, colours, R6 or R15, size, background), and the question when both sides changed the same thing.
-- `page/tools/outfits.ts`: new outfit, replace, rename, delete.
+- `page/tools/outfits.ts`: new outfit, replace, rename, delete. Replace and delete read the whole outfit again right before the request, and ask again when it changed.
 - `page/tools/emotes.ts`: emote slots. `page/tools/picture.ts`: both profile pictures, and "draw again".
 - `page/tools/looks.ts`: publish a look on the Marketplace, take it down.
 - `page/tools/more.ts` opens the area's own panes for the rotator and outfits per game; their code is not in this folder.
@@ -58,7 +63,10 @@ What decides whether and how it goes out:
 
 To storage on this computer:
 
-- `page/recovery.ts`: `rxav.recovery-outfit`. `page/tools/device.ts`: `localOutfits`. Both read and write in one step with `update` of `core/lock.ts`.
+- `page/recovery.ts`: `rxav.recovery-outfit@<user id>`, and beside it `rxav.recovery-base@<user id>`: what Roblox had then, in the same shape. So "Bring back" puts
+  only the changes on what is worn now. 0.8.0's one copy for everybody (no user id) moves to its owner once; someone else's is left alone.
+- `page/tools/device.ts`: `localOutfits`, shape unchanged. `id` is now different for each avatar; old ones get theirs when the list opens.
+  All of these read and write in one step with `update` of `core/lock.ts`.
 - `page/app.ts` (`setPref`): the editor's five switches, one key each, a plain write.
 - `worker.ts`: `rx.editor.open.<tab>` in session storage. `seat.ts`, `host.feature.ts`: one mark in the page's `sessionStorage`.
 
@@ -77,7 +85,7 @@ Different from 0.8.0:
 
 ## Tests
 
-- `node --test next/test/avatar-editor/*.test.mjs`: Save, taking turns (`lock`), the worker's gate, the look and its table, device avatars, tools and lists, the host, sizes.
+- `node --test next/test/avatar-editor/*.test.mjs`: Save, taking turns (`lock`), what the review found (`review`, `review-tools`), the worker's gate, the look and its table, device avatars, tools and lists, the host, sizes.
   `size.test.mjs` bundles only this page and prints what the first screen is made of.
 - After `node next/build.mjs --test`, with `RX_OUT=dist-next-test`: `node next/test/avatar-editor/editor.browser.mjs` and `gate.browser.mjs`.
 - `test/unit/avapp*` and `test/unit/gpose*`, named in the task, do not exist. `test/e2e-accadjust.mjs` is covered by the two browser scripts.
