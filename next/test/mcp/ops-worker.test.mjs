@@ -5,8 +5,9 @@ import { test } from "node:test";
 import { loadOld } from "./old.mjs";
 
 const store = {};
+let who = 1; // the signed-in user
 globalThis.chrome = {
-  cookies: { get: async () => ({ value: "fake-login" }) },
+  cookies: { get: async () => ({ value: `fake-login ${who}` }) },
   storage: { local: { get: async (k) => ({ [k]: store[k] }), set: async (o) => { Object.assign(store, o); } } },
 };
 const O = await loadOld({ more: 'export { run as handleOpsRpc } from "./features/mcp/groups/ops/ops";' });
@@ -18,7 +19,7 @@ const LIST = `${AP}/ads-management/v1/campaigns?maxPageSize=100`;
 async function call(op, p, reply = () => undefined) {
   const sent = [];
   const f = async (url, init) => {
-    if (url === "https://users.roblox.com/v1/users/authenticated") return json({ id: 1 });
+    if (url === "https://users.roblox.com/v1/users/authenticated") return json({ id: who });
     if (url === LIST) return reply(url, "LIST") ?? json({});
     sent.push({ url, method: init.method, body: typeof init.body === "string" ? JSON.parse(init.body) : undefined }); return reply(url, init.method) ?? json({ ok: 1 });
   };
@@ -207,7 +208,7 @@ const posts = (x) => x.sent.filter((s) => s.method !== "GET");
 const fresh = () => { delete store["mcp.jobs"]; };
 const down = (url, m) => m === "POST" || m === "PATCH" ? json({ message: "busy" }, 503) : undefined;
 
-test("campaign_create after a 503: the same campaign in any key order, name or budget is refused until force; another login or universe is not", async () => {
+test("campaign_create after a 503: the same campaign in any key order, name or budget is refused until force; another universe is not", async () => {
   fresh();
   const go = (body, p = {}, reply) => call(D, { action: "campaign_create", body, expectedTotalMicros: 1_000_000, ...p }, reply);
   const first = await go(camp(), {}, down);
@@ -223,6 +224,26 @@ test("campaign_create after a 503: the same campaign in any key order, name or b
   const forced = await go(reordered, { force: true });
   assert.equal(forced.r.ok, true, JSON.stringify(forced.r));
   assert.equal(posts(forced)[0].body.idempotencyKey, posts(first)[0].body.idempotencyKey);
+});
+
+// Break: keep a campaign under the manager who sent it, or give a second manager's own campaign the key of the first.
+test("ads after a 503: another manager of the community waits for a clear answer; after it a second campaign is fine", async () => {
+  const body = camp({ groupId: "7" }), sp = { campaignTargetId: 5, campaignTargetType: 1, dailyBidAmountInRobux: 10, startDate: "2027-01-01T00:00:00Z", endDate: "2027-01-04T00:00:00Z" };
+  const live = (url, m) => m === "GET" ? json({ id: "c1", budget: { amountMicros: "1000000", type: "LIFETIME" }, schedule: { durationInDays: 7 }, status: "PAUSED", ads: [] }) : undefined;
+  try {
+    for (const p of [{ action: "campaign_create", body, expectedTotalMicros: 1_000_000 }, { action: "campaign_update", campaignId: "c1", body: { status: "ACTIVE" }, expectedTotalMicros: 1_000_000 },
+      { action: "ad_toggle", campaignId: "c1", adId: "a1", status: "ACTIVE", expectedTotalMicros: 1_000_000 }, { action: "sponsor_create", body: sp, expectedPrice: 30 }]) {
+      fresh(); who = 1; const a = await call(D, p, (url, m) => down(url, m) ?? live(url, m));
+      assert.deepEqual([a.r.code, posts(a).length], ["unknown_outcome", 1], p.action);
+      who = 2; const b = await call(D, p, live); assert.deepEqual([b.r.code, posts(b).length], ["unknown_outcome", 0], `${p.action}: second manager`);
+    }
+    fresh(); who = 1; const go = (x = {}, reply) => call(D, { action: "campaign_create", body, expectedTotalMicros: 1_000_000, ...x }, reply), key = (x) => posts(x)[0].body.idempotencyKey;
+    const first = await go({}, down); who = 2; const forced = await go({ force: true });
+    assert.equal(forced.r.ok, true); assert.equal(key(forced), key(first), "the same try again: Roblox can still drop the copy");
+    who = 3; const second = await go(); assert.equal(second.r.ok, true); assert.notEqual(key(second), key(first), "answered: a campaign of its own");
+    fresh(); who = 1; const own = (reply) => call(D, { action: "campaign_create", body: camp(), expectedTotalMicros: 1_000_000 }, reply);
+    await own(down); who = 2; assert.equal(posts(await own()).length, 1, "somebody's personal campaign blocks nobody else");
+  } finally { who = 1; }
 });
 
 test("campaign_create settles from the campaign list: only a campaign that was not there before proves it", async () => {
