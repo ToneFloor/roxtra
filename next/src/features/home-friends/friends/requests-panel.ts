@@ -53,7 +53,7 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
 
   const row = (r: FriendRequest): HTMLElement => {
     const name = r.displayName || r.name || `User ${r.id}`, tags = tagsOf(r), sent = requestSentText(r.sentAt, Date.now());
-    const more = iconButton({ icon: iFolder, label: `Organize ${name}`, size: "s", onPress: () => { import("./organize").then((m) => m.openOrganize(ctx, more.el, { me, id: r.id, name }), () => {}); } });
+    const more = iconButton({ icon: iFolder, label: `Organize ${name}`, size: "s", onPress: () => { import("./organize").then((m) => m.openOrganize(ctx, more.el, { me, id: r.id, name, friend: false }), () => {}); } });
     return h("div", { class: "who" }, h("div", null,
       mask(h("a", { href: `https://www.roblox.com/users/${r.id}/profile`, target: "_blank", rel: "noopener" }, name), "friends"),
       h("p", { class: "muted small", title: [r.sentAt ? dateTime(r.sentAt) : "", r.mutual.join(", ")].filter(Boolean).join("\n") }, [r.name && `@${r.name}`, r.mutual.length ? `${r.mutual.length} mutual` : "", sent || "Date unknown"].filter(Boolean).join(" · ")),

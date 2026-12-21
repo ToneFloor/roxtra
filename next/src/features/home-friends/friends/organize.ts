@@ -38,7 +38,7 @@ function palette(label: string, now: string, pick: (hex: string) => void): HTMLE
   return h("div", { class: "pal", role: "radiogroup", "aria-label": label }, all);
 }
 
-export function openOrganize(ctx: Pick<Ctx, "undo" | "get">, anchor: HTMLElement, who: { me: number; id: number; name: string }): void {
+export function openOrganize(ctx: Pick<Ctx, "undo" | "get">, anchor: HTMLElement, who: { me: number; id: number; name: string; /** Default true. false: only the categories, unless a pin or title is there to take away. */ friend?: boolean }): void {
   const { me, id, name } = who, box = h("div"), undo: (() => void)[] = [];
   let cats: CategoryState = EMPTY_CATS, pins: number[] = [], open = true, commit = () => {}, follow = () => {};
 
@@ -47,6 +47,7 @@ export function openOrganize(ctx: Pick<Ctx, "undo" | "get">, anchor: HTMLElement
     const err = h("p", { class: "err small", role: "status" });
     /** The tick goes back by itself when the save was refused; this says why. */
     const ask = (run: () => Promise<unknown>) => run().then(() => { err.textContent = ""; }, (e: unknown) => { err.textContent = whyNot(e); throw e; });
+    const close = who.friend !== false || pins.includes(id) || isBest(cats, id) || !!titleOf(cats, id), own = close && ctx.get("friends.categorize");
     const pin = checkbox({ label: "Pin to top", checked: pins.includes(id), onChange: (on) => ask(() => setPin(me, id, on)) });
     const best = checkbox({ label: "Best friend", checked: isBest(cats, id), onChange: (on) => ask(() => setBest(me, id, on)) });
     const list = h("div", { class: "cats", role: "group", "aria-label": "Categories" });
@@ -67,7 +68,7 @@ export function openOrganize(ctx: Pick<Ctx, "undo" | "get">, anchor: HTMLElement
 
     let field: HTMLElement | null = null;
     commit = () => {};
-    if (ctx.get("friends.titles")) {
+    if (own && ctx.get("friends.titles")) {
       let saved = titleOf(cats, id);
       const f = textField({
         label: `Title, up to ${TITLE_MAX} characters`, placeholder: "e.g. brother, duo partner", value: saved, maxLength: TITLE_MAX * 2,
@@ -82,7 +83,7 @@ export function openOrganize(ctx: Pick<Ctx, "undo" | "get">, anchor: HTMLElement
       f.input.addEventListener("blur", () => commit());
       field = mask(f.el, "friends");
     }
-    return h("div", { class: "col" }, h("h3", { title: name }, mask(h("span", null, name), "friends")), pin.el, best.el, h("div", { class: "sep" }), field, field && h("div", { class: "sep" }),
+    return h("div", { class: "col" }, h("h3", { title: name }, mask(h("span", null, name), "friends")), own && [pin.el, best.el, h("div", { class: "sep" })], field, field && h("div", { class: "sep" }),
       h("p", { class: "muted small" }, "Categories"), list, err, button({ label: "Manage categories", kind: "quiet", size: "s", wide: true, onPress: () => { commit(); show(manage(), "right"); } }).el);
   };
 
