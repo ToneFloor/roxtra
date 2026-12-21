@@ -662,7 +662,6 @@ Selectors, click paths and waits changed wherever the page did: own cards, kit m
 
 - **ui:** `reorder` on a list that is not in the page removes every row, because it takes "not connected" for "gone". I go through `servers/move.ts` until then.
 - **settings-ui:** the text of `servers.psQuick` in `text/games.ts` says "Each click takes effect immediately". Every tick asks first now.
-- **discover-chat** (the build fix it waited for is in): one line at the top level of its `worker.ts`: `rideAlong(friendRider(() => asker(20_000)))`, with `rideAlong` from `../servers/public`. My side needs nothing more: `next/test/servers/friends.test.mjs` runs both sides joined exactly like that.
 - **avatar:** the per-game outfit should start the game through `pressPlay` from `servers/public`, so a play mode still counts.
 - **FEATURES.md:** add the 7 lines from section 1. The private server ticks now ask first.
 
