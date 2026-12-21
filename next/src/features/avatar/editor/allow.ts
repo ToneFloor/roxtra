@@ -27,11 +27,3 @@ export const mayRead = (method: string, url: string): boolean => url.length <= 4
 export function mayWrite(method: Method, url: string, body: unknown): boolean {
   try { allowed({ label: "", method: method as "POST", url, body }); return true; } catch { return false; }
 }
-
-/** Only headers a lookup needs. Never the token: the worker has its own. */
-const HEADERS = /^(?:accept|content-type|roblox-assetformat|roblox-place-id|roblox-browser-asset-request)$/;
-export function cleanHeaders(h: unknown): Record<string, string> {
-  const out: Record<string, string> = {};
-  if (h && typeof h === "object") for (const [k, v] of Object.entries(h)) if (typeof v === "string" && v.length < 300 && HEADERS.test(k.toLowerCase())) out[k.toLowerCase()] = v;
-  return out;
-}
