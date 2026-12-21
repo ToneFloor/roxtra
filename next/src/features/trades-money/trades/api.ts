@@ -1,5 +1,5 @@
 // Every request about trades that changes nothing. The three that do are in act.ts.
-import { read, type Who } from "../net";
+import { read, type Life } from "../net";
 import type { TradeAsset, TradeDetail, TradeOffer, TradeUser } from "../money/sum";
 import type { BalanceTx, InboxMessage } from "./dates";
 import type { TradeList } from "./reading";
@@ -29,17 +29,17 @@ export function parseTrade(raw: unknown): TradeDetail {
   return { id: id(t.id), offers, created: text(t.created), status: t.status as string };
 }
 
-export const tradePage = (ctx: Who, list: TradeList, cursor = ""): Promise<TradePage> =>
-  read(ctx, `${TRADES}${list}?limit=25&sortOrder=Desc${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, { parse: parseTradePage, ttl: MINUTE, private: true });
+export const tradePage = (ctx: Life, list: TradeList, cursor = ""): Promise<TradePage> =>
+  read(ctx, `${TRADES}${list}?limit=25&sortOrder=Desc${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, { parse: parseTradePage, maxAge: MINUTE, private: true });
 /** `fresh`: right before it is declined. */
-export const trade = (ctx: Who, tradeId: number, fresh = false): Promise<TradeDetail> => read(ctx, `${TRADES}${tradeId}`, { parse: parseTrade, ttl: 5 * MINUTE, private: true, fresh });
+export const trade = (ctx: Life, tradeId: number, fresh = false): Promise<TradeDetail> => read(ctx, `${TRADES}${tradeId}`, { parse: parseTrade, maxAge: 5 * MINUTE, private: true, fresh });
 /** 100 ids at most. */
-export const users = (ctx: Who, ids: readonly number[]): Promise<TradeUser[]> =>
-  read(ctx, "https://users.roblox.com/v1/users", { body: { userIds: ids, excludeBannedUsers: false }, ttl: 5 * MINUTE, parse: (r) => rows(obj(r).data).map(user).filter((u) => u.id && u.name) });
+export const users = (ctx: Life, ids: readonly number[]): Promise<TradeUser[]> =>
+  read(ctx, "https://users.roblox.com/v1/users", { body: { userIds: ids, excludeBannedUsers: false }, maxAge: 5 * MINUTE, parse: (r) => rows(obj(r).data).map(user).filter((u) => u.id && u.name) });
 
 const INBOX = "https://privatemessages.roblox.com/v1/messages?messageTab=inbox&pageSize=20&pageNumber=";
-export const inboxPage = (ctx: Who, n: number): Promise<{ list: InboxMessage[]; pages: number }> =>
-  read(ctx, `${INBOX}${n}`, { private: true, ttl: 2 * MINUTE, parse: (r) => ({ list: rows(obj(r).collection) as unknown as InboxMessage[], pages: Number(obj(r).totalPages) || 0 }) });
-export const tradeRobuxPage = (ctx: Who, uid: number, cursor: string): Promise<{ list: BalanceTx[]; next: string | null }> =>
+export const inboxPage = (ctx: Life, n: number): Promise<{ list: InboxMessage[]; pages: number }> =>
+  read(ctx, `${INBOX}${n}`, { private: true, maxAge: 2 * MINUTE, parse: (r) => ({ list: rows(obj(r).collection) as unknown as InboxMessage[], pages: Number(obj(r).totalPages) || 0 }) });
+export const tradeRobuxPage = (ctx: Life, uid: number, cursor: string): Promise<{ list: BalanceTx[]; next: string | null }> =>
   read(ctx, `https://economy.roblox.com/v2/users/${uid}/transactions?transactionType=TradeRobux&limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
-    { private: true, ttl: 2 * MINUTE, parse: (r) => ({ list: rows(obj(r).data) as unknown as BalanceTx[], next: text(obj(r).nextPageCursor) || null }) });
+    { private: true, maxAge: 2 * MINUTE, parse: (r) => ({ list: rows(obj(r).data) as unknown as BalanceTx[], next: text(obj(r).nextPageCursor) || null }) });
