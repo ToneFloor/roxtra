@@ -1,7 +1,7 @@
 // Roblox's own pass cards in its Store tab: which card is which pass, and hiding, ordering and labelling them.
 // Their signed-in markup was never captured, so a card is found by its link or name, never by a class.
 import { h, type Ctx } from "../../core";
-import { reorder } from "../../ui";
+import { reorder } from "../../ui/flow.shared";
 import { matchCards, type StoreItem } from "./logic/items";
 import { positiveId } from "./logic/read";
 

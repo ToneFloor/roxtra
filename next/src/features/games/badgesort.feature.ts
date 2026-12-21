@@ -2,8 +2,10 @@
 // Adapted from RoValra (GPL-3.0) content/features/games/badgeSort.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Paging derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant.
 import { h, type Ctx, type Feature, type Start } from "../../core";
-import { thumb } from "../../core/net";
-import { button, mount, select, swap } from "../../ui";
+import { thumb } from "../../core/lookups";
+import { button, mount } from "../../ui";
+import { select } from "../../ui/float.shared";
+import { swap } from "../../ui/flow.shared";
 import { badgeList, BOX, setSorted, type BadgeList } from "./badgedata.shared";
 import { gameOf } from "./game.shared";
 import { BADGE_SORTS, PAGE_SIZE, pageCount, rarityLabel, readSort, sortBadges, type BadgeInfo, type BadgeSort } from "./logic/badges";
@@ -91,7 +93,7 @@ ${BOX}[data-rx-sorted]>:not(.container-header,.rx-sorted-list,.rx-bmore,.rx-badg
 function row(ctx: Ctx, b: BadgeInfo, sort: BadgeSort): HTMLElement {
   const stat = (label: string, value: string) => h("li", null, h("div", { class: "text-label" }, label), h("div", { class: "font-header-2 badge-stats-info" }, value));
   const day = sort === "updated" ? ["Updated", b.updated] : sort === "newest" || sort === "oldest" ? ["Created", b.created] : null;
-  const picture = pic(thumb(ctx, "badge", b.id));
+  const picture = pic(thumb(ctx, "badges/icons", b.id));
   picture.classList.add("rx-pic");
   return h("li", { class: "stack-row badge-row" },
     h("div", { class: "badge-image" }, h("a", { href: `https://www.roblox.com/badges/${b.id}` }, h("span", { class: "thumbnail-2d-container badge-image-container" }, picture))),

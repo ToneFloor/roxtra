@@ -27,13 +27,12 @@ export function ownershipOf(uid: number): typeof mine {
   return mine;
 }
 export async function awarded(ctx: Ctx, uid: number, ids: readonly number[]): Promise<Map<number, string>> {
-  return read(ctx, `https://badges.roblox.com/v1/users/${uid}/badges/awarded-dates?badgeIds=${ids.join(",")}`, { private: true, ttl: 300_000, retry: false, parse: (r) => {
+  return read(ctx, `https://badges.roblox.com/v1/users/${uid}/badges/awarded-dates?badgeIds=${ids.join(",")}`, { private: true, maxAge: 300_000, retry: false, parse: (r) => {
     const dates = parseAwardedDates(r);
     if (!dates) throw new Error("Unreadable answer: no awarded dates");
     return dates;
   } });
 }
-export const signedIn = viewer;
 
 // ── the list the sort is showing, for the "12 of 80" line ──
 export type Shown = { ids: readonly number[]; whole: boolean } | null;

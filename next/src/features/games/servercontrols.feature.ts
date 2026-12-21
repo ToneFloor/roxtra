@@ -3,7 +3,9 @@
 // Adapted from RoValra (GPL-3.0) src/content/features/games/serverControls.js @4c2206d, https://github.com/NotValra/RoValra. Modified for Roxtra.
 import { h, type Ctx, type Feature, type Start } from "../../core";
 import { read, viewer, write } from "../../core/net";
-import { confirm, real, toast } from "../../ui";
+import { real } from "../../ui";
+import { toast } from "../../ui/toast.shared";
+import { confirm } from "../../ui/window.shared";
 import { managed } from "./game.shared";
 import { canManage, parseUniverse, runServerAction, SERVER_ACTIONS, type ServerAction, type ServerDeps } from "./logic/manage";
 import { placeIdFromPath } from "./logic/places";
@@ -17,14 +19,14 @@ const universeOf = (ctx: Ctx, place: number, fresh: boolean) => read(ctx, `https
 
 export const start: Start = async (ctx) => {
   const place = placeId();
-  if (place === null || await viewer() === null || !await managed(ctx, await universeOf(ctx, place, false))) return;
+  if (place === null || viewer() === null || !await managed(ctx, await universeOf(ctx, place, false))) return;
   ctx.style("li.rx-srvctl>button{display:block;width:100%;text-align:start;border:0;background:none;color:inherit;font:inherit;cursor:pointer}");
   const deps: ServerDeps = {
     placeId, viewer, universeOf: (p) => universeOf(ctx, p, true),
     mayManage: (u) => read(ctx, `https://develop.roblox.com/v1/universes/multiget/permissions?ids=${u}`, { private: true, fresh: true, retry: false, parse: (r) => canManage(r, u) }),
     nameOf: (u) => read(ctx, `https://games.roblox.com/v1/games?universeIds=${u}`, { fresh: true, retry: false, parse: (r) => parseGameName(r, u) }),
     ask: (action, name) => { const a = SERVER_ACTIONS[action]; return confirm({ title: a.title, body: h("div", null, h("p", null, h("b", null, name)), h("p", null, a.body)), confirm: a.go, danger: a.danger }); },
-    send: async (url, body, as) => { await write(ctx, url, { as, body }); },
+    send: (url, body, as) => write(ctx, url, { as, body }),
   };
   let busy = false;
   const run = async (action: ServerAction) => {

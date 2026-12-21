@@ -1,7 +1,7 @@
 // Drag the page's tabs into your own order. Roblox's nodes never move: only their CSS order does.
 // Saved order derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant.
 import type { Feature, Start } from "../../core";
-import { reorder } from "../../ui";
+import { reorder } from "../../ui/flow.shared";
 import { keepAbsent, moveTab, orderTabs, readOrder } from "./logic/places";
 
 const KEY = "rx.gameTabOrder", TAB = "#horizontal-tabs > li[id]";

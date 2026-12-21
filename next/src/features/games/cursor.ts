@@ -1,19 +1,15 @@
-// Reads a list page by page, with a limit.
+// Reads a list page by page, with a limit. A failed page rejects: half a list is never shown as the whole one.
 import type { Ctx } from "../../core";
-import { read } from "../../core/net";
-import { page, type Page } from "./logic/read";
+import { pages as follow } from "../../core/net";
+import { page } from "./logic/read";
 
 export type Pages = { rows: unknown[]; /** false: the limit came first, there is more. */ whole: boolean };
-export async function pages(ctx: Ctx, url: string, o: { max: number; ttl?: number; private?: boolean; pause?: number; onPage?: (rows: number) => void }): Promise<Pages> {
-  const rows: unknown[] = [];
-  let next: string | null = null;
-  for (let i = 0; i < o.max; i++) {
-    if (i && o.pause) await new Promise((r) => setTimeout(r, o.pause));
-    const p: Page = await read(ctx, next ? `${url}&cursor=${encodeURIComponent(next)}` : url, { ttl: o.ttl ?? 300_000, private: o.private, parse: (r) => page(r) });
-    rows.push(...p.rows);
-    o.onPage?.(rows.length);
-    if (!p.next || p.next === next) return { rows, whole: true };
-    next = p.next;
-  }
-  return { rows, whole: false };
+export async function pages(ctx: Ctx, url: string, o: { max: number; private?: boolean; gap?: number; onPage?: (rows: number) => void }): Promise<Pages> {
+  let n = 0;
+  const r = await follow<unknown>(ctx, (cursor) => cursor ? `${url}&cursor=${encodeURIComponent(cursor)}` : url, {
+    max: o.max, maxAge: 300_000, ...(o.private ? { private: true } : {}), ...(o.gap ? { gap: o.gap } : {}),
+    parse: (raw) => { const p = page(raw); return { items: p.rows, next: p.next }; }, onPage: (rows) => o.onPage?.(n += rows.length),
+  });
+  if (r.error) throw r.error;
+  return { rows: r.items, whole: r.complete };
 }

@@ -1,8 +1,10 @@
 // The date you earned each badge, dimming for the ones you miss, and "You have 12 of 40 badges".
 // Adapted from RoValra (GPL-3.0) content/features/games/badgeEarnedDate.js and badgeOwnership.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 import { h, type Feature, type Start } from "../../core";
-import { enter, mount, progress } from "../../ui";
-import { awarded, BOX, onSorted, ownershipOf, signedIn, sortedList } from "./badgedata.shared";
+import { enter, mount } from "../../ui";
+import { progress } from "../../ui/flow.shared";
+import { viewer } from "../../core/net";
+import { awarded, BOX, onSorted, ownershipOf, sortedList } from "./badgedata.shared";
 import { badgeIdFromHref, badgeProgress, isComplete } from "./logic/badges";
 import { date } from "./words";
 
@@ -10,7 +12,7 @@ export const feature: Feature = { on: { all: ["games.badges", { any: ["games.bad
 const ROW = `${BOX} .badge-row`;
 
 export const start: Start = async (ctx) => {
-  const uid = await signedIn();
+  const uid = viewer();
   if (uid === null) return;
   const { known, want, retry, onChange } = ownershipOf(uid), rows = new Map<HTMLElement, number>();
   ctx.style(`${BOX} .rx-badge-unowned :is(.badge-image,.badge-data-container){opacity:.45}${BOX} .rx-badge-unowned :is(.badge-image,.badge-data-container):hover{opacity:.9}

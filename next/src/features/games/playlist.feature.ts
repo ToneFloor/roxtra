@@ -9,7 +9,7 @@ const ROW = "ul.favorite-follow-vote-share";
 export const feature: Feature = { on: "discover.playlists", pages: ["game"], when: { appears: ROW } };
 
 export const start: Start = async (ctx) => {
-  const [game, uid] = await Promise.all([gameOf(ctx), viewer()]);
+  const game = await gameOf(ctx), uid = viewer();
   if (!game || uid === null) return; // playlists belong to an account
   // five things do not fit in Roblox's 300 px row: the icons get one line, the votes the next
   ctx.style(`#rx-gx-favs{display:contents}${ROW}{row-gap:8px}${ROW}>.voting-panel{flex-basis:100%}

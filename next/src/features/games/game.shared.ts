@@ -28,12 +28,12 @@ export function feedsOf(universeId: number): Feeds {
   if (!f) {
     const url = (path: string) => `https://games.roblox.com/v1/games${path}?universeIds=${universeId}`;
     feeds.set(universeId, f = {
-      numbers: feed((ctx: Ctx, ttl) => read(ctx, url(""), { ttl, retry: false, parse: (raw) => {
+      numbers: feed((ctx: Ctx, maxAge) => read(ctx, url(""), { maxAge, retry: false, parse: (raw) => {
         const stats = parseGame(raw);
         if (!stats) throw new Error("Unreadable answer: no game");
         return { stats, raw };
       } })),
-      votes: feed((ctx: Ctx, ttl) => read(ctx, url("/votes"), { ttl, retry: false, parse: (raw) => {
+      votes: feed((ctx: Ctx, maxAge) => read(ctx, url("/votes"), { maxAge, retry: false, parse: (raw) => {
         if (!Array.isArray(rec(raw)?.data)) throw new Error("Unreadable answer: no votes");
         return { likes: likeRatio(raw), raw };
       } })),
@@ -44,8 +44,8 @@ export function feedsOf(universeId: number): Feeds {
 
 /** May the signed-in viewer manage it? Signed out or unclear: no. For what to show only; an action asks again. */
 export async function managed(ctx: Ctx, universeId: number): Promise<boolean> {
-  if (await viewer() === null) return false;
-  return read(ctx, `https://develop.roblox.com/v1/universes/multiget/permissions?ids=${universeId}`, { private: true, ttl: 10 * MINUTE, retry: false, parse: (r) => canManage(r, universeId) }).catch(() => false);
+  if (viewer() === null) return false;
+  return read(ctx, `https://develop.roblox.com/v1/universes/multiget/permissions?ids=${universeId}`, { private: true, maxAge: 10 * MINUTE, retry: false, parse: (r) => canManage(r, universeId) }).catch(() => false);
 }
 
 // ── Roblox's stats row ──

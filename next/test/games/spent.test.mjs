@@ -9,7 +9,7 @@ const tx = (amount, o = {}) => ({ transactionType: "Purchase", created: "2026-12
 /** `pages`: rows per page, or an Error to throw once. */
 function world(pages) {
   const w = { reads: [], as: 1 };
-  w.scan = m.spentScan({ ctx, account: 1, viewer: async () => w.as, page: async (cursor) => {
+  w.scan = m.spentScan({ ctx, account: 1, viewer: () => w.as, page: async (cursor) => {
     const i = cursor === null ? 0 : Number(cursor), p = pages[i];
     w.reads.push(i);
     if (p instanceof Error) { pages[i] = p.rows; throw p; }

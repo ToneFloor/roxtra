@@ -3,8 +3,13 @@
 // Adapted from RoValra (GPL-3.0) content/features/games/gamePassViewer.js, storeSaleFilter.js, DeveloperProductsSection.js @284a706,
 // https://github.com/NotValra/RoValra. Modified for Roxtra.
 import { h, type Ctx, type Feature, type Start } from "../../core";
-import { ApiError, read, thumb, viewer } from "../../core/net";
-import { button, card, enter, list, mask, mount, rollingNumber, searchField, select, skeleton, swap } from "../../ui";
+import { thumb } from "../../core/lookups";
+import { ApiError, read, viewer } from "../../core/net";
+import { button, enter, mask, mount } from "../../ui";
+import { select } from "../../ui/float.shared";
+import { card, rollingNumber, skeleton, swap } from "../../ui/flow.shared";
+import { searchField } from "../../ui/forms.shared";
+import { list } from "../../ui/list.shared";
 import { plusTier, type Tier } from "../trades-money/public.shared";
 import { gameOf, type Game } from "./game.shared";
 import { countItems, filterItems, mergeItems, normalizePasses, normalizeProductDates, normalizeProducts, sortItems, type SaleMode, type StoreItem, type StoreSort } from "./logic/items";
@@ -29,7 +34,7 @@ const why = (e: unknown): string => !(e instanceof ApiError) || !e.status ? "Rob
   : e.status === 401 || e.status === 403 ? "Roblox says you are not allowed to read this. Are you signed in?" : `Roblox returned an error (${e.status}).`;
 
 export const start: Start = async (ctx) => {
-  const [game, uid] = await Promise.all([gameOf(ctx), viewer()]), passes = ctx.get("store.passes"), spent = ctx.get("store.spent") && uid !== null;
+  const game = await gameOf(ctx), uid = viewer(), passes = ctx.get("store.passes"), spent = ctx.get("store.spent") && uid !== null;
   const store = document.getElementById("store") ?? document.getElementById("rx-store-tools");
   if (!game || !store || (!passes && !spent)) return;
   const host = h("div", { id: "rx-store" }), box = mount(host, { signal: ctx.signal, css: CSS }).box, below = h("div"), tools = h("div", { class: "tools" });
@@ -57,7 +62,7 @@ function shop(ctx: Ctx, o: ShopOptions): HTMLElement {
   const isPass = o.kind === "pass", what = isPass ? "game passes" : "developer products", url = isPass
     ? `https://apis.roblox.com/game-passes/v1/universes/${o.game.universeId}/game-passes?pageSize=50&passView=Full` // Full: price, owned and base price
     : `https://apis.roblox.com/developer-products/v2/universes/${o.game.universeId}/developerproducts?limit=400`;
-  const next = (cursor: string | null) => read(ctx, cursor ? `${url}&${isPass ? "pageToken" : "cursor"}=${encodeURIComponent(cursor)}` : url, { private: true, ttl: 120_000, retry: false,
+  const next = (cursor: string | null) => read(ctx, cursor ? `${url}&${isPass ? "pageToken" : "cursor"}=${encodeURIComponent(cursor)}` : url, { private: true, maxAge: 120_000, retry: false,
     parse: (r): Page => isPass ? page(r, "gamePasses", "nextPageToken") : page(r, "developerProducts") });
   const sale = () => ctx.get("store.saleFilter");
   let items: StoreItem[] = [], mode: SaleMode = "onSale", sort: StoreSort = "default", term = "", cursor: string | null = null, read1 = false, left = isPass ? 20 : 10, dates = false;
@@ -114,11 +119,11 @@ function tile(ctx: Ctx, i: StoreItem, tier: Tier | null, dates: boolean): HTMLEl
   const extra = h("small", { class: i.owned ? "good" : "muted" }, facts(i, tier));
   if (dates) {
     extra.textContent = "Loading dates…";
-    void read(ctx, `https://apis.roblox.com/developer-products/v1/developer-products/${i.id}/details`, { ttl: 600_000, retry: false, parse: normalizeProductDates }).catch(() => null).then((d) => {
+    void read(ctx, `https://apis.roblox.com/developer-products/v1/developer-products/${i.id}/details`, { maxAge: 600_000, retry: false, parse: normalizeProductDates }).catch(() => null).then((d) => {
       extra.textContent = [d?.created ? `Created ${date(d.created)}` : "", d?.updated ? `Updated ${date(d.updated)}` : ""].filter(Boolean).join(" · ") || "Dates unavailable";
     });
   }
-  const body = h("div", { class: "in", title: i.description || i.name }, pic(i.iconId ? thumb(ctx, "asset", i.iconId) : null, 60), h("div", null, h("b", null, i.name), h("div", { class: "price" }, price), extra));
+  const body = h("div", { class: "in", title: i.description || i.name }, pic(i.iconId ? thumb(ctx, "assets", i.iconId) : null, 60), h("div", null, h("b", null, i.name), h("div", { class: "price" }, price), extra));
   return i.kind === "pass" ? card({ label: i.name, href: `https://www.roblox.com/game-pass/${i.id}/-`, body }) : card({ body });
 }
 
@@ -129,7 +134,7 @@ function spending(ctx: Ctx, game: Game, uid: number): HTMLElement {
   let fresh = false;
   const scan = spentScan({
     ctx: { universeId: game.universeId, placeIds: [game.placeId, game.rootPlaceId] }, account: uid, viewer, changed: () => draw(),
-    page: (cursor) => read(ctx, cursor ? `${url}&cursor=${encodeURIComponent(cursor)}` : url, { private: true, ttl: 300_000, retry: false, fresh, parse: (r) => page(r) }),
+    page: (cursor) => read(ctx, cursor ? `${url}&cursor=${encodeURIComponent(cursor)}` : url, { private: true, maxAge: 300_000, retry: false, fresh, parse: (r) => page(r) }),
   });
   const go = button({ label: "Read older purchases", onPress: () => void (scan.state === "done" || scan.state === "capped" ? (fresh = true, scan.again()) : scan.more()) });
   function draw(): void {

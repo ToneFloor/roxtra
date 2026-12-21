@@ -1,11 +1,16 @@
 // Every place of the experience: search, sort, version number. Starts when its tab is first shown.
 // Adapted from RoValra (GPL-3.0) content/features/games/tab/Subplaces.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 import { h, type Ctx, type Feature, type Start } from "../../core";
-import { batch, read, thumb } from "../../core/net";
-import { button, card, emptyState, list, mount, searchField, select, skeleton, swap } from "../../ui";
+import { thumb } from "../../core/lookups";
+import { batch, read } from "../../core/net";
+import { button, mount } from "../../ui";
+import { select } from "../../ui/float.shared";
+import { card, emptyState, skeleton, swap } from "../../ui/flow.shared";
+import { searchField } from "../../ui/forms.shared";
+import { list } from "../../ui/list.shared";
 import { pages } from "./cursor";
 import { gameOf } from "./game.shared";
-import { filterPlaces, normalizePlaces, parseVersions, sortPlaces, type Order, type Place, type PlaceSort } from "./logic/places";
+import { filterPlaces, normalizePlaces, parseIcons, parseVersions, sortPlaces, type Order, type Place, type PlaceSort } from "./logic/places";
 import { PIC, pic } from "./pic";
 import { date, plural, whole } from "./words";
 
@@ -20,7 +25,10 @@ const SORTS = [
 const CSS = `:host{display:block;padding:12px 0}.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:16px}.bar>:first-child{flex:1 1 220px;max-width:360px}.bar>.muted{margin-left:auto}
 .k-cd{height:100%;padding:12px}.in{display:flex;align-items:center;gap:12px;min-width:0}.in>span:last-child{min-width:0}.in b{display:-webkit-box;overflow:hidden;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}.in small{display:block}${PIC}`;
 
-const version = batch<number>({ max: 100, load: (ctx, ids) => read(ctx, "https://develop.roblox.com/v1/assets/latest-versions", { ttl: 300_000, retry: false, body: { assetIds: ids, versionStatus: "Published" }, parse: parseVersions }) });
+const version = batch<number, number>({ max: 100, load: (ctx, ids) => read(ctx, "https://develop.roblox.com/v1/assets/latest-versions", { maxAge: 300_000, retry: false, body: { assetIds: ids, versionStatus: "Published" }, parse: parseVersions }) });
+
+// Places have their own picture address, which core's thumb() doesn't know
+const icon = batch<number, string>({ max: 100, maxAge: 600_000, load: (ctx, ids) => read(ctx, `https://thumbnails.roblox.com/v1/places/gameicons?placeIds=${ids.join(",")}&size=150x150&format=Webp&isCircular=false`, { retry: false, parse: parseIcons }) });
 
 export const start: Start = async (ctx) => {
   const game = await gameOf(ctx);
@@ -58,5 +66,5 @@ function view(ctx: Ctx, places: readonly Place[], all: boolean): HTMLElement {
 function tile(ctx: Ctx, p: Place): HTMLElement {
   const facts = [p.isRootPlace ? "Main place" : "Subplace", p.updated ? `Updated ${date(p.updated)}` : ""].filter(Boolean).join(" · "), small = h("small", { class: "muted" }, facts);
   void version(ctx, p.id).then((v) => { if (v) small.textContent = `${facts} · v${whole(v)}`; }, () => {});
-  return card({ label: p.name, href: `https://www.roblox.com/games/${p.id}`, body: h("div", { class: "in" }, pic(thumb(ctx, "place", p.id), 60), h("span", null, h("b", null, p.name), small)) });
+  return card({ label: p.name, href: `https://www.roblox.com/games/${p.id}`, body: h("div", { class: "in" }, pic(icon(ctx, p.id), 60), h("span", null, h("b", null, p.name), small)) });
 }

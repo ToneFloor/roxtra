@@ -30,6 +30,13 @@ export function filterPlaces(list: readonly Place[], q: string): Place[] {
   const t = q.trim().toLowerCase();
   return list.filter((p) => !t || p.name.toLowerCase().includes(t));
 }
+/** `thumbnails/v1/places/gameicons`: place id -> finished picture on Roblox's own file server. */
+export function parseIcons(resp: unknown): Map<number, string> {
+  return new Map((dataRows(resp) ?? []).flatMap((raw) => {
+    const r = rec(raw), id = positiveId(r?.targetId), url = r?.imageUrl;
+    return id && r?.state === "Completed" && typeof url === "string" && /^https:\/\/[a-z0-9.-]+\.rbxcdn\.com\//.test(url) ? [[id, url] as const] : [];
+  }));
+}
 /** `POST develop/v1/assets/latest-versions`: place id -> version number. */
 export function parseVersions(resp: unknown): Map<number, number> {
   const out = new Map<number, number>();

@@ -1,7 +1,9 @@
 // "More from <creator>": their most visited other experiences, at the end of About. Loads when you scroll there.
 import { h, type Feature, type Start } from "../../core";
-import { read, thumb } from "../../core/net";
-import { enterAll, mount } from "../../ui";
+import { thumb } from "../../core/lookups";
+import { read } from "../../core/net";
+import { mount } from "../../ui";
+import { enterAll } from "../../ui/flow.shared";
 import { feedsOf, gameOf } from "./game.shared";
 import { creatorGames } from "./logic/places";
 import { rows } from "./logic/read";
@@ -18,10 +20,10 @@ export const start: Start = async (ctx) => {
   const by = await new Promise<Creator | null>((done) => { ctx.undo(() => done(null)); feedsOf(game.universeId).numbers.follow(ctx, 0, (n) => done(n.stats.creator)); });
   if (!by) return;
   const url = by.type === "Group" ? `https://games.roblox.com/v2/groups/${by.id}/gamesV2` : `https://games.roblox.com/v2/users/${by.id}/games`;
-  const games = await read(ctx, `${url}?accessFilter=2&limit=50&sortOrder=Desc`, { ttl: 600_000, retry: false, parse: (r) => { rows(r); return creatorGames(r, game.universeId, 6); } });
+  const games = await read(ctx, `${url}?accessFilter=2&limit=50&sortOrder=Desc`, { maxAge: 600_000, retry: false, parse: (r) => { rows(r); return creatorGames(r, game.universeId, 6); } });
   if (!games.length) return;
   const host = h("section", { id: "rx-ovm", "aria-label": "More from this creator" });
-  const cards = games.map((g) => h("a", { href: `https://www.roblox.com/games/${g.placeId}`, title: g.name }, pic(thumb(ctx, "universe", g.universeId)), h("b", null, g.name), h("small", { class: "muted" }, `${compact(g.visits)} visits`)));
+  const cards = games.map((g) => h("a", { href: `https://www.roblox.com/games/${g.placeId}`, title: g.name }, pic(thumb(ctx, "games/icons", g.universeId)), h("b", null, g.name), h("small", { class: "muted" }, `${compact(g.visits)} visits`)));
   mount(host, { signal: ctx.signal, css: CSS }).box.append(h("h2", null, `More from ${by.name || "this creator"}`), h("div", { class: "grid" }, cards));
   ctx.slot.append(host);
   void enterAll(cards);

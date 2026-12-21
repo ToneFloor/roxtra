@@ -1,5 +1,6 @@
 // For people who manage the experience: permission, links, free badges, and restarting or shutting down servers.
 // Adapted from RoValra (GPL-3.0) src/content/features/games/freeBadgeQuota.js and serverControls.js @4c2206d, https://github.com/NotValra/RoValra. Modified for Roxtra.
+import type { Outcome } from "../../../core/net";
 import { dataRows, positiveId, rec } from "./read";
 
 /** `develop/v1/universes/multiget/permissions`: only an explicit yes for exactly this universe. */
@@ -46,20 +47,20 @@ export function serverActionRequest(action: ServerAction, universeId: number): {
 export type ServerDeps = {
   /** From the address, never from the page. */
   placeId: () => number | null;
-  viewer: () => Promise<number | null>;
+  viewer: () => number | null;
   universeOf: (placeId: number) => Promise<number>;
   mayManage: (universeId: number) => Promise<boolean>;
   nameOf: (universeId: number) => Promise<string | null>;
   ask: (action: ServerAction, name: string, universeId: number) => Promise<boolean>;
-  /** Sends once, as this account. Throws an error with `status` when Roblox refused, without one when it may have worked. */
-  send: (url: string, body: unknown, as: number) => Promise<void>;
+  /** Core's write(): sends once, as this account. */
+  send: (url: string, body: unknown, as: number) => Promise<Outcome<unknown>>;
 };
 export type ServerResult = { kind: "done" | "refused" | "unknown" | "cancelled"; text: string };
 
 /** Restart or shut down. Everything shown and sent comes from the address and Roblox's own answers; page elements are never asked. */
 export async function runServerAction(action: ServerAction, d: ServerDeps): Promise<ServerResult> {
   const refused = (text: string): ServerResult => ({ kind: "refused", text }), nothing = "Nothing was sent.";
-  const placeId = d.placeId(), as = await d.viewer().catch(() => null);
+  const placeId = d.placeId(), as = d.viewer();
   if (as === null || placeId === null) return refused(`Couldn't tell which experience this is. ${nothing}`);
   let universeId: number, name: string | null;
   try {
@@ -70,13 +71,13 @@ export async function runServerAction(action: ServerAction, d: ServerDeps): Prom
   } catch { return refused(`Roblox didn't answer. ${nothing}`); }
   if (!name) return refused(`Couldn't check the experience's name. ${nothing}`);
   if (!await d.ask(action, name, universeId)) return { kind: "cancelled", text: "" };
-  if (await d.viewer().catch(() => null) !== as) return refused(`You switched accounts. ${nothing}`);
+  if (d.viewer() !== as) return refused(`You switched accounts. ${nothing}`);
   if (d.placeId() !== placeId) return refused(`You left the page. ${nothing}`);
   const { url, body } = serverActionRequest(action, universeId);
-  try { await d.send(url, body, as); } catch (e) {
-    const status = rec(e)?.status ?? (e as { status?: unknown } | null)?.status;
-    return typeof status === "number" && status >= 400 && status < 500 && status !== 408 ? refused(`Roblox refused (${status}). Your servers were not changed.`)
-      : { kind: "unknown", text: "Roblox didn't answer. Check your servers before trying again." };
-  }
-  return { kind: "done", text: SERVER_ACTIONS[action].done };
+  const r = await d.send(url, body, as).catch((): Outcome<unknown> => ({ state: "unknown", status: 0 }));
+  if (r.state === "done") return { kind: "done", text: SERVER_ACTIONS[action].done };
+  if (r.state === "unknown") return { kind: "unknown", text: "Roblox didn't answer. Check your servers before trying again." };
+  return refused(r.why === "account" ? `Another account is signed in now. ${nothing}` : r.why === "unchecked" ? `Couldn't check which account is signed in. ${nothing}`
+    : r.why === "cancelled" ? `You left the page. ${nothing}` : r.why === "rate" ? "Roblox is rate limiting this. Your servers were not changed. Try again in a minute."
+    : r.why === "challenge" ? "Roblox wants a security check first. Your servers were not changed. Use Creator Hub for this." : `Roblox refused (${r.status}). Your servers were not changed.`);
 }

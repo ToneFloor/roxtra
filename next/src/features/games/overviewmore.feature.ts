@@ -1,6 +1,9 @@
 // Exact numbers on the overview strip, numbers that roll, and what is behind Details: dates, ids to copy, Creator Hub for managers.
 import { h, type Ctx, type Feature, type Start } from "../../core";
-import { button, collapse, iCheck, mount, rollingNumber, tooltip } from "../../ui";
+import { button, mount } from "../../ui";
+import { tooltip } from "../../ui/float.shared";
+import { collapse, rollingNumber } from "../../ui/flow.shared";
+import { iCheck } from "../../ui/icons";
 import { feedsOf, gameOf, managed, type Game } from "./game.shared";
 import { exactText } from "./logic/ago";
 import { creatorHub } from "./logic/manage";

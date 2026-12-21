@@ -9,7 +9,7 @@ import { plural } from "./words";
 export const feature: Feature = { on: "games.friendsPlayed", pages: ["game"], when: "idle" };
 
 export const start: Start = async (ctx) => {
-  const [game, uid] = await Promise.all([gameOf(ctx), viewer()]);
+  const game = await gameOf(ctx), uid = viewer();
   if (!game || uid === null || !await creatorLine(ctx)) return;
   const friends = await friendsPlayed(ctx, uid, game.universeId);
   if (!friends.length) return;
