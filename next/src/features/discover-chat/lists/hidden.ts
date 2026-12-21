@@ -86,7 +86,7 @@ export function changeHidden(stored: unknown, op: HiddenOp, now = Date.now()): H
       return s;
     }
     case "unblockCreator": s.creators = s.creators.filter((c) => creatorKey(c) !== op.key); return s;
-    default: throw new Error("Unknown change");
+    default: throw new Error("Invalid hide operation");
   }
 }
 
