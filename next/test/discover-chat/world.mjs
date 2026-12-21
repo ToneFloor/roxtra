@@ -11,6 +11,8 @@ export const put = (b, items) => b.worker.evaluate((v) => chrome.storage.local.s
 export const until = async (what, run, ms = 5000) => { const end = Date.now() + ms; for (;;) { const v = await run(); if (v) return v; if (Date.now() > end) throw new Error(`Never happened: ${what}`); await new Promise((r) => setTimeout(r, 50)); } };
 /** Until it is fully faded in: the kit ignores a press or Enter on something half visible. */
 export const shown = (at) => until("fully shown", () => at.evaluate((e) => { let o = 1; for (let x = e; x; x = x.assignedSlot ?? x.parentElement ?? x.getRootNode().host) o *= Number(getComputedStyle(x).opacity); return o > 0.99; }));
+/** A new install opens the settings in a tab over ours, and a covered tab draws no frames: close it before the first page. */
+export const closeWelcome = async (ctx) => { for (let i = 0; i < 50; i++) { const p = ctx.pages().find((x) => /^chrome-extension:.*options\.html/.test(x.url())); if (p) { await p.close(); return; } await new Promise((r) => setTimeout(r, 100)); } };
 /** Runs one script and says what failed. `body(b, check)`. */
 export async function run(name, settings, body) {
   const b = await openBrowser({ settings }), bad = [];
