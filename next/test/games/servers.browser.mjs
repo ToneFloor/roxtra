@@ -31,5 +31,6 @@ await checks(b, {
   async "no answer is not sent again"() {
     const send = record(() => ({ status: 503 })), p = await b.page("/games/500/x", gamePage(), { ...manager, [SEND]: send }); await item(p, "Shut down").click(); await yes(p, "Shut down all servers").click();
     await said(p, /Check your servers before trying again/, "unknown"); await p.waitForTimeout(1500); assert.equal(send.sent.length, 1);
+    await item(p, "Shut down").click(); await said(p, /may have worked already/, "the next dialog warns"); await yes(p, "Cancel").click(); assert.equal(send.sent.length, 1);
   },
 });

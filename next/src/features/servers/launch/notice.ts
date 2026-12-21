@@ -11,7 +11,7 @@ const only = (t: { close(): void }) => { open?.close(); open = t; };
 
 export function showLaunch(l: LaunchNotice): void {
   const title = (l.title ?? "").trim(), line = h("div", { class: "muted small" }, launchLine(l, hideNames()));
-  const hint = h("div", { class: "muted small", hidden: true }, "Nothing yet? Look for your browser's \"Open Roblox\" prompt.");
+  const hint = h("div", { class: "muted small", hidden: true, style: { marginTop: "8px" } }, "Nothing yet? Look for your browser's \"Open Roblox\" prompt.");
   const picture = l.thumb ? h("img", { src: l.thumb, alt: "", style: { width: "40px", height: "40px", borderRadius: "var(--rx-r2)", objectFit: "cover", flex: "none" } }) : null;
   const body = h("div", { id: "rx-launch", style: { width: "min(320px, 70vw)" } },
     h("div", { style: { display: "flex", gap: "12px", alignItems: "center", margin: "6px 0 10px" } }, picture, h("div", { style: { minWidth: "0" } }, title ? h("b", null, title) : null, l.names?.length ? mask(line, "friends") : line)),

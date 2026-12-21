@@ -1,0 +1,3 @@
+/* The window has its size before the script runs, so it opens once and does not grow in steps. */
+:root{color-scheme:light dark}
+body{margin:0;width:340px;min-height:300px;background:light-dark(#fff,#121215)}

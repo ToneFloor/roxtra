@@ -2,7 +2,7 @@
 // Copy outfit, the thinking part: what each item of a look is to you, what it adds up to, and exactly what would be bought.
 import type { Look, WAsset } from "../../avatar/public";
 import { classify, type PriceInfo } from "../../avatar/public";
-import type { BuyLine } from "../../catalog-buying/public.shared";
+import type { BuyLine } from "../../catalog-buying/public";
 import { id, obj, rows, text } from "../parse.shared";
 
 export type Group = "Accessories" | "Clothing" | "Head & face" | "Body" | "Animations" | "Emotes" | "Bundles" | "Other";
