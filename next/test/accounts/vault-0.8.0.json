@@ -1,0 +1,50 @@
+{
+ "about": "Written by 0.8.0's own code (src/shared/accounts.ts). Every login in it is made up. Never regenerate it: it stands for vaults that already exist.",
+ "passphrase": "made-up pässphrase 08",
+ "logins": {
+  "101": "_|SYNTHETIC-NOT-A-LOGIN|_Aa01Aa01Aa01Aa01Aa01Aa01Aa01Aa01Aa01Aa01Aa01Aa01Aa01Aa01Aa01Aa01Aa01Aa01Aa01Aa01Aa01Aa01Aa01Aa01Aa01Aa01Aa01Aa01Aa01Aa01",
+  "102": "_|SYNTHETIC-NOT-A-LOGIN|_Bb02Bb02Bb02Bb02Bb02Bb02Bb02Bb02Bb02Bb02Bb02Bb02Bb02Bb02Bb02Bb02Bb02Bb02Bb02Bb02Bb02Bb02Bb02Bb02Bb02Bb02Bb02Bb02Bb02Bb02"
+ },
+ "stored": {
+  "v": 1,
+  "accounts": [
+   {
+    "id": "0h201ck8ssba",
+    "userId": 101,
+    "name": "sample_one",
+    "displayName": "Sample Öne",
+    "avatar": "https://tr.rbxcdn.com/sample1/150/150/AvatarHeadshot/Png",
+    "label": "",
+    "color": "#e0634b",
+    "added": 1700000000000,
+    "enc": {
+     "iv": "BfVFBAxT0xcHwBUI",
+     "ct": "kj8RQqIMLaD8MnxrfBGalN1OzysEuZUsusZcnt13/Bs2mjBfRy2bKp9gJRGPhPXkI1WjmgldsGCg/JVDP7nrn2hvUK5OpNg38ukwSF1HOcXCp4z91YeXYSGVpko88hQMLr8t/TyxO8UIawOelCRq91RMLkBFUCiS9OUSl4ET9pMl4w/NCuM3liyUsJCfl3Vxnyo+99HI18GDgBb+oujP/m4="
+    }
+   },
+   {
+    "id": "pd8lcztcjsbb",
+    "userId": 102,
+    "name": "sample_two",
+    "displayName": "Sample Two",
+    "avatar": "",
+    "label": "Alt",
+    "color": "#123456",
+    "added": 1700000001000,
+    "unverified": true,
+    "enc": {
+     "iv": "EdxAfIZqgeYpb7lW",
+     "ct": "8GeZ7hisezOcNzvE/2c9Spa8316zbYtQbooQ15ywVjYu6z6iPNJjjugZ5k9IR1LFXxzhIoiK4gO8b1FMfYirlVuvGlH4VXMG2SGnKNEmUNC1N4c/SonHqHoaJiO/m8MOwXwEqVbEfqZ4ZRxWQDOOrgVjmImHDyGWA17c8Srf6JGMcxC8Kh0jnUSMmTl6pBnQJBq+oTYuB+EXpbO3keDhb2k="
+    }
+   }
+  ],
+  "lock": {
+   "salt": "2aGJnk5kuQ8nhVCiMVVYyQ==",
+   "iter": 600000,
+   "check": {
+    "iv": "4SKUcLL/k+W2GoOD",
+    "ct": "G+u39L4t37SJDQVySNsKS9UCdZu9Wb0BM7Lig4Wi5lvl8aNpowtZ"
+   }
+  }
+ }
+}
