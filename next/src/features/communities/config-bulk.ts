@@ -4,6 +4,7 @@ import { h } from "../../core";
 import { button } from "../../ui";
 import { select } from "../../ui/float.shared";
 import { checkbox } from "../../ui/forms.shared";
+import { toast } from "../../ui/toast.shared";
 import { confirm } from "../../ui/window.shared";
 import { here, type Tools } from "./config-tabs";
 import { full, plural } from "./format";
@@ -46,18 +47,20 @@ export function bulkBar(c: Tools, me: Me, roles: readonly Role[], data: Data): B
   async function go(action: Action, list: readonly Member[]): Promise<void> {
     const mine = run = new AbortController(), life = { signal: AbortSignal.any([c.life.signal, mine.signal]) };
     data.draw(); say.textContent = `0 of ${full(list.length)}…`;
-    // another community in the address, or nobody can see Stop any more: the run ends before the next request
-    const ran = await changeMembers(life, { gid: c.gid, me: me.userId, here: () => here(c) && el.isConnected }, action, list, { gap: BULK_GAP, onResult: (_, n, all) => { say.textContent = `${full(n)} of ${full(all)}…`; }, onWait: (s) => { say.textContent = `Roblox is limiting requests. Going on in ${Math.ceil(s)} s…`; } });
+    const ran = await changeMembers(life, { gid: c.gid, me: me.userId, here: onScreen }, action, list, { gap: BULK_GAP, onResult: (_, n, all) => { say.textContent = `${full(n)} of ${full(all)}…`; }, onWait: (s) => { say.textContent = `Roblox is limiting requests. Going on in ${Math.ceil(s)} s…`; } });
     run = null;
     if (!ran) { say.textContent = "Another run is still going in this tab."; data.draw(); return; }
     const t = tally(list, ran);
-    for (const m of t.done) data.picked.delete(m.userId);
-    say.textContent = afterRun(action.kind === "role" ? "Changed" : "Exiled", list.length, t, (m) => `@${m.username}`);
+    for (const m of [...t.done, ...t.unknown]) data.picked.delete(m.userId); // one that may have worked is only sent again if the user picks it again
+    const text = say.textContent = afterRun(action.kind === "role" ? "Changed" : "Exiled", list.length, t, (m) => `@${m.username}`);
+    if (!onScreen()) toast({ text, ms: 0 }); // the card is closed or gone, what was done must still be said
     const done = new Set(t.done.map((m) => m.userId));
     data.edit((all) => (action.kind === "exile" ? all.filter((m) => !done.has(m.userId)) : all.map((m) => (done.has(m.userId) ? { ...m, roleId: action.role.id, role: action.role.name, rank: action.role.rank } : m))));
   }
 
   const el = h("div", { class: "bulk" }, h("div", { class: "bar mid", style: { marginBottom: "0" } }, tick.el, shown.el, clear.el, count, me.changeRank && targets.length > 0 && [pick.el, role.el], me.remove && exile.el, stop.el), say);
+  /** Another community in the address, or a closed card or tab: nobody can see Stop any more, so the run ends before the next request. */
+  const onScreen = () => here(c) && el.checkVisibility();
   const draw = () => {
     const free = on && !run, some = free && data.picked.size > 0;
     tick.set({ disabled: !!run }); shown.set({ disabled: !free }); clear.set({ disabled: !some }); pick.set({ disabled: !free }); role.set({ disabled: !some }); exile.set({ disabled: !some });

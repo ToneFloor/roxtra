@@ -5,6 +5,7 @@ import { hiddenOnly, merge, noFavorites, parseList, type Game, type Listed } fro
 import { parsePending, type Pending } from "./folders";
 import { parseMine, type Mine } from "./list";
 import { parseMe, parseOnline, parseRoles, type Me, type Role } from "./members";
+import { outgoing } from "./money";
 import { count, id, isObj, listed, obj, rows, str } from "./parse";
 import { parseRevenue, type Revenue } from "./public";
 import { flatten, type Perms } from "./roles";
@@ -46,10 +47,12 @@ export const memberUrl = (gid: number, user: number): string => `${GROUPS}/group
 export const permissions = (life: Life, gid: number, role: number): Promise<Perms | null> => orHidden(read(life, `${GROUPS}/groups/${gid}/roles/${role}/permissions`, { private: true, maxAge: 5 * MINUTE, retry: false, parse: flatten })).then((p) => (p && Object.keys(p).length ? p : null));
 /** The audit log, newest first. `type`: one kind of action. */
 export const auditPage = (life: Life, gid: number, type: string, cursor: string): Promise<Page> => readPage(life, `${GROUPS}/groups/${gid}/audit-log?limit=100&sortOrder=Desc${type ? `&actionType=${encodeURIComponent(type)}` : ""}`, cursor, { private: true, retry: false });
+/** An answer without a single amount is unreadable, never "R$ 0". */
+const amounts = (r: unknown): Record<string, unknown> => { if (!isObj(r) || !Object.values(r).some(Number.isFinite)) throw new Error("No amounts in the answer"); return r; };
 /** null: this role may not see it. */
-export const groupRevenue = (life: Life, gid: number, period: "Day" | "Week" | "Month" | "Year"): Promise<Revenue | null> => orHidden(read(life, `${ECONOMY}/groups/${gid}/revenue/summary/${period.toLowerCase()}`, { private: true, maxAge: MINUTE, parse: (r) => { if (!isObj(r)) throw new Error("No revenue in the answer"); return parseRevenue(r); } }));
+export const groupRevenue = (life: Life, gid: number, period: "Day" | "Week" | "Month" | "Year"): Promise<Revenue | null> => orHidden(read(life, `${ECONOMY}/groups/${gid}/revenue/summary/${period.toLowerCase()}`, { private: true, maxAge: MINUTE, parse: (r) => parseRevenue(outgoing(amounts(r))) }));
 /** The viewer's own totals: every kind of income and spending with its Robux. */
-export const myTotals = (life: Life, me: number, period: string): Promise<Record<string, unknown>> => read(life, `https://apis.roblox.com/transaction-records/v1/users/${me}/transaction-totals?timeFrame=${period}&transactionType=summary`, { private: true, maxAge: 2 * MINUTE, retry: false, parse: (r) => { if (!isObj(r)) throw new Error("No totals in the answer"); return r; } });
+export const myTotals = (life: Life, me: number, period: string): Promise<Record<string, unknown>> => read(life, `https://apis.roblox.com/transaction-records/v1/users/${me}/transaction-totals?timeFrame=${period}&transactionType=summary`, { private: true, maxAge: 2 * MINUTE, retry: false, parse: (r) => outgoing(amounts(r)) });
 /** One page of the community's transactions, as Roblox sends it. null: this role may not see them. */
 export const groupTransactions = (life: Life, gid: number, type: string, cursor: string): Promise<Page | null> => orHidden(readPage(life, `https://apis.roblox.com/transaction-records/v1/groups/${gid}/transactions?transactionType=${encodeURIComponent(type)}&limit=100&sortOrder=Desc`, cursor, { private: true, retry: false }));
 /** User id to ISO time, for the ones Roblox tells. */

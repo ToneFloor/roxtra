@@ -3,10 +3,16 @@ import type { Ctx } from "../../core";
 import { type Items, readFor, readKeys, update, updateFor, watchFor, watchKeys } from "../../core/store";
 
 export class Unreadable extends Error { override name = "Unreadable"; }
-/** undefined: nothing stored yet. Anything else has to be the kind of thing we save. */
+const kind = (v: unknown): string => (Array.isArray(v) ? "list" : typeof v);
+/** undefined: nothing stored yet. Anything else has to be the kind of thing we save: this version, a list where we keep a list. Else saving would wipe it. */
 export function opened<T>(raw: unknown, clean: (raw: unknown) => T): T {
   if (raw !== undefined && raw !== null && (typeof raw !== "object" || Array.isArray(raw))) throw new Unreadable("Stored data has another shape");
-  return clean(raw);
+  const now = clean(raw), have = (raw ?? {}) as Record<string, unknown>;
+  for (const [key, v] of Object.entries(now as object)) {
+    const old = have[key];
+    if (old !== undefined && old !== null && (kind(old) !== kind(v) || (key === "v" && old !== v))) throw new Unreadable(`Stored data has another "${key}"`);
+  }
+  return now;
 }
 /** `uid` null: data that belongs to no account. */
 export const load = async (uid: number | null, key: string): Promise<unknown> => (uid === null ? await readKeys([key]) : await readFor(uid, [key]))[key];
