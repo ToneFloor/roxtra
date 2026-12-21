@@ -4,13 +4,16 @@ import { SRC } from "../../build/plugins.mjs";
 
 const M = "./features/mcp";
 const NAMES = `
-import { provideAccounts } from "./features/accounts/public.shared";
-import * as Community from "${M}/groups/community";
+import { accountsForMcp } from "./features/mcp/areas";
+import { provideAccounts } from "./features/accounts/public";
+import { use } from "${M}/worker/host";
+import { makeHost } from "${M}/worker/own";
+import * as Community from "${M}/groups/community/community";
 import { mcpInstalled, mcpMessage, mcpPermission, mcpStart } from "${M}/gate";
 import { dispatch } from "${M}/worker/dispatch";
 export { request as rbxRequest, form as rbxMultipart, challengeOf, httpError, requestError, isRobloxUrl } from "${M}/worker/roblox";
 export { priceGuard, floorGuard, priorSpend, spend } from "${M}/worker/spend";
-export { saveJob, getJob, findJob } from "./features/catalog-buying/public.worker.shared";
+export { saveJob, getJob, findJob } from "./features/mcp/areas";
 export { stageChunk, takeFile, dropFile, stagedLogin } from "${M}/worker/files";
 export { isWrite, toolName, targetOf } from "${M}/worker/calls";
 export { mcpBusy } from "${M}/worker/busy";
@@ -38,6 +41,7 @@ const together = (run) => {
   if (!group) { const g = group = { before: tail, all: [] }; tail = g.before.then(async () => { for (let i = 0; i < g.all.length; i++) await g.all[i]; if (group === g) group = null; }); }
   const p = group.before.then(run); group.all.push(p.catch(() => {})); return p;
 };
+use(makeHost(accountsForMcp));
 provideAccounts({
   ...Object.fromEntries(names.map((n) => [n, (...a) => globalThis.__accounts[n](...a)])), alone: serial, together,
   loginMark: async () => { try { return (await chrome.cookies.get({}))?.value ?? ""; } catch { return null; } },

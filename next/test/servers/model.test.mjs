@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { load } from "../kit.mjs";
-const m = await load(null, { code: ["game/model", "game/recent.model", "game/region.model", "private/saved", "private/details"].map((f) => `export * from "./features/servers/${f}";`).join("\n") });
+const m = await load(null, { code: ["game/model.shared", "game/recent.model", "game/region.model", "private/saved", "private/details"].map((f) => `export * from "./features/servers/${f}";`).join("\n") });
 
 const S = (id, playing, max = 35, fps = 60, ping = 50) => ({ id, playing, max, fps, ping });
 const ids = (l) => l.map((s) => s.id);

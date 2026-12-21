@@ -202,23 +202,25 @@ Sizes are minified bytes from a 0.8.0 build **[run]**.
 
 ## 5. The new design
 
-### 5.1 Files (`next/src/features/items/`)
+### 5.1 Files (`next/src/features/items/`), as built
 
 | File | Job |
 |---|---|
-| `start.ts` | The only code on page load: reads the route and settings, waits for the block and the picture |
-| `api.ts` | What other areas may import (5.6) |
-| `parse.ts` | Pure: routes, prices, fee, floor, timer, RAP, versions, facts |
-| `data.ts` | One `ItemData` per page; every cell reads it |
-| `page.ts` | Builds the block, reserves its space, places rows |
-| `cells.ts` | Fee, floor, timer, owned price, RAP, games, bundles, bundle items |
-| `market.ts` | Limited cards and table; mounts `trades-money`'s chart |
-| `owned.ts`, `friends.ts` | The two click lookups |
-| `recent.ts` | History store and list |
-| `facts.ts` | Updated and Sales rows, cart icons |
-| `files/kind.ts`, `files/fetch.ts`, `files/rbxm.ts`, `files/row.ts`, `files/explorer.ts` | File types, one cached download, the reader, the row, the window |
-| `view/item3d.ts` | 2D/3D switch on the picture |
-| `view/viewer.ts`, `view/gl.ts`, `view/scene.ts` | Input and loop, drawing, model loading |
+| `start.feature.ts`, `card.shared.ts` | On the page from the start: the card, its rows and its place, with an empty Details row |
+| `visit.feature.ts`, `recent.ts` | Writes the visit to the history; the history's rules and storage |
+| `block.feature.ts`, `cells.ts`, `bits.ts`, `bundleIds.ts`, `recentList.ts` | Details and History rows |
+| `owned.ts`, `friends.ts` | The two lookups after a press |
+| `market.feature.ts` | Market insights on a Limited |
+| `facts.feature.ts` | Updated, Sales, exact time on Created |
+| `wear.feature.ts` | The Avatar row, with `avatar`'s control |
+| `landing.feature.ts` | Recently viewed on `/catalog` |
+| `view.feature.ts`, `stages.ts` | The 3D screen, with `avatar`'s viewer |
+| `files/file.feature.ts`, `files/buttons.ts`, `files/versions.ts` | File row, cart icons, versions |
+| `files/reader.ts`, `files/tree.ts`, `files/rbxm.ts` | Explorer and Content, loaded on the first press |
+| `files/fetch.shared.ts`, `files/kind.ts` | One cached download, file types and names |
+| `files/createStore.feature.ts` | Button on `create.roblox.com` |
+| `parse.shared.ts`, `data.ts`, `ask.ts`, `page.shared.ts` | Pure rules, shared questions, what the parts tell each other |
+| `public.ts` | What other areas may import |
 
 ### 5.2 What loads when
 
@@ -265,12 +267,11 @@ All motion comes from `ui/motion`; nothing here writes its own transition. Roblo
 - **3D view:** the 2D picture stays until the first frame, then a cross-fade in the same box. "On my avatar / Item only" slides its marker and cross-fades the models; the old one stays until the new one has drawn, however fast you switch. Loading is one small chip. The idle turn lasts 20 s, then stops; none with reduced motion.
 - **Updated / Sales:** plain Roblox-style rows. They cannot be reserved, because we do not know whether they exist. If the section is on screen, the rows below slide once.
 
-### 5.6 `items/api.ts`, the frozen surface
+### 5.6 `public.ts`
 
-- `loadViewer()` and `mountViewer(box, source, opts)`, with the 0.8.0 names: `ready`, `destroy`, `resetView`, `setCamera`, `orbit`, `parts`, `setPartMatrix`, `setHighlight`, `project`, `cameraPos`, `onDraw`, `onTap`; options `preview`, `bare`, `parts`, `autoRotate`, `rateLimitUi`, `camera`, `orbit`.
-- `parseItemPath`, `parsePrice`, type `ItemDetails`.
+- `itemRow(ctx, row)`, `showRow(host, on)`, `cardPlace()`: rows in the ROXTRA card (`discover-chat` uses `watch`).
+- `cardItem`, `itemHref`, `itemKey`, `parseDetails`, `parsePrice`, types `ItemDetails`, `ItemRef`, `ItemType`.
 - `readRecent(userId)` for Power Search.
-- `primaryDownload`, `refsOfAsset`, `saveAsset`, `assetFileMessage`, `fileKind`, `primaryLabel` for the Creator Store button.
 
 ### 5.7 Every old file
 
@@ -391,3 +392,53 @@ This area spends nothing and stores no login. Its one account action, Wear, is o
 - Whether Chrome asks before saving several textures from one click.
 - How often newer files use Zstandard. If most do, Explorer is weak on exactly the new items; reading it would need new code, since no dependency may be added.
 - Real 3D speed on a low-end PC. Only the parser was timed, in Node, on a made-up model.
+
+## 9. Status (phase 2)
+
+### Built: 21 of 22 features
+
+Everything in section 1 except:
+
+- **22, "Test on avatar": not built.** `catalog-buying` has no opener for the UGC Tester in its public file yet. The button belongs in the 3D view's bar.
+
+None of this was seen in a real browser. The browser checks below were written, not run.
+
+### Needs
+
+- `catalog-buying`: `openTester` in its public file; import `../../items/public` instead of `public.shared` in `catalog/facts.ts`, then `items/public.shared.ts` can go.
+- core: `download()` accepts only `*.rbxcdn.com`. Newer item files come from `contentdelivery.roblox.com`, and I need to tell "too large" from "no answer". So `files/fetch.shared.ts` keeps its own download, without cookies and limited to 16 MB and 60 s.
+- `trades-money`: the feature that fills `valueCard` is not on the branch yet, so the chart's place in Market insights stays empty. An unknown RAP is handed over as 0, because its type has no `null`: it must read 0 as unknown.
+
+### Private parts (decision 31)
+
+- `friends`: names of friends who own the item.
+- `roxtra`: the recently viewed list, and "Owned since".
+- Not masked: public item prices, also "You receive" and the price of an item you own (decision 39).
+
+### Movable parts (decision 33)
+
+`#rx-item` (the card), `#rx-item-tools` (cart icons), `#rx-recent` (list on `/catalog`), `#rx-create-download`. `#rx-item-3d` lies on the picture and moves with it.
+
+### Browser checks to run on the owner's PC
+
+`node next/build.mjs --test`, then with `RX_OUT=dist-next-test`: `node next/test/items/card.browser.mjs`, `market.browser.mjs`, `files.browser.mjs`, `view.browser.mjs`. All mocked.
+
+Old scripts that cover this area: `e2e-view3d`, `e2e-item-layout`, `e2e-item-timing` (`ONLY=pending`, `item`, `copy`, `details`), and live, logged out: `e2e-itemextras`, `e2e-btrextras`, `e2e-item`. They need the new selectors: `#rx-item` (was `#rx-more`, `#rx-item-stack`), `#rx-item-3d` (`.rx-i3d-*`), `#rx-item-tools`, `#rx-recent`, `#rx-create-download`; the Explorer is the kit's dialog with `role=tree` (`.rx-ex*`).
+
+### Changed old checks
+
+- "Checked 100 of 143 friends (private inventories cannot be seen)" is now "Asked 100 of your 143 friends." plus a count of private inventories. The old sentence was false.
+- `friendsOwnSub` is split into `ownerNames` (masked) and `friendsNote`. `refsInXml` is replaced by the full reader. `downloadUrl` is gone.
+- `test/unit/itemblock.test.mjs`: the order of the rows is now fixed by the card itself; checked in `card.browser.mjs` and `market.browser.mjs`. Its Wear cases belong to `avatar`.
+- `bundleids`, `assetkind`, `itemextras` and the model half of `btrextras` are ported with their assertions unchanged, apart from the lines above.
+
+### Missing in FEATURES.md
+
+See section 1. Also: the Creator Store button is in this area now.
+
+### Doubts
+
+- Bundle pages may have neither `#item-details-container` nor `#item-container`. Then there is no card. 0.8.0 fell back to the page body after 4 s.
+- Market insights waits for `#asset-resale-data-container`. If a Limited comes without it, nothing shows.
+- Parts that start when "almost on screen" are not in the page-start number, but the card is near the top, so most load soon after.
+- My own start code is 4.8 KB; the target was 4.0.

@@ -1,23 +1,29 @@
-// The always loaded part: it knows when the rest is needed. Not connected and nothing asked: nothing of MCP is loaded.
+// The always loaded part: it knows when the rest is needed. Not connected and nothing asked: nothing else of MCP is loaded.
+import { accountsForMcp } from "./areas";
 import { MCP_RPC, MCP_SHARE, type McpStatus, shareRequest } from "./messages";
 import { isObj } from "./worker/value";
 
-const bridge = () => import("./worker/bridge");
+let loaded: typeof import("./worker/bridge") | null = null;
+async function bridge() {
+  if (!loaded) { const b = await import("./worker/bridge"); if (!loaded) { b.begin(accountsForMcp); loaded = b; } }
+  return loaded;
+}
 const REFUSED: McpStatus = { ok: false, error: "The MCP helper did not accept the request." };
+const DONE: McpStatus = { ok: true, connected: false, hasReport: false, takenAt: null };
 type Sender = chrome.runtime.MessageSender;
 
-/** null: not for us. */
-export function mcpMessage(m: unknown, sender: Sender): Promise<McpStatus | { ok: boolean }> | null {
-  if (!isObj(m) || sender.id !== chrome.runtime.id) return isObj(m) && m.type === MCP_SHARE ? shareFrom(m, sender) : null;
+/** null: not for us. Who may ask is checked here too, not only by core. */
+export function mcpMessage(m: unknown, sender: Sender): Promise<McpStatus> | null {
+  if (!isObj(m)) return null;
   if (m.type === MCP_SHARE) return shareFrom(m, sender);
-  if (m.type !== MCP_RPC) return null;
+  if (m.type !== MCP_RPC || sender.id !== chrome.runtime.id) return null;
   switch (m.op) {
     case "connect": return bridge().then((b) => b.connect());
     case "status": return bridge().then((b) => b.status());
     case "disconnect": return bridge().then((b) => b.disconnect());
     case "share": return shareFrom({ type: MCP_SHARE, snapshot: m.snapshot }, sender);
     case "clearLog": // our own pages only, never a page script
-      return sender.url?.startsWith(chrome.runtime.getURL("options/")) ? import("./worker/log").then(async (l) => { await l.clearLog(); return { ok: true }; }) : Promise.resolve({ ok: false });
+      return sender.url?.startsWith(chrome.runtime.getURL("options/")) ? bridge().then(async (b) => { await b.clearLog(); return DONE; }) : Promise.resolve({ ok: false } as McpStatus);
     default: return Promise.resolve(REFUSED);
   }
 }
@@ -34,3 +40,5 @@ export async function mcpPermission(granted: boolean, p: chrome.permissions.Perm
   const b = await bridge();
   if (granted) await b.connect(); else await b.revoked();
 }
+/** The updater waits while a call runs, and for a minute after it. */
+export const mcpBusy = (): boolean => loaded?.mcpBusy() ?? false;

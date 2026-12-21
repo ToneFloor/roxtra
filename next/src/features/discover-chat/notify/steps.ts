@@ -1,12 +1,13 @@
 // The background checks themselves. Each one reads what it knew, asks Roblox, saves, and only then shows something. No timers here: tick.ts.
 import { change, load } from "../lists/keep";
-import { ApiError, must } from "../net";
+import { ApiError } from "../../../core/net";
+import { must } from "../net";
 import { appendLog, diffPresence, friendNote, logRowsFor, mergeNames, recordLastSeen, watchList, type Names } from "./friends";
 import { INBOX, messageNote, needsInbox, newMessages, parseInbox, readMsgState, UNREAD } from "./inbox";
 import { cleanCreators, cleanWatches, creatorKey, creatorSearchUrl, diffItem, diffReleases, indexDetails, itemAlerts, itemKey, itemNote, itemsBody, parseReleases, releaseNote, snapOf, type ItemSnap, type ItemType, type ReleaseEvent } from "./items";
 import { DAY, dedupe, K, parseCount, rowsOf, type Note } from "./model";
 import { diffTrades, isCut, LIMIT, MAX_PENDING, MAX_TRIES, needsReconcile, newTradeEvent, parsePending, readTrades, resolvedEvent, tradeNote, type Pending, type TradeEvent, type TradeState } from "./trades";
-import { show, type Job } from "./worker";
+import { show, type Job } from "./show";
 
 const TRADES = "https://trades.roblox.com/v1/trades", DETAILS = "https://catalog.roblox.com/v1/catalog/items/details", USERS = "https://users.roblox.com/v1/users";
 const LOOKUPS = 5; // finished trades looked up per wake

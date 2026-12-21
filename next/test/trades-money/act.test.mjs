@@ -73,19 +73,24 @@ test("no code of this area can accept, send or counter a trade", () => {
 });
 
 test("rules: two tabs keep each other's work, an unreadable copy is never replaced", async () => {
-  Object.defineProperty(globalThis, "navigator", { configurable: true, value: { locks: { q: Promise.resolve(), request(_k, _o, run) { const p = this.q.then(run); this.q = p.catch(() => {}); return p; } } } });
-  const c = fakeChrome(), key = "roxtra.tradeRules@10", tab = async () => { const m = await load("features/trades-money/trades/automation.shared.ts"); await m.loadAutomation({ undo() {} }, ME, () => {}); return m; };
+  let line = Promise.resolve(); // one lock over all "tabs", like the browser's
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: { locks: { request(_key, run) { const p = line.then(run); line = p.catch(() => {}); return p; } } } });
+  const old = { rules: { maxLossPct: 3 }, evaluated: [1], audit: [] }, c = fakeChrome({ local: { "roxtra.tradeRules": old } }), key = "roxtra.tradeRules@10", data = c.storage.local.data;
+  const tab = async (me = ME) => { const m = await load("features/trades-money/trades/automation.shared.ts"); await m.loadAutomation({ undo() {} }, me, () => {}); return m; };
   const a = await tab(), b = await tab();
+  assert.equal(a.automation.now.rules.maxLossPct, 3, "rules from before accounts existed came along"); assert.equal(data["roxtra.tradeRules"], undefined);
   await a.saveRules({ maxLossPct: "7" });
   await b.addLog([{ at: "x", tradeId: 5, userId: 1, userName: "p", mode: "live", outcome: "declined", reasons: [] }]);
-  assert.equal(c.storage.local.data[key].rules.maxLossPct, 7, "the other tab's rules are still there"); assert.equal(c.storage.local.data[key].audit.length, 1);
-  const rules = c.storage.local.data[key].rules, d = { ...decision(3), waiting: false };
-  await Promise.all([a.logJudged([d], rules), b.logJudged([d], rules)]); assert.equal(c.storage.local.data[key].audit.length, 2, "judged once, not once per tab");
-  await a.logJudged([decision(4)], { ...rules, maxLossPct: 1 }); assert.ok(!c.storage.local.data[key].evaluated.includes(4), "judged by rules that are no longer the saved ones");
-  await a.logJudged([{ ...decision(6), waiting: true }], rules); assert.ok(!c.storage.local.data[key].evaluated.includes(6), "values were missing: judged again later");
+  assert.equal(data[key].rules.maxLossPct, 7, "the other tab's rules are still there"); assert.equal(data[key].audit.length, 1);
+  assert.equal(a.automation.now.audit.length, 1, "and the first tab hears of the log");
+  const rules = data[key].rules, d = { ...decision(3), waiting: false };
+  await Promise.all([a.logJudged([d], rules), b.logJudged([d], rules)]); assert.equal(data[key].audit.length, 2, "judged once, not once per tab");
+  await a.logJudged([decision(4)], { ...rules, maxLossPct: 1 }); assert.ok(!data[key].evaluated.includes(4), "judged by rules that are no longer the saved ones");
+  await a.logJudged([{ ...decision(6), waiting: true }], rules); assert.ok(!data[key].evaluated.includes(6), "values were missing: judged again later");
+  const nobody = await tab(null); await assert.rejects(nobody.saveRules({}), /signed in/);
+  const get = c.storage.local.get, set = []; c.storage.local.set = async (o) => { set.push(o); };
+  data[key] = ["broken"]; await assert.rejects(a.saveRules({})); assert.equal((await tab()).automation.now, null, "shown as unreadable, not as empty");
   c.storage.local.get = async () => { throw new Error("read failed"); };
-  const set = []; c.storage.local.set = async (o) => { set.push(o); };
   await assert.rejects(a.saveRules({})); await assert.rejects(a.clearLog()); assert.equal(set.length, 0, "a failed read never leads to a write");
-  c.storage.local.get = async () => ({ [key]: ["broken"] }); await assert.rejects(a.saveRules({})); assert.equal(set.length, 0);
-  await assert.rejects(async () => { const m = await load("features/trades-money/trades/automation.shared.ts"); await m.loadAutomation({ undo() {} }, null, () => {}); await m.saveRules({}); }, /signed in/);
+  c.storage.local.get = get;
 });

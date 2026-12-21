@@ -1,0 +1,207 @@
+// The server list on a game page, in the place of Roblox's own. Loads when the Servers tab comes on screen. One user action is one request at
+// most: sorting and filtering use what is loaded.
+// Adapted from RoValra (GPL-3.0) content/features/games/serverlist/recentservers.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
+import { h, type Feature, type Start } from "../../../core";
+import { button, enter, type Floating, iconButton, mount } from "../../../ui";
+import { chip, collapse, disclosure, emptyState, reorder, skeleton } from "../../../ui/flow.shared";
+import { checkbox, textField } from "../../../ui/forms.shared";
+import { openPopover, select } from "../../../ui/float.shared";
+import { iClose, iRefresh, iServer } from "../../../ui/icons";
+import { ApiError, viewer } from "../../../core/net";
+import { CARD_CSS, LINE_CSS, line, plain, serverCard, type Card } from "./card";
+import { heads } from "./heads";
+import { agoText, filterServers, friendLabel, isFull, joinUrl, mergeServers, sortServers, type Srv } from "./model.shared";
+import { STALE_MS, type Kind } from "./plan";
+import { filterCount, filtersOf, PREFS_KEY, readPrefs, SORTS } from "./prefs";
+import { normalizeRecent, openRecent, recentRows, removeRecent, type RecentState } from "./recent.model";
+import type { RegionPart } from "./region";
+import { changeSaved, goTo, readSaved, SAVED, serverStore, watchSaved } from "./store.shared";
+
+export const feature: Feature = { on: "servers.enabled", pages: ["game"], when: { near: "#game-instances" } };
+
+/** Cards added at a time: whole rows at 4, 3 or 2 a row. */
+const PAGE = 24;
+const CSS = `${CARD_CSS}${LINE_CSS}
+.all{display:grid;gap:16px;margin:0 0 16px}
+.tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.tools>h2{flex:1}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(224px,1fr));gap:16px;position:relative}
+.grid>.sv{content-visibility:auto;contain-intrinsic-size:auto 230px}
+.part{display:grid;gap:8px}.head{display:flex;align-items:center;gap:8px}.head>h3{flex:1}`;
+
+export const start: Start = async (ctx) => {
+  const known = serverStore(ctx);
+  if (!known) return;
+  const store = known, { placeId } = store, uid = viewer(), signedIn = !!uid;
+  const p = readPrefs((() => { try { return localStorage.getItem(PREFS_KEY); } catch { return null; } })());
+  const save = () => { try { localStorage.setItem(PREFS_KEY, JSON.stringify(p)); } catch { /* for this visit only */ } };
+  let shown = PAGE, note = "", recent: RecentState = {}, region: RegionPart | null = null;
+
+  // ── the frame ──
+  ctx.style("#game-instances:has(>#rx-servers) #rbx-public-running-games,#game-instances:has(>#rx-servers)>.section-content-off{display:none}");
+  const root = h("div", { id: "rx-servers" }), ui = mount(root, { signal: ctx.signal, css: CSS });
+  const status = h("div", { class: "muted small rx-msg", role: "status", style: { minHeight: "16px" } });
+  const list = h("ul", { id: "rx-list", class: "grid", "aria-label": "Servers" }), none = h("div", { hidden: true }), wait = skeleton("box", { count: 8, height: 230 });
+  wait.classList.add("grid");
+  const part = (id: string) => h("div", { id, class: "part", hidden: true });
+  const friendBox = part("rx-friends-box"), recentBox = part("rx-recent-box"), privateBox = part("rx-priv-box"), regionBox = part("rx-region-box");
+
+  // ── tools ──
+  const kindOf = (): Kind => p.sort === "most" ? "Desc" : p.sort === "fewest" ? "Asc" : store.lists.Desc && !store.lists.Asc ? "Desc" : "Asc";
+  const changed = () => { save(); shown = PAGE; draw(); };
+  const sort = select({ label: "Sort", value: p.sort, choices: SORTS.map(([value, label]) => ({ value, label })), onChange(v) {
+    p.sort = v;
+    const l = store.lists[kindOf()], own = v === "fewest" || v === "most"; // these two are Roblox's own orders, the rest sorts what is loaded
+    if (own && !(l && Date.now() - l.at < STALE_MS)) { save(); void load(true); } else changed();
+  } });
+  sort.el.id = "rx-sort";
+  const only = chip({ label: "Friends only", pressed: p.friendsOnly, onPress() { p.friendsOnly = !p.friendsOnly; only.set({ pressed: p.friendsOnly }); changed(); } });
+  only.el.id = "rx-friends-only"; only.el.hidden = true;
+  let filterBox: Floating | null = null;
+  const filters = button({ label: "Filters", kind: "quiet", onPress() {
+    const tick = (id: string, label: string, key: "hideFull" | "hideNearEmpty" | "hideLaggy") => { const c = checkbox({ label, checked: p[key], onChange(on) { p[key] = on; changed(); } }); c.el.id = id; return c; };
+    const num = (id: string, label: string, key: "min" | "max") => { const t = textField({ label, type: "number", value: p[key], maxLength: 4, onInput(v) { p[key] = v.trim(); changed(); } }); t.input.id = id; t.el.style.width = "96px"; return t; };
+    const healthy = ctx.get("servers.health"), ticks = [tick("rx-hide-full", "Hide full", "hideFull"), ...(healthy ? [tick("rx-hide-empty", "Hide near-empty", "hideNearEmpty"), tick("rx-hide-laggy", "Hide laggy", "hideLaggy")] : [])], nums = [num("rx-min", "Min players", "min"), num("rx-max", "Max players", "max")];
+    const clear = button({ label: "Clear filters", kind: "quiet", size: "s", onPress() { Object.assign(p, { hideFull: false, hideNearEmpty: false, hideLaggy: false, min: "", max: "" }); for (const t of ticks) t.set({ checked: false }); for (const n of nums) n.set({ value: "" }); changed(); } });
+    filterBox = openPopover(filters.el, { label: "Filters", body: h("div", { style: { display: "grid", gap: "8px" } }, ticks.map((t) => t.el), h("div", { style: { display: "flex", gap: "8px" } }, nums.map((n) => n.el)), clear.el) });
+  } });
+  filters.el.id = "rx-filters";
+  const refresh = iconButton({ icon: iRefresh, label: "Refresh", kind: "normal", onPress: () => void load(true) });
+  refresh.el.id = "rx-refresh";
+  const privates = button({ label: "Private servers", pressed: false, onPress: () => void togglePrivate() });
+  privates.el.id = "rx-priv-btn";
+  const more = button({ label: "Load more", wide: true, onPress: () => { if (view().length > shown) { shown += PAGE; draw(); } else void load(false); } });
+  more.el.id = "rx-more"; more.el.hidden = true;
+  ui.box.append(h("section", { class: "all", "aria-label": "Server browser" }, h("div", { class: "tools" }, h("h2", null, "Servers"), only.el, filters.el, sort.el, privates.el, refresh.el), status, regionBox, privateBox, friendBox, recentBox, wait, list, none, more.el));
+  ctx.undo(() => filterBox?.close());
+
+  // ── what is shown ──
+  const friends = () => ctx.get("servers.friends") ? store.friends ?? [] : [];
+  const source = (): Srv[] => p.sort === "fewest" ? [...store.lists.Asc?.servers ?? []] : p.sort === "most" ? mergeServers(store.lists.Desc?.servers ?? [], store.lists.Open?.servers ?? []) : store.all;
+  const rules = () => filtersOf(p, ctx.get("servers.health"), friends());
+  const view = () => sortServers(filterServers(source(), rules()), p.sort);
+  const join = (press: MouseEvent, id: string) => void goTo(ctx, store, id, press);
+
+  const cards = new Map<string, Card>();
+  const picture = heads(ctx, (token, src) => { for (const c of cards.values()) c.face(token, src); });
+  function drawCards(rows: readonly Srv[]): void {
+    const names = new Map(friends().map((f) => [f.id, f.friends.map((x) => x.name)])), healthy = ctx.get("servers.health"), fresh: string[] = [];
+    void reorder(list, () => {
+      const keep = new Set(rows.map((s) => s.id));
+      for (const [id, c] of cards) if (!keep.has(id)) { cards.delete(id); c.el.remove(); } // one that comes back is drawn anew: this one is still fading out
+      let at = list.firstElementChild;
+      for (const server of rows) {
+        const d = { server, friends: names.get(server.id) ?? [], health: healthy, tokens: store.tokens.get(server.id) ?? [] };
+        let c = cards.get(server.id);
+        if (c) c.set(d); else { cards.set(server.id, c = serverCard(ctx, placeId, d, join, (s) => region?.cell(s) ?? null)); fresh.push(server.id); }
+        while (at?.hasAttribute("data-rx-leaving")) at = at.nextElementSibling;
+        if (at === c.el) at = at.nextElementSibling; else list.insertBefore(c.el, at);
+      }
+    });
+    for (const s of rows) { const tokens = store.tokens.get(s.id), c = cards.get(s.id); if (tokens?.length && c) { if (fresh.includes(s.id)) ctx.near(c.el, () => picture(tokens)); else picture(tokens); } }
+  }
+  const show = (box: HTMLElement, on: boolean) => { if (box.hidden === on) void collapse(box, on); };
+
+  // friends who are not on a card below, eight at most
+  const friendList = h("ul", { id: "rx-friends", class: "lines" }), friendTitle = h("h3");
+  friendBox.append(friendTitle, friendList);
+  let friendKey = "";
+  function drawFriends(rows: readonly Srv[]): void {
+    const seen = new Set(rows.map((s) => s.id)), away = friends().filter((f) => !seen.has(f.id)).slice(0, 8), key = JSON.stringify(away);
+    if (friends().length === 0 === !only.el.hidden) { only.el.hidden = !friends().length; if (!only.el.hidden) void enter(only.el, { from: "scale" }); }
+    if (key !== friendKey) {
+      friendKey = key;
+      if (away.length) { friendTitle.textContent = `Friends' servers (${away.length})`; void reorder(friendList, () => friendList.replaceChildren(...away.map((f) => line({ id: f.id, title: friendLabel(f.friends.map((x) => x.name)), private: "friends", class: "rx-fr", sub: `${f.playing} of ${f.max} people max${f.ping === null ? "" : ` · ${Math.round(f.ping)} ms`}`, end: [joinButton(f.id, "Join")] })))); }
+    }
+    show(friendBox, away.length > 0);
+  }
+  const joinButton = (id: string, label: string) => { const b = button({ label, size: "s", href: joinUrl(placeId, id), onPress: (e) => { if (plain(e)) join(e, id); } }).el; b.classList.add(label === "Join" ? "rx-join" : "rx-go"); return b; };
+
+  // servers you joined with ROXTRA
+  const recentList = h("ul", { id: "rx-recent", class: "lines" });
+  const forget = (id?: string) => void (uid ? changeSaved(uid, SAVED.recent, openRecent, (now) => removeRecent(now, placeId, id)) : Promise.reject()).catch(() => { note = "Could not change your recent servers."; draw(); });
+  const clear = button({ label: "Clear", kind: "quiet", size: "s", onPress: () => forget() });
+  clear.el.id = "rx-recent-clear";
+  const recents = disclosure({ label: "Recent servers", body: h("div", { class: "part" }, recentList, h("div", null, clear.el)) });
+  recentBox.append(recents.el);
+  let recentKey = "";
+  function drawRecent(): void {
+    const rows = ctx.get("servers.recent") ? recentRows(recent[placeId] ?? [], store.all).slice(0, 4) : [], now = Date.now();
+    const key = JSON.stringify([rows, Math.floor(now / 60_000)]);
+    if (key !== recentKey && rows.length) {
+      recentKey = key;
+      const title = recents.el.querySelector("button>span"); if (title) title.textContent = `Recent servers (${rows.length})`;
+      void reorder(recentList, () => {
+        const old = new Map([...recentList.children].map((e) => [(e as HTMLElement).dataset["key"], e]));
+        recentList.replaceChildren(...rows.map((r) => {
+          const k = JSON.stringify([r.id, r.live, agoText(now, r.t)]), same = old.get(k);
+          if (same && !same.hasAttribute("data-rx-leaving")) return same;
+          const el = line({ id: r.id, title: `Joined ${agoText(now, r.t)}`, sub: r.live ? `${r.live.playing} of ${r.live.max} people max` : "Not in the loaded servers", end: [r.live ? joinButton(r.id, "Rejoin") : null, iconButton({ icon: iClose, label: "Forget this server", size: "s", onPress: () => forget(r.id) }).el] });
+          el.dataset["key"] = k;
+          return el;
+        }));
+      });
+    }
+    show(recentBox, rows.length > 0);
+  }
+
+  function draw(): void {
+    const all = view(), rows = all.slice(0, shown), loaded = source().length, f = rules(), n = filterCount(f);
+    filters.set({ label: n ? `Filters (${n})` : "Filters" });
+    if (loaded || !store.busy) wait.remove();
+    drawCards(rows); drawFriends(rows); drawRecent();
+    region?.shown(rows);
+    const empty = !loaded || all.length || store.busy ? "" : f.min !== null && f.max !== null && f.min > f.max ? "Min is above max, so nothing can match."
+      : p.hideFull && source().every(isFull) ? "Every loaded server is full. Try Fullest server in the menu on Play: it asks Roblox for servers with room." : "No loaded server matches the filters.";
+    if (none.hidden === !!empty) { if (empty) { none.replaceChildren(emptyState({ icon: iServer, title: "Nothing to show" })); none.hidden = false; void enter(none); } else none.hidden = true; }
+    say(empty || note || (loaded ? `${rows.length} of ${all.length} shown · ${loaded} loaded` : store.busy ? "Loading servers…" : ""));
+    more.el.hidden = !(all.length > shown || store.lists[kindOf()]?.cursor);
+  }
+  let words = "";
+  const say = (text: string) => { const t = store.wait ? store.waitText : text; if (t !== words) { words = t; status.textContent = t; } };
+  const lock = () => { const off = store.wait > 0; refresh.set({ disabled: off, busy: store.busy }); more.set({ disabled: off, busy: store.busy }); if (off) say(""); };
+
+  async function load(fresh: boolean): Promise<void> {
+    await store.alone(async () => {
+      note = ""; shown = fresh ? PAGE : shown + PAGE; say("Loading servers…");
+      const kind = kindOf();
+      try { await store.load(ctx, kind, fresh || !store.lists[kind]); }
+      catch (e) { if (!(e instanceof ApiError && e.status === 429)) note = "Couldn't load servers."; }
+      if (fresh && signedIn && ctx.get("servers.friends") && !ctx.signal.aborted) { draw(); await store.loadFriends(ctx); }
+    });
+  }
+
+  // ── private servers and regions have their own files ──
+  let privateOpen = false, block: HTMLElement | null = null;
+  async function togglePrivate(): Promise<void> {
+    privateOpen = !privateOpen; privates.set({ pressed: privateOpen });
+    if (privateOpen && !block) {
+      privates.set({ busy: true });
+      try { block = (await import("../private/block")).block(ctx, store); if (!ctx.signal.aborted) privateBox.append(block); }
+      catch { privateOpen = false; privates.set({ pressed: false }); note = "Couldn't open private servers. Reload the page and try again."; draw(); }
+      privates.set({ busy: false });
+    }
+    show(privateBox, privateOpen);
+  }
+  const options = async () => {
+    privates.el.hidden = !signedIn || !ctx.get("servers.private");
+    if (privates.el.hidden && privateOpen) { privateOpen = false; privates.set({ pressed: false }); show(privateBox, false); }
+    const on = signedIn && ctx.get("servers.region");
+    if (on !== !!region) {
+      region = on ? await import("./region").then((m) => m.regionPart(ctx, store), () => null) : null;
+      if (ctx.signal.aborted) return;
+      regionBox.replaceChildren(...(region ? [region.bar] : [])); show(regionBox, !!region);
+      cards.clear(); list.replaceChildren(); // every card gains or loses a line
+    }
+    draw();
+  };
+  ctx.watch(["servers.health", "servers.recent", "servers.friends", "servers.private", "servers.region"], () => void options());
+
+  ctx.place(root, { at: "#game-instances", where: "last" });
+  store.watch(ctx, () => { lock(); if (!store.busy || store.lists[kindOf()]) draw(); });
+  if (uid) {
+    readSaved(uid, SAVED.recent, normalizeRecent).then((r) => { recent = r; drawRecent(); }, () => { /* nothing to show; nothing is saved over them */ });
+    ctx.undo(watchSaved(uid, SAVED.recent, (raw) => { recent = normalizeRecent(raw); drawRecent(); }));
+  }
+  await options();
+  await load(true);
+};

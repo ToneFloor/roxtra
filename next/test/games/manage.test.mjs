@@ -56,7 +56,7 @@ function world(over = {}) {
     mayManage: async (u) => G.canManage({ data: [{ universeId: 7, canManage: true }] }, u),
     nameOf: async () => "Real name",
     ask: async (action, name, universe) => { w.asked.push([action, name, universe]); return true; },
-    send: async (url, body, as) => { w.sent.push({ url, body, as }); }, ...over,
+    send: async (url, body, as) => { w.sent.push({ url, body, as }); return { state: "done", value: {} }; }, ...over,
   };
   return w;
 }
@@ -95,13 +95,17 @@ test("cancel, another account or another page after the dialog: nothing is sent"
 });
 
 test("no answer is not a failure and is never sent again; a refusal says so", async () => {
-  for (const e of [new Error("timeout"), Object.assign(new Error("x"), { status: 503 }), Object.assign(new Error("x"), { status: 408 }), Object.assign(new Error("x"), { status: 0 })]) {
+  for (const answer of [{ state: "unknown", status: 0 }, { state: "unknown", status: 503 }, null]) {
     let n = 0;
-    const r = await G.runServerAction("shutdown", world({ send: async () => { n++; throw e; } }).deps);
+    const r = await G.runServerAction("shutdown", world({ send: async () => { n++; if (!answer) throw new Error("x"); return answer; } }).deps);
     assert.deepEqual([n, r.kind, r.text], [1, "unknown", "Roblox didn't answer. Check your servers before trying again."]);
   }
-  const r = await G.runServerAction("shutdown", world({ send: async () => { throw Object.assign(new Error("x"), { status: 403 }); } }).deps);
+  const r = await G.runServerAction("shutdown", world({ send: async () => ({ state: "refused", why: "answer", status: 403, retryAfter: null }) }).deps);
   assert.equal(r.kind, "refused"); assert.match(r.text, /403.*not changed/);
+  for (const why of ["cancelled", "account", "unchecked", "rate", "challenge"]) {
+    const x = await G.runServerAction("shutdown", world({ send: async () => ({ state: "refused", why, status: 0, retryAfter: null }) }).deps);
+    assert.equal(x.kind, "refused", why); assert.match(x.text, /Nothing was sent|not changed/, why);
+  }
 });
 
 test("all-ages: only a clear yes for this universe", () => {

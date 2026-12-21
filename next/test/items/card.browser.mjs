@@ -1,0 +1,67 @@
+// The ROXTRA card, its facts, the history, friends, and Roblox's own info rows. See world.mjs for how to run it.
+// Breaks if: a setting needs a reload, a lookup runs before its press, a friend's name is readable in streamer mode, the history of another account
+// changes, or a fact is wrong.
+import { hat, itemPage, ME, rows, routes, run, stored, until } from "./world.mjs";
+
+const KEY = "roxtra.recentItems", other = [{ id: 9, type: "Asset", name: "Theirs", price: 1, at: 1 }];
+await run("card", {}, async (b, check) => {
+  await b.worker.evaluate(([k, v]) => chrome.storage.local.set({ [k]: v }), [KEY, { [ME]: [{ id: 6, type: "Asset", name: "Old hat", price: 70, at: 1 }], 77: other }]);
+  const asked = []; b.ctx.on("request", (r) => asked.push(r.url()));
+  const item = { ...hat, owned: true, offSaleDeadline: new Date(Date.now() + 2 * 86_400_000 + 60_000).toISOString(), saleLocation: { universeIds: [55] } };
+  const page = await b.page("/catalog/5/Blue-hat", itemPage(), routes(item)), card = page.locator("#rx-item");
+  await card.getByText("Price floor").waitFor(); await card.getByText("Hat shop").waitFor(); await card.getByText("Winter").waitFor();
+  const text = async () => (await card.locator(".facts").first().innerText()).replace(/\s+/g, " ");
+  for (const words of ["R$ 70", "R$ 30 above the floor", "You receive (price)", "after the 30% fee (R$ 30) on R$ 100", "Leaves sale in", "Price (you own this)"]) check(words, (await text()).includes(words), await text());
+  check("friends and inventory wait for a press", !asked.some((u) => /friends\.roblox|inventory/.test(u)), asked);
+  check("an ordinary item asks for no sales history", !asked.some((u) => u.includes("resale-data")), asked);
+  check("the rows and their order", JSON.stringify(await rows(page)) === JSON.stringify(["Details", "File", "History"]), await rows(page));
+
+  // friends
+  await card.getByRole("button", { name: "Check which friends own this" }).click();
+  await card.getByText("1 friend owns this").waitFor();
+  const name = card.getByText("SecretFriend");
+  check("a missing name is looked up; the private inventory is counted", await name.isVisible() && (await text()).includes("1 has a private inventory."), await text());
+  check("without streamer mode the name is readable", await name.evaluate((e) => getComputedStyle(e.closest("[data-rx-private=friends]")).filter) === "none");
+  await b.set({ "streamer.preset": "recording" });
+  await until(page, "the name is masked", () => name.evaluate((e) => getComputedStyle(e.closest("[data-rx-private=friends]")).filter !== "none"));
+  check("streamer mode hides friends' names, live", true);
+  await b.set({ "streamer.preset": "off" });
+  await card.getByRole("button", { name: "When did I get it?" }).click();
+  await card.getByText(/Owned since .* Last equipped 3 days ago/).waitFor(); check("owned since", true);
+
+  // history
+  await card.getByRole("button", { name: "Recently viewed" }).click();
+  await card.getByText(/R\$ 60 · down R\$ 10/).waitFor();
+  const mine = (await stored(b, KEY))[ME];
+  check("this visit is first, with its price", mine[0].id === 5 && mine[0].price === 100 && mine.length === 2, mine);
+  await card.getByRole("button", { name: "Remove Old hat from the list" }).click();
+  await until(page, "removed", async () => (await stored(b, KEY))[ME].length === 1);
+  check("another account's list is untouched", JSON.stringify((await stored(b, KEY))[77]) === JSON.stringify(other));
+
+  // Roblox's own rows
+  const info = await page.locator("#item-details .item-info-row-container").evaluateAll((l) => l.map((r) => r.firstElementChild.textContent.trim()));
+  check("Updated and Sales follow Created", info.join() === "Created,Updated,Sales,Description", info);
+  check("the exact time is on Created", await page.locator("#item-details .item-info-row-container span").first().getAttribute("title") !== null);
+
+  // settings, live
+  await b.set({ "items.fee": false }); await until(page, "the fee goes", async () => !(await text()).includes("You receive")); check("one fact off, live", true);
+  await b.set({ "items.recent": false }); await until(page, "the history goes", async () => !(await rows(page)).includes("History")); check("the history off, live", true);
+  await b.set({ "items.extras": false, "item.assetTools": false, "item.updatedSales": false });
+  await until(page, "the card goes", async () => await page.locator("#rx-item,#rx-item-tools,[data-rx-row]").count() === 0); check("all off, live: nothing is left", true);
+  await b.set({ "items.extras": true, "items.fee": true }); await card.getByText("You receive (price)").waitFor(); check("on again, without a reload", true);
+  await page.close();
+
+  const out = await b.page("/catalog/5/Blue-hat", itemPage({ me: null }), routes()), c2 = out.locator("#rx-item");
+  await c2.getByText("You receive (price)").waitFor();
+  check("signed out: no friends, no history, no owned", await c2.getByText(/friends own|Recently viewed|You own this/).count() === 0);
+  check("signed out: nothing is written", (await stored(b, KEY))[ME].length === 1);
+  await out.setViewportSize({ width: 360, height: 800 });
+  check("fits a phone", await c2.evaluate((e) => e.getBoundingClientRect().right <= innerWidth && e.scrollWidth <= e.clientWidth));
+  await out.close();
+
+  const bundle = { id: 7, itemType: "Bundle", name: "Look", bundleType: 1, price: 250, lowestPrice: 250, bundledItems: [{ id: 1, type: "Asset", name: "Arm", assetType: 28 }, { id: 2, type: "UserOutfit", name: "Look" }] };
+  const p3 = await b.page("/bundles/7/Look", itemPage(), routes(bundle)), c3 = p3.locator("#rx-item");
+  await c3.getByRole("button", { name: "Items in this bundle (2)" }).click();
+  check("bundle: its items with their ids", await c3.getByRole("link", { name: "Arm" }).getAttribute("href") === "/catalog/1");
+  check("bundle: no file row", !(await rows(p3)).includes("File"), await rows(p3));
+});

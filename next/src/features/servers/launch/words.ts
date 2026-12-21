@@ -1,6 +1,5 @@
 // The words of the launch notice. Without the kit, so a page that only needs these does not load it.
-import { setting } from "../../../core";
-import { hides } from "../../look/public.shared";
+import { hides } from "../../../core";
 
 /** auto: Roblox picks the server. server: one the user or a quick join picked. friend: Queue to join. */
 export type LaunchNotice = { kind: "auto" | "server" | "friend"; title?: string; thumb?: string; names?: readonly string[]; region?: string };
@@ -8,8 +7,8 @@ export type LaunchNotice = { kind: "auto" | "server" | "friend"; title?: string;
 const clean = (t: string | undefined) => (t ?? "").replace(/\s+/g, " ").trim();
 
 /** Streamer mode hides friends' names. Settings that can't be read hide them too. */
-export const namesHidden = (s: Readonly<Record<string, unknown>>): boolean => hides(((id: string) => s[id]) as never, "friends");
-export const hideNames = (): boolean => hides(setting, "friends");
+export const namesHidden = (s: Readonly<Record<string, unknown>>): boolean => hides("friends", ((id: string) => s[id]) as never) === true;
+export const hideNames = (): boolean => hides("friends");
 
 /** "auto" never claims a place or a person: Roblox has not told us. */
 export function launchLine(l: LaunchNotice, hidden: boolean): string {
