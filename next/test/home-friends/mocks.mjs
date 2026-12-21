@@ -70,3 +70,20 @@ export const REQUESTS = [request(201, "newbie", 1), request(202, "popular", 9, [
 const requestCard = (r) => card([r.id, r.person, r.person, 1]);
 /** The Friends page as one app: the hash decides which cards are there, as on Roblox. */
 export const tabbedPage = () => friendsPage().replace("</body>", `<script>const F=document.querySelector("ul.avatar-cards").innerHTML,R=${JSON.stringify(REQUESTS.map(requestCard).join(""))};const draw=()=>{document.querySelector("ul.avatar-cards").innerHTML=location.hash.includes("friend-requests")?R:F};draw();addEventListener("hashchange",draw)</script></body>`);
+
+// ── /users/42/profile ──
+export const THEM = 42;
+/** `state`: "friend" (a menu with Unfriend), "pending" (Roblox's grey button) or "none". Roblox's Unfriend is counted in window.unfriended. */
+export const profilePage = ({ state = "friend", me = ME } = {}) => `<!doctype html><html><head><title>Profile</title>${me ? `<meta name="user-data" data-userid="${me}" data-name="me" data-displayname="Me">` : ""}<style>${FCSS}.user-profile-header{max-width:900px;margin:24px auto;padding:16px;border-radius:12px;background:#1d1e22}h1{margin:0;font-size:28px}header button{height:40px}</style></head><body class="rbx-body dark-theme">
+<div class="user-profile-header"><div class="user-profile-header-info"><h1>Someone else's name</h1><div><span class="stylistic-alts-username">@page</span></div></div><div id="acts" style="display:flex;margin-top:16px">${state === "pending" ? "<button disabled>Pending</button>" : `<button>${state === "friend" ? "Friends" : "Add Friend"}</button>`}<button id="more">...</button></div></div><div id="menu"></div><p>Below</p>
+<script>window.unfriended=0;document.querySelector("#more").onclick=()=>{document.querySelector("#menu").innerHTML='<div role="menu"><button role="menuitem">Unfriend</button></div>';document.querySelector("#menu button").onclick=()=>{window.unfriended++}}</script></body></html>`;
+/** `status`: Roblox's live word for a friend request, `trust`: for a trusted friend. Change them on `world` while a test runs. */
+export const profileRoutes = (log = [], world = { friend: true, status: "RequestSent", trust: "Friends" }) => ({
+  "https://apis.roblox.com/profile-platform-api/v1/profiles/batch/get": () => { log.push("relation"); return { json: { profiles: { [THEM]: { components: { UserProfileHeader: { viewerRelationship: { friendshipStatus: world.friend ? "Friends" : "NotFriends" } } } } } } }; },
+  "https://users.roblox.com/v1/users/42": { id: THEM, name: "them", created: "2015-01-01T00:00:00Z", isBanned: false },
+  "https://users.roblox.com/v1/users": { data: [{ id: THEM, name: "them", displayName: "Them" }] },
+  "https://groups.roblox.com/v1/users/*/groups/roles*": { data: [{ group: { id: 4199740 }, role: { name: "Video Star", rank: 1 } }] },
+  "https://friends.roblox.com/v1/users/10/friends/statuses*": () => { log.push("live status"); return { json: { data: [{ id: THEM, status: world.status }] } }; },
+  "https://friends.roblox.com/v1/my/trusted-friends/42/status": () => { log.push("live trust"); return { json: { status: world.trust } }; },
+  "https://friends.roblox.com/v1/users/42/*trusted-friend*": (q) => { log.push(`POST ${q.url().split("/").at(-1)}`); return { json: {} }; },
+});

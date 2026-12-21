@@ -4,10 +4,10 @@ import type { Feature, Start } from "../../../core";
 import { whoIs } from "../../../core/net";
 import { onSaved } from "../data/saved.shared";
 import type { GoneEntry } from "../data/track";
-import { ownPage } from "./cards";
+import { CARD, ownPage } from "./cards";
 import { onGrid, type Grid } from "./tab.shared";
 
-export const feature: Feature = { on: { all: ["friends.categorize", "friends.unfriendNotice"] }, pages: ["friends"], when: "idle" };
+export const feature: Feature = { on: { all: ["friends.categorize", "friends.unfriendNotice"] }, pages: ["friends"], when: { near: CARD } };
 
 export const start: Start = async (ctx) => {
   const me = ownPage() ? await whoIs(ctx) : null;

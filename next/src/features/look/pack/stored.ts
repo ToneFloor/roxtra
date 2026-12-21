@@ -6,4 +6,4 @@ export type StoredCss = { css: string; mode: "" | "light" | "dark"; name: string
 
 /** Ends the first line of the CSS. Raise the number when compile.ts or css.ts gets a rule that packs people already wear must follow. */
 export const STAMP = " (2) */";
-export const isCurrent = (css: string): boolean => css.slice(0, 120).split("\n")[0]!.endsWith(STAMP);
+export const isCurrent = (css: string): boolean => css.slice(0, 120).includes(`${STAMP}\n`);
