@@ -44,10 +44,12 @@ export type AccountsForMcp = {
   /** A short hash of the login right now: "" signed out, null unknown or being swapped. */
   loginMark(): Promise<string | null>;
 };
-let api: AccountsForMcp | undefined;
+// On the worker's own global, which no page can reach: a part of the worker that loads on demand has its own copy of this file.
+const here = globalThis as { __rxAccounts?: AccountsForMcp };
 /** For accounts' own worker part. */
-export const provideAccounts = (a: AccountsForMcp): void => { api = a; };
+export const provideAccounts = (a: AccountsForMcp): void => { here.__rxAccounts = a; };
+/** Worker only. What it returns loads the rest when a method is called. */
 export function accountsForMcp(): AccountsForMcp {
-  if (!api) throw new Error("Saved accounts are not available here.");
-  return api;
+  if (!here.__rxAccounts) throw new Error("Saved accounts are not available here.");
+  return here.__rxAccounts;
 }

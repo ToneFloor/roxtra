@@ -3,7 +3,7 @@
 import type { Feature, Start } from "../../../core";
 import { openLayout } from "../../look/public.shared";
 import { nextMenuIndex, SETTINGS_TAB } from "../../settings-ui/public.shared";
-import { type GearItem, gearOpener } from "../public.shared";
+import { type GearItem, gearOpener } from "../public";
 
 const GEAR = "#navbar-settings button", ACCOUNT = /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?my\/account\/*$/i;
 const SETTINGS = { all: ["settings.inRoblox", "settings.gearItem"] } as const, CREATOR = { all: ["creator.enabled", "creator.gearItem"] } as const;
