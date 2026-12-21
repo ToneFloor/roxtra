@@ -1,4 +1,4 @@
-// Banned-user profile. Case 1 is REAL (public logged-out roblox.com + APIs, user xg7a 83410246, banned, 21 avatar assets).
+// Banned-user profile. Case 1 is REAL (public logged-out roblox.com + APIs, user xg7a 83410246, banned; what they wear is compared with Roblox's own answer).
 // Cases 2-4 are mocked (page.route): banned via redirect chain, not-banned stays put, direct visit to a non-banned id.
 // Case 5 is mocked: the logged-in 3D route (render POST polled Pending->Completed, CDN JSON/OBJ/MTL/PNG) + the WebGL viewer.
 // Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-banned.mjs
@@ -12,7 +12,8 @@ const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, {
 const ctx = await launchTempContext("rx-banned-", { channel: "chromium", headless: true, viewport: { width: 1100, height: 900 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${x}`); };
-const noRbx = (errs) => errs.filter((e) => !/rbxcdn\.com/.test(e));
+// Not ours: Roblox's CDN scripts, and Roblox's live error page behind the faked 302 (a redirect can't be mocked, and its scripts are stopped here). An error with a frame of the extension always counts.
+const noRbx = (errs) => errs.filter((e) => /chrome-extension:/.test(e) || !/rbxcdn\.com|www\.roblox\.com\/request-error/.test(e));
 const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token", "access-control-allow-methods": "GET,POST,OPTIONS", "content-type": "application/json" };
 const json = (route, body, status = 200) => route.fulfill({ status, headers: cors, body: JSON.stringify(body) });
 // only for the mocked cases, which model a signed-in viewer: Roblox says who that is in the head of every page
@@ -54,7 +55,8 @@ try {
   await new Promise((r) => setTimeout(r, 1500));
   // ── Case 1: REAL, full redirect chain /users/83410246/profile -> 302 -> request-error -> /banned-users/83410246/profile
   await stage("REAL", async () => {
-    const page = await ctx.newPage(); const errs = [];
+    const page = await ctx.newPage(); const errs = []; let live = null; // Roblox's own list, as the page got it: a live avatar can change (21 items on 2026-12-15, 20 now)
+    page.on("response", (r) => { if (r.ok() && r.request().method() === "GET" && /avatar\.roblox\.com\/v2\/avatar\/users\/83410246\/avatar$/.test(r.url())) r.json().then((x) => { live = x.assets; }, () => {}); });
     page.on("pageerror", (e) => errs.push(e.message + " " + (e.stack ?? "")));
     await page.goto("https://www.roblox.com/users/83410246/profile", { waitUntil: "domcontentloaded" }).catch(() => {});
     await page.waitForURL(/\/banned-users\/83410246\/profile/, { timeout: 15000 }).catch(() => {});
@@ -63,18 +65,21 @@ try {
     // the prices come after the items
     const d = await readAll(page, { wearing: (l) => l.length >= 12 && l.some((x) => x.sub), friends: () => true, groups: () => true }), counts = d.chips.map((c) => Number(/\((\d+)\)/.exec(c)[1]));
     console.log("   ", JSON.stringify(d));
+    const all = live?.length ?? 0, ids = (l) => [...l].map(Number).sort((a, b) => a - b).join();
+    check("REAL: Roblox's own answer was read, with more than the first 12 items", all > 12, `${all} items, ${new Set(live?.map((a) => a.id)).size} different`);
     // "Show all" draws the rest: every worn item has its card
     const more = page.locator(`${WEAR} .more button`), worn = new Set();
     await press(more).catch(() => {});
-    await settle("all 21 cards", async () => { for (const l of [`${WEAR} h2`, `${WEAR} .more`]) { await page.locator(l).first().evaluate((e) => e.scrollIntoView({ block: "center", behavior: "instant" })); await page.waitForTimeout(150); for (const x of (await read(page)).worn) worn.add(x.href); } return worn.size >= 21; });
-    check("REAL: a card for each of the 21 worn items", worn.size === 21, String(worn.size));
+    await settle("all cards", async () => { for (const l of [`${WEAR} h2`, `${WEAR} .more`]) { await page.locator(l).first().evaluate((e) => e.scrollIntoView({ block: "center", behavior: "instant" })); await page.waitForTimeout(150); for (const x of (await read(page)).worn) worn.add(x.href); } return worn.size >= all; });
+    const cards = ids([...worn].map((x) => /\/catalog\/(\d+)/.exec(x)?.[1])), want = ids((live ?? []).map((a) => a.id));
+    check("REAL: a card for each worn item, and no other", all > 0 && cards === want, `\n    got  ${cards}\n    want ${want}`);
     check("REAL: name + @user", d.name === "KT R0BIN");
     check("REAL: Banned tag, joined date, id chips", d.badges[0] === "Banned" && d.badges.includes("Joined Apr 22, 2015") && d.badges.includes("ID 83410246"), d.badges.join(","));
-    check("REAL: 21 worn items (All pill)", /^All /.test(d.chips[0]) && counts[0] === 21, String(counts[0]));
-    check("REAL: category pills (>=4, counts sum to 21)", d.chips.length >= 5 && counts.slice(1).reduce((n, c) => n + c, 0) === 21, d.chips.join(" / "));
+    check("REAL: every worn item is counted (All pill)", all > 0 && /^All /.test(d.chips[0]) && counts[0] === all, `${counts[0]} of ${all}`);
+    check("REAL: category pills (>=4, counts sum to all of them)", all > 0 && d.chips.length >= 5 && counts.slice(1).reduce((n, c) => n + c, 0) === all, d.chips.join(" / "));
     check("REAL: prices loaded", d.worn.some((x) => x.sub), d.worn.map((x) => x.sub).join());
     check("REAL: body colour swatches (6)", d.swatches === 6);
-    check("REAL logged-out: 3D needs login -> one-line note, viewer removed, grid kept", /^Log in to Roblox to see this avatar in 3D/.test(d.note ?? "") && !d.view3d && d.worn.length === 12, d.note); // the first 12; "Show all 21" has the rest
+    check("REAL logged-out: 3D needs login -> one-line note, viewer removed, grid kept", /^Log in to Roblox to see this avatar in 3D/.test(d.note ?? "") && !d.view3d && d.worn.length === 12, d.note); // the first 12; "Show all" has the rest
     check("REAL: games grid has the public game", d.games.length === 1 && /roblox boombox test/.test(d.games[0].name) && /\/games\/7080954857(\/|$)/.test(d.games[0].href) && d.games[0].sub === "801 visits", JSON.stringify(d.games));
     check("REAL: the profile's Currently Wearing did not mount", !d.profileWear);
     check("REAL: no page errors", noRbx(errs).length === 0, noRbx(errs).join("|"));
@@ -90,7 +95,7 @@ try {
     await page.route("https://users.roblox.com/v1/users/*", (r) => /\/v1\/users\/\d+$/.test(r.request().url()) ? json(r, { id: Number(/users\/(\d+)/.exec(r.request().url())[1]), name: "mockbanned", displayName: "Mock Banned", created: "2019-03-05T23:59:00Z", isBanned: banned, description: "hello from mock" }) : json(r, { id: 1, name: "mockviewer", displayName: "Mock Viewer" }));
     // the header portrait (shared/revealApi.ts) reads the v2 avatar before its 2D render: without this it went to the LIVE site
     // and the portrait gave up before rendering. Case 5 registers its own v2 route later (later routes win).
-    await page.route("https://avatar.roblox.com/v2/avatar/users/*/avatar", (r) => json(r, { playerAvatarType: "R15", scales: { height: 1 }, bodyColor3s: { headColor3: "AF9483", torsoColor3: "AF9483", rightArmColor3: "AF9483", leftArmColor3: "AF9483", rightLegColor3: "AF9483", leftLegColor3: "AF9483" }, assets: assets.map((a) => ({ ...a, currentVersionId: 1 })) }));
+    await page.route("https://avatar.roblox.com/v2/avatar/users/*/avatar", (r) => json(r, { playerAvatarType: "R15", scales: { height: 1, width: 1, head: 1, depth: 1, proportion: 0, bodyType: 0 }, bodyColor3s: { headColor3: "AF9483", torsoColor3: "AF9483", rightArmColor3: "AF9483", leftArmColor3: "AF9483", rightLegColor3: "AF9483", leftLegColor3: "AF9483" }, assets: assets.map((a) => ({ ...a, currentVersionId: 1 })) }));
     await page.route("https://avatar.roblox.com/v1/users/*/avatar", (r) => json(r, { playerAvatarType: "R15", bodyColors: { headColorId: 1, torsoColorId: 23, rightArmColorId: 1, leftArmColorId: 1, rightLegColorId: 194, leftLegColorId: 194 }, scales: {}, assets }));
     await page.route("https://catalog.roblox.com/v1/catalog/items/details", (r) => json(r, { data: [{ id: 1003, name: "Shirt of Doom" }, { id: 1001, name: "Hat", price: 75 }, { id: 1002, name: "Rare", itemRestrictions: ["Limited"], lowestResalePrice: 5000 }] }));
     await page.route("https://thumbnails.roblox.com/v1/**", (r) => {
@@ -129,7 +134,7 @@ try {
     await page.waitForURL(/\/banned-users\/777\/profile/, { timeout: 10000 }).catch(() => {});
     check("MOCK banned: redirected via request-error", /\/banned-users\/777\/profile/.test(page.url()), page.url());
     await page.locator(`${WEAR} a.tile`).first().waitFor({ timeout: 10000 }).catch(() => {});
-    const d = await readAll(page, { wearing: (l) => l.length === 4 && l.every((x) => x.sub), friends: (l) => l.length === 2 && l.every((f) => f.sub && !/^ID /.test(f.name)), groups: (l) => l.length === 2, games: (l) => l.length === 2 }), row = (l) => l.map((x) => `${x.href}|${x.name}|${x.sub}`).join(";"), prices = d.worn.map((x) => x.sub), errorText = await page.evaluate(() => document.body.innerText.includes("Something went wrong"));
+    const d = await readAll(page, { wearing: (l) => l.length === 4 && l.filter((x) => x.sub).length >= 3, friends: (l) => l.length === 2 && l.every((f) => f.sub && !/^ID /.test(f.name)), groups: (l) => l.length === 2, games: (l) => l.length === 2 }), row = (l) => l.map((x) => `${x.href}|${x.name}|${x.sub}`).join(";"), prices = d.worn.map((x) => x.sub), errorText = await page.evaluate(() => document.body.innerText.includes("Something went wrong"));
     console.log("   ", JSON.stringify(d));
     check("MOCK banned: name, tag, description, joined (UTC-stable)", d.name === "Mock Banned" && d.badges[0] === "Banned" && d.about === "hello from mock" && d.badges.includes("Joined Mar 5, 2019"), d.badges.join(","));
     check("MOCK banned: pills All(4)/Accessories(2)/Clothing(1)/Animations(1)", d.chips.join("|") === "All (4)|Accessories (2)|Clothing (1)|Animations & emotes (1)", d.chips.join("|"));
@@ -199,7 +204,7 @@ try {
     page.on("pageerror", (e) => errs.push(e.message + " " + (e.stack ?? "")));
     await page.emulateMedia({ reducedMotion: "reduce" });
     await mockApis(page, { banned: true, assets: [{ id: 1001, name: "Cool Hat", assetType: { id: 8, name: "Hat" } }, { id: 1003, name: "Shirt of Doom", assetType: { id: 11, name: "Shirt" } }], games: [] });
-    await page.route("https://avatar.roblox.com/v2/avatar/users/*/avatar", (r) => json(r, { playerAvatarType: "R6", scales: { height: 1 }, bodyColor3s: { headColor3: "AF9483", torsoColor3: "AF9483", rightArmColor3: "AF9483", leftArmColor3: "AF9483", rightLegColor3: "AF9483", leftLegColor3: "AF9483" }, assets: [{ id: 1001, assetType: { id: 8, name: "Hat" }, currentVersionId: 7 }, { id: 1003, assetType: { id: 11, name: "Shirt" }, currentVersionId: 8 }] }));
+    await page.route("https://avatar.roblox.com/v2/avatar/users/*/avatar", (r) => json(r, { playerAvatarType: "R6", scales: { height: 1, width: 1, head: 1, depth: 1, proportion: 0, bodyType: 0 }, bodyColor3s: { headColor3: "AF9483", torsoColor3: "AF9483", rightArmColor3: "AF9483", leftArmColor3: "AF9483", rightLegColor3: "AF9483", leftLegColor3: "AF9483" }, assets: [{ id: 1001, assetType: { id: 8, name: "Hat" }, currentVersionId: 7 }, { id: 1003, assetType: { id: 11, name: "Shirt" }, currentVersionId: 8 }] }));
     await page.route("https://avatar.roblox.com/v1/avatar/render", (r) => {
       if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors });
       const body = r.request().postDataJSON();
@@ -219,16 +224,19 @@ try {
     const view = page.locator(`${WEAR} .view`), cv = view.locator("canvas"), turn = view.locator("button[aria-pressed]:has-text('rotat')");
     await view.locator("canvas[data-frames]").waitFor({ timeout: 15000 }).catch(() => {});
     await settle("the note", async () => /items/.test((await read(page)).note ?? "") && !/Building/.test((await read(page)).note));
-    await cv.scrollIntoViewIfNeeded(); await page.waitForTimeout(800);
-    const has = (await cv.count()) === 1, c0 = has ? await cv.evaluate((c) => ({ ...c.dataset })) : {}, s5 = await read(page);
+    const has = (await cv.count()) === 1;
+    if (has) await cv.scrollIntoViewIfNeeded(); await page.waitForTimeout(800);
+    const c0 = has ? await cv.evaluate((c) => ({ ...c.dataset })) : {}, s5 = await read(page);
     const s0 = { ok: has, tris: c0.tris, frames: Number(c0.frames), yaw: c0.yaw, dist: c0.dist, pressed: await turn.getAttribute("aria-pressed", { timeout: 3000 }).catch(() => null), note: s5.note, tiles: s5.worn.length,
-      above: await view.evaluate((v) => { const first = v.getRootNode().querySelector("[data-rx-section=wearing] a.tile"); return !!first && !!(v.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING) && v.getBoundingClientRect().bottom <= first.getBoundingClientRect().top; }) };
+      above: has && await view.evaluate((v) => { const first = v.getRootNode().querySelector("[data-rx-section=wearing] a.tile"); return !!first && !!(v.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING) && v.getBoundingClientRect().bottom <= first.getBoundingClientRect().top; }) };
     console.log("   ", JSON.stringify(s0), "cdn:", cdnHits.join(","));
     check("MOCK 3D: render polled Pending->Completed (2 POSTs), 3d config, hex colours, asset ids", renders === 2 && renderBody?.thumbnailConfig?.thumbnailType === "3d" && renderBody?.avatarDefinition?.bodyColors?.headColor === "#AF9483" && renderBody?.avatarDefinition?.assets?.map((a) => a.id).join() === "1001,1003", `renders=${renders}`);
     check("MOCK 3D: CDN manifest/obj/mtl/texture fetched (hash -> tN host)", ["t1.rbxcdn.com/mockjson", "objhash", "mtlhash", "texhash"].every((k) => cdnHits.some((h) => h.endsWith(k))), cdnHits.join(","));
     check("MOCK 3D: canvas drew 84 triangles", s0.ok && s0.tris === "84" && s0.frames > 0, JSON.stringify(s0));
     check("MOCK 3D: viewer above the item grid, grid kept, success note", s0.above && s0.tiles === 2 && /^Rebuilt by Roblox/.test(s0.note ?? ""), JSON.stringify(s0));
-    check("MOCK 3D: reduced motion -> auto-rotate off, no frames while idle", s0.pressed === "false" && Number(await cv.getAttribute("data-frames")) === s0.frames);
+    check("MOCK 3D: reduced motion -> auto-rotate off, no frames while idle", has && s0.pressed === "false" && Number(await cv.getAttribute("data-frames")) === s0.frames);
+    check("MOCK 3D: there is a model to look at, turn and zoom", has);
+    if (has) { // without one the portrait below is still checked
     // pixels: the model covers a real part of the view (not blank / not a sliver)
     const cover = async () => { const png = await view.screenshot();
       return page.evaluate(async (b64) => { const img = new Image(); img.src = "data:image/png;base64," + b64; await img.decode();
@@ -250,6 +258,7 @@ try {
     await press(turn); await page.waitForTimeout(600);
     const f1 = Number(await cv.getAttribute("data-frames"));
     check("MOCK 3D: auto-rotate toggle starts the loop", (await cv.getAttribute("data-frames")) && f1 > f0 + 5 && (await turn.getAttribute("aria-pressed")) === "true", `${f0}->${f1}`);
+    }
     const face = page.locator("#rx-banned .face");
     await face.locator("img").waitFor({ timeout: 8000 }).catch(() => {});
     await settle("it has faded in", () => face.evaluate((e) => { const i = e.querySelector("img"); return !!i && getComputedStyle(i.parentElement).opacity === "1"; }), 3000);
