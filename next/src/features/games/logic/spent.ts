@@ -97,8 +97,8 @@ export type SpentScan = ReturnType<typeof spentScan>;
 /** What the total covers, in one sentence. */
 export function coverage(state: SpentState, t: SpentTotals, date: (ms: number) => string): string {
   const n = `${t.scanned.toLocaleString("en-US")} purchase${t.scanned === 1 ? "" : "s"}`, since = t.oldest === null ? "" : `, back to ${date(t.oldest)}`;
-  if (state === "done") return `Your whole history: ${n}${since}.`;
+  if (state === "done") return `Read ${n}${since}. That is your whole history.`;
   if (state === "capped") return `From your last ${n}${since}. Older purchases are not in this total.`;
   if (state === "failed") return t.scanned ? `Roblox stopped answering. So far: your last ${n}${since}.` : "Roblox didn't answer.";
-  return `So far: your last ${n}${since}.`;
+  return `So far: your last ${n}${since}. Older purchases are not included yet.`;
 }

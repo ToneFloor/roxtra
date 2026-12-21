@@ -1,6 +1,6 @@
 // How Limiteds and their worth look: three totals, a row of the best ones, and the small marks on a card. For the inventory panel and the
 // profile card. Unknown is said, never shown as 0; a list that isn't complete says "at least".
-import { h } from "../../../core";
+import { h, hides } from "../../../core";
 import { thumb } from "../../../core/lookups";
 import { icon, mask, type Child } from "../../../ui";
 import { badge, rollingNumber, shelf } from "../../../ui/flow.shared";
@@ -61,7 +61,7 @@ export function valuesView(life: Life, o: { best: number; mine: boolean }): { el
   const many = h("span", { class: "muted" }, "Limiteds"), one = (label: HTMLElement, n: HTMLElement) => h("div", null, label, h("b", { class: "num" }, n));
   const sums = [one(what, value.el), one(h("span", { class: "muted" }, "RAP"), rap.el), one(many, count.el)] as const;
   let exact = [0, 0], drawn = "";
-  sums.slice(0, 2).forEach((el, i) => tooltip(el, () => robux(exact[i]!)));
+  sums.slice(0, 2).forEach((el, i) => tooltip(el, () => (o.mine && hides("robux") ? "" : robux(exact[i]!))));
   const row = h("div", { class: "sums" }, sums);
   return {
     el: h("div", null, o.mine ? mask(row, "robux") : row, best, foot),

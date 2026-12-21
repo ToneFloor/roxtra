@@ -2,6 +2,7 @@
 import { h } from "../../core";
 import { button } from "../../ui";
 import { select } from "../../ui/float.shared";
+import { emptyState, swap } from "../../ui/flow.shared";
 import { checkbox, searchField } from "../../ui/forms.shared";
 import { table } from "../../ui/list.shared";
 import { lastOnline, readPage, roles as readRoles, sorry, usersUrl } from "./api";
@@ -14,7 +15,20 @@ import { person } from "./picture";
 const ALL = 100, ASK = 200; // pages of 100 for "Load all"; members asked at once about when they were last online
 type Row = { readonly m: Member; readonly seen: string | undefined; readonly picked: boolean };
 
+/** Drawn again when the bulk setting changes. The old view ends, and a run in it too. */
 export async function members(c: Tools): Promise<HTMLElement> {
+  let life = new AbortController();
+  const make = () => { life.abort(); const mine = life = new AbortController(); c.life.signal.addEventListener("abort", () => mine.abort(), { signal: mine.signal }); return view({ ...c, life: mine }); };
+  const box = h("div", null, await make());
+  if (c.my?.changeRank || c.my?.remove) c.page.watch(["groups.configBulk"], () => {
+    if (c.life.signal.aborted) return;
+    const next = make(), mine = life;
+    next.catch(() => emptyState({ title: "Could not load the members", text: "Reload the page and try again." })).then((el) => { if (!mine.signal.aborted) void swap(box, el); });
+  });
+  return box;
+}
+
+async function view(c: Tools): Promise<HTMLElement> {
   const roles: Role[] = await readRoles(c.life, c.gid).catch(() => []); // without them the list still works, only the filter is empty
   const seen = new Map<number, string>(), picked = new Set<number>(), drawn = new Map<number, Row>();
   let roleId = 0, q = "", note = "", asking = false;

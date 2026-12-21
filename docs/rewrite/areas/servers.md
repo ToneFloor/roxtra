@@ -483,7 +483,7 @@ All motion uses the kit. No feature writes its own transition. With reduced moti
 
 | Area | Uses |
 |---|---|
-| `discover-chat` | The tracker's minute check, to share one presence request. New: `onOwnPresence(fn)` |
+| `discover-chat` | The tracker's minute check, to share one presence request. New: `rideAlong(rider)` |
 | `mcp` | `private/model.ts` parser and name limit, `launch/ticket.ts` |
 | `home-friends` | `playtime/model.ts` and `store.ts`, for the playtime strip |
 | `catalog-buying` | The launcher, `pick.ts`, the server parser. I use their check for who owns a tile's Play button |
@@ -595,3 +595,73 @@ Each must fail when its rule is broken.
 - Which invite link format Roblox returns now.
 - If a paid game's buy button sits in the Play box.
 - The exact answers of Roblox for private server writes. The old tests use made-up ones.
+
+## 8. Status (phase 2, 2026-12-21)
+
+Sections 0 to 7 are the phase 1 spec. Where they differ from this section, this one is true.
+
+**Built: all 24 feature lines of section 1, and the 7 under "Missing in `FEATURES.md`".** The gaps against RoValra in section 1 stay open, as written there.
+
+### Checked, and not checked
+
+- Unit tests: `node --test next/test/servers/*.test.mjs`, 33 pass on the last full run in Cloud. After it only the account check in `queue/card.ts` and its browser line were added. Those two never ran. The same goes for the two new questions before removing a link and clearing recents.
+- Browser scripts with mocks: `list`, `private`, `playtime` and `join` each passed once in Cloud, before later merges. They now run on the owner's PC only.
+- Nobody else reviewed the money, login and saved-data code. I reread it myself: `private/change.ts`, `private/io.ts`, `playtime/tracker.ts`, `playtime/store.ts`, `worker.ts`, `queue/card.ts`, `launch/*`. Found and fixed: the queue could open Roblox for another account when you switched while it waited.
+- Never checked on the real site: everything in 7.5, and all selectors of signed-in pages.
+
+### Scripts for the PC
+
+`node next/build.mjs --test`, then `RX_OUT=dist-next-test node next/test/servers/<name>.browser.mjs` for `list`, `private`, `playtime`, `join`. `RX_SHOTS=<folder>` saves pictures.
+
+Old scripts that cover this area: `e2e-servers`, `e2e-queuejoin`, `e2e-playtime`, `e2e-privateserver`, `e2e-roulette`. They touch it too: `e2e-gameoverview`, `e2e-tiles`, `e2e-home`, `e2e-play-layout`, `e2e-streamer`, `e2e-accounts`, `e2e-settings`.
+
+### Different from the spec
+
+- The picture notice is one line with a small picture and names.
+- The queue asks Roblox who is signed in before it opens anything. Another account, or no answer: Roblox stays closed and a link says why.
+- Playtime from before accounts were told apart is taken over by the minute check or the Playtime page, not by the label under the game title. A page on roblox.com may not move that many keys.
+- Dice and arrow load the server code on the first point, focus or press, not at page start.
+- Removing a saved private server link and clearing the recent servers ask first (decision 45). Forgetting one recent server does not.
+- The label under the game title has a plain browser tooltip. The kit's would cost 10 KB at page start.
+
+### Old checks that changed
+
+| Old check | Now | Why |
+|---|---|---|
+| Server cards in Roblox's markup | One own card per server, in a closed root | 0.6 |
+| Sort select, filters in the bar, recents as a fold | Kit select, Filters window, a tab | New design |
+| 24 cards, 34 after Load more | Same counts | 0.5 |
+| Confirm found in the page | The kit's `alertdialog` | Closed root |
+| `notice`: an unknown streamer preset shows names | It hides them | The core's rule |
+| `playtime-bg`: alarm with `delayInMinutes` | Only `periodInMinutes` | The core sets alarms |
+| Playtime range buttons with `data-range` | Kit segments | New design |
+| Export and Delete as buttons | In the menu `#pt-more` | New design |
+| Roulette's own selects and buttons | Kit selects, `#rx-roul-spin`, `#rx-roul-go` | New design |
+| Queue elements in the page | `[data-rx]` inside the root of `#rx-qj` (open in test builds) | New design |
+
+### Needs
+
+- **ui:** `reorder` on a list that is not in the page removes every row, because it takes "not connected" for "gone". I go through `servers/move.ts` until then.
+- **settings-ui:** the text of `servers.psQuick` in `text/games.ts` says "Each click takes effect immediately". Every tick asks first now.
+- **core (build), blocks friend notifications:** the worker build packs every `import("./x")` it meets in a `public.ts`, also in functions the worker never uses. `servers/public` has `import("./launch/join")`, which needs the UI kit, so `checkWorker` stops the build as soon as a worker file imports `servers/public`. CORE.md promises the opposite: "Page code in it that the worker does not use falls away". Fix in `next/build.mjs`, at `workerParts`: let `workerPlugin` report into a second map, and after each worker bundle move only the names whose `rx-part:<name>` is still in the output text to `workerParts`. Not tried, builds don't run on Cloud.
+- **discover-chat, after that fix:** one line at the top level of its `worker.ts`: `rideAlong(friendRider(() => asker(20_000)))`, with `rideAlong` from `../servers/public`. My side needs nothing more: `next/test/servers/friends.test.mjs` runs both sides joined exactly like that.
+- **avatar:** the per-game outfit should start the game through `pressPlay` from `servers/public`, so a play mode still counts.
+- **FEATURES.md:** add the 7 lines from section 1. The private server ticks now ask first.
+
+### Private parts (streamer mode)
+
+- `friends`: friends' names and faces on cards, in the notice, in the queue card and on private servers.
+- `servers`: names, owners and saved links of private servers.
+- `robux`: the renewal price where it is masked today.
+
+### Bytes at page start
+
+All areas together, KB, from the last build in Cloud on 2026-12-21.
+
+| Page | 0.8.0 | Limit | Now |
+|---|---|---|---|
+| game | 182.8 | 91.4 | 79.6 |
+| charts | 122.3 | 61.2 | 49.0 |
+| private server | 43.1 | 21.5 | **21.1, close** |
+| profile | 131.7 | 65.8 | 62.2 |
+| home | 132.9 | 66.4 | 36.8 |

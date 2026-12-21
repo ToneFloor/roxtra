@@ -120,7 +120,7 @@ export const start: Start = async (ctx) => {
   // servers you joined with ROXTRA
   const recentList = h("ul", { id: "rx-recent", class: "lines" });
   const forget = (id?: string) => void (uid ? changeSaved(uid, SAVED.recent, openRecent, (now) => removeRecent(now, placeId, id)) : Promise.reject()).catch(() => { note = "Could not change your recent servers."; draw(); });
-  const clear = button({ label: "Clear", kind: "quiet", size: "s", onPress: () => forget() });
+  const clear = button({ label: "Clear", kind: "quiet", size: "s", onPress: () => void import("./ask").then((m) => m.sureClear()).then((yes) => { if (yes && !ctx.signal.aborted) forget(); }, () => { note = "Could not ask. Nothing was cleared."; draw(); }) });
   clear.el.id = "rx-recent-clear";
   const recents = disclosure({ label: "Recent servers", body: h("div", { class: "part" }, recentList, h("div", null, clear.el)) });
   recentBox.append(recents.el);

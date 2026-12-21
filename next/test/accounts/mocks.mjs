@@ -59,7 +59,19 @@ export async function openAccounts(settings = {}) {
     async own(p) { const page = await ctx.newPage(); page.on("pageerror", (e) => b.errors.push(String(e))); await page.goto(this.url(p)); await page.waitForTimeout(300); await page.bringToFront(); return page; },
     async site(at = "/home") { const page = await ctx.newPage(); page.on("pageerror", (e) => b.errors.push(String(e))); await page.goto("https://www.roblox.com" + at); return page; } };
 }
-export const until = async (what, test, ms = 8000) => { for (const end = Date.now() + ms; ;) { if (await test()) return; if (Date.now() > end) throw new Error("never happened: " + what); await new Promise((r) => setTimeout(r, 50)); } };
+export const until = async (what, test, ms = 20_000) => { for (const end = Date.now() + ms; ;) { if (await test()) return; if (Date.now() > end) throw new Error("never happened: " + what); await new Promise((r) => setTimeout(r, 50)); } };
+/** Waits until a control is fully faded in and stays. The kit takes no press and no Enter before it is at least half there: a person can't be that
+ *  fast, a script can, and on a busy computer it nearly always is. */
+export async function solid(where) {
+  await until("the control is fully there: " + where, () => where.evaluate((e) => {
+    let o = 1;
+    for (let x = e; x; x = x.parentElement ?? x.getRootNode().host) { if (x.hasAttribute("data-rx-leaving")) return false; o *= Number(getComputedStyle(x).opacity); if (x.matches(":modal,:popover-open")) break; }
+    return o > 0.95;
+  }).catch(() => false));
+  return where;
+}
+export const press = async (where) => (await solid(where)).click();
+export const enter = async (where) => (await solid(where)).press("Enter");
 /** The kit's confirm, in a page or in our frame: type its word if it has one, wait until its button wakes up, press. On a busy computer
  *  the kit may ignore a press (the page stood still just then) and wants another one. */
 export async function agree(where, button, word) { const win = where.locator("dialog[open]").last(); if (word) { await win.locator(".k-word").click(); await win.locator(".k-word").pressSequentially(word); } 
