@@ -432,6 +432,7 @@ Changed on purpose, for the user:
 Unit (all others are ported with their assertions unchanged):
 
 - Scenario 3f and `worker-wakes`: there is no cookie or navigation listener any more, so nothing to wake. Navigation is simulated by a new document id.
+- BG "rotated": a pasted login that Roblox renews during its check is now accepted, and the browser gets its own login back. 0.8.0 left the pasted account signed in and asked. The cost: if you sign in to that same account in another tab in that very second, that sign-in is undone unless you press Save. A sign-in as anybody else is still refused and kept.
 - `normalizeStore(null)` is now refused as damaged. An absent vault is still an empty one.
 - The test of `unlockedStore` is gone with that function.
 - The switcher tests read the view model (`window/model.ts`). The first question (`check: false`) is not counted.

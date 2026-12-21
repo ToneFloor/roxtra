@@ -44,6 +44,7 @@ test("a limit is saved only while it is still the limit it was compared with; a 
   const { env, saved } = page({ ok: false }), r = await importFile(JSON.stringify({ "profile.copyOutfitCap": 500 }), env);
   assert.deepEqual(saved[0], { patch: { "profile.copyOutfitCap": 500 }, expected: { "profile.copyOutfitCap": DEFAULTS["profile.copyOutfitCap"] } });
   assert.equal(r.title, "Settings could not be imported");
+  assert.equal(r.saved, false, "the first line is read out as an alert");
 });
 test("friend data: merged, what did not fit is named, junk and a failure are said", async () => {
   const file = (friends) => JSON.stringify({ "roxtra.friendData": friends }), good = file({ v: 1, accounts: { 42: { pins: [7] } } });
