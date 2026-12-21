@@ -4,7 +4,7 @@ import { tooltip } from "../../../ui/float.shared";
 import { reorder } from "../../../ui/flow.shared";
 import { iClose } from "../../../ui/icons";
 import { toast } from "../../../ui/toast.shared";
-import { setGone } from "./hidden.shared";
+import { setGone } from "./gone.shared";
 import { say } from "./launch";
 import { TILE } from "./logic";
 import { complete, gameOf, letGo, tileBtn, tilePart } from "./overlay.shared";

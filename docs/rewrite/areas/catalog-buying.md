@@ -525,7 +525,10 @@ All 33 settings in the tables of section 1 are built, plus the payment gate and 
 
 ### For other areas (`public.ts`)
 
-`payments`, `paymentRecord`, `onPurchase`, `tileHasPlay`, `openSearchWith`, `openTester`, `parseRefs`. New since the first push: `onPurchase(ctx, run)` for `trades-money`, `openSearchWith` for `discover-chat`, `openTester` for `items`.
+`payments`, `paymentRecord`, `onPurchase`, `tileHasPlay`, `openSearchWith`, `openTester`, `parseRefs`. New since the first push: `onPurchase(ctx, run)` for `trades-money`, `openSearchWith` for `discover-chat`.
+
+- **"Test on avatar" in `items`:** `openTester(ctx, [{ id, kind: "asset" }], button)`, for a bundle `kind: "bundle"`. Show the button while `avatar.ugcTester` is on.
+- **Every buy goes through the kit's `confirm` and the gate (decisions 24 and 45).** Read in the code: quick buy, copy outfit (`profile`) and private server renewal (`servers`). No other page code names a purchase address.
 
 ### Sizes (KB, minified)
 
