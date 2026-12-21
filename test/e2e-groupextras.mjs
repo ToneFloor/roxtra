@@ -231,7 +231,7 @@ try {
     await routeCommunities(page, 10);
     await openList(); await page.waitForSelector(".rx-gx-folder", { timeout: 8000 });
     // delete the folder: every community stays
-    await page.hover(".rx-gx-folder"); await press(page.locator(".rx-gx-more"));
+    await page.hover(".rx-gx-more"); await press(page.locator(".rx-gx-more")); // it is paler until the mouse is on it
     const del = page.getByRole("menuitem", { name: /^Delete folder/ });
     await del.waitFor(); const delBox = await del.boundingBox();
     check("Delete folder in the menu has a real target (>= 24px wide and tall)", delBox.width >= 24 && delBox.height >= 24, `${delBox.width}x${delBox.height}`);
