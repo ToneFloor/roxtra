@@ -1,8 +1,6 @@
 import type { Sortable } from "../api";
-import { attr, h } from "../dom";
-import { use } from "../style";
-import { MS, run } from "./engine";
-import { reorder } from "./layout";
+import { reorder } from "../flow.shared";
+import { attr, h, MS, run, use } from "../index";
 
 const CSS = `
 [data-rx-grip]{cursor:grab;touch-action:none}

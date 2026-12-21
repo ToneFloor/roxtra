@@ -2,10 +2,9 @@
 //   node --test next/test/ui/motion.test.mjs
 import assert from "node:assert/strict";
 import fs from "node:fs"; import path from "node:path"; import { test } from "node:test"; import { fileURLToPath } from "node:url";
-import * as esbuild from "esbuild";
+import { load } from "../kit.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.."), ui = path.join(root, "next/src/ui");
-const load = async (code, dir = ui) => { const o = await esbuild.build({ stdin: { contents: code, resolveDir: dir, loader: "ts" }, bundle: true, format: "esm", write: false }); return import("data:text/javascript;base64," + Buffer.from(o.outputFiles[0].text).toString("base64")); };
 
 // ── fakes: elements whose animations finish when the test says so ─────────────
 const media = { matches: false, addEventListener(_, f) { this.f = f; } }, ears = {};
@@ -16,8 +15,8 @@ class El {
   get last() { return this.anims.at(-1); }
   get moving() { return this.anims.filter((a) => a.live).length; }
 }
-Object.assign(globalThis, { HTMLElement: El, matchMedia: () => media, getComputedStyle: (e) => e.now, document: { hidden: false, addEventListener: (k, f) => { ears[k] = f; }, documentElement: { toggleAttribute() {} } } });
-const M = await load(`export * from "./motion/engine"; export { enter, exit } from "./motion/enter"; export { spot } from "./float"; export { range } from "./list"; export { slot } from "./motion/sortable"; export { TOKENS, BASE } from "./tokens";`);
+Object.assign(globalThis, { HTMLElement: El, matchMedia: () => media, getComputedStyle: (e) => e.now, document: { hidden: false, addEventListener: (k, f) => { ears[k] = f; }, documentElement: { still: false, toggleAttribute(_, on) { this.still = on; }, hasAttribute() { return this.still; } } } });
+const M = await load(null, { code: `export * from "./ui/motion/engine"; export { enter, exit } from "./ui/motion/enter"; export { spot } from "./ui/float"; export { range } from "./ui/list"; export { slot } from "./ui/motion/sortable"; export { TOKENS, BASE } from "./ui/tokens";` });
 
 test("enter runs to the end and leaves nothing behind", async () => {
   const el = new El(), p = M.enter(el);
@@ -100,7 +99,7 @@ test("text colours are readable on every Roblox surface, both themes", () => {
   const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255), lin = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
   const lum = (h) => { const [r, g, b] = rgb(h).map(lin); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }, ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
   assert.ok(ratio("#ff8a80", "#ffffff") < 4.5, "the check itself can fail");
-  const get = (part, k) => new RegExp(`--rx-${k}:(#[0-9a-f]{6})`).exec(part)?.[1], [light, dark] = [M.TOKENS.split("body.dark-theme")[0], M.TOKENS.split("body.dark-theme")[1]];
+  const get = (part, k) => new RegExp(`--rx-${k}:(#[0-9a-f]{6})`).exec(part)?.[1], [light, dark] = [M.TOKENS.split(":where(body.dark-theme)")[0], M.TOKENS.split(":where(body.dark-theme)")[1]];
   for (const [part, surfaces] of [[light, ["#ffffff", "#f7f7f8"]], [dark, ["#121215", "#191a1f", "#202227"]]]) for (const k of ["pos", "neg", "warn", "brand"]) for (const s of surfaces) assert.ok(ratio(get(part, k), s) >= 4.5, `${k} on ${s}`);
 });
 
