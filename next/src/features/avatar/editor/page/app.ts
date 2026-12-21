@@ -46,7 +46,7 @@ export function openEditor(ctx: Ctx, hello: Hello, host: (s: Say) => void): void
   const root = h("div", { style: { height: "100%" } });
   document.body.append(root);
   const { box } = mount(root, { signal: ctx.signal, closed: true, css: VIEW_CSS + CSS });
-  const prefs = readPrefs(), store = makeStore(structuredClone(EMPTY) as never), stage = makeStage(ctx, hello.me, prefs, hello.theme === "dark"), prefRuns = new Set<() => void>(), spot = firstSpot(), right = h("div", { class: "right" });
+  const prefs = readPrefs(), store = makeStore(structuredClone(EMPTY) as never), stage = makeStage(ctx, hello.me, prefs, hello.theme === "dark"), prefRuns = new Set<() => void>(), spot = firstSpot(!!new URLSearchParams(location.search).get("avatarHistory")), right = h("div", { class: "right" });
   let view = part(ctx);
   const e: Editor = {
     ctx, me: hello.me, hello, store, stage, rules: null, prefs: null, host,

@@ -1,4 +1,6 @@
 // What the private servers block shows about your own server. Every field may be missing in Roblox's answer, and missing is never "no".
+import { gameOf, type Ps } from "./parse";
+
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj | null => v && typeof v === "object" && !Array.isArray(v) ? v as Obj : null;
 const flag = (v: unknown): boolean | null => typeof v === "boolean" ? v : null;
@@ -14,6 +16,13 @@ export function normalizeVipDetails(raw: unknown): VipDetails | null {
     expiresAt: known ? end : null, price: typeof price === "number" && Number.isFinite(price) ? price : null,
     renews: flag(s?.["hasRecurringProfile"] ?? s?.["willRenew"] ?? r["willRenew"]), friendsAllowed: flag(obj(r["permissions"])?.["friendsAllowed"]),
   };
+}
+/** The same server for a change and its confirm. Everything is from this one answer about this id. null: the answer is about something else. */
+export function seenServer(raw: unknown, id: string): { d: VipDetails; ps: Ps } | null {
+  const d = normalizeVipDetails(raw), o = obj(raw);
+  if (!d || String(o?.["id"]) !== id) return null;
+  return { d, ps: { id: Number(id), name: typeof o?.["name"] === "string" ? o["name"].trim() : "", active: d.active === true, link: d.link, joinCode: "", game: gameOf(raw),
+    sub: { active: d.renews === true, expired: d.expired, expirationDate: d.expiresAt ? new Date(d.expiresAt).toISOString() : "", price: d.price ?? 0, canRenew: false, insufficient: false, priceChanged: false }, friendsAllowed: d.friendsAllowed === true, users: [] } };
 }
 /** Only Roblox's own two kinds of invite link reach the clipboard. */
 export function safeInviteLink(link: string): string | null {

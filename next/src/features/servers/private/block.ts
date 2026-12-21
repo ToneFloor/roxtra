@@ -9,9 +9,8 @@ import { ApiError, pages, read, viewer } from "../../../core/net";
 import { button, iconButton, mask } from "../../../ui";
 import type { MenuItem } from "../../../ui/api";
 import { openMenu } from "../../../ui/float.shared";
-import { avatar, badge, disclosure, skeleton } from "../../../ui/flow.shared";
+import { avatar, badge, disclosure, reorder, skeleton } from "../../../ui/flow.shared";
 import { confirm } from "../../../ui/window.shared";
-import { move } from "../move";
 import { checkbox, textField } from "../../../ui/forms.shared";
 import { iClose, iLink, iMore, iPin } from "../../../ui/icons";
 import { toast } from "../../../ui/toast.shared";
@@ -19,7 +18,7 @@ import { copy, plain } from "../game/card";
 import { privateJoinUrl, rows } from "../game/model.shared";
 import { changeSaved, readSaved, SAVED, watchSaved, type ServerStore } from "../game/store.shared";
 import { join } from "../public";
-import { canRegenerate, normalizeVipDetails, renewalText, safeInviteLink, type VipDetails } from "./details";
+import { canRegenerate, renewalText, safeInviteLink, seenServer, type VipDetails } from "./details";
 import { change } from "./io";
 import { psUrl, type Change, type Ps } from "./model";
 import { addLink, arrangePrivate, linksFor, LINK_CAP, normalizePrivate, normalizePrivateRows, openPrivate, PRIVATE_CAP, removeLink, toggleHide, togglePin, type PrivateState, type PrivRow, type SavedLink } from "./saved";
@@ -57,13 +56,7 @@ export function block(ctx: Ctx, store: ServerStore): HTMLElement {
 
   // ── your own servers: one more request each, when the row comes on screen ──
   async function ask(r: PrivRow, fresh = false): Promise<Mine | null> {
-    const got = await read(ctx, psUrl(Number(r.id)), { private: true, retry: false, ...(fresh ? { fresh: true } : {}), parse: (raw): Mine | null => {
-      const d = normalizeVipDetails(raw), o = raw as { id?: unknown; name?: unknown; subscription?: { canRenew?: unknown } } | null;
-      if (!d || String(o?.id) !== r.id) return null;
-      return { d, ps: { id: Number(r.id), name: typeof o?.name === "string" ? o.name : r.name, active: d.active === true, link: d.link, joinCode: "", game: { id: 0, name: document.querySelector(".game-title-container h1")?.textContent?.trim() ?? "", rootPlaceId: placeId },
-        sub: { active: d.renews === true, expired: d.expired, expirationDate: d.expiresAt ? new Date(d.expiresAt).toISOString() : "", price: d.price ?? 0, canRenew: false, insufficient: false, priceChanged: false }, friendsAllowed: d.friendsAllowed === true, users: [] } };
-    } });
-    return got;
+    return await read(ctx, psUrl(Number(r.id)), { private: true, retry: false, ...(fresh ? { fresh: true } : {}), parse: (raw) => seenServer(raw, r.id) });
   }
   const load = async (r: PrivRow, fresh = false) => { try { details.set(r.id, await ask(r, fresh)); } catch { if (!details.get(r.id)) details.set(r.id, null); } if (!ctx.signal.aborted) cards.get(r.id)?.draw(); };
   /** Rejects when it did not happen, so a tick flips back by itself. */
@@ -123,7 +116,7 @@ export function block(ctx: Ctx, store: ServerStore): HTMLElement {
     const { shown, hidden } = arrangePrivate(list, state), all = [...shown, ...(showHidden ? hidden : [])];
     title.textContent = `Private servers (${shown.length})`;
     hiddenLink.el.hidden = !hidden.length; hiddenLink.set({ label: showHidden ? "Hide the hidden" : `${hidden.length} hidden: show` });
-    move(servers, () => {
+    void reorder(servers, () => {
       const keep = new Set(all.map((r) => r.id));
       for (const [id, c] of cards) if (!keep.has(id)) { cards.delete(id); c.el.remove(); }
       let at = servers.firstElementChild;
@@ -158,7 +151,7 @@ export function block(ctx: Ctx, store: ServerStore): HTMLElement {
   function drawLinks(): void {
     const mine = linksFor(state, placeId), old = new Map([...links.children].map((e) => [(e as HTMLElement).dataset["url"], e]));
     const label = saved.el.querySelector("button>span"); if (label) label.textContent = `Saved links (${mine.length})`;
-    move(links, () => links.replaceChildren(...mine.map((l) => {
+    void reorder(links, () => links.replaceChildren(...mine.map((l) => {
       const same = old.get(l.url);
       if (same && !same.hasAttribute("data-rx-leaving")) return same;
       const open = button({ label: "Open", size: "s", href: l.url }).el;

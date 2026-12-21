@@ -32,7 +32,8 @@ export function gateFor(ctx: Pick<Ctx, "signal">): Gate {
   return createGate({
     read: (url) => read(ctx, url, { fresh: true, private: true, retry: false, parse: (v) => v }),
     // no request starts after 60 s: later, the record lets another tab try again
-    send: async (r, as) => answerOf(await write<unknown>({ signal: AbortSignal.any([ctx.signal, AbortSignal.timeout(60_000)]) }, r.url, { as, method: r.method ?? "POST", body: r.body, timeout: 30_000 })),
+    send: async (r, as, signal) => answerOf(await write<unknown>({ signal: AbortSignal.any([ctx.signal, AbortSignal.timeout(60_000), ...(signal ? [signal] : [])]) }, r.url, { as, method: r.method ?? "POST", body: r.body, timeout: 30_000 })),
+    signal: ctx.signal,
     viewer: () => freshViewer(ctx),
     ledger, payment: paymentOf,
   });

@@ -43,9 +43,14 @@ export const saveJob = (j: Partial<Job> & { kind: string; state: string }): Prom
   return job;
 });
 
-/** The same thing: same action and target, or the same item reached by another address (a raw request knows only Roblox's sale ids). */
-function same(j: Job, s: Pick<Spend, "uid" | "kind" | "target" | "ids">): boolean {
-  if (j.creator !== `user:${s.uid}` || j.kind !== s.kind) return false;
+/** Whose Robux: a payout's target is the group that pays, whoever of its managers asks. */
+const payerOf = (s: Pick<Spend, "kind" | "target" | "payer">): string | undefined => s.payer ?? (s.kind === "payout" ? `group:${s.target}` : undefined);
+const jobPayer = (j: Job): string | undefined => (j.ids?.["payer"] ?? (j.kind === "payout" ? `group:${String(j.ids?.["target"])}` : undefined)) as string | undefined;
+/** The same thing: same payer (or the same person asks), same action and target, or the same item reached by another address (a raw request knows
+ *  only Roblox's sale ids). */
+function same(j: Job, s: Pick<Spend, "uid" | "kind" | "target" | "ids" | "payer">): boolean {
+  const payer = payerOf(s);
+  if (j.kind !== s.kind || !(j.creator === `user:${s.uid}` || (payer && jobPayer(j) === payer))) return false;
   return j.ids?.["target"] === s.target || ["item", "product"].some((k) => j.ids?.[k] != null && j.ids[k] === s.ids?.[k]);
 }
 /** Tries that were sent and not answered yet, as "payment|try". Two of one payment can be on their way when the first one is very slow. */
@@ -63,21 +68,22 @@ export const ledger: Ledger = {
       if (busy || !(o.again === true || o.again === open.id)) return { ok: false, open };
     } else if (typeof o.again === "string") return { ok: false, open: jobs[o.again] ?? { id: o.again, kind: s.kind, at: Date.now(), state: "done" } }; // it was settled meanwhile: look again first
     // the confirm was read before this was paid for: another tab, or MCP, was faster
-    const since = s.since, paid = open || since === undefined ? null : newest(jobs, (j) => j.state === "done" && Number(j.ids?.["ended"]) >= since && same(j, s));
+    const paid = open ? null : newest(jobs, (j) => j.state === "done" && Number(j.ids?.["ended"]) >= s.since && same(j, s));
     if (paid) return { ok: false, open: paid };
     if (!open && Object.values(jobs).filter(isOpen).length >= MAX) throw new Error("Too many unclear payments");
-    const token = open?.token ?? crypto.randomUUID();
-    const job = put(jobs, { id: open?.id ?? o.id ?? crypto.randomUUID(), kind: s.kind, creator: `user:${s.uid}`, state: "sending", token, ...(s.quote === undefined ? {} : { quote: s.quote }), ids: { ...open?.ids, ...s.ids, target: open?.ids?.["target"] ?? s.target, ...(open ? { again: 1 } : {}) } });
+    const token = open?.token ?? crypto.randomUUID(), payer = payerOf(s);
+    const job = put(jobs, { id: open?.id ?? o.id ?? crypto.randomUUID(), kind: s.kind, creator: open?.creator ?? `user:${s.uid}`, state: "sending", token, ...(s.quote === undefined ? {} : { quote: s.quote }), ids: { ...open?.ids, ...s.ids, ...(payer ? { payer } : {}), target: open?.ids?.["target"] ?? s.target, ...(open ? { again: 1 } : {}) } });
     await write(jobs);
     await flying(job.id, o.id ?? "", true);
     return { ok: true, job: { ...job, token }, again: !!open };
   }),
-  settle: (uid, id, end: End, attempt) => locked(async () => {
-    await flying(id, attempt ?? "", false).catch(() => {});
+  settle: (uid, id, end: End, by) => locked(async () => {
+    if (by !== "proof") await flying(id, by ?? "", false).catch(() => {});
     const jobs = await readJobs(), j = jobs[id];
-    if (!j || j.creator !== `user:${uid}` || !isOpen(j)) return;
-    // a refused try says nothing about the other tries of the same payment
-    const to = end === "failed" && attempt !== undefined && j.ids?.["again"] ? "unknown" : end;
+    if (!j || !(j.creator === `user:${uid}` || jobPayer(j)) || !isOpen(j)) return;
+    // a refused try says nothing about the other tries of the same payment, and a read nothing about a request that is still on its way
+    const others = end === "failed" && ((by !== "proof" && !!j.ids?.["again"]) || await inAir().then((l) => l.some(([k]) => k.startsWith(`${id}|`)), () => true));
+    const to = others ? "unknown" : end;
     put(jobs, { ...j, state: to, ...(to === "done" ? { ids: { ...j.ids, ended: Date.now() } } : {}) });
     await write(jobs);
   }),
