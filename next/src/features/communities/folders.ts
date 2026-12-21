@@ -73,7 +73,7 @@ export const toggleFolder = (org: Org, id: string): Org => edit(org, id, (f) => 
 /** Its communities stay, where the folder was. */
 export function removeFolder(org: Org, id: string): Org {
   const f = org.folders.find((x) => x.id === id);
-  return f ? clean({ v: 1, top: org.top.flatMap((t) => (t === id ? f.ids : [t])), folders: org.folders.filter((x) => x.id !== id) }) : org;
+  return f ? clean({ v: 1, top: org.top.flatMap<number | string>((t) => (t === id ? f.ids : [t])), folders: org.folders.filter((x) => x.id !== id) }) : org;
 }
 /** Undo of removeFolder: the folder again, with its communities that are still at the top level. */
 export function restoreFolder(org: Org, f: Folder): Org {
