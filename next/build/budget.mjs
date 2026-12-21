@@ -1,0 +1,50 @@
+// What each page costs at its start, against 0.8.0. Counted: the core, the theme sheet, early scripts, and every file that loads by itself
+// with default settings (now, dom, idle, appears) with the shared files those need. Not counted: near, hover and message features.
+import fs from "node:fs";
+import path from "node:path";
+import { evaluate, NEXT } from "./plugins.mjs";
+
+const { isOnByDefault } = await evaluate(`
+  export function isOnByDefault(on, d) {
+    if (on === "always") return true;
+    if (typeof on === "string") { const v = d[on]; return typeof v === "string" ? v !== "" && v !== "off" && v !== "default" : !!v; }
+    if (on.all) return on.all.every((x) => isOnByDefault(x, d));
+    if (on.any) return on.any.some((x) => isOnByDefault(x, d));
+    return d[on.id] !== on.not;
+  }`);
+
+export function pageCosts({ out, parts, features, early, pages, settings, needs }) {
+  const defaults = Object.fromEntries(settings.map((s) => [s.id, s.default])), size = (f) => out.has(f) ? Buffer.byteLength(out.get(f)) : 0;
+  const selfStart = (f) => typeof f.when === "string" || "appears" in f.when;
+  const costs = {};
+  for (const page of [...pages, "other"]) {
+    const here = (f) => f.pages === "*" || f.pages.includes(page);
+    const run = features.filter((f) => here(f) && selfStart(f) && isOnByDefault(f.on, defaults));
+    const files = new Set(run.flatMap((f) => [f.name, ...needs(f.name)]));
+    const list = [["core.js", size("content/core.js")], ["theme.css", size("content/theme.css")], [`feature list`, size(`f/page-${page}.js`)], ...early.filter(here).map((e) => [e.name + " (early)", e.bytes]), ...[...files].map((n) => [n, parts.get(n).bytes])];
+    costs[page] = { bytes: list.reduce((n, [, b]) => n + b, 0), files: list.filter(([, b]) => b) };
+  }
+  return costs;
+}
+
+export function checkBudgets(b) {
+  const { old, core, theme, early: earlyMax } = JSON.parse(fs.readFileSync(path.join(NEXT, "budgets.json"), "utf8"));
+  const costs = pageCosts(b), over = [], kb = (n) => (n / 1024).toFixed(1).padStart(6);
+  const limit = (what, bytes, max) => { if (bytes > max) over.push(`${what}: ${bytes} bytes, limit ${max}`); };
+  limit("content/core.js", Buffer.byteLength(b.out.get("content/core.js")), core);
+  limit("content/theme.css", Buffer.byteLength(b.out.get("content/theme.css") ?? ""), theme);
+  for (const e of b.early) limit(`early script ${e.name}`, e.bytes, earlyMax);
+  console.log("page start      new KB  limit   0.8.0");
+  for (const [page, c] of Object.entries(costs)) {
+    const max = Math.floor((old[page] ?? old.other) / 2);
+    console.log(`${page.padEnd(14)} ${kb(c.bytes)} ${kb(max)} ${kb(old[page] ?? old.other)}`);
+    if (c.bytes > max) over.push(`${page} page: ${c.bytes} bytes at start, limit ${max} (half of 0.8.0). Biggest: ${c.files.sort((x, y) => y[1] - x[1]).slice(0, 6).map(([n, v]) => `${n} ${v}`).join(", ")}`);
+  }
+  // the same code inside several features: worth its own file
+  const copies = new Map();
+  for (const [name, p] of b.parts) for (const i of p.inputs) if (!/\.(feature|shared)\.ts$/.test(i)) copies.set(i, [...(copies.get(i) ?? []), name]);
+  for (const [file, users] of copies) if (users.length > 1 && fs.existsSync(file) && fs.statSync(file).size > 1500) console.log(`note: ${file} is copied into ${users.join(", ")}. Name it *.shared.ts to load it once.`);
+  if (over.length && b.strict) throw new Error("Over budget:\n  " + over.join("\n  "));
+  for (const o of over) console.warn("over budget: " + o);
+  fs.mkdirSync(b.dir, { recursive: true });
+}

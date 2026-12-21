@@ -1,0 +1,32 @@
+[
+  {
+    "id": 1,
+    "priority": 1,
+    "action": {
+      "type": "modifyHeaders",
+      "requestHeaders": [
+        {
+          "header": "User-Agent",
+          "operation": "set",
+          "value": "Roblox/WinInet"
+        }
+      ]
+    },
+    "condition": {
+      "regexFilter": "^https://gamejoin\\.roblox\\.com/v1/join-game-instance\\?(?:[^#]*&)?rxdc=1(?:&[^#]*)?$",
+      "isUrlFilterCaseSensitive": true,
+      "requestDomains": [
+        "gamejoin.roblox.com"
+      ],
+      "initiatorDomains": [
+        "www.roblox.com"
+      ],
+      "requestMethods": [
+        "post"
+      ],
+      "resourceTypes": [
+        "xmlhttprequest"
+      ]
+    }
+  }
+]

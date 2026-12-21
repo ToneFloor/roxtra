@@ -1,0 +1,162 @@
+// The page's ONE observer. It collects what Roblox added or removed and looks once per frame, before the paint: nothing we add flickers,
+// and a hidden tab (no frames) costs nothing. It is off while nobody waits.
+import type { Place, Where } from "./types";
+
+export type Child = Node | string | number | null | undefined | false | readonly Child[];
+export type Props = Record<string, unknown> | null;
+
+/** Make an element. Text is always text, never HTML. */
+export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props?: Props, ...kids: Child[]): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props ?? {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith("on") && typeof v === "function") el.addEventListener(k.slice(2).toLowerCase(), v as EventListener);
+    else if (k === "style" && typeof v === "object") Object.assign(el.style, v);
+    else el.setAttribute(k, v === true ? "" : String(v));
+  }
+  for (const kid of (kids as unknown[]).flat(9)) if (kid != null && kid !== false) el.append(kid as Node | string);
+  return el;
+}
+
+type Live = { sel: string; add: (el: Element) => void | (() => void); seen: Map<Element, void | (() => void)>; attrs?: MutationObserver; filter?: string[] };
+type Placed = { el: HTMLElement; put: () => void };
+const waits = new Map<string, Set<(el: Element) => void>>();
+const lives = new Set<Live>();
+const placed = new Set<Placed>();
+const flushed = new Set<() => void>(); // one-shot: the next time Roblox changed something
+
+let observer: MutationObserver | undefined;
+let added: Element[] = [], all = false, removed = false, frame = 0;
+
+function wake(): void {
+  if (observer) return;
+  observer = new MutationObserver((records) => {
+    for (const r of records) {
+      if (r.removedNodes.length) removed = true;
+      if (!all) for (const n of r.addedNodes) if (n.nodeType === 1) added.push(n as Element);
+    }
+    if (added.length > 100) { all = true; added = []; } // a whole page at once, or a hidden tab: one full look is cheaper, and nothing is held
+    if ((all || removed || added.length) && !frame) frame = requestAnimationFrame(look);
+  });
+  observer.observe(document, { childList: true, subtree: true });
+}
+function rest(): void {
+  if (waits.size || lives.size || placed.size || flushed.size) return;
+  observer?.disconnect(); observer = undefined;
+  added = []; all = removed = false;
+}
+
+const guard = (run: () => void) => { try { run(); } catch (e) { report("page", e); } };
+export const report = (who: string, e: unknown): void => { if ((e as Error | null)?.name !== "AbortError") console.warn(`[ROXTRA] ${who}`, e); };
+
+function meet(l: Live, el: Element): void {
+  if (l.seen.has(el)) return;
+  l.seen.set(el, undefined);
+  guard(() => { l.seen.set(el, l.add(el)); });
+  l.attrs?.observe(el, { attributes: true, subtree: true, attributeFilter: l.filter! });
+}
+const lose = (l: Live, el: Element) => { const undo = l.seen.get(el); l.seen.delete(el); if (undo) guard(undo); };
+
+function look(): void {
+  frame = 0;
+  const roots: (Element | Document)[] = all ? [document] : added, gone = removed, grew = all || added.length > 0;
+  added = []; all = removed = false;
+  if (gone) {
+    for (const l of lives) for (const el of [...l.seen.keys()]) if (!el.isConnected) lose(l, el);
+  }
+  if (gone || grew) for (const p of [...placed]) if (!p.el.isConnected) p.put();
+  if (grew) {
+    for (const l of [...lives]) for (const r of roots) {
+      if (!r.isConnected) continue;
+      if (r !== document && (r as Element).matches(l.sel)) meet(l, r as Element);
+      for (const el of r.querySelectorAll(l.sel)) meet(l, el);
+    }
+  }
+  for (const [sel, set] of [...waits]) {
+    const el = document.querySelector(sel);
+    if (el) { waits.delete(sel); for (const done of set) guard(() => done(el)); }
+  }
+  const once = [...flushed]; flushed.clear();
+  for (const run of once) guard(run);
+  rest();
+}
+
+export function find(sel: string, ms: number, signal: AbortSignal): Promise<Element | null> {
+  const el = document.querySelector(sel);
+  if (el || signal.aborted) return Promise.resolve(signal.aborted ? null : el);
+  return new Promise((resolve) => {
+    const set = waits.get(sel) ?? new Set();
+    waits.set(sel, set);
+    const end = (hit: Element | null) => {
+      clearTimeout(timer); signal.removeEventListener("abort", stop);
+      set.delete(end); if (!set.size && waits.get(sel) === set) waits.delete(sel);
+      rest(); resolve(hit);
+    };
+    const stop = () => end(null);
+    const timer = setTimeout(() => end(document.querySelector(sel)), ms); // a hidden tab draws no frames: look once more
+    set.add(end); signal.addEventListener("abort", stop); wake();
+  });
+}
+
+export function each(sel: string, add: Live["add"], filter?: readonly string[]): () => void {
+  const l: Live = { sel, add, seen: new Map() };
+  if (filter) {
+    l.filter = [...filter];
+    l.attrs = new MutationObserver((records) => {
+      for (const el of [...l.seen.keys()]) if (records.some((r) => el.contains(r.target))) { lose(l, el); if (el.isConnected && el.matches(sel)) meet(l, el); }
+    });
+  }
+  lives.add(l); wake();
+  for (const el of document.querySelectorAll(sel)) meet(l, el);
+  return () => { lives.delete(l); l.attrs?.disconnect(); for (const el of [...l.seen.keys()]) lose(l, el); rest(); };
+}
+
+const SPOT = { before: "beforebegin", after: "afterend", first: "afterbegin", last: "beforeend" } as const satisfies Record<Where, InsertPosition>;
+/** Keeps `el` at its place until the result is called. */
+export function place(el: HTMLElement, { at, where = "after" }: Place): () => void {
+  let puts = 0, last = 0;
+  const p: Placed = { el, put: () => {
+    const a = typeof at === "string" ? document.querySelector(at) : typeof at === "function" ? at() : at;
+    if (!a?.isConnected) return;
+    if (Date.now() - last > 2000) puts = 0;
+    if (puts++ > 10) return; // Roblox throws it out again and again: stop fighting
+    last = Date.now();
+    a.insertAdjacentElement(SPOT[where], el);
+  } };
+  p.put();
+  placed.add(p); wake();
+  return () => { placed.delete(p); el.remove(); rest(); };
+}
+
+/** The next frame in which Roblox added something, or after `ms`. */
+export function settled(ms: number, run: () => void): () => void {
+  let done = false;
+  const go = () => { if (done) return; done = true; clearTimeout(timer); flushed.delete(go); run(); };
+  const timer = setTimeout(go, ms);
+  flushed.add(go); wake();
+  return () => { done = true; clearTimeout(timer); flushed.delete(go); rest(); };
+}
+
+// ── near the screen: one IntersectionObserver ──
+const nears = new Map<Element, Set<() => void>>();
+let io: IntersectionObserver | undefined;
+export function near(el: Element, run: () => void): () => void {
+  io ??= new IntersectionObserver((entries) => {
+    for (const e of entries) if (e.isIntersecting) { const set = nears.get(e.target); off(e.target); set?.forEach(guard); }
+  }, { rootMargin: "300px" });
+  const off = (x: Element) => { nears.delete(x); io!.unobserve(x); };
+  const set = nears.get(el) ?? new Set();
+  nears.set(el, set); set.add(run); io.observe(el);
+  return () => { set.delete(run); if (!set.size && nears.get(el) === set) off(el); };
+}
+
+// ── read first, then write: one frame for everybody ──
+let reads: (() => () => void)[] = [];
+export function layout<T>(read: () => T, write: (v: T) => void, alive: () => boolean): void {
+  if (!reads.length) requestAnimationFrame(() => {
+    const batch = reads; reads = [];
+    const writes = batch.map((r) => { let w: (() => void) | undefined; guard(() => { w = r(); }); return w; });
+    for (const w of writes) if (w) guard(w);
+  });
+  reads.push(() => { if (!alive()) return () => {}; const v = read(); return () => { if (alive()) write(v); }; });
+}
