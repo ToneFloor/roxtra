@@ -24,8 +24,8 @@ const CSS = `
 .two{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:24px;height:432px}
 .list,.pane{min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
 .row{display:flex;align-items:center;gap:8px;border-radius:var(--rx-r2)}
-.row>button{flex:1;min-width:0;display:grid;grid-template-columns:8px 32px minmax(0,1fr) auto;align-items:center;gap:10px;min-height:68px;padding:8px;border:0;border-radius:var(--rx-r2);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background-color var(--rx-dur-1) var(--rx-ease)}
-.row>button:hover{background:var(--rx-hover)}.row>button[aria-current=true]{background:var(--rx-surface-3)}
+.row>.open{flex:1;min-width:0;display:grid;grid-template-columns:8px 32px minmax(0,1fr) auto;align-items:center;gap:10px;min-height:68px;padding:8px;border:0;border-radius:var(--rx-r2);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background-color var(--rx-dur-1) var(--rx-ease)}
+.row>.open:hover{background:var(--rx-hover)}.row>.open[aria-current=true]{background:var(--rx-surface-3)}
 .dot{width:8px;height:8px;border-radius:50%}.new .dot{background:var(--rx-emph)}.new .subject{font-weight:700;color:var(--rx-text-strong)}
 .tx{min-width:0}.tx>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pane h3{overflow-wrap:anywhere}.pane a{color:var(--rx-text-strong);font-weight:600}
@@ -79,7 +79,7 @@ export const start: Start = (ctx) => {
       return el;
     }
     function row(e: M.Entry): HTMLElement {
-      const press = h("button", { type: "button", "aria-label": `${e.isRead ? "" : "Unread. "}${tab === "sent" ? "To " : ""}${M.nameOf(other(e))}: ${e.subject}` },
+      const press = h("button", { type: "button", class: "open", "aria-label": `${e.isRead ? "" : "Unread. "}${tab === "sent" ? "To " : ""}${M.nameOf(other(e))}: ${e.subject}` },
         h("span", { class: "dot" }), face(other(e)), h("div", { class: "tx" }, h("div", { class: "muted small" }, `${tab === "sent" ? "To " : ""}${M.nameOf(other(e))}`), h("div", { class: "subject" }, e.subject), h("div", { class: "muted small" }, M.snippet(e.body))),
         h("span", { class: "muted small num", title: dateTime(e.created) }, when(e.created)));
       press.addEventListener("click", () => { if (open === e.id) return; open = e.id; current(); show(); });
@@ -90,7 +90,7 @@ export const start: Start = (ctx) => {
     }
     const ticks = new WeakMap<HTMLElement, (on: boolean) => void>();
     const keyOf = (e: M.Entry) => `${e.id}:${e.isRead}`;
-    function current(): void { for (const e of entries()) drawn.get(keyOf(e))?.querySelector(":scope>button")?.setAttribute("aria-current", String(e.id === open)); }
+    function current(): void { for (const e of entries()) drawn.get(keyOf(e))?.querySelector(":scope>.open")?.setAttribute("aria-current", String(e.id === open)); }
     /** Bring the rows in line with `data`. A row that did not change keeps its element, so scroll and focus stay. */
     function rows(): void {
       const want = entries(), keep = new Set(want.map(keyOf));
