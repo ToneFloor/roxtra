@@ -2,14 +2,14 @@
 // applies and removes packs; the stored CSS is in the page before DOMContentLoaded (no flash); a light pack (Paper) and a dark
 // pack (Midnight Red, which also switches Roblox to dark) re-colour charts, catalog, a game, a profile and the login page with
 // no page errors and main text at >= 4.5:1. Screenshots: SHOTS=<dir> (default test/shots/themepacks).
-// Build first: RX_OUT=dist-theme npm run build, then RX_OUT=dist-theme node test/e2e-themepacks.mjs
-import { chromium } from "playwright";
-import path from "node:path"; import fs from "node:fs"; import os from "node:os";
+// Build first: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-themepacks.mjs
+import { launchTempContext } from "./temp-profile.mjs";
+import { closeWelcome, deepPages, press, settled, soon } from "../next/test/look/page.mjs";
+import path from "node:path"; import fs from "node:fs";
 
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots/themepacks"); fs.mkdirSync(OUT, { recursive: true });
-const userDir = fs.mkdtempSync(path.join(os.tmpdir(), "rx-prof-"));
-const ctx = await chromium.launchPersistentContext(userDir, { channel: "chromium", headless: true, viewport: { width: 1366, height: 900 },
+const ctx = await launchTempContext("rx-tpacks-", { channel: "chromium", headless: true, viewport: { width: 1366, height: 900 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
 const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${x}`); };
 const PAGES = { charts: "https://www.roblox.com/charts", catalog: "https://www.roblox.com/catalog", game: "https://www.roblox.com/games/920587237/Adopt-Me",
@@ -54,28 +54,36 @@ async function contrastReport(page) {
 try {
   let [sw] = ctx.serviceWorkers(); sw ??= await ctx.waitForEvent("serviceworker");
   const id = new URL(sw.url()).host;
+  await closeWelcome(ctx); await deepPages(ctx);
 
   // ── options page: the panel, preview of a pasted pack, injection cases, built-in apply ──
   const opt = await ctx.newPage(); const optErrs = []; opt.on("pageerror", (e) => optErrs.push(e.message));
   await opt.goto(`chrome-extension://${id}/options/options.html#g-Appearance`);
-  await opt.click("#theme-packs > summary");
-  await opt.waitForSelector("#rx-themepacks");
-  const inAppearance = await opt.locator("#tabs [aria-current]").innerText();
-  check("Theme packs use the full Appearance width", inAppearance === "Appearance"
-    && await opt.locator("#theme-packs").evaluate(p => p.clientWidth >= document.querySelector(".settings-panes").clientWidth));
-  check("four built-in packs listed", await opt.locator("#rx-themepacks .tp-card").count() >= 4);
+  await opt.waitForSelector("#rx-themepacks", { timeout: 15000 });
+  const btn = (name) => opt.getByRole("button", { name, exact: true });
+  const look = opt.locator("#rx-themepacks .pp-look"), cards = opt.locator("#rx-themepacks").getByRole("button", { name: /^Look at (?!this pack)/ });
+  const kept = () => opt.evaluate(() => chrome.storage.local.get(["roxtra.themeCss", "roxtra.themePack"]));
+  /** Paste, look, and wait until the look shows this pack. */
+  const paste = async (text, name) => {
+    await soon(() => opt.locator("#rx-themepacks textarea").isVisible(), (v) => !v, 1500); // still folding away after the last Apply
+    if (!await opt.locator("#rx-themepacks textarea").isVisible()) await press(btn("Paste a pack"));
+    const area = opt.locator("#rx-themepacks textarea"); await area.waitFor(); await settled(area); await area.fill(text);
+    await press(btn("Look at this pack")); await look.getByRole("heading", { name, exact: true }).waitFor();
+  };
+  const inAppearance = await soon(() => opt.locator("#tabs [aria-current]").first().innerText(), (t) => t.trim() === "Appearance");
+  const wide = await opt.evaluate(() => { const w = (s) => rxDeep.all().filter((e) => e.matches(s) && e.offsetWidth).map((e) => e.offsetWidth); return { packs: Math.max(0, ...w("#rx-themepacks")), row: Math.max(0, ...w(".row")) }; });
+  check("Theme packs use the full Appearance width", inAppearance.trim() === "Appearance" && wide.row > 0 && wide.packs >= wide.row, JSON.stringify(wide));
+  check("four built-in packs listed", await soon(() => cards.count(), (n) => n >= 4) >= 4);
   // a hostile pasted pack: imported with the dangerous parts removed and explained
   const hostile = { roxtraTheme: 1, name: "Bad <b>pack</b>", mode: "dark", colors: { background: "#000", textStrong: "#fff", text: "red;}*{display:none" },
     images: { pageBackground: "https://evil.example/a.png" }, icons: { navHome: "<svg xmlns='http://www.w3.org/2000/svg' onload='alert(1)'><script>alert(1)</script><path d='M0 0' fill='currentColor'/></svg>" },
     css: "@import url(https://evil.example/x.css); #rx-confirm{display:none}" };
-  await opt.locator("#rx-themepacks button", { hasText: "Paste JSON" }).click();
-  await opt.locator("#rx-themepacks textarea").fill(JSON.stringify(hostile));
-  await opt.locator("#rx-themepacks button", { hasText: "Check this pack" }).click();
-  const notes = await opt.locator("#rx-themepacks .tp-prev").innerText();
+  await paste(JSON.stringify(hostile), "Bad bpack/b");
+  await press(look.getByRole("button", { name: /note/ })); // what was removed is in a fold
+  const notes = await soon(() => look.innerText(), (t) => /css was removed/.test(t));
   check("hostile pack: removed parts are explained", /pageBackground/.test(notes) && /css was removed/.test(notes) && /text:/.test(notes), notes.slice(0, 200).replace(/\n/g, " | "));
-  await opt.locator("#rx-themepacks .tp-prev button", { hasText: "Apply" }).click();
-  await opt.waitForTimeout(300);
-  const stored = await opt.evaluate(() => chrome.storage.local.get(["roxtra.themeCss", "roxtra.themePack"]));
+  await press(look.getByRole("button", { name: "Apply", exact: true }));
+  const stored = await soon(kept, (g) => !!g["roxtra.themePack"]);
   const hostileCss = stored["roxtra.themeCss"]?.css ?? "";
   const decoded = [...hostileCss.matchAll(/base64,([A-Za-z0-9+/=]+)/g)].map((m) => Buffer.from(m[1], "base64").toString("utf8")).join(" ");
   check("hostile pack: stored CSS has no import, foreign URL, script or handler", hostileCss.length > 0 && !/@import|evil\.example|display:none|rx-confirm/.test(hostileCss) && !/script|onload/i.test(decoded), `${hostileCss.length} bytes`);
@@ -83,23 +91,20 @@ try {
 
   // the worked example from docs/THEMING.md, pasted as a user would, with its extra CSS allowed
   const example = fs.readFileSync("docs/THEMING.md", "utf8").match(/<!-- example-start -->\s*```json\s*([\s\S]*?)```/)[1];
-  await opt.locator("#rx-themepacks textarea").isVisible() || await opt.locator("#rx-themepacks button", { hasText: "Paste JSON" }).click();
-  await opt.locator("#rx-themepacks textarea").fill(example);
-  await opt.locator("#rx-themepacks button", { hasText: "Check this pack" }).click();
-  const exNotes = await opt.locator("#rx-themepacks .tp-prev").innerText();
-  check("worked example: previews with light and dark pictures and no warnings", await opt.locator("#rx-themepacks .tp-mock").count() === 2 && !/below the 4.5|ignored|removed/.test(exNotes), exNotes.slice(0, 160).replace(/\n/g, " | "));
+  await paste(example, JSON.parse(example).name);
+  const exNotes = await look.innerText(), pictures = await soon(() => look.locator(".pk-pic").count(), (n) => n === 2);
+  check("worked example: previews with light and dark pictures and no warnings", pictures === 2 && await look.getByRole("button", { name: /note/ }).count() === 0 && !/below the 4.5|ignored|removed/.test(exNotes), exNotes.slice(0, 160).replace(/\n/g, " | "));
   await opt.locator("#rx-themepacks").screenshot({ path: path.join(OUT, "options-themepacks-preview.png") });
-  await opt.locator("#rx-themepacks .tp-chk input").check();
-  await opt.locator("#rx-themepacks .tp-prev button", { hasText: "Apply" }).click();
-  await opt.waitForTimeout(300);
-  const ex = await opt.evaluate(() => chrome.storage.local.get("roxtra.themeCss"));
+  await press(look.getByRole("checkbox", { name: /own CSS/ }));
+  await press(look.getByRole("button", { name: "Apply", exact: true }));
+  const ex = await soon(kept, (g) => !!g["roxtra.themeCss"]?.css.includes(".game-card-name"));
   check("worked example applied with its extra CSS (user ticked it)", ex["roxtra.themeCss"].mode === "" && ex["roxtra.themeCss"].css.includes(".game-card-name { font-weight: 700 }"));
 
   async function applyBuiltin(name) {
-    await opt.locator("#rx-themepacks .tp-card", { hasText: name }).locator("button", { hasText: "Preview" }).click();
-    await opt.locator("#rx-themepacks .tp-prev button", { hasText: "Apply" }).click();
-    await opt.waitForTimeout(300);
-    return (await opt.evaluate(() => chrome.storage.local.get("roxtra.themeCss")))["roxtra.themeCss"];
+    await opt.bringToFront(); // a covered tab draws nothing, and then nothing in it can be pressed
+    await press(btn(`Look at ${name}`)); await look.getByRole("heading", { name, exact: true }).waitFor();
+    await press(look.getByRole("button", { name: "Apply", exact: true }));
+    return (await soon(kept, (g) => !!g["roxtra.themeCss"]?.css.includes(`ROXTRA theme pack: ${name}`)))["roxtra.themeCss"];
   }
 
   // no-flash probe: was <style id="roxtra-pack"> in the DOM by DOMContentLoaded?
@@ -132,14 +137,13 @@ try {
   // live remove: the open page loses the pack without a reload
   const live = await ctx.newPage();
   await live.goto(PAGES.charts, { waitUntil: "domcontentloaded" }); await live.waitForTimeout(3000);
-  await opt.locator("#rx-themepacks .tp-active button", { hasText: "Remove" }).click();
-  const after = await opt.evaluate(() => chrome.storage.local.get(["roxtra.themeCss", "roxtra.themePack"]));
-  const gone = await live.waitForFunction(() => !(document.getElementById("roxtra-pack")?.textContent ?? ""), null, { timeout: 5000 }).then(() => 0, () => live.evaluate(() => document.getElementById("roxtra-pack")?.textContent.length));
+  await opt.bringToFront(); await press(opt.locator("#rx-themepacks .pp-now").getByRole("button", { name: "Take off", exact: true }));
+  const after = await soon(kept, (g) => !g["roxtra.themeCss"] && !g["roxtra.themePack"]);
+  const gone = await soon(() => live.evaluate(() => document.getElementById("roxtra-pack")?.textContent.length ?? 0), (n) => n === 0); // asked from here: a covered tab gets no frames to wait on
   check("Remove clears storage and the open page's pack CSS", gone === 0 && !after["roxtra.themeCss"] && !after["roxtra.themePack"], `left=${gone} stored=${Object.keys(after)}`);
   check("options page has no errors", optErrs.length === 0, optErrs.join(" | "));
-} finally {
+} catch (e) { console.log("FAIL  exception", e); results.push(false); } finally {
   await ctx.close();
-  fs.rmSync(userDir, { recursive: true, force: true });
 }
 const failed = results.filter((x) => !x).length;
 console.log(`\n${results.length - failed}/${results.length} passed. Screenshots: ${OUT}`);
