@@ -1,7 +1,7 @@
 // The one-time move of the old Bookmark button's games (roxtra.gameBookmarks@<id>) into the Bookmarks playlist.
 // Bookmark format adapted from RoValra (GPL-3.0) shared/gameBookmarks.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 import { isObj, num, posId, text, Unreadable } from "./clean";
-import { BOOKMARKS_ID, MAX_LISTS, MAX_NAME, type Item, type PlaylistState, readPlaylists, withBookmarks } from "./playlists";
+import { BOOKMARKS_ID, MAX_NAME, type Item, type PlaylistState, readPlaylists, withBookmarks } from "./playlists";
 
 export const BOOKMARKS_KEY = "roxtra.gameBookmarks";
 const NO_CATEGORY = "uncategorized";
@@ -38,10 +38,7 @@ export function mergeBookmarks(playlists: unknown, legacy: unknown, now = Date.n
     const games = old.games.filter((g) => g.categories.includes(c.id));
     if (!games.length) continue;
     let list = s.lists.find((l) => l.name.toLowerCase() === c.name.toLowerCase());
-    if (!list) {
-      if (s.lists.length > MAX_LISTS) continue; // the games themselves are in Bookmarks
-      s.lists.push(list = { id: "p" + crypto.randomUUID(), name: c.name, createdAt: now, items: [] });
-    }
+    if (!list) s.lists.push(list = { id: "p" + crypto.randomUUID(), name: c.name, createdAt: now, items: [] }); // also past the limit: the old key goes afterwards
     put(list, games);
   }
   return { ...s, bookmarksMigrated: true };

@@ -4,6 +4,7 @@ import { read } from "../../core/net";
 import { thumb } from "../../core/lookups";
 import { box } from "./inventoryBox.shared";
 import { denied, enter, pageCss, real } from "./page.shared";
+import { openCopy } from "./public";
 import { categories, enterAll, picture } from "./row.shared";
 import { id, obj, rows, text } from "./parse.shared";
 
@@ -79,7 +80,8 @@ export const start: Start = (ctx) => {
   let panel: Promise<{ open(outfitId: number): void }> | null = null;
   const openOutfits = async (one: number | null = null): Promise<void> => {
     turn++; grid.hidden = foot.hidden = true; outfits.hidden = false;
-    panel ??= import("../avatar/public").then((m) => m.outfitsPanel(ctx, outfits, { userId: uid, prices: () => ctx.get("profile.prices"), onLabel: (t) => bar.rename(OUTFITS, t) }));
+    panel ??= import("../avatar/public").then((m) => m.outfitsPanel(ctx, outfits, { userId: uid, prices: () => ctx.get("profile.prices"), onLabel: (t) => bar.rename(OUTFITS, t),
+      ...(ctx.get("profile.copyOutfit") ? { onCopy: (outfit: number) => void openCopy(ctx, { uid, outfit }).catch(() => {}) } : {}) }));
     try { const p = await panel; if (one) p.open(one); } catch { panel = null; if (!ctx.signal.aborted) outfits.replaceChildren(h("div", { class: "rx-pi-msg", role: "status" }, "Couldn't load the outfits. Try again in a moment.")); }
   };
   const first = box.link;

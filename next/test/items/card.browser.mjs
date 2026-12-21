@@ -1,6 +1,7 @@
 // The ROXTRA card, its facts, the history, friends, and Roblox's own info rows. See world.mjs for how to run it.
 // Breaks if: a setting needs a reload, a lookup runs before its press, a friend's name is readable in streamer mode, the history of another account
 // changes, or a fact is wrong.
+import { isDeepStrictEqual } from "node:util";
 import { hat, itemPage, ME, rows, routes, run, stored, until } from "./world.mjs";
 
 const KEY = "roxtra.recentItems", other = [{ id: 9, type: "Asset", name: "Theirs", price: 1, at: 1 }];
@@ -9,9 +10,10 @@ await run("card", {}, async (b, check) => {
   const asked = []; b.ctx.on("request", (r) => asked.push(r.url()));
   const item = { ...hat, owned: true, offSaleDeadline: new Date(Date.now() + 2 * 86_400_000 + 60_000).toISOString(), saleLocation: { universeIds: [55] } };
   const page = await b.page("/catalog/5/Blue-hat", itemPage(), routes(item)), card = page.locator("#rx-item");
-  await card.getByText("Price floor").waitFor(); await card.getByText("Hat shop").waitFor(); await card.getByText("Winter").waitFor();
+  await card.getByText("R$ 30 above the floor").waitFor(); await card.getByText("Hat shop").waitFor(); await card.getByText("Winter").waitFor();
   const text = async () => (await card.locator(".facts").first().innerText()).replace(/\s+/g, " ");
   for (const words of ["R$ 70", "R$ 30 above the floor", "You receive (price)", "after the 30% fee (R$ 30) on R$ 100", "Leaves sale in", "Price (you own this)"]) check(words, (await text()).includes(words), await text());
+  check("a late fact looks like the others", await until(page, "bold", () => card.locator(".fact", { hasText: "above the floor" }).locator(".v").last().evaluate((e) => getComputedStyle(e).fontWeight === "600"), 2000));
   check("friends and inventory wait for a press", !asked.some((u) => /friends\.roblox|inventory/.test(u)), asked);
   check("an ordinary item asks for no sales history", !asked.some((u) => u.includes("resale-data")), asked);
   check("the rows and their order", JSON.stringify(await rows(page)) === JSON.stringify(["Details", "File", "History"]), await rows(page));
@@ -36,7 +38,7 @@ await run("card", {}, async (b, check) => {
   check("this visit is first, with its price", mine[0].id === 5 && mine[0].price === 100 && mine.length === 2, mine);
   await card.getByRole("button", { name: "Remove Old hat from the list" }).click();
   await until(page, "removed", async () => (await stored(b, KEY))[ME].length === 1);
-  check("another account's list is untouched", JSON.stringify((await stored(b, KEY))[77]) === JSON.stringify(other));
+  { const now = (await stored(b, KEY))[77]; check("another account's list is untouched", isDeepStrictEqual(now, other), now); }
 
   // Roblox's own rows
   const info = await page.locator("#item-details .item-info-row-container").evaluateAll((l) => l.map((r) => r.firstElementChild.textContent.trim()));
@@ -56,7 +58,7 @@ await run("card", {}, async (b, check) => {
   check("signed out: no friends, no history, no owned", await c2.getByText(/friends own|Recently viewed|You own this/).count() === 0);
   check("signed out: nothing is written", (await stored(b, KEY))[ME].length === 1);
   await out.setViewportSize({ width: 360, height: 800 });
-  check("fits a phone", await c2.evaluate((e) => e.getBoundingClientRect().right <= innerWidth && e.scrollWidth <= e.clientWidth));
+  await until(out, "it fits, once the kit's fade is over", () => c2.evaluate((e) => e.getBoundingClientRect().right <= innerWidth && e.scrollWidth <= e.clientWidth), 2000); check("fits a phone", true);
   await out.close();
 
   const bundle = { id: 7, itemType: "Bundle", name: "Look", bundleType: 1, price: 250, lowestPrice: 250, bundledItems: [{ id: 1, type: "Asset", name: "Arm", assetType: 28 }, { id: 2, type: "UserOutfit", name: "Look" }] };

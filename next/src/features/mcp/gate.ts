@@ -1,13 +1,12 @@
 // The always loaded part: it knows when the rest is needed. Not connected and nothing asked: nothing else of MCP is loaded.
 import { accountsForMcp } from "./areas";
-import { MCP_RPC, MCP_SHARE, type McpStatus, shareRequest } from "./messages";
+import { MCP_RPC, MCP_SHARE, type McpStatus } from "./messages";
 import { isObj } from "./worker/value";
 
-let loaded: typeof import("./worker/bridge") | null = null;
-async function bridge() {
-  if (!loaded) { const b = await import("./worker/bridge"); if (!loaded) { b.begin(accountsForMcp); loaded = b; } }
-  return loaded;
-}
+type Bridge = typeof import("./worker/bridge");
+let loaded: Bridge | null = null, loading: Promise<Bridge> | null = null;
+/** One start for everybody who asks at once. A load that failed is tried again by the next one. */
+const bridge = (): Promise<Bridge> => loading ??= import("./worker/bridge").then(async (b) => { await b.begin(accountsForMcp); return loaded = b; }).catch((e: unknown) => { loading = null; throw e; });
 const REFUSED: McpStatus = { ok: false, error: "The MCP helper did not accept the request." };
 const DONE: McpStatus = { ok: true, connected: false, hasReport: false, takenAt: null };
 type Sender = chrome.runtime.MessageSender;
@@ -27,7 +26,7 @@ export function mcpMessage(m: unknown, sender: Sender): Promise<McpStatus> | nul
     default: return Promise.resolve(REFUSED);
   }
 }
-const shareFrom = async (m: unknown, sender: Sender): Promise<McpStatus> => (await bridge()).share(shareRequest(m, sender, chrome.runtime.id));
+const shareFrom = async (m: unknown, sender: Sender): Promise<McpStatus> => (await bridge()).shareFrom(m, sender);
 
 /** Browser start and install or update. */
 export async function mcpStart(): Promise<void> {

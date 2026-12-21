@@ -1,5 +1,6 @@
 // Gets an item's file the way Roblox's own tools do: assetdelivery answers with a short-lived address, the bytes come from there, without cookies.
 // Only after a press, read on this computer, never changed or sent anywhere. The last file is kept, so Download, Texture and Explorer share it.
+import type { Life } from "../../../core/net";
 import { statusOf, type Ask } from "../ask";
 import { fileName, fileKind, isXmlModel, pickRefs, safeName, sniffExt, type Ref } from "./kind";
 
@@ -54,17 +55,27 @@ async function download(url: string, signal: AbortSignal): Promise<Uint8Array> {
 }
 
 /** Everything a button needs: how to ask, and when to stop. */
-export type From = { ask: Ask; signal: AbortSignal; refs(bytes: Uint8Array): Promise<Ref[]> };
-let last: { key: string; bytes: Promise<Uint8Array>; signal: AbortSignal } | null = null;
-export function fileBytes({ ask, signal }: Pick<From, "ask" | "signal">, id: number, version = 0): Promise<Uint8Array> {
+export type From = { ask(life: Life): Ask; signal: AbortSignal; refs(bytes: Uint8Array): Promise<Ref[]> };
+let last: { key: string; bytes: Promise<Uint8Array>; stop: AbortController; waiting: number } | null = null;
+/** The last file is kept. A download that is still running ends when the last one who waits for it has stopped. */
+export async function fileBytes({ ask, signal }: Pick<From, "ask" | "signal">, id: number, version = 0): Promise<Uint8Array> {
+  signal.throwIfAborted();
   const key = `${id}/${version}`;
-  if (last?.key === key && !last.signal.aborted) return last.bytes;
-  const bytes = ask(`https://assetdelivery.roblox.com/v2/assetId/${id}${version ? `/version/${version}` : ""}`, { parse: fileAddress, private: true, maxAge: 60_000, retry: false })
-    .catch((e: unknown) => { signal.throwIfAborted(); const s = statusOf(e); throw e instanceof AssetFileError ? e : new AssetFileError(s === 401 ? "login" : s === 403 ? "denied" : s === 404 ? "missing" : "network", String(e)); })
-    .then((url) => download(url, signal));
-  const mine = last = { key, bytes, signal };
-  bytes.catch(() => { if (last === mine) last = null; }); // a failed one is asked for again
-  return bytes;
+  let mine = last;
+  if (mine?.key !== key || mine.stop.signal.aborted) {
+    const stop = new AbortController(), life = { signal: stop.signal };
+    const bytes = ask(life)(`https://assetdelivery.roblox.com/v2/assetId/${id}${version ? `/version/${version}` : ""}`, { parse: fileAddress, private: true, maxAge: 60_000, retry: false })
+      .catch((e: unknown) => { stop.signal.throwIfAborted(); const s = statusOf(e); throw e instanceof AssetFileError ? e : new AssetFileError(s === 401 ? "login" : s === 403 ? "denied" : s === 404 ? "missing" : "network", String(e)); })
+      .then((url) => download(url, stop.signal));
+    const made = mine = last = { key, bytes, stop, waiting: 0 };
+    bytes.catch(() => { if (last === made) last = null; }); // a failed one is asked for again
+  }
+  const it = mine;
+  it.waiting++;
+  let left!: () => void;
+  const gone = new Promise<never>((_, no) => { left = () => no(signal.reason); signal.addEventListener("abort", left, { once: true }); });
+  try { return await Promise.race([it.bytes, gone]); }
+  finally { signal.removeEventListener("abort", left); if (!--it.waiting && signal.aborted) { if (last === it) last = null; it.stop.abort(); } } // harmless when it is done
 }
 
 /** Through a link to our own bytes, so no download permission is needed. */

@@ -2,6 +2,7 @@
 // selectors only) @284a706, https://github.com/NotValra/RoValra; part names after RoGold. Modified for ROXTRA.
 // CSS only, so nothing can lag behind Roblox drawing again. Names are blurred; short text a blur can give away (digits, e-mail) is invisible.
 // Nothing here may ever react to :hover, and no mask fades in or out.
+import { setting, watchSettings } from "../../../core";
 import { hiddenParts, type Get, type Part } from "./parts";
 
 export const STYLE_ID = "roxtra-streamer";
@@ -14,7 +15,7 @@ type Masks = { readonly blur?: string; readonly hide?: string };
 const ROBLOX: Readonly<Record<Part, Masks>> = {
   robux: { hide: "#navigation-robux-container,#navigation-robux-mobile-container,#nav-robux-amount,#rx-navbal,#nav-robux-balance,#navbar-robux,#nav-funds-balance,#buy-robux-popover-menu .dropdown-wallet-section," +
     ".modal .text-footer:has(.icon-robux-gray-16x16),.message-message-block:has(.icon-robux-gray-16x16),.group-detail-stats:has(.icon-robux-28x28),.rx-gx-funds" },
-  ownName: { blur: "#left-navigation-container a[href*='/users/'][href*='/profile'],#navigation-account-switcher-container,#rx-acct-switcher iframe,.age-bracket-label-username,.age-bracket-label,h1.user-name-container," +
+  ownName: { blur: "#left-navigation-container a[href*='/users/'][href*='/profile'],#navigation-account-switcher-container,.age-bracket-label-username,.age-bracket-label,h1.user-name-container," +
     "#rx-motd :is(.rx-motd-av,.rx-motd-hi,.rx-motd-user,.rx-motd-named)" },
   friends: { hide: "#rx-peek[data-kind='player']", blur: ".friends-carousel-tile,.friend-tile,#friends-container .friend-card,.avatar-card,.avatar-card-container,#rx-gx-friends,.rx-fr-tile,.rx-fr,.rx-psf" },
   chat: { blur: "#chat-container,.chat-container,#chat-main,#chat-friends" },
@@ -40,8 +41,17 @@ export function buildPartsCss(ids: readonly Part[]): string {
   return out.join("\n");
 }
 /** Our own UI, also inside closed roots: the kit's `mask` reads --rx-mask-<part>, which inherits. */
-const ours = (ids: readonly Part[]) => `:root{${ids.map((p) => `--rx-mask-${p}:${DIGITS.includes(p) ? "opacity(0)" : "blur(9px)"}!important`).join(";")}}
+const ours = (ids: readonly Part[]): string => !ids.length ? "" : `:root{${ids.map((p) => `--rx-mask-${p}:${DIGITS.includes(p) ? "opacity(0)" : "blur(9px)"}!important`).join(";")}}
 ${rule(ids.map((p) => `[data-rx-private=${p}]`).join(","), "caret-color:transparent")}`;
+
+/** For our own pages and frames (the account windows, the settings page): Roblox's page can't pass its masks on to them, and a frame that asks
+ *  for a confirm must never be blurred from outside. Call it once, after settingsReady(). It follows every change. */
+export function maskOwnPage(): void {
+  const el = document.createElement("style"), draw = () => { el.textContent = ours(hiddenParts(setting)); };
+  document.head.append(el);
+  draw();
+  watchSettings(draw);
+}
 
 /** "" = streamer mode is off, or Custom with nothing ticked. */
 export function maskCss(get: Get): string {

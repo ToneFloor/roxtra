@@ -468,3 +468,16 @@ test("nobody signed in: a pause, no other request, no key without an account", a
   assert.equal(await N.tick({ now: at(5), online: true, get, user, ask }), "backoff");
   assert.equal(calls.length, 0); assert.deepEqual(Object.keys(local.d).filter((k) => k.startsWith("rx.nt.")), ["rx.nt.meta"]);
 });
+
+test("an answer without a word about the sale changes nothing: no false 'Back on sale'", async () => {
+  reset(); behave = roblox(catalogApi); local.d["rx.nt.items@42"] = [W(1)]; await settings({ "notify.items": true, "notify.newReleases": false });
+  itemWorld.rows = { 1: { price: 50 } }; await ntick(at(0));
+  itemWorld.rows = { 1: { creatorName: "x" } }; await ntick(at(10));
+  assert.deepEqual(local.d["rx.nt.isnap@42"]["Asset:1"], { price: 50, resale: null, onSale: true });
+  itemWorld.rows = { 1: { price: 50 } }; await ntick(at(20)); assert.equal(shown.length, 0);
+});
+test("no creator could be checked: an error with a pause, not 'ok'", async () => {
+  reset(); behave = roblox((u) => u.includes("/v1/search/items/details") ? json({}, 500) : null); await settings({ "notify.items": true, "notify.newReleases": true });
+  local.d["rx.nt.creators@42"] = [{ id: 7, type: "User", name: "a", added: 1 }];
+  assert.equal(await ntick(at(0)), "error"); assert.ok(local.d["rx.nt.meta"].pause.items.until > at(0));
+});

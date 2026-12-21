@@ -33,7 +33,7 @@ export function checkBudgets(b) {
   const limit = (what, bytes, max) => { if (bytes > max) over.push(`${what}: ${bytes} bytes, limit ${max}`); };
   limit("content/core.js", Buffer.byteLength(b.out.get("content/core.js")), core);
   limit("content/theme.css", Buffer.byteLength(b.out.get("content/theme.css") ?? ""), theme);
-  for (const e of b.early) limit(`early script ${e.name}`, e.bytes, earlyMax);
+  for (const e of b.early) limit(`early script ${e.name}`, e.bytes, b.limits[e.name] ?? earlyMax);
   limit("background.js", Buffer.byteLength(b.out.get("background.js")), worker);
   for (const [name, p] of b.parts) limit(name, p.bytes, b.limits[name] ?? part);
   console.log("page start      new KB  limit   0.8.0");
@@ -42,10 +42,12 @@ export function checkBudgets(b) {
     console.log(`${page.padEnd(14)} ${kb(c.bytes)} ${kb(max)} ${kb(old[page] ?? old.other)}`);
     if (c.bytes > max) over.push(`${page} page: ${c.bytes} bytes at start, limit ${max} (half of 0.8.0). Biggest: ${c.files.sort((x, y) => y[1] - x[1]).slice(0, 6).map(([n, v]) => `${n} ${v}`).join(", ")}`);
   }
-  // the same code inside several features: worth its own file
+  if (b.sizes) for (const [file, code] of [...b.out].filter(([f]) => /\.js$/.test(f)).sort((x, y) => Buffer.byteLength(y[1]) - Buffer.byteLength(x[1]))) console.log(`${kb(Buffer.byteLength(code))} KB  ${file}`);
+  // the same code inside several files: worth its own file when the extra copies weigh something
   const copies = new Map();
-  for (const [name, p] of b.parts) for (const i of p.inputs) if (!/\.(feature|shared)\.ts$/.test(i)) copies.set(i, [...(copies.get(i) ?? []), name]);
-  for (const [file, users] of copies) if (users.length > 1 && fs.existsSync(file) && fs.statSync(file).size > 1500) console.log(`note: ${file} is copied into ${users.join(", ")}. Name it *.shared.ts to load it once.`);
+  for (const [name, p] of b.parts) for (const [file, bytes] of p.inputs) if (!/\.(feature|shared)\.ts$|(^|\/)src\/core\//.test(file)) copies.set(file, [...(copies.get(file) ?? []), { name, bytes }]);
+  const extra = (users) => users.reduce((n, u) => n + u.bytes, 0) - Math.max(...users.map((u) => u.bytes));
+  for (const [file, users] of [...copies].sort((x, y) => extra(y[1]) - extra(x[1]))) if (extra(users) > 2048) console.log(`note: ${file} is in ${users.map((u) => u.name).join(", ")}: ${kb(extra(users)).trim()} KB of copies. Name it *.shared.ts to load it once.`);
   if (over.length && b.strict) throw new Error("Over budget:\n  " + over.join("\n  "));
   for (const o of over) console.warn("over budget: " + o);
   fs.mkdirSync(b.dir, { recursive: true });

@@ -312,18 +312,18 @@ export function createNet(env: Env) {
     return { items, complete: false, error: null };
   }
 
-  /** A file from Roblox's file servers, without cookies. Stops at `max` bytes. */
+  /** A file from Roblox's file servers, without cookies. Stops at `max` bytes with status 413; 0 is "no answer". */
   async function download(life: Life, url: string, max: number): Promise<Uint8Array> {
     const u = new URL(url);
-    if (u.protocol !== "https:" || !(u.hostname === "rbxcdn.com" || u.hostname.endsWith(".rbxcdn.com"))) throw new ApiError(0, "Not a Roblox file address");
-    const res = await fetch(url, { credentials: "omit", signal: AbortSignal.any([life.signal, AbortSignal.timeout(60_000)]) });
+    if (u.protocol !== "https:" || !/^(([a-z0-9-]+\.)*rbxcdn\.com|contentdelivery\.roblox\.com)$/.test(u.hostname)) throw new ApiError(0, "Not a Roblox file address");
+    const res = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.any([life.signal, AbortSignal.timeout(60_000)]) });
     if (!res.ok || !res.body) throw new ApiError(res.status, `${res.status} from ${u.hostname}`);
     const parts: Uint8Array[] = [], from = res.body.getReader();
     let size = 0;
     for (;;) {
       const { done, value } = await from.read();
       if (done) break;
-      if ((size += value.length) > max) { void from.cancel(); throw new ApiError(0, `The file is larger than ${Math.round(max / 1e6)} MB`); }
+      if ((size += value.length) > max) { void from.cancel(); throw new ApiError(413, `The file is larger than ${Math.round(max / 1e6)} MB`); }
       parts.push(value);
     }
     const all = new Uint8Array(size);
