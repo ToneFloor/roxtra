@@ -513,7 +513,7 @@ New browser checks (mocked): purchase with no answer, then reload; every setting
 
 ## 10. Status
 
-All 33 settings in the tables of section 1 are built, plus the payment gate and the exports for other areas. Types and all 113 unit tests passed at `b590cc3`. After the review fixes only the two changed test files ran (39 pass). **Not checked in a real browser or on a real account.** The new browser scripts have never run.
+All 33 settings in the tables of section 1 are built, plus the payment gate and the exports for other areas. Types and all 113 unit tests passed at `b590cc3`. After the review fixes only the two changed test files ran (39 pass). **Not checked on a real account.** The new browser scripts ran once on the owner's PC; the results are below.
 
 ### Built, but different from the spec
 
@@ -542,6 +542,10 @@ Asked from others:
 - `servers`: put `since` (the time before your last read) into the renewal's order. You read again after the confirm, so the gap is small.
 - `mcp`: `spend()` calls `reserve` and `settle` without a try id, so finding 1 stays possible there. Pass the same new UUID as `id` to `reserve` and as the last argument of `settle`.
 - Not reviewed: how `servers/private` and `profile/copy` use the gate.
+
+### Asked of `discover-chat`
+
+- "Mark all as read" no longer says how many chats it marked (0.8.0: "25 marked read"). Tell me if the count comes back, then `e2e-quickbuy` asks for it again.
 
 ### For other areas (`public.ts`)
 
@@ -588,11 +592,28 @@ The new numbers leave out the shared kit; the old files had their own copy of it
 
 First run on the owner's PC (build 4f06288): `cards` passed. `buy`, `pages`, `search` stopped on faults in the script. `tester` found a real bug: Enter in the id box did nothing, because the kit's `textField` ignores `onSubmit` with `rows`; the tester listens for Enter itself now. `tiles` stopped at the game info: cause not proven, see the message it prints next time. All five are changed and wait for a second run.
 
-Old scripts that cover this area: `e2e-quickbuy`, `e2e-buy` (its first half is live), `e2e-tiles`, `e2e-powersearch-race`, `e2e-powersearch` and `e2e-powersearch-sources` (live), `e2e-btrextras`, `e2e-item-timing`, `e2e-item-layout`, `e2e-gameoverview`, `e2e-itemvalue`, `e2e-dock`, `e2e-navsuggest`. They need the selector changes below first.
+Old scripts of this area, rewritten for the new pages (phase 3), parsed but not run: `RX_OUT=dist-next-test node test/<name>.mjs` for `e2e-quickbuy`, `e2e-tiles`, `e2e-powersearch-race` (all mocked), `e2e-buy` (first half live), `e2e-powersearch` and `e2e-powersearch-sources` (live, except their mock parts). They share helpers in `next/test/catalog-buying/world.mjs`. Scripts of other areas that also touch this one: `e2e-btrextras`, `e2e-item-timing`, `e2e-item-layout`, `e2e-gameoverview`, `e2e-itemvalue`, `e2e-dock`, `e2e-navsuggest`.
+
+Gaps the old scripts showed, built in phase 3:
+
+- The tip with a friend's name on a game tile. Streamer mode shows no tip.
+- A hidden tile fades out before its row closes. It used to jump away.
+- Power Search forgets private rows (own experiences, bookmarks, recent) when the account on the page changes or signs out.
 
 ### Changed old test checks
 
-No assertion is weaker. What an old script has to look for instead:
+Assertions with a new expected value:
+
+- `e2e-powersearch`, after a 429: 1 request instead of 2. People and experiences share one address, and the core sends nothing more to it after the first 429.
+- `e2e-quickbuy`, chat: the button ends on "All read" instead of "25 marked read". That is `discover-chat`'s new wording; the 25 marked ids are still checked one by one.
+- `e2e-quickbuy`, "two fast clicks open one dialog": a real double click instead of two separate ones. The second separate click would land on the backdrop, which closes a confirm.
+- `e2e-tiles`, fade of 120-180 ms: read from the running animation, not from the CSS transition.
+- `e2e-tiles`, player card: number and label are read as pairs, because the label comes first in the markup.
+- `e2e-powersearch`, "no dialog stylesheet": also no search box and no list. The styles live inside the window now.
+- `e2e-powersearch`, modal: asks the browser whether the dialog is modal, instead of reading `aria-modal`.
+- Unit test `quickbuy.test.mjs`: `{ purchased: true, statusCode: 500 }` is now "unknown", not "refused". The answer contradicts itself. "Refused" would say "Nothing was bought" and let Buy work again with a new key, so the user could pay twice.
+
+What an old script has to look for instead:
 
 - Buy confirm, private server confirm, UGC Tester and Power Search are kit dialogs in a closed root. `#rx-confirm`, `.rx-cf-yes`, `.rx-cf-no`, `#rx-psc*`, `#rx-ugc-modal`, `.rx-ugc-*` and `.rx-ps-ov` are gone: use `dialog` and the button's name. `document.querySelector` does not see inside; Playwright's locators and `deep` do.
 - Toasts and tooltips are the kit's: `.rx-qb-toast`, `#rx-tb-toast`, `#rx-tb-tip` are gone. The player card is `.rx-tb-card`.
