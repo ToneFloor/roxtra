@@ -1,5 +1,5 @@
-// Port of test/unit/accounttab.test.mjs. Breaks if: the gear menu's arrow keys stop wrapping, the deep link is not recognised or not removed,
-// or a script-made click opens the panel.
+// Port of test/unit/accounttab.test.mjs. Breaks if: the gear menu's arrow keys stop wrapping, or the deep link is not
+// recognised or not removed. Opening in place only for a real click is tested by `accounts` (onGear).
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { load } from "../kit.mjs";
@@ -27,16 +27,6 @@ test("arrow keys wrap", () => {
   assert.equal(P.nextMenuIndex(4, 1, "a"), null);
   assert.equal(P.nextMenuIndex(0, -1, "ArrowDown"), null);
   assert.notEqual(P.nextMenuIndex(4, 3, "ArrowDown"), 4);
-});
-test("only a real click opens in place", () => {
-  assert.equal(P.OPEN_EVENT, undefined);
-  let opened = 0;
-  assert.equal(P.openInPlace({ isTrusted: true }), false, "no header on the page: the link loads it");
-  P.setOpenHook(() => { opened++; return true; });
-  assert.equal(P.openInPlace({ isTrusted: false }), false, "a script-made click"); assert.equal(opened, 0);
-  assert.equal(P.openInPlace({ isTrusted: true }), true); assert.equal(opened, 1);
-  P.setOpenHook(undefined);
-  assert.equal(P.openInPlace({ isTrusted: true }), false);
 });
 test("a name Roblox left empty is not shown as an empty name", () => {
   const names = { 7: { n: "", u: "" }, 8: { n: "Paw", u: "pawtester" }, 9: { n: "same", u: "same" }, 10: { n: "", u: "onlyuser" } };
