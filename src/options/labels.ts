@@ -338,6 +338,10 @@ export const copy: Record<string, [title: string, summary: string, detail?: stri
   "home.friendsArrows": ["App-style friends row", "Scroll friends with arrow buttons."],
   "ui.contextMenu": ["Copy IDs and clean links", "Right-click a Roblox link to copy its ID or a link without extra tracking information."],
   // Appearance
+  "look.style": ["Look", "Restyle all of Roblox with one click."],
+  "look.accent": ["Accent colour", "Buttons and highlights in the look."],
+  "look.menu": ["Menu", "On the side or along the top."],
+  "look.hero": ["Big banner on Home", "Your first Home game, large, with a Play button."],
   "theme.amoled": ["Black background", "Use a pure black background when Roblox is in dark mode."],
   "theme.accentOn": ["Custom accent color", "Replace Roblox’s highlight color on buttons, links and switches."],
   "theme.accent": ["Highlight color", "Pick the color for highlighted controls and links."],

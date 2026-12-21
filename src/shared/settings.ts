@@ -940,6 +940,14 @@ export const OPTIONS: Opt[] = [
     desc: "Right-click a link to a game, item, bundle, player, community, badge or pass on Roblox for Copy ID and Copy clean link, or right-click the page itself for Copy this page's ID. On an experience, Copy universe ID looks the universe up (one request). Uses your browser's own right-click menu." },
 
   // ── Appearance ──────────────────────────────────────────
+  { id: "look.style", keywords: "theme skin design ui restyle new look", group: "Appearance", type: "select", default: "off",
+    label: "Look", desc: "Restyles Roblox: colours, cards, game pages, trades, profiles and the menus. Home keeps its own layout.",
+    choices: [{ value: "off", label: "Roblox default" }, { value: "stage", label: "Stage (dark)" }, { value: "ember", label: "Ember (dark red)" }, { value: "black", label: "True black" }, { value: "daylight", label: "Daylight (light)" }, { value: "block", label: "Block (light, square)" }] },
+  { id: "look.accent", parent: "look.style", keywords: "colour color", group: "Appearance", type: "select", default: "red", label: "Look: accent colour", desc: "Buttons and highlights.",
+    choices: [{ value: "red", label: "Red" }, { value: "orange", label: "Orange" }, { value: "gold", label: "Gold" }, { value: "green", label: "Green" }, { value: "pink", label: "Pink" }] },
+  { id: "look.menu", parent: "look.style", keywords: "sidebar navigation top bar", group: "Appearance", type: "select", default: "side", label: "Look: menu", desc: "Keep Roblox's menu on the side or put it along the top.",
+    choices: [{ value: "side", label: "Side" }, { value: "top", label: "Top" }] },
+  { id: "look.hero", parent: "look.style", keywords: "home banner jump back in continue", group: "Appearance", type: "toggle", default: false, label: "Look: big banner on Home", desc: "Shows the first game of your Home page as a large banner with a Play button." },
   { id: "theme.amoled", keywords: "dark black night oled", group: "Appearance", type: "toggle", default: false,
     label: "AMOLED black (when Roblox is in dark mode)",
     desc: "Pure-black backgrounds. Switch Roblox itself to dark theme in Roblox Settings → Account Info → Theme." },

@@ -195,6 +195,7 @@ const lazy = {
   "content/gametools-ui": "src/content/gameTools.ts", // ALT text, free badge quota, server restart/shutdown on game pages (RoValra ports), imported by pages/game.ts
   "content/rvtrade-ui": "src/content/rvTrade.ts", // RoValra trade lane: trade page tools, Send Trade / Send Robux, Plus page (coreidle.ts, pages/profile.ts, pages/game.ts)
   "content/rvnav-ui": "src/content/rvNav.ts", // RoValra trade lane: top-bar buttons, funds, age theme, imported by bars.ts
+  "content/looks": "src/content/looks.ts", // full restyle of Roblox (look.*), imported by global.ts while a look is chosen
   "content/sitemisc": "src/content/sitemisc.ts", // site-wide extras (scrollbar, favicon, Google font, background, login notice, verified badge...), imported by global.ts
   "content/thumb-main": "src/content/thumbMain.ts", // PAGE world, added by sitemisc only while headshot backgrounds / profile frames are off
   "content/richlinks": "src/content/richLinks.ts", // pill links in descriptions, imported by sitemisc
@@ -226,6 +227,7 @@ const lazyCss = {
   "content/classicicons": "src/content/css/classicicons.css", // "Classic default place icons" (ui.classicPlaceIcons), @import-ed by global.ts
   "content/lighter": "src/content/css/lighter.css", // "Lighter visuals" (perf.lighter), @import-ed by global.ts
   "content/robuxbonus": "src/content/css/robuxbonus.css", // "Hide the Buy Robux bonus banner" (ui.hideRobuxBonus), @import-ed by global.ts
+  "content/looks": "src/content/css/looks.css", // the ROXTRA looks (look.*), linked by content/looks.ts
   "content/hide": "src/content/css/hide.css", // the hide.* Cleanup switches (RoValra ports), @import-ed by global.ts while one is on
 };
 

@@ -34,7 +34,7 @@ const MEASURED = {
   trades: ["trades", 118513], transactions: ["transactions", 86229], // +170 (2026-12-20, RoValra ports): core.js carries 12 new setting defaults + the hide.* attribute; security review 2026-12-19: api.ts host guard (credentials + CSRF only to *.roblox.com)
   buyhelpers: ["buyhelpers", 72947], banned: ["banned", 63538],
   // bundle 142927, catalog 143003 (2026-12-20, both bundle itemextras.ts): File row learns the asset kind (Template / Audio / Image / Texture / Mesh buttons, shared/assetkind.ts) + the icon tools next to the cart (~3 KB, shared/itemfile.ts)
-  messages: ["page-misc", 43414], privateserver: ["page-misc", 43414], // 2026-12-19: loader only (525 B); the views are lazy modules
+  messages: ["page-misc", 45736], privateserver: ["page-misc", 45736], // 45736 (2026-12-21, look.*): page-misc is unchanged, core.js grew by the wave 2 and look.* defaults + the looks import; 2026-12-19: loader only (525 B); the views are lazy modules
 };
 // Extra scripts a route injects besides its page bundle. avatar-main.js is the ONLY page-world (world: "MAIN") script and the only other
 // document_start one: it must wrap fetch/XHR before Roblox's editor reads the avatar (src/content/avatarMain.ts).

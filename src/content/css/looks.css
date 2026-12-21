@@ -1,0 +1,135 @@
+/* ROXTRA looks (look.*): a full restyle of Roblox's own pages. @import-ed by content/looks.ts only while a look is chosen.
+   Keyed on html[data-rx-look]; colours are Roblox's own tokens with new values, so every Roblox and ROXTRA part follows. */
+
+/* ── colours ── */
+html[data-rx-look] body:is(.dark-theme,.light-theme){--rx-accent:#d92b2f;--rx-accent-on:#fff;--rx-lk-tint:#ff7a75;--rx-radius:14px;--rx-lk-line:rgba(255,255,255,.1);
+  --color-system-emphasis:var(--rx-accent);--color-action-emphasis-background:var(--rx-accent);--color-action-emphasis-border:var(--rx-accent);--color-action-emphasis-foreground:var(--rx-accent-on);
+  --color-selection-start:var(--rx-accent);--color-selection-end:var(--rx-accent);--color-stroke-default:var(--rx-lk-line)}
+html[data-rx-look=stage] body:is(.dark-theme,.light-theme){--color-surface-0:#111113;--color-surface-100:#1a1a1d;--color-surface-200:#232327;--color-surface-300:#2d2d32;--color-common-navigation-bar:#111113}
+html[data-rx-look=ember] body:is(.dark-theme,.light-theme){--color-surface-0:#1d0c0d;--color-surface-100:#2b1314;--color-surface-200:#38191b;--color-surface-300:#472224;--color-common-navigation-bar:#1d0c0d;--color-content-default:#efd6d3;--color-content-muted:#d3aca8;--rx-radius:20px;--rx-lk-line:rgba(255,190,180,.16)}
+html[data-rx-look=black] body:is(.dark-theme,.light-theme){--color-surface-0:#000;--color-surface-100:#0e0e0f;--color-surface-200:#19191b;--color-surface-300:#242427;--color-common-navigation-bar:#000;--rx-radius:10px}
+html[data-rx-look=daylight] body:is(.dark-theme,.light-theme){--color-surface-0:#fff;--color-surface-100:#f3f3f4;--color-surface-200:#e9e9eb;--color-surface-300:#dedee1;--color-common-navigation-bar:#fff;--rx-lk-tint:var(--rx-accent);--rx-lk-line:rgba(0,0,0,.13)}
+html[data-rx-look=block] body:is(.dark-theme,.light-theme){--color-surface-0:#dedfe1;--color-surface-100:#fff;--color-surface-200:#f1f1f2;--color-surface-300:#e4e4e6;--color-common-navigation-bar:#fff;--rx-lk-tint:var(--rx-accent);--rx-radius:2px;--rx-lk-line:#9b9da3}
+html[data-rx-accent=orange] body:is(.dark-theme,.light-theme){--rx-accent:#f2802b;--rx-accent-on:#1b1007;--rx-lk-tint:#ffa564}
+html[data-rx-accent=gold] body:is(.dark-theme,.light-theme){--rx-accent:#eab830;--rx-accent-on:#1b1505;--rx-lk-tint:#f3cb5c}
+html[data-rx-accent=green] body:is(.dark-theme,.light-theme){--rx-accent:#23804a;--rx-lk-tint:#62cf8d}
+html[data-rx-accent=pink] body:is(.dark-theme,.light-theme){--rx-accent:#d6336c;--rx-lk-tint:#ff86ae}
+html[data-rx-look] body:is(.dark-theme,.light-theme),html[data-rx-look] body:is(.dark-theme,.light-theme) :is(#wrap,.container-main,.content){background-color:var(--color-surface-0)}
+
+/* ── top bar and menu ── */
+html[data-rx-look] #header.rbx-header{background:var(--color-common-navigation-bar);border-bottom:1px solid var(--rx-lk-line);box-shadow:none}
+html[data-rx-look] #header .navbar-search{background:var(--color-surface-100);border-radius:var(--rx-radius)}
+html[data-rx-look] #left-navigation-container nav li:not(:first-child)>a{color:var(--color-content-muted);border-radius:calc(var(--rx-radius)*.7);transition:color .12s}
+html[data-rx-look] #left-navigation-container nav li:not(:first-child)>a:is(:hover,[aria-current],.rx-lk-on){color:var(--color-content-emphasis)}
+html[data-rx-look] #left-navigation-container li>a.rx-lk-on{background:var(--color-surface-200)}
+html[data-rx-look] #left-navigation-container li>a.rx-lk-on .icon{background-color:var(--rx-lk-tint)}
+
+/* ── cards everywhere ── */
+html[data-rx-look] body:is(.dark-theme,.light-theme) :is(.game-card-thumb-container,.game-card-thumb-container .thumbnail-2d-container,.game-card-thumb-container img,.item-card-thumb-container,.item-card-thumb-container .thumbnail-2d-container){border-radius:var(--rx-radius)!important}
+html[data-rx-look] :is(.game-card-thumb-container,.item-card-thumb-container){overflow:hidden}
+html[data-rx-look] :is(.game-card-thumb-container,.item-card-thumb-container) img{transition:scale .18s}
+html[data-rx-look] :is(.game-card-link,.item-card-link):hover :is(.game-card-thumb-container,.item-card-thumb-container) img{scale:1.05}
+html[data-rx-look] body:is(.dark-theme,.light-theme) .game-card-name{font-size:16px;line-height:1.3}
+html[data-rx-look] :is(.container-header h2,.css-59f5rs-textOverride,.css-bza5vs-textIconRowText){font-size:22px!important;font-weight:700;letter-spacing:-.01em}
+html[data-rx-look=block] :is(.game-card-thumb-container,.item-card-thumb-container,#rx-dev,.rx-lk-hero){border:2px solid var(--rx-lk-line)}
+html[data-rx-look] body:is(.dark-theme,.light-theme) :is(.btn-primary-md,.btn-cta-md,.btn-growth-md){background-color:var(--rx-accent)!important;border-color:var(--rx-accent)!important;color:var(--rx-accent-on)!important}
+html[data-rx-look] body:is(.dark-theme,.light-theme) .foundation-web-button{border-radius:calc(var(--rx-radius)*.7)}
+html[data-rx-look] .bg-action-emphasis .icon{background-color:var(--rx-accent-on)}
+
+/* ── home ── */
+html[data-rx-look] #HomeContainer .game-sort-carousel-wrapper{margin-bottom:14px}
+html[data-rx-look] #HomeContainer .friend-carousel-container{margin-bottom:10px}
+html[data-rx-look] #rx-dev{border-radius:var(--rx-radius);border-color:transparent}
+.rx-lk-hero{position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:flex-end;min-height:clamp(320px,38vh,440px);margin:4px 0 26px;border-radius:var(--rx-radius);background:var(--color-surface-200);color:#fff}
+.rx-lk-hero>img{position:absolute;inset:0;z-index:-2;width:100%;height:100%;object-fit:cover;object-position:50% 40%}
+.rx-lk-hero::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(0,0,0,.84),rgba(0,0,0,.5) 45%,rgba(0,0,0,.08))}
+.rx-lk-hero>div{display:grid;gap:12px;padding:34px 38px;max-width:680px}
+.rx-lk-hero p{margin:0;font-size:16px;color:#e8e8ec}
+.rx-lk-hero h2{margin:0;padding:0;font-size:clamp(34px,3.2vw,54px);line-height:1.05;font-weight:800;letter-spacing:-.02em;color:#fff;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.rx-lk-acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px}
+.rx-lk-acts :is(button,a){display:inline-flex;align-items:center;gap:10px;height:48px;padding:0 26px;border:0;border-radius:calc(var(--rx-radius)*.7);font:700 16px/1 inherit;font-family:inherit;color:#fff;background:rgba(255,255,255,.2);text-decoration:none;cursor:pointer}
+.rx-lk-acts :is(button,a):hover{background:rgba(255,255,255,.3)}
+.rx-lk-acts button{background:var(--rx-accent);color:var(--rx-accent-on)}.rx-lk-acts button:hover{background:var(--rx-accent);filter:brightness(1.12)}
+.rx-lk-acts :is(button,a):focus-visible{outline:3px solid #fff;outline-offset:2px}
+
+/* ── game page: use the width, media big on the left, everything you press on the right ── */
+html[data-rx-look] #content:has(>#game-detail-page){max-width:1480px!important;width:auto}
+html[data-rx-look] #game-detail-page.page-content{width:auto!important;max-width:none!important;margin:0;padding:0 24px}
+html[data-rx-look] #game-detail-page>.game-main-content{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:28px;float:none;width:100%;height:auto;padding:0;background:none}
+html[data-rx-look] #game-detail-page>.game-main-content::before,html[data-rx-look] #game-detail-page>.game-main-content::after{content:none}
+html[data-rx-look] #game-details-carousel-container{width:100%!important;height:auto!important;aspect-ratio:16/9;border-radius:var(--rx-radius);overflow:hidden;float:none}
+html[data-rx-look] #game-details-carousel-container :is(div:not([class*=controls],[class*=Controls]),.carousel-item,video){max-width:none}
+html[data-rx-look] #game-details-carousel-container>div,html[data-rx-look] #game-details-carousel-container :is(.carousel-item,.video-preview-wrapper,.video-preview-wrapper>div,video,.carousel-item img){width:100%!important;height:100%!important}
+html[data-rx-look] #game-details-carousel-container :is(video,img){object-fit:cover}
+html[data-rx-look] #game-detail-page .game-calls-to-action{position:static;width:auto;height:auto;float:none;padding:22px;display:flex;flex-direction:column;justify-content:space-between;gap:18px;background:var(--color-surface-100);border-radius:var(--rx-radius)}
+html[data-rx-look] #game-detail-page :is(.game-title-container,.game-buttons-container){position:static;width:100%;margin:0;padding:0}
+html[data-rx-look] #game-detail-page .game-name{font-size:32px;line-height:1.12;font-weight:800;letter-spacing:-.02em}
+html[data-rx-look] #horizontal-tabs{background:none!important;border-bottom:1px solid var(--rx-lk-line);display:flex;gap:6px}
+html[data-rx-look] #horizontal-tabs .rbx-tab{width:auto;flex:none}
+html[data-rx-look] #horizontal-tabs .rbx-tab-heading{background:none!important;box-shadow:none!important;padding:10px 20px;border-bottom:3px solid transparent}
+html[data-rx-look] #horizontal-tabs .rbx-tab.active .rbx-tab-heading{border-color:var(--rx-accent)}
+html[data-rx-look] #game-detail-page .rbx-tabs-horizontal{float:none;width:100%;padding:0;margin-top:22px}
+
+/* ── trades: a real two-part desk ── */
+html[data-rx-look] #content:has(>#trades-web-app){max-width:1560px!important;width:auto;padding-inline:24px}
+html[data-rx-look] #trades-web-app .trades-react{display:grid;grid-template-columns:400px minmax(0,1fr);gap:24px;align-items:start}
+html[data-rx-look] #trades-web-app .trades-react::before,html[data-rx-look] #trades-web-app .trades-react::after{content:none}
+html[data-rx-look] #trades-web-app :is(.trade-row-list,.trades-list-detail){width:auto;float:none;border:0;background:var(--color-surface-100);border-radius:var(--rx-radius);padding:22px;margin:0;min-height:calc(100vh - 110px)}
+html[data-rx-look] #trades-web-app h1{font-size:34px;font-weight:800;letter-spacing:-.02em}
+html[data-rx-look] #trades-web-app .trade-row{border-radius:calc(var(--rx-radius)*.7)}
+
+/* ── profile ── */
+html[data-rx-look] #content:has(>.profile-platform-container){max-width:1400px!important;width:auto;padding-inline:24px}
+html[data-rx-look] .profile-platform-container .currently-wearing-avatar-with-background :is(.profile-avatar-left,.thumbnail-holder){border-radius:var(--rx-radius);overflow:hidden}
+html[data-rx-look] .profile-platform-container #profile-header-title-container-name{font-size:34px;line-height:1.15;font-weight:800;letter-spacing:-.02em}
+
+/* ── top menu ── */
+@media (min-width:1141px){
+html[data-rx-menu=top] #left-navigation-container>.left-nav{width:100%!important;height:54px!important;border-bottom:1px solid var(--rx-lk-line)}
+html[data-rx-menu=top] #left-navigation-container .left-nav :is(div,nav){width:100%!important;height:auto}
+html[data-rx-menu=top] #left-navigation-container .left-nav nav>ul{flex-direction:row;align-items:center;gap:2px;height:54px}
+html[data-rx-menu=top] #left-navigation-container .left-nav>div{overflow:hidden;height:54px!important}
+html[data-rx-menu=top] #left-navigation-container .left-nav>div>div>div{padding:0 16px!important}
+html[data-rx-menu=top] #left-navigation-container nav>ul>li:first-child,html[data-rx-menu=top] #left-navigation-container nav>ul>li:has(>a>img){display:none}
+html[data-rx-menu=top] #left-navigation-container nav>ul>li>a{padding-right:12px;position:relative}
+html[data-rx-menu=top] body:is(.dark-theme,.light-theme) .container-main{margin-left:0!important;padding-top:54px}
+}
+@media (prefers-reduced-motion:reduce){html[data-rx-look] :is(.game-card-thumb-container,.item-card-thumb-container) img{transition:none}}
+@media (max-width:1100px){html[data-rx-look] #game-detail-page>.game-main-content,html[data-rx-look] #trades-web-app .trades-react{grid-template-columns:minmax(0,1fr)}}
+
+/* ── found on the live site, 2026-12-21 ── */
+/* Home orders its sections with flex order (layout.*): the banner stays first */
+.rx-lk-hero{order:-1!important}
+html[data-rx-look] .rx-home-meta .rx-s-online{color:var(--color-content-muted)}
+/* the preview player collapses to 0 px once its box has no fixed pixel size */
+html[data-rx-look] #game-details-carousel-container .video-preview-wrapper{position:absolute!important;inset:0;height:auto!important;max-height:none!important}
+html[data-rx-look] #game-details-carousel-container .video-preview-wrapper>div{position:absolute!important;inset:0;height:auto!important;max-height:none!important}
+html[data-rx-look] #game-details-carousel-container video{position:absolute!important;inset:0;max-height:none!important}
+html[data-rx-look] #game-details-carousel-container .video-preview-wrapper>div>div{position:absolute!important;inset:0}
+/* no trades: one centred panel in place of an empty second one */
+html[data-rx-look] #trades-web-app .trades-react:has(.trades-empty-state){grid-template-columns:minmax(0,1fr)}
+html[data-rx-look] #trades-web-app .trades-react:has(.trades-empty-state) .trades-list-detail{display:none}
+html[data-rx-look] #trades-web-app .trades-react:has(.trades-empty-state) .trade-row-list{min-height:0;padding-bottom:60px}
+html[data-rx-look] #trades-web-app #trade-row-scroll-container:has(.trades-empty-state){width:100%;height:auto!important}
+html[data-rx-look] #trades-web-app .trades-empty-state{width:100%;display:grid;justify-items:center}
+/* a trade: both sides next to each other, the result under them */
+html[data-rx-look] .trades-list-detail div:has(>.trade-list-detail-offer){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;float:none;width:100%;padding-top:14px}
+html[data-rx-look] .trades-list-detail div:has(>.trade-list-detail-offer)::before,html[data-rx-look] .trades-list-detail div:has(>.trade-list-detail-offer)::after{content:none}
+html[data-rx-look] .trades-list-detail div:has(>.trade-list-detail-offer)>*{grid-column:1/-1}
+html[data-rx-look] .trades-list-detail .trade-list-detail-offer{grid-column:auto!important;width:auto;margin:0;padding:18px;background:var(--color-surface-200);border-radius:var(--rx-radius)}
+html[data-rx-look] .trades-list-detail .trade-offer-divider{display:none}
+html[data-rx-look] .trades-list-detail .rx-tn-card{margin:0;border-radius:var(--rx-radius);background:var(--color-surface-200)}
+html[data-rx-look] .trades-list-detail .rx-tn-big{font-size:26px;line-height:1.2;font-weight:800}
+html[data-rx-look] #trades-web-app .trades-header-nowrap{font-size:28px}
+/* friends, inventory and favorites use the width too */
+html[data-rx-look] #content:is(:has(>#friends-web-app),:has(>#inventory-container),:has(>#favorites-container)){max-width:1480px!important;width:auto;padding-inline:24px}
+html[data-rx-look] :is(#inventory-container,#favorites-container) .assets-explorer-main-content{width:100%;padding:0}
+html[data-rx-look] :is(#inventory-container,#favorites-container) .rbx-tab-content{width:calc(100% - 185px)}
+html[data-rx-look] .menu-vertical{border-radius:var(--rx-radius);overflow:hidden}
+html[data-rx-look] #friends-web-app .nav-tabs{background:none;border-bottom:1px solid var(--rx-lk-line)}
+html[data-rx-look] #friends-web-app .rbx-tab-heading{background:none;box-shadow:none;border-bottom:3px solid transparent}
+html[data-rx-look] #friends-web-app .rbx-tab-heading.active{border-color:var(--rx-accent)}
+html[data-rx-look] #friends-web-app .avatar-card-container{border-radius:var(--rx-radius);background:var(--color-surface-100)}
+@media (max-width:1300px){html[data-rx-look] .trades-list-detail div:has(>.trade-list-detail-offer){grid-template-columns:minmax(0,1fr)}}
+/* the side menu still scrolls, without a bar next to it */
+html[data-rx-look] #left-navigation-container .scroll-y{scrollbar-width:none}
