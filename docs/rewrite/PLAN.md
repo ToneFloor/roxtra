@@ -1,0 +1,76 @@
+# ROXTRA rewrite: the rules
+
+A full rewrite of the extension, from scratch. Faster than 0.8.0, better looking, animated everywhere, and it loses nothing.
+
+## How the work is laid out
+
+- Branch: `rewrite` (from main). New code lives in `next/`, builds with `node next/build.mjs` into `dist-next/` (or `RX_OUT`).
+- The old `src/`, `scripts/` and `test/` stay untouched as the reference until cut-over. Then `next/` replaces them in one commit.
+- "From scratch" means: read the old code to learn WHAT it does and which Roblox quirks it handles, then design and write the new code yourself. Do not copy old files across and tidy them.
+- Phase 1: each area owner writes `docs/rewrite/areas/<area>.md`. Phase 2 starts when the foundation is on `rewrite`: owners build their area.
+- Each area writes only in its own folders: `next/src/features/<area>/`, `next/test/<area>/`, `docs/rewrite/areas/<area>.md`. The foundation lead owns `next/src/core/`, `next/build.mjs` and the manifest. The design lead owns `next/src/ui/`. Need something there? List it under "Needs from core" or "Needs from ui" in your area file.
+- `docs/rewrite/owners.json` gives every old source file and test exactly one owner.
+- Push straight to `rewrite` once your checks pass: `git pull --no-rebase origin rewrite`, then push. Never push to main, never force-push, never open a PR, never tag or publish a release. A bot merges every open non-draft PR.
+
+## What must not change (breaking one of these loses a user's data or access)
+
+1. **Setting ids and defaults**, the settings export format, and every key and value shape in `chrome.storage` and IndexedDB. An update from 0.8.0 keeps everything.
+2. **The account vault format.** Accounts saved by 0.8.0 must unlock in the new version with the same passphrase.
+3. **MCP:** tool names, arguments, results, the native messaging protocol, and the files installed on the user's computer.
+4. **Manifest permissions:** none added. The auto-updater refuses a release that asks for new ones.
+5. **Release shape:** `dist/chrome` layout, version in `manifest.json`, the Firefox build, `scripts/update.py`.
+6. **Every feature in `FEATURES.md`** and every row marked done in `docs/rovalra-parity.md`.
+7. **Theme packs** (`docs/theme-pack.schema.json`).
+
+## Safety (this extension handles Roblox logins and can spend Robux)
+
+- Anything that acts on the account waits for a confirm click and is off by default. Exact-price checks before every purchase. A payment with an unknown outcome is never repeated.
+- Page scripts are hostile: never trust a page event, DOM node or message for an account action. Keep the guards against synthetic clicks and invisible elements.
+- An animation must never weaken those guards or be blocked by them: a control that is fading in is not yet clickable, and is clickable as soon as it is visible.
+- Never print, log or commit cookies, tokens or API keys. This repo is public: no personal data, account names or local paths in code, docs or commits.
+- Private UI is masked in streamer mode.
+- No live Roblox calls from Cloud, no real account, no spending. Tests use the mocks in `test/`.
+
+## Speed (measured against 0.8.0, enforced by the build)
+
+- Content script start on a page: at most half of 0.8.0's bytes and main-thread time. Shared code is loaded once, not bundled into every page script.
+- A feature that is switched off costs zero: its code is never loaded.
+- One shared page observer, one request layer (dedupe, batching, cache, rate-limit backoff), one settings store. No feature creates its own.
+- No polling when an event exists. Nothing runs in a hidden tab. Every listener, timer and observer is cleaned up when a feature is turned off or the page changes.
+- Read layout first, then write. No layout shift when our UI arrives: reserve the space.
+- Long lists render only what is visible.
+
+## Motion
+
+- Everything that appears, leaves, moves or changes state is animated: open and close, tabs, toggles, press and hover, list add, remove and reorder, number changes, loading to loaded, drag, toasts.
+- One motion system in `next/src/ui/motion`, one set of durations and easings. No hand-written transitions in features.
+- Transform and opacity only. 120-320 ms. Interruptible: a second click reverses from where it is. The user never waits for an animation.
+- No endless loops, nothing animates off screen, and 60 fps on a page with 100 cards.
+- `prefers-reduced-motion` and the existing motion setting are respected everywhere.
+
+## Look
+
+- Native to Roblox: dark and light, its fonts and spacing, and user themes.
+- One main thing per screen, one accent colour, one filled button per view. Separated, uncluttered layouts. Niche info behind tabs or a small "?".
+- No gradients, glows, glass, icon tiles or coloured left borders. The quality comes from spacing, type and motion.
+- Keyboard and screen reader support for every control.
+
+## Code
+
+- TypeScript strict, no `any` at boundaries. Small files with one job. No new dependencies.
+- Validate everything from Roblox, the page, storage and MCP where it enters.
+- The least code that does the whole job. Comments say why, in one line.
+
+## Tests
+
+- The old e2e scripts in `test/` are the yardstick: they run against the new build through `RX_OUT`. A selector may change when the UI changes. An assertion may never be weakened or deleted to get a pass; list each changed one in your area file with the reason.
+- Unit tests for logic that can break silently: money, vault, parsers, permission checks, migrations. Each must fail when the code is broken.
+
+## Cloud limits
+
+- Cloud agents write and review code, and run the type check, the unit tests and the build. Nothing heavier: no job over 2 minutes of full CPU, no video encoding, no browser test suites. Name the command in your report and it gets run on the owner's PC.
+- Leave no background job or idle sandbox running.
+
+## Reports
+
+Say what is done, what is not, and what you did not check. "Done" needs the command you ran and its result.
