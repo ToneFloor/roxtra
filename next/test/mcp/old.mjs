@@ -1,0 +1,57 @@
+// The new code under 0.8.0's names, so its tests run here with their assertions unchanged. `loadOld()` gives a fresh copy with its own state.
+import * as esbuild from "esbuild";
+import { SRC } from "../../build/plugins.mjs";
+
+const M = "./features/mcp";
+const NAMES = `
+import { useAccounts } from "${M}/worker/accounts";
+import * as Community from "${M}/groups/community";
+import { mcpInstalled, mcpMessage, mcpPermission, mcpStart } from "${M}/gate";
+import { dispatch } from "${M}/worker/dispatch";
+export { useAccounts };
+export { request as rbxRequest, form as rbxMultipart, challengeOf, httpError, requestError, isRobloxUrl } from "${M}/worker/roblox";
+export { priceGuard, floorGuard, priorSpend, spend } from "${M}/worker/spend";
+export { saveJob, getJob, findJob } from "${M}/worker/jobs";
+export { stageChunk, takeFile, dropFile, stagedLogin } from "${M}/worker/files";
+export { isWrite, toolName, targetOf } from "${M}/worker/calls";
+export { mcpBusy } from "${M}/worker/busy";
+export { cachedRead, invalidate } from "${M}/worker/cache";
+export { record } from "${M}/worker/log";
+export { shareRequest } from "${M}/messages";
+export { robux, pathId, onlyOne, clampLimit } from "${M}/worker/value";
+export { preview as previewAction } from "${M}/groups/community/preview";
+export const readActions = () => {}; // the list is the READS table now
+export const handleRobloxRpc = (op, p, f = fetch) => Community.run(op, p, f);
+export const dispatchRpc = (op, p, f = fetch) => dispatch(typeof op === "string" ? op : "", p, f);
+/** What core's worker shell does with worker.ts. */
+export function listen() {
+  chrome.runtime.onMessage.addListener((m, sender, respond) => { const r = mcpMessage(m, sender); if (!r) return; void r.then(respond); return true; });
+  chrome.permissions?.onAdded?.addListener((p) => void mcpPermission(true, p));
+  chrome.permissions?.onRemoved?.addListener((p) => void mcpPermission(false, p));
+  chrome.runtime.onInstalled?.addListener(() => { void mcpInstalled(); void mcpStart(); });
+  chrome.runtime.onStartup?.addListener(() => void mcpStart());
+}
+const names = ["savedUserIds", "resolve", "list", "unlock", "switchTo", "saveCurrent", "saveCurrentQueued", "exportAll", "recovery"];
+/** Stands in for the accounts area: \`globalThis.__accounts\` is asked at every call, one operation at a time as in the real queue. */
+let tail = Promise.resolve();
+export const serial = (run) => { const p = tail.then(run, run); tail = p.catch(() => {}); return p; };
+useAccounts({
+  accounts: Object.fromEntries(names.map((n) => [n, (...a) => globalThis.__accounts[n](...a)])), serial,
+  mark: async () => { try { return (await chrome.cookies.get({}))?.value ?? ""; } catch { return null; } },
+});
+`;
+/** \`groups\`: { group: run, dev: run, ..., preview } stand in for the tool groups, read at every call. */
+const stubs = { name: "stub-groups", setup(b) {
+  b.onLoad({ filter: /[\\/]worker[\\/]parts\.ts$/ }, () => ({ loader: "js", contents: `
+    export const loadGroup = async (op) => { const g = globalThis.__groups, area = op.slice(0, op.indexOf(".")); return g[area] ? (...a) => globalThis.__groups[area](...a) : g.other ? (...a) => globalThis.__groups.other(...a) : null; };
+    export const loadPreview = async () => (...a) => globalThis.__groups.preview(...a);` }));
+} };
+const built = new Map();
+let n = 0;
+export async function loadOld({ groups = false, more = "", listen = false } = {}) {
+  const key = groups + more;
+  if (!built.has(key)) built.set(key, esbuild.build({ stdin: { contents: NAMES + more, resolveDir: SRC, loader: "ts" }, bundle: true, format: "esm", target: "es2022", write: false, logLevel: "error", plugins: groups ? [stubs] : [] }));
+  const m = await import(`data:text/javascript;base64,${Buffer.from((await built.get(key)).outputFiles[0].text).toString("base64")}#old${n++}`);
+  if (listen) m.listen();
+  return m;
+}
