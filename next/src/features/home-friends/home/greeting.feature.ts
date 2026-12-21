@@ -6,6 +6,7 @@ import { swap } from "../../../ui/flow.shared";
 import { greetings } from "../../look/public";
 import { headshot, people } from "../data/api.shared";
 import { FRIENDS } from "./dom";
+import { keepHead, keptHead } from "./head";
 import { tip } from "../data/tip";
 
 export const feature: Feature = { on: "home.greeting", pages: ["home"], when: { appears: FRIENDS }, slot: { at: FRIENDS, where: "before", height: 112 } };
@@ -21,7 +22,9 @@ export const start: Start = async (ctx) => {
   if (!me || !slot) return;
   const meta = document.querySelector<HTMLElement>('meta[name="user-data"]')?.dataset;
   let displayName = meta?.["displayname"]?.trim() ?? "", username = meta?.["name"]?.trim() ?? "";
-  const [words, own, face] = await Promise.all([greetings(), displayName || username ? null : people(ctx, [me]).catch(() => null), headshot(ctx, me)]);
+  const kept = keptHead(me);
+  const [words, own, face] = await Promise.all([greetings(), displayName || username ? null : people(ctx, [me]).catch(() => null), kept ?? headshot(ctx, me)]);
+  if (face && !kept) keepHead(me, face);
   if (own) { displayName = own.get(me)?.displayName ?? ""; username = own.get(me)?.name ?? ""; }
   if (ctx.signal.aborted) return;
   const root = mount(slot, { signal: ctx.signal, css: CSS });
@@ -34,7 +37,7 @@ export const start: Start = async (ctx) => {
       try { line = words.nextMessage(source, mine, localStorage.getItem(LAST)); if (line) localStorage.setItem(LAST, line); } catch { line = words.nextMessage(source, mine, null); }
     }
     const said = line ? words.fillMessage(line, { displayName, username, hour: new Date().getHours() }) : "", say = said ? tip(h("p", { class: "say" }, said), "ownName", said) : null, pic = h("span", { class: "pic" });
-    if (face) { const img = h("img", { alt: "", src: face }); img.onload = () => { pic.append(img); void enter(img, { from: "fade" }); }; }
+    if (face) { const img = h("img", { alt: "", src: face }); img.onload = () => { pic.append(img); void enter(img, { from: "fade" }); }; img.onerror = () => keepHead(me, null); }
     return h("div", { class: "in" }, ctx.get("home.greetingAvatar") ? mask(pic, "ownName") : null, h("div", { class: "text" },
       mask(h("h2", { class: "hi" }, `Hello, ${displayName || username || "friend"}!`), "ownName"),
       ctx.get("home.greetingUsername") && username ? mask(h("div", { class: "muted" }, `@${username}`), "ownName") : null,
