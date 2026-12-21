@@ -1,8 +1,9 @@
-// Creator dashboard (src/content/creator.ts + creatorUi.ts) and the Spending panel's Community revenue section.
+// Creator dashboard (next/src/features/communities/dashboard*.ts) and the Spending panel's Community revenue section.
 // Every Roblox call is mocked (the dashboard needs a logged-in owner); www.roblox.com pages are tiny stubs. Headless only.
-// Run: RX_OUT=dist-creator node test/e2e-creator.mjs
+// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-creator.mjs
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
+import { choices, closeWelcome, colours, pick, press, table, until } from "../next/test/communities/kit.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -12,6 +13,7 @@ const results = []; const check = (n, ok, x = "") => { results.push(ok); console
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "content-type": "application/json" };
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
+await closeWelcome(ctx); // a covered tab draws no frames
 const putS = (p) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, p);
 
 // ── data ──
@@ -48,7 +50,7 @@ const NAV = `<div id="navbar" style="display:flex;justify-content:flex-end;paddi
 // Roblox's own theme tokens (names verified live, docs/port/DESIGN.md), both themes, so light/dark is really exercised
 const RBX_THEME = `body.light-theme{--color-surface-0:#fff;--color-surface-100:#f7f7f8;--color-surface-200:#fff;--color-content-default:#494d5a;--color-content-emphasis:#202227;--color-content-muted:#5d6275;--color-stroke-default:rgba(0,0,0,.12);--color-stroke-emphasis:rgba(0,0,0,.2);--color-state-hover:rgba(0,0,0,.06);background:#fff;color:#202227}
 body.dark-theme{--color-surface-0:#121215;--color-surface-100:#191a1f;--color-surface-200:#202227;--color-content-default:#d5d7dd;--color-content-emphasis:#f7f7f8;--color-content-muted:#bcbec8;--color-stroke-default:rgba(255,255,255,.12);--color-stroke-emphasis:rgba(255,255,255,.2);--color-state-hover:rgba(255,255,255,.08);background:#121215;color:#f7f7f8}`;
-const stub = (title) => `<!doctype html><html><head><meta charset="utf-8"><meta name="user-data" data-userid="${UID}"><title>${title}</title><style>${RBX_THEME}</style></head><body class="rbx-body light-theme" style="margin:0;font:16px sans-serif">${NAV}<h1 style="padding:16px">${title} (stub)</h1></body></html>`;
+const stub = (title) => `<!doctype html><html><head><meta charset="utf-8"><meta name="user-data" data-userid="${UID}"><title>${title}</title><style>${RBX_THEME}</style></head><body class="rbx-body light-theme" style="margin:0;font:16px sans-serif">${NAV}<h1 style="padding:16px">${title} (stub)</h1><div id="transactions-web-app"></div></body></html>`;
 await ctx.route(/^https?:\/\//, async (r) => {
   const req = r.request(), url = req.url(), u = new URL(url);
   if (req.method() !== "GET") nonGet.push(req.method() + " " + url);
@@ -80,23 +82,43 @@ await ctx.route(/^https?:\/\//, async (r) => {
 });
 
 const errs = [];
+// What is wanted may still be gliding or loading: wait for it, then the check below reads it once more.
+const settle = (what, run, ms = 8000) => until(what, run, ms).catch(() => {});
+const dashOf = (p) => p.locator("dialog[open]", { has: p.getByRole("heading", { name: "Creator dashboard", exact: true }) });
 try {
   const page = await ctx.newPage();
+  const dash = dashOf(page), pane = (key) => dash.locator(`[data-tab=${key}]`).last(), grid = table(pane("games"), "Experiences"); // while the owner changes, the old pane fades out: the last one is the new one
+  const openTab = async (name) => press(dash.getByRole("tab", { name, exact: true }).last());
+  /** Tiles by name: [what it says, the exact text in its tip]. The digits are drawn apart for the eye, so the plain number is read. */
+  const tiles = async (key) => Object.fromEntries(await pane(key).locator(".tile").evaluateAll((t) => t.map((x) => [x.querySelector("span.small").textContent, [(x.querySelector("b .sr") ?? x.querySelector("b")).textContent, x.title]])));
+  /** One row, wherever it is in the table: only the rows on screen are drawn, so the table is scrolled until it shows up. */
+  const rowOf = (name) => grid.at.evaluate(async (t, name) => {
+    const box = t.parentElement, frames = async () => { for (let i = 0; i < 4; i++) await new Promise((go) => requestAnimationFrame(go)); };
+    for (let y = 0, found = null; y <= box.scrollHeight; y += 250) {
+      box.scrollTop = y; await frames();
+      const row = [...t.querySelectorAll(".k-rw")].find((x) => x.querySelector(".game a:not(.hub)")?.textContent === name);
+      if (row) found = { hub: row.querySelector("a.hub").getAttribute("href"), marks: [...row.querySelectorAll(".game > *")].filter((x) => x.textContent === "Private").length, cells: [...row.querySelectorAll("[role=cell]")].map((x) => x.textContent.trim()) };
+      if (found) { box.scrollTop = 0; await frames(); return found; }
+    }
+    return null;
+  }, name);
   page.on("pageerror", (e) => errs.push(e.message));
 
   // 1. plain /my/account: nothing happens, nothing is fetched
   await page.goto("https://www.roblox.com/my/account", { waitUntil: "load" }); await sleep(800);
-  check("plain /my/account: no dashboard, no Roblox API call", (await page.locator("#rx-creator").count()) === 0 && calls.length === 0, calls.join(" "));
+  check("plain /my/account: no dashboard, no Roblox API call", (await page.locator("dialog[open]").count()) === 0 && calls.length === 0, calls.join(" "));
 
   // 2. deep link
   await page.goto("https://www.roblox.com/my/account?roxtra=creator", { waitUntil: "load" });
-  await page.waitForSelector("#rx-creator .rx-cr-games tbody tr", { timeout: 10000 });
+  await pane("games").locator(".game").first().waitFor({ timeout: 10000 });
   await sleep(500);
   check("deep link: parameter removed from the address bar", !page.url().includes("roxtra="), page.url());
-  const tabs = await page.$$eval("#rx-creator .rx-cr-tab", (b) => b.map((x) => x.textContent));
-  check("tabs: You + owned communities only (owned first)", JSON.stringify(tabs) === JSON.stringify(["You", "My Studio", "No Money Access"]), tabs.join("|"));
-  check("'Other communities' button offered", (await page.locator("#rx-creator .rx-cr-more").count()) === 1);
-  const rows = await page.locator("#rx-creator .rx-cr-pane:not([hidden]) .rx-cr-games tbody tr").count();
+  const more = dash.getByRole("button", { name: "Find more communities" });
+  await more.waitFor();
+  const owners = await choices(page, dash, "Owner"); // one drop-down now, instead of a tab per owner
+  check("owners: You + owned communities only (owned first)", JSON.stringify(owners) === JSON.stringify(["You", "My Studio", "No Money Access"]), owners.join("|"));
+  check("'Find more communities' button offered", (await more.count()) === 1);
+  const rows = await grid.count();
   check("user: 60 experiences (archived one left out)", rows === 60, String(rows));
   check("develop listing paged (2 calls), batched details/votes (<=50 ids each), icons in one call",
     count(/develop\.roblox\.com\/v1\/user\/universes/) === 2 && count(/games\.roblox\.com\/v1\/games\?universeIds=/) === 2 && count(/v1\/games\/votes/) === 2 && count(/v1\/games\/icons/) === 1
@@ -104,118 +126,128 @@ try {
     && calls.filter((u) => /\/v1\/games(\/votes)?\?universeIds=/.test(u)).every((u) => new URL(u).searchParams.get("universeIds").split(",").length <= 50), calls.filter((u) => /universeIds/.test(u)).join("\n"));
   check("favourite count fetched per game only where details lacked it (1 call)", count(/favorites\/count/) === 1 && /games\/1005\/favorites/.test(calls.find((u) => /favorites\/count/.test(u)) ?? ""));
   const expVisits = userUni.filter((u) => !u.isArchived).reduce((a, u) => a + detail(u.id).visits, 0);
-  const tileTitles = await page.$$eval("#rx-creator .rx-cr-pane:not([hidden]) .rx-cr-tile", (t) => t.map((x) => [x.querySelector("span").textContent, x.querySelector("b").textContent, x.title]));
-  const visitsTile = tileTitles.find((t) => t[0] === "Total visits");
-  check("totals: visits tile = sum (full number in the tooltip)", visitsTile && visitsTile[2] === expVisits.toLocaleString("en-US"), JSON.stringify(visitsTile) + " " + expVisits);
-  check("totals: experiences tile", tileTitles.find((t) => t[0] === "Experiences")?.[1] === "60");
-  const hub = await page.getAttribute("#rx-creator tr[data-universe='1001'] a.rx-cr-hub", "href");
-  check("Creator Hub link per game", hub === "https://create.roblox.com/dashboard/creations/experiences/1001/overview", hub);
-  check("private experiences tagged", (await page.locator("#rx-creator tr[data-universe='1003'] .rx-cr-priv").count()) === 1 && (await page.locator("#rx-creator tr[data-universe='1001'] .rx-cr-priv").count()) === 0);
-  const firstName = () => page.textContent("#rx-creator .rx-cr-pane:not([hidden]) .rx-cr-games tbody tr:first-child .rx-cr-game a");
+  const own = await tiles("games");
+  check("totals: visits tile = sum (full number in the tooltip)", own["Visits"]?.[1] === expVisits.toLocaleString("en-US"), JSON.stringify(own) + " " + expVisits);
+  check("totals: experiences tile", own["Experiences"]?.[0] === "60", JSON.stringify(own));
+  const game1 = await rowOf("Game 1"), game3 = await rowOf("Game 3");
+  check("Creator Hub link per game", game1?.hub === "https://create.roblox.com/dashboard/creations/experiences/1001/overview", game1?.hub);
+  check("private experiences tagged", game3?.marks === 1 && game1?.marks === 0);
+  const firstName = async () => (await grid.rows(), grid.at.locator(".k-rw").evaluateAll((l) => l.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0].querySelector(".game a").textContent));
   check("default sort: most playing first", (await firstName()) === "Game 59", await firstName());
-  await page.click("#rx-creator .rx-cr-pane:not([hidden]) th button:has-text('Visits')");
+  await press(grid.at.getByRole("columnheader", { name: "Visits" }).getByRole("button"));
+  await settle("sorted by visits", async () => (await firstName()) === "Game 42", 3000);
   check("sort by visits", (await firstName()) === "Game 42", await firstName());
-  const like = await page.textContent("#rx-creator tr[data-universe='1010'] td:nth-child(5)");
-  check("no votes -> ratio '-'", like.trim() === "-", like);
-  await page.fill("#rx-creator .rx-cr-pane:not([hidden]) input[type=search]", "game 1");
-  const filtered = await page.locator("#rx-creator .rx-cr-pane:not([hidden]) .rx-cr-games tbody tr").count();
+  const like = (await rowOf("Game 10")).cells[4];
+  check("no votes -> ratio '-'", like === "-", like);
+  const filter = pane("games").getByRole("searchbox", { name: "Filter experiences" });
+  await filter.fill("game 1"); await settle("filtered", async () => (await grid.count()) < 60, 3000);
+  const filtered = await grid.count();
   check("filter narrows rows", filtered === 11, String(filtered)); // Game 1, 10..19
-  await page.fill("#rx-creator .rx-cr-pane:not([hidden]) input[type=search]", "");
-  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#rx-creator .rx-cr-pane:not([hidden]) .rx-cr-btn:has-text('Download CSV')")]);
+  await filter.fill(""); await until("all rows again", async () => (await grid.count()) === 60);
+  const [dl] = await Promise.all([page.waitForEvent("download"), press(pane("games").getByRole("button", { name: "Download CSV" }))]);
   const csv = fs.readFileSync(await dl.path(), "utf8").replace(/^﻿/, "");
   check("CSV: header + 60 rows, quoting", csv.startsWith("Universe ID,Place ID,Name,") && (csv.match(/\r\n/g) ?? []).length === 61 && csv.includes('"Obby, ""Hard"""'), csv.slice(0, 120));
   check("CSV filename", /^roxtra-experiences-you-\d{4}-\d\d-\d\d\.csv$/.test(dl.suggestedFilename()), dl.suggestedFilename());
-  await page.waitForFunction(() => /Creator income/.test(document.querySelector("#rx-creator .rx-cf")?.textContent ?? ""), null, { timeout: 8000 });
-  const fin = await page.textContent("#rx-creator .rx-cr-pane:not([hidden]) .rx-cf");
-  check("personal money: creator income excludes bought Robux and stipends", /R\$ 10,500\s*Creator income/.test(fin), fin.slice(0, 200));
-  check("personal money: DevEx value from Roblox's rate ($39.90)", /\$39\.90/.test(fin), fin.slice(0, 200));
+  const fits = (key) => pane(key).locator(".tile b").evaluateAll((bs) => bs.length > 0 && bs.every((b) => b.scrollWidth <= b.clientWidth + 1)), gamesFit = await fits("games");
+  check("money is asked for only when its tab is opened", count(/transaction-totals|developer-exchange/) === 0);
+  await openTab("Money");
+  await pane("money").locator(".tile", { hasText: "Creator income" }).waitFor({ timeout: 8000 });
+  const fin = await tiles("money");
+  check("personal money: creator income excludes bought Robux and stipends", fin["Creator income"]?.[0] === "R$ 10,500", JSON.stringify(fin));
+  check("personal money: DevEx value from Roblox's rate ($39.90)", fin["At DevEx rate"]?.[0] === "$39.90", JSON.stringify(fin));
   check("personal totals asked for Month", calls.some((u) => /transaction-totals\?timeFrame=Month/.test(u)));
-  const noOverflow = await page.$$eval("#rx-creator .rx-cr-tile b, #rx-creator .rx-cf-tile b", (bs) => bs.every((b) => b.scrollWidth <= b.clientWidth + 1));
-  check("tile numbers fit their tiles (no clipped text)", noOverflow);
+  check("tile numbers fit their tiles (no clipped text)", gamesFit && await fits("money"));
   await page.screenshot({ path: path.join(OUT, "creator-light.png") });
   await page.evaluate(() => document.body.classList.replace("light-theme", "dark-theme")); await sleep(300);
-  const bgDark = await page.$eval("#rx-creator .rx-cr-dlg", (d) => getComputedStyle(d).backgroundColor);
-  const selBorder = await page.$eval("#rx-creator .rx-cr-tab[aria-selected=true]", (t) => getComputedStyle(t).borderBottomColor);
-  const fgDark = await page.$eval("#rx-creator .rx-cr-tile b", (b) => getComputedStyle(b).color);
-  check("dark theme follows Roblox (dialog on surface-100, light text)", bgDark === "rgb(25, 26, 31)" && fgDark === "rgb(247, 247, 248)", bgDark + " " + fgDark);
-  const blueish = (c) => { const [r, g, b] = (c.match(/\d+/g) ?? []).map(Number); return b > r + 40 && b > g + 20; };
-  check("selected tab accent is not blue or purple", !blueish(selBorder), selBorder);
+  const bgDark = (await colours(dash.locator(".k-sheet"))).back.slice(0, 3).join(", "), fgDark = (await colours(pane("money").locator(".tile b").first())).text.slice(0, 3).join(", ");
+  const accent = (await colours(dash.locator("[role=tab][aria-selected=true] > i").last())).back;
+  check("dark theme follows Roblox (dialog on surface-100, light text)", bgDark === "25, 26, 31" && fgDark === "247, 247, 248", bgDark + " / " + fgDark);
+  const blueish = ([r, g, b]) => b > r + 40 && b > g + 20;
+  check("selected tab accent is not blue or purple", accent[3] === 1 && !blueish(accent), accent.join());
   await page.screenshot({ path: path.join(OUT, "creator-dark.png") });
   await page.evaluate(() => document.body.classList.replace("dark-theme", "light-theme"));
 
   // 3. owned community with money
   const before700 = count(/groups\/700/);
-  check("community data not fetched before its tab is opened", before700 === 0);
-  await page.click("#rx-creator .rx-cr-tab:has-text('My Studio')");
-  await page.waitForFunction(() => /Group Hit/.test(document.querySelector("#rx-creator .rx-cr-pane:not([hidden])")?.textContent ?? ""), null, { timeout: 8000 });
-  await page.waitForFunction(() => /Recent transactions/.test(document.querySelector("#rx-creator .rx-cr-pane:not([hidden])")?.textContent ?? "") && document.querySelectorAll("#rx-creator .rx-cr-pane:not([hidden]) .rx-cf table").length >= 2, null, { timeout: 8000 });
-  const g7 = await page.textContent("#rx-creator .rx-cr-pane:not([hidden])");
-  check("community: develop refused -> public listing, noted", /Public experiences only/.test(g7) && count(/v2\/groups\/700\/games/) === 1, g7.slice(0, 200));
-  check("community: funds, pending, revenue", /R\$ 12,345\s*Community funds/.test(g7) && /R\$ 250\s*Pending Robux/.test(g7) && /R\$ 1,100\s*Revenue, last month/.test(g7) && /Sales of goods/.test(g7) && !/Recurring stipend/.test(g7), g7.slice(0, 600));
-  check("community: DevEx value of funds", /\$46\.91/.test(g7));
-  const txRows = await page.locator("#rx-creator .rx-cr-pane:not([hidden]) .rx-cf table").nth(1).locator("tr").count();
-  check("community: recent transactions (25 shown + header), pending marked", txRows === 26 && /Pass 0 \(pending\)/.test(g7), String(txRows));
-  const typeSelector = "#rx-creator .rx-cr-pane:not([hidden]) select[aria-label='Transaction type']";
-  await page.selectOption(typeSelector, "GroupPayout");
-  await page.waitForSelector('#rx-creator .rx-cr-pane:not([hidden]) .rx-cf td.rx-out:has-text("-R$ 25")');
-  await page.selectOption(typeSelector, "Sale");
+  check("community data not fetched before it is picked", before700 === 0);
+  await pick(page, dash, "Owner", "My Studio");
+  await pane("games").getByText("Group Hit").first().waitFor({ timeout: 8000 });
+  const g7games = await pane("games").innerText();
+  check("community: develop refused -> public listing, noted", /Public experiences only/.test(g7games) && count(/v2\/groups\/700\/games/) === 1, g7games.slice(0, 200));
+  await openTab("Money");
+  const tx = pane("money").locator(".rows.tx > div");
+  await tx.first().waitFor({ timeout: 8000 }); await pane("money").locator(".tile", { hasText: "Pending" }).waitFor({ timeout: 8000 });
+  const g7 = await tiles("money"), g7text = await pane("money").textContent();
+  check("community: funds, pending, revenue", g7["Community funds"]?.[0] === "R$ 12,345" && g7["Pending"]?.[0] === "R$ 250" && g7["Revenue"]?.[0] === "R$ 1,100" && /Sales of goods/.test(g7text) && !/Recurring stipend/.test(g7text), JSON.stringify(g7) + g7text.slice(0, 600));
+  check("community: DevEx value of funds", g7["At DevEx rate"]?.[0] === "$46.91", JSON.stringify(g7));
+  const txRows = await tx.count();
+  check("community: recent transactions (25 shown), pending marked", txRows === 25 && /Pass 0 \(pending\)/.test(await tx.first().textContent()), String(txRows));
+  await pick(page, pane("money"), "Kind", "Payouts");
+  await until("payouts are money out", async () => (await pane("money").locator(".rows.tx .out").allTextContents()).includes("-R$ 25"), 8000);
+  await pick(page, pane("money"), "Kind", "Sales");
   check("community transactions url", calls.some((u) => /transaction-records\/v1\/groups\/700\/transactions\?transactionType=Sale&limit=25/.test(u)));
-  await page.selectOption("#rx-creator .rx-cr-pane:not([hidden]) select[aria-label='Revenue period']", "year");
-  await page.waitForFunction(() => /Revenue, last year/.test(document.querySelector("#rx-creator .rx-cr-pane:not([hidden])")?.textContent ?? ""), null, { timeout: 8000 });
+  await press(pane("money").getByRole("radio", { name: "Last year" }));
+  await until("the revenue of the last year", async () => (await tiles("money"))["Revenue"]?.[0] === "R$ 100,099", 8000);
   check("revenue period switch -> /year", calls.some((u) => /revenue\/summary\/year/.test(u)));
   await page.screenshot({ path: path.join(OUT, "creator-group.png") });
 
-  // 4. owned community without money permission: section hidden silently
-  await page.click("#rx-creator .rx-cr-tab:has-text('No Money Access')");
-  await page.waitForFunction(() => /Other Owned/.test(document.querySelector("#rx-creator .rx-cr-pane:not([hidden])")?.textContent ?? ""), null, { timeout: 8000 });
+  // 4. owned community without money permission: the experiences say nothing about money, and the Money tab says why it is empty (0.8.0 left the section out; a tab that is there must not be blank)
+  await pick(page, dash, "Owner", "No Money Access");
+  await pane("games").getByText("Other Owned").first().waitFor({ timeout: 8000 });
+  const g8games = await pane("games").textContent();
+  await openTab("Money");
+  await pane("money").getByRole("heading", { name: "Hidden for your role" }).waitFor({ timeout: 8000 });
   await sleep(600);
-  const g8 = await page.textContent("#rx-creator .rx-cr-pane:not([hidden])");
-  check("401/403 on funds and revenue: money section removed, no error text", !/Community money|Could not load|Roblox did not allow|hidden for your role/.test(g8) && count(/groups\/800\/transactions/) === 0, g8.slice(0, 300));
+  const g8 = await pane("money").textContent();
+  check("401/403 on funds and revenue: hidden, not an error, no amount and no transactions asked", !/money|Could not load|Roblox did not allow|hidden for your role/i.test(g8games) && !/Could not load|Roblox did not allow|R\$|\d/.test(g8) && (await pane("money").locator(".tile,.rows").count()) === 0 && count(/groups\/800\/transactions/) === 0, g8.slice(0, 300));
 
   // 5. other communities: membership check on demand
   const memb0 = count(/membership/);
-  await page.click("#rx-creator .rx-cr-more");
-  await page.waitForFunction(() => /more found|No other/.test(document.querySelector("#rx-creator .rx-cr-more")?.textContent ?? ""), null, { timeout: 8000 });
-  const tabs2 = await page.$$eval("#rx-creator .rx-cr-tab", (b) => b.map((x) => x.textContent));
-  check("other communities: only the one sharing money is added", memb0 === 0 && count(/membership/) === 2 && tabs2.includes("Shared Money") && !tabs2.includes("Just A Member"), tabs2.join("|"));
+  await press(more);
+  await dash.getByText(/added to the list|share money|could not be checked/i).first().waitFor({ timeout: 8000 }).catch(() => {});
+  await settle("Shared Money is offered", async () => count(/membership/) >= 2, 8000); await sleep(300);
+  const owners2 = await choices(page, dash, "Owner");
+  check("other communities: only the one sharing money is added", memb0 === 0 && count(/membership/) === 2 && owners2.includes("Shared Money") && !owners2.includes("Just A Member"), owners2.join("|"));
 
   // 6. close and reopen in place (gear item event): cached, no repeat requests
-  await page.keyboard.press("Escape"); await sleep(500);
-  check("Escape closes the dashboard", (await page.locator("#rx-creator").count()) === 0);
+  await page.keyboard.press("Escape"); await settle("it fades out", async () => (await page.locator("dialog").count()) === 0, 3000);
+  check("Escape closes the dashboard", (await page.locator("dialog").count()) === 0);
   const n0 = calls.length;
   const handled = await page.evaluate(() => !document.dispatchEvent(new CustomEvent("roxtra:open-creator", { cancelable: true })));
-  await page.waitForSelector("#rx-creator .rx-cr-games tbody tr", { timeout: 8000 }); await sleep(500);
+  await pane("games").locator(".game").first().waitFor({ timeout: 8000 }); await sleep(500);
   check("in-place open event handled; reopening uses the tab cache (no new game/universe calls)", handled && calls.slice(n0).filter((u) => /universes|universeIds/.test(u)).length === 0, calls.slice(n0).join("\n"));
   await page.close();
 
   // 7. gear menu item on another page
   const g = await ctx.newPage(); g.on("pageerror", (e) => errs.push(e.message));
   await g.goto("https://www.roblox.com/info/terms", { waitUntil: "load" }); await sleep(400);
-  await g.click("#navbar-settings button"); await g.waitForSelector("#radix-9 [data-rx-gear-creator]", { timeout: 4000 });
+  const creatorItem = g.locator("#radix-9 [role=menuitem]").filter({ hasText: "Creator dashboard" });
+  const openGear = async () => { await g.hover("#navbar-settings button"); await sleep(400); await g.click("#navbar-settings button"); }; // our part loads on the first hover
+  await openGear(); await creatorItem.waitFor({ timeout: 4000 });
   const items = await g.$$eval("#radix-9 [role=menuitem]", (a) => a.map((x) => [x.textContent.trim(), x.getAttribute("href")]));
   const ci = items.findIndex((x) => x[0] === "Creator dashboard");
   const names = () => g.$$eval("#radix-9 [role=menuitem]", (a) => a.map((x) => x.textContent.trim()).join("|"));
   const REST = "Help"; // this mock menu has only Settings and Help
   // default settings: order is Settings, ROXTRA settings, Creator dashboard, Layout, then Roblox's own items
-  check("gear: Creator dashboard item after Settings (and ROXTRA settings) with the deep link", items[0][0] === "Settings" && ci > 0 && items[ci][1] === "https://www.roblox.com/my/account?roxtra=creator" && items.filter((x) => x[0] === "Creator dashboard").length === 1 && items.slice(0, ci).every((x) => ["Settings", "ROXTRA settings"].includes(x[0])), JSON.stringify(items));
+  check("gear: Creator dashboard item after Settings (and ROXTRA settings) with the deep link", items[0][0] === "Settings" && ci > 0 && new URL(items[ci][1], g.url()).href === "https://www.roblox.com/my/account?roxtra=creator" && items.filter((x) => x[0] === "Creator dashboard").length === 1 && items.slice(0, ci).every((x) => ["Settings", "ROXTRA settings"].includes(x[0])), JSON.stringify(items));
   check("gear (Layout on): Creator dashboard comes before Layout, and Roblox's items follow", items.map((x) => x[0]).join("|").includes("Creator dashboard|Layout|" + REST), items.map((x) => x[0]).join("|"));
   await g.keyboard.press("Escape").catch(() => {}); await sleep(200);
-  await g.click("#radix-9 [data-rx-gear-creator]");
-  await g.waitForSelector("#rx-creator .rx-cr-dlg", { timeout: 8000 });
+  await creatorItem.click();
+  await dashOf(g).waitFor({ timeout: 8000 });
   check("gear item from another page opens the dashboard", /\/my\/account$/.test(new URL(g.url()).pathname));
-  const reopen = async () => { await g.goto("https://www.roblox.com/info/terms", { waitUntil: "load" }); await sleep(300); await g.click("#navbar-settings button"); await g.waitForSelector("#radix-9 [role=menuitem]", { timeout: 4000 }); await sleep(500); };
+  const reopen = async () => { await g.goto("https://www.roblox.com/info/terms", { waitUntil: "load" }); await sleep(300); await openGear(); await g.waitForSelector("#radix-9 [role=menuitem]", { timeout: 4000 }); await sleep(500); };
   // Layout off: Creator dashboard is directly followed by Roblox's own items
   await putS({ "layout.editor": false, "creator.gearItem": true }); await sleep(200); await reopen();
   check("gear (Layout off): Creator dashboard directly before Help, no Layout item", /Creator dashboard\|Help$/.test(await names()) && (await g.locator("#radix-9 [data-rx-gear-layout]").count()) === 0, await names());
   // each item follows its own switch
   await putS({ "layout.editor": true, "creator.gearItem": false }); await sleep(200); await reopen();
-  check("creator.gearItem off, Layout on: Layout stays, no Creator item", (await g.locator("#radix-9 [data-rx-gear-creator]").count()) === 0 && (await g.locator("#radix-9 [data-rx-gear-layout]").count()) === 1 && (await names()).includes("Layout"), await names());
+  check("creator.gearItem off, Layout on: Layout stays, no Creator item", (await creatorItem.count()) === 0 && (await g.locator("#radix-9 [data-rx-gear-layout]").count()) === 1 && (await names()).includes("Layout"), await names());
   await putS({ "layout.editor": false, "creator.gearItem": false }); await sleep(200); await reopen();
-  check("creator.gearItem off, Layout off: plain Roblox menu, no Roxtra item of either kind", (await g.locator("#radix-9 [data-rx-gear-creator], #radix-9 [data-rx-gear-layout]").count()) === 0, await names());
+  check("creator.gearItem off, Layout off: plain Roblox menu, no Roxtra item of either kind", (await creatorItem.count()) === 0 && (await g.locator("#radix-9 [data-rx-gear-layout]").count()) === 0, await names());
   await putS({ "layout.editor": true });
   await putS({ "creator.gearItem": true, "creator.enabled": false });
   await g.goto("https://www.roblox.com/my/account?roxtra=creator", { waitUntil: "load" }); await sleep(900);
-  check("creator.enabled off: deep link does nothing", (await g.locator("#rx-creator").count()) === 0);
+  check("creator.enabled off: deep link does nothing", (await g.locator("dialog[open]").count()) === 0);
   await putS({ "creator.enabled": true });
   await g.close();
 
@@ -223,9 +255,10 @@ try {
   const t = await ctx.newPage(); t.on("pageerror", (e) => errs.push(e.message));
   await t.route("https://apis.roblox.com/transaction-records/v1/users/10/transactions**", (r) => json(r, { data: [], nextPageCursor: null }));
   await t.goto("https://www.roblox.com/transactions", { waitUntil: "load" });
-  await t.waitForSelector("#rx-spend .rx-pill", { timeout: 8000 }); await t.click("#rx-spend .rx-pill");
-  await sleep(500);
-  check("Spending has no Community revenue section any more (the Creator dashboard shows it)", (await t.locator("#rx-spend details.rx-grp").count()) === 0 && !/Community revenue/.test(await t.textContent("#rx-spend")));
+  await press(t.getByRole("button", { name: "Spending" }));
+  const spend = t.getByRole("dialog", { name: "Spending" });
+  await spend.waitFor({ timeout: 8000 }); await sleep(500);
+  check("Spending has no Community revenue section any more (the Creator dashboard shows it)", (await spend.getByRole("tab", { name: /communit/i }).count()) === 0 && !/Community revenue/.test(await spend.textContent()));
   await t.close();
 
   check("only GET requests", nonGet.length === 0, nonGet.join("\n"));

@@ -13,12 +13,25 @@ export const until = async (what, run, ms = 10_000) => { const end = Date.now() 
 export const shown = (at) => until("fully shown", () => at.evaluate((e) => { let o = 1; for (let x = e; x; x = x.assignedSlot ?? x.parentElement ?? x.getRootNode().host) o *= Number(getComputedStyle(x).opacity); return o > 0.99; }));
 /** A new install opens the settings in a tab over ours, and a covered tab draws no frames: close it before the first page. */
 export const closeWelcome = async (ctx) => { for (let i = 0; i < 50; i++) { const p = ctx.pages().find((x) => /^chrome-extension:.*options\.html/.test(x.url())); if (p) { await p.close(); return; } await new Promise((r) => setTimeout(r, 100)); } };
-/** Runs one script and says what failed. `body(b, check)`. */
+/** Press a button of the kit's confirm window, until it is gone. On a busy PC the kit may forget a press that reached it late, on purpose. */
+export const answer = async (ask, name) => {
+  for (let i = 0; i < 6; i++) { await ask.getByRole("button", { name, exact: true }).click({ timeout: 4000 }).catch(() => {}); if (await ask.waitFor({ state: "detached", timeout: 2000 }).then(() => true, () => false)) return; }
+  throw new Error(`The confirm window is still there after "${name}"`);
+};
+/** Steps that don't end the script: a step that stops is a FAIL, open windows are closed, and the next one starts. `page()`: the page in use. */
+export const steps = (check, page = () => null) => async (what, run) => {
+  try { await run(); } catch (e) {
+    check(`${what}: ran to its end`, false, String(e?.stack ?? e).split("\n").slice(0, 14).join("\n"));
+    const p = page(); if (p && !p.isClosed()) { for (let i = 0; i < 3; i++) await p.keyboard.press("Escape").catch(() => {}); await p.mouse.move(5, 5).catch(() => {}); await p.waitForTimeout(600); }
+  }
+};
+/** Runs one script and says what failed. `body(b, check, step)`. */
 export async function run(name, settings, body) {
   const b = await openBrowser({ settings }), bad = [];
   b.ctx.setDefaultTimeout(10_000);
   const check = (what, ok, more = "") => { console.log(`${ok ? "PASS" : "FAIL"}  ${what}`, ok ? "" : more); if (!ok) bad.push(what); };
-  try { await body(b, check); const writes = b.leaks.filter((l) => !/^(GET|OPTIONS) /.test(l)), errors = b.errors.filter((e) => !/Failed to load resource|ERR_FAILED|CORS/i.test(e)); // other areas ask for things nobody mocked here: refused, listed
+  const step = steps(check, () => b.ctx.pages().at(-1)); // the page opened last
+  try { await body(b, check, step); const writes = b.leaks.filter((l) => !/^(GET|OPTIONS) /.test(l)), errors = b.errors.filter((e) => !/Failed to load resource|ERR_FAILED|CORS/i.test(e)); // other areas ask for things nobody mocked here: refused, listed
     check("nothing else was sent", writes.length === 0, writes); check("no errors on the page", errors.length === 0, errors); for (const l of new Set(b.leaks)) console.log(`  not mocked: ${l}`); } catch (e) { check(`${name} ran to its end`, false, e); } finally { await b.close(); }
   console.log(bad.length ? `${name}: ${bad.length} failed` : `${name}: all passed`);
   process.exitCode = bad.length ? 1 : 0;

@@ -29,11 +29,12 @@ export const saveStep = (l: Look, background: number, parts: readonly Part[]): S
   body: { updateTypes: known(l, parts), avatarDefinition: { updateAvatarModel: model(l), updateAvatarConfig: config(background) } } });
 export const newOutfitStep = (name: string, l: Look, background: number): Step => ({ label: "Save as new outfit", method: "POST", url: `${AV}/v4/outfits/create`,
   body: { outfitDefinition: { updateOutfitConfig: config(background), updateOutfitModel: { name: name.trim(), ...model(l) } } } });
-export const updateOutfitStep = (id: number, name: string, l: Look, background: number): Step => ({ label: "Replace outfit", method: "PATCH", url: `${AV}/v4/outfits/${needId(id, "outfit")}`,
-  body: { updateTypes: known(l, ALL), outfitDefinition: { updateOutfitConfig: config(background), updateOutfitModel: { name, ...model(l) } } } });
+/** `background` null: not known, so the one in the outfit stays. */
+export const updateOutfitStep = (id: number, name: string, l: Look, background: number | null): Step => ({ label: "Replace outfit", method: "PATCH", url: `${AV}/v4/outfits/${needId(id, "outfit")}`,
+  body: { updateTypes: known(l, ALL).filter((p) => p !== "UpdateBackground" || background !== null), outfitDefinition: { ...(background === null ? {} : { updateOutfitConfig: config(background) }), updateOutfitModel: { name, ...model(l) } } } });
 /** Only the name counts; the rest goes along as 0.8.0 sent it. `l` is what Roblox has saved for this outfit right now. */
-export const renameOutfitStep = (id: number, name: string, l: Look, background: number): Step => ({ label: "Rename outfit", method: "PATCH", url: `${AV}/v4/outfits/${needId(id, "outfit")}`,
-  body: { updateTypes: ["UpdateName"], outfitDefinition: { updateOutfitConfig: config(background), updateOutfitModel: { name: name.trim(), ...model(l) } } } });
+export const renameOutfitStep = (id: number, name: string, l: Look, background: number | null): Step => ({ label: "Rename outfit", method: "PATCH", url: `${AV}/v4/outfits/${needId(id, "outfit")}`,
+  body: { updateTypes: ["UpdateName"], outfitDefinition: { ...(background === null ? {} : { updateOutfitConfig: config(background) }), updateOutfitModel: { name: name.trim(), ...model(l) } } } });
 export const deleteOutfitStep = (id: number): Step => ({ label: "Delete outfit", method: "POST", url: `${AV}/v1/outfits/${needId(id, "outfit")}/delete`, body: "" });
 export const redrawStep = (): Step => ({ label: "Redraw the picture", method: "POST", url: `${AV}/v1/avatar/redraw-thumbnail`, body: "" });
 export const publishStep = (name: string, description: string, l: Look): Step => ({ label: "Publish a look", method: "POST", url: `${LOOKS}/create`, body: {

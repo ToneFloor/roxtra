@@ -39,3 +39,28 @@ export async function dragGrip(page, from, onto, dy = 0) {
   await page.mouse.move(a.x + a.width / 2, b.y + b.height / 2 + dy, { steps: 6 });
   await page.mouse.up();
 }
+/** A table of the kit. Only rows on screen are drawn, in no fixed order in the page, so it is brought into view and read from top to bottom. While one view replaces another both are there: the last is the new one. */
+export const table = (scope, label) => {
+  const at = scope.getByRole("table", { name: label, exact: true }).last();
+  return { at,
+    /** How many rows it holds, drawn or not. -1: no table. */
+    count: async () => ((await at.count()) ? Number(await at.getAttribute("aria-rowcount")) - 1 : -1),
+    heads: async () => (await at.getByRole("columnheader").allTextContents()).map((x) => x.trim()),
+    rows: () => at.evaluate(async (t) => {
+      t.scrollIntoView({ block: "center", behavior: "instant" });
+      for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r));
+      return [...t.querySelectorAll(".k-rw")].filter((r) => !r.closest("[data-rx-leaving]")).map((r) => [r.getBoundingClientRect().top, [...r.querySelectorAll("[role=cell]")].map((c) => c.textContent.trim())]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+    }) };
+};
+/** The options of a drop-down, read, then closed by picking the one that was chosen. */
+export async function choices(page, scope, label) {
+  await press(scope.getByRole("button", { name: new RegExp(`^${plain(label)}: `) }));
+  const list = page.getByRole("listbox", { name: label, exact: true });
+  await list.waitFor();
+  const all = await list.getByRole("option").locator(".k-tx").allTextContents();
+  await press(list.locator("[role=option][aria-selected=true]")); // the chosen one again: nothing changes
+  await until("the list closes", async () => (await list.count()) === 0);
+  return all;
+}
+/** Everything a view says, also when it is drawn in a shadow root of its own. */
+export const words = (at) => at.evaluate((e) => (e.shadowRoot ? [...e.shadowRoot.children].map((x) => x.innerText ?? "").join("\n") : e.innerText).replace(/[ \t\u00a0]+/g, " "));

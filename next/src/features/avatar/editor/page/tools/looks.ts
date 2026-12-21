@@ -24,8 +24,10 @@ const page = (life: Life, me: number, cursor: string): Promise<{ list: Mine[]; n
   list: rows(raw).flatMap((r) => typeof r["lookId"] === "string" || typeof r["lookId"] === "number" ? [{ id: String(r["lookId"]), name: text(r["name"]) ?? "Look", total: typeof r["totalValue"] === "number" ? r["totalValue"] : null }] : []) }) });
 /** null: Roblox did not say. */
 async function mayPublish(life: Life, me: number): Promise<boolean | null> {
-  const stipend = await read(life, `https://premiumfeatures.roblox.com/v1/users/${me}/subscriptions`, { private: true, maxAge: 600_000, retry: false, parse: (raw) => { const p = isObj(raw) ? raw["subscriptionProductModel"] : null; return isObj(p) && typeof p["robuxStipendAmount"] === "number" ? p["robuxStipendAmount"] : 0; } }).catch(() => null);
-  return (stipend ?? 0) >= 1000 ? true : hasPlus(life);
+  const stipend = await read(life, `https://premiumfeatures.roblox.com/v1/users/${me}/subscriptions`, { private: true, maxAge: 600_000, retry: false, parse: (raw) => { const p = isObj(raw) ? raw["subscriptionProductModel"] : null; return isObj(p) && typeof p["robuxStipendAmount"] === "number" ? p["robuxStipendAmount"] : 0; } }).catch((x: unknown) => (x as { status?: number }).status === 404 ? 0 : null); // 404: no subscription
+  if (stipend !== null && stipend >= 1000) return true;
+  const plus = await hasPlus(life);
+  return plus === false && stipend === null ? null : plus;
 }
 export const screen: Screen = (e, ctx) => {
   const list = h("div", { class: "items" }), foot = h("div"), why = h("p", { class: "small muted", role: "status" });

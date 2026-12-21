@@ -6,7 +6,7 @@ import { fakePage, later } from "../kit.mjs";
 import { loadPage } from "./frame.mjs";
 
 const OWN = "chrome-extension://roxtra-test";
-async function world({ login = "10", answer = async () => true, session = {} } = {}) {
+async function world({ login = "10", answer = async () => true, session = {}, stubs = {} } = {}) {
   const page = fakePage("https://www.roblox.com/my/avatar"), sent = [], posts = [], notes = [], stop = new AbortController(), timers = [], undo = [], w = { reloads: 0, session, sent, posts, notes, timers };
   const proto = Object.getPrototypeOf(document.createElement("div")).constructor.prototype;
   proto.attachShadow = function () { const root = document.createElement("div"); w.root = root; return root; };
@@ -27,14 +27,14 @@ async function world({ login = "10", answer = async () => true, session = {} } =
   w.hidden = () => document.documentElement.getAttribute("data-rx-avapp") !== null; w.box = () => document.querySelector("#rx-avapp"); w.stop = () => { stop.abort(); for (const f of undo.splice(0)) f(); };
   const ctx = { signal: stop.signal, get: () => true, style() {}, undo: (f) => undo.push(f), find: async (s) => document.querySelector(s), after: (ms, run) => { const t = { ms, run, on: true }; timers.push(t); return () => { t.on = false; }; },
     on: (t, type, run) => { if (type === "message") heard.push(run); else t.addEventListener(type, run); }, place: (el, { at }) => { at()?.insertAdjacentElement("beforebegin", el); undo.push(() => el.remove()); return async () => { el.remove(); }; } };
-  const m = await loadPage(`export * from "./features/avatar/editor/host.feature";`, { "./note": "export const note = (c, at, text, again) => { globalThis.__notes.push({ text, again }); };", "./tester": "export const open = async () => {};" });
-  void page; await m.start(ctx); await later(5);
+  const m = await loadPage(`export * from "./features/avatar/editor/host.feature";`, { "./note": "export const note = (c, at, text, again) => { globalThis.__notes.push({ text, again }); };", "./tester": "export const open = async () => {};", ...stubs });
+  void page; w.threw = await m.start(ctx).then(() => null, (e) => e); await later(5);
   const win = { postMessage: (data, to) => posts.push({ data, to }) }; if (w.frame()) Object.defineProperty(w.frame(), "contentWindow", { value: win, configurable: true });
   w.load = () => w.frame().dispatchEvent(new Event("load"));
   return w;
 }
 test("the worker knows the code before the frame starts, and only our own page is told", async () => {
-  const w = await world(); assert.equal(w.sent[0].type, "rx-editor-open"); assert.match(w.frame().src, /^chrome-extension:\/\/roxtra-test\/avatar\/page\/index\.html\?t=/);
+  const w = await world(); assert.equal(w.threw, null); assert.equal(w.sent[0].type, "rx-editor-open"); assert.match(w.frame().src, /^chrome-extension:\/\/roxtra-test\/avatar\/page\/index\.html\?t=/);
   w.load(); assert.equal(w.posts.length, 1); assert.equal(w.posts[0].to, OWN); assert.equal(w.posts[0].data.token, w.sent[0].data.token); assert.equal(w.posts[0].data.me, 10); assert.equal(w.hidden(), true);
   assert.ok(!document.documentElement.textContent.includes(w.sent[0].data.token));
 });
@@ -42,6 +42,7 @@ test("30 seconds without an answer: Roblox's editor and a line", async () => { c
 test("once it is ready the 30 seconds don't matter", async () => { const w = await world(); w.say({ rxEditor: "ready" }); const t = w.timers.find((x) => x.ms === 30_000); assert.equal(t.on, false); t.run(); await later(5); assert.equal(w.hidden(), true); });
 test("it fails: Roblox's editor", async () => { const w = await world(); w.say({ rxEditor: "fail", why: "x" }); await later(5); assert.equal(w.hidden(), false); assert.match(w.notes[0].text, /could not load/); });
 test("the worker says no: Roblox's editor, and no frame is started", async () => { const w = await world({ answer: async () => false }); assert.equal(w.hidden(), false); assert.equal(w.notes.length, 1); assert.equal(w.posts.length, 0); });
+test("the part that opens it can't load: Roblox's editor", async () => { const w = await world({ stubs: { "./seat": "export const open = async () => { throw new Error('no'); }, stay = open;" } }); assert.equal(w.hidden(), false); assert.match(String(w.threw), /no/); });
 test("messages from anyone else are not believed", async () => { const w = await world(); w.say({ rxEditor: "roblox" }, { source: globalThis }); w.say({ rxEditor: "roblox" }, { origin: "https://www.roblox.com" }); await later(5); assert.equal(w.hidden(), true); });
 test("back to Roblox's editor: at once, or with one reload after a Save", async () => {
   let w = await world(); w.say({ rxEditor: "roblox" }); await later(5); assert.equal(w.hidden(), false); assert.equal(w.reloads, 0); assert.equal(typeof w.notes[0].again, "function");

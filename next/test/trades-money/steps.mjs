@@ -38,3 +38,10 @@ export async function tick(scope, name, on = true) {
   if (await box.first().isChecked() !== on) await box.first().click();
   return soon(() => box.first().isChecked(), (v) => v === on, 3000);
 }
+/** A date into one of the kit's date boxes, typed like a person does: the kit takes no input that a script made. "" empties it. */
+export async function typeDate(page, input, day) {
+  await input.focus();
+  if (!day) { await page.keyboard.press("Backspace"); return; }
+  const [year, month, date] = day.split("-"), order = await page.evaluate(() => new Intl.DateTimeFormat().formatToParts(new Date()).map((p) => p.type).filter((t) => /day|month|year/.test(t)));
+  for (const part of order) { await page.keyboard.type({ year, month, day: date }[part], { delay: 30 }); if (part === "year") await page.keyboard.press("ArrowRight"); }
+}
