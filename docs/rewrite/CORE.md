@@ -148,7 +148,7 @@ import { answer, type WorkerModule } from "../../core/worker";
 export const worker: WorkerModule = {
   on: [answer(openLog, async ({ id }) => (await import("./log")).open(id))], // log.ts is loaded only now
   alarms: { "rx.pt": async () => { ... } },                                  // made with setAlarm(name, minutes | null)
-  settings: (s) => setAlarm("rx.pt", s.get("playtime.on") ? 5 : null),       // after start and after every settings save
+  settings: (s) => setAlarm("rx.pt", s.get("playtime.track") ? 5 : null),       // after start and after every settings save
 };
 // in a feature
 import { send } from "../../core/messages";
