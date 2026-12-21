@@ -83,6 +83,7 @@ export const KEY_ACTIONS = {
       if (typeof a.text !== "string" || !a.text || a.text.length > 4000) bad("text must be 1-4000 characters.");
       if (!Array.isArray(a.targetLanguageCodes) || !a.targetLanguageCodes.length) bad("targetLanguageCodes must list at least one language code.");
       const body = { text: a.text, targetLanguageCodes: a.targetLanguageCodes, ...(a.sourceLanguageCode ? { sourceLanguageCode: a.sourceLanguageCode } : {}) };
+      if (a.dryRun === true) return preview("POST", `/cloud/v2/universes/${u}:translateText`, { action: "translate_text", show: { body } });
       return (await ocRequest(key(a, "universe", "write", u), { method: "POST", path: `/cloud/v2/universes/${u}:translateText`, body, scope: "universe", op: "write", target: u }, f)).data;
     },
   },
