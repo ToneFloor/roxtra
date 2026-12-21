@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { load } from "../kit.mjs";
-const gate = await load("features/catalog-buying/preview/dwell.ts"), play = await load("features/catalog-buying/preview/play.ts");
+const gate = await load("features/catalog-buying/preview/dwell.ts"), play = await load("features/catalog-buying/preview/show.ts");
 /** Put the fixture's browser in place of Node's globals. */
 const use = (world) => { for (const [k, v] of Object.entries(world)) globalThis[k] = v; };
 const real = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout };

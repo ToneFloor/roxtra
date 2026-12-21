@@ -61,5 +61,4 @@ export const revenueView = (o: RevenueSource): HTMLElement => box("revenue", o);
 export const plusTier = async (ctx: Ctx, detected?: Detected | null): Promise<Tier | null> => (await import("./page/tier")).tierFor(ctx, detected ?? null);
 /** Rolimons' value and RAP of a player, or null when there is nothing to show. */
 export const rolimonsPlayer = (userId: number): Promise<RolimonsPlayer | null> => send(askPlayer, { userId }).catch(() => null);
-/** Roblox's own DevEx rate, or null when it can't be read: then `convert` uses a default and says so. */
-export const devexRate = (ctx: Ctx): Promise<number | null> => read(ctx, "https://economy.roblox.com/v1/developer-exchange/info", { maxAge: 600_000, retry: false, parse: parseDevexInfo }).catch(() => null);
+export { devexRate } from "./money/devex";

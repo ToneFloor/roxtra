@@ -1,7 +1,7 @@
 // An item page Roblox answers with "not found": what its public records still say. A normal item page never loads this.
 import type { Ctx } from "../../../core";
 import { read } from "../../../core/net";
-import { date, factsCard, maker } from "./card";
+import { date, factsCard, maker } from "./facts-card";
 import { normalizeAsset, normalizeBundle, parseRap, priceInfo, thumbState, type HiddenItem, type Thumb } from "./records";
 
 export const ERROR = ".request-error-page-content,.default-error-page,.error-page-container";

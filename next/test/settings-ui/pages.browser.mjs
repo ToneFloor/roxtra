@@ -64,8 +64,10 @@ try {
   await p.locator("#ac-search").fill("CYRUS"); await p.waitForTimeout(400); assert.match(await p.locator("#ac-log").textContent(), /20 of 60/);
   await p.getByRole("tab", { name: "Items" }).click(); assert.equal(await p.locator(".ac-it a").nth(1).textContent(), "Mega <b>Bundle</b>");
   await p.locator(".ac-it input").nth(2).fill("4");
-  await p.locator('.ac-it[data-id="1"]').getByRole("button", { name: "Remove" }).click(); await p.locator('.ac-it[data-id="2"]').getByRole("button", { name: "Remove" }).click(); await p.waitForTimeout(700);
-  assert.deepEqual((await get("rx.nt.items@1")).map((x) => x.id), [3], "both quick removals stick"); assert.equal(await p.locator(".ac-it input").inputValue(), "4", "a price being typed stays");
+  const ask = (id) => p.locator(`.ac-it[data-id="${id}"]`).getByRole("button", { name: "Remove" }).click(), yes = () => p.locator("dialog").getByRole("button", { name: "Remove", exact: true }).click();
+  await ask(1); await p.waitForTimeout(700); assert.equal((await get("rx.nt.items@1")).length, 3, "the first press only asks");
+  await yes(); await p.locator("dialog").waitFor({ state: "detached" }); await ask(2); await yes(); await p.waitForTimeout(700);
+  assert.deepEqual((await get("rx.nt.items@1")).map((x) => x.id), [3], "both removals stick"); assert.equal(await p.locator(".ac-it input").inputValue(), "4", "a price being typed stays");
   await p.locator(".ac-it input").fill("abc"); await p.locator(".ac-save").click(); await p.waitForTimeout(200); assert.equal((await get("rx.nt.items@1"))[0].target, null); assert.match(await p.locator("#ac-items").textContent(), /whole number/);
   await p.getByRole("tab", { name: "Friends" }).click(); await p.locator("#ac-choose").click(); await p.locator("#ac-picker .ac-fr").first().waitFor();
   await p.locator("#ac-pq").fill("dan"); await p.waitForTimeout(400); assert.equal(await p.locator("#ac-picker .ac-fr").count(), 1);
@@ -78,6 +80,11 @@ try {
   p = await open("popup.html"); await p.locator("#streamer").click(); await p.waitForTimeout(400); assert.equal((await get("roxtra.settings"))["streamer.preset"], "streaming");
   await p.locator("#streamer").click(); await p.waitForTimeout(400); s = await get("roxtra.settings"); assert.deepEqual([s["streamer.preset"], s["streamer.last"]], ["off", "streaming"]);
   assert.equal(await p.locator("#mcp").count(), 0, "remote control stays closed and asks nothing until it is opened");
+  await put({ "mcp.log": [{ t: new Date().toISOString(), tool: "roxtra_status", target: "x", result: "ok", ms: 5 }] });
+  await p.getByRole("button", { name: /Remote control/ }).click(); await p.locator("#mcp-log-clear").click(); await p.waitForTimeout(700);
+  assert.equal((await get("mcp.log")).length, 1, "the first press only asks"); if (process.env.SHOT) { await p.setViewportSize({ width: 340, height: 480 }); await p.waitForTimeout(300); await p.screenshot({ path: process.env.SHOT }); }
+  await p.locator("dialog").getByRole("button", { name: "Clear", exact: true }).click(); for (let i = 0; i < 50 && ((await get("mcp.log")) ?? []).length; i++) await p.waitForTimeout(100);
+  assert.equal(((await get("mcp.log")) ?? []).length, 0);
   assert.deepEqual([leaks, b.errors.filter((e) => !/net::ERR/.test(e))], [[], []]);
   console.log("PASS pages");
 } finally { await b.close(); if (tmp) fs.rmSync(tmp, { recursive: true, force: true }); }

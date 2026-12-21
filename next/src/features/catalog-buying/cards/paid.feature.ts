@@ -4,7 +4,7 @@ import { h, type Feature, type Start } from "../../../core";
 import { read, viewer } from "../../../core/net";
 import { enter, pageCss } from "../../../ui";
 import { robux } from "../buy/words";
-import { chunk, freshPrices, GAMES_BATCH, paidPrices, playableIds, universeIdOfCard, type Known } from "./paid";
+import { chunk, freshPrices, GAMES_BATCH, paidPrices, playableIds, universeIdOfCard, type Known } from "./prices";
 
 const CARD = "a.game-card-link,a.sdui-game-tile-primary"; // logged out, and Roblox's newer tiles
 export const feature: Feature = { on: "games.paidPrice", pages: ["home", "charts"], when: { near: CARD } };

@@ -48,6 +48,8 @@ try {
   assert.equal(await p.locator("#roxtra-panel").count(), 1); assert.equal(await p.locator("#root h1").textContent(), "Your changes");
   assert.equal(await p.locator(".rx-section-icon").count(), TABS.length);
   await row("peek.enabled").getByRole("button", { name: /^Reset/ }).click(); await p.waitForTimeout(400);
+  assert.equal((await stored())["peek.enabled"], false, "the first press only asks");
+  await p.getByRole("button", { name: "Reset", exact: true }).click(); await p.waitForTimeout(400);
   assert.deepEqual((await stored())["peek.enabled"] ?? true, true);
   await p.getByRole("button", { name: "Undo" }).click(); await p.waitForTimeout(400);
   assert.equal((await stored())["peek.enabled"], false);

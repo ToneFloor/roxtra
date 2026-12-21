@@ -307,4 +307,15 @@ assert.equal(m.safeInviteLink("http://www.roblox.com/games/1"), null);
 assert.equal(m.safeInviteLink("javascript:alert(1)"), null);
 assert.equal(m.safeInviteLink(""), null);
 assert.equal(m.safeInviteLink("https://www.roblox.com/users/1/profile"), null);
+// Roblox broken (5xx) or a lost connection: not remembered, asked again. Its own "no" is.
+{
+  const sid = "00000000-0000-4000-8000-000000000001", fail = (status) => () => Promise.reject(Object.assign(new Error("x"), { status, retryAfter: null, body: null }));
+  for (const [status, asks] of [[500, 2], [503, 2], [0, 2], [404, 1]]) {
+    const book = new m.RegionBook(); let sent = 0;
+    const ask = () => book.ask(sid, () => { sent++; return fail(status)(); });
+    await ask(); await ask();
+    assert.equal(sent, asks, `status ${status}: asked ${sent} times`);
+  }
+}
+assert.equal(m.pickRandom([S("dead", 0), S("live", 3)], () => 0).id, "live", "random never takes a server with nobody in it"); assert.equal(m.pickRandom([S("dead", 0)], () => 0), null);
 console.log("servers.test.mjs: ALL PASS");

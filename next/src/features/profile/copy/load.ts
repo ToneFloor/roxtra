@@ -4,7 +4,7 @@ import { read } from "../../../core/net";
 import { thumb } from "../../../core/lookups";
 import { readAvatar, readOutfitLook, type Look } from "../../avatar/public";
 import type { CopyTarget } from "../public";
-import { people } from "../page.shared";
+import { people } from "../people.shared";
 import { obj, text } from "../parse.shared";
 import { attachBundles, buildLines, bundleCandidates, emotesOf, parseBundle, parsePrices, type BundleInfo, type Line, type TargetItem } from "./lines";
 

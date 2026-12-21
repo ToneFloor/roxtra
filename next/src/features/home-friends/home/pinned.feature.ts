@@ -9,6 +9,7 @@ import { fullName, headshot, people, presences, type Person } from "../data/api.
 import { statusLine } from "../data/presence";
 import { onSaved, readPins, setPin, whyNot } from "../data/store.shared";
 import { LINK, linkId, ROW, TILE, wrapOf } from "./dom";
+import { tip } from "../data/tip";
 
 export const feature: Feature = { on: { all: ["home.pins", "home.pinnedRow"] }, pages: ["home"], when: { near: `${ROW} ${TILE}` } };
 
@@ -35,13 +36,13 @@ export const start: Start = async (ctx) => {
     face.append(avatar({ name: "", size: 72 }));
     void Promise.all([names, headshot(ctx, id)]).then(([who, src]) => {
       const p = who?.get(id);
-      name.textContent = p?.displayName || p?.name || `User ${id}`; link.title = fullName(p, id);
+      name.textContent = p?.displayName || p?.name || `User ${id}`; tip(link, "friends", fullName(p, id));
       face.replaceChildren(avatar({ name: name.textContent, src, size: 72 }));
     });
     return h("div", { class: "one", role: "listitem", "data-rx-uid": id }, link, off.el);
   };
   const status = (ids: number[]) => presences(ctx, ids).then((got) => {
-    for (const id of ids) { const line = made.get(id)?.querySelector("a>.small"), text = statusLine(got.get(id), Date.now()).text; if (line && text) { line.textContent = text; (line as HTMLElement).title = text; } }
+    for (const id of ids) { const line = made.get(id)?.querySelector("a>.small"), text = statusLine(got.get(id), Date.now()).text; if (line && text) { line.textContent = text; tip(line as HTMLElement, "friends", text); } }
   }).catch(() => {});
   const draw = () => {
     waiting = false;
