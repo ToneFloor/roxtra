@@ -19,7 +19,7 @@ async function run(label) {
   page.on("request", (r) => { if (/games\.roblox\.com\/v1\/games\/\d+\/servers\//.test(r.url())) serverCalls.push(r.url()); });
   page.on("pageerror", (e) => { if (!/rbxcdn|Maximum call stack/.test(String(e.stack ?? e))) errors.push(String(e.message)); });
   await page.goto(GAME, { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("#rx-ov .rx-ov-c b", { timeout: 30000 }).catch(() => {});
+  await page.waitForFunction(() => { const v = [...document.querySelectorAll("#rx-ov .rx-ov-c b")]; return v.length === 3 && v.every((b) => /\d/.test(b.textContent)) && document.querySelector("#rx-ov .rx-ov-like:not([hidden])"); }, null, { timeout: 30000 }).catch(() => {}); // "–" until the numbers are in
   await page.waitForTimeout(2500);
   const R = await page.evaluate(() => {
     const box = (s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r ? { t: Math.round(r.top), b: Math.round(r.bottom), l: Math.round(r.left), r: Math.round(r.right) } : null; };
