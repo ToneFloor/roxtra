@@ -395,17 +395,15 @@ This area spends nothing and stores no login. Its one account action, Wear, is o
 
 ## 9. Status (phase 2)
 
-### Built: 21 of 22 features
+### Built: all 22 features
 
-Everything in section 1 except:
-
-- **22, "Test on avatar": not built.** `catalog-buying` has no opener for the UGC Tester in its public file yet. The button belongs in the 3D view's bar.
+Number 22, "Test on avatar", came in phase 3 (section 10). It has not been seen in a browser yet.
 
 Seen in a real Chromium with a stand-in Roblox only: the four browser checks below pass. Not seen on the real site.
 
 ### Needs
 
-- `catalog-buying`: `openTester` in its public file; import `../../items/public` instead of `public.shared` in `catalog/facts.ts`, then `items/public.shared.ts` can go.
+- `catalog-buying`: import `../../items/public` instead of `public.shared` in `catalog/facts.ts`, then `items/public.shared.ts` can go.
 - core: `download()` accepts only `*.rbxcdn.com`. Newer item files come from `contentdelivery.roblox.com`, and I need to tell "too large" from "no answer". So `files/fetch.shared.ts` keeps its own download, without cookies and limited to 16 MB and 60 s.
 - `trades-money`: the feature that fills `valueCard` is not on the branch yet, so the chart's place in Market insights stays empty. An unknown RAP is handed over as 0, because its type has no `null`: it must read 0 as unknown.
 
@@ -446,3 +444,76 @@ Seven findings, all real, all fixed: 3D and Explorer requests that outlived thei
 - Market insights waits for `#asset-resale-data-container`. If a Limited comes without it, nothing shows.
 - Parts that start when "almost on screen" are not in the page-start number, but the card is near the top, so most load soon after.
 - My own start code is 4.8 KB; the target was 4.0.
+
+## 10. Phase 3: the old browser scripts
+
+Written on Cloud, **not run yet**: the owner's PC runs them.
+
+### How to run
+
+`node next/build.mjs --test`, then `RX_OUT=dist-next-test node test/<name>.mjs`. That folder is also the default.
+
+| Script | Data |
+|---|---|
+| `e2e-view3d` | mocked |
+| `e2e-item-layout` | mocked; `ONLY=<section>` |
+| `e2e-item-timing` | mocked; `ONLY=<section>`, `SHOTS=<dir>` |
+| `e2e-item` | live, signed out |
+| `e2e-itemextras` | live and mocked parts |
+| `e2e-btrextras` | live and mocked parts |
+
+Shared helpers: `next/test/items/old.mjs`. The two scripts that used to test loose modules (`timing`, `layout`) now test the built extension.
+
+### Gaps built (0.8.0 did it, the new code did not)
+
+- Market insights survives a failed details answer: `detailsAnyway` asks the list question instead. Not after a 429. Unit test: `data.test.mjs`.
+- The Robux calculator shows for every item with a resale price, not only for Limiteds.
+- An owned item's lowest price is said once, not twice.
+- The friends button reads "Who owns this" again, not "Friends".
+- Feature 22, "Test on avatar" (new, not a gap): second row under the 3D view's bar, only while `avatar.ugcTester` is on.
+
+### Changed assertions
+
+`e2e-view3d`
+- The viewer can no longer be imported from a fixed address. The same facts are proved through "Item only" with Roblox's own model; the three failures are read from the words on the picture.
+- "The picture stays while the 3D loads": the answer is now held back, so the check always runs. Before, it could be passed over.
+- 2D/3D are radios (`aria-checked`), and the files are `f/avatar-viewer.js` and `f/items-view.js`.
+
+`e2e-item-timing`
+- `window.confirm` became the kit's confirm window.
+- "Pending" proves that the stage is gone before the answer arrives, and that no question follows.
+- Viewer mounts are counted as canvases plus builds, because the module cannot be wrapped from outside.
+
+`e2e-item`
+- The chart's hover text is a small box: date, average price, sold. Same three facts.
+- The bundle's id list is drawn when it is opened. So Copy is checked first, then the list.
+
+`e2e-itemextras`
+- The lowest price is read in Market insights, because the calculator no longer repeats it.
+- Real presses replace script clicks: the kit refuses script clicks on purpose.
+
+`e2e-btrextras`
+- Streamer mode is switched on through its setting, not through a fake style tag.
+- Copying goes through the menu's click event, not through a raw message: raw messages from outside are refused now.
+- Explorer links read "Asset <id>". Card ids come from the links, not from `data-rx-key`.
+
+`e2e-item-layout`
+- There is one details question now. So "late listing" is tested as late price history.
+- "290,000 beside 285,000" became "never two different prices": both now come from one answer.
+- Shift+Tab still reaches Copy ID, but the chart and the friends button lie in between.
+- The RAP estimate is a fact in Details, so the labelled rows are "Market, Details". Before, there were none.
+- "Updated 3 min ago" has its own section: the saved download time is set back and the page reloaded, because the values now come from the real worker. It also proves that nothing is downloaded again.
+- Page styles leaking in is tested with hostile page styles, because the card has its own root.
+
+### Needs, phase 3
+
+- `avatar`: confirm the names I use. `data-rx=roller-empty, roll-one, roll-apply, roll-lock, roll-winner, roll-all`; a tab called "roll…"; the look-code text on "My avatar"; the confirm's line "Put on (1): …"; "Open N items" in the outfit gallery. Does the per-game outfit window show while the check is still pending?
+- `trades-money`: confirm the words on the value card (RAP, Value, Demand, flags), the "All" range, "Oldest" in the inventory sort, and the exact-value tooltip "R$ 12,345".
+- `home-friends`: which element is the game link in a friend's status? Its area file has no Status section.
+- `catalog-buying`: where does the "1 owned" count stand, and do owned answers survive a reload? The script allows 2 new questions.
+
+### Not checked
+
+- Types, build, sizes and the other unit tests after the last changes in `cells.ts`, `data.ts` and `market.feature.ts`.
+- Any browser script in this phase. Nobody else reviewed it.
+- Last build, before those changes: item page 42.8 KB of 73.1, bundle 42.0 of 69.9, catalog 22.6 of 70.0. Not close. Close, but not mine: `core.js` (about 5 bytes left) and the profile page (2.5 to 3.6 KB left).

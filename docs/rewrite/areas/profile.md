@@ -390,7 +390,6 @@ Sections 0 to 8 are the phase 1 spec. Where they differ from this section, this 
 
 ### Needs
 
-- **home-friends:** `peek/hover.feature.ts` waits for room in `core.js`. Until it is there, the two hover card checks of `e2e-reveal` (section 2) fail. The other sections run.
 - **core:** the build should stop when an on-demand file and a shared file get the same name. `hear` in `next/build.mjs` compares on-demand files with each other only. It has bitten avatar and catalog-buying; both have renamed their files.
 - **foundation:** the `rx-copy` message has no length limit. I refuse more than 300 letters on my side.
 - **core:** `core.js` is almost full. Every feature with `pages: "*"` adds a row to it.
