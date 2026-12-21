@@ -91,3 +91,12 @@ Say what is done, what is not, and what you did not check. "Done" needs the comm
 12. `discover-chat` owns moving old bookmarks over (`normalizeBookmarks`). `profile` keeps the bot check and the user data store, and shares them through its `public.ts`.
 13. Copy outfit stays on by default.
 14. Every Robux amount and private count we draw is masked in streamer mode.
+15. **Unknown is never shown as zero, safe or fine.** A value we can't read, or a source that stopped updating, says so. The trade risk score never says "No Risk" on stale sales data, and trade rules don't judge a trade while its values are missing.
+16. **A failed read never leads to a write.** If saved data can't be read, keep it and stop. Never replace it with an empty default.
+17. `home-friends` owns `homePlus.ts` (it is Home page code).
+18. **Moved files:** `userPicker.ts` to `settings-ui` (shared through its `public.ts`), `copyUniverse.ts` to `profile`, `moderationLink.ts` to `accounts`, `createStore.ts` to `items`.
+19. **Tests see inside our UI** through a test build flag that opens closed roots, plus one deep-query helper. The release build contains neither, and the build checks that.
+20. **Bulk actions on the account:** one run at a time, the list is fixed when the run starts, and Stop is checked before every single request. Changing a filter never changes a running job.
+21. A full list (such as 50 saved community layouts) refuses with a clear message. It never drops an old entry silently.
+22. "Leave communities" stays where it is today. If Roblox no longer shows members that page, report it as a bug.
+23. **Credits survive.** Lists, labels, weights or logic taken from RoGold, RoValra, BTRoblox or RoAvatar keep their source line in the file and in CREDITS.md, with the same licence note as today.
