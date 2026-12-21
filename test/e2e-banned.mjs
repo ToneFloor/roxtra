@@ -11,7 +11,7 @@ const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
 const ctx = await launchTempContext("rx-banned-", { channel: "chromium", headless: true, viewport: { width: 1100, height: 900 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
-const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${x}`); };
+const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${ok ? "" : x}`); }; // details only for a failure: long ones pushed the FAIL line out of the report
 // Not ours: Roblox's CDN scripts, and Roblox's live error page behind the faked 302 (a redirect can't be mocked, and its scripts are stopped here). An error with a frame of the extension always counts.
 const noRbx = (errs) => errs.filter((e) => /chrome-extension:/.test(e) || !/rbxcdn\.com|www\.roblox\.com\/request-error/.test(e));
 const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token", "access-control-allow-methods": "GET,POST,OPTIONS", "content-type": "application/json" };
