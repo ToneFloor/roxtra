@@ -13,6 +13,7 @@ import { EMPTY_CATS, HEART, isBest, titleOf } from "../data/cats";
 import { pinOrder } from "../data/pins";
 import { presenceHref, statusLine, subplaceId, type Presence } from "../data/presence";
 import { onSaved, readCats, readPins, setPin, whyNot } from "../data/store.shared";
+import { tip } from "../data/tip";
 import { LABELS, LINK, linkId, metaHeight, ROW, TILE, wrapOf } from "./dom";
 import { friendRank } from "./row-model";
 import { useMotion } from "./row-motion.shared";
@@ -68,7 +69,7 @@ export const start: Start = async (ctx) => {
   const status = (id: number): HTMLElement | null => {
     const p = doing.get(id), line = statusLine(p, at, ctx.get("home.subplace") ? subs.get(subplaceId(p)) ?? "" : "");
     if (!line.text) return null;
-    const href = ctx.get("home.presenceLinks") ? presenceHref(p) : null, box = h("div", { class: `rx-hm-status rx-s-${line.kind}`, title: line.text });
+    const href = ctx.get("home.presenceLinks") ? presenceHref(p) : null, box = tip(h("div", { class: `rx-hm-status rx-s-${line.kind}` }), "friends", line.text);
     if (!href) { box.append(line.text); return box; }
     // Roblox's tile is one big button and a link inside a button is not allowed. It only opens the game's page: it never joins.
     const go = (e: MouseEvent | KeyboardEvent) => {
@@ -87,12 +88,12 @@ export const start: Start = async (ctx) => {
     if (!t.shown || !t.el.isConnected) return;
     const labels = t.el.querySelector<HTMLElement>(LABELS), put = (after: string) => (el: HTMLElement) => { const a = after ? t.el.querySelector(after) : null; if (a) a.after(el); else if (labels) labels.after(el); else t.el.append(el); };
     const organize = ctx.get("friends.categorize"), title = organize && ctx.get("friends.titles") ? titleOf(cats, t.id) : "";
-    part(t, "title", title, () => mask(h("div", { class: "rx-hm-title", title }, title), "friends"), put(""));
+    part(t, "title", title, () => mask(tip(h("div", { class: "rx-hm-title" }, title), "friends", title), "friends"), put(""));
     part(t, "heart", organize && isBest(cats, t.id) ? "on" : "", () => mask(h("span", { class: "rx-hm-best", role: "img", "aria-label": "Best friend", title: "Best friend" }, icon(HEART, 13)), "friends"), (el) => t.el.append(el));
 
     const name = ctx.get("home.usernames") ? names.get(t.id)?.name ?? "" : "", line = ctx.get("home.status") ? status(t.id) : null, high = metaHeight(ctx.get("home.usernames"), ctx.get("home.status"));
     part(t, "meta", name || line ? `${name}|${line?.className}|${line?.textContent}|${line?.firstElementChild?.getAttribute("data-href")}|${high}` : "", () => mask(h("div", { class: "rx-home-meta", "data-rx-uid": t.id, style: `min-height:${high}px` },
-      name ? h("div", { class: "rx-hm-user", title: `@${name}` }, `@${name}`) : null, line), "friends"),
+      name ? tip(h("div", { class: "rx-hm-user" }, `@${name}`), "friends", `@${name}`) : null, line), "friends"),
       put(t.el.querySelector(".rx-rv-meta") ? ".rx-rv-meta" : ".rx-hm-title")); // name, title, a banned friend's chip, then this
     const meta = t.parts.get("meta")?.el;
     meta?.parentElement?.setAttribute("data-rx-in", ""); // the space kept for it is used now

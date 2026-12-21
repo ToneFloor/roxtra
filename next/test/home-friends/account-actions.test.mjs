@@ -78,3 +78,34 @@ test("only a certain answer counts as done", async () => {
   assert.throws(() => must({ state: "refused", why: "account", status: 0, retryAfter: null }), (e) => e instanceof NotDone && !e.unclear && /Another account/.test(e.message));
   assert.throws(() => must({ state: "unknown", status: 504 }), (e) => e.unclear && /may have worked/.test(e.message));
 });
+
+/** Runs `go` from friend-actions.ts as account 10 on person 42. `status`: what Roblox says right now. Gives what was sent. */
+async function onProfile(go, status, { who = 10, answer = () => ({ json: {} }) } = {}) {
+  fakePage(); fakeChrome(); globalThis.performance.getEntriesByType ??= () => [];
+  const sent = [];
+  fakeRoblox((q) => {
+    if (q.method === "POST") { sent.push(q.url.replace("https://friends.roblox.com/v1", "")); return answer(); }
+    if (/statuses\?|trusted-friends\/42\/status/.test(q.url)) return status === "lost" ? "lost" : { json: status };
+    return { json: { id: who, name: "me" } };
+  });
+  const m = await load("features/home-friends/profile/friend-actions.ts");
+  return { sent, out: await go(m, new AbortController()).catch((e) => e) };
+}
+const waiting = (status) => ({ data: [{ id: 42, status }] });
+test("cancel a request: sent only while it is still waiting, so a new friend is never removed (break: trusting the page)", async () => {
+  const cancel = (m, life) => m.cancelRequest(life, 10, 42);
+  assert.deepEqual(await onProfile(cancel, waiting("RequestSent")), { sent: ["/users/42/unfriend"], out: "sent" });
+  for (const odd of [waiting("Friends"), waiting("RequestReceived"), waiting(2), { data: [{ id: 43, status: "RequestSent" }] }, {}, "lost"]) assert.deepEqual(await onProfile(cancel, odd), { sent: [], out: "answered" }, JSON.stringify(odd));
+  const other = await onProfile(cancel, waiting("RequestSent"), { who: 11 });
+  assert.deepEqual(other.sent, []); assert.match(other.out.message, /Another account/);
+  const lost = await onProfile(cancel, waiting("RequestSent"), { answer: () => "lost" });
+  assert.equal(lost.sent.length, 1, "never sent twice"); assert.equal(lost.out.unclear, true);
+});
+test("trusted friend: only what the live status allows is sent, as the account that pressed (break: sending from an old screen)", async () => {
+  const send = (a) => (m, life) => m.sendTrust(life, 10, 42, a);
+  assert.deepEqual(await onProfile(send("add"), { status: "Friends" }), { sent: ["/users/42/send-trusted-friend-request"], out: "sent" });
+  assert.deepEqual(await onProfile(send("remove"), { status: "TrustedFriends" }), { sent: ["/users/42/remove-trusted-friend"], out: "sent" });
+  for (const [a, st] of [["add", "TrustedFriends"], ["accept", "Friends"], ["remove", "NotFriends"], ["decline", "Odd"]]) assert.deepEqual(await onProfile(send(a), { status: st }), { sent: [], out: "changed" }, `${a} while ${st}`);
+  assert.deepEqual((await onProfile(send("add"), "lost")).sent, []);
+  assert.deepEqual((await onProfile(send("add"), { status: "Friends" }, { who: 11 })).sent, []);
+});
