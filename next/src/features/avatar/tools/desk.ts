@@ -3,7 +3,7 @@ import type { Ctx } from "../../../core";
 import { applyOrders, buildPlan, capsFrom, getRules, onWorn, wornNow, type Caps, type Look, type Plan, type Rules, type WAsset } from "../api/avatar.shared";
 import { getOutfit, outfitPage, type OutfitRef } from "../api/avatar.shared";
 import { onTouched } from "../classic/page.shared";
-import type { Report } from "../classic/advanced.shared";
+import type { Report } from "../classic/advancedPanel.shared";
 import type { OwnedItem } from "../look/owned";
 import type { Life } from "../net";
 
