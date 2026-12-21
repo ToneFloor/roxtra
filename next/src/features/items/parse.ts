@@ -132,7 +132,6 @@ export function saleTimer(d: Pick<ItemDetails, "offSaleDeadline">, now = Date.no
   const at = d.offSaleDeadline, t = typeof at === "string" ? Date.parse(at) : NaN;
   return Number.isFinite(t) && t > now ? { at: at!, ms: t - now, text: remainingText(t - now) } : null;
 }
-export const dateText = (iso: string): string => new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 export const fullDate = (iso: string): string => new Date(iso).toLocaleString(undefined, { dateStyle: "full", timeStyle: "short" });
 
 // ── owned since, last equipped ──

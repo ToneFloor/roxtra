@@ -1,19 +1,18 @@
 // Loaded on the first press on Explorer, Content, Texture or Mesh: the file reader and its window. Read-only: the file is read on this computer, never
 // run, changed or sent. The idea is from BTRoblox; the code is Roxtra's own.
-import { h, type Ctx, type Feature, type Start } from "../../../core";
+import { h, type Ctx } from "../../../core";
 import { button, enter } from "../../../ui";
 import { emptyState, skeleton, swap, tabs } from "../../../ui/flow.shared";
 import { list } from "../../../ui/list.shared";
 import { openDialog } from "../../../ui/window.shared";
-import { thumb } from "../ask";
-import { markOf, provideReader } from "../page.shared";
+import { thumb } from "../../../core/lookups";
 import { fromOf, iSave } from "./buttons";
 import { fileBytes, fileMessage, saveModel } from "./fetch.shared";
 import { assetIdsIn, contentRefs, RbxmError, readModel, type RModel, type RNode } from "./rbxm";
+import type { Ref } from "./kind";
 import { openRows, type Row } from "./tree";
 
-export const feature: Feature = { on: "item.assetTools", pages: ["item", "create"], when: { near: markOf("reader") } };
-export const start: Start = (ctx) => provideReader(ctx, { refs: async (bytes, signal) => contentRefs(await readModel(bytes, signal)), open: (o) => open(ctx, o) });
+export const refs = async (bytes: Uint8Array, signal: AbortSignal): Promise<Ref[]> => contentRefs(await readModel(bytes, signal));
 
 const CSS = `
 .view{height:min(52vh,440px)}
@@ -33,7 +32,7 @@ const problem = (e: unknown): string => (!(e instanceof RbxmError) ? fileMessage
   : e.code === "too-big" ? "This file is too large to show here. Use Download to open it in Roblox Studio." : "ROXTRA couldn't read this file.");
 const link = (id: number) => h("a", { href: `https://create.roblox.com/store/asset/${id}`, target: "_blank", rel: "noopener" }, `Asset ${id}`);
 
-function open(ctx: Ctx, o: { id: number; name: string; tab: "explorer" | "content" }): void {
+export function open(ctx: Ctx, o: { id: number; name: string; tab: "explorer" | "content" }): void {
   const stop = new AbortController(), signal = AbortSignal.any([ctx.signal, stop.signal]), foot = h("span", { class: "small muted foot", role: "status" }), box = h("div", { class: "view" }, skeleton("text", { count: 8 }));
   const save = button({ label: "Download", icon: iSave, disabled: true, onPress: () => void saveModel(fromOf(ctx), o.id, o.name).catch((e: unknown) => { foot.textContent = fileMessage(e); }) });
   const w = openDialog({ title: o.name, body: box, actions: [foot, save.el], size: "l", css: CSS, onClose: () => stop.abort() });

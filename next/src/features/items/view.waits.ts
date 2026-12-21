@@ -4,7 +4,8 @@ import { h, report, type Feature, type Start } from "../../core";
 import { button, enter, exit, mount } from "../../ui";
 import { progress, segments } from "../../ui/flow.shared";
 import { asAvatar3dError, buildItemAvatar, loadViewer, lookToV2, outfitLook, plainNote, playEmote, previewable, renderBody, wornLook, type V2Avatar, type ViewerHandle, type ViewerSource } from "../avatar/public.shared";
-import { asker, statusOf, viewer } from "./ask";
+import { sleep, viewer } from "../../core/net";
+import { asker, statusOf } from "./ask";
 import { detailsOf } from "./data";
 import { itemOf } from "./page.shared";
 import { modeOf, needsBody, outfitIn, parseModelState, stages, type Mode, type Stage } from "./stages";
@@ -59,21 +60,20 @@ export const start: Start = async (ctx) => {
     return type === 61 ? { is: "emote" } : previewable(type) ? { is: "asset", type } : { is: "none" };
   })().catch((e: unknown) => { kind = null; throw e; })); // asked again next time
 
-  const me = async (): Promise<V2Avatar> => { const id = await viewer(); if (!id) throw Object.assign(new Error("signed out"), { status: 401 }); return lookToV2(await wornLook(ctx, id)); };
+  const me = async (): Promise<V2Avatar> => { const id = viewer(); if (!id) throw Object.assign(new Error("signed out"), { status: 401 }); return lookToV2(await wornLook(ctx, id)); };
   /** Roblox's own 3D model of one item. null: it has none, or it is not ready after 9 seconds. */
   const model = async (signal: AbortSignal): Promise<string | null> => {
     for (let i = 0; i < 6; i++) {
       const r = await ask(`https://thumbnails.roblox.com/v1/assets-thumbnail-3d?assetId=${item.id}`, { parse: parseModelState, private: true, fresh: i > 0, retry: false }).catch((e: unknown) => { if ([401, 403, 429].includes(statusOf(e))) throw e; return null; });
       signal.throwIfAborted();
       if (r !== "wait") return r;
-      await new Promise((done) => { const t = setTimeout(done, 1500); signal.addEventListener("abort", () => { clearTimeout(t); done(null); }, { once: true }); });
-      signal.throwIfAborted();
+      await sleep({ signal }, 1500);
     }
     return null;
   };
   const source = async (k: Kind, signal: AbortSignal): Promise<{ src: ViewerSource; note: string }> => {
     if (k.is === "bundle") {
-      const outfit = await ask(`https://catalog.roblox.com/v1/bundles/${item.id}/details`, { parse: outfitIn, ttl: 300_000 }), own = outfit ? lookToV2((await outfitLook(ctx, outfit)).look) : null;
+      const outfit = await ask(`https://catalog.roblox.com/v1/bundles/${item.id}/details`, { parse: outfitIn, maxAge: 300_000 }), own = outfit ? lookToV2((await outfitLook(ctx, outfit)).look) : null;
       const parts = (own?.assets ?? []).filter((a) => previewable(a.assetType?.id));
       if (!own || !parts.length) throw new Cannot(NONE);
       if (mode === "item") return { src: renderBody(own), note: "" };
@@ -161,5 +161,5 @@ export const start: Start = async (ctx) => {
   ctx.undo(() => s.close(false));
 
   // by itself: only signed in (Roblox builds models for nobody else), and only what can be shown
-  if (ctx.get("item3d.on") !== "click" && await viewer() && !ctx.signal.aborted && (await kindNow()).is !== "none") show(true);
+  if (ctx.get("item3d.on") !== "click" && viewer() && !ctx.signal.aborted && (await kindNow()).is !== "none") show(true);
 };

@@ -2,14 +2,15 @@
 import { h, type Ctx } from "../../../core";
 import { button, iconButton } from "../../../ui";
 import { asker } from "../ask";
-import { reader } from "../page.shared";
 import { fileMessage, saveMain, saveModel, saveParts, type From } from "./fetch.shared";
 import { fileKind, isModelType, primaryLabel } from "./kind";
 
 export const iSave = "M12 4.5v10M8 11l4 4 4-4M5 19.5h14", iTree = "M5 4.5h6v4H5zM13 10.5h6v4h-6zM13 16.5h6v4h-6zM8 8.5v10h5M8 12.5h5";
 export type Thing = { id: number; name: string; typeId: number };
 
-export const fromOf = (ctx: Ctx): From => ({ ask: asker(ctx), signal: ctx.signal, refs: async (bytes) => (await reader(ctx)).refs(bytes, ctx.signal) });
+/** The part that reads and shows files is loaded on the first press. */
+const reader = () => import("./reader").catch(() => { throw new Error("window"); });
+export const fromOf = (ctx: Ctx): From => ({ ask: asker(ctx), signal: ctx.signal, refs: async (bytes) => (await reader()).refs(bytes, ctx.signal) });
 /** Busy while it works, then a sentence. A second press waits for the first. */
 export async function act(ctx: Ctx, b: { set(p: { busy: boolean }): void }, say: (text: string) => void, run: () => Promise<string | void>): Promise<void> {
   b.set({ busy: true }); say("");
@@ -21,7 +22,7 @@ export async function act(ctx: Ctx, b: { set(p: { busy: boolean }): void }, say:
 export type Job = { label: string; title: string; icon?: string; run(): Promise<string | void> };
 export function jobs(ctx: Ctx, t: Thing): Job[] {
   const kind = fileKind(t.typeId), main = primaryLabel(kind), from = fromOf(ctx), { id, name } = t;
-  const open = (tab: "explorer" | "content") => async () => (await reader(ctx)).open({ id, name, tab });
+  const open = (tab: "explorer" | "content") => async () => (await reader()).open(ctx, { id, name, tab });
   return [
     { ...main, icon: iSave, run: () => saveMain(from, id, name, t.typeId) },
     ...(kind === "clothing" || kind === "decal" ? [{ label: "File", title: "Save this item's file (.rbxm) to open in Roblox Studio", run: () => saveModel(from, id, name) }] : []),

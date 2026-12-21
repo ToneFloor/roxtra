@@ -1,11 +1,12 @@
 // The File row of the card, and the same main download and Explorer as icons next to the cart. A file is fetched only after a press.
 import { h, type Feature, type Start } from "../../../core";
 import { enter, mount } from "../../../ui";
-import { asker, viewer } from "../ask";
+import { viewer } from "../../../core/net";
+import { asker } from "../ask";
 import { economyOf } from "../data";
 import { itemOf } from "../page.shared";
 import { assetCreator, assetFacts, mayEdit } from "../parse";
-import { itemRow } from "../public.shared";
+import { itemRow } from "../public";
 import { iSave, iTree, jobButton, jobIcon, jobs, note } from "./buttons";
 import { VERSIONS_CSS, versions } from "./versions";
 
@@ -31,9 +32,9 @@ export const start: Start = async (ctx) => {
   let has: { button: HTMLElement; list: HTMLElement } | null = null;
   const own = () => ctx.near(row, () => void (async () => {
     if (has || !ctx.get("item.versions") || !creator) return;
-    const me = await viewer();
+    const me = viewer();
     if (!me) return;
-    const roles = creator.type === "Group" ? await ask(`https://groups.roblox.com/v1/users/${me}/groups/roles?includeLocked=true`, { parse: (x) => x, private: true, ttl: 600_000 }).catch(() => null) : null;
+    const roles = creator.type === "Group" ? await ask(`https://groups.roblox.com/v1/users/${me}/groups/roles?includeLocked=true`, { parse: (x) => x, private: true, maxAge: 600_000 }).catch(() => null) : null;
     if (ctx.signal.aborted || has || !ctx.get("item.versions") || !mayEdit(creator, me, roles)) return;
     has = versions(ctx, item.id, name, say);
     buttons.append(has.button); box.append(has.list);

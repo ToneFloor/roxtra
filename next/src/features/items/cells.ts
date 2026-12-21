@@ -4,6 +4,7 @@ import { h, report, type Ctx, type SettingId } from "../../core";
 import { button, mask, type Child } from "../../ui";
 import { collapse, reorder, rollingNumber, swap } from "../../ui/flow.shared";
 import { textField } from "../../ui/forms.shared";
+import { person } from "../../core/lookups";
 import type { Ask } from "./ask";
 import { fact, factWaiting } from "./bits";
 import { bundleIds } from "./bundleIds";
@@ -60,7 +61,7 @@ export function cells(n: Need, onEmpty: () => void): Child {
 
 async function floor({ ask, d }: Need, query: string): Promise<HTMLElement | null> {
   // signed out or not allowed: Roblox refuses, and the fact goes away
-  const least = await ask(`https://itemconfiguration.roblox.com/v1/items/price-floor?${query}`, { parse: parseFloor, private: true, ttl: 600_000, retry: false }).catch((e: unknown) => { if ([401, 403].includes(statusOf(e))) return null; throw e; });
+  const least = await ask(`https://itemconfiguration.roblox.com/v1/items/price-floor?${query}`, { parse: parseFloor, private: true, maxAge: 600_000, retry: false }).catch((e: unknown) => { if ([401, 403].includes(statusOf(e))) return null; throw e; });
   if (least === null) return null;
   const price = listedPrice(d), s = price === null ? null : floorStatus(price, least);
   return fact("Price floor", robux(least), !s ? "the lowest price Roblox lets creators set" : s.status === "at" ? h("span", { class: "pos" }, "Sells at the floor") : `${robux(s.diff)} ${s.status} the floor`, "Roblox's lowest price for this kind of item");
@@ -118,8 +119,9 @@ function friends({ ctx, ask, item, signal }: Need, me: number): HTMLElement {
   if (kept) { box.append(...answer(kept) as Node[]); return box; }
   const say = h("div", { class: "small", role: "status" });
   const b = button({ label: "Check which friends own this", size: "s", onPress: async () => {
+    const stop = AbortSignal.any([signal, ctx.signal]);
     b.set({ busy: true }); say.textContent = "";
-    try { const f = await friendsOwn(ask, me, item, AbortSignal.any([signal, ctx.signal])); void swap(box, answer(f)); }
+    try { const f = await friendsOwn(ask, me, item, stop, async (id) => (await person({ signal: stop }, id))?.displayName ?? null); void swap(box, answer(f)); }
     catch (e) { if (signal.aborted) return; report("items", e); b.set({ busy: false, label: "Try again" }); say.textContent = "Roblox did not answer."; }
   } });
   b.el.title = "Asks Roblox about up to 100 of your friends, a few at a time";
@@ -145,14 +147,14 @@ async function games({ ask, d }: Need): Promise<HTMLElement | null> {
   let ids = soldInUniverses(d);
   if (!ids.length && d.collectibleItemId) { // the item's own page data often leaves the games out; the marketplace record has them
     const first = (json: unknown) => (Array.isArray(json) ? json[0] : (json as { data?: unknown[] } | null)?.data?.[0]) as Parameters<typeof soldInUniverses>[0];
-    ids = soldInUniverses(await ask("https://apis.roblox.com/marketplace-items/v1/items/details", { parse: first, body: { itemIds: [d.collectibleItemId] }, ttl: 600_000 }));
+    ids = soldInUniverses(await ask("https://apis.roblox.com/marketplace-items/v1/items/details", { parse: first, body: { itemIds: [d.collectibleItemId] }, maxAge: 600_000 }));
   }
   if (!ids.length) return null;
-  const list = await ask(`https://games.roblox.com/v1/games?universeIds=${ids.join(",")}`, { parse: (j) => parseGames(j, ids), ttl: 600_000 });
+  const list = await ask(`https://games.roblox.com/v1/games?universeIds=${ids.join(",")}`, { parse: (j) => parseGames(j, ids), maxAge: 600_000 });
   return list.length ? links("Also sold in these games", list.map((g) => ({ label: g.name, href: gameHref(g.placeId, g.name), tip: g.name }))) : null;
 }
 async function bundles({ ask, item }: Need): Promise<HTMLElement | null> {
-  const list = await ask(`https://catalog.roblox.com/v1/assets/${item.id}/bundles?limit=25&sortOrder=Asc`, { parse: normalizeBundles, ttl: 600_000 });
+  const list = await ask(`https://catalog.roblox.com/v1/assets/${item.id}/bundles?limit=25&sortOrder=Asc`, { parse: normalizeBundles, maxAge: 600_000 });
   return list.length ? links(`Comes in ${list.length} bundle${list.length === 1 ? "" : "s"}`, list.map((b) => {
     const price = b.price === null ? "" : ` · ${robux(b.price)}`;
     return { label: b.name + price, href: itemHref({ type: "Bundle", id: b.id }, b.name), tip: `${b.name}: ${b.count} items${price}` };

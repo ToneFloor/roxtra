@@ -2,26 +2,26 @@
 import { h, report, type Feature, type Start } from "../../core";
 import { mount } from "../../ui";
 import { skeleton, swap } from "../../ui/flow.shared";
-import { asker, viewer } from "./ask";
+import { viewer } from "../../core/net";
+import { asker } from "./ask";
 import { CSS } from "./bits";
 import { IDS_CSS } from "./bundleIds";
 import { cells, CELLS, SELL_CSS } from "./cells";
 import { detailsOf } from "./data";
-import { itemOf, markOf, visited } from "./page.shared";
+import { DETAILS_ROW, itemOf, visited } from "./page.shared";
 import { currentPrice } from "./parse";
-import { itemRow, showRow } from "./public.shared";
+import { itemRow, showRow } from "./public";
 import { changeRecent } from "./recent";
 import { recentList, RECENT_CSS } from "./recentList";
 
-export const feature: Feature = { on: "items.extras", pages: ["item", "bundle"], when: { near: markOf("block") } };
+export const feature: Feature = { on: "items.extras", pages: ["item", "bundle"], when: { near: DETAILS_ROW } };
 export const start: Start = async (ctx) => {
   const row = ctx.hit, item = itemOf(ctx);
   if (!(row instanceof HTMLElement) || !item || row.shadowRoot) return;
   // no signal: the row belongs to start.feature.ts, which takes it away with a motion when the setting goes off
   const root = mount(row, { css: CSS + IDS_CSS + SELL_CSS }), box = h("div", null, skeleton("text", { count: 3 })), ask = asker(ctx);
   root.box.append(box);
-  const me = await viewer();
-  if (ctx.signal.aborted) return;
+  const me = viewer();
 
   let history: { host: HTMLElement } | null = null;
   const drawHistory = () => {

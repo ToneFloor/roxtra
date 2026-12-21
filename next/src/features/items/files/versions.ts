@@ -2,8 +2,9 @@
 import { h, report, type Ctx } from "../../../core";
 import { button } from "../../../ui";
 import { collapse, enterAll } from "../../../ui/flow.shared";
+import { date } from "../../../core/format";
 import { asker, statusOf } from "../ask";
-import { dateText, fullDate, parseVersions } from "../parse";
+import { fullDate, parseVersions } from "../parse";
 import { act, fromOf } from "./buttons";
 import { saveModel } from "./fetch.shared";
 
@@ -13,12 +14,12 @@ export function versions(ctx: Ctx, id: number, name: string, say: (text: string)
   const list = h("div", { hidden: true }, h("div", { class: "vers" }, rows, more.el));
   let cursor = "", loaded = false, open = false;
   const load = async (): Promise<void> => {
-    const r = await ask(`https://develop.roblox.com/v1/assets/${id}/saved-versions?limit=25&sortOrder=Desc${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, { parse: parseVersions, private: true, ttl: 60_000, retry: false });
+    const r = await ask(`https://develop.roblox.com/v1/assets/${id}/saved-versions?limit=25&sortOrder=Desc${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, { parse: parseVersions, private: true, maxAge: 60_000, retry: false });
     if (ctx.signal.aborted) return;
     const fresh = r.list.map((v) => {
       const b = button({ label: "Save", size: "s", kind: "quiet", onPress: () => void act(ctx, b, say, () => saveModel(fromOf(ctx), id, name, v.n)) });
       b.el.setAttribute("aria-label", `Save version ${v.n}`);
-      return h("li", null, h("b", { class: "num" }, `v${v.n}`), h("span", { class: "muted", title: v.created ? fullDate(v.created) : null }, v.created ? dateText(v.created) : ""), b.el);
+      return h("li", null, h("b", { class: "num" }, `v${v.n}`), h("span", { class: "muted", title: v.created ? fullDate(v.created) : null }, v.created ? date(v.created) : ""), b.el);
     });
     if (!fresh.length && !loaded) fresh.push(h("li", null, "No saved versions."));
     rows.append(...fresh); void enterAll(fresh);

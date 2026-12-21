@@ -1,9 +1,10 @@
 // "Updated" and "Sales" in Roblox's own list under "Created", in its own style.
 import { h, type Feature, type Start } from "../../core";
+import { date } from "../../core/format";
 import { asker } from "./ask";
 import { economyOf } from "./data";
 import { itemOf } from "./page.shared";
-import { assetFacts, dateText, fullDate, wasUpdated } from "./parse";
+import { assetFacts, fullDate, wasUpdated } from "./parse";
 
 const ROW = "#item-details .item-info-row-container";
 const rows = () => [...document.querySelectorAll<HTMLElement>(ROW)].filter((r) => !r.hasAttribute("data-rx-row"));
@@ -27,7 +28,7 @@ export const start: Start = async (ctx) => {
     value.title = fullDate(f.created!);
     return () => value.removeAttribute("title");
   });
-  const sales = f.sales ? infoRow("Sales", f.sales.toLocaleString("en-US")) : null, updated = wasUpdated(f.created, f.updated) ? infoRow("Updated", dateText(f.updated!), fullDate(f.updated!)) : null;
+  const sales = f.sales ? infoRow("Sales", f.sales.toLocaleString("en-US")) : null, updated = wasUpdated(f.created, f.updated) ? infoRow("Updated", date(f.updated!), fullDate(f.updated!)) : null;
   if (updated) ctx.place(updated, { at: factsAfter });
   if (sales) ctx.place(sales, { at: () => (updated?.isConnected ? updated : factsAfter()) });
 };

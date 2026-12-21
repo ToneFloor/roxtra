@@ -4,12 +4,12 @@ import { oneItem, type ItemDetails, type ItemRef } from "./parse";
 
 /** Rejects when Roblox does not answer, or answers with something else than this item. */
 export const detailsOf = async (ask: Ask, item: ItemRef): Promise<ItemDetails> => {
-  const d = await ask(`https://catalog.roblox.com/v1/catalog/items/${item.id}/details?itemType=${item.type}`, { parse: oneItem, private: true, ttl: 300_000 });
+  const d = await ask(`https://catalog.roblox.com/v1/catalog/items/${item.id}/details?itemType=${item.type}`, { parse: oneItem, private: true, maxAge: 300_000 });
   if (d.id !== item.id) throw new Error("another item");
   return d;
 };
 /** Creator, dates and sales of an asset. */
-export const economyOf = (ask: Ask, id: number): Promise<unknown> => ask(`https://economy.roblox.com/v2/assets/${id}/details`, { parse: (x) => { if (!x || typeof x !== "object") throw new Error("not an asset"); return x; }, ttl: 300_000 });
+export const economyOf = (ask: Ask, id: number): Promise<unknown> => ask(`https://economy.roblox.com/v2/assets/${id}/details`, { parse: (x) => { if (!x || typeof x !== "object") throw new Error("not an asset"); return x; }, maxAge: 300_000 });
 
 export type Point = { value: number; date: string };
 /** `old`: this item is only in the list Roblox stopped updating on January 31, 2025. */
@@ -25,5 +25,5 @@ export function parseResale(json: unknown): Omit<Resale, "old"> {
 /** Only for a Limited: other items have no resale, and asking would be a wasted request. */
 export const resaleOf = async (ask: Ask, id: number, d: ItemDetails): Promise<Resale> => {
   const cid = d.collectibleItemId;
-  return { ...await ask(cid ? `https://apis.roblox.com/marketplace-sales/v1/item/${cid}/resale-data` : `https://economy.roblox.com/v1/assets/${id}/resale-data`, { parse: parseResale, ttl: 600_000 }), old: !cid };
+  return { ...await ask(cid ? `https://apis.roblox.com/marketplace-sales/v1/item/${cid}/resale-data` : `https://economy.roblox.com/v1/assets/${id}/resale-data`, { parse: parseResale, maxAge: 600_000 }), old: !cid };
 };

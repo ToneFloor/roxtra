@@ -3,7 +3,8 @@ import { h, report, type Ctx } from "../../core";
 import { button, iconButton, mask, type Child } from "../../ui";
 import { disclosure, emptyState, reorder, skeleton, swap } from "../../ui/flow.shared";
 import { iClose } from "../../ui/icons";
-import { asker, thumb } from "./ask";
+import { thumb } from "../../core/lookups";
+import { asker } from "./ask";
 import { agoText, currentPrice, itemHref, itemKey, manyItems, robux, type ItemDetails } from "./parse";
 import { changeRecent, priceChange, readRecent, type Recent } from "./recent";
 
@@ -58,7 +59,7 @@ export function recentList(ctx: Ctx, me: number, ready: Promise<unknown>): HTMLE
     const body: Child = [h("div", { class: "top" }, count, button({ label: "Clear history", kind: "quiet", size: "s", onPress: () => void change({ do: "clear", until: Date.now() }) }).el), list];
     void swap(box, body);
     // one question for all of them, only now that the list is open
-    const now = await ask("https://catalog.roblox.com/v1/catalog/items/details", { parse: manyItems, body: { items: next.map((e) => ({ itemType: e.type, id: e.id })) }, private: true, ttl: 120_000 }).catch(() => null);
+    const now = await ask("https://catalog.roblox.com/v1/catalog/items/details", { parse: manyItems, body: { items: next.map((e) => ({ itemType: e.type, id: e.id })) }, private: true, maxAge: 120_000 }).catch(() => null);
     if (now) prices(now);
   };
   let asked = false;
