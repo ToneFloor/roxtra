@@ -12,7 +12,7 @@ import { browse, firstSpot } from "./browse";
 import { part } from "./life";
 import { docNow, rulesNow } from "./now";
 import { makeStage, readPrefs, type Prefs, type Stage } from "./stage";
-import { changeCount, issues, makeStore, type Issue, type Store } from "./state";
+import { changeCount, issues, makeStore, onto, type Doc, type Issue, type Store } from "./state";
 import { CSS } from "./style";
 import { watchBar } from "./visible";
 import { wornList } from "./worn";
@@ -75,19 +75,19 @@ export function openEditor(ctx: Ctx, hello: Hello, host: (s: Say) => void): void
 
   // ── the bar ──
   const undo = iconButton({ icon: iUndo, label: "Undo (Ctrl+Z)", kind: "quiet", disabled: true, onPress: () => store.undo() }), redo = iconButton({ icon: iRedo, label: "Redo (Ctrl+Y)", kind: "quiet", disabled: true, onPress: () => store.redo() });
-  const line = h("div", { class: "say", role: "status" }, "Loading your avatar…"), cart = button({ label: "What it costs", icon: iCart, kind: "quiet", disabled: true, onPress: () => e.view("cart") }), drop = button({ label: "Discard", kind: "quiet", disabled: true, onPress: () => { const was = store.doc; store.set(store.saved); e.say("Your changes are gone.", "info", { label: "Undo", onPress: () => store.set(was) }); } });
+  const line = h("div", { class: "say", role: "status" }, "Loading your avatar…"), cart = button({ label: "What it costs", icon: iCart, kind: "quiet", disabled: true, onPress: () => e.view("cart") }), drop = button({ label: "Discard", kind: "quiet", disabled: true, onPress: () => { const was = store.doc, from = store.saved; store.set(from); e.say("Your changes are gone.", "info", { label: "Undo", onPress: () => store.set(onto(from, was, store.saved)) }); } });
   const saveBox = watchBar(h("div", { class: "savebox" }), ctx.signal);
-  let saving = false;
-  const save = button({ label: "Save", kind: "primary", disabled: true, onPress: () => { if (saving) return; saving = true; save.set({ busy: true }); void import("./save").then((m) => m.pressSave(e, saveBox)).catch((x: unknown) => e.oops("Nothing was sent.", x)).finally(() => { saving = false; save.set({ busy: false }); bar(); }); } });
+  let saving = false, asked = 0;
+  const save = button({ label: "Save", kind: "primary", disabled: true, onPress: () => { if (saving) return; saving = true; asked++; save.set({ busy: true }); void import("./save").then((m) => m.pressSave(e, saveBox)).catch((x: unknown) => e.oops("Nothing was sent.", x)).finally(() => { saving = false; save.set({ busy: false }); bar(); }); } });
   save.el.dataset["rx"] = "rxav-save";
   saveBox.append(save.el);
   const bar = () => {
     if (!store.ready) return;
     const n = changeCount(store.saved, store.doc), wrong = e.issues();
     undo.set({ disabled: !store.canUndo }); redo.set({ disabled: !store.canRedo }); drop.set({ disabled: !n }); cart.set({ disabled: false });
-    save.set({ disabled: !n || !!wrong.length });
+    save.set({ disabled: !n && !store.unsure || !!wrong.length });
     line.classList.toggle("warn", !!wrong.length);
-    line.textContent = wrong.length ? wrong[0]!.text : n ? `${n} ${n === 1 ? "change" : "changes"} not saved` : "Everything is saved";
+    line.textContent = wrong.length ? wrong[0]!.text : n ? `${n} ${n === 1 ? "change" : "changes"} not saved` : store.unsure ? "The last Save got no answer. Save again to be sure." : "Everything is saved";
   };
   // Save is far left: Roblox's chat bar lies over the bottom right corner, our own messages over the middle, and a covered Save does nothing
   box.append(h("div", { class: "app" }, h("div", { class: "left" }, stage.el, wornList(e), h("div", { class: "bar" }, line, saveBox, drop.el, h("span", { class: "gap" }), undo.el, redo.el, cart.el)), right));
@@ -108,7 +108,7 @@ export function openEditor(ctx: Ctx, hello: Hello, host: (s: Say) => void): void
   // ── the avatar ──
   const load = async (): Promise<void> => {
     try {
-      const [doc, rules] = await Promise.all([docNow(ctx), rulesNow(ctx).catch(() => null)]);
+      const [doc, rules] = await Promise.all([docNow(ctx, hello.me), rulesNow(ctx).catch(() => null)]);
       e.rules = rules;
       store.reset(doc); show();
       const { offerRecovery } = await import("./recovery");
@@ -120,7 +120,13 @@ export function openEditor(ctx: Ctx, hello: Hello, host: (s: Say) => void): void
       line.replaceChildren(failed("Your avatar could not be loaded, so nothing can be changed.", x, () => { line.textContent = "Loading your avatar…"; void load(); }));
     }
   };
+  /** Read again what Roblox has. Only the newest answer counts, and none that was asked before or during a Save: that one reads for itself. */
+  const refresh = async (had: Doc | undefined): Promise<void> => {
+    if (!store.ready || saving) return;
+    const n = ++asked, now = await docNow(ctx, hello.me, had);
+    if (n === asked) store.follow(now);
+  };
   // a tool of the Tools menu changed what is worn. The code that changes anything comes after the avatar, so it is there before Save is pressed
-  void load().then(() => import("../../api/avatar.shared")).then(({ onWorn }) => onWorn(ctx, (look) => { if (!store.ready) return; const now = { look, bg: store.saved.bg }, clean = !store.dirty.length; if (clean) store.reset(now); else store.markSaved(now); host({ rxEditor: "saved" }); })).catch((x: unknown) => { if (!ctx.signal.aborted) report("avatar editor", x); });
-  ctx.on(document, "visibilitychange", () => { if (!document.hidden && store.ready && !store.dirty.length && !saving) void docNow(ctx).then((d) => { if (!store.dirty.length) { store.markSaved(d); if (changeCount(store.doc, d)) store.reset(d); } }, () => {}); });
+  void load().then(() => import("../../api/avatar.shared")).then(({ onWorn }) => onWorn(ctx, (look) => { host({ rxEditor: "saved" }); void refresh(look.assets.length ? store.saved : undefined).catch(() => {}); })).catch((x: unknown) => { if (!ctx.signal.aborted) report("avatar editor", x); });
+  ctx.on(document, "visibilitychange", () => { if (!document.hidden) void refresh(store.saved).catch(() => {}); });
 }

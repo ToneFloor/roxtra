@@ -32,7 +32,7 @@ async function bundleLook(life: Life, n: number): Promise<{ look: Look; kind: Se
 }
 /** An outfit with its background. The newer address knows the background, the older one is what the area reads everywhere. */
 export async function outfitDoc(life: Life, n: number, fresh = false): Promise<{ name: string; look: Look; bg: WAsset | null | undefined }> {
-  const [o, bg] = await Promise.all([getOutfit(life, n, fresh), read(life, `https://avatar.roblox.com/v4/outfits/${n}/details`, { parse: readBackground, maxAge: fresh ? 0 : 600_000, retry: false }).catch(() => undefined)]);
+  const [o, bg] = await Promise.all([getOutfit(life, n, fresh), read(life, `https://avatar.roblox.com/v4/outfits/${n}/details`, { parse: readBackground, maxAge: 600_000, fresh, retry: false }).catch(() => undefined)]);
   return { name: o.name, look: o.look, bg };
 }
 export async function lookDoc(life: Life, look: string | number): Promise<Look> {

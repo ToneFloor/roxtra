@@ -30,17 +30,19 @@ export const screen: Screen = (e, ctx) => {
     }));
     for (const [id, c] of cards) mark(c, have.some((s) => s?.assetId === id));
   };
-  async function put(x: Emote | null): Promise<void> {
-    if (busy || !have) return;
+  /** `slot`: the one that was picked when the user asked for it. */
+  async function put(x: Emote | null, slot = at): Promise<void> {
+    if (!have) return;
+    if (busy) { note.textContent = "One moment: the last one is still being saved. Then try again."; return; }
     busy = true;
-    const before = have, slot = at;
+    const before = have;
     try {
       if (!await sawIt(slots)) { note.textContent = COVERED; return; }
       note.textContent = "Saving…";
       let other: EmoteSlots | null = null;
       const r = await send(ctx, e.me, async () => { const now = await slotsNow(ctx); if (diffEmotes(before, now).length) { other = now; return { error: "Your slots were changed somewhere else, so nothing was sent. They are up to date now: press again." }; } return emoteStep(setEmoteSlot(now, slot, x)); }, (id) => x?.assetId === id ? x.name : `#${id}`);
       if (r.state !== "refused") e.host({ rxEditor: "saved" });
-      if (r.state === "done") { have = setEmoteSlot(before, slot, x); const free = have.findIndex((s) => !s); if (x && free >= 0) at = free + 1; note.textContent = x ? `${x.name} is in slot ${slot}.` : `Slot ${slot} is empty.`; }
+      if (r.state === "done") { have = setEmoteSlot(before, slot, x); const free = have.findIndex((s) => !s); if (x && at === slot && free >= 0) at = free + 1; note.textContent = x ? `${x.name} is in slot ${slot}.` : `Slot ${slot} is empty.`; }
       else { note.textContent = r.why; have = other ?? await slotsNow(ctx).catch(() => before); }
       draw();
     } catch (err) { note.textContent = err instanceof Error ? err.message : "Nothing was sent. Try again."; } finally { busy = false; }
@@ -57,11 +59,12 @@ export const screen: Screen = (e, ctx) => {
     } catch (x) { if (!ctx.signal.aborted) foot.replaceChildren(failed("Your emotes could not be loaded.", x, () => void more())); }
   };
   const byLink = async (v: string) => {
+    const slot = at; // another one may be picked while Roblox looks the link up
     const ref = parseRefs(v)[0], row = ref?.kind === "asset" ? await itemRow(ctx, `Asset:${ref.id}`).catch(() => undefined) : undefined;
     if (!ref || !row || row["assetType"] !== EMOTE_ASSET_TYPE) return link.set({ error: "That is not an emote." });
     link.set({ error: null, value: "" });
     e.stage.act(`emote.${ref.id}`, e.store.look.type);
-    await put({ assetId: ref.id, name: text(row["name"]) ?? `#${ref.id}` });
+    await put({ assetId: ref.id, name: text(row["name"]) ?? `#${ref.id}` }, slot);
   };
   const link = textField({ label: "Emote by link or id", placeholder: "roblox.com/catalog/…", onSubmit: (v) => void byLink(v) });
   void load(); void more();
