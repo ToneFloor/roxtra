@@ -471,9 +471,10 @@ Money: nothing in this area spends Robux. Watch prices are only shown.
 
 ## 8. Status (phase 2)
 
-"Built" means: written, types and build pass, and the logic has unit tests. Nothing was tried on live Roblox. Browser checks run on the owner's PC only. Last run there (`fe7318b`): search 13 of 13, charts 5 pass 2 fail, messages 5 pass 1 fail, watch 6 pass 1 fail. The causes are fixed; the checks have not run since:
-- Product: the Filter popover dropped what was typed while it faded in (found by reading, so to be confirmed). The message actions above the list show only while they fit something ticked, so no name is there twice.
-- Checks: card links have the form Roblox uses (`placeId`), presses are aimed at the confirm window, and the item page has an answer for its details.
+"Built" means: written, types and build pass, and the logic has unit tests. Nothing was tried on live Roblox. Browser checks run on the owner's PC only. Last run there (`b98cc54`): search and watch pass, charts and messages stopped at one step each. Fixed since, not run again:
+- Product: a press on + or X went through to the card and opened the game (the kit's button style unset our `pointer-events`).
+- Product: in the messages list the tick box took the message button's style and its "current" mark.
+- Checks: they pressed rows and buttons that were still fading in, which the kit ignores on purpose. They wait now, and a step may take 10 s.
 
 ### Built: 25 of 25 features
 | # | Where |

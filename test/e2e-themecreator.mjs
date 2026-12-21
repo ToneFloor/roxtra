@@ -87,7 +87,7 @@ try {
       for (let i = 0; i < bar.length; i++) for (let j = i + 1; j < bar.length; j++) { const x = bar[i], y = bar[j]; if (x.width && y.width && !(x.right <= y.left || y.right <= x.left || x.bottom <= y.top || y.bottom <= x.top)) barOverlap = true; }
       // every colour of the creator itself: not the preview and not the colour wells, those show the theme
       const own = rxDeep.all(creator).filter((e) => e.getClientRects().length && !e.closest(".pk-pic") && !e.matches("input[type=color]"));
-      const colors = [...new Set(own.flatMap((e) => { const c = getComputedStyle(e); return [c.color, c.backgroundColor, c.borderTopColor, c.outlineColor, ...(c.boxShadow.match(/rgba?\([^)]*\)/g) ?? [])]; }))].filter((c) => !/, 0\)$/.test(c));
+      const colors = [...new Set(own.flatMap((e) => { const c = getComputedStyle(e); return [c.color, c.backgroundColor, c.borderTopColor, c.outlineColor, ...(c.boxShadow.match(/rgba?\([^)]*\)/g) ?? [])]; }))].filter((c) => !/^rgba\(.*, 0\)$/.test(c));
       return { overlap, barOverlap, n: own.length, colors };
     });
     const blue = look.colors.filter(bluish);
