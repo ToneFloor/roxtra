@@ -100,6 +100,11 @@ export const linkPlugin = (exportsOf, lookup, self = null, onPart = null) => ({ 
   });
 } });
 
+/** Throws when code for pages ended up in a worker file. `inputs`: esbuild's list of what is in it. */
+export function checkWorker(name, inputs) {
+  const files = Object.entries(inputs).filter(([, v]) => v.bytesInOutput > 0).map(([f]) => rel(f)), page = files.filter((f) => /^(core\/(dom|runtime|loader|boot)\.ts$|ui\/)/.test(f));
+  if (page.length) throw new Error(`${name}: the worker has no page, but it got ${page.join(", ")}, through one of ${files.filter((f) => f.startsWith("features/")).join(", ")}. Import "core/worker" there, and keep page code in a function the worker does not use.`);
+}
 /** Inside the worker the same imports mean the worker's versions. */
 export const workerPlugin = (exportsOf, onPart, part = false) => ({ name: "rx-worker", setup(b) {
   b.onResolve({ filter: /^\./ }, async (a) => {
@@ -113,7 +118,8 @@ export const workerPlugin = (exportsOf, onPart, part = false) => ({ name: "rx-wo
       onPart(name, r.path);
       return { path: "rx-part:" + name, external: true };
     }
-    if (/^core\/(dom|runtime|loader|boot|index)\.ts$/.test(file) && !rel(a.importer).startsWith("core/")) return { errors: [{ text: `The worker has no page: import "core/worker", not ${file}` }] };
+    // an area's public.ts serves pages too: what the worker does not use of it must vanish, and checkWorker looks at what is left
+    if (/^(core\/(dom|runtime|loader|boot|index)\.ts$|ui\/)/.test(file)) return { path: r.path, sideEffects: false };
     if (file === "core/net.ts") return part ? { path: "worker", namespace: "rx-worker", sideEffects: false } : { path: path.join(SRC, "core/worker/net.ts") };
     if (part && (file === "core/worker/index.ts" || file.startsWith("core/worker/"))) return { path: "worker", namespace: "rx-worker", sideEffects: false };
     return r;

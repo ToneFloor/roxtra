@@ -3,9 +3,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { fakeChrome, load } from "../kit.mjs";
+import { fakeChrome, fakePage, fakeRoblox, load } from "../kit.mjs";
 
-const { declineAll, blockTrader, sameTrade } = await load("features/trades-money/trades/act.ts");
+const { declineAll, blockTrader, sameTrade, roblox } = await load("features/trades-money/trades/act.ts");
 const ME = 10;
 const trade = (id, o = {}) => ({ id, status: o.status ?? "Open", offers: [{ user: { id: ME, name: "me" }, robux: 0, userAssets: [{ id: 900 + id, assetId: 1, name: "A" }] }, { user: { id: 20 + id, name: `p${id}` }, robux: o.robux ?? 0, userAssets: [{ id: 800 + id, assetId: 2, name: "B" }] }] });
 const decision = (id) => ({ tradeId: id, userId: 20 + id, userName: `p${id}`, decline: true, reasons: ["Loss"], notes: [], direction: "inbound", giveValue: 1, receiveValue: 1, delta: 0, percent: 0 });
@@ -42,6 +42,9 @@ test("another account signed in: nothing more is sent", async () => {
   assert.equal(w.sent.length, 1); assert.deepEqual([r.why, r.left], ["account", 2]);
   const out = world({ viewer: () => { throw new Error("offline"); } }); assert.equal((await out.go(1)).why, "account"); assert.equal(out.sent.length, 0, "not known who it is: nothing");
 });
+test("the last check of the write itself: another account, or the view closed. Nothing was sent, the rest stays", async () => {
+  for (const kind of ["account", "stopped"]) { const w = world({ decline: () => ({ kind }) }), r = await w.go(1, 2); assert.deepEqual([r.why, r.left, r.failed, w.log.length, w.sent.length], [kind, 2, 0, 0, 1]); }
+});
 test("Stop is asked right before every request that changes something", async () => {
   const w = world({ stopped: (x) => x.order.includes("read 2") }), r = await w.go(1, 2, 3);
   assert.deepEqual(w.sent, [[1, ME]]); assert.deepEqual([r.why, r.left], ["stopped", 2]);
@@ -67,6 +70,21 @@ test("block: the person comes from the trade; the decline only after a block tha
   const other = world({ viewer: () => 99 }); assert.equal((await blockTrader(o(true), ME, other.io)).blocked, "account"); assert.equal(other.blocked.length, 0);
 });
 test("sameTrade: a copy, another item or not my trade", () => { assert.ok(sameTrade(trade(1), trade(1), ME)); assert.ok(!sameTrade(trade(1), trade(2), ME)); assert.ok(!sameTrade(trade(1), trade(1), 999)); });
+test("the real requests: one POST per decline to that trade's own address, never a second one when the answer got lost", async () => {
+  fakeChrome(); fakePage();
+  const meta = document.createElement("meta"); meta.setAttribute("name", "user-data"); meta.dataset = { userid: String(ME) }; document.head.append(meta);
+  const run = async (decline, who = ME) => {
+    const asked = fakeRoblox((q) => q.url.endsWith("/authenticated") ? { json: { id: who } } : q.method === "GET" ? { json: trade(Number(/\d+$/.exec(q.url)[0])) } : decline(q)), log = [];
+    const r = await declineAll(agreed(1), "inbound", ME, roblox({ signal: new AbortController().signal }, async (l) => { log.push(...l); }), () => {});
+    return { r, log, posts: asked.filter((q) => q.method === "POST").map((q) => q.url) };
+  };
+  const URL1 = "https://trades.roblox.com/v1/trades/1/decline";
+  const ok = await run(() => ({ json: {} })); assert.deepEqual([ok.posts, ok.r.done], [[URL1], 1]);
+  for (const lost of ["lost", { status: 500 }]) { const x = await run(() => lost); assert.deepEqual([x.posts, x.r.why], [[URL1], "unknown"]); assert.match(x.log[0].error, /may have worked/); }
+  const no = await run(() => ({ status: 400 })); assert.deepEqual([no.posts.length, no.r.failed, no.log[0].outcome], [1, 1, "failed"]);
+  const other = await run(() => ({ json: {} }), 11); assert.deepEqual([other.posts, other.r.why, other.r.left], [[], "account", 1], "Roblox says somebody else is signed in");
+  delete globalThis.document;
+});
 test("no code of this area can accept, send or counter a trade", () => {
   const dir = path.resolve("next/src/features/trades-money"), files = fs.readdirSync(dir, { recursive: true }).filter((f) => f.endsWith(".ts"));
   for (const f of files) assert.doesNotMatch(fs.readFileSync(path.join(dir, f), "utf8"), /\/accept\b|trades\/send|\/counter\b/, f);
@@ -76,7 +94,7 @@ test("rules: two tabs keep each other's work, an unreadable copy is never replac
   let line = Promise.resolve(); // one lock over all "tabs", like the browser's
   Object.defineProperty(globalThis, "navigator", { configurable: true, value: { locks: { request(_key, run) { const p = line.then(run); line = p.catch(() => {}); return p; } } } });
   const old = { rules: { maxLossPct: 3 }, evaluated: [1], audit: [] }, c = fakeChrome({ local: { "roxtra.tradeRules": old } }), key = "roxtra.tradeRules@10", data = c.storage.local.data;
-  const tab = async (me = ME) => { const m = await load("features/trades-money/trades/automation.shared.ts"); await m.loadAutomation({ undo() {} }, me, () => {}); return m; };
+  const tab = async (me = ME) => { const m = await load("features/trades-money/trades/automation.shared.ts"); await m.loadAutomation({ signal: new AbortController().signal }, me, () => {}); return m; };
   const a = await tab(), b = await tab();
   assert.equal(a.automation.now.rules.maxLossPct, 3, "rules from before accounts existed came along"); assert.equal(data["roxtra.tradeRules"], undefined);
   await a.saveRules({ maxLossPct: "7" });

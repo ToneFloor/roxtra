@@ -121,3 +121,4 @@ Say what is done, what is not, and what you did not check. "Done" needs the comm
 42. **Small pages** (messages, search, private server, other) have about 2 KB of room. Features there load the UI kit when the user first needs it, never at page start.
 43. The area's shared file is `public.ts`. A `public.shared.ts` that only passes it on is removed once nobody imports it.
 44. No blur, fade or filter on a frame that can ask for a confirm: the kit refuses presses it can't see clearly. Mask inside the frame instead.
+45. **Buying, sending, deleting, unfriending, leaving and account switching always go through the kit's `confirm`**, never a plain button. Its press button is asleep for the first half second: tests wait until it is enabled.
