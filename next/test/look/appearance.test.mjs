@@ -10,7 +10,7 @@ assert.equal(m.isOn(m.feature.on, get()), false, "and the file is not even loade
 // Breaks if: a switch does nothing, or is missing from the list that loads the file or the one that watches it.
 const samples = { "theme.amoled": true, "theme.accentOn": true, "theme.roundness": "sharp", "theme.font": "mono", "layout.width": 120, "perf.reduceMotion": true, "ui.smoothMotion": true, "perf.lighter": true,
   "retro.header": true, "retro.flat": true, "retro.compact": true, "ui.hideUpsells": true, "ui.hideChat": true, "ui.hideSidebarPromo": true, "bar.hidePlus": true, "hide.playInBrowser": true, "hide.ignoreAll": true,
-  "hide.friendCount": true, "hide.messageCount": true, "hide.appButton": true, "hide.addFriends": true, "adv.customCss": "a{color:red}" };
+  "hide.friendCount": true, "hide.messageCount": true, "hide.appButton": true, "hide.addFriends": true };
 const seen = new Set();
 for (const [id, value] of Object.entries(samples)) {
   const text = css({ [id]: value });
@@ -31,9 +31,9 @@ for (let i = 0; i < 4096; i++) { const c = "#" + i.toString(16).padStart(3, "0")
 assert.equal(css({ "theme.accentOn": true, "theme.accent": "red}body{display:none" }), "");
 assert.equal(css({ "theme.font": "x}*{display:none", "theme.roundness": "9px}*{}" }), "");
 assert.equal(css({ "layout.width": 1e9 }), "");
-// Reduce wins over smooth; the user's own CSS comes last
+// Reduce wins over smooth; the user's own CSS is a sheet of its own (sheet.test.mjs)
 assert.ok(!css({ "perf.reduceMotion": true, "ui.smoothMotion": true }).includes("rx-m-fade"));
-assert.ok(css({ ...samples }).endsWith("a{color:red}"));
+assert.equal(css({ "adv.customCss": "a{color:red}" }), "");
 // "Square" also squares menus and inputs; the milder shapes leave them alone
 assert.ok(css({ "theme.roundness": "square" }).includes(".dropdown-menu") && !css({ "theme.roundness": "round" }).includes(".dropdown-menu"));
 // Smoother animations: opacity and transforms only, weakest selectors, off for people who asked their system for less motion

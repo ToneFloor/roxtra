@@ -17,7 +17,7 @@ type Pack = { css?: unknown; mode?: unknown } | undefined;
 const LAYOUT = "roxtra.layout";
 
 export const start: Start = async (ctx) => {
-  const own = sheet(ctx, "roxtra-page", "roxtra-global"), theme = sheet(ctx, "roxtra-pack");
+  const own = sheet(ctx, "roxtra-page"), theme = sheet(ctx, "roxtra-pack");
   const draw = () => own((ctx.get("ui.hideAds") ? ADS : "") + (ctx.get("perf.skipOffscreen") ? LATER : ""));
   draw();
   ctx.watch(["ui.hideAds", "perf.skipOffscreen"], draw);
