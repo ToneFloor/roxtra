@@ -89,7 +89,7 @@ try {
   await $("#ax-unlock-pass").fill("not this one"); await enter($("#ax-unlock-pass")); await until("the field says it is wrong", async () => (await $("#ax-unlock-pass").getAttribute("aria-invalid")) === "true"); await shot("11-wrong");
   await $("#ax-unlock-pass").fill(PASS); await enter($("#ax-unlock-pass")); await $("#ax-current").waitFor();
   // a saved login that has died: said, and the browser's login stays
-  await b.ctx.clearCookies(); await b.signIn("alice"); b.roblox.silent = true; await press($('[data-user="102"] .ax-switch')); await $("#ax-msg").waitFor(); assert.equal(await b.jar(), "alice"); await shot("12-refused"); b.roblox.silent = false;
+  await b.ctx.clearCookies(); await b.signIn("alice"); await press($("#ax-refresh")); await $('[data-user="102"] .ax-switch').waitFor(); b.roblox.silent = true; await press($('[data-user="102"] .ax-switch')); await $("#ax-msg").waitFor(); assert.equal(await b.jar(), "alice"); await shot("12-refused"); b.roblox.silent = false;
 
   // Streamer mode, turned on while the page is open: no name or picture can be read, not in the list, a confirm or a message, and the page still works
   assert.ok((await page.evaluate(readable, NAMES)).length > 4, "control: off, names can be read");
