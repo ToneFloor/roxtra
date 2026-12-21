@@ -1,3 +1,4 @@
+// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-avtabs.mjs
 // MOCK ONLY: /my/avatar needs a login, so the page and every API are stubbed (nothing reaches Roblox; any unstubbed Roblox request fails the run).
 // Markup mirrors the owner's live page (docs/port/specs/live-selectors.md, /my/avatar 2026-12-18): .avatar-tabs-scroller > .tab-wrapper >
 // .right-wrapper > ul#horizontal-tabs (nine 134 px tabs in 938 px, overflow-x hidden, flex nowrap, a right-arrow scroller), item cards
@@ -9,6 +10,7 @@
 // scrolls in, a healthy card keeps Roblox's own click, the broken one shows the unavailable items and wears the rest only after the confirm.
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
+import { answer, closeWelcome } from "../next/test/discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -16,6 +18,7 @@ const results = []; const check = (n, ok, x = "") => { results.push(ok); console
 const ctx = await launchTempContext("rx-avt-", { channel: "chromium", headless: true, viewport: { width: 1280, height: 900 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
+await closeWelcome(ctx);
 const setSettings = (patch) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, patch);
 const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token", "access-control-allow-methods": "GET,POST,PATCH,OPTIONS", "access-control-expose-headers": "x-csrf-token" };
 const json = (route, body, status = 200, extra = {}) => route.fulfill({ status, headers: { ...cors, ...extra }, body: JSON.stringify(body) });
@@ -119,15 +122,15 @@ const rowsOf = (lis) => [...new Set(lis.map((x) => x.top))];
 
 try {
   // ── Part 1a: setting OFF (the probe must see the problem) ──
-  await setSettings({ "avatar.wrap": false, "avatar.repair": false });
-  let page = await ctx.newPage(); await setup(page); await open(page);
+  await setSettings({ "avatar.studio": false, "avatar.wrap": false, "avatar.repair": false }); // the full editor would hide Roblox's
+  let page = await ctx.newPage(), ask = page.getByRole("alertdialog"); await setup(page); await open(page);
   let L = await tabLayout(page);
   check("off: 9 tabs incl. ROXTRA, and the probe sees tabs hidden behind the scroller", L.lis.length === 9 && L.lis.at(-1).t === "ROXTRA" && L.lis.some((x) => x.r > L.uR + 1 || !x.visible) && L.ulSW > L.ulW && L.arrow !== "none", JSON.stringify(L.lis.map((x) => [x.t, x.r, x.visible])));
   await page.close();
 
   // ── Part 1b: setting ON (default) ──
   await setSettings({ "avatar.wrap": true, "avatar.repair": true });
-  page = await ctx.newPage(); await setup(page); await open(page);
+  page = await ctx.newPage(); ask = page.getByRole("alertdialog"); await setup(page); await open(page);
   L = await tabLayout(page);
   check("on: all 9 tabs (ROXTRA too) visible inside the 938 px row, nothing hidden", L.lis.length === 9 && L.lis.every((x) => x.visible && x.l >= L.uL - 0.5 && x.r <= L.uR + 0.5), JSON.stringify(L.lis.map((x) => [x.t, Math.round(x.l), Math.round(x.r), x.visible])));
   check("on: no horizontal overflow (tab row and scroller)", L.ulSW <= L.ulW && L.scSW <= L.scW, JSON.stringify({ ulSW: L.ulSW, ulW: L.ulW, scSW: L.scSW, scW: L.scW }));
@@ -193,20 +196,20 @@ try {
 
   // a healthy card keeps Roblox's own click (wear)
   await page.click('li[data-id="2002"] .item-card-thumb');
-  check("healthy outfit: Roblox's own click still runs, no ROXTRA dialog", (await page.evaluate(() => window.__robloxWear ?? [])).join() === "2002" && !(await page.$("#rx-confirm")));
+  check("healthy outfit: Roblox's own click still runs, no ROXTRA dialog", (await page.evaluate(() => window.__robloxWear ?? [])).join() === "2002" && await ask.count() === 0);
   // broken card: Roblox's click is stopped, the dialog lists the unavailable items; Cancel sends nothing
   await page.click('li[data-id="2001"] .item-card-thumb');
-  await page.waitForSelector("#rx-confirm", { timeout: 10000 });
-  const D = await page.evaluate(() => ({ t: document.querySelector("#rx-confirm").innerText, roblox: window.__robloxWear ?? [] }));
+  await ask.waitFor({ timeout: 10000 });
+  const D = { t: await ask.innerText(), roblox: await page.evaluate(() => window.__robloxWear ?? []) };
   check("broken outfit click: Roblox's wear is stopped; the dialog names the unavailable items (name + id) and offers Wear the rest / Cancel",
     D.roblox.join() === "2002" && /Deleted item \(Shirt\) #11/.test(D.t) && /Cool Pants \(Pants\) #12/.test(D.t) && /Wear the rest/.test(D.t) && /Cancel/.test(D.t) && /Put on \(1\): Brown Hair/.test(D.t) && /Take off \(1\): Now Shirt/.test(D.t), D.t);
   await page.waitForTimeout(400); await page.screenshot({ path: path.join(OUT, "avoutfits-dialog-light.png") });
   check("nothing sent before the confirm", writes.length === 0, JSON.stringify(writes));
-  await page.click("#rx-confirm .rx-cf-no"); await page.waitForSelector("#rx-confirm-bg", { state: "detached", timeout: 3000 });
+  await answer(ask, "Cancel");
   check("Cancel: nothing sent", writes.length === 0);
   await page.click('li[data-id="2001"] .item-card-name-link');
-  await page.waitForSelector("#rx-confirm", { timeout: 10000 });
-  await page.click("#rx-confirm .rx-cf-yes");
+  await ask.waitFor({ timeout: 10000 });
+  await answer(ask, "Wear the rest");
   await page.waitForFunction(() => document.querySelector('li[data-id="2001"] .rx-ob-badge')?.dataset.tone, null, { timeout: 10000 });
   const wear = writes.find((w) => w.url.endsWith("set-wearing-assets"));
   check("Wear the rest: set-wearing-assets with only the remaining items (13, 14), never 11 or 12", !!wear && wear.body.assets.map((a) => a.id).join() === "13,14" && !JSON.stringify(writes).match(/"id":1[12]\b/), JSON.stringify(writes));
