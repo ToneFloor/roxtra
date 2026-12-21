@@ -1,5 +1,5 @@
 // The five lists of the Activity page. Each draws once and is told about new data: rows come and go, and a field in use is never replaced.
-import { h, setting } from "../../../core";
+import { h, hides, setting } from "../../../core";
 import { dateTime, number } from "../../../core/format";
 import { read } from "../../../core/net";
 import { person } from "../../../core/lookups";
@@ -27,6 +27,10 @@ async function act(run: () => Promise<S.Back | void>, said: string): Promise<boo
     toast({ text: said, kind: "good", ...(back ? { ms: 8000, action: { label: "Undo", onPress: () => void act(back, "Put back") } } : {}) });
     return true;
   } catch (e) { toast({ text: e instanceof Refused ? e.message : "Could not save. Nothing was changed.", kind: "bad" }); return false; }
+}
+/** Taking an entry off a list always asks first. */
+async function drop(what: string, run: () => Promise<S.Back>, verb = "Remove"): Promise<void> {
+  if (await confirm({ title: `${verb} ${what}?`, body: "It goes off this list. You can undo this right after.", confirm: verb, danger: true })) void act(run, "Removed");
 }
 /** Short lists: rows by key, kept in place. `make` gives a row and how to refresh it. */
 function rows<T>(box: HTMLElement, key: (x: T) => string, make: (x: T) => { el: HTMLElement; sync?(x: T): void }, none: () => HTMLElement): (next: readonly T[]) => void {
@@ -89,7 +93,7 @@ function friends(e: Env): Panel {
   const head = h("h2", null), box = h("div", { class: "rows" }), msg = h("p", { id: "ac-pmsg", class: "muted", role: "status" }), found = h("div", { id: "ac-picker" });
   const put = rows<number>(box, (id) => `${id}:${e.data().friends.includes(id)}:${nameOf(id).n}`, (id) => {
     const f = nameOf(id), chosen = e.data().friends.includes(id);
-    return { el: h("div", { class: "ac-fr", "data-id": id }, who(f), badge(chosen ? "chosen" : "pinned"), chosen ? button({ label: "Stop watching", kind: "quiet", size: "s", onPress: () => void act(() => S.dropFriend(e.uid, id), "Removed") }).el : null) };
+    return { el: h("div", { class: "ac-fr", "data-id": id }, who(f), badge(chosen ? "chosen" : "pinned"), chosen ? button({ label: "Stop watching", kind: "quiet", size: "s", onPress: () => void drop(hides("friends") ? "this friend" : f.n, () => S.dropFriend(e.uid, id), "Stop watching") }).el : null) };
   }, () => emptyState({ title: "Nobody yet.", text: "Pin friends in the Friends tools, or choose some below." }));
 
   let mine: F[] | null = null, q = "";
@@ -147,7 +151,7 @@ function items(e: Env): Panel {
       if (await act(() => S.setTarget(e.uid, w, v), v === null ? "Saved: any drop" : `Saved: R$ ${number(v)} or less`)) { saved = v; field.set({ value: text() }); draw(); }
     }
     return {
-      el: h("div", { class: "ac-it", "data-id": w.id }, h("p", null, link(itemUrl(w), w.name)), h("div", { class: "price" }, h("span", { class: "muted small" }, "at or below R$"), field.el, go.el), button({ label: "Remove", kind: "quiet", size: "s", onPress: () => void act(() => S.dropItem(e.uid, w), "Removed") }).el),
+      el: h("div", { class: "ac-it", "data-id": w.id }, h("p", null, link(itemUrl(w), w.name)), h("div", { class: "price" }, h("span", { class: "muted small" }, "at or below R$"), field.el, go.el), button({ label: "Remove", kind: "quiet", size: "s", onPress: () => void drop(w.name, () => S.dropItem(e.uid, w)) }).el),
       // saved from another tab: a price being typed here stays
       sync(now) { const typing = field.input.value.trim() !== text(); saved = now.target; if (!typing) field.set({ value: text() }); draw(); },
     };
@@ -163,7 +167,7 @@ function creators(e: Env): Panel {
   const put = rows<Creator>(box, (c) => `${keyOf(c)}:${c.name}`, (c) => {
     const group = c.type === "Group";
     return { el: h("div", { class: "ac-cr", "data-id": c.id }, h("p", null, link(`https://www.roblox.com/${group ? `communities/${c.id}` : `users/${c.id}/profile`}`, c.name || `${group ? "Group" : "User"} ${c.id}`), h("span", { class: "muted small" }, ` ${group ? "group" : "user"} ${c.id}`)),
-      button({ label: "Remove", kind: "quiet", size: "s", onPress: () => void act(() => S.dropCreator(e.uid, c), "Removed") }).el) };
+      button({ label: "Remove", kind: "quiet", size: "s", onPress: () => void drop(c.name || "this creator", () => S.dropCreator(e.uid, c)) }).el) };
   }, () => emptyState({ title: "No creators yet.", text: "Add a user or group to be told about their new items." }));
   const input = textField({ label: "Creator to watch", hideLabel: true, placeholder: "Profile or community link, or an id", maxLength: 200, onInput: () => input.set({ error: null }), onSubmit: () => void add() });
   input.input.id = "ac-cr-in";
