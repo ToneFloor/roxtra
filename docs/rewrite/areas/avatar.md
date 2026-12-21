@@ -266,8 +266,14 @@ Line numbers checked at 8921a19. All **read** unless marked.
 ### 5.1 Files (all in `next/src/features/avatar/`)
 
 ```
-public.ts            small typed door for other areas (section 6.4)
-hook.ts              /my/avatar: which editor, nothing else
+door.shared.ts       small typed door for other areas (section 6.4)
+settings.ts          my settings
+editor.feature.ts    /my/avatar: opens the full editor
+*.feature.ts         one per classic tool, plus rotator, per game, View outfits
+stack.early.ts       page-world part of stacking (under 2 KB)
+worker.ts            the frame's requests, open tabs
+build.mjs            builds app/ with the renderer plugin
+public/              the avatar assets
 look/                pure, no page, no requests
   model.ts           one Look type; read strictly or fail
   plan.ts            stack, swap, limits, layers, adjust bounds, diff
@@ -327,17 +333,20 @@ If the cut renderer draws differently with effects off, I keep the shipped one a
 
 | Moment | Loads | Requests |
 |---|---|---|
-| Any page, all avatar settings off | nothing | none |
-| `/my/avatar`, full editor on | hook (≤ 3 KB), host (≤ 5 KB), then the frame | avatar, rules |
+| Any page, all avatar settings off | nothing (on `/my/avatar`: the 2 KB early script) | none |
+| `/my/avatar`, full editor on | host (≤ 6 KB), then the frame | avatar, rules |
 | Full editor drawn | renderer | item files |
 | A source tab opens | that source | its first page |
-| `/my/avatar`, Roblox's editor | hook, then one part per setting when its place exists | none |
+| `/my/avatar`, Roblox's editor | one part per setting, when its place exists | none |
 | Pointer or focus on the ROXTRA tab | tools shell | none until click |
 | Rotator on, any page | badge and runner (≤ 6 KB) | none until due |
 | Game page, this game has an outfit | offer, at Play | avatar, outfit, game type |
 | Profile | one button | none until click |
 
-- The page-world script for stacking has to be there at page start. It does nothing but wait until our side arms it.
+- The page-world script for stacking has to be there at page start, also when stacking is off. CORE.md allows it 2 KB; today it is 6,512 bytes.
+  - Plan: it only holds Roblox's save request and asks our side for the corrected list. The planning moves out of the page's world.
+  - Risk: the answer must arrive before the request goes. If our side is silent for 1 s, Roblox's own request goes unchanged.
+- Page budget: 58,812 bytes in 0.8.0, so 29,406 now. Core and theme may take 19,456 of it. That leaves about 9,900 for everything of mine that starts by default.
 - Classic tools now cost 373 KB in seven files with shared code copied. Target: under 150 KB, shared code once **[guess]**.
 - **Tools menu in the full editor:** Rotator, Outfits per game, Roller, Look code, UGC Tester, Wear by id. Each shows only with its own setting on. Same modules as the ROXTRA tab; its writes go through the same confirm.
 - When the full editor and `aved` are both on, the full editor wins, as today.
@@ -363,6 +372,7 @@ If the cut renderer draws differently with effects off, I keep the shipped one a
 
 - `host.ts` sends a one-time code into its own frame by message. Without it the frame shows nothing and the worker refuses its requests. A copy framed by a page script never gets one (P15).
 - The worker accepts only the exact hosts, paths and methods in the table, ties each frame to its tab, and adds the account check to writes. Reads stay cookie-bound but limited to the listed addresses.
+- CORE.md: no `chrome-extension://` address in Roblox's page. The frame needs one. It sits in a closed shadow root, as today, and nowhere else. **Unsure:** the browser's own list of loaded resources may still show it to the page.
 - Putting the frame back when a script removes it: a watcher on the parent only, not the page.
 - Roblox's editor comes back on failure exactly as today, within 30 s.
 
@@ -411,18 +421,21 @@ Everything is built from the kit and its tokens. One filled button per view: **S
 
 ### 6.1 Needs from core
 
-1. **Feature registration** with routes, setting parents, a trigger (place exists, pointer or focus, click) and one end signal.
-2. **Place finder** on the shared observer, and a watcher for one element. Replaces all my timers.
-3. **Request layer:** end signal, `expectedViewer`, `fresh`, no automatic repeat of writes, result as done, refused or unknown, one shared 429 pause for `avatar/render`. Usable from the framed page too.
-4. **Signed-in user**, also read fresh from Roblox.
-5. **Per-account storage** with the locked "read, change, write", and the same for one key without an account (`localOutfits`).
-6. **Shared readers:** catalog details (120), thumbnails (100), names, owned checks.
-7. **Worker part** on demand for the frame's requests (`loadWorkerPart`).
-8. **Page-world script at page start** on `/my/avatar`, as today. Loading it only when needed would take a new permission, so it stays in the manifest and sleeps until armed.
-9. **Build:** an entry for the framed page with split files, the renderer plugin hook, copy of `avatar/assets`, and the same web-accessible entries as today.
-10. **Item link to id parser.** `catalog-buying` asks for the same one.
-11. **Named openers:** an area registers "open the UGC Tester"; others call it by name. This avoids import circles.
-12. `privacy.hides(part)`, settings with change events, and a visible-only timer for the rotator.
+Checked against `docs/rewrite/CORE.md`. Already there and used: `on` with `all` and `not`, `pages`, `when` (`idle`, `appears`, `hover`), `find`, `each`, `near`, `place`, `style`, `every`, `url`, `watch`, `read`, `write` with `as`, `batch`, `thumb`, `viewer`, worker messages, `build.mjs`, `public/`, early scripts.
+
+Missing or unclear:
+
+1. **Load a part on click.** `when` starts whole features. My tools, sources and dialogs must load when opened. Does `import()` inside a feature give its own file?
+2. **`read` and `write` inside the framed page.** It is an extension page with no `ctx` and no Roblox page around it. All its requests go through the worker, with cookies.
+3. **`write` must tell "refused" from "no answer".** `ApiError.status` alone does not say whether it may have worked.
+4. **One 429 pause for `avatar/render`** across all my features, with no repeat at once.
+5. **Locked "read, change, write"**, per account and for one plain key (`localOutfits`). In the plan, not in CORE.md yet.
+6. **Shared readers:** catalog details (120), names, owned checks. Only `thumb` is described.
+7. **Item link to id parser.** `catalog-buying` asks for the same one.
+8. **Named openers:** an area registers "open the UGC Tester", others call it by name. This avoids import circles.
+9. **`privacy.hides(part)`**, as in plan decision 31.
+10. **The same web-accessible entries for the frame as today**, `avatar/page/index.html` and its files.
+11. **One name for the shared door.** The plan says `public.ts`, CORE.md says `*.shared.ts`. I follow CORE.md.
 
 ### 6.2 Needs from ui
 
@@ -448,7 +461,7 @@ A number box next to a slider I build from `slider` and `textField`.
 - `trades-money`: Plus price quote for marked cards.
 - `items`: a row for the Wear control.
 
-### 6.4 What `public.ts` gives
+### 6.4 What `door.shared.ts` gives
 
 - For `items`: `renderBody`, `buildItemAvatar`, `previewable`, `definitionKey`, model parser, `renderAvatar` with cancel, outfit details, `playEmote`, `wearControl`, and the viewer if it moves.
 - For `profile`: outfit panel, `planLook`, the writer, category groups, look for renders. They ask for `runSteps` and `assertAllowedStep`; both become `writeLook`.
@@ -596,10 +609,10 @@ New, all in `next/test/avatar/`, for logins, saved data and account changes:
 | `src/content/emotePreview.ts` | used: `emote/` |
 | `src/content/outfitpergame.ts` | used: `play/` |
 | `src/content/outfitrotator.ts` | used: `play/` |
-| `src/content/pages/avatar.ts` | used: `hook.ts` |
+| `src/content/pages/avatar.ts` | used: `editor.feature.ts` and one feature file per tool |
 | `src/content/profileOutfits.ts` | merged: `profile/` |
 | `src/content/viewOutfits.ts` | used: `profile/` |
-| `src/shared/avatar3d.ts` | used: parser and render body, behind `public.ts` |
+| `src/shared/avatar3d.ts` | used: parser and render body, behind `door.shared.ts` |
 | `src/shared/avatarRender.ts`, `src/shared/renderMeta.ts` | used: `api/render.ts` |
 | `src/shared/avatarView.ts`, `src/shared/outfitView.ts` | used: outfit panel |
 | `src/shared/avatareditor.ts` | used: split over `look/` |
