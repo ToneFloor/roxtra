@@ -68,6 +68,9 @@ try {
   check("only Roblox links are saved", await page.locator("#rx-saved-links li").count() === 0);
   await page.fill("#rx-link-in", "https://www.roblox.com/share?code=bb22cc33&type=Server"); await page.fill("#rx-link-name", "Club"); await page.click("#rx-link-save"); await wait(500);
   check("a link is saved with its name, the form is empty", /Club/.test(await page.locator("#rx-saved-links li").textContent()) && await page.inputValue("#rx-link-in") === "");
+  const unsave = page.getByRole("button", { name: /Remove the saved link/ }), left = () => page.locator("#rx-saved-links li:not([data-rx-leaving])").count();
+  await unsave.click(); await dialog().getByRole("button", { name: "Cancel" }).click(); await wait(600); check("removing a saved link asks first, Cancel keeps it", await left() === 1);
+  await unsave.click(); await dialog().getByRole("button", { name: "Remove" }).click(); await wait(900); check("after the yes it is gone", await left() === 0);
   await page.locator('[data-pid="92"] .rx-go').click(); await wait(700);
   check("Join opens that private server", launched.length === 1 && target(launched[0]) === "private code-zoe-12345", launched.map(target));
   await page.close();

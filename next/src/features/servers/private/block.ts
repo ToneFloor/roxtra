@@ -10,6 +10,7 @@ import { button, iconButton, mask } from "../../../ui";
 import type { MenuItem } from "../../../ui/api";
 import { openMenu } from "../../../ui/float.shared";
 import { avatar, badge, disclosure, skeleton } from "../../../ui/flow.shared";
+import { confirm } from "../../../ui/window.shared";
 import { move } from "../move";
 import { checkbox, textField } from "../../../ui/forms.shared";
 import { iClose, iLink, iMore, iPin } from "../../../ui/icons";
@@ -21,7 +22,7 @@ import { join } from "../public";
 import { canRegenerate, normalizeVipDetails, renewalText, safeInviteLink, type VipDetails } from "./details";
 import { change } from "./io";
 import { psUrl, type Change, type Ps } from "./model";
-import { addLink, arrangePrivate, linksFor, LINK_CAP, normalizePrivate, normalizePrivateRows, openPrivate, PRIVATE_CAP, removeLink, toggleHide, togglePin, type PrivateState, type PrivRow } from "./saved";
+import { addLink, arrangePrivate, linksFor, LINK_CAP, normalizePrivate, normalizePrivateRows, openPrivate, PRIVATE_CAP, removeLink, toggleHide, togglePin, type PrivateState, type PrivRow, type SavedLink } from "./saved";
 
 const API = "https://games.roblox.com/v1/games/", MAX_PAGES = 5;
 /** Not a list: the read failed, which is not the same as "you have none". */
@@ -151,6 +152,9 @@ export function block(ctx: Ctx, store: ServerStore): HTMLElement {
     try { await changeSaved(me, SAVED.private, openPrivate, (now) => addLink(now, placeId, url.input.value, name.input.value)); url.set({ value: "", error: null }); name.set({ value: "" }); }
     catch (e) { url.set({ error: e instanceof Error && e.message ? e.message : "Could not save the link." }); }
   }
+  async function unsave(l: SavedLink): Promise<void> {
+    if (await confirm({ title: "Remove this saved link?", confirm: "Remove", danger: true, body: h("div", { style: { display: "grid", gap: "8px" } }, mask(h("div", null, l.name || "Private server link"), "servers"), h("div", { class: "muted small" }, "Only the link saved in ROXTRA goes. Without it you need the invite again.")) }) && !ctx.signal.aborted) await edit((now) => removeLink(now, l.url));
+  }
   function drawLinks(): void {
     const mine = linksFor(state, placeId), old = new Map([...links.children].map((e) => [(e as HTMLElement).dataset["url"], e]));
     const label = saved.el.querySelector("button>span"); if (label) label.textContent = `Saved links (${mine.length})`;
@@ -160,7 +164,7 @@ export function block(ctx: Ctx, store: ServerStore): HTMLElement {
       const open = button({ label: "Open", size: "s", href: l.url }).el;
       open.title = "Opens Roblox's own join page for this link";
       return h("li", { class: "ln", "data-url": l.url }, h("div", null, mask(h("b", null, l.name || "Private server link"), "servers"), h("span", { class: "muted small" }, l.at ? `Saved ${day(l.at)}` : "")), open,
-        iconButton({ icon: iLink, label: "Copy this link", size: "s", onPress: () => copy(l.url, "Link copied") }).el, iconButton({ icon: iClose, label: `Remove the saved link ${l.name}`.trim(), size: "s", onPress: () => void edit((now) => removeLink(now, l.url)) }).el);
+        iconButton({ icon: iLink, label: "Copy this link", size: "s", onPress: () => copy(l.url, "Link copied") }).el, iconButton({ icon: iClose, label: `Remove the saved link ${l.name}`.trim(), size: "s", onPress: () => void unsave(l) }).el);
     })));
   }
 

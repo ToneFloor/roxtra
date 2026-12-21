@@ -449,7 +449,7 @@ All 27 settings and the Playlist button are written. The main ones pass in a rea
 - One other agent reviewed the spending total and the server controls. It found five things, all fixed: a repeated cursor counted as "whole history" (and could show R$ 0), a row without an id counted twice across pages, an unknown outcome drawn as a failure, and no warning before a second try.
 - Private parts: `friends` (the line and its list), `amounts` (the spent box).
 - Movable parts for `look`: the order of the tabs, the strip (`[data-rx-slot="games/overview"]`), the lines under the creator (`#rx-gx`), songs and creator row (`[data-rx-slot="games/songs"]`, `[data-rx-slot="games/studio"]`).
-- `public.ts` is what other areas import: `agoText`, `exactText`, `PLAYTIME_SPOT`. `public.shared.ts` only passes it on for `settings-ui/previews/scenes.ts` and goes when that file imports the new name.
+- `public.ts` is what other areas import: `agoText`, `exactText`, `PLAYTIME_SPOT`.
 
 ### Checks
 
@@ -457,17 +457,27 @@ All 27 settings and the Playlist button are written. The main ones pass in a rea
 - Browser, only on the owner's PC (all five last passed on 2026-12-21): `node next/build.mjs --test`, then with `RX_OUT=dist-next-test`: `node next/test/games/overview.browser.mjs`, `tabs.browser.mjs`, `badges.browser.mjs`, `store.browser.mjs`, `servers.browser.mjs`.
 - In a test, wait until a menu of the kit can be seen before pressing in it (`choose` in `page.mjs`): the kit refuses a press on something that is still fading in.
 - No check at all: bot check, free badge quota, all-ages line, songs, creator row, Playlist button, small thumbnail, hover tips. The rules behind most of them have unit tests, the page part has not.
-- Old scripts: `test/e2e-gameoverview.mjs`, `e2e-gameupdated.mjs`, `e2e-rovalraports.mjs`, `e2e-gameextras.mjs`, `e2e-gamestore.mjs`, `e2e-btrextras.mjs`, `e2e-gameoverview-live.mjs`. `e2e-play-layout.mjs` is on our name (decision 33), but it tests the Play code of `servers`.
+- Old scripts of this area: `e2e-gameextras`, `e2e-gameoverview-live`, `e2e-gameoverview`, `e2e-gamestore`, `e2e-gameupdated`, `e2e-play-layout` (it tests the Play code of `servers`). Run them on the test build: `RX_OUT=dist-next-test node test/e2e-<name>.mjs`. They touch this area too: `e2e-rovalraports`, `e2e-btrextras`.
 
-### Old checks that need a change
+### Old scripts, changed for the new pages (phase 3)
 
-- `e2e-gameoverview`: open Details before the copy buttons. They read "Copy place ID" and "Copy universe ID". A number that has rolled holds more than its text.
-- `e2e-gameextras`: scroll to the badges before waiting for dates. The sort menu is the kit's, not a native select. Sorted badges sit in `div.rx-sorted-list > ul`. Subplaces has one sort menu and no "Load more". The friends dialog is in the kit's root.
-- `e2e-gamestore`: search, menus and cards are inside `#rx-store`'s shadow root, and the menus are the kit's. The fallback pane is `#rx-store-tools`; the tab is still `#tab-rx-store`. The coverage sentence has new words.
+All six are rewritten to the new page and were not run yet: written in Cloud, where no browser may start. Selectors, clicks and waits changed all over. The assertions below changed too; every other one says what it said for 0.8.0.
+
+| Script | Assertion now | Why |
+|---|---|---|
+| `gameoverview` | "Copy place ID" and "Copy universe ID" behind Details, with both ids shown there | New design. The short names had no room to say what they do |
+| `gameextras` | Subplaces: one menu "Name (A-Z)" instead of a sort and a direction menu | New design |
+| `gameextras` | Bookmarks has no "More" menu, and a list of your own has one | Rename and Delete moved into that menu |
+| `gamestore` | Every pass is counted, not the first 24 | No pages of 24 any more: the list draws what is near the screen |
+| `gamestore` | One line per card: "Already 20% off for you" is the "20% off" mark too | 0.8.0 said the same thing twice on one card |
+| `gamestore` | The Playtime focus is checked inside its own root | Same button, now in a shadow root |
+
+Mocks that changed, because they were not what Roblox draws: the fallback Store page of `gamestore` has the real stats markup (`ul.game-stat-container`, `p.text-lead`), and part B of `gameextras` has the user's meta tag in the head from the start. `play-layout` runs the built extension on a mocked Charts page; it used to bundle one old source file.
+
+Found by reading the old scripts, and built: the tip on Updated starts with "Updated" and the exact time is in `data-rx-time`; a bot check that fails leaves `data-rx-bot="error"`; "Already N% off for you" on a pass that is cheaper already; "Older purchases are not included yet" and "That is your whole history" on the spent line.
 
 ### Needs
 
 - `core`: the kind `places/gameicons` in `thumb()`. Subplaces asks for it itself until then.
 - `ui`: `sortable` for a horizontal row that Roblox owns, by CSS order. Tab dragging uses its own events and the kit's `reorder` until then. A sparkline.
-- `settings-ui`: import `../../games/public`.
-- `servers`: put the playtime chip at `PLAYTIME_SPOT`.
+- `servers` or `ui`: Escape closes the "Opening Roblox…" notice, as in 0.8.0. The kit's toast does not listen to it, so the two Escape checks of `e2e-play-layout` fail until then.

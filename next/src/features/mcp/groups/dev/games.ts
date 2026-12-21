@@ -19,7 +19,7 @@ async function stats(ids: number[], f: Fetch) {
   await pool(parts.flatMap((x) => [{ url: `${GAMES}?universeIds=${x}`, into: games, what: "stats" }, { url: `${GAMES}/votes?universeIds=${x}`, into: votes, what: "votes" }]), 4, async ({ url, into, what }) => {
     const r = await ask(url, f), rows = objectOf(r).data;
     if (Array.isArray(rows)) for (const g of rows) { const id = isObj(g) ? posInt(g.id) : null; if (id) into.set(id, g as Obj); }
-    else warnings.add(r.ok ? `Roblox did not return ${what}.` : `${what}: ${r.error}`);
+    else { const status = r.ok ? null : objectOf({ ok: true, data: r.details }).status; warnings.add(r.ok ? `Roblox did not return ${what}.` : status ? `Roblox answered ${String(status)} for ${what}.` : r.error); }
   });
   const row = (id: number, u?: Obj): Obj => {
     const g = o(games.get(id)), v = o(votes.get(id)), up = num(v.upVotes), down = num(v.downVotes), all = (up ?? 0) + (down ?? 0);
