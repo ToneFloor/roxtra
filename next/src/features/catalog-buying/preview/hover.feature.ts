@@ -4,7 +4,7 @@ import { read } from "../../../core/net";
 import { enter, exit, isStill } from "../../../ui";
 import { loadViewer, lookToV2, outfitLook, playEmote } from "../../avatar/public";
 import { createDwell } from "./dwell";
-import { createPreview } from "./play";
+import { createPreview } from "./show";
 
 const CARDS = ".catalog-item-container .item-card-container, .current-items .item-card:not(.recommended-item) .item-card-container, .rx-pi-card, #rx-inv .rx-card";
 export const feature: Feature = { on: "items.hover", pages: ["catalog", "profile", "inventory"], when: { hover: CARDS } };

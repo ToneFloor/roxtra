@@ -25,6 +25,12 @@ try {
 
   const page = await b.page("/home", homePage(), routes);
   await until(page, () => document.querySelectorAll(".rx-home-meta").length > 5);
+  // the last friend is outside the row's own scroll box: untouched until someone scrolls there
+  const kit = page.locator('.friends-carousel-tile:has(a[href*="/112/"])');
+  assert.equal(await kit.locator(".rx-home-meta").count(), 0, "a tile nobody can see is not dressed");
+  await kit.evaluate((t) => { t.closest(".friends-carousel-list-container-not-full").scrollLeft = 9999; });
+  await kit.locator(".rx-hm-user").waitFor();
+  await kit.evaluate((t) => { t.closest(".friends-carousel-list-container-not-full").scrollLeft = 0; });
   const lines = await page.$$eval(".friends-carousel-tile", (ts) => Object.fromEntries(ts.map((t) => [t.querySelector(".text-truncate-end").textContent, [...t.querySelectorAll(".rx-hm-title,.rx-home-meta>div")].map((n) => n.textContent)])));
   assert.deepEqual(lines["Zed Z"], ["brother", "@zed", "Playing Adopt Me! · Nursery"]);
   assert.deepEqual(lines["Bo"], ["@bo", "Playing Blox <b>Fruits</b> · Sea <i>One</i>"], "text, never HTML");
