@@ -1,0 +1,83 @@
+// The facts behind the Marketplace cards: one request for ticks, stock and makers, and what happens when it fails.
+import assert from "node:assert/strict";
+import { beforeEach, test } from "node:test";
+import { load } from "../kit.mjs";
+const m = await load("features/catalog-buying/catalog/facts.ts");
+const LIM = { itemRestrictions: ["Collectible"], unitsAvailableForConsumption: 12, totalQuantity: 500 };
+
+test("reading Roblox's list", () => {
+  const got = m.readFacts({ data: [{ id: 1, itemType: "Asset", owned: true, creatorTargetId: 7, creatorType: "Group", creatorName: "Hats" }, { id: 2, itemType: "Bundle", ...LIM }, { id: "x", owned: true }, null] });
+  assert.deepEqual([...got], [["Asset:1", { left: null, owned: true, maker: { id: 7, type: "Group", name: "Hats" } }], ["Bundle:2", { left: { left: 12, total: 500 }, maker: null }]]);
+  assert.throws(() => m.readFacts(null)); assert.throws(() => m.readFacts({ errors: [] }));
+  // same assertions as test/unit/itemextras.test.mjs
+  assert.deepEqual(m.leftOf(LIM), { left: 12, total: 500 });
+  assert.equal(m.leftOf({ ...LIM, itemRestrictions: [] }), null, "not limited");
+  assert.equal(m.leftOf({ ...LIM, unitsAvailableForConsumption: 900 }), null, "more left than made is nonsense");
+  assert.equal(m.leftOf({ ...LIM, totalQuantity: null }), null);
+  assert.deepEqual([m.leftText({ left: 0, total: 5 }), m.leftText({ left: 1200, total: 5000 })], ["Sold out", "1,200 left"]);
+});
+test("the tab's memory: 0.8.0's shape, per account, ten minutes from the oldest entry", () => {
+  const raw = m.writeOwned(new Map([["Asset:1", { owned: true, at: 1000 }], ["Bundle:2", { owned: false, at: 400_000 }]]), 10, 500_000);
+  assert.deepEqual(JSON.parse(raw), { uid: 10, at: 1000, v: { "Bundle:2": false, "Asset:1": true } });
+  assert.deepEqual([...m.readOwned(raw, 10, 2000).keys()].sort(), ["Asset:1", "Bundle:2"]);
+  assert.equal(m.readOwned(raw, 11, 2000).size, 0, "another account never sees it");
+  assert.equal(m.readOwned(raw, 10, 1000 + 11 * 60_000).size, 0, "expired after 10 minutes");
+  assert.equal(m.readOwned("{bad", 10, 0).size, 0);
+  assert.deepEqual([...m.readOwned(JSON.stringify({ uid: 10, at: 0, v: { "Asset:1": "yes", "<img>": true, "Asset:2": true } }), 10, 1).keys()], ["Asset:2"]);
+  assert.equal(Object.keys(JSON.parse(m.writeOwned(new Map(Array.from({ length: 3000 }, (_, i) => [`Asset:${i + 1}`, { owned: true, at: 5 }])), 1, 5)).v).length, 2000, "capped");
+});
+
+let t, timers, asks, answer, changed, f, singles, store;
+const tick = async () => { for (let i = 0; i < 12; i++) await null; };
+const run = async (ms) => { t += ms; for (const x of [...timers]) if (x.at <= t) { timers.splice(timers.indexOf(x), 1); x.run(); } await tick(); };
+const make = (uid = 10) => { const x = m.createFacts({ ask: async (items) => { asks.push(items); return answer(items); }, owns: async (_, k) => { singles.push(k); return true; }, now: () => t, after: (ms, r) => timers.push({ at: t + ms, run: r }), store: { get: () => store, set: (v) => { store = v; } } }, (k) => changed.push(...k)); x.user(uid); return x; };
+const rows = (more = {}) => (items) => new Map(items.map((i) => [`${i.itemType}:${i.id}`, { left: null, maker: { id: 7, type: "User", name: "M" }, owned: i.id % 2 === 0, ...more }]));
+beforeEach(() => { t = 1_000_000; timers = []; asks = []; changed = []; singles = []; store = null; answer = rows(); f = make(); });
+
+test("one request serves the three features", async () => {
+  for (const k of ["Asset:1", "Asset:2"]) for (const n of ["owned", "left", "maker"]) f.want(k, n);
+  await run(100);
+  assert.equal(asks.length, 1); assert.equal(asks[0].length, 2);
+  assert.deepEqual([f.get("Asset:1").owned, f.get("Asset:2").owned, f.get("Asset:2").maker.id], [false, true, 7]);
+  f.want("Asset:2", "maker"); await run(100); assert.equal(asks.length, 1, "known: not asked again");
+});
+test("a failed list is asked again after the wait, three times at most", async () => { // breaks if cards count as asked before the answer
+  answer = () => { throw Object.assign(new Error("429"), { retryAfter: 30 }); };
+  f.want("Asset:2", "owned"); await run(100); assert.equal(asks.length, 1);
+  await run(5000); assert.equal(asks.length, 1, "Roblox said 30 s");
+  answer = rows(); await run(30_000); assert.equal(asks.length, 2); assert.equal(f.get("Asset:2").owned, true);
+  answer = () => { throw new Error("500"); }; f.want("Asset:4", "left");
+  for (let i = 0; i < 20; i++) await run(60_000);
+  assert.equal(asks.length, 5);
+});
+test("an item without a maker is asked once", async () => {
+  answer = () => new Map(); f = make(null);
+  f.want("Asset:9", "maker"); await run(100); f.want("Asset:9", "maker"); await run(100);
+  assert.equal(asks.length, 1); assert.equal(f.get("Asset:9").maker, null);
+});
+test("'not owned' is gone after ten minutes of browsing, also when newer cards were saved", async () => {
+  f.want("Asset:1", "owned"); await run(100);
+  await run(9 * 60_000); f.want("Asset:3", "owned"); await run(100);
+  await run(2 * 60_000);
+  assert.deepEqual([f.get("Asset:1").owned, f.get("Asset:3").owned], [undefined, false]);
+  assert.equal(m.readOwned(store, 10, t).size, 0, "a reload does not bring the old answer back");
+  f.want("Asset:1", "owned"); await run(100); assert.equal(asks.length, 3);
+});
+test("a purchase shows at once and is remembered; a reload asks nothing", async () => {
+  f.want("Asset:1", "owned"); await run(100); f.bought("Asset:1");
+  assert.equal(f.get("Asset:1").owned, true); assert.equal(changed.at(-1), "Asset:1");
+  const again = make(); again.want("Asset:1", "owned"); await run(100);
+  assert.deepEqual([again.get("Asset:1").owned, asks.length], [true, 1]);
+});
+test("no `owned` in the list: one by one, 60 at most, and no endless asking", async () => {
+  answer = rows({ owned: undefined });
+  for (let i = 1; i <= 100; i++) f.want(`Asset:${i}`, "owned");
+  await run(100); for (let i = 0; i < 80; i++) await tick();
+  assert.equal(singles.length, 60);
+  for (let i = 1; i <= 100; i++) f.want(`Asset:${i}`, "owned");
+  await run(100); assert.equal(asks.length, 1);
+});
+test("logged out: nothing about ownership is kept", async () => {
+  f = make(null); f.want("Asset:2", "owned"); f.want("Asset:2", "left"); await run(100);
+  assert.deepEqual([f.get("Asset:2").owned, store], [undefined, null]);
+});

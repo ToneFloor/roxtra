@@ -1,0 +1,41 @@
+// The viewer's own avatar for every feature of this area: one writer, one queue, one copy of the rules.
+import type { Ctx } from "../../../core";
+import { readOutfit, readOutfitPage, readRules, type Outfit, type OutfitRef } from "../look/read";
+import { outfitDetailsUrl, outfitsUrl, RULES_URL } from "../look/steps";
+import type { Look, Rules } from "../look/types";
+import { read, viewer, write } from "../net";
+import { makeChanger } from "./change";
+
+export const GM = "rx-gm-5c1e83";
+const seenBy = new Set<(look: Look) => void>();
+/** `run` with what is worn after each change made here. Ends with `ctx`. */
+export function onWorn(ctx: Ctx, run: (look: Look) => void): void { seenBy.add(run); ctx.undo(() => seenBy.delete(run)); }
+
+/** One change at a time per account, over all tabs. The page shares this lock list, so it could sit on ours: 10 s, then we say so. */
+async function turn<T>(uid: number, run: () => Promise<T>): Promise<T> {
+  const wait = AbortSignal.timeout(10_000);
+  try { return await navigator.locks.request(`roxtra-avatar@${uid}`, { signal: wait }, run) as T; }
+  catch (e) { throw wait.aborted && e === wait.reason ? new Error("Another change to your avatar is still running. Try again in a moment.") : e; }
+}
+export const { wornNow, preview, change, send } = makeChanger({ read, write, viewer }, turn, (look) => {
+  for (const run of [...seenBy]) run(look);
+  document.dispatchEvent(new CustomEvent(`${GM}-x`, { detail: "refresh" })); // the script that corrects Roblox's own editor reads again too
+});
+export { viewer };
+
+let latest: Rules | null = null;
+/** avatar-rules. A failure is not kept: the next one asks again. */
+export const getRules = async (ctx: Ctx): Promise<Rules> => latest ??= await read(ctx, RULES_URL, { parse: readRules, ttl: 3_600_000, retry: false });
+export const rulesNow = (): Rules | null => latest;
+
+export const getOutfit = (ctx: Ctx, id: number, fresh = false): Promise<Outfit> => read(ctx, outfitDetailsUrl(id), { parse: (raw) => readOutfit(raw, id), ttl: 600_000, fresh, retry: false });
+export const outfitPage = (ctx: Ctx, uid: number, token = ""): Promise<{ data: OutfitRef[]; next: string }> => read(ctx, outfitsUrl(uid, token), { parse: readOutfitPage, ttl: 300_000, retry: false });
+
+// The rules come along, so a feature that shows or changes a look loads them once: import everything from this file.
+export * from "../look/diff";
+export * from "../look/plan";
+export { COLOR_LABEL, colorList, groupAssets, lookToV2 } from "../look/groups";
+export { normHex, readOutfitLook, UnreadableError, type Outfit, type OutfitRef } from "../look/read";
+export { createOutfitStep, checkOutfitName, errorText, overwriteOutfitStep, wearStep, type Step } from "../look/steps";
+export * from "../look/types";
+export type { Edit, Outcome, Preview } from "./change";

@@ -1,6 +1,6 @@
 // What a 3D view can do. The viewer itself (mount.ts) loads on the first use.
 import type { Ctx } from "../../../core";
-import type { RenderBody } from "./model";
+import type { RenderBody } from "./model.shared";
 
 /** A render body (Roblox builds the model, needs a signed-in viewer) or the address or hash of a ready 3D thumbnail. */
 export type ViewerSource = RenderBody | string;
