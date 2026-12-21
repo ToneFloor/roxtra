@@ -520,4 +520,11 @@ test("a search without an answer is asked once more; a refusal, a 429 and a sear
   assert.deepEqual(await go("#adopt me", () => ({ status: 500 })), ["ApiError", 1]);
   assert.deepEqual(await go("#adopt me", () => ({ status: 429 })), ["Limited", 1]);
   assert.equal((await go("#adopt me", (n, stop) => { stop.abort(); return "lost"; }))[1], 1, "typed on");
+  // silence: 20 times faster here, so our 6 s are about 300 ms and the core's 15 s are 750 ms
+  const real = AbortSignal.timeout, silence = () => new Promise(() => {}); AbortSignal.timeout = (ms) => real.call(AbortSignal, Math.round(ms / 20));
+  try {
+    const t0 = Date.now(); assert.deepEqual(await go("#adopt me", (n) => n === 1 ? silence() : good), [["Adopt Me!"], 2]); assert.ok(Date.now() - t0 < 650, "not after the core's whole limit");
+    assert.deepEqual(await go("#adopt me", silence), ["ApiError", 2], "silent twice: it ends");
+    assert.equal((await go("#adopt me", (n, stop) => { setTimeout(() => stop.abort(), 20); return silence(); }))[1], 1, "typed on while it was silent");
+  } finally { AbortSignal.timeout = real; }
 });

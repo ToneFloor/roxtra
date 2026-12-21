@@ -27,10 +27,13 @@ export function rulesView(view: View, live: boolean): HTMLElement {
   if (!automation.now) return h("p", { role: "alert" }, automation.error || "Your rules are not loaded yet. Open this tab again in a moment.");
   // `shown`: what is saved, as far as this form showed it. What differs in `form` was changed here.
   let last: Rules | null = automation.now.rules;
-  const form = asForm(last), shown = { ...form }, put = new Map<string, (v: string | boolean) => void>();
+  const form = asForm(last), shown = { ...form }, put = new Map<string, (v: string | boolean) => void>(), typed = new Map<string, () => string>();
+  /** What the boxes show now: the kit tells us a little late what was typed while they still faded in. */
+  const read = () => { for (const [name, value] of typed) form[name] = value(); };
   const says = h("span", { class: "small", role: "status" });
   const field = (name: string, label: string, placeholder: string, number = false) => {
-    const f = textField({ label, value: String(form[name]), placeholder, onInput: (v) => { form[name] = v.trim(); f.set({ error: number && v.trim() && !Number.isFinite(Number(v)) ? "Numbers only" : null }); says.textContent = "Not saved yet"; } });
+    const f = textField({ label, value: String(form[name]), placeholder, onInput: (v) => { f.set({ error: number && v.trim() && !Number.isFinite(Number(v)) ? "Numbers only" : null }); if (v.trim() === form[name]) return; form[name] = v.trim(); says.textContent = "Not saved yet"; } });
+    typed.set(name, () => f.input.value.trim());
     if (number) f.input.inputMode = "decimal";
     put.set(name, (v) => f.set({ value: String(v), error: null }));
     return f.el;
@@ -46,14 +49,15 @@ export function rulesView(view: View, live: boolean): HTMLElement {
   const sync = () => {
     const now = automation.now?.rules;
     if (!now || now === last) return;
-    last = now;
+    last = now; read();
     for (const [k, v] of Object.entries(asForm(now))) if (form[k] === shown[k]) { if (form[k] !== v) put.get(k)?.(v); form[k] = shown[k] = v; }
   };
   const save = button({ label: "Save rules", kind: "primary", onPress: async () => {
+    read();
     if (NUMBERS.some(([n]) => form[n] && !Number.isFinite(Number(form[n])))) { says.textContent = "Fix the numbers first."; return; }
     save.set({ busy: true });
     const sent = { ...form }, mine = Object.keys(sent).filter((k) => sent[k] !== shown[k]);
-    try { await saveRules(sent, { ...shown }); for (const k of mine) shown[k] = sent[k]!; last = null; sync(); says.textContent = "Saved. Loaded trades are checked again."; } catch { says.textContent = "Could not save. Your old rules are still there."; }
+    try { await saveRules(sent, { ...shown }); for (const k of mine) shown[k] = sent[k]!; last = null; sync(); says.textContent = Object.keys(form).some((k) => form[k] !== shown[k]) ? "Not saved yet" : "Saved. Loaded trades are checked again."; } catch { says.textContent = "Could not save. Your old rules are still there."; }
     save.set({ busy: false });
   } });
   const log = h("ul", { style: "list-style:none;margin:0;padding:0" }), title = h("h3"), clear = button({ label: "Clear log", kind: "quiet", size: "s", onPress: async () => {

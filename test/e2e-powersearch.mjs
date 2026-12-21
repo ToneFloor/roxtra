@@ -36,9 +36,9 @@ try {
   });
   page.on("requestfinished", (r) => { const e = byRequest.get(r); if (e) e.end = Date.now(); });
   page.on("requestfailed", (r) => { const e = byRequest.get(r); if (e) { e.end = Date.now(); e.failed = true; } });
-  // Asked again because no answer came at all within our 15 s limit: that try is not counted, and is printed. Only that: a request dropped sooner
+  // Asked again because no answer came at all for 6 s (search/sources.ts): that try is not counted, and is printed. Only that: a request dropped sooner
   // (typing on), or the same one sent while the first still runs, counts in full.
-  const lost = (e) => e.failed && e.end - e.t >= 14500 && reqs.some((x) => x !== e && x.u === e.u && x.t >= e.end - 100);
+  const lost = (e) => e.failed && e.end - e.t >= 5500 && reqs.some((x) => x !== e && x.u === e.u && x.t >= e.end - 100);
   const countSince = (from) => reqs.slice(from).filter((e) => !lost(e)).reduce((a, r) => (a[r.s] = (a[r.s] ?? 0) + 1, a), {});
   const shot = (n) => page.screenshot({ path: path.join(OUT, `powersearch-${n}.png`) });
   const rows = () => page.$$eval("#rx-ps-list [role=option]", (els) => els.map((e) => ({ id: e.id, sel: e.getAttribute("aria-selected"), t: e.querySelector(".rx-ps-t")?.textContent ?? "", s: e.querySelector(".rx-ps-s")?.textContent ?? "", img: !!e.querySelector("img") })));
@@ -55,7 +55,7 @@ try {
   on("requestWillBeSent", (w, e) => { w.url = e.request.url; w.t = Date.now(); }); on("requestWillBeSentExtraInfo", (w) => { w.left = Date.now(); });
   on("responseReceived", (w, e) => { w.answered = Date.now(); w.status = e.response.status; w.protocol = e.response.protocol; w.reused = e.response.connectionReused; });
   on("loadingFinished", (w) => { w.end = Date.now(); }); on("loadingFailed", (w, e) => { w.end = Date.now(); w.error = e.errorText; w.blocked = e.blockedReason; });
-  const slowOnes = () => { for (const w of wire.values()) { const src = w.url && SRC(w.url), ms = (x) => x ? `${x - w.t} ms` : "never"; if (src && (w.error || !w.end || w.end - w.t > 3000)) console.log(`    slow or lost: ${src} ${new URL(w.url).searchParams.get("searchQuery") ?? ""} left the browser: ${ms(w.left)}, first answer: ${ms(w.answered)}, end: ${ms(w.end)} ${w.status ?? ""} ${w.error ?? ""} ${w.blocked ?? ""} ${w.protocol ?? ""}${w.reused ? " (old connection)" : ""}`); } };
+  const slowOnes = () => { for (const w of wire.values()) { const src = w.url && SRC(w.url), ms = (x) => x ? `${x - w.t} ms` : "never"; if (src && (!w.end || w.end - w.t > 3000)) console.log(`    slow or lost: ${src} ${new URL(w.url).searchParams.get("searchQuery") ?? ""} left the browser: ${ms(w.left)}, first answer: ${ms(w.answered)}, end: ${ms(w.end)} ${w.status ?? ""} ${w.error ?? ""} ${w.blocked ?? ""} ${w.protocol ?? ""}${w.reused ? " (old connection)" : ""}`); } };
 
   // ── idle cost ───────────────────────────────────────────────────────────────
   await page.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" });
@@ -71,16 +71,18 @@ try {
   check("plain keys typed in Roblox's own search box do not open Power Search", await box.count() === 0);
   await page.fill("#navbar-search-input", "").catch(() => {});
   await page.evaluate(() => document.activeElement?.blur());
+  await page.waitForTimeout(600); // that box has suggestions of its own (discover-chat): on a slow PC they were asked for before the text was gone
 
   let from, c, r, hd; // shared by the parts below
   await part("open and empty", async () => {
   // ── open, empty state ───────────────────────────────────────────────────────
+  from = reqs.length;
   await box.open();
   const win = page.getByRole("dialog", { name: "Power Search" }); // a real <dialog>: role and modality come from the browser, the name from its title
   const dlg = { role: await win.count() === 1 ? "dialog" : "", modal: String(await win.evaluate((e) => (e.closest("dialog") ?? e).matches(":modal")).catch(() => false)), label: "Power Search" };
   check("role=dialog, aria-modal, labelled", dlg.role === "dialog" && dlg.modal === "true" && !!dlg.label);
   check("input focused, combobox wired to the listbox", await page.evaluate(() => { const i = __q(".rx-ps-in"), root = i.getRootNode(); return root.activeElement === i && i.getAttribute("role") === "combobox" && i.getAttribute("aria-controls") === "rx-ps-list" && root.getElementById("rx-ps-list")?.getAttribute("role") === "listbox"; }));
-  check("opening made no search request", reqs.length === 0);
+  check("opening made no search request", reqs.length === from, reqs.slice(from).map((x) => x.u).join(" "));
   await page.waitForTimeout(300); await shot("0-empty");
   await shut();
   check("Esc closes", await box.count() === 0);
@@ -98,7 +100,7 @@ try {
   await page.waitForTimeout(1500); // thumbnails
   c = countSince(from);
   check("typing fast sent each source exactly once (debounced)", c.exact === 1 && c.users === 1 && c.games === 1 && c.items === 1 && c.groups === 1, JSON.stringify(c));
-  check("the exact lookup is the only POST", reqs.slice(from).filter((r) => r.m === "POST").length === 1);
+  check("the exact lookup is the only POST", reqs.slice(from).filter((r) => r.m === "POST" && !lost(r)).length === 1 && reqs.slice(from).every((r) => r.m !== "POST" || r.s === "exact"));
   r = await rows(), hd = await headers();
   check("exact user is the first row of the first group (Users)", hd[0] === "Users" && /^builderman/i.test(r[0].t) && /exact match/.test(r[0].s), JSON.stringify(r[0]));
   check("results grouped: users, experiences, marketplace, communities all present", ["Users", "Experiences", "Marketplace", "Communities"].every((x) => hd.includes(x)), hd.join("|"));

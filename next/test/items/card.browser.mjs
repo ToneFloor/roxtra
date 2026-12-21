@@ -68,8 +68,11 @@ await run("card", {}, async (b, check, part) => {
   check("bundle: its items with their ids", await c3.getByRole("link", { name: "Arm" }).getAttribute("href") === "/catalog/1");
   check("bundle: no file row", !(await rows(p3)).includes("File"), await rows(p3));
 
+  await p3.close();
+
   await part("a name that Roblox draws late", async () => {
-    const late = await b.page("/catalog/8/Late-hat", itemPage().replace("<h1>Blue hat</h1>", ""), routes({ ...hat, id: 8, name: "Late hat" })), c4 = late.locator("#rx-item"), names = () => c4.locator(".rec > li a").allTextContents();
+    await b.set({ "items.recent": true }); // switched off further up
+    const late = await b.page("/catalog/8/Late-hat", itemPage().replace("<h1>Blue hat</h1>", ""), routes({ ...hat, id: 8, name: "Late hat" }, { "https://catalog.roblox.com/v1/assets/8/bundles*": { data: [] } })), c4 = late.locator("#rx-item"), names = () => c4.locator(".rec > li a").allTextContents();
     await c4.getByRole("button", { name: "Recently viewed" }).click();
     const keep = c4.getByRole("button", { name: "Remove Blue hat from the list" }).first(); await keep.waitFor(); await keep.focus();
     check("the list opens before this visit is saved", !(await names()).includes("Late hat"), await names());

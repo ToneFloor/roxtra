@@ -1,7 +1,9 @@
 // Breaks if a setting is lost, renamed, or gets another default, type, choice, range, parent, risk or safety than 0.8.0: users would lose data
 // or a safety prompt. Also checks the packed table that page scripts read, which has no other check.
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { test } from "node:test";
+import { isDeepStrictEqual } from "node:util";
 import * as esbuild from "esbuild";
 import { fakeChrome, load } from "../kit.mjs";
 
@@ -10,14 +12,25 @@ const { OPTIONS, GROUPS: OLD_GROUPS } = await import("data:text/javascript;base6
 const { SETTINGS } = await load("core/settings/registry.ts");
 const { GROUPS } = await load("core/settings/types.ts");
 const byId = new Map(SETTINGS.map((s) => [s.id, s]));
+// the settings of PR #34, written for 0.8.0's code: new ids, and theme.font with one more choice
+const ADDED = new Map(JSON.parse(fs.readFileSync(new URL("new-settings.json", import.meta.url), "utf8")).map((o) => [o.id, o]));
+const rules = (s) => JSON.parse(JSON.stringify({ default: s.default, type: s.type, group: s.group, choices: s.choices?.map((c) => c.value ?? c), min: s.min, max: s.max, step: s.step, parent: s.parent, parentValue: s.parentValue, requires: s.requires, risk: s.risk, safety: s.safety, needs: s.needs }));
 
-test("every 0.8.0 setting is there with the same meaning, and nothing else", () => {
+test("every 0.8.0 setting is there with the same meaning, and nothing unknown", () => {
   assert.ok(OPTIONS.length > 300);
-  assert.deepEqual([...byId.keys()].sort(), OPTIONS.map((o) => o.id).sort());
-  assert.equal(SETTINGS.length, OPTIONS.length);
-  const rules = (s) => ({ default: s.default, type: s.type, group: s.group, choices: s.choices?.map((c) => c.value), min: s.min, max: s.max, step: s.step, parent: s.parent, parentValue: s.parentValue, requires: s.requires, risk: s.risk, safety: s.safety, needs: s.needs });
-  for (const o of OPTIONS) assert.deepEqual(rules(byId.get(o.id)), rules(o), o.id);
+  assert.equal(byId.size, SETTINGS.length);
+  assert.deepEqual(OPTIONS.filter((o) => !byId.has(o.id)).map((o) => o.id), []);
+  const old = new Map(OPTIONS.map((o) => [o.id, o]));
+  for (const s of SETTINGS) {
+    const allowed = [old.get(s.id), ADDED.get(s.id)].filter(Boolean).map(rules);
+    assert.ok(allowed.length, `${s.id} is not a known setting`);
+    if (!allowed.some((a) => isDeepStrictEqual(rules(s), a))) assert.deepEqual(rules(s), allowed.at(-1), s.id);
+  }
   assert.deepEqual([...GROUPS], [...OLD_GROUPS]);
+});
+
+test("every setting of PR #34 is there", { todo: "while they are being built" }, () => {
+  for (const [id, o] of ADDED) assert.deepEqual(byId.has(id) && rules(byId.get(id)), rules(o), id);
 });
 
 test("page scripts see the same defaults, and a stored value of the wrong type falls back to them", async () => {
@@ -25,6 +38,7 @@ test("page scripts see the same defaults, and a stored value of the wrong type f
   const { KEY, defaultOf, readSettings, valueIn } = await load("core/settings/store.ts");
   assert.equal(KEY, "roxtra.settings");
   for (const o of OPTIONS) { assert.equal(defaultOf(o.id), o.default, o.id); assert.equal(valueIn(wrong, o.id), o.default, o.id); }
+  for (const [id, o] of ADDED) if (byId.has(id)) assert.equal(defaultOf(id), o.default, id);
   fakeChrome({ local: { [KEY]: { "peek.delay": 500, "peek.enabled": false } } });
   const s = await readSettings();
   assert.deepEqual([s.get("peek.delay"), s.get("peek.enabled"), s.get("peek.groups")], [500, false, true]);

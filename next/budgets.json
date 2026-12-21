@@ -1,9 +1,9 @@
 {
- "//": "old: bytes 0.8.0 injects per page (commit 8921a19, node scripts/page-bytes.mjs on its build). A page may cost half of that. core, theme and early: limits for those files. worker: background.js. part: any feature, shared or lazy file. An area sets its own in features/<area>/budgets.json: { \"avatar/editor\": 90000, \"worker mcp/runtime\": 20000, \"avatar/stacking\": 4000 } (a file, a worker part, an early script).",
- "core": 17408,
+ "//": "old: bytes 0.8.0 injects per page (commit 8921a19, node scripts/page-bytes.mjs on its build), plus what the 45 RoValra features of PR #34 added to that same old build (decision 48). A page may cost half of that. core, theme and early: limits for those files. worker: background.js. part: any feature, shared or lazy file. An area sets its own in features/<area>/budgets.json: { \"avatar/editor\": 90000, \"worker mcp/runtime\": 20000, \"avatar/stacking\": 4000 } (a file, a worker part, an early script).",
+ "core": 18432,
  "theme": 4096,
  "early": 2048,
  "worker": 61440,
  "part": 65536,
- "old": { "home": 136060, "game": 187206, "item": 149686, "bundle": 143254, "catalog": 143330, "profile": 134834, "friends": 144981, "inventory": 50035, "communities": 84147, "avatar": 58812, "account": 71505, "messages": 44098, "charts": 125274, "trades": 117032, "transactions": 84748, "pass": 71063, "privateServer": 44098, "search": 43573, "banned": 61624, "other": 43573 }
+ "old": { "home": 139073, "game": 189612, "item": 152502, "bundle": 146018, "catalog": 145872, "profile": 136799, "friends": 146563, "inventory": 51640, "communities": 85628, "avatar": 60440, "account": 73234, "messages": 45579, "charts": 127312, "trades": 118513, "transactions": 86229, "pass": 72947, "privateServer": 45579, "search": 45054, "banned": 63105, "other": 45054 }
 }

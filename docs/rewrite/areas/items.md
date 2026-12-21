@@ -447,7 +447,7 @@ Seven findings, all real, all fixed: 3D and Explorer requests that outlived thei
 
 ## 10. Phase 3: the old browser scripts
 
-Runs on the owner's PC: builds `a5561b1`, `253e7af` and `4939fb1`. What each one found is below.
+Runs on the owner's PC: builds `a5561b1`, `253e7af`, `4939fb1` and `74b382b`. What each one found is below.
 
 Passing in the second run: `items/market`, `card`, `files`, `view`, `e2e-item-layout`, `e2e-item`. `card` has a new check since.
 
@@ -509,6 +509,15 @@ Test, fixed, **not run again yet**:
 - `e2e-btrextras`, first part: Roblox refused the page. The second time the File row stayed away. Guess: the question about the item was refused (429). As in 0.8.0, there is no File row without that answer. `live` now also sees refused questions, says which one, and starts the part again.
 - The live scripts and `timing` name everything that failed once more at the end.
 
+### Fourth run (build `74b382b`): what was wrong
+
+Passing: `items/market` (18), `files` (17), `view` (14), `e2e-item-layout` (87), `e2e-item` (5), `e2e-item-timing` (57), `e2e-itemextras` (46). `items/card` passed 27, `e2e-btrextras` 43.
+
+Test, fixed, **not run again yet**. Nothing in the product was wrong:
+- `items/card`, a late name: "Recently viewed" was switched off further up and never on again.
+- `e2e-btrextras`, window centred: the page keeps 15 px free for its scrollbar, and `clientWidth` counted them. The window is now compared with the area the browser gives to fixed elements, which must reach the edge but for a scrollbar.
+- `e2e-btrextras`, right-click items: the script wrote the setting without telling the worker. A real save does tell it, so the script now does too (`__rxPing`, as in `e2e-playtime`).
+
 Every part goes on after another one fails: `part`/`step` in `old.mjs`, `part` in `world.mjs`.
 
 ### Gaps built (0.8.0 did it, the new code did not)
@@ -560,6 +569,5 @@ Every part goes on after another one fails: `part`/`step` in `old.mjs`, `part` i
 
 ### Not checked
 
-- Types, build, sizes and unit tests after the last changes in `recentList.ts` and `block.feature.ts`.
-- The scripts changed after the third run. `e2e-btrextras` passed 22 there, about 8 fewer than expected without its first part, and the output after "owned, stock and Hide owned" was not seen. Nobody else reviewed this phase.
+- `items/card` and `e2e-btrextras` after the fourth run. Sizes after the last changes in `recentList.ts`. Nobody else reviewed this phase.
 - Last build, before those changes: item page 42.8 KB of 73.1, bundle 42.0 of 69.9, catalog 22.6 of 70.0. Not close. Close, but not mine: `core.js` (about 5 bytes left) and the profile page (2.5 to 3.6 KB left).
