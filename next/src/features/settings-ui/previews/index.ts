@@ -44,7 +44,7 @@ export function previews({ map, signal, values, ask }: PreviewEnv): Previews {
     if (!scene || !o) return;
     const { values: v, off } = exampleValues(id, cur, map), now = hiddenParts(((k: string) => cur[k]) as Get);
     // streamer mode hides the account on Roblox, so its examples keep to the samples too
-    const c = cast(now.length ? null : data, () => (c0.wait ? null : samples())), c0 = c;
+    const c: ReturnType<typeof cast> = cast(now.length ? null : data, () => (c.wait ? null : samples()));
     const card = scene.draw(v, id, c, hiddenParts(((k: string) => v[k]) as Get));
     const says = off && id === "streamer.preset" ? `${o.choices?.find((x) => x.value === v[id])?.label ?? ""} preview` : off ? "Preview if enabled" : "Example", masked = maskText(id, scene.part, now);
     box.classList.toggle("is-off", off);

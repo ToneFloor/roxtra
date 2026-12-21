@@ -1,5 +1,5 @@
 // The example beside the list. It follows the pointer and the keyboard, never the scrolling, and its column keeps its place.
-import { h, swap, toast } from "../../../ui";
+import { h, swap, toast } from "./kit";
 import type { Opt, Values } from "../model";
 import { PREVIEWS } from "../previews/ids";
 import type { Ask } from "../previews/data";

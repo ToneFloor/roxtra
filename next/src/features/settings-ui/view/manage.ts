@@ -1,5 +1,5 @@
 // Manage settings: ROXTRA's pages, presets, backup, reset, about. One file in f/, loaded when it is opened; it draws with the page's own kit.
-import type * as Kit from "../../../ui";
+import type * as Kit from "./kit";
 import type { FriendData } from "../friends";
 import { CSS_ID, FRIEND_KEY, importReport, MAX_FILE, planImport } from "../import";
 import type { Opt, Values } from "../model";

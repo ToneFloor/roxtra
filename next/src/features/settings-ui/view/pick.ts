@@ -1,6 +1,6 @@
 // Which settings a view shows. Pure.
 import { blocker, isChanged, QUICK, tabOf, type More, type Opt, type Values } from "../model";
-import { matches, tokens } from "../search";
+import { matches, norm, tokens } from "../search";
 
 export type Where = "quick" | "changed" | "manage" | "tab" | "search";
 export type Picked = {
@@ -49,8 +49,8 @@ export function pick({ where, what, opts, map, cur, more, unfolded, busy }: Pick
 
 /** The line under a found setting. A choice that matched, but shows nowhere in the text, is named. */
 export function foundText(o: Opt, q: string): string {
-  if (!tokens(q).length || !o.choices || matches(` ${`${o.title} ${o.short}`.toLowerCase()}`, q)) return o.short;
-  const c = o.choices.find((x) => matches(` ${x.label.toLowerCase()}`, q));
+  if (!tokens(q).length || !o.choices || matches(` ${norm(`${o.title} ${o.short}`)}`, q)) return o.short;
+  const c = o.choices.find((x) => matches(` ${norm(x.label)}`, q));
   return c ? `${o.short} Options include “${c.label}”.` : o.short;
 }
 

@@ -1,7 +1,8 @@
 // The settings page: topics, tabs, rows, search, Your changes. The same code on ROXTRA's own page and in the panel on Roblox's settings page.
 // Rows on screen are built first, the rest in short slices behind the first paint. Every row stays in the page; views only choose which show.
-import * as kit from "../../../ui";
-import { button, emptyState, enter, enterAll, glide, h, iDown, iGear, iSearch, reorder, rollingNumber, toast } from "../../../ui";
+import { iDown, iExternal, iGear, iHistory, iSearch } from "../../../ui/icons";
+import * as kit from "./kit";
+import { button, emptyState, enter, enterAll, glide, h, reorder, rollingNumber, toast } from "./kit";
 import { blockText, childrenOf, pick, type Picked, type Where } from "./pick";
 import { fullPageOnly, isChanged, order, QUICK, tabOf, tabsOf, TOPICS, type Opt, type Tab, type Value, type Values } from "../model";
 import { createSaves, resetPlan, undoOf, type Patch, type Undo } from "../save";
@@ -9,7 +10,7 @@ import { tokens } from "../search";
 import type { FriendData } from "../friends";
 import type { Ask } from "../previews/data";
 import type { SettingsStore } from "../store";
-import { iHistory, iOut, iSliders, TOPIC_ICON } from "./icons";
+import { iSliders, TOPIC_ICON } from "./icons";
 import { loadManage, loadMore, once } from "./parts";
 import { makeDock } from "./dock";
 import { makeRow, type Row, type RowEnv } from "./row";
@@ -26,6 +27,8 @@ export type AppOptions = {
   friends: FriendData;
   /** The search box above the list. It belongs to the page around this. */
   search: { get(): string; set(q: string): void; focus(): void };
+  /** Goes above the topics: the page's name and search box. The panel has its own header. */
+  rail?: HTMLElement;
   /** Where to begin, and what to do when the user goes somewhere. */
   start: string;
   went(key: string): void;
@@ -49,7 +52,7 @@ export async function mountApp(o: AppOptions): Promise<App> {
   const dockBox = h("aside", { class: "example-dock", "aria-label": "Setting preview" });
   const native = h("section", { id: "site-results", "aria-label": "Roblox settings", hidden: true });
   const root = h("main", { id: "root", tabindex: "-1" }, h("header", null, title, status), native, tabBar, themes, manage, h("div", { class: "panes" }, h("div", { class: "col" }, list, empty), dockBox));
-  const nav = h("nav", { id: "nav", "aria-label": "Settings" }), shell = h("div", { id: "shell" }, nav, root);
+  const nav = h("nav", { id: "nav", "aria-label": "Settings" }), shell = h("div", { id: "shell" }, h("aside", { class: "rail" }, o.rail, nav), root);
 
   // ── where we are ──
   const tabs = tabsOf(opts);
@@ -267,7 +270,7 @@ export async function mountApp(o: AppOptions): Promise<App> {
   TOPICS.forEach((t, i) => { const f = tabs.find((x) => x.topic === i); if (f) link(t.title, f.key, TOPIC_ICON[t.icon], t.title, inRoblox ? undefined : t.hint); });
   link("manage-settings", "manage-settings", iGear, "Manage settings");
   if (inRoblox) {
-    const full = button({ label: "Full Roxtra settings", icon: iOut, size: "s", onPress: () => store.openFull("") }).el;
+    const full = button({ label: "Full Roxtra settings", icon: iExternal, size: "s", onPress: () => store.openFull("") }).el;
     full.id = "full-options";
     nav.append(full, h("p", { class: "muted small" }, "Account actions and custom CSS are only in full Roxtra settings."));
   }

@@ -1,9 +1,9 @@
 // One setting: its words, its badges and its control.
-import { badge, button, collapse, colorField, enter, exit, h, iDown, iWarn, select, slider, textField, toggle } from "../../../ui";
+import { iDown, iUp, iWarn } from "../../../ui/icons";
+import { badge, button, collapse, colorField, enter, exit, h, select, slider, textField, toggle } from "./kit";
 import { rangeText, type Opt, type Value } from "../model";
 import { highlightRanges } from "../search";
 import { foundText } from "./pick";
-import { iUp } from "./icons";
 
 export type RowEnv = {
   /** Save it. false: it was not saved. */
