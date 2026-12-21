@@ -142,4 +142,5 @@ void collapse(box, false); void enter(card1, { from: "down" }); void exit(card1)
 - `look`: a small feature that sets `data-rx-still` on `<html>` for `perf.reduceMotion`, and `--rx-mask-<part>` (a CSS filter) for streamer mode. An accent needs `--rx-accent-on` with a contrast of 4.5 or more.
 
 ## Checks
-`npx tsc -p next && npx tsc -p next/test/ui` types · `node --test next/test/ui/*.test.mjs` logic · `node next/test/ui/kit-check.mjs` real browser · `node next/test/ui/size.mjs` sizes · `node next/test/ui/demo.mjs --shots` pictures
+Anywhere: `npx tsc -p next && npx tsc -p next/test/ui` types · `node --test next/test/ui/*.test.mjs` logic · `node next/test/ui/size.mjs` sizes.
+They start a browser, so only on the owner's PC, never on Cloud: `node next/test/ui/kit-check.mjs [part]` · `node next/test/ui/demo.mjs --shots` pictures.

@@ -419,7 +419,7 @@ Watched items and creators stay readable: they are public.
 
 | Surface | 0.8.0 | Target | Now |
 |---|---|---|---|
-| Account page at start | 69.8 KB | 34.9 KB (limit) | 33.6 KB |
+| Account page at start | 69.8 KB | 34.9 KB (limit) | 34.6 KB, of which 13.3 KB is this area. **Only 0.3 KB is left** |
 | Popup | 137 KB | 25 KB | 34 KB + 9 KB names |
 | Full page | 292 KB | 110 KB | 181 KB + 70 KB names |
 | Panel, on opening | 350 KB | 120 KB | 39 KB + 70 KB names + the kit's shared parts |
