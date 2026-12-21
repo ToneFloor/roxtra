@@ -1,8 +1,7 @@
 // "What Play does": Play joins a server by the user's rule. When no server can be found it still plays, on a server Roblox picks.
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-1.js:112756-112800 + 145127 (Default Server Join Mode).
 import type { Feature, Start } from "../../../core";
-import { provide, want } from "../late.shared";
-import type { JoinOptions, JoinResult } from "../launch/guard";
+import { join, playMode, type JoinOptions, type JoinResult } from "../public";
 import { isPlay, PLAY_BOX } from "./buttons";
 import type { Quick } from "./plan";
 import { quickJoin, serverStore } from "./store.shared";
@@ -16,10 +15,10 @@ export const start: Start = (ctx) => {
     const mode = ctx.get("servers.joinMode");
     if (mode !== "roblox" && await quickJoin(ctx, store, mode as Quick, 0, press, () => {})) return "player";
     if (ctx.signal.aborted) return "none";
-    const { join } = await want("join");
     return join({ kind: "public", placeId: store.placeId }, { press, notice: { kind: "auto", title: document.querySelector(".game-title-container h1")?.textContent ?? "" } });
   };
-  provide(ctx, "play", { play });
+  playMode.play = play;
+  ctx.undo(() => { if (playMode.play === play) playMode.play = null; });
   ctx.each(PLAY_BOX, (box) => {
     const click = (e: Event) => {
       const m = e as MouseEvent, b = (m.target as Element).closest("button");

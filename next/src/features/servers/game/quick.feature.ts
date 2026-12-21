@@ -1,7 +1,6 @@
 // The dice and the arrow beside Play. They sit in Roblox's own box, flush with its button; everything behind them loads on the first press.
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-1.js:112756-112800 + 145127 (Random Server Button).
 import { h, type Feature, type Start } from "../../../core";
-import { want } from "../late.shared";
 import { chevron, dice, PLAY_BOX } from "./buttons";
 import { quickJoin, serverStore } from "./store.shared";
 
@@ -21,12 +20,12 @@ export const start: Start = (ctx) => {
   ctx.style(CSS);
   const at = { at: PLAY_BOX, where: "last" } as const, look = "rx-qb bg-action-emphasis content-action-emphasis";
   const arrow = h("button", { id: "rx-quick-chev", type: "button", class: look, "aria-haspopup": "dialog", "aria-expanded": "false", "aria-label": "More ways to join", title: "More ways to join" }, chevron());
-  ctx.on(arrow, "click", (e) => { if (e.isTrusted) void want("menu").then((m) => { if (!ctx.signal.aborted) m.toggle(arrow); }, () => {}); });
+  ctx.on(arrow, "click", (e) => { if (e.isTrusted) void import("./menu").then((m) => { if (!ctx.signal.aborted) m.toggle(ctx, store, arrow); }, () => {}); });
 
   const roll = h("button", { id: "rx-quick-rand", type: "button", class: look, "aria-label": "Join a random server", title: "Join a random server" }, dice());
   ctx.on(roll, "click", (e) => {
     if (!e.isTrusted) return;
-    void quickJoin(ctx, store, "random", 0, e, (text, failed) => { if (failed) void want("join").then((j) => j.say(text)); });
+    void quickJoin(ctx, store, "random", 0, e, (text, failed) => { if (failed) void import("../launch/join").then((j) => j.say(text)); });
   });
   store.watch(ctx, () => { roll.disabled = store.busy || store.wait > 0; roll.title = store.wait ? store.waitText : "Join a random server"; });
 

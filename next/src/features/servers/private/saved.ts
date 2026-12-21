@@ -75,3 +75,8 @@ export function arrangePrivate<T extends { id: string }>(list: readonly T[], st:
   const pinned = st.pinned.map((k) => list.find((r) => r.id === k)).filter((r) => r !== undefined);
   return { shown: [...pinned, ...list.filter((r) => !st.pinned.includes(r.id) && !st.hidden.includes(r.id))], hidden: list.filter((r) => st.hidden.includes(r.id)) };
 }
+/** What is stored, for a change to it. Something we can't read is never saved over. */
+export function openPrivate(raw: unknown): PrivateState {
+  if (raw !== undefined && (raw === null || typeof raw !== "object" || Array.isArray(raw))) throw new Error("Your saved private servers can't be read");
+  return normalizePrivate(raw);
+}

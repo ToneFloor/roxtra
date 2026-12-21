@@ -1,13 +1,12 @@
 // The servers this page knows: one copy for the list, the quick join menu and the dice. Roblox allows about 3 public server lists a minute, so
 // only one request runs at a time and everybody shares the wait after a "too many".
 import type { Ctx } from "../../../core";
-import { changeMine } from "../../profile/public.shared";
-import { want } from "../late.shared";
-import { ApiError, read, viewer } from "../net";
+import { ApiError, read, whoIs } from "../../../core/net";
+import { adopt, readFor, updateFor, watchFor } from "../../../core/store";
 import type { JoinOptions, JoinResult } from "../launch/guard";
 import { normalizeFriendServers, normalizeServers, rows, type FriendServer, type Srv } from "./model.shared";
 import { everything, noServer, plan, type Kind, type Lists, type Quick } from "./plan";
-import { addRecent, openRecent, RECENT_KEY } from "./recent.model";
+import { addRecent, openRecent, RECENT_KEY, type RecentState } from "./recent.model";
 
 type Page = { servers: Srv[]; tokens: [string, string[]][]; cursor: string | null };
 const parsePage = (raw: unknown): Page => {
@@ -58,7 +57,7 @@ export class ServerStore {
   async load(ctx: Ctx, kind: Kind, fresh: boolean): Promise<void> {
     const had = fresh ? undefined : this.lists[kind], cursor = had?.cursor ?? "";
     const url = `https://games.roblox.com/v1/games/${this.placeId}/servers/Public?sortOrder=${kind === "Asc" ? "Asc" : "Desc"}&limit=100&excludeFullGames=${kind === "Open"}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
-    const p = await this.limited(read(ctx, url, { parse: parsePage, fresh: true, retry: false }));
+    const p = await this.limited(read(ctx, url, { parse: parsePage, maxAge: fresh ? 0 : 60_000, retry: false }));
     for (const [id, t] of p.tokens) this.tokens.set(id, t);
     const next = cursor && had ? [...new Map([...had.servers, ...p.servers].map((s) => [s.id, s])).values()] : p.servers;
     this.lists = { ...this.lists, [kind]: { servers: next, cursor: p.cursor, at: Date.now() } };
@@ -66,7 +65,7 @@ export class ServerStore {
   /** A failed answer keeps the friends we knew. */
   async loadFriends(ctx: Ctx): Promise<void> {
     const url = `https://games.roblox.com/v1/games/${this.placeId}/servers/Friend?limit=100`;
-    const got = await read(ctx, url, { private: true, fresh: true, retry: false, parse: (raw) => { const p = parsePage(raw); return { ...p, friends: normalizeFriendServers((raw as { data: unknown }).data) }; } }).catch(() => null);
+    const got = await read(ctx, url, { private: true, maxAge: 0, retry: false, parse: (raw) => { const p = parsePage(raw); return { ...p, friends: normalizeFriendServers((raw as { data: unknown }).data) }; } }).catch(() => null);
     if (!got) return;
     for (const [id, t] of got.tokens) this.tokens.set(id, t);
     this.friends = got.friends;
@@ -88,18 +87,30 @@ export function serverStore(ctx: Ctx): ServerStore | null {
 }
 
 const gameName = () => document.querySelector(".game-title-container h1, .game-name")?.textContent?.trim() ?? "";
-async function remember(placeId: number, serverId: string): Promise<void> {
-  const uid = await viewer();
-  await changeMine(uid, RECENT_KEY, (now) => addRecent(openRecent(now), placeId, serverId, Date.now()));
+// ── this account's saved lists. 0.7 kept both without an account: the first one seen here gets them, once ──
+export const SAVED = { recent: RECENT_KEY, private: "roxtra.servers.private" } as const;
+type Saved = (typeof SAVED)[keyof typeof SAVED];
+const ready = (uid: number) => adopt(uid, "sv", [SAVED.recent, SAVED.private]);
+export async function readSaved<T>(uid: number, key: Saved, open: (raw: unknown) => T): Promise<T> { await ready(uid); return open((await readFor(uid, [key]))[key]); }
+/** `edit` gets what is stored now, also from another tab. `open` throws on something unreadable: then nothing is written. */
+export async function changeSaved<T>(uid: number, key: Saved, open: (raw: unknown) => T, edit: (now: T) => T): Promise<void> {
+  await ready(uid);
+  await updateFor(uid, [key], (have) => { const now = open(have[key]), next = edit(now); return next === now ? null : { [key]: next }; });
+}
+export const watchSaved = (uid: number, key: Saved, run: (raw: unknown) => void): (() => void) => watchFor(uid, [key], (now) => run(now[key]));
+
+async function remember(ctx: Ctx, placeId: number, serverId: string): Promise<void> {
+  const uid = await whoIs(ctx);
+  if (uid) await changeSaved<RecentState>(uid, SAVED.recent, openRecent, (now) => addRecent(now, placeId, serverId, Date.now()));
 }
 /** Join one server of this page. Call it inside the press: a lookup goes in as a promise. */
 export async function goTo(ctx: Ctx, store: ServerStore, server: string | Promise<string | null>, press: JoinOptions["press"]): Promise<JoinResult> {
   const started = Date.now(), { placeId } = store;
   const target = Promise.resolve(server).then((id) => id ? { kind: "server" as const, placeId, jobId: id } : null);
-  const { join } = await want("join");
+  const { join } = await import("../launch/join");
   return join(target, { press, started, notice: (t) => {
     const id = t.kind === "server" ? t.jobId : "";
-    if (ctx.get("servers.recent")) void remember(placeId, id).catch(() => { /* joining still works */ });
+    if (ctx.get("servers.recent")) void remember(ctx, placeId, id).catch(() => { /* joining still works */ });
     return { kind: "server", title: gameName(), region: store.region?.(id) ?? "", names: ctx.get("servers.friends") ? store.friends?.find((f) => f.id === id)?.friends.map((f) => f.name) ?? [] : [] };
   } });
 }

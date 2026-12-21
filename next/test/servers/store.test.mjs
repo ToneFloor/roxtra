@@ -44,15 +44,15 @@ test("only Roblox's Play is taken over by a play mode, never a Buy button", () =
 
 test("the store: one request at a time, one shared wait, friends survive a failed answer", async () => {
   fakeChrome(); fakePage("https://www.roblox.com/games/5/x");
-  const S = await load(null, { code: `import * as net from "./features/servers/net"; export { ServerStore } from "./features/servers/game/store.shared"; export const ApiError = net.ApiError;` });
+  const S = await load(null, { code: `import * as net from "./core/net"; export { ServerStore } from "./features/servers/game/store.shared"; export const ApiError = net.ApiError;` });
   const store = new S.ServerStore(5), ctx = { undo() {} };
   let told = 0; store.on(ctx, () => told++);
   let release; const first = store.alone(() => new Promise((r) => { release = r; }));
   assert.equal(await store.alone(async () => { throw new Error("must not run"); }), false);
   release(); assert.equal(await first, true); assert.equal(store.busy, false); assert.ok(told >= 2);
-  await assert.rejects(store.limited(Promise.reject(new S.ApiError(429, 7))));
+  await assert.rejects(store.limited(Promise.reject(new S.ApiError(429, "", 7))));
   assert.ok(store.wait > 5 && store.wait <= 7, `waits ${store.wait}`);
-  await assert.rejects(store.limited(Promise.reject(new S.ApiError(500))));
+  await assert.rejects(store.limited(Promise.reject(new S.ApiError(500, "", null))));
   store.friends = [{ ...srv("f", 2), friends: [{ id: 1, name: "a" }] }];
   await store.loadFriends(ctx); // the request layer refuses: nobody is signed in
   assert.equal(store.friends.length, 1);

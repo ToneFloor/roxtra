@@ -7,16 +7,15 @@ import { chip, collapse, disclosure, emptyState, reorder, skeleton } from "../..
 import { checkbox, textField } from "../../../ui/forms.shared";
 import { openPopover, select } from "../../../ui/float.shared";
 import { iClose, iRefresh, iServer } from "../../../ui/icons";
-import { changeMine, readMine, storageKey } from "../../profile/public.shared";
-import { want, type Parts } from "../late.shared";
-import { ApiError, viewer } from "../net";
+import { ApiError, viewer } from "../../../core/net";
 import { CARD_CSS, LINE_CSS, line, plain, serverCard, type Card } from "./card";
 import { heads } from "./heads";
 import { agoText, filterServers, friendLabel, isFull, joinUrl, mergeServers, sortServers, type Srv } from "./model.shared";
 import { STALE_MS, type Kind } from "./plan";
 import { filterCount, filtersOf, PREFS_KEY, readPrefs, SORTS } from "./prefs";
-import { normalizeRecent, openRecent, RECENT_KEY, recentRows, removeRecent, type RecentState } from "./recent.model";
-import { goTo, serverStore } from "./store.shared";
+import { normalizeRecent, openRecent, recentRows, removeRecent, type RecentState } from "./recent.model";
+import type { RegionPart } from "./region";
+import { changeSaved, goTo, readSaved, SAVED, serverStore, watchSaved } from "./store.shared";
 
 export const feature: Feature = { on: "servers.enabled", pages: ["game"], when: { near: "#game-instances" } };
 
@@ -32,10 +31,10 @@ const CSS = `${CARD_CSS}${LINE_CSS}
 export const start: Start = async (ctx) => {
   const known = serverStore(ctx);
   if (!known) return;
-  const store = known, { placeId } = store, signedIn = !!document.querySelector('meta[name="user-data"]');
+  const store = known, { placeId } = store, uid = viewer(), signedIn = !!uid;
   const p = readPrefs((() => { try { return localStorage.getItem(PREFS_KEY); } catch { return null; } })());
   const save = () => { try { localStorage.setItem(PREFS_KEY, JSON.stringify(p)); } catch { /* for this visit only */ } };
-  let shown = PAGE, note = "", recent: RecentState = {}, uid: number | null = null, region: Parts["region"] | null = null;
+  let shown = PAGE, note = "", recent: RecentState = {}, region: RegionPart | null = null;
 
   // ── the frame ──
   ctx.style("#game-instances:has(>#rx-servers) #rbx-public-running-games,#game-instances:has(>#rx-servers)>.section-content-off{display:none}");
@@ -119,7 +118,7 @@ export const start: Start = async (ctx) => {
 
   // servers you joined with ROXTRA
   const recentList = h("ul", { id: "rx-recent", class: "lines" });
-  const forget = (id?: string) => void changeMine(uid, RECENT_KEY, (now) => removeRecent(openRecent(now), placeId, id)).catch(() => { note = "Could not change your recent servers."; draw(); });
+  const forget = (id?: string) => void (uid ? changeSaved(uid, SAVED.recent, openRecent, (now) => removeRecent(now, placeId, id)) : Promise.reject()).catch(() => { note = "Could not change your recent servers."; draw(); });
   const clear = button({ label: "Clear", kind: "quiet", size: "s", onPress: () => forget() });
   clear.el.id = "rx-recent-clear";
   const recents = disclosure({ label: "Recent servers", body: h("div", { class: "part" }, recentList, h("div", null, clear.el)) });
@@ -177,7 +176,7 @@ export const start: Start = async (ctx) => {
     privateOpen = !privateOpen; privates.set({ pressed: privateOpen });
     if (privateOpen && !block) {
       privates.set({ busy: true });
-      try { block = (await want("private")).block(ctx, store); if (!ctx.signal.aborted) privateBox.append(block); }
+      try { block = (await import("../private/block")).block(ctx, store); if (!ctx.signal.aborted) privateBox.append(block); }
       catch { privateOpen = false; privates.set({ pressed: false }); note = "Couldn't open private servers. Reload the page and try again."; draw(); }
       privates.set({ busy: false });
     }
@@ -188,7 +187,7 @@ export const start: Start = async (ctx) => {
     if (privates.el.hidden && privateOpen) { privateOpen = false; privates.set({ pressed: false }); show(privateBox, false); }
     const on = signedIn && ctx.get("servers.region");
     if (on !== !!region) {
-      region = on ? await want("region").catch(() => null) : null;
+      region = on ? await import("./region").then((m) => m.regionPart(ctx, store), () => null) : null;
       if (ctx.signal.aborted) return;
       regionBox.replaceChildren(...(region ? [region.bar] : [])); show(regionBox, !!region);
       cards.clear(); list.replaceChildren(); // every card gains or loses a line
@@ -199,14 +198,10 @@ export const start: Start = async (ctx) => {
 
   ctx.place(root, { at: "#game-instances", where: "last" });
   store.watch(ctx, () => { lock(); if (!store.busy || store.lists[kindOf()]) draw(); });
-  if (signedIn) void (async () => {
-    uid = await viewer();
-    const at = storageKey(uid, RECENT_KEY);
-    if (!at) return;
-    recent = normalizeRecent(await readMine(uid, RECENT_KEY)); drawRecent();
-    const saved = (c: Record<string, chrome.storage.StorageChange>, area: string) => { const x = area === "local" ? c[at] : undefined; if (x) { recent = normalizeRecent(x.newValue); drawRecent(); } };
-    chrome.storage.onChanged.addListener(saved); ctx.undo(() => chrome.storage.onChanged.removeListener(saved));
-  })().catch(() => { /* no recent servers to show; nothing is saved over them */ });
+  if (uid) {
+    readSaved(uid, SAVED.recent, normalizeRecent).then((r) => { recent = r; drawRecent(); }, () => { /* nothing to show; nothing is saved over them */ });
+    ctx.undo(watchSaved(uid, SAVED.recent, (raw) => { recent = normalizeRecent(raw); drawRecent(); }));
+  }
   await options();
   await load(true);
 };
