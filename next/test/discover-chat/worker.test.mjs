@@ -89,6 +89,15 @@ t("friends: chosen and pinned ones are asked about, and who starts a game is log
   const now = Date.now(); await seen(0, now); assert.equal(made.length, 0); await seen(2, now + 60_000);
   assert.equal(made.length, 1); assert.match(made[0].title + made[0].message, /AnnPlaying Doors/); assert.equal(c.storage.local.data["rx.nt.log@42"].length, 1);
 });
+t("friends are connected: with both real workers a pinned friend starts the shared presence check, and nothing of 0.8.0's own alarm", async () => {
+  const { c } = await start({ "roxtra.settings": { "notify.friends": true, "notify.friendsPinned": true } });
+  const w = await startWorker(`import { worker as mine } from "./features/discover-chat/worker"; import { worker as servers } from "./features/servers/worker"; export const worker = [mine, servers];`);
+  w.api.login.mark = async () => "mock-login";
+  assert.equal(await globalThis.__rxPlaytime.runTick({ now: Date.now() }), "off", "nobody chosen");
+  assert.equal(c.alarms.list.has("rx-playtime"), false);
+  await w.as((api) => api.updateFor(42, ["roxtra.friends.pins"], () => ({ "roxtra.friends.pins": [6] }))); await later(50);
+  assert.deepEqual([c.alarms.list.has("rx-playtime"), c.alarms.list.has("rx-notify")], [true, false]);
+});
 t("a click on our pop-up opens its page, a click on another one does nothing", async () => {
   const { c, cleared } = await start({}), { noteId } = await load("features/discover-chat/notify/model.ts");
   c.notifications.onClicked.fire("somebody-else:1"); assert.deepEqual(c.tabs.opened, []);
