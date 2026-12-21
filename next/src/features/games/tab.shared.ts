@@ -26,8 +26,14 @@ export async function addTab(ctx: Ctx, o: TabOptions): Promise<HTMLElement | nul
     o.close?.();
     if (giveBack && !active().length) for (const el of theirs) if (el.isConnected) el.classList.add("active");
   } };
+  // Roblox's page follows the address too and opens a tab of its own for one it doesn't know, after our press: take ours back
+  const hold = () => {
+    if (current !== me || location.hash !== o.hash) return;
+    for (const el of active()) if (el !== li && el !== pane) el.classList.remove("active");
+    li.classList.add("active"); pane.classList.add("active");
+  };
   const open = () => {
-    if (current === me) return;
+    if (current === me) { hold(); return; }
     const before = active().filter((el) => !el.id.startsWith("rx-") && !el.id.startsWith("tab-rx-"));
     current?.close(false);
     if (before.length) theirs = before; else theirs = [...document.querySelectorAll(`#tab-about, #about`)];
@@ -35,6 +41,7 @@ export async function addTab(ctx: Ctx, o: TabOptions): Promise<HTMLElement | nul
     current = me;
     li.classList.add("active"); pane.classList.add("active");
     o.open(pane);
+    for (const ms of [50, 300]) ctx.after(ms, hold);
   };
   const follow = () => { if (location.hash === o.hash) open(); else me.close(true); };
 
@@ -50,9 +57,9 @@ export async function addTab(ctx: Ctx, o: TabOptions): Promise<HTMLElement | nul
     // Roblox may think its tab is still open and do nothing: open what was pressed ourselves
     ctx.after(50, () => { if (!current && !active().length) for (const el of [hit, document.getElementById(hit.id.replace(/^tab-/, ""))]) el?.classList.add("active"); });
   }, { capture: true });
-  ctx.url(follow);
+  ctx.url(follow); // at once when the address changes
+  ctx.on(window, "hashchange", follow); // and after Roblox's own code heard of it
   ctx.undo(() => me.close(true));
   follow();
-  ctx.after(300, () => { if (location.hash === o.hash && !li.classList.contains("active")) { current = null; open(); } }); // Roblox picks its own first tab after loading
   return pane;
 }

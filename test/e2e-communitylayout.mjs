@@ -7,8 +7,10 @@
 // Checks: order/hide persist across reloads, no wrong-order frame while sections stream in (and a probe that the frame sampler
 // does see Roblox's order with the feature off), per-community override, other tabs untouched, the chat bar never covered,
 // light + dark, broken storage, the setting off, no :has().
+// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-communitylayout.mjs
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
+import { closeWelcome, colours, dragGrip, flip, press, until } from "../next/test/communities/kit.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -18,6 +20,7 @@ const results = []; const check = (n, ok, x = "") => { results.push(!!ok); conso
 const ORIGIN = "https://www.roblox.com";
 const cors = { "access-control-allow-origin": ORIGIN, "access-control-allow-credentials": "true", "content-type": "application/json" };
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
+await closeWelcome(ctx); // a covered tab draws no frames
 const setSettings = (p) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, p);
 const setCL = (v) => sw.evaluate(async (v) => v === undefined ? chrome.storage.local.remove("roxtra.communityLayout") : chrome.storage.local.set({ "roxtra.communityLayout": v }), v);
 const getCL = () => sw.evaluate(async () => (await chrome.storage.local.get("roxtra.communityLayout"))["roxtra.communityLayout"]);
@@ -115,6 +118,12 @@ try {
   const shown = (sel) => page.$eval(sel, (e) => e.offsetHeight > 0);
   const frames = () => page.evaluate(() => [...new Set(window.__frames)]);
   const ROBLOX = "group-announcements,group-games,group-forums-discovery,group-payouts";
+  // The page's parts and the panel's rows glide to their new places: wait for the wanted order, then the check reads it once more.
+  const settle = (what, run) => until(what, run, 5000).catch(() => {});
+  const settled = (list) => settle(`order ${list}`, async () => (await order()).join() === list);
+  const lay = page.locator("#rx-cl-lay"), pop = page.locator("[role=dialog]", { has: lay }), grip = (name) => lay.getByRole("button", { name: `Move ${name}`, exact: true });
+  const openEditor = async () => { await press(page.locator("#rx-cl-btn button")); await page.waitForSelector("#rx-cl-lay [data-key]", { timeout: 8000 }); };
+  const closeEditor = async () => { await page.keyboard.press("Escape"); await until("the panel closes", async () => !(await pop.count())); };
 
   // ── 1. defaults: Roblox's page untouched, the button sits in Roblox's action row ──
   await open();
@@ -125,45 +134,49 @@ try {
   await page.waitForSelector("#rx-cl-btn", { timeout: 8000 });
   const btn = await page.evaluate(() => {
     const b = document.getElementById("rx-cl-btn"), r = b.getBoundingClientRect(), more = document.querySelector(".contextual-menu-actions-btn").getBoundingClientRect();
-    return { inRow: b.parentElement.matches(".actions-container"), first: b.parentElement.firstElementChild === b, h: Math.round(r.height), leftOfMore: r.right <= more.left, bg: getComputedStyle(b).backgroundColor };
+    return { inRow: b.parentElement.matches(".actions-container"), first: b.parentElement.firstElementChild === b, h: Math.round(r.height), leftOfMore: r.right <= more.left };
   });
   check("Edit layout button: in Roblox's header action row, left of the ... menu, 40 px like it", btn.inRow && btn.first && btn.h === 40 && btn.leftOfMore, JSON.stringify(btn));
 
   // ── 2. the editor ──
-  await page.click("#rx-cl-btn");
-  await page.waitForSelector("#rx-cl-lay .rx-row[data-key]", { timeout: 8000 });
-  const labels = () => page.$$eval("#rx-cl-lay .rx-row[data-key]", (rs) => rs.map((r) => r.dataset.key));
+  await openEditor();
+  const labels = () => page.$$eval("#rx-cl-lay [data-key]", (rs) => rs.map((r) => r.dataset.key));
   const l1 = await labels();
   check("editor lists the top of the page and the Home-tab sections by their real names", JSON.stringify(l1) === JSON.stringify(["cover", "stats", "about", "cards", "group-announcements", "group-events", "group-games", "group-forums-discovery", "group-payouts"]), JSON.stringify(l1));
-  check("editor labels: Experiences, Top Community Posts, owner card title; empty Events marked", await page.evaluate(() => {
-    const t = (k) => document.querySelector(`#rx-cl-lay .rx-row[data-key="${k}"] .rx-lbl`).textContent;
-    return t("group-games") === "Experiences" && t("group-forums-discovery") === "Top Community Posts" && /Complete your community/.test(t("cards")) && /nothing to show/.test(t("group-events"));
+  check("editor labels: Experiences, Top Community Posts, owner card title; empty Events marked", await lay.evaluate((box) => {
+    const t = (k) => box.querySelector(`[data-key="${k}"] > span`).textContent;
+    return t("group-games") === "Experiences" && t("group-forums-discovery") === "Top Community Posts" && /Complete your community/.test(t("cards")) && t("group-events") === "Events (empty now)";
   }));
-  const geo = await page.evaluate(() => { const p = document.querySelector("#rx-cl-lay .rx-lay-panel").getBoundingClientRect(), c = document.getElementById("chat-container").getBoundingClientRect();
+  await until("the panel has its full size", () => pop.evaluate((p) => getComputedStyle(p).opacity === "1" && Math.abs(p.getBoundingClientRect().width - p.offsetWidth) < 1));
+  const geo = await pop.evaluate((el) => { const p = el.getBoundingClientRect(), c = document.getElementById("chat-container").getBoundingClientRect();
     return { inView: p.left >= 0 && p.top >= 0 && p.right <= innerWidth && p.bottom <= innerHeight, chat: !(p.left < c.right && p.right > c.left && p.top < c.bottom && p.bottom > c.top) }; });
   check("panel is inside the window and does not cover the bottom-right chat bar", geo.inView && geo.chat, JSON.stringify(geo));
   await page.screenshot({ path: path.join(OUT, "communitylayout-editor-light.png") });
 
-  // keyboard: Experiences up twice (focus follows the button), Payouts hidden
-  await page.focus('#rx-cl-lay [aria-label="Move Experiences up"]');
-  await page.keyboard.press("Enter"); await page.waitForTimeout(250);
-  await page.keyboard.press("Enter"); await page.waitForTimeout(250);
+  // keyboard: Experiences up twice (the grip keeps the focus), Payouts hidden
+  await grip("Experiences").focus();
+  for (const key of ["Space", "ArrowUp", "ArrowUp", "Space"]) { await page.keyboard.press(key); await page.waitForTimeout(100); }
   await page.waitForFunction(() => /group-games\{order:/.test(document.getElementById("rx-cl")?.textContent ?? ""), null, { timeout: 5000 });
+  await settled("group-games,group-announcements,group-forums-discovery,group-payouts");
   const o2 = await order();
-  check("keyboard (Enter on the arrow, focus kept): Experiences moved above Announcements", o2.join() === "group-games,group-announcements,group-forums-discovery,group-payouts", o2.join());
-  await page.uncheck('#rx-cl-lay [aria-label="Show Payouts"]');
+  check("keyboard (Space and arrows on the grip, focus kept): Experiences moved above Announcements", await grip("Experiences").evaluate((g) => g.getRootNode().activeElement === g) && o2.join() === "group-games,group-announcements,group-forums-discovery,group-payouts", o2.join());
+  await flip(lay, "Show Payouts", false);
   await page.waitForFunction(() => !document.querySelector(".tab-content group-payouts").offsetHeight, null, { timeout: 5000 });
   check("untick Payouts: hidden", !(await shown(".tab-content group-payouts")));
   // drag: Top Community Posts onto Experiences (lands above it)
-  await page.locator('#rx-cl-lay .rx-row[data-key="group-forums-discovery"]').dragTo(page.locator('#rx-cl-lay .rx-row[data-key="group-games"]'));
-  await page.waitForTimeout(400);
+  await dragGrip(page, grip("Top Community Posts"), grip("Experiences"), -6);
+  await settled("group-forums-discovery,group-games,group-announcements");
   const o3 = await order();
   check("drag a row: Top Community Posts first", o3.join() === "group-forums-discovery,group-games,group-announcements", o3.join());
   // top of the page: description above the pills, cover hidden
-  await page.click('#rx-cl-lay [aria-label="Move Description up"]'); await page.waitForTimeout(250);
-  await page.uncheck('#rx-cl-lay [aria-label="Show Cover photo"]'); await page.waitForTimeout(300);
-  const top = await page.evaluate(() => ({ about: document.querySelector(".description-container").getBoundingClientRect().top, stats: document.querySelector(".profile-insights-container").getBoundingClientRect().top,
+  await grip("Description").focus();
+  for (const key of ["Space", "ArrowUp", "Space"]) { await page.keyboard.press(key); await page.waitForTimeout(100); }
+  await until("Description is saved above the pills", async () => { const o = (await getCL())?.global.order ?? []; return o.includes("about") && o.indexOf("about") < o.indexOf("stats"); });
+  await flip(lay, "Show Cover photo", false);
+  const readTop = () => page.evaluate(() => ({ about: document.querySelector(".description-container").getBoundingClientRect().top, stats: document.querySelector(".profile-insights-container").getBoundingClientRect().top,
     info: document.querySelector(".group-profile-header-info").getBoundingClientRect().top, cover: document.querySelector(".group-cover-photo-fullwidth").offsetHeight, margin: getComputedStyle(document.querySelector(".profile-header-with-cover")).marginTop }));
+  await settle("the header stands still", async () => { const t = await readTop(); return t.info < t.about && t.about < t.stats && t.cover === 0 && t.margin === "0px"; });
+  const top = await readTop();
   check("header: name row stays first, Description above the pills; cover hidden and the header no longer pulled up", top.info < top.about && top.about < top.stats && top.cover === 0 && top.margin === "0px", JSON.stringify(top));
   const saved = await getCL();
   check("saved in roxtra.communityLayout (global, small)", saved?.global?.order?.[0] === "cover" && saved.global.hidden.includes("group-payouts") && saved.global.hidden.includes("cover") && !Object.keys(saved.per ?? {}).length && JSON.stringify(saved).length < 800, JSON.stringify(saved));
@@ -180,9 +193,9 @@ try {
   console.log(`    layout shift on reload (streamed sections): ${cls.toFixed(3)}`);
 
   // ── 4. only for this community ──
-  await page.click("#rx-cl-btn"); await page.waitForSelector("#rx-cl-lay .rx-row[data-key]");
-  await page.check('#rx-cl-lay [aria-label="Only for this community"]'); await page.waitForTimeout(300);
-  await page.uncheck('#rx-cl-lay [aria-label="Show Announcements"]');
+  await openEditor();
+  await flip(lay, "Only for this community", true);
+  await flip(lay, "Show Announcements", false);
   await page.waitForFunction(() => !document.querySelector(".tab-content group-announcements").offsetHeight, null, { timeout: 5000 });
   const s4 = await getCL();
   check("own layout: stored under per[609], the global one unchanged", s4.per?.["609"]?.hidden?.includes("group-announcements") && !s4.global.hidden.includes("group-announcements"), JSON.stringify(s4));
@@ -190,36 +203,39 @@ try {
   check("another community uses the global layout (Announcements shown, saved order)", (await order()).join() === want, (await order()).join());
   await open(URL1);
   check("back on this community: its own layout (Announcements hidden)", !(await shown(".tab-content group-announcements")));
-  await page.click("#rx-cl-btn"); await page.waitForSelector("#rx-cl-lay .rx-row[data-key]");
-  await page.uncheck('#rx-cl-lay [aria-label="Only for this community"]');
+  await openEditor();
+  await flip(lay, "Only for this community", false);
   await page.waitForFunction(() => document.querySelector(".tab-content group-announcements").offsetHeight > 0, null, { timeout: 5000 });
   check("untick: back to the global layout, own copy dropped", !Object.keys((await getCL()).per).length);
+  await closeEditor();
 
   // ── 5. other tabs untouched ──
   await page.evaluate(() => { location.hash = "#!/store"; }); await page.waitForTimeout(200);
   check("Posts/Store tabs: the gate is off, tab content is Roblox's block layout", await page.evaluate(() => !document.documentElement.hasAttribute("data-rx-cab") && getComputedStyle(document.querySelector(".tab-content")).display === "block"));
   await page.evaluate(() => { location.hash = "#!/about"; }); await page.waitForTimeout(200);
   check("back on Home tab: the gate is on again", await page.evaluate(() => document.documentElement.hasAttribute("data-rx-cab") && getComputedStyle(document.querySelector(".tab-content")).display === "flex"));
-  // (groupextras' older pill rule `.profile-insights-container:has(.rx-gx-pill)` targets the six-pill row only; the layout adds none)
-  const css = await page.evaluate(() => ["rx-cl", "rx-cl-style", "roxtra-grouplist"].map((id) => id + ":" + (document.getElementById(id)?.textContent ?? "")).join("\n"));
-  check("no :has() in the layout / list styles", !css.includes(":has("), css.match(/[^\n]*:has\([^\n]*/)?.[0] ?? "");
+  // every style of ours for the layout and the list, whatever element it is in: by our own class names, ids and marks
+  await page.waitForSelector(".rx-gl-pin", { state: "attached", timeout: 8000 });
+  const styles = await page.evaluate(() => [...[...document.querySelectorAll("style")].map((s) => s.textContent), ...document.adoptedStyleSheets.map((s) => [...s.cssRules].map((r) => r.cssText).join("\n"))].filter((t) => /data-rx-cab|rx-gl-|rx-gx-folder/.test(t)));
+  const css = styles.join("\n");
+  check("no :has() in the layout / list styles", /data-rx-cab/.test(css) && /rx-gl-/.test(css) && !css.includes(":has("), css.match(/[^\n]*:has\([^\n]*/)?.[0] ?? "");
 
   // ── 6. dark theme ──
   theme = "dark"; await open();
-  await page.click("#rx-cl-btn"); await page.waitForSelector("#rx-cl-lay .rx-row[data-key]");
-  const look = await page.evaluate(() => { const b = getComputedStyle(document.getElementById("rx-cl-btn")), p = getComputedStyle(document.querySelector("#rx-cl-lay .rx-lay-panel"));
-    const blueish = (c) => { const m = c.match(/\d+/g)?.map(Number) ?? []; return m.length >= 3 && m[2] > m[0] + 40 && m[2] > m[1] + 20; };
-    const lum = (c) => { const m = c.match(/\d+/g).map(Number); return (m[0] + m[1] + m[2]) / 3; };
-    return { btn: b.backgroundColor, fg: b.color, panel: p.backgroundColor, blue: [b.backgroundColor, b.color, p.backgroundColor].some(blueish), dark: lum(p.backgroundColor) < 90 }; });
+  await openEditor();
+  const blueish = (m) => m[2] > m[0] + 40 && m[2] > m[1] + 20, lum = (m) => (m[0] + m[1] + m[2]) / 3;
+  const b = await colours(page.locator("#rx-cl-btn button")), p = await colours(pop);
+  const look = { btn: b.back, fg: b.text, panel: p.back, blue: [b.back, b.text, p.back].some(blueish), dark: p.back[3] === 1 && lum(p.back) < 90 };
   check("dark theme: theme tokens (dark panel), no blue/purple", !look.blue && look.dark, JSON.stringify(look));
   await page.screenshot({ path: path.join(OUT, "communitylayout-editor-dark.png") });
   await page.keyboard.press("Escape"); await page.waitForTimeout(300);
-  check("Escape closes the panel", (await page.locator("#rx-cl-lay .rx-lay-panel").count()) === 0);
+  check("Escape closes the panel", (await pop.count()) === 0);
 
   // ── 7. reset ──
-  await page.click("#rx-cl-btn"); await page.waitForSelector("#rx-cl-lay .rx-row[data-key]");
-  await page.click("#rx-cl-lay button:has-text(\"Reset to Roblox's layout\")");
+  await openEditor();
+  await press(lay.getByRole("button", { name: "Reset to Roblox's layout" }));
   await page.waitForFunction(() => !(document.getElementById("rx-cl")?.textContent), null, { timeout: 5000 });
+  await settled(ROBLOX);
   check("Reset: Roblox's order and everything shown again", (await order()).join() === ROBLOX && (await shown(".group-cover-photo-fullwidth")), (await order()).join());
   theme = "light";
 
@@ -234,15 +250,15 @@ try {
   await setSettings({ "groups.layout": false });
   await open();
   check("groups.layout off: no CSS and no button", (await order()).join() === ROBLOX && (await page.locator("#rx-cl-btn").count()) === 0 && !(await page.evaluate(() => document.getElementById("rx-cl")?.textContent)), (await order()).join());
-  await setSettings({ "groups.layout": true }); await page.waitForTimeout(300);
+  await setSettings({ "groups.layout": true }); await settle("the layout is back", async () => (await order())[0] === "group-games");
   check("turned back on: applied live without a reload", (await order())[0] === "group-games", (await order()).join());
   await setCL(undefined);
 
   // ── 9. the Communities list: bar placement, Primary row, keyboard order, pin, folder ──
   await open();
-  await page.waitForSelector("#rx-gl-bar", { timeout: 8000 });
+  await page.waitForSelector("#rx-gl-bar", { timeout: 8000 }); await page.waitForSelector('.groups-list-item[draggable="true"]', { timeout: 8000 });
   const bar = await page.evaluate(() => { const b = document.getElementById("rx-gl-bar"), r = b.getBoundingClientRect();
-    return { beforeList: b.nextElementSibling?.matches(".groups-list-items-container"), inView: r.top >= 0 && r.bottom <= innerHeight, ourSearchHidden: b.querySelector("input[type=search]").hidden }; });
+    return { beforeList: b.nextElementSibling?.matches(".groups-list-items-container"), inView: r.top >= 0 && r.bottom <= innerHeight, ourSearchHidden: b.shadowRoot.querySelector("input[type=search]").hidden }; });
   check("list tools bar: right above the scrolling list (in view), our search hidden next to Roblox's", bar.beforeList && bar.inView && bar.ourSearchHidden, JSON.stringify(bar));
   const rows = () => page.$$eval(".groups-list-items-container .padding-bottom-small:nth-child(2) .groups-list-item:not([data-rx-row])",
     (els) => els.filter((e) => e.style.display !== "none").sort((a, b) => Number(a.style.order || 0) - Number(b.style.order || 0)).map((e) => Number(/communities\/(\d+)/.exec(e.getAttribute("href"))[1])));
