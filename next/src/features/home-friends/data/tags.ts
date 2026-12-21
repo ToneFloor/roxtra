@@ -47,12 +47,6 @@ export function computeTags(f: Facts, o: { now: number; on?: Partial<Record<TagK
 }
 
 // ── Roblox's answers. Anything unexpected is "unknown", never a guessed "no" ──
-/** People missing from the answer are not in the map: Roblox answers 200 with an empty list when it is asked about too many. */
-export const parseProfiles = (a: unknown): Map<number, { verified: boolean }> => new Map(list(isObj(a) ? a["profileDetails"] : null).filter(isObj)
-  .flatMap((p) => { const user = id(p["userId"]), verified = p["isVerified"]; return user && typeof verified === "boolean" ? [[user, { verified }] as const] : []; }));
-/** Above 200 ids get-profiles silently returns nobody. */
-export const PROFILE_BATCH = 100;
-
 const roleName = (role: Record<string, unknown>): string | null => (typeof role["rank"] === "number" && role["rank"] <= 0 ? null : text(role["name"]) || "Member");
 export function parseGroupRoles(a: unknown): { staff: string | null; star: string | null } | null {
   if (!isObj(a) || !Array.isArray(a["data"])) return null;

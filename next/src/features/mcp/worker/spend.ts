@@ -19,7 +19,7 @@ const unresolved = (s: Spend, jobId: string, details: Obj = {}): Failure => fail
 export async function priorSpend(s: Spend, p: Obj, settle?: (job: Job) => Promise<Obj | null | false>): Promise<Result | null> {
   const job = await host().ledger.open(s);
   if (!job) return null;
-  const proof = settle ? await settle(job) : null;
+  const proof = settle ? await settle(job).catch(() => null) : null; // a read that failed proves nothing
   if (proof) {
     if (p.dryRun !== true) await host().ledger.settle(s.uid, job.id, "done");
     return ok({ reconciled: true, jobId: job.id, note: "An earlier call like this had no clear answer, and a re-read shows that it did go through. Nothing new was sent now. Call again only if you want another one on top.", ...proof });

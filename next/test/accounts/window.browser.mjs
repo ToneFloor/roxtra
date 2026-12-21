@@ -1,0 +1,78 @@
+// "Switch Accounts" on www.roblox.com in the built extension, all mocked: node next/build.mjs --test && node next/test/accounts/window.browser.mjs
+// Breaks if: Roblox's own switcher opens too, a script's click or an invisible item opens ours, a frame made by the page gets the names or can switch,
+// a removed window still answers, a held Enter switches, an unsaved account is lost, or the setting off leaves something behind.
+import assert from "node:assert/strict";
+import { ask, openAccounts, PASS, until } from "./mocks.mjs";
+
+const b = await openAccounts(), SHOTS = process.env.SHOTS, WIN = "#rx-acct-switcher";
+try {
+  // two saved accounts, through the page's own messages
+  await b.signIn("alice");
+  const page = await b.own("accounts.html");
+  await page.locator("#ax-pass1").fill(PASS); await page.locator("#ax-pass2").fill(PASS); await page.locator("#ax-setlock").click(); await page.locator("#ax-save-cur").click(); await page.locator('[data-user="101"]').waitFor();
+  await b.signIn("bob"); await page.locator("#ax-refresh").click(); await page.getByText("Save it before you switch").waitFor(); await page.locator("#ax-save-cur").click(); await page.locator('[data-user="102"]').waitFor();
+  await b.signIn("alice");
+  assert.equal((await ask(page, "state")).accounts.length, 2, "control: the same question from the right page is answered");
+
+  const site = await b.site(); await site.bringToFront();
+  const win = site.frameLocator(`${WIN} iframe`), native = () => site.evaluate(() => window.native), gear = async () => { await site.hover("#navbar-settings button"); await site.waitForTimeout(500); await site.click("#navbar-settings button"); await site.locator("#sw").waitFor(); };
+  const shot = async (n) => { if (SHOTS) { await site.waitForTimeout(500); await site.screenshot({ path: `${SHOTS}/w-${n}.png` }); } };
+  const open = async () => { await gear(); await site.click("#sw"); await win.locator("#manage").waitFor(); }, gone = () => site.locator(WIN).waitFor({ state: "detached" });
+  const frames = () => site.frames().filter((f) => f.url().includes("switcher.html")), names = () => win.locator("[data-user]").evaluateAll((l) => l.map((x) => [Number(x.dataset.user), x.getAttribute("aria-current")]));
+
+  await open(); await win.locator('[data-user="102"]').waitFor(); await shot("list");
+  const src = await (await frames()[0].frameElement()).getAttribute("src"); // the address changes per browser session; say the page learned it
+  assert.equal(await native(), 0, "Roblox's own switcher stays shut"); assert.equal(await site.locator("#radix-1").count(), 0, "the gear menu closed");
+  assert.deepEqual(await names(), [[101, "true"], [102, null]]);
+  // the window itself can't do what only the Accounts page may, and the page can't steer it
+  for (const op of ["exportAll", "wipe", "remove", "setLock", "importAll", "state"]) assert.equal((await ask(frames()[0], op)).code, "sender", op); assert.equal((await b.vault()).accounts.length, 2);
+  await site.evaluate(() => window.postMessage({ rxAcct: 1, close: true }, "*")); await site.waitForTimeout(200); assert.equal(await site.locator(WIN).count(), 1);
+  // keyboard: nothing to press by accident, Tab stays inside, Escape gives the focus back
+  assert.notEqual(await frames()[0].evaluate(() => document.activeElement.tagName), "BUTTON");
+  for (let i = 0; i < 9; i++) await site.keyboard.press("Tab");
+  assert.equal(await site.evaluate(() => document.activeElement.id), "rx-acct-switcher", "Tab stays inside");
+  await win.locator("#manage").focus(); await site.keyboard.press("Escape"); await gone();
+  assert.ok(await site.evaluate(() => document.activeElement === document.querySelector("#navbar-settings button")), "the focus is back on the gear");
+  await gear(); await site.focus("#sw"); await site.keyboard.press("Enter"); await win.locator("#manage").waitFor(); assert.equal(await native(), 0, "Enter opens ours"); assert.equal(await b.jar(), "alice"); await win.locator("#manage").focus(); await site.keyboard.press("Escape"); await gone();
+
+  // scripts and tricks
+  await gear(); await site.evaluate(() => document.getElementById("sw").click()); await site.waitForTimeout(400);
+  assert.equal(await site.locator(WIN).count(), 0, "a script's click opens nothing"); assert.equal(await native(), 1);
+  await gear(); await site.evaluate(() => { document.getElementById("sw").style.opacity = "0"; }); await site.click("#sw", { force: true }); await site.waitForTimeout(400);
+  assert.equal(await site.locator(WIN).count(), 0, "an invisible item opens nothing");
+  await site.reload();
+  const framed = async (why) => { await site.evaluate((u) => { const f = document.createElement("iframe"); f.id = "evil"; f.src = u; document.body.append(f); }, src); await site.waitForTimeout(900); let seen = 0;
+    for (const f of frames()) if (f.parentFrame() === site.mainFrame() && (await (await f.frameElement()).getAttribute("id")) === "evil") { assert.ok(!/Alice|Bob/.test(await f.evaluate(() => document.body.innerText + [...document.querySelectorAll("*")].map((e) => e.shadowRoot?.textContent ?? "").join(""))), why); assert.equal((await ask(f, "state")).code, "sender", why); seen++; }
+    assert.equal(seen, 1, "the page's frame was there"); await site.evaluate(() => document.getElementById("evil")?.remove()); };
+  await framed("a frame made by the page gets no names");
+  await open(); await framed("nor while our window is open"); if (await site.locator(WIN).count()) { await win.locator("#manage").focus(); await site.keyboard.press("Escape"); await gone(); }
+  await open(); await site.evaluate((w) => document.querySelector(w).remove(), WIN); await framed("nor after the page threw our window out");
+  await open(); assert.deepEqual((await names()).length, 2, "and the real item opens a fresh one"); await win.locator("#manage").focus(); await site.keyboard.press("Escape"); await gone();
+
+  // locked: a passphrase field, no names; then a switch
+  assert.equal((await ask(page, "lockNow")).ok, true); await gear(); await site.click("#sw"); const pass = win.locator('[data-ax="pass"]'); await pass.waitFor(); await shot("locked");
+  assert.equal(await win.locator("[data-user]").count(), 0);
+  await pass.fill("not this one"); await site.keyboard.press("Enter"); await until("the field says it is wrong", async () => (await pass.getAttribute("aria-invalid")) === "true"); await shot("wrong");
+  await pass.fill(PASS); await site.keyboard.press("Enter"); await win.locator('[data-user="102"]').waitFor();
+  await Promise.all([site.waitForEvent("load"), win.locator('[data-user="102"]').click()]);
+  assert.equal(await b.jar(), "bob"); await site.getByText("signed in as bobby_b").waitFor();
+
+  // an unsaved account is asked about; signed in elsewhere since the list was drawn: asked too
+  await b.signIn("carol"); await site.reload(); await open(); await win.locator("#save").waitFor(); await shot("unsaved"); await win.locator('[data-user="101"]').click();
+  await win.getByRole("button", { name: /Save/ }).first().waitFor(); await shot("ask"); assert.equal(await b.jar(), "carol", "nothing before the answer");
+  await Promise.all([site.waitForEvent("load"), win.getByRole("button", { name: /Save.*switch/ }).click()]); assert.equal(await b.jar(), "alice"); assert.equal((await b.vault()).accounts.length, 3);
+  await open(); await b.signIn("else"); await win.locator('[data-user="102"]').click(); await win.getByText("Someone Else").first().waitFor(); assert.equal(await b.jar(), "else");
+  await Promise.all([site.waitForEvent("load"), win.getByRole("button", { name: "Switch without saving" }).click()]); assert.equal(await b.jar(), "bob");
+  // streamer mode
+  await b.set({ "streamer.preset": "streaming" }); await site.reload(); await open(); await shot("streamer");
+  assert.notEqual(await site.evaluate((w) => { const f = document.querySelector(w).shadowRoot?.querySelector("iframe"); return f ? getComputedStyle(f).filter : "closed"; }, WIN), "none", "names are blurred");
+  await win.locator("#manage").focus(); await site.keyboard.press("Escape"); await gone(); await b.set({ "streamer.preset": "off" });
+
+  // add an account: signed out here only, the old login still saved. Then the setting off: Roblox's own is back at once
+  await open(); await win.locator("#add").click(); await until("signed out here", async () => (await b.jar()) === null); assert.ok((await b.vault()).accounts.some((a) => a.userId === 102));
+  await b.signIn("bob"); const plain = await b.site(); await plain.bringToFront(); await b.set({ "accounts.enabled": false }); await plain.waitForTimeout(400);
+  await plain.hover("#navbar-settings button"); await plain.waitForTimeout(400); await plain.click("#navbar-settings button"); await plain.click("#sw"); await plain.waitForTimeout(300);
+  assert.equal(await plain.evaluate(() => window.native), 1); assert.equal(await plain.locator(WIN).count(), 0);
+  assert.deepEqual(b.leaks.filter((l) => !/fonts|foundation/.test(l)), []); assert.deepEqual(b.errors, []);
+  console.log("Switch Accounts window: ok");
+} finally { await b.close(); }
