@@ -4,6 +4,7 @@ import { iSliders } from "../view/icons";
 import { button, emptyState, h, mount, searchField } from "../view/kit";
 import { logo } from "../logo";
 import * as friends from "../friends";
+import { askRoblox } from "../previews/ask";
 import { settingsStore } from "../store";
 import { mountApp, type App } from "../view/app";
 import CSS from "../view/app-css";
@@ -32,7 +33,7 @@ async function start(): Promise<void> {
   try {
     const all = await loadSettings();
     app = await mountApp({
-      box, signal, inRoblox: false, all, store: settingsStore(all.map((o) => o.id), () => {}), ask: null, rail,
+      box, signal, inRoblox: false, all, store: settingsStore(all.map((o) => o.id), () => {}), ask: askRoblox({ signal }), rail,
       friends,
       search: { get: () => find.input.value, set: (value) => find.set({ value }), focus: () => find.input.focus() },
       start: place(),

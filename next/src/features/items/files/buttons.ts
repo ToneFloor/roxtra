@@ -1,6 +1,7 @@
 // The download buttons of an item, for the File row, the icons next to the cart and the Creator Store.
 import { h, type Ctx } from "../../../core";
 import { button, iconButton } from "../../../ui";
+import type { Life } from "../../../core/net";
 import { asker } from "../ask";
 import { fileMessage, saveMain, saveModel, saveParts, type From } from "./fetch.shared";
 import { fileKind, isModelType, primaryLabel } from "./kind";
@@ -10,7 +11,7 @@ export type Thing = { id: number; name: string; typeId: number };
 
 /** The part that reads and shows files is loaded on the first press. */
 const reader = () => import("./reader").catch(() => { throw new Error("window"); });
-export const fromOf = (ctx: Ctx): From => ({ ask: asker(ctx), signal: ctx.signal, refs: async (bytes) => (await reader()).refs(bytes, ctx.signal) });
+export const fromOf = ({ signal }: Life): From => ({ ask: asker, signal, refs: async (bytes) => (await reader()).refs(bytes, signal) });
 /** Busy while it works, then a sentence. A second press waits for the first. */
 export async function act(ctx: Ctx, b: { set(p: { busy: boolean }): void }, say: (text: string) => void, run: () => Promise<string | void>): Promise<void> {
   b.set({ busy: true }); say("");
