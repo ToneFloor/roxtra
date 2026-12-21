@@ -20,7 +20,7 @@ const getKey = (k, who = ME) => sw.evaluate(async (key) => (await chrome.storage
 const setKey = (k, v, who = ME) => sw.evaluate(async ([key, val]) => { await chrome.storage.local.set({ [key]: val }); }, [`${k}@${who}`, v]);
 const setRaw = (k, v) => sw.evaluate(async ([key, val]) => { await chrome.storage.local.set({ [key]: val }); }, [k, v]);
 const SRC = (u) => /usernames\/users/.test(u) ? "exact" : /verticalType=user/.test(u) ? "users" : /verticalType=game/.test(u) ? "games" : /search\/items\/details/.test(u) ? "items" : /groups\.roblox\.com\/v1\/groups\/search/.test(u) ? "groups" : null;
-const reqs = []; const writes = [];
+const reqs = []; const writes = []; const byRequest = new Map();
 const part = partsOf(results); // one part that stops does not end the others
 try {
   await closeWelcome(ctx);
@@ -31,10 +31,15 @@ try {
   await page.addInitScript(() => document.addEventListener("DOMContentLoaded", () => { const m = document.createElement("meta"); m.setAttribute("name", "user-data"); m.dataset.userid = "10"; document.head.append(m); }));
   page.on("pageerror", (e) => errs.push(e.message));
   page.on("request", (r) => {
-    const s = SRC(r.url()); if (s) reqs.push({ s, t: Date.now(), m: r.method(), u: r.url() });
+    const s = SRC(r.url()); if (s) { const e = { s, t: Date.now(), m: r.method(), u: r.url(), end: 0, failed: false }; reqs.push(e); byRequest.set(r, e); }
     if (/roblox\.com/.test(r.url()) && !["GET", "POST", "OPTIONS", "HEAD"].includes(r.method())) writes.push(r.method() + " " + r.url());
   });
-  const countSince = (from) => reqs.slice(from).reduce((a, r) => (a[r.s] = (a[r.s] ?? 0) + 1, a), {});
+  page.on("requestfinished", (r) => { const e = byRequest.get(r); if (e) e.end = Date.now(); });
+  page.on("requestfailed", (r) => { const e = byRequest.get(r); if (e) { e.end = Date.now(); e.failed = true; } });
+  // Asked again because no answer came at all within our 15 s limit: that try is not counted, and is printed. Only that: a request dropped sooner
+  // (typing on), or the same one sent while the first still runs, counts in full.
+  const lost = (e) => e.failed && e.end - e.t >= 14500 && reqs.some((x) => x !== e && x.u === e.u && x.t >= e.end - 100);
+  const countSince = (from) => reqs.slice(from).filter((e) => !lost(e)).reduce((a, r) => (a[r.s] = (a[r.s] ?? 0) + 1, a), {});
   const shot = (n) => page.screenshot({ path: path.join(OUT, `powersearch-${n}.png`) });
   const rows = () => page.$$eval("#rx-ps-list [role=option]", (els) => els.map((e) => ({ id: e.id, sel: e.getAttribute("aria-selected"), t: e.querySelector(".rx-ps-t")?.textContent ?? "", s: e.querySelector(".rx-ps-s")?.textContent ?? "", img: !!e.querySelector("img") })));
   const headers = () => page.$$eval("#rx-ps-list .rx-ps-hd span", (els) => els.map((e) => e.textContent));
@@ -43,6 +48,14 @@ try {
   const said = []; page.on("response", (r) => { if (SRC(r.url())) said.push(`${r.status()} ${SRC(r.url())}`); }); page.on("requestfailed", (r) => { if (SRC(r.url())) said.push(`${r.failure()?.errorText} ${SRC(r.url())} after ${Date.now() - (reqs.findLast((x) => x.u === r.url())?.t ?? 0)} ms`); });
   const found = (fn, ms) => waitRows(fn, ms).catch(async () => { const last = reqs.slice(from).at(-1), t0 = Date.now(), alone = last?.m === "GET" ? await ctx.request.get(last.u, { timeout: 30000 }).then(async (x) => `${x.status()} after ${Date.now() - t0} ms, ${(await x.text()).length} characters`, (e) => `nothing after ${Date.now() - t0} ms: ${String(e.message).slice(0, 60)}`) : "-";
     throw new Error("No results: " + JSON.stringify({ status: await page.locator(".rx-ps-status").allInnerTexts(), sinceAsked: last ? t0 - last.t : null, sameRequestWithoutUs: alone, asked: reqs.slice(from).map((x) => x.u.slice(0, 140)), said: said.slice(-6), box: await page.inputValue(".rx-ps-in", { timeout: 1000 }).catch(() => null), focused: await page.evaluate(() => { const i = __q(".rx-ps-in"); return !!i && i.getRootNode().activeElement === i; }), hidden: await page.evaluate(() => document.visibilityState), rows: (await rows()).slice(0, 4).map((x) => x.t) })); });
+
+  // Did a request leave the browser (Chrome says so with "ExtraInfo"), and when did Roblox start to answer? Printed at the end for every slow or lost one.
+  const wire = new Map(), cdp = await ctx.newCDPSession(page); await cdp.send("Network.enable");
+  const on = (what, f) => cdp.on(`Network.${what}`, (e) => { const w = wire.get(e.requestId) ?? wire.set(e.requestId, {}).get(e.requestId); f(w, e); });
+  on("requestWillBeSent", (w, e) => { w.url = e.request.url; w.t = Date.now(); }); on("requestWillBeSentExtraInfo", (w) => { w.left = Date.now(); });
+  on("responseReceived", (w, e) => { w.answered = Date.now(); w.status = e.response.status; w.protocol = e.response.protocol; w.reused = e.response.connectionReused; });
+  on("loadingFinished", (w) => { w.end = Date.now(); }); on("loadingFailed", (w, e) => { w.end = Date.now(); w.error = e.errorText; w.blocked = e.blockedReason; });
+  const slowOnes = () => { for (const w of wire.values()) { const src = w.url && SRC(w.url), ms = (x) => x ? `${x - w.t} ms` : "never"; if (src && (w.error || !w.end || w.end - w.t > 3000)) console.log(`    slow or lost: ${src} ${new URL(w.url).searchParams.get("searchQuery") ?? ""} left the browser: ${ms(w.left)}, first answer: ${ms(w.answered)}, end: ${ms(w.end)} ${w.status ?? ""} ${w.error ?? ""} ${w.blocked ?? ""} ${w.protocol ?? ""}${w.reused ? " (old connection)" : ""}`); } };
 
   // ── idle cost ───────────────────────────────────────────────────────────────
   await page.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" });
@@ -173,7 +186,7 @@ try {
   });
   await part("communities", async () => {
   await ready(); await page.keyboard.type("&pinewood", { delay: 30 });
-  await found(() => /Communities/.test(__q("#rx-ps-list")?.textContent ?? "") && __qa("#rx-ps-list [role=option]").length >= 2);
+  await found(() => /Communities/.test(__q("#rx-ps-list")?.textContent ?? "") && __qa("#rx-ps-list [role=option]").length >= 2, 40000);
   r = await rows(); check("& searches communities with member counts", /members/.test(r[0].s) && /pinewood/i.test(r[0].t), r[0].t + " | " + r[0].s);
 
   });
@@ -194,6 +207,7 @@ try {
   await shot("6-id");
 
   });
+  slowOnes();
   // ── quick actions on the page level: no state-changing request anywhere ─────
   check("no request other than GET/POST/OPTIONS was made", writes.length === 0, writes.join(","));
   check("no page errors", errs.length === 0, errs.join(" | "));

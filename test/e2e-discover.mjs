@@ -29,6 +29,9 @@ const newPage = async () => { const p = await ctx.newPage();
   await p.addInitScript(() => { const add = () => { if (!document.head) return false; const m = document.createElement("meta"); m.setAttribute("name", "user-data"); m.dataset.userid = "10"; document.head.append(m);
     const st = document.createElement("style"); st.textContent = "#navigation-container{display:none!important}"; document.head.append(st); return true; };
     if (!add()) { const o = new MutationObserver(() => { if (add()) o.disconnect(); }); o.observe(document, { childList: true, subtree: true }); } });
+  // Roblox's window is only out of sight: it still hears Escape and cancels it, and then the browser doesn't close OUR window. It can't cancel it now.
+  // (The page has its own event objects: what our code does with the same key is not touched.)
+  await p.addInitScript(() => addEventListener("keydown", (e) => { if (e.key !== "Escape" || !document.getElementById("e2e-no-window")) return; let off = false; Object.defineProperty(e, "defaultPrevented", { get: () => off }); e.preventDefault = () => { off = true; }; }, true));
   await p.addLocatorHandler(p.locator(WINDOW).first(), () => clear(p), { noWaitAfter: true }); // it may also come later: closed before the next press
   p.on("pageerror", (e) => { if (!ignorable(e)) errs.push(e.message); }); return p; };
 /** Roblox opens its own window over the page ("Updated Agreements" since 2026-12, a login window at other times). While it is open the rest of the
@@ -82,7 +85,7 @@ try {
     const filter = a.getByRole("dialog", { name: "Filter these experiences" }), least = filter.getByRole("textbox", { name: "Players, at least" }), find = filter.getByRole("searchbox", { name: "Name" });
     await step("the bar", async () => {
       const btns = await bar.getByRole("button").allTextContents();
-      await sort.click(); const sorts = await a.getByRole("menuitemcheckbox").allTextContents(); await K.close(a.getByRole("menu"));
+      await sort.click(); await whole(a.getByRole("menuitemcheckbox").first()); const sorts = await a.getByRole("menuitemcheckbox").allTextContents(); await K.close(a.getByRole("menu"));
       await bar.getByRole("button", { name: /^Filter/ }).click(); await least.waitFor();
       const fields = [await find.count(), await least.count(), await filter.getByRole("textbox", { name: "Rating, at least (%)" }).count()]; await K.close(filter);
       check("bar has playlists, sort, direction, filters, hidden, and no Surprise me button (roulette was cut)", !btns.some((t) => /surprise/i.test(t)) && ["Playlists", "Sort", "Filter", "Hidden"].every((n) => btns.some((t) => t.startsWith(n))) && ["Players", "Rating", "Name", "High to low", "Low to high"].every((n) => sorts.includes(n)) && fields.join() === "1,1,1", [btns, sorts, fields].join(" / "));
@@ -164,8 +167,9 @@ try {
     const comes = (u) => until("every copy is back", async () => (await shownCopies(u)) === (await copies(u).count())).then(() => true, () => false);
     const first = a.locator(CARD).first(), hiddenList = a.getByRole("dialog", { name: "Hidden experiences" });
     const hid = await idOf(first);
-    // a step that stopped half-way must not take the first card away from the next ones
-    if (!(await bar.getByRole("button", { name: "Filter", exact: true }).count())) { await go(a, a.url()); await shows(a, sort); }
+    /** A step that stopped half-way must not leave a window or a filter in the way of the next ones. */
+    const fresh = async () => { if (await a.locator("dialog[open]").count() || !(await bar.getByRole("button", { name: "Filter", exact: true }).count())) { await go(a, a.url()); await shows(a, sort); } };
+    await fresh();
     await step("hide", async () => {
       // hide
       await press(first, /^Hide /);
@@ -184,7 +188,7 @@ try {
       check("Unhide brings it back and empties the stored list", (await comes(hid)) && Object.keys((await get("roxtra.hiddenGames"))?.items ?? {}).length === 0);
       await K.close(hiddenList);
     });
-    await del("roxtra.hiddenGames");
+    await del("roxtra.hiddenGames"); await fresh();
     await step("block list", async () => {
       // block list (keyword + creator rules kept next to the hidden games; same key)
       const nm = await first.evaluate((l) => l.querySelector(".game-card-name")?.getAttribute("title") ?? "");
@@ -214,7 +218,7 @@ try {
         await K.close(win);
       }
     });
-    await del("roxtra.hiddenGames");
+    await del("roxtra.hiddenGames"); await fresh();
     await step("playlists from cards", async () => {
       // playlists from cards. The built-in Bookmarks list is first in every popup and may or may not be stored yet: always address a list by NAME, never by position.
       await press(first, /^Add .* to a playlist$/);
@@ -233,6 +237,7 @@ try {
       await K.close(K.pop);
       check("Playlists button counts them", (await bar.getByRole("button", { name: "Playlists (1)", exact: true }).count()) === 1, (await bar.getByRole("button").allTextContents()).join());
     });
+    await fresh();
     await step("playlists window", async () => {
       await openLists(); // it opens on the built-in Bookmarks list
       await until("both rows", async () => (await rows.count()) === 2).catch(() => {});
@@ -270,7 +275,7 @@ try {
       const input = win.locator("input[type=file]");
       await input.setInputFiles(file);
       await until("imported", async () => (await named("Weekend"))?.items.length === 2).catch(() => {});
-      await tab.click();
+      await whole(tab); await tab.click();
       await until("both rows", async () => (await rows.count()) === 2).catch(() => {});
       wk = await named("Weekend");
       check("import restores the playlist with its notes and order", wk?.items.length === 2 && wk.items[1].note === "try this one" && (await rows.count()) === 2);
