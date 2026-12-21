@@ -3,7 +3,7 @@
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
-import { routeProfiles, fixtureOpts, parts, welcomed } from "./fixtures/profile.mjs";
+import { routeProfiles, fixtureOpts, parts, press, welcomed } from "./fixtures/profile.mjs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
 const ctx = await launchTempContext("rx-prof-", { channel: "chromium", headless: true, viewport: { width: 1280, height: 1000 },
@@ -157,7 +157,7 @@ try {
   await part("private Inventory", async () => {
   canView = () => [{ canView: false }]; await open("#rx-pinv"); await page.locator("#rx-pinv").scrollIntoViewIfNeeded();
   await page.waitForFunction(() => /private/.test(document.querySelector("#rx-pinv .rx-pi-grid")?.textContent ?? ""), null, { timeout: 10000 });
-  await page.locator("#rx-pinv .rx-cats button", { hasText: "Outfits" }).click();
+  await press(page.locator("#rx-pinv .rx-cats button", { hasText: "Outfits" })); // the inventory is still fading in: a press on something half there does not count
   check("private inventory: the Outfits tab still works", !!(await page.waitForSelector("#rx-pinv button.tile[data-id]", { timeout: 10000 }).catch(() => null)));
   });
   await part("Inventory closed again", async () => {

@@ -1,9 +1,9 @@
 // Shared by everything that draws on a profile page: Roblox's markup, and the few kit parts we need.
 import type { Ctx } from "../../core";
 import { ApiError, read } from "../../core/net";
-import { enter, icon, isStill as still, pageCss, real } from "../../ui";
+import { enter, exit, icon, isStill as still, pageCss, real } from "../../ui";
 import { parseInsights, type Insights } from "./parse.shared";
-export { enter, icon, pageCss, real, still };
+export { enter, exit, icon, pageCss, real, still };
 
 // ── Roblox's markup. A change on their side is an edit here ──
 export const CONTENT = ".profile-content", WORN = ".profile-content>.profile-currently-wearing", FRIENDS = ".profile-content>.react-friends-carousel-container";
