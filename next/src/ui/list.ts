@@ -1,8 +1,6 @@
 import type { List, ListOptions } from "./api";
-import { attr, focused, h } from "./dom";
-import { EASE, MS, moving, pose, run, type Job } from "./motion/engine";
-import { ghost } from "./motion/layout";
-import { use } from "./style";
+import { ghost } from "./flow.shared";
+import { attr, EASE, focused, h, moving, MS, pose, run, use, type Job } from "./index";
 
 const CSS = `
 .k-vl{position:relative;contain:layout style}
@@ -18,15 +16,16 @@ export function range(top: number, viewTop: number, viewBottom: number, step: nu
 
 interface Cell<T> { el: HTMLElement; item: T; at: number }
 
-export const list: List = <T>(o: ListOptions<T>) => {
+/** `role`: what a table needs instead of list and listitem. */
+export const rows = <T>(o: ListOptions<T>, role: { all: string | null; one: string } = { all: "list", one: "listitem" }) => {
   use(CSS);
-  const el = h("div", { class: "k-vl", role: "list", "aria-label": o.label }), gap = o.gap ?? 0, step = o.rowHeight + gap;
+  const el = h("div", { class: "k-vl", role: role.all, "aria-label": role.all && o.label }), gap = o.gap ?? 0, step = o.rowHeight + gap;
   const cells = new Map<string, Cell<T>>();
   let all = o.items, width = 0, cols = 1, due = 0;
   const cellWidth = () => (width - gap * (cols - 1)) / cols;
   const pos = (i: number) => ({ x: (i % cols) * (cellWidth() + gap), y: Math.floor(i / cols) * step });
   const size = () => { cols = o.minWidth ? Math.max(1, Math.floor((width + gap) / (o.minWidth + gap))) : 1; el.style.height = `${Math.max(0, Math.ceil(all.length / cols) * step - gap)}px`; };
-  const lay = (c: Cell<T>) => { const p = pos(c.at); Object.assign(c.el.style, { width: `${cellWidth()}px`, height: `${o.rowHeight}px`, transform: `translate(${p.x}px,${p.y}px)` }); attr(c.el, "aria-posinset", c.at + 1); attr(c.el, "aria-setsize", all.length); };
+  const lay = (c: Cell<T>) => { const p = pos(c.at); Object.assign(c.el.style, { width: `${cellWidth()}px`, height: `${o.rowHeight}px`, transform: `translate(${p.x}px,${p.y}px)` }); if (role.all) { attr(c.el, "aria-posinset", c.at + 1); attr(c.el, "aria-setsize", all.length); } else attr(c.el, "aria-rowindex", c.at + 2); };
   const fill = (c: Cell<T>) => { const had = c.el.contains(focused(c.el)); c.el.replaceChildren(o.row(c.item, c.at)); if (had) c.el.querySelector<HTMLElement>("button,a[href],input")?.focus({ preventScroll: true }); };
 
   /** Bring the drawn cells in line with what is in view. Returns the keys that were drawn for the first time. */
@@ -41,7 +40,7 @@ export const list: List = <T>(o: ListOptions<T>) => {
       const item = all[i] as T, key = o.key(item);
       keep.add(key);
       let c = cells.get(key);
-      if (!c) { c = { el: h("div", { role: "listitem" }), item, at: i }; cells.set(key, c); fresh.add(key); lay(c); fill(c); }
+      if (!c) { c = { el: h("div", { role: role.one }), item, at: i }; cells.set(key, c); fresh.add(key); lay(c); fill(c); }
       // reading order follows the list, also for the keyboard and screen readers
       const before = el.children[i - a];
       if (before !== c.el) el.insertBefore(c.el, before ?? null);
@@ -88,3 +87,4 @@ export const list: List = <T>(o: ListOptions<T>) => {
   o.signal.addEventListener("abort", () => { ro.disconnect(); cancelAnimationFrame(due); cells.clear(); }, { once: true });
   return { el, items, refresh() { for (const c of cells.values()) if (o.update && c.el.firstElementChild instanceof HTMLElement) o.update(c.el.firstElementChild, c.item); else fill(c); } };
 };
+export const list: List = (o) => rows(o);
