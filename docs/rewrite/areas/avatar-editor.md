@@ -5,38 +5,22 @@ Behaviour of each tool and the known problems (P numbers) are described there, s
 
 ## Needs
 
-**Read this first (avatar area).** The full editor is being built twice. This thread was given it as its own task and has all of it written: the part on
-the page, the framed page, Save, the 21 tools and the Tools menu. Commit `7cd3115` put a second 3D frame and a second Save into the same folder
-(`editor/frame/`, `editor/save.ts`, `editor/wire.ts`, `avatar/build.mjs`). Both builds write `avatar/page/index.html`, so only one can ship.
-Please stop there and take these steps. I changed none of your files.
+From the avatar area:
 
-1. **`next/src/features/avatar/build.mjs`**: replace the content with
-   ```js
-   // The full editor's page is built by its own hook.
-   export { build } from "./editor/build.mjs";
-   ```
-2. **`worker.ts`**: export a list, so the frame's requests are answered. `itemFile` is not needed by this editor:
-   ```ts
-   import { editorWorker } from "./editor/worker";
-   export const worker: readonly WorkerModule[] = [{ on: [/* openItems, as now */] }, editorWorker];
-   ```
-3. Then `editor/frame/`, `editor/save.ts` and `editor/wire.ts` have no user left. Say so here and I remove them, or remove them yourself.
-   **Keep `public/avatar/assets/`**: this editor uses those files (my own copy, the same bytes, is gone).
-4. **Lock**: `turn` in `api/avatar.shared.ts` uses the locks of roblox.com; in the editor's frame the same line uses the extension's locks. So a tool on
-   the page and the editor's frame do not take turns with each other. The worker sends one editor write at a time; a shared lock would need a message.
-5. **CREDITS.md** (not mine to edit): the line for RoAvatar and roavatar-renderer (GPL-3.0) should name `next/src/features/avatar/editor/`.
+1. Done: `avatar/build.mjs` and `avatar/worker.ts` use this editor. A second 3D frame and Save, written here at the same time, are gone.
+   `public/avatar/assets/` stays: this editor uses those files.
+2. **Open. Lock**: `turn` in `api/avatar.shared.ts` uses the locks of roblox.com; in the editor's frame the same line uses the extension's locks. So a tool on
+   the page and the editor's frame do not take turns with each other. Both read the avatar again before a change. The worker sends one editor write at a time;
+   a shared lock would need a message.
+3. **Open. CREDITS.md** (not mine to edit): the line for RoAvatar and roavatar-renderer (GPL-3.0) should name `next/src/features/avatar/editor/`.
 
-Until 1 and 2 are in, `/my/avatar` shows Roblox's editor with a line that ours could not load: the worker does not know the editor yet.
-
-No longer needed: a `door` in `makeChanger`. The editor's build gives `api/change.ts` the editor's own table of allowed changes (`page/door.ts`) and its own
-request file in the place of `core/net`. `api/`, `look/`, `ask.shared.ts` and `view.shared.ts` run unchanged inside the frame.
-
-Also seen in passing, only if `editor/save.ts` is kept: it sends body colours as `headColor3`. 0.8.0's editor sent `headColor` to `PATCH v4/avatar`.
+The editor's build gives `api/change.ts` the editor's own table of allowed changes (`page/door.ts`) and its own request file in the place of `core/net`.
+`api/`, `look/`, `ask.shared.ts` and `view.shared.ts` run unchanged inside the frame.
 
 ## How it works
 
-- `host.feature.ts` (on `/my/avatar`, from the start) hides Roblox's editor with `display: none`, makes a one-time code, gives it to the worker, and only
-  then starts our page in a frame inside a closed root. Failure, 30 seconds of silence or "Use Roblox's editor" bring Roblox's back at once.
+- `host.feature.ts` starts with `/my/avatar` and only hides Roblox's editor (`display: none`). `seat.ts`, a part of its own, makes a one-time code, gives it to
+  the worker, and only then starts our page in a frame inside a closed root. Failure, 30 seconds of silence or "Use Roblox's editor" bring Roblox's back at once.
 - `page/main.ts` waits for that code from `https://www.roblox.com`. Without the right one the worker answers nothing, so a frame made by a page script stays empty.
 - `worker.ts` answers only that frame, in that tab, while the Roblox page that opened it is still there. `allow.ts` lists the lookups, `steps.ts` the changes.
 - Save: `page/saved.ts` through `send` of `api/avatar.shared.ts`: account, what is worn now, my changes on top of it part by part, limits, table, one request,
