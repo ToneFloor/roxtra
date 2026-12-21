@@ -85,14 +85,12 @@ export const countItems = (list: readonly StoreItem[]): Counts => {
   return { total: list.length, onSale: n("onSale"), offSale: n("offSale"), discounted: n("discounted"), owned: n("owned") };
 };
 
-/** Which of Roblox's cards shows which pass: by the pass id in its link, else by its exact name. A name used twice, by passes or by cards, is skipped. */
-export function matchCards(cards: readonly { id: number | null; name: string }[], passes: readonly StoreItem[]): Map<number, number> {
-  const out = new Map<number, number>(), ids = new Map(passes.map((p) => [p.id, p])), names = new Map<string, StoreItem | null>(), shown = new Map<string, number>();
-  for (const p of passes) names.set(p.name.trim(), names.has(p.name.trim()) ? null : p);
-  for (const c of cards) shown.set(c.name.trim(), (shown.get(c.name.trim()) ?? 0) + 1);
-  cards.forEach((c, i) => {
-    const p = c.id !== null ? ids.get(c.id) : shown.get(c.name.trim()) === 1 ? names.get(c.name.trim()) : null;
-    if (p && !out.has(p.id)) out.set(p.id, i);
-  });
+/** Which of these elements stands for which item: by the pass id in its link, else by its whole text being the item's name.
+ *  The first one wins; a name two items share is skipped, because a wrong price line is worse than none. Item id -> element index. */
+export function matchCards(found: readonly { id: number | null; text: string }[], items: readonly StoreItem[]): Map<number, number> {
+  const key = (s: string) => s.trim().toLowerCase(), out = new Map<number, number>(), ids = new Set(items.map((i) => i.id)), names = new Map<string, number | null>();
+  for (const i of items) names.set(key(i.name), names.has(key(i.name)) ? null : i.id);
+  found.forEach((c, at) => { if (c.id !== null && ids.has(c.id) && !out.has(c.id)) out.set(c.id, at); });
+  found.forEach((c, at) => { const id = c.id === null ? names.get(key(c.text)) : null; if (id && !out.has(id)) out.set(id, at); });
   return out;
 }
