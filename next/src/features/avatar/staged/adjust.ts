@@ -15,6 +15,8 @@ const KIND: Record<Mode, keyof Refine> = { move: "position", rotate: "rotation",
 export function makeAdjust(ctx: Ctx, s: Stage, m: Model, tool: Tool): HTMLElement {
   const el = h("section", { class: "adjust stack", "aria-label": "Adjust accessory", hidden: true });
   let shown = 0, fill = (_r: Refine) => {};
+  const help = h("p", { class: "small muted" }), tell = () => { help.textContent = m.canMove(shown) ? "Drag the handles on the model or use the sliders. Hold Shift to switch snapping." : "The model can't show this one moving. You see it after Save."; };
+  m.onBuilt(tell);
   const value = (): Refine | null => { const a = s.draft.find((x) => x.id === shown); return a ? refineOf(a) : null; };
 
   /** A slider and its number, both ways. */
@@ -52,8 +54,8 @@ export function makeAdjust(ctx: Ctx, s: Stage, m: Model, tool: Tool): HTMLElemen
     el.replaceChildren(h("div", { class: "row" }, h("span", { class: "thumb" }, picture(ctx, "assets", a.id)), h("span", { class: "what" }, h("b", null, a.name), h("span", { class: "small muted" }, a.assetType.name)), iconButton({ icon: iClose, label: "Close", kind: "quiet", onPress: () => s.select(0) }).el),
       segments<Mode>({ label: "What to change", value: tool.mode, choices: [{ value: "move", label: "Move" }, { value: "rotate", label: "Turn" }, { value: "scale", label: "Resize" }], onChange: (v) => { tool.mode = v; show(); } }).el, rows,
       h("div", { class: "row" }, toggle({ label: "Snap to steps", checked: tool.snap, onChange: (on) => { tool.snap = on; } }).el, changed, h("span", { class: "grow" }), reset.el, button({ label: "Reset all", kind: "quiet", size: "s", onPress: () => { s.begin(); s.refine(id, REFINE_DEFAULT); s.end(); } }).el),
-      h("p", { class: "small muted" }, m.canMove(id) ? "Drag the handles on the model or use the sliders. Hold Shift to switch snapping." : "The model can't show this one moving. You see it after Save."));
-    show();
+      help);
+    tell(); show();
   }
   s.watch(() => {
     const a = s.draft.find((x) => x.id === s.sel), ok = !!a && canRefine(s.rules, a.assetType.id);
