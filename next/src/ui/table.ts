@@ -15,8 +15,7 @@ const CSS = `
 
 export const table: Table = <T>(o: { label: string; columns: readonly Column<T>[]; items: readonly T[]; key(item: T): string; rowHeight?: number; scroller?: HTMLElement; signal: AbortSignal }) => {
   use(CSS);
-  // a plain "2fr" grows with its content, so the header and the rows would not line up
-  const grid = `grid-template-columns:${o.columns.map(({ width = "1fr" }) => (width.endsWith("fr") ? `minmax(0,${width})` : width)).join(" ")}`;
+  const grid = `grid-template-columns:${o.columns.map((c) => c.width ?? "1fr").join(" ")}`;
   let all = o.items, by: Column<T> | null = null, down = true;
   const sorted = () => { const f = by?.sort; return f ? [...all].sort((a, b) => (down ? f(b, a) : f(a, b))) : all; };
   const heads = o.columns.map((c) => {

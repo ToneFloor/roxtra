@@ -4,7 +4,7 @@
 import type { Ctx } from "../../core";
 
 export type Windows = {
-  layout: { groupId: number; anchor: HTMLElement; moved(): void };
+  layout: { groupId: number; anchor: HTMLElement };
   hidden: { groupId: number; from: Element };
   check: { groupId: number; from: Element };
   leave: { from: Element };

@@ -49,7 +49,7 @@ export type PageKind = "buy" | "buy_resale" | "ps_renew" | "ps_create";
 
 export type Checked =
   | { ok: true; order: Order; offer: Offer; listing: Listing | null; balance: number }
-  | { ok: false; reason: NoOffer["reason"] | "owned" | "open" | "loggedOut" | "account" | "unreadable"; name: string | null; message: string; payment?: Payment };
+  | { ok: false; reason: NoOffer["reason"] | "owned" | "open" | "loggedOut" | "account" | "unreadable"; name: string | null; message: string; /** Who asked, when `payment` is there. */ viewer?: number; payment?: Payment };
 
 export type BuyLine = { key: string; kind: Kind; id: number; name: string; /** The price the user confirmed. */ expected: number; resale: boolean };
 export type LineState = "checking" | "buying" | "bought" | "skipped" | "failed" | "notsent" | "unknown";
