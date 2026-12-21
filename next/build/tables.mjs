@@ -32,6 +32,7 @@ export async function settingsTables() {
     "rx:limits": {
       CHOICES: pick((s) => s.choices, (s) => s.choices.map((c) => c.value)), RANGES: pick((s) => s.type === "range", (s) => [s.min, s.max]),
       COLORS: SETTINGS.filter((s) => s.type === "color").map((s) => s.id), ACCOUNT: SETTINGS.filter((s) => s.risk === "acts-on-account").map((s) => s.id),
+      RISK: pick((s) => s.risk, (s) => s.risk), SAFETY: pick((s) => s.safety, (s) => s.safety),
       SWITCHES: SETTINGS.filter((s) => typeof s.default === "boolean").map((s) => s.id),
     },
   };
@@ -84,6 +85,7 @@ export async function scan(settings, pages) {
     workers: files.filter((f) => path.basename(f) === "worker.ts" && path.dirname(path.dirname(f)) === FEATURES),
     pages: files.filter((f) => /[\\/]pages[\\/][^\\/]+\.html$/.test(f)).map((html) => ({ html, name: path.basename(html, ".html"), area: area(html) })),
     publics: [...new Set(files.map(area))].map((a) => path.join(FEATURES, a, "public")).filter((d) => fs.existsSync(d)),
+    limits: Object.assign({}, ...files.filter((f) => path.basename(f) === "budgets.json" && path.dirname(path.dirname(f)) === FEATURES).map((f) => JSON.parse(fs.readFileSync(f, "utf8")))),
     hooks: files.filter((f) => path.basename(f) === "build.mjs" && path.dirname(path.dirname(f)) === FEATURES),
   };
 }

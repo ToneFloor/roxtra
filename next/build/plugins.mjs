@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const NEXT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-export const SRC = path.join(NEXT, "src");
+export const SRC = path.resolve(process.env.RX_SRC ?? path.join(NEXT, "src")); // RX_SRC: tests of the build itself
 const slash = (p) => p.replace(/\\/g, "/");
 export const rel = (p) => slash(path.relative(SRC, p));
 
@@ -33,28 +33,64 @@ export const tablesPlugin = (tables) => ({ name: "rx-tables", setup(b) {
   });
 } });
 
-/** Name of the shared file `file` is, or null. Shared: the core, the request layer, the UI kit and every *.shared.ts. */
+/** Core files that load as their own file, for the features that use them. */
+const CORE_FILES = ["net", "store", "lookups", "bulk", "format"];
+/** Name of the shared file `file` is, or null. Shared: the core and its CORE_FILES, the UI kit, every area's public.ts and every *.shared.ts. */
 export function sharedName(file) {
-  const r = rel(file);
-  if (r === "core/index.ts") return "core";
-  if (r === "core/net.ts") return "net";
+  const r = rel(file), core = /^core\/([a-z]+)\.ts$/.exec(r)?.[1];
+  if (core) return core === "index" ? "core" : CORE_FILES.includes(core) ? core : null;
   if (r === "ui/index.ts") return "ui";
-  const m = /^(?:features\/)?([^/]+)\/(?:.*\/)?([^/]+)\.shared\.ts$/.exec(r);
-  return m ? `${m[1]}/${m[2]}` : null;
+  const m = /^features\/([^/]+)\/(?:public|(?:.*\/)?([^/]+)\.shared)\.ts$/.exec(r);
+  return m ? `${m[1]}/${m[2] ?? "public"}` : null;
 }
+const areaOf = (file) => /^features\/([^/]+)\//.exec(rel(file))?.[1];
 
-/** Imports of a shared file become lookups in the core's loader: `lookup("ui","button")`. `exportsOf` lists each shared file's exports. */
-export const linkPlugin = (exportsOf, lookup, self = null) => ({ name: "rx-link", setup(b) {
+/** Rules for every import, in every bundle: an area reaches another one only through its public.ts (plan decision 1). */
+export const rulesPlugin = { name: "rx-rules", setup(b) {
   b.onResolve({ filter: /^\./ }, async (a) => {
-    if (a.pluginData === "rx-link") return;
-    const r = await b.resolve(a.path, { resolveDir: a.resolveDir, importer: a.importer, kind: a.kind, pluginData: "rx-link" });
+    if (a.pluginData?.seen === "rules" || !a.importer) return;
+    const from = areaOf(a.importer);
+    if (!from) return;
+    const r = await b.resolve(a.path, { resolveDir: a.resolveDir, importer: a.importer, kind: a.kind, pluginData: { seen: "rules", link: true, worker: true } }), to = r.errors.length ? null : areaOf(r.path);
+    if (to && to !== from && rel(r.path) !== `features/${to}/public.ts`) return { errors: [{ text: `${from} may import only features/${to}/public.ts from ${to}, not ${rel(r.path)}` }] };
+  });
+} };
+
+/** Names of code loaded on demand: `import("./editor")` in features/avatar/x.ts is "avatar/editor". */
+export const partName = (file) => { const m = /^features\/([^/]+)\/(?:.*\/)?([^/]+)\.ts$/.exec(rel(file)); return m && `${m[1]}/${m[2]}`; };
+/** Which shared file uses which, seen so far: a circle would wait for itself forever. */
+const edges = new Map();
+const reaches = (a, b, seen = new Set()) => a === b || [...edges.get(a) ?? []].some((n) => !seen.has(n) && (seen.add(n), reaches(n, b, seen)));
+
+/** Imports of a shared file become lookups in the core's loader: `lookup("ui","button")`. `exportsOf` lists each shared file's exports.
+ *  `import("./x")` becomes `import("rx-part:area/x")`, which the build turns into a load call; `onPart(name, file)` hears of each. */
+export const linkPlugin = (exportsOf, lookup, self = null, onPart = null) => ({ name: "rx-link", setup(b) {
+  b.onResolve({ filter: /^\./ }, async (a) => {
+    if (a.pluginData?.link) return;
+    const r = await b.resolve(a.path, { resolveDir: a.resolveDir, importer: a.importer, kind: a.kind, pluginData: { ...a.pluginData, link: true } });
     if (r.errors.length) return r;
+    if (a.kind === "dynamic-import" && onPart) {
+      const part = partName(r.path);
+      if (!part) return { errors: [{ text: `import() is for files of an area, not ${rel(r.path)}` }] };
+      onPart(part, r.path);
+      return { path: "rx-part:" + part, external: true };
+    }
     const name = sharedName(r.path);
     if (!name || name === self) {
       // the core is on the page already: a second copy of it would be a second observer and a second cache
       const inCore = rel(r.path);
-      if (/^core\/(dom|runtime|loader|boot|settings\/(store|registry|limits))\.ts$/.test(inCore)) return { errors: [{ text: `Import "core" (index.ts), not ${inCore}` }] };
+      if (/^core\/(dom|runtime|loader|boot|on|lock|settings\/(store|registry|limits|keys))\.ts$/.test(inCore)) {
+        const from = rel(a.importer);
+        if (inCore === "core/lock.ts") return r;
+        // core files may use each other's insides: they get the copy that is already running
+        if (!from.startsWith("core/")) return { errors: [{ text: `Import "core"${inCore === "core/lock.ts" ? "/store" : ""}, not ${inCore}` }] };
+        return { path: "core", namespace: "rx-link", sideEffects: false };
+      }
       return r;
+    }
+    if (self) {
+      edges.set(self, (edges.get(self) ?? new Set()).add(name));
+      if (reaches(name, self)) return { errors: [{ text: `Circle: ${self} and ${name} import each other` }] };
     }
     return { path: name, namespace: "rx-link", sideEffects: false };
   });
@@ -62,4 +98,25 @@ export const linkPlugin = (exportsOf, lookup, self = null) => ({ name: "rx-link"
     const names = await exportsOf(a.path);
     return { contents: names.map((n) => `export const ${n} = /* @__PURE__ */ ${lookup}(${JSON.stringify(a.path)}, ${JSON.stringify(n)});`).join("\n") || "export {};" };
   });
+} });
+
+/** Inside the worker the same imports mean the worker's versions. */
+export const workerPlugin = (exportsOf, onPart, part = false) => ({ name: "rx-worker", setup(b) {
+  b.onResolve({ filter: /^\./ }, async (a) => {
+    if (a.pluginData?.worker) return;
+    const r = await b.resolve(a.path, { resolveDir: a.resolveDir, importer: a.importer, kind: a.kind, pluginData: { ...a.pluginData, worker: true } });
+    if (r.errors.length) return r;
+    const file = rel(r.path);
+    if (a.kind === "dynamic-import") {
+      const name = partName(r.path);
+      if (!name) return { errors: [{ text: `import() is for files of an area, not ${file}` }] };
+      onPart(name, r.path);
+      return { path: "rx-part:" + name, external: true };
+    }
+    if (/^core\/(dom|runtime|loader|boot|index)\.ts$/.test(file) && !rel(a.importer).startsWith("core/")) return { errors: [{ text: `The worker has no page: import "core/worker", not ${file}` }] };
+    if (file === "core/net.ts") return part ? { path: "worker", namespace: "rx-worker", sideEffects: false } : { path: path.join(SRC, "core/worker/net.ts") };
+    if (part && (file === "core/worker/index.ts" || file.startsWith("core/worker/"))) return { path: "worker", namespace: "rx-worker", sideEffects: false };
+    return r;
+  });
+  b.onLoad({ filter: /.*/, namespace: "rx-worker" }, async () => ({ contents: (await exportsOf("worker")).map((n) => `export const ${n} = /* @__PURE__ */ $("worker", ${JSON.stringify(n)});`).join("\n") }));
 } });

@@ -1,20 +1,22 @@
 // Test kit. Two ways to test, see docs/rewrite/CORE.md:
 //   load("features/games/ago.ts")           one TypeScript file from next/src, bundled for Node: parsers, money, rules
-//   fakeChrome(), fakePage()                just enough browser to run the core or a small feature in Node, no real layout
+//   fakeChrome(), fakePage(), fakeRoblox()   just enough browser to run the core or a small feature in Node, no real layout
+//   startWorker(modules)                    the real worker shell with your module, and page.send() to talk to it as a page script would
 // For anything that depends on layout, focus or Roblox's real markup use a real browser: next/test/browser.mjs.
 import * as esbuild from "esbuild";
 import path from "node:path";
-import { SRC, tablesPlugin } from "../build/plugins.mjs";
+import { SRC, tablesPlugin, workerPlugin } from "../build/plugins.mjs";
 import { pageTables, settingsTables } from "../build/tables.mjs";
 
 let tables;
 /** Import a file of next/src (or `code`, resolved from there). Every call gives a fresh copy with its own state. */
-export async function load(file, { code, extra = {} } = {}) {
-  tables ??= Promise.all([settingsTables(), pageTables()]).then(([s, p]) => ({ "rx:settings": s["rx:settings"], "rx:limits": s["rx:limits"], "rx:features": { EVERYWHERE: [], LISTED: [], PATTERN: p.all }, "rx:worker": { MODULES: [] } }));
-  const r = await esbuild.build({ stdin: { contents: code ?? `export * from ${JSON.stringify("./" + file)};`, resolveDir: SRC, loader: "ts" }, bundle: true, format: "esm", target: "es2022", write: false, logLevel: "error", plugins: [tablesPlugin({ ...await tables, ...extra })] });
+export async function load(file, { code, extra = {}, worker = false } = {}) {
+  tables ??= Promise.all([settingsTables(), pageTables()]).then(([s, p]) => ({ "rx:settings": s["rx:settings"], "rx:limits": s["rx:limits"], "rx:features": { EVERYWHERE: [], LISTED: [], PATTERN: p.all }, "rx:worker": { MODULES: [], PARTS: [] } }));
+  const r = await esbuild.build({ stdin: { contents: code ?? `export * from ${JSON.stringify("./" + file)};`, resolveDir: SRC, loader: "ts" }, bundle: true, format: "esm", target: "es2022", write: false, logLevel: "error", define: { __RX_TEST__: "true" }, plugins: [tablesPlugin({ ...await tables, ...extra }), ...(worker ? [aliasNet] : [])] });
   return import(`data:text/javascript;base64,${Buffer.from(r.outputFiles[0].text).toString("base64")}#${n++}`);
 }
 let n = 0;
+const aliasNet = { name: "alias", setup(b) { b.onResolve({ filter: /\/net$/ }, (a) => path.resolve(a.resolveDir, a.path) === path.join(SRC, "core/net") ? { path: path.join(SRC, "core/worker/net.ts") } : undefined); } };
 export const later = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 
 /** An event like chrome.x.onY, with `fire(...)`. */
@@ -34,8 +36,44 @@ export function fakeChrome({ local = {}, session = {} } = {}) {
   });
   return globalThis.chrome = {
     storage: { local: area(local, "local"), session: area(session, "session"), onChanged },
-    runtime: { id: "roxtra-test", getURL: (p) => `chrome-extension://roxtra-test/${p}`, onMessage: event(), onConnect: event(), onInstalled: event(), onStartup: event(), sendMessage: async () => undefined, getManifest: () => ({ name: "Roxtra", version: "0.8.0" }) },
+    alarms: { list: new Map(), onAlarm: event(), async create(name, o) { this.list.set(name, { name, ...o }); }, async get(name) { return this.list.get(name); }, async clear(name) { return this.list.delete(name); } },
+    contextMenus: { items: [], onClicked: event(), create(o) { this.items.push(o); }, async removeAll() { this.items.length = 0; } },
+    tabs: { sent: [], opened: [], async create(o) { this.opened.push(o.url); }, async query() { return []; }, async sendMessage(...a) { this.sent.push(a); return { ok: true }; } },
+    runtime: { id: "roxtra-test", getURL: (p) => `chrome-extension://roxtra-test/${p}`, openOptionsPage: async () => { globalThis.chrome.tabs.opened.push("options"); }, reload: () => { globalThis.chrome.runtime.reloads++; }, reloads: 0, onMessage: event(), onConnect: event(), onInstalled: event(), onStartup: event(), sendMessage: async () => undefined, getManifest: () => ({ name: "Roxtra", version: "0.8.0" }) },
   };
+}
+
+/** Answers every fetch. `answer(request)` gives { status?, json?, headers? }, "lost" (the connection breaks) or a promise; `asked` lists what was sent. */
+export function fakeRoblox(answer) {
+  const asked = [];
+  globalThis.fetch = (url, o = {}) => new Promise((ok, no) => {
+    const q = { url: String(url), method: o.method ?? "GET", body: typeof o.body === "string" ? JSON.parse(o.body) : o.body, headers: o.headers ?? {}, credentials: o.credentials, signal: o.signal };
+    asked.push(q);
+    const stop = () => no(o.signal.reason ?? new DOMException("Stopped", "AbortError"));
+    if (o.signal?.aborted) return stop();
+    o.signal?.addEventListener("abort", stop, { once: true });
+    Promise.resolve(answer(q)).then((a) => a === "lost" ? no(new TypeError("Failed to fetch")) : ok(new Response(a.text ?? JSON.stringify(a.json ?? {}), { status: a.status ?? 200, headers: a.headers })), no);
+  });
+  return asked;
+}
+
+export const ROBLOX_TAB = { id: "roxtra-test", frameId: 0, url: "https://www.roblox.com/home", tab: { id: 7 } };
+/** Runs the shell with one area's module (code, resolved from next/src; it must export `worker`). Call fakeChrome() first. Gives { shell, send(message, data,
+ *  sender?) }: the answer a page script gets. Also wires chrome.runtime.sendMessage, so update() and saveSettings() work in the same test. */
+export async function startWorker(code = `export { worker } from "./features/foundation/worker";`) {
+  const { chrome } = globalThis, page = globalThis.document; // the worker has no document
+  const mod = await load(null, { worker: true, code: `${code}\nexport { startShell } from "./core/worker/shell"; export * as api from "./core/worker/index";` });
+  const without = async (run) => { const d = globalThis.document; delete globalThis.document; try { return await run(); } finally { if (d && !globalThis.document) globalThis.document = d; } };
+  const shell = await without(() => mod.startShell([mod.worker ?? {}]));
+  if (page) globalThis.document = page;
+  const post = (msg, sender = ROBLOX_TAB) => new Promise((ok) => {
+    const left = chrome.runtime.onMessage.fire(msg, sender, ok);
+    if (!left.includes(true)) setTimeout(() => ok(undefined)); // nobody will answer
+  });
+  chrome.runtime.sendMessage = (msg) => post(msg);
+  /** Call something of `api` as the worker, which has no document. */
+  const as = (run) => { const d = globalThis.document; delete globalThis.document; try { return run(mod.api); } finally { if (d) globalThis.document = d; } };
+  return { shell, as, api: mod.api, mod, post, send: (m, data, sender) => post({ type: m.name ?? m, data }, sender) };
 }
 
 // ── a page without layout: tree, selectors, events, observers ──
