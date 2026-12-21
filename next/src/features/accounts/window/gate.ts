@@ -2,7 +2,7 @@
 // opens our window instead. Nothing else on the page can: a page script could lay a look-alike under the cursor, or press by itself.
 import type { Ctx } from "../../../core";
 
-export const GEAR = "#navbar-settings button", ARROW = "#left-navigation-container nav li > button";
+const GEAR = "#navbar-settings button", ARROW = "#left-navigation-container nav li > button";
 const lang = () => document.documentElement.lang;
 
 function isGearItem(el: Element): boolean {

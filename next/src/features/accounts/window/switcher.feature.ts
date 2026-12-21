@@ -6,9 +6,9 @@ import { h } from "../../../core";
 import { mask } from "../../../ui";
 import { openDialog } from "../../../ui/window.shared";
 import { tellWindow } from "../link";
-import { ARROW, gate, GEAR } from "./gate";
+import { gate } from "./gate";
 
-export const feature: Feature = { on: "accounts.enabled", pages: "*", when: { hover: `${GEAR}, ${ARROW}` } };
+export const feature: Feature = { on: "accounts.enabled", pages: "*", when: { hover: "#navbar-settings,#left-navigation-container li>button" } }; // short: this line is part of every page
 
 const ID = "rx-acct-switcher";
 let shut: (() => void) | null = null;

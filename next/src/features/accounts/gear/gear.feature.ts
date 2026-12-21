@@ -2,16 +2,17 @@
 // so each time ours are copies of its Settings item: same classes, hover and focus as the rest.
 import type { Feature, Start } from "../../../core";
 import { openLayout } from "../../look/public.shared";
+import { nextMenuIndex, SETTINGS_TAB } from "../../settings-ui/public.shared";
 import { type GearItem, gearOpener } from "../public.shared";
-import { nextMenuIndex } from "./menu";
 
 const GEAR = "#navbar-settings button", ACCOUNT = /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?my\/account\/*$/i;
 const SETTINGS = { all: ["settings.inRoblox", "settings.gearItem"] } as const, CREATOR = { all: ["creator.enabled", "creator.gearItem"] } as const;
-export const feature: Feature = { on: { any: [SETTINGS, CREATOR, "layout.editor"] }, pages: "*", when: { hover: GEAR } };
+// The switches above two of these are looked at in `wanted`: this line is part of every page, so it stays short.
+export const feature: Feature = { on: { any: ["settings.gearItem", "creator.gearItem", "layout.editor"] }, pages: "*", when: { hover: "#navbar-settings" } };
 
 type Item = GearItem | "layout";
 const ITEMS: [item: Item, label: string, mark: string, href: string][] = [
-  ["settings", "ROXTRA settings", "data-rx-gear", "https://www.roblox.com/my/account?roxtra=settings"],
+  ["settings", "ROXTRA settings", "data-rx-gear", SETTINGS_TAB],
   ["creator", "Creator dashboard", "data-rx-gear-creator", "https://www.roblox.com/my/account?roxtra=creator"],
   ["layout", "Layout", "data-rx-gear-layout", ""],
 ];
