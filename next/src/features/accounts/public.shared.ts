@@ -4,8 +4,8 @@
 // The three items are drawn here, from their settings. "settings" and "creator" are links to /my/account that work by themselves.
 // Offer a way to open yours in place, from a feature that runs on that page: `ctx.undo(onGear("creator", () => openDashboard()))`.
 // It is called for a real press only. Return false to let the link load instead.
-// "layout" has no page of its own: it shows only while somebody offers to open it.
-export type GearItem = "settings" | "creator" | "layout";
+// The third item, "Layout", calls openLayout from look's public file.
+export type GearItem = "settings" | "creator";
 const openers = new Map<GearItem, () => void | boolean>();
 export function onGear(item: GearItem, open: () => void | boolean): () => void {
   openers.set(item, open);
