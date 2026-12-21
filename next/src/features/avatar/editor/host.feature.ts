@@ -26,7 +26,7 @@ export const start: Start = async (ctx) => {
 
   async function open(): Promise<void> {
     mark("");
-    const me = shown(await ctx.find('meta[name="user-data"]')), box = me ? await ctx.find(`#${ROBLOX}`, 4_000) ?? document.getElementById("content") : null;
+    const me = shown(await ctx.find('meta[name="user-data"]', 5_000)), box = me ? await ctx.find(`#${ROBLOX}`, 4_000) ?? document.getElementById("content") : null;
     if (ctx.signal.aborted) return;
     if (!box) return mark(null); // signed out, or a page we don't know: Roblox's own stays
     const own = new URL(chrome.runtime.getURL("/")), origin = `${own.protocol}//${own.host}`, token = newToken(), off = new AbortController(), o = { signal: AbortSignal.any([ctx.signal, off.signal]) };

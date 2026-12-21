@@ -1,4 +1,4 @@
-// Build step of the full avatar editor: avatar/page/ (our own page, framed in /my/avatar) and avatar/assets/ (the engine's files).
+// Build step of the full avatar editor: avatar/page/ (our own page, framed in /my/avatar). The engine's files come from the area's public/avatar/assets/.
 // The page is one small start file; the 3D engine, its effects and every tool are files of their own that load when used.
 import fs from "node:fs";
 import path from "node:path";
@@ -30,5 +30,4 @@ export async function build({ out, esbuild, base }) {
   fs.mkdirSync(page, { recursive: true });
   for (const [name, data] of files) fs.writeFileSync(path.join(page, name), data);
   fs.copyFileSync(path.join(PAGE, "index.html"), path.join(page, "index.html"));
-  fs.cpSync(path.join(HERE, "assets"), path.join(out, "avatar/assets"), { recursive: true });
 }
