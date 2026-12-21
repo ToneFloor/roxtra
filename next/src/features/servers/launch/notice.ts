@@ -1,0 +1,24 @@
+// What the user sees after a press on any ROXTRA join button: where it goes, never that the game opened (browsers don't tell).
+import { h } from "../../../core";
+import { mask, progress, toast } from "../../../ui";
+import { hideNames, launchLine, type LaunchNotice } from "./words";
+
+const HINT_MS = 3000;
+let open: { close(): void } | null = null;
+const only = (t: { close(): void }) => { open?.close(); open = t; };
+
+export function showLaunch(l: LaunchNotice): void {
+  const title = (l.title ?? "").trim(), line = h("div", { class: "muted small" }, launchLine(l, hideNames()));
+  const hint = h("div", { class: "muted small", hidden: true }, "Nothing yet? Look for your browser's \"Open Roblox\" prompt.");
+  const picture = l.thumb ? h("img", { src: l.thumb, alt: "", style: { width: "40px", height: "40px", borderRadius: "var(--rx-r2)", objectFit: "cover", flex: "none" } }) : null;
+  const body = h("div", { id: "rx-launch", style: { width: "min(320px, 70vw)" } },
+    h("div", { style: { display: "flex", gap: "12px", alignItems: "center", margin: "6px 0 10px" } }, picture, h("div", { style: { minWidth: "0" } }, title ? h("b", null, title) : null, l.names?.length ? mask(line, "friends") : line)),
+    progress({ label: "Opening Roblox", value: null }).el, hint);
+  only(toast({ text: "Opening Roblox…", body, ms: 8000 }));
+  setTimeout(() => { hint.hidden = false; }, HINT_MS);
+}
+
+/** The lookup took longer than a click lasts: one more press joins at once. */
+export function showLate(join: () => void): void {
+  only(toast({ text: "Your server is ready", ms: 20_000, action: { label: "Join now", onPress: join } }));
+}
