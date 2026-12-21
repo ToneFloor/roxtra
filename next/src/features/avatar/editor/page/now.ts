@@ -1,7 +1,7 @@
 // What Roblox has saved right now. Apart from saved.ts, so the first screen reads your avatar without loading the code that changes it.
-import { readAvatar, readRules } from "../../look/read";
+import { readAvatar, readRules, UnreadableError } from "../../look/read";
 import { isObj, posInt, type Look, type Rules, type WAsset } from "../../look/types";
-import { read, type Life } from "../../net";
+import { freshViewer, read, type Life } from "../../net";
 import { BACKGROUND_TYPE, type Doc } from "./state";
 
 /** The same two requests as wornNow and getRules of api/avatar.shared.ts (a test compares them). */
@@ -23,8 +23,11 @@ export function readBackground(raw: unknown): WAsset | null | undefined {
   return id ? { id, name: typeof a.name === "string" && a.name ? a.name.slice(0, 200) : `#${id}`, assetType: { id: BACKGROUND_TYPE, name: "AvatarBackground" } } : undefined;
 }
 export const v4Now = (life: Life): Promise<unknown> => read(life, V4_URL, { parse: (x) => x, fresh: true, private: true, retry: false });
-/** Strict on the look (it throws), modest on the background: that one is just left alone when unknown. */
-export async function docNow(life: Life): Promise<Doc> {
-  const [look, bg] = await Promise.all([wornNow(life), v4Now(life).then(readBackground, () => undefined)]);
+/** What `me` has on. Strict on the look: it throws when the answer can't be read, belongs to another account by now, or suddenly has nothing in it while
+ *  `had` has (a sick server must never become "take everything off"). Modest on the background: undefined when Roblox does not say. */
+export async function docNow(life: Life, me: number, had?: Doc): Promise<Doc> {
+  const [look, bg] = await Promise.all([wornNow(life), v4Now(life).then(readBackground, () => undefined)]), who = await freshViewer(life);
+  if (who !== me) throw new UnreadableError(who === null ? "Roblox could not say who is signed in, so nothing was changed. Try again." : "You switched accounts. Reload the page to go on.");
+  if (!look.assets.length && had?.look.assets.length) throw new UnreadableError("Roblox says you wear nothing. That is not what the editor loaded, so nothing was changed. Try again, or reload the page.");
   return { look, bg };
 }

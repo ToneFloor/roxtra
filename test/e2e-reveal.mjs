@@ -68,7 +68,8 @@ try {
   await api(/users\.roblox\.com\/v1\/users\/authenticated$/, (r) => json(r, { id: 10, name: "me" }));
   await api(/users\.roblox\.com\/v1\/users$/, (r) => {
     const b = JSON.parse(r.request().postData()); usersPosts.push(b);
-    json(r, { data: b.userIds.filter((i) => (BANNED[i] && b.excludeBannedUsers === false) || (ACTIVE[i] && !BATCH_MISS.includes(i))).map((i) => ({ hasVerifiedBadge: false, id: i, name: (BANNED[i] ?? ACTIVE[i])[0], displayName: (BANNED[i] ?? ACTIVE[i])[1] })) });
+    const pal = Object.fromEntries(NORMAL.map(([id, name]) => [id, [`pal${id}`, name]])); // Roblox knows the names of normal friends too
+    json(r, { data: b.userIds.filter((i) => (BANNED[i] && b.excludeBannedUsers === false) || (ACTIVE[i] && !BATCH_MISS.includes(i)) || pal[i]).map((i) => { const [name, displayName] = BANNED[i] ?? ACTIVE[i] ?? pal[i]; return { hasVerifiedBadge: false, id: i, name, displayName }; }) });
   });
   await api(/users\.roblox\.com\/v1\/users\/(\d+)$/, async (r) => { const id = Number(/users\/(\d+)$/.exec(r.request().url())[1]); userGets.push(id);
     if (UNRESOLVED.includes(id)) return json(r, { errors: [{ code: 3, message: "The user id is invalid." }] }, 404);

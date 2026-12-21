@@ -12,6 +12,7 @@ export const start: Start = (ctx) => {
   ctx.on(document, "click", (e) => {
     const el = e.isTrusted && e.target instanceof Element ? e.target.closest<HTMLElement>(BUTTONS) : null, user = target(), me = viewer();
     if (!el || !user || !me || user === me || !isUnfriendLabel(labelOf(el))) return;
+    // read at the press, so a flip of the setting counts at once. The other setting is not read: whom you removed is saved either way
     if (!ctx.get("friends.confirmUnfriend")) { import("./unfriend-ask").then((m) => m.removed(me, user), () => {}); return; }
     e.preventDefault(); e.stopImmediatePropagation();
     if (open) return;

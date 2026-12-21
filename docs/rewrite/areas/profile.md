@@ -486,6 +486,16 @@ Assertions that changed, with the reason:
 - `next/test/profile/copyrun.test.mjs` closes at every step before the purchase. It fails when the gate gets the page's signal only.
 - `catalog-buying` has added its own last look at the signal, right before the request goes out (ce846d5).
 
+### After round 11 (22f9d81)
+
+- About read its six settings once per dialog. Each section now belongs to one setting (`pieces.ts`): a flip loads or takes away that section only. An answer that comes after its section went off is not drawn. Switching notes off saves what was being typed.
+- `next/test/profile/pieces.test.mjs` tests that rule; `profile.browser.mjs` flips settings with the dialog open.
+- Order reads no setting: the whole order stands while either of its two is on, as in 0.8.0. Nothing to watch.
+- `e2e-reveal`, focus ring: a fault of ours. The colours are only put on a page by the kit, and on the Friends page nothing did, so the ring had no colour and was not drawn. `reveal`, `since` and `rolimons` now use `pageCss`.
+- `e2e-reveal`, usernames: the script answered only for banned friends, so there were never more than two names. It now knows the normal friends too.
+- `e2e-profile`, Outfits tab: guess, pressed while still fading in. It waits for that now.
+- None of this has run in a browser yet.
+
 ### After the PC run of 3fa074d
 
 - `profile` passes (27). `copy` stopped at its second window: guess, "Copy outfit" was pressed while it still faded in, and such a press does not count. It waits for the button now.

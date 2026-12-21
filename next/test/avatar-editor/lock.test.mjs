@@ -26,7 +26,7 @@ const untouched = await p.settled(), names = await held();
 test("a Save holds one lock, for this account only", () => { assert.equal(names.length, 1, names.join()); assert.match(names[0], new RegExp(`\\b${ME}$`)); });
 for (const [what, go, done] of [
   ["Save", save, (w) => assert.deepEqual(w.worn.assets.map((a) => a.id).sort(), [1, 2, 5, 9])],
-  ["an outfit", () => p.send(life(), ME, async () => { await p.docNow(life()); return p.deleteOutfitStep(3); }), (w) => assert.equal(w.sent.length, 1)],
+  ["an outfit", () => p.send(life(), ME, async () => { await p.docNow(life(), ME); return p.deleteOutfitStep(3); }), (w) => assert.equal(w.sent.length, 1)],
 ]) test(`${what} waits for the change that is running, asks Roblox nothing before that, then starts from what it left`, async () => {
   const w = roblox(); let going;
   await navigator.locks.request(names[0], async () => {

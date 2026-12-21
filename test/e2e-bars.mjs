@@ -72,7 +72,7 @@ window.drawerToggles = 0; window.rootWheels = 0;
 const nav = document.querySelector(".left-nav");
 document.getElementById("navigation-container").addEventListener("click", (e) => { if (e.target.closest(".menu-button")) document.dispatchEvent(new CustomEvent("headerMenuIconClick")); });
 document.addEventListener("headerMenuIconClick", () => { window.drawerToggles++; const open = nav.classList.contains("visible"); nav.classList.toggle("visible", !open); nav.classList.toggle("invisible", open); nav.classList.toggle("[transform:translateX(-100%)]", open); });
-document.getElementById("wrap").addEventListener("wheel", () => { window.rootWheels++; }, { passive: true });
+document.getElementById("wrap").addEventListener("wheel", (e) => { window.rootWheels++; window.lastWheel = e.deltaX + "," + e.deltaY + " on " + e.target.tagName + "." + e.target.className; }, { passive: true });
 </script></body></html>`;
 
 let theme = "light"; const unexpected = []; let voiceCalls = 0, ageCalls = 0, presenceCalls = 0, gamesCalls = 0;
@@ -236,12 +236,14 @@ try {
   });
 
   await part("wheel", async () => {
+    const overflow = () => page.$eval(".friends-carousel-list-container", (l) => getComputedStyle(l).overflowX);
+    await soon(overflow, (v) => v === "auto"); // the wheel feature is a file of its own: its style and its listener come together, maybe after the pinned row
     const list = await page.locator(".friends-carousel-container").boundingBox(), wheels = () => page.evaluate(() => window.rootWheels);
     await page.mouse.move(list.x + 200, list.y + list.height / 2);
     const w0 = await wheels(); await page.mouse.wheel(0, 120); const scrolled = await soon(() => page.evaluate(() => scrollY)); await page.waitForTimeout(800); // the browser keeps one wheel target for half a second
-    const w1 = await wheels(); await page.evaluate(() => scrollTo(0, 0)); await page.waitForTimeout(100);
+    const w1 = await wheels(), reached = w1 > w0 ? await page.evaluate(() => window.lastWheel) : ""; await page.evaluate(() => scrollTo(0, 0)); await page.waitForTimeout(100);
     await page.mouse.wheel(120, 0); const w2 = await soon(wheels, (n) => n > w1);
-    const wheel = { vertical: w1 - w0, sideways: w2 - w1, scrolled, scroll: await page.$eval(".friends-carousel-list-container", (l) => getComputedStyle(l).overflowX) };
+    const wheel = { vertical: w1 - w0, sideways: w2 - w1, scrolled, scroll: await overflow(), reached };
     check("wheel over friends: a vertical wheel never reaches the row's handlers (page scrolls), sideways still does; scrollbar on", wheel.vertical === 0 && wheel.scrolled > 0 && wheel.sideways === 1 && wheel.scroll === "auto", JSON.stringify(wheel));
   });
 

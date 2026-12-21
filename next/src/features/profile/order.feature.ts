@@ -3,6 +3,7 @@ import type { Feature, Start } from "../../core";
 
 export const feature: Feature = { on: { any: ["profile.wearing", "profile.friendsRow"] }, pages: ["profile"], when: "now" };
 
+// It reads no setting: the whole order stands while either is on, as in 0.8.0, so there is nothing to watch.
 export const start: Start = (ctx) => {
   ctx.style(`.profile-content{display:flex;flex-direction:column}
 .profile-content>*{order:5;min-width:0}

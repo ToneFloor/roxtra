@@ -122,7 +122,9 @@ try {
   const settle = (what, run) => until(what, run, 5000).catch(() => {});
   const settled = (list) => settle(`order ${list}`, async () => (await order()).join() === list);
   const lay = page.locator("#rx-cl-lay"), pop = page.locator("[role=dialog]", { has: lay }), grip = (name) => lay.getByRole("button", { name: `Move ${name}`, exact: true });
-  const openEditor = async () => { await press(page.locator("#rx-cl-btn button")); await page.waitForSelector("#rx-cl-lay [data-key]", { timeout: 8000 }); };
+  // by name: the open panel lives in the same host, with buttons of its own
+  const editBtn = page.locator("#rx-cl-btn").getByRole("button", { name: "Edit layout", exact: true });
+  const openEditor = async () => { if (await pop.count()) await closeEditor(); await press(editBtn); await page.waitForSelector("#rx-cl-lay [data-key]", { timeout: 8000 }); };
   const closeEditor = async () => { await page.keyboard.press("Escape"); await until("the panel closes", async () => !(await pop.count())); };
 
   const want = "group-forums-discovery,group-games,group-announcements";
@@ -241,7 +243,7 @@ try {
     theme = "dark"; await open();
     await openEditor();
     const blueish = (m) => m[2] > m[0] + 40 && m[2] > m[1] + 20, lum = (m) => (m[0] + m[1] + m[2]) / 3;
-    const b = await colours(page.locator("#rx-cl-btn button")), p = await colours(pop);
+    const b = await colours(editBtn), p = await colours(pop);
     const look = { btn: b.back, fg: b.text, panel: p.back, blue: [b.back, b.text, p.back].some(blueish), dark: p.back[3] === 1 && lum(p.back) < 90 };
     check("dark theme: theme tokens (dark panel), no blue/purple", !look.blue && look.dark, JSON.stringify(look));
     await page.screenshot({ path: path.join(OUT, "communitylayout-editor-dark.png") });
