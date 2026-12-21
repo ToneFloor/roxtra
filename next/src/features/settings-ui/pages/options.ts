@@ -3,14 +3,15 @@ import { ownPage } from "../../../ui/own-page";
 import { iSliders } from "../view/icons";
 import { button, emptyState, h, mount, searchField } from "../view/kit";
 import { logo } from "../logo";
-import { pageStore } from "../page-store";
+import * as friends from "../friends";
+import { settingsStore } from "../store";
 import { mountApp, type App } from "../view/app";
 import CSS from "../view/app.css";
 import { loadSettings } from "../view/parts";
 
 ownPage();
 const HEAD = `.wordmark{display:flex;align-items:center;gap:10px;margin:0 8px 20px;font-size:18px;line-height:24px;font-weight:700;color:var(--rx-text-strong)}
-.find{position:relative;margin-bottom:16px}.find kbd{position:absolute;right:12px;top:10px;pointer-events:none}.find:has(:focus,:not(:placeholder-shown):not(kbd)) kbd{display:none}
+.find{position:relative;margin-bottom:16px}.find kbd{position:absolute;right:12px;top:10px;pointer-events:none}.find:has(input:is(:focus,:not(:placeholder-shown))) kbd{display:none}
 .skip{position:absolute;left:12px;top:-60px;z-index:9;padding:10px 14px;border-radius:var(--rx-r2);background:var(--rx-primary);color:var(--rx-on-primary)}.skip:focus{top:10px}
 #browse{display:none}
 @container rx (max-width:850px){.top-line{display:flex;justify-content:space-between;align-items:start}.wordmark{margin:4px 0 12px}.find{margin-bottom:0}#browse{display:inline-flex}}`;
@@ -31,9 +32,8 @@ async function start(): Promise<void> {
   try {
     const all = await loadSettings();
     app = await mountApp({
-      box, signal, inRoblox: false, all, store: pageStore(all.map((o) => o.id)), ask: null, rail,
-      // home-friends owns this data. Until it offers a way to read it, an export says it can't rather than leaving it out in silence
-      friends: { collect: () => Promise.reject(new Error("not available")), merge: () => Promise.reject(new Error("not available")) },
+      box, signal, inRoblox: false, all, store: settingsStore(all.map((o) => o.id), () => {}), ask: null, rail,
+      friends,
       search: { get: () => find.input.value, set: (value) => find.set({ value }), focus: () => find.input.focus() },
       start: place(),
       went(key) { if (location.hash !== `#${key}` || location.search) history.pushState(null, "", `${location.pathname}#${key}`); },
