@@ -2,6 +2,8 @@
 // fails never holds up the others. Signed out pauses all of them. Nothing is kept in memory: the worker is shut down between two alarms.
 import type { SettingId } from "../../../core";
 import { ApiError } from "../../../core/net";
+import { load } from "../lists/keep";
+import { cleanCreators, cleanWatches } from "./items";
 import { isDue, K } from "./model";
 import { inbox, items, trades } from "./steps";
 import type { Get, Job } from "./show";
@@ -21,8 +23,15 @@ export type Status = "off" | "backoff" | "offline" | "toosoon" | "loggedout" | "
 export type Meta = { lastTrades?: number; lastItems?: number; lastMsgs?: number; backoffUntil?: number; backoffStep?: number; pause?: Partial<Record<Name, { until: number; step: number }>>; status?: Status; statusAt?: number };
 export type Deps = { now: number; online: boolean; get: Get; /** Who is signed in. null: nobody. */ user(): Promise<number | null>; ask: Job["ask"] };
 
-/** The alarm follows the settings. */
-export const wanted = (get: Get): boolean => NAMES.some((n) => get(TURNS[n].on) === true);
+/** Is the alarm needed? An empty watch list needs none. No request: with an account nobody knows yet, one check finds out. */
+export async function needed(get: Get, known: () => Promise<number | null>): Promise<boolean> {
+  if (get("notify.trades") === true || get("notify.messages") === true) return true;
+  if (get("notify.items") !== true) return false;
+  const user = await known();
+  if (!user) return true;
+  const got = await load(user, K.items, K.creators);
+  return cleanWatches(got[K.items]).length > 0 || get("notify.newReleases") === true && cleanCreators(got[K.creators]).length > 0;
+}
 /** A check that is off forgets what it knew, for every account: switched on again it starts with a silent look, not with old news. */
 export async function forget(get: Get): Promise<void> {
   const off = (id: SettingId) => get(id) !== true, bases: string[] = [

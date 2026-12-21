@@ -3,7 +3,8 @@ import { h, type Ctx } from "../../core";
 import { thumb } from "../../core/lookups";
 import { read } from "../../core/net";
 import { id, rows, text } from "./parse.shared";
-import { CONTENT, enter, FRIENDS, HEADING, people } from "./page.shared";
+import { CONTENT, enter, FRIENDS, HEADING } from "./page.shared";
+import { people } from "./people.shared";
 import { enterAll, picture, sideways } from "./row.shared";
 
 const CSS = `
