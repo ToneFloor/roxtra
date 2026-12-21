@@ -1,15 +1,5 @@
-import type { Child, Collapse, Glide, Reorder, Swap } from "../api";
-import { add, attr, focused, h } from "../dom";
-import { onScreen } from "./enter";
-import { EASE, MS, moving, pose, run, still, type Job } from "./engine";
-
-export const glide: Glide = (hl, to) => {
-  const box = (e: HTMLElement) => ({ x: e.offsetLeft, y: e.offsetTop, w: e.offsetWidth, h: e.offsetHeight }), b = box(to), a = hl.style.width ? box(hl) : null, now = moving(hl) ? pose(hl) : null;
-  Object.assign(hl.style, { left: `${b.x}px`, top: `${b.y}px`, width: `${b.w}px`, height: `${b.h}px`, transformOrigin: "0 0" });
-  if (!a?.w || (a.x === b.x && a.y === b.y && a.w === b.w)) return;
-  // from the size and place it is drawn at now, even in the middle of an older glide
-  void run([{ el: hl, from: { x: a.x + (now?.x ?? 0) - b.x, y: a.y + (now?.y ?? 0) - b.y, sx: (a.w * (now?.sx ?? 1)) / b.w, sy: (a.h * (now?.sy ?? 1)) / b.h }, exact: true, ms: MS.base, ease: EASE.enter }]);
-};
+import type { Child, Collapse, EnterAll, Reorder, Swap } from "../api";
+import { add, attr, AWAY, EASE, focused, h, isStill as still, moving, MS, onScreen, pose, run, type Job } from "../index";
 
 const isEl = (n: Node): n is HTMLElement => n instanceof HTMLElement;
 const own = (c: Element) => !c.hasAttribute("data-rx-leaving");
@@ -109,3 +99,10 @@ function refocus(box: HTMLElement): void { box.tabIndex = -1; box.focus({ preven
 
 /** Fill `box` the first time, without motion: nothing animates on load. */
 export const fill = (box: HTMLElement, kid: Child): void => { const p = h("div", { class: "k-pane" }); add(p, kid); box.replaceChildren(p); };
+
+const STEP = 15, WAIT = 8; // the last one lands after 8 * 15 + 180 = 300 ms, however long the list is
+export const enterAll: EnterAll = (els) => {
+  if (still()) return Promise.resolve(true);
+  const shown = [...els].filter((el) => onScreen(el.getBoundingClientRect()));
+  return run(shown.map((el, i) => ({ el, from: AWAY.down, ease: EASE.enter, delay: Math.min(i, WAIT) * STEP })));
+};

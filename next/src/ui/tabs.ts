@@ -1,10 +1,6 @@
 import type { Child, Choice, Handle, Segments, Tabs, TabsOptions } from "./api";
-import { attr, h, uid } from "./dom";
-import { real } from "./guard";
-import { icon } from "./icons";
-import { EASE, MS, run } from "./motion/engine";
-import { fill, glide, swap } from "./motion/layout";
-import { use } from "./style";
+import { attr, EASE, glide, h, icon, MS, real, run, uid, use } from "./index";
+import { fill, swap } from "./motion/layout";
 
 const CSS = `
 .k-tb{display:flex;gap:4px;margin-bottom:16px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;box-shadow:inset 0 -1px var(--rx-line)}

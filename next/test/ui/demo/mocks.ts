@@ -1,5 +1,5 @@
 // Three real screens, drawn with the kit only. Names and numbers are made up.
-import * as ui from "../../../src/ui/index";
+import * as ui from "./all";
 const { h } = ui;
 
 const SHELL = `.top{position:sticky;top:0;z-index:1;height:48px;background:var(--rx-surface-1);box-shadow:0 1px var(--rx-line)}.top>div{display:flex;align-items:center;gap:28px;max-width:1160px;height:100%;margin:0 auto;padding:0 24px;font-weight:600;color:var(--rx-text-strong)}.top i{display:block;width:64px;height:10px;border-radius:5px;background:var(--rx-surface-3)}.top i:first-child{width:26px;height:26px;border-radius:7px}.top i:last-child{margin-left:auto;width:28px;height:28px;border-radius:50%}
