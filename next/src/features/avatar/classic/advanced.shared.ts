@@ -10,7 +10,7 @@ import { sortable } from "../../../ui/list.shared";
 import { addMany, getRules, gridCaps, isLayered, layerSequence, onWorn, placeLayer, wornNow, type Edit, type Look, type Rules, type WAsset } from "../api/avatar.shared";
 import { findPasted } from "../api/items.shared";
 import { askAndWear, wearNow, type Answer } from "../ask.shared";
-import { AXES, canRefine, refineBounds, refineOf, REFINE_DEFAULT, withRefine, type Refine } from "../look/refine";
+import { mergeRefine, AXES, canRefine, refineBounds, refineOf, REFINE_DEFAULT, withRefine, type Refine } from "../look/refine";
 import { failed } from "../view.shared";
 import { onTouched, redraw } from "./page.shared";
 
@@ -60,15 +60,15 @@ export function advanced(ctx: Ctx, say: Report): HTMLElement {
 
   // ── one row ──
   function adjust(a: WAsset): HTMLElement {
-    const bounds = refineBounds(rules, a.assetType.name), draft: Refine = structuredClone(refineOf(a)), box = h("div");
+    const bounds = refineBounds(rules, a.assetType.name), was = refineOf(a), draft: Refine = structuredClone(was), box = h("div");
     const show = (k: (typeof GROUPS)[number]["value"]) => h("div", null, AXES.map((x) => {
       const [min, max] = bounds[k][x];
       return slider({ label: x, min, max, step: k === "rotation" ? 1 : 0.01, value: draft[k][x], format: (v) => k === "rotation" ? `${Math.round(v)}°` : v.toFixed(2), onInput: (v) => { draft[k][x] = v; } }).el;
     }));
-    const save = (r: Refine, done: string) => { editing = 0; void act((cur) => { const w = withRefine(cur.assets, a.id, r, rules); return "error" in w ? w : { ...cur, assets: w.assets }; }, done, [a.id]); };
+    const save = (make: (now: Refine) => Refine, done: string) => { editing = 0; void act((cur) => { const it = cur.assets.find((x) => x.id === a.id), w = withRefine(cur.assets, a.id, make(it ? refineOf(it) : was), rules); return "error" in w ? w : { ...cur, assets: w.assets }; }, done, [a.id]); };
     box.append(show("position"));
     return h("div", { class: "edit" }, segments({ label: "What to change", value: "position", choices: [...GROUPS], onChange: (k) => { void swap(box, show(k), { from: "fade" }); } }).el, box,
-      h("div", { class: "row" }, button({ label: "Apply", size: "s", onPress: () => save(draft, `Adjusted ${a.name}`) }).el, button({ label: "Reset", kind: "quiet", size: "s", onPress: () => save(REFINE_DEFAULT, `Reset ${a.name}`) }).el));
+      h("div", { class: "row" }, button({ label: "Apply", size: "s", onPress: () => save((now) => mergeRefine(was, draft, now), `Adjusted ${a.name}`) }).el, button({ label: "Reset", kind: "quiet", size: "s", onPress: () => save(() => REFINE_DEFAULT, `Reset ${a.name}`) }).el));
   }
   function row(a: WAsset, layered: boolean): HTMLElement {
     const grip = layered ? iconButton({ icon: iGrip, label: `Move ${a.name}`, kind: "quiet", size: "s" }).el : null;

@@ -7,7 +7,6 @@ import type { Life } from "../../core/net";
 import { lists } from "./lists/doors.shared";
 import type { Saved } from "./lists/saved";
 import type { Activity, ActivityOp } from "./notify/activity";
-import type { Job } from "./notify/show";
 import type { Found } from "./search/exact";
 
 export type { Creator, HiddenGame, HiddenOp, HiddenState, Maker, Rules } from "./lists/hidden";
@@ -50,10 +49,3 @@ export const onActivity = async (uid: number, run: () => void): Promise<() => vo
 export type { Activity, ActivityOp } from "./notify/activity";
 /** A profile or community link, or a bare id (then `fallback` says which kind). null: neither. */
 export const readCreator = async (text: string, fallback: "User" | "Group"): Promise<{ id: number; type: "User" | "Group" } | null> => (await import("./notify/activity")).parseCreatorInput(text, fallback);
-
-// ── worker only: friend notifications ride on the presence check of `servers`, once a minute ──
-//   const ids = await friendIds({ user, get });        who to ask about besides the user; empty while notify.friends is off
-//   await friendsSeen({ user, now, get, ask }, answer, ids);   the raw presence answer: saves "last seen" and the log, and shows the pop-ups
-export const friendIds = async (job: Pick<Job, "user" | "get">): Promise<number[]> => (await import("./notify/steps")).friendIds(job);
-export const friendsSeen = async (job: Job, answer: unknown, ids: readonly number[]): Promise<void> => (await import("./notify/steps")).friends(job, answer, ids);
-export type { Job } from "./notify/show";

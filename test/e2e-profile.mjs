@@ -11,7 +11,7 @@ const ctx = await launchTempContext("rx-prof-", { channel: "chromium", headless:
 const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${ok ? "" : x}`); };
 const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token", "access-control-allow-methods": "GET,POST,OPTIONS" };
 const json = (r, body, status = 200) => r.fulfill({ status, contentType: "application/json", headers: cors, body: JSON.stringify(body) });
-const PX = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+const PX = "https://tr.rbxcdn.com/px.gif"; // pictures come from Roblox's own servers only
 
 const TYPES = { 8: "Hat", 11: "Shirt", 64: "T-Shirt Accessory", 27: "Torso" };
 const worn = Array.from({ length: 20 }, (_, i) => { const id = i === 0 ? 11 : i === 1 ? 64 : i === 2 ? 27 : 8; return { id: 1000 + i, name: `Item ${i}`, assetType: { id, name: TYPES[id] } }; });
@@ -25,6 +25,7 @@ const offers = {
 };
 const inv = []; const fr = { calls: 0, heads: [], n: 12 }; let avatarFails = false, canView = () => [{ canView: true }];
 await routeProfiles(ctx);
+await ctx.route(PX, (r) => r.fulfill({ contentType: "image/gif", body: Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64") }));
 await ctx.route(/^https:\/\/[a-z]+\.roblox\.com\/(?!users\/\d+\/profile)/, (r) => {
   const u = new URL(r.request().url());
   if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors });
@@ -65,7 +66,8 @@ try {
   check("Roblox's own carousel is hidden, not removed", await page.$eval(".profile-currently-wearing>.profile-carousel", (e) => getComputedStyle(e).display === "none"));
   const tabs = await page.$$eval("#rx-wear .rx-cats button", (bs) => bs.map((b) => b.textContent));
   check("tabs: only categories in use, layered clothes under Clothing", tabs.join() === "All,Accessories,Clothing,Body", tabs.join());
-  const vis = (sel) => page.$eval(sel, (e) => e.offsetWidth > 0); // really on screen, not just the hidden attribute
+  // really on screen, not just the hidden attribute. Arrows fade in 180 ms, so the answer is taken once nothing in that row moves any more
+  const vis = (sel) => page.$eval(sel, async (e) => { await new Promise(requestAnimationFrame); await Promise.allSettled(e.getAnimations().map((a) => a.finished)); return e.checkVisibility({ visibilityProperty: true, opacityProperty: true }); });
   check("one row: every item on the same line, wider than the box", await page.$$eval("#rx-wear .item-card", (cs) => new Set(cs.map((c) => c.offsetTop)).size === 1 && cs.length === 20) && await page.$eval("#rx-wear .rx-wr-row", (r) => r.scrollWidth > r.clientWidth));
   check("at the start: right arrow only", !(await vis("#rx-wear .rx-prev")) && await vis("#rx-wear .rx-next"));
   await page.click("#rx-wear .rx-next"); await page.waitForFunction(() => document.querySelector("#rx-wear .rx-wr-row").scrollLeft > 100);
@@ -134,7 +136,7 @@ try {
   canView = () => [{ canView: false }]; await open("#rx-pinv"); await page.locator("#rx-pinv").scrollIntoViewIfNeeded();
   await page.waitForFunction(() => /private/.test(document.querySelector("#rx-pinv .rx-pi-grid").textContent), null, { timeout: 10000 });
   await page.locator("#rx-pinv .rx-cats button", { hasText: "Outfits" }).click();
-  check("private inventory: the Outfits tab still works", !!(await page.waitForSelector("#rx-pinv .rx-ocard", { timeout: 10000 }).catch(() => null)));
+  check("private inventory: the Outfits tab still works", !!(await page.waitForSelector("#rx-pinv button.tile[data-id]", { timeout: 10000 }).catch(() => null)));
   await page.click("#rx-pinv .rx-pi-tg"); await page.waitForTimeout(300); await open("#rx-pinv"); await page.waitForTimeout(600);
   check("closed again: remembered, nothing requested", inv.length === 0 && await page.$eval("#rx-pinv", (e) => e.classList.contains("rx-min")));
 

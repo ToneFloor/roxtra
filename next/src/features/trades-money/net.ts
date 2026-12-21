@@ -1,6 +1,6 @@
 // What every part of this area uses from the core's requests, plus one sentence for the user when something fails.
 import { ApiError } from "../../core/net";
-export { ApiError, freshViewer, read, viewer, whoIs, write, type Life, type Outcome } from "../../core/net";
+export { ApiError, freshViewer, read, sleep, viewer, whoIs, write, type Life, type Outcome } from "../../core/net";
 
 export const isAbort = (e: unknown): boolean => (e as Error | null)?.name === "AbortError";
 export const statusOf = (e: unknown): number => (e instanceof ApiError ? e.status : 0);
