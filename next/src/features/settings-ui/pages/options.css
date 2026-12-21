@@ -1,0 +1,4 @@
+/* Before the script runs: the right background, so nothing flashes. */
+:root{color-scheme:light dark}
+html{scrollbar-gutter:stable}
+body{margin:0;background:light-dark(#fff,#121215)}

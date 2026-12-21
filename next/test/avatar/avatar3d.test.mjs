@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { load } from "../kit.mjs";
-const m = await load(null, { code: `export * from "./features/avatar/viewer/model"; export * from "./features/avatar/viewer/obj";` });
+const m = await load(null, { code: `export * from "./features/avatar/viewer/model.shared"; export * from "./features/avatar/viewer/obj";` });
 
 // hashUrl: (31 XOR char codes) % 8, full URLs untouched
 let n = 31; for (const ch of "abc123") n ^= ch.charCodeAt(0);
