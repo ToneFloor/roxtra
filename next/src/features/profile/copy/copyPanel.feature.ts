@@ -2,7 +2,8 @@
 // The Copy outfit window: every item of a look with what it costs and whether you own it. Buying goes through the one payment gate and wearing
 // through the avatar area; both ask first. Everything is in a closed root, and only real presses count (the kit checks).
 import { h, type Ctx, type Feature, type Start } from "../../../core";
-import { thumb, viewer } from "../../../core/net";
+import { freshViewer, whoIs } from "../../../core/net";
+import { thumb } from "../../../core/lookups";
 import { button, enter, icon, mask } from "../../../ui";
 import { rollingNumber, skeleton } from "../../../ui/flow.shared";
 import { checkbox } from "../../../ui/forms.shared";
@@ -143,7 +144,7 @@ function panel(page: Ctx, t: CopyTarget): Panel {
 
   async function tryOn(): Promise<void> {
     if (!want) return;
-    if (await viewer() !== me) throw new Error("Your Roblox account changed. Nothing was changed. Close this and open it again.");
+    if (await freshViewer(ctx) !== me) throw new Error("Your Roblox account changed. Nothing was changed. Close this and open it again.");
     const own = new Set(all.filter((l) => l.kind === "Asset" && l.status === "owned").map((l) => l.id)), { look: next } = ownedLook(want.look, own, await wearing(ctx));
     const end = await offerLook(page, next, { title: "Wear what you own of this look?" });
     if (end === "cancelled" || !open) return;
@@ -189,7 +190,7 @@ function panel(page: Ctx, t: CopyTarget): Panel {
 
   // ── loading ──
   async function load(): Promise<void> {
-    me = await viewer();
+    me = await whoIs(ctx);
     want = await wanted(ctx, t);
     what.textContent = want.title;
     void want.picture.then((u) => { if (u) { pic.src = u; void enter(pic, { from: "fade" }); } }, () => {});

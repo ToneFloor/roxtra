@@ -7,7 +7,7 @@ import { enter, pageCss, USERNAME } from "./page.shared";
 export const feature: Feature = { on: "profile.followsYou", pages: ["profile"], when: "dom" };
 
 export const start: Start = async (ctx) => {
-  const uid = ctx.page.id, me = await viewer();
+  const uid = ctx.page.id, me = viewer();
   if (!uid || !me || me === uid) return;
   const yes = await read(ctx, "https://friends.roblox.com/v1/user/following-exists", { body: { targetUserIds: [uid] }, private: true, retry: false, parse: (r) => parseFollows(r, uid) });
   if (yes !== true || !await ctx.find(USERNAME)) return;

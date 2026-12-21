@@ -10,7 +10,7 @@ export const feature: Feature = { on: { all: ["profileExtras.enabled", "profileE
 const PILL = "relative flex justify-center items-center radius-circle stroke-none padding-left-medium padding-right-medium height-800 text-label-medium bg-shift-300 content-action-utility";
 
 export const start: Start = async (ctx) => {
-  const uid = ctx.page.id, me = await viewer();
+  const uid = ctx.page.id, me = viewer();
   if (!uid || !me || me === uid) return;
   const { friendsSince: at } = await insights(ctx, uid, "tc_info_boost");
   if (!at || !await ctx.find(COUNTS)) return;

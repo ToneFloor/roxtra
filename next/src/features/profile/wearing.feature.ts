@@ -1,7 +1,8 @@
 // Currently Wearing in one row with category tabs, prices and the price of the whole look, drawn with Roblox's own item cards. Roblox's carousel
 // stays in the page, only hidden while ours is there: when our data fails, people see Roblox's.
 import { h, type Feature, type Start } from "../../core";
-import { read, thumb } from "../../core/net";
+import { read } from "../../core/net";
+import { thumb } from "../../core/lookups";
 import { byCategory, parseWorn, type Worn } from "./looks";
 import { categories, enter, enterAll, HEADING, picture, sideways, WORN } from "./page.shared";
 import { lookCost, offersUrl, parseOffers, priceOf, type Offer } from "./price";
@@ -34,7 +35,7 @@ const line = (o: Offer | undefined): (Node | string)[] => {
 export const start: Start = async (ctx) => {
   const uid = ctx.page.id;
   if (!uid) return;
-  const [host, items] = await Promise.all([ctx.find(WORN), read(ctx, `https://avatar.roblox.com/v1/users/${uid}/avatar`, { parse: parseWorn, ttl: 300_000 }).catch(() => null)]);
+  const [host, items] = await Promise.all([ctx.find(WORN), read(ctx, `https://avatar.roblox.com/v1/users/${uid}/avatar`, { parse: parseWorn, maxAge: 300_000 }).catch(() => null)]);
   if (!host || !items?.length) return;
   ctx.style(CSS);
 

@@ -15,8 +15,8 @@ const CSS = `
 
 export const start: Start = async (ctx) => {
   const uid = ctx.page.id;
-  if (!uid || !await viewer()) return;
-  const links = await read(ctx, "https://apis.roblox.com/profile-platform-api/v1/profiles/get", { ttl: 300_000, retry: false, parse: parseSocial,
+  if (!uid || !viewer()) return;
+  const links = await read(ctx, "https://apis.roblox.com/profile-platform-api/v1/profiles/get", { maxAge: 300_000, retry: false, parse: parseSocial,
     body: { profileId: String(uid), profileType: "User", components: [{ component: "About" }], includeComponentOrdering: false } });
   if (!links.length || !await ctx.find(MORE)) return;
   pageCss(CSS);

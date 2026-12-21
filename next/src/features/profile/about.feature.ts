@@ -1,7 +1,8 @@
 // Our sections in Roblox's About dialog ("more" on a profile). Loaded when that button is pointed at, so nothing is asked before.
 // Adapted from RoValra (GPL-3.0) src/content/features/profile, https://github.com/NotValra/RoValra. Modified for Roxtra.
 import { h, type Child, type Ctx, type Feature, type Start } from "../../core";
-import { read, thumb, viewer } from "../../core/net";
+import { read, viewer } from "../../core/net";
+import { thumb } from "../../core/lookups";
 import { noteBox, readNote, saveNote } from "./note";
 import { ABOUT_HEAD, dateText, enter, insights, memberships, MORE, pageCss, picture } from "./page.shared";
 import { compact, id, parseGameIds, parseGameStats, parseOnline, parseOwned, parseVerified, rows, span, text } from "./parse.shared";
@@ -36,7 +37,7 @@ async function creator(ctx: Ctx, uid: number): Promise<string> {
     ids.push(...r.ids); next = r.next;
   } while (next && ++page < 4);
   const parts: Promise<{ playing: number; visits: number }>[] = [];
-  for (let i = 0; i < ids.length; i += 50) parts.push(read(ctx, `https://games.roblox.com/v1/games?universeIds=${ids.slice(i, i + 50).join(",")}`, { ttl: 60_000, parse: parseGameStats }));
+  for (let i = 0; i < ids.length; i += 50) parts.push(read(ctx, `https://games.roblox.com/v1/games?universeIds=${ids.slice(i, i + 50).join(",")}`, { maxAge: 60_000, parse: parseGameStats }));
   const [own, ...stats] = await Promise.all([memberships(ctx, uid).then((r) => parseOwned(r, uid)).catch(() => null), ...parts]);
   const sum = (k: "playing" | "visits") => compact(stats.reduce((n, s) => n + s[k], 0));
   return [...(ids.length ? [`${sum("playing")} playing now`, `${sum("visits")} visits`, `${ids.length}${next ? "+" : ""} experience${ids.length === 1 ? "" : "s"}`] : []),
@@ -67,8 +68,8 @@ function fill(ctx: Ctx, root: HTMLElement, dialog: Element, uid: number, me: num
 
   if (more) {
     const shown = () => !!dialog.querySelector("[data-testid*=join-date i],.profile-join-date") || [...dialog.querySelectorAll("span,dt,h3")].some((e) => !root.contains(e) && /^(?:join(?:ed)? date|date joined|joined)\b/i.test(e.textContent?.trim() ?? ""));
-    if (!shown()) quiet(read(ctx, `https://users.roblox.com/v1/users/${uid}`, { ttl: 300_000, parse: (r) => Date.parse(text((r as { created?: unknown } | null)?.created, 40)) }).then((at) => { if (at > 0 && !shown()) joined(`${dateText(at)} (${span(at, Date.now()) || "today"})`); }));
-    if (other) quiet(read(ctx, "https://presence.roblox.com/v1/presence/users", { body: { userIds: [uid] }, ttl: 20_000, retry: false, parse: (r) => parseOnline(r, uid, Date.now()) }).then((t) => { if (t) online(t); }));
+    if (!shown()) quiet(read(ctx, `https://users.roblox.com/v1/users/${uid}`, { maxAge: 300_000, parse: (r) => Date.parse(text((r as { created?: unknown } | null)?.created, 40)) }).then((at) => { if (at > 0 && !shown()) joined(`${dateText(at)} (${span(at, Date.now()) || "today"})`); }));
+    if (other) quiet(read(ctx, "https://presence.roblox.com/v1/presence/users", { body: { userIds: [uid] }, maxAge: 20_000, retry: false, parse: (r) => parseOnline(r, uid, Date.now()) }).then((t) => { if (t) online(t); }));
   }
   if (other && (friends || more)) quiet(insights(ctx, uid, "tc_info_boost").then(async (i) => {
     if (friends && i.mutual.length) mutual(mutuals(ctx, i.mutual));
@@ -76,7 +77,7 @@ function fill(ctx: Ctx, root: HTMLElement, dialog: Element, uid: number, me: num
     if (!more || !i.friendsSince) return;
     const { playedTogether: u } = await insights(ctx, uid, "profile_info_boost");
     if (!u) return;
-    const game = await read(ctx, `https://games.roblox.com/v1/games?universeIds=${u}`, { ttl: 300_000, parse: (r) => { const g = rows(r).find((x) => x["id"] === u), place = id(g?.["rootPlaceId"]); return place ? { place, name: text(g?.["name"], 100) || "Untitled experience" } : null; } });
+    const game = await read(ctx, `https://games.roblox.com/v1/games?universeIds=${u}`, { maxAge: 300_000, parse: (r) => { const g = rows(r).find((x) => x["id"] === u), place = id(g?.["rootPlaceId"]); return place ? { place, name: text(g?.["name"], 100) || "Untitled experience" } : null; } });
     if (game) together(h("a", { href: `/games/${game.place}/-` }, game.name));
   }));
   if (extras && ctx.get("profileExtras.creator")) quiet(creator(ctx, uid).then((t) => { if (t) made(t); }));
@@ -84,7 +85,7 @@ function fill(ctx: Ctx, root: HTMLElement, dialog: Element, uid: number, me: num
     const box = noteBox(n, (t) => saveNote(me, uid, t));
     flush = box.flush; note(box.el);
   }, () => note("Your notes can't be read right now. They are not changed."));
-  if (me !== null && ctx.get("profile.idVerified")) quiet(read(ctx, `https://apis.roblox.com/talent/v1/users/verification?userIds=${uid}`, { ttl: 600_000, retry: false, parse: (r) => parseVerified(r, uid) }).then((v) => {
+  if (me !== null && ctx.get("profile.idVerified")) quiet(read(ctx, `https://apis.roblox.com/talent/v1/users/verification?userIds=${uid}`, { maxAge: 600_000, retry: false, parse: (r) => parseVerified(r, uid) }).then((v) => {
     if (v !== null) verified(h("div", { class: v && "rx-idv-on" }, v ? "ID verified" : "Not ID verified")).id = "rx-idv";
   }));
   return () => flush();
@@ -93,7 +94,7 @@ function fill(ctx: Ctx, root: HTMLElement, dialog: Element, uid: number, me: num
 export const start: Start = async (ctx) => {
   const uid = ctx.page.id;
   if (!uid) return;
-  const me = await viewer();
+  const me = viewer();
   pageCss(CSS);
   // Roblox builds this dialog anew every time
   ctx.each(ABOUT_HEAD, (head) => {

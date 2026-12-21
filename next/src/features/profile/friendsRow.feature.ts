@@ -1,7 +1,8 @@
 // Roblox shows no Friends section on some profiles. There we add one row of friends. Never two lists: if Roblox's comes late, order.feature
 // hides ours (`#rx-friends` rule below).
 import { h, type Ctx, type Feature, type Start } from "../../core";
-import { read, thumb } from "../../core/net";
+import { read } from "../../core/net";
+import { thumb } from "../../core/lookups";
 import { id, rows, text } from "./parse.shared";
 import { CONTENT, enter, enterAll, FRIENDS, HEADING, people, picture, sideways } from "./page.shared";
 
@@ -31,7 +32,7 @@ export const start: Start = async (ctx) => {
   if (!uid || !await ctx.find(CONTENT, 25_000)) return;
   await settled(ctx);
   if (document.querySelector(FRIENDS)) return;
-  const list = (await read(ctx, `https://friends.roblox.com/v1/users/${uid}/friends`, { ttl: 300_000,
+  const list = (await read(ctx, `https://friends.roblox.com/v1/users/${uid}/friends`, { maxAge: 300_000,
     parse: (r) => rows(r).flatMap((f) => { const n = id(f["id"]); return n ? [{ id: n, name: text(f["displayName"], 60) || text(f["name"], 40) }] : []; }) })).slice(0, 100);
   if (!list.length || document.querySelector(FRIENDS)) return;
   // Roblox often leaves the names out

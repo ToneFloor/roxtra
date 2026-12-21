@@ -2,7 +2,7 @@
 // Roblox settings, Privacy tab: pick several blocked people and unblock them. Nothing is asked from Roblox until the window opens, and nobody is
 // unblocked before a confirm that names them.
 import { h, type Ctx, type Feature, type Start } from "../../../core";
-import { read, viewer, write } from "../../../core/net";
+import { freshViewer, read, write } from "../../../core/net";
 import { button, enter, mask, mount } from "../../../ui";
 import { emptyState, skeleton } from "../../../ui/flow.shared";
 import { checkbox, searchField } from "../../../ui/forms.shared";
@@ -42,15 +42,15 @@ const WORDS: Record<State, string> = { waiting: "Waiting", working: "Unblockingâ
 
 function panel(page: Ctx): { close(): void } {
   const view = new AbortController(), ctx: Ctx = { ...page, signal: AbortSignal.any([page.signal, view.signal]) };
-  let me: number | null = null, all: Who[] = [], shown: Who[] = [], whole = true, words = "", running = false, halted = false;
+  let me: number | null = null, all: Who[] = [], shown: Who[] = [], whole = true, words = "", running = false, halt = new AbortController();
   const chosen = new Set<number>(), states = new Map<number, { s: State; text: string }>();
 
   const box = h("div", { style: { minHeight: "360px" } }, skeleton("text", { count: 8, height: 32 })), said = h("p", { class: "ub-said", role: "status" });
   const go = button({ label: "Unblock", kind: "danger", disabled: true, onPress: () => void unblock() });
-  const stop = button({ label: "Stop", onPress: () => { halted = true; stop.set({ label: "Stopping", disabled: true }); } });
+  const stop = button({ label: "Stop", onPress: () => { halt.abort(); stop.set({ label: "Stopping", disabled: true }); } });
   const back = button({ label: "Back to the list", onPress: () => { states.clear(); pick(); } });
   const only = (...on: (typeof go)[]) => { for (const b of [go, stop, back]) b.el.hidden = !on.includes(b); };
-  const win = openDialog({ title: "Unblock people", closed: true, css: CSS, body: box, actions: [stop.el, back.el, go.el], onClose: () => { halted = true; view.abort(); } });
+  const win = openDialog({ title: "Unblock people", closed: true, css: CSS, body: box, actions: [stop.el, back.el, go.el], onClose: () => view.abort() });
   only(go);
 
   const tell = (text: string) => { said.textContent = text; void enter(said, { from: "up" }); };
@@ -82,14 +82,14 @@ function panel(page: Ctx): { close(): void } {
   async function load(): Promise<void> {
     said.textContent = "";
     box.replaceChildren(skeleton("text", { count: 8, height: 32 }));
-    me = await viewer();
+    me = await freshViewer(ctx);
     if (!me) return problem("You are logged out", "Log in to Roblox to see who you have blocked.");
     const got = await reading();
     if (view.signal.aborted) return;
     if (!got) return problem("Your blocked list can't be read", "Roblox did not send it. Try again in a minute.");
     const names = await people(ctx, got.ids).catch(() => null); // without names the ids still work
     if (view.signal.aborted) return;
-    if (await viewer() !== me) return problem("Your Roblox account changed", "Load the list again for this account.");
+    if ((await freshViewer(ctx)) !== me) return problem("Your Roblox account changed", "Load the list again for this account.");
     all = got.ids.map((id) => { const p = names?.get(id); return { id, label: !p ? `User ${id}` : p.displayName === p.name ? `@${p.name}` : `${p.displayName} (@${p.name})` }; });
     whole = got.complete;
     pick();
@@ -101,20 +101,23 @@ function panel(page: Ctx): { close(): void } {
     if (!await confirm({ title: `Unblock ${many(who.length)}?`, danger: true, confirm: `Unblock ${who.length}`, body: [
       h("p", null, "They can find you and write to you again."), mask(h("p", { style: { maxHeight: "30vh", overflow: "auto", overflowWrap: "anywhere" } }, who.map((p) => p.label).join(", ")), "friends"),
     ] }) || view.signal.aborted) return;
-    running = true; halted = false;
-    let why: "you" | "account" | null = null, ended = 0;
+    running = true; halt = new AbortController();
+    let why = null as "you" | "account" | null, ended = 0;
     const set = (id: number, s: State, text = WORDS[s]) => { states.set(id, { s, text }); table.refresh(); };
     stop.set({ label: "Stop", disabled: false }); only(stop);
     for (const p of who) states.set(p.id, { s: "waiting", text: WORDS.waiting });
     table.items(who); table.refresh();
     box.replaceChildren(h("div", { class: "ub-top" }, said), table.el);
     tell(`0 of ${who.length} done`);
-    const ids = who.map((p) => p.id), end = await runBulkUnblock(ids, (id) => write(page, `${API}/${id}/unblock-user`, { as }), {
-      canContinue: async () => { if (halted) why ??= "you"; else if (await viewer() !== as) why ??= "account"; return !why; },
-      onStatus: (id, s, info) => { set(id, s, info ?? WORDS[s]); if (s !== "waiting" && s !== "working") said.textContent = `${++ended} of ${who.length} done`; },
-    });
+    const ids = who.map((p) => p.id), end = await runBulkUnblock({ signal: AbortSignal.any([view.signal, halt.signal]) }, ids, async (id) => {
+      const o = await write(page, `${API}/${id}/unblock-user`, { as });
+      if (o.state === "refused" && o.why === "account") why = "account";
+      return o;
+    }, (id, s, info) => { set(id, s, info ?? WORDS[s]); if (s !== "waiting" && s !== "working") said.textContent = `${++ended} of ${who.length} done`; });
     running = false;
     if (view.signal.aborted) return;
+    if (!end) { only(back); return tell("Another list of changes is still running in this tab. Nothing was sent. Try again when it is done."); }
+    if (halt.signal.aborted) why ??= "you";
     const reason = stopReason(end, why);
     // what was sent is not what happened: only the list itself says who is unblocked
     tell("Checking your blocked list");

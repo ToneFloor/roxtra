@@ -1,7 +1,8 @@
 // Gives banned friends their real name and avatar back. Roblox's own nodes stay as they are: ours go next to them and theirs are hidden, so
 // taking ours away is a full undo, and a card that Roblox uses again for someone else starts clean.
 import { h, type Feature, type Start } from "../../../core";
-import { batch, read, thumb } from "../../../core/net";
+import { thumb } from "../../../core/lookups";
+import { read } from "../../../core/net";
 import { enter, mask } from "../../../ui";
 import { lateMark } from "../late.shared";
 import { people } from "../page.shared";
@@ -27,12 +28,11 @@ type Who = Person & { banned: boolean };
 
 export const start: Start = (ctx) => {
   ctx.style(CSS);
-  const name = batch<number, Person>({ max: 200, load: (ids) => people(ctx, ids) });
   let turn: Promise<unknown> = Promise.resolve(); // blank cards are asked about one by one
-  const user = (id: number): Promise<Who | null> => { const p = turn.then(() => read(ctx, `https://users.roblox.com/v1/users/${id}`, { ttl: 600_000, parse: (v) => parseUser(v, id) })); turn = p.catch(() => {}); return p; };
+  const user = (id: number): Promise<Who | null> => { const p = turn.then(() => read(ctx, `https://users.roblox.com/v1/users/${id}`, { maxAge: 600_000, parse: (v) => parseUser(v, id) })); turn = p.catch(() => {}); return p; };
   const who = async (hit: Hit): Promise<Who | null> => {
     if (hit.why === "ask") return user(hit.id);
-    const p = await name(hit.id);
+    const p = (await people(ctx, [hit.id])).get(hit.id);
     return p && !noRealName(p.name) && !noRealName(p.displayName) && isGone(hit.why, hit.name.textContent ?? "", p) ? { ...p, banned: true } : null;
   };
 

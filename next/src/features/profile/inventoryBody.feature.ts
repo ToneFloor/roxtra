@@ -1,6 +1,7 @@
 // Somebody's inventory: seven categories, 25 items a page. Read only. Category idea from BTRoblox; code, look and icons are ROXTRA's own.
 import { h, type Feature, type Start } from "../../core";
-import { read, thumb } from "../../core/net";
+import { read } from "../../core/net";
+import { thumb } from "../../core/lookups";
 import { box } from "./inventoryBox.shared";
 import { categories, denied, enter, enterAll, pageCss, picture, real } from "./page.shared";
 import { id, obj, rows, text } from "./parse.shared";
@@ -78,5 +79,5 @@ export const start: Start = (ctx) => {
   box.fold = (open) => { host.hidden = !open; if (open) void enter(host, { from: "up" }); };
   ctx.undo(() => { box.fold = null; });
   // a failed or refused check is not "private": the list itself says so
-  void read(ctx, `https://inventory.roblox.com/v1/users/${uid}/can-view-inventory`, { ttl: 300_000, retry: false, parse: (r) => obj(r)?.["canView"] === false }).catch(() => false).then((no) => { if (ctx.signal.aborted) return; closed = no; void show(); });
+  void read(ctx, `https://inventory.roblox.com/v1/users/${uid}/can-view-inventory`, { maxAge: 300_000, retry: false, parse: (r) => obj(r)?.["canView"] === false }).catch(() => false).then((no) => { if (ctx.signal.aborted) return; closed = no; void show(); });
 };

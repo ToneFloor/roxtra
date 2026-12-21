@@ -1,6 +1,7 @@
 // Copy outfit, the asking part. Only reads. Each step that fails is told apart from "no": see lines.ts.
 import type { Ctx } from "../../../core";
-import { read, thumb } from "../../../core/net";
+import { read } from "../../../core/net";
+import { thumb } from "../../../core/lookups";
 import { readAvatar, readOutfitLook, type Look } from "../../avatar/public.shared";
 import type { CopyTarget } from "../copy.shared";
 import { people } from "../page.shared";
@@ -11,12 +12,12 @@ export type Wanted = { title: string; look: Look; items: TargetItem[]; picture: 
 const itemsOf = (look: Look): TargetItem[] => look.assets.map((a) => ({ id: a.id, name: a.name, typeId: a.assetType.id }));
 /** The look to copy. Rejects when any part of it can't be read. */
 export async function wanted(ctx: Ctx, t: CopyTarget): Promise<Wanted> {
-  if (t.outfit) return read(ctx, `https://avatar.roblox.com/v3/outfits/${t.outfit}/details`, { ttl: 60_000, parse: (raw) => {
+  if (t.outfit) return read(ctx, `https://avatar.roblox.com/v3/outfits/${t.outfit}/details`, { maxAge: 60_000, parse: (raw) => {
     const look = readOutfitLook(raw);
     return { title: text(obj(raw)?.["name"], 60) || "Saved outfit", look, items: itemsOf(look), picture: thumb(ctx, "users/outfits", t.outfit as number, "420x420") };
   } });
   const [worn, who] = await Promise.all([
-    read(ctx, `https://avatar.roblox.com/v2/avatar/users/${t.uid}/avatar`, { ttl: 60_000, parse: (raw) => { const look = readAvatar(raw); return { look, items: [...itemsOf(look), ...emotesOf(raw)] }; } }),
+    read(ctx, `https://avatar.roblox.com/v2/avatar/users/${t.uid}/avatar`, { maxAge: 60_000, parse: (raw) => { const look = readAvatar(raw); return { look, items: [...itemsOf(look), ...emotesOf(raw)] }; } }),
     people(ctx, [t.uid]).then((m) => m.get(t.uid)?.displayName, () => undefined),
   ]);
   return { ...worn, title: who ? `What ${who} wears now` : "What they wear now", picture: thumb(ctx, "users/avatar", t.uid, "420x420") };
@@ -24,7 +25,7 @@ export async function wanted(ctx: Ctx, t: CopyTarget): Promise<Wanted> {
 
 const prices = async (ctx: Ctx, kind: Line["kind"], ids: readonly number[]) => {
   const parts = Array.from({ length: Math.ceil(ids.length / 100) }, (_, i) => ids.slice(i * 100, i * 100 + 100));
-  const maps = await Promise.all(parts.map((p) => read(ctx, "https://catalog.roblox.com/v1/catalog/items/details", { body: { items: p.map((id) => ({ itemType: kind, id })) }, ttl: 60_000, parse: (r) => parsePrices(r, kind) })));
+  const maps = await Promise.all(parts.map((p) => read(ctx, "https://catalog.roblox.com/v1/catalog/items/details", { body: { items: p.map((id) => ({ itemType: kind, id })) }, maxAge: 60_000, parse: (r) => parsePrices(r, kind) })));
   return new Map(maps.flatMap((m) => [...m]));
 };
 const owns = (ctx: Ctx, viewer: number, kind: Line["kind"], id: number): Promise<boolean | null> =>
@@ -42,7 +43,7 @@ export async function lines(ctx: Ctx, items: readonly TargetItem[], viewer: numb
   const found: Omit<BundleInfo, "row" | "owned">[] = [], seen = new Set<number>();
   for (const id of bundleCandidates(all)) {
     if (seen.has(id)) continue; // one bundle often brings several of them
-    const b = await read(ctx, `https://catalog.roblox.com/v1/assets/${id}/bundles?limit=10`, { ttl: 600_000, parse: parseBundle }).catch(() => null);
+    const b = await read(ctx, `https://catalog.roblox.com/v1/assets/${id}/bundles?limit=10`, { maxAge: 600_000, parse: parseBundle }).catch(() => null);
     for (const a of b?.assetIds ?? []) seen.add(a);
     if (b && !found.some((f) => f.id === b.id)) found.push(b);
   }

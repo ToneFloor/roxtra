@@ -16,11 +16,11 @@ export const start: Start = (ctx) => {
   const wait = (ms: number) => new Promise<void>((go) => { ctx.after(ms, go); });
 
   async function build(id: number): Promise<string | null> {
-    const me = await viewer();
+    const me = viewer();
     if (!me) return null; // Roblox only draws for someone who is signed in
     const mine = clean(await readMine(me, KEY).catch(() => null), Date.now()), kept = fresh(mine, id, Date.now());
     if (kept || Date.now() < pause) return kept;
-    const body = { ...renderBody(lookToV2(await read(ctx, `https://avatar.roblox.com/v2/avatar/users/${id}/avatar`, { ttl: 300_000, parse: readAvatar }))), thumbnailConfig: PICTURE };
+    const body = { ...renderBody(lookToV2(await read(ctx, `https://avatar.roblox.com/v2/avatar/users/${id}/avatar`, { maxAge: 300_000, parse: readAvatar }))), thumbnailConfig: PICTURE };
     const key = definitionKey(body), keep = (url: string) => { void changeMine(me, KEY, (now) => put(clean(now, Date.now()), id, key, url, Date.now())).catch(() => {}); return url; };
     const old = same(mine, id, key);
     if (old) return keep(old);

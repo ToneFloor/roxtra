@@ -1,5 +1,7 @@
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant.
 // Bulk unblock, the thinking part: reading the blocked list, unblocking one person at a time, and what may be claimed afterwards.
+import { bulk } from "../../../core/bulk";
+import type { Life, Outcome } from "../../../core/net";
 import { id, obj } from "../parse.shared";
 
 export const PAGE_SIZE = 50, DELAY_MS = 400;
@@ -47,37 +49,21 @@ export const resolveSelection = <T extends { id: number }>(list: readonly T[], c
 
 export type State = "waiting" | "working" | "done" | "failed" | "skipped";
 export type RunResult = { done: number[]; failed: { id: number; status: number }[]; skipped: number[] };
-export type RunOptions = { delayMs?: number; maxRetries?: number; sleep?(ms: number): Promise<void>; /** Asked before every request. */ canContinue?(): Promise<boolean>; onStatus?(id: number, s: State, info?: string): void };
-/** One person at a time. "Too many requests" waits and tries that person again; "logged out" or "not allowed" ends the run. */
-export async function runBulkUnblock(who: readonly number[], act: (id: number) => Promise<unknown>, o: RunOptions = {}): Promise<RunResult> {
-  const { delayMs = DELAY_MS, maxRetries = 4, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), canContinue = async () => true, onStatus = () => {} } = o;
-  const out: RunResult = { done: [], failed: [], skipped: [] }, list = [...new Set(who)];
-  let over = false;
-  for (const p of list) onStatus(p, "waiting");
-  const one = async (p: number): Promise<State> => {
-    onStatus(p, "working");
-    for (let again = 0; ; again++) {
-      if (!await canContinue()) { over = true; return "skipped"; }
-      try { await act(p); return "done"; } catch (e) {
-        const { status = 0, retryAfter = 0 } = e as { status?: number; retryAfter?: number };
-        if (status === 429 && again < maxRetries) {
-          const ms = retryAfter > 0 ? retryAfter * 1000 : 2000 * 2 ** again;
-          onStatus(p, "working", `Roblox asked to slow down. Waiting ${Math.round(ms / 1000)} s`);
-          await sleep(ms);
-          continue;
-        }
-        out.failed.push({ id: p, status });
-        over = status === 401 || status === 403;
-        return "failed";
-      }
-    }
-  };
-  for (const [i, p] of list.entries()) {
-    if (i && !over) await sleep(delayMs);
-    const end = over ? "skipped" : await one(p);
-    if (end === "done" || end === "skipped") out[end].push(p);
-    onStatus(p, end);
-  }
+/** One person at a time, through the core's one runner. It ends when `life` ends, and when Roblox says "logged out" or "not allowed": every next
+ *  one would fail too. "skipped": never sent. null: another run is still going in this tab. */
+export async function runBulkUnblock(life: Life, who: readonly number[], act: (id: number) => Promise<Outcome<unknown>>, onStatus: (id: number, s: State, info?: string) => void = () => {}, gap = DELAY_MS): Promise<RunResult | null> {
+  const list = [...new Set(who)], out: RunResult = { done: [], failed: [], skipped: [] }, end = new AbortController(), signal = AbortSignal.any([life.signal, end.signal]);
+  let now = 0;
+  const got = await bulk({ signal }, list, (p) => { now = p; onStatus(p, "working"); return act(p); }, { gap,
+    onWait: (s) => onStatus(now, "working", `Roblox asked to slow down. Waiting ${Math.round(s)} s`),
+    onResult: ({ item, outcome: o }) => {
+      if (o.state === "done") out.done.push(item); else out.failed.push({ id: item, status: o.status });
+      onStatus(item, o.state === "done" ? "done" : "failed");
+      if (o.state === "refused" && (o.status === 401 || o.status === 403)) end.abort();
+    } });
+  if (!got) return null;
+  const sent = new Set(got.map((r) => r.item));
+  for (const p of list) if (!sent.has(p)) { out.skipped.push(p); onStatus(p, "skipped"); }
   return out;
 }
 /** Why a run ended before its last person, or null. */
