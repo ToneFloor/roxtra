@@ -378,7 +378,7 @@ try {
     await changedAccount("Cancel request", "withdrawal");
     await shots("pending");
     await $("#native").click();
-    await changedAccount("Unfriend", "");
+    await changedAccount("Unfriend", "unfriend on a profile");
     check("account switch prevents native replay", !await $("#native").getAttribute("data-ran"));
   });
 

@@ -63,8 +63,8 @@ try {
     check("Escape also cancels", (await page.evaluate(() => window.unfClicks)) === 0);
     await page.click("#unf"); await ask.waitFor();
     await answer("Unfriend");
-    await page.waitForFunction(() => window.unfClicks === 1);
-    check("Yes: Roblox's own Unfriend runs exactly once", (await page.evaluate(() => window.unfClicks)) === 1);
+    await page.getByText(/^Unfriended\./).waitFor();
+    check("Yes: exactly one unfriend, for the person in the question; Roblox's own button is not pressed", posts.join() === "102" && (await page.evaluate(() => window.unfClicks)) === 0, posts.join());
     await page.waitForTimeout(300);
   });
   await step("a page script cannot confirm", async () => {
@@ -73,8 +73,8 @@ try {
     const yes = ask.getByRole("button", { name: "Unfriend", exact: true }); await until("Yes can be pressed", () => yes.isEnabled()); // it sleeps for half a second first
     await yes.evaluate((b) => b.click());
     await page.waitForTimeout(600);
-    check("a script-made click on Yes does nothing (only a real click confirms)", (await ask.count()) === 1 && (await page.evaluate(() => window.unfClicks)) === 1);
-    await answer("Cancel");
+    check("a script-made click on Yes does nothing (only a real click confirms)", (await ask.count()) === 1 && posts.join() === "102" && (await page.evaluate(() => window.unfClicks)) === 0);
+    await answer("Cancel"); posts.length = 0;
     await setSettings({ "friends.confirmUnfriend": false });
     await page.goto("https://www.roblox.com/users/102/profile", { waitUntil: "domcontentloaded" }); await page.waitForTimeout(1500);
     await page.click("#unf"); await page.waitForTimeout(300);
