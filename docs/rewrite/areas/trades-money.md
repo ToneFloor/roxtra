@@ -591,7 +591,7 @@ Tested, in `next/test/trades-money/review.test.mjs` and `act.test.mjs`:
 - When the move of old rules or dates fails, nothing is written.
 - Limiteds kept in the tab belong to the account that looked.
 - An item without any price never gives "No Risk".
-- Sales with id 0 are not merged. Roblox's own minus counts for income types.
+- Sales with id 0 are not merged. Roblox's own minus counts for adjustments and bought Robux. Sales and payouts are always income, as in 0.8.0.
 - "1 234 567" is read whole with no-break spaces, and is unknown with plain ones.
 - A game scan that missed names, or got an odd answer, is not saved.
 - An inbox answer without a page count is an error, not "not found".
