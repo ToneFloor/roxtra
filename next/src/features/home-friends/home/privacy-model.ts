@@ -46,3 +46,11 @@ export async function runPrivacy(plan: readonly Change[], send: (c: Change) => P
   for (const c of plan) try { await send(c); done.push(c); } catch (error) { return { done, stopped: c, error }; }
   return { done, stopped: null };
 }
+
+const said = (c: Change): string => `${settingTitle(c.key)}: ${privacyLabel(c.to)}`;
+/** What to tell the user after a run: what did change, what did not and why, and what nobody can know (`unclear`: it may have worked). */
+export function privacyResult(r: PrivacyRun, why: { unclear: boolean; message: string } | null): { good: boolean; text: string } {
+  if (!r.stopped) return { good: true, text: `Saved. ${r.done.map(said).join(". ")}.` };
+  const stop = why?.unclear ? `This may have been saved, Roblox did not answer: ${said(r.stopped)}.` : `Not changed: ${settingTitle(r.stopped.key)}.${why ? ` ${why.message}` : ""}`;
+  return { good: false, text: `${r.done.length ? `Changed: ${r.done.map(said).join(". ")}. ` : ""}${stop} Check your privacy settings on Roblox.` };
+}

@@ -1,0 +1,6 @@
+/* No color-scheme here: one that differs from the frame's makes the browser paint an opaque page behind the list. */
+@font-face{font-family:"Builder Sans";font-weight:400;font-display:swap;src:url(https://cdn.foundation.roblox.com/current/fonts/builder-sans/BuilderSans-Regular.woff2) format("woff2")}
+@font-face{font-family:"Builder Sans";font-weight:500 600;font-display:swap;src:url(https://cdn.foundation.roblox.com/current/fonts/builder-sans/BuilderSans-Medium.woff2) format("woff2")}
+@font-face{font-family:"Builder Sans";font-weight:700;font-display:swap;src:url(https://cdn.foundation.roblox.com/current/fonts/builder-sans/BuilderSans-Bold.woff2) format("woff2")}
+html,body{height:100%;margin:0;background:transparent;overflow:hidden}
+#root{height:100%;outline:0}

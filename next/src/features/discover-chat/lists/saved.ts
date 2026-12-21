@@ -1,6 +1,8 @@
 // Reading the bookmarked games without the playlists code: for other areas that only look.
 import { isObj, num, posId, text } from "./clean";
 
+/** The two places bookmarks can be: the playlists, and the old button's key until it has moved. */
+export const BOOKMARKS = { now: "roxtra.playlists", old: "roxtra.gameBookmarks" } as const;
 export type Saved = { universeId: number; placeId: number; name: string; addedAt: number };
 /** Newest first. Until the old bookmarks have moved, their games count too. Broken data gives what can be read: nothing is written from this. */
 export function savedGames(playlists: unknown, legacy: unknown): Saved[] {

@@ -28,12 +28,14 @@ export function pageCosts({ out, parts, features, early, pages, settings, needs 
 }
 
 export function checkBudgets(b) {
-  const { old, core, theme, early: earlyMax } = JSON.parse(fs.readFileSync(path.join(NEXT, "budgets.json"), "utf8"));
+  const { old, core, theme, early: earlyMax, worker, part } = JSON.parse(fs.readFileSync(path.join(NEXT, "budgets.json"), "utf8"));
   const costs = pageCosts(b), over = [], kb = (n) => (n / 1024).toFixed(1).padStart(6);
   const limit = (what, bytes, max) => { if (bytes > max) over.push(`${what}: ${bytes} bytes, limit ${max}`); };
   limit("content/core.js", Buffer.byteLength(b.out.get("content/core.js")), core);
   limit("content/theme.css", Buffer.byteLength(b.out.get("content/theme.css") ?? ""), theme);
   for (const e of b.early) limit(`early script ${e.name}`, e.bytes, earlyMax);
+  limit("background.js", Buffer.byteLength(b.out.get("background.js")), worker);
+  for (const [name, p] of b.parts) limit(name, p.bytes, b.limits[name] ?? part);
   console.log("page start      new KB  limit   0.8.0");
   for (const [page, c] of Object.entries(costs)) {
     const max = Math.floor((old[page] ?? old.other) / 2);
