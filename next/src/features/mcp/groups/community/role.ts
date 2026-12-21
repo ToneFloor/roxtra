@@ -1,9 +1,9 @@
 // roxtra_group_create_role. It costs Robux, so it goes through the payment record: a try without an answer is settled by reading the roles.
-import type { Job } from "../../../catalog-buying/public.worker.shared";
+import type { Job } from "../../areas";
 import { type Fetch, request } from "../../worker/roblox";
 import { priceGuard, priorSpend, type Spend, spend } from "../../worker/spend";
 import { bad, isObj, type Obj, ok, type Result } from "../../worker/value";
-import { visibility } from "./index";
+import { visibility } from "./community";
 
 /** After this long without the role in the list, the first try did not go through. */
 const SETTLED_MS = 30_000;
