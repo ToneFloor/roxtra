@@ -19,7 +19,7 @@ async function check(more: { now?: number; online?: boolean } = {}): Promise<str
 export const worker: WorkerModule = {
   top() {
     onForget(() => void decide()); // someone else signed in: whose friends, if any?
-    if (__RX_TEST__) Object.assign(globalThis, { __rxPlaytime: { runTick: check, ensureAlarm: () => decide() } });
+    if (__RX_TEST__) Object.assign(globalThis, { __rxPlaytime: { ensureAlarm: () => decide(), async runTick({ fetch: f = fetch, ...more } = {}) { const was = fetch; globalThis.fetch = f; try { return await check(more); } finally { globalThis.fetch = was; } } } });
   },
   on: [answer(openPlaytime, async () => { await chrome.tabs.create({ url: chrome.runtime.getURL("options/playtime.html") }); })],
   alarms: { [ALARM]: () => check() },

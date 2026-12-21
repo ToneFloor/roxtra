@@ -5,7 +5,8 @@ import { h, type Feature, type Start } from "../../../core";
 import { ApiError, read, viewer } from "../../../core/net";
 import { thumb } from "../../../core/lookups";
 import { button, mask, mount } from "../../../ui";
-import { avatar, badge, emptyState, reorder, skeleton, swap } from "../../../ui/flow.shared";
+import { avatar, badge, emptyState, skeleton, swap } from "../../../ui/flow.shared";
+import { move } from "../move";
 import { textField } from "../../../ui/forms.shared";
 import { iServer } from "../../../ui/icons";
 import { toast } from "../../../ui/toast.shared";
@@ -73,7 +74,7 @@ export const start: Start = async (ctx) => {
     put(friends.v, p.friendsAllowed ? "Your friends can join" : "Only the players below"); put(link.v, p.link ? "On: anyone with the link can join" : "No link");
     copy.set({ disabled: !p.link });
     peopleTitle.textContent = `Allowed players (${p.users.length})`; nobody.hidden = p.users.length > 0;
-    void reorder(people, () => {
+    move(people, () => {
       const keep = new Set(p.users.map((u) => u.id));
       for (const [uid, c] of cards) if (!keep.has(uid)) { cards.delete(uid); c.el.remove(); }
       for (const u of p.users) {

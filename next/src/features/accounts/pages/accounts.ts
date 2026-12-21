@@ -22,9 +22,10 @@ document.body.append(host);
 const { box, signal } = mount(host, { css: CSS });
 
 // ── state, and one action at a time ──
-let st: State | null = null, broken = "", damaged = false, checking = false, busy = false, again = 0, shown = "", main: Main | null = null;
+let st: State | null = null, broken = "", damaged = false, checking = false, busy = false, again = 0, shown = "", main: Main | null = null, running: Promise<void> | null = null;
 const alert = h("div", { "aria-live": "assertive" }), view = h("div");
-const said = (text: string) => { toast({ text, kind: "good" }); };
+let last: ReturnType<typeof toast> | null = null;
+const said = (text: string) => { last?.close(); last = toast({ text, kind: "good" }); }; // only the newest counts
 function problem(e: Refusal | null): void {
   if (!e) { if (alert.firstElementChild) void collapse(alert, false); return; }
   alert.replaceChildren(h("p", { class: "bad line", id: "ax-msg", role: "alert" }, icon(iWarn), h("span", null, e.message, " ", e.code === "moderated" ? moderationLink() : null)));
@@ -49,14 +50,15 @@ async function refresh(check: boolean): Promise<void> {
   } finally { checking = false; }
   draw();
 }
-/** Runs one action, then shows what is true now. The message of a failure stays until the next action. */
+/** Runs one action, after the one that is running, then shows what is true now. The message of a failure stays until the next good action. */
 async function act(b: Button | null, run: () => Promise<string | void>, o: { check?: boolean; quiet?: boolean } = {}): Promise<boolean> {
-  if (busy) return false;
-  busy = true; b?.set({ busy: true });
-  let good = true;
+  b?.set({ busy: true });
+  while (busy) await running;
+  let good = true, done = () => {};
+  busy = true; running = new Promise<void>((ok) => { done = ok; });
   try { const text = await run(); problem(null); if (text) said(text); } catch (e) { good = false; problem(e as Refusal); }
   if (!o.quiet) await refresh(o.check ?? false);
-  busy = false; b?.set({ busy: false });
+  busy = false; done(); b?.set({ busy: false });
   return good;
 }
 const press = (label: string, id: string, run: (b: Button) => void, o: { kind?: "primary" | "normal" | "quiet" | "danger"; size?: "s"; icon?: string; disabled?: boolean } = {}): Button => {
@@ -177,7 +179,7 @@ function line(first: PublicAccount): Line {
     name.replaceChildren(h("b", null, a.label || a.displayName || a.name), h("span", { class: "muted" }, a.label ? who(a) : "@" + a.name));
     marks.replaceChildren(...(now ? [badge("Signed in now", { tone: "good", icon: iCheck })] : []), ...(a.unverified ? [badge("Not checked yet", { tone: "warn" })] : []));
     grip.setAttribute("aria-label", `Move ${who(a)}`); grip.title = "Drag to move. On the keyboard: Space, then the arrows";
-    go.el.setAttribute("aria-label", now ? `${who(a)} is signed in` : `Switch to ${who(a)}`); go.set({ label: now ? "Current" : "Switch", disabled: now });
+    go.el.setAttribute("aria-label", `Switch to ${who(a)}`); go.el.hidden = now;
     edit.set({ label: `Edit ${who(a)}` });
     // never under the user's fingers
     if (!label.input.matches(":focus")) label.set({ value: a.label });

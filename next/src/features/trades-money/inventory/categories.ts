@@ -23,11 +23,7 @@ export const CATEGORIES: Category[] = TABLE.flatMap(([group, list]) => list.spli
 export const categoriesFor = (mode: Mode): Category[] => CATEGORIES.filter((c) => (mode === "favorites" ? c.fav : c.inv));
 export const DEFAULT_CATEGORY: Record<Mode, number> = { inventory: 0, favorites: 8 };
 
-/** /users/{id}/inventory and /users/{id}/favorites, also behind a language. */
-export function parsePath(pathname: string): { uid: number; mode: Mode } | null {
-  const m = /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?users\/(\d{1,15})\/(inventory|favorites)(?:\/|$)/i.exec(pathname), uid = Number(m?.[1]);
-  return m && uid > 0 ? { uid, mode: m[2]!.toLowerCase() as Mode } : null;
-}
+export { parsePath } from "./path";
 
 /** An id goes into an address only when it is one. */
 function id(n: number, what: string): number {
