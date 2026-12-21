@@ -5,13 +5,12 @@ import { skeleton, swap } from "../../../../ui/flow.shared";
 import { openMenu } from "../../../../ui/float.shared";
 import { iBolt, iCamera, iCart, iGear, iLayers, iLeft, iMove, iPerson, iPlay, iRedo, iUndo } from "../../../../ui/icons";
 import { toast } from "../../../../ui/toast.shared";
-import { getRules, onWorn } from "../../api/avatar.shared";
 import type { Rules } from "../../look/types";
 import { failed, VIEW_CSS, waitText } from "../../view.shared";
 import type { Hello, Say } from "../link";
 import { browse, firstSpot } from "./browse";
 import { part } from "./life";
-import { docNow } from "./saved";
+import { docNow, rulesNow } from "./now";
 import { makeStage, readPrefs, type Prefs, type Stage } from "./stage";
 import { changeCount, issues, makeStore, type Issue, type Store } from "./state";
 import { CSS } from "./style";
@@ -109,7 +108,7 @@ export function openEditor(ctx: Ctx, hello: Hello, host: (s: Say) => void): void
   // ── the avatar ──
   const load = async (): Promise<void> => {
     try {
-      const [doc, rules] = await Promise.all([docNow(ctx), getRules(ctx).catch(() => null)]);
+      const [doc, rules] = await Promise.all([docNow(ctx), rulesNow(ctx).catch(() => null)]);
       e.rules = rules;
       store.reset(doc); show();
       const { offerRecovery } = await import("./recovery");
@@ -121,8 +120,7 @@ export function openEditor(ctx: Ctx, hello: Hello, host: (s: Say) => void): void
       line.replaceChildren(failed("Your avatar could not be loaded, so nothing can be changed.", x, () => { line.textContent = "Loading your avatar…"; void load(); }));
     }
   };
-  void load();
-  // a tool of the Tools menu changed what is worn
-  onWorn(ctx, (look) => { if (!store.ready) return; const now = { look, bg: store.saved.bg }, clean = !store.dirty.length; if (clean) store.reset(now); else store.markSaved(now); host({ rxEditor: "saved" }); });
+  // a tool of the Tools menu changed what is worn. The code that changes anything comes after the avatar, so it is there before Save is pressed
+  void load().then(() => import("../../api/avatar.shared")).then(({ onWorn }) => onWorn(ctx, (look) => { if (!store.ready) return; const now = { look, bg: store.saved.bg }, clean = !store.dirty.length; if (clean) store.reset(now); else store.markSaved(now); host({ rxEditor: "saved" }); })).catch((x: unknown) => { if (!ctx.signal.aborted) report("avatar editor", x); });
   ctx.on(document, "visibilitychange", () => { if (!document.hidden && store.ready && !store.dirty.length && !saving) void docNow(ctx).then((d) => { if (!store.dirty.length) { store.markSaved(d); if (changeCount(store.doc, d)) store.reset(d); } }, () => {}); });
 }

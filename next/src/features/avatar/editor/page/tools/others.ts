@@ -12,7 +12,7 @@ import { failed, picture } from "../../../view.shared";
 import { outfitDoc, wearCard } from "../add";
 import type { Screen } from "../app";
 import { cardEl } from "../cards";
-import { readBackground } from "../saved";
+import { readBackground } from "../now";
 import { wearAll } from "../wear";
 import { showLook } from "./contents";
 

@@ -33,10 +33,13 @@ const NOT_OURS = "This is not the editor ROXTRA opened";
 const GIVEN = ["content-type", "retry-after", "x-ratelimit-reset"];
 
 /** One write at a time: Roblox answers two at once in any order. */
-let last: Promise<unknown> = Promise.resolve();
-const inTurn = <T>(run: () => Promise<T>): Promise<T> => { const p = last.then(run, run); last = p.catch(() => {}); return p; };
+let last: Promise<unknown> = Promise.resolve(), going = 0;
+const inTurn = <T>(run: () => Promise<T>): Promise<T> => { going++; const p = last.then(run, run); last = p.catch(() => {}).finally(() => { going--; }); return p; };
+/** Resolves when no change of the editor is on its way any more, also when the tab that asked for it is gone. */
+export const idle = (): Promise<unknown> => last;
 
 export const editorWorker: WorkerModule = {
+  busy: () => going > 0, // an update of the extension waits
   on: [
     answer(opened, async ({ token }, from) => {
       const tab = from.tab?.id;

@@ -1,7 +1,8 @@
 // A stand-in profile page and an answer for everything a profile asks. Class names from a real page, captured 2026-12-16. Nothing reaches Roblox.
 // Build first with open roots: node next/build.mjs --test && RX_OUT=dist-next-test node next/test/profile/<name>.browser.mjs
-import assert from "node:assert/strict";
+import { parts, welcomed } from "../../../test/fixtures/profile.mjs";
 import { openBrowser } from "../browser.mjs";
+export { press } from "../../../test/fixtures/profile.mjs";
 
 export const ME = 10, THEM = 42, DAY = 86_400_000;
 export const PIXEL = "https://tr.rbxcdn.com/x.webp";
@@ -79,21 +80,29 @@ export function profileRoutes(log = [], over = {}) {
   return { ...over, ...Object.fromEntries(Object.entries(usual).filter(([address]) => !(address in over))) }; // the first match answers
 }
 
-/** Opens the built extension, runs the checks, and fails when anything the page asked could have changed the account without a mock for it. */
+/** Opens the built extension, runs the checks, and fails when anything the page asked could have changed the account without a mock for it. A check that fails
+ *  is said and counted, and the rest still runs. `part(name, run)`: when it stops, that is one FAIL, and the next part starts with a new page. */
 export async function run(name, settings, checks) {
-  const b = await openBrowser({ settings });
-  b.ctx.setDefaultTimeout(5000); b.ctx.setDefaultNavigationTimeout(15_000);
-  let n = 0;
-  const check = (what, ok, more = "") => { n++; assert.ok(ok, `${what} ${typeof more === "string" ? more : JSON.stringify(more)}`); console.log(`PASS ${what}`); };
+  const b = await openBrowser({ settings }), results = [];
+  b.ctx.setDefaultTimeout(15_000); b.ctx.setDefaultNavigationTimeout(15_000); // the PC is busy: one step may need 5 s
+  const check = (what, ok, more = "") => { results.push(!!ok); console.log(`${ok ? "PASS" : "FAIL"} ${what}${ok ? "" : ` ${typeof more === "string" ? more : JSON.stringify(more)}`}`); };
+  const guard = parts(results), part = async (what, go) => {
+    const ok = await guard(what, go);
+    for (const p of b.ctx.pages()) if (p.url().startsWith("https://www.roblox.com")) await p.close().catch(() => {});
+    return ok;
+  };
   try {
-    await checks(b, check);
+    await welcomed(b.ctx);
+    await guard(name, () => checks(b, check, part));
     const writes = b.leaks.filter((l) => !/^(GET|OPTIONS) /.test(l) && /purchase|wear|set-|unblock|create|delete/i.test(l));
-    assert.deepEqual(writes, [], "nothing on the account was changed behind the mocks");
-    console.log(`PASS ${name}: ${n} checks. Not mocked, so refused: ${b.leaks.length}`);
+    check("nothing on the account was changed behind the mocks", !writes.length, writes);
+    const bad = results.filter((ok) => !ok).length;
+    console.log(`${bad ? "FAIL" : "PASS"} ${name}: ${results.length - bad} of ${results.length}. Not mocked, so refused: ${b.leaks.length}`);
     for (const l of new Set(b.leaks)) console.log(`  ${l}`);
+    if (bad) process.exitCode = 1;
   } finally { await b.close(); }
 }
 export const put = (b, data) => b.worker.evaluate((d) => chrome.storage.local.set(d), data);
 export const stored = (b, key) => b.worker.evaluate(async (k) => (await chrome.storage.local.get(k))[k], key);
 /** Waits for `test` to give something true, and fails when it never does. */
-export const until = async (page, what, test, ms = 5000) => { for (const end = Date.now() + ms; ;) { const v = await test(); if (v) return v; if (Date.now() > end) throw new Error(`Never happened: ${what}`); await page.waitForTimeout(100); } };
+export const until = async (page, what, test, ms = 15_000) => { for (const end = Date.now() + ms; ;) { const v = await test(); if (v) return v; if (Date.now() > end) throw new Error(`Never happened: ${what}`); await page.waitForTimeout(100); } };

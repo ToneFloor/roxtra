@@ -107,6 +107,8 @@ try {
     return (await soon(kept, (g) => !!g["roxtra.themeCss"]?.css.includes(`ROXTRA theme pack: ${name}`)))["roxtra.themeCss"];
   }
 
+  // every mode class the page had, in order: says who wrote last when "Roblox in dark mode" fails
+  await ctx.addInitScript(() => { const seen = globalThis.rxModes = []; new MutationObserver(() => { const c = document.body?.className.match(/(?:dark|light)-theme|$/)[0]; if (document.body && c !== seen.at(-1)) seen.push(c); }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] }); });
   // no-flash probe: was <style id="roxtra-pack"> in the DOM by DOMContentLoaded?
   await ctx.addInitScript(() => { document.addEventListener("DOMContentLoaded", () => { document.documentElement.dataset.rxPackAtDcl = String(!!document.getElementById("roxtra-pack")); }); });
 
@@ -119,10 +121,10 @@ try {
       try {
         await page.goto(url, { waitUntil: "domcontentloaded", timeout: 45000 });
         await page.waitForTimeout(5000);
-        const st = await page.evaluate(() => ({ dcl: document.documentElement.dataset.rxPackAtDcl, body: document.body.className, pack: document.getElementById("roxtra-pack")?.textContent.length ?? 0,
+        const st = await page.evaluate(() => ({ dcl: document.documentElement.dataset.rxPackAtDcl, body: document.body.className, modes: globalThis.rxModes.map((c) => c || "none").join(" > "), pack: document.getElementById("roxtra-pack")?.textContent.length ?? 0,
           bg: getComputedStyle(document.body).backgroundColor, surf: getComputedStyle(document.body).getPropertyValue("--color-surface-0").trim() }));
         check(`${packName} ${key}: pack CSS in the page before DOMContentLoaded`, st.dcl === "true" && st.pack > 500, `dcl=${st.dcl}`);
-        check(`${packName} ${key}: Roblox in ${want} mode`, st.body.includes(`${want}-theme`), st.body);
+        check(`${packName} ${key}: Roblox in ${want} mode`, st.body.includes(`${want}-theme`), `${st.body} (was: ${st.modes})`);
         check(`${packName} ${key}: page background is the pack's`, st.surf === (want === "light" ? "#f5f1e8" : "#0e0c0d"), `${st.surf} ${st.bg}`);
         const rows = await contrastReport(page);
         const low = rows.filter((r) => r.ratio < 4.5);

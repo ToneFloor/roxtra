@@ -15,7 +15,7 @@ export const badge: Tools[string] = {
   async create(p, f) {
     const at = ofGame(p), name = text(p, "name", 50), description = maybeText(p, "description", 1000) ?? "", icon = fileOf(p), code = twoStep(p);
     await me(f); // signed in?
-    const s = await shared({ kind: "badge", target: `${p.universeId as number}:${name}`, check: `roxtra_badges {"universeId":${p.universeId as number}} (is "${name}" there?) and the Robux balance.` });
+    const s = await shared({ since: Date.now(), kind: "badge", target: `${p.universeId as number}:${name}`, check: `roxtra_badges {"universeId":${p.universeId as number}} (is "${name}" there?) and the Robux balance.` });
     // a badge of this name made since the first try proves it; five minutes for clocks that differ
     const prior = await priorSpend(s, p, async (job) => {
       const { data } = must(await askObject(`${at}/badges?limit=100&sortOrder=Desc`, f)).data, b = (Array.isArray(data) ? data as unknown[] : []).find((x): x is Obj => isObj(x) && x.name === name && Date.parse(String(x.created)) > job.at - 300_000);

@@ -22,20 +22,30 @@ export const start: Start = async (ctx) => {
   draw();
   ctx.watch(["ui.hideAds", "perf.skipOffscreen"], draw);
 
-  let mode = "", body: HTMLElement | null = null, was = "";
-  /** A pack made for one mode also switches Roblox's own mode class, so its pictures match. Taking the pack away puts it back. */
+  let mode = "", body: HTMLElement | null = null, was = "", ours = "", flips = 0;
+  /** A pack made for one mode also switches Roblox's own mode class, so its pictures match. Taking the pack away puts it back.
+   *  Some pages write their class again after they start: then it is switched again, but never in an endless fight. */
   const flip = () => {
     if (!body) return;
     const { classList } = body, now = /(?:^|\s)(dark|light)-theme(?!\S)/.exec(classList.value)?.[1];
     if (!now) return;
+    if (mode && now !== ours) was = now; // Roblox's own choice, also a newer one
     const want = mode || was || now;
-    if (mode) was ||= now; else was = "";
-    if (want !== now) classList.replace(`${now}-theme`, `${want}-theme`);
+    if (!mode) was = "";
+    ours = mode;
+    if (want !== now && (!mode || flips++ < 20)) classList.replace(`${now}-theme`, `${want}-theme`);
+  };
+  const again = new MutationObserver(flip);
+  ctx.undo(() => again.disconnect());
+  const follow = () => {
+    again.disconnect(); flips = 0;
+    flip();
+    if (mode && body) again.observe(body, { attributes: true, attributeFilter: ["class"] }); // this one element, and only while such a pack is worn
   };
   const wear = (p: Pack) => {
     theme(typeof p?.css === "string" ? p.css : "");
     mode = ["light", "dark"].includes(p?.mode as string) ? p?.mode as string : "";
-    flip();
+    follow();
   };
   let nav: Promise<void> | null = null;
   door.nav = () => nav ??= import("./nav/nav").then((m) => m.start(ctx));
@@ -51,6 +61,6 @@ export const start: Start = async (ctx) => {
   if (ctx.signal.aborted) return;
   if (!newer) wear(worn);
   arrange(got[LAYOUT]);
-  ctx.each("body", (el) => { body = el; flip(); });
+  ctx.each("body", (el) => { body = el; follow(); });
   if (typeof worn?.css === "string" && !isCurrent(worn.css)) await (await import("./pack/store")).renew(); // made by an older ROXTRA
 };

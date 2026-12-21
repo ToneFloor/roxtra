@@ -1,6 +1,8 @@
+// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-social.mjs
 // Reused cards and late responses across social pages. All requests are intercepted, including writes.
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
+import { closeWelcome, shown as whole, until } from "../next/test/discover-chat/world.mjs";
 import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
@@ -25,14 +27,13 @@ const watchdog = setTimeout(() => {
 }, 180000);
 try {
   const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
-  // A fresh install opens the options page (onInstalled). Brave can put it in the tab this suite just created, which then
-  // interrupts the first page.goto: let that tab appear first (at most 3 s) so ours is a different one.
-  for (let i = 0; i < 30 && !ctx.pages().some(p => p.url().includes("/options/options.html")); i++) await new Promise(r => setTimeout(r, 100));
+  await closeWelcome(ctx); // a fresh install opens the options page: a tab over ours draws no frames
   const page = await ctx.newPage();
   const users = [101, 102].map(id => ({ id, name: "friend" + id, displayName: "Player " + id }));
-  const friend = '<div class="friends-carousel-tile"><a class="avatar-card-link" href="/users/101/profile"><div data-testid="friends-carousel-tile-labels">Player</div></a></div>';
+  // Roblox's own nesting (docs/port/specs/live-selectors.md): section > row > list > plain wrapper > tile > button > picture link and name link
+  const friend = '<div><div class="friends-carousel-tile"><div><button id="friend-tile-button" class="options-dropdown" type="button"><div class="flex flex-col"><a class="avatar-card-link" href="/users/101/profile">Picture</a><a data-testid="friends-carousel-tile-labels" href="/users/101/profile"><div><span class="text-truncate-end">Player</span></div></a></div></button></div></div></div>';
   const home = `<div id="HomeContainer"><div class="game-home-page-container">
-    <div class="react-friends-carousel-container">${friend}</div>
+    <div class="friend-carousel-container"><div class="react-friends-carousel-container"><div class="friends-carousel-list-container-not-full">${friend}</div></div></div>
     <div class="sdui-game-tile"><a href="/games/10?universeId=11">Garden</a>
       <div class="sdui-game-tile-footer"><span data-testid="tile-footer-right"></span></div></div>
     <li class="hover-game-tile" id="22">Track<div class="wide-game-tile-metadata"></div></li></div></div>`;
@@ -54,6 +55,7 @@ try {
     if (p.endsWith("/roles")) return json({ data: [{ group: { id: 33, name: "Test" }, role: { rank: 1, name: "Member" } }] });
     if (p.endsWith("/unfriend") || req.method() === "DELETE") { writes++; return json({}); }
     if (p.endsWith("/friends")) return json({ data: users });
+    if (p === "/v1/users") return json({ data: users.filter(u => JSON.parse(req.postData()).userIds.includes(u.id)) }); // names come by id
     if (p.endsWith("/presence/users")) return json({ userPresences: users.map(({ id }) =>
       ({ userId: id, userPresenceType: 2, lastLocation: "Garden", placeId: 10, rootPlaceId: 10 })) });
     if (p.startsWith("/v2/groups/")) return json({ data: [] });
@@ -140,7 +142,7 @@ try {
     tile(71) + tile(72) + '<div style="margin-top:3000px">' + tile(74) + '</div></div></div>', () => {
     const observe = IntersectionObserver.prototype.observe;
     IntersectionObserver.prototype.observe = function(el) {
-      if (el.id === "74" && this.rootMargin.startsWith("200px")) el.dataset.observed = String(1 + Number(el.dataset.observed || 0));
+      if (el.id === "74" && this.rootMargin.startsWith("300px")) el.dataset.observed = String(1 + Number(el.dataset.observed || 0));
       return observe.call(this, el);
     };
     return true;
@@ -158,6 +160,8 @@ try {
     }, tile(extra));
     await page.waitForTimeout(450);
   }
+  await until("the pause Roblox asked for is over", () => batches.some(ids => ids.includes(76)));
+  await page.waitForTimeout(300);
   console.log("Home batches", JSON.stringify(batches), "offscreen observations", await $('li[id="74"]').getAttribute("data-observed"));
   check("no retries for omitted or rate-limited IDs", [71, 73].every(id => batches.filter(ids => ids.includes(id)).length === 1));
   check("offscreen card observed once", await $('li[id="74"]').getAttribute("data-observed") === "1");
@@ -179,21 +183,23 @@ try {
     return !window.navigation;
   });
   await $(".rx-gx-created").waitFor();
+  const alone = selector => until("only one " + selector, async () => await $(selector).count() === 1, 5000).catch(() => {}); // the old one fades out first
   await page.evaluate(() => {
     history.pushState(null, "", "/communities/88/Second");
     document.querySelector(".profile-insights-container").replaceChildren("New members");
   });
   await page.waitForTimeout(450);
+  await alone(".rx-gx-hidden"); await alone(".rx-gx-check");
   const actions = async () => await $(".rx-gx-hidden").count() === 1 && await $(".rx-gx-check").count() === 1;
   check("without Navigation API, pushState and redraw replace community controls", await actions() && !await $(".rx-gx-created").count());
   if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, "community-push.png") });
   await page.goBack();
-  await page.waitForTimeout(450);
+  await page.waitForTimeout(450); await alone(".rx-gx-hidden"); await alone(".rx-gx-check"); await alone(".rx-gx-created");
   check("back restores the original community once", await actions() && await $(".rx-gx-created").count() === 1);
   await page.goForward();
-  await page.waitForTimeout(450);
-  if (await actions()) await $(".rx-gx-hidden").click();
-  await page.waitForTimeout(250);
+  await page.waitForTimeout(450); await alone(".rx-gx-hidden"); await alone(".rx-gx-check");
+  if (await actions()) { await whole($(".rx-gx-hidden")); await $(".rx-gx-hidden").click(); }
+  await until("the games of a community are asked for", () => calls.some(p => p.endsWith("/gamesV2")), 5000).catch(() => {});
   check("forward binds only the new community", await actions() && !await $(".rx-gx-created").count() &&
     calls.includes("/v2/groups/88/gamesV2") && !calls.includes("/v2/groups/77/gamesV2"));
   await cdp.detach();
@@ -206,7 +212,7 @@ try {
   await visit("home", home, { "home.usernames": false });
   await $(".rx-hm-status").waitFor();
   console.log("status only", calls);
-  check("status alone skips friends", !calls.some(p => p.endsWith("/friends")));
+  check("status alone skips friends and names", !calls.some(p => p.endsWith("/friends") || p === "/v1/users"));
   await visit("home", home);
   await $(".rx-hm-user").waitFor();
   await $(".rx-pc").first().waitFor();
@@ -220,6 +226,9 @@ try {
   check("pin hit area at least 24px", (await $(".rx-pin").boundingBox()).width >= 24);
   await $(".rx-pin").evaluate(b => b.click());
   await page.waitForTimeout(200);
+  check("a script's press pins nobody", !(await sw.evaluate(async () => (await chrome.storage.local.get("roxtra.friends.pins@10"))["roxtra.friends.pins@10"]?.length)));
+  await $(".friends-carousel-tile").hover(); await whole($(".rx-pin")); await $(".rx-pin").click();
+  await page.waitForTimeout(200);
   check("pin follows displayed friend", await sw.evaluate(async () => (await chrome.storage.local.get("roxtra.friends.pins@10"))["roxtra.friends.pins@10"]?.[0] === 102));
   await $("[data-testid=tile-footer-right]").evaluate(el => el.textContent = "55 playing");
   await $(".wide-game-tile-metadata").evaluate(el => el.prepend("66 playing"));
@@ -229,24 +238,34 @@ try {
 
   let release;
   hold = new Promise(resolve => release = resolve);
-  const join = $(".rx-hm-bar button").first();
+  const privacy = $("[data-rx=privacy]"), join = privacy.getByRole("button").first(), online = privacy.getByRole("button").last();
+  const menu = page.getByRole("menu"), option1 = name => menu.getByRole("menuitemcheckbox", { name, exact: true }), ask = page.getByRole("alertdialog");
+  const ready = b => until("the button is free again", async () => await b.getAttribute("aria-busy") !== "true");
+  const focused = b => b.evaluate(el => el.getRootNode().activeElement === el);
+  await whole(join);
   const pending = page.waitForRequest(r => r.url().endsWith("/settings-and-options") && r.method() === "GET");
   await join.click();
   await pending;
-  await join.click();
+  await join.click({ force: true }); // busy: the second press takes the first one back
   release();
   await page.waitForTimeout(350);
-  check("closing privacy ignores late reads", !await $(".rx-hm-opts").count());
-  await join.click();
-  const noOne = $(".rx-hm-opts button").filter({ hasText: "No one" });
-  await noOne.click();
-  check("Cancel has default focus", await page.evaluate(() => document.activeElement.textContent === "Cancel"));
+  check("closing privacy ignores late reads", !await menu.count());
+  await ready(join);
+  await join.click(); await whole(menu);
+  await option1("No one").click();
+  await ask.waitFor();
+  check("Cancel has default focus", await focused(ask.getByRole("button", { name: "Cancel", exact: true })));
   await shots("privacy");
   await page.setViewportSize({ width: 390, height: 650 });
-  check("no isolated settings icon on narrow privacy card", await $(".rx-hm-bar").evaluate(bar => bar.nextElementSibling.getBoundingClientRect().top < bar.getBoundingClientRect().bottom));
+  // 0.8.0 had a loose gear icon in this card; now there are two buttons and nothing else
+  check("no isolated settings icon on narrow privacy card", await privacy.evaluate(host => {
+    const line = host.shadowRoot.querySelector(".line"), all = [...line.children];
+    return all.length === 2 && all.every(b => { const r = b.getBoundingClientRect(); return b.textContent.trim().length > 5 && r.left >= 0 && r.right <= innerWidth; });
+  }));
   await page.setViewportSize({ width: 1100, height: 650 });
   viewer = 77;
-  await $(".rx-hm-danger").click();
+  await ask.getByRole("button", { name: "Change", exact: true }).click();
+  await ask.waitFor({ state: "detached" });
   await page.waitForTimeout(400);
   check("changed account prevents write", writes === 0);
   viewer = 10;
@@ -254,32 +273,41 @@ try {
   await visit("home", home);
   switchAfterWrite = true;
   writes = 0;
-  await $(".rx-hm-bar button").last().click();
-  await $(".rx-hm-opts button").filter({ hasText: "Friends" }).first().click();
-  check("two settings need changes", await $(".rx-hm-confirm li").count() === 2);
-  await $(".rx-hm-danger").click();
+  await whole(online); await online.click(); await whole(menu);
+  await option1("Friends").click();
+  await ask.waitFor();
+  check("two settings need changes", await ask.locator("li").count() === 2);
+  await ask.getByRole("button", { name: "Change", exact: true }).click();
+  await ask.waitFor({ state: "detached" });
   await page.waitForTimeout(450);
   check("changed account stops second write", writes === 1);
   viewer = 10;
   const grid = '<ul class="hlist avatar-cards"><li class="avatar-card" id="101"><div class="avatar"></div><a class="avatar-name" href="/users/101/profile">Player</a></li></ul>';
   await visit("users/friends", '<div class="friends-content">' + grid + '</div>');
-  await $(".rx-fc-btn").waitFor();
-  await $("li").evaluate(li => li.id = "102");
-  await page.waitForTimeout(250);
-  check("Organize follows reused card", await $(".rx-fc-btn").getAttribute("data-id") === "102");
+  await $(".rx-fc-btn").waitFor({ state: "attached" });
+  check("the pin from Home is not on another friend's card", !await $(".rx-fc-star").count());
+  await $("li.avatar-card").evaluate(li => li.id = "102");
+  await $(".rx-fc-star").waitFor({ timeout: 3000 }).catch(() => {});
+  // 102 is pinned (above), 101 is not: whose box opens shows on the card and on the tick
+  await $("li.avatar-card").hover(); await whole($(".rx-fc-btn")); await $(".rx-fc-btn").click();
+  const organize = $('[role=dialog][aria-label^="Organize "]'); await whole(organize);
+  check("Organize follows reused card", await $(".rx-fc-btn").count() === 1 && await $(".rx-fc-star").count() === 1 &&
+    await organize.getByRole("checkbox", { name: "Pin to top", exact: true }).getAttribute("aria-checked") === "true");
+  await page.keyboard.press("Escape"); await organize.waitFor({ state: "detached" });
   await shots("friends");
   await page.evaluate(() => location.hash = "!/friend-requests");
   await $(".rx-rq-sent").waitFor();
-  await $("ul").evaluate((ul, html) => ul.outerHTML = html, grid);
+  await $("ul.avatar-cards").evaluate((ul, html) => ul.outerHTML = html, grid);
   await page.waitForTimeout(400);
   check("request dates follow replaced grid", await $(".rx-rq-sent").count() === 1);
   await shots("requests");
   await $(".avatar-name").hover();
-  await $("#rx-peek .rx-dn").waitFor();
+  await $("#rx-peek:popover-open .name").filter({ hasText: "Player 101" }).waitFor();
+  check("the card shows the player under the pointer", await $("#rx-peek:popover-open a[href$='/101/profile']").count() === 1);
   if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, "preview.png") });
   await $(".avatar-name").evaluate(a => a.href = "/users/102/profile");
   await page.waitForTimeout(650);
-  check("hover never shows an old player", !await $("#rx-peek.rx-show a[href$='/101/profile']").count());
+  check("hover never shows an old player", !await $("#rx-peek:popover-open a[href$='/101/profile']").count());
   await shots("peek");
 
   hold = new Promise(resolve => release = resolve);
@@ -288,52 +316,51 @@ try {
   await currency;
   await page.evaluate(() => history.pushState(null, "", "/communities/88/Second"));
   release();
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(400); await alone(".rx-gx-hidden");
   check("previous community details discarded", !await $(".rx-gx-funds,.rx-gx-created").count());
-  await $(".rx-gx-hidden").click();
-  await page.waitForTimeout(200);
+  await whole($(".rx-gx-hidden")); await $(".rx-gx-hidden").click();
+  await until("the games of a community are asked for", () => calls.some(p => p.endsWith("/gamesV2")), 5000).catch(() => {});
   check("community actions use current route", calls.includes("/v2/groups/88/gamesV2") && !calls.includes("/v2/groups/77/gamesV2"));
   await shots("community");
   async function changedAccount(button, name) {
     writes = 0;
     viewer = 77;
-    await $(button).click();
+    await ask.getByRole("button", { name: button, exact: true }).click(); // asleep for its first half second: the press waits for it
+    await ask.waitFor({ state: "detached" });
     await page.waitForTimeout(550);
     if (name) check("account switch prevents " + name, writes === 0);
     viewer = 10;
   }
   await visit("users/friends", '<div class="friends-content">' + grid + '</div>', { "friends.bulkUnfriend": true });
-  await $(".rx-fc-selbtn").click();
+  const select = $("#rx-fc-bar").getByRole("button", { name: "Select friends", exact: true }); await whole(select); await select.click();
   check("selection hit area at least 24px", (await $(".rx-fc-sel").boundingBox()).width >= 24);
   await $(".avatar-name").click();
-  await $(".rx-fc-go").click();
-  await changedAccount(".rx-cf-yes", "bulk unfriend");
+  const go = page.getByRole("group", { name: "Selected friends" }).getByRole("button", { name: "Unfriend", exact: true }); await whole(go); await go.click();
+  await changedAccount("Unfriend 1", "bulk unfriend");
   await shots("bulk");
 
   await visit("users/101/profile", '<div class="user-profile-header"><h1>Player</h1><button>Pending</button><button id="native" onclick="this.dataset.ran=1">Unfriend</button></div>', { "friends.cancelRequest": true });
-  await $(".rx-cancelreq").click();
-  await changedAccount(".rx-cf-yes", "withdrawal");
+  const cancel = $("[data-rx=cancel-request]").getByRole("button", { name: "Cancel request" }); await whole(cancel); await cancel.click();
+  await changedAccount("Cancel request", "withdrawal");
   await shots("pending");
   await $("#native").click();
-  await changedAccount(".rx-cf-yes", "");
+  await changedAccount("Unfriend", "");
   check("account switch prevents native replay", !await $("#native").getAttribute("data-ran"));
 
-  await visit("communities", "<h1>Communities</h1>", { "groups.bulkLeave": true });
-  await $("#rx-gx-leave button").click();
-  await $(".rx-gx-pick input").check();
-  await $(".rx-gx-go").click();
-  check("Cancel focused before leaving", await $(".rx-gx-no").evaluate(b => document.activeElement === b));
+  await visit("communities", '<div class="groups-list-sidebar" style="width:300px;min-height:200px"></div><h1>Communities</h1>', { "groups.bulkLeave": true });
+  const leave = $("#rx-gx-leave").getByRole("button"); await whole(leave); await leave.click();
+  const list = $("dialog[open]").first(), tick = list.getByRole("checkbox", { name: "Test", exact: true }), leaveGo = list.getByRole("button", { name: "Leave selected…" });
+  await tick.waitFor(); await whole(tick); await tick.click();
+  await until("one community is ticked", async () => await tick.getAttribute("aria-checked") === "true" && await leaveGo.isEnabled());
+  await whole(leaveGo); await leaveGo.click();
+  const yes = ask.getByRole("button", { name: "Leave 1 community", exact: true }); await yes.waitFor();
+  check("Cancel focused before leaving", await focused(ask.getByRole("button", { name: "Cancel", exact: true })));
   await shots("leave-confirm");
-  await $(".rx-gx-yes").evaluate(b => b.click());
+  await until("the button is awake", () => yes.isEnabled()); // else a script's press would fail for the wrong reason
+  await yes.evaluate(b => b.click());
   await page.waitForTimeout(350);
-  check("scripted leave ignored", !writes && await $(".rx-gx-yes").count() === 1);
-  if (!await $(".rx-gx-yes").count()) {
-    await page.reload();
-    await $("#rx-gx-leave button").click();
-    await $(".rx-gx-pick input").check();
-    await $(".rx-gx-go").click();
-  }
-  await changedAccount(".rx-gx-yes", "bulk leave");
+  check("scripted leave ignored", !writes && await yes.count() === 1);
+  await changedAccount("Leave 1 community", "bulk leave");
   await shots("leave");
 } catch (error) {
   check("suite ran to the end (" + (error?.message ?? error).split("\n")[0] + ")", false);

@@ -3,9 +3,11 @@
 // or a control shows while its switch is off.
 import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
+import { shown as whole } from "../discover-chat/world.mjs";
 import { friendRoutes, homeRoutes, ME, profilePage, profileRoutes, put, stored, THEM, wrong } from "./mocks.mjs";
 
 const TRACK = `roxtra.friends.track@${ME}`, sentOnly = (log) => log.filter((l) => /^POST/.test(l));
+const press = async (at) => { await at.waitFor(); await whole(at); await at.click(); }; // our buttons fade in: a press on something half visible does not count
 const b = await openBrowser();
 try {
   await put(b, { [`roxtra.tags.cats@${ME}`]: { defs: [{ id: "c1", name: "Family", color: "#3d7fd9" }], assign: { [THEM]: ["best", "c1"] }, titles: { [THEM]: "brother" } }, [TRACK]: { snapshot: [{ id: THEM, name: "Them" }, { id: 43, name: "x" }], gone: [] } });
@@ -29,10 +31,10 @@ try {
 
   // trusted friend
   await b.set({ "friends.trusted": true, "friends.cancelRequest": true });
-  await page.getByRole("button", { name: "Add trusted friend" }).click(); await ask.waitFor();
+  await press(page.getByRole("button", { name: "Add trusted friend" })); await ask.waitFor();
   assert.deepEqual(sentOnly(log), []);
   await ask.getByRole("button", { name: "Cancel" }).click(); await ask.waitFor({ state: "detached" }); assert.deepEqual(sentOnly(log), []);
-  await page.getByRole("button", { name: "Add trusted friend" }).click(); await ask.getByRole("button", { name: "Send request" }).click();
+  await press(page.getByRole("button", { name: "Add trusted friend" })); await ask.getByRole("button", { name: "Send request" }).click();
   await page.waitForTimeout(1200);
   assert.equal(sentOnly(log).length, 1); assert.match(sentOnly(log)[0], /send-trusted-friend-request/);
   await page.close();
@@ -41,10 +43,10 @@ try {
   log.length = 0;
   page = await b.page(`/users/${THEM}/profile`, profilePage({ state: "pending" }), routes);
   const ask2 = page.getByRole("alertdialog"), cancel = page.locator('[data-rx="cancel-request"]').getByRole("button");
-  await cancel.click(); await ask2.getByRole("button", { name: "Keep it" }).click(); await ask2.waitFor({ state: "detached" });
+  await press(cancel); await ask2.getByRole("button", { name: "Keep it" }).click(); await ask2.waitFor({ state: "detached" });
   assert.deepEqual(sentOnly(log), []);
   world.status = "Friends"; // they accepted meanwhile
-  await cancel.click(); await ask2.getByRole("button", { name: "Cancel request" }).click();
+  await press(cancel); await ask2.getByRole("button", { name: "Cancel request" }).click();
   await page.getByText("They already answered. Reload the page.").waitFor();
   assert.deepEqual([log.includes("live status"), sentOnly(log)], [true, []], "asked again, and a new friend is not removed");
   assert.deepEqual(wrong(b), []);

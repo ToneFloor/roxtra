@@ -62,7 +62,7 @@ const publish: Action = async (p, f) => {
   const t = target(p), price = priceOf(p), c = sale(p), G = maybeGroup(p), code = twoStep(p);
   if (!c.isFree && price === undefined) wrong("price is required (or isFree:true).");
   const uid = await me(f);
-  const s = await shared({ kind: "publish", target: `${t.type}:${t.id}`, check: `roxtra_listing {"action":"get",${say(t)}} (a collectibleItemId or saleStatus on_sale means it went through) and the Robux balance.` });
+  const s = await shared({ since: Date.now(), kind: "publish", target: `${t.type}:${t.id}`, check: `roxtra_listing {"action":"get",${say(t)}} (a collectibleItemId or saleStatus on_sale means it went through) and the Robux balance.` });
   // a listing that was not there before the first try proves that the try went through
   const prior = await priorSpend(s, p, async (job) => {
     const now = await read(t, f);
@@ -129,7 +129,7 @@ const restockQuote: Action = async (p, f) => {
 const restock: Action = async (p, f) => {
   const t = target(p), add = added(p), code = twoStep(p);
   await me(f); // signed in? The record is the item's: another manager's repeat would add the copies twice
-  const s = await shared({ kind: "restock", target: `${t.type}:${t.id}`, check: `roxtra_listing {"action":"get",${say(t)}} (collectibleDetails.totalQuantity) and the Robux balance.` });
+  const s = await shared({ since: Date.now(), kind: "restock", target: `${t.type}:${t.id}`, check: `roxtra_listing {"action":"get",${say(t)}} (collectibleDetails.totalQuantity) and the Robux balance.` });
   let open = null as Job | null;
   // a restock sets the total: a live total at or above it proves the first one
   const prior = await priorSpend(s, p, async (job) => {
@@ -168,7 +168,7 @@ const bulk: Action = async (p, f) => {
   const prices = fields.filter(([k]) => k.toLowerCase() === "priceinrobux").map(([, v]) => v);
   if (prices.some((v) => robux(v) === null)) wrong("payload.priceInRobux must be a whole number of Robux.");
   if (prices.some((v) => v !== p.expectedPrice) && !(p.dryRun === true && p.expectedPrice === undefined)) wrong("payload sets priceInRobux: pass the same number as expectedPrice to confirm it.");
-  const s: Spend = { uid: await me(f), kind: "bulk", target: `${G ? `group:${G}` : "own"}:${[...new Set(types as number[])].sort((a, b) => a - b).join(",")}`,
+  const s: Spend = { uid: await me(f), since: Date.now(), kind: "bulk", target: `${G ? `group:${G}` : "own"}:${[...new Set(types as number[])].sort((a, b) => a - b).join(",")}`,
     check: `roxtra_creations {"action":"list"${G ? `,"groupId":${G}` : ""}} and roxtra_listing get on a few of the items (did the fields change?).` };
   let open = null as Job | null;
   const prior = await priorSpend(s, p, async (job) => { open = job; return null; }); if (prior) return prior;

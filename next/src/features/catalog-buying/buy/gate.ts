@@ -91,7 +91,7 @@ export function createGate(io: GateIO): Gate {
 
   const pay: Gate["pay"] = async (order: Order, o = {}): Promise<PayResult> => {
     const refuse = (code: string, message: string): Outcome => ({ kind: "refused", code, message }), gone = () => !!(o.signal?.aborted || io.signal?.aborted);
-    if (!posInt(order.viewer) || !order.target || whole(order.price) === null || !(order.since <= Date.now())) return refuse("Unreadable", `Something about this payment can't be read. ${NOTHING}`);
+    if (!posInt(order.viewer) || !order.target || whole(order.price) === null || !posInt(order.since) || order.since > Date.now()) return refuse("Unreadable", `Something about this payment can't be read. ${NOTHING}`);
     try { order.request(crypto.randomUUID()); } catch { return refuse("Ids", `Roblox's answer had ids we can't use. ${NOTHING}`); }
     const now = await io.viewer().catch(() => null);
     if (gone()) return refuse("Stopped", STOPPED); // a read that was cut off says nothing
