@@ -55,7 +55,7 @@ export async function watchLayout(ctx: Pick<Ctx, "undo" | "signal">, run: (raw: 
 export function summon(part: "nav" | "editor", detail = ""): void {
   const mark = document.createElement("i");
   mark.hidden = true;
-  mark.setAttribute("data-rx-want", part); mark.setAttribute("data-rx-detail", detail);
+  mark.id = `rx-want-${part}`; mark.dataset.rxTab = detail;
   document.documentElement.append(mark);
 }
 export type LayoutTab = "sidebar" | "topbar" | "home" | "more";
