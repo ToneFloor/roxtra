@@ -571,15 +571,13 @@ Each names the break it catches.
 
 ## 8. Status (phase 2)
 
-**All 49 settings of section 1 are built and used in the code** (counted by script). 45 of them run on `rewrite`. The other four are the hover card (`peek.*`): the card, its rules and its tests are there, the small file that starts it is not. See "Waiting".
+**All 49 settings of section 1 are built and used in the code** (counted by script). All of them run on `rewrite`.
 
-### Waiting for bytes
-
-`peek/hover.feature.ts` is on branch `room/home-and-friends-huq8`. A feature for every page puts its table row (about 150 bytes) into `core.js`, and that file had 5 bytes left at `79f516f`. Copy the file over when there is room: nothing else has to change. It was type-checked together with the rest.
+The hover card's starter went in once `core.js` had room (17,249 of 17,408 bytes). Its row takes 118 bytes, counted by hand, so about 40 are left.
 
 ### Needs from core
 
-1. **Room in `core.js`.** Cheapest fix I see: the build writes each row's shared files as numbers into one name table instead of repeating the names. That also frees bytes in every page list.
+1. Room in `core.js`: done, repeated names are written once per list. About 40 bytes are left for everyone.
 2. **`near` can miss its start.** It takes the first match and watches that one element. If Roblox replaces it before it comes near the screen, the feature never starts. Read in the code, not seen happening. Effect: no pins, tags or buttons on that visit. It should look for the next match.
 3. **Two files with one name in an area overwrite each other without a word** (`requests.feature.ts` and a lazy `requests.ts`). The build should refuse that.
 
@@ -616,7 +614,7 @@ The address of the trusted friends list; that Roblox's unfriend call withdraws a
 
 ### Browser scripts to run
 
-After `node next/build.mjs --test`, with `RX_OUT=dist-next-test`, in `next/test/home-friends/`: `home`, `friends`, `requests`, `profile`, and `hover` once its starter is in.
+After `node next/build.mjs --test`, with `RX_OUT=dist-next-test`, in `next/test/home-friends/`: `home`, `friends`, `requests`, `profile`, and `hover`.
 
 - `home.browser.mjs` failed on "@kit" because that tile is outside the row's scroll box, and tiles nobody sees are not dressed. The product is right; the check now scrolls there first.
 - Its later checks were read against the code too: the playtime text is now read inside its own layer, and places are read after the glide. Requests of other areas on the same page no longer fail my scripts; friend requests and errors of ours still do.
