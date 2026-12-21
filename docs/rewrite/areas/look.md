@@ -507,7 +507,7 @@ Money and logins: this area makes no purchase and reads no login. Its only risks
 - An unknown streamer preset hides everything. 0.8.0 showed everything.
 - After the site data is cleared, the first page can show private values for a moment: the early mask reads its copy from there.
 
-**Bytes at page start** (all areas together, new / limit / 0.8.0, KB): other pages 19.8 / 21.3 / 42.6, home 25.6 / 66.4 / 132.9, charts 46.8 / 61.2 / 122.3. Look itself: about 3 KB on every page (15.6 in 0.8.0). On demand: theme packs 47 KB, the creator 15 KB more, the layout editor 15 KB, plus kit parts.
+**Bytes at page start** (all areas together, new / limit / 0.8.0, KB): other pages 19.8 / 21.3 / 42.6, home 25.6 / 66.4 / 132.9, charts 46.8 / 61.2 / 122.3. Look itself: 3.7 KB on every page (15.6 in 0.8.0). On demand: theme packs 47 KB, the creator 15 KB more, the layout editor 15 KB, plus kit parts.
 
 **Old checks that changed**
 
