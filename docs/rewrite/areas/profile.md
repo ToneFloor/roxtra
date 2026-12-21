@@ -484,7 +484,13 @@ Assertions that changed, with the reason:
 - Cause: the window's stop signal reached the gate's loop, but not the purchase request. `copy/run.ts` now gives it to both, so the core looks at it right before a request leaves.
 - A line that was stopped is told as "Not bought", never as bought. A purchase that had already left still tells its true end; an unknown end stays open and blocked.
 - `next/test/profile/copyrun.test.mjs` closes at every step before the purchase. It fails when the gate gets the page's signal only.
-- Needs, `catalog-buying`: `gate.run` must look at its own `signal` after the last `lease` and right before `io.send`, and report that line in `notSent`. Any other caller that passes a signal only to `run` still has the fault.
+- `catalog-buying` has added its own last look at the signal, right before the request goes out (ce846d5).
+
+### After the PC run of 3fa074d
+
+- `profile` passes (27). `copy` stopped at its second window: guess, "Copy outfit" was pressed while it still faded in, and such a press does not count. It waits for the button now.
+- An unclear payment of one part stayed in the record and blocked the same item two parts later. Each part starts with an empty record now.
+- In `mocks.mjs` a failed check no longer ends a script, and `part` lets the rest run after a stop. One step may take 15 s. Not run yet.
 
 ### After the PC run of a5561b1
 

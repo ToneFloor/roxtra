@@ -75,7 +75,7 @@ export async function rawSpend(given: URL, method: string, body: unknown, send: 
     const paid = paidBy(url, method, body); if (!paid) return send();
     const uid = await me(f); if (isFail(uid)) return uid;
     const { kind, target } = paid, buys = kind === "buy" || kind === "buy_resale";
-    const what = { kind, target, ids: { ...paid.ids, raw: 1 }, noForce: true, check: "Look at roxtra_wallet transactions (transactionType Purchase)." + (TOOL[kind] ? ` If it did not go through, ${TOOL[kind]} takes force:true.`
+    const what = { since: Date.now(), kind, target, ids: { ...paid.ids, raw: 1 }, noForce: true, check: "Look at roxtra_wallet transactions (transactionType Purchase)." + (TOOL[kind] ? ` If it did not go through, ${TOOL[kind]} takes force:true.`
       : " It is sent again only when your purchase history shows no purchase at all in the three minutes after the first try. Otherwise finish it on Roblox.") };
     s = kind === "payout" || kind === "group.rename" ? await shared(what) : { ...what, uid }; // a community's money: one record for all its managers
     if (buys || kind === "raw") settle = settleBuy(uid, buys || !/fiat|username|ads-management/.test(target), f);

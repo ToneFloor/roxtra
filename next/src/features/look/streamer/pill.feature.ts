@@ -12,11 +12,12 @@ const CSS = `#rx-streamer-pill{display:flex;align-items:center;gap:8px;height:32
 
 export const start: Start = (ctx) => {
   use(CSS);
-  const pill = h("button", { id: "rx-streamer-pill", type: "button", "aria-label": "Streamer mode is on. Press to turn it off.",
+  // a new one each time: one that is still fading out when the mode comes back on would stay unpressable
+  const pill = () => h("button", { id: "rx-streamer-pill", type: "button", "aria-label": "Streamer mode is on. Press to turn it off.",
     onclick: (e: Event) => { if (real(e)) toggleStreamer().catch((x) => report("streamer", x)); } }, "Streamer mode");
   let leave: (() => void) | null = null;
   const draw = () => {
-    if (hiddenParts(ctx.get).length) leave ??= dock(pill);
+    if (hiddenParts(ctx.get).length) leave ??= dock(pill());
     else { leave?.(); leave = null; } // Custom with nothing ticked
   };
   draw();

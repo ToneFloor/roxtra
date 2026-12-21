@@ -26,6 +26,16 @@ export async function until(read, want, what, ms = 6000) {
 export async function soon(read, ok = Boolean, ms = 5000) {
   for (const end = Date.now() + ms; ; await new Promise((r) => setTimeout(r, 50))) { const v = await read(); if (ok(v) || Date.now() > end) return v; }
 }
+/** One part of a long script. When it breaks off, that is one failed check with its reason, and the next part still runs. No single step waits half a minute. */
+export const parts = (check, ctx) => {
+  ctx.setDefaultTimeout(10000); ctx.setDefaultNavigationTimeout(30000);
+  return async (name, run) => { try { await run(); } catch (e) { check(`${name}: broke off`, false, String(e?.stack ?? e).split("\n").filter((l) => l.trim()).slice(0, 14).join("\n      ")); } };
+};
+/** The colour a person sees: a see-through one laid over what is behind it. Roblox's greys are see-through blues. */
+export function overColour(c, behind) {
+  const n = (x) => (x.match(/[\d.]+/g) ?? []).map(Number), [r, g, b, a = 1] = n(c), under = n(behind);
+  return `rgb(${[r, g, b].map((v, i) => Math.round(v * a + under[i] * (1 - a))).join(", ")})`;
+}
 /** Wait until it is fully there. The kit takes no press or typing on something still fading in, and a script is faster than any hand. */
 export const settled = (loc) => until(() => loc.evaluate((el) => { let o = 1; for (let e = el; e; e = e.assignedSlot ?? e.parentElement ?? e.getRootNode().host) o *= Number(getComputedStyle(e).opacity); return o; }), (o) => o > 0.99, "faded in");
 export const press = async (loc, o) => { await loc.waitFor(); await settled(loc); await loc.click(o); };

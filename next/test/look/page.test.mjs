@@ -15,6 +15,7 @@ async function boot(features, local = {}, { path = "/home", body } = {}) {
   document.body.classList = classes("rbx-body");
   // what the shared fake page leaves out
   const El = globalThis.HTMLElement.prototype; globalThis.HTMLStyleElement = globalThis.HTMLElement;
+  for (const [k, where] of [["before", "beforebegin"], ["after", "afterend"]]) El[k] ??= function (el) { this.insertAdjacentElement(where, el); };
   Object.defineProperties(El, { id: { configurable: true, get() { return this.getAttribute("id") ?? ""; }, set(v) { this.setAttribute("id", v); } }, dataset: { configurable: true, get() { return {}; } },
     hasAttribute: { configurable: true, value(k) { return this.getAttribute(k) !== null; } }, firstElementChild: { configurable: true, get() { return this.children[0] ?? null; } }, className: { configurable: true, get() { return this.getAttribute("class") ?? ""; } } });
   body?.();
@@ -49,6 +50,23 @@ test("a theme pack saved by 0.8.0 is worn, switches Roblox's mode, and taking it
   assert.deepEqual([css("roxtra-pack"), document.body.classList.text()], ["body{--x:2}", "rbx-body dark-theme"]);
   await set({ "roxtra.themeCss": { css: "x", mode: "light", name: "Paper" } }); await chrome.storage.local.remove("roxtra.themeCss"); await page.calm();
   assert.deepEqual([css("roxtra-pack"), document.body.classList.text()], ["", "rbx-body dark-theme"]);
+});
+
+test("a page that writes its own mode class later is switched again; its newest choice comes back when the pack goes; no endless fight", async () => {
+  const roblox = (text) => { document.body.classList = classes(text); document.body.setAttribute("class", text); }, now = () => document.body.classList.text();
+  await boot(["page"], { "roxtra.themeCss": { css: "x", mode: "dark", name: "Midnight" } }, { body: () => { document.body.classList = classes("rbx-body"); } });
+  roblox("rbx-body color-mode-light light-theme"); await page.calm();
+  assert.equal(now(), "rbx-body color-mode-light dark-theme", "the class came after the page did");
+  roblox("theme-default light-theme"); await page.calm();
+  assert.equal(now(), "theme-default dark-theme", "written again");
+  await set({ "roxtra.themeCss": { css: "x", mode: "light", name: "Paper" } }); await page.calm(); assert.equal(now(), "theme-default light-theme");
+  roblox("theme-default dark-theme"); await page.calm(); assert.equal(now(), "theme-default light-theme");
+  await chrome.storage.local.remove("roxtra.themeCss"); await page.calm();
+  assert.equal(now(), "theme-default dark-theme", "Roblox's newest choice, not the first one");
+  roblox("theme-default light-theme"); await page.calm(); assert.equal(now(), "theme-default light-theme", "no pack: hands off");
+  await set({ "roxtra.themeCss": { css: "x", mode: "dark", name: "Midnight" } }); await page.calm();
+  for (let i = 0; i < 40; i++) { roblox("light-theme"); await page.calm(); }
+  assert.equal(now(), "light-theme", "it gives up");
 });
 
 test("a theme pack is there before the page file, which then takes the same element over; no pack leaves nothing behind", async () => {

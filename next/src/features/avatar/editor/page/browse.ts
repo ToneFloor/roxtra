@@ -7,7 +7,6 @@ import { searchField, textField, toggle } from "../../../../ui/forms.shared";
 import { iFilter } from "../../../../ui/icons";
 import { list } from "../../../../ui/list.shared";
 import { failed } from "../../view.shared";
-import { wearCard } from "./add";
 import type { Editor, Screen } from "./app";
 import { cardEl, cardPicture, mark, priceLine, worn } from "./cards";
 import { baseFilter, FAVORITES, INVENTORY, isFiltered, listOf, nextFilled, shopMenu, SORTS, type Card, type Category, type Filter, type Source, type Sub, type Tool } from "./lists";
@@ -87,7 +86,7 @@ function items(e: Editor, ctx: Ctx, scroller: HTMLElement, next: ReturnType<type
   const own = src === "Inventory" && sub.name === "Creations", foot = h("div", { role: "status" }), all: Card[] = [];
   const grid = list<Card>({ label: sub.name, items: [], key: (c) => c.key, rowHeight: 162, minWidth: 116, gap: 12, scroller, signal: ctx.signal, row: (c) => cardEl(e, {
     name: c.name, line: priceLine(c) || (c.limited ? "Limited" : ""), on: worn(e, c), pic: cardPicture(ctx, c), key: c.key,
-    press: () => wearCard(e, c).then(() => { if (c.offSale && c.price === null && src !== "Inventory") e.say(`${c.name} is off sale. Save only works for things you own.`); }),
+    press: () => import("./add").then((m) => m.wearCard(e, c)).then(() => { if (c.offSale && c.price === null && src !== "Inventory") e.say(`${c.name} is off sale. Save only works for things you own.`); }),
     menu: () => [
       ...(c.kind === "Asset" ? [] : [{ label: "What is in it", onPress: () => void import("./tools/contents").then((m) => m.contents(e, c)) }]),
       ...(c.kind !== "Outfit" ? [{ label: "Item page", onPress: () => openTab(catalogLink(c.id, c.kind)) }] : []),

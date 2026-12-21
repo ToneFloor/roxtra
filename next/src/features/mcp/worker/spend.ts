@@ -8,8 +8,9 @@ import { bad, type Failure, fail, isObj, type Obj, ok, type Result, robux } from
 
 /** `uid`: who pays, 0 when the outcome belongs to the target whoever asks (a role). `target`: what is bought or changed. `ids`: with `item` or
  *  `product` (Roblox's sale ids) the same thing is also found when it was bought by another address.
+ *  `since`: Date.now() from right before the first read of price, ownership or state in this call. The same thing paid for after that stops this one.
  *  `check`: what the chat must look at before force:true. `noForce`: this tool has no force argument; `check` is the whole way out. */
-export type Spend = { uid: number; kind: string; target: string; check: string; noForce?: boolean; quote?: unknown; ids?: Obj };
+export type Spend = { uid: number; kind: string; target: string; check: string; since: number; noForce?: boolean; quote?: unknown; ids?: Obj };
 /** For what belongs to the target whoever asks: a community's money, an item's copies. One record for all its managers. An open one that an older
  *  version kept under one person is found too, and goes on under that person. */
 export async function shared(s: Omit<Spend, "uid">): Promise<Spend> {
@@ -29,11 +30,11 @@ export async function priorSpend(s: Spend, p: Obj, settle?: (job: Job) => Promis
   if (!job) return null;
   const proof = settle ? await settle(job).catch(() => null) : null; // a read that failed proves nothing
   if (proof) {
-    if (p.dryRun !== true) await host().ledger.settle(s.uid, job.id, "done");
+    if (p.dryRun !== true) await host().ledger.settle(s.uid, job.id, "done", "proof");
     return ok({ reconciled: true, jobId: job.id, note: "An earlier call like this had no clear answer, and a re-read shows that it did go through. Nothing new was sent now. Call again only if you want another one on top.", ...proof });
   }
   if (proof === false && !(job.state === "sending" && Date.now() - job.at < IN_AIR_MS)) { // still waiting for its answer: "not there" says nothing yet
-    if (p.dryRun !== true) await host().ledger.settle(s.uid, job.id, "failed");
+    if (p.dryRun !== true) await host().ledger.settle(s.uid, job.id, "failed", "proof");
     return null;
   }
   return p.force === true ? null : unresolved(s, job.id);
@@ -59,7 +60,9 @@ async function pending(id: string): Promise<void> {
 /** Save the job, send once, settle the job from the answer. `post` gets the idempotency token, the same one again after force. */
 export async function spend(s: Spend, p: Obj, post: (token: string) => Promise<Answer>, verdict: (r: Answer) => Verdict = byStatus): Promise<{ ok: true; r: Answer; jobId: string; pending: boolean } | Failure> {
   const attempt = crypto.randomUUID(); // the answer belongs to this try: a late refusal must not close a payment that was sent again meanwhile
-  const got = await host().ledger.reserve({ uid: s.uid, kind: s.kind, target: s.target, quote: s.quote, ids: s.ids }, { again: p.force === true, id: attempt });
+  const got = await host().ledger.reserve({ uid: s.uid, kind: s.kind, target: s.target, quote: s.quote, ids: s.ids,
+    since: s.since + 0.5 }, { again: p.force === true, id: attempt }); // half a millisecond: what ended in the very moment our read began is in that read
+  if (!got.ok && got.open.state === "done") return fail("paid_meanwhile", "The same thing was paid for while this call was reading the price. Nothing was sent now. Call again only if you want another one on top.", { jobId: got.open.id });
   if (!got.ok) return unresolved(s, got.open.id);
   const { job, again } = got;
   // A refused or unsent resend says nothing about the first try, so that one stays open. If saving fails the job stays "sending": still refused.

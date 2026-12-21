@@ -459,7 +459,21 @@ Firefox, the live Roblox settings page (the stand-in markup was last compared on
 
 ## 10. Phase 3: the old browser scripts
 
-Rewritten for the new pages: `e2e-settings`, `e2e-rxsettings`, `e2e`, `e2e-rovalraports`. Run with `node next/build.mjs --test`, then `RX_OUT=dist-next-test node test/<name>.mjs`. Presses shared by the first two are in `next/test/settings-ui/page.mjs`. **None of them has run yet**: written in Cloud, by reading script and code side by side.
+Rewritten for the new pages: `e2e-settings`, `e2e-rxsettings`, `e2e`, `e2e-rovalraports`. Run with `node next/build.mjs --test`, then `RX_OUT=dist-next-test node test/<name>.mjs`. Presses shared by the first two are in `next/test/settings-ui/page.mjs`.
+
+First run on the PC, build a5561b1 (2026-12-21). What came after a stop has never run.
+
+| Script | Passed | Stopped at | Cause |
+|---|---|---|---|
+| settings | 27 | Space on "Hover cards" | Test: the key came while the row was still fading in, and the kit refuses that. The two failures after it and the stop follow from it |
+| rxsettings | 29 | after the theme pack checks, probably at the second press on "Create a theme" | Guess, the log was cut: test. Look's Status says the creator takes the panel's place, so the button is gone while it is open |
+| e2e, rovalraports | ? | nothing reported | |
+
+Changed after it, only syntax-checked:
+- `still` waits until nothing fades any more. It runs after every change of topic or tab, and before key presses.
+- The three long scripts run in parts. A part that stops is one failure with its line number, the page is put back to a known state, and the next part runs. A step that stops costs 10 seconds, not 30.
+- A passing check prints only its name. A failing one says why on one line, and all failures stand together at the end.
+- Files are chosen through the browser itself in both scripts (`putFile`).
 
 ### Gaps they showed, now built
 - "Your changes" shows a setting that another tab changed. Before, only the counter moved.
@@ -484,10 +498,12 @@ Rewritten for the new pages: `e2e-settings`, `e2e-rxsettings`, `e2e`, `e2e-roval
 | rovalraports | `data-rx-hide` on the page lists four names | gone; the four hidden things are still checked one by one | the styles are only there when a switch is on |
 | rovalraports | "ID verificationID verified" | the same words, spaces ignored | the row is drawn differently |
 
+| rxsettings | "Create a theme" is pressed a second time over an open draft | only when the button is there. Replacing the whole layout must still keep the draft | the creator takes the panel's place |
+| rxsettings | the panel beside the open creator shows the other page's theme, and "Take off" is pressed there | the same after closing the creator (Close, Discard changes) | the same |
+
 Every reset is followed by a press in the kit's window (decision 45). The mocks of `rovalraports` answer three more reads: the game's id, its name, and who is signed in. The new page asks Roblox for these instead of believing the page.
 
 ### Can't tell from here
-- **look:** does "Create a theme" stay there while the creator is open, and does a second press keep the name that was typed? And is "Take off" still there then? `e2e-rxsettings` needs both, as 0.8.0 did.
 - **games:** the title "Shut down all servers?" and the danger button are 0.8.0's words. Your Status does not give yours.
 - **profile:** the text of `#rx-idv` in Roblox's About window.
 - **home-friends:** that the hover card shows the display name as an element of its own, and item pictures inside links to the catalog.

@@ -9,13 +9,11 @@ From the avatar area:
 
 1. Done: `avatar/build.mjs` and `avatar/worker.ts` use this editor. A second 3D frame and Save, written here at the same time, are gone.
    `public/avatar/assets/` stays: this editor uses those files.
-2. **Open. Lock**: `turn` in `api/avatar.shared.ts` uses the locks of roblox.com on the page and the extension's own locks in the editor's frame, so the two do
-   not take turns with each other. Every account write of the editor already goes through `turn`, with its fresh read inside, so the editor takes over whatever
-   lock `turn` uses. What the shared one must do for the frame:
-   - One name for both sides, built in one function that `public.ts` exports. Held in the extension (worker), not on roblox.com.
-   - It answers our own page inside a roblox.com tab too, not only a content script, and it is free again when that frame or tab is gone.
-   - The frame can be gone while the worker still sends its change (tab closed, page changed). The lock must stay taken until that request is through.
-   - `next/test/avatar-editor/frame.mjs` starts only this editor's worker part: a new worker message has to be added there.
+2. Done: one lock for the page's tools and this editor. `turn` in `api/turn.ts` asks the worker (`turns.ts`), on the page and in the frame alike. The editor never
+   names the lock: its writes call `send`, and `send` takes the turn, so nothing about it is needed in `public.ts`.
+   **Open. One line in `turns.ts`**: a tab that closes gives its turn back at once, while the worker may still send that tab's change. The next change then reads
+   the avatar from before it. Fix: `import { idle } from "./editor/worker";` and in `takeTurn` return `ended.then(idle)` in place of `ended`. Tried here: the test
+   "the tab is closed while a change is on its way" in `lock.test.mjs` then passes, and so do all of `turn.test.mjs`. Until then it is marked `todo`; take that away.
 3. **Open. CREDITS.md** (not mine to edit): the line for RoAvatar and roavatar-renderer (GPL-3.0) should name `next/src/features/avatar/editor/`.
 
 The editor's build gives `api/change.ts` the editor's own table of allowed changes (`page/door.ts`) and its own request file in the place of `core/net`.
@@ -30,7 +28,8 @@ The editor's build gives `api/change.ts` the editor's own table of allowed chang
 - Save: `page/saved.ts` through `send` of `api/avatar.shared.ts`: account, what is worn now, my changes on top of it part by part, limits, table, one request,
   read back. The same thing changed in two places asks first. An answer nobody can read sends nothing.
 - Save, emote slots and the profile picture also need the bar around the button to be visible (`page/visible.ts`). Firefox has no such check.
-- Order of loading: `main.js` (the whole first screen, with Roblox's own small picture), then the engine, then each tool when it is opened. Draco loads with the
+- Order of loading: `main.js` (the whole first screen, with Roblox's own small picture), then the engine, then the avatar area's writer once the avatar is
+  read, then each tool when it is opened and `page/add.ts` with the first press on a card. Draco loads with the
   first packed mesh, the effects only while "High graphics" is on. `cut.mjs` takes them out of the package and stops the build when the package changes.
 - No React: the kit does it all.
 
@@ -52,6 +51,7 @@ What decides whether and how it goes out:
 
 - `steps.ts` (the table of changes and what builds them), `allow.ts` (compares), `worker.ts` (who may ask, sends), `page/net.ts`, `page/wire.ts`, `messages.ts`.
 - `build.mjs` and `page/door.ts`: inside the frame they put `page/net.ts` in the place of `core/net`, and our own table in the place of the area's.
+- `page/now.ts`: the fresh read a Save is based on.
 - `page/state.ts` (`rebase`, `changedParts`, `mineFirst`, `issues`), `page/visible.ts` (is the button really visible), `link.ts`, `open.ts`, `seat.ts` (the code).
 
 `page/tools/render.ts` asks Roblox for a drawing with a POST. It changes nothing.
@@ -70,7 +70,7 @@ To storage on this computer:
 Tools menu (`tools/more.ts`): rotator, outfits per game, roller, look code, UGC Tester, wear by id. Each shows only while its own setting is on.
 
 Different from 0.8.0:
-- The old "View Others" link with `?avatarHistory` is not carried over.
+- The old "View Others" link: `?avatarHistory` opens "View others" in this editor (built by the avatar area).
 - "High graphics" counts from the next opening.
 - The roller tries looks on here, from the first page of each kind you own.
 - Going over a limit is allowed while trying on; Save then says what to take off.
@@ -78,13 +78,13 @@ Different from 0.8.0:
 ## Tests
 
 - `node --test next/test/avatar-editor/*.test.mjs`: Save, taking turns (`lock`), the worker's gate, the look and its table, device avatars, tools and lists, the host, sizes.
-  `size.test.mjs` bundles the page: PC only.
+  `size.test.mjs` bundles only this page and prints what the first screen is made of.
 - After `node next/build.mjs --test`, with `RX_OUT=dist-next-test`: `node next/test/avatar-editor/editor.browser.mjs` and `gate.browser.mjs`.
 - `test/unit/avapp*` and `test/unit/gpose*`, named in the task, do not exist. `test/e2e-accadjust.mjs` is covered by the two browser scripts.
 
 ## Not known yet
 
-- Never built, type-checked or run in a browser. Sizes of our own code are not measured; the engine was: 1,093 KB (0.8.0: 2,860 KB before the avatar).
+- Measured with `size.test.mjs`: first screen 148 KB (limit 160), 1,264 KB before the avatar shows (0.8.0: 2,860 KB), 2,482 KB with every tool.
 - Whether Roblox takes a rename that carries the outfit's real look (0.8.0 sent an empty one).
 - Reading `meta` of a published look, and the pictures of the head shapes, follow the package's code, not a real answer.
 - The browser's list of loaded resources may show the frame's address to the page. It is of no use without the code.
