@@ -5,7 +5,7 @@ import { definitionKey, lookToV2, readAvatar, renderBody } from "../../avatar/pu
 import { changeMine, readMine } from "../userStore";
 import { clean, fresh, GAP, outcome, PICTURE, put, same, TRIES } from "./picture";
 
-const KEY = "roxtra.reveal.img", known = new Map<number, Promise<string | null>>();
+const KEY = "roxtra.reveal.img", known = new Map<number, { p: Promise<string | null>; failed: number }>();
 const life: Life = { signal: new AbortController().signal }; // several features wait for the same picture: it does not end with one of them
 let tail: Promise<unknown> = Promise.resolve(), pause = 0;
 
@@ -29,9 +29,10 @@ async function build(id: number): Promise<string | null> {
 /** null: none for now. It is asked again after 90 s at the earliest. */
 export function picture(id: number): Promise<string | null> {
   const have = known.get(id);
-  if (have) return have;
+  if (have && (!have.failed || Date.now() - have.failed < 90_000)) return have.p;
   const p = tail.then(() => build(id)).catch((e: unknown) => { if (e instanceof ApiError && e.status === 429) pause = Date.now() + Math.max(30, e.retryAfter ?? 60) * 1000; return null; });
-  tail = p; known.set(id, p);
-  void p.then((u) => { if (!u) setTimeout(() => known.delete(id), 90_000); });
+  const mine = { p, failed: 0 };
+  tail = p; known.set(id, mine);
+  void p.then((u) => { if (!u) mine.failed = Date.now(); });
   return p;
 }
