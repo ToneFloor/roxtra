@@ -39,6 +39,12 @@ export async function installAvatarMocks(ctx, stats = {}) {
     if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token" } });
     let m;
     if ((m = /^\/v1\/users\/\d+\/avatar$/.exec(u.pathname))) { bump("avatar"); return json(route, load("avatar-156")); }
+    // the same worn look as v2 gives it: the recorded colour ids as hex
+    if (/^\/v2\/avatar\/users\/\d+\/avatar$/.test(u.pathname)) {
+      bump("avatar");
+      const { bodyColors: _ids, ...rest } = load("avatar-156"), dark = "1B2A35";
+      return json(route, { ...rest, bodyColor3s: { headColor3: "FDEA8D", torsoColor3: "FFAF00", rightArmColor3: dark, leftArmColor3: dark, rightLegColor3: dark, leftLegColor3: dark } });
+    }
     if (/^\/v2\/avatar\/users\/\d+\/outfits$/.test(u.pathname)) {
       bump("list");
       const tok = u.searchParams.get("paginationToken");

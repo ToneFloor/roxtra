@@ -1,7 +1,7 @@
 // Everything here can change the account. Each test names the break it catches.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fakeChrome, fakePage, fakeRoblox, load } from "../kit.mjs";
+import { fakeChrome, fakePage, fakeRoblox, load, startWorker } from "../kit.mjs";
 
 const bulk = await load("features/home-friends/friends/bulk-run.ts"), privacy = await load("features/home-friends/home/privacy-model.ts");
 const refuse = (status) => { throw Object.assign(new Error("x"), { status }); };
@@ -108,4 +108,40 @@ test("trusted friend: only what the live status allows is sent, as the account t
   for (const [a, st] of [["add", "TrustedFriends"], ["accept", "Friends"], ["remove", "NotFriends"], ["decline", "Odd"]]) assert.deepEqual(await onProfile(send(a), { status: st }), { sent: [], out: "changed" }, `${a} while ${st}`);
   assert.deepEqual((await onProfile(send("add"), "lost")).sent, []);
   assert.deepEqual((await onProfile(send("add"), { status: "Friends" }, { who: 11 })).sent, []);
+});
+
+/** Asks to unfriend 42 on their profile, as account 10. The page still holds the profile of 99: its Unfriend button removes 99. */
+async function unfriendOnProfile({ yes = true, who = 10, answer = () => ({ json: {} }), during } = {}) {
+  const page = fakePage("https://www.roblox.com/users/42/profile"), sent = [], said = [], asked = [];
+  fakeChrome({ local: { "rx.us.mig.fr": { to: 10 }, "roxtra.friends.track@10": { snapshot: [{ id: 42, name: "them" }, { id: 99, name: "old" }], gone: [] } } });
+  globalThis.performance.getEntriesByType ??= () => [];
+  fakeRoblox((q) => {
+    const user = Number(/users\/(\d+)\/unfriend$/.exec(q.url)?.[1]);
+    if (user) { sent.push(user); return answer(); }
+    return { json: q.method === "POST" ? { data: [{ id: 42, name: "them", displayName: "Them" }] } : { id: who, name: "me" } };
+  });
+  const native = page.el("button", {}, "Unfriend"); native.click = () => native.dispatchEvent(new Event("click"));
+  native.addEventListener("click", () => sent.push(99));
+  page.body.append(page.el("div", { class: "user-profile-header" }, native));
+  await startWorker(); // it does the saving
+  const { ask } = await load("features/home-friends/profile/unfriend-ask.ts");
+  await ask(new AbortController(), 10, 42, { confirm: async (o) => { asked.push(o.body.textContent); during?.(page); return yes; }, toast: (o) => said.push(o.text) });
+  return { sent, asked: asked.join(), said: said.join(), left: globalThis.chrome.storage.local.data["roxtra.friends.track@10"].snapshot.map((f) => f.id) };
+}
+test("Unfriend on a profile: the id in the question is sent, whoever the page's button belongs to (break: pressing Roblox's button after Yes)", async () => {
+  const r = await unfriendOnProfile();
+  assert.deepEqual(r.sent, [42]); assert.match(r.asked, /them/i); assert.deepEqual(r.left, [99], "42 is never listed as gone"); assert.match(r.said, /^Unfriended/);
+});
+test("Unfriend on a profile: nothing without a Yes, on another page or as another account (break: a check left out after the question)", async () => {
+  assert.deepEqual((await unfriendOnProfile({ yes: false })).sent, []);
+  const moved = await unfriendOnProfile({ during: (p) => p.go("/users/99/profile") });
+  assert.deepEqual(moved.sent, []); assert.match(moved.said, /Nothing was changed/);
+  const other = await unfriendOnProfile({ who: 11 });
+  assert.deepEqual(other.sent, []); assert.match(other.said, /Another account/); assert.deepEqual(other.left, [42, 99]);
+});
+test("Unfriend on a profile: a refusal and a lost answer are told apart, and neither is sent twice (break: saying it worked)", async () => {
+  const no = await unfriendOnProfile({ answer: () => ({ status: 400 }) });
+  assert.deepEqual(no.sent, [42]); assert.match(no.said, /^Not unfriended/); assert.deepEqual(no.left, [42, 99]);
+  const lost = await unfriendOnProfile({ answer: () => "lost" });
+  assert.deepEqual(lost.sent, [42]); assert.match(lost.said, /may have worked/);
 });

@@ -5,7 +5,7 @@
 import { makeIcon } from "../scripts/icons.mjs";
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome, press, until } from "../next/test/communities/kit.mjs";
+import { closeWelcome, press, steps, until } from "../next/test/communities/kit.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -44,6 +44,7 @@ const readAll = async (page, ready = {}, ms = 15000) => {
   return { ...d, worn: got.wearing, friends: got.friends, groups: got.groups, games: got.games };
 };
 
+const stage = steps(check, () => ctx.pages().at(-1)); // a case that stops is a failure, and the cases after it still run
 try {
   // the worker registers the webNavigation listener; make sure it is up before the first navigation
   if (!ctx.serviceWorkers().length) await ctx.waitForEvent("serviceworker", { timeout: 10000 }).catch(() => {});
@@ -52,7 +53,7 @@ try {
   // harness quirk: a navigation fired within ~1s of worker start can beat the browser-side listener registration
   await new Promise((r) => setTimeout(r, 1500));
   // ── Case 1: REAL, full redirect chain /users/83410246/profile -> 302 -> request-error -> /banned-users/83410246/profile
-  {
+  await stage("REAL", async () => {
     const page = await ctx.newPage(); const errs = [];
     page.on("pageerror", (e) => errs.push(e.message + " " + (e.stack ?? "")));
     await page.goto("https://www.roblox.com/users/83410246/profile", { waitUntil: "domcontentloaded" }).catch(() => {});
@@ -79,7 +80,7 @@ try {
     check("REAL: no page errors", noRbx(errs).length === 0, noRbx(errs).join("|"));
     await page.screenshot({ path: path.join(OUT, "banned-real.png"), fullPage: true });
     await page.close();
-  }
+  });
 
   // ── Mocked cases
   const mockApis = async (page, { banned, assets, games }) => {
@@ -104,7 +105,7 @@ try {
   };
 
   // Case 2: mocked banned user, redirect chain via a faked 302
-  {
+  await stage("MOCK banned", async () => {
     const page = await ctx.newPage(); const errs = []; let batches = 0, removed = 0;
     page.on("pageerror", (e) => errs.push(e.message + " " + (e.stack ?? "")));
     page.on("request", (q) => { if (/\/outfits(\?|$)|can-view-inventory|inventory\.roblox\.com/.test(q.url())) removed++; }); // services the old tabs used
@@ -147,10 +148,10 @@ try {
     check("MOCK banned: no page errors", noRbx(errs).length === 0, noRbx(errs).join("|"));
     await page.screenshot({ path: path.join(OUT, "banned-mock.png"), fullPage: true });
     await page.close();
-  }
+  });
 
   // Case 3: user is NOT banned: a request-error after a profile visit must stay put
-  {
+  await stage("MOCK not banned", async () => {
     const page = await ctx.newPage(); let userCalls = 0;
     await mockApis(page, { banned: false, assets: [], games: [] });
     await page.route("https://users.roblox.com/v1/users/55", (r) => { userCalls++; json(r, { id: 55, name: "gooduser", displayName: "Good", created: "2020-01-01T00:00:00Z", isBanned: false }); });
@@ -172,10 +173,10 @@ try {
     check("MOCK direct visit, not banned: message + link, no Banned tag/outfit", /isn't banned/.test(t.text) && !t.badges.includes("Banned") && !t.wearing && t.link === "/users/55/profile", JSON.stringify(t));
     check("MOCK direct visit, not banned: no portrait, no 2D render", !t.face.img && r2d55 === 0, `pic=${t.face.img} renders=${r2d55}`);
     await page.close();
-  }
+  });
 
   // Case 5: MOCK logged-in 3D. Synthetic R6-shaped OBJ (7 boxes: head, torso, arms, legs, hat), torso textured.
-  {
+  await stage("MOCK 3D", async () => {
     const box = (o, mat, cx, cy, cz, sx, sy, sz) => {
       const L = []; const base = o.v;
       for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) L.push(`v ${cx + x * sx / 2} ${cy + y * sy / 2} ${cz + z * sz / 2}`);
@@ -258,7 +259,7 @@ try {
     check("MOCK 3D: no page errors", noRbx(errs).length === 0, noRbx(errs).join("|"));
     await page.screenshot({ path: path.join(OUT, "banned-3d-page.png") });
     await page.close();
-  }
+  });
 } catch (e) { console.log("FAIL exception:", e.stack); results.push(false); }
 finally { await ctx.close(); }
 console.log(results.every(Boolean) ? "\nALL PASS" : "\nSOME FAILED"); process.exit(results.every(Boolean) ? 0 : 1);

@@ -28,7 +28,8 @@ The editor's build gives `api/change.ts` the editor's own table of allowed chang
 - Save: `page/saved.ts` through `send` of `api/avatar.shared.ts`: account, what is worn now, my changes on top of it part by part, limits, table, one request,
   read back. The same thing changed in two places asks first. An answer nobody can read sends nothing.
 - Save, emote slots and the profile picture also need the bar around the button to be visible (`page/visible.ts`). Firefox has no such check.
-- Order of loading: `main.js` (the whole first screen, with Roblox's own small picture), then the engine, then each tool when it is opened. Draco loads with the
+- Order of loading: `main.js` (the whole first screen, with Roblox's own small picture), then the engine, then the avatar area's writer once the avatar is
+  read, then each tool when it is opened and `page/add.ts` with the first press on a card. Draco loads with the
   first packed mesh, the effects only while "High graphics" is on. `cut.mjs` takes them out of the package and stops the build when the package changes.
 - No React: the kit does it all.
 
@@ -50,6 +51,7 @@ What decides whether and how it goes out:
 
 - `steps.ts` (the table of changes and what builds them), `allow.ts` (compares), `worker.ts` (who may ask, sends), `page/net.ts`, `page/wire.ts`, `messages.ts`.
 - `build.mjs` and `page/door.ts`: inside the frame they put `page/net.ts` in the place of `core/net`, and our own table in the place of the area's.
+- `page/now.ts`: the fresh read a Save is based on.
 - `page/state.ts` (`rebase`, `changedParts`, `mineFirst`, `issues`), `page/visible.ts` (is the button really visible), `link.ts`, `open.ts`, `seat.ts` (the code).
 
 `page/tools/render.ts` asks Roblox for a drawing with a POST. It changes nothing.
@@ -76,13 +78,13 @@ Different from 0.8.0:
 ## Tests
 
 - `node --test next/test/avatar-editor/*.test.mjs`: Save, taking turns (`lock`), the worker's gate, the look and its table, device avatars, tools and lists, the host, sizes.
-  `size.test.mjs` bundles the page: PC only.
+  `size.test.mjs` bundles only this page and prints what the first screen is made of.
 - After `node next/build.mjs --test`, with `RX_OUT=dist-next-test`: `node next/test/avatar-editor/editor.browser.mjs` and `gate.browser.mjs`.
 - `test/unit/avapp*` and `test/unit/gpose*`, named in the task, do not exist. `test/e2e-accadjust.mjs` is covered by the two browser scripts.
 
 ## Not known yet
 
-- Never built, type-checked or run in a browser. Sizes of our own code are not measured; the engine was: 1,093 KB (0.8.0: 2,860 KB before the avatar).
+- Measured with `size.test.mjs`: first screen 148 KB (limit 160), 1,264 KB before the avatar shows (0.8.0: 2,860 KB), 2,482 KB with every tool.
 - Whether Roblox takes a rename that carries the outfit's real look (0.8.0 sent an empty one).
 - Reading `meta` of a published look, and the pictures of the head shapes, follow the package's code, not a real answer.
 - The browser's list of loaded resources may show the frame's address to the page. It is of no use without the code.

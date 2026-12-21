@@ -247,7 +247,7 @@ Proof is the check name in the old script, shortened. "Unit" is `test/unit/<name
 
 | Rule | Proof |
 | --- | --- |
-| Roblox's Unfriend is held back until a real Yes, then runs once | e2e-friendactions |
+| Roblox's Unfriend is held back until a real Yes, then one unfriend is sent for the id in the question. Roblox's button is never pressed for the user | `account-actions.test.mjs`, e2e-friendactions |
 | A script-made click on Yes does nothing | e2e-friendactions |
 | Cancel has focus; Escape cancels | e2e-friendactions |
 | Account changed while the box is open: no replay | e2e-social "account switch prevents native replay" |
@@ -316,7 +316,7 @@ Proof is the check name in the old script, shortened. "Unit" is `test/unit/<name
 **P21.** Keyboard: "+ Category" is a `span` with only a click handler (`content/usertags.ts:89-90`). Its menu has no Escape and no focus handling (`shared/usertagsUi.ts:25`). The hover card opens for a mouse only and does not close when an inner list scrolls (`content/peek.ts:275`).
 **P22.** Two different category editors: one on Friends, one on profiles and requests.
 **P23.** The tag cache is last-writer-wins between tabs. It is only a cache; the cost is a repeated lookup.
-**P24.** `rx.motd.head` accepts a picture from any https host, and page scripts can write it.
+**P24.** `rx.motd.head` accepts a picture from any https host, and page scripts can write it. New code: same user, under a day old, https `*.rbxcdn.com` only (`home/head.ts`).
 
 ### Tried, nothing found
 
@@ -398,7 +398,7 @@ New:
 - Selecting a person needs a real press on a visible card.
 - A call with no clear answer says "This may have worked", with a link to the profile. It is not sent again.
 - Bulk removal saves progress per person, so a closed tab does not lose who was removed.
-- If Roblox's Unfriend button is gone after Yes, say: "Roblox closed its menu. Open it and press Unfriend again." (P7)
+- Unfriend on a profile is sent by us for the id in the question, never by pressing Roblox's button: its page swaps profiles without a reload, so that button may still belong to somebody else. This also ends P7. A message with "Reload" says why Roblox's buttons still show the old state. Cancel request and trusted friend never pressed a button of Roblox; they send by id too.
 
 ### Home: look and motion
 
@@ -603,7 +603,7 @@ Read these honestly: the friends grid, the friends row and my profile parts wait
 
 - **Nothing on real Roblox.** Home, the Friends page, requests and profiles were looked at once each in a mocked browser before the "no browser on Cloud" rule.
 - **The hover card was never seen in a browser.** Its placing rules have unit tests, its look has not been checked.
-- `friends.browser.mjs` passes on the PC (build 1549aaf). `home`, `requests` and `profile` each stopped once and are fixed, not run again yet. `hover` has never been run.
+- `friends.browser.mjs` passes on the PC (build 1549aaf). `home`, `requests` and `profile` each stopped once and are fixed, not run again yet. `hover` stopped on build 948f8c0 at Escape: the card opened again when the focus went back to its link. That fault was already fixed in 9fac3de, which that build does not have.
 - The last small edits (forgetting unclear removals, the card's first placing) have no build or type check here.
 - **No second agent reviewed the account actions and saved data**: helpers were stopped. I read them again myself and fixed one thing: a removal without a clear answer could later show up as "no longer your friend".
 - Light theme, the privacy menu and its window: not looked at.
@@ -618,6 +618,8 @@ After `node next/build.mjs --test`, with `RX_OUT=dist-next-test`, in `next/test/
 
 - `home.browser.mjs` failed on "@kit" because that tile is outside the row's scroll box, and tiles nobody sees are not dressed. The product is right; the check now scrolls there first.
 - Its later checks were read against the code too: the playtime text is now read inside its own layer, and places are read after the glide. Requests of other areas on the same page no longer fail my scripts; friend requests and errors of ours still do.
+
+- All five run in steps now: a failed step prints `FAIL` with its error, the next one still runs, and the exit code is 1. A step that builds on a failed one fails too, so read the first `FAIL` first.
 
 Old scripts: mine are done, see section 9. Partly mine: `e2e-homelayout`, `e2e-motd`, `e2e-reveal`, `e2e-peekgroups-trusted`, `e2e-bars`, `e2e-playtime`, `e2e-notify`, `e2e-tiles`. The new selectors:
 
@@ -662,7 +664,7 @@ To change there (section 1 has the reasons): the hover card is in this area; `ho
 
 ## 9. Phase 3: the old browser scripts
 
-All nine are adapted and pass `node --check`. **None has run in this form.** Build with `node next/build.mjs --test`, then `RX_OUT=dist-next-test node test/<name>.mjs`:
+All nine are adapted and pass `node --check`. They run in steps too: a wait that throws counts as one failed check (`step "..." ran to its end`) and the next part still runs. **None has run in this form.** Build with `node next/build.mjs --test`, then `RX_OUT=dist-next-test node test/<name>.mjs`:
 `e2e-friendactions`, `e2e-friendcat`, `e2e-friends`, `e2e-friendtags`, `e2e-home`, `e2e-homeorder`, `e2e-peekyield`, `e2e-social`, `e2e-usertags`. The last one reads public Roblox pages, logged out, so it needs the internet.
 
 ### Gaps the old scripts found, now built
@@ -685,6 +687,7 @@ Player counts now make their own request instead of sharing core's `experience`,
 
 | Script | Was | Is now | Why |
 | --- | --- | --- | --- |
+| friendactions, social | after Yes, Roblox's own Unfriend runs exactly once | exactly one unfriend request for the person in the question, and Roblox's button is not pressed | an old profile behind that button would lose the wrong friend |
 | friendactions | name in the window's heading | in its text | decisions 11, 45 |
 | friendcat | classes `rx-pop-in`, `rx-closing` | a running animation while it opens and closes | the kit moves it |
 | friendcat | "Manage categories…"; three controls on a profile | "Manage categories"; tags and one "Organize" button | one box for everything |
