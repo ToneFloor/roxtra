@@ -1,20 +1,16 @@
 // Which features run on this page, and their whole life: start at the right moment, stop when the setting goes off or the page changes.
 import { each, find, h, layout, near, place, report, settled } from "./dom";
 import type { Page, PageName } from "./pages";
-import type { On, Row, Start, Ctx } from "./types";
+import { isOn } from "./on";
+export { isOn };
+import type { Row, Start, Ctx } from "./types";
+import type { Message } from "./messages";
 import { setting, watchSettings } from "./settings/store";
 
 /** The UI kit puts its exit animation here; without it elements just go. */
 export const motion: { leave: ((el: HTMLElement) => Promise<unknown>) | null } = { leave: null };
 
-export function isOn(on: On | "always", get: (id: never) => unknown = setting as never): boolean {
-  if (on === "always") return true;
-  if (typeof on === "string") { const v = get(on as never); return typeof v === "string" ? v !== "" && v !== "off" && v !== "default" : !!v; }
-  if ("all" in on) return on.all.every((x) => isOn(x, get));
-  if ("any" in on) return on.any.some((x) => isOn(x, get));
-  return get(on.id as never) !== on.not;
-}
-
+const inbox = new Map<string, { m: Message<unknown, unknown>; run(data: unknown): unknown }>(); // worker messages somebody listens to
 type Live = Ctx & { stop(gentle: boolean): Promise<void> };
 type Run = {
   key: string | null; // "*", or the page it runs for; null: should not run
@@ -161,11 +157,14 @@ export function createRuntime(host: Host) {
       const look = () => { moved(); settled(2 ** 31 - 1, look); };
       settled(0, look);
     },
-    /** A worker message nobody listens to: start the feature that waits for it. */
-    async wake(type: string): Promise<boolean> {
-      const row = [...rows.values()].find(({ 3: when }) => typeof when === "object" && "message" in when && when.message === type);
-      const r = row && runs.get(row[0]);
-      return !!r?.go && !r.ctx && await r.go(null);
+    /** A message from the worker. Nobody listens to it yet: first start the feature that waits for it. */
+    async deliver(type: string, data: unknown, sender: chrome.runtime.MessageSender): Promise<{ ok: true; value: unknown } | { ok: false; error: string }> {
+      if (sender.id !== chrome.runtime.id || sender.tab) return { ok: false, error: "Not allowed" }; // our pages in tabs, and other scripts, are not the worker
+      const row = inbox.has(type) ? null : [...rows.values()].find(({ 3: when }) => typeof when === "object" && "message" in when && when.message === type);
+      if (row) await runs.get(row[0])?.go?.(null);
+      const h = inbox.get(type), input = h ? h.m.input(data) : null;
+      if (!h || input === null) return { ok: false, error: h ? "Not readable" : "Nobody listens here" };
+      try { return { ok: true, value: await h.run(input) }; } catch (e) { return { ok: false, error: String((e as Error)?.message ?? e) }; }
     },
     running: () => [...runs].filter(([, r]) => r.ctx).map(([name]) => name),
   };
@@ -208,6 +207,12 @@ function makeCtx(name: string, page: Page, hit: Element | null, slot: HTMLElemen
     find: (sel: string, ms = 15_000) => find(sel, ms, signal) as Promise<never>,
     each(sel: string, run: (el: never) => void | (() => void), o?: { attrs?: readonly string[] }) { if (alive()) undo(each(sel, run as never, o?.attrs)); },
     near(el, run) { if (alive()) undo(near(el, safe(run))); },
+    receive(m, run) {
+      if (!alive()) return;
+      const h = { m: m as Message<never, never>, run: run as (data: unknown) => unknown };
+      inbox.set(m.name, h);
+      undo(() => { if (inbox.get(m.name) === h) inbox.delete(m.name); });
+    },
     style(css) {
       const el = h("style", { "data-rx": name });
       const set = (text: string) => { if (el.textContent !== text) el.textContent = text; };

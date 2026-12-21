@@ -79,6 +79,16 @@ const readable = (...pairs: (Element | null)[][]) => pairs.every(([b, f]) => !!b
 /** Everything of the page that sits in the browser's top layer, where it could be drawn over our window. */
 const tops = () => new Set(document.querySelectorAll(":popover-open,:modal,:fullscreen"));
 
+/** In a frame, the page around it can fade or cover us, and only the browser can tell. Firefox can't: there it counts as seen. */
+function uncoveredFrame(el: Element, until: Promise<void>): () => boolean {
+  if (window === window.top) return () => true;
+  let ok = false;
+  const io = new IntersectionObserver((all) => { ok = (all.at(-1) as { isVisible?: boolean } | undefined)?.isVisible ?? true; }, { trackVisibility: true, delay: 100 } as IntersectionObserverInit);
+  io.observe(el);
+  void until.then(() => io.disconnect());
+  return () => ok;
+}
+
 export const confirm: Confirm = (o) => new Promise((resolve) => {
   let yes = false;
   let opened = performance.now(), under = tops();
@@ -92,6 +102,7 @@ export const confirm: Confirm = (o) => new Promise((resolve) => {
     const plain = d.root.box.classList.contains("k-plain"), now = tops();
     if ([...now].some((t) => !under.has(t))) { const w = d.el as HTMLDialogElement; under = now; w.close(); w.showModal(); no.el.focus(); opened = performance.now(); return; }
     if (!plain && !clear()) return;
+    if (!open()) { if (!d.body.contains(note)) d.body.append(note); return; }
     yes = true; d.close();
   } });
   if (o.danger) ok.el.classList.add("k-fill");
@@ -101,4 +112,5 @@ export const confirm: Confirm = (o) => new Promise((resolve) => {
   d.el.setAttribute("role", "alertdialog");
   const clear = () => { const s = d.el.querySelector(".k-sheet"), good = readable([s, d.el.querySelector("h2")], [s, d.body], [ok.el, ok.el]); if (!good) d.root.box.classList.add("k-plain"); return good; };
   clear();
+  const open = uncoveredFrame(d.el.querySelector(".k-wn") ?? d.el, d.closed), note = h("p", { class: "k-ask", role: "alert" }, "Something on the page covers this window. That press did not count.");
 });
