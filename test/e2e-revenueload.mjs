@@ -1,10 +1,13 @@
 // Regression (2026-12-18 live finding): Configure > Revenue analytics stayed on "Loading records…" / "0 Sale records loaded" on a big
 // community. Stand-in page, every Roblox API mocked, no live call. The records endpoint has many pages, answers slowly, and returns
 // 429 once on the FIRST request and once more later. Checks: the first page is drawn within 2 s of opening the tab, the rate limit is
-// shown and retried, totals are exact once loading ends, DevEx shows "-" until known, Stop halts loading, and an error is shown (with
-// Retry) instead of an endless "Loading records…".
+// shown and retried, totals are exact once loading ends, the DevEx value is left out until known, Stop halts loading, and an error is shown (with
+// Try again) instead of an endless "Loading records…".
+// Run: node next/build.mjs --test && RX_OUT=dist-next-test node test/e2e-revenueload.mjs
+// The card is the communities area's ("Community tools"), the view in its "Revenue analytics" tab is ours.
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
+import { choose, press, soon, whole } from "../next/test/trades-money/steps.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const ctx = await launchTempContext("rx-rl-", { channel: "chromium", headless: true, viewport: { width: 1280, height: 1000 },
@@ -56,54 +59,53 @@ try {
   });
 
   await page.goto(`${ORIGIN}/communities/configure?id=${GID}#!/members`, { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("#rx-gc [data-key=revenue]", { timeout: 15000 });
-  // page-side clock: the time the note first reports loaded records (test-only observer on the section)
-  await page.evaluate(() => { const w = window; w.__t0 = performance.now(); new MutationObserver(() => { if (w.__t1 == null && /^[1-9][\d,]* Sale records? loaded/.test(document.querySelector("#rx-gc .rx-an-note")?.textContent ?? "")) w.__t1 = performance.now(); }).observe(document.getElementById("rx-gc"), { subtree: true, childList: true, characterData: true }); });
-  await page.click("#rx-gc [data-key=revenue]");
-  // DevEx tile must not claim $0.00 before anything is loaded
-  const early = await page.$$eval("#rx-gc .rx-an-tile", (e) => e.map((x) => x.textContent));
-  check("before data (429 retry pending): '…' placeholders, no '$0.00' DevEx and no 'R$ 0' revenue claimed", !early.some((t) => /\$0\.00/.test(t)) && !early.some((t) => /R\$ 0Revenue/.test(t)) && /…/.test(early[0]), early.join(" | "));
-  await page.waitForFunction(() => /^[1-9]\d*(,\d+)* Sale records? loaded/.test(document.querySelector("#rx-gc .rx-an-note")?.textContent ?? ""), null, { timeout: 8000 }).catch(() => {});
-  const tFirst = Math.round(await page.evaluate(() => (window.__t1 ?? Infinity) - window.__t0));
-  const firstNote = await page.$eval("#rx-gc .rx-an-note", (e) => e.textContent).catch(() => "");
+  const box = page.locator("#rx-gc"), V = page.locator("[data-rx-revenue]"), note = () => V.locator(".says [role=status]").innerText(), btn = (name) => V.getByRole("button", { name, exact: true });
+  const top = async () => ({ total: await V.locator(".big .k-roll").isVisible() ? await V.locator(".big .sr").textContent() : "", big: await V.locator(".big").innerText(), change: await V.locator(".big + span").innerText(), facts: await V.locator(".facts").innerText() });
+  await press(box.getByRole("button", { name: "Community tools" }), 15000);
+  await whole(box.getByRole("tab", { name: "Revenue analytics" }));
+  const t0 = Date.now(); // from before the press, so the press itself counts too
+  await box.getByRole("tab", { name: "Revenue analytics" }).click();
+  // DevEx must not claim $0.00 before anything is loaded
+  const early = await soon(top, (t) => !!t, 3000);
+  check("before data (429 retry pending): '…' placeholder, no '$0.00' DevEx and no 'R$ 0' revenue claimed", !!early && !/\$0\.00/.test(early.facts) && early.total === "" && !/R\$ 0/.test(early.big) && /…/.test(early.big), JSON.stringify(early));
+  const LOADED = /^[1-9][\d,]* records loaded/, firstNote = (await soon(note, (t) => LOADED.test(t))) ?? "", tFirst = LOADED.test(firstNote) ? Date.now() - t0 : Infinity;
   check("first page drawn within 2 s (after one 429 + retry)", tFirst <= 2000 && /records? loaded/.test(firstNote), `${tFirst} ms: ${firstNote}`);
   check("records asked newest first (sortOrder=Desc)", reqs.length > 0 && reqs.every((r) => r.sort === "Desc"));
-  const sawChart = await page.$("#rx-gc .rx-an-chart svg");
-  check("chart drawn from the first page, not 'Loading records…'", !!sawChart);
-  check("note says still loading while pages come in", /still loading/i.test(firstNote), firstNote);
+  check("chart drawn from the first page, not 'Loading records…'", await V.locator(".t-ch svg rect").count() > 0);
+  check("note says still loading while pages come in", /Reading more/.test(firstNote), firstNote);
   // the second 429 (page 4) is shown with a countdown
-  const rl = await page.waitForFunction(() => /rate limiting.*retrying in \d+\s*s/i.test(document.querySelector("#rx-gc .rx-an-note")?.textContent ?? ""), null, { timeout: 10000 }).then(() => true, () => false);
-  check("429 shown as 'Roblox is rate limiting, retrying in Ns'", rl);
-  await page.waitForFunction(() => !/still loading|retrying/i.test(document.querySelector("#rx-gc .rx-an-note")?.textContent ?? "") && /back to/.test(document.querySelector("#rx-gc .rx-an-note")?.textContent ?? ""), null, { timeout: 20000 });
-  const tiles = await page.$$eval("#rx-gc .rx-an-tile", (e) => e.map((x) => x.textContent));
-  const fmt = (n) => n.toLocaleString("en-US");
-  check(`revenue last 30 days = R$ ${fmt(sum30)} (exact)`, tiles[0].includes(`R$ ${fmt(sum30)}`), tiles[0]);
-  check(`transactions = ${fmt(expect30.length)}`, tiles.some((t) => t.includes(fmt(expect30.length)) && /Transactions/.test(t)), tiles.join(" | "));
-  check("previous period is known (60 days covered)", tiles.some((t) => /Previous period/.test(t) && /R\$ \d/.test(t)), tiles.join(" | "));
-  const dvExpect = "$" + (sum30 * 0.0038).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  check(`DevEx tile = ${dvExpect} for the range, with funds`, tiles.some((t) => /DevEx/.test(t) && t.includes(dvExpect) && /Funds/.test(t)), tiles.join(" | "));
+  const rl = await soon(note, (t) => /limiting requests.*Going on in \d+ s/.test(t), 10000);
+  check("429 shown as 'Roblox is limiting requests. Going on in N s'", /limiting requests.*Going on in \d+ s/.test(rl), rl);
+  await soon(note, (t) => !/Reading more|Going on/.test(t) && /back to/.test(t), 20000);
+  const fmt = (n) => n.toLocaleString("en-US"), dvExpect = "$" + (sum30 * 0.0038).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const end = await soon(top, (t) => t.facts.includes(dvExpect) && /Funds/.test(t.facts) && /before/.test(t.change));
+  check(`revenue last 30 days = R$ ${fmt(sum30)} (exact)`, end.total === `R$ ${fmt(sum30)}`, end.total);
+  check(`transactions = ${fmt(expect30.length)}`, end.facts.includes(`${fmt(expect30.length)} transactions`), end.facts);
+  const sum60 = ROWS.filter((r) => { const at = Date.parse(r.created); return at < NOW - 30 * D && at >= NOW - 60 * D; }).reduce((a, r) => a + r.currency.amount, 0);
+  check("previous period is known (60 days covered)", end.change.includes(`against R$ ${fmt(sum60)} in the 30 days before`), end.change);
+  check(`DevEx value = ${dvExpect} for the range, with funds`, end.facts.includes(`${dvExpect} at the DevEx rate`) && /Funds: R\$ 78,515/.test(end.facts), end.facts);
   check("stopped once 60 days were covered (not all 15 pages)", new Set(reqs.filter((r) => !r.rl).map((r) => r.cursor)).size < 15, String(reqs.length));
   check("only one request per page besides the two 429 retries", reqs.length === new Set(reqs.map((r) => r.cursor)).size + 2, String(reqs.length));
 
   // Stop: a 365-day load halts when asked
   mode = "slow";
-  await page.selectOption("#rx-gc select[aria-label=Range]", "365");
-  await page.waitForSelector("#rx-gc .rx-an-bar button:has-text('Stop'):visible", { timeout: 5000 });
-  await page.click("#rx-gc .rx-an-bar button:has-text('Stop')");
-  await page.waitForFunction(() => /Stopped/.test(document.querySelector("#rx-gc .rx-an-note")?.textContent ?? ""), null, { timeout: 5000 });
+  await choose(page, V, /^Range/, "Last 365 days");
+  await press(btn("Stop"), 5000);
+  const halted = await soon(note, (t) => /Stopped/.test(t), 5000);
+  check("Stop says so", /Stopped\./.test(halted), halted);
   const nStop = reqs.length; await sleep(800);
   check("Stop halts loading", reqs.length <= nStop + 1, `${nStop} -> ${reqs.length}`);
-  check("Load older offered after Stop", await page.$eval("#rx-gc .rx-an-bar", (e) => [...e.querySelectorAll("button")].some((b) => /Load older/.test(b.textContent) && !b.hidden)));
+  check("Load older offered after Stop", await btn("Load older").isVisible());
 
   // An error is shown, never an endless "Loading records…"
   mode = "error";
-  await page.selectOption("#rx-gc select[aria-label='Transaction type']", "EngagementPayout"); // a URL not in the 60 s cache
-  await page.waitForFunction(() => /error|could not/i.test(document.querySelector("#rx-gc .rx-an")?.textContent ?? ""), null, { timeout: 8000 }).catch(() => {});
-  const txt = await page.$eval("#rx-gc .rx-an", (e) => e.textContent);
-  check("a failed load shows the error and a Retry button", /Roblox returned an error \(500\)|Could not load/.test(txt) && !!(await page.$("#rx-gc .rx-an button:has-text('Retry')")), txt.slice(0, 200));
+  await choose(page, V, /^Kind/, "Engagement payouts"); // a URL not in the 60 s cache
+  const shown = (await soon(() => V.locator(".rx").first().innerText(), (t) => /could not/i.test(t))) ?? "";
+  check("a failed load shows the error and a Try again button", /Could not load this from Roblox/.test(shown) && await btn("Try again").first().isVisible(), shown.slice(0, 200));
   mode = "normal";
-  await page.click("#rx-gc .rx-an button:has-text('Retry')");
-  await page.waitForFunction(() => /back to/.test(document.querySelector("#rx-gc .rx-an-note")?.textContent ?? ""), null, { timeout: 8000 }).then(() => check("Retry loads again", true), () => check("Retry loads again", false));
+  await press(btn("Try again").first());
+  const back = await soon(note, (t) => /back to/.test(t));
+  check("Try again loads again", /back to/.test(back), back);
   check("no page errors from the extension", errs.length === 0, errs.join(" | "));
 } catch (e) { console.log("FAIL  exception", e.message); results.push(false); }
 await ctx.close();
