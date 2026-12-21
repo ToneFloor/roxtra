@@ -21,5 +21,6 @@ lazyWhen("content/quickoutfits-ui.js", (s) => !!s["games.quickOutfits"]);
 lazyWhen("content/badgegrid-ui.js", (s) => !!s["games.badgeGrid"]);
 lazyWhen("content/shopwidgets-ui.js", (s) => !!s["store.shopWidgets"] || !!s["store.offers"]);
 lazyWhen("content/psnew-ui.js", (s) => !!s["servers.psAutoFriends"]);
+lazyWhen("content/rvtrade-ui.js", (s) => !!s["plus.psTooltip"]); // original price of a free Plus private server (rvPlus.ts)
 lazyWhen("content/gametools-ui.js", (s) => ["games.altText", "games.badgeQuota", "games.serverControls"].some((k) => !!s[k])); // ALT text, free badge quota, server controls (RoValra ports, gameTools.ts)
 lazyWhen("content/aithumb-ui.js", (s) => !!s["games.aiThumbNotice"]); // "likely AI generated with Build" (aiThumb.ts)

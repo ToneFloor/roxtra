@@ -191,6 +191,8 @@ const lazy = {
   "content/friendorigin-ui": "src/content/friendOrigin.ts", // "Friended from ..." (RoValra port), imported by pages/profile.ts and friends.ts
   "content/invbulk-ui": "src/content/invBulk.ts", // bulk badge removal / private servers on your inventory (default OFF), imported by inventory.ts
   "content/gametools-ui": "src/content/gameTools.ts", // ALT text, free badge quota, server restart/shutdown on game pages (RoValra ports), imported by pages/game.ts
+  "content/rvtrade-ui": "src/content/rvTrade.ts", // RoValra trade lane: trade page tools, Send Trade / Send Robux, Plus page (coreidle.ts, pages/profile.ts, pages/game.ts)
+  "content/rvnav-ui": "src/content/rvNav.ts", // RoValra trade lane: top-bar buttons, funds, age theme, imported by bars.ts
   "content/privateserver-ui": "src/content/privateServer.ts", // private server overview on /private-server/configure, imported by pages/misc.ts while servers.privatePage is on
   "content/hero-ui": "src/content/heroUnits.ts", // Marketplace hero banners (catalog.heroUnits), pages/catalog.ts
   "content/prevprice-ui": "src/content/previousPrice.ts", // previous price on item pages and off-sale cards, pages/item|bundle|catalog.ts

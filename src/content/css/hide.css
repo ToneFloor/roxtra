@@ -27,3 +27,11 @@ html[data-rx-hide~=appButton] .download-app-nav-item{display:none!important}
 /* the "Add friends" tile at the start of the Home friends row (only the first tile, only when it has no profile link)
    Adapted from RoValra (GPL-3.0) src/content/features/home/hideAddFriendsButton.js @4c2206d (its JS checks, as one selector). */
 html[data-rx-hide~=addFriends] #HomeContainer .friends-carousel-tile:first-child:has(.add-friends-icon-container):not(:has(a[href*="/users/"])){display:none!important}
+
+/* every Roblox Plus advert (RoValra "remove all"): sidebar link and note, Buy Robux section, subscribe banner, private server upsell
+   Adapted from RoValra (GPL-3.0) src/content/features/sitewide/lessPlus.js @4c2206d, https://github.com/NotValra/RoValra. Modified for Roxtra. */
+html[data-rx-hide~=plusAds] #left-navigation-container li:has(>a[href$="/plus"]),
+html[data-rx-hide~=plusAds] #left-navigation-container li.padding-top-xsmall:has(a[href="/plus"]),
+html[data-rx-hide~=plusAds] .subscribe-upsell-container.subscribe-upsell-banner,
+html[data-rx-hide~=plusAds] div.buy-robux-content div div div.flex:has(a[href="/plus"]),
+html[data-rx-hide~=plusAds] #game-instances .padding-bottom-large:has(.icon-regular-roblox-plus){display:none!important}
