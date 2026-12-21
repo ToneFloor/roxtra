@@ -1,0 +1,100 @@
+// The Continue row in the order you really played, with your private games in it. Roblox's own tiles are reused and never removed.
+// Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-1.js:195217-195384 (accurate Continue, private games)
+import { h, type Feature, type Start } from "../../../core";
+import { read, viewer } from "../../../core/net";
+import { icon, mask, pageCss } from "../../../ui";
+import { reorder } from "../../../ui/flow.shared";
+import { iLock } from "../../../ui/icons";
+import { dayKey } from "../../servers/public.shared";
+import { gameIcon } from "../data/api.shared";
+import { lastPlayedDays } from "./playtime-model";
+import { myDays } from "./playtime-store";
+import { mergeContinue, parsePrivateUniverses, parseRecentlyVisited, privateCandidates, sameContinue, tileIds, type Game } from "./continue-model";
+
+// `sections` names Home's sections. The link /charts/v2/Continue is the same in every language; the title is only for pages without that link.
+const SECTION = '[data-rx-hs="sort:continue"],[data-rx-hs="text:continue"]';
+export const feature: Feature = { on: { any: ["home.continueAccurate", "home.continuePrivate"] }, pages: ["home"], when: { near: SECTION } };
+
+const TILE = ".sdui-game-tile", ITEM = '[id="collection-carousel-item"]', LINK = "a.sdui-game-tile-primary", NAME = '[data-sdui-text="true"].text-title-medium';
+const CSS = `[data-rx-cont-off]{display:none!important}.rx-cont-foot{display:flex;align-items:center;gap:4px;min-height:18px;font-size:12px;line-height:18px;color:var(--rx-text-muted)}`;
+type Mine = Game & { wrap: HTMLElement };
+
+export const start: Start = async (ctx) => {
+  pageCss(CSS);
+  const me = await viewer(), box = ctx.hit;
+  if (!me || !box) return;
+  const session = crypto.randomUUID(); // Roblox's own page sends one per visit
+  const added = new Map<number, HTMLElement>();
+  let recent: Game[] | null = null, priv: Game[] | null = null, days: ReadonlyMap<number, string> = new Map(), ready = false, waiting = false;
+
+  /** Roblox's tiles, each with the child of the row that carries it. null: a layout we can't order. */
+  const row = (): Mine[] | null => {
+    const tiles = [...box.querySelectorAll<HTMLElement>(TILE)].filter((t) => !t.closest("[data-rx-cont]"));
+    const out = tiles.flatMap((t) => {
+      const href = t.querySelector(LINK)?.getAttribute("href");
+      if (!href) return [];
+      let wrap = t.closest<HTMLElement>(ITEM) ?? t;
+      while (tiles.length > 1 && wrap.parentElement && wrap.parentElement !== box && wrap.parentElement.querySelectorAll(TILE).length === 1) wrap = wrap.parentElement;
+      return [{ ...tileIds(href), name: t.querySelector(NAME)?.textContent?.trim() ?? "", wrap }];
+    });
+    const list = out[0]?.wrap.parentElement;
+    return list && out.length === tiles.length && out.every((g) => g.wrap.parentElement === list) && /flex|grid/.test(getComputedStyle(list).display) ? out : null;
+  };
+  /** Same markup as Roblox's tile, so it looks and scrolls the same. A copy has no handlers of Roblox: it is a plain link. */
+  const build = (like: HTMLElement, g: Game): HTMLElement => {
+    const el = like.cloneNode(true) as HTMLElement, isPrivate = !!priv?.some((p) => p.universeId === g.universeId);
+    // what ROXTRA put on the first game (play button, count, hover buttons) belongs to that game
+    for (const x of el.querySelectorAll('[class^="rx-"],[class*=" rx-"],[data-rx-slot]')) x.remove();
+    for (const x of [el, ...el.querySelectorAll("*")]) for (const a of [...x.attributes]) if (a.name.startsWith("data-rx-")) x.removeAttribute(a.name);
+    el.removeAttribute("style"); el.setAttribute("data-rx-cont", String(g.universeId));
+    const a = el.querySelector<HTMLAnchorElement>(LINK), name = el.querySelector(NAME), img = el.querySelector("img"), foot = el.querySelector(".sdui-game-tile-footer-row");
+    if (a) a.href = `https://www.roblox.com/games/${g.placeId}?placeId=${g.placeId}&universeId=${g.universeId}`;
+    if (name) name.textContent = g.name || "Game";
+    for (const x of el.querySelectorAll('[data-sdui-text="true"]')) if (x !== name) x.textContent = "";
+    if (img) { img.removeAttribute("srcset"); img.removeAttribute("src"); img.alt = ""; void gameIcon(ctx, g.universeId).then((src) => { if (src) img.src = src; }); }
+    foot?.replaceChildren(h("div", { class: "rx-cont-foot" }, isPrivate ? [icon(iLock, 14), "Private"] : null)); // likes and players are not known here
+    return isPrivate ? mask(el, "roxtra") : el;
+  };
+  const apply = () => {
+    const now = row();
+    if (!ready || !now) return;
+    const next = mergeContinue(now, recent, priv, days), same = sameContinue(now, next), list = now[0]!.wrap.parentElement!;
+    const keep = new Set(next.filter((g) => !("wrap" in g)).map((g) => g.universeId));
+    void reorder(list, () => {
+      for (const [u, el] of added) if (same || !keep.has(u) || el.parentElement !== list) { el.remove(); added.delete(u); }
+      const shown = new Set<HTMLElement>();
+      next.forEach((g, i) => {
+        let el = "wrap" in g ? (g as Mine).wrap : added.get(g.universeId);
+        if (!el) { el = build(now[0]!.wrap, g); list.append(el); added.set(g.universeId, el); }
+        el.style.order = same ? "" : String(i);
+        shown.add(el);
+      });
+      for (const g of now) g.wrap.toggleAttribute("data-rx-cont-off", !shown.has(g.wrap)); // the row keeps its length
+    });
+  };
+  const soon = () => { if (waiting) return; waiting = true; queueMicrotask(() => { waiting = false; if (!ctx.signal.aborted) apply(); }); };
+
+  let turn = 0;
+  const load = async () => {
+    const my = ++turn, now = row();
+    if (!now) return;
+    const accurate = ctx.get("home.continueAccurate"), mine = ctx.get("home.continuePrivate");
+    const [visited, played] = await Promise.all([
+      accurate ? read(ctx, `https://apis.roblox.com/search-landing-page-api/v1?sessionId=${session}`, { private: true, ttl: 300_000, parse: parseRecentlyVisited }).catch(() => null) : null,
+      mine ? myDays(me).then((d) => lastPlayedDays(d, dayKey(Date.now()))).catch(() => null) : null,
+    ]);
+    const ask = played ? privateCandidates(played, new Set([...now, ...(visited ?? [])].map((g) => g.universeId))) : [];
+    const hidden = ask.length ? await read(ctx, `https://develop.roblox.com/v1/universes/multiget?${ask.map((u) => `ids=${u}`).join("&")}`, { private: true, ttl: 300_000, parse: (raw) => parsePrivateUniverses(raw, ask) }).catch(() => null) : null;
+    if (my !== turn || ctx.signal.aborted) return;
+    recent = visited; days = played ?? new Map(); priv = hidden; ready = true;
+    apply();
+  };
+  ctx.undo(() => {
+    for (const el of added.values()) el.remove();
+    for (const g of row() ?? []) { g.wrap.style.order = ""; g.wrap.removeAttribute("data-rx-cont-off"); }
+  });
+  await load();
+  // Roblox redraws the row or gives a tile another game: order it again, in the same frame
+  ctx.each(`${SECTION.split(",").map((s) => `${s} ${LINK}`).join(",")}`, (a) => { if (!a.closest("[data-rx-cont]")) { soon(); return soon; } return undefined; }, { attrs: ["href"] });
+  ctx.watch(["home.continueAccurate", "home.continuePrivate"], () => void load());
+};

@@ -54,3 +54,18 @@ test("privacy: the first refusal sends nothing more", async () => {
   const r = await privacy.runPrivacy(privacy.planPrivacy("whoCanSeeMyOnlineStatus", "NoOne", all), async () => { sent++; refuse(403); });
   assert.equal(sent, 1); assert.deepEqual(r.done, []);
 });
+
+// Breaks if: a half finished privacy change is reported as "nothing changed", or a request without an answer as a refusal.
+test("privacy: the message says what changed, what did not, and what nobody knows", async () => {
+  const { privacyResult, runPrivacy } = await load("features/home-friends/home/privacy-model.ts");
+  const plan = [{ key: "whoCanJoinMeInExperiences", from: "All", to: "Friends" }, { key: "whoCanSeeMyOnlineStatus", from: "AllUsers", to: "Friends" }];
+  let n = 0;
+  const half = await runPrivacy(plan, async () => { if (++n === 2) throw new Error("no"); });
+  assert.deepEqual([half.done.length, half.stopped?.key], [1, "whoCanSeeMyOnlineStatus"]);
+  const refused = privacyResult(half, false), unknown = privacyResult(half, true);
+  assert.equal(refused.good, false);
+  assert.match(refused.text, /^Changed: Who can join me in experiences: Friends\. Not changed: Who can see my online status\./);
+  assert.match(unknown.text, /may have been saved, Roblox did not answer: Who can see my online status: Friends/);
+  const all = privacyResult(await runPrivacy(plan, async () => {}), false);
+  assert.equal(all.good, true); assert.doesNotMatch(all.text, /Not changed|may have/);
+});
