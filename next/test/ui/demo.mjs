@@ -16,7 +16,8 @@ export async function serve(port = 0) {
 }
 export async function browser() {
   const { chromium } = await import("playwright");
-  return chromium.launch({ executablePath: process.env.CHROME ?? (fs.existsSync("/usr/bin/chromium") ? "/usr/bin/chromium" : undefined) });
+  const exe = process.env.CHROME ?? (fs.existsSync("/usr/bin/chromium") ? "/usr/bin/chromium" : null);
+  return chromium.launch(exe ? { executablePath: exe } : { channel: "chromium" }); // the full browser: the cut-down headless one crashes on some PCs
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
