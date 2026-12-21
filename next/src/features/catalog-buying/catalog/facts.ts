@@ -1,6 +1,6 @@
 // What a Marketplace card needs to know about its item: do I own it, how many are left, who made it. One lookup answers all three.
 // Pure except for `io`: the queue, retries and ages run in a test.
-import { cardItem, itemKey } from "../../items/public.shared";
+import { cardItem, itemKey } from "../../items/public";
 import { posInt, row } from "../buy/offer";
 
 export { cardItem, itemKey };

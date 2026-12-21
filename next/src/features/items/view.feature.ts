@@ -3,12 +3,12 @@
 import { h, report, type Feature, type Start } from "../../core";
 import { button, enter, exit, mount } from "../../ui";
 import { progress, segments } from "../../ui/flow.shared";
-import { asAvatar3dError, buildItemAvatar, loadViewer, lookToV2, outfitLook, plainNote, playEmote, previewable, renderBody, wornLook, type V2Avatar, type ViewerHandle, type ViewerSource } from "../avatar/public";
-import { sleep, viewer } from "../../core/net";
-import { asker, statusOf } from "./ask";
-import { detailsOf } from "./data";
+import { asAvatar3dError, loadViewer, plainNote, playEmote, type ViewerHandle } from "../avatar/public";
+import { viewer } from "../../core/net";
+import { statusOf } from "./ask";
 import { itemOf } from "./page.shared";
-import { modeOf, needsBody, outfitIn, parseModelState, stages, type Mode, type Stage } from "./stages";
+import { Cannot, kindOf, sourceOf, type Kind } from "./source";
+import { modeOf, stages, type Mode, type Stage } from "./stages";
 
 const PICTURE = ".item-details-thumbnail-container", NATIVE = "button.enable-three-dee";
 const CSS = `
@@ -22,15 +22,11 @@ const CSS = `
 .say{position:absolute;inset:48px 12px auto;text-align:right;pointer-events:none}
 .stop{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;padding:56px 24px 24px;text-align:center}.emote{position:absolute;inset:48px 24px 24px}`;
 
-type Kind = { is: "asset"; type: number } | { is: "emote" | "bundle" | "none" };
-const NONE = "3D preview is not available for this kind of item.";
-class Cannot extends Error {}
-
 export const feature: Feature = { on: "item3d.enabled", pages: ["item", "bundle"], when: { near: PICTURE } };
 export const start: Start = async (ctx) => {
-  const item = itemOf(ctx), ask = asker(ctx), picture = ctx.hit;
+  const item = itemOf(ctx), picture = ctx.hit;
   if (!item || !(picture instanceof HTMLElement)) return;
-  let mode: Mode = modeOf(ctx.get("item3d.on")), open = false, kind: Promise<Kind> | null = null;
+  let mode: Mode = modeOf(ctx.get("item3d.on")), open = false, kind: Kind | null = null;
 
   const host = h("div", { id: "rx-item-3d" }), root = mount(host, { signal: ctx.signal, css: CSS });
   const pill = button({ label: "3D", size: "s", onPress: () => show(false) }); pill.el.classList.add("open3d"); pill.el.title = "See this item in 3D, on your avatar";
@@ -54,44 +50,8 @@ export const start: Start = async (ctx) => {
   }, { capture: true });
   paintPill();
 
-  const kindNow = () => (kind ??= (async (): Promise<Kind> => {
-    if (item.type === "Bundle") return { is: "bundle" };
-    const drawn = Number(document.querySelector<HTMLElement>("#asset-resale-data-container[data-is-bundle=false]")?.dataset.assetType), type = drawn > 0 ? drawn : (await detailsOf(ask, item)).assetType ?? 0;
-    return type === 61 ? { is: "emote" } : previewable(type) ? { is: "asset", type } : { is: "none" };
-  })().catch((e: unknown) => { kind = null; throw e; })); // asked again next time
-
-  const me = async (): Promise<V2Avatar> => { const id = viewer(); if (!id) throw Object.assign(new Error("signed out"), { status: 401 }); return lookToV2(await wornLook(ctx, id)); };
-  /** Roblox's own 3D model of one item. null: it has none, or it is not ready after 9 seconds. */
-  const model = async (signal: AbortSignal): Promise<string | null> => {
-    for (let i = 0; i < 6; i++) {
-      const r = await ask(`https://thumbnails.roblox.com/v1/assets-thumbnail-3d?assetId=${item.id}`, { parse: parseModelState, private: true, fresh: i > 0, retry: false }).catch((e: unknown) => { if ([401, 403, 429].includes(statusOf(e))) throw e; return null; });
-      signal.throwIfAborted();
-      if (r !== "wait") return r;
-      await sleep({ signal }, 1500);
-    }
-    return null;
-  };
-  const source = async (k: Kind, signal: AbortSignal): Promise<{ src: ViewerSource; note: string }> => {
-    if (k.is === "bundle") {
-      const outfit = await ask(`https://catalog.roblox.com/v1/bundles/${item.id}/details`, { parse: outfitIn, maxAge: 300_000 }), own = outfit ? lookToV2((await outfitLook(ctx, outfit)).look) : null;
-      const parts = (own?.assets ?? []).filter((a) => previewable(a.assetType?.id));
-      if (!own || !parts.length) throw new Cannot(NONE);
-      if (mode === "item") return { src: renderBody(own), note: "" };
-      const on = parts.reduce<V2Avatar>((av, a) => buildItemAvatar(av, { id: a.id, assetTypeId: a.assetType!.id }) ?? av, await me());
-      return { src: renderBody(on), note: "The bundle on your avatar. Your body colours stay." };
-    }
-    if (k.is !== "asset") throw new Cannot(NONE);
-    if (mode === "me") {
-      const mine = await me(), on = buildItemAvatar(mine, { id: item.id, assetTypeId: k.type });
-      if (!on) throw new Cannot(NONE);
-      return { src: renderBody(on), note: mine.assets?.some((a) => a.id === item.id) ? "You are already wearing this item." : "" };
-    }
-    const own = needsBody(k.type) ? null : await model(signal);
-    if (own) return { src: own, note: "" };
-    const on = buildItemAvatar(null, { id: item.id, assetTypeId: k.type });
-    if (!on) throw new Cannot(NONE);
-    return { src: renderBody(on), note: "" };
-  };
+  /** Kept once known; `signal` is that of the one who asks, so closing the view ends it. */
+  const kindNow = async (signal: AbortSignal): Promise<Kind> => (kind ??= await kindOf({ signal }, item, Number(document.querySelector<HTMLElement>("#asset-resale-data-container[data-is-bundle=false]")?.dataset.assetType) || 0));
 
   const s = stages();
   /** Builds what is asked for behind what is shown. `auto`: it opened by itself, so on a failure the picture just stays. */
@@ -116,7 +76,7 @@ export const start: Start = async (ctx) => {
       live(); v?.destroy();
     };
     try {
-      const k = await kindNow();
+      const k = await kindNow(signal);
       signal.throwIfAborted();
       which.el.hidden = k.is === "emote";
       if (k.is === "emote") {
@@ -125,7 +85,7 @@ export const start: Start = async (ctx) => {
         if (live()) line.textContent = "Emotes play on a stand-in body.";
         return;
       }
-      const { src, note } = await source(k, signal), api = await loadViewer();
+      const { src, note } = await sourceOf({ signal }, item!, k, mode, viewer()), api = await loadViewer();
       signal.throwIfAborted();
       // the viewer's own countdown needs a stage people can see: only the first one of an opened view has that
       const first = !auto && !s.shown();
@@ -161,5 +121,5 @@ export const start: Start = async (ctx) => {
   ctx.undo(() => s.close(false));
 
   // by itself: only signed in (Roblox builds models for nobody else), and only what can be shown
-  if (ctx.get("item3d.on") !== "click" && viewer() && !ctx.signal.aborted && (await kindNow()).is !== "none") show(true);
+  if (ctx.get("item3d.on") !== "click" && viewer() && ((await kindNow(ctx.signal).catch(() => null))?.is ?? "none") !== "none" && !ctx.signal.aborted) show(true);
 };

@@ -77,7 +77,7 @@ Say what is done, what is not, and what you did not check. "Done" needs the comm
 
 ## Decisions (newest rules win over the text above and over your spec)
 
-1. **Sharing between areas.** An area may import from another only through that area's one public file, `next/src/features/<area>/public.shared.ts`. Keep it small and typed, with no code that runs on import and no import cycles. Heavy parts behind it load on demand. The build fails on any other cross-area import.
+1. **Sharing between areas.** An area may import from another only through that area's one public file, `next/src/features/<area>/public.ts`. Keep it small and typed, with no code that runs on import and no import cycles. Heavy parts behind it load on demand. The build fails on any other cross-area import.
 2. **Core owns** the signed-in viewer (`session.ts`) and per-account storage (`userScope.ts`), including a locked "read, change, write one list" helper. Two open tabs must never erase each other's data.
 3. **settings-ui owns** the ROXTRA header and tab on Roblox's settings page (`accountHeader.ts`, `accountsettings.ts`, `accountTab.ts`) and `optionsearch.ts`. `accounts` keeps the gear menu.
 4. **MCP login-recovery "status" becomes read-only.** The answer keeps its shape. Automatic recovery still runs at every worker start.
@@ -86,15 +86,15 @@ Say what is done, what is not, and what you did not check. "Done" needs the comm
 7. **Presets keep their current contents**, "Recommended" included.
 8. **Anything from outside with a size** (files, lists, strings) gets a limit on time as well as bytes, and heavy parsing stays off the page's main thread.
 9. Closing or leaving a view cancels its pending requests, retries and countdowns.
-10. **One payment gate for everything that spends Robux** (quick buy, copy outfit, limiteds, MCP). `catalog-buying` owns it and lands it first in phase 2; the others use its `public.shared.ts`. The gate saves "payment started" per account before it sends, so a payment with an unknown outcome blocks a repeat even after a reload or from a second tab. Failing to read the price, the balance or the ownership means stop, never "go ahead". Closing the panel stops the run before the next purchase. MCP keeps its tool answers. New storage keys are fine; old ones keep their shape.
+10. **One payment gate for everything that spends Robux** (quick buy, copy outfit, limiteds, MCP). `catalog-buying` owns it and lands it first in phase 2; the others use its `public.ts`. The gate saves "payment started" per account before it sends, so a payment with an unknown outcome blocks a repeat even after a reload or from a second tab. Failing to read the price, the balance or the ownership means stop, never "go ahead". Closing the panel stops the run before the next purchase. MCP keeps its tool answers. New storage keys are fine; old ones keep their shape.
 11. **Account actions take their target from the URL or Roblox's API, never from page elements.** The name shown in the confirm comes from the API for that same id. The request is tied to the account that saw the dialog. A timeout is reported as "may have worked", not as a failure.
-12. `discover-chat` owns moving old bookmarks over (`normalizeBookmarks`). `profile` keeps the bot check and the user data store, and shares them through its `public.shared.ts`.
+12. `discover-chat` owns moving old bookmarks over (`normalizeBookmarks`). `profile` keeps the bot check and the user data store, and shares them through its `public.ts`.
 13. Copy outfit stays on by default.
 14. Every Robux amount and private count we draw is masked in streamer mode.
 15. **Unknown is never shown as zero, safe or fine.** A value we can't read, or a source that stopped updating, says so. The trade risk score never says "No Risk" on stale sales data, and trade rules don't judge a trade while its values are missing.
 16. **A failed read never leads to a write.** If saved data can't be read, keep it and stop. Never replace it with an empty default.
 17. `home-friends` owns `homePlus.ts` (it is Home page code).
-18. **Moved files:** `userPicker.ts` to `settings-ui` (shared through its `public.shared.ts`), `copyUniverse.ts` to `profile`, `moderationLink.ts` to `accounts`, `createStore.ts` to `items`.
+18. **Moved files:** `userPicker.ts` to `settings-ui` (shared through its `public.ts`), `copyUniverse.ts` to `profile`, `moderationLink.ts` to `accounts`, `createStore.ts` to `items`.
 19. **Tests see inside our UI** through a test build flag that opens closed roots, plus one deep-query helper. The release build contains neither, and the build checks that.
 20. **Bulk actions on the account:** one run at a time, the list is fixed when the run starts, and Stop is checked before every single request. Changing a filter never changes a running job.
 21. A full list (such as 50 saved community layouts) refuses with a clear message. It never drops an old entry silently.
@@ -118,3 +118,7 @@ Say what is done, what is not, and what you did not check. "Done" needs the comm
 39. **Public item prices stay visible in streamer mode.** Decision 14 is about the viewer's own amounts: balance, spent, earned, inventory value, community funds.
 40. **An answer we can't read is an error, never an empty avatar, outfit or list.** No write is ever planned from it. The full editor's Save checks the signed-in account and re-reads what is worn first.
 41. `FEATURES.md` is updated at cut-over. Put missing or wrong lines for your area in your area file's Status.
+42. **Small pages** (messages, search, private server, other) have about 2 KB of room. Features there load the UI kit when the user first needs it, never at page start.
+43. The area's shared file is `public.ts`. A `public.shared.ts` that only passes it on is removed once nobody imports it.
+44. No blur, fade or filter on a frame that can ask for a confirm: the kit refuses presses it can't see clearly. Mask inside the frame instead.
+45. **Buying, sending, deleting, unfriending, leaving and account switching always go through the kit's `confirm`**, never a plain button. Its press button is asleep for the first half second: tests wait until it is enabled.

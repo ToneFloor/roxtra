@@ -1,12 +1,11 @@
 // The viewer's own avatar for every feature of this area: one writer, one queue, one copy of the rules.
 import type { Ctx } from "../../../core";
 import { readOutfit, readOutfitPage, readRules, type Outfit, type OutfitRef } from "../look/read";
-import { outfitDetailsUrl, outfitsUrl, RULES_URL } from "../look/steps";
-import type { Look, Rules } from "../look/types";
+import { outfitDetailsUrl, outfitsUrl, RULES_URL, typeStep } from "../look/steps";
+import type { AvatarType, Look, Rules } from "../look/types";
 import { freshViewer, read, viewer, write, type Life } from "../net";
 import { makeChanger } from "./change";
 
-export const GM = "rx-gm-5c1e83";
 const seenBy = new Set<(look: Look) => void>();
 /** `run` with what is worn after each change made here. Ends with `ctx`. */
 export function onWorn(ctx: Ctx, run: (look: Look) => void): void { seenBy.add(run); ctx.undo(() => seenBy.delete(run)); }
@@ -17,10 +16,14 @@ async function turn<T>(uid: number, run: () => Promise<T>): Promise<T> {
   try { return await navigator.locks.request(`roxtra-avatar@${uid}`, { signal: wait }, run) as T; }
   catch (e) { throw wait.aborted && e === wait.reason ? new Error("Another change to your avatar is still running. Try again in a moment.") : e; }
 }
-export const { wornNow, preview, change, send } = makeChanger({ read, write, viewer: freshViewer }, turn, (look) => {
-  for (const run of [...seenBy]) run(look);
-  document.dispatchEvent(new CustomEvent(`${GM}-x`, { detail: "refresh" })); // the script that corrects Roblox's own editor reads again too
-});
+const tell = (look: Look) => { for (const run of [...seenBy]) run(look); };
+export const { wornNow, preview, change, send } = makeChanger({ read, write, viewer: freshViewer }, turn, tell);
+/** Only R6 or R15, nothing else. */
+export async function setType(ctx: Life, as: number, t: AvatarType): ReturnType<typeof send> {
+  const r = await send(ctx, as, () => Promise.resolve(typeStep(t)));
+  if (r.state === "done") void wornNow(ctx).then(tell, () => {});
+  return r;
+}
 export { viewer };
 
 let latest: Rules | null = null;

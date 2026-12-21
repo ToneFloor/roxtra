@@ -1,8 +1,11 @@
 // The rules, their log and which trades were judged, as saved for this account. One key holds all three, so each change is made on what is
 // saved now: a second tab keeps its rules, and a failed read never leads to a save.
-import type { Ctx } from "../../../core";
-import { change, mine, onSaved, saved } from "../saved";
+import { change, onSaved, saved } from "../saved";
+import type { View } from "./store.shared";
 import { addAudit, auditFor, markEvaluated, normalizeRules, parseAutomation, skippedAudit, wouldOutcome, type AuditEntry, type Automation, type Decision, type Rules } from "./rules";
+
+// Loaded once with it: every part of the panel that judges or logs uses these.
+export { evaluateTrade, hasAnyRule, isOpenTrade, normalizeRules, timeAgo, type AuditEntry, type Decision, type Direction, type Rules } from "./rules";
 
 const KEY = "roxtra.tradeRules";
 /** null: not read yet. `error`: it can't be read, so nothing may be saved over it. */
@@ -11,12 +14,13 @@ let uid: number | null = null;
 const heard = new Set<() => void>();
 const set = (a: Automation) => { automation.now = a; automation.error = ""; for (const run of [...heard]) run(); };
 
-export async function loadAutomation(ctx: Ctx, me: number | null, run: () => void): Promise<void> {
-  heard.add(run); ctx.undo(() => heard.delete(run));
+export async function loadAutomation(view: View, me: number | null, run: () => void): Promise<void> {
+  const undo = (stop: () => void) => view.signal.addEventListener("abort", stop, { once: true });
+  heard.add(run); undo(() => heard.delete(run));
   uid = me;
-  try { const key = mine(KEY, me); set(parseAutomation(await saved(key))); onSaved(ctx, key, (raw) => { set(parseAutomation(raw)); }); } catch { automation.error = "Your trade rules could not be read. Nothing is judged and nothing is saved."; run(); }
+  try { if (!me) throw new Error("Nobody is signed in"); set(parseAutomation(await saved(me, KEY, "tr"))); onSaved({ undo }, me, KEY, (raw) => { set(parseAutomation(raw)); }); } catch { automation.error = "Your trade rules could not be read. Nothing is judged and nothing is saved."; run(); }
 }
-const edit = (f: (a: Automation) => Automation | null) => change<Automation>(mine(KEY, uid), parseAutomation, f).then((a) => { set(a); return a; });
+const edit = (f: (a: Automation) => Automation | null) => change<Automation>(uid, KEY, parseAutomation, f).then((a) => { set(a); return a; });
 
 /** New rules: every trade is judged again. */
 export const saveRules = (raw: unknown): Promise<unknown> => edit((a) => ({ ...a, rules: normalizeRules(raw), evaluated: [] }));
