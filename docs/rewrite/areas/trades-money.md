@@ -558,7 +558,7 @@ The lead's three requests are in: the bonus-banner switch, the price chart and v
 No check was dropped. Each script is cut into parts: one that stops is a FAIL and the next still runs. All close the settings tab that opens on install, because a covered tab draws one frame a second. Fewer hits for `check(` in a file are old calls that ticked a box. Everywhere: new selectors, new wording, stubs that have Roblox's `#content`.
 
 - `navbal`: no longer "module not loaded". One small file holds balance and tips. It still proves no request and Roblox's own number.
-- `robuxconv`: the tip is one line. The kit's tip may be pointed at, so the check is "inside the window, never over the price".
+- `robuxconv`: the tip is one line. The kit's tip may be pointed at, so the check is "inside the window, never over the price". "Hover adds only the tip" counts all that was added, without the pictures Roblox itself loads late (`img.loading`).
 - `plus`: "About" instead of "~". The source of the tier is in the line's title.
 - `itemvalue`: "no purple or blue" looks at the colour as it is seen, so 12% navy on white (Roblox's own line colour) counts as grey.
 - `itemvalue`: item details are one shared request. The chart has three dates and its readout gives price and sales. Bad items cannot be ticked.

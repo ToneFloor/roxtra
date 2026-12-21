@@ -50,15 +50,19 @@ try {
   await page.waitForTimeout(800);
   const before = await page.$eval(priceBlock, (e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(","); });
   // record every element added from here on, so a failure of the check below names what was added (the tip, or the page itself)
-  await page.evaluate(() => { window.__rxAdded = []; new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) window.__rxAdded.push(`${n.tagName.toLowerCase()}${n.id ? "#" + n.id : ""}${n.className && typeof n.className === "string" ? "." + n.className.trim().split(/\s+/)[0] : ""}${n.querySelectorAll ? "+" + n.querySelectorAll("*").length : ""}`); }).observe(document, { childList: true, subtree: true }); });
-  const domBefore = await page.evaluate(() => document.querySelectorAll("*").length);
+  // Pointing at the price scrolls to it, and Roblox then loads its pictures there: that comes first, until the page has been still for 1.5 s.
+  await page.locator(PRICE).first().scrollIntoViewIfNeeded();
+  await page.evaluate(() => new Promise((ok) => { let t = setTimeout(ok, 1500); const end = setTimeout(ok, 15000); new MutationObserver(() => { clearTimeout(t); t = setTimeout(() => { clearTimeout(end); ok(); }, 1500); }).observe(document, { childList: true, subtree: true }); }));
+  await page.evaluate(() => { window.__rxAdded = []; new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) window.__rxAdded.push({ what: `${n.tagName.toLowerCase()}${n.id ? "#" + n.id : ""}${n.className && typeof n.className === "string" ? "." + n.className.trim().split(/\s+/)[0] : ""}`, count: 1 + n.querySelectorAll("*").length }); }).observe(document, { childList: true, subtree: true }); });
   t = await tipOn(page, page.locator(PRICE).first());
   check("live item page, buy mode: tip says $1.25 for 100 Robux with the rate", t === "$1.25. Cost to buy these Robux: R$ 1 = $0.0125.", String(t));
   after = await page.$eval(priceBlock, (e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(","); });
   check("live item page: the price block does not move or resize", before === after, `${before} -> ${after}`);
-  const domAfter = await page.evaluate(() => document.querySelectorAll("*").length);
+  // everything that was added, not "more than before": something the page took away can't hide something of ours. Only Roblox's own late
+  // pictures (img.loading, a class we use nowhere) do not count
+  const added = (await page.evaluate(() => window.__rxAdded)).filter((x) => x.what !== "img.loading");
   // the tip's words are in its layer's shadow root, so the page itself may only gain that one element and one style
-  check("live item page: hover adds only the tip (its one layer) and one style element", domAfter - domBefore <= 2, `+${domAfter - domBefore}; added: ${(await page.evaluate(() => window.__rxAdded)).slice(0, 12).join(" ")}`);
+  check("live item page: hover adds only the tip (its one layer) and one style element", added.length > 0 && added.reduce((n, x) => n + x.count, 0) <= 2, added.slice(0, 12).map((x) => `${x.what} (${x.count})`).join(" "));
   const priceText = await page.$eval(".text-robux-lg", (e) => e.textContent);
   check("live item page: the page's own price text is unchanged", priceText.trim() === "100", priceText);
   const box = await page.$eval(TIP, (e) => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; });
