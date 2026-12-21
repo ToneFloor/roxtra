@@ -3,7 +3,7 @@
 // It only looks. It never asks Roblox to join before there is a seat.
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-deferred/chunk-276.js (c276:9296-9440 poll loop `Hl`, UI copy c276:13429-14755)
 import { h, hides, type Ctx } from "../../../core";
-import { ApiError, read } from "../../../core/net";
+import { ApiError, freshViewer, read, viewer } from "../../../core/net";
 import { person } from "../../../core/lookups";
 import { button, enter, mask, mount } from "../../../ui";
 import { swap } from "../../../ui/flow.shared";
@@ -20,6 +20,7 @@ export async function queueCard(ctx: Ctx, uid: number): Promise<void> {
   const header = await ctx.find(HEADER, 10_000);
   if (ctx.signal.aborted) return;
 
+  const me = viewer();
   let state = initial(), name = "this player", known = false, where = "", timer: ReturnType<typeof setTimeout> | undefined, onScreen = true, pill: (() => void) | null = null;
   const queued = () => state.phase === "queued";
   const toggle = button({ label: "Queue to join", size: "s", onPress() { if (queued()) apply({ t: "cancel" }); else arm(); } });
@@ -51,7 +52,12 @@ export async function queueCard(ctx: Ctx, uid: number): Promise<void> {
     const link = h("a", { href: e.url, "data-rx": "manual" }, "Nothing happened? Click here to join.");
     ctx.on(link, "click", (ev) => { if (!ev.isTrusted || ev.button || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey) return; ev.preventDefault(); void press(e.placeId, e.gameId, ev); });
     manual.replaceChildren(link); manual.hidden = false;
-    void press(e.placeId, e.gameId, "armed"); // reduce() gives this once per queue
+    // reduce() gives this once per queue. An hour may have passed: only for the account that pressed the button
+    void freshViewer(ctx).then((now) => {
+      if (ctx.signal.aborted) return;
+      if (now && now === me) void press(e.placeId, e.gameId, "armed");
+      else manual.replaceChildren(now ? "A seat is free, but your Roblox account changed. " : "A seat is free, but ROXTRA could not check your account. ", link);
+    }, () => {});
   }
   function apply(e: QEvent): void {
     const [next, effect] = reduce(state, e);

@@ -370,12 +370,8 @@ Contract:
 
 ## 8. Open questions
 
-1. **Role creation:** may the tool gain optional `expectedPrice` and `force`? The contract says arguments are frozen. Without `force`, a chat could stay blocked after an unknown outcome that did not go through. My pick: yes, optional only.
-2. **Trade send and counter:** same question for `force`. My pick: yes.
-3. **Helper as `.mjs`:** fine with the lead?
-4. **`test/mcp-bench.mjs`:** may I own it?
-5. **All pages:** the old call throws rows away past page 20. May it return them with `nextCursor`? My pick: yes.
-6. **`roxtra_roblox_fetch`** can still spend with a raw POST, outside the payment gate. Decision 10 says "everything that spends". Blocking known purchase addresses there would change the tool. My pick: leave it and say so in its help text only if the contract allows.
+All answered by the plan. 1: role creation got `expectedPrice`, no `force` (27). 2: trades need no new argument; the tool reads the trades to settle (27).
+3 and 4: yes (29). 5: yes, with `nextCursor`. 6: raw spends go through the payment record (28).
 
 ## 9. Every owned file
 
@@ -676,7 +672,53 @@ Actions that use a saved API key, not the browser login: all of `datastores`, `m
 
 1. **`trades-money` and `servers`: readers a worker can use.** `trades-money/public.ts` imports the page core (`h`), and `servers/public.ts` leads to page
    code, so the build refuses both in worker code. Until then `groups/economy/read.ts` has its own small readers for transactions, a private server and
-   Rolimons' table (it reads the table the pages saved, never writes it, and asks Rolimons at most once in ten minutes). Proposal for core: also accept
-   `public.worker.ts` between areas.
+   Rolimons' table (it reads the table the pages saved, never writes it, and asks Rolimons at most once in ten minutes). Two copies of the same rules can
+   drift apart. Proposal: split the pure readers into a file without `h` that `public.ts` passes on.
+2. **settings-ui:** the popup row is yours and stays yours. `MCP_PERM` and `MCP_LOG_KEY` are in `mcp/public.ts` now, so your copies can go.
 
-Met: `accounts/public.ts` (`accountsForMcp`), `catalog-buying/public.ts` (`paymentRecord`, now under the browser's lock). `worker.ts` is active.
+Met: `accounts/public.ts` (`accountsForMcp`), `catalog-buying/public.ts` (`paymentRecord`, now under the browser's lock), `communities/public.ts` (revenue).
+To accounts: yes, recovery `status` may stop restoring (your 4.14).
+
+## 11. Status
+
+**Built: all 84 tools with their 460 actions, connect, disconnect, the activity log, Share with MCP, dry runs, the helper and the offline reader.** Not looked at in a real browser yet.
+The popup row and list are drawn by settings-ui (`popup/remote.ts`), the Share button by communities (`config-roles.ts`). Both use `mcp/public.ts`.
+
+Where things are: `gate.ts` is the only part that is always loaded. `worker/` holds the bridge, queue, login check, spending rule, log and cache. `groups/<name>/<name>.ts` is
+one tool group and loads with its first call: community, cloud, dev, create, exp, ops, economy, social. `helper/` is what is installed on the computer.
+
+**Fixed against 0.8.0:** B1 to B8, S1 to S10 where they are ours, and these:
+- An owner id that can't be used (`groupId: "abc"`, a `creatorId` without its type, another user's id) is refused for API keys. It used to mean "my own keys".
+- `allowedCidrs` that is no list of addresses is refused. It used to become "from everywhere".
+- Ads: a money field in another spelling, `budget: null`, or a status we don't know needs the agreed total like any other change.
+- Lookups: an unreadable answer is an error, no longer "not a member" or "not found". `roxtra_games` warns when its numbers are missing.
+- `translate_text` honours `dryRun`.
+
+**Not done, and why**
+- `helper/oc/{file,request,create,experience,ops}.mjs`, `helper/tools/{create,economy,experience,ops,social}.mjs`, `agent.mjs` and the installer are 0.8.0's files, carried over as they
+  are (one line changed). Decision 29 asks for newly written logic. They work and their old tests pass; writing them again changes nothing for the user, so I left it for last. The lead decides.
+- `test/mcp-bench.mjs` and `scripts/bench-mcp-cloud.mjs` still measure the old files. `queue.test.mjs` checks what they were for: six reads run side by side.
+- `contract/` (one table that writes the tool list) was not built: the tool list is frozen byte for byte, so the old tables are the contract. `dispatch.test.mjs` compares their limits with the worker's.
+- FEATURES.md has no MCP lines (decision 41): the table in section 1 is what is missing there.
+
+**Limits that stay lower than the tool list says** (both answer with the real limit and send nothing): bundles take 50 assets, a blocked word 100 characters.
+
+**Guesses in the code**, each marked there: the ads list's shape, the review channel's asset id, `agent` as the payout's recipient, 50 people per private server request (0.8.0's number).
+After an unknown purchase, any purchase of that item at about that time counts as "went through". Uploads, bundles and bulk edits don't settle by themselves; `force` is the way out.
+
+**Sizes** (minified; the first two are the last build on Cloud, the new groups were not built): `background.js` 60,324 of 61,440 bytes, which is close and shared by all areas. Economy
+48.5, create 41.9, social 37.3 of 64 KB. Guess: ops, cloud and dev 15 to 25 KB each. At page start MCP loads 0 bytes, as in 0.8.0. In 0.8.0 its 227 KB ran at every worker start.
+
+**Tests** (`node --test next/test/mcp/*.test.mjs`; `old.mjs` is the harness, `samples.mjs` a valid call for every action)
+- 0.8.0's 17 files are ported with their assertions unchanged, `mcp-accounts` by the accounts area.
+- `same.test.mjs` runs 495 calls through 0.8.0's worker and this one: dry and real, with good, unreadable and refused answers. Answers (error texts aside) and everything sent to Roblox
+  must match. What differs on purpose is named there with its reason. It goes away together with `src/`. Calls that upload a file are not in it; their groups' own tests cover them.
+- Changed set-up, not assertions: helper (the too long line is 17 million characters, as the limit is 16 MiB now; lock tests patch `oc/state.mjs`; the damaged keys file is damaged after the
+  call started), economy (a new login per run; item 9 has its own sale id), social and dispatch (Roblox answers with a real avatar, outfit and "is owned"; 0.8.0's test had answers that the
+  avatar bug B2 accepted), create (the second user has a second login), money (the fake browser has session storage).
+
+**For the owner's PC**
+- `node next/build.mjs --test && RX_OUT=dist-next-test node next/test/mcp/remote.browser.mjs`: new, never run. Connect, one call to each group, the list, streamer mode, Share, a failed and a good disconnect.
+- `next/test/core/parts.browser.mjs`: parts after a browser restart and an update. MCP depends on it.
+- `RX_OUT=dist-next-test node test/e2e-groupconfig.mjs`: Share, from 0.8.0.
+- By hand: the installer over an installed 0.8.0, and one read and one dry run from a real chat.

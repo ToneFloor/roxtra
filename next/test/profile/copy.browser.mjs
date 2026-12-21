@@ -70,7 +70,7 @@ await run("copy outfit", {}, async (b, check) => {
   await page.locator('[data-rx="co-buy"]').click(); await yes(page).click();
   await said(page, "Bought 2 of 2.");
   check("bought once each, at the shown price", JSON.stringify(s.bought) === "[[1002,5],[1003,8]]", s.bought);
-  check("the lines say so", (await chip(page, "Asset:1002")) === "You own it" && await page.locator('[data-rx="co-totals"]').innerText().then((t) => t.includes("R$ 987")));
+  check("the lines say so", (await chip(page, "Asset:1002")) === "Bought for R$ 5" && await page.locator('[data-rx="co-totals"]').innerText().then((t) => t.includes("R$ 987")));
   await page.close();
 
   // the price went up after the window was drawn
