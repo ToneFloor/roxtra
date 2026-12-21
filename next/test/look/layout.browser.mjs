@@ -3,10 +3,11 @@
 // the layout, or the editor covers up that a save failed.
 import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
-import { checks, no, sitePage, store, stored, style, until } from "./page.mjs";
+import { checks, no, settled, sitePage, store, stored, style, until } from "./page.mjs";
 
 const VOICE = "https://voice.roblox.com/v1/settings", AGE = "https://users.roblox.com/v1/users/authenticated/age-bracket";
 const b = await openBrowser({ settings: { "settings.gearItem": false, "creator.gearItem": false } });
+b.ctx.setDefaultTimeout(5000);
 const list = (o = {}) => ({ order: [], hidden: [], links: [], ...o }), layout = (o) => ({ v: 1, sidebar: list(), topbar: list(), home: list(), ...o });
 /** The menu as a person sees it: top to bottom, without what is hidden. */
 const seen = (p, box = "#left-navigation-container nav>ul", axis = "y") => p.locator(`${box}>li`).evaluateAll((l, a) => l.filter((x) => x.offsetHeight).sort((x, y) => x.getBoundingClientRect()[a] - y.getBoundingClientRect()[a]).map((x) => x.textContent.trim()).join(), axis);
@@ -30,7 +31,7 @@ await checks(() => b.close(), {
     await e.getByRole("switch", { name: "Show Friends" }).click(); await until(() => seen(p), (s) => !s.includes("Friends"), "hidden at once"); await until(async () => (await saved()).sidebar.hidden, ["/users/friends"], "saved");
     await e.getByRole("button", { name: "Move Trade" }).focus(); await p.keyboard.press("Space"); for (let i = 0; i < 3; i++) await p.keyboard.press("ArrowUp"); await p.keyboard.press("Space");
     await until(async () => { const o = (await saved()).sidebar.order; return o.indexOf("/trades") < o.indexOf("/my/avatar"); }, true, "moved"); assert.ok((await saved()).sidebar.hidden.includes("/users/friends"), "still hidden");
-    await e.getByRole("button", { name: "Add your own link" }).click(); await e.getByLabel("Link name").fill("Bad"); await e.getByLabel("Link address").fill("javascript:alert(1)"); await e.getByRole("button", { name: "Add link", exact: true }).click();
+    await e.getByRole("button", { name: "Add your own link" }).click(); await settled(e.getByLabel("Link name")); await e.getByLabel("Link name").fill("Bad"); await e.getByLabel("Link address").fill("javascript:alert(1)"); await e.getByRole("button", { name: "Add link", exact: true }).click();
     await e.getByRole("alert").waitFor(); assert.equal((await saved()).sidebar.links.length, 0);
     await e.getByLabel("Link name").fill("Groups"); await e.getByLabel("Link address").fill("/groups"); await e.getByRole("button", { name: "Add link", exact: true }).click(); await until(() => seen(p), /Groups/, "link in the menu");
     await e.getByRole("button", { name: "Reset sidebar" }).click(); await until(() => seen(p), "me,Home,Friends,Avatar,Trade,Plus", "Roblox's own order");

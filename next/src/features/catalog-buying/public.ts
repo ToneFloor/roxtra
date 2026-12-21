@@ -31,6 +31,7 @@ export const openSearchWith = async (ctx: Ctx, text: string): Promise<void> => {
 
 // ── UGC Tester: try items on an avatar in 3D. Nothing is worn or bought ──
 export { parseRefs, type Ref } from "./tester/refs";
-/** Opens the tester with these items, or adds them to the open one. `from`: the pressed button, the window grows out of it. Item, bundle and avatar pages
+/** One item, from a button: `openTester(ctx, [{ id, kind: "asset" }], button)`; a bundle has kind "bundle".
+ *  Opens the tester with these items, or adds them to the open one. `from`: the pressed button, the window grows out of it. Item, bundle and avatar pages
  *  only, while "avatar.ugcTester" is on; else it rejects. It closes when `ctx` ends. */
 export const openTester = async (ctx: Ctx, refs: readonly Ref[] = [], from?: Element): Promise<void> => { if (!doors.tester) throw new Error("The UGC Tester is off."); await doors.tester(ctx, refs, from); };

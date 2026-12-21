@@ -419,8 +419,8 @@ Watched items and creators stay readable: they are public.
 
 | Surface | 0.8.0 | Target | Now |
 |---|---|---|---|
-| Account page at start | 69.8 KB | 34.9 KB (limit) | 33.6 KB |
-| Popup | 137 KB | 25 KB | 34 KB + 9 KB names |
+| Account page at start | 69.8 KB | 34.9 KB (limit) | 34.6 KB, of which 13.3 KB is this area. **Only 0.3 KB is left** |
+| Popup | 137 KB | 25 KB | 42 KB + 9 KB names |
 | Full page | 292 KB | 110 KB | 181 KB + 70 KB names |
 | Panel, on opening | 350 KB | 120 KB | 39 KB + 70 KB names + the kit's shared parts |
 | Activity | 26 KB | 20 KB | **90 KB, larger than before**, because of the kit's lists and dialogs |
@@ -430,6 +430,9 @@ Watched items and creators stay readable: they are public.
 ### Old problems fixed (section 4)
 1, 2, 3, 4, 6, 8, 9, 10, 11, 12, 13, 14 and 15 to 21. Number 7: Reset has Undo. Number 5: fixed for ordinary settings, see Needs for safety settings. New: a saved list that is no list is left alone instead of being replaced.
 
+### Erase and reset (decision 45)
+These ask in the kit's `confirm` first: Reset all, Reset group, Reset on one setting, Remove and Stop watching on the Activity page, Delete all, Clear alerts, and Clear activity in the popup. All but the last three also offer Undo. "Disconnect + revoke" does not ask, although it deletes the shared report: it is the way to stop remote control, and that should take one press.
+
 ### Changed old checks
 Unit tests: the assertions of `presets`, `optionsearch`, `notify` (this page's part), `accounttab` were ported; the ones for saving, defaults, locks and import live with the core now.
 - Import: blocked entries carry the setting's id. The page's test covers the report, the core's test covers the plan.
@@ -437,7 +440,7 @@ Unit tests: the assertions of `presets`, `optionsearch`, `notify` (this page's p
 
 Browser scripts of 0.8.0, `e2e-settings`, `e2e-rxsettings`, `e2e-notify`:
 - Switches are `button[role=switch]`, not checkboxes. "Details" is a button. Undo is the button in the kit's toast.
-- Questions are the kit's dialog, not the browser's `confirm()`.
+- Questions are the kit's dialog, not the browser's `confirm()`. Reset on a group or one setting, and Remove on the Activity page, ask now too.
 - Kept: `data-id`, `#q`, `#nav-*`, `#tabs`, `#preset-*`, `#export`, `#import`, `#file`, `#reset`, `#imp`, `#imp-close`, `#shell.ready`, `.row`, `.ctx`.
 - Popup: the remote control row is behind a fold, and asks nothing until it is opened.
 - Activity: the sections are tabs. `#ac-state` is one line of text. The buttons `.ac-choose`, `.ac-unchoose`, `.ac-remove` and `.ac-cr-remove` are found by name. `#vu-other` is a badge. Count texts changed. The log shows every row, not the first 200.
@@ -448,8 +451,8 @@ Browser scripts of 0.8.0, `e2e-settings`, `e2e-rxsettings`, `e2e-notify`:
 - `rovalra-parity.md`: notes backup is marked as covered by the settings export. The file does not hold private notes.
 
 ### Checks
-Run in Cloud, both pass: `node next/build.mjs --test`, then with `RX_OUT=dist-next-test`: `node next/test/settings-ui/panel.browser.mjs` and `node next/test/settings-ui/pages.browser.mjs`.
-Left for the owner's PC, with the changes above: `e2e-settings`, `e2e-rxsettings`, `e2e-notify`. Partly covering this area: `e2e-friendcat`, `e2e-playtime`, `e2e-themepacks`, `e2e-themecreator`, `e2e-accounts`, `e2e-social`.
+Browser checks run on the owner's PC only, never in Cloud: `node next/build.mjs --test`, then with `RX_OUT=dist-next-test`: `node next/test/settings-ui/panel.browser.mjs` and `node next/test/settings-ui/pages.browser.mjs`. Both passed in Cloud at `b98cc54`, before that rule.
+Also there, with the changes above: `e2e-settings`, `e2e-rxsettings`, `e2e-notify`. Partly covering this area: `e2e-friendcat`, `e2e-playtime`, `e2e-themepacks`, `e2e-themecreator`, `e2e-accounts`, `e2e-social`.
 
 ### Not checked
 Firefox, the live Roblox settings page (the stand-in markup was last compared on 2026-12-16), a screen reader, reduced motion, and connecting remote control for real. The popup was only checked without a Roblox tab behind it; which switches it offers per page is a unit test.

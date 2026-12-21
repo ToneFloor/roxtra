@@ -76,3 +76,9 @@ export function plusQuote(o: { price: number | null | undefined; resale?: boolea
 }
 /** A reseller's price by the English words around it. Only a shortcut that saves a request: other languages are settled by the item's details. */
 export const looksResale = (text: string): boolean => /best\s+price|resellers?|resale/i.test(text);
+/** The price on the page is a reseller's, by the item's own details: Plus takes nothing off that. `listed`: the price before any discount. */
+export function isResale(details: unknown, listed: number): boolean {
+  const d = obj(details), marks = Array.isArray(d?.itemRestrictions) ? d.itemRestrictions : [];
+  if (marks.includes("Limited") || marks.includes("LimitedUnique")) return true;
+  return marks.includes("Collectible") && (d?.price !== listed || d.unitsAvailableForConsumption === 0);
+}

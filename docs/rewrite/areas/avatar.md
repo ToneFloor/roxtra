@@ -6,7 +6,9 @@ Proof words: **ran** = executed here. **read** = seen in the code, not executed.
 
 "Full editor" = `avatar.studio`, the framed page in `avatarapp/`. "Classic tools" = everything that works on top of Roblox's own editor.
 
-## 0. Objections to the brief (decide before phase 2)
+## 0. Objections to the brief
+
+**Decided since** (docs/rewrite/PLAN.md): the full editor gets the Tools menu (1), `avatar.aved` stays and is off by default (2, 5), the 3D viewer lives here (7). Item 6 went to `catalog-buying`. The text below is the original.
 
 1. **Most promised avatar tools cannot be reached by default. [read]**
    - `avatar.studio` is on. `content/pages/avatar.ts:76-83` then opens the full editor and never starts `classic()`.
@@ -266,7 +268,7 @@ Line numbers checked at 8921a19. All **read** unless marked.
 ### 5.1 Files (all in `next/src/features/avatar/`)
 
 ```
-door.shared.ts       small typed door for other areas (section 6.4)
+public.ts       small typed door for other areas (section 6.4)
 settings.ts          my settings
 editor.feature.ts    /my/avatar: opens the full editor
 *.feature.ts         one per classic tool, plus rotator, per game, View outfits
@@ -405,7 +407,7 @@ Everything is built from the kit and its tokens. One filled button per view: **S
 - `ownName`: own name in View Others and in the account warning.
 - `outfitNames`: own outfit and device avatar names, also in the rotator badge and the per-game offer.
 - `lookCode`: the code field.
-- Public item prices on cards stay visible, as on Roblox itself. Plan decision 14 can be read as hiding them too: **please confirm.**
+- Public item prices on cards stay visible, as on Roblox itself. Confirmed by plan decisions 14 and 39.
 
 ### 5.8 Behaviour that changes on purpose
 
@@ -421,47 +423,17 @@ Everything is built from the kit and its tokens. One filled button per view: **S
 
 ### 6.1 Needs from core
 
-Checked against `docs/rewrite/CORE.md`. Already there and used: `on` with `all` and `not`, `pages`, `when` (`idle`, `appears`, `hover`), `find`, `each`, `near`, `place`, `style`, `every`, `url`, `watch`, `read`, `write` with `as`, `batch`, `thumb`, `viewer`, worker messages, `build.mjs`, `public/`, early scripts.
-
-Missing or unclear:
-
-1. **Load a part on click.** `when` starts whole features. My tools, sources and dialogs must load when opened. Does `import()` inside a feature give its own file?
-2. **`read` and `write` inside the framed page.** It is an extension page with no `ctx` and no Roblox page around it. All its requests go through the worker, with cookies.
-3. **`write` must tell "refused" from "no answer".** `ApiError.status` alone does not say whether it may have worked.
-4. **One 429 pause for `avatar/render`** across all my features, with no repeat at once.
-5. **Locked "read, change, write"**, per account and for one plain key (`localOutfits`). In the plan, not in CORE.md yet.
-6. **Shared readers:** catalog details (120), names, owned checks. Only `thumb` is described.
-7. **Item link to id parser.** `catalog-buying` asks for the same one.
-8. **Named openers:** an area registers "open the UGC Tester", others call it by name. This avoids import circles.
-9. **`privacy.hides(part)`**, as in plan decision 31.
-10. **The same web-accessible entries for the frame as today**, `avatar/page/index.html` and its files.
-11. **One name for the shared door.** The plan says `public.ts`, CORE.md says `*.shared.ts`. I follow CORE.md.
+Everything first asked for has landed. Open: nothing that blocks.
 
 ### 6.2 Needs from ui
 
-Used, checked against `next/src/ui/api.ts`: `mount`, `button`, `iconButton`, `toggle`, `select`, `slider`, `textField`, `searchField`, `tabs`, `openMenu`, `openPopover`, `tooltip`, `openDialog`, `confirm`, `toast`, `list` (grid), `disclosure`, `rollingNumber`, `skeleton`, `emptyState`, `badge`, `progress`, `mask`, `real`, `enter`, `exit`, `reorder`, `collapse`, `morph`, `swap`, `sortable`.
-
-Missing:
-
-1. **Page tokens inside our own framed page**, light and dark by a value I pass. `settings-ui` needs the same.
-2. **"Is motion reduced?" as a value** the 3D loop can read. Only `setReduced` is exported.
-3. **`seen` does not check what is on top.** Also raised by `catalog-buying`. Matters for Save and confirm.
-4. **A drop target** for dragging an item onto the preview or the plan. `sortable` only reorders one list.
-5. **Colour field:** palette grid plus own hex value, with keyboard.
-6. Icons: undo, redo, move, rotate, resize, camera, layers, hanger, shuffle, cart, download, full screen.
-
-A number box next to a slider I build from `slider` and `textField`.
+1. **`confirm` with a third choice.** The per-game question has three: "Wear it and play", "Play without changing", close. `confirm` has two, so it is a kit dialog in a closed root. It is not covered by decision 32 (themes can't restyle confirms).
 
 ### 6.3 Needs from other areas
 
-- **The 3D viewer should move here.** `content/view3d.ts` and `shared/view3dLoader.ts` belong to `items`, but four of seven callers are mine and the viewer needs my parser and render code. As it stands, `items` imports `avatar` and `avatar` imports `items`. With the move, `items` and `catalog-buying` import from me and I import neither. `items` keeps its 3D screen (`item3d*`) and `e2e-view3d.mjs`. If the lead says no, the viewer, the parser and the render code all have to go to core.
-- `catalog-buying`: the UGC Tester through a named opener. They take `shared/combo.ts`.
-- `profile`: `openCopy`, handed to my outfit panel as a callback, so I do not import `profile`.
-- `servers`: `launch(original press)` for the per-game offer. This fixes P23.
-- `trades-money`: Plus price quote for marked cards.
-- `items`: a row for the Wear control.
+Nothing open. Already done there: the UGC Tester opener and `#rx-ugc` (`catalog-buying`), outfit links on profiles (`profile`), the Wear row on item pages (`items`).
 
-### 6.4 What `door.shared.ts` gives
+### 6.4 What `public.ts` gives
 
 - For `items`: `renderBody`, `buildItemAvatar`, `previewable`, `definitionKey`, model parser, `renderAvatar` with cancel, outfit details, `playEmote`, `wearControl`, and the viewer if it moves.
 - For `profile`: outfit panel, `planLook`, the writer, category groups, look for renders. They ask for `runSteps` and `assertAllowedStep`; both become `writeLook`.
@@ -612,7 +584,7 @@ New, all in `next/test/avatar/`, for logins, saved data and account changes:
 | `src/content/pages/avatar.ts` | used: `editor.feature.ts` and one feature file per tool |
 | `src/content/profileOutfits.ts` | merged: `profile/` |
 | `src/content/viewOutfits.ts` | used: `profile/` |
-| `src/shared/avatar3d.ts` | used: parser and render body, behind `door.shared.ts` |
+| `src/shared/avatar3d.ts` | used: parser and render body, behind `public.ts` |
 | `src/shared/avatarRender.ts`, `src/shared/renderMeta.ts` | used: `api/render.ts` |
 | `src/shared/avatarView.ts`, `src/shared/outfitView.ts` | used: outfit panel |
 | `src/shared/avatareditor.ts` | used: split over `look/` |
@@ -634,8 +606,51 @@ New, all in `next/test/avatar/`, for logins, saved data and account changes:
 
 ## 9. Open questions
 
-1. May the full editor open the classic tools from a menu (0.1)? I plan on yes.
-2. Does `avatar.aved` stay? I plan on yes, on shared parts.
-3. Does the 3D viewer move to this area (6.3)?
-4. Are public item prices masked in streamer mode (5.7)?
-5. FEATURES.md needs a line for the full editor and the right default for `avatar.aved`. Who edits it?
+None that block. Doubts are under Status.
+
+## 10. Status
+
+Proof: types, unit tests and the build ran. **No browser check has run and nothing has been seen on roblox.com.**
+
+### Built
+
+- Classic tools: wrapped tabs, stacking, quick tools, Advanced, outfit repair, Plus prices.
+- ROXTRA tab: summary, outfits, shopping plan, roller, body, emotes, thumbnail, rotator, outfits per game, and the button to the UGC Tester.
+- View outfits on profiles. Wear control for item pages (shown by `items`).
+- Outfit rotator and outfits per game.
+- Staged editor (`avatar.aved`).
+- 3D viewer and renders for the other areas (`public.ts`).
+
+### Not built
+
+- **The full editor (`avatar.studio`, all 21 tools).** It comes last, in `editor/`. Until then the setting does nothing and Roblox's editor shows with the classic tools.
+  - When it lands it must hide Roblox's editor with `display: none`, so the classic tools (`near`) never start under it.
+
+### Changed on purpose
+
+- One writer for all account changes. An answer it can't read stops it (decision 40).
+- "Update outfit" asks in the confirm window, not by a second click.
+- Dragging an item to the plan and an emote to a slot became buttons (DESIGN.md).
+- Layer arrows became the kit's sortable grip, which works with the keyboard too.
+- The staged editor's views sit in one "View" menu.
+
+### Old test checks changed
+
+- `avatareditor`: six checks that unreadable data becomes an empty look are gone. `read.test.mjs` checks the opposite (decision 40).
+- `avatareditor`: the `outfitNameOf` line is gone with that function. The link list is `itemLinksText`.
+- `gridmerge`: new harness, because the page script is now two halves. Same assertions.
+- `avatarstore`: calls name the account. Same assertions. `aved`: unchanged.
+
+### Browser scripts for the owner's PC
+
+- New, never run: `node next/build.mjs --test`, then `RX_OUT=dist-next-test node next/test/avatar/<name>.browser.mjs` for `classic`, `stack`, `tools`, `staged`, `timed`, `outfits`.
+- Old scripts that cover this area: `avatareditor`, `avatargrid`, `aved`, `avside`, `avtabs`, `copyoutfit`, `outfitrepair`, `outfits`, `viewoutfits`, `accadjust`, `perf-avatar`. `view3d` belongs to `items`.
+  - Six of them never turn `avatar.studio` off (section 0, item 8).
+  - Scripts that press the staged editor's inner buttons need new selectors.
+
+### Doubts
+
+- FEATURES.md says `avatar.aved` is on by default (it is off) and has no line for the full editor. Fix at cut-over.
+- Read from code, not from live answers: which 3D part belongs to which item, the shape of recent items, and an inventory request with several categories.
+- An outfit is worn in four steps, not one `PATCH`. One request would be safer, but nobody has tried it live.
+- The profile page is at its byte limit. Any area that adds there breaks the build.

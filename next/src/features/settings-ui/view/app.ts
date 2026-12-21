@@ -2,7 +2,7 @@
 // Rows on screen are built first, the rest in short slices behind the first paint. Every row stays in the page; views only choose which show.
 import { iDown, iExternal, iGear, iHistory, iSearch } from "../../../ui/icons";
 import * as kit from "./kit";
-import { button, emptyState, enter, enterAll, glide, h, reorder, rollingNumber, toast } from "./kit";
+import { button, confirm, emptyState, enter, enterAll, glide, h, reorder, rollingNumber, toast } from "./kit";
 import { blockText, childrenOf, pick, type Picked, type Where } from "./pick";
 import { fullPageOnly, isChanged, order, QUICK, tabOf, tabsOf, TOPICS, type Opt, type Tab, type Value, type Values } from "../model";
 import { createSaves, resetPlan, undoOf, type Patch, type Undo } from "../save";
@@ -98,8 +98,9 @@ export async function mountApp(o: AppOptions): Promise<App> {
     if (ok) offerUndo(text, u); else toast({ text: "Could not save", kind: "bad" });
     return ok;
   }
-  function resetIds(ids: readonly string[], what: (n: number) => string): void {
-    const plan = resetPlan(ids, values(), defaults);
+  async function resetIds(ids: readonly string[], ask: string, what: (n: number) => string): Promise<void> {
+    if (!resetPlan(ids, values(), defaults) || !await confirm({ title: `Reset ${ask}?`, body: ids.length > 1 ? "Every changed setting in this group goes back to its default." : "It goes back to its default.", confirm: "Reset", danger: true })) return;
+    const plan = resetPlan(ids, values(), defaults); // as it is now, not as it was before the question
     if (plan) void apply(plan.expected, what(Object.keys(plan.undo).length));
   }
 
@@ -114,7 +115,7 @@ export async function mountApp(o: AppOptions): Promise<App> {
       if (t) { api.go(t.key); go(); }
     },
     done: () => { if (where() === "changed") draw(); },
-    reset: (id) => resetIds([id], () => `${every.get(id)?.title} reset`),
+    reset: (id) => void resetIds([id], `“${every.get(id)?.title}”`, () => `${every.get(id)?.title} reset`),
     preview: (id, box) => dock.inline(id, box),
   };
   type Group = { name: string; head: HTMLElement; count: HTMLElement; reset: ReturnType<typeof button>; ids: string[] };
@@ -122,7 +123,7 @@ export async function mountApp(o: AppOptions): Promise<App> {
   const names = [...new Set([...QUICK.map((id) => here.get(id)?.group), ...opts.map((x) => x.group)])].filter((x): x is Opt["group"] => !!x);
   for (const name of names) {
     const mine = order(opts.filter((x) => x.group === name)), count = h("span", { class: "gc num muted" });
-    const reset = button({ label: "Reset group", kind: "quiet", size: "s", onPress: () => resetIds(g.ids, (n) => `${name}: ${n} setting${n === 1 ? "" : "s"} reset`) });
+    const reset = button({ label: "Reset group", kind: "quiet", size: "s", onPress: () => void resetIds(g.ids, `the ${name} group`, (n) => `${name}: ${n} setting${n === 1 ? "" : "s"} reset`) });
     reset.el.classList.add("gres"); reset.el.setAttribute("aria-label", `Reset the ${name} group to its defaults`);
     const g: Group = { name, count, reset, ids: mine.map((x) => x.opt.id), head: h("div", { class: "grp", id: `g-${name.replaceAll(" ", "-")}`, "data-group": name, hidden: true }, h("h2", null, name), count, reset.el) };
     groups.push(g); list.append(g.head);
