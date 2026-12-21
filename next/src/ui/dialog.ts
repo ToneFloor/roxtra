@@ -81,7 +81,11 @@ export const confirm: Confirm = (o) => new Promise((resolve) => {
   word?.addEventListener("beforeinput", (e) => { byHand = e.isTrusted; });
   word?.addEventListener("input", () => { if (!byHand) word.value = ""; byHand = false; typed = word.value.trim().toUpperCase() === o.word?.toUpperCase(); arm(); });
   const no = button({ label: o.cancel ?? "Cancel", onPress: () => d.close() });
-  const ok = button({ label: o.confirm, kind: o.danger ? "danger" : "primary", disabled: true, onPress: (e) => { if (ready(e)) { yes = true; d.close(); } } });
+  const ok = button({ label: o.confirm, kind: o.danger ? "danger" : "primary", disabled: true, onPress: (e) => {
+    if (!ready(e)) return;
+    // the browser reports a cover a little late: only if nothing was reported just after the press either. Any change in between calls arm(), which forgets this press
+    clearTimeout(timer); timer = window.setTimeout(() => { if (onTop()) { yes = true; d.close(); } }, 150);
+  } });
   if (o.danger) ok.el.classList.add("k-fill");
   (word ?? no.el).setAttribute("data-rx-first", ""); // the safe choice has the focus
   const note = h("p", { class: "k-ask", role: "alert" }, "Something on the page covered this window. Read it again before you go on.");
@@ -101,15 +105,24 @@ export const confirm: Confirm = (o) => new Promise((resolve) => {
     if (!d.body.contains(note)) d.body.append(note);
     el.close(); el.showModal(); under = tops(); settle();
   };
+  const onTop = () => {
+    const late = io.takeRecords();
+    if (late.length) told(late);
+    if (since === Infinity || !d.el.isConnected) return false;
+    if (el.matches(":modal") && ![...tops()].some((t) => !under.has(t))) return true;
+    raise(); return false;
+  };
   const ready = (e: MouseEvent) => {
-    if (!el.matches(":modal") || [...tops()].some((t) => !under.has(t))) { raise(); return false; }
+    if (!onTop()) return false;
+    if (performance.now() - e.timeStamp > 250) { settle(); return false; } // the page stood still: what was on screen at the press is not known
     if (zoomed() || shape() !== was) { settle(); return false; }
     return e.timeStamp >= awake() && real(e);
   };
-  const io = new IntersectionObserver((all) => {
+  const told = (all: IntersectionObserverEntry[]) => {
     const e = all.at(-1) as (IntersectionObserverEntry & { isVisible?: boolean }) | undefined, had = since < Infinity;
     since = e?.isIntersecting && (e.isVisible ?? true) ? performance.now() : Infinity; // Firefox can't tell: there only what tops() sees is noticed
     if ((had && since === Infinity) || !el.matches(":modal")) raise(); else arm();
-  }, { trackVisibility: true, delay: 100 } as IntersectionObserverInit), ro = new ResizeObserver(settle);
+  };
+  const io = new IntersectionObserver(told, { trackVisibility: true, delay: 100 } as IntersectionObserverInit), ro = new ResizeObserver(settle);
   io.observe(win); ro.observe(win); addEventListener("resize", settle);
 });

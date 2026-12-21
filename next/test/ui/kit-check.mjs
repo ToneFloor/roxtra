@@ -116,7 +116,7 @@ const parts = {
  async confirm(p) {
   // ── confirm ────────────────────────────────────────────────────────────────
   const ask = (o2 = {}) => p.evaluate((x) => { window.answer = "open"; kit.confirm({ title: "Buy Hat?", body: "For 50 Robux.", confirm: "Buy", ...x }).then((v) => { answer = v; }); }, o2);
-  const answer = async () => { await p.waitForTimeout(20); return p.evaluate(() => answer); }, OK = "footer button:last-child";
+  const answer = async () => { await p.waitForTimeout(240); return p.evaluate(() => answer); }, OK = "footer button:last-child";
   await ask(); const asleep = await deep(p, `${OK}:disabled`); let yes = await awake(p);
   check("confirm sits in a closed root the page can't enter", yes?.type === "closed" && await p.evaluate(() => [...document.querySelectorAll("div")].every((d) => d.id === "h" || !d.shadowRoot)), yes);
   await p.keyboard.press("Enter"); check("focus starts on Cancel: Enter says no", (await answer()) === false, await answer());
@@ -162,16 +162,19 @@ const parts = {
   for (const [name, f] of Object.entries(tries)) {
     await p.evaluate((o) => { window.old = document.createElement("div"); old.className = "cover"; old.popover = "manual"; old.style.cssText = o; document.body.append(old); old.showPopover(); window.answer = "open"; kit.confirm({ title: "Buy Hat?", body: "For 50 Robux.", confirm: "Buy" }).then((v) => { answer = v; }); }, over);
     const yes = await awake(p); await p.evaluate(`(${f})(${JSON.stringify(over)})`); await p.waitForTimeout(250); // nobody reads and reacts faster
-    if (yes) await p.mouse.click(yes.x, yes.y); await p.waitForTimeout(30); if (!yes || (await p.evaluate(() => answer)) !== "open") fooled.push(name);
-    if (name === "view transition") { await p.waitForTimeout(700); await p.mouse.click(yes.x, yes.y); await p.waitForTimeout(30); if ((await p.evaluate(() => answer)) !== "open") fooled.push(`${name}, later`); await p.evaluate(() => vt.skipTransition()); }
-    const back = await awake(p); if (back) await p.mouse.click(back.x, back.y); await p.waitForTimeout(30); if ((await p.evaluate(() => answer)) !== true) stuck.push(name); // it comes back on top by itself, and then a press counts
+    if (yes) await p.mouse.click(yes.x, yes.y); await p.waitForTimeout(240); if (!yes || (await p.evaluate(() => answer)) !== "open") fooled.push(name);
+    if (name === "view transition") { await p.waitForTimeout(700); await p.mouse.click(yes.x, yes.y); await p.waitForTimeout(240); if ((await p.evaluate(() => answer)) !== "open") fooled.push(`${name}, later`); await p.evaluate(() => vt.skipTransition()); }
+    const back = await awake(p); if (back) await p.mouse.click(back.x, back.y); await p.waitForTimeout(240); if ((await p.evaluate(() => answer)) !== true) stuck.push(name); // it comes back on top by itself, and then a press counts
     await p.keyboard.press("Escape"); await p.evaluate(() => document.querySelectorAll(".cover").forEach((e) => e.remove())); await p.waitForTimeout(250);
   }
+  // it paints its picture, stands still until someone has pressed, and takes the picture away before the browser can report it
+  await p.evaluate((o) => { window.answer = "open"; kit.confirm({ title: "Buy Hat?", body: "For 50 Robux.", confirm: "Buy" }).then((v) => { answer = v; }); window.freeze = () => { const x = document.createElement("div"); x.className = "cover"; const c = document.createElement("div"); c.popover = "manual"; c.style.cssText = o; x.attachShadow({ mode: "closed" }).append(c); document.documentElement.append(x); c.showPopover(); addEventListener("pointerdown", () => x.remove(), { capture: true, once: true }); requestAnimationFrame(() => setTimeout(() => { const t = performance.now(); while (performance.now() - t < 900); }, 0)); }; }, over);
+  const spot = await awake(p); await p.evaluate(() => freeze()); await p.waitForTimeout(300); await p.mouse.click(spot.x, spot.y); await p.waitForTimeout(400); if ((await p.evaluate(() => answer)) !== "open") fooled.push("frozen page"); await p.keyboard.press("Escape"); await p.waitForTimeout(250);
   // Firefox has no isVisible: there the kit's own look at the top layer must do
   await p.evaluate(() => { Object.defineProperty(IntersectionObserverEntry.prototype, "isVisible", { get: () => undefined }); });
   for (const name of ["popover", "window put back without its top place"]) {
     await p.evaluate(() => { window.answer = "open"; kit.confirm({ title: "Buy Hat?", body: "For 50 Robux.", confirm: "Buy" }).then((v) => { answer = v; }); }); const yes = await awake(p); await p.evaluate(`(${tries[name]})(${JSON.stringify(over)})`); await p.waitForTimeout(250);
-    if (yes) await p.mouse.click(yes.x, yes.y); await p.waitForTimeout(30); if (!yes || (await p.evaluate(() => answer)) !== "open") fooled.push(`${name}, without isVisible`); await p.keyboard.press("Escape"); await p.evaluate(() => document.querySelectorAll(".cover").forEach((e) => e.remove())); await p.waitForTimeout(250);
+    if (yes) await p.mouse.click(yes.x, yes.y); await p.waitForTimeout(240); if (!yes || (await p.evaluate(() => answer)) !== "open") fooled.push(`${name}, without isVisible`); await p.keyboard.press("Escape"); await p.evaluate(() => document.querySelectorAll(".cover").forEach((e) => e.remove())); await p.waitForTimeout(250);
   }
   check("covered in five ways: that press never counts", !fooled.length, fooled); check("and the question comes back on top, where a press counts", !stuck.length, stuck);
  },
@@ -296,7 +299,7 @@ const parts = {
   const f = await (await p.waitForSelector("#f")).contentFrame(); await f.waitForSelector("html[data-ready]", { state: "attached" });
   await f.evaluate(() => { const real = Element.prototype.attachShadow; Element.prototype.attachShadow = function () { return real.call(this, { mode: "open" }); }; }); // only so this test finds the button
   const ask = async () => { await f.evaluate(() => { window.answer = "open"; kit.confirm({ title: "Remove Mika?", body: "Erases the login.", confirm: "Remove", danger: true }).then((v) => { answer = v; }); }); await p.waitForTimeout(550); };
-  const press = async () => { const q = await f.evaluate(() => { const r = [...document.querySelectorAll("body>div")].at(-1).shadowRoot?.querySelector("footer button:last-child")?.getBoundingClientRect() ?? new DOMRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }); await p.mouse.click(100 + q[0], 50 + q[1]); await p.waitForTimeout(60); return f.evaluate(() => answer); };
+  const press = async () => { const q = await f.evaluate(() => { const r = [...document.querySelectorAll("body>div")].at(-1).shadowRoot?.querySelector("footer button:last-child")?.getBoundingClientRect() ?? new DOMRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }); await p.mouse.click(100 + q[0], 50 + q[1]); await p.waitForTimeout(260); return f.evaluate(() => answer); };
   const page = () => f.evaluate(() => getComputedStyle(document.body).getPropertyValue("--rx-surface-1").trim() + document.body.className);
   await f.evaluate(() => { document.getElementById("page-css")?.remove(); window.mode = kit.ownPage("light"); kit.mount(document.body.appendChild(document.createElement("div"))); }); const lit = await page(); await f.evaluate(() => mode("dark")); const dim = await page(); await f.evaluate(() => mode()); await p.emulateMedia({ colorScheme: "dark" }); await p.waitForTimeout(30); const auto = await page(); await p.emulateMedia({ colorScheme: "light" }); await p.waitForTimeout(30);
   check("our own page: light or dark as told, else like the computer", /#f7f7f8.*light-theme/.test(lit) && /#191a1f.*dark-theme/.test(dim) && /dark-theme/.test(auto) && /light-theme/.test(await page()), { lit, dim, auto });

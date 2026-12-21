@@ -29,13 +29,13 @@ Each part loads once, and only on pages with a feature that imports it. Import f
 - `ui` 15.2 / 6.1: `mount pageCss h real seen mask enter exit glide isStill setReduced icon button iconButton`
 - `flow` 17.3 / 6.4: `reorder collapse swap enterAll rollingNumber tabs segments disclosure shelf card badge chip avatar skeleton emptyState progress tileButton`
 - `forms` 8.9 / 3.1: `toggle checkbox textField searchField slider colorField` · `float` 9.9 / 4.1: `openMenu select openPopover tooltip`
-- `window` 6.7 / 3.2: `openDialog confirm` · `toast` 3.3 / 1.7: `toast dock`, needs flow · `list` 8.2 / 3.8: `list table sortable`, needs flow
+- `window` 6.9 / 3.2: `openDialog confirm` · `toast` 3.3 / 1.7: `toast dock`, needs flow · `list` 8.2 / 3.8: `list table sortable`, needs flow
 - `ui/icons` (plain strings, only what you use) and `ui/own-page` (our own pages and frames: `ownPage("dark")`) are copied into your file.
 
 ## Rules that keep people safe
 - `onPress` and every `on…` runs only for a real press on something the user can see. For your own elements: `if (!real(e)) return;`.
 - **Anything that spends, sends, deletes or changes the account asks `confirm`.** A normal button is not proof: a page can draw a picture over it.
-- `confirm` has its own colours and font, so no theme or page style reaches it. Its button sleeps for half a second after it opened, moved, or was covered. Tests wait until it is enabled. In its body: plain text and kit parts, never `mask` the price or the name.
+- `confirm` has its own colours and font, so no theme or page style reaches it. Its button sleeps for half a second after it opened, moved, or was covered. A press counts if the window is still visible 0.15 s later. Tests wait until it is enabled. In its body: plain text and kit parts, never `mask` the price or the name.
 - In a frame on roblox.com the page around it could fade or cover us. `confirm` then refuses the press and says so. So never put `opacity` or a `filter` on such a frame: mask inside it. Firefox can't tell us, so there this one check is missing.
 - Private values go through `mask(el, "robux")`. Streamer mode then hides them, also in closed roots.
 - Everything takes a `signal` or lives in a `mount()` box. When that ends, nothing is left behind.
