@@ -1,8 +1,6 @@
 // "View outfits" by Currently Wearing and in the profile's "..." menu. A button of our own only: nothing is asked until it is pressed.
 import { h, type Feature, type Start } from "../../../core";
 import { enter, real } from "../../../ui";
-import { openCopy } from "../../profile/public";
-import { outfitsPanel } from "../public";
 
 export const feature: Feature = { on: "profile.viewOutfits", pages: ["profile"], when: "idle" };
 
@@ -11,7 +9,7 @@ export const start: Start = async (ctx) => {
   if (!uid) return;
   let win: { close(): void } | null = null;
   const open = async () => {
-    const { openDialog } = await import("../../../ui/window.shared");
+    const [{ openDialog }, { outfitsPanel }, { openCopy }] = await Promise.all([import("../../../ui/window.shared"), import("../public"), import("../../profile/public")]);
     if (win || ctx.signal.aborted) return;
     const box = h("div", { "data-rx": "outfits-dialog", style: { minHeight: "360px" } }), d = openDialog({ title: "Outfits", size: "l", body: box });
     win = d;
