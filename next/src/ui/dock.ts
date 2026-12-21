@@ -13,11 +13,11 @@ let page: Stand | null = null;
 const tops = new WeakMap<HTMLElement, Stand>();
 const COLUMN = { left: 0, middle: 1, right: 2 } as const;
 
-/** Lift the right column over the chat, whatever size it has now. */
+/** Lift the right column over the chat, whatever size it has now. A window may stand on the chat bar instead of the window's edge. */
 function clear(s: Stand): void {
   const chat = document.querySelector("#chat-container"), col = s.el.lastElementChild;
   let up = 0;
-  for (const c of chat ? [chat, ...chat.children] : []) { const r = c.getBoundingClientRect(); if (r.width > 40 && r.height > 20 && r.width * r.height < innerWidth * innerHeight * 0.6 && r.bottom >= innerHeight - 4) up = Math.max(up, innerHeight - r.top); }
+  for (const c of chat ? [chat, ...chat.children] : []) { const r = c.getBoundingClientRect(); if (r.width > 40 && r.height > 20 && r.width * r.height < innerWidth * innerHeight * 0.6 && r.bottom >= innerHeight - 72) up = Math.max(up, innerHeight - r.top); }
   if (col instanceof HTMLElement) col.style.marginBottom = up ? `${Math.min(up, innerHeight * 0.7)}px` : "";
 }
 
