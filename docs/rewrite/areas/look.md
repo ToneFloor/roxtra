@@ -232,7 +232,7 @@ Sizes set `--rxt-radius --rx-radius --radius-medium --radius-large`, `--radius-s
 | Pack CSS off unless ticked; never tickable inside the Roblox settings tab; built-in packs always on | `e2e-themepacks` 92-96; tab half untested here |
 | Stored CSS is re-checked at compile | **untested** |
 | Pack is in the page before `DOMContentLoaded`. Light-only or dark-only switches Roblox's body class | `e2e-themepacks` 119-121 (live, PC only) |
-| Order: settings CSS, then pack. AMOLED and `!important` custom CSS still win | **untested** |
+| Order: settings CSS, then pack, then the user's own CSS. AMOLED still wins | `appearance.browser`, `sheet.test`. In 0.8.0 the pack came after the user's CSS and won when both were equally specific |
 | A pack changed in another tab while a preview is open: not overwritten, user told | **untested by my scripts** |
 | Creator: light and dark edited apart, undo, clamp, keep alpha, two clicks to discard, no colour lost | `unit/themecreator`, `e2e-themecreator` |
 | Built-in packs have no warnings and are not blue or purple | `unit/themepack` |

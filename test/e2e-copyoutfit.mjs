@@ -187,12 +187,11 @@ try {
   await page.waitForTimeout(600);
   check("a scripted click on Wear does nothing (no confirm, no request)", await ask.count() === 0 && calls.writes.length === 0);
   const save = win.locator("[data-rx=co-save]");
-  check("Save as new outfit is offered", await save.count() === 1); // waits for the avatar area's part (docs/rewrite/areas/profile.md, Needs)
-  if (await save.count()) await save.click();
+  check("Save as new outfit is offered", await save.count() === 1);
+  await save.click();
   await wearBtn.click();
   await ask.waitFor({ timeout: 8000 });
-  // what is left out and kept stands in the window, the changes stand in the confirm: both are on screen now
-  const wc = `${await asked()} ${(await said.innerText()).replace(/\s+/g, " ")}`;
+  const wc = await asked();
   check("wear confirm lists what changes, what is left out and what is kept", /Put on \(1\): Owned Cap/.test(wc) && /Take off \(1\): My Hat/.test(wc) && /Avatar type: R6 to R15/.test(wc) && /Left out, you don't own them \(5\)/.test(wc) && /Kept from your avatar for those slots: My Torso/.test(wc), wc);
   check("and that it is saved as a new outfit", /saved as a new outfit/.test(wc), wc);
   await yes.evaluate((e) => e.click()); await page.waitForTimeout(400);

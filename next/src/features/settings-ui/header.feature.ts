@@ -89,6 +89,10 @@ export const start: Start = (ctx) => {
     }
   }
 
+  // Roblox changed its menu under a search: look again there, without a jump to the top
+  let late = () => {};
+  const refresh = () => { late(); late = ctx.after(60, () => { if (q.value) app?.redraw(); }); };
+
   ctx.style(ACCOUNT);
   // React may replace the menu, or everything around it: the header moves along with its state, and the new menu gets its groups and icons.
   ctx.each<HTMLElement>(LIST, (tabs) => {
@@ -106,16 +110,20 @@ export const start: Start = (ctx) => {
       if (g !== group) li.dataset["rxGroup"] = g; else delete li.dataset["rxGroup"];
       group = g;
     }
-    return () => icon.remove();
+    refresh();
+    return () => { icon.remove(); refresh(); };
   });
   ctx.place(host, { at: layout, where: "first" });
 
   let wait = () => {};
-  ctx.on(q, "input", () => { menu(false); wait(); wait = ctx.after(120, () => { render(); app?.search(); }); });
+  const find = () => { render(); app?.search(); };
+  ctx.on(q, "input", () => { menu(false); wait(); if (q.value) wait = ctx.after(120, find); else find(); });
   for (const type of ["pointerenter", "focus"]) ctx.on(roxtra, type, () => { void ready().catch(() => {}); }, { once: true });
   ctx.on(document, "click", (e) => { if (e.target instanceof Element && e.target.closest(`${LIST} ${LINK}`)) menu(false); }, { capture: true });
   ctx.on(document, "keydown", (e) => {
-    if (!e.isTrusted || e.key !== "Escape" || browse.ariaExpanded !== "true") return;
+    if (!e.isTrusted || e.key !== "Escape") return;
+    if (q.value && shadow.activeElement === q) { q.value = ""; wait(); find(); } // Firefox doesn't do it by itself
+    if (browse.ariaExpanded !== "true") return;
     menu(false);
     if (e.target instanceof Node && layout()?.contains(e.target)) browse.focus();
   });

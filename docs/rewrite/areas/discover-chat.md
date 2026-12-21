@@ -295,7 +295,7 @@ Badge hiding (13) is one CSS rule. It needs no code file.
 
 `public.ts` offers: open the add-to-playlist popover, open the block list, read and change the hidden list, read playlists, attach the suggestions to the search box, find a username (banned ones too), DevForum search, change the watch list and creators, and the message and chat readers MCP uses.
 
-MV3 workers cannot use `import()`. "Only when on" in the worker means the code is there but not run, unless core splits it another way.
+"Only when on" in the worker: core's worker parts (`import("./notify/tick")`), so nobody without notifications loads the checks.
 
 ### Fixes for the wrong behaviour
 - **Lists (1, 15):** every change is a function given to core's locked update. No feature writes a list it read earlier. The friend log waits for names first, then adds its rows.
@@ -486,8 +486,8 @@ Money: nothing in this area spends Robux. Watch prices are only shown.
 | 9, 10, 11 | `search/suggest`, `search/friends.ts`, `search/exact.ts` |
 | 12, 13 | `chat/read`, `chat/badges` |
 | 14, 15 | `messages/reader` |
-| 16 to 19 | `notify/friends.ts`, `notify/steps.ts`. `notify/rider.ts`. **Finished but not connected:** no friend is noticed until the build problem under Needs is fixed |
-| 20, 21, 22, 24, 25 | `notify/tick.ts`, `steps.ts`, `show.ts`, `worker.ts` |
+| 16 to 19 | `notify/friends.ts`, `notify/steps.ts`. `notify/rider.ts`, connected in `worker.ts` to the once-a-minute check of `servers` |
+| 20, 21, 22, 24, 25 | `worker.ts` and `notify/forget.ts` are always there. `notify/tick.ts`, with `steps.ts`, `show.ts` and the rest, is one worker part that loads once a notification is on or one of our pop-ups is clicked |
 | 23 | `notify/watch` |
 
 Also: DevForum search for Power Search (`searchDevforum`), and the Activity page's reads and changes (`readActivity`, `changeActivity`, `onActivity`).
@@ -500,7 +500,6 @@ Also: DevForum search for Power Search (`searchDevforum`), and the Activity page
 
 ### Needs
 - kit: `textField` and `searchField` silently drop what is typed while they are less than half faded in, so the field shows text nobody heard. Better: tell the caller once it is visible.
-- **core (build), blocks friend notifications:** `servers/public` holds `import("./launch/join")`. The worker build packs that part, even though the worker never uses `join`, and then stops because the part needs the UI kit. Wish: pack only parts that are still named in the finished worker code. Then `worker.ts` needs one line at its top level: `rideAlong(friendRider(() => asker(20_000)))`.
 - `settings-ui`: use `changeActivity` for every change to `rx.nt.*`, never a whole list from memory.
 - core: `viewer()` without the rest of `core/net`. A page that only wants to know whose list to read loads 10 KB of request code for it.
 - build: two features with the same file name in different folders overwrite each other without an error (it happened here with `charts/view` and `messages/view`).
@@ -532,7 +531,7 @@ One other agent read the saved-data, account and worker code once and found six 
 
 ### Browser checks to run on the owner's PC
 `node next/build.mjs --test`, then with `RX_OUT=dist-next-test`: `node next/test/discover-chat/{charts,search,messages,watch}.browser.mjs`. They were written without being run, so a first failure may be the script.
-Old ones of this area, with the same `RX_OUT`: `e2e-discover` (live public pages), `e2e-discover-sdui`, `e2e-navsuggest`, `e2e-messages`, `e2e-notify`. Not run yet either. In `e2e-notify` the friend checks fail until the friend part is connected. Partly this area: `e2e-tiles`, `e2e-gameextras`, `e2e-dock`, `e2e-servers`, `e2e-inventory`.
+Old ones of this area, with the same `RX_OUT`: `e2e-discover` (live public pages), `e2e-discover-sdui`, `e2e-navsuggest`, `e2e-messages`, `e2e-notify`. Not run yet either. Partly this area: `e2e-tiles`, `e2e-gameextras`, `e2e-dock`, `e2e-servers`, `e2e-inventory`.
 
 ### Private parts (streamer mode)
 Friend rows in the suggestions: `friends`. Messages list and text: `chat`. Playlists window: `roxtra`. Pop-ups: friend, message and trade pop-ups lose name, game and text; item pop-ups stay.

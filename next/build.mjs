@@ -50,9 +50,16 @@ async function build() {
     const left = r.outputFiles[0]?.text.trim();
     if (left) throw new Error(`${rel(f)} runs code when it is imported: ${left.slice(0, 120)}. Move it into a function, or mark a call without effects with /* @__PURE__ */`);
   }));
+  // one name is one file in f/: a second one would silently take the first one's place
+  const named = new Map();
+  for (const [name, file] of [...found.shared.map((f) => [sharedName(f), f]), ...found.features.map((f) => [f.name, f.file])]) {
+    if (named.has(name)) throw new Error(`Two files are called ${name}: ${rel(file)} and ${rel(named.get(name))}`);
+    named.set(name, file);
+  }
   const parts = new Map(); // name -> { needs: direct shared files, bytes, inputs }
   const lazy = new Map(), hear = (list) => (name, file) => { // import("./x"): loaded when it is asked for
-    if (list.has(name) && list.get(name) !== file) throw new Error(`Two files are called ${name}: ${rel(file)} and ${rel(list.get(name))}`);
+    const had = list.get(name) ?? (list === lazy ? named.get(name) : undefined);
+    if (had && had !== file) throw new Error(`Two files are called ${name}: ${rel(file)} and ${rel(had)}`);
     list.set(name, file);
   };
   const one = async (name, entry) => {
