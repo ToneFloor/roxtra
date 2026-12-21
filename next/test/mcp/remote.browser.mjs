@@ -8,7 +8,8 @@ import { configPage, GID, ME, routes } from "../communities/mocks.mjs";
 
 const b = await openBrowser(), base = await b.worker.evaluate(() => chrome.runtime.getURL("options/"));
 const get = (k) => b.worker.evaluate(async (key) => (await chrome.storage.local.get(key))[key], k);
-const until = async (what, ask) => { for (let i = 0; i < 80; i++) { if (await ask()) return; await new Promise((r) => setTimeout(r, 100)); } assert.fail(what); };
+const until = async (what, ask) => { for (let i = 0; i < 50; i++) { if (await ask()) return; await new Promise((r) => setTimeout(r, 100)); } assert.fail(what); };
+b.ctx.setDefaultTimeout(5000);
 try {
   await b.ctx.addCookies([{ name: ".ROBLOSECURITY", value: "fake-login", domain: ".roblox.com", path: "/", secure: true, httpOnly: true }]);
   // The permission is given by hand in the browser's own window, which a script can't press.
