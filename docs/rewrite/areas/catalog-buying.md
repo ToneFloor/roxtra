@@ -408,6 +408,7 @@ From other areas: the hidden list and playlist menu (`discover-chat`), Plus quot
 
 11. **The worker build reads too much of `public.ts`.** It follows every `import("./x")` written there, also ones only pages use. So `buy/pay` (16.3 KB) ships as a worker part nobody loads, and page UI behind such an import breaks the build. My two windows go through `doors.shared.ts` for that reason. Wanted: build only the parts whose import is left in the output.
 12. **A float that opens on hover without taking the focus** (kit). The player card on a tile is my own box until then.
+13. **A feature that runs on `any` of several settings does not restart when only one of them changes** (`core/runtime.ts`, `sync`): the key says "runs on this page", not with which values. `CORE.md` promises "Your `on` settings restart you by themselves." Seen on the PC, build 3fa074d: turning `discover.hide` off on Charts leaves the hidden games away until a reload, because `charts/cards.feature.ts` (`discover-chat`) reads it once at the start and `discover.playlists` keeps it running. Best fixed once, in the core: put the values of the `on` settings into the key. Otherwise `discover-chat` watches it itself. The check "both off: the game is back at once" in `tiles.browser.mjs` stays red until then.
 
 Solved by the core since phase 1: messages and lock, requests with a clear "not sent" or "unknown", item batches, page observer, loading on demand, `mcp` on the shared record. `public.worker.shared.ts` and `public.shared.ts` are gone.
 
@@ -557,6 +558,7 @@ Fixed in the gate and the record, each with a test in `gate.test.mjs` that fails
 
 ### Asked of `discover-chat`
 
+- `charts/cards.feature.ts` does not notice that `discover.hide` changes while the page is open: point 13 under "Needs from core".
 - "Mark all as read" no longer says how many chats it marked (0.8.0: "25 marked read"). Tell me if the count comes back, then `e2e-quickbuy` asks for it again.
 
 ### For other areas (`public.ts`)
@@ -619,6 +621,8 @@ Gaps the old scripts showed, built in phase 3:
 
 - The tip with a friend's name on a game tile. Streamer mode shows no tip.
 - A hidden tile fades out before its row closes. It used to jump away.
+- On Home the friends on a tile come from the people in the friends row, as in 0.8.0. It used to ask for the whole friends list once more.
+- A closed game's card waits for Roblox's message to exist, not to be on screen. Roblox may draw it again while we wait.
 - Power Search forgets private rows (own experiences, bookmarks, recent) when the account on the page changes or signs out.
 
 ### Changed old test checks
