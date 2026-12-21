@@ -395,11 +395,11 @@ Sections 0 to 8 are the phase 1 spec. Where they differ from this section, this 
 - **avatar:** `offerLook(ctx, look, { title, saveAs? })`, which also saves the look as a new outfit after the same confirm. And a line of extra text in its confirm: which parts are left out or kept. Today my window says that.
 - **foundation:** the `rx-copy` message has no length limit. I refuse more than 300 letters on my side.
 - **core:** `core.js` is almost full. Every feature with `pages: "*"` adds a row to it.
-- **Everybody on the profile page:** the limit is shared and 3.5 KB are left.
+- **Everybody on the profile page:** the limit is shared and 2.5 KB are left.
 
 ### What others may use (`public.ts`)
 
-`openCopy(ctx, { uid, outfit? })`, `bannedPicture(ctx, id)`, the bot picture check, the store per account (`readMine`, `changeMine`, `moveOld`, `storageKey`) and the small checks on a person (`profileId`, `isPlaceholderSrc`, `noRealName`, `isDeletedLabel`).
+`openCopy(ctx, { uid, outfit? })`, `bannedPicture(ctx, id)`, the bot picture check, the store per account (`readMine`, `changeMine`, `storageKey`, `userId`, `FAMILIES`) and the small checks on a person (`profileId`, `isPlaceholderSrc`, `noRealName`, `isDeletedLabel`).
 
 ### Private parts (streamer mode)
 
@@ -415,10 +415,10 @@ Sections 0 to 8 are the phase 1 spec. Where they differ from this section, this 
 
 | Page | 0.8.0 | Limit | Now, all areas |
 |---|---|---|---|
-| profile | 131.7 KB | 65.8 | 62.3 |
-| home | 132.9 KB | 66.4 | 24.5 |
-| friends | 141.6 KB | 70.8 | 21.7 |
-| account | 69.8 KB | 34.9 | 33.3 |
+| profile | 131.7 KB | 65.8 | 63.3 |
+| home | 132.9 KB | 66.4 | 25.9 |
+| friends | 141.6 KB | 70.8 | 22.0 |
+| account | 69.8 KB | 34.9 | 33.6 |
 
 Copy outfit: 19.4 KB of my own code on click, plus the kit's window and form parts and the files of avatar, buying and Plus prices. All of it together was not measured. Copy ID: 1.1 KB when the menu is used. Banned friends: 1.9 KB, the other 9 KB only when there is one.
 
@@ -450,6 +450,7 @@ Every other old assertion moved over as it was.
 
 ### Not checked
 
+- Of the 12 tests planned in section 7, number 12 (off means never loaded) has no unit test. `profile.browser.mjs`, `reveal.browser.mjs` and `unblock.browser.mjs` look at it, so it is unproven until they run. The note's box that stays open after a failed save is tested only down to the store.
 - No live Roblox page, and no real purchase, unblock or avatar change. Guess: Roblox's markup is still the one captured on 2026-12-16.
 - Rolimon's line has no browser check of mine: the worker asks for it, and the mocks answer pages only.
 - Nobody else reviewed this code.

@@ -46,15 +46,12 @@ export async function adopt(uid: number, family: string, more: readonly string[]
   if (first[mark] !== undefined) return;
   // outfits belong to the account that started the rotator, not to whoever opens a page first
   const to = (family === "of" ? userId((first["roxtra.outfitRotator"] as { userId?: unknown } | null | undefined)?.userId) : null) ?? uid;
-  // only what is there: the months alone can be dozens of keys
   const old = keys.filter((k) => first[k] !== undefined);
-  for (let i = 0; i === 0 || i < old.length; i += 8) { // the mark goes last, with the last few: stopped halfway, the rest moves next time
-    const part = old.slice(i, i + 8), last = i + 8 >= old.length;
-    await update([mark, ...part, ...part.map((k) => scoped(k, to))], (have) => {
-      if (have[mark] !== undefined) return null;
-      const next: Items = last ? { [mark]: { to, at: now } } : {};
-      for (const k of part) if (have[k] !== undefined && have[scoped(k, to)] === undefined) { next[scoped(k, to)] = have[k]; next[k] = null; }
-      return next;
-    });
-  }
+  // all of it in one write, mark included: stopped halfway, the rest would go to whoever signs in next
+  await update([mark, ...old, ...old.map((k) => scoped(k, to))], (have) => {
+    if (have[mark] !== undefined) return null;
+    const next: Items = { [mark]: { to, at: now } };
+    for (const k of old) if (have[k] !== undefined && have[scoped(k, to)] === undefined) { next[scoped(k, to)] = have[k]; next[k] = null; }
+    return next;
+  });
 }
