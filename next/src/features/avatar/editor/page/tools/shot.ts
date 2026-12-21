@@ -12,6 +12,7 @@ import { BACK, MOON, SUN, type Engine, type Studio } from "../engine";
 import { saveFile, shotName } from "../file";
 import { label, R15, R6 } from "./play";
 
+type From = "avatar" | "emote" | "id";
 const HELLO = 3576686446, ANIMATION = 17684049321;
 const PAUSE = "M8 5v14M16 5v14";
 export const screen: Screen = (e, ctx) => {
@@ -27,13 +28,13 @@ export const screen: Screen = (e, ctx) => {
     let shown = -1;
     ctx.undo(g.onFrame(() => { const t = g.held ? shown : g.time(); if (Math.abs(t - shown) > 0.004) { shown = t; time.set({ value: t }); } }));
     const from = h("div"), id = textField({ label: "Link or id", value: "", onSubmit: (v) => { const n = Number(/^\s*\d+\s*$/.test(v) ? v : parseRefs(v)[0]?.id); if (!Number.isSafeInteger(n) || n <= 0) return id.set({ error: "Paste a link or an id." }); id.set({ error: null }); g.play(`${kind === "emote" ? "emote" : "id"}.${n}`); sync(); } });
-    let kind: "avatar" | "emote" | "id" = "avatar";
+    let kind: From = "avatar";
     const show = () => {
       if (kind === "avatar") { const all = e.store.look.type === "R6" ? R6 : R15; from.replaceChildren(select({ label: "Animation", value: "idle", choices: all.map((v) => ({ value: v, label: label(v) })), onChange: (v) => { g.play(v); sync(); } }).el); g.play("idle"); }
       else { const n = kind === "emote" ? HELLO : ANIMATION; id.set({ value: String(n), error: null }); from.replaceChildren(id.el); g.play(`${kind === "emote" ? "emote" : "id"}.${n}`); }
       sync();
     };
-    const source = segments<typeof kind>({ label: "Pose", value: kind, choices: [{ value: "avatar", label: "Avatar" }, { value: "emote", label: "Emote" }, { value: "id", label: "Animation id" }], onChange: (v) => { kind = v; show(); } });
+    const source = segments<From>({ label: "Pose", value: kind, choices: [{ value: "avatar", label: "Avatar" }, { value: "emote", label: "Emote" }, { value: "id", label: "Animation id" }], onChange: (v) => { kind = v; show(); } });
     show();
     // light
     const lamp = (name: "sun" | "moon", text: string, first: number) => h("section", null, h("h3", null, text), colorField({ label: "Colour", value: s[name].color, onChange: (v) => { s[name].color = v; put(); } }).el,
