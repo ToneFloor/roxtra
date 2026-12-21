@@ -17,8 +17,11 @@ export type Vault = { accounts: Account[]; lock?: Lock; kept: unknown[] };
 export type PublicAccount = Omit<Account, "cookie" | "enc"> & { hasSession: true };
 export type Profile = { userId: number; name: string; displayName: string; avatar?: string };
 
+export type Who = { userId: number; name: string; displayName: string };
+/** What the user is told. `code` is for our own pages; `current` is who is signed in, when that matters. */
+export class AcctError extends Error { constructor(readonly code: string, message: string, readonly current: Who | null = null) { super(message); } }
 /** The vault as a whole can't be read, so nothing may be written over it. */
-export class Damaged extends Error { constructor() { super("Your saved accounts can't be read, so ROXTRA left them untouched."); } }
+export class Damaged extends AcctError { constructor() { super("damaged", "Your saved accounts can't be read, so ROXTRA left them untouched."); } }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const posInt = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v > 0;
