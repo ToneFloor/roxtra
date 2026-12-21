@@ -15,8 +15,12 @@ export const runner = (tools: Tools) => async (op: string, p: Obj, f: Fetch): Pr
   if (!Object.hasOwn(tools, op)) return bad(`Unknown op ${op}.`);
   if (!isObj(p) || typeof p.action !== "string") return bad("action is required.");
   if (!Object.hasOwn(tools[op]!, p.action)) return bad(`Unknown action ${p.action}.`);
-  try { const r = await tools[op]![p.action]!(p, f, p.action); return isResult(r) ? r : ok(r); } catch (e) { return isFail(e) ? e : requestError(e); }
+  return settle(() => tools[op]![p.action as string]!(p, f, p.action as string));
 };
+async function settle(go: () => unknown): Promise<Result> { try { const r = await go(); return isResult(r) ? r : ok(r); } catch (e) { return isFail(e) ? e : requestError(e); } }
+/** For the older tools: every op is one action. */
+export const plain = (tools: Readonly<Record<string, (p: Obj, f: Fetch) => unknown>>) => async (op: string, p: Obj, f: Fetch): Promise<Result> =>
+  Object.hasOwn(tools, op) ? settle(() => tools[op]!(isObj(p) ? p : {}, f)) : fail("unknown_op", `Unknown op ${op}.`);
 
 /** For groups that take a file: the staged file first, even for a dry run or a call that is refused, so it never keeps a place. `p.file` is then the file. */
 export const withFile = (run: ReturnType<typeof runner>): ReturnType<typeof runner> => async (op, p, f) => {
@@ -72,6 +76,7 @@ export type Rows = { rows: Obj[]; nextCursor: string | null; rateLimited?: boole
 /** Follows `key`/nextPageCursor. Transaction records throttle hard: it waits, and a list cut short by it says so. */
 export async function pages(base: string, f: Fetch, max: number, cursor = "", key = "data"): Promise<Rows> {
   const rows: Obj[] = [];
+  const seen = new Set<string>();
   let next: string | null = cursor || null;
   for (let i = 0; i < max; i++) {
     const r = await request(next ? `${base}${base.includes("?") ? "&" : "?"}cursor=${encodeURIComponent(next)}` : base, { patience: 14_000 }, f), d = r.data;
@@ -79,7 +84,9 @@ export async function pages(base: string, f: Fetch, max: number, cursor = "", ke
     if (!isObj(d) || !Array.isArray(d[key])) stop("bad_response", "Roblox did not return the expected list.");
     rows.push(...(d[key] as unknown[]).filter(isObj));
     next = str(d.nextPageCursor) || null;
+    if (next && seen.has(next)) next = null; // a list that runs in a circle ends here
     if (!next) break;
+    seen.add(next);
   }
   return { rows, nextCursor: next };
 }

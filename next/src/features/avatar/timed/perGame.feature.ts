@@ -60,7 +60,7 @@ export const start: Start = async (ctx) => {
         void change(ctx, uid!, () => o.look, { shown }).then((r) => {
           if (r.state === "done") { status.textContent = "Done. Starting the game."; play(); return; }
           if (r.state === "changed") { shown = r.preview; draw("Your avatar changed somewhere else in the meantime. Look again:"); }
-          else { status.textContent = r.why; if (r.state !== "refused") wearNow.set({ disabled: true }); skip.set({ label: "Play anyway" }); }
+          else { status.textContent = r.state === "partly" ? `Only part of the outfit is on. ${r.why}` : r.why; if (r.state !== "refused") wearNow.set({ disabled: true }); skip.set({ label: "Play anyway" }); }
         }, () => { status.textContent = "Nothing was changed. Try again."; }).finally(() => { wearNow.set({ busy: false }); skip.set({ disabled: false }); });
       };
       wearNow.set({ disabled: false });
