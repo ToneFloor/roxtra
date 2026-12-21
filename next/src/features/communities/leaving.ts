@@ -1,4 +1,5 @@
 // Which communities can be left in one go. No page, no network.
+// Adapted from RoValra (GPL-3.0) features/groups/bulkLeave.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 import type { Mine } from "./list";
 
 export type Leaving = { readonly id: number; readonly name: string; readonly role: string };
