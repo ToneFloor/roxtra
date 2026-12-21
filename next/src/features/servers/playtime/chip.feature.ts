@@ -4,7 +4,6 @@ import { h, type Feature, type Start } from "../../../core";
 import { read, viewer } from "../../../core/net";
 import { send } from "../../../core/messages";
 import { mask, mount, real } from "../../../ui";
-import { tooltip } from "../../../ui/float.shared";
 import { PLAYTIME_SPOT } from "../../games/public";
 import { openPlaytime } from "./messages";
 import { dayKey, formatDuration, formatHours, totalInWindow, universeForPlace, WEEKLY_SCREENTIME_URL, weeklyMinutesFor } from "./model";
@@ -34,9 +33,9 @@ export const start: Start = async (ctx) => {
   const chip = h("button", { type: "button" }, h("i"), weekly !== null ? `Played ${formatHours(weekly)} this week` : `Played ${formatHours(mine!.total)}`);
   ctx.on(chip, "click", (e) => { if (real(e)) void send(openPlaytime).catch(() => {}); });
   let more = weekly !== null ? "Roblox's own count for the last 7 days." : "";
-  const words = (t: { total: number; week: number; month: number } | null) => { if (t) more = `${more} On this computer: ${formatDuration(t.week)} in 7 days, ${formatDuration(t.month)} in 30 days, ${formatDuration(t.total)} in all.`.trim(); };
+  chip.title = `${more} Opens your Playtime page.`.trim(); // the kit's tooltip would cost every game page 10 KB
+  const words = (t: { total: number; week: number; month: number } | null) => { if (t) more = `${more} On this computer: ${formatDuration(t.week)} in 7 days, ${formatDuration(t.month)} in 30 days, ${formatDuration(t.total)} in all.`.trim(); chip.title = `${more} Opens your Playtime page.`; };
   if (mine) words(mine); else { let asked = false; const ask = () => { if (!asked) { asked = true; void local().then(words); } }; ctx.on(chip, "pointerenter", ask); ctx.on(chip, "focus", ask); }
-  tooltip(chip, () => `${more} Opens your Playtime page.`);
   root.box.append(mask(chip, "roxtra"));
 
   // in the overview strip while that is on, else under the title
