@@ -3,11 +3,11 @@ import { h, type Feature, type Start } from "../../../core";
 import { button, mount } from "../../../ui";
 import { lists, LISTS, tools, TOOLS } from "../lists/doors.shared";
 import { countLists } from "../lists/store.shared";
-import { UNIT } from "./cards.shared";
+import { UNIT } from "./gamecard.shared";
 import { getView, hiddenCount, onView, status } from "./view.shared";
 
 export const feature: Feature = {
-  on: { any: ["discover.playlists", "discover.chartTools", "discover.hide"] }, pages: ["charts"], when: { appears: UNIT },
+  on: { any: ["discover.playlists", "discover.chartTools", "discover.hide"] }, pages: ["charts"], when: { near: UNIT }, // the cards first; the slot keeps the row's place
   slot: { at: ".games-list-header", where: "after", height: 48 },
 };
 

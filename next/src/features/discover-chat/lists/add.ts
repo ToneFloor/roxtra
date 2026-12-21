@@ -5,7 +5,7 @@ import { openPopover } from "../../../ui/float.shared";
 import { swap } from "../../../ui/flow.shared";
 import { checkbox, textField } from "../../../ui/forms.shared";
 import { iPlus } from "../../../ui/icons";
-import type { Game } from "../public.shared";
+import type { Game } from "../public";
 import { MAX_NAME, type PlaylistState } from "./playlists";
 import { changeLists, playlists } from "./playlistStore";
 

@@ -2,7 +2,7 @@
 // page: the order is CSS `order`, hiding is an attribute. Shared by the bar, its menus and the cards.
 import type { HiddenState, Maker } from "../lists/hidden";
 import { blockedBy } from "../lists/hidden";
-import { nameOf, percentOf, playersOf, UNIT, universeOf } from "./cards.shared";
+import { nameOf, percentOf, playersOf, UNIT, universeOf } from "./gamecard.shared";
 import { isFiltering, likePercent, NO_FILTER, orderCards, passes, type Dir, type Filter, type Sort, type Votes } from "./rules";
 
 export const HIDDEN = "data-rx-hide", OFF = "data-rx-off";

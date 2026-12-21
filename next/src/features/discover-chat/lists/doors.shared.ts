@@ -1,5 +1,5 @@
 // Between small code that is there from the start and heavy parts that arrive on the first hover or focus. A press that is faster waits here.
-import type { Game } from "../public.shared";
+import type { Game } from "../public";
 
 type Door<T> = { /** null when the part leaves. */ set(d: T | null): void; get(): Promise<T> };
 function door<T>(late: string): Door<T> {

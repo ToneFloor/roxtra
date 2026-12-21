@@ -7,7 +7,7 @@ import { iClose, iPlus } from "../../../ui/icons";
 import { toast } from "../../../ui/toast.shared";
 import { lists, LISTS } from "../lists/doors.shared";
 import { changeHidden } from "../lists/store.shared";
-import { gameOf, HOST, nameOf, UNIT } from "./cards.shared";
+import { gameOf, HOST, nameOf, UNIT } from "./gamecard.shared";
 import { setMove } from "./view.shared";
 
 const ours = (id: On, theirs: "discover.tilePlaylist" | "discover.tileHide"): On => ({ all: [id, { any: [{ id: "discover.tileButtons", not: true }, { id: theirs, not: true }] }] });

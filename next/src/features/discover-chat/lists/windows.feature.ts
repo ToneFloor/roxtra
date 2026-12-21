@@ -1,4 +1,4 @@
-// The windows of the saved lists. They arrive when the pointer or the focus reaches anything marked with LISTS (public.shared.ts).
+// The windows of the saved lists. They arrive when the pointer or the focus reaches anything marked with LISTS (public.ts).
 import type { Feature, Start } from "../../../core";
 import { toast } from "../../../ui/toast.shared";
 import { openAdd } from "./add";

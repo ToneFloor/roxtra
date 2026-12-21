@@ -8,7 +8,7 @@ import { iGrip, iMore } from "../../../ui/icons";
 import { list, sortable } from "../../../ui/list.shared";
 import { toast } from "../../../ui/toast.shared";
 import { confirm, openDialog } from "../../../ui/window.shared";
-import { thumb } from "../net";
+import { thumb } from "../../../core/lookups";
 import { BOOKMARKS_ID, exportPlaylists, FILE_NAME, leftOut, MAX_FILE, MAX_NAME, MAX_NOTE, readFile, type Item, type Playlist, type PlaylistOp, type PlaylistState } from "./playlists";
 import { changeLists, importLists, onPlaylists, playlists, previewImport } from "./playlistStore";
 
@@ -73,7 +73,7 @@ export async function openPlaylists(ctx: Ctx): Promise<void> {
         { label: "Remove", danger: true, onPress: () => { const to = place(it); void save({ type: "remove", id, universeId: it.universeId }).then((s) => { if (s) toast({ text: `${name} removed`, action: { label: "Undo", onPress: () => void save({ type: "putBack", id, item: it, to }) } }); }); } }] });
     } });
     text.append(...line());
-    ctx.near(pic, () => void thumb(ctx, "game", it.universeId).then((src) => { if (src) pic.style.backgroundImage = `url("${encodeURI(src)}")`; }, () => {}));
+    ctx.near(pic, () => void thumb(ctx, "games/icons", it.universeId).then((src) => { if (src) pic.style.backgroundImage = `url("${encodeURI(src)}")`; }, () => {}));
     return h("div", { class: "row" }, drag ? iconButton({ icon: iGrip, label: `Move ${name}`, size: "s" }).el : null, pic, text, more.el);
   }
   const key = (it: Item) => `${it.universeId}:${it.name}:${it.note}`;

@@ -21,5 +21,11 @@ export const openBlockList = async (): Promise<void> => (await lists.get()).bloc
 //   onHiddenList(run)       `run` after every change, from any tab. Returns the way to stop: ctx.undo(onHiddenList(run)).
 //   blockedBy(rules, name, maker?)   the rule that hides this card or item, or null. Leave `maker` out while it is unknown.
 //   bookmarkedGames()       the Bookmarks list, newest first, for Power Search.
-export { bookmarkedGames, changeHidden, hiddenList, onHiddenList } from "./lists/store.shared";
+export { changeHidden, hiddenList, onHiddenList } from "./lists/store.shared";
+export { bookmarkedGames } from "./lists/saved.shared";
 export { blockedBy } from "./lists/hidden";
+
+// ── DevForum search, for Power Search ──
+//   const { topics, posts, categories } = await send(searchDevforum, "text")   2 to 100 characters. Rejects with a sentence for the user.
+export { searchDevforum } from "./messages";
+export type { DevforumReply } from "./search/devforum";
