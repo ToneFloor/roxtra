@@ -3,6 +3,7 @@ import { type Answer, type Fetch, isRobloxUrl, notSent, refusal, request, reques
 import { bad, clampLimit, fail, type Failure, isObj, type Obj, ok, posInt, type Result } from "../../worker/value";
 import { rawSpend } from "./raw";
 import { createRole } from "./role";
+export { use } from "../../worker/host";
 
 const G = "https://groups.roblox.com/v1/groups";
 
