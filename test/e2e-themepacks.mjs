@@ -65,7 +65,7 @@ try {
   const kept = () => opt.evaluate(() => chrome.storage.local.get(["roxtra.themeCss", "roxtra.themePack"]));
   /** Paste, look, and wait until the look shows this pack. */
   const paste = async (text, name) => {
-    await soon(() => opt.locator("#rx-themepacks textarea").isVisible(), (v) => !v, 1500); // still folding away after the last Apply
+    await soon(() => opt.locator("#rx-themepacks textarea").isVisible(), (v) => !v); // still folding away after the last Apply
     if (!await opt.locator("#rx-themepacks textarea").isVisible()) await press(btn("Paste a pack"));
     const area = opt.locator("#rx-themepacks textarea"); await area.waitFor(); await settled(area); await area.fill(text);
     await press(btn("Look at this pack")); await look.getByRole("heading", { name, exact: true }).waitFor();

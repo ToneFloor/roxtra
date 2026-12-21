@@ -1,21 +1,18 @@
 // ROXTRA settings inside Roblox: the tab on /my/account and the gear-menu item. ALL MOCK: /my/account and the gear menu need a
 // login, so both pages are mocked (page.route) with markup copied from docs/port/specs/live-selectors.md ("/my/account" and
 // "Gear menu"). Not proven in a real logged-in browser: see the report for the live checklist.
-// Run: RX_OUT=dist-rxsettings node build.mjs chrome && RX_OUT=dist-rxsettings node test/e2e-rxsettings.mjs   (SHOTS=<dir> for screenshots)
-import { chromium } from "playwright";
-import * as esbuild from "esbuild";
-import path from "node:path"; import fs from "node:fs"; import os from "node:os";
+// Run: node next/build.mjs --test && RX_OUT=dist-next-test node test/e2e-rxsettings.mjs   (SHOTS=<dir> for screenshots)
+import path from "node:path"; import fs from "node:fs";
+import { launchTempContext, makeTempProfile } from "./temp-profile.mjs";
+import { SETTINGS as OPTIONS, closeImport, closeInstallTab, isOn, sayReset, search, sleep, slider, sw as swOf, tab, undo, until } from "../next/test/settings-ui/page.mjs";
 
-const registry = await esbuild.build({ entryPoints: ["src/shared/settings.ts"], bundle: true, format: "esm", write: false });
-const { OPTIONS } = await import("data:text/javascript;base64," + Buffer.from(registry.outputFiles[0].text).toString("base64"));
 const eligible = OPTIONS.filter(o => o.id !== "adv.customCss" && o.risk !== "acts-on-account");
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
-const userDir = fs.mkdtempSync(path.join(os.tmpdir(), "rx-rxs-"));
-const ctx = await chromium.launchPersistentContext(userDir, { channel: "chromium", headless: true, viewport: { width: 1280, height: 1000 },
+const files = makeTempProfile("rx-rxs-files-"); // the export; removed with the profile
+const ctx = await launchTempContext("rx-rxs-", { channel: "chromium", headless: true, viewport: { width: 1280, height: 1000 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
 const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${x}`); };
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token", "access-control-allow-methods": "GET,POST,OPTIONS" };
 
 // ───────── the mock Roblox pages ─────────
@@ -100,11 +97,13 @@ const plainHtml = (odd) => `<!doctype html><html><head><meta charset="utf-8"><ti
 
 let oddMenu = false;
 const moduleRequests = [];
-let headerRequests = 0;
+const headerRequests = [];
+/** The browser may ask for one file twice in a load: what counts is which files were asked for. */
+const kinds = (list) => new Set(list.map((u) => new URL(u).pathname)).size;
 const leaks = [];
 ctx.on("request", (r) => {
-  if (/settings-ui\.js/.test(r.url())) moduleRequests.push(r.url());
-  if (/settings-header\.js/.test(r.url())) headerRequests++;
+  if (/settings-ui-panel\.js/.test(r.url())) moduleRequests.push(r.url());
+  if (/settings-ui-header\.js/.test(r.url())) headerRequests.push(r.url());
 });
 // The settings previews read the signed-in account's own avatar, a game it played and its community (read-only GETs; one catalog POST
 // for prices). These are the ONLY other Roblox hosts the settings may reach: each is answered here, anything else is a leak.
@@ -146,6 +145,7 @@ await ctx.route("https://www.roblox.com/**", (r) => {
 
 let [sw] = ctx.serviceWorkers(); sw ??= await ctx.waitForEvent("serviceworker");
 const id = new URL(sw.url()).host;
+await closeInstallTab(ctx);
 const putS = (p) => sw.evaluate(async (p) => { const g = (await chrome.storage.local.get("roxtra.settings"))["roxtra.settings"] ?? {}; await chrome.storage.local.set({ "roxtra.settings": { ...g, ...p } }); }, p);
 const getS = () => sw.evaluate(async () => (await chrome.storage.local.get("roxtra.settings"))["roxtra.settings"] ?? {});
 const getPack = () => sw.evaluate(() => chrome.storage.local.get(["roxtra.themePack", "roxtra.themeCss"]));
@@ -174,7 +174,7 @@ try {
   let st = await state(page);
   check("one switcher, original Roblox menu intact", st.tabs === 1 && st.icons === TABS.length && st.a === "false");
   check("inactive at load: Roblox content visible, panel hidden, Roblox's own tab still active", st.contentHidden === false && st.panelVisible === false && st.rbxActive === 1 && snap0.includes("menu-option-content active|page"), JSON.stringify(st));
-  check("only the header loads before opening Roxtra", headerRequests === 1 && moduleRequests.length === 0 && (await page.locator("#roxtra-panel #shell").count()) === 0, moduleRequests.join());
+  check("only the header loads before opening Roxtra", kinds(headerRequests) === 1 && moduleRequests.length === 0 && (await page.locator("#roxtra-panel #shell").count()) === 0, moduleRequests.join());
   await page.screenshot({ path: path.join(OUT, "rxs-account-closed-dark.png") });
 
   // several hashchanges and clicks never add a second tab
@@ -197,17 +197,22 @@ try {
   await page.click("#roblox");
   check("switching back reveals the same unfinished field", await draft.isVisible() && await draft.inputValue() === "unsaved");
   await page.click("#roxtra");
-  check("the lazy module was requested exactly once, on open", moduleRequests.length === 1, moduleRequests.join());
+  check("the lazy module was requested exactly once, on open", kinds(moduleRequests) === 1, moduleRequests.join());
   const originalShell = await page.locator("#roxtra-panel #shell").elementHandle();
   const rows = page.locator("#roxtra-panel .row[data-id]");
   const visible = () => page.locator("#roxtra-panel .row[data-id]:visible").evaluateAll(rs => rs.map(r => r.dataset.id));
   const quick = await visible();
+  await page.locator("#roxtra-panel .example-dock").getByText("@pawtester").waitFor({ timeout: 8000 });
   await page.locator(".example-dock img").first().evaluate(img => img.decode());
   check("six quick controls and a real preview", quick.length === 6 && quick.includes("peek.enabled") && quick.includes("theme.amoled")
     && await page.locator(".example-dock img").first().evaluate(img => img.naturalWidth > 0));
   // ─ previews use the signed-in account's own avatar and items; extra people are placeholders ─
   const dock = page.locator("#roxtra-panel .example-dock");
-  await dock.getByText("@pawtester").waitFor({ timeout: 8000 });
+  /** One example is drawn: the one before it has faded out. */
+  const one = async (text) => { await dock.getByText(text).first().waitFor({ timeout: 8000 }); await until(() => dock.locator(".sample").count(), (n) => n === 1); };
+  /** Use a row without changing it: its Details button. The example follows. */
+  const look = (id) => page.click(`#roxtra-panel [data-id="${id}"] .more-b`);
+  await one("@pawtester");
   const card = await dock.locator(".outfit").evaluate((c) => ({ text: c.innerText, imgs: [...c.querySelectorAll("img")].map((i) => i.getAttribute("src")),
     dots: [...c.querySelectorAll(".body-colors i")].map((i) => getComputedStyle(i).backgroundColor) }));
   check("hover card preview: the account's own name, full-body picture, worn items, R15, body colours and item count",
@@ -215,35 +220,35 @@ try {
     && card.imgs[0] === "https://tr.rbxcdn.com/mock/users-avatar-4242.png" && card.imgs.includes("https://tr.rbxcdn.com/mock/assets-101.png")
     && card.imgs.includes("https://tr.rbxcdn.com/mock/assets-102.png") && card.imgs.length === 3 && card.dots[1] === "rgb(13, 105, 172)"
     && !/Milo|miloblocks/.test(card.text), JSON.stringify(card));
-  await page.click("#nav-g-Games"); await page.getByRole("button", { name: "Public servers", exact: true }).click();
-  await page.click('#roxtra-panel [data-id="servers.enabled"] summary');
-  await dock.getByText("of 30 players").first().waitFor({ timeout: 8000 });
-  const srv = await dock.locator(".sample-server img").evaluateAll((is) => is.map((i) => [i.alt, i.getAttribute("src").slice(0, 19)]));
+  await page.click("#nav-g-Games"); await tab(page, "Public servers");
+  await look("servers.enabled");
+  await one("of 30 players");
+  const srv = await dock.locator(".s-server img").evaluateAll((is) => is.map((i) => [i.alt, i.getAttribute("src").slice(0, 19)]));
   check("server browser preview: the played game's server size, other players are blank placeholders", srv.length > 0 && srv.every(([, src]) => src === "data:image/svg+xml,")
     && srv[0][0] === "John Doe", JSON.stringify(srv));
-  await page.getByRole("button", { name: "Discover", exact: true }).click();
-  await page.click('#roxtra-panel [data-id="discover.tileButtons"] summary');
-  await dock.getByText("Test Obby").waitFor({ timeout: 8000 });
-  const tile = await dock.locator(".sample").evaluate((c) => ({ text: c.innerText, src: c.querySelector(".sample-tile>img").getAttribute("src") }));
+  await tab(page, "Discover");
+  await look("discover.tileButtons");
+  await one("Test Obby");
+  const tile = await dock.locator(".sample").evaluate((c) => ({ text: c.innerText, src: c.querySelector(".s-tile>img").getAttribute("src") }));
   check("game tile preview: a real game picture, name and rating", tile.src === "https://tr.rbxcdn.com/mock/games-icons-9001.png" && tile.text.includes("90%"), JSON.stringify(tile));
-  await page.getByRole("button", { name: "Badges", exact: true }).click();
-  await page.click('#roxtra-panel [data-id="games.badges"] summary');
-  await dock.getByText("Finish line").waitFor({ timeout: 8000 });
+  await tab(page, "Badges");
+  await look("games.badges");
+  await one("Finish line");
   const bd = await dock.locator(".sample").innerText();
   check("badges preview: the game's real badges, rarity and what the account owns", bd.includes("Welcome") && bd.includes("<0.1%") && bd.includes("0.8%") && bd.includes("You have 1 of 2"), bd);
   await page.click("#nav-g-Home");
-  await page.click('#roxtra-panel [data-id="home.usernames"] summary');
-  await dock.getByText("@bob").waitFor({ timeout: 8000 });
+  await look("home.usernames");
+  await one("@bob");
   const fr = await dock.locator(".sample").innerText();
   check("friends preview: placeholder people only", fr.includes("John Doe") && fr.includes("@bob") && !fr.includes("pawtester") && !/Milo|Kit|Ash/.test(fr), fr);
   await page.click("#nav-g-Avatar");
-  await page.click('#roxtra-panel [data-id="peek.groups"] summary');
-  await dock.getByText("Test Builders").waitFor({ timeout: 8000 });
+  await look("peek.groups");
+  await one("Test Builders");
   const grp = await dock.locator(".sample").evaluate((c) => ({ text: c.innerText, src: c.querySelector("img").getAttribute("src") }));
   check("community card preview: the account's own community, its emblem and member count", grp.text.includes("By @pawtester") && grp.text.includes("3.4K members")
     && grp.src === "https://tr.rbxcdn.com/mock/groups-icons-77.png", JSON.stringify(grp));
-  await page.click('#roxtra-panel [data-id="profile.prices"] summary');
-  await dock.getByText("80 R$").waitFor({ timeout: 8000 });
+  await look("profile.prices");
+  await one("80 R$");
   const wear = await dock.locator(".sample").innerText();
   check("wearing preview: the account's worn items with their real prices and total", wear.includes("75 R$") && wear.includes("5 R$") && wear.includes("80 R$"), wear);
   const marks = await page.evaluate(() => [...document.getElementById("roxtra-panel").shadowRoot.querySelectorAll("#bar svg.rb path")].map((p) => p.getAttribute("d")));
@@ -251,26 +256,26 @@ try {
   check("previews only asked Roblox read-only account data it shows", previewCalls.length > 0 && previewCalls.every((u) => !/friends\.roblox|presence/.test(u)), previewCalls.join(" "));
   await page.screenshot({ path: path.join(OUT, "rxs-previews-real.png") });
   await page.click("#nav-quick");
-  await page.fill("#q", "hover"); await page.locator('[data-id="peek.enabled"] mark').first().waitFor();
+  await search(page, "hover"); await page.locator('[data-id="peek.enabled"] mark').first().waitFor();
   const shown = await visible();
   check("search highlights a match and removes non-matches", shown.includes("peek.enabled") && !shown.includes("theme.amoled"));
-  const sw1 = page.locator('#roxtra-panel .row[data-id="peek.enabled"] .sw'); // a real click (the panel ignores script-made ones)
+  const sw1 = swOf(page, "peek.enabled"); // a real click (the panel ignores script-made ones)
   await sw1.click(); await sleep(300);
   check("a setting toggled in the embedded UI is saved", (await getS())["peek.enabled"] === false);
   const opt = await ctx.newPage(); const oerr = []; opt.on("pageerror", (e) => oerr.push(e.message));
   await opt.goto(`chrome-extension://${id}/options/options.html`); await opt.waitForSelector("#shell.ready");
-  check("...and the standalone options page shows it", (await opt.locator('.row[data-id="peek.enabled"] input').isChecked()) === false);
-  await sw1.click(); await sleep(300);
-  check("...and changes in the other direction arrive live (embedded -> open options page)", (await opt.locator('.row[data-id="peek.enabled"] input').isChecked()) === true);
-  await opt.locator('.row[data-id="theme.amoled"] input').evaluate((i) => i.click()); await sleep(300);
+  check("...and the standalone options page shows it", !await isOn(opt, "peek.enabled"));
+  await page.bringToFront(); await sw1.click(); await until(() => isOn(opt, "peek.enabled"));
+  check("...and changes in the other direction arrive live (embedded -> open options page)", await isOn(opt, "peek.enabled"));
+  await opt.bringToFront(); await swOf(opt, "theme.amoled").click(); await until(() => isOn(page, "theme.amoled"));
   await page.bringToFront();
-  check("...and options page -> embedded UI live", (await page.locator('#roxtra-panel .row[data-id="theme.amoled"] input').isChecked()) === true);
+  check("...and options page -> embedded UI live", await isOn(page, "theme.amoled"));
   // Hold the extension lock. Both pages must queue before either can change storage.
   await opt.evaluate(() => new Promise(held => {
     void navigator.locks.request("roxtra.settings", () => new Promise(release => { window.release = release; held(); }));
   }));
-  await opt.locator('.row[data-id="theme.amoled"] .sw').click();
-  await sw1.click();
+  await opt.bringToFront(); await swOf(opt, "theme.amoled").click();
+  await page.bringToFront(); await sw1.click();
   // Playwright treats an async predicate as truthy even when it resolves to false.
   let queued = 0;
   for (let i = 0; i < 100 && queued < 2; i++) {
@@ -285,62 +290,59 @@ try {
     await sleep(25);
   }
   check("overlapping edits on the two settings pages both persist", queued === 2 && saved["peek.enabled"] === false && saved["theme.amoled"] === false);
-  // Delay only the reply. The lock must already be free so the other page can overwrite the same key.
+  // Delay only the worker's reply. The save is done and the lock is free, so the other page can overwrite the same key.
   await opt.evaluate(() => {
-    const locks = navigator.locks, request = locks.request.bind(locks);
-    locks.request = async (...args) => {
-      const result = await request(...args);
-      if (args[0] === "roxtra.settings") {
-        delete locks.request;
+    const run = chrome.runtime, real = run.sendMessage, late = async (...args) => {
+      const result = await real.apply(run, args);
+      if (JSON.stringify(args).includes("rx-save-settings")) {
+        run.sendMessage = real;
         await new Promise(resolve => { window.reply = resolve; });
       }
       return result;
     };
+    run.sendMessage = late;
+    if (run.sendMessage !== late) throw new Error("the reply can't be held");
   });
-  const peek = '.row[data-id="peek.enabled"] input';
-  await opt.locator(peek).evaluate(i => i.click());
-  await opt.waitForFunction(() => !!window.reply);
-  await page.locator(peek + ":checked").waitFor({ state: "attached" });
-  await sw1.click();
-  for (let i = 0; i < 100 && (await getS())["peek.enabled"] !== false; i++) await sleep(25);
+  await opt.bringToFront(); await swOf(opt, "peek.enabled").click();
+  if (!await until(() => opt.evaluate(() => !!window.reply))) throw new Error("no save was sent");
+  await until(() => isOn(page, "peek.enabled"));
+  await page.bringToFront(); await sw1.click();
+  await until(async () => (await getS())["peek.enabled"], (v) => v === false);
   await opt.evaluate(() => window.reply());
-  for (let i = 0; i < 100 && await opt.locator(peek).isChecked(); i++) await sleep(25);
+  await until(() => isOn(opt, "peek.enabled"), (on) => !on);
+  await sleep(200); // and it stays that way once the late reply was read
   check("a late save reply keeps both views on the newer value of the same setting",
-    (await getS())["peek.enabled"] === false && !await page.locator(peek).isChecked() && !await opt.locator(peek).isChecked());
+    (await getS())["peek.enabled"] === false && !await isOn(page, "peek.enabled") && !await isOn(opt, "peek.enabled"));
   await sw1.click();
   // groups collapse, nesting, badges, presets, export/import/reset
-  await page.fill("#q", ""); await sleep(150);
+  await search(page, "");
   await page.click("#nav-g-Home");
-  await page.getByRole("button", { name: "Appearance", exact: true }).click();
+  await tab(page, "Appearance");
   check("Appearance shows the shared controls", await page.locator('[data-id="theme.amoled"]').isVisible());
-  await page.click("#theme-packs > summary");
-  await page.getByRole("button", { name: "Paste JSON" }).click();
+  const press = async (l) => { await l.waitFor(); await sleep(400); await l.click(); }; // what still fades in takes no press
+  const named = (p, name) => p.getByRole("button", { name, exact: true });
+  await press(named(page, "Paste a pack"));
   const css = ".game-card-name { font-weight: 700 }";
-  await page.getByLabel("Theme pack JSON").fill(JSON.stringify({ roxtraTheme: 1, name: "Sample", mode: "both", colors: { accent: "#4433aa" }, css }));
-  await page.getByRole("button", { name: "Check this pack" }).click();
-  const preview = page.locator("#rx-themepacks .tp-prev");
-  const cssOff = !await preview.locator("input").count() && (await preview.innerText()).includes("Extra CSS stays off");
-  const applyPack = preview.getByRole("button", { name: "Apply" });
+  await page.locator("#rx-themepacks textarea").fill(JSON.stringify({ roxtraTheme: 1, name: "Sample", mode: "both", colors: { accent: "#4433aa" }, css }));
+  await press(named(page, "Look at this pack"));
+  const applyPack = named(page, "Apply");
+  await applyPack.waitFor();
+  const cssOff = !await page.locator("#rx-themepacks").getByRole("checkbox").count() && await page.getByText(/stays off here/).isVisible();
   await applyPack.evaluate(btn => btn.click());
-  // Let any write from that click finish before we read the active theme.
-  await opt.evaluate(() => new Promise((resolve, reject) => {
-    const port = chrome.runtime.connect({ name: "rx-panel-write" });
-    port.onMessage.addListener(() => { port.disconnect(); resolve(); });
-    port.onDisconnect.addListener(() => reject(new Error("Theme queue disconnected")));
-  }));
+  await sleep(700); // any write from that click would be done
   check("a script cannot approve an embedded theme", !(await getPack())["roxtra.themePack"]);
-  await applyPack.click();
-  const remove = page.locator(".tp-active button", { hasText: "Remove" });
+  await press(applyPack);
+  const remove = named(page, "Take off");
   await remove.waitFor();
   const pack = await getPack();
   check("an imported theme can apply its colors here, never its extra CSS", cssOff
     && pack["roxtra.themePack"].allowCss === false && pack["roxtra.themeCss"].css.includes("#4433aa")
     && !pack["roxtra.themeCss"].css.includes(css));
-  await remove.click();
-  await remove.waitFor({ state: "detached" });
-  const create = page.getByRole("button", { name: "Create a theme", exact: true });
-  const name = page.getByRole("textbox", { name: "Theme name", exact: true });
-  await create.click();
+  await press(remove);
+  await remove.waitFor({ state: "hidden" });
+  const create = named(page, "Create a theme");
+  const name = page.locator("#rx-theme-creator").getByLabel("Name", { exact: true });
+  await press(create);
   await name.fill("Unfinished theme");
   await create.click();
   await page.evaluate(() => {
@@ -352,20 +354,21 @@ try {
   });
   await page.locator("#shell.ready").waitFor();
   check("reopening the creator and replacing the entire layout keep the draft", await name.isVisible() && await name.inputValue() === "Unfinished theme");
+  await opt.bringToFront();
   await opt.click("#nav-g-Home");
-  await opt.getByRole("button", { name: "Appearance", exact: true }).click();
-  await opt.click("#theme-packs > summary");
-  await opt.locator(".tp-card", { hasText: "Paper" }).getByRole("button", { name: "Preview" }).click();
-  await opt.locator(".tp-prev button", { hasText: "Apply" }).click();
-  await page.locator(".tp-active b", { hasText: "Paper" }).waitFor();
-  await page.locator("#rx-theme-creator").getByRole("button", { name: "Apply to Roblox" }).click();
-  await page.locator("#toast", { hasText: "active theme changed" }).waitFor();
+  await tab(opt, "Appearance");
+  await press(named(opt, "Look at Paper"));
+  await press(named(opt, "Apply"));
+  await page.locator(".pp-now", { hasText: "Paper" }).waitFor();
+  await page.bringToFront();
+  await press(named(page, "Apply to Roblox"));
+  await page.getByText(/active theme changed/).first().waitFor();
   check("an older draft cannot silently overwrite the other page's theme",
     (await getPack())["roxtra.themePack"].pack.name === "Paper" && await name.inputValue() === "Unfinished theme");
-  await remove.click();
-  await opt.locator(".tp-active b").waitFor({ state: "detached" });
+  await press(remove);
+  await named(opt, "Take off").waitFor({ state: "hidden" });
   await page.bringToFront();
-  const optionsActive = () => opt.evaluate(async () => (await chrome.tabs.getCurrent()).active);
+  const optionsActive = () => opt.evaluate(async () => (await chrome.tabs.getCurrent()).active).catch(() => false); // it may be loading again
   const wasActive = await optionsActive();
   await page.click("#full-options");
   for (let i = 0; i < 80 && !await optionsActive(); i++) await sleep(25);
@@ -374,10 +377,12 @@ try {
   await opt.close();
   check("children disabled when parent off and background badges rendered", await (async () => {
     await page.click("#nav-g-Avatar");
-    await page.locator('#roxtra-panel .row[data-id="peek.enabled"] .sw').click(); await sleep(150);
-    const dis = await page.locator('#roxtra-panel .row[data-id="peek.delay"] input').isDisabled();
-    await page.locator('#roxtra-panel .row[data-id="peek.enabled"] .sw').click(); await sleep(150);
-    return dis && (await page.locator("#roxtra-panel .badge.bgd").count()) > 0;
+    await page.locator("#roxtra-panel #shell.all").waitFor();
+    if (!await isOn(page, "peek.enabled")) return false;
+    await sw1.click(); await sleep(150);
+    const dis = await slider(page, "peek.delay").isDisabled();
+    await sw1.click(); await sleep(150);
+    return dis && !await slider(page, "peek.delay").isDisabled() && (await page.locator("#roxtra-panel .row .bgd").count()) > 0;
   })());
   // Only the extension page may offer account actions and Custom CSS.
   const ids = await rows.evaluateAll(rs => rs.map(r => r.dataset.id));
@@ -391,49 +396,55 @@ try {
     }
   }
   check("all eligible settings reachable without search", eligible.every(o => seen.has(o.id)), "reached=" + seen.size);
-  await page.fill("#q", "dry run");
+  await search(page, "dry run");
   await page.locator('#roxtra-panel .row[data-id="trades.insights"].ctx').waitFor();
   check("embedded search shows a child with its parent for context", await page.locator('#roxtra-panel .row[data-id="trades.rules"]').isVisible());
-  await page.fill("#q", "");
+  await search(page, "");
   await page.click("#nav-manage-settings");
   await page.click("#preset-minimal"); await sleep(300);
   const sMin = await getS();
-  check("preset Minimal works embedded, keeps the in-Roblox switch on, Undo restores", sMin["trades.insights"] === false && sMin["settings.inRoblox"] !== false && await (async () => { await page.locator("#toast button").click(); await sleep(300); return (await getS())["trades.insights"] !== false; })());
+  check("preset Minimal works embedded, keeps the in-Roblox switch on, Undo restores", sMin["trades.insights"] === false && sMin["settings.inRoblox"] !== false && await (async () => { await undo(page); await sleep(300); return (await getS())["trades.insights"] !== false; })());
   await putS({ "peek.delay": 700, "theme.roundness": "round" });
-  await page.waitForFunction(() => document.getElementById("roxtra-panel").shadowRoot.querySelector("#g-Avatar .gres:enabled"));
+  await until(() => page.locator("#g-Avatar .gres").isEnabled());
   // M1: a script in the roblox.com page shares this DOM. None of its events may change a setting.
   {
-    await page.fill("#q", "hover"); await sleep(150);
+    await search(page, "hover");
     const s0 = JSON.stringify(await getS());
     const res = await page.evaluate(async () => {
-      const q = s => document.getElementById("roxtra-panel").shadowRoot.querySelector(s);
-      const out = {};
-      const box = q('.row[data-id="peek.enabled"] input'); const was = box.checked;
-      box.click(); out.clickReverted = box.checked === was; // a script-made click is cancelled
-      box.checked = !was; box.dispatchEvent(new Event("change", { bubbles: true })); // or a flipped box plus a change event
-      const sel = q('.row[data-id="theme.roundness"] select') ?? q('select');
-      if (sel) { sel.value = sel.options[sel.options.length - 1].value; sel.dispatchEvent(new Event("change", { bubbles: true })); }
-      const rng = q('.row[data-id="peek.delay"] input'); if (rng) { rng.value = "900"; rng.dispatchEvent(new Event("change", { bubbles: true })); }
+      // the test build opens the closed roots: a real page script does not even get this far
+      const find = (root, s) => { const hit = root.querySelector(s); if (hit) return hit; for (const e of root.querySelectorAll("*")) { const inner = e.shadowRoot && find(e.shadowRoot, s); if (inner) return inner; } return null; };
+      const q = s => find(document.getElementById("roxtra-panel").shadowRoot, s), any = s => find(document, s);
+      const wait = ms => new Promise(r => setTimeout(r, ms)), out = {};
+      const box = q('.row[data-id="peek.enabled"] [role=switch]'), was = box.getAttribute("aria-checked");
+      box.click(); out.clickReverted = box.getAttribute("aria-checked") === was; // a script-made click is ignored
+      box.setAttribute("aria-checked", String(was !== "true")); // or a flipped switch plus every event it could listen to
+      for (const e of [new Event("change", { bubbles: true, composed: true }), new MouseEvent("click", { bubbles: true, composed: true, detail: 1 }), new KeyboardEvent("keydown", { key: " ", bubbles: true, composed: true })]) box.dispatchEvent(e);
+      box.setAttribute("aria-checked", was);
+      const sel = q('.row[data-id="theme.roundness"] [aria-haspopup=listbox]');
+      sel.click(); sel.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, composed: true }));
+      await wait(50); out.list = !!any("[role=option]"); any("[role=option]:last-of-type")?.click();
+      const rng = q('.row[data-id="peek.delay"] input[type=range]');
+      rng.value = "900"; for (const type of ["input", "change"]) rng.dispatchEvent(new Event(type, { bubbles: true, composed: true }));
       q("#preset-minimal").click(); q("#preset-recommended").click();
       q("#reset").click();
       q("#g-Avatar .gres:enabled").click();
       const dt = new DataTransfer(); dt.items.add(new File([JSON.stringify({ "peek.enabled": false, "peek.delay": 100, "games.psConfirm": false })], "x.json", { type: "application/json" }));
-      const f = q("#file"); f.files = dt.files; f.dispatchEvent(new Event("change", { bubbles: true }));
-      await new Promise((r) => setTimeout(r, 400));
-      out.imp = !!q("#imp[open]");
+      const f = q("#file"); f.files = dt.files; f.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
+      await wait(800);
+      out.asked = !!any("dialog[role=alertdialog]"); // not even the question before a reset
+      out.imp = !!any("#imp[open]");
       return out;
     });
     await sleep(300);
-    check("M1: script-made click/change/preset/reset/import events in the embedded panel save nothing", JSON.stringify(await getS()) === s0 && res.clickReverted && !res.imp, JSON.stringify(res));
-    await page.fill("#q", ""); await sleep(150);
+    check("M1: script-made click/change/preset/reset/import events in the embedded panel save nothing", JSON.stringify(await getS()) === s0 && res.clickReverted && !res.list && !res.asked && !res.imp, JSON.stringify(res));
+    await search(page, "");
   }
   const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#export")]);
-  const expPath = path.join(userDir, "exp.json"); await dl.saveAs(expPath);
+  const expPath = path.join(files, "exp.json"); await dl.saveAs(expPath);
   const exported = JSON.parse(fs.readFileSync(expPath, "utf8"));
   check("embedded export contains the settings", exported["peek.delay"] === 700 && exported["theme.roundness"] === "round");
-  page.on("dialog", (d) => d.accept());
   await putS({ "catalog.quickBuy": false }); await sleep(200);
-  await page.click("#reset"); await sleep(400);
+  await page.click("#reset"); await sayReset(page); await until(async () => (await getS())["peek.delay"], (v) => v === undefined);
   const afterReset = await getS();
   check("embedded reset removes overrides and keeps options-only settings",
     eligible.every(o => !Object.hasOwn(afterReset, o.id)) && afterReset["catalog.quickBuy"] === false);
@@ -441,14 +452,14 @@ try {
   fs.writeFileSync(expPath, JSON.stringify({ ...exported, "catalog.quickBuy": false, "adv.customCss": "/* ignored */" }));
   // A remote Playwright connection synthesizes input events. Browser file selection gives a trusted change.
   const cd = await ctx.newCDPSession(page);
-  const { result } = await cd.send("Runtime.evaluate", { expression: 'document.getElementById("roxtra-panel").shadowRoot.getElementById("file")' });
+  const { result } = await cd.send("Runtime.evaluate", { expression: `(() => { const find = (root) => { const hit = root.querySelector("#file"); if (hit) return hit; for (const e of root.querySelectorAll("*")) { const inner = e.shadowRoot && find(e.shadowRoot); if (inner) return inner; } return null; }; return find(document.getElementById("roxtra-panel").shadowRoot); })()` });
   await cd.send("DOM.setFileInputFiles", { objectId: result.objectId, files: [expPath] });
   await cd.detach();
   await page.waitForSelector("#imp[open]");
   const restored = await getS();
   check("embedded import restores ordinary settings and leaves restricted ones alone", restored["peek.delay"] === 700
     && restored["catalog.quickBuy"] === true && !restored["adv.customCss"] && (await page.locator("#imp-body").textContent()).includes("Full Roxtra settings"));
-  await page.click("#imp-close"); await sleep(100);
+  await closeImport(page);
   await page.click("#nav-quick");
   await page.evaluate(() => scrollTo(0, 0));
   await page.screenshot({ path: path.join(OUT, "rxs-panel-dark.png") });
@@ -465,11 +476,12 @@ try {
   await page.locator("#site-results").waitFor({ state: "hidden" });
   await page.evaluate(() => window.__mock.replaceList());
   await page.locator("#site-results button", { hasText: "Security" }).waitFor();
-  await page.fill("#q", "privacy");
+  await search(page, "privacy");
   await page.locator("#site-results button", { hasText: "Privacy" }).waitFor();
   check("one search covers both sources", (await visible()).length > 0 && (await page.locator("#site-results h2").allTextContents()).join() === "Roblox,Roxtra");
   await page.locator("#site-results button").focus();
   await page.evaluate(() => window.__mock.replaceList());
+  await sleep(300); // the results were drawn again from the new menu
   check("keyboard focus survives a menu replacement", await page.locator("#site-results button:focus").count() === 1);
   await page.keyboard.press("Enter");
   await page.waitForURL("**/account#!/privacy");
@@ -507,25 +519,25 @@ try {
   check("keyboard switches from Roblox to Roxtra", (await state(page)).panelVisible);
   await page.focus("#q"); await page.keyboard.press("Tab");
   check("search leads into Quick settings", await page.locator('#nav-quick:focus').count() === 1);
-  const sw = page.locator('[data-id="theme.amoled"] input');
-  await sw.focus(); const was = await sw.isChecked(); await page.keyboard.press("Space"); await sleep(250);
-  check("Space switches and saves", (await sw.isChecked()) !== was && (await getS())["theme.amoled"] === !was);
+  const black = swOf(page, "theme.amoled");
+  await black.focus(); const was = await isOn(page, "theme.amoled"); await page.keyboard.press("Space"); await sleep(250);
+  check("Space switches and saves", (await isOn(page, "theme.amoled")) !== was && (await getS())["theme.amoled"] === !was);
   await page.keyboard.press("Space"); await sleep(250);
   // The site sidebar can leave a wide browser with only a narrow column.
   await page.locator("#content").evaluate(e => { e.style.maxWidth = "750px"; });
   await page.locator("#browse").waitFor();
   await page.locator(".example-dock").waitFor({ state: "hidden" });
-  await page.click('[data-id="peek.enabled"] summary');
-  const sample = page.locator('[data-id="peek.enabled"] .inline-example img').first();
+  await page.click('[data-id="peek.enabled"] .peek-b');
+  const sample = page.locator('[data-id="peek.enabled"] .peek-in img').first();
   await sample.evaluate(img => img.decode());
   check("a narrow Roblox column switches to Browse and inline previews", await sample.isVisible() && !await page.locator("#nav").isVisible()
     && await page.locator("#q").isVisible() && await page.locator("#shell").evaluate(e => e.scrollWidth <= e.clientWidth));
   await page.locator("#content").evaluate(e => { e.style.maxWidth = ""; });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.click("#browse"); await page.click("#nav-g-Games");
-  await page.getByRole("button", { name: "Public servers", exact: true }).click();
+  await tab(page, "Public servers");
   check("mobile shows search and one scrolling row of tabs", await page.locator("#q").isVisible()
-    && await page.locator("#tabs").evaluate(t => t.scrollWidth > t.clientWidth && new Set([...t.children].map(b => b.offsetTop)).size === 1)
+    && await page.locator("#tabs").evaluate(t => t.scrollWidth > t.clientWidth && new Set([...t.querySelectorAll("button")].map(b => b.offsetTop)).size === 1)
     && await page.locator('[data-id="servers.enabled"]').isVisible() && await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.click("#roblox"); await page.click("#browse"); await page.click('a[href="#!/privacy"]');
   check("mobile Roblox navigation closes on selection", !(await page.locator("ul.menu-vertical").isVisible()) && !(await state(page)).contentHidden);
@@ -573,9 +585,9 @@ try {
   await putS({ "settings.inRoblox": false }); await sleep(500);
   st = await state(page);
   check("disabling the integration restores Roblox settings", st.tabs === 0 && st.contentHidden === false && st.rbxActive === 1, JSON.stringify(st));
-  const n0 = moduleRequests.length + headerRequests;
+  const n0 = moduleRequests.length + headerRequests.length;
   await page.reload({ waitUntil: "domcontentloaded" }); await sleep(900);
-  check("disabled integration loads neither header nor panel", (await page.locator("#roxtra").count()) === 0 && moduleRequests.length + headerRequests === n0);
+  check("disabled integration loads neither header nor panel", (await page.locator("#roxtra").count()) === 0 && moduleRequests.length + headerRequests.length === n0);
   await putS({ "settings.inRoblox": true }); await sleep(600);
   check("enabling the integration restores the switcher", (await state(page)).tabs === 1);
   await page.close();
@@ -629,7 +641,7 @@ try {
   check("gear keyboard: Space on the item follows the link and opens the tab", (await state(g)).panelVisible);
 
   // ── Layout item on (the default): Settings | ROXTRA settings | Layout | rest. Same order, focus and independence checks ──
-  const openGear = async () => { await g.goto("https://www.roblox.com/info/terms", { waitUntil: "load" }); await sleep(300); await g.click("#navbar-settings button"); await g.waitForSelector("#radix-7 [data-rx-gear], #radix-7 [data-rx-gear-layout], #radix-7 [role=menuitem]", { timeout: 4000 }); await sleep(500); };
+  const openGear = async () => { await g.goto("https://www.roblox.com/info/terms", { waitUntil: "load" }); await sleep(300); await g.hover("#navbar-settings button"); await sleep(600); /* our part loads now */ await g.click("#navbar-settings button"); await g.waitForSelector("#radix-7 [data-rx-gear], #radix-7 [data-rx-gear-layout], #radix-7 [role=menuitem]", { timeout: 4000 }); await sleep(500); };
   const REST = "Quick Sign In|Help|Switch Accounts|Logout";
   await putS({ "settings.inRoblox": true, "settings.gearItem": true, "layout.editor": true }); await sleep(200);
   await openGear();
@@ -669,5 +681,5 @@ try {
   check("no unexpected requests to monitored Roblox or CDN subdomains", leaks.length === 0, leaks.join(" "));
   check("no errors on the options page", oerr.length === 0, oerr.join("|"));
 } catch (e) { console.log("FAIL exception:", e.stack ?? e.message); results.push(false); }
-finally { await ctx.close(); fs.rmSync(userDir, { recursive: true, force: true }); }
+finally { await ctx.close(); }
 console.log(results.every(Boolean) ? "\nALL PASS" : "\nSOME FAILED"); process.exit(results.every(Boolean) ? 0 : 1);

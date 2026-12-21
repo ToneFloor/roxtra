@@ -1,4 +1,4 @@
-// When the background checks run. One alarm every 5 minutes; every check has its own turn and its own pause after an error, so one that
+// Loaded by ../worker.ts only once a notification is on. When the background checks run. One alarm every 5 minutes; every check has its own turn and its own pause after an error, so one that
 // fails never holds up the others. Signed out pauses all of them. Nothing is kept in memory: the worker is shut down between two alarms.
 import type { SettingId } from "../../../core";
 import { ApiError } from "../../../core/net";
@@ -8,7 +8,10 @@ import { isDue, K } from "./model";
 import { inbox, items, trades } from "./steps";
 import type { Get, Job } from "./show";
 
-export const ALARM = "rx-notify";
+/** Also in this part: friends, and where a click on a pop-up goes. */
+export { clickUrl } from "./model";
+export { friendIds, friends } from "./steps";
+
 const MIN = 60_000, PAUSES = [2, 4, 8, 16, 30], SIGNED_OUT = 10;
 type Name = "trades" | "items" | "msgs";
 type Turn = { on: SettingId; last: "lastTrades" | "lastItems" | "lastMsgs"; gap: number; run(job: Job): Promise<void> };
@@ -31,15 +34,6 @@ export async function needed(get: Get, known: () => Promise<number | null>): Pro
   if (!user) return true;
   const got = await load(user, K.items, K.creators);
   return cleanWatches(got[K.items]).length > 0 || get("notify.newReleases") === true && cleanCreators(got[K.creators]).length > 0;
-}
-/** A check that is off forgets what it knew, for every account: switched on again it starts with a silent look, not with old news. */
-export async function forget(get: Get): Promise<void> {
-  const off = (id: SettingId) => get(id) !== true, bases: string[] = [
-    ...(off("notify.friends") ? [K.pres] : []), ...(off("notify.trades") ? [K.trades] : []), ...(off("notify.messages") ? [K.msg] : []),
-    ...(off("notify.items") ? [K.snaps] : []), ...(off("notify.items") || off("notify.newReleases") ? [K.known] : [])];
-  const users = (await chrome.storage.local.get("rx.us.users"))["rx.us.users"], keys = (Array.isArray(users) ? users : []).flatMap((u) => bases.map((b) => `${b}@${u}`));
-  const have = keys.length ? Object.keys(await chrome.storage.local.get(keys)) : [];
-  if (have.length) await chrome.storage.local.remove(have);
 }
 
 let running = false;

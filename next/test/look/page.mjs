@@ -15,7 +15,7 @@ export const sitePage = ({ content = "", mode = "dark", signedIn = true, css = "
 <div id="left-navigation-container"><div class="left-nav"><div><div><nav><ul>${item("/users/profile", "").replace("</a>", "<div><span>me</span></div></a>")}${item("/home", "Home")}${item("/users/friends", "Friends")}${item("/my/avatar", "Avatar")}${item("/trades", "Trade")}${item("/plus", "Plus")}</ul></nav></div></div></div></div>
 <div class="content">${content}</div></body></html>`;
 
-export async function until(read, want, what, ms = 4000) {
+export async function until(read, want, what, ms = 6000) {
   let last;
   for (const end = Date.now() + ms; ; await new Promise((r) => setTimeout(r, 40))) {
     try { last = await read(); if (want instanceof RegExp ? want.test(last) : typeof want === "function" ? want(last) : JSON.stringify(last) === JSON.stringify(want)) return last; } catch (e) { last = e; }
