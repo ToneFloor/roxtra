@@ -12,6 +12,7 @@ import { homeBox } from "./box";
 import { FRIENDS } from "./dom";
 import { playtimeSummary, type PlaytimeSummary } from "./playtime-model";
 import { myDays, onMyDays } from "./playtime-store";
+import { tip } from "../data/tip";
 
 export const feature: Feature = { on: "home.playtime", pages: ["home"], when: { near: FRIENDS } };
 
@@ -37,7 +38,7 @@ export const start: Start = async (ctx) => {
       if (!s.top.length) { top.textContent = ""; return; }
       games(ctx, s.top.map((t) => Number(t.u))).then((g) => { // names are extra: without them the line just ends earlier
         const best = s.top.flatMap((t) => { const name = g.get(Number(t.u))?.name; return name ? [`${name} ${formatDuration(t.minutes)}`] : []; });
-        top.textContent = top.title = best.length ? `Most played: ${best.join(", ")}` : "";
+        top.textContent = best.length ? `Most played: ${best.join(", ")}` : ""; tip(top, "roxtra", top.textContent);
       }).catch(() => {});
     };
     shown(sum);
