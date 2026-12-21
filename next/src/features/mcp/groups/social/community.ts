@@ -1,7 +1,7 @@
 // roxtra_group_settings. A new community and a new name cost Robux: both go through the payment record.
 import { host } from "../../worker/host";
 import type { Fetch } from "../../worker/roblox";
-import { byStatus, priceGuard, priorSpend, type Spend, spend } from "../../worker/spend";
+import { byStatus, priceGuard, priorSpend, shared, type Spend, spend } from "../../worker/spend";
 import { isObj, type Obj, posInt, qs } from "../../worker/value";
 import { given, maybeFlag, maybeText, oneOf, some, text, whole } from "../args";
 import { check, call, get, idOf, me, must, type Req, req, stop, transmit, twoStep, type Tools, unsent, wrong } from "../kit";
@@ -52,7 +52,8 @@ export const settings: Tools[string] = {
   },
   async rename(p, f) {
     const url = at(p), name = text(p, "name", 50);
-    const s: Spend = { uid: await me(f), kind: "group.rename", target: String(p.groupId), ids: { name }, check: "the community's name (roxtra_group_info) and your Robux transactions (roxtra_wallet)." };
+    await me(f); // signed in?
+    const s = await shared({ kind: "group.rename", target: String(p.groupId), ids: { name }, check: "the community's name (roxtra_group_info) and your Robux transactions (roxtra_wallet)." });
     const prior = await priorSpend(s, p, async (job) => { const d = await get(url, f); return isObj(d) && typeof d.name === "string" && d.name === job.ids?.name ? { groupId: p.groupId, name: d.name } : null; });
     if (prior) return prior;
     const price = await cost("groupNameChangeConfiguration", f); check(priceGuard(price, p.expectedPrice, "name change cost", p.dryRun));
