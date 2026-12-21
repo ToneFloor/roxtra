@@ -1,7 +1,7 @@
 // The profile page: header lines, Currently Wearing, friends row, communities, Inventory with Outfits, About and the private note.
 //   node next/build.mjs --test && RX_OUT=dist-next-test node next/test/profile/profile.browser.mjs
 // Breaks if: anything below the screen is asked early, names or roles are read as HTML, a bad link gets through, a second friends row shows, a script's
-// click opens or stores something, a note leaves the browser or is lost, or a feature that is off still asks Roblox.
+// click opens or stores something, a setting flipped with About open does nothing or redraws the rest, a note leaves the browser or is lost, or a feature that is off still asks Roblox.
 import { ME, profilePage, profileRoutes, put, run, stored, THEM, until } from "./mocks.mjs";
 
 const PROFILE = `/users/${THEM}/profile`, NOTES = `roxtra.profile.notes@${ME}`;
@@ -80,6 +80,21 @@ await run("profile", NEIGHBOURS, async (b, check) => {
   check("the other account's note is untouched", (await stored(b, "roxtra.profile.notes@77"))[THEM] === "the other account's note");
   await page.locator(".more-btn").click();
   await row("note").getByText("met in Tower Climb <3").waitFor();
+  // a setting flipped while the dialog is open: its own section goes or comes, the others and a note being typed stay
+  await until(page, "all eight sections again", async () => (await now()).length === 8);
+  await still(page, "#rx-about"); await row("note").locator(".rx-note").click();
+  await row("note").locator("textarea").fill("half a note");
+  const had = await row("creator").elementHandle();
+  await b.set({ "profile.idVerified": false, "profileExtras.friends": false });
+  await until(page, "two sections go", async () => (await now()).join() === "joined,online,age,together,creator,note");
+  check("two switched off: the others are the same, the note is still being typed", await had.evaluate((e) => e.isConnected) && await row("note").locator("textarea").inputValue() === "half a note" && await page.locator("#rx-idv").count() === 0);
+  await b.set({ "profile.idVerified": true, "profileExtras.friends": true });
+  await until(page, "both come back in their place", async () => (await now()).join() === keys.join());
+  check("...and still is when they come back", await row("note").locator("textarea").inputValue() === "half a note");
+  await b.set({ "profileExtras.notes": false });
+  await until(page, "switching notes off keeps what was typed", async () => (await stored(b, NOTES))?.[THEM] === "half a note");
+  await b.set({ "profileExtras.notes": true });
+  await row("note").locator(".rx-note", { hasText: "half a note" }).waitFor();
   check("nothing about the note was sent", !b.leaks.some((l) => /note/i.test(l)));
   await page.close();
 
