@@ -7,6 +7,7 @@
 import { launchTempContext } from "./temp-profile.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 import { makeAvatarFixture } from "./fixtures/avatar3d/fixture.mjs";
+import { inExtension } from "../next/test/items/old.mjs";
 
 const EXT = path.resolve(process.env.RX_OUT ?? "dist-next-test", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -22,13 +23,6 @@ const choice = (label) => `${HOST} .bar [role=radio]:has-text('${label}')`, CHOS
 const count = (page, sel) => page.locator(sel).count();
 /** The switch shows `label`, its model is drawn, and nothing is still being built behind it. */
 const switched = async (page, label) => { for (const end = Date.now() + 20000; Date.now() < end; await sleep(100)) if (await count(page, `${CHOSEN}:has-text('${label}')`) === 1 && await count(page, DRAWN) === 1 && await count(page, `${OV} .stage.behind`) === 0) return; };
-/** Runs text as code where the content scripts live: the page's own world has another `document.hidden` and other prototypes. */
-async function extensionWorld(page) {
-  const cdp = await ctx.newCDPSession(page); let id = 0;
-  cdp.on("Runtime.executionContextCreated", ({ context }) => { if (context.origin.startsWith("chrome-extension://")) id = context.id; });
-  await cdp.send("Runtime.enable");
-  return async (code) => { const a = await cdp.send("Runtime.evaluate", { expression: code, contextId: id, awaitPromise: true, returnByValue: true }); if (a.exceptionDetails) throw new Error(a.exceptionDetails.exception?.description ?? "failed in the extension's world"); return a.result.value; };
-}
 const HOME = "https://www.roblox.com";
 const cors = { "access-control-allow-origin": HOME, "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token", "access-control-allow-methods": "GET,POST,OPTIONS", "access-control-expose-headers": "x-csrf-token,retry-after", "content-type": "application/json" };
 const json = (route, body, status = 200, extra = {}) => route.fulfill({ status, headers: { ...cors, ...extra }, body: JSON.stringify(body) });
@@ -263,7 +257,7 @@ try {
     await page.waitForSelector(DRAWN, { timeout: 20000 }); await page.locator(OV).scrollIntoViewIfNeeded(); await sleep(400);
     const g0 = await counters(page, CV); await sleep(400); const g1 = await counters(page, CV);
     check("B2 module: mountViewer(container, <thumbnail-3d JSON url>) draws without any render request, auto-rotating", Number(g0.tris) === FX.tris && g1.frames > g0.frames + 5 && st.renderPosts.length === 0, `frames ${g0.frames}->${g1.frames} posts=${st.renderPosts.length}`);
-    const inExtension = await extensionWorld(page), hide = (on) => inExtension(`Object.defineProperty(document, "hidden", { configurable: true, get: () => ${on} }); document.dispatchEvent(new Event("visibilitychange")); document.hidden`);
+    const hide = (on) => inExtension(page, `Object.defineProperty(document, "hidden", { configurable: true, get: () => ${on} }); document.dispatchEvent(new Event("visibilitychange")); document.hidden`);
     const hidden = await hide(true);
     await sleep(300); const h0 = await counters(page, CV); await sleep(700); const h1 = await counters(page, CV);
     check("B2 hidden tab: rendering pauses (document.hidden)", hidden === true && h1.frames === h0.frames, `${h0.frames}->${h1.frames}`);
@@ -283,7 +277,7 @@ try {
     for (const [name, model] of [["404", "does-not-exist"], ["nogl", "mockjson"], ["noobj", "emptyjson"]]) {
       const { page: p } = await openPage(`${HOME}/catalog/1028606/Red-Baseball-Cap`, { model });
       await p.waitForSelector(PILL, { timeout: 15000 });
-      if (name === "nogl") await (await extensionWorld(p))("HTMLCanvasElement.prototype.getContext = () => null; 1");
+      if (name === "nogl") await inExtension(p, "HTMLCanvasElement.prototype.getContext = () => null; 1");
       await p.click(PILL);
       if (name !== "nogl") { await p.waitForSelector(DRAWN, { timeout: 20000 }); await p.click(choice("Item only")); }
       kinds[name] = await p.locator(STOP).textContent({ timeout: 15000 }).catch(() => "nothing was said");

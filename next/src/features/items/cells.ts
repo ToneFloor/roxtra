@@ -84,17 +84,22 @@ function mine({ ctx, d }: Need): HTMLElement | null {
   return el;
 }
 
-async function rap({ ctx, ask, item, d }: Need): Promise<HTMLElement | null> {
+/** "Price (you own this)" already says the lowest resale: then the other facts don't say that number again. */
+const saidResale = ({ ctx, me, d }: Need): boolean => !!me && !!ctx.get("items.ownedPrice") && ownedPrice(d) !== null && ownedPrice(d) === resalePrice(d);
+
+async function rap(n: Need): Promise<HTMLElement | null> {
+  const { ctx, ask, item, d } = n, said = saidResale(n);
   const price = resalePrice(d), now = (await resaleOf(ask, item.id, d)).rap, after = now && price ? rapAfter(now, price) : null;
   if (after === null) return null;
-  const note = h("span"), words = (low: number | null, shown: number | null) => `at the lowest resale${low === price ? "" : `, ${robux(price!)}`}.${shown === now ? "" : ` RAP now ${robux(now!)}.`}`;
+  const note = h("span"), words = (low: number | null, shown: number | null) => `at the lowest resale${said || low === price ? "" : `, ${robux(price!)}`}.${shown === now ? "" : ` RAP now ${robux(now!)}.`}`;
   note.textContent = words(null, null);
   marketShows.hear(ctx, (m) => { note.textContent = words(m.low, m.rap); });
   return fact("Estimated RAP if you buy", robux(after), note, "An estimate: it assumes RAP moves a tenth of the way to each sale price. Roblox does not publish how RAP moves.");
 }
 
-function sellAt({ ctx, d }: Need): HTMLElement {
-  const base = resalePrice(d), out = rollingNumber(0, robux), none = h("span", null, "-"), fee = h("span", { class: "small muted" }), basis = base === null ? null : h("span", { class: "small muted" }, `Lowest resale: ${robux(base)}`);
+function sellAt(n: Need): HTMLElement {
+  const { ctx, d } = n;
+  const base = resalePrice(d), out = rollingNumber(0, robux), none = h("span", null, "-"), fee = h("span", { class: "small muted" }), basis = base === null || saidResale(n) ? null : h("span", { class: "small muted" }, `Lowest resale: ${robux(base)}`);
   const show = (typed: string) => {
     const price = typed.trim() ? parsePrice(typed) : base, f = price === null ? null : afterFee(price);
     if (f) out.set({ value: f.receive });
