@@ -1,0 +1,46 @@
+// Streamer mode on a mocked page: node next/build.mjs --test && RX_OUT=dist-next-test node next/test/look/streamer.browser.mjs
+// Breaks if: a balance or name is readable for one frame, hovering shows it, a page script can switch it off, or it needs a reload.
+import assert from "node:assert/strict";
+import { openBrowser } from "../browser.mjs";
+import { checks, no, sitePage, store, stored, style, until } from "./page.mjs";
+
+const b = await openBrowser({ settings: { "streamer.preset": "streaming" } });
+const HTML = sitePage({ content: `<div id="chat-container">Hi, it's Bo</div><input id="account-field-phone" value="+49 1"><div id="late"></div>` });
+const page = () => b.page("/home", HTML);
+const robux = (p) => p.locator("#nav-robux-amount"), pill = (p) => p.locator("#rx-streamer-pill"), preset = () => stored(b, "roxtra.settings").then((s) => s["streamer.preset"]);
+await checks(() => b.close(), {
+  async "hides everything, also on hover, and digits vanish instead of blurring"() {
+    const p = await page();
+    await until(() => style(robux(p), "visibility"), "hidden", "balance");
+    assert.match(await style(p.locator("#chat-container"), "filter"), /blur/);
+    await p.mouse.move(600, 120); await p.locator("#chat-container").evaluate((e) => e.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })));
+    assert.match(await style(p.locator("#chat-container"), "filter"), /blur/);
+    assert.equal(await style(p.locator("#account-field-phone"), "visibility"), "hidden", "phone number"); await p.close();
+  },
+  async "the next page is masked before Roblox draws"() {
+    await b.ctx.addInitScript(() => { addEventListener("DOMContentLoaded", () => { document.documentElement.dataset.early = getComputedStyle(document.getElementById("nav-robux-amount")).visibility; }); });
+    const p = await page(); assert.equal(await p.evaluate(() => document.documentElement.dataset.early), "hidden"); await p.close();
+  },
+  async "the pill switches it off for a person, not for a script; Alt+Shift+S brings the same preset back"() {
+    await b.set({ "streamer.preset": "recording" });
+    const p = await page(); await pill(p).waitFor();
+    await pill(p).evaluate((e) => { e.click(); e.dispatchEvent(new PointerEvent("click", { bubbles: true })); }); await p.waitForTimeout(300);
+    assert.equal(await preset(), "recording", "a script can't");
+    await p.evaluate(() => dispatchEvent(new KeyboardEvent("keydown", { code: "KeyS", altKey: true, shiftKey: true }))); await p.waitForTimeout(200);
+    assert.equal(await preset(), "recording", "a script can't press the shortcut either");
+    await pill(p).click(); await until(preset, "off", "off");
+    await until(() => style(robux(p), "visibility"), "visible", "shown again without a reload"); await until(() => pill(p).count(), 0, "pill gone");
+    await p.keyboard.press("Alt+Shift+KeyS"); await until(preset, "recording", "the preset from before"); await p.close();
+  },
+  async "Custom hides only what is ticked"() {
+    const parts = Object.fromEntries(["robux", "ownName", "friends", "chat", "groups", "amounts", "trades", "servers", "personal", "roxtra"].map((x) => [`streamer.p.${x}`, x === "chat"]));
+    await b.set({ "streamer.preset": "custom", ...parts });
+    const p = await page(); await until(() => style(p.locator("#chat-container"), "filter"), /blur/, "chat"); assert.equal(await style(robux(p), "visibility"), "visible");
+    await b.set({ "streamer.p.chat": false }); await until(() => style(p.locator("#chat-container"), "filter"), "none", "nothing ticked"); await until(() => pill(p).count(), 0, "no pill without a mask"); await p.close();
+  },
+  async "turned off elsewhere: the next page starts clean"() {
+    await b.set({ "streamer.preset": "streaming" }); await (await page()).close(); await store(b, { "roxtra.settings": {} });
+    const p = await page(); await until(() => style(robux(p), "visibility"), "visible", "clean"); assert.equal(await p.evaluate(() => localStorage.getItem("rx.streamer.css")), null); await p.close();
+  },
+  async [no]() { assert.deepEqual(b.leaks, []); },
+});

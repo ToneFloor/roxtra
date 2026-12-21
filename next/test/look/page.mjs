@@ -1,0 +1,35 @@
+// A made-up signed-in Roblox page for the look area's browser checks. Markup as read on the live site 2026-12-19, names invented.
+import assert from "node:assert/strict";
+
+const item = (href, name) => `<li><a href="${href}"><span class="icon"></span><span>${name}</span></a></li>`;
+/** Roblox draws the gear menu when it opens; here it is only shown. */
+const GEAR = `<li id="navbar-settings"><button aria-controls="gear" data-state="closed" style="width:40px;height:40px">Gear</button><div id="gear" hidden><div role="menu"><a role="menuitem" href="/my/account"><span>Settings</span></a><a role="menuitem" href="/logout"><span>Log out</span></a></div></div></li>`;
+export const sitePage = ({ content = "", mode = "dark", signedIn = true, css = "" } = {}) => `<!doctype html><html><head><title>mock</title>${signedIn ? `<meta name="user-data" data-userid="1" data-name="me">` : ""}
+<style>body{margin:0;--color-surface-0:#121215;background:#121215;color:#eee}ul{list-style:none;margin:0;padding:0}#header{position:fixed;inset:0 0 auto 0;height:44px;display:flex;gap:16px;background:#191a1f}#header ul{display:flex;gap:16px}
+#left-navigation-container{position:fixed;top:44px;left:0;width:289px;height:700px}#left-navigation-container nav>ul{display:flex;flex-direction:column}#left-navigation-container li{height:40px}.content{margin:60px 0 0 300px;min-height:1200px}${css}</style></head>
+<body class="rbx-body ${mode}-theme"><div id="header" class="rbx-header"><div class="rbx-nav-collapse"><button class="menu-button" style="width:40px;height:40px">Menu</button></div>
+<ul class="nav rbx-navbar"><li><a href="/charts">Charts</a></li><li><a href="/catalog">Marketplace</a></li><li><a href="/create">Create</a></li></ul>
+<ul><li id="navbar-robux"><span id="nav-robux-amount">1,234</span></li><li class="age-bracket-label"><span class="age-bracket-label-username">me</span></li>${GEAR}</ul></div>
+<div id="left-navigation-container"><div class="left-nav"><div><div><nav><ul>${item("/users/profile", "").replace("</a>", "<div><span>me</span></div></a>")}${item("/home", "Home")}${item("/users/friends", "Friends")}${item("/my/avatar", "Avatar")}${item("/trades", "Trade")}${item("/plus", "Plus")}</ul></nav></div></div></div></div>
+<div class="content">${content}</div>
+<script>document.querySelector("#navbar-settings button").addEventListener("click", (e) => { const b = e.currentTarget, open = b.dataset.state !== "open"; b.dataset.state = open ? "open" : "closed"; document.getElementById("gear").hidden = !open; });</script></body></html>`;
+
+export async function until(read, want, what, ms = 4000) {
+  let last;
+  for (const end = Date.now() + ms; ; await new Promise((r) => setTimeout(r, 40))) {
+    try { last = await read(); if (want instanceof RegExp ? want.test(last) : typeof want === "function" ? want(last) : JSON.stringify(last) === JSON.stringify(want)) return last; } catch (e) { last = e; }
+    if (Date.now() > end) assert.fail(`${what}: got ${last instanceof Error ? last.message : JSON.stringify(last)}, wanted ${want}`);
+  }
+}
+/** Runs every check, says which failed, and closes the browser. */
+export async function checks(close, list) {
+  let bad = 0;
+  try { for (const [name, run] of Object.entries(list)) try { await run(); console.log(`PASS  ${name}`); } catch (e) { bad++; console.log(`FAIL  ${name}\n      ${String(e.message).split("\n").slice(0, 6).join("\n      ")}`); } } finally { await close(); }
+  console.log(`${Object.keys(list).length - bad}/${Object.keys(list).length} passed`);
+  process.exitCode = bad ? 1 : 0;
+}
+/** One stored key, from the worker. */
+export const stored = (b, key) => b.worker.evaluate((k) => chrome.storage.local.get(k).then((g) => g[k]), key);
+export const store = (b, o) => b.worker.evaluate((x) => chrome.storage.local.set(x), o);
+export const style = (loc, name) => loc.evaluate((e, n) => getComputedStyle(e).getPropertyValue(n), name);
+export const no = "no request may leave";
