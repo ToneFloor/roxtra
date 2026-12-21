@@ -9,9 +9,13 @@ From the avatar area:
 
 1. Done: `avatar/build.mjs` and `avatar/worker.ts` use this editor. A second 3D frame and Save, written here at the same time, are gone.
    `public/avatar/assets/` stays: this editor uses those files.
-2. **Open. Lock**: `turn` in `api/avatar.shared.ts` uses the locks of roblox.com; in the editor's frame the same line uses the extension's locks. So a tool on
-   the page and the editor's frame do not take turns with each other. Both read the avatar again before a change. The worker sends one editor write at a time;
-   a shared lock would need a message.
+2. **Open. Lock**: `turn` in `api/avatar.shared.ts` uses the locks of roblox.com on the page and the extension's own locks in the editor's frame, so the two do
+   not take turns with each other. Every account write of the editor already goes through `turn`, with its fresh read inside, so the editor takes over whatever
+   lock `turn` uses. What the shared one must do for the frame:
+   - One name for both sides, built in one function that `public.ts` exports. Held in the extension (worker), not on roblox.com.
+   - It answers our own page inside a roblox.com tab too, not only a content script, and it is free again when that frame or tab is gone.
+   - The frame can be gone while the worker still sends its change (tab closed, page changed). The lock must stay taken until that request is through.
+   - `next/test/avatar-editor/frame.mjs` starts only this editor's worker part: a new worker message has to be added there.
 3. **Open. CREDITS.md** (not mine to edit): the line for RoAvatar and roavatar-renderer (GPL-3.0) should name `next/src/features/avatar/editor/`.
 
 The editor's build gives `api/change.ts` the editor's own table of allowed changes (`page/door.ts`) and its own request file in the place of `core/net`.
@@ -30,6 +34,34 @@ The editor's build gives `api/change.ts` the editor's own table of allowed chang
   first packed mesh, the effects only while "High graphics" is on. `cut.mjs` takes them out of the package and stops the build when the package changes.
 - No React: the kit does it all.
 
+- Leaving with "Use Roblox's editor" waits for a change that is on its way (`settled` in `page/net.ts`), then reloads the page when anything was sent.
+
+## What writes, for a review
+
+Not reviewed by anyone yet. All paths are in `next/src/features/avatar/editor/`.
+
+To the account at Roblox. Each one through `send` of `api/avatar.shared.ts`:
+
+- `page/saved.ts`, `page/save.ts`: Save (items, colours, R6 or R15, size, background), and the question when both sides changed the same thing.
+- `page/tools/outfits.ts`: new outfit, replace, rename, delete.
+- `page/tools/emotes.ts`: emote slots. `page/tools/picture.ts`: both profile pictures, and "draw again".
+- `page/tools/looks.ts`: publish a look on the Marketplace, take it down.
+- `page/tools/more.ts` opens the area's own panes for the rotator and outfits per game; their code is not in this folder.
+
+What decides whether and how it goes out:
+
+- `steps.ts` (the table of changes and what builds them), `allow.ts` (compares), `worker.ts` (who may ask, sends), `page/net.ts`, `page/wire.ts`, `messages.ts`.
+- `build.mjs` and `page/door.ts`: inside the frame they put `page/net.ts` in the place of `core/net`, and our own table in the place of the area's.
+- `page/state.ts` (`rebase`, `changedParts`, `mineFirst`, `issues`), `page/visible.ts` (is the button really visible), `link.ts`, `open.ts`, `seat.ts` (the code).
+
+`page/tools/render.ts` asks Roblox for a drawing with a POST. It changes nothing.
+
+To storage on this computer:
+
+- `page/recovery.ts`: `rxav.recovery-outfit`. `page/tools/device.ts`: `localOutfits`. Both read and write in one step with `update` of `core/lock.ts`.
+- `page/app.ts` (`setPref`): the editor's five switches, one key each, a plain write.
+- `worker.ts`: `rx.editor.open.<tab>` in session storage. `seat.ts`, `host.feature.ts`: one mark in the page's `sessionStorage`.
+
 ## The 21 tools
 
 1 `page/engine.ts`, `stage.ts`; 2 `worn.ts`; 3 `tools/adjust.ts`; 4 `tools/layers.ts`; 5 `tools/colors.ts`; 6 `tools/scale.ts`; 7 `tools/head.ts`; 8 lists in
@@ -45,7 +77,7 @@ Different from 0.8.0:
 
 ## Tests
 
-- `node --test next/test/avatar-editor/*.test.mjs`: Save, the worker's gate, the look and its table, device avatars, tools and lists, the host, sizes.
+- `node --test next/test/avatar-editor/*.test.mjs`: Save, taking turns (`lock`), the worker's gate, the look and its table, device avatars, tools and lists, the host, sizes.
   `size.test.mjs` bundles the page: PC only.
 - After `node next/build.mjs --test`, with `RX_OUT=dist-next-test`: `node next/test/avatar-editor/editor.browser.mjs` and `gate.browser.mjs`.
 - `test/unit/avapp*` and `test/unit/gpose*`, named in the task, do not exist. `test/e2e-accadjust.mjs` is covered by the two browser scripts.

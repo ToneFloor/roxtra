@@ -19,7 +19,11 @@ const TOOLS: Readonly<Record<Tool, () => Promise<{ screen: Screen }>>> = {
 };
 /** Where the lists were, so coming back from a tool lands in the same place. */
 export type Spot = { src: Source; cat: number; sub: number; filter: Filter };
-export const firstSpot = (): Spot => ({ src: "Inventory", cat: 0, sub: 0, filter: baseFilter("Inventory") });
+/** `others`: start at "View others" (a link with ?avatarHistory). */
+export function firstSpot(others = false): Spot {
+  const at = (c: Category) => c.subs.findIndex((s) => s.tool === "others"), cat = others ? INVENTORY.findIndex((c) => at(c) >= 0) : 0;
+  return { src: "Inventory", cat, sub: others ? at(INVENTORY[cat]!) : 0, filter: baseFilter("Inventory") };
+}
 
 export function browse(e: Editor, ctx: Ctx, at: Spot): HTMLElement {
   const cats = h("div", { class: "cats", role: "toolbar", "aria-label": "Categories" }), subs = h("div", { class: "cats", role: "toolbar", "aria-label": "Kinds" }), scroll = h("div", { class: "scroll" }), box = h("div");

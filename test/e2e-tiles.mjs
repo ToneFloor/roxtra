@@ -5,7 +5,7 @@
 // Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-tiles.mjs   (SHOTS=<dir> for screenshots)
 import { launchTempContext } from "./temp-profile.mjs";
 import { mockLaunch, captureLaunches, isLaunch, TICKET } from "./launch-mock.mjs";
-import { closeWelcome, settled, until } from "../next/test/catalog-buying/world.mjs";
+import { closeWelcome, settled, until, partsOf } from "../next/test/catalog-buying/world.mjs";
 import path from "node:path"; import fs from "node:fs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -50,7 +50,10 @@ const HOME = `<!doctype html><html><head><meta charset="utf-8"><title>Home (mock
 const calls = { friends: 0, presence: 0, servers: 0, serverUrls: [], info: 0, user: 0, counts: 0 }; const unexpected = [];
 const json = (route, body, status = 200) => route.fulfill({ status, headers: cors, body: JSON.stringify(body) });
 const api = (re, fn) => ctx.route(re, (r) => (r.request().method() === "OPTIONS" ? r.fulfill({ status: 204, headers: pre }) : fn(r)));
+const part = partsOf(results); // one part that stops does not end the others
+ctx.setDefaultTimeout(12_000);
 try {
+  await closeWelcome(ctx);
   await ctx.route(/(roblox\.com|rbxcdn\.com)/, (r) => { unexpected.push(r.request().method() + " " + r.request().url()); r.abort(); });
   const auth = await mockLaunch(ctx); // auth.roblox.com ticket (Roblox's own launch path)
   await ctx.route(/^https:\/\/www\.roblox\.com\/charts/, (r) => r.fulfill({ status: 200, contentType: "text/html", body: CHARTS }));
@@ -75,14 +78,14 @@ try {
   await api(/games\.roblox\.com\/v1\/games\/votes/, (r) => json(r, { data: [] }));
   await api(/games\.roblox\.com\/v1\/games\/multiget-place-details/, (r) => json(r, [])); // Home's subplace names (friend 103 is in place 11)
 
+  // on the tile, its buttons there and faded in: a press on something half visible does not count
+  const on = async (tile, act) => { await tile.hover(); return settled(tile.locator(`.rx-tb [data-act="${act}"]`)); };
+  await part("/charts", async () => {
   // ───────────── /charts (classic cards) ─────────────
   // only Play is on by default (owner, 2026-12-17); this suite covers every button, so switch them all on
   await setSettings({ "discover.tilePlaylist": true, "discover.tileHide": true, "discover.tileRandom": true, "discover.tileInfo": true, "discover.tileServers": true, "discover.tileFriends": true });
-  await closeWelcome(ctx);
   const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message));
   await page.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" });
-  // on the tile, its buttons there and faded in: a press on something half visible does not count
-  const on = async (tile, act) => { await tile.hover(); return settled(tile.locator(`.rx-tb [data-act="${act}"]`)); };
   await page.waitForSelector("li.game-card", { timeout: 15000 });
   await page.waitForTimeout(1500);
   check("nothing built or asked before a hover", (await page.locator(".rx-tb").count()) === 0 && calls.friends + calls.presence + calls.servers + calls.user + calls.counts === 0, JSON.stringify(calls));
@@ -270,6 +273,8 @@ try {
   check("charts: no page errors", errs.length === 0, errs.join(" | "));
   await page.close();
 
+  });
+  await part("/home", async () => {
   // ───────────── /home (SDUI tiles): friends come from the presence the friends row already asked for ─────────────
   const before = { ...calls };
   const home = await ctx.newPage(); const herrs = []; home.on("pageerror", (e) => herrs.push(e.message));
@@ -297,6 +302,7 @@ try {
   check("home: no page errors", herrs.length === 0, herrs.join(" | "));
   await home.close();
 
+  });
   check("only mocked requests were made (nothing real reached)", unexpected.length === 0, [...new Set(unexpected)].join(" | "));
 } catch (e) { console.log("FAIL  crashed:", e.message); results.push(false); }
 await ctx.close();

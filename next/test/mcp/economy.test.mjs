@@ -347,12 +347,21 @@ test("buy guard: a changed price refuses and sends nothing; dryRun quotes withou
   assert.equal(writes.length, 0); assert.equal(d.quote.price, 50); assert.equal(d.body.expectedPrice, 50);
 });
 test("buy game pass: product-info price, then the economy products route", async () => {
-  const GP = { ProductId: 81, PriceInRobux: 25, IsForSale: true, Name: "VIP", Creator: { CreatorTargetId: 3, CreatorType: "User" } };
+  const GP = { TargetId: 8, ProductId: 81, PriceInRobux: 25, IsForSale: true, Name: "VIP", Creator: { CreatorTargetId: 3, CreatorType: "User" } };
   const { r, calls, writes } = await run("eco.buy", { action: "buy", gamePassId: 8, expectedPrice: 25 }, [["/game-passes/8/product-info", GP], ["is-owned", false], ["purchases/products/81", { purchased: true }]]);
   okData(r);
   assert.ok(calls.some((c) => c.url === "https://inventory.roblox.com/v1/users/1/items/GamePass/8/is-owned"));
   assert.equal(writes[0].url, "https://economy.roblox.com/v1/purchases/products/81");
   assert.deepEqual(writes[0].body, { expectedCurrency: 1, expectedPrice: 25, expectedSellerId: 3 });
+});
+// Break: use the answer without looking whose it is. Ownership was checked for the asked item only.
+test("buy: an answer about another item, bundle or game pass, or without an id, buys nothing", async () => {
+  const pass = { TargetId: 21, ProductId: 81, PriceInRobux: 50, IsForSale: true, Name: "VIP", Creator: { CreatorTargetId: 3, CreatorType: "User" } }, { TargetId: _, ...noId } = pass;
+  const bundle = { id: 21, name: "B", product: { id: 4, isForSale: true, priceInRobux: 50 }, creator: { id: 3, type: "User", name: "s" } };
+  for (const [p, at, answer] of [[{ id: 20 }, "/v2/assets/20/details", { ...ASSET, AssetId: 21 }], [{ id: 20, itemType: "Bundle" }, "/bundles/20/details", bundle], [{ gamePassId: 20 }, "/20/product-info", pass], [{ gamePassId: 20 }, "/20/product-info", noId]]) for (const dryRun of [undefined, true]) {
+    const { r, writes } = await run("eco.buy", { action: "buy", expectedPrice: 50, dryRun, ...p }, [[at, answer], ["is-owned", false], ["purchase", { purchased: true }]]);
+    assert.equal(r.code, "bad_response", at); assert.equal(writes.length, 0);
+  }
 });
 test("buy after a 5xx: the same item is refused until ownership proves it or force; force reuses the idempotency key", async () => {
   const routes = (r, price = 50, owned = false) => [["/v2/assets/6/details", { ...ASSET, AssetId: 6, PriceInRobux: price }], ["is-owned", owned], ["purchase-item", r]];
@@ -534,6 +543,18 @@ test("payout one_time after a lost reply: reordered or changed recipients are no
   assert.equal(half.r.code, "unknown_outcome"); assert.equal(half.writes.length, 0);
   const done = await run("eco.group_payouts", p, [["/groups/9/transactions", { data: [row(2, 4), row(3, 3)], nextPageCursor: null }], ...PAY()]);
   assert.equal(okData(done.r).reconciled, true); assert.equal(done.writes.length, 0);
+});
+// Break: keep the payout under the manager who sent it.
+test("payout one_time after a lost reply: another manager of the community is refused too, and the transactions settle it for both", async () => {
+  const p = { action: "one_time", groupId: 19, recipients: [{ userId: 5, amount: 100 }], expectedTotal: 100 };
+  try {
+    assert.equal((await run("eco.group_payouts", p, [["/groups/19/payouts", () => json({}, 503)], ...PAY()])).r.code, "unknown_outcome");
+    who = 77;
+    const b = await run("eco.group_payouts", p, PAY()); assert.equal(b.r.code, "unknown_outcome"); assert.equal(b.writes.length, 0);
+    const row = { transactionType: "GroupPayout", created: new Date(Date.now() + 1000).toISOString(), agent: { id: 5, type: "User" }, currency: { amount: -100, type: "Robux" } };
+    const c = await run("eco.group_payouts", p, [["/groups/19/transactions", { data: [row], nextPageCursor: null }], ...PAY()]);
+    assert.equal(okData(c.r).reconciled, true); assert.equal(c.writes.length, 0);
+  } finally { who = ME; }
 });
 test("payout set_recurring refuses to write over a split it could not read whole", async () => {
   const good = { user: { userId: 5 }, percentage: 20 };

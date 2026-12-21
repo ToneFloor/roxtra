@@ -23,3 +23,27 @@ document.querySelector(".more-btn").onclick = () => {
 };
 </script></body>`;
 export const routeProfiles = (target) => target.route(/^https:\/\/www\.roblox\.com\/users\/\d+\/profile/, (r) => r.fulfill({ contentType: "text/html", body: profileHtml() }));
+
+/** The extension opens its settings tab when it is installed, and that takes over a blank tab. Let it open before the first page. */
+export async function welcomed(ctx) {
+  for (let i = 0; i < 50 && !ctx.pages().some((p) => p.url().startsWith("chrome-extension:")); i++) await new Promise((r) => setTimeout(r, 100));
+}
+/** Runs one part of a script. A part that stops is one FAIL with its name and line, and the script goes on. Gives false then: put the page right for the next part. */
+export const parts = (results) => async (name, run) => {
+  try { await run(); return true; } catch (e) {
+    results.push(false);
+    const at = String(e.stack).split("\n").find((l) => /e2e-[\w-]+\.mjs:\d+/.test(l))?.trim() ?? "";
+    console.log(`FAIL  stopped in "${name}": ${String(e.message).split("\n").slice(0, 5).join(" ")} ${at}`);
+    return false;
+  }
+};
+/** One press, once the button stands. The kit ignores a press on something less than half visible, and a button that wakes up starts below that. */
+export async function press(l, ms = 15_000) {
+  const stands = (e) => {
+    if (e.disabled || !e.checkVisibility()) return false;
+    for (let x = e; x; x = x.parentElement ?? x.getRootNode().host) if (x.getAnimations().some((a) => a.playState === "running")) return false;
+    return true;
+  };
+  for (const end = Date.now() + ms; Date.now() < end && !await l.evaluate(stands).catch(() => false);) await new Promise((r) => setTimeout(r, 30));
+  await l.click();
+}

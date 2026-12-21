@@ -22,6 +22,10 @@ test("every screen loads, and the app or a list opens it", () => {
   assert.equal(typeof m.play.playMenu, "function"); assert.equal(typeof m.contents.showLook, "function"); assert.equal(typeof m.app.openEditor, "function"); assert.equal(typeof m.browse.browse, "function"); assert.equal(typeof m.pressSave, "function"); assert.equal(typeof m.offerRecovery, "function");
 });
 test("the Tools menu has its six, each with a setting of its own", () => { assert.deepEqual(m.more.ENTRIES.map((x) => x.id), ["rotator", "games", "roller", "code", "tester", "ids"]); for (const x of m.more.ENTRIES) assert.equal(typeof x.on(), "boolean", x.id); });
+test("0.8.0's link with ?avatarHistory starts at View others, anything else at the first list", () => {
+  const { cat, sub } = m.browse.firstSpot(true); assert.equal(m.lists.INVENTORY[cat].subs[sub].tool, "others");
+  const first = m.browse.firstSpot(); assert.deepEqual([first.cat, first.sub], [0, 0]);
+});
 test("the 3D engine is not loaded with the first screen", () => { const dir = new URL("../../src/features/avatar/editor/page/", import.meta.url); for (const f of ["main.ts", "app.ts", "browse.ts", "stage.ts", "worn.ts", "cards.ts", "lists.ts", "saved.ts", "state.ts", "wear.ts"]) assert.doesNotMatch(fs.readFileSync(new URL(f, dir), "utf8"), /^import (?!type)[^\n]*(?:\.\/engine"|roavatar-renderer|"three"|\.\/tools\/)/m, f); });
 
 test("the lists get their answers through the worker", async () => {
