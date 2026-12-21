@@ -3,13 +3,14 @@
 // or a control shows while its switch is off.
 import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
-import { shown as whole } from "../discover-chat/world.mjs";
+import { closeWelcome, shown as whole } from "../discover-chat/world.mjs";
 import { friendRoutes, homeRoutes, ME, profilePage, profileRoutes, put, stored, THEM, steps, wrong } from "./mocks.mjs";
 
 const TRACK = `roxtra.friends.track@${ME}`, sentOnly = (log) => log.filter((l) => /^POST/.test(l));
 const press = async (at) => { await at.waitFor(); await whole(at); await at.click(); }; // our buttons fade in: a press on something half visible does not count
 const b = await openBrowser();
 try {
+  await closeWelcome(b.ctx); // a tab over ours draws no frames, so nothing would fade in or out
   await put(b, { [`roxtra.tags.cats@${ME}`]: { defs: [{ id: "c1", name: "Family", color: "#3d7fd9" }], assign: { [THEM]: ["best", "c1"] }, titles: { [THEM]: "brother" } }, [TRACK]: { snapshot: [{ id: THEM, name: "Them" }, { id: 43, name: "x" }], gone: [] } });
   const log = [], world = { friend: true, status: "RequestSent", trust: "Friends" }, routes = { ...homeRoutes(log), ...friendRoutes(log), ...profileRoutes(log, world) };
   let page = await b.page(`/users/${THEM}/profile`, profilePage(), routes);
