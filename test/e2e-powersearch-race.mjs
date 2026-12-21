@@ -2,9 +2,10 @@
 // page by the header button, and the user pauses mid-word so two experience searches overlap. Whatever order the two
 // responses arrive in (stale first or stale last, fast or slow), the list must end on the LAST query's results, never
 // on "Nothing found" and never on the stale query's rows. Also: results that arrive while the module is still loading.
-import { chromium } from "playwright";
+// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-powersearch-race.mjs
 import { launchTempContext } from "./temp-profile.mjs";
-import path from "node:path"; import fs from "node:fs"; import os from "node:os";
+import { closeWelcome, deepQuery, searchBox } from "../next/test/catalog-buying/world.mjs";
+import path from "node:path";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const ctx = await launchTempContext("rx-psr-", {
   channel: "chromium", headless: true, viewport: { width: 1280, height: 860 },
@@ -15,6 +16,8 @@ const html = "<!doctype html><html><head><meta name='user-data' data-userid='10'
 const games = (tag) => ({ searchResults: [{ contentGroupType: "Game", contents: [1, 2, 3, 4].map((i) => ({ contentType: "Game", rootPlaceId: 100 + i, universeId: 200 + i, name: `${tag} ${i}`, playerCount: 5, totalUpVotes: 9, totalDownVotes: 1, creatorName: "c" })) }] });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 try {
+  await closeWelcome(ctx);
+  await ctx.addInitScript(deepQuery);
   const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
   await sw.evaluate(() => chrome.storage.local.set({ "roxtra.searchHistory@10": [{ q: "builderman", at: Date.now() }] }));
   await ctx.route(/www\.roblox\.com\/charts/, (r) => r.fulfill({ status: 200, contentType: "text/html", body: html }));
@@ -37,20 +40,20 @@ try {
     const page = await ctx.newPage();
     await page.goto("https://www.roblox.com/charts");
     await page.waitForSelector("#rx-ps-btn");
-    await page.click("#rx-ps-btn"); // first open on this page: imports content/powersearch-ui.js
-    await page.waitForSelector(".rx-ps-ov:not([hidden])");
-    await page.waitForFunction(() => document.querySelectorAll("#rx-ps-list [role=option]").length >= 1);
+    const box = searchBox(page), byButton = () => page.click("#rx-ps-btn");
+    await box.open(byButton); // first open on this page: loads the window
+    await page.waitForFunction(() => __qa("#rx-ps-list [role=option]").length >= 1);
     if (pause) { await page.keyboard.type("#adop", { delay: 30 }); await page.waitForTimeout(450); await page.keyboard.type("t me", { delay: 30 }); }
     else await page.keyboard.type("#adopt me", { delay: 30 });
-    const ok = await page.waitForFunction(() => [...document.querySelectorAll("#rx-ps-list [role=option] .rx-ps-t")].filter((e) => /^Final \d/.test(e.textContent)).length === 4, null, { timeout: 5000 }).then(() => true, () => false);
+    const ok = await page.waitForFunction(() => [...__qa("#rx-ps-list [role=option] .rx-ps-t")].filter((e) => /^Final \d/.test(e.textContent)).length === 4, null, { timeout: 5000 }).then(() => true, () => false);
     await page.waitForTimeout(1700); // let any stale response land
-    const st = await page.evaluate(() => ({ titles: [...document.querySelectorAll("#rx-ps-list [role=option] .rx-ps-t")].map((e) => e.textContent), msg: document.querySelector("#rx-ps-list .rx-ps-msg")?.textContent ?? "" }));
+    const st = await page.evaluate(() => ({ titles: [...__qa("#rx-ps-list [role=option] .rx-ps-t")].map((e) => e.textContent), msg: __q("#rx-ps-list .rx-ps-msg")?.textContent ?? "" }));
     check(`${name}: ends on the last query's 4 rows`, ok && st.titles.length === 4 && st.titles.every((t) => /^Final/.test(t)) && !st.msg, JSON.stringify({ asked, ...st }));
     const first = await page.locator(".rx-ps-t").first().elementHandle();
     await page.keyboard.press("ArrowDown");
     check("arrow keys keep the result DOM", await first.evaluate((el) => el.isConnected));
-    await page.keyboard.press("Escape");
-    await page.click("#rx-ps-btn");
+    await page.keyboard.press("Escape"); await box.gone();
+    await box.open(byButton);
     check("empty search drops the previous results", !(await page.innerText("#rx-ps-list")).includes("Final 1"));
     await page.close();
   }

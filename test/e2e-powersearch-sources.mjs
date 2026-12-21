@@ -1,9 +1,10 @@
 // Power Search extra sources (ported from RoGold's Docs / DevForum / My Games tabs): `/` Creator Docs, `?` DevForum, `~` my experiences.
 // Real, logged-out, read-only queries for the two public sources (Creator Docs search API, devforum.roblox.com through the
-// background worker). "~" is logged-in only, so it is MOCK ONLY here (never run against a real account). Needs an RX_OUT build.
-import { chromium } from "playwright";
+// background worker). "~" is logged-in only, so it is MOCK ONLY here (never run against a real account).
+// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-powersearch-sources.mjs
 import { launchTempContext } from "./temp-profile.mjs";
-import path from "node:path"; import fs from "node:fs"; import os from "node:os";
+import { closeWelcome, deepQuery, searchBox, until } from "../next/test/catalog-buying/world.mjs";
+import path from "node:path"; import fs from "node:fs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
 const ctx = await launchTempContext("rx-pss-", {
@@ -27,7 +28,10 @@ await sw.evaluate(() => {
 const devStat = () => sw.evaluate(() => self.__dev);
 const devLimit = (on) => sw.evaluate((v) => { self.__dev.limited = v; }, on);
 try {
+  await closeWelcome(ctx);
+  await ctx.addInitScript(deepQuery);
   const page = await ctx.newPage(); const errs = [];
+  const box = searchBox(page), shut = async () => { await page.keyboard.press("Escape"); await box.gone().catch(() => {}); };
   page.on("pageerror", (e) => errs.push(e.message));
   const reqs = [];
   page.on("request", (r) => {
@@ -46,18 +50,17 @@ try {
   await page.waitForSelector("#rx-ps-btn", { timeout: 15000 });
   await page.waitForTimeout(800);
   check("idle: nothing about the new sources is requested or loaded", reqs.length === 0 && (await devStat()).n === 0);
-  await page.keyboard.press("Control+K");
-  await page.waitForSelector(".rx-ps-ov:not([hidden]) .rx-ps-in", { timeout: 5000 });
+  await box.open();
   await page.keyboard.type("/", { delay: 30 });
   check("`/` alone: mode chip and a hint, no request", await page.textContent(".rx-ps-mode") === "Creator Docs" && /Creator Docs/.test(await page.textContent("#rx-ps-list")) && reqs.length === 0);
   await page.fill(".rx-ps-in", "");
   await page.waitForTimeout(300);
-  const help = await page.$$eval(".rx-ps-chips button", (b) => b.map((x) => x.textContent));
+  const help = await page.$$eval("#rx-ps-list .chips button", (b) => b.map((x) => x.textContent));
   check("the empty-state help lists the three new prefixes", ["~my experiences", "/Creator Docs", "?DevForum"].every((x) => help.includes(x)), help.join("|"));
   await shot("0-help");
   let from = reqs.length;
   await page.keyboard.type("/datastore", { delay: 30 });
-  await waitRows(() => /Creator Docs/.test(document.querySelector("#rx-ps-list")?.textContent ?? "") && document.querySelectorAll("#rx-ps-list [role=option]").length >= 3);
+  await waitRows(() => /Creator Docs/.test(__q("#rx-ps-list")?.textContent ?? "") && __qa("#rx-ps-list [role=option]").length >= 3);
   await page.waitForTimeout(500);
   let r = await rows(), hd = await headers();
   check("`/` asks the docs API exactly once for a fast-typed word, with a POST, and nothing else", cnt("docs", from) === 1 && reqs.slice(from).length === 1 && reqs[from].m === "POST", JSON.stringify(reqs.slice(from).map((x) => x.s + x.m)));
@@ -73,7 +76,9 @@ try {
   await page.keyboard.press("Tab"); r = await rows();
   check("Tab in a single group wraps to its first row", r[0].sel === "true");
   await page.keyboard.press("Alt+L");
-  check("Alt+L copies the full docs link", /^https:\/\/create\.roblox\.com\/docs\/reference\/engine\/classes\/DataStore$/.test(await page.evaluate(() => navigator.clipboard.readText().catch(() => ""))));
+  const DOC = /^https:\/\/create\.roblox\.com\/docs\/reference\/engine\/classes\/DataStore$/, copied = () => page.evaluate(() => navigator.clipboard.readText().catch(() => ""));
+  await until("the copied link", async () => DOC.test(await copied()), 2000).catch(() => {});
+  check("Alt+L copies the full docs link", DOC.test(await copied()));
   // cache: the same query again makes no request
   from = reqs.length; await page.fill(".rx-ps-in", ""); await page.keyboard.type("/datastore", { delay: 20 }); await page.waitForTimeout(700);
   check("same query again is served from the cache (no request)", cnt("docs", from) === 0 && (await rows()).length >= 3);
@@ -81,7 +86,7 @@ try {
   // ── real, logged out: DevForum (?) through the worker ────────────────────────
   const d0 = (await devStat()).n; from = reqs.length;
   await retype("?datastore");
-  await waitRows(() => /DevForum/.test(document.querySelector("#rx-ps-list")?.textContent ?? "") && document.querySelectorAll("#rx-ps-list [role=option]").length >= 3, 30000);
+  await waitRows(() => /DevForum/.test(__q("#rx-ps-list")?.textContent ?? "") && __qa("#rx-ps-list [role=option]").length >= 3, 30000);
   await page.waitForTimeout(500);
   r = await rows(); hd = await headers(); const st = await devStat();
   check("`?` asks the background worker exactly once; the page itself requests nothing for it", st.n - d0 === 1 && reqs.slice(from).length === 0 && cnt("devforum-page") === 0, `worker ${st.n - d0}, page ${reqs.slice(from).length}`);
@@ -98,21 +103,21 @@ try {
   // ── DevForum 429: cool-down, no retry storm ──────────────────────────────────
   await devLimit(true); const n1 = (await devStat()).n;
   await retype("?ratelimit test");
-  await page.waitForFunction(() => /rate-limiting/.test(document.querySelector(".rx-ps-status")?.textContent ?? ""), null, { timeout: 15000 });
+  await page.waitForFunction(() => /rate-limiting/.test(__q(".rx-ps-status")?.textContent ?? ""), null, { timeout: 15000 });
   check("429 from the DevForum shows the quiet slow-down note", true);
   await page.keyboard.type("s", { delay: 25 }); await page.waitForTimeout(1500);
   check("during the cool-down the DevForum is not asked again", (await devStat()).n - n1 === 1, `calls ${(await devStat()).n - n1}`);
   await shot("3-devforum-429");
   await devLimit(false);
-  await page.keyboard.press("Escape");
+  await shut();
 
   // ── My experiences (~), logged out: a polite note, no request ────────────────
-  await page.keyboard.press("Control+K"); from = reqs.length;
+  await box.open(); from = reqs.length;
   await page.keyboard.type("~obby", { delay: 30 });
-  await waitRows(() => /Log in to Roblox/.test(document.querySelector("#rx-ps-list")?.textContent ?? ""), 8000);
+  await waitRows(() => /Log in to Roblox/.test(__q("#rx-ps-list")?.textContent ?? ""), 8000);
   check("`~` logged out asks to log in and sends no request", cnt("mygames", from) === 0 && cnt("owned", from) === 0);
   await shot("4-mygames-loggedout");
-  await page.keyboard.press("Escape");
+  await shut();
   check("no page errors so far", errs.length === 0, errs.join(" | "));
 
   // ── My experiences (~), MOCK ONLY: logged in as user 777 owning one community ─
@@ -132,10 +137,9 @@ try {
   await page.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" });
   await page.waitForSelector("#rx-ps-btn", { timeout: 15000 });
   from = reqs.length;
-  await page.keyboard.press("Control+K");
-  await page.waitForSelector(".rx-ps-ov:not([hidden]) .rx-ps-in", { timeout: 5000 });
+  await box.open();
   await page.keyboard.type("~obby", { delay: 30 });
-  await waitRows(() => /My experiences/.test(document.querySelector("#rx-ps-list")?.textContent ?? "") && document.querySelectorAll("#rx-ps-list [role=option]").length >= 3);
+  await waitRows(() => /My experiences/.test(__q("#rx-ps-list")?.textContent ?? "") && __qa("#rx-ps-list [role=option]").length >= 3);
   await page.waitForTimeout(400);
   r = await rows(); hd = await headers();
   check("mock: ~ asks owned communities once, then user + owned community, each once", cnt("owned", from) === 1 && cnt("mygames", from) === 2 && JSON.stringify(asked) === '["User:777:obby","Group:55:obby"]', JSON.stringify(asked) + cnt("owned", from));
@@ -146,13 +150,14 @@ try {
   await shot("5-mygames-mock");
   await page.evaluate(() => document.querySelector('meta[name="user-data"]').remove());
   await retype("~obby");
-  await waitRows(() => document.querySelector("#rx-ps-list")?.textContent.includes("Log in to Roblox"), 5000);
+  await waitRows(() => __q("#rx-ps-list")?.textContent.includes("Log in to Roblox"), 5000);
   check("signed-out search cannot reuse private games", !(await rows()).length);
   await page.evaluate(() => {
     const meta = document.createElement("meta");
     meta.name = "user-data"; meta.dataset.userid = "777"; document.head.append(meta);
   });
   await retype("~obby");
+  await waitRows(() => __qa("#rx-ps-list [role=option]").length === 3, 5000); // signed in again: the rows are back
   // keyboard: Enter opens the game page; the Creator Hub button goes to the dashboard page of that experience
   await page.keyboard.press("ArrowDown");
   await page.locator(".rx-ps-row[aria-selected=true] .rx-ps-acts button", { hasText: "Creator Hub" }).click();
@@ -163,12 +168,11 @@ try {
   await page.waitForSelector("#rx-ps-btn", { timeout: 15000 });
   await sw.evaluate(async () => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), "search.mygames": false, "search.docs": false, "search.devforum": false } }); });
   await page.waitForTimeout(500); from = reqs.length; const d1 = (await devStat()).n;
-  await page.keyboard.press("Control+K");
-  await page.waitForSelector(".rx-ps-ov:not([hidden]) .rx-ps-in", { timeout: 5000 });
+  await box.open();
   await page.keyboard.type("~obby", { delay: 25 }); await page.keyboard.press("Control+a"); await page.keyboard.type("/obby", { delay: 25 }); await page.keyboard.press("Control+a"); await page.keyboard.type("?obby", { delay: 25 });
   await page.waitForTimeout(1500);
   check("switches off: the three prefixes make no request at all", reqs.length === from && (await devStat()).n === d1, `${reqs.length - from} page, ${(await devStat()).n - d1} worker`);
-  const help2 = await (async () => { await page.fill(".rx-ps-in", ""); await page.waitForTimeout(200); return page.$$eval(".rx-ps-chips button", (b) => b.map((x) => x.textContent)); })();
+  const help2 = await (async () => { await page.fill(".rx-ps-in", ""); await page.waitForTimeout(200); return page.$$eval("#rx-ps-list .chips button", (b) => b.map((x) => x.textContent)); })();
   check("switches off: the help no longer advertises them", !help2.some((x) => /my experiences|Creator Docs|DevForum/.test(x)), help2.join("|"));
   check("no page errors", errs.length === 0, errs.join(" | "));
 } catch (e) { console.log("FAIL  exception", e?.stack ?? e); results.push(false); }
