@@ -447,7 +447,7 @@ Seven findings, all real, all fixed: 3D and Explorer requests that outlived thei
 
 ## 10. Phase 3: the old browser scripts
 
-Runs on the owner's PC: build `a5561b1`, then `253e7af`. What the second one found is fixed below, **not run again yet**.
+Runs on the owner's PC: builds `a5561b1`, `253e7af` and `4939fb1`. What each one found is below.
 
 Passing in the second run: `items/market`, `card`, `files`, `view`, `e2e-item-layout`, `e2e-item`. `card` has a new check since.
 
@@ -486,8 +486,8 @@ Test, fixed:
 Product, fixed:
 - "Recently viewed", opened before Roblox drew the item's name, never got that item. Now it joins the open list, and the focus stays. Mocked check: `card.browser.mjs`, "a name that Roblox draws late".
 
-Product, not mine, check kept (it fails until then):
-- `e2e-view3d`, "content bundles do not contain the viewer": `f/avatar-gallery.js` has a second copy of the viewer. See Needs.
+Product, not mine, fixed by the avatar area in `4939fb1`:
+- `e2e-view3d`, "content bundles do not contain the viewer": `f/avatar-gallery.js` had a second copy of the viewer.
 
 Test, fixed:
 - `e2e-view3d` D3: a comment in the middle of a line swallowed the code after it.
@@ -498,6 +498,16 @@ Test, fixed:
 - `e2e-btrextras`, badge stats: now scrolls to the badge list itself, as the feature starts near it. Cause not certain. A failure now prints what the page had.
 - `e2e-btrextras`, versions: the item's facts are fully mocked, so a limit at Roblox can't stop it.
 - `e2e-itemextras`, `e2e-btrextras`, buttons not found by role. Guess: Roblox's login dialog hides the page behind it from screen readers. `signIn` now undoes that. If a button is still missing, `shows` prints the reason.
+
+### Third run (build `4939fb1`): what was wrong
+
+Passing: `e2e-view3d` (80), `e2e-itemextras` (45). The avatar gallery no longer packs its own viewer. Nothing in the product was wrong in the three stops below.
+
+Test, fixed, **not run again yet**:
+- `items/card`, the bundle's items, and `e2e-item-timing`, tabs. Guess: pressed while the row or window was less than half faded in. The kit drops such a press on purpose. `patient` in `old.mjs` now makes every `locator.click()` wait for that, at most 3 s, with the kit's own limit.
+- `e2e-item-timing`, late category: an option is called "Hat" plus its group, so the exact name "Hat" never matched. The roller stop came from this: nothing was loaded to roll.
+- `e2e-btrextras`, first part: Roblox refused the page. The second time the File row stayed away. Guess: the question about the item was refused (429). As in 0.8.0, there is no File row without that answer. `live` now also sees refused questions, says which one, and starts the part again.
+- The live scripts and `timing` name everything that failed once more at the end.
 
 Every part goes on after another one fails: `part`/`step` in `old.mjs`, `part` in `world.mjs`.
 
@@ -544,7 +554,6 @@ Every part goes on after another one fails: `part`/`step` in `old.mjs`, `part` i
 
 ### Needs, phase 3
 
-- `avatar`: `pieces/gallery.ts` imports `./viewer` directly, so the gallery part carries its own copy of the 3D viewer. Use `loadViewer()`, as the other places do.
 - `avatar`: is 5 s the shortest wait after a 429 on purpose? 0.8.0 waited what Roblox said. Confirm the confirm's line "Put on (1): …"; "Open N items" in the outfit gallery. Does the per-game outfit window show while the check is still pending?
 - `trades-money`: confirm the words on the value card (RAP, Value, Demand, flags), the "All" range, "Oldest" in the inventory sort, and the exact-value tooltip "R$ 12,345".
 - `trades-money`: `inventory.browser.mjs` looks for "Show hidden items" by label. A kit checkbox needs `getByRole("checkbox")`, so it will stop there too.
@@ -552,5 +561,5 @@ Every part goes on after another one fails: `part`/`step` in `old.mjs`, `part` i
 ### Not checked
 
 - Types, build, sizes and unit tests after the last changes in `recentList.ts` and `block.feature.ts`.
-- The scripts changed after the second run. In `e2e-btrextras`, the output after "versions" (Home, right-click menu) was not seen. Nobody else reviewed this phase.
+- The scripts changed after the third run. `e2e-btrextras` passed 22 there, about 8 fewer than expected without its first part, and the output after "owned, stock and Hide owned" was not seen. Nobody else reviewed this phase.
 - Last build, before those changes: item page 42.8 KB of 73.1, bundle 42.0 of 69.9, catalog 22.6 of 70.0. Not close. Close, but not mine: `core.js` (about 5 bytes left) and the profile page (2.5 to 3.6 KB left).

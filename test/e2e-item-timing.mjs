@@ -136,9 +136,9 @@ await section("avatar", async () => {
     check(await box.evaluate((e) => e.getBoundingClientRect().left >= 0), "avatar panel fits 360px");
   });
   await step("a late category", async () => {
-    // a kit select: the button says "Kind: Hat", and its list needs a moment to go away
+    // a kit select: the button says "Kind: Hat", an option says "Hat" and its group, and the list needs a moment to go away
     const kind = box.getByRole("button", { name: /^Kind/ }), lists = page.getByRole("listbox");
-    const pick = async (name) => { await kind.click(); await lists.last().getByRole("option", { name, exact: true }).click(); await soon(async () => await lists.count() === 0, 3000); };
+    const pick = async (name) => { await kind.click(); await lists.last().getByRole("option").filter({ has: page.getByText(name, { exact: true }) }).click(); await soon(async () => await lists.count() === 0, 3000); };
     await go("Owned items"); await pick("Hat"); await pick("Shirt"); await box.locator('[data-item="50"]').waitFor(); g.open(); await pause(500);
     await capture(page, "owned");
     check(/Shirt/.test(await kind.innerText()) && await box.locator('[data-item="13"]').count() === 0 && await box.locator('[data-item="50"]').isVisible(), "late category cannot change selection");
@@ -292,5 +292,5 @@ await section("target", async () => {
 
 for (const e of b.errors) check(false, `page error: ${e}`);
 await b.close();
-console.log(failed.length ? `\nSOME FAILED (${failed.length})` : "\nALL PASS");
+console.log(failed.length ? `\nSOME FAILED (${failed.length}): ${failed.join(" | ")}` : "\nALL PASS");
 process.exit(failed.length ? 1 : 0);
