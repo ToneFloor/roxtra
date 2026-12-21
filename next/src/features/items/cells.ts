@@ -51,7 +51,7 @@ export function cells(n: Need, onEmpty: () => void): Child {
   if (on("items.rapAfter") && item.type === "Asset" && isLimitedItem(d) && resalePrice(d)) lateFact("Estimated RAP if you buy", rap(n));
   if (on("items.friendsOwn") && me) add(friends(n, me));
   if (on("items.owned") && me && d.owned) add(owned(n));
-  if (on("items.fee") && isLimitedItem(d)) more.append(sellAt(n));
+  if (on("items.fee") && (isLimitedItem(d) || resalePrice(d) !== null)) more.append(sellAt(n)); // only what can be sold again
   if (on("items.soldIn")) lateList(games(n));
   if (on("items.bundles") && item.type === "Asset") lateList(bundles(n));
   if (on("items.bundleIds") && item.type === "Bundle") { const ids = bundleIds(d.bundledItems); if (ids) more.append(ids); }
