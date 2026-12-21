@@ -75,3 +75,21 @@ export async function stats(ctx: Ctx, list: readonly Listed[], favorites = false
     read(ctx, `${GAMES}/v1/games/${x}/favorites/count`, { ttl: 5 * MINUTE, parse: (r) => count(obj(r)["favoritesCount"]) }).then((n) => { if (n != null) extra.set(x, n); }, () => {})));
   return merge(list, details, votes, [], extra);
 }
+
+// ── views ──
+/** The same feature, but what it asks for ends with `signal`: closing a window cancels its requests. */
+export const within = (ctx: Ctx, signal: AbortSignal): Ctx => ({ ...ctx, signal: AbortSignal.any([ctx.signal, signal]) });
+/** Pictures for rows as they are drawn. Everything asked for within one moment goes in one request. */
+export function lazyPictures(ctx: Ctx, what: Parameters<typeof pictures>[1], size?: string): (id: number) => Promise<string | null> {
+  const asked = new Map<number, Promise<string | null>>();
+  let ids: number[] = [], batch: Promise<Map<number, string>> | null = null;
+  return (x) => {
+    let p = asked.get(x);
+    if (!p) {
+      ids.push(x);
+      batch ??= new Promise((r) => { setTimeout(r, 40); }).then(() => { const now = ids; ids = []; batch = null; return pictures(ctx, what, now, size); });
+      asked.set(x, p = batch.then((m) => m.get(x) ?? null));
+    }
+    return p;
+  };
+}
