@@ -4,7 +4,7 @@ import type { Ctx } from "../../core";
 import { late } from "./late.shared";
 import type { Outfit } from "./look/read";
 import type { Look } from "./look/types";
-import { asAvatar3dError } from "./viewer/model";
+import { asAvatar3dError } from "./viewer/model.shared";
 import type { ViewerApi } from "./viewer/types";
 
 // ── looks: one shape for avatars and outfits ──
@@ -28,8 +28,8 @@ export const outfitLook = async (ctx: Ctx, outfitId: number): Promise<Outfit> =>
 //   On an error: plainNote(e.kind, e.retryAfter) with e = asAvatar3dError(error).
 /** Loads the viewer once. Rejects with Avatar3dError. */
 export const loadViewer = (): Promise<ViewerApi> => late("viewer").catch((e: unknown) => { throw asAvatar3dError(e); });
-export { ASSET_NAME, asAvatar3dError, Avatar3dError, buildItemAvatar, definitionKey, failNote, mannequinAvatar, plainNote, previewable, renderBody } from "./viewer/model";
-export type { Fail, RenderBody, V2Avatar } from "./viewer/model";
+export { ASSET_NAME, asAvatar3dError, Avatar3dError, buildItemAvatar, definitionKey, failNote, mannequinAvatar, plainNote, previewable, renderBody } from "./viewer/model.shared";
+export type { Fail, RenderBody, V2Avatar } from "./viewer/model.shared";
 export type { Orbit, PreviewCam, ViewerApi, ViewerHandle, ViewerOpts, ViewerSource } from "./viewer/types";
 
 /** Plays an emote on a grey body in `box` until `signal` ends. false: this one has no moving picture. Rejects on Roblox's "too many requests". */

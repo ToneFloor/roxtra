@@ -1,0 +1,103 @@
+// The one native port to the helper (com.roxtra.roles). Open while connected: that keeps the worker alive, and a ping every 20 s keeps the pipe warm.
+import { MCP_HOST, MCP_PERM, type McpStatus, type RoleSnapshot, toStatus } from "../messages";
+import { tracked } from "./busy";
+import { invalidate } from "./cache";
+import { answerCall, sideCall } from "./call";
+import { isObj, type Obj, unref } from "./value";
+
+const DOWN: McpStatus = { ok: false, error: "The MCP helper is not installed or did not answer." };
+export const NOT_CONNECTED: McpStatus = { ok: false, error: "Connect MCP in the ROXTRA toolbar panel first." };
+export const NOT_SHARED: McpStatus = { ok: false, error: "Could not share from this page. Reload it and try again." };
+const REFUSED = "The MCP helper did not accept the request.";
+const FLAG = "mcp.connected";
+
+type Waiting = { done(m: Obj): void; fail(e: Error): void; timer: ReturnType<typeof setTimeout> };
+let port: chrome.runtime.Port | null = null, ping: ReturnType<typeof setInterval> | undefined, asked = 0;
+const waiting = new Map<string, Waiting>();
+const settle = (id: string): Waiting | undefined => { const w = waiting.get(id); if (w) { waiting.delete(id); clearTimeout(w.timer); } return w; };
+
+function closed(): void {
+  port = null;
+  clearInterval(ping);
+  for (const id of [...waiting.keys()]) settle(id)?.fail(new Error("The MCP helper disconnected."));
+  invalidate();
+}
+function close(tell: boolean): void {
+  const p = port; if (!p) return;
+  closed();
+  if (tell) try { p.disconnect(); } catch { /* already gone */ }
+}
+function open(): chrome.runtime.Port | null {
+  if (port) return port;
+  let p: chrome.runtime.Port;
+  try { p = chrome.runtime.connectNative(MCP_HOST); } catch { return null; }
+  if (!p) return null;
+  port = p;
+  p.onMessage.addListener((m: unknown) => { if (port === p && isObj(m)) receive(p, m); });
+  p.onDisconnect.addListener(() => { void chrome.runtime.lastError; if (port === p) closed(); });
+  ping = unref(setInterval(() => { void send("ping").catch(() => undefined); }, 20_000));
+  return p;
+}
+function receive(p: chrome.runtime.Port, m: Obj): void {
+  if (m.type !== "rpc") { if (typeof m.reqId === "string") settle(m.reqId)?.done(m); return; }
+  void tracked(async () => {
+    const r = await sideCall(m.op, m.params) ?? await answerCall(typeof m.op === "string" ? m.op : "", m.params, () => port === p);
+    if (r) try { p.postMessage({ op: "rpc_result", id: m.id, ...r }); } catch { /* the port closed meanwhile */ }
+  });
+}
+function send(op: string, extra: Obj = {}): Promise<Obj> {
+  const p = open(); if (!p) return Promise.reject(new Error("no port"));
+  const reqId = `rx-${Date.now().toString(36)}-${++asked}`;
+  return new Promise((done, fail) => {
+    const timer = unref(setTimeout(() => settle(reqId)?.fail(new Error("The MCP helper did not answer.")), 30_000));
+    waiting.set(reqId, { done, fail, timer });
+    try { p.postMessage({ op, ...extra, reqId }); } catch (e) { settle(reqId); if (port === p) close(false); fail(e instanceof Error ? e : new Error("The MCP helper disconnected.")); }
+  });
+}
+
+/** The helper's answer in our words; its own are never shown. */
+function reply(r: Obj, refused = REFUSED): McpStatus {
+  if (r.ok === true) return toStatus(r, refused);
+  return r.error === "not connected" ? NOT_CONNECTED : { ok: false, error: refused };
+}
+const remember = (on: boolean) => chrome.storage.local.set({ [FLAG]: on }).catch(() => undefined);
+const permitted = () => chrome.permissions.contains(MCP_PERM).catch(() => false);
+
+export async function connect(): Promise<McpStatus> {
+  try {
+    for (const op of ["connect", "hello"] as const) {
+      const r = await send(op);
+      if (r.ok !== true) { close(true); return reply(r); }
+      if (op === "hello") { await remember(true); return { ...toStatus({ ...r, connected: true, live: true }, REFUSED) }; }
+    }
+  } catch { close(false); }
+  return DOWN;
+}
+/** Also opens the port again after a browser start or an update, but only for a bridge the user connected and did not disconnect. */
+export async function status(): Promise<McpStatus> {
+  if (port) try { const s = reply(await send("status")); return s.ok ? { ...s, live: true } : s; } catch { return DOWN; }
+  const stored = await chrome.storage.local.get(FLAG).catch((): Obj => ({}));
+  if (stored?.[FLAG] === true && await permitted()) return connect();
+  return { ok: true, connected: false, hasReport: false, takenAt: null, live: false };
+}
+/** The helper owns the shared report, so a dead port proves nothing: open it again and ask. */
+export async function disconnect(): Promise<McpStatus> {
+  try {
+    const r = await send("disconnect");
+    if (r.ok !== true) return reply(r);
+    close(true);
+    await remember(false);
+    return { ok: true, connected: false, hasReport: false, takenAt: null };
+  } catch { return DOWN; }
+}
+/** The browser permission went away: same as Disconnect, as far as it still works. */
+export async function revoked(): Promise<void> {
+  if (port) await send("disconnect").catch(() => undefined);
+  close(true);
+  await remember(false);
+}
+export async function share(snapshot: RoleSnapshot | null): Promise<McpStatus> {
+  if (!snapshot) return NOT_SHARED;
+  if (!await permitted() || !port) return NOT_CONNECTED;
+  try { return reply(await send("share", { snapshot }), "The MCP helper did not accept this report."); } catch { return DOWN; }
+}

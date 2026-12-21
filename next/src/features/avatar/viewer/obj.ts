@@ -1,6 +1,6 @@
 // Roblox's 3D files (OBJ + MTL) into triangles. The work is cut into steps, so the viewer can do it in short slices (parseObjLater) and a
 // big or hostile file never freezes the page. Limits on size and on time.
-import { Avatar3dError, type Thumb3d, type Vec3 } from "./model";
+import { Avatar3dError, type Thumb3d, type Vec3 } from "./model.shared";
 
 export type Material = { kd: [number, number, number]; map?: string; d: number };
 /** Kd is the colour, map_Kd the picture, d how solid it is (Tr = 1 - d). */
