@@ -1,0 +1,75 @@
+// The build's own rules, on a copy of next/src with small extra areas. What breaks: code that is off gets loaded, an area reaches into another,
+// a release that tests can look into, or a part that is never found.
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { after, test } from "node:test";
+import { copyCore } from "../kit.mjs";
+
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "rx-build-"));
+after(() => fs.rmSync(root, { recursive: true, force: true }));
+let n = 0;
+/** files: { "features/zz/a.feature.ts": code }. Gives { ok, text, read(file), has(file) }. */
+async function build(files, ...args) {
+  const dir = path.join(root, String(n++)), src = path.join(dir, "src"), out = path.join(dir, "out");
+  copyCore(src);
+  for (const [f, code] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(src, f)), { recursive: true }); fs.writeFileSync(path.join(src, f), code); }
+  return new Promise((done) => execFile(process.execPath, ["next/build.mjs", ...args], { env: { ...process.env, RX_SRC: src, RX_OUT: out } }, (e, so, se) =>
+    done({ ok: !e, text: so + se, read: (f) => fs.readFileSync(path.join(out, f), "utf8"), has: (f) => fs.existsSync(path.join(out, f)) })));
+}
+const feature = (body, imports = "") => `import type { Feature, Start } from "../../core";\n${imports}\nexport const feature: Feature = { on: "games.badges", pages: ["game"], when: "idle" };\nexport const start: Start = async (ctx) => { ${body} };`;
+
+const good = build({
+  "features/zz/a.feature.ts": feature(`ctx.on(document, "click", async () => { const m = await import("./big"); m.open(shared()); }); hello(); void read; void setting("games.badges");`, `import { shared } from "./s.shared";\nimport { hello } from "../yy/public";\nimport { read } from "../../core/net";\nimport { setting } from "../../core";`),
+  "features/zz/s.shared.ts": `export const shared = () => "SHARED_CODE";`,
+  "features/zz/big.ts": `import { shared } from "./s.shared"; import { number } from "../../core/format"; export const open = (x: string) => document.title = x + "BIG_CODE" + shared() + number(1);`,
+  "features/yy/public.ts": `export const hello = () => console.log("HELLO_CODE"); export const other = () => import("./later");`,
+  "features/yy/later.ts": `import { mount, button } from "../../ui"; export const later = () => [mount, button, "LATER_CODE", import("../zz/public")];`, // a circle through import() is fine
+  "features/zz/public.ts": `import { hello } from "../yy/public"; export const zz = () => hello();`,
+  "features/zz/worker.ts": `import { answer, message, read, type WorkerModule } from "../../core/worker"; import { rule } from "./rule";\nexport const worker: WorkerModule = { on: [answer(message("zz", { from: "any", input: () => undefined }), async () => (await import("./heavy")).run(rule))] }; void read;`,
+  "features/zz/heavy.ts": `import { read, updateFor } from "../../core/worker"; import { person } from "../../core/lookups"; export const run = async (x: string) => ["HEAVY_CODE", x, read, updateFor, person, (await import("./heavier")).more];`,
+  "features/zz/heavier.ts": `export const more = "HEAVIER_CODE";`, "features/zz/rule.ts": `export const rule = "RULE";`,
+}, "--test");
+
+test("each piece of code is in its own file, once, and is loaded with what it needs", async () => {
+  const b = await good;
+  assert.ok(b.ok, b.text);
+  const files = ["chrome/content/core.js", "chrome/f/zz-a.js", "chrome/f/zz-s.js", "chrome/f/zz-big.js", "chrome/f/yy-public.js", "chrome/f/yy-later.js", "chrome/background.js", "chrome/w/zz-heavy.js", "chrome/w/zz-heavier.js"];
+  for (const [mark, at] of [["SHARED_CODE", 2], ["BIG_CODE", 3], ["HELLO_CODE", 4], ["LATER_CODE", 5], ["HEAVY_CODE", 7], ["HEAVIER_CODE", 8]]) assert.deepEqual(files.filter((f) => b.read(f).includes(mark)), [files[at]], mark);
+  assert.ok(b.read(files[1]).includes(`__rx.load("zz/big",["zz/s","format"])`) || b.read(files[1]).includes(`__rx.load("zz/big",["format","zz/s"])`), b.read(files[1]));
+  assert.match(b.read("chrome/f/yy-later.js"), /__rx\.load\("zz\/public",\["yy\/public"\]\)/);
+  const row = JSON.parse(/ROWS:(.*)\}\);/.exec(b.read("chrome/f/page-game.js"))[1]).find((r) => r[0] === "zz/a");
+  assert.deepEqual(row[4].sort(), ["net", "yy/public", "zz/s"]);
+  assert.ok(files.every((f) => !b.read(f).includes("rx-part:")));
+  assert.ok(b.read(files[6]).includes(`__rxPart("zz/heavy")`) && b.read(files[7]).includes(`__rxPart("zz/heavier")`) && b.read(files[7]).startsWith(`__rxPut("zz/heavy",`));
+  assert.match(b.read(files[6]), /\["zz\/heavy","zz\/heavier"\]/);
+  assert.equal(b.read(files[7]).includes("x-csrf-token"), false, "a part uses the worker's request layer, not a second one");
+  assert.deepEqual(JSON.parse(b.read("firefox/manifest.json")).background.scripts, ["background.js", "w/zz-heavy.js", "w/zz-heavier.js"]);
+  assert.equal(JSON.parse(b.read("chrome/manifest.json")).web_accessible_resources.some((r) => r.resources.some((x) => x.startsWith("w/"))), false, "web pages can't see worker files");
+});
+
+test("a test build is marked, a release build has none of it", async () => {
+  const [t, r, bad] = await Promise.all([good, build({}, "chrome"), build({ "features/zz/a.feature.ts": feature(`console.log("rx-test-build");`) }, "chrome")]);
+  assert.match(t.read("chrome/content/core.js"), /rx-test-build/); assert.match(t.read("chrome/background.js"), /__rxPing/);
+  assert.ok(r.ok, r.text);
+  for (const f of ["chrome/content/core.js", "chrome/background.js"]) assert.doesNotMatch(r.read(f), /rx-test-build|__rxPing/);
+  assert.ok(!bad.ok && /test code in a release/.test(bad.text));
+});
+
+test("what the build refuses, with words that say what to do", async () => {
+  const a = "features/zz/a.feature.ts", cases = [
+    [{ [a]: feature("x();", `import { x } from "../yy/inside";`), "features/yy/inside.ts": "export const x = () => {};" }, /may import only features\/yy\/public\.ts/],
+    [{ [a]: feature("x();", `import { x } from "../yy/in.shared";`), "features/yy/in.shared.ts": "export const x = () => {};" }, /may import only features\/yy\/public\.ts/],
+    [{ "features/zz/worker.ts": `import { x } from "../yy/inside"; export const worker = { top() { x(); } };`, "features/yy/inside.ts": "export const x = () => {};" }, /may import only features\/yy\/public\.ts/],
+    [{ [a]: feature("await import(\"../yy/inside\");"), "features/yy/inside.ts": "export const x = 1;" }, /may import only features\/yy\/public\.ts/],
+    [{ [a]: feature("x();", `import { x } from "../yy/public";`), "features/yy/public.ts": `import { y } from "../xx/public"; export const x = () => y;`, "features/xx/public.ts": `import { x } from "../yy/public"; export const y = () => x;` }, /Circle/],
+    [{ [a]: feature("void setting;", `import { setting } from "../../core/settings/store";`) }, /Import "core"/],
+    [{ "features/zz/worker.ts": `import { h } from "../../core"; export const worker = { top() { h("p"); } };` }, /worker has no page/],
+    [{ [a]: feature("x();", `import { x } from "../yy/public";`), "features/yy/public.ts": `console.log("runs"); export const x = () => {};` }, /runs code when it is imported/],
+    [{ [a]: feature(`console.log(${JSON.stringify("x".repeat(100_000))});`) }, /Over budget/],
+  ];
+  const all = await Promise.all(cases.map(([files]) => build(files, "chrome")));
+  for (const [i, b] of all.entries()) { assert.ok(!b.ok, `case ${i} was accepted`); assert.match(b.text, cases[i][1]); }
+});

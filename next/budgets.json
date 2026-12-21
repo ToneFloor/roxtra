@@ -1,7 +1,9 @@
 {
- "//": "old: bytes 0.8.0 injects per page (commit 8921a19, node scripts/page-bytes.mjs on its build). A page may cost half of that. core, theme and early: limits for those files.",
- "core": 15360,
+ "//": "old: bytes 0.8.0 injects per page (commit 8921a19, node scripts/page-bytes.mjs on its build). A page may cost half of that. core, theme and early: limits for those files. worker: background.js. part: any feature, shared or lazy file; an area sets its own in features/<area>/budgets.json, e.g. { \"avatar/editor\": 90000 }.",
+ "core": 17408,
  "theme": 4096,
  "early": 2048,
+ "worker": 61440,
+ "part": 65536,
  "old": { "home": 136060, "game": 187206, "item": 149686, "bundle": 143254, "catalog": 143330, "profile": 134834, "friends": 144981, "inventory": 50035, "communities": 84147, "avatar": 58812, "account": 71505, "messages": 44098, "charts": 125274, "trades": 117032, "transactions": 84748, "pass": 71063, "privateServer": 44098, "search": 43573, "banned": 61624, "other": 43573 }
 }
