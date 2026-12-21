@@ -25,7 +25,13 @@ export const pane: Pane = (ctx, d) => {
   const priceOf = (id: number) => { const c = prices.has(id) ? classify(prices.get(id)) : null; return !c || c.kind === "unknown" ? "" : c.kind === "free" ? "Free" : c.price !== null ? formatRobux(c.price) : c.kind === "limited" ? "Limited, none for sale" : "Off sale"; };
   const rows = list<OwnedItem>({ label: "Your items", items: [], key: (i) => `${i.typeId}:${i.id}`, rowHeight: 64, signal: ctx.signal, row: (i) => h("div", { class: "entry", "data-item": i.id }, picture(ctx, "assets", i.id),
     h("span", { class: "what", title: i.name }, h("a", { href: catalogUrl(i.id), target: "_blank", rel: "noopener" }, i.name), h("span", { class: "small muted" }, [i.typeName, i.creator && `by ${i.creator}`, priceOf(i.id)].filter(Boolean).join(" · "))),
-    plan ? button({ label: inPlan(i.id) ? "In the plan" : "Add to plan", size: "s", disabled: inPlan(i.id), onPress: () => d.addToDraft(i) }).el : null) });
+    plan ? button({ label: inPlan(i.id) ? "In the plan" : "Add to plan", size: "s", disabled: inPlan(i.id), onPress: () => add(i) }).el : null) });
+  /** Over your limit it waits in the plan, but is not worn: say so here too. */
+  function add(i: OwnedItem): void {
+    d.addToDraft(i);
+    const no = d.look && d.plan(d.look).errors.find((e) => e.startsWith(`${i.name}: `));
+    d.say(no ? `Left out of the plan: ${no}. Take something off in Wear plan first.` : "", no ? "bad" : "good");
+  }
 
   function draw(): void {
     const hits = filterItems(d.items, filter), k = kinds.get(filter.typeId), busy = [...kinds.values()].some((x) => x.busy);
@@ -33,7 +39,7 @@ export const pane: Pane = (ctx, d) => {
     note.textContent = busy ? "Loading…" : !kinds.size ? "Pick a kind of item to load what you own of it." : `${hits.length} of ${d.items.length} loaded items`;
     foot.replaceChildren(...(k?.token ? [button({ label: "Load more", busy: k.busy, onPress: () => { void load(filter.typeId, false); } }).el] : []));
     if (!plan) return;
-    tray.replaceChildren(...(d.recent.length ? [h("span", { class: "small muted" }, "Recent"), ...d.recent.map((i) => chip({ label: i.name, pressed: inPlan(i.id), onPress: () => d.addToDraft(i) }).el)] : []));
+    tray.replaceChildren(...(d.recent.length ? [h("span", { class: "small muted" }, "Recent"), ...d.recent.map((i) => chip({ label: i.name, pressed: inPlan(i.id), onPress: () => add(i) }).el)] : []));
     if (d.look) view?.show({ ...d.look, assets: d.plan(d.look).assets });
   }
   async function load(typeId: number, auto: boolean): Promise<void> {

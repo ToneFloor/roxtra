@@ -4,7 +4,7 @@ import { h } from "../../../core";
 import { button } from "../../../ui";
 import { segments, skeleton } from "../../../ui/flow.shared";
 import { select } from "../../../ui/float.shared";
-import { slider, toggle } from "../../../ui/forms.shared";
+import { slider, textField, toggle } from "../../../ui/forms.shared";
 import { confirm } from "../../../ui/window.shared";
 import { send } from "../api/avatar.shared";
 import { emotesFromAvatar } from "../look/emotes";
@@ -60,7 +60,11 @@ export const pane: Pane = (ctx, d) => {
   function build(): void {
     const c = kept.draft[kept.kind], off = !c.custom, id = (v: number | null) => (v ? String(v) : ""), poses = new Map([...worn, ...owned.rows.map((e) => [e.assetId, e.name] as const)]);
     if (c.poseAssetId && !poses.has(c.poseAssetId)) poses.set(c.poseAssetId, poseName(c.poseAssetId));
-    const bar = (key: "fieldOfView" | "yaw" | "distanceScale", label: string, unit: string) => { const r = CAM_RANGE[key]; return slider({ label, min: r.min, max: r.max, step: r.step, value: c[key], disabled: off, format: (v) => `${v}${unit}`, onInput: (v) => change({ [key]: v }) }).el; };
+    const bar = (key: "fieldOfView" | "yaw" | "distanceScale", label: string, unit: string) => { const r = CAM_RANGE[key], s = slider({ label, min: r.min, max: r.max, step: r.step, value: c[key], disabled: off, format: (v) => `${v}${unit}`, onInput: (v) => { change({ [key]: v }); fix(); } }),
+      box = textField({ label: `${label} value`, hideLabel: true, maxLength: 6, value: String(c[key]), disabled: off, onInput: (t) => { const n = Number(t.replace(",", ".")); if (t.trim() && Number.isFinite(n)) { change({ [key]: n }); s.set({ value: kept.draft[kept.kind][key] }); } }, onSubmit: () => fix() }),
+      fix = () => box.set({ value: String(kept.draft[kept.kind][key]) }); // an exact number; past the end it becomes the end
+      box.input.addEventListener("blur", fix);
+      return h("div", { class: "exact" }, s.el, box.el); };
     const more = button({ label: owned.rows.length ? "Load more emotes" : "Load my emotes", size: "s", disabled: off, onPress: () => { more.set({ busy: true }); void moreEmotes(ctx, owned).then(build, () => { more.set({ busy: false }); d.say("Your emotes could not be loaded. Try again in a moment.", "bad"); }); } });
     form.replaceChildren(
       toggle({ label: "Own camera and pose", checked: c.custom, onChange: (on) => { change({ custom: on }); build(); } }).el,
@@ -73,7 +77,7 @@ export const pane: Pane = (ctx, d) => {
   async function save(back: boolean): Promise<void> {
     const { saved, draft } = kept;
     if (!saved) return;
-    const kinds = back ? THUMB_KINDS.filter((k) => saved[k].custom) : changedKinds(saved, draft), said = back ? kinds.map((k) => `${THUMB_LABEL[k]}: back to Roblox's default camera and pose`) : lines();
+    const kinds = back ? [...THUMB_KINDS] : changedKinds(saved, draft), said = back ? kinds.map((k) => `${THUMB_LABEL[k]}: back to Roblox's default camera and pose`) : lines();
     if (!kinds.length || !await confirm({ title: back ? "Go back to Roblox's default pictures?" : "Change your profile pictures?", confirm: back ? "Go back" : "Change them",
       body: h("div", null, h("ul", null, said.map((l) => h("li", null, l))), h("p", null, "Everyone sees these pictures. Roblox draws them again, which can take a minute.")) })) return;
     const b = back ? reset : go;
