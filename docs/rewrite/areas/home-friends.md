@@ -619,6 +619,7 @@ The address of the trusted friends list; that Roblox's unfriend call withdraws a
 After `node next/build.mjs --test`, with `RX_OUT=dist-next-test`, in `next/test/home-friends/`: `home`, `friends`, `requests`, `profile`, and `hover` once its starter is in.
 
 - `home.browser.mjs` failed on "@kit" because that tile is outside the row's scroll box, and tiles nobody sees are not dressed. The product is right; the check now scrolls there first.
+- Its later checks were read against the code too: the playtime text is now read inside its own layer, and places are read after the glide. Requests of other areas on the same page no longer fail my scripts; friend requests and errors of ours still do.
 
 Old scripts: mine are `e2e-friendactions`, `e2e-friendcat`, `e2e-friends`, `e2e-friendtags`, `e2e-home`, `e2e-homeorder`, `e2e-peekyield`, `e2e-social`, `e2e-usertags`. Partly mine: `e2e-homelayout`, `e2e-motd`, `e2e-reveal`, `e2e-peekgroups-trusted`, `e2e-bars`, `e2e-playtime`, `e2e-notify`, `e2e-tiles`. They need new selectors:
 
