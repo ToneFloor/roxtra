@@ -39,7 +39,7 @@ try {
 
   // a community, once in ten minutes
   await page.hover("#c"); await card.getByText("Builders Guild").waitFor();
-  const words = (await card.innerText()).replace(/\s+/g, " "); for (const w of ["@owner1", "12.3K members", "1.5M visits", "We <i>build</i>.", "Hello all", "Join by request"]) assert.ok(words.includes(w), `${w} in: ${words}`);
+  const words = (await card.locator(".card").innerText()).replace(/\s+/g, " "); for (const w of ["@owner1", "12.3K members", "1.5M visits", "We <i>build</i>.", "Hello all", "Join by request"]) assert.ok(words.includes(w), `${w} in: ${words}`);
   await out(); await page.hover("#c"); await card.getByText("Builders Guild").waitFor(); assert.equal(log.filter((l) => l === "community").length, 1); await out();
   await page.hover("#d"); await page.waitForTimeout(700); assert.equal(await card.count(), 0, "Configure is no community page");
 
